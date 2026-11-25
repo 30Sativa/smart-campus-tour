@@ -16,6 +16,9 @@ FOV, MIN = 0.52, 0.20
 FL = (0.3885, 0.2683, math.radians(45))       # sonar1 with the robot at the odom origin
 ROBOT = (0.0, 0.0, 0.0)
 NAN = float('nan')
+# A sonar mounted level, which hears no floor: the semantics before the robot showed the tilted
+# sonars always hear it (23-25/11/2026). The defaults are for the tilted mount.
+LEVEL = MemoryConfig(blind_clear_range=0.60, floor_jump=0.0)
 
 
 def ahead(d, pose=FL):
@@ -113,7 +116,7 @@ def test_a_stale_near_echo_does_not_arm_the_hold():
 
 
 def test_a_far_echo_ends_the_near_track():
-    m = SonarMemory()
+    m = SonarMemory(LEVEL)
     obs(m, 0.0, 0.30)
     obs(m, 0.35, 0.28)
     obs(m, 0.70, 0.90)
@@ -122,7 +125,7 @@ def test_a_far_echo_ends_the_near_track():
 
 
 def test_only_a_long_clear_echo_from_the_same_sonar_releases_it():
-    m = SonarMemory()
+    m = SonarMemory(LEVEL)
     approach_and_lose(m)
     stopped = ahead(0.12)
     assert obs(m, 1.0, 0.45, stopped) is None       # 0.45 m: not proof the blind zone is free
@@ -214,7 +217,7 @@ def test_an_echo_lost_while_backing_away_is_not_held():
 def test_a_long_echo_while_pointing_elsewhere_does_not_release():
     # Offline sim 23/11: a recovery Spin swung the sonar past a wall 0.6 m away, the hold
     # was dropped, and the robot then drove into the object sitting in the blind zone.
-    m = SonarMemory()
+    m = SonarMemory(LEVEL)
     approach_and_lose(m)
     spun = turned(70, ahead(0.12))
     assert obs(m, 1.0, 0.95, spun) is None
@@ -257,9 +260,56 @@ def test_sonar_mount_through_the_static_tree_and_odom_pose():
 def test_released_after_creeping_on_a_curve_once_the_object_is_gone():
     # Offline sim 23/11: the robot crept on in the turn after the hold, so the held spot
     # ended ~17 deg off the beam axis; a strict +-15 deg check kept it held for 50 s.
-    m = SonarMemory()
+    m = SonarMemory(LEVEL)
     approach_and_lose(m)
     stopped = turned(17, ahead(0.12))
     event = obs(m, 1.0, 1.89, stopped)
     assert 'released' in event
     assert m.points(1.1, ROBOT) == []
+
+
+# -- tilted mount (the defaults): the floor is always the next echo -------------------------------
+
+def approach_then_floor(m, floor=0.64, pose=FL):
+    """An object 0.30 m out, seen twice while closing in, then the floor once it is in the blind zone."""
+    obs(m, 0.0, 0.30, pose)
+    obs(m, 0.35, 0.26, ahead(0.04, pose))
+    return obs(m, 0.70, floor, ahead(0.10, pose))
+
+
+def test_floor_right_after_a_confirmed_near_echo_holds_the_blind_zone():
+    # Robot 25/11/2026: a box came within 0.14 m of s2 and s2 read 0.72-0.88 m, the floor.
+    m = SonarMemory()
+    event = approach_then_floor(m)
+    assert 'jumped' in event and 'holding' in event
+    assert len(m.points(0.8, ROBOT)) == 16
+
+
+def test_the_floor_does_not_release_the_hold():
+    m = SonarMemory()
+    approach_then_floor(m)
+    for k, floor in enumerate((0.61, 0.72, 0.58, 0.93)):
+        assert obs(m, 1.0 + 0.35 * k, floor, ahead(0.12)) is None
+    assert len(m.points(2.5, ROBOT)) == 16
+
+
+def test_floor_echoes_alone_hold_nothing():
+    m = SonarMemory()
+    for k, floor in enumerate((0.60, 0.48, 0.77, 0.55, 0.64)):
+        obs(m, 0.35 * k, floor)
+    assert m.points(2.0, ROBOT) == []
+
+
+def test_one_near_echo_then_the_floor_holds_nothing():
+    m = SonarMemory()
+    obs(m, 0.0, 0.30)                                # a single echo is not confirmed
+    obs(m, 0.35, 0.64, ahead(0.04))
+    assert m.points(0.4, ROBOT) == []
+
+
+def test_the_floor_after_the_object_left_the_beam_holds_nothing():
+    m = SonarMemory()
+    obs(m, 0.0, 0.30)
+    obs(m, 0.35, 0.26, ahead(0.04))
+    obs(m, 0.70, 0.64, turned(70, ahead(0.06)))      # the robot turned away: it left the beam
+    assert m.points(0.8, ROBOT) == []
