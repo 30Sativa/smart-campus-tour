@@ -60,6 +60,15 @@ class MemoryConfig:
     # blanking makes the SR04T report the floor behind it.
     blind_clear_range: float = 0.0   # the sonar's own echo this long releases its hold
     floor_jump: float = 0.15         # a confirmed near echo followed by one this much longer = blind zone
+    # A hold that formed while the robot stood still came from something that moved into the
+    # blind zone (a static object cannot reach a static robot): it is let go after this (0 = never).
+    still_hold_timeout: float = 5.0
+    still_move: float = 0.03         # "stood still": the sonar moved less than this (m) ...
+    still_turn: float = math.radians(2.0)   # ... and turned less than this
+    # A lost near echo is held only if odometry puts the object inside the blind zone now (closer
+    # than this to the sonar). Farther, the object left the beam (the robot drove past it, or it
+    # was taken away): the floor behind it is then the truth, nothing is held.
+    blind_hold: float = 0.25
     clear_margin: float = 0.05       # another beam clears points this much short of its echo
     beam_margin: float = math.radians(10.0)   # "still in front": within fov/2 + this
     arc_step: float = math.radians(2.0)
@@ -88,6 +97,7 @@ class _Sensor:
     held: List[Point] = field(default_factory=list)
     held_center: Optional[Point] = None
     held_since: float = 0.0
+    held_still: bool = False
 
 
 @dataclass
@@ -133,9 +143,10 @@ class SonarMemory:
             center = self._arc(n.pose, n.rng, 0.0)[0]
             if pose is not None:
                 d, bearing = _polar(pose, center)
-                if abs(bearing) > n.fov / 2 + c.beam_margin or d > n.rng + c.clear_margin:
-                    return None          # it left the beam (turn, or moving away), not too close
+                if abs(bearing) > n.fov / 2 + c.beam_margin or d >= c.blind_hold:
+                    return None          # it left the beam (turn, driving past), not too close
             s.held, s.held_center, s.held_since = self._arc(n.pose, n.rng, n.fov), center, t
+            s.held_still = self._stood_still(n.pose, pose)
             self.holds += 1
             return f'{sensor}: echo lost {n.rng:.2f} m out, holding that arc in odom (blind zone)'
         if pose is None:
@@ -147,9 +158,10 @@ class SonarMemory:
             # the beam: the object came inside the blanking, the floor is the next echo.
             center = self._arc(n.pose, n.rng, 0.0)[0]
             d, bearing = _polar(pose, center)
-            if abs(bearing) <= n.fov / 2 + c.beam_margin and d <= n.rng + c.clear_margin:
+            if abs(bearing) <= n.fov / 2 + c.beam_margin and d < c.blind_hold:
                 s.near = None
                 s.held, s.held_center, s.held_since = self._arc(n.pose, n.rng, n.fov), center, t
+                s.held_still = self._stood_still(n.pose, pose)
                 self.holds += 1
                 return f'{sensor}: near echo {n.rng:.2f} m jumped to {rng:.2f} m (floor), holding that arc (blind zone)'
         event = None
@@ -185,6 +197,13 @@ class SonarMemory:
                 other.held_center = None
             other.held = keep
 
+    def _stood_still(self, before: Pose, now: Optional[Pose]) -> bool:
+        if now is None:
+            return False
+        c = self.config
+        return (math.hypot(now[0] - before[0], now[1] - before[1]) < c.still_move
+                and abs(_wrap(now[2] - before[2])) < c.still_turn)
+
     def _arc(self, pose: Pose, rng: float, fov: float) -> List[Point]:
         sx, sy, syaw = pose
         n = max(1, int(round(fov / self.config.arc_step)))
@@ -198,8 +217,10 @@ class SonarMemory:
         for s in self._s.values():
             if not s.held:
                 continue
-            if c.max_age > 0.0 and t - s.held_since > c.max_age:
+            if ((c.max_age > 0.0 and t - s.held_since > c.max_age) or
+                    (s.held_still and c.still_hold_timeout > 0.0 and t - s.held_since > c.still_hold_timeout)):
                 s.held, s.held_center = [], None
+                self.releases += 1
                 continue
             keep = []
             for x, y in s.held:
@@ -218,8 +239,35 @@ class SonarMemory:
             out += keep
         return out
 
+    def arc(self, pose: Pose, rng: float, fov: float) -> List[Point]:
+        return self._arc(pose, rng, fov)
+
+    def forget_near(self, sensor: str) -> None:
+        """The near echo just seen is something the LiDAR sees too: do not track it."""
+        s = self._s.get(sensor)
+        if s is not None:
+            s.near = None
+
     def held_sensors(self) -> List[str]:
         return sorted(name for name, s in self._s.items() if s.held)
+
+
+def lidar_explains(sonar: Pose, rng: float, fov: float, lidar: Pose, angle_min: float,
+                   angle_increment: float, ranges: Sequence[float], tol: float = 0.10) -> bool:
+    """True when the LiDAR has a return inside the sonar's beam no farther than rng + tol from it.
+
+    Both poses in the same (base) frame. The sonar's first echo is then something the LiDAR plane
+    (0.47 m) sees as well: a wall, a door post, a person's legs, which Nav2 already plans around
+    and RPP checks. A low box in front of a wall echoes first and stays unexplained."""
+    lx, ly, lyaw = lidar
+    for i, d in enumerate(ranges):
+        if not math.isfinite(d) or d <= 0.0:
+            continue
+        a = lyaw + angle_min + i * angle_increment
+        dist, bearing = _polar(sonar, (lx + d * math.cos(a), ly + d * math.sin(a)))
+        if abs(bearing) <= fov / 2 and dist <= rng + tol:
+            return True
+    return False
 
 
 def _wrap(a: float) -> float:
@@ -278,6 +326,30 @@ def pad_footprint(points: Sequence[Point], padding: float) -> List[Point]:
     def sign0(v: float) -> float:
         return 1.0 if v > 0.0 else (-1.0 if v < 0.0 else 0.0)
     return [(x + sign0(x) * padding, y + sign0(y) * padding) for x, y in points]
+
+
+def corner_footprint(points: Sequence[Point], padding: float, reach: float,
+                     inset: float = 0.05) -> List[Point]:
+    """The footprint padded by `padding`, with a point `reach` m out of each corner along the
+    corner's diagonal, where the SR04T look (sensors.xacro: 45 deg out of the four corners).
+
+    collision_monitor's approach polygon then stops the robot while a corner object is still about
+    `reach` from the sonar, outside its 0.2 m blind zone, so the sonar still sees it and the robot
+    moves on once it is gone. The sides keep `padding`, so passing beside a low object does not
+    stop the robot. reach <= 0: plain padding (nav2 padFootprint)."""
+    if reach <= 0.0:
+        return pad_footprint(points, padding)
+    hl, hw = half_extents(points)
+    d = reach / math.sqrt(2.0)
+    out: List[Point] = []
+    for sx, sy in ((1, -1), (1, 1), (-1, 1), (-1, -1)):      # CCW: FR, FL, RL, RR
+        x_edge, y_edge = sx * (hl + padding), sy * (hw + padding)
+        tip = (sx * (hl + d), sy * (hw + d))
+        if sx * sy > 0:      # FL, RR: arrive along the x edge, leave along the y edge
+            out += [(x_edge, sy * (hw - inset)), tip, (sx * (hl - inset), y_edge)]
+        else:                # FR, RL: arrive along the y edge, leave along the x edge
+            out += [(sx * (hl - inset), y_edge), tip, (x_edge, sy * (hw - inset))]
+    return out
 
 
 def half_extents(points: Sequence[Point]) -> Tuple[float, float]:

@@ -61,28 +61,11 @@
       max_points: 2
       visualize: true
       polygon_pub_topic: sonar_guard/approach_polygon
-    observation_sources: ["sonar1", "sonar2", "sonar3", "sonar4", "memory"]
-    # Range source: the LIVE echo, an arc of points at the measured range across
-    # field_of_view (from the message); NaN / +-Inf / out of [min, max] = no points.
-    sonar1:
-      type: range
-      topic: ultrasonic/sonar1/range
-      obstacles_angle: 0.0175
-    sonar2:
-      type: range
-      topic: ultrasonic/sonar2/range
-      obstacles_angle: 0.0175
-    sonar3:
-      type: range
-      topic: ultrasonic/sonar3/range
-      obstacles_angle: 0.0175
-    sonar4:
-      type: range
-      topic: ultrasonic/sonar4/range
-      obstacles_angle: 0.0175
-    # sonar_memory: near echoes kept in the odom frame until a sonar sees through them,
-    # so an object that enters an SR04T's 0.20 m blind zone (reported as "no echo") is
-    # still there for the approach check. Points are published at z = 0.10.
+    # One source: sonar_memory's cloud of sonar-only points (echoes under the floor band that the
+    # LiDAR does not explain) and held blind-zone arcs. The four Range topics are not read
+    # directly any more: the tilted sonars always hear the floor, and an echo the LiDAR also sees
+    # is a wall or a person that Nav2 already plans around (robot/docs/sonar-perception.md).
+    observation_sources: ["memory"]
     memory:
       type: pointcloud
       topic: sonar_guard/memory
