@@ -18,6 +18,11 @@ the map frame).
   every_frame (default: every sensor with every frame) or on_change (a new reading +
   0.2 s heartbeat, what navigation.launch.py uses with sonar_mode; sonar_run.sh picks
   it for shadow/enforce). The number of Range messages sent is logged at exit.
+- Measured floor (robot 23-25/11/2026: the sonars are tilted down on purpose and hear the floor):
+  NAVSIM_SONAR_FLOOR "lo:median:hi,..." per sonar (or "none"): every measurement without a closer
+  echo returns a floor echo drawn from that triangle, and an object closer than 0.20 m (the blind
+  zone) also returns the floor echo, as the 25/11 bag showed (box 0.14 m away, s2 read 0.72 m).
+  NAVSIM_SONAR_DEAD "4" (comma list): sonars that never return a valid echo (s4 is broken).
 - Faults: NAVSIM_SONAR_SPURIOUS (probability that a measurement is a random valid
   0.25-0.80 m echo), NAVSIM_SONAR_SILENT_AT (seconds after goal start; the "bridge"
   stops publishing sonar), NAVSIM_SONAR_OFF=1 (no sonar at all).
@@ -103,6 +108,10 @@ class SonarSim(Node):
         self.silent_at = env_f('NAVSIM_SONAR_SILENT_AT', 1e9)
         self.sonar_off = os.environ.get('NAVSIM_SONAR_OFF', '0') == '1'
         self.pub_max = env_f('NAVSIM_SONAR_MAX', 2.0)
+        floor = os.environ.get('NAVSIM_SONAR_FLOOR', '')
+        self.floor = [None if f in ('', 'none') else tuple(float(v) for v in f.split(':'))
+                      for f in (floor.split(',') if floor else [''] * 4)]
+        self.dead = {int(v) - 1 for v in os.environ.get('NAVSIM_SONAR_DEAD', '').split(',') if v.strip()}
         from stm32_bridge.sonar_publish import SonarPublishGate
         self.gate = SonarPublishGate(os.environ.get('NAVSIM_SONAR_PUBLISH', 'every_frame'))
         self.sent, self.t_start = 0, None
@@ -196,6 +205,13 @@ class SonarSim(Node):
             return
         i = self.rr = (getattr(self, 'rr', -1) + 1) % 4
         d = self.measure(i)
+        if self.floor[i] is not None:
+            lo, med, hi = self.floor[i]
+            f = float(self.rng.triangular(lo, med, hi))
+            if d is None or d >= f or d < MIN_MM / 1000.0:
+                d = f
+        if i in self.dead:
+            d = None
         if self.spurious > 0 and self.rng.random() < self.spurious:
             d = float(self.rng.uniform(0.25, 0.80))
         if d is None or 2 * d / C > ECHO_TIMEOUT:

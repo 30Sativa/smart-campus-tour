@@ -49,16 +49,43 @@ case $scen in
   cancel)              export NAVSIM_CANCEL_AT=${NAVSIM_CANCEL_AT:-15};;
   *) echo "unknown scenario $scen"; exit 2;;
 esac
-env | grep -E "^NAVSIM_|^LOW_TURN|^REMOVE_AT" | sort > "$R/env.txt"
+# SONAR_REAL=1: the sonars as measured on the robot 23-25/11/2026 (floor echo per sonar, blind zone
+# reports the floor, s4 broken). CAMERA=1: camera mode as navigation.launch.py builds it now
+# (camera_params(): depth in both costmaps, BT clears keep 2.2 m) and depthsim.py drawing the first
+# "low" obstacle as a box only depth and sonar see (not the LiDAR).
+if [ "${SONAR_REAL:-0}" = 1 ]; then
+  export NAVSIM_SONAR_FLOOR=${NAVSIM_SONAR_FLOOR:-0.46:0.60:0.77,0.58:0.71:0.93,0.64:0.78:0.83,none} NAVSIM_SONAR_DEAD=${NAVSIM_SONAR_DEAD:-4}
+fi
+if [ "${CAMERA:-0}" = 1 ]; then
+  python3 - "$NAVSIM_PARAMS" "$WS/src" "$R" <<'PYEOF' || exit 2
+import importlib.util, sys, yaml
+src_params, src, out = sys.argv[1:]
+spec = importlib.util.spec_from_file_location('nav', f'{src}/robot_navigation/launch/navigation.launch.py')
+nav = importlib.util.module_from_spec(spec); spec.loader.exec_module(nav)
+params, notes = nav.camera_params(yaml.safe_load(open(src_params)), out); assert not notes, notes
+yaml.safe_dump(params, open(f'{out}/camera_params.yaml', 'w'), sort_keys=False, width=100000)
+PYEOF
+  export NAVSIM_PARAMS=$R/camera_params.yaml
+  # CAMERA_BLIND=1: the camera does not see the low obstacle (beside the robot, outside its 58
+  # degree view, or put there after the camera passed): only the sonars can
+  low=$(echo "${NAVSIM_SONAR_OBST:-}" | tr ';' '\n' | grep '^low,' | head -1)
+  if [ -n "$low" ] && [ "${CAMERA_BLIND:-0}" != 1 ]; then
+    IFS=, read -r _ bx by br _rest <<< "$low"
+    export DEPTHSIM_BOX=$(python3 -c "print(f'{$bx-$br:.3f},{$by-$br:.3f},{$bx+$br:.3f},{$by+$br:.3f},0.15')")
+  fi
+  export DEPTHSIM_OUT=$R/depthsim.json
+fi
+env | grep -E "^NAVSIM_|^LOW_TURN|^REMOVE_AT|^DEPTHSIM_|^CAMERA|^SONAR_REAL" | sort > "$R/env.txt"
 setsid python3 "$S/../fakebot2.py" >> "$R/nav.log" 2>&1 & F=$!
 setsid python3 "$S/sonarsim.py" >> "$R/nav.log" 2>&1 & SS=$!
+D=; [ "${CAMERA:-0}" = 1 ] && { setsid python3 "$S/../../../depth_camera/depthsim.py" >> "$R/nav.log" 2>&1 & D=$!; }
 sleep 2
 setsid ros2 launch "$S/../sim.launch.py" >> "$R/nav.log" 2>&1 & L=$!
 python3 "$S/cpu_log.py" "$R/cpu.csv" & C=$!
 python3 "$S/sonar_goals.py" "$R/goal.json" "$GOAL" >> "$R/nav.log" 2>&1
 sleep 1
 kill -INT $C 2>/dev/null
-for g in $L $SS $F; do kill -INT -- -$g 2>/dev/null; done; sleep 6
-for g in $L $SS $F; do kill -9 -- -$g 2>/dev/null; done; wait 2>/dev/null
+for g in $L $SS $F $D; do kill -INT -- -$g 2>/dev/null; done; sleep 6
+for g in $L $SS $F $D; do kill -9 -- -$g 2>/dev/null; done; wait 2>/dev/null
 left=$(d88); [ -n "$left" ] && kill -9 $left
 python3 "$S/sonar_report.py" "$R" | tee "$R/summary.txt"

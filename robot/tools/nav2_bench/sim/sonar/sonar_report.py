@@ -24,7 +24,7 @@ EVENTS = {
     'rsl_timeout': r'No range readings received',
     'cm_approach': r'Robot to approach',
     'cm_source_stale': r'Ignoring the source',
-    'memory_hold': r'holding that arc in odom',
+    'memory_hold': r'holding that arc',
 }
 
 
