@@ -55,6 +55,7 @@ class SonarMemoryNode(Node):
         self.memory = SonarMemory(MemoryConfig(
             hold_trigger=float(p('hold_trigger', defaults.hold_trigger).value),
             blind_clear_range=float(p('blind_clear_range', defaults.blind_clear_range).value),
+            floor_jump=float(p('floor_jump', defaults.floor_jump).value),
             forget_radius=float(p('forget_radius', defaults.forget_radius).value),
             max_age=float(p('max_age', defaults.max_age).value),
             half_length=hl, half_width=hw))

@@ -55,7 +55,11 @@ class MemoryConfig:
     hold_trigger: float = 0.40       # a confirmed echo closer than this arms the hold
     confirm_range: float = 0.10      # two near echoes this close in range confirm
     confirm_window: float = 1.0      # ... and this close in time (s)
-    blind_clear_range: float = 0.60  # the sonar's own echo this long releases its hold
+    # 0 = off. On this robot the sonars are tilted down and always hear the floor (0.46-0.93 m,
+    # robot 23-25/11/2026), so a long echo is not proof of a clear beam: a box inside the 0.2 m
+    # blanking makes the SR04T report the floor behind it.
+    blind_clear_range: float = 0.0   # the sonar's own echo this long releases its hold
+    floor_jump: float = 0.15         # a confirmed near echo followed by one this much longer = blind zone
     clear_margin: float = 0.05       # another beam clears points this much short of its echo
     beam_margin: float = math.radians(10.0)   # "still in front": within fov/2 + this
     arc_step: float = math.radians(2.0)
@@ -136,6 +140,18 @@ class SonarMemory:
             return f'{sensor}: echo lost {n.rng:.2f} m out, holding that arc in odom (blind zone)'
         if pose is None:
             return None
+        n = s.near
+        if (c.floor_jump > 0.0 and n is not None and n.confirmed and not s.held
+                and rng >= n.rng + c.floor_jump and t - n.t <= c.confirm_window):
+            # The jump to the floor band right after a confirmed near echo, with that echo still in
+            # the beam: the object came inside the blanking, the floor is the next echo.
+            center = self._arc(n.pose, n.rng, 0.0)[0]
+            d, bearing = _polar(pose, center)
+            if abs(bearing) <= n.fov / 2 + c.beam_margin and d <= n.rng + c.clear_margin:
+                s.near = None
+                s.held, s.held_center, s.held_since = self._arc(n.pose, n.rng, n.fov), center, t
+                self.holds += 1
+                return f'{sensor}: near echo {n.rng:.2f} m jumped to {rng:.2f} m (floor), holding that arc (blind zone)'
         event = None
         self._see_through(sensor, pose, rng, min_range, fov)
         if (s.held and c.blind_clear_range > 0.0 and rng >= c.blind_clear_range
