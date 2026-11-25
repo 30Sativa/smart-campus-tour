@@ -45,7 +45,7 @@ permission to execute it.
   also in the global costmap with recoveries that keep the robot's surroundings (ADR-0068).
 - [Perception + navigation](perception-navigation.md) — LiDAR, depth and sonar as one AMR: measured coverage, weak points, layered proposal, rollout and integration tests (25/11/2026)
 - [Sonar perception](sonar-perception.md) — why the SR04T costmap layer failed goals (root cause),
-  the opt-in `sonar_mode` speed guard (Nav2 collision_monitor + blind-zone memory, ADR-0066),
+  the opt-in `sonar_mode` speed guard (Nav2 collision_monitor + blind-zone memory, ADR-0069),
   what the four corner sonars can and cannot see, offline scenarios, hardware acceptance.
 - [Sonar T0 check](sonar-t0-check.md) — measure the four SR04T on the robot before any sonar
   change: read-only FB capture (`sonar_watch.py`), steps T0.0–T0.10, what needs external
