@@ -1,7 +1,7 @@
 #!/bin/bash
 # sonar_run.sh <config> <scenario> [seed]  -- one offline sonar run (real Nav2 V3) in domain 88
 #   config  : off | legacy | shadow | enforce   (README.md)
-#   scenario: clean | low_front | low_turn | low_turn_removed | low_turn_gone_early | noise | silent | cancel
+#   scenario: clean | low_front | low_side | low_turn | low_turn_removed | low_turn_gone_early | noise | silent | cancel
 # Output: $NAV2_BENCH_OUT/sonar/<config>_<scenario>_s<seed>/ (bot.npy sonar.npy goal.json nav.log ...)
 # Needs: this worktree built (colcon build --packages-select stm32_bridge robot_navigation robot_control)
 # over a runtime overlay that has robot_nav_plugins (SONAR_UNDERLAY, default the 7a3ef41ef7 V3 runtime).
@@ -18,7 +18,7 @@ for p in $(pgrep -f lib/nav2_controller/controller_server); do
     { echo "ABORT: controller_server $p outside domain 88 is running (robot stack?)"; exit 3; }
 done
 pgrep -x "colcon|cc1plus|ffmpeg|scrcpy" >/dev/null && { echo "ABORT: external load running"; exit 3; }
-R=$B/${cfg}_${scen}_s${seed}; rm -rf "$R"; mkdir -p "$R/roslog"; export ROS_LOG_DIR=$R/roslog
+R=$B/${cfg}_${scen}${LOW_SIDE_GAP:+_gap$LOW_SIDE_GAP}${TAG:+_$TAG}_s${seed}; rm -rf "$R"; mkdir -p "$R/roslog"; export ROS_LOG_DIR=$R/roslog
 d88() { for p in $(ps -u $(id -u) -o pid=); do [ -r /proc/$p/environ ] || continue; tr "\0" "\n" < /proc/$p/environ 2>/dev/null | grep -qx "ROS_DOMAIN_ID=88" && [ "$p" != "$$" ] && [ "$p" != "$BASHPID" ] && echo $p; done; }
 left=$(d88); [ -n "$left" ] && { echo "ABORT: domain-88 processes still running: $left"; exit 3; }
 
@@ -41,6 +41,8 @@ LOW_TURN=${LOW_TURN:-6.25,0.65,0.10}       # inner corner of the L, swept by the
 case $scen in
   clean) ;;
   low_front)           export NAVSIM_SONAR_OBST="low,3.0,0.0,0.10";;
+  low_side)            # beside the straight leg, LOW_SIDE_GAP (default 0.20) m from the robot's side
+                       export NAVSIM_SONAR_OBST="low,3.0,$(python3 -c "print(f'{0.2814 + ${LOW_SIDE_GAP:-0.20} + 0.10:.3f}')"),0.10";;
   low_turn)            export NAVSIM_SONAR_OBST="low,$LOW_TURN"; export NAVSIM_GOAL_TIMEOUT=${NAVSIM_GOAL_TIMEOUT:-420};;
   low_turn_removed)    export NAVSIM_SONAR_OBST="low,$LOW_TURN,,${REMOVE_AT:-45}";;
   low_turn_gone_early) export NAVSIM_SONAR_OBST="low,$LOW_TURN,,${REMOVE_AT:-24}";;

@@ -9,8 +9,8 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from robot_navigation.sonar_memory_core import (  # noqa: E402
-    MemoryConfig, SonarMemory, compose, half_extents, mount_in_base, pad_footprint,
-    parse_footprint, pose_at)
+    MemoryConfig, SonarMemory, compose, corner_footprint, half_extents, lidar_explains, mount_in_base,
+    pad_footprint, parse_footprint, pose_at)
 
 FOV, MIN = 0.52, 0.20
 FL = (0.3885, 0.2683, math.radians(45))       # sonar1 with the robot at the odom origin
@@ -76,25 +76,26 @@ def test_two_near_echoes_that_disagree_are_not_held():
 
 
 def test_a_value_held_longer_than_one_firmware_cycle_counts_twice():
+    # 0.22 m: inside blind_hold, so only the repeat confirmation decides whether it is held
     m = SonarMemory()
-    obs(m, 0.0, 0.30)
-    obs(m, 0.30, 0.30)                         # republished frame: not new
-    obs(m, 0.46, 0.30)                         # still the same after a full cycle
+    obs(m, 0.0, 0.22)
+    obs(m, 0.22, 0.22)                         # republished frame: not new
+    obs(m, 0.46, 0.22)                         # still the same after a full cycle
     obs(m, 0.80, NAN)
     assert len(m.points(0.9, ROBOT)) == 16
 
 
 def test_a_repeat_on_the_on_change_heartbeat_stream_still_counts_twice():
-    """stm32_bridge sonar_publish_mode:=on_change: a static 0.30 m comes again only
+    """stm32_bridge sonar_publish_mode:=on_change: a static 0.22 m comes again only
     every 0.2 s. Re-measured unchanged at 0.29 s, lost at 0.58 s (blind zone), before
     the 0.6 s heartbeat: as on the 40 Hz stream, that is two measurements, held."""
     frames = SonarMemory()
     for k in range(24):                        # every_frame: 0.000 .. 0.575 s
-        obs(frames, k * 0.025, 0.30)
+        obs(frames, k * 0.025, 0.22)
     obs(frames, 0.58, NAN)
     heartbeat = SonarMemory()
     for t in (0.0, 0.2, 0.4):
-        obs(heartbeat, t, 0.30)
+        obs(heartbeat, t, 0.22)
     obs(heartbeat, 0.58, NAN)
     assert len(frames.points(0.6, ROBOT)) == len(heartbeat.points(0.6, ROBOT)) == 16
 
@@ -312,4 +313,108 @@ def test_the_floor_after_the_object_left_the_beam_holds_nothing():
     obs(m, 0.0, 0.30)
     obs(m, 0.35, 0.26, ahead(0.04))
     obs(m, 0.70, 0.64, turned(70, ahead(0.06)))      # the robot turned away: it left the beam
+    assert m.points(0.8, ROBOT) == []
+
+
+def test_a_hold_formed_while_standing_still_is_let_go():
+    # The robot stood still: a static object cannot have come into the blind zone, a person or an
+    # animal did, and it moves on. A hold formed while moving (above) stays.
+    m = SonarMemory()
+    obs(m, 0.0, 0.26)
+    obs(m, 0.35, 0.22)                                # something came to 0.22 m of a parked robot
+    assert 'holding' in obs(m, 0.70, 0.64)            # same pose all along
+    assert len(m.points(5.0, ROBOT)) == 16
+    assert m.points(5.8, ROBOT) == []
+    moving = SonarMemory()
+    approach_then_floor(moving)
+    assert len(moving.points(30.0, ROBOT)) == 16
+
+
+CAD = [(0.4011, 0.2814), (-0.4011, 0.2814), (-0.4011, -0.2814), (0.4011, -0.2814)]
+
+
+def _inside(poly, p):
+    """Ray casting, as collision_monitor's Polygon::isPointInside."""
+    x, y, res, j = p[0], p[1], False, len(poly) - 1
+    for i in range(len(poly)):
+        (xi, yi), (xj, yj) = poly[i], poly[j]
+        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+            res = not res
+        j = i
+    return res
+
+
+def test_corner_footprint_reaches_out_only_along_the_corner_diagonals():
+    poly = corner_footprint(CAD, 0.05, 0.25)
+    assert len(poly) == 12
+    tip = 0.25 / math.sqrt(2)
+    for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+        assert (sx * (0.4011 + tip), sy * (0.2814 + tip)) in [pytest.approx(v) for v in poly]
+    # along sonar1's axis: inside at 0.22 m, outside at 0.30 m (the sonar sees 0.20 m and more)
+    assert _inside(poly, ahead(0.22)[:2]) and not _inside(poly, ahead(0.30)[:2])
+    # beside the middle of a side or ahead of the middle of the front: only the 0.05 m padding
+    assert _inside(poly, (0.0, 0.2814 + 0.04)) and not _inside(poly, (0.0, 0.2814 + 0.10))
+    assert _inside(poly, (0.4011 + 0.04, 0.0)) and not _inside(poly, (0.4011 + 0.10, 0.0))
+    # a box 0.20 m beside the side, abreast of the front sonar: not inside
+    assert not _inside(poly, (0.45, 0.2814 + 0.20))
+    assert corner_footprint(CAD, 0.05, 0.0) == pad_footprint(CAD, 0.05)
+
+
+LIDAR = (-0.0014, 0.0, 0.0)
+
+
+def scan_with(points, n=720):
+    """A 360 deg scan (from LIDAR) with returns at the given base-frame points, nothing else."""
+    inc = 2 * math.pi / n
+    ranges = [math.inf] * n
+    for x, y in points:
+        a = math.atan2(y - LIDAR[1], x - LIDAR[0])
+        i = int(round((a + math.pi) / inc)) % n
+        ranges[i] = math.hypot(x - LIDAR[0], y - LIDAR[1])
+    return -math.pi, inc, ranges
+
+
+def test_an_echo_the_lidar_also_sees_is_explained():
+    # a door post on sonar1's axis 0.27 m out: the LiDAR sees it, Nav2 handles it
+    post = ahead(0.27)[:2]
+    assert lidar_explains(FL, 0.27, FOV, LIDAR, *scan_with([post]))
+
+
+def test_a_low_box_in_front_of_a_wall_is_not_explained():
+    # the sonar hears the box at 0.27 m, the LiDAR plane passes over it to a wall 1.0 m out
+    wall = ahead(1.0)[:2]
+    assert not lidar_explains(FL, 0.27, FOV, LIDAR, *scan_with([wall]))
+
+
+def test_a_lidar_return_outside_the_beam_explains_nothing():
+    beside = (FL[0] + 0.25, FL[1] - 0.05)            # ~ -10 deg from the heading, far off 45 deg
+    assert not lidar_explains(FL, 0.27, FOV, LIDAR, *scan_with([beside]))
+    assert not lidar_explains(FL, 0.27, FOV, LIDAR, -math.pi, 0.01, [math.nan] * 629)
+
+
+def test_forget_near_stops_a_wall_echo_from_arming_a_hold():
+    m = SonarMemory()
+    obs(m, 0.0, 0.30)
+    obs(m, 0.35, 0.26, ahead(0.04))
+    m.forget_near('s1')                               # the LiDAR explained it: a wall
+    assert obs(m, 0.70, 0.64, ahead(0.10)) is None
+    assert m.points(0.8, ROBOT) == []
+
+
+def test_driving_past_a_box_beside_the_path_holds_nothing():
+    # The box slid out of the beam towards the side as the robot drove on: by odometry it is still
+    # 0.3 m or more from the sonar, so the floor that follows is the truth, not the blind zone.
+    m = SonarMemory()
+    straight = lambda d: (FL[0] + d, FL[1], FL[2])     # the robot drives along x, sonar at 45 deg
+    obs(m, 0.0, 0.32, straight(0.0))
+    obs(m, 0.35, 0.29, straight(0.07))
+    assert obs(m, 0.70, 0.64, straight(0.30)) is None
+    assert m.points(0.8, ROBOT) == []
+
+
+def test_a_lost_echo_far_from_the_blind_zone_holds_nothing():
+    m = SonarMemory()
+    obs(m, 0.0, 0.38)
+    obs(m, 0.35, 0.36)
+    assert obs(m, 0.70, 0.70) is None                 # parked, the object 0.36 m away was taken away
     assert m.points(0.8, ROBOT) == []
