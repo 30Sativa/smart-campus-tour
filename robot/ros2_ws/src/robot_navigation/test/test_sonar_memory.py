@@ -316,17 +316,21 @@ def test_the_floor_after_the_object_left_the_beam_holds_nothing():
     assert m.points(0.8, ROBOT) == []
 
 
-def test_a_hold_formed_while_standing_still_is_let_go():
-    # The robot stood still: a static object cannot have come into the blind zone, a person or an
-    # animal did, and it moves on. A hold formed while moving (above) stays.
+def test_a_hold_formed_while_standing_still_is_kept_by_default():
+    # Something came to 0.22 m of the parked robot and into the blind zone: a pet that walks on, or a
+    # bag a visitor put down. The sonar cannot tell them apart, so the hold stays (the robot waits).
     m = SonarMemory()
     obs(m, 0.0, 0.26)
-    obs(m, 0.35, 0.22)                                # something came to 0.22 m of a parked robot
+    obs(m, 0.35, 0.22)
     assert 'holding' in obs(m, 0.70, 0.64)            # same pose all along
-    assert len(m.points(5.0, ROBOT)) == 16
-    assert m.points(5.8, ROBOT) == []
-    moving = SonarMemory()
-    approach_then_floor(moving)
+    assert len(m.points(60.0, ROBOT)) == 16
+    timed = SonarMemory(MemoryConfig(still_hold_timeout=5.0))   # opt-in, not the default
+    obs(timed, 0.0, 0.26)
+    obs(timed, 0.35, 0.22)
+    obs(timed, 0.70, 0.64)
+    assert len(timed.points(5.0, ROBOT)) == 16 and timed.points(5.8, ROBOT) == []
+    moving = SonarMemory(MemoryConfig(still_hold_timeout=5.0))
+    approach_then_floor(moving)                        # formed while moving: never timed out
     assert len(moving.points(30.0, ROBOT)) == 16
 
 
@@ -387,7 +391,7 @@ def test_a_low_box_in_front_of_a_wall_is_not_explained():
 
 
 def test_a_lidar_return_outside_the_beam_explains_nothing():
-    beside = (FL[0] + 0.25, FL[1] - 0.05)            # ~ -10 deg from the heading, far off 45 deg
+    beside = (FL[0] + 0.25, FL[1] - 0.05)            # ~ -11 deg from the heading, 56 deg off the axis
     assert not lidar_explains(FL, 0.27, FOV, LIDAR, *scan_with([beside]))
     assert not lidar_explains(FL, 0.27, FOV, LIDAR, -math.pi, 0.01, [math.nan] * 629)
 
@@ -434,3 +438,18 @@ def test_the_plan_turning_soon_turns_the_corner_reach_on():
     assert not path_turns(_line([(0, 0), (1.6, 0), (1.6, 2)]))           # the turn is 1.6 m away
     assert not path_turns(_line([(0, 0), (1.0, 0.25)]))                  # a gentle 14 deg line
     assert not path_turns([(0, 0)]) and not path_turns([])
+
+
+def test_a_low_base_sticking_out_of_a_post_is_not_explained():
+    # The LiDAR plane sees the post 0.30 m out on sonar1's axis; its base sticks out 8 cm under the
+    # plane and the sonar hears that first, at 0.22 m: sonar-only, the guard must see it.
+    post = ahead(0.30)[:2]
+    assert not lidar_explains(FL, 0.22, FOV, LIDAR, *scan_with([post]))
+    assert lidar_explains(FL, 0.28, FOV, LIDAR, *scan_with([post]))      # same surface, noise
+
+
+def test_a_wall_at_the_beam_edge_still_explains_its_echo():
+    # the SR04T heard the wall 18 deg off its axis, wider than the nominal 15 deg
+    a = FL[2] + math.radians(18)
+    wall = (FL[0] + 0.30 * math.cos(a), FL[1] + 0.30 * math.sin(a))
+    assert lidar_explains(FL, 0.30, FOV, LIDAR, *scan_with([wall]))
