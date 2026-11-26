@@ -67,13 +67,14 @@ class SonarMemoryNode(Node):
             half_length=hl, half_width=hw))
         self.point_z = float(p('point_z', 0.10).value)
         # Live points: a sonar echo under the floor band (live_max_range) that the LiDAR does not
-        # explain (lidar_tol) goes to collision_monitor for live_ttl s. collision_monitor reads only
+        # explain (no LiDAR return in the beam within lidar_tol of it) goes to collision_monitor
+        # for live_ttl s. collision_monitor reads only
         # this cloud: the floor and whatever the LiDAR sees (walls, posts, legs, all of which Nav2
         # already plans around) never stop the robot through the sonar.
         self.live_max = float(p('live_max_range', 0.40).value)
         self.live_fov = math.radians(float(p('live_arc_deg', 30.0).value))
         self.live_ttl = float(p('live_ttl', 0.6).value)
-        self.lidar_tol = float(p('lidar_tol', 0.10).value)
+        self.lidar_tol = float(p('lidar_tol', 0.05).value)
         self.scan_max_age = float(p('scan_max_age', 0.5).value)
         self.scan = None          # (receive time, frame, angle_min, increment, ranges)
         self.live = {}            # topic -> (receive time, sonar pose in odom, range, fov)

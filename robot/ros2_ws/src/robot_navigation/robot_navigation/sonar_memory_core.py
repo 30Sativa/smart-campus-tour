@@ -60,9 +60,10 @@ class MemoryConfig:
     # blanking makes the SR04T report the floor behind it.
     blind_clear_range: float = 0.0   # the sonar's own echo this long releases its hold
     floor_jump: float = 0.15         # a confirmed near echo followed by one this much longer = blind zone
-    # A hold that formed while the robot stood still came from something that moved into the
-    # blind zone (a static object cannot reach a static robot): it is let go after this (0 = never).
-    still_hold_timeout: float = 5.0
+    # A hold that formed while the robot stood still came from something that came into the blind
+    # zone: a pet that walks on, or a bag a visitor put down beside the parked robot. Nothing can
+    # tell the two apart, so by default it is kept (0 = never let go).
+    still_hold_timeout: float = 0.0
     still_move: float = 0.03         # "stood still": the sonar moved less than this (m) ...
     still_turn: float = math.radians(2.0)   # ... and turned less than this
     # A lost near echo is held only if odometry puts the object inside the blind zone now (closer
@@ -277,19 +278,23 @@ def path_turns(points: Sequence[Point], ahead: float = 1.0, min_turn: float = ma
 
 
 def lidar_explains(sonar: Pose, rng: float, fov: float, lidar: Pose, angle_min: float,
-                   angle_increment: float, ranges: Sequence[float], tol: float = 0.10) -> bool:
+                   angle_increment: float, ranges: Sequence[float], tol: float = 0.05,
+                   margin: float = math.radians(10.0)) -> bool:
     """True when the LiDAR has a return inside the sonar's beam no farther than rng + tol from it.
 
     Both poses in the same (base) frame. The sonar's first echo is then something the LiDAR plane
     (0.47 m) sees as well: a wall, a door post, a person's legs, which Nav2 already plans around
-    and RPP checks. A low box in front of a wall echoes first and stays unexplained."""
+    and RPP checks. A low box in front of a wall echoes first and stays unexplained, and so does a
+    low base sticking out of a post (the sonar hears the base, the LiDAR the post behind it): tol
+    is the sensors' own noise (~2 cm each), not a margin."""
     lx, ly, lyaw = lidar
     for i, d in enumerate(ranges):
         if not math.isfinite(d) or d <= 0.0:
             continue
         a = lyaw + angle_min + i * angle_increment
         dist, bearing = _polar(sonar, (lx + d * math.cos(a), ly + d * math.sin(a)))
-        if abs(bearing) <= fov / 2 and dist <= rng + tol:
+        # the SR04T hears wider than its nominal +-15 deg: look as wide as the hold test does
+        if abs(bearing) <= fov / 2 + margin and dist <= rng + tol:
             return True
     return False
 
