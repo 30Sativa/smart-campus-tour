@@ -112,17 +112,26 @@ CAMERA_BT_KEYS = ('bt_navigator.ros__parameters.default_nav_to_pose_bt_xml',
                   'bt_navigator.ros__parameters.default_nav_through_poses_bt_xml')
 _CLEAR_ENTIRE = re.compile(r'<ClearEntireCostmap(\s+name="[^"]*")?\s+'
                            r'service_name="(local|global)_costmap/clear_entirely_(local|global)_costmap"\s*/>')
+# 5. In camera mode the recovery Spin becomes a Wait (same place in the tree, V3's cancel guards kept).
+#    A Spin turns the camera away from what the robot waits for, swings the corners through what only
+#    the sonars see, and can leave the robot facing a wall that RPP's 0.8 m camera-mode horizon then
+#    refuses to arc away from: offline 26/11, a person blocking the corridor walked away and the robot,
+#    spun towards the wall, aborted. Waiting faces the obstacle, so the camera sees it go.
+_SPIN = re.compile(r'<Spin\b[^>]*/>')
+CAMERA_RECOVERY_WAIT = '<Wait wait_duration="5"/>'
 _PKG_SHARE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _LOCAL_DEPTH = 'local_costmap.local_costmap.ros__parameters.depth_obstacle_layer'
 _GLOBAL = 'global_costmap.global_costmap.ros__parameters'
 
 
 def camera_tree(xml):
-    """(tree, n): the BT with each 'clear entirely' turned into 'clear except the square'."""
-    return _CLEAR_ENTIRE.subn(
+    """(tree, n): the BT with each 'clear entirely' turned into 'clear except the square' and each
+    recovery Spin into a Wait; n counts the clears."""
+    tree, n = _CLEAR_ENTIRE.subn(
         lambda m: f'<ClearCostmapExceptRegion{m.group(1) or ""} '
                   f'service_name="{m.group(2)}_costmap/clear_except_{m.group(3)}_costmap" '
                   f'reset_distance="{CAMERA_CLEAR_KEEP_M}"/>', xml)
+    return _SPIN.sub(CAMERA_RECOVERY_WAIT, tree), n
 
 
 def _yaml_get(data, path):
