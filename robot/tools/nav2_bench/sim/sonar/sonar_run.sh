@@ -1,7 +1,7 @@
 #!/bin/bash
 # sonar_run.sh <config> <scenario> [seed]  -- one offline sonar run (real Nav2 V3) in domain 88
 #   config  : off | legacy | shadow | enforce   (README.md)
-#   scenario: clean | low_front | low_side | low_turn | low_turn_removed | low_turn_gone_early | noise | silent | cancel
+#   scenario: clean | low_front | low_side | person_front | low_turn | low_turn_removed | low_turn_gone_early | noise | silent | cancel
 # Output: $NAV2_BENCH_OUT/sonar/<config>_<scenario>_s<seed>/ (bot.npy sonar.npy goal.json nav.log ...)
 # Needs: this worktree built (colcon build --packages-select stm32_bridge robot_navigation robot_control)
 # over a runtime overlay that has robot_nav_plugins (SONAR_UNDERLAY, default the 7a3ef41ef7 V3 runtime).
@@ -41,6 +41,9 @@ LOW_TURN=${LOW_TURN:-6.25,0.65,0.10}       # inner corner of the L, swept by the
 case $scen in
   clean) ;;
   low_front)           export NAVSIM_SONAR_OBST="low,3.0,0.0,0.10";;
+  person_front)        # a person blocks the first leg 2.6 m out, steps to the bumper, then walks away
+                       # sideways at 18 s (0.70 m wide: no way round in the 1.6 m corridor)
+                       export NAVSIM_SONAR_OBST="tall,2.6,0.0,0.35,6,12,0,0;tall,2.6,0.0,0.35,12,18,-0.06,0;tall,2.24,0.0,0.35,18,60,0,0.5";;
   low_side)            # beside the straight leg, LOW_SIDE_GAP (default 0.20) m from the robot's side
                        export NAVSIM_SONAR_OBST="low,3.0,$(python3 -c "print(f'{0.2814 + ${LOW_SIDE_GAP:-0.20} + 0.10:.3f}')"),0.10";;
   low_turn)            export NAVSIM_SONAR_OBST="low,$LOW_TURN"; export NAVSIM_GOAL_TIMEOUT=${NAVSIM_GOAL_TIMEOUT:-420};;
@@ -59,10 +62,12 @@ if [ "${SONAR_REAL:-0}" = 1 ]; then
   export NAVSIM_SONAR_FLOOR=${NAVSIM_SONAR_FLOOR:-0.46:0.60:0.77,0.58:0.71:0.93,0.64:0.78:0.83,none} NAVSIM_SONAR_DEAD=${NAVSIM_SONAR_DEAD:-4}
 fi
 if [ "${CAMERA:-0}" = 1 ]; then
-  python3 - "$NAVSIM_PARAMS" "$WS/src" "$R" <<'PYEOF' || exit 2
+  # CAMERA_LAUNCH=<file>: take camera_params() from that navigation.launch.py (e.g. an older commit's,
+  # git show <sha>:robot/ros2_ws/src/robot_navigation/launch/navigation.launch.py > file)
+  python3 - "$NAVSIM_PARAMS" "${CAMERA_LAUNCH:-$WS/src/robot_navigation/launch/navigation.launch.py}" "$R" <<'PYEOF' || exit 2
 import importlib.util, sys, yaml
-src_params, src, out = sys.argv[1:]
-spec = importlib.util.spec_from_file_location('nav', f'{src}/robot_navigation/launch/navigation.launch.py')
+src_params, launch, out = sys.argv[1:]
+spec = importlib.util.spec_from_file_location('nav', launch)
 nav = importlib.util.module_from_spec(spec); spec.loader.exec_module(nav)
 params, notes = nav.camera_params(yaml.safe_load(open(src_params)), out); assert not notes, notes
 yaml.safe_dump(params, open(f'{out}/camera_params.yaml', 'w'), sort_keys=False, width=100000)
@@ -75,19 +80,24 @@ PYEOF
     IFS=, read -r _ bx by br _rest <<< "$low"
     export DEPTHSIM_BOX=$(python3 -c "print(f'{$bx-$br:.3f},{$by-$br:.3f},{$bx+$br:.3f},{$by+$br:.3f},0.15')")
   fi
-  export DEPTHSIM_OUT=$R/depthsim.json
+  export DEPTHSIM_OUT=$R/depthsim.json DEPTHSIM_FLOOR=${DEPTHSIM_FLOOR:-1}
+  # people (kind tall) are seen by the camera as well as the LiDAR
+  export DEPTHSIM_OBST=$(echo "${NAVSIM_SONAR_OBST:-}" | tr ';' '\n' | grep '^tall,' | paste -sd ';' -)
 fi
 env | grep -E "^NAVSIM_|^LOW_TURN|^REMOVE_AT|^DEPTHSIM_|^CAMERA|^SONAR_REAL" | sort > "$R/env.txt"
 setsid python3 "$S/../fakebot2.py" >> "$R/nav.log" 2>&1 & F=$!
 setsid python3 "$S/sonarsim.py" >> "$R/nav.log" 2>&1 & SS=$!
 D=; [ "${CAMERA:-0}" = 1 ] && { setsid python3 "$S/../../../depth_camera/depthsim.py" >> "$R/nav.log" 2>&1 & D=$!; }
+# camera mode's depth layers read depth_lidar_filter's output when the params say so
+DF=; [ "${CAMERA:-0}" = 1 ] && grep -q points_unexplained "$NAVSIM_PARAMS" && {
+  setsid python3 -m robot_navigation.depth_lidar_filter --ros-args -r __ns:=/robot_01 >> "$R/nav.log" 2>&1 & DF=$!; }
 sleep 2
 setsid ros2 launch "$S/../sim.launch.py" >> "$R/nav.log" 2>&1 & L=$!
 python3 "$S/cpu_log.py" "$R/cpu.csv" & C=$!
 python3 "$S/sonar_goals.py" "$R/goal.json" "$GOAL" >> "$R/nav.log" 2>&1
 sleep 1
 kill -INT $C 2>/dev/null
-for g in $L $SS $F $D; do kill -INT -- -$g 2>/dev/null; done; sleep 6
-for g in $L $SS $F $D; do kill -9 -- -$g 2>/dev/null; done; wait 2>/dev/null
+for g in $L $SS $F $D $DF; do kill -INT -- -$g 2>/dev/null; done; sleep 6
+for g in $L $SS $F $D $DF; do kill -9 -- -$g 2>/dev/null; done; wait 2>/dev/null
 left=$(d88); [ -n "$left" ] && kill -9 $left
 python3 "$S/sonar_report.py" "$R" | tee "$R/summary.txt"

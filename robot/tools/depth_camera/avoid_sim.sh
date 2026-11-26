@@ -23,7 +23,9 @@ pgrep -f "navigation.launch.py" > /dev/null && { echo "REFUSED: the robot stack 
 unset ROS_DISCOVERY_SERVER ROS_SUPER_CLIENT FASTRTPS_DEFAULT_PROFILES_FILE FASTDDS_DEFAULT_PROFILES_FILE ROS_STATIC_PEERS
 export RMW_IMPLEMENTATION=rmw_fastrtps_cpp ROS_DOMAIN_ID=87 ROS_LOCALHOST_ONLY=1 ROS_LOG_DIR=$R/roslog
 set +u; source /opt/ros/humble/setup.bash; source "$HOME/smart-campus-tour/robot/ros2_ws/install/setup.bash"
-[ -f "$HOME/.cache/armtc/smoothws/install/setup.bash" ] && source "$HOME/.cache/armtc/smoothws/install/setup.bash"; set -u
+[ -f "$HOME/.cache/armtc/smoothws/install/setup.bash" ] && source "$HOME/.cache/armtc/smoothws/install/setup.bash"
+# this checkout's build (depth_lidar_filter, camera_params) over the base install, when there is one
+[ -f "$SRC/../install/setup.bash" ] && source "$SRC/../install/setup.bash"; set -u
 python3 - "$mode" "$SRC" "$R" "${AVOID_FT:-}" <<'EOF' || exit 2
 import importlib.util, sys, yaml
 mode, src, out, ft = sys.argv[1:]
@@ -49,12 +51,14 @@ else
 fi
 setsid nice -n 5 python3 "$SIM/fakebot2.py" >> "$R/nav.log" 2>&1 & F=$!
 setsid python3 "$S/depthsim.py" >> "$R/nav.log" 2>&1 & D=$!
+DF=; grep -q points_unexplained "$R/params.yaml" && {
+  setsid python3 -m robot_navigation.depth_lidar_filter --ros-args -r __ns:=/robot_01 >> "$R/nav.log" 2>&1 & DF=$!; }
 sleep 2
 setsid ros2 launch "$SIM/sim.launch.py" >> "$R/nav.log" 2>&1 & L=$!
 timeout 240 python3 "$SIM/goals.py" "$R/goals.json" "6.0,0.75,0.14" >> "$R/nav.log" 2>&1
 sleep 2
-for g in $L $D $F; do kill -INT -- -$g 2>/dev/null; done; sleep 5
-for g in $L $D $F; do kill -9 -- -$g 2>/dev/null; done; wait 2>/dev/null
+for g in $L $D $F $DF; do kill -INT -- -$g 2>/dev/null; done; sleep 5
+for g in $L $D $F $DF; do kill -9 -- -$g 2>/dev/null; done; wait 2>/dev/null
 python3 - "$R" <<'EOF'
 import json, sys
 R = sys.argv[1]
