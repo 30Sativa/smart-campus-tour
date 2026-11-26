@@ -76,6 +76,8 @@ def run(a):
     n.create_subscription(OccupancyGrid, '/costmap/costmap', on_grid,
                           QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE))
     sp = n.create_publisher(LaserScan, '/scan', 10); cp = n.create_publisher(PointCloud2, '/camera/depth/points', 10)
+    # camera mode marks from depth_lidar_filter's output; the scan here is empty, so it is the same cloud
+    cpu = n.create_publisher(PointCloud2, '/camera/depth/points_unexplained', 10)
     tfb, stb = TransformBroadcaster(n), StaticTransformBroadcaster(n)
     def tf(p, c, xyz, q=(0.0, 0.0, 0.0, 1.0)):
         t = TransformStamped(); t.header.stamp = n.get_clock().now().to_msg(); t.header.frame_id, t.child_frame_id = p, c
@@ -105,7 +107,7 @@ def run(a):
         c = PointCloud2(); c.header.stamp = s.header.stamp; c.header.frame_id = 'camera_depth_optical_frame'
         c.height, c.width = 1, len(pts); c.fields = [PointField(name=k, offset=4 * i, datatype=7, count=1) for i, k in enumerate('xyz')]
         c.point_step, c.row_step, c.is_dense = 12, 12 * len(pts), True
-        c.data = b''.join(struct.pack('<fff', -(y - o[1]), -(z - o[2]), x - o[0]) for x, y, z in pts); cp.publish(c)
+        c.data = b''.join(struct.pack('<fff', -(y - o[1]), -(z - o[2]), x - o[0]) for x, y, z in pts); cp.publish(c); cpu.publish(c)
     def lethal_outline(x):
         g = S['g']
         if g is None: return False
