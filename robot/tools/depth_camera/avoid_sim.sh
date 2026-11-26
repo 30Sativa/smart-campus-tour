@@ -19,7 +19,11 @@ set -u
 mode=${1:?new|old} scene=${2:?room|blocked}
 S=$(cd "$(dirname "$0")" && pwd); SIM=$S/../nav2_bench/sim; SRC=$(cd "$S/../../ros2_ws/src" && pwd)
 B=${NAV2_BENCH_OUT:-$HOME/amr_logs/nav2_bench}; R=$B/avoid/${mode}_${scene}${AVOID_FT:+_ft$AVOID_FT}${AVOID_REMOVE_AFTER:+_rm$AVOID_REMOVE_AFTER}; rm -rf "$R"; mkdir -p "$R/roslog"
-pgrep -f "navigation.launch.py" > /dev/null && { echo "REFUSED: the robot stack is running"; exit 3; }
+# never beside the robot stack (a controller_server outside this sim's domain); a pgrep on the launch
+# file name also matched shells whose command line merely mentioned it
+for p in $(pgrep -f lib/nav2_controller/controller_server); do
+  tr '\0' '\n' < /proc/$p/environ 2>/dev/null | grep -qx ROS_DOMAIN_ID=87 || { echo "REFUSED: controller_server $p outside domain 87 (robot stack?)"; exit 3; }
+done
 unset ROS_DISCOVERY_SERVER ROS_SUPER_CLIENT FASTRTPS_DEFAULT_PROFILES_FILE FASTDDS_DEFAULT_PROFILES_FILE ROS_STATIC_PEERS
 export RMW_IMPLEMENTATION=rmw_fastrtps_cpp ROS_DOMAIN_ID=87 ROS_LOCALHOST_ONLY=1 ROS_LOG_DIR=$R/roslog
 set +u; source /opt/ros/humble/setup.bash; source "$HOME/smart-campus-tour/robot/ros2_ws/install/setup.bash"
