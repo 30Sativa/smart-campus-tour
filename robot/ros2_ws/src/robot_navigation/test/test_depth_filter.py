@@ -8,7 +8,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from robot_navigation.depth_filter_core import (  # noqa: E402
-    chain, lidar_grid, quat_matrix, scan_points, unexplained)
+    chain, lidar_grid, pose_at, quat_matrix, scan_points, to_odom, unexplained)
 
 RES, HALF, TOL = 0.04, 4.0, 0.08
 IDENT = (np.eye(3), np.zeros(3))
@@ -60,3 +60,18 @@ def test_static_chain_composes_the_optical_frame():
     assert chain(static, 'nowhere', 'base_footprint') is None
     loop = {'a': ('b', IDENT), 'b': ('a', IDENT)}
     assert chain(loop, 'a', 'base_footprint') is None
+
+
+def test_a_walking_persons_recent_track_explains_the_depth_points_behind_it():
+    # the LiDAR saw the legs at y 0.0, 0.05, 0.10 over three scans (odom frame); the depth frame came
+    # after the last one, with points where the legs were two scans ago: still the person's
+    track = np.array([[1.0, 0.00], [1.0, 0.05], [1.0, 0.10]])
+    grid = lidar_grid(track, RES, TOL, HALF)
+    assert unexplained(np.array([[1.0, 0.0, 0.2], [1.6, 0.0, 0.1]]), grid, RES, HALF).tolist() == [False, True]
+
+
+def test_odom_poses_and_transform():
+    hist = [(10.0, 0.0, 0.0, 0.0), (10.1, 0.02, 0.0, 0.0), (10.2, 0.04, 0.0, math.pi / 2)]
+    assert pose_at(hist, 10.12) == (0.02, 0.0, 0.0)
+    assert pose_at(hist, 11.0) is None and pose_at([], 10.0) is None
+    assert to_odom((1.0, 2.0, math.pi / 2), np.array([[1.0, 0.0]])) == pytest.approx(np.array([[1.0, 3.0]]))
