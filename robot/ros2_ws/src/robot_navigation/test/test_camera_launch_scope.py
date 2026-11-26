@@ -86,6 +86,10 @@ def run_launch_probe(robot_id):
                     '/' + robot_id if robot_id else '/')
                 cameras = [entry for entry in nodes if entry[0] == 'astra_camera']
                 mounts = [entry for entry in nodes if entry[0] == 'tf2_ros']
+                # camera mode's depth layers read depth_lidar_filter's output (camera_params)
+                filters = [entry for entry in nodes if entry[0] == 'robot_navigation'
+                           and entry[1].node_executable == 'depth_lidar_filter']
+                assert len(filters) == (1 if enabled == 'true' else 0)
                 if enabled == 'true':
                     [camera] = cameras
                     assert camera[2]['publish_tf'] is True
