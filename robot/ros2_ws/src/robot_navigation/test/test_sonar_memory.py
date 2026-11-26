@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from robot_navigation.sonar_memory_core import (  # noqa: E402
     MemoryConfig, SonarMemory, compose, corner_footprint, half_extents, lidar_explains, mount_in_base,
-    pad_footprint, parse_footprint, pose_at)
+    pad_footprint, parse_footprint, path_turns, pose_at)
 
 FOV, MIN = 0.52, 0.20
 FL = (0.3885, 0.2683, math.radians(45))       # sonar1 with the robot at the odom origin
@@ -418,3 +418,19 @@ def test_a_lost_echo_far_from_the_blind_zone_holds_nothing():
     obs(m, 0.35, 0.36)
     assert obs(m, 0.70, 0.70) is None                 # parked, the object 0.36 m away was taken away
     assert m.points(0.8, ROBOT) == []
+
+
+def _line(points, step=0.05):
+    out = []
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        n = max(1, int(math.hypot(x1 - x0, y1 - y0) / step))
+        out += [(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n) for k in range(n)]
+    return out + [points[-1]]
+
+
+def test_the_plan_turning_soon_turns_the_corner_reach_on():
+    assert not path_turns(_line([(0, 0), (3, 0)]))                        # straight
+    assert path_turns(_line([(0, 0), (0.6, 0), (0.6, 2)]))               # 90 deg turn 0.6 m ahead
+    assert not path_turns(_line([(0, 0), (1.6, 0), (1.6, 2)]))           # the turn is 1.6 m away
+    assert not path_turns(_line([(0, 0), (1.0, 0.25)]))                  # a gentle 14 deg line
+    assert not path_turns([(0, 0)]) and not path_turns([])
