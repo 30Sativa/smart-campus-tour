@@ -84,21 +84,35 @@ def run_probe(params_name, tmp):
         rewritten = _flatten(yaml.safe_load(open(used)))
         assert set(original) <= set(rewritten)
         changed = {k: (original[k], rewritten[k]) for k in original if original[k] != rewritten[k]}
-        assert set(changed) == {KEY, *BT_KEYS, GLOBAL + ('plugins',), LOCAL_DEPTH + ('pointcloud', 'raytrace_min_range')}, changed
+        PC = LOCAL_DEPTH + ('pointcloud',)
+        assert set(changed) == {KEY, *BT_KEYS, GLOBAL + ('plugins',), PC + ('raytrace_min_range',), PC + ('topic',),
+                                LOCAL_DEPTH + ('observation_sources',)}, changed
         assert changed[KEY] == (1.0, 4.0)
         # 1b. the depth layer starts clearing one cell past where it stops marking
-        assert changed[LOCAL_DEPTH + ('pointcloud', 'raytrace_min_range')] == (0.6, nav.CAMERA_DEPTH_RAYTRACE_MIN_RANGE) == (0.6, 0.65)
-        assert nav.CAMERA_DEPTH_RAYTRACE_MIN_RANGE >= original[LOCAL_DEPTH + ('pointcloud', 'obstacle_min_range')] + 0.05
-        # 2. the global costmap gets the local depth layer, before inflation, marking to 2.0 m
+        assert changed[PC + ('raytrace_min_range',)] == (0.6, nav.CAMERA_DEPTH_RAYTRACE_MIN_RANGE) == (0.6, 0.65)
+        assert nav.CAMERA_DEPTH_RAYTRACE_MIN_RANGE >= original[PC + ('obstacle_min_range',)] + 0.05
+        # 4. it marks what the LiDAR does not explain, and clears against the raw cloud, floor included
+        assert changed[PC + ('topic',)] == ('$(var robot_ns)/camera/depth/points',
+                                            '$(var robot_ns)/camera/depth/points_unexplained')
+        assert changed[LOCAL_DEPTH + ('observation_sources',)] == ('pointcloud', 'pointcloud floor_clearing')
+        floor = {k[len(LOCAL_DEPTH) + 1:]: v for k, v in rewritten.items() if k[:len(LOCAL_DEPTH) + 1] == LOCAL_DEPTH + ('floor_clearing',)}
+        assert floor == {(k,): v for k, v in nav.CAMERA_FLOOR_CLEARING.items()}
+        assert floor[('topic',)] == '$(var robot_ns)/camera/depth/points' and floor[('marking',)] is False
+        assert floor[('min_obstacle_height',)] < 0.0 and floor[('raytrace_min_range',)] == 0.65
+        # 2. the global costmap gets the (camera-mode) local depth layer, before inflation, marking to 2.0 m
         plugins = rewritten[GLOBAL + ('plugins',)]
         assert [p for p in plugins if p != 'depth_obstacle_layer'] == original[GLOBAL + ('plugins',)]
         assert plugins.index('depth_obstacle_layer') == plugins.index('inflation_layer') - 1
         local = {k[len(LOCAL_DEPTH):]: v for k, v in rewritten.items() if k[:len(LOCAL_DEPTH)] == LOCAL_DEPTH}
-        added = {k[len(GLOBAL) + 1:]: rewritten[k] for k in set(rewritten) - set(original)}
-        assert added == {k: (nav.CAMERA_GLOBAL_DEPTH_MAX_RANGE if k[-1] == 'obstacle_max_range' else v)
-                         for k, v in local.items()}, added
-        assert added[('pointcloud', 'obstacle_max_range')] == 2.0 < local[('pointcloud', 'obstacle_max_range')]
-        assert added[('pointcloud', 'raytrace_min_range')] == 0.65
+        added = {k: rewritten[k] for k in set(rewritten) - set(original)}
+        added_global = {k[len(GLOBAL) + 1:]: v for k, v in added.items() if k[:len(GLOBAL)] == GLOBAL}
+        added_local = {k for k in added if k[:len(LOCAL_DEPTH)] == LOCAL_DEPTH}
+        assert set(added) == {GLOBAL + ('depth_obstacle_layer',) + k for k in added_global} | added_local
+        assert added_local == {LOCAL_DEPTH + ('floor_clearing',) + k for k in floor}
+        assert added_global == {k: (nav.CAMERA_GLOBAL_DEPTH_MAX_RANGE if k[-1] == 'obstacle_max_range' else v)
+                                for k, v in local.items()}, added_global
+        assert added_global[('pointcloud', 'obstacle_max_range')] == 2.0 < local[('pointcloud', 'obstacle_max_range')]
+        assert added_global[('pointcloud', 'raytrace_min_range')] == 0.65
         # 3. both trees: every clear keeps the square around the robot
         for key in BT_KEYS:
             configured, generated = changed[key]

@@ -1,0 +1,62 @@
+"""depth_filter_core: which depth points the LiDAR already explains (depth_lidar_filter)."""
+import math
+import os
+import sys
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+from robot_navigation.depth_filter_core import (  # noqa: E402
+    chain, lidar_grid, quat_matrix, scan_points, unexplained)
+
+RES, HALF, TOL = 0.04, 4.0, 0.08
+IDENT = (np.eye(3), np.zeros(3))
+LIDAR = (np.eye(3), np.array([-0.0014, 0.0, 0.2665]))
+
+
+def scan_with(points, n=720):
+    """A 360 deg scan from LIDAR with returns at base-frame (x, y) points."""
+    inc = 2 * math.pi / n
+    ranges = [math.inf] * n
+    for x, y in points:
+        dx, dy = x - LIDAR[1][0], y - LIDAR[1][1]
+        ranges[int(round((math.atan2(dy, dx) + math.pi) / inc)) % n] = math.hypot(dx, dy)
+    return -math.pi, inc, ranges
+
+
+def keep_mask(depth_points, lidar_points):
+    grid = lidar_grid(scan_points(LIDAR, *scan_with(lidar_points)), RES, TOL, HALF)
+    return unexplained(np.array(depth_points, float), grid, RES, HALF)
+
+
+def test_legs_the_lidar_sees_are_dropped_a_low_box_is_kept():
+    legs = [(1.0, 0.10), (1.0, -0.10)]                       # the LiDAR plane hits both shins
+    depth = [(1.0, 0.10, 0.15), (1.01, -0.09, 0.30),          # depth points on the same legs
+             (1.6, 0.0, 0.10)]                                # a low box the plane passes over
+    assert keep_mask(depth, legs).tolist() == [False, False, True]
+
+
+def test_a_low_box_in_front_of_a_wall_is_kept():
+    wall = [(2.0, y) for y in np.arange(-1.0, 1.0, 0.02)]
+    depth = [(1.85, 0.0, 0.12), (1.99, 0.0, 0.50)]            # box 15 cm before the wall, the wall
+    assert keep_mask(depth, wall).tolist() == [True, False]
+
+
+def test_without_lidar_returns_everything_is_kept_and_off_grid_points_too():
+    assert keep_mask([(1.0, 0.0, 0.2), (5.0, 0.0, 0.2)], []).tolist() == [True, True]
+    assert unexplained(np.zeros((0, 3)), np.zeros((4, 4), bool), RES, HALF).tolist() == []
+
+
+def test_static_chain_composes_the_optical_frame():
+    # base_footprint -> base_link (z 0.2068) -> camera_link (0.394, 0, 0.066) -> optical
+    optical = quat_matrix(-0.5, 0.5, -0.5, 0.5)
+    static = {'base_link': ('base_footprint', (np.eye(3), np.array([0.0, 0.0, 0.2068]))),
+              'camera_link': ('base_link', (np.eye(3), np.array([0.394, 0.0, 0.066]))),
+              'optical': ('camera_link', (optical, np.zeros(3)))}
+    R, t = chain(static, 'optical', 'base_footprint')
+    # 1 m straight ahead along the optical z axis lands 1 m ahead of the camera, at its height
+    assert (R @ np.array([0.0, 0.0, 1.0]) + t) == pytest.approx([1.394, 0.0, 0.2728])
+    assert chain(static, 'nowhere', 'base_footprint') is None
+    loop = {'a': ('b', IDENT), 'b': ('a', IDENT)}
+    assert chain(loop, 'a', 'base_footprint') is None
