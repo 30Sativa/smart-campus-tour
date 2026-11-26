@@ -12,11 +12,16 @@ NAVSIM_OBST posts the LiDAR sees, drawn 1.0 m tall so the depth rays can clear c
 DEPTHSIM_REMOVE_AFTER s: remove the box once the robot has stood still that long within
 DEPTHSIM_REMOVE_WITHIN m (default 2.5) of it;
 DEPTHSIM_OUT: JSON summary (closest footprint-box gap, stops, removal), rewritten every second.
+DEPTHSIM_FLOOR=1: also the floor the camera sees (0.66-3.0 m ahead, 5 cm grid), hidden behind obstacles
+taller than the ray there. DEPTHSIM_OBST: obstacles in sonarsim's format "kind,x,y,r[,t_on[,t_off[,vx,
+vy]]];..." (kind low = 0.15 m tall, tall = a person, 1.0 m), times in seconds after the first goal starts
+executing (navigate_to_pose status), drawn as cylinders.
 """
 import json, math, os, time
 import numpy as np
 import rclpy
 from rclpy.node import Node
+from action_msgs.msg import GoalStatus, GoalStatusArray
 from geometry_msgs.msg import TransformStamped
 from sensor_msgs.msg import PointCloud2, PointField
 from tf2_ros import Buffer, StaticTransformBroadcaster, TransformListener
@@ -87,6 +92,16 @@ class DepthSim(Node):
         self.out = os.environ.get('DEPTHSIM_OUT')
         self.box_pts = surface_box(*self.box) if self.box else np.zeros((0, 3))
         self.post_pts = np.concatenate([surface_post(*p) for p in self.posts]) if self.posts else np.zeros((0, 3))
+        self.floor = os.environ.get('DEPTHSIM_FLOOR', '0') == '1'
+        self.obst = []
+        for spec in filter(None, os.environ.get('DEPTHSIM_OBST', '').split(';')):
+            f = spec.split(',')
+            g = [float(v) if v else None for v in f[1:]] + [None] * 7
+            self.obst.append(dict(h=0.15 if f[0].strip() == 'low' else 1.0, x=g[0], y=g[1], r=g[2],
+                                  on=g[3] if g[3] is not None else -1e9, off=g[4] if g[4] is not None else 1e9,
+                                  vx=g[5] or 0.0, vy=g[6] or 0.0))
+        self.t_goal0 = None
+        self.create_subscription(GoalStatusArray, '/robot_01/navigate_to_pose/_action/status', self.on_status, 10)
         self.tfb = Buffer(); TransformListener(self.tfb, self)
         t = TransformStamped(); t.header.frame_id, t.child_frame_id = 'base_footprint', 'sim_camera_optical'
         t.transform.translation.x, t.transform.translation.y, t.transform.translation.z = CAM
@@ -97,6 +112,23 @@ class DepthSim(Node):
                       still_since=None, t0=time.time(), last_pose=None, path=[])
         self.create_timer(1 / 15, self.tick)
         self.create_timer(1.0, self.dump)
+
+    def on_status(self, m):
+        if self.t_goal0 is None and any(s.status == GoalStatus.STATUS_EXECUTING for s in m.status_list):
+            self.t_goal0 = time.time()
+
+    def obstacles_now(self):
+        """[(x, y, r, h)] of the DEPTHSIM_OBST cylinders present now (goal time)."""
+        tg = None if self.t_goal0 is None else time.time() - self.t_goal0
+        out = []
+        for o in self.obst:
+            if tg is None:
+                if o['on'] < 0:
+                    out.append((o['x'], o['y'], o['r'], o['h']))
+            elif o['on'] <= tg < o['off']:
+                dt = tg - max(o['on'], 0.0)
+                out.append((o['x'] + o['vx'] * dt, o['y'] + o['vy'] * dt, o['r'], o['h']))
+        return out
 
     def pose(self):
         try:
@@ -131,7 +163,10 @@ class DepthSim(Node):
         self.S['last_pose'] = p
         if not self.S['path'] or math.hypot(p[0] - self.S['path'][-1][0], p[1] - self.S['path'][-1][1]) > 0.05:
             self.S['path'].append([round(v, 3) for v in p])
-        pts = np.concatenate([self.box_pts, self.post_pts]) if len(self.box_pts) or len(self.post_pts) else None
+        cyl = self.obstacles_now()
+        extra = [surface_post(x, y, r, h) for x, y, r, h in cyl]
+        pts = np.concatenate([self.box_pts, self.post_pts] + extra)
+        pts = pts if len(pts) else None
         cloud = PointCloud2(); cloud.header.stamp = self.get_clock().now().to_msg(); cloud.header.frame_id = 'sim_camera_optical'
         cloud.height = 1; cloud.fields = [PointField(name=k, offset=4 * i, datatype=7, count=1) for i, k in enumerate('xyz')]
         cloud.point_step, cloud.is_dense = 12, True
@@ -147,8 +182,34 @@ class DepthSim(Node):
             ok = (fx >= RMIN) & (np.abs(np.arctan2(fy, fx)) <= HFOV) & (np.abs(np.arctan2(dz, fx)) <= VFOV) & (rng <= RMAX)
             sel = np.stack([-fy[ok], -dz[ok], fx[ok]], axis=1).astype('<f4')   # optical: x right, y down, z ahead
             data = sel.tobytes()
+        if self.floor:
+            data += self.floor_points(p, cyl).astype('<f4').tobytes()
         cloud.width = len(data) // 12; cloud.row_step = len(data); cloud.data = data
         self.pub.publish(cloud)
+
+    def floor_points(self, p, cyl):
+        """Floor the camera sees (optical frame), minus what the box, posts and cylinders hide."""
+        fx, fy = np.meshgrid(np.arange(0.66, 3.0, 0.05), np.arange(-1.7, 1.7, 0.05))
+        fx, fy = fx.ravel(), fy.ravel()
+        keep = np.abs(np.arctan2(fy, fx)) <= HFOV
+        fx, fy = fx[keep], fy[keep]
+        c, s = math.cos(p[2]), math.sin(p[2])
+        cx, cy = p[0] + c * CAM[0], p[1] + s * CAM[0]
+        hidden = np.zeros(fx.shape, bool)
+        blockers = list(cyl) + [(x, y, r, 1.0) for x, y, r in self.posts]
+        if self.box:
+            x0, y0, x1, y1, h = self.box
+            blockers.append(((x0 + x1) / 2, (y0 + y1) / 2, max(x1 - x0, y1 - y0) / 2, h))
+        for ox, oy, r, h in blockers:
+            bx, by = c * (ox - cx) + s * (oy - cy), -s * (ox - cx) + c * (oy - cy)   # camera body frame
+            dist = np.hypot(fx, fy)
+            along = (fx * bx + fy * by) / dist
+            off = np.abs(fx * by - fy * bx) / dist
+            ray_h = CAM[2] * (1.0 - np.clip(along - r, 0.0, None) / dist)        # ray height at its front
+            hidden |= (off <= r) & (along > 0) & (along < dist) & (ray_h <= h)
+        fx, fy = fx[~hidden], fy[~hidden]
+        dz = np.full(fx.shape, -CAM[2])
+        return np.stack([-fy, -dz, fx], axis=1)
 
     def dump(self):
         if self.out:
