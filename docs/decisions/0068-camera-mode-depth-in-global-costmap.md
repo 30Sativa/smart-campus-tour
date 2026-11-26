@@ -41,6 +41,24 @@ of the configured params and trees with these changes (and the existing RPP T = 
    0.6 m edge and erase it, before any BT clear. At the usual ~0.7 m stop, a removed box is still
    cleared by the rays, so the robot moves on.
 
+Added 2026-11-26, after the robot kept recovering in front of marks nothing saw any more
+(25/11 17:57-18:00, runtime `16e9779e28`: 122/122 depth frames all NaN, about 40 occupied cells
+0.35-1.1 m ahead, three goals ABORTED; `robot/docs/depth-camera.md` section 6.5):
+
+4. **Depth marks only what the LiDAR misses.** A new node, `depth_lidar_filter`, republishes the
+   depth cloud as `camera/depth/points_unexplained` without the points within 8 cm of where the
+   LiDAR saw something in the last 0.4 s (odom frame, so a walking person's track counts). Both
+   depth layers mark from that topic. What the LiDAR sees (walls, posts, people's legs), the LiDAR
+   layer marks and clears itself; the depth layer never holds a mark of it. Without a fresh scan or
+   the static TF, every point passes (camera-only behaviour).
+5. **The floor clears both depth layers.** A clearing-only source on the raw cloud, minimum
+   height -0.30 m, from 0.65 m: a mark with only floor behind it is cleared once the camera sees
+   that floor. Marks inside 0.65 m stay, as decision 3 wants.
+6. **Recoveries wait instead of spinning.** The BT's `Spin` becomes `Wait` 5 s in both trees.
+   Spinning turned the camera away from what blocked the robot, stepped it closer to a blocking box
+   on every round, and in sim left it facing a wall it could not turn away from under RPP's 0.8 m
+   camera-mode horizon.
+
 The configured params file and trees are never edited. The copies are written into the session's
 `$ROS_LOG_DIR/camera_nav2_*/` and named in the launch log.
 
@@ -65,6 +83,12 @@ The configured params file and trees are never edited. The copies are written in
 - Still not covered: an obstacle that appears inside 0.6 m in front of the camera, and anything
   lower than 8 cm (`min_obstacle_height`). The corner sonars do not look at the path ahead
   (`robot/docs/sonar-perception.md`).
+- With decisions 4-6, a person who stops in front of the robot and walks away no longer leaves
+  marks: the robot waits and moves on. The price: a low object the LiDAR also sees at the same spot
+  within 0.4 s (a low base right at a post) is left to the LiDAR layer; the recovery no longer tries
+  a spin when the robot is truly boxed in, so such a goal ends ABORTED sooner.
+- `depth_lidar_filter` adds one Python node on the J5005; its CPU must be measured on the robot.
+  If it dies, the depth layers get no new points and keep their marks; LiDAR and RPP keep working.
 - Rollback: `robot nav --no-camera`. LiDAR-only Nav2 uses the params file and trees byte for byte.
 
 ## Alternatives not chosen
@@ -88,4 +112,8 @@ The configured params file and trees are never edited. The copies are written in
   - blocked: the new one waits and moves on when the box is removed, or aborts without contact;
   - a box appearing 0.65-0.7 m ahead is kept only with both decisions 2 and 3;
   - a box appearing inside 0.6 m is still hit: that is the camera's physical limit.
+- `test_depth_filter.py`: the filter core (static chain, LiDAR grid, odom track, fallbacks).
+- Decisions 4-6 in sim (`robot/docs/depth-camera.md` section 6.5): a person stepping to the bumper
+  and walking away, before ABORTED 42 s, now SUCCEEDED 77 s with no spin; the 6.4 box cases still
+  pass, and a kept box now stops the robot 1.55 m away with no creep.
 - Acceptance on the robot: `robot/docs/depth-camera.md` section 7.
