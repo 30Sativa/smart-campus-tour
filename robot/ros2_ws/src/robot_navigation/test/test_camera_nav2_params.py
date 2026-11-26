@@ -35,11 +35,15 @@ def _nodes(tree):
 
 
 def check_camera_tree(original, generated, keep):
-    """Same tree node for node, except each 'clear entirely' became 'clear except' the square."""
+    """Same tree node for node, except each 'clear entirely' became 'clear except' the square and each
+    recovery Spin a Wait."""
     before, after = _nodes(original), _nodes(generated)
     assert len(before) == len(after)
     swapped = 0
     for (tag, attrs), (tag2, attrs2) in zip(before, after):
+        if tag == 'Spin':
+            assert (tag2, attrs2) == ('Wait', {'wait_duration': '5'}), (tag2, attrs2)
+            continue
         if tag == 'ClearEntireCostmap':
             swapped += 1
             assert tag2 == 'ClearCostmapExceptRegion', tag2
@@ -49,6 +53,8 @@ def check_camera_tree(original, generated, keep):
     # the planner retry, the FollowPath retry and the recovery subtree clear local and global
     assert swapped >= 4, swapped
     assert 'clear_entirely' not in generated
+    # the recovery Spin is a Wait in camera mode, everywhere it was
+    assert '<Spin' not in generated and generated.count('<Wait') == original.count('<Wait') + original.count('<Spin')
     return swapped
 
 

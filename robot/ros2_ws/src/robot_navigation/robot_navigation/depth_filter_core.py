@@ -3,9 +3,10 @@
 The depth layer cannot clear what it marked unless something taller than its 8 cm floor cut is
 visible behind the mark, and its marks of a person (shins, feet) stay after the person has left: the
 LiDAR clears its own layer, never the depth layer (robot 25/11/2026: the robot kept recovering in
-front of marks nothing saw any more). A depth point within ``tol`` of a LiDAR return, in the
-LiDAR's own plane footprint, is something the LiDAR sees and clears itself; only the rest, what the
-0.47 m plane misses (low boxes, table tops, bars), goes to the depth layer.
+front of marks nothing saw any more). A depth point within ``tol`` of where the LiDAR saw
+something in the last fraction of a second (odom frame, so a walking person's whole track counts) is
+something the LiDAR sees and clears itself; only the rest, what the 0.47 m plane misses (low boxes,
+table tops, bars), goes to the depth layer.
 """
 import math
 from typing import Dict, Optional, Sequence, Tuple
@@ -75,3 +76,18 @@ def scan_points(lidar: Transform, angle_min: float, increment: float, ranges: Se
     pts = np.stack([r[ok] * np.cos(a[ok]), r[ok] * np.sin(a[ok]), np.zeros(ok.sum())], axis=1)
     R, t = lidar
     return (pts @ R.T + t)[:, :2]
+
+
+def pose_at(history: Sequence[Tuple[float, float, float, float]], t: float, max_gap: float = 0.2):
+    """(x, y, yaw) from [(stamp, x, y, yaw)] nearest to t, or None if none within max_gap s."""
+    best = None
+    for stamp, x, y, yaw in history:
+        if best is None or abs(stamp - t) < abs(best[0] - t):
+            best = (stamp, x, y, yaw)
+    return best[1:] if best is not None and abs(best[0] - t) <= max_gap else None
+
+
+def to_odom(pose: Tuple[float, float, float], xy: np.ndarray) -> np.ndarray:
+    """Base-frame Nx2 points to odom with the robot at pose (x, y, yaw)."""
+    c, s = math.cos(pose[2]), math.sin(pose[2])
+    return np.stack([pose[0] + c * xy[:, 0] - s * xy[:, 1], pose[1] + s * xy[:, 0] + c * xy[:, 1]], axis=1)
