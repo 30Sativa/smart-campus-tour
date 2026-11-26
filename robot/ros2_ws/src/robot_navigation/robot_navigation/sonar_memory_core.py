@@ -252,6 +252,30 @@ class SonarMemory:
         return sorted(name for name, s in self._s.items() if s.held)
 
 
+def path_turns(points: Sequence[Point], ahead: float = 1.0, min_turn: float = math.radians(30.0),
+               settle: float = 0.10) -> bool:
+    """True when the path, from its start, changes heading by more than min_turn within `ahead` m.
+
+    RPP's received_global_plan starts at the robot (odom frame), so this says the corners are about
+    to swing out: an object beside a straight path is safe, the same object at a turn is not."""
+    h0, walked = None, 0.0
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        step = math.hypot(x1 - x0, y1 - y0)
+        if step < 1e-6:
+            continue
+        walked += step
+        h = math.atan2(y1 - y0, x1 - x0)
+        if h0 is None:
+            if walked >= settle:
+                h0 = h
+            continue
+        if abs(_wrap(h - h0)) > min_turn:
+            return True
+        if walked >= ahead:
+            break
+    return False
+
+
 def lidar_explains(sonar: Pose, rng: float, fov: float, lidar: Pose, angle_min: float,
                    angle_increment: float, ranges: Sequence[float], tol: float = 0.10) -> bool:
     """True when the LiDAR has a return inside the sonar's beam no farther than rng + tol from it.

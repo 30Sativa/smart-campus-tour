@@ -8,7 +8,8 @@
      reports as the floor behind it (or as no echo), held where it was (sonar_memory_core.py).
 2. ``sonar_guard/footprint`` (PolygonStamped, base frame, 1 Hz and on change): the Nav2 costmap
    footprint padded by ``padding``; while the command turns (on the spot or under
-   ``turn_max_radius``), also ``corner_reach`` out of each corner along the sonar diagonals, so
+   ``turn_max_radius``) or RPP's plan turns within ``plan_ahead``, also ``corner_reach`` out of
+   each corner along the sonar diagonals, so
    the "approach" polygon stops the robot while a corner object is still outside the blind zone.
 
 Poses come from the EKF ``odom`` topic (30 Hz) and the mounts from /tf_static, not from a TF
@@ -23,7 +24,7 @@ import math
 
 import rclpy
 from geometry_msgs.msg import Point32, PolygonStamped, Twist
-from nav_msgs.msg import Odometry
+from nav_msgs.msg import Odometry, Path
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from sensor_msgs.msg import LaserScan, Range
@@ -33,7 +34,7 @@ from tf2_msgs.msg import TFMessage
 
 from robot_navigation.sonar_memory_core import (
     MemoryConfig, SonarMemory, compose, corner_footprint, half_extents, lidar_explains,
-    mount_in_base, parse_footprint, pose_at)
+    mount_in_base, parse_footprint, path_turns, pose_at)
 
 
 def _yaw(q):
@@ -107,7 +108,15 @@ class SonarMemoryNode(Node):
         self.turn_w = float(p('turn_min_angular', 0.15).value)
         self.turn_radius = float(p('turn_max_radius', 1.0).value)
         self.turning = False
+        self.cmd_turning = False
+        # RPP's received_global_plan (odom frame, from the robot on): a turn within plan_ahead m
+        # turns the corner reach on before the command does, while the corner object is still far
+        # enough to stop outside the blind zone (offline 25/11: on the command alone, too late).
+        self.plan_ahead = float(p('plan_ahead', 1.0).value)
+        self.plan_turn = math.radians(float(p('plan_turn_deg', 30.0).value))
+        self.plan_turns, self.plan_seen = False, -1e9
         self.create_subscription(Twist, p('cmd_topic', 'cmd_vel_ctrl').value, self._on_cmd, 10)
+        self.create_subscription(Path, p('plan_topic', 'received_global_plan').value, self._on_plan, 1)
         self.create_timer(1.0 / float(p('publish_rate', 10.0).value), self._publish_memory)
         self.create_timer(1.0, self._publish_footprint)
         self._publish_footprint()
@@ -130,7 +139,18 @@ class SonarMemoryNode(Node):
 
     def _on_cmd(self, msg):
         v, w = msg.linear.x, msg.angular.z
-        turning = abs(w) >= self.turn_w and (abs(v) < 0.02 or abs(v / w) < self.turn_radius)
+        self.cmd_turning = abs(w) >= self.turn_w and (abs(v) < 0.02 or abs(v / w) < self.turn_radius)
+        self._update_shape()
+
+    def _on_plan(self, msg):
+        pts = [(ps.pose.position.x, ps.pose.position.y) for ps in msg.poses]
+        self.plan_turns = path_turns(pts, self.plan_ahead, self.plan_turn)
+        self.plan_seen = self.get_clock().now().nanoseconds * 1e-9
+        self._update_shape()
+
+    def _update_shape(self):
+        fresh = self.get_clock().now().nanoseconds * 1e-9 - self.plan_seen < 1.5
+        turning = self.cmd_turning or (fresh and self.plan_turns)
         if turning != self.turning:
             self.turning = turning
             self._publish_footprint()
