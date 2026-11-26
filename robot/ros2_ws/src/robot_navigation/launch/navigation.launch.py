@@ -89,6 +89,18 @@ CAMERA_GLOBAL_DEPTH_MAX_RANGE = 2.0
 #    erase it (stop_sim.py: a box appearing 0.65 m ahead, robot crept 0.22 m into it). One 5 cm
 #    cell of margin keeps it; at the usual ~0.7 m stop a removed box is still cleared by the rays.
 CAMERA_DEPTH_RAYTRACE_MIN_RANGE = 0.65
+# 4. The depth layers mark only what the LiDAR does not explain (depth_lidar_filter): a person's
+#    legs or a wall are the LiDAR's, which clears its own layer once they are gone, while the depth
+#    layer kept its marks of them for good (robot, 25/11/2026: marks nothing saw any more kept the
+#    robot recovering). They also clear against the floor (floor_clearing, the raw cloud, marking
+#    off, no height cut): the depth layer used to clear only against something taller than 8 cm
+#    behind a mark, so in an open or glass room nothing ever cleared it.
+CAMERA_DEPTH_MARKING_TOPIC = '$(var robot_ns)/camera/depth/points_unexplained'
+CAMERA_FLOOR_CLEARING = {
+    'topic': '$(var robot_ns)/camera/depth/points', 'data_type': 'PointCloud2',
+    'marking': False, 'clearing': True, 'min_obstacle_height': -0.30, 'max_obstacle_height': 1.20,
+    'raytrace_min_range': CAMERA_DEPTH_RAYTRACE_MIN_RANGE, 'raytrace_max_range': 3.0,
+    'expected_update_rate': 0.0, 'inf_is_valid': False}
 # 3. The BT recoveries clear costmaps entirely, which also forgets a low box only the camera marked.
 #    Once the box is inside the camera's 0.6 m blind zone nothing marks it again and the robot
 #    drives into it (robot, 25/11/2026). In camera mode the trees clear only OUTSIDE a square
@@ -127,10 +139,16 @@ def camera_params(data, folder):
         _yaml_get(out, '.'.join(parents))[leaf] = value
     depth, glob = _yaml_get(out, _LOCAL_DEPTH), _yaml_get(out, _GLOBAL)
     if isinstance(depth, dict):
-        for source in str(depth.get('observation_sources', '')).split():
+        sources = str(depth.get('observation_sources', '')).split()
+        for source in sources:
             if isinstance(depth.get(source), dict) and 'raytrace_min_range' in depth[source]:
                 depth[source]['raytrace_min_range'] = max(depth[source]['raytrace_min_range'],
                                                           CAMERA_DEPTH_RAYTRACE_MIN_RANGE)
+            if isinstance(depth.get(source), dict) and depth[source].get('marking', True):
+                depth[source]['topic'] = CAMERA_DEPTH_MARKING_TOPIC
+        if 'floor_clearing' not in sources:
+            depth['observation_sources'] = ' '.join(sources + ['floor_clearing'])
+            depth['floor_clearing'] = dict(CAMERA_FLOOR_CLEARING)
     if isinstance(depth, dict) and isinstance(glob, dict) and isinstance(glob.get('plugins'), list):
         if 'depth_obstacle_layer' not in glob['plugins']:
             plugins = glob['plugins']
@@ -138,7 +156,8 @@ def camera_params(data, folder):
             glob['plugins'] = plugins[:at] + ['depth_obstacle_layer'] + plugins[at:]
             glob['depth_obstacle_layer'] = copy.deepcopy(depth)
             for source in glob['depth_obstacle_layer']['observation_sources'].split():
-                glob['depth_obstacle_layer'][source]['obstacle_max_range'] = CAMERA_GLOBAL_DEPTH_MAX_RANGE
+                if glob['depth_obstacle_layer'][source].get('marking', True):
+                    glob['depth_obstacle_layer'][source]['obstacle_max_range'] = CAMERA_GLOBAL_DEPTH_MAX_RANGE
     else:
         notes.append('no local depth_obstacle_layer or global costmap plugins: the planner does not see depth')
     for path in CAMERA_BT_KEYS:
@@ -180,7 +199,8 @@ def _nav2_params_for_mode(context, nav2_params_file, enable_camera):
         yaml.safe_dump(params, f, sort_keys=False, width=100000)
     return TextSubstitution(text=out), [LogInfo(msg=(
         '[navigation] camera mode: RPP max_allowed_time_to_collision_up_to_carrot 4.0; depth also in the '
-        f'global costmap (to {CAMERA_GLOBAL_DEPTH_MAX_RANGE} m), depth clears from {CAMERA_DEPTH_RAYTRACE_MIN_RANGE} m; '
+        f'global costmap (to {CAMERA_GLOBAL_DEPTH_MAX_RANGE} m), depth clears from {CAMERA_DEPTH_RAYTRACE_MIN_RANGE} m '
+        'and against the floor, marks only what the LiDAR does not see; '
         f'BT clears keep a {CAMERA_CLEAR_KEEP_M} m '
         f'square around the robot: {folder} (depth-camera.md)'))] + \
         [LogInfo(msg=f'[navigation] camera mode: {note}') for note in notes]
@@ -506,6 +526,10 @@ def generate_launch_description():
                     'rviz': 'false',
                 }.items(),
             ),
+            # The depth points the LiDAR does not explain, for the camera-mode depth layers
+            # (camera_params; robot/docs/depth-camera.md section 6.5).
+            Node(package='robot_navigation', executable='depth_lidar_filter', name='depth_lidar_filter',
+                 namespace=robot_id, output='screen', parameters=[{'use_sim_time': use_sim_time}]),
         ]),
 
         # 3) Localization on the saved map (replaces slam_toolbox).
