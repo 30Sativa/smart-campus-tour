@@ -127,6 +127,8 @@ class DepthSim(Node):
                 math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)))
 
     def tick(self):
+        stamp = self.get_clock().now()                 # the frame's moment: pose, people and stamp agree
+        t_frame = time.time()
         p = self.pose()
         if p is None:
             return
@@ -150,7 +152,7 @@ class DepthSim(Node):
         self.S['last_pose'] = p
         if not self.S['path'] or math.hypot(p[0] - self.S['path'][-1][0], p[1] - self.S['path'][-1][1]) > 0.05:
             self.S['path'].append([round(v, 3) for v in p])
-        tg = self.tg()
+        tg = None if self.t_goal0 is None else t_frame - self.t_goal0
         stall = False
         parts = [('cyl', x, y, r, 0.0, 1.0) for x, y, r in self.posts]
         if self.box:
@@ -165,7 +167,7 @@ class DepthSim(Node):
             depth[:] = np.nan
         if stall:
             return
-        cloud = PointCloud2(); cloud.header.stamp = self.get_clock().now().to_msg(); cloud.header.frame_id = 'sim_camera_optical'
+        cloud = PointCloud2(); cloud.header.stamp = stamp.to_msg(); cloud.header.frame_id = 'sim_camera_optical'
         cloud.height, cloud.width = depth_render.H, depth_render.W
         cloud.fields = [PointField(name=k, offset=4 * i, datatype=7, count=1) for i, k in enumerate('xyz')]
         cloud.point_step, cloud.row_step, cloud.is_dense = 12, 12 * depth_render.W, False

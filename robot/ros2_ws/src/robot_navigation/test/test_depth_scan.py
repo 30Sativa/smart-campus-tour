@@ -43,6 +43,12 @@ def test_a_bin_that_returned_nothing_low_is_free_up_to_its_farthest_return():
     assert scan([at(4.5, 5.2, 2.0)])[bin_of(5.2)] == pytest.approx(2.99)
 
 
+def test_a_low_thing_beyond_range_max_still_clears_up_to_range_max():
+    # a corridor's end wall 5 m away is a low thing too; Nav2 would drop a 5 m range and clear nothing
+    r = scan([at(5.0, 5.2, 0.5)])
+    assert r[bin_of(5.2)] == pytest.approx(2.99)
+
+
 def test_a_bin_ends_at_the_nearest_low_point_even_with_far_returns_behind():
     box, wall_above = at(1.1, 5.2, 0.12), at(3.5, 5.2, 0.9)
     assert scan([wall_above, box])[bin_of(5.2)] == pytest.approx(1.1)

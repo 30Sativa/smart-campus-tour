@@ -43,7 +43,7 @@ def chain(static: Dict[str, Tuple[str, Transform]], frame: str, base: str) -> Op
 def low_scan(points_base: np.ndarray, scan: Transform, z_min: float, z_max: float, angle_min: float,
              angle_max: float, increment: float, range_max: float) -> np.ndarray:
     """Ranges of the bins angle_min..angle_max (scan frame, level, its pose in the base frame given): the
-    nearest point with z_min <= z <= z_max (base frame), else the farthest point of any height capped at
+    nearest point with z_min <= z <= z_max (base frame), else the farthest point of any height, both capped at
     range_max - 0.01 (Nav2 drops ranges >= range_max), else NaN."""
     n = int(math.ceil((angle_max - angle_min) / increment - 1e-9))
     near = np.full(n, np.inf)
@@ -59,8 +59,10 @@ def low_scan(points_base: np.ndarray, scan: Transform, z_min: float, z_max: floa
         np.maximum.at(far, k, r)
         low = (z >= z_min) & (z <= z_max)
         np.minimum.at(near, k[low], r[low])
-    return np.where(np.isfinite(near), near,
-                    np.where(np.isfinite(far), np.minimum(far, range_max - 0.01), np.nan))
+    # Nav2 (laser_geometry) drops ranges >= range_max: a low thing farther than that still means free up to it
+    # (sim 27/11/2026: a corridor's end wall 5 m away left every bin along the corridor without a ray)
+    cap = range_max - 0.01
+    return np.where(np.isfinite(near), np.minimum(near, cap), np.where(np.isfinite(far), np.minimum(far, cap), np.nan))
 
 
 def edge_trim(points_base: np.ndarray, scan: Transform, angle_min: float, angle_max: float, trim: float) -> np.ndarray:

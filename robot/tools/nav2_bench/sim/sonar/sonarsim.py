@@ -150,10 +150,11 @@ class SonarSim(Node):
             self.t_goal0 = self.now()
             self.get_logger().info('goal executing: obstacle clock starts')
 
-    def circles(self, kinds, z=None):
+    def circles(self, kinds, z=None, tg=False):
         """Circles of the things of these kinds: cut at height z (the LiDAR plane), else everything up to
-        0.35 m (what the sonars hear and the bumper meets: a person's shins and shoes)."""
-        tg, out = self.tg(), []
+        0.35 m (what the sonars hear and the bumper meets: a person's shins and shoes). tg: goal time to place
+        them at (default now)."""
+        tg, out = (self.tg() if tg is False else tg), []
         for o in self.obst:
             if o.kind in kinds:
                 parts = o.parts(tg, self.pose)
@@ -231,7 +232,11 @@ class SonarSim(Node):
 
     # -- LiDAR: tall obstacles join the map scan --------------------------------
     def on_scan(self, m):
-        tall = self.circles(('tall', 'person'), world.LIDAR_Z)
+        # where the people were when the scan was taken (its stamp), not when this callback runs: a busy CPU
+        # delays it, and a person walking 0.9 m/s is 0.2 m off after 0.2 s (sim 27/11/2026)
+        stamp = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
+        tall = self.circles(('tall', 'person'), world.LIDAR_Z,
+                            None if self.t_goal0 is None else stamp - self.t_goal0)
         if self.pose is not None and len(tall):
             x, y, th = self.pose
             lx, ly = x + LIDAR_X * math.cos(th), y + LIDAR_X * math.sin(th)

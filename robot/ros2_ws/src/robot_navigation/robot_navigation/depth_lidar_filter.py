@@ -3,8 +3,9 @@
   camera/depth/points (Astra driver) + scan + odom -> camera/depth/points_unexplained   (marking)
                                                     -> camera/depth/scan_low            (clearing)
 
-Marking: a depth point within ``tol`` (m, 0.15) of where the LiDAR saw something in the last ``window`` s is
-dropped (odom frame, from the EKF odom, so a walking person's whole track counts): the LiDAR sees that
+Marking: a depth point within ``tol`` (m, 0.15) of where the LiDAR saw something from ``window`` s before to
+``ahead`` s after the cloud's stamp is dropped (odom frame, from the EKF odom, so a walking person's whole track
+counts): the LiDAR sees that
 thing (a wall, a person's legs) and clears its own layer once it is gone. What is left is what the 0.47 m
 plane misses: low boxes, table tops, bars. Points within ``edge_trim_deg`` of the field's edge are dropped
 too, so that every marked cell is crossed by the scan. No fresh scan or no static TF yet: every point is
@@ -75,7 +76,8 @@ class DepthLidarFilter(Node):
         self.static = {}
         self.scan = None
         self.odom = collections.deque(maxlen=60)          # ~2 s of the 30 Hz EKF
-        self.tracks = collections.deque()                 # (receive time, Nx2 LiDAR returns in odom)
+        self.ahead = float(p('ahead', 0.15).value)
+        self.tracks = collections.deque()                 # (scan stamp, Nx2 LiDAR returns in odom)
         self.last = 0.0
         self.passed = self.dropped = 0
         latched = QoSProfile(depth=100, durability=DurabilityPolicy.TRANSIENT_LOCAL,
@@ -106,12 +108,13 @@ class DepthLidarFilter(Node):
     def _on_scan(self, msg):
         now = time.monotonic()
         self.scan = (now, msg)
+        stamp = _stamp(msg.header)
         lidar = chain(self.static, msg.header.frame_id, self.base)
-        pose = pose_at(self.odom, _stamp(msg.header))
+        pose = pose_at(self.odom, stamp)
         if lidar is not None and pose is not None:
-            self.tracks.append((now, to_odom(pose, scan_points(lidar, msg.angle_min, msg.angle_increment,
-                                                                msg.ranges))))
-        while self.tracks and now - self.tracks[0][0] > self.window:
+            self.tracks.append((stamp, to_odom(pose, scan_points(lidar, msg.angle_min, msg.angle_increment,
+                                                                  msg.ranges))))
+        while self.tracks and stamp - self.tracks[0][0] > self.window + self.ahead + 1.0:
             self.tracks.popleft()
 
     def _on_cloud(self, msg):
@@ -134,10 +137,14 @@ class DepthLidarFilter(Node):
             self.get_logger().warn(f'no level static TF {self.scan_frame} -> {self.base} (or none for the cloud); '
                                    'no scan: the depth layers do not clear', throttle_duration_sec=30.0)
         if len(pts) and cam is not None and self.scan is not None and now - self.scan[0] <= self.scan_max_age:
-            pose = pose_at(self.odom, _stamp(msg.header))
-            if pose is not None and self.tracks:
+            stamp = _stamp(msg.header)
+            pose = pose_at(self.odom, stamp)
+            # the scans stamped within window before and `ahead` after the cloud: matched by stamp, so a cloud
+            # handled late (a busy CPU) is still compared with what the LiDAR saw when the camera did
+            near = [xy for t, xy in self.tracks if -self.window <= t - stamp <= self.ahead]
+            if pose is not None and near:
                 centre = np.array(pose[:2])
-                seen = np.concatenate([xy for _, xy in self.tracks]) - centre
+                seen = np.concatenate(near) - centre
                 grid = lidar_grid(seen, self.res, self.tol, self.half)
                 here = np.concatenate([to_odom(pose, base[:, :2]) - centre, base[:, 2:]], axis=1)
                 keep &= unexplained(here, grid, self.res, self.half)

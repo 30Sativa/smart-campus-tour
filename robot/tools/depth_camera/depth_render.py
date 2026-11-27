@@ -93,7 +93,7 @@ def render(pose, cam, parts, grid=None, floor_p=1.0, rng=None, noise=True, dropo
                 lo, hi = np.maximum(lo, np.minimum(t1, t2)), np.minimum(hi, np.maximum(t1, t2))
             t = np.minimum(t, np.where((hi >= lo) & (lo > 0), lo, np.inf))
     rng = rng or np.random.default_rng()
-    floor_px = np.isfinite(tf) & (np.abs(t - tf) < 1e-9)
+    floor_px = np.isfinite(tf) & np.isfinite(t) & (np.abs(np.where(np.isfinite(t), t, 0) - np.where(np.isfinite(tf), tf, 0)) < 1e-9)
     if floor_p < 1.0:
         t = np.where(floor_px & (rng.random((H, W)) >= floor_p), np.nan, t)
     t = np.where(np.isfinite(t) & (t >= RMIN) & (t <= RMAX), t, np.nan)
