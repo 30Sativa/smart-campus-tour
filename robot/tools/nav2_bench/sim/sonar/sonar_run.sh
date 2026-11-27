@@ -17,7 +17,9 @@ for p in $(pgrep -f lib/nav2_controller/controller_server); do
   tr '\0' '\n' < /proc/$p/environ 2>/dev/null | grep -qx ROS_DOMAIN_ID=88 || \
     { echo "ABORT: controller_server $p outside domain 88 is running (robot stack?)"; exit 3; }
 done
-pgrep -x "colcon|cc1plus|ffmpeg|scrcpy" >/dev/null && { echo "ABORT: external load running"; exit 3; }
+# SONAR_ALLOW_QUEST=1: the Quest relay's ffmpeg/scrcpy may run (QUEST_ENCODER=copy: ~1 % of a core, 25/11/2026)
+LOAD="colcon|cc1plus|ffmpeg|scrcpy"; [ "${SONAR_ALLOW_QUEST:-0}" = 1 ] && LOAD="colcon|cc1plus"
+pgrep -x "$LOAD" >/dev/null && { echo "ABORT: external load running"; exit 3; }
 R=$B/${cfg}_${scen}${LOW_SIDE_GAP:+_gap$LOW_SIDE_GAP}${TAG:+_$TAG}_s${seed}; rm -rf "$R"; mkdir -p "$R/roslog"; export ROS_LOG_DIR=$R/roslog
 d88() { for p in $(ps -u $(id -u) -o pid=); do [ -r /proc/$p/environ ] || continue; tr "\0" "\n" < /proc/$p/environ 2>/dev/null | grep -qx "ROS_DOMAIN_ID=88" && [ "$p" != "$$" ] && [ "$p" != "$BASHPID" ] && echo $p; done; }
 left=$(d88); [ -n "$left" ] && { echo "ABORT: domain-88 processes still running: $left"; exit 3; }

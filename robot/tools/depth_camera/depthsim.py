@@ -51,6 +51,14 @@ def surface_post(cx, cy, r, h=1.0, s=0.03):
     return np.stack([cx + r * np.cos(A).ravel(), cy + r * np.sin(A).ravel(), Z.ravel()], axis=1)
 
 
+def facing(pts, ox, oy, cam_xy):
+    """The points of a cylinder's surface (centre ox, oy) whose outward normal faces the camera."""
+    if not len(pts):
+        return pts
+    nx, ny = pts[:, 0] - ox, pts[:, 1] - oy
+    return pts[nx * (cam_xy[0] - pts[:, 0]) + ny * (cam_xy[1] - pts[:, 1]) > 0.0]
+
+
 def box_gap(pose, box):
     """Smallest distance between the footprint rectangle and the box rectangle (0 = touching)."""
     x, y, th = pose
@@ -91,7 +99,6 @@ class DepthSim(Node):
         self.remove_within = float(os.environ.get('DEPTHSIM_REMOVE_WITHIN', '2.5'))
         self.out = os.environ.get('DEPTHSIM_OUT')
         self.box_pts = surface_box(*self.box) if self.box else np.zeros((0, 3))
-        self.post_pts = np.concatenate([surface_post(*p) for p in self.posts]) if self.posts else np.zeros((0, 3))
         self.floor = os.environ.get('DEPTHSIM_FLOOR', '0') == '1'
         self.obst = []
         for spec in filter(None, os.environ.get('DEPTHSIM_OBST', '').split(';')):
@@ -168,8 +175,13 @@ class DepthSim(Node):
         if not self.S['path'] or math.hypot(p[0] - self.S['path'][-1][0], p[1] - self.S['path'][-1][1]) > 0.05:
             self.S['path'].append([round(v, 3) for v in p])
         cyl = self.obstacles_now()
-        extra = [surface_post(x, y, r, h) for x, y, r, h in cyl]
-        pts = np.concatenate([self.box_pts, self.post_pts] + extra)
+        # a cylinder (person, post, low roller) shows the camera only its near half: until 27/11/2026 its back
+        # was drawn too, which no LiDAR return explains (depth_lidar_filter kept ~half of a person's points)
+        c0, s0 = math.cos(p[2]), math.sin(p[2])
+        cam_xy = (p[0] + c0 * CAM[0], p[1] + s0 * CAM[0])
+        extra = [facing(surface_post(x, y, r, h), x, y, cam_xy) for x, y, r, h in cyl]
+        posts = [facing(surface_post(x, y, r, 1.0), x, y, cam_xy) for x, y, r in self.posts]
+        pts = np.concatenate([self.box_pts] + posts + extra)
         pts = pts if len(pts) else None
         cloud = PointCloud2(); cloud.header.stamp = self.get_clock().now().to_msg(); cloud.header.frame_id = 'sim_camera_optical'
         cloud.height = 1; cloud.fields = [PointField(name=k, offset=4 * i, datatype=7, count=1) for i, k in enumerate('xyz')]
