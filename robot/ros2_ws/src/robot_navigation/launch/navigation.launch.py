@@ -83,16 +83,16 @@ CAMERA_NAV2_REWRITES = {
 #    the robot stops and waits only when there is none. The copy marks up to 2.0 m (local: 3.0 m):
 #    depth noise grows with range^2 and a global mark does not move out of a rolling window.
 CAMERA_GLOBAL_DEPTH_MAX_RANGE = 2.0
-#    The depth layers mark from 0.60 m, where the Astra starts seeing, and clear only from 0.70 m.
+#    The depth layers mark from 0.60 m, where the Astra starts seeing, and clear only from 0.65 m.
 #    What is nearer is kept: the camera no longer sees it, and the robot must not forget a low box it
-#    is stopped at (decision 3, robot 25/11/2026). The 10 cm between is margin for Nav2's ray start,
-#    which is rounded to the 5 cm grid and may begin up to two cells early: with 5 cm, a box that
-#    appeared 0.65 m ahead lost its mark once the robot had stopped 0.55 m from it and the robot crept
-#    0.2 m on (stop_sim.py 27/11/2026); with 10 cm it is kept from wherever it appears. The price: a
-#    mark between 0.60 and 0.70 m from the camera (0.2-0.3 m before the bumper) is never cleared by
-#    the camera, e.g. a passer-by's foot that close.
+#    is stopped at (decision 3, robot 25/11/2026). Nav2 starts a ray a whole number of 5 cm cells out
+#    (0.65 m = 13 cells, 0.70 m = 14), rounded, so the margin is one cell. Two cells would keep even a
+#    box that appears 0.6 m ahead with a wall behind it (stop_sim 27/11/2026), but RPP stops 0.61-0.73 m
+#    from what blocks it, inside that margin: a person or a low thing that then went away would stay
+#    marked and the robot would never move on (sim 27/11: person_front and low_cross aborted). With one
+#    cell they move on; the box that appears inside 0.65 m keeps the risk camera mode already had.
 CAMERA_DEPTH_MARK_MIN_RANGE = 0.60
-CAMERA_DEPTH_CLEAR_MIN_RANGE = 0.70
+CAMERA_DEPTH_CLEAR_MIN_RANGE = 0.65
 # 4. The depth layers mark only what the LiDAR does not explain and clear along a scan of the depth cloud
 #    (depth_lidar_filter, both). A person's legs or a wall are the LiDAR's, which clears its own layer
 #    once they are gone. The depth layer used to clear only along rays to points 0.08-1.2 m high, and the

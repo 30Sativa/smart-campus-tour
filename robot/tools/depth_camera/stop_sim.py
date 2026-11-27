@@ -95,7 +95,9 @@ def run(a):
     grid = lambda x0, x1, y0, y1, z0, z1, s=0.02: [(x0 + i * s, y0 + j * s, z0 + k * s) for i in range(int(round((x1 - x0) / s)) + 1)
                                                     for j in range(int(round((y1 - y0) / s)) + 1) for k in range(int(round((z1 - z0) / s)) + 1)]
     box = grid(BOX_X, BOX_X + 0.04, -0.10, 0.10, 0.0, 0.12)
-    wall = grid(BOX_X + 2.5, BOX_X + 2.5, -1.0, 1.0, 0.30, 1.0, 0.05) if a.wall == 'yes' else []
+    # STOPSIM_WALL="<m behind the box>,<grid step>": a nearer, denser wall whose rays cross the box's cell
+    wd, ws = (float(v) for v in os.environ.get('STOPSIM_WALL', '2.5,0.05').split(','))
+    wall = grid(BOX_X + wd, BOX_X + wd, -1.0, 1.0, 0.30, 1.0, ws) if a.wall == 'yes' else []
     last_cloud = [0.0]
     def publish():
         tfb.sendTransform(tf('odom', 'base_footprint', (S['x'], 0, 0)))

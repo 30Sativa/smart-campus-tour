@@ -94,11 +94,11 @@ def run_probe(params_name, tmp):
         assert set(changed) == {KEY, *BT_KEYS, GLOBAL + ('plugins',), PC + ('clearing',), PC + ('topic',),
                                 LOCAL_DEPTH + ('observation_sources',)}, changed
         assert changed[KEY] == (1.0, 4.0)
-        # 1b. the cloud still marks from 0.60 m and no longer clears; the scan clears from 0.70 m (margin for
-        #     Nav2's grid-rounded ray start, so a box that slid under 0.6 m keeps its mark)
+        # 1b. the cloud still marks from 0.60 m and no longer clears; the scan clears from 0.65 m (one cell of
+        #     margin for Nav2's grid-rounded ray start, so a box that slid under 0.6 m keeps its mark)
         assert rewritten[PC + ('obstacle_min_range',)] == nav.CAMERA_DEPTH_MARK_MIN_RANGE == 0.6
         assert changed[PC + ('clearing',)] == (True, False)
-        assert nav.CAMERA_DEPTH_CLEAR_MIN_RANGE - nav.CAMERA_DEPTH_MARK_MIN_RANGE >= 0.1 - 1e-9
+        assert nav.CAMERA_DEPTH_CLEAR_MIN_RANGE - nav.CAMERA_DEPTH_MARK_MIN_RANGE >= 0.05 - 1e-9
         # 4. it marks what the LiDAR does not explain
         assert changed[PC + ('topic',)] == ('$(var robot_ns)/camera/depth/points',
                                             '$(var robot_ns)/camera/depth/points_unexplained')
@@ -108,7 +108,7 @@ def run_probe(params_name, tmp):
         assert scan == {(k,): v for k, v in nav.CAMERA_LOW_SCAN.items()}
         assert scan[('topic',)] == '$(var robot_ns)/camera/depth/scan_low' and scan[('data_type',)] == 'LaserScan'
         assert scan[('marking',)] is False and scan[('clearing',)] is True and scan[('inf_is_valid',)] is True
-        assert scan[('raytrace_min_range',)] == nav.CAMERA_DEPTH_CLEAR_MIN_RANGE == 0.7
+        assert scan[('raytrace_min_range',)] == nav.CAMERA_DEPTH_CLEAR_MIN_RANGE == 0.65
         # the scan's points sit at the camera's height: no height cut may drop them
         assert scan[('min_obstacle_height',)] < 0.0 and scan[('max_obstacle_height',)] > 0.5
         # 2. the global costmap gets the (camera-mode) local depth layer, before inflation, marking to 2.0 m
