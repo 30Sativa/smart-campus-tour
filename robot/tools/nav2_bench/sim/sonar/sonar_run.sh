@@ -1,7 +1,7 @@
 #!/bin/bash
 # sonar_run.sh <config> <scenario> [seed]  -- one offline sonar run (real Nav2 V3) in domain 88
 #   config  : off | legacy | shadow | enforce   (README.md)
-#   scenario: clean | low_front | low_side | person_front | low_turn | low_turn_removed | low_turn_gone_early | noise | silent | cancel
+#   scenario: clean | low_front | low_side | person_front | people_cross | low_turn | low_turn_removed | low_turn_gone_early | noise | silent | cancel
 # Output: $NAV2_BENCH_OUT/sonar/<config>_<scenario>_s<seed>/ (bot.npy sonar.npy goal.json nav.log ...)
 # Needs: this worktree built (colcon build --packages-select stm32_bridge robot_navigation robot_control)
 # over a runtime overlay that has robot_nav_plugins (SONAR_UNDERLAY, default the 7a3ef41ef7 V3 runtime).
@@ -44,6 +44,8 @@ case $scen in
   person_front)        # a person blocks the first leg 2.6 m out, steps to the bumper, then walks away
                        # sideways at 18 s (0.70 m wide: no way round in the 1.6 m corridor)
                        export NAVSIM_SONAR_OBST="tall,2.6,0.0,0.35,6,12,0,0;tall,2.6,0.0,0.35,12,18,-0.06,0;tall,2.24,0.0,0.35,18,60,0,0.5";;
+  people_cross)        # three people walk across the first leg one after another (0.5 m/s), 2.5-4.5 m out
+                       export NAVSIM_SONAR_OBST="tall,2.5,-1.0,0.25,4,9,0,0.45;tall,3.6,1.0,0.25,9,14,0,-0.45;tall,4.6,-1.0,0.25,14,19,0,0.45";;
   low_side)            # beside the straight leg, LOW_SIDE_GAP (default 0.20) m from the robot's side
                        export NAVSIM_SONAR_OBST="low,3.0,$(python3 -c "print(f'{0.2814 + ${LOW_SIDE_GAP:-0.20} + 0.10:.3f}')"),0.10";;
   low_turn)            export NAVSIM_SONAR_OBST="low,$LOW_TURN"; export NAVSIM_GOAL_TIMEOUT=${NAVSIM_GOAL_TIMEOUT:-420};;

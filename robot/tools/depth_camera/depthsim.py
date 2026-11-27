@@ -106,7 +106,11 @@ class DepthSim(Node):
         t = TransformStamped(); t.header.frame_id, t.child_frame_id = 'base_footprint', 'sim_camera_optical'
         t.transform.translation.x, t.transform.translation.y, t.transform.translation.z = CAM
         t.transform.rotation.x, t.transform.rotation.y, t.transform.rotation.z, t.transform.rotation.w = -0.5, 0.5, -0.5, 0.5
-        self.stb = StaticTransformBroadcaster(self); self.stb.sendTransform(t)
+        # and a level camera_link at the same place, as on the robot (depth_low_scan's scan frame)
+        lv = TransformStamped(); lv.header.frame_id, lv.child_frame_id = 'base_footprint', 'camera_link'
+        lv.transform.translation.x, lv.transform.translation.y, lv.transform.translation.z = CAM
+        lv.transform.rotation.w = 1.0
+        self.stb = StaticTransformBroadcaster(self); self.stb.sendTransform([t, lv])
         self.pub = self.create_publisher(PointCloud2, '/robot_01/camera/depth/points', 5)
         self.S = dict(min_gap=None, min_gap_pose=None, removed_at=None, stops=[], moving=True,
                       still_since=None, t0=time.time(), last_pose=None, path=[])

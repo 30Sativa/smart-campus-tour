@@ -12,6 +12,7 @@ import math
 
 import numpy as np
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from sensor_msgs.msg import LaserScan, PointCloud2
@@ -39,7 +40,9 @@ class DepthLowScan(Node):
         self.angle_max = math.radians(float(p('fov_left_deg', 28.9).value) + ext)
         self.increment = math.radians(float(p('increment_deg', 0.5).value))
         self.range_max = float(p('range_max', 3.0).value)
-        self.min_points = int(p('min_points', 50).value)
+        # 0 valid points = the camera is covered, blinded or has something under 0.6 m filling its view
+        # (robot 25/11/2026: 122/122 such frames); an open view over a glossy floor still has hundreds
+        self.min_points = int(p('min_points', 10).value)
         self.period = 1.0 / float(p('max_rate', 10.0).value)
         self.static = {}
         self.last = None
@@ -66,6 +69,9 @@ class DepthLowScan(Node):
         cam = chain(self.static, msg.header.frame_id, self.base)
         scan = chain(self.static, self.frame, self.base)
         if cam is None or scan is None:
+            missing = msg.header.frame_id if cam is None else self.frame
+            self.get_logger().warn(f'no static TF {missing} -> {self.base} yet; no scan, the depth layers do '
+                                   'not clear', throttle_duration_sec=30.0)
             return
         if not is_level(scan):
             self.get_logger().error(f'{self.frame} is not level; no scan', throttle_duration_sec=30.0)
@@ -105,7 +111,7 @@ def main():
     node = DepthLowScan()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

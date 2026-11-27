@@ -91,12 +91,14 @@ def run_probe(params_name, tmp):
         assert set(original) <= set(rewritten)
         changed = {k: (original[k], rewritten[k]) for k in original if original[k] != rewritten[k]}
         PC = LOCAL_DEPTH + ('pointcloud',)
-        assert set(changed) == {KEY, *BT_KEYS, GLOBAL + ('plugins',), PC + ('obstacle_min_range',), PC + ('clearing',),
+        assert set(changed) == {KEY, *BT_KEYS, GLOBAL + ('plugins',), PC + ('clearing',),
                                 LOCAL_DEPTH + ('observation_sources',)}, changed
         assert changed[KEY] == (1.0, 4.0)
-        # 1b. the cloud marks from 0.65 m (nothing nearer: a mark there could not be cleared) and no longer clears
-        assert changed[PC + ('obstacle_min_range',)] == (0.6, nav.CAMERA_DEPTH_MIN_RANGE) == (0.6, 0.65)
+        # 1b. the cloud still marks from 0.60 m and no longer clears; the scan clears from 0.70 m (margin for
+        #     Nav2's grid-rounded ray start, so a box that slid under 0.6 m keeps its mark)
+        assert rewritten[PC + ('obstacle_min_range',)] == nav.CAMERA_DEPTH_MARK_MIN_RANGE == 0.6
         assert changed[PC + ('clearing',)] == (True, False)
+        assert nav.CAMERA_DEPTH_CLEAR_MIN_RANGE - nav.CAMERA_DEPTH_MARK_MIN_RANGE >= 0.1 - 1e-9
         assert rewritten[PC + ('topic',)] == '$(var robot_ns)/camera/depth/points'
         # 4. the layer clears along the low-band scan, from where it marks, +inf = nothing low up to 3 m
         assert changed[LOCAL_DEPTH + ('observation_sources',)] == ('pointcloud', 'pointcloud low_scan')
@@ -104,7 +106,7 @@ def run_probe(params_name, tmp):
         assert scan == {(k,): v for k, v in nav.CAMERA_LOW_SCAN.items()}
         assert scan[('topic',)] == '$(var robot_ns)/camera/depth/scan_low' and scan[('data_type',)] == 'LaserScan'
         assert scan[('marking',)] is False and scan[('clearing',)] is True and scan[('inf_is_valid',)] is True
-        assert scan[('raytrace_min_range',)] == nav.CAMERA_DEPTH_MIN_RANGE
+        assert scan[('raytrace_min_range',)] == nav.CAMERA_DEPTH_CLEAR_MIN_RANGE == 0.7
         # the scan's points sit at the camera's height: no height cut may drop them
         assert scan[('min_obstacle_height',)] < 0.0 and scan[('max_obstacle_height',)] > 0.5
         # 2. the global costmap gets the (camera-mode) local depth layer, before inflation, marking to 2.0 m
@@ -120,7 +122,7 @@ def run_probe(params_name, tmp):
         assert added_global == {k: (nav.CAMERA_GLOBAL_DEPTH_MAX_RANGE if k[-1] == 'obstacle_max_range' else v)
                                 for k, v in local.items()}, added_global
         assert added_global[('pointcloud', 'obstacle_max_range')] == 2.0 < local[('pointcloud', 'obstacle_max_range')]
-        assert added_global[('pointcloud', 'obstacle_min_range')] == 0.65
+        assert added_global[('pointcloud', 'obstacle_min_range')] == 0.6
         assert added_global[('low_scan', 'raytrace_max_range')] == 3.0 and ('low_scan', 'obstacle_max_range') not in added_global
         # 3. both trees: every clear keeps the square around the robot
         for key in BT_KEYS:

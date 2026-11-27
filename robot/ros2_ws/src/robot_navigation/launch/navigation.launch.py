@@ -83,11 +83,16 @@ CAMERA_NAV2_REWRITES = {
 #    the robot stops and waits only when there is none. The copy marks up to 2.0 m (local: 3.0 m):
 #    depth noise grows with range^2 and a global mark does not move out of a rolling window.
 CAMERA_GLOBAL_DEPTH_MAX_RANGE = 2.0
-#    Both depth layers mark and clear only from 0.65 m (the Astra returns nothing under 0.6 m). What
-#    is nearer is kept: the camera can no longer see it, and the robot must not forget a low box it
-#    is stopped at (decision 3, robot 25/11/2026). The 5 cm above the camera's 0.6 m are not marked
-#    either: a mark there could never be cleared (robot 26/11/2026: a passer-by's foot at 0.62 m).
-CAMERA_DEPTH_MIN_RANGE = 0.65
+#    The depth layers mark from 0.60 m, where the Astra starts seeing, and clear only from 0.70 m.
+#    What is nearer is kept: the camera no longer sees it, and the robot must not forget a low box it
+#    is stopped at (decision 3, robot 25/11/2026). The 10 cm between is margin for Nav2's ray start,
+#    which is rounded to the 5 cm grid and may begin up to two cells early: with 5 cm, a box that
+#    appeared 0.65 m ahead lost its mark once the robot had stopped 0.55 m from it and the robot crept
+#    0.2 m on (stop_sim.py 27/11/2026); with 10 cm it is kept from wherever it appears. The price: a
+#    mark between 0.60 and 0.70 m from the camera (0.2-0.3 m before the bumper) is never cleared by
+#    the camera, e.g. a passer-by's foot that close.
+CAMERA_DEPTH_MARK_MIN_RANGE = 0.60
+CAMERA_DEPTH_CLEAR_MIN_RANGE = 0.70
 # 4. The depth layers clear along a scan of the cloud's low band (depth_low_scan): per bin, up to the
 #    nearest depth point 0.08-1.2 m high, or to 3 m when there is none (+inf, inf_is_valid). They used
 #    to clear only along rays to buffered points, and the Astra returns nothing from a glossy floor or
@@ -99,7 +104,7 @@ CAMERA_LOW_SCAN = {
     'topic': '$(var robot_ns)/camera/depth/scan_low', 'data_type': 'LaserScan',
     'marking': False, 'clearing': True, 'inf_is_valid': True,
     'min_obstacle_height': -1.0, 'max_obstacle_height': 2.0,
-    'raytrace_min_range': CAMERA_DEPTH_MIN_RANGE, 'raytrace_max_range': 3.0,
+    'raytrace_min_range': CAMERA_DEPTH_CLEAR_MIN_RANGE, 'raytrace_max_range': 3.0,
     'expected_update_rate': 0.0}
 # 3. The BT recoveries clear costmaps entirely, which also forgets a low box only the camera marked.
 #    Once the box is inside the camera's 0.6 m blind zone nothing marks it again and the robot
@@ -152,7 +157,7 @@ def camera_params(data, folder):
         for source in sources:
             if isinstance(depth.get(source), dict) and depth[source].get('marking', True):
                 depth[source]['obstacle_min_range'] = max(depth[source].get('obstacle_min_range', 0.0),
-                                                          CAMERA_DEPTH_MIN_RANGE)
+                                                          CAMERA_DEPTH_MARK_MIN_RANGE)
                 depth[source]['clearing'] = False
         if 'low_scan' not in sources:
             depth['observation_sources'] = ' '.join(sources + ['low_scan'])
@@ -207,7 +212,8 @@ def _nav2_params_for_mode(context, nav2_params_file, enable_camera):
         yaml.safe_dump(params, f, sort_keys=False, width=100000)
     return TextSubstitution(text=out), [LogInfo(msg=(
         '[navigation] camera mode: RPP max_allowed_time_to_collision_up_to_carrot 4.0; depth also in the '
-        f'global costmap (to {CAMERA_GLOBAL_DEPTH_MAX_RANGE} m), depth marks and clears from {CAMERA_DEPTH_MIN_RANGE} m, '
+        f'global costmap (to {CAMERA_GLOBAL_DEPTH_MAX_RANGE} m), depth marks from {CAMERA_DEPTH_MARK_MIN_RANGE} m and clears '
+        f'from {CAMERA_DEPTH_CLEAR_MIN_RANGE} m, '
         'clears along the low-band scan (depth_low_scan); '
         f'BT clears keep a {CAMERA_CLEAR_KEEP_M} m square around the robot, recoveries wait: {folder} '
         '(depth-camera.md)'))] + \
