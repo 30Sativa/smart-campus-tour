@@ -3,7 +3,7 @@
   camera/depth/points (Astra driver) + scan + odom -> camera/depth/points_unexplained   (marking)
                                                     -> camera/depth/scan_low            (clearing)
 
-Marking: a depth point within ``tol`` (m) of where the LiDAR saw something in the last ``window`` s is
+Marking: a depth point within ``tol`` (m, 0.15) of where the LiDAR saw something in the last ``window`` s is
 dropped (odom frame, from the EKF odom, so a walking person's whole track counts): the LiDAR sees that
 thing (a wall, a person's legs) and clears its own layer once it is gone. What is left is what the 0.47 m
 plane misses: low boxes, table tops, bars. Points within ``edge_trim_deg`` of the field's edge are dropped
@@ -52,7 +52,11 @@ class DepthLidarFilter(Node):
         super().__init__('depth_lidar_filter')
         p = self.declare_parameter
         self.base = p('base_frame', 'base_footprint').value
-        self.tol = float(p('tol', 0.08).value)
+        # 0.15 m: with the camera mount calibrated, 91-100 % of the depth points of people walking past were
+        # within 15 cm of the LiDAR's returns of the last 0.4 s, 77-85 % within 8 cm (robot bag 26/11/2026;
+        # shoes and shins lead the knees the LiDAR sees). Sim 27/11: 8 cm left a standing person's shoes marked
+        # and the robot never moved on; 25 cm let a low base 0.2 m in front of a post be passed 5 cm away.
+        self.tol = float(p('tol', 0.15).value)
         self.res = float(p('grid_resolution', 0.04).value)
         self.half = float(p('grid_half', 4.0).value)
         self.scan_max_age = float(p('scan_max_age', 0.3).value)

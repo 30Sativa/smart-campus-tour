@@ -1,7 +1,8 @@
 #!/bin/bash
 # sonar_run.sh <config> <scenario> [seed]  -- one offline sonar run (real Nav2 V3) in domain 88
 #   config  : off | legacy | shadow | enforce   (README.md)
-#   scenario: clean | low_front | low_side | person_front | people_cross | low_cross | low_turn | low_turn_removed | low_turn_gone_early | noise | silent | cancel
+#   scenario: clean | low_front | low_side | person_front | people_cross | crowd_oncoming | person_close |
+#             person_follow | low_by_post | low_cross | low_late | low_late_removed | cam_blind_box | cam_stall_box | low_turn | low_turn_removed | low_turn_gone_early | noise | silent | cancel
 # Output: $NAV2_BENCH_OUT/sonar/<config>_<scenario>_s<seed>/ (bot.npy sonar.npy goal.json nav.log ...)
 # Needs: this worktree built (colcon build --packages-select stm32_bridge robot_navigation robot_control)
 # over a runtime overlay that has robot_nav_plugins (SONAR_UNDERLAY, default the 7a3ef41ef7 V3 runtime).
@@ -43,13 +44,32 @@ LOW_TURN=${LOW_TURN:-6.25,0.65,0.10}       # inner corner of the L, swept by the
 case $scen in
   clean) ;;
   low_front)           export NAVSIM_SONAR_OBST="low,3.0,0.0,0.10";;
-  person_front)        # a person blocks the first leg 2.6 m out, steps to the bumper, then walks away
-                       # sideways at 18 s (0.70 m wide: no way round in the 1.6 m corridor)
-                       export NAVSIM_SONAR_OBST="tall,2.6,0.0,0.35,6,12,0,0;tall,2.6,0.0,0.35,12,18,-0.06,0;tall,2.24,0.0,0.35,18,60,0,0.5";;
+  person_front)        # a person stands in the first leg 2.6 m out facing the robot (6-12 s), steps to 2.3 m
+                       # (12-18 s), then walks on ahead out of the corridor (18-24 s): the robot must move on
+                       export NAVSIM_SONAR_OBST="person,2.6,0,0,6,12,0,0,180;person,2.6,0,0,12,18,-0.05,0,180;person,2.3,0,0,18,24,0.9,0";;
+  people_cross)        # three people walk across the first leg one after another (0.45 m/s), 2.5-4.6 m out
+                       export NAVSIM_SONAR_OBST="person,2.5,-1.0,0,4,9,0,0.45;person,3.6,1.0,0,9,14,0,-0.45;person,4.6,-1.0,0,14,19,0,0.45";;
+  crowd_oncoming)      # two people walk towards the robot along the walls (0.9 m/s), one crosses in between
+                       export NAVSIM_SONAR_OBST="person,6.0,0.6,0,3,13,-0.9,0;person,6.5,-0.6,0,6,16,-0.9,0;person,3.5,-1.0,0,10,15,0,0.45";;
+  person_close)        # a person cuts across right in front of the moving robot (triggered 1.0 m from the start point)
+                       export NAVSIM_SONAR_OBST="person,3.0,-1.0,0,0,4,0,0.9,@1.0";;
+  person_follow)       # a person walks ahead of the robot, slower than it (0.15 m/s), then leaves round the corner
+                       export NAVSIM_SONAR_OBST="person,2.0,0,0,2,34,0.15,0";;
+  low_by_post)         # a post the LiDAR sees beside the path, with a low base sticking 0.20 m out of it
+                       # towards the path: only depth and the sonars see the base (the 'same surface' question)
+                       export NAVSIM_SONAR_OBST="tall,3.0,0.62,0.10;low,3.0,0.40,0.12";;
   low_cross)           # a low thing (15 cm, LiDAR blind) rolls across the first leg 2.8 m out at 0.3 m/s
                        export NAVSIM_SONAR_OBST="low,2.8,-1.0,0.15,5,13,0,0.3";;
-  people_cross)        # three people walk across the first leg one after another (0.5 m/s), 2.5-4.5 m out
-                       export NAVSIM_SONAR_OBST="tall,2.5,-1.0,0.25,4,9,0,0.45;tall,3.6,1.0,0.25,9,14,0,-0.45;tall,4.6,-1.0,0.25,14,19,0,0.45";;
+  low_late)            # a low box appears in the path when the robot's front is 0.75 m from it, and stays
+                       export NAVSIM_SONAR_OBST="low,3.0,0.0,0.10,@0.75"; export NAVSIM_GOAL_TIMEOUT=${NAVSIM_GOAL_TIMEOUT:-420};;
+  low_late_removed)    # the same, taken away 15 s after it appeared
+                       export NAVSIM_SONAR_OBST="low,3.0,0.0,0.10,,15,@0.75";;
+  cam_blind_box)       # a low box ahead; the camera returns nothing 6-12 s into the goal (covered, blinded)
+                       export NAVSIM_SONAR_OBST="low,3.0,0.0,0.10" DEPTHSIM_DROPOUT=${DEPTHSIM_DROPOUT:-6,12,nan}
+                       export NAVSIM_GOAL_TIMEOUT=${NAVSIM_GOAL_TIMEOUT:-420};;
+  cam_stall_box)       # the same, the camera driver stops publishing instead
+                       export NAVSIM_SONAR_OBST="low,3.0,0.0,0.10" DEPTHSIM_DROPOUT=${DEPTHSIM_DROPOUT:-6,12,stop}
+                       export NAVSIM_GOAL_TIMEOUT=${NAVSIM_GOAL_TIMEOUT:-420};;
   low_side)            # beside the straight leg, LOW_SIDE_GAP (default 0.20) m from the robot's side
                        export NAVSIM_SONAR_OBST="low,3.0,$(python3 -c "print(f'{0.2814 + ${LOW_SIDE_GAP:-0.20} + 0.10:.3f}')"),0.10";;
   low_turn)            export NAVSIM_SONAR_OBST="low,$LOW_TURN"; export NAVSIM_GOAL_TIMEOUT=${NAVSIM_GOAL_TIMEOUT:-420};;
@@ -79,17 +99,15 @@ params, notes = nav.camera_params(yaml.safe_load(open(src_params)), out); assert
 yaml.safe_dump(params, open(f'{out}/camera_params.yaml', 'w'), sort_keys=False, width=100000)
 PYEOF
   export NAVSIM_PARAMS=$R/camera_params.yaml
-  # CAMERA_BLIND=1: the camera does not see the low obstacle (beside the robot, outside its 58
-  # degree view, or put there after the camera passed): only the sonars can
-  # the first static "low" (no times) is depthsim's box; timed ones move like the people below
-  low=$(echo "${NAVSIM_SONAR_OBST:-}" | tr ';' '\n' | grep '^low,' | awk -F, 'NF <= 4' | head -1)
-  if [ -n "$low" ] && [ "${CAMERA_BLIND:-0}" != 1 ]; then
-    IFS=, read -r _ bx by br _rest <<< "$low"
-    export DEPTHSIM_BOX=$(python3 -c "print(f'{$bx-$br:.3f},{$by-$br:.3f},{$bx+$br:.3f},{$by+$br:.3f},0.15')")
+  # depthsim draws the same things as sonarsim (sim/world.py): people, posts, low things. CAMERA_BLIND=1: the
+  # camera does not see the low things (beside the robot, outside its view, or put there after it passed):
+  # only the sonars can. DEPTHSIM_FLOOR: share of the glossy floor that returns (default 0.1, measured).
+  export DEPTHSIM_OUT=$R/depthsim.json DEPTHSIM_FLOOR=${DEPTHSIM_FLOOR:-0.1}
+  if [ "${CAMERA_BLIND:-0}" = 1 ]; then
+    export DEPTHSIM_OBST=$(echo "${NAVSIM_SONAR_OBST:-}" | tr ';' '\n' | awk -F, '$1 != "low"' | paste -sd ';' -)
+  else
+    export DEPTHSIM_OBST=${NAVSIM_SONAR_OBST:-}
   fi
-  export DEPTHSIM_OUT=$R/depthsim.json DEPTHSIM_FLOOR=${DEPTHSIM_FLOOR:-1}
-  # people (kind tall) are seen by the camera as well as the LiDAR; timed low things by the camera only
-  export DEPTHSIM_OBST=$(echo "${NAVSIM_SONAR_OBST:-}" | tr ';' '\n' | awk -F, '$1 == "tall" || ($1 == "low" && NF > 4)' | paste -sd ';' -)
 fi
 env | grep -E "^NAVSIM_|^LOW_TURN|^REMOVE_AT|^DEPTHSIM_|^CAMERA|^SONAR_REAL" | sort > "$R/env.txt"
 setsid python3 "$S/../fakebot2.py" >> "$R/nav.log" 2>&1 & F=$!
@@ -97,7 +115,7 @@ setsid python3 "$S/sonarsim.py" >> "$R/nav.log" 2>&1 & SS=$!
 D=; [ "${CAMERA:-0}" = 1 ] && { setsid python3 "$S/../../../depth_camera/depthsim.py" >> "$R/nav.log" 2>&1 & D=$!; }
 # camera mode's depth layers mark and clear from depth_lidar_filter's outputs when the params say so
 DF=; [ "${CAMERA:-0}" = 1 ] && grep -q points_unexplained "$NAVSIM_PARAMS" && {
-  setsid python3 -m robot_navigation.depth_lidar_filter --ros-args -r __ns:=/robot_01 -p fov_left_deg:=29.0 -p fov_right_deg:=29.0 >> "$R/nav.log" 2>&1 & DF=$!; }
+  setsid python3 -m robot_navigation.depth_lidar_filter --ros-args -r __ns:=/robot_01 -p fov_left_deg:=29.0 -p fov_right_deg:=27.0 ${DEPTH_FILTER_ARGS:-} >> "$R/nav.log" 2>&1 & DF=$!; }
 sleep 2
 setsid ros2 launch "$S/../sim.launch.py" >> "$R/nav.log" 2>&1 & L=$!
 python3 "$S/cpu_log.py" "$R/cpu.csv" & C=$!

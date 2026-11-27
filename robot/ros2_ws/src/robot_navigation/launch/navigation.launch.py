@@ -452,7 +452,13 @@ def generate_launch_description():
         DeclareLaunchArgument('camera_roll', default_value='0.0'),
         DeclareLaunchArgument('camera_pitch', default_value='0.0',
                               description='Radians, nose-down positive. The camera is mounted level.'),
-        DeclareLaunchArgument('camera_yaw', default_value='0.0'),
+        # Measured, not CAD: on the robot's 26/11/2026 bag the depth points in the LiDAR plane
+        # missed the LiDAR returns by 0.21 m (median) as mounted; turning the camera 8.25 deg to
+        # the left made them meet within 1 cm (robot/tools/depth_camera/mount_check.py, the
+        # LiDAR's own yaw agreed with the drive direction within 2 deg). Re-measure after any
+        # change to the mount: robot/docs/depth-camera.md section 6.6.
+        DeclareLaunchArgument('camera_yaw', default_value='0.144',
+                              description='Radians, left positive (measured 26/11/2026).'),
         DeclareLaunchArgument('camera_depth_width', default_value='160'),
         DeclareLaunchArgument('camera_depth_height', default_value='120'),
         DeclareLaunchArgument(
