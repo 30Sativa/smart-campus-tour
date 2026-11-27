@@ -83,24 +83,24 @@ CAMERA_NAV2_REWRITES = {
 #    the robot stops and waits only when there is none. The copy marks up to 2.0 m (local: 3.0 m):
 #    depth noise grows with range^2 and a global mark does not move out of a rolling window.
 CAMERA_GLOBAL_DEPTH_MAX_RANGE = 2.0
-#    Both depth layers also start clearing 0.65 m from the camera instead of 0.60 m. With both at
-#    0.60, a low box that slides into 0.55-0.60 m is no longer marked (the Astra returns nothing
-#    under 0.6 m), yet the rays to the wall behind it still cross its cell at the 0.6 m edge and
-#    erase it (stop_sim.py: a box appearing 0.65 m ahead, robot crept 0.22 m into it). One 5 cm
-#    cell of margin keeps it; at the usual ~0.7 m stop a removed box is still cleared by the rays.
-CAMERA_DEPTH_RAYTRACE_MIN_RANGE = 0.65
-# 4. The depth layers mark only what the LiDAR does not explain (depth_lidar_filter): a person's
-#    legs or a wall are the LiDAR's, which clears its own layer once they are gone, while the depth
-#    layer kept its marks of them for good (robot, 25/11/2026: marks nothing saw any more kept the
-#    robot recovering). They also clear against the floor (floor_clearing, the raw cloud, marking
-#    off, no height cut): the depth layer used to clear only against something taller than 8 cm
-#    behind a mark, so in an open or glass room nothing ever cleared it.
-CAMERA_DEPTH_MARKING_TOPIC = '$(var robot_ns)/camera/depth/points_unexplained'
-CAMERA_FLOOR_CLEARING = {
-    'topic': '$(var robot_ns)/camera/depth/points', 'data_type': 'PointCloud2',
-    'marking': False, 'clearing': True, 'min_obstacle_height': -0.30, 'max_obstacle_height': 1.20,
-    'raytrace_min_range': CAMERA_DEPTH_RAYTRACE_MIN_RANGE, 'raytrace_max_range': 3.0,
-    'expected_update_rate': 0.0, 'inf_is_valid': False}
+#    Both depth layers mark and clear only from 0.65 m (the Astra returns nothing under 0.6 m). What
+#    is nearer is kept: the camera can no longer see it, and the robot must not forget a low box it
+#    is stopped at (decision 3, robot 25/11/2026). The 5 cm above the camera's 0.6 m are not marked
+#    either: a mark there could never be cleared (robot 26/11/2026: a passer-by's foot at 0.62 m).
+CAMERA_DEPTH_MIN_RANGE = 0.65
+# 4. The depth layers clear along a scan of the cloud's low band (depth_low_scan): per bin, up to the
+#    nearest depth point 0.08-1.2 m high, or to 3 m when there is none (+inf, inf_is_valid). They used
+#    to clear only along rays to buffered points, and the Astra returns nothing from a glossy floor or
+#    open space: a passer-by's feet stayed in the costmap and the robot kept recovering in front of
+#    them (robot 25 and 26/11/2026; robot/docs/depth-camera.md 6.6). A bin's ray stops at the nearest
+#    low thing in it, so the cloud itself no longer clears: its rays to a wall above and behind a box
+#    crossed the box's cell. No scan while the camera returns (nearly) nothing: the marks stay.
+CAMERA_LOW_SCAN = {
+    'topic': '$(var robot_ns)/camera/depth/scan_low', 'data_type': 'LaserScan',
+    'marking': False, 'clearing': True, 'inf_is_valid': True,
+    'min_obstacle_height': -1.0, 'max_obstacle_height': 2.0,
+    'raytrace_min_range': CAMERA_DEPTH_MIN_RANGE, 'raytrace_max_range': 3.0,
+    'expected_update_rate': 0.0}
 # 3. The BT recoveries clear costmaps entirely, which also forgets a low box only the camera marked.
 #    Once the box is inside the camera's 0.6 m blind zone nothing marks it again and the robot
 #    drives into it (robot, 25/11/2026). In camera mode the trees clear only OUTSIDE a square
@@ -150,14 +150,13 @@ def camera_params(data, folder):
     if isinstance(depth, dict):
         sources = str(depth.get('observation_sources', '')).split()
         for source in sources:
-            if isinstance(depth.get(source), dict) and 'raytrace_min_range' in depth[source]:
-                depth[source]['raytrace_min_range'] = max(depth[source]['raytrace_min_range'],
-                                                          CAMERA_DEPTH_RAYTRACE_MIN_RANGE)
             if isinstance(depth.get(source), dict) and depth[source].get('marking', True):
-                depth[source]['topic'] = CAMERA_DEPTH_MARKING_TOPIC
-        if 'floor_clearing' not in sources:
-            depth['observation_sources'] = ' '.join(sources + ['floor_clearing'])
-            depth['floor_clearing'] = dict(CAMERA_FLOOR_CLEARING)
+                depth[source]['obstacle_min_range'] = max(depth[source].get('obstacle_min_range', 0.0),
+                                                          CAMERA_DEPTH_MIN_RANGE)
+                depth[source]['clearing'] = False
+        if 'low_scan' not in sources:
+            depth['observation_sources'] = ' '.join(sources + ['low_scan'])
+            depth['low_scan'] = dict(CAMERA_LOW_SCAN)
     if isinstance(depth, dict) and isinstance(glob, dict) and isinstance(glob.get('plugins'), list):
         if 'depth_obstacle_layer' not in glob['plugins']:
             plugins = glob['plugins']
@@ -208,10 +207,10 @@ def _nav2_params_for_mode(context, nav2_params_file, enable_camera):
         yaml.safe_dump(params, f, sort_keys=False, width=100000)
     return TextSubstitution(text=out), [LogInfo(msg=(
         '[navigation] camera mode: RPP max_allowed_time_to_collision_up_to_carrot 4.0; depth also in the '
-        f'global costmap (to {CAMERA_GLOBAL_DEPTH_MAX_RANGE} m), depth clears from {CAMERA_DEPTH_RAYTRACE_MIN_RANGE} m '
-        'and against the floor, marks only what the LiDAR does not see; '
-        f'BT clears keep a {CAMERA_CLEAR_KEEP_M} m '
-        f'square around the robot: {folder} (depth-camera.md)'))] + \
+        f'global costmap (to {CAMERA_GLOBAL_DEPTH_MAX_RANGE} m), depth marks and clears from {CAMERA_DEPTH_MIN_RANGE} m, '
+        'clears along the low-band scan (depth_low_scan); '
+        f'BT clears keep a {CAMERA_CLEAR_KEEP_M} m square around the robot, recoveries wait: {folder} '
+        '(depth-camera.md)'))] + \
         [LogInfo(msg=f'[navigation] camera mode: {note}') for note in notes]
 
 
@@ -535,9 +534,9 @@ def generate_launch_description():
                     'rviz': 'false',
                 }.items(),
             ),
-            # The depth points the LiDAR does not explain, for the camera-mode depth layers
-            # (camera_params; robot/docs/depth-camera.md section 6.5).
-            Node(package='robot_navigation', executable='depth_lidar_filter', name='depth_lidar_filter',
+            # The depth cloud's low band as a scan, along which the camera-mode depth layers clear
+            # (camera_params; robot/docs/depth-camera.md section 6.6).
+            Node(package='robot_navigation', executable='depth_low_scan', name='depth_low_scan',
                  namespace=robot_id, output='screen', parameters=[{'use_sim_time': use_sim_time}]),
         ]),
 

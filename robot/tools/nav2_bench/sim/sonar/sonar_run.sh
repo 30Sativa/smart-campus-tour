@@ -88,9 +88,9 @@ env | grep -E "^NAVSIM_|^LOW_TURN|^REMOVE_AT|^DEPTHSIM_|^CAMERA|^SONAR_REAL" | s
 setsid python3 "$S/../fakebot2.py" >> "$R/nav.log" 2>&1 & F=$!
 setsid python3 "$S/sonarsim.py" >> "$R/nav.log" 2>&1 & SS=$!
 D=; [ "${CAMERA:-0}" = 1 ] && { setsid python3 "$S/../../../depth_camera/depthsim.py" >> "$R/nav.log" 2>&1 & D=$!; }
-# camera mode's depth layers read depth_lidar_filter's output when the params say so
-DF=; [ "${CAMERA:-0}" = 1 ] && grep -q points_unexplained "$NAVSIM_PARAMS" && {
-  setsid python3 -m robot_navigation.depth_lidar_filter --ros-args -r __ns:=/robot_01 >> "$R/nav.log" 2>&1 & DF=$!; }
+# camera mode's depth layers clear along depth_low_scan's scan when the params say so
+DF=; [ "${CAMERA:-0}" = 1 ] && grep -q scan_low "$NAVSIM_PARAMS" && {
+  setsid python3 -m robot_navigation.depth_low_scan --ros-args -r __ns:=/robot_01 -p fov_left_deg:=29.0 -p fov_right_deg:=29.0 >> "$R/nav.log" 2>&1 & DF=$!; }
 sleep 2
 setsid ros2 launch "$S/../sim.launch.py" >> "$R/nav.log" 2>&1 & L=$!
 python3 "$S/cpu_log.py" "$R/cpu.csv" & C=$!

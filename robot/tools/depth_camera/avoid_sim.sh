@@ -28,7 +28,7 @@ unset ROS_DISCOVERY_SERVER ROS_SUPER_CLIENT FASTRTPS_DEFAULT_PROFILES_FILE FASTD
 export RMW_IMPLEMENTATION=rmw_fastrtps_cpp ROS_DOMAIN_ID=87 ROS_LOCALHOST_ONLY=1 ROS_LOG_DIR=$R/roslog
 set +u; source /opt/ros/humble/setup.bash; source "$HOME/smart-campus-tour/robot/ros2_ws/install/setup.bash"
 [ -f "$HOME/.cache/armtc/smoothws/install/setup.bash" ] && source "$HOME/.cache/armtc/smoothws/install/setup.bash"
-# this checkout's build (depth_lidar_filter, camera_params) over the base install, when there is one
+# this checkout's build (depth_low_scan, camera_params) over the base install, when there is one
 [ -f "$SRC/../install/setup.bash" ] && source "$SRC/../install/setup.bash"; set -u
 python3 - "$mode" "$SRC" "$R" "${AVOID_FT:-}" <<'EOF' || exit 2
 import importlib.util, sys, yaml
@@ -55,8 +55,8 @@ else
 fi
 setsid nice -n 5 python3 "$SIM/fakebot2.py" >> "$R/nav.log" 2>&1 & F=$!
 setsid python3 "$S/depthsim.py" >> "$R/nav.log" 2>&1 & D=$!
-DF=; grep -q points_unexplained "$R/params.yaml" && {
-  setsid python3 -m robot_navigation.depth_lidar_filter --ros-args -r __ns:=/robot_01 >> "$R/nav.log" 2>&1 & DF=$!; }
+DF=; grep -q scan_low "$R/params.yaml" && {
+  setsid python3 -m robot_navigation.depth_low_scan --ros-args -r __ns:=/robot_01 -p fov_left_deg:=29.0 -p fov_right_deg:=29.0 >> "$R/nav.log" 2>&1 & DF=$!; }
 sleep 2
 setsid ros2 launch "$SIM/sim.launch.py" >> "$R/nav.log" 2>&1 & L=$!
 timeout 240 python3 "$SIM/goals.py" "$R/goals.json" "6.0,0.75,0.14" >> "$R/nav.log" 2>&1
