@@ -1,75 +1,73 @@
-"""depth_scan_core: the depth cloud's low band as a scan the camera-mode depth layers clear along (depth_low_scan)."""
+"""depth_scan_core: the scan the camera-mode depth layers clear along, and which points they mark (depth_lidar_filter)."""
 import math
 
 import numpy as np
 import pytest
 
-from robot_navigation.depth_scan_core import chain, is_level, low_scan, quat_matrix
+from robot_navigation.depth_scan_core import chain, edge_trim, is_level, low_scan, quat_matrix
 
 # camera_link on the robot: 0.394 m ahead, 0.273 m above the floor, level (tf_static 26/11/2026)
 CAM = (np.eye(3), np.array([0.394, 0.0, 0.273]))
 RIGHT, LEFT, INC = -math.radians(27.1), math.radians(28.9), math.radians(0.5)
 
 
-def bin_of(x, y):
-    return int(math.floor((math.atan2(y, x - 0.394) - RIGHT) / INC))
+def at(r, deg, z):
+    a = math.radians(deg)
+    return [0.394 + r * math.cos(a), r * math.sin(a), z]
 
 
-def scan(points, min_points=1):
-    return low_scan(np.asarray(points, float).reshape(-1, 3), CAM, 0.08, 1.2, RIGHT, LEFT, INC, min_points)
+def bin_of(deg):
+    return int(math.floor((math.radians(deg) - RIGHT) / INC))
 
 
-def test_nothing_low_is_inf_so_the_layer_clears_the_whole_bin():
-    # only far, high returns (a wall above 1.2 m) and a glossy floor that returns nothing
-    r = scan([[4.0, 0.0, 2.0], [4.0, 0.5, 1.5]])
-    assert len(r) == 112 and np.isinf(r).all()          # 56 deg in 0.5 deg bins
+def scan(points):
+    return low_scan(np.asarray(points, float).reshape(-1, 3), CAM, 0.08, 1.2, RIGHT, LEFT, INC, 3.0)
 
 
-def test_a_bin_ends_at_the_nearest_low_point():
-    box, wall = [1.5, 0.0, 0.12], [3.0, 0.0, 0.5]
-    r = scan([wall, box])
-    k = bin_of(1.5, 0.0)
-    assert r[k] == pytest.approx(1.5 - 0.394)
-    # the wall behind the box does not extend the ray through the box
-    assert np.isinf(np.delete(r, k)).all()
+def test_no_depth_data_in_a_bin_is_no_claim():
+    # nothing returned at all (covered, blinded, dark patch): every bin NaN, Nav2 clears nothing
+    r = scan(np.zeros((0, 3)))
+    assert len(r) == 112 and np.isnan(r).all()          # 56 deg in 0.5 deg bins
+    # one bin with data, the rest still no claim
+    r = scan([at(2.0, 5.2, 2.0)])
+    assert np.isnan(np.delete(r, bin_of(5.2))).all()
 
 
-def test_floor_and_too_high_points_are_not_obstacles():
-    r = scan([[1.5, 0.0, 0.02], [1.5, 0.0, 1.5], [1.5, 0.0, -0.1]])
-    assert np.isinf(r).all()
+def test_a_bin_that_returned_nothing_low_is_free_up_to_its_farthest_return():
+    # glossy floor (no return) under a wall seen above 1.2 m 2.5 m away: free up to the wall, not beyond
+    r = scan([at(2.5, 5.2, 1.5), at(2.0, 5.2, 1.8)])
+    assert r[bin_of(5.2)] == pytest.approx(2.5)
+    # a floor return counts as data too
+    assert scan([at(1.8, 5.2, 0.01)])[bin_of(5.2)] == pytest.approx(1.8)
+    # far returns are capped just under range_max, which Nav2 would drop
+    assert scan([at(4.5, 5.2, 2.0)])[bin_of(5.2)] == pytest.approx(2.99)
+
+
+def test_a_bin_ends_at_the_nearest_low_point_even_with_far_returns_behind():
+    box, wall_above = at(1.1, 5.2, 0.12), at(3.5, 5.2, 0.9)
+    assert scan([wall_above, box])[bin_of(5.2)] == pytest.approx(1.1)
 
 
 def test_a_table_top_or_bar_in_the_band_stops_the_ray():
-    r = scan([[1.2, 0.1, 0.75]])
-    assert r[bin_of(1.2, 0.1)] == pytest.approx(math.hypot(1.2 - 0.394, 0.1))
+    assert scan([at(1.2, -4.8, 0.75), at(3.0, -4.8, 2.0)])[bin_of(-4.8)] == pytest.approx(1.2)
 
 
-def test_points_just_past_the_measured_field_count_in_the_edge_bin():
-    # the layer marks every point of the cloud: a sliver past the last bin would never be cleared
-    a = LEFT + math.radians(0.5)
-    r = scan([[0.394 + math.cos(a), math.sin(a), 0.2]])
-    assert r[-1] == pytest.approx(1.0) and np.isinf(r[:-1]).all()
-    a = RIGHT - math.radians(0.5)
-    r = scan([[0.394 + math.cos(a), math.sin(a), 0.2]])
-    assert r[0] == pytest.approx(1.0)
+def test_points_outside_the_field_are_not_binned():
+    r = scan([at(1.0, 40.0, 0.2), at(1.0, -35.0, 0.2), [0.394 - 0.5, 0.0, 0.2]])
+    assert np.isnan(r).all()
 
 
-def test_points_outside_the_field_of_view_are_ignored():
-    r = scan([[0.6, 1.0, 0.2], [0.394 - 0.5, 0.0, 0.2]])        # 78 deg to the side, behind
-    assert np.isinf(r).all()
-
-
-def test_a_blind_camera_gives_no_scan_so_nothing_is_cleared():
-    assert scan(np.zeros((0, 3)), min_points=50) is None
-    assert scan([[2.0, 0.0, 0.5]] * 49, min_points=50) is None
-    assert scan([[2.0, 0.0, 0.5]] * 50, min_points=50) is not None
+def test_edge_trim_keeps_only_points_the_scan_crosses():
+    pts = np.array([at(1.0, 28.5, 0.2), at(1.0, 27.0, 0.2), at(1.0, 0.0, 0.2), at(1.0, -26.0, 0.2), at(1.0, -25.0, 0.2)])
+    keep = edge_trim(pts, CAM, RIGHT, LEFT, math.radians(1.5))
+    assert keep.tolist() == [False, True, True, False, True]
 
 
 def test_a_rotated_scan_frame_bins_in_its_own_frame():
     yaw = math.radians(10)
     rot = (quat_matrix(0, 0, math.sin(yaw / 2), math.cos(yaw / 2)), np.array([0.394, 0.0, 0.273]))
-    r = low_scan(np.array([[0.394 + math.cos(yaw), math.sin(yaw), 0.2]]), rot, 0.08, 1.2, RIGHT, LEFT, INC, 1)
-    assert r[int(math.floor(-RIGHT / INC))] == pytest.approx(1.0)
+    r = low_scan(np.array([at(1.0, 10.2, 0.2)]), rot, 0.08, 1.2, RIGHT, LEFT, INC, 3.0)
+    assert r[bin_of(0.2)] == pytest.approx(1.0)
 
 
 def test_level_check():

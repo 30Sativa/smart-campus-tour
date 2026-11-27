@@ -1,26 +1,30 @@
-"""depth_lidar_filter: the depth points the LiDAR does not explain, for the camera-mode depth layers.
+"""depth_lidar_filter: what the camera-mode depth layers mark, and the scan they clear along.
 
-  camera/depth/points (Astra driver) + scan -> camera/depth/points_unexplained
+  camera/depth/points (Astra driver) + scan + odom -> camera/depth/points_unexplained   (marking)
+                                                    -> camera/depth/scan_low            (clearing)
 
-A depth point within ``tol`` (m) of where the LiDAR saw something in the last ``window`` s is dropped
-(both in the odom frame, from the EKF odom: a walking person's whole track counts, not only where the
-legs were in the latest scan): the LiDAR sees that thing (a wall, a post, a person's legs) and clears
-its own layer once it is gone. The depth
-layer would keep its own marks of it, because it clears only against something taller than its
-8 cm floor cut behind the mark (depth_filter_core.py). What is left is what the 0.47 m plane
-misses: low boxes, table tops, bars. Points beyond ``grid_half`` (m) of the robot are kept.
+Marking: a depth point within ``tol`` (m) of where the LiDAR saw something in the last ``window`` s is
+dropped (odom frame, from the EKF odom, so a walking person's whole track counts): the LiDAR sees that
+thing (a wall, a person's legs) and clears its own layer once it is gone. What is left is what the 0.47 m
+plane misses: low boxes, table tops, bars. Points within ``edge_trim_deg`` of the field's edge are dropped
+too, so that every marked cell is crossed by the scan. No fresh scan or no static TF yet: every point is
+passed on. No odom: only the latest scan, in the base frame.
 
-No fresh scan (older than ``scan_max_age``) or no static TF yet: every point is passed on, the
-camera-only behaviour. No odom: only the latest scan, in the base frame. At most ``max_rate`` clouds per second. Mounts come from /tf_static only (a
-Python listener decoding all of /tf costs ~20 % of a J5005 core). It never commands motion. If it
-dies, the depth layers stop getting points, their old marks stay, LiDAR and RPP keep working.
-robot/docs/depth-camera.md section 6.5.
+Clearing: per azimuth bin, the nearest depth point 0.08-1.2 m high, else the farthest point the camera
+returned there, else nothing (NaN: no data, no claim); depth_scan_core.py. Nav2 clears along it.
+
+At most ``max_rate`` clouds per second. Mounts come from /tf_static only (a Python listener decoding all of
+/tf costs ~20 % of a J5005 core). It never commands motion. If it dies, the depth layers neither mark nor
+clear: their old marks stay, LiDAR and RPP keep working. robot/docs/depth-camera.md section 6.6.
 """
 import collections
 import time
 
+import math
+
 import numpy as np
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from nav_msgs.msg import Odometry
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
@@ -30,6 +34,7 @@ from tf2_msgs.msg import TFMessage
 
 from robot_navigation.depth_filter_core import (
     chain, lidar_grid, pose_at, quat_matrix, scan_points, to_odom, unexplained)
+from robot_navigation.depth_scan_core import edge_trim, is_level, low_scan
 
 
 def _stamp(header):
@@ -53,6 +58,16 @@ class DepthLidarFilter(Node):
         self.scan_max_age = float(p('scan_max_age', 0.3).value)
         self.period = 1.0 / float(p('max_rate', 10.0).value)
         self.window = float(p('window', 0.4).value)
+        self.scan_frame = p('scan_frame', 'camera_link').value
+        # the Astra's measured field (robot 26/11/2026, optical azimuths -28.8..+27.0 deg): 28.9 deg to the
+        # robot's left, 27.1 deg to its right
+        self.angle_min = -math.radians(float(p('fov_right_deg', 27.1).value))
+        self.angle_max = math.radians(float(p('fov_left_deg', 28.9).value))
+        self.increment = math.radians(float(p('increment_deg', 0.5).value))
+        self.trim = math.radians(float(p('edge_trim_deg', 1.5).value))
+        self.z_min = float(p('min_height', 0.08).value)
+        self.z_max = float(p('max_height', 1.2).value)
+        self.range_max = float(p('range_max', 3.0).value)
         self.static = {}
         self.scan = None
         self.odom = collections.deque(maxlen=60)          # ~2 s of the 30 Hz EKF
@@ -69,6 +84,9 @@ class DepthLidarFilter(Node):
                                  qos_profile_sensor_data)
         self.pub = self.create_publisher(PointCloud2, p('output', 'camera/depth/points_unexplained').value,
                                          qos_profile_sensor_data)
+        self.scan_pub = self.create_publisher(LaserScan, p('scan_output', 'camera/depth/scan_low').value,
+                                              qos_profile_sensor_data)
+        self.scans = self.no_data_bins = self.bins = 0
         self.create_timer(30.0, self._report)
 
     def _on_static(self, msg):
@@ -101,33 +119,58 @@ class DepthLidarFilter(Node):
         pts = np.asarray(pts, float).reshape(-1, 3)
         keep = np.ones(len(pts), bool)
         cam = chain(self.static, msg.header.frame_id, self.base)
+        frame = chain(self.static, self.scan_frame, self.base)
+        base = pts @ cam[0].T + cam[1] if cam is not None and len(pts) else np.zeros((0, 3))
+        if cam is not None and frame is not None and is_level(frame):
+            self._publish_scan(msg.header.stamp, low_scan(base, frame, self.z_min, self.z_max, self.angle_min,
+                                                          self.angle_max, self.increment, self.range_max))
+            if len(base):
+                keep &= edge_trim(base, frame, self.angle_min, self.angle_max, self.trim)
+        else:
+            self.get_logger().warn(f'no level static TF {self.scan_frame} -> {self.base} (or none for the cloud); '
+                                   'no scan: the depth layers do not clear', throttle_duration_sec=30.0)
         if len(pts) and cam is not None and self.scan is not None and now - self.scan[0] <= self.scan_max_age:
-            R, t = cam
-            base = pts @ R.T + t
             pose = pose_at(self.odom, _stamp(msg.header))
             if pose is not None and self.tracks:
                 centre = np.array(pose[:2])
                 seen = np.concatenate([xy for _, xy in self.tracks]) - centre
                 grid = lidar_grid(seen, self.res, self.tol, self.half)
                 here = np.concatenate([to_odom(pose, base[:, :2]) - centre, base[:, 2:]], axis=1)
-                keep = unexplained(here, grid, self.res, self.half)
+                keep &= unexplained(here, grid, self.res, self.half)
             else:
                 scan = self.scan[1]
                 lidar = chain(self.static, scan.header.frame_id, self.base)
                 if lidar is not None:
                     grid = lidar_grid(scan_points(lidar, scan.angle_min, scan.angle_increment, scan.ranges),
                                       self.res, self.tol, self.half)
-                    keep = unexplained(base, grid, self.res, self.half)
+                    keep &= unexplained(base, grid, self.res, self.half)
         self.passed += int(keep.sum())
         self.dropped += int((~keep).sum())
         self.pub.publish(point_cloud2.create_cloud_xyz32(msg.header, pts[keep].astype(np.float32)))
 
+    def _publish_scan(self, stamp, ranges):
+        out = LaserScan()
+        out.header.stamp = stamp
+        out.header.frame_id = self.scan_frame
+        out.angle_min = self.angle_min
+        out.angle_increment = self.increment
+        out.angle_max = self.angle_min + (len(ranges) - 1) * self.increment
+        out.range_min = 0.0
+        out.range_max = self.range_max
+        out.ranges = ranges.astype(np.float32).tolist()
+        self.scan_pub.publish(out)
+        self.scans += 1
+        self.bins += len(ranges)
+        self.no_data_bins += int(np.isnan(ranges).sum())
+
     def _report(self):
         total = self.passed + self.dropped
-        if total:
-            self.get_logger().info(f'depth points the LiDAR explains (dropped): {self.dropped / total:.0%} '
-                                   f'of {total} in 30 s')
+        if total or self.scans:
+            self.get_logger().info(f'depth points marked {self.passed} of {total} in 30 s (dropped: LiDAR sees '
+                                   f'them, or at the field edge); {self.scans} low scans, '
+                                   f'{self.no_data_bins / max(1, self.bins):.0%} of bins without depth data')
         self.passed = self.dropped = 0
+        self.scans = self.no_data_bins = self.bins = 0
 
 
 def main():
@@ -135,7 +178,7 @@ def main():
     node = DepthLidarFilter()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

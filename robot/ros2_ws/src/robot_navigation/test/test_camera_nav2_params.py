@@ -91,7 +91,7 @@ def run_probe(params_name, tmp):
         assert set(original) <= set(rewritten)
         changed = {k: (original[k], rewritten[k]) for k in original if original[k] != rewritten[k]}
         PC = LOCAL_DEPTH + ('pointcloud',)
-        assert set(changed) == {KEY, *BT_KEYS, GLOBAL + ('plugins',), PC + ('clearing',),
+        assert set(changed) == {KEY, *BT_KEYS, GLOBAL + ('plugins',), PC + ('clearing',), PC + ('topic',),
                                 LOCAL_DEPTH + ('observation_sources',)}, changed
         assert changed[KEY] == (1.0, 4.0)
         # 1b. the cloud still marks from 0.60 m and no longer clears; the scan clears from 0.70 m (margin for
@@ -99,7 +99,9 @@ def run_probe(params_name, tmp):
         assert rewritten[PC + ('obstacle_min_range',)] == nav.CAMERA_DEPTH_MARK_MIN_RANGE == 0.6
         assert changed[PC + ('clearing',)] == (True, False)
         assert nav.CAMERA_DEPTH_CLEAR_MIN_RANGE - nav.CAMERA_DEPTH_MARK_MIN_RANGE >= 0.1 - 1e-9
-        assert rewritten[PC + ('topic',)] == '$(var robot_ns)/camera/depth/points'
+        # 4. it marks what the LiDAR does not explain
+        assert changed[PC + ('topic',)] == ('$(var robot_ns)/camera/depth/points',
+                                            '$(var robot_ns)/camera/depth/points_unexplained')
         # 4. the layer clears along the low-band scan, from where it marks, +inf = nothing low up to 3 m
         assert changed[LOCAL_DEPTH + ('observation_sources',)] == ('pointcloud', 'pointcloud low_scan')
         scan = {k[len(LOCAL_DEPTH) + 1:]: v for k, v in rewritten.items() if k[:len(LOCAL_DEPTH) + 1] == LOCAL_DEPTH + ('low_scan',)}

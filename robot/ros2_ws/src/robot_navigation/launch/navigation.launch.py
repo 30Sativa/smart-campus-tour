@@ -93,13 +93,16 @@ CAMERA_GLOBAL_DEPTH_MAX_RANGE = 2.0
 #    the camera, e.g. a passer-by's foot that close.
 CAMERA_DEPTH_MARK_MIN_RANGE = 0.60
 CAMERA_DEPTH_CLEAR_MIN_RANGE = 0.70
-# 4. The depth layers clear along a scan of the cloud's low band (depth_low_scan): per bin, up to the
-#    nearest depth point 0.08-1.2 m high, or to 3 m when there is none (+inf, inf_is_valid). They used
-#    to clear only along rays to buffered points, and the Astra returns nothing from a glossy floor or
-#    open space: a passer-by's feet stayed in the costmap and the robot kept recovering in front of
-#    them (robot 25 and 26/11/2026; robot/docs/depth-camera.md 6.6). A bin's ray stops at the nearest
-#    low thing in it, so the cloud itself no longer clears: its rays to a wall above and behind a box
-#    crossed the box's cell. No scan while the camera returns (nearly) nothing: the marks stay.
+# 4. The depth layers mark only what the LiDAR does not explain and clear along a scan of the depth cloud
+#    (depth_lidar_filter, both). A person's legs or a wall are the LiDAR's, which clears its own layer
+#    once they are gone. The depth layer used to clear only along rays to points 0.08-1.2 m high, and the
+#    Astra returns nothing from a glossy floor: a passer-by's feet stayed in the costmap and the robot
+#    kept recovering in front of them (robot 25 and 26/11/2026; robot/docs/depth-camera.md 6.6). Per
+#    0.5 deg bin the scan reaches the nearest low depth point, else the farthest point the camera
+#    returned there at any height (up to 3 m), else nothing: a bin without depth data clears nothing. A
+#    ray stops at the nearest low thing in its bin, so the cloud itself no longer clears: its rays to a
+#    wall above and behind a box crossed the box's cell.
+CAMERA_DEPTH_MARKING_TOPIC = '$(var robot_ns)/camera/depth/points_unexplained'
 CAMERA_LOW_SCAN = {
     'topic': '$(var robot_ns)/camera/depth/scan_low', 'data_type': 'LaserScan',
     'marking': False, 'clearing': True, 'inf_is_valid': True,
@@ -159,6 +162,7 @@ def camera_params(data, folder):
                 depth[source]['obstacle_min_range'] = max(depth[source].get('obstacle_min_range', 0.0),
                                                           CAMERA_DEPTH_MARK_MIN_RANGE)
                 depth[source]['clearing'] = False
+                depth[source]['topic'] = CAMERA_DEPTH_MARKING_TOPIC
         if 'low_scan' not in sources:
             depth['observation_sources'] = ' '.join(sources + ['low_scan'])
             depth['low_scan'] = dict(CAMERA_LOW_SCAN)
@@ -214,7 +218,7 @@ def _nav2_params_for_mode(context, nav2_params_file, enable_camera):
         '[navigation] camera mode: RPP max_allowed_time_to_collision_up_to_carrot 4.0; depth also in the '
         f'global costmap (to {CAMERA_GLOBAL_DEPTH_MAX_RANGE} m), depth marks from {CAMERA_DEPTH_MARK_MIN_RANGE} m and clears '
         f'from {CAMERA_DEPTH_CLEAR_MIN_RANGE} m, '
-        'clears along the low-band scan (depth_low_scan); '
+        'marks what the LiDAR does not see and clears along the low scan (depth_lidar_filter); '
         f'BT clears keep a {CAMERA_CLEAR_KEEP_M} m square around the robot, recoveries wait: {folder} '
         '(depth-camera.md)'))] + \
         [LogInfo(msg=f'[navigation] camera mode: {note}') for note in notes]
@@ -540,9 +544,9 @@ def generate_launch_description():
                     'rviz': 'false',
                 }.items(),
             ),
-            # The depth cloud's low band as a scan, along which the camera-mode depth layers clear
-            # (camera_params; robot/docs/depth-camera.md section 6.6).
-            Node(package='robot_navigation', executable='depth_low_scan', name='depth_low_scan',
+            # What the camera-mode depth layers mark (the depth points the LiDAR does not explain) and
+            # the scan they clear along (camera_params; robot/docs/depth-camera.md section 6.6).
+            Node(package='robot_navigation', executable='depth_lidar_filter', name='depth_lidar_filter',
                  namespace=robot_id, output='screen', parameters=[{'use_sim_time': use_sim_time}]),
         ]),
 

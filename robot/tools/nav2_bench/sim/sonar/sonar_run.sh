@@ -1,7 +1,7 @@
 #!/bin/bash
 # sonar_run.sh <config> <scenario> [seed]  -- one offline sonar run (real Nav2 V3) in domain 88
 #   config  : off | legacy | shadow | enforce   (README.md)
-#   scenario: clean | low_front | low_side | person_front | people_cross | low_turn | low_turn_removed | low_turn_gone_early | noise | silent | cancel
+#   scenario: clean | low_front | low_side | person_front | people_cross | low_cross | low_turn | low_turn_removed | low_turn_gone_early | noise | silent | cancel
 # Output: $NAV2_BENCH_OUT/sonar/<config>_<scenario>_s<seed>/ (bot.npy sonar.npy goal.json nav.log ...)
 # Needs: this worktree built (colcon build --packages-select stm32_bridge robot_navigation robot_control)
 # over a runtime overlay that has robot_nav_plugins (SONAR_UNDERLAY, default the 7a3ef41ef7 V3 runtime).
@@ -44,6 +44,8 @@ case $scen in
   person_front)        # a person blocks the first leg 2.6 m out, steps to the bumper, then walks away
                        # sideways at 18 s (0.70 m wide: no way round in the 1.6 m corridor)
                        export NAVSIM_SONAR_OBST="tall,2.6,0.0,0.35,6,12,0,0;tall,2.6,0.0,0.35,12,18,-0.06,0;tall,2.24,0.0,0.35,18,60,0,0.5";;
+  low_cross)           # a low thing (15 cm, LiDAR blind) rolls across the first leg 2.8 m out at 0.3 m/s
+                       export NAVSIM_SONAR_OBST="low,2.8,-1.0,0.15,5,13,0,0.3";;
   people_cross)        # three people walk across the first leg one after another (0.5 m/s), 2.5-4.5 m out
                        export NAVSIM_SONAR_OBST="tall,2.5,-1.0,0.25,4,9,0,0.45;tall,3.6,1.0,0.25,9,14,0,-0.45;tall,4.6,-1.0,0.25,14,19,0,0.45";;
   low_side)            # beside the straight leg, LOW_SIDE_GAP (default 0.20) m from the robot's side
@@ -77,22 +79,23 @@ PYEOF
   export NAVSIM_PARAMS=$R/camera_params.yaml
   # CAMERA_BLIND=1: the camera does not see the low obstacle (beside the robot, outside its 58
   # degree view, or put there after the camera passed): only the sonars can
-  low=$(echo "${NAVSIM_SONAR_OBST:-}" | tr ';' '\n' | grep '^low,' | head -1)
+  # the first static "low" (no times) is depthsim's box; timed ones move like the people below
+  low=$(echo "${NAVSIM_SONAR_OBST:-}" | tr ';' '\n' | grep '^low,' | awk -F, 'NF <= 4' | head -1)
   if [ -n "$low" ] && [ "${CAMERA_BLIND:-0}" != 1 ]; then
     IFS=, read -r _ bx by br _rest <<< "$low"
     export DEPTHSIM_BOX=$(python3 -c "print(f'{$bx-$br:.3f},{$by-$br:.3f},{$bx+$br:.3f},{$by+$br:.3f},0.15')")
   fi
   export DEPTHSIM_OUT=$R/depthsim.json DEPTHSIM_FLOOR=${DEPTHSIM_FLOOR:-1}
-  # people (kind tall) are seen by the camera as well as the LiDAR
-  export DEPTHSIM_OBST=$(echo "${NAVSIM_SONAR_OBST:-}" | tr ';' '\n' | grep '^tall,' | paste -sd ';' -)
+  # people (kind tall) are seen by the camera as well as the LiDAR; timed low things by the camera only
+  export DEPTHSIM_OBST=$(echo "${NAVSIM_SONAR_OBST:-}" | tr ';' '\n' | awk -F, '$1 == "tall" || ($1 == "low" && NF > 4)' | paste -sd ';' -)
 fi
 env | grep -E "^NAVSIM_|^LOW_TURN|^REMOVE_AT|^DEPTHSIM_|^CAMERA|^SONAR_REAL" | sort > "$R/env.txt"
 setsid python3 "$S/../fakebot2.py" >> "$R/nav.log" 2>&1 & F=$!
 setsid python3 "$S/sonarsim.py" >> "$R/nav.log" 2>&1 & SS=$!
 D=; [ "${CAMERA:-0}" = 1 ] && { setsid python3 "$S/../../../depth_camera/depthsim.py" >> "$R/nav.log" 2>&1 & D=$!; }
-# camera mode's depth layers clear along depth_low_scan's scan when the params say so
-DF=; [ "${CAMERA:-0}" = 1 ] && grep -q scan_low "$NAVSIM_PARAMS" && {
-  setsid python3 -m robot_navigation.depth_low_scan --ros-args -r __ns:=/robot_01 -p fov_left_deg:=29.0 -p fov_right_deg:=29.0 >> "$R/nav.log" 2>&1 & DF=$!; }
+# camera mode's depth layers mark and clear from depth_lidar_filter's outputs when the params say so
+DF=; [ "${CAMERA:-0}" = 1 ] && grep -q points_unexplained "$NAVSIM_PARAMS" && {
+  setsid python3 -m robot_navigation.depth_lidar_filter --ros-args -r __ns:=/robot_01 -p fov_left_deg:=29.0 -p fov_right_deg:=29.0 >> "$R/nav.log" 2>&1 & DF=$!; }
 sleep 2
 setsid ros2 launch "$S/../sim.launch.py" >> "$R/nav.log" 2>&1 & L=$!
 python3 "$S/cpu_log.py" "$R/cpu.csv" & C=$!

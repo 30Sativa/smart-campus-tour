@@ -1,21 +1,18 @@
-"""ROS-free core of depth_low_scan: the depth cloud as a scan of its low band, so that the depth layers can clear.
+"""ROS-free core of the low-band scan depth_lidar_filter publishes, so that the depth layers can clear.
 
 The depth layers mark low things the 0.47 m LiDAR plane misses, but Nav2's ObstacleLayer clears a cell only
-along a ray to a point it buffered. The Astra returns nothing from a glossy floor or open space, so a mark
-with only that behind it was never cleared: a person's feet stayed in the costmap after they had walked on
-and the robot kept recovering in front of them (robot 25 and 26/11/2026, robot/docs/depth-camera.md 6.5).
-
-Here, per azimuth bin of a level frame at the camera, the range of the nearest point of the band
-z_min..z_max (base frame) is the scan; a bin with no such point is +inf, i.e. nothing low there up to the
-scan's range_max: the camera does look at the whole band from 0.5 m on (0.273 m high, 45 deg vertical
-field). Nav2 (inf_is_valid) clears along every bin up to that range; it marks nothing from it.
-- A ray stops at the nearest low thing in its bin, so it never crosses a box's own cell, unlike a ray to
-  the wall above and behind the box.
-- Too few valid points (camera covered, blinded, or everything closer than 0.6 m): no scan, nothing is
-  cleared, the marks stay.
+along a ray to a point it buffered, and the Astra returns nothing from a glossy floor: a passer-by's feet
+stayed in the costmap after they had walked on and the robot kept recovering in front of them (robot 25 and
+26/11/2026, robot/docs/depth-camera.md 6.6). Per azimuth bin of a level frame at the camera:
+- the nearest point 0.08-1.2 m high: something low is there, the ray ends at it;
+- else the farthest point the camera returned in that bin, at any height (a wall above, the floor, a
+  ceiling), capped at range_max: the camera looked that way and saw nothing low before it. This takes a
+  glossy floor that returns nothing as free, as the old rays to points did;
+- no point at all in the bin (covered, blinded, or a dark patch): NaN, no claim, nothing is cleared.
+A ray stops at the nearest low thing in its bin, so it never crosses a box's own cell.
 """
 import math
-from typing import Dict, Optional, Sequence, Tuple
+from typing import Dict, Optional, Tuple
 
 import numpy as np
 
@@ -44,25 +41,36 @@ def chain(static: Dict[str, Tuple[str, Transform]], frame: str, base: str) -> Op
 
 
 def low_scan(points_base: np.ndarray, scan: Transform, z_min: float, z_max: float, angle_min: float,
-             angle_max: float, increment: float, min_points: int, edge: float = math.radians(2.0)
-             ) -> Optional[np.ndarray]:
-    """Ranges of the bins angle_min..angle_max (scan frame, level, its pose in the base frame given) of the
-    nearest point with z_min <= z <= z_max (base frame); +inf where none. None if fewer than min_points.
-    Points up to `edge` past either limit count in the edge bin: the layer marks every point of the cloud,
-    so a sliver past the last bin would be marked but never cleared."""
-    if len(points_base) < min_points:
-        return None
-    R, t = scan
-    band = points_base[(points_base[:, 2] >= z_min) & (points_base[:, 2] <= z_max)]
+             angle_max: float, increment: float, range_max: float) -> np.ndarray:
+    """Ranges of the bins angle_min..angle_max (scan frame, level, its pose in the base frame given): the
+    nearest point with z_min <= z <= z_max (base frame), else the farthest point of any height capped at
+    range_max - 0.01 (Nav2 drops ranges >= range_max), else NaN."""
     n = int(math.ceil((angle_max - angle_min) / increment - 1e-9))
-    ranges = np.full(n, np.inf)
-    if len(band):
-        local = (band - t) @ R                       # into the scan frame
+    near = np.full(n, np.inf)
+    far = np.full(n, -np.inf)
+    if len(points_base):
+        R, t = scan
+        local = (points_base - t) @ R                # into the scan frame
         a = np.arctan2(local[:, 1], local[:, 0])
-        ok = (a >= angle_min - edge) & (a <= angle_max + edge)
-        k = np.clip(np.floor((a[ok] - angle_min) / increment).astype(int), 0, n - 1)
-        np.minimum.at(ranges, k, np.hypot(local[ok, 0], local[ok, 1]))
-    return ranges
+        ok = (a >= angle_min) & (a < angle_min + n * increment)
+        k = np.floor((a[ok] - angle_min) / increment).astype(int)
+        r = np.hypot(local[ok, 0], local[ok, 1])
+        z = points_base[ok, 2]
+        np.maximum.at(far, k, r)
+        low = (z >= z_min) & (z <= z_max)
+        np.minimum.at(near, k[low], r[low])
+    return np.where(np.isfinite(near), near,
+                    np.where(np.isfinite(far), np.minimum(far, range_max - 0.01), np.nan))
+
+
+def edge_trim(points_base: np.ndarray, scan: Transform, angle_min: float, angle_max: float, trim: float) -> np.ndarray:
+    """Mask of the points at least `trim` inside the field angle_min..angle_max of the scan frame. A 5 cm cell
+    marked by a point at the very edge of the field pokes out of it and no ray of the scan crosses it (26/11
+    bag: 4 such cells kept for good): the layer marks only what the scan can clear."""
+    R, t = scan
+    local = (points_base - t) @ R
+    a = np.arctan2(local[:, 1], local[:, 0])
+    return (a >= angle_min + trim) & (a <= angle_max - trim)
 
 
 def is_level(scan: Transform, tol_deg: float = 2.0) -> bool:

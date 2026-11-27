@@ -80,7 +80,9 @@ def run(a):
     n.create_subscription(OccupancyGrid, '/costmap/costmap', on_grid,
                           QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE))
     sp = n.create_publisher(LaserScan, '/scan', 10); cp = n.create_publisher(PointCloud2, '/camera/depth/points', 10)
-    # camera mode clears along depth_low_scan's scan of the cloud's low band (same core, computed here)
+    # camera mode marks from depth_lidar_filter's cloud (the LiDAR scan here is empty, so the same cloud) and
+    # clears along its low scan (same core, computed here)
+    cpu = n.create_publisher(PointCloud2, '/camera/depth/points_unexplained', 10)
     lsp = n.create_publisher(LaserScan, '/camera/depth/scan_low', 10)
     tfb, stb = TransformBroadcaster(n), StaticTransformBroadcaster(n)
     def tf(p, c, xyz, q=(0.0, 0.0, 0.0, 1.0)):
@@ -111,14 +113,13 @@ def run(a):
         c = PointCloud2(); c.header.stamp = s.header.stamp; c.header.frame_id = 'camera_depth_optical_frame'
         c.height, c.width = 1, len(pts); c.fields = [PointField(name=k, offset=4 * i, datatype=7, count=1) for i, k in enumerate('xyz')]
         c.point_step, c.row_step, c.is_dense = 12, 12 * len(pts), True
-        c.data = b''.join(struct.pack('<fff', -(y - o[1]), -(z - o[2]), x - o[0]) for x, y, z in pts); cp.publish(c)
+        c.data = b''.join(struct.pack('<fff', -(y - o[1]), -(z - o[2]), x - o[0]) for x, y, z in pts); cp.publish(c); cpu.publish(c)
         base = np.array([(x - S['x'], y, z) for x, y, z in pts], float).reshape(-1, 3)
-        r = low_scan(base, (np.eye(3), np.array([CAM[0], 0.0, BZ + CAM[2]])), 0.08, 1.2, -math.radians(29), math.radians(29), math.radians(0.5), 1)
-        if r is not None:
-            ls = LaserScan(); ls.header.stamp = s.header.stamp; ls.header.frame_id = 'camera_link'
-            ls.angle_min, ls.angle_increment = -math.radians(29), math.radians(0.5)
-            ls.angle_max = ls.angle_min + (len(r) - 1) * ls.angle_increment; ls.range_min, ls.range_max = 0.0, 3.0
-            ls.ranges = [float(v) for v in r]; lsp.publish(ls)
+        r = low_scan(base, (np.eye(3), np.array([CAM[0], 0.0, BZ + CAM[2]])), 0.08, 1.2, -math.radians(29), math.radians(29), math.radians(0.5), 3.0)
+        ls = LaserScan(); ls.header.stamp = s.header.stamp; ls.header.frame_id = 'camera_link'
+        ls.angle_min, ls.angle_increment = -math.radians(29), math.radians(0.5)
+        ls.angle_max = ls.angle_min + (len(r) - 1) * ls.angle_increment; ls.range_min, ls.range_max = 0.0, 3.0
+        ls.ranges = [float(v) for v in r]; lsp.publish(ls)
     def lethal_outline(x):
         g = S['g']
         if g is None: return False
