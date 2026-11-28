@@ -149,8 +149,8 @@ class Stm32BridgeNode(Node):
         # The installed drivetrain's logical + direction is opposite to ROS
         # base_link forward.  Keep the correction at the ROS/serial boundary;
         # firmware feedback counts remain in their logical wheel convention.
-        self.declare_parameter('invert_left', True)
-        self.declare_parameter('invert_right', True)
+        self.declare_parameter('invert_left', False)
+        self.declare_parameter('invert_right', False)
         self.declare_parameter('odom_invert_left', False)
         self.declare_parameter('odom_invert_right', False)
         self.declare_parameter('speed_scale', 1.0)
