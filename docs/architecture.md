@@ -366,7 +366,12 @@ and the baseline requirement is that the robot **detects it and stops safely** -
 an automatic detour is not guaranteed and is not claimed. Camera mode
 (`robot nav --camera`, ADR-0068, proposed) also copies the depth layer into the
 global costmap, so the planner can route around a low obstacle seen up to 2 m
-ahead, and its recoveries keep a 2.2 m square around the robot.
+ahead, and its recoveries keep a 2.2 m square around the robot and wait instead of
+spinning. Its depth layers mark only what the LiDAR does not explain and clear only
+where the camera returned data: `depth_lidar_filter` publishes
+`camera/depth/points_unexplained`, `camera/depth/points_unexplained_wide` (the planner's
+copy of low things that stay put, 0.20 m wider) and `camera/depth/scan_low` (robot-internal topics,
+read only by those layers; `robot/docs/depth-camera.md` section 6.6).
 
 The four SR04T sonars are mounted diagonally at the chassis corners with poses
 that are schematic rather than measured. They are not 360-degree coverage, they

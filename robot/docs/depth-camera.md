@@ -11,6 +11,10 @@ Trạng thái 17/11/2026 (mục 0 là bản tóm tắt cho demo):
 - 25/11: lượt đầu trên robot ở chế độ camera T = 4 s (runtime `4a0c8e5045`). Robot dừng trước
   hộp thấp 3 lần, rồi vẫn đâm vào hộp sau lần BT xoá local costmap cuối. Đã sửa ở mục 6.4: khi bật
   camera, BT chỉ xoá local costmap **ngoài** hình vuông 2.2 m quanh robot. Bản sửa chưa chạy trên robot.
+- 25–26/11: vết chân người đi qua làm robot đứng chờ rồi ABORTED (mục 6.5); camera lệch yaw +8.25°.
+- 28/11: thiết kế cuối của chế độ camera (mục 6.6): lọc theo LiDAR, xoá theo dữ liệu camera thật sự thấy,
+  planner thấy vật thấp nằm yên rộng thêm 0.20 m, Wait thay Spin, `camera_yaw` đo được. Kiểm trong sim vòng
+  kín (mục 6.7). **Chưa deploy.** Nghiệm thu theo mục 7.
 
 ## 0. Tóm tắt cho demo: camera làm được gì, đã chứng minh tới đâu
 
@@ -47,7 +51,8 @@ Ba việc khác nhau, không được coi là một:
 - Vật thấp hơn 8 cm không thấy.
 - Robot đi vòng vật thấp khi thấy nó đủ sớm (≤ 2 m) và còn chỗ (mục 6.4). Hết chỗ thì dừng chờ;
   vật không được dọn thì chặng báo lỗi sau vòng recovery.
-- Vết depth của người đi ngang có thể còn lại, gây một lần dừng 1–2 s (mục 6.3).
+- Vết depth của người đi ngang có thể còn lại, gây một lần dừng 1–2 s (mục 6.3). Thiết kế 28/11 (mục 6.6)
+  để LiDAR lo phần người; trong sim còn kẹt khi vật hay người rời đi đúng lúc robot dừng sát (mục 6.7).
 
 ## 1. Kiến trúc
 
@@ -62,6 +67,9 @@ Astra Pro depth (cao ~0.27 m) ─ /robot_01/camera/depth/points ► depth_obstac
   Nó chỉ vào **local costmap**. Không vào AMCL, không vào global costmap. Nav2 không phụ thuộc vào nó.
 - Mỗi cảm biến có `ObstacleLayer` riêng, gộp bằng MAX. Vì vậy tia LiDAR không xoá được vết do
   depth đánh dấu. Plugin đều là plugin Nav2 có sẵn. File params **không đổi**.
+- Chế độ camera thêm node `depth_lidar_filter` giữa driver và hai lớp depth (mục 6.6): lớp depth đánh dấu
+  từ `camera/depth/points_unexplained`, xoá theo `camera/depth/scan_low`; global costmap còn nhận
+  `camera/depth/points_unexplained_wide`.
 - **Chỉ khi bật camera**, `navigation.launch.py` đưa cho Nav2 một bản sao của file params
   (`RewrittenYaml`) với đúng một giá trị khác:
   `FollowPath.max_allowed_time_to_collision_up_to_carrot` 1.0 → **4.0** (mục 6).
@@ -97,6 +105,7 @@ Astra Pro depth (cao ~0.27 m) ─ /robot_01/camera/depth/points ► depth_obstac
 | `robot nav` (mặc định) | LiDAR-only như baseline, `enable_camera:=false` |
 | `robot nav --camera` | Thêm camera cho lần chạy này |
 | `ENABLE_CAMERA=true` trong profile | Bật mặc định. `robot nav --no-camera` tắt cho một lần |
+| `CAMERA_YAW=<rad>` trong profile | Đặt góc yaw đo được của camera (mục 6.6), không cần build lại. Để trống thì dùng mặc định của launch |
 
 Khi được yêu cầu bật camera nhưng không bật được, launcher **không từ chối nav**. Nó in
 `WARNING depth camera off for this session, LiDAR-only: …` rồi chạy LiDAR-only. Các trường hợp:
@@ -110,7 +119,7 @@ Lock của phiên ghi `camera: true|false`, xem bằng `robot status`.
 
 | Mục | Trước | Sau | Lý do |
 |---|---|---|---|
-| Vị trí lắp `base_link → camera_link` | placeholder x 0.25, z 0.35, pitch 0.17 rad | x 0.394, y 0, z 0.066, rpy 0 (điểm mặt camera trong CAD, `cad-sensor-mounts.md`; người dùng xác nhận lắp thẳng, nhìn ngang) | Placeholder đặt camera cao 0.56 m thay vì 0.27 m và chúc xuống 10°. Hai sai số này đè vật thấp xuống dưới `min_obstacle_height` |
+| Vị trí lắp `base_link → camera_link` | placeholder x 0.25, z 0.35, pitch 0.17 rad | x 0.394, y 0, z 0.066, rpy 0 (điểm mặt camera trong CAD, `cad-sensor-mounts.md`; người dùng xác nhận lắp thẳng, nhìn ngang). **26/11: đo được yaw +8.25°**, nay mặc định `camera_yaw` 0.144 rad (mục 6.5, 6.6) | Placeholder đặt camera cao 0.56 m thay vì 0.27 m và chúc xuống 10°. Hai sai số này đè vật thấp xuống dưới `min_obstacle_height` |
 | Thiết bị RGB UVC | luôn mở | `use_uvc_camera` theo `enable_color` (tắt) | Khi tắt màu, driver vẫn giải mã MJPEG 640×480@30, tốn gấp đôi CPU |
 | Chế độ depth | 320×240 @ "10" (driver tự về 30) | 160×120 @ 30 | Astra không có chế độ 10 Hz. 160×120 cho số điểm ít hơn 4 lần với cùng góc nhìn |
 | Launcher | luôn `enable_camera:=false` | `--camera` / `--no-camera` / `ENABLE_CAMERA` | Để so sánh trước và sau |
@@ -155,7 +164,7 @@ Lúc làm việc này robot đang chạy `nav --fleet`, nên không đo tải n�
 | Kiểm thử | Kết quả |
 |---|---|
 | `robot/scripts/tests/test_robot_launcher.py` | bật/tắt theo lần chạy và profile; `--camera` và `--no-camera` loại trừ nhau; chỉ `nav` có camera; 3 trường hợp hỏng đều về LiDAR-only kèm WARNING |
-| `robot/ros2_ws/src/robot_navigation/test/test_camera_launch_scope.py` | giá trị mặc định: mount CAD `base_link → camera_link`, depth 160×120@30, `use_uvc_camera` false; camera tắt thì không có node camera và TF mount |
+| `robot/ros2_ws/src/robot_navigation/test/test_camera_launch_scope.py` | giá trị mặc định: mount CAD `base_link → camera_link` với yaw đo được 0.144 rad, depth 160×120@30, `use_uvc_camera` false; camera tắt thì không có node camera và TF mount |
 | `robot/ros2_ws/src/robot_navigation/test/test_camera_nav2_params.py` | camera tắt: file params dùng nguyên vẹn; camera bật: đúng ba khoá đổi với V2, V3 và `nav2_params.yaml` (T 1.0 → 4.0 và hai cây BT); cây BT sinh ra giống hệt cây gốc, chỉ khác các lệnh xoá local costmap; mọi cây trong `behavior_trees/` đều có lệnh xoá được đổi; chuỗi `$(var …)` giữ nguyên; file thiếu khoá thì dùng nguyên và ghi log |
 | `robot/tools/depth_camera/stop_sim.py` | vòng kín dừng trước hộp thấp, T = 1 so với T = 4 (mục 6.2); `--clear except` so kiểu xoá mới với kiểu cũ (mục 6.4) |
 | `robot/tools/depth_camera/stop_check.py` | công cụ nghiệm thu: đọc bag thật, in trễ và khoảng cách dừng (mục 7) |
@@ -325,44 +334,243 @@ Robot không nhích thêm khi hộp đã vào hình vuông.
   cắt theo khoảng cách 3D, nên vẫn thấy mặt trên hộp thấp ở trong vùng mù. Bảng 6.2 (14/11) đo
   với mô hình cũ, nên lạc quan hơn thực tế.
 
-## 7. Nghiệm thu trên robot
+### 6.5 Vết người đi qua làm robot đứng chờ mãi (25–26/11)
 
-Mốc so sánh là lượt **15:43** (`route_154345`): 165 s, 0 recovery. Mỗi bước chỉ đổi một thứ.
-**Rollback** ở mọi bước: `robot nav --no-camera`, và `NAV2_PARAMS=nav2_params_v2.yaml`.
+**Sự cố trên robot** (chế độ camera 6.4):
 
-0. **Chuẩn bị.**
-   - Stage runtime từ `main` **sau khi** PR sửa launcher (`fix/claude/launcher-merge-repair`) và PR
-     TF tĩnh + RViz depth (`feature/claude/depth-camera-tf-viz`) đã merge. Launcher trên `main` từ
-     PR #318 tới lúc đó không parse được.
-   - Dùng profile thử `~/.config/sct-robot/runtime-v3-test.env`, trỏ `SCT_OVERLAY` và
-     `NAV2_PARAMS` (đường dẫn tuyệt đối tới `nav2_params_v3.yaml`) vào runtime đó.
-   - Trước mỗi lượt kiểm `uptime`, load nên dưới khoảng 8, và **không** build/test trên MiniPC.
-1. **V3, camera tắt.** Đặt `NAV2_PARAMS` là đường dẫn tuyệt đối tới `nav2_params_v3.yaml` trong
-   runtime. Chạy `run_route.sh` hai lượt.
-   - Đạt: hoàn tất, không tệ hơn mốc, không có `Timed out while waiting` (`nav2-baseline-v3.md` §5).
-2. **Đứng yên, camera bật** (`robot nav --camera`, không goal):
-   - Vị trí lắp: mặt trước của thùng cao cách 1 m trùng với scan trong ±3 cm; cạnh trên hộp
-     0.30 m ở z = 0.30 ± 0.02.
-   - Sàn trống 2 phút: không có vết depth.
-   - Log có dòng `camera mode: RPP max_allowed_time_to_collision_up_to_carrot 4.0; depth also in the
-     global costmap ...; BT clears keep a 2.2 m square ...` kèm thư mục `camera_nav2_*`.
-   - RViz qua SSH với `-e camera/depth/points`: cloud của hộp hiện ra, scan LiDAR thì không có;
-     TF camera không nhấp nháy.
-   - Rút USB: Nav2 vẫn chạy.
-3. **Hộp xốp** (cần đồng ý; có người cầm E-stop; hộp mềm cao khoảng 12 cm, đặt giữa đường thẳng,
-   cách robot ≥ 2 m). Cho robot chạy tới một goal phía sau hộp, camera bật.
-   - Hành lang còn chỗ: đạt khi robot **đi vòng** hộp, không chạm, goal SUCCEEDED, không recovery.
-   - Chắn kín (hộp giữa hai vật LiDAR thấy): đạt khi robot dừng cách hộp ≥ 0.6 m và **đứng chờ**,
-     không nhích vào hộp sau các lần BT xoá. Dọn hộp thì robot đi tiếp cùng goal. Lặp lại 3 lần.
-   - Ghi bag (`robot/tools/ops/record_session.sh`) trước khi gửi goal.
-   - Đo bằng `robot/tools/depth_camera/stop_check.py <bag>`. Công cụ in lúc có vết, lúc lệnh về 0,
-     lúc robot đứng yên, khoảng cách còn lại và thời gian đứng chờ. Có `BELOW 0.6 m` là trượt.
-   - Không đạt: trở về camera tắt cho demo.
-4. **Tuyến demo, camera bật**, hai lượt.
-   - So với mốc: thời gian, số recovery, số lần dừng do `stop_check.py` báo là "depth-only".
-   - Đạt: hoàn tất, thêm không quá 1–2 lần dừng ngắn mỗi lượt.
+| Lúc | Runtime | Chuyện gì xảy ra | Bằng chứng |
+|---|---|---|---|
+| 25/11 17:57–18:00 | `16e9779e28` (6.4) | Ba goal liên tiếp ABORTED. 122/122 khung depth toàn NaN (mọi thứ gần hơn 0.6 m), costmap còn khoảng 40 ô vật cản 0.35–1.1 m trước mũi mà không cảm biến nào thấy. RPP báo "collision ahead", Spin, ABORTED, lặp lại | log, không có bag |
+| 26/11 16:14 | `987494ef26` (lọc LiDAR 8 cm, nguồn xoá sàn, Wait) | Người đi ngang trước robot đứng yên: bộ lọc cho lọt khoảng 80 % điểm của người | `runs/20261126_161421_person_cross`, bag có cloud depth |
+| 26/11 17:14, 17:18 | `987494ef26` | Goal tới B ABORTED hai lần, robot không nhích. Local costmap còn 8 ô LETHAL ~0.95 m trước mũi, LiDAR không thấy gì ở đó. Depth chỉ có 1833 điểm hợp lệ, đều xa hơn 4 m, không thấy sàn | log, probe costmap, không có bag; gỡ bằng tay (xoá local costmap) |
 
-Kết quả bước 3–4 quyết định demo dùng camera bật hay tắt.
+**Nguyên nhân (chứng minh trên bag 16:14).** `costmap_replay.py` chạy bag thật qua
+`nav2_costmap_2d` thật và tái hiện đúng các ô kẹt.
+1. **Camera lệch yaw +8.25° so với TF** (nhìn lệch sang trái). Điểm depth lệch khoảng 14 cm ở 1 m
+   và 28 cm ở 2 m so với chỗ LiDAR thấy cùng vật, nên bộ lọc 8 cm không khớp được chân người.
+   Đo bằng `mount_check.py` (mục 6.6) trên 45 s robot đứng yên: như đang lắp, median 0.206 m, 0 %
+   điểm trong 8 cm; chỉ xoay camera +8.25°, median 0.010 m, 100 %. LiDAR đúng: hướng chạy so với
+   heading AMCL lệch −0.8 đến +2.2° trên ba đoạn thẳng. Mục 2 ghi "người dùng xác nhận lắp thẳng";
+   số đo cho thấy không phải vậy.
+2. **Chân người không nằm đúng chỗ LiDAR thấy.** Mặt quét 0.47 m cắt chân ở gần gối. Camera thấy
+   ống chân và giày, mà khi bước thì giày ở trước hoặc sau gối tới 0.3 m. Sau khi bù yaw: 77–85 %
+   điểm của người nằm trong 8 cm quanh điểm LiDAR, 91–100 % trong 15 cm, 100 % trong 25 cm.
+3. **Gốc của việc vết không bao giờ mất là phần xoá.** Lớp depth chỉ xoá theo tia tới điểm qua
+   được bộ lọc độ cao (0.08–1.2 m). Sàn bóng không trả về gì (NaN), nên phía sau chân người không
+   có tia nào. Nguồn xoá theo sàn chỉ giúp khi camera thấy sàn; trên robot phần lớn sàn trong góc
+   nhìn không trả về, và lúc 17:14 camera không thấy sàn trong 4 m.
+4. Lệnh xoá trừ vùng 2.2 m (6.4) giữ đúng những vết đó khi BT gỡ kẹt. Recovery vì vậy vô ích.
+
+### 6.6 Thiết kế cuối của chế độ camera (27–28/11)
+
+Chỉ khi bật camera (ADR-0068 quyết định 4–7). LiDAR-only không đổi. Mọi thứ của 6.4 được giữ:
+RPP T = 4 s, depth trong global costmap tới 2.0 m, BT xoá trừ hình vuông 2.2 m.
+
+```
+Astra /camera/depth/points ─┐
+LiDAR /scan, EKF /odom ─────┴► depth_lidar_filter ─► camera/depth/points_unexplained ──────► 2 lớp depth: ĐÁNH DẤU (0.60–3.0 m)
+                                                  ├► camera/depth/points_unexplained_wide ─► lớp depth global: vật nằm yên, rộng thêm 0.20 m cho planner
+                                                  └► camera/depth/scan_low ───────────────► 2 lớp depth: chỉ XOÁ (0.65–3.0 m)
+```
+
+| Thành phần | Làm gì | Vì sao |
+|---|---|---|
+| Góc yaw camera | `camera_yaw` mặc định **0.144 rad** (+8.25°, đo 26/11). Khóa profile `CAMERA_YAW` đặt lại không cần build | Mục 6.5 nguyên nhân 1. Nếu camera bị chỉnh lại, đo lại bằng `mount_check.py` |
+| Đánh dấu: `points_unexplained` | Bỏ điểm depth cách ≤ **0.15 m** chỗ LiDAR thấy vật trong khoảng 0.4 s trước tới 0.15 s sau stamp của cloud (khung `odom`, cả vệt chân người). Bỏ điểm trong 1.5° sát mép góc nhìn. Phần còn lại nở **5 cm** sang hai bên và ra phía sau (không về phía camera) | Cái LiDAR thấy (tường, chân người) do lớp LiDAR đánh dấu và tự xoá khi vật đi. Depth chỉ giữ phần mặt quét 0.47 m bỏ sót: hộp thấp, mặt bàn, thanh ngang |
+| Planner: `points_unexplained_wide` | Vết của vật thấp **nằm yên ≥ 1 s** (ô 10 cm trong khung odom), nở **0.20 m** (đĩa ô 4 cm), chỉ trong global costmap, và chỉ ở chỗ `scan_low` xoá lại được (0.70–2.99 m, trong góc nhìn trừ 1.5°) | Planner Smac 2D chỉ chừa bán kính nội tiếp 0.28 m tới vết, trong khi thân 0.80 × 0.56 m quét tới 0.49 m khi quay. Thiếu phần này, planner vạch đường lách mà robot không đi nổi: robot dừng sát hộp, trong vùng mù, và không thấy được khi hộp được dọn. Vật đang di chuyển thì không nở: để RPP dừng chờ (tách phản ứng tức thời khỏi thông tin dùng để lập đường) |
+| Xoá: `scan_low` | LaserScan trong `camera_link`, bin 0.5°, đúng góc nhìn đo được (+28.9° trái, −27.1° phải). Mỗi bin: điểm 0.08–1.2 m gần nhất; không có thì điểm xa nhất ở mọi độ cao (kể cả sàn, tường cao); không có điểm nào thì **NaN, không xoá**. Chặn ở 2.99 m | Phân biệt "camera thấy trống" với "không có dữ liệu" (mục dưới) |
+| Nav2 | Nguồn pointcloud: đánh dấu từ `points_unexplained`, không xoá, từ 0.60 m. Nguồn `low_scan`: chỉ xoá, `inf_is_valid`, tia 0.65–3.0 m | Lệch một ô giữa đánh dấu và xoá như 6.4 |
+| Recovery | `Spin` → `Wait` 5 s trong cả hai cây BT | Spin quay camera khỏi thứ đang chặn và có thể để robot quay mặt vào tường. Robot không bao giờ tự lùi (ADR-0007) |
+
+**"Camera thấy trống" khác "không có dữ liệu".** Một bin của `scan_low` chỉ xoá tới chỗ camera
+thật sự có điểm trả về:
+- có vật thấp trong bin: tia dừng ở vật đó, nên tia tới tường phía sau không còn xoá ô của hộp
+  (lỗi 6.4 của nguồn xoá theo cloud);
+- không có vật thấp nhưng thấy sàn, chân tường hay tường ở xa: khoảng trước điểm đó là trống thật,
+  được xoá;
+- không có điểm nào (sàn bóng, kính, khoảng trống, camera mù): **không xoá**. Vết ở đó giữ tới khi
+  camera thấy lại chỗ đó, hoặc tới khi nó ra khỏi hình vuông 2.2 m và BT xoá.
+
+**Vì sao các giá trị này** (sim mục 6.7 và bag 26/11):
+
+| Giá trị | Thử | Kết quả |
+|---|---|---|
+| Ngưỡng lọc 0.15 m | 0.08 m | Giày của người đứng chắn bị đánh dấu, robot không đi tiếp (sim person_front ABORTED) |
+| | 0.25 m | Chân đế thấp sát cột bị coi là của cột: robot đi sát cách 5 cm (low_by_post) |
+| Khớp vệt LiDAR theo stamp (−0.4 / +0.15 s) | theo giờ nhận | Dưới tải CPU, người bước sát mũi xe (person_close) hỏng 2/3 lượt. Sau khi khớp theo stamp, cùng với sửa giờ của sim cho đúng stamp cảm biến: 6/6 đạt |
+| Bỏ 1.5° sát mép | 0° | Ô 5 cm của điểm sát mép góc nhìn lòi ra ngoài góc nhìn, không tia nào của `scan_low` đi qua: phát lại bag 26/11, 4 ô như vậy ở lại mãi |
+| Nở 5 cm | 0 | Planner chỉ giữ bán kính nội tiếp tới vết, còn camera chỉ thấy mặt trước của hộp: thân robot quẹt hộp khi đi vòng (sim low_front, cam_blind_box chạm 3–5 cm) |
+| Không nở về phía camera | nở đủ vòng | Vật thấp lăn ngang qua ngay trước robot đang đứng, cách 0.69 m: phần nở phía camera nằm ở 0.64 m, dưới ngưỡng xoá 0.65 m, nên ở lại sau khi vật đi. Robot không đi tiếp (`low_cross`) |
+| Planner thấy vật thấp rộng thêm 0.20 m | chỉ 5 cm như local | Hành lang 1.6 m, hộp giữa đường: planner vạch đường lách, robot lái lệch 15° rồi dừng cách hộp 0.49 m; dọn hộp thì robot kẹt. Có 0.20 m: dừng cách 1.57 m (planner báo không có đường), dọn hộp thì tự đi tiếp (sim `low_front`, `low_front_removed`) |
+| Chỉ nở vật nằm yên ≥ 1 s | nở mọi vết | Vật thấp lăn ngang 0.3 m/s: planner lách sang đúng phía vật đang lăn tới, RPP thấy muộn (0.64 m), vật lăn qua ngay trong dải 0.65 m để lại vết không xoá được, goal ABORTED (`low_cross`). Chỉ nở vật nằm yên: robot dừng ở 0.71 m chờ vật qua rồi đi tiếp |
+| Xoá từ 0.65 m | 0.70 m | Giữ được cả hộp chen vào 0.6 m, nhưng RPP dừng cách vật 0.61–0.73 m, tức trong dải đó: người hay vật đã đi vẫn kẹt (person_front, low_cross ABORTED) |
+
+**Không chọn:**
+- Lọc theo thời gian tồn tại (≥ 3 lần trong 0.5 s): bỏ cả vật thấp đang di chuyển nhanh hơn
+  0.25 m/s, và không sửa được vết kẹt (vết vẫn không ai xoá).
+- Coi tia không trả về (inf) là trống tới 3 m: xoá cả chỗ camera không thấy gì, kể cả hộp thật
+  trên sàn bóng.
+- Xoá rộng hơn góc nhìn thật: xoá chỗ camera chưa từng nhìn.
+- VoxelLayer, STVL, Collision Monitor: mục 6.3.
+
+**Kiểm thử đơn vị:** `test_depth_scan.py` (bin không có dữ liệu là NaN, điểm thấp gần nhất, điểm xa
+nhất, chặn 2.99 m, mặt bàn, góc nhìn, bỏ mép, khung xoay, nở 5 cm), `test_depth_filter.py` (chuỗi TF,
+lưới LiDAR, vệt odom, các trường hợp thiếu dữ liệu), `test_camera_nav2_params.py`,
+`test_camera_launch_scope.py`, `robot/tools/depth_camera/test_mount_check.py`.
+
+### 6.7 Mô phỏng vòng kín và kết quả (28/11)
+
+**Vì sao phải nâng sim.** Sim cũ (người là hình trụ, depth chỉ vẽ hộp, sàn trả về đủ) không tái hiện được
+các lỗi trên robot 25–26/11. Sim mới (`robot/tools/nav2_bench/sim/`, README):
+- người có hai chân, giày, thân. Mặt quét LiDAR 0.473 m cắt chân ở gần gối; camera thấy ống chân và giày,
+  lệch tới 0.3 m trước hoặc sau gối khi bước;
+- ảnh depth ray-cast 160×120 (`depth_render.py`): tường từ bản đồ cao 2 m, sàn bóng chỉ trả về 10 % pixel,
+  nhiễu, dropout, mép phải mù từ 27°, lỗi lắp camera (yaw);
+- giờ của sim theo stamp của cảm biến, có thể thêm tải CPU 2 lõi;
+- lỗi camera: toàn NaN hoặc ngừng gửi 6 s;
+- Nav2 V3 thật (planner, BT, RPP, costmap), robot giả `fakebot2`, hành lang chữ L rộng 1.6 m có cửa 0.9 m;
+  `avoid_sim.sh` trên `map2` (hành lang ~2.9 m).
+
+**Cấu hình so sánh** (cùng kịch bản, cùng seed):
+
+| Tên | Là gì |
+|---|---|
+| B0 | LiDAR-only (V3, camera tắt) |
+| B1 | Chế độ camera trên xe (runtime `987494ef26`, cùng phần camera với `041e6c3235`): lọc LiDAR 8 cm, xoá theo sàn, camera lệch 8.25° như thật, chính node lọc của runtime đó |
+| C_uncal | Thiết kế cuối, camera lệch 8.25° chưa bù |
+| C | **Thiết kế cuối** (mục 6.6), camera đã bù |
+| C_load | C, thêm 2 lõi CPU bận suốt lượt chạy |
+
+**Tiêu chí, cố định trước khi chạy** (`grade.py`):
+- PASS: làm đúng việc của kịch bản. Kịch bản "phải đi tiếp" (người, vật lăn qua, vật được dọn, hành lang
+  trống) phải SUCCEEDED; kịch bản "được phép dừng" (vật chắn để nguyên) chỉ cần không chạm.
+- SAFE-STOP: không chạm, nhưng dừng hoặc ABORTED ở chỗ phải đi tiếp.
+- FAIL: chạm người (giày, ống chân) hay vật thấp.
+- Lượt sim khởi động hỏng (map server không lên) không tính và được chạy lại.
+
+**Kết quả** (`~/amr_logs/nav2_bench/matrix4`, 28/11; số lượt PASS/SAFE-STOP/FAIL, trong ngoặc khoảng cách
+footprint gần nhất):
+
+| Kịch bản | B0 (1 seed) | B1 (2 seed) | C (3 seed) | C_load (2 seed) |
+|---|---|---|---|---|
+| Hộp giữa hành lang hẹp (`low_front`) | F (−0.36) | P F (−0.17) | P P P (dừng 1.57–1.74 m) | — |
+| … rồi dọn hộp (`low_front_removed`) | F | P S | P P P | — |
+| Camera bị che 6 s, hộp phía trước (`cam_blind_box`) | F | F F (−0.27) | P P P (0.42) | — |
+| Hộp ở góc cua (`low_turn`) | F (−0.05) | P P | P P P | — |
+| … được dọn (`low_turn_removed`) | F | S P | P P P | — |
+| Hộp xuất hiện 0.75 m trước mũi (`low_late`) | F | P P | P P P (0.49–0.64) | P P |
+| … rồi dọn ngay (`low_late_removed`) | F | P S | P S S | S P |
+| Vật thấp lăn ngang (`low_cross`) | P | P P | S P P | P P |
+| Người đứng chắn rồi đi (`person_front`) | F (giày −0.25) | P P | P P P | P P |
+| Người cắt ngang sát mũi (`person_close`) | P | P P | P P S | S P |
+| Đi ngang, đám đông, đi theo sau | P | P | P | P |
+| Đi vòng hộp (`room`), chân đế sát cột, vật bên hông, hành lang trống | P (không chạy `room`; sát cột chỉ còn 0.06 m) | P | P (sát cột 0.21 m) | — |
+| **Tổng** | **8 / 0 / 9** | **34 / 3 / 3** | **56 / 4 / 0** | **14 / 2 / 0** |
+
+- C không chạm lần nào trong 76 lượt (kể cả dưới tải). B1, đúng phần camera đang trên xe, chạm 3 lần: hộp
+  giữa hành lang hẹp và camera bị che.
+- **C_uncal: 8 / 11 / 1.** Thiết kế cuối mà camera lệch 8.25° như hiện nay thì robot dừng oan khắp nơi (kể cả
+  hành lang trống) và một lần chạm giày người trong đám đông. Vì vậy **góc camera phải đạt bước 1a mục 7
+  trước mọi lượt có goal**.
+- Bản trước hai sửa đổi cuối (ngày 28/11 sáng): `low_front_removed` 1/2 kẹt, `low_cross` 1/3 kẹt. Hai sửa
+  đổi (vết rộng cho planner, không nở về phía camera) gỡ được cả hai.
+
+**Hộp xuất hiện muộn** (yêu cầu giữ làm hồi quy, 27/11):
+
+| Kiểm | Xuất hiện ở 0.60 m | 0.65 m | 0.70 m | 0.80 m |
+|---|---|---|---|---|
+| Toàn stack, hộp dày 20 cm (3 seed) | — | 3/3 không chạm, không nhích | 3/3 | — |
+| `stop_sim`, tấm mỏng 4 cm, tường dày 1.2 / 2.5 m sau, **node lọc thật** (5 lượt) | 1 chạm, 3 mất vết và nhích 0.16–0.21 m, 1 giữ | **5/5 giữ, không nhích** | 5/5 | 5/5 |
+| `stop_sim` cũ (scan tính trong sim, không qua node), tường 1.2 m | mất vết, nhích 0.17 | mất vết, nhích 0.16 | giữ | giữ |
+
+Ca 0.65 m (mất vết, nhích 0.17 m) nay đạt với đường ống thật. Ở 0.60 m tấm xuất hiện ngay mép vùng mù: robot
+không dừng kịp hoặc mất vết. Đây là rủi ro còn lại, xem dưới.
+
+**Bag thật 26/11 16:14** (người đi ngang trước xe, `costmap_replay.py`, `nav2_costmap_2d` thật): runtime
+trên xe để lại 4 ô vật cản trong làn của robot (kẹt); cấu hình cuối với góc camera đã bù để lại **0** ô trong
+làn. Tám ô ngoài làn là mép bàn thật cao 0.755 m.
+
+**CPU** (sim, % một lõi J5005, trung bình mỗi lượt): `depth_lidar_filter` 24.4 (B1 13.8; trên xe 26/11 bản
+đầu 13), `controller_server` 9.5 (B1 11.2), `planner_server` 7.5 (B1 8.4). Tổng thêm khoảng 8 % một lõi so với
+B1. Dưới tải 2 lõi: bộ lọc 26.5 %, kết quả như trên.
+
+**Rủi ro còn lại (đã chứng minh trong sim, chưa sửa):**
+1. **Dải 0.55–0.70 m trước camera.** Nav2 bắt đầu tia xoá theo số ô nguyên, lệch tới khoảng một ô tuỳ
+   hướng, còn RPP thường dừng robot cách vật 0.61–0.73 m. Vật đã rời đi mà vết nằm đúng dải đó thì không ai
+   xoá: robot đứng chờ rồi ABORTED, không chạm. C: `low_cross` 1/3, `person_close` 1/3, `low_late_removed`
+   2/3. Đã thử nhớ chỗ vật vào vùng mù để giữ, nhưng nó làm robot kẹt sau khi vật lăn qua (bỏ, `ce64e641`).
+   Hướng đáng thử tiếp, trong sim trước: cho RPP ở chế độ camera kiểm va chạm xa hơn (lookahead khoảng
+   1.0 m) để robot dừng ngoài dải.
+2. **Vật thấp xuất hiện trong khoảng 0.6 m trước mũi** (hoặc tấm mỏng ở 0.60 m có tường sau): không dừng kịp
+   hoặc mất vết. Tầm gần thật của Astra chưa đo (bước 1g mục 7).
+3. **Hộp được dọn khi đã nằm trong vùng mù:** robot không biết, chờ rồi ABORTED (không tự lùi, ADR-0007).
+4. Chỗ camera không có dữ liệu (kính, khoảng trống, camera bị che) không được xoá: vết ở đó chờ camera thấy
+   lại hoặc ra khỏi hình vuông 2.2 m.
+5. Vật thấp hơn 8 cm, vật hai bên và phía sau (ngoài góc nhìn) không thấy.
+
+## 7. Nghiệm thu trên robot (kế hoạch thống nhất, 28/11)
+
+Mục tiêu là **xác nhận và tinh chỉnh**, không phải tìm lại những lỗi sim đã bắt được (mục 6.7). Mỗi
+bước có bag, tiêu chí đạt viết trước, và cách quay lại. Kết quả mỗi bước được phân tích trên bag trước
+khi sang bước sau. Bước nào không đạt thì dừng, rồi đưa đúng bag đó vào sim.
+
+**Nguyên tắc chung**
+- Bước 0 (deploy) và mọi bước có goal đều cần chủ robot đồng ý. Có người cầm E-stop. Tốc độ giữ như V3
+  (0.20 m/s).
+- Không build hay chạy test trên MiniPC trong buổi thử. Trước mỗi lượt kiểm `uptime`, load nên dưới 8.
+- Bag: `DEPTH=1 robot/tools/ops/record_session.sh start <thư mục mới>` cho bước 1–3 (ngắn, 2–6 MB/s).
+  Bước 4–5 ghi không có `DEPTH`.
+- Quay lại ở mọi bước: `robot nav --no-camera` (Nav2 dùng nguyên file params và cây BT), hoặc trả profile
+  về runtime đang dùng.
+- Sonar chỉ `off` hoặc `shadow`. Không `enforce`.
+
+**Bước 0. Deploy** (cần đồng ý)
+- Stage runtime từ commit đã review của nhánh này (`robot/scripts/stage-runtime`, `runtime-deploy.md`).
+- Profile thử trỏ `SCT_OVERLAY` tới runtime mới, `ENABLE_CAMERA=true`, để trống `CAMERA_YAW` (dùng 0.144).
+- Đạt: log launch có dòng `camera mode: … marks what the LiDAR does not see (the planner 0.20 m wider) …`
+  kèm thư mục `camera_nav2_*`. `robot status` không có lỗi.
+
+**Bước 1. Đứng yên, không goal (~15 phút)**
+
+| # | Làm | Đạt |
+|---|---|---|
+| 1a | Đỗ robot nhìn vào tường và đồ đạc cách 1–3.5 m, ghi 45 s, chạy `python3 robot/tools/depth_camera/mount_check.py <thư mục>` | Dòng `as mounted`: median < 0.02 m, ≥ 90 % điểm trong 8 cm. Không đạt: đặt `CAMERA_YAW` bằng số `camera_yaw :=` mà công cụ in ra, chạy lại nav, đo lại |
+| 1b | Sàn trống 2 phút | Không có ô depth nào trên RViz (local và global). Ghi lại dòng log 30 s của `depth_lidar_filter` (số điểm đánh dấu, % bin không có dữ liệu) |
+| 1c | Một người đi ngang trước mũi 3 lần (như bag 26/11 16:14), rồi đứng chắn 10 s và bước đi | 2 s sau khi người đi, không còn ô depth nào trong làn 0.3–1.6 m trước mũi |
+| 1d | Hộp xốp 10–15 cm cách mũi 1.0 m trong 30 s, rồi nhấc đi | Ô của hộp hiện ra khi đặt. Nhấc đi thì ô mất trong ≤ 1 s nếu phía sau có sàn hoặc tường camera thấy. Nếu không mất, ghi lại nền phía sau (giới hạn đã biết, mục 6.6) |
+| 1e | CPU trong lúc 1b–1d | `depth_lidar_filter` ≤ ~25 % một nhân (sim 24–28 %; trên xe 26/11 bản đầu 13 %). Load không cao hơn phiên 26/11 14:17 quá 1 |
+| 1f | Rút USB camera 10 s rồi cắm lại | Nav2 vẫn chạy LiDAR-only, không node nào chết |
+| 1g | Tầm gần nhất thật của Astra: đẩy hộp xốp thẳng từ 1.0 m về 0.4 m trước camera, chậm, ghi bag | Ghi khoảng cách (dọc trục) mà điểm depth của hộp biến mất. Sim đang giả định 0.60 m; nếu thật ra nhỏ hơn thì rủi ro "tấm mỏng xuất hiện sát mũi" (mục 6.7) nhỏ đi |
+
+**Bước 2. Hộp xốp, có goal** (T1–T3 của `perception-navigation.md` mục 6; mỗi bài 3 lần)
+
+| # | Bố trí | Đạt (sim mục 6.7) |
+|---|---|---|
+| T1 | Hành lang rộng, hộp giữa đường, cách ≥ 2 m | Đi vòng, không chạm, SUCCEEDED, không recovery |
+| T2 | Lối hẹp: hộp để lối < ~1.0 m tới tường hay đồ vật; dọn hộp sau 10–20 s | Dừng cách hộp ≥ 1.0 m, đứng chờ, không nhích. Dọn hộp thì tự đi tiếp cùng goal |
+| T3 | Như T2, hộp để nguyên | Không chạm, không nhích, goal ABORTED sau khoảng 35–40 s |
+| T3b | Người đặt hộp xuống trước robot khi mũi còn cách ~1.2 m | Dừng, không chạm, không nhích sau đó |
+
+- Đo bằng `python3 robot/tools/depth_camera/stop_check.py <bag>.db3`: lúc có vết, lúc lệnh về 0, khoảng
+  cách cuối, thời gian chờ.
+- **Không** thử trên xe hộp xuất hiện gần hơn 0.8 m. Sim đã cho thấy giới hạn đó: robot dừng ở 0.62 m,
+  và nếu hộp được dọn thì không tự đi tiếp (mục 6.7).
+
+**Bước 3. Người** (người thật đi bình thường, mỗi bài 3 lần)
+- Người đứng chắn giữa đường rồi bước đi.
+- Người đi ngang cách mũi khoảng 1 m.
+- Hai, ba người đi ngược chiều dọc hành lang.
+- Một người đi chậm phía trước robot.
+
+Đạt: không chạm, không ABORTED, và robot không đứng chờ quá 10 s khi đường đã trống.
+
+**Bước 4. Tuyến demo, camera bật, 2 lượt** (có fleet và Quest như phiên 26/11)
+- So với `runs/20261126_141743_B_fleet_tour`: thời gian từng chặng, recovery, CPU, tuổi scan.
+- Đạt: hoàn tất. Mỗi lượt không thêm quá 1 lần dừng ngắn do depth (`stop_check.py`). CPU tổng không tăng
+  quá khoảng 5 điểm %.
+
+**Bước 5. Sonar shadow** (sau bước 4, cần đồng ý): `robot nav --camera --sonar shadow` trên tuyến demo, có
+bag. Đếm offline số lần guard "sẽ giảm tốc" oan (`sonar-perception.md`). Không bật enforce.
 
 ## 8. Khi camera hỏng
 
@@ -370,4 +578,7 @@ Kết quả bước 3–4 quyết định demo dùng camera bật hay tắt.
 |---|---|---|
 | Lúc khởi động: không có USB hoặc driver, hoặc runtime cũ | Launcher về LiDAR-only kèm WARNING; Nav2 dùng nguyên file params (T = 1) | test launcher, `test_camera_nav2_params.py` |
 | Đang chạy: driver chết hoặc rút USB | Driver không có `respawn` hay `on_exit` nên launch vẫn chạy. `expected_update_rate: 0.0` giữ layer "current", local costmap vẫn cập nhật từ LiDAR. RPP vẫn giữ T = 4 tới hết phiên | `costmap_check.py` |
-| Vết depth cũ sau khi camera chết | Giữ nguyên (ObstacleLayer không tự phai). Mất khi ra khỏi cửa sổ 3 × 3 m hoặc khi BT xoá local costmap | `costmap_check.py` |
+| Vết depth cũ sau khi camera chết | Giữ nguyên (ObstacleLayer không tự phai, `scan_low` không còn tia). Mất khi ra khỏi cửa sổ 3 × 3 m, hoặc khi BT xoá phần ngoài hình vuông 2.2 m | `costmap_check.py`; sim `cam_stall_box` |
+| Camera còn chạy nhưng không thấy gì (che, chói, NaN) | `scan_low` toàn NaN: không xoá gì. Vết cũ giữ, vật thấp trước mũi không bị quên | sim `cam_blind_box` |
+| `depth_lidar_filter` chết (chế độ camera) | Hai lớp depth không đánh dấu và không xoá nữa, vết cũ ở lại. LiDAR và RPP vẫn chạy. Node không có `respawn` | chưa kiểm tự động (cách lắp node: `navigation.launch.py`) |
+| Không có scan LiDAR mới (> 0.3 s) hoặc chưa có TF tĩnh | Bộ lọc cho qua mọi điểm depth như camera thường (đánh dấu cả chân người). Không có odom: không có vết rộng cho planner | `test_depth_filter.py` |

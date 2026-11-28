@@ -41,6 +41,36 @@ of the configured params and trees with these changes (and the existing RPP T = 
    0.6 m edge and erase it, before any BT clear. At the usual ~0.7 m stop, a removed box is still
    cleared by the rays, so the robot moves on.
 
+Added 2026-11-28, after marks of people who had walked past kept the robot recovering in front of
+nothing (robot 25/11 17:57, 26/11 17:14 and 17:18; bag 26/11 16:14; `robot/docs/depth-camera.md`
+sections 6.5-6.7):
+
+4. **Depth marks only what the LiDAR misses.** A node, `depth_lidar_filter`, republishes the cloud as
+   `camera/depth/points_unexplained` without the points within 0.15 m of where the LiDAR saw something
+   from 0.4 s before to 0.15 s after the cloud's stamp (odom frame, so a walking person's track counts),
+   and without the points within 1.5 degrees of the field's edge. What is left is widened by 5 cm in the
+   horizontal plane, to the sides and away from the camera, never towards it (nothing clears under 0.65 m). Both depth layers mark from that topic, from 0.60 m, and no longer clear along it.
+   Walls, posts and people's legs are the LiDAR layer's, which clears them itself. The global copy also marks
+   the low things that have stayed put for 1 s (10 cm odom cells) widened by 0.20 m
+   (`camera/depth/points_unexplained_wide`, the footprint's circumscribed minus its inscribed radius), only
+   where decision 5's scan clears them again (0.70-2.99 m, inside the field). Smac 2D keeps a path's centre only
+   the inscribed radius from a mark, and in sim planned round a low box through a gap the rectangular robot
+   could not take, so RPP stopped it 0.5 m from the box, inside the camera's blind zone, where it could not see
+   the box being removed. Moving things are not widened: planned round at 1 Hz, a rolling one led the robot
+   across its way; RPP's stop and wait handles them.
+5. **The depth layers clear along what the camera observed, never where it has no data.** The same node
+   publishes `camera/depth/scan_low`, a LaserScan over the camera's measured field (+28.9 / -27.1 degrees,
+   0.5 degree bins): per bin the nearest point 0.08-1.2 m high, else the farthest point the camera
+   returned there at any height, else NaN (no claim), capped at 2.99 m. Both depth layers take it as a
+   clearing-only source from 0.65 m (decision 3).
+6. **Recoveries wait instead of spinning.** The BT's `Spin` becomes `Wait` 5 s in both trees. The robot
+   keeps facing what blocks it, so the camera sees it leave; it never turns towards a wall it then
+   cannot arc away from. It still never reverses (ADR-0007).
+7. **The camera's yaw is measured, not assumed.** `camera_yaw` defaults to 0.144 rad, the robot's
+   measured mount (`robot/tools/depth_camera/mount_check.py`, 26/11: as mounted the depth points lay a
+   median 0.21 m off the LiDAR's, after the correction 0.01 m). The profile key `CAMERA_YAW` sets it
+   per robot without a build.
+
 The configured params file and trees are never edited. The copies are written into the session's
 `$ROS_LOG_DIR/camera_nav2_*/` and named in the launch log.
 
@@ -65,6 +95,18 @@ The configured params file and trees are never edited. The copies are written in
 - Still not covered: an obstacle that appears inside 0.6 m in front of the camera, and anything
   lower than 8 cm (`min_obstacle_height`). The corner sonars do not look at the path ahead
   (`robot/docs/sonar-perception.md`).
+- With decisions 4-7, a person who stops in front of the robot and walks away no longer leaves marks,
+  and neither does a crowd walking past: the robot waits and moves on. The prices:
+  - a low object within 0.15 m of something the LiDAR sees (a low base right at a post) is left to the
+    LiDAR layer, which marks only what reaches its plane;
+  - where the camera has no data (glossy floor, glass, open space, a camera that stopped), nothing is
+    cleared: a mark there stays until the camera sees the spot or it leaves the 2.2 m square;
+  - a box removed while inside 0.65 m of the camera stays marked: the robot waits, then the goal
+    aborts;
+  - the recovery no longer tries a spin when the robot is truly boxed in.
+- `depth_lidar_filter` is one Python node on the J5005 (13 % of a core on the robot, 26/11, at the 8 cm
+  first version). If it dies, the depth layers neither mark nor clear; their marks stay, LiDAR and RPP
+  keep working.
 - Rollback: `robot nav --no-camera`. LiDAR-only Nav2 uses the params file and trees byte for byte.
 
 ## Alternatives not chosen
@@ -88,4 +130,9 @@ The configured params file and trees are never edited. The copies are written in
   - blocked: the new one waits and moves on when the box is removed, or aborts without contact;
   - a box appearing 0.65-0.7 m ahead is kept only with both decisions 2 and 3;
   - a box appearing inside 0.6 m is still hit: that is the camera's physical limit.
+- `test_depth_scan.py`, `test_depth_filter.py`: the scan (no data is NaN, nearest low, farthest,
+  cap, field, edge, frames, widening) and the filter core.
+- Decisions 4-7 in a closed-loop sim with people on two legs and shoes, a ray-cast depth image with a
+  glossy floor and the mount error, against LiDAR-only and the robot's runtime
+  (`robot/docs/depth-camera.md` section 6.7).
 - Acceptance on the robot: `robot/docs/depth-camera.md` section 7.
