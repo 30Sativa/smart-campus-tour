@@ -114,8 +114,12 @@ setsid python3 "$S/../fakebot2.py" >> "$R/nav.log" 2>&1 & F=$!
 setsid python3 "$S/sonarsim.py" >> "$R/nav.log" 2>&1 & SS=$!
 D=; [ "${CAMERA:-0}" = 1 ] && { setsid python3 "$S/../../../depth_camera/depthsim.py" >> "$R/nav.log" 2>&1 & D=$!; }
 # camera mode's depth layers mark and clear from depth_lidar_filter's outputs when the params say so
+# (a CAMERA_LAUNCH from a runtime overlay brings that runtime's own depth_lidar_filter, if it has one)
+DFPATH=; [ -n "${CAMERA_LAUNCH:-}" ] && { p=$(dirname "$CAMERA_LAUNCH")/../../../lib/python3.10/site-packages
+  [ -f "$p/robot_navigation/depth_lidar_filter.py" ] && DFPATH=$(cd "$p" && pwd); }
 DF=; [ "${CAMERA:-0}" = 1 ] && grep -q points_unexplained "$NAVSIM_PARAMS" && {
-  setsid python3 -m robot_navigation.depth_lidar_filter --ros-args -r __ns:=/robot_01 -p fov_left_deg:=29.0 -p fov_right_deg:=27.0 ${DEPTH_FILTER_ARGS:-} >> "$R/nav.log" 2>&1 & DF=$!; }
+  echo "depth_lidar_filter from ${DFPATH:-this worktree}" >> "$R/nav.log"
+  PYTHONPATH=${DFPATH:+$DFPATH:}${PYTHONPATH:-} setsid python3 -m robot_navigation.depth_lidar_filter --ros-args -r __ns:=/robot_01 -p fov_left_deg:=29.0 -p fov_right_deg:=27.0 ${DEPTH_FILTER_ARGS:-} >> "$R/nav.log" 2>&1 & DF=$!; }
 sleep 2
 setsid ros2 launch "$S/../sim.launch.py" >> "$R/nav.log" 2>&1 & L=$!
 python3 "$S/cpu_log.py" "$R/cpu.csv" & C=$!
