@@ -97,6 +97,7 @@ Astra Pro depth (cao ~0.27 m) ─ /robot_01/camera/depth/points ► depth_obstac
 | `robot nav` (mặc định) | LiDAR-only như baseline, `enable_camera:=false` |
 | `robot nav --camera` | Thêm camera cho lần chạy này |
 | `ENABLE_CAMERA=true` trong profile | Bật mặc định. `robot nav --no-camera` tắt cho một lần |
+| `CAMERA_YAW=<rad>` trong profile | Đặt góc yaw đo được của camera (mục 6.6), không cần build lại. Để trống thì dùng mặc định của launch |
 
 Khi được yêu cầu bật camera nhưng không bật được, launcher **không từ chối nav**. Nó in
 `WARNING depth camera off for this session, LiDAR-only: …` rồi chạy LiDAR-only. Các trường hợp:
