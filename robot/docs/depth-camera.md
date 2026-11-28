@@ -404,6 +404,7 @@ thật sự có điểm trả về:
 | Planner thấy vật thấp rộng thêm 0.20 m | chỉ 5 cm như local | Hành lang 1.6 m, hộp giữa đường: planner vạch đường lách, robot lái lệch 15° rồi dừng cách hộp 0.49 m; dọn hộp thì robot kẹt. Có 0.20 m: dừng cách 1.57 m (planner báo không có đường), dọn hộp thì tự đi tiếp (sim `low_front`, `low_front_removed`) |
 | Chỉ nở vật nằm yên ≥ 1 s | nở mọi vết | Vật thấp lăn ngang 0.3 m/s: planner lách sang đúng phía vật đang lăn tới, RPP thấy muộn (0.64 m), vật lăn qua ngay trong dải 0.65 m để lại vết không xoá được, goal ABORTED (`low_cross`). Chỉ nở vật nằm yên: robot dừng ở 0.71 m chờ vật qua rồi đi tiếp |
 | Xoá từ 0.65 m | 0.70 m | Giữ được cả hộp chen vào 0.6 m, nhưng RPP dừng cách vật 0.61–0.73 m, tức trong dải đó: người hay vật đã đi vẫn kẹt (person_front, low_cross ABORTED) |
+| RPP kiểm va chạm 0.75 m (lookahead 0.8, T 4 s) | 0.95 m (lookahead 1.0, T 5 s) | Robot dừng xa hơn (hộp có sẵn 0.93 m thay vì 0.67–0.73; người đứng chắn 0.24 m thay vì 0.04) nhưng số lượt kẹt gần như không đổi (3 / 66 so với 4 / 66), và robot cắt góc, sát vật thấp hơn 3–6 cm. Không đổi (mục 6.7, "Thử tầm RPP 1.0 m") |
 
 **Không chọn:**
 - Lọc theo thời gian tồn tại (≥ 3 lần trong 0.5 s): bỏ cả vật thấp đang di chuyển nhanh hơn
@@ -494,13 +495,40 @@ làn. Tám ô ngoài làn là mép bàn thật cao 0.755 m.
 đầu 13), `controller_server` 9.5 (B1 11.2), `planner_server` 7.5 (B1 8.4). Tổng thêm khoảng 8 % một lõi so với
 B1. Dưới tải 2 lõi: bộ lọc 26.5 %, kết quả như trên.
 
+**Thử tầm RPP 1.0 m** (28–29/11, `~/amr_logs/nav2_bench/rpp_horizon`, chỉ sim; KHÔNG chọn). RPP Humble kiểm
+va chạm trên cung lệnh từng bước một ô (5 cm) khi bước × thời gian còn dưới T, dừng khi qua carrot: tầm là
+min(v × T, carrot) làm tròn xuống một ô. Ở 0.2 m/s, T = 4 s cho 0.75 m dù lookahead là 0.8 hay 1.0 m, nên phải
+đổi cả hai: biến thể V = lookahead 1.0 m (max 1.0), T = 5 s, tầm 0.95 m; mọi thứ khác như C. Cùng tiêu chí
+`grade.py`; C = matrix4/C (3 seed) thêm seed 4–5 cho ba ca kẹt.
+
+| Kiểm | C (tầm 0.75 m) | V (tầm 0.95 m) |
+|---|---|---|
+| Ba ca kẹt × 5 seed, số lượt đạt: `low_cross` / `person_close` / `low_late_removed` | 4/5, 4/5, 3/5 | 4/5, 5/5, 3/5 |
+| Toàn bộ 17 kịch bản × 3 seed + avoid ×3 + seed 4–5 ở trên (66 lượt) | 62 / 4 / 0 | 63 / 3 / 0 |
+| Lượt kẹt kiểu local (RPP báo va chạm mãi, planner vẫn có đường) | 2 (`low_cross`, `person_close`) | 0 |
+| Lượt kẹt kiểu global (planner "no valid path" sau khi vật đi) | 2 (`low_late_removed`) | 3 (`low_late_removed` ×2, `low_cross` ×1, dù đã dừng cách vật 0.76–0.88 m) |
+| Khoảng dừng: `low_cross` / người đứng chắn (`person_front`) | 0.67–0.71 / 0.04 m | 0.73–0.85 / 0.24 m |
+| Hộp góc cua (`low_turn`) / đi vòng hộp (`room`) / vật bên hông (`low_side`) | 0.19 / 0.35 / 0.34 m | 0.15 / 0.29 / 0.31 m |
+| Tường ở góc L / cửa 0.9 m / thời gian hành lang trống | 0.34–0.35 / 0.15–0.16 m / 63.4–63.6 s | 0.30–0.32 / 0.15–0.16 m / 63.3–63.5 s |
+| Hộp muộn toàn stack 0.65 / 0.70 m (3 seed) | 6/6 không chạm, giữ | 6/6 không chạm, giữ |
+| `stop_sim` node thật, hai tường, 0.65–0.80 m / 0.60 m | giữ hết / 1 chạm, 2 mất vết, 1 giữ (4 lượt) | giữ hết / 0 chạm, 2 mất vết, 2 giữ (4 lượt) |
+
+- Tầm dài hơn gỡ đúng kiểu kẹt nó nhắm (robot dừng trong dải 0.55–0.70 m), nhưng kiểu kẹt global còn
+  nguyên: ở `low_late_removed` hộp xuất hiện khi mũi xe còn cách 0.75 m, robot dừng ở 0.60–0.64 m bất kể tầm.
+  Lượt `low_cross` kẹt của V không lặp lại khi chạy lại cùng seed (4/4 SUCCEEDED, có bag): kẹt phụ thuộc
+  thời điểm, không theo seed.
+- Lookahead 1.0 m làm robot cắt góc: sát vật thấp ở góc cua, khi đi vòng và bên hông hơn 3–6 cm (không chạm).
+- Lợi thật nhưng không phải mục tiêu: dừng xa người hơn 0.2 m.
+
 **Rủi ro còn lại (đã chứng minh trong sim, chưa sửa):**
 1. **Dải 0.55–0.70 m trước camera.** Nav2 bắt đầu tia xoá theo số ô nguyên, lệch tới khoảng một ô tuỳ
    hướng, còn RPP thường dừng robot cách vật 0.61–0.73 m. Vật đã rời đi mà vết nằm đúng dải đó thì không ai
-   xoá: robot đứng chờ rồi ABORTED, không chạm. C: `low_cross` 1/3, `person_close` 1/3, `low_late_removed`
-   2/3. Đã thử nhớ chỗ vật vào vùng mù để giữ, nhưng nó làm robot kẹt sau khi vật lăn qua (bỏ, `ce64e641`).
-   Hướng đáng thử tiếp, trong sim trước: cho RPP ở chế độ camera kiểm va chạm xa hơn (lookahead khoảng
-   1.0 m) để robot dừng ngoài dải.
+   xoá: robot đứng chờ rồi ABORTED, không chạm. C trên 5 seed: `low_cross` 1/5, `person_close` 1/5,
+   `low_late_removed` 2/5. Đã thử nhớ chỗ vật vào vùng mù để giữ, nhưng nó làm robot kẹt sau khi vật lăn qua
+   (bỏ, `ce64e641`). Đã thử RPP kiểm xa hơn (lookahead 1.0 m, T 5 s, mục trên): hết kiểu kẹt local nhưng còn
+   kiểu global (planner không tìm được đường sau khi vật đi, chủ yếu khi hộp xuất hiện trong 0.75 m rồi được
+   dọn), tổng số lượt kẹt gần như không đổi, nên không chọn. Cơ chế của kiểu global chưa rõ (chưa bắt được
+   bag của lượt kẹt).
 2. **Vật thấp xuất hiện trong khoảng 0.6 m trước mũi** (hoặc tấm mỏng ở 0.60 m có tường sau): không dừng kịp
    hoặc mất vết. Tầm gần thật của Astra chưa đo (bước 1g mục 7).
 3. **Hộp được dọn khi đã nằm trong vùng mù:** robot không biết, chờ rồi ABORTED (không tự lùi, ADR-0007).
