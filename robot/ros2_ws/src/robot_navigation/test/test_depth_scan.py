@@ -92,11 +92,16 @@ def test_chain_follows_the_static_tree():
 
 def test_dilate_widens_a_low_thing_by_the_margin_in_the_horizontal_plane():
     face = np.array([[1.5, y, 0.1] for y in np.arange(-0.1, 0.101, 0.01)])
-    out = dilate(face, 0.05)
+    out = dilate(face, 0.05, (0.394, 0.0))
     assert out[:, 1].min() == pytest.approx(-0.15, abs=0.01) and out[:, 1].max() == pytest.approx(0.15, abs=0.01)
-    assert out[:, 0].min() == pytest.approx(1.45, abs=0.01)
+    assert out[:, 0].max() == pytest.approx(1.55, abs=0.01)  # wider sideways and behind ...
     assert np.allclose(out[:, 2], 0.1)                     # same height
-    assert len(out) <= 9 * len(face)
+    assert len(out) <= 6 * len(face)
+    # ... never nearer the camera than what it saw: the layers clear only from 0.65 m
+    cam = np.array([0.394, 0.0])
+    for p in ([1.05, 0.0, 0.1], [1.0, 0.3, 0.1], [0.9, -0.4, 0.1]):
+        d = dilate(np.array([p]), 0.05, cam)
+        assert np.hypot(*(d[:, :2] - cam).T).min() >= np.hypot(*(np.array(p[:2]) - cam)) - 1e-9
 
 
 def test_dilate_off_or_empty_is_unchanged():

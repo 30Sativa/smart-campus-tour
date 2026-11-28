@@ -80,20 +80,22 @@ def is_level(scan: Transform, tol_deg: float = 2.0) -> bool:
     return math.degrees(math.acos(min(1.0, abs(float(scan[0][2, 2]))))) <= tol_deg
 
 
-def dilate(points_base: np.ndarray, margin: float, voxel: float = 0.01) -> np.ndarray:
-    """The points thinned to one per voxel, each with 8 copies at `margin` around it in the horizontal plane: a
-    low thing only the camera sees is marked one cell (5 cm) larger. Nav2 lets the footprint's side touch a mark
-    (the inscribed radius is the clearance), and a low box is seen face-on and through depth noise: in sim a
-    robot passing a box in a 1.6 m corridor touched its side (27/11/2026). The copies nearer than the thing are
-    cleared and marked again in each update while it is seen, and go with it when it leaves."""
+def dilate(points_base: np.ndarray, margin: float, origin_xy=(0.0, 0.0), voxel: float = 0.01) -> np.ndarray:
+    """The points thinned to one per voxel, each with 5 copies at `margin` around it in the horizontal plane, to
+    its sides and away from origin_xy (the camera), never towards it: a low thing only the camera sees is marked
+    one cell (5 cm) wider. Nav2 lets the footprint's side touch a mark (the inscribed radius is the clearance),
+    and a low box is seen face-on and through depth noise: in sim a robot passing a box in a 1.6 m corridor
+    touched its side (27/11/2026). Not towards the camera: the depth layers clear only from 0.65 m, and a copy
+    nearer than what was seen stayed there once a low thing had rolled by 0.69 m in front of the stopped robot,
+    which then never moved on (sim 28/11/2026)."""
     if margin <= 0 or not len(points_base):
         return points_base
     _, idx = np.unique(np.floor(points_base / voxel).astype(int), axis=0, return_index=True)
     p = points_base[np.sort(idx)]
-    a = np.arange(8) * (math.pi / 4)
-    ring = np.stack([np.cos(a) * margin, np.sin(a) * margin, np.zeros(8)], 1)
-    return np.concatenate([p, (p[:, None, :] + ring[None, :, :]).reshape(-1, 3)])
-
+    out = np.arctan2(p[:, 1] - origin_xy[1], p[:, 0] - origin_xy[0])          # away from the camera
+    a = out[:, None] + np.array([-math.pi / 2, -math.pi / 4, 0.0, math.pi / 4, math.pi / 2])[None, :]
+    ring = np.stack([np.cos(a) * margin, np.sin(a) * margin, np.zeros(a.shape)], -1)
+    return np.concatenate([p, (p[:, None, :] + ring).reshape(-1, 3)])
 
 def widen(points_base: np.ndarray, scan: Transform, margin: float, min_range: float, max_range: float,
           angle_min: float, angle_max: float, z: float = 0.10, cell: float = 0.04) -> np.ndarray:
