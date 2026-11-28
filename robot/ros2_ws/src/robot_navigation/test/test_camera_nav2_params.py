@@ -111,25 +111,36 @@ def run_probe(params_name, tmp):
         assert scan[('raytrace_min_range',)] == nav.CAMERA_DEPTH_CLEAR_MIN_RANGE == 0.65
         # the scan's points sit at the camera's height: no height cut may drop them
         assert scan[('min_obstacle_height',)] < 0.0 and scan[('max_obstacle_height',)] > 0.5
-        # 2. the global costmap gets the (camera-mode) local depth layer, before inflation, marking to 2.0 m
+        # 2. the global costmap gets the (camera-mode) local depth layer, before inflation, marking to 2.0 m,
+        #    then the wide marks' own layer
         plugins = rewritten[GLOBAL + ('plugins',)]
-        assert [p for p in plugins if p != 'depth_obstacle_layer'] == original[GLOBAL + ('plugins',)]
-        assert plugins.index('depth_obstacle_layer') == plugins.index('inflation_layer') - 1
+        assert [p for p in plugins if p not in ('depth_obstacle_layer', 'depth_wide_layer')] == original[GLOBAL + ('plugins',)]
+        assert plugins.index('depth_obstacle_layer') + 1 == plugins.index('depth_wide_layer') == plugins.index('inflation_layer') - 1
         local = {k[len(LOCAL_DEPTH):]: v for k, v in rewritten.items() if k[:len(LOCAL_DEPTH)] == LOCAL_DEPTH}
         added = {k: rewritten[k] for k in set(rewritten) - set(original)}
-        added_global = {k[len(GLOBAL) + 1:]: v for k, v in added.items() if k[:len(GLOBAL)] == GLOBAL}
+        layer_of = lambda name: {k[len(GLOBAL) + 1:]: v for k, v in added.items() if k[:len(GLOBAL) + 1] == GLOBAL + (name,)}
+        added_global, added_wide = layer_of('depth_obstacle_layer'), layer_of('depth_wide_layer')
         added_local = {k for k in added if k[:len(LOCAL_DEPTH)] == LOCAL_DEPTH}
-        assert set(added) == {GLOBAL + ('depth_obstacle_layer',) + k for k in added_global} | added_local
+        assert set(added) == {GLOBAL + ('depth_obstacle_layer',) + k for k in added_global} | \
+            {GLOBAL + ('depth_wide_layer',) + k for k in added_wide} | added_local
         assert added_local == {LOCAL_DEPTH + ('low_scan',) + k for k in scan}
-        # the planner's copy marks also the 0.20 m wider cloud (same settings, its own topic)
-        wide = {k[1:]: v for k, v in added_global.items() if k[0] == 'pointcloud_wide'}
+        assert added_global[('observation_sources',)] == 'pointcloud low_scan'
+        assert {k: v for k, v in added_global.items() if k != ('observation_sources',)} == \
+            {k: (nav.CAMERA_GLOBAL_DEPTH_MAX_RANGE if k[-1] == 'obstacle_max_range' else v)
+             for k, v in local.items() if k != ('observation_sources',)}, added_global
+        # the planner also gets the 0.20 m wider cloud (the depth layer's marking settings, its own topic) in a
+        # layer of its own, cleared by the same scan from 0.60 m: Nav2's whole-cell ray start from 0.65 m misses a
+        # few cells 0.66-0.74 m out, where wide marks lie (depth-camera.md 6.7)
+        assert added_wide[('observation_sources',)] == 'pointcloud_wide low_scan'
+        wide = {k[1:]: v for k, v in added_wide.items() if k[0] == 'pointcloud_wide'}
         assert wide == {k[1:]: (v if k[1:] != ('topic',) else nav.CAMERA_DEPTH_WIDE_TOPIC)
                         for k, v in added_global.items() if k[0] == 'pointcloud'}, wide
         assert wide[('topic',)] == '$(var robot_ns)/camera/depth/points_unexplained_wide'
-        assert added_global[('observation_sources',)] == 'pointcloud low_scan pointcloud_wide'
-        assert {k: v for k, v in added_global.items() if k[0] != 'pointcloud_wide' and k != ('observation_sources',)} == \
-            {k: (nav.CAMERA_GLOBAL_DEPTH_MAX_RANGE if k[-1] == 'obstacle_max_range' else v)
-             for k, v in local.items() if k != ('observation_sources',)}, added_global
+        wide_scan = {k[1:]: v for k, v in added_wide.items() if k[0] == 'low_scan'}
+        assert wide_scan == {k: (nav.CAMERA_WIDE_CLEAR_MIN_RANGE if k == ('raytrace_min_range',) else v) for k, v in scan.items()}
+        assert nav.CAMERA_WIDE_CLEAR_MIN_RANGE == nav.CAMERA_DEPTH_MARK_MIN_RANGE == 0.6 < nav.CAMERA_DEPTH_CLEAR_MIN_RANGE
+        assert {k for k in added_wide if k[0] not in ('pointcloud_wide', 'low_scan')} == \
+            {k for k in added_global if k[0] not in ('pointcloud', 'low_scan')}
         assert added_global[('pointcloud', 'obstacle_max_range')] == 2.0 < local[('pointcloud', 'obstacle_max_range')]
         assert added_global[('pointcloud', 'obstacle_min_range')] == 0.6
         assert added_global[('low_scan', 'raytrace_max_range')] == 3.0 and ('low_scan', 'obstacle_max_range') not in added_global

@@ -110,6 +110,14 @@ CAMERA_DEPTH_MARKING_TOPIC = '$(var robot_ns)/camera/depth/points_unexplained'
 #    go (sim 28/11/2026). Moving things are left to RPP's stop and wait (planned round, a rolling one led the
 #    robot across its way). The local layer, which RPP checks the footprint against, keeps the 5 cm margin.
 CAMERA_DEPTH_WIDE_TOPIC = '$(var robot_ns)/camera/depth/points_unexplained_wide'
+#    The wide marks are a layer of their own (depth_wide_layer), cleared by the same scan from 0.60 m. Nav2 Humble
+#    starts each ray at a truncated whole number of cells from the camera's cell: from 0.65 m (13 cells) a few
+#    cells 0.66-0.74 m out are on no ray at all while the robot stands still, from 0.60 m (12) none beyond
+#    0.62 m, and the wide marks start at 0.70 m. A wide mark in such a cell outlived the box it was drawn for and
+#    the planner found no path until the goal aborted (sim 29/11/2026, low_late_removed). The depth layer itself
+#    keeps clearing from 0.65 m: clearing it from 0.60 m let the planner find a way round the box right after RPP
+#    stopped, and RPP crept the robot into the blind zone.
+CAMERA_WIDE_CLEAR_MIN_RANGE = 0.60
 CAMERA_LOW_SCAN = {
     'topic': '$(var robot_ns)/camera/depth/scan_low', 'data_type': 'LaserScan',
     'marking': False, 'clearing': True, 'inf_is_valid': True,
@@ -177,17 +185,22 @@ def camera_params(data, folder):
         if 'depth_obstacle_layer' not in glob['plugins']:
             plugins = glob['plugins']
             at = plugins.index('inflation_layer') if 'inflation_layer' in plugins else len(plugins)
-            glob['plugins'] = plugins[:at] + ['depth_obstacle_layer'] + plugins[at:]
+            glob['plugins'] = plugins[:at] + ['depth_obstacle_layer', 'depth_wide_layer'] + plugins[at:]
             glob['depth_obstacle_layer'] = copy.deepcopy(depth)
             layer = glob['depth_obstacle_layer']
             sources = layer['observation_sources'].split()
-            for source in list(sources):
+            wide = {k: copy.deepcopy(v) for k, v in layer.items() if k not in sources}
+            wide_sources = []
+            for source in sources:
                 if layer[source].get('marking', True):
                     layer[source]['obstacle_max_range'] = CAMERA_GLOBAL_DEPTH_MAX_RANGE
-                    wide = dict(layer[source], topic=CAMERA_DEPTH_WIDE_TOPIC)
-                    layer[f'{source}_wide'] = wide
-                    sources.append(f'{source}_wide')
-            layer['observation_sources'] = ' '.join(sources)
+                    wide[f'{source}_wide'] = dict(layer[source], topic=CAMERA_DEPTH_WIDE_TOPIC)
+                    wide_sources.append(f'{source}_wide')
+                else:
+                    wide[source] = dict(layer[source], raytrace_min_range=CAMERA_WIDE_CLEAR_MIN_RANGE)
+                    wide_sources.append(source)
+            wide['observation_sources'] = ' '.join(wide_sources)
+            glob['depth_wide_layer'] = wide
     else:
         notes.append('no local depth_obstacle_layer or global costmap plugins: the planner does not see depth')
     for path in CAMERA_BT_KEYS:
