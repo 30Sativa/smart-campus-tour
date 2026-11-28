@@ -21,10 +21,14 @@ localhost only, nice.
 """
 import argparse, json, math, os, signal, struct, subprocess, sys, tempfile, time
 
+import numpy as np
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 PARAMS = os.path.join(HERE, '..', '..', 'ros2_ws', 'src', 'robot_control', 'config', 'nav2_params_v3.yaml')
 BZ, CAM = 0.2068, (0.394, 0.0, 0.066)
 FP = [(0.4011, 0.28145), (-0.4011, 0.28145), (-0.4011, -0.28135), (0.4011, -0.28135)]
+sys.path.insert(0, os.path.join(HERE, '..', '..', 'ros2_ws', 'src', 'robot_navigation'))
+from robot_navigation.depth_scan_core import low_scan  # noqa: E402
 BOX_X = 2.6                                   # world x of the box's near face; the robot starts at x = 0
 
 
@@ -76,6 +80,10 @@ def run(a):
     n.create_subscription(OccupancyGrid, '/costmap/costmap', on_grid,
                           QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE))
     sp = n.create_publisher(LaserScan, '/scan', 10); cp = n.create_publisher(PointCloud2, '/camera/depth/points', 10)
+    # camera mode marks from depth_lidar_filter's cloud (the LiDAR scan here is empty, so the same cloud) and
+    # clears along its low scan (same core, computed here)
+    cpu = n.create_publisher(PointCloud2, '/camera/depth/points_unexplained', 10)
+    lsp = n.create_publisher(LaserScan, '/camera/depth/scan_low', 10)
     tfb, stb = TransformBroadcaster(n), StaticTransformBroadcaster(n)
     def tf(p, c, xyz, q=(0.0, 0.0, 0.0, 1.0)):
         t = TransformStamped(); t.header.stamp = n.get_clock().now().to_msg(); t.header.frame_id, t.child_frame_id = p, c
@@ -87,7 +95,9 @@ def run(a):
     grid = lambda x0, x1, y0, y1, z0, z1, s=0.02: [(x0 + i * s, y0 + j * s, z0 + k * s) for i in range(int(round((x1 - x0) / s)) + 1)
                                                     for j in range(int(round((y1 - y0) / s)) + 1) for k in range(int(round((z1 - z0) / s)) + 1)]
     box = grid(BOX_X, BOX_X + 0.04, -0.10, 0.10, 0.0, 0.12)
-    wall = grid(BOX_X + 2.5, BOX_X + 2.5, -1.0, 1.0, 0.30, 1.0, 0.05) if a.wall == 'yes' else []
+    # STOPSIM_WALL="<m behind the box>,<grid step>": a nearer, denser wall whose rays cross the box's cell
+    wd, ws = (float(v) for v in os.environ.get('STOPSIM_WALL', '2.5,0.05').split(','))
+    wall = grid(BOX_X + wd, BOX_X + wd, -1.0, 1.0, 0.30, 1.0, ws) if a.wall == 'yes' else []
     last_cloud = [0.0]
     def publish():
         tfb.sendTransform(tf('odom', 'base_footprint', (S['x'], 0, 0)))
@@ -105,7 +115,13 @@ def run(a):
         c = PointCloud2(); c.header.stamp = s.header.stamp; c.header.frame_id = 'camera_depth_optical_frame'
         c.height, c.width = 1, len(pts); c.fields = [PointField(name=k, offset=4 * i, datatype=7, count=1) for i, k in enumerate('xyz')]
         c.point_step, c.row_step, c.is_dense = 12, 12 * len(pts), True
-        c.data = b''.join(struct.pack('<fff', -(y - o[1]), -(z - o[2]), x - o[0]) for x, y, z in pts); cp.publish(c)
+        c.data = b''.join(struct.pack('<fff', -(y - o[1]), -(z - o[2]), x - o[0]) for x, y, z in pts); cp.publish(c); cpu.publish(c)
+        base = np.array([(x - S['x'], y, z) for x, y, z in pts], float).reshape(-1, 3)
+        r = low_scan(base, (np.eye(3), np.array([CAM[0], 0.0, BZ + CAM[2]])), 0.08, 1.2, -math.radians(29), math.radians(29), math.radians(0.5), 3.0)
+        ls = LaserScan(); ls.header.stamp = s.header.stamp; ls.header.frame_id = 'camera_link'
+        ls.angle_min, ls.angle_increment = -math.radians(29), math.radians(0.5)
+        ls.angle_max = ls.angle_min + (len(r) - 1) * ls.angle_increment; ls.range_min, ls.range_max = 0.0, 3.0
+        ls.ranges = [float(v) for v in r]; lsp.publish(ls)
     def lethal_outline(x):
         g = S['g']
         if g is None: return False
