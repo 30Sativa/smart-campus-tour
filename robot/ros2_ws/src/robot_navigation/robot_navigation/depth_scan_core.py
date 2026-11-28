@@ -149,3 +149,45 @@ def staying(xy_odom: np.ndarray, stamp: float, history: list, hold: float, cell:
     if not old:
         return np.zeros(len(keys), bool)
     return np.isin(keys, np.concatenate(old))
+
+
+def blind_bins(memory: dict, marked_odom: np.ndarray, stamp: float, pose, scan: Transform, angle_min: float,
+               increment: float, n_bins: int, blind_depth: float = 0.62, range_max: float = 3.0,
+               cell: float = 0.05, unseen_s: float = 30.0) -> np.ndarray:
+    """Mask of the scan bins that must not clear: they look through a spot where a low thing was marked and
+    which the camera cannot see any more (closer than blind_depth along its axis). Nav2 starts a clearing ray
+    a whole number of cells out, up to ~0.1 m short of raytrace_min_range: a thin low box that slid into the
+    blind zone in front of a wall lost its mark to the rays to that wall and the robot crept 0.16 m towards it
+    (stop_sim 28/11/2026). Such a bin claims nothing, like a bin without depth data.
+
+    memory {(ix, iy): stamp last marked} (odom, `cell` squares) is the caller's; marked_odom (N x 2) are this
+    frame's marked low points in odom, pose the robot's (x, y, yaw) there, scan the scan frame in the base
+    frame. A remembered spot the camera can see again (in the field, blind_depth..range_max) and that is not
+    marked now is forgotten; one out of the field is forgotten after unseen_s."""
+    for k in map(tuple, np.unique(np.floor(np.asarray(marked_odom).reshape(-1, 2) / cell).astype(int), axis=0)):
+        memory[k] = stamp
+    mask = np.zeros(n_bins, bool)
+    if not memory:
+        return mask
+    keys = np.array(list(memory.keys()))
+    seen = np.array(list(memory.values()))
+    xy = (keys + 0.5) * cell - np.array(pose[:2])
+    c, s = math.cos(pose[2]), math.sin(pose[2])
+    base = np.column_stack([c * xy[:, 0] + s * xy[:, 1], -s * xy[:, 0] + c * xy[:, 1], np.zeros(len(xy))])
+    R, t = scan
+    local = (base - t) @ R
+    r = np.hypot(local[:, 0], local[:, 1])
+    a = np.arctan2(local[:, 1], local[:, 0])
+    in_field = (local[:, 0] > 0) & (a >= angle_min) & (a < angle_min + n_bins * increment)
+    blind = in_field & (local[:, 0] < blind_depth)
+    now = seen == stamp
+    forget = (in_field & ~blind & (r <= range_max) & ~now) | (~in_field & (stamp - seen > unseen_s)) | (r > range_max + 1.0)
+    for k in map(tuple, keys[forget]):
+        del memory[k]
+    if blind.any():
+        half = np.arctan2(cell * 0.71, np.maximum(r[blind], cell))       # the cell's angular half-width
+        lo = np.floor((a[blind] - half - angle_min) / increment).astype(int)
+        hi = np.floor((a[blind] + half - angle_min) / increment).astype(int)
+        for i, j in zip(np.clip(lo, 0, n_bins - 1), np.clip(hi, 0, n_bins - 1)):
+            mask[i:j + 1] = True
+    return mask
