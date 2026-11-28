@@ -229,6 +229,7 @@ Astra Pro depth vào local costmap, đặt cạnh LiDAR (`robot/docs/depth-camer
 |---|---|
 | `ENABLE_CAMERA=true` | `robot nav` truyền `enable_camera:=true` |
 | `robot nav --camera` / `--no-camera` | Bật / tắt cho một lần chạy, bỏ qua giá trị profile |
+| `CAMERA_YAW=<rad>` (tùy chọn) | Khi camera bật, truyền `camera_yaw:=<rad>`. Để trống thì dùng mặc định của launch (góc đã đo). Lấy giá trị từ `robot/tools/depth_camera/mount_check.py`; ngoài [-0.5, 0.5] rad bị từ chối |
 
 Khi bật camera, Nav2 nhận thêm RPP `max_allowed_time_to_collision_up_to_carrot` 4.0 (tầm kiểm va chạm
 0.8 m) để robot dừng khi camera còn thấy vật thấp; camera tắt thì file params giữ nguyên.
