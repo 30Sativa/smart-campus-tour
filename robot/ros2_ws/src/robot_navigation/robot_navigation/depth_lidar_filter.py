@@ -18,9 +18,7 @@ Planner: the marks of low things that stay put for ``wide_hold`` (1 s), widened 
 (``wide_min_range`` 0.70 m out, inside the field). No odom: none.
 
 Clearing: per azimuth bin, the nearest depth point 0.08-1.2 m high, else the farthest point the camera
-returned there, else nothing (NaN: no data, no claim); depth_scan_core.py. Nav2 clears along it. A bin that
-looks through the spot of a low thing marked earlier and now in the camera's blind zone (closer than
-``blind_depth``, 0.62 m) claims nothing either (depth_scan_core.blind_bins). No odom: no such memory.
+returned there, else nothing (NaN: no data, no claim); depth_scan_core.py. Nav2 clears along it.
 
 At most ``max_rate`` clouds per second. Mounts come from /tf_static only (a Python listener decoding all of
 /tf costs ~20 % of a J5005 core). It never commands motion. If it dies, the depth layers neither mark nor
@@ -42,7 +40,7 @@ from tf2_msgs.msg import TFMessage
 
 from robot_navigation.depth_filter_core import (
     chain, lidar_grid, pose_at, quat_matrix, scan_points, to_odom, unexplained)
-from robot_navigation.depth_scan_core import blind_bins, dilate, edge_trim, is_level, low_scan, staying, widen
+from robot_navigation.depth_scan_core import dilate, edge_trim, is_level, low_scan, staying, widen
 
 
 def _stamp(header):
@@ -87,9 +85,6 @@ class DepthLidarFilter(Node):
         # ... and only for what stays put for 1 s (depth_scan_core.staying)
         self.wide_hold = float(p('wide_hold', 1.0).value)
         self.low_history = []
-        # bins looking through a low thing's spot the camera no longer sees do not clear (blind_bins)
-        self.blind_depth = float(p('blind_depth', 0.62).value)
-        self.blind_memory = {}
         self.static = {}
         self.scan = None
         self.odom = collections.deque(maxlen=60)          # ~2 s of the 30 Hz EKF
@@ -147,10 +142,9 @@ class DepthLidarFilter(Node):
         cam = chain(self.static, msg.header.frame_id, self.base)
         frame = chain(self.static, self.scan_frame, self.base)
         base = pts @ cam[0].T + cam[1] if cam is not None and len(pts) else np.zeros((0, 3))
-        ranges = None
         if cam is not None and frame is not None and is_level(frame):
-            ranges = low_scan(base, frame, self.z_min, self.z_max, self.angle_min, self.angle_max, self.increment,
-                              self.range_max)
+            self._publish_scan(msg.header.stamp, low_scan(base, frame, self.z_min, self.z_max, self.angle_min,
+                                                          self.angle_max, self.increment, self.range_max))
             if len(base):
                 keep &= edge_trim(base, frame, self.angle_min, self.angle_max, self.trim)
         else:
@@ -187,17 +181,11 @@ class DepthLidarFilter(Node):
         if cam is not None and frame is not None and pose is not None:
             low = base[keep] if len(base) else base
             low = low[(low[:, 2] >= self.z_min) & (low[:, 2] <= self.z_max)]
-            low_odom = to_odom(pose, low[:, :2])
-            if ranges is not None:
-                ranges[blind_bins(self.blind_memory, low_odom, _stamp(msg.header), pose, frame, self.angle_min,
-                                  self.increment, len(ranges), self.blind_depth, self.range_max)] = np.nan
-            low = low[staying(low_odom, _stamp(msg.header), self.low_history, self.wide_hold)]
+            low = low[staying(to_odom(pose, low[:, :2]), _stamp(msg.header), self.low_history, self.wide_hold)]
             wide = widen(low, frame, self.wide_margin, self.wide_min_range, self.range_max - 0.01,
                          self.angle_min + self.trim, self.angle_max - self.trim)
             wide = (wide - cam[1]) @ cam[0]
         self.wide_pub.publish(point_cloud2.create_cloud_xyz32(msg.header, wide.astype(np.float32)))
-        if ranges is not None:
-            self._publish_scan(msg.header.stamp, ranges)
 
     def _publish_scan(self, stamp, ranges):
         out = LaserScan()
