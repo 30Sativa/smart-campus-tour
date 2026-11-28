@@ -326,6 +326,85 @@ Robot không nhích thêm khi hộp đã vào hình vuông.
   cắt theo khoảng cách 3D, nên vẫn thấy mặt trên hộp thấp ở trong vùng mù. Bảng 6.2 (14/11) đo
   với mô hình cũ, nên lạc quan hơn thực tế.
 
+### 6.5 Vết người đi qua làm robot đứng chờ mãi (25–26/11)
+
+**Sự cố trên robot** (chế độ camera 6.4):
+
+| Lúc | Runtime | Chuyện gì xảy ra | Bằng chứng |
+|---|---|---|---|
+| 25/11 17:57–18:00 | `16e9779e28` (6.4) | Ba goal liên tiếp ABORTED. 122/122 khung depth toàn NaN (mọi thứ gần hơn 0.6 m), costmap còn khoảng 40 ô vật cản 0.35–1.1 m trước mũi mà không cảm biến nào thấy. RPP báo "collision ahead", Spin, ABORTED, lặp lại | log, không có bag |
+| 26/11 16:14 | `987494ef26` (lọc LiDAR 8 cm, nguồn xoá sàn, Wait) | Người đi ngang trước robot đứng yên: bộ lọc cho lọt khoảng 80 % điểm của người | `runs/20261126_161421_person_cross`, bag có cloud depth |
+| 26/11 17:14, 17:18 | `987494ef26` | Goal tới B ABORTED hai lần, robot không nhích. Local costmap còn 8 ô LETHAL ~0.95 m trước mũi, LiDAR không thấy gì ở đó. Depth chỉ có 1833 điểm hợp lệ, đều xa hơn 4 m, không thấy sàn | log, probe costmap, không có bag; gỡ bằng tay (xoá local costmap) |
+
+**Nguyên nhân (chứng minh trên bag 16:14).** `costmap_replay.py` chạy bag thật qua
+`nav2_costmap_2d` thật và tái hiện đúng các ô kẹt.
+1. **Camera lệch yaw +8.25° so với TF** (nhìn lệch sang trái). Điểm depth lệch khoảng 14 cm ở 1 m
+   và 28 cm ở 2 m so với chỗ LiDAR thấy cùng vật, nên bộ lọc 8 cm không khớp được chân người.
+   Đo bằng `mount_check.py` (mục 6.6) trên 45 s robot đứng yên: như đang lắp, median 0.206 m, 0 %
+   điểm trong 8 cm; chỉ xoay camera +8.25°, median 0.010 m, 100 %. LiDAR đúng: hướng chạy so với
+   heading AMCL lệch −0.8 đến +2.2° trên ba đoạn thẳng. Mục 2 ghi "người dùng xác nhận lắp thẳng";
+   số đo cho thấy không phải vậy.
+2. **Chân người không nằm đúng chỗ LiDAR thấy.** Mặt quét 0.47 m cắt chân ở gần gối. Camera thấy
+   ống chân và giày, mà khi bước thì giày ở trước hoặc sau gối tới 0.3 m. Sau khi bù yaw: 77–85 %
+   điểm của người nằm trong 8 cm quanh điểm LiDAR, 91–100 % trong 15 cm, 100 % trong 25 cm.
+3. **Gốc của việc vết không bao giờ mất là phần xoá.** Lớp depth chỉ xoá theo tia tới điểm qua
+   được bộ lọc độ cao (0.08–1.2 m). Sàn bóng không trả về gì (NaN), nên phía sau chân người không
+   có tia nào. Nguồn xoá theo sàn chỉ giúp khi camera thấy sàn; trên robot phần lớn sàn trong góc
+   nhìn không trả về, và lúc 17:14 camera không thấy sàn trong 4 m.
+4. Lệnh xoá trừ vùng 2.2 m (6.4) giữ đúng những vết đó khi BT gỡ kẹt. Recovery vì vậy vô ích.
+
+### 6.6 Thiết kế cuối của chế độ camera (27–28/11)
+
+Chỉ khi bật camera (ADR-0068 quyết định 4–7). LiDAR-only không đổi. Mọi thứ của 6.4 được giữ:
+RPP T = 4 s, depth trong global costmap tới 2.0 m, BT xoá trừ hình vuông 2.2 m.
+
+```
+Astra /camera/depth/points ─┐
+LiDAR /scan, EKF /odom ─────┴► depth_lidar_filter ─► camera/depth/points_unexplained ─► 2 lớp depth: ĐÁNH DẤU (0.60–3.0 m)
+                                                  └► camera/depth/scan_low ──────────► 2 lớp depth: chỉ XOÁ (0.65–3.0 m)
+```
+
+| Thành phần | Làm gì | Vì sao |
+|---|---|---|
+| Góc yaw camera | `camera_yaw` mặc định **0.144 rad** (+8.25°, đo 26/11). Khóa profile `CAMERA_YAW` đặt lại không cần build | Mục 6.5 nguyên nhân 1. Nếu camera bị chỉnh lại, đo lại bằng `mount_check.py` |
+| Đánh dấu: `points_unexplained` | Bỏ điểm depth cách ≤ **0.15 m** chỗ LiDAR thấy vật trong khoảng 0.4 s trước tới 0.15 s sau stamp của cloud (khung `odom`, cả vệt chân người). Bỏ điểm trong 1.5° sát mép góc nhìn. Phần còn lại nở **5 cm** theo phương ngang | Cái LiDAR thấy (tường, chân người) do lớp LiDAR đánh dấu và tự xoá khi vật đi. Depth chỉ giữ phần mặt quét 0.47 m bỏ sót: hộp thấp, mặt bàn, thanh ngang |
+| Xoá: `scan_low` | LaserScan trong `camera_link`, bin 0.5°, đúng góc nhìn đo được (+28.9° trái, −27.1° phải). Mỗi bin: điểm 0.08–1.2 m gần nhất; không có thì điểm xa nhất ở mọi độ cao (kể cả sàn, tường cao); không có điểm nào thì **NaN, không xoá**. Chặn ở 2.99 m | Phân biệt "camera thấy trống" với "không có dữ liệu" (mục dưới) |
+| Nav2 | Nguồn pointcloud: đánh dấu từ `points_unexplained`, không xoá, từ 0.60 m. Nguồn `low_scan`: chỉ xoá, `inf_is_valid`, tia 0.65–3.0 m | Lệch một ô giữa đánh dấu và xoá như 6.4 |
+| Recovery | `Spin` → `Wait` 5 s trong cả hai cây BT | Spin quay camera khỏi thứ đang chặn và có thể để robot quay mặt vào tường. Robot không bao giờ tự lùi (ADR-0007) |
+
+**"Camera thấy trống" khác "không có dữ liệu".** Một bin của `scan_low` chỉ xoá tới chỗ camera
+thật sự có điểm trả về:
+- có vật thấp trong bin: tia dừng ở vật đó, nên tia tới tường phía sau không còn xoá ô của hộp
+  (lỗi 6.4 của nguồn xoá theo cloud);
+- không có vật thấp nhưng thấy sàn, chân tường hay tường ở xa: khoảng trước điểm đó là trống thật,
+  được xoá;
+- không có điểm nào (sàn bóng, kính, khoảng trống, camera mù): **không xoá**. Vết ở đó giữ tới khi
+  camera thấy lại chỗ đó, hoặc tới khi nó ra khỏi hình vuông 2.2 m và BT xoá.
+
+**Vì sao các giá trị này** (sim mục 6.7 và bag 26/11):
+
+| Giá trị | Thử | Kết quả |
+|---|---|---|
+| Ngưỡng lọc 0.15 m | 0.08 m | Giày của người đứng chắn bị đánh dấu, robot không đi tiếp (sim person_front ABORTED) |
+| | 0.25 m | Chân đế thấp sát cột bị coi là của cột: robot đi sát cách 5 cm (low_by_post) |
+| Khớp vệt LiDAR theo stamp (−0.4 / +0.15 s) | theo giờ nhận | Dưới tải CPU, người bước sát mũi xe (person_close) hỏng 2/3 lượt. Sau khi khớp theo stamp, cùng với sửa giờ của sim cho đúng stamp cảm biến: 6/6 đạt |
+| Bỏ 1.5° sát mép | 0° | Lý do thiết kế, chưa đối chứng riêng: vết sát mép góc nhìn có thể không có tia nào của `scan_low` đi qua, nên không bao giờ được xoá |
+| Nở 5 cm | 0 | Planner chỉ giữ bán kính nội tiếp tới vết, còn camera chỉ thấy mặt trước của hộp: thân robot quẹt hộp khi đi vòng (sim low_front, cam_blind_box chạm 3–5 cm) |
+| Xoá từ 0.65 m | 0.70 m | Giữ được cả hộp chen vào 0.6 m, nhưng RPP dừng cách vật 0.61–0.73 m, tức trong dải đó: người hay vật đã đi vẫn kẹt (person_front, low_cross ABORTED) |
+
+**Không chọn:**
+- Lọc theo thời gian tồn tại (≥ 3 lần trong 0.5 s): bỏ cả vật thấp đang di chuyển nhanh hơn
+  0.25 m/s, và không sửa được vết kẹt (vết vẫn không ai xoá).
+- Coi tia không trả về (inf) là trống tới 3 m: xoá cả chỗ camera không thấy gì, kể cả hộp thật
+  trên sàn bóng.
+- Xoá rộng hơn góc nhìn thật: xoá chỗ camera chưa từng nhìn.
+- VoxelLayer, STVL, Collision Monitor: mục 6.3.
+
+**Kiểm thử đơn vị:** `test_depth_scan.py` (bin không có dữ liệu là NaN, điểm thấp gần nhất, điểm xa
+nhất, chặn 2.99 m, mặt bàn, góc nhìn, bỏ mép, khung xoay, nở 5 cm), `test_depth_filter.py` (chuỗi TF,
+lưới LiDAR, vệt odom, các trường hợp thiếu dữ liệu), `test_camera_nav2_params.py`,
+`test_camera_launch_scope.py`, `robot/tools/depth_camera/test_mount_check.py`.
+
 ## 7. Nghiệm thu trên robot
 
 Mốc so sánh là lượt **15:43** (`route_154345`): 165 s, 0 recovery. Mỗi bước chỉ đổi một thứ.
