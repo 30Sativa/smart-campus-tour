@@ -142,12 +142,40 @@ class FleetTimeSyncGateTests(unittest.TestCase):
     def test_timesyncd_rejects_bad_root_distance_offset_packet_and_server(self):
         high_distance = timesyncd_outputs(root_delay='2s', root_dispersion='0.01s')
         high_offset = timesyncd_outputs(offset='+2.1s')
-        ignored = timesyncd_outputs(ignored='yes')
         no_packet = timesyncd_outputs(packet_count=0)
         no_server = timesyncd_outputs(server_address='')
-        for outputs in (high_distance, high_offset, ignored, no_packet, no_server):
+        for outputs in (high_distance, high_offset, no_packet, no_server):
             with self.subTest(outputs=outputs[2]):
                 self.assertFalse(time_gate.check_timesyncd(*outputs, now_epoch=NOW)[0])
+
+    def test_timesyncd_accepts_ignored_outlier_while_synchronized(self):
+        # MiniPC 28/11/2026: synchronized, offset +47 ms, root distance 3.5 ms,
+        # but the last packet (delay 230 ms) was marked Ignored=yes.
+        outputs = timesyncd_outputs(ignored='yes', packet_count=12, offset='+47.012ms',
+                                    root_delay='1ms', root_dispersion='3ms')
+        ok, message = time_gate.check_timesyncd(*outputs, now_epoch=NOW)
+        self.assertTrue(ok, message)
+        self.assertIn('last packet ignored as outlier', message)
+        self.assertIn('root distance 0.004s', message)
+
+    def test_timesyncd_ignored_outlier_still_needs_offset_and_distance_bounds(self):
+        for outputs in (
+            timesyncd_outputs(ignored='yes', offset='+2.1s'),
+            timesyncd_outputs(ignored='yes', root_delay='2s', root_dispersion='0.01s'),
+        ):
+            with self.subTest(outputs=outputs[1:]):
+                self.assertFalse(time_gate.check_timesyncd(*outputs, now_epoch=NOW)[0])
+
+    def test_timesyncd_rejects_ignored_packet_without_prior_accepted_sample(self):
+        first_ignored = timesyncd_outputs(ignored='yes', packet_count=1)
+        ok, message = time_gate.check_timesyncd(*first_ignored, now_epoch=NOW)
+        self.assertFalse(ok)
+        self.assertIn('no accepted NTP sample', message)
+        _, status, properties = timesyncd_outputs(ignored='yes', packet_count=12)
+        unsynchronized_ok, unsynchronized_message = time_gate.check_timesyncd(
+            'no', status, properties, NOW)
+        self.assertFalse(unsynchronized_ok)
+        self.assertIn('not NTP synchronized', unsynchronized_message)
 
     def test_timesyncd_rejects_unparseable_or_unsynchronized_properties(self):
         valid = timesyncd_outputs()

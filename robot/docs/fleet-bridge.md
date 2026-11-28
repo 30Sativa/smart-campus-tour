@@ -170,8 +170,13 @@ Before sending any R1 traffic to EC2, all of these gates must be satisfied:
    reference-ID and root-distance bounds and also requires a current server,
    an accepted packet, and a synchronized NTP leap/mode/stratum. A systemd
    version that does not expose the required message fields fails closed; the
-   `NTPSynchronized=yes` flag alone is not sufficient. The gate is read-only
-   and does not enable, reconfigure, or restart a time service.
+   `NTPSynchronized=yes` flag alone is not sufficient. If the latest packet
+   was rejected as an outlier (`Ignored=yes`, e.g. one high-delay reply), the
+   gate still passes when `NTPSynchronized=yes`, `PacketCount` is at least 2
+   and the offset and root-distance bounds hold, because timesyncd keeps the
+   clock disciplined by earlier accepted samples; a lone ignored packet
+   (`PacketCount=1`) or an unsynchronized clock still fails. The gate is
+   read-only and does not enable, reconfigure, or restart a time service.
 
    Do not start the bridge while NTP is unsynchronized or during a pending
    clock step. If the gate fails, fix time synchronization and rerun it before

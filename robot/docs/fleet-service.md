@@ -14,7 +14,11 @@ Trạng thái: code và test offline xong; **chưa cài lên MiniPC**. Cần m�
   khi Nav2 lên sau thì tự thấy.
 - **Đồng hồ sai lúc boot:** tạm dừng khi đồng hồ chạy lùi một chút. Lệch lớn thì dừng hẳn và
   thoát (`CLOCK_STEP_BACKWARD`), vì vậy tài liệu yêu cầu không khởi động bridge trước khi NTP
-  đồng bộ (`robot/scripts/check_fleet_time_sync.py`).
+  đồng bộ (`robot/scripts/check_fleet_time_sync.py`). Với systemd-timesyncd, gói NTP cuối bị
+  đánh dấu ngoại lai (`Ignored=yes`) không làm cổng thất bại nếu `NTPSynchronized=yes`,
+  `PacketCount >= 2` và offset/root distance vẫn trong giới hạn (28/11/2026 một gói trễ 230 ms
+  đã làm bridge tắt ~17 phút); chưa từng có mẫu được nhận thì vẫn fail-closed
+  (`robot/docs/fleet-bridge.md`).
 - **Lỗi không tự sửa được** (credential sai, xung đột stream, map context): thoát với mã 1. Lỗi cấu
   hình thoát với mã 2.
 

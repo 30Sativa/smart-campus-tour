@@ -237,7 +237,14 @@ def check_timesyncd(sync_output: str, status_output: str, properties_output: str
         return False, 'timedatectl NTPMessage has missing or invalid fields'
     if leap != 0 or version not in {3, 4} or mode != 4 or not 1 <= stratum <= 15:
         return False, 'systemd-timesyncd last NTP message is not synchronized'
-    if int(packet_count_match.group(1)) < 1 or ignored_match.group(1).lower() != 'no':
+    packet_count = int(packet_count_match.group(1))
+    ignored = ignored_match.group(1).lower() == 'yes'
+    # timesyncd marks a high-delay packet as an outlier (Ignored=yes) and keeps
+    # the clock disciplined by earlier samples. NTPSynchronized=yes (checked
+    # above) plus at least one earlier packet means an accepted sample existed;
+    # the offset and root-distance bounds below still apply. A lone ignored
+    # packet proves nothing and fails closed.
+    if packet_count < 1 or (ignored and packet_count < 2):
         return False, 'systemd-timesyncd has no accepted NTP sample'
 
     refid = _systemd_message_value(message, 'Reference')
@@ -272,9 +279,10 @@ def check_timesyncd(sync_output: str, status_output: str, properties_output: str
     offset_ok, offset_message = _check_offset('systemd-timesyncd', offset)
     if not offset_ok:
         return False, offset_message
+    outlier_note = '; last packet ignored as outlier' if ignored else ''
     return True, (
         f'systemd-timesyncd synchronized; {offset_message}; '
-        f'{distance_message}; {age_message}'
+        f'{distance_message}; {age_message}{outlier_note}'
     )
 
 
