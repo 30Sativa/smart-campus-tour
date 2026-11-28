@@ -83,7 +83,7 @@ def run(a):
     if a.filter == 'node':
         env = dict(os.environ, PYTHONPATH=os.path.join(HERE, '..', '..', 'ros2_ws', 'src', 'robot_navigation') + ':' +
                    os.environ.get('PYTHONPATH', ''))
-        extra = os.environ.get('STOPSIM_FILTER_ARGS', '').split()          # e.g. "-p blind_depth:=0.0"
+        extra = os.environ.get("STOPSIM_FILTER_ARGS", "").split()          # e.g. "-p tol:=0.08"
         procs.append(subprocess.Popen([sys.executable, '-m', 'robot_navigation.depth_lidar_filter'] +
                                       (['--ros-args', *extra] if extra else []), env=env,
                                       stdout=open(os.path.join(tmp, 'filter.log'), 'w'), stderr=subprocess.STDOUT,

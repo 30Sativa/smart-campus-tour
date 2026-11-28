@@ -4,8 +4,7 @@ import math
 import numpy as np
 import pytest
 
-from robot_navigation.depth_scan_core import (
-    blind_bins, chain, dilate, edge_trim, is_level, low_scan, quat_matrix, staying, widen)
+from robot_navigation.depth_scan_core import chain, dilate, edge_trim, is_level, low_scan, quat_matrix, staying, widen
 
 # camera_link on the robot: 0.394 m ahead, 0.273 m above the floor, level (tf_static 26/11/2026)
 CAM = (np.eye(3), np.array([0.394, 0.0, 0.273]))
@@ -145,37 +144,3 @@ def test_only_a_low_thing_that_stays_put_for_the_hold_counts_as_staying():
     assert not any(rolling)
     assert hist[0][0] >= 100.0 + 1.5 - 1.5 - 1e-9 and len(hist) <= 16
     assert staying(np.zeros((0, 2)), 200.0, [], 1.0).shape == (0,)
-
-
-N_BINS = int(math.ceil((LEFT - RIGHT) / INC - 1e-9))
-
-
-def test_a_low_thing_that_slid_into_the_blind_zone_blanks_the_bins_through_it():
-    mem = {}
-    face = np.array([[0.394 + 0.80, y] for y in np.arange(-0.10, 0.101, 0.02)])   # marked 0.80 m out
-    m = blind_bins(mem, face, 1.0, (0.0, 0.0, 0.0), CAM, RIGHT, INC, N_BINS)
-    assert not m.any() and len(mem) > 0                     # still seen: the scan clears and marks as usual
-    # the robot drives 0.3 m on: the face is 0.50 m from the camera, which no longer sees it
-    m = blind_bins(mem, np.zeros((0, 2)), 1.5, (0.30, 0.0, 0.0), CAM, RIGHT, INC, N_BINS)
-    centre = bin_of(0.0)
-    assert m[centre] and m[bin_of(8.0)] and m[bin_of(-8.0)]
-    assert not m[bin_of(20.0)] and not m[bin_of(-20.0)]    # only the bins through it
-    # it stays blanked while the robot waits there (no time limit inside the blind zone)
-    assert blind_bins(mem, np.zeros((0, 2)), 100.0, (0.30, 0.0, 0.0), CAM, RIGHT, INC, N_BINS)[centre]
-
-
-def test_a_spot_the_camera_sees_again_without_the_thing_is_forgotten():
-    mem = {}
-    blind_bins(mem, np.array([[0.394 + 0.80, 0.0]]), 1.0, (0.0, 0.0, 0.0), CAM, RIGHT, INC, N_BINS)
-    # a low thing rolled on: the camera still sees the spot (0.80 m) and nothing is marked there
-    m = blind_bins(mem, np.zeros((0, 2)), 1.1, (0.0, 0.0, 0.0), CAM, RIGHT, INC, N_BINS)
-    assert not m.any() and mem == {}
-
-
-def test_a_remembered_spot_out_of_the_field_is_kept_a_while_then_forgotten():
-    mem = {}
-    blind_bins(mem, np.array([[0.394 + 0.80, 0.0]]), 1.0, (0.0, 0.0, 0.0), CAM, RIGHT, INC, N_BINS)
-    turned = (0.0, 0.0, math.radians(90))                   # the robot turned away
-    assert not blind_bins(mem, np.zeros((0, 2)), 5.0, turned, CAM, RIGHT, INC, N_BINS).any() and len(mem) == 1
-    blind_bins(mem, np.zeros((0, 2)), 40.0, turned, CAM, RIGHT, INC, N_BINS)
-    assert mem == {}
