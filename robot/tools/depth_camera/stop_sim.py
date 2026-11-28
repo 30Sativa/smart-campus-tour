@@ -4,7 +4,8 @@
 params, synthetic depth cloud (12 cm box, optional wall behind it) in the driver's optical frame, an
 empty LiDAR scan, and a model of the rest of the chain:
 
-  RPP (Humble isCollisionImminent: footprint outline lethal within min(v*T, carrot 0.8 m))
+  RPP (Humble isCollisionImminent: footprint outline lethal within min(v*T, carrot = the params'
+       FollowPath.lookahead_dist, 0.8 m in V3))
   controller_server 10 Hz, publishes zero while a collision is reported (failure_tolerance)
   velocity_smoother +-0.5 m/s^2, then a pure actuation delay (--delay, bridge + STM32 + motors)
   the Astra returns nothing with a depth (along its axis) under 0.6 m
@@ -72,7 +73,9 @@ def run(a):
     from nav_msgs.msg import Odometry
     from sensor_msgs.msg import LaserScan, PointCloud2, PointField
     from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
-    local = yaml.safe_load(open(a.params).read().replace('$(var robot_ns)', ''))['local_costmap']['local_costmap']['ros__parameters']
+    params = yaml.safe_load(open(a.params).read().replace('$(var robot_ns)', ''))
+    local = params['local_costmap']['local_costmap']['ros__parameters']
+    carrot = params['controller_server']['ros__parameters']['FollowPath']['lookahead_dist']
     # the real controller reads the costmap at its update rate; the model reads the published grid
     local['publish_frequency'] = local['update_frequency']
     tmp = tempfile.mkdtemp(prefix='stop_sim_'); pf = os.path.join(tmp, 'p.yaml')
@@ -161,7 +164,7 @@ def run(a):
         pt = 0.05 / v; i, d = 1, 0.0
         while i * pt < T:
             i += 1; d += pt * v
-            if d > 0.8: break
+            if d > carrot: break
             if lethal_outline(S['x'] + d): return True
         return False
     def box_marked():
@@ -214,7 +217,7 @@ def run(a):
                         if gap <= 0.0: hit = True; break
                         if detect and v_act == 0.0 and v_s == 0.0: break
                         spin(dt); t += dt
-                    res = dict(T=T, delay=delay, appear=appear, wall=a.wall, clear=a.clear, hit=hit,
+                    res = dict(T=T, carrot=carrot, delay=delay, appear=appear, wall=a.wall, clear=a.clear, hit=hit,
                                detected_at_gap=round(detect[1], 3) if detect else None,
                                stopped_gap=None if hit else round(BOX_X - (S['x'] + 0.4011), 3),
                                camera_box_m=None if hit else round(BOX_X - (S['x'] + CAM[0]), 3))
