@@ -8,7 +8,8 @@ Marking: a depth point within ``tol`` (m, 0.15) of where the LiDAR saw something
 counts): the LiDAR sees that
 thing (a wall, a person's legs) and clears its own layer once it is gone. What is left is what the 0.47 m
 plane misses: low boxes, table tops, bars. Points within ``edge_trim_deg`` of the field's edge are dropped
-too, so that every marked cell is crossed by the scan. No fresh scan or no static TF yet: every point is
+too, so that every marked cell is crossed by the scan. What is left is widened by ``margin`` (5 cm) around
+each point in the horizontal plane (depth_scan_core.dilate). No fresh scan or no static TF yet: every point is
 passed on. No odom: only the latest scan, in the base frame.
 
 Clearing: per azimuth bin, the nearest depth point 0.08-1.2 m high, else the farthest point the camera
@@ -35,7 +36,7 @@ from tf2_msgs.msg import TFMessage
 
 from robot_navigation.depth_filter_core import (
     chain, lidar_grid, pose_at, quat_matrix, scan_points, to_odom, unexplained)
-from robot_navigation.depth_scan_core import edge_trim, is_level, low_scan
+from robot_navigation.depth_scan_core import dilate, edge_trim, is_level, low_scan
 
 
 def _stamp(header):
@@ -73,6 +74,7 @@ class DepthLidarFilter(Node):
         self.z_min = float(p('min_height', 0.08).value)
         self.z_max = float(p('max_height', 1.2).value)
         self.range_max = float(p('range_max', 3.0).value)
+        self.margin = float(p('margin', 0.05).value)
         self.static = {}
         self.scan = None
         self.odom = collections.deque(maxlen=60)          # ~2 s of the 30 Hz EKF
@@ -157,7 +159,11 @@ class DepthLidarFilter(Node):
                     keep &= unexplained(base, grid, self.res, self.half)
         self.passed += int(keep.sum())
         self.dropped += int((~keep).sum())
-        self.pub.publish(point_cloud2.create_cloud_xyz32(msg.header, pts[keep].astype(np.float32)))
+        out = pts[keep]
+        if self.margin > 0 and cam is not None and len(out):
+            # widen in the base frame (horizontal), back into the cloud's own frame
+            out = (dilate(base[keep], self.margin) - cam[1]) @ cam[0]
+        self.pub.publish(point_cloud2.create_cloud_xyz32(msg.header, out.astype(np.float32)))
 
     def _publish_scan(self, stamp, ranges):
         out = LaserScan()

@@ -4,7 +4,7 @@ import math
 import numpy as np
 import pytest
 
-from robot_navigation.depth_scan_core import chain, edge_trim, is_level, low_scan, quat_matrix
+from robot_navigation.depth_scan_core import chain, dilate, edge_trim, is_level, low_scan, quat_matrix
 
 # camera_link on the robot: 0.394 m ahead, 0.273 m above the floor, level (tf_static 26/11/2026)
 CAM = (np.eye(3), np.array([0.394, 0.0, 0.273]))
@@ -88,3 +88,18 @@ def test_chain_follows_the_static_tree():
     R, t = chain(static, 'camera_link', 'base_footprint')
     assert np.allclose(t, [0.394, 0, 0.273])
     assert chain(static, 'lidar_link', 'base_footprint') is None
+
+
+def test_dilate_widens_a_low_thing_by_the_margin_in_the_horizontal_plane():
+    face = np.array([[1.5, y, 0.1] for y in np.arange(-0.1, 0.101, 0.01)])
+    out = dilate(face, 0.05)
+    assert out[:, 1].min() == pytest.approx(-0.15, abs=0.01) and out[:, 1].max() == pytest.approx(0.15, abs=0.01)
+    assert out[:, 0].min() == pytest.approx(1.45, abs=0.01)
+    assert np.allclose(out[:, 2], 0.1)                     # same height
+    assert len(out) <= 9 * len(face)
+
+
+def test_dilate_off_or_empty_is_unchanged():
+    p = np.array([[1.0, 0.0, 0.1]])
+    assert dilate(p, 0.0) is p
+    assert len(dilate(np.zeros((0, 3)), 0.05)) == 0

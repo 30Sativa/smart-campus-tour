@@ -78,3 +78,19 @@ def edge_trim(points_base: np.ndarray, scan: Transform, angle_min: float, angle_
 def is_level(scan: Transform, tol_deg: float = 2.0) -> bool:
     """The scan frame's z axis is the base frame's (a scan is projected in its own plane)."""
     return math.degrees(math.acos(min(1.0, abs(float(scan[0][2, 2]))))) <= tol_deg
+
+
+def dilate(points_base: np.ndarray, margin: float, voxel: float = 0.01) -> np.ndarray:
+    """The points thinned to one per voxel, each with 8 copies at `margin` around it in the horizontal plane: a
+    low thing only the camera sees is marked one cell (5 cm) larger. Nav2 lets the footprint's side touch a mark
+    (the inscribed radius is the clearance), and a low box is seen face-on and through depth noise: in sim a
+    robot passing a box in a 1.6 m corridor touched its side (27/11/2026). The copies nearer than the thing are
+    cleared and marked again in each update while it is seen, and go with it when it leaves."""
+    if margin <= 0 or not len(points_base):
+        return points_base
+    _, idx = np.unique(np.floor(points_base / voxel).astype(int), axis=0, return_index=True)
+    p = points_base[np.sort(idx)]
+    a = np.arange(8) * (math.pi / 4)
+    ring = np.stack([np.cos(a) * margin, np.sin(a) * margin, np.zeros(8)], 1)
+    return np.concatenate([p, (p[:, None, :] + ring[None, :, :]).reshape(-1, 3)])
+
