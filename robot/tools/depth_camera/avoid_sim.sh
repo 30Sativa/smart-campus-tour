@@ -19,15 +19,23 @@ set -u
 mode=${1:?new|old} scene=${2:?room|blocked}
 S=$(cd "$(dirname "$0")" && pwd); SIM=$S/../nav2_bench/sim; SRC=$(cd "$S/../../ros2_ws/src" && pwd)
 B=${NAV2_BENCH_OUT:-$HOME/amr_logs/nav2_bench}; R=$B/avoid/${mode}_${scene}${AVOID_FT:+_ft$AVOID_FT}${AVOID_REMOVE_AFTER:+_rm$AVOID_REMOVE_AFTER}; rm -rf "$R"; mkdir -p "$R/roslog"
-pgrep -f "navigation.launch.py" > /dev/null && { echo "REFUSED: the robot stack is running"; exit 3; }
+# never beside the robot stack (a controller_server outside this sim's domain); a pgrep on the launch
+# file name also matched shells whose command line merely mentioned it
+for p in $(pgrep -f lib/nav2_controller/controller_server); do
+  tr '\0' '\n' < /proc/$p/environ 2>/dev/null | grep -qx ROS_DOMAIN_ID=87 || { echo "REFUSED: controller_server $p outside domain 87 (robot stack?)"; exit 3; }
+done
 unset ROS_DISCOVERY_SERVER ROS_SUPER_CLIENT FASTRTPS_DEFAULT_PROFILES_FILE FASTDDS_DEFAULT_PROFILES_FILE ROS_STATIC_PEERS
 export RMW_IMPLEMENTATION=rmw_fastrtps_cpp ROS_DOMAIN_ID=87 ROS_LOCALHOST_ONLY=1 ROS_LOG_DIR=$R/roslog
 set +u; source /opt/ros/humble/setup.bash; source "$HOME/smart-campus-tour/robot/ros2_ws/install/setup.bash"
-[ -f "$HOME/.cache/armtc/smoothws/install/setup.bash" ] && source "$HOME/.cache/armtc/smoothws/install/setup.bash"; set -u
+[ -f "$HOME/.cache/armtc/smoothws/install/setup.bash" ] && source "$HOME/.cache/armtc/smoothws/install/setup.bash"
+# this checkout's build (depth_lidar_filter, camera_params) over the base install, when there is one
+[ -f "$SRC/../install/setup.bash" ] && source "$SRC/../install/setup.bash"; set -u
 python3 - "$mode" "$SRC" "$R" "${AVOID_FT:-}" <<'EOF' || exit 2
 import importlib.util, sys, yaml
 mode, src, out, ft = sys.argv[1:]
-spec = importlib.util.spec_from_file_location('nav', f'{src}/robot_navigation/launch/navigation.launch.py')
+import os
+# CAMERA_LAUNCH=<file>: camera_params() of another navigation.launch.py (e.g. the robot's runtime overlay)
+spec = importlib.util.spec_from_file_location('nav', os.environ.get('CAMERA_LAUNCH') or f'{src}/robot_navigation/launch/navigation.launch.py')
 nav = importlib.util.module_from_spec(spec); spec.loader.exec_module(nav)
 data = yaml.safe_load(open(f'{src}/robot_control/config/nav2_params_v2.yaml'))
 if mode == 'new':
@@ -40,7 +48,7 @@ if ft:
 yaml.safe_dump(params, open(f'{out}/params.yaml', 'w'), sort_keys=False, width=100000)
 EOF
 export DEPTHSIM_BOX="2.85,0.18,3.15,0.48,0.15" DEPTHSIM_OUT=$R/depthsim.json
-export NAVSIM_PARAMS=$R/params.yaml NAVSIM_NOISE=0,0 NAVSIM_SEED=1 NAVSIM_OUT=$R/bot.npy NAVSIM_START="-0.49,-0.41,-5"
+export NAVSIM_PARAMS=$R/params.yaml NAVSIM_NOISE=0,0 NAVSIM_SEED=${NAVSIM_SEED:-1} NAVSIM_OUT=$R/bot.npy NAVSIM_START="-0.49,-0.41,-5"
 if [ "$scene" = blocked ]; then
   export NAVSIM_OBST="3.0,1.13,0.35;3.0,-0.47,0.35;4.65,0.33,0.10" DEPTHSIM_POSTS="3.0,1.13,0.35;3.0,-0.47,0.35;4.65,0.33,0.10"
   export DEPTHSIM_REMOVE_AFTER=${AVOID_REMOVE_AFTER:-10}   # 0: the box stays
@@ -49,12 +57,14 @@ else
 fi
 setsid nice -n 5 python3 "$SIM/fakebot2.py" >> "$R/nav.log" 2>&1 & F=$!
 setsid python3 "$S/depthsim.py" >> "$R/nav.log" 2>&1 & D=$!
+DF=; grep -q points_unexplained "$R/params.yaml" && {
+  setsid python3 -m robot_navigation.depth_lidar_filter --ros-args -r __ns:=/robot_01 -p fov_left_deg:=29.0 -p fov_right_deg:=27.0 ${DEPTH_FILTER_ARGS:-} >> "$R/nav.log" 2>&1 & DF=$!; }
 sleep 2
 setsid ros2 launch "$SIM/sim.launch.py" >> "$R/nav.log" 2>&1 & L=$!
 timeout 240 python3 "$SIM/goals.py" "$R/goals.json" "6.0,0.75,0.14" >> "$R/nav.log" 2>&1
 sleep 2
-for g in $L $D $F; do kill -INT -- -$g 2>/dev/null; done; sleep 5
-for g in $L $D $F; do kill -9 -- -$g 2>/dev/null; done; wait 2>/dev/null
+for g in $L $D $F $DF; do kill -INT -- -$g 2>/dev/null; done; sleep 5
+for g in $L $D $F $DF; do kill -9 -- -$g 2>/dev/null; done; wait 2>/dev/null
 python3 - "$R" <<'EOF'
 import json, sys
 R = sys.argv[1]
