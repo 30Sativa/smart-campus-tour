@@ -111,7 +111,7 @@ Lock của phiên ghi `camera: true|false`, xem bằng `robot status`.
 
 | Mục | Trước | Sau | Lý do |
 |---|---|---|---|
-| Vị trí lắp `base_link → camera_link` | placeholder x 0.25, z 0.35, pitch 0.17 rad | x 0.394, y 0, z 0.066, rpy 0 (điểm mặt camera trong CAD, `cad-sensor-mounts.md`; người dùng xác nhận lắp thẳng, nhìn ngang) | Placeholder đặt camera cao 0.56 m thay vì 0.27 m và chúc xuống 10°. Hai sai số này đè vật thấp xuống dưới `min_obstacle_height` |
+| Vị trí lắp `base_link → camera_link` | placeholder x 0.25, z 0.35, pitch 0.17 rad | x 0.394, y 0, z 0.066, rpy 0 (điểm mặt camera trong CAD, `cad-sensor-mounts.md`; người dùng xác nhận lắp thẳng, nhìn ngang). **26/11: đo được yaw +8.25°**, nay mặc định `camera_yaw` 0.144 rad (mục 6.5, 6.6) | Placeholder đặt camera cao 0.56 m thay vì 0.27 m và chúc xuống 10°. Hai sai số này đè vật thấp xuống dưới `min_obstacle_height` |
 | Thiết bị RGB UVC | luôn mở | `use_uvc_camera` theo `enable_color` (tắt) | Khi tắt màu, driver vẫn giải mã MJPEG 640×480@30, tốn gấp đôi CPU |
 | Chế độ depth | 320×240 @ "10" (driver tự về 30) | 160×120 @ 30 | Astra không có chế độ 10 Hz. 160×120 cho số điểm ít hơn 4 lần với cùng góc nhìn |
 | Launcher | luôn `enable_camera:=false` | `--camera` / `--no-camera` / `ENABLE_CAMERA` | Để so sánh trước và sau |
@@ -156,7 +156,7 @@ Lúc làm việc này robot đang chạy `nav --fleet`, nên không đo tải n�
 | Kiểm thử | Kết quả |
 |---|---|
 | `robot/scripts/tests/test_robot_launcher.py` | bật/tắt theo lần chạy và profile; `--camera` và `--no-camera` loại trừ nhau; chỉ `nav` có camera; 3 trường hợp hỏng đều về LiDAR-only kèm WARNING |
-| `robot/ros2_ws/src/robot_navigation/test/test_camera_launch_scope.py` | giá trị mặc định: mount CAD `base_link → camera_link`, depth 160×120@30, `use_uvc_camera` false; camera tắt thì không có node camera và TF mount |
+| `robot/ros2_ws/src/robot_navigation/test/test_camera_launch_scope.py` | giá trị mặc định: mount CAD `base_link → camera_link` với yaw đo được 0.144 rad, depth 160×120@30, `use_uvc_camera` false; camera tắt thì không có node camera và TF mount |
 | `robot/ros2_ws/src/robot_navigation/test/test_camera_nav2_params.py` | camera tắt: file params dùng nguyên vẹn; camera bật: đúng ba khoá đổi với V2, V3 và `nav2_params.yaml` (T 1.0 → 4.0 và hai cây BT); cây BT sinh ra giống hệt cây gốc, chỉ khác các lệnh xoá local costmap; mọi cây trong `behavior_trees/` đều có lệnh xoá được đổi; chuỗi `$(var …)` giữ nguyên; file thiếu khoá thì dùng nguyên và ghi log |
 | `robot/tools/depth_camera/stop_sim.py` | vòng kín dừng trước hộp thấp, T = 1 so với T = 4 (mục 6.2); `--clear except` so kiểu xoá mới với kiểu cũ (mục 6.4) |
 | `robot/tools/depth_camera/stop_check.py` | công cụ nghiệm thu: đọc bag thật, in trễ và khoảng cách dừng (mục 7) |

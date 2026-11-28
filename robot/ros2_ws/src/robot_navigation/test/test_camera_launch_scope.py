@@ -133,8 +133,9 @@ def run_launch_probe(robot_id):
         assert camera[2]['publish_tf'] is True and camera[2]['tf_publish_rate'] == 0.0
         [mount] = [entry for entry in nodes if entry[0] == 'tf2_ros']
         assert (mount[2]['frame-id'], mount[2]['child-frame-id']) == ('base_link', 'camera_link')
+        # CAD position; yaw as measured on the robot (mount_check.py 26/11/2026, depth-camera.md 6.5)
         assert [float(mount[2][k]) for k in ('x', 'y', 'z', 'roll', 'pitch', 'yaw')] == [
-            0.394, 0.0, 0.066, 0.0, 0.0, 0.0]
+            0.394, 0.0, 0.066, 0.0, 0.0, 0.144]
 
         # Preserve standalone callers' explicit TF choice at the camera entry point.
         for publish_tf in ('true', 'false'):
