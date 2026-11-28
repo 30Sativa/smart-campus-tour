@@ -21,7 +21,7 @@ done
 # SONAR_ALLOW_QUEST=1: the Quest relay's ffmpeg/scrcpy may run (QUEST_ENCODER=copy: ~1 % of a core, 25/11/2026)
 LOAD="colcon|cc1plus|ffmpeg|scrcpy"; [ "${SONAR_ALLOW_QUEST:-0}" = 1 ] && LOAD="colcon|cc1plus"
 pgrep -x "$LOAD" >/dev/null && { echo "ABORT: external load running"; exit 3; }
-R=$B/${cfg}_${scen}${LOW_SIDE_GAP:+_gap$LOW_SIDE_GAP}${TAG:+_$TAG}_s${seed}; rm -rf "$R"; mkdir -p "$R/roslog"; export ROS_LOG_DIR=$R/roslog
+R=$B/${cfg}_${scen}${LOW_SIDE_GAP:+_gap$LOW_SIDE_GAP}${LATE_AT:+_at$LATE_AT}${TAG:+_$TAG}_s${seed}; rm -rf "$R"; mkdir -p "$R/roslog"; export ROS_LOG_DIR=$R/roslog
 d88() { for p in $(ps -u $(id -u) -o pid=); do [ -r /proc/$p/environ ] || continue; tr "\0" "\n" < /proc/$p/environ 2>/dev/null | grep -qx "ROS_DOMAIN_ID=88" && [ "$p" != "$$" ] && [ "$p" != "$BASHPID" ] && echo $p; done; }
 left=$(d88); [ -n "$left" ] && { echo "ABORT: domain-88 processes still running: $left"; exit 3; }
 
@@ -62,10 +62,10 @@ case $scen in
                        export NAVSIM_SONAR_OBST="tall,3.0,0.62,0.10;low,3.0,0.40,0.12";;
   low_cross)           # a low thing (15 cm, LiDAR blind) rolls across the first leg 2.8 m out at 0.3 m/s
                        export NAVSIM_SONAR_OBST="low,2.8,-1.0,0.15,5,13,0,0.3";;
-  low_late)            # a low box appears in the path when the robot's front is 0.75 m from it, and stays
-                       export NAVSIM_SONAR_OBST="low,3.0,0.0,0.10,@0.75"; export NAVSIM_GOAL_TIMEOUT=${NAVSIM_GOAL_TIMEOUT:-420};;
+  low_late)            # a low box appears in the path when the robot's front is LATE_AT (0.75) m from it, and stays
+                       export NAVSIM_SONAR_OBST="low,3.0,0.0,0.10,@${LATE_AT:-0.75}"; export NAVSIM_GOAL_TIMEOUT=${NAVSIM_GOAL_TIMEOUT:-420};;
   low_late_removed)    # the same, taken away 15 s after it appeared
-                       export NAVSIM_SONAR_OBST="low,3.0,0.0,0.10,,15,@0.75";;
+                       export NAVSIM_SONAR_OBST="low,3.0,0.0,0.10,,15,@${LATE_AT:-0.75}";;
   cam_blind_box)       # a low box ahead; the camera returns nothing 6-12 s into the goal (covered, blinded)
                        export NAVSIM_SONAR_OBST="low,3.0,0.0,0.10" DEPTHSIM_DROPOUT=${DEPTHSIM_DROPOUT:-6,12,nan}
                        export NAVSIM_GOAL_TIMEOUT=${NAVSIM_GOAL_TIMEOUT:-420};;

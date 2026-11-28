@@ -9,8 +9,8 @@ Marking: a depth point within ``tol`` (m, 0.15) of where the LiDAR saw something
 counts): the LiDAR sees that
 thing (a wall, a person's legs) and clears its own layer once it is gone. What is left is what the 0.47 m
 plane misses: low boxes, table tops, bars. Points within ``edge_trim_deg`` of the field's edge are dropped
-too, so that every marked cell is crossed by the scan. What is left is widened by ``margin`` (5 cm) around
-each point in the horizontal plane (depth_scan_core.dilate). No fresh scan or no static TF yet: every point is
+too, so that every marked cell is crossed by the scan. What is left is widened by ``margin`` (5 cm) to the sides of
+each point and away from the camera, in the horizontal plane (depth_scan_core.dilate). No fresh scan or no static TF yet: every point is
 passed on. No odom: only the latest scan, in the base frame.
 
 Planner: the marks of low things that stay put for ``wide_hold`` (1 s), widened by ``wide_margin`` (0.20 m), as
@@ -25,9 +25,8 @@ At most ``max_rate`` clouds per second. Mounts come from /tf_static only (a Pyth
 clear: their old marks stay, LiDAR and RPP keep working. robot/docs/depth-camera.md section 6.6.
 """
 import collections
-import time
-
 import math
+import time
 
 import numpy as np
 import rclpy
@@ -49,7 +48,6 @@ def _stamp(header):
 
 
 def _yaw(q):
-    import math
     return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
 
 
@@ -176,7 +174,7 @@ class DepthLidarFilter(Node):
         out = pts[keep]
         if self.margin > 0 and cam is not None and len(out):
             # widen in the base frame (horizontal), back into the cloud's own frame
-            out = (dilate(base[keep], self.margin) - cam[1]) @ cam[0]
+            out = (dilate(base[keep], self.margin, cam[1][:2]) - cam[1]) @ cam[0]
         self.pub.publish(point_cloud2.create_cloud_xyz32(msg.header, out.astype(np.float32)))
         wide = np.zeros((0, 3))
         pose = pose_at(self.odom, _stamp(msg.header))
