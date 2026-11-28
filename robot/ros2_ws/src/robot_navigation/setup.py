@@ -42,6 +42,7 @@ setup(
             'initialpose_guard = robot_navigation.initialpose_guard:main',
             'pose_bootstrap = robot_navigation.pose_bootstrap:main',
             'sonar_memory = robot_navigation.sonar_memory:main',
+            'depth_lidar_filter = robot_navigation.depth_lidar_filter:main',
         ],
     },
 )

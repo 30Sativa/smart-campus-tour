@@ -733,6 +733,17 @@ def test_camera_is_opt_in_per_run_or_profile(world):
     assert not any(x.startswith('enable_camera') for x in dry(world, 'map', extra_env=usb)['argv'])   # nav only
 
 
+def test_a_measured_camera_yaw_reaches_the_camera_launch_only(world):
+    usb = camera_runtime(world)
+    assert not any(x.startswith('camera_yaw') for x in dry(world, 'nav', '--camera', extra_env=usb)['argv'])
+    profile(world, CAMERA_YAW='0.150')
+    assert 'camera_yaw:=0.150' in dry(world, 'nav', '--camera', extra_env=usb)['argv']
+    assert not any(x.startswith('camera_yaw') for x in dry(world, 'nav', extra_env=usb)['argv'])   # no camera
+    profile(world, CAMERA_YAW='8.25')                              # degrees by mistake
+    r = robot(world, 'nav', '--camera', '--dry-run', extra_env=usb)
+    assert r.returncode == 2 and 'CAMERA_YAW' in r.stderr
+
+
 @pytest.mark.parametrize('broken, why', [(dict(usb=False), 'no Astra depth device'),
                                          (dict(lean=False), 'predates the 14/11 camera settings'),
                                          (dict(driver=False), 'astra_camera')])

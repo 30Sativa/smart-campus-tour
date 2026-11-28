@@ -70,6 +70,9 @@ PROFILE_KEYS = {
     # nav: Astra Pro depth into the LOCAL costmap only, beside the LiDAR (robot/docs/depth-camera.md).
     # Off by default; "robot nav --camera" / "--no-camera" override it per run.
     'ENABLE_CAMERA': 'false',
+    # nav --camera: camera_link yaw (rad) when the Astra's measured mount differs from the launch default
+    # (robot/tools/depth_camera/mount_check.py prints it; robot/docs/depth-camera.md). Empty = launch default.
+    'CAMERA_YAW': '',
     # nav: the four SR04T as a near-field speed guard (Nav2 collision_monitor, robot/docs/sonar-perception.md).
     # off = the baseline; shadow = runs and logs what it would do, motion untouched; enforce = slows/stops.
     # "robot nav --sonar off|shadow|enforce" overrides it per run.
@@ -132,6 +135,13 @@ def load_profile(path=PROFILE):
             float(p[key])
         except ValueError:
             raise Refused(f'{key}={p[key]!r} is not a number') from None
+    if p['CAMERA_YAW']:
+        try:
+            ok = abs(float(p['CAMERA_YAW'])) <= 0.5
+        except ValueError:
+            ok = False
+        if not ok:
+            raise Refused(f'CAMERA_YAW={p["CAMERA_YAW"]!r} is not a yaw in [-0.5, 0.5] rad')
     for key, cap in TELEOP_LIMITS.items():
         if not 0 < float(p[key]) <= cap:
             raise Refused(f'{key}={p[key]} outside (0, {cap}]')
@@ -420,7 +430,8 @@ def workflow_argv(p, workflow, fleet=False, auto_pose=False, camera=False, sonar
     return ['ros2', 'launch', 'robot_navigation', 'navigation.launch.py', *base, f'map:={m}',
             f'enable_camera:={str(camera).lower()}', f'sonar_mode:={sonar}', 'rviz:=false',
             f'nav2_params_file:={n}'] + \
-        (['require_motion_permit:=true'] if fleet else []) + (['auto_initial_pose:=true'] if auto_pose else [])
+        (['require_motion_permit:=true'] if fleet else []) + (['auto_initial_pose:=true'] if auto_pose else []) + \
+        ([f'camera_yaw:={p["CAMERA_YAW"]}'] if camera and p['CAMERA_YAW'] else [])
 
 
 def auto_pose_wanted(p, a):
