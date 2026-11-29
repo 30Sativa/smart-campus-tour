@@ -1,7 +1,7 @@
 import { ApiError } from '../../../api/client'
 import { tourError } from './tour-messages'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useToastStore } from '../../../components/ui/toast-store'
 import { formatDuration, formatTime } from '../../../components/ui/date-time'
 import { MemoryRouter, Route, Routes } from 'react-router'
@@ -528,6 +528,102 @@ describe('live Tour management', () => {
     expect(writes[0]).toMatchObject({ method: 'POST', path: '/api/staff/manage/tours', body: {
       configuration: { name: 'Tour trình diễn', routeRevisionId: 'revision-2', robotCode: 'amr-01', operatorUserId: 'staff-1', capacity: 20,
         scheduledStartAt: null, shortNoticeReason: 'Trình diễn cho đoàn khách.', fallbackVideoUrl: null } } })
+  })
+
+  /** Records every text in `phrases` that appears on the page at any moment, not only at the end. */
+  function watchFor(...phrases: string[]) {
+    const seen = new Set<string>()
+    const look = () => { for (const phrase of phrases) if (document.body.textContent?.includes(phrase)) seen.add(phrase) }
+    const observer = new MutationObserver(look)
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true })
+    return { seen, stop: () => { look(); observer.disconnect() } }
+  }
+  /**
+   * Wraps `api()`: once the create POST answers, `afterCreate` changes what the reads return and the Staff list answers
+   * late, as the robot list usually loads before the slowest read. The cover upload waits for `finishUpload`.
+   */
+  function serveCreated(afterCreate: () => void) {
+    const base = vi.mocked(fetch).getMockImplementation()!
+    let created = false
+    let finishUpload = () => {}
+    const uploaded = new Promise<void>(resolve => { finishUpload = resolve })
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.startsWith('https://api.cloudinary.com/')) { await uploaded; return new Response('{}', { status: 200 }) }
+      if (url.includes('/cover-image-upload')) return json({ success: true, data: { uploadUrl: 'https://api.cloudinary.com/v1_1/demo/image/upload', fields: {}, maxBytes: 1_000_000 } })
+      const path = new URL(url, 'http://localhost').pathname
+      if (created && path === '/api/staff/manage/tours/operators') await new Promise(resolve => setTimeout(resolve, 100))
+      const response = await base(input, init)
+      if (init?.method === 'POST' && path === '/api/staff/manage/tours') { created = true; afterCreate() }
+      return response
+    }))
+    return finishUpload
+  }
+
+  it('shows only that the quick Tour was created while its cover uploads, never its own robot hold as a clash', async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn() }))
+    const writes = api()
+    const finishUpload = serveCreated(() => { robotRows = [{ ...BASE_ROBOTS[0], heldByTourName: 'Tour vừa tạo', heldUntil: '2099-01-03T03:30:00.000Z' }, BASE_ROBOTS[1]] })
+    renderAt('/staff/manage/tours/new?kind=quick')
+    fireEvent.change(screen.getByLabelText('Tên Tour'), { target: { value: 'Tour trình diễn' } })
+    fireEvent.change(screen.getByLabelText(/Lý do tạo gấp/), { target: { value: 'Trình diễn cho đoàn khách.' } })
+    await chooseTarget()
+    fireEvent.change(screen.getByLabelText('Chọn ảnh Tour'), { target: { files: [new File([new Uint8Array(10)], 'anh-tour.jpg', { type: 'image/jpeg' })] } })
+    const watch = watchFor('Chưa có robot nào sẵn sàng cho tuyến này.', 'đang giữ cho Tour Tour vừa tạo')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo Tour' }))
+    expect(await screen.findByText('Đã tạo Tour “Tour trình diễn”. Đang tải ảnh bìa…')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Robot')).not.toBeInTheDocument()
+    finishUpload()
+    await screen.findByRole('heading', { name: 'Tour sáng thứ Bảy' })
+    watch.stop()
+    expect([...watch.seen]).toEqual([])
+    expect(writes.filter(write => write.path === '/api/staff/manage/tours')).toHaveLength(1)
+    expect(useToastStore.getState().toasts.at(-1)).toMatchObject({ title: 'Đã tạo Tour “Tour trình diễn”' })
+  })
+
+  it('never shows the shift it just took as taken once a scheduled Tour is created', async () => {
+    api()
+    serveCreated(() => { slotDay = [{ ...freeSlot, available: false, reasonCode: 'RESERVATION_OVERLAP', reason: 'Đã có Tour Tour vừa tạo' }, lockedSlot] })
+    renderAt('/staff/manage/tours/new?kind=normal&date=2099-01-03&shift=S1')
+    fireEvent.change(screen.getByLabelText('Tên Tour'), { target: { value: 'Tour sáng thứ Bảy' } })
+    await chooseTarget()
+    expect(await screen.findByRole('button', { name: /Ca sáng/ })).toHaveAttribute('aria-pressed', 'true')
+    const watch = watchFor('Cần: chọn ca còn trống', 'Đã có Tour Tour vừa tạo')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo Tour' }))
+    await screen.findByRole('heading', { name: 'Tour sáng thứ Bảy' })
+    watch.stop()
+    expect([...watch.seen]).toEqual([])
+  })
+
+  it('keeps the robot list as it was when "Tạo Tour" was pressed while the create is still saving', async () => {
+    api()
+    const base = vi.mocked(fetch).getMockImplementation()!
+    let answer = () => {}
+    const answered = new Promise<void>(resolve => { answer = resolve })
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'POST') await answered
+      return base(input, init)
+    }))
+    renderAt('/staff/manage/tours/new?kind=quick')
+    fireEvent.change(screen.getByLabelText('Tên Tour'), { target: { value: 'Tour trình diễn' } })
+    fireEvent.change(screen.getByLabelText(/Lý do tạo gấp/), { target: { value: 'Trình diễn cho đoàn khách.' } })
+    await chooseTarget()
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo Tour' }))
+    expect(await screen.findByRole('button', { name: 'Đang lưu…' })).toBeDisabled()
+
+    // A refetch while saving (here: the window regains focus) already sees the robot held.
+    robotRows = [{ ...BASE_ROBOTS[0], heldByTourName: 'Tour vừa tạo' }, BASE_ROBOTS[1]]
+    const fetches = vi.mocked(fetch).mock.calls.length
+    act(() => { focusManager.setFocused(false); focusManager.setFocused(true) })
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.slice(fetches).some(([input]) => String(input).includes('/tours/robots'))).toBe(true))
+    await act(() => new Promise(resolve => setTimeout(resolve, 20)))
+    expect(screen.queryByText(/Chưa có robot nào sẵn sàng cho tuyến này\./)).not.toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'AMR 01 · amr-01' })).toBeInTheDocument()
+    answer()
+    await screen.findByRole('heading', { name: 'Tour sáng thứ Bảy' })
+    focusManager.setFocused(undefined)
   })
 
   it('picks the day and shift from the calendar link and warns when the route is over the recommended length', async () => {
