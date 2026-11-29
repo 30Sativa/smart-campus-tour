@@ -7,10 +7,11 @@
    - held points: the arc of a near echo that went into the 0.20 m blind zone, which the SR04T
      reports as the floor behind it (or as no echo), held where it was (sonar_memory_core.py).
 2. ``sonar_guard/footprint`` (PolygonStamped, base frame, 1 Hz and on change): the Nav2 costmap
-   footprint padded by ``padding``; while the command turns (on the spot or under
-   ``turn_max_radius``) or RPP's plan turns within ``plan_ahead``, also ``corner_reach`` out of
-   each corner along the sonar diagonals, so
-   the "approach" polygon stops the robot while a corner object is still outside the blind zone.
+   footprint padded by ``padding``; on a forward arc under ``turn_max_radius``, or driving towards
+   a turn RPP's plan has within ``plan_ahead``, also ``corner_reach`` out of the INNER front corner
+   along its sonar's diagonal, so the "approach" polygon stops the robot while an object on the
+   inside of the turn is still outside the blind zone. Turning on the spot: the padded footprint
+   only (sonar_memory_core.reach_side says why).
 
 Poses come from the EKF ``odom`` topic (30 Hz) and the mounts from /tf_static, not from a TF
 listener: a Python listener decoding all of /tf cost ~20 % of a J5005 core offline. It never
@@ -34,7 +35,7 @@ from tf2_msgs.msg import TFMessage
 
 from robot_navigation.sonar_memory_core import (
     MemoryConfig, SonarMemory, compose, corner_footprint, half_extents, lidar_explains,
-    mount_in_base, parse_footprint, path_turns, pose_at)
+    mount_in_base, parse_footprint, path_turn, pose_at, reach_side)
 
 
 def _yaw(q):
@@ -94,28 +95,28 @@ class SonarMemoryNode(Node):
 
         self.cloud_pub = self.create_publisher(point_cloud2.PointCloud2, 'sonar_guard/memory', 1)
         self.footprint_pub = self.create_publisher(PolygonStamped, 'sonar_guard/footprint', 1)
-        # Two shapes. Driving straight, the body never sweeps a thing beside it: the padded
-        # footprint. Turning on the spot or on a tight curve, the corners swing out where the
-        # sonars look: corner_reach out of each corner, so the robot stops while a corner object
-        # is still outside the 0.2 m blind zone, the sonar still sees it, and the robot moves on
-        # once it is gone. Stamp 0 and the base frame: the monitor looks up base -> base latest.
+        # Three shapes (reach_side). Driving straight or turning on the spot, the body never
+        # reaches what a corner sonar sees: the padded footprint. On a forward arc the inner front
+        # corner swings into it: corner_reach out of that corner, so the robot stops while the
+        # object is still outside the 0.2 m blind zone, the sonar still sees it, and the robot moves
+        # on once it is gone. Stamp 0 and the base frame: the monitor looks up base -> base latest.
         self.shapes = {}
-        for turning, shape in ((False, corner_footprint(footprint, padding, 0.0)),
-                               (True, corner_footprint(footprint, padding, corner_reach))):
+        for side, corners in ((0, ()), (1, ((1, 1),)), (-1, ((1, -1),))):
             msg = PolygonStamped()
             msg.header.frame_id = self.base_frame
-            msg.polygon.points = [Point32(x=x, y=y, z=0.0) for x, y in shape]
-            self.shapes[turning] = msg
+            msg.polygon.points = [Point32(x=x, y=y, z=0.0)
+                                  for x, y in corner_footprint(footprint, padding, corner_reach, corners)]
+            self.shapes[side] = msg
         self.turn_w = float(p('turn_min_angular', 0.15).value)
         self.turn_radius = float(p('turn_max_radius', 1.0).value)
-        self.turning = False
-        self.cmd_turning = False
+        self.side = 0
+        self.cmd = (0.0, 0.0)
         # RPP's received_global_plan (odom frame, from the robot on): a turn within plan_ahead m
         # turns the corner reach on before the command does, while the corner object is still far
         # enough to stop outside the blind zone (offline 25/11: on the command alone, too late).
         self.plan_ahead = float(p('plan_ahead', 1.0).value)
         self.plan_turn = math.radians(float(p('plan_turn_deg', 30.0).value))
-        self.plan_turns, self.plan_seen = False, -1e9
+        self.plan_side, self.plan_seen = 0, -1e9
         self.create_subscription(Twist, p('cmd_topic', 'cmd_vel_ctrl').value, self._on_cmd, 10)
         self.create_subscription(Path, p('plan_topic', 'received_global_plan').value, self._on_plan, 1)
         self.create_timer(1.0 / float(p('publish_rate', 10.0).value), self._publish_memory)
@@ -124,7 +125,7 @@ class SonarMemoryNode(Node):
         self._last_held = []
         self.get_logger().info(
             f'sonar memory on {topics}; footprint padded by {padding:.3f} m, '
-            f'corners reach {corner_reach:.2f} m while turning')
+            f'inner front corner reaches {corner_reach:.2f} m on a forward arc')
 
     def _on_static(self, msg):
         for t in msg.transforms:
@@ -139,25 +140,25 @@ class SonarMemoryNode(Node):
         self.odom.append((stamp, q.position.x, q.position.y, _yaw(q.orientation)))
 
     def _on_cmd(self, msg):
-        v, w = msg.linear.x, msg.angular.z
-        self.cmd_turning = abs(w) >= self.turn_w and (abs(v) < 0.02 or abs(v / w) < self.turn_radius)
+        self.cmd = (msg.linear.x, msg.angular.z)
         self._update_shape()
 
     def _on_plan(self, msg):
         pts = [(ps.pose.position.x, ps.pose.position.y) for ps in msg.poses]
-        self.plan_turns = path_turns(pts, self.plan_ahead, self.plan_turn)
+        self.plan_side = path_turn(pts, self.plan_ahead, self.plan_turn)
         self.plan_seen = self.get_clock().now().nanoseconds * 1e-9
         self._update_shape()
 
     def _update_shape(self):
         fresh = self.get_clock().now().nanoseconds * 1e-9 - self.plan_seen < 1.5
-        turning = self.cmd_turning or (fresh and self.plan_turns)
-        if turning != self.turning:
-            self.turning = turning
+        side = reach_side(self.cmd[0], self.cmd[1], self.plan_side if fresh else 0,
+                          self.turn_w, self.turn_radius)
+        if side != self.side:
+            self.side = side
             self._publish_footprint()
 
     def _publish_footprint(self):
-        self.footprint_pub.publish(self.shapes[self.turning])
+        self.footprint_pub.publish(self.shapes[self.side])
 
     def _on_scan(self, msg):
         self.scan = (self.get_clock().now().nanoseconds * 1e-9, msg.header.frame_id,

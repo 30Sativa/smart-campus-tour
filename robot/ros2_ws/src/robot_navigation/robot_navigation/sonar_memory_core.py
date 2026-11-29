@@ -253,12 +253,14 @@ class SonarMemory:
         return sorted(name for name, s in self._s.items() if s.held)
 
 
-def path_turns(points: Sequence[Point], ahead: float = 1.0, min_turn: float = math.radians(30.0),
-               settle: float = 0.10) -> bool:
-    """True when the path, from its start, changes heading by more than min_turn within `ahead` m.
+def path_turn(points: Sequence[Point], ahead: float = 1.0, min_turn: float = math.radians(30.0),
+              settle: float = 0.10) -> int:
+    """+1 (left) / -1 (right) when the path, from its start, changes heading by more than min_turn
+    within `ahead` m, else 0.
 
-    RPP's received_global_plan starts at the robot (odom frame), so this says the corners are about
-    to swing out: an object beside a straight path is safe, the same object at a turn is not."""
+    RPP's received_global_plan starts at the robot (odom frame), so this says which front corner is
+    about to swing into what its sonar sees: an object beside a straight path is safe, the same
+    object on the inside of a turn is not."""
     h0, walked = None, 0.0
     for (x0, y0), (x1, y1) in zip(points, points[1:]):
         step = math.hypot(x1 - x0, y1 - y0)
@@ -270,11 +272,35 @@ def path_turns(points: Sequence[Point], ahead: float = 1.0, min_turn: float = ma
             if walked >= settle:
                 h0 = h
             continue
-        if abs(_wrap(h - h0)) > min_turn:
-            return True
+        turn = _wrap(h - h0)
+        if abs(turn) > min_turn:
+            return 1 if turn > 0.0 else -1
         if walked >= ahead:
             break
-    return False
+    return 0
+
+
+def reach_side(v: float, w: float, plan_side: int, turn_min_angular: float = 0.15,
+               turn_max_radius: float = 1.0, min_forward: float = 0.02) -> int:
+    """Which front corner gets the corner reach for the command (v, w): +1 front-left, -1
+    front-right, 0 none (the padded footprint only).
+
+    A corner SR04T looks out along its corner's diagonal (sensors.xacro: 45 deg, ~10 deg off the
+    radius from the centre), so whatever it can measure (0.20 m and more) lies farther from the
+    centre than any part of the padded body (the plain approach check is then exact):
+    - turning on the spot (|v| < min_forward), and when stopped or reversing: the body sweeps the
+      circle through its corners and reaches none of it (on the robot 25/11/2026, the reach on all
+      four corners stopped the first turn of a goal for a low thing 0.22 m out of a front sonar,
+      0.68 m from the centre, outside the 0.56 m swept circle);
+    - a forward arc: only the INNER front corner moves towards what its sonar sees. The outer
+      front corner and both rear corners move across or away from their diagonals.
+    On a forward arc tighter than turn_max_radius, the command's side; driving straight (or a wide
+    curve) towards a turn RPP's plan has within plan_ahead, the plan's side (plan_side)."""
+    if v < min_forward:
+        return 0
+    if abs(w) >= turn_min_angular and abs(v / w) < turn_max_radius:
+        return 1 if w > 0.0 else -1
+    return plan_side
 
 
 def lidar_explains(sonar: Pose, rng: float, fov: float, lidar: Pose, angle_min: float,
@@ -357,22 +383,30 @@ def pad_footprint(points: Sequence[Point], padding: float) -> List[Point]:
     return [(x + sign0(x) * padding, y + sign0(y) * padding) for x, y in points]
 
 
+ALL_CORNERS = ((1, -1), (1, 1), (-1, 1), (-1, -1))   # (x sign, y sign) CCW: FR, FL, RL, RR
+
+
 def corner_footprint(points: Sequence[Point], padding: float, reach: float,
+                     corners: Sequence[Tuple[int, int]] = ALL_CORNERS,
                      inset: float = 0.05) -> List[Point]:
-    """The footprint padded by `padding`, with a point `reach` m out of each corner along the
-    corner's diagonal, where the SR04T look (sensors.xacro: 45 deg out of the four corners).
+    """The footprint padded by `padding`, with a point `reach` m out of each of `corners` (signs
+    as in ALL_CORNERS) along the corner's diagonal, where the SR04T look (sensors.xacro: 45 deg out
+    of the four corners). The other corners keep the plain padding.
 
     collision_monitor's approach polygon then stops the robot while a corner object is still about
     `reach` from the sonar, outside its 0.2 m blind zone, so the sonar still sees it and the robot
     moves on once it is gone. The sides keep `padding`, so passing beside a low object does not
-    stop the robot. reach <= 0: plain padding (nav2 padFootprint)."""
-    if reach <= 0.0:
+    stop the robot. reach <= 0 or no corners: plain padding (nav2 padFootprint)."""
+    if reach <= 0.0 or not corners:
         return pad_footprint(points, padding)
     hl, hw = half_extents(points)
     d = reach / math.sqrt(2.0)
     out: List[Point] = []
-    for sx, sy in ((1, -1), (1, 1), (-1, 1), (-1, -1)):      # CCW: FR, FL, RL, RR
+    for sx, sy in ALL_CORNERS:
         x_edge, y_edge = sx * (hl + padding), sy * (hw + padding)
+        if (sx, sy) not in corners:
+            out.append((x_edge, y_edge))
+            continue
         tip = (sx * (hl + d), sy * (hw + d))
         if sx * sy > 0:      # FL, RR: arrive along the x edge, leave along the y edge
             out += [(x_edge, sy * (hw - inset)), tip, (sx * (hl - inset), y_edge)]
