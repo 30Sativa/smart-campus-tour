@@ -2,7 +2,8 @@
 # sonar_run.sh <config> <scenario> [seed]  -- one offline sonar run (real Nav2 V3) in domain 88
 #   config  : off | legacy | shadow | enforce   (README.md)
 #   scenario: clean | low_front | low_front_removed | door_bases | low_side | person_front | people_cross | crowd_oncoming | person_close |
-#             person_follow | low_by_post | low_cross | low_late | low_late_removed | cam_blind_box | cam_stall_box | low_turn | low_turn_removed | low_turn_gone_early | noise | silent | cancel
+#             person_follow | low_by_post | low_cross | low_late | low_late_removed | cam_blind_box | cam_stall_box | low_turn | low_turn_removed | low_turn_gone_early |
+#             spin_out | spin_in | turn_out | noise | silent | cancel
 # Output: $NAV2_BENCH_OUT/sonar/<config>_<scenario>_s<seed>/ (bot.npy sonar.npy goal.json nav.log ...)
 # Needs: this worktree built (colcon build --packages-select stm32_bridge robot_navigation robot_control)
 # over a runtime overlay that has robot_nav_plugins (SONAR_UNDERLAY, default the 7a3ef41ef7 V3 runtime).
@@ -28,7 +29,7 @@ left=$(d88); [ -n "$left" ] && { echo "ABORT: domain-88 processes still running:
 python3 "$S/sonar_world.py" "$R" > /dev/null
 V3=$WS/src/robot_control/config/nav2_params_v3.yaml
 export NAVSIM_MAP=$R/sonar_world.yaml NAVSIM_SEED=$seed NAVSIM_NOISE=${NAVSIM_NOISE:-0.01,0.3} NAVSIM_AR=0.95
-export NAVSIM_START="0.0,0.0,0" NAVSIM_OUT=$R/bot.npy NAVSIM_SCAN_TOPIC=/robot_01/scan_map NAVSIM_SONAR_OUT=$R/sonar.npy
+export NAVSIM_START=${NAVSIM_START:-0.0,0.0,0} NAVSIM_OUT=$R/bot.npy NAVSIM_SCAN_TOPIC=/robot_01/scan_map NAVSIM_SONAR_OUT=$R/sonar.npy
 GOAL="6.8,6.0,1.5708"
 # bridge sonar_publish_mode as navigation.launch.py sets it; NAVSIM_SONAR_PUBLISH=every_frame
 # runs the guard on the 40 Hz stream (the commit 646b97fe behaviour) for an A/B.
@@ -83,6 +84,16 @@ print(';'.join(s))");;
   low_turn)            export NAVSIM_SONAR_OBST="low,$LOW_TURN"; export NAVSIM_GOAL_TIMEOUT=${NAVSIM_GOAL_TIMEOUT:-420};;
   low_turn_removed)    export NAVSIM_SONAR_OBST="low,$LOW_TURN,,${REMOVE_AT:-45}";;
   low_turn_gone_early) export NAVSIM_SONAR_OBST="low,$LOW_TURN,,${REMOVE_AT:-24}";;
+  spin_out)            # the robot starts facing north, so the goal begins with a right turn on the spot (RPP
+                       # rotate to heading); a low thing 0.21 m out of the front-right sonar, 0.68 m from the
+                       # centre, outside the 0.56 m circle the padded body sweeps (robot 25/11/2026, 1105 and 1051)
+                       export NAVSIM_START=0.0,0.0,90 NAVSIM_SONAR_OBST="low,0.452,0.572,0.05";;
+  spin_in)             # the same turn; a low thing 0.12 m right of the right side, inside that circle: the front
+                       # right corner sweeps it. No sonar beam, LiDAR plane or camera view covers it (a known limit)
+                       export NAVSIM_START=0.0,0.0,90 NAVSIM_SONAR_OBST="low,0.45,0.26,0.05";;
+  turn_out)            # a low thing on the OUTSIDE of the left turn at the corner: the front-right sonar sees it
+                       # 0.23-0.32 m out during the turn, the body passes 0.20 m from it
+                       export NAVSIM_SONAR_OBST="low,6.58,-0.27,0.05";;
   noise)               export NAVSIM_SONAR_SPURIOUS=${NAVSIM_SONAR_SPURIOUS:-0.03};;
   silent)              export NAVSIM_SONAR_SILENT_AT=${NAVSIM_SONAR_SILENT_AT:-8}; export NAVSIM_GOAL_TIMEOUT=${NAVSIM_GOAL_TIMEOUT:-150};;
   cancel)              export NAVSIM_CANCEL_AT=${NAVSIM_CANCEL_AT:-15};;
