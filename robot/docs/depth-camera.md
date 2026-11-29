@@ -377,7 +377,7 @@ LiDAR /scan, EKF /odom ─────┴► depth_lidar_filter ─► camera/de
 |---|---|---|
 | Góc yaw camera | `camera_yaw` mặc định **0.144 rad** (+8.25°, đo 26/11). Khóa profile `CAMERA_YAW` đặt lại không cần build | Mục 6.5 nguyên nhân 1. Nếu camera bị chỉnh lại, đo lại bằng `mount_check.py` |
 | Đánh dấu: `points_unexplained` | Bỏ điểm depth cách ≤ **0.15 m** chỗ LiDAR thấy vật trong khoảng 0.4 s trước tới 0.15 s sau stamp của cloud (khung `odom`, cả vệt chân người). Bỏ điểm trong 1.5° sát mép góc nhìn. Phần còn lại nở **5 cm** sang hai bên và ra phía sau (không về phía camera) | Cái LiDAR thấy (tường, chân người) do lớp LiDAR đánh dấu và tự xoá khi vật đi. Depth chỉ giữ phần mặt quét 0.47 m bỏ sót: hộp thấp, mặt bàn, thanh ngang |
-| Planner: `points_unexplained_wide` | Vết của vật thấp **nằm yên ≥ 1 s** (ô 10 cm trong khung odom), nở **0.20 m** (đĩa ô 4 cm), chỉ trong global costmap, và chỉ ở chỗ `scan_low` xoá lại được (0.70–2.99 m, trong góc nhìn trừ 1.5°) | Planner Smac 2D chỉ chừa bán kính nội tiếp 0.28 m tới vết, trong khi thân 0.80 × 0.56 m quét tới 0.49 m khi quay. Thiếu phần này, planner vạch đường lách mà robot không đi nổi: robot dừng sát hộp, trong vùng mù, và không thấy được khi hộp được dọn. Vật đang di chuyển thì không nở: để RPP dừng chờ (tách phản ứng tức thời khỏi thông tin dùng để lập đường) |
+| Planner: `points_unexplained_wide` | Vết của vật thấp **nằm yên ≥ 1 s** (ô 10 cm trong khung odom), nở **0.20 m** (đĩa ô 4 cm), chỉ trong global costmap, ở **lớp riêng `depth_wide_layer`** được `scan_low` xoá từ 0.60 m, và chỉ ở chỗ scan xoá lại được (0.70–2.99 m, trong góc nhìn trừ 1.5°) | Planner Smac 2D chỉ chừa bán kính nội tiếp 0.28 m tới vết, trong khi thân 0.80 × 0.56 m quét tới 0.49 m khi quay. Thiếu phần này, planner vạch đường lách mà robot không đi nổi: robot dừng sát hộp, trong vùng mù, và không thấy được khi hộp được dọn. Vật đang di chuyển thì không nở: để RPP dừng chờ (tách phản ứng tức thời khỏi thông tin dùng để lập đường) |
 | Xoá: `scan_low` | LaserScan trong `camera_link`, bin 0.5°, đúng góc nhìn đo được (+28.9° trái, −27.1° phải). Mỗi bin: điểm 0.08–1.2 m gần nhất; không có thì điểm xa nhất ở mọi độ cao (kể cả sàn, tường cao); không có điểm nào thì **NaN, không xoá**. Chặn ở 2.99 m | Phân biệt "camera thấy trống" với "không có dữ liệu" (mục dưới) |
 | Nav2 | Nguồn pointcloud: đánh dấu từ `points_unexplained`, không xoá, từ 0.60 m. Nguồn `low_scan`: chỉ xoá, `inf_is_valid`, tia 0.65–3.0 m | Lệch một ô giữa đánh dấu và xoá như 6.4 |
 | Recovery | `Spin` → `Wait` 5 s trong cả hai cây BT | Spin quay camera khỏi thứ đang chặn và có thể để robot quay mặt vào tường. Robot không bao giờ tự lùi (ADR-0007) |
@@ -402,6 +402,7 @@ thật sự có điểm trả về:
 | Nở 5 cm | 0 | Planner chỉ giữ bán kính nội tiếp tới vết, còn camera chỉ thấy mặt trước của hộp: thân robot quẹt hộp khi đi vòng (sim low_front, cam_blind_box chạm 3–5 cm) |
 | Không nở về phía camera | nở đủ vòng | Vật thấp lăn ngang qua ngay trước robot đang đứng, cách 0.69 m: phần nở phía camera nằm ở 0.64 m, dưới ngưỡng xoá 0.65 m, nên ở lại sau khi vật đi. Robot không đi tiếp (`low_cross`) |
 | Planner thấy vật thấp rộng thêm 0.20 m | chỉ 5 cm như local | Hành lang 1.6 m, hộp giữa đường: planner vạch đường lách, robot lái lệch 15° rồi dừng cách hộp 0.49 m; dọn hộp thì robot kẹt. Có 0.20 m: dừng cách 1.57 m (planner báo không có đường), dọn hộp thì tự đi tiếp (sim `low_front`, `low_front_removed`) |
+| Vết rộng ở lớp riêng, xoá từ 0.60 m | chung lớp depth (xoá từ 0.65 m) | Nav2 Humble bắt đầu tia ở số ô nguyên (cắt cụt): xoá từ 0.65 m thì khi xe đứng yên có 1–3 % ô ở 0.66–0.74 m không tia nào đi qua, đúng chỗ vết rộng (từ 0.70 m) rơi vào. Vết rộng sống lâu hơn cái hộp, planner báo "no valid path" tới khi goal ABORTED (`low_late_removed` 2/5). Lớp riêng xoá từ 0.60 m: không còn lỗ từ 0.62 m, 5/5. Lớp depth vẫn xoá từ 0.65 m: hạ xuống 0.60 m, hoặc chỉ vẽ vết rộng từ 0.80 m, thì planner lách hộp ngay sau khi RPP dừng và robot nhích vào vùng mù |
 | Chỉ nở vật nằm yên ≥ 1 s | nở mọi vết | Vật thấp lăn ngang 0.3 m/s: planner lách sang đúng phía vật đang lăn tới, RPP thấy muộn (0.64 m), vật lăn qua ngay trong dải 0.65 m để lại vết không xoá được, goal ABORTED (`low_cross`). Chỉ nở vật nằm yên: robot dừng ở 0.71 m chờ vật qua rồi đi tiếp |
 | Xoá từ 0.65 m | 0.70 m | Giữ được cả hộp chen vào 0.6 m, nhưng RPP dừng cách vật 0.61–0.73 m, tức trong dải đó: người hay vật đã đi vẫn kẹt (person_front, low_cross ABORTED) |
 | RPP kiểm va chạm 0.75 m (lookahead 0.8, T 4 s) | 0.95 m (lookahead 1.0, T 5 s) | Robot dừng xa hơn (hộp có sẵn 0.93 m thay vì 0.67–0.73; người đứng chắn 0.24 m thay vì 0.04) nhưng số lượt kẹt gần như không đổi (3 / 66 so với 4 / 66), và robot cắt góc, sát vật thấp hơn 3–6 cm. Không đổi (mục 6.7, "Thử tầm RPP 1.0 m") |
@@ -449,26 +450,26 @@ các lỗi trên robot 25–26/11. Sim mới (`robot/tools/nav2_bench/sim/`, REA
 - FAIL: chạm người (giày, ống chân) hay vật thấp.
 - Lượt sim khởi động hỏng (map server không lên) không tính và được chạy lại.
 
-**Kết quả** (`~/amr_logs/nav2_bench/matrix4`, 28/11; số lượt PASS/SAFE-STOP/FAIL, trong ngoặc khoảng cách
+**Kết quả** (B0, B1: `~/amr_logs/nav2_bench/matrix4`, 28/11; C, C_load: thiết kế cuối có `depth_wide_layer`, `matrix6`, 29/11; số lượt PASS/SAFE-STOP/FAIL, trong ngoặc khoảng cách
 footprint gần nhất):
 
-| Kịch bản | B0 (1 seed) | B1 (2 seed) | C (3 seed) | C_load (2 seed) |
+| Kịch bản | B0 (1 seed) | B1 (2 seed) | C (3 seed; 5 seed cho 3 ca khó) | C_load (2 seed) |
 |---|---|---|---|---|
-| Hộp giữa hành lang hẹp (`low_front`) | F (−0.36) | P F (−0.17) | P P P (dừng 1.57–1.74 m) | — |
+| Hộp giữa hành lang hẹp (`low_front`) | F (−0.36) | P F (−0.17) | P P P (dừng ≥ 1.6 m) | — |
 | … rồi dọn hộp (`low_front_removed`) | F | P S | P P P | — |
-| Camera bị che 6 s, hộp phía trước (`cam_blind_box`) | F | F F (−0.27) | P P P (0.42) | — |
+| Camera bị che 6 s, hộp phía trước (`cam_blind_box`) | F | F F (−0.27) | P P P (0.40) | — |
 | Hộp ở góc cua (`low_turn`) | F (−0.05) | P P | P P P | — |
 | … được dọn (`low_turn_removed`) | F | S P | P P P | — |
-| Hộp xuất hiện 0.75 m trước mũi (`low_late`) | F | P P | P P P (0.49–0.64) | P P |
-| … rồi dọn ngay (`low_late_removed`) | F | P S | P S S | S P |
-| Vật thấp lăn ngang (`low_cross`) | P | P P | S P P | P P |
+| Hộp xuất hiện 0.75 m trước mũi (`low_late`) | F | P P | P P P (0.59–0.62) | P P |
+| … rồi dọn ngay (`low_late_removed`) | F | P S | P P P P P | S P |
+| Vật thấp lăn ngang (`low_cross`) | P | P P | P P P P P | P P |
 | Người đứng chắn rồi đi (`person_front`) | F (giày −0.25) | P P | P P P | P P |
-| Người cắt ngang sát mũi (`person_close`) | P | P P | P P S | S P |
-| Đi ngang, đám đông, đi theo sau | P | P | P | P |
+| Người cắt ngang sát mũi (`person_close`) | P | P P | P P P P P | S P |
+| Đi ngang, đám đông, đi theo sau | P | P | P | P, đi theo sau 1 S |
 | Đi vòng hộp (`room`), chân đế sát cột, vật bên hông, hành lang trống | P (không chạy `room`; sát cột chỉ còn 0.06 m) | P | P (sát cột 0.21 m) | — |
-| **Tổng** | **8 / 0 / 9** | **34 / 3 / 3** | **56 / 4 / 0** | **14 / 2 / 0** |
+| **Tổng** | **8 / 0 / 9** | **34 / 3 / 3** | **66 / 0 / 0** | **13 / 3 / 0** |
 
-- C không chạm lần nào trong 76 lượt (kể cả dưới tải). B1, đúng phần camera đang trên xe, chạm 3 lần: hộp
+- C không chạm lần nào trong 82 lượt (kể cả dưới tải) và không kẹt lần nào khi máy rảnh. Bản ngày 28/11 (chưa có lớp riêng cho vết rộng) là 56 / 4 / 0 cùng các bài. B1, đúng phần camera đang trên xe, chạm 3 lần: hộp
   giữa hành lang hẹp và camera bị che.
 - **C_uncal: 8 / 11 / 1.** Thiết kế cuối mà camera lệch 8.25° như hiện nay thì robot dừng oan khắp nơi (kể cả
   hành lang trống) và một lần chạm giày người trong đám đông. Vì vậy **góc camera phải đạt bước 1a mục 7
@@ -521,14 +522,17 @@ min(v × T, carrot) làm tròn xuống một ô. Ở 0.2 m/s, T = 4 s cho 0.75 m
 - Lợi thật nhưng không phải mục tiêu: dừng xa người hơn 0.2 m.
 
 **Rủi ro còn lại (đã chứng minh trong sim, chưa sửa):**
-1. **Dải 0.55–0.70 m trước camera.** Nav2 bắt đầu tia xoá theo số ô nguyên, lệch tới khoảng một ô tuỳ
-   hướng, còn RPP thường dừng robot cách vật 0.61–0.73 m. Vật đã rời đi mà vết nằm đúng dải đó thì không ai
-   xoá: robot đứng chờ rồi ABORTED, không chạm. C trên 5 seed: `low_cross` 1/5, `person_close` 1/5,
-   `low_late_removed` 2/5. Đã thử nhớ chỗ vật vào vùng mù để giữ, nhưng nó làm robot kẹt sau khi vật lăn qua
-   (bỏ, `ce64e641`). Đã thử RPP kiểm xa hơn (lookahead 1.0 m, T 5 s, mục trên): hết kiểu kẹt local nhưng còn
-   kiểu global (planner không tìm được đường sau khi vật đi, chủ yếu khi hộp xuất hiện trong 0.75 m rồi được
-   dọn), tổng số lượt kẹt gần như không đổi, nên không chọn. Cơ chế của kiểu global chưa rõ (chưa bắt được
-   bag của lượt kẹt).
+1. **Dải 0.55–0.74 m trước camera khi máy bận.** Nav2 bắt đầu tia xoá theo số ô nguyên (cắt cụt), nên khi xe
+   đứng yên có vài ô gần 0.65 m không tia nào đi qua, còn RPP thường dừng robot cách vật 0.6–0.73 m. Vết nằm
+   đúng chỗ đó thì ở lại sau khi vật đi: robot chờ rồi ABORTED, không chạm. Hai kiểu:
+   - global (planner "no valid path"): do vết rộng nằm trong lỗ, đã sửa bằng lớp riêng `depth_wide_layer`
+     (`1d853e86`). Trước khi sửa, C trên 5 seed kẹt `low_cross` 1/5, `person_close` 1/5, `low_late_removed` 2/5;
+     sau khi sửa 15/15 đạt;
+   - còn lại, chỉ thấy dưới tải 2 lõi (C_load 3/16: `person_close` kiểu global do vết 5 cm của lớp depth,
+     `low_late_removed` và `person_follow` kiểu local). Đã thử và không chọn: nhớ chỗ vật vào vùng mù (làm kẹt
+     sau khi vật lăn qua, `ce64e641`), RPP kiểm xa hơn (lookahead 1.0 m, T 5 s: số lượt kẹt gần như không đổi,
+     cắt góc sát vật hơn), lớp depth xoá từ 0.60 m (robot nhích vào vùng mù). Đo trên xe ở bước 4 mục 7 (tuyến
+     demo có fleet và Quest, máy bận như C_load).
 2. **Vật thấp xuất hiện trong khoảng 0.6 m trước mũi** (hoặc tấm mỏng ở 0.60 m có tường sau): không dừng kịp
    hoặc mất vết. Tầm gần thật của Astra chưa đo (bước 1g mục 7).
 3. **Hộp được dọn khi đã nằm trong vùng mù:** robot không biết, chờ rồi ABORTED (không tự lùi, ADR-0007).

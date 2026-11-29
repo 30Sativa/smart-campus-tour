@@ -107,10 +107,10 @@ Phân tách theo vai trò:
 - global costmap và planner (lập đường) nhận thêm vết rộng, nhưng chỉ của vật nằm yên;
 - cái LiDAR thấy (người, tường) thì lớp LiDAR lo và tự xoá.
 
-Sim vòng kín 28/11 (`depth-camera.md` mục 6.7), PASS / SAFE-STOP / FAIL: LiDAR-only 8/0/9, chế độ camera
-đang trên xe 34/3/3, **thiết kế cuối 56/4/0** (3 seed), dưới tải 14/2/0. Bag thật người đi ngang: 0 ô kẹt
-trong làn (runtime trên xe: 4). Còn lại: kẹt (không chạm) khi vật rời đi đúng lúc robot dừng sát, và vật xuất
-hiện trong khoảng 0.6 m. Camera lệch góc như hiện nay thì thiết kế cuối hỏng nặng (8/11/1): phải hiệu chỉnh
+Sim vòng kín 28–29/11 (`depth-camera.md` mục 6.7), PASS / SAFE-STOP / FAIL: LiDAR-only 8/0/9, chế độ camera
+đang trên xe 34/3/3, **thiết kế cuối 66/0/0** (3 seed, 5 seed cho 3 ca khó), dưới tải 13/3/0. Bag thật người đi ngang: 0 ô kẹt
+trong làn (runtime trên xe: 4). Còn lại: kẹt (không chạm) khi máy bận và vật rời đi đúng lúc robot dừng sát, và vật
+xuất hiện trong khoảng 0.6 m. Camera lệch góc như hiện nay thì thiết kế cuối hỏng nặng (8/11/1): phải hiệu chỉnh
 trước.
 
 ## 5. Thứ tự triển khai và tiêu chí nghiệm thu
