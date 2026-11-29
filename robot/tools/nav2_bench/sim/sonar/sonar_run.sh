@@ -1,7 +1,7 @@
 #!/bin/bash
 # sonar_run.sh <config> <scenario> [seed]  -- one offline sonar run (real Nav2 V3) in domain 88
 #   config  : off | legacy | shadow | enforce   (README.md)
-#   scenario: clean | low_front | low_front_removed | low_side | person_front | people_cross | crowd_oncoming | person_close |
+#   scenario: clean | low_front | low_front_removed | door_bases | low_side | person_front | people_cross | crowd_oncoming | person_close |
 #             person_follow | low_by_post | low_cross | low_late | low_late_removed | cam_blind_box | cam_stall_box | low_turn | low_turn_removed | low_turn_gone_early | noise | silent | cancel
 # Output: $NAV2_BENCH_OUT/sonar/<config>_<scenario>_s<seed>/ (bot.npy sonar.npy goal.json nav.log ...)
 # Needs: this worktree built (colcon build --packages-select stm32_bridge robot_navigation robot_control)
@@ -21,7 +21,7 @@ done
 # SONAR_ALLOW_QUEST=1: the Quest relay's ffmpeg/scrcpy may run (QUEST_ENCODER=copy: ~1 % of a core, 25/11/2026)
 LOAD="colcon|cc1plus|ffmpeg|scrcpy"; [ "${SONAR_ALLOW_QUEST:-0}" = 1 ] && LOAD="colcon|cc1plus"
 pgrep -x "$LOAD" >/dev/null && { echo "ABORT: external load running"; exit 3; }
-R=$B/${cfg}_${scen}${LOW_SIDE_GAP:+_gap$LOW_SIDE_GAP}${LATE_AT:+_at$LATE_AT}${TAG:+_$TAG}_s${seed}; rm -rf "$R"; mkdir -p "$R/roslog"; export ROS_LOG_DIR=$R/roslog
+R=$B/${cfg}_${scen}${LOW_SIDE_GAP:+_gap$LOW_SIDE_GAP}${LATE_AT:+_at$LATE_AT}${DOOR_BASE:+_base$DOOR_BASE}${TAG:+_$TAG}_s${seed}; rm -rf "$R"; mkdir -p "$R/roslog"; export ROS_LOG_DIR=$R/roslog
 d88() { for p in $(ps -u $(id -u) -o pid=); do [ -r /proc/$p/environ ] || continue; tr "\0" "\n" < /proc/$p/environ 2>/dev/null | grep -qx "ROS_DOMAIN_ID=88" && [ "$p" != "$$" ] && [ "$p" != "$BASHPID" ] && echo $p; done; }
 left=$(d88); [ -n "$left" ] && { echo "ABORT: domain-88 processes still running: $left"; exit 3; }
 
@@ -60,6 +60,12 @@ case $scen in
   low_by_post)         # a post the LiDAR sees beside the path, with a low base sticking 0.20 m out of it
                        # towards the path: only depth and the sonars see the base (the 'same surface' question)
                        export NAVSIM_SONAR_OBST="tall,3.0,0.62,0.10;low,3.0,0.40,0.12";;
+  door_bases)          # a 0.9 m gap between two posts the LiDAR sees, 3 m out; DOOR_BASE (m, default 0.15) of a low
+                       # base sticks out of each post into the gap, under the LiDAR plane (0 = no bases)
+                       export NAVSIM_SONAR_OBST=$(python3 -c "
+p = float('${DOOR_BASE:-0.15}'); s = ['tall,3.0,0.55,0.10', 'tall,3.0,-0.55,0.10']
+if p > 0: s += [f'low,3.0,{0.45 - p + 0.10:.3f},0.10', f'low,3.0,{-(0.45 - p + 0.10):.3f},0.10']
+print(';'.join(s))");;
   low_cross)           # a low thing (15 cm, LiDAR blind) rolls across the first leg 2.8 m out at 0.3 m/s
                        export NAVSIM_SONAR_OBST="low,2.8,-1.0,0.15,5,13,0,0.3";;
   low_late)            # a low box appears in the path when the robot's front is LATE_AT (0.75) m from it, and stays
