@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from robot_navigation.sonar_memory_core import (  # noqa: E402
     MemoryConfig, SonarMemory, compose, corner_footprint, half_extents, lidar_explains, mount_in_base,
-    pad_footprint, parse_footprint, path_turns, pose_at)
+    pad_footprint, parse_footprint, path_turn, pose_at, reach_side)
 
 FOV, MIN = 0.52, 0.20
 FL = (0.3885, 0.2683, math.radians(45))       # sonar1 with the robot at the odom origin
@@ -432,12 +432,88 @@ def _line(points, step=0.05):
     return out + [points[-1]]
 
 
-def test_the_plan_turning_soon_turns_the_corner_reach_on():
-    assert not path_turns(_line([(0, 0), (3, 0)]))                        # straight
-    assert path_turns(_line([(0, 0), (0.6, 0), (0.6, 2)]))               # 90 deg turn 0.6 m ahead
-    assert not path_turns(_line([(0, 0), (1.6, 0), (1.6, 2)]))           # the turn is 1.6 m away
-    assert not path_turns(_line([(0, 0), (1.0, 0.25)]))                  # a gentle 14 deg line
-    assert not path_turns([(0, 0)]) and not path_turns([])
+def test_the_plan_turning_soon_gives_the_side_of_the_turn():
+    assert path_turn(_line([(0, 0), (3, 0)])) == 0                       # straight
+    assert path_turn(_line([(0, 0), (0.6, 0), (0.6, 2)])) == 1           # left 90 deg, 0.6 m ahead
+    assert path_turn(_line([(0, 0), (0.6, 0), (0.6, -2)])) == -1         # right
+    assert path_turn(_line([(0, 0), (1.6, 0), (1.6, 2)])) == 0           # the turn is 1.6 m away
+    assert path_turn(_line([(0, 0), (1.0, 0.25)])) == 0                  # a gentle 14 deg line
+    assert path_turn([(0, 0)]) == 0 and path_turn([]) == 0
+
+
+def test_the_corner_reach_is_on_the_inner_front_corner_of_a_forward_arc_only():
+    assert reach_side(0.0, -0.45, 0) == 0          # turning on the spot (the first turn of a goal)
+    assert reach_side(0.0, 0.45, -1) == 0          # ... even when the plan turns too
+    assert reach_side(0.01, 0.40, 1) == 0          # creeping while turning = on the spot
+    assert reach_side(0.20, 0.30, 0) == 1          # left arc, R 0.67 m: front-left
+    assert reach_side(0.20, -0.30, 0) == -1        # right arc: front-right
+    assert reach_side(0.20, 0.10, 0) == 0          # wide curve (R 2 m) and no turn ahead
+    assert reach_side(0.20, 0.0, 1) == 1           # straight towards a left turn in the plan
+    assert reach_side(0.20, 0.30, -1) == 1         # the command's own arc wins
+    assert reach_side(-0.10, 0.30, 1) == 0         # reversing (never autonomous): padding only
+    assert reach_side(0.0, 0.0, 1) == 0            # stopped
+
+
+def test_corner_footprint_can_reach_out_of_one_corner_only():
+    poly = corner_footprint(CAD, 0.05, 0.25, ((1, 1),))
+    assert len(poly) == 6
+    # front-left: as with all four corners
+    assert _inside(poly, ahead(0.22)[:2]) and not _inside(poly, ahead(0.30)[:2])
+    # front-right and the rear: the plain padded corner
+    fr = (0.3884, -0.2684, -math.pi / 4)
+    assert not _inside(poly, ahead(0.22, fr)[:2])
+    assert (0.4011 + 0.05, -(0.2814 + 0.05)) in [pytest.approx(v) for v in poly]
+    assert corner_footprint(CAD, 0.05, 0.25, ()) == pad_footprint(CAD, 0.05)
+
+
+# sensors.xacro sonar1-4 (x, y, yaw) and the padded body (padding 0.05) of nav2_params_v3.yaml
+MOUNTS = {'FL': (0.3885, 0.2683, math.pi / 4), 'FR': (0.3884, -0.2684, -math.pi / 4),
+          'RL': (-0.3885, 0.2684, 3 * math.pi / 4), 'RR': (-0.3885, -0.2684, -3 * math.pi / 4)}
+PAD_L, PAD_W = 0.4011 + 0.05, 0.2814 + 0.05
+
+
+def _beam(mount, ranges=(0.20, 0.25, 0.30, 0.35, 0.40), half=math.radians(25.0), n=11):
+    # every spot a sonar can put an echo: from its 0.20 m blanking to the 0.40 m live range, as
+    # wide as sonar_memory looks for a held echo (fov/2 + beam_margin)
+    x, y, yaw = mount
+    return [(x + r * math.cos(yaw - half + 2 * half * k / (n - 1)),
+             y + r * math.sin(yaw - half + 2 * half * k / (n - 1))) for r in ranges for k in range(n)]
+
+
+def _swept_clearance(point, v, w, horizon=6.0, dt=0.05):
+    # smallest distance (box metric) from the padded body to a fixed point while the robot drives
+    # (v, w) from the origin, up to half a turn; <= 0: the body reaches the point
+    x = y = th = t = 0.0
+    best = float('inf')
+    while t < horizon and abs(th) < math.pi:
+        dx, dy = point[0] - x, point[1] - y
+        c, s = math.cos(th), math.sin(th)
+        best = min(best, max(abs(c * dx + s * dy) - PAD_L, abs(-s * dx + c * dy) - PAD_W))
+        x, y, th, t = x + v * math.cos(th) * dt, y + v * math.sin(th) * dt, th + w * dt, t + dt
+    return best
+
+
+def test_turning_on_the_spot_never_reaches_what_a_corner_sonar_can_see():
+    # why reach_side has no corner reach on the spot: the padded body sweeps the circle through
+    # its corners (0.56 m), every echo of a corner sonar is at least 0.64 m from the centre
+    body = math.hypot(PAD_L, PAD_W)
+    for name, mount in MOUNTS.items():
+        assert min(math.hypot(*p) for p in _beam(mount)) > body + 0.08, name
+
+
+def test_on_a_forward_arc_only_the_inner_front_sonar_sees_what_the_body_reaches():
+    for radius in (0.4, 0.5, 0.75, 1.0):
+        for side in (1, -1):
+            inner = 'FL' if side > 0 else 'FR'
+            for name, mount in MOUNTS.items():
+                worst = min(_swept_clearance(p, 0.2, side * 0.2 / radius) for p in _beam(mount))
+                if name == inner:
+                    assert worst < 0.0, (radius, side, name)
+                else:
+                    assert worst > 0.0, (radius, side, name, worst)
+    # straight ahead: no corner sonar sees the lane the body drives through
+    for name, mount in MOUNTS.items():
+        assert min(_swept_clearance(p, 0.2, 0.0) for p in _beam(mount)) > 0.0, name
 
 
 def test_a_low_base_sticking_out_of_a_post_is_not_explained():
