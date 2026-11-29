@@ -6,7 +6,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from sonar_check import summarise, verdict, parse_expect  # noqa: E402
-from sonar_shadow_report import episodes, scale_of  # noqa: E402
+from sonar_shadow_report import episodes, pair_commands, scale_of  # noqa: E402
 from sonar_watch import SonarStats, parse_fb  # noqa: E402
 
 # A 33-field frame as the deployed firmware sends it (PROTOCOL_FB.md): s1 210 mm valid,
@@ -71,3 +71,16 @@ def test_stats_count_changes_not_frames():
     assert math.isclose(sm['longest_same_s'], 0.375)
     assert sm['top_values'].startswith('380x2')
     assert 'invalidx1' in sm['top_values']
+
+
+def test_outputs_pair_with_the_command_nearest_in_time():
+    ctrl = [(0.0, (0.2, 0.0)), (0.1, (0.2, 0.0)), (0.2, (0.0, 0.0))]
+    # the output for the stop at 0.2 recorded 3 ms before the stop itself
+    guard = [(0.001, (0.2, 0.0)), (0.102, (0.2, 0.0)), (0.197, (0.0, 0.0))]
+    pairs = pair_commands(ctrl, guard)
+    assert [p[1] for p in pairs] == [(0.2, 0.0), (0.2, 0.0), (0.0, 0.0)]
+    assert episodes(pairs) == []
+    # a real slow-down still shows, and an output far from any command is left out
+    pairs = pair_commands(ctrl, [(0.101, (0.1, 0.0)), (0.5, (0.0, 0.0))])
+    assert len(pairs) == 1 and len(episodes(pairs)) == 1
+
