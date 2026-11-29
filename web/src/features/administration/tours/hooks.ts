@@ -67,8 +67,13 @@ function useInvalidateTours() {
   return () => Promise.all([client.invalidateQueries({ queryKey: tourKeys.all }), client.invalidateQueries({ queryKey: routeKeys.all })])
 }
 export function useCreateTour() {
-  const onSuccess = useInvalidateTours()
   const client = useQueryClient()
+  // Marked stale, not refetched: the create form's own robot and shift reads would come back showing the new Tour as
+  // a clash while the page still waits to leave. Not awaited, so the page's onSuccess runs at once; every list and
+  // calendar fetches again when it next mounts.
+  const onSuccess = () => {
+    for (const queryKey of [tourKeys.all, routeKeys.all]) void client.invalidateQueries({ queryKey, refetchType: 'none' })
+  }
   return useMutation({ mutationFn: ({ requestId, input }: { requestId: string; input: CreateTourInput }) =>
     toursApi.create(requestId, input), onSuccess, onError: () => client.invalidateQueries({ queryKey: tourKeys.slots }) })
 }

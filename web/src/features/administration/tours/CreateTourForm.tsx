@@ -47,6 +47,10 @@ const robotNote = (robot: TourRobotOption, quick: boolean) =>
     : quick && robot.heldByTourName ? ` (đang giữ cho Tour ${robot.heldByTourName}${robot.heldUntil ? ` tới ${formatTime(robot.heldUntil)}` : ''})`
     : robot.needsInspection ? ' (chờ kiểm tra tại chỗ, phải trả robot trước khi bắt đầu)' : ''
 
+type QueryView<T extends { data: unknown; error: unknown; isError: boolean; isPending: boolean }> = Pick<T, 'data' | 'error' | 'isError' | 'isPending'>
+const queryView = <T extends { data: unknown; error: unknown; isError: boolean; isPending: boolean }>({ data, error, isError, isPending }: T): QueryView<T> =>
+  ({ data, error, isError, isPending }) as QueryView<T>
+
 type CreateTourFormProps = {
   busy: boolean; error: string | null
   /** `cover`: the picked cover image, uploaded by the page once the Tour exists. */
@@ -89,10 +93,15 @@ export function CreateTourForm({ busy, error, onSubmit }: CreateTourFormProps) {
   const routeRevisionId = pickedRouteId !== null ? (pickedRoute && pickBlockReason(pickedRoute) === null ? pickedRoute.revisionId : '')
     : linkedUsable ? linkedRoute.revisionId : ''
   const noRouteUsable = Boolean(routes.data?.length) && routes.data!.every(route => pickBlockReason(route) !== null)
-  const robots = useTourRobots(routeRevisionId, quick)
+  const robotsLive = useTourRobots(routeRevisionId, quick)
   const operators = useTourOperators()
   const operatorUserId = pickedOperatorId ?? (signedIn && operators.data?.some(person => person.userId === signedIn) ? signedIn : '')
-  const slots = useTourSlots(routeRevisionId, robotCode, date, !quick)
+  const slotsLive = useTourSlots(routeRevisionId, robotCode, date, !quick)
+  // What the robot and shift reads showed when "Tạo Tour" was pressed, kept while it saves: a refresh meanwhile already
+  // counts the new Tour, so it would show its own robot and shift as taken.
+  const [atSubmit, setAtSubmit] = useState<{ robots: QueryView<typeof robotsLive>; slots: QueryView<typeof slotsLive> } | null>(null)
+  const robots = busy && atSubmit ? atSubmit.robots : robotsLive
+  const slots = busy && atSubmit ? atSubmit.slots : slotsLive
   const today = campusDay(new Date())
   // Only for the wait shown to Staff; the server sets the quick Tour's latest Start when it creates it.
   const waitMinutes = useTourShifts(today, today, quick).data?.quickTourWaitMinutes
@@ -136,6 +145,7 @@ export function CreateTourForm({ busy, error, onSubmit }: CreateTourFormProps) {
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (busy || !ready) return
+    setAtSubmit({ robots: queryView(robotsLive), slots: queryView(slotsLive) })
     const common = { name: name.trim(), description: description.trim() || null, routeRevisionId, robotCode, operatorUserId, fallbackVideoUrl: video.trim() || null, capacity: Number(capacity),
       ...(marked && marked.marks.length > 0 ? { fallbackVideoMarks: marked.marks } : {}) }
     if (quick) onSubmit({ ...common, scheduledStartAt: null, shortNoticeReason: quickReason.trim() }, cover)
