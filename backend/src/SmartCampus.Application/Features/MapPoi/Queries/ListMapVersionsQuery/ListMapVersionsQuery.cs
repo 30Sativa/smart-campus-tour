@@ -29,7 +29,8 @@ public sealed class ListMapVersionsQueryHandler(IMapVersionRepository repository
                 eligibility.Evidence is null ? null : MapPoiReadModelMapper.ToDeploymentView(eligibility.Evidence),
                 MapCurrentlyDeployedOn.ForMap(map, currentDeployments), settings.PoiClearanceMeters,
                 routeRules.MinStops, routeRules.MinStopSeparationMeters,
-                MapRunningRobot.ForMap(map, assignedRobots, currentDeployments, telemetry, now, fleetSyncSettings)));
+                MapRunningRobot.ForMap(map, assignedRobots, currentDeployments, telemetry, now, fleetSyncSettings),
+                routeRules.NarrationCharsPerSecond));
         }
         return result;
     }

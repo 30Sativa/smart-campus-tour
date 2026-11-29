@@ -79,3 +79,19 @@ working. Only the picture is missing.
   starts from the beginning.
 - Not verified here: the relay on the real host, reaper timing after switching back, browser autoplay of the muted
   recording. The hardware test must cover them.
+
+## Update 2026-11-30
+
+Implementation checked against the code at `223c0310` (no behaviour change in this update):
+
+| Part | State |
+|---|---|
+| Decision 1, Operator switches `LIVE` / `FALLBACK` (`PUT /api/staff/manage/tours/{id}/video-mode`, 409 `VIDEO_MODE_INVALID`) | Implemented (`SetTourVideoModeCommand`) |
+| Decision 2, Tour events `VIDEO_FALLBACK_STARTED` / `VIDEO_LIVE_RESTORED` with actor and reason; mode read from them | Implemented |
+| Decisions 3–5, relay entitlement by mode, Viewer notice and label "Bản ghi hành trình – không phải trực tiếp", recording muted, narration kept | Implemented (backend and web); relay timing on the real host unverified |
+| Decision 6, recommendation to switch back at a POI | Implemented as console text |
+| Decision 7 first half, per-POI marks `fallbackVideoMarks` stored as `FALLBACK_VIDEO_MARKS_SET` and returned by GET Tour | Implemented |
+| Decision 7 second half, **the recording starts at the POI the robot is at and jumps at the next POI** (relay seek, ffmpeg `-ss`, restart on POI change) | **Not implemented.** Playback starts from the beginning of the recording |
+| Decision 8, "Ở lại bản ghi đến hết Tour" | **Not implemented** (deferred, Could, out of V1 acceptance) |
+
+Status unchanged: Proposed, needs the repository owner's acceptance.

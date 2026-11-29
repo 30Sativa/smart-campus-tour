@@ -15,7 +15,9 @@ public sealed record MapVersionListItem(MapVersionView Map, MapDeploymentCheckVi
     string TechnicalCheckStatus, bool CanUseForPoiPreparation, string? PreparationBlockReasonCode,
     string? PreparationBlockReason, MapDeploymentCheckView? PreparationEvidence,
     IReadOnlyList<CurrentlyDeployedRobot> CurrentlyDeployedOn, decimal PoiClearanceMeters,
-    int RouteMinStops, decimal RouteMinStopSeparationMeters, RunningRobotView? RunningRobot);
+    int RouteMinStops, decimal RouteMinStopSeparationMeters, RunningRobotView? RunningRobot,
+    // ADR-0076: Routes:NarrationCharsPerSecond, the pace the READY check estimates narration with.
+    decimal RouteNarrationCharsPerSecond = Routes.RouteRuleSettings.DefaultNarrationCharsPerSecond);
 
 public sealed record CurrentlyDeployedRobot(string RobotCode, DateTimeOffset CheckedAt);
 
@@ -42,11 +44,13 @@ public sealed record PoiProposalView(Guid Id, int CurrentRevision, string RowVer
 
 public sealed record PoiNarrationSummary(PoiNarrationApprovedSummary? Approved, PoiNarrationDraftSummary? Draft);
 
+/// <summary>NarrationCharacters: <see cref="Routes.RouteRuleSettings.NarrationCharacters"/> of the text (ADR-0076), so
+/// the route editor estimates its length with the map version's RouteNarrationCharsPerSecond.</summary>
 public sealed record PoiNarrationApprovedSummary(int RevisionNumber, Guid ApprovedByUserId, string ApprovedByName,
-    DateTimeOffset ApprovedAt);
+    DateTimeOffset ApprovedAt, int NarrationCharacters = 0);
 
 public sealed record PoiNarrationDraftSummary(int RevisionNumber, Guid LastEditedByUserId, string LastEditedByName,
-    DateTimeOffset LastEditedAt, string RowVersion);
+    DateTimeOffset LastEditedAt, string RowVersion, int NarrationCharacters = 0);
 
 /// <summary>One narration version of a POI (ADR-0060). State: DRAFT, APPROVED, SUPERSEDED or DISCARDED.</summary>
 public sealed record PoiNarrationRevisionView(

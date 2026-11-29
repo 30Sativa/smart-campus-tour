@@ -12,6 +12,7 @@ import { technicalApi, type MapVersionItem, type PoiProposal } from '../../../fe
 import { staffMapLabels } from '../../../features/administration/map-labels'
 import { apiErrorCode, errorText } from '../../../features/technical/technical-format'
 import { narrationStatus, usableForRoute } from '../../../features/technical/poi-labels'
+import { estimatedNarrationSeconds } from '../../../features/technical/narration-estimate'
 import { ToneBadge } from '../../../features/technical/TechnicalUi'
 import { usePoiProposals } from '../../../features/technical/technical-hooks'
 import { versionedRoutesApi, type VersionedRouteDraft } from '../../../features/administration/routes/versioned-api'
@@ -174,6 +175,15 @@ export default function StaffManageRouteFormPage() {
   const unapprovedStops = stopPois.filter(poi => poi.proposal && !poi.proposal.retiredAt && !poi.proposal.narration?.approved).map(poi => poi.name)
   // A stop kept from the edited revision whose POI was retired since; Staff removes it or reactivates the POI.
   const retiredStops = stopPois.filter(poi => poi.proposal?.retiredAt).map(poi => poi.name)
+  // ADR-0076 (FR-29): READY refuses a stop whose dwell is shorter than its approved narration's estimated length. A save
+  // copies each stop's approved narration, so the POI's current approved text is the one that counts. Warned, not blocked.
+  const narrationSeconds = (poi: StopPoi | null) =>
+    estimatedNarrationSeconds(poi?.proposal?.narration?.approved?.narrationCharacters, chosenMap?.routeNarrationCharsPerSecond)
+  const shortDwellStops = stops.flatMap(stop => {
+    const poi = stopPoi(stop.poiRevisionId)
+    const narration = narrationSeconds(poi)
+    return poi && narration != null && stop.dwellSeconds < narration ? [{ name: poi.name, dwell: stop.dwellSeconds, narration }] : []
+  })
   const totalDwell = stops.reduce((sum, stop) => sum + (Number.isFinite(stop.dwellSeconds) ? stop.dwellSeconds : 0), 0)
   // The estimate the server will store on Save (TourSchedule.EstimatedDurationSeconds), at the server's own speed, so the
   // review step warns about a shift the route page would also name. Unknown while a stop's position or the speed is missing.
@@ -349,6 +359,12 @@ export default function StaffManageRouteFormPage() {
               <button type="button" className={moveButton} aria-label={`Đưa ${poi.name} lên`} disabled={index === 0} onClick={() => moveStop(index, -1)}><ChevronUp size={16} aria-hidden="true" /></button>
               <button type="button" className={moveButton} aria-label={`Đưa ${poi.name} xuống`} disabled={index === stops.length - 1} onClick={() => moveStop(index, 1)}><ChevronDown size={16} aria-hidden="true" /></button>
             </div>}
+            {selected && narrationSeconds(poi) != null && <p className={`w-full text-xs ${stops[index].dwellSeconds < narrationSeconds(poi)! ? 'text-[#b23e18]' : 'text-[#64748b]'}`}
+              role={stops[index].dwellSeconds < narrationSeconds(poi)! ? 'alert' : undefined}>
+              {stops[index].dwellSeconds < narrationSeconds(poi)!
+                ? `Thuyết minh ước lượng ${narrationSeconds(poi)} giây, dài hơn thời gian dừng ${stops[index].dwellSeconds} giây. Tour trên tuyến này sẽ không chốt được: tăng thời gian dừng hoặc rút gọn thuyết minh.`
+                : `Thuyết minh ước lượng ${narrationSeconds(poi)} giây.`}
+            </p>}
             {selected && voting && <div className="w-full text-xs">
               {stops[index].dwellSeconds < MIN_VOTE_DWELL_SECONDS && <p role="alert" className="text-[#b23e18]">Cần dừng ít nhất {MIN_VOTE_DWELL_SECONDS} giây để học sinh kịp bầu.</p>}
               <p id={`dwell-hint-${poi.id}`} className="text-[#64748b]">Nên bằng thời lượng thuyết minh cộng khoảng 20 giây để học sinh bầu.</p>
@@ -403,7 +419,7 @@ export default function StaffManageRouteFormPage() {
         <dl className="mt-3 divide-y divide-[#f1f5f9] text-sm">
           <ReviewRow label="Tên tuyến" onEdit={() => goTo(0)}>{draft.name.trim()}{draft.description.trim() && <span className="block text-xs text-[#64748b]">{draft.description.trim()}</span>}</ReviewRow>
           <ReviewRow label="Bản đồ" onEdit={() => goTo(0)}>{chosenMap ? mapLabel(chosenMap.map) : '-'}</ReviewRow>
-          <ReviewRow label={`Điểm dừng (${stops.length})`} onEdit={() => goTo(1)}><ol className="list-inside list-decimal">{stops.map(stop => <li key={stop.poiRevisionId}>{poiName(stop.poiRevisionId)} · dừng {stop.dwellSeconds} giây</li>)}</ol></ReviewRow>
+          <ReviewRow label={`Điểm dừng (${stops.length})`} onEdit={() => goTo(1)}><ol className="list-inside list-decimal">{stops.map(stop => <li key={stop.poiRevisionId}>{poiName(stop.poiRevisionId)} · dừng {stop.dwellSeconds} giây{narrationSeconds(stopPoi(stop.poiRevisionId)) != null && ` · thuyết minh ~${narrationSeconds(stopPoi(stop.poiRevisionId))} giây`}</li>)}</ol></ReviewRow>
           <ReviewRow label="Điểm bắt đầu" onEdit={() => goTo(2)}><span>{poseSummary(startPose)}</span></ReviewRow>
           <ReviewRow label="Viewer chọn điểm" onEdit={() => goTo(1)}>{voting ? 'Có. POI đầu là điểm cố định, các POI sau do học sinh bầu.' : 'Không, robot đi theo thứ tự đã đặt.'}</ReviewRow>
           <ReviewRow label="Điểm kết thúc" onEdit={() => goTo(2)}>{endChoice === 'LAST_POI' ? 'Dừng tại điểm dừng cuối' : endChoice === 'START' ? 'Quay về điểm bắt đầu' : 'Chưa chọn'}</ReviewRow>
@@ -413,6 +429,7 @@ export default function StaffManageRouteFormPage() {
               : ['Bắt đầu', ...stops.map((stop, index) => `${index + 1}. ${poiName(stop.poiRevisionId)}`),
                 endChoice === 'LAST_POI' ? 'Kết thúc tại điểm dừng cuối' : endChoice === 'START' ? 'Kết thúc tại điểm bắt đầu' : 'Kết thúc']).join(' → ')}</p>
             <p className="mt-1">Tổng thời gian dừng: <span className="font-semibold">{durationText(totalDwell)}</span></p>
+            {shortDwellStops.length > 0 && <p role="alert" className="mt-1 text-xs text-[#b23e18]">Dừng ngắn hơn thuyết minh ước lượng: {shortDwellStops.map(stop => `${stop.name} (${stop.dwell} giây < ${stop.narration} giây)`).join(', ')}. Lưu được, nhưng Tour trên tuyến sẽ không chốt được.</p>}
             {estimate != null
               ? <p className="mt-1">Thời lượng dự kiến khoảng <span className="font-semibold">{formatExpectedDuration(estimate)}</span>
                 <span className="block text-xs text-[#64748b]">Tính từ thời gian dừng và quãng đường robot đi.</span></p>
