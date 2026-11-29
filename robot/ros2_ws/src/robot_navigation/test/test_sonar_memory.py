@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from robot_navigation.sonar_memory_core import (  # noqa: E402
     MemoryConfig, SonarMemory, compose, corner_footprint, half_extents, lidar_explains, mount_in_base,
-    pad_footprint, parse_footprint, path_turn, pose_at, reach_side)
+    pad_footprint, parse_footprint, path_turn, pose_at, reach_side, silent_topics)
 
 FOV, MIN = 0.52, 0.20
 FL = (0.3885, 0.2683, math.radians(45))       # sonar1 with the robot at the odom origin
@@ -529,3 +529,11 @@ def test_a_wall_at_the_beam_edge_still_explains_its_echo():
     a = FL[2] + math.radians(18)
     wall = (FL[0] + 0.30 * math.cos(a), FL[1] + 0.30 * math.sin(a))
     assert lidar_explains(FL, 0.30, FOV, LIDAR, *scan_with([wall]))
+
+
+def test_sonars_without_a_message_are_named():
+    seen = {'s1': 10.0, 's2': 9.0, 's3': 7.9, 's4': 10.0}
+    assert silent_topics(seen, 10.0, 1.5) == ['s3']
+    assert silent_topics(seen, 9.4, 1.5) == []
+    assert silent_topics({}, 10.0, 1.5) == []
+
