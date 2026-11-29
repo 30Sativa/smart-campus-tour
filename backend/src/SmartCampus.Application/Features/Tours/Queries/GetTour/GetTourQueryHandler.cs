@@ -22,7 +22,7 @@ public sealed class GetTourQueryHandler(ITourManagementRepository repository, IR
         await using var snapshot = await repository.BeginReadAsync(query.Id, ct);
         var tour = await repository.FindAsync(query.Id, ct) ?? throw new NotFoundException("Không tìm thấy Tour.");
         var lastSeen = tour.State == TourRuntime.Running ? await repository.GetOperatorLastSeenAsync(tour.Id, ct) : null;
-        var disconnected = lastSeen is not null && TourOperatorPresencePolicy.CanEndAsBackup(lastSeen, clock.GetUtcNow(), settings.OperatorDisconnectEndEarlyMinutes)
+        var disconnected = lastSeen is not null && TourOperatorPresencePolicy.CanEndAsBackup(lastSeen, tour.StartedAt, clock.GetUtcNow(), settings.OperatorDisconnectEndEarlyMinutes)
             ? lastSeen : null;
         var endedEarly = await repository.GetEndedEarlyAsync(tour.Id, ct);
         var video = tour.State == TourRuntime.Running ? await repository.GetVideoModeAsync(tour.Id, ct) : null;
@@ -175,7 +175,7 @@ public sealed class GetTourQueryHandler(ITourManagementRepository repository, IR
     private TourActionAvailability EndEarly(Tour tour, Guid? viewer, DateTimeOffset? lastSeen) =>
         tour.State != TourRuntime.Running ? Refused("Chỉ kết thúc sớm được Tour đang chạy.", "TOUR_STATE_INVALID")
         : viewer is null ? Refused("Chỉ nhân viên vận hành được kết thúc sớm Tour.", "callerIsStaff")
-        : tour.OperatorUserId != viewer && !TourOperatorPresencePolicy.CanEndAsBackup(lastSeen, clock.GetUtcNow(), settings.OperatorDisconnectEndEarlyMinutes)
+        : tour.OperatorUserId != viewer && !TourOperatorPresencePolicy.CanEndAsBackup(lastSeen, tour.StartedAt, clock.GetUtcNow(), settings.OperatorDisconnectEndEarlyMinutes)
             ? Refused("Người vận hành vẫn đang kết nối.", TourOperatorPresencePolicy.StillConnected)
         : new(true, null, []);
 

@@ -40,7 +40,7 @@ public sealed class EndTourEarlyCommandHandler(ITourManagementRepository reposit
         var byBackupStaff = tour.OperatorUserId != command.Actor;
         // Read after locking the Tour: the heartbeat writer owns the same root before touching presence.
         var lastSeen = await repository.GetOperatorLastSeenAsync(tour.Id, ct);
-        if (byBackupStaff) TourOperatorPresencePolicy.EnsureBackupAllowed(lastSeen, now, settings.OperatorDisconnectEndEarlyMinutes);
+        if (byBackupStaff) TourOperatorPresencePolicy.EnsureBackupAllowed(lastSeen, tour.StartedAt, now, settings.OperatorDisconnectEndEarlyMinutes);
         RowVersionToken.EnsureCurrent(tour.RowVersion, command.Request.ExpectedRowVersion);
 
         var robotId = tour.AssignedRobotId!.Value;
