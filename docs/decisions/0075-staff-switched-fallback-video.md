@@ -73,5 +73,9 @@ working. Only the picture is missing.
 - Viewers who never get a switch never see the recording, even if their own connection to the relay fails; they see the
   reconnecting message.
 - The Staff detail returns `video {mode, since, actorName, reason, hasFallbackVideo}` for a RUNNING Tour.
+- Recordings are stored in an external media storage service (Cloudinary); the platform keeps only the URL and POI
+  timestamps.
+- POI-synchronised playback and "stay on recording" are deferred (Could, out of V1 acceptance); until then playback
+  starts from the beginning.
 - Not verified here: the relay on the real host, reaper timing after switching back, browser autoplay of the muted
   recording. The hardware test must cover them.
