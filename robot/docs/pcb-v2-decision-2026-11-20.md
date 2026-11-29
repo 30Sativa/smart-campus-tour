@@ -113,7 +113,9 @@ chỉnh bằng macro firmware), common-mode đo bằng oscilloscope, chạy trê
 2. Layout 2 lớp: AM26LV32E đặt gần header MCU; mỗi cặp EA±/EB± đi song song
    từ connector tap tới receiver; 470 Ω đặt sát ngõ Y; đổ GND hai mặt, khâu via.
 3. Firmware V2 (khi có board): dùng cờ build `BOARD_PCB_V2` để robot hiện tại
-   vẫn chạy bản cũ. Các thay đổi: `motor_encoder.c` đổi TIM8 → TIM1 trên
+   vẫn chạy bản cũ. **Đã làm 29/11/2026** (nhánh `feature/claude/fw-pcb-v2`, `Core/Inc/board.h`, mặc định
+   `BOARD_PCB_V2=1` vì robot đã lắp V2 từ 28/11; sơ đồ V2 ngày 26/11 khớp bảng mục 4). Chưa build ARM, chưa
+   nạp; `.ioc` chưa sinh lại (xem `robot/firmware/stm32/motor_controller/docs/PIN_MAP.md`, mục PCB V2). Các thay đổi: `motor_encoder.c` đổi TIM8 → TIM1 trên
    PA8/PA9; `head.c` dùng STEP PC4/PC6; `app.c` gọi `Head_Init` trước
    `MotorAlarm_Init` (GPIOC dùng chung với SysTick của ALM).
 4. Test board V2: chạy lại M1–M6 như bench, HOME/JOG đầu quay, và **10 lần

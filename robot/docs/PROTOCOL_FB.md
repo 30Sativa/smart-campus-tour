@@ -99,7 +99,7 @@ FB,<seq>,<left_count>,<right_count>,<dt_ms>,<status>,
 | 24, 25 | `alm_left`, `alm_right` | ALM driver HBS57H bánh trái (PC10) / phải (PC11) sau lọc: 0 DISABLED (build `MOTOR_ALARM_ENABLE=0`), 1 UNKNOWN (vừa boot, chưa đủ mẫu), 2 OK, 3 ALARM, 4 NO_SIGNAL (chân thả nổi: chưa hàn 10k/1k hoặc đứt dây phía STM32; dây phía driver tuột thì vẫn là OK) |
 | 26, 27 | `alm_left_trips`, `alm_right_trips` | Số lần vào ALARM từ lúc MCU boot, uint32. Host thấy được cả lỗi ngắn nằm giữa hai khung; giảm về 0 = MCU vừa reset |
 | 28 | `enc_state` | Encoder motor: 0 DISABLED (build `MOTOR_ENCODER_ENABLE=0`), 1 RX_OFF (timer chạy, receiver tắt), 2 RX_ON |
-| 29, 30 | `enc_left`, `enc_right` | Count encoder thật x4 (TIM3 trái, TIM8 phải), int32 có dấu, tự tràn, về 0 khi MCU boot. Chiều theo dây nối. Đo 20/11/2026: trái −2,5, phải +2,5 count/STEP (`encoder-bench-2026-11-20.md`), so với `left_count/right_count` (cùng khung; count encoder là mẫu SysTick 1 kHz gần nhất, trễ tối đa 1 ms, không cộng dồn vì cả hai đều tích luỹ) để ra count/STEP và dấu |
+| 29, 30 | `enc_left`, `enc_right` | Count encoder thật x4 (TIM3 trái, TIM1 phải trên PCB V2 / TIM8 trên PCB đầu), int32 có dấu, tự tràn, về 0 khi MCU boot. Chiều theo dây nối. Đo 20/11/2026: trái −2,5, phải +2,5 count/STEP (`encoder-bench-2026-11-20.md`), so với `left_count/right_count` (cùng khung; count encoder là mẫu SysTick 1 kHz gần nhất, trễ tối đa 1 ms, không cộng dồn vì cả hai đều tích luỹ) để ra count/STEP và dấu |
 | 31, 32 | `enc_left_terr`, `enc_right_terr` | Số ms có lỗi chuyển trạng thái (TERRF: A và B đổi cùng lúc), uint32 từ lúc boot. Tín hiệu sạch thì đứng yên |
 
 `yaw_valid` nói *có dữ liệu mới*, `yaw_acc` nói *dữ liệu đáng tin tới đâu*.
