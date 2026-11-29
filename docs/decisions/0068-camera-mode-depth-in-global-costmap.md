@@ -53,7 +53,10 @@ sections 6.5-6.7):
    Walls, posts and people's legs are the LiDAR layer's, which clears them itself. The global copy also marks
    the low things that have stayed put for 1 s (10 cm odom cells) widened by 0.20 m
    (`camera/depth/points_unexplained_wide`, the footprint's circumscribed minus its inscribed radius), only
-   where decision 5's scan clears them again (0.70-2.99 m, inside the field). Smac 2D keeps a path's centre only
+   where decision 5's scan clears them again (0.70-2.99 m, inside the field), in a layer of their own
+   (`depth_wide_layer`) that the scan clears from 0.60 m: Nav2 starts a ray a truncated whole number of cells
+   out, and from 0.65 m a few cells 0.66-0.74 m out lie on no ray while the robot stands, where a wide mark
+   outlived the box and the planner found no path. Smac 2D keeps a path's centre only
    the inscribed radius from a mark, and in sim planned round a low box through a gap the rectangular robot
    could not take, so RPP stopped it 0.5 m from the box, inside the camera's blind zone, where it could not see
    the box being removed. Moving things are not widened: planned round at 1 Hz, a rolling one led the robot
