@@ -97,10 +97,12 @@ internal static class PoiNarrationRules
         {
             if (narration.State == PoiNarrationStates.Approved)
                 approved = new(narration.RevisionNumber, narration.ApprovedByUserId!.Value,
-                    narration.ApprovedByUser!.FullName, narration.ApprovedAt!.Value);
+                    narration.ApprovedByUser!.FullName, narration.ApprovedAt!.Value,
+                    Routes.RouteRuleSettings.NarrationCharacters(narration.NarrationText));
             else if (narration.State == PoiNarrationStates.Draft)
                 draft = new(narration.RevisionNumber, narration.LastEditedByUserId, narration.LastEditedByUser.FullName,
-                    narration.LastEditedAt, Convert.ToBase64String(narration.RowVersion));
+                    narration.LastEditedAt, Convert.ToBase64String(narration.RowVersion),
+                    Routes.RouteRuleSettings.NarrationCharacters(narration.NarrationText));
         }
         return new(approved, draft);
     }

@@ -41,6 +41,7 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: Record<string, strin
     REGISTRATION_SUBMITTED: 'Gửi đăng ký', REGISTRATION_RESUBMITTED: 'Gửi lại đăng ký', REGISTRATION_UPDATED: 'Sửa đăng ký',
     REGISTRATION_APPROVED: 'Duyệt đăng ký', REGISTRATION_REJECTED: 'Từ chối đăng ký', REGISTRATION_CANCELLED: 'Hủy đăng ký',
     REGISTRATION_EXPIRED: 'Hết hạn duyệt đăng ký',
+    PERSONAL_DATA_ERASED: 'Xoá dữ liệu cá nhân sau Tour',
     ROSTER_ROW_ACCEPTED: 'Duyệt dòng danh sách', ROSTER_ROW_REJECTED: 'Từ chối dòng danh sách',
     ROSTER_PENDING_EXPIRED: 'Hết hạn dòng và yêu cầu chưa duyệt',
     ROSTER_EMAIL_CHANGE_REQUESTED: 'Yêu cầu đổi email', ROSTER_EMAIL_CHANGE_ACCEPTED: 'Duyệt yêu cầu đổi email',

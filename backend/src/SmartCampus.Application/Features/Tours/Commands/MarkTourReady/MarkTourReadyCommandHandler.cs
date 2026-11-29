@@ -9,7 +9,7 @@ namespace SmartCampus.Application.Features.Tours.Commands.MarkTourReady;
 
 /// <summary>SCHEDULED → READY after every READY condition passes under the Tour lock (ADR-0042). No robot is touched.</summary>
 public sealed class MarkTourReadyCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations,
-    IRouteRevisionRepository revisions, IMapVersionRepository maps, TimeProvider clock)
+    IRouteRevisionRepository revisions, IMapVersionRepository maps, RouteRuleSettings routeRules, TimeProvider clock)
     : IRequestHandler<MarkTourReadyCommand, TourMutationResult>
 {
     public async Task<TourMutationResult> Handle(MarkTourReadyCommand command, CancellationToken ct)
@@ -22,7 +22,7 @@ public sealed class MarkTourReadyCommandHandler(ITourManagementRepository reposi
         var tour = await registrations.LockTourAsync(command.Id, ct) ?? throw new NotFoundException("Không tìm thấy Tour.");
         RowVersionToken.EnsureCurrent(tour.RowVersion, command.Request.ExpectedRowVersion);
         var usage = await repository.GetUsageAsync(tour.Id, ct);
-        var blockers = await TourReadiness.EvaluateAsync(tour, usage, repository, registrations, revisions, maps, clock, lockTarget: true, ct);
+        var blockers = await TourReadiness.EvaluateAsync(tour, usage, repository, registrations, revisions, maps, routeRules, clock, lockTarget: true, ct);
         if (blockers.Count > 0)
             throw new ConflictException("Tour chưa đủ điều kiện READY.", TourReadiness.FailedCode, blockers: blockers);
         var now = clock.GetUtcNow();

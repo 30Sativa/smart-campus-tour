@@ -123,6 +123,48 @@ public sealed class TourReadySqlTests
     }
 
     [SchemaV11Fact]
+    public async Task ADwellShorterThanItsNarration_BlocksReady_NamingThePoiAndBothNumbers()
+    {
+        // ADR-0076 (FR-29): estimated length = ceil(characters / Routes:NarrationCharsPerSecond, 10 by default).
+        // The harness stops are "Thư viện" (30 s) and "Phòng lab" (45 s).
+        await using var h = await Harness.Create();
+        await h.AddAcceptedRow();
+        var first = $"UPDATE dbo.RouteRevisionStops SET NarrationText = REPLICATE(N'a', {{0}}) WHERE RouteRevisionId = '{h.Route.RevisionId}' AND StopOrder = 1;";
+        var restore = $"UPDATE dbo.RouteRevisionStops SET NarrationText = N'Đây là điểm tham quan.' WHERE RouteRevisionId = '{h.Route.RevisionId}';";
+
+        // 301 characters: 31 s of narration in a 30 s stop.
+        await h.AssertBlocked(["DWELL_SHORTER_THAN_NARRATION"], string.Format(first, 301));
+        var blocker = Assert.Single((await h.Detail()).Permissions.ReadyBlockers!);
+        Assert.Contains("Thư viện", blocker.Message);
+        Assert.Contains("30 giây", blocker.Message);
+        Assert.Contains("31 giây", blocker.Message);
+        // Each short stop is its own blocker, in stop order.
+        await h.AssertBlocked(["DWELL_SHORTER_THAN_NARRATION", "DWELL_SHORTER_THAN_NARRATION"],
+            $"UPDATE dbo.RouteRevisionStops SET NarrationText = REPLICATE(N'b', 451) WHERE RouteRevisionId = '{h.Route.RevisionId}' AND StopOrder = 2;",
+            restore);
+
+        // Exactly as long as the dwell (300 characters = 30 s) is enough.
+        await h.Database.ExecuteAsync(string.Format(first, 300));
+        Assert.Empty((await h.Detail()).Permissions.ReadyBlockers!);
+        // No narration text (nothing for the browser voice to read) has no estimate and does not block.
+        await h.Database.ExecuteAsync($"UPDATE dbo.RouteRevisionStops SET NarrationText = NULL WHERE RouteRevisionId = '{h.Route.RevisionId}';");
+        var detail = await h.Detail();
+        Assert.True(detail.Permissions.CanMarkReady);
+        await h.Ready(new(Guid.NewGuid(), detail.Tour.RowVersion));
+        Assert.Equal("READY", (await h.Detail()).Tour.State);
+    }
+
+    [SchemaV11Fact]
+    public async Task ASlowerConfiguredPace_BlocksAStopTheDefaultLetsThrough()
+    {
+        await using var h = await Harness.Create(services => services.AddSingleton(new RouteRuleSettings(null, null, 5m)));
+        await h.AddAcceptedRow();
+        // 200 characters: 20 s at the default pace, 40 s at 5 characters per second, longer than the 30 s stop.
+        await h.AssertBlocked(["DWELL_SHORTER_THAN_NARRATION"],
+            $"UPDATE dbo.RouteRevisionStops SET NarrationText = REPLICATE(N'a', 200) WHERE RouteRevisionId = '{h.Route.RevisionId}' AND StopOrder = 1;");
+    }
+
+    [SchemaV11Fact]
     public async Task ATourNobodyWasAcceptedFor_IsNotReady_UntilARowIsAccepted()
     {
         await using var h = await Harness.Create();

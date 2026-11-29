@@ -104,6 +104,7 @@ if (!initialAdminSeedCommand.Requested && !simulationPreviewEnabled)
     builder.Services.AddHostedService<SmartCampus.Api.Tours.TourAutoCancelWorker>();
     builder.Services.AddHostedService<SmartCampus.Api.Tours.TourAutoAdvanceWorker>();
     builder.Services.AddHostedService<SmartCampus.Api.Tours.RosterExpiryWorker>();
+    builder.Services.AddHostedService<SmartCampus.Api.Tours.PersonalDataRetentionWorker>();
 }
 if (initialAdminSeedCommand.Requested || !simulationPreviewEnabled)
 {

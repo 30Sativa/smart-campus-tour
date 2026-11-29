@@ -97,6 +97,27 @@ describe('POI narration section (ADR-0060)', () => {
     expect(sent.requestId).toBeTruthy()
   })
 
+  it('estimates the narration length while typing, at the pace sent with the map version (ADR-0076)', async () => {
+    renderPage()
+    const section = await panel()
+    const editor = await section.findByLabelText('Nội dung thuyết minh')
+    expect(section.queryByText(/Thời lượng ước lượng/)).not.toBeInTheDocument()
+    // No pace on the map version: the server default of 10 characters per second, rounded up.
+    fireEvent.change(editor, { target: { value: 'a'.repeat(301) } })
+    expect(section.getByText(/Thời lượng ước lượng khoảng 31 giây/)).toBeInTheDocument()
+  })
+
+  it('uses the map version pace for the approved text too', async () => {
+    versions = [approvedVersion]
+    Object.assign(mapItem, { routeNarrationCharsPerSecond: 5 })
+    try {
+      renderPage()
+      const section = await panel()
+      // "Bản đã duyệt." is 13 characters: 3 seconds at 5 characters per second.
+      expect(await section.findByText(/Thời lượng ước lượng khoảng 3 giây/)).toBeInTheDocument()
+    } finally { delete (mapItem as { routeNarrationCharsPerSecond?: number }).routeNarrationCharsPerSecond }
+  })
+
   it('edits a draft with its row version, offers no video field and discards after a confirmation', async () => {
     versions = [version({ narrationText: 'Bản nháp cũ.', rowVersion: 'rv-draft' })]
     renderPage()

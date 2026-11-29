@@ -450,6 +450,25 @@ describe('Staff versioned Route workflow', () => {
     expect(screen.getByRole('button', { name: /Bước 3/ })).toHaveAttribute('aria-current', 'step')
   })
 
+  it('shows the estimated narration length of each stop and warns while its dwell is shorter (ADR-0076)', async () => {
+    // 301 characters at the default 10 characters per second: 31 seconds, longer than the default 30-second dwell.
+    extraProposals = [{ ...proposals[1], id: 'p-long', revision: { ...proposals[1].revision, id: 'poi-rev-long', name: 'Long narration POI', x: 12.6 },
+      narration: { ...approvedNarration, approved: { ...approvedNarration.approved, narrationCharacters: 301 } } }]
+    renderAt('/staff/manage/routes/new')
+    fireEvent.change(await screen.findByLabelText('Tên tuyến'), { target: { value: 'Narration' } })
+    fireEvent.change(screen.getByLabelText('Bản đồ'), { target: { value: 'map-v1' } })
+    next()
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Verified entrance/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /Long narration POI/ }))
+    expect(screen.getByText(/Thuyết minh ước lượng 31 giây, dài hơn thời gian dừng 30 giây/)).toHaveAttribute('role', 'alert')
+    // A POI whose summary carries no length (no text to read) gets no estimate and no warning.
+    expect(screen.getAllByText(/Thuyết minh ước lượng/)).toHaveLength(1)
+    // A warning, not a block: Staff may still go on, the READY check is the gate.
+    expect(screen.getByRole('button', { name: /^Tiếp/ })).toBeEnabled()
+    fireEvent.change(screen.getByLabelText('Thời gian dừng Long narration POI (giây)'), { target: { value: '31' } })
+    expect(screen.getByText('Thuyết minh ước lượng 31 giây.')).not.toHaveAttribute('role')
+  })
+
   // D2: the review step estimates as the server will (dwell plus travel at its speed), not from dwell alone.
   it('shows the expected length with travel and warns about a shift the dwell alone would fit', async () => {
     const shift = { code: 'S9', name: 'Ca ngắn', startsAt: '2099-01-01T01:00:00Z', endsAt: '2099-01-01T01:31:00Z', tourStartsAt: '2099-01-01T01:15:00Z', time: '08:15', maxDurationSeconds: 60, block: null }
