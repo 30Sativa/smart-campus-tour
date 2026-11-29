@@ -1,6 +1,6 @@
 # Sơ đồ SRS (Report 3 và Report 4)
 
-Nguồn duy nhất: **`Diagram.drawio`** (36 trang, bản sao của file trên Google Drive). PNG trong `png/` do nhóm export từ draw.io theo mục "Export PNG (do nhóm làm)" trong `.claude/skills/diagram-rules/SKILL.md`.
+Nguồn duy nhất: **`Diagram.drawio`** (37 trang, bản sao của file trên Google Drive). PNG trong `png/` do nhóm export từ draw.io theo mục "Export PNG (do nhóm làm)" trong `.claude/skills/diagram-rules/SKILL.md`.
 
 Cột "Report/mục" chỉ ghi Report 3 hoặc Report 4 (số mục chưa điền: nhóm bổ sung khi chốt mục lục Report). Cột caption: R4 lấy từ chú thích dưới hình trong draw.io; R3 chưa có caption trong file nên ghi tiêu đề hình (caption chính thức theo Report 3).
 
