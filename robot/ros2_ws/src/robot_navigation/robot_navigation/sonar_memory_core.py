@@ -280,6 +280,16 @@ def path_turn(points: Sequence[Point], ahead: float = 1.0, min_turn: float = mat
     return 0
 
 
+def silent_topics(last_seen: Dict[str, float], now: float, timeout: float) -> List[str]:
+    """The topics without a message for longer than timeout (last_seen: topic -> receive time).
+
+    collision_monitor reads only sonar_memory's cloud, which keeps coming (empty) when the sonars
+    stop, so it cannot tell that the sonars are gone: this is what says so (offline 29/11,
+    `silent`: the guard went quietly off). stm32_bridge republishes every sonar, a dead one
+    included, at least every 0.2 s (on_change heartbeat) while FB frames arrive."""
+    return sorted(k for k, t in last_seen.items() if now - t > timeout)
+
+
 def reach_side(v: float, w: float, plan_side: int, turn_min_angular: float = 0.15,
                turn_max_radius: float = 1.0, min_forward: float = 0.02) -> int:
     """Which front corner gets the corner reach for the command (v, w): +1 front-left, -1

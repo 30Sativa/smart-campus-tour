@@ -35,7 +35,7 @@ from tf2_msgs.msg import TFMessage
 
 from robot_navigation.sonar_memory_core import (
     MemoryConfig, SonarMemory, compose, corner_footprint, half_extents, lidar_explains,
-    mount_in_base, parse_footprint, path_turn, pose_at, reach_side)
+    mount_in_base, parse_footprint, path_turn, pose_at, reach_side, silent_topics)
 
 
 def _yaw(q):
@@ -121,6 +121,13 @@ class SonarMemoryNode(Node):
         self.create_subscription(Path, p('plan_topic', 'received_global_plan').value, self._on_plan, 1)
         self.create_timer(1.0 / float(p('publish_rate', 10.0).value), self._publish_memory)
         self.create_timer(1.0, self._publish_footprint)
+        # sonars gone (bridge or serial link down): collision_monitor still gets this node's cloud,
+        # so the warning has to come from here
+        self.silent_timeout = float(p('silent_timeout', 1.5).value)
+        start = self.get_clock().now().nanoseconds * 1e-9
+        self.last_range = {topic: start for topic in topics}
+        self.silent_warned = -1e9
+        self.create_timer(1.0, self._watch_sonars)
         self._publish_footprint()
         self._last_held = []
         self.get_logger().info(
@@ -188,9 +195,19 @@ class SonarMemoryNode(Node):
         return lidar_explains(sonar, msg.range, msg.field_of_view, lidar, self.scan[2], self.scan[3],
                               self.scan[4], self.lidar_tol)
 
+    def _watch_sonars(self):
+        now = self.get_clock().now().nanoseconds * 1e-9
+        silent = silent_topics(self.last_range, now, self.silent_timeout)
+        if silent and now - self.silent_warned >= 10.0:
+            self.silent_warned = now
+            self.get_logger().warn(
+                f'no message on {silent} for more than {self.silent_timeout:.1f} s: the sonar guard '
+                'does not see there (stm32_bridge or its serial link down?)')
+
     def _on_range(self, topic):
         def callback(msg):
             now = self.get_clock().now().nanoseconds * 1e-9
+            self.last_range[topic] = now
             pose = None
             if self.memory.needs_pose(topic, msg.range, msg.min_range):
                 # The first frame carrying a new value arrives right after the firmware
