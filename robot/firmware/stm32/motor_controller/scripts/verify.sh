@@ -34,7 +34,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -O0 \
     "$root/Core/Src/motor/motor_encoder_core.c" \
     -lm -o "$out/test_usb_protocol"
 
-# Encoder TIM3/TIM8 (chi giam sat): noi 16 -> 32 bit, toc do, TERR. Mo phong
+# Encoder TIM3 + TIM1 (PCB V2) / TIM8 (chi giam sat): noi 16 -> 32 bit, toc do, TERR. Mo phong
 # CNT, khong phai bang chung phan cung.
 gcc -std=gnu11 -Wall -Wextra -Werror -O0 \
     -I "$root/tests/stubs" -I "$root/Core/Inc" \

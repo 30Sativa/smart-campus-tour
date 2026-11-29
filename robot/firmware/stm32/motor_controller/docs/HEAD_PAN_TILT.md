@@ -10,8 +10,8 @@ bench.
 
 | Trục | STEP | DIR | nEN | Đầu nối |
 |---|---|---|---|---|
-| PAN | PA8 | PA15 | PB2 | J_PAN 1/2/3, 4 = GND, 5 = +5V |
-| TILT | PA9 | PA7 | PB10 | J_TILT 1/2/3, 4 = GND, 5 = +5V |
+| PAN | PC4 (PCB V2; PCB đầu: PA8) | PA15 | PB2 | J_PAN 1/2/3, 4 = GND, 5 = +5V |
+| TILT | PC6 (PCB V2; PCB đầu: PA9) | PA7 | PB10 | J_TILT 1/2/3, 4 = GND, 5 = +5V |
 
 - Driver DRV8825. STEP/DIR đi thẳng từ STM32 qua R11–R14 220 Ω (mức 3,3 V,
   không qua 74HCT245). nEN tích cực mức thấp, kéo lên 3V3 qua R9/R10.
