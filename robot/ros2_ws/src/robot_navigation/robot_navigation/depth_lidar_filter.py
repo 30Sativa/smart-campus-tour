@@ -39,7 +39,7 @@ from sensor_msgs_py import point_cloud2
 from tf2_msgs.msg import TFMessage
 
 from robot_navigation.depth_filter_core import (
-    chain, lidar_grid, pose_at, quat_matrix, scan_points, to_odom, unexplained)
+    agreement, chain, lidar_grid, pose_at, quat_matrix, scan_points, to_odom, unexplained)
 from robot_navigation.depth_scan_core import dilate, edge_trim, is_level, low_scan, staying, widen
 
 
@@ -107,7 +107,16 @@ class DepthLidarFilter(Node):
         self.wide_pub = self.create_publisher(PointCloud2, p('wide_output', 'camera/depth/points_unexplained_wide').value,
                                               qos_profile_sensor_data)
         self.scans = self.no_data_bins = self.bins = 0
+        # health, in the 30 s report: how old a cloud is when handled and how long handling takes (a busy CPU
+        # delays the marks RPP stops on), whether clouds and scans still arrive, and whether the camera still
+        # agrees with the LiDAR at the LiDAR's height (a turned camera mount, robot 26/11/2026)
+        self.received = 0
+        self.ages, self.durations = [], []
+        self.align = []
+        self.lidar_z = float(p('lidar_height', 0.473).value)
+        self.last_cloud = self.last_scan = None
         self.create_timer(30.0, self._report)
+        self.create_timer(1.0, self._watch)
 
     def _on_static(self, msg):
         for t in msg.transforms:
@@ -121,6 +130,7 @@ class DepthLidarFilter(Node):
 
     def _on_scan(self, msg):
         now = time.monotonic()
+        self.last_scan = now
         self.scan = (now, msg)
         stamp = _stamp(msg.header)
         lidar = chain(self.static, msg.header.frame_id, self.base)
@@ -133,9 +143,12 @@ class DepthLidarFilter(Node):
 
     def _on_cloud(self, msg):
         now = time.monotonic()
+        self.last_cloud = now
+        self.received += 1
         if now - self.last < self.period:
             return
         self.last = now
+        self.ages.append(self.get_clock().now().nanoseconds * 1e-9 - _stamp(msg.header))
         pts = point_cloud2.read_points_numpy(msg, field_names=('x', 'y', 'z'), skip_nans=True)
         pts = np.asarray(pts, float).reshape(-1, 3)
         keep = np.ones(len(pts), bool)
@@ -186,6 +199,15 @@ class DepthLidarFilter(Node):
                          self.angle_min + self.trim, self.angle_max - self.trim)
             wide = (wide - cam[1]) @ cam[0]
         self.wide_pub.publish(point_cloud2.create_cloud_xyz32(msg.header, wide.astype(np.float32)))
+        if len(self.ages) % 30 == 1 and len(base) and self.scan is not None:
+            scan = self.scan[1]
+            lidar = chain(self.static, scan.header.frame_id, self.base)
+            if lidar is not None:
+                share, n = agreement(base, scan_points(lidar, scan.angle_min, scan.angle_increment, scan.ranges),
+                                     self.lidar_z)
+                if n >= 200:
+                    self.align.append(share)
+        self.durations.append(time.monotonic() - now)
 
     def _publish_scan(self, stamp, ranges):
         out = LaserScan()
@@ -202,14 +224,39 @@ class DepthLidarFilter(Node):
         self.bins += len(ranges)
         self.no_data_bins += int(np.isnan(ranges).sum())
 
+    def _watch(self):
+        now = time.monotonic()
+        if self.last_cloud is not None and now - self.last_cloud > 2.0:
+            self.get_logger().warn(f'no depth cloud for {now - self.last_cloud:.0f} s: camera mode marks and clears '
+                                   'nothing new, low things the LiDAR misses are not seen', throttle_duration_sec=10.0)
+        if self.last_scan is not None and now - self.last_scan > 2.0:
+            self.get_logger().warn(f'no LiDAR scan for {now - self.last_scan:.0f} s: every depth point is marked '
+                                   '(people too)', throttle_duration_sec=10.0)
+
     def _report(self):
         total = self.passed + self.dropped
         if total or self.scans:
             self.get_logger().info(f'depth points marked {self.passed} of {total} in 30 s (dropped: LiDAR sees '
                                    f'them, or at the field edge); {self.scans} low scans, '
                                    f'{self.no_data_bins / max(1, self.bins):.0%} of bins without depth data')
+        if self.ages:
+            age, dur = np.array(self.ages) * 1e3, np.array(self.durations) * 1e3
+            self.get_logger().info(
+                f'clouds: {len(age)} handled of {self.received} received; age when handled median {np.median(age):.0f} '
+                f'max {age.max():.0f} ms; handling median {np.median(dur):.0f} max {dur.max():.0f} ms')
+        if self.align:
+            share = float(np.median(self.align))
+            msg = (f'camera vs LiDAR at {self.lidar_z:.2f} m: {share:.0%} of the depth points within 5 cm of a LiDAR '
+                   f'return ({len(self.align)} checks)')
+            if share < 0.5:
+                self.get_logger().warn(msg + ': the camera mount (camera_yaw) may be off, run '
+                                       'robot/tools/depth_camera/mount_check.py')
+            else:
+                self.get_logger().info(msg)
         self.passed = self.dropped = 0
         self.scans = self.no_data_bins = self.bins = 0
+        self.received = 0
+        self.ages, self.durations, self.align = [], [], []
 
 
 def main():

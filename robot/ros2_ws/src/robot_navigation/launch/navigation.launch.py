@@ -578,9 +578,12 @@ def generate_launch_description():
                 }.items(),
             ),
             # What the camera-mode depth layers mark (the depth points the LiDAR does not explain) and
-            # the scan they clear along (camera_params; robot/docs/depth-camera.md section 6.6).
+            # the scan they clear along (camera_params; robot/docs/depth-camera.md section 6.6). Restarted
+            # if it dies: without it the depth layers neither mark nor clear, and camera mode is blind to
+            # low things without any error elsewhere. The camera driver itself is not (ADR-0001: optional).
             Node(package='robot_navigation', executable='depth_lidar_filter', name='depth_lidar_filter',
-                 namespace=robot_id, output='screen', parameters=[{'use_sim_time': use_sim_time}]),
+                 namespace=robot_id, output='screen', parameters=[{'use_sim_time': use_sim_time}],
+                 respawn=True, respawn_delay=2.0),
         ]),
 
         # 3) Localization on the saved map (replaces slam_toolbox).
