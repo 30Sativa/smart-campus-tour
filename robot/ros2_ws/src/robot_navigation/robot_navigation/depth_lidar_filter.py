@@ -111,8 +111,10 @@ class DepthLidarFilter(Node):
         # delays the marks RPP stops on), whether clouds and scans still arrive, and whether the camera still
         # agrees with the LiDAR at the LiDAR's height (a turned camera mount, robot 26/11/2026)
         self.received = 0
+        self.unfiltered = self.latest_only = 0     # clouds not compared with the LiDAR / only with its latest scan
         self.ages, self.durations = [], []
         self.align = []
+        self.align_low = 0       # consecutive 30 s reports with a low agreement
         self.lidar_z = float(p('lidar_height', 0.473).value)
         self.last_cloud = self.last_scan = None
         self.create_timer(30.0, self._report)
@@ -176,12 +178,15 @@ class DepthLidarFilter(Node):
                 here = np.concatenate([to_odom(pose, base[:, :2]) - centre, base[:, 2:]], axis=1)
                 keep &= unexplained(here, grid, self.res, self.half)
             else:
+                self.latest_only += 1
                 scan = self.scan[1]
                 lidar = chain(self.static, scan.header.frame_id, self.base)
                 if lidar is not None:
                     grid = lidar_grid(scan_points(lidar, scan.angle_min, scan.angle_increment, scan.ranges),
                                       self.res, self.tol, self.half)
                     keep &= unexplained(base, grid, self.res, self.half)
+        elif len(pts):
+            self.unfiltered += 1
         self.passed += int(keep.sum())
         self.dropped += int((~keep).sum())
         out = pts[keep]
@@ -243,19 +248,25 @@ class DepthLidarFilter(Node):
             age, dur = np.array(self.ages) * 1e3, np.array(self.durations) * 1e3
             self.get_logger().info(
                 f'clouds: {len(age)} handled of {self.received} received; age when handled median {np.median(age):.0f} '
-                f'max {age.max():.0f} ms; handling median {np.median(dur):.0f} max {dur.max():.0f} ms')
+                f'max {age.max():.0f} ms; handling median {np.median(dur):.0f} max {dur.max():.0f} ms; '
+                f'{self.unfiltered} not compared with the LiDAR (no scan within {self.scan_max_age} s), '
+                f'{self.latest_only} with its latest scan only (no odom track)')
         if self.align:
+            # One low report happens when a person walks right in front (sim 29/11: 3-79 % once, then 100 %).
+            # Two in a row (a minute) is the mount: 8.25 deg off gave 0 % and 0-34 %, 4 deg 0 % then 52-58 %
+            # (4 deg still passed every sim test, 8.25 deg did not).
             share = float(np.median(self.align))
+            self.align_low = self.align_low + 1 if share < 0.5 else 0
             msg = (f'camera vs LiDAR at {self.lidar_z:.2f} m: {share:.0%} of the depth points within 5 cm of a LiDAR '
                    f'return ({len(self.align)} checks)')
-            if share < 0.5:
-                self.get_logger().warn(msg + ': the camera mount (camera_yaw) may be off, run '
+            if self.align_low >= 2:
+                self.get_logger().warn(msg + ' for a minute: the camera mount (camera_yaw) may be off, run '
                                        'robot/tools/depth_camera/mount_check.py')
             else:
                 self.get_logger().info(msg)
         self.passed = self.dropped = 0
         self.scans = self.no_data_bins = self.bins = 0
-        self.received = 0
+        self.received = self.unfiltered = self.latest_only = 0
         self.ages, self.durations, self.align = [], [], []
 
 
