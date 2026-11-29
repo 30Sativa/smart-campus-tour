@@ -1312,7 +1312,7 @@ hold at most one Tour. The database does not enforce agreement between these
 two assignment fields, readiness, or safe release.
 `Robot.NeedsInspection` and `IsDispatchEnabled` are persisted dispatch inputs.
 Filtered unique indexes limit each Tour to one current robot holder, one
-accepted branch request, and each invitation to one open browser session while
+accepted (legacy, ADR-0065) branch request, and each invitation to one open browser session while
 allowing multiple other request/session records. EF initially inferred
 singular Tour-to-BranchRequest and Invitation-to-BrowserSession navigations
 from the filtered indexes; both mappings are corrected to one-to-many.
@@ -1720,8 +1720,8 @@ BranchRequests/VariantBranchStopId constraints describe stored legacy data, not 
 V1 next-POI selection uses ADR-0065 ballots and Operator locks; the branch cutoff question is closed.
 
 Unique keys protect one invitation per roster row, one open session per
-invitation, one accepted branch per Tour and one pending request per
-Tour/requester/branch point. HMAC-SHA256 access-code hashes are globally unique,
+invitation and, on the legacy branch tables (no V1 runtime, ADR-0065), one accepted branch per Tour and one
+pending request per Tour/requester/branch point. HMAC-SHA256 access-code hashes are globally unique,
 with the key outside SQL; code lookup still verifies the Tour. Expired sessions
 must be closed transactionally before replacement. Every roster-changing path,
 including approval and single-email correction, must lock the parent Tour with
