@@ -124,8 +124,8 @@ class SonarMemoryNode(Node):
         # sonars gone (bridge or serial link down): collision_monitor still gets this node's cloud,
         # so the warning has to come from here
         self.silent_timeout = float(p('silent_timeout', 1.5).value)
-        start = self.get_clock().now().nanoseconds * 1e-9
-        self.last_range = {topic: start for topic in topics}
+        self.range_topics = topics
+        self.last_range = {}      # set on the first check: under use_sim_time the clock is 0 until /clock
         self.silent_warned = -1e9
         self.create_timer(1.0, self._watch_sonars)
         self._publish_footprint()
@@ -197,6 +197,10 @@ class SonarMemoryNode(Node):
 
     def _watch_sonars(self):
         now = self.get_clock().now().nanoseconds * 1e-9
+        if now <= 0.0:
+            return
+        for topic in self.range_topics:
+            self.last_range.setdefault(topic, now)
         silent = silent_topics(self.last_range, now, self.silent_timeout)
         if silent and now - self.silent_warned >= 10.0:
             self.silent_warned = now
