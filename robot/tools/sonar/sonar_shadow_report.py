@@ -32,18 +32,23 @@ def pair_commands(ctrl, guard, max_gap=0.05):
     """ctrl, guard: [(t, (v, w))] in time order -> [(t, (v,w) in, (v,w) out)] (pure, tested).
 
     collision_monitor answers each controller command within milliseconds, and the
-    controller sends one every 50-100 ms, so the command nearest in time is the one an
-    output came from. The recorder may store the output a little BEFORE its command (two
-    topics, two DDS paths): pairing with the latest command before the output then puts the
-    new output against the old command, and every change of command (start, stop, the end of
-    a goal) shows up as a one-command "slow-down" that never happened (replays 29/11/2026).
-    Outputs with no command within max_gap are left out."""
-    pairs, i = [], 0
+    controller sends one every 50-100 ms. The recorder may store the output a little BEFORE
+    its command (two topics, two DDS paths), and at the end of a goal two commands can come
+    in the same millisecond (the last one and the zero). Pairing with the latest command
+    before the output then puts the new output against the old command, and every change of
+    command (start, stop, the end of a goal) shows up as a one-command "slow-down" that never
+    happened (replays 29/11/2026). So each output is paired with the command within max_gap
+    it fits best: one it passes unchanged if there is one. A real slow-down differs from all
+    of them (the command barely changes in 100 ms). Outputs with no command within max_gap
+    are left out."""
+    pairs, lo = [], 0
     for t, cout in guard:
-        while i + 1 < len(ctrl) and abs(ctrl[i + 1][0] - t) <= abs(ctrl[i][0] - t):
-            i += 1
-        if ctrl and abs(ctrl[i][0] - t) <= max_gap:
-            pairs.append((t, ctrl[i][1], cout))
+        while lo < len(ctrl) and ctrl[lo][0] < t - max_gap:
+            lo += 1
+        near = [c for tc, c in ctrl[lo:lo + 8] if abs(tc - t) <= max_gap]
+        if near:
+            fit = max(near, key=lambda c: 2.0 if (s := scale_of(c, cout)) is None else min(s, 1.0))
+            pairs.append((t, fit, cout))
     return pairs
 
 

@@ -80,6 +80,10 @@ def test_outputs_pair_with_the_command_nearest_in_time():
     pairs = pair_commands(ctrl, guard)
     assert [p[1] for p in pairs] == [(0.2, 0.0), (0.2, 0.0), (0.0, 0.0)]
     assert episodes(pairs) == []
+    # the end of a goal: the last command and the zero in the same millisecond, one output (zero)
+    pairs = pair_commands([(0.0, (0.0, -0.24)), (0.1001, (0.0, -0.25)), (0.1004, (0.0, 0.0))],
+                          [(0.0001, (0.0, -0.24)), (0.1, (0.0, 0.0))])
+    assert episodes(pairs) == []
     # a real slow-down still shows, and an output far from any command is left out
     pairs = pair_commands(ctrl, [(0.101, (0.1, 0.0)), (0.5, (0.0, 0.0))])
     assert len(pairs) == 1 and len(episodes(pairs)) == 1
