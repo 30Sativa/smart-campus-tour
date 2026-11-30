@@ -2099,6 +2099,7 @@ public sealed class SchemaV11Tests
             services.AddScoped<IPoiVerificationRepository>(provider => provider.GetRequiredService<EfVersionedMapPoiRepository>());
             services.AddScoped<IPoiManagementTransaction, EfPoiManagementTransaction>();
             services.AddScoped<IRouteRevisionRepository, EfRouteRevisionRepository>();
+            services.AddScoped<IPhysicalRobotRepository, EfPhysicalRobotRepository>();
             services.AddScoped<IRouteManagementTransaction, EfRouteManagementTransaction>();
             services.AddScoped<IRouteManagementRepository, EfRouteManagementRepository>();
             services.AddScoped<ITourManagementRepository, EfTourManagementRepository>();

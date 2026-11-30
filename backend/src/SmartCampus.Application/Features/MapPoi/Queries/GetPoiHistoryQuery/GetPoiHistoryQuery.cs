@@ -10,7 +10,7 @@ public sealed class GetPoiHistoryQueryHandler(IPoiProposalRepository proposalRep
 {
     public async Task<PoiHistoryView> Handle(GetPoiHistoryQuery query, CancellationToken ct)
     {
-        if (await proposalRepository.FindProposalAsync(query.Id, ct) is null) throw new NotFoundException("POI proposal", query.Id);
+        var proposal = await proposalRepository.FindProposalAsync(query.Id, ct) ?? throw new NotFoundException("POI proposal", query.Id);
         var revisions = await proposalRepository.ListRevisionsAsync(query.Id, ct);
         // History needs one bulk check read; revisions are projected in memory to keep query count bounded.
         var checks = await verificationRepository.ListVerificationRecordsAsync([query.Id], ct);
@@ -22,9 +22,11 @@ public sealed class GetPoiHistoryQueryHandler(IPoiProposalRepository proposalRep
             .ToDictionary(group => group.Key, group => group
                 .OrderByDescending(check => check.ProposalRevision.RevisionNumber)
                 .ThenByDescending(check => check.CheckedAt).ThenByDescending(check => check.Id).First());
+        var checkedRevisions = checks.Select(check => check.ProposalRevisionId).ToHashSet();
         var revisionViews = revisions.Select(revision =>
             PoiProposalReadModelLoader.ToRevisionView(revision, revision.PoiProposalSubmission,
-                effectiveByFingerprint.GetValueOrDefault(Convert.ToHexString(revision.NavigationFingerprint)))).ToArray();
+                effectiveByFingerprint.GetValueOrDefault(Convert.ToHexString(revision.NavigationFingerprint)),
+                checkedRevisions.Contains(revision.Id), revision.RevisionNumber == proposal.CurrentRevision)).ToArray();
         return new(query.Id, revisionViews, checks.Select(MapPoiReadModelMapper.ToVerificationView).ToArray());
     }
 }

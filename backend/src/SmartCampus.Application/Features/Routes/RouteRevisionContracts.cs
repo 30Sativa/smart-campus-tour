@@ -84,7 +84,10 @@ public sealed record RouteRevisionView(Guid RouteId, Guid RevisionId, int Revisi
     IReadOnlyList<RouteSharedResultRevisionView>? SharedResultRevisions = null,
     IReadOnlyList<RouteScheduledTourView>? ScheduledTours = null,
     // ADR-0065: a voting route; VerificationStatus may then be LEGS_INCOMPLETE. LegCoverage is null on a fixed route.
-    bool ViewerChoosesNextStop = false, RouteLegCoverageView? LegCoverage = null);
+    bool ViewerChoosesNextStop = false, RouteLegCoverageView? LegCoverage = null,
+    // Only GET /api/routes fills it: whether any active robot is ready for this revision on its map, by the rule Tour
+    // create applies (TourTarget.RobotBlockReason, ADR-0066). Null on every other view of a revision.
+    bool? HasReadyRobot = null);
 public sealed record RouteAvailabilityRequest(Guid RequestId, string ExpectedRowVersion);
 /// <summary>A SCHEDULED or READY Tour on the route; the close of registration lets Staff screens label a quick Tour right.</summary>
 public sealed record RouteScheduledTourView(Guid Id, string Name, DateTimeOffset ScheduledStartAt, string State,
