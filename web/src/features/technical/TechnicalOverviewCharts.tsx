@@ -3,9 +3,9 @@ import { Link } from 'react-router'
 import { ChevronRight, CircleAlert, CircleCheck, TriangleAlert } from 'lucide-react'
 import { panelClass } from '../../components/ui/ConsolePrimitives'
 import { dotClass, type StatusTone } from '../../components/ui/status-tone'
-import type { TechnicalActionItem, TechnicalKpiSummary, TechnicalRobotSummary } from './api/diagnostics-api'
+import type { TechnicalActionItem, TechnicalKpiSummary } from './api/diagnostics-api'
 import type { PhysicalRobotOption } from './api/technical'
-import { connectionStatusView, reading, sourceState, sourceStateView } from './diagnostics-status'
+import { connectionStatusView } from './diagnostics-status'
 import { actionItemDescription, readinessView } from './robot-readiness'
 import { technicalInternalLink } from './technical-nav'
 
@@ -144,76 +144,6 @@ export function WorkQueueChart({ kpis }: { kpis: TechnicalKpiSummary }) {
           </li>
         ))}
       </ul>
-    </OverviewCard>
-  )
-}
-
-const LOW_BATTERY = 20
-const HIGH_CPU = 85
-/** Only a current report raises a flag: an old low battery or an old high load is not news about now. */
-const lowBattery = (robot: TechnicalRobotSummary) => robot.syncFresh && robot.batteryPercent !== null && robot.batteryPercent < LOW_BATTERY
-const highCpu = (robot: TechnicalRobotSummary) => robot.diagnosticsFresh && robot.hasDiagnostics && robot.cpuPercent !== null && robot.cpuPercent > HIGH_CPU
-
-/**
- * One ratio against 100%: a bar, its figure, and a word when it needs a look. A reading that is not current says
- * so instead; only battery keeps its last figure (grey, marked old), as in the table, so an old CPU load never reads as now.
- */
-function Meter({ name, percent, state, alert, detail, staleFigure = false }: { name: string; percent: number | null; state: 'LIVE' | 'STALE' | 'UNAVAILABLE'; alert?: string; detail?: string; staleFigure?: boolean }) {
-  if (state === 'UNAVAILABLE' || percent === null || (state === 'STALE' && !staleFigure)) {
-    const text = state === 'LIVE' ? reading(null, '%') : sourceStateView[state].label
-    return <div className="text-xs text-[#64748b]"><span className="text-[#475569]">{name}</span> · {text}</div>
-  }
-  const stale = state === 'STALE'
-  const value = Math.max(0, Math.min(100, percent))
-  const fill = stale ? dotClass.muted : alert ? dotClass.warn : BAR
-  return (
-    <div title={`${name}: ${value.toFixed(0)}%${stale ? ' (dữ liệu cũ)' : ''}`}>
-      <div className="flex items-baseline justify-between gap-2 text-xs">
-        <span className="truncate text-[#475569]">{name}{detail && <span className="text-[#64748b]"> · {detail}</span>}</span>
-        <span className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
-          {alert && !stale && <span className="font-semibold text-[#8a5a06]">{alert}</span>}
-          {stale && <span className="text-[#64748b]">cũ</span>}
-          <b className={`text-[13px] font-semibold tabular-nums ${stale ? 'text-[#64748b]' : 'text-[#0f172a]'}`}>{value.toFixed(0)}%</b>
-        </span>
-      </div>
-      <div aria-hidden="true" className={`mt-1 h-2 overflow-hidden rounded-full ${TRACK}`}>
-        <span className={`block h-full rounded-full ${fill}`} style={{ width: `${value}%` }} />
-      </div>
-    </div>
-  )
-}
-
-/** Battery and Mini PC CPU per robot, each against 100%. Only a current report is drawn in colour or raises a flag. */
-export function RobotResourceChart({ robots }: { robots: TechnicalRobotSummary[] }) {
-  const flagged = robots.filter(robot => lowBattery(robot) || highCpu(robot)).length
-  const title = robots.length === 0 ? 'Chưa có số liệu pin và CPU' : flagged === 0 ? 'Không robot nào pin yếu hay CPU tải cao' : `${flagged} robot pin yếu hoặc CPU tải cao`
-  return (
-    <OverviewCard label="Pin và CPU Mini PC" title={title} note={`Pin dưới ${LOW_BATTERY}% hoặc CPU trên ${HIGH_CPU}% được đánh dấu`}>
-      {robots.length === 0 ? (
-        <p className="px-4 py-6 text-[13px] text-[#64748b]">Chưa có robot đang sử dụng.</p>
-      ) : (
-        <ul className="divide-y divide-[#eef1f4] px-4 pt-1 pb-2">
-          {robots.map(robot => {
-            const sync = sourceState(robot.lastSeenAt !== null, robot.syncFresh)
-            const diagnostics = sourceState(robot.hasDiagnostics, robot.diagnosticsFresh)
-            const battery = robot.batteryPercent
-            const cpu = robot.cpuPercent
-            return (
-              <li key={robot.id} aria-label={`Robot ${robot.robotCode}`} className="py-3">
-                <p className="flex min-w-0 items-baseline gap-2">
-                  <span className="truncate text-[13px] font-semibold text-[#0f172a]">{robot.displayName ?? robot.robotCode}</span>
-                  {robot.displayName && <span className="shrink-0 font-mono text-[11px] text-[#64748b]">{robot.robotCode}</span>}
-                </p>
-                <div className="mt-1.5 grid grid-cols-2 gap-4">
-                  <Meter name="Pin" percent={battery} state={sync} staleFigure alert={lowBattery(robot) ? 'Pin yếu' : undefined} />
-                  <Meter name="CPU" percent={cpu} state={diagnostics} alert={highCpu(robot) ? 'Tải cao' : undefined}
-                    detail={robot.cpuTemperatureCelsius !== null && diagnostics === 'LIVE' ? reading(robot.cpuTemperatureCelsius, ' °C') : undefined} />
-                </div>
-              </li>
-            )
-          })}
-        </ul>
-      )}
     </OverviewCard>
   )
 }

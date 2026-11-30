@@ -2,18 +2,17 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { Bot, ChevronRight, ListChecks, LoaderCircle, MapPinCheck, RefreshCw, Wifi } from 'lucide-react'
 import { PageHeader, StatStrip, StatTile, panelClass } from '../../components/ui/ConsolePrimitives'
-import { FleetBreakdown, HealthSummary, OverviewCard, RobotResourceChart, WorkQueueChart } from '../../features/technical/TechnicalOverviewCharts'
+import { FleetBreakdown, HealthSummary, OverviewCard, WorkQueueChart } from '../../features/technical/TechnicalOverviewCharts'
+import { RobotOverviewGrid } from '../../features/technical/RobotOverviewGrid'
 import { dotClass, type StatusTone } from '../../components/ui/status-tone'
-import { buttonClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
+import { buttonClass } from '../../components/ui/ui-classes'
 import { Note, TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
 import { EmptyState } from '../../components/ui/EmptyState'
-import type { TechnicalActionItem, TechnicalKpiSummary, TechnicalRobotSummary } from '../../features/technical/api/diagnostics-api'
-import { connectionStatusView, reading, sensorStatusView, sourceState, sourceStateView } from '../../features/technical/diagnostics-status'
-import { errorText, setupText, wrongMapText } from '../../features/technical/technical-format'
+import type { TechnicalActionItem, TechnicalKpiSummary } from '../../features/technical/api/diagnostics-api'
+import { errorText } from '../../features/technical/technical-format'
 import { formatDateTime } from '../../components/ui/date-time'
 import { useMapLabelByKey, useMapShortLabel, usePhysicalRobots, useTechnicalDashboard } from '../../features/technical/technical-hooks'
-import { actionItemDescription, readyButNotDriving } from '../../features/technical/robot-readiness'
-import { ReadinessBadge } from '../../features/technical/ReadinessBadge'
+import { actionItemDescription } from '../../features/technical/robot-readiness'
 import type { PhysicalRobotOption } from '../../features/technical/api/technical'
 import { technicalInternalLink } from '../../features/technical/technical-nav'
 
@@ -59,41 +58,6 @@ function ActionItemRow({ item, description }: { item: TechnicalActionItem; descr
   )
 }
 
-/**
- * The Mini PC cell: numbers appear only when the backend says the report is fresh. A stale or missing
- * report shows its state instead, so last-known CPU never reads as the current load.
- */
-function MiniPcCell({ robot }: { robot: TechnicalRobotSummary }) {
-  const state = sourceState(robot.hasDiagnostics, robot.diagnosticsFresh)
-  if (state !== 'LIVE') return <ToneBadge tone={sourceStateView[state].tone}>{sourceStateView[state].label}</ToneBadge>
-  return (
-    <div className="space-y-0.5 text-[12.5px] text-[#334155]">
-      <p>CPU {reading(robot.cpuPercent, '%')} · {reading(robot.cpuTemperatureCelsius, ' °C')}</p>
-      <p className="text-[11.5px] text-[#64748b]">LiDAR: {sensorStatusView(robot.lidarStatus).label} · IMU: {sensorStatusView(robot.imuStatus).label}</p>
-    </div>
-  )
-}
-
-function BatteryCell({ robot }: { robot: TechnicalRobotSummary }) {
-  const state = sourceState(robot.lastSeenAt !== null, robot.syncFresh)
-  if (state === 'UNAVAILABLE' || robot.batteryPercent === null) return <span className="text-[#64748b]">-</span>
-  return <span className={state === 'STALE' ? 'text-[#64748b]' : 'text-[#0f172a]'}>{robot.batteryPercent.toFixed(0)}%{state === 'STALE' && <span className="ml-1 text-[11px]">(cũ)</span>}</span>
-}
-
-
-/** `readiness` is the robot's server readiness from the robot list, which says what is wrong with its map in words. */
-function MapFacts({ robot, readiness }: { robot: TechnicalRobotSummary; readiness: PhysicalRobotOption['readiness'] | undefined }) {
-  const labelOf = useMapLabelByKey()
-  const label = labelOf(robot.assignedMapKey)
-  return <>
-    {!robot.assignedMapKey ? <span className="text-[12.5px] text-[#334155]">Chưa gán bản đồ</span>
-      : label ? <><span className="text-[12.5px] text-[#334155]" title={`MapKey ${robot.assignedMapKey}`}>{label}</span><p className="font-mono text-[11px] text-[#94a3b8]">{robot.assignedMapKey}</p></>
-        : <span className="font-mono text-[12.5px] text-[#334155]">{robot.assignedMapKey}</span>}
-    {robot.contextMismatch && <p className="mt-0.5 text-[11.5px] text-amber-800">{readiness?.reason ?? 'Khác bản đồ kiểm tra triển khai gần nhất'}</p>}
-    {robot.needsInspection && <p className="mt-0.5"><ToneBadge tone="warn">Chờ kiểm tra tại chỗ</ToneBadge></p>}
-  </>
-}
-
 function actionTitle(items: TechnicalActionItem[]) {
   if (items.length === 0) return 'Không có việc nào đang chờ'
   const danger = items.filter(item => item.severity === 'DANGER').length
@@ -106,9 +70,10 @@ export default function TechnicalDashboardPage() {
   const data = dashboard.data
   const kpis = data?.kpis
   const actionItems = data ? [...data.actionItems].sort((a, b) => rankOf(a) - rankOf(b)) : []
-  // Read always: every robot row carries its readiness chip (2.2), and map mismatches take their reason from it.
+  // Read always: every robot card carries its readiness chip (2.2), and map mismatches take their reason from it.
   const robots = usePhysicalRobots()
   const mapLabelOf = useMapShortLabel()
+  const mapLabelByKey = useMapLabelByKey()
 
   return (
     <TechnicalPage>
@@ -137,51 +102,26 @@ export default function TechnicalDashboardPage() {
         <div className="space-y-4">
           {dashboard.isError && <div role="alert"><Note tone="warn">Không cập nhật được số liệu mới. Các số bên dưới là lần tải thành công gần nhất lúc <strong>{formatDateTime(data.collectedAt)}</strong>, không phải trạng thái hiện tại.</Note></div>}
 
-          {/* The page reads like an F: what is wrong, the four figures, the work to do, then the charts and the per-robot detail. */}
+          {/* What is wrong, the four figures, then each robot with the work beside it. */}
           {!dashboard.isError && <HealthSummary items={actionItems} kpis={kpis} robots={robots.data} />}
 
           <OverviewStats kpis={kpis} actionItems={actionItems} robots={robots.data} />
 
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <OverviewCard label="Việc cần xử lý" title={actionTitle(actionItems)}
-              note={actionItems.length > 0 ? 'Việc nghiêm trọng xếp trước' : undefined}>
-              {actionItems.length === 0
-                ? <EmptyState variant="empty" title="Chưa có việc kỹ thuật cần xử lý" className="flex-1" />
-                : <ul className="mt-1.5 divide-y divide-[#eef1f4] pb-1.5">{actionItems.map((item, index) => <ActionItemRow key={`${item.type}-${item.targetId ?? index}`} item={item} description={actionItemDescription(item, robots.data)} />)}</ul>}
-            </OverviewCard>
-            <FleetBreakdown kpis={kpis} robots={robots.data} />
+          {/* Robots first, as the page is about them; the rail beside them holds the work to do, the queues and the fleet split. */}
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
+            <RobotOverviewGrid robots={data.robots} physical={robots.data} mapLabelOf={mapLabelByKey} readinessMapTextOf={mapLabelOf}
+              empty={<EmptyState variant="empty" title="Chưa có robot đang sử dụng" action={<Link to="/technical/robots" className={buttonClass('secondary', 'sm')}>Đăng ký robot</Link>} />} />
+            <div className="space-y-4">
+              <OverviewCard label="Việc cần xử lý" title={actionTitle(actionItems)}
+                note={actionItems.length > 0 ? 'Việc nghiêm trọng xếp trước' : undefined}>
+                {actionItems.length === 0
+                  ? <EmptyState variant="empty" title="Chưa có việc kỹ thuật cần xử lý" className="flex-1" />
+                  : <ul className="mt-1.5 divide-y divide-[#eef1f4] pb-1.5">{actionItems.map((item, index) => <ActionItemRow key={`${item.type}-${item.targetId ?? index}`} item={item} description={actionItemDescription(item, robots.data)} />)}</ul>}
+              </OverviewCard>
+              <WorkQueueChart kpis={kpis} />
+              <FleetBreakdown kpis={kpis} robots={robots.data} />
+            </div>
           </div>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <RobotResourceChart robots={data.robots} />
-            <WorkQueueChart kpis={kpis} />
-          </div>
-
-          <OverviewCard label="Robot và Mini PC" title={data.robots.length === 0 ? 'Chưa có robot để giám sát' : `Chi tiết ${data.robots.length} robot đang sử dụng`}>
-            {data.robots.length === 0 ? <EmptyState variant="empty" title="Chưa có robot đang sử dụng" action={<Link to="/technical/robots" className={buttonClass('secondary', 'sm')}>Đăng ký robot</Link>} /> : (
-              <div className="mt-3 overflow-x-auto">
-                {/* Battery sits under the connection and the map under the robot, so the table fits a narrow screen without scrolling. */}
-                <table className="w-full text-left">
-                <thead className="border-y border-[#eef1f4]"><tr><th className={thClass}>Robot và bản đồ</th><th className={thClass}>Kết nối và pin</th><th className={thClass}>Mini PC</th><th aria-label="Thao tác" className={thClass} /></tr></thead>
-                <tbody className="divide-y divide-[#eef1f4]">
-                  {data.robots.map(robot => {
-                    const connection = connectionStatusView(robot.connectionStatus)
-                    const readiness = robots.data?.find(physical => physical.id === robot.id)?.readiness
-                    return (
-                      <tr key={robot.id} className={rowClass}>
-                        <td className={tdClass}><p className="font-semibold text-[#0f172a]">{robot.displayName ?? robot.robotCode}</p><p className="font-mono text-[11.5px] text-[#64748b]">{robot.robotCode}</p>
-                          <div className="mt-1"><MapFacts robot={robot} readiness={readiness} /></div></td>
-                        <td className={tdClass}><span className="flex flex-wrap items-center gap-1.5"><ToneBadge tone={connection.tone}>{connection.label}</ToneBadge>{readiness && <ReadinessBadge readiness={readiness} mapText={mapLabelOf(readiness.mapVersionId)} />}</span>{readyButNotDriving(readiness, robot) && <p className="mt-0.5 max-w-xs text-[11.5px] text-amber-800">{setupText.readyNotDriving}</p>}{robot.connectionStatus === 'WRONG_MAP' && robot.lastRejectedReport && <p className="mt-0.5 max-w-xs text-[11.5px] text-amber-800">{wrongMapText(robot.lastRejectedReport, robot.assignedMapKey)}</p>}{robot.lastSeenAt && <p className="mt-0.5 text-[11.5px] text-[#64748b]">Lần nhận cuối: {formatDateTime(robot.lastSeenAt)}</p>}
-                          <p className="mt-0.5 text-[12.5px]">Pin <BatteryCell robot={robot} /></p></td>
-                        <td className={tdClass}><MiniPcCell robot={robot} /></td>
-                        <td className={`${tdClass} text-right`}><Link to={`/technical/monitoring?robot=${encodeURIComponent(robot.robotCode)}`} aria-label={`Giám sát ${robot.robotCode}`} className={quietLinkClass}>Giám sát<ChevronRight size={14} aria-hidden="true" /></Link></td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table></div>
-            )}
-          </OverviewCard>
 
           <p className="px-1 text-xs text-[#64748b]">
             Số liệu lấy từ máy chủ lúc {formatDateTime(data.collectedAt)}, {autoRefresh ? 'tự làm mới mỗi 15 giây' : 'tự làm mới đang tắt'}. Máy chủ chưa lưu lịch sử nên trang chỉ cho thấy hiện trạng, không có xu hướng.

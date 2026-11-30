@@ -1,8 +1,8 @@
 import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { MemoryRouter } from 'react-router'
-import { FleetBreakdown, HealthSummary, RobotResourceChart, WorkQueueChart } from './TechnicalOverviewCharts'
-import type { TechnicalActionItem, TechnicalKpiSummary, TechnicalRobotSummary } from './api/diagnostics-api'
+import { FleetBreakdown, HealthSummary, WorkQueueChart } from './TechnicalOverviewCharts'
+import type { TechnicalActionItem, TechnicalKpiSummary } from './api/diagnostics-api'
 import type { PhysicalRobotOption, RobotReadinessState } from './api/technical'
 
 const kpis = (overrides: Partial<TechnicalKpiSummary> = {}): TechnicalKpiSummary => ({
@@ -13,14 +13,6 @@ const kpis = (overrides: Partial<TechnicalKpiSummary> = {}): TechnicalKpiSummary
 const physical = (id: string, state: RobotReadinessState) => ({
   id, readiness: { state, reasonCode: null, reason: null, mapVersionId: null, mapLabel: null, deploymentCheckedAt: null },
 }) as unknown as PhysicalRobotOption
-
-const robot = (overrides: Partial<TechnicalRobotSummary>): TechnicalRobotSummary => ({
-  id: 'r', robotCode: 'amr-01', displayName: null, connectionStatus: 'CONNECTED', syncFresh: true, lastSeenAt: '2026-11-05T08:00:00Z',
-  batteryPercent: 82, assignedMapKey: null, assignedFrameId: null, latestDeployedMapKey: null, latestDeployedFrameId: null,
-  latestDeploymentPassed: null, contextMismatch: false, localized: true, motionReady: true, needsInspection: false, currentTourId: null,
-  currentTourName: null, currentTourState: null, rowVersion: 'AAAA', hasDiagnostics: true, diagnosticsFresh: true, cpuPercent: 37,
-  cpuTemperatureCelsius: 61, lidarStatus: 'OK', imuStatus: 'OK', ...overrides,
-} as TechnicalRobotSummary)
 
 const inRouter = (node: React.ReactNode) => render(<MemoryRouter>{node}</MemoryRouter>)
 
@@ -51,31 +43,6 @@ describe('Technical overview charts', () => {
     expect(screen.getByText('Không còn việc trong hàng chờ')).toBeInTheDocument()
   })
 
-  it('draws only current readings, marks stale ones and flags low battery and high CPU in words', () => {
-    inRouter(<RobotResourceChart robots={[
-      robot({ id: 'low', robotCode: 'amr-low', batteryPercent: 12, cpuPercent: 91 }),
-      robot({ id: 'stale', robotCode: 'amr-stale', syncFresh: false, batteryPercent: 10, diagnosticsFresh: false, cpuPercent: 99 }),
-      robot({ id: 'none', robotCode: 'amr-none', lastSeenAt: null, syncFresh: false, batteryPercent: null, hasDiagnostics: false, diagnosticsFresh: false, cpuPercent: null }),
-    ]} />)
-    const low = within(screen.getByRole('listitem', { name: 'Robot amr-low' }))
-    expect(low.getByText('Pin yếu')).toBeInTheDocument()
-    expect(low.getByText('Tải cao')).toBeInTheDocument()
-    expect(low.getByText('61 °C', { exact: false })).toBeInTheDocument()
-
-    // An old report keeps its figure battery keeps its figure marked old with no alarm; an old CPU load is not printed at all.
-    const stale = within(screen.getByRole('listitem', { name: 'Robot amr-stale' }))
-    expect(stale.getByText('cũ')).toBeInTheDocument()
-    expect(stale.getByText('10%')).toBeInTheDocument()
-    expect(stale.getByText(/Dữ liệu cũ/)).toBeInTheDocument()
-    expect(stale.queryByText('99%')).not.toBeInTheDocument()
-    expect(stale.queryByText('Pin yếu')).not.toBeInTheDocument()
-    expect(stale.queryByText('Tải cao')).not.toBeInTheDocument()
-    expect(stale.queryByText(/°C/)).not.toBeInTheDocument()
-
-    const none = within(screen.getByRole('listitem', { name: 'Robot amr-none' }))
-    expect(none.getAllByText(/Chưa có dữ liệu/)).toHaveLength(2)
-  })
-
   it('titles each card with what its figures mean now, not just what it measures', () => {
     const { unmount } = inRouter(<FleetBreakdown kpis={kpis()} robots={[]} />)
     expect(screen.getByRole('heading', { name: '1 trên 3 robot chưa trực tuyến' })).toBeInTheDocument()
@@ -83,17 +50,9 @@ describe('Technical overview charts', () => {
     const all = inRouter(<FleetBreakdown kpis={kpis({ connectedRobots: 3, disconnectedRobots: 0 })} robots={[]} />)
     expect(screen.getByRole('heading', { name: 'Cả 3 robot đang trực tuyến' })).toBeInTheDocument()
     all.unmount()
-    const queue = inRouter(<WorkQueueChart kpis={kpis()} />)
+    inRouter(<WorkQueueChart kpis={kpis()} />)
     expect(screen.getByRole('heading', { name: '7 việc trong hàng chờ' })).toBeInTheDocument()
     expect(screen.getByText('Nhiều nhất: POI chờ kiểm chứng (4)')).toBeInTheDocument()
-    queue.unmount()
-    // Only a current reading is counted: the stale robot's 10% battery and 99% CPU are not news about now.
-    inRouter(<RobotResourceChart robots={[
-      robot({ id: 'low', robotCode: 'amr-low', batteryPercent: 12 }),
-      robot({ id: 'ok', robotCode: 'amr-ok' }),
-      robot({ id: 'stale', robotCode: 'amr-stale', syncFresh: false, batteryPercent: 10, diagnosticsFresh: false, cpuPercent: 99 }),
-    ]} />)
-    expect(screen.getByRole('heading', { name: '1 robot pin yếu hoặc CPU tải cao' })).toBeInTheDocument()
   })
 })
 
