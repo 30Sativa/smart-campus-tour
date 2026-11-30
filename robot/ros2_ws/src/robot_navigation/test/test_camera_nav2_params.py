@@ -93,7 +93,7 @@ def run_probe(params_name, tmp):
         PC = LOCAL_DEPTH + ('pointcloud',)
         assert set(changed) == {KEY, *BT_KEYS, GLOBAL + ('plugins',), PC + ('clearing',), PC + ('topic',),
                                 LOCAL_DEPTH + ('observation_sources',)}, changed
-        assert changed[KEY] == (1.0, 4.0)
+        assert changed[KEY] == (1.0, 6.0) and nav.CAMERA_RPP_TIME_TO_COLLISION == 6.0
         # 1b. the cloud still marks from 0.60 m and no longer clears; the scan clears from 0.65 m (one cell of
         #     margin for Nav2's grid-rounded ray start, so a box that slid under 0.6 m keeps its mark)
         assert rewritten[PC + ('obstacle_min_range',)] == nav.CAMERA_DEPTH_MARK_MIN_RANGE == 0.6

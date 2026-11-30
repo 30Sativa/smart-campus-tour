@@ -73,10 +73,18 @@ def _check_map(context, *args, **kwargs):
 #
 # 1. RPP checks for a collision min(v * T, carrot 0.8 m) ahead; with the V2/V3 T = 1.0 s that is
 #    0.2 m at 0.2 m/s, inside the depth camera's 0.6 m blind zone, so a low obstacle seen only by
-#    the camera is lost before RPP reacts. T = 4.0 s reaches the 0.8 m carrot: the robot stops
-#    ~0.7 m away, where the camera still sees the obstacle.
+#    the camera is lost before RPP reacts. T = 4.0 s reaches the 0.8 m carrot at 0.2 m/s: the robot
+#    stops ~0.7 m away, where the camera still sees the obstacle. But near obstacles cost scaling
+#    slows RPP to its regulated_linear_scaling_min_speed 0.1 m/s, where 4 s checks only 0.4 m: the
+#    robot crept up to a person until the knees the LiDAR sees were 0.4 m off, the shoes 0.32 m
+#    (sim 30/11, person_front; the old runtime, which marked shoes, stopped 0.52 m off). T = 6.0 s
+#    checks 0.6 m there: 0.43 m to the shoes, a person walked behind 0.52 -> 0.63 m, with goal
+#    times, door clearance, low things and moving on unchanged. 8.0 s (the whole carrot at 0.1 m/s)
+#    added nothing and passed an oncoming crowd closer (robot/docs/depth-camera.md section 6.8).
+CAMERA_RPP_TIME_TO_COLLISION = 6.0
 CAMERA_NAV2_REWRITES = {
-    'controller_server.ros__parameters.FollowPath.max_allowed_time_to_collision_up_to_carrot': 4.0,
+    'controller_server.ros__parameters.FollowPath.max_allowed_time_to_collision_up_to_carrot':
+        CAMERA_RPP_TIME_TO_COLLISION,
 }
 # 2. The planner sees what the camera sees (ADR-0068): the local depth layer is copied into the
 #    global costmap, so a low box the LiDAR misses gets a path around it when there is room, and
@@ -241,7 +249,8 @@ def _nav2_params_for_mode(context, nav2_params_file, enable_camera):
         # no line folding: nav2_bringup substitutes $(var ...) in the text before parsing it
         yaml.safe_dump(params, f, sort_keys=False, width=100000)
     return TextSubstitution(text=out), [LogInfo(msg=(
-        '[navigation] camera mode: RPP max_allowed_time_to_collision_up_to_carrot 4.0; depth also in the '
+        f'[navigation] camera mode: RPP max_allowed_time_to_collision_up_to_carrot {CAMERA_RPP_TIME_TO_COLLISION}; '
+        'depth also in the '
         f'global costmap (to {CAMERA_GLOBAL_DEPTH_MAX_RANGE} m), depth marks from {CAMERA_DEPTH_MARK_MIN_RANGE} m and clears '
         f'from {CAMERA_DEPTH_CLEAR_MIN_RANGE} m, '
         'marks what the LiDAR does not see (the planner 0.20 m wider) and clears along the low scan '
