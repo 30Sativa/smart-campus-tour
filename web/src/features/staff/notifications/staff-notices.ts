@@ -37,7 +37,7 @@ export function toStaffNotice(n: StaffNotification): StaffNotice | null {
       return { ...base, tone: 'ok', title: `${route} chạy thử đạt`, detail: `${by(n)} ghi nhận chạy thử toàn tuyến đạt${onRobot(n)}. Có thể tạo Tour trên bản tuyến này.`,
         to: n.targetId ? `/staff/manage/routes/${n.targetId}` : null, toLabel: 'Mở tuyến' }
     case 'ROUTE_TEST_FAILED':
-      return { ...base, tone: 'danger', title: `${route} chạy thử không đạt`, detail: `${by(n)} ghi nhận chạy thử không đạt${onRobot(n)}. Xem lý do trước khi sửa tuyến.`,
+      return { ...base, tone: 'danger', title: `${route} chạy thử không đạt`, detail: `${by(n)} ghi chạy thử không đạt${onRobot(n)}. Xem lý do: lỗi do đường đi thì sửa tuyến; lỗi do robot thì chờ Kỹ thuật chạy lại.`,
         to: n.targetId ? `/staff/manage/routes/${n.targetId}` : null, toLabel: 'Xem kết quả' }
     case 'MAP_DEPLOYMENT_CHECK_RECORDED': {
       const map = n.subject ? `Bản đồ ${n.subject}${n.revisionNumber != null ? ` v${n.revisionNumber}` : ''}` : 'Một bản đồ'

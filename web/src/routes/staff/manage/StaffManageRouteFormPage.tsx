@@ -9,7 +9,7 @@ import { SaveBlockedHint } from '../../../features/technical/TechnicalUi'
 import { AdminPage, Notice } from '../../../features/administration/AdminUi'
 import { celebrate, notify } from '../../../components/ui/toast-store'
 import { technicalApi, type MapVersionItem, type PoiProposal } from '../../../features/technical/api/technical'
-import { staffMapLabels } from '../../../features/administration/map-labels'
+import { MAP_NOT_CHECKED_NOTE, staffMapLabels, staffMapNote } from '../../../features/administration/map-labels'
 import { apiErrorCode, errorText } from '../../../features/technical/technical-format'
 import { narrationStatus, usableForRoute } from '../../../features/technical/poi-labels'
 import { estimatedNarrationSeconds } from '../../../features/technical/narration-estimate'
@@ -38,7 +38,12 @@ const moveButton = 'grid size-8 shrink-0 place-items-center rounded-lg text-[#2d
 const empty: Draft = { name: '', description: '', mapVersionId: '', startX: null, startY: null, startYaw: null, endMode: 'LAST_POI', endX: null, endY: null, endYaw: null, viewerChoosesNextStop: false }
 const STEPS = ['Bản đồ và tên', 'Điểm dừng', 'Điểm bắt đầu và kết thúc', 'Xem lại và lưu'] as const
 const placed = (pose: PickerPose) => pose.x != null && pose.y != null && pose.yaw != null
-const samePose = (a: PickerPose, b: PickerPose) => a.x === b.x && a.y === b.y && a.yaw === b.yaw
+// A pose copied from a POI comes back from the server rounded, so it is still that POI's pose within these bounds.
+const POSE_TOLERANCE_M = 1e-4
+const YAW_TOLERANCE_RAD = 1e-4
+const near = (a: number | null, b: number | null, tolerance: number) => a != null && b != null ? Math.abs(a - b) <= tolerance : a === b
+const samePose = (a: PickerPose, b: PickerPose) =>
+  near(a.x, b.x, POSE_TOLERANCE_M) && near(a.y, b.y, POSE_TOLERANCE_M) && near(a.yaw, b.yaw, YAW_TOLERANCE_RAD)
 // START is still saved as endMode POSE; it only keeps the end pose following the start. A separate end pose is no longer
 // offered (ADR-0065, ROUTE_END_POSE_NOT_START); a revision saved with one stays readable, but a new save chooses again.
 type EndChoice = 'LAST_POI' | 'START'
@@ -128,8 +133,10 @@ export default function StaffManageRouteFormPage() {
   const poiMapIds = new Set(verifiedPois.map(proposal => proposal.revision.mapVersionId))
   // ADR-0060: the server also needs an approved narration for every stop (POI_NARRATION_NOT_APPROVED).
   const usableMapIds = new Set(verifiedPois.filter(usableForRoute).map(proposal => proposal.revision.mapVersionId))
-  const mapBlock = ({ map, canUseForPoiPreparation }: MapVersionItem) => !canUseForPoiPreparation ? 'chưa đạt kiểm tra kỹ thuật'
-    : !poiMapIds.has(map.id) ? 'chưa có POI đạt' : usableMapIds.has(map.id) ? null : 'chưa có POI có thuyết minh đã duyệt'
+  const mapBlock = (item: MapVersionItem) => staffMapNote(item).blocked ? MAP_NOT_CHECKED_NOTE
+    : !poiMapIds.has(item.map.id) ? 'chưa có POI đạt' : usableMapIds.has(item.map.id) ? null : 'chưa có POI có thuyết minh đã duyệt'
+  // A usable map without a ready robot stays selectable (B4/C1): the route can be saved and sent; the run waits for a robot.
+  const mapNote = (item: MapVersionItem) => mapBlock(item) ?? staffMapNote(item).note
   const mapOptions = [...(maps.data ?? [])].sort((a, b) => Number(mapBlock(a) !== null) - Number(mapBlock(b) !== null))
   const mapLabel = staffMapLabels(maps.data ?? [], item => mapBlock(item) === null)
   const chosenMap = maps.data?.find(item => item.map.id === draft.mapVersionId)
@@ -259,12 +266,12 @@ export default function StaffManageRouteFormPage() {
       const submitted = submit && !submitError
       // A save that changed only dwell or narration carries its path's result (ADR-0023 addendum); the toast says which case it is.
       const outcome = saveResultText({ isSubmitted: true, verificationStatus: saved.verificationStatus })
-      if (submitError) notify({ tone: 'error', title: `Đã lưu “${body.name}” nhưng chưa gửi được kiểm chứng`, detail: `${submitError} Bấm Gửi kiểm chứng tuyến ở trang tuyến để gửi lại.` })
-      else if (routeId) notify({ title: submitted ? `Đã lưu và gửi kiểm chứng “${body.name}”` : `Đã lưu “${body.name}”, chưa gửi kiểm chứng`,
-        detail: submitted ? outcome : `${outcome} Bấm Gửi kiểm chứng tuyến ở trang tuyến để dùng bản này.` })
+      if (submitError) notify({ tone: 'error', title: `Đã lưu “${body.name}” nhưng chưa gửi được chạy thử`, detail: `${submitError} Bấm Gửi chạy thử ở trang tuyến để gửi lại.` })
+      else if (routeId) notify({ title: submitted ? `Đã lưu và gửi chạy thử “${body.name}”` : `Đã lưu “${body.name}”, chưa gửi chạy thử`,
+        detail: submitted ? outcome : `${outcome} Bấm Gửi chạy thử ở trang tuyến để dùng bản này.` })
       else celebrate({ title: `Đã tạo tuyến “${body.name}”`, detail: submitted
-        ? `${stops.length} POI trên map đã chọn. Đã gửi kiểm chứng, chờ kỹ thuật chạy thử trước khi dùng cho Tour.`
-        : `${stops.length} POI trên map đã chọn. Tuyến chưa gửi kiểm chứng: gửi để kỹ thuật chạy thử trước khi dùng cho Tour.` })
+        ? `${stops.length} POI trên map đã chọn. Đã gửi chạy thử, chờ Kỹ thuật chạy thử trước khi dùng cho Tour.`
+        : `${stops.length} POI trên map đã chọn. Tuyến chưa gửi chạy thử: gửi để Kỹ thuật chạy thử trước khi dùng cho Tour.` })
       navigate(`/staff/manage/routes/${route.routeId}`, { replace: true, ...AFTER_SAVE })
     } catch (cause) { setError(routeSaveError(cause)) }
     finally { setBusy(false) }
@@ -299,7 +306,7 @@ export default function StaffManageRouteFormPage() {
     <UnsavedChangesGuard when={changed && !busy} />
     <PageHeader eyebrow="Nội dung tham quan" back={{ to: '/staff/manage/routes', label: 'Danh mục tuyến' }} title={routeId ? 'Sửa tuyến' : 'Tạo tuyến'} description="Tuyến gắn với đúng một bản đồ và chỉ gồm các POI đã đạt kiểm chứng, có thuyết minh đã duyệt, trên bản đồ đó." />
     {source.data && <div className="mb-4"><RouteFailBanner route={source.data} /></div>}
-    <div className="mb-4"><Notice>Lưu xong, gửi kiểm chứng để Kỹ thuật chạy thử toàn tuyến. Chỉ tuyến chạy thử đạt mới dùng được để tạo Tour.</Notice></div>
+    <div className="mb-4"><Notice>Lưu xong, gửi chạy thử để Kỹ thuật chạy toàn tuyến. Chỉ tuyến chạy thử đạt mới dùng được để tạo Tour.</Notice></div>
     {scheduledTours.data && scheduledTours.data.length > 0 && <div className="mb-4"><Notice tone="warn">
       <p>{scheduledTours.data.length} Tour đã lên lịch trên tuyến này vẫn chạy bản đã chọn lúc tạo, không tự đổi theo bản bạn sắp lưu. Muốn Tour đi theo bản mới, chờ bản mới chạy thử đạt rồi hủy Tour và tạo lại.</p>
       <RouteScheduledToursList tours={scheduledTours.data} />
@@ -322,7 +329,7 @@ export default function StaffManageRouteFormPage() {
     <form onSubmit={event => void save(event)} className="space-y-4">
       {step === 0 && <section aria-label={STEPS[0]} className={`${panelClass} grid gap-3 p-4 sm:grid-cols-2`}>
         <label className="text-sm">Tên tuyến<input className={`${inputClass} mt-1`} required maxLength={150} value={draft.name} onChange={e => updateDraft({ name: e.target.value })} /></label>
-        <div className="text-sm"><label htmlFor="route-map">Bản đồ</label><select title="" id="route-map" className={`${inputClass} mt-1`} required value={draft.mapVersionId} onChange={e => chooseMap(e.target.value)}><option value="">— Chọn bản đồ —</option>{mapOptions.map(item => <option key={item.map.id} value={item.map.id} disabled={mapBlock(item) !== null}>{mapLabel(item.map, mapBlock(item))}</option>)}</select>{mapNotReady ? <p role="alert" className="mt-1 text-xs text-[#b23e31]">Bản đồ này không còn kiểm tra kỹ thuật đạt nên không lưu được tuyến. Nhờ Kỹ thuật kiểm tra lại hoặc chọn bản đồ khác.</p> : <p className="mt-1 text-xs text-[#64748b]">Chỉ chọn được bản đồ đạt kiểm tra kỹ thuật và đã có POI đạt kiểm chứng, có thuyết minh đã duyệt. Đổi bản đồ sẽ chọn lại điểm dừng và điểm bắt đầu.</p>}</div>
+        <div className="text-sm"><label htmlFor="route-map">Bản đồ</label><select title="" id="route-map" className={`${inputClass} mt-1`} required value={draft.mapVersionId} onChange={e => chooseMap(e.target.value)}><option value="">— Chọn bản đồ —</option>{mapOptions.map(item => <option key={item.map.id} value={item.map.id} disabled={mapBlock(item) !== null}>{mapLabel(item.map, mapNote(item))}</option>)}</select>{mapNotReady ? <p role="alert" className="mt-1 text-xs text-[#b23e31]">Bản đồ này không còn kiểm tra kỹ thuật đạt nên không lưu được tuyến. Nhờ Kỹ thuật kiểm tra lại hoặc chọn bản đồ khác.</p> : <p className="mt-1 text-xs text-[#64748b]">Chỉ chọn được bản đồ đạt kiểm tra kỹ thuật và đã có POI đạt kiểm chứng, có thuyết minh đã duyệt. Đổi bản đồ sẽ chọn lại điểm dừng và điểm bắt đầu.</p>}</div>
         <label className="text-sm sm:col-span-2">Mô tả<textarea className={`${inputClass} mt-1`} rows={2} maxLength={1000} value={draft.description} onChange={e => updateDraft({ description: e.target.value })} /></label>
       </section>}
 
@@ -438,10 +445,10 @@ export default function StaffManageRouteFormPage() {
           </ReviewRow>
         </dl>
         {pathChange && <div id={unchanged ? 'route-unchanged' : undefined} className="mt-3"><Notice tone={keepsResult && keptPass ? 'success' : 'warn'}>
-          {unchanged ? `Chưa thay đổi gì so với bản đang dùng, nên không cần lưu.${source.data?.isSubmitted ? '' : ' Muốn gửi Kỹ thuật chạy thử thì bấm Gửi kiểm chứng tuyến ở trang tuyến.'}`
+          {unchanged ? `Chưa thay đổi gì so với bản đang dùng, nên không cần lưu.${source.data?.isSubmitted ? '' : ' Muốn gửi Kỹ thuật chạy thử thì bấm Gửi chạy thử ở trang tuyến.'}`
             : keepsResult ? `Chỉ ${pathChange.changes.join(', ')}: đường đi không đổi nên bản mới giữ kết quả ${keptResultText}.`
-            : pathChange.pathChanged ? `Bản mới ${pathChange.changes.join(', ')}: đường đi đã đổi nên cần gửi kiểm chứng và chờ Kỹ thuật chạy thử lại trước khi tạo Tour.`
-            : `Bản mới ${pathChange.changes.join(', ')}. Bản đang dùng chưa có kết quả chạy thử, nên vẫn cần gửi kiểm chứng và chạy thử.`}
+            : pathChange.pathChanged ? `Bản mới ${pathChange.changes.join(', ')}: đường đi đã đổi nên cần gửi chạy thử và chờ Kỹ thuật chạy thử lại trước khi tạo Tour.`
+            : `Bản mới ${pathChange.changes.join(', ')}. Bản đang dùng chưa có kết quả chạy thử, nên vẫn cần gửi chạy thử.`}
         </Notice></div>}
         {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
       </section>}
@@ -455,8 +462,8 @@ export default function StaffManageRouteFormPage() {
             the review step would finish as a submit and save before anyone reviewed it. */}
         {last
           ? <>
-            <button key="save" disabled={Boolean(busy) || firstOpen !== -1 || unchanged} aria-describedby={saveHint} type="submit" className={buttonClass('secondary')}>{busy === 'save' ? 'Đang lưu…' : 'Lưu, chưa gửi kiểm chứng'}</button>
-            <button key="submit" type="button" disabled={Boolean(busy) || firstOpen !== -1 || unchanged} aria-describedby={saveHint} onClick={() => void save(null, true)} className={buttonClass('primary')}>{busy === 'submit' ? 'Đang xử lý…' : 'Lưu và gửi kiểm chứng'}</button>
+            <button key="save" disabled={Boolean(busy) || firstOpen !== -1 || unchanged} aria-describedby={saveHint} type="submit" className={buttonClass('secondary')}>{busy === 'save' ? 'Đang lưu…' : 'Lưu, chưa gửi chạy thử'}</button>
+            <button key="submit" type="button" disabled={Boolean(busy) || firstOpen !== -1 || unchanged} aria-describedby={saveHint} onClick={() => void save(null, true)} className={buttonClass('primary')}>{busy === 'submit' ? 'Đang xử lý…' : 'Lưu và gửi chạy thử'}</button>
           </>
           : <button key="next" type="button" disabled={missingHere.length > 0} aria-describedby={missingHere.length ? 'route-step-missing' : undefined} className={buttonClass('primary')} onClick={() => goTo(step + 1)}>Tiếp<ChevronRight size={15} aria-hidden="true" /></button>}
       </div>

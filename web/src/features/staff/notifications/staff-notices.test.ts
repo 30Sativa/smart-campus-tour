@@ -25,7 +25,8 @@ describe('Technical Staff notices for Staff', () => {
     expect(toStaffNotice(row({ action: 'ROUTE_TEST_PASSED', targetId: 'r-1', subject: 'Tuyến A' })))
       .toMatchObject({ tone: 'ok', title: 'Tuyến "Tuyến A" (bản 2) chạy thử đạt', to: '/staff/manage/routes/r-1' })
     expect(toStaffNotice(row({ action: 'ROUTE_TEST_FAILED', targetId: 'r-1', subject: 'Tuyến A', resultCode: 'FAIL' })))
-      .toMatchObject({ tone: 'danger', title: 'Tuyến "Tuyến A" (bản 2) chạy thử không đạt' })
+      .toMatchObject({ tone: 'danger', title: 'Tuyến "Tuyến A" (bản 2) chạy thử không đạt',
+        detail: 'Kỹ thuật A ghi chạy thử không đạt trên robot amr-01. Xem lý do: lỗi do đường đi thì sửa tuyến; lỗi do robot thì chờ Kỹ thuật chạy lại.' })
   })
 
   it('reads a map check by its result', () => {

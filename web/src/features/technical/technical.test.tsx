@@ -8,6 +8,7 @@ import TechnicalMapsPage from '../../routes/technical/TechnicalMapsPage'
 import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
 import { useAuthStore } from '../../stores/auth-store'
 import { useToastStore } from '../../components/ui/toast-store'
+import { buttonClass } from '../../components/ui/ui-classes'
 import type { PhysicalRobotOption, RobotCredentialView, RobotReadiness } from './api/technical'
 
 const map = {
@@ -1546,6 +1547,20 @@ describe('Technical Staff API integration', () => {
     expect(within(rows[0]).queryByText('Đã ngừng sử dụng')).not.toBeInTheDocument()
     expect(rows[1]).toHaveClass('opacity-60')
     expect(within(rows[1]).getByRole('button', { name: 'Xem kết quả Tuyến cũ' })).toBeInTheDocument()
+  })
+
+  // A4: a route Staff stopped using while it waited is not Technical's work; its record button is secondary.
+  it('says a stopped route waiting for a run needs none, with a secondary record button', async () => {
+    routeQueue = [
+      { ...routeFixture, routeId: 'route-old', revisionId: 'rev-old', name: 'Tuyến cũ', isActive: false },
+      { ...routeFixture, isActive: true },
+    ]
+    renderPage(<TechnicalRouteTestsPage />)
+    expect(await screen.findByRole('button', { name: 'Ghi kết quả Tuyến cũ' })).toHaveClass(buttonClass('secondary', 'sm'))
+    expect(screen.getByRole('button', { name: 'Ghi kết quả Tuyến thư viện' })).toHaveClass(buttonClass('primary', 'sm'))
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(within(rows[1]).getByText('Staff đã ngừng dùng tuyến này, không cần chạy thử trừ khi Staff mở lại.')).toBeInTheDocument()
+    expect(within(rows[0]).queryByText(/Staff đã ngừng dùng tuyến này/)).not.toBeInTheDocument()
   })
 
   it('records Không đạt when a box is left unticked, with the reason required', async () => {
