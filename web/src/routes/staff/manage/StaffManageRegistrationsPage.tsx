@@ -16,7 +16,9 @@ import { Waited } from '../../../features/administration/registrations/component
 import { useNow } from '../../../features/staff/use-now'
 
 /** Only a submitted registration of a Tour not yet ended or cancelled still has a decision to make. */
-const awaitsReview = (reg: Pick<ReviewSummary, 'state' | 'tourState'>) => reg.state === 'SUBMITTED' && endedTourLabel(reg.tourState) === null
+// A decision is left on a submitted registration, or on an approved one with rows added since (the same rows the "Chờ duyệt" queue keeps).
+const awaitsReview = (reg: Pick<ReviewSummary, 'state' | 'tourState' | 'pendingRowCount'>) =>
+  (reg.state === 'SUBMITTED' || (reg.state === 'APPROVED' && (reg.pendingRowCount ?? 0) > 0)) && endedTourLabel(reg.tourState) === null
 
 export default function StaffManageRegistrationsPage({ mode }: { mode: 'pending' | 'all' }) {
   const [params, setParams] = useSearchParams()
