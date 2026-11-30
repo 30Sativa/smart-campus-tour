@@ -2,12 +2,13 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { ChevronRight, CircleAlert, CircleCheck, TriangleAlert } from 'lucide-react'
 import { panelClass } from '../../components/ui/ConsolePrimitives'
-import { dotClass, type StatusTone } from '../../components/ui/status-tone'
+import type { StatusTone } from '../../components/ui/status-tone'
 import type { TechnicalActionItem, TechnicalKpiSummary } from './api/diagnostics-api'
 import type { PhysicalRobotOption } from './api/technical'
 import { connectionStatusView } from './diagnostics-status'
 import { actionItemDescription, readinessView } from './robot-readiness'
 import { technicalInternalLink } from './technical-nav'
+import { OVERVIEW_BAR, overviewDotClass, overviewSegmentClass } from './overview-palette'
 
 /**
  * The Technical overview's charts. Every figure is read from the one Dashboard
@@ -15,7 +16,6 @@ import { technicalInternalLink } from './technical-nav'
  * nothing here is a trend, and nothing is estimated.
  */
 
-const BAR = 'bg-[#2d719e]'
 const TRACK = 'bg-[#eef1f4]'
 
 /** Connection states in the order the eye should meet them: working first, then what needs a look. */
@@ -65,7 +65,7 @@ function SegmentedBar({ title, parts, summary }: { title: string; parts: Part[];
       </div>
       <div role="img" aria-label={parts.map(part => `${part.label}: ${part.count}`).join(', ')} className={`mt-2 flex h-7 gap-0.5 overflow-hidden rounded-md ${TRACK}`}>
         {parts.filter(part => part.count > 0).map(part => (
-          <span key={part.key} title={`${part.label}: ${part.count}`} className={`grid min-w-0 place-items-center text-[11.5px] font-bold text-white tabular-nums ${dotClass[part.tone]}`} style={{ flexGrow: part.count, flexBasis: 0 }}>
+          <span key={part.key} title={`${part.label}: ${part.count}`} className={`grid min-w-0 place-items-center text-[11.5px] font-bold tabular-nums ${overviewSegmentClass[part.tone]}`} style={{ flexGrow: part.count, flexBasis: 0 }}>
             {part.count / total >= 0.12 ? part.count : ''}
           </span>
         ))}
@@ -73,7 +73,7 @@ function SegmentedBar({ title, parts, summary }: { title: string; parts: Part[];
       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
         {parts.map(part => (
           <li key={part.key} className="flex items-center gap-1.5 text-xs text-[#475569]">
-            <span aria-hidden="true" className={`size-2 shrink-0 rounded-sm ${dotClass[part.tone]}`} />
+            <span aria-hidden="true" className={`size-2 shrink-0 rounded-sm ${overviewDotClass[part.tone]}`} />
             {part.label}
             <b className={`font-semibold tabular-nums ${part.count > 0 ? 'text-[#0f172a]' : 'text-muted'}`}>{part.count}</b>
           </li>
@@ -91,7 +91,7 @@ export function FleetBreakdown({ kpis, robots }: { kpis: TechnicalKpiSummary; ro
     return { key: state, label: view.label, tone: view.tone, count: robots?.filter(robot => robot.readiness.state === state).length ?? 0 }
   })
   return (
-    <OverviewCard label="Tình trạng robot" title={fleetTitle(kpis)} note={<Link to="/technical/monitoring" className="font-semibold text-[#2d719e] hover:underline">Giám sát</Link>}>
+    <OverviewCard label="Tình trạng robot" title={fleetTitle(kpis)} note={<Link to="/technical/monitoring" className="font-semibold text-[#2d6a93] hover:underline">Giám sát</Link>}>
       <div className="flex flex-1 flex-col gap-5 px-4 pt-3 pb-4">
         <SegmentedBar title="Kết nối" parts={connection} summary={`Tổng ${kpis.totalRobots} robot`} />
         {robots
@@ -137,7 +137,7 @@ export function WorkQueueChart({ kpis }: { kpis: TechnicalKpiSummary }) {
               className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-lg px-2 py-3 transition-colors hover:bg-[#f8fafc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] sm:grid-cols-[11rem_minmax(0,1fr)_2.5rem]">
               <span className="truncate text-[12.5px] text-[#334155] group-hover:text-[#0f172a]">{row.label}</span>
               <span aria-hidden="true" className={`col-span-2 row-start-2 h-2.5 overflow-hidden rounded-full sm:col-span-1 sm:row-start-auto ${TRACK}`}>
-                {row.count > 0 && <span className={`block h-full rounded-full ${BAR}`} style={{ width: `${(row.count / max) * 100}%` }} />}
+                {row.count > 0 && <span className={`block h-full rounded-full ${OVERVIEW_BAR}`} style={{ width: `${(row.count / max) * 100}%` }} />}
               </span>
               <b className={`col-start-2 row-start-1 text-right text-[13px] font-semibold tabular-nums sm:col-start-auto sm:row-start-auto ${row.count > 0 ? 'text-[#0f172a]' : 'text-muted'}`}>{row.count}</b>
             </Link>
@@ -149,9 +149,9 @@ export function WorkQueueChart({ kpis }: { kpis: TechnicalKpiSummary }) {
 }
 
 const SUMMARY_TONE = {
-  danger: { box: 'border-[#f3c9c4] bg-[#fdf3f2]', icon: 'text-[#b23e31]', Icon: CircleAlert },
-  warn: { box: 'border-[#f1dcae] bg-[#fdf8ec]', icon: 'text-[#a16207]', Icon: TriangleAlert },
-  ok: { box: 'border-[#cfe7dc] bg-[#f3faf6]', icon: 'text-[#2f8f6b]', Icon: CircleCheck },
+  danger: { box: 'border-[#e7c9c3] bg-[#f7ece9]', icon: 'text-[#a85a4f]', Icon: CircleAlert },
+  warn: { box: 'border-[#e6d5b3] bg-[#f7f1e5]', icon: 'text-[#a07a35]', Icon: TriangleAlert },
+  ok: { box: 'border-[#c4d8e6] bg-[#eef4f8]', icon: 'text-[#2d6a93]', Icon: CircleCheck },
 } as const
 
 /**

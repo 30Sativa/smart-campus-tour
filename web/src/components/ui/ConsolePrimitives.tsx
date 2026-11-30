@@ -248,12 +248,15 @@ const STAT_TONE = { info: 'text-[#2563eb]', danger: 'text-[#b23e31]', warn: 'tex
  * card per number: the eye reads across one row, and the page keeps its cards
  * for content. `tone` only colours the figure when it asks for work (>0).
  */
-export function StatTile({ to, onClick, pressed, icon: Icon, label, value, hint, tone }: { to?: string; onClick?: () => void; pressed?: boolean; icon: LucideIcon; label: string; value: ReactNode; hint?: string; tone?: keyof typeof STAT_TONE }) {
+export function StatTile({ to, onClick, pressed, icon: Icon, label, value, hint, tone, toneClassName }: { to?: string; onClick?: () => void; pressed?: boolean; icon: LucideIcon; label: string; value: ReactNode; hint?: string; tone?: keyof typeof STAT_TONE
+  /** The text colour of an active tone, for a page with a palette of its own; the shared one otherwise. */
+  toneClassName?: string }) {
   const active = tone && typeof value === 'number' && value > 0
+  const toneText = tone ? toneClassName ?? STAT_TONE[tone] : ''
   const body = (
     <>
-      <span className={`flex items-center gap-1.5 text-[11.5px] ${active ? STAT_TONE[tone] : 'text-[#64748b]'}`}><Icon size={13} aria-hidden="true" />{label}</span>
-      <span className={`block text-xl leading-tight font-bold tracking-[-0.01em] tabular-nums transition-colors duration-300 ${active ? STAT_TONE[tone] : 'text-[#0f172a]'}`}>{value}</span>
+      <span className={`flex items-center gap-1.5 text-[11.5px] ${active ? toneText : 'text-[#64748b]'}`}><Icon size={13} aria-hidden="true" />{label}</span>
+      <span className={`block text-xl leading-tight font-bold tracking-[-0.01em] tabular-nums transition-colors duration-300 ${active ? toneText : 'text-[#0f172a]'}`}>{value}</span>
       {hint && <span className="block truncate text-[11.5px] text-muted">{hint}</span>}
     </>
   )

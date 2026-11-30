@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { ChevronRight } from 'lucide-react'
-import { dotClass } from '../../components/ui/status-tone'
 import { formatDateTime } from '../../components/ui/date-time'
 import type { TechnicalRobotSummary } from './api/diagnostics-api'
 import type { PhysicalRobotOption } from './api/technical'
@@ -11,6 +10,7 @@ import { ReadinessBadge } from './ReadinessBadge'
 import { setupText, wrongMapText } from './technical-format'
 import { ToneBadge } from './TechnicalUi'
 import { OverviewCard } from './TechnicalOverviewCharts'
+import { OVERVIEW_BAR, overviewBorderClass, overviewDotClass, overviewLinkClass, overviewTextClass } from './overview-palette'
 
 /**
  * The robots of the Technical overview, one card each: connection and readiness, the map, battery and Mini PC load.
@@ -25,7 +25,6 @@ const lowBattery = (robot: TechnicalRobotSummary) => robot.syncFresh && robot.ba
 const highCpu = (robot: TechnicalRobotSummary) => robot.diagnosticsFresh && robot.hasDiagnostics && robot.cpuPercent !== null && robot.cpuPercent > HIGH_CPU
 
 type Attention = 'danger' | 'warn' | null
-const BORDER: Record<'danger' | 'warn' | 'none', string> = { danger: 'border-[#f3c9c4]', warn: 'border-[#f1dcae]', none: 'border-[#e2e8f0]' }
 
 /** A robot the server cannot reach, or that runs the wrong map, comes first in the eye; a weak reading or a missing setup next. */
 function attentionOf(robot: TechnicalRobotSummary, readiness: PhysicalRobotOption['readiness'] | undefined): Attention {
@@ -45,13 +44,13 @@ function Meter({ name, percent, state, alert, detail, staleFigure = false }: { n
   }
   const stale = state === 'STALE'
   const value = Math.max(0, Math.min(100, percent))
-  const fill = stale ? dotClass.muted : alert ? dotClass.warn : 'bg-[#2d719e]'
+  const fill = stale ? overviewDotClass.muted : alert ? overviewDotClass.warn : OVERVIEW_BAR
   return (
     <div title={`${name}: ${value.toFixed(0)}%${stale ? ' (dữ liệu cũ)' : ''}`}>
       <div className="flex items-baseline justify-between gap-2 text-xs">
         <span className="truncate text-[#475569]">{name}{detail && <span className="text-[#64748b]"> · {detail}</span>}</span>
         <span className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
-          {alert && !stale && <span className="font-semibold text-[#8a5a06]">{alert}</span>}
+          {alert && !stale && <span className={`font-semibold ${overviewTextClass.warn}`}>{alert}</span>}
           {stale && <span className="text-[#64748b]">cũ</span>}
           <b className={`text-[13px] font-semibold tabular-nums ${stale ? 'text-[#64748b]' : 'text-[#0f172a]'}`}>{value.toFixed(0)}%</b>
         </span>
@@ -70,7 +69,7 @@ function MapFacts({ robot, readiness, label }: { robot: TechnicalRobotSummary; r
       {!robot.assignedMapKey ? <span>Chưa gán bản đồ</span>
         : label ? <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5"><span title={`MapKey ${robot.assignedMapKey}`}>{label}</span><span className="truncate font-mono text-[11px] text-[#94a3b8]">{robot.assignedMapKey}</span></p>
           : <span className="font-mono">{robot.assignedMapKey}</span>}
-      {robot.contextMismatch && <p className="mt-0.5 text-[11.5px] text-amber-800">{readiness?.reason ?? 'Khác bản đồ kiểm tra triển khai gần nhất'}</p>}
+      {robot.contextMismatch && <p className={`mt-0.5 text-[11.5px] ${overviewTextClass.warn}`}>{readiness?.reason ?? 'Khác bản đồ kiểm tra triển khai gần nhất'}</p>}
       {robot.needsInspection && <p className="mt-1"><ToneBadge tone="warn">Chờ kiểm tra tại chỗ</ToneBadge></p>}
     </div>
   )
@@ -85,7 +84,7 @@ function RobotCard({ robot, readiness, mapLabel, readinessMapText }: { robot: Te
   if (readyButNotDriving(readiness, robot)) notes.push(setupText.readyNotDriving)
   if (robot.connectionStatus === 'WRONG_MAP' && robot.lastRejectedReport) notes.push(wrongMapText(robot.lastRejectedReport, robot.assignedMapKey))
   return (
-    <li aria-label={`Robot ${robot.robotCode}`} className={`flex min-w-0 flex-col gap-3 rounded-xl border bg-white p-3.5 ${BORDER[attention ?? 'none']}`}>
+    <li aria-label={`Robot ${robot.robotCode}`} className={`flex min-w-0 flex-col gap-3 rounded-xl border bg-white p-3.5 ${overviewBorderClass[attention ?? 'none']}`}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate text-[14px] font-semibold text-[#0f172a]">{robot.displayName ?? robot.robotCode}</p>
@@ -95,7 +94,7 @@ function RobotCard({ robot, readiness, mapLabel, readinessMapText }: { robot: Te
       </div>
       <div className="space-y-1">
         {readiness && <ReadinessBadge readiness={readiness} mapText={readinessMapText} />}
-        {notes.map((note, index) => <p key={index} className="text-[11.5px] text-amber-800">{note}</p>)}
+        {notes.map((note, index) => <p key={index} className={`text-[11.5px] ${overviewTextClass.warn}`}>{note}</p>)}
         <MapFacts robot={robot} readiness={readiness} label={mapLabel} />
       </div>
       <div className="space-y-2.5">
@@ -107,7 +106,7 @@ function RobotCard({ robot, readiness, mapLabel, readinessMapText }: { robot: Te
       <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 border-t border-[#eef1f4] pt-2.5">
         <span className="min-w-0 text-[11.5px] text-[#64748b]">{robot.lastSeenAt ? `Lần nhận cuối: ${formatDateTime(robot.lastSeenAt)}` : 'Chưa nhận dữ liệu'}</span>
         <Link to={`/technical/monitoring?robot=${encodeURIComponent(robot.robotCode)}`} aria-label={`Giám sát ${robot.robotCode}`}
-          className="inline-flex min-h-8 shrink-0 items-center gap-0.5 rounded-lg px-2 text-[13px] font-semibold text-[#1d4ed8] transition-colors hover:bg-[#eff6ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]">
+          className={`inline-flex min-h-8 shrink-0 items-center gap-0.5 rounded-lg px-2 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb] ${overviewLinkClass}`}>
           Giám sát<ChevronRight size={14} aria-hidden="true" />
         </Link>
       </div>
