@@ -134,6 +134,8 @@ export type DeploymentCheck = {
   passed: boolean
   evidenceNote: string
   checkedAt: string
+  /** ADR-0078: the photos saved with the check; an older server omits them. */
+  evidencePhotoUrls?: string[]
 }
 
 export type MapVersionItem = {
@@ -233,6 +235,8 @@ export type PoiVerification = {
   mapKey: string; robotCode: string; resultCode: 'PASS' | 'FAIL'; reached: boolean | null; stopped: boolean | null
   localizationPassed: boolean | null; cameraPresetConfirmed: boolean | null; reason: string | null; evidenceNote: string
   checkedByUserId: string; checkedAt: string; verificationMethod: PoiVerificationMethod; sourceFileSha256: string | null
+  /** ADR-0078: the photos saved with a manual check; an older server omits them. */
+  evidencePhotoUrls?: string[]
 }
 
 export type PoiImportAction = 'CREATE' | 'NEW_REVISION' | 'NO_CHANGE'
@@ -266,6 +270,8 @@ export type RouteTestRunInput = {
   failureReason: string | null; evidenceNote: string
   /** ADR-0065: required on a route where Viewers choose the next stop, the revision stop ids in the order driven. */
   traversedStopIds?: string[]
+  /** ADR-0078: 0-5 photos this checker uploaded through `uploadEvidencePhoto`. */
+  evidencePhotoUrls?: string[]
 }
 
 type Envelope<T> = ApiResponse<T>
@@ -332,7 +338,7 @@ export const technicalApi = {
     formData.set('evidenceNote', evidenceNote)
     return apiClient<Envelope<PoiImportResult>>('/api/technical/poi-imports', { method: 'POST', formData }).then(response => response.data!)
   },
-  recordDeployment: ({ mapVersionId, requestId, ...input }: Omit<DeploymentCheck, 'id' | 'mapVersionId' | 'checkedAt' | 'passed'> & { mapVersionId: string; requestId: string }) =>
+  recordDeployment: ({ mapVersionId, requestId, ...input }: Omit<DeploymentCheck, 'id' | 'mapVersionId' | 'checkedAt' | 'passed' | 'evidencePhotoUrls'> & { evidencePhotoUrls?: string[] } & { mapVersionId: string; requestId: string }) =>
     apiClient<Envelope<DeploymentCheck>>(`/api/technical/map-versions/${mapVersionId}/deployment-checks`, {
       method: 'POST', json: { ...input, requestId },
     }).then(response => response.data!),
@@ -386,6 +392,7 @@ export const technicalApi = {
     cameraPresetConfirmed: boolean
     reason?: string
     evidenceNote: string
+    evidencePhotoUrls?: string[]
   }) => {
     const { proposalId, revisionNumber, expectedRowVersion, ...result } = input
     return apiClient<Envelope<unknown>>(
