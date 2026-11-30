@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ChevronRight, LoaderCircle, RefreshCw } from 'lucide-react'
-import { PageHeader, panelClass } from '../../components/ui/ConsolePrimitives'
+import { Bot, ChevronRight, ListChecks, LoaderCircle, MapPinCheck, RefreshCw, Wifi } from 'lucide-react'
+import { PageHeader, StatStrip, StatTile, panelClass } from '../../components/ui/ConsolePrimitives'
+import { FleetBreakdown, RobotResourceChart, WorkQueueChart } from '../../features/technical/TechnicalOverviewCharts'
 import { dotClass, type StatusTone } from '../../components/ui/status-tone'
 import { buttonClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
 import { Note, TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
@@ -23,14 +24,6 @@ const severityLabel: Record<string, string> = { DANGER: 'Nghiêm trọng', WARNI
 const severityRank: Record<string, number> = { DANGER: 0, WARNING: 1 }
 const rankOf = (item: TechnicalActionItem) => severityRank[item.severity] ?? 2
 
-const FLEET_PARTS = [
-  { status: 'CONNECTED', count: 'connectedRobots' },
-  { status: 'WRONG_MAP', count: 'wrongMapRobots' },
-  { status: 'DISCONNECTED', count: 'disconnectedRobots' },
-  { status: 'AWAITING_DATA', count: 'awaitingDataRobots' },
-  { status: 'UNCONFIRMED', count: 'unconfirmedRobots' },
-] as const
-
 const quietLinkClass = 'inline-flex min-h-8 shrink-0 items-center gap-0.5 rounded-lg px-2 text-[13px] font-semibold text-[#1d4ed8] transition-colors hover:bg-[#eff6ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]'
 
 function SectionTitle({ title, note, children }: { title: string; note?: string; children?: ReactNode }) {
@@ -43,35 +36,18 @@ function SectionTitle({ title, note, children }: { title: string; note?: string;
   )
 }
 
-/** One bar answers "is the fleet up"; every state keeps its printed count, so colour is never the only carrier. */
-function FleetHealth({ kpis }: { kpis: TechnicalKpiSummary }) {
-  const parts = FLEET_PARTS.map(part => ({ ...connectionStatusView(part.status), status: part.status, count: kpis[part.count] ?? 0 }))
+/** The four figures a Technical member opens the page for, each opening the page that acts on it. */
+function OverviewStats({ kpis, actionItems, robots }: { kpis: TechnicalKpiSummary; actionItems: TechnicalActionItem[]; robots: PhysicalRobotOption[] | undefined }) {
+  const ready = robots?.filter(robot => robot.readiness.state === 'READY').length
+  const danger = actionItems.filter(item => item.severity === 'DANGER').length
+  const verification = kpis.pendingPoiVerificationsCount + kpis.pendingRouteTestsCount + (kpis.routeRerunsCount ?? 0)
   return (
-    <section className={`${panelClass} flex flex-col`} aria-label="Tình trạng robot">
-      <SectionTitle title="Tình trạng robot" />
-      <div className="flex flex-1 flex-col px-4 pt-3 pb-4">
-        <Link to="/technical/monitoring" className="flex items-baseline gap-2 self-start rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]">
-          <b className="text-[32px] leading-none font-bold tracking-[-0.02em] text-[#0f172a] tabular-nums">{kpis.connectedRobots}/{kpis.totalRobots}</b>
-          <span className="text-[13px] text-[#64748b]">robot trực tuyến</span>
-        </Link>
-        <div role="img" aria-label={parts.map(part => `${part.label}: ${part.count}`).join(', ')} className="mt-4 flex h-2 gap-0.5 overflow-hidden rounded-full bg-[#eef1f4]">
-          {parts.filter(part => part.count > 0).map(part => <span key={part.status} title={`${part.label}: ${part.count}`} className={dotClass[part.tone]} style={{ flexGrow: part.count }} />)}
-        </div>
-        <ul className="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
-          {parts.map(part => (
-            <li key={part.status} className="flex items-center gap-2 text-[12.5px] text-[#475569]">
-              <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${dotClass[part.tone]}`} />
-              <span className="min-w-0 flex-1 truncate">{part.label}</span>
-              <b className={`font-semibold tabular-nums ${part.count > 0 ? 'text-[#0f172a]' : 'text-muted'}`}>{part.count}</b>
-            </li>
-          ))}
-        </ul>
-        <dl className="mt-auto flex flex-wrap gap-x-6 gap-y-1 pt-4 text-[12.5px] text-[#64748b]">
-          <div className="flex gap-1.5"><dt>Chờ kiểm tra tại chỗ</dt><dd className="font-semibold text-[#0f172a] tabular-nums">{kpis.heldForInspectionCount}</dd></div>
-          <div className="flex gap-1.5"><dt>Bản đồ hợp lệ</dt><dd className="font-semibold text-[#0f172a] tabular-nums">{kpis.activeMapVersionsCount}</dd></div>
-        </dl>
-      </div>
-    </section>
+    <StatStrip label="Số liệu chính" columns="sm:grid-cols-4">
+      <StatTile to="/technical/monitoring" icon={Wifi} label="Robot trực tuyến" value={`${kpis.connectedRobots}/${kpis.totalRobots}`} hint={kpis.totalRobots === 0 ? 'Chưa có robot' : kpis.totalRobots > kpis.connectedRobots ? `${kpis.totalRobots - kpis.connectedRobots} robot chưa trực tuyến` : 'Tất cả đang trực tuyến'} />
+      <StatTile to="/technical/robots" icon={Bot} label="Sẵn sàng chạy Tour" value={robots ? `${ready}/${robots.length}` : '-'} hint={robots ? undefined : 'Đang tải'} />
+      <StatTile icon={ListChecks} label="Việc cần xử lý" value={actionItems.length} tone={danger > 0 ? 'danger' : 'warn'} hint={danger > 0 ? `${danger} nghiêm trọng` : undefined} />
+      <StatTile to="/technical/pois" icon={MapPinCheck} label="Chờ kiểm chứng" value={verification} hint="POI và tuyến chạy thử" />
+    </StatStrip>
   )
 }
 
@@ -163,9 +139,14 @@ export default function TechnicalDashboardPage() {
         <div className="space-y-4">
           {dashboard.isError && <div role="alert"><Note tone="warn">Không cập nhật được số liệu mới. Các số bên dưới là lần tải thành công gần nhất lúc <strong>{formatDateTime(data.collectedAt)}</strong>, không phải trạng thái hiện tại.</Note></div>}
 
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-            <FleetHealth kpis={kpis} />
+          <OverviewStats kpis={kpis} actionItems={actionItems} robots={robots.data} />
 
+          <div className="grid gap-4 lg:grid-cols-2">
+            <FleetBreakdown kpis={kpis} robots={robots.data} />
+            <WorkQueueChart kpis={kpis} />
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <section className={`${panelClass} flex flex-col`} aria-label="Việc cần xử lý">
               <SectionTitle title="Việc cần xử lý">
                 {actionItems.length > 0 && <span className="rounded-full bg-[#f1f5f9] px-2 text-xs font-semibold text-[#475569] tabular-nums">{actionItems.length}</span>}
@@ -174,6 +155,7 @@ export default function TechnicalDashboardPage() {
                 ? <EmptyState variant="empty" title="Chưa có việc kỹ thuật cần xử lý" className="flex-1" />
                 : <ul className="mt-1.5 divide-y divide-[#eef1f4] pb-1.5">{actionItems.map((item, index) => <ActionItemRow key={`${item.type}-${item.targetId ?? index}`} item={item} description={actionItemDescription(item, robots.data)} />)}</ul>}
             </section>
+            <RobotResourceChart robots={data.robots} />
           </div>
 
           <section className={panelClass} aria-label="Robot và Mini PC">
