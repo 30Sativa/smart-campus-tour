@@ -12,6 +12,8 @@ import { versionedRoutesApi, type VersionedRoute } from '../../../features/admin
 import { tourKeys } from '../../../features/administration/tours/hooks'
 import { useMapVersions } from '../../../features/technical/technical-hooks'
 
+const NO_READY_ROBOT_LABEL = 'Chưa có robot sẵn sàng'
+
 /** Routes as cards: the stops as a small path, whether the route passed a run, and what still blocks scheduling. */
 export default function StaffManageRouteCatalogPage() {
   const [page, setPage] = useState(1)
@@ -49,7 +51,10 @@ export default function StaffManageRouteCatalogPage() {
           // A failed run is shown beside the retired POI: both stop the route, and Staff fixes them separately.
           const status = staffRouteStatus(route)
           const chips = [...(retired ? [{ label: RETIRED_POI_LABEL, chip: retiredPoiChip, title: retiredPoiTitle(retired) }] : []),
-            ...(!retired || route.verificationStatus === 'FAIL' ? [{ ...status, title: undefined }] : [])]
+            ...(!retired || route.verificationStatus === 'FAIL' ? [{ ...status, title: undefined }] : []),
+            // D1, ADR-0066: a passed route still takes no new Tour while no robot on its map is ready.
+            ...(!retired && route.isSubmitted && route.verificationStatus === 'PASS' && route.hasReadyRobot === false
+              ? [{ label: NO_READY_ROBOT_LABEL, chip: retiredPoiChip, title: undefined }] : [])]
           const area = maps.data?.find(item => item.map.id === route.mapVersionId)?.map.areaName
           return <article key={route.routeId} className="grid content-start gap-3 rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-3 transition-colors hover:border-[#c9dcec] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]">
             <span className="flex items-start justify-between gap-2">

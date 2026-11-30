@@ -63,6 +63,19 @@ describe('Versioned route availability', () => {
     expect(screen.getByRole('button', { name: 'Mở lại' })).toBeInTheDocument()
   })
 
+  it('tags a passed route card when no robot is ready for its map (D1)', async () => {
+    vi.mocked(fetch).mockImplementation(async (input: string | URL | Request) => {
+      const url = new URL(String(input), 'https://api.example.test')
+      if (url.pathname === '/api/routes') return page([route({ hasReadyRobot: false }), route({ routeId: 'route-2', name: 'Tuyến có robot', hasReadyRobot: true })])
+      return json({ success: true, data: [] })
+    })
+    show()
+    const [noRobot, withRobot] = await screen.findAllByRole('article')
+    expect(within(noRobot).getByText('Chưa có robot sẵn sàng')).toBeInTheDocument()
+    expect(within(noRobot).getByText('Đã chạy thử đạt')).toBeInTheDocument()
+    expect(within(withRobot).queryByText('Chưa có robot sẵn sàng')).not.toBeInTheDocument()
+  })
+
   it('offers stopping a route on its detail page, not on the catalog card', async () => {
     show()
     await screen.findByText('Tuyến Thư viện')
