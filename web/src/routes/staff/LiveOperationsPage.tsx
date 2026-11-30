@@ -12,7 +12,7 @@ import { useFleetConnection, useFleetRobot } from '../../features/staff/operatio
 import { isTourStale, useDayTours, useOperationTour, useRunningTours, useUpcomingTours } from '../../features/staff/operations/hooks'
 import { HeadControlPanel } from '../../features/staff/operations/live/HeadControlPanel'
 import { LiveCamera } from '../../features/staff/operations/live/LiveCamera'
-import { LiveMiniMap } from '../../features/staff/operations/live/LiveMiniMap'
+import { LiveTwin } from '../../features/staff/operations/live/LiveTwin'
 import { ControlTabs, type ControlTab } from '../../features/staff/operations/live/ControlTabs'
 import { useStaffTalkFeed } from '../../features/staff/operations/live/tour-talk'
 import { TourTalkPanel } from '../../features/staff/operations/live/TourTalkPanel'
@@ -28,7 +28,7 @@ import { useAuthStore } from '../../stores/auth-store'
  * Live operations of one Tour: while it runs, everything the Operator needs is
  * on this page, most needed first. A short header (back, the Tour's steps, its
  * name and state), then the situation with the one suggested step across the
- * page. Below it two columns: the camera, the route with the map and the
+ * page. Below it two columns: the camera, the route beside the map and the
  * technical details on the left; one tabbed card (vote, camera head, talk), the
  * robot and End Early on the right, each column running on without waiting for
  * the other. Below 1024px: situation, camera, the tabbed card, robot, End Early,
@@ -144,6 +144,7 @@ function TourConsole({ tourId }: { tourId: string }) {
               <OctagonAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />Trang web không phải nút dừng khẩn cấp. Khi nguy hiểm, bấm nút dừng khẩn cấp trên robot.
             </p>
           </div>
+          {/* The stops beside the twin: the list says which stop is next, the map where the robot is between them. */}
           <div className={`${panelClass} grid min-w-0 md:grid-cols-2 lg:col-start-1`}>
             <section aria-label="Tuyến của Tour" className="min-w-0 border-b border-[#f1f5f9] md:border-r md:border-b-0">
               <h2 className="px-4 pt-3 text-[15px] font-semibold text-[#0f172a]">Tuyến</h2>
@@ -154,7 +155,7 @@ function TourConsole({ tourId }: { tourId: string }) {
             </section>
             <section aria-label="Bản đồ" className="min-w-0">
               <h2 className="px-4 pt-3 text-[15px] font-semibold text-[#0f172a]">Bản đồ</h2>
-              <div className="p-3 pt-2"><LiveMiniMap detail={detail} /></div>
+              <div className="p-3 pt-2"><LiveTwin detail={detail} /></div>
             </section>
           </div>
           {/* For whoever debugs a run: the Tour's execution, the leg's command and the robot's raw report, folded away. */}

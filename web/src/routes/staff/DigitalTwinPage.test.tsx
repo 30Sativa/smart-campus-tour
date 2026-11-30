@@ -9,8 +9,10 @@ import DigitalTwinPage from './DigitalTwinPage'
 // WebGL is checked in a browser; here the scene only says what it was given.
 type SceneRobot = { id: string; name: string; synthetic?: boolean; stale: boolean; labelNote?: string; focused: boolean }
 vi.mock('../../features/digital-twin/TwinScene', () => ({
-  default: ({ robots, focus, route }: { robots: SceneRobot[]; focus?: { position: number[] } | null; route?: { stops: { name: string }[]; targetIndex: number | null } | null }) =>
+  default: ({ robots, focus, route, follow, trails }: { robots: SceneRobot[]; focus?: { position: number[] } | null; route?: { stops: { name: string }[]; targetIndex: number | null } | null; follow?: { id: string } | null; trails?: unknown[] }) =>
     <div data-testid="scene">
+      <span data-testid="scene-follow">{follow ? follow.id : 'none'}</span>
+      <span data-testid="scene-trails">{trails ? 'trails' : 'no trails'}</span>
       <span data-testid="scene-robots">{robots.map(robot => `${robot.name}${robot.synthetic ? '(sim)' : ''}${robot.stale ? `[${robot.labelNote}]` : ''}${robot.focused ? '*' : ''}`).join(',')}</span>
       <span data-testid="scene-focus">{focus ? 'focus' : 'none'}</span>
       <span data-testid="scene-route">{route ? `${route.stops.map(stop => stop.name).join('>')} @${route.targetIndex}` : 'no route'}</span>
@@ -120,6 +122,36 @@ describe('Digital Twin page', () => {
     expect(screen.getByTestId('fleet-summary')).toHaveTextContent('2 robot thật · amr_01 đang chờ · amr_02 đang chạy')
   })
 
+  it('follows the robot in view and draws its trail, both of which can be switched off', async () => {
+    renderAt('/staff/digital-twin', [robot()])
+    expect(await screen.findByTestId('scene-follow')).toHaveTextContent('amr_01')
+    expect(screen.getByTestId('scene-trails')).toHaveTextContent(/^trails$/)
+    fireEvent.click(screen.getByRole('button', { name: 'Thôi bám theo robot' }))
+    expect(screen.getByTestId('scene-follow')).toHaveTextContent('none')
+    fireEvent.click(screen.getByRole('button', { name: 'Ẩn vệt đường đi' }))
+    expect(screen.getByTestId('scene-trails')).toHaveTextContent('no trails')
+  })
+
+  it('shows the running Tour’s progress over the map for the robot in view', async () => {
+    running = [RUNNING]
+    renderAt('/staff/digital-twin?robot=amr_02', [robot(), robot({ id: 'amr_02', executionStatus: 'NAVIGATING' })])
+    const progress = await screen.findByRole('status', { name: 'Tiến độ Tour' })
+    expect(within(progress).getByText('Tour sáng')).toBeInTheDocument()
+    expect(within(progress).getByText('Điểm dừng 2/2: Phòng Lab')).toBeInTheDocument()
+    expect(within(progress).getByText('Đã qua 1/2 điểm dừng')).toBeInTheDocument()
+  })
+
+  it('opens the robot camera only when asked', async () => {
+    renderAt('/staff/digital-twin', [robot()])
+    await screen.findByTestId('scene-robots')
+    expect(screen.queryByRole('region', { name: 'Camera amr_01' })).not.toBeInTheDocument()
+    expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).includes('/camera-lease'))).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Xem camera robot' }))
+    expect(screen.getByRole('region', { name: 'Camera amr_01' })).toBeInTheDocument()
+    fireEvent.click(within(screen.getByRole('region', { name: 'Camera amr_01' })).getByRole('button', { name: 'Đóng camera robot' }))
+    expect(screen.queryByRole('region', { name: 'Camera amr_01' })).not.toBeInTheDocument()
+  })
+
   it('reads ?robot= to choose the robot in view', async () => {
     renderAt('/staff/digital-twin?robot=AMR_02', [robot({ poseAgeSeconds: 0.1 }), robot({ id: 'amr_02', poseAgeSeconds: 1 })])
     expect(await screen.findByTestId('scene-robots')).toHaveTextContent('amr_01,amr_02*')
@@ -143,7 +175,7 @@ describe('Digital Twin page', () => {
 
   it('names every icon-only button with a title and a label', () => {
     renderAt('/staff/digital-twin', [robot()])
-    for (const name of ['Nhìn từ trên', 'Toàn màn hình', 'Hiện tên điểm dừng']) {
+    for (const name of ['Nhìn từ trên', 'Toàn màn hình', 'Hiện tên điểm dừng', 'Thôi bám theo robot', 'Ẩn vệt đường đi', 'Xem camera robot']) {
       expect(screen.getByRole('button', { name })).toHaveAttribute('title', name)
     }
   })
