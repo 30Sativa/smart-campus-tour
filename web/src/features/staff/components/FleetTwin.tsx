@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { ChevronDown, Layers, LoaderCircle, Map as MapIcon, Maximize2, Minimize2, Navigation, Pause, Play, RotateCcw } from 'lucide-react'
+import { ChevronDown, Crosshair, Footprints, Layers, LoaderCircle, Map as MapIcon, Maximize2, Minimize2, Navigation, Pause, Play, RotateCcw, Video, X } from 'lucide-react'
 import { EmptyState } from '../../../components/ui/EmptyState'
 import { buttonClass } from '../../../components/ui/ui-classes'
 import type { TwinFocus, TwinPerfSample } from '../../digital-twin/TwinScene'
@@ -8,10 +8,13 @@ import { twinFrameloop, useTwinVisibility } from '../../digital-twin/frameloop'
 import { robotModeLabel } from '../../digital-twin/fleet-analysis'
 import { twinIconButton } from '../../digital-twin/twin-classes'
 import { patrolPaths, patrolTwinRobots, useSimulatedPatrol } from '../../digital-twin/use-simulated-patrol'
+import { useRobotTrails } from '../../digital-twin/trail'
 import { useFleetTelemetry } from '../operations/fleet-telemetry'
+import { LiveCamera } from '../operations/live/LiveCamera'
 import { useOperationTour, useRunningTours } from '../operations/hooks'
 import { useNow } from '../use-now'
-import { ageText, defaultRobot, fleetSummary, realRobotViews, realTwinRobots, tourTwinRoute, type RealRobotView } from './fleet-twin'
+import { useStable } from '../use-stable'
+import { ageText, defaultRobot, fleetSummary, realRobotViews, realTwinRobots, routeProgress, tourTwinRoute, type RealRobotView } from './fleet-twin'
 
 const TwinScene = lazy(() => import('../../digital-twin/TwinScene'))
 const VIEWS = [{ key: 'scene', label: 'Bản đồ' }, { key: 'traffic', label: 'Giao thông' }, { key: 'heatmap', label: 'Mật độ di chuyển' }] as const
@@ -19,16 +22,6 @@ type ViewKey = (typeof VIEWS)[number]['key']
 const segButton = (on: boolean) =>
   `rounded-md px-2.5 py-1.5 text-xs font-bold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f8df7] disabled:cursor-not-allowed disabled:opacity-45 ${on ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.12)]' : 'text-[#64748b] enabled:hover:text-[#0f172a]'}`
 const iconButton = (label: string, on = false) => ({ 'aria-label': label, title: label, className: twinIconButton(on) })
-
-/** The previous value while `key` is unchanged, so the scene's props keep their identity between equal updates. */
-function useStable<T>(value: T, key: string): T {
-  const [held, setHeld] = useState({ key, value })
-  if (held.key !== key) {
-    setHeld({ key, value })
-    return value
-  }
-  return held.value
-}
 
 /**
  * One 3D view of the floor for Staff: the physical robots first (status colour,
@@ -60,6 +53,9 @@ export function FleetTwin({ requestedRobot, perf = false }: { requestedRobot: st
   const [overhead, setOverhead] = useState(false)
   const [labels, setLabels] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const [following, setFollowing] = useState(true)
+  const [showTrails, setShowTrails] = useState(true)
+  const [cameraOpen, setCameraOpen] = useState(false)
   useEffect(() => {
     if (!expanded) return
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setExpanded(false) }
@@ -86,6 +82,12 @@ export function FleetTwin({ requestedRobot, perf = false }: { requestedRobot: st
     [simOn, patrol.state, patrol.playing, patrol.livePose])
   const robots = useMemo(() => [...real, ...simulated], [real, simulated])
   const paths = useMemo(() => (simOn ? patrolPaths(patrol.state) : []), [simOn, patrol.state])
+  // Collected while the page is open, whether drawn or not, so switching the trail on shows the last minutes at once.
+  const trails = useRobotTrails(views.map(item => ({ id: item.robot.id, color: item.color, point: item.scenePoint })), now)
+  // Same object while the point is unchanged, so the memoised scene is not re-rendered every second.
+  const followPoint = following && selected?.scenePoint ? selected.scenePoint : null
+  const follow = useStable(followPoint && selected ? { id: selected.robot.id, point: followPoint } : null, `${selected?.robot.id}:${followPoint?.join(',')}`)
+  const progress = route && selected?.tour ? routeProgress(route) : null
 
   const stage = useRef<HTMLDivElement>(null)
   const { onScreen, pageVisible } = useTwinVisibility(stage)
@@ -109,6 +111,11 @@ export function FleetTwin({ requestedRobot, perf = false }: { requestedRobot: st
           <input type="checkbox" role="switch" className="size-4 accent-[#2563eb]" checked={simOn} disabled={locked} aria-describedby={locked ? 'twin-sim-locked' : undefined} onChange={event => setSimWanted(event.target.checked)} />
           Robot mô phỏng
         </label>
+        <button type="button" {...iconButton(following ? 'Thôi bám theo robot' : 'Bám theo robot', following)} aria-pressed={following} disabled={!selected?.scenePoint}
+          onClick={() => { if (!following && selected?.scenePoint) setFocus({ id: (focus?.id ?? 0) + 1, position: selected.scenePoint }); setFollowing(value => !value) }}><Crosshair size={16} aria-hidden="true" /></button>
+        <button type="button" {...iconButton(showTrails ? 'Ẩn vệt đường đi' : 'Hiện vệt đường đi', showTrails)} aria-pressed={showTrails} onClick={() => setShowTrails(value => !value)}><Footprints size={16} aria-hidden="true" /></button>
+        <button type="button" {...iconButton(cameraOpen ? 'Đóng camera robot' : 'Xem camera robot', cameraOpen)} aria-pressed={cameraOpen} disabled={!selected}
+          onClick={() => setCameraOpen(value => !value)}><Video size={16} aria-hidden="true" /></button>
         <button type="button" {...iconButton(labels ? 'Ẩn tên điểm dừng' : 'Hiện tên điểm dừng', labels)} aria-pressed={labels} onClick={() => setLabels(value => !value)}><MapIcon size={16} aria-hidden="true" /></button>
         <button type="button" {...iconButton(overhead ? 'Góc nhìn 3D' : 'Nhìn từ trên', overhead)} aria-pressed={overhead} onClick={() => { setOverhead(value => !value); setFlownTo(null) }}><Layers size={16} aria-hidden="true" /></button>
         <button type="button" {...iconButton(expanded ? 'Thu nhỏ' : 'Toàn màn hình', expanded)} aria-pressed={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}</button>
@@ -125,7 +132,7 @@ export function FleetTwin({ requestedRobot, perf = false }: { requestedRobot: st
             <Suspense fallback={<div className="grid size-full place-items-center text-sm text-[#c7d4e4]"><span className="flex items-center gap-2"><LoaderCircle size={16} className="animate-spin" aria-hidden="true" />Đang tải bản đồ 3D…</span></div>}>
               <TwinScene modelKey="nvh-v3" robots={robots} route={route} showRoute selectedStopId={null} overhead={overhead} showLabels={labels} focus={focus}
                 syntheticPatrol={simOn} seconds={patrol.state.seconds} viewMode={view} heat={patrol.state.heat} patrolPaths={paths}
-                frameloop={frameloop} onPerf={perf ? setPerfSample : undefined} />
+                frameloop={frameloop} onPerf={perf ? setPerfSample : undefined} follow={follow} trails={showTrails ? trails : undefined} />
             </Suspense>
           </div>
           {perf && <dl aria-label="Hiệu năng 3D" className="pointer-events-none absolute top-2 left-2 z-10 grid grid-cols-[auto_auto] gap-x-3 rounded-lg bg-slate-900/85 px-3 py-2 font-mono text-[11px] text-slate-100">
@@ -135,6 +142,20 @@ export function FleetTwin({ requestedRobot, perf = false }: { requestedRobot: st
             <dt>Texture</dt><dd>{perfSample?.textures ?? '–'}</dd>
             <dt>Vẽ</dt><dd>{frameloop}</dd>
           </dl>}
+          {progress && selected?.tour && <div role="status" aria-label="Tiến độ Tour" className="absolute bottom-3 left-3 z-10 w-[min(20rem,calc(100%-1.5rem))] rounded-xl bg-white/95 px-3 py-2.5 text-xs text-[#334155] shadow-lg">
+            <p className="flex items-baseline gap-2"><b className="truncate text-[13px] text-[#0f172a]">{selected.tour.name}</b><span className="ml-auto shrink-0 font-mono text-[#64748b]">{selected.robot.id}</span></p>
+            <p className="mt-0.5 truncate font-semibold">{progress.label}</p>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#e2e8f0]" aria-hidden="true">
+              <div className="h-full rounded-full bg-[#2563eb] transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
+            </div>
+            <p className="mt-1 text-[11px] text-[#64748b]">Đã qua {progress.done}/{progress.total} điểm dừng</p>
+          </div>}
+          {cameraOpen && selected && <div role="region" aria-label={`Camera ${selected.robot.id}`} className="absolute top-3 right-3 z-20 w-[min(22rem,calc(100%-1.5rem))] overflow-hidden rounded-xl bg-[#0f172a] shadow-2xl">
+            <div className="flex items-center gap-2 px-3 py-1.5 text-xs font-bold text-white"><Video size={13} aria-hidden="true" />Camera {selected.robot.id}
+              <button type="button" aria-label="Đóng camera robot" title="Đóng camera robot" className="ml-auto grid size-6 place-items-center rounded-md text-[#cbd5e1] hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f8df7]" onClick={() => setCameraOpen(false)}><X size={14} aria-hidden="true" /></button>
+            </div>
+            <LiveCamera robotCode={selected.robot.id} />
+          </div>}
           {!everReported && !simOn && <div className="absolute inset-0 grid place-items-center bg-[#20313f]/80 p-4">
             <div className="max-w-md rounded-xl bg-white">
               <EmptyState variant="empty" title="Chưa có robot thật nào gửi vị trí" description="Robot hiện ở đây khi miniPC gửi vị trí lên hệ thống. Có thể bật mô phỏng để xem demo."
