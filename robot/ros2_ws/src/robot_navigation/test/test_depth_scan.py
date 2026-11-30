@@ -4,7 +4,8 @@ import math
 import numpy as np
 import pytest
 
-from robot_navigation.depth_scan_core import chain, dilate, edge_trim, is_level, low_scan, quat_matrix, staying, widen
+from robot_navigation.depth_scan_core import (
+    BlindWatch, chain, dilate, edge_trim, is_level, low_scan, no_data_share, quat_matrix, staying, widen)
 
 # camera_link on the robot: 0.394 m ahead, 0.273 m above the floor, level (tf_static 26/11/2026)
 CAM = (np.eye(3), np.array([0.394, 0.0, 0.273]))
@@ -144,3 +145,50 @@ def test_only_a_low_thing_that_stays_put_for_the_hold_counts_as_staying():
     assert not any(rolling)
     assert hist[0][0] >= 100.0 + 1.5 - 1.5 - 1e-9 and len(hist) <= 16
     assert staying(np.zeros((0, 2)), 200.0, [], 1.0).shape == (0,)
+
+
+def test_no_data_share_counts_only_the_centre():
+    inc = math.radians(0.5)
+    angles = math.radians(-27.0) + inc * np.arange(112)
+    ranges = np.where(np.abs(angles) > math.radians(20.0), np.nan, 1.5)    # empty edges (IR shadow)
+    assert no_data_share(ranges, angles[0], inc, math.radians(20.0)) == 0.0
+    ranges[np.abs(angles) <= math.radians(10.0)] = np.nan
+    assert 0.45 < no_data_share(ranges, angles[0], inc, math.radians(20.0)) < 0.55
+    assert no_data_share(np.full(112, np.nan), angles[0], inc, math.radians(20.0)) == 1.0
+
+
+def _feed(w, t0, t1, no_data, rate=10.0):
+    t = t0
+    while t < t1:
+        w.cloud(t, no_data)
+        w.update(t)
+        t += 1.0 / rate
+
+
+def test_blind_watch_decides_from_the_start_and_recovers_only_after_good_clouds():
+    w = BlindWatch(0.0)
+    assert w.update(0.5) is None                       # undecided
+    _feed(w, 0.0, 2.1, 0.2)
+    assert w.update(2.1) is False                      # 2 s of a centre with data: seeing
+    # the camera stalls: blind after 1 s without a cloud
+    assert w.update(2.9) is False and w.update(3.3) is True
+    # clouds again, but sees only after 2 s of them
+    _feed(w, 5.0, 6.5, 0.2)
+    assert w.update(6.5) is True
+    _feed(w, 6.5, 7.2, 0.2)
+    assert w.update(7.2) is False
+
+
+def test_blind_watch_a_dark_view_is_blind_and_short_gaps_are_not():
+    w = BlindWatch(0.0)
+    _feed(w, 0.0, 3.0, 0.2)
+    _feed(w, 3.0, 3.8, 1.0)                            # 0.8 s all NaN: not yet
+    assert w.update(3.8) is False
+    _feed(w, 3.8, 4.4, 1.0)                            # past 1 s: blind (covered lens, box under 0.6 m)
+    assert w.update(4.4) is True
+    w2 = BlindWatch(0.0)
+    assert w2.update(1.5) is True                      # no camera at all from the start
+    w3 = BlindWatch(0.0)
+    _feed(w3, 0.0, 3.0, 0.28)                          # the worst of the robot bag 26/11: seeing
+    assert w3.update(3.0) is False
+

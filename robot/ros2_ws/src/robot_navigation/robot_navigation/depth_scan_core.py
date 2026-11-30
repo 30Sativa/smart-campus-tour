@@ -149,3 +149,45 @@ def staying(xy_odom: np.ndarray, stamp: float, history: list, hold: float, cell:
     if not old:
         return np.zeros(len(keys), bool)
     return np.isin(keys, np.concatenate(old))
+
+
+def no_data_share(ranges: np.ndarray, angle_min: float, increment: float, half: float) -> float:
+    """Share of the scan_low bins within +-half of straight ahead (rad) where the camera returned nothing
+    (NaN). 1.0 for an empty scan."""
+    angles = angle_min + increment * np.arange(len(ranges))
+    centre = np.abs(angles) <= half
+    return float(np.isnan(np.asarray(ranges)[centre]).mean()) if centre.any() else 1.0
+
+
+class BlindWatch:
+    """Is the camera blind (degraded mode)? Pure, tested.
+
+    Blind: no cloud whose centre had data (no_data_share < share) for longer than `after` s, from the start
+    too: no clouds, a covered or dazzled camera, a box closer than the Astra's 0.6 m minimum filling the view.
+    Seeing again: such clouds without a gap for `recover` s. Undecided (None) until one of the two holds.
+    On the robot bag 26/11/2026 (1825 clouds, a person walking across) the centre +-20 deg was at most 28 %
+    without data; 25/11/2026 17:57, when the camera saw nothing within 4 m, it was 100 %."""
+
+    def __init__(self, start: float, after: float = 1.0, recover: float = 2.0, share: float = 0.8):
+        self.after, self.recover, self.share = after, recover, share
+        self.last_good = start
+        self.good_since = None
+        self.blind = None
+
+    def cloud(self, now: float, no_data: float) -> None:
+        if no_data < self.share:
+            if self.good_since is None or now - self.last_good > self.after:
+                self.good_since = now
+            self.last_good = now
+        else:
+            self.good_since = None
+
+    def update(self, now: float):
+        """The state now; it changes only here."""
+        if now - self.last_good > self.after:
+            self.good_since = None
+            self.blind = True
+        elif self.good_since is not None and now - self.good_since >= self.recover:
+            self.blind = False
+        return self.blind
+

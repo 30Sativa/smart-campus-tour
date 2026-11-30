@@ -3,7 +3,7 @@
 #   config  : off | legacy | shadow | enforce   (README.md)
 #   scenario: clean | low_front | low_front_removed | door_bases | low_side | person_front | people_cross | crowd_oncoming | person_close |
 #             person_follow | low_by_post | low_cross | low_late | low_late_removed | cam_blind_box | cam_stall_box | low_turn | low_turn_removed | low_turn_gone_early |
-#             spin_out | spin_in | turn_out | noise | silent | cancel
+#             spin_out | spin_in | turn_out | cam_blind_late | cam_stall_late | cam_blind_clear | noise | silent | cancel
 # Output: $NAV2_BENCH_OUT/sonar/<config>_<scenario>_s<seed>/ (bot.npy sonar.npy goal.json nav.log ...)
 # Needs: this worktree built (colcon build --packages-select stm32_bridge robot_navigation robot_control)
 # over a runtime overlay that has robot_nav_plugins (SONAR_UNDERLAY, default the 7a3ef41ef7 V3 runtime).
@@ -76,6 +76,12 @@ print(';'.join(s))");;
   cam_blind_box)       # a low box ahead; the camera returns nothing 6-12 s into the goal (covered, blinded)
                        export NAVSIM_SONAR_OBST="low,3.0,0.0,0.10" DEPTHSIM_DROPOUT=${DEPTHSIM_DROPOUT:-6,12,nan}
                        export NAVSIM_GOAL_TIMEOUT=${NAVSIM_GOAL_TIMEOUT:-420};;
+  cam_blind_late|cam_stall_late)  # the camera returns nothing (NaN) / stops 6-14 s into the goal, and a low box appears
+                       # 3.5 m out at 8 s, in the dark: nothing sees it until the camera is back (degraded mode, 30/11)
+                       export NAVSIM_SONAR_OBST="low,3.5,0.0,0.10,8" DEPTHSIM_DROPOUT=${DEPTHSIM_DROPOUT:-6,14,$([ $scen = cam_blind_late ] && echo nan || echo stop)}
+                       export NAVSIM_GOAL_TIMEOUT=${NAVSIM_GOAL_TIMEOUT:-420};;
+  cam_blind_clear)     # the same 8 s without the camera and nothing in the way: what the degraded mode costs
+                       export DEPTHSIM_DROPOUT=${DEPTHSIM_DROPOUT:-6,14,nan};;
   cam_stall_box)       # the same, the camera driver stops publishing instead
                        export NAVSIM_SONAR_OBST="low,3.0,0.0,0.10" DEPTHSIM_DROPOUT=${DEPTHSIM_DROPOUT:-6,12,stop}
                        export NAVSIM_GOAL_TIMEOUT=${NAVSIM_GOAL_TIMEOUT:-420};;

@@ -20,6 +20,13 @@ Planner: the marks of low things that stay put for ``wide_hold`` (1 s), widened 
 Clearing: per azimuth bin, the nearest depth point 0.08-1.2 m high, else the farthest point the camera
 returned there, else nothing (NaN: no data, no claim); depth_scan_core.py. Nav2 clears along it.
 
+Degraded mode: when the camera is blind (no cloud, or nothing returned in the centre of the view, for
+``blind_after`` s; depth_scan_core.BlindWatch), Nav2's controller is asked for ``blind_speed_percent`` (50 %) of
+its speed on ``speed_limit`` (nav2_msgs/SpeedLimit, what the controller server listens to), until the camera has
+seen for ``blind_recover`` s. Low things the LiDAR misses are not seen meanwhile: half the speed gives the camera
+twice the time to come back before the robot reaches one, and RPP then checks the full carrot ahead (min speed x
+its time to collision). 0 disables it.
+
 At most ``max_rate`` clouds per second. Mounts come from /tf_static only (a Python listener decoding all of
 /tf costs ~20 % of a J5005 core). It never commands motion. If it dies, the depth layers neither mark nor
 clear: their old marks stay, LiDAR and RPP keep working. robot/docs/depth-camera.md section 6.6.
@@ -34,13 +41,15 @@ from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from nav_msgs.msg import Odometry
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
+from nav2_msgs.msg import SpeedLimit
 from sensor_msgs.msg import LaserScan, PointCloud2
 from sensor_msgs_py import point_cloud2
 from tf2_msgs.msg import TFMessage
 
 from robot_navigation.depth_filter_core import (
     agreement, chain, lidar_grid, pose_at, quat_matrix, scan_points, to_odom, unexplained)
-from robot_navigation.depth_scan_core import dilate, edge_trim, is_level, low_scan, staying, widen
+from robot_navigation.depth_scan_core import (
+    BlindWatch, dilate, edge_trim, is_level, low_scan, no_data_share, staying, widen)
 
 
 def _stamp(header):
@@ -119,6 +128,15 @@ class DepthLidarFilter(Node):
         self.last_cloud = self.last_scan = None
         self.create_timer(30.0, self._report)
         self.create_timer(1.0, self._watch)
+        self.blind_percent = float(p('blind_speed_percent', 50.0).value)
+        self.blind_half = math.radians(float(p('blind_half_deg', 20.0).value))
+        self.blind = BlindWatch(time.monotonic(), float(p('blind_after', 1.0).value),
+                                float(p('blind_recover', 2.0).value), float(p('blind_share', 0.8).value))
+        self.blind_since = None
+        self.blind_published = 0.0
+        if self.blind_percent > 0.0:
+            self.speed_pub = self.create_publisher(SpeedLimit, p('speed_limit_topic', 'speed_limit').value, 10)
+            self.create_timer(0.2, self._degraded)
 
     def _on_static(self, msg):
         for t in msg.transforms:
@@ -228,6 +246,31 @@ class DepthLidarFilter(Node):
         self.scans += 1
         self.bins += len(ranges)
         self.no_data_bins += int(np.isnan(ranges).sum())
+        self.blind.cloud(time.monotonic(), no_data_share(ranges, self.angle_min, self.increment, self.blind_half))
+
+    def _degraded(self):
+        now = time.monotonic()
+        was = self.blind.blind
+        blind = self.blind.update(now)
+        if blind is None:
+            return
+        if blind != was:
+            if blind:
+                self.blind_since = now
+                self.get_logger().warn(
+                    f'camera blind (no depth, or nothing in the centre of the view, for {self.blind.after:.1f} s): '
+                    f'speed limited to {self.blind_percent:.0f} %, low things the LiDAR misses are not seen')
+            else:
+                lasted = '' if self.blind_since is None else f' after {now - self.blind_since:.1f} s'
+                self.get_logger().info(f'camera sees again{lasted}: speed limit off')
+        # on a change, and again every second while blind (a restarted controller forgets it)
+        if blind != was or (blind and now - self.blind_published >= 1.0):
+            msg = SpeedLimit()
+            msg.header.stamp = self.get_clock().now().to_msg()
+            msg.percentage = True
+            msg.speed_limit = self.blind_percent if blind else 0.0
+            self.speed_pub.publish(msg)
+            self.blind_published = now
 
     def _watch(self):
         now = time.monotonic()
