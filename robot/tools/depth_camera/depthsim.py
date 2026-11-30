@@ -118,20 +118,24 @@ class DepthSim(Node):
         return None if self.t_goal0 is None else time.time() - self.t_goal0
 
     def pose(self):
+        """(x, y, yaw, stamp): the newest robot pose the TF buffer holds, with its own stamp."""
         try:
             t = self.tfb.lookup_transform('odom', 'base_footprint', rclpy.time.Time())
         except Exception:
             return None
         q = t.transform.rotation
         return (t.transform.translation.x, t.transform.translation.y,
-                math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)))
+                math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)), t.header.stamp)
 
     def tick(self):
-        stamp = self.get_clock().now()                 # the frame's moment: pose, people and stamp agree
-        t_frame = time.time()
+        # The frame's moment is the pose's own stamp, so pose, people and stamp agree. The newest pose in the
+        # buffer was up to ~1 s old on a loaded machine (30/11/2026): stamped "now", a frame taken while the robot
+        # turned drew the walls 5-30 deg off and the filter marked them in the corridor.
         p = self.pose()
         if p is None:
             return
+        stamp_msg = p[3]; p = p[:3]
+        t_frame = stamp_msg.sec + stamp_msg.nanosec * 1e-9
         now = time.time() - self.S['t0']
         if self.box:
             gap = box_gap(p, self.box)
@@ -167,7 +171,7 @@ class DepthSim(Node):
             depth[:] = np.nan
         if stall:
             return
-        cloud = PointCloud2(); cloud.header.stamp = stamp.to_msg(); cloud.header.frame_id = 'sim_camera_optical'
+        cloud = PointCloud2(); cloud.header.stamp = stamp_msg; cloud.header.frame_id = 'sim_camera_optical'
         cloud.height, cloud.width = depth_render.H, depth_render.W
         cloud.fields = [PointField(name=k, offset=4 * i, datatype=7, count=1) for i, k in enumerate('xyz')]
         cloud.point_step, cloud.row_step, cloud.is_dense = 12, 12 * depth_render.W, False

@@ -3,7 +3,9 @@
     initial_mode: manual
     manual_timeout: 0.5
     nav_timeout: 0.5
-    output_rate_hz: 20.0
+    # The newest command each tick: at least twice velocity_smoother's 20 Hz, else the timer drifts
+    # against it, skips a step and sends a double one (robot 30/11/2026, docs/nav2-baseline-v4.md).
+    output_rate_hz: 50.0
     manual_priority_in_explore: true
     cancel_nav2_on_manual: true
     nav2_cancel_service: navigate_to_pose/_action/cancel_goal

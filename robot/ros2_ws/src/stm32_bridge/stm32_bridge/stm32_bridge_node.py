@@ -144,7 +144,7 @@ class Stm32BridgeNode(Node):
         self.declare_parameter('gear_ratio', 10.0)
         self.declare_parameter('max_steps_per_sec', 12000.0)
         self.declare_parameter('max_wheel_speed_mm_s', 250.0)
-        self.declare_parameter('send_rate_hz', 20.0)
+        self.declare_parameter('send_rate_hz', 50.0)
         self.declare_parameter('cmd_timeout', 0.5)
         # The installed drivetrain's logical + direction is opposite to ROS
         # base_link forward.  Keep the correction at the ROS/serial boundary;
@@ -328,8 +328,8 @@ class Stm32BridgeNode(Node):
 
         if not math.isfinite(self.send_rate_hz) or self.send_rate_hz <= 0.0:
             self.get_logger().warn(
-                'send_rate_hz must be > 0. Falling back to 20 Hz.')
-            self.send_rate_hz = 20.0
+                'send_rate_hz must be > 0. Falling back to 50 Hz.')
+            self.send_rate_hz = 50.0
 
         if not math.isfinite(self.cmd_timeout) or self.cmd_timeout <= 0.0:
             self.get_logger().warn(

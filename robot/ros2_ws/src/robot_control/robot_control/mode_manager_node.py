@@ -29,7 +29,7 @@ class ModeManagerNode(Node):
         self.declare_parameter('initial_mode', MANUAL_MODE)
         self.declare_parameter('manual_timeout', 0.5)
         self.declare_parameter('nav_timeout', 0.5)
-        self.declare_parameter('output_rate_hz', 20.0)
+        self.declare_parameter('output_rate_hz', 50.0)
         self.declare_parameter('manual_priority_in_explore', True)
         self.declare_parameter('cancel_nav2_on_manual', True)
         self.declare_parameter(
@@ -55,7 +55,7 @@ class ModeManagerNode(Node):
             'manual_timeout', 0.5)
         self.nav_timeout = self._positive_float_parameter('nav_timeout', 0.5)
         output_rate_hz = self._positive_float_parameter(
-            'output_rate_hz', 20.0)
+            'output_rate_hz', 50.0)
         self.manual_priority_in_explore = bool(
             self.get_parameter('manual_priority_in_explore').value)
         self.cancel_nav2_on_manual = bool(

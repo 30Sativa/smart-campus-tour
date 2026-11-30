@@ -2,9 +2,10 @@
 """tx_metrics.py BRIDGE_LOG BT_LOG [label] : motion metrics WITHOUT a rosbag (read-only).
 
 The stm32_bridge logs every change of the wheel command it sends ("TX: CMD,seq,left,right" in mm/s,
-after pair-scaling) and the sequence number runs at the 20 Hz send rate. Forward-filling by seq
-rebuilds the exact 20 Hz wheel command stream the STM32 executed (open-loop steppers), i.e. the
-commanded motion after velocity_smoother + mode_manager + bridge. Legs come from bt_navigator.
+after pair-scaling) and the sequence number runs at the send rate (20 Hz until 12/2026, then 50 Hz).
+Forward-filling by seq rebuilds the exact wheel command stream the STM32 executed (open-loop steppers),
+i.e. the commanded motion after velocity_smoother + mode_manager + bridge; it is then sampled every
+50 ms (the command in force at each instant), so the metrics keep their 20 Hz definitions. Legs come from bt_navigator.
 Same filters/definitions as metrics.py where possible. No pose: no tracking error,
 no goal accuracy, no clearance (those need a bag).
 """
@@ -33,7 +34,7 @@ def load_tx(path):
             rows.append((seq, t, lw, rw))
     rows.sort()
     seqs = np.array([r[0] for r in rows]); ts = np.array([r[1] for r in rows])
-    # seq -> time: robust linear fit (20 Hz nominal)
+    # seq -> time: linear fit (the send period)
     a, b = np.polyfit(seqs, ts, 1)
     full = np.arange(seqs[0], seqs[-1] + 1)
     idx = np.searchsorted(seqs, full, 'right') - 1
@@ -41,7 +42,8 @@ def load_tx(path):
     t = a * full + b
     # both wheels inverted in the bridge (invert_left/right): forward = negative mm/s
     v = -(L + R) / 2.0; w = (L - R) / WB
-    return t, v, w, a
+    tg = np.arange(t[0], t[-1], DT); j = np.searchsorted(t, tg, 'right') - 1
+    return tg, v[j], w[j], a
 
 
 def legs_from_bt(path):
