@@ -43,6 +43,8 @@ export type VersionedRoute = {
   scheduleFit?: RouteScheduleFit; expectedDurationSeconds?: number | null
   /** ADR-0062: stops whose POI is retired or discarded now; no new Tour on this revision. An older server omits it. */
   retiredPoiNames?: string[]
+  /** ADR-0066: a robot on this route's map is ready to run a Tour now. Only `false` blocks; an older server omits it. */
+  hasReadyRobot?: boolean
   /** Other submitted saves with this path, and the Tours still to run on this save. An older server omits them. */
   sharedResultRevisions?: RouteSharedResultRevision[]; scheduledTours?: RouteScheduledTour[]
   /** ADR-0065: Viewers vote for the next POI; the order after the first POI is not fixed. An older server omits it. */
