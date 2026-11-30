@@ -149,13 +149,15 @@ describe('Staff registration list', () => {
 
   // E1: "Xem & duyệt" only where there is still a decision to make.
   it.each([
-    ['SUBMITTED', 'SCHEDULED', 'Xem & duyệt'],
-    ['SUBMITTED', 'CANCELLED', 'Xem'],
-    ['SUBMITTED', 'COMPLETED', 'Xem'],
-    ['APPROVED', 'SCHEDULED', 'Xem'],
-    ['REJECTED', 'SCHEDULED', 'Xem'],
-  ] as const)('a %s registration of a %s Tour offers "%s"', async (state, tourState, label) => {
-    registration.summary.state = state; registration.summary.tourState = tourState
+    ['SUBMITTED', 'SCHEDULED', 0, 'Xem & duyệt'],
+    ['SUBMITTED', 'CANCELLED', 0, 'Xem'],
+    ['SUBMITTED', 'COMPLETED', 0, 'Xem'],
+    ['APPROVED', 'SCHEDULED', 0, 'Xem'],
+    ['APPROVED', 'SCHEDULED', 2, 'Xem & duyệt'],
+    ['APPROVED', 'CANCELLED', 2, 'Xem'],
+    ['REJECTED', 'SCHEDULED', 0, 'Xem'],
+  ] as const)('a %s registration of a %s Tour with %i pending rows offers "%s"', async (state, tourState, pendingRowCount, label) => {
+    registration.summary.state = state; registration.summary.tourState = tourState; registration.summary.pendingRowCount = pendingRowCount
     renderAt('/staff/manage/registrations', 'all')
     const table = await screen.findByRole('table', { name: 'Đăng ký từ đại diện' })
     // The group's name is screen-reader text inside the button.
