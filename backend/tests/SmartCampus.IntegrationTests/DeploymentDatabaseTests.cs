@@ -315,7 +315,25 @@ public sealed class DeploymentDatabaseTests
     public async Task Bootstrap_AcceptsVerifiedV125SnapshotAndMarker()
     {
         Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.25.sql", "1.25"));
-        Assert.Equal("READY", await RunCurrentGuardAsync("snapshot-v1.26.sql", "1.26"));
+        Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.26.sql", "1.26"));
+        Assert.Equal("READY", await RunCurrentGuardAsync("snapshot-v1.27.sql", "1.27"));
+    }
+
+    [SchemaV11Fact]
+    public async Task Bootstrap_RefusesAV127MarkerWithoutTheTrustedEvidenceColumns()
+    {
+        foreach (var sql in new[]
+        {
+            "ALTER TABLE dbo.MapDeploymentChecks DROP CONSTRAINT CK_MapDeploymentChecks_EvidencePhotoUrlsJson;",
+            "ALTER TABLE dbo.PoiVerificationRecords NOCHECK CONSTRAINT CK_PoiVerificationRecords_EvidencePhotoUrlsJson;",
+            "ALTER TABLE dbo.RouteTestRuns DROP CONSTRAINT CK_RouteTestRuns_EvidencePhotoUrlsJson; ALTER TABLE dbo.RouteTestRuns DROP COLUMN EvidencePhotoUrlsJson;",
+        })
+        {
+            var error = await Assert.ThrowsAsync<SqlException>(() => RunCurrentGuardAsync("snapshot-v1.27.sql", "1.27", sql));
+            Assert.Equal(51001, error.Number);
+        }
+        var marker = await Assert.ThrowsAsync<SqlException>(() => RunCurrentGuardAsync("snapshot-v1.26.sql", "1.27"));
+        Assert.Equal(51001, marker.Number);
     }
 
     [SchemaV11Fact]
@@ -555,7 +573,8 @@ public sealed class DeploymentDatabaseTests
             .Replace("$(SchemaHashV123)", await SnapshotHashAsync("snapshot-v1.23.sql"))
             .Replace("$(SchemaHashV124)", await SnapshotHashAsync("snapshot-v1.24.sql"))
             .Replace("$(SchemaHashV125)", await SnapshotHashAsync("snapshot-v1.25.sql"))
-            .Replace("$(SchemaHash)", await SnapshotHashAsync("snapshot-v1.26.sql"));
+            .Replace("$(SchemaHashV126)", await SnapshotHashAsync("snapshot-v1.26.sql"))
+            .Replace("$(SchemaHash)", await SnapshotHashAsync("snapshot-v1.27.sql"));
         await using var command = new SqlCommand(guard, connection);
         return await command.ExecuteScalarAsync();
     }
