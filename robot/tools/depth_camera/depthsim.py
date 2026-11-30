@@ -23,6 +23,8 @@ import rclpy
 from rclpy.node import Node
 from action_msgs.msg import GoalStatus, GoalStatusArray
 from geometry_msgs.msg import TransformStamped
+from nav_msgs.msg import Odometry
+from rclpy.qos import QoSProfile
 from sensor_msgs.msg import PointCloud2, PointField
 from tf2_ros import Buffer, StaticTransformBroadcaster, TransformListener
 import yaml
@@ -96,6 +98,10 @@ class DepthSim(Node):
         self.t_goal0 = None
         self.create_subscription(GoalStatusArray, '/robot_01/navigate_to_pose/_action/status', self.on_status, 10)
         self.tfb = Buffer(); TransformListener(self.tfb, self)
+        # The robot model's own pose topic, newest message only. The TF listener shares this node's thread with the
+        # renderer: on a loaded machine /tf queued up behind the frames and the newest pose it held was up to 3 s old.
+        self.odom = None
+        self.create_subscription(Odometry, '/robot_01/odom', self.on_odom, QoSProfile(depth=1))
         t = TransformStamped(); t.header.frame_id, t.child_frame_id = 'base_footprint', 'sim_camera_optical'
         t.transform.translation.x, t.transform.translation.y, t.transform.translation.z = CAM
         t.transform.rotation.x, t.transform.rotation.y, t.transform.rotation.z, t.transform.rotation.w = -0.5, 0.5, -0.5, 0.5
@@ -117,8 +123,15 @@ class DepthSim(Node):
     def tg(self):
         return None if self.t_goal0 is None else time.time() - self.t_goal0
 
+    def on_odom(self, m):
+        q = m.pose.pose.orientation
+        self.odom = (m.pose.pose.position.x, m.pose.pose.position.y,
+                     math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)), m.header.stamp)
+
     def pose(self):
-        """(x, y, yaw, stamp): the newest robot pose the TF buffer holds, with its own stamp."""
+        """(x, y, yaw, stamp): the newest robot pose (odom topic, else TF), with its own stamp."""
+        if self.odom is not None:
+            return self.odom
         try:
             t = self.tfb.lookup_transform('odom', 'base_footprint', rclpy.time.Time())
         except Exception:
@@ -128,9 +141,9 @@ class DepthSim(Node):
                 math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)), t.header.stamp)
 
     def tick(self):
-        # The frame's moment is the pose's own stamp, so pose, people and stamp agree. The newest pose in the
-        # buffer was up to ~1 s old on a loaded machine (30/11/2026): stamped "now", a frame taken while the robot
-        # turned drew the walls 5-30 deg off and the filter marked them in the corridor.
+        # The frame's moment is the pose's own stamp, so pose, people and stamp agree. Stamped "now" with a pose
+        # seconds old (1/12/2026), a frame taken while the robot turned drew the walls 5-30 deg off and the filter
+        # marked them in the corridor.
         p = self.pose()
         if p is None:
             return
