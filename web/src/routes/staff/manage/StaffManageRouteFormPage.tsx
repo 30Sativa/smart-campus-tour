@@ -12,7 +12,7 @@ import { technicalApi, type MapVersionItem, type PoiProposal } from '../../../fe
 import { MAP_NOT_CHECKED_NOTE, staffMapLabels, staffMapNote } from '../../../features/administration/map-labels'
 import { apiErrorCode, errorText } from '../../../features/technical/technical-format'
 import { narrationStatus, usableForRoute } from '../../../features/technical/poi-labels'
-import { estimatedNarrationSeconds } from '../../../features/technical/narration-estimate'
+import { defaultDwellSeconds, estimatedNarrationSeconds } from '../../../features/technical/narration-estimate'
 import { ToneBadge } from '../../../features/technical/TechnicalUi'
 import { usePoiProposals } from '../../../features/technical/technical-hooks'
 import { versionedRoutesApi, type VersionedRouteDraft } from '../../../features/administration/routes/versioned-api'
@@ -228,9 +228,10 @@ export default function StaffManageRouteFormPage() {
     ;[next[index], next[index + offset]] = [next[index + offset], next[index]]
     return next
   })
+  // A ticked stop starts long enough for its approved narration (ADR-0076 addendum); only here, never for a stop already on the route.
   const toggle = (revisionId: string) => setStopsOverride(current => (current ?? stops).some(stop => stop.poiRevisionId === revisionId)
     ? (current ?? stops).filter(stop => stop.poiRevisionId !== revisionId)
-    : [...(current ?? stops), { poiRevisionId: revisionId, dwellSeconds: 30, headSteps: [{ preset: 'FRONT', holdSeconds: 10 }] }])
+    : [...(current ?? stops), { poiRevisionId: revisionId, dwellSeconds: defaultDwellSeconds(narrationSeconds(stopPoi(revisionId)), voting, MAX_DWELL_SECONDS), headSteps: [{ preset: 'FRONT', holdSeconds: 10 }] }])
   // Swaps a stop onto its POI's newer revision; order, dwell and head steps stay.
   const swapToNewer = (oldRevisionId: string, newRevisionId: string) => setStopsOverride(current =>
     (current ?? stops).map(stop => stop.poiRevisionId === oldRevisionId ? { ...stop, poiRevisionId: newRevisionId } : stop))
