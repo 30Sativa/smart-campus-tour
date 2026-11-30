@@ -94,7 +94,8 @@ describe('Technical dashboard and Mini PC monitoring', () => {
     // The server still names the old address; the link opens the page it moved to.
     expect(screen.getByRole('link', { name: 'Mở' })).toHaveAttribute('href', '/technical/pois')
     const table = within(screen.getByRole('region', { name: 'Robot và Mini PC' }))
-    expect(table.getByText('CPU 37% · 61 °C')).toBeInTheDocument()
+    expect(table.getByText('37%')).toBeInTheDocument()
+    expect(table.getByText('61 °C', { exact: false })).toBeInTheDocument()
     expect(table.getByText('Trực tuyến')).toBeInTheDocument()
     expect(table.getByRole('link', { name: 'Giám sát amr-01' })).toHaveAttribute('href', '/technical/monitoring?robot=amr-01')
     expect(requested).toContain('/api/technical/dashboard')
@@ -110,8 +111,8 @@ describe('Technical dashboard and Mini PC monitoring', () => {
     expect(await table.findByText('Dữ liệu cũ')).toBeInTheDocument()
     expect(table.getByText('Chưa có dữ liệu')).toBeInTheDocument()
     expect(table.getByText('Ngoại tuyến')).toBeInTheDocument()
-    expect(table.queryByText(/CPU 99%/)).not.toBeInTheDocument()
-    expect(table.getByText('(cũ)')).toBeInTheDocument()
+    expect(table.queryByText('99%')).not.toBeInTheDocument()
+    expect(table.getByText('cũ')).toBeInTheDocument()
   })
 
   it('lists warnings above routine work and states every fleet connection count', async () => {
