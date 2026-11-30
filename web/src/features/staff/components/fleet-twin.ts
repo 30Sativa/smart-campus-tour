@@ -86,6 +86,7 @@ export function realTwinRobots(views: RealRobotView[], selectedId: string | null
       transform: scene.transform, scale: scene.robotScale, groundY: scene.groundY, color: view.color, synthetic: false,
       active: !view.stale && view.status.key.toLowerCase() === 'navigating', focused: same(view.robot.id, selectedId), stale: view.stale, headYaw: 0,
       labelNote: view.stale && view.ageSeconds !== null ? `dữ liệu cũ, ${ageText(view.ageSeconds, now)}` : undefined,
+      statusLabel: view.stale ? undefined : view.status.label.toLowerCase(),
     }]
   })
 }
@@ -146,4 +147,16 @@ function votingRoute(detail: TourDetails, route: TwinRoute, end: { x: number; y:
   const from = chain.at(-1)
   if (from && to && step) legs.push({ from, to, kind: 'next' })
   return { ...route, stops, legs }
+}
+
+/** Where the running Tour stands on its route, for the progress strip over the 3D view. */
+export type RouteProgress = { done: number; total: number; label: string }
+
+export function routeProgress(route: TwinRoute): RouteProgress {
+  const total = route.stops.length
+  const done = route.stops.filter(stop => stop.status === 'Completed' || stop.status === 'Skipped').length
+  const target = route.targetIndex !== null ? route.stops[route.targetIndex] : null
+  const label = route.heading === 'end' ? 'Đang về điểm kết thúc'
+    : target ? `Điểm dừng ${route.targetIndex! + 1}/${total}: ${target.name}` : 'Chưa tới điểm dừng nào'
+  return { done, total, label }
 }

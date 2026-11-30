@@ -59,7 +59,7 @@ const RUNNING_QUERY: TourListQuery = { phase: 'RUNNING', sort: 'scheduledStartAt
 export type RunningSituation = Pick<TourExecutionSummary, 'operationalStatus' | 'assistanceReason' | 'currentStep' | 'commandState'>
 export type RunningTour = { tour: TourSummary; execution: RunningSituation | null }
 
-function situationOf(detail: TourDetails): RunningSituation | null {
+export function situationOf(detail: TourDetails): RunningSituation | null {
   const execution = detail.execution
   return execution ? { operationalStatus: execution.operationalStatus, assistanceReason: execution.assistanceReason,
     currentStep: execution.currentStep, commandState: execution.command?.state ?? null } : null
