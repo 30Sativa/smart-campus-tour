@@ -175,8 +175,11 @@ def generate_launch_description():
                         'speed in mm/s.'),
         DeclareLaunchArgument(
             'send_rate_hz',
-            default_value='20.0',
-            description='How often to send commands to the STM32.'),
+            default_value='50.0',
+            description='How often to send commands to the STM32: the newest /cmd_vel each tick. At '
+                        'least twice the rate the command changes (velocity_smoother 20 Hz): at 20 Hz '
+                        'the timer drifted against the smoother, skipped a step and then sent a double '
+                        'one (robot 30/11/2026, robot/docs/nav2-baseline-v4.md).'),
         DeclareLaunchArgument(
             'cmd_timeout',
             default_value='0.5',
