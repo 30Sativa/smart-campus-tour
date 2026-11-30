@@ -1,0 +1,81 @@
+import { render, screen, within } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import { MemoryRouter } from 'react-router'
+import { RobotOverviewGrid } from './RobotOverviewGrid'
+import type { TechnicalRobotSummary } from './api/diagnostics-api'
+import type { PhysicalRobotOption, RobotReadinessState } from './api/technical'
+
+const robot = (overrides: Partial<TechnicalRobotSummary>): TechnicalRobotSummary => ({
+  id: 'r', robotCode: 'amr-01', displayName: null, connectionStatus: 'CONNECTED', syncFresh: true, lastSeenAt: '2026-11-05T08:00:00Z',
+  batteryPercent: 82, assignedMapKey: null, assignedFrameId: null, latestDeployedMapKey: null, latestDeployedFrameId: null,
+  latestDeploymentPassed: null, contextMismatch: false, localized: true, motionReady: true, needsInspection: false, currentTourId: null,
+  currentTourName: null, currentTourState: null, rowVersion: 'AAAA', hasDiagnostics: true, diagnosticsFresh: true, cpuPercent: 37,
+  cpuTemperatureCelsius: 61, lidarStatus: 'OK', imuStatus: 'OK', ...overrides,
+} as TechnicalRobotSummary)
+
+const physical = (id: string, state: RobotReadinessState) => ({
+  id, readiness: { state, reasonCode: null, reason: null, mapVersionId: null, mapLabel: null, deploymentCheckedAt: null },
+}) as unknown as PhysicalRobotOption
+
+const grid = (robots: TechnicalRobotSummary[], fleet?: PhysicalRobotOption[]) => render(
+  <MemoryRouter><RobotOverviewGrid robots={robots} physical={fleet} mapLabelOf={() => null} readinessMapTextOf={() => null} empty={<p>Trống</p>} /></MemoryRouter>,
+)
+
+describe('Technical overview robot cards', () => {
+  it('draws only current readings, marks stale ones and flags low battery and high CPU in words', () => {
+    grid([
+      robot({ id: 'low', robotCode: 'amr-low', batteryPercent: 12, cpuPercent: 91 }),
+      robot({ id: 'stale', robotCode: 'amr-stale', syncFresh: false, batteryPercent: 10, diagnosticsFresh: false, cpuPercent: 99 }),
+      robot({ id: 'none', robotCode: 'amr-none', lastSeenAt: null, syncFresh: false, batteryPercent: null, hasDiagnostics: false, diagnosticsFresh: false, cpuPercent: null }),
+    ])
+    const low = within(screen.getByRole('listitem', { name: 'Robot amr-low' }))
+    expect(low.getByText('Pin yếu')).toBeInTheDocument()
+    expect(low.getByText('Tải cao')).toBeInTheDocument()
+    expect(low.getByText('61 °C', { exact: false })).toBeInTheDocument()
+
+    // An old report keeps its battery figure marked old with no alarm; an old CPU load is not printed at all.
+    const stale = within(screen.getByRole('listitem', { name: 'Robot amr-stale' }))
+    expect(stale.getByText('cũ')).toBeInTheDocument()
+    expect(stale.getByText('10%')).toBeInTheDocument()
+    expect(stale.getByText(/Dữ liệu cũ/)).toBeInTheDocument()
+    expect(stale.queryByText('99%')).not.toBeInTheDocument()
+    expect(stale.queryByText('Pin yếu')).not.toBeInTheDocument()
+    expect(stale.queryByText('Tải cao')).not.toBeInTheDocument()
+    expect(stale.queryByText(/°C/)).not.toBeInTheDocument()
+
+    const none = within(screen.getByRole('listitem', { name: 'Robot amr-none' }))
+    expect(none.getAllByText(/Chưa có dữ liệu/)).toHaveLength(2)
+  })
+
+  it('titles the grid with how many robots need a look, counting only current readings', () => {
+    const { unmount } = grid([
+      robot({ id: 'low', robotCode: 'amr-low', batteryPercent: 12 }),
+      robot({ id: 'ok', robotCode: 'amr-ok' }),
+      // A stale 10% battery and 99% CPU are not news about now.
+      robot({ id: 'stale', robotCode: 'amr-stale', syncFresh: false, batteryPercent: 10, diagnosticsFresh: false, cpuPercent: 99 }),
+    ])
+    expect(screen.getByRole('heading', { name: '1 trên 3 robot cần chú ý' })).toBeInTheDocument()
+    unmount()
+    grid([robot({ id: 'ok', robotCode: 'amr-ok' })], [physical('ok', 'READY')])
+    expect(screen.getByRole('heading', { name: 'Cả 1 robot không có gì cần chú ý' })).toBeInTheDocument()
+  })
+
+  it('counts a disconnected robot, one held for inspection and one the server does not call ready', () => {
+    grid([
+      robot({ id: 'off', robotCode: 'amr-off', connectionStatus: 'DISCONNECTED', syncFresh: false }),
+      robot({ id: 'held', robotCode: 'amr-held', needsInspection: true }),
+      robot({ id: 'setup', robotCode: 'amr-setup' }),
+      robot({ id: 'ok', robotCode: 'amr-ok' }),
+    ], [physical('off', 'NOT_READY'), physical('held', 'READY'), physical('setup', 'NOT_SET_UP'), physical('ok', 'READY')])
+    expect(screen.getByRole('heading', { name: '3 trên 4 robot cần chú ý' })).toBeInTheDocument()
+    expect(within(screen.getByRole('listitem', { name: 'Robot amr-held' })).getByText('Chờ kiểm tra tại chỗ')).toBeInTheDocument()
+    expect(within(screen.getByRole('listitem', { name: 'Robot amr-setup' })).getByText('Chưa thiết lập')).toBeInTheDocument()
+  })
+
+  it('shows the empty state in place of the grid when no robot is in use', () => {
+    grid([])
+    expect(screen.getByRole('heading', { name: 'Chưa có robot để giám sát' })).toBeInTheDocument()
+    expect(screen.getByText('Trống')).toBeInTheDocument()
+    expect(screen.queryByRole('list')).not.toBeInTheDocument()
+  })
+})
