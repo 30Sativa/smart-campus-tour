@@ -58,7 +58,13 @@ class ReleaseManifestTests(unittest.TestCase):
         workflow = (repo / ".github/workflows/backend-verify.yml").read_text(encoding="utf-8")
         versions = re.findall(r'echo "database_schema_version=([^"\n]+)"', workflow)
         self.assertEqual(1, len(versions))
-        manifest = dict(VALID_MANIFEST, database_schema_version=versions[0])
+        version = versions[0]
+        # The workflow echoes its single workflow-level env value; resolve it to what the job emits.
+        if version == "$DATABASE_SCHEMA_VERSION":
+            declared = re.findall(r'^  DATABASE_SCHEMA_VERSION: "([^"\n]+)"$', workflow, re.MULTILINE)
+            self.assertEqual(1, len(declared))
+            version = declared[0]
+        manifest = dict(VALID_MANIFEST, database_schema_version=version)
         result, output = self.validate(json.dumps(manifest))
         self.assertEqual(0, result.returncode, result.stderr)
         values = dict(line.split("=", 1) for line in output.splitlines())
