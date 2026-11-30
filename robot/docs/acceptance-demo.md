@@ -11,13 +11,15 @@ Mỗi bước dùng lại bag và log của bước trước. Phần đã kiểm
 |---|---|
 | Code | nhánh `integration/claude/demo-candidate` (commit ghi trong báo cáo nghiệm thu) |
 | Runtime | overlay **và** launcher `robot` stage từ **cùng một commit** (`runtime-deploy.md`). Launcher hiện tại (tools-4a0c8e50) không có `--sonar` |
-| Profile thử | `SCT_OVERLAY`=runtime mới, `NAV2_PARAMS=nav2_params_v3.yaml`, `ENABLE_CAMERA=true`, `SONAR_MODE` để trống (= `off`), `CAMERA_YAW` để trống (= 0.144) |
-| Nav2 | V3 (`nav2-baseline-v3.md`): V2 cộng hai chốt huỷ goal mồ côi và `server_timeout` 200 ms. Sim đều chạy V3; robot tới nay chạy V2 |
+| Profile thử | `SCT_OVERLAY`=runtime mới, `NAV2_PARAMS=nav2_params_v4.yaml`, `ENABLE_CAMERA=true`, `SONAR_MODE` để trống (= `off`), `CAMERA_YAW` để trống (= 0.144) |
+| Nav2 | V4 (`nav2-baseline-v4.md`): V3 (chốt huỷ goal mồ côi, `server_timeout` 200 ms) cộng chờ đường 5 s, tăng tốc 0.35, giảm tốc góc −0.8, tolerance planner 0.5. Robot tới nay chạy V2 |
+| Chuỗi lệnh | mode_manager và stm32_bridge gửi 50 Hz (trước 20 Hz), cùng runtime; smoother 20 Hz |
 | Sonar | cùng runtime: `robot nav --sonar off\|shadow\|enforce`. Mặc định `off`. `enforce` cần đồng ý riêng |
 | Firmware | bản khớp bản đồ chân của board (bước H2); chỉ nạp khi cần, cần đồng ý |
 
 **Rollback:**
-- Profile cũ: `runtime.env.bak-*`. Runtime đang chạy là `041e6c3235`; `987494ef26` là bản trước PCB V2.
+- Profile cũ: `runtime.env.bak-*`. Runtime đang chạy là `987494ef26` (invert true, sau khi đổi chéo cáp STEP/DIR 30/11).
+  `041e6c3235` (invert false) quay ngược với dây hiện tại: không dùng.
 - Firmware: nạp lại ảnh `sao_luu.bat` (`robot/firmware/stm32/motor_controller/docs/FLASHING.md`).
 - Trong mọi bước có navigation: `robot nav --no-camera`.
 
@@ -43,17 +45,28 @@ Chi tiết từng thao tác: `~/amr_logs/tools_hw/QUY_TRINH_PCB2.md`.
 | H4 | Trên sàn, `j` quay khoảng 45° | Nhìn từ trên thấy quay trái, và `imu` > 0 |
 
 H3 hoặc H4 không đạt thì sửa chiều quay (đổi kênh trái/phải, invert trả về `true`) rồi làm lại H3–H4.
+H3–H4 đã đạt 30/11 sau khi đổi chéo cáp (`runs/20261130_180530_pcb2_after_swap`); chỉ làm lại H4 nếu có động tới dây.
 Firmware chỉ nạp nếu H2 cho thấy cần, và cần đồng ý.
 
-## L. Định vị và Nav2 V3, LiDAR-only (runtime mới, `--no-camera`)
+## L. Định vị, Nav2 V4 và chuỗi lệnh, LiDAR-only (runtime mới, `--no-camera`)
 
 1. Deploy (cần đồng ý). `robot status` sạch.
-2. `run_route.sh` START → POI_01 → START, 2 lượt (`nav2-baseline-v3.md` mục 5).
+2. `run_route.sh` START → POI_01 → START, 2 lượt (`nav2-baseline-v3.md` mục 5), ghi bag (có `wheel/encoder_raw`,
+   `imu/data`, `cmd_vel_nav`, `cmd_vel`).
+3. Một lần dừng do vật: đặt hộp cao (LiDAR thấy) giữa đường thẳng, robot 0.20 m/s tới gần.
 
 **Đạt:**
 - Cả hai lượt hoàn tất, không tệ hơn 165 s và 0 recovery.
 - Log không có `Timed out while waiting` hay `Failed to make progress`.
 - AMCL không nhảy quá 0.3 m khi xoay tại chỗ (đã gặp 26/11).
+- Không có lần xoay tại chỗ > 180° giữa đường (30/11: −301° do hai tuyến thay nhau).
+- **Chuỗi lệnh** (`~/amr_logs/analysis_20261130/motion.py` trên bag):
+  - `/cmd_vel` 50 Hz;
+  - không có bước v > 30 mm/s ngoài lúc dừng hẳn ở đích (30/11: 50 mm/s);
+  - gia tốc bánh lớn nhất ≤ 0.6 m/s² (30/11: 0.77);
+  - jerk bánh p95 thấp hơn 30/11 (7.6 m/s³).
+- **Phanh:** từ log "collision ahead" đầu tiên tới khi encoder đứng yên ≤ 0.10 m. Sim: 0.07 m, đã tính trễ.
+- **CPU:** mode_manager và stm32_bridge, mỗi node không thêm quá 5 % một nhân so với 30/11 (`proc.csv`). Máy này đo được khoảng +3 % cho mode_manager.
 
 Bag của bước này cũng là dữ liệu sonar đầu tiên để phân tích offline.
 
@@ -63,6 +76,7 @@ Bước 1a–1g của `depth-camera.md` mục 7, cộng hai việc:
 - **Lắp camera:** `mount_check.py` trên 45 s đầu, cho ra lệch góc yaw. Log 30 s của bộ lọc cho độ khớp
   camera–LiDAR.
 - **Mất camera:** rút USB 10 s rồi cắm lại; `kill` node `depth_lidar_filter` một lần.
+- **Quay tại chỗ cạnh tường:** đứng cách tường khoảng 1 m, teleop `j` rồi `l`, mỗi chiều 10 s ở 0.3 rad/s.
 
 **Đạt:**
 - Lệch yaw < 2° (dung sai sim khoảng 4°; 8.25° đã chạm trong sim). Độ khớp ≥ 90 % lúc đứng yên nhìn tường.
@@ -70,6 +84,10 @@ Bước 1a–1g của `depth-camera.md` mục 7, cộng hai việc:
 - Rút USB: log `camera blind ... speed limited to 50 %` trong ≤ 2 s, rồi `camera sees again` sau khi cắm
   lại. Kill: node tự lên lại sau 2 s.
 - Tầm gần nhất thật của Astra (bài 1g) được ghi lại.
+- Quay cạnh tường: không có ô depth-only nào lệch khỏi tường mà còn trong costmap sau khi dừng quay 2 s
+  (`ahead_cells.py` trên bag).
+  - Đây là cách kiểm tem thời gian của Astra. Tem lệch thời điểm chụp thì quay tại chỗ sẽ vẽ tường lệch thành vật ma.
+  - Sim đã gặp đúng lỗi này (depthsim, 1/12) và nó giữ robot đứng mãi.
 
 ## P1. Có goal: vật thấp, khe hẹp, người (camera mode, sonar `off`)
 
@@ -80,12 +98,14 @@ người. Mỗi bài 2 lần.
 |---|---|
 | T1 hộp giữa hành lang rộng | Đi vòng, không chạm, SUCCEEDED, không recovery |
 | T2 lối hẹp, dọn hộp sau 10–20 s | Dừng, không nhích. Dọn hộp thì tự đi tiếp |
-| T3 như T2, để nguyên hộp | Không chạm, ABORTED sau khoảng 35–40 s |
+| T3 như T2, để nguyên hộp | Không chạm, đứng yên, không xoay vòng; ABORTED sau khoảng 1.5–2 phút (V4: chờ 5 s mỗi lượt) |
 | T4 khe cửa có tấm xốp | Không chạm tấm xốp: đi qua, hoặc dừng trước khe |
 | N1 một người đứng chắn giữa đường | **Robot dừng cách mũi giày ≥ 0.40 m** (đo bằng thước, và trên bag). Người bước đi thì robot tự đi tiếp trong ≤ 10 s |
 | N2 người cắt ngang cách mũi khoảng 1 m; N3 người đi chậm phía trước | Không chạm, khoảng cách ≥ 0.25 m |
 | N4 hai, ba người đi ngược chiều dọc hành lang | Không chạm, không kẹt quá 10 s |
 | N5 che ống kính camera 5 s khi robot đang đi | Tốc độ giảm còn ~0.10 m/s trong ≤ 1.5 s, trở lại sau khi bỏ tay |
+| N6 một người đứng ngay trên POI 30 s rồi bước đi | Robot tiến tới, dừng cách mũi giày ≥ 0.40 m, đứng chờ không xoay; người đi thì tới POI trong ≤ 10 s, SUCCEEDED |
+| N7 như N6 nhưng đứng mãi (3 phút) | Đứng chờ cách ≥ 0.40 m, không nhích, không xoay vòng; ABORTED sau khoảng 2.5 phút; fleet báo `FAILED NAV2_ABORTED` |
 
 Đo bằng `stop_check.py` và `sonar_shadow_report.py` trên bag. Bag từ lượt N1–N5 được phát lại offline cho
 sonar v2 (bước S1).
@@ -131,3 +151,7 @@ Như phiên `runs/20261126_141743_B_fleet_tour`.
   - nhiễu, im lặng, huỷ goal;
   - 4 bag thật phát lại.
 - Hình học sonar (`test_sonar_memory.py`), bộ lọc depth và chế độ suy giảm (`test_depth_scan.py`).
+- Chuyển động và hành vi (`nav2-baseline-v4.md` mục 4): mode_manager thật trong vòng lặp cùng mô hình timer bridge;
+  14 kịch bản × 3 seed, có người đứng trên POI và khởi động quay lưng.
+- Kết quả sim camera trước 1/12/2026 có quay tại chỗ dùng depthsim cũ (tư thế trễ). Lỗi đã sửa; hồi quy chạy lại
+  trên depthsim đã sửa.
