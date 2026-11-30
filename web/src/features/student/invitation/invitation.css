@@ -42,10 +42,6 @@
 .st .st-entry-form-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .st .st-entry-form-heading > svg { color: var(--st-green); }
 .st .st-entry-form-heading h2 { margin-bottom: 0; }
-.st .st-entry-code-field { position: relative; margin-top: 8px; }
-.st .st-entry-code-field > svg { position: absolute; top: 50%; left: 16px; transform: translateY(-50%); pointer-events: none; color: var(--st-muted); }
-.st .st-entry-code-field input { margin-top: 0; padding-left: 44px; }
-.st .st-entry-code-field input:hover:not(:disabled) { background: var(--st-sunk); }
 .st .st-entry-form .st-invitation-note { display: flex; align-items: flex-start; gap: 12px; }
 .st .st-entry-form .st-invitation-note svg { margin-top: 4px; color: var(--st-green); }
 @media (max-width: 1100px) {
