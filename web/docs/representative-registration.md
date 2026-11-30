@@ -7,10 +7,15 @@ The schema is v1.1, unchanged by this feature.
 ## Implemented
 
 The Representative workspace uses a compact three-destination header: overview,
-Tour catalog and owned registrations. The overview uses a three-part summary
-strip, an illustrated upcoming visit, then balanced columns for recent
-registrations and open Tours. Card spacing and empty-state heights match
-across both columns; mobile layouts stack naturally. The registration list and detail share a
+Tour catalog and owned registrations. Since 30/11/2026 the overview is an
+agenda: "Cần bạn xử lý" lists refusals the Representative can still fix and
+approved visits starting within a day (review expiry and closed Tours are never
+offered), "Lịch tham quan của trường" lists open registrations still ahead or
+running with recently ended ones below, and a side column holds the next visit
+with a three-step progress track (sent, review, visit day) plus open Tours with
+their registration deadline. Every value comes from the existing owned
+registration and Tour queries; a pending review is counted, never as a task.
+Phones stack the columns. The registration list and detail share a
 workspace; selection, filters, pagination and detail tab survive in the URL.
 Phone layouts offer a registration chooser and labelled table values. Account
 contact values come from owned records. Contact, account and password forms

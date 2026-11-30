@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Đại diện trường · các mẫu trang Tổng quan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Token lấy nguyên từ web/src/features/representative/tokens.css: không đổi bảng màu, chỉ đổi bố cục. */
+:root{
+  --bg:#f4f7fb;--surface:#fff;--sunk:#f8fafc;--sunk2:#eef2f7;
+  --ink:#0f172a;--ink2:#52667c;--ink3:#94a3b8;--line:#e4ebf2;--line2:#d9e9f5;
+  --accent:#edf3fb;--accent-ink:#4a6fa5;--primary:#2d719e;--primary-h:#245e84;--link:#285c7d;
+  --ok:#1f7a55;--ok-bg:#effbf5;--ok-line:#cde9dc;--warn:#8a5a06;--warn-bg:#fff8e6;--warn-line:#f0d89f;
+  --bad:#b23e31;--bad-bg:#fff1ef;--bad-line:#f5c8c2;--info:#2f62b8;--info-bg:#eef5ff;--info-line:#cfe1fb;
+  --mute:#5d7085;--mute-bg:#f6f9fd;--mute-line:#dbe6f4;
+  --r:12px;--r-sm:8px;--r-card:15px;--shadow:0 3.5px 5.5px rgb(0 0 0/.04);--pop:0 18px 40px -20px rgba(15,23,42,.35)
+}
+*{box-sizing:border-box}html,body{margin:0}
+body{font-family:"Be Vietnam Pro",ui-sans-serif,system-ui,sans-serif;font-size:14px;line-height:1.55;color:var(--ink);background:#dfe5ec;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0}ul,ol{padding:0;list-style:none}
+a{color:inherit}button{font:inherit;color:inherit}
+.num{font-variant-numeric:tabular-nums}
+:focus-visible{outline:3px solid var(--primary);outline-offset:3px}
+.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.i-sm{width:14px;height:14px}
+
+/* ── Thanh chọn: chỉ có trong bản xem trước ── */
+.picker{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 18px;background:#0f172a;color:#e2e8f0;font-size:13px}
+.picker .row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.picker b{color:#fff;margin-right:4px}
+.picker button{border:1px solid #334155;background:#1e293b;color:#cbd5e1;border-radius:8px;padding:5px 12px;font-weight:600;cursor:pointer}
+.picker button[aria-pressed=true]{background:#fff;color:#0f172a;border-color:#fff}
+.picker .sp{flex:1}
+.about{background:#1e293b;color:#cbd5e1;font-size:13px;padding:10px 18px;border-bottom:1px solid #0f172a;display:grid;gap:4px}
+.about b{color:#fff}.about .fit{color:#94a3b8}
+
+/* ── Khung ứng dụng (giống RepresentativeShell) ── */
+.frame{container:frame/inline-size;background:var(--bg);min-height:calc(100vh - 90px);transition:width .2s}
+.frame.phone{width:390px;margin:20px auto 40px;border:10px solid #0f172a;border-radius:34px;overflow:hidden;min-height:780px;box-shadow:var(--pop)}
+.hd{background:var(--surface);border-bottom:1px solid var(--line)}
+.hd-in{width:min(calc(100% - 48px),1280px);margin:0 auto;min-height:76px;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:20px}
+.brand{display:flex;align-items:center;gap:12px;text-decoration:none}
+.brand img{width:34px;height:34px;object-fit:contain}
+.brand strong{display:block;font-size:17px;line-height:1.2}.brand small{display:block;color:var(--ink2);font-size:11px;margin-top:2px}
+.tabs{display:flex;gap:4px}
+.tabs a{display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:var(--r);color:var(--ink2);font-size:13px;font-weight:500;text-decoration:none;white-space:nowrap}
+.tabs a:hover{background:var(--sunk)}
+.tabs a[aria-current]{background:var(--accent);color:var(--primary);font-weight:600}
+.acct{justify-self:end;display:flex;align-items:center;gap:12px}
+.bell{position:relative;width:40px;height:40px;border-radius:50%;border:0;background:var(--sunk);display:grid;place-items:center;cursor:pointer;color:var(--ink2)}
+.bell em{position:absolute;top:4px;right:4px;min-width:16px;height:16px;border-radius:8px;background:var(--bad);color:#fff;font-size:10px;font-style:normal;font-weight:700;display:grid;place-items:center;padding:0 4px}
+.av{display:flex;align-items:center;gap:10px;font-size:12px}
+.av span{width:36px;height:36px;border-radius:50%;background:var(--primary);color:#fff;display:grid;place-items:center;font-weight:700;font-size:12px}
+.av b{display:block;font-size:13px}.av small{display:block;color:var(--ink2)}
+@container frame (max-width:900px){
+  .hd-in{grid-template-columns:1fr auto;min-height:0;padding:12px 0 0;gap:12px}
+  .tabs{grid-column:1/-1;grid-row:2;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .av div{display:none}
+}
+
+@container frame (max-width:480px){.tabs{gap:2px}.tabs a{padding:8px 6px;flex:1 1 auto;justify-content:center;font-size:12.5px}.tabs a .i{display:none}}
+/* ── Phần dùng chung giữa các mẫu ── */
+.view{display:none}.view.on{display:block;animation:enter .22s cubic-bezier(.22,1,.36,1)}
+@keyframes enter{from{opacity:0;transform:translateY(6px)}}
+@media (prefers-reduced-motion:reduce){.view.on{animation:none}}
+.wrap{width:min(calc(100% - 48px),1280px);margin:0 auto;padding:32px 0 64px;display:grid;gap:20px}
+.ph{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.ph h1{font-size:28px;line-height:1.25;letter-spacing:-.01em}
+.lead{color:var(--ink2);font-size:13px;margin-top:6px}
+.card{background:var(--surface);border-radius:var(--r-card);box-shadow:var(--shadow);padding:24px;min-width:0}
+.sh{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}
+.sh>a{white-space:nowrap}
+.sh h2{font-size:17px;display:flex;align-items:center;gap:8px}
+.count{min-width:22px;height:22px;padding:0 7px;border-radius:11px;background:var(--sunk2);color:var(--ink2);font-size:12px;display:inline-grid;place-items:center;font-weight:600}
+.tl{color:var(--link);font-size:13px;font-weight:500;text-decoration:none}.tl:hover{text-decoration:underline}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:8px 16px;border-radius:var(--r);font-size:13px;font-weight:500;text-decoration:none;cursor:pointer;border:1px solid transparent;white-space:nowrap;transition:background-color .15s,transform .15s}
+.btn:hover{transform:translateY(-1px)}
+.pri{background:var(--primary);color:#fff}.pri:hover{background:var(--primary-h)}
+.sec{background:var(--surface);color:var(--ink);border-color:var(--line)}.sec:hover{background:var(--sunk)}
+.ghost{background:transparent;color:var(--link)}.ghost:hover{background:var(--accent)}
+.sm{min-height:36px;padding:6px 12px;font-size:12px}
+.full{width:100%}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:var(--r-sm);font-size:12px;font-weight:500;border:1px solid;white-space:nowrap;line-height:1.6}
+.b-ok{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-line)}
+.b-warn{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-line)}
+.b-bad{background:var(--bad-bg);color:var(--bad);border-color:var(--bad-line)}
+.b-info{background:var(--info-bg);color:var(--info);border-color:var(--info-line)}
+.b-mute{background:var(--mute-bg);color:var(--mute);border-color:var(--mute-line)}
+.meta{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--ink2);font-size:12px}
+.meta span{display:inline-flex;align-items:center;gap:6px}
+.hint{color:var(--ink2);font-size:12px}
+.cap{position:absolute;left:12px;bottom:12px;background:var(--surface);color:var(--ink2);border-radius:var(--r-sm);padding:3px 8px;font-size:11px}
+.callout{display:flex;align-items:center;gap:16px;padding:16px 20px;border-radius:var(--r-card);border:1px solid}
+.callout.warn{background:var(--warn-bg);border-color:var(--warn-line)}
+.callout .ico{color:var(--warn)}
+.callout div{flex:1;min-width:0}.callout b{display:block;font-size:14px}.callout p{font-size:13px;color:var(--ink2);margin-top:2px}
+@container frame (max-width:640px){.callout{flex-wrap:wrap;align-items:flex-start;padding:14px 16px;gap:10px 12px}.callout div{flex:1 1 calc(100% - 40px)}.callout>.btn{width:100%}}
+.thumb{border-radius:var(--r-sm);object-fit:cover;display:block;background:var(--sunk2)}
+
+/* ════ Hiện tại (tham chiếu) ════ */
+.c0-sum{display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface);border-radius:var(--r-card);box-shadow:var(--shadow);padding:22px 0}
+.c0-sum>div{display:grid;grid-template-columns:1fr auto;gap:2px 16px;padding:0 26px;border-right:1px solid var(--line)}
+.c0-sum>div:last-child{border:0}
+.c0-sum dt{font-size:12px;color:var(--ink2)}.c0-sum dd{grid-column:2;grid-row:1/3;font-size:28px;font-weight:700;align-self:center}
+.c0-next{display:grid;grid-template-columns:.85fr 1.15fr;padding:0;overflow:clip}
+.c0-next figure{position:relative;min-height:270px}.c0-next img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.c0-next .c{padding:26px 30px;display:grid;align-content:space-between;gap:16px}
+.c0-next h2{font-size:15px;color:var(--ink2);font-weight:500}.c0-next h3{font-size:23px;margin-top:8px}
+.c0-next .btn{justify-self:end}
+.c0-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.c0-reg{display:grid;gap:10px}
+.c0-reg article{display:flex;justify-content:space-between;gap:12px;padding:14px 16px;border-radius:var(--r);background:var(--sunk)}
+.c0-reg h3{font-size:14px}
+.c0-tour{display:grid;gap:12px}
+.c0-tour li{display:grid;grid-template-columns:88px 1fr 40px;gap:4px 16px;align-items:center}
+.c0-tour img{width:88px;height:72px;grid-row:1/3}.c0-tour h3{font-size:14px}
+.c0-tour .go{grid-column:3;grid-row:1/3;width:40px;height:40px;border-radius:var(--r);border:1px solid var(--line);display:grid;place-items:center;color:var(--ink2)}
+@container frame (max-width:720px){
+  .c0-sum{grid-template-columns:1fr;padding:8px 0}.c0-sum>div{border:0;border-bottom:1px solid var(--line);padding:12px 20px}
+  .c0-next{grid-template-columns:1fr}.c0-next figure{min-height:180px}.c0-grid{grid-template-columns:1fr}
+}
+
+/* ════ Mẫu A: Việc cần làm trước ════ */
+.a-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(320px,1fr);gap:20px;align-items:start}
+.a-col{display:grid;gap:20px;min-width:0}
+.todo{display:grid;gap:10px}
+.todo li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:16px;border-radius:var(--r);border:1px solid var(--line)}
+.todo .ti{width:40px;height:40px;border-radius:var(--r);display:grid;place-items:center;grid-row:1/3;align-self:start}
+.todo .bad .ti,.todo li.bad .ti{background:var(--bad-bg);color:var(--bad)}
+.todo li.warn .ti{background:var(--warn-bg);color:var(--warn)}
+.todo li.bad{border-color:var(--bad-line)}
+.todo h3{font-size:14px}.todo p{font-size:13px;color:var(--ink2)}
+.todo .when{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:500;margin-top:4px}
+.todo li.bad .when{color:var(--bad)}.todo li.warn .when{color:var(--warn)}
+.todo .btn{grid-column:3;grid-row:1/3}
+.quiet{display:flex;align-items:center;gap:10px;margin-top:14px;padding:12px 14px;border-radius:var(--r);background:var(--sunk);color:var(--ink2);font-size:13px}
+.quiet .i{color:var(--ok)}
+.agenda{display:grid}
+.agenda li{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:16px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+.agenda li:first-child{border-top:0;padding-top:0}
+.date{width:56px;height:58px;border-radius:var(--r);background:var(--accent);color:var(--primary);display:grid;place-items:center;align-content:center;line-height:1.1}
+.date b{font-size:20px}.date small{font-size:11px;font-weight:500}
+.agenda h3{font-size:14px;margin-bottom:4px}
+.agenda li.past{opacity:.7}.agenda li.past .date{background:var(--sunk2);color:var(--ink2)}
+@container frame (max-width:640px){.agenda li{grid-template-columns:52px minmax(0,1fr);gap:6px 14px;align-items:start}.agenda .date{grid-row:1/3;width:52px}.agenda li>.badge{grid-column:2;justify-self:start}}
+.a-next{padding:0;overflow:clip}
+.a-next figure{position:relative;aspect-ratio:16/8}.a-next img{width:100%;height:100%;object-fit:cover;display:block}
+.cd{position:absolute;top:12px;right:12px;background:var(--surface);color:var(--primary);border-radius:var(--r-sm);padding:4px 10px;font-size:12px;font-weight:600;box-shadow:var(--shadow)}
+.a-next .pad{padding:20px 22px 22px;display:grid;gap:14px}
+.label{font-size:12px;color:var(--ink2);font-weight:500}
+.a-next h3{font-size:19px;line-height:1.3;margin-top:2px}
+.facts{display:grid;gap:8px;font-size:13px;color:var(--ink2)}
+.facts li{display:flex;align-items:center;gap:10px}.facts .i{color:var(--accent-ink)}
+.mini{display:grid;gap:4px}
+.mini li{display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;align-items:center;padding:10px;margin:0 -10px;border-radius:var(--r)}
+.mini li:hover{background:var(--sunk)}
+.mini img{width:64px;height:52px}
+.mini h3{font-size:13px;line-height:1.35}
+.mini .dl{font-size:12px;color:var(--ink2);display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:2px}
+.mini .dl.urgent{color:var(--warn);font-weight:500}
+@container frame (max-width:900px){
+  .a-grid{grid-template-columns:1fr}
+  .todo li{grid-template-columns:40px minmax(0,1fr)}.todo .btn{grid-column:2;grid-row:auto;justify-self:start;margin-top:8px}
+}
+
+/* ════ Mẫu B: Lịch tháng ════ */
+.b-top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.b-chips{display:flex;gap:8px;flex-wrap:wrap}
+.b-chips .badge{padding:4px 12px}
+.b-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;align-items:start}
+.cal-head{display:flex;align-items:center;gap:8px;margin-bottom:16px}
+.cal-head h2{font-size:17px;margin-right:auto}
+.icon-btn{width:36px;height:36px;border-radius:var(--r);border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;cursor:pointer;color:var(--ink2)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink2);margin-top:14px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.cal .wd{padding:8px 10px;font-size:12px;color:var(--ink2);background:var(--sunk);border-bottom:1px solid var(--line);font-weight:500}
+.day{min-height:104px;padding:6px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--surface);text-align:left;border-top:0;border-left:0;cursor:pointer;display:flex;flex-direction:column;gap:4px;min-width:0}
+.day:nth-child(7n){border-right:0}
+.day.out{background:var(--sunk);color:var(--ink3)}
+.day:hover{background:var(--mute-bg)}
+.day[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--primary)}
+.day .dn{font-size:12px;font-weight:600;width:24px;height:24px;border-radius:50%;display:grid;place-items:center}
+.day.today .dn{background:var(--primary);color:#fff}
+.ev{display:block;font-size:11px;line-height:1.35;padding:3px 6px;border-radius:6px;border:1px solid;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.ev.open{background:var(--surface);color:var(--primary);border-color:var(--line2);border-style:dashed}
+.ev.APPROVED{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-line)}
+.ev.SUBMITTED{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-line)}
+.ev.REJECTED{background:var(--bad-bg);color:var(--bad);border-color:var(--bad-line)}
+.ev.deadline{border:0;padding:0 2px;white-space:normal;align-items:flex-start;color:var(--warn);background:none;display:flex;align-items:center;gap:4px}
+.ev.deadline::before{content:"";width:6px;height:6px;margin-top:5px;border-radius:50%;background:currentColor;flex:none}
+.b-side{position:sticky;top:110px;padding:0;overflow:clip}
+.b-side figure{position:relative;aspect-ratio:16/9}.b-side figure img{width:100%;height:100%;object-fit:cover;display:block}
+.b-side .pad{padding:20px 22px 22px;display:grid;gap:14px}
+.b-side h3{font-size:18px;line-height:1.3}
+.stops{display:grid;gap:0;counter-reset:s;font-size:13px}
+.stops li{counter-increment:s;display:grid;grid-template-columns:24px 1fr;gap:10px;padding:5px 0;position:relative}
+.stops li::before{content:counter(s);width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--primary);font-size:11px;font-weight:600;display:grid;place-items:center}
+.b-side .acts{display:flex;gap:8px;flex-wrap:wrap}
+.b-empty{padding:40px 24px;text-align:center;color:var(--ink2)}
+.b-list{display:none}
+.b-list li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.b-list li:first-child{border:0}
+.b-list .date{width:52px;height:54px}
+.b-list h3{font-size:14px}
+@container frame (max-width:980px){.b-grid{grid-template-columns:1fr}.b-side{position:static}}
+@container frame (max-width:720px){.cal,.legend,.cal-head .icon-btn{display:none}.b-list{display:grid}.b-side{display:none}}
+
+/* ════ Mẫu C: Bảng theo trạng thái ════ */
+.c-next{display:flex;align-items:center;gap:18px;padding:14px 18px 14px 14px}
+.c-next img{width:96px;height:64px}
+.c-next .t{flex:1;min-width:0}
+.c-next h3{font-size:15px;margin:2px 0 4px}
+.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-items:start}
+.colm{background:var(--sunk2);border-radius:var(--r-card);padding:12px;display:grid;gap:10px;min-width:0}
+.colm>header{display:flex;align-items:center;gap:8px;padding:4px 6px 2px;font-size:13px;font-weight:600}
+.colm>header i{width:8px;height:8px;border-radius:50%}
+.colm>header .count{margin-left:auto;background:var(--surface)}
+.colm>header small{display:block;font-weight:400;color:var(--ink2);font-size:11px}
+.kc{background:var(--surface);border-radius:var(--r);padding:14px;box-shadow:var(--shadow);display:grid;gap:8px;text-decoration:none;border:1px solid transparent}
+.kc:hover{border-color:var(--line2)}
+.kc h3{font-size:14px;line-height:1.35}
+.kc .reason{font-size:12px;color:var(--bad);background:var(--bad-bg);border-radius:var(--r-sm);padding:8px 10px}
+.kc .foot{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--ink2);border-top:1px solid var(--line);padding-top:8px}
+.kc.done{box-shadow:none;background:color-mix(in srgb,var(--surface) 70%,transparent)}
+.kc.done h3{color:var(--ink2)}
+.colm .empty{font-size:12px;color:var(--ink2);text-align:center;padding:16px 8px;border:1px dashed var(--line2);border-radius:var(--r)}
+.strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(230px,1fr);gap:14px;overflow-x:auto;padding-bottom:4px}
+.tile{border-radius:var(--r);border:1px solid var(--line);overflow:clip;background:var(--surface);display:grid}
+.tile figure{position:relative;aspect-ratio:16/8}.tile figure img{width:100%;height:100%;object-fit:cover;display:block}
+.tile figure .badge{position:absolute;top:10px;left:10px}
+.tile .pad{padding:12px 14px 14px;display:grid;gap:6px}
+.tile h3{font-size:13px;line-height:1.35}
+@container frame (max-width:1000px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container frame (max-width:600px){.board{grid-template-columns:1fr}.c-next{flex-wrap:wrap}.c-next img{width:72px;height:56px}.c-next .btn{width:100%}}
+
+/* ════ Mẫu D: Ảnh lớn ════ */
+.d-hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);padding:0;overflow:clip}
+.d-hero figure{position:relative;min-height:380px}.d-hero figure img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.d-hero .cd{top:16px;left:16px;right:auto;font-size:13px;padding:6px 12px}
+.d-hero .body{padding:30px 34px;display:grid;gap:20px;align-content:start}
+.d-hero h2{font-size:26px;line-height:1.25;letter-spacing:-.01em;margin-top:4px}
+.track{display:grid;grid-template-columns:repeat(3,1fr);gap:0}
+.track li{position:relative;padding-top:22px;font-size:12px;color:var(--ink2)}
+.track li b{display:block;color:var(--ink);font-size:13px;font-weight:600}
+.track li::before{content:"";position:absolute;top:4px;left:0;width:12px;height:12px;border-radius:50%;background:var(--surface);border:2px solid var(--line2);z-index:1}
+.track li::after{content:"";position:absolute;top:9px;left:12px;right:0;height:2px;background:var(--line2)}
+.track li:last-child::after{display:none}
+.track li.done::before{background:var(--ok);border-color:var(--ok)}
+.track li.done::after{background:var(--ok)}
+.track li.next::before{border-color:var(--primary);box-shadow:0 0 0 4px var(--accent)}
+.d-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px;border-radius:var(--r);background:var(--sunk)}
+.d-facts dt{font-size:11px;color:var(--ink2)}.d-facts dd{font-size:13px;font-weight:600;margin-top:2px}
+.d-hero .acts{display:flex;gap:10px;flex-wrap:wrap}
+.d-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.d-tiles .tile figure{aspect-ratio:16/10}
+.d-tiles .tile .pad{gap:8px}
+.d-tiles .tile h3{font-size:14px}
+.d-tiles .deadline{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2);background:var(--sunk);border-radius:var(--r-sm);padding:6px 8px}
+.d-tiles .deadline.urgent{background:var(--warn-bg);color:var(--warn);font-weight:500}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{text-align:left;font-size:12px;font-weight:500;color:var(--ink2);padding:0 12px 10px;border-bottom:1px solid var(--line)}
+.tbl td{padding:12px;border-bottom:1px solid var(--line);vertical-align:middle}
+.tbl tr:last-child td{border-bottom:0}
+.tbl td:first-child,.tbl th:first-child{padding-left:0}
+.tbl tbody tr:hover td{background:var(--sunk)}
+.tbl .tn{font-weight:600}.tbl .sub{font-size:12px;color:var(--ink2)}
+@container frame (max-width:1000px){.d-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.d-hero{grid-template-columns:1fr}.d-hero figure{min-height:220px}}
+@container frame (max-width:640px){
+  .d-tiles{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:78%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding-bottom:4px}
+  .d-tiles>*{scroll-snap-align:start}.d-hero .body{padding:22px}.d-hero h2{font-size:21px}
+  .tbl thead{display:none}.tbl tr{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .tbl td{padding:0;border:0}.tbl td[data-hide]{display:none}
+}
+@container frame (max-width:720px){.wrap{width:calc(100% - 32px);padding-top:22px}.ph h1{font-size:23px}.ph .btn{width:100%}.card{padding:18px}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="dash" viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><path d="M8 2v4M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></symbol>
+  <symbol id="clip" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/></symbol>
+  <symbol id="bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="hour" viewBox="0 0 24 24"><path d="M5 22h14M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="pen" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></symbol>
+  <symbol id="mail" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol>
+</svg>
+
+<div class="picker" role="toolbar" aria-label="Chọn mẫu">
+  <div class="row"><b>Trang Tổng quan · Đại diện trường</b>
+    <button data-v="cur">Hiện tại</button>
+    <button data-v="a">A · Việc cần làm</button>
+    <button data-v="b">B · Lịch tháng</button>
+    <button data-v="c">C · Bảng trạng thái</button>
+    <button data-v="d">D · Ảnh lớn</button>
+  </div>
+  <span class="sp"></span>
+  <div class="row"><b>Khung</b><button data-w="desk">Máy tính</button><button data-w="phone">Điện thoại</button></div>
+</div>
+<div class="about" id="about" aria-live="polite"></div>
+
+<div class="frame" id="frame">
+  <header class="hd"><div class="hd-in">
+    <a class="brand" href="#"><img src="../public/images/logo.png" alt=""><span><strong>CampusTour</strong><small>Đại diện trường</small></span></a>
+    <nav class="tabs" aria-label="Điều hướng đại diện trường">
+      <a href="#" aria-current="page"><svg class="i"><use href="#dash"/></svg>Tổng quan</a>
+      <a href="#"><svg class="i"><use href="#cal"/></svg>Buổi tham quan</a>
+      <a href="#"><svg class="i"><use href="#clip"/></svg>Đăng ký của tôi</a>
+    </nav>
+    <div class="acct">
+      <button class="bell" aria-label="Thông báo, 2 chưa đọc"><svg class="i"><use href="#bell"/></svg><em>2</em></button>
+      <div class="av"><span>MA</span><div><b>daidien.lqd</b><small>Đại diện trường</small></div></div>
+    </div>
+  </div></header>
+
+  <!-- ═════════════ HIỆN TẠI ═════════════ -->
+  <main class="view" data-view="cur"><div class="wrap">
+    <div class="ph"><div><h1>Tổng quan</h1><p class="lead">Theo dõi đăng ký và chuẩn bị lời mời cho buổi tham quan.</p></div><a class="btn pri" href="#">Xem buổi tham quan</a></div>
+    <div class="callout warn"><svg class="i ico"><use href="#alert"/></svg><div><b>Lớp 11A3, THPT Lê Quý Đôn cần bạn xử lý</b><p>Email ở dòng 4 và dòng 7 không hợp lệ, vui lòng kiểm tra lại.</p></div><a class="btn sec sm" href="#">Xem lý do và sửa</a></div>
+    <dl class="c0-sum">
+      <div><dt>Buổi nhận đăng ký</dt><dd class="num">5</dd><p class="hint">Các buổi đang nhận đăng ký đoàn</p></div>
+      <div><dt>Đăng ký của tôi</dt><dd class="num">5</dd><p class="hint">Tất cả hồ sơ đăng ký của bạn</p></div>
+      <div><dt>Chờ duyệt</dt><dd class="num">1</dd><p class="hint">Đang chờ Đại học FPT xét duyệt</p></div>
+    </dl>
+    <section class="card c0-next">
+      <figure><img src="../public/images/tours/library.webp" alt=""><figcaption class="cap">Ảnh minh họa</figcaption></figure>
+      <div class="c"><div><h2>Buổi sắp tới gần nhất</h2><h3>Thư viện và Khu học thuật</h3>
+        <p class="meta" style="margin-top:8px"><span class="num">10/12/2026 08:30</span><span>Lớp 12A1, THPT Lê Quý Đôn</span></p>
+        <p style="margin-top:12px"><span class="badge b-ok">Đã duyệt</span></p></div>
+        <a class="btn sec sm" href="#">Xem đăng ký sắp tới</a></div>
+    </section>
+    <div class="c0-grid">
+      <section class="card"><div class="sh"><h2>Hoạt động gần đây</h2><a class="tl" href="#">Đăng ký của tôi</a></div>
+        <div class="c0-reg">
+          <article><div><h3>Thư viện và Khu học thuật</h3><p class="hint">Lớp 12A1</p><p class="meta"><span>8 dòng đăng ký</span><span>Cập nhật 2 giờ trước</span></p></div><span class="badge b-ok">Đã duyệt</span></article>
+          <article><div><h3>Phòng Lab AI và Robot tự hành</h3><p class="hint">CLB Robotics</p><p class="meta"><span>6 dòng đăng ký</span><span>Cập nhật hôm qua</span></p></div><span class="badge b-warn">Chờ duyệt</span></article>
+          <article><div><h3>Khuôn viên buổi sáng</h3><p class="hint">Lớp 11A3</p><p class="meta"><span>10 dòng đăng ký</span><span>Cập nhật 3 ngày trước</span></p></div><span class="badge b-bad">Từ chối</span></article>
+        </div>
+      </section>
+      <section class="card"><div class="sh"><h2>Buổi đang nhận đăng ký</h2><a class="tl" href="#">Xem tất cả buổi</a></div>
+        <ul class="c0-tour">
+          <li><img class="thumb" src="../public/images/tours/gate.webp" alt=""><h3>Cổng chính và Sảnh Alpha</h3><p class="hint">02/12/2026 15:00</p><a class="go" href="#" aria-label="Xem buổi"><svg class="i"><use href="#right"/></svg></a></li>
+          <li><img class="thumb" src="../public/images/tours/library.webp" alt=""><h3>Thư viện và Khu học thuật</h3><p class="hint">10/12/2026 08:30</p><a class="go" href="#" aria-label="Xem buổi"><svg class="i"><use href="#right"/></svg></a></li>
+          <li><img class="thumb" src="../public/images/tours/lab.webp" alt=""><h3>Phòng Lab AI và Robot tự hành</h3><p class="hint">15/12/2026 14:00</p><a class="go" href="#" aria-label="Xem buổi"><svg class="i"><use href="#right"/></svg></a></li>
+        </ul>
+      </section>
+    </div>
+  </div></main>
+
+  <!-- ═════════════ MẪU A: VIỆC CẦN LÀM ═════════════ -->
+  <main class="view" data-view="a"><div class="wrap">
+    <div class="ph"><div><h1>Tổng quan</h1><p class="lead">Thứ Hai, 30/11/2026. Có 2 việc cần bạn xử lý.</p></div><a class="btn pri" href="#"><svg class="i"><use href="#plus"/></svg>Đăng ký buổi mới</a></div>
+    <div class="a-grid">
+      <div class="a-col">
+        <section class="card">
+          <div class="sh"><h2>Cần bạn xử lý <span class="count">2</span></h2></div>
+          <ul class="todo">
+            <li class="bad"><span class="ti"><svg class="i"><use href="#alert"/></svg></span>
+              <div><h3>Sửa đăng ký Lớp 11A3 cho buổi Khuôn viên buổi sáng</h3><p>Đại học FPT từ chối: email ở dòng 4 và dòng 7 không hợp lệ.</p>
+              <p class="when"><svg class="i i-sm"><use href="#clock"/></svg>Gửi lại trước 16/12, 09:00</p></div>
+              <a class="btn pri sm" href="#"><svg class="i i-sm"><use href="#pen"/></svg>Sửa và gửi lại</a></li>
+            <li class="warn"><span class="ti"><svg class="i"><use href="#hour"/></svg></span>
+              <div><h3>Cổng chính và Sảnh Alpha sắp đóng đăng ký</h3><p>Trường bạn chưa đăng ký buổi này.</p>
+              <p class="when"><svg class="i i-sm"><use href="#clock"/></svg>Đóng hôm nay lúc 15:00</p></div>
+              <a class="btn sec sm" href="#">Xem buổi</a></li>
+          </ul>
+          <p class="quiet"><svg class="i"><use href="#ok"/></svg>1 đăng ký đang chờ Đại học FPT xét duyệt. Bạn không cần làm gì thêm.</p>
+        </section>
+        <section class="card">
+          <div class="sh"><h2>Lịch tham quan của trường</h2><a class="tl" href="#">Đăng ký của tôi</a></div>
+          <ol class="agenda">
+            <li><div class="date"><b class="num">10</b><small>Th 12</small></div><div><h3>Thư viện và Khu học thuật</h3><p class="meta"><span><svg class="i i-sm"><use href="#clock"/></svg>Thứ Năm, 08:30</span><span><svg class="i i-sm"><use href="#users"/></svg>Lớp 12A1, 8 dòng đăng ký</span></p></div><span class="badge b-ok">Đã duyệt</span></li>
+            <li><div class="date"><b class="num">15</b><small>Th 12</small></div><div><h3>Phòng Lab AI và Robot tự hành</h3><p class="meta"><span><svg class="i i-sm"><use href="#clock"/></svg>Thứ Ba, 14:00</span><span><svg class="i i-sm"><use href="#users"/></svg>CLB Robotics, 6 dòng đăng ký</span></p></div><span class="badge b-warn">Chờ duyệt</span></li>
+            <li><div class="date"><b class="num">18</b><small>Th 12</small></div><div><h3>Khuôn viên buổi sáng</h3><p class="meta"><span><svg class="i i-sm"><use href="#clock"/></svg>Thứ Sáu, 09:00</span><span><svg class="i i-sm"><use href="#users"/></svg>Lớp 11A3, 10 dòng đăng ký</span></p></div><span class="badge b-bad">Từ chối</span></li>
+            <li class="past"><div class="date"><b class="num">20</b><small>Th 11</small></div><div><h3>Khuôn viên buổi chiều</h3><p class="meta"><span>Đã diễn ra</span><span>Lớp 10A2, 7 dòng đăng ký</span></p></div><span class="badge b-mute">Đã kết thúc</span></li>
+          </ol>
+        </section>
+      </div>
+      <aside class="a-col">
+        <section class="card a-next">
+          <figure><img src="../public/images/tours/library.webp" alt=""><span class="cd">Còn 10 ngày</span><figcaption class="cap">Ảnh minh họa</figcaption></figure>
+          <div class="pad">
+            <div><p class="label">Buổi sắp tới gần nhất</p><h3>Thư viện và Khu học thuật</h3></div>
+            <ul class="facts">
+              <li><svg class="i"><use href="#cal"/></svg>Thứ Năm, 10/12/2026, 08:30</li>
+              <li><svg class="i"><use href="#route"/></svg>Tuyến Thư viện, 5 điểm dừng</li>
+              <li><svg class="i"><use href="#users"/></svg>Lớp 12A1, 8 dòng đăng ký</li>
+            </ul>
+            <a class="btn sec full" href="#">Xem đăng ký và lời mời</a>
+          </div>
+        </section>
+        <section class="card">
+          <div class="sh"><h2>Đang nhận đăng ký <span class="count">5</span></h2><a class="tl" href="#">Xem tất cả</a></div>
+          <ul class="mini">
+            <li><img class="thumb" src="../public/images/tours/gate.webp" alt=""><div><h3>Cổng chính và Sảnh Alpha</h3><p class="dl urgent"><svg class="i i-sm"><use href="#hour"/></svg>Đóng đăng ký hôm nay, 15:00</p></div></li>
+            <li><img class="thumb" src="../public/images/tours/campus-dusk.webp" alt=""><div><h3>Khuôn viên hoàng hôn</h3><p class="dl">Ngày 22/12, hạn đăng ký 20/12</p></div></li>
+            <li><img class="thumb" src="../public/images/tours/lab.webp" alt=""><div><h3>Phòng Lab AI và Robot tự hành</h3><p class="dl"><span class="badge b-info">Đã đăng ký</span>Ngày 15/12</p></div></li>
+          </ul>
+        </section>
+      </aside>
+    </div>
+  </div></main>
+
+  <!-- ═════════════ MẪU B: LỊCH THÁNG ═════════════ -->
+  <main class="view" data-view="b"><div class="wrap">
+    <div class="ph"><div><h1>Tổng quan</h1><p class="lead">Buổi tham quan của trường và buổi còn nhận đăng ký, trên cùng một lịch.</p></div><a class="btn pri" href="#">Xem buổi tham quan</a></div>
+    <div class="b-chips" aria-label="Tóm tắt">
+      <span class="badge b-bad">1 cần sửa</span><span class="badge b-warn">1 chờ duyệt</span><span class="badge b-ok">1 đã duyệt</span><span class="badge b-info">2 buổi bạn chưa đăng ký</span>
+    </div>
+    <div class="b-grid">
+      <section class="card">
+        <div class="cal-head"><h2>Tháng 12/2026</h2><button class="icon-btn" aria-label="Tháng trước"><svg class="i"><use href="#left"/></svg></button><button class="btn sec sm">Hôm nay</button><button class="icon-btn" aria-label="Tháng sau"><svg class="i"><use href="#right"/></svg></button></div>
+        <div class="cal" id="calgrid"></div>
+        <ol class="b-list" id="blist"></ol>
+        <div class="legend">
+          <span><i style="background:var(--ok-bg);border:1px solid var(--ok-line)"></i>Đã duyệt</span>
+          <span><i style="background:var(--warn-bg);border:1px solid var(--warn-line)"></i>Chờ duyệt</span>
+          <span><i style="background:var(--bad-bg);border:1px solid var(--bad-line)"></i>Từ chối</span>
+          <span><i style="border:1px dashed var(--line2)"></i>Đang nhận đăng ký</span>
+          <span><i style="background:var(--warn);border-radius:50%;width:6px;height:6px"></i>Hạn đăng ký</span>
+        </div>
+      </section>
+      <aside class="card b-side" id="bside" aria-live="polite"></aside>
+    </div>
+  </div></main>
+
+  <!-- ═════════════ MẪU C: BẢNG TRẠNG THÁI ═════════════ -->
+  <main class="view" data-view="c"><div class="wrap">
+    <div class="ph"><div><h1>Tổng quan</h1><p class="lead">Mỗi đăng ký nằm ở cột tương ứng với trạng thái hiện tại.</p></div><a class="btn pri" href="#"><svg class="i"><use href="#plus"/></svg>Đăng ký buổi mới</a></div>
+    <section class="card c-next">
+      <img class="thumb" src="../public/images/tours/library.webp" alt="">
+      <div class="t"><p class="label">Buổi sắp tới gần nhất, còn 10 ngày</p><h3>Thư viện và Khu học thuật</h3>
+        <p class="meta"><span><svg class="i i-sm"><use href="#cal"/></svg>Thứ Năm, 10/12/2026, 08:30</span><span><svg class="i i-sm"><use href="#users"/></svg>Lớp 12A1, 8 dòng đăng ký</span></p></div>
+      <a class="btn sec sm" href="#">Xem đăng ký</a>
+    </section>
+    <div class="board">
+      <section class="colm"><header><i style="background:var(--bad)"></i><span>Cần sửa<small>Bị từ chối, còn gửi lại được</small></span><span class="count">1</span></header>
+        <a class="kc" href="#"><h3>Khuôn viên buổi sáng</h3><p class="meta"><span>18/12, 09:00</span><span>Lớp 11A3</span></p>
+          <p class="reason">Email ở dòng 4 và dòng 7 không hợp lệ.</p>
+          <span class="btn pri sm full"><svg class="i i-sm"><use href="#pen"/></svg>Sửa và gửi lại</span>
+          <p class="foot"><span>10 dòng đăng ký</span><span>Hạn 16/12</span></p></a>
+      </section>
+      <section class="colm"><header><i style="background:var(--warn)"></i><span>Chờ duyệt<small>Đại học FPT đang xét</small></span><span class="count">1</span></header>
+        <a class="kc" href="#"><h3>Phòng Lab AI và Robot tự hành</h3><p class="meta"><span>15/12, 14:00</span><span>CLB Robotics</span></p>
+          <p class="foot"><span>6 dòng đăng ký</span><span>Gửi 28/11</span></p></a>
+      </section>
+      <section class="colm"><header><i style="background:var(--ok)"></i><span>Đã duyệt<small>Có dòng được chấp nhận</small></span><span class="count">1</span></header>
+        <a class="kc" href="#"><h3>Thư viện và Khu học thuật</h3><p class="meta"><span>10/12, 08:30</span><span>Lớp 12A1</span></p>
+          <p class="hint"><svg class="i i-sm" style="vertical-align:-2px"><use href="#mail"/></svg> Xem lời mời của từng dòng trong hồ sơ</p>
+          <p class="foot"><span>8 dòng đăng ký</span><span>Duyệt 26/11</span></p></a>
+      </section>
+      <section class="colm"><header><i style="background:var(--ink3)"></i><span>Đã kết thúc<small>Đã diễn ra hoặc đã hủy</small></span><span class="count">2</span></header>
+        <a class="kc done" href="#"><h3>Khuôn viên buổi chiều</h3><p class="meta"><span>20/11</span><span>Lớp 10A2</span></p><p class="foot"><span>Buổi đã diễn ra</span><span class="badge b-mute">Đã duyệt</span></p></a>
+        <a class="kc done" href="#"><h3>Ngày hội tuyển sinh</h3><p class="meta"><span>21/11</span><span>Lớp 12A5</span></p><p class="foot"><span>Bạn đã hủy</span><span class="badge b-mute">Đã hủy</span></p></a>
+      </section>
+    </div>
+    <section class="card">
+      <div class="sh"><h2>Buổi đang nhận đăng ký <span class="count">5</span></h2><a class="tl" href="#">Xem tất cả buổi</a></div>
+      <div class="strip">
+        <article class="tile"><figure><img src="../public/images/tours/gate.webp" alt=""><span class="badge b-warn">Đóng hôm nay 15:00</span></figure><div class="pad"><h3>Cổng chính và Sảnh Alpha</h3><p class="hint">02/12, 15:00, 4 điểm dừng</p></div></article>
+        <article class="tile"><figure><img src="../public/images/tours/library.webp" alt=""><span class="badge b-info">Đã đăng ký</span></figure><div class="pad"><h3>Thư viện và Khu học thuật</h3><p class="hint">10/12, 08:30, 5 điểm dừng</p></div></article>
+        <article class="tile"><figure><img src="../public/images/tours/lab.webp" alt=""><span class="badge b-info">Đã đăng ký</span></figure><div class="pad"><h3>Phòng Lab AI và Robot tự hành</h3><p class="hint">15/12, 14:00, 4 điểm dừng</p></div></article>
+        <article class="tile"><figure><img src="../public/images/tours/campus-morning.webp" alt=""><span class="badge b-info">Đã đăng ký</span></figure><div class="pad"><h3>Khuôn viên buổi sáng</h3><p class="hint">18/12, 09:00, 6 điểm dừng</p></div></article>
+        <article class="tile"><figure><img src="../public/images/tours/campus-dusk.webp" alt=""></figure><div class="pad"><h3>Khuôn viên hoàng hôn</h3><p class="hint">22/12, 13:30, 5 điểm dừng</p></div></article>
+      </div>
+    </section>
+  </div></main>
+
+  <!-- ═════════════ MẪU D: ẢNH LỚN ═════════════ -->
+  <main class="view" data-view="d"><div class="wrap">
+    <div class="ph"><div><h1>Tổng quan</h1><p class="lead">Chuẩn bị cho buổi tham quan sắp tới của trường.</p></div><a class="btn pri" href="#">Xem buổi tham quan</a></div>
+    <div class="callout warn"><svg class="i ico"><use href="#alert"/></svg><div><b>Lớp 11A3 bị từ chối cho buổi Khuôn viên buổi sáng</b><p>Email ở dòng 4 và dòng 7 không hợp lệ. Bạn có thể sửa và gửi lại trước 16/12, 09:00.</p></div><a class="btn sec sm" href="#">Sửa đăng ký</a></div>
+    <section class="card d-hero">
+      <figure><img src="../public/images/tours/library.webp" alt=""><span class="cd">Còn 10 ngày</span><figcaption class="cap">Ảnh minh họa</figcaption></figure>
+      <div class="body">
+        <div><p class="label">Buổi sắp tới gần nhất</p><h2>Thư viện và Khu học thuật</h2>
+          <p class="meta" style="margin-top:8px;font-size:13px"><span><svg class="i i-sm"><use href="#cal"/></svg>Thứ Năm, 10/12/2026, 08:30</span></p></div>
+        <ol class="track" aria-label="Tiến trình đăng ký">
+          <li class="done"><b>Đã gửi</b>24/11</li>
+          <li class="done"><b>Đã duyệt</b>26/11</li>
+          <li class="next"><b>Ngày tham quan</b>10/12</li>
+        </ol>
+        <dl class="d-facts">
+          <div><dt>Nhóm</dt><dd>Lớp 12A1, THPT Lê Quý Đôn</dd></div>
+          <div><dt>Dòng đăng ký</dt><dd class="num">8 dòng</dd></div>
+          <div><dt>Lộ trình</dt><dd>Tuyến Thư viện</dd></div>
+          <div><dt>Điểm dừng</dt><dd class="num">5 điểm</dd></div>
+        </dl>
+        <div class="acts"><a class="btn pri" href="#">Xem đăng ký và lời mời</a><a class="btn sec" href="#">Xem lộ trình</a></div>
+      </div>
+    </section>
+    <section>
+      <div class="sh"><h2>Buổi đang nhận đăng ký</h2><a class="tl" href="#">Xem tất cả 5 buổi</a></div>
+      <div class="d-tiles">
+        <article class="tile card" style="padding:0"><figure><img src="../public/images/tours/gate.webp" alt=""></figure><div class="pad"><h3>Cổng chính và Sảnh Alpha</h3><p class="hint">Thứ Tư, 02/12, 15:00</p><p class="deadline urgent"><svg class="i i-sm"><use href="#hour"/></svg>Đóng đăng ký hôm nay, 15:00</p></div></article>
+        <article class="tile card" style="padding:0"><figure><img src="../public/images/tours/lab.webp" alt=""><span class="badge b-info">Đã đăng ký</span></figure><div class="pad"><h3>Phòng Lab AI và Robot tự hành</h3><p class="hint">Thứ Ba, 15/12, 14:00</p><p class="deadline"><span class="badge b-warn">Chờ duyệt</span></p></div></article>
+        <article class="tile card" style="padding:0"><figure><img src="../public/images/tours/campus-morning.webp" alt=""><span class="badge b-info">Đã đăng ký</span></figure><div class="pad"><h3>Khuôn viên buổi sáng</h3><p class="hint">Thứ Sáu, 18/12, 09:00</p><p class="deadline"><span class="badge b-bad">Từ chối</span></p></div></article>
+        <article class="tile card" style="padding:0"><figure><img src="../public/images/tours/campus-dusk.webp" alt=""></figure><div class="pad"><h3>Khuôn viên hoàng hôn</h3><p class="hint">Thứ Ba, 22/12, 13:30</p><p class="deadline"><svg class="i i-sm"><use href="#clock"/></svg>Hạn đăng ký 20/12, 13:30</p></div></article>
+      </div>
+    </section>
+    <section class="card">
+      <div class="sh"><h2>Đăng ký gần đây</h2><a class="tl" href="#">Đăng ký của tôi</a></div>
+      <table class="tbl">
+        <thead><tr><th>Buổi tham quan</th><th>Ngày</th><th>Dòng</th><th>Cập nhật</th><th>Trạng thái</th></tr></thead>
+        <tbody>
+          <tr><td><div class="tn">Thư viện và Khu học thuật</div><div class="sub">Lớp 12A1</div></td><td data-hide class="num">10/12, 08:30</td><td data-hide class="num">8</td><td data-hide>2 giờ trước</td><td><span class="badge b-ok">Đã duyệt</span></td></tr>
+          <tr><td><div class="tn">Phòng Lab AI và Robot tự hành</div><div class="sub">CLB Robotics</div></td><td data-hide class="num">15/12, 14:00</td><td data-hide class="num">6</td><td data-hide>Hôm qua</td><td><span class="badge b-warn">Chờ duyệt</span></td></tr>
+          <tr><td><div class="tn">Khuôn viên buổi sáng</div><div class="sub">Lớp 11A3</div></td><td data-hide class="num">18/12, 09:00</td><td data-hide class="num">10</td><td data-hide>3 ngày trước</td><td><span class="badge b-bad">Từ chối</span></td></tr>
+          <tr><td><div class="tn">Khuôn viên buổi chiều</div><div class="sub">Lớp 10A2</div></td><td data-hide class="num">20/11, 14:00</td><td data-hide class="num">7</td><td data-hide>10 ngày trước</td><td><span class="badge b-mute">Đã kết thúc</span></td></tr>
+        </tbody>
+      </table>
+    </section>
+  </div></main>
+</div>
+
+<script>
+const ABOUT = {
+  cur: ['Hiện tại (tham chiếu)', 'Bản đang chạy: tiêu đề, cảnh báo, dải 3 con số, thẻ buổi sắp tới có ảnh, rồi 2 cột Hoạt động gần đây và Buổi đang nhận đăng ký.', 'Để so sánh với các mẫu bên dưới.'],
+  a: ['A · Việc cần làm trước', 'Bỏ dải số liệu; đầu trang là danh sách việc cần xử lý (đăng ký bị từ chối còn sửa được, buổi sắp đóng đăng ký mà trường chưa đăng ký). Cột trái là lịch tham quan của trường theo ngày; cột phải là buổi sắp tới và các buổi đang mở kèm hạn đăng ký.', 'Hợp khi: người đại diện mở trang để biết "hôm nay phải làm gì". Ít thay đổi nhất so với bản hiện tại.'],
+  b: ['B · Lịch tháng', 'Một lịch tháng gộp buổi trường đã đăng ký (màu theo trạng thái), buổi còn mở (viền nét đứt) và hạn đăng ký 48 giờ. Bấm một ngày để xem chi tiết bên phải. Trên điện thoại lịch chuyển thành danh sách theo ngày.', 'Hợp khi: trường đăng ký nhiều buổi và cần nhìn theo thời gian. Bấm thử các ngày 30/11, 2, 10, 15, 18, 20, 22.'],
+  c: ['C · Bảng theo trạng thái', 'Đăng ký xếp thành 4 cột: Cần sửa, Chờ duyệt, Đã duyệt, Đã kết thúc. Trên cùng là một dải mỏng cho buổi sắp tới; dưới cùng là dải ảnh các buổi đang mở, có nhãn "Đã đăng ký".', 'Hợp khi: quan tâm chính là tiến độ duyệt của từng hồ sơ. Cột Đã duyệt ghi rõ "có dòng được chấp nhận", không ngụ ý mọi dòng đều qua.'],
+  d: ['D · Ảnh lớn', 'Buổi sắp tới chiếm phần lớn đầu trang: ảnh minh họa, đếm ngày, tiến trình Đã gửi → Đã duyệt → Ngày tham quan (từ submittedAt/reviewedAt), thông tin nhóm và lộ trình. Sau đó là 4 thẻ ảnh buổi đang mở và bảng đăng ký gần đây.', 'Hợp khi: mỗi trường thường chỉ có 1–2 buổi và muốn trang trông thân thiện, trực quan hơn.'],
+}
+const NOTE = 'Dữ liệu mẫu chỉ để minh họa. Khi áp dụng chỉ dùng API hiện có (danh sách buổi, danh sách đăng ký), không thêm endpoint hay số liệu mới; "dòng đăng ký" không phải số học sinh.'
+const about = document.getElementById('about')
+const frame = document.getElementById('frame')
+function show(v){
+  document.querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v))
+  document.querySelectorAll('.view').forEach(el => el.classList.toggle('on', el.dataset.view === v))
+  const [t, d, f] = ABOUT[v]
+  about.innerHTML = `<div><b>${t}.</b> ${d}</div><div class="fit">${f} ${NOTE}</div>`
+  history.replaceState(null, '', '#' + v)
+}
+function width(w){
+  document.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', b.dataset.w === w))
+  frame.classList.toggle('phone', w === 'phone')
+}
+document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => show(b.dataset.v))
+document.querySelectorAll('[data-w]').forEach(b => b.onclick = () => width(b.dataset.w))
+document.querySelectorAll('.frame a[href="#"]').forEach(a => a.addEventListener('click', e => e.preventDefault()))
+
+/* ── Mẫu B: lịch ── */
+const IMG = '../public/images/tours/'
+const STATE = { APPROVED:['Đã duyệt','b-ok'], SUBMITTED:['Chờ duyệt','b-warn'], REJECTED:['Từ chối','b-bad'] }
+const EVENTS = {
+  '2026-12-02': { name:'Cổng chính và Sảnh Alpha', short:'Cổng chính', time:'15:00', img:'gate.webp', route:'Tuyến Cổng chính', stops:['Cổng chính','Sảnh Alpha','Khu tự học','Sân trung tâm'], close:'Hôm nay (30/11), 15:00', urgent:true },
+  '2026-12-10': { name:'Thư viện và Khu học thuật', short:'Thư viện', time:'08:30', img:'library.webp', route:'Tuyến Thư viện', stops:['Sảnh Alpha','Thư viện tầng 1','Phòng đọc','Khu tự học','Sân thượng'], reg:{state:'APPROVED',group:'Lớp 12A1',rows:8} },
+  '2026-12-15': { name:'Phòng Lab AI và Robot tự hành', short:'Lab AI', time:'14:00', img:'lab.webp', route:'Tuyến Lab Alpha', stops:['Sảnh Alpha','Lab AI','Lab Robot','Phòng trưng bày'], reg:{state:'SUBMITTED',group:'CLB Robotics',rows:6} },
+  '2026-12-18': { name:'Khuôn viên buổi sáng', short:'Khuôn viên sáng', time:'09:00', img:'campus-morning.webp', route:'Tuyến Cổng chính', stops:['Cổng chính','Hồ sen','Sân trung tâm','Nhà ăn','Sảnh Beta','Ký túc xá'], reg:{state:'REJECTED',group:'Lớp 11A3',rows:10,reason:'Email ở dòng 4 và dòng 7 không hợp lệ.'} },
+  '2026-12-22': { name:'Khuôn viên hoàng hôn', short:'Hoàng hôn', time:'13:30', img:'campus-dusk.webp', route:'Tuyến Khuôn viên', stops:['Cổng chính','Hồ sen','Vườn','Sân trung tâm','Sảnh Alpha'], close:'20/12, 13:30' },
+}
+const PAST = { '2026-11-20': { name:'Khuôn viên buổi chiều', group:'Lớp 10A2', rows:7 } }
+const DEADLINES = { '2026-11-30': ['Cổng chính','2026-12-02','15:00'], '2026-12-20': ['Hoàng hôn','2026-12-22','13:30'] }
+const WD = ['Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy','Chủ Nhật']
+const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
+const fmt = k => { const [y,m,d] = k.split('-'); return `${d}/${m}/${y}` }
+const wdOf = k => WD[(new Date(k + 'T00:00').getDay() + 6) % 7]
+let selected = '2026-12-10'
+function buildCal(){
+  const cal = document.getElementById("calgrid")
+  cal.innerHTML = ['T2','T3','T4','T5','T6','T7','CN'].map(d => `<div class="wd">${d}</div>`).join('')
+  const start = new Date('2026-11-30T00:00')
+  for (let i = 0; i < 35; i++){
+    const d = new Date(start); d.setDate(start.getDate() + i); const k = iso(d)
+    const e = EVENTS[k], dl = DEADLINES[k]
+    let chips = ''
+    if (e) chips += `<span class="ev ${e.reg ? e.reg.state : 'open'}">${e.time} ${e.short}</span>`
+    if (dl) chips += `<span class="ev deadline">Hạn ĐK ${dl[0]}</span>`
+    const cls = ['day', d.getMonth() !== 11 ? 'out' : '', k === '2026-11-30' ? 'today' : ''].join(' ')
+    cal.insertAdjacentHTML('beforeend', `<button class="${cls}" data-k="${k}" aria-pressed="${k === selected}" aria-label="${wdOf(k)}, ${fmt(k)}${e ? ', ' + e.name : ''}"><span class="dn num">${d.getDate()}</span>${chips}</button>`)
+  }
+  cal.querySelectorAll('.day').forEach(b => b.onclick = () => { selected = b.dataset.k; cal.querySelectorAll('.day').forEach(x => x.setAttribute('aria-pressed', x === b)); side() })
+  const list = document.getElementById('blist')
+  list.innerHTML = Object.entries(EVENTS).map(([k, e]) => {
+    const [d, m] = fmt(k).split('/')
+    const s = e.reg ? `<span class="badge ${STATE[e.reg.state][1]}">${STATE[e.reg.state][0]}</span>` : `<span class="badge b-info">Đang nhận đăng ký</span>`
+    const sub = e.reg ? `${e.reg.group}, ${e.reg.rows} dòng` : `Hạn đăng ký ${e.close}`
+    return `<li><div class="date"><b class="num">${d}</b><small>Th ${+m}</small></div><div><h3>${e.name}</h3><p class="meta"><span>${wdOf(k)}, ${e.time}</span><span>${sub}</span></p><p style="margin-top:6px">${s}</p></div></li>`
+  }).join('')
+}
+function side(){
+  const el = document.getElementById('bside'), e = EVENTS[selected], dl = DEADLINES[selected], p = PAST[selected]
+  if (e){
+    const status = e.reg ? `<span class="badge ${STATE[e.reg.state][1]}">${STATE[e.reg.state][0]}</span>` : `<span class="badge b-info">Đang nhận đăng ký</span>`
+    const info = e.reg
+      ? `<ul class="facts"><li><svg class="i"><use href="#users"/></svg>${e.reg.group}, ${e.reg.rows} dòng đăng ký</li></ul>${e.reg.reason ? `<p class="callout warn" style="padding:10px 12px;font-size:12px;border-radius:var(--r)">${e.reg.reason}</p>` : ''}`
+      : `<p class="hint"${e.urgent ? ' style="color:var(--warn);font-weight:500"' : ''}><svg class="i i-sm" style="vertical-align:-2px"><use href="#hour"/></svg> Hạn đăng ký: ${e.close}</p>`
+    const act = e.reg
+      ? (e.reg.state === 'REJECTED' ? `<a class="btn pri sm" href="#">Sửa và gửi lại</a><a class="btn sec sm" href="#">Xem hồ sơ</a>` : `<a class="btn sec sm" href="#">Xem đăng ký</a>`)
+      : `<a class="btn pri sm" href="#">Đăng ký buổi này</a><a class="btn sec sm" href="#">Xem chi tiết</a>`
+    el.innerHTML = `<figure><img src="${IMG + e.img}" alt=""><figcaption class="cap">Ảnh minh họa</figcaption></figure><div class="pad">
+      <div>${status}<h3 style="margin-top:10px">${e.name}</h3><p class="meta" style="margin-top:4px"><span><svg class="i i-sm"><use href="#cal"/></svg>${wdOf(selected)}, ${fmt(selected)}, ${e.time}</span></p></div>
+      ${info}
+      <div><p class="label" style="margin-bottom:6px"><svg class="i i-sm" style="vertical-align:-2px"><use href="#route"/></svg> ${e.route}, ${e.stops.length} điểm dừng</p><ol class="stops">${e.stops.map(s => `<li>${s}</li>`).join('')}</ol></div>
+      <div class="acts">${act}</div></div>`
+  } else if (dl){
+    el.innerHTML = `<div class="pad"><span class="badge b-warn">Hạn đăng ký</span><h3>${fmt(selected)}, ${dl[2]}</h3><p class="hint">Hạn cuối để đăng ký buổi ${EVENTS[dl[1]].name} (diễn ra ${fmt(dl[1])}). Sau thời điểm này không thể tạo đăng ký mới hoặc thêm dòng.</p><div class="acts"><a class="btn pri sm" href="#">Đăng ký buổi này</a></div></div>`
+  } else if (p){
+    el.innerHTML = `<div class="pad"><span class="badge b-mute">Đã kết thúc</span><h3>${p.name}</h3><p class="hint">${p.group}, ${p.rows} dòng đăng ký. Buổi đã diễn ra ngày ${fmt(selected)}.</p><div class="acts"><a class="btn sec sm" href="#">Xem hồ sơ</a></div></div>`
+  } else {
+    el.innerHTML = `<p class="b-empty">${wdOf(selected)}, ${fmt(selected)}<br>Không có buổi tham quan nào trong ngày này.</p>`
+  }
+}
+buildCal(); side()
+show(location.hash.slice(1) in ABOUT ? location.hash.slice(1) : 'a'); width('desk')
+</script>
+</body>
+</html>
