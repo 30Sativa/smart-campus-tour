@@ -288,7 +288,6 @@
 .rep-dialog { width: min(100%,520px); max-height: calc(100dvh - 32px); overflow-y: auto; padding: var(--rep-space-lg); border-radius: var(--rep-radius-dialog); border: 1px solid #e5e7eb; box-shadow: var(--rep-pop-shadow); background: var(--rep-surface); color: var(--rep-ink); }
 .rep-dialog-description { margin-top: var(--rep-space-md); color: var(--rep-ink-2); }
 .rep-dialog-actions { justify-content: flex-end; margin-top: var(--rep-space-lg); }
-.rep-toast { position: fixed; bottom: var(--rep-space-lg); right: var(--rep-space-lg); z-index: 500; max-width: min(440px,calc(100% - 32px)); }
 .rep-gate-reason { display: flex; align-items: flex-start; gap: var(--rep-space-xs); color: var(--rep-ink-2); font-size: var(--rep-text-xs); margin-top: var(--rep-space-xs) !important; }
 .rep-track { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rep-space-md); font-size: var(--rep-text-xs); color: var(--rep-ink-2); }
 .rep-invitation-scope { min-width: 0; }
