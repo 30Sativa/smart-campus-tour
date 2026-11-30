@@ -25,7 +25,7 @@ expect_rejected "$sha" "$api" "$db_init" "$sql" "${ops_sha}x"
 expect_rejected "$sha" "ghcr.io/30sativa/smart-campus-tour/backend:latest" "$db_init" "$sql" "$sha"
 expect_rejected "$sha" "$api" "ghcr.io/30sativa/smart-campus-tour/backend-db-init:sha256:$digest" "$sql" "$sha"
 expect_rejected "$sha" "$api" "$db_init" "mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04" "$sha"
-for schema_version in 1.25 1.27 ''; do
+for schema_version in 1.26 1.28 ''; do
   DB_SCHEMA_VERSION=$schema_version expect_rejected "$sha" "$api" "$db_init" "$sql" "$ops_sha"
 done
 unset DB_INIT_SOURCE_SHA
