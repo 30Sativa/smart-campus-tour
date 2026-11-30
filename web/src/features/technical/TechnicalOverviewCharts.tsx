@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
+import { ChevronRight, CircleAlert, CircleCheck, TriangleAlert } from 'lucide-react'
 import { panelClass } from '../../components/ui/ConsolePrimitives'
 import { dotClass, type StatusTone } from '../../components/ui/status-tone'
-import type { TechnicalKpiSummary, TechnicalRobotSummary } from './api/diagnostics-api'
+import type { TechnicalActionItem, TechnicalKpiSummary, TechnicalRobotSummary } from './api/diagnostics-api'
 import type { PhysicalRobotOption } from './api/technical'
 import { connectionStatusView, reading, sourceState, sourceStateView } from './diagnostics-status'
-import { readinessView } from './robot-readiness'
+import { actionItemDescription, readinessView } from './robot-readiness'
+import { technicalInternalLink } from './technical-nav'
 
 /**
  * The Technical overview's charts. Every figure is read from the one Dashboard
@@ -27,12 +29,19 @@ const FLEET_PARTS = [
 
 const READINESS_PARTS = ['READY', 'NOT_READY', 'NOT_SET_UP'] as const
 
-function ChartCard({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
+/**
+ * One card of the overview. `label` names what the card is about and never changes (it is the region's name);
+ * `title` says what the figures mean right now, so the card reads as a finding rather than a heading.
+ */
+export function OverviewCard({ label, title, note, className = '', children }: { label: string; title: ReactNode; note?: ReactNode; className?: string; children: ReactNode }) {
   return (
-    <section className={`${panelClass} flex min-w-0 flex-col`} aria-label={title}>
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-4 pt-4">
-        <h2 className="text-[15px] font-semibold text-[#0f172a]">{title}</h2>
-        {note && <p className="text-xs text-[#64748b] sm:ml-auto">{note}</p>}
+    <section className={`${panelClass} flex min-w-0 flex-col ${className}`} aria-label={label}>
+      <div className="flex flex-wrap items-end gap-x-3 gap-y-0.5 px-4 pt-4">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-[#64748b]">{label}</p>
+          <h2 className="mt-0.5 text-[15px] leading-snug font-semibold text-[#0f172a]">{title}</h2>
+        </div>
+        {note && <div className="text-xs text-[#64748b] sm:ml-auto">{note}</div>}
       </div>
       {children}
     </section>
@@ -82,7 +91,7 @@ export function FleetBreakdown({ kpis, robots }: { kpis: TechnicalKpiSummary; ro
     return { key: state, label: view.label, tone: view.tone, count: robots?.filter(robot => robot.readiness.state === state).length ?? 0 }
   })
   return (
-    <ChartCard title="Tình trạng robot" note={<Link to="/technical/monitoring" className="font-semibold text-[#2d719e] hover:underline">Giám sát</Link>}>
+    <OverviewCard label="Tình trạng robot" title={fleetTitle(kpis)} note={<Link to="/technical/monitoring" className="font-semibold text-[#2d719e] hover:underline">Giám sát</Link>}>
       <div className="flex flex-1 flex-col gap-5 px-4 pt-3 pb-4">
         <SegmentedBar title="Kết nối" parts={connection} summary={`Tổng ${kpis.totalRobots} robot`} />
         {robots
@@ -93,8 +102,14 @@ export function FleetBreakdown({ kpis, robots }: { kpis: TechnicalKpiSummary; ro
           <div className="flex gap-1.5"><dt>Bản đồ hợp lệ</dt><dd className="font-semibold text-[#0f172a] tabular-nums">{kpis.activeMapVersionsCount}</dd></div>
         </dl>
       </div>
-    </ChartCard>
+    </OverviewCard>
   )
+}
+
+function fleetTitle(kpis: TechnicalKpiSummary) {
+  if (kpis.totalRobots === 0) return 'Chưa đăng ký robot nào'
+  const off = kpis.totalRobots - kpis.connectedRobots
+  return off === 0 ? `Cả ${kpis.totalRobots} robot đang trực tuyến` : `${off} trên ${kpis.totalRobots} robot chưa trực tuyến`
 }
 
 /**
@@ -111,8 +126,10 @@ export function WorkQueueChart({ kpis }: { kpis: TechnicalKpiSummary }) {
   ]
   const max = Math.max(1, ...rows.map(row => row.count))
   const total = rows.reduce((sum, row) => sum + row.count, 0)
+  const largest = rows.reduce((top, row) => row.count > top.count ? row : top, rows[0])
   return (
-    <ChartCard title="Hàng chờ kỹ thuật" note={total === 0 ? 'Không còn việc trong hàng chờ' : `${total} việc trong hàng chờ`}>
+    <OverviewCard label="Hàng chờ kỹ thuật" title={total === 0 ? 'Không còn việc trong hàng chờ' : `${total} việc trong hàng chờ`}
+      note={total > 0 ? `Nhiều nhất: ${largest.label} (${largest.count})` : undefined}>
       <ul className="flex flex-1 flex-col justify-center gap-1 px-2 pt-2 pb-3">
         {rows.map(row => (
           <li key={row.key}>
@@ -127,12 +144,15 @@ export function WorkQueueChart({ kpis }: { kpis: TechnicalKpiSummary }) {
           </li>
         ))}
       </ul>
-    </ChartCard>
+    </OverviewCard>
   )
 }
 
 const LOW_BATTERY = 20
 const HIGH_CPU = 85
+/** Only a current report raises a flag: an old low battery or an old high load is not news about now. */
+const lowBattery = (robot: TechnicalRobotSummary) => robot.syncFresh && robot.batteryPercent !== null && robot.batteryPercent < LOW_BATTERY
+const highCpu = (robot: TechnicalRobotSummary) => robot.diagnosticsFresh && robot.hasDiagnostics && robot.cpuPercent !== null && robot.cpuPercent > HIGH_CPU
 
 /**
  * One ratio against 100%: a bar, its figure, and a word when it needs a look. A reading that is not current says
@@ -165,8 +185,10 @@ function Meter({ name, percent, state, alert, detail, staleFigure = false }: { n
 
 /** Battery and Mini PC CPU per robot, each against 100%. Only a current report is drawn in colour or raises a flag. */
 export function RobotResourceChart({ robots }: { robots: TechnicalRobotSummary[] }) {
+  const flagged = robots.filter(robot => lowBattery(robot) || highCpu(robot)).length
+  const title = robots.length === 0 ? 'Chưa có số liệu pin và CPU' : flagged === 0 ? 'Không robot nào pin yếu hay CPU tải cao' : `${flagged} robot pin yếu hoặc CPU tải cao`
   return (
-    <ChartCard title="Pin và CPU Mini PC" note={`Pin dưới ${LOW_BATTERY}% hoặc CPU trên ${HIGH_CPU}% được đánh dấu`}>
+    <OverviewCard label="Pin và CPU Mini PC" title={title} note={`Pin dưới ${LOW_BATTERY}% hoặc CPU trên ${HIGH_CPU}% được đánh dấu`}>
       {robots.length === 0 ? (
         <p className="px-4 py-6 text-[13px] text-[#64748b]">Chưa có robot đang sử dụng.</p>
       ) : (
@@ -183,8 +205,8 @@ export function RobotResourceChart({ robots }: { robots: TechnicalRobotSummary[]
                   {robot.displayName && <span className="shrink-0 font-mono text-[11px] text-[#64748b]">{robot.robotCode}</span>}
                 </p>
                 <div className="mt-1.5 grid grid-cols-2 gap-4">
-                  <Meter name="Pin" percent={battery} state={sync} staleFigure alert={battery !== null && battery < LOW_BATTERY ? 'Pin yếu' : undefined} />
-                  <Meter name="CPU" percent={cpu} state={diagnostics} alert={cpu !== null && cpu > HIGH_CPU ? 'Tải cao' : undefined}
+                  <Meter name="Pin" percent={battery} state={sync} staleFigure alert={lowBattery(robot) ? 'Pin yếu' : undefined} />
+                  <Meter name="CPU" percent={cpu} state={diagnostics} alert={highCpu(robot) ? 'Tải cao' : undefined}
                     detail={robot.cpuTemperatureCelsius !== null && diagnostics === 'LIVE' ? reading(robot.cpuTemperatureCelsius, ' °C') : undefined} />
                 </div>
               </li>
@@ -192,6 +214,46 @@ export function RobotResourceChart({ robots }: { robots: TechnicalRobotSummary[]
           })}
         </ul>
       )}
-    </ChartCard>
+    </OverviewCard>
+  )
+}
+
+const SUMMARY_TONE = {
+  danger: { box: 'border-[#f3c9c4] bg-[#fdf3f2]', icon: 'text-[#b23e31]', Icon: CircleAlert },
+  warn: { box: 'border-[#f1dcae] bg-[#fdf8ec]', icon: 'text-[#a16207]', Icon: TriangleAlert },
+  ok: { box: 'border-[#cfe7dc] bg-[#f3faf6]', icon: 'text-[#2f8f6b]', Icon: CircleCheck },
+} as const
+
+/**
+ * The one sentence the page opens on: is anything wrong, and what to open first.
+ * `items` arrive most severe first. Not drawn over figures that failed to refresh,
+ * so "all clear" is never said about an old snapshot.
+ */
+export function HealthSummary({ items, kpis, robots }: { items: TechnicalActionItem[]; kpis: TechnicalKpiSummary; robots: PhysicalRobotOption[] | undefined }) {
+  const danger = items.filter(item => item.severity === 'DANGER')
+  const first = items[0]
+  const tone = danger.length > 0 ? 'danger' : items.length > 0 ? 'warn' : 'ok'
+  const { box, icon, Icon } = SUMMARY_TONE[tone]
+  const title = danger.length === 1 ? `Việc nghiêm trọng: ${danger[0].title}`
+    : danger.length > 1 ? `${danger.length} việc nghiêm trọng cần xử lý`
+      : items.length > 0 ? `Không có sự cố nghiêm trọng, còn ${items.length} việc đang chờ`
+        : 'Mọi thứ ổn, không có việc kỹ thuật cần xử lý'
+  const detail = first
+    ? (danger.length > 1 || (danger.length === 0 && items.length > 1) ? `Việc đầu tiên: ${first.title}. ` : '') + actionItemDescription(first, robots)
+    : kpis.totalRobots === 0 ? 'Chưa có robot đang sử dụng.' : `${kpis.connectedRobots}/${kpis.totalRobots} robot trực tuyến.`
+  const to = first ? technicalInternalLink(first.linkUrl) : null
+  return (
+    <section aria-label="Tóm tắt tình trạng" className={`flex flex-col gap-3 rounded-xl border px-4 py-3.5 sm:flex-row sm:items-center ${box}`}>
+      <Icon size={22} className={`hidden shrink-0 sm:block ${icon}`} aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <h2 className="text-base leading-snug font-semibold text-[#0f172a]">{title}</h2>
+        <p className="mt-0.5 text-[12.5px] text-[#475569]">{detail}</p>
+      </div>
+      {to && (
+        <Link to={to} className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1 self-start rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] font-semibold text-[#0f172a] transition-colors hover:bg-[#f8fafc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb] sm:self-auto">
+          {danger.length > 0 ? 'Xử lý ngay' : 'Mở việc đầu tiên'}<ChevronRight size={15} aria-hidden="true" />
+        </Link>
+      )}
+    </section>
   )
 }
