@@ -17,14 +17,20 @@ export const VERIFICATION: Record<VerificationState, { label: string; tone: Stat
   FAIL: { label: 'Không đạt', tone: 'danger' },
 }
 
+type StatusInput = { navigationStatus: string; isSubmitted: boolean; awaitingResult?: boolean }
+
 /**
  * The check result comes first. A PASS belongs to the navigation fingerprint, so a revision that only changed its
- * name or text keeps the PASS without being submitted again, and a route may use it (SaveRouteRevision).
+ * name or text keeps the PASS without being submitted again, and a route may use it (SaveRouteRevision). A revision
+ * sent again after a FAIL keeps that FAIL as `navigationStatus` until its own check, but the server marks it
+ * `awaitingResult`, so it reads "Chờ kỹ thuật" like the technical queue does.
  */
-export const verificationState = (revision: { navigationStatus: string; isSubmitted: boolean }): VerificationState =>
-  revision.navigationStatus === 'PASS' ? 'PASS' : revision.navigationStatus === 'FAIL' ? 'FAIL' : revision.isSubmitted ? 'WAIT' : 'DRAFT'
+export const verificationState = (revision: StatusInput): VerificationState =>
+  revision.navigationStatus === 'PASS' ? 'PASS'
+    : revision.isSubmitted && revision.awaitingResult ? 'WAIT'
+    : revision.navigationStatus === 'FAIL' ? 'FAIL' : revision.isSubmitted ? 'WAIT' : 'DRAFT'
 
-export const poiStatus = (revision: { navigationStatus: string; isSubmitted: boolean }) => VERIFICATION[verificationState(revision)]
+export const poiStatus = (revision: StatusInput) => VERIFICATION[verificationState(revision)]
 
 /**
  * "Kiểm chứng: …" for a whole POI. Retiring takes a submitted revision out of the technical queue (ADR-0062), so a
@@ -143,8 +149,8 @@ export const poiVerifyText = {
   resentAfterFail: 'Gửi lại sau lần không đạt',
   currentResult: 'Kết quả hiện tại',
   /** Matches failReasonHint and the server: a new revision may keep the same pose after a FAIL. */
-  recordedResultFinal: 'Kết quả đã ghi không sửa hay thu hồi được. Muốn kiểm tra lại, Staff gửi lại một phiên bản mới: POI đặt sai thì sửa vị trí, hướng, camera hoặc bản đồ; lỗi do robot thì sửa robot rồi gửi lại cùng vị trí. POI sẽ quay về Chờ kiểm chứng.',
-  failReasonHint: 'Staff sẽ thấy lý do này, sửa POI và gửi lại phiên bản mới. Nếu lỗi do robot (định vị, dừng), sửa robot rồi nhờ Staff gửi lại cùng vị trí.',
+  recordedResultFinal: 'Kết quả đã ghi không sửa hay thu hồi được. Muốn kiểm tra lại, Staff gửi lại một phiên bản mới: POI đặt sai thì sửa vị trí, hướng, camera hoặc bản đồ; lỗi do robot thì sửa robot rồi báo Staff bấm “Gửi kiểm lại cùng vị trí”. POI sẽ quay về Chờ kiểm chứng.',
+  failReasonHint: 'Staff sẽ thấy lý do này, sửa POI và gửi lại phiên bản mới. Nếu lỗi do robot (định vị, dừng), sửa robot rồi báo Staff bấm “Gửi kiểm lại cùng vị trí”.',
   /** A revision with no submit time: imported from a robot pose file, or recorded before submit times were kept. */
   noSubmitTime: (imported: boolean) => imported ? 'Nhập từ file' : 'Không có thời điểm gửi (dữ liệu cũ)',
 }

@@ -321,7 +321,9 @@ describe('Staff versioned POI workflow', () => {
     expect((screen.getByLabelText('Bản đồ') as HTMLSelectElement).selectedOptions[0].disabled).toBe(true)
     const name = screen.getByLabelText('Tên POI')
     fireEvent.change(name, { target: { value: 'Bản nháp người dùng giữ lại' } })
-    expect(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm' })).toBeDisabled()
+    // B3: a read-only POI offers no save, and its way out is back to the list.
+    expect(screen.queryByRole('button', { name: 'Lưu, chưa gửi kiểm' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Về danh sách' })).toHaveAttribute('href', '/staff/manage/pois')
     expect(name).toHaveValue('Bản nháp người dùng giữ lại')
     expect(screen.getAllByText(/Không có robot nào có kết quả kiểm tra kỹ thuật mới nhất đạt/).length).toBeGreaterThan(0)
   })
@@ -345,7 +347,9 @@ describe('Staff versioned POI workflow', () => {
     expect(screen.getByLabelText('X (m)')).toBeDisabled()
     expect(screen.getByLabelText('Y (m)')).toBeDisabled()
     expect(screen.getByLabelText('Hướng (độ)')).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Lưu, chưa gửi kiểm' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /gửi kiểm/ })).not.toBeInTheDocument()
+    expect(screen.getByText('Điểm này đang ở chế độ chỉ xem.', { selector: 'header p' })).toBeInTheDocument()
     expect(screen.getByLabelText('Tên POI')).toHaveValue('Library entry')
     expect(screen.getByLabelText('Bản đồ')).toHaveValue('map-v1')
   })
@@ -485,9 +489,10 @@ describe('Staff versioned POI workflow', () => {
     })
 
     it('locks the fields while a submitted revision waits for its check, and says why up front', async () => {
-      serve({ isSubmitted: true })
+      serve({ isSubmitted: true, awaitingResult: true })
       renderAt('/staff/manage/pois/proposal-1')
       expect(await screen.findByText('Đang chờ kỹ thuật kiểm tra, chưa sửa được.')).toBeInTheDocument()
+      expect(screen.getByText('Đang chờ Kỹ thuật kiểm tra trên robot. Chỉ xem được cho tới khi có kết quả.')).toBeInTheDocument()
       expect(screen.getByText(/nên chưa sửa được vị trí, camera hay nội dung/)).toBeInTheDocument()
       // Nothing to type into, so nothing typed is lost to a refused save.
       expect(screen.getByLabelText('Tên POI')).toHaveAttribute('readonly')
@@ -497,8 +502,11 @@ describe('Staff versioned POI workflow', () => {
       expect(screen.getByLabelText('Bản đồ')).toBeDisabled()
       await openCamera()
       for (const radio of screen.getAllByRole('radio')) expect(radio).toBeDisabled()
-      expect(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm' })).toBeDisabled()
-      expect(screen.getByRole('button', { name: 'Lưu và gửi kiểm lại' })).toBeDisabled()
+      // B3: no save button at all while waiting, and Cancel becomes the way back to the list.
+      expect(screen.queryByRole('button', { name: 'Lưu, chưa gửi kiểm' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Lưu và gửi kiểm lại' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Hủy bỏ' })).not.toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Về danh sách' })).toHaveAttribute('href', '/staff/manage/pois')
       expect(screen.getByText('Kiểm chứng:').querySelector('span')).toHaveTextContent('Chờ kỹ thuật')
     })
 
@@ -564,8 +572,9 @@ describe('Staff versioned POI workflow', () => {
     expect(await screen.findByText(/POI này đã ngưng dùng\. Tuyến và Tour đã lưu vẫn giữ điểm này/)).toBeInTheDocument()
     expect(screen.getByLabelText('Tên POI')).toHaveAttribute('readonly')
     expect(screen.getByLabelText('X (m)')).toBeDisabled()
-    // A retired PASS POI offers only the keep-PASS save, and it is locked.
-    expect(screen.getByRole('button', { name: 'Lưu (giữ kết quả Đạt)' })).toBeDisabled()
+    // A retired POI is read-only: no save button, only the way back to the list (B3).
+    expect(screen.queryByRole('button', { name: 'Lưu (giữ kết quả Đạt)' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Về danh sách' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Dùng lại' }))
     await waitFor(() => expect(requests.some(r => r.url.pathname === '/api/staff/poi-proposals/proposal-1/reactivate')).toBe(true))
     const body = JSON.parse(String(requests.find(r => r.url.pathname.endsWith('/reactivate'))!.init?.body))
@@ -642,13 +651,15 @@ describe('Staff versioned POI workflow', () => {
       expect(screen.queryByRole('region', { name: 'Kết quả kiểm chứng không đạt' })).not.toBeInTheDocument()
     })
 
-    it('shows the heading in radians under the degree field', async () => {
+    // B1: the radians moved out of the degree field into the map's folded "Chi tiết kỹ thuật".
+    it('shows the heading in radians only under "Chi tiết kỹ thuật"', async () => {
       renderAt('/staff/manage/pois/new')
       fireEvent.change(await screen.findByLabelText('Bản đồ'), { target: { value: 'map-v1' } })
       await screen.findByRole('group', { name: 'Bản đồ occupancy ROS' })
-      expect(screen.queryByText(/^= .+ rad$/)).not.toBeInTheDocument()
+      const details = screen.getByTestId('pose-technical-details')
+      expect(within(details).queryByText(/ rad$/)).not.toBeInTheDocument()
       fireEvent.change(screen.getByLabelText('Hướng (độ)'), { target: { value: '93' } })
-      expect(screen.getByText('= 1.623156 rad')).toBeInTheDocument()
+      expect(within(details).getByText('1.623156 rad')).toBeInTheDocument()
       expect(screen.getByLabelText('Hướng (độ)')).toHaveValue(93)
     })
 
@@ -658,14 +669,15 @@ describe('Staff versioned POI workflow', () => {
       await screen.findByRole('group', { name: 'Bản đồ occupancy ROS' })
       const field = screen.getByLabelText('Hướng (độ)')
       fireEvent.change(field, { target: { value: '93.25' } })
+      const details = within(screen.getByTestId('pose-technical-details'))
       expect(field).toHaveValue(93.25)
-      expect(screen.getByText('= 1.627520 rad')).toBeInTheDocument()
+      expect(details.getByText('1.627520 rad')).toBeInTheDocument()
       fireEvent.change(field, { target: { value: '270' } })
       expect(field).toHaveValue(270)
-      expect(screen.getByText('= -1.570796 rad')).toBeInTheDocument()
+      expect(details.getByText('-1.570796 rad')).toBeInTheDocument()
       fireEvent.blur(field)
       expect(field).toHaveValue(-90)
-      expect(screen.getByText('= -1.570796 rad')).toBeInTheDocument()
+      expect(details.getByText('-1.570796 rad')).toBeInTheDocument()
     })
 
     it('shows the heading the map sets', async () => {

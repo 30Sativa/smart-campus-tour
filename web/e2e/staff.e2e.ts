@@ -43,7 +43,7 @@ test('staff: quick Tour create, then "Link đăng ký cho đại diện"', async
   await heading(page, 'Tạo Tour')
   await page.getByLabel('Tên Tour').fill('Tour nhanh đón đoàn khách')
   await page.getByLabel('Lý do tạo gấp').fill('Đoàn khách của nhà trường tới sớm hơn dự kiến.')
-  await page.getByLabel('Tuyến đã kiểm chứng').selectOption({ index: 1 })
+  await page.getByLabel('Tuyến đã chạy thử đạt').selectOption({ index: 1 })
   await expect(page.getByLabel('Robot')).toBeEnabled()
   await page.getByLabel('Robot').selectOption('AMR-01')
   await capturePage(page, 'staff', 'quick-tour-form', { title: 'Tạo Tour' })

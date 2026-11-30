@@ -36,7 +36,7 @@ export const STAFF_NAV_SECTIONS: NavSection[] = [
     label: 'Tour & đăng ký',
     items: [
       { label: 'Lịch Tour', path: '/staff/schedule', icon: CalendarDays },
-      // Opens the queue its badge counts; "Tất cả đăng ký" is a tab of that page.
+      // Opens the queue its badge counts; the other states are filters of that page.
       { label: 'Đăng ký đoàn', path: REGISTRATIONS_NAV_PATH, icon: ClipboardCheck },
     ],
   },

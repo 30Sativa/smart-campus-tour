@@ -180,6 +180,13 @@ export type PoiRevision = {
   navigationStatus: string
   verificationSourceRevisionId: string | null
   verificationMethod?: PoiVerificationMethod | null
+  /**
+   * Submitted, no result of its own yet, and the result in effect for its fingerprint is not PASS: it sits in
+   * Technical's queue even while `navigationStatus` still reads the earlier FAIL. The form locks while this is true.
+   */
+  awaitingResult?: boolean
+  /** The earlier FAIL in effect for this fingerprint, recorded on an older revision; null without one. */
+  previousResult?: { recordedAt: string; reason: string | null } | null
 }
 
 export type PoiProposal = {
@@ -348,6 +355,12 @@ export const technicalApi = {
     apiClient<Envelope<PoiProposal>>(`/api/staff/poi-proposals/${proposal.id}/reactivate`, { method: 'POST', json: { requestId: crypto.randomUUID(), expectedRowVersion: proposal.rowVersion } }).then(response => response.data!),
   submitPoiProposal: (id: string, proposal: PoiProposal) =>
     apiClient<Envelope<PoiProposal>>(`/api/staff/poi-proposals/${id}/submit`, { method: 'POST', json: { requestId: crypto.randomUUID(), expectedRevisionNumber: proposal.currentRevision, expectedRowVersion: proposal.rowVersion } }).then(response => response.data!),
+  /**
+   * After a FAIL blamed on the robot: the server copies the current revision unchanged and submits the copy, in one
+   * transaction (POI_AWAITING_RESULT / POI_ALREADY_PASSED otherwise). Same body and answer as `submitPoiProposal`.
+   */
+  resubmitPoiSamePose: (id: string, proposal: PoiProposal) =>
+    apiClient<Envelope<PoiProposal>>(`/api/staff/manage/pois/${id}/resubmit-same-pose`, { method: 'POST', json: { requestId: crypto.randomUUID(), expectedRevisionNumber: proposal.currentRevision, expectedRowVersion: proposal.rowVersion } }).then(response => response.data!),
   listPoiNarrations: (proposalId: string) => apiClient<Envelope<PoiNarrationRevision[]>>(`/api/staff/poi-proposals/${proposalId}/narrations`).then(response => response.data ?? []),
   /** Creates the draft when `expectedRowVersion` is absent, otherwise edits the current draft in place. */
   savePoiNarrationDraft: ({ proposalId, ...body }: { proposalId: string; expectedRowVersion?: string; narrationText: string; fallbackVideoUrl: string | null }) =>
