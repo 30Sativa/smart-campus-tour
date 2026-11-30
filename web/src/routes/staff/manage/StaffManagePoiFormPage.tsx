@@ -14,7 +14,7 @@ import { campusShortStamp } from '../../../features/administration/tours/tour-ca
 import { ToneBadge } from '../../../features/technical/TechnicalUi'
 import { headPresetProblem } from '../../../features/technical/head-camera-preset'
 import { HeadCameraPresetField } from '../../../features/administration/pois/HeadCameraPresetField'
-import { staffMapLabels } from '../../../features/administration/map-labels'
+import { staffMapLabels, staffMapNote } from '../../../features/administration/map-labels'
 import { PoiPosePicker, type PickerMode, type PickerPose } from '../../../features/administration/pois/map/PoiPosePicker'
 import { clearanceMessage, poseClearance, quantizeMeters, yawDegreesText, yawFromDegrees } from '../../../features/administration/pois/map/occupancy-grid'
 import { useMapRaster } from '../../../features/administration/pois/map/use-map-raster'
@@ -22,7 +22,9 @@ import { UnsavedChangesGuard } from '../../../features/administration/UnsavedCha
 import { AFTER_SAVE } from '../../../features/administration/after-save'
 import { PoiNarrationPanel } from '../../../features/administration/pois/PoiNarrationPanel'
 import { PoiHistory } from '../../../features/administration/pois/PoiHistory'
-import { effectiveFailRecord } from '../../../features/administration/pois/poi-status'
+import { awaitingAgainText, effectiveFailRecord, isAwaitingResult } from '../../../features/administration/pois/poi-status'
+import { poiErrorText } from '../../../features/administration/pois/errors'
+import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { useReactivatePoiProposal } from '../../../features/technical/technical-hooks'
 import { poiThemeClass, poiInputClass } from '../../../features/administration/pois/poi-ui'
 
@@ -87,9 +89,11 @@ export default function StaffManagePoiFormPage() {
   const changed = !samePayload(draft, baseline)
   const navigationChanged = Boolean(current) && navigationKey(draft) !== navigationKey(baseline)
   const passed = current?.revision.navigationStatus === 'PASS'
-  const failed = current?.revision.navigationStatus === 'FAIL'
-  // The server refuses a new revision of a submitted one that is still waiting for its check (CreatePoiRevisionCommand).
-  const waiting = Boolean(current?.revision.isSubmitted) && !passed && !failed
+  // The server refuses a new revision of a submitted one that is still waiting for its check (CreatePoiRevisionCommand,
+  // POI_AWAITING_RESULT). It says so itself: a revision sent again after a FAIL still reads FAIL until it is checked.
+  const waiting = isAwaitingResult(current?.revision)
+  // The FAIL Staff acts on; one already sent again is waiting instead.
+  const failed = current?.revision.navigationStatus === 'FAIL' && !waiting
   const mapMissingFromList = Boolean(poiId && current && !maps.data?.some(item => item.map.id === current.revision.mapVersionId))
   const mapDetailsQuery = useQuery({
     queryKey: ['technical', 'map', current?.revision.mapVersionId],
@@ -103,9 +107,8 @@ export default function StaffManagePoiFormPage() {
   const runningReady = runningRobot?.readiness.state === 'READY'
   const eligibleMaps = (maps.data ?? []).filter(item => item.canUseForPoiPreparation)
   const mapLabel = staffMapLabels(maps.data ?? [])
-  const selectedMapLabel = selectedItem
-    ? mapLabel(selectedItem.map, selectedItem.canUseForPoiPreparation ? null : mapCheckLabel(selectedItem.technicalCheckStatus))
-    : 'Chọn bản đồ'
+  // B4: the same note the route and Tour forms print beside a map (staffMapNote).
+  const selectedMapLabel = selectedItem ? mapLabel(selectedItem.map, staffMapNote(selectedItem).note) : 'Chọn bản đồ'
   const { map: pickerMap, error: mapError, retry: retryMap } = useMapRaster(draft.mapVersionId)
   const mapEligible = Boolean(selectedItem?.canUseForPoiPreparation)
   const historicalReadOnly = Boolean(current && selectedItem && !mapEligible)
@@ -181,13 +184,31 @@ export default function StaffManagePoiFormPage() {
           : sentBefore ? 'Chưa gửi kiểm lại. Gửi kiểm lại khi sẵn sàng để kỹ thuật kiểm tra trên robot.' : 'Chưa gửi kiểm chứng.' })
       if (!poiId) navigate(`/staff/manage/pois/${result.id}`, { replace: true, ...AFTER_SAVE })
     } catch (cause) {
-      setError(errorText(cause))
+      setError(poiErrorText(cause))
       if (isMapEligibilityConflict(cause)) {
         await maps.refetch()
         if (current && mapMissingFromList) await mapDetailsQuery.refetch()
       }
     }
     finally { setBusy(false) }
+  }
+
+  // A2: a FAIL blamed on the robot, once Technical has fixed it. The server copies this revision and sends the copy.
+  const [confirmResubmit, setConfirmResubmit] = useState(false)
+  const [resubmitError, setResubmitError] = useState<string | null>(null)
+  const resubmitSamePose = async () => {
+    if (!current) return
+    setBusy(true); setResubmitError(null)
+    try {
+      const result = await technicalApi.resubmitPoiSamePose(current.id, current)
+      setSaved(result)
+      setDraftOverride(null)
+      setConfirmResubmit(false)
+      await invalidatePoi(result.id)
+      notify({ title: `Đã gửi kiểm lại POI “${result.revision.name}”`, detail: 'Chờ kỹ thuật xác nhận. Gửi kiểm chứng chưa có nghĩa là đã đạt.' })
+    } catch (cause) {
+      setResubmitError(poiErrorText(cause))
+    } finally { setBusy(false) }
   }
 
   if ((proposalQuery.isPending && poiId) || maps.isPending || (mapMissingFromList && mapDetailsQuery.isPending)) return <PoiPage><p className="p-8 text-sm text-[var(--poi-muted)]">Đang tải…</p></PoiPage>
@@ -223,11 +244,11 @@ export default function StaffManagePoiFormPage() {
   ]
   // What Save and Send would do from here, in the server's terms; see navigationKey above.
   const outcome: { tone: 'ok' | 'info' | 'warn'; text: string } | null = !current
-    ? { tone: 'ok', text: 'Đủ thông tin để lưu hoặc gửi kiểm chứng.' }
+    ? { tone: 'ok', text: 'Lưu xong có thể gửi kiểm chứng. Gửi kiểm chứng là chờ Kỹ thuật kiểm tra trên robot, chưa phải Đạt.' }
     : !changed
       ? passed ? { tone: narration?.approved ? 'ok' : 'info', text: passedText }
         : waiting ? { tone: 'info', text: 'Đang chờ kỹ thuật kiểm tra.' }
-        : failed ? { tone: 'warn', text: current.revision.isSubmitted ? 'Kỹ thuật ghi không đạt. Sửa vị trí, hướng hoặc góc camera rồi gửi kiểm chứng lại.' : 'Kỹ thuật ghi không đạt cho vị trí này. Gửi kiểm chứng để kiểm tra lại.' }
+        : failed ? { tone: 'warn', text: current.revision.isSubmitted ? 'Kỹ thuật ghi không đạt. POI đặt sai: sửa vị trí, hướng hoặc góc camera rồi gửi lại. Lỗi do robot: khi Kỹ thuật báo đã sửa robot, bấm Gửi kiểm lại cùng vị trí.' : 'Kỹ thuật ghi không đạt cho vị trí này. Gửi kiểm chứng để kiểm tra lại.' }
         : { tone: 'info', text: 'Đã lưu, chưa gửi kiểm.' }
       : waiting ? { tone: 'warn', text: 'Đang chờ kỹ thuật kiểm tra nên chưa lưu được thay đổi. Chờ có kết quả rồi sửa tiếp.' }
       : navigationChanged
@@ -238,6 +259,11 @@ export default function StaffManagePoiFormPage() {
           : failed ? { tone: 'warn', text: 'Lưu sẽ tạo bản mới. Vị trí, hướng và góc camera không đổi nên vẫn giữ kết quả không đạt.' }
           : { tone: 'info', text: 'Lưu sẽ tạo phiên bản mới, chưa gửi kiểm.' }
   const saveBlocked = Boolean(current) && (!changed || waiting)
+  // B3: a POI that is only to be read offers no save at all, and the way out is back to the list.
+  const readOnly = Boolean(current) && locked
+  // A2: the server takes it only for a submitted revision whose result in effect is FAIL; an edit goes the normal way.
+  const canResubmitSamePose = Boolean(current) && failed && Boolean(current!.revision.isSubmitted) && !locked && !changed && !current!.discardedAt
+  const waitingAgain = current && waiting ? awaitingAgainText(current.revision) : null
   // Sending again adds nothing when the revision it would send is already submitted or already holds a PASS.
   const submitBlocked = Boolean(current) && (waiting || (!changed && (current!.revision.isSubmitted || passed)) || (changed && !navigationChanged && passed))
   const missing = [!draft.mapVersionId && 'bản đồ', !placed && 'vị trí', draft.yaw == null && 'hướng robot', !draft.name.trim() && 'tên POI', !draft.purpose.trim() && 'mục đích', headPresetProblem(draft.cameraPreset) && 'hoạt động đầu camera hợp lệ'].filter(Boolean) as string[]
@@ -246,7 +272,7 @@ export default function StaffManagePoiFormPage() {
   return <PoiPage>
     <UnsavedChangesGuard when={changed && !locked} />
     <PageHeader eyebrow="Nội dung tham quan" back={back} title={poiId ? (current?.revision.name ?? 'Điểm tham quan') : 'Tạo điểm tham quan'}
-      description="Đặt vị trí và hướng robot, sau đó hoàn thiện nội dung." />
+      description={waiting ? 'Đang chờ Kỹ thuật kiểm tra trên robot. Chỉ xem được cho tới khi có kết quả.' : readOnly ? 'Điểm này đang ở chế độ chỉ xem.' : 'Đặt vị trí và hướng robot, sau đó hoàn thiện nội dung.'} />
     {current && retired && <div className="mb-4"><Notice tone="warn">
       <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="min-w-0 flex-1">POI này đã ngưng dùng. Tuyến và Tour đã lưu vẫn giữ điểm này, nhưng tuyến mới không chọn được. Trang chỉ để xem; dùng lại POI để sửa, gửi kiểm hoặc đổi thuyết minh.</span>
@@ -257,7 +283,7 @@ export default function StaffManagePoiFormPage() {
       {reactivate.error && <span role="alert" className="mt-1 block text-[var(--poi-danger)]">{errorText(reactivate.error)}</span>}
     </Notice></div>}
     {current?.discardedAt && <div className="mb-4"><Notice tone="warn">POI này đã bị xoá khỏi danh sách. Trang chỉ để xem.</Notice></div>}
-    {current && waiting && !retired && <div className="mb-4"><Notice tone="info">Đang chờ kỹ thuật kiểm tra trên robot nên chưa sửa được vị trí, camera hay nội dung. Khi có kết quả Đạt hoặc Không đạt, bạn sửa tiếp được. Thuyết minh vẫn viết và duyệt được ở tab Thuyết minh.</Notice></div>}
+    {current && waiting && !retired && <div className="mb-4"><Notice tone="info">{waitingAgain && <span className="mb-1 block font-semibold">{waitingAgain}</span>}Đang chờ kỹ thuật kiểm tra trên robot nên chưa sửa được vị trí, camera hay nội dung. Khi có kết quả Đạt hoặc Không đạt, bạn sửa tiếp được. Thuyết minh vẫn viết và duyệt được ở tab Thuyết minh.</Notice></div>}
     {current && <PoiHeadline proposal={current} />}
     {current && failed && <PoiFailBanner record={failRecord} onFix={openPosition}
       cameraPreset={history.data?.revisions.find(item => item.id === failRecord?.proposalRevisionId)?.cameraPreset ?? current.revision.cameraPreset} />}
@@ -287,7 +313,7 @@ export default function StaffManagePoiFormPage() {
       onSubmit={event => { event.preventDefault(); void mutate('save') }}>
     <section className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-[var(--poi-rule)] p-4 lg:px-5" aria-label="Bản đồ và tiến độ">
       <label htmlFor="poi-map" className="text-sm text-[var(--poi-muted)]">Bản đồ</label>
-      <select title={selectedMapLabel} id="poi-map" aria-label="Bản đồ" disabled={Boolean(current) && frozen} className={`h-10 w-full min-w-0 appearance-auto! truncate rounded-xl border border-[var(--poi-control)] bg-[var(--poi-paper)] px-3 text-sm font-semibold text-[var(--poi-text)] sm:w-80 ${focus}`} required value={draft.mapVersionId} onChange={event => { update({ mapVersionId: event.target.value, x: null, y: null, yaw: null }); setPoseMode('position') }}><option value="">Chọn bản đồ</option>{maps.data?.map(item => { const { map } = item; return <option key={map.id} value={map.id} disabled={!item.canUseForPoiPreparation}>{mapLabel(map, item.canUseForPoiPreparation ? null : mapCheckLabel(item.technicalCheckStatus))}</option> })}{selectedItem && !maps.data?.some(item => item.map.id === selectedItem.map.id) && <option value={selectedItem.map.id} disabled={!selectedItem.canUseForPoiPreparation}>{mapLabel(selectedItem.map, mapCheckLabel(selectedItem.technicalCheckStatus))}</option>}</select>
+      <select title={selectedMapLabel} id="poi-map" aria-label="Bản đồ" disabled={Boolean(current) && frozen} className={`h-10 w-full min-w-0 appearance-auto! truncate rounded-xl border border-[var(--poi-control)] bg-[var(--poi-paper)] px-3 text-sm font-semibold text-[var(--poi-text)] sm:w-80 ${focus}`} required value={draft.mapVersionId} onChange={event => { update({ mapVersionId: event.target.value, x: null, y: null, yaw: null }); setPoseMode('position') }}><option value="">Chọn bản đồ</option>{maps.data?.map(item => { const { map } = item; const { note, blocked } = staffMapNote(item); return <option key={map.id} value={map.id} disabled={blocked}>{mapLabel(map, note)}</option> })}{selectedItem && !maps.data?.some(item => item.map.id === selectedItem.map.id) && <option value={selectedItem.map.id} disabled={staffMapNote(selectedItem).blocked}>{mapLabel(selectedItem.map, staffMapNote(selectedItem).note)}</option>}</select>
       {runningRobot && <span className="max-w-full rounded-lg bg-[var(--poi-soft)] px-2.5 py-1 text-xs font-medium text-[var(--poi-accent-ink)] [overflow-wrap:anywhere]">{runningReady ? `Robot đang dùng: ${runningRobot.robotCode}` : `${runningRobot.robotCode} đã gán bản đồ này, chưa sẵn sàng`}</span>}
       <ol aria-label="Tiến độ" className="flex flex-wrap items-center gap-x-3 gap-y-2 xl:ml-auto xl:border-l xl:border-[var(--poi-rule)] xl:pl-4">
         {steps.map(([ok, done, todo], index) => (
@@ -306,11 +332,11 @@ export default function StaffManagePoiFormPage() {
       <section ref={mapSectionRef} className="min-w-0 scroll-mt-4 p-4 lg:sticky lg:top-4 lg:p-5" aria-label="Vị trí và hướng robot">
         <h2 className="mb-3 text-base font-semibold text-[var(--poi-ink)]">Vị trí & hướng robot</h2>
         {mapError && <div role="alert" className="mb-3"><Notice tone="danger" action={<button type="button" onClick={retryMap} className={buttonClass('secondary', 'sm')}>Thử lại</button>}>{mapError}</Notice></div>}
-        {pickerMap && selectedItem ? <PoiPosePicker layout="workbench" map={pickerMap} pose={pose} editable={mapEligible && !frozen} mode={mapEligible && !frozen ? poseMode : 'pan'} onModeChange={setPoseMode} onPoseChange={value => update(value)} clearanceMeters={selectedItem.poiClearanceMeters} /> : <div className="grid min-h-[260px] lg:min-h-[440px] place-items-center rounded-xl border border-[var(--poi-rule)] bg-[var(--poi-paper)] p-5 text-center text-sm text-[var(--poi-muted)]"><div><MapPinned size={26} className="mx-auto mb-2 text-[var(--poi-control)]" aria-hidden="true" />{mapDetailsQuery.isError ? 'Không tải được bản đồ lịch sử.' : mapError ? 'Chưa tải được bản đồ.' : draft.mapVersionId ? 'Đang tải bản đồ…' : 'Chọn bản đồ ở trên để đặt vị trí điểm.'}</div></div>}
+        {pickerMap && selectedItem ? <PoiPosePicker layout="workbench" placing="vị trí" map={pickerMap} pose={pose} editable={mapEligible && !frozen} mode={mapEligible && !frozen ? poseMode : 'pan'} onModeChange={setPoseMode} onPoseChange={value => update(value)} clearanceMeters={selectedItem.poiClearanceMeters} /> : <div className="grid min-h-[260px] lg:min-h-[440px] place-items-center rounded-xl border border-[var(--poi-rule)] bg-[var(--poi-paper)] p-5 text-center text-sm text-[var(--poi-muted)]"><div><MapPinned size={26} className="mx-auto mb-2 text-[var(--poi-control)]" aria-hidden="true" />{mapDetailsQuery.isError ? 'Không tải được bản đồ lịch sử.' : mapError ? 'Chưa tải được bản đồ.' : draft.mapVersionId ? 'Đang tải bản đồ…' : 'Chọn bản đồ ở trên để đặt vị trí điểm.'}</div></div>}
         <p className="mt-4 text-sm text-[var(--poi-ink)]">{placed && draft.yaw != null
           ? `Đã đặt vị trí trên bản đồ, robot quay hướng ${yawDegreesText(draft.yaw)}°.`
           : placed ? 'Đã đặt vị trí. Tiếp theo, chọn hướng robot nhìn trên bản đồ.'
-          : 'Chưa đặt vị trí. Bấm lên bản đồ ở chỗ robot cần dừng.'}</p>
+          : 'Bấm vào bản đồ để đặt vị trí, rồi chọn hướng robot nhìn tới.'}</p>
         {/* One set of fields, synced both ways with the map: clicking the map fills them, typing moves the marker.
             Folded away: most Staff place the POI on the map and never need the numbers. */}
         <details className="mt-2 text-sm">
@@ -365,16 +391,16 @@ export default function StaffManagePoiFormPage() {
       <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
         <div className="w-full min-w-0 sm:w-auto sm:flex-1">
           {error ? <p role="alert" className="flex items-start gap-2 text-sm text-[var(--poi-danger)]"><CircleAlert size={18} aria-hidden="true" className="mt-0.5 shrink-0" />{error}</p>
-            : waiting && !retired ? <p id="poi-outcome" className="flex items-start gap-2 text-sm font-semibold text-[var(--poi-ink)]"><Info size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--poi-muted)]" />Đang chờ kỹ thuật kiểm tra, chưa sửa được.</p>
+            : waiting && !retired ? <p id="poi-outcome" className="flex items-start gap-2 text-sm font-semibold text-[var(--poi-ink)]"><Info size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--poi-muted)]" />{waitingAgain ?? 'Đang chờ kỹ thuật kiểm tra, chưa sửa được.'}</p>
             : locked && current ? <p className="text-sm text-[var(--poi-muted)]">Điểm này đang ở chế độ chỉ xem.</p>
             : missing.length ? <p className="flex items-start gap-2.5 text-sm"><CircleAlert size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--poi-warn)]" /><span><b className="block font-semibold text-[var(--poi-ink)]">Chưa đủ thông tin</b><span className="text-[var(--poi-muted)]">Còn thiếu: {missing.join(', ')}.</span></span></p>
             : outcome && <p id="poi-outcome" className="flex items-start gap-2 text-sm font-semibold text-[var(--poi-ink)]">{outcome.tone === 'ok' ? <Check size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--poi-accent-ink)]" /> : outcome.tone === 'warn' ? <CircleAlert size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--poi-warn)]" /> : <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--poi-muted)]" />}{outcome.text}</p>}
-          <p className="mt-1 text-xs text-[var(--poi-muted)]">Lưu tạo bản mới. Gửi kiểm chưa phải Đạt.</p>
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-nowrap [&>*]:flex-1 [&>*]:whitespace-nowrap sm:[&>*]:flex-none">
-        <Link to="/staff/manage/pois" className={buttonClass('secondary')}>Hủy bỏ</Link>
+        <Link to="/staff/manage/pois" className={buttonClass('secondary')}>{readOnly ? 'Về danh sách' : 'Hủy bỏ'}</Link>
+        {canResubmitSamePose && <button type="button" disabled={busy} onClick={() => { setResubmitError(null); setConfirmResubmit(true) }} className={buttonClass('secondary')}>Gửi kiểm lại cùng vị trí</button>}
         {/* A PASS POI whose navigation is unchanged keeps its PASS, so sending it again would add nothing. */}
-        {keepsPass
+        {readOnly ? null : keepsPass
           ? <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked} aria-describedby={saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('primary')}>{busy ? 'Đang lưu…' : 'Lưu (giữ kết quả Đạt)'}</button>
           : <>
             <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked} aria-describedby={saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('secondary')}>{busy ? 'Đang lưu…' : 'Lưu, chưa gửi kiểm'}</button>
@@ -384,6 +410,9 @@ export default function StaffManagePoiFormPage() {
       </div>
     </div>}
     </form>
+    <ConfirmationDialog open={confirmResubmit} withReason={false} title="Gửi kiểm lại cùng vị trí?" confirmLabel="Gửi kiểm lại" busyLabel="Đang gửi…"
+      busy={busy} error={resubmitError} onCancel={() => { setConfirmResubmit(false); setResubmitError(null) }} onConfirm={() => void resubmitSamePose()}
+      description="Chỉ dùng khi Kỹ thuật báo lỗi do robot và đã sửa robot. Nếu POI đặt sai, sửa vị trí, hướng hoặc góc camera rồi gửi lại." />
     </div>
 
     {current && <div role="tabpanel" id="poi-panel-thuyet-minh" aria-labelledby="poi-tab-thuyet-minh" hidden={tab !== 'thuyet-minh'}><PoiNarrationPanel proposal={current} /></div>}
@@ -440,7 +469,6 @@ function YawDegreesField({ yaw, disabled, change }: { yaw: number | null; disabl
   return <div className="text-sm">
     <label>Hướng (độ)<input type="number" disabled={disabled} className={`${poiInputClass} mt-1`} step="any" value={text}
       onChange={event => typed(event.target.value)} onBlur={() => setText(yawDegreesText(yaw))} /></label>
-    {yaw != null && <p className="mt-1 font-mono text-xs text-[var(--poi-muted)]">{`= ${yaw.toFixed(6)} rad`}</p>}
   </div>
 }
 

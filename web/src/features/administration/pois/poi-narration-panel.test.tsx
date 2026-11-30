@@ -270,7 +270,7 @@ describe('POI narration section (ADR-0060)', () => {
     expect(screen.getByRole('button', { name: 'Dùng lại' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Vị trí & camera' }))
     expect(screen.getByLabelText('Tên POI')).toHaveAttribute('readonly')
-    expect(screen.getByRole('button', { name: 'Lưu (giữ kết quả Đạt)' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Lưu (giữ kết quả Đạt)' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Lịch sử' }))
     expect(within(await screen.findByRole('region', { name: 'Lịch sử thay đổi' })).queryByRole('button')).not.toBeInTheDocument()
   })
