@@ -11,7 +11,7 @@ using SmartCampus.Domain.Entities;
 namespace SmartCampus.Application.Features.Tours.Queries.GetTour;
 
 public sealed class GetTourQueryHandler(ITourManagementRepository repository, IRouteManagementRepository routes,
-    IRouteRevisionRepository revisions, IRegistrationRepository registrations, IMapVersionRepository maps, TourStartPreflight preflight,
+    IRouteRevisionRepository revisions, IRegistrationRepository registrations, IMapVersionRepository maps, RouteRuleSettings routeRules, TourStartPreflight preflight,
     TourScheduleSettings settings, ITourAutoAdvanceStore autoAdvance, FleetCommandSettings fleet, TimeProvider clock,
     ITourVoteRepository votes)
     : IRequestHandler<GetTourQuery, TourDetails>
@@ -31,7 +31,7 @@ public sealed class GetTourQueryHandler(ITourManagementRepository repository, IR
             await repository.GetSummaryAsync(query.Id, ct) ?? throw new NotFoundException("Không tìm thấy Tour."), fleet.StartLateLimit);
         var usage = await repository.GetUsageAsync(query.Id, ct);
         // The same checks Mark READY runs, without its locks; the write rechecks them all.
-        var blockers = await TourReadiness.EvaluateAsync(tour, usage, repository, registrations, revisions, maps, clock, lockTarget: false, ct);
+        var blockers = await TourReadiness.EvaluateAsync(tour, usage, repository, registrations, revisions, maps, routeRules, clock, lockTarget: false, ct);
         var permissions = TourPreparation.Permissions(tour, usage) with
         {
             CanMarkReady = blockers.Count == 0, CanReopen = tour.CanReopenBeforeStart, ReadyBlockers = blockers, MaxCapacity = settings.MaxCapacity

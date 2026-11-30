@@ -152,6 +152,8 @@ export type MapVersionItem = {
   // Route rules sent with the map, like the clearance, so the form never hard-codes them (docs/lich-tour-theo-ca.md §2).
   routeMinStops: number
   routeMinStopSeparationMeters: number
+  /** ADR-0076: the reading pace (characters per second) the server's READY check estimates narration length with. */
+  routeNarrationCharsPerSecond?: number
 }
 
 export type MapRunningRobot = { id: string; robotCode: string; displayName: string | null; readiness: RobotReadiness }
@@ -199,8 +201,9 @@ export type PoiProposal = {
 }
 
 export type PoiNarrationSummary = {
-  approved: { revisionNumber: number; approvedByUserId: string; approvedByName: string; approvedAt: string } | null
-  draft: { revisionNumber: number; lastEditedByUserId: string; lastEditedByName: string; lastEditedAt: string; rowVersion: string } | null
+  // narrationCharacters: the text's length as the narration estimate counts it (ADR-0076).
+  approved: { revisionNumber: number; approvedByUserId: string; approvedByName: string; approvedAt: string; narrationCharacters?: number } | null
+  draft: { revisionNumber: number; lastEditedByUserId: string; lastEditedByName: string; lastEditedAt: string; rowVersion: string; narrationCharacters?: number } | null
 }
 
 export type PoiNarrationState = 'DRAFT' | 'APPROVED' | 'SUPERSEDED' | 'DISCARDED'

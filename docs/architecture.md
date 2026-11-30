@@ -238,8 +238,9 @@ registration, invitations and aggregate Tour operational statistics. V1 excludes
 post-Tour admissions contact, CRM and per-person consent workflows. Invitation
 records remain operational data; aggregate counts must not be presented as
 attendance, individual interest or the number of people in a shared viewing room.
-Retention configuration for real deployments remains an operational requirement;
-this decision does not define a new endpoint or schema.
+Retention is implemented by [ADR-0077](decisions/0077-viewer-personal-data-erasure-after-tour.md):
+`PersonalDataRetentionWorker` erases the roster rows' personal fields `Tours:PersonalDataRetentionDays` (30) after the
+Tour ends, keeping ids, states and counts; no new endpoint or schema.
 
 ---
 
@@ -1017,7 +1018,9 @@ Map and pose input limits (ADR-0040): `POST /api/technical/map-versions` returns
 written POI or route pose returns 422 `POSE_CLEARANCE_INSUFFICIENT` unless every cell within
 `Maps:PoiClearanceMeters` (default 0.30) is inside the map and free, and import preview reports it
 per file. Both 422s carry the Vietnamese message in `message` and the code in `errors.code`.
-`GET /api/maps/versions` and `/{id}` add `poiClearanceMeters`, `routeMinStops` and `routeMinStopSeparationMeters` (`docs/lich-tour-theo-ca.md`).
+`GET /api/maps/versions` and `/{id}` add `poiClearanceMeters`, `routeMinStops` and `routeMinStopSeparationMeters` (`docs/lich-tour-theo-ca.md`),
+and `routeNarrationCharsPerSecond` (ADR-0076); POI proposal reads add `narration.approved.narrationCharacters` and
+`narration.draft.narrationCharacters`, so the editors show the narration estimate READY uses.
 
 Robot integrity (ADR-0039): map assignment returns `affectedTours` and 409
 `MAP_AREA_ALREADY_ASSIGNED`; TechnicalStaff `POST /api/technical/physical-robots/{id}/deactivate`
@@ -1312,7 +1315,7 @@ hold at most one Tour. The database does not enforce agreement between these
 two assignment fields, readiness, or safe release.
 `Robot.NeedsInspection` and `IsDispatchEnabled` are persisted dispatch inputs.
 Filtered unique indexes limit each Tour to one current robot holder, one
-accepted branch request, and each invitation to one open browser session while
+accepted (legacy, ADR-0065) branch request, and each invitation to one open browser session while
 allowing multiple other request/session records. EF initially inferred
 singular Tour-to-BranchRequest and Invitation-to-BrowserSession navigations
 from the filtered indexes; both mappings are corrected to one-to-many.
@@ -1435,6 +1438,7 @@ decision, not an SRS requirement. Data source: `DB`, `TELEMETRY` (in-memory Flee
 | Revision still schedulable: effective PASS run, POI evidence, map gate | ADR-0034 ("READY must recheck") | DB | fail | existing codes, e.g. `ROUTE_TEST_PASS_REQUIRED`, `POI_VERIFICATION_STALE` |
 | Active reservation (`ReleasedAt IS NULL`) for this Tour on its robot | SRS §4, ADR-0034 | DB | fail | `RESERVATION_MISSING` |
 | Robot passes the ADR-0039 usable-robot rule for the revision's map version/SHA | ADR-0039 | DB | fail | `ROBOT_NOT_READY_FOR_ROUTE` |
+| Every stop's `DwellSeconds` ≥ its saved narration's estimated length, `ceil(characters / Routes:NarrationCharsPerSecond)` (default 10; NFC text without surrounding space); one blocker per short stop, naming it and both numbers | ADR-0076 (FR-29) | DB + config | a stop with no narration text has no estimate and passes | `DWELL_SHORTER_THAN_NARRATION` |
 | No pending row or email-change decision | SRS §4 (FR-16) | DB | fail | `PENDING_DECISIONS` |
 | At least one active ACCEPTED roster row; reported only when no decision is pending | ADR-0054 | DB | fail | `NO_ACCEPTED_ROWS` |
 | `ScheduledStartAt > now` | Design | DB + clock | fail | `START_TIME_PASSED` |
@@ -1720,8 +1724,8 @@ BranchRequests/VariantBranchStopId constraints describe stored legacy data, not 
 V1 next-POI selection uses ADR-0065 ballots and Operator locks; the branch cutoff question is closed.
 
 Unique keys protect one invitation per roster row, one open session per
-invitation, one accepted branch per Tour and one pending request per
-Tour/requester/branch point. HMAC-SHA256 access-code hashes are globally unique,
+invitation and, on the legacy branch tables (no V1 runtime, ADR-0065), one accepted branch per Tour and one
+pending request per Tour/requester/branch point. HMAC-SHA256 access-code hashes are globally unique,
 with the key outside SQL; code lookup still verifies the Tour. Expired sessions
 must be closed transactionally before replacement. Every roster-changing path,
 including approval and single-email correction, must lock the parent Tour with
@@ -1736,8 +1740,8 @@ EMAIL_SEND_RESULT/ACCEPTED, FAILED or UNKNOWN evidence. No in-place audit update
 statistics count confirmed attempt outcomes rather than rows. Retry sends are new
 attempts. `backend/database/smart-campus-tour-permissions.sql` supplies the
 restricted log role; it does not provision production users or make an owner/admin
-account append-only. Retention/identity cleanup remains application work under
-ADR-0011/0012, not an implemented background job.
+account append-only. Retention/identity cleanup of viewer rows is the ADR-0077 background job
+(`PERSONAL_DATA_ERASED` audit with counts only); audit rows themselves are never rewritten.
 
 #### 3.2.1 Representative registration HTTP boundary (implemented)
 

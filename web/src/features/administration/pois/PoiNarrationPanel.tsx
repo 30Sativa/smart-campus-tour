@@ -5,7 +5,8 @@ import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { Notice } from '../AdminUi'
 import { useAuthStore } from '../../../stores/auth-store'
 import type { PoiNarrationRevision, PoiProposal } from '../../technical/api/technical'
-import { useApprovePoiNarration, useDiscardPoiNarration, usePoiNarrations, useSavePoiNarrationDraft } from '../../technical/technical-hooks'
+import { useApprovePoiNarration, useDiscardPoiNarration, useMapVersions, usePoiNarrations, useSavePoiNarrationDraft } from '../../technical/technical-hooks'
+import { estimatedNarrationSeconds, narrationCharacters } from '../../technical/narration-estimate'
 import { errorText, narrationErrorText } from '../../technical/technical-format'
 import { campusShortStamp } from '../tours/tour-calendar'
 import { canPreviewNarration, previewNarration } from '../../student/use-narration-voice'
@@ -53,6 +54,13 @@ export function PoiNarrationPanel({ proposal }: { proposal: PoiProposal }) {
   const canSave = !save.isPending && Boolean(value.text.trim()) && (draft ? changed : true)
   const selfLastEditor = Boolean(draft && userId && draft.lastEditedByUserId === userId)
   const busy = save.isPending || approve.isPending || discard.isPending
+  // ADR-0076 (FR-29): the length READY compares with each route stop's dwell, at the pace sent with the POI's map version.
+  const pace = useMapVersions().data?.find(item => item.map.id === proposal.revision.mapVersionId)?.routeNarrationCharsPerSecond
+  const estimate = (text: string) => estimatedNarrationSeconds(narrationCharacters(text), pace)
+  const estimateText = (text: string) => {
+    const seconds = estimate(text)
+    return seconds == null ? null : `Thời lượng ước lượng khoảng ${seconds} giây. Mỗi điểm dừng dùng thuyết minh này cần dừng ít nhất chừng ấy.`
+  }
 
   const fail = (cause: unknown) => setError(narrationErrorText(cause).text)
   const reset = () => { setEdit(null); setComposing(false); setError(null) }
@@ -98,6 +106,7 @@ export function PoiNarrationPanel({ proposal }: { proposal: PoiProposal }) {
             <span className="text-xs text-[#64748b]">Duyệt bởi {approved.approvedByName} lúc {approved.approvedAt ? campusShortStamp(approved.approvedAt) : '-'}</span>
           </div>
           <p className="mt-2 text-sm whitespace-pre-wrap text-[#2d3748]">{approved.narrationText}</p>
+          {estimateText(approved.narrationText) && <p className="mt-1 text-xs text-[#64748b]">{estimateText(approved.narrationText)}</p>}
           <div className="mt-3 flex flex-wrap gap-2">
             {listenButton(approved.narrationText, 'approved')}
             {!draft && !composing && !readOnly && <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => { setComposing(true); setEdit(null); setError(null) }}><FilePlus2 size={14} aria-hidden="true" />Soạn phiên bản mới</button>}
@@ -118,6 +127,7 @@ export function PoiNarrationPanel({ proposal }: { proposal: PoiProposal }) {
               {listenButton(value.text, 'editor')}
               <span className="ml-auto text-xs text-[#718096] tabular-nums">{value.text.length}/{MAX_TEXT}</span>
             </div>
+            {estimateText(value.text) && <p className="mt-1 text-xs text-[#64748b]" aria-live="polite">{estimateText(value.text)}</p>}
           </div>
           <div className="flex flex-wrap items-center gap-2 border-t border-[#eef2f6] bg-[#fafbfc] px-4 py-3">
             <button type="button" className={buttonClass('primary', 'sm')} disabled={!canSave} onClick={saveDraft}>{save.isPending ? 'Đang lưu…' : 'Lưu bản đang soạn'}</button>

@@ -6,7 +6,7 @@
   },
   "servers": [
     {
-      "url": "http://127.0.0.1:5279/"
+      "url": "http://127.0.0.1:5080/"
     }
   ],
   "paths": {
@@ -8193,6 +8193,56 @@
         ]
       }
     },
+    "/api/staff/manage/tours/{id}/video-mode": {
+      "put": {
+        "tags": [
+          "Tour Staff — Quản lý Tour"
+        ],
+        "summary": "[Tour Staff] Chuyển video dự phòng / về trực tiếp",
+        "description": "ADR-0075. Body `{mode, reason}`: `mode` is `FALLBACK` or `LIVE`, `reason` 1–500 characters. Only the Tour's Operator, while RUNNING; `FALLBACK` needs an uploaded fallback video; asking for the current mode, or any request outside RUNNING, is 409 `VIDEO_MODE_INVALID`. Records `VIDEO_FALLBACK_STARTED` or `VIDEO_LIVE_RESTORED` with the actor and reason; the newest of these is the mode Viewers see (`progress.videoMode`) and the fallback relay serves only while it is `FALLBACK`. Nothing switches automatically. Errors: 400 for invalid input; 401 without a valid JWT; 403 when the JWT role is not allowed; 404 when a referenced record does not exist; 409 when the requested state or concurrency version conflicts. Only statuses applicable to the operation are returned.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTourVideoModeRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTourVideoModeRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTourVideoModeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
     "/api/staff/manage/tours/{id}/commands/{commandId}/reconcile": {
       "post": {
         "tags": [
@@ -12531,6 +12581,15 @@
               "null",
               "string"
             ]
+          },
+          "fallbackVideoMarks": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/FallbackVideoMark"
+            }
           }
         }
       },
@@ -12889,6 +12948,27 @@
             "format": "int32"
           },
           "viewersLeft": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "FallbackVideoMark": {
+        "required": [
+          "revisionStopId",
+          "startSeconds"
+        ],
+        "type": "object",
+        "properties": {
+          "revisionStopId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "startSeconds": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "integer",
@@ -19026,6 +19106,21 @@
           }
         }
       },
+      "SetTourVideoModeRequest": {
+        "required": [
+          "mode",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "SkipTourStopRequest": {
         "required": [
           "requestId",
@@ -19553,6 +19648,17 @@
           },
           "isHeld": {
             "type": "boolean"
+          },
+          "videoMode": {
+            "type": "string",
+            "default": "LIVE"
+          },
+          "videoModeSince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -20400,6 +20506,15 @@
               "null",
               "string"
             ]
+          },
+          "fallbackVideoMarks": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/FallbackVideoMark"
+            }
           }
         }
       },

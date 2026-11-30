@@ -121,10 +121,13 @@ public static class DependencyInjection
         services.AddScoped<IRouteRevisionRepository, EfRouteRevisionRepository>();
         services.AddScoped<IRouteManagementTransaction, EfRouteManagementTransaction>();
         services.AddScoped<ITourManagementRepository, EfTourManagementRepository>();
+        services.AddScoped<IPersonalDataRetentionRepository, EfPersonalDataRetentionRepository>();
+        services.AddSingleton(_ => new SmartCampus.Application.Features.PersonalDataRetention.PersonalDataRetentionSettings(
+            configuration.GetValue<int?>("Tours:PersonalDataRetentionDays")));
         services.AddScoped<IScheduleBlockRepository, EfScheduleBlockRepository>();
         services.AddSingleton(_ => new MapPoiSettings(configuration.GetValue<decimal?>("Maps:PoiClearanceMeters")));
         services.AddSingleton(_ => new RouteRuleSettings(configuration.GetValue<int?>("Routes:MinStops"),
-            configuration.GetValue<decimal?>("Routes:MinStopSeparationMeters")));
+            configuration.GetValue<decimal?>("Routes:MinStopSeparationMeters"), configuration.GetValue<decimal?>("Routes:NarrationCharsPerSecond")));
         services.AddSingleton(_ => new TourScheduleSettings(configuration.GetSection("Tours:Shifts").Get<TourShiftOption[]>(),
             configuration.GetValue<int?>("Tours:RecommendedMaxMinutes"), configuration.GetValue<int?>("Tours:MaxCapacity"),
             configuration.GetValue<int?>("Tours:ShortNoticeMinLeadMinutes"), configuration.GetValue<double?>("Tours:EstimatedSpeedMetersPerSecond"),
