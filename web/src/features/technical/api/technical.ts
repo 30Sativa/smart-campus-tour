@@ -134,6 +134,8 @@ export type DeploymentCheck = {
   passed: boolean
   evidenceNote: string
   checkedAt: string
+  /** ADR-0078: the photos saved with the check; an older server omits them. */
+  evidencePhotoUrls?: string[]
 }
 
 export type MapVersionItem = {
@@ -180,6 +182,13 @@ export type PoiRevision = {
   navigationStatus: string
   verificationSourceRevisionId: string | null
   verificationMethod?: PoiVerificationMethod | null
+  /**
+   * Submitted, no result of its own yet, and the result in effect for its fingerprint is not PASS: it sits in
+   * Technical's queue even while `navigationStatus` still reads the earlier FAIL. The form locks while this is true.
+   */
+  awaitingResult?: boolean
+  /** The earlier FAIL in effect for this fingerprint, recorded on an older revision; null without one. */
+  previousResult?: { recordedAt: string; reason: string | null } | null
 }
 
 export type PoiProposal = {
@@ -226,6 +235,8 @@ export type PoiVerification = {
   mapKey: string; robotCode: string; resultCode: 'PASS' | 'FAIL'; reached: boolean | null; stopped: boolean | null
   localizationPassed: boolean | null; cameraPresetConfirmed: boolean | null; reason: string | null; evidenceNote: string
   checkedByUserId: string; checkedAt: string; verificationMethod: PoiVerificationMethod; sourceFileSha256: string | null
+  /** ADR-0078: the photos saved with a manual check; an older server omits them. */
+  evidencePhotoUrls?: string[]
 }
 
 export type PoiImportAction = 'CREATE' | 'NEW_REVISION' | 'NO_CHANGE'
@@ -259,6 +270,8 @@ export type RouteTestRunInput = {
   failureReason: string | null; evidenceNote: string
   /** ADR-0065: required on a route where Viewers choose the next stop, the revision stop ids in the order driven. */
   traversedStopIds?: string[]
+  /** ADR-0078: 0-5 photos this checker uploaded through `uploadEvidencePhoto`. */
+  evidencePhotoUrls?: string[]
 }
 
 type Envelope<T> = ApiResponse<T>
@@ -325,7 +338,7 @@ export const technicalApi = {
     formData.set('evidenceNote', evidenceNote)
     return apiClient<Envelope<PoiImportResult>>('/api/technical/poi-imports', { method: 'POST', formData }).then(response => response.data!)
   },
-  recordDeployment: ({ mapVersionId, requestId, ...input }: Omit<DeploymentCheck, 'id' | 'mapVersionId' | 'checkedAt' | 'passed'> & { mapVersionId: string; requestId: string }) =>
+  recordDeployment: ({ mapVersionId, requestId, ...input }: Omit<DeploymentCheck, 'id' | 'mapVersionId' | 'checkedAt' | 'passed' | 'evidencePhotoUrls'> & { evidencePhotoUrls?: string[] } & { mapVersionId: string; requestId: string }) =>
     apiClient<Envelope<DeploymentCheck>>(`/api/technical/map-versions/${mapVersionId}/deployment-checks`, {
       method: 'POST', json: { ...input, requestId },
     }).then(response => response.data!),
@@ -348,6 +361,12 @@ export const technicalApi = {
     apiClient<Envelope<PoiProposal>>(`/api/staff/poi-proposals/${proposal.id}/reactivate`, { method: 'POST', json: { requestId: crypto.randomUUID(), expectedRowVersion: proposal.rowVersion } }).then(response => response.data!),
   submitPoiProposal: (id: string, proposal: PoiProposal) =>
     apiClient<Envelope<PoiProposal>>(`/api/staff/poi-proposals/${id}/submit`, { method: 'POST', json: { requestId: crypto.randomUUID(), expectedRevisionNumber: proposal.currentRevision, expectedRowVersion: proposal.rowVersion } }).then(response => response.data!),
+  /**
+   * After a FAIL blamed on the robot: the server copies the current revision unchanged and submits the copy, in one
+   * transaction (POI_AWAITING_RESULT / POI_ALREADY_PASSED otherwise). Same body and answer as `submitPoiProposal`.
+   */
+  resubmitPoiSamePose: (id: string, proposal: PoiProposal) =>
+    apiClient<Envelope<PoiProposal>>(`/api/staff/manage/pois/${id}/resubmit-same-pose`, { method: 'POST', json: { requestId: crypto.randomUUID(), expectedRevisionNumber: proposal.currentRevision, expectedRowVersion: proposal.rowVersion } }).then(response => response.data!),
   listPoiNarrations: (proposalId: string) => apiClient<Envelope<PoiNarrationRevision[]>>(`/api/staff/poi-proposals/${proposalId}/narrations`).then(response => response.data ?? []),
   /** Creates the draft when `expectedRowVersion` is absent, otherwise edits the current draft in place. */
   savePoiNarrationDraft: ({ proposalId, ...body }: { proposalId: string; expectedRowVersion?: string; narrationText: string; fallbackVideoUrl: string | null }) =>
@@ -373,6 +392,7 @@ export const technicalApi = {
     cameraPresetConfirmed: boolean
     reason?: string
     evidenceNote: string
+    evidencePhotoUrls?: string[]
   }) => {
     const { proposalId, revisionNumber, expectedRowVersion, ...result } = input
     return apiClient<Envelope<unknown>>(

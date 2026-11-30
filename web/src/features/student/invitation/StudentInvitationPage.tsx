@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { hashKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, Captions, KeyRound, LifeBuoy, Mail, MessageSquare } from 'lucide-react'
+import { Bot, Captions, LifeBuoy, Mail, MessageSquare } from 'lucide-react'
 import { apiClient, ApiError } from '../../../api/client'
 import type { ApiResponse } from '../../../api/contracts/shared'
 import { StudentHeader } from '../components/StudentHeader'
@@ -24,6 +24,7 @@ import { buildLiveSnapshot, getStudentTourView, studentTourViewKey, type Student
 import '../student.css'
 import '../student-expedition.css'
 import './invitation.css'
+import { AccessCodeField } from './AccessCodeField'
 
 const path = (id: string) => `/api/student/tours/${encodeURIComponent(id)}`
 async function access(tourId: string, action: string, code?: string, signal?: AbortSignal) {
@@ -214,10 +215,8 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
           <div className="st-entry-form-heading"><Mail size={24} aria-hidden="true" /><h2 id="student-access-title">Nhập mã truy cập</h2></div>
           <p>Sao chép mã trong email lời mời. Mỗi lời mời dùng trên một trình duyệt; không cần tài khoản học sinh.</p>
           <label htmlFor="invitation-code">Mã truy cập</label>
-          <div className="st-entry-code-field"><KeyRound size={18} aria-hidden="true" />
-          <input id="invitation-code" autoComplete="off" maxLength={64} value={code} disabled={join.isPending} onChange={event => setCode(event.target.value)}
-            aria-invalid={join.isError} aria-describedby={join.isError ? 'invitation-code-error' : undefined} required />
-          </div>
+          <AccessCodeField id="invitation-code" value={code} onChange={setCode} disabled={join.isPending} busy={join.isPending}
+            invalid={join.isError} errorKey={join.submittedAt} describedBy={join.isError ? 'invitation-code-error' : undefined} />
           {join.isError && <p id="invitation-code-error" role="alert" className="st-session-error">{accessError(join.error)}</p>}
           {ended && <p role="alert" className="st-session-error">{SESSION_ENDED}</p>}
           {session.isError && !unchecked && !(session.error instanceof ApiError && session.error.status === 401) && <p role="alert" className="st-session-error">{accessError(session.error)}</p>}

@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { createContext, useContext, useId, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Check, CircleCheck, CircleX, Eye } from 'lucide-react'
 import { toneClass, type StatusTone } from '../../components/ui/status-tone'
@@ -8,8 +8,13 @@ export function TechnicalPage({ children }: { children: ReactNode }) {
   return <div className="min-h-full bg-transparent px-4 py-4 sm:px-6 lg:px-8 lg:py-6"><div className="mx-auto w-full max-w-[1440px]">{children}</div></div>
 }
 
+const ToneScale = createContext<Record<StatusTone, string>>(toneClass)
+/** Lets one page draw its ToneBadges and Notes in a palette of its own; every other page keeps the shared scale. */
+export const ToneScaleProvider = ToneScale.Provider
+
 export function ToneBadge({ tone, children }: { tone: StatusTone; children: ReactNode }) {
-  return <span className={`inline-flex items-center rounded-full border px-2 py-px text-[11px] font-bold whitespace-nowrap ${toneClass[tone]}`}>{children}</span>
+  const scale = useContext(ToneScale)
+  return <span className={`inline-flex items-center rounded-full border px-2 py-px text-[11px] font-bold whitespace-nowrap ${scale[tone]}`}>{children}</span>
 }
 
 /** The eye on a table row: the row stays short and the rest opens on demand. */
@@ -24,7 +29,8 @@ export function DetailFact({ label, children }: { label: string; children: React
 
 /** A short statement with a tone: the colour carries how much it matters, the words carry the rule. */
 export function Note({ tone = 'info', children }: { tone?: StatusTone; children: ReactNode }) {
-  return <div className={`rounded-xl border px-3.5 py-2.5 text-[12.5px] leading-5 ${toneClass[tone]}`}>{children}</div>
+  const scale = useContext(ToneScale)
+  return <div className={`rounded-xl border px-3.5 py-2.5 text-[12.5px] leading-5 ${scale[tone]}`}>{children}</div>
 }
 
 /** A labelled checkbox row, large enough to hit on a tablet in the field. */

@@ -2,15 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   Bot,
-  Mic,
-  MicOff,
   RotateCcw,
-  Send,
   Sparkles,
   Users,
   Volume2,
 } from 'lucide-react'
 import type { AiChatMessage } from '../student-types'
+import { AiPromptBox } from './AiPromptBox'
 
 type SpeechRecognitionLike = {
   lang: string
@@ -64,13 +62,6 @@ export function AiChatPanel({
     const text = inputText
     setInputText('')
     void askAi(text)
-  }
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      handleSend()
-    }
   }
 
   const toggleSpeechRecognition = () => {
@@ -183,41 +174,17 @@ export function AiChatPanel({
         </div>
       )}
 
-      <div className="st-ai__input">
-        {allowVoice && (
-          <button
-            type="button"
-            onClick={toggleSpeechRecognition}
-            className={isListening ? 'st-round st-round--rec' : 'st-round'}
-            title={isListening ? 'Đang nghe...' : 'Nói câu hỏi qua Micro'}
-            aria-label={isListening ? 'Đang nghe...' : 'Nói câu hỏi qua Micro'}
-          >
-            {isListening ? <MicOff size={16} /> : <Mic size={16} />}
-          </button>
-        )}
-
-        <input
-          type="text"
-          value={inputText}
-          maxLength={maxLength}
-          onChange={(e) => setInputText(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder={isListening ? 'Đang lắng nghe giọng nói...' : 'Đặt câu hỏi cho Trợ lý AI...'}
-          disabled={isTyping || isListening}
-          aria-label="Câu hỏi cho Trợ lý AI"
-        />
-
-        <button
-          type="button"
-          onClick={handleSend}
-          disabled={!inputText.trim() || isTyping}
-          className="st-round st-round--send"
-          title="Gửi câu hỏi"
-          aria-label="Gửi câu hỏi"
-        >
-          <Send size={15} />
-        </button>
-      </div>
+      <AiPromptBox
+        value={inputText}
+        onChange={setInputText}
+        onSubmit={handleSend}
+        answering={isTyping}
+        maxLength={maxLength}
+        placeholder={isListening ? 'Đang lắng nghe giọng nói...' : 'Đặt câu hỏi cho Trợ lý AI...'}
+        disabled={isTyping || isListening}
+        label="Câu hỏi cho Trợ lý AI"
+        voice={allowVoice ? { listening: isListening, onToggle: toggleSpeechRecognition } : undefined}
+      />
     </div>
   )
 }

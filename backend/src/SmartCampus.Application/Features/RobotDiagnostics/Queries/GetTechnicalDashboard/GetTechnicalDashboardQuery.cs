@@ -97,7 +97,10 @@ public sealed class GetTechnicalDashboardQueryHandler(
 
         // Fetch pending queues
         var poiQueue = await sender.Send(new ListPoiVerificationQueueQuery(null), cancellationToken);
-        var routeQueue = await sender.Send(new ListRouteRevisionQueueQuery(), cancellationToken);
+        // A route Staff stopped using stays in the route-test queue (last, labelled), but it is not work Technical Staff must
+        // do: it is left out of the pending count and of MAP_WITHOUT_ROBOT until Staff reopen it.
+        var routeQueue = (await sender.Send(new ListRouteRevisionQueueQuery(), cancellationToken))
+            .Where(route => route.IsActive).ToList();
         var routeReruns = await sender.Send(new ListRouteRerunQueueQuery(), cancellationToken);
 
         var actionItems = new List<TechnicalActionItem>();

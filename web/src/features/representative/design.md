@@ -4,6 +4,9 @@ User approved the complete standalone reference on 2026-11-05. Implement the rea
 
 ## Locked visual system
 
+**Overview agenda (user choice "Mẫu A + tiến trình", 2026-11-30) supersedes the overview description below.**
+`/dai-dien` is a 1.6/1 grid. Left: "Cần bạn xử lý" (refusals still fixable, approved visits within a day; pending review is a quiet count line, never a task) and "Lịch tham quan của trường" (date tile rows, recently ended below). Right: the next visit as a stacked card (cover, day countdown, facts, `RegistrationTrack` sent/review/visit day) and open Tours with their deadline, urgent within a day. No summary strip and no giant figures. The severity-tinted mark tile is allowed only on to-do rows. The sample variants live in `web/design-previews/representative-overview-options.html`.
+
 **Approved interactive layout (user request, 2026-11-17) supersedes earlier layout revisions below.**
 Apply the standalone Representative preview to the API-backed routes. Keep blue/slate and Be Vietnam Pro, a capped 1408px content area, flat top navigation, 15px surfaces and 12px controls. The overview has a three-part summary strip, an illustrated next visit and balanced recent-registration/open-Tour columns. The catalog offers cards and a list. Tour detail puts the cover, schedule and stops beside registration actions. Registration forms use a three-step context column and the form beside it; phones use a horizontal stepper. Owned registrations retain their chooser/document workspace and four detail tabs. Profile contact, account and security are URL-backed tabs.
 

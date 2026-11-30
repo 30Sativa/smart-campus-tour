@@ -1,5 +1,9 @@
 # CampusTour database snapshots
 
+## v1.27 Technical evidence photos (ADR-0078)
+
+`backend/database/smart-campus-tour-schema-v1.27.sql` and `backend/database/patches/upgrade-v1.26-to-v1.27-technical-evidence-photos.sql` add a nullable `EvidencePhotoUrlsJson NVARCHAR(2000)` to `MapDeploymentChecks`, `PoiVerificationRecords` and `RouteTestRuns`, each with a trusted `CK_<Table>_EvidencePhotoUrlsJson` (`ISJSON`). The column holds at most five Cloudinary links written once with the record; existing rows stay NULL and no row changes. The patch is rerunnable and refuses any other version (THROW 51270) or a 1.27 marker without the columns (51271). The controlled upgrade uses `backend/deploy/upgrade-db.sh --upgrade-to-v1.27`; existing backups and deployment approval rules still apply. Runtime grants are unchanged: the columns are insert-only like the rest of these records. The v1.26 snapshot and its patch stay immutable.
+
 ## v1.26 Operator console presence (ADR-0073)
 
 `backend/database/smart-campus-tour-schema-v1.26.sql` and `backend/database/patches/upgrade-v1.25-to-v1.26-operator-presence.sql` add durable `TourOperatorPresence(TourId, LastSeenAt)` without touching `Tours.RowVersion`. Legacy timestamps remain absent/null. The controlled upgrade uses `backend/deploy/upgrade-db.sh --upgrade-to-v1.26` inside the DB tool; existing backups and deployment approval rules still apply. Runtime has SELECT/INSERT and UPDATE(LastSeenAt), with no whole-table UPDATE or DELETE. The initializer/check-only gate requires v1.26 structure and grants. Older snapshots remain immutable.
