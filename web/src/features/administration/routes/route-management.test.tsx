@@ -483,6 +483,9 @@ describe('Staff versioned Route workflow', () => {
     next()
     fireEvent.click(await screen.findByRole('checkbox', { name: /Verified entrance/ }))
     fireEvent.click(screen.getByRole('checkbox', { name: /Long narration POI/ }))
+    // Ticking starts the stop at 31 + 15 seconds; a dwell Staff then shortens below the narration is warned about.
+    expect(screen.getByLabelText('Thời gian dừng Long narration POI (giây)')).toHaveValue(46)
+    fireEvent.change(screen.getByLabelText('Thời gian dừng Long narration POI (giây)'), { target: { value: '30' } })
     expect(screen.getByText(/Thuyết minh ước lượng 31 giây, dài hơn thời gian dừng 30 giây/)).toHaveAttribute('role', 'alert')
     // A POI whose summary carries no length (no text to read) gets no estimate and no warning.
     expect(screen.getAllByText(/Thuyết minh ước lượng/)).toHaveLength(1)
@@ -490,6 +493,53 @@ describe('Staff versioned Route workflow', () => {
     expect(screen.getByRole('button', { name: /^Tiếp/ })).toBeEnabled()
     fireEvent.change(screen.getByLabelText('Thời gian dừng Long narration POI (giây)'), { target: { value: '31' } })
     expect(screen.getByText('Thuyết minh ước lượng 31 giây.')).not.toHaveAttribute('role')
+  })
+
+  it('starts a ticked stop long enough for its approved narration and keeps a saved dwell as it is (ADR-0076 addendum)', async () => {
+    // 450 characters at the default 10 characters per second: 45 seconds, so the stop starts at 45 + 15 = 60.
+    const narrated = { ...approvedNarration, approved: { ...approvedNarration.approved, narrationCharacters: 450 } }
+    extraProposals = [{ ...proposals[1], id: 'p-long', revision: { ...proposals[1].revision, id: 'poi-rev-long', name: 'Long narration POI', x: 12.6 }, narration: narrated }]
+    renderAt('/staff/manage/routes/new')
+    fireEvent.change(await screen.findByLabelText('Tên tuyến'), { target: { value: 'Narration' } })
+    fireEvent.change(screen.getByLabelText('Bản đồ'), { target: { value: 'map-v1' } })
+    next()
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Long narration POI/ }))
+    expect(screen.getByLabelText('Thời gian dừng Long narration POI (giây)')).toHaveValue(60)
+    expect(screen.getByText('Thuyết minh ước lượng 45 giây.')).not.toHaveAttribute('role')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('starts a ticked stop with the 20-second voting margin when Viewers choose the next stop', async () => {
+    const narrated = { ...approvedNarration, approved: { ...approvedNarration.approved, narrationCharacters: 450 } }
+    extraProposals = [{ ...proposals[1], id: 'p-long', revision: { ...proposals[1].revision, id: 'poi-rev-long', name: 'Long narration POI', x: 12.6 }, narration: narrated }]
+    renderAt('/staff/manage/routes/new')
+    fireEvent.change(await screen.findByLabelText('Tên tuyến'), { target: { value: 'Narration' } })
+    fireEvent.change(screen.getByLabelText('Bản đồ'), { target: { value: 'map-v1' } })
+    next()
+    fireEvent.click(await screen.findByRole('switch'))
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Long narration POI/ }))
+    expect(screen.getByLabelText('Thời gian dừng Long narration POI (giây)')).toHaveValue(65)
+    // Turning voting off afterwards does not recompute a stop already on the route.
+    fireEvent.click(screen.getByRole('switch'))
+    expect(screen.getByLabelText('Thời gian dừng Long narration POI (giây)')).toHaveValue(65)
+  })
+
+  it('keeps a saved 30-second dwell when the route is opened for editing, even with a longer narration now approved', async () => {
+    const narrated = { ...approvedNarration, approved: { ...approvedNarration.approved, narrationCharacters: 450 } }
+    extraProposals = []
+    const withNarration = proposals.map(item => item.id === 'p-pass' ? { ...item, narration: narrated } : item)
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost'); requests.push({ url, init })
+      if (url.pathname === '/api/maps/versions') return response([{ map, latestDeployment: null, canUseForPoiPreparation: true, routeMinStops: 2, routeMinStopSeparationMeters: 1, currentlyDeployedOn: [] }])
+      if (url.pathname === '/api/staff/poi-proposals') return response(withNarration)
+      if (url.pathname === '/api/routes') return response([currentRoute])
+      if (url.pathname === '/api/routes/route-1/revisions') return response(currentRoute)
+      return response(null)
+    })
+    renderAt('/staff/manage/routes/route-1/edit')
+    fireEvent.click(await screen.findByRole('button', { name: /Bước 2/ }))
+    expect(await screen.findByLabelText('Thời gian dừng Verified entrance (giây)')).toHaveValue(30)
+    expect(screen.getByText(/Thuyết minh ước lượng 45 giây, dài hơn thời gian dừng 30 giây/)).toHaveAttribute('role', 'alert')
   })
 
   // D2: the review step estimates as the server will (dwell plus travel at its speed), not from dwell alone.
