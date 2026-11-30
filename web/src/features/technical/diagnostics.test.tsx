@@ -130,6 +130,22 @@ describe('Technical dashboard and Mini PC monitoring', () => {
     expect(within(screen.getByRole('region', { name: 'Tình trạng robot' })).getByRole('img', { name: 'Trực tuyến: 1, Sai bản đồ: 0, Ngoại tuyến: 0, Chưa nhận dữ liệu: 0, Chưa xác nhận kết nối: 0' })).toBeInTheDocument()
   })
 
+  it('opens on a one-line summary that points at the most severe item first', async () => {
+    dashboard = {
+      ...dashboardFixture([robotSummary()]),
+      actionItems: [
+        { type: 'POI_QUEUE', severity: 'INFO', title: '2 POI đang chờ', description: 'POI mới.', targetId: null, linkUrl: '/technical/pois' },
+        { type: 'ROUTE_RERUN', severity: 'WARNING', title: '1 tuyến cần chạy lại', description: 'Cần ghi lần chạy mới.', targetId: null, linkUrl: '/technical/route-tests' },
+      ],
+    }
+    renderAt(<TechnicalDashboardPage />, '/technical/dashboard')
+    const summary = within(await screen.findByRole('region', { name: 'Tóm tắt tình trạng' }))
+    expect(summary.getByRole('heading', { name: 'Không có sự cố nghiêm trọng, còn 2 việc đang chờ' })).toBeInTheDocument()
+    expect(summary.getByRole('link', { name: 'Mở việc đầu tiên' })).toHaveAttribute('href', '/technical/route-tests')
+    expect(within(screen.getByRole('region', { name: 'Việc cần xử lý' })).getByRole('heading', { name: '2 việc đang chờ' })).toBeInTheDocument()
+    expect(screen.getByText(/Máy chủ chưa lưu lịch sử nên trang chỉ cho thấy hiện trạng/)).toBeInTheDocument()
+  })
+
   // Round 2 F2: the backend warns about upcoming Tours the robot cannot run. The Dashboard renders it like any item.
   it('lists an upcoming Tour whose robot is not ready as a warning linking to that robot', async () => {
     dashboard = {
