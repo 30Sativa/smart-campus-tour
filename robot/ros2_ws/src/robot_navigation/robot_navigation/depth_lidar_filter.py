@@ -260,6 +260,8 @@ class DepthLidarFilter(Node):
                 self.get_logger().warn(
                     f'camera blind (no depth, or nothing in the centre of the view, for {self.blind.after:.1f} s): '
                     f'speed limited to {self.blind_percent:.0f} %, low things the LiDAR misses are not seen')
+            elif was is None:
+                self.get_logger().info('camera sees: no speed limit')
             else:
                 lasted = '' if self.blind_since is None else f' after {now - self.blind_since:.1f} s'
                 self.get_logger().info(f'camera sees again{lasted}: speed limit off')
