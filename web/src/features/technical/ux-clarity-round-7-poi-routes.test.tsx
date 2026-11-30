@@ -119,7 +119,7 @@ describe('POI verification for a newcomer (round 7)', () => {
     const check = within(await screen.findByRole('dialog', { name: 'Kiểm chứng Cổng thư viện' }))
     fireEvent.click(check.getByRole('checkbox', { name: 'Robot tới đúng POI' }))
     fireEvent.click(check.getByRole('checkbox', { name: 'Robot tới đúng POI' }))
-    expect(check.getByText('Staff sẽ thấy lý do này, sửa POI và gửi lại phiên bản mới. Nếu lỗi do robot (định vị, dừng), sửa robot rồi nhờ Staff gửi lại cùng vị trí.')).toBeInTheDocument()
+    expect(check.getByText('Staff sẽ thấy lý do này, sửa POI và gửi lại phiên bản mới. Nếu lỗi do robot (định vị, dừng), sửa robot rồi báo Staff bấm “Gửi kiểm lại cùng vị trí”.')).toBeInTheDocument()
   })
 
   it('3.5 says where a passed POI with no submit time came from', async () => {
@@ -226,7 +226,7 @@ describe('Technical POI, round 7 follow-up (27/11 15:50)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Xem kết quả' }))
     const result = within(await screen.findByRole('dialog', { name: 'Kết quả Cổng thư viện' }))
     expect(result.getByText(poiVerifyText.recordedResultFinal)).toBeInTheDocument()
-    expect(poiVerifyText.recordedResultFinal).toContain('lỗi do robot thì sửa robot rồi gửi lại cùng vị trí')
+    expect(poiVerifyText.recordedResultFinal).toContain('lỗi do robot thì sửa robot rồi báo Staff bấm “Gửi kiểm lại cùng vị trí”')
     expect(document.body.textContent).not.toContain('đổi vị trí, hướng, camera hoặc bản đồ rồi gửi lại')
   })
 

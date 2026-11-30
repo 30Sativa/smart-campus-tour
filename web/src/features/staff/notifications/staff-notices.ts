@@ -31,7 +31,7 @@ export function toStaffNotice(n: StaffNotification): StaffNotice | null {
       return { ...base, tone: 'ok', title: `${poi} đã được duyệt`, detail: `${by(n)} xác nhận đạt${onRobot(n)}. Có thể dùng POI này khi soạn tuyến.`,
         to: n.targetId ? `/staff/manage/pois/${n.targetId}` : null, toLabel: 'Mở POI' }
     case 'POI_TECHNICAL_REJECTED':
-      return { ...base, tone: 'danger', title: `${poi} bị trả lại`, detail: `${by(n)} kiểm tra không đạt${onRobot(n)}. Xem lý do rồi sửa và gửi lại.`,
+      return { ...base, tone: 'danger', title: `${poi} bị trả lại`, detail: `${by(n)} kiểm tra không đạt${onRobot(n)}. Xem lý do: POI đặt sai thì sửa rồi gửi lại; lỗi do robot thì gửi kiểm lại cùng vị trí khi Kỹ thuật đã sửa robot.`,
         to: n.targetId ? `/staff/manage/pois/${n.targetId}` : null, toLabel: 'Xem lý do' }
     case 'ROUTE_TEST_PASSED':
       return { ...base, tone: 'ok', title: `${route} chạy thử đạt`, detail: `${by(n)} ghi nhận chạy thử toàn tuyến đạt${onRobot(n)}. Có thể tạo Tour trên bản tuyến này.`,
