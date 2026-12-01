@@ -12,7 +12,12 @@ public sealed record PoiProposalDraft(
     Guid MapVersionId, string Name, string Purpose, string? Description,
     decimal X, decimal Y, decimal Yaw, string CameraPreset);
 
-public sealed record CreatePoiProposalRequest(Guid RequestId, PoiProposalDraft Draft);
+/// <summary>Narration: the POI's first narration draft, saved with it (ADR-0079); required.</summary>
+public sealed record CreatePoiProposalRequest(Guid RequestId, PoiProposalDraft Draft, PoiNarrationDraft? Narration = null);
+
+/// <summary>The narration written in the POI create form (ADR-0079). FallbackVideoUrl is accepted and ignored, as on
+/// <see cref="SavePoiNarrationDraftRequest"/>.</summary>
+public sealed record PoiNarrationDraft(string NarrationText, string? FallbackVideoUrl = null);
 
 public sealed record CreatePoiRevisionRequest(
     Guid RequestId, int ExpectedCurrentRevision, string ExpectedRowVersion, PoiProposalDraft Draft);

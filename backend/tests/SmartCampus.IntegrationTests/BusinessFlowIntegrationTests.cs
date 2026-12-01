@@ -476,7 +476,7 @@ public sealed class BusinessFlowIntegrationTests
                 localizationPassed = false, displayPassed = false, evidenceNote = "SIMULATED BACKEND TEST; concurrent failed map evidence." });
         var proposalRace = Json(host.Client, HttpMethod.Post, "/api/staff/poi-proposals", staff,
             new { requestId = raceCreateId, draft = new { mapVersionId = mapId, name = "Race POI", purpose = "Entry",
-                description = (string?)null, x = 0.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null } });
+                description = (string?)null, x = 0.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null }, narration = new { narrationText = "Thuyết minh thử." } });
         await Task.WhenAll(deploymentRace, proposalRace);
         using var racedCheck = await deploymentRace;
         using var racedCreate = await proposalRace;
@@ -506,7 +506,7 @@ public sealed class BusinessFlowIntegrationTests
         Assert.Equal(HttpStatusCode.OK, passingCheck.StatusCode);
 
         object Draft(decimal x, string camera) => new { requestId = Guid.NewGuid(), draft = new { mapVersionId = mapId, name = "Library", purpose = "Entry",
-            description = (string?)null, x, y = 0.5m, yaw = 0m, cameraPreset = camera, narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null } };
+            description = (string?)null, x, y = 0.5m, yaw = 0m, cameraPreset = camera, narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null }, narration = new { narrationText = "Thuyết minh thử." } };
         using var badCamera = await Json(host.Client, HttpMethod.Post, "/api/staff/poi-proposals", staff, Draft(0.5m, "UP"));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, badCamera.StatusCode);
         var badCameraBody = await Body(badCamera);
@@ -517,10 +517,18 @@ public sealed class BusinessFlowIntegrationTests
         var tooCloseBody = await Body(tooClose);
         Assert.Equal("Điểm quá sát vật cản (cần trống bán kính 0,30 m).", tooCloseBody.GetProperty("message").GetString());
         Assert.Equal("POSE_CLEARANCE_INSUFFICIENT", tooCloseBody.GetProperty("errors").GetProperty("code").GetString());
+        // ADR-0079: the form's POI comes with its narration; without one it is a 400 the web recognises by its code.
+        using var noNarration = await Json(host.Client, HttpMethod.Post, "/api/staff/poi-proposals", staff,
+            new { requestId = Guid.NewGuid(), draft = new { mapVersionId = mapId, name = "Library", purpose = "Entry",
+                description = (string?)null, x = 0.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT" } });
+        Assert.Equal(HttpStatusCode.BadRequest, noNarration.StatusCode);
+        var noNarrationBody = await Body(noNarration);
+        Assert.Equal("Cần viết thuyết minh để tạo POI.", noNarrationBody.GetProperty("message").GetString());
+        Assert.Equal("POI_NARRATION_REQUIRED", noNarrationBody.GetProperty("errors").GetProperty("code").GetString());
 
         var createRequestId = Guid.NewGuid();
         var createBody = new { requestId = createRequestId, draft = new { mapVersionId = mapId, name = "Library", purpose = "Entry",
-            description = (string?)null, x = 0.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null } };
+            description = (string?)null, x = 0.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null }, narration = new { narrationText = "Thuyết minh thử." } };
         using var created = await Json(host.Client, HttpMethod.Post, "/api/staff/poi-proposals", staff, createBody);
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
         var proposal = (await Body(created)).GetProperty("data");
@@ -566,7 +574,7 @@ public sealed class BusinessFlowIntegrationTests
         Assert.Single(historyData.GetProperty("verificationRecords").EnumerateArray());
 
         var secondProposalBody = new { requestId = Guid.NewGuid(), draft = new { mapVersionId = mapId, name = "Second POI", purpose = "Exit",
-            description = (string?)null, x = 1.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null } };
+            description = (string?)null, x = 1.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null }, narration = new { narrationText = "Thuyết minh thử." } };
         using var secondCreated = await Json(host.Client, HttpMethod.Post, "/api/staff/poi-proposals", staff, secondProposalBody);
         Assert.Equal(HttpStatusCode.OK, secondCreated.StatusCode);
         var secondProposal = (await Body(secondCreated)).GetProperty("data");
@@ -671,7 +679,7 @@ public sealed class BusinessFlowIntegrationTests
         var auditsBeforeBlockedProposal = await database.CountRowsAsync("dbo.AuditLogs");
         using var blockedProposal = await Json(host.Client, HttpMethod.Post, "/api/staff/poi-proposals", staffToken,
             new { requestId = Guid.NewGuid(), draft = new { mapVersionId = mapId, name = "Library", purpose = "Entrance",
-                description = "Should remain unpersisted", x = 0.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null } });
+                description = "Should remain unpersisted", x = 0.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null }, narration = new { narrationText = "Thuyết minh thử." } });
         Assert.Equal(HttpStatusCode.Conflict, blockedProposal.StatusCode);
         var blockedBody = await Body(blockedProposal);
         Assert.Equal("TECHNICAL_CHECK_PENDING", blockedBody.GetProperty("errors").GetProperty("code").GetString());
@@ -695,7 +703,7 @@ public sealed class BusinessFlowIntegrationTests
 
         using var createPoi = await Json(host.Client, HttpMethod.Post, "/api/staff/poi-proposals", staffToken,
             new { requestId = Guid.NewGuid(), draft = new { mapVersionId = mapId, name = "Library", purpose = "Entrance",
-                description = "Integration test", x = 0.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null } });
+                description = "Integration test", x = 0.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null }, narration = new { narrationText = "Thuyết minh thử." } });
         Assert.Equal(HttpStatusCode.OK, createPoi.StatusCode);
         var proposal = (await Body(createPoi)).GetProperty("data");
         var proposalId = proposal.GetProperty("id").GetGuid();
@@ -737,7 +745,7 @@ public sealed class BusinessFlowIntegrationTests
         // A route needs a second stop at least one metre away (docs/lich-tour-theo-ca.md §2).
         using var createLab = await Json(host.Client, HttpMethod.Post, "/api/staff/poi-proposals", staffToken,
             new { requestId = Guid.NewGuid(), draft = new { mapVersionId = mapId, name = "Lab", purpose = "Lab",
-                description = "Integration test", x = 1.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin phòng lab.", fallbackVideoUrl = (string?)null } });
+                description = "Integration test", x = 1.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin phòng lab.", fallbackVideoUrl = (string?)null }, narration = new { narrationText = "Thuyết minh thử." } });
         Assert.Equal(HttpStatusCode.OK, createLab.StatusCode);
         var labProposal = (await Body(createLab)).GetProperty("data");
         var labProposalId = labProposal.GetProperty("id").GetGuid();

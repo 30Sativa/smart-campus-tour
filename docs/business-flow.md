@@ -30,6 +30,15 @@ Decision: ADR-0037.
 - Revisions and history stay viewable while a route is stopped.
 - Legacy Routes are unchanged.
 
+## Creating a POI with the form
+
+Decision: ADR-0079 (partially supersedes ADR-0060).
+
+- Staff writes the narration in the create form ("Tạo điểm tham quan", tab "Thuyết minh"); the POI cannot be saved without it (`POI_NARRATION_REQUIRED`).
+- The POI and narration draft 1 are saved together. Another Staff than its last editor approves it; until then the POI cannot be used in a route (`POI_NARRATION_NOT_APPROVED`).
+- While no version is approved, that draft is the POI's only narration: it is edited, not discarded (`NARRATION_LAST_VERSION`).
+- Submitting the POI for verification still does not check narration.
+
 ## Importing POIs from pose files
 
 Decision: ADR-0038.
