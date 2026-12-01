@@ -1,18 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
-import { Check, FilePlus2, Square, Trash2, Volume2 } from 'lucide-react'
-import { buttonClass, inputClass } from '../../../components/ui/ui-classes'
+import { useState } from 'react'
+import { Check, FilePlus2, Trash2 } from 'lucide-react'
+import { buttonClass } from '../../../components/ui/ui-classes'
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { Notice } from '../AdminUi'
 import { useAuthStore } from '../../../stores/auth-store'
 import type { PoiNarrationRevision, PoiProposal } from '../../technical/api/technical'
 import { useApprovePoiNarration, useDiscardPoiNarration, useMapVersions, usePoiNarrations, useSavePoiNarrationDraft } from '../../technical/technical-hooks'
-import { estimatedNarrationSeconds, narrationCharacters } from '../../technical/narration-estimate'
 import { errorText, narrationErrorText } from '../../technical/technical-format'
 import { campusShortStamp } from '../tours/tour-calendar'
-import { canPreviewNarration, previewNarration } from '../../student/use-narration-voice'
 import { narrationDiff } from './narration-diff'
-
-const MAX_TEXT = 4000
+import { NarrationTextField } from './NarrationTextField'
+import { narrationEstimateText, useNarrationPreview } from './use-narration-preview'
 const card = 'ct-panel min-w-0 rounded-[15px] bg-white shadow-[0_3.5px_5.5px_rgba(0,0,0,0.04)]'
 
 /** A POI narration has no fallback video any more (group H): only the Tour's own video is ever shown to students. */
@@ -34,9 +32,7 @@ export function PoiNarrationPanel({ proposal }: { proposal: PoiProposal }) {
   const [composing, setComposing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<'approve' | 'discard' | null>(null)
-  const [previewing, setPreviewing] = useState<string | null>(null)
-  const stopPreview = useRef<(() => void) | null>(null)
-  useEffect(() => () => stopPreview.current?.(), [])
+  const listenButton = useNarrationPreview()
 
   const list = versions.data ?? []
   const approved = list.find(item => item.state === 'APPROVED') ?? null
@@ -56,11 +52,9 @@ export function PoiNarrationPanel({ proposal }: { proposal: PoiProposal }) {
   const busy = save.isPending || approve.isPending || discard.isPending
   // ADR-0076 (FR-29): the length READY compares with each route stop's dwell, at the pace sent with the POI's map version.
   const pace = useMapVersions().data?.find(item => item.map.id === proposal.revision.mapVersionId)?.routeNarrationCharsPerSecond
-  const estimate = (text: string) => estimatedNarrationSeconds(narrationCharacters(text), pace)
-  const estimateText = (text: string) => {
-    const seconds = estimate(text)
-    return seconds == null ? null : `Thời lượng ước lượng khoảng ${seconds} giây. Mỗi điểm dừng dùng thuyết minh này cần dừng ít nhất chừng ấy.`
-  }
+  const estimateText = (text: string) => narrationEstimateText(text, pace)
+  // ADR-0079: while no version is approved the draft is the POI's only narration; it is edited, never discarded.
+  const onlyNarration = Boolean(draft && !approved)
 
   const fail = (cause: unknown) => setError(narrationErrorText(cause).text)
   const reset = () => { setEdit(null); setComposing(false); setError(null) }
@@ -76,18 +70,6 @@ export function PoiNarrationPanel({ proposal }: { proposal: PoiProposal }) {
     const done = { onSuccess: () => { setConfirm(null); reset() }, onError: (cause: unknown) => { setConfirm(null); fail(cause) } }
     if (kind === 'approve') approve.mutate(ref, done)
     else discard.mutate(ref, done)
-  }
-  const listenButton = (text: string, key: string) => {
-    if (!canPreviewNarration()) return null
-    const playing = previewing === key
-    return <button type="button" className={buttonClass('secondary', 'sm')} disabled={!text.trim()} aria-label={playing ? 'Dừng đọc thuyết minh' : 'Nghe thử thuyết minh'}
-      onClick={() => {
-        if (previewing) { stopPreview.current?.(); if (playing) return }
-        setPreviewing(key)
-        stopPreview.current = previewNarration(text, () => { stopPreview.current = null; setPreviewing(null) })
-      }}>
-      {playing ? <Square size={14} aria-hidden="true" /> : <Volume2 size={14} aria-hidden="true" />}{playing ? 'Dừng đọc' : 'Nghe thử'}
-    </button>
   }
 
   return <section className={`${card} p-5`} aria-label="Thuyết minh">
@@ -119,19 +101,14 @@ export function PoiNarrationPanel({ proposal }: { proposal: PoiProposal }) {
             <h3 className="text-sm font-semibold text-[#2d3748]">{draft ? `Bản đang soạn · phiên bản ${draft.revisionNumber}` : approved ? 'Bản đang soạn mới' : 'Bản đang soạn đầu tiên'}</h3>
             {draft && <span className="text-xs text-[#64748b]">Sửa lần cuối bởi {draft.lastEditedByName} lúc {campusShortStamp(draft.lastEditedAt)}</span>}
           </div>
-          <div className="px-4 pb-4">
-            <label className="mt-2 block text-sm font-medium text-[#2d3748]" htmlFor="narration-text">Nội dung thuyết minh</label>
-            <textarea id="narration-text" className={`${inputClass} mt-1.5`} rows={5} maxLength={MAX_TEXT} value={value.text}
-              onChange={event => { setEdit({ ...value, text: event.target.value }); setError(null) }} placeholder="Nhập nội dung giới thiệu tại điểm này…" />
-            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-              {listenButton(value.text, 'editor')}
-              <span className="ml-auto text-xs text-[#718096] tabular-nums">{value.text.length}/{MAX_TEXT}</span>
-            </div>
-            {estimateText(value.text) && <p className="mt-1 text-xs text-[#64748b]" aria-live="polite">{estimateText(value.text)}</p>}
+          <div className="px-4 pt-2 pb-4">
+            <NarrationTextField id="narration-text" label="Nội dung thuyết minh" value={value.text} onChange={text => { setEdit({ ...value, text }); setError(null) }}
+              listen={listenButton(value.text, 'editor')} estimate={estimateText(value.text)} />
           </div>
           <div className="flex flex-wrap items-center gap-2 border-t border-[#eef2f6] bg-[#fafbfc] px-4 py-3">
             <button type="button" className={buttonClass('primary', 'sm')} disabled={!canSave} onClick={saveDraft}>{save.isPending ? 'Đang lưu…' : 'Lưu bản đang soạn'}</button>
-            {draft && <button type="button" className={buttonClass('ghost', 'sm')} disabled={busy} onClick={() => setConfirm('discard')}><Trash2 size={14} aria-hidden="true" />Bỏ bản này</button>}
+            {draft && !onlyNarration && <button type="button" className={buttonClass('ghost', 'sm')} disabled={busy} onClick={() => setConfirm('discard')}><Trash2 size={14} aria-hidden="true" />Bỏ bản này</button>}
+            {onlyNarration && <span className="text-xs text-[#718096]">Đây là thuyết minh duy nhất của POI; sửa trực tiếp, không bỏ được.</span>}
             {!draft && composing && <button type="button" className={buttonClass('ghost', 'sm')} disabled={busy} onClick={reset}>Hủy</button>}
             {!draft && <span className="text-xs text-[#718096]">Lưu xong, một Staff khác duyệt. Chỉ bản đã duyệt mới dùng được khi lưu tuyến.</span>}
           </div>
@@ -145,8 +122,8 @@ export function PoiNarrationPanel({ proposal }: { proposal: PoiProposal }) {
       onConfirm={() => decide('approve', draft)} onCancel={() => setConfirm(null)}>
       <div className="max-h-64 overflow-y-auto rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-3 text-sm whitespace-pre-wrap text-[#2d3748]">{draft.narrationText}</div>
     </ConfirmationDialog>}
-    {draft && <ConfirmationDialog open={confirm === 'discard'} tone="danger" title="Bỏ bản đang soạn" withReason={false} confirmLabel="Bỏ bản này" busyLabel="Đang bỏ…" busy={discard.isPending}
-      description={approved ? 'Bản đang dùng vẫn được dùng. Bản đang soạn này được giữ trong lịch sử.' : 'POI sẽ chưa có thuyết minh. Bản đang soạn này được giữ trong lịch sử.'}
+    {draft && !onlyNarration && <ConfirmationDialog open={confirm === 'discard'} tone="danger" title="Bỏ bản đang soạn" withReason={false} confirmLabel="Bỏ bản này" busyLabel="Đang bỏ…" busy={discard.isPending}
+      description="Bản đang dùng vẫn được dùng. Bản đang soạn này được giữ trong lịch sử."
       onConfirm={() => decide('discard', draft)} onCancel={() => setConfirm(null)} />}
   </section>
 }

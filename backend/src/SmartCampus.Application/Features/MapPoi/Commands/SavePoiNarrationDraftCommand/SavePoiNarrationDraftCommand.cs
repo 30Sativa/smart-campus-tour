@@ -1,4 +1,3 @@
-using System.Text.Json;
 using FluentValidation;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Messaging;
@@ -19,7 +18,7 @@ public sealed class SavePoiNarrationDraftCommandValidator : AbstractValidator<Sa
     public SavePoiNarrationDraftCommandValidator()
     {
         RuleFor(command => command.Request.RequestId).NotEmpty();
-        PoiNarrationRules.AddTextRules(RuleFor(command => command.Request));
+        PoiNarrationRules.AddTextRules(RuleFor(command => command.Request.NarrationText));
     }
 }
 
@@ -53,19 +52,8 @@ public sealed class SavePoiNarrationDraftCommandHandler(
             // The caller expected a draft that has since been approved or discarded.
             if (request.ExpectedRowVersion is not null) throw PoiNarrationRules.StaleVersion();
             operation = "CREATE";
-            draft = new PoiNarrationRevision
-            {
-                Id = Guid.NewGuid(),
-                ProposalId = proposal.Id,
-                RevisionNumber = await proposalRepository.GetLastNarrationNumberAsync(proposal.Id, cancellationToken) + 1,
-                NarrationText = text,
-                FallbackVideoUrl = videoUrl,
-                State = PoiNarrationStates.Draft,
-                CreatedByUserId = command.ActorUserId,
-                CreatedAt = now,
-                LastEditedByUserId = command.ActorUserId,
-                LastEditedAt = now
-            };
+            draft = PoiNarrationRules.NewDraft(proposal.Id,
+                await proposalRepository.GetLastNarrationNumberAsync(proposal.Id, cancellationToken) + 1, text, command.ActorUserId, now);
             proposalRepository.Add(draft);
         }
         else
@@ -81,16 +69,7 @@ public sealed class SavePoiNarrationDraftCommandHandler(
         }
 
         proposalRepository.Add(PoiNarrationRules.Receipt(command.ActorUserId, request.RequestId, requestHash, operation, draft.Id, now));
-        proposalRepository.AddAuditLog(new AuditLog
-        {
-            ActorUserId = command.ActorUserId,
-            Action = operation == "CREATE" ? "POI_NARRATION_DRAFT_CREATED" : "POI_NARRATION_DRAFT_EDITED",
-            EntityType = "PoiNarrationRevision",
-            EntityId = draft.Id.ToString("D"),
-            ResultCode = PoiNarrationStates.Draft,
-            DataJson = JsonSerializer.Serialize(new { proposalId = proposal.Id, draft.RevisionNumber, length = text.Length, hasVideo = videoUrl is not null }),
-            OccurredAt = now
-        });
+        proposalRepository.AddAuditLog(PoiNarrationRules.DraftAudit(command.ActorUserId, draft, operation, now));
         // The caller needs the new SQL rowversion and the editor's name in the returned view.
         await dbContext.SaveChangesAsync(cancellationToken);
         return await PoiNarrationRules.LoadViewAsync(proposalRepository, draft.Id, cancellationToken);

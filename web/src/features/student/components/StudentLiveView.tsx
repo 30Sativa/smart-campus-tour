@@ -49,9 +49,9 @@ const TABS: { key: StudentLiveTab; label: string; Icon: typeof Compass }[] = [
 ]
 
 /**
- * The journey leads above the robot's camera and the tabbed information panel.
- * On phones those panels stack in the same reading order.
- * Every tab stays mounted so the AI conversation survives a tab switch.
+ * The robot's camera leads, with the current stop and the journey in one card under it. On desktop a side panel
+ * holds the content tabs down its left edge; on phones the picture and that card stay at the top while the tabs sit
+ * along the bottom of the screen. Every tab stays mounted so the AI conversation survives a tab switch.
  */
 export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOpen = false, showMap = true, idleTitle, narrationIdleText, video, quest, fallback, guideVoice }: StudentLiveViewProps) {
   const tabs = TABS.filter((t) => (showMap || t.key !== 'map') && (talk !== undefined || t.key !== 'talk'))
@@ -69,8 +69,9 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
   const at = snapshot.currentPoi ?? snapshot.nextPoi
   const stopLabel = snapshot.step === 'returning' ? 'Về đích' : at ? `Điểm ${stopPosition(at, pois)} / ${pois.length}` : 'Robot tham quan'
 
+  // The tabs run down the side panel on desktop and along the bottom on phones, so both arrow pairs move.
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+    const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0
     if (!step) return
     event.preventDefault()
     const index = (tabs.findIndex((t) => t.key === tab) + step + tabs.length) % tabs.length
@@ -88,19 +89,21 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
 
   return (
     <div className="st-ctn st-live-view st-e st-x-live">
-      {pois.length > 0 && <JourneyRail pois={pois} snapshot={snapshot} />}
       <div className="st-e-grid">
         <div className="st-e-main">
           <div className={`st-x-stage st-tone-${statusDisplay.tone}${snapshot.step === 'navigating' || snapshot.step === 'returning' ? ' is-moving' : ''}`}>
             <StudentVideoPlayer streamUrl={snapshot.videoStreamUrl || undefined} statusLabel={stopLabel}
               badge={video?.badge} emptyMessage={video?.emptyMessage} {...(quest === undefined ? {} : { quest })} fallback={fallback}
               onReplayNarration={snapshot.narration ? voice.replay : undefined} caption={voice.caption} overlay={guideVoice} />
-            {/* Keep the current stop readable below the picture and its controls. */}
+          </div>
+          {/* One card under the picture: the current stop on the left, the journey and the next stop on the right. */}
+          <div className={`st-x-now st-tone-${statusDisplay.tone}`}>
             <div className="st-x-caption" aria-live="polite">
               <small><MapPin size={14} aria-hidden="true" />{statusDisplay.label}</small>
               <h2>{snapshot.step === 'returning' ? 'Về điểm kết thúc' : snapshot.currentPoi?.title ?? snapshot.nextPoi?.title ?? idleTitle ?? snapshot.tourName}</h2>
               {statusDisplay.description && <p>{statusDisplay.description}</p>}
             </div>
+            {pois.length > 0 && <JourneyRail pois={pois} snapshot={snapshot} />}
           </div>
         </div>
 
@@ -213,8 +216,9 @@ function StopThumb({ poi }: { poi: PoiDetail }) {
 }
 
 /**
- * The route in two short lines: where the robot is and where it goes next, then one segment per stop plus the
- * finish. Full stop names and states stay in the segments for assistive technology; the "Lộ trình" tab lists them.
+ * The journey beside the current stop: the stop count and progress, one segment per stop plus the finish, then the
+ * next stop. The stop being viewed is the caption's title, so the rail does not repeat it. Full stop names and states
+ * stay in the segments for assistive technology; the "Lộ trình" tab lists them.
  */
 function JourneyRail({ pois, snapshot }: { pois: PoiDetail[]; snapshot: StudentTourSnapshot }) {
   const legs = pois.length + 1
@@ -228,10 +232,6 @@ function JourneyRail({ pois, snapshot }: { pois: PoiDetail[]; snapshot: StudentT
   // On a voting Tour the next POI is unknown until the ballot closes; "the finish" is only said when nothing is left.
   const finishNext = !states.includes('later')
   const voting = pois.some((poi) => poi.progress)
-  const at = returning ? { label: 'Đang về', name: 'Điểm kết thúc' }
-    : currentPoi ? { label: 'Đang xem', name: currentPoi.title }
-      : nextPoi ? { label: snapshot.step === 'navigating' ? 'Đang tới' : 'Điểm đầu', name: nextPoi.title }
-        : { label: 'Lộ trình', name: `${pois.length} điểm dừng` }
   const then = returning || !currentPoi ? null
     : nextPoi ? nextPoi.title : finishNext ? 'Về điểm kết thúc' : voting ? 'Chưa chốt, theo bầu chọn' : null
   const position = returning ? pois.length : currentPoi ?? nextPoi ? stopPosition((currentPoi ?? nextPoi)!, pois) : 0
@@ -240,8 +240,6 @@ function JourneyRail({ pois, snapshot }: { pois: PoiDetail[]; snapshot: StudentT
     <section className="st-x-rail" aria-label="Hành trình">
       <div className="st-x-rail__row">
         <span className="st-x-rail__count" title="Điểm dừng"><Route size={16} aria-hidden="true" /><b>{position}</b>/{pois.length}</span>
-        <p className="st-x-rail__at"><small>{at.label}</small><b>{at.name}</b></p>
-        {then && <p className="st-x-rail__then"><ArrowRight size={14} aria-hidden="true" /><small>Kế tiếp</small><b>{then}</b></p>}
         <span className="st-x-rail__meta">
           <b role="progressbar" aria-label="Tiến độ hành trình" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>{percent}%</b>
           {minutes ? <span><Clock3 size={13} aria-hidden="true" />còn {minutes} phút</span> : null}
@@ -257,6 +255,7 @@ function JourneyRail({ pois, snapshot }: { pois: PoiDetail[]; snapshot: StudentT
           <span className="sr-only">Về điểm cuối</span><Flag size={10} aria-hidden="true" />
         </li>
       </ol>
+      {then && <p className="st-x-rail__then"><ArrowRight size={14} aria-hidden="true" /><small>Kế tiếp</small><b>{then}</b></p>}
     </section>
   )
 }

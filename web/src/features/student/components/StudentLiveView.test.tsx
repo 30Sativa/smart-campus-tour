@@ -16,17 +16,19 @@ const snapshot = buildLiveSnapshot({ tourId: 'tour', tourName: 'Buổi tham quan
 afterEach(() => useStudentStore.setState({ activeTab: 'stream' }))
 
 describe('Student live workspace navigation', () => {
-  it('presents the journey before the video with the current stop identified', () => {
+  // Layout "Sân khấu": the picture comes first and the current-stop card under it pairs the stop with the journey.
+  it('shows the video first, then the current stop and the journey in one card', () => {
     render(<StudentLiveView snapshot={snapshot} showMap={false} />)
     const journey = screen.getByRole('region', { name: 'Hành trình' })
     const video = screen.getByText('Hình ảnh buổi tham quan')
-    expect(journey.compareDocumentPosition(video) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(within(journey).getByText('Đang xem').closest('p')).toHaveTextContent('Đang xemThư viện')
+    expect(video.compareDocumentPosition(journey) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const stop = screen.getByRole('heading', { level: 2, name: 'Thư viện' })
+    expect(stop.closest('.st-x-now')).toBe(journey.closest('.st-x-now'))
     const current = journey.querySelector('li[aria-current="step"]')
     expect(current).toHaveTextContent('1. Thư viện: Đang xem')
   })
 
-  it('keeps the journey to one line of where the tour is and what comes next', () => {
+  it('keeps the journey to the count, the progress and the next stop', () => {
     const twoStops = buildLiveSnapshot({ tourId: 'tour', tourName: 'Buổi tham quan', tourState: 'RUNNING',
       scheduledStartAt: '2026-11-05T08:00:00Z', invitationExpiresAt: '2026-11-06T08:00:00Z', rowType: 'INDIVIDUAL', hasFallbackVideo: false }, {
       stops: [
@@ -64,6 +66,18 @@ describe('Student live workspace navigation', () => {
     fireEvent.keyDown(ai, { key: 'ArrowRight' })
     expect(screen.getByRole('tab', { name: 'Lộ trình', selected: true })).toHaveFocus()
     expect(screen.queryByRole('tab', { name: 'Bản đồ 2D' })).not.toBeInTheDocument()
+  })
+
+  // The tabs run down the side panel on a desktop and along the bottom on a phone, so both arrow pairs move.
+  it('moves between tabs with the up and down arrows too', () => {
+    render(<StudentLiveView snapshot={snapshot} showMap={false} />)
+    const narration = screen.getByRole('tab', { name: 'Thuyết minh' })
+    narration.focus()
+    fireEvent.keyDown(narration, { key: 'ArrowDown' })
+    const ai = screen.getByRole('tab', { name: 'Hỏi AI', selected: true })
+    expect(ai).toHaveFocus()
+    fireEvent.keyDown(ai, { key: 'ArrowUp' })
+    expect(screen.getByRole('tab', { name: 'Thuyết minh', selected: true })).toHaveFocus()
   })
 
   it('preserves the unsent AI question while viewing the route', () => {

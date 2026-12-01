@@ -51,7 +51,9 @@ describe('the motion drawn in the preview', () => {
     const early = poseAt(legs, 0.25)!
     expect(early.pan).toBeCloseTo(3.75)                             // 120°/s² from rest: ½·120·0,25²
     expect(poseAt(legs, 1)!.pan).toBeCloseTo(45)                    // halfway, by symmetry
-    expect(poseAt(legs, 0.8)!.tilt).toBeCloseTo(-18)                // TILT 18° is done after 2·√(18/120) ≈ 0,77 s
+    expect(poseAt(legs, 0.8)!.tilt).toBeGreaterThan(-18)            // TILT tops out at ~28°/s (1/16 microsteps, 4000 pulse/s)
+    expect(poseAt(legs, 0.9)!.tilt).toBeCloseTo(-18)                // 18°/28,125 + 28,125/120 ≈ 0,87 s
+    expect(headPlan(splitHeadPreset('ANGLE:0,18')!).legs[0].seconds).toBeCloseTo(0.874, 3)   // a TILT-only move is that long
     expect(poseAt(legs, 2)).toEqual({ pan: 90, tilt: -18 })
     expect(poseAt(legs, 2.01)).toBeNull()
   })

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import StaffManageRegistrationsPage from '../../../routes/staff/manage/StaffManageRegistrationsPage'
 import StaffShell from '../../staff/StaffShell'
@@ -145,6 +145,65 @@ describe('Staff registration list', () => {
     registration.summary.state = 'APPROVED'; registration.summary.pendingRowCount = 0
     renderAt('/staff/manage/registrations', 'all')
     expect(within(await screen.findByRole('table', { name: 'Đăng ký từ đại diện' })).getByText('Đã duyệt')).toBeInTheDocument()
+  })
+
+  // E1: "Xem & duyệt" only where there is still a decision to make.
+  it.each([
+    ['SUBMITTED', 'SCHEDULED', 0, 'Xem & duyệt'],
+    ['SUBMITTED', 'CANCELLED', 0, 'Xem'],
+    ['SUBMITTED', 'COMPLETED', 0, 'Xem'],
+    ['APPROVED', 'SCHEDULED', 0, 'Xem'],
+    ['APPROVED', 'SCHEDULED', 2, 'Xem & duyệt'],
+    ['APPROVED', 'CANCELLED', 2, 'Xem'],
+    ['REJECTED', 'SCHEDULED', 0, 'Xem'],
+  ] as const)('a %s registration of a %s Tour with %i pending rows offers "%s"', async (state, tourState, pendingRowCount, label) => {
+    registration.summary.state = state; registration.summary.tourState = tourState; registration.summary.pendingRowCount = pendingRowCount
+    renderAt('/staff/manage/registrations', 'all')
+    const table = await screen.findByRole('table', { name: 'Đăng ký từ đại diện' })
+    // The group's name is screen-reader text inside the button.
+    expect(within(table).getByRole('button', { name: new RegExp(`^${label} ?Đoàn A$`) })).toBeInTheDocument()
+  })
+})
+
+describe('Staff registration filters (E2)', () => {
+  function renderRoutes(path: string) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })
+    clients.push(client)
+    function Where() { const location = useLocation(); return <output aria-label="Địa chỉ">{location.pathname + location.search}</output> }
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><Where /><Routes>
+      <Route path="/staff/manage/registrations" element={<StaffManageRegistrationsPage mode="all" />} />
+      <Route path="/staff/manage/registrations/pending" element={<StaffManageRegistrationsPage mode="pending" />} />
+    </Routes></MemoryRouter></QueryClientProvider>)
+  }
+  const chips = () => screen.getByRole('group', { name: 'Lọc trạng thái đăng ký' })
+
+  it('shows one row of filters, with "Chờ duyệt" chosen on the queue address and the waiting time column', async () => {
+    renderRoutes('/staff/manage/registrations/pending')
+    const table = await screen.findByRole('table', { name: 'Đăng ký từ đại diện' })
+    expect(screen.getAllByRole('group')).toHaveLength(1)
+    expect(within(chips()).getAllByRole('button').map(button => button.textContent)).toEqual(['Chờ duyệt', 'Đã duyệt', 'Từ chối', 'Đã hủy', 'Tất cả'])
+    expect(within(chips()).getByRole('button', { name: 'Chờ duyệt' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(table).getByRole('columnheader', { name: 'Đã chờ' })).toBeInTheDocument()
+    expect(requests.at(-1)!.searchParams.get('state')).toBe('SUBMITTED')
+  })
+
+  it('moves between the queue and the other states, keeping the search and dropping "Đã chờ" outside the queue', async () => {
+    renderRoutes('/staff/manage/registrations/pending?q=A&page=2')
+    await screen.findByRole('table', { name: 'Đăng ký từ đại diện' })
+    fireEvent.click(within(chips()).getByRole('button', { name: 'Đã hủy' }))
+    expect(screen.getByRole('status', { name: 'Địa chỉ' })).toHaveTextContent('/staff/manage/registrations?q=A&state=CANCELLED')
+    await waitFor(() => expect(requests.some(url => url.searchParams.get('state') === 'CANCELLED')).toBe(true))
+    const table = await screen.findByRole('table', { name: 'Đăng ký từ đại diện' })
+    expect(within(table).queryByRole('columnheader', { name: 'Đã chờ' })).not.toBeInTheDocument()
+    expect(within(table).getByRole('columnheader', { name: 'Trạng thái' })).toBeInTheDocument()
+
+    fireEvent.click(within(chips()).getByRole('button', { name: 'Tất cả' }))
+    expect(screen.getByRole('status', { name: 'Địa chỉ' })).toHaveTextContent(/^\/staff\/manage\/registrations\?q=A$/)
+    expect(within(chips()).getByRole('button', { name: 'Tất cả' })).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(within(chips()).getByRole('button', { name: 'Chờ duyệt' }))
+    expect(screen.getByRole('status', { name: 'Địa chỉ' })).toHaveTextContent(/^\/staff\/manage\/registrations\/pending\?q=A$/)
+    expect(await screen.findByRole('columnheader', { name: 'Đã chờ' })).toBeInTheDocument()
   })
 })
 

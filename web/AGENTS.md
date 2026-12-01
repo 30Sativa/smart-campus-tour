@@ -322,6 +322,11 @@ backend binding; never use them as fallback after a failed HTTP request.
     than one surface reuses `.auth-input` and `.auth-submit` and those values
     must be declared once.
   - `auth/auth.css` styles the form controls. Its root carries `.lp`.
+  - `features/landing/lucian-ux.css` holds the ported Lucian UX/UI elements
+    (MIT, keep each element's license line): `AccessCodeField` (#406),
+    `AiPromptBox` (#452), `NotFoundCompass` (#089).
+    Their `--ux-*` tokens are mapped to `--lp-*` (public, light and dark) or
+    `--st-*` (Student page, light only), so they only render inside `.lp`.
   - The rule this exception exists under: a *visitor-facing* surface may extend
     this layer; anything else may not. **Admin and staff screens stay on Tailwind
     utilities — do not grow a CSS file for them.**

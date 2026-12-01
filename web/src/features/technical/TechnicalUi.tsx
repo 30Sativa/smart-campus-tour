@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { createContext, useContext, useId, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Check, CircleCheck, CircleX, Eye } from 'lucide-react'
 import { toneClass, type StatusTone } from '../../components/ui/status-tone'
@@ -8,8 +8,13 @@ export function TechnicalPage({ children }: { children: ReactNode }) {
   return <div className="min-h-full bg-transparent px-4 py-4 sm:px-6 lg:px-8 lg:py-6"><div className="mx-auto w-full max-w-[1440px]">{children}</div></div>
 }
 
+const ToneScale = createContext<Record<StatusTone, string>>(toneClass)
+/** Lets one page draw its ToneBadges and Notes in a palette of its own; every other page keeps the shared scale. */
+export const ToneScaleProvider = ToneScale.Provider
+
 export function ToneBadge({ tone, children }: { tone: StatusTone; children: ReactNode }) {
-  return <span className={`inline-flex items-center rounded-full border px-2 py-px text-[11px] font-bold whitespace-nowrap ${toneClass[tone]}`}>{children}</span>
+  const scale = useContext(ToneScale)
+  return <span className={`inline-flex items-center rounded-full border px-2 py-px text-[11px] font-bold whitespace-nowrap ${scale[tone]}`}>{children}</span>
 }
 
 /** The eye on a table row: the row stays short and the rest opens on demand. */
@@ -24,7 +29,8 @@ export function DetailFact({ label, children }: { label: string; children: React
 
 /** A short statement with a tone: the colour carries how much it matters, the words carry the rule. */
 export function Note({ tone = 'info', children }: { tone?: StatusTone; children: ReactNode }) {
-  return <div className={`rounded-xl border px-3.5 py-2.5 text-[12.5px] leading-5 ${toneClass[tone]}`}>{children}</div>
+  const scale = useContext(ToneScale)
+  return <div className={`rounded-xl border px-3.5 py-2.5 text-[12.5px] leading-5 ${scale[tone]}`}>{children}</div>
 }
 
 /** A labelled checkbox row, large enough to hit on a tablet in the field. */
@@ -104,42 +110,66 @@ export function CheckListHead({ checks, onChange }: { checks: { checked: boolean
   </div>
 }
 
-/** `pending`: not known yet (still loading), so neither done nor the next step; `hint` says what is being checked. */
-export type SetupStep ={ label: string; done: boolean; hint: string; action?: ReactNode; pending?: boolean }
+/**
+ * `pending`: not known yet (still loading), so neither done nor the next step; `hint` says what is being checked.
+ * `summary` is the one line a closed step shows; `content` and `action` are what an open step shows.
+ */
+export type SetupStep = { label: string; done: boolean; hint: string; action?: ReactNode; pending?: boolean; summary?: ReactNode; content?: ReactNode }
 
 /**
- * A numbered list of steps that can span days and happen partly off the web, so it is a
- * checklist rather than a wizard: done steps are ticked, and only the first open one shows
- * what to do next.
+ * A numbered list of steps that can span days and happen partly off the web, so it is a checklist rather than a
+ * wizard. Each step holds its own content and buttons, so a job has one place: the step to do (`current`, decided by
+ * the caller) is open; a done step is one line that opens on "Xem / đổi"; a step not reached yet has no button.
  */
-export function SetupSteps({ title, steps }: { title: string; steps: SetupStep[] }) {
-  const firstOpen = steps.findIndex(step => !step.done)
-  // A step still loading may turn out done; nothing is "next" until it is known, so the highlight never jumps back.
-  const current = firstOpen !== -1 && steps[firstOpen].pending ? -2 : firstOpen
+export function SetupSteps({ title, steps, current, currentTitled = false }: { title: string; steps: SetupStep[]; current: number | null
+  /** A title above the list already names the step to do: its row keeps the name for screen readers only and starts with the hint. */
+  currentTitled?: boolean }) {
+  const [opened, setOpened] = useState<ReadonlySet<number>>(() => new Set())
+  const uid = useId()
+  const toggle = (index: number) => setOpened(previous => {
+    const next = new Set(previous)
+    if (!next.delete(index)) next.add(index)
+    return next
+  })
   const doneCount = steps.filter(step => step.done).length
+  const complete = doneCount === steps.length
   return (
     <section aria-label={title} className="rounded-xl border border-[#e2e8f0] p-3.5">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-[13px] font-semibold text-[#0f172a]">{title}</h3>
-        <span className="text-xs font-semibold text-[#64748b]">{doneCount}/{steps.length} bước</span>
+        <span className={`text-xs font-semibold ${complete ? 'text-[#166534]' : 'text-[#64748b]'}`}>{complete ? `Đã thiết lập xong (${doneCount}/${steps.length})` : `${doneCount}/${steps.length} bước`}</span>
       </div>
       <ol className="mt-2.5 space-y-2">
         {steps.map((step, index) => {
           const isCurrent = index === current
+          // Not done and after the step to do (or nothing is next yet): it waits for the step before it.
+          const later = !step.done && !step.pending && !isCurrent && (current === null || index > current)
+          const canOpen = !isCurrent && !later && !step.pending && Boolean(step.content || step.action)
+          const open = isCurrent || (canOpen && opened.has(index))
+          const bodyId = `${uid}-step-${index}`
           return (
-            <li key={step.label} aria-current={isCurrent ? 'step' : undefined} className={`flex gap-2.5 rounded-lg px-2.5 py-2 ${isCurrent ? 'bg-[#eff6ff]' : ''}`}>
-              <span aria-hidden="true" className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold ${step.done ? 'bg-[#dcfce7] text-[#166534]' : isCurrent ? 'bg-[#2563eb] text-white' : 'bg-[#f1f5f9] text-[#64748b]'}`}>{step.done ? <Check size={13} /> : index + 1}</span>
-              <div className="min-w-0 flex-1">
-                <p className={`text-[13px] font-medium ${step.done ? 'text-[#64748b]' : 'text-[#0f172a]'}`}>{step.label}<span className="sr-only">{step.done ? ', đã xong' : isCurrent ? ', bước tiếp theo' : step.pending ? ', đang kiểm tra' : ', chưa làm'}</span></p>
-                {isCurrent && <p className="mt-0.5 text-xs text-[#475569]">{step.hint}</p>}
-                {step.pending && <p role="status" className="mt-0.5 text-xs text-[#64748b]">{step.hint}</p>}
-                {isCurrent && step.action && <div className="mt-1.5">{step.action}</div>}
-              </div>
+            <li key={step.label} aria-current={isCurrent ? 'step' : undefined} className={`rounded-lg px-2.5 py-2 ${isCurrent ? 'bg-[#eff6ff]' : ''}`}>
+              <section aria-label={step.label} className="flex gap-2.5">
+                <span aria-hidden="true" className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold ${step.done ? 'bg-[#dcfce7] text-[#166534]' : isCurrent ? 'bg-[#2563eb] text-white' : 'bg-[#f1f5f9] text-[#64748b]'}`}>{step.done ? <Check size={13} /> : index + 1}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                    <p className={isCurrent && currentTitled ? 'sr-only' : `text-[13px] font-medium ${step.done && !open ? 'text-[#64748b]' : 'text-[#0f172a]'}`}>{step.label}<span className="sr-only">{step.done ? ', đã xong' : isCurrent ? ', bước tiếp theo' : step.pending ? ', đang kiểm tra' : ', chưa làm'}</span></p>
+                    {canOpen && <button type="button" aria-expanded={open} aria-controls={open ? bodyId : undefined} className={buttonClass('ghost', 'sm')} onClick={() => toggle(index)}>{open ? 'Thu gọn' : 'Xem / đổi'}</button>}
+                  </div>
+                  {later && index > 0 && <p className="mt-0.5 text-xs text-[#64748b]">Làm sau bước {index}</p>}
+                  {isCurrent && step.hint && <p className={currentTitled ? 'text-[13px] text-[#0f172a]' : 'mt-0.5 text-xs text-[#475569]'}>{step.hint}</p>}
+                  {step.pending && <p role="status" className="mt-0.5 text-xs text-[#64748b]">{step.hint}</p>}
+                  {!open && !later && step.summary && <p className="mt-0.5 text-xs text-[#64748b]">{step.summary}</p>}
+                  {open && (step.content || step.action) && <div id={bodyId} className="mt-2 space-y-2">
+                    {step.content}
+                    {step.action && <div className="flex flex-wrap items-center gap-2">{step.action}</div>}
+                  </div>}
+                </div>
+              </section>
             </li>
           )
         })}
       </ol>
-      {current === -1 && <p className="mt-2 text-xs text-[#166534]">Đã xong các bước thiết lập.</p>}
     </section>
   )
 }

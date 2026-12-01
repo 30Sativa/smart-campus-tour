@@ -1,4 +1,4 @@
-using SmartCampus.Domain.Entities;
+﻿using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.MapPoi;
 
@@ -24,14 +24,23 @@ public sealed record CurrentlyDeployedRobot(string RobotCode, DateTimeOffset Che
 public sealed record MapDeploymentCheckView(
     Guid Id, Guid MapVersionId, string RobotCode, string PackageSha256,
     bool LocalizationPassed, bool DisplayPassed, bool Passed, string EvidenceNote,
-    Guid CheckedByUserId, DateTimeOffset CheckedAt);
+    Guid CheckedByUserId, DateTimeOffset CheckedAt, IReadOnlyList<string>? EvidencePhotoUrls = null);
 
 public sealed record PoiRevisionView(
     Guid Id, int RevisionNumber, Guid MapVersionId, string MapKey, string Name, string Purpose,
     string? Description, decimal X, decimal Y, decimal Yaw, string CameraPreset,
     string NavigationFingerprint, Guid CreatedByUserId, DateTimeOffset CreatedAt,
     bool IsSubmitted, DateTimeOffset? SubmittedAt, string NavigationStatus,
-    Guid? VerificationSourceRevisionId, string? VerificationMethod = null);
+    Guid? VerificationSourceRevisionId, string? VerificationMethod = null,
+    // Submitted, no result recorded on this revision itself, and the effective result for its fingerprint is not PASS:
+    // the Technical verification queue holds it. NavigationStatus still reads the effective result (FAIL after a
+    // same-pose resubmission), so Staff screens read "waiting" from this flag.
+    bool AwaitingResult = false,
+    // The effective FAIL for this fingerprint when an older revision recorded it; null otherwise.
+    PoiPreviousResultView? PreviousResult = null);
+
+/// <summary>When the older FAIL that still stands for a revision's fingerprint was recorded, and why.</summary>
+public sealed record PoiPreviousResultView(DateTimeOffset RecordedAt, string? Reason);
 
 /// <summary>
 /// CanDiscard: no revision of this proposal ever passed verification (ADR-0051). Narration: the current approved and
@@ -64,7 +73,7 @@ public sealed record PoiVerificationView(
     string MapKey, string RobotCode, string NavigationFingerprint, string ResultCode,
     bool? Reached, bool? Stopped, bool? LocalizationPassed, bool? CameraPresetConfirmed,
     string? Reason, string EvidenceNote, Guid CheckedByUserId, DateTimeOffset CheckedAt,
-    string VerificationMethod, string? SourceFileSha256);
+    string VerificationMethod, string? SourceFileSha256, IReadOnlyList<string>? EvidencePhotoUrls = null);
 
 public sealed record PoiHistoryView(Guid ProposalId, IReadOnlyList<PoiRevisionView> Revisions,
     IReadOnlyList<PoiVerificationView> VerificationRecords);

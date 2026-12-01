@@ -438,11 +438,11 @@ public sealed partial class PoiImportSqlTests
         await using var h = await Harness.Create();
 
         var created = await Assert.ThrowsAsync<ValidationException>(() => h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(),
-            new(h.MapId, "Sát tường", "Giới thiệu", null, 1.1m, 0.5m, 0m, "FRONT")))));
+            new(h.MapId, "Sát tường", "Giới thiệu", null, 1.1m, 0.5m, 0m, "FRONT"), PoiTestNarration.Draft))));
         AssertClearanceFailure(created);
 
         var proposal = await h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(),
-            new(h.MapId, "Thoáng", "Giới thiệu", null, 2.5m, 2.5m, 0m, "front"))));
+            new(h.MapId, "Thoáng", "Giới thiệu", null, 2.5m, 2.5m, 0m, "front"), PoiTestNarration.Draft)));
         Assert.Equal("FRONT", proposal.Revision.CameraPreset);
         var moved = await Assert.ThrowsAsync<ValidationException>(() => h.Send(new CreatePoiRevisionCommand(h.StaffId, proposal.Id,
             new(Guid.NewGuid(), 1, proposal.RowVersion, new(h.MapId, "Thoáng", "Giới thiệu", null, 1.1m, 0.5m, 0m, "FRONT")))));
@@ -544,7 +544,7 @@ public sealed partial class PoiImportSqlTests
     {
         await using var h = await Harness.Create();
         var created = await h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(),
-            new(h.MapId, "Test_1", "Giới thiệu", null, Number(x), Number(y), Number(yaw), camera))));
+            new(h.MapId, "Test_1", "Giới thiệu", null, Number(x), Number(y), Number(yaw), camera), PoiTestNarration.Draft)));
         var submitted = await h.Send(new SubmitPoiProposalCommand(h.StaffId, created.Id, new(Guid.NewGuid(), 1, created.RowVersion)));
         await h.Send(new RecordPoiVerificationCommand(h.TechnicalId, created.Id, 1, new(Guid.NewGuid(), 1, submitted.RowVersion, Robot,
             "PASS", true, true, true, true, null, "Kiểm tra tại chỗ.")));
@@ -622,6 +622,7 @@ public sealed partial class PoiImportSqlTests
         public InitialAdminSeederTests.EmptySchemaDatabase Database => database;
         public Guid TechnicalId => technicalId;
         public Guid StaffId => staffId;
+        public Guid ReviewerId => reviewerId;
         public Guid MapId => map.Id;
         public ApplicationDbContext Context() => new(new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlServer(database.ConnectionString).Options);
 
@@ -720,9 +721,11 @@ public sealed partial class PoiImportSqlTests
 
         private const string StaffPurpose = "Giới thiệu điểm tham quan";
 
+        /// <summary>Edits the POI's current draft in place when it has one (a POI made with the form, ADR-0079).</summary>
         public async Task<PoiNarrationRevisionView> ApproveNarration(Guid proposalId, string narration)
         {
-            var draft = await Send(new SavePoiNarrationDraftCommand(staffId, proposalId, new(Guid.NewGuid(), null, narration, null)));
+            var current = (await Send(new GetPoiProposalQuery(proposalId))).Narration?.Draft?.RowVersion;
+            var draft = await Send(new SavePoiNarrationDraftCommand(staffId, proposalId, new(Guid.NewGuid(), current, narration, null)));
             return await Send(new ApprovePoiNarrationCommand(reviewerId, proposalId, draft.RevisionNumber, new(Guid.NewGuid(), draft.RowVersion)));
         }
 

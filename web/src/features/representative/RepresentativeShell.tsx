@@ -10,6 +10,7 @@ import { ConsoleAccountMenu } from '../../components/ui/ConsoleHeader'
 import { RegistrationResultDialog } from './components/RegistrationResultDialog'
 import { PageSkeleton } from './components/RepUi'
 import { RepBell } from './RepBell'
+import { Toaster } from '../../components/ui/Toaster'
 import { REP_NAV, repActivePath } from './rep-nav'
 import './representative.css'
 import './approved-layout.css'
@@ -90,6 +91,8 @@ export default function RepresentativeShell() {
         </div>
       </main>
       <RegistrationResultDialog />
+      {/* The shared notification stack: Hồ sơ and the invitation panel report saves through notify(). */}
+      <Toaster />
     </div>
   )
 }

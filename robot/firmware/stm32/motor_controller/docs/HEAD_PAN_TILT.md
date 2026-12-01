@@ -18,8 +18,10 @@ bench.
 - +5V trên J_PAN/J_TILT.5 **không phải** VMOT của DRV8825. VMOT cấp riêng.
 - Không có công tắc hành trình, không có encoder. Firmware lấy mốc (`HOME`)
   bằng vật cản cơ khí.
-- Motor cả hai trục: 17HD4401S (NEMA17 42×42, 1,8°/bước, 0,42 Nm). DRV8825
-  **không cắm jumper vi bước = bước đủ**.
+- Motor cả hai trục: 17HD4401S (NEMA17 42×42, 1,8°/bước, 0,42 Nm). Vi bước
+  đặt bằng công tắc M0–M2 trên đế ra chân của từng DRV8825 (ON = mức cao), phải
+  khớp firmware: **PAN 1/4** (M0 OFF, M1 ON, M2 OFF), **TILT 1/16** (M0 OFF, M1
+  OFF, M2 ON; từ 01/12/2026, trước là 1/4). Cả ba OFF = bước đủ.
 - **PAN**: hộp số hành tinh 4:1 (vành 42, mặt trời 14, hành tinh 14; từ 24/11/2026) → 1 bước đủ = 0,45°. Khối vật cản ở phía sau
   (chống quay quá một vòng làm hỏng dây), cạnh phải cách 0° là 174° về bên
   phải (giả định cạnh trái đối xứng ở 174° bên trái). HOME quay **phải 190°**
@@ -38,7 +40,7 @@ bench.
 | `Core/Inc/head/head.h`, `Core/Src/head/head.c` | GPIO 6 chân, TIM6 10 kHz, điểm vào ngắt |
 | `Core/Src/stm32g4xx_it.c` (USER CODE) | `TIM6_DAC_IRQHandler` |
 | `Core/Src/usb_protocol.c` | Lệnh `HEAD`, 4 trường FB mới, dòng lỗi riêng |
-| `tests/test_head_core.c` | Test profile và HOME (chạy 3 lần: thông số mặc định, tốc độ cao, vi bước 1/16) |
+| `tests/test_head_core.c` | Test profile và HOME (chạy 4 lần: thông số mặc định, tốc độ cao, cả hai trục 1/16, TILT 1/4 như cũ) |
 
 Phát xung: xung STEP cao 1 tick (100 µs), thấp ít nhất 1 tick, nên trần là
 5 kHz; `HEAD_MAX_STEP_HZ` = 4000. Đổi chiều chỉ xảy ra khi vận tốc đi qua 0,
@@ -50,12 +52,12 @@ cần 650 ns).
 | Macro | Giá trị | Ý nghĩa |
 |---|---|---|
 | `HEAD_MOTOR_STEPS_PER_REV` | 200 | Motor 1,8°/bước |
-| `HEAD_MICROSTEP` | 4 | Phải khớp chân M0–M2 của cả hai DRV8825. Hiện tại 1/4: M0 thấp, M1 cao, M2 thấp. Không jumper = 1 (bước đủ); M2 cao = 16 |
+| `HEAD_PAN_MICROSTEP`, `HEAD_TILT_MICROSTEP` | 4 / 16 | Phải khớp M0–M2 của DRV8825 trục đó. PAN 1/4: M0 thấp, M1 cao, M2 thấp. TILT 1/16 (01/12/2026): M0 thấp, M1 thấp, M2 cao. Cả ba thấp = 1 (bước đủ). `HEAD_PAN_MICROSTEP` mặc định bằng `HEAD_MICROSTEP` (4) |
 | `HEAD_PAN_GEAR_RATIO`, `HEAD_TILT_GEAR_RATIO` | 4,0 / 16,0 | PAN hộp số hành tinh 4:1, TILT hộp số 16:1 (24/11/2026). **Phải khớp hộp số thật**, sai thì mọi góc sai đúng tỉ lệ đó |
 | `HEAD_PAN_HOME_DIR`, `HEAD_TILT_HOME_DIR` | −1 / −1 | Chiều tới vật cản: PAN quay phải, TILT cúi xuống |
 | `HEAD_PAN_HOME_SEEK_CDEG`, `HEAD_TILT_HOME_SEEK_CDEG` | 19000 / 2700 | Quãng quay tìm vật cản. PAN 190°; TILT 27° (26/11/2026, trước là 44°): cúi tối đa 27° ở 20°/s, nên chỉ chạm vật cản cúi 20° khi đầu đang ngửa không quá 7°; ngửa hơn thì mốc 0 lệch lên đúng phần thiếu |
-| `HEAD_PAN_HOME_OFFSET_CDEG`, `HEAD_TILT_HOME_OFFSET_CDEG` | 17400 / 2000 | Từ cạnh vật cản về 0°: PAN quay trái 174°, TILT ngửa 20° (177,8 bước đủ, làm tròn tới vi bước 0,028°). **Núm hiệu chỉnh**: HOME xong mà đầu chưa thẳng thì sửa số này |
-| `HEAD_HOME_SPEED_DPS` | 20 °/s | Tốc độ khi tìm vật cản (PAN 178 xung/s, TILT 711 xung/s ở vi bước 1/4) |
+| `HEAD_PAN_HOME_OFFSET_CDEG`, `HEAD_TILT_HOME_OFFSET_CDEG` | 17400 / 2000 | Từ cạnh vật cản về 0°: PAN quay trái 174°, TILT ngửa 20° (177,8 bước đủ, làm tròn tới vi bước 0,007°). **Núm hiệu chỉnh**: HOME xong mà đầu chưa thẳng thì sửa số này |
+| `HEAD_HOME_SPEED_DPS` | 20 °/s | Tốc độ khi tìm vật cản (PAN 178 xung/s ở 1/4, TILT 2844 xung/s ở 1/16) |
 | `HEAD_HOME_SETTLE_MS` | 200 | Đứng yên tại vật cản cho rotor hết rung trước khi đặt mốc |
 | `HEAD_HOME_PHASE_ALIGN` | 1 | Kết thúc seek ở cùng pha điện của driver để mốc 0 lặp lại (xem dưới) |
 | `HEAD_PAN_LIMIT_CDEG`, `HEAD_TILT_LIMIT_CDEG` | 17000 / 1800 | Giới hạn mềm: PAN ±170° (cách vật cản 4°), TILT ±18° (160 bước đủ, cách vật cản cúi 2°) |
@@ -66,9 +68,11 @@ cần 650 ns).
 | `HEAD_PAN_DIR_INVERT`, `HEAD_TILT_DIR_INVERT` | 0 | Đảo nếu quay ngược quy ước |
 
 Quy ước: PAN dương = quay trái (nhìn từ trên xuống, ngược chiều kim đồng hồ),
-TILT dương = ngửa lên. Bước đủ tại trục ra: PAN 0,45°, TILT 0,1125°. Ở vi bước
-1/4: PAN 8,89 xung/độ (0,1125°/xung), TILT 35,6 xung/độ (0,028°/xung); tối đa
-533 / 2133 xung/s ở 60°/s (dưới `HEAD_MAX_STEP_HZ` 4000). Góc lệnh làm tròn tới vi bước gần nhất.
+TILT dương = ngửa lên. Bước đủ tại trục ra: PAN 0,45°, TILT 0,1125°. PAN 1/4:
+8,89 xung/độ (0,1125°/xung), 533 xung/s ở 60°/s. TILT 1/16: 142,2 xung/độ
+(0,007°/xung); trần `HEAD_MAX_STEP_HZ` 4000 xung/s nên TILT chạy **tối đa
+khoảng 28°/s** (lệnh góc 60°/s và JOG 30°/s đều bị hạ về mức này, HOME 20°/s
+giữ nguyên). Góc lệnh làm tròn tới vi bước gần nhất.
 
 ## Lấy mốc bằng vật cản (HOME)
 
@@ -106,12 +110,14 @@ robot tắt. Muốn HOME được từ mọi vị trí thì đặt `HEAD_PAN_HOM
   vật cản) không làm mất bước: rotor quay lại đúng chỗ khi rời vật cản.
 - Độ rơ hộp số TILT cũng nằm trong hằng số HOME. Qua hộp số 16:1, lực ép vào
   vật cản lớn gấp ~14 lần lực motor (~6 N·m ở 1,5 A), nên seek TILT chỉ dư 4°,
-  chạy chậm, và **dòng TILT nên đặt thấp, khoảng 0,5 A (Vref ~0,25–0,3 V)**:
-  giữ đầu + Quest 3 ở 18° chỉ cần ~0,08 N·m ở motor.
-- Từ 14/11/2026 cả hai trục chạy vi bước 1/4 (êm hơn bước đủ). Còn ồn thì xem
-  mục "Giảm tiếng ồn" bên dưới. Tăng vi bước lên 1/16 thì TILT ở 60°/s cần
-  2667 xung/s, gần trần `HEAD_MAX_STEP_HZ` 4000 và xung bị lượng tử theo tick
-  100 µs (rung hơn), nên phải tăng `HEAD_TICK_HZ` hoặc giảm tốc độ.
+  chạy chậm. **Dòng TILT khoảng 1 A (Vref 0,45–0,5 V, 01/12/2026; trước ghi
+  0,25–0,3 V là thấp quá)**: tính tĩnh chỉ cần ~0,08 N·m ở motor, nhưng với đầu
+  + Quest 3 dòng thấp làm trượt bước và giật khi ngửa lên. Không vượt 0,75 V.
+- Từ 14/11/2026 cả hai trục chạy vi bước 1/4 (êm hơn bước đủ); từ 01/12/2026
+  TILT chạy 1/16 cho mềm hơn nữa (vi bước nhỏ 4 lần, dòng cuộn dây gần sin
+  hơn). Đổi lại TILT tối đa ~28°/s; tick 100 µs giữ nguyên nên độ lệch thời
+  điểm xung bằng trước, mỗi xung chỉ còn 1/4 góc. Còn ồn thì xem mục "Giảm
+  tiếng ồn" bên dưới.
 
 Kiểm bằng hai mô phỏng trong `tests/test_head_core.c`. Mô phỏng 1: vật cản
 hai cạnh, mỗi bước đẩy vào vật cản bị mất; xuất phát PAN 0°, +12°, −90°,
@@ -141,7 +147,7 @@ Theo thứ tự hiệu quả trên mỗi đồng bỏ ra:
 
 1. **Chỉnh dòng (Vref) cho đúng.** DRV8825 (Rsense 0,1 Ω): I = 2 × Vref. Đặt
    khoảng 70% dòng định mức ghi trên nhãn motor. Dòng thừa làm motor rung,
-   kêu và nóng. TILT có hộp số 16:1 nên chỉ cần khoảng 0,5 A.
+   kêu và nóng. TILT mang đầu + Quest 3 qua hộp số 16:1: khoảng 1 A (Vref 0,45–0,5 V).
 2. **Thay DRV8825 bằng TMC2208/TMC2209 (StealthChop).** Cắm được vào cùng đế
    STEP/DIR/EN, nội suy lên 256 vi bước nên gần như im lặng ở tốc độ thấp.
    Chú ý: TMC2208 chỉ có MS1/MS2 (MS1 thấp, MS2 cao = 1/4; cả hai thấp = 1/8;
@@ -201,7 +207,7 @@ An toàn: tháo camera hoặc để đầu quay tự do không vướng dây. M�
 nguồn VMOT. Bánh xe nhấc khỏi sàn nếu chạy chung `bench_link.py`. Tắt bridge.
 
 1. Trước khi cấp VMOT: chỉnh dòng giới hạn DRV8825 (Vref) theo motor, đặt
-   jumper vi bước khớp `HEAD_MICROSTEP`.
+   công tắc vi bước khớp `HEAD_PAN_MICROSTEP` / `HEAD_TILT_MICROSTEP`.
 2. Build, nạp (`FLASHING.md`), cold boot. Kiểm tra bằng đồng hồ: PB2 và PB10
    ở mức cao (≈ 3,3 V) ngay sau khi cấp nguồn và trong suốt lúc boot (driver
    tắt, trục quay tự do bằng tay).

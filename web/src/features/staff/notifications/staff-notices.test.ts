@@ -18,14 +18,15 @@ describe('Technical Staff notices for Staff', () => {
   it('says a POI was sent back, with who checked it and on which robot', () => {
     const notice = toStaffNotice(row({ action: 'POI_TECHNICAL_REJECTED', resultCode: 'FAIL' }))
     expect(notice).toMatchObject({ tone: 'danger', title: 'POI "Thư viện" (bản 2) bị trả lại', toLabel: 'Xem lý do' })
-    expect(notice?.detail).toMatch(/Kỹ thuật A kiểm tra không đạt trên robot amr-01/)
+    expect(notice?.detail).toBe('Kỹ thuật A kiểm tra không đạt trên robot amr-01. Xem lý do: POI đặt sai thì sửa rồi gửi lại; lỗi do robot thì gửi kiểm lại cùng vị trí khi Kỹ thuật đã sửa robot.')
   })
 
   it('opens the Route for a test run, either way', () => {
     expect(toStaffNotice(row({ action: 'ROUTE_TEST_PASSED', targetId: 'r-1', subject: 'Tuyến A' })))
       .toMatchObject({ tone: 'ok', title: 'Tuyến "Tuyến A" (bản 2) chạy thử đạt', to: '/staff/manage/routes/r-1' })
     expect(toStaffNotice(row({ action: 'ROUTE_TEST_FAILED', targetId: 'r-1', subject: 'Tuyến A', resultCode: 'FAIL' })))
-      .toMatchObject({ tone: 'danger', title: 'Tuyến "Tuyến A" (bản 2) chạy thử không đạt' })
+      .toMatchObject({ tone: 'danger', title: 'Tuyến "Tuyến A" (bản 2) chạy thử không đạt',
+        detail: 'Kỹ thuật A ghi chạy thử không đạt trên robot amr-01. Xem lý do: lỗi do đường đi thì sửa tuyến; lỗi do robot thì chờ Kỹ thuật chạy lại.' })
   })
 
   it('reads a map check by its result', () => {

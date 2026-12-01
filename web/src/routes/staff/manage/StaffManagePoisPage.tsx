@@ -18,7 +18,7 @@ import { fitView } from '../../../features/administration/pois/map/fit-view'
 import { ZoomableMap } from '../../../features/administration/pois/map/ZoomableMap'
 import { useMapRaster } from '../../../features/administration/pois/map/use-map-raster'
 import { isTouchScreen, mapZoomHint } from '../../../features/administration/pois/map/touch-screen'
-import { effectiveFailRecord, poiStatus, type PoiStatus } from '../../../features/administration/pois/poi-status'
+import { awaitingAgainText, effectiveFailRecord, poiStatus, type PoiStatus } from '../../../features/administration/pois/poi-status'
 import { RouteScheduledToursList } from '../../../features/administration/routes/RouteScheduledTours'
 import { useAuthStore } from '../../../stores/auth-store'
 
@@ -215,7 +215,7 @@ function PoiDetail({ proposal }: { proposal: PoiProposal }) {
   const selfLastEditor = Boolean(summary?.draft && userId && summary.draft.lastEditedByUserId === userId)
   const missing = ([
     status === 'DRAFT' && { key: 'submit', text: 'Chưa gửi kiểm chứng.', action: { label: 'Gửi kiểm chứng', tab: null, icon: Send } },
-    status === 'WAIT' && { key: 'wait', text: 'Đang chờ kỹ thuật viên kiểm tra trên robot.' },
+    status === 'WAIT' && { key: 'wait', text: awaitingAgainText(proposal.revision) ?? 'Đang chờ kỹ thuật viên kiểm tra trên robot.' },
     status === 'FAIL' && { key: 'fail', text: 'Kiểm chứng không đạt.', reason: failReason, action: { label: 'Xem lý do và sửa', tab: 'vi-tri', icon: Pencil } },
     !summary?.approved && !summary?.draft && { key: 'write', text: 'Chưa có thuyết minh.', action: { label: 'Viết thuyết minh', tab: 'thuyet-minh', icon: Pencil } },
     !summary?.approved && summary?.draft && { key: 'approve', text: selfLastEditor ? 'Thuyết minh chờ duyệt, chờ một Staff khác duyệt.' : 'Thuyết minh chờ duyệt.', action: { label: 'Mở thuyết minh', tab: 'thuyet-minh', icon: FileText } },

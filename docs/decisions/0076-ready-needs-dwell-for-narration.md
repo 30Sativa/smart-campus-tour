@@ -60,3 +60,12 @@ video URL, no audio file and no length: every Viewer hears the text read by the 
   makes it safer and refuses more stops.
 - Not verified here: how long the real browser voices take for the real narration texts; the default pace is a
   conservative assumption, not a measurement.
+
+## Addendum: default dwell from the narration (2026-11-30)
+
+Web only; the READY rule, API and schema are unchanged. When Staff ticks a POI into a route, the new stop's dwell starts
+at `max(30, estimate + 15)` seconds, or `max(30, estimate + 20)` on a route where Viewers vote the next stop (the form's
+existing hint, about 20 seconds to vote), never above the maximum dwell of 300 seconds; a POI with no estimate starts at
+30 as before. This applies only at the tick: opening a saved route, moving a stop to a newer POI revision, switching
+voting on or off, or a later narration approval never changes a dwell already on the route, and a value Staff typed is
+never overwritten. `defaultDwellSeconds` in `web/src/features/technical/narration-estimate.ts` holds the rule.

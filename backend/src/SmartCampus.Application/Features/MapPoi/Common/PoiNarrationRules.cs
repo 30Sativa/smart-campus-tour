@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FluentValidation;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
@@ -19,17 +20,54 @@ internal static class PoiNarrationRules
 {
     public const string SelfApprovalForbiddenCode = "NARRATION_SELF_APPROVAL_FORBIDDEN";
     public const string NotDraftCode = "NARRATION_NOT_DRAFT";
+    /// <summary>ADR-0079: the only narration of a POI with none approved cannot be discarded.</summary>
+    public const string LastVersionCode = "NARRATION_LAST_VERSION";
     public const int MaxTextLength = 4000;
     /// <summary>The receipt and request-lock operation; one request id per user covers every narration operation.</summary>
     public const string LockOperation = "poi-narration";
 
-    public static void AddTextRules<T>(IRuleBuilderInitial<T, SavePoiNarrationDraftRequest> rules)
+    public static void AddTextRules<T>(IRuleBuilderInitial<T, string?> rules)
     {
-        rules.Must(request => !string.IsNullOrWhiteSpace(request.NarrationText) && request.NarrationText.Trim().Length <= MaxTextLength)
+        rules.Must(text => !string.IsNullOrWhiteSpace(text) && text.Trim().Length <= MaxTextLength)
             .WithMessage($"Nội dung thuyết minh là bắt buộc và không quá {MaxTextLength} ký tự.");
         // `fallbackVideoUrl` is still accepted on the wire but ignored: no screen ever played a POI video. The Tour's own
         // fallback video is the one students see. The column stays until a later schema drops it.
     }
+
+    /// <summary>
+    /// A new narration draft written by <paramref name="actorUserId"/>, who is its creator and last editor. Shared by
+    /// the draft command and POI create (ADR-0079), which adds it to the repository with its audit.
+    /// </summary>
+    public static PoiNarrationRevision NewDraft(Guid proposalId, int revisionNumber, string text, Guid actorUserId,
+        DateTimeOffset now) => new()
+    {
+        Id = Guid.NewGuid(),
+        ProposalId = proposalId,
+        RevisionNumber = revisionNumber,
+        NarrationText = text,
+        // A POI narration carries no fallback video any more; the request field is ignored and the column kept NULL.
+        FallbackVideoUrl = null,
+        State = PoiNarrationStates.Draft,
+        CreatedByUserId = actorUserId,
+        CreatedAt = now,
+        LastEditedByUserId = actorUserId,
+        LastEditedAt = now
+    };
+
+    public static AuditLog DraftAudit(Guid actorUserId, PoiNarrationRevision draft, string operation, DateTimeOffset now) => new()
+    {
+        ActorUserId = actorUserId,
+        Action = operation == "CREATE" ? "POI_NARRATION_DRAFT_CREATED" : "POI_NARRATION_DRAFT_EDITED",
+        EntityType = "PoiNarrationRevision",
+        EntityId = draft.Id.ToString("D"),
+        ResultCode = PoiNarrationStates.Draft,
+        DataJson = JsonSerializer.Serialize(new
+        {
+            proposalId = draft.ProposalId, draft.RevisionNumber, length = draft.NarrationText.Length,
+            hasVideo = draft.FallbackVideoUrl is not null
+        }),
+        OccurredAt = now
+    };
 
     public static void EnsureRowVersion(PoiNarrationRevision narration, string expectedRowVersion)
     {

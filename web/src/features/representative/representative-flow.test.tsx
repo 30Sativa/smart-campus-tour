@@ -154,7 +154,9 @@ describe('Representative real HTTP contract', () => {
     expiredRegistration()
     renderAt('/dai-dien')
     expect((await screen.findAllByText('Hết hạn duyệt')).length).toBeGreaterThan(0)
-    expect(screen.queryByText(/cần bạn xử lý/)).toBeNull()
+    // "Cần bạn xử lý" is now always a heading, so the absence of its fix link is what proves no to-do was raised.
+    expect(screen.queryByRole('link', { name: 'Xem lý do và sửa' })).toBeNull()
+    expect(screen.getByText('Không có việc nào đang chờ bạn.')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Xem lý do và cập nhật' })).toBeNull()
   })
 
@@ -210,7 +212,7 @@ describe('Representative real HTTP contract', () => {
     expect(screen.getAllByText('25').length).toBeGreaterThan(0)
     expect(screen.getByText('real.representative')).toBeInTheDocument()
     expect(screen.queryByText(/mô phỏng/)).not.toBeInTheDocument()
-    expect(screen.getByText('Các buổi đang nhận đăng ký đoàn')).toBeInTheDocument()
+    expect(screen.getByText(/đăng ký đang chờ Đại học FPT xét duyệt/)).toBeInTheDocument()
     expect(screen.queryByText(/còn chỗ/)).not.toBeInTheDocument()
   })
   it('opens the existing registration and prevents a second registration for the same Tour', async () => {
@@ -323,7 +325,7 @@ describe('Representative real HTTP contract', () => {
   })
   it('removes the previous owner cache when identity changes', async () => {
     const client = renderAt('/dai-dien')
-    await screen.findByRole('heading', { name: 'Hoạt động gần đây' })
+    await screen.findByRole('heading', { name: 'Lịch tham quan của trường' })
     expect(client.getQueriesData({ queryKey: ['representative', 'owner'] }).length).toBeGreaterThan(0)
     useAuthStore.getState().setAuth('new-token', { userId: 'another-owner', username: 'another', role: 'Representative' })
     await waitFor(() => expect(client.getQueriesData({ queryKey: ['representative', 'owner'] })).toHaveLength(0))

@@ -305,7 +305,7 @@ public sealed partial class RobotIntegritySqlTests
 
     private static async Task<PoiProposalView> SubmittedPoi(Harness h, MapVersionView map, string name)
     {
-        var proposal = await h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(), new(map.Id, name, "Tham quan", null, 1.5m, 1.5m, 0m, "FRONT"))));
+        var proposal = await h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(), new(map.Id, name, "Tham quan", null, 1.5m, 1.5m, 0m, "FRONT"), PoiTestNarration.Draft)));
         return await h.Send(new SubmitPoiProposalCommand(h.StaffId, proposal.Id, new(Guid.NewGuid(), 1, proposal.RowVersion)));
     }
 

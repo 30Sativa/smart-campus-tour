@@ -65,6 +65,13 @@ internal static class PoiProposalRules
     public const string NotRetirableCode = "POI_NOT_RETIRABLE";
     public const string RetiredAudit = "POI_PROPOSAL_RETIRED";
     public const string ReactivatedAudit = "POI_PROPOSAL_REACTIVATED";
+    /// <summary>The current revision is submitted and still waits for its own result (the verification queue holds it).</summary>
+    public const string AwaitingResultCode = "POI_AWAITING_RESULT";
+    /// <summary>The effective result for the current revision's fingerprint is PASS, so there is nothing to check again.</summary>
+    public const string AlreadyPassedCode = "POI_ALREADY_PASSED";
+    /// <summary>A same-pose resubmission needs a submitted current revision; a draft is submitted the ordinary way.</summary>
+    public const string NotSubmittedCode = "POI_NOT_SUBMITTED";
+    public const string ResubmittedSamePoseAudit = "POI_PROPOSAL_RESUBMITTED_SAME_POSE";
 
     public static bool HasPass(IEnumerable<PoiVerificationRecord> results) =>
         results.Any(result => result.ResultCode == "PASS");

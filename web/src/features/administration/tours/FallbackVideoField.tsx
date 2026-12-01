@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { Timer, Trash2, Upload } from 'lucide-react'
+import { Pause, Play, Timer, Trash2, Upload } from 'lucide-react'
 import { ApiError } from '../../../api/client'
 import { buttonClass, inputClass } from '../../../components/ui/ui-classes'
 import { FallbackVideoUploadError, isUploadedFallbackVideo, uploadFallbackVideo } from './api/fallback-video'
@@ -100,7 +100,6 @@ function FallbackVideoMarks({ stops, draft, onChange, preview, disabled }: {
   preview: string | null
   disabled: boolean
 }) {
-  const player = useRef<HTMLVideoElement>(null)
   const rows = useRef(new Map<string, HTMLLIElement>())
   // The stop the capture button fills: the one Staff picked, else the first without a mark, so watching the
   // recording through and pressing one button at each POI fills the route in order.
@@ -111,9 +110,9 @@ function FallbackVideoMarks({ stops, draft, onChange, preview, disabled }: {
   const target = stops.find(stop => stop.id === chosen) ?? stops.find(isEmpty) ?? null
   const filled = stops.filter(stop => !isEmpty(stop)).length
 
-  function capture() {
+  function capture(seconds: number) {
     if (!target) return
-    setText(target.id, formatMark(player.current?.currentTime ?? 0))
+    setText(target.id, formatMark(seconds))
     const at = stops.indexOf(target)
     const next = [...stops.slice(at + 1), ...stops.slice(0, at)].find(isEmpty) ?? null
     setChosen(next?.id ?? null)
@@ -126,33 +125,17 @@ function FallbackVideoMarks({ stops, draft, onChange, preview, disabled }: {
     return seconds != null && seconds <= limit ? [{ stop, seconds }] : []
   }) : []
 
-  return <fieldset className="mt-3 rounded-xl border border-[#e2e8f0] p-3">
+  return <fieldset className="mt-3 min-w-0 rounded-xl border border-[#e2e8f0] p-3">
     <legend className="px-1 text-[13px] font-medium text-[#334155]">Mốc thời gian của từng điểm trong video</legend>
     <p className="text-xs text-[#64748b]">
-      {preview ? 'Phát video, tới đầu mỗi điểm thì bấm "Lấy mốc"; ô tự chuyển sang điểm kế tiếp. ' : ''}
+      {preview ? 'Phát video, tới đầu mỗi điểm thì bấm "Lấy mốc"; ô tự chuyển sang điểm kế tiếp. Dùng nút lùi/tới hoặc tốc độ chậm để canh đúng giây. ' : ''}
       Có thể gõ phút:giây; bỏ trống điểm không có trong bản ghi.
     </p>
-    <div className={`mt-2 grid gap-3 ${preview ? 'md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]' : ''}`}>
-      {preview && <div className="min-w-0 md:sticky md:top-4 md:self-start">
-        <video ref={player} src={preview} controls muted preload="metadata" aria-label="Xem lại video dự phòng"
-          className="aspect-video w-full rounded-lg bg-black"
-          onLoadedMetadata={event => { const duration = event.currentTarget.duration; onChange(current => ({ ...current, duration })) }} />
-        {limit != null && <>
-          <div className="relative mt-3 h-1.5 rounded-full bg-[#e2e8f0]">
-            {placed.map(({ stop, seconds }) => <button key={stop.id} type="button"
-              className="absolute top-1/2 grid size-5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-[#2563eb] text-[10px] font-semibold text-white ring-2 ring-white transition-transform duration-150 hover:scale-110 motion-reduce:transition-none"
-              style={{ left: `${limit > 0 ? (seconds / limit) * 100 : 0}%` }}
-              title={`${stop.name} · ${formatMark(seconds)}`} aria-label={`Tua tới ${stop.name}`}
-              onClick={() => { if (player.current) player.current.currentTime = seconds }}>{stop.order}</button>)}
-          </div>
-          <p className="mt-2 flex justify-between text-xs text-[#64748b]"><span>0:00</span><span>Độ dài video: {formatMark(limit)}</span></p>
-        </>}
-        <button type="button" className={`${buttonClass('primary', 'sm')} mt-2 w-full`} disabled={disabled || !target} onClick={capture}
-          aria-label={target ? `Lấy thời điểm này cho ${target.name}` : undefined}>
-          <Timer aria-hidden className="size-4" />
-          <span className="truncate">{target ? `Lấy mốc cho ${target.order}. ${target.name}` : 'Mọi điểm đã có mốc'}</span>
-        </button>
-      </div>}
+    {/* The player spans the whole field: Staff must see the picture well enough to tell the moment the robot reaches a stop. */}
+    <div className="mt-2 grid gap-3">
+      {preview && <MarkPlayer src={preview} duration={draft.duration} placed={placed}
+        onDuration={duration => onChange(current => ({ ...current, duration }))}
+        target={target} disabled={disabled} onCapture={capture} />}
       <div className="min-w-0">
         <p className="mb-1 text-xs text-[#64748b]">Đã đặt {filled}/{stops.length} điểm</p>
         <ul className="max-h-80 divide-y divide-[#f1f5f9] overflow-y-auto overscroll-contain rounded-lg border border-[#f1f5f9]">
@@ -183,4 +166,94 @@ function FallbackVideoMarks({ stops, draft, onChange, preview, disabled }: {
       </div>
     </div>
   </fieldset>
+}
+
+const STEPS = [-5, -1, 1, 5] as const
+const RATES = [0.5, 1, 2] as const
+
+/**
+ * The local preview with controls made for finding a moment: play/pause, a step back or forward by one or five seconds,
+ * slow playback, a wide seek bar with the placed marks above it and the current time as phút:giây. The capture button
+ * sits right under the controls so it stays in view while the video plays.
+ */
+function MarkPlayer({ src, duration, placed, onDuration, target, disabled, onCapture }: {
+  src: string
+  duration: number | null
+  placed: { stop: MarkStop; seconds: number }[]
+  onDuration: (duration: number) => void
+  /** The stop the capture fills, null once every stop has a mark. */
+  target: MarkStop | null
+  disabled: boolean
+  onCapture: (seconds: number) => void
+}) {
+  const player = useRef<HTMLVideoElement>(null)
+  const [time, setTime] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const [rate, setRate] = useState<number>(1)
+  const length = duration != null && Number.isFinite(duration) && duration > 0 ? duration : null
+
+  function seek(seconds: number) {
+    const video = player.current
+    if (!video) return
+    video.currentTime = Math.min(Math.max(0, seconds), length ?? Number.POSITIVE_INFINITY)
+    setTime(video.currentTime)
+  }
+
+  function toggle() {
+    const video = player.current
+    if (!video) return
+    if (video.paused) void video.play()?.catch(() => setPlaying(false))
+    else video.pause()
+  }
+
+  function changeRate(next: number) {
+    if (player.current) player.current.playbackRate = next
+    setRate(next)
+  }
+
+  return <div className="min-w-0" role="group" aria-label="Trình phát canh mốc">
+    <video ref={player} src={src} muted playsInline preload="metadata" aria-label="Xem lại video dự phòng"
+      className="aspect-video max-h-[70vh] w-full cursor-pointer rounded-lg bg-black object-contain" onClick={toggle}
+      onLoadedMetadata={event => onDuration(event.currentTarget.duration)}
+      onTimeUpdate={event => setTime(event.currentTarget.currentTime)}
+      onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} />
+    {length != null && <div className="mt-2">
+      {/* Marks ride above the bar, inset by half the thumb, so dragging the bar never lands on a mark button. */}
+      <div className="relative mx-2 h-6" role="group" aria-label="Các mốc đã đặt">
+        {placed.map(({ stop, seconds }) => <button key={stop.id} type="button"
+          className="absolute top-1/2 grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-[#2563eb] text-[11px] font-semibold text-white ring-2 ring-white transition-transform duration-150 hover:scale-110 motion-reduce:transition-none"
+          style={{ left: `${Math.min(100, (seconds / length) * 100)}%` }}
+          title={`${stop.name} · ${formatMark(seconds)}`} aria-label={`Tua tới ${stop.name}`}
+          onClick={() => seek(seconds)}>{stop.order}</button>)}
+      </div>
+      <input type="range" min={0} max={length} step={0.1} value={Math.min(time, length)}
+        aria-label="Thanh tua video" aria-valuetext={`${formatMark(time)} trên ${formatMark(length)}`}
+        className="block h-6 w-full cursor-pointer accent-[#2563eb]" onChange={event => seek(Number(event.target.value))} />
+      <p className="flex justify-between text-xs text-[#64748b] tabular-nums">
+        <span>Đang xem <strong className="text-sm font-semibold text-[#0f172a]" aria-label="Thời điểm hiện tại">{formatMark(time)}</strong></span>
+        <span>Độ dài video: {formatMark(length)}</span>
+      </p>
+    </div>}
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <button type="button" className={buttonClass('secondary', 'sm')} onClick={toggle} aria-label={playing ? 'Tạm dừng' : 'Phát'}>
+        {playing ? <Pause aria-hidden className="size-4" /> : <Play aria-hidden className="size-4" />}
+        <span className="hidden sm:inline">{playing ? 'Tạm dừng' : 'Phát'}</span>
+      </button>
+      <div className="flex gap-1" role="group" aria-label="Lùi hoặc tới">
+        {STEPS.map(step => <button key={step} type="button" className={`${buttonClass('secondary', 'sm')} tabular-nums`}
+          aria-label={`${step < 0 ? 'Lùi' : 'Tới'} ${Math.abs(step)} giây`}
+          onClick={() => seek((player.current?.currentTime ?? 0) + step)}>{step < 0 ? `-${-step}s` : `+${step}s`}</button>)}
+      </div>
+      <div className="flex gap-1 sm:ml-auto" role="group" aria-label="Tốc độ phát">
+        {RATES.map(value => <button key={value} type="button" aria-pressed={rate === value}
+          className={`${buttonClass(rate === value ? 'primary' : 'ghost', 'sm')}`} onClick={() => changeRate(value)}>
+          {String(value).replace('.', ',')}x</button>)}
+      </div>
+    </div>
+    <button type="button" className={`${buttonClass('primary', 'md')} mt-2 w-full`} disabled={disabled || !target}
+      onClick={() => onCapture(player.current?.currentTime ?? 0)} aria-label={target ? `Lấy thời điểm này cho ${target.name}` : undefined}>
+      <Timer aria-hidden className="size-4 shrink-0" />
+      <span className="truncate">{target ? `Lấy mốc cho ${target.order}. ${target.name}` : 'Mọi điểm đã có mốc'}</span>
+    </button>
+  </div>
 }

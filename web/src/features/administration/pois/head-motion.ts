@@ -3,13 +3,16 @@ import { HEAD_PAN_LIMIT_DEG, HEAD_TILT_LIMIT_DEG, type HeadCameraParts } from '.
 /**
  * The motion the preview plays, as the head firmware moves (`robot/firmware/stm32/motor_controller/Core/Inc/head/
  * head_core.h`): each axis on its own speed ramp, 120°/s² up to 60°/s for an angle and 30°/s for a sweep (the button
- * speed), starting from the front where the robot leaves the head between POIs. A drawing of the plan, not the
- * robot's live state.
+ * speed), TILT at most ~28°/s since it runs 1/16 microsteps (the firmware's 4000 pulse/s ceiling), starting from the
+ * front where the robot leaves the head between POIs. A drawing of the plan, not the robot's live state.
  */
 
 const SWEEP_DPS = 30
 const ANGLE_DPS = 60
 const ACCEL_DPS2 = 120
+/** HEAD_MAX_STEP_HZ 4000 / (200 steps × 16 microsteps × 16:1 gearbox / 360°). */
+const TILT_MAX_DPS = 4000 / (200 * 16 * 16 / 360)
+const tiltDps = (dps: number) => Math.min(dps, TILT_MAX_DPS)
 
 export type Pose = { pan: number; tilt: number }
 export type Leg = { from: Pose; to: Pose; dps: number; seconds: number }
@@ -45,7 +48,7 @@ function rampDistance(distance: number, dps: number, t: number) {
 }
 
 function leg(from: Pose, to: Pose, dps: number): Leg {
-  return { from, to, dps, seconds: Math.max(rampSeconds(to.pan - from.pan, dps), rampSeconds(to.tilt - from.tilt, dps)) }
+  return { from, to, dps, seconds: Math.max(rampSeconds(to.pan - from.pan, dps), rampSeconds(to.tilt - from.tilt, tiltDps(dps))) }
 }
 
 /** Where the head ends up, and the legs that take it there from the front (none when it stays at the front). */
@@ -75,7 +78,7 @@ export function poseAt(legs: Leg[], seconds: number): Pose | null {
     if (seconds <= length) {
       return {
         pan: from.pan + rampDistance(to.pan - from.pan, dps, seconds),
-        tilt: from.tilt + rampDistance(to.tilt - from.tilt, dps, seconds),
+        tilt: from.tilt + rampDistance(to.tilt - from.tilt, tiltDps(dps), seconds),
       }
     }
     seconds -= length

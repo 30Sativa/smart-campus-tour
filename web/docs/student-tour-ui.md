@@ -16,12 +16,13 @@ JWT refresh. The heartbeat still checks RUNNING access every 5 seconds. Shared
 viewing notices, fallback video labels, retry controls and the private Q&A API
 retain their contracts. The live map remains hidden without a real pose feed.
 
-The full-width journey leads above the video and the tab panel, with labelled
-current/completed/upcoming stops. The video and current stop are on the left;
-narration, AI and route tabs share
-one panel on the right. The AI stays mounted when its tab is hidden, preserving
-the conversation and unsent question. On phones the panels stack, with route
-labels in a compact horizontally scrolling strip above the video. Full stop
+The video leads, with one current-stop card under it that pairs the stop with
+the journey (labelled current/completed/upcoming stops, progress and the next
+stop). Narration, AI, guide and route tabs share one panel on the right, with
+its tabs down the panel's left edge. The AI stays mounted when its tab is
+hidden, preserving the conversation and unsent question. On phones the video
+and a compact stop card stay pinned at the top and the tabs move to a fixed bar
+along the bottom of the screen. Full stop
 names and statuses remain accessible. Keyboard navigation and visible focus
 are retained; the map still requires a real pose feed.
 Button feedback and the sliding tab highlight respect reduced-motion settings.

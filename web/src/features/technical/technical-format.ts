@@ -71,13 +71,28 @@ export const runningTourText = {
 }
 
 /**
- * The robot setup in words a new Technical Staff member can follow (round 7). The main line names the step to do
- * when it is the key or the map; the server's `readiness.reason` stays underneath as the detail.
+ * The robot setup in words a new Technical Staff member can follow (round 7). The main line names the step to do,
+ * whichever it is (01/12: a robot waiting for its connection had no title while one without a key had); the server's
+ * `readiness.reason` stays underneath as the detail. `deploy` names the map, as the readiness chip does.
  */
 export const setupText = {
-  mainLine: { key: 'Cấp khóa cho MiniPC', map: 'Gán bản đồ cho robot' } as const,
+  mainLine: {
+    key: 'Cấp khóa cho MiniPC',
+    map: 'Gán bản đồ cho robot',
+    connect: 'Cấu hình MiniPC và kết nối lần đầu',
+    minipc: 'Nhập lại cấu hình MiniPC theo bản đồ mới',
+    deploy: (mapText: string | null) => mapText ? `Kiểm tra triển khai trên ${mapText}` : 'Kiểm tra triển khai',
+    release: 'Kiểm tra tại chỗ rồi trả robot',
+  } as const,
   keyChecking: 'Đang kiểm tra khóa…',
-  deployHint: 'Nạp đúng tệp bản đồ lên robot, kiểm tra định vị và hiển thị, rồi ghi kết quả ở mục Kiểm tra tại robot bên dưới.',
+  keyHint: 'Cấp khóa rồi lưu khóa đó vào tệp khóa trên MiniPC.',
+  mapHint: 'Chọn khu vực và phiên bản bản đồ robot sẽ dùng.',
+  connectHint: 'Trên MiniPC nhập khóa kết nối, MapKey và FrameId bên dưới, bật fleet_bridge rồi bấm Cập nhật trạng thái.',
+  /** CONFIGURE_MINIPC: the robot has connected before, but not on the map assigned since. */
+  configureHint: 'Robot đã từng kết nối nhưng chưa báo về theo bản đồ này. Nhập MapKey và FrameId mới trên MiniPC rồi bấm Cập nhật trạng thái.',
+  deployHint: 'Nạp đúng tệp bản đồ lên robot, kiểm tra định vị và hiển thị, rồi bấm Kiểm tra triển khai để ghi kết quả.',
+  /** A held robot is not a setup step: its release is in the Vận hành group. */
+  held: 'Robot đang chờ kiểm tra tại chỗ, xem mục Vận hành.',
   /** READY on the server, but the robot's own report says it cannot drive a Tour yet (2.7). Display only. */
   readyNotDriving: 'Đã thiết lập xong. Robot đang báo chưa định vị, chưa chạy Tour được.',
 }
@@ -200,6 +215,8 @@ const narrationConflicts: Record<string, string> = {
   POI_PROPOSAL_DISCARDED: 'POI này đã bị xoá khỏi danh sách nên không sửa được thuyết minh.',
   POI_RETIRED: 'POI này đã ngưng dùng nên không sửa được thuyết minh. Dùng lại POI trước.',
   IDEMPOTENCY_CONFLICT: 'Yêu cầu này đã được gửi với nội dung khác. Tải lại trang rồi thử lại.',
+  // ADR-0079: the only narration of a POI with none approved.
+  NARRATION_LAST_VERSION: 'POI cần có thuyết minh. Sửa bản nháp này thay vì bỏ.',
 }
 
 /** Vietnamese text for a refused narration write, and whether the page should reload its data. */
