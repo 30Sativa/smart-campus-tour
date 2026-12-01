@@ -36,8 +36,17 @@ change colour and compress on press. The selected tab background slides using
 transform. Focus rings stay immediate and reduced-motion disables transitions.
 
 Entry, session loading/error, waiting, live, completed and cancelled states use
-the same system. The waiting room balances its countdown/session panel with
-audio checks and stop previews. No new stock imagery or fabricated statistics.
+the same system. The waiting room follows the "Sân khấu chờ" layout the owner
+chose on 2026-12-02: the live page's frame, with the existing campus photo
+(`/images/tours/campus-morning.webp`, darkened) where the robot's picture will
+play, the countdown large in its centre and the guide's voice status in its
+corner. The card under it holds the "Phòng chờ" tag, the heading, the Tour and
+scheduled time, and the stops ahead (count, "Chưa xuất phát", one empty segment
+per stop, the first stop). The side panel has "Chuẩn bị" (introduction, speaker
+check, keep-open note), "Hướng dẫn viên" (unread mark), "Hỏi AI" and "Lộ trình"
+(stop previews) tabs, kept apart from the live page's tab so a starting Tour
+opens on its narration. On a phone the photo stays 16:9 at the top with a 40px
+countdown and the tabs sit along the bottom. No fabricated statistics.
 The access-code screen pairs a campus discovery introduction and the existing
 robot/campus poster with the invitation form. Three short feature labels explain
 the existing robot, narration and AI experience. The form keeps its code field,

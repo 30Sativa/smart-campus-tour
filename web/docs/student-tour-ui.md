@@ -27,6 +27,12 @@ names and statuses remain accessible. Keyboard navigation and visible focus
 are retained; the map still requires a real pose feed.
 Button feedback and the sliding tab highlight respect reduced-motion settings.
 
+The waiting room uses the same frame: a darkened campus photo with the
+countdown stands where the video will play, the card under it names the group,
+the scheduled time and the stops ahead, and one panel holds the preparation
+(speaker check), guide, AI and route tabs. Guide messages count as read only
+while the guide tab is open, as on the live page.
+
 Visual verification uses isolated HTTP fixtures outside the application source;
 there is no runtime mock switch or fallback data in production. Verify real
 camera/video availability in an authorized running Tour separately.
