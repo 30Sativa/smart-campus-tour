@@ -62,15 +62,27 @@ const routeFixture = { routeId: 'route-1', revisionId: 'rev-1', revisionNumber: 
 let credentialStatus: RobotCredentialView = { robotCode: 'amr-01', status: 'NOT_ISSUED', issuedAt: null, issuedByUserId: null, issuedByName: null, hint: null, revokedAt: null, revokedByUserId: null, revokedByName: null, rowVersion: 'AAAAAAAAAAA=', history: [] }
 
 const openRobotDetail = async () => fireEvent.click(await screen.findByRole('button', { name: 'Thiết lập amr-01' }))
-/** Opens step 3 of the setup dialog, the on-robot deployment check, from its own button. */
+const DEPLOY_STEP = 'Kiểm tra triển khai trên bản đồ được gán'
+/**
+ * One step of the setup list, opened: the step to do is open already, a done step opens on "Xem / đổi". Waits for the
+ * key status first, since nothing is the step to do while it loads.
+ */
+const setupStep = async (name: string) => {
+  const step = await screen.findByRole('region', { name })
+  await waitFor(() => expect(screen.queryByText('Đang kiểm tra khóa…')).not.toBeInTheDocument())
+  const open = within(step).queryByRole('button', { name: 'Xem / đổi' })
+  if (open) fireEvent.click(open)
+  return within(step)
+}
+/** Opens step 5 of the setup list, the on-robot deployment check, from its own button. */
 const openDeployCheck = async () => {
   renderPage(<TechnicalRobotsPage />)
   await openRobotDetail()
-  const step = within(await screen.findByRole('region', { name: 'Kiểm tra tại robot' }))
+  const step = await setupStep(DEPLOY_STEP)
   fireEvent.click(step.getByRole('button', { name: /^(Kiểm tra triển khai|Kiểm tra lại)$/ }))
-  return within(await screen.findByRole('form', { name: 'Kiểm tra triển khai' }))
+  return within(await step.findByRole('form', { name: 'Kiểm tra triển khai' }))
 }
-/** The confirm button of the release dialog; the setup dialog's next-step button carries the same words. */
+/** The confirm button of the release dialog; the Kiểm tra tại chỗ button carries the same words. */
 const releaseConfirm = () => within(screen.getByRole('dialog', { name: 'Trả amr-01 về sử dụng?' })).getByRole('button', { name: 'Trả robot' })
 const deploymentPosts = () => requests.filter(item => item.url.pathname.endsWith('/deployment-checks') && item.init?.method === 'POST')
 const chooseResult = (label: 'Đạt' | 'Không đạt') => fireEvent.click(within(screen.getByRole('group', { name: 'Kết quả' })).getByRole('button', { name: label }))
@@ -144,7 +156,9 @@ describe('Technical Staff API integration', () => {
       if (url.pathname.match(/\/api\/technical\/physical-robots\/[^/]+\/map-assignment$/) && init?.method === 'PUT') {
         const robot = physicalRobots.find(item => item.id === url.pathname.split('/')[4])!
         const body = JSON.parse(String(init.body))
-        const updated = { ...robot, assignedMapVersionId: body.mapVersionId, assignedAreaName: 'Library', assignedVersionNumber: 1, assignedMapKey: 'library-v1', assignedFrameId: 'map', mapAssignedAt: '2026-10-30T10:00:00Z', mapAssignedByName: 'Technical', rowVersion: 'BBBBBBBBBBB=' }
+        // As the server: the MiniPC has yet to report on the new assignment.
+        const updated = { ...robot, assignedMapVersionId: body.mapVersionId, assignedAreaName: 'Library', assignedVersionNumber: 1, assignedMapKey: 'library-v1', assignedFrameId: 'map', mapAssignedAt: '2026-10-30T10:00:00Z', mapAssignedByName: 'Technical', rowVersion: 'BBBBBBBBBBB=',
+          readiness: notReady('Robot amr-01 chưa báo về theo Library · v1.', { reportingOnAssignedMap: false, nextStep: robot.firstAcceptedSyncAt ? 'CONFIGURE_MINIPC' : 'CONFIRM_CONNECTION' }) }
         physicalRobots = physicalRobots.map(item => item.id === robot.id ? updated : item)
         return response(updated)
       }
@@ -392,15 +406,20 @@ describe('Technical Staff API integration', () => {
     await openRobotDetail()
     const checklist = within(await screen.findByRole('region', { name: 'Thiết lập robot' }))
     expect(checklist.getByText('1/5 bước')).toBeInTheDocument()
-    await waitFor(() => expect(checklist.getByRole('listitem', { current: 'step' })).toHaveTextContent('Cấp khóa kết nối MiniPC'))
+    await waitFor(() => expect(checklist.getByRole('listitem', { current: 'step' })).toHaveTextContent('Khóa kết nối MiniPC'))
     expect(checklist.getAllByRole('button')).toHaveLength(1)
+    // One job, one button: the whole dialog has a single Cấp khóa and nothing for the map yet.
+    const dialog = within(screen.getByRole('dialog', { name: 'AMR 01' }))
+    expect(dialog.getAllByRole('button', { name: /Cấp khóa/ })).toHaveLength(1)
+    expect(dialog.queryByRole('button', { name: /^(Gán bản đồ|Chọn bản đồ|Đổi bản đồ)$/ })).not.toBeInTheDocument()
+    expect(checklist.getByRole('region', { name: 'Gán bản đồ' })).toHaveTextContent('Làm sau bước 2')
     fireEvent.click(checklist.getByRole('button', { name: 'Cấp khóa' }))
     expect(await screen.findByRole('dialog', { name: /khóa/i })).toBeInTheDocument()
   })
 
-  // Round 2 W2: the dialog had three "Kiểm tra triển khai" buttons. Step 5 of the checklist is text now; the next-step
-  // button and step 3 still open the check form in the same dialog.
-  it('keeps two Kiểm tra triển khai buttons, the next step and step 3, and step 5 points at step 3 in words', async () => {
+  // Round 2 W2: the dialog had three "Kiểm tra triển khai" buttons, then two. Now the check lives in step 5 only, and
+  // its button opens the form inside that step.
+  it('keeps one Kiểm tra triển khai button, in step 5, and opens the form there', async () => {
     credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'ab12' }
     physicalRobots = [makePhysicalRobot({ latestDeployedMapKey: 'library-v2', latestDeployedFrameId: 'map_v2', latestDeploymentPassed: true, readiness: notReady('Lần kiểm tra triển khai mới nhất của robot amr-01 là trên Library · v2.') })]
     renderPage(<TechnicalRobotsPage />)
@@ -408,14 +427,14 @@ describe('Technical Staff API integration', () => {
     const checklist = within(await screen.findByRole('region', { name: 'Thiết lập robot' }))
     await waitFor(() => expect(checklist.getByText('4/5 bước')).toBeInTheDocument())
     const step5 = checklist.getByRole('listitem', { current: 'step' })
-    expect(step5).toHaveTextContent('Kiểm tra triển khai đạt trên bản đồ được gán')
-    expect(step5).toHaveTextContent('ghi kết quả ở mục Kiểm tra tại robot bên dưới')
-    expect(within(step5).queryByRole('button')).not.toBeInTheDocument()
+    expect(step5).toHaveTextContent(DEPLOY_STEP)
+    expect(step5).toHaveTextContent('rồi bấm Kiểm tra triển khai để ghi kết quả')
     expect(checklist.queryByRole('link')).not.toBeInTheDocument()
     const dialog = within(screen.getByRole('dialog', { name: 'AMR 01' }))
-    expect(dialog.getAllByRole('button', { name: 'Kiểm tra triển khai' })).toHaveLength(2)
-    fireEvent.click(dialog.getAllByRole('button', { name: 'Kiểm tra triển khai' })[0])
-    const form = within(await screen.findByRole('form', { name: 'Kiểm tra triển khai' }))
+    expect(dialog.getAllByRole('button', { name: 'Kiểm tra triển khai' })).toHaveLength(1)
+    expect(within(step5).getByRole('button', { name: 'Kiểm tra triển khai' })).toHaveClass(...buttonClass('primary', 'sm').split(' '))
+    fireEvent.click(within(step5).getByRole('button', { name: 'Kiểm tra triển khai' }))
+    const form = within(await within(step5).findByRole('form', { name: 'Kiểm tra triển khai' }))
     // Robot and map are fixed: the assigned version, no picker.
     expect(form.queryByRole('combobox')).not.toBeInTheDocument()
     expect(form.getByText(/Library · v1/)).toBeInTheDocument()
@@ -426,13 +445,18 @@ describe('Technical Staff API integration', () => {
     credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'ab12' }
     renderPage(<TechnicalRobotsPage />)
     await openRobotDetail()
-    expect(await screen.findByText('Đã xong các bước thiết lập.')).toBeInTheDocument()
+    expect(await screen.findByText('Đã thiết lập xong (5/5)')).toBeInTheDocument()
+    expect(screen.queryByRole('listitem', { current: 'step' })).not.toBeInTheDocument()
+    expect((await setupStep('Gán bản đồ')).getByRole('button', { name: 'Đổi bản đồ' })).toBeInTheDocument()
+    expect((await setupStep(DEPLOY_STEP)).getByRole('button', { name: 'Kiểm tra lại' })).toBeInTheDocument()
+    expect((await setupStep('Khóa kết nối MiniPC')).getByRole('button', { name: 'Quản lý khóa' })).toBeInTheDocument()
+    expect((await setupStep('Cấu hình MiniPC và kết nối')).getByRole('button', { name: 'Sao chép MapKey' })).toBeInTheDocument()
   })
 
   it('opens the robot named in the link from the map page, where its map is assigned', async () => {
     renderPage(<TechnicalRobotsPage />, '/technical/robots?robot=robot-1')
-    const detail = await screen.findByRole('dialog', { name: 'AMR 01' })
-    expect(within(detail).getByRole('button', { name: 'Đổi bản đồ' })).toBeInTheDocument()
+    await screen.findByRole('dialog', { name: 'AMR 01' })
+    expect((await setupStep('Gán bản đồ')).getByRole('button', { name: 'Đổi bản đồ' })).toBeInTheDocument()
   })
 
   it('opens step 1 with the linked version chosen when the link names a map', async () => {
@@ -478,42 +502,56 @@ describe('Technical Staff API integration', () => {
 
   it('shows the unassigned state and no mismatch notice when the assignment matches', async () => {
     physicalRobots = [makePhysicalRobot({ assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null, readiness: notSetUp('Robot amr-01 chưa được gán bản đồ.') })]
+    credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'ab12' }
     const unconfigured = renderPage(<TechnicalRobotsPage />)
     expect(await screen.findByText('Chưa thiết lập')).toBeInTheDocument()
     await openRobotDetail()
-    expect(screen.getAllByRole('button', { name: 'Gán bản đồ' }).length).toBeGreaterThanOrEqual(1)
+    expect(await screen.findAllByRole('button', { name: 'Gán bản đồ' })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Cấp khóa' })).not.toBeInTheDocument()
+    // The key step is done: one line, and Quản lý khóa (not a main button) once opened.
+    expect(screen.queryByRole('button', { name: 'Quản lý khóa' })).not.toBeInTheDocument()
+    expect((await setupStep('Khóa kết nối MiniPC')).getByRole('button', { name: 'Quản lý khóa' })).toHaveClass(...buttonClass('secondary', 'sm').split(' '))
     unconfigured.unmount()
 
     physicalRobots = [makePhysicalRobot()]
     renderPage(<TechnicalRobotsPage />)
     await openRobotDetail()
-    expect(await screen.findByRole('button', { name: 'Sao chép MapKey' })).toBeInTheDocument()
+    expect((await setupStep('Cấu hình MiniPC và kết nối')).getByRole('button', { name: 'Sao chép MapKey' })).toBeInTheDocument()
     expect(screen.queryByText(/Robot được gán map/)).not.toBeInTheDocument()
   })
 
-  it('offers exactly one next step, in setup order', async () => {
-    const nextButtons = async () => {
+  it('offers exactly one next step, in setup order, inside its step', async () => {
+    const primary = buttonClass('primary', 'sm')
+    const read = async () => {
       const block = within(await screen.findByRole('region', { name: 'Trạng thái sẵn sàng' }))
-      const checklist = block.getByRole('region', { name: 'Thiết lập robot' })
-      // queryAll: a ready robot has no next-step button at all.
-      return block.queryAllByRole('button').filter(button => !checklist.contains(button)).map(button => button.textContent)
+      const checklist = within(screen.getByRole('region', { name: 'Thiết lập robot' }))
+      const current = checklist.queryByRole('listitem', { current: 'step' })
+      return {
+        // The top only says where the robot stands; it has no button.
+        top: block.queryAllByRole('button').map(button => button.textContent),
+        current: current?.querySelector('section')?.getAttribute('aria-label') ?? null,
+        buttons: current ? within(current).queryAllByRole('button').map(button => button.getAttribute('aria-label') ?? button.textContent) : [],
+        main: checklist.queryAllByRole('button').filter(button => button.className === primary).map(button => button.textContent),
+      }
     }
-    const cases: Array<[Partial<PhysicalRobotOption>, RobotCredentialView['status'], string[]]> = [
-      [{}, 'NOT_ISSUED', ['Cấp khóa']],
-      [{ assignedMapVersionId: null, readiness: notSetUp('Robot amr-01 chưa được gán bản đồ.') }, 'ACTIVE', ['Gán bản đồ']],
-      [{ firstAcceptedSyncAt: null, connectionStatus: 'UNCONFIRMED', readiness: { ...notSetUp('Robot amr-01 chưa xác nhận kết nối.'), mapVersionId: 'map-v1', nextStep: 'CONFIRM_CONNECTION' } }, 'ACTIVE', ['Cập nhật trạng thái']],
+    const cases: Array<[Partial<PhysicalRobotOption>, RobotCredentialView['status'], string | null, string[], string[]]> = [
+      [{}, 'NOT_ISSUED', 'Khóa kết nối MiniPC', ['Cấp khóa'], ['Cấp khóa']],
+      [{ assignedMapVersionId: null, readiness: notSetUp('Robot amr-01 chưa được gán bản đồ.') }, 'ACTIVE', 'Gán bản đồ', ['Gán bản đồ'], ['Gán bản đồ']],
+      [{ firstAcceptedSyncAt: null, connectionStatus: 'UNCONFIRMED', readiness: { ...notSetUp('Robot amr-01 chưa xác nhận kết nối.'), mapVersionId: 'map-v1', nextStep: 'CONFIRM_CONNECTION' } }, 'ACTIVE', 'Cấu hình MiniPC và kết nối', ['Sao chép MapKey', 'Sao chép FrameId', 'Sao chép cấu hình MiniPC', 'Tải library-v1.zip', 'Cập nhật trạng thái'], []],
       // Round 3 W3: the server's nextStep; no Kiểm tra triển khai before the robot reports on its map.
-      [{ readiness: notReady('Robot amr-01 chưa kiểm tra triển khai trên Library · v1.', { reportingOnAssignedMap: false, nextStep: 'CONFIGURE_MINIPC' }) }, 'ACTIVE', ['Cấu hình MiniPC']],
-      [{ readiness: notReady('Robot amr-01 chưa có kiểm tra triển khai đạt trên bản đồ đang gán.') }, 'ACTIVE', ['Kiểm tra triển khai']],
-      [{ needsInspection: true }, 'ACTIVE', ['Trả robot']],
-      [{}, 'ACTIVE', []],
+      [{ readiness: notReady('Robot amr-01 chưa kiểm tra triển khai trên Library · v1.', { reportingOnAssignedMap: false, nextStep: 'CONFIGURE_MINIPC' }) }, 'ACTIVE', 'Cấu hình MiniPC và kết nối', ['Sao chép MapKey', 'Sao chép FrameId', 'Sao chép cấu hình MiniPC', 'Tải library-v1.zip', 'Cập nhật trạng thái'], []],
+      [{ latestDeploymentPassed: null, readiness: notReady('Robot amr-01 chưa có kiểm tra triển khai đạt trên bản đồ đang gán.') }, 'ACTIVE', DEPLOY_STEP, ['Kiểm tra triển khai'], ['Kiểm tra triển khai']],
+      // Held after a Tour is not a setup step: its one button is in Vận hành.
+      [{ needsInspection: true }, 'ACTIVE', null, [], []],
+      [{}, 'ACTIVE', null, [], []],
     ]
-    for (const [overrides, status, expected] of cases) {
+    for (const [overrides, status, current, buttons, main] of cases) {
       physicalRobots = [makePhysicalRobot(overrides)]
       credentialStatus = { ...credentialStatus, status }
       const view = renderPage(<TechnicalRobotsPage />)
       await openRobotDetail()
-      await waitFor(async () => expect(await nextButtons()).toEqual(expected))
+      await waitFor(async () => expect(await read()).toEqual({ top: [], current, buttons, main }))
+      expect(screen.queryAllByRole('button', { name: 'Trả robot' })).toHaveLength(overrides.needsInspection ? 1 : 0)
       view.unmount()
     }
   })
@@ -540,7 +578,7 @@ describe('Technical Staff API integration', () => {
   it('shows the last result and offers Kiểm tra lại once a check was recorded', async () => {
     renderPage(<TechnicalRobotsPage />)
     await openRobotDetail()
-    const step = within(await screen.findByRole('region', { name: 'Kiểm tra tại robot' }))
+    const step = await setupStep(DEPLOY_STEP)
     expect(step.getByText(/^Lần trước: Đạt /)).toBeInTheDocument()
     expect(step.getByRole('button', { name: 'Kiểm tra lại' })).toBeInTheDocument()
   })
@@ -566,7 +604,7 @@ describe('Technical Staff API integration', () => {
     physicalRobots = [makePhysicalRobot({ isDispatchEnabled: true })]
     renderPage(<TechnicalRobotsPage />)
     await openRobotDetail()
-    fireEvent.click(await screen.findByRole('button', { name: 'Đổi bản đồ' }))
+    fireEvent.click((await setupStep('Gán bản đồ')).getByRole('button', { name: 'Đổi bản đồ' }))
     const dialog = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr-01' }))
     fireEvent.click(dialog.getByRole('button', { name: 'Gỡ gán bản đồ' }))
     expect(await screen.findByText(/Điều phối Tour của robot sẽ tự tắt\./)).toBeInTheDocument()
@@ -581,10 +619,11 @@ describe('Technical Staff API integration', () => {
 
   it('assigns a non-PASSED map, confirms the MiniPC context, and refreshes robot/map views', async () => {
     mapCheckStatus = 'PENDING'
-    physicalRobots = [makePhysicalRobot({ assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null })]
+    credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'ab12' }
+    physicalRobots = [makePhysicalRobot({ assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null, readiness: notSetUp('Robot amr-01 chưa được gán bản đồ.') })]
     renderPage(<TechnicalRobotsPage />)
     await openRobotDetail()
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Gán bản đồ' }))[0])
+    fireEvent.click(await screen.findByRole('button', { name: 'Gán bản đồ' }))
     await screen.findByRole('option', { name: 'Library' })
     fireEvent.change(await screen.findByLabelText('Khu vực'), { target: { value: 'library' } })
     // The newest version starts selected and reads as a version, not a MapKey.
@@ -601,20 +640,23 @@ describe('Technical Staff API integration', () => {
     await waitFor(() => expect(requests.some(item => item.url.pathname.endsWith('/map-assignment') && item.init?.method === 'PUT')).toBe(true))
     const request = requests.find(item => item.url.pathname.endsWith('/map-assignment') && item.init?.method === 'PUT')!
     expect(JSON.parse(String(request.init?.body))).toMatchObject({ mapVersionId: map.id, expectedRowVersion: 'AAAAAAAAAAA=' })
-    // Back in the setup dialog, step 2 shows the values to enter on the MiniPC.
+    // Back in the setup dialog, step 4 is the one to do and shows the values to enter on the MiniPC.
     expect(await screen.findByRole('button', { name: 'Sao chép MapKey' })).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'Cấu hình MiniPC' })).getByText('library-v1')).toBeInTheDocument()
+    expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('Cấu hình MiniPC và kết nối')
+    expect(within(screen.getByRole('region', { name: 'Cấu hình MiniPC và kết nối' })).getByText('library-v1')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Gán bản đồ' })).toHaveTextContent(/Library · v1, gán lúc /)
     await waitFor(() => expect(requests.filter(item => item.url.pathname === '/api/technical/physical-robots' && item.init?.method !== 'POST').length).toBeGreaterThan(1))
   })
 
   it('names the robot already holding an area and does not offer that area', async () => {
     physicalRobots = [
-      makePhysicalRobot({ assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null }),
+      makePhysicalRobot({ assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null, readiness: notSetUp('Robot amr-01 chưa được gán bản đồ.') }),
       makePhysicalRobot({ id: 'robot-2', robotCode: 'amr-02', displayName: 'AMR 02' }),
     ]
+    credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'ab12' }
     renderPage(<TechnicalRobotsPage />)
     await openRobotDetail()
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Gán bản đồ' }))[0])
+    fireEvent.click(await screen.findByRole('button', { name: 'Gán bản đồ' }))
     expect(await screen.findByRole('option', { name: 'Library (robot amr-02 đang dùng)' })).toBeDisabled()
   })
 
@@ -622,7 +664,7 @@ describe('Technical Staff API integration', () => {
     affectedTours = [{ tourId: 'tour-1', name: 'Tour sáng', scheduledStartAt: '2026-11-20T02:00:00Z', state: 'SCHEDULED' }]
     renderPage(<TechnicalRobotsPage />)
     await openRobotDetail()
-    fireEvent.click(await screen.findByRole('button', { name: /^(Gán bản đồ|Đổi bản đồ)$/ }))
+    fireEvent.click((await setupStep('Gán bản đồ')).getByRole('button', { name: 'Đổi bản đồ' }))
     const dialog = within(await screen.findByRole('dialog'))
     await dialog.findByRole('option', { name: /Library/ })
     fireEvent.change(dialog.getByLabelText('Khu vực'), { target: { value: 'library' } })
@@ -665,6 +707,8 @@ describe('Technical Staff API integration', () => {
     expect(await screen.findByText('Chờ kiểm tra tại chỗ')).toBeInTheDocument()
     expect(screen.getByText(/1 robot đang chờ kiểm tra tại chỗ/)).toBeInTheDocument()
     await openRobotDetail()
+    expect(within(await screen.findByRole('region', { name: 'Trạng thái sẵn sàng' })).getByText('Robot đang chờ kiểm tra tại chỗ, xem mục Vận hành.')).toBeInTheDocument()
+    expect(await screen.findAllByRole('button', { name: 'Trả robot' })).toHaveLength(1)
     fireEvent.click(await screen.findByRole('button', { name: 'Trả robot' }))
     expect(screen.getByText(/không phải nút dừng khẩn cấp/)).toBeInTheDocument()
     const confirm = releaseConfirm()
@@ -729,7 +773,7 @@ describe('Technical Staff API integration', () => {
   it('offers no release for a robot that is not held', async () => {
     renderPage(<TechnicalRobotsPage />)
     await openRobotDetail()
-    expect(await screen.findByRole('button', { name: 'Đổi bản đồ' })).toBeInTheDocument()
+    expect((await setupStep('Gán bản đồ')).getByRole('button', { name: 'Đổi bản đồ' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Trả robot' })).not.toBeInTheDocument()
     expect(screen.queryByText('Chờ kiểm tra tại chỗ')).not.toBeInTheDocument()
   })
@@ -778,7 +822,7 @@ describe('Technical Staff API integration', () => {
     expect(screen.queryByText('Chờ kiểm tra tại chỗ')).not.toBeInTheDocument()
     expect(screen.queryByText(/robot đang chờ kiểm tra tại chỗ/)).not.toBeInTheDocument()
     await openRobotDetail()
-    expect(await screen.findByRole('button', { name: 'Đổi bản đồ' })).toBeInTheDocument()
+    expect((await setupStep('Gán bản đồ')).getByRole('button', { name: 'Đổi bản đồ' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Kiểm tra tại chỗ' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Trả robot' })).not.toBeInTheDocument()
   })
@@ -804,10 +848,11 @@ describe('Technical Staff API integration', () => {
   // Was "unconfirmed robot" on the map page; Đạt now waits for live data on the assigned map (ROBOT_NOT_REPORTING).
   it('locks Đạt until the robot reports on its assigned map, but still permits an observed Không đạt', async () => {
     physicalRobots = [makePhysicalRobot({ readiness: notReady('Robot amr-01 chưa có kiểm tra triển khai đạt trên bản đồ đang gán.', { reportingOnAssignedMap: false }) })]
+    credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'ab12' }
     renderPage(<TechnicalRobotsPage />)
     await openRobotDetail()
     expect(await screen.findByText(/^Chưa nhận dữ liệu theo bản đồ này\./)).toBeInTheDocument()
-    const step = within(screen.getByRole('region', { name: 'Kiểm tra tại robot' }))
+    const step = await setupStep(DEPLOY_STEP)
     fireEvent.click(step.getByRole('button', { name: 'Kiểm tra lại' }))
     const form = within(await screen.findByRole('form', { name: 'Kiểm tra triển khai' }))
     expect(within(form.getByRole('group', { name: 'Kết quả' })).getByRole('button', { name: 'Đạt' })).toBeDisabled()
@@ -822,6 +867,7 @@ describe('Technical Staff API integration', () => {
 
   it('unlocks Đạt after a refresh shows the robot reporting, without clearing the check inputs', async () => {
     physicalRobots = [makePhysicalRobot({ readiness: notReady('Robot amr-01 chưa có kiểm tra triển khai đạt trên bản đồ đang gán.', { reportingOnAssignedMap: false }) })]
+    credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'ab12' }
     const form = await openDeployCheck()
     fireEvent.click(form.getByLabelText('Định vị đạt'))
     fireEvent.click(form.getByLabelText('Map hiển thị đúng'))
@@ -829,7 +875,7 @@ describe('Technical Staff API integration', () => {
     expect(within(form.getByRole('group', { name: 'Kết quả' })).getByRole('button', { name: 'Đạt' })).toBeDisabled()
 
     physicalRobots = [makePhysicalRobot({ readiness: notReady('Robot amr-01 chưa có kiểm tra triển khai đạt trên bản đồ đang gán.') })]
-    fireEvent.click(within(screen.getByRole('region', { name: 'Cấu hình MiniPC' })).getByRole('button', { name: 'Cập nhật trạng thái' }))
+    fireEvent.click((await setupStep('Cấu hình MiniPC và kết nối')).getByRole('button', { name: 'Cập nhật trạng thái' }))
     expect(await screen.findByText('Robot đã báo về theo bản đồ này.')).toBeInTheDocument()
     expect(within(form.getByRole('group', { name: 'Kết quả' })).getByRole('button', { name: 'Đạt' })).toBeEnabled()
     expect(form.getByLabelText('Định vị đạt')).toBeChecked()
@@ -864,8 +910,8 @@ describe('Technical Staff API integration', () => {
   it('shows an issued robot secret once and clears it when the credential panel closes', async () => {
     renderPage(<TechnicalRobotsPage />)
     await openRobotDetail()
-    fireEvent.click(await screen.findByRole('button', { name: 'Quản lý khóa' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Cấp khóa' }))
+    fireEvent.click(await within(await screen.findByRole('dialog', { name: 'Khóa kết nối MiniPC · amr-01' })).findByRole('button', { name: 'Cấp khóa' }))
     const secret = await screen.findByText('secret-value-once')
     expect(secret).toBeInTheDocument()
     const request = requests.find(item => item.url.pathname === '/api/technical/robots/amr-01/credential' && item.init?.method === 'POST')!
@@ -873,7 +919,7 @@ describe('Technical Staff API integration', () => {
     const closeButtons = screen.getAllByRole('button', { name: 'Đóng' })
     fireEvent.click(closeButtons[0])
     expect(screen.queryByText('secret-value-once')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Quản lý khóa' }))
+    fireEvent.click((await setupStep('Khóa kết nối MiniPC')).getByRole('button', { name: 'Quản lý khóa' }))
     expect(await screen.findByText(/Đang hoạt động/)).toBeInTheDocument()
     expect(screen.queryByText('secret-value-once')).not.toBeInTheDocument()
   })
@@ -884,8 +930,8 @@ describe('Technical Staff API integration', () => {
     const robotListRequestCount = () => requests.filter(item => item.url.pathname === '/api/technical/physical-robots' && item.init?.method !== 'POST').length
     const initialListRequestCount = robotListRequestCount()
     await openRobotDetail()
-    fireEvent.click(screen.getByRole('button', { name: 'Quản lý khóa' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Cấp khóa' }))
+    fireEvent.click(await within(await screen.findByRole('dialog', { name: 'Khóa kết nối MiniPC · amr-01' })).findByRole('button', { name: 'Cấp khóa' }))
     await screen.findByText('secret-value-once')
     await waitFor(() => expect(robotListRequestCount()).toBeGreaterThan(initialListRequestCount))
 
@@ -1231,8 +1277,8 @@ describe('Technical Staff API integration', () => {
     expect(screen.queryByRole('button', { name: 'Sao chép MapKey' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Quản lý khóa' })).not.toBeInTheDocument()
     await openRobotDetail()
-    expect(screen.getAllByText(/Library/).filter(item => item.textContent === ' · Library · v1')).toHaveLength(1)
-    fireEvent.click(screen.getByRole('button', { name: 'Sao chép MapKey' }))
+    expect(await screen.findByText(/^Library · v1, gán lúc /)).toBeInTheDocument()
+    fireEvent.click((await setupStep('Cấu hình MiniPC và kết nối')).getByRole('button', { name: 'Sao chép MapKey' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('library-v1'))
     fireEvent.click(screen.getByRole('button', { name: 'Sao chép FrameId' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('map'))
@@ -1244,7 +1290,7 @@ describe('Technical Staff API integration', () => {
     credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'abcd' }
     renderPage(<TechnicalRobotsPage />)
     await openRobotDetail()
-    fireEvent.click(screen.getByRole('button', { name: 'Quản lý khóa' }))
+    fireEvent.click((await setupStep('Khóa kết nối MiniPC')).getByRole('button', { name: 'Quản lý khóa' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Thu hồi' }))
     const confirmation = within(screen.getByRole('dialog', { name: 'Thu hồi khóa của amr-01?' }))
     expect(confirmation.getByRole('button', { name: 'Thu hồi khóa' })).toBeDisabled()
@@ -1260,7 +1306,7 @@ describe('Technical Staff API integration', () => {
   it('returns to the robot detail after closing the key dialog', async () => {
     renderPage(<TechnicalRobotsPage />)
     await openRobotDetail()
-    fireEvent.click(screen.getByRole('button', { name: 'Quản lý khóa' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Cấp khóa' }))
     expect(await screen.findByRole('dialog', { name: 'Khóa kết nối MiniPC · amr-01' })).toBeInTheDocument()
     expect(screen.getByRole('dialog', { name: 'Khóa kết nối MiniPC · amr-01' })).toHaveTextContent('Bước 2/5 trong thiết lập robot.')
     expect(screen.getAllByRole('dialog')).toHaveLength(1)

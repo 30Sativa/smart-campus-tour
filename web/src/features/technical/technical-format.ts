@@ -77,7 +77,14 @@ export const runningTourText = {
 export const setupText = {
   mainLine: { key: 'Cấp khóa cho MiniPC', map: 'Gán bản đồ cho robot' } as const,
   keyChecking: 'Đang kiểm tra khóa…',
-  deployHint: 'Nạp đúng tệp bản đồ lên robot, kiểm tra định vị và hiển thị, rồi ghi kết quả ở mục Kiểm tra tại robot bên dưới.',
+  keyHint: 'Cấp khóa rồi lưu khóa đó vào tệp khóa trên MiniPC.',
+  mapHint: 'Chọn khu vực và phiên bản bản đồ robot sẽ dùng.',
+  connectHint: 'Trên MiniPC nhập khóa kết nối, MapKey và FrameId bên dưới, bật fleet_bridge rồi bấm Cập nhật trạng thái.',
+  /** CONFIGURE_MINIPC: the robot has connected before, but not on the map assigned since. */
+  configureHint: 'Robot đã từng kết nối nhưng chưa báo về theo bản đồ này. Nhập MapKey và FrameId mới trên MiniPC rồi bấm Cập nhật trạng thái.',
+  deployHint: 'Nạp đúng tệp bản đồ lên robot, kiểm tra định vị và hiển thị, rồi bấm Kiểm tra triển khai để ghi kết quả.',
+  /** A held robot is not a setup step: its release is in the Vận hành group. */
+  held: 'Robot đang chờ kiểm tra tại chỗ, xem mục Vận hành.',
   /** READY on the server, but the robot's own report says it cannot drive a Tour yet (2.7). Display only. */
   readyNotDriving: 'Đã thiết lập xong. Robot đang báo chưa định vị, chưa chạy Tour được.',
 }
