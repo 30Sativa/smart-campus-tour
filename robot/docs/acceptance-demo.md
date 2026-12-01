@@ -98,7 +98,7 @@ người. Mỗi bài 2 lần.
 |---|---|
 | T1 hộp giữa hành lang rộng | Đi vòng, không chạm, SUCCEEDED, không recovery |
 | T2 lối hẹp, dọn hộp sau 10–20 s | Dừng, không nhích. Dọn hộp thì tự đi tiếp |
-| T3 như T2, để nguyên hộp | Không chạm, đứng yên, không xoay vòng; ABORTED sau khoảng 1.5–2 phút (V4: chờ 5 s mỗi lượt) |
+| T3 như T2, để nguyên hộp | Không chạm, đứng yên, không xoay vòng; ABORTED sau khoảng 35–40 s (planner hết đường; V4 không đổi chỗ này, sim 33 s) |
 | T4 khe cửa có tấm xốp | Không chạm tấm xốp: đi qua, hoặc dừng trước khe |
 | N1 một người đứng chắn giữa đường | **Robot dừng cách mũi giày ≥ 0.40 m** (đo bằng thước, và trên bag). Người bước đi thì robot tự đi tiếp trong ≤ 10 s |
 | N2 người cắt ngang cách mũi khoảng 1 m; N3 người đi chậm phía trước | Không chạm, khoảng cách ≥ 0.25 m |
