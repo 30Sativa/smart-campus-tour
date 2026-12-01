@@ -775,8 +775,11 @@ public sealed class BusinessFlowIntegrationTests
         var reviewerToken = await Login(host.Client, "flow.reviewer");
         foreach (var (narrated, text) in new[] { (proposalId, "Thông tin điểm tham quan."), (labProposalId, "Thông tin phòng lab.") })
         {
+            // ADR-0079: the POI was created with narration draft 1, which Staff edits in place with its row version.
+            var narratedView = (await Body(await Get(host.Client, $"/api/staff/poi-proposals/{narrated}", staffToken))).GetProperty("data");
+            var draftRowVersion = narratedView.GetProperty("narration").GetProperty("draft").GetProperty("rowVersion").GetString();
             using var draft = await Json(host.Client, HttpMethod.Put, $"/api/staff/poi-proposals/{narrated}/narrations/draft", staffToken,
-                new { requestId = Guid.NewGuid(), narrationText = text });
+                new { requestId = Guid.NewGuid(), expectedRowVersion = draftRowVersion, narrationText = text });
             Assert.Equal(HttpStatusCode.OK, draft.StatusCode);
             var draftData = (await Body(draft)).GetProperty("data");
             var approveBody = new { requestId = Guid.NewGuid(), expectedRowVersion = draftData.GetProperty("rowVersion").GetString() };
