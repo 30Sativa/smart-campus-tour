@@ -141,13 +141,40 @@ describe('round 7: the Technical area for someone new', () => {
       expect(block.queryByText(setupText.mainLine.key)).not.toBeInTheDocument()
     })
 
-    it('keeps the server reason as the main line for the steps after the map', async () => {
+    // 01/12: amr_02 (key and map, not connected) had only the red server reason while amr-04 (no key) had a title.
+    // Every step to do now has one title, with the server reason grey underneath; READY has none.
+    const reason = (text: string) => ({ state: 'NOT_READY' as const, reasonCode: 'X', reason: text, detail: null, mapVersionId: 'map-betea', mapLabel: 'Betea · v1', deploymentCheckedAt: null })
+    const cases: Array<[string, PhysicalRobotOption, RobotCredentialView['status'], string | null]> = [
+      ['no key', fresh, 'NOT_ISSUED', 'Cấp khóa cho MiniPC'],
+      ['no map', fresh, 'ACTIVE', 'Gán bản đồ cho robot'],
+      ['not connected', { ...assigned, firstAcceptedSyncAt: null, connectionStatus: 'UNCONFIRMED', readiness: { ...reason('Robot amr_09 chưa xác nhận kết nối.'), state: 'NOT_SET_UP', nextStep: 'CONFIRM_CONNECTION', reportingOnAssignedMap: false } }, 'ACTIVE', 'Cấu hình MiniPC và kết nối lần đầu'],
+      ['CONFIGURE_MINIPC', { ...assigned, readiness: { ...reason('Robot amr_09 chưa báo về theo Betea · v1.'), nextStep: 'CONFIGURE_MINIPC', reportingOnAssignedMap: false } }, 'ACTIVE', 'Nhập lại cấu hình MiniPC theo bản đồ mới'],
+      ['no deployment check', assigned, 'ACTIVE', 'Kiểm tra triển khai trên Betea · v1'],
+      ['held for inspection', { ...ready, needsInspection: true }, 'ACTIVE', 'Kiểm tra tại chỗ rồi trả robot'],
+      ['ready', ready, 'ACTIVE', null],
+    ]
+    it.each(cases)('titles the "Sẵn sàng" cell of a robot with %s', async (_, robot, status, title) => {
+      robots = [robot]
+      key = status
+      renderAt('/technical/robots')
+      const row = (await screen.findByText('amr_09')).closest('tr')!
+      const cell = within(row).getAllByRole('cell')[2]
+      await waitFor(() => expect([...cell.querySelectorAll('p.font-semibold')].map(line => line.textContent)).toEqual(title ? [title] : []))
+      // With a title the server's reason is the grey detail, never the red main line.
+      if (robot.readiness?.reason) expect(within(cell).getByText(robot.readiness.reason)).toHaveClass(title ? 'text-[#64748b]' : 'text-amber-800')
+    })
+
+    it('titles the step to do once in the setup dialog: the open step starts with its instruction', async () => {
       key = 'ACTIVE'
       robots = [assigned]
       renderAt('/technical/robots?robot=robot-1')
       const block = await readinessBlock()
-      expect(await block.findByText('Robot amr_09 chưa kiểm tra triển khai trên Betea · v1.')).toHaveClass('text-[13px]')
-      expect(block.queryByText(setupText.mainLine.map)).not.toBeInTheDocument()
+      expect(await block.findByText('Kiểm tra triển khai trên Betea · v1')).toHaveClass('font-semibold')
+      expect(block.getByText('Robot amr_09 chưa kiểm tra triển khai trên Betea · v1.')).toHaveClass('text-xs')
+      const current = await (await setupDialog()).findByRole('listitem', { current: 'step' })
+      // The step keeps its name for screen readers, but shows the instruction rather than a second title.
+      expect(within(current).getByText('Kiểm tra triển khai trên bản đồ được gán')).toHaveClass('sr-only')
+      expect(within(current).getByText(setupText.deployHint)).toBeVisible()
     })
   })
 

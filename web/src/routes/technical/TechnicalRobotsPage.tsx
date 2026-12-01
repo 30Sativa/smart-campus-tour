@@ -230,13 +230,17 @@ function nextStepOf(robot: PhysicalRobotOption, key: KeyStatus): NextStep {
   return null
 }
 
-/** "Cấp khóa cho MiniPC" / "Gán bản đồ cho robot" when that is the next step (1.1); null otherwise. */
-const mainLineOf = (next: NextStep) => next === 'key' || next === 'map' ? setupText.mainLine[next] : null
+/**
+ * The title of the step to do (1.1), for every step: the list's "Sẵn sàng" cell and the top of the setup dialog say it
+ * first. Null when nothing is next: a ready robot, a deactivated one, or while the key is still being checked.
+ */
+const mainLineOf = (next: NextStep, mapText: string | null): string | null =>
+  next === null ? null : next === 'deploy' ? setupText.mainLine.deploy(mapText) : setupText.mainLine[next]
 
 /** The list's "Sẵn sàng" cell: the chip, the step to do when it is the key or the map, the server's reason under it. */
 function RobotReadinessCell({ robot, mapText }: { robot: PhysicalRobotOption; mapText: string | null }) {
   const credential = useRobotCredential(robot.robotCode, !robot.deactivatedAt)
-  return <ReadinessSummary readiness={robot.readiness} mapText={mapText} mainLine={mainLineOf(nextStepOf(robot, keyStatusOf(credential)))} />
+  return <ReadinessSummary readiness={robot.readiness} mapText={mapText} mainLine={mainLineOf(nextStepOf(robot, keyStatusOf(credential)), mapText ?? robot.readiness?.mapLabel ?? null)} />
 }
 
 function RobotDetailModal({ robot, strip, refreshing, onRefresh, onAssignMap, onManageKey, onClose }: {
@@ -247,7 +251,7 @@ function RobotDetailModal({ robot, strip, refreshing, onRefresh, onAssignMap, on
   const [releasing, setReleasing] = useState(false)
   const key = keyStatusOf(credential)
   const next = nextStepOf(robot, key)
-  const mainLine = mainLineOf(next)
+  const mainLine = mainLineOf(next, robot.readiness ? mapLabelOf(robot.readiness.mapVersionId) ?? robot.readiness.mapLabel : null)
   // The top only says where the robot stands; every button that moves the setup on lives in its step below.
   return (
     <Modal open size="lg" title={robot.displayName || robot.robotCode} description={`Mã robot ${robot.robotCode}.`} onClose={onClose}
@@ -262,7 +266,7 @@ function RobotDetailModal({ robot, strip, refreshing, onRefresh, onAssignMap, on
             {robot.readiness.state !== 'READY' && robot.readiness.detail && <p className="mt-0.5 text-xs text-[#64748b]">{robot.readiness.detail}</p>}</div>}
           {isHeld(robot) && <p className="text-[13px] font-semibold text-amber-800">{setupText.held}</p>}
         </section>}
-        {!robot.deactivatedAt && <RobotSetupSteps robot={robot} keyStatus={key} credential={credential.data} next={next} refreshing={refreshing} onRefresh={onRefresh} onAssignMap={onAssignMap} onManageKey={onManageKey} />}
+        {!robot.deactivatedAt && <RobotSetupSteps robot={robot} keyStatus={key} credential={credential.data} next={next} titled={Boolean(mainLine)} refreshing={refreshing} onRefresh={onRefresh} onAssignMap={onAssignMap} onManageKey={onManageKey} />}
         <DetailGroup title="Vận hành">
           {isHeld(robot) && <RobotInspectionSection robot={robot} confirming={releasing} onConfirming={setReleasing} />}
           {!robot.deactivatedAt && <RobotDispatchSection robot={robot} />}
@@ -283,8 +287,10 @@ const connectSteps: ReadonlyArray<RobotReadinessNextStep> = ['ASSIGN_MAP', 'CONF
  * the MiniPC and its connection, then the deployment check. The open step is `nextStepOf` (the key, then the server's
  * `readiness.nextStep`); it carries the dialog's only main button. Done steps open on demand to change or check again.
  */
-function RobotSetupSteps({ robot, keyStatus, credential, next, refreshing, onRefresh, onAssignMap, onManageKey }: {
-  robot: PhysicalRobotOption; keyStatus: KeyStatus; credential?: RobotCredentialView; next: NextStep; refreshing: boolean
+function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshing, onRefresh, onAssignMap, onManageKey }: {
+  robot: PhysicalRobotOption; keyStatus: KeyStatus; credential?: RobotCredentialView; next: NextStep
+  /** The top of the dialog already titles the step to do, so the open step starts with its instruction instead. */
+  titled: boolean; refreshing: boolean
   onRefresh: () => void; onAssignMap: () => void; onManageKey: () => void
 }) {
   const maps = useAllMapVersions()
@@ -356,7 +362,7 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, refreshing, onRef
       </>,
       action: assigned && !checking && <button type="button" className={kind(4)} onClick={() => setChecking(true)}><ClipboardCheck size={13} aria-hidden="true" />{previous ? 'Kiểm tra lại' : 'Kiểm tra triển khai'}</button> },
   ]
-  return <SetupSteps title="Thiết lập robot" steps={steps} current={current} />
+  return <SetupSteps title="Thiết lập robot" steps={steps} current={current} currentTitled={titled} />
 }
 
 /** The robot's connection as the server last saw it, folded inside step 4: it explains a refusal, it is not a step. */
