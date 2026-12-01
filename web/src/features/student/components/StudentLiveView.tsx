@@ -1,4 +1,4 @@
-import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { ArrowRight, Captions, Check, Clock3, Compass, Flag, Headset, ListOrdered, MapPin, MessageSquare, Route, Vote } from 'lucide-react'
 import type { PoiDetail, StudentSession, StudentTourSnapshot } from '../student-types'
 import { getStudentStatusDisplay } from '../student-status'
@@ -9,6 +9,8 @@ import { Student2DMap } from './Student2DMap'
 import { StudentNarrationBar } from './StudentNarrationBar'
 import { useStudentStore, type StudentLiveTab } from '../student-store'
 import { useNarrationVoice } from '../use-narration-voice'
+import { StudentPanelTabs, type StudentPanelTab } from './StudentPanelTabs'
+import { studentPanel } from './student-panel'
 import '../student.css'
 import '../student-live.css'
 
@@ -40,7 +42,7 @@ interface StudentLiveViewProps {
   guideVoice?: ReactNode
 }
 
-const TABS: { key: StudentLiveTab; label: string; Icon: typeof Compass }[] = [
+const TABS: StudentPanelTab<StudentLiveTab>[] = [
   { key: 'stream', label: 'Thuyết minh', Icon: Captions },
   { key: 'map', label: 'Bản đồ 2D', Icon: Compass },
   { key: 'ai', label: 'Hỏi AI', Icon: MessageSquare },
@@ -62,30 +64,13 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
   // The live stream carries no sound, so the stop's prepared narration is voiced in this browser.
   const voice = useNarrationVoice(snapshot.narration, audioMuted)
   const baseId = useId()
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
   const statusDisplay = getStudentStatusDisplay(snapshot.step, snapshot.currentPoi?.title, snapshot.tourState)
   const pois = [...snapshot.pois].sort((a, b) => a.order - b.order)
   const nextMinutes = snapshot.nextPoi ? poiMinutes(snapshot.nextPoi) : undefined
   const at = snapshot.currentPoi ?? snapshot.nextPoi
   const stopLabel = snapshot.step === 'returning' ? 'Về đích' : at ? `Điểm ${stopPosition(at, pois)} / ${pois.length}` : 'Robot tham quan'
 
-  // The tabs run down the side panel on desktop and along the bottom on phones, so both arrow pairs move.
-  const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0
-    if (!step) return
-    event.preventDefault()
-    const index = (tabs.findIndex((t) => t.key === tab) + step + tabs.length) % tabs.length
-    setTab(tabs[index].key)
-    tabRefs.current[index]?.focus()
-  }
-
-  const panel = (key: StudentLiveTab) => ({
-    role: 'tabpanel' as const,
-    id: `${baseId}-panel-${key}`,
-    'aria-labelledby': `${baseId}-tab-${key}`,
-    hidden: tab !== key,
-    className: `st-e-body st-e-body--${key}`,
-  })
+  const panel = (key: StudentLiveTab) => studentPanel(baseId, key, tab)
 
   return (
     <div className="st-ctn st-live-view st-e st-x-live">
@@ -108,32 +93,15 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
         </div>
 
         <section className="st-e-panel" aria-label="Thông tin buổi tham quan">
-          <div className="st-e-tabs" role="tablist" aria-label="Nội dung buổi tham quan" onKeyDown={onTabKey}
-            style={{ ['--tab' as string]: Math.max(0, tabs.findIndex((t) => t.key === tab)), ['--tabs' as string]: tabs.length }}>
-            <span className="st-e-tabs__ind" aria-hidden="true" />
-            {tabs.map(({ key, label, Icon }, index) => (
-              <button
-                key={key}
-                ref={(el) => { tabRefs.current[index] = el }}
-                type="button"
-                role="tab"
-                id={`${baseId}-tab-${key}`}
-                aria-controls={`${baseId}-panel-${key}`}
-                aria-selected={tab === key}
-                tabIndex={tab === key ? 0 : -1}
-                onClick={() => setTab(key)}
-              >
-                <Icon size={19} aria-hidden="true" />
-                <span>{label}</span>
-                {key === 'talk' && talkVoteOpen && tab !== 'talk' && <span className="st-talk__vote">
-                  <Vote size={12} aria-hidden="true" /><span className="sr-only">, đang mở bầu chọn</span>
-                </span>}
-                {key === 'talk' && talkUnread > 0 && tab !== 'talk' && <span className="st-talk__dot">
-                  {talkUnread > 9 ? '9+' : talkUnread}<span className="sr-only"> tin mới</span>
-                </span>}
-              </button>
-            ))}
-          </div>
+          <StudentPanelTabs idBase={baseId} label="Nội dung buổi tham quan" selected={tab} onSelect={setTab}
+            tabs={tabs.map((t) => t.key !== 'talk' || tab === 'talk' ? t : { ...t, badge: <>
+              {talkVoteOpen && <span className="st-talk__vote">
+                <Vote size={12} aria-hidden="true" /><span className="sr-only">, đang mở bầu chọn</span>
+              </span>}
+              {talkUnread > 0 && <span className="st-talk__dot">
+                {talkUnread > 9 ? '9+' : talkUnread}<span className="sr-only"> tin mới</span>
+              </span>}
+            </> })} />
 
           <div {...panel('stream')}>
             <StudentNarrationBar
