@@ -77,6 +77,14 @@ function renderAt(path: string) {
 
 const setupDialog = async () => within(await screen.findByRole('dialog', { name: 'Robot mới' }))
 const readinessBlock = async () => within((await setupDialog()).getByRole('region', { name: 'Trạng thái sẵn sàng' }))
+/** One step of the setup list, opened ("Xem / đổi" on a done step), once the key status has loaded. */
+const setupStep = async (name: string) => {
+  const step = (await setupDialog()).getByRole('region', { name })
+  await waitFor(() => expect(screen.queryByText(setupText.keyChecking)).not.toBeInTheDocument())
+  const open = within(step).queryByRole('button', { name: 'Xem / đổi' })
+  if (open) fireEvent.click(open)
+  return within(step)
+}
 
 const summary = (overrides: Partial<TechnicalRobotSummary> = {}): TechnicalRobotSummary => ({
   id: 'robot-1', robotCode: 'amr_09', displayName: 'Robot mới', connectionStatus: 'CONNECTED', syncFresh: true, lastSeenAt: '2026-11-27T02:00:00Z', batteryPercent: 80,
@@ -143,16 +151,42 @@ describe('round 7: the Technical area for someone new', () => {
     })
   })
 
-  it('1.2 numbers the setup once: the map sections are named without numbers, and step 5 points to the section by name', async () => {
+  // 01/12: "trên có gán bản đồ rồi dưới lại gán bản đồ nữa". Each job is now one step of one list, with its content inside.
+  it('1.2 numbers the setup once: each job is one step of one list, with no group below repeating it', async () => {
     key = 'ACTIVE'
     robots = [assigned]
     renderAt('/technical/robots?robot=robot-1')
     const dialog = await setupDialog()
-    for (const name of ['Chọn bản đồ', 'Cấu hình MiniPC', 'Kiểm tra tại robot']) expect(dialog.getByRole('region', { name })).toBeInTheDocument()
-    expect(dialog.queryByRole('region', { name: /^\d\. / })).not.toBeInTheDocument()
-    const checklist = dialog.getByRole('region', { name: 'Thiết lập robot' })
-    await waitFor(() => expect(checklist).toHaveTextContent(setupText.deployHint))
-    expect(checklist).not.toHaveTextContent('bước 3')
+    const checklist = within(dialog.getByRole('region', { name: 'Thiết lập robot' }))
+    for (const name of ['Đăng ký robot', 'Khóa kết nối MiniPC', 'Gán bản đồ', 'Cấu hình MiniPC và kết nối', 'Kiểm tra triển khai trên bản đồ được gán']) expect(checklist.getByRole('region', { name })).toBeInTheDocument()
+    for (const name of ['Kết nối & khóa', 'Bản đồ', 'Chọn bản đồ', 'Cấu hình MiniPC', 'Kiểm tra tại robot', 'Kết nối', 'Khóa kết nối MiniPC · amr_09']) expect(dialog.queryByRole('region', { name })).not.toBeInTheDocument()
+    await waitFor(() => expect(checklist.getByRole('listitem', { current: 'step' })).toHaveTextContent(setupText.deployHint))
+    // The map step is done: one line, and its button only once opened.
+    expect(checklist.getByRole('region', { name: 'Gán bản đồ' })).toHaveTextContent(/Betea · v1, gán lúc /)
+    expect(dialog.queryByRole('button', { name: 'Đổi bản đồ' })).not.toBeInTheDocument()
+    expect((await setupStep('Gán bản đồ')).getByRole('button', { name: 'Đổi bản đồ' })).toBeInTheDocument()
+    expect(dialog.getAllByRole('button', { name: /bản đồ$/ }).map(button => button.textContent)).toEqual(['Đổi bản đồ'])
+  })
+
+  it('1.2b opens step 4 for an assigned robot that has not connected yet, with the values and the refresh in it', async () => {
+    key = 'ACTIVE'
+    robots = [{ ...assigned, firstAcceptedSyncAt: null, firstAcceptedMapKey: null, firstAcceptedFrameId: null, connectionStatus: 'UNCONFIRMED', lastSyncReceivedAt: null,
+      readiness: { ...assigned.readiness, state: 'NOT_SET_UP', reasonCode: 'ROBOT_CONNECTION_UNCONFIRMED', reason: 'Robot amr_09 chưa xác nhận kết nối.', nextStep: 'CONFIRM_CONNECTION', reportingOnAssignedMap: false } }]
+    renderAt('/technical/robots?robot=robot-1')
+    const dialog = await setupDialog()
+    const current = within(await dialog.findByRole('listitem', { current: 'step' }))
+    const step4 = within(current.getByRole('region', { name: 'Cấu hình MiniPC và kết nối' }))
+    expect(step4.getByText(setupText.connectHint)).toBeInTheDocument()
+    expect(step4.getByRole('button', { name: 'Sao chép MapKey' })).toBeInTheDocument()
+    expect(step4.getByRole('button', { name: 'Sao chép FrameId' })).toBeInTheDocument()
+    expect(step4.getByRole('button', { name: 'Cập nhật trạng thái' })).toBeInTheDocument()
+    expect(step4.getByText('Chi tiết kết nối')).toBeInTheDocument()
+    // Step 3 is done and closed: its summary, no button until opened.
+    const step3 = dialog.getByRole('region', { name: 'Gán bản đồ' })
+    expect(step3).toHaveTextContent(/Betea · v1, gán lúc /)
+    expect(within(step3).getByRole('button', { name: 'Xem / đổi' })).toHaveAttribute('aria-expanded', 'false')
+    expect(dialog.queryByRole('button', { name: /^(Gán bản đồ|Đổi bản đồ|Kiểm tra triển khai)$/ })).not.toBeInTheDocument()
+    expect(dialog.getByRole('region', { name: 'Kiểm tra triển khai trên bản đồ được gán' })).toHaveTextContent('Làm sau bước 4')
   })
 
   it('1.3 lists what to type on the MiniPC, copies it, and never carries the key', async () => {
@@ -161,7 +195,7 @@ describe('round 7: the Technical area for someone new', () => {
     const writeText = vi.fn(async () => {})
     Object.assign(navigator, { clipboard: { writeText } })
     renderAt('/technical/robots?robot=robot-1')
-    const block = within((await setupDialog()).getByRole('region', { name: miniPcText.title }))
+    const block = within((await setupStep('Cấu hình MiniPC và kết nối')).getByRole('region', { name: miniPcText.title }))
     const env = 'FLEET_ROBOT_CODE=amr_09\nFLEET_ROBOT_MAP_KEY=betea-v1\nFLEET_ROBOT_FRAME_ID=map\nFLEET_ROBOT_CREDENTIAL_FILE=<tệp khóa>'
     expect(block.getByText('~/.config/campustour/fleet-sync.env')).toBeInTheDocument()
     expect(block.getByText((_, element) => element?.tagName === 'PRE' && element.textContent === env)).toBeInTheDocument()
@@ -175,7 +209,7 @@ describe('round 7: the Technical area for someone new', () => {
 
   it('1.4 names the key dialog for the MiniPC and says which file the key goes into', async () => {
     renderAt('/technical/robots?robot=robot-1')
-    fireEvent.click((await setupDialog()).getByRole('button', { name: /Quản lý khóa/ }))
+    fireEvent.click(await (await setupDialog()).findByRole('button', { name: 'Cấp khóa' }))
     const dialog = within(await screen.findByRole('dialog', { name: credentialText.title('amr_09') }))
     fireEvent.click(await dialog.findByRole('button', { name: 'Cấp khóa' }))
     expect(await dialog.findByText('Lưu khóa vào tệp mà FLEET_ROBOT_CREDENTIAL_FILE trỏ tới, quyền 0600 (chmod 600). Đóng mục này sẽ xóa bí mật khỏi giao diện.')).toBeInTheDocument()
@@ -185,11 +219,12 @@ describe('round 7: the Technical area for someone new', () => {
     key = 'loading'
     renderAt('/technical/robots?robot=robot-1')
     const block = await readinessBlock()
-    const checklist = within(block.getByRole('region', { name: 'Thiết lập robot' }))
+    const dialog = await setupDialog()
+    const checklist = within(dialog.getByRole('region', { name: 'Thiết lập robot' }))
     expect(checklist.getByText(setupText.keyChecking)).toBeInTheDocument()
-    expect(checklist.getByText('Cấp khóa kết nối MiniPC')).toHaveTextContent('đang kiểm tra')
-    expect(block.queryByRole('button', { name: /Cấp khóa/ })).not.toBeInTheDocument()
-    expect(block.queryByRole('button', { name: /Gán bản đồ/ })).not.toBeInTheDocument()
+    expect(checklist.getByText('Khóa kết nối MiniPC')).toHaveTextContent('đang kiểm tra')
+    expect(dialog.queryByRole('button', { name: /Cấp khóa/ })).not.toBeInTheDocument()
+    expect(dialog.queryByRole('button', { name: /Gán bản đồ/ })).not.toBeInTheDocument()
     expect(checklist.queryByText(/bước tiếp theo/)).not.toBeInTheDocument()
     expect(block.queryByText(setupText.mainLine.key)).not.toBeInTheDocument()
   })
@@ -382,7 +417,7 @@ describe('round 7: the Technical area for someone new', () => {
       key = 'ACTIVE'
       robots = [assigned]
       renderAt('/technical/robots?robot=robot-1')
-      const block = within((await setupDialog()).getByRole('region', { name: miniPcText.title }))
+      const block = within((await setupStep('Cấu hình MiniPC và kết nối')).getByRole('region', { name: miniPcText.title }))
       fireEvent.click(await block.findByRole('button', { name: miniPcText.downloadMap('betea-v1.zip') }))
       await waitFor(() => expect(created).toEqual(['betea-v1.zip']))
       expect(getMapPackage).toHaveBeenCalledWith('map-betea')
