@@ -16,7 +16,7 @@ typedef struct
 	HeadAxisPins pins;
 	volatile int32_t pos;            /* so buoc da phat, co dau */
 	volatile uint32_t elec;          /* tong xung co dau tu luc Init, KHONG bao gio dat lai:
-	                                  * elec % HEAD_PHASE_PERIOD = pha bo dem buoc cua DRV8825 */
+	                                  * elec % phase_period = pha bo dem buoc cua DRV8825 */
 	volatile int32_t target;
 	volatile float vel;              /* buoc/s, co dau; chi ISR ghi tru Off/Halt */
 	volatile uint32_t phase_acc;
@@ -31,6 +31,8 @@ typedef struct
 	float home_sps;                  /* tim vat can */
 	float accel_sps2;
 	float steps_per_cdeg;
+	int32_t micro;                   /* xung / buoc du (HEAD_*_MICROSTEP) */
+	uint32_t phase_period;           /* 4 buoc du = chu ky pha dien cua DRV8825 */
 	int32_t limit_cdeg;
 	int32_t limit_steps;
 	int32_t home_seek_steps;         /* co dau: chieu toi vat can */
@@ -47,8 +49,6 @@ static uint8_t s_jog_axes = 0U;          /* bit i = truc i dang JOG (chi main lo
 static uint32_t s_jog_last_ms = 0U;
 static uint8_t s_profile_div = 0U;
 
-/* Chu ky pha dien cua DRV8825: 4 buoc du = 4 * HEAD_MICROSTEP xung. */
-#define HEAD_PHASE_PERIOD ((uint32_t)(4.0f * HEAD_MICROSTEP + 0.5f))
 
 #define HOME_PHASE_NONE   0U     /* xong / khong homing */
 #define HOME_PHASE_SEEK   1U     /* quay toi vat can */
@@ -83,11 +83,11 @@ static float HeadCore_ClampSps(float sps)
 }
 
 static void HeadCore_InitAxis(HeadAxis *a, const HeadAxisPins *pins,
-                              float gear_ratio, int32_t limit_cdeg,
+                              float microstep, float gear_ratio, int32_t limit_cdeg,
                               int32_t home_dir, int32_t home_offset_cdeg,
                               int32_t home_seek_cdeg)
 {
-	float steps_per_deg = (HEAD_MOTOR_STEPS_PER_REV * HEAD_MICROSTEP * gear_ratio) / 360.0f;
+	float steps_per_deg = (HEAD_MOTOR_STEPS_PER_REV * microstep * gear_ratio) / 360.0f;
 	float max_sps = HeadCore_ClampSps(HEAD_MAX_SPEED_DPS * steps_per_deg);
 	int32_t sign = (home_dir < 0) ? -1 : 1;
 
@@ -108,6 +108,8 @@ static void HeadCore_InitAxis(HeadAxis *a, const HeadAxisPins *pins,
 	a->speed_cap = max_sps;
 	a->accel_sps2 = HEAD_ACCEL_DPS2 * steps_per_deg;
 	a->steps_per_cdeg = steps_per_deg / 100.0f;
+	a->micro = (int32_t)(microstep + 0.5f);
+	a->phase_period = (uint32_t)(4.0f * microstep + 0.5f);
 	a->limit_cdeg = limit_cdeg;
 	a->limit_steps = (int32_t)lroundf((float)limit_cdeg * a->steps_per_cdeg);
 	a->home_seek_steps = sign * (int32_t)lroundf((float)home_seek_cdeg * a->steps_per_cdeg);
@@ -121,9 +123,9 @@ static void HeadCore_InitAxis(HeadAxis *a, const HeadAxisPins *pins,
 
 void HeadCore_Init(const HeadAxisPins *pan, const HeadAxisPins *tilt)
 {
-	HeadCore_InitAxis(&axes[HEAD_AXIS_PAN], pan, HEAD_PAN_GEAR_RATIO, HEAD_PAN_LIMIT_CDEG,
+	HeadCore_InitAxis(&axes[HEAD_AXIS_PAN], pan, HEAD_PAN_MICROSTEP, HEAD_PAN_GEAR_RATIO, HEAD_PAN_LIMIT_CDEG,
 	                  HEAD_PAN_HOME_DIR, HEAD_PAN_HOME_OFFSET_CDEG, HEAD_PAN_HOME_SEEK_CDEG);
-	HeadCore_InitAxis(&axes[HEAD_AXIS_TILT], tilt, HEAD_TILT_GEAR_RATIO, HEAD_TILT_LIMIT_CDEG,
+	HeadCore_InitAxis(&axes[HEAD_AXIS_TILT], tilt, HEAD_TILT_MICROSTEP, HEAD_TILT_GEAR_RATIO, HEAD_TILT_LIMIT_CDEG,
 	                  HEAD_TILT_HOME_DIR, HEAD_TILT_HOME_OFFSET_CDEG, HEAD_TILT_HOME_SEEK_CDEG);
 	s_profile_div = 0U;
 	s_homing = 0U;
@@ -203,7 +205,6 @@ static void HeadCore_HaltAxisLocked(HeadAxis *a)
 
 HeadResult HeadCore_Step(int32_t pan_full_steps, int32_t tilt_full_steps)
 {
-	const int32_t micro = (int32_t)HEAD_MICROSTEP;
 	int32_t delta[HEAD_AXIS_COUNT];
 
 	if (s_homing != 0U)
@@ -238,7 +239,7 @@ HeadResult HeadCore_Step(int32_t pan_full_steps, int32_t tilt_full_steps)
 		}
 		a->speed_cap = a->jog_sps;
 		/* Cong don vao DICH (khong phai vi tri): nhan nhanh 5 lan = 5 buoc. */
-		a->target = HeadCore_ClampToLimit(a, (int64_t)a->target + ((int64_t)delta[i] * micro));
+		a->target = HeadCore_ClampToLimit(a, (int64_t)a->target + ((int64_t)delta[i] * a->micro));
 	}
 	__enable_irq();
 	return HEAD_OK;
@@ -320,8 +321,8 @@ HeadResult HeadCore_Zero(void)
 	return HEAD_OK;
 }
 
-/* Quang seek (co dau) keo dai them 0..HEAD_PHASE_PERIOD-1 xung theo chieu
- * seek de xung cuoi roi vao pha elec % HEAD_PHASE_PERIOD == 0.
+/* Quang seek (co dau) keo dai them 0..phase_period-1 xung theo chieu
+ * seek de xung cuoi roi vao pha elec % phase_period == 0.
  *
  * Ly do: motor buoc ep vao vat can se truot, va khi dung han roto nam o vi
  * tri can bang cua pha dien cuoi cung gan vat can nhat (cach vat can < 2 buoc
@@ -333,7 +334,7 @@ static int32_t HeadCore_AlignedSeekLocked(const HeadAxis *a)
 {
 	int32_t seek = a->home_seek_steps;
 #if HEAD_HOME_PHASE_ALIGN
-	const uint32_t period = HEAD_PHASE_PERIOD;
+	const uint32_t period = a->phase_period;
 	uint32_t r = (a->elec + (uint32_t)seek) % period;   /* period la luy thua 2: dung ca khi tran */
 	if (r != 0U)
 	{
