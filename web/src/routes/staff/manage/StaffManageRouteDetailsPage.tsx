@@ -8,6 +8,7 @@ import { RERUN_NEEDED, RESULT_KEPT, expectedDurationText, failedCheckNames, hist
 import { RouteFailBanner } from '../../../features/administration/routes/RouteFailBanner'
 import { campusShortDate, campusShortStamp } from '../../../features/administration/tours/tour-calendar'
 import { ScheduleFitBadge } from '../../../features/administration/routes/ScheduleFitBadge'
+import { ViewerVoteBadge } from '../../../features/administration/routes/ViewerVoteBadge'
 import { ShiftLengthWarning } from '../../../features/administration/routes/ShiftLengthWarning'
 import { formatMinutesSeconds } from '../../../components/ui/date-time'
 import { versionedRoutesApi, type VersionedRoute } from '../../../features/administration/routes/versioned-api'
@@ -132,7 +133,8 @@ export default function StaffManageRouteDetailsPage() {
     </div>
     <section className={`${panelClass} p-4`} aria-label="Tổng quan tuyến">
       <dl className="grid gap-3 sm:grid-cols-4">
-        <div className="min-w-0 sm:col-span-4"><dt className="text-xs text-[#64748b]">Mô tả</dt><dd className="mt-0.5 break-words">{value.description ?? 'Chưa có mô tả.'}</dd></div>
+        <div className="min-w-0 sm:col-span-3"><dt className="text-xs text-[#64748b]">Mô tả</dt><dd className="mt-0.5 break-words">{value.description ?? 'Chưa có mô tả.'}</dd></div>
+        <div><dt className="text-xs text-[#64748b]">Học sinh bình chọn đổi hướng</dt><dd className="mt-1"><ViewerVoteBadge route={value} showFixed /></dd></div>
         <div><dt className="text-xs text-[#64748b]">Trạng thái</dt><dd className="mt-1 flex flex-wrap gap-1"><span className={`inline-flex rounded-full border px-2 py-px text-[11px] font-bold whitespace-nowrap ${status.chip}`}>{status.label}</span><ScheduleFitBadge route={value} />{isCurrentRevision && <RetiredPoiBadge route={value} />}</dd></div>
         <div className="min-w-0"><dt className="text-xs text-[#64748b]">Bản đồ</dt><dd className="mt-0.5 break-words">{area ?? (maps.isPending ? 'Đang tải…' : '-')}</dd></div>
         <div><dt className="text-xs text-[#64748b]">Số điểm dừng</dt><dd className="mt-0.5">{value.stops.length}</dd></div>

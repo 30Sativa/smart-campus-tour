@@ -698,6 +698,28 @@ describe('Staff versioned Route workflow', () => {
       expect(screen.getByText(/Chạy thử chưa đi đủ các chặng nên chưa tạo được Tour/)).toBeInTheDocument()
       expect(screen.queryByRole('link', { name: 'Tạo Tour' })).not.toBeInTheDocument()
     })
+
+    it('says in the overview and on the catalog card that students vote for the next stop', async () => {
+      currentRoute = { ...route, viewerChoosesNextStop: true } as typeof route
+      const view = renderAt('/staff/manage/routes/route-1')
+      const overview = await screen.findByRole('region', { name: 'Tổng quan tuyến' })
+      expect(within(overview).getByText('Học sinh bình chọn đổi hướng')).toBeInTheDocument()
+      expect(within(overview).getByText('Cho phép bình chọn')).toBeInTheDocument()
+      view.unmount()
+      renderAt('/staff/manage/routes')
+      const card = (await screen.findByRole('link', { name: 'Library tour' })).closest('article')!
+      expect(within(card).getByText('Học sinh bình chọn đổi hướng')).toBeInTheDocument()
+    })
+
+    it('says a fixed route does not take votes, and leaves its catalog card without the vote badge', async () => {
+      const view = renderAt('/staff/manage/routes/route-1')
+      const overview = await screen.findByRole('region', { name: 'Tổng quan tuyến' })
+      expect(within(overview).getByText('Không, đi theo thứ tự cố định')).toBeInTheDocument()
+      view.unmount()
+      renderAt('/staff/manage/routes')
+      const card = (await screen.findByRole('link', { name: 'Library tour' })).closest('article')!
+      expect(within(card).queryByText('Học sinh bình chọn đổi hướng')).not.toBeInTheDocument()
+    })
   })
 
   it('warns before saving that the Tours scheduled on the route keep the current revision (ADR-0034)', async () => {
