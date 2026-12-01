@@ -15,14 +15,11 @@
   <a href="#product-showcase">Showcase</a> ·
   <a href="#system-architecture">Architecture</a> ·
   <a href="#meet-our-team">Team</a> ·
-  <a href="#getting-started">Getting started</a> ·
   <a href="#documentation">Documentation</a>
 </p>
 
-<a href="web/public/videos/robot-intro.mp4">
-  <img src="web/public/videos/robot-intro.jpg" width="960" alt="CAD visualization of the CampusTour robot with its rotating camera head and Quest headset">
-</a>
-<p><sub>Robot design visualization · <a href="web/public/videos/robot-intro.mp4">Watch the 18-second CAD animation</a><br>This is a rendered model, not footage of a physical tour.</sub></p>
+<img src=".github/readme/campustour-hero.png" width="960" alt="CampusTour robot with its Quest camera head in an AI-generated sunlit campus atrium, based on the original CAD design">
+<p><sub>AI-assisted concept illustration · <a href="web/public/videos/robot-intro.mp4">Original 18-second CAD animation</a></sub></p>
 
 </div>
 
@@ -161,42 +158,6 @@ Explore the [system architecture](docs/architecture.md), [component/deployment d
 <p><strong>Lâm Hữu Khánh Phương</strong><br>Lecturer · FPT University</p>
 
 </div>
-
-## Getting started
-
-### Explore the web interface
-
-Use Node.js compatible with the pinned frontend dependencies (currently Node **22.22.2+ in the 22.x line**, **24.15.0+ in the 24.x line**, or **26+**). From the repository root:
-
-```bash
-cd web
-npm ci
-npm run dev
-```
-
-Open [localhost:5173](http://localhost:5173) for the public site. For backend-connected screens, copy the shared environment declarations to a local override and set `VITE_API_BASE_URL` to your local API's HTTPS origin; follow the [web setup guide](web/README.md). Accounts must be provisioned; this is not public self-registration. Labelled demonstration screens use sample data and do not operate a physical robot.
-
-### Choose your integration path
-
-| Start here | Guide |
-|---|---|
-| Backend, database and local services | [Backend development guide](backend/AGENTS.md) · [Database schema and upgrade history](backend/database/README.md) |
-| Private Q&A service | [Assistant setup](ai-assistant/AGENTS.md) · [Local viewer Q&A fixture](backend/docs/student-ai-local.md) — fixture data, not a physical tour |
-| Robot simulation or hardware preparation | [Robot setup](robot/README.md) · [Operating workflows](robot/docs/workflows.md) · [Testing and evidence](robot/docs/README.md) |
-| Fleet emulator research foundation | [Research status and boundaries](digital-twin/README.md) |
-
-There is no single command that starts every deploy unit. Configure credentials locally using each unit's guide; never place service keys in frontend variables. Robot motion requires the hardware runbooks and safety gates.
-
-### Verify a checkout
-
-From the repository root, in a Bash-capable shell with the relevant runtimes and dependencies installed:
-
-```bash
-bash scripts/verify                  # all five deploy units
-bash scripts/verify web              # one deploy unit
-```
-
-Checks are owned by each deploy unit. SQL integration tests require an explicitly configured disposable database; ROS builds require a sourced Humble environment. Skipped tiers are not verification, and physical behavior requires separate evidence. See [verification guidance](scripts/AGENTS.md).
 
 ## Documentation
 
