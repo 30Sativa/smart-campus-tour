@@ -9,11 +9,16 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from urllib.parse import urlsplit
 
 ROBOT_COMMAND_ANSWER = (
     "Mình không điều khiển được robot. Việc di chuyển, dừng hay đổi hướng robot do nhân viên vận hành "
     "(Staff) phụ trách. Nếu đoàn muốn đi nhánh tham quan khác, đại diện đoàn có thể gửi đề nghị để Staff duyệt."
 )
+# The school's official site. Content files keep their source URLs in reviewer-only
+# comments that the model never sees, so a link the model writes for this host may
+# have an invented path: it is replaced by the bare host instead of being removed.
+OFFICIAL_HOSTS = ("daihoc.fpt.edu.vn",)
 NO_CONTENT_ANSWER = (
     "Mình chưa có thông tin để trả lời câu này. Bạn có thể hỏi về chuyến tham quan, robot hoặc điểm "
     "tham quan đang xem nhé."
@@ -65,11 +70,15 @@ def is_robot_command(question: str) -> bool:
 
 
 def sanitize_answer(answer: str, allowed_text: str, max_chars: int) -> str:
-    """Remove links that are not in the supplied content and cap the length."""
+    """Keep links from the supplied content, shorten official-site links to the host,
+    remove every other link, and cap the length."""
 
     def keep_known(match: re.Match[str]) -> str:
         url = match.group(0).rstrip(".,;:")
-        return match.group(0) if url in allowed_text else ""
+        if url in allowed_text:
+            return match.group(0)
+        host = _official_host(url)
+        return host + match.group(0)[len(url):] if host else ""
 
     text = normalize_text(_URL.sub(keep_known, answer))
     if len(text) <= max_chars:
@@ -80,3 +89,12 @@ def sanitize_answer(answer: str, allowed_text: str, max_chars: int) -> str:
         return head[: ends[-1]].strip()
     cut = head.rsplit(" ", 1)[0] if " " in head else head
     return cut.rstrip(" ,;:") + "…"
+
+
+def _official_host(url: str) -> str:
+    try:
+        host = urlsplit(url if "://" in url else "http://" + url).hostname or ""
+    except ValueError:
+        return ""
+    host = host.removeprefix("www.")
+    return host if host in OFFICIAL_HOSTS else ""
