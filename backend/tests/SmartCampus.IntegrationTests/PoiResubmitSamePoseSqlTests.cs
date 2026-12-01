@@ -99,7 +99,7 @@ public sealed partial class PoiImportSqlTests
     {
         await using var h = await Harness.Create();
         var created = await h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(),
-            new(h.MapId, "Phòng lab", "Giới thiệu", null, 2.5m, 2.5m, 0m, "FRONT"))));
+            new(h.MapId, "Phòng lab", "Giới thiệu", null, 2.5m, 2.5m, 0m, "FRONT"), PoiTestNarration.Draft)));
         var draft = await Assert.ThrowsAsync<ConflictException>(() => h.Send(new ResubmitPoiSamePoseCommand(h.StaffId, created.Id,
             new(Guid.NewGuid(), created.CurrentRevision, created.RowVersion))));
         Assert.Equal("POI_NOT_SUBMITTED", draft.Code);
@@ -141,7 +141,7 @@ public sealed partial class PoiImportSqlTests
     {
         var x = name.Length % 2 == 0 ? 1.5m : 2.5m;
         var created = await h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(),
-            new(h.MapId, name, "Giới thiệu", null, x, 3.5m, 0m, "FRONT"))));
+            new(h.MapId, name, "Giới thiệu", null, x, 3.5m, 0m, "FRONT"), PoiTestNarration.Draft)));
         var submitted = await h.Send(new SubmitPoiProposalCommand(h.StaffId, created.Id, new(Guid.NewGuid(), 1, created.RowVersion)));
         await h.Send(new RecordPoiVerificationCommand(h.TechnicalId, created.Id, 1, new(Guid.NewGuid(), 1, submitted.RowVersion, Robot,
             "FAIL", true, true, false, true, FailReason, "Kiểm tra tại chỗ.")));

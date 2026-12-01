@@ -723,7 +723,10 @@ consume proposal IDs as legacy POI IDs.
 The additive v1.2 schema and new `/api/technical/map-versions` and
 `/api/staff/poi-proposals` contracts implement map package versioning, manual
 deployment evidence, Staff proposals/revisions/submission, and TechnicalStaff
-per-revision checks. The complete endpoint/request/role/error/audit contract is
+per-revision checks. Since ADR-0079, `POST /api/staff/poi-proposals` takes
+`narration: { narrationText, fallbackVideoUrl? }` beside `draft` and saves the
+POI with narration draft 1 in one transaction; without it the answer is 400
+`POI_NARRATION_REQUIRED`. The complete endpoint/request/role/error/audit contract is
 in [`backend/docs/map-poi-versioning.md`](../backend/docs/map-poi-versioning.md).
 The new endpoints do not grant Admin access. Existing legacy POI rows are not
 migrated or deleted; only their old HTTP catalog interface has been retired.
@@ -928,6 +931,9 @@ not discarded:
   `NARRATION_SELF_APPROVAL_FORBIDDEN`) and moves the previously approved version
   to `SUPERSEDED` in the same transaction. A version that is not `DRAFT` is 409
   `NARRATION_NOT_DRAFT`; a discarded POI is 409 `POI_PROPOSAL_DISCARDED`.
+  ADR-0079: discarding the draft of a POI that has no `APPROVED` version is 409
+  `NARRATION_LAST_VERSION` ("POI cần có thuyết minh. Sửa bản nháp này thay vì
+  bỏ."); the draft is edited instead.
 - All three writes return the affected version, take the POI proposal row lock
   and do not change the proposal's `rowVersion`. A repeated `requestId` with the
   same content returns that version's current view; other content is 409
