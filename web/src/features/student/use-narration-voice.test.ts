@@ -59,6 +59,13 @@ describe('pickVietnameseVoice', () => {
     ] as unknown as SpeechSynthesisVoice[]
     expect(pickVietnameseVoice(voices)?.name).toContain('HoaiMy')
   })
+  it('picks HoaiMy even when another Natural voice is listed first', () => {
+    const voices = [
+      { lang: 'vi-VN', localService: false, name: 'Microsoft NamMinh Online (Natural) - Vietnamese (Vietnam)' },
+      { lang: 'vi-VN', localService: false, name: 'Microsoft HoaiMy Online (Natural) - Vietnamese (Vietnam)' },
+    ] as unknown as SpeechSynthesisVoice[]
+    expect(pickVietnameseVoice(voices)?.name).toContain('HoaiMy')
+  })
 })
 
 describe('captionAt', () => {

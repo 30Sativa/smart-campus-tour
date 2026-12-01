@@ -69,13 +69,17 @@ export function splitForSpeech(text: string, max = MAX_CHUNK): string[] {
   return chunks
 }
 
+/** The one narration voice every viewer should hear: Edge's neural "Microsoft HoaiMy Online (Natural)". */
+export const NARRATION_VOICE_NAME = 'HoaiMy'
+
 /**
- * A Vietnamese voice: a neural "Natural" one first (Edge's HoaiMy / NamMinh read far less robotically), then the
- * installed (offline) one, then any.
+ * A Vietnamese voice: HoaiMy whenever the browser offers it, so every viewer hears the same guide rather than
+ * whichever Natural voice happens to be listed first; then another Natural voice, the installed (offline) one, any.
  */
 export function pickVietnameseVoice(voices: readonly SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
   const vi = voices.filter((v) => v.lang?.toLowerCase().replace('_', '-').startsWith('vi'))
-  return vi.find((v) => /natural/i.test(v.name ?? '')) ?? vi.find((v) => v.localService) ?? vi[0]
+  const named = (pattern: RegExp) => vi.find((v) => pattern.test(v.name ?? ''))
+  return named(new RegExp(NARRATION_VOICE_NAME, 'i')) ?? named(/natural/i) ?? vi.find((v) => v.localService) ?? vi[0]
 }
 
 function speechApi(): SpeechSynthesis | undefined {
