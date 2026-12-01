@@ -30,6 +30,9 @@ let requests: Array<{ url: URL; init?: RequestInit }> = []
 let mapItem: object = eligibleMap
 let restoreLayout: () => void
 
+/** ADR-0079: a new POI is saved with its narration, written in the inspector's "Thuyết minh" tab. */
+const writeNarration = (text = 'Đây là thư viện.') => fireEvent.change(screen.getByLabelText('Lời thuyết minh'), { target: { value: text } })
+
 function renderAt(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><Routes>
@@ -77,6 +80,7 @@ describe('Staff versioned POI workflow', () => {
     fireEvent.pointerDown(svg, pointerAt(svg, 1.5, 0.5))
     fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: 'Library entry' } })
     fireEvent.change(screen.getByLabelText('Mục đích'), { target: { value: 'Entrance' } })
+    writeNarration('  Đây là lối vào thư viện.  ')
     fireEvent.click(screen.getByRole('button', { name: 'Lưu và gửi kiểm chứng' }))
     await waitFor(() => expect(requests.some(r => r.url.pathname === '/api/staff/poi-proposals/proposal-1/submit')).toBe(true))
     const create = requests.find(r => r.url.pathname === '/api/staff/poi-proposals' && r.init?.method === 'POST')!
@@ -84,6 +88,8 @@ describe('Staff versioned POI workflow', () => {
     expect(body.draft).toMatchObject({ mapVersionId: 'map-v1', x: 10.25, y: 20.75, yaw: 0, name: 'Library entry' })
     expect(body.draft).not.toHaveProperty('narrationText')
     expect(body.draft).not.toHaveProperty('fallbackVideoUrl')
+    // ADR-0079: the narration goes beside the draft, trimmed, and becomes the POI's narration draft 1.
+    expect(body.narration).toEqual({ narrationText: 'Đây là lối vào thư viện.' })
     expect(body.requestId).toBeTruthy()
     const submit = requests.find(r => r.url.pathname.endsWith('/submit'))!
     expect(JSON.parse(String(submit.init?.body))).toMatchObject({ expectedRevisionNumber: 1, expectedRowVersion: proposal.rowVersion })
@@ -114,6 +120,7 @@ describe('Staff versioned POI workflow', () => {
     fireEvent.change(screen.getByLabelText('Hướng (độ)'), { target: { value: '93' } })
     fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: 'Library entry' } })
     fireEvent.change(screen.getByLabelText('Mục đích'), { target: { value: 'Entrance' } })
+    writeNarration()
     fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm' }))
     await waitFor(() => expect(requests.some(r => r.url.pathname === '/api/staff/poi-proposals' && r.init?.method === 'POST')).toBe(true))
     const create = requests.find(r => r.url.pathname === '/api/staff/poi-proposals' && r.init?.method === 'POST')!
@@ -181,6 +188,7 @@ describe('Staff versioned POI workflow', () => {
     fireEvent.pointerDown(svg, pointerAt(svg, 1.5, 0.5))
     fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: 'Library entry' } })
     fireEvent.change(screen.getByLabelText('Mục đích'), { target: { value: 'Entrance' } })
+    writeNarration()
     fireEvent.click(screen.getByRole('button', { name: 'Lưu và gửi kiểm chứng' }))
 
     expect(await screen.findByText('Điểm quá sát vật cản (cần trống bán kính 0,30 m).', { selector: '[role="alert"]' })).toBeInTheDocument()
@@ -270,6 +278,7 @@ describe('Staff versioned POI workflow', () => {
 
     expect(await screen.findByText(noReadyRobot)).toBeInTheDocument()
     expect(picker.selectedOptions[0].disabled).toBe(false)
+    writeNarration()
     expect(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm' })).toBeEnabled()
   })
 
@@ -370,12 +379,99 @@ describe('Staff versioned POI workflow', () => {
     fireEvent.change(screen.getByLabelText('X (m)'), { target: { value: '10.25' } })
     fireEvent.change(screen.getByLabelText('Y (m)'), { target: { value: '20.75' } })
     fireEvent.change(screen.getByLabelText('Hướng (độ)'), { target: { value: '0' } })
+    writeNarration('Thuyết minh giữ lại.')
     fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm' }))
     await waitFor(() => expect(requests.some(request => request.url.pathname === '/api/staff/poi-proposals' && request.init?.method === 'POST')).toBe(true))
     expect(screen.getAllByRole('alert').at(-1)).toHaveTextContent('Map vừa mất điều kiện kỹ thuật.')
+    expect(screen.getByLabelText('Lời thuyết minh')).toHaveValue('Thuyết minh giữ lại.')
     expect(screen.getByLabelText('Tên POI')).toHaveValue('Draft to keep')
     expect(screen.getByLabelText('Mục đích')).toHaveValue('Entrance')
     expect(screen.getByLabelText('X (m)')).toHaveValue(10.25)
+  })
+
+  describe('ADR-0079: a new POI is written with its narration', () => {
+    const placeAndName = async () => {
+      renderAt('/staff/manage/pois/new')
+      fireEvent.change(await screen.findByLabelText('Bản đồ'), { target: { value: 'map-v1' } })
+      await screen.findByRole('group', { name: 'Bản đồ occupancy ROS' })
+      fireEvent.change(screen.getByLabelText('X (m)'), { target: { value: '10.25' } })
+      fireEvent.change(screen.getByLabelText('Y (m)'), { target: { value: '20.75' } })
+      fireEvent.change(screen.getByLabelText('Hướng (độ)'), { target: { value: '0' } })
+      fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: 'Library entry' } })
+      fireEvent.change(screen.getByLabelText('Mục đích'), { target: { value: 'Entrance' } })
+    }
+
+    it('has three inspector tabs, the narration one between information and camera', async () => {
+      renderAt('/staff/manage/pois/new')
+      const tabs = within(await screen.findByRole('tablist', { name: 'Bảng chỉnh sửa POI' })).getAllByRole('tab')
+      expect(tabs.map(tab => tab.textContent)).toEqual(['Thông tin điểm', 'Thuyết minh', 'Camera'])
+      expect(screen.queryByText(/Thêm thuyết minh sau khi tạo POI/)).not.toBeInTheDocument()
+      fireEvent.click(tabs[1])
+      const narration = within(screen.getByRole('region', { name: 'Thuyết minh' }))
+      expect(narration.getByLabelText('Lời thuyết minh')).toBeVisible()
+      expect(narration.getByText('0/4000')).toBeInTheDocument()
+      expect(narration.getByText('Lưu thành bản nháp. Cần một Staff khác duyệt thì POI mới dùng được trong tuyến.')).toBeInTheDocument()
+      fireEvent.change(narration.getByLabelText('Lời thuyết minh'), { target: { value: 'a'.repeat(301) } })
+      expect(narration.getByText('301/4000')).toBeInTheDocument()
+      // ADR-0076: the same length estimate as the narration panel.
+      expect(narration.getByText(/Thời lượng ước lượng khoảng 31 giây/)).toBeInTheDocument()
+    })
+
+    it('blocks both saves until the narration is written, and "thuyết minh" in the missing list opens its tab', async () => {
+      await placeAndName()
+      expect(screen.getByText(/Còn thiếu:/)).toHaveTextContent('Còn thiếu: thuyết minh.')
+      expect(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Lưu và gửi kiểm chứng' })).toBeDisabled()
+      expect(screen.getByText('Nội dung chưa đủ')).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'thuyết minh' }))
+      expect(screen.getByRole('tab', { name: 'Thuyết minh' })).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByLabelText('Lời thuyết minh')).toBeVisible()
+
+      writeNarration('   ')
+      expect(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm' })).toBeDisabled()
+      writeNarration()
+      expect(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Lưu và gửi kiểm chứng' })).toBeEnabled()
+      expect(screen.getByText('Nội dung đủ')).toBeInTheDocument()
+      expect(requests.some(r => r.url.pathname === '/api/staff/poi-proposals' && r.init?.method === 'POST')).toBe(false)
+    })
+
+    it('says after saving that draft 1 waits for another Staff', async () => {
+      useToastStore.setState({ toasts: [] })
+      await placeAndName()
+      writeNarration()
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm' }))
+      await waitFor(() => expect(useToastStore.getState().toasts).toContainEqual(expect.objectContaining({
+        title: 'Đã tạo POI “Library entry”', detail: expect.stringContaining('Thuyết minh bản 1 đang chờ một Staff khác duyệt.') })))
+    })
+
+    it('shows POI_NARRATION_REQUIRED under the narration box', async () => {
+      const base = vi.mocked(fetch).getMockImplementation()!
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        const url = new NativeURL(String(input), 'http://localhost')
+        if (url.pathname === '/api/staff/poi-proposals' && init?.method === 'POST') {
+          requests.push({ url, init })
+          return new Response(JSON.stringify({ success: false, message: 'Cần viết thuyết minh để tạo POI.', data: null, errors: { code: 'POI_NARRATION_REQUIRED' } }), { status: 400, headers: { 'Content-Type': 'application/json' } })
+        }
+        return base(input, init)
+      })
+      await placeAndName()
+      writeNarration()
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm' }))
+      // The refusal opens the narration tab, so its region becomes visible.
+      const narration = within(await screen.findByRole('region', { name: 'Thuyết minh' }))
+      expect(await narration.findByRole('alert')).toHaveTextContent('Cần viết thuyết minh để tạo POI.')
+      expect(screen.getByRole('tab', { name: 'Thuyết minh' })).toHaveAttribute('aria-selected', 'true')
+    })
+
+    it('keeps the edit page as it was: two inspector tabs and the narration in the page tab', async () => {
+      renderAt('/staff/manage/pois/proposal-1')
+      const tabs = within(await screen.findByRole('tablist', { name: 'Bảng chỉnh sửa POI' })).getAllByRole('tab')
+      expect(tabs.map(tab => tab.textContent)).toEqual(['Thông tin điểm', 'Camera'])
+      expect(screen.queryByLabelText('Lời thuyết minh')).not.toBeInTheDocument()
+      expect(screen.getByRole('tab', { name: 'Thuyết minh' })).toBeInTheDocument()
+    })
   })
 
   describe('saving only what changed', () => {

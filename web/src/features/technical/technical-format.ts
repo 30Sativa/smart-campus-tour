@@ -200,6 +200,8 @@ const narrationConflicts: Record<string, string> = {
   POI_PROPOSAL_DISCARDED: 'POI này đã bị xoá khỏi danh sách nên không sửa được thuyết minh.',
   POI_RETIRED: 'POI này đã ngưng dùng nên không sửa được thuyết minh. Dùng lại POI trước.',
   IDEMPOTENCY_CONFLICT: 'Yêu cầu này đã được gửi với nội dung khác. Tải lại trang rồi thử lại.',
+  // ADR-0079: the only narration of a POI with none approved.
+  NARRATION_LAST_VERSION: 'POI cần có thuyết minh. Sửa bản nháp này thay vì bỏ.',
 }
 
 /** Vietnamese text for a refused narration write, and whether the page should reload its data. */
