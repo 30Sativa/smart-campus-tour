@@ -1,4 +1,4 @@
-import { CalendarDays, Camera, ChevronDown, CircleCheck, Info, LifeBuoy, MessagesSquare, OctagonAlert, RefreshCw, TriangleAlert, UserRound, Vote, WifiOff } from 'lucide-react'
+import { CalendarDays, Camera, ChevronDown, CircleCheck, Info, LifeBuoy, MapIcon, MessagesSquare, OctagonAlert, RefreshCw, TriangleAlert, UserRound, Vote, WifiOff } from 'lucide-react'
 import { Link, Navigate, useParams } from 'react-router'
 import { LoadingPanel, PageHeader, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -12,6 +12,7 @@ import { useFleetConnection, useFleetRobot } from '../../features/staff/operatio
 import { isTourStale, useDayTours, useOperationTour, useRunningTours, useUpcomingTours } from '../../features/staff/operations/hooks'
 import { HeadControlPanel } from '../../features/staff/operations/live/HeadControlPanel'
 import { LiveCamera } from '../../features/staff/operations/live/LiveCamera'
+import { mapAlert } from '../../features/staff/components/fleet-twin'
 import { LiveTwin } from '../../features/staff/operations/live/LiveTwin'
 import { ControlTabs, type ControlTab } from '../../features/staff/operations/live/ControlTabs'
 import { useStaffTalkFeed } from '../../features/staff/operations/live/tour-talk'
@@ -28,12 +29,14 @@ import { useAuthStore } from '../../stores/auth-store'
  * Live operations of one Tour: while it runs, everything the Operator needs is
  * on this page, most needed first. A short header (back, the Tour's steps, its
  * name and state), then the situation with the one suggested step across the
- * page. Below it two columns: the camera, the route beside the map and the
- * technical details on the left; one tabbed card (vote, camera head, talk), the
- * robot and End Early on the right, each column running on without waiting for
- * the other. Below 1024px: situation, camera, the tabbed card, robot, End Early,
- * route and map, technical details. Without an id it opens the running Tour,
- * the one needing help first.
+ * page. Below it two columns: the camera, the route and the technical details
+ * on the left; one tabbed card (vote, camera head, map, talk), the robot and End
+ * Early on the right, each column running on without waiting for the other. The
+ * map sits in the card rather than at the foot of the page, so the Operator
+ * reaches it beside the talk without scrolling; each tab marks what it holds
+ * unseen. Below 1024px: situation, camera, the tabbed card, robot, End Early,
+ * route, technical details. Without an id it opens the running Tour, the one
+ * needing help first.
  */
 export default function LiveOperationsPage() {
   const { tourId } = useParams()
@@ -78,6 +81,8 @@ function TourConsole({ tourId }: { tourId: string }) {
   const started = Boolean(tour.data && (tour.data.tour.state === 'RUNNING' || tour.data.startedAt))
   // The same feed the talk panel polls (one query); its size marks the talk tab when a message arrives unseen.
   const talkCount = useStaffTalkFeed(tourId, started).data?.messages.length
+  // The Tour robot's report marks the map tab when its position is lost (the map itself shows it greyed).
+  const fleet = useFleetRobot(tour.data?.reservation?.robotCode)
   usePageTitle(tour.data?.tour.name ?? '')
   if (tour.isPending) return <StaffPage wide><LoadingPanel /></StaffPage>
   // A failed poll keeps the last answer on screen, marked as old; only a first load that fails has nothing to show.
@@ -91,12 +96,15 @@ function TourConsole({ tourId }: { tourId: string }) {
   const isOperator = Boolean(operator && viewerId && operator.userId === viewerId)
   const refresh = () => void tour.refetch()
 
-  // ADR-0065 vote first (it opens on it), the camera head while the robot runs, and ADR-0070 talk with the Viewers.
+  // ADR-0065 vote first (it opens on it), the camera head while the robot runs, the map, and ADR-0070 talk with the
+  // Viewers. Every panel stays mounted, so the hidden map keeps the robot's trail and its follow camera.
   const tabs: ControlTab[] = [
     ...(detail.routeRevision?.viewerChoosesNextStop ? [{ id: 'vote', label: 'Bầu chọn', icon: Vote, urgent: voteOpen(detail),
       content: <section aria-label="Viewer chọn điểm tiếp theo"><VotePanel detail={detail} isOperator={isOperator} now={now} /></section> }] : []),
     ...(running ? [{ id: 'head', label: 'Đầu camera', icon: Camera,
       content: <section aria-label="Đầu camera" className="p-4"><HeadControlPanel tourId={summary.id} isOperator={isOperator} operatorName={operator?.fullName} step={detail.execution?.currentStep ?? null} /></section> }] : []),
+    { id: 'map', label: 'Bản đồ', icon: MapIcon, alert: running ? mapAlert(fleet.robot, fleet.receivedAt, now) : null,
+      content: <section aria-label="Bản đồ" className="p-3"><LiveTwin detail={detail} /></section> },
     { id: 'talk', label: 'Trò chuyện', icon: MessagesSquare, count: talkCount,
       content: <section aria-label="Trò chuyện với người xem">
         <p className="px-4 pt-3 text-xs text-muted">Nói hoặc nhắn cho cả đoàn; người xem trả lời bằng chữ.</p>
@@ -144,20 +152,14 @@ function TourConsole({ tourId }: { tourId: string }) {
               <OctagonAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />Trang web không phải nút dừng khẩn cấp. Khi nguy hiểm, bấm nút dừng khẩn cấp trên robot.
             </p>
           </div>
-          {/* The stops beside the twin: the list says which stop is next, the map where the robot is between them. */}
-          <div className={`${panelClass} grid min-w-0 md:grid-cols-2 lg:col-start-1`}>
-            <section aria-label="Tuyến của Tour" className="min-w-0 border-b border-[#f1f5f9] md:border-r md:border-b-0">
-              <h2 className="px-4 pt-3 text-[15px] font-semibold text-[#0f172a]">Tuyến</h2>
-              <div className="px-4 pb-3 pt-1"><RouteStopList detail={detail} /></div>
-              {/* How the robot leaves each stop: a setting for the whole run (READY or RUNNING on the server), kept
-                  beside the stops it applies to rather than in the situation band. Only the Operator may change it. */}
-              {running && isOperator && <div className="px-4 pb-4"><AutoAdvanceToggle detail={detail} disabled={stale} /></div>}
-            </section>
-            <section aria-label="Bản đồ" className="min-w-0">
-              <h2 className="px-4 pt-3 text-[15px] font-semibold text-[#0f172a]">Bản đồ</h2>
-              <div className="p-3 pt-2"><LiveTwin detail={detail} /></div>
-            </section>
-          </div>
+          {/* The stops: the list says which stop is next; the map is a tab of the side card. */}
+          <section aria-label="Tuyến của Tour" className={`${panelClass} min-w-0 lg:col-start-1`}>
+            <h2 className="px-4 pt-3 text-[15px] font-semibold text-[#0f172a]">Tuyến</h2>
+            <div className="px-4 pb-3 pt-1"><RouteStopList detail={detail} /></div>
+            {/* How the robot leaves each stop: a setting for the whole run (READY or RUNNING on the server), kept
+                beside the stops it applies to rather than in the situation band. Only the Operator may change it. */}
+            {running && isOperator && <div className="px-4 pb-4"><AutoAdvanceToggle detail={detail} disabled={stale} /></div>}
+          </section>
           {/* For whoever debugs a run: the Tour's execution, the leg's command and the robot's raw report, folded away. */}
           <details className={`${panelClass} group/tech min-w-0 lg:col-start-1`} aria-label="Chi tiết kỹ thuật">
             <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb] [&::-webkit-details-marker]:hidden">
