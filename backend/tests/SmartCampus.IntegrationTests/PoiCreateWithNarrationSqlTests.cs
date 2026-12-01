@@ -28,7 +28,14 @@ public sealed partial class PoiImportSqlTests
         Assert.Null(created.Narration!.Approved);
         Assert.Equal(1, created.Narration.Draft!.RevisionNumber);
         Assert.Equal(h.StaffId, created.Narration.Draft.LastEditedByUserId);
-        Assert.Equal(created, await h.Send(new CreatePoiProposalCommand(h.StaffId, request)));
+        // A retry returns that POI and its draft 1, not a second POI or draft. (Timestamps are compared by the rows
+        // below: the first view is built from the tracked entities, the replay from SQL.)
+        var replay = await h.Send(new CreatePoiProposalCommand(h.StaffId, request));
+        Assert.Equal(created.Id, replay.Id);
+        Assert.Equal(created.RowVersion, replay.RowVersion);
+        Assert.Equal(created.Revision.Id, replay.Revision.Id);
+        Assert.Equal(1, replay.Narration!.Draft!.RevisionNumber);
+        Assert.Equal(created.Narration.Draft.RowVersion, replay.Narration.Draft.RowVersion);
 
         await using var db = h.Context();
         var proposal = await db.PoiProposals.AsNoTracking().SingleAsync();
