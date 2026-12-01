@@ -1,0 +1,13 @@
+Asset: .github/readme/campustour-hero.png
+Reference / edit target: web/public/videos/robot-intro.jpg
+Method: built-in image_gen image edit, opaque background.
+Purpose: README-only concept illustration. The generated campus setting is not a photograph of a real deployment.
+
+Use case: precise-object-edit.
+Asset type: a polished 16:9 GitHub README hero banner for CampusTour DT-AMR, an indoor campus-tour robotics project.
+Input image: the supplied robot-intro.jpg is the edit target and authoritative robot design.
+Primary request: replace the dark empty simulation-grid background with a beautiful, restrained modern university atrium. Preserve the SAME robot: its pale gray rectangular wheeled base, exact dark front openings, tall narrow rectangular tower, sculptural human-like head wearing the Quest headset, visible wheel arrangement, proportions, details, and three-quarter viewing direction. Do not redesign, round off, embellish, or turn it into a different robot.
+Backdrop: an airy contemporary campus interior with architectural glass, pale warm stone flooring, a few distant green courtyard trees visible through the windows, clean structural lines and a subtle muted blue-gray wall to separate the pale robot. No people. The setting is conceptual, not a recognizable real campus.
+Style: premium architectural product visualization, realistic materials with the original CAD object's identity intact, elegant soft daylight, believable contact shadows, gentle background depth of field, calm academic atmosphere.
+Composition: wide horizontal 16:9, whole robot visible and comfortably prominent at approximately 60% of the image height, around the middle of the composition, balanced breathing room, no excessive empty ceiling. Keep its pose and design unchanged; harmonize only illumination with the new setting.
+No text, logos, watermarks, UI, dark simulation grid, sci-fi holograms, neon glow or extra robot attachments. Output one finished image.
