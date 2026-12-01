@@ -1,7 +1,6 @@
 """Freeze test for Nav2 Baseline V4 (robot/docs/nav2-baseline-v4.md).
 
-V4 = V3 + one purpose: the robot waits for a way and starts and stops more gently (robot 30/11/2026).
-  controller_server.failure_tolerance 0.3 -> 5.0 s
+V4 = V3 + one purpose: gentler starts and stops, and the robot comes up to a person standing on the POI.
   velocity_smoother.max_accel linear 0.50 -> 0.35 m/s2, max_decel angular -1.20 -> -0.80 rad/s2
   planner_server.GridBased.tolerance 0.25 -> 0.50 m
   both behaviour trees are V3's.
@@ -23,8 +22,7 @@ SRC = Path(__file__).resolve().parents[2]
 V3_PARAMS = 'robot_control/config/nav2_params_v3.yaml'
 V4_PARAMS = 'robot_control/config/nav2_params_v4.yaml'
 # sha256 of json.dumps(yaml.safe_load(file), sort_keys=True)
-V4_PARAMS_SHA256 = '1e7092776a2c4f5a34c17fb3702ec9b2009191f24c03dcf153113d8f66224e38'
-CONTROLLER = ('controller_server', 'ros__parameters')
+V4_PARAMS_SHA256 = '1824e58baedd7179b32a5172177328f24cbd4b44e63e1615d38db762b7072ab4'
 SMOOTHER = ('velocity_smoother', 'ros__parameters')
 
 
@@ -54,15 +52,16 @@ def test_v4_differs_from_v3_in_exactly_the_documented_keys():
     assert v3.keys() == v4.keys()
     changed = {k: (v3[k], v4[k]) for k in v3 if v3[k] != v4[k]}
     assert changed == {
-        CONTROLLER + ('failure_tolerance',): (0.3, 5.0),
         SMOOTHER + ('max_accel',): ([0.5, 0.0, 0.5], [0.35, 0.0, 0.5]),
         SMOOTHER + ('max_decel',): ([-0.5, 0.0, -1.2], [-0.5, 0.0, -0.8]),
         ('planner_server', 'ros__parameters', 'GridBased', 'tolerance'): (0.25, 0.5),
     }
 
 
-def test_v4_keeps_the_braking_and_the_trees():
+def test_v4_keeps_the_braking_the_patience_and_the_trees():
     v4 = _load(V4_PARAMS)
+    # 2-5 s let the controller squeeze past a slow walker 4-5 cm from the wall (sim 1/12/2026)
+    assert v4['controller_server']['ros__parameters']['failure_tolerance'] == 0.3
     smoother = v4['velocity_smoother']['ros__parameters']
     # gentler starts must not lengthen the commanded stopping distance
     assert smoother['max_decel'][0] == -0.5
