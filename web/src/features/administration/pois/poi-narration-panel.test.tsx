@@ -119,7 +119,8 @@ describe('POI narration section (ADR-0060)', () => {
   })
 
   it('edits a draft with its row version, offers no video field and discards after a confirmation', async () => {
-    versions = [version({ narrationText: 'Bản nháp cũ.', rowVersion: 'rv-draft' })]
+    // Beside an approved version, so the draft is one change that can be dropped (ADR-0079).
+    versions = [version({ revisionNumber: 2, narrationText: 'Bản nháp cũ.', rowVersion: 'rv-draft' }), approvedVersion]
     renderPage()
     const section = await panel()
     const text = await section.findByLabelText('Nội dung thuyết minh')
@@ -135,8 +136,29 @@ describe('POI narration section (ADR-0060)', () => {
 
     fireEvent.click(section.getByRole('button', { name: 'Bỏ bản này' }))
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Bỏ bản này' }))
-    await waitFor(() => expect(writes('/narrations/1/discard')).toHaveLength(1))
-    expect(body('/narrations/1/discard')).toMatchObject({ expectedRowVersion: 'rv-draft' })
+    await waitFor(() => expect(writes('/narrations/2/discard')).toHaveLength(1))
+    expect(body('/narrations/2/discard')).toMatchObject({ expectedRowVersion: 'rv-draft' })
+  })
+
+  // ADR-0079: a POI always keeps a narration, so its only draft is edited, never discarded.
+  it('offers no discard for the only narration of a POI with none approved, and says why', async () => {
+    versions = [version({ narrationText: 'Bản nháp duy nhất.' })]
+    renderPage()
+    const section = await panel()
+    expect(await section.findByLabelText('Nội dung thuyết minh')).toHaveValue('Bản nháp duy nhất.')
+    expect(section.queryByRole('button', { name: 'Bỏ bản này' })).not.toBeInTheDocument()
+    expect(section.getByText('Đây là thuyết minh duy nhất của POI; sửa trực tiếp, không bỏ được.')).toBeInTheDocument()
+    expect(section.getByRole('button', { name: 'Lưu bản đang soạn' })).toBeInTheDocument()
+  })
+
+  it('says NARRATION_LAST_VERSION in Staff words when the server refuses a discard', async () => {
+    versions = [version({ revisionNumber: 2, narrationText: 'Bản nháp.', rowVersion: 'rv-draft' }), approvedVersion]
+    writeResponse = () => refused('NARRATION_LAST_VERSION', 'POI cần có thuyết minh. Sửa bản nháp này thay vì bỏ.')
+    renderPage()
+    const section = await panel()
+    fireEvent.click(await section.findByRole('button', { name: 'Bỏ bản này' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Bỏ bản này' }))
+    expect(await section.findByText('POI cần có thuyết minh. Sửa bản nháp này thay vì bỏ.')).toBeInTheDocument()
   })
 
   it('composes a new version from the approved text', async () => {
