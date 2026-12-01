@@ -5,7 +5,7 @@ import type { TourDetails, TourSummary } from '../../administration/tours/types'
 import { mapConfigFor, mapToScenePose } from '../../digital-twin/map-config'
 import type { TwinLeg, TwinRobot, TwinRoute } from '../../digital-twin/TwinScene'
 import { readNextTarget } from '../../tour-vote/vote'
-import { POSE_STALE_SECONDS } from '../attention'
+import { POSE_DISCONNECTED_SECONDS, POSE_STALE_SECONDS } from '../attention'
 import type { FleetRobot } from '../operations/fleet-telemetry'
 import type { RunningTour } from '../operations/hooks'
 import { statusInfo } from '../status'
@@ -159,4 +159,17 @@ export function routeProgress(route: TwinRoute): RouteProgress {
   const label = route.heading === 'end' ? 'Đang về điểm kết thúc'
     : target ? `Điểm dừng ${route.targetIndex! + 1}/${total}: ${target.name}` : 'Chưa tới điểm dừng nào'
   return { done, total, label }
+}
+
+/**
+ * What the map tab of the live console flags, from the Tour robot's own report: no position yet, not localized, or no
+ * position for longer than the disconnect limit. A pose only a little late (2 to 5 s) is greyed on the map but not
+ * flagged, so a 5 Hz report arriving late does not make the mark blink. Nothing before the first broadcast.
+ */
+export function mapAlert(robot: FleetRobot | null, receivedAt: number | null, now: number): string | null {
+  if (!receivedAt) return null
+  if (!robot?.pose) return 'robot chưa báo vị trí'
+  if (robot.localized === false) return 'robot chưa định vị'
+  const age = (robot.poseAgeSeconds ?? robot.telemetryAgeSeconds) + Math.max(0, now - receivedAt) / 1000
+  return robot.connectionState !== 'Live' || age > POSE_DISCONNECTED_SECONDS ? 'mất tín hiệu vị trí robot' : null
 }
