@@ -179,6 +179,7 @@ describe('Staff POI form wording', () => {
     fireEvent.change(screen.getByLabelText('Hướng (độ)'), { target: { value: '0' } })
     fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: 'Sảnh' } })
     fireEvent.change(screen.getByLabelText('Mục đích'), { target: { value: 'Giới thiệu' } })
+    fireEvent.change(screen.getByLabelText('Lời thuyết minh'), { target: { value: 'Đây là sảnh.' } })
     expect(screen.getByText('Lưu xong có thể gửi kiểm chứng. Gửi kiểm chứng là chờ Kỹ thuật kiểm tra trên robot, chưa phải Đạt.')).toBeInTheDocument()
     expect(screen.queryByText('Lưu tạo bản mới. Gửi kiểm chưa phải Đạt.')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Hủy bỏ' })).toBeInTheDocument()

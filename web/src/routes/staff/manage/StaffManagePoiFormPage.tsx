@@ -7,7 +7,7 @@ import { buttonClass } from '../../../components/ui/ui-classes'
 import { AdminPage, Notice } from '../../../features/administration/AdminUi'
 import { celebrate, notify } from '../../../components/ui/toast-store'
 import { technicalApi, type PoiProposal, type PoiVerification } from '../../../features/technical/api/technical'
-import { errorText } from '../../../features/technical/technical-format'
+import { apiErrorCode, errorText } from '../../../features/technical/technical-format'
 import { useMapVersions } from '../../../features/technical/technical-hooks'
 import { mapCheckLabel, narrationStatus, poiCheckBadge, poiObservationLabels, routeUseLine, verificationMethodLabel } from '../../../features/technical/poi-labels'
 import { campusShortStamp } from '../../../features/administration/tours/tour-calendar'
@@ -27,6 +27,8 @@ import { poiErrorText } from '../../../features/administration/pois/errors'
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { useReactivatePoiProposal } from '../../../features/technical/technical-hooks'
 import { poiThemeClass, poiInputClass } from '../../../features/administration/pois/poi-ui'
+import { NarrationTextField } from '../../../features/administration/pois/NarrationTextField'
+import { narrationEstimateText, useNarrationPreview } from '../../../features/administration/pois/use-narration-preview'
 
 function PoiPage({ children }: { children: ReactNode }) {
   return <AdminPage><div className={poiThemeClass}>{children}</div></AdminPage>
@@ -36,8 +38,10 @@ const card = 'ct-panel min-w-0 rounded-[15px] bg-white shadow-[0_3.5px_5.5px_var
 /** The page's tabs, kept in `?tab=` so a link (the list's "Chờ duyệt" badge) can open one directly. */
 const TABS = [['vi-tri', 'Vị trí & camera'], ['thuyet-minh', 'Thuyết minh'], ['lich-su', 'Lịch sử']] as const
 type Tab = typeof TABS[number][0]
-const INSPECTOR_TABS = [['info', 'Thông tin điểm'], ['camera', 'Camera']] as const
-type Inspector = typeof INSPECTOR_TABS[number][0]
+/** ADR-0079: a new POI is written with its narration, so its inspector has a narration tab between the two. */
+const CREATE_INSPECTOR_TABS = [['info', 'Thông tin điểm'], ['narration', 'Thuyết minh'], ['camera', 'Camera']] as const
+const EDIT_INSPECTOR_TABS = [['info', 'Thông tin điểm'], ['camera', 'Camera']] as const
+type Inspector = typeof CREATE_INSPECTOR_TABS[number][0]
 const focus = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--poi-focus)] focus-visible:ring-offset-2'
 
 // Narration is not part of a POI revision any more; it has its own versions and approval (ADR-0060).
@@ -66,7 +70,9 @@ export default function StaffManagePoiFormPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
-  const inspector: Inspector = searchParams.get('panel') === 'camera' ? 'camera' : 'info'
+  const inspectorTabs: ReadonlyArray<readonly [Inspector, string]> = poiId ? EDIT_INSPECTOR_TABS : CREATE_INSPECTOR_TABS
+  const requestedPanel = searchParams.get('panel')
+  const inspector: Inspector = inspectorTabs.find(([key]) => key === requestedPanel)?.[0] ?? 'info'
   const chooseInspector = (panel: Inspector) => setSearchParams(params => {
     const next = new URLSearchParams(params)
     next.set('panel', panel)
@@ -82,11 +88,16 @@ export default function StaffManagePoiFormPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [poseMode, setPoseMode] = useState<PickerMode>('position')
+  // ADR-0079: the first narration draft, written in the create form and sent with the POI. An edit has its own tab.
+  const [narrationText, setNarrationText] = useState('')
+  const [narrationError, setNarrationError] = useState<string | null>(null)
+  const listenButton = useNarrationPreview()
+  const narrationMissing = !poiId && !narrationText.trim()
   const current = saved ?? proposalQuery.data ?? null
   // A save clears the override, so the form then shows the revision the server just returned.
   const draft = draftOverride ?? (current ? asDraft(current) : empty)
   const baseline = current ? asDraft(current) : empty
-  const changed = !samePayload(draft, baseline)
+  const changed = !samePayload(draft, baseline) || (!poiId && Boolean(narrationText.trim()))
   const navigationChanged = Boolean(current) && navigationKey(draft) !== navigationKey(baseline)
   const passed = current?.revision.navigationStatus === 'PASS'
   // The server refuses a new revision of a submitted one that is still waiting for its check (CreatePoiRevisionCommand,
@@ -151,6 +162,11 @@ export default function StaffManagePoiFormPage() {
       setError(cameraProblem)
       return
     }
+    if (narrationMissing) {
+      setError('Cần viết thuyết minh để tạo POI.')
+      chooseInspector('narration')
+      return
+    }
     // The server skips this for a pose kept from the current revision, so a content edit stays possible.
     const poseKept = current?.revision.mapVersionId === draft.mapVersionId && current.revision.x === draft.x && current.revision.y === draft.y
     const clearanceMeters = selectedItem?.poiClearanceMeters
@@ -165,7 +181,7 @@ export default function StaffManagePoiFormPage() {
       const created = !result
       // Nothing changed: no new revision, so the history does not gain a copy of the current one.
       if (!result || changed) {
-        result = result ? await technicalApi.revisePoiProposal(result.id, result, body) : await technicalApi.createPoiProposal(body)
+        result = result ? await technicalApi.revisePoiProposal(result.id, result, body) : await technicalApi.createPoiProposal(body, { narrationText: narrationText.trim() })
         setSaved(result)
         setDraftOverride(null)
         await invalidatePoi(result.id)
@@ -176,7 +192,8 @@ export default function StaffManagePoiFormPage() {
         await invalidatePoi(result.id)
       }
       const submitted = action === 'submit'
-      if (created) celebrate({ title: `Đã tạo POI “${body.name}”`, detail: submitted ? 'Đã gửi kiểm chứng. POI dùng được cho tuyến khi kỹ thuật xác nhận đạt và thuyết minh được duyệt.' : 'Đã lưu, chưa gửi kiểm. Gửi kiểm chứng để kỹ thuật xác nhận đạt trước khi dùng cho tuyến.' })
+      const draftWaiting = 'Thuyết minh bản 1 đang chờ một Staff khác duyệt.'
+      if (created) celebrate({ title: `Đã tạo POI “${body.name}”`, detail: submitted ? `Đã gửi kiểm chứng. POI dùng được cho tuyến khi kỹ thuật xác nhận đạt và thuyết minh được duyệt. ${draftWaiting}` : `Đã lưu, chưa gửi kiểm. Gửi kiểm chứng để kỹ thuật xác nhận đạt trước khi dùng cho tuyến. ${draftWaiting}` })
       else notify(submitted
         ? { title: sentBefore ? `Đã gửi kiểm lại POI “${body.name}”` : `Đã gửi kiểm chứng POI “${body.name}”`, detail: 'Chờ kỹ thuật xác nhận. Gửi kiểm chứng chưa có nghĩa là đã đạt.' }
         : { title: `Đã lưu POI “${body.name}”`, detail: keepsPass ? 'Vẫn đạt kiểm chứng, không cần kiểm lại.'
@@ -184,6 +201,11 @@ export default function StaffManagePoiFormPage() {
           : sentBefore ? 'Chưa gửi kiểm lại. Gửi kiểm lại khi sẵn sàng để kỹ thuật kiểm tra trên robot.' : 'Chưa gửi kiểm chứng.' })
       if (!poiId) navigate(`/staff/manage/pois/${result.id}`, { replace: true, ...AFTER_SAVE })
     } catch (cause) {
+      if (apiErrorCode(cause) === 'POI_NARRATION_REQUIRED') {
+        // The server's sentence, under the box it is about.
+        setNarrationError(errorText(cause))
+        chooseInspector('narration')
+      }
       setError(poiErrorText(cause))
       if (isMapEligibilityConflict(cause)) {
         await maps.refetch()
@@ -240,7 +262,7 @@ export default function StaffManagePoiFormPage() {
     [Boolean(selectedItem), 'Bản đồ đã chọn', 'Chưa chọn bản đồ'],
     [placed, 'Vị trí đã đặt', 'Vị trí chưa đặt'],
     [draft.yaw != null, 'Hướng đã chọn', 'Hướng chưa chọn'],
-    [contentReady, 'Nội dung đủ', 'Nội dung chưa đủ'],
+    [contentReady && !narrationMissing, 'Nội dung đủ', 'Nội dung chưa đủ'],
   ]
   // What Save and Send would do from here, in the server's terms; see navigationKey above.
   const outcome: { tone: 'ok' | 'info' | 'warn'; text: string } | null = !current
@@ -266,7 +288,13 @@ export default function StaffManagePoiFormPage() {
   const waitingAgain = current && waiting ? awaitingAgainText(current.revision) : null
   // Sending again adds nothing when the revision it would send is already submitted or already holds a PASS.
   const submitBlocked = Boolean(current) && (waiting || (!changed && (current!.revision.isSubmitted || passed)) || (changed && !navigationChanged && passed))
-  const missing = [!draft.mapVersionId && 'bản đồ', !placed && 'vị trí', draft.yaw == null && 'hướng robot', !draft.name.trim() && 'tên POI', !draft.purpose.trim() && 'mục đích', headPresetProblem(draft.cameraPreset) && 'hoạt động đầu camera hợp lệ'].filter(Boolean) as string[]
+  const missing = [!draft.mapVersionId && 'bản đồ', !placed && 'vị trí', draft.yaw == null && 'hướng robot', !draft.name.trim() && 'tên POI', !draft.purpose.trim() && 'mục đích', narrationMissing && 'thuyết minh', headPresetProblem(draft.cameraPreset) && 'hoạt động đầu camera hợp lệ'].filter(Boolean) as string[]
+  // Both saves send the POI with its narration, so a new POI cannot be saved until it is written (ADR-0079).
+  const narrationBlocked = narrationMissing
+  // "thuyết minh" in that list opens its tab; the other items stay plain text.
+  const narrationAt = missing.indexOf('thuyết minh')
+  const missingBefore = narrationAt < 0 ? missing : missing.slice(0, narrationAt)
+  const missingAfter = narrationAt < 0 ? [] : missing.slice(narrationAt + 1)
   const field = `${poiInputClass} mt-1.5`
   const label = 'flex items-center gap-1 text-sm font-medium text-[var(--poi-ink)]'
   return <PoiPage>
@@ -303,7 +331,7 @@ export default function StaffManagePoiFormPage() {
       onInvalidCapture={event => {
         const target = event.target
         if (!(target instanceof HTMLElement)) return
-        const next = target.closest('#poi-inspector-info') ? 'info' : target.closest('#poi-inspector-camera') ? 'camera' : null
+        const next = target.closest('#poi-inspector-info') ? 'info' : target.closest('#poi-inspector-narration') ? 'narration' : target.closest('#poi-inspector-camera') ? 'camera' : null
         if (next && next !== inspector) {
           event.preventDefault()
           chooseInspector(next)
@@ -351,12 +379,15 @@ export default function StaffManagePoiFormPage() {
       </div>
       <div className="min-w-0 border-t border-[var(--poi-rule)] bg-[var(--poi-paper)] lg:border-t-0 lg:border-l">
         <div role="tablist" aria-label="Bảng chỉnh sửa POI" className="flex gap-5 border-b border-[var(--poi-rule)] px-4 lg:px-5">
-          {INSPECTOR_TABS.map(([key, title]) => <button key={key} id={`poi-inspector-tab-${key}`} type="button" role="tab"
+          {inspectorTabs.map(([key, title]) => <button key={key} id={`poi-inspector-tab-${key}`} type="button" role="tab"
             aria-selected={inspector === key} aria-controls={`poi-inspector-${key}`} tabIndex={inspector === key ? 0 : -1}
             onClick={() => chooseInspector(key)} onKeyDown={event => {
               if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
               event.preventDefault()
-              const next: Inspector = event.key === 'Home' ? 'info' : event.key === 'End' ? 'camera' : inspector === 'info' ? 'camera' : 'info'
+              const keys = inspectorTabs.map(([tabKey]) => tabKey)
+              const at = keys.indexOf(inspector)
+              const next = event.key === 'Home' ? keys[0] : event.key === 'End' ? keys[keys.length - 1]
+                : keys[(at + (event.key === 'ArrowRight' ? 1 : keys.length - 1)) % keys.length]
               chooseInspector(next)
               document.getElementById(`poi-inspector-tab-${next}`)?.focus()
             }}
@@ -371,12 +402,22 @@ export default function StaffManagePoiFormPage() {
           <div><span className={label}><label htmlFor="poi-purpose">Mục đích</label></span><input id="poi-purpose" readOnly={frozen} className={field} required maxLength={500} value={draft.purpose} onChange={e => update({ purpose: e.target.value })} placeholder="Giới thiệu khu tự học" /></div>
           <div><span className={label}><label htmlFor="poi-description">Ghi chú nội bộ</label><span className="font-normal text-[var(--poi-muted)]">(không bắt buộc)</span></span><textarea id="poi-description" readOnly={frozen} className={field} rows={3} maxLength={1000} value={draft.description} onChange={e => update({ description: e.target.value })} placeholder="Lưu ý dành cho Staff…" />
             {/* The API field stays `description`; owners took it for the narration students hear. */}
-            <p className="mt-1 text-xs text-[var(--poi-muted)]">Chỉ Staff xem. {poiId ? <>Nội dung cho học sinh ở <Link to={{ search: '?tab=thuyet-minh' }} className="font-semibold text-[var(--poi-accent)] underline">tab Thuyết minh</Link>.</> : 'Thêm thuyết minh sau khi tạo POI.'}</p></div>
+            <p className="mt-1 text-xs text-[var(--poi-muted)]">Chỉ Staff xem. {poiId ? <>Nội dung cho học sinh ở <Link to={{ search: '?tab=thuyet-minh' }} className="font-semibold text-[var(--poi-accent)] underline">tab Thuyết minh</Link>.</> : <>Nội dung cho học sinh ở <button type="button" onClick={() => chooseInspector('narration')} className="font-semibold text-[var(--poi-accent)] underline">tab Thuyết minh</button>.</>}</p></div>
         </div>
         <p className="flex items-start gap-2 text-xs text-[var(--poi-muted)]"><Info size={14} aria-hidden="true" className="mt-0.5 shrink-0" />Gửi kiểm chứng để kỹ thuật kiểm tra trên robot.</p>
         </div>
       </aside>
         </div>
+        {!poiId && <div role="tabpanel" id="poi-inspector-narration" aria-labelledby="poi-inspector-tab-narration" hidden={inspector !== 'narration'}>
+          <section className="min-w-0 space-y-3 p-4 lg:p-5" aria-label="Thuyết minh">
+            <h2 className="text-base font-semibold text-[var(--poi-ink)]">Thuyết minh</h2>
+            <p className="text-xs text-[var(--poi-muted)]">Lời guide đọc cho học sinh khi robot dừng tại điểm.</p>
+            <NarrationTextField id="poi-narration" label="Lời thuyết minh" value={narrationText} className={poiInputClass}
+              onChange={text => { setNarrationText(text); setNarrationError(null); setError(null) }}
+              listen={listenButton(narrationText, 'create')} estimate={narrationEstimateText(narrationText, selectedItem?.routeNarrationCharsPerSecond)}
+              hint="Lưu thành bản nháp. Cần một Staff khác duyệt thì POI mới dùng được trong tuyến." error={narrationError} />
+          </section>
+        </div>}
         <div role="tabpanel" id="poi-inspector-camera" aria-labelledby="poi-inspector-tab-camera" hidden={inspector !== 'camera'}>
           <section className="min-w-0 space-y-3 p-4 lg:p-5" aria-label="Camera và tư liệu">
             <h2 className="text-base font-semibold text-[var(--poi-ink)]">Camera & tư liệu</h2>
@@ -393,7 +434,7 @@ export default function StaffManagePoiFormPage() {
           {error ? <p role="alert" className="flex items-start gap-2 text-sm text-[var(--poi-danger)]"><CircleAlert size={18} aria-hidden="true" className="mt-0.5 shrink-0" />{error}</p>
             : waiting && !retired ? <p id="poi-outcome" className="flex items-start gap-2 text-sm font-semibold text-[var(--poi-ink)]"><Info size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--poi-muted)]" />{waitingAgain ?? 'Đang chờ kỹ thuật kiểm tra, chưa sửa được.'}</p>
             : locked && current ? <p className="text-sm text-[var(--poi-muted)]">Điểm này đang ở chế độ chỉ xem.</p>
-            : missing.length ? <p className="flex items-start gap-2.5 text-sm"><CircleAlert size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--poi-warn)]" /><span><b className="block font-semibold text-[var(--poi-ink)]">Chưa đủ thông tin</b><span className="text-[var(--poi-muted)]">Còn thiếu: {missing.join(', ')}.</span></span></p>
+            : missing.length ? <p id="poi-missing" className="flex items-start gap-2.5 text-sm"><CircleAlert size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--poi-warn)]" /><span><b className="block font-semibold text-[var(--poi-ink)]">Chưa đủ thông tin</b><span className="text-[var(--poi-muted)]">Còn thiếu: {missingBefore.join(', ')}{narrationMissing && <>{missingBefore.length > 0 && ', '}<button type="button" onClick={() => chooseInspector('narration')} className="font-semibold text-[var(--poi-accent)] underline">thuyết minh</button>{missingAfter.length > 0 && ', '}</>}{missingAfter.join(', ')}.</span></span></p>
             : outcome && <p id="poi-outcome" className="flex items-start gap-2 text-sm font-semibold text-[var(--poi-ink)]">{outcome.tone === 'ok' ? <Check size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--poi-accent-ink)]" /> : outcome.tone === 'warn' ? <CircleAlert size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--poi-warn)]" /> : <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--poi-muted)]" />}{outcome.text}</p>}
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-nowrap [&>*]:flex-1 [&>*]:whitespace-nowrap sm:[&>*]:flex-none">
@@ -403,8 +444,8 @@ export default function StaffManagePoiFormPage() {
         {readOnly ? null : keepsPass
           ? <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked} aria-describedby={saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('primary')}>{busy ? 'Đang lưu…' : 'Lưu (giữ kết quả Đạt)'}</button>
           : <>
-            <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked} aria-describedby={saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('secondary')}>{busy ? 'Đang lưu…' : 'Lưu, chưa gửi kiểm'}</button>
-            <button type="button" disabled={busy || locked || submitBlocked} aria-describedby={submitBlocked ? 'poi-outcome' : undefined} onClick={() => void mutate('submit')} className={buttonClass('primary')}>{busy ? 'Đang xử lý…' : sentBefore ? 'Lưu và gửi kiểm lại' : 'Lưu và gửi kiểm chứng'}</button>
+            <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked || narrationBlocked} aria-describedby={narrationBlocked ? 'poi-missing' : saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('secondary')}>{busy ? 'Đang lưu…' : 'Lưu, chưa gửi kiểm'}</button>
+            <button type="button" disabled={busy || locked || submitBlocked || narrationBlocked} aria-describedby={narrationBlocked ? 'poi-missing' : submitBlocked ? 'poi-outcome' : undefined} onClick={() => void mutate('submit')} className={buttonClass('primary')}>{busy ? 'Đang xử lý…' : sentBefore ? 'Lưu và gửi kiểm lại' : 'Lưu và gửi kiểm chứng'}</button>
           </>}
         </div>
       </div>
