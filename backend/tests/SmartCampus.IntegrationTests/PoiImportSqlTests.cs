@@ -721,9 +721,11 @@ public sealed partial class PoiImportSqlTests
 
         private const string StaffPurpose = "Giới thiệu điểm tham quan";
 
+        /// <summary>Edits the POI's current draft in place when it has one (a POI made with the form, ADR-0079).</summary>
         public async Task<PoiNarrationRevisionView> ApproveNarration(Guid proposalId, string narration)
         {
-            var draft = await Send(new SavePoiNarrationDraftCommand(staffId, proposalId, new(Guid.NewGuid(), null, narration, null)));
+            var current = (await Send(new GetPoiProposalQuery(proposalId))).Narration?.Draft?.RowVersion;
+            var draft = await Send(new SavePoiNarrationDraftCommand(staffId, proposalId, new(Guid.NewGuid(), current, narration, null)));
             return await Send(new ApprovePoiNarrationCommand(reviewerId, proposalId, draft.RevisionNumber, new(Guid.NewGuid(), draft.RowVersion)));
         }
 

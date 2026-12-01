@@ -338,9 +338,9 @@ public sealed class SchemaV11Tests
                 [new(proposal.Revision.Id, 30, [new("FRONT", 30)]), LabStop()]))));
         Assert.Equal("POI_NARRATION_NOT_APPROVED", unapproved.Code);
         Assert.Equal("POI Library chưa có thuyết minh đã duyệt.", unapproved.Message);
-        var libraryNarration = await NarrationSeed.ApproveAsync(request => sender.Send(request), Guid.Parse(Id(2)), participatingStaffId, proposal.Id, "Nội dung thuyết minh");
-        // A draft waiting for approval is not enough either.
-        await sender.Send(new SavePoiNarrationDraftCommand(Guid.Parse(Id(2)), lab.Id, new(Guid.NewGuid(), null, "Thuyết minh phòng lab", null)));
+        var libraryNarration = await NarrationSeed.ApproveAsync(request => sender.Send(request), Guid.Parse(Id(2)), participatingStaffId, proposal, "Nội dung thuyết minh");
+        // A draft waiting for approval is not enough either. The lab holds narration draft 1 since its creation (ADR-0079).
+        await sender.Send(new SavePoiNarrationDraftCommand(Guid.Parse(Id(2)), lab.Id, new(Guid.NewGuid(), lab.Narration!.Draft!.RowVersion, "Thuyết minh phòng lab", null)));
         var labDraftOnly = await Assert.ThrowsAsync<ConflictException>(() => sender.Send(new SaveRouteRevisionCommand(Guid.Parse(Id(2)), null,
             new(Guid.NewGuid(), 0, "Pilot", null, map.Id, -1.5m, -0.5m, 0m, "POSE", -1.5m, -0.5m, 0m,
                 [new(proposal.Revision.Id, 30, [new("FRONT", 30)]), LabStop()]))));
@@ -1717,10 +1717,11 @@ public sealed class SchemaV11Tests
         var proposal = await sender.Send(new CreatePoiProposalCommand(Guid.Parse(Id(2)),
             new(Guid.NewGuid(), new(map.Id, "Library", "Entrance", null, 0.5m, 0.5m, 0m, "FRONT"), PoiTestNarration.Draft)));
         Assert.Equal("NOT_CHECKED", proposal.Revision.NavigationStatus);
-        // ADR-0060: narration is written after the technical check, so a POI without any narration can be submitted.
+        // ADR-0060: narration is not on the POI revision, and submit does not check it. ADR-0079: a POI made with the
+        // form holds narration draft 1 from its creation, still unapproved.
         Assert.Equal(1, await db.ScalarAsync<int>($"SELECT COUNT(*) FROM dbo.PoiProposalRevisions WHERE Id='{proposal.Revision.Id}' AND NarrationText IS NULL;"));
         Assert.Null(proposal.Narration!.Approved);
-        Assert.Null(proposal.Narration.Draft);
+        Assert.Equal(1, proposal.Narration.Draft!.RevisionNumber);
         proposal = await sender.Send(new SubmitPoiProposalCommand(Guid.Parse(Id(2)), proposal.Id,
             new(Guid.NewGuid(), 1, proposal.RowVersion)));
         Assert.True(proposal.Revision.IsSubmitted);
