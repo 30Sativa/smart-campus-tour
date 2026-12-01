@@ -121,7 +121,9 @@ export type SetupStep = { label: string; done: boolean; hint: string; action?: R
  * wizard. Each step holds its own content and buttons, so a job has one place: the step to do (`current`, decided by
  * the caller) is open; a done step is one line that opens on "Xem / đổi"; a step not reached yet has no button.
  */
-export function SetupSteps({ title, steps, current }: { title: string; steps: SetupStep[]; current: number | null }) {
+export function SetupSteps({ title, steps, current, currentTitled = false }: { title: string; steps: SetupStep[]; current: number | null
+  /** A title above the list already names the step to do: its row keeps the name for screen readers only and starts with the hint. */
+  currentTitled?: boolean }) {
   const [opened, setOpened] = useState<ReadonlySet<number>>(() => new Set())
   const uid = useId()
   const toggle = (index: number) => setOpened(previous => {
@@ -151,11 +153,11 @@ export function SetupSteps({ title, steps, current }: { title: string; steps: Se
                 <span aria-hidden="true" className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold ${step.done ? 'bg-[#dcfce7] text-[#166534]' : isCurrent ? 'bg-[#2563eb] text-white' : 'bg-[#f1f5f9] text-[#64748b]'}`}>{step.done ? <Check size={13} /> : index + 1}</span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                    <p className={`text-[13px] font-medium ${step.done && !open ? 'text-[#64748b]' : 'text-[#0f172a]'}`}>{step.label}<span className="sr-only">{step.done ? ', đã xong' : isCurrent ? ', bước tiếp theo' : step.pending ? ', đang kiểm tra' : ', chưa làm'}</span></p>
+                    <p className={isCurrent && currentTitled ? 'sr-only' : `text-[13px] font-medium ${step.done && !open ? 'text-[#64748b]' : 'text-[#0f172a]'}`}>{step.label}<span className="sr-only">{step.done ? ', đã xong' : isCurrent ? ', bước tiếp theo' : step.pending ? ', đang kiểm tra' : ', chưa làm'}</span></p>
                     {canOpen && <button type="button" aria-expanded={open} aria-controls={open ? bodyId : undefined} className={buttonClass('ghost', 'sm')} onClick={() => toggle(index)}>{open ? 'Thu gọn' : 'Xem / đổi'}</button>}
                   </div>
                   {later && index > 0 && <p className="mt-0.5 text-xs text-[#64748b]">Làm sau bước {index}</p>}
-                  {isCurrent && step.hint && <p className="mt-0.5 text-xs text-[#475569]">{step.hint}</p>}
+                  {isCurrent && step.hint && <p className={currentTitled ? 'text-[13px] text-[#0f172a]' : 'mt-0.5 text-xs text-[#475569]'}>{step.hint}</p>}
                   {step.pending && <p role="status" className="mt-0.5 text-xs text-[#64748b]">{step.hint}</p>}
                   {!open && !later && step.summary && <p className="mt-0.5 text-xs text-[#64748b]">{step.summary}</p>}
                   {open && (step.content || step.action) && <div id={bodyId} className="mt-2 space-y-2">

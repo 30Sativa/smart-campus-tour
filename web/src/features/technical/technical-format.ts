@@ -71,11 +71,19 @@ export const runningTourText = {
 }
 
 /**
- * The robot setup in words a new Technical Staff member can follow (round 7). The main line names the step to do
- * when it is the key or the map; the server's `readiness.reason` stays underneath as the detail.
+ * The robot setup in words a new Technical Staff member can follow (round 7). The main line names the step to do,
+ * whichever it is (01/12: a robot waiting for its connection had no title while one without a key had); the server's
+ * `readiness.reason` stays underneath as the detail. `deploy` names the map, as the readiness chip does.
  */
 export const setupText = {
-  mainLine: { key: 'Cấp khóa cho MiniPC', map: 'Gán bản đồ cho robot' } as const,
+  mainLine: {
+    key: 'Cấp khóa cho MiniPC',
+    map: 'Gán bản đồ cho robot',
+    connect: 'Cấu hình MiniPC và kết nối lần đầu',
+    minipc: 'Nhập lại cấu hình MiniPC theo bản đồ mới',
+    deploy: (mapText: string | null) => mapText ? `Kiểm tra triển khai trên ${mapText}` : 'Kiểm tra triển khai',
+    release: 'Kiểm tra tại chỗ rồi trả robot',
+  } as const,
   keyChecking: 'Đang kiểm tra khóa…',
   keyHint: 'Cấp khóa rồi lưu khóa đó vào tệp khóa trên MiniPC.',
   mapHint: 'Chọn khu vực và phiên bản bản đồ robot sẽ dùng.',
