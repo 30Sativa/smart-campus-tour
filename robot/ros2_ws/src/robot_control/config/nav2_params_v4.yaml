@@ -1,12 +1,14 @@
 # Nav2 Baseline V4 (development baseline, 2026-12-01) - robot/docs/nav2-baseline-v4.md
 #
 # = Nav2 Baseline V3 (nav2_params_v3.yaml, frozen, kept for comparison/rollback)
-#   with ONE purpose: the robot waits for a way and starts/stops more gently (robot 30/11/2026).
-#     controller_server.failure_tolerance              0.3 -> 5.0 s
+#   with ONE purpose: gentler starts and stops, and the robot comes up to a person standing on the POI
+#   (robot 30/11/2026).
 #     velocity_smoother.max_accel (linear)             0.50 -> 0.35 m/s2   (braking stays -0.50)
 #     velocity_smoother.max_decel (angular)            -1.20 -> -0.80 rad/s2
 #     planner_server.GridBased.tolerance               0.25 -> 0.50 m
 #   Every other key, and both behaviour trees, are V3's. Locked by test_nav2_baseline_v4_contract.py.
+#   controller_server.failure_tolerance stays 0.3 s: with 2 or 5 s the controller kept driving on the 1 Hz replans
+#   and squeezed past a slow walker 4-5 cm from the wall (sim 1/12/2026, person_follow) instead of waiting.
 #   Goes with mode_manager output_rate_hz 50 and stm32_bridge send_rate_hz 50 (not in this file).
 #   Rollback: NAV2_PARAMS=nav2_params_v3.yaml in the launcher profile.
 #
@@ -109,11 +111,7 @@ controller_server:
     min_x_velocity_threshold: 0.001
     min_y_velocity_threshold: 0.001
     min_theta_velocity_threshold: 0.001
-    # V4: 0.3 -> 5.0. While RPP sees something ahead the controller publishes zero and keeps
-    # computing; the 1 Hz replans reach it, so the robot drives on as soon as the way is clear or a
-    # path round appears, instead of entering the recoveries after 0.3 s (robot 30/11/2026: 5 of 6
-    # failed goals were 'collision ahead' -> recovery cycles -> ABORTED).
-    failure_tolerance: 5.0
+    failure_tolerance: 0.3
     # HUMBLE: progress_checker_plugin is SINGULAR and takes a plain string;
     # goal_checker_plugins and controller_plugins are plural lists. The plural
     # spelling for the progress checker arrived in Iron. Getting this wrong is
