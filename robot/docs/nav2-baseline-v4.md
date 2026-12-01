@@ -61,7 +61,11 @@ RPP 10 Hz → velocity_smoother 20 Hz → mode_manager 20 Hz → stm32_bridge 20
   - Trong lúc chờ, controller vẫn tính và gửi lệnh 0.
   - BT vẫn replan 1 Hz. Hễ đường trống, hoặc planner tìm được đường vòng, robot đi tiếp ngay mà không qua recovery.
   - Chỉ khi bị chặn liên tục 5 s mới vào recovery.
-  - Bị chặn mãi thì mới ABORTED. Trong sim: vật chắn đường 106 s, POI bị người chiếm 150 s (V3: 36–77 s). Robot không tự bỏ POI, và lý do vẫn là ABORTED.
+  - Bị chặn mãi thì mới ABORTED. Thời gian tuỳ trường hợp:
+    - planner vẫn thấy đường nhưng RPP bị chặn: 106 s (V3: 36 s);
+    - POI bị người chiếm: 150 s (V3: 77 s);
+    - vật chắn kín đường nên planner hết đường: vẫn khoảng 33 s như V3, vì planner hỏng không qua `failure_tolerance`.
+  - Robot không tự bỏ POI, và lý do vẫn là ABORTED.
   - Thời gian này = 7 lượt × (2 × 5 s + recovery). Muốn ngắn hơn thì giảm `number_of_retries` của cây BT. Đó là thay đổi riêng, cần quyết định nghiệp vụ.
 - **Timer 50 Hz:**
   - Mỗi bước 20 Hz của smoother được gửi đi trong ≤ 20 ms. Không còn bỏ bước rồi nhảy đôi.
