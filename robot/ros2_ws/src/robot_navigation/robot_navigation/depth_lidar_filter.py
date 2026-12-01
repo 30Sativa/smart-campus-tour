@@ -20,6 +20,12 @@ Planner: the marks of low things that stay put for ``wide_hold`` (1 s), widened 
 Clearing: per azimuth bin, the nearest depth point 0.08-1.2 m high, else the farthest point the camera
 returned there, else nothing (NaN: no data, no claim); depth_scan_core.py. Nav2 clears along it.
 
+Releasing: a mark within ``attach_radius`` (0.45 m) of a LiDAR return when made came with that thing (a person's
+shoes beside their legs); once no LiDAR return has been near it for ``attach_release`` (1 s) it is cleared along rays
+from the camera, on ``camera/depth/scan_release`` (and a wider fan on ``..._wide`` for the planner's marks), which
+the depth layers clear along from 0 m. Without it a person who stood close left shoe marks nearer than the camera
+sees, and the robot stood still for minutes (robot 1/12/2026). depth_scan_core.AttachedMarks. 0 disables it.
+
 Degraded mode: when the camera is blind (no cloud, or nothing returned in the centre of the view, for
 ``blind_after`` s; depth_scan_core.BlindWatch), Nav2's controller is asked for ``blind_speed_percent`` (50 %) of
 its speed on ``speed_limit`` (nav2_msgs/SpeedLimit, what the controller server listens to), until the camera has
@@ -49,7 +55,7 @@ from tf2_msgs.msg import TFMessage
 from robot_navigation.depth_filter_core import (
     agreement, chain, lidar_grid, pose_at, quat_matrix, scan_points, to_odom, unexplained)
 from robot_navigation.depth_scan_core import (
-    BlindWatch, dilate, edge_trim, is_level, low_scan, no_data_share, staying, widen)
+    AttachedMarks, BlindWatch, dilate, edge_trim, is_level, low_scan, no_data_share, release_ranges, staying, widen)
 
 
 def _stamp(header):
@@ -137,6 +143,20 @@ class DepthLidarFilter(Node):
         if self.blind_percent > 0.0:
             self.speed_pub = self.create_publisher(SpeedLimit, p('speed_limit_topic', 'speed_limit').value, 10)
             self.create_timer(0.2, self._degraded)
+        # Marks that came with something the LiDAR sees (a person's shoes) are cleared once it has gone
+        # (depth_scan_core.AttachedMarks): rays from the camera through them, on their own clearing scans the depth
+        # layers take from 0 m, for `release_hold` s; the wide marks the planner sees get a wider fan.
+        self.attach_radius = float(p('attach_radius', 0.45).value)
+        self.attached = AttachedMarks(self.attach_radius, float(p('attach_release', 1.0).value))
+        self.release_hold = float(p('release_hold', 1.0).value)
+        self.releases = collections.deque()               # (until stamp, Nx2 odom points to clear)
+        self.released = 0
+        if self.attach_radius > 0.0:
+            self.release_pub = self.create_publisher(
+                LaserScan, p('release_output', 'camera/depth/scan_release').value, qos_profile_sensor_data)
+            self.release_wide_pub = self.create_publisher(
+                LaserScan, p('release_wide_output', 'camera/depth/scan_release_wide').value, qos_profile_sensor_data)
+            self.create_timer(0.2, self._publish_release)
 
     def _on_static(self, msg):
         for t in msg.transforms:
@@ -158,6 +178,11 @@ class DepthLidarFilter(Node):
         if lidar is not None and pose is not None:
             self.tracks.append((stamp, to_odom(pose, scan_points(lidar, msg.angle_min, msg.angle_increment,
                                                                   msg.ranges))))
+            if self.attach_radius > 0.0:
+                gone = self.attached.update(stamp, self.tracks[-1][1], pose[:2])
+                if len(gone):
+                    self.releases.append((stamp + self.release_hold, gone))
+                    self.released += len(gone)
         while self.tracks and stamp - self.tracks[0][0] > self.window + self.ahead + 1.0:
             self.tracks.popleft()
 
@@ -195,6 +220,8 @@ class DepthLidarFilter(Node):
                 grid = lidar_grid(seen, self.res, self.tol, self.half)
                 here = np.concatenate([to_odom(pose, base[:, :2]) - centre, base[:, 2:]], axis=1)
                 keep &= unexplained(here, grid, self.res, self.half)
+                if self.attach_radius > 0.0 and keep.any():
+                    self.attached.mark(stamp, here[keep, :2] + centre, seen + centre)
             else:
                 self.latest_only += 1
                 scan = self.scan[1]
@@ -231,6 +258,39 @@ class DepthLidarFilter(Node):
                 if n >= 200:
                     self.align.append(share)
         self.durations.append(time.monotonic() - now)
+
+    def _publish_release(self):
+        """The clearing scans for the released marks still within release_hold; all NaN otherwise, so that the
+        layers' last clearing observation never keeps clearing."""
+        if not self.odom:
+            return
+        stamp, x, y, yaw = self.odom[-1]
+        while self.releases and self.releases[0][0] < stamp:
+            self.releases.popleft()
+        frame = chain(self.static, self.scan_frame, self.base)
+        if frame is None:
+            return
+        n, inc = 720, math.radians(0.5)
+        pts = np.concatenate([p for _, p in self.releases]) if self.releases else np.zeros((0, 2))
+        if len(pts):
+            c, s_ = math.cos(yaw), math.sin(yaw)
+            d = pts - (x, y)
+            base = np.stack([c * d[:, 0] + s_ * d[:, 1], -s_ * d[:, 0] + c * d[:, 1]], axis=1)
+            fyaw = math.atan2(frame[0][1, 0], frame[0][0, 0])
+            d = base - frame[1][:2]
+            cf, sf = math.cos(fyaw), math.sin(fyaw)
+            pts = np.stack([cf * d[:, 0] + sf * d[:, 1], -sf * d[:, 0] + cf * d[:, 1]], axis=1)
+        sec = int(stamp)
+        for pub, pad, beyond in ((self.release_pub, self.margin + 0.05, self.margin + 0.07),
+                                 (self.release_wide_pub, self.wide_margin + 0.05, self.wide_margin + 0.07)):
+            out = LaserScan()
+            out.header.stamp.sec, out.header.stamp.nanosec = sec, int((stamp - sec) * 1e9)
+            out.header.frame_id = self.scan_frame
+            out.angle_min, out.angle_increment = -math.pi, inc
+            out.angle_max = -math.pi + (n - 1) * inc
+            out.range_min, out.range_max = 0.0, self.range_max + 1.0
+            out.ranges = release_ranges(pts, -math.pi, inc, n, pad, beyond).astype(np.float32).tolist()
+            pub.publish(out)
 
     def _publish_scan(self, stamp, ranges):
         out = LaserScan()
@@ -288,7 +348,10 @@ class DepthLidarFilter(Node):
         if total or self.scans:
             self.get_logger().info(f'depth points marked {self.passed} of {total} in 30 s (dropped: LiDAR sees '
                                    f'them, or at the field edge); {self.scans} low scans, '
-                                   f'{self.no_data_bins / max(1, self.bins):.0%} of bins without depth data')
+                                   f'{self.no_data_bins / max(1, self.bins):.0%} of bins without depth data; '
+                                   f'{self.released} marks cleared after what they came with had gone, '
+                                   f'{len(self.attached.cells)} still with it')
+            self.released = 0
         if self.ages:
             age, dur = np.array(self.ages) * 1e3, np.array(self.durations) * 1e3
             self.get_logger().info(

@@ -5,7 +5,8 @@ import numpy as np
 import pytest
 
 from robot_navigation.depth_scan_core import (
-    BlindWatch, chain, dilate, edge_trim, is_level, low_scan, no_data_share, quat_matrix, staying, widen)
+    AttachedMarks, BlindWatch, chain, dilate, edge_trim, is_level, low_scan, no_data_share, quat_matrix,
+    release_ranges, staying, widen)
 
 # camera_link on the robot: 0.394 m ahead, 0.273 m above the floor, level (tf_static 26/11/2026)
 CAM = (np.eye(3), np.array([0.394, 0.0, 0.273]))
@@ -192,3 +193,58 @@ def test_blind_watch_a_dark_view_is_blind_and_short_gaps_are_not():
     _feed(w3, 0.0, 3.0, 0.28)                          # the worst of the robot bag 26/11: seeing
     assert w3.update(3.0) is False
 
+
+
+# a person 1 m ahead: legs seen by the LiDAR around (1.25, 0), shoes 0.3 m in front of them (robot 1/12/2026)
+LEGS = np.array([[1.25, -0.12], [1.25, 0.12], [1.27, -0.10], [1.27, 0.10]])
+SHOES = np.array([[0.95, -0.10], [0.95, 0.10], [0.97, -0.05]])
+
+
+def test_shoes_beside_legs_are_released_once_the_person_has_gone():
+    m = AttachedMarks(radius=0.45, release=1.0)
+    m.mark(0.0, SHOES, LEGS)
+    assert len(m.cells) == 3
+    # the person stands there: nothing is released
+    for t in (0.5, 1.0, 5.0):
+        assert len(m.update(t, LEGS)) == 0
+    # they walk off: the LiDAR sees nothing near the shoes; released 1 s after they were last near
+    assert len(m.update(5.5, np.zeros((0, 2)))) == 0
+    out = m.update(6.1, np.zeros((0, 2)))
+    assert len(out) == 3 and np.allclose(sorted(out[:, 0]), [0.925, 0.925, 0.975], atol=0.03)
+    assert not m.cells
+
+
+def test_a_low_thing_beside_a_wall_or_a_post_is_never_released():
+    m = AttachedMarks()
+    post = np.array([[2.0, 0.5]])
+    m.mark(0.0, np.array([[1.8, 0.5]]), post)
+    for t in range(1, 30):
+        assert len(m.update(float(t), post)) == 0
+    assert len(m.cells) == 1
+
+
+def test_a_low_thing_on_its_own_is_never_tracked():
+    m = AttachedMarks()
+    m.mark(0.0, np.array([[1.0, 0.0]]), np.array([[3.0, 0.0]]))   # nothing the LiDAR sees within 0.45 m
+    assert not m.cells and len(m.update(10.0, np.zeros((0, 2)))) == 0
+
+
+def test_tracked_cells_far_behind_the_robot_are_forgotten_not_released():
+    m = AttachedMarks(keep_within=4.0)
+    m.mark(0.0, SHOES, LEGS)
+    assert len(m.update(9.0, np.zeros((0, 2)), robot_xy=(6.0, 0.0))) == 0 and not m.cells
+
+
+def test_release_rays_reach_past_the_cell_on_every_beam_within_the_pad():
+    n, inc = 720, math.radians(0.5)
+    r = release_ranges(np.array([[0.53, 0.0]]), -math.pi, inc, n, pad=0.10, beyond=0.12)
+    hit = np.nonzero(np.isfinite(r))[0]
+    angles = -math.pi + hit * inc
+    # +-atan(0.10 / 0.53) = +-10.7 deg around straight ahead, each ray 0.65 m long
+    assert math.degrees(angles.min()) == pytest.approx(-10.7, abs=0.6)
+    assert math.degrees(angles.max()) == pytest.approx(10.7, abs=0.6)
+    assert np.allclose(r[hit], 0.65)
+    # two points in one beam: the ray reaches past the farther; beams behind wrap round
+    r = release_ranges(np.array([[0.5, 0.0], [1.0, 0.0], [-0.5, 0.0]]), -math.pi, inc, n, pad=0.0, beyond=0.1)
+    assert np.nanmax(r) == pytest.approx(1.1) and np.isfinite(r[0])
+    assert np.isnan(release_ranges(np.zeros((0, 2)), -math.pi, inc, n, 0.1, 0.1)).all()

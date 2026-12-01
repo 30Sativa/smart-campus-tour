@@ -103,7 +103,7 @@ def run_probe(params_name, tmp):
         assert changed[PC + ('topic',)] == ('$(var robot_ns)/camera/depth/points',
                                             '$(var robot_ns)/camera/depth/points_unexplained')
         # 4. the layer clears along the low-band scan, from where it marks, +inf = nothing low up to 3 m
-        assert changed[LOCAL_DEPTH + ('observation_sources',)] == ('pointcloud', 'pointcloud low_scan')
+        assert changed[LOCAL_DEPTH + ('observation_sources',)] == ('pointcloud', 'pointcloud low_scan release')
         scan = {k[len(LOCAL_DEPTH) + 1:]: v for k, v in rewritten.items() if k[:len(LOCAL_DEPTH) + 1] == LOCAL_DEPTH + ('low_scan',)}
         assert scan == {(k,): v for k, v in nav.CAMERA_LOW_SCAN.items()}
         assert scan[('topic',)] == '$(var robot_ns)/camera/depth/scan_low' and scan[('data_type',)] == 'LaserScan'
@@ -123,15 +123,25 @@ def run_probe(params_name, tmp):
         added_local = {k for k in added if k[:len(LOCAL_DEPTH)] == LOCAL_DEPTH}
         assert set(added) == {GLOBAL + ('depth_obstacle_layer',) + k for k in added_global} | \
             {GLOBAL + ('depth_wide_layer',) + k for k in added_wide} | added_local
-        assert added_local == {LOCAL_DEPTH + ('low_scan',) + k for k in scan}
-        assert added_global[('observation_sources',)] == 'pointcloud low_scan'
+        # 5. the marks that came with something the LiDAR saw (a person's shoes) are cleared, once it has gone,
+        #    along the filter's release scan, from 0 m (robot 1/12/2026: shoe marks nearer than the camera sees)
+        release = {k[len(LOCAL_DEPTH) + 1:]: v for k, v in rewritten.items() if k[:len(LOCAL_DEPTH) + 1] == LOCAL_DEPTH + ('release',)}
+        assert release == {(k,): v for k, v in nav.CAMERA_RELEASE_SCAN.items()}
+        assert release[('topic',)] == '$(var robot_ns)/camera/depth/scan_release'
+        assert release[('marking',)] is False and release[('clearing',)] is True and release[('raytrace_min_range',)] == 0.0
+        assert release[('inf_is_valid',)] is False     # a beam with no ray (NaN or inf) clears nothing
+        assert added_local == {LOCAL_DEPTH + ('low_scan',) + k for k in scan} | {LOCAL_DEPTH + ('release',) + k for k in release}
+        assert added_global[('observation_sources',)] == 'pointcloud low_scan release'
         assert {k: v for k, v in added_global.items() if k != ('observation_sources',)} == \
             {k: (nav.CAMERA_GLOBAL_DEPTH_MAX_RANGE if k[-1] == 'obstacle_max_range' else v)
              for k, v in local.items() if k != ('observation_sources',)}, added_global
         # the planner also gets the 0.20 m wider cloud (the depth layer's marking settings, its own topic) in a
         # layer of its own, cleared by the same scan from 0.60 m: Nav2's whole-cell ray start from 0.65 m misses a
         # few cells 0.66-0.74 m out, where wide marks lie (depth-camera.md 6.7)
-        assert added_wide[('observation_sources',)] == 'pointcloud_wide low_scan'
+        assert added_wide[('observation_sources',)] == 'pointcloud_wide low_scan release'
+        wide_release = {k[1:]: v for k, v in added_wide.items() if k[0] == 'release'}
+        assert wide_release == {k: (nav.CAMERA_RELEASE_WIDE_TOPIC if k == ('topic',) else v) for k, v in release.items()}
+        assert wide_release[('topic',)] == '$(var robot_ns)/camera/depth/scan_release_wide'
         wide = {k[1:]: v for k, v in added_wide.items() if k[0] == 'pointcloud_wide'}
         assert wide == {k[1:]: (v if k[1:] != ('topic',) else nav.CAMERA_DEPTH_WIDE_TOPIC)
                         for k, v in added_global.items() if k[0] == 'pointcloud'}, wide
@@ -139,8 +149,8 @@ def run_probe(params_name, tmp):
         wide_scan = {k[1:]: v for k, v in added_wide.items() if k[0] == 'low_scan'}
         assert wide_scan == {k: (nav.CAMERA_WIDE_CLEAR_MIN_RANGE if k == ('raytrace_min_range',) else v) for k, v in scan.items()}
         assert nav.CAMERA_WIDE_CLEAR_MIN_RANGE == nav.CAMERA_DEPTH_MARK_MIN_RANGE == 0.6 < nav.CAMERA_DEPTH_CLEAR_MIN_RANGE
-        assert {k for k in added_wide if k[0] not in ('pointcloud_wide', 'low_scan')} == \
-            {k for k in added_global if k[0] not in ('pointcloud', 'low_scan')}
+        assert {k for k in added_wide if k[0] not in ('pointcloud_wide', 'low_scan', 'release')} == \
+            {k for k in added_global if k[0] not in ('pointcloud', 'low_scan', 'release')}
         assert added_global[('pointcloud', 'obstacle_max_range')] == 2.0 < local[('pointcloud', 'obstacle_max_range')]
         assert added_global[('pointcloud', 'obstacle_min_range')] == 0.6
         assert added_global[('low_scan', 'raytrace_max_range')] == 3.0 and ('low_scan', 'obstacle_max_range') not in added_global

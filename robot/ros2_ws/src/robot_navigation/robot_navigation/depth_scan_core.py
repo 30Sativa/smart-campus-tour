@@ -191,3 +191,79 @@ class BlindWatch:
             self.blind = False
         return self.blind
 
+
+
+class AttachedMarks:
+    """Marks that came with something the LiDAR sees, released to be cleared once it has gone. Pure, tested.
+
+    A person standing in front of the robot: the LiDAR plane (0.47 m) sees their legs, the camera also their
+    shoes, 0.25-0.40 m from the nearest LiDAR return (robot 1/12/2026), and marks them. When the person goes, the
+    marks the camera can no longer see (nearer than its 0.6 m) stay, and the robot stood still for minutes.
+    Each marked cell within `radius` of a LiDAR return is kept here with the last time that was so; once no LiDAR
+    return has been within `radius` for `release` s it is released and forgotten. A low thing beside a wall, a post
+    or a table leg never loses its neighbour and is never released. Cells farther than `keep_within` from the robot
+    are forgotten (the local costmap has gone past them)."""
+
+    def __init__(self, radius: float = 0.45, release: float = 1.0, cell: float = 0.05, keep_within: float = 4.0):
+        self.radius, self.release, self.cell, self.keep_within = radius, release, cell, keep_within
+        self.cells = {}                                   # key -> [x, y, last time a LiDAR return was near]
+
+    def _near(self, xy: np.ndarray, lidar_xy: np.ndarray) -> np.ndarray:
+        out = np.zeros(len(xy), bool)
+        if not len(xy) or not len(lidar_xy):
+            return out
+        r2 = self.radius ** 2
+        for i in range(0, len(xy), 256):
+            d2 = ((xy[i:i + 256, None, :] - lidar_xy[None, :, :]) ** 2).sum(-1)
+            out[i:i + 256] = (d2 <= r2).any(1)
+        return out
+
+    def mark(self, now: float, marked_xy: np.ndarray, lidar_xy: np.ndarray) -> None:
+        """The points one cloud marked (odom, Nx2) and the LiDAR returns (odom, Mx2) around its stamp."""
+        if not len(marked_xy):
+            return
+        ij = np.floor(np.asarray(marked_xy, float) / self.cell).astype(np.int64)
+        keys, first = np.unique(ij[:, 0] * 1_000_003 + ij[:, 1], return_index=True)
+        xy = (ij[first] + 0.5) * self.cell
+        for k, p, near in zip(keys.tolist(), xy, self._near(xy, np.asarray(lidar_xy, float))):
+            if near:
+                self.cells[k] = [float(p[0]), float(p[1]), now]
+
+    def update(self, now: float, lidar_xy: np.ndarray, robot_xy=None) -> np.ndarray:
+        """One scan's LiDAR returns (odom, Mx2): the cells released now (odom, Nx2)."""
+        if not self.cells:
+            return np.zeros((0, 2))
+        keys = list(self.cells)
+        xy = np.array([self.cells[k][:2] for k in keys])
+        near = self._near(xy, np.asarray(lidar_xy, float))
+        far = (np.hypot(*(xy - np.asarray(robot_xy, float)).T) > self.keep_within if robot_xy is not None
+               else np.zeros(len(keys), bool))
+        out = []
+        for k, p, n, f in zip(keys, xy, near, far):
+            if f:
+                del self.cells[k]
+            elif n:
+                self.cells[k][2] = now
+            elif now - self.cells[k][2] >= self.release:
+                out.append(p)
+                del self.cells[k]
+        return np.array(out, float).reshape(-1, 2)
+
+
+def release_ranges(points_xy: np.ndarray, angle_min: float, increment: float, n: int, pad: float,
+                   beyond: float) -> np.ndarray:
+    """Ranges (NaN = no ray) of a LaserScan whose rays clear the cells around `points_xy` (the scan's own frame):
+    every beam within `pad` m to either side of a point reaches `beyond` m past it (the farthest point when a beam
+    has several). Nav2 clears a ray's cells but not the one it ends in."""
+    out = np.full(n, np.nan)
+    for x, y in np.asarray(points_xy, float).reshape(-1, 2):
+        r = math.hypot(x, y)
+        if r < 1e-3:
+            continue
+        half = math.atan2(pad, r)
+        lo = int(math.floor((math.atan2(y, x) - half - angle_min) / increment))
+        hi = int(math.ceil((math.atan2(y, x) + half - angle_min) / increment))
+        for i in range(lo, hi + 1):
+            j = i % n
+            out[j] = r + beyond if np.isnan(out[j]) else max(out[j], r + beyond)
+    return out
