@@ -25,6 +25,7 @@ Configuration is environment only (see ``quest-stream.env.example``). Python
 
 from __future__ import annotations
 
+import errno
 import json
 import logging
 import logging.handlers
@@ -1224,6 +1225,8 @@ def _kill(proc: Optional[subprocess.Popen], grace: float = 3.0) -> None:
 class Supervisor(threading.Thread):
     SHORT_SESSION = 3.0  # an adb session shorter than this is a failure, not a rollover
     MAX_SHORT_FAILURES = 5
+    LOCAL_BACKOFF_MIN = 5.0  # retry after a local failure (disk full...), doubling up to the max
+    LOCAL_BACKOFF_MAX = 30.0
 
     def __init__(self, cfg: Config, status: Status, demand=None):
         super().__init__(name="supervisor", daemon=True)
@@ -1269,8 +1272,10 @@ class Supervisor(threading.Thread):
         poll = self.cfg.poll_min
         ffmpeg_backoff = 2.0
         stall_backoff = 2.0
+        local_backoff = self.LOCAL_BACKOFF_MIN
         last_missing_reason = None
         last_mediamtx_reason = None
+        last_local_reason = None
         while not self.stop_event.is_set():
             if not self.demand.wanted():
                 self._pause()
@@ -1321,11 +1326,24 @@ class Supervisor(threading.Thread):
             self._keep_awake(serial, True)
 
             started = time.time()
-            outcome = self._run_session(serial)
+            try:
+                outcome = self._run_session(serial)
+            except Exception as exc:  # noqa: BLE001 - this thread must outlive any one session
+                # Without this the thread dies, /status stays "connecting" and nothing retries.
+                last_local_reason = self._session_failed(exc, last_local_reason)
+                outcome = "local"
             lived = time.time() - started
 
             if self.stop_event.is_set():
                 break
+            if outcome == "local":
+                # Disk full, log dir not writable...: needs a person; keep retrying, slower and slower.
+                if self.sleep(local_backoff):
+                    break
+                local_backoff = min(self.LOCAL_BACKOFF_MAX, local_backoff * 2)
+                continue
+            local_backoff = self.LOCAL_BACKOFF_MIN
+            last_local_reason = None
             if outcome == "paused":
                 continue  # the loop top pauses until someone needs the camera again
             if outcome == "ffmpeg":
@@ -1352,6 +1370,21 @@ class Supervisor(threading.Thread):
         log.info("STREAM_STOPPED supervisor exit")
 
     # -- helpers -------------------------------------------------------------
+
+    def _session_failed(self, exc: Exception, last_reason: Optional[str]) -> str:
+        """A session raised on this machine (disk full, log dir not writable...): say why on /status.
+
+        Logs once per distinct reason, so a retry every 30 s does not fill the log of a full disk.
+        Returns the reason, for the caller to pass back next time.
+        """
+        if isinstance(exc, OSError) and exc.errno == errno.ENOSPC:
+            reason = f"DISK_FULL: no space left on device ({self.cfg.log_dir})"
+        else:
+            reason = f"LOCAL_ERROR: {type(exc).__name__}: {exc}"
+        if reason != last_reason:
+            log.error("%s", reason, exc_info=not reason.startswith("DISK_FULL"))
+        self.status.set("error", reason)
+        return reason
 
     def _model(self, serial: str) -> str:
         try:
@@ -1391,12 +1424,19 @@ class Supervisor(threading.Thread):
         log.info("STREAM_STARTING run=%s", run_id)
         log.debug("ffmpeg: %s", " ".join(cmd))
         ffmpeg_log = open(self.cfg.log_dir / "ffmpeg.log", "w", encoding="utf-8")
-        ffmpeg_log.write(" ".join(cmd).replace(self.cfg.publish_url, self.cfg.publish_url_safe) + "\n\n")
-        ffmpeg_log.flush()
-        proc = subprocess.Popen(
-            cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=ffmpeg_log,
-            bufsize=0,
-        )
+        try:
+            ffmpeg_log.write(" ".join(cmd).replace(self.cfg.publish_url, self.cfg.publish_url_safe) + "\n\n")
+            ffmpeg_log.flush()
+            proc = subprocess.Popen(
+                cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=ffmpeg_log,
+                bufsize=0,
+            )
+        except BaseException:
+            try:
+                ffmpeg_log.close()  # flushes again and may fail again (disk full); the file is closed anyway
+            except OSError:
+                pass
+            raise
         proc._log_file = ffmpeg_log  # type: ignore[attr-defined]
         threading.Thread(target=self._read_progress, args=(proc,), daemon=True).start()
         return proc
