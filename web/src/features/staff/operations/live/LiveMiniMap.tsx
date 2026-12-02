@@ -22,8 +22,8 @@ const sameId = (a: string | null | undefined, b: string | null | undefined) => !
  * the Tour state (`tourLegs`): driven legs in grey, the leg it is on or leaves for
  * next in blue with an arrow, the legs ahead dashed. While the robot drives, its
  * leg starts at its reported position and follows the path the robot planned
- * (ADR-0082) while that report is fresh, else a straight line. The whole map
- * opens the Digital Twin.
+ * (ADR-0082), faded once that path is old, or a straight line without one. The
+ * whole map opens the Digital Twin.
  */
 export function LiveMiniMap({ detail }: { detail: TourDetails }) {
   const revision = detail.routeRevision
@@ -40,15 +40,20 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
   const routeEnd = planned.at(-1)?.to
   const endAlone = routeEnd && !revision?.stops.some(stop => stop.x === routeEnd.x && stop.y === routeEnd.y) ? routeEnd : null
   const driving = detail.tour.state === 'RUNNING' && ['NAVIGATING', 'RETURNING_TO_END'].includes(detail.execution?.currentStep ?? '')
-  // The planned path is on the same map as the pose: it is used only with a pose drawn on this map.
-  const robotPath = driving && pose ? robot?.plannedPath ?? null : null
-  const path = robotPath && robot?.plannedPathFresh ? robotPath.points : null
+  // The planned path is on the same map as the pose: it is used only with a pose drawn on this map. It is Nav2's plan
+  // for the goal the robot reports, so it is drawn only for the leg this Tour is on: right after a leg changes, the
+  // last report can still carry the plan of the previous goal.
+  const thisLeg = sameId(robot?.legId, detail.execution?.currentLegId)
+  // An old path is still the robot's last plan, closer to its way than a line through the walls: it is drawn faded,
+  // like an old pose, until the robot reports a new one.
+  const path = driving && pose && thisLeg ? robot?.plannedPath?.points ?? null : null
+  const pathStale = !!path && !robot?.plannedPathFresh
 
   const caption = <p className="mt-2 text-xs text-muted">
     {current ? `Điểm dừng hiện tại: ${current.stopOrder}. ${current.name}. ` : ''}
     {voting ? 'Tour bầu chọn: chỉ vẽ chặng đã đi và chặng kế tiếp. ' : ''}
     {!robot?.pose ? 'Robot chưa báo vị trí.' : !pose ? 'Robot báo vị trí trên bản đồ khác.' : robot.poseFresh ? '' : 'Vị trí robot đã cũ. '}
-    {!driving || !pose ? '' : path ? 'Chặng đang tới theo đường robot tự tính.' : robotPath ? 'Đường robot tính đã cũ, chặng đang tới vẽ thẳng.' : 'Robot chưa báo đường đi, chặng đang tới vẽ thẳng.'}
+    {!driving || !pose ? '' : pathStale ? 'Đường robot tính đã cũ, vẽ mờ đến khi robot báo đường mới.' : path ? 'Chặng đang tới theo đường robot tự tính.' : 'Robot chưa báo đường đi cho chặng này, chặng đang tới vẽ thẳng.'}
   </p>
 
   let body
@@ -82,7 +87,7 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
       {legs.filter(leg => leg.kind === 'next').map((leg, index) => {
         // The arrow stops at the edge of the stop it points to, so the stop's dot does not hide it.
         const line = trimEnd(leg.points.map(at), 12 * u).map(point => `${point.u},${point.v}`).join(' ')
-        return <polyline key={`n${index}`} points={line} fill="none" stroke={CURRENT} strokeWidth={4 * u} strokeLinecap="round" strokeLinejoin="round" markerEnd={`url(#${arrow})`} />
+        return <polyline key={`n${index}`} points={line} fill="none" stroke={CURRENT} strokeWidth={4 * u} strokeLinecap="round" strokeLinejoin="round" opacity={pathStale ? 0.45 : 1} markerEnd={`url(#${arrow})`} />
       })}
       <circle cx={startAt.u} cy={startAt.v} r={6 * u} fill="#fff" stroke={STOP} strokeWidth={2.5 * u} />
       {endAt && <rect x={endAt.u - 6 * u} y={endAt.v - 6 * u} width={12 * u} height={12 * u} fill={STOP} stroke="#fff" strokeWidth={2 * u} />}

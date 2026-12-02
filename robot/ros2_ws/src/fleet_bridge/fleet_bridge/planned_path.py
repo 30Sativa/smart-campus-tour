@@ -83,3 +83,71 @@ class PlannedPathTracker:
             if not self._active or self._path is None:
                 return None
             return {'capturedAt': self._path['capturedAt'], 'points': [dict(p) for p in self._path['points']]}
+
+
+def follows_path(held: Sequence[dict], current: Sequence[dict], tolerance_m: float) -> bool:
+    """Whether `current` is still the plan `held` drew: the same goal end, and every point on the held line.
+
+    Nav2 replans from where the robot is now, so a plan the robot keeps following starts further along the same
+    line; only a detour or a new goal moves a point off it.
+    """
+    if len(held) < 2 or len(current) < 2:
+        return False
+    if math.hypot(held[-1]['x'] - current[-1]['x'], held[-1]['y'] - current[-1]['y']) > tolerance_m:
+        return False
+    return all(_distance_to_line(point, held) <= tolerance_m for point in current)
+
+
+def _distance_to_line(point: dict, line: Sequence[dict]) -> float:
+    best = math.inf
+    for start, end in zip(line, line[1:]):
+        dx, dy = end['x'] - start['x'], end['y'] - start['y']
+        length_sq = dx * dx + dy * dy
+        t = 0.0 if length_sq == 0 else max(0.0, min(1.0, ((point['x'] - start['x']) * dx
+                                                            + (point['y'] - start['y']) * dy) / length_sq))
+        best = min(best, math.hypot(point['x'] - (start['x'] + t * dx), point['y'] - (start['y'] + t * dy)))
+    return best
+
+
+class PlannedPathPacing:
+    """Whether a report carries the planned path, or leaves out one the backend already holds (ADR-0082).
+
+    The backend keeps the last path while the reports of one stream stay NAVIGATING on one leg. A report can then
+    leave out a plan that still follows the held path, until `resend_sec` after the held path was sent: the resend
+    renews its capturedAt before the backend's freshness window ends. What the backend holds is learnt only from
+    acknowledged reports and forgotten on anything uncertain, so the next report sends the path again.
+    `resend_sec` 0 sends the path with every report.
+    """
+
+    def __init__(self, resend_sec: float, change_m: float):
+        if resend_sec < 0 or change_m <= 0:
+            raise ValueError('planned path resend needs resend_sec >= 0 and change_m > 0.')
+        self._resend_sec = resend_sec
+        self._change_m = change_m
+        # (leg id, points, monotonic time the report that sent them was built)
+        self._held: tuple[str, list[dict], float] | None = None
+
+    def include(self, status: str, leg_id: str | None, path: dict | None, monotonic_now: float) -> bool:
+        if path is None:
+            return False
+        held = self._held
+        return not (
+            self._resend_sec > 0
+            and held is not None
+            and status == 'NAVIGATING'
+            and leg_id == held[0]
+            and monotonic_now - held[2] < self._resend_sec
+            and follows_path(held[1], path['points'], self._change_m)
+        )
+
+    def acknowledged(self, status: str, leg_id: str | None, sent_path: dict | None, sent_monotonic: float) -> None:
+        """The backend stored a report: hold what its carry-over now holds."""
+        if status != 'NAVIGATING' or not leg_id:
+            self._held = None
+        elif sent_path is not None:
+            self._held = (leg_id, [dict(point) for point in sent_path['points']], sent_monotonic)
+        elif self._held is not None and self._held[0] != leg_id:
+            self._held = None
+
+    def forget(self) -> None:
+        self._held = None

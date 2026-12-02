@@ -87,6 +87,8 @@ class FleetBridgeNode(Node):
         self.declare_parameter('planned_path_nav_action', 'navigate_to_pose')
         self.declare_parameter('planned_path_min_spacing_m', 0.1)
         self.declare_parameter('planned_path_max_points', 50)
+        self.declare_parameter('planned_path_resend_sec', 2.0)
+        self.declare_parameter('planned_path_change_m', 0.1)
 
         backend_url = str(self.get_parameter('backend_url').value).strip()
         robot_code = str(self.get_parameter('robot_code').value).strip()
@@ -131,6 +133,8 @@ class FleetBridgeNode(Node):
             max_clock_floor_ahead_sec=max_clock_floor_ahead_sec,
             retry_initial_sec=retry_initial_sec,
             retry_max_sec=retry_max_sec,
+            planned_path_resend_sec=float(self.get_parameter('planned_path_resend_sec').value),
+            planned_path_change_m=float(self.get_parameter('planned_path_change_m').value),
         )
 
         self._observation_lock = threading.Lock()
