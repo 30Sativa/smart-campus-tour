@@ -6,7 +6,7 @@ import pytest
 
 from robot_navigation.depth_scan_core import (
     AttachedMarks, BlindWatch, chain, dilate, edge_trim, is_level, low_scan, no_data_share, quat_matrix,
-    release_ranges, staying, widen)
+    ray_ends, release_ranges, staying, widen)
 
 # camera_link on the robot: 0.394 m ahead, 0.273 m above the floor, level (tf_static 26/11/2026)
 CAM = (np.eye(3), np.array([0.394, 0.0, 0.273]))
@@ -248,3 +248,19 @@ def test_release_rays_reach_past_the_cell_on_every_beam_within_the_pad():
     r = release_ranges(np.array([[0.5, 0.0], [1.0, 0.0], [-0.5, 0.0]]), -math.pi, inc, n, pad=0.0, beyond=0.1)
     assert np.nanmax(r) == pytest.approx(1.1) and np.isfinite(r[0])
     assert np.isnan(release_ranges(np.zeros((0, 2)), -math.pi, inc, n, 0.1, 0.1)).all()
+
+
+def test_release_rays_go_as_the_cloud_of_their_ends():
+    """What Nav2 would project the release scan to: one point per beam with a ray, at its range, z 0; none when
+    nothing is released (an empty cloud, so the last clearing observation stops clearing)."""
+    n, inc = 720, math.radians(0.5)
+    r = release_ranges(np.array([[0.53, 0.0], [0.0, -0.8]]), -math.pi, inc, n, pad=0.10, beyond=0.12)
+    ends = ray_ends(r, -math.pi, inc)
+    hit = np.flatnonzero(np.isfinite(r))
+    assert ends.shape == (len(hit), 3) and len(hit) > 0 and np.all(ends[:, 2] == 0.0)
+    assert np.allclose(np.hypot(ends[:, 0], ends[:, 1]), r[hit])
+    assert np.allclose(np.arctan2(ends[:, 1], ends[:, 0]), np.angle(np.exp(1j * (-math.pi + hit * inc))))
+    # the ray past the point straight ahead ends 0.65 m out on the x axis; the one to the right 0.92 m out on -y
+    assert np.min(np.hypot(ends[:, 0] - 0.65, ends[:, 1])) < 1e-6
+    assert np.min(np.hypot(ends[:, 0], ends[:, 1] + 0.92)) < 1e-6
+    assert ray_ends(np.full(n, np.nan), -math.pi, inc).shape == (0, 3)

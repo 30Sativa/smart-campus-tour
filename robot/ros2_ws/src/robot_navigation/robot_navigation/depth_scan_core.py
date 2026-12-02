@@ -283,3 +283,14 @@ def release_ranges(points_xy: np.ndarray, angle_min: float, increment: float, n:
             j = i % n
             out[j] = r + beyond if np.isnan(out[j]) else max(out[j], r + beyond)
     return out
+
+
+def ray_ends(ranges: np.ndarray, angle_min: float, increment: float) -> np.ndarray:
+    """The end points (N x 3, z 0, the scan's own frame) of a scan's beams that have a ray (a finite range): the
+    cloud Nav2 would project the scan to. The release rays go to the costmap as this cloud, not as a scan: a layer
+    projects all its LaserScan sources with one laser projector it does not lock, the TF thread and the executor
+    run two of them at once, and two scan geometries in a layer corrupted the planner's heap (sim 2/12/2026)."""
+    r = np.asarray(ranges, float)
+    i = np.flatnonzero(np.isfinite(r))
+    a = angle_min + i * increment
+    return np.stack([r[i] * np.cos(a), r[i] * np.sin(a), np.zeros(len(i))], axis=1)

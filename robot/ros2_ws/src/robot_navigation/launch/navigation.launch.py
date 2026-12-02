@@ -134,16 +134,18 @@ CAMERA_LOW_SCAN = {
     'expected_update_rate': 0.0}
 #    A person standing close leaves shoe marks the camera can no longer see once nearer than 0.6 m, and the robot
 #    stood still for minutes after they had gone (robot 1/12/2026). depth_lidar_filter clears a mark that came with
-#    something the LiDAR sees, once that has gone, along rays from the camera on scans of its own; the depth layers
-#    take them from 0 m. The wide layer gets a fan as wide as its marks. A low thing beside a wall, a post or a table
-#    leg keeps its neighbour and its marks.
-CAMERA_RELEASE_SCAN = {
-    'topic': '$(var robot_ns)/camera/depth/scan_release', 'data_type': 'LaserScan',
-    'marking': False, 'clearing': True, 'inf_is_valid': False,
+#    something the LiDAR sees, once that has gone, along rays from the camera, sent as the clouds of their ends; the
+#    depth layers take them from 0 m. The wide layer gets a fan as wide as its marks. A low thing beside a wall, a post
+#    or a table leg keeps its neighbour and its marks. Clouds, not scans: a layer projects all its LaserScan sources
+#    with one laser projector it does not lock, the TF thread and the executor run two at once, and the low scan
+#    beside a second scan geometry corrupted the planner's heap (sim 2/12/2026); a layer keeps one LaserScan.
+CAMERA_RELEASE_CLOUD = {
+    'topic': '$(var robot_ns)/camera/depth/points_release', 'data_type': 'PointCloud2',
+    'marking': False, 'clearing': True,
     'min_obstacle_height': -1.0, 'max_obstacle_height': 2.0,
     'raytrace_min_range': 0.0, 'raytrace_max_range': 4.0,
     'expected_update_rate': 0.0}
-CAMERA_RELEASE_WIDE_TOPIC = '$(var robot_ns)/camera/depth/scan_release_wide'
+CAMERA_RELEASE_WIDE_TOPIC = '$(var robot_ns)/camera/depth/points_release_wide'
 # 3. The BT recoveries clear costmaps entirely, which also forgets a low box only the camera marked.
 #    Once the box is inside the camera's 0.6 m blind zone nothing marks it again and the robot
 #    drives into it (robot, 25/11/2026). In camera mode the trees clear only OUTSIDE a square
@@ -203,7 +205,7 @@ def camera_params(data, folder):
             depth['low_scan'] = dict(CAMERA_LOW_SCAN)
         if 'release' not in depth['observation_sources'].split():
             depth['observation_sources'] = depth['observation_sources'] + ' release'
-            depth['release'] = dict(CAMERA_RELEASE_SCAN)
+            depth['release'] = dict(CAMERA_RELEASE_CLOUD)
     if isinstance(depth, dict) and isinstance(glob, dict) and isinstance(glob.get('plugins'), list):
         if 'depth_obstacle_layer' not in glob['plugins']:
             plugins = glob['plugins']

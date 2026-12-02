@@ -22,9 +22,11 @@ returned there, else nothing (NaN: no data, no claim); depth_scan_core.py. Nav2 
 
 Releasing: a mark within ``attach_radius`` (0.45 m) of a LiDAR return when made came with that thing (a person's
 shoes beside their legs); once no LiDAR return has been near it for ``attach_release`` (1 s) it is cleared along rays
-from the camera, on ``camera/depth/scan_release`` (and a wider fan on ``..._wide`` for the planner's marks), which
-the depth layers clear along from 0 m. Without it a person who stood close left shoe marks nearer than the camera
-sees, and the robot stood still for minutes (robot 1/12/2026). depth_scan_core.AttachedMarks. 0 disables it.
+from the camera, sent as the clouds of their ends on ``camera/depth/points_release`` (and a wider fan on ``..._wide``
+for the planner's marks), which the depth layers clear along from 0 m. Without it a person who stood close left shoe
+marks nearer than the camera sees, and the robot stood still for minutes (robot 1/12/2026).
+depth_scan_core.AttachedMarks. 0 disables it. Clouds, not scans: a second LaserScan in a layer made Nav2's shared
+laser projector corrupt the planner's heap (depth_scan_core.ray_ends).
 
 Degraded mode: when the camera is blind (no cloud, or nothing returned in the centre of the view, for
 ``blind_after`` s; depth_scan_core.BlindWatch), Nav2's controller is asked for ``blind_speed_percent`` (50 %) of
@@ -56,7 +58,8 @@ from tf2_msgs.msg import TFMessage
 from robot_navigation.depth_filter_core import (
     agreement, chain, lidar_grid, pose_at, quat_matrix, scan_points, to_odom, unexplained)
 from robot_navigation.depth_scan_core import (
-    AttachedMarks, BlindWatch, dilate, edge_trim, is_level, low_scan, no_data_share, release_ranges, staying, widen)
+    AttachedMarks, BlindWatch, dilate, edge_trim, is_level, low_scan, no_data_share, ray_ends, release_ranges,
+    staying, widen)
 
 
 def _stamp(header):
@@ -155,9 +158,10 @@ class DepthLidarFilter(Node):
         self.released = 0
         if self.attach_radius > 0.0:
             self.release_pub = self.create_publisher(
-                LaserScan, p('release_output', 'camera/depth/scan_release').value, qos_profile_sensor_data)
+                PointCloud2, p('release_output', 'camera/depth/points_release').value, qos_profile_sensor_data)
             self.release_wide_pub = self.create_publisher(
-                LaserScan, p('release_wide_output', 'camera/depth/scan_release_wide').value, qos_profile_sensor_data)
+                PointCloud2, p('release_wide_output', 'camera/depth/points_release_wide').value,
+                qos_profile_sensor_data)
             self.create_timer(0.2, self._publish_release)
 
     def _on_static(self, msg):
@@ -271,8 +275,8 @@ class DepthLidarFilter(Node):
         self.durations.append(time.monotonic() - now)
 
     def _publish_release(self):
-        """The clearing scans for the released marks still within release_hold; all NaN otherwise, so that the
-        layers' last clearing observation never keeps clearing."""
+        """The clearing rays' ends for the released marks still within release_hold; an empty cloud otherwise, so
+        that the layers' last clearing observation never keeps clearing."""
         if not self.odom:
             return
         stamp, x, y, yaw = self.odom[-1]
@@ -291,17 +295,13 @@ class DepthLidarFilter(Node):
             d = base - frame[1][:2]
             cf, sf = math.cos(fyaw), math.sin(fyaw)
             pts = np.stack([cf * d[:, 0] + sf * d[:, 1], -sf * d[:, 0] + cf * d[:, 1]], axis=1)
-        sec = int(stamp)
+        hdr = Header(frame_id=self.scan_frame)
+        hdr.stamp.sec = int(stamp)
+        hdr.stamp.nanosec = int((stamp - hdr.stamp.sec) * 1e9)
         for pub, pad, beyond in ((self.release_pub, self.margin + 0.05, self.margin + 0.07),
                                  (self.release_wide_pub, self.wide_margin + 0.05, self.wide_margin + 0.07)):
-            out = LaserScan()
-            out.header.stamp.sec, out.header.stamp.nanosec = sec, int((stamp - sec) * 1e9)
-            out.header.frame_id = self.scan_frame
-            out.angle_min, out.angle_increment = -math.pi, inc
-            out.angle_max = -math.pi + (n - 1) * inc
-            out.range_min, out.range_max = 0.0, self.range_max + 1.0
-            out.ranges = release_ranges(pts, -math.pi, inc, n, pad, beyond).astype(np.float32).tolist()
-            pub.publish(out)
+            ends = ray_ends(release_ranges(pts, -math.pi, inc, n, pad, beyond), -math.pi, inc)
+            pub.publish(point_cloud2.create_cloud_xyz32(hdr, ends.astype(np.float32)))
 
     def _publish_scan(self, stamp, ranges):
         out = LaserScan()

@@ -124,12 +124,23 @@ def run_probe(params_name, tmp):
         assert set(added) == {GLOBAL + ('depth_obstacle_layer',) + k for k in added_global} | \
             {GLOBAL + ('depth_wide_layer',) + k for k in added_wide} | added_local
         # 5. the marks that came with something the LiDAR saw (a person's shoes) are cleared, once it has gone,
-        #    along the filter's release scan, from 0 m (robot 1/12/2026: shoe marks nearer than the camera sees)
+        #    along the filter's release rays, from 0 m (robot 1/12/2026: shoe marks nearer than the camera sees)
         release = {k[len(LOCAL_DEPTH) + 1:]: v for k, v in rewritten.items() if k[:len(LOCAL_DEPTH) + 1] == LOCAL_DEPTH + ('release',)}
-        assert release == {(k,): v for k, v in nav.CAMERA_RELEASE_SCAN.items()}
-        assert release[('topic',)] == '$(var robot_ns)/camera/depth/scan_release'
+        assert release == {(k,): v for k, v in nav.CAMERA_RELEASE_CLOUD.items()}
+        assert release[('topic',)] == '$(var robot_ns)/camera/depth/points_release'
         assert release[('marking',)] is False and release[('clearing',)] is True and release[('raytrace_min_range',)] == 0.0
-        assert release[('inf_is_valid',)] is False     # a beam with no ray (NaN or inf) clears nothing
+        # 6. as the clouds of the rays' ends: a layer projects all its LaserScan sources with one unlocked laser
+        #    projector that the TF thread and the executor use at once; a second scan geometry beside the low scan
+        #    corrupted the planner's heap (sim 2/12/2026). Every layer keeps one LaserScan at most.
+        assert release[('data_type',)] == 'PointCloud2'
+        tree = yaml.safe_load(open(used))
+        for costmap in ('local_costmap', 'global_costmap'):
+            cm = tree[costmap][costmap]['ros__parameters']
+            for name in cm['plugins']:
+                layer = cm[name]
+                if isinstance(layer, dict) and 'observation_sources' in layer:
+                    scans = [s for s in layer['observation_sources'].split() if layer[s].get('data_type') == 'LaserScan']
+                    assert len(scans) <= 1, (costmap, name, scans)
         assert added_local == {LOCAL_DEPTH + ('low_scan',) + k for k in scan} | {LOCAL_DEPTH + ('release',) + k for k in release}
         assert added_global[('observation_sources',)] == 'pointcloud low_scan release'
         assert {k: v for k, v in added_global.items() if k != ('observation_sources',)} == \
@@ -141,7 +152,7 @@ def run_probe(params_name, tmp):
         assert added_wide[('observation_sources',)] == 'pointcloud_wide low_scan release'
         wide_release = {k[1:]: v for k, v in added_wide.items() if k[0] == 'release'}
         assert wide_release == {k: (nav.CAMERA_RELEASE_WIDE_TOPIC if k == ('topic',) else v) for k, v in release.items()}
-        assert wide_release[('topic',)] == '$(var robot_ns)/camera/depth/scan_release_wide'
+        assert wide_release[('topic',)] == '$(var robot_ns)/camera/depth/points_release_wide'
         wide = {k[1:]: v for k, v in added_wide.items() if k[0] == 'pointcloud_wide'}
         assert wide == {k[1:]: (v if k[1:] != ('topic',) else nav.CAMERA_DEPTH_WIDE_TOPIC)
                         for k, v in added_global.items() if k[0] == 'pointcloud'}, wide
