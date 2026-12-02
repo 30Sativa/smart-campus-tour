@@ -40,8 +40,12 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       const suggestions = await page.getByRole('region', { name: 'Gợi ý cải thiện tuyến' }).boundingBox()
       const comparison = await chart.boundingBox()
       const audience = await page.getByRole('region', { name: 'Ai tham gia tương tác' }).boundingBox()
-      expect(suggestions!.y - (distribution!.y + distribution!.height)).toBeCloseTo(12, 0)
-      expect(audience!.y - (comparison!.y + comparison!.height)).toBeCloseTo(12, 0)
+      // Two rows of two cards, 24px apart: comparison beside suggestions, then audience beside the distribution.
+      expect(suggestions!.y).toBeCloseTo(comparison!.y, 0)
+      expect(suggestions!.x - (comparison!.x + comparison!.width)).toBeCloseTo(24, 0)
+      expect(distribution!.y).toBeCloseTo(audience!.y, 0)
+      expect(distribution!.x - (audience!.x + audience!.width)).toBeCloseTo(24, 0)
+      expect(audience!.y - (comparison!.y + comparison!.height)).toBeCloseTo(24, 0)
     }
     await page.screenshot({ path: `e2e-results/engagement-${viewport.width}.png`, fullPage: true })
     await page.getByRole('region', { name: 'Ai tham gia tương tác' }).scrollIntoViewIfNeeded()
