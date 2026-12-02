@@ -148,6 +148,45 @@ class SubscriptionEventsTest(unittest.TestCase):
         self.assertIn('callback_group', kwargs)
 
 
+class SideNodeTest(unittest.TestCase):
+    """/tf and the diagnostics' sensor rates (~140 messages/s on the robot) must not wake the bridge's executor:
+    in a replay of the robot's bag the bridge took 45 % of a core, /tf alone 18 % (3/12/2026)."""
+
+    def setUp(self):
+        patcher = mock.patch.dict(sys.modules)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.module = import_with_stubs('fleet_bridge.node')
+        self.module.SingleThreadedExecutor = mock.MagicMock
+
+    def test_tf_and_the_sensor_rates_subscribe_on_the_side_node(self):
+        import inspect
+        source = inspect.getsource(self.module.FleetBridgeNode)
+        self.assertIn('TransformListener(self._tf_buffer, self._side.node, spin_thread=False)', source)
+        self.assertIn('RosSensorObserver(self._side.node,', source)
+        self.assertIn('ReadinessMonitor(self, limits, sources, odometry_node=self._side.node)', source)
+        self.assertNotIn('TransformListener(self._tf_buffer, self,', source)
+
+    def test_side_subscriptions_skip_the_default_qos_handler_too(self):
+        side = self.module.SideNode('/robot_01')
+        side.node.create_subscription('TFMessage', '/tf', print, 100)
+        _, topic, kwargs = side.node.subscriptions[0]
+        self.assertEqual('/tf', topic)
+        self.assertEqual({'use_default_callbacks': False}, kwargs['event_callbacks'].kwargs)
+
+    def test_side_node_spins_on_its_own_thread_and_stops_cleanly(self):
+        side = self.module.SideNode('/robot_01')
+        calls = []
+        side.executor = types.SimpleNamespace(spin=lambda: calls.append(('spin', threading.current_thread().name)),
+                                              shutdown=lambda: calls.append('shutdown'),
+                                              remove_node=lambda node: calls.append('remove_node'))
+        side.node.destroy_node = lambda: calls.append('destroy_node')
+        side.start()
+        side.thread.join(timeout=2.0)
+        side.stop()
+        self.assertEqual([('spin', 'fleet_bridge_side'), 'shutdown', 'remove_node', 'destroy_node'], calls)
+
+
 class ReadinessOdometryTest(unittest.TestCase):
     def test_odometry_is_subscribed_raw_because_only_its_arrival_time_is_used(self):
         patcher = mock.patch.dict(sys.modules)
@@ -162,6 +201,18 @@ class ReadinessOdometryTest(unittest.TestCase):
         self.assertEqual([{'raw': True}], odometry)
         monitor._on_odom(b'serialized')
         self.assertIsNotNone(monitor._odom_time)
+
+    def test_odometry_goes_on_the_side_node_when_given(self):
+        patcher = mock.patch.dict(sys.modules)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        readiness_ros = import_with_stubs('fleet_bridge.readiness_ros')
+        from fleet_bridge.readiness import ReadinessLimits
+
+        node, side = FakeNode(), FakeNode()
+        readiness_ros.ReadinessMonitor(node, ReadinessLimits(), readiness_ros.ReadinessSources(), odometry_node=side)
+        self.assertEqual(['wheel/odom'], [topic for _, topic, _ in side.subscriptions])
+        self.assertNotIn('wheel/odom', [topic for _, topic, _ in node.subscriptions])
 
 
 if __name__ == '__main__':

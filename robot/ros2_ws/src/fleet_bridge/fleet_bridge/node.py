@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 import rclpy
 from rclpy.duration import Duration
-from rclpy.executors import SingleThreadedExecutor
+from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos_event import SubscriptionEventCallbacks
 from tf2_ros import (
@@ -134,8 +134,10 @@ class FleetBridgeNode(Node):
         self._pose_reason = 'tf_not_sampled'
         self._last_logged_pose_reason = None
 
+        # TF and the sensor rates of the diagnostics report go on a side node with its own executor thread.
+        self._side = SideNode(self.get_namespace())
         self._tf_buffer = Buffer()
-        self._tf_listener = TransformListener(self._tf_buffer, self, spin_thread=False)
+        self._tf_listener = TransformListener(self._tf_buffer, self._side.node, spin_thread=False)
         self._sample_timer = self.create_timer(sample_period_sec, self._sample_tf)
 
         report_state = ReportState(config)
@@ -248,6 +250,7 @@ class FleetBridgeNode(Node):
         if self._diagnostics_worker is not None:
             self._diagnostics_worker.start()
             self.get_logger().info('Mini PC diagnostics report enabled.')
+        self._side.start()
         self.get_logger().info(
             'Fleet Bridge started with commands enabled; do not run another goal sender on this robot.'
             if self._command_worker is not None else
@@ -261,9 +264,7 @@ class FleetBridgeNode(Node):
         rclcpp/rclpy publishers still log a mismatch with their own default handler (rcl_action status
         publishers have none; their QoS is fixed by rcl_action). A caller that passes event callbacks keeps them.
         """
-        if event_callbacks is None:
-            event_callbacks = SubscriptionEventCallbacks(use_default_callbacks=False)
-        return super().create_subscription(*args, event_callbacks=event_callbacks, **kwargs)
+        return super().create_subscription(*args, event_callbacks=_quiet(event_callbacks), **kwargs)
 
     def _create_readiness_monitor(self):
         # Imported only here: the telemetry-only bridge keeps reporting null readiness.
@@ -282,7 +283,7 @@ class FleetBridgeNode(Node):
             map_package_sha256=str(self.get_parameter('map_package_sha256').value).strip(),
             map_server_name=str(self.get_parameter('map_server_name').value).strip(),
         )
-        return ReadinessMonitor(self, limits, sources)
+        return ReadinessMonitor(self, limits, sources, odometry_node=self._side.node)
 
     def _create_gate_reset(self):
         """A new leg clears a BOOT or PERMIT_LOST latch through mode_manager's own reset (ADR-0049 addendum)."""
@@ -327,7 +328,7 @@ class FleetBridgeNode(Node):
             imu=str(self.get_parameter('diagnostics_imu_topic').value).strip(),
             depth_camera=str(self.get_parameter('diagnostics_depth_topic').value).strip(),
         )
-        observer = RosSensorObserver(self, topics, SensorLimits(stale_after_sec=stale_after))
+        observer = RosSensorObserver(self._side.node, topics, SensorLimits(stale_after_sec=stale_after))
         collector = MiniPcCollector(str(self.get_parameter('diagnostics_disk_path').value).strip() or '/')
 
         def report() -> dict:
@@ -360,6 +361,9 @@ class FleetBridgeNode(Node):
         worker = getattr(self, '_worker', None)
         if worker is not None:
             worker.stop(join_timeout_sec=self._request_timeout_sec + 1.0)
+        side = getattr(self, '_side', None)
+        if side is not None:
+            side.stop()
         return super().destroy_node()
 
     def _sample_tf(self):
@@ -437,6 +441,50 @@ class FleetBridgeNode(Node):
                 f'Fleet Sync paused until the system clock catches up ({reason}).')
         else:
             self.get_logger().error(f'Fleet Sync stopped ({reason}); operator review is required.')
+
+
+def _quiet(event_callbacks):
+    """No default incompatible-QoS handler (see FleetBridgeNode.create_subscription) unless the caller passed some."""
+    return SubscriptionEventCallbacks(use_default_callbacks=False) if event_callbacks is None else event_callbacks
+
+
+class _SideRosNode(Node):
+    def create_subscription(self, *args, event_callbacks=None, **kwargs):
+        return super().create_subscription(*args, event_callbacks=_quiet(event_callbacks), **kwargs)
+
+
+class SideNode:
+    """A second, small node with its own executor thread, for the high-rate subscriptions whose callbacks only record:
+    /tf into the TF buffer, the arrival times of LiDAR, odometry, IMU and depth for the diagnostics report, and that of
+    odometry for the readiness.
+
+    On the bridge's own executor each of those ~140 messages/s rebuilt the wait set over all its entities: in a replay
+    of the robot's bag (2/12/2026, Nav2 and camera on) the bridge took 45 % of a J5005 core, /tf alone 18 %, wheel odom
+    11 %, depth 6 %. The TF buffer and TopicRate are thread-safe; the pose is still sampled on the bridge's timer.
+    """
+
+    def __init__(self, namespace: str):
+        self.node = _SideRosNode('fleet_bridge_side', namespace=namespace or '/', enable_rosout=False,
+                                 start_parameter_services=False)
+        self.executor = SingleThreadedExecutor()
+        self.executor.add_node(self.node)
+        self.thread = threading.Thread(target=self._spin, name='fleet_bridge_side', daemon=True)
+
+    def start(self) -> None:
+        self.thread.start()
+
+    def _spin(self) -> None:
+        try:
+            self.executor.spin()
+        except ExternalShutdownException:
+            pass
+
+    def stop(self, join_timeout_sec: float = 2.0) -> None:
+        self.executor.shutdown()
+        if self.thread.is_alive():
+            self.thread.join(timeout=join_timeout_sec)
+        self.executor.remove_node(self.node)
+        self.node.destroy_node()
 
 
 class _TimerHandle:

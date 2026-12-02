@@ -33,7 +33,8 @@ class ReadinessSources:
 
 
 class ReadinessMonitor:
-    def __init__(self, node, limits: ReadinessLimits, sources: ReadinessSources):
+    def __init__(self, node, limits: ReadinessLimits, sources: ReadinessSources, odometry_node=None):
+        """odometry_node: where the 40 Hz odometry is subscribed (the bridge's side node; default `node`)."""
         self._node = node
         self._limits = limits
         self._lock = threading.Lock()
@@ -61,7 +62,8 @@ class ReadinessMonitor:
         node.create_subscription(String, 'robot_mode_state', self._on_mode, latched)
         node.create_subscription(String, 'motion_gate_state', self._on_gate, volatile)
         # Raw: only the arrival time is used, so the message is never deserialized.
-        node.create_subscription(Odometry, sources.odometry_topic, self._on_odom, qos_profile_sensor_data, raw=True)
+        (odometry_node or node).create_subscription(Odometry, sources.odometry_topic, self._on_odom,
+                                                    qos_profile_sensor_data, raw=True)
         self._status_subs = {
             action: node.create_subscription(
                 GoalStatusArray, f'{action}/_action/status',
