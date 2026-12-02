@@ -49,6 +49,7 @@ from nav_msgs.msg import Odometry
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from nav2_msgs.msg import SpeedLimit
 from sensor_msgs.msg import LaserScan, PointCloud2
+from std_msgs.msg import Header
 from sensor_msgs_py import point_cloud2
 from tf2_msgs.msg import TFMessage
 
@@ -104,6 +105,7 @@ class DepthLidarFilter(Node):
         self.scan = None
         self.odom = collections.deque(maxlen=60)          # ~2 s of the 30 Hz EKF
         self.ahead = float(p('ahead', 0.15).value)
+        self.cloud_delay = float(p('cloud_delay', 0.125).value)   # s the camera's stamp is late
         self.tracks = collections.deque()                 # (scan stamp, Nx2 LiDAR returns in odom)
         self.last = 0.0
         self.passed = self.dropped = 0
@@ -194,6 +196,15 @@ class DepthLidarFilter(Node):
             return
         self.last = now
         self.ages.append(self.get_clock().now().nanoseconds * 1e-9 - _stamp(msg.header))
+        # The Astra stamps a cloud ~0.125 s after it took it (robot 1/12/2026, turning on the spot: the depth points
+        # met the LiDAR returns 37 % with the pose at their stamp, 70 % 0.125 s earlier; driving straight it hardly
+        # matters). Turning at 0.45 rad/s that drew walls 3 deg aside, 6-11 cm off where the LiDAR saw them, and the
+        # layers marked them beside the robot, where the camera cannot clear them. Everything here, and every output,
+        # uses the capture time.
+        cap = _stamp(msg.header) - self.cloud_delay
+        hdr = Header(frame_id=msg.header.frame_id)
+        hdr.stamp.sec = int(math.floor(cap))
+        hdr.stamp.nanosec = int((cap - math.floor(cap)) * 1e9)
         pts = point_cloud2.read_points_numpy(msg, field_names=('x', 'y', 'z'), skip_nans=True)
         pts = np.asarray(pts, float).reshape(-1, 3)
         keep = np.ones(len(pts), bool)
@@ -201,7 +212,7 @@ class DepthLidarFilter(Node):
         frame = chain(self.static, self.scan_frame, self.base)
         base = pts @ cam[0].T + cam[1] if cam is not None and len(pts) else np.zeros((0, 3))
         if cam is not None and frame is not None and is_level(frame):
-            self._publish_scan(msg.header.stamp, low_scan(base, frame, self.z_min, self.z_max, self.angle_min,
+            self._publish_scan(hdr.stamp, low_scan(base, frame, self.z_min, self.z_max, self.angle_min,
                                                           self.angle_max, self.increment, self.range_max))
             if len(base):
                 keep &= edge_trim(base, frame, self.angle_min, self.angle_max, self.trim)
@@ -209,7 +220,7 @@ class DepthLidarFilter(Node):
             self.get_logger().warn(f'no level static TF {self.scan_frame} -> {self.base} (or none for the cloud); '
                                    'no scan: the depth layers do not clear', throttle_duration_sec=30.0)
         if len(pts) and cam is not None and self.scan is not None and now - self.scan[0] <= self.scan_max_age:
-            stamp = _stamp(msg.header)
+            stamp = cap
             pose = pose_at(self.odom, stamp)
             # the scans stamped within window before and `ahead` after the cloud: matched by stamp, so a cloud
             # handled late (a busy CPU) is still compared with what the LiDAR saw when the camera did
@@ -238,17 +249,17 @@ class DepthLidarFilter(Node):
         if self.margin > 0 and cam is not None and len(out):
             # widen in the base frame (horizontal), back into the cloud's own frame
             out = (dilate(base[keep], self.margin, cam[1][:2]) - cam[1]) @ cam[0]
-        self.pub.publish(point_cloud2.create_cloud_xyz32(msg.header, out.astype(np.float32)))
+        self.pub.publish(point_cloud2.create_cloud_xyz32(hdr, out.astype(np.float32)))
         wide = np.zeros((0, 3))
-        pose = pose_at(self.odom, _stamp(msg.header))
+        pose = pose_at(self.odom, cap)
         if cam is not None and frame is not None and pose is not None:
             low = base[keep] if len(base) else base
             low = low[(low[:, 2] >= self.z_min) & (low[:, 2] <= self.z_max)]
-            low = low[staying(to_odom(pose, low[:, :2]), _stamp(msg.header), self.low_history, self.wide_hold)]
+            low = low[staying(to_odom(pose, low[:, :2]), cap, self.low_history, self.wide_hold)]
             wide = widen(low, frame, self.wide_margin, self.wide_min_range, self.range_max - 0.01,
                          self.angle_min + self.trim, self.angle_max - self.trim)
             wide = (wide - cam[1]) @ cam[0]
-        self.wide_pub.publish(point_cloud2.create_cloud_xyz32(msg.header, wide.astype(np.float32)))
+        self.wide_pub.publish(point_cloud2.create_cloud_xyz32(hdr, wide.astype(np.float32)))
         if len(self.ages) % 30 == 1 and len(base) and self.scan is not None:
             scan = self.scan[1]
             lidar = chain(self.static, scan.header.frame_id, self.base)

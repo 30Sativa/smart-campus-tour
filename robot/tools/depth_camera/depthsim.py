@@ -15,7 +15,8 @@ gap, stops, removal), rewritten every second. DEPTHSIM_FLOOR: share of floor pix
 [,vx,vy]]][,@d]; times after the first goal starts executing). NAVSIM_MAP: the map whose walls it draws (default
 map2). DEPTHSIM_DROPOUT "t0,t1,nan|stop": between goal times t0 and t1 the camera returns nothing (all-NaN
 frames: covered or blinded) or stops publishing (driver stall). DEPTHSIM_SEED. DEPTHSIM_CAM_YAW deg: an
-uncalibrated mount (the camera looks that far left, the TF says straight).
+uncalibrated mount (the camera looks that far left, the TF says straight). DEPTHSIM_STAMP_LATE s (0.125): each cloud is
+stamped that much after the moment it shows, as the robot's Astra does (1/12/2026).
 """
 import json, math, os, time
 import numpy as np
@@ -101,6 +102,7 @@ class DepthSim(Node):
         # The robot model's own pose topic, newest message only. The TF listener shares this node's thread with the
         # renderer: on a loaded machine /tf queued up behind the frames and the newest pose it held was up to 3 s old.
         self.odom = None
+        self.stamp_late = float(os.environ.get('DEPTHSIM_STAMP_LATE', '0.125'))
         self.create_subscription(Odometry, '/robot_01/odom', self.on_odom, QoSProfile(depth=1))
         t = TransformStamped(); t.header.frame_id, t.child_frame_id = 'base_footprint', 'sim_camera_optical'
         t.transform.translation.x, t.transform.translation.y, t.transform.translation.z = CAM
@@ -184,7 +186,10 @@ class DepthSim(Node):
             depth[:] = np.nan
         if stall:
             return
-        cloud = PointCloud2(); cloud.header.stamp = stamp_msg; cloud.header.frame_id = 'sim_camera_optical'
+        # stamped late like the Astra (DEPTHSIM_STAMP_LATE s, 0.125 measured on the robot 1/12/2026)
+        late = t_frame + self.stamp_late
+        cloud = PointCloud2(); cloud.header.frame_id = 'sim_camera_optical'
+        cloud.header.stamp.sec = int(math.floor(late)); cloud.header.stamp.nanosec = int((late - math.floor(late)) * 1e9)
         cloud.height, cloud.width = depth_render.H, depth_render.W
         cloud.fields = [PointField(name=k, offset=4 * i, datatype=7, count=1) for i, k in enumerate('xyz')]
         cloud.point_step, cloud.row_step, cloud.is_dense = 12, 12 * depth_render.W, False
