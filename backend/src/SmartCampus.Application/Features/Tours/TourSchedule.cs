@@ -161,14 +161,17 @@ public static class TourSchedule
     /// end, at <paramref name="speedMetersPerSecond"/>, rounded up to a whole second. LAST_POI has no final leg; a POSE
     /// end (on the start it is "return to start") adds the leg to EndX/EndY. Stop positions are the revision's snapshot.
     /// On a route whose Viewers vote for the next POI (ADR-0065) the order is not known in advance, so it is the longest
-    /// of every valid order: stop 1 first, the others in any order (at most 3! = 6 orders), then the end.
+    /// of every valid order for up to eight POIs. Larger routes use a conservative travel bound without enumerating
+    /// permutations, so reservations cover any vote order without factorial work.
     /// </summary>
     public static int EstimatedDurationSeconds(RouteRevision revision, IEnumerable<RouteRevisionStop> stops, double speedMetersPerSecond)
     {
         if (!(speedMetersPerSecond > 0)) throw new ArgumentOutOfRangeException(nameof(speedMetersPerSecond));
         var ordered = stops.OrderBy(stop => stop.StopOrder).ToArray();
         var meters = revision.ViewerChoosesNextStop && ordered.Length > 2
-            ? Orders(ordered[1..]).Max(rest => TravelMeters(revision, [ordered[0], .. rest]))
+            ? ordered.Length <= 8
+                ? Orders(ordered[1..]).Max(rest => TravelMeters(revision, [ordered[0], .. rest]))
+                : VotingTravelBound(revision, ordered)
             : TravelMeters(revision, ordered);
         var travel = (long)Math.Ceiling(Math.Round(meters / speedMetersPerSecond, 6));
         return (int)Math.Min(int.MaxValue, ordered.Sum(stop => (long)stop.DwellSeconds) + travel);
@@ -185,7 +188,41 @@ public static class TourSchedule
         return meters;
     }
 
-    /// <summary>Every ordering of <paramref name="stops"/>; a voting route has at most 3 after its fixed first POI.</summary>
+    /// <summary>
+    /// Every valid path uses one outgoing edge from the first POI and each remaining POI, and one incoming edge to
+    /// each remaining POI and the end. Summing each vertex's longest eligible edge bounds every path from above.
+    /// Both bounds are valid, so take the smaller. The fixed start-to-first leg is added once. O(n²) time, O(n) memory.
+    /// </summary>
+    private static double VotingTravelBound(RouteRevision revision, RouteRevisionStop[] stops)
+    {
+        var hasEnd = revision.EndMode == "POSE" && revision.EndX.HasValue && revision.EndY.HasValue;
+        var first = stops[0];
+        var rest = stops[1..];
+        static double Distance(RouteRevisionStop a, RouteRevisionStop b) =>
+            (double)Routes.RouteRuleSettings.Distance(a.X, a.Y, b.X, b.Y);
+        double ToEnd(RouteRevisionStop stop) => hasEnd
+            ? (double)Routes.RouteRuleSettings.Distance(stop.X, stop.Y, revision.EndX!.Value, revision.EndY!.Value) : 0;
+        var outgoing = rest.Max(stop => Distance(first, stop));
+        var incoming = hasEnd ? rest.Max(ToEnd) : 0;
+        foreach (var stop in rest)
+        {
+            var longestOut = ToEnd(stop);
+            var longestIn = Distance(first, stop);
+            foreach (var other in rest)
+            {
+                if (ReferenceEquals(stop, other)) continue;
+                var distance = Distance(stop, other);
+                longestOut = Math.Max(longestOut, distance);
+                longestIn = Math.Max(longestIn, distance);
+            }
+            outgoing += longestOut;
+            incoming += longestIn;
+        }
+        return (double)Routes.RouteRuleSettings.Distance(revision.StartX, revision.StartY, first.X, first.Y)
+            + Math.Min(outgoing, incoming);
+    }
+
+    /// <summary>Every ordering for a small route; the caller bounds the number of permutations.</summary>
     private static IEnumerable<RouteRevisionStop[]> Orders(RouteRevisionStop[] stops)
     {
         if (stops.Length <= 1) { yield return stops; yield break; }

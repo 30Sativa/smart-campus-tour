@@ -103,7 +103,7 @@ public sealed class RecordRouteTestRunHandler(IRouteRevisionRepository repo, Tou
             SafelyStopped = q.SafelyStopped, LocalizationPassed = q.LocalizationPassed, MeasuredDurationSeconds = Tours.TourSchedule.StoredDurationSeconds(estimated),
             FailureReason = string.IsNullOrWhiteSpace(q.FailureReason) ? null : q.FailureReason.Trim(), EvidenceNote = q.EvidenceNote.Trim(),
             RequestId = q.RequestId, RequestHash = hash, CheckedAt = now, MeasurementBasis = RouteMeasurementBasis.TotalWithDwell,
-            TraversedStopIdsJson = RouteVerification.WriteTraversed(traversed),
+            TraversedStopIdsJson = RouteVerification.WriteTraversed(traversed, stops),
             EvidencePhotoUrlsJson = TechnicalEvidencePhotos.Write(photos) };
         repo.Add(run);
         repo.AddAudit(new AuditLog { ActorUserId = c.ActorUserId, RobotId = robot.Id, Action = result == "PASS" ? "ROUTE_TEST_PASSED" : "ROUTE_TEST_FAILED",
