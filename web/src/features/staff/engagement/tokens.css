@@ -1,0 +1,30 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: brand · redesign: full
+ * paper: CampusTour white · accent: CampusTour blue · display: Be Vietnam Pro · body: Be Vietnam Pro
+ * nav: kept Staff shell · signature: one report workspace with four views · states: loading, empty, error, full
+ * axes: restrained paper / familiar sans / blue selection · posture: restrained · contrast: pass (scoped render) · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: vertical density; isolated detail views and six-row tables. */
+/* Hallmark · answered 74: retained the existing CampusTour Staff palette from web/AGENTS.md; no new brand palette. */
+/* Hallmark · dropped setDetail, setPeriod, setTableSearch, onPage={setDetailPage} · legacy inline handler spellings were replaced with URL-backed controls; every control and API request is retained. */
+/* Hallmark · answered F25: the row-name column is pinned on phones; remaining measurements are available by horizontal scrolling. */
+/* Hallmark · finish-review: subagent, fix, 1 finding resolved; long Tour names have a keyboard-accessible native disclosure. */
+:root {
+  --eg-paper: #ffffff;
+  --eg-ground: #f8fafc;
+  --eg-ink: #0f172a;
+  --eg-title: #173b59;
+  --eg-body: #334155;
+  --eg-muted: #5b6b7f;
+  --eg-rule: #e2e8f0;
+  --eg-rule-soft: #edf1f5;
+  --eg-well: #f1f5f9;
+  --eg-accent: #2d719e;
+  --eg-accent-soft: #edf5fc;
+  --eg-series: #2563eb;
+  --eg-reference: #94a3b8;
+  --eg-warn: #8a5a00;
+  --eg-focus: #2d719e;
+  --eg-font: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
+  --eg-radius: 12px;
+  --eg-duration: 150ms;
+}
+html:has(#engagement-workspace), body:has(#engagement-workspace) { overflow-x: clip; }

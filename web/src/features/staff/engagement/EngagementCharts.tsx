@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Donut } from '../../../components/ui/Charts'
 import { FilterChips, panelClass, PanelHead } from '../../../components/ui/ConsolePrimitives'
 import { EmptyState } from '../../../components/ui/EmptyState'
 import { buttonClass } from '../../../components/ui/ui-classes'
@@ -34,18 +33,18 @@ export function EngagementComparisonChart({ items, ordered = false }: { items: C
           <figcaption className="mb-3 flex justify-between text-xs text-muted">
             <span>{ordered ? 'Điểm dừng' : `${visible.length}/${items.length} POI`}</span><span>{metricLabel} (lượt)</span>
           </figcaption>
-          <ul className="grid gap-2.5">
+          <ul className="grid max-h-72 gap-2.5 overflow-y-auto">
             {visible.map(item => (
               <li key={item.id} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] items-center gap-3 text-xs">
-                <span className="min-w-0 truncate font-medium text-[#334155]" title={item.name}>{item.name}</span>
-                <span aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-[#f1f5f9]">
-                  <span className="block h-full rounded-full bg-[#2563eb]" style={{ width: `${item[metric] / maximum * 100}%` }} />
+                <span className="min-w-0 truncate font-medium text-[var(--eg-body)]" title={item.name}>{item.name}</span>
+                <span aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-[var(--eg-well)]">
+                  <span className="block h-full rounded-full bg-[var(--eg-series)]" style={{ width: `${item[metric] / maximum * 100}%` }} />
                 </span>
-                <b className="min-w-5 text-right text-[#0f172a] tabular-nums">{item[metric]}</b>
+                <b className="min-w-5 text-right text-[var(--eg-ink)] tabular-nums">{item[metric]}</b>
               </li>
             ))}
           </ul>
-          {items.length > 6 && <button type="button" className={`${buttonClass('ghost', 'sm')} mt-3 w-full`} aria-expanded={expanded}
+          {items.length > 6 && <button type="button" className={`${buttonClass('ghost', 'sm')} mt-3 w-full focus-visible:outline-2 focus-visible:outline-[var(--eg-focus)] active:opacity-80 disabled:cursor-not-allowed disabled:opacity-50`} aria-expanded={expanded}
             onClick={() => setExpanded(!expanded)}>{expanded ? 'Thu gọn' : `Xem tất cả ${items.length} điểm`}</button>}
         </figure>}
     </section>
@@ -56,13 +55,17 @@ export function QuestionDistributionChart({ questions }: { questions: QuestionTo
   return (
     <section className={`${panelClass} min-w-0`} aria-label="Phân bố câu hỏi AI">
       <PanelHead title="Phân bố câu hỏi AI" description="Câu hỏi ở phòng chờ và khi Tour diễn ra." />
-      <Donut label="Câu hỏi theo giai đoạn" total={questions.total} unit="câu hỏi" parts={[
-        { label: 'Trong Tour', value: questions.duringTour, color: '#2563eb' },
-        { label: 'Phòng chờ', value: questions.waitingRoom, color: '#94a3b8' },
-      ]} />
-      <dl className="mx-3.5 mb-3.5 grid grid-cols-2 gap-3 border-t border-[#f1f5f9] pt-3 text-xs">
-        <div><dt className="text-muted">Tại điểm dừng</dt><dd className="mt-1 font-semibold text-[#0f172a] tabular-nums">{questions.atStops} câu</dd></div>
-        <div><dt className="text-muted">Ngoài phạm vi</dt><dd className="mt-1 font-semibold text-[#0f172a] tabular-nums">{questions.outOfScope} câu</dd></div>
+      <figure className="px-3.5 py-3" role="img" aria-label={`Câu hỏi theo giai đoạn: Trong Tour ${questions.duringTour}, Phòng chờ ${questions.waitingRoom}`}>
+        <figcaption className="mb-3 flex items-baseline justify-between text-xs text-muted"><span>{questions.total} câu hỏi</span><span>Phân theo giai đoạn</span></figcaption>
+        <div className="flex h-2.5 overflow-hidden rounded-sm bg-[var(--eg-well)]" aria-hidden="true">
+          <span className="bg-[var(--eg-series)]" style={{ width: `${questions.total ? questions.duringTour / questions.total * 100 : 0}%` }} />
+          <span className="bg-[var(--eg-reference)]" style={{ width: `${questions.total ? questions.waitingRoom / questions.total * 100 : 0}%` }} />
+        </div>
+        <dl className="mt-3 flex justify-between gap-4 text-xs text-[var(--eg-body)]"><div><dt>Trong Tour</dt><dd className="mt-1 font-semibold tabular-nums">{questions.duringTour}</dd></div><div className="text-right"><dt>Phòng chờ</dt><dd className="mt-1 font-semibold tabular-nums">{questions.waitingRoom}</dd></div></dl>
+      </figure>
+      <dl className="mx-3.5 mb-3.5 grid grid-cols-2 gap-3 border-t border-[var(--eg-well)] pt-3 text-xs">
+        <div><dt className="text-muted">Tại điểm dừng</dt><dd className="mt-1 font-semibold text-[var(--eg-ink)] tabular-nums">{questions.atStops} câu</dd></div>
+        <div><dt className="text-muted">Ngoài phạm vi</dt><dd className="mt-1 font-semibold text-[var(--eg-ink)] tabular-nums">{questions.outOfScope} câu</dd></div>
       </dl>
       {questions.total === 0 && <p className="px-3.5 pb-3.5 text-xs text-muted">Chưa có câu hỏi AI trong khoảng này.</p>}
     </section>
