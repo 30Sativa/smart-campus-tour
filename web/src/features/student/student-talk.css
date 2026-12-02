@@ -19,7 +19,3 @@
 .st .st-talk__pinned .st-vote__option { min-height: 44px; padding: 8px 12px; }
 /* On a phone the panel is 580px: the pinned card keeps its height and the conversation gives way, still showing a few lines. */
 @media (max-width: 959px) { .st .st-talk__pinned { max-height: min(30vh, 200px); } .st .st-talk .st-ai__msgs { min-height: 96px; } }
-/* One scrolling row of quick replies leaves the conversation the height. */
-.st .st-talk .st-ai__sugg { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
-.st .st-talk .st-ai__sugg > span { flex: none; width: auto; }
-.st .st-talk .st-ai__sugg button { flex: none; }

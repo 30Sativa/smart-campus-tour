@@ -294,7 +294,7 @@ it('shows the live Tour with the current stop, its narration and no map tab', as
   expect(screen.getAllByRole('tab')).toHaveLength(4)
   expect(screen.getByRole('tab', { name: /Hướng dẫn viên/ })).toBeInTheDocument()
   expect(screen.getByText(/Livestream chưa được kết nối/)).toBeVisible()
-  expect(screen.getByText('Đang gắn ngữ cảnh: Điểm Thư viện trung tâm và thông tin chung')).toBeInTheDocument()
+  expect(screen.getByTitle('Đang gắn ngữ cảnh: Thư viện trung tâm')).toHaveTextContent('Thư viện trung tâm')
 })
 
 it('says the Tour is running when the robot has not reported progress yet', async () => {
