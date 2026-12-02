@@ -56,15 +56,22 @@ public sealed record FleetSyncRequest(
     bool? Localized,
     bool? MotionReady,
     string? FaultCode,
-    double? BatteryPercent)
+    double? BatteryPercent,
+    FleetPlannedPathRequest? PlannedPath = null)
 {
     public FleetTelemetryReport ToReport() => new(
         RobotId, StreamId, Seq, ReportedAt, MapKey, FrameId,
         Pose is null ? null : new FleetPose(Pose.X, Pose.Y, Pose.Yaw, Pose.CapturedAt),
-        Status, LegId, Localized, MotionReady, FaultCode, BatteryPercent);
+        Status, LegId, Localized, MotionReady, FaultCode, BatteryPercent,
+        PlannedPath is null ? null : new FleetPlannedPath(PlannedPath.CapturedAt,
+            PlannedPath.Points?.Select(point => new FleetPathPoint(point.X, point.Y)).ToArray() ?? []));
 }
 
 public sealed record FleetPoseRequest(double X, double Y, double Yaw, DateTimeOffset CapturedAt);
+
+public sealed record FleetPlannedPathRequest(DateTimeOffset CapturedAt, IReadOnlyList<FleetPathPointRequest>? Points);
+
+public sealed record FleetPathPointRequest(double X, double Y);
 
 public sealed record FleetSyncResponse(
     bool Accepted,

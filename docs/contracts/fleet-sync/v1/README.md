@@ -43,6 +43,7 @@ All timestamps must include a UTC offset of `Z` or `+00:00`.
 | `localized` | Optional tri-state assessment; null/absent means unknown. Backend does not infer it from pose or connectivity. |
 | `motionReady` | Optional independent safety/motion readiness claim; null/absent means unknown. It is telemetry only and never enables movement. |
 | `faultCode`, `batteryPercent` | Optional observed values; battery must be finite and in `0..100`. |
+| `plannedPath` | Optional, ADR-0082. Object `{capturedAt, points}` or null/absent (no active goal or no plan). `points` has 2 to 100 `{x, y}` in the report's `frameId`, finite metres within ±10,000; `capturedAt` is UTC, after the Unix epoch and not in the future. The robot's Nav2 global plan for its current goal, thinned; telemetry only. A backend that does not know the field ignores it. |
 
 Robot map contexts are deployment configuration, not schema changes. No map or
 hardware context is approved by the illustrative test fixture.

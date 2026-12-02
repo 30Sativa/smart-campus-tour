@@ -1,4 +1,4 @@
-import { AlertCircle, Headset, Send, Users } from 'lucide-react'
+import { AlertCircle, Headset, Pin, Send, Users } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { TalkAudioButton } from '../../tour-talk/TalkAudioButton'
 import { TALK_MAX_TEXT, talkErrorText } from '../../tour-talk/talk-types'
@@ -14,10 +14,11 @@ type Props = {
   shared?: boolean
   /** In the waiting room: the guide may greet the group before the start. */
   waiting?: boolean
-  /** ADR-0065: the ballot for the next POI, kept as the last card of the conversation while there is one. */
+  /**
+   * ADR-0065: the ballot for the next POI, pinned above the conversation like a pinned message, so it stays in view
+   * while the messages scroll.
+   */
   vote?: ReactNode
-  /** Changes when the ballot opens, closes or is decided, so the conversation scrolls it into view. */
-  voteKey?: string
 }
 
 /**
@@ -25,26 +26,20 @@ type Props = {
  * replies. A reply reaches only the Staff, never the other Viewers. New voice clips play by themselves when the
  * browser allows it.
  */
-export function StudentTalkPanel({ tourId, talk, shared = false, waiting = false, vote, voteKey }: Props) {
+export function StudentTalkPanel({ tourId, talk, shared = false, waiting = false, vote }: Props) {
   const [text, setText] = useState('')
   const end = useRef<HTMLDivElement>(null)
-  const ballot = useRef<HTMLDivElement>(null)
   const { feed, messages, send } = talk
   const open = feed.data?.open ?? false
   const last = messages.at(-1)?.seq ?? 0
 
-  // Show the newest message, or the top of the ballot card when it is taller than what is left below it; the
-  // browser clamps the target, so a short card simply leaves the conversation at its end.
+  // Show the newest message; the ballot is pinned above the conversation, so it needs no scrolling.
   const reveal = useCallback(() => {
     const viewport = end.current?.parentElement
-    if (!viewport?.scrollTo) return
-    const card = ballot.current?.firstElementChild
-    const top = card ? card.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop - 8
-      : viewport.scrollHeight
-    viewport.scrollTo({ top })
+    viewport?.scrollTo?.({ top: viewport.scrollHeight })
   }, [])
 
-  useEffect(reveal, [reveal, last, voteKey])
+  useEffect(reveal, [reveal, last])
 
   // The panel sits in a tab that stays mounted while hidden; scroll again the moment it is shown.
   useEffect(() => {
@@ -82,6 +77,11 @@ export function StudentTalkPanel({ tourId, talk, shared = false, waiting = false
         </div>
       </div>
 
+      {vote && <div className="st-talk__pinned" role="group" aria-label="Tin đã ghim">
+        <span className="st-talk__pin"><Pin size={12} aria-hidden="true" />Đã ghim</span>
+        {vote}
+      </div>}
+
       <div className="st-ai__msgs" aria-live="polite" aria-label="Tin nhắn với hướng dẫn viên">
         {feed.isPending && <p className="st-talk__empty">Đang tải…</p>}
         {!feed.isPending && messages.length === 0 && <p className="st-talk__empty">
@@ -99,7 +99,6 @@ export function StudentTalkPanel({ tourId, talk, shared = false, waiting = false
             </div>
           </div>
         ))}
-        {vote && <div className="st-talk__ballot" ref={ballot}>{vote}</div>}
         <div ref={end} />
       </div>
 
