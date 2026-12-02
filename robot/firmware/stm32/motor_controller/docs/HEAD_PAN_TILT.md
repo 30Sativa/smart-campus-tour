@@ -58,6 +58,9 @@ cần 650 ns).
 | `HEAD_PAN_HOME_SEEK_CDEG`, `HEAD_TILT_HOME_SEEK_CDEG` | 19000 / 2700 | Quãng quay tìm vật cản. PAN 190°; TILT 27° (26/11/2026, trước là 44°): cúi tối đa 27° ở 20°/s, nên chỉ chạm vật cản cúi 20° khi đầu đang ngửa không quá 7°; ngửa hơn thì mốc 0 lệch lên đúng phần thiếu |
 | `HEAD_PAN_HOME_OFFSET_CDEG`, `HEAD_TILT_HOME_OFFSET_CDEG` | 17400 / 2000 | Từ cạnh vật cản về 0°: PAN quay trái 174°, TILT ngửa 20° (177,8 bước đủ, làm tròn tới vi bước 0,007°). **Núm hiệu chỉnh**: HOME xong mà đầu chưa thẳng thì sửa số này |
 | `HEAD_HOME_SPEED_DPS` | 20 °/s | Tốc độ khi tìm vật cản (PAN 711 xung/s, TILT 2844 xung/s, cả hai 1/16) |
+ `HEAD_PAN_HOME_SEEK_CDEG`, `HEAD_TILT_HOME_SEEK_CDEG` | 19000 / 2700 | Quãng quay tìm vật cản. PAN 190°; TILT 27° (26/11/2026, trước là 44°): cúi tối đa 27° ở 20°/s. Với offset 22,5° thì chỉ chạm vật cản khi đầu đang ngửa không quá 4,5°; ngửa hơn thì mốc 0 lệch lên đúng phần thiếu |
+| `HEAD_PAN_HOME_OFFSET_CDEG`, `HEAD_TILT_HOME_OFFSET_CDEG` | 17400 / 2250 | Từ cạnh vật cản về 0°: PAN quay trái 174°; TILT ngửa 22,5° = vật cản 20° + 2,5° độ rơ hộp số (02/12/2026, xem "Khử rơ TILT"). **Núm hiệu chỉnh**: HOME xong mà đầu chưa thẳng thì sửa số này (còn cúi x° thì cộng 100·x) |
+| `HEAD_HOME_SPEED_DPS` | 20 °/s | Tốc độ khi tìm vật cản (PAN 178 xung/s ở 1/4, TILT 2844 xung/s ở 1/16) |
 | `HEAD_HOME_SETTLE_MS` | 200 | Đứng yên tại vật cản cho rotor hết rung trước khi đặt mốc |
 | `HEAD_HOME_PHASE_ALIGN` | 1 | Kết thúc seek ở cùng pha điện của driver để mốc 0 lặp lại (xem dưới) |
 | `HEAD_PAN_LIMIT_CDEG`, `HEAD_TILT_LIMIT_CDEG` | 17000 / 1800 | Giới hạn mềm: PAN ±170° (cách vật cản 4°), TILT ±18° (160 bước đủ, cách vật cản cúi 2°) |
@@ -92,6 +95,21 @@ chạm vật cản, và mốc 0 sẽ sai. Vì vậy `stm32_bridge` đưa đầu 
 tắt (`head_park_on_shutdown`). Không được xoay tay PAN sang trái quá 16° khi
 robot tắt. Muốn HOME được từ mọi vị trí thì đặt `HEAD_PAN_HOME_SEEK_CDEG` =
 36000 (trượt bước lâu hơn).
+
+**Khử rơ TILT (02/12/2026):**
+- Khi gắn Quest 3, trọng lượng kéo đầu về phía cúi trong khoảng **cúi 20° đến
+  ngửa khoảng 4°** (tính trên file 3D: 1,37 kg, trọng tâm trước trục 24,6 mm,
+  trên trục 175 mm; xem tài liệu dự án `tilt-khu-ro-bang-trong-luc.md`). Trong
+  khoảng này đầu luôn tựa hết độ rơ về trước, cùng một mặt răng, kể cả khi
+  đổi chiều, nên góc đổ là hằng số.
+- HOME thì khác: motor ép đầu vào vật cản bằng mặt răng kia, quay lại phải đi
+  hết khoảng rơ (~2,5°) mới nhấc đầu lên. Vì vậy offset TILT = 20° + 2,5° =
+  22,5°: HOME xong đầu **thẳng** và vẫn tựa hết rơ về trước.
+- Hiệu chỉnh: HOME xong, áp thước thủy (app điện thoại) lên mặt đầu. Còn cúi
+  x° thì tăng `HEAD_TILT_HOME_OFFSET_CDEG` thêm 100·x, ngửa thì giảm.
+- Ngửa quá khoảng 8° thì trọng lượng đổi chiều, đầu lật "cạch" sang mặt răng
+  sau và cao hơn góc lệnh đúng khoảng rơ. Muốn ngửa tới 18° mà vẫn tựa về
+  trước thì cần lò xo kéo mép trước xuống hoặc dời Quest ra trước khoảng 4,5 cm.
 
 **Tránh mất góc:**
 - Không có cảm biến, nên khi ép vào vật cản rồi dừng, rotor nằm ở điểm cân

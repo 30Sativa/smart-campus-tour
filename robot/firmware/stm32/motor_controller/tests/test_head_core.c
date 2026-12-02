@@ -404,11 +404,11 @@ static void test_homing_against_hard_stop(void)
 	 * PAN: goc that (duong = trai). Seek 190 do sang phai chi toi duoc canh
 	 * vat can (174 do phai) khi dau dang trong [174 phai .. 16 trai]:
 	 * -17300 = sat canh homing; +1200 = gan bien trai cua khoang do.
-	 * TILT: goc that (duong = ngua len), vat can cui 20 do, seek 27 do: chi
-	 * toi vat can khi dau ngua khong qua 7 do (dung 7 do chi vua cham).
-	 * -1900 = sat vat can; +600 = xa nhat ma van ep vao vat can 1 do. */
+	 * TILT: goc that (duong = ngua len), vat can o HEAD_TILT_HOME_OFFSET_CDEG
+	 * (22.5 do), seek 27 do: chi toi vat can khi dau ngua khong qua 4.5 do.
+	 * -1900 = sat vat can; +300 = xa nhat ma van ep vao vat can 1.5 do. */
 	static const int32_t starts[][2] = {
-		{ 0, 0 }, { 1200, -1500 }, { -9000, 300 }, { -17300, -1900 }, { 600, 600 }
+		{ 0, 0 }, { 1200, -1500 }, { -9000, 100 }, { -17300, -1900 }, { 600, 300 }
 	};
 	for (unsigned k = 0; k < sizeof(starts) / sizeof(starts[0]); k++)
 	{
@@ -447,7 +447,7 @@ static void test_homing_against_hard_stop(void)
 
 /* TILT seek 27 do (26/11/2026): dau ngua 18 do (gioi han mem) la ngoai tam,
  * seek het quang ma chua cham vat can. Ghi lai danh doi nay: HOME van xong,
- * nhung moc 0 lech len dung phan thieu (18 - 7 = 11 do), khong truot buoc nao. */
+ * nhung moc 0 lech len dung phan thieu (18 - 4.5 = 13.5 do), khong truot buoc nao. */
 static void test_tilt_home_seek_is_27_deg(void)
 {
 	printf("test_tilt_home_seek_is_27_deg\n");
@@ -462,7 +462,7 @@ static void test_tilt_home_seek_is_27_deg(void)
 	CHECK(g_lost[1] == 0, "from +18 deg the 27 deg seek never reaches the stop");
 	long miss = (long)g_phys[1] - (long)cdeg_steps(1, 1800 - (HEAD_TILT_HOME_SEEK_CDEG - HEAD_TILT_HOME_OFFSET_CDEG));
 	if (miss < 0) miss = -miss;
-	CHECK(miss <= (long)(HEAD_TILT_MICROSTEP * 4.0f), "so TILT 0 ends ~11 deg up (the missing part of the seek)");
+	CHECK(miss <= (long)(HEAD_TILT_MICROSTEP * 4.0f), "so TILT 0 ends ~13.5 deg up (the missing part of the seek)");
 	g_phys_on = 0;
 }
 
@@ -475,8 +475,8 @@ static void test_homing_repeatable_rotor_model(void)
 	const int32_t offset_cdeg[HEAD_AXIS_COUNT] = { HEAD_PAN_HOME_OFFSET_CDEG, HEAD_TILT_HOME_OFFSET_CDEG };
 	const int home_dir[HEAD_AXIS_COUNT] = { HEAD_PAN_HOME_DIR, HEAD_TILT_HOME_DIR };
 	const int32_t limit_cdeg[HEAD_AXIS_COUNT] = { HEAD_PAN_LIMIT_CDEG, HEAD_TILT_LIMIT_CDEG };
-	/* TILT start <= +6 do: seek 27 do toi vat can o cui 20 do (head_core.h). */
-	static const int32_t starts[][2] = { { 0, 0 }, { 1200, 600 }, { -9000, -1700 }, { -17300, 300 } };
+	/* TILT start <= +3.5 do: seek 27 do toi vat can o cui 22.5 do (head_core.h). */
+	static const int32_t starts[][2] = { { 0, 0 }, { 1200, 300 }, { -9000, -1700 }, { -17300, 100 } };
 	const long n_starts = (long)(sizeof(starts) / sizeof(starts[0]));
 	long c0_stride = PHASE_PERIOD_MAX / 8; if (c0_stride < 1) c0_stride = 1;
 	int all_repeat = 1, all_close = 1, all_noslip = 1;

@@ -116,7 +116,17 @@
  * la 44): cui toi da 27 do o 20 do/s. Xuat phat o 0 do thi cham vat can sau 20
  * do va chi truot buoc 7 do (truoc 24). CHU Y: chi cham duoc vat can khi dau
  * dang ngua khong qua 7 do (gioi han mem +18); ngua hon thi moc 0 lech len
- * dung phan thieu. Dau xuat phat o 0 sau head_park_on_shutdown. Qua hop so 16:1, luc ep vao vat can lon gap ~14 lan
+ * dung phan thieu. Dau xuat phat o 0 sau head_park_on_shutdown.
+ * KHU RO (02/12/2026): khi gan Quest 3, trong luc keo dau ve truoc (cui) tu
+ * cui 20 do toi ngua ~4 do, nen dau luon tua HET khoang ro hop so ve phia
+ * truoc, cung mot mat rang. Rieng luc HOME, motor ep dau vao vat can bang mat
+ * rang kia; quay lai thi motor di het khoang ro (~2.5 do) truoc khi nhac dau,
+ * nen dau gục xuong dung khoang ro. HEAD_TILT_HOME_OFFSET_CDEG = 20 do vat can
+ * + 2.5 do ro = 2250: HOME xong dau THANG va van tua het ro ve truoc. Do bang
+ * thuoc thuy sau HOME: con cui x do thi cong them 100*x; ngua thi tru. Ngua
+ * qua ~8 do trong luc doi chieu, dau lat sang mat rang sau va cao hon goc
+ * lenh dung khoang ro (xem docs/HEAD_PAN_TILT.md). Offset 22.5 do thi seek
+ * 27 do chi cham vat can khi dau ngua khong qua 4.5 do. Qua hop so 16:1, luc ep vao vat can lon gap ~14 lan
  * luc motor: HEAD_HOME_SPEED_DPS giu cham va dong TILT nen dat thap (xem
  * docs/HEAD_PAN_TILT.md). */
 #ifndef HEAD_PAN_HOME_DIR
@@ -136,7 +146,7 @@
 #define HEAD_TILT_HOME_SEEK_CDEG 2700
 #endif
 #ifndef HEAD_TILT_HOME_OFFSET_CDEG
-#define HEAD_TILT_HOME_OFFSET_CDEG 2000
+#define HEAD_TILT_HOME_OFFSET_CDEG 2250   /* 20 do vat can + 2.5 do ro hop so (02/12/2026) */
 #endif
 
 /* Toc do luc tim vat can (truc ra): cham de cham nhe va truot buoc em. */
