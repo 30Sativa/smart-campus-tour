@@ -8,6 +8,7 @@ import { rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
 import { TOUR_STATE_LABEL } from '../../features/administration/tours/tour-messages'
 import { useEngagementOverview } from '../../features/staff/engagement/engagement-api'
 import { AudiencePanel, PRIVACY_NOTE, SignalTags } from '../../features/staff/engagement/EngagementParts'
+import { EngagementComparisonChart, QuestionDistributionChart } from '../../features/staff/engagement/EngagementCharts'
 import { decimal, percent, rate, SIGNAL, SIGNAL_TONE_CLASS, suggestions } from '../../features/staff/engagement/engagement-labels'
 import { ErrorPanel, StaffPage } from '../../features/staff/StaffUi'
 
@@ -27,19 +28,18 @@ function range(days: Period, now = Date.now()) {
 /** ADR-0071: how viewers took part in ended Tours, per POI, with what to improve first. */
 export default function EngagementPage() {
   const [period, setPeriod] = useState<Period>('30')
+  const [detail, setDetail] = useState('pois')
   const [{ from, to }, setRange] = useState(() => range('30'))
   const report = useEngagementOverview(from, to)
 
   return (
     <StaffPage>
       <PageHeader eyebrow="Lịch sử" title="Phân tích tương tác"
-        description="Người xem tham gia các buổi đã kết thúc ra sao: ai vào xem, bầu chọn, hỏi AI và rời buổi ở điểm nào, để cải thiện tuyến." />
+        description="Theo dõi mức độ tham gia và tìm điểm cần cải thiện cho các Tour tiếp theo."
+        action={<FilterChips label="Khoảng thời gian" value={period} options={[...PERIODS]}
+          onChange={value => { setPeriod(value as Period); setRange(range(value as Period)) }} />} />
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <FilterChips label="Khoảng thời gian" value={period} options={[...PERIODS]}
-          onChange={value => { setPeriod(value as Period); setRange(range(value as Period)) }} />
-        <p className="text-xs text-muted">{PRIVACY_NOTE}</p>
-      </div>
+      <p className="mb-4 text-xs text-muted">{PRIVACY_NOTE}</p>
 
       {report.isPending ? <LoadingPanel label="Đang tổng hợp tương tác…" />
         : report.isError ? <ErrorPanel error={report.error} onRetry={() => void report.refetch()} />
@@ -54,14 +54,31 @@ export default function EngagementPage() {
               tone={report.data.tours.some(tour => tour.viewersLeft > 0) ? 'warn' : 'plain'} />
           </KpiRow>
 
-          <Suggestions pois={report.data.pois} />
+          {report.data.truncated && <p role="status" className="mb-4 text-xs text-muted">Khoảng này có nhiều buổi; toàn bộ số liệu chỉ tính các buổi gần nhất do hệ thống trả về.</p>}
 
-          <div className="mt-4"><AudiencePanel audience={report.data.audience} /></div>
+          <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <div className="grid min-w-0 content-start gap-3">
+              <EngagementComparisonChart items={report.data.pois.map(poi => ({ ...poi, id: poi.poiId }))} />
+              <AudiencePanel audience={report.data.audience} />
+            </div>
+            <div className="grid min-w-0 content-start gap-3">
+              <QuestionDistributionChart questions={report.data.questions} />
+              <Suggestions pois={report.data.pois} />
+            </div>
+          </div>
 
-          <section className={`${panelClass} mt-4`} aria-label="Tương tác theo POI">
+          <div className="mt-4 mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[15px] font-semibold text-[#0f172a]">Số liệu chi tiết</h2>
+            <FilterChips label="Xem số liệu chi tiết" value={detail} onChange={setDetail} options={[
+              { value: 'pois', label: `Theo POI (${report.data.pois.length})` },
+              { value: 'tours', label: `Theo buổi (${report.data.tours.length})` },
+            ]} />
+          </div>
+
+          {detail === 'pois' ? <section className={panelClass} aria-label="Tương tác theo POI">
             <PanelHead title="Tương tác theo POI" description="Sắp xếp theo số câu hỏi mỗi lượt đến. Thời gian dừng là trung bình thực tế so với kế hoạch." />
             {report.data.pois.length === 0 ? <EmptyState variant="empty" title="Các buổi trong khoảng này chưa đi qua POI nào." />
-              : <div className="overflow-x-auto"><table className="w-full text-left" aria-label="Tương tác theo POI">
+              : <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left [&_th]:px-3 [&_th]:py-2 [&_td]:px-3 [&_td]:py-2" aria-label="Tương tác theo POI">
                 <thead className="border-b border-[#e2e8f0]"><tr>
                   {['POI', 'Lượt đến', 'Câu hỏi', 'Hỏi/lượt', 'Dừng thực tế', 'Được bầu', 'Rời buổi', 'Nhận xét'].map(label => <th key={label} scope="col" className={thClass}>{label}</th>)}
                 </tr></thead>
@@ -79,11 +96,11 @@ export default function EngagementPage() {
                   </tr>
                 ))}</tbody>
               </table></div>}
-          </section>
+          </section> :
 
-          <section className={`${panelClass} mt-4`} aria-label="Từng buổi">
+          <section className={panelClass} aria-label="Từng buổi">
             <PanelHead title="Từng buổi" description="Mở một buổi để xem tương tác ở từng điểm dừng." />
-            <div className="overflow-x-auto"><table className="w-full text-left" aria-label="Tương tác từng buổi">
+            <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left [&_th]:px-3 [&_th]:py-2 [&_td]:px-3 [&_td]:py-2" aria-label="Tương tác từng buổi">
               <thead className="border-b border-[#e2e8f0]"><tr>
                 {['Tour', 'Bắt đầu', 'Kết quả', 'Vào xem', 'Câu hỏi', 'Rời buổi'].map(label => <th key={label} scope="col" className={thClass}>{label}</th>)}
               </tr></thead>
@@ -101,7 +118,7 @@ export default function EngagementPage() {
                 </tr>
               ))}</tbody>
             </table></div>
-          </section>
+          </section>}
         </>}
     </StaffPage>
   )
@@ -110,12 +127,12 @@ export default function EngagementPage() {
 function Suggestions({ pois }: { pois: Parameters<typeof suggestions>[0] }) {
   const items = suggestions(pois)
   return (
-    <section className={panelClass} aria-label="Gợi ý cải thiện tuyến">
-      <PanelHead title="Gợi ý cải thiện tuyến" description="Rút ra từ số liệu của khoảng đã chọn; cần người phụ trách tuyến xem lại trước khi sửa." />
+    <section className={`${panelClass} min-w-0`} aria-label="Gợi ý cải thiện tuyến">
+      <PanelHead title="Gợi ý cải thiện tuyến" description="Ưu tiên xem lại trước Tour tiếp theo." />
       {items.length === 0 ? <p className="px-3.5 py-3 text-sm text-muted">Chưa có điểm nào nổi bật. Cần thêm buổi để so sánh.</p>
-        : <ul className="grid gap-2 px-3.5 py-3">{items.map(item => (
-          <li key={`${item.poi}-${item.signal}`} className="flex flex-wrap items-start gap-2 text-sm text-[#334155]">
-            <span className={`rounded-md border px-1.5 py-0.5 text-[11.5px] font-semibold whitespace-nowrap ${SIGNAL_TONE_CLASS[SIGNAL[item.signal].tone]}`}>{SIGNAL[item.signal].label}</span>
+        : <ul className="grid max-h-64 gap-3 overflow-y-auto px-3.5 py-3" tabIndex={0} aria-label="Danh sách gợi ý">{items.map(item => (
+          <li key={`${item.poi}-${item.signal}`} className="grid gap-1 text-sm text-[#334155]">
+            <span className={`w-fit rounded-md border px-1.5 py-0.5 text-[11.5px] font-semibold whitespace-nowrap ${SIGNAL_TONE_CLASS[SIGNAL[item.signal].tone]}`}>{SIGNAL[item.signal].label}</span>
             <span className="min-w-0 flex-1"><b className="font-semibold text-[#0f172a]">{item.poi}</b>: {item.advice}</span>
           </li>
         ))}</ul>}

@@ -11,11 +11,13 @@
 </p>
 
 <p>
-  <a href="#the-experience">The experience</a> ·
+  <a href="#overview">Overview</a> ·
   <a href="#product-showcase">Showcase</a> ·
+  <a href="#key-features">Features</a> ·
   <a href="#system-architecture">Architecture</a> ·
   <a href="#meet-our-team">Team</a> ·
-  <a href="#documentation">Documentation</a>
+  <a href="#project-status-and-roadmap">Status</a> ·
+  <a href="#documentation">Docs</a>
 </p>
 
 <img src=".github/readme/campustour-hero.png" width="960" alt="CampusTour robot with its Quest camera head in an AI-generated sunlit campus atrium, based on the original CAD design">
@@ -23,57 +25,33 @@
 
 </div>
 
-## The experience
+## Overview
 
-CampusTour DT-AMR brings prospective students into a campus visit through their browser. An autonomous mobile robot (AMR) travels between points of interest (POIs), while remote viewers follow the camera feed, see its position on a 2D map and explore campus information through narration and private text Q&A. Campus staff prepare and supervise the visit through a web console and 3D Operational Digital Twin.
+CampusTour DT-AMR connects a **physical autonomous mobile robot, a remote campus tour, an Operational Digital Twin and a private AI assistant** into one supervised experience. Prospective students join through a browser to watch the campus camera, follow narrated points of interest and ask individual questions; staff prepare the visit and monitor the robot through the web console.
 
-An in-person visit requires travel, coordinated schedules and staff availability. A recorded walkthrough offers limited participation. CampusTour is designed to bridge that gap with a visit to a real place, supervised by an assigned Operator, with room for individual questions. Its current scope is **one surveyed indoor floor and one physical AMR**; broader access and engagement benefits remain goals to evaluate.
-
-### From invitation to exploration
-
-1. **Prepare the campus.** Technical Staff manage map versions and record robot, POI and route checks. Staff prepare route revisions and narration, with a second Staff member approving the narration.
-2. **Organize the visit.** Staff schedule a tour and assign an Operator. A School Representative registers viewing points: an individual student on their own device or a shared projector room. Staff review the invitation rows.
-3. **Join in the browser.** Invited viewers enter an access code. The viewer interface combines video, robot position and narration; individual invitations also provide private text Q&A. Shared-screen spectators do not need separate roster entries.
-4. **Supervise the journey.** The Operator checks readiness and controls tour progression. The backend coordinates each navigation leg; the robot executes it locally. On routes configured for viewer choice, a ballot can determine the next POI.
-
-> **Implementation snapshot — 1 December 2026.** These workflows have code in this repository. Physical end-to-end acceptance, feature switches and the remaining requirements below still determine what can run in a real demonstration.
-
-## Key capabilities
-
-| Capability | What the repository implements |
-|---|---|
-| **A coordinated group visit** | Representative registration, row-level review, capacity checks, invitation delivery/support and device-bound viewer sessions. Individual and shared-screen invitations have distinct access rules. |
-| **Versioned tour preparation** | Map packages, POI and route revisions, Technical Staff verification records, route-test evidence and separately approved narration. Readiness checks connect a tour to its prepared configuration. |
-| **A connected viewing experience** | Quest camera streaming through a token-gated media relay, a 2D robot map, browser narration and Operator-selected fallback video. Fallback recordings are visibly labelled. |
-| **Private campus Q&A** | A backend-mediated Python assistant uses approved campus content and POI context, with provider adapters, time budgets, rate limits, caching and fallback responses. The current implementation supports Claude as well as other adapters. |
-| **Operational Digital Twin** | A Three.js campus scene, calibrated physical-robot telemetry, follow camera, trails, tour progress and optional camera preview. Local patrol simulation is a separate demonstration mode. |
-| **Robotics and embedded control** | ROS 2/Nav2 navigation, LiDAR localization, wheel/IMU state estimation, supplementary depth/person perception, USB communication with an STM32 motor controller and a PAN/TILT camera head. |
-
-### What is still being validated
-
-**Implemented does not mean physically accepted.** Tour orchestration and robot-polled commands exist, but dispatch is off by default and physical operation requires the documented safety evidence. Automated tests, browser simulation and a robot's command acknowledgement do not establish a safe physical stop.
-
-| Workstream | Current boundary / next step |
-|---|---|
-| **Physical tour integration** | Complete the robot safety gates and real tour acceptance, including media/session revocation checks. See [robot acceptance and testing](robot/docs/README.md) and [the safety decision](docs/decisions/0049-m2-3-robot-local-safety.md). |
-| **AI policy and voice** | Current text answers are provider-generated from approved content. The target approved-answer-bank policy and global 8-executing/20-total queue remain gaps. Live student speech input and the full STT/TTS assistant pipeline are pending. |
-| **Interactive and fallback behavior** | Next-POI voting has backend/web code; its decision record remains proposed and requires a real Workflow C run. Fallback switching and per-POI marks exist; automatic seeking to the current POI is deferred. |
-| **Fleet-scale research** | `digital-twin/` contains a .NET emulator foundation, not an implemented fleet-load generator. Multi-robot synchronization experiments and capacity/latency claims await execution. The web's local simulated robots are not that benchmark. |
-| **Future exploration** | Multilingual assistance, predictive simulation, replay and what-if research engines are outside the current core delivery. |
-
-The [requirements and gap register](docs/requirements/srs-v02-backend-gap-register.md) records the detailed differences between target behavior, code and acceptance evidence.
+The project is designed to make a campus visit accessible without the trip, while retaining interaction with a real place. The current scope is **one surveyed indoor floor and one physical AMR**.
 
 ## Product showcase
 
-### A campus model for operational awareness
-
-| 3D campus view | Overhead view |
+| Viewer invitation experience | Operational Digital Twin |
 |:---:|:---:|
-| <img src="web/docs/images/digital-twin-performance/3d-after.png" width="460" alt="Digital Twin campus model with two fixed sample robot positions"> | <img src="web/docs/images/digital-twin-performance/overhead-after.png" width="460" alt="Overhead Digital Twin view of the campus floor and sample robots"> |
+| <a href=".github/readme/showcase/viewer-entry.png"><img src=".github/readme/showcase/viewer-entry.png" width="460" alt="CampusTour viewer invitation page with access-code entry, captured from the local web application"></a> | <a href="web/docs/images/digital-twin-performance/3d-after.png"><img src="web/docs/images/digital-twin-performance/3d-after.png" width="460" alt="CampusTour 3D Operational Digital Twin showing the campus floor and fixed sample robot poses"></a> |
 
-These are existing application captures from the [Digital Twin performance review](web/docs/digital-twin-performance.md), taken with fixed sample poses. They illustrate the interface and model, rather than proving a live two-robot deployment. The review documents model compression, on-demand rendering and measurements with their test conditions.
+The viewer screen is a local application capture with a test API response; the Twin capture uses fixed sample poses. Click either image for full size. [Watch the robot CAD animation](web/public/videos/robot-intro.mp4) for the mechanical design; physical-robot photos and an end-to-end tour recording are still to be published.
 
-**Showcase to complete:** add a real AMR photograph, current viewer/Operator screenshots and a physical end-to-end tour video. The CAD animation above is available now; a public live-demo address has not been supplied.
+**Engineering highlight:** the documented Twin optimization reduced model download from **16.6 MB to 1.7 MB**, alongside on-demand rendering. See the [measurements and test conditions](web/docs/digital-twin-performance.md).
+
+## Key features
+
+| Experience | Value delivered by the implementation |
+|---|---|
+| **Explore remotely** | Invitation-based browser access, Quest camera streaming, POI narration and clearly labelled fallback video. |
+| **See the operation** | A 3D campus view brings robot telemetry, trails, follow camera and tour progress into the Staff workspace. |
+| **Ask privately** | Individual viewers can ask text questions using campus content and POI context through the backend-mediated AI assistant. |
+| **Prepare a repeatable visit** | Versioned maps, POIs and routes connect scheduling to Technical Staff evidence and separately approved narration. |
+| **Connect software to motion** | ROS 2/Nav2 navigation combines LiDAR localization, wheel/IMU state estimation and STM32 motor/head control. The Operator supervises tour progression. |
+
+Feature availability depends on the configuration and acceptance gates in [Project status and roadmap](#project-status-and-roadmap).
 
 ## System architecture
 
@@ -122,31 +100,28 @@ Explore the [system architecture](docs/architecture.md), [component/deployment d
 
 <p align="center">CampusTour DT-AMR · Capstone Project Team · FPT University</p>
 
-<!-- Names and group roles follow the project register; GitHub profiles are confirmed. Replace bracketed expertise/contribution fields with confirmed details. Circular thumbnails are snapshots of the public GitHub avatars. -->
+<!-- Roles and responsibility areas confirmed by the team leader. GitHub profiles were confirmed by the team. -->
 <table align="center">
   <tr>
-    <td align="center" width="33%">
+    <td align="center" valign="top" width="33%">
       <a href="https://github.com/30Sativa"><img src=".github/readme/avatars/30sativa.png" width="112" height="112" alt="GitHub avatar of 30Sativa"></a><br>
       <strong>Mai Van Thanh</strong><br>
       <sub>Team Leader</sub><br><br>
-      <strong>Expertise</strong><br>[Areas of expertise]<br>
-      <strong>Contribution</strong><br>[Main project contributions]<br><br>
+      Backend services · DevOps<br>Robot integration<br><br>
       <a href="https://github.com/30Sativa">@30Sativa</a>
     </td>
-    <td align="center" width="33%">
+    <td align="center" valign="top" width="33%">
       <a href="https://github.com/ThanhQuanBa"><img src=".github/readme/avatars/thanhquanba.png" width="112" height="112" alt="GitHub avatar of ThanhQuanBa"></a><br>
       <strong>Quan Ba Thanh</strong><br>
-      <sub>Team Member</sub><br><br>
-      <strong>Expertise</strong><br>[Areas of expertise]<br>
-      <strong>Contribution</strong><br>[Main project contributions]<br><br>
+      <sub>Frontend &amp; AI</sub><br><br>
+      Web and Digital Twin experience<br>Campus Q&amp;A assistant<br><br>
       <a href="https://github.com/ThanhQuanBa">@ThanhQuanBa</a>
     </td>
-    <td align="center" width="33%">
+    <td align="center" valign="top" width="33%">
       <a href="https://github.com/Noir-kid"><img src=".github/readme/avatars/noir-kid.png" width="112" height="112" alt="GitHub avatar of Noir-kid"></a><br>
       <strong>Nguyen The Son</strong><br>
-      <sub>Team Member</sub><br><br>
-      <strong>Expertise</strong><br>[Areas of expertise]<br>
-      <strong>Contribution</strong><br>[Main project contributions]<br><br>
+      <sub>CAD &amp; Mechanical Design</sub><br><br>
+      Robot drawings<br>Mechanical development<br><br>
       <a href="https://github.com/Noir-kid">@Noir-kid</a>
     </td>
   </tr>
@@ -158,6 +133,19 @@ Explore the [system architecture](docs/architecture.md), [component/deployment d
 <p><strong>Lâm Hữu Khánh Phương</strong><br>Lecturer · FPT University</p>
 
 </div>
+
+## Project status and roadmap
+
+**Research prototype · 1 December 2026.** Core software paths are implemented; complete physical tour acceptance is still pending. Robot dispatch is off by default until the required safety evidence is recorded.
+
+| Workstream | Next milestone |
+|---|---|
+| **Physical integration** | Validate the supervised tour, safety gates and live/fallback access revocation on hardware. Publish the real robot/demo evidence. |
+| **AI assistant** | Align provider-generated text replies with the target approved-answer-bank policy; complete queued admission and student voice input. |
+| **Interactive tours** | Validate implemented next-POI voting in a real tour; its decision record remains proposed. Automatic fallback seeking to the current POI is deferred. |
+| **Fleet research** | Implement the external emulator and run synchronization/load experiments. Browser patrol simulation and the current .NET scaffold do not establish fleet capacity. |
+
+Multilingual assistance, predictive simulation and research replay remain outside the current core delivery. See the [requirements and gap register](docs/requirements/srs-v02-backend-gap-register.md), [robot safety gates](docs/decisions/0049-m2-3-robot-local-safety.md) and [fleet research status](digital-twin/README.md) for scope and evidence.
 
 ## Documentation
 
@@ -171,4 +159,4 @@ Explore the [system architecture](docs/architecture.md), [component/deployment d
 | Component implementation guides | [Web](web/README.md) · [Backend](backend/AGENTS.md) · [Robot](robot/README.md) · [AI assistant](ai-assistant/AGENTS.md) · [Fleet research](digital-twin/README.md) |
 | Contribution and verification rules | [Repository agent/contributor guide](AGENTS.md) · each deploy unit's `AGENTS.md` · [Verification dispatcher](scripts/verify) |
 
-Requirements describe the target product; code and SQL describe implementation. Decision records, dated test evidence and the gap register qualify what has actually been accepted or exercised. Some local guides preserve earlier milestones; check their status before treating them as the current system contract.
+Requirements describe the target; code, SQL and dated test evidence establish implementation and verification status. Start with the documentation guide when they differ.

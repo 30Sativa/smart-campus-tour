@@ -32,6 +32,11 @@ capped at the smaller of 40% of the viewport and 300px (30% and 200px under
 960px, where the conversation keeps at least 96px); an open ballot with more
 options scrolls inside it. While another tab is shown, the guide
 tab carries a vote mark. Its options are full-width rows at least 44px high. While the Tour plays the fallback video the server
+
+The ADR-0065 ballot is a card at the end of the guide conversation, not a block
+of its own. The conversation scrolls to it when it opens, closes or is decided
+and when the tab is shown; while another tab is shown, the guide tab carries a
+vote mark. Its options are full-width rows at least 48px high. While the Tour plays the fallback video the server
 marks the ballot paused: the options and counts stay visible but disabled, a
 warning-toned line says why, and the guide tab drops its vote mark.
 

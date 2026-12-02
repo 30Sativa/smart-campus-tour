@@ -14,7 +14,7 @@ import { apiErrorCode, errorText } from '../../../features/technical/technical-f
 import { narrationStatus, usableForRoute } from '../../../features/technical/poi-labels'
 import { defaultDwellSeconds, estimatedNarrationSeconds } from '../../../features/technical/narration-estimate'
 import { ToneBadge } from '../../../features/technical/TechnicalUi'
-import { usePoiProposals } from '../../../features/technical/technical-hooks'
+import { useMapPoiProposals, usePoiProposals } from '../../../features/technical/technical-hooks'
 import { versionedRoutesApi, type VersionedRouteDraft } from '../../../features/administration/routes/versioned-api'
 import { RouteScheduledToursList } from '../../../features/administration/routes/RouteScheduledTours'
 import { RouteFailBanner } from '../../../features/administration/routes/RouteFailBanner'
@@ -63,6 +63,7 @@ const MAX_ROUTE_STOPS = 100
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y)
 const metres = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
 const durationText = formatMinutesSeconds
+const uniqueById = <T extends { id: string }>(items: T[]) => [...new Map(items.map(item => [item.id, item] as const)).values()]
 type NearStop = { name: string; meters: number }
 /** A stop's POI revision as the route saved it, with the POI it belongs to when that POI is still listed. */
 type StopPoi = { id: string; name: string; x: number; y: number; yaw: number; cameraPreset: string; proposal: PoiProposal | null }
@@ -98,8 +99,10 @@ export default function StaffManageRouteFormPage() {
     viewerChoosesNextStop: source.data.viewerChoosesNextStop ?? false,
   } : empty
   const latestMap = source.data ? latestRouteMap(maps.data ?? [], source.data.mapVersionId) : null
-  const mapUpdate = latestMap && searchParams.get('mapVersionId') === latestMap.map.id && latestMap.canUseForPoiPreparation
-    && (proposals.data ?? []).some(poi => poi.revision.mapVersionId === latestMap.map.id && usableForRoute(poi)) ? latestMap : null
+  const mapUpdateRequested = latestMap && searchParams.get('mapVersionId') === latestMap.map.id && latestMap.canUseForPoiPreparation ? latestMap : null
+  // The unfiltered POI list stops at the 100 most recently updated POIs, so the maps this page works on are read by map.
+  const latestMapPois = useMapPoiProposals(mapUpdateRequested?.map.id)
+  const mapUpdate = mapUpdateRequested && (latestMapPois.data ?? []).some(poi => poi.revision.mapVersionId === mapUpdateRequested.map.id && usableForRoute(poi)) ? mapUpdateRequested : null
   const draft: Draft = draftOverride ?? (mapUpdate ? {
     ...initialDraft, mapVersionId: mapUpdate.map.id, startX: null, startY: null, startYaw: null,
     endX: null, endY: null, endYaw: null,
@@ -107,15 +110,16 @@ export default function StaffManageRouteFormPage() {
   const stops = stopsOverride ?? (mapUpdate ? [] : source.data?.stops.map(stop => ({
     poiRevisionId: stop.poiRevisionId, dwellSeconds: stop.dwellSeconds, headSteps: stop.headSteps,
   })) ?? [])
+  const draftMapPois = useMapPoiProposals(draft.mapVersionId)
   const initialStops = source.data?.stops.map(stop => ({ poiRevisionId: stop.poiRevisionId, dwellSeconds: stop.dwellSeconds, headSteps: stop.headSteps })) ?? []
   const changed = JSON.stringify([draft, stops]) !== JSON.stringify([initialDraft, initialStops])
   const updateDraft = (update: Partial<Draft>) => setDraftOverride(current => ({ ...draft, ...current, ...update }))
   // ADR-0062: a retired POI is never offered for a route; the server refuses it with POI_RETIRED.
-  const verifiedPois = (proposals.data ?? []).filter((proposal: PoiProposal) => proposal.revision.navigationStatus === 'PASS' && !proposal.retiredAt)
+  const allPois = uniqueById([...(draftMapPois.data ?? []), ...(latestMapPois.data ?? []), ...(proposals.data ?? [])])
+  const verifiedPois = allPois.filter((proposal: PoiProposal) => proposal.revision.navigationStatus === 'PASS' && !proposal.retiredAt)
   const available = verifiedPois.filter(proposal => proposal.revision.mapVersionId === draft.mapVersionId)
   // ADR-0061: a stop keeps the exact POI revision it was saved with. Its name and pose come from the route itself, so a
   // stop on an older revision still reads by name, and its POI is not offered again as a second stop.
-  const allPois = proposals.data ?? []
   const savedStops = new Map((source.data?.stops ?? []).map(stop => [stop.poiRevisionId, stop]))
   const stopPoi = (revisionId: string): StopPoi | null => {
     const current = allPois.find(proposal => proposal.revision.id === revisionId)
@@ -281,8 +285,8 @@ export default function StaffManageRouteFormPage() {
     } catch (cause) { setError(routeSaveError(cause)) }
     finally { setBusy(false) }
   }
-  if ((routeId && source.isPending) || proposals.isPending || maps.isPending) return <AdminPage><p className="p-8">Đang tải dữ liệu…</p></AdminPage>
-  if (source.error || proposals.error || maps.error) return <AdminPage><p role="alert" className="p-4 text-sm text-red-700">Không tải được tuyến, POI đã kiểm chứng hoặc map.</p></AdminPage>
+  if ((routeId && source.isPending) || proposals.isPending || maps.isPending || latestMapPois.isLoading) return <AdminPage><p className="p-8">Đang tải dữ liệu…</p></AdminPage>
+  if (source.error || proposals.error || maps.error || latestMapPois.error) return <AdminPage><p role="alert" className="p-4 text-sm text-red-700">Không tải được tuyến, POI đã kiểm chứng hoặc map.</p></AdminPage>
 
   const last = step === STEPS.length - 1
   // B1: whether this save keeps the result of the edited one, needs a new run, or starts with none.

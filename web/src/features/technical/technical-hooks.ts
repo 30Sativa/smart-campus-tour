@@ -105,6 +105,14 @@ export function usePoiProposals() {
   return useQuery({ queryKey: keys.poiProposals, queryFn: () => technicalApi.listPoiProposals() })
 }
 
+/**
+ * The POIs whose current revision is on one map. The unfiltered list only returns the 100 most recently
+ * updated POIs, so a check about one map asks the server for that map instead. Idle until a map id is given.
+ */
+export function useMapPoiProposals(mapVersionId: string | null | undefined) {
+  return useQuery({ queryKey: [...keys.poiProposals, 'map', mapVersionId ?? ''], queryFn: () => technicalApi.listPoiProposals(mapVersionId!), enabled: Boolean(mapVersionId) })
+}
+
 export function usePoiVerificationQueue() {
   return useQuery({ queryKey: [...keys.poiProposals, 'verification-queue'], queryFn: () => technicalApi.listPoiVerificationQueue() })
 }
