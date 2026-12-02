@@ -22,6 +22,11 @@ bench.
   đặt bằng công tắc M0–M2 trên đế ra chân của từng DRV8825 (ON = mức cao), phải
   khớp firmware: **cả hai 1/16** (M0 OFF, M1 OFF, M2 ON). TILT từ 01/12/2026,
   PAN từ 02/12/2026; trước đó 1/4 (M0 OFF, M1 ON, M2 OFF). Cả ba OFF = bước đủ.
+  **Đế ra chân đang dùng (thegioiic "A4988 DRV8825 12-24VDC") in số ngược:**
+  công tắc 1 = MS3 (M2), 2 = MS2 (M1), 3 = MS1 (M0). Vậy 1/16 = **công tắc 1
+  ON, 2 và 3 OFF**; chỉ công tắc 3 ON là 1/2 bước (motor quay gấp 8 lần góc
+  lệnh). Công tắc ON kéo chân lên 5 V của đế, nên đế phải có 5 V (J_PAN/J_TILT
+  chân 5). Kiểm bằng đồng hồ: MS3 ≈ 5 V, MS1 và MS2 ≈ 0 V.
 - **PAN**: hộp số hành tinh 4:1 (vành 42, mặt trời 14, hành tinh 14; từ 24/11/2026) → 1 bước đủ = 0,45°. Khối vật cản ở phía sau
   (chống quay quá một vòng làm hỏng dây), cạnh phải cách 0° là 174° về bên
   phải (giả định cạnh trái đối xứng ở 174° bên trái). HOME quay **phải 190°**
@@ -55,12 +60,9 @@ cần 650 ns).
 | `HEAD_PAN_MICROSTEP`, `HEAD_TILT_MICROSTEP` | 16 / 16 | Phải khớp M0–M2 của DRV8825 trục đó. 1/16: M0 thấp, M1 thấp, M2 cao (TILT từ 01/12, PAN từ 02/12/2026). 1/4: M0 thấp, M1 cao, M2 thấp. Cả ba thấp = 1 (bước đủ). Cả hai mặc định bằng `HEAD_MICROSTEP` (16) |
 | `HEAD_PAN_GEAR_RATIO`, `HEAD_TILT_GEAR_RATIO` | 4,0 / 16,0 | PAN hộp số hành tinh 4:1, TILT hộp số 16:1 (24/11/2026). **Phải khớp hộp số thật**, sai thì mọi góc sai đúng tỉ lệ đó |
 | `HEAD_PAN_HOME_DIR`, `HEAD_TILT_HOME_DIR` | −1 / −1 | Chiều tới vật cản: PAN quay phải, TILT cúi xuống |
-| `HEAD_PAN_HOME_SEEK_CDEG`, `HEAD_TILT_HOME_SEEK_CDEG` | 19000 / 2700 | Quãng quay tìm vật cản. PAN 190°; TILT 27° (26/11/2026, trước là 44°): cúi tối đa 27° ở 20°/s, nên chỉ chạm vật cản cúi 20° khi đầu đang ngửa không quá 7°; ngửa hơn thì mốc 0 lệch lên đúng phần thiếu |
-| `HEAD_PAN_HOME_OFFSET_CDEG`, `HEAD_TILT_HOME_OFFSET_CDEG` | 17400 / 2000 | Từ cạnh vật cản về 0°: PAN quay trái 174°, TILT ngửa 20° (177,8 bước đủ, làm tròn tới vi bước 0,007°). **Núm hiệu chỉnh**: HOME xong mà đầu chưa thẳng thì sửa số này |
-| `HEAD_HOME_SPEED_DPS` | 20 °/s | Tốc độ khi tìm vật cản (PAN 711 xung/s, TILT 2844 xung/s, cả hai 1/16) |
- `HEAD_PAN_HOME_SEEK_CDEG`, `HEAD_TILT_HOME_SEEK_CDEG` | 19000 / 2700 | Quãng quay tìm vật cản. PAN 190°; TILT 27° (26/11/2026, trước là 44°): cúi tối đa 27° ở 20°/s. Với offset 22,5° thì chỉ chạm vật cản khi đầu đang ngửa không quá 4,5°; ngửa hơn thì mốc 0 lệch lên đúng phần thiếu |
+| `HEAD_PAN_HOME_SEEK_CDEG`, `HEAD_TILT_HOME_SEEK_CDEG` | 19000 / 2700 | Quãng quay tìm vật cản. PAN 190°; TILT 27° (26/11/2026, trước là 44°): cúi tối đa 27° ở 20°/s. Với offset 22,5° thì chỉ chạm vật cản khi đầu đang ngửa không quá 4,5°; ngửa hơn thì mốc 0 lệch lên đúng phần thiếu |
 | `HEAD_PAN_HOME_OFFSET_CDEG`, `HEAD_TILT_HOME_OFFSET_CDEG` | 17400 / 2250 | Từ cạnh vật cản về 0°: PAN quay trái 174°; TILT ngửa 22,5° = vật cản 20° + 2,5° độ rơ hộp số (02/12/2026, xem "Khử rơ TILT"). **Núm hiệu chỉnh**: HOME xong mà đầu chưa thẳng thì sửa số này (còn cúi x° thì cộng 100·x) |
-| `HEAD_HOME_SPEED_DPS` | 20 °/s | Tốc độ khi tìm vật cản (PAN 178 xung/s ở 1/4, TILT 2844 xung/s ở 1/16) |
+| `HEAD_HOME_SPEED_DPS` | 20 °/s | Tốc độ khi tìm vật cản (PAN 711 xung/s, TILT 2844 xung/s, cả hai 1/16) |
 | `HEAD_HOME_SETTLE_MS` | 200 | Đứng yên tại vật cản cho rotor hết rung trước khi đặt mốc |
 | `HEAD_HOME_PHASE_ALIGN` | 1 | Kết thúc seek ở cùng pha điện của driver để mốc 0 lặp lại (xem dưới) |
 | `HEAD_PAN_LIMIT_CDEG`, `HEAD_TILT_LIMIT_CDEG` | 17000 / 1800 | Giới hạn mềm: PAN ±170° (cách vật cản 4°), TILT ±18° (160 bước đủ, cách vật cản cúi 2°) |
