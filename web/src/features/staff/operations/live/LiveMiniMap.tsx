@@ -1,20 +1,26 @@
+import { useId } from 'react'
 import { Link } from 'react-router'
 import { fitView } from '../../../administration/pois/map/fit-view'
 import { rosToImage, type RosPoint } from '../../../administration/pois/map/occupancy-grid'
 import { useMapRaster } from '../../../administration/pois/map/use-map-raster'
 import type { TourDetails } from '../../../administration/tours/types'
+import { tourLegs, type TourLeg } from '../../components/fleet-twin'
 import { useFleetRobot } from '../fleet-telemetry'
 
 const STOP = '#173b5f'
 const CURRENT = '#2563eb'
 const ROBOT = '#dc2626'
+const DRIVEN = '#94a3b8'
 
 const sameId = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase()
 
 /**
  * A small, still map of the Tour's route on its uploaded map version (the raster
  * the route screens draw), with the stop the Tour is at or heading to and the
- * robot's own reported position. The whole map opens the Digital Twin.
+ * robot's own reported position. The route is drawn the way the robot goes, from
+ * the Tour state (`tourLegs`): driven legs in grey, the leg it is on or leaves for
+ * next in blue with an arrow, the legs ahead dashed. While the robot drives, its
+ * leg starts at its reported position. The whole map opens the Digital Twin.
  */
 export function LiveMiniMap({ detail }: { detail: TourDetails }) {
   const revision = detail.routeRevision
@@ -24,9 +30,16 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
   const current = revision?.stops.find(stop => sameId(stop.id, currentId)) ?? null
   // The robot's pose is drawn only on the map it says it is on.
   const pose = robot?.pose && revision && robot.mapKey === revision.mapKey ? robot.pose : null
+  const arrow = `${useId()}-arrow`
+  const voting = !!revision?.viewerChoosesNextStop
+  const planned = tourLegs(detail)
+  // The end gets its own mark only where no stop already stands.
+  const routeEnd = planned.at(-1)?.to
+  const endAlone = routeEnd && !revision?.stops.some(stop => stop.x === routeEnd.x && stop.y === routeEnd.y) ? routeEnd : null
 
   const caption = <p className="mt-2 text-xs text-muted">
     {current ? `Điểm dừng hiện tại: ${current.stopOrder}. ${current.name}. ` : ''}
+    {voting ? 'Tour bầu chọn: chỉ vẽ chặng đã đi và chặng kế tiếp. ' : ''}
     {!robot?.pose ? 'Robot chưa báo vị trí.' : !pose ? 'Robot báo vị trí trên bản đồ khác.' : robot.poseFresh ? '' : 'Vị trí robot đã cũ.'}
   </p>
 
@@ -37,17 +50,43 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
   else {
     const at = (point: RosPoint) => rosToImage(map, point)
     const start = { x: revision.startX, y: revision.startY }
-    const path = [start, ...revision.stops].map(at)
+    const driving = detail.tour.state === 'RUNNING' && ['NAVIGATING', 'RETURNING_TO_END'].includes(detail.execution?.currentStep ?? '')
+    const legs = splitAtRobot(planned, driving ? pose : null)
+    const driven = new Set(legs.filter(leg => leg.kind === 'visited').map(leg => `${leg.to.x},${leg.to.y}`))
+    const endAt = endAlone ? at(endAlone) : null
     const robotAt = pose ? at(pose) : null
-    const view = fitView(map, robotAt ? [...path, robotAt] : path)
+    const points = [start, ...revision.stops, ...legs.map(leg => leg.to)].map(at)
+    const view = fitView(map, robotAt ? [...points, robotAt] : points)
     const u = view.unit * 1.7
-    body = <svg role="img" aria-label="Bản đồ nhỏ vị trí robot và điểm dừng" viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} className="block h-44 w-full rounded-xl bg-[#eef2f6]">
+    const startAt = at(start)
+    body = <svg role="img" aria-label="Bản đồ nhỏ tuyến robot sẽ đi, vị trí robot và điểm dừng" viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} className="block h-44 w-full rounded-xl bg-[#eef2f6]">
+      <defs>
+        <marker id={arrow} viewBox="0 0 10 10" refX={7} refY={5} markerWidth={3.2} markerHeight={3.2} orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" fill={CURRENT} />
+        </marker>
+      </defs>
       <image href={map.imageUrl} x={0} y={0} width={map.width} height={map.height} style={{ imageRendering: 'pixelated' }} opacity={0.9} />
-      {path.length > 1 && <polyline points={path.map(point => `${point.u},${point.v}`).join(' ')} fill="none" stroke={STOP} strokeOpacity={0.5} strokeWidth={2 * u} strokeDasharray={`${5 * u} ${4 * u}`} />}
+      {legs.filter(leg => leg.kind !== 'next').map((leg, index) => {
+        const from = at(leg.from), to = at(leg.to)
+        return leg.kind === 'visited'
+          ? <line key={`v${index}`} x1={from.u} y1={from.v} x2={to.u} y2={to.v} stroke={DRIVEN} strokeWidth={3 * u} strokeLinecap="round" />
+          : <line key={`l${index}`} x1={from.u} y1={from.v} x2={to.u} y2={to.v} stroke={STOP} strokeOpacity={0.45} strokeWidth={2 * u} strokeDasharray={`${5 * u} ${4 * u}`} />
+      })}
+      {legs.filter(leg => leg.kind === 'next').map((leg, index) => {
+        const from = at(leg.from), target = at(leg.to)
+        // The arrow stops at the edge of the stop it points to, so the stop's dot does not hide it.
+        const length = Math.hypot(target.u - from.u, target.v - from.v)
+        const back = Math.min(12 * u, length / 2) / (length || 1)
+        const to = { u: target.u - (target.u - from.u) * back, v: target.v - (target.v - from.v) * back }
+        return <line key={`n${index}`} x1={from.u} y1={from.v} x2={to.u} y2={to.v} stroke={CURRENT} strokeWidth={4 * u} strokeLinecap="round" markerEnd={`url(#${arrow})`} />
+      })}
+      <circle cx={startAt.u} cy={startAt.v} r={6 * u} fill="#fff" stroke={STOP} strokeWidth={2.5 * u} />
+      {endAt && <rect x={endAt.u - 6 * u} y={endAt.v - 6 * u} width={12 * u} height={12 * u} fill={STOP} stroke="#fff" strokeWidth={2 * u} />}
       {revision.stops.map(stop => {
         const point = at(stop)
         const isCurrent = current === stop
-        return <circle key={`${stop.stopOrder}-${stop.poiRevisionId}`} cx={point.u} cy={point.v} r={(isCurrent ? 10 : 7) * u} fill={isCurrent ? CURRENT : STOP} stroke="#fff" strokeWidth={2 * u} />
+        const passed = !isCurrent && driven.has(`${stop.x},${stop.y}`)
+        return <circle key={`${stop.stopOrder}-${stop.poiRevisionId}`} cx={point.u} cy={point.v} r={(isCurrent ? 10 : 7) * u} fill={isCurrent ? CURRENT : passed ? DRIVEN : STOP} stroke="#fff" strokeWidth={2 * u} />
       })}
       {robotAt && <circle cx={robotAt.u} cy={robotAt.v} r={8 * u} fill={ROBOT} fillOpacity={robot?.poseFresh ? 1 : 0.45} stroke="#fff" strokeWidth={2.5 * u} />}
     </svg>
@@ -62,7 +101,23 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
       <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted" aria-hidden="true">
         <span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-full bg-[#dc2626]" />Robot</span>
         <span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-full bg-[#2563eb]" />Điểm dừng hiện tại</span>
+        <span className="inline-flex items-center gap-1.5"><i className="h-1 w-4 rounded-full bg-[#94a3b8]" />Đã đi</span>
+        <span className="inline-flex items-center gap-1.5"><i className="h-1 w-4 rounded-full bg-[#2563eb]" />Đang tới</span>
+        <span className="inline-flex items-center gap-1.5"><i className="w-4 border-t-2 border-dashed border-[#173b5f]/60" />Sắp đi</span>
+        {endAlone && <span className="inline-flex items-center gap-1.5"><i className="size-2.5 bg-[#173b5f]" />Điểm kết thúc</span>}
       </span>
     </Link>
   )
+}
+
+/**
+ * While the robot drives a leg, the leg is split at its reported position: from the leg's start to the robot counts as
+ * driven, and the rest, from the robot to the target, is the leg it is on.
+ */
+function splitAtRobot(legs: TourLeg[], robot: RosPoint | null): TourLeg[] {
+  if (!robot) return legs
+  return legs.flatMap(leg => leg.kind !== 'next' ? [leg] : [
+    { from: leg.from, to: { x: robot.x, y: robot.y }, kind: 'visited' as const },
+    { from: { x: robot.x, y: robot.y }, to: leg.to, kind: 'next' as const },
+  ])
 }
