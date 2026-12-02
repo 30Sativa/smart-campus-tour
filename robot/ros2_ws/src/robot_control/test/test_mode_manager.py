@@ -129,6 +129,8 @@ class _Harness:
         node._last_source = ''
         node._cmd_pub = _Publisher()
         node._gate_state_pub = _Publisher()
+        node._output_period = 0.05
+        node._last_forward = None
         self.nav_cmd = _twist(0.2)
         self.manual_cmd = _twist(0.1)
 
@@ -558,3 +560,32 @@ def test_fleet_latch_is_not_cleared_by_the_link_gate():
         h.tick()
     assert h.node._motion_gate.latch_reason is not None
 
+
+
+def test_a_nav_command_goes_out_as_it_arrives_and_the_timer_does_not_resend_it_at_once():
+    # resampling the 20 Hz smoother stream on a timer skipped and doubled steps (robot 30/11/2026)
+    h = _Harness(required=False)
+    h.nav()
+    assert len(h.node._cmd_pub.sent) == 1 and h.is_motion(h.node._cmd_pub.sent[-1])
+    h.now += 0.01
+    h.node._timer_callback()
+    assert len(h.node._cmd_pub.sent) == 1
+    # a silent smoother: the timer repeats the command, then zeroes it after nav_timeout
+    h.now += 0.05
+    h.node._timer_callback()
+    assert len(h.node._cmd_pub.sent) == 2 and h.is_motion(h.node._cmd_pub.sent[-1])
+    h.now += 0.6
+    h.node._timer_callback()
+    assert h.node._cmd_pub.sent[-1].linear.x == 0.0
+
+
+def test_estop_and_gates_still_win_over_a_command_as_it_arrives():
+    h = _Harness(required=True)
+    h.nav()
+    assert h.node._cmd_pub.sent[-1].linear.x == 0.0      # booted gate: latched
+    h.open()
+    h.nav()
+    assert h.is_motion(h.node._cmd_pub.sent[-1])         # open gate: out at once
+    h.node._emergency_stop = True
+    h.nav()
+    assert h.node._cmd_pub.sent[-1].linear.x == 0.0      # emergency stop

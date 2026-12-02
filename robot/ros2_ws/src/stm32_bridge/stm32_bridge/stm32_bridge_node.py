@@ -144,7 +144,7 @@ class Stm32BridgeNode(Node):
         self.declare_parameter('gear_ratio', 10.0)
         self.declare_parameter('max_steps_per_sec', 12000.0)
         self.declare_parameter('max_wheel_speed_mm_s', 250.0)
-        self.declare_parameter('send_rate_hz', 50.0)
+        self.declare_parameter('send_rate_hz', 20.0)
         self.declare_parameter('cmd_timeout', 0.5)
         # The installed drivetrain's logical + direction is opposite to ROS
         # base_link forward.  Keep the correction at the ROS/serial boundary;
@@ -328,8 +328,8 @@ class Stm32BridgeNode(Node):
 
         if not math.isfinite(self.send_rate_hz) or self.send_rate_hz <= 0.0:
             self.get_logger().warn(
-                'send_rate_hz must be > 0. Falling back to 50 Hz.')
-            self.send_rate_hz = 50.0
+                'send_rate_hz must be > 0. Falling back to 20 Hz.')
+            self.send_rate_hz = 20.0
 
         if not math.isfinite(self.cmd_timeout) or self.cmd_timeout <= 0.0:
             self.get_logger().warn(
@@ -406,6 +406,9 @@ class Stm32BridgeNode(Node):
         self._command_is_stop = True
         self._last_cmd_time: Optional[float] = None
         self._timed_out = False
+        # A new /cmd_vel goes out at once; the timer repeats it and stops on a timeout.
+        self._send_on_receipt = True
+        self._last_send: Optional[float] = None
         self._last_tx_log_time = 0.0
         self._last_tx_log_payload = None
         self._rx_buffer = ''
@@ -593,6 +596,13 @@ class Stm32BridgeNode(Node):
         )
         self._last_cmd_time = time.monotonic()
         self._timed_out = False
+        # Out at once, not on the next timer tick: resampled by a 20 Hz timer the 20 Hz command stream skipped
+        # a step and sent a double one (robot 30/11/2026); a 50 Hz timer fixed that but cost ~14 % more of a
+        # core, which the MiniPC did not have (2/12/2026).
+        if getattr(self, '_send_on_receipt', False):
+            # the link gate as of now, not as of the last tick: a feedback loss must not let one CMD through
+            self._supervise_link(self._last_cmd_time)
+            self._send_current(self._last_cmd_time)
 
     def _timer_callback(self):
         now = time.monotonic()
@@ -607,6 +617,12 @@ class Stm32BridgeNode(Node):
         if self._head is not None:
             self._call_head('on_timer', now)
 
+        # the current command again (keepalive), unless one has just gone out
+        if self._last_send is None or now - self._last_send >= 0.8 / self.send_rate_hz:
+            self._send_current(now)
+
+    def _send_current(self, now: float):
+        self._last_send = now
         if self._last_cmd_time is None:
             # No /cmd_vel received yet. Keep the firmware in STOP state.
             self._send_stop()

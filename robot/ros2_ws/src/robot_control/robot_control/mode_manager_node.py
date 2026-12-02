@@ -29,7 +29,7 @@ class ModeManagerNode(Node):
         self.declare_parameter('initial_mode', MANUAL_MODE)
         self.declare_parameter('manual_timeout', 0.5)
         self.declare_parameter('nav_timeout', 0.5)
-        self.declare_parameter('output_rate_hz', 50.0)
+        self.declare_parameter('output_rate_hz', 20.0)
         self.declare_parameter('manual_priority_in_explore', True)
         self.declare_parameter('cancel_nav2_on_manual', True)
         self.declare_parameter(
@@ -55,7 +55,7 @@ class ModeManagerNode(Node):
             'manual_timeout', 0.5)
         self.nav_timeout = self._positive_float_parameter('nav_timeout', 0.5)
         output_rate_hz = self._positive_float_parameter(
-            'output_rate_hz', 50.0)
+            'output_rate_hz', 20.0)
         self.manual_priority_in_explore = bool(
             self.get_parameter('manual_priority_in_explore').value)
         self.cancel_nav2_on_manual = bool(
@@ -130,6 +130,8 @@ class ModeManagerNode(Node):
                 str(self.get_parameter('nav2_status_topic').value),
                 self._nav2_status_callback, state_qos)
 
+        self._output_period = 1.0 / output_rate_hz
+        self._last_forward: Optional[float] = None
         self._timer = self.create_timer(
             1.0 / output_rate_hz, self._timer_callback)
         self._gate_state_timer = self.create_timer(
@@ -154,6 +156,7 @@ class ModeManagerNode(Node):
             return
         self._manual_cmd = self._copy_twist(msg)
         self._last_manual_time = self._now()
+        self._forward()
 
     def _nav_callback(self, msg: Twist):
         if not self._is_finite_twist(msg):
@@ -163,6 +166,7 @@ class ModeManagerNode(Node):
             return
         self._nav_cmd = self._copy_twist(msg)
         self._last_nav_time = self._now()
+        self._forward()
 
     def _mode_topic_callback(self, msg: String):
         requested = self._normalize_mode(msg.data)
@@ -280,7 +284,21 @@ class ModeManagerNode(Node):
         self._gate_state_pub.publish(msg)
         self._last_gate_state = msg.data
 
+    def _forward(self):
+        """A new command goes out now. On the robot (30/11/2026) the 20 Hz timer resampled the 20 Hz
+        velocity_smoother stream, skipped a step and sent a double one; a 50 Hz timer fixed that but cost
+        ~9 % more of a core here and ~14 % in stm32_bridge, which the MiniPC did not have (2/12/2026)."""
+        self._last_forward = self._now()
+        self._arbitrate()
+
     def _timer_callback(self):
+        """Timeouts, the gates and a repeat of the current command when none has just gone out."""
+        if (self._last_forward is not None
+                and self._now() - self._last_forward < 0.8 * self._output_period):
+            return
+        self._arbitrate()
+
+    def _arbitrate(self):
         now = self._now()
         nav_recent = self._is_recent(self._last_nav_time, self.nav_timeout, now)
         nav_allowed = self._update_motion_gate(now, nav_recent)
