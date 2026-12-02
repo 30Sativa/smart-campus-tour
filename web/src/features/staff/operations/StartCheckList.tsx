@@ -1,7 +1,7 @@
 import { ArrowRight, Check, ChevronDown, Info, Minus, ShieldAlert, X } from 'lucide-react'
 import type { TourStartCheck } from '../../administration/tours/types'
 import {
-  CHECK_FIX, CHECK_GROUP_LABEL, CHECK_SOURCE_LABEL, blockerOwner, checkCountText, checkCounts, checkDetail, checkInfo, checkVerdict,
+  CHECK_GROUP_LABEL, CHECK_SOURCE_LABEL, blockerOwner, checkCountText, checkCounts, checkDetail, checkFix, checkInfo, checkVerdict,
   groupVerdict, opensAtText, type BlockerOwner, type CheckGroup, type CheckVerdict,
 } from './operation-labels'
 
@@ -35,7 +35,7 @@ export function BlockerList({ checks, blockedBy, opensAt, now }: { checks: TourS
     : <p className="text-[13px] font-semibold text-[#15803d]">Mọi điều kiện từ máy chủ đều đạt.</p>
   const of = (owner: BlockerOwner) => failed.filter(check => blockerOwner(check.id) === owner)
   const system = of('system')
-  const fixFor = (id: string) => id === 'withinStartWindow' ? windowFix(opensAt, now) : CHECK_FIX[id]
+  const fixFor = (check: TourStartCheck) => check.id === 'withinStartWindow' ? windowFix(opensAt, now) : checkFix(check)
   return (
     <div className="space-y-4">
       {OWNERS.map(({ owner, title, note }) => {
@@ -46,7 +46,7 @@ export function BlockerList({ checks, blockedBy, opensAt, now }: { checks: TourS
           <p className="mb-1.5 text-xs leading-5 text-muted">{note}</p>
           <ul className="divide-y divide-[#f1f5f9]" aria-label={title}>
             {rows.map(check => {
-              const fix = fixFor(check.id)
+              const fix = fixFor(check)
               return <li key={check.id} className="flex items-start gap-3 py-2.5" data-verdict="failed">
                 <VerdictIcon verdict="failed" />
                 <span className="min-w-0 flex-1">
