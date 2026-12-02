@@ -39,7 +39,9 @@ Three things stood in the way:
    (`POST /api/staff/manage/tours/fallback-video-upload`, an `authenticated` Cloudinary asset) and puts the reference
    on that Tour with the existing `PUT /api/staff/manage/tours/{id}`. The new video replaces the Tour's current one
    and starts without marks (ADR-0075); the Operator sets the marks in that Tour's edit page. A failed save can be
-   retried, or sent to another Tour, without uploading again.
+   retried, or sent to another Tour, without uploading again. The Operator can also download the recording as a file
+   (`ghi-hinh-{tourId8}.webm|mp4`) to that computer, for example when no later Tour exists yet, and upload it later in a
+   Tour's edit page; a downloaded or saved recording no longer makes leaving the page ask first.
 4. **Same storage and playback as an uploaded video.** A saved recording is an ordinary fallback video: private on
    Cloudinary, played to Viewers only through the relay path `fallback-{tourId}`, switched by the Operator. A
    recording that is uploaded but not attached to any Tour (the save failed after the upload) is left on Cloudinary,
@@ -54,7 +56,8 @@ Three things stood in the way:
 
 - No API, schema or contract change: the recorder uses the fallback upload and the Tour update that exist.
 - The recording cannot become the fallback of the Tour it was made on, nor of a route; a later Tour on the same route
-  must exist (Staff can create it in another tab while the recording waits).
+  must exist (Staff can create it in another tab while the recording waits), or the Operator downloads the file and
+  uploads it once that Tour exists. A downloaded file is outside the system: deleting it is up to whoever holds it.
 - A Tour that ends while a recording is in progress or unsaved keeps the recorder on the page until it is saved or
   discarded; closing the tab or reloading still loses it.
 - Recording depends on the Operator's browser (Chrome or Edge recommended) and keeps the file in memory, about
