@@ -10,20 +10,25 @@ Keep the compact top bar, matching card surfaces and restrained status colours.
 The live screen follows the "Sân khấu" layout the owner chose on 2026-12-02.
 The video and its controls lead; one current-stop card under it pairs the
 status tag, stop title and description (left) with the journey (right): stop
-count, progress figure and minutes left, a segmented bar with one segment per
-stop plus the way back, then the next stop. Current, completed and future stops
+count, progress figure and minutes left, a metro line with named stations and
+the finish, then the next stop. Current, completed and future stops
 have labelled states. A single sibling panel on the right contains narration,
 AI, guide and route tabs, listed down the panel's left edge (84px column, 72px
 tabs, the selected card sliding on transform). Tabs stay mounted to preserve
 questions and conversations; arrow keys in either direction move between them.
 From 600px to 959px the panel stacks under the card with its tabs along the top.
 Below 600px the page header scrolls away, the video and a compact stop card
-(status tag, count, next stop, percent and the segments) stay pinned at the top,
+(status tag, count, next stop, percent and the metro stations) stay pinned at the top,
 the tabs become a fixed bar along the bottom of the screen, and the AI and guide
 chats are sized so their composer sits just above that bar. Full names and
 status text of every stop remain in the DOM for assistive technology, with the
 current stop marked by
 `aria-current`. Map capability gates stay unchanged.
+
+Stations open a native detail dialog with the stop description, status and
+declared dwell. Long routes scroll inside the rail and reveal the current or
+next station when it changes. Skipped and locked stops remain labelled. On
+voting Tours the line is the route's stop catalog, not the order of actual visits.
 
 The ADR-0065 ballot is a card at the end of the guide conversation, not a block
 of its own. The conversation scrolls to it when it opens, closes or is decided
