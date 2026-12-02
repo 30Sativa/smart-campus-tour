@@ -2,6 +2,7 @@ using MediatR;
 using SmartCampus.Application.Common.Abstractions.Invitations;
 using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
+using SmartCampus.Application.Common.Abstractions.Speech;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.Tours;
 
@@ -29,7 +30,8 @@ public sealed record StudentTourView(IReadOnlyList<StudentTourStop> Stops, Stude
 public sealed record GetStudentTourViewQuery(Guid TourId, string? SessionToken) : IQuery<StudentTourView>;
 
 public sealed class GetStudentTourViewQueryHandler(IStudentAccessRepository access, IStudentTourViewReader reader,
-    IInvitationCodeService codes, InvitationSettings settings, TimeProvider clock, ITourVoteRepository votes)
+    IInvitationCodeService codes, InvitationSettings settings, TimeProvider clock, ITourVoteRepository votes,
+    INarrationSpeech speech)
     : IRequestHandler<GetStudentTourViewQuery, StudentTourView>
 {
     private static UnauthorizedException Invalid() =>
@@ -45,7 +47,7 @@ public sealed class GetStudentTourViewQueryHandler(IStudentAccessRepository acce
         var data = await reader.LoadAsync(query.TourId, ct) ?? throw Invalid();
         var stops = data.Stops
             .Select(s => new StudentTourStop(s.Order, s.PoiId, s.Name, s.Description, s.NarrationText,
-                SafeAudioUrl(s.AudioUrl), s.NarrationSeconds, s.DwellSeconds))
+                SafeAudioUrl(s.AudioUrl) ?? SpokenNarrationUrl(s), s.NarrationSeconds, s.DwellSeconds))
             .ToList();
         var progress = data.State == "RUNNING"
             ? new StudentTourProgress(data.CurrentStep, data.CurrentPoiId, data.LastArrivedPoiId,
@@ -68,6 +70,14 @@ public sealed class GetStudentTourViewQueryHandler(IStudentAccessRepository acce
     /// The browser plays POI audio directly, so only an https URL without credentials or a same-site path is passed
     /// on; anything else becomes null.
     /// </summary>
+    /// <summary>
+    /// ADR-0081: a versioned stop is read by the server voice when one is configured; the path is on the API, not the
+    /// web site. Without it the page reads the text with the browser voice.
+    /// </summary>
+    private string? SpokenNarrationUrl(StudentTourStopData stop) =>
+        speech.Enabled && stop.NarrationRevisionId is { } id && !string.IsNullOrWhiteSpace(stop.NarrationText)
+            ? NarrationAudio.PathFor(id) : null;
+
     public static string? SafeAudioUrl(string? url)
     {
         if (string.IsNullOrWhiteSpace(url)) return null;

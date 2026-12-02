@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildLiveSnapshot, type StudentTourInfo, type StudentTourProgress, type StudentTourView } from './student-tour-view'
+import { buildLiveSnapshot, playableAudioUrl, type StudentTourInfo, type StudentTourProgress, type StudentTourView } from './student-tour-view'
 
 const info: StudentTourInfo = { tourId: 't', tourName: 'Tour', tourState: 'RUNNING', scheduledStartAt: '2026-10-20T02:00:00Z',
   invitationExpiresAt: '2026-10-21T02:00:00Z', rowType: 'INDIVIDUAL', hasFallbackVideo: false }
@@ -84,5 +84,14 @@ describe('buildLiveSnapshot', () => {
 
   it('never plays a stored fallback address: the fallback video comes from the relay (ADR-0063)', () => {
     expect(buildLiveSnapshot({ ...info, tourState: 'RUNNING', hasFallbackVideo: true }, null).videoStreamUrl).toBe('')
+  })
+})
+
+describe('playableAudioUrl', () => {
+  it('sends the server voice path to the API and leaves any other file as it is', () => {
+    expect(playableAudioUrl('/api/narration-audio/abc')).toMatch(/\/api\/narration-audio\/abc$/)
+    expect(playableAudioUrl('/audio/lib.mp3')).toBe('/audio/lib.mp3')
+    expect(playableAudioUrl('https://cdn.example.edu/a.mp3')).toBe('https://cdn.example.edu/a.mp3')
+    expect(playableAudioUrl(null)).toBeUndefined()
   })
 })

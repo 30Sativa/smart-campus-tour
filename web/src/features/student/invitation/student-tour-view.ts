@@ -2,7 +2,7 @@
  * Invited Student page data (docs/architecture.md §3.2.3): the session's Tour info and the read-only route view,
  * mapped onto the snapshot shape the Tour screens (waiting room, live view, end screen) already render.
  */
-import { apiClient } from '../../../api/client'
+import { apiClient, apiUrl } from '../../../api/client'
 import type { ApiResponse } from '../../../api/contracts/shared'
 import type { PoiDetail, StudentOperationalStep, StudentTourSnapshot, TourState } from '../student-types'
 import { readBallot, readProgress, type StopProgress, type TourBallot } from '../../tour-vote/vote'
@@ -90,6 +90,15 @@ function stepOf(progress: StudentTourProgress): StudentOperationalStep {
   }
 }
 
+/**
+ * ADR-0081: the server voice's file is served by the API (`/api/narration-audio/...`), which is another origin than
+ * this page; any other path is a file on this site.
+ */
+export function playableAudioUrl(url: string | null | undefined): string | undefined {
+  if (!url) return undefined
+  return url.startsWith('/api/') ? apiUrl(url) : url
+}
+
 function toPoi(stop: StudentTourStop): PoiDetail {
   return {
     id: stop.poiId,
@@ -98,7 +107,7 @@ function toPoi(stop: StudentTourStop): PoiDetail {
     x: 0,
     y: 0,
     description: stop.description ?? stop.narrationText ?? '',
-    audioUrl: stop.audioUrl ?? undefined,
+    audioUrl: playableAudioUrl(stop.audioUrl),
     dwellSeconds: stop.dwellSeconds || undefined,
     stopId: stop.stopId ?? undefined,
     progress: readProgress(stop.progress),
@@ -170,7 +179,7 @@ export function buildLiveSnapshot(info: StudentTourInfo, view: StudentTourView |
         poiId: atStop.poiId,
         title: atStop.name,
         text: atStop.narrationText || atStop.description || '',
-        audioUrl: atStop.audioUrl ?? undefined,
+        audioUrl: playableAudioUrl(atStop.audioUrl),
         isPlaying: step === 'narration',
       }
       : undefined,
