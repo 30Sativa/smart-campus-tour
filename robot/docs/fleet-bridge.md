@@ -3,8 +3,10 @@
 The `fleet_bridge` ROS 2 Humble package sends telemetry to the Backend Fleet
 Sync v1 endpoint. It observes TF only; execution status remains `UNKNOWN`
 because R1 has no authoritative execution-state source or backend leg ID. It
-does not create a navigation ActionClient, subscribe to Nav2 action status,
-publish velocity, or accept a Backend command. The response's empty
+does not create a navigation ActionClient, publish velocity, or accept a
+Backend command. Since ADR-0082 it reads Nav2's `plan` topic and the
+`navigate_to_pose` goal status only to report the planned path of the active
+goal; it never sends or cancels a goal. The response's empty
 `commands` array is not consumed as an instruction channel. The opt-in Fleet Commands
 v1 receiver is described in `robot/ros2_ws/src/fleet_bridge/README.md`.
 
@@ -22,6 +24,7 @@ and the wire contract in
 | `motionReady` | `null`; R1 does not have an approved robot-local safety/readiness signal. |
 | `faultCode` | `null`; no structured fleet fault source is wired into this contract. |
 | `batteryPercent` | `null`; the MiniPC status snapshot records that battery telemetry is not available. |
+| `plannedPath` | Latest Nav2 `plan` (`nav_msgs/Path`) while a `navigate_to_pose` goal is ACCEPTED, EXECUTING or CANCELING ([ADR-0082](../../docs/decisions/0082-fleet-sync-planned-path.md)); omitted otherwise. A plan in another frame than `map_frame` or with a non-finite point is dropped. Thinned to points at least `planned_path_min_spacing_m` apart and at most `planned_path_max_points` (both ends kept), rounded to millimetres. `capturedAt` is the bridge wall clock when the plan arrived. Display only; it gates nothing. |
 | connectivity | Not included as a robot claim. The Backend derives `syncFresh` from receipt of accepted reports. The bridge logs connection/retry transitions without logging its bearer token or request headers. |
 
 `mapKey` is deployment configuration supplied by `FLEET_ROBOT_MAP_KEY`; it is

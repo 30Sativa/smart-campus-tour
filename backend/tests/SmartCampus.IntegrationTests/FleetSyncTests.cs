@@ -80,6 +80,45 @@ public sealed class FleetSyncTests
     }
 
     [Fact]
+    public async Task PlannedPath_IsReadFromTheRequestAndProjectedWithItsOwnFreshness()
+    {
+        // ADR-0082: the fixture stays path-free (a report without the field means "no path"); this adds it.
+        var request = JsonNode.Parse(await File.ReadAllTextAsync(Fixture("sync-request.json")))!.AsObject();
+        Assert.Null(JsonSerializer.Deserialize<FleetSyncRequest>(request.ToJsonString(), Json)!.ToReport().PlannedPath);
+        request["plannedPath"] = JsonNode.Parse("""
+            {"capturedAt":"2026-12-02T08:00:00.000000Z","points":[{"x":0.5,"y":1.25},{"x":2,"y":-3.5}]}
+            """);
+
+        var report = JsonSerializer.Deserialize<FleetSyncRequest>(request.ToJsonString(), Json)!.ToReport();
+
+        var path = Assert.IsType<FleetPlannedPath>(report.PlannedPath);
+        Assert.Equal(new DateTimeOffset(2026, 12, 2, 8, 0, 0, TimeSpan.Zero), path.CapturedAt);
+        Assert.Equal(new[] { new FleetPathPoint(0.5, 1.25), new FleetPathPoint(2, -3.5) }, path.Points);
+
+        var identity = new FleetRobotIdentity(report.RobotId, "PHYSICAL", null, false, report.MapKey, report.FrameId);
+        var settings = TestSettings(syncFresh: TimeSpan.FromSeconds(30), poseFresh: TimeSpan.FromSeconds(5));
+        var snapshot = new FleetTelemetrySnapshot(identity, report, path.CapturedAt);
+
+        var fresh = FleetOperationsProjection.Create(snapshot, path.CapturedAt.AddSeconds(4), settings);
+        Assert.Same(path, fresh.PlannedPath);
+        Assert.Equal(4, fresh.PlannedPathAgeSeconds);
+        Assert.True(fresh.PlannedPathFresh);
+        var serialized = JsonSerializer.SerializeToNode(fresh, Json)!;
+        Assert.Equal(-3.5, serialized["plannedPath"]!["points"]![1]!["y"]!.GetValue<double>());
+        Assert.True(serialized["plannedPathFresh"]!.GetValue<bool>());
+
+        var stale = FleetOperationsProjection.Create(snapshot, path.CapturedAt.AddSeconds(6), settings);
+        Assert.Same(path, stale.PlannedPath);
+        Assert.False(stale.PlannedPathFresh);
+
+        var none = FleetOperationsProjection.Create(snapshot with { Report = report with { PlannedPath = null } },
+            path.CapturedAt, settings);
+        Assert.Null(none.PlannedPath);
+        Assert.Null(none.PlannedPathAgeSeconds);
+        Assert.False(none.PlannedPathFresh);
+    }
+
+    [Fact]
     public async Task TelemetryStore_PreservesOrderingAndTombstonesWhileAllowingContinuationAfterRestart()
     {
         var store = new InMemoryFleetTelemetryStore();
