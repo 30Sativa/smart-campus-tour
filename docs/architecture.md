@@ -2220,8 +2220,8 @@ implementation.
 
 | Surface | Contract |
 |---|---|
-| `POST /api/staff/routes/...revisions` (save) | Input gains `viewerChoosesNextStop`. Every new save: `EndMode` is `LAST_POI` or `POSE` equal to the start pose, else 409 `ROUTE_END_POSE_NOT_START` (revisions already saved with another end pose stay readable and runnable). With the flag: 409 `ROUTE_VOTE_STOP_COUNT` (POIs outside 3–4), `ROUTE_VOTE_DWELL_TOO_SHORT` (a dwell under `RouteRuleSettings.MinVoteDwellSeconds`, 30 s), `ROUTE_VOTE_END_MUST_RETURN` (end not the start pose), each with a Vietnamese message. `ROUTE_STOP_TOO_CLOSE` compares every pair of POIs. The flag is part of `ConfigurationFingerprint` and the shared-result path key. |
-| `RouteRevisionView` and route summaries | Add `viewerChoosesNextStop` and `legCoverage { requiredCount, coveredCount, missingLegs[{ fromStopId, fromName, toStopId, toName }] }` (`fromStopId` null for the start, `toStopId` null for the end). `VerificationStatus` may be `LEGS_INCOMPLETE`: the newest run is not FAIL but the PASS runs since the newest FAIL do not cover every leg (7 for 3 POIs, 13 for 4). `LEGS_INCOMPLETE` can neither create a Tour nor mark one READY. Estimated duration on a voting route is the longest valid order (first POI fixed). |
+| `POST /api/staff/routes/...revisions` (save) | Input gains `viewerChoosesNextStop`. Every new save: `EndMode` is `LAST_POI` or `POSE` equal to the start pose, else 409 `ROUTE_END_POSE_NOT_START` (revisions already saved with another end pose stay readable and runnable). With the flag: 409 `ROUTE_VOTE_STOP_COUNT` (fewer than 3 POIs or more than the route limit of 100; owner update 2026-12-02), `ROUTE_VOTE_DWELL_TOO_SHORT` (a dwell under `RouteRuleSettings.MinVoteDwellSeconds`, 30 s), `ROUTE_VOTE_END_MUST_RETURN` (end not the start pose), each with a Vietnamese message. `ROUTE_STOP_TOO_CLOSE` compares every pair of POIs. The flag is part of `ConfigurationFingerprint` and the shared-result path key. |
+| `RouteRevisionView` and route summaries | Add `viewerChoosesNextStop` and `legCoverage { requiredCount, coveredCount, missingLegs[{ fromStopId, fromName, toStopId, toName }] }` (`fromStopId` null for the start, `toStopId` null for the end). `VerificationStatus` may be `LEGS_INCOMPLETE`: the newest run is not FAIL but the PASS runs since the newest FAIL do not cover every leg (7 for 3 POIs, 13 for 4). `LEGS_INCOMPLETE` can neither create a Tour nor mark one READY. Estimated duration on a voting route is the longest valid order for up to 8 POIs (first POI fixed); above 8 it is a conservative upper bound from the longest eligible incoming/outgoing edges, computed in O(n²), covering every possible vote order. |
 | `POST /api/technical/routes/{routeId}/revisions/{revisionId}/test-runs` | Gains `traversedStopIds` (revision stop ids in the order driven), required on a voting route: starts with the first POI and names every POI exactly once. Stored in `RouteTestRuns.TraversedStopIdsJson` and returned as `testRuns[].traversedStopIds`; missing or invalid is 409 `ROUTE_TEST_ORDER_INVALID`. Each run also returns `testRuns[].traversedStops` = `[{ stopId, stopOrder, name, poiRevisionId }]`, the same steps named from the stops of the revision the run was recorded on (a run carried from another save of the same path has stop ids the viewed revision does not list); `stopOrder`, `name` and `poiRevisionId` are null for an id that revision lacks, and the list is null on a fixed route. No schema change. |
 | `PUT /api/student/tours/{tourId}/vote` | `{ stopVisitId, stopId }` with the Viewer session cookie (as Q&A). Accepted only while the Tour is RUNNING, observing at a POI, `stopVisitId` is the current visit, its ballot is open and before `DwellDeadlineAt`, for a valid candidate; one vote per active roster row per ballot, changeable until close. 409 `VOTE_CLOSED` or `VOTE_CANDIDATE_INVALID` otherwise. Returns the ballot. |
 | `GET /api/student/tours/{tourId}/view` | Gains `ballot`. Each `StudentTourStop` gains `stopId`, `progress` (`VISITED`, `SKIPPED`, `CURRENT`, `NEXT`, `REMAINING`) and `lockReason`. `ballot` = `{ stopVisitId, open, closesAt, candidates[{ stopId, poiId, name, votes }], myVote, locked[{ stopId, name, reason }], decision{ stopId, name, reason, votes } \| null }`, `decision.reason` one of `VOTE`, `TIE_DEFAULT`, `NO_VOTES`, `LOCKED_FALLBACK`, `SINGLE_CANDIDATE`. A null `ballot` means the route does not vote or no POI is current. |
@@ -3103,3 +3103,22 @@ added. Disabled email records FAILED/EMAIL_DISABLED. These scoped changes implem
 rule. Report 3 BR-17/21 and Phiếu v1.12 grant no Admin runtime action. The missing-presence/configuration
 exceptions in current code are tracked in change #470; the required minimum remains five minutes.
 The queued notice records `kind: "ENDED_EARLY"`; Cancel/AutoCancel records `"CANCELLED"`, and the worker never infers the template from Tour fields.
+
+
+### Viewer route expansion and latest-map shortcut (2026-12-02)
+
+Owner request: voting uses all selected POIs of a route, keeping at least three POIs and the existing 100-stop route limit.
+The first POI, return-to-start, dwell and all-directed-leg test requirements remain in force.
+For more than eight POIs, `TourSchedule.EstimatedDurationSeconds` uses the smaller of incoming/outgoing edge-sum upper
+bounds plus the fixed start-to-first leg. This may reserve more time than any actual order needs; it never enumerates
+factorially many orders for a large route. Existing estimates for three/four POIs are unchanged.
+`RouteTestRuns.TraversedStopIdsJson` stays NVARCHAR(1000): existing GUID arrays remain readable; orders whose GUID JSON
+exceeds the column use `{ "stopOrders": [...] }`, resolved against the run's own immutable revision stops. The HTTP
+`traversedStopIds` and named steps still contain GUIDs. Deploy the compatible reader and writer together; an older
+backend cannot interpret compact orders. No database patch or generated EF change is required.
+
+Staff route details offer **Cập nhật map mới nhất** next to **Sửa tuyến** on the current revision. It opens the editor
+with `?mapVersionId=<id>` for the newest active version in the same area, only when that version has current technical
+eligibility and at least one usable POI with approved narration. The draft keeps the route name/description/voting flag,
+clears old-map stops and start/end coordinates, and requires Staff to review and explicitly save a new revision.
+A newer ineligible map is explained rather than replaced silently by an older one. Existing Tours keep their revision.

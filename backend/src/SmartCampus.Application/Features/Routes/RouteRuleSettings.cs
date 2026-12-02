@@ -8,9 +8,9 @@ public sealed class RouteRuleSettings
     public const int MinDwellSeconds = 15;
     public const int MaxDwellSeconds = 300;
     public const int MaxStops = 100;
-    /// <summary>ADR-0065: a route whose Viewers vote for the next POI has 3-4 POIs, each with a dwell long enough to vote.</summary>
+    /// <summary>Viewer voting uses the route's POIs and the same overall stop limit as a fixed route.</summary>
     public const int MinVoteStops = 3;
-    public const int MaxVoteStops = 4;
+    public const int MaxVoteStops = MaxStops;
     public const int MinVoteDwellSeconds = 30;
     /// <summary>
     /// ADR-0076 (FR-29): the reading pace a narration's length is estimated with, in characters per second. The web's
