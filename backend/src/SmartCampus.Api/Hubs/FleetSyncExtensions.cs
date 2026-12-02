@@ -40,10 +40,14 @@ public static class FleetSyncExtensions
         return services;
     }
 
-    public static void MapFleetOperations(this WebApplication app) =>
+    public static void MapFleetOperations(this WebApplication app)
+    {
         app.MapHub<FleetOperationsHub>(FleetSyncHubPath, options =>
             options.CloseOnAuthenticationExpiration = true)
             .RequireAuthorization(FleetOperationsAuthorization.StaffPolicy);
+        app.MapHub<RepresentativeToursHub>(RepresentativeToursHub.Path, options =>
+            options.CloseOnAuthenticationExpiration = true);
+    }
 
     private static FleetSyncSettings CreateSettings(IConfiguration configuration,
         Microsoft.Extensions.Logging.ILogger<FleetSyncSettings> logger)
