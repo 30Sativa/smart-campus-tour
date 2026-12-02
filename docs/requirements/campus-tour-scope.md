@@ -83,7 +83,7 @@ and frame/unit conversion remain pending template-owner validation.
 Technical Staff physically verifies each POI, including one camera preset per
 POI revision (FR-49). Staff composes route revisions from same-map POI revisions,
 ordered stops, approved content and dwell. A revision may set "Cho Viewer chọn
-điểm tiếp theo" (ADR-0065): then it has 3–4 POIs, the first POI is fixed, every
+điểm tiếp theo" (ADR-0065): then it has at least 3 POIs, up to the same 100-stop limit as a fixed route (owner update 02/12/2026 to ADR-0065), the first POI is fixed, every
 dwell is at least 30 s and the end returns to the start pose. Every new save ends
 at the last POI or at a pose equal to the start ("Quay về điểm bắt đầu"); a
 custom end pose elsewhere is no longer accepted, while revisions already saved

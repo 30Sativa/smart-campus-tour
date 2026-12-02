@@ -1182,6 +1182,16 @@ remains valid until expiry under current API authentication. Its legacy
 `connectionState: Live|Stale` describes recent HTTPS sync, not an open socket.
 `TourUpdated` (no payload, since 2026-11-07) follows any committed command of the Tours feature, robot command reports included. It is a hint to re-read Tours, coalesced to at most one send per second and possibly lost; clients keep polling as the fallback and re-read after reconnecting. A `tourId`/revision payload remains planned.
 
+Since 02/12/2026 the same payload-free hint is also sent on
+`/hubs/representative-tours`, a separate Representative-role JWT hub. It exposes
+no fleet telemetry, roster, Tour identifier or command methods. The Representative
+shell re-reads its owner-scoped Tour list/detail queries on each hint and after
+connecting/reconnecting; both queries poll every 15 seconds as a fallback.
+Registration drafts use the latest capacity/remaining seats for display and
+capacity feedback while retaining their original mutation versions and typed
+contact/roster data. The HTTP API remains authoritative and checks versions and
+seats when saving. The Staff-only authorization of `/hubs/operations` is unchanged.
+
 `BallotUpdated` (since 2026-11-25, ADR-0065 addendum) follows each committed Viewer vote with a payload `{ tourId, ballot, leadingStopId, votesCast, viewers { accepted, joined }, at }`: the ballot as Staff see it (`myVote` always null), the leader by rule 6 and the turnout. It is sent at once, never delayed; votes that arrive while a send is in flight are folded into one send of that Tour's newest ballot. The Staff console patches the cached Tour detail with it (a push for another stop visit makes it re-read the Tour; an older `at` is ignored) and keeps the 3 s poll as the fallback.
 
 `StaffNotificationsUpdated` (no payload, since 2026-11-25) follows any committed command that may append a Staff notification action (`GET /api/staff/notifications`): a POI verification or rejection, an imported pose capture, a Route test run, a map deployment check and a robot inspection release. It is a hint to re-read the Staff bell, coalesced to at most one send per second and possibly lost; the web keeps its 20 s poll and re-reads after reconnecting.
@@ -1540,7 +1550,9 @@ those events is the mode; a Tour with neither is `LIVE`. Nothing switches by its
 `progress.videoMode`/`progress.videoModeSince`. `GET /api/student/tours/{id}/fallback-access` (and the relay's recheck) now also
 requires mode `FALLBACK`, so switching back cuts the recording within the reaper's ~5 s. Viewers see a notice, then the muted
 recording labelled "Bản ghi hành trình – không phải trực tiếp"; the approved narration keeps playing. Per-POI seek and "stay on the
-recording to the end" are stage 2 and not implemented.
+recording to the end" are stage 2 and not implemented. Since 2026-12-02 an open next-POI ballot (ADR-0065) takes no vote while the
+mode is `FALLBACK`: the vote endpoint answers 409 `VOTE_PAUSED` and the Student view's ballot carries `paused: true`; votes cast
+before the switch still count, and the ballot still closes at the dwell deadline or at Next.
 Stage 2 marks (since 28/11/2026): the create and update `configuration` take optional `fallbackVideoMarks
 [{revisionStopId, startSeconds}]` (needs `fallbackVideoUrl`; one per stop of the Tour's route revision, else 400; 0-86400 s; at most
 100; omitted on update keeps the current marks, a list replaces them) and GET Tour adds `fallbackVideoMarks` in recording order,
@@ -2166,11 +2178,11 @@ implementation.
 
 | Surface | Contract |
 |---|---|
-| `POST /api/staff/routes/...revisions` (save) | Input gains `viewerChoosesNextStop`. Every new save: `EndMode` is `LAST_POI` or `POSE` equal to the start pose, else 409 `ROUTE_END_POSE_NOT_START` (revisions already saved with another end pose stay readable and runnable). With the flag: 409 `ROUTE_VOTE_STOP_COUNT` (POIs outside 3–4), `ROUTE_VOTE_DWELL_TOO_SHORT` (a dwell under `RouteRuleSettings.MinVoteDwellSeconds`, 30 s), `ROUTE_VOTE_END_MUST_RETURN` (end not the start pose), each with a Vietnamese message. `ROUTE_STOP_TOO_CLOSE` compares every pair of POIs. The flag is part of `ConfigurationFingerprint` and the shared-result path key. |
-| `RouteRevisionView` and route summaries | Add `viewerChoosesNextStop` and `legCoverage { requiredCount, coveredCount, missingLegs[{ fromStopId, fromName, toStopId, toName }] }` (`fromStopId` null for the start, `toStopId` null for the end). `VerificationStatus` may be `LEGS_INCOMPLETE`: the newest run is not FAIL but the PASS runs since the newest FAIL do not cover every leg (7 for 3 POIs, 13 for 4). `LEGS_INCOMPLETE` can neither create a Tour nor mark one READY. Estimated duration on a voting route is the longest valid order (first POI fixed). |
+| `POST /api/staff/routes/...revisions` (save) | Input gains `viewerChoosesNextStop`. Every new save: `EndMode` is `LAST_POI` or `POSE` equal to the start pose, else 409 `ROUTE_END_POSE_NOT_START` (revisions already saved with another end pose stay readable and runnable). With the flag: 409 `ROUTE_VOTE_STOP_COUNT` (fewer than 3 POIs or more than the route limit of 100; owner update 2026-12-02), `ROUTE_VOTE_DWELL_TOO_SHORT` (a dwell under `RouteRuleSettings.MinVoteDwellSeconds`, 30 s), `ROUTE_VOTE_END_MUST_RETURN` (end not the start pose), each with a Vietnamese message. `ROUTE_STOP_TOO_CLOSE` compares every pair of POIs. The flag is part of `ConfigurationFingerprint` and the shared-result path key. |
+| `RouteRevisionView` and route summaries | Add `viewerChoosesNextStop` and `legCoverage { requiredCount, coveredCount, missingLegs[{ fromStopId, fromName, toStopId, toName }] }` (`fromStopId` null for the start, `toStopId` null for the end). `VerificationStatus` may be `LEGS_INCOMPLETE`: the newest run is not FAIL but the PASS runs since the newest FAIL do not cover every leg (7 for 3 POIs, 13 for 4). `LEGS_INCOMPLETE` can neither create a Tour nor mark one READY. Estimated duration on a voting route is the longest valid order for up to 8 POIs (first POI fixed); above 8 it is a conservative upper bound from the longest eligible incoming/outgoing edges, computed in O(n²), covering every possible vote order. |
 | `POST /api/technical/routes/{routeId}/revisions/{revisionId}/test-runs` | Gains `traversedStopIds` (revision stop ids in the order driven), required on a voting route: starts with the first POI and names every POI exactly once. Stored in `RouteTestRuns.TraversedStopIdsJson` and returned as `testRuns[].traversedStopIds`; missing or invalid is 409 `ROUTE_TEST_ORDER_INVALID`. Each run also returns `testRuns[].traversedStops` = `[{ stopId, stopOrder, name, poiRevisionId }]`, the same steps named from the stops of the revision the run was recorded on (a run carried from another save of the same path has stop ids the viewed revision does not list); `stopOrder`, `name` and `poiRevisionId` are null for an id that revision lacks, and the list is null on a fixed route. No schema change. |
-| `PUT /api/student/tours/{tourId}/vote` | `{ stopVisitId, stopId }` with the Viewer session cookie (as Q&A). Accepted only while the Tour is RUNNING, observing at a POI, `stopVisitId` is the current visit, its ballot is open and before `DwellDeadlineAt`, for a valid candidate; one vote per active roster row per ballot, changeable until close. 409 `VOTE_CLOSED` or `VOTE_CANDIDATE_INVALID` otherwise. Returns the ballot. |
-| `GET /api/student/tours/{tourId}/view` | Gains `ballot`. Each `StudentTourStop` gains `stopId`, `progress` (`VISITED`, `SKIPPED`, `CURRENT`, `NEXT`, `REMAINING`) and `lockReason`. `ballot` = `{ stopVisitId, open, closesAt, candidates[{ stopId, poiId, name, votes }], myVote, locked[{ stopId, name, reason }], decision{ stopId, name, reason, votes } \| null }`, `decision.reason` one of `VOTE`, `TIE_DEFAULT`, `NO_VOTES`, `LOCKED_FALLBACK`, `SINGLE_CANDIDATE`. A null `ballot` means the route does not vote or no POI is current. |
+| `PUT /api/student/tours/{tourId}/vote` | `{ stopVisitId, stopId }` with the Viewer session cookie (as Q&A). Accepted only while the Tour is RUNNING, observing at a POI, `stopVisitId` is the current visit, its ballot is open and before `DwellDeadlineAt`, for a valid candidate; one vote per active roster row per ballot, changeable until close. 409 `VOTE_CLOSED` or `VOTE_CANDIDATE_INVALID` otherwise; 409 `VOTE_PAUSED` for an open ballot while the Tour's video mode is `FALLBACK` (ADR-0075 update 2026-12-02). Returns the ballot. |
+| `GET /api/student/tours/{tourId}/view` | Gains `ballot`. Each `StudentTourStop` gains `stopId`, `progress` (`VISITED`, `SKIPPED`, `CURRENT`, `NEXT`, `REMAINING`) and `lockReason`. `ballot` = `{ stopVisitId, open, closesAt, candidates[{ stopId, poiId, name, votes }], myVote, locked[{ stopId, name, reason }], decision{ stopId, name, reason, votes } \| null }`, `decision.reason` one of `VOTE`, `TIE_DEFAULT`, `NO_VOTES`, `LOCKED_FALLBACK`, `SINGLE_CANDIDATE`. A null `ballot` means the route does not vote or no POI is current. `ballot.paused` (since 2026-12-02) is true for an open ballot while the video mode is `FALLBACK`: no vote is taken; the Staff detail's ballot always has it false. |
 | `GET /api/staff/manage/tours/{id}` | Gains the same `ballot`, plus `leadingStopId`, `nextTarget { kind (POI/END), stopId, name }` for the Next button label (also set on routes without the flag while the Tour is at the start or a POI) and `stopProgress[{ stopId, order, progress, lockReason }]`. On a voting route whose current leg has stopped (Retry allowed): `retryTarget { kind (POI/END), stopId, name }`, where Retry/Resume goes; null and `allowedActions.retryLeg` refused with `ALL_REMAINING_STOPS_LOCKED` when only locked POIs remain. |
 | `POST /api/staff/manage/tours/{id}/stops/{stopId}/lock`, `.../unlock` | `{ reason }`. Only the Tour's Operator, Tour RUNNING, POI not yet visited, not the first POI and not the target of a leg that really runs (its GoTo open or unknown, a pending Pause included); 409 `STOP_LOCK_INVALID` otherwise, 403 for a caller who is not the Operator. Locking during a ballot removes the POI and clears its votes; locking the target of a stopped leg (Retry allowed) re-chooses the next POI on the visit the robot left (`LOCKED_FALLBACK`) and Retry goes there; the reason is shown to every Viewer. TourEvents `STOP_LOCKED` / `STOP_UNLOCKED`. |
 | `POST .../next`, auto-advance, `POST .../skip` | On a voting route Next, auto-advance and the first departure from `INITIALIZING` go to the server's decided POI (`NEXT_STOP_CHOSEN` TourEvent with counts, winner and reason); Retry keeps its target; with no POI left the target is the end. Only locked POIs left: 409 `ALL_REMAINING_STOPS_LOCKED` (auto-advance writes `TOUR_AUTO_ADVANCE_BLOCKED`). Skip while an unlocked POI remains: 409 `SKIP_NOT_ALLOWED`; otherwise it drops all remaining POIs and goes to the end. |
@@ -2402,7 +2414,8 @@ continue.
 `/hubs/operations` accepts Staff-role JWTs at connection time and closes each
 connection when its JWT expires. Account deactivation does not immediately
 revoke an issued JWT. SignalR browser WebSocket requests may send the JWT as
-`access_token` only on that Hub path. `/api/fleet/v1/sync` uses the robot scheme
+`access_token` only on that Hub path or `/hubs/representative-tours`. Both hubs close
+connections when the JWT expires. `/api/fleet/v1/sync` uses the robot scheme
 explicitly and does not accept user JWTs; robot credentials cannot join the
 Operations Hub.
 
@@ -2742,6 +2755,12 @@ replies return 503 AI_UNAVAILABLE. Caller cancellation propagates. Safe telemetr
 records internal requestId, status, outcome and duration; the
 `SmartCampus.Assistant` meter exposes `assistant.duration` in milliseconds.
 
+Answer text format (2026-12-03): `answer` stays plain text, but it may contain
+line breaks — short paragraphs separated by one blank line, and list lines that
+start with `• `. The assistant removes Markdown emphasis/headings and collapses
+spaces within a line; the 1200-character limit counts the line breaks. Clients
+render it as text (no HTML).
+
 A `DIEM_XEM_CHUNG` session may ask questions. The answer is private to that
 session but visible to everyone in that room; the web labels it as shared.
 
@@ -3035,3 +3054,22 @@ added. Disabled email records FAILED/EMAIL_DISABLED. These scoped changes implem
 rule. Report 3 BR-17/21 and Phiếu v1.12 grant no Admin runtime action. The missing-presence/configuration
 exceptions in current code are tracked in change #470; the required minimum remains five minutes.
 The queued notice records `kind: "ENDED_EARLY"`; Cancel/AutoCancel records `"CANCELLED"`, and the worker never infers the template from Tour fields.
+
+
+### Viewer route expansion and latest-map shortcut (2026-12-02)
+
+Owner request: voting uses all selected POIs of a route, keeping at least three POIs and the existing 100-stop route limit.
+The first POI, return-to-start, dwell and all-directed-leg test requirements remain in force.
+For more than eight POIs, `TourSchedule.EstimatedDurationSeconds` uses the smaller of incoming/outgoing edge-sum upper
+bounds plus the fixed start-to-first leg. This may reserve more time than any actual order needs; it never enumerates
+factorially many orders for a large route. Existing estimates for three/four POIs are unchanged.
+`RouteTestRuns.TraversedStopIdsJson` stays NVARCHAR(1000): existing GUID arrays remain readable; orders whose GUID JSON
+exceeds the column use `{ "stopOrders": [...] }`, resolved against the run's own immutable revision stops. The HTTP
+`traversedStopIds` and named steps still contain GUIDs. Deploy the compatible reader and writer together; an older
+backend cannot interpret compact orders. No database patch or generated EF change is required.
+
+Staff route details offer **Cập nhật map mới nhất** next to **Sửa tuyến** on the current revision. It opens the editor
+with `?mapVersionId=<id>` for the newest active version in the same area, only when that version has current technical
+eligibility and at least one usable POI with approved narration. The draft keeps the route name/description/voting flag,
+clears old-map stops and start/end coordinates, and requires Staff to review and explicitly save a new revision.
+A newer ineligible map is explained rather than replaced silently by an older one. Existing Tours keep their revision.

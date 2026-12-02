@@ -207,3 +207,20 @@ Narration approval is ADR-0060/BR-36; short-notice Tour timing is ADR-0053/BR-34
 The original "nothing reads or writes" wording is too broad: compatibility/usage protections in
 `EfTourManagementRepository`, `EfRouteManagementRepository` and `EfPoiManagementRepository` still query branch
 tables. There is no Representative branch-request runtime; retaining these protective reads is not branch authoring.
+
+
+## Owner update 2026-12-02: use all selected route POIs
+
+The owner requested removal of the separate four-POI voting cap. This supersedes the 3–4 implementation range above:
+a voting route uses all selected route POIs, at least three and at most the existing route limit (`RouteRuleSettings.MaxStops`,
+100). The first POI remains fixed, dwell is at least 30 seconds, the route returns to its start and every permitted directed
+leg still needs PASS coverage before scheduling/READY. For n POIs the required leg count is n(n-1)+1 (21 for five).
+
+Exact duration enumeration is retained through eight POIs. Larger routes use a conservative O(n²) travel upper bound:
+the fixed start-to-first distance plus the smaller of the sums of each vertex's longest permitted incoming or outgoing
+edge. Every valid path is bounded by each sum. This can overestimate the longest order but avoids factorial request
+work and does not under-reserve the distance estimate. Fixed routes and existing 3/4-POI estimates keep their calculation.
+
+The existing 1000-character test-order column stores GUID arrays when they fit; longer orders use a compact object
+`{ "stopOrders": [...] }` resolved against that test run's own immutable revision. API responses still expose stop GUIDs
+and names; both formats are read. No schema change is required. Physical Workflow C acceptance remains separate.
