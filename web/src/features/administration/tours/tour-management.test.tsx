@@ -399,6 +399,30 @@ describe('live Tour management', () => {
     expect(screen.queryByText(/hủy Tour rồi tạo lại\./)).not.toBeInTheDocument()
   })
 
+  it('picks the Tour date from a calendar that starts today, and loads that day\'s shifts', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2099-01-01T03:00:00Z'))
+    try {
+      api()
+      renderAt('/staff/manage/tours/new?kind=normal')
+      await chooseTarget()
+      expect(screen.getByText('Chọn ngày để xem các ca.')).toBeInTheDocument()
+      fireEvent.click(screen.getByLabelText(/Ngày tổ chức/))
+      const calendar = screen.getByRole('dialog', { name: 'Chọn ngày' })
+      expect(calendar).toHaveTextContent('Tháng 1 năm 2099')
+      // A day before today stays shut, as the field's min says.
+      expect(within(calendar).getByRole('button', { name: /31\/12\/2098/ })).toHaveAttribute('aria-disabled', 'true')
+      expect(within(calendar).getByRole('button', { name: 'Tháng trước' })).toBeDisabled()
+      fireEvent.click(within(calendar).getByRole('button', { name: /03\/01\/2099/ }))
+      expect(screen.getByLabelText(/Ngày tổ chức/)).toHaveValue('03/01/2099')
+      expect(await screen.findByRole('button', { name: 'Ca sáng 08:15–09:45, còn trống' })).toBeEnabled()
+      const slotCall = vi.mocked(fetch).mock.calls.map(([input]) => new URL(String(input), 'http://localhost')).find(url => url.pathname === '/api/staff/manage/tours/slots')
+      expect(slotCall?.searchParams.get('from')).toBe('2099-01-03')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('creates a SCHEDULED Tour from an active Route with its revision and an idempotency key', async () => {
     const writes = api()
     renderAt('/staff/manage/tours/new?kind=normal')
