@@ -354,12 +354,14 @@ Hành vi tự động:
 | MediaMTX chưa chạy / đang khởi động lại | `MEDIAMTX_ERROR`, không mở ADB, thử lại mỗi 3 s; FFmpeg đang chạy mà mất kết nối → `FFMPEG_ERROR`, chạy lại sau 2 → 10 s |
 | FFmpeg chết | `FFMPEG_ERROR`, chạy lại sau 2 s, 4 s … tối đa 10 s |
 | `adb` không có / treo | `ADB_ERROR`, thử lại mỗi 15 s |
+| Lỗi trên chính NUC khi mở phiên (đĩa đầy, thư mục `logs/` không ghi được…) | `/status` = `error`, `DISK_FULL: …` hoặc `LOCAL_ERROR: …` (ghi log một lần mỗi lý do), thử lại sau 5 → 30 s; sửa xong nguyên nhân thì tự lên hình, không cần restart |
 | Mạng chập chờn phía người xem | WebRTC tự phục hồi trong 4 s; quá thì web nối lại. Hình đứng > 6 s cũng nối lại |
 
 | Triệu chứng | Nguyên nhân thường gặp |
 |---|---|
 | `/status` = `error`, `MEDIAMTX_ERROR` | `sudo systemctl status mediamtx`; `journalctl -u mediamtx -n 50` |
 | `/status` = `offline` | xem `reason`: chưa cắm, `unauthorized`, `offline` (bảng ở bước 3) |
+| `/status` = `error`, `DISK_FULL` | ổ NUC đầy (`df -h /`): dọn `journalctl --vacuum-size=200M`, `apt clean`, nén bag cũ trong `~/amr_logs/runs/` vào `~/amr_logs/archive/` hoặc chép sang máy khác (`robot/docs/logging.md`) |
 | `/status` = `connecting`, log `STREAM_STALLED` | kính tắt màn hình: đeo kính hoặc `QUEST_KEEP_AWAKE=1` |
 | `/status` = `live`, nhưng `:8889/quest` không có hình (xoay mãi) | **UDP 8189 bị chặn**: `sudo ufw allow 8189/udp`; NUC nhiều card mạng → đặt `MTX_WEBRTCADDITIONALHOSTS` |
 | `:8889/quest` có hình, web dev vẫn "Mất tín hiệu" | sai `VITE_QUEST_WHEP_URL` (phải có `/quest/whep`), quên chạy lại `npm run dev`, hoặc trang HTTPS gọi HTTP. Xem Console (F12) |
