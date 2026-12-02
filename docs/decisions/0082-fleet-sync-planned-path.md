@@ -37,7 +37,8 @@ Fleet Sync v1 reported only the pose; nothing carried the plan to the backend or
    segment nearest to it, not the nearest point, so a corner the robot has not turned yet is kept. A stale path is
    still the robot's last plan, closer to its way than a line through walls: it is drawn faded, like a stale pose,
    until a new path replaces it, and the caption says it is old. A missing path or a path for another leg falls back
-   to the straight leg and says so. The later legs stay dashed straight lines: Nav2 plans only the current goal.
+   to the straight leg and says so. The map draws no other leg, driven or ahead (owner, same date): only the stops
+   mark the rest of the route, so the one line on the map is the robot's way to its next stop.
 5. **Less data on an unchanged path** (refinement, same date). While one stream stays NAVIGATING on one leg, the
    backend carries the last accepted path over to a report that leaves it out, keeping that path's own `capturedAt`
    (so it still goes stale after the freshness window). A new path replaces it; another stream, another leg, another

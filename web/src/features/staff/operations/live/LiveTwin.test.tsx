@@ -63,6 +63,10 @@ describe('live Tour map', () => {
     fireEvent.click(screen.getByRole('button', { name: '2D' }))
     expect(screen.queryByTestId('scene')).not.toBeInTheDocument()
     expect(await screen.findByText('Không tải được bản đồ.')).toBeInTheDocument()
+    // Only the leg being driven is drawn: no driven or later legs in the key.
+    expect(screen.getByText('Đang tới')).toBeInTheDocument()
+    expect(screen.queryByText('Đã đi')).not.toBeInTheDocument()
+    expect(screen.queryByText('Sắp đi')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '3D' }))
     expect(await screen.findByTestId('scene')).toBeInTheDocument()
   })

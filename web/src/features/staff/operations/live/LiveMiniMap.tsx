@@ -11,19 +11,18 @@ import { miniMapLegs, trimEnd } from './mini-map-legs'
 const STOP = '#173b5f'
 const CURRENT = '#2563eb'
 const ROBOT = '#dc2626'
-const DRIVEN = '#94a3b8'
 
 const sameId = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase()
 
 /**
  * A small, still map of the Tour's route on its uploaded map version (the raster
  * the route screens draw), with the stop the Tour is at or heading to and the
- * robot's own reported position. The route is drawn the way the robot goes, from
- * the Tour state (`tourLegs`): driven legs in grey, the leg it is on or leaves for
- * next in blue with an arrow, the legs ahead dashed. While the robot drives, its
- * leg starts at its reported position and follows the path the robot planned
- * (ADR-0082), faded once that path is old, or a straight line without one. The
- * whole map opens the Digital Twin.
+ * robot's own reported position. Of the route only the leg the robot is on or
+ * leaves for next is drawn, from the Tour state (`tourLegs`), in blue with an
+ * arrow; the stops mark the rest. While the robot drives, the leg starts at its
+ * reported position and follows the path the robot planned (ADR-0082), faded
+ * once that path is old, or a straight line without one. The whole map opens the
+ * Digital Twin.
  */
 export function LiveMiniMap({ detail }: { detail: TourDetails }) {
   const revision = detail.routeRevision
@@ -34,7 +33,6 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
   // The robot's pose is drawn only on the map it says it is on.
   const pose = robot?.pose && revision && robot.mapKey === revision.mapKey ? robot.pose : null
   const arrow = `${useId()}-arrow`
-  const voting = !!revision?.viewerChoosesNextStop
   const planned = tourLegs(detail)
   // The end gets its own mark only where no stop already stands.
   const routeEnd = planned.at(-1)?.to
@@ -51,7 +49,6 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
 
   const caption = <p className="mt-2 text-xs text-muted">
     {current ? `Điểm dừng hiện tại: ${current.stopOrder}. ${current.name}. ` : ''}
-    {voting ? 'Tour bầu chọn: chỉ vẽ chặng đã đi và chặng kế tiếp. ' : ''}
     {!robot?.pose ? 'Robot chưa báo vị trí.' : !pose ? 'Robot báo vị trí trên bản đồ khác.' : robot.poseFresh ? '' : 'Vị trí robot đã cũ. '}
     {!driving || !pose ? '' : pathStale ? 'Đường robot tính đã cũ, vẽ mờ đến khi robot báo đường mới.' : path ? 'Chặng đang tới theo đường robot tự tính.' : 'Robot chưa báo đường đi cho chặng này, chặng đang tới vẽ thẳng.'}
   </p>
@@ -64,7 +61,6 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
     const at = (point: RosPoint) => rosToImage(map, point)
     const start = { x: revision.startX, y: revision.startY }
     const legs = miniMapLegs(planned, driving ? pose : null, path)
-    const driven = new Set(legs.filter(leg => leg.kind === 'visited').map(leg => `${leg.to.x},${leg.to.y}`))
     const endAt = endAlone ? at(endAlone) : null
     const robotAt = pose ? at(pose) : null
     const points = [start, ...revision.stops, ...legs.flatMap(leg => leg.points)].map(at)
@@ -78,12 +74,6 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
         </marker>
       </defs>
       <image href={map.imageUrl} x={0} y={0} width={map.width} height={map.height} style={{ imageRendering: 'pixelated' }} opacity={0.9} />
-      {legs.filter(leg => leg.kind !== 'next').map((leg, index) => {
-        const from = at(leg.from), to = at(leg.to)
-        return leg.kind === 'visited'
-          ? <line key={`v${index}`} x1={from.u} y1={from.v} x2={to.u} y2={to.v} stroke={DRIVEN} strokeWidth={3 * u} strokeLinecap="round" />
-          : <line key={`l${index}`} x1={from.u} y1={from.v} x2={to.u} y2={to.v} stroke={STOP} strokeOpacity={0.45} strokeWidth={2 * u} strokeDasharray={`${5 * u} ${4 * u}`} />
-      })}
       {legs.filter(leg => leg.kind === 'next').map((leg, index) => {
         // The arrow stops at the edge of the stop it points to, so the stop's dot does not hide it.
         const line = trimEnd(leg.points.map(at), 12 * u).map(point => `${point.u},${point.v}`).join(' ')
@@ -94,8 +84,7 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
       {revision.stops.map(stop => {
         const point = at(stop)
         const isCurrent = current === stop
-        const passed = !isCurrent && driven.has(`${stop.x},${stop.y}`)
-        return <circle key={`${stop.stopOrder}-${stop.poiRevisionId}`} cx={point.u} cy={point.v} r={(isCurrent ? 10 : 7) * u} fill={isCurrent ? CURRENT : passed ? DRIVEN : STOP} stroke="#fff" strokeWidth={2 * u} />
+        return <circle key={`${stop.stopOrder}-${stop.poiRevisionId}`} cx={point.u} cy={point.v} r={(isCurrent ? 10 : 7) * u} fill={isCurrent ? CURRENT : STOP} stroke="#fff" strokeWidth={2 * u} />
       })}
       {robotAt && <circle cx={robotAt.u} cy={robotAt.v} r={8 * u} fill={ROBOT} fillOpacity={robot?.poseFresh ? 1 : 0.45} stroke="#fff" strokeWidth={2.5 * u} />}
     </svg>
@@ -110,9 +99,7 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
       <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted" aria-hidden="true">
         <span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-full bg-[#dc2626]" />Robot</span>
         <span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-full bg-[#2563eb]" />Điểm dừng hiện tại</span>
-        <span className="inline-flex items-center gap-1.5"><i className="h-1 w-4 rounded-full bg-[#94a3b8]" />Đã đi</span>
         <span className="inline-flex items-center gap-1.5"><i className="h-1 w-4 rounded-full bg-[#2563eb]" />Đang tới</span>
-        <span className="inline-flex items-center gap-1.5"><i className="w-4 border-t-2 border-dashed border-[#173b5f]/60" />Sắp đi</span>
         {endAlone && <span className="inline-flex items-center gap-1.5"><i className="size-2.5 bg-[#173b5f]" />Điểm kết thúc</span>}
       </span>
     </Link>
