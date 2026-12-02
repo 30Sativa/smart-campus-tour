@@ -221,7 +221,7 @@ class DepthLidarFilter(Node):
                 here = np.concatenate([to_odom(pose, base[:, :2]) - centre, base[:, 2:]], axis=1)
                 keep &= unexplained(here, grid, self.res, self.half)
                 if self.attach_radius > 0.0 and keep.any():
-                    self.attached.mark(stamp, here[keep, :2] + centre, seen + centre)
+                    self.attached.mark(stamp, here[keep, :2] + centre, seen + centre, centre)
             else:
                 self.latest_only += 1
                 scan = self.scan[1]

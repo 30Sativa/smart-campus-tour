@@ -201,31 +201,47 @@ class AttachedMarks:
     marks the camera can no longer see (nearer than its 0.6 m) stay, and the robot stood still for minutes.
     Each marked cell within `radius` of a LiDAR return is kept here with the last time that was so; once no LiDAR
     return has been within `radius` for `release` s it is released and forgotten. A low thing beside a wall, a post
-    or a table leg never loses its neighbour and is never released. Cells farther than `keep_within` from the robot
-    are forgotten (the local costmap has gone past them)."""
+    or a table leg never loses its neighbour and is never released. Only marks within `track_within` of the robot
+    are tracked (farther ones the camera's own scan clears), and tracked cells farther than `keep_within` are
+    forgotten. Marks and LiDAR returns are taken per `cell`, so the cost stays small (a filter that took 3 times
+    longer marked boxes late, sim 2/12/2026)."""
 
-    def __init__(self, radius: float = 0.45, release: float = 1.0, cell: float = 0.05, keep_within: float = 4.0):
-        self.radius, self.release, self.cell, self.keep_within = radius, release, cell, keep_within
+    def __init__(self, radius: float = 0.45, release: float = 1.0, cell: float = 0.05,
+                 track_within: float = 1.5, keep_within: float = 2.0):
+        self.radius, self.release, self.cell = radius, release, cell
+        self.track_within, self.keep_within = track_within, keep_within
         self.cells = {}                                   # key -> [x, y, last time a LiDAR return was near]
+
+    def _cells(self, xy: np.ndarray):
+        """(keys, centres) of the distinct cells of the points."""
+        ij = np.floor(np.asarray(xy, float).reshape(-1, 2) / self.cell).astype(np.int64)
+        keys, first = np.unique(ij[:, 0] * 1_000_003 + ij[:, 1], return_index=True)
+        return keys, (ij[first] + 0.5) * self.cell
 
     def _near(self, xy: np.ndarray, lidar_xy: np.ndarray) -> np.ndarray:
         out = np.zeros(len(xy), bool)
         if not len(xy) or not len(lidar_xy):
             return out
+        lo, hi = xy.min(0) - self.radius, xy.max(0) + self.radius
+        lidar_xy = lidar_xy[((lidar_xy >= lo) & (lidar_xy <= hi)).all(1)]
+        if not len(lidar_xy):
+            return out
+        _, lidar_xy = self._cells(lidar_xy)
         r2 = self.radius ** 2
-        for i in range(0, len(xy), 256):
-            d2 = ((xy[i:i + 256, None, :] - lidar_xy[None, :, :]) ** 2).sum(-1)
-            out[i:i + 256] = (d2 <= r2).any(1)
+        for i in range(0, len(xy), 128):
+            d2 = ((xy[i:i + 128, None, :] - lidar_xy[None, :, :]) ** 2).sum(-1)
+            out[i:i + 128] = (d2 <= r2).any(1)
         return out
 
-    def mark(self, now: float, marked_xy: np.ndarray, lidar_xy: np.ndarray) -> None:
+    def mark(self, now: float, marked_xy: np.ndarray, lidar_xy: np.ndarray, robot_xy=None) -> None:
         """The points one cloud marked (odom, Nx2) and the LiDAR returns (odom, Mx2) around its stamp."""
         if not len(marked_xy):
             return
-        ij = np.floor(np.asarray(marked_xy, float) / self.cell).astype(np.int64)
-        keys, first = np.unique(ij[:, 0] * 1_000_003 + ij[:, 1], return_index=True)
-        xy = (ij[first] + 0.5) * self.cell
-        for k, p, near in zip(keys.tolist(), xy, self._near(xy, np.asarray(lidar_xy, float))):
+        keys, xy = self._cells(marked_xy)
+        if robot_xy is not None:
+            close = np.hypot(*(xy - np.asarray(robot_xy, float)).T) <= self.track_within
+            keys, xy = keys[close], xy[close]
+        for k, p, near in zip(keys.tolist(), xy, self._near(xy, np.asarray(lidar_xy, float).reshape(-1, 2))):
             if near:
                 self.cells[k] = [float(p[0]), float(p[1]), now]
 
@@ -235,7 +251,7 @@ class AttachedMarks:
             return np.zeros((0, 2))
         keys = list(self.cells)
         xy = np.array([self.cells[k][:2] for k in keys])
-        near = self._near(xy, np.asarray(lidar_xy, float))
+        near = self._near(xy, np.asarray(lidar_xy, float).reshape(-1, 2))
         far = (np.hypot(*(xy - np.asarray(robot_xy, float)).T) > self.keep_within if robot_xy is not None
                else np.zeros(len(keys), bool))
         out = []
