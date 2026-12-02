@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Check, Lock, Timer, Vote } from 'lucide-react'
-import { clockText, decisionText, secondsLeft, voteRefusal, votesText, type BallotLockedStop, type TourBallot } from '../../tour-vote/vote'
+import { clockText, decisionText, secondsLeft, voteRefusal, votesText, VOTE_PAUSED_TEXT, type BallotLockedStop, type TourBallot } from '../../tour-vote/vote'
 import { studentTourViewKey, voteForNextStop, type StudentTourView } from '../invitation/student-tour-view'
 
 /**
  * ADR-0065: the ballot at the current POI. Each invitation row has one vote and may change it until the ballot closes;
- * the server decides and counts, this only shows its answer. Locked POIs are listed with the Operator's reason.
+ * the server decides and counts, this only shows its answer. Locked POIs are listed with the Operator's reason. While the
+ * Tour plays the fallback video the server marks the ballot paused (ADR-0075): the options stay visible but take no vote.
  */
 export function StudentBallotBox({ tourId, ballot, locked, shared }: {
   tourId: string
@@ -17,7 +18,7 @@ export function StudentBallotBox({ tourId, ballot, locked, shared }: {
 }) {
   const client = useQueryClient()
   const [now, setNow] = useState(() => Date.now())
-  const ticking = Boolean(ballot?.open && !ballot.decision)
+  const ticking = Boolean(ballot?.open && !ballot.paused && !ballot.decision)
   useEffect(() => {
     if (!ticking) return
     const timer = setInterval(() => setNow(Date.now()), 1000)
@@ -34,7 +35,8 @@ export function StudentBallotBox({ tourId, ballot, locked, shared }: {
   if (!ballot && !locked.length) return null
 
   const left = ballot ? secondsLeft(ballot.closesAt, now) : null
-  const open = Boolean(ballot?.open && !ballot.decision && (left === null || left > 0))
+  const paused = Boolean(ballot?.paused && !ballot.decision)
+  const open = Boolean(ballot?.open && !paused && !ballot.decision && (left === null || left > 0))
   const mine = vote.isPending ? vote.variables.stopId : ballot?.myVote ?? null
   const mineName = ballot?.candidates.find(candidate => candidate.stopId === mine)?.name
   const decision = ballot?.decision ? decisionText(ballot.decision) : null
@@ -47,9 +49,11 @@ export function StudentBallotBox({ tourId, ballot, locked, shared }: {
         <header className="st-vote__head">
           <h3><Vote size={18} aria-hidden="true" />Chọn điểm tiếp theo</h3>
           <span className="st-vote__clock" role="timer" aria-live="off"><Timer size={14} aria-hidden="true" />
-            {open ? left !== null ? `Còn ${clockText(left)} để bầu` : 'Đang mở bầu chọn' : 'Đã hết giờ bầu, đang chốt kết quả'}</span>
+            {paused ? 'Tạm dừng bầu chọn' : open ? left !== null ? `Còn ${clockText(left)} để bầu` : 'Đang mở bầu chọn' : 'Đã hết giờ bầu, đang chốt kết quả'}</span>
         </header>
-        <p className="st-vote__hint">{shared ? 'Màn hình xem chung có một phiếu cho cả phòng.' : 'Mỗi lời mời có một phiếu.'} Bạn đổi được phiếu tới khi hết giờ.</p>
+        {paused
+          ? <p className="st-vote__paused" role="status">{VOTE_PAUSED_TEXT}</p>
+          : <p className="st-vote__hint">{shared ? 'Màn hình xem chung có một phiếu cho cả phòng.' : 'Mỗi lời mời có một phiếu.'} Bạn đổi được phiếu tới khi hết giờ.</p>}
         <ul className="st-vote__list">
           {ballot.candidates.map(candidate => {
             const chosen = mine === candidate.stopId

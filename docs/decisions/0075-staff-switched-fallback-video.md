@@ -112,3 +112,21 @@ re-run `install-relay.sh` to get the new publisher (an old publisher with a new 
 backend, plays from the beginning as before). Not verified here: ffmpeg `-ss` with `-stream_loop` on the real Cloudinary
 source, how long Viewers' players take to reconnect after a jump, and the relay on the real host. The hardware test
 must cover them.
+
+## Update 2026-12-02: no vote while the fallback video plays
+
+Requested by the user on 02/12/2026: Viewers watching the recording do not see the robot's real surroundings, so they
+must not vote for the next POI (ADR-0065) while the Tour is in `FALLBACK`.
+
+- `PUT /api/student/tours/{id}/vote` answers 409 `VOTE_PAUSED` for an open ballot while the mode is `FALLBACK`. The check
+  runs under the Tour root lock that the switch also takes, so no vote lands after the switch.
+- The Student view's `ballot` gains `paused` (true for an open ballot in `FALLBACK`). The page keeps the options and the
+  counts on screen but disables them, says "Đang phát bản ghi hành trình nên tạm dừng bầu chọn. Bạn bầu lại được khi hình
+  trực tiếp trở lại." and drops the vote mark on the guide tab. The Staff detail's ballot is unchanged (`paused` false).
+- Nothing else changes: votes cast before the switch still count, the ballot still closes at the dwell deadline or at
+  Next and is decided by ADR-0065 rule 6 from the votes it has (no votes gives `NO_VOTES`). Switching back to `LIVE`
+  before the close lets Viewers vote again.
+- Tests: `TourVotingSqlTests.WhileTheFallbackVideoPlays_TheOpenBallotIsPaused_AndVotesAreRefused_UntilLiveReturns`
+  (SQL) and `StudentBallotBox.test.tsx` (web).
+
+Status unchanged: Proposed, needs the repository owner's acceptance.

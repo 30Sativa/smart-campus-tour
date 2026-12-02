@@ -28,7 +28,9 @@ current stop marked by
 The ADR-0065 ballot is a card at the end of the guide conversation, not a block
 of its own. The conversation scrolls to it when it opens, closes or is decided
 and when the tab is shown; while another tab is shown, the guide tab carries a
-vote mark. Its options are full-width rows at least 48px high.
+vote mark. Its options are full-width rows at least 48px high. While the Tour plays the fallback video the server
+marks the ballot paused: the options and counts stay visible but disabled, a
+warning-toned line says why, and the guide tab drops its vote mark.
 
 The follow-up revision adds restrained detail: an active-stop marker, a labelled progress figure and a current-stop status tag.
 Primary buttons lift slightly on hover and depress on press; secondary controls

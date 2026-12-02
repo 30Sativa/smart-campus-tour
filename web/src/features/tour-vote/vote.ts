@@ -22,6 +22,11 @@ export type TourBallot = {
   myVote: string | null
   locked: BallotLockedStop[]
   decision: BallotDecision | null
+  /**
+   * Student view only (ADR-0075 update 2026-12-02): the ballot is open, but Viewers may not vote while the Tour plays the
+   * fallback video. Votes cast before still count.
+   */
+  paused: boolean
 }
 /** What the Operator's Next leads to: a POI, or the end. */
 export type NextTarget = { kind: 'POI' | 'END'; stopId: string | null; name: string }
@@ -55,6 +60,7 @@ export function readBallot(raw: unknown): TourBallot | null {
     decision: decision && text(decision.stopId)
       ? { stopId: text(decision.stopId), name: text(decision.name) || 'POI', reason: text(decision.reason), votes: count(decision.votes) }
       : null,
+    paused: value.paused === true,
   }
 }
 
@@ -95,12 +101,16 @@ export function leadingCandidate(ballot: TourBallot, leadingStopId?: string | nu
   return ballot.candidates.find(candidate => candidate.stopId === leadingStopId) ?? null
 }
 
-/** A refused vote in the Viewer's words (409 VOTE_CLOSED / VOTE_CANDIDATE_INVALID). */
+/** Why a Viewer cannot vote while the fallback video plays (ADR-0075). */
+export const VOTE_PAUSED_TEXT = 'Đang phát bản ghi hành trình nên tạm dừng bầu chọn. Bạn bầu lại được khi hình trực tiếp trở lại.'
+
+/** A refused vote in the Viewer's words (409 VOTE_CLOSED / VOTE_PAUSED / VOTE_CANDIDATE_INVALID). */
 export function voteRefusal(error: unknown): string {
   if (error instanceof ApiError) {
     let code: unknown
     try { code = (JSON.parse(error.body) as { errors?: { code?: unknown } }).errors?.code } catch { code = undefined }
     if (code === 'VOTE_CLOSED') return 'Đã hết giờ bầu chọn ở điểm này, phiếu vừa gửi không được tính.'
+    if (code === 'VOTE_PAUSED') return VOTE_PAUSED_TEXT
     if (code === 'VOTE_CANDIDATE_INVALID') return 'Điểm này không còn trong danh sách bầu, có thể vừa tạm khóa. Hãy chọn điểm khác.'
     if (error.status === 401) return 'Phiên xem đã kết thúc nên chưa bầu được.'
   }

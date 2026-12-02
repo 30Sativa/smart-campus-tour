@@ -14,7 +14,8 @@ namespace SmartCampus.Application.Features.StudentTour;
 /// <summary>
 /// A Viewer votes for the next POI (ADR-0065 rule 5). The vote belongs to the session's roster row, not the browser: one
 /// per row per ballot, changed in place until the ballot closes. Under the Tour root lock, so it never lands after the
-/// ballot was closed by Next, a lock or the deadline.
+/// ballot was closed by Next, a lock or the deadline. While the Tour plays the fallback video (ADR-0075) an open ballot
+/// refuses every vote with <c>VOTE_PAUSED</c>; the switch takes the same lock, so no vote lands after it.
 /// </summary>
 public sealed record CastStudentVoteCommand(Guid TourId, string? SessionToken, Guid StopVisitId, Guid StopId)
     : ITourMutationCommand<TourBallotView>;
@@ -54,6 +55,9 @@ public sealed class CastStudentVoteCommandHandler(ITourVoteRepository votes, IRe
         if (revision is not { ViewerChoosesNextStop: true }) throw Closed();
         var state = await TourVoting.LoadAsync(votes, tour, revision, await revisions.GetStopsAsync(revision.Id, ct), ct);
         if (state.Current is not { } visit || !TourVoting.IsOpen(tour, visit, now)) throw Closed();
+        if ((await tours.GetVideoModeAsync(tour.Id, ct)).Mode == TourVideoModes.Fallback)
+            throw new ConflictException("Đang phát bản ghi hành trình nên tạm dừng bầu chọn. Bạn bầu lại được khi hình trực tiếp trở lại.",
+                TourVoteCodes.VotePaused);
         if (!state.IsCandidate(command.StopId))
             throw new ConflictException("Điểm này không còn trong danh sách bình chọn.", TourVoteCodes.CandidateInvalid);
 
