@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { CalendarClock, ChevronDown, ClipboardCheck, Mail, MapPin, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import { LoadingPanel, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../components/ui/ui-classes'
@@ -62,20 +62,19 @@ export function WorkQueue({ urgent }: { urgent: boolean }) {
       {!open ? <p className="px-3.5 py-3 text-[13px] text-[#475569]">
         {urgent && <span className="block font-semibold text-[#9d3428]">Đang có việc cần xử lý ngay ở trên. Hàng chờ tạm thu gọn.</span>}
         {figure(pending)} đăng ký chờ duyệt · {figure(notReady)} Tour chưa chốt · {figure(poiWork)} POI cần hoàn thiện · {figure(reviewableEmails?.length ?? null)} yêu cầu đổi email
-      </p> : <div className="divide-y divide-[#eef1f4]">
-        <QueueSection title="Đăng ký chờ duyệt" total={pending} failed={registrations.isError} loading={registrations.isPending} onRetry={() => void registrations.refetch()}
+      </p> : <div className="px-5 pt-4 pb-5">
+        <QueueSection icon={ClipboardCheck} tone="amber" title="Đăng ký chờ duyệt" total={pending} failed={registrations.isError} loading={registrations.isPending} onRetry={() => void registrations.refetch()}
           note="Gửi trước hiện trước. Mục tiêu xử lý trong 2 ngày làm việc; thời gian chờ tính theo ngày lịch."
           more={<Link to="/staff/manage/registrations/pending" className={buttonClass('ghost', 'sm')}>Mở hàng chờ</Link>}>
-          {registrations.data?.data.map(reg => <li key={reg.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-            <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold text-[#0f172a]">{reg.groupName}</span><span className="block truncate text-xs text-[#64748b]">{reg.schoolName} · {reg.tourName}</span></span>
-            <Waited since={reg.submittedAt} />
+          {registrations.data?.data.map(reg => <li key={reg.id} className={queueItem}>
+            <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold text-[#0f172a]">{reg.groupName}</span><span className="block truncate text-xs text-[#64748b]">{reg.schoolName} · {reg.tourName}</span><span className="mt-1 block"><Waited since={reg.submittedAt} /></span></span>
             <button type="button" onClick={() => openReview(reg.id)} className={buttonClass('secondary', 'sm')}>Xem & duyệt<span className="sr-only"> {reg.groupName}</span></button>
           </li>)}
         </QueueSection>
 
-        <QueueSection title="Yêu cầu đổi email chờ duyệt" total={reviewableEmails?.length ?? null} failed={emailChanges.isError} loading={emailChanges.isPending} onRetry={() => void emailChanges.refetch()}
+        <QueueSection icon={Mail} tone="sky" title="Yêu cầu đổi email chờ duyệt" total={reviewableEmails?.length ?? null} failed={emailChanges.isError} loading={emailChanges.isPending} onRetry={() => void emailChanges.refetch()}
           note="Đại diện xin đổi email của dòng đã chấp nhận. Yêu cầu hết hạn 24 giờ trước giờ Tour." more={null}>
-          {reviewableEmails?.map(item => <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+          {reviewableEmails?.map(item => <li key={item.id} className={queueItem}>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[13px] font-semibold text-[#0f172a]">Dòng {item.rowNumber}: {item.currentEmail} sang {item.proposedEmail}</span>
               <span className="block truncate text-xs text-[#64748b]">Gửi lúc {reviewTime(item.createdAt)}{expiryLabel(item.expiresAt, now) ? ` · ${expiryLabel(item.expiresAt, now)}` : ''}</span>
@@ -84,10 +83,10 @@ export function WorkQueue({ urgent }: { urgent: boolean }) {
           </li>)}
         </QueueSection>
 
-        <QueueSection title="Tour chưa chốt" total={notReady} failed={scheduled.isError} loading={scheduled.isPending} onRetry={() => void scheduled.refetch()}
+        <QueueSection icon={CalendarClock} tone="indigo" title="Tour chưa chốt" total={notReady} failed={scheduled.isError} loading={scheduled.isPending} onRetry={() => void scheduled.refetch()}
           note="Tour chưa chốt, cần chốt trước giờ bắt đầu."
           more={<Link to="/staff/schedule?view=list&state=SCHEDULED" className={buttonClass('ghost', 'sm')}>Tất cả</Link>}>
-          {scheduled.data?.data.map(tour => <li key={tour.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+          {scheduled.data?.data.map(tour => <li key={tour.id} className={queueItem}>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[13px] font-semibold text-[#0f172a]">{tour.name}</span>
               <span className="block truncate text-xs text-[#64748b]">{formatSlot(tour.scheduledStartAt)} · {tour.registrationCount} đoàn</span>
@@ -97,7 +96,7 @@ export function WorkQueue({ urgent }: { urgent: boolean }) {
           </li>)}
         </QueueSection>
 
-        <QueueSection title="POI cần hoàn thiện" total={poiWork} failed={pois.isError} loading={pois.isPending} onRetry={() => void pois.refetch()}
+        <QueueSection icon={MapPin} tone="emerald" last title="POI cần hoàn thiện" total={poiWork} failed={pois.isError} loading={pois.isPending} onRetry={() => void pois.refetch()}
           note={poiWaiting ? `Chưa gửi kiểm và cần sửa, mọi bản đồ. ${poiWaiting} POI khác đang chờ kỹ thuật kiểm tra, Staff không cần làm gì.` : 'Chưa gửi kiểm và cần sửa, mọi bản đồ.'}
           more={<Link to="/staff/manage/pois" className={buttonClass('ghost', 'sm')}>Mở POI</Link>} />
       </div>}
@@ -117,20 +116,34 @@ function ReadyVerdict({ blockers }: { blockers?: TourBlocker[] | null }) {
   </span>
 }
 
-function QueueSection({ title, total, failed, loading, onRetry, note, more, children }: {
+const queueItem = 'flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2'
+const DOT_TONE = {
+  amber: 'bg-amber-50 text-amber-700',
+  sky: 'bg-sky-50 text-sky-700',
+  indigo: 'bg-indigo-50 text-indigo-700',
+  emerald: 'bg-emerald-50 text-emerald-700',
+} as const
+
+/** One kind of work, as a step of the queue's timeline: an icon that tells the kinds apart, then its items. */
+function QueueSection({ icon: Icon, tone, last = false, title, total, failed, loading, onRetry, note, more, children }: {
+  icon: LucideIcon; tone: keyof typeof DOT_TONE; last?: boolean
   title: string; total: number | null; failed: boolean; loading: boolean; onRetry: () => void; note: string; more: ReactNode; children?: ReactNode
 }) {
   return (
-    <div className="px-3.5 py-3" role="group" aria-label={title}>
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-[13.5px] font-semibold text-[#0f172a]">{title} <span className="ml-1 rounded-full bg-[#f1f5f9] px-2 py-px text-xs tabular-nums text-[#334155]">{total ?? '-'}</span></h3>
-        {more}
+    <div className={`relative grid grid-cols-[28px_minmax(0,1fr)] gap-3 ${last ? '' : 'pb-5'}`} role="group" aria-label={title}>
+      {!last && <span aria-hidden="true" className="absolute top-8 bottom-0 left-[13.5px] w-px bg-[#e2e8f0]" />}
+      <span aria-hidden="true" className={`grid size-7 place-items-center rounded-[10px] ${DOT_TONE[tone]}`}><Icon size={14} /></span>
+      <div className="min-w-0">
+        <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
+          <h3 className="text-[13.5px] font-semibold text-[#0f172a]">{title} <span className="ml-1 rounded-full bg-[#f1f5f9] px-2 py-px text-xs tabular-nums text-[#334155]">{total ?? '-'}</span></h3>
+          {more}
+        </div>
+        <p className="mt-0.5 text-xs text-[#64748b]">{note}</p>
+        {failed ? <p role="alert" className="mt-2 text-xs font-semibold text-[#9d3428]">Không tải được. <button type="button" onClick={onRetry} className="underline">Thử lại</button></p>
+          : loading ? <div className="mt-2"><LoadingPanel /></div>
+          : children && total ? <ul className="mt-1 divide-y divide-[#f1f5f9]">{children}</ul>
+          : children ? <p className="mt-2 text-xs text-[#64748b]">Không có mục nào.</p> : null}
       </div>
-      <p className="mt-0.5 text-xs text-[#64748b]">{note}</p>
-      {failed ? <p role="alert" className="mt-2 text-xs font-semibold text-[#9d3428]">Không tải được. <button type="button" onClick={onRetry} className="underline">Thử lại</button></p>
-        : loading ? <div className="mt-2"><LoadingPanel /></div>
-        : children && total ? <ul className="mt-1 divide-y divide-[#f1f5f9]">{children}</ul>
-        : children ? <p className="mt-2 text-xs text-[#64748b]">Không có mục nào.</p> : null}
     </div>
   )
 }
