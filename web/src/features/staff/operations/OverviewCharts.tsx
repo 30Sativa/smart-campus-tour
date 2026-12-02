@@ -1,6 +1,8 @@
+import { CalendarDays, CircleCheck, ClipboardList, Radio } from 'lucide-react'
 import { PanelHead, panelClass } from '../../../components/ui/ConsolePrimitives'
 import { campusDateKey, formatDate } from '../../../components/ui/date-time'
 import type { TourSummary } from '../../administration/tours/types'
+import { StatCard, statRowClass } from '../StatCard'
 import { addCampusDays, type useDayTours, type useUpcomingTours } from './hooks'
 
 const STATES = [
@@ -42,7 +44,7 @@ export function OverviewCharts({ today, day, upcoming, keep }: ChartsProps) {
     : error ? 'Không tải được dữ liệu biểu đồ.'
     : 'Dữ liệu trải trên nhiều trang. Mở Lịch Tour để xem đầy đủ.'
 
-  return <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+  return <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] xl:gap-6">
     <section className={panelClass} aria-label="Lịch Tour 7 ngày">
       <PanelHead title="Lịch Tour 7 ngày" description={`${formatDate(`${today}T05:00:00Z`).slice(0, 5)} đến ${formatDate(`${dates[6]}T05:00:00Z`)}`} />
       {!showWeek ? <p className="px-4 pb-4 text-sm text-slate-600">{unavailable(day.isPending || upcoming.isPending, day.isError || upcoming.isError)}</p>
@@ -95,19 +97,14 @@ export function OverviewCharts({ today, day, upcoming, keep }: ChartsProps) {
 export function TodaySummary({ day, keep, pendingReviews }: Pick<ChartsProps, 'day' | 'keep'> & { pendingReviews: number | null }) {
   const rows = complete(day) ? day.data?.data.filter(keep) : undefined
   const figures = [
-    { label: 'Tour hôm nay', amount: rows?.length, unit: 'Tour' },
-    { label: 'Đang diễn ra hôm nay', amount: rows?.filter(STATES[0].matches).length, unit: 'Tour' },
-    { label: 'Đã chốt hôm nay', amount: rows?.filter(STATES[1].matches).length, unit: 'Tour' },
-    { label: 'Đăng ký chờ duyệt', amount: pendingReviews, unit: 'đoàn' },
-  ]
-  return <dl aria-label="Tóm tắt hôm nay" className={`${panelClass} grid grid-cols-2 divide-slate-200 sm:grid-cols-4 sm:divide-x`}>
-    {figures.map(({ label, amount, unit }, index) => <div key={label}
-      className={`min-w-0 px-3 py-4 sm:px-4 ${index >= 2 ? 'max-sm:border-t max-sm:border-slate-200' : ''} ${index % 2 === 1 ? 'max-sm:border-l max-sm:border-slate-200' : ''}`}>
-      <dt className="text-xs font-medium text-slate-700">{label}</dt>
-      <dd className="mt-1 flex items-baseline gap-1.5 text-xs text-slate-600">
-        {amount == null ? <span>Chưa có số liệu</span>
-          : <><strong className="text-2xl font-semibold tabular-nums text-slate-900">{amount}</strong>{unit}</>}
-      </dd>
-    </div>)}
+    { label: 'Tour hôm nay', amount: rows?.length, unit: 'Tour', note: 'Theo lịch trong ngày', icon: CalendarDays, tone: 'sky' },
+    { label: 'Đang diễn ra hôm nay', amount: rows?.filter(STATES[0].matches).length, unit: 'Tour', note: 'Đang được vận hành', icon: Radio, tone: 'emerald' },
+    { label: 'Đã chốt hôm nay', amount: rows?.filter(STATES[1].matches).length, unit: 'Tour', note: 'Đã chốt, chờ mở Tour', icon: CircleCheck, tone: 'indigo' },
+    { label: 'Đăng ký chờ duyệt', amount: pendingReviews, unit: 'đoàn', note: 'Hàng chờ của tất cả Tour', icon: ClipboardList, tone: 'amber' },
+  ] as const
+  return <dl aria-label="Tóm tắt hôm nay" className={statRowClass}>
+    {figures.map(({ label, amount, unit, note, icon, tone }) => amount == null
+      ? <StatCard key={label} label={label} value="-" note="Chưa có số liệu" icon={icon} tone={tone} />
+      : <StatCard key={label} label={label} value={amount} unit={unit} note={note} icon={icon} tone={tone} />)}
   </dl>
 }

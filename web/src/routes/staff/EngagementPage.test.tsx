@@ -84,11 +84,14 @@ describe('Engagement report', () => {
     expect(within(tips).getAllByRole('listitem').map(item => item.textContent)).toEqual([
       expect.stringContaining('Hội trường'), expect.stringContaining('Phòng Lab'), expect.stringContaining('Phòng Lab'),
     ])
-    fireEvent.click(screen.getByRole('button', { name: 'Theo buổi (1)' }))
-    expect(screen.getByRole('link', { name: 'Tour sáng' })).toHaveAttribute('href', '/staff/engagement/t-1')
+    // One detail card: its tabs switch the table inside it.
+    const detail = within(screen.getByRole('region', { name: 'Số liệu chi tiết' }))
+    expect(detail.getByRole('table', { name: 'Tương tác theo POI' })).toBeInTheDocument()
+    fireEvent.click(detail.getByRole('button', { name: 'Theo buổi (1)' }))
+    expect(detail.getByRole('link', { name: 'Tour sáng' })).toHaveAttribute('href', '/staff/engagement/t-1')
     expect(screen.queryByRole('table', { name: 'Tương tác theo POI' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Theo POI (2)' }))
-    expect(screen.getByRole('table', { name: 'Tương tác theo POI' })).toBeInTheDocument()
+    fireEvent.click(detail.getByRole('button', { name: 'Theo POI (2)' }))
+    expect(detail.getByRole('table', { name: 'Tương tác theo POI' })).toBeInTheDocument()
     expect(screen.getByText(/nội dung không được lưu/)).toBeInTheDocument()
   })
 
