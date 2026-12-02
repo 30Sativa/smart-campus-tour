@@ -1,6 +1,6 @@
-import { CalendarDays, LifeBuoy, MonitorPlay, Plus, Route, UserRound } from 'lucide-react'
+import { CalendarDays, Clock3, LifeBuoy, MonitorPlay, Plus, Radio, Route } from 'lucide-react'
 import { Link } from 'react-router'
-import { LoadingPanel, PageHeader, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
+import { FilterChips, LoadingPanel, PageHeader, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { usePageTitle } from '../../components/ui/use-page-title'
 import { campusDateKey, formatDate, formatDateTime, formatTime } from '../../components/ui/date-time'
@@ -27,8 +27,8 @@ const CONNECTION_TEXT = { connecting: 'Đang kết nối cập nhật trực ti�
 
 type Read = { isRefetchError: boolean; dataUpdatedAt: number }
 const waitingToStart = (tour: TourSummary) => tour.state === 'READY' || tour.state === 'SCHEDULED'
-const routePanel = 'min-w-0 rounded-xl border border-sky-200 bg-sky-50'
-const routeRow = 'grid min-w-0 items-center gap-4 p-4 sm:p-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto]'
+const routePanel = 'min-w-0 overflow-hidden rounded-2xl border border-sky-200 bg-linear-to-br from-sky-50 via-white to-white shadow-xs'
+const routeRow = 'grid min-w-0 items-center gap-6 p-5 sm:p-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto]'
 
 /**
  * When the Tour data on this page was last read, and whether it may be out of
@@ -52,14 +52,15 @@ function freshness(reads: Read[], now: number): { text: string; stale: boolean }
 function StatusLine({ parts, warn }: { parts: Array<string | null | false | undefined>; warn: boolean }) {
   const text = parts.filter(Boolean).join(' ')
   if (!text) return null
-  return <p role="status" className={`rounded-xl border bg-white px-4 py-3 text-[13px] ${warn ? 'border-[#f1dcb0] font-semibold text-[#7d5310]' : 'border-[#e2e8f0] text-[#475569]'}`}>{text}</p>
+  return <p role="status" className={`flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm leading-relaxed ${warn ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-slate-200 bg-white text-slate-600'}`}><Radio size={16} className="mt-0.5 shrink-0" aria-hidden="true" /><span>{text}</span></p>
 }
 
 /**
  * The Staff home: one page for the whole working day, ordered by how soon a
  * person has to act. "Bây giờ" (Tours needing assistance or a reconcile, the
  * running Tours), then today's Tours beside the preparation queue
- * (registrations, Tours not READY, POIs), then the next seven days. The former
+ * (registrations, Tours not READY, POIs), then the next seven days, and the
+ * seven-day chart last. "Tạo Tour" is the page's one filled button. The former
  * preparation overview (`/staff/manage`) redirects here. Everything is read from
  * the system; nothing is seeded.
  */
@@ -97,40 +98,44 @@ export default function OverviewPage() {
   ]
   return (
     <StaffPage>
-      <PageHeader eyebrow="Vận hành" title="Tổng quan" description="Theo dõi lịch Tour và công việc trong ngày."
+      <PageHeader eyebrow="Vận hành" title="Tổng quan" description="Lịch trình, vận hành và công việc cần bạn hôm nay."
         action={<>
           <Link to="/staff/schedule" className={buttonClass('secondary')}><CalendarDays size={15} aria-hidden="true" />Xem lịch</Link>
           <Link to="/staff/manage/tours/new" className={buttonClass('primary')}><Plus size={16} aria-hidden="true" />Tạo Tour</Link>
         </>} />
 
-      <section aria-label="Bây giờ" className="mb-4 grid min-w-0 gap-3">
+      <section aria-label="Bây giờ" className="mb-6 grid min-w-0 gap-4">
         {assistance.map(detail => {
           const reason = assistanceInfo(detail.execution?.assistanceReason)
           return <Alert key={detail.tour.id} title={`${detail.tour.name} cần hỗ trợ: ${reason.label}`} hint={withOperator(reason.hint, detail.tour)} to={`/staff/live/${detail.tour.id}`} action="Mở điều hành" />
         })}
         {ended.tours.map(tour => <Alert key={tour.id} title={`${tour.name}: ${RECONCILE_HEADLINE}`} hint={withOperator(RECONCILE_HINT, tour)} to={`/staff/live/${tour.id}`} action="Mở để đối soát" />)}
-        <StatusLine parts={status} warn={Boolean(fresh?.stale) || connection !== 'connected'} />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <time dateTime={today} className="inline-flex items-center gap-2 text-sm text-slate-700">
-            <CalendarDays size={15} aria-hidden="true" />{formatDate(`${today}T05:00:00Z`, { weekday: 'long' })}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
+          <time dateTime={today} className="inline-flex items-center gap-3 text-sm font-medium text-slate-700">
+            <span className="grid size-10 place-items-center rounded-xl border border-slate-200 bg-white text-sky-800"><CalendarDays size={19} aria-hidden="true" /></span>{formatDate(`${today}T05:00:00Z`, { weekday: 'long' })}
           </time>
-          <button type="button" aria-pressed={mine} onClick={() => setMine(!mine)} className={buttonClass(mine ? 'primary' : 'ghost')}>
-            <UserRound size={15} aria-hidden="true" />Chỉ Tour tôi vận hành
-          </button>
+          <FilterChips label="Lọc Tour theo người vận hành" value={mine ? 'mine' : 'all'} onChange={value => setMine(value === 'mine')}
+            options={[{ value: 'all', label: 'Tất cả Tour' }, { value: 'mine', label: 'Chỉ Tour tôi vận hành' }]} />
         </div>
         {!urgent && <TodaySummary day={tours} keep={keep} pendingReviews={pendingReviews} />}
+        <StatusLine parts={status} warn={Boolean(fresh?.stale) || connection !== 'connected'} />
         {idle
           ? <PlannedTour tour={planned} now={now} loading={tours.isPending || upcoming.isPending} failed={tours.isError || upcoming.isError} />
           : <RunningTours running={running} shown={shownRunning} who={who} now={now} />}
       </section>
 
-      <OverviewCharts today={today} day={tours} upcoming={upcoming} keep={keep} />
-      <div className="mt-4 grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-        {noneToday ? <UpcomingTours upcoming={upcoming} /> : <TodayTours />}
-        <WorkQueue urgent={urgent} />
+      <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+        <div className="grid min-w-0 gap-6">
+          {noneToday ? <UpcomingTours upcoming={upcoming} /> : <TodayTours />}
+          {!noneToday && <UpcomingTours upcoming={upcoming} />}
+        </div>
+        <div className="grid min-w-0 gap-6">
+          <WorkQueue urgent={urgent} />
+          <RobotReports />
+        </div>
       </div>
-      {!noneToday && <div className="mt-4"><UpcomingTours upcoming={upcoming} /></div>}
-      <div className="mt-4"><RobotReports /></div>
+      {/* The trend last: the page is opened to act, and the work above is what needs a person. */}
+      <div className="mt-6"><OverviewCharts today={today} day={tours} upcoming={upcoming} keep={keep} /></div>
       {reviewId && <ReviewDrawer key={reviewId} id={reviewId} onClose={close} />}
     </StaffPage>
   )
@@ -158,8 +163,8 @@ function RunningTours({ running, shown, who, now }: {
       const command = detail.execution?.commandState
       return <li key={detail.tour.id} className={routeRow}>
         <div className="min-w-0">
-          <p className="mb-1 flex items-center gap-2 text-xs font-medium text-sky-800"><MonitorPlay size={14} aria-hidden="true" />Đang diễn ra</p>
-          <h2 className="break-words text-sm font-semibold text-slate-900">{detail.tour.name}</h2>
+          <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-sky-800"><span className="grid size-8 place-items-center rounded-lg bg-sky-100"><MonitorPlay size={16} aria-hidden="true" /></span>Đang diễn ra</p>
+          <h2 className="break-words text-lg font-semibold tracking-tight text-slate-900">{detail.tour.name}</h2>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {detail.execution?.operationalStatus === 'NEEDS_ASSISTANCE' && <ToneBadge tone="danger">Cần hỗ trợ</ToneBadge>}
             {detail.execution?.currentStep && <ToneBadge tone="info">{STEP_LABEL[detail.execution.currentStep] ?? 'Bước khác'}</ToneBadge>}
@@ -169,7 +174,7 @@ function RunningTours({ running, shown, who, now }: {
           {who(detail.tour) && <p className="mt-1 text-xs text-slate-600">{who(detail.tour)}</p>}
         </div>
         <OverviewRoute tourId={detail.tour.id} now={now} />
-        <Link to={`/staff/live/${detail.tour.id}`} className={`${buttonClass('secondary', 'sm')} justify-self-start`}>Mở điều hành</Link>
+        <Link to={`/staff/live/${detail.tour.id}`} className={`${buttonClass('secondary')} justify-self-start`}>Mở điều hành</Link>
       </li>
     })}</ul>
     <p className="border-t border-sky-200 px-4 py-2 text-xs text-slate-600 sm:px-5">Sơ đồ thể hiện thứ tự điểm dừng và tiến độ Tour theo báo cáo của máy chủ.</p>
@@ -181,20 +186,21 @@ function PlannedTour({ tour, now, loading, failed }: { tour?: TourSummary; now: 
     {tour ? <>
       <div className={routeRow}>
         <div className="min-w-0">
-          <p className="mb-1 flex items-center gap-2 text-xs font-medium text-sky-800"><Route size={14} aria-hidden="true" />Tour kế tiếp</p>
-          <h2 className="break-words text-sm font-semibold text-slate-900">{tour.name}</h2>
-          <p className="mt-1 text-xs text-slate-600">{formatDateTime(tour.scheduledStartAt)}</p>
+          <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-sky-800"><span className="grid size-8 place-items-center rounded-lg bg-sky-100"><Route size={16} aria-hidden="true" /></span>Tour kế tiếp</p>
+          <h2 className="break-words text-lg font-semibold tracking-tight text-slate-900">{tour.name}</h2>
+          <p className="mt-2 flex items-center gap-2 text-sm text-slate-600"><Clock3 size={15} aria-hidden="true" />{formatDateTime(tour.scheduledStartAt)}</p>
         </div>
         <OverviewRoute tourId={tour.id} now={now} planned />
         <Link to={`/staff/manage/tours/${tour.id}`} className={`${buttonClass('secondary', 'sm')} justify-self-start`}>Xem chi tiết Tour</Link>
       </div>
       <p className="border-t border-sky-200 px-4 py-2 text-xs text-slate-600 sm:px-5">Thứ tự điểm dừng dự kiến của Tour.</p>
-    </> : <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-      <div>
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900"><Route size={15} aria-hidden="true" />Sơ đồ tuyến</h2>
-        <p className="mt-1 text-xs text-slate-600">{loading ? 'Đang tải lịch Tour…'
+    </> : <div className="flex flex-wrap items-center justify-between gap-5 p-5 sm:p-6">
+      <div className="flex items-center gap-4">
+        <span className="grid size-14 shrink-0 place-items-center rounded-2xl border border-sky-200 bg-white text-sky-700"><Route size={25} aria-hidden="true" /></span>
+        <div><h2 className="text-base font-semibold text-slate-900">Sơ đồ tuyến</h2>
+        <p className="mt-1 text-sm text-slate-600">{loading ? 'Đang tải lịch Tour…'
           : failed ? 'Không tải được lịch Tour để hiển thị sơ đồ.' : 'Sơ đồ sẽ hiển thị khi có Tour trong lịch sắp tới.'}</p>
-      </div>
+        </div></div>
       <Link to="/staff/schedule" className={buttonClass('secondary', 'sm')}>Xem lịch Tour</Link>
     </div>}
   </section>

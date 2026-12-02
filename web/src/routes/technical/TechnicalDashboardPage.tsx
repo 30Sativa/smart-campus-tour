@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ChevronRight, LoaderCircle, RefreshCw } from 'lucide-react'
-import { PageHeader, panelClass } from '../../components/ui/ConsolePrimitives'
+import { ChevronRight } from 'lucide-react'
+import { AutoRefreshToggle, LoadErrorPanel, LoadingPanel, PageHeader, panelClass, RefreshButton } from '../../components/ui/ConsolePrimitives'
 import { dotClass, type StatusTone } from '../../components/ui/status-tone'
 import { buttonClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
-import { Note, TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
+import { TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
 import { EmptyState } from '../../components/ui/EmptyState'
 import type { TechnicalActionItem, TechnicalKpiSummary, TechnicalRobotSummary } from '../../features/technical/api/diagnostics-api'
 import { connectionStatusView, reading, sensorStatusView, sourceState, sourceStateView } from '../../features/technical/diagnostics-status'
@@ -15,6 +15,7 @@ import { actionItemDescription, readyButNotDriving } from '../../features/techni
 import { ReadinessBadge } from '../../features/technical/ReadinessBadge'
 import type { PhysicalRobotOption } from '../../features/technical/api/technical'
 import { technicalInternalLink } from '../../features/technical/technical-nav'
+import { Notice } from '../../components/ui/Notice'
 
 const REFRESH_MS = 15_000
 
@@ -31,7 +32,7 @@ const FLEET_PARTS = [
   { status: 'UNCONFIRMED', count: 'unconfirmedRobots' },
 ] as const
 
-const quietLinkClass = 'inline-flex min-h-8 shrink-0 items-center gap-0.5 rounded-lg px-2 text-[13px] font-semibold text-[#1d4ed8] transition-colors hover:bg-[#eff6ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]'
+const quietLinkClass = 'inline-flex min-h-8 shrink-0 items-center gap-0.5 rounded-lg px-2 text-[13px] font-semibold text-[#285c7d] transition-colors hover:bg-[#f1f5f9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]'
 
 function SectionTitle({ title, note, children }: { title: string; note?: string; children?: ReactNode }) {
   return (
@@ -50,7 +51,7 @@ function FleetHealth({ kpis }: { kpis: TechnicalKpiSummary }) {
     <section className={`${panelClass} flex flex-col`} aria-label="Tình trạng robot">
       <SectionTitle title="Tình trạng robot" />
       <div className="flex flex-1 flex-col px-4 pt-3 pb-4">
-        <Link to="/technical/monitoring" className="flex items-baseline gap-2 self-start rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]">
+        <Link to="/technical/monitoring" className="flex items-baseline gap-2 self-start rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]">
           <b className="text-[32px] leading-none font-bold tracking-[-0.02em] text-[#0f172a] tabular-nums">{kpis.connectedRobots}/{kpis.totalRobots}</b>
           <span className="text-[13px] text-[#64748b]">robot trực tuyến</span>
         </Link>
@@ -141,27 +142,17 @@ export default function TechnicalDashboardPage() {
       <PageHeader eyebrow="Giám sát" title="Tổng quan" description="Xem tình trạng robot và xử lý việc kỹ thuật đang chờ."
         action={<>
           {data && <span className="text-xs text-[#64748b]">Cập nhật lúc {formatDateTime(data.collectedAt)}</span>}
-          <button type="button" aria-pressed={autoRefresh} onClick={() => setAutoRefresh(value => !value)}
-            className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-[#475569] transition-colors hover:bg-[#eef1f4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]">
-            <span aria-hidden="true" className={`size-1.5 rounded-full ${autoRefresh ? dotClass.ok : dotClass.muted}`} />
-            {autoRefresh ? 'Tự làm mới 15s' : 'Tự làm mới: Tắt'}
-          </button>
-          <button type="button" aria-label="Làm mới ngay" title="Làm mới ngay" disabled={dashboard.isFetching} onClick={() => void dashboard.refetch()}
-            className="grid size-8 place-items-center rounded-lg border border-[#e2e8f0] bg-white text-[#475569] transition-colors hover:bg-[#f1f5f9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb] disabled:opacity-60">
-            <RefreshCw size={14} className={dashboard.isFetching ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden="true" />
-          </button>
+          <AutoRefreshToggle on={autoRefresh} onToggle={() => setAutoRefresh(value => !value)} seconds={REFRESH_MS / 1000} />
+          <RefreshButton refreshing={dashboard.isFetching} onClick={() => void dashboard.refetch()} />
         </>} />
 
       {dashboard.isPending ? (
-        <p role="status" aria-busy="true" className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#64748b]"><LoaderCircle size={16} className="animate-spin text-[#2d719e]" aria-hidden="true" />Đang tải bảng điều khiển kỹ thuật…</p>
+        <LoadingPanel label="Đang tải bảng điều khiển kỹ thuật…" />
       ) : dashboard.isError && !data ? (
-        <div role="alert" className={`${panelClass} space-y-2 p-4 text-[13px] text-[#b23e31]`}>
-          <p>{errorText(dashboard.error)}</p>
-          <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void dashboard.refetch()}>Tải lại</button>
-        </div>
+        <LoadErrorPanel title={errorText(dashboard.error)} description={null} onRetry={() => void dashboard.refetch()} />
       ) : !data || !kpis ? null : (
         <div className="space-y-4">
-          {dashboard.isError && <div role="alert"><Note tone="warn">Không cập nhật được số liệu mới. Các số bên dưới là lần tải thành công gần nhất lúc <strong>{formatDateTime(data.collectedAt)}</strong>, không phải trạng thái hiện tại.</Note></div>}
+          {dashboard.isError && <div role="alert"><Notice role="none" tone="warn">Không cập nhật được số liệu mới. Các số bên dưới là lần tải thành công gần nhất lúc <strong>{formatDateTime(data.collectedAt)}</strong>, không phải trạng thái hiện tại.</Notice></div>}
 
           <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <FleetHealth kpis={kpis} />
@@ -194,7 +185,7 @@ export default function TechnicalDashboardPage() {
                         <td className={tdClass}><span className="flex flex-wrap items-center gap-1.5"><ToneBadge tone={connection.tone}>{connection.label}</ToneBadge>{readiness && <ReadinessBadge readiness={readiness} mapText={mapLabelOf(readiness.mapVersionId)} />}</span>{readyButNotDriving(readiness, robot) && <p className="mt-0.5 max-w-xs text-[11.5px] text-amber-800">{setupText.readyNotDriving}</p>}{robot.connectionStatus === 'WRONG_MAP' && robot.lastRejectedReport && <p className="mt-0.5 max-w-xs text-[11.5px] text-amber-800">{wrongMapText(robot.lastRejectedReport, robot.assignedMapKey)}</p>}{robot.lastSeenAt && <p className="mt-0.5 text-[11.5px] text-[#64748b]">Lần nhận cuối: {formatDateTime(robot.lastSeenAt)}</p>}
                           <p className="mt-0.5 text-[12.5px]">Pin <BatteryCell robot={robot} /></p></td>
                         <td className={tdClass}><MiniPcCell robot={robot} /></td>
-                        <td className={`${tdClass} text-right`}><Link to={`/technical/monitoring?robot=${encodeURIComponent(robot.robotCode)}`} aria-label={`Giám sát ${robot.robotCode}`} className={quietLinkClass}>Giám sát<ChevronRight size={14} aria-hidden="true" /></Link></td>
+                        <td className={`${tdClass} text-right`}><Link to={`/technical/monitoring?robot=${encodeURIComponent(robot.robotCode)}`} className={quietLinkClass}>Giám sát {robot.robotCode}<ChevronRight size={14} aria-hidden="true" /></Link></td>
                       </tr>
                     )
                   })}

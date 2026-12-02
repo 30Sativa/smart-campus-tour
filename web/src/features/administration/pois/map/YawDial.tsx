@@ -81,10 +81,10 @@ export function YawDial({ yaw, disabled, onChange }: Props) {
           <text x={75} y={13} fontSize={10} fill="#86a0b3" textAnchor="middle" fontFamily="var(--font-mono, monospace)">+Y</text>
           <g transform={`rotate(${degrees == null ? 0 : -degrees} 75 75)`} opacity={degrees == null ? 0.25 : 1} className="transition-transform duration-150">
             <path d="M75 75 L118 59 A46 46 0 0 1 118 91 Z" fill="rgba(37,99,235,0.12)" />
-            <line x1={75} y1={75} x2={126} y2={75} stroke="#2563eb" strokeWidth={3} strokeLinecap="round" />
-            <circle cx={126} cy={75} r={8.5} fill="#fff" stroke="#2563eb" strokeWidth={3} />
+            <line x1={75} y1={75} x2={126} y2={75} stroke="#2d719e" strokeWidth={3} strokeLinecap="round" />
+            <circle cx={126} cy={75} r={8.5} fill="#fff" stroke="#2d719e" strokeWidth={3} />
           </g>
-          <circle cx={75} cy={75} r={5} fill="#2563eb" />
+          <circle cx={75} cy={75} r={5} fill="#2d719e" />
         </svg>
         <p aria-hidden="true" className="mt-1 font-mono text-[15px] font-semibold text-[#173b59]">{degrees == null ? '—' : `${degrees.toFixed(1)}°`}</p>
         <p aria-hidden="true" className="font-mono text-[10.5px] text-[#86a0b3]">{yaw == null ? 'chưa chọn' : `${yaw.toFixed(4)} rad`}</p>

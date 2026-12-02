@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
-import { PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
+import { LoadErrorPanel, PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../../components/ui/ui-classes'
 import { formatDate, formatDateTime, formatMinutesSeconds, formatTime } from '../../../components/ui/date-time'
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { notify } from '../../../components/ui/toast-store'
-import { AdminErrorPanel, AdminPage, Notice, SkeletonRows } from '../../../features/administration/AdminUi'
+import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
 import { appliedFail, passedAt } from '../../../features/administration/routes/route-messages'
 import { campusShortDate, campusTime } from '../../../features/administration/tours/tour-calendar'
 import { NewerRevisionNotice } from '../../../features/administration/routes/NewerRevisionNotice'
@@ -20,6 +20,7 @@ import { TourNarrationPanel } from '../../../features/administration/tours/TourN
 import { QuickTourShare } from '../../../features/administration/tours/QuickTourShare'
 import { TourStepper } from '../../../features/staff/operations/TourStepper'
 import { isUploadedFallbackVideo } from '../../../features/administration/tours/api/fallback-video'
+import { Notice } from '../../../components/ui/Notice'
 
 const HEAD_LABEL = { FRONT: 'trước', LEFT: 'trái', RIGHT: 'phải' }
 const slotText = (value: string) => `${formatDate(value, { weekday: 'short' })} ${formatTime(value)}`
@@ -40,7 +41,7 @@ export default function StaffManageTourDetailPage() {
   const data = detail.data
   // ADR-0067: shared with TourNarrationPanel through the query cache; tells the newer-revision notice whether a refresh fits.
   const narration = useTourNarration(tourId, Boolean(data?.routeRevision && (data.tour.state === 'SCHEDULED' || data.tour.state === 'READY')))
-  if (detail.isError) return <AdminPage><AdminErrorPanel title={tourError(detail.error)} onRetry={() => void detail.refetch()} /></AdminPage>
+  if (detail.isError) return <AdminPage><LoadErrorPanel title={tourError(detail.error)} onRetry={() => void detail.refetch()} /></AdminPage>
   if (!data) return <AdminPage><SkeletonRows rows={5} label="Đang tải Tour" /></AdminPage>
   const { tour, route, routeRevision, operator, reservation, permissions } = data
   const upcoming = tour.state === 'SCHEDULED' || tour.state === 'READY'
@@ -65,7 +66,7 @@ export default function StaffManageTourDetailPage() {
       action={permissions.canEditMetadata ? <Link to={`/staff/manage/tours/${tour.id}/edit`} className={buttonClass('secondary')}>Sửa</Link> : undefined} />
     <TourReadyPanel detail={data} />
     {/* One line of guidance per state: a new quick Tour's share panel says what to do next, so the registration notice is for a Tour on a shift. */}
-    {tour.isShortNotice && tour.state === 'SCHEDULED' && <QuickTourShare tour={tour} onCancel={permissions.canCancel ? () => { cancel.reset(); setConfirming(true) } : undefined} />}
+    {tour.isShortNotice && tour.state === 'SCHEDULED' && <QuickTourShare tour={tour} />}
     {tour.state === 'SCHEDULED' && !tour.isShortNotice && <div className="mb-3"><Notice tone="info">{isRegistrationClosed(tour, now) ? 'Đã đóng đăng ký, Đại diện trường không thêm đoàn mới được nữa. Duyệt nốt đơn còn chờ ở mục Đăng ký đoàn, rồi chốt Tour khi đủ điều kiện.' : 'Đại diện trường đang thấy Tour này và có thể đăng ký đoàn. Duyệt đơn ở mục Đăng ký đoàn, rồi chốt Tour khi đủ điều kiện.'}</Notice></div>}
     {overdue && <div className="mb-3"><Notice tone="warn">{overdue}. Hệ thống tự hủy Tour không được bắt đầu trong khung giờ.</Notice></div>}
 
@@ -74,7 +75,7 @@ export default function StaffManageTourDetailPage() {
         <Item label={tour.isShortNotice ? 'Hạn bắt đầu' : 'Thời gian dự kiến'} value={slotText(tour.scheduledStartAt)} />
         <Item label="Trạng thái" value={tourStateLabel(tour, now)} />
         {tour.isShortNotice && <Item label="Loại Tour" value="Tour nhanh" />}
-        <Item label="Đăng ký / lời mời" value={<Link to={`/staff/manage/registrations?tourId=${tour.id}`} className="text-[#2563eb] underline-offset-2 hover:underline">{tour.registrationCount} đoàn · {tour.invitationCount} lời mời</Link>} />
+        <Item label="Đăng ký / lời mời" value={<Link to={`/staff/manage/registrations?tourId=${tour.id}`} className="text-[#2d719e] underline-offset-2 hover:underline">{tour.registrationCount} đoàn · {tour.invitationCount} lời mời</Link>} />
         {openSeatsLabel(tour) && <Item label="Chỗ" value={openSeatsLabel(tour)!} />}
         <Item label="Tạo lúc" value={formatDateTime(tour.createdAt)} />
         {reservation && <Item label="Robot" value={reservation.robotCode} />}

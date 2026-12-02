@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { hashKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, Captions, KeyRound, LifeBuoy, Mail, MessageSquare } from 'lucide-react'
+import { Bot, Captions, LifeBuoy, Mail, MessageSquare } from 'lucide-react'
 import { apiClient, ApiError } from '../../../api/client'
 import type { ApiResponse } from '../../../api/contracts/shared'
 import { StudentHeader } from '../components/StudentHeader'
@@ -19,11 +19,13 @@ import { useGuideVoice } from '../../tour-talk/guide-voice'
 import { readBallot } from '../../tour-vote/vote'
 import { useStudentFallbackAccess, useStudentStreamAccess } from '../../quest-stream/stream-access'
 import { formatDateTime } from '../../../components/ui/date-time'
+import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { ENTER_TOUR_LABEL } from './invitation-labels'
 import { buildLiveSnapshot, getStudentTourView, studentTourViewKey, type StudentTourInfo } from './student-tour-view'
 import '../student.css'
 import '../student-expedition.css'
 import './invitation.css'
+import { AccessCodeField } from './AccessCodeField'
 
 const path = (id: string) => `/api/student/tours/${encodeURIComponent(id)}`
 async function access(tourId: string, action: string, code?: string, signal?: AbortSignal) {
@@ -96,6 +98,7 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
   const key = ['student-invitation', tourId]
   const [code, setCode] = useState('')
   const [left, setLeft] = useState(false)
+  const [confirmLeave, setConfirmLeave] = useState(false)
   const [hadSession, setHadSession] = useState(false)
   // The last Tour this tab was admitted to; a later TOUR_ENDED reuses it for the end screen.
   const [lastInfo, setLastInfo] = useState<StudentTourInfo | null>(null)
@@ -189,35 +192,65 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
     && !!info?.hasFallbackVideo && !leave.isPending)
   const offline = !!info && session.isError && !finished
   const retry = () => void session.refetch()
-  // Shown above the page, not under it: on a phone the bottom of a live Tour is far below the video.
+  // Shown above the page, not under it: on a phone the bottom of a live Tour is far below the video. It rides inside
+  // the sticky header; as its own sticky strip it slid under the header (z-index 40) and could not be seen.
   const offlineBanner = offline && <div role="alert" className="st-offline-banner">
     <p><strong>Đang mất kết nối.</strong> Hình và thông tin trên trang có thể chưa cập nhật. Kiểm tra mạng rồi bấm Kết nối lại.</p>
     {!left && !unchecked && !endedBy && <button type="button" className="st-session-retry" disabled={session.isFetching || join.isPending || leave.isPending} onClick={retry}>Kết nối lại</button>}
   </div>
+  // The route view failing only hides the stops (the session stays the access authority), so this is a quiet status, not an alert.
+  const viewError = view.isError && !offline && <div className="st-ctn"><div className="st-session-unchecked st-view-error" role="status">
+    <p>Chưa tải được lộ trình và tiến độ của buổi này.</p>
+    <button type="button" className="st-session-retry" disabled={view.isFetching} onClick={() => void view.refetch()}>Thử lại</button>
+  </div></div>
   const status = <>
     {leave.isError && <p role="alert" className="st-session-error">{accessError(leave.error)}</p>}
     {session.isError && !offline && !left && !unchecked && !endedBy && <button type="button" className="st-session-retry" disabled={session.isFetching || join.isPending || leave.isPending} onClick={retry}>Kết nối lại</button>}
   </>
 
+  const entryStory = <section className="st-entry-story" aria-labelledby="student-discover-title">
+    <div className="st-entry-intro">
+      <h2 id="student-discover-title">Khám phá campus{' '}<br />cùng robot.</h2>
+      <p>Ghé thăm những không gian mới, nghe thuyết minh và đặt câu hỏi ngay trong chuyến tham quan.</p>
+    </div>
+    <figure className="st-entry-photo">
+      <img src="/images/student-campus.png" width={1672} height={941} alt="Minh họa khuôn viên với robot và sinh viên" fetchPriority="high" />
+      <figcaption><Bot size={18} aria-hidden="true" /><span>Một góc nhìn mới về campus</span></figcaption>
+    </figure>
+    <ul className="st-entry-features" aria-label="Trải nghiệm tham quan">
+      <li><Bot size={19} aria-hidden="true" /><span>Đồng hành cùng robot</span></li>
+      <li><Captions size={19} aria-hidden="true" /><span>Nghe thuyết minh</span></li>
+      <li><MessageSquare size={19} aria-hidden="true" /><span>Hỏi Trợ lý AI</span></li>
+    </ul>
+  </section>
+
   let body
   if (session.isPending && !left && !slow) {
     body = <section className="st-invitation-card"><p aria-busy="true">Đang kiểm tra lời mời…</p><div className="st-loading-lines" aria-hidden="true"><span /><span /><span /></div></section>
+  } else if (unchecked) {
+    // The check failed or hangs: only the reason and one way forward. The code field waits until the check answers,
+    // since a code typed now would hit the same failure and this browser may already hold a valid session.
+    body = <div className="st-ctn st-entry-layout">
+      <section className="st-invitation-card st-entry-form" aria-labelledby="student-unchecked-title">
+        <div role="status">
+          <h2 id="student-unchecked-title">Chưa kiểm tra được lời mời</h2>
+          <p>Hệ thống chưa trả lời khi kiểm tra lời mời trên trình duyệt này. Kiểm tra mạng rồi bấm Thử lại.</p>
+        </div>
+        <button type="button" className="st-btn st-invitation-submit" disabled={leave.isPending} onClick={retryCheck}>Thử lại</button>
+        {status}
+      </section>
+      {entryStory}
+    </div>
   } else if (!info || !snapshot) {
     body = <div className="st-ctn st-entry-layout">
       {/* Code entry comes first in the DOM, so a phone shows it before the photo; wide screens place it right. */}
       <section className="st-invitation-card st-entry-form" aria-labelledby="student-access-title">
-        {unchecked && <div className="st-session-unchecked" role="status">
-          <p>Chưa kiểm tra được lời mời</p>
-          <button type="button" className="st-session-retry" disabled={join.isPending || leave.isPending} onClick={retryCheck}>Thử lại</button>
-        </div>}
         <form onSubmit={event => { event.preventDefault(); join.mutate() }}>
           <div className="st-entry-form-heading"><Mail size={24} aria-hidden="true" /><h2 id="student-access-title">Nhập mã truy cập</h2></div>
           <p>Sao chép mã trong email lời mời. Mỗi lời mời dùng trên một trình duyệt; không cần tài khoản học sinh.</p>
           <label htmlFor="invitation-code">Mã truy cập</label>
-          <div className="st-entry-code-field"><KeyRound size={18} aria-hidden="true" />
-          <input id="invitation-code" autoComplete="off" maxLength={64} value={code} disabled={join.isPending} onChange={event => setCode(event.target.value)}
-            aria-invalid={join.isError} aria-describedby={join.isError ? 'invitation-code-error' : undefined} required />
-          </div>
+          <AccessCodeField id="invitation-code" value={code} onChange={setCode} disabled={join.isPending} busy={join.isPending}
+            invalid={join.isError} errorKey={join.submittedAt} describedBy={join.isError ? 'invitation-code-error' : undefined} />
           {join.isError && <p id="invitation-code-error" role="alert" className="st-session-error">{accessError(join.error)}</p>}
           {ended && <p role="alert" className="st-session-error">{SESSION_ENDED}</p>}
           {session.isError && !unchecked && !(session.error instanceof ApiError && session.error.status === 401) && <p role="alert" className="st-session-error">{accessError(session.error)}</p>}
@@ -226,24 +259,11 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
         </form>
         {status}
       </section>
-      <section className="st-entry-story" aria-labelledby="student-discover-title">
-        <div className="st-entry-intro">
-          <h2 id="student-discover-title">Khám phá campus{' '}<br />cùng robot.</h2>
-          <p>Ghé thăm những không gian mới, nghe thuyết minh và đặt câu hỏi ngay trong chuyến tham quan.</p>
-        </div>
-        <figure className="st-entry-photo">
-          <img src="/images/student-campus.png" width={1672} height={941} alt="Minh họa khuôn viên với robot và sinh viên" fetchPriority="high" />
-          <figcaption><Bot size={18} aria-hidden="true" /><span>Một góc nhìn mới về campus</span></figcaption>
-        </figure>
-        <ul className="st-entry-features" aria-label="Trải nghiệm tham quan">
-          <li><Bot size={19} aria-hidden="true" /><span>Đồng hành cùng robot</span></li>
-          <li><Captions size={19} aria-hidden="true" /><span>Nghe thuyết minh</span></li>
-          <li><MessageSquare size={19} aria-hidden="true" /><span>Hỏi Trợ lý AI</span></li>
-        </ul>
-      </section>
+      {entryStory}
     </div>
   } else if (snapshot.tourState === 'Running') {
     body = <>
+      {viewError}
       <StudentLiveView
         snapshot={snapshot}
         quest={quest}
@@ -259,10 +279,10 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
         ai={<LiveStudentAiAssistant tourId={tourId} shared={shared} poiName={snapshot.currentPoi?.title} chat={aiChat} />}
         talk={<StudentTalkPanel tourId={tourId} talk={talk} shared={shared}
           vote={<StudentBallotBox tourId={tourId} ballot={ballot} locked={locked} shared={shared} />}
-          voteKey={ballot ? `${ballot.stopVisitId}:${ballot.open}:${ballot.decision?.stopId ?? ''}` : String(locked.length)} />}
+          voteKey={ballot ? `${ballot.stopVisitId}:${ballot.open}:${ballot.paused}:${ballot.decision?.stopId ?? ''}` : String(locked.length)} />}
         talkUnread={talk.unread}
         guideVoice={<div className="st-video__guide"><StudentGuideVoice voice={guideVoice} /></div>}
-        talkVoteOpen={!!ballot?.open && !ballot.decision}
+        talkVoteOpen={!!ballot?.open && !ballot.paused && !ballot.decision}
       />
       <div className="st-ctn st-invitation-status">{status}</div>
     </>
@@ -277,6 +297,7 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
     </>
   } else {
     body = <>
+      {viewError}
       <StudentWaitingRoom
         snapshot={snapshot}
         heading="Bạn đã vào phòng chờ"
@@ -298,10 +319,16 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
       isLive={info?.tourState === 'RUNNING'}
       liveLabel="Trực tiếp"
       portalLabel={info ? sessionLabel : undefined}
-      onLeave={info ? () => finished ? exitSession() : leave.mutate() : undefined}
+      onLeave={info ? () => finished ? exitSession() : info.tourState === 'RUNNING' ? setConfirmLeave(true) : leave.mutate() : undefined}
       leaveLabel="Rời buổi xem"
       leaveDisabled={leave.isPending}
+      notice={offlineBanner}
     />
-    <main id="student-main" tabIndex={-1} className="st-main">{offlineBanner}{body}</main>
+    <main id="student-main" tabIndex={-1} className="st-main">{body}</main>
+    {/* Leaving a running Tour stops the picture, narration and chat at once, so it is confirmed first. */}
+    <ConfirmationDialog open={confirmLeave && !!info && !finished} title="Rời buổi tham quan đang diễn ra?"
+      description="Hình, thuyết minh và trò chuyện sẽ dừng trên trình duyệt này, và trang quay về ô nhập mã truy cập."
+      confirmLabel="Rời buổi xem" withReason={false} busy={leave.isPending} busyLabel="Đang rời…"
+      onConfirm={() => { setConfirmLeave(false); leave.mutate() }} onCancel={() => setConfirmLeave(false)} />
   </div>
 }

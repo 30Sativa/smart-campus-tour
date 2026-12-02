@@ -3,15 +3,16 @@ import { useQueries } from '@tanstack/react-query'
 import { technicalApi } from '../../../features/technical/api/technical'
 import { ToneBadge } from '../../../features/technical/TechnicalUi'
 import { Navigation, RotateCcw, SkipForward } from 'lucide-react'
-import { PageHeader } from '../../../components/ui/ConsolePrimitives'
+import { LoadErrorPanel, PageHeader } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../../components/ui/ui-classes'
-import { AdminErrorPanel, AdminPage, Notice, SkeletonRows } from '../../../features/administration/AdminUi'
+import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
 import { usePoiProposals } from '../../../features/technical/technical-hooks'
 import { errorText } from '../../../features/technical/technical-format'
 import { StudentLiveView } from '../../../features/student/components/StudentLiveView'
 import { buildLiveSnapshot, type StudentTourStop } from '../../../features/student/invitation/student-tour-view'
 import '../../../features/student/student.css'
 import '../../../features/student/student-expedition.css'
+import { Notice } from '../../../components/ui/Notice'
 
 /** Seconds the simulated robot spends travelling before it "arrives" at the next stop. */
 const TRAVEL_SECONDS = 3
@@ -78,7 +79,7 @@ export default function StaffNarrationRehearsalPage() {
   return <AdminPage>
     <PageHeader eyebrow="Nội dung tham quan" back={{ to: '/staff/manage/pois', label: 'Quản lý POI' }} title="Chạy thử thuyết minh" description="Giả lập robot đi qua các POI để nghe lời thuyết minh đúng như trang học sinh, không cần robot." />
 
-    {proposals.isPending ? <SkeletonRows /> : proposals.isError ? <AdminErrorPanel title="Không tải được danh sách POI" description={errorText(proposals.error)} onRetry={() => void proposals.refetch()} /> : <>
+    {proposals.isPending ? <SkeletonRows /> : proposals.isError ? <LoadErrorPanel title="Không tải được danh sách POI" description={errorText(proposals.error)} onRetry={() => void proposals.refetch()} /> : <>
       <section className="mb-4 rounded-[15px] border border-[#e2e8f0] bg-white p-4">
         <h2 className="text-base font-bold text-[#2d3748]">Điểm dừng theo thứ tự</h2>
         {textError ? <Notice tone="danger">Không tải được nội dung thuyết minh. {errorText(textError)}</Notice>

@@ -170,11 +170,18 @@ describe('Technical dashboard and Mini PC monitoring', () => {
     }
   })
 
-  it('marks a stale diagnostics report as last known, not current', async () => {
+  it('hides every Mini PC, sensor and ROS 2 number while the diagnostics report is stale', async () => {
     detail = detailFixture({ diagnosticsFresh: false })
     renderAt(<TechnicalMonitoringPage />, '/technical/monitoring?robot=amr-01')
-    expect(await screen.findByText(/không phải trạng thái hiện tại/)).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'Tài nguyên Mini PC' })).getByText('Dữ liệu cũ')).toBeInTheDocument()
+    expect(await screen.findByText(/được ẩn cho tới khi có báo cáo mới/)).toBeInTheDocument()
+    for (const name of ['Tài nguyên Mini PC', 'Cảm biến', 'ROS 2']) {
+      const panel = within(screen.getByRole('region', { name }))
+      expect(panel.getByText('Dữ liệu cũ')).toBeInTheDocument()
+      expect(panel.getByText(/Không hiển thị số liệu vì báo cáo đã cũ/)).toBeInTheDocument()
+    }
+    expect(screen.queryByText('37%')).not.toBeInTheDocument()
+    expect(screen.queryByText('10.0 Hz', { exact: false })).not.toBeInTheDocument()
+    expect(screen.queryByText('/amcl')).not.toBeInTheDocument()
   })
 
   it('opens the first robot when no robot is named', async () => {

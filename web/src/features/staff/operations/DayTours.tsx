@@ -100,7 +100,7 @@ function TourTable({ label, tours, dated = false }: { label: string; tours: Tour
         <td role="cell" className={`${cell} col-span-2`}>{robotCode ? <span className="flex flex-wrap items-center gap-1 @min-[660px]:flex-col @min-[660px]:items-start"><span className="text-xs font-medium">{robotCode}</span>{!dated && !ENDED.includes(tour.state) && <RobotReport robotCode={robotCode} snapshot={snapshot} />}</span> : '-'}</td>
         <td role="cell" className={`${cell} text-right tabular-nums whitespace-nowrap @min-[660px]:text-left`}>{tour.registrationCount} đoàn</td>
         <td role="cell" className={`${cell} col-span-2 self-center`}><TourStateBadge tour={tour} /></td>
-        <td role="cell" className={`${cell} text-right`}><Link to={step.to} className={buttonClass(tour.state === 'READY' || tour.state === 'RUNNING' ? 'primary' : 'secondary', 'sm')}>{step.label}</Link></td>
+        <td role="cell" className={`${cell} text-right`}><Link to={step.to} className={buttonClass('secondary', 'sm')}>{step.label}</Link></td>
       </tr>
     })}</tbody>
   </table></div>

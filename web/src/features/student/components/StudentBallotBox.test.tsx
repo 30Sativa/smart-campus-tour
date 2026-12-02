@@ -9,7 +9,7 @@ import { buildLiveSnapshot } from '../invitation/student-tour-view'
 
 const start = Date.parse('2026-11-21T03:00:00Z')
 const ballot: TourBallot = {
-  stopVisitId: 'visit-1', open: true, closesAt: new Date(start + 3_000).toISOString(), myVote: null, locked: [], decision: null,
+  stopVisitId: 'visit-1', open: true, closesAt: new Date(start + 3_000).toISOString(), myVote: null, locked: [], decision: null, paused: false,
   candidates: [{ stopId: 'sb', poiId: 'pb', name: 'Phòng B', votes: 0 }, { stopId: 'sc', poiId: 'pc', name: 'Phòng C', votes: 1 }],
 }
 const mount = (value: TourBallot, shared = false) => render(<QueryClientProvider client={new QueryClient()}>
@@ -30,6 +30,16 @@ describe('StudentBallotBox countdown (ADR-0065)', () => {
     expect(screen.getByRole('timer')).toHaveTextContent('Đã hết giờ bầu, đang chốt kết quả')
     expect(screen.getByRole('button', { name: /Phòng B/ })).toBeDisabled()
     expect(screen.getByRole('button', { name: /Phòng C/ })).toBeDisabled()
+  })
+
+  it('takes no vote while the fallback video plays, keeping the counts and the own vote', () => {
+    mount({ ...ballot, paused: true, myVote: 'sc' })
+    expect(screen.getByRole('timer')).toHaveTextContent('Tạm dừng bầu chọn')
+    expect(screen.getByText(/Đang phát bản ghi hành trình nên tạm dừng bầu chọn\./)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Phòng B/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Phòng C/ })).toBeDisabled()
+    expect(screen.getByText('Bạn đã bầu Phòng C.')).toBeInTheDocument()
+    expect(screen.queryByText(/Bạn đổi được phiếu/)).not.toBeInTheDocument()
   })
 
   it('tells a shared screen that the room has one vote', () => {

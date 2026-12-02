@@ -2,13 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, CircleAlert, Info, MapPinned, MapPinOff } from 'lucide-react'
-import { PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
+import { LoadErrorPanel, PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../../components/ui/ui-classes'
-import { AdminPage, Notice } from '../../../features/administration/AdminUi'
+import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
 import { celebrate, notify } from '../../../components/ui/toast-store'
 import { technicalApi, type PoiProposal, type PoiVerification } from '../../../features/technical/api/technical'
 import { errorText } from '../../../features/technical/technical-format'
-import { useMapVersions } from '../../../features/technical/technical-hooks'
+import { useMapVersions, usePoiProposals } from '../../../features/technical/technical-hooks'
 import { mapCheckLabel, narrationStatus, poiCheckBadge, poiObservationLabels, routeUseLine, verificationMethodLabel } from '../../../features/technical/poi-labels'
 import { campusShortStamp } from '../../../features/administration/tours/tour-calendar'
 import { ToneBadge } from '../../../features/technical/TechnicalUi'
@@ -25,6 +25,7 @@ import { PoiHistory } from '../../../features/administration/pois/PoiHistory'
 import { effectiveFailRecord } from '../../../features/administration/pois/poi-status'
 import { useReactivatePoiProposal } from '../../../features/technical/technical-hooks'
 import { poiThemeClass, poiInputClass } from '../../../features/administration/pois/poi-ui'
+import { Notice } from '../../../components/ui/Notice'
 
 function PoiPage({ children }: { children: ReactNode }) {
   return <AdminPage><div className={poiThemeClass}>{children}</div></AdminPage>
@@ -37,6 +38,7 @@ type Tab = typeof TABS[number][0]
 const INSPECTOR_TABS = [['info', 'Thông tin điểm'], ['camera', 'Camera']] as const
 type Inspector = typeof INSPECTOR_TABS[number][0]
 const focus = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--poi-focus)] focus-visible:ring-offset-2'
+const metres = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
 
 // Narration is not part of a POI revision any more; it has its own versions and approval (ADR-0060).
 type Draft = { mapVersionId: string; name: string; purpose: string; description: string; x: number | null; y: number | null; yaw: number | null; cameraPreset: string }
@@ -113,6 +115,7 @@ export default function StaffManagePoiFormPage() {
   const retired = Boolean(current?.retiredAt)
   const reactivate = useReactivatePoiProposal()
   const pose: PickerPose = { x: draft.x, y: draft.y, yaw: draft.yaw }
+  const proposals = usePoiProposals()
 
   const history = useQuery({ queryKey: ['technical', 'poi-history', poiId], queryFn: () => technicalApi.getPoiHistory(poiId!), enabled: Boolean(poiId) })
   const mapSectionRef = useRef<HTMLElement>(null)
@@ -190,8 +193,15 @@ export default function StaffManagePoiFormPage() {
     finally { setBusy(false) }
   }
 
-  if ((proposalQuery.isPending && poiId) || maps.isPending || (mapMissingFromList && mapDetailsQuery.isPending)) return <PoiPage><p className="p-8 text-sm text-[var(--poi-muted)]">Đang tải…</p></PoiPage>
-  if (proposalQuery.isError || maps.error || (mapMissingFromList && mapDetailsQuery.isError)) return <PoiPage><p role="alert" className="p-4 text-sm text-red-700">Không tải được điểm tham quan hoặc bản đồ. Hãy thử tải lại trang.</p></PoiPage>
+  if ((proposalQuery.isPending && poiId) || maps.isPending || (mapMissingFromList && mapDetailsQuery.isPending)) return <PoiPage><SkeletonRows rows={5} label="Đang tải điểm tham quan" /></PoiPage>
+  if (proposalQuery.isError || maps.error || (mapMissingFromList && mapDetailsQuery.isError)) return <PoiPage>
+    <LoadErrorPanel title="Không tải được điểm tham quan hoặc bản đồ." onRetry={() => {
+      // Only what failed is read again.
+      if (proposalQuery.isError) void proposalQuery.refetch()
+      if (maps.error) void maps.refetch()
+      if (mapMissingFromList && mapDetailsQuery.isError) void mapDetailsQuery.refetch()
+    }} />
+  </PoiPage>
 
   const back = { to: '/staff/manage/pois', label: 'Danh sách POI' }
   if (!poiId && eligibleMaps.length === 0) return <PoiPage>
@@ -211,6 +221,18 @@ export default function StaffManagePoiFormPage() {
   const frozen = retired || waiting
   const locked = !mapEligible || historicalReadOnly || frozen
   const placed = draft.x != null && draft.y != null
+  // The other POIs on this map, numbered as on "Quản lý POI", so Staff sees where points already stand and does not
+  // place a second one on the same spot. A retired POI no longer takes new routes, so it is left out.
+  const existing = (proposals.data ?? []).filter(p => p.revision.mapVersionId === draft.mapVersionId)
+    .map((p, index) => ({ p, label: String(index + 1) }))
+    .filter(({ p }) => p.id !== poiId && !p.retiredAt)
+    .map(({ p, label }) => ({ x: p.revision.x, y: p.revision.y, label, name: p.revision.name }))
+  // The server's rule for two stops in a row: closer than this, the two POIs can never follow each other.
+  const separation = selectedItem?.routeMinStopSeparationMeters
+  const nearest = placed ? existing.map(point => ({ point, meters: Math.hypot(point.x - draft.x!, point.y - draft.y!) })).sort((a, b) => a.meters - b.meters)[0] : undefined
+  const nearExisting = nearest && separation != null && nearest.meters < separation ? nearest : null
+  const typedName = draft.name.trim().toLocaleLowerCase('vi')
+  const sameName = typedName ? existing.find(point => point.name.trim().toLocaleLowerCase('vi') === typedName) : undefined
   const contentReady = Boolean(draft.name.trim() && draft.purpose.trim())
   const narration = current ? narrationStatus(current.narration) : null
   // A PASS alone is not enough for a route: its narration must be approved as well (ADR-0060).
@@ -256,7 +278,7 @@ export default function StaffManagePoiFormPage() {
       </span>
       {reactivate.error && <span role="alert" className="mt-1 block text-[var(--poi-danger)]">{errorText(reactivate.error)}</span>}
     </Notice></div>}
-    {current?.discardedAt && <div className="mb-4"><Notice tone="warn">POI này đã bị xoá khỏi danh sách. Trang chỉ để xem.</Notice></div>}
+    {current?.discardedAt && <div className="mb-4"><Notice tone="warn">POI này đã bị xóa khỏi danh sách. Trang chỉ để xem.</Notice></div>}
     {current && waiting && !retired && <div className="mb-4"><Notice tone="info">Đang chờ kỹ thuật kiểm tra trên robot nên chưa sửa được vị trí, camera hay nội dung. Khi có kết quả Đạt hoặc Không đạt, bạn sửa tiếp được. Thuyết minh vẫn viết và duyệt được ở tab Thuyết minh.</Notice></div>}
     {current && <PoiHeadline proposal={current} />}
     {current && failed && <PoiFailBanner record={failRecord} onFix={openPosition}
@@ -306,11 +328,16 @@ export default function StaffManagePoiFormPage() {
       <section ref={mapSectionRef} className="min-w-0 scroll-mt-4 p-4 lg:sticky lg:top-4 lg:p-5" aria-label="Vị trí và hướng robot">
         <h2 className="mb-3 text-base font-semibold text-[var(--poi-ink)]">Vị trí & hướng robot</h2>
         {mapError && <div role="alert" className="mb-3"><Notice tone="danger" action={<button type="button" onClick={retryMap} className={buttonClass('secondary', 'sm')}>Thử lại</button>}>{mapError}</Notice></div>}
-        {pickerMap && selectedItem ? <PoiPosePicker layout="workbench" map={pickerMap} pose={pose} editable={mapEligible && !frozen} mode={mapEligible && !frozen ? poseMode : 'pan'} onModeChange={setPoseMode} onPoseChange={value => update(value)} clearanceMeters={selectedItem.poiClearanceMeters} /> : <div className="grid min-h-[260px] lg:min-h-[440px] place-items-center rounded-xl border border-[var(--poi-rule)] bg-[var(--poi-paper)] p-5 text-center text-sm text-[var(--poi-muted)]"><div><MapPinned size={26} className="mx-auto mb-2 text-[var(--poi-control)]" aria-hidden="true" />{mapDetailsQuery.isError ? 'Không tải được bản đồ lịch sử.' : mapError ? 'Chưa tải được bản đồ.' : draft.mapVersionId ? 'Đang tải bản đồ…' : 'Chọn bản đồ ở trên để đặt vị trí điểm.'}</div></div>}
+        {pickerMap && selectedItem ? <PoiPosePicker layout="workbench" map={pickerMap} pose={pose} editable={mapEligible && !frozen} mode={mapEligible && !frozen ? poseMode : 'pan'} onModeChange={setPoseMode} onPoseChange={value => update(value)} clearanceMeters={selectedItem.poiClearanceMeters}
+          landmarks={existing} landmarkNames landmarkLegend="điểm đã có trên bản đồ" landmarkRadiusMeters={separation} /> : <div className="grid min-h-[260px] lg:min-h-[440px] place-items-center rounded-xl border border-[var(--poi-rule)] bg-[var(--poi-paper)] p-5 text-center text-sm text-[var(--poi-muted)]"><div><MapPinned size={26} className="mx-auto mb-2 text-[var(--poi-control)]" aria-hidden="true" />{mapDetailsQuery.isError ? 'Không tải được bản đồ lịch sử.' : mapError ? 'Chưa tải được bản đồ.' : draft.mapVersionId ? 'Đang tải bản đồ…' : 'Chọn bản đồ ở trên để đặt vị trí điểm.'}</div></div>}
         <p className="mt-4 text-sm text-[var(--poi-ink)]">{placed && draft.yaw != null
           ? `Đã đặt vị trí trên bản đồ, robot quay hướng ${yawDegreesText(draft.yaw)}°.`
           : placed ? 'Đã đặt vị trí. Tiếp theo, chọn hướng robot nhìn trên bản đồ.'
           : 'Chưa đặt vị trí. Bấm lên bản đồ ở chỗ robot cần dừng.'}</p>
+        {nearExisting && <p role="status" className="mt-2 flex items-start gap-2 rounded-lg bg-[var(--poi-warn-soft)] px-3 py-2 text-sm font-semibold text-[var(--poi-warn)]">
+          <CircleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <span>Gần điểm {nearExisting.point.label}. {nearExisting.point.name}, cách {metres(nearExisting.meters)} m. Hai điểm cách nhau dưới {metres(separation!)} m không thể là hai điểm dừng liền nhau trong một tuyến; kiểm tra lại nếu không định đặt trùng.</span>
+        </p>}
         {/* One set of fields, synced both ways with the map: clicking the map fills them, typing moves the marker.
             Folded away: most Staff place the POI on the map and never need the numbers. */}
         <details className="mt-2 text-sm">
@@ -341,7 +368,8 @@ export default function StaffManagePoiFormPage() {
         <div className="space-y-5">
         <div className="space-y-3.5">
           <h2 className="text-base font-semibold text-[var(--poi-ink)]">Thông tin điểm</h2>
-          <div><span className={label}><label htmlFor="poi-name">Tên POI</label></span><input id="poi-name" readOnly={frozen} className={field} required maxLength={150} value={draft.name} onChange={e => update({ name: e.target.value })} placeholder="Sảnh thư viện" /></div>
+          <div><span className={label}><label htmlFor="poi-name">Tên POI</label></span><input id="poi-name" readOnly={frozen} className={field} required maxLength={150} value={draft.name} onChange={e => update({ name: e.target.value })} placeholder="Sảnh thư viện" />
+            {sameName && <p role="status" className="mt-1.5 text-xs font-semibold text-[var(--poi-warn)]">Bản đồ này đã có điểm {sameName.label} cùng tên. Đặt tên khác để dễ phân biệt.</p>}</div>
           <div><span className={label}><label htmlFor="poi-purpose">Mục đích</label></span><input id="poi-purpose" readOnly={frozen} className={field} required maxLength={500} value={draft.purpose} onChange={e => update({ purpose: e.target.value })} placeholder="Giới thiệu khu tự học" /></div>
           <div><span className={label}><label htmlFor="poi-description">Ghi chú nội bộ</label><span className="font-normal text-[var(--poi-muted)]">(không bắt buộc)</span></span><textarea id="poi-description" readOnly={frozen} className={field} rows={3} maxLength={1000} value={draft.description} onChange={e => update({ description: e.target.value })} placeholder="Lưu ý dành cho Staff…" />
             {/* The API field stays `description`; owners took it for the narration students hear. */}
@@ -360,7 +388,8 @@ export default function StaffManagePoiFormPage() {
       </div>
     </div>
     {/* The actions close the workbench. They save the same position, camera and content, without covering the map on phones. */}
-    {tab === 'vi-tri' && <div className="border-t border-[var(--poi-rule)] bg-[var(--poi-ground)]">
+    {/* Sticky, so Save stays in reach while the map and fields above scroll (the form clips, it does not scroll). */}
+    {tab === 'vi-tri' && <div className="sticky bottom-0 z-10 border-t border-[var(--poi-rule)] bg-white">
       {/* Below sm the message takes its own row and the buttons share the next ones, so no text wraps word by word. */}
       <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
         <div className="w-full min-w-0 sm:w-auto sm:flex-1">
@@ -372,12 +401,12 @@ export default function StaffManagePoiFormPage() {
           <p className="mt-1 text-xs text-[var(--poi-muted)]">Lưu tạo bản mới. Gửi kiểm chưa phải Đạt.</p>
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-nowrap [&>*]:flex-1 [&>*]:whitespace-nowrap sm:[&>*]:flex-none">
-        <Link to="/staff/manage/pois" className={buttonClass('secondary')}>Hủy bỏ</Link>
+        <Link to="/staff/manage/pois" className={buttonClass('ghost')}>Hủy bỏ</Link>
         {/* A PASS POI whose navigation is unchanged keeps its PASS, so sending it again would add nothing. */}
         {keepsPass
           ? <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked} aria-describedby={saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('primary')}>{busy ? 'Đang lưu…' : 'Lưu (giữ kết quả Đạt)'}</button>
           : <>
-            <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked} aria-describedby={saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('secondary')}>{busy ? 'Đang lưu…' : 'Lưu, chưa gửi kiểm'}</button>
+            <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked} aria-describedby={saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('secondary')}>{busy ? 'Đang lưu…' : 'Lưu nháp'}</button>
             <button type="button" disabled={busy || locked || submitBlocked} aria-describedby={submitBlocked ? 'poi-outcome' : undefined} onClick={() => void mutate('submit')} className={buttonClass('primary')}>{busy ? 'Đang xử lý…' : sentBefore ? 'Lưu và gửi kiểm lại' : 'Lưu và gửi kiểm chứng'}</button>
           </>}
         </div>
@@ -404,7 +433,7 @@ function PoiHeadline({ proposal }: { proposal: PoiProposal }) {
     <span className="text-sm text-[var(--poi-muted)]">Kiểm chứng: <ToneBadge tone={navigation.tone}>{navigation.label}{proposal.revision.verificationSourceRevisionId && proposal.revision.verificationSourceRevisionId !== proposal.revision.id ? ' · giữ kết quả của bản lưu trước' : ''}</ToneBadge></span>
     <span className="text-sm text-[var(--poi-muted)]">Thuyết minh: <ToneBadge tone={proposal.retiredAt ? 'muted' : narration.tone}>{narration.label}</ToneBadge></span>
     {proposal.retiredAt && <ToneBadge tone="muted">Ngưng dùng</ToneBadge>}
-    {proposal.discardedAt && <ToneBadge tone="muted">Đã xoá</ToneBadge>}
+    {proposal.discardedAt && <ToneBadge tone="muted">Đã xóa</ToneBadge>}
     <span className={`text-sm font-semibold sm:ml-auto ${use.usable ? 'text-[var(--poi-success)]' : 'text-[var(--poi-warn)]'}`}>Dùng được cho tuyến: {use.text}</span>
   </section>
 }

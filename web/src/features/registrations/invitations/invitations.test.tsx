@@ -136,6 +136,42 @@ it.each(['console', 'representative'] as const)('leaves out viewer presence when
   expect(screen.getByRole('button', { name: 'Gửi lại email cho Phòng A' })).toBeEnabled()
 })
 
+it('keeps a resend primary and paints only revoke and reissue as danger in the representative dialog', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => response(initial)))
+  mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" variant="representative" />)
+  for (const [button, confirm, kind] of [
+    ['Gửi lại email cho Phòng A', 'Gửi lại', 'rep-btn--primary'],
+    ['Thu hồi và cấp mã mới cho Phòng A', 'Xác nhận thu hồi', 'rep-btn--danger'],
+    ['Thu hồi mã của Phòng A', 'Xác nhận thu hồi', 'rep-btn--danger'],
+  ]) {
+    fireEvent.click(await screen.findByRole('button', { name: button }))
+    const dialog = screen.getByRole('alertdialog')
+    expect(within(dialog).getByRole('button', { name: confirm })).toHaveClass(kind)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Quay lại' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+  }
+})
+
+it('labels an accepted email as sent, not received', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => response({ ...initial, items: [{ ...initial.items[0], emailStatus: 'ACCEPTED' }] })))
+  mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" variant="representative" />)
+  expect(await screen.findByText('Đã gửi đi (chưa biết đã nhận)')).toBeInTheDocument()
+})
+
+it.each(['console', 'representative'] as const)('keeps the row actions usable while the list refreshes in the background (%s)', async variant => {
+  let release!: (value: Response) => void
+  let calls = 0
+  vi.stubGlobal('fetch', vi.fn(async () => ++calls === 1 ? response(initial) : new Promise<Response>(done => { release = done })))
+  mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" variant={variant} />)
+  const resend = await screen.findByRole('button', { name: 'Gửi lại email cho Phòng A' })
+  act(() => { void client.refetchQueries() })
+  await waitFor(() => expect(calls).toBe(2))
+  expect(client.isFetching()).toBeGreaterThan(0)
+  expect(resend).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Thu hồi mã của Phòng A' })).toBeEnabled()
+  await act(async () => { release(response(initial)) })
+})
+
 it('offers no new-code hint for a disconnected viewer when reissue is not allowed', () => {
   const disconnected = withPresence.items[1]
   expect(viewerPresence({ ...disconnected, canReissue: true })?.hint).toBe(`Cấp mã mới để vào lại ngay, hoặc đợi tới ${time('2026-10-20T02:20:00Z')}.`)

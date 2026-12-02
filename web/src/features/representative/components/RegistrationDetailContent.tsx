@@ -57,7 +57,7 @@ export function RegistrationDetailContent({ registrationId }: { registrationId: 
   const resubmitMode = !r.allowedActions.edit.allowed && (r.allowedActions.resubmit.allowed || summary.state === 'REJECTED' || summary.state === 'CANCELLED')
   const edit = resubmitMode ? r.allowedActions.resubmit : r.allowedActions.edit
   return <div className="rep-stack">
-    <RepPageHeader title={summary.tourName} description={[groupLine(summary), summary.schoolName].filter(Boolean).join(', ')}
+    <RepPageHeader level={2} title={summary.tourName} description={[groupLine(summary), summary.schoolName].filter(Boolean).join(', ')}
       badges={tourCancelled ? <RegistrationStatusBadge state={summary.state} tourState={summary.tourState} /> : <><RegistrationStatusBadge state={summary.state} rejectionReason={summary.rejectionReason} /><TourStateBadge state={summary.tourState} /></>} />
     <InfoList items={[
       { label: 'Giờ bắt đầu', value: formatDateTime(summary.tourScheduledStartAt) },
@@ -81,15 +81,19 @@ export function RegistrationDetailContent({ registrationId }: { registrationId: 
       <p className="rep-hint">Mỗi dòng được duyệt riêng. <Link to={link('roster')} className="rep-text-link">Xem kết quả từng dòng</Link></p>
       <Panel title="Thao tác"><div className="rep-inline-actions">
         {!tourCancelled && !reviewExpired && <GatedAction gate={edit} label={resubmitMode ? 'Sửa và gửi lại' : 'Sửa đăng ký'} to={`/dai-dien/dang-ky/${summary.id}/sua?${params}`} kind="secondary" />}
-        {!tourCancelled && <GatedAction gate={r.allowedActions.cancel} label="Hủy đăng ký" kind="danger" onClick={() => { setCancelConflict(false); setCancelError(null); setConfirm(r) }} />}
         <Link to={`/dai-dien/buoi/${summary.tourId}`} className={repButton('secondary')}>Xem buổi tham quan</Link>
       </div></Panel>
+      {!tourCancelled && <section className="rep-danger-zone" aria-labelledby={`cancel-${summary.id}`}>
+        <h2 id={`cancel-${summary.id}`}>Vùng nguy hiểm</h2>
+        <p className="rep-hint">Hủy đăng ký của cả đoàn cho buổi này. Bạn sẽ được hỏi xác nhận trước khi hủy.</p>
+        <GatedAction gate={r.allowedActions.cancel} label="Hủy đăng ký" kind="danger" onClick={() => { setCancelConflict(false); setCancelError(null); setConfirm(r) }} />
+      </section>}
     </>}
     {tab === 'roster' && <Panel title="Kết quả từng dòng"><RegistrationRows registration={r} emailLink={row => link('email-change', row)} /></Panel>}
     {tab === 'invitations' && tourCancelled && <Callout tone="muted" title="Buổi đã hủy, lời mời không còn dùng được." role="status" />}
     {tab === 'invitations' && !tourCancelled && <div className="rep-invitation-scope"><InvitationPanel registrationId={summary.id} rowVersion={r.rowVersion} tourRowVersion={r.tourRowVersion} variant="representative" /></div>}
     {tab === 'email-change' && <RegistrationEmailChanges registration={r} selectedRow={params.get('row')} refresh={refresh} selectRow={id => { const next = new URLSearchParams(params); next.set('row', id); setParams(next) }} />}
-    </div><ConfirmationDialog open={Boolean(confirm)} title="Hủy đăng ký đoàn?" confirmLabel="Xác nhận hủy" busy={cancel.isPending} onClose={() => setConfirm(null)} onConfirm={() => void onCancel()}>
+    </div><ConfirmationDialog open={Boolean(confirm)} title="Hủy đăng ký đoàn?" confirmLabel="Xác nhận hủy" tone="danger" busy={cancel.isPending} onClose={() => setConfirm(null)} onConfirm={() => void onCancel()}>
       <p>Đăng ký và quyền tham gia liên quan sẽ bị hủy theo quy tắc của buổi. Kiểm tra tên đoàn trước khi xác nhận: {confirm?.summary.groupName}.</p>
       {cancelError && <p role="alert">{cancelError} Thử lại giữ nguyên phiên bản đã xác nhận.</p>}
     </ConfirmationDialog>

@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router'
 import { useAuthStore } from '../../stores/auth-store'
 import { campusDay } from '../administration/tours/tour-calendar'
 import { formatRelative } from '../../components/ui/date-time'
+import { buttonClass } from '../../components/ui/ui-classes'
 import { useNow } from './use-now'
 import { useDayTours, useRunningTours, useToursNeedingReconcile } from './operations/hooks'
 import { buildAttention, type AttentionItem } from './operations/attention'
@@ -117,7 +118,7 @@ export function StaffBell() {
                 <h2 id={`${panelId}-notices`} className="text-sm font-bold text-[#111827]">Từ Kỹ thuật</h2>
                 {unread.length > 0 && (
                   <button type="button" onClick={() => markRead(unread.map((notice) => notice.id))}
-                    className="rounded-lg px-1.5 py-0.5 text-xs font-semibold text-[#2d719e] hover:bg-[#f1f8fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]">
+                    className={buttonClass('ghost', 'sm')}>
                     Đánh dấu đã đọc ({unread.length})
                   </button>
                 )}

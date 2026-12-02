@@ -59,7 +59,7 @@ describe('MapVersionTable', () => {
     expect(within(detail).queryByRole('button', { name: 'Ghi kết quả kiểm tra' })).not.toBeInTheDocument()
     fireEvent.click(within(detail).getByRole('button', { name: 'Gán cho robot…' }))
     expect(await screen.findByRole('dialog', { name: 'Gán A · v2 cho robot' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Hủy' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Quay lại' }))
     fireEvent.click(screen.getByRole('button', { name: 'Xem phiên bản 1' }))
     expect(screen.getByRole('dialog', { name: 'A · v1' })).toHaveTextContent('phiên bản cũ, mới nhất là phiên bản 2')
     fireEvent.click(screen.getByRole('button', { name: 'Tải phiên bản mới' }))

@@ -66,7 +66,7 @@ export default function StartCheckPage() {
   const { tour: summary, reservation, operator } = detail
   const header = <>
     <TourStepper detail={detail} page="start" />
-    <PageHeader eyebrow={summary.name} title="Mở Tour"
+    <PageHeader eyebrow={summary.name} title="Kiểm tra trước khi mở Tour"
       description={`${slotText(summary.scheduledStartAt)} · ${detail.routeRevision?.name ?? summary.routeName} · robot ${reservation?.robotCode ?? 'chưa giữ'} · người vận hành ${operator?.fullName ?? 'chưa giao'}`}
       action={<TourStateBadge tour={summary} />} />
   </>

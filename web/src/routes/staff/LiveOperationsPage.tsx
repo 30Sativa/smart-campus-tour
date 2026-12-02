@@ -1,6 +1,6 @@
-import { CalendarDays, Camera, ChevronDown, CircleCheck, Info, LifeBuoy, MessagesSquare, OctagonAlert, RefreshCw, TriangleAlert, UserRound, Vote, WifiOff } from 'lucide-react'
+import { CalendarDays, Camera, ChevronDown, CircleCheck, Info, LifeBuoy, MessagesSquare, OctagonAlert, TriangleAlert, UserRound, Vote, WifiOff } from 'lucide-react'
 import { Link, Navigate, useParams } from 'react-router'
-import { LoadingPanel, PageHeader, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
+import { LoadingPanel, PageHeader, PanelHead, panelClass, RefreshButton } from '../../components/ui/ConsolePrimitives'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { campusDateKey, formatDateTime, formatDurationBetween, formatTime } from '../../components/ui/date-time'
 import { buttonClass } from '../../components/ui/ui-classes'
@@ -17,6 +17,7 @@ import { ControlTabs, type ControlTab } from '../../features/staff/operations/li
 import { useStaffTalkFeed } from '../../features/staff/operations/live/tour-talk'
 import { TourTalkPanel } from '../../features/staff/operations/live/TourTalkPanel'
 import { CommandCard, ExecutionPanel, RobotStatusCard, RobotTelemetryPanel, RouteStopList, TourStateBadge } from '../../features/staff/operations/OperationParts'
+import { commandStateInfo } from '../../features/staff/operations/operation-labels'
 import { actionGate, tourSituation, type ConsoleAction, type Situation } from '../../features/staff/operations/situation'
 import { AutoAdvanceToggle, ConsoleActionButton, EndEarlyAction, VideoModePanel } from '../../features/staff/operations/TourActions'
 import { TourStepper } from '../../features/staff/operations/TourStepper'
@@ -107,16 +108,12 @@ function TourConsole({ tourId }: { tourId: string }) {
   return (
     <StaffPage wide>
       <TourStepper detail={detail} page="live" compact />
-      <header className="mb-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0">
-          <h1 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[22px] leading-tight font-bold tracking-[-0.02em] text-[#0f172a]">{summary.name}<TourStateBadge tour={summary} /></h1>
-          <p className="mt-1 text-[13px] text-[#64748b]">{formatDateTime(summary.scheduledStartAt)} · {detail.routeRevision?.name ?? summary.routeName} · robot {reservation?.robotCode ?? '-'} · người vận hành {operator?.fullName ?? '-'}</p>
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-3">
+      <PageHeader eyebrow="Điều hành trực tiếp" title={summary.name} badge={<TourStateBadge tour={summary} />}
+        description={`${formatDateTime(summary.scheduledStartAt)} · ${detail.routeRevision?.name ?? summary.routeName} · robot ${reservation?.robotCode ?? '-'} · người vận hành ${operator?.fullName ?? '-'}`}
+        action={<>
           {!stale && <Freshness stale={false} updatedAt={tour.dataUpdatedAt} now={now} live={live} fetching={tour.isFetching} onRefresh={refresh} />}
           <Link to={`/staff/manage/tours/${summary.id}`} className={buttonClass('secondary', 'sm')}>Thông tin Tour</Link>
-        </div>
-      </header>
+        </>} />
       {stale && <Freshness stale updatedAt={tour.dataUpdatedAt} now={now} live={live} fetching={tour.isFetching} onRefresh={refresh} />}
 
       {!started ? <div className={`${panelClass} flex flex-wrap items-center justify-between gap-3 p-4`}>
@@ -187,11 +184,12 @@ function Freshness({ stale, updatedAt, now, live, fetching, onRefresh }: { stale
   const at = updatedAt ? formatTime(updatedAt) : '-'
   if (!stale) return <p className="text-xs text-muted" role="status">{live ? `Tự cập nhật. Lần cuối lúc ${at}.` : `Cập nhật lúc ${at}.`}</p>
   return (
-    <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f1dcb0] bg-[#fffaf0] px-4 py-3 text-[13px] text-[#7d5310]">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f1dcb0] bg-[#fffaf0] px-4 py-3 text-[13px] text-[#7d5310]">
       <span className="flex min-w-0 items-start gap-2"><WifiOff size={17} className="mt-0.5 shrink-0" aria-hidden="true" />
-        <span><span className="block font-bold">Không cập nhật được từ máy chủ từ {at}{updatedAt ? ` (${formatDurationBetween(updatedAt, now)} trước)` : ''}</span>
+        {/* Only the fixed words are announced; the ticking "(… trước)" sits outside the alert so it is not re-read every second. */}
+        <span><span className="block font-bold"><span role="alert">Không cập nhật được từ máy chủ từ {at}</span>{updatedAt ? <span className="tabular-nums"> ({formatDurationBetween(updatedAt, now)} trước)</span> : null}</span>
           <span className="block leading-5">Thông tin dưới đây có thể đã cũ. Đi tiếp và Thử lại chặng tạm khóa cho tới khi màn hình cập nhật lại.</span></span></span>
-      <button type="button" className={buttonClass('secondary', 'sm')} onClick={onRefresh} disabled={fetching}><RefreshCw size={14} aria-hidden="true" />{fetching ? 'Đang tải…' : 'Tải lại'}</button>
+      <RefreshButton refreshing={fetching} onClick={onRefresh} />
     </div>
   )
 }
@@ -233,6 +231,11 @@ function SituationCard({ detail, isOperator, stale, now }: { detail: TourDetails
   // Pause comes from servers with the demo flow; an older one sends no gate for it, and it is not offered.
   const primary = situation.action && !(situation.action === 'pause' && !actionGate(detail, 'pause')) ? situation.action : null
   const actions = primary ? [primary, ...extras] : extras
+  // Reconcile closes a command without a result: drawn as danger and kept after every forward step.
+  const forwardActions = actions.filter(action => action !== 'reconcile')
+  const dangerActions = actions.filter(action => action === 'reconcile')
+  const command = detail.execution?.command
+  const commandState = command ? commandStateInfo(command.state) : null
   // An older server sends no gate for Skip; then it is not offered.
   const secondary = situation.secondary.filter(action => actionGate(detail, action) !== null)
   // The Operator's console presence is a movement check (ADR-0042); it is this browser's operations-hub connection.
@@ -248,12 +251,17 @@ function SituationCard({ detail, isOperator, stale, now }: { detail: TourDetails
   // With nothing to press the message takes the whole band.
   return (
     <section className={`${panelClass} flex flex-col gap-3 p-3 ${departing ? '' : 'lg:flex-row lg:items-start'}`} aria-label="Tình hình hiện tại">
-      <div className={`flex min-w-0 flex-1 items-start gap-3 self-stretch rounded-xl border px-4 py-3 ${style.box}`} role={situation.tone === 'danger' ? 'alert' : 'status'}>
+      <div className={`flex min-w-0 flex-1 items-start gap-3 self-stretch rounded-xl border px-4 py-3 ${style.box}`}>
         <style.icon size={22} className="mt-0.5 shrink-0" aria-hidden="true" />
         <div className="min-w-0">
-          <p className="text-[16px] font-bold">{situation.title}</p>
-          <p className="mt-0.5 text-[13px] leading-5">{situation.body}</p>
-          {dwell && <p className="mt-1 text-[14px] font-bold tabular-nums">{dwell}</p>}
+          {/* The live region holds the situation only; the dwell countdown is a timer (not announced) so it is not re-read every second. */}
+          <div role={situation.tone === 'danger' ? 'alert' : 'status'}>
+            <p className="text-[16px] font-bold">{situation.title}</p>
+            <p className="mt-0.5 text-[13px] leading-5">{situation.body}</p>
+          </div>
+          {dwell && <p role="timer" aria-live="off" className="mt-1 text-[14px] font-bold tabular-nums">{dwell}</p>}
+          {/* The leg's command state, outside the folded technical details: the situation above is derived from it. */}
+          {commandState && <p className="mt-1.5 text-[12.5px] leading-5"><span className="font-semibold">Lệnh robot của chặng:</span> {commandState.label}</p>}
           {endEarlyOnly && <p className="mt-1.5 text-[13px] leading-5">Không còn thao tác nào tiếp tục được Tour. <a href="#ket-thuc-som" className="font-semibold underline underline-offset-2 hover:no-underline">Dùng mục Kết thúc sớm</a>.</p>}
         </div>
       </div>
@@ -262,8 +270,10 @@ function SituationCard({ detail, isOperator, stale, now }: { detail: TourDetails
           Bạn đang xem Tour này. Chỉ {detail.operator?.fullName ?? 'người vận hành được giao'} mới thao tác được.</p>
           : <>
             {consoleOffline && <p className="text-[13px] leading-5 font-semibold text-[#7d5310]">Trang điều hành của bạn chưa kết nối với máy chủ, nên máy chủ chặn lệnh di chuyển mới cho tới khi kết nối lại.</p>}
-            {actions.length > 0 && <div className="grid gap-3">{actions.map(action => <ConsoleActionButton key={action} action={action} detail={detail} frozen={action === 'reconcile' ? null : frozen} />)}</div>}
-            {secondary.length > 0 && <div className="grid gap-3">{secondary.map(action => <ConsoleActionButton key={action} action={action} detail={detail} frozen={frozen} />)}</div>}
+            {/* One filled button: the first forward step. Any other the server also opens is drawn as secondary. */}
+            {forwardActions.length > 0 && <div className="grid gap-3">{forwardActions.map((action, index) => <ConsoleActionButton key={action} action={action} detail={detail} frozen={frozen} lead={index === 0} />)}</div>}
+            {secondary.length > 0 && <div className="grid gap-3">{secondary.map(action => <ConsoleActionButton key={action} action={action} detail={detail} frozen={frozen} lead={false} />)}</div>}
+            {dangerActions.length > 0 && <div className="grid gap-3">{dangerActions.map(action => <ConsoleActionButton key={action} action={action} detail={detail} frozen={null} />)}</div>}
           </>}
       </div>}
     </section>

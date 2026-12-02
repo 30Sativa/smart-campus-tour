@@ -2,6 +2,7 @@ import { Suspense, useCallback, useEffect } from 'react'
 import { Link, Outlet, useLocation } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { repQueryKeys } from './representative-hooks'
+import { useRepresentativeTourSync } from './representative-tour-sync'
 import { useLogout } from '../../auth/use-logout'
 import { roleLabel } from '../../auth/roles'
 import { useMyAvatarUrl } from '../account/hooks'
@@ -20,6 +21,7 @@ import './approved-layout.css'
  * second row that scrolls sideways. The pages inside keep their own Representative layout (`rep-*` classes).
  */
 export default function RepresentativeShell() {
+  useRepresentativeTourSync()
   const location = useLocation()
   const user = useAuthStore(state => state.user)
   const avatarUrl = useMyAvatarUrl(!!user)
@@ -85,7 +87,8 @@ export default function RepresentativeShell() {
       </header>
 
       <main id="rep-main" tabIndex={-1} className="rep-app rep-main">
-        <div key={location.pathname} className="rep-page-enter">
+        {/* No key on the path: pages that key their own records reset themselves, and a tab change no longer remounts the whole page. */}
+        <div className="rep-page-enter">
           <Suspense fallback={<PageSkeleton />}><Outlet /></Suspense>
         </div>
       </main>

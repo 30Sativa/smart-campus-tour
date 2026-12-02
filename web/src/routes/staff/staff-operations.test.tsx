@@ -524,10 +524,27 @@ describe('demo flow on the live console', () => {
     expect(await screen.findByRole('button', { name: /Đi tới Phòng lab/ })).toBeEnabled()
     const auto = screen.getByRole('switch', { name: /Tự đi tiếp khi hết giờ dừng/ })
     expect(auto).not.toBeChecked()
+    // Turning it on lets the robot leave stops by itself, so it waits for a confirmation; nothing is sent before it.
     fireEvent.click(auto)
+    expect(within(screen.getByRole('dialog')).getByText(/robot sẽ tự đi tới điểm tiếp theo/)).toBeInTheDocument()
+    expect(writes.some(write => write.path.endsWith('/auto-advance'))).toBe(false)
+    confirm('Bật tự đi tiếp')
+    await waitFor(() => expect(writes.some(write => write.path === '/api/staff/manage/tours/tour-1/auto-advance')).toBe(true))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: /Bỏ qua Phòng lab/ }))
     confirm('Bỏ qua')
     await waitFor(() => expect(writes.some(write => write.path === '/api/staff/manage/tours/tour-1/skip')).toBe(true))
+  })
+
+  it('turns the automatic departure off at once, without a confirmation', async () => {
+    tour = demo({ currentStep: 'OBSERVING', lastArrivedRevisionStopId: 'rrs-1', autoAdvance: { enabled: true, blockedReason: null },
+      dwellDeadlineAt: new Date(Date.now() + 65_000).toISOString(), command: { id: 'cmd-1', kind: 'GoTo', state: 'ARRIVED', outcome: 'ARRIVED', reasonCode: null } }, { next: allow })
+    renderAt('/staff/live/tour-1', '/staff/live/:tourId', <LiveOperationsPage />)
+    const auto = await screen.findByRole('switch', { name: /Tự đi tiếp khi hết giờ dừng/ })
+    expect(auto).toBeChecked()
+    fireEvent.click(auto)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(writes).toContainEqual(expect.objectContaining({ path: '/api/staff/manage/tours/tour-1/auto-advance', body: { enabled: false } })))
   })
 
   it('says why the automatic departure did not leave this stop', async () => {

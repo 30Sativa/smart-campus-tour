@@ -11,19 +11,24 @@ The live screen leads with a full-width journey above the video and its controls
 then the current stop summary. Current, completed and future stops have labelled
 states. A single sibling panel contains narration, AI and route tabs.
 Tabs stay mounted to preserve questions and conversations. At small widths the
-panels stack and controls remain reachable. The journey is a compact rail,
-about 66px high on desktop and about 90px on phones: one line names the stop
-count, the stop being viewed (or headed to) and the next one, with the progress
-figure and minutes left; a segmented bar below has one segment per stop plus the
-way back, so it never scrolls horizontally. On phones the next stop wraps to its
-own line and the minutes are dropped. Full names and status text of every stop
-remain in the DOM for assistive technology, with the current stop marked by
-`aria-current`. Map capability gates stay unchanged.
+panels stack and controls remain reachable. The journey uses a metro schematic:
+the summary names the stop count, current and next stop, progress and minutes
+left; a curved line below connects numbered stations and the finish. Stations
+show visited, current, next, skipped and locked states from the existing progress
+projection. Clicking a station opens its description, status and declared dwell.
+Long routes scroll inside the rail, which brings the current or next station
+into view when it changes. On phones the next-stop summary wraps and minutes
+are dropped. Full station names and states stay available to assistive technology,
+with the current stop marked by `aria-current`. On voting Tours the schematic is
+the route's stop catalog; it does not imply the visit order. Map capability gates
+stay unchanged.
 
 The ADR-0065 ballot is a card at the end of the guide conversation, not a block
 of its own. The conversation scrolls to it when it opens, closes or is decided
 and when the tab is shown; while another tab is shown, the guide tab carries a
-vote mark. Its options are full-width rows at least 48px high.
+vote mark. Its options are full-width rows at least 48px high. While the Tour plays the fallback video the server
+marks the ballot paused: the options and counts stay visible but disabled, a
+warning-toned line says why, and the guide tab drops its vote mark.
 
 The follow-up revision adds restrained detail: a forest rule on the journey,
 an active-stop marker, a labelled progress figure and a current-stop status tag.

@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quản lý POI · 3 mẫu bố cục</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Màu lấy theo màn Staff hiện tại (StaffManagePoisPage): chỉ đổi bố cục, không đổi bảng màu. */
+:root{
+  --bg:#f3f6fa;--surface:#fff;--sunk:#f8fafc;--sunk2:#eef2f6;
+  --ink:#2d3748;--ink-strong:#0f172a;--ink2:#718096;--ink3:#94a3b8;--line:#e2e8f0;--line2:#eef2f6;
+  --accent:#edf3fb;--accent-ink:#4a6fa5;--primary:#2d719e;--primary-h:#245e84;--sel:#3b82f6;
+  --ok:#166534;--ok-bg:#ecfdf3;--ok-line:#bbf7d0;--warn:#8a5a06;--warn-bg:#fff8e6;--warn-line:#fde68a;
+  --bad:#a4473d;--bad-bg:#fff1ef;--bad-line:#fecaca;--info:#3f62a0;--info-bg:#edf3fc;--info-line:#c7d7f0;
+  --muted-bg:#eef0f3;--muted-ink:#5a6473;--r:12px;--r-card:16px
+}
+*{box-sizing:border-box}html,body{margin:0}
+body{font-family:"Be Vietnam Pro",ui-sans-serif,system-ui,sans-serif;font-size:14px;line-height:1.5;color:var(--ink);background:#dfe5ec;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ul,ol{margin:0}ul,ol{padding:0;list-style:none}button,select,input{font:inherit;color:inherit}button{border:0;background:none;padding:0;cursor:pointer}
+.num{font-variant-numeric:tabular-nums}
+.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.i-sm{width:14px;height:14px}
+
+/* Thanh chọn phương án: chỉ có trong bản xem trước */
+.picker{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 18px;background:#0f172a;color:#e2e8f0;font-size:13px}
+.picker b{color:#fff}
+.picker button{border:1px solid #334155;background:#1e293b;color:#cbd5e1;border-radius:8px;padding:5px 12px;font-weight:600}
+.picker button[aria-pressed=true]{background:#fff;color:#0f172a;border-color:#fff}
+.about{background:#1e293b;color:#cbd5e1;font-size:13px;padding:12px 18px;line-height:1.6}
+.about h2{color:#fff;font-size:15px;margin-bottom:4px}
+.about .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:8px}
+.about .cols b{display:block;color:#fff;margin-bottom:2px}
+.about ul{list-style:disc;padding-left:18px}
+.stage{padding:24px}
+.frame{width:1366px;height:900px;border-radius:10px;overflow:hidden;background:var(--bg);box-shadow:0 20px 50px -24px rgba(15,23,42,.45);display:flex}
+
+/* Khung app */
+.side{flex:none;width:232px;background:#f8fbff;border-right:1px solid var(--line2);padding:16px 12px;display:flex;flex-direction:column;gap:2px}
+.side .brand{display:flex;align-items:center;gap:10px;padding:4px 6px 14px;border-bottom:1px solid var(--line2);margin-bottom:10px}
+.side .brand .logo{width:34px;height:34px;border-radius:10px;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.08);display:grid;place-items:center;color:var(--primary)}
+.side .brand b{display:block;font-size:14px;color:var(--ink-strong)}.side .brand small{font-size:11px;color:var(--ink2)}
+.side .grp{font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--ink2);padding:12px 8px 4px}
+.side a{display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px;font-size:13.5px;color:var(--ink);text-decoration:none}
+.side a.on{background:#eaf1f9;font-weight:600;color:var(--ink-strong)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;padding:16px 24px 20px;gap:14px;overflow:hidden}
+.top{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 16px;font-size:13px;color:var(--ink2)}
+.top b{color:var(--ink-strong);font-weight:600}.top .sp{flex:1}
+.live{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--ok-bg);color:var(--ok);font-size:12px;font-weight:600}
+.live::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+.head{display:flex;align-items:flex-end;gap:16px}
+.head .t{flex:1;min-width:0}
+.eyebrow{font-size:12px;font-weight:600;color:var(--primary)}
+.head h1{font-size:25px;font-weight:700;color:var(--ink-strong);line-height:1.25}
+.head p{font-size:13.5px;color:var(--ink2);margin-top:2px}
+.btn{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 14px;border:1px solid var(--line);border-radius:var(--r);background:#fff;font-weight:600;font-size:13.5px;color:var(--ink);white-space:nowrap}
+.btn.sm{height:32px;padding:0 11px;font-size:13px;border-radius:10px}
+.btn.pri{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--ink2)}
+.btn.icon{width:32px;padding:0;justify-content:center}
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--r-card);box-shadow:0 1px 2px rgba(15,23,42,.04);min-width:0}
+.field{display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r);background:#fff;font-size:13.5px;color:var(--ink)}
+.field.search{color:var(--ink3);min-width:240px}
+.field .tagline{font-size:11.5px;font-weight:600;color:var(--ok);background:var(--ok-bg);border-radius:999px;padding:1px 8px}
+.seg{display:inline-flex;gap:2px;padding:3px;border-radius:11px;background:var(--sunk2)}
+.seg button{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:8px;font-size:13px;font-weight:600;color:#475569}
+.seg button[aria-pressed=true]{background:#fff;color:var(--ink-strong);box-shadow:0 1px 2px rgba(15,23,42,.1)}
+.seg .n{font-size:11.5px;color:var(--ink2);font-weight:600}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;border:1px solid;font-size:11.5px;font-weight:700;white-space:nowrap}
+.pill::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+.t-ok{color:var(--ok);background:var(--ok-bg);border-color:var(--ok-line)}
+.t-warn{color:var(--warn);background:var(--warn-bg);border-color:var(--warn-line)}
+.t-bad{color:var(--bad);background:var(--bad-bg);border-color:var(--bad-line)}
+.t-info{color:var(--info);background:var(--info-bg);border-color:var(--info-line)}
+.t-muted{color:var(--muted-ink);background:var(--muted-bg);border-color:#e2e5ea}
+.no{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--sunk2);font-size:12.5px;font-weight:700;color:var(--ink);flex:none}
+.sel .no{background:var(--sel);color:#fff}
+.muted{color:var(--ink2)}.small{font-size:12px}
+.h2{font-size:15px;font-weight:600;color:var(--ink-strong)}
+
+/* Danh sách 1 dòng */
+.rows{overflow:auto}
+.row{display:flex;align-items:center;gap:12px;width:100%;padding:9px 14px;text-align:left;border-bottom:1px solid var(--line2)}
+.row:hover{background:var(--sunk)}
+.row.sel{background:#f2f7ff;box-shadow:inset 3px 0 0 var(--sel)}
+.row .nm{flex:1;min-width:0}
+.row .nm b{display:block;font-size:13.5px;font-weight:600;color:var(--ink-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .nm small{display:block;font-size:12px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row.ret{opacity:.75}
+.grouphead{display:flex;align-items:center;gap:8px;padding:10px 14px 6px;font-size:12px;font-weight:600;color:var(--ink2);background:#fff;position:sticky;top:0;z-index:1}
+.grouphead .c{font-weight:600;color:var(--ink3)}
+.grouphead.fold{border-top:1px solid var(--line2);cursor:pointer}
+
+/* Chi tiết điểm */
+.detail{padding:16px}
+.detail .ttl{display:flex;align-items:flex-start;gap:10px}
+.detail .ttl b{font-size:16px;font-weight:700;color:var(--ink-strong);display:block}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.facts>div{background:var(--sunk);border-radius:10px;padding:8px 10px}
+.facts dt{font-size:11.5px;color:var(--ink2)}.facts dd{margin:2px 0 0;font-size:13px;font-weight:600;color:var(--ink-strong)}
+.next{display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border-radius:10px;font-size:13px}
+.next .tx{flex:1;min-width:0}
+.next.ok{background:var(--info-bg);color:var(--info)}
+.next.todo{background:var(--warn-bg);color:var(--warn)}
+.next.bad{background:var(--bad-bg);color:var(--bad)}
+.next.ret{background:var(--muted-bg);color:var(--muted-ink)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+
+/* Bản đồ */
+.mapwrap{position:relative;background:#fafbfc;border-radius:12px;overflow:hidden}
+.mapwrap svg{display:block;width:100%;height:100%}
+.maptools{position:absolute;right:10px;top:10px;display:grid;gap:4px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:3px}
+.maptools span{display:grid;place-items:center;width:28px;height:28px;color:#475569;font-size:16px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--ink2)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+
+/* Phương án B: bản đồ lớn */
+.float{position:absolute;right:14px;bottom:14px;width:420px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 30px -12px rgba(15,23,42,.35)}
+
+/* Phương án C: tiến độ + bảng */
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.step{display:flex;flex-direction:column;gap:2px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:#fff;text-align:left;position:relative}
+.step b{font-size:22px;font-weight:700;color:var(--ink-strong);line-height:1.2}
+.step span{font-size:12.5px;color:var(--ink2)}
+.step small{font-size:11.5px;color:var(--ink3)}
+.step[aria-pressed=true]{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary);background:#f6fafd}
+.step.arrow::after{content:'›';position:absolute;right:-9px;top:50%;transform:translateY(-50%);color:var(--ink3);font-size:18px;z-index:1}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{white-space:nowrap;text-align:left;font-size:12px;font-weight:600;color:var(--ink2);padding:9px 12px;border-bottom:1px solid var(--line);background:var(--sunk);position:sticky;top:0;z-index:1}
+td{white-space:nowrap;padding:9px 12px;border-bottom:1px solid var(--line2);vertical-align:middle}
+tr.sel td{background:#f2f7ff}tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--sel)}
+tbody tr{cursor:pointer}tbody tr:hover td{background:var(--sunk)}
+td .nm b{display:block;font-weight:600;color:var(--ink-strong)}td .nm small{color:var(--ink2);font-size:12px}
+.ax{display:inline-flex;align-items:center;gap:5px;font-size:12.5px}
+.ax::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
+.ax.ok{color:var(--ok)}.ax.warn{color:var(--warn)}.ax.bad{color:var(--bad)}.ax.muted{color:var(--ink3)}
+
+/* Ghi chú: ghi chú của Staff, ghi chú kỹ thuật, trích thuyết minh */
+.notes{display:grid;gap:8px;margin-top:12px}
+.note{border:1px solid var(--line2);border-left:3px solid var(--line);border-radius:10px;padding:8px 11px;background:#fff}
+.note .lb{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--ink2)}
+.note .lb a{margin-left:auto;font-weight:600;color:var(--primary);cursor:pointer}
+.note p{font-size:13px;color:var(--ink);margin-top:2px}
+.note.empty p{color:var(--ink3);font-style:italic}
+.note.staff{border-left-color:#94a3b8}.note.tech{border-left-color:#7c9cc9}.note.tech.bad{border-left-color:#e05a4f;background:var(--bad-bg)}.note.nar{border-left-color:#d6b25e}
+.note.nar p{font-style:italic;color:#475569}
+.ex{display:block;font-size:12px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* F: thẻ ghi chú cạnh điểm trên bản đồ */
+.mini{display:grid;gap:6px;margin-top:10px}
+.mini li{display:grid;grid-template-columns:78px minmax(0,1fr);gap:8px;font-size:12.5px}
+.mini span{color:var(--ink2);font-weight:600;font-size:12px}
+.mini p{color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mini p.em{color:var(--ink3);font-style:italic}.mini p.it{font-style:italic;color:#475569}
+.fpop{position:absolute;width:350px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;box-shadow:0 16px 36px -14px rgba(15,23,42,.4);z-index:3}
+.fpop .arrow{position:absolute;width:14px;height:14px;background:#fff;transform:rotate(45deg)}
+.fpop .arrow.l{left:-8px;border-left:1px solid var(--line);border-bottom:1px solid var(--line)}
+.fpop .arrow.r{right:-8px;border-right:1px solid var(--line);border-top:1px solid var(--line)}
+.quick{position:absolute;left:10px;top:10px;display:grid;gap:4px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;font-size:12.5px;width:210px;box-shadow:0 4px 12px -6px rgba(15,23,42,.2)}
+.quick b{font-size:12px;color:var(--ink2);font-weight:600;margin-bottom:2px}
+.quick button{display:flex;align-items:center;gap:7px;text-align:left;padding:4px 6px;border-radius:7px;color:var(--ink-strong);font-weight:500}
+.quick button:hover{background:var(--sunk)}
+.quick .d{width:8px;height:8px;border-radius:50%}
+.quick .ret{color:var(--ink2);font-size:12px;border-top:1px solid var(--line2);border-radius:0;padding-top:7px;margin-top:2px}
+/* E: lưới thẻ */
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-content:start}
+.pc{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-radius:14px;background:#fff;text-align:left;cursor:pointer;min-height:188px}
+.pc.sel{border-color:var(--sel);box-shadow:0 0 0 1px var(--sel)}
+.pc .nt{font-size:12.5px;color:var(--ink);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;background:var(--sunk);border-radius:8px;padding:6px 8px;flex:1}
+.pc .nt.empty{color:var(--ink3);font-style:italic}
+.pc .ft{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:12px;min-height:32px}
+.pc .ft .ax{white-space:nowrap}
+.pc .ft .btn{margin-left:auto}
+</style>
+</head>
+<body>
+<div class="picker">
+  <b>Quản lý POI · chọn bố cục:</b>
+  <button data-opt="A">A · Danh sách + bảng chi tiết</button>
+  <button data-opt="B">B · Bản đồ lớn</button>
+  <button data-opt="C">C · Tiến độ + bảng</button>
+  <button data-opt="D">D · Danh sách + trang ghi chú</button>
+  <button data-opt="E">E · Lưới thẻ có ghi chú</button>
+  <button data-opt="F">F · Bản đồ, bấm điểm xem ghi chú</button>
+</div>
+<div class="about" id="about"></div>
+<div class="stage"><div class="frame" id="frame"></div></div>
+
+<script>
+/* Dữ liệu mẫu: 5 điểm T1–T5 như ảnh chụp, thêm 3 điểm ở trạng thái khác để thấy mỗi bố cục xử lý "việc cần làm" thế nào. */
+const P = [
+  { id:1, name:'T5', purpose:'quan sát', x:250, y:318, ver:'PASS', nar:'APPROVED', cam:'PAN 90° trái, TILT 0°', verAt:'12/11', narV:2, desc:'Robot quay camera sang trái để thấy toàn cảnh sân trường. Không dừng lâu vì sát lối đi.', tech:"Đạt · robot AMR-01 · 'Tới đúng điểm, camera thấy rõ sân.' (kỹ thuật viên Minh)", narText:'Đây là sân trung tâm, nơi tổ chức các hoạt động ngoại khoá lớn của trường…' },
+  { id:2, name:'T4', purpose:'quan sát', x:420, y:232, ver:'PASS', nar:'APPROVED', cam:'Phía trước', verAt:'12/11', narV:1, desc:'Góc nhìn ra dãy phòng học tầng trệt.', tech:"Đạt · robot AMR-01 · 'Định vị ổn, dừng đúng hướng.'", narText:'Bên phải các em là dãy phòng học lý thuyết, mỗi phòng có…' },
+  { id:3, name:'T3', purpose:'quan sát', x:300, y:228, ver:'PASS', nar:'APPROVED', cam:'Phía trước', verAt:'12/11', narV:1, desc:null, tech:'Đạt · robot AMR-01', narText:'Khu vực này nối hai toà nhà chính…' },
+  { id:4, name:'T2', purpose:'quan sát vị trí', x:370, y:200, ver:'PASS', nar:'APPROVED', cam:'Bên phải', verAt:'11/11', narV:1, desc:'Đặt hơi lệch phải để tránh cột.', tech:"Đạt · robot AMR-02 · 'Đã xác nhận camera quay phải.'", narText:'Đây là bảng tin của khoa, nơi đăng lịch thi và…' },
+  { id:5, name:'T1', purpose:'quan sát', x:330, y:170, ver:'PASS', nar:'APPROVED', cam:'Phía trước', verAt:'11/11', narV:3, desc:'Điểm đầu của hầu hết các tuyến.', tech:'Đạt · robot AMR-01', narText:'Chào mừng các em đến với trường. Robot sẽ dẫn các em…' },
+  { id:6, name:'Sảnh đón khách', purpose:'giới thiệu trường', x:270, y:250, ver:'PASS', nar:'DRAFT', cam:'Phía trước', verAt:'13/11', desc:'Điểm đón đoàn chính; nhờ thuyết minh nhắc học sinh bật tiếng.', tech:'Đạt · robot AMR-01', narText:'(Bản nháp) Chào mừng các em đến sảnh chính của trường…' },
+  { id:7, name:'Phòng thực hành', purpose:'xem thiết bị', x:395, y:268, ver:'WAIT', nar:'NONE', cam:'Bên trái', desc:'Chỉ vào được giờ hành chính; cửa phòng phải mở sẵn.', tech:'Đang chờ kỹ thuật viên chạy thử.', narText:null },
+  { id:8, name:'Thư viện', purpose:'khu đọc sách', x:232, y:350, ver:'FAIL', nar:'APPROVED', cam:'Phía trước', reason:'Robot dừng trước bậc cửa, không tới được điểm.', desc:'Lối vào có bậc thấp ở cửa.', tech:'Không đạt · robot AMR-01 · Robot dừng trước bậc cửa, không tới được điểm.', narText:'Thư viện mở cửa từ 7 giờ sáng, có hơn 20.000 đầu sách…' },
+  { id:9, name:'Cổng cũ', purpose:'đón khách', x:285, y:300, retired:true },
+  { id:10, name:'Điểm thử 1', purpose:'thử', x:350, y:240, retired:true },
+  { id:11, name:'Điểm thử 2', purpose:'thử', x:405, y:250, retired:true },
+  { id:12, name:'Hành lang B', purpose:'di chuyển', x:240, y:232, retired:true },
+  { id:13, name:'Sân sau', purpose:'ngoài trời', x:262, y:335, retired:true },
+]
+/* Một trạng thái gộp cho mỗi điểm: thay cho 3 dòng "Kiểm chứng / Thuyết minh / Dùng được cho tuyến". */
+function state(p){
+  if (p.retired) return { key:'retired', label:'Ngưng dùng', tone:'t-muted', next:'Đã ngưng dùng. Tuyến và Tour đã lưu vẫn giữ điểm này; tuyến mới không chọn được.', cls:'ret', act:'Dùng lại' }
+  if (p.ver==='FAIL') return { key:'todo', label:'Vị trí không đạt', tone:'t-bad', next:'Lý do: '+p.reason, cls:'bad', act:'Sửa vị trí' }
+  if (p.ver==='DRAFT') return { key:'todo', label:'Chưa gửi kiểm chứng', tone:'t-warn', next:'Gửi để kỹ thuật viên chạy thử vị trí trên robot.', cls:'todo', act:'Gửi kiểm chứng' }
+  if (p.ver==='WAIT') return { key:'wait', label:'Chờ kỹ thuật', tone:'t-info', next:'Đang chờ kỹ thuật viên chạy thử trên robot. Trong lúc chờ có thể viết thuyết minh.', cls:'ok', act:p.nar==='NONE'?'Viết thuyết minh':null }
+  if (p.nar==='NONE') return { key:'todo', label:'Cần thuyết minh', tone:'t-warn', next:'Vị trí đã đạt. Viết thuyết minh để dùng cho tuyến.', cls:'todo', act:'Viết thuyết minh' }
+  if (p.nar==='DRAFT') return { key:'todo', label:'Chờ duyệt thuyết minh', tone:'t-warn', next:'Một Staff khác cần duyệt thuyết minh.', cls:'todo', act:'Mở thuyết minh' }
+  return { key:'ready', label:'Sẵn sàng cho tuyến', tone:'t-ok', next:'Dùng được khi tạo tuyến.', cls:'ok', act:null }
+}
+const VER = { PASS:['ok','Đạt'], WAIT:['warn','Chờ kỹ thuật'], FAIL:['bad','Không đạt'], DRAFT:['warn','Chưa gửi'] }
+const NAR = { APPROVED:['ok','Đã duyệt'], DRAFT:['warn','Chờ duyệt'], NONE:['muted','Chưa có'] }
+
+let opt = 'A', sel = 1, filter = 'active', showRetired = false, cStep = 'all'
+const ic = {
+  plus:'<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  play:'<svg class="i" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7"/></svg>',
+  search:'<svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  chev:'<svg class="i i-sm" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
+  right:'<svg class="i i-sm" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>',
+  more:'<svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>',
+  file:'<svg class="i i-sm" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg>',
+  pin:'<svg class="i" viewBox="0 0 24 24"><path d="M12 21s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>',
+  list:'<svg class="i i-sm" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
+  map:'<svg class="i i-sm" viewBox="0 0 24 24"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg>',
+}
+const no = p => P.indexOf(p)+1
+const byId = id => P.find(p => p.id===id)
+
+function side(){
+  const a = (t, on) => `<a class="${on?'on':''}">${ic.pin.replace('class="i"','class="i i-sm"')}${t}</a>`
+  return `<nav class="side"><div class="brand"><span class="logo">${ic.pin}</span><span><b>CampusTour</b><small>DT-AMR · Vận hành</small></span></div>
+    ${a('Điều hành trực tiếp')}${a('Digital Twin')}${a('Robot & thiết bị')}
+    <div class="grp">TOUR & ĐĂNG KÝ</div>${a('Lịch Tour')}${a('Đăng ký đoàn')}
+    <div class="grp">NỘI DUNG THAM QUAN</div>${a('Quản lý POI',true)}${a('Danh mục tuyến')}
+    <div class="grp">LỊCH SỬ</div>${a('Lịch sử Tour')}${a('Phân tích tương tác')}</nav>`
+}
+function topBar(){ return `<div class="top">Nội dung tham quan <span>/</span> <b>Quản lý POI</b><span class="sp"></span><span class="live">Cập nhật trực tiếp: đã kết nối</span><span>staffThanh</span></div>` }
+function head(){
+  return `<div class="head"><div class="t"><div class="eyebrow">Nội dung tham quan</div><h1>Quản lý POI</h1>
+    <p>Điểm <b style="color:var(--ok)">Sẵn sàng cho tuyến</b> là điểm đã chạy thử đạt và có thuyết minh đã duyệt.</p></div>
+    <button class="btn">${ic.play}Chạy thử thuyết minh</button><button class="btn pri">${ic.plus}Tạo điểm tham quan</button></div>`
+}
+const counts = () => {
+  const s = P.map(state)
+  return { todo:s.filter(x=>x.key==='todo').length, wait:s.filter(x=>x.key==='wait').length, ready:s.filter(x=>x.key==='ready').length, retired:s.filter(x=>x.key==='retired').length }
+}
+function mapSelect(){ return `<div class="field" style="min-width:250px"><b style="font-weight:600">Betea · betea-v1</b><span class="tagline">đang chạy trên robot</span><span style="margin-left:auto">${ic.chev}</span></div>` }
+function search(){ return `<div class="field search">${ic.search}Tìm tên hoặc mục đích…</div>` }
+
+function campus(){
+  return `<path d="M150 150 L240 128 L262 135 L470 120 L500 210 L455 235 L420 300 L330 312 L330 372 L300 400 L250 392 L215 350 L175 330 L160 300 L185 270 L175 230 Z" fill="#fff" stroke="#1f2937" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M200 140 L205 210 M230 135 L232 200" stroke="#1f2937" stroke-width="1.6"/>
+    ${[[200,150],[220,170],[205,190],[262,236],[280,320],[230,372],[265,382],[290,365],[185,300],[240,300]].map(([x,y])=>`<rect x="${x}" y="${y}" width="10" height="8" fill="#1f2937"/>`).join('')}`
+}
+function mapSvg(w, h, { labels = true } = {}){
+  const list = P.filter(p => showRetired || (opt==='C' && cStep==='retired') || !p.retired)
+  const pins = [...list].sort((a,b)=>(a.id===sel)-(b.id===sel)).map(p => {
+    const s = state(p), on = p.id===sel
+    const fill = on ? 'var(--sel)' : s.key==='retired' ? '#cbd2db' : p.ver==='FAIL' ? '#e05a4f' : s.key==='ready' ? '#7c8ba1' : '#d69e2e'
+    const r = on ? 13 : 10
+    return `<g style="cursor:pointer" onclick="pick(${p.id})" opacity="${s.key==='retired'&&!on?.7:1}">
+      ${on?`<circle cx="${p.x}" cy="${p.y}" r="${r+6}" fill="none" stroke="var(--sel)" stroke-opacity=".3" stroke-width="5"/>`:''}
+      <circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${fill}" stroke="#fff" stroke-width="2.5"/>
+      <text x="${p.x}" y="${p.y+4}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">${no(p)}</text>
+      ${on&&labels?`<g><rect x="${p.x+r+6}" y="${p.y-12}" width="${p.name.length*7.4+34}" height="24" rx="6" fill="#fff" stroke="#e2e8f0"/><text x="${p.x+r+15}" y="${p.y+4}" font-size="12.5" font-weight="600" fill="#2d3748">${no(p)} · ${p.name}</text></g>`:''}
+    </g>`
+  }).join('')
+  /* Khung nhìn ôm sát khu có điểm, không còn hai dải xám hai bên. */
+  return `<div class="mapwrap" style="width:${w};height:${h}"><svg viewBox="140 110 380 300" preserveAspectRatio="xMidYMid meet">${campus()}${pins}</svg>
+    <div class="maptools"><span>+</span><span>−</span><span>⤢</span></div></div>`
+}
+function legend(){
+  return `<div class="legend"><span><i style="background:#7c8ba1"></i>Sẵn sàng</span><span><i style="background:#d69e2e"></i>Cần xử lý / chờ</span><span><i style="background:#e05a4f"></i>Không đạt</span><span><i style="background:var(--sel)"></i>Đang chọn</span>${showRetired||(opt==='C'&&cStep==='retired')?'<span><i style="background:#cbd2db"></i>Ngưng dùng</span>':''}</div>`
+}
+function row(p){
+  const s = state(p)
+  return `<button class="row ${p.id===sel?'sel':''} ${p.retired?'ret':''}" onclick="pick(${p.id})"><span class="no num">${no(p)}</span>
+    <span class="nm"><b>${p.name}</b><small>${p.purpose}</small></span><span class="pill ${s.tone}">${s.label}</span></button>`
+}
+function notesBlock(p, mode = 'full'){
+  if (p.retired) return ''
+  const n = (cls, label, text, emptyText, edit) => `<div class="note ${cls} ${text?'':'empty'}"><div class="lb">${label}${edit?`<a>${edit}</a>`:''}</div><p>${text || emptyText}</p></div>`
+  const staff = n('staff', 'Ghi chú của Staff', p.desc, 'Chưa có ghi chú. Thêm vài dòng để người tạo tuyến hiểu điểm này.', p.desc ? 'Sửa' : 'Thêm ghi chú')
+  if (mode==='short') return `<div class="notes">${staff}</div>`
+  return `<div class="notes">${staff}
+    ${n('tech'+(p.ver==='FAIL'?' bad':''), 'Ghi chú kỹ thuật (từ lần chạy thử)', p.tech, 'Chưa chạy thử trên robot.')}
+    ${n('nar', 'Thuyết minh' + (p.narV?` · bản ${p.narV}`:''), p.narText ? '“'+p.narText+'”' : '', 'Chưa có thuyết minh.', p.narText ? 'Mở' : 'Viết')}</div>`
+}
+function detail(p, { compact = false, notes = 'full' } = {}){
+  const s = state(p)
+  const facts = p.retired ? '' : `<dl class="facts">
+    <div><dt>Vị trí trên robot</dt><dd><span class="ax ${VER[p.ver][0]}">${VER[p.ver][1]}${p.verAt?` · ${p.verAt}`:''}</span></dd></div>
+    <div><dt>Thuyết minh</dt><dd><span class="ax ${NAR[p.nar][0]}">${NAR[p.nar][1]}${p.narV?` · bản ${p.narV}`:''}</span></dd></div>
+    <div><dt>Đầu camera VR</dt><dd>${p.cam}</dd></div></dl>`
+  return `<section class="detail"><div class="ttl"><span class="no num" style="background:var(--sel);color:#fff">${no(p)}</span>
+      <span style="flex:1;min-width:0"><b>${p.name}</b><span class="muted small">${p.purpose}</span></span><span class="pill ${s.tone}">${s.label}</span></div>
+    ${facts}
+    ${notes ? notesBlock(p, notes) : ''}
+    <div class="next ${s.cls}"><span class="tx">${s.next}</span>${s.act?`<button class="btn sm ${s.cls==='ret'?'':'pri'}">${s.act}</button>`:''}</div>
+    ${compact?'':`<div class="acts"><button class="btn sm">${ic.file}Mở điểm</button><span style="flex:1"></span>${p.retired?'':`<button class="btn sm ghost">Ngưng dùng</button>`}</div>`}
+  </section>`
+}
+function segFilter(){
+  const c = counts()
+  const b = (k, l, n) => `<button aria-pressed="${filter===k}" onclick="setFilter('${k}')">${l}<span class="n num">${n}</span></button>`
+  return `<div class="seg">${b('active','Đang dùng',P.length-c.retired)}${b('todo','Cần xử lý',c.todo+c.wait)}${b('ready','Sẵn sàng',c.ready)}</div>`
+}
+function filtered(){
+  return P.filter(p => {
+    const s = state(p)
+    if (s.key==='retired') return false
+    if (filter==='todo') return s.key==='todo' || s.key==='wait'
+    if (filter==='ready') return s.key==='ready'
+    return true
+  })
+}
+/* Danh sách: điểm cần xử lý lên đầu, điểm ngưng dùng gom và thu gọn ở cuối. */
+function groupedList(){
+  const rows = filtered()
+  const todo = rows.filter(p => state(p).key!=='ready'), ready = rows.filter(p => state(p).key==='ready')
+  const retired = P.filter(p => p.retired)
+  return `${todo.length?`<div class="grouphead">Cần xử lý <span class="c num">${todo.length}</span></div>${todo.map(row).join('')}`:''}
+    ${ready.length?`<div class="grouphead">Sẵn sàng cho tuyến <span class="c num">${ready.length}</span></div>${ready.map(row).join('')}`:''}
+    ${filter==='active'?`<div class="grouphead fold" onclick="toggleRetired()">${showRetired?ic.chev:ic.right}Ngưng dùng <span class="c num">${retired.length}</span><span style="margin-left:auto;font-weight:500">${showRetired?'Ẩn':'Hiện'}</span></div>${showRetired?retired.map(row).join(''):''}`:''}`
+}
+
+/* A: danh sách bên trái, bản đồ + chi tiết điểm đang chọn bên phải */
+function optA(){
+  const p = byId(sel)
+  return `${topBar()}${head()}
+  <div style="display:flex;align-items:center;gap:10px">${mapSelect()}${segFilter()}<span style="flex:1"></span>${search()}</div>
+  <div style="flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 520px;gap:14px">
+    <section class="card" style="display:flex;flex-direction:column;overflow:hidden"><div style="display:flex;align-items:center;padding:12px 14px 4px"><h2 class="h2">Danh sách điểm</h2><span style="flex:1"></span><span class="muted small">Sắp xếp: Thứ tự ban đầu</span></div>
+      <div class="rows" style="flex:1">${groupedList()}</div></section>
+    <div style="display:flex;flex-direction:column;gap:14px;min-height:0">
+      <section class="card" style="padding:12px">${mapSvg('100%','292px')}<div style="margin-top:8px">${legend()}</div></section>
+      <div class="card" style="flex:1;overflow:auto">${detail(p)}</div>
+    </div>
+  </div>`
+}
+/* B: bản đồ chiếm gần hết trang, danh sách là cột hẹp bên trái, chi tiết nổi trên bản đồ */
+function optB(){
+  const p = byId(sel)
+  return `${topBar()}
+  <div class="head"><div class="t"><div class="eyebrow">Nội dung tham quan</div><h1>Quản lý POI</h1></div>${mapSelect()}<button class="btn">${ic.play}Chạy thử thuyết minh</button><button class="btn pri">${ic.plus}Tạo điểm tham quan</button></div>
+  <section class="card" style="flex:1;min-height:0;display:grid;grid-template-columns:350px minmax(0,1fr);overflow:hidden">
+    <div style="display:flex;flex-direction:column;border-right:1px solid var(--line);min-height:0">
+      <div style="padding:12px;display:grid;gap:8px;border-bottom:1px solid var(--line2)">${search().replace('min-width:240px','')}<div style="display:flex">${segFilter().replace('class="seg"','class="seg" style="flex:1;justify-content:space-between"')}</div></div>
+      <div class="rows" style="flex:1">${groupedList()}</div>
+    </div>
+    <div style="position:relative;padding:12px;display:flex;flex-direction:column;gap:8px;min-height:0">
+      <div style="flex:1;min-height:0">${mapSvg('100%','100%',{labels:false})}</div>${legend()}
+      <div class="float" style="bottom:44px;right:26px">${detail(p, { compact:false, notes:'short' })}</div>
+    </div>
+  </section>`
+}
+/* C: các bước chuẩn bị một điểm thành bộ lọc, bảng đủ cột, bản đồ chỉ là một chế độ xem */
+function optC(){
+  const c = counts()
+  const cnt = k => P.filter(p => { const s = state(p); return k==='draft' ? p.ver==='DRAFT' : k==='wait' ? s.key==='wait' : k==='fail' ? p.ver==='FAIL' : k==='nar' ? !p.retired && p.ver==='PASS' && p.nar!=='APPROVED' : k==='ready' ? s.key==='ready' : false }).length
+  const step = (k, n, l, hint, arrow=true) => `<button class="step ${arrow?'arrow':''}" aria-pressed="${cStep===k}" onclick="setStep('${k}')"><b class="num">${n}</b><span>${l}</span><small>${hint}</small></button>`
+  const rows = P.filter(p => {
+    const s = state(p)
+    if (cStep==='all') return !p.retired
+    if (cStep==='retired') return p.retired
+    if (cStep==='draft') return p.ver==='DRAFT'
+    if (cStep==='wait') return s.key==='wait' || p.ver==='FAIL'
+    if (cStep==='nar') return !p.retired && p.ver==='PASS' && p.nar!=='APPROVED'
+    return s.key==='ready'
+  })
+  const tr = p => { const s = state(p); return `<tr class="${p.id===sel?'sel':''}" onclick="pick(${p.id})">
+      <td style="width:46px"><span class="no num">${no(p)}</span></td>
+      <td><span class="nm"><b>${p.name}</b><small>${p.purpose}</small></span></td>
+      <td>${p.retired?'<span class="ax muted">-</span>':`<span class="ax ${VER[p.ver][0]}">${VER[p.ver][1]}</span>`}</td>
+      <td>${p.retired?'<span class="ax muted">-</span>':`<span class="ax ${NAR[p.nar][0]}">${NAR[p.nar][1]}</span>`}</td>
+      <td><span class="pill ${s.tone}">${s.label}</span></td>
+      <td style="text-align:right;white-space:nowrap">${s.act?`<button class="btn sm ${s.key==='retired'?'':'pri'}">${s.act}</button>`:''} <button class="btn sm icon ghost" title="Thêm">${ic.more}</button></td></tr>` }
+  return `${topBar()}${head()}
+  <div class="steps">
+    ${step('draft', cnt('draft'), '1. Chưa gửi kiểm chứng', 'Staff gửi vị trí')}
+    ${step('wait', cnt('wait')+cnt('fail'), '2. Chạy thử trên robot', `${cnt('fail')} không đạt, cần sửa`)}
+    ${step('nar', cnt('nar'), '3. Thuyết minh', 'Viết và duyệt')}
+    ${step('ready', c.ready, '4. Sẵn sàng cho tuyến', 'Chọn được khi tạo tuyến', false)}
+    <button class="step" aria-pressed="${cStep==='retired'}" onclick="setStep('retired')" style="background:var(--sunk)"><b class="num" style="color:var(--ink2)">${c.retired}</b><span>Ngưng dùng</span><small>Không hiện trong danh sách chính</small></button>
+  </div>
+  <div style="display:flex;align-items:center;gap:10px">${mapSelect()}${search()}<span style="flex:1"></span>
+    ${cStep!=='all'?`<button class="btn sm ghost" onclick="setStep('all')">Bỏ lọc bước</button>`:''}
+    <div class="seg"><button aria-pressed="true">${ic.list}Bảng</button><button aria-pressed="false">${ic.map}Bản đồ</button></div></div>
+  <div style="flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:14px">
+    <section class="card" style="overflow:auto"><table><thead><tr><th>#</th><th>Điểm</th><th>Vị trí trên robot</th><th>Thuyết minh</th><th>Trạng thái</th><th style="text-align:right">Việc tiếp theo</th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></section>
+    <section class="card" style="padding:12px;align-self:start"><div class="h2" style="margin-bottom:8px">Vị trí điểm đang chọn</div>${mapSvg('100%','240px',{labels:false})}<p class="muted small" style="margin-top:8px">${byId(sel).name}: ${state(byId(sel)).next}</p></section>
+  </div>`
+}
+
+/* D: danh sách (mỗi dòng có trích ghi chú) bên trái, trang chi tiết đầy đủ bên phải với ghi chú là phần chính */
+function optD(){
+  const p = byId(sel), s = state(p)
+  const rowD = q => { const t = state(q); return `<button class="row ${q.id===sel?'sel':''} ${q.retired?'ret':''}" onclick="pick(${q.id})"><span class="no num">${no(q)}</span>
+    <span class="nm"><b>${q.name}</b><span class="ex">${q.desc || q.purpose}</span></span><span class="pill ${t.tone}">${t.label}</span></button>` }
+  const rows = filtered()
+  const todo = rows.filter(q => state(q).key!=='ready'), ready = rows.filter(q => state(q).key==='ready'), retired = P.filter(q => q.retired)
+  const list = `${todo.length?`<div class="grouphead">Cần xử lý <span class="c num">${todo.length}</span></div>${todo.map(rowD).join('')}`:''}
+    ${ready.length?`<div class="grouphead">Sẵn sàng cho tuyến <span class="c num">${ready.length}</span></div>${ready.map(rowD).join('')}`:''}
+    ${filter==='active'?`<div class="grouphead fold" onclick="toggleRetired()">${showRetired?ic.chev:ic.right}Ngưng dùng <span class="c num">${retired.length}</span><span style="margin-left:auto;font-weight:500">${showRetired?'Ẩn':'Hiện'}</span></div>${showRetired?retired.map(rowD).join(''):''}`:''}`
+  return `${topBar()}${head()}
+  <div style="display:flex;align-items:center;gap:10px">${mapSelect()}${segFilter()}<span style="flex:1"></span>${search()}</div>
+  <div style="flex:1;min-height:0;display:grid;grid-template-columns:420px minmax(0,1fr);gap:14px">
+    <section class="card" style="display:flex;flex-direction:column;overflow:hidden"><div class="rows" style="flex:1">${list}</div></section>
+    <section class="card" style="overflow:auto;padding:18px 20px">
+      <div style="display:flex;align-items:flex-start;gap:10px"><span class="no num" style="background:var(--sel);color:#fff;width:32px;height:32px;font-size:14px">${no(p)}</span>
+        <div style="flex:1;min-width:0"><div style="font-size:19px;font-weight:700;color:var(--ink-strong)">${p.name}</div><div class="muted small">${p.purpose}</div></div>
+        <span class="pill ${s.tone}">${s.label}</span><button class="btn sm">${ic.file}Mở điểm</button>${p.retired?'':'<button class="btn sm icon ghost" title="Thêm">'+ic.more+'</button>'}</div>
+      <div class="next ${s.cls}" style="margin-top:14px"><span class="tx">${s.next}</span>${s.act?`<button class="btn sm ${s.cls==='ret'?'':'pri'}">${s.act}</button>`:''}</div>
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:18px">
+        <div>${p.retired?'<p class="muted" style="margin-top:14px">Điểm đã ngưng dùng nên không còn việc cần làm.</p>':notesBlock(p)}</div>
+        <div style="margin-top:12px">${mapSvg('100%','210px',{labels:false})}
+          ${p.retired?'':`<dl class="facts" style="grid-template-columns:1fr">
+            <div><dt>Vị trí trên robot</dt><dd><span class="ax ${VER[p.ver][0]}">${VER[p.ver][1]}${p.verAt?` · ${p.verAt}`:''}</span></dd></div>
+            <div><dt>Đầu camera VR</dt><dd>${p.cam}</dd></div></dl>`}</div>
+      </div>
+    </section>
+  </div>`
+}
+/* E: mỗi điểm là một thẻ có ghi chú ngắn và nút việc tiếp theo; bản đồ là chế độ xem thứ hai */
+function optE(){
+  const card = p => { const s = state(p); return `<div class="pc ${p.id===sel?'sel':''}" onclick="pick(${p.id})">
+      <div style="display:flex;align-items:center;gap:8px"><span class="no num">${no(p)}</span><span style="flex:1;min-width:0"><b style="display:block;font-size:14px;color:var(--ink-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${p.name}</b><span class="muted small">${p.purpose}</span></span></div>
+      <span class="pill ${s.tone}" style="align-self:flex-start">${s.label}</span>
+      <div class="nt ${p.desc?'':'empty'}">${p.desc || 'Chưa có ghi chú'}</div>
+      <div class="ft"><span class="ax ${VER[p.ver][0]}" title="Vị trí trên robot">Vị trí</span><span class="ax ${NAR[p.nar][0]}" title="Thuyết minh">Thuyết minh</span>${s.act?`<button class="btn sm pri">${s.act}</button>`:''}</div></div>` }
+  const rows = filtered()
+  const todo = rows.filter(q => state(q).key!=='ready'), ready = rows.filter(q => state(q).key==='ready')
+  const lbl = (t, n) => `<div class="grouphead" style="padding:4px 2px;background:none;position:static">${t} <span class="c num">${n}</span></div>`
+  return `${topBar()}${head()}
+  <div style="display:flex;align-items:center;gap:10px">${mapSelect()}${segFilter()}<span style="flex:1"></span>${search()}
+    <div class="seg"><button aria-pressed="true">${ic.list}Thẻ</button><button aria-pressed="false">${ic.map}Bản đồ</button></div></div>
+  <div style="flex:1;min-height:0;overflow:auto;display:grid;gap:8px;align-content:start;padding-right:4px">
+    ${todo.length?lbl('Cần xử lý', todo.length)+`<div class="grid">${todo.map(card).join('')}</div>`:''}
+    ${ready.length?lbl('Sẵn sàng cho tuyến', ready.length)+`<div class="grid">${ready.map(card).join('')}</div>`:''}
+    ${filter==='active'?`<div class="grouphead fold" style="background:none;position:static;padding:10px 2px">${ic.right}Ngưng dùng <span class="c num">${P.filter(q=>q.retired).length}</span><span style="margin-left:auto;font-weight:500">Hiện</span></div>`:''}
+  </div>`
+}
+
+/* F: bản đồ là cả trang; mọi điểm có nhãn tên, bấm vào điểm hiện thẻ ghi chú cạnh điểm đó */
+let popOpen = true
+function optF(){
+  const p = byId(sel), s = state(p)
+  const match = q => { const t = state(q); return filter==='todo' ? (t.key==='todo'||t.key==='wait') : filter==='ready' ? t.key==='ready' : true }
+  const list = P.filter(q => !q.retired || showRetired)
+  const pins = [...list].sort((a,b)=>(a.id===sel)-(b.id===sel)).map(q => {
+    const t = state(q), on = q.id===sel && popOpen, dim = !match(q) || q.retired
+    const fill = on ? 'var(--sel)' : q.retired ? '#cbd2db' : q.ver==='FAIL' ? '#e05a4f' : t.key==='ready' ? '#7c8ba1' : '#d69e2e'
+    const r = on ? 7.5 : 6.5, lw = q.name.length*3.6+8
+    return `<g style="cursor:pointer" onclick="openPop(${q.id})" opacity="${dim&&!on?.35:1}"><title>${q.name} · ${t.label}</title>
+      ${on?`<circle cx="${q.x}" cy="${q.y}" r="${r+3.5}" fill="none" stroke="var(--sel)" stroke-opacity=".3" stroke-width="3"/>`:''}
+      <circle cx="${q.x}" cy="${q.y}" r="${r}" fill="${fill}" stroke="#fff" stroke-width="1.5"/>
+      <text x="${q.x}" y="${q.y+2.4}" text-anchor="middle" font-size="6.5" font-weight="700" fill="#fff">${no(q)}</text>
+      <rect x="${q.x-lw/2}" y="${q.y+r+2}" width="${lw}" height="9" rx="3" fill="#fff" fill-opacity=".92" stroke="#e2e8f0" stroke-width=".4"/>
+      <text x="${q.x}" y="${q.y+r+8.6}" text-anchor="middle" font-size="5.6" font-weight="600" fill="#334155">${q.name}</text></g>`
+  }).join('')
+  const todo = P.filter(q => ['todo','wait'].includes(state(q).key))
+  const pop = !popOpen ? '' : `<div id="fpop" class="fpop"><span class="arrow"></span>
+      <div style="display:flex;align-items:center;gap:8px"><span class="no num" style="background:var(--sel);color:#fff;width:24px;height:24px">${no(p)}</span>
+        <span style="flex:1;min-width:0"><b style="display:block;font-size:15px;color:var(--ink-strong);line-height:1.3">${p.name}</b><span class="muted small">${p.purpose}</span></span>
+        <button class="btn sm icon ghost" title="Đóng" onclick="event.stopPropagation();popOpen=false;render()">✕</button></div>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:8px"><span class="pill ${s.tone}">${s.label}</span>
+        ${p.retired?'':`<span class="ax ${VER[p.ver][0]}">Vị trí: ${VER[p.ver][1]}</span><span class="ax ${NAR[p.nar][0]}">Thuyết minh: ${NAR[p.nar][1]}</span>`}</div>
+      <div class="next ${s.cls}" style="margin-top:10px;padding:8px 10px"><span class="tx">${s.next}</span>${s.act?`<button class="btn sm ${s.cls==='ret'?'':'pri'}">${s.act}</button>`:''}</div>
+      ${p.retired?'':`<ul class="mini">
+        <li><span>Ghi chú</span><p class="${p.desc?'':'em'}">${p.desc || 'Chưa có ghi chú'}</p></li>
+        ${p.ver==='FAIL'?'':`<li><span>Kỹ thuật</span><p class="${p.tech?'':'em'}">${p.tech || 'Chưa chạy thử'}</p></li>`}
+        <li><span>Thuyết minh</span><p class="${p.narText?'it':'em'}">${p.narText ? '“'+p.narText+'”' : 'Chưa có'}</p></li>
+        <li><span>Camera</span><p>${p.cam}</p></li></ul>`}
+      <div class="acts" style="margin-top:10px"><button class="btn sm">${ic.file}Mở điểm</button><span style="flex:1"></span>${p.retired?'':'<button class="btn sm ghost">Ngưng dùng</button>'}</div></div>`
+  return `${topBar()}
+  <div class="head"><div class="t"><div class="eyebrow">Nội dung tham quan</div><h1>Quản lý POI</h1></div><button class="btn">${ic.play}Chạy thử thuyết minh</button><button class="btn pri">${ic.plus}Tạo điểm tham quan</button></div>
+  <div style="display:flex;align-items:center;gap:10px">${mapSelect()}${segFilter()}<span style="flex:1"></span>${search()}</div>
+  <section class="card" style="flex:1;min-height:0;padding:10px;display:flex;flex-direction:column;gap:8px">
+    <div id="fmap" style="position:relative;flex:1;min-height:0;background:#fafbfc;border-radius:12px;overflow:hidden">
+      <svg id="fsvg" viewBox="140 110 380 300" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%">${campus()}${pins}</svg>
+      <div class="maptools"><span>+</span><span>−</span><span>⤢</span></div>
+      <div class="quick"><b>Cần xử lý <span class="num">${todo.length}</span></b>${todo.map(q => `<button onclick="openPop(${q.id})"><span class="d" style="background:${q.ver==='FAIL'?'#e05a4f':'#d69e2e'}"></span>${no(q)} · ${q.name}</button>`).join('')}
+        <button class="ret" onclick="toggleRetired()">${showRetired?'Ẩn':'Hiện'} ${P.filter(q=>q.retired).length} điểm ngưng dùng</button></div>
+      ${pop}
+    </div>
+    <div style="display:flex;align-items:center;gap:14px">${legend()}<span style="flex:1"></span><span class="muted small">Bấm vào một điểm để xem ghi chú và việc cần làm</span></div>
+  </section>`
+}
+/* Đặt thẻ cạnh điểm đang chọn: bên phải nếu đủ chỗ, không thì bên trái; luôn nằm trong khung bản đồ. */
+function placePop(){
+  const pop = document.getElementById('fpop'), svg = document.getElementById('fsvg'), box = document.getElementById('fmap')
+  if (!pop || !svg) return
+  const p = byId(sel), pt = svg.createSVGPoint(); pt.x = p.x; pt.y = p.y
+  const sp = pt.matrixTransform(svg.getScreenCTM()), b = box.getBoundingClientRect()
+  const x = sp.x - b.left, y = sp.y - b.top, w = pop.offsetWidth, h = pop.offsetHeight, gap = 22
+  const right = x + gap + w <= b.width - 8
+  const left = right ? x + gap : x - gap - w
+  const top = Math.max(8, Math.min(y - 60, b.height - h - 8))
+  pop.style.left = left + 'px'; pop.style.top = top + 'px'
+  const a = pop.querySelector('.arrow'); a.className = 'arrow ' + (right ? 'l' : 'r'); a.style.top = Math.max(14, Math.min(y - top - 7, h - 28)) + 'px'
+}
+function openPop(id){ popOpen = true; pick(id) }
+
+const OPTS = {
+  A: { title:'A · Danh sách gọn bên trái, bản đồ + thẻ chi tiết bên phải', render:optA,
+    idea:'Giữ cách làm việc hiện tại (chọn trên danh sách hoặc bản đồ) nhưng tách chi tiết ra một thẻ cố định, nên danh sách không bị đẩy xuống khi chọn điểm.',
+    pros:['Mỗi điểm 1 dòng, 1 nhãn trạng thái gộp','Điểm cần xử lý luôn nằm trên cùng','Đổi ít nhất so với màn hiện tại'], cons:['Bản đồ nhỏ hơn hiện tại','Màn hẹp phải xếp chồng hai cột'] },
+  B: { title:'B · Bản đồ lớn, danh sách là cột hẹp, chi tiết nổi trên bản đồ', render:optB,
+    idea:'Hợp khi Staff làm việc theo vị trí: bản đồ chiếm gần hết trang, chi tiết điểm đang chọn nổi ở góc bản đồ.',
+    pros:['Bản đồ to, ít khoảng trống','Toàn bộ bộ lọc nằm trong cột danh sách','Một khung duy nhất, nhìn gọn'], cons:['Thẻ nổi có thể che điểm ở góc dưới','Tên dài bị cắt trong cột hẹp'] },
+  C: { title:'C · Các bước chuẩn bị điểm + bảng, bản đồ là chế độ xem phụ', render:optC,
+    idea:'Nhìn trang như hàng việc: 4 bước một điểm phải đi qua (gửi kiểm chứng, chạy thử, thuyết minh, sẵn sàng). Bấm một bước để lọc bảng; mỗi dòng có sẵn nút việc tiếp theo.',
+    pros:['Biết ngay còn bao nhiêu điểm kẹt ở bước nào','Thao tác ngay trên dòng, không cần mở chi tiết','Hai trục Vị trí / Thuyết minh thành hai cột rõ ràng'], cons:['Thay đổi nhiều nhất','Bản đồ không còn là phần chính','Ghi chú chỉ đọc được khi mở điểm'] },
+  D: { title:'D · Danh sách bên trái, trang chi tiết có ghi chú bên phải', render:optD,
+    idea:'Kiểu hộp thư: bấm một điểm ở cột trái, bên phải hiện toàn bộ thông tin của điểm. Ghi chú là phần chính: ghi chú của Staff, ghi chú kỹ thuật từ lần chạy thử và đoạn đầu thuyết minh. Mỗi dòng trong danh sách có sẵn một dòng trích ghi chú.',
+    pros:['Đọc và sửa ghi chú ngay, không cần mở trang khác','Thấy cùng lúc lý do không đạt và việc cần làm','Danh sách vẫn gọn, mỗi điểm 1 dòng'], cons:['Bản đồ chỉ còn khung nhỏ trong chi tiết','Muốn so hai điểm phải bấm qua lại'] },
+  E: { title:'E · Lưới thẻ, mỗi thẻ có ghi chú ngắn', render:optE,
+    idea:'Mỗi điểm là một thẻ: tên, trạng thái, 3 dòng ghi chú, hai chấm Vị trí / Thuyết minh và nút việc tiếp theo. Bản đồ chuyển sang nút "Bản đồ" trên thanh công cụ.',
+    pros:['Lướt qua là đọc được ghi chú của nhiều điểm','Nút việc tiếp theo nằm ngay trên thẻ','Hợp khi số điểm tăng lên'], cons:['Không thấy vị trí nếu không chuyển sang Bản đồ','Tốn chỗ hơn danh sách'] },
+  F: { title:'F · Bản đồ là cả trang, bấm vào điểm hiện thẻ ghi chú', render:optF,
+    idea:'Bỏ hẳn danh sách. Mọi điểm trên bản đồ có số và tên; bấm vào một điểm thì hiện thẻ ngay cạnh điểm đó: trạng thái, việc cần làm, ghi chú của Staff, ghi chú kỹ thuật, trích thuyết minh. Góc trái có ô "Cần xử lý" để nhảy nhanh tới điểm đang kẹt.',
+    pros:['Thấy ngay điểm nằm ở đâu trong trường','Thông tin hiện đúng chỗ, không phải nhìn qua lại','Ít thành phần nhất trên trang'], cons:['Điểm gần nhau thì nhãn chồng lên nhau','Thẻ ghi chú che một phần bản đồ','Tìm theo tên phải dùng ô tìm kiếm, vì không có danh sách'] },
+}
+function render(){
+  const o = OPTS[opt]
+  document.querySelectorAll('.picker button').forEach(b => b.setAttribute('aria-pressed', b.dataset.opt===opt))
+  document.getElementById('about').innerHTML = `<h2>${o.title}</h2><p>${o.idea}</p><div class="cols">
+    <div><b>Chung cho tất cả</b><ul><li>Gộp "Kiểm chứng / Thuyết minh / Dùng được cho tuyến" thành 1 nhãn trạng thái</li><li>Điểm ngưng dùng được gom riêng, mặc định ẩn</li><li>Bản đồ ôm sát khu có điểm; "chỉ bản đồ đang chạy trên robot" thành nhãn trong ô chọn bản đồ</li><li>Phần ghi chú: ghi chú của Staff (trường Mô tả của POI), ghi chú kỹ thuật, trích thuyết minh</li></ul></div>
+    <div><b>Ưu điểm</b><ul>${o.pros.map(x=>`<li>${x}</li>`).join('')}</ul></div>
+    <div><b>Đánh đổi</b><ul>${o.cons.map(x=>`<li>${x}</li>`).join('')}</ul></div></div>`
+  document.getElementById('frame').innerHTML = side() + `<main class="main">${o.render()}</main>`
+  if (opt==='F') placePop()
+}
+function pick(id){ sel = id; if (byId(id).retired) showRetired = true; render() }
+function setFilter(k){ filter = k; const r = filtered(); if (!r.some(p => p.id===sel) && r[0]) sel = r[0].id; render() }
+function toggleRetired(){ showRetired = !showRetired; render() }
+function setStep(k){ cStep = cStep===k ? 'all' : k; render() }
+document.querySelectorAll('.picker button').forEach(b => b.onclick = () => { opt = b.dataset.opt; render() })
+opt = new URLSearchParams(location.search).get('opt') || 'A'
+render()
+</script>
+</body>
+</html>

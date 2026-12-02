@@ -1,0 +1,61 @@
+import { expect, test } from '@playwright/test'
+import type { EngagementOverview, TourEngagement } from '../src/features/staff/engagement/engagement-api'
+import { mockApi, ok } from './support/mock-api'
+
+const audience = [
+  { rowType: 'INDIVIDUAL', acceptedRows: 80, joinedRows: 64, votedRows: 42, questions: 96 },
+  { rowType: 'SHARED_VIEWING', acceptedRows: 4, joinedRows: 3, votedRows: 2, questions: 0 },
+]
+const questions = { total: 96, waitingRoom: 18, duringTour: 78, atStops: 70, outOfScope: 4 }
+const names = ['Thư viện trung tâm', 'Phòng Lab công nghệ', 'Hội trường', 'Khu thể thao', 'Không gian sáng tạo', 'Khu tự học', 'Khuôn viên ngoài trời']
+const overview: EngagementOverview = {
+  from: '2026-10-14T00:00:00Z', to: '2026-11-13T00:00:00Z', tourCount: 8, joinRate: 67 / 84, questionsPerTour: 12,
+  audience, questions, truncated: false,
+  pois: names.map((name, i) => ({ poiId: `p-${i}`, name, tours: 8, visits: 8, skips: 0, questions: 28 - i * 4,
+    questionsPerVisit: (28 - i * 4) / 8, averageDwellSeconds: 180, averagePlannedDwellSeconds: 120,
+    votesReceived: 3 + i * 2, viewersLeft: i, signals: i === 0 ? ['MOST_QUESTIONS', 'OVER_DWELL'] : [] })),
+  tours: [{ tourId: 'tour-1', name: 'Khám phá khuôn viên', state: 'COMPLETED', startedAt: '2026-11-12T02:00:00Z',
+    routeName: 'Tuyến tham quan A', acceptedRows: 12, joinedRows: 10, questions: 15, viewersLeft: 2 }],
+}
+const tour: TourEngagement = {
+  tourId: 'tour-1', name: 'Khám phá khuôn viên', state: 'COMPLETED', scheduledStartAt: '2026-11-12T02:00:00Z',
+  startedAt: '2026-11-12T02:00:00Z', endedAt: '2026-11-12T02:30:00Z', routeName: 'Tuyến tham quan A',
+  audience, questions, viewersLeftDuringTour: 2,
+  stops: overview.pois.map((poi, i) => ({ ...poi, stopId: `s-${i}`, plannedOrder: i + 1, visitOrder: i + 1,
+    outcome: 'VISITED', arrivedAt: '2026-11-12T02:05:00Z', actualDwellSeconds: 180, plannedDwellSeconds: 120, ballotVoters: 4 })),
+}
+
+for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
+  test(`engagement charts and detail navigation at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await mockApi(page, 'Staff', [
+      { path: /^\/api\/staff\/engagement\?/, reply: { json: ok(overview) } },
+      { path: '/api/staff/manage/tours/tour-1/engagement', reply: { json: ok(tour) } },
+    ])
+    await page.goto('/staff/engagement')
+    const chart = page.getByRole('region', { name: 'Biểu đồ tương tác theo điểm dừng' })
+    await expect(chart.getByRole('listitem')).toHaveCount(6)
+    if (viewport.width >= 1280) {
+      const distribution = await page.getByRole('region', { name: 'Phân bố câu hỏi AI' }).boundingBox()
+      const suggestions = await page.getByRole('region', { name: 'Gợi ý cải thiện tuyến' }).boundingBox()
+      const comparison = await chart.boundingBox()
+      const audience = await page.getByRole('region', { name: 'Ai tham gia tương tác' }).boundingBox()
+      expect(suggestions!.y - (distribution!.y + distribution!.height)).toBeCloseTo(12, 0)
+      expect(audience!.y - (comparison!.y + comparison!.height)).toBeCloseTo(12, 0)
+    }
+    await page.screenshot({ path: `e2e-results/engagement-${viewport.width}.png`, fullPage: true })
+    await page.getByRole('region', { name: 'Ai tham gia tương tác' }).scrollIntoViewIfNeeded()
+    await page.screenshot({ path: `e2e-results/engagement-details-${viewport.width}.png`, fullPage: true })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    await chart.getByRole('button', { name: 'Được bầu' }).click()
+    await expect(chart.getByRole('listitem').first()).toContainText('Khuôn viên ngoài trời')
+    await chart.getByRole('button', { name: 'Xem tất cả 7 điểm' }).click()
+    await expect(chart.getByRole('listitem')).toHaveCount(7)
+    await page.getByRole('button', { name: 'Theo buổi (1)' }).click()
+    await page.getByRole('link', { name: 'Khám phá khuôn viên' }).click()
+    await expect(page.getByRole('heading', { name: 'Khám phá khuôn viên', exact: true })).toBeVisible()
+    await expect(chart.getByRole('listitem').first()).toContainText('Thư viện trung tâm')
+    await page.screenshot({ path: `e2e-results/engagement-tour-${viewport.width}.png`, fullPage: true })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  })
+}

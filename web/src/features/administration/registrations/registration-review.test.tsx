@@ -116,6 +116,15 @@ describe('Staff registration list', () => {
     expect(await screen.findByText('Chưa có đăng ký nào.')).toBeInTheDocument()
   })
 
+  it('names the Tour it was opened from in a chip that removes the filter', async () => {
+    renderAt('/staff/manage/registrations?tourId=tour', 'all')
+    const remove = await screen.findByRole('button', { name: 'Bỏ lọc theo Tour' })
+    expect(await screen.findByText('Tour: Tour SQL')).toBeInTheDocument()
+    expect(requests.some(u => u.searchParams.get('tourId') === 'tour')).toBe(true)
+    fireEvent.click(remove)
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Bỏ lọc theo Tour' })).not.toBeInTheDocument())
+  })
+
   it('names the zone once above the table, tags a registration whose Tour is over, and joins no stages with arrows', async () => {
     registration.summary.tourState = 'CANCELLED'
     renderAt('/staff/manage/registrations', 'all')
@@ -262,6 +271,22 @@ describe('Staff registration review boundary', () => {
     ])
     expect(new Set(decisions.map(decision => decision.input.requestId)).size).toBe(2)
     expect(await screen.findByRole('region', { name: 'Hỗ trợ lời mời' })).toBeInTheDocument()
+  })
+
+  it('shows the bulk actions only once a row is ticked', async () => {
+    twoPendingRows()
+    renderAt('/staff/manage/registrations?review=registration', 'all')
+    const tick = await screen.findByRole('checkbox', { name: 'Chọn Minh' })
+    expect(screen.queryByRole('group', { name: 'Thao tác với dòng đã chọn' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /đã chọn/ })).not.toBeInTheDocument()
+    fireEvent.click(tick)
+    const bar = screen.getByRole('group', { name: 'Thao tác với dòng đã chọn' })
+    expect(within(bar).getByText('Đã chọn 1 dòng')).toBeInTheDocument()
+    // Red is kept for the rejection dialog: neither the bulk nor the row buttons use the danger style.
+    expect(within(bar).getByRole('button', { name: 'Từ chối đã chọn (1)' }).className).not.toMatch(/bd473a|b23e31|danger/)
+    expect(screen.getByRole('button', { name: 'Từ chối Lan' }).className).toBe(screen.getByRole('button', { name: 'Chấp nhận Lan' }).className)
+    fireEvent.click(within(bar).getByRole('button', { name: 'Bỏ chọn' }))
+    expect(screen.queryByRole('group', { name: 'Thao tác với dòng đã chọn' })).not.toBeInTheDocument()
   })
 
   it('rejects only the ticked rows with one shared reason', async () => {
@@ -434,15 +459,15 @@ describe('Staff registration review boundary', () => {
       emailChanges = [emailChange()]
       const panel = await openPanel()
       const reads = requests.filter(url => url.pathname.endsWith('/registration')).length
-      fireEvent.click(within(panel).getByRole('button', { name: 'Duyệt đổi email dòng 4' }))
-      const dialog = await screen.findByRole('dialog', { name: 'Duyệt yêu cầu đổi email dòng 4?' })
+      fireEvent.click(within(panel).getByRole('button', { name: 'Chấp nhận đổi email dòng 4' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Chấp nhận yêu cầu đổi email dòng 4?' })
       expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument()
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Duyệt' }))
-      await waitFor(() => expect(useToastStore.getState().toasts.map(toast => toast.title)).toContain('Đã duyệt yêu cầu đổi email'))
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Chấp nhận' }))
+      await waitFor(() => expect(useToastStore.getState().toasts.map(toast => toast.title)).toContain('Đã chấp nhận yêu cầu đổi email'))
       expect(emailDecisions).toEqual([{ id: 'change-1', action: 'accept', input: { requestId: expect.any(String), expectedRequestRowVersion: 'request-version',
         expectedTourRowVersion: 'tour-version', expectedRegistrationRowVersion: 'registration-version', expectedRowVersion: 'row-version' } }])
       await waitFor(() => expect(screen.queryByRole('region', { name: 'Yêu cầu đổi email chờ duyệt' })).not.toBeInTheDocument())
-      expect(screen.queryByRole('dialog', { name: /Duyệt yêu cầu/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('dialog', { name: /Chấp nhận yêu cầu/ })).not.toBeInTheDocument()
       await waitFor(() => expect(requests.filter(url => url.pathname.endsWith('/registration')).length).toBeGreaterThan(reads))
     })
 
@@ -463,15 +488,15 @@ describe('Staff registration review boundary', () => {
       emailChanges = [emailChange()]
       emailChangeExpired = true
       const panel = await openPanel()
-      fireEvent.click(within(panel).getByRole('button', { name: 'Duyệt đổi email dòng 4' }))
-      const dialog = await screen.findByRole('dialog', { name: 'Duyệt yêu cầu đổi email dòng 4?' })
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Duyệt' }))
+      fireEvent.click(within(panel).getByRole('button', { name: 'Chấp nhận đổi email dòng 4' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Chấp nhận yêu cầu đổi email dòng 4?' })
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Chấp nhận' }))
       expect(await within(dialog).findByRole('alert')).toHaveTextContent('Yêu cầu không còn chờ xử lý')
       expect(useToastStore.getState().toasts).toHaveLength(0)
       // The list refreshed and lost the request; the dialog still holds it and cannot send it again.
       await waitFor(() => expect(screen.queryByRole('region', { name: 'Yêu cầu đổi email chờ duyệt' })).not.toBeInTheDocument())
-      expect(screen.getByRole('dialog', { name: 'Duyệt yêu cầu đổi email dòng 4?' })).toBeInTheDocument()
-      expect(within(dialog).getByRole('button', { name: 'Duyệt' })).toBeDisabled()
+      expect(screen.getByRole('dialog', { name: 'Chấp nhận yêu cầu đổi email dòng 4?' })).toBeInTheDocument()
+      expect(within(dialog).getByRole('button', { name: 'Chấp nhận' })).toBeDisabled()
       expect(emailDecisions).toHaveLength(1)
     })
 

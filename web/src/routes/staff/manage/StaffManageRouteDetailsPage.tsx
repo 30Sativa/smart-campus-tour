@@ -1,25 +1,27 @@
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
+import { LoadErrorPanel, PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../../components/ui/ui-classes'
-import { AdminPage, Notice } from '../../../features/administration/AdminUi'
+import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
+import { Notice } from '../../../components/ui/Notice'
 import { expectedDurationText, failedCheckNames, historyResultSource, legCoverageText, missingLegsText, passedAt, revisionLabel, routeAvailabilityError, saveResultText, scheduleFitLabel, staffRouteStatus } from '../../../features/administration/routes/route-messages'
 import { RouteFailBanner } from '../../../features/administration/routes/RouteFailBanner'
 import { campusShortDate, campusShortStamp } from '../../../features/administration/tours/tour-calendar'
 import { ScheduleFitBadge } from '../../../features/administration/routes/ScheduleFitBadge'
+import { ViewerVoteBadge } from '../../../features/administration/routes/ViewerVoteBadge'
 import { ShiftLengthWarning } from '../../../features/administration/routes/ShiftLengthWarning'
 import { formatMinutesSeconds } from '../../../components/ui/date-time'
 import { versionedRoutesApi, type VersionedRoute } from '../../../features/administration/routes/versioned-api'
 import { DeactivateRouteDialog } from '../../../features/administration/routes/DeactivateRouteDialog'
 import { RouteMap } from '../../../features/administration/routes/RouteMap'
 import { RouteStopNarrationList } from '../../../features/administration/routes/RouteStopNarrationList'
+import { UpdateRouteMapButton } from '../../../features/administration/routes/UpdateRouteMapButton'
 import { NewerPoiRevisionNotice } from '../../../features/administration/routes/NewerPoiRevisionNotice'
 import { RetiredPoiBadge } from '../../../features/administration/routes/RetiredPoiBadge'
 import { tourKeys } from '../../../features/administration/tours/hooks'
 import { mapAreaName } from '../../../features/administration/map-labels'
 import { useMapVersions } from '../../../features/technical/technical-hooks'
-import { Note } from '../../../features/technical/TechnicalUi'
 import { ApiError } from '../../../api/client'
 import { notify } from '../../../components/ui/toast-store'
 
@@ -90,8 +92,8 @@ export default function StaffManageRouteDetailsPage() {
       await Promise.all([client.invalidateQueries({ queryKey: ['versioned-routes'], refetchType: 'all' }), client.invalidateQueries({ queryKey: tourKeys.all })])
     },
   })
-  if (route.isPending) return <AdminPage><p className="p-8">Đang tải tuyến…</p></AdminPage>
-  if (route.error || !value) return <AdminPage><p role="alert" className="p-4 text-sm text-red-700">Không tải được tuyến.</p></AdminPage>
+  if (route.isPending) return <AdminPage><SkeletonRows rows={5} label="Đang tải tuyến" /></AdminPage>
+  if (route.error || !value) return <AdminPage><LoadErrorPanel title="Không tải được tuyến." onRetry={() => void route.refetch()} /></AdminPage>
   const latestRevisionNumber = Math.max(...value.revisionHistory.map(revision => revision.revisionNumber), value.revisionNumber)
   const isCurrentRevision = value.revisionNumber === latestRevisionNumber && value.revisionHistory.some(revision => revision.revisionId === value.revisionId && revision.revisionNumber === latestRevisionNumber)
   const hasUnverifiedPoi = value.eligibilityIssues.some(issue => issue.startsWith('POI_VERIFICATION_REQUIRED:'))
@@ -107,7 +109,7 @@ export default function StaffManageRouteDetailsPage() {
   const viewedSave = value.revisionHistory.find(revision => revision.revisionId === value.revisionId)
   const status = staffRouteStatus(value)
   return <AdminPage>
-    <PageHeader eyebrow="Nội dung tham quan" back={{ to: '/staff/manage/routes', label: 'Danh mục tuyến' }} title={value.name} description={statusLine(value, retiredPoi)} action={<div className="flex max-w-sm flex-col items-end gap-1.5"><div className="flex flex-wrap justify-end gap-2"><Link className={buttonClass('secondary')} to={`/staff/manage/routes/${value.routeId}/edit`}>Sửa tuyến</Link>{value.isActive && isCurrentRevision && <button type="button" className={buttonClass('secondary')} onClick={() => { availability.reset(); setDeactivating(value) }}>Ngừng sử dụng</button>}{!value.isSubmitted && isCurrentRevision && <button className={buttonClass('primary')} disabled={!canSubmit} onClick={() => void submitMutation.mutateAsync(value).catch(() => undefined)}>{submitMutation.isPending ? 'Đang gửi…' : 'Gửi kiểm chứng tuyến'}</button>}</div><p className="text-right text-xs text-[#64748b]">Lưu sẽ tạo bản mới. Chỉ đổi tên, mô tả, thời gian dừng hoặc thuyết minh thì bản mới giữ kết quả chạy thử. Đổi bản đồ, điểm dừng, thứ tự, góc nhìn camera, điểm đầu hoặc điểm cuối thì cần chạy thử lại. Tour đã tạo vẫn dùng bản cũ.</p></div>} />
+    <PageHeader eyebrow="Nội dung tham quan" back={{ to: '/staff/manage/routes', label: 'Danh mục tuyến' }} title={value.name} description={statusLine(value, retiredPoi)} action={<div className="flex max-w-xl flex-col items-end gap-1.5"><div className="flex flex-wrap justify-end gap-2"><Link className={buttonClass('secondary')} to={`/staff/manage/routes/${value.routeId}/edit`}>Sửa tuyến</Link>{isCurrentRevision && <UpdateRouteMapButton route={value} />}{!value.isSubmitted && isCurrentRevision && <button className={buttonClass('primary')} disabled={!canSubmit} onClick={() => void submitMutation.mutateAsync(value).catch(() => undefined)}>{submitMutation.isPending ? 'Đang gửi…' : 'Gửi kiểm chứng tuyến'}</button>}</div><p className="text-right text-xs text-[#64748b]">Lưu sẽ tạo bản mới. Chỉ đổi tên, mô tả, thời gian dừng hoặc thuyết minh thì bản mới giữ kết quả chạy thử. Đổi bản đồ, điểm dừng, thứ tự, góc nhìn camera, điểm đầu hoặc điểm cuối thì cần chạy thử lại. Tour đã tạo vẫn dùng bản cũ.</p></div>} />
     <div className="mb-4 space-y-2">
       {!isCurrentRevision && <Notice tone="warn">{viewedSave ? `Đây là ${revisionLabel(viewedSave, true)}, chỉ xem được.` : `Đây là phiên bản ${value.revisionNumber}, chỉ xem được.`}</Notice>}
       {/* One "Sửa tuyến" button, in the header: the banner and the notice below only say what to do. */}
@@ -116,17 +118,18 @@ export default function StaffManageRouteDetailsPage() {
       {retiredPoi && <Notice tone="warn">
         Tuyến có POI đã ngưng dùng: {value.retiredPoiNames!.join(', ')}. Không tạo được Tour mới trên phiên bản này; Tour đã tạo vẫn chạy như cũ. Bấm Sửa tuyến ở đầu trang để lưu phiên bản mới không có POI này, hoặc dùng lại POI.
       </Notice>}
-      {notice && <div role={submitMutation.isSuccess ? 'status' : undefined}><Note tone={notice.tone}><div className="flex flex-wrap items-center justify-between gap-2">
+      {notice && <div role={submitMutation.isSuccess ? 'status' : undefined}><Notice role="none" tone={notice.tone}><div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 flex-1">{notice.text}</p>
         {notice.createTour && <Link to={`/staff/manage/tours/new?route=${value.revisionId}`} className={buttonClass('secondary', 'sm')}>Tạo Tour</Link>}
         {notice.reopen && <button type="button" className={buttonClass('secondary', 'sm')} disabled={availability.isPending} onClick={() => availability.mutate({ target: value, requestId: crypto.randomUUID(), open: true })}>Mở lại</button>}
-      </div></Note></div>}
+      </div></Notice></div>}
       {submitMutation.isError && <Notice tone="danger" action={submitMutation.error instanceof ApiError && submitMutation.error.status === 409 ? <button className={buttonClass('secondary', 'sm')} disabled={route.isFetching} onClick={() => void reload()}>Tải lại tuyến</button> : undefined}>{submitMessage(submitMutation.error)}</Notice>}
       {availability.isError && !deactivating && <Notice tone="danger">{routeAvailabilityError(availability.error)}</Notice>}
     </div>
     <section className={`${panelClass} p-4`} aria-label="Tổng quan tuyến">
       <dl className="grid gap-3 sm:grid-cols-4">
-        <div className="min-w-0 sm:col-span-4"><dt className="text-xs text-[#64748b]">Mô tả</dt><dd className="mt-0.5 break-words">{value.description ?? 'Chưa có mô tả.'}</dd></div>
+        <div className="min-w-0 sm:col-span-3"><dt className="text-xs text-[#64748b]">Mô tả</dt><dd className="mt-0.5 break-words">{value.description ?? 'Chưa có mô tả.'}</dd></div>
+        <div><dt className="text-xs text-[#64748b]">Học sinh bình chọn đổi hướng</dt><dd className="mt-1"><ViewerVoteBadge route={value} showFixed /></dd></div>
         <div><dt className="text-xs text-[#64748b]">Trạng thái</dt><dd className="mt-1 flex flex-wrap gap-1"><span className={`inline-flex rounded-full border px-2 py-px text-[11px] font-bold whitespace-nowrap ${status.chip}`}>{status.label}</span><ScheduleFitBadge route={value} />{isCurrentRevision && <RetiredPoiBadge route={value} />}</dd></div>
         <div className="min-w-0"><dt className="text-xs text-[#64748b]">Bản đồ</dt><dd className="mt-0.5 break-words">{area ?? (maps.isPending ? 'Đang tải…' : '-')}</dd></div>
         <div><dt className="text-xs text-[#64748b]">Số điểm dừng</dt><dd className="mt-0.5">{value.stops.length}</dd></div>
@@ -171,6 +174,14 @@ export default function StaffManageRouteDetailsPage() {
         </li>
       })}</ol>
     </details>
+    {/* Stopping a route is the one risky action here, so it sits last, away from Sửa tuyến and Gửi kiểm chứng. */}
+    {value.isActive && isCurrentRevision && <section className="mt-6 rounded-2xl border border-[#f3c7c0] bg-[#fff7f5] p-4" aria-labelledby="route-danger-zone">
+      <h2 id="route-danger-zone" className="text-[15px] font-semibold text-[#9d3428]">Vùng nguy hiểm</h2>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-2xl text-[13px] leading-5 text-[#334155]">Ngừng sử dụng thì tuyến không dùng được cho Tour mới. Tour đã lên lịch vẫn giữ tuyến này, và Staff mở lại được sau.</p>
+        <button type="button" className={buttonClass('danger', 'sm')} onClick={() => { availability.reset(); setDeactivating(value) }}>Ngừng sử dụng</button>
+      </div>
+    </section>}
     {deactivating && <DeactivateRouteDialog route={deactivating} busy={availability.isPending} error={availability.isError ? routeAvailabilityError(availability.error) : null}
       onConfirm={requestId => availability.mutate({ target: deactivating, requestId, open: false })} onCancel={() => { availability.reset(); setDeactivating(null) }} />}
   </AdminPage>

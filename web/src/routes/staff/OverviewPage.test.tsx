@@ -148,7 +148,7 @@ describe('Staff home', () => {
     expect(within(section).getByText('1')).toBeInTheDocument()
     expect(within(section).queryByText(/Dòng 7/)).not.toBeInTheDocument()
     expect(within(section).getByText(/Hết hạn lúc/)).toBeInTheDocument()
-    fireEvent.click(within(section).getByRole('button', { name: 'Xem & duyệt yêu cầu đổi email dòng 3' }))
+    fireEvent.click(within(section).getByRole('button', { name: 'Xem yêu cầu đổi email dòng 3' }))
     expect(await screen.findByText('Không tải được đăng ký này.')).toBeInTheDocument()
     expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).endsWith('/api/staff/manage/registrations/registration-9'))).toBe(true)
   })
@@ -213,7 +213,8 @@ describe('Staff home', () => {
     }
     show()
     const line = await screen.findByText(/^Không có Tour nào đang chạy\. Hôm nay không có Tour nào\. Dữ liệu Tour đọc lúc \d{2}:\d{2}, tự cập nhật\./)
-    expect(line).toHaveAttribute('role', 'status')
+    // The status line wraps its words in a span beside the icon; the live region is the line itself.
+    expect(line.closest('[role="status"]')).not.toBeNull()
     const summary = screen.getByLabelText('Tóm tắt hôm nay')
     expect(within(summary).getAllByText('0')).toHaveLength(3)
     const planned = screen.getByRole('region', { name: 'Tuyến Tour dự kiến' })
@@ -224,7 +225,8 @@ describe('Staff home', () => {
     const chart = screen.getByRole('region', { name: 'Lịch Tour 7 ngày' })
     expect(within(chart).getByText('1 Tour theo ngày bắt đầu')).toBeInTheDocument()
     const schedule = screen.getByRole('region', { name: 'Tour sắp tới' })
-    expect(chart.compareDocumentPosition(schedule) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The work comes first; the seven-day chart sits below it.
+    expect(schedule.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.queryByRole('region', { name: 'Tour hôm nay' })).not.toBeInTheDocument()
     expect(screen.queryByText(/\(0\)/)).not.toBeInTheDocument()
     expect(screen.getAllByText(/Hôm nay không có Tour nào/)).toHaveLength(1)
@@ -236,6 +238,19 @@ describe('Staff home', () => {
     const planned = await screen.findByRole('region', { name: 'Tuyến Tour dự kiến' })
     expect(await within(planned).findByText('Sơ đồ sẽ hiển thị khi có Tour trong lịch sắp tới.')).toBeInTheDocument()
     expect(await within(screen.getByRole('region', { name: 'Lịch Tour 7 ngày' })).findByText('0 Tour theo ngày bắt đầu')).toBeInTheDocument()
+  })
+
+  it("makes Tạo Tour the page's one filled button; a running Tour and each row's next step are secondary", async () => {
+    const day = campusDateKey(Date.now())
+    running = [tourRow('tour-run', 'Tour đang chạy', 'RUNNING', { scheduledStartAt: dayStart(day),
+      execution: { operationalStatus: 'NORMAL', assistanceReason: null, currentStep: 'OBSERVING', commandState: 'ARRIVED', needsReconcile: false } })]
+    today = [{ ...READY_TOUR, scheduledStartAt: dayStart(day) }]
+    show()
+    expect(await screen.findByRole('link', { name: 'Mở điều hành' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Mở Tour' })).toBeInTheDocument()
+    const filled = [...screen.getAllByRole('link'), ...screen.getAllByRole('button')].filter(element => element.className.includes('bg-[#2d719e]'))
+    expect(filled.map(element => element.textContent)).toEqual(['Tạo Tour'])
+    expect(screen.getByRole('button', { name: 'Ẩn hàng chờ' })).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('links each Tour name to its Tour page', async () => {

@@ -21,12 +21,12 @@ describe('Student live workspace navigation', () => {
     const journey = screen.getByRole('region', { name: 'Hành trình' })
     const video = screen.getByText('Hình ảnh buổi tham quan')
     expect(journey.compareDocumentPosition(video) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(within(journey).getByText('Đang xem').closest('p')).toHaveTextContent('Đang xemThư viện')
+    expect(within(journey).getByLabelText('Vị trí hiện tại')).toHaveTextContent('Đang xemThư viện')
     const current = journey.querySelector('li[aria-current="step"]')
     expect(current).toHaveTextContent('1. Thư viện: Đang xem')
   })
 
-  it('keeps the journey to one line of where the tour is and what comes next', () => {
+  it('keeps the current and next stop summary above named metro stations', () => {
     const twoStops = buildLiveSnapshot({ tourId: 'tour', tourName: 'Buổi tham quan', tourState: 'RUNNING',
       scheduledStartAt: '2026-11-05T08:00:00Z', invitationExpiresAt: '2026-11-06T08:00:00Z', rowType: 'INDIVIDUAL', hasFallbackVideo: false }, {
       stops: [
@@ -41,9 +41,36 @@ describe('Student live workspace navigation', () => {
     expect(within(journey).getByText('Kế tiếp').closest('p')).toHaveTextContent('Kế tiếpPhòng thí nghiệm')
     // Half of the first of three legs (two stops and the way back): one sixth of the way.
     expect(within(journey).getByRole('progressbar', { name: 'Tiến độ hành trình' })).toHaveAttribute('aria-valuenow', '17')
-    // Every stop is one segment of the bar plus the way back, named for screen readers only.
+    // Each stop and the finish remain available in the journey's reading order.
     expect(journey.querySelectorAll('ol > li')).toHaveLength(3)
-    expect(journey.querySelector('ol > li:nth-child(2)')).toHaveTextContent('2. Phòng thí nghiệm: Sắp tới')
+    expect(within(journey).getByRole('button', { name: 'Điểm 2: Phòng thí nghiệm, Điểm tiếp theo' })).toHaveAttribute('aria-haspopup', 'dialog')
+    expect(journey.querySelector('ol > li:nth-child(2)')).toHaveTextContent('2. Phòng thí nghiệm: Điểm tiếp theo')
+  })
+
+  it('uses voting states rather than treating every earlier numbered station as visited', () => {
+    const pois = [
+      { ...snapshot.pois[0], id: 'a', title: 'Sảnh', order: 1, progress: 'VISITED' as const },
+      { ...snapshot.pois[0], id: 'b', title: 'Phòng Lab', order: 2, progress: 'REMAINING' as const },
+      { ...snapshot.pois[0], id: 'c', title: 'Thư viện', order: 3, progress: 'CURRENT' as const },
+      { ...snapshot.pois[0], id: 'd', title: 'Hội trường', order: 4, progress: 'REMAINING' as const, lockReason: 'Đang có lớp học' },
+      { ...snapshot.pois[0], id: 'e', title: 'Sân thể thao', order: 5, progress: 'SKIPPED' as const },
+    ]
+    render(<StudentLiveView snapshot={{ ...snapshot, pois, currentPoi: pois[2], nextPoi: undefined }} showMap={false} />)
+    const journey = screen.getByRole('region', { name: 'Hành trình' })
+    for (const name of ['Điểm 1: Sảnh, Đã xem', 'Điểm 2: Phòng Lab, Sắp tới', 'Điểm 3: Thư viện, Đang xem', 'Điểm 4: Hội trường, Tạm khóa', 'Điểm 5: Sân thể thao, Đã bỏ qua']) {
+      expect(within(journey).getByRole('button', { name })).toBeInTheDocument()
+    }
+    expect(journey).toHaveTextContent('Chưa chốt, theo bầu chọn')
+    expect(journey.querySelector('li[aria-current="step"]')).toHaveTextContent('3. Thư viện: Đang xem')
+  })
+
+  it('marks the finish while returning and hides the metro when no stops are known', () => {
+    const { rerender } = render(<StudentLiveView snapshot={{ ...snapshot, step: 'returning' }} showMap={false} />)
+    const journey = screen.getByRole('region', { name: 'Hành trình' })
+    expect(journey.querySelector('li[aria-current="step"]')).toHaveTextContent('Điểm kết thúcĐang về')
+    expect(within(journey).getByRole('button', { name: 'Điểm 1: Thư viện, Đã xem' })).toBeInTheDocument()
+    rerender(<StudentLiveView snapshot={{ ...snapshot, pois: [], currentPoi: undefined }} showMap={false} />)
+    expect(screen.queryByRole('region', { name: 'Hành trình' })).not.toBeInTheDocument()
   })
 
   it('marks the guide tab while a ballot is open there and another tab is shown', () => {

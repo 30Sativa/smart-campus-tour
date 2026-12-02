@@ -15,7 +15,10 @@
 .st .st-session-unchecked { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 20px; padding: 12px 16px; border-radius: var(--st-radius); background: var(--st-sunk); }
 .st .st-invitation-card .st-session-unchecked p { color: var(--st-ink); font-weight: 600; }
 .st .st-session-unchecked .st-session-retry { margin-top: 0; }
-.st .st-offline-banner { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px max(16px, calc((100% - 1200px) / 2)); background: var(--st-danger-bg); color: var(--st-danger); font-size: var(--st-font-sm); line-height: 1.6; border-bottom: 1px solid currentColor; }
+.st .st-view-error { margin: 24px 0 0; }
+.st .st-view-error p { font-weight: 600; }
+/* Rendered inside the sticky .st-header, so it stays in view without its own sticky layer. */
+.st .st-offline-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px max(16px, calc((100% - 1200px) / 2)); background: var(--st-danger-bg); color: var(--st-danger); font-size: var(--st-font-sm); line-height: 1.6; border-bottom: 1px solid currentColor; }
 .st .st-offline-banner .st-session-retry { margin-top: 0; }
 .st .st-invitation-status { padding-bottom: 24px; }
 .st .st-invitation-status:empty { display: none; }
@@ -34,7 +37,7 @@
 .st .st-entry-photo { position: relative; overflow: clip; border-radius: var(--st-card-radius); aspect-ratio: 2 / 1; background: var(--st-stage); }
 .st .st-entry-photo img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 65% 62%; }
 .st .st-entry-photo figcaption { position: absolute; inset: auto auto 16px 16px; display: inline-flex; align-items: center; gap: 8px; max-width: calc(100% - 32px); padding: 8px 12px; border-radius: var(--st-radius); background: var(--st-stage-label); color: var(--st-stage-ink); font-size: var(--st-font-xs); }
-.st .st-entry-photo figcaption svg { color: var(--st-primary); }
+.st .st-entry-photo figcaption svg { color: var(--st-primary-soft); }
 .st .st-entry-features { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
 .st .st-entry-features li { display: flex; align-items: flex-start; gap: 8px; color: var(--st-secondary); font-size: var(--st-font-xs); line-height: 1.6; }
 .st .st-entry-features svg { color: var(--st-green); }
@@ -42,10 +45,6 @@
 .st .st-entry-form-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .st .st-entry-form-heading > svg { color: var(--st-green); }
 .st .st-entry-form-heading h2 { margin-bottom: 0; }
-.st .st-entry-code-field { position: relative; margin-top: 8px; }
-.st .st-entry-code-field > svg { position: absolute; top: 50%; left: 16px; transform: translateY(-50%); pointer-events: none; color: var(--st-muted); }
-.st .st-entry-code-field input { margin-top: 0; padding-left: 44px; }
-.st .st-entry-code-field input:hover:not(:disabled) { background: var(--st-sunk); }
 .st .st-entry-form .st-invitation-note { display: flex; align-items: flex-start; gap: 12px; }
 .st .st-entry-form .st-invitation-note svg { margin-top: 4px; color: var(--st-green); }
 @media (max-width: 1100px) {

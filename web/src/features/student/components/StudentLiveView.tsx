@@ -7,6 +7,7 @@ import { StudentVideoPlayer } from './StudentVideoPlayer'
 import type { QuestSource } from '../../quest-stream/stream-access'
 import { Student2DMap } from './Student2DMap'
 import { StudentNarrationBar } from './StudentNarrationBar'
+import { StudentMetroFlow } from './StudentMetroFlow'
 import { useStudentStore, type StudentLiveTab } from '../student-store'
 import { useNarrationVoice } from '../use-narration-voice'
 import '../student.css'
@@ -105,6 +106,10 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
         </div>
 
         <section className="st-e-panel" aria-label="Thông tin buổi tham quan">
+          {/* An open ballot shows above the tabs whatever tab is open, so a viewer on Thuyết minh or Hỏi AI still sees it. */}
+          {talk !== undefined && talkVoteOpen && tab !== 'talk' && <button type="button" className="st-e-vote-call" onClick={() => setTab('talk')}>
+            <Vote size={16} aria-hidden="true" /><span>Đang mở bầu chọn điểm đến. Mở phiếu bầu</span><ArrowRight size={16} aria-hidden="true" />
+          </button>}
           <div className="st-e-tabs" role="tablist" aria-label="Nội dung buổi tham quan" onKeyDown={onTabKey}
             style={{ ['--tab' as string]: Math.max(0, tabs.findIndex((t) => t.key === tab)), ['--tabs' as string]: tabs.length }}>
             <span className="st-e-tabs__ind" aria-hidden="true" />
@@ -213,8 +218,7 @@ function StopThumb({ poi }: { poi: PoiDetail }) {
 }
 
 /**
- * The route in two short lines: where the robot is and where it goes next, then one segment per stop plus the
- * finish. Full stop names and states stay in the segments for assistive technology; the "Lộ trình" tab lists them.
+ * The current location and next stop lead a metro schematic with the server's stop states.
  */
 function JourneyRail({ pois, snapshot }: { pois: PoiDetail[]; snapshot: StudentTourSnapshot }) {
   const legs = pois.length + 1
@@ -235,28 +239,18 @@ function JourneyRail({ pois, snapshot }: { pois: PoiDetail[]; snapshot: StudentT
   const then = returning || !currentPoi ? null
     : nextPoi ? nextPoi.title : finishNext ? 'Về điểm kết thúc' : voting ? 'Chưa chốt, theo bầu chọn' : null
   const position = returning ? pois.length : currentPoi ?? nextPoi ? stopPosition((currentPoi ?? nextPoi)!, pois) : 0
-  const segment = (poi: PoiDetail, index: number) => states[index] === 'later' && !currentPoi && nextPoi?.id === poi.id ? 'next' : states[index]
   return (
     <section className="st-x-rail" aria-label="Hành trình">
       <div className="st-x-rail__row">
         <span className="st-x-rail__count" title="Điểm dừng"><Route size={16} aria-hidden="true" /><b>{position}</b>/{pois.length}</span>
-        <p className="st-x-rail__at"><small>{at.label}</small><b>{at.name}</b></p>
+        <p className="st-x-rail__at" aria-label="Vị trí hiện tại"><small>{at.label}</small><b>{at.name}</b></p>
         {then && <p className="st-x-rail__then"><ArrowRight size={14} aria-hidden="true" /><small>Kế tiếp</small><b>{then}</b></p>}
         <span className="st-x-rail__meta">
           <b role="progressbar" aria-label="Tiến độ hành trình" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>{percent}%</b>
           {minutes ? <span><Clock3 size={13} aria-hidden="true" />còn {minutes} phút</span> : null}
         </span>
       </div>
-      <ol className="st-x-rail__stops">
-        {pois.map((poi, index) => (
-          <li key={poi.id} className={`is-${segment(poi, index)}`} title={poi.title} aria-current={states[index] === 'now' ? 'step' : undefined}>
-            <span className="sr-only">{poi.order}. {poi.title}: {poiStatusText(poi, states[index], true)}</span>
-          </li>
-        ))}
-        <li className={returning ? 'is-now' : 'is-later'} title="Về điểm cuối" aria-current={returning ? 'step' : undefined}>
-          <span className="sr-only">Về điểm cuối</span><Flag size={10} aria-hidden="true" />
-        </li>
-      </ol>
+      <StudentMetroFlow pois={pois} snapshot={snapshot} />
     </section>
   )
 }

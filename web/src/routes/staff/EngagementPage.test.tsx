@@ -75,16 +75,22 @@ describe('Engagement report', () => {
     expect(within(kpis).getByText('78%')).toBeInTheDocument()
     expect(within(kpis).getByText('4,5')).toBeInTheDocument()
 
+    fireEvent.click(screen.getByRole('button', { name: 'Người xem' }))
     const who = screen.getByRole('table', { name: 'Tham gia theo loại lời mời' })
     const rows = within(who).getAllByRole('row').slice(1)
     expect(rows.map(row => within(row).getByRole('rowheader').textContent)).toEqual(['Lời mời cá nhân', 'Phòng xem chung'])
     expect(within(rows[0]).getByText('(75%)')).toBeInTheDocument()
 
+    fireEvent.click(screen.getByRole('button', { name: 'Tổng quan' }))
     const tips = screen.getByRole('region', { name: 'Gợi ý cải thiện tuyến' })
     expect(within(tips).getAllByRole('listitem').map(item => item.textContent)).toEqual([
       expect.stringContaining('Hội trường'), expect.stringContaining('Phòng Lab'), expect.stringContaining('Phòng Lab'),
     ])
+    fireEvent.click(screen.getByRole('button', { name: 'Theo buổi (1)' }))
     expect(screen.getByRole('link', { name: 'Tour sáng' })).toHaveAttribute('href', '/staff/engagement/t-1')
+    expect(screen.queryByRole('table', { name: 'Tương tác theo POI' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Theo POI (2)' }))
+    expect(screen.getByRole('table', { name: 'Tương tác theo POI' })).toBeInTheDocument()
     expect(screen.getByText(/nội dung không được lưu/)).toBeInTheDocument()
   })
 
@@ -99,6 +105,79 @@ describe('Engagement report', () => {
     const days = (params: URLSearchParams) => (Date.parse(params.get('to')!) - Date.parse(params.get('from')!)) / 86_400_000
     expect(Math.round(days(first))).toBe(30)
     expect(Math.round(days(second))).toBe(7)
+  })
+
+  it('compares the selected metric and shows question phases without double counting stop questions', async () => {
+    stub()
+    show()
+    const chart = await screen.findByRole('region', { name: 'Biểu đồ tương tác theo điểm dừng' })
+    const values = () => within(chart).getAllByRole('listitem').map(item => item.textContent)
+    expect(values()).toEqual(['Phòng Lab4', 'Hội trường0'])
+    fireEvent.click(within(chart).getByRole('button', { name: 'Được bầu' }))
+    expect(values()).toEqual(['Hội trường1', 'Phòng Lab1'])
+    fireEvent.click(within(chart).getByRole('button', { name: 'Rời buổi' }))
+    expect(values()).toEqual(['Hội trường0', 'Phòng Lab0'])
+    expect(screen.getByRole('img', { name: 'Câu hỏi theo giai đoạn: Trong Tour 7, Phòng chờ 2' })).toBeInTheDocument()
+  })
+
+  it('bounds the comparison while allowing every POI to be viewed, and labels zero questions', async () => {
+    stub({ ...OVERVIEW, pois: Array.from({ length: 8 }, (_, i) => poi(`Điểm ${i}`, [], { questions: i })),
+      questions: { total: 0, waitingRoom: 0, duringTour: 0, atStops: 0, outOfScope: 0 } })
+    show()
+    const chart = await screen.findByRole('region', { name: 'Biểu đồ tương tác theo điểm dừng' })
+    expect(within(chart).getAllByRole('listitem')).toHaveLength(6)
+    fireEvent.click(within(chart).getByRole('button', { name: 'Xem tất cả 8 điểm' }))
+    expect(within(chart).getAllByRole('listitem')).toHaveLength(8)
+    fireEvent.click(within(chart).getByRole('button', { name: 'Thu gọn' }))
+    expect(within(chart).getAllByRole('listitem')).toHaveLength(6)
+    expect(screen.getByText('Chưa có câu hỏi AI trong khoảng này.')).toBeInTheDocument()
+  })
+
+  it('keeps missing POI data explicit and warns when the report is limited', async () => {
+    stub({ ...OVERVIEW, pois: [], truncated: true })
+    show()
+    expect(await screen.findByText('Chưa có dữ liệu điểm dừng để vẽ biểu đồ.')).toBeInTheDocument()
+    expect(screen.getByText(/toàn bộ số liệu chỉ tính các buổi gần nhất/)).toHaveAttribute('role', 'status')
+  })
+
+  it('bounds long reports, searches across every page, and resets pagination on detail changes', async () => {
+    stub({ ...OVERVIEW,
+      pois: Array.from({ length: 23 }, (_, i) => poi(`Điểm ${i}`, ['NO_QUESTIONS'])),
+      tours: Array.from({ length: 33 }, (_, i) => ({ ...OVERVIEW.tours[0], tourId: `tour-${i}`, name: `Tour ${i}` })),
+    })
+    show()
+    const tips = await screen.findByRole('region', { name: 'Gợi ý cải thiện tuyến' })
+    expect(within(tips).getAllByRole('listitem')).toHaveLength(4)
+    fireEvent.click(within(tips).getByRole('button', { name: 'Xem tất cả 23 gợi ý' }))
+    expect(within(tips).getAllByRole('listitem')).toHaveLength(23)
+    fireEvent.click(within(tips).getByRole('button', { name: 'Thu gọn gợi ý' }))
+    expect(within(tips).getAllByRole('listitem')).toHaveLength(4)
+    fireEvent.click(screen.getByRole('button', { name: 'Theo POI (23)' }))
+    const table = screen.getByRole('table', { name: 'Tương tác theo POI' })
+    expect(within(table).getAllByRole('row')).toHaveLength(7)
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Phân trang POI' })).getByRole('button', { name: 'Trang sau' }))
+    expect(within(table).getByRole('rowheader', { name: 'Điểm 6' })).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Tìm trong số liệu chi tiết' }), { target: { value: 'Điểm 22' } })
+    expect(within(table).getAllByRole('row')).toHaveLength(2)
+    expect(within(table).getByRole('rowheader', { name: 'Điểm 22' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Theo buổi (33)' }))
+    const tours = screen.getByRole('table', { name: 'Tương tác từng buổi' })
+    expect(within(tours).getAllByRole('row')).toHaveLength(7)
+    expect(within(tours).getByRole('link', { name: 'Tour 0' })).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Tìm trong số liệu chi tiết' }), { target: { value: 'Tour 32' } })
+    expect(within(tours).getAllByRole('row')).toHaveLength(2)
+    expect(within(tours).getByRole('link', { name: 'Tour 32' })).toHaveAttribute('href', '/staff/engagement/tour-32')
+  })
+
+  it('restores the selected report view and page from its URL', async () => {
+    stub({ ...OVERVIEW, tours: Array.from({ length: 20 }, (_, i) => ({ ...OVERVIEW.tours[0], tourId: `tour-${i}`, name: `Buổi ${i}` })) })
+    show('/staff/engagement?view=tours&page=3&period=7')
+    const table = await screen.findByRole('table', { name: 'Tương tác từng buổi' })
+    expect(within(table).getByRole('link', { name: 'Buổi 12' })).toBeInTheDocument()
+    expect(within(table).getAllByRole('row')).toHaveLength(7)
+    expect(screen.getByRole('button', { name: '7 ngày' })).toHaveAttribute('aria-pressed', 'true')
+    const params = requests[0].searchParams
+    expect((Date.parse(params.get('to')!) - Date.parse(params.get('from')!)) / 86_400_000).toBe(7)
   })
 
   it('says so when no Tour ended in the period, and offers a retry on error', async () => {
@@ -122,6 +201,9 @@ describe('Engagement report', () => {
     expect(within(library).getByText('Dừng lâu hơn kế hoạch')).toBeInTheDocument()
     expect(within(library).getByText('5 phút')).toBeInTheDocument()
     expect(within(hall).getByText('Đã bỏ qua')).toBeInTheDocument()
+    const chart = screen.getByRole('region', { name: 'Biểu đồ tương tác theo điểm dừng' })
+    fireEvent.click(within(chart).getByRole('button', { name: 'Được bầu' }))
+    expect(within(chart).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Thư viện0', 'Hội trường2'])
     expect(screen.getByRole('link', { name: /Phân tích tương tác/ })).toHaveAttribute('href', '/staff/engagement')
   })
 })

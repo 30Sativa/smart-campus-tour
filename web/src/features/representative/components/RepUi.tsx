@@ -15,13 +15,15 @@ export function RepPage({ children, narrow = false }: { children: ReactNode; nar
   return <div className="rep-page"><div className={`rep-wrap rep-view${narrow ? ' rep-wrap--narrow' : ''}`}>{children}</div></div>
 }
 
-export function RepPageHeader({ back, title, pageTitle, description, badges, action }: {
-  back?: { to: string; label: string }; kicker?: ReactNode; title: ReactNode; pageTitle?: string; description?: ReactNode; badges?: ReactNode; action?: ReactNode
+/** `level={2}` for a record shown inside a page that already has its h1 (the registration workspace). */
+export function RepPageHeader({ back, title, pageTitle, description, badges, action, level = 1 }: {
+  back?: { to: string; label: string }; kicker?: ReactNode; title: ReactNode; pageTitle?: string; description?: ReactNode; badges?: ReactNode; action?: ReactNode; level?: 1 | 2
 }) {
   usePageTitle(pageTitle ?? (typeof title === 'string' ? title : ''))
+  const Heading = level === 1 ? 'h1' : 'h2'
   return <>
     {back && <Link to={back.to} className="rep-back"><ArrowLeft size={16} aria-hidden="true" />{back.label}</Link>}
-    <header className="rep-header"><div className="rep-header-copy"><h1 className="rep-title">{title}</h1>{description && <p className="rep-lead">{description}</p>}{badges && <div className="rep-badges">{badges}</div>}</div>{action && <div className="rep-header-actions">{action}</div>}</header>
+    <header className="rep-header"><div className="rep-header-copy"><Heading className="rep-title">{title}</Heading>{description && <p className="rep-lead">{description}</p>}{badges && <div className="rep-badges">{badges}</div>}</div>{action && <div className="rep-header-actions">{action}</div>}</header>
   </>
 }
 
@@ -98,7 +100,8 @@ export function Toast({ message, onDone }: { message: ToastMessage | null; onDon
   return <div className="rep-toast" role={danger ? 'alert' : 'status'}><div className={`rep-callout rep-callout--${danger ? 'danger' : 'ok'}`}><Icon size={18} aria-hidden="true" /><span>{message.text}</span><button type="button" onClick={onDone} className="rep-icon-btn" aria-label="Đóng thông báo"><X size={14} aria-hidden="true" /></button></div></div>
 }
 
-export function ConfirmationDialog({ open, title, children, confirmLabel, cancelLabel = 'Quay lại', busy, onConfirm, onClose, tone = 'danger', dialogRole = 'alertdialog', className = '', illustration }: {
+/** Primary by default: pass `tone="danger"` only for cancel, revoke or delete, so ordinary sends never look destructive. */
+export function ConfirmationDialog({ open, title, children, confirmLabel, cancelLabel = 'Quay lại', busy, onConfirm, onClose, tone = 'primary', dialogRole = 'alertdialog', className = '', illustration }: {
   open: boolean; title: string; children: ReactNode; confirmLabel: string; cancelLabel?: string; busy?: boolean; onConfirm: () => void; onClose: () => void
   tone?: 'danger' | 'primary'; dialogRole?: 'dialog' | 'alertdialog'; className?: string; illustration?: ReactNode
 }) {

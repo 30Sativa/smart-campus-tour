@@ -12,6 +12,7 @@ import { useTours } from '../administration/tours/hooks'
 import type { TourBlocker } from '../administration/tours/types'
 import { useReviewParam } from '../administration/use-review-param'
 import { usePoiProposals } from '../technical/technical-hooks'
+import { ErrorPanel } from './StaffUi'
 import { useNow } from './use-now'
 
 const PREVIEW = 5
@@ -57,34 +58,34 @@ export function WorkQueue({ urgent }: { urgent: boolean }) {
     <section className={panelClass} aria-label="Hàng chờ chuẩn bị">
       <PanelHead title="Hàng chờ chuẩn bị"
         action={<button type="button" aria-expanded={open} onClick={() => setToggled(!open)} className={buttonClass('ghost', 'sm')}>
-          {open ? 'Thu gọn' : 'Mở'}<ChevronDown size={14} aria-hidden="true" className={`transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
+          {open ? 'Ẩn hàng chờ' : 'Hiện hàng chờ'}<ChevronDown size={14} aria-hidden="true" className={`transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
         </button>} />
       {!open ? <p className="px-3.5 py-3 text-[13px] text-[#475569]">
-        {urgent && <span className="block font-semibold text-[#9d3428]">Đang có việc cần xử lý ngay ở trên. Hàng chờ tạm thu gọn.</span>}
+        {urgent && <span className="block font-semibold text-[#9d3428]">Đang có việc cần xử lý ngay ở trên. Hàng chờ tạm ẩn.</span>}
         {figure(pending)} đăng ký chờ duyệt · {figure(notReady)} Tour chưa chốt · {figure(poiWork)} POI cần hoàn thiện · {figure(reviewableEmails?.length ?? null)} yêu cầu đổi email
       </p> : <div className="divide-y divide-[#eef1f4]">
-        <QueueSection title="Đăng ký chờ duyệt" total={pending} failed={registrations.isError} loading={registrations.isPending} onRetry={() => void registrations.refetch()}
+        <QueueSection title="Đăng ký chờ duyệt" total={pending} error={registrations.isError ? registrations.error : null} loading={registrations.isPending} onRetry={() => void registrations.refetch()}
           note="Gửi trước hiện trước. Mục tiêu xử lý trong 2 ngày làm việc; thời gian chờ tính theo ngày lịch."
           more={<Link to="/staff/manage/registrations/pending" className={buttonClass('ghost', 'sm')}>Mở hàng chờ</Link>}>
           {registrations.data?.data.map(reg => <li key={reg.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
             <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold text-[#0f172a]">{reg.groupName}</span><span className="block truncate text-xs text-[#64748b]">{reg.schoolName} · {reg.tourName}</span></span>
             <Waited since={reg.submittedAt} />
-            <button type="button" onClick={() => openReview(reg.id)} className={buttonClass('secondary', 'sm')}>Xem & duyệt<span className="sr-only"> {reg.groupName}</span></button>
+            <button type="button" onClick={() => openReview(reg.id)} className={buttonClass('secondary', 'sm')}>Xem đăng ký<span className="sr-only"> {reg.groupName}</span></button>
           </li>)}
         </QueueSection>
 
-        <QueueSection title="Yêu cầu đổi email chờ duyệt" total={reviewableEmails?.length ?? null} failed={emailChanges.isError} loading={emailChanges.isPending} onRetry={() => void emailChanges.refetch()}
+        <QueueSection title="Yêu cầu đổi email chờ duyệt" total={reviewableEmails?.length ?? null} error={emailChanges.isError ? emailChanges.error : null} loading={emailChanges.isPending} onRetry={() => void emailChanges.refetch()}
           note="Đại diện xin đổi email của dòng đã chấp nhận. Yêu cầu hết hạn 24 giờ trước giờ Tour." more={null}>
           {reviewableEmails?.map(item => <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[13px] font-semibold text-[#0f172a]">Dòng {item.rowNumber}: {item.currentEmail} sang {item.proposedEmail}</span>
               <span className="block truncate text-xs text-[#64748b]">Gửi lúc {reviewTime(item.createdAt)}{expiryLabel(item.expiresAt, now) ? ` · ${expiryLabel(item.expiresAt, now)}` : ''}</span>
             </span>
-            <button type="button" onClick={() => openReview(item.registrationId)} className={buttonClass('secondary', 'sm')}>Xem & duyệt <span className="sr-only">yêu cầu đổi email dòng {item.rowNumber}</span></button>
+            <button type="button" onClick={() => openReview(item.registrationId)} className={buttonClass('secondary', 'sm')}>Xem yêu cầu <span className="sr-only">đổi email dòng {item.rowNumber}</span></button>
           </li>)}
         </QueueSection>
 
-        <QueueSection title="Tour chưa chốt" total={notReady} failed={scheduled.isError} loading={scheduled.isPending} onRetry={() => void scheduled.refetch()}
+        <QueueSection title="Tour chưa chốt" total={notReady} error={scheduled.isError ? scheduled.error : null} loading={scheduled.isPending} onRetry={() => void scheduled.refetch()}
           note="Tour chưa chốt, cần chốt trước giờ bắt đầu."
           more={<Link to="/staff/schedule?view=list&state=SCHEDULED" className={buttonClass('ghost', 'sm')}>Tất cả</Link>}>
           {scheduled.data?.data.map(tour => <li key={tour.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
@@ -97,7 +98,7 @@ export function WorkQueue({ urgent }: { urgent: boolean }) {
           </li>)}
         </QueueSection>
 
-        <QueueSection title="POI cần hoàn thiện" total={poiWork} failed={pois.isError} loading={pois.isPending} onRetry={() => void pois.refetch()}
+        <QueueSection title="POI cần hoàn thiện" total={poiWork} error={pois.isError ? pois.error : null} loading={pois.isPending} onRetry={() => void pois.refetch()}
           note={poiWaiting ? `Chưa gửi kiểm và cần sửa, mọi bản đồ. ${poiWaiting} POI khác đang chờ kỹ thuật kiểm tra, Staff không cần làm gì.` : 'Chưa gửi kiểm và cần sửa, mọi bản đồ.'}
           more={<Link to="/staff/manage/pois" className={buttonClass('ghost', 'sm')}>Mở POI</Link>} />
       </div>}
@@ -117,8 +118,9 @@ function ReadyVerdict({ blockers }: { blockers?: TourBlocker[] | null }) {
   </span>
 }
 
-function QueueSection({ title, total, failed, loading, onRetry, note, more, children }: {
-  title: string; total: number | null; failed: boolean; loading: boolean; onRetry: () => void; note: string; more: ReactNode; children?: ReactNode
+/** `error` is the failed read, `null` when the section loaded: it shows the feature's error panel with its retry. */
+function QueueSection({ title, total, error, loading, onRetry, note, more, children }: {
+  title: string; total: number | null; error: unknown; loading: boolean; onRetry: () => void; note: string; more: ReactNode; children?: ReactNode
 }) {
   return (
     <div className="px-3.5 py-3" role="group" aria-label={title}>
@@ -127,7 +129,7 @@ function QueueSection({ title, total, failed, loading, onRetry, note, more, chil
         {more}
       </div>
       <p className="mt-0.5 text-xs text-[#64748b]">{note}</p>
-      {failed ? <p role="alert" className="mt-2 text-xs font-semibold text-[#9d3428]">Không tải được. <button type="button" onClick={onRetry} className="underline">Thử lại</button></p>
+      {error != null ? <div className="mt-2"><ErrorPanel error={error} onRetry={onRetry} /></div>
         : loading ? <div className="mt-2"><LoadingPanel /></div>
         : children && total ? <ul className="mt-1 divide-y divide-[#f1f5f9]">{children}</ul>
         : children ? <p className="mt-2 text-xs text-[#64748b]">Không có mục nào.</p> : null}

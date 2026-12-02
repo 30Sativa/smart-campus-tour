@@ -97,10 +97,10 @@ describe('POI verification for a newcomer (round 7)', () => {
     expect(await screen.findByRole('dialog', { name: 'Kiểm chứng Cổng thư viện' })).toBeInTheDocument()
   })
 
-  it('3.2 keeps Ghi kết quả primary and says nothing when a robot is ready', async () => {
+  it('3.2 keeps Ghi kết quả secondary like every row button and says nothing when a robot is ready', async () => {
     renderPage(<TechnicalPoisPage />)
     const button = await screen.findByRole('button', { name: 'Ghi kết quả' })
-    await waitFor(() => expect(button.className).toBe(buttonClass('primary', 'sm')))
+    await waitFor(() => expect(button.className).toBe(buttonClass('secondary', 'sm')))
     expect(screen.queryByText('Chưa có robot sẵn sàng trên bản đồ này')).not.toBeInTheDocument()
   })
 
