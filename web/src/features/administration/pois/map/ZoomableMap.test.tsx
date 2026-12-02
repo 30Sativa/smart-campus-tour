@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fitView, placeView, zoomView } from './fit-view'
 import { installSvgLayout, pointerAt } from './picker-test-support'
@@ -118,5 +118,19 @@ describe('ZoomableMap', () => {
     fireEvent.pointerUp(svg(), finger(1, 480, 500))
     // Once zoomed, a finger pans the map instead of the page.
     expect(svg().style.touchAction).toBe('none')
+  })
+
+  it('draws markers in screen pixels once a page with an overlay has measured the map, however wide it is', () => {
+    let resize: ResizeObserverCallback = () => {}
+    vi.stubGlobal('ResizeObserver', class { constructor(callback: ResizeObserverCallback) { resize = callback } observe() {} disconnect() {} })
+    render(<ZoomableMap map={map} fitted={fitted} className="h-64" role="img" label="Bản đồ" overlay={() => null}>
+      {view => <g role="button" aria-label="Ghim" data-unit={view.unit}><circle cx={500} cy={500} r={10 * view.unit} /></g>}
+    </ZoomableMap>)
+    const unit = () => Number(button('Ghim').getAttribute('data-unit'))
+    expect(unit()).toBeCloseTo(fitted.unit)
+    // A frame twice as wide as the one the fallback unit assumes: the marker keeps its on-screen size.
+    act(() => resize([{ contentRect: { width: 1120, height: 1120 } } as ResizeObserverEntry], {} as ResizeObserver))
+    expect(unit()).toBeCloseTo(Math.max(fitted.width, fitted.height) / 1120)
+    expect(unit()).toBeLessThan(fitted.unit)
   })
 })

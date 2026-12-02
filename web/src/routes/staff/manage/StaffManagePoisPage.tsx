@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Archive, ArrowUpDown, FileText, Maximize2, MapPinOff, Pencil, Plus, RotateCcw, Send, Trash2, Volume2 } from 'lucide-react'
+import { Archive, ArrowUpDown, FileText, List, Maximize2, MapPinOff, PanelLeftClose, Pencil, Plus, RotateCcw, Send, Trash2, Volume2, X } from 'lucide-react'
 import { PageHeader, SearchField } from '../../../components/ui/ConsolePrimitives'
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { cardClass, buttonClass, inputClass } from '../../../components/ui/ui-classes'
+import { formatDateTime } from '../../../components/ui/date-time'
 import { AdminErrorPanel, AdminPage, EmptyState, Notice, SkeletonRows } from '../../../features/administration/AdminUi'
 import { ToneBadge } from '../../../features/technical/TechnicalUi'
 import { useDiscardPoiProposal, useMapVersions, usePoiProposals, useReactivatePoiProposal, useRetirePoiProposal } from '../../../features/technical/technical-hooks'
@@ -15,7 +16,7 @@ import { headPresetLabel } from '../../../features/technical/head-camera-preset'
 import { staffMapLabels } from '../../../features/administration/map-labels'
 import { rosToImage } from '../../../features/administration/pois/map/occupancy-grid'
 import { fitView } from '../../../features/administration/pois/map/fit-view'
-import { ZoomableMap } from '../../../features/administration/pois/map/ZoomableMap'
+import { ZoomableMap, type MapPlacement } from '../../../features/administration/pois/map/ZoomableMap'
 import { useMapRaster } from '../../../features/administration/pois/map/use-map-raster'
 import { isTouchScreen, mapZoomHint } from '../../../features/administration/pois/map/touch-screen'
 import { awaitingAgainText, effectiveFailRecord, poiStatus, type PoiStatus } from '../../../features/administration/pois/poi-status'
@@ -58,11 +59,16 @@ const PIN: Record<Status, string> = { DRAFT: NEUTRAL_PIN, WAIT: NEUTRAL_PIN, PAS
 const ORDER: Status[] = ['DRAFT', 'WAIT', 'PASS', 'FAIL']
 const card = `${cardClass} min-w-0`
 const focus = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] focus-visible:ring-offset-2'
+const tool = `grid size-9 place-items-center rounded-xl border border-[#e2e8f0] bg-white text-[#475569] transition-colors hover:bg-[#f8fafc] disabled:opacity-40 ${focus}`
+/** The map and the list beside it share one height, so the list scrolls instead of stretching the page. */
+const MAP_HEIGHT = 'h-[min(72vh,680px)]'
+/** A long name is cut on the map; the card and the list print it whole. */
+const pinLabel = (name: string) => name.length > 24 ? `${name.slice(0, 23)}…` : name
 
 /**
- * POI proposals on one map version: one toolbar, the map, and a numbered list
- * whose chosen row opens its facts and next step. Same numbers on map and list. Staff
- * proposes; only Technical Staff records a check.
+ * POI proposals on one map version, map first: every point carries its number and name, and choosing one opens a
+ * card beside it with its notes and next step. The list folds out at the map's left edge for finding a point by
+ * name or keyboard. Same numbers on map and list. Staff proposes; only Technical Staff records a check.
  */
 export default function StaffManagePoisPage() {
   const [params, setParams] = useSearchParams()
@@ -74,6 +80,8 @@ export default function StaffManagePoisPage() {
   const [search, setSearch] = useState('')
   const [selectedMap, setSelectedMap] = useState('')
   const [chosen, setChosen] = useState<string | null>(null)
+  const [listOpen, setListOpen] = useState(false)
+  const frame = useRef<HTMLDivElement>(null)
   const everyProposal = useMemo(() => proposals.data ?? [], [proposals.data])
   // A map a robot is ready on now (ADR-0066), not one whose last passing check happened to be there.
   const deployedMaps = new Set(mapVersions.data?.filter(item => item.runningRobot?.readiness.state === 'READY').map(item => item.map.id))
@@ -85,9 +93,9 @@ export default function StaffManagePoisPage() {
   const count = (f: Filter) => scoped.filter((p) => matchesFilter(p, f)).length
   const rows = scoped.filter((p) => matchesFilter(p, filter) && `${p.revision.name} ${p.revision.purpose}`.toLowerCase().includes(search.trim().toLowerCase()))
     .sort((a, b) => comparePois(a, b, sort))
-  const selected = rows.find(p => p.id === chosen) ?? rows[0]
+  // Nothing is open until someone picks a point, so the whole map is in view on arrival.
+  const selected = rows.find(p => p.id === chosen)
   const chooseSort = (next: PoiSort) => {
-    if (selected) setChosen(selected.id)
     setParams(previous => {
       const copy = new URLSearchParams(previous)
       if (next === 'original') copy.delete('sort')
@@ -97,7 +105,7 @@ export default function StaffManagePoisPage() {
   }
   const listRef = useRef<HTMLUListElement>(null)
   // A point chosen on the map may sit below the fold of the list, so bring its row into view.
-  useEffect(() => { listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView?.({ block: 'nearest' }) }, [selected?.id, sort])
+  useEffect(() => { listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView?.({ block: 'nearest' }) }, [selected?.id, sort, listOpen])
   const mapItems = mapVersions.data ?? []
   const blocked = !mapVersions.isPending && !mapVersions.error && !mapItems.some(item => item.canUseForPoiPreparation)
   const mapName = (id: string, fallback: string) => {
@@ -105,10 +113,14 @@ export default function StaffManagePoisPage() {
     return found ? staffMapLabels(mapItems)(found) : fallback
   }
   const currentKey = maps.find(map => map.id === mapVersionId)?.key
+  // Loading, a failure and an empty result are said in the list, so it stays open for them.
+  const forcedList = !proposals.isSuccess || !rows.length
+  const showList = listOpen || forcedList
+  const showMap = proposals.isSuccess && Boolean(mapVersionId)
 
   return <AdminPage>
     <PageHeader eyebrow="Nội dung tham quan" title="Quản lý POI"
-      description="Chọn điểm trên bản đồ hoặc trong danh sách. Chỉ điểm đã đạt và có thuyết minh đã duyệt mới dùng được khi tạo tuyến."
+      description="Bấm một điểm trên bản đồ để xem ghi chú và việc cần làm. Chỉ điểm đã đạt và có thuyết minh đã duyệt mới dùng được khi tạo tuyến."
       action={<>
         <Link to="/staff/manage/pois/thu-thuyet-minh" className={buttonClass('secondary')}><Volume2 size={16} aria-hidden="true" />Chạy thử thuyết minh</Link>
         {blocked
@@ -140,51 +152,60 @@ export default function StaffManagePoisPage() {
     </div>
     {deployedOnly && mapVersions.isError && <div className="mb-3"><Notice tone="danger">Không tải được thông tin triển khai bản đồ.</Notice></div>}
 
-    {/* The map leads because POIs are places; the chosen point opens inside the list instead of a card below it. */}
-    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-      {proposals.isSuccess && <div className="min-w-0 xl:sticky xl:top-4">
-        <PoiMap mapVersionId={mapVersionId} mapLabel={mapName(mapVersionId, currentKey ?? '')} proposals={rows} framed={scoped} number={number} selectedId={selected?.id} onSelect={setChosen} />
-      </div>}
-
-      {/* Beside the map the list is as tall as the map card and scrolls inside, so many POIs never stretch the page. */}
-      <section className={`${card} flex min-w-0 flex-col xl:max-h-[calc(min(70vh,620px)+8.75rem)]`} aria-label="Danh sách đề xuất POI">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-2">
-          <h2 className="text-base font-bold text-[#2d3748]">Danh sách điểm</h2>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-          <label className="inline-flex items-center gap-1.5 text-xs text-muted">
-            <ArrowUpDown size={14} aria-hidden="true" />Sắp xếp
-            <select aria-label="Sắp xếp điểm" value={sort} onChange={event => chooseSort(event.target.value as PoiSort)} disabled={!proposals.isSuccess} className={buttonClass('secondary', 'sm')}>
-              {POI_SORT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-          </label>
-          {proposals.isSuccess && <span className="text-xs text-[#718096]">{scoped.length} điểm{rows.length !== scoped.length ? `, đang hiện ${rows.length}` : ''}</span>}
-          </div>
+    {/* The map is the page; the list folds out at its left edge, inside the same frame so full screen keeps both. */}
+    <div ref={frame} className={`${card} overflow-hidden bg-white`}>
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#eef2f6] px-4 py-3">
+        <button type="button" aria-expanded={showList} aria-controls="poi-list-panel" aria-label={proposals.isSuccess ? `Danh sách, ${rows.length} điểm` : 'Danh sách'} disabled={forcedList} onClick={() => setListOpen(open => !open)}
+          className={buttonClass(showList ? 'primary' : 'secondary', 'sm')}>
+          {showList ? <PanelLeftClose size={15} aria-hidden="true" /> : <List size={15} aria-hidden="true" />}Danh sách
+          {proposals.isSuccess && <span className={`rounded-full px-1.5 text-xs tabular-nums ${showList ? 'bg-white/25' : 'bg-[#eef2f6] text-[#475569]'}`}>{rows.length}</span>}
+        </button>
+        <div className="min-w-0 flex-1 px-1">
+          <h2 className="truncate text-[15px] font-semibold text-[#0f172a]">Bản đồ điểm tham quan</h2>
+          {mapVersionId && <p className="truncate text-xs text-[#718096]">{mapName(mapVersionId, currentKey ?? '')}</p>}
         </div>
-        {proposals.isPending ? <SkeletonRows rows={4} /> : proposals.error ? <AdminErrorPanel title="Không tải được đề xuất POI." onRetry={() => void proposals.refetch()} /> : !rows.length ?
-          (blocked && !everyProposal.length ? <NoEligibleMap maps={mapItems} /> : <EmptyState title={all.length || deployedOnly ? 'Không có POI khớp bộ lọc' : 'Chưa có đề xuất POI'} description={all.length || deployedOnly ? 'Đổi trạng thái hoặc từ khóa để tìm điểm tham quan.' : 'Tạo đề xuất từ một bản đồ đã tải lên.'} />) :
-          <ul ref={listRef} aria-label="Điểm tham quan" className="min-h-0 divide-y divide-[#eef2f6] overflow-y-auto border-t border-[#eef2f6]">{rows.map((p) => {
-            const verification = VERIFICATION[statusOf(p)]
-            const narration = narrationStatus(p.narration)
-            const use = routeUseLine(p)
-            const active = p.id === selected?.id
-            return <li key={p.id} data-active={active} className={active ? 'bg-[#f5f9ff]' : ''}>
-              <button type="button" onClick={() => setChosen(p.id)} aria-pressed={active} aria-label={`Chọn ${p.revision.name}`}
-                className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors ${focus} ${active ? '' : 'hover:bg-[#f8fafc]'}`}>
-                <span aria-hidden="true" className={`grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold tabular-nums ${active ? 'bg-[#3b82f6] text-white' : 'bg-[#f1f5f9] text-[#2d3748]'}`}>{number.get(p.id)}</span>
-                <span className="min-w-0 flex-1">
-                  <b className="block truncate text-sm font-semibold text-[#2d3748]">{p.revision.name}</b>
-                  <span className="block truncate text-xs text-[#718096]">{p.revision.purpose}</span>
-                  {/* Both axes, each named, in one style; a retired POI takes no work on either, so it shows one chip. */}
-                  <span className="mt-1.5 flex flex-wrap gap-1.5">{isRetired(p)
-                    ? <ToneBadge tone="muted">Ngưng dùng</ToneBadge>
-                    : <><ToneBadge tone={verification.tone}>Kiểm chứng: {verification.label}</ToneBadge><ToneBadge tone={narration.tone}>Thuyết minh: {narration.label}</ToneBadge></>}</span>
-                  <span className={`mt-1 block text-xs ${use.usable ? 'text-[#166534]' : 'text-[#718096]'}`}>Dùng được cho tuyến: {use.text}</span>
-                </span>
-              </button>
-              {active && <PoiDetail proposal={p} />}
-            </li>
-          })}</ul>}
-      </section>
+        <button type="button" className={tool} aria-label="Toàn màn hình" onClick={() => { void (document.fullscreenElement ? document.exitFullscreen() : frame.current?.requestFullscreen?.()) }}><Maximize2 size={16} aria-hidden="true" /></button>
+      </div>
+      <div className="flex flex-col lg:flex-row">
+        {showList && <section id="poi-list-panel" aria-label="Danh sách đề xuất POI"
+          className={`flex min-w-0 flex-col ${showMap ? `max-h-80 border-b border-[#eef2f6] lg:w-80 lg:shrink-0 lg:border-r lg:border-b-0 ${rows.length ? 'lg:max-h-[calc(min(72vh,680px)+3.25rem)]' : 'lg:max-h-none'}` : 'flex-1'}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+            <label className="inline-flex items-center gap-1.5 text-xs text-muted">
+              <ArrowUpDown size={14} aria-hidden="true" />Sắp xếp
+              <select aria-label="Sắp xếp điểm" value={sort} onChange={event => chooseSort(event.target.value as PoiSort)} disabled={!proposals.isSuccess} className={buttonClass('secondary', 'sm')}>
+                {POI_SORT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            </label>
+            {proposals.isSuccess && <span className="text-xs text-[#718096]">{scoped.length} điểm{rows.length !== scoped.length ? `, đang hiện ${rows.length}` : ''}</span>}
+          </div>
+          {proposals.isPending ? <SkeletonRows rows={4} /> : proposals.error ? <AdminErrorPanel title="Không tải được đề xuất POI." onRetry={() => void proposals.refetch()} /> : !rows.length ?
+            (blocked && !everyProposal.length ? <NoEligibleMap maps={mapItems} /> : <EmptyState title={all.length || deployedOnly ? 'Không có POI khớp bộ lọc' : 'Chưa có đề xuất POI'} description={all.length || deployedOnly ? 'Đổi trạng thái hoặc từ khóa để tìm điểm tham quan.' : 'Tạo đề xuất từ một bản đồ đã tải lên.'} />) :
+            <ul ref={listRef} aria-label="Điểm tham quan" className="min-h-0 flex-1 divide-y divide-[#eef2f6] overflow-y-auto border-t border-[#eef2f6]">{rows.map((p) => {
+              const verification = VERIFICATION[statusOf(p)]
+              const narration = narrationStatus(p.narration)
+              const use = routeUseLine(p)
+              const active = p.id === selected?.id
+              return <li key={p.id} data-active={active} className={active ? 'bg-[#f5f9ff]' : ''}>
+                <button type="button" onClick={() => setChosen(active ? null : p.id)} aria-pressed={active} aria-label={`Chọn ${p.revision.name}`}
+                  className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors ${focus} ${active ? '' : 'hover:bg-[#f8fafc]'}`}>
+                  <span aria-hidden="true" className={`grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold tabular-nums ${active ? 'bg-[#3b82f6] text-white' : 'bg-[#f1f5f9] text-[#2d3748]'}`}>{number.get(p.id)}</span>
+                  <span className="min-w-0 flex-1">
+                    <b className="block truncate text-sm font-semibold text-[#2d3748]">{p.revision.name}</b>
+                    <span className="block truncate text-xs text-[#718096]">{p.revision.purpose}</span>
+                    {/* Both axes, each named, in one style; a retired POI takes no work on either, so it shows one chip. */}
+                    <span className="mt-1.5 flex flex-wrap gap-1.5">{isRetired(p)
+                      ? <ToneBadge tone="muted">Ngưng dùng</ToneBadge>
+                      : <><ToneBadge tone={verification.tone}>Kiểm chứng: {verification.label}</ToneBadge><ToneBadge tone={narration.tone}>Thuyết minh: {narration.label}</ToneBadge></>}</span>
+                    <span className={`mt-1 block text-xs ${use.usable ? 'text-[#166534]' : 'text-[#718096]'}`}>Dùng được cho tuyến: {use.text}</span>
+                  </span>
+                </button>
+              </li>
+            })}</ul>}
+        </section>}
+        {showMap && <div className="min-w-0 flex-1 p-3">
+          <PoiMap mapVersionId={mapVersionId} proposals={rows} framed={scoped} number={number} selected={selected} onSelect={setChosen} onClose={() => setChosen(null)} />
+        </div>}
+      </div>
     </div>
   </AdminPage>
 }
@@ -201,16 +222,42 @@ function useFailReason(proposal: PoiProposal, enabled: boolean): string {
   return record?.reason?.trim() || 'Không ghi lý do.'
 }
 
+/** Who wrote or approved the narration and when, so the card answers "who do I ask" without opening the POI. */
+function narrationNote(summary: PoiProposal['narration']): string {
+  if (summary?.approved) {
+    const approved = `Đã duyệt bởi ${summary.approved.approvedByName}, ${formatDateTime(summary.approved.approvedAt)}`
+    return summary.draft ? `${approved}. Có bản nháp mới của ${summary.draft.lastEditedByName}.` : approved
+  }
+  if (summary?.draft) return `Bản nháp của ${summary.draft.lastEditedByName}, sửa lúc ${formatDateTime(summary.draft.lastEditedAt)}`
+  return 'Chưa viết.'
+}
+
+/** Beside the pin while there is room for it on both the map and the screen; docked to the map's foot otherwise. */
+function cardPlacement(spot: MapPlacement): CSSProperties {
+  const width = 340
+  const gap = 26
+  if (spot.width < 640 || !spot.visible) return { left: 8, right: 8, bottom: 8, maxHeight: '62%' }
+  const left = spot.x + gap + width <= spot.width - 8 ? spot.x + gap : Math.max(8, spot.x - gap - width)
+  // A pin in the upper half hangs the card down from it, one in the lower half stands it up, so it never runs off.
+  return spot.y < spot.height / 2
+    ? { left, width, top: Math.max(8, spot.y - 36), maxHeight: spot.height - Math.max(8, spot.y - 36) - 8 }
+    : { left, width, bottom: Math.max(8, spot.height - spot.y - 36), maxHeight: spot.height - Math.max(8, spot.height - spot.y - 36) - 8 }
+}
+
 /**
- * The chosen point, opened under its own row: everything it still lacks before a route can use it, one line and
- * one action each, so Staff sees the whole picture without opening the POI. Every action opens the POI page.
+ * The chosen point, opened beside its pin: its statuses, everything it still lacks before a route can use it (one
+ * line and one action each), and the notes a reader needs to understand it, so Staff never has to open the POI just
+ * to find out what it is. Every action opens the POI page.
  */
-function PoiDetail({ proposal }: { proposal: PoiProposal }) {
+function PoiCard({ proposal, n, style, onClose }: { proposal: PoiProposal; n: number; style: CSSProperties; onClose: () => void }) {
   const status = statusOf(proposal)
   const retired = isRetired(proposal)
   const userId = useAuthStore(state => state.user?.userId)
   const failReason = useFailReason(proposal, status === 'FAIL' && !retired)
   const summary = proposal.narration
+  const verification = VERIFICATION[status]
+  const narration = narrationStatus(summary)
+  const use = routeUseLine(proposal)
   // The server refuses a self-approval, so the last editor is told a second Staff has to approve it.
   const selfLastEditor = Boolean(summary?.draft && userId && summary.draft.lastEditedByUserId === userId)
   const missing = ([
@@ -223,28 +270,55 @@ function PoiDetail({ proposal }: { proposal: PoiProposal }) {
   // A plain way into the POI only when no line already offers one.
   const plainLink = retired || !missing.some(item => item.action)
   const href = (tab: string | null) => `/staff/manage/pois/${proposal.id}${tab ? `?tab=${tab}` : ''}`
-  // The row above already shows both statuses and the route line; only the camera is new here.
+  const note = proposal.revision.description?.trim()
   return (
-    <section aria-label="Điểm đang chọn" className="space-y-3 px-4 pb-4 pl-15">
-      <p className="text-[13px] text-[#718096]">Đầu camera VR: <span className="font-semibold text-[#2d3748]">{headPresetLabel(proposal.revision.cameraPreset)}</span></p>
-      {retired
-        ? <p className={`rounded-xl px-3.5 py-2.5 text-[13px] ${RETIRED_CHIP}`}>Đã ngưng dùng. Tuyến và Tour đã lưu vẫn giữ điểm này, nhưng tuyến mới không chọn được và điểm không sửa hay gửi kiểm được.</p>
-        : missing.length
-          ? <ul aria-label="Việc còn thiếu" className="divide-y divide-[#eef2f6] rounded-xl bg-[#f8fafc] text-[13px] text-[#475569]">{missing.map((item, index) =>
-            <li key={item.key} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-2.5">
-              <span className="min-w-0 flex-1 basis-48">
-                <span className="block">{item.text}</span>
-                {item.reason && <span title={item.reason} className="block truncate text-[#a4473d]">Lý do: {item.reason}</span>}
-              </span>
-              {item.action && <Link to={href(item.action.tab)} className={buttonClass(index === 0 ? 'primary' : 'secondary', 'sm')}><item.action.icon size={14} aria-hidden="true" />{item.action.label}</Link>}
-            </li>)}</ul>
-          : <p className="rounded-xl bg-[#edf3fc] px-3.5 py-2.5 text-[13px] text-[#3f62a0]">Dùng được khi tạo tuyến.</p>}
-      <div className="flex flex-wrap items-center gap-2 empty:hidden">
-        {plainLink && <Link to={href(null)} className={buttonClass('secondary', 'sm')}><FileText size={14} aria-hidden="true" />Xem đề xuất</Link>}
-        {/* The server decides (ADR-0062): discard while no route revision uses it, retire once one does. */}
-        {proposal.canDiscard && <DiscardPoi proposal={proposal} />}
-        {proposal.canRetire && <RetirePoi proposal={proposal} />}
-        {proposal.canReactivate && <ReactivatePoi proposal={proposal} />}
+    <section aria-label="Điểm đang chọn" style={style}
+      className="absolute z-10 flex flex-col overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white text-left shadow-md">
+      <div className="flex items-start gap-3 border-b border-[#f1f5f9] px-4 py-3">
+        <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-[#3b82f6] text-sm font-bold text-white tabular-nums">{n}</span>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-[15px] leading-snug font-semibold text-[#0f172a]">{proposal.revision.name}</h3>
+          {proposal.revision.purpose && <p className="text-xs text-[#64748b]">{proposal.revision.purpose}</p>}
+        </div>
+        <button type="button" onClick={onClose} aria-label="Đóng thẻ điểm" className={`grid size-8 shrink-0 place-items-center rounded-lg text-[#64748b] hover:bg-[#f1f5f9] ${focus}`}><X size={16} aria-hidden="true" /></button>
+      </div>
+      <div className="min-h-0 space-y-3 overflow-y-auto px-4 py-3">
+        <div>
+          <div className="flex flex-wrap gap-1.5">{retired
+            ? <ToneBadge tone="muted">Ngưng dùng</ToneBadge>
+            : <><ToneBadge tone={verification.tone}>Kiểm chứng: {verification.label}</ToneBadge><ToneBadge tone={narration.tone}>Thuyết minh: {narration.label}</ToneBadge></>}</div>
+          <p className={`mt-1.5 text-xs ${use.usable ? 'text-[#166534]' : 'text-[#718096]'}`}>Dùng được cho tuyến: {use.text}</p>
+        </div>
+        {retired
+          ? <p className={`rounded-xl px-3.5 py-2.5 text-[13px] ${RETIRED_CHIP}`}>Đã ngưng dùng. Tuyến và Tour đã lưu vẫn giữ điểm này, nhưng tuyến mới không chọn được và điểm không sửa hay gửi kiểm được.</p>
+          : missing.length
+            ? <ul aria-label="Việc còn thiếu" className="divide-y divide-[#eef2f6] rounded-xl bg-[#f8fafc] text-[13px] text-[#475569]">{missing.map((item, index) =>
+              <li key={item.key} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-2.5">
+                <span className="min-w-0 flex-1 basis-40">
+                  <span className="block">{item.text}</span>
+                  {item.reason && <span title={item.reason} className="block truncate text-[#a4473d]">Lý do: {item.reason}</span>}
+                </span>
+                {item.action && <Link to={href(item.action.tab)} className={buttonClass(index === 0 ? 'primary' : 'secondary', 'sm')}><item.action.icon size={14} aria-hidden="true" />{item.action.label}</Link>}
+              </li>)}</ul>
+            : <p className="rounded-xl bg-[#edf3fc] px-3.5 py-2.5 text-[13px] text-[#3f62a0]">Dùng được khi tạo tuyến.</p>}
+        {/* The notes: what the place is and who to ask, the same facts the POI page holds, in reading order. */}
+        <dl aria-label="Ghi chú điểm" className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[13px]">
+          <dt className="text-[#64748b]">Ghi chú</dt>
+          <dd className={`whitespace-pre-line ${note ? 'text-[#334155]' : 'text-muted'}`}>{note || 'Chưa có ghi chú.'}</dd>
+          <dt className="text-[#64748b]">Thuyết minh</dt>
+          <dd className="text-[#334155]">{narrationNote(summary)}</dd>
+          <dt className="text-[#64748b]">Đầu camera VR</dt>
+          <dd className="font-semibold text-[#334155]">{headPresetLabel(proposal.revision.cameraPreset)}</dd>
+          <dt className="text-[#64748b]">Cập nhật</dt>
+          <dd className="text-[#334155]">{formatDateTime(proposal.revision.createdAt)}</dd>
+        </dl>
+        <div className="flex flex-wrap items-center gap-2 border-t border-[#f1f5f9] pt-3 empty:hidden">
+          {plainLink && <Link to={href(null)} className={buttonClass('secondary', 'sm')}><FileText size={14} aria-hidden="true" />Xem đề xuất</Link>}
+          {/* The server decides (ADR-0062): discard while no route revision uses it, retire once one does. */}
+          {proposal.canDiscard && <DiscardPoi proposal={proposal} />}
+          {proposal.canRetire && <RetirePoi proposal={proposal} />}
+          {proposal.canReactivate && <ReactivatePoi proposal={proposal} />}
+        </div>
       </div>
     </section>
   )
@@ -311,46 +385,48 @@ function NoEligibleMap({ maps }: { maps: MapVersionItem[] }) {
   </div>
 }
 
-/** The listed POIs on their map, numbered like the list and coloured by check state; a point selects it. */
-function PoiMap({ proposals, framed, mapVersionId, mapLabel, number, selectedId, onSelect }: { proposals: PoiProposal[]; framed: PoiProposal[]; mapVersionId: string; mapLabel: string; number: Map<string, number>; selectedId?: string; onSelect: (id: string) => void }) {
+/**
+ * The listed POIs on their map, numbered like the list, named, and coloured by check state. A point opens its card
+ * beside it; the card follows the pin through zoom and drag. Escape or the card's close button puts it away.
+ */
+function PoiMap({ proposals, framed, mapVersionId, number, selected, onSelect, onClose }: { proposals: PoiProposal[]; framed: PoiProposal[]; mapVersionId: string; number: Map<string, number>; selected?: PoiProposal; onSelect: (id: string) => void; onClose: () => void }) {
   const { map, error, retry } = useMapRaster(mapVersionId)
-  const frame = useRef<HTMLElement>(null)
   const [touch] = useState(isTouchScreen)
-  if (!mapVersionId) return <section className={`${card} p-6 text-center text-[13px] text-[#718096]`} aria-label="Bản đồ POI">Chưa có bản đồ cho các POI đang lọc.</section>
   if (error) return <section aria-label="Bản đồ POI"><AdminErrorPanel title="Không tải được bản đồ." description={error} onRetry={retry} /></section>
-  if (!map) return <section className={`${card} overflow-hidden`} aria-label="Bản đồ POI"><SkeletonRows rows={6} label="Đang tải bản đồ" /></section>
+  if (!map) return <section aria-label="Bản đồ POI"><SkeletonRows rows={6} label="Đang tải bản đồ" /></section>
+  const selectedId = selected?.id
   const points = proposals.map((p) => ({ p, at: rosToImage(map, { x: p.revision.x, y: p.revision.y }) }))
+  const selectedAt = points.find(({ p }) => p.id === selectedId)?.at
   // The frame fits every POI on this version, not just the filtered ones, so changing tab or search never re-zooms the map.
   const fitted = fitView(map, framed.map((p) => rosToImage(map, { x: p.revision.x, y: p.revision.y })))
-  const tool = `grid size-9 place-items-center rounded-xl border border-[#e2e8f0] bg-white text-[#475569] transition-colors hover:bg-[#f8fafc] disabled:opacity-40 ${focus}`
+  // Escape inside a confirmation dialog belongs to the dialog, which closes itself.
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && selected && !(event.target as Element).closest('[role="dialog"]')) onClose()
+  }
   return (
-    <section ref={frame} className={`${card} overflow-hidden p-4`} aria-label="Bản đồ POI">
-      <div className="mb-3 flex flex-wrap items-start gap-2">
-        <div className="min-w-0 flex-1"><h2 className="text-lg font-bold text-[#2d3748]">Bản đồ điểm tham quan</h2><p className="text-xs text-[#718096]">{mapLabel || map.mapKey}</p></div>
-        <button type="button" className={tool} aria-label="Toàn màn hình" onClick={() => { void (document.fullscreenElement ? document.exitFullscreen() : frame.current?.requestFullscreen?.()) }}><Maximize2 size={16} aria-hidden="true" /></button>
-      </div>
-      <ZoomableMap key={map.imageUrl} map={map} fitted={fitted} className="h-[min(70vh,620px)]" role="img" label={`Bản đồ ${map.mapKey} với ${points.length} POI`} reveal={points.find(({ p }) => p.id === selectedId)?.at}>
+    <section aria-label="Bản đồ POI" onKeyDown={onKeyDown}>
+      <ZoomableMap key={map.imageUrl} map={map} fitted={fitted} className={MAP_HEIGHT} role="img" label={`Bản đồ ${map.mapKey} với ${points.length} POI`} reveal={selectedAt}
+        overlay={place => selected && selectedAt && <PoiCard key={selected.id} proposal={selected} n={number.get(selected.id) ?? 0} style={cardPlacement(place(selectedAt))} onClose={onClose} />}>
         {/* The chosen pin is drawn last so a point at the same spot never covers it. */}
         {({ unit }) => [...points].sort((a, b) => Number(a.p.id === selectedId) - Number(b.p.id === selectedId)).map(({ p, at }) => {
           const active = p.id === selectedId
           const n = number.get(p.id) ?? 0
           const r = (active ? 15 : 12) * unit
           return (
-            <g key={p.id} role="button" tabIndex={0} aria-pressed={active} aria-label={`${n}. ${p.revision.name}, ${isRetired(p) ? 'Ngưng dùng' : `Kiểm chứng: ${VERIFICATION[statusOf(p)].label}, Thuyết minh: ${narrationStatus(p.narration).label}`}`} onClick={() => onSelect(p.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(p.id) } }} className="cursor-pointer focus:outline-none" opacity={isRetired(p) && !active ? 0.4 : 1} data-retired={isRetired(p) || undefined}>
+            <g key={p.id} role="button" tabIndex={0} aria-pressed={active} aria-label={`${n}. ${p.revision.name}, ${isRetired(p) ? 'Ngưng dùng' : `Kiểm chứng: ${VERIFICATION[statusOf(p)].label}, Thuyết minh: ${narrationStatus(p.narration).label}`}`} onClick={() => active ? onClose() : onSelect(p.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (active) onClose(); else onSelect(p.id) } }} className="cursor-pointer focus:outline-none" opacity={isRetired(p) && !active ? 0.4 : 1} data-retired={isRetired(p) || undefined}>
               <circle cx={at.u} cy={at.v} r={r} fill={active ? SELECTED_PIN : PIN[statusOf(p)]} stroke="#fff" strokeWidth={3 * unit} />
               {active && <circle cx={at.u} cy={at.v} r={r + 6 * unit} fill="none" stroke={SELECTED_PIN} strokeOpacity={0.35} strokeWidth={5 * unit} />}
               <text x={at.u} y={at.v + 5 * unit} textAnchor="middle" fontSize={14 * unit} fontWeight={700} fill="#fff">{n}</text>
-              {active && <g>
-                <rect x={at.u + r + 8 * unit} y={at.v - 13 * unit} width={(p.revision.name.length * 8.4 + 34) * unit} height={26 * unit} rx={6 * unit} fill="#fff" stroke="#e2e8f0" strokeWidth={unit} />
-                <text x={at.u + r + 18 * unit} y={at.v + 5 * unit} fontSize={14 * unit} fontWeight={600} fill="#2d3748">{n} · {p.revision.name}</text>
-              </g>}
+              {/* Every point is named, so the map reads without the list; the white halo keeps it legible on walls. */}
+              <text aria-hidden="true" x={at.u + r + 5 * unit} y={at.v + 4.5 * unit} fontSize={12.5 * unit} fontWeight={active ? 700 : 600} fill={active ? '#1d4ed8' : '#334155'}
+                stroke="#fff" strokeWidth={3.5 * unit} strokeLinejoin="round" paintOrder="stroke">{pinLabel(p.revision.name)}</text>
             </g>
           )
         })}
       </ZoomableMap>
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#718096]">
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 text-xs text-[#718096]">
         {([[NEUTRAL_PIN, 'Điểm tham quan'], [FAIL_PIN, VERIFICATION.FAIL.label], [SELECTED_PIN, 'Đang chọn']] as const).map(([color, label]) => <span key={label} className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-2.5 rounded-full" style={{ background: color }} />{label}</span>)}
-        <span className="ml-auto">{mapZoomHint(touch)}</span>
+        <span className="ml-auto">{selected ? 'Esc hoặc bấm lại điểm để đóng thẻ.' : mapZoomHint(touch)}</span>
       </div>
     </section>
   )
