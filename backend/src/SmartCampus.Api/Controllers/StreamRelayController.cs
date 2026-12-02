@@ -44,6 +44,20 @@ public sealed class StreamRelayController(ISender sender) : ControllerBase
         return Content(source.Url!, "text/plain");
     }
 
+    /// <summary>
+    /// ADR-0075 stage 2: the same publisher asks where to play from, at start and every few seconds. 200 with one plain-text
+    /// line <c>&lt;segment&gt; &lt;seconds|-&gt;</c>; 403 when the Tour is not RUNNING with a fallback video, 401 for a wrong key.
+    /// </summary>
+    [HttpGet("fallback-position")]
+    public async Task<IActionResult> FallbackPosition([FromQuery] string? key, [FromQuery] string? path, CancellationToken ct)
+    {
+        var position = await sender.Send(new GetFallbackVideoPositionQuery(key, path), ct);
+        if (position.Decision != RelayDecision.Allow)
+            return Answer(position.Decision);
+        Response.Headers.CacheControl = "no-store";
+        return Content(position.Line, "text/plain");
+    }
+
     private IActionResult Answer(RelayDecision decision)
     {
         Response.Headers.CacheControl = "no-store";
