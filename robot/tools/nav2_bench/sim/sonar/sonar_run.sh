@@ -3,7 +3,7 @@
 #   config  : off | legacy | shadow | enforce   (README.md)
 #   scenario: clean | low_front | low_front_removed | door_bases | low_side | person_front | people_cross | crowd_oncoming | person_close |
 #             person_follow | low_by_post | low_cross | low_late | low_late_removed | cam_blind_box | cam_stall_box | low_turn | low_turn_removed | low_turn_gone_early |
-#             goal_blocked | goal_blocked_long | start_back | spin_out | spin_in | turn_out | cam_blind_late | cam_stall_late | cam_blind_clear | noise | silent | cancel
+#             goal_blocked | goal_blocked_long | poi_side | start_back | spin_out | spin_in | turn_out | cam_blind_late | cam_stall_late | cam_blind_clear | noise | silent | cancel
 # Output: $NAV2_BENCH_OUT/sonar/<config>_<scenario>_s<seed>/ (bot.npy sonar.npy goal.json nav.log ...)
 # Needs: this worktree built (colcon build --packages-select stm32_bridge robot_navigation robot_control)
 # over a runtime overlay that has robot_nav_plugins (SONAR_UNDERLAY, default the 7a3ef41ef7 V3 runtime).
@@ -31,7 +31,7 @@ python3 "$S/sonar_world.py" "$R" > /dev/null
 V3=${NAVSIM_NAV2:-$WS/src/robot_control/config/nav2_params_v3.yaml}
 export NAVSIM_MAP=$R/sonar_world.yaml NAVSIM_SEED=$seed NAVSIM_NOISE=${NAVSIM_NOISE:-0.01,0.3} NAVSIM_AR=0.95
 export NAVSIM_START=${NAVSIM_START:-0.0,0.0,0} NAVSIM_OUT=$R/bot.npy NAVSIM_SCAN_TOPIC=/robot_01/scan_map NAVSIM_SONAR_OUT=$R/sonar.npy
-GOAL="6.8,6.0,1.5708"
+GOAL="6.8,6.0,1.5708"    # a scenario may override it with NAVSIM_GOAL x,y,yaw
 # bridge sonar_publish_mode as navigation.launch.py sets it; NAVSIM_SONAR_PUBLISH=every_frame
 # runs the guard on the 40 Hz stream (the commit 646b97fe behaviour) for an A/B.
 case $cfg in
@@ -96,6 +96,10 @@ print(';'.join(s))");;
                        export NAVSIM_GOAL_TIMEOUT=${NAVSIM_GOAL_TIMEOUT:-420};;
   goal_blocked_long)   # the same person stays (the POI stays taken)
                        export NAVSIM_SONAR_OBST="person,6.8,6.0,0,0,400,0,0,270,@2.5"; export NAVSIM_GOAL_TIMEOUT=${NAVSIM_GOAL_TIMEOUT:-420};;
+  poi_side)            # the POI faces west (the goal ends with a 90 deg turn) and a person stands 0.53 m east of it
+                       # (robot 2/12/2026: RPP refused the turn at the POI near people / a glass frame)
+                       export NAVSIM_GOAL=6.8,6.0,3.1416
+                       export NAVSIM_SONAR_OBST="person,7.33,6.0,0,0,300,0,0,180,@2.5"; export NAVSIM_GOAL_TIMEOUT=${NAVSIM_GOAL_TIMEOUT:-180};;
   start_back)          # the robot starts facing away from the route (west) while people cross the first leg: the goal
                        # begins with a half turn on the spot while the costmap changes (robot 30/11/2026: 301 deg)
                        export NAVSIM_START=0.0,0.0,180
@@ -167,7 +171,7 @@ DF=; [ "${CAMERA:-0}" = 1 ] && grep -q points_unexplained "$NAVSIM_PARAMS" && {
 sleep 2
 setsid ros2 launch "$S/../sim.launch.py" >> "$R/nav.log" 2>&1 & L=$!
 python3 "$S/cpu_log.py" "$R/cpu.csv" & C=$!
-python3 "$S/sonar_goals.py" "$R/goal.json" "$GOAL" >> "$R/nav.log" 2>&1
+python3 "$S/sonar_goals.py" "$R/goal.json" "${NAVSIM_GOAL:-$GOAL}" >> "$R/nav.log" 2>&1
 sleep 1
 kill -INT $C 2>/dev/null
 for g in $L $SS $F $D $DF $MM; do kill -INT -- -$g 2>/dev/null; done; sleep 6
