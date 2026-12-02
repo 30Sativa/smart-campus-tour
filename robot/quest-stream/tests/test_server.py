@@ -7,6 +7,7 @@ FFmpeg RTSP listener standing in for MediaMTX; it needs ffmpeg with libx264
 and is skipped when ffmpeg is missing.
 """
 
+import errno
 import importlib.util
 import json
 import os
@@ -22,6 +23,7 @@ import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -956,6 +958,102 @@ class CameraDemandTests(unittest.TestCase):
         finally:
             sup.stop()
             sup.join(timeout=5)
+
+
+class SupervisorLocalFailureTests(unittest.TestCase):
+    """A session that raises on the NUC (disk full on 02/12/2026) must not kill the supervisor thread:
+    /status says why and the stream comes back by itself once the cause is fixed."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.patches = [
+            mock.patch.object(server, "list_devices", return_value=[("2G0Y", "device", {"model": "Quest_3"})]),
+            mock.patch.object(server, "mediamtx_reachable", return_value=(True, "")),
+            mock.patch.object(server.Supervisor, "_model", return_value="Quest 3"),
+        ]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.tmp.cleanup()
+
+    def run_supervisor(self, start_ffmpeg, until, status=None):
+        status = status if status is not None else server.Status()
+        sup = server.Supervisor(cfg(log_dir=Path(self.tmp.name) / "logs"), status)
+        sup.LOCAL_BACKOFF_MIN = sup.LOCAL_BACKOFF_MAX = 0.05
+        sup._start_ffmpeg = start_ffmpeg
+        sup.start()
+        try:
+            deadline = time.time() + 5
+            while not until(status) and time.time() < deadline:
+                time.sleep(0.02)
+            self.assertTrue(sup.is_alive(), "the supervisor thread died")
+            with status.lock:
+                seen = (status.state, status.reason)  # before stop() turns it into "stopped"
+        finally:
+            sup.stop()
+            sup.join(timeout=5)
+        return seen
+
+    def test_disk_full_is_reported_and_retried_until_space_is_back(self):
+        seen = []  # /status at the start of each attempt, then what the failure left there
+        status = server.Status()
+
+        def start_ffmpeg(run_id):
+            seen.append(("start", status.state, status.reason))
+            if len(seen) <= 3:
+                raise OSError(errno.ENOSPC, "No space left on device")
+            raise _Recovered()  # space is back: the session got past the log file
+
+        with self.assertLogs(server.log, "ERROR") as logs:
+            self.run_supervisor(start_ffmpeg, lambda s: len(seen) >= 4, status)
+        attempts = [s for s in seen if s[0] == "start"]
+        self.assertGreaterEqual(len(attempts), 4)
+        # Each retry starts from a fresh QUEST_CONNECTED, after /status said DISK_FULL in between.
+        self.assertEqual(attempts[1][1:], ("connecting", "QUEST_CONNECTED"))
+        disk_full = [line for line in logs.output if "DISK_FULL" in line]
+        self.assertEqual(len(disk_full), 1, logs.output)  # logged once, not once per retry
+        self.assertIn("no space left on device", disk_full[0])
+        self.assertEqual(server.stream_summary("error"), "lost")  # what the Staff page shows
+
+    def test_disk_full_shows_on_status(self):
+        def start_ffmpeg(run_id):
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        with self.assertLogs(server.log, "ERROR"):
+            state, reason = self.run_supervisor(start_ffmpeg, lambda s: s.state == "error")
+        self.assertEqual(state, "error")
+        self.assertTrue(reason.startswith("DISK_FULL: no space left on device"), reason)
+
+    def test_an_unexpected_error_is_reported_not_swallowed(self):
+        def start_ffmpeg(run_id):
+            raise RuntimeError("boom")
+
+        with self.assertLogs(server.log, "ERROR"):
+            state, reason = self.run_supervisor(start_ffmpeg, lambda s: s.state == "error")
+        self.assertEqual(state, "error")
+        self.assertEqual(reason, "LOCAL_ERROR: RuntimeError: boom")
+
+    def test_ffmpeg_log_is_closed_when_it_cannot_be_written(self):
+        sup = server.Supervisor(cfg(log_dir=Path(self.tmp.name)), server.Status())
+        opened = []
+        real_open = open
+
+        def failing_open(*args, **kwargs):
+            f = real_open(*args, **kwargs)
+            opened.append(f)
+            f.flush = mock.Mock(side_effect=OSError(errno.ENOSPC, "No space left on device"))
+            return f
+
+        with mock.patch("builtins.open", failing_open), self.assertRaises(OSError):
+            sup._start_ffmpeg("run")
+        self.assertTrue(opened and opened[0].closed)
+
+
+class _Recovered(Exception):
+    """Stands in for 'the session ran': ends the attempt without needing adb or FFmpeg."""
 
 
 class ScreenParsingTests(unittest.TestCase):
