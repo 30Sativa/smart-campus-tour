@@ -642,7 +642,7 @@ describe('the vote for the next POI (ADR-0065)', () => {
   })
   type Init = RequestInit & { method?: string }
   afterEach(() => useStudentStore.getState().setActiveTab('stream'))
-  // The ballot is a card in the guide conversation, so it is read from the "Hướng dẫn viên" tab.
+  // The ballot is pinned above the guide conversation, so it is read from the "Hướng dẫn viên" tab.
   const openGuide = async () => {
     fireEvent.click(await screen.findByRole('tab', { name: /^Hướng dẫn viên/ }))
     return within(await screen.findByRole('region', { name: 'Bầu chọn điểm tiếp theo' }))
@@ -656,7 +656,9 @@ describe('the vote for the next POI (ADR-0065)', () => {
     mount()
     expect(await screen.findByRole('tab', { name: 'Hướng dẫn viên, đang mở bầu chọn' })).toBeInTheDocument()
     const box = await openGuide()
-    expect(within(screen.getByRole('tabpanel', { name: 'Hướng dẫn viên' })).getByLabelText('Tin nhắn với hướng dẫn viên')).toContainElement(screen.getByRole('region', { name: 'Bầu chọn điểm tiếp theo' }))
+    const guide = within(screen.getByRole('tabpanel', { name: 'Hướng dẫn viên' }))
+    expect(guide.getByRole('group', { name: 'Tin đã ghim' })).toContainElement(screen.getByRole('region', { name: 'Bầu chọn điểm tiếp theo' }))
+    expect(guide.getByLabelText('Tin nhắn với hướng dẫn viên')).not.toContainElement(screen.getByRole('region', { name: 'Bầu chọn điểm tiếp theo' }))
     expect(box.getByRole('timer')).toHaveTextContent(/Còn 0:2\d để bầu/)
     const c = box.getByRole('button', { name: /Phòng C/ })
     expect(c).toHaveAttribute('aria-pressed', 'true')
