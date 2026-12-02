@@ -119,12 +119,14 @@ print(';'.join(s))");;
   cancel)              export NAVSIM_CANCEL_AT=${NAVSIM_CANCEL_AT:-15};;
   *) echo "unknown scenario $scen"; exit 2;;
 esac
-# SONAR_REAL=1: the sonars as measured on the robot 23-25/11/2026 (floor echo per sonar, blind zone
-# reports the floor, s4 broken). CAMERA=1: camera mode as navigation.launch.py builds it now
+# SONAR_REAL=1: the sonars as measured on the robot with PCB V2 (bags 30/11-2/12/2026: floor echo per sonar,
+# p10:median:p90; the blind zone reports the floor; s4 works again, NAVSIM_SONAR_DEAD=4 for the old board).
+# s2 read ~0.39 m on and off on 26/11 and 2/12 (something in its cone): not modelled, fix it on the robot first.
+# CAMERA=1: camera mode as navigation.launch.py builds it now
 # (camera_params(): depth in both costmaps, BT clears keep 2.2 m) and depthsim.py drawing the first
 # "low" obstacle as a box only depth and sonar see (not the LiDAR).
 if [ "${SONAR_REAL:-0}" = 1 ]; then
-  export NAVSIM_SONAR_FLOOR=${NAVSIM_SONAR_FLOOR:-0.46:0.60:0.77,0.58:0.71:0.93,0.64:0.78:0.83,none} NAVSIM_SONAR_DEAD=${NAVSIM_SONAR_DEAD:-4}
+  export NAVSIM_SONAR_FLOOR=${NAVSIM_SONAR_FLOOR:-0.55:0.64:0.77,0.61:0.70:0.85,0.72:0.82:0.98,0.47:0.55:0.70} NAVSIM_SONAR_DEAD=${NAVSIM_SONAR_DEAD-}
 fi
 if [ "${CAMERA:-0}" = 1 ]; then
   # CAMERA_LAUNCH=<file>: take camera_params() from that navigation.launch.py (e.g. an older commit's,
