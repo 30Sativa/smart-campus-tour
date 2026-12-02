@@ -26,7 +26,7 @@
  * moc 0 lap lai moi lan HOME va chi can hieu chinh HOME_OFFSET mot lan.
  *
  * Thong so co khi duoi day theo phan cung 14/11/2026 (motor 17HD4401S,
- * DRV8825 vi buoc PAN 1/4 / TILT 1/16 tu 01/12/2026, PAN hop so 4:1, TILT hop so 16:1). Doi phan
+ * DRV8825 vi buoc 1/16 ca hai truc (TILT tu 01/12, PAN tu 02/12/2026), PAN hop so 4:1, TILT hop so 16:1). Doi phan
  * cung thi sua cho khop.
  */
 
