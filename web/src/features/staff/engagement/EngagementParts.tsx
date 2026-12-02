@@ -2,6 +2,7 @@ import { panelClass, PanelHead } from '../../../components/ui/ConsolePrimitives'
 import { rowClass, tdClass, thClass } from '../../../components/ui/ui-classes'
 import type { AudienceSegment, EngagementSignal } from './engagement-api'
 import { percent, ROW_TYPE_LABEL, SIGNAL, SIGNAL_TONE_CLASS, sortedAudience } from './engagement-labels'
+import './tokens.css'
 
 export function SignalTags({ signals }: { signals: EngagementSignal[] }) {
   if (signals.length === 0) return <span className="text-muted">-</span>
@@ -25,13 +26,13 @@ export function AudiencePanel({ audience }: { audience: AudienceSegment[] }) {
     <section className={`${panelClass} min-w-0`} aria-label="Ai tham gia tương tác">
       <PanelHead title="Ai tham gia tương tác" description="Theo loại lời mời. Một dòng phòng xem chung là một phòng, không phải số học sinh ngồi xem." />
       <div className="overflow-x-auto"><table className="w-full min-w-[540px] text-left [&_th]:px-3 [&_th]:py-2 [&_td]:px-3 [&_td]:py-2" aria-label="Tham gia theo loại lời mời">
-        <thead className="border-b border-[#e2e8f0]"><tr>
+        <thead className="border-b border-[var(--eg-rule)]"><tr>
           {['Loại lời mời', 'Được mời', 'Đã vào xem', 'Đã bầu chọn', 'Câu hỏi AI'].map(label => <th key={label} scope="col" className={thClass}>{label}</th>)}
         </tr></thead>
-        <tbody className="divide-y divide-[#eef1f4]">
+        <tbody className="divide-y divide-[var(--eg-rule-soft)]">
           {sortedAudience(audience).map(segment => (
             <tr key={segment.rowType} className={rowClass}>
-              <th scope="row" className={`${tdClass} whitespace-nowrap font-semibold text-[#0f172a]`}>{ROW_TYPE_LABEL[segment.rowType] ?? segment.rowType}</th>
+              <th scope="row" className={`${tdClass} sticky left-0 bg-[var(--eg-paper)] whitespace-nowrap font-semibold text-[var(--eg-ink)]`}>{ROW_TYPE_LABEL[segment.rowType] ?? segment.rowType}</th>
               <td className={`${tdClass} tabular-nums`}>{segment.acceptedRows}</td>
               <td className={`${tdClass} tabular-nums`}>{segment.joinedRows} <span className="text-muted">({percent(segment.joinedRows, segment.acceptedRows)})</span></td>
               <td className={`${tdClass} tabular-nums`}>{segment.votedRows} <span className="text-muted">({percent(segment.votedRows, segment.joinedRows)})</span></td>
