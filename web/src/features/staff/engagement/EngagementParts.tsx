@@ -22,16 +22,16 @@ export function SignalTags({ signals }: { signals: EngagementSignal[] }) {
  */
 export function AudiencePanel({ audience }: { audience: AudienceSegment[] }) {
   return (
-    <section className={panelClass} aria-label="Ai tham gia tương tác">
+    <section className={`${panelClass} min-w-0`} aria-label="Ai tham gia tương tác">
       <PanelHead title="Ai tham gia tương tác" description="Theo loại lời mời. Một dòng phòng xem chung là một phòng, không phải số học sinh ngồi xem." />
-      <div className="overflow-x-auto"><table className="w-full text-left" aria-label="Tham gia theo loại lời mời">
+      <div className="overflow-x-auto"><table className="w-full min-w-[540px] text-left [&_th]:px-3 [&_th]:py-2 [&_td]:px-3 [&_td]:py-2" aria-label="Tham gia theo loại lời mời">
         <thead className="border-b border-[#e2e8f0]"><tr>
           {['Loại lời mời', 'Được mời', 'Đã vào xem', 'Đã bầu chọn', 'Câu hỏi AI'].map(label => <th key={label} scope="col" className={thClass}>{label}</th>)}
         </tr></thead>
         <tbody className="divide-y divide-[#eef1f4]">
           {sortedAudience(audience).map(segment => (
             <tr key={segment.rowType} className={rowClass}>
-              <th scope="row" className={`${tdClass} font-semibold text-[#0f172a]`}>{ROW_TYPE_LABEL[segment.rowType] ?? segment.rowType}</th>
+              <th scope="row" className={`${tdClass} whitespace-nowrap font-semibold text-[#0f172a]`}>{ROW_TYPE_LABEL[segment.rowType] ?? segment.rowType}</th>
               <td className={`${tdClass} tabular-nums`}>{segment.acceptedRows}</td>
               <td className={`${tdClass} tabular-nums`}>{segment.joinedRows} <span className="text-muted">({percent(segment.joinedRows, segment.acceptedRows)})</span></td>
               <td className={`${tdClass} tabular-nums`}>{segment.votedRows} <span className="text-muted">({percent(segment.votedRows, segment.joinedRows)})</span></td>

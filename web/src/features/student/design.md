@@ -7,33 +7,48 @@ control radius. `tokens.css` imports the Representative palette and maps it to
 Student roles. Dark mode follows the existing theme store.
 
 Keep the compact top bar, matching card surfaces and restrained status colours.
-The live screen leads with a full-width journey above the video and its controls,
-then the current stop summary. Current, completed and future stops have labelled
-states. A single sibling panel contains narration, AI and route tabs.
-Tabs stay mounted to preserve questions and conversations. At small widths the
-panels stack and controls remain reachable. The journey is a compact rail,
-about 66px high on desktop and about 90px on phones: one line names the stop
-count, the stop being viewed (or headed to) and the next one, with the progress
-figure and minutes left; a segmented bar below has one segment per stop plus the
-way back, so it never scrolls horizontally. On phones the next stop wraps to its
-own line and the minutes are dropped. Full names and status text of every stop
-remain in the DOM for assistive technology, with the current stop marked by
+The live screen follows the "Sân khấu" layout the owner chose on 2026-12-02.
+The video and its controls lead; one current-stop card under it pairs the
+status tag, stop title and description (left) with the journey (right): stop
+count, progress figure and minutes left, a segmented bar with one segment per
+stop plus the way back, then the next stop. Current, completed and future stops
+have labelled states. A single sibling panel on the right contains narration,
+AI, guide and route tabs, listed down the panel's left edge (84px column, 72px
+tabs, the selected card sliding on transform). Tabs stay mounted to preserve
+questions and conversations; arrow keys in either direction move between them.
+From 600px to 959px the panel stacks under the card with its tabs along the top.
+Below 600px the page header scrolls away, the video and a compact stop card
+(status tag, count, next stop, percent and the segments) stay pinned at the top,
+the tabs become a fixed bar along the bottom of the screen, and the AI and guide
+chats are sized so their composer sits just above that bar. Full names and
+status text of every stop remain in the DOM for assistive technology, with the
+current stop marked by
 `aria-current`. Map capability gates stay unchanged.
 
 The ADR-0065 ballot is a card at the end of the guide conversation, not a block
 of its own. The conversation scrolls to it when it opens, closes or is decided
 and when the tab is shown; while another tab is shown, the guide tab carries a
-vote mark. Its options are full-width rows at least 48px high.
+vote mark. Its options are full-width rows at least 48px high. While the Tour plays the fallback video the server
+marks the ballot paused: the options and counts stay visible but disabled, a
+warning-toned line says why, and the guide tab drops its vote mark.
 
-The follow-up revision adds restrained detail: a forest rule on the journey,
-an active-stop marker, a labelled progress figure and a current-stop status tag.
+The follow-up revision adds restrained detail: an active-stop marker, a labelled progress figure and a current-stop status tag.
 Primary buttons lift slightly on hover and depress on press; secondary controls
 change colour and compress on press. The selected tab background slides using
 transform. Focus rings stay immediate and reduced-motion disables transitions.
 
 Entry, session loading/error, waiting, live, completed and cancelled states use
-the same system. The waiting room balances its countdown/session panel with
-audio checks and stop previews. No new stock imagery or fabricated statistics.
+the same system. The waiting room follows the "Sân khấu chờ" layout the owner
+chose on 2026-12-02: the live page's frame, with the existing campus photo
+(`/images/tours/campus-morning.webp`, darkened) where the robot's picture will
+play, the countdown large in its centre and the guide's voice status in its
+corner. The card under it holds the "Phòng chờ" tag, the heading, the Tour and
+scheduled time, and the stops ahead (count, "Chưa xuất phát", one empty segment
+per stop, the first stop). The side panel has "Chuẩn bị" (introduction, speaker
+check, keep-open note), "Hướng dẫn viên" (unread mark), "Hỏi AI" and "Lộ trình"
+(stop previews) tabs, kept apart from the live page's tab so a starting Tour
+opens on its narration. On a phone the photo stays 16:9 at the top with a 40px
+countdown and the tabs sit along the bottom. No fabricated statistics.
 The access-code screen pairs a campus discovery introduction and the existing
 robot/campus poster with the invitation form. Three short feature labels explain
 the existing robot, narration and AI experience. The form keeps its code field,

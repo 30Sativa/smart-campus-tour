@@ -39,6 +39,8 @@ let requests: Array<{ url: URL; init?: RequestInit }> = []
 let submissionFailure: 409 | 500 | null = null
 let mapEligible = true
 let extraProposals: unknown[] = []
+// POIs only a map-filtered request returns, as when the unfiltered list stops at its 100 most recently updated POIs.
+let mapOnlyProposals: unknown[] = []
 let submissionFailureBody: unknown = null
 let currentRoute = structuredClone(route)
 let scheduledTours: unknown[] = []
@@ -46,6 +48,8 @@ let clearanceMeters: number | undefined
 let createFailure: Response | null = null
 // GET .../tours/shifts for the review step's estimate; null data until a test sets it.
 let tourShifts: unknown = null
+// The map-v1 robot (ADR-0066 readiness); none by default.
+let mapRobot: unknown = undefined
 
 function renderAt(path: string, client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })) {
   return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><Routes>
@@ -66,18 +70,24 @@ describe('Staff versioned Route workflow', () => {
     submissionFailure = null
     mapEligible = true
     extraProposals = []
+    mapOnlyProposals = []
     submissionFailureBody = null
     currentRoute = structuredClone(route)
     clearanceMeters = undefined
     createFailure = null
     scheduledTours = []
     tourShifts = null
+    mapRobot = undefined
     useAuthStore.setState({ isAuthReady: true, isAuthenticated: true, accessToken: 'staff-token', user: { userId: 'staff-1', username: 'staff', role: 'Staff' } })
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input), 'http://localhost'); requests.push({ url, init })
-      if (url.pathname === '/api/maps/versions') return response([{ map: { ...map, id: 'map-empty', mapKey: 'map-without-poi', versionNumber: 3 }, latestDeployment: null, canUseForPoiPreparation: true }, { map, latestDeployment: null, canUseForPoiPreparation: mapEligible, poiClearanceMeters: clearanceMeters, routeMinStops: 2, routeMinStopSeparationMeters: 1, currentlyDeployedOn: [] }])
+      if (url.pathname === '/api/maps/versions') return response([{ map: { ...map, id: 'map-empty', mapKey: 'map-without-poi', versionNumber: 3 }, latestDeployment: null, canUseForPoiPreparation: true }, { map, latestDeployment: null, canUseForPoiPreparation: mapEligible, runningRobot: mapRobot, poiClearanceMeters: clearanceMeters, routeMinStops: 2, routeMinStopSeparationMeters: 1, currentlyDeployedOn: [] }])
       if (url.pathname === '/api/maps/versions/map-v1/package') return new Response(occupiedPackage())
-      if (url.pathname === '/api/staff/poi-proposals') return response([...proposals, ...extraProposals])
+      if (url.pathname === '/api/staff/poi-proposals') {
+        const mapId = url.searchParams.get('mapVersionId')
+        const listed = [...proposals, ...extraProposals]
+        return response(mapId ? ([...listed, ...mapOnlyProposals] as Array<{ revision: { mapVersionId: string } }>).filter(item => item.revision.mapVersionId === mapId) : listed)
+      }
       if (url.pathname === '/api/routes' && init?.method !== 'POST') return response([currentRoute])
       if (url.pathname === '/api/staff/routes' && init?.method === 'POST') return createFailure ?? response(route)
       if (url.pathname === '/api/routes/route-1/revisions') return response(currentRoute)
@@ -108,23 +118,77 @@ describe('Staff versioned Route workflow', () => {
     next()
   }
 
+  it('opens a draft on the newest map of the same area and clears old-map stops and poses before saving', async () => {
+    extraProposals = [{ ...proposals[0], id: 'p-new-map', revision: { ...proposals[0].revision,
+      id: 'poi-new-map', mapVersionId: 'map-empty', name: 'New map entrance' } }]
+    renderAt('/staff/manage/routes/route-1')
+    const update = await screen.findByRole('link', { name: 'Cập nhật map mới nhất' })
+    expect(update).toHaveAttribute('href', '/staff/manage/routes/route-1/edit?mapVersionId=map-empty')
+    fireEvent.click(update)
+    expect(await screen.findByLabelText('Bản đồ')).toHaveValue('map-empty')
+    expect(screen.getByLabelText('Tên tuyến')).toHaveValue(route.name)
+    expect(screen.getByText(/Đang cập nhật sang map mới nhất/)).toBeInTheDocument()
+    next()
+    expect(screen.getByRole('checkbox', { name: /New map entrance/ })).not.toBeChecked()
+    expect(screen.queryByRole('checkbox', { name: /Verified entrance/ })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Bước 3/ }))
+    expect(within(screen.getByRole('region', { name: 'Điểm bắt đầu' })).getByText('Chưa chọn')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Bước 4/ }))
+    expect(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' })).toBeDisabled()
+    expect(requests.filter(request => request.init?.method === 'POST')).toHaveLength(0)
+  })
+
+  it('checks the newest map by its own POIs, not only the capped list of recently updated POIs', async () => {
+    mapOnlyProposals = [{ ...proposals[0], id: 'p-new-map', revision: { ...proposals[0].revision,
+      id: 'poi-new-map', mapVersionId: 'map-empty', name: 'New map entrance' } }]
+    renderAt('/staff/manage/routes/route-1')
+    fireEvent.click(await screen.findByRole('link', { name: 'Cập nhật map mới nhất' }))
+    expect(await screen.findByLabelText('Bản đồ')).toHaveValue('map-empty')
+    expect(requests.some(request => request.url.pathname === '/api/staff/poi-proposals' && request.url.searchParams.get('mapVersionId') === 'map-empty')).toBe(true)
+    next()
+    expect(screen.getByRole('checkbox', { name: /New map entrance/ })).not.toBeChecked()
+  })
+
+  it('explains why the latest map cannot be used instead of silently choosing an older map', async () => {
+    renderAt('/staff/manage/routes/route-1')
+    expect(await screen.findByRole('button', { name: 'Cập nhật map mới nhất' })).toBeDisabled()
+    expect(await screen.findByText('Map mới nhất chưa có POI đạt kiểm chứng và có thuyết minh đã duyệt.')).toBeInTheDocument()
+  })
+
+  it('never switches to another area or a retired newer map', async () => {
+    const fetchBefore = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation((input, init) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/maps/versions') return Promise.resolve(response([
+        { map, canUseForPoiPreparation: true },
+        { map: { ...map, id: 'map-other', areaKey: 'other-area', versionNumber: 99 }, canUseForPoiPreparation: true },
+        { map: { ...map, id: 'map-retired', versionNumber: 10, status: 'RETIRED' }, canUseForPoiPreparation: true },
+      ]))
+      return fetchBefore(input, init)
+    })
+    renderAt('/staff/manage/routes/route-1/edit?mapVersionId=map-other')
+    expect(await screen.findByLabelText('Bản đồ')).toHaveValue('map-v1')
+    fireEvent.click(screen.getByRole('button', { name: /Bước 2/ }))
+    expect(screen.getByRole('checkbox', { name: /Verified entrance/ })).toBeChecked()
+  })
+
   it('offers cancel, save draft, and save-and-submit on the review step, like the POI form', async () => {
     await fillNewRoute()
     expect(screen.getByRole('link', { name: 'Hủy bỏ' })).toHaveAttribute('href', '/staff/manage/routes')
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu và gửi kiểm chứng' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu và gửi chạy thử' }))
     expect(await screen.findByRole('heading', { name: 'Library tour' })).toBeInTheDocument()
     const order = requests.filter(r => r.init?.method === 'POST').map(r => r.url.pathname)
     expect(order).toEqual(['/api/staff/routes', '/api/staff/routes/route-1/revisions/route-rev-1/submit'])
-    expect(useToastStore.getState().toasts.at(-1)).toMatchObject({ title: 'Đã tạo tuyến “Library tour”', detail: expect.stringMatching(/Đã gửi kiểm chứng, chờ kỹ thuật chạy thử/) })
+    expect(useToastStore.getState().toasts.at(-1)).toMatchObject({ title: 'Đã tạo tuyến “Library tour”', detail: expect.stringMatching(/Đã gửi chạy thử, chờ Kỹ thuật chạy thử/) })
   })
 
   it('keeps the saved draft and says so when the submit after saving is refused', async () => {
     submissionFailure = 409
     await fillNewRoute()
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu và gửi kiểm chứng' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu và gửi chạy thử' }))
     expect(await screen.findByRole('heading', { name: 'Library tour' })).toBeInTheDocument()
-    expect(useToastStore.getState().toasts.at(-1)).toMatchObject({ tone: 'error', title: 'Đã lưu “Library tour” nhưng chưa gửi được kiểm chứng' })
-    expect(screen.getByRole('button', { name: 'Gửi kiểm chứng tuyến' })).toBeInTheDocument()
+    expect(useToastStore.getState().toasts.at(-1)).toMatchObject({ tone: 'error', title: 'Đã lưu “Library tour” nhưng chưa gửi được chạy thử' })
+    expect(screen.getByRole('button', { name: 'Gửi chạy thử' })).toBeInTheDocument()
   })
 
   it('selects only PASS POI revisions for the chosen map and creates/submits the exact route revision', async () => {
@@ -140,7 +204,7 @@ describe('Staff versioned Route workflow', () => {
     next()
     startFromPoi('poi-rev-parking')
     next()
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm chứng' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }))
     expect(await screen.findByRole('heading', { name: 'Library tour' })).toBeInTheDocument()
     expect(requests.filter(r => r.url.pathname === '/api/staff/routes' && r.init?.method === 'POST')).toHaveLength(1)
     const create = requests.find(r => r.url.pathname === '/api/staff/routes' && r.init?.method === 'POST')!
@@ -149,10 +213,10 @@ describe('Staff versioned Route workflow', () => {
     expect(createBody.requestId).toBeTruthy()
     expect(requests.some(r => r.url.pathname === '/api/technical/poi-verifications')).toBe(false)
     // One notice per state: the draft says what Staff does next, with no second warning beside it.
-    expect(screen.getByText(/^Bản này chưa gửi kiểm chứng. Staff kiểm tra lại các điểm dừng/)).toBeInTheDocument()
+    expect(screen.getByText(/^Bản này chưa gửi chạy thử. Staff kiểm tra lại các điểm dừng/)).toBeInTheDocument()
     expect(screen.queryByText(/Chưa tạo được Tour/)).not.toBeInTheDocument()
     expect(screen.queryByText('NOT_TESTED')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Gửi kiểm chứng tuyến' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi chạy thử' }))
     await waitFor(() => expect(requests.some(r => r.url.pathname === '/api/staff/routes/route-1/revisions/route-rev-1/submit')).toBe(true))
     const submit = requests.find(r => r.url.pathname.endsWith('/submit'))!
     expect(JSON.parse(String(submit.init?.body))).toMatchObject({ expectedCurrentRevision: 1 })
@@ -214,7 +278,7 @@ describe('Staff versioned Route workflow', () => {
     next()
     startFromPoi('poi-rev-parking')
     next()
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm chứng' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }))
     expect(await screen.findByText('POI Verified hall chưa có thuyết minh đã duyệt. Nhờ một Staff khác duyệt thuyết minh ở trang POI, hoặc bỏ điểm đó ở bước 2, rồi lưu lại.')).toBeInTheDocument()
   })
 
@@ -267,7 +331,7 @@ describe('Staff versioned Route workflow', () => {
       next()
       startFromPoi('poi-rev-parking')
       next()
-      fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm chứng' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }))
       expect(await screen.findByText('POI Verified hall đã ngưng dùng. Bỏ khỏi tuyến hoặc dùng lại POI.')).toBeInTheDocument()
     })
   })
@@ -300,7 +364,7 @@ describe('Staff versioned Route workflow', () => {
       expect(step.queryByRole('checkbox', { name: /Old entrance/ })).not.toBeInTheDocument()
 
       fireEvent.click(screen.getByRole('button', { name: /Xem lại và lưu/ }))
-      fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm chứng' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }))
       await waitFor(() => expect(requests.some(r => r.url.pathname === '/api/staff/routes/route-1/revisions' && r.init?.method === 'POST')).toBe(true))
       const body = JSON.parse(String(requests.find(r => r.url.pathname === '/api/staff/routes/route-1/revisions' && r.init?.method === 'POST')!.init?.body))
       expect(body.stops[0]).toEqual({ poiRevisionId: 'poi-rev-pass', dwellSeconds: 45, headSteps: [{ preset: 'FRONT', holdSeconds: 10 }] })
@@ -379,7 +443,7 @@ describe('Staff versioned Route workflow', () => {
       next()
       startFromPoi('poi-rev-parking')
       next()
-      fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm chứng' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }))
       expect(await screen.findByText('POI Verified hall đã có trong tuyến. Mỗi POI chỉ được dùng một lần. Bỏ một trong hai điểm dừng ở bước 2 rồi lưu lại.')).toBeInTheDocument()
     })
   })
@@ -404,6 +468,26 @@ describe('Staff versioned Route workflow', () => {
     expect(await screen.findByText(/không lưu được tuyến/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Tiếp/ })).toBeDisabled()
     expect(screen.getByText(/chọn bản đồ còn đạt kiểm tra kỹ thuật/)).toBeInTheDocument()
+  })
+
+  // C1: the shared Staff map note. No ready robot is said, but the map stays selectable and in its place.
+  it('says a usable map has no ready robot without locking it or moving it', async () => {
+    renderAt('/staff/manage/routes/new')
+    const select = await screen.findByLabelText('Bản đồ')
+    const option = within(select).getByRole('option', { name: /Library · library-v1/ })
+    expect(option).toBeEnabled()
+    expect(option).toHaveTextContent('Library · library-v1 (chưa có robot sẵn sàng)')
+    // A map blocked for a route reason keeps that reason alone, and the order is still usable maps first.
+    expect(within(select).getAllByRole('option').map(item => item.textContent)).toEqual([
+      '— Chọn bản đồ —', 'Library · library-v1 (chưa có robot sẵn sàng)', 'Library · map-without-poi (mới nhất, chưa có POI đạt)',
+    ])
+  })
+
+  it('adds no robot note once a robot is ready on the map', async () => {
+    mapRobot = { id: 'robot-1', robotCode: 'amr-01', displayName: 'AMR 01', readiness: { state: 'READY' } }
+    renderAt('/staff/manage/routes/new')
+    const option = within(await screen.findByLabelText('Bản đồ')).getByRole('option', { name: /Library · library-v1/ })
+    expect(option).toHaveTextContent(/^Library · library-v1$/)
   })
 
   it('walks a new route step by step and says what is missing before each next step', async () => {
@@ -460,6 +544,9 @@ describe('Staff versioned Route workflow', () => {
     next()
     fireEvent.click(await screen.findByRole('checkbox', { name: /Verified entrance/ }))
     fireEvent.click(screen.getByRole('checkbox', { name: /Long narration POI/ }))
+    // Ticking starts the stop at 31 + 15 seconds; a dwell Staff then shortens below the narration is warned about.
+    expect(screen.getByLabelText('Thời gian dừng Long narration POI (giây)')).toHaveValue(46)
+    fireEvent.change(screen.getByLabelText('Thời gian dừng Long narration POI (giây)'), { target: { value: '30' } })
     expect(screen.getByText(/Thuyết minh ước lượng 31 giây, dài hơn thời gian dừng 30 giây/)).toHaveAttribute('role', 'alert')
     // A POI whose summary carries no length (no text to read) gets no estimate and no warning.
     expect(screen.getAllByText(/Thuyết minh ước lượng/)).toHaveLength(1)
@@ -467,6 +554,53 @@ describe('Staff versioned Route workflow', () => {
     expect(screen.getByRole('button', { name: /^Tiếp/ })).toBeEnabled()
     fireEvent.change(screen.getByLabelText('Thời gian dừng Long narration POI (giây)'), { target: { value: '31' } })
     expect(screen.getByText('Thuyết minh ước lượng 31 giây.')).not.toHaveAttribute('role')
+  })
+
+  it('starts a ticked stop long enough for its approved narration and keeps a saved dwell as it is (ADR-0076 addendum)', async () => {
+    // 450 characters at the default 10 characters per second: 45 seconds, so the stop starts at 45 + 15 = 60.
+    const narrated = { ...approvedNarration, approved: { ...approvedNarration.approved, narrationCharacters: 450 } }
+    extraProposals = [{ ...proposals[1], id: 'p-long', revision: { ...proposals[1].revision, id: 'poi-rev-long', name: 'Long narration POI', x: 12.6 }, narration: narrated }]
+    renderAt('/staff/manage/routes/new')
+    fireEvent.change(await screen.findByLabelText('Tên tuyến'), { target: { value: 'Narration' } })
+    fireEvent.change(screen.getByLabelText('Bản đồ'), { target: { value: 'map-v1' } })
+    next()
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Long narration POI/ }))
+    expect(screen.getByLabelText('Thời gian dừng Long narration POI (giây)')).toHaveValue(60)
+    expect(screen.getByText('Thuyết minh ước lượng 45 giây.')).not.toHaveAttribute('role')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('starts a ticked stop with the 20-second voting margin when Viewers choose the next stop', async () => {
+    const narrated = { ...approvedNarration, approved: { ...approvedNarration.approved, narrationCharacters: 450 } }
+    extraProposals = [{ ...proposals[1], id: 'p-long', revision: { ...proposals[1].revision, id: 'poi-rev-long', name: 'Long narration POI', x: 12.6 }, narration: narrated }]
+    renderAt('/staff/manage/routes/new')
+    fireEvent.change(await screen.findByLabelText('Tên tuyến'), { target: { value: 'Narration' } })
+    fireEvent.change(screen.getByLabelText('Bản đồ'), { target: { value: 'map-v1' } })
+    next()
+    fireEvent.click(await screen.findByRole('switch'))
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Long narration POI/ }))
+    expect(screen.getByLabelText('Thời gian dừng Long narration POI (giây)')).toHaveValue(65)
+    // Turning voting off afterwards does not recompute a stop already on the route.
+    fireEvent.click(screen.getByRole('switch'))
+    expect(screen.getByLabelText('Thời gian dừng Long narration POI (giây)')).toHaveValue(65)
+  })
+
+  it('keeps a saved 30-second dwell when the route is opened for editing, even with a longer narration now approved', async () => {
+    const narrated = { ...approvedNarration, approved: { ...approvedNarration.approved, narrationCharacters: 450 } }
+    extraProposals = []
+    const withNarration = proposals.map(item => item.id === 'p-pass' ? { ...item, narration: narrated } : item)
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost'); requests.push({ url, init })
+      if (url.pathname === '/api/maps/versions') return response([{ map, latestDeployment: null, canUseForPoiPreparation: true, routeMinStops: 2, routeMinStopSeparationMeters: 1, currentlyDeployedOn: [] }])
+      if (url.pathname === '/api/staff/poi-proposals') return response(withNarration)
+      if (url.pathname === '/api/routes') return response([currentRoute])
+      if (url.pathname === '/api/routes/route-1/revisions') return response(currentRoute)
+      return response(null)
+    })
+    renderAt('/staff/manage/routes/route-1/edit')
+    fireEvent.click(await screen.findByRole('button', { name: /Bước 2/ }))
+    expect(await screen.findByLabelText('Thời gian dừng Verified entrance (giây)')).toHaveValue(30)
+    expect(screen.getByText(/Thuyết minh ước lượng 45 giây, dài hơn thời gian dừng 30 giây/)).toHaveAttribute('role', 'alert')
   })
 
   // D2: the review step estimates as the server will (dwell plus travel at its speed), not from dwell alone.
@@ -496,6 +630,24 @@ describe('Staff versioned Route workflow', () => {
     startFromPoi('poi-rev-parking')
     expect(await screen.findByText('Chưa sang bước tiếp được: điểm bắt đầu quá sát vật cản.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Tiếp/ })).toBeDisabled()
+  })
+
+  // C4: a start copied from a POI comes back from the server a little off; it still reads as that POI.
+  it('names the POI a saved start was copied from despite a 1e-7 deviation', async () => {
+    currentRoute = { ...currentRoute, startX: 10.2 + 1e-7, startY: 21.6 - 1e-7, startYaw: 1e-7 }
+    renderAt('/staff/manage/routes/route-1/edit')
+    await screen.findByLabelText('Tên tuyến')
+    fireEvent.click(screen.getByRole('button', { name: /Bước 3/ }))
+    const copy = within(screen.getByRole('region', { name: 'Điểm bắt đầu' })).getByLabelText('Lấy vị trí có sẵn')
+    expect(copy).toHaveValue('poi-rev-parking')
+  })
+
+  it('reads a start away from every POI as chosen on the map', async () => {
+    currentRoute = { ...currentRoute, startX: 10.2 + 1e-3, startY: 21.6 }
+    renderAt('/staff/manage/routes/route-1/edit')
+    await screen.findByLabelText('Tên tuyến')
+    fireEvent.click(screen.getByRole('button', { name: /Bước 3/ }))
+    expect(within(screen.getByRole('region', { name: 'Điểm bắt đầu' })).getByLabelText('Lấy vị trí có sẵn')).toHaveValue('')
   })
 
   it('does not offer a stop as the start and names the stop a pose is too close to', async () => {
@@ -530,7 +682,7 @@ describe('Staff versioned Route workflow', () => {
     const gate = () => [{ ...proposals[0], id: 'p-gate', revision: { ...proposals[0].revision, id: 'poi-rev-gate', name: 'Gate', x: 14, y: 24 } }]
     const saved = () => JSON.parse(String(requests.find(r => r.url.pathname === '/api/staff/routes' && r.init?.method === 'POST')!.init?.body))
 
-    it('asks for 3 to 4 POIs and 30 s dwells, locks the return to the start and leaves the estimate to the server', async () => {
+    it('asks for at least 3 POIs and 30 s dwells, locks the return to the start and leaves the estimate to the server', async () => {
       extraProposals = gate()
       tourShifts = { days: [], recommendedMaxSeconds: 3600, quickTourWaitMinutes: 30, estimatedSpeedMetersPerSecond: 0.25 }
       renderAt('/staff/manage/routes/new')
@@ -542,9 +694,9 @@ describe('Staff versioned Route workflow', () => {
       expect(screen.getByText('POI đầu là điểm cố định, các POI sau do học sinh bầu.')).toBeInTheDocument()
       fireEvent.click(screen.getByRole('checkbox', { name: /Verified entrance/ }))
       fireEvent.click(screen.getByRole('checkbox', { name: /Verified hall/ }))
-      expect(screen.getByText(/chọn từ 3 đến 4 điểm dừng khi cho Viewer chọn điểm tiếp theo/)).toBeInTheDocument()
+      expect(screen.getByText(/chọn ít nhất 3 điểm dừng khi cho Viewer chọn điểm tiếp theo/)).toBeInTheDocument()
       fireEvent.click(screen.getByRole('checkbox', { name: /Parking/ }))
-      expect(screen.queryByText(/chọn từ 3 đến 4 điểm dừng/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/chọn ít nhất 3 điểm dừng/)).not.toBeInTheDocument()
       expect(screen.getByText('Điểm cố định')).toBeInTheDocument()
       expect(screen.getAllByText('Nên bằng thời lượng thuyết minh cộng khoảng 20 giây để học sinh bầu.')).toHaveLength(3)
       fireEvent.change(screen.getByLabelText('Thời gian dừng Verified entrance (giây)'), { target: { value: '20' } })
@@ -563,27 +715,54 @@ describe('Staff versioned Route workflow', () => {
       expect(review.getByText('Có. POI đầu là điểm cố định, các POI sau do học sinh bầu.')).toBeInTheDocument()
       expect(review.getByLabelText('Lộ trình robot đi')).toHaveTextContent('Bắt đầu → 1. Verified entrance → các POI còn lại theo phiếu bầu (Verified hall, Parking) → Kết thúc tại điểm bắt đầu')
       // No second formula in the web: the longest order is the server's.
-      expect(review.getByText('Hệ thống tính thời lượng dự kiến khi lưu, theo thứ tự đi dài nhất có thể.')).toBeInTheDocument()
+      expect(review.getByText('Hệ thống tính thời lượng dự kiến khi lưu, dự phòng cho mọi thứ tự bình chọn.')).toBeInTheDocument()
       expect(review.queryByText(/Thời lượng dự kiến khoảng/)).not.toBeInTheDocument()
-      fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm chứng' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }))
       await waitFor(() => expect(saved()).toMatchObject({ viewerChoosesNextStop: true, endMode: 'POSE', startX: 14, startY: 24, endX: 14, endY: 24 }))
+    })
+
+    it('keeps all five selected POIs when voting is enabled and allows saving them', async () => {
+      extraProposals = [...gate(), { ...proposals[0], id: 'p-fifth', revision: { ...proposals[0].revision, id: 'poi-rev-fifth', name: 'Fifth stop', x: 16, y: 24 } }]
+      renderAt('/staff/manage/routes/route-1/edit')
+      await screen.findByLabelText('Tên tuyến')
+      fireEvent.click(screen.getByRole('button', { name: /Bước 2/ }))
+      for (const name of ['Parking', 'Gate', 'Fifth stop'])
+        fireEvent.click(await screen.findByRole('checkbox', { name: new RegExp(name) }))
+      fireEvent.click(screen.getByRole('switch', { name: /Cho Viewer chọn điểm tiếp theo/ }))
+      expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(5)
+      expect(screen.getByRole('button', { name: /^Tiếp/ })).toBeEnabled()
+      // Unticking a POI and choosing it again still works after the former four-POI limit.
+      fireEvent.click(screen.getByRole('checkbox', { name: /Fifth stop/ }))
+      expect(screen.getByRole('checkbox', { name: /Fifth stop/ })).toBeEnabled()
+      fireEvent.click(screen.getByRole('checkbox', { name: /Fifth stop/ }))
+      next()
+      next()
+      const save = screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' })
+      expect(save).toBeEnabled()
+      fireEvent.click(save)
+      await waitFor(() => {
+        const request = requests.find(r => r.url.pathname === '/api/staff/routes/route-1/revisions' && r.init?.method === 'POST')!
+        const body = JSON.parse(String(request.init?.body))
+        expect(body).toMatchObject({ viewerChoosesNextStop: true, endMode: 'POSE', endX: route.startX, endY: route.startY })
+        expect(body.stops).toHaveLength(5)
+      })
     })
 
     it('sends the switch off on an ordinary route', async () => {
       await fillNewRoute()
-      fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm chứng' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }))
       await waitFor(() => expect(saved()).toMatchObject({ viewerChoosesNextStop: false, endMode: 'LAST_POI' }))
     })
 
     it.each([
-      ['ROUTE_VOTE_STOP_COUNT', 'Tuyến cho Viewer chọn điểm tiếp theo cần từ 3 đến 4 điểm dừng. Thêm hoặc bỏ điểm ở bước 2 rồi lưu lại.'],
+      ['ROUTE_VOTE_STOP_COUNT', 'Tuyến cho Viewer chọn điểm tiếp theo cần từ 3 đến 100 điểm dừng. Thêm hoặc bỏ điểm ở bước 2 rồi lưu lại.'],
       ['ROUTE_VOTE_DWELL_TOO_SHORT', 'Tuyến cho Viewer chọn điểm tiếp theo cần dừng ít nhất 30 giây ở mỗi điểm để học sinh kịp bầu. Sửa thời gian dừng ở bước 2 rồi lưu lại.'],
       ['ROUTE_VOTE_END_MUST_RETURN', 'Tuyến cho Viewer chọn điểm tiếp theo phải quay về điểm bắt đầu. Chọn Quay về điểm bắt đầu ở bước 3 rồi lưu lại.'],
       ['ROUTE_END_POSE_NOT_START', 'Điểm kết thúc chỉ được là điểm dừng cuối hoặc điểm bắt đầu. Chọn lại ở bước 3 rồi lưu lại.'],
     ])('explains %s in Vietnamese', async (code, text) => {
       createFailure = new Response(JSON.stringify({ success: false, message: 'Refused', data: null, errors: { code } }), { status: 409, headers: { 'Content-Type': 'application/json' } })
       await fillNewRoute()
-      fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm chứng' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }))
       expect(await screen.findByText(text)).toBeInTheDocument()
     })
 
@@ -607,6 +786,28 @@ describe('Staff versioned Route workflow', () => {
       expect(screen.getByText(/Chạy thử chưa đi đủ các chặng nên chưa tạo được Tour/)).toBeInTheDocument()
       expect(screen.queryByRole('link', { name: 'Tạo Tour' })).not.toBeInTheDocument()
     })
+
+    it('says in the overview and on the catalog card that students vote for the next stop', async () => {
+      currentRoute = { ...route, viewerChoosesNextStop: true } as typeof route
+      const view = renderAt('/staff/manage/routes/route-1')
+      const overview = await screen.findByRole('region', { name: 'Tổng quan tuyến' })
+      expect(within(overview).getByText('Học sinh bình chọn đổi hướng')).toBeInTheDocument()
+      expect(within(overview).getByText('Cho phép bình chọn')).toBeInTheDocument()
+      view.unmount()
+      renderAt('/staff/manage/routes')
+      const card = (await screen.findByRole('link', { name: 'Library tour' })).closest('article')!
+      expect(within(card).getByText('Học sinh bình chọn đổi hướng')).toBeInTheDocument()
+    })
+
+    it('says a fixed route does not take votes, and leaves its catalog card without the vote badge', async () => {
+      const view = renderAt('/staff/manage/routes/route-1')
+      const overview = await screen.findByRole('region', { name: 'Tổng quan tuyến' })
+      expect(within(overview).getByText('Không, đi theo thứ tự cố định')).toBeInTheDocument()
+      view.unmount()
+      renderAt('/staff/manage/routes')
+      const card = (await screen.findByRole('link', { name: 'Library tour' })).closest('article')!
+      expect(within(card).queryByText('Học sinh bình chọn đổi hướng')).not.toBeInTheDocument()
+    })
   })
 
   it('warns before saving that the Tours scheduled on the route keep the current revision (ADR-0034)', async () => {
@@ -629,7 +830,7 @@ describe('Staff versioned Route workflow', () => {
     expect(screen.getByRole('button', { name: /Bước 4/ })).toBeEnabled()
     fireEvent.click(screen.getByRole('button', { name: /Bước 4/ }))
     expect(within(screen.getByRole('region', { name: 'Xem lại và lưu' })).getByText('x 11.40 m · y 21.60 m')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm chứng' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' })).toBeEnabled()
   })
 
   // E1: an edit that changes nothing would save a copy of the revision in use.
@@ -643,14 +844,14 @@ describe('Staff versioned Route workflow', () => {
     renderAt('/staff/manage/routes/route-1/edit')
     await screen.findByLabelText('Tên tuyến')
     fireEvent.click(screen.getByRole('button', { name: /Bước 4/ }))
-    const hint = 'Chưa thay đổi gì so với bản đang dùng, nên không cần lưu. Muốn gửi Kỹ thuật chạy thử thì bấm Gửi kiểm chứng tuyến ở trang tuyến.'
+    const hint = 'Chưa thay đổi gì so với bản đang dùng, nên không cần lưu. Muốn gửi Kỹ thuật chạy thử thì bấm Gửi chạy thử ở trang tuyến.'
     expect(screen.getByText(hint)).toBeInTheDocument()
-    for (const name of ['Lưu, chưa gửi kiểm chứng', 'Lưu và gửi kiểm chứng']) {
+    for (const name of ['Lưu, chưa gửi chạy thử', 'Lưu và gửi chạy thử']) {
       const button = screen.getByRole('button', { name })
       expect(button).toBeDisabled()
       expect(button).toHaveAccessibleDescription(hint)
     }
-    fireEvent.submit(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm chứng' }).closest('form')!)
+    fireEvent.submit(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }).closest('form')!)
     expect(requests.some(request => request.init?.method === 'POST')).toBe(false)
   })
 
@@ -660,7 +861,7 @@ describe('Staff versioned Route workflow', () => {
     await screen.findByLabelText('Tên tuyến')
     fireEvent.click(screen.getByRole('button', { name: /Bước 4/ }))
     expect(screen.getByText('Chưa thay đổi gì so với bản đang dùng, nên không cần lưu.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Lưu và gửi kiểm chứng' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Lưu và gửi chạy thử' })).toBeDisabled()
   })
 
   // E2: a rename is a change, and it keeps the path's result.
@@ -670,12 +871,12 @@ describe('Staff versioned Route workflow', () => {
     fireEvent.change(await screen.findByLabelText('Tên tuyến'), { target: { value: 'Library tour mới' } })
     fireEvent.click(screen.getByRole('button', { name: /Bước 4/ }))
     expect(screen.getByText('Chỉ đổi tên tuyến: đường đi không đổi nên bản mới giữ kết quả chạy thử đạt, không cần chạy lại.')).toBeInTheDocument()
-    const save = screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm chứng' })
+    const save = screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' })
     expect(save).toBeEnabled()
     expect(save).not.toHaveAttribute('aria-describedby')
     fireEvent.click(save)
     await waitFor(() => expect(useToastStore.getState().toasts.at(-1)).toMatchObject({
-      title: 'Đã lưu “Library tour mới”, chưa gửi kiểm chứng', detail: expect.stringMatching(/^Đường đi không đổi nên giữ kết quả chạy thử đạt/) }))
+      title: 'Đã lưu “Library tour mới”, chưa gửi chạy thử', detail: expect.stringMatching(/^Đường đi không đổi nên giữ kết quả chạy thử đạt/) }))
     const body = JSON.parse(String(requests.find(request => request.url.pathname === '/api/staff/routes/route-1/revisions')!.init!.body))
     expect(body.name).toBe('Library tour mới')
   })
@@ -688,14 +889,19 @@ describe('Staff versioned Route workflow', () => {
     fireEvent.change(screen.getByLabelText('Mô tả'), { target: { value: 'Mô tả mới' } })
     fireEvent.click(screen.getByRole('button', { name: /Bước 4/ }))
     expect(screen.getByText('Chỉ đổi mô tả: đường đi không đổi nên bản mới giữ kết quả chạy thử không đạt. Nếu lỗi do đường đi thì sửa đường đi rồi gửi lại; nếu không thì nhờ Kỹ thuật chạy lại cùng đường đi.')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm chứng' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }))
     await waitFor(() => expect(useToastStore.getState().toasts.at(-1)?.detail).toMatch(/^Đường đi không đổi nên giữ kết quả chạy thử không đạt\. Nếu lỗi do đường đi thì sửa rồi gửi lại; nếu không, nhờ Kỹ thuật chạy lại\./))
   })
 
   // F1: the route page lists what keeps the run and what needs a new one, matching routeChanges.
   it('says on the route page which edits keep the run result', async () => {
     renderAt('/staff/manage/routes/route-1')
-    expect(await screen.findByText(/Chỉ đổi tên, mô tả, thời gian dừng hoặc thuyết minh thì bản mới giữ kết quả chạy thử\. Đổi bản đồ, điểm dừng, thứ tự, góc nhìn camera, điểm đầu hoặc điểm cuối thì cần chạy thử lại\./)).toBeInTheDocument()
+    // C3: one line under the buttons; when a new run is needed is folded, in the Technical page's words.
+    expect(await screen.findByText('Lưu sẽ tạo bản mới; Tour đã tạo vẫn dùng bản cũ.')).toBeInTheDocument()
+    const details = screen.getByText('Khi nào phải chạy thử lại?').closest('details')!
+    expect(details).not.toHaveAttribute('open')
+    expect(details).toHaveTextContent('Đổi đường đi (thêm, bớt, đổi thứ tự điểm dừng, đổi góc nhìn camera, điểm đầu, điểm cuối hoặc bản đồ) thì bản mới cần chạy thử lại.')
+    expect(details).toHaveTextContent('Chỉ đổi tên, mô tả, thời gian dừng hoặc thuyết minh thì giữ kết quả chạy thử của đường đi, không cần chạy lại.')
   })
 
   // ADR-0060: each stop opens the narration saved with the revision, the words its Tours read.
@@ -722,7 +928,7 @@ describe('Staff versioned Route workflow', () => {
     await screen.findByLabelText('Tên tuyến')
     fireEvent.click(screen.getByRole('button', { name: /Bước 4/ }))
     expect(screen.getByText('Chỉ cập nhật thuyết minh mới duyệt 2 điểm: đường đi không đổi nên bản mới giữ kết quả chạy thử đạt, không cần chạy lại.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm chứng' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' })).toBeEnabled()
   })
 
   it('says when a tested route can start a Tour, and why not otherwise', async () => {
@@ -780,7 +986,9 @@ describe('Staff versioned Route workflow', () => {
     expect(within(banner).getByText('Robot amr-01 · Staff đi cùng Lan Staff · ghi bởi Kỹ thuật Minh · ghi lúc 16/11 19:09')).toBeInTheDocument()
     // D7: one "Sửa tuyến" button, in the header; the banner and the retired-POI notice only say what to do.
     expect(within(banner).queryByRole('link', { name: 'Sửa tuyến' })).not.toBeInTheDocument()
-    expect(within(banner).getByText('Bấm Sửa tuyến ở đầu trang để sửa chỗ không đạt, rồi gửi chạy thử lại.')).toBeInTheDocument()
+    // A3: a path fault is edited; a robot fault is rerun by Technical on this save.
+    expect(within(banner).getByText('Lỗi do đường đi (điểm dừng, thứ tự, điểm bắt đầu): bấm Sửa tuyến ở đầu trang rồi gửi chạy thử lại.')).toBeInTheDocument()
+    expect(within(banner).getByText('Lỗi do robot: không cần sửa tuyến. Kỹ thuật sửa robot rồi ghi lần chạy mới trên bản này.')).toBeInTheDocument()
     expect(screen.getByText(/Tuyến có POI đã ngưng dùng: Verified hall\..*Bấm Sửa tuyến ở đầu trang để lưu phiên bản mới không có POI này, hoặc dùng lại POI\./)).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: 'Sửa tuyến' })).toHaveLength(1)
     expect(screen.getByRole('link', { name: 'Sửa tuyến' })).toHaveAttribute('href', '/staff/manage/routes/route-1/edit')
@@ -790,6 +998,34 @@ describe('Staff versioned Route workflow', () => {
 
     renderAt('/staff/manage/routes/route-1/edit')
     expect(within(await screen.findByRole('region', { name: 'Kết quả chạy thử không đạt' })).getByText('Lý do: Kẹt ở cửa')).toBeInTheDocument()
+  })
+
+  it('gives no next step in the fail banner of an older save', async () => {
+    const run = { id: 'run-9', routeRevisionId: 'route-rev-1', robotCode: 'amr-01', checkedByUserId: 'tech-1', participatingStaffUserId: 'staff-1', resultCode: 'FAIL', allStopsReached: false, safelyStopped: true, localizationPassed: true, measuredDurationSeconds: 600, failureReason: 'Kẹt ở cửa', evidenceNote: 'ok', checkedAt: '2026-11-16T12:09:00Z', measurementBasis: 'TOTAL_WITH_DWELL' }
+    const first = { ...route.revisionHistory[0], isSubmitted: true, verificationStatus: 'FAIL', effectiveTestRunId: 'run-9' }
+    currentRoute = { ...currentRoute, isSubmitted: true, verificationStatus: 'FAIL', effectiveTestRunId: 'run-9', testRuns: [run],
+      revisionHistory: [first, { ...first, revisionId: 'route-rev-2', revisionNumber: 2, isSubmitted: false, verificationStatus: 'NOT_CHECKED', effectiveTestRunId: null }] } as typeof route
+    renderAt('/staff/manage/routes/route-1?revisionId=route-rev-1')
+    const banner = await screen.findByRole('region', { name: 'Kết quả chạy thử không đạt' })
+    expect(within(banner).getByText('Lý do: Kẹt ở cửa')).toBeInTheDocument()
+    expect(within(banner).queryByText(/^Lỗi do/)).not.toBeInTheDocument()
+  })
+
+  // A4: stopping a route that waits for its run tells Staff that Technical will not run it.
+  it('says in the stop dialog that a waiting route needs no run, and only then', async () => {
+    currentRoute = { ...currentRoute, isSubmitted: true, verificationStatus: 'NOT_TESTED' }
+    const waiting = renderAt('/staff/manage/routes/route-1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Ngừng sử dụng' }))
+    const sentence = 'Tuyến đang chờ Kỹ thuật chạy thử; Kỹ thuật sẽ thấy tuyến đã ngừng dùng và không cần chạy.'
+    expect(await within(screen.getByRole('dialog')).findByText(sentence)).toBeInTheDocument()
+    waiting.unmount()
+
+    currentRoute = { ...currentRoute, verificationStatus: 'PASS' }
+    renderAt('/staff/manage/routes/route-1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Ngừng sử dụng' }))
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByText(/Tuyến sẽ không dùng được cho Tour mới/)).toBeInTheDocument()
+    expect(dialog.queryByText(sentence)).not.toBeInTheDocument()
   })
 
   // D5: a save whose result comes from a run recorded on another save with the same path names that run in the history.
@@ -830,7 +1066,7 @@ describe('Staff versioned Route workflow', () => {
     submissionFailure = 409
     submissionFailureBody = { success: false, message: 'Không có robot nào đạt.', errors: { code: 'TECHNICAL_CHECK_NOT_PASSED', fields: null } }
     renderAt('/staff/manage/routes/route-1')
-    fireEvent.click(await screen.findByRole('button', { name: 'Gửi kiểm chứng tuyến' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Gửi chạy thử' }))
     expect(await screen.findByText(/Nhờ Kỹ thuật kiểm tra lại bản đồ/)).toBeInTheDocument()
     expect(currentRoute.isSubmitted).toBe(false)
   })
@@ -871,7 +1107,7 @@ describe('Staff versioned Route workflow', () => {
     startFromPoi('poi-rev-parking')
     next()
     expect(within(screen.getByRole('region', { name: 'Xem lại và lưu' })).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Verified hall · dừng 45 giây', 'Verified entrance · dừng 30 giây'])
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm chứng' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }))
     await waitFor(() => expect(requests.some(r => r.url.pathname === '/api/staff/routes' && r.init?.method === 'POST')).toBe(true))
     const body = JSON.parse(String(requests.find(r => r.url.pathname === '/api/staff/routes' && r.init?.method === 'POST')!.init?.body))
     expect(body.stops.map((stop: { poiRevisionId: string; dwellSeconds: number }) => [stop.poiRevisionId, stop.dwellSeconds])).toEqual([['poi-rev-hall', 45], ['poi-rev-pass', 30]])
@@ -899,7 +1135,7 @@ describe('Staff versioned Route workflow', () => {
     await client.fetchQuery({ queryKey: ['versioned-routes'], queryFn: () => versionedRoutesApi.list() })
     const catalogReads = requests.filter(item => item.url.pathname === '/api/routes' && item.init?.method !== 'POST').length
     renderAt('/staff/manage/routes/route-1', client)
-    const submit = await screen.findByRole('button', { name: 'Gửi kiểm chứng tuyến' })
+    const submit = await screen.findByRole('button', { name: 'Gửi chạy thử' })
     fireEvent.click(submit)
     expect(await screen.findByRole('button', { name: 'Đang gửi…' })).toBeDisabled()
     expect(await screen.findByRole('status')).toHaveTextContent(/Đang chờ Kỹ thuật chạy thử/)
@@ -911,7 +1147,7 @@ describe('Staff versioned Route workflow', () => {
   it('keeps a stale submit unsent as success and requires explicit reload after conflict', async () => {
     submissionFailure = 409
     renderAt('/staff/manage/routes/route-1')
-    fireEvent.click(await screen.findByRole('button', { name: 'Gửi kiểm chứng tuyến' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Gửi chạy thử' }))
     expect(await screen.findByText(/Tuyến hoặc dữ liệu nguồn đã thay đổi/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Tải lại tuyến' })).toBeInTheDocument()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
@@ -925,11 +1161,11 @@ describe('Staff versioned Route workflow', () => {
   it('shows server submit failures without changing the revision to submitted', async () => {
     submissionFailure = 500
     renderAt('/staff/manage/routes/route-1')
-    fireEvent.click(await screen.findByRole('button', { name: 'Gửi kiểm chứng tuyến' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Gửi chạy thử' }))
     expect(await screen.findByText(/Máy chủ chưa xử lý được yêu cầu/)).toBeInTheDocument()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(currentRoute.isSubmitted).toBe(false)
-    expect(screen.getByRole('button', { name: 'Gửi kiểm chứng tuyến' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Gửi chạy thử' })).toBeEnabled()
   })
 
   it('keeps historical revisions readable but does not offer submit for an older revision', async () => {
@@ -939,6 +1175,6 @@ describe('Staff versioned Route workflow', () => {
     renderAt('/staff/manage/routes/route-1?revisionId=route-rev-1')
     expect(await screen.findByRole('heading', { name: 'Library tour' })).toBeInTheDocument()
     expect(screen.getByText(/^Đây là phiên bản 1 \(\d\d\/\d\d \d\d:\d\d\), chỉ xem được\.$/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Gửi kiểm chứng tuyến' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Gửi chạy thử' })).not.toBeInTheDocument()
   })
 })

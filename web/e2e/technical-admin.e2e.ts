@@ -113,3 +113,44 @@ test('technical: map management splits in-use and retired versions, and retiring
   await expect(page.getByRole('region', { name: 'Phiên bản bản đồ ngừng sử dụng' })).toContainText('Quét lại sau khi sửa vách ngăn')
   await capturePage(page, 'technical', 'maps-retired', { title: 'Bản đồ', technical: true })
 })
+
+test('technical: overview charts summarise connection, readiness, queues and per-robot load', async ({ page }) => {
+  const fleet = [
+    robots[0],
+    { ...robots[0], id: 'robot-2', robotCode: 'AMR-02', displayName: 'Robot số 2', connectionStatus: 'DISCONNECTED',
+      readiness: { ...robots[0].readiness, state: 'NOT_READY' as const, reasonCode: 'ROBOT_NOT_CONNECTED', reason: 'Robot AMR-02 đang ngoại tuyến.' } },
+    { ...robots[0], id: 'robot-3', robotCode: 'AMR-03', displayName: 'Robot số 3', assignedMapVersionId: null, assignedMapKey: null,
+      readiness: { ...robots[0].readiness, state: 'NOT_SET_UP' as const, reasonCode: 'ROBOT_MAP_NOT_ASSIGNED', reason: 'Robot AMR-03 chưa được gán bản đồ.', mapVersionId: null, mapLabel: null } },
+  ]
+  const summary = (id: string, robotCode: string, displayName: string, overrides: Record<string, unknown>) => ({
+    id, robotCode, displayName, connectionStatus: 'CONNECTED', syncFresh: true, lastSeenAt: at(0), batteryPercent: 76, assignedMapKey: 'campus-hcm', assignedFrameId: 'map',
+    latestDeployedMapKey: 'campus-hcm', latestDeployedFrameId: 'map', latestDeploymentPassed: true, contextMismatch: false, localized: true, motionReady: true,
+    needsInspection: false, currentTourId: null, currentTourName: null, currentTourState: null, rowVersion: 'rv', hasDiagnostics: true, diagnosticsFresh: true,
+    cpuPercent: 42, cpuTemperatureCelsius: 58, lidarStatus: 'OK', imuStatus: 'OK', ...overrides,
+  })
+  const dashboard = {
+    collectedAt: at(0),
+    kpis: { totalRobots: 3, connectedRobots: 2, awaitingDataRobots: 0, disconnectedRobots: 1, unconfirmedRobots: 0, wrongMapRobots: 0,
+      heldForInspectionCount: 1, pendingPoiVerificationsCount: 5, pendingRouteTestsCount: 2, routeRerunsCount: 1, activeMapVersionsCount: 2 },
+    actionItems: [
+      { type: 'ROBOT_OFFLINE', severity: 'DANGER', title: 'AMR-02 mất kết nối', description: 'Không nhận được đồng bộ từ robot.', targetId: 'robot-2', linkUrl: '/technical/monitoring?robot=AMR-02' },
+      { type: 'ROUTE_RERUN', severity: 'WARNING', title: '1 tuyến cần chạy lại', description: 'Cần ghi lần chạy mới.', targetId: null, linkUrl: '/technical/route-tests' },
+      { type: 'POI_QUEUE', severity: 'INFO', title: '5 POI đang chờ kiểm chứng kỹ thuật', description: 'Có đề xuất POI mới.', targetId: null, linkUrl: '/technical/pois' },
+    ],
+    robots: [
+      summary('robot-1', 'AMR-01', 'Robot số 1', {}),
+      summary('robot-2', 'AMR-02', 'Robot số 2', { connectionStatus: 'DISCONNECTED', syncFresh: false, lastSeenAt: at(-90), batteryPercent: 18, diagnosticsFresh: false, cpuPercent: 12 }),
+      summary('robot-3', 'AMR-03', 'Robot số 3', { assignedMapKey: null, batteryPercent: 14, cpuPercent: 91, cpuTemperatureCelsius: 77, needsInspection: true }),
+    ],
+  }
+  await mockApi(page, 'TechnicalStaff', [
+    { method: 'GET', path: /^\/api\/technical\/dashboard(\?|$)/, reply: { json: ok(dashboard) } },
+    { method: 'GET', path: /^\/api\/technical\/physical-robots(\?|$)/, reply: { json: ok(fleet) } },
+    ...technicalHandlers(),
+  ])
+  await page.goto('/technical')
+  await expect(page.getByRole('heading', { level: 1, name: 'Tổng quan' })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Sẵn sàng: 1, Chưa sẵn sàng: 1, Chưa thiết lập: 1' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'POI chờ kiểm chứng: 5' })).toBeVisible()
+  await capturePage(page, 'technical', 'overview-charts', { title: 'Tổng quan', technical: true })
+})

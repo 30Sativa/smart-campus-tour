@@ -43,7 +43,7 @@ export function PageHeader({
   usePageTitle(title)
   return (
     <header className="mb-6">
-      {back && <Link to={back.to} className={`${buttonClass('ghost', 'sm')} mb-2 -ml-2`}><ArrowLeft size={15} aria-hidden="true" />{back.label}</Link>}
+      {back && <Link to={back.to} className={`${buttonClass('ghost', 'sm')} group mb-2 -ml-2`}><ArrowLeft size={15} aria-hidden="true" className="transition-transform duration-150 group-hover:-translate-x-0.5 motion-reduce:transition-none" />{back.label}</Link>}
       <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-end">
         <div className="min-w-0">
           <p className="truncate text-xs font-semibold text-[#2d719e]">{eyebrow}</p>
@@ -104,7 +104,7 @@ export function FilterChips<T extends string>({
           type="button"
           onClick={() => onChange(option.value)}
           aria-pressed={value === option.value}
-          className={`inline-flex min-h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-[background-color,color,border-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] ${
+          className={`inline-flex min-h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.96] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] ${
             value === option.value
               ? 'border-[#d6e4f8] bg-[#edf3fb] text-[#4a6fa5]'
               : 'border-[#e2e8f0] bg-white text-[#475569] hover:border-[#cbd5e1] hover:text-[#2d3748]'
@@ -162,7 +162,7 @@ export function SummaryTile({
   )
 
   const shape =
-    'flex items-center gap-3 rounded-xl border bg-white px-3.5 py-2.5 text-left transition-colors duration-200'
+    'flex items-center gap-3 rounded-xl border bg-white px-3.5 py-2.5 text-left transition-[background-color,border-color,transform] duration-200'
 
   if (!onSelect) return <div className={`${shape} border-[#e2e8f0]`}>{body}</div>
 
@@ -171,7 +171,7 @@ export function SummaryTile({
       type="button"
       onClick={onSelect}
       aria-pressed={selected}
-      className={`${shape} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563eb] ${
+      className={`${shape} active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563eb] ${
         selected
           ? 'border-[#2d719e] bg-[#f1f8fe] ring-1 ring-[#2d719e]'
           : 'border-[#e2e8f0] hover:border-[#cbd5e1] hover:bg-[#f8fafc]'
@@ -248,21 +248,24 @@ const STAT_TONE = { info: 'text-[#2563eb]', danger: 'text-[#b23e31]', warn: 'tex
  * card per number: the eye reads across one row, and the page keeps its cards
  * for content. `tone` only colours the figure when it asks for work (>0).
  */
-export function StatTile({ to, onClick, pressed, icon: Icon, label, value, hint, tone }: { to?: string; onClick?: () => void; pressed?: boolean; icon: LucideIcon; label: string; value: ReactNode; hint?: string; tone?: keyof typeof STAT_TONE }) {
+export function StatTile({ to, onClick, pressed, icon: Icon, label, value, hint, tone, toneClassName }: { to?: string; onClick?: () => void; pressed?: boolean; icon: LucideIcon; label: string; value: ReactNode; hint?: string; tone?: keyof typeof STAT_TONE
+  /** The text colour of an active tone, for a page with a palette of its own; the shared one otherwise. */
+  toneClassName?: string }) {
   const active = tone && typeof value === 'number' && value > 0
+  const toneText = tone ? toneClassName ?? STAT_TONE[tone] : ''
+  // "Đã đạt: 8": label and figure sit in separate blocks, so the name is given whole rather than left to the reader.
+  const name = typeof value === 'string' || typeof value === 'number' ? `${label}: ${value}` : undefined
   const body = (
     <>
-      <span className={`flex items-center gap-1.5 text-[11.5px] ${active ? STAT_TONE[tone] : 'text-[#64748b]'}`}><Icon size={13} aria-hidden="true" />{label}</span>
-      <span className={`block text-xl leading-tight font-bold tracking-[-0.01em] tabular-nums transition-colors duration-300 ${active ? STAT_TONE[tone] : 'text-[#0f172a]'}`}>{value}</span>
+      <span className={`flex items-center gap-1.5 text-[11.5px] ${active ? toneText : 'text-[#64748b]'}`}><Icon size={13} aria-hidden="true" />{label}</span>
+      <span className={`block text-xl leading-tight font-bold tracking-[-0.01em] tabular-nums transition-colors duration-300 ${active ? toneText : 'text-[#0f172a]'}`}><span key={name} className="ui-value-in inline-block">{value}</span></span>
       {hint && <span className="block truncate text-[11.5px] text-muted">{hint}</span>}
     </>
   )
   const shape = 'block min-w-0 bg-white px-3.5 py-2.5'
-  // "Đã đạt: 8": label and figure sit in separate blocks, so the name is given whole rather than left to the reader.
-  const name = typeof value === 'string' || typeof value === 'number' ? `${label}: ${value}` : undefined
-  if (onClick) return <button type="button" onClick={onClick} aria-pressed={pressed} aria-label={name} className={`${shape} w-full cursor-pointer text-left transition-[background-color,box-shadow] duration-150 hover:bg-[#fafcfe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#5b9dc9] ${pressed ? 'shadow-[inset_0_-2px_0_#2d719e]' : ''}`}>{body}</button>
+  if (onClick) return <button type="button" onClick={onClick} aria-pressed={pressed} aria-label={name} className={`${shape} w-full cursor-pointer text-left transition-[background-color,box-shadow] duration-150 hover:bg-[#fafcfe] active:bg-[#f1f8fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#5b9dc9] ${pressed ? 'shadow-[inset_0_-2px_0_#2d719e]' : ''}`}>{body}</button>
   if (!to) return <div className={shape}>{body}</div>
-  return <Link to={to} aria-label={name} className={`${shape} transition-colors duration-150 hover:bg-[#fafcfe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#5b9dc9]`}>{body}</Link>
+  return <Link to={to} aria-label={name} className={`${shape} transition-colors duration-150 hover:bg-[#fafcfe] active:bg-[#f1f8fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#5b9dc9]`}>{body}</Link>
 }
 
 
@@ -333,7 +336,7 @@ export function Pagination({ page, pageCount, total, pageSize, onPage, label }: 
       <div className="flex items-center gap-1">
         <button type="button" onClick={() => onPage(page - 1)} disabled={page <= 1} className={buttonClass('ghost', 'sm')} aria-label="Trang trước"><ChevronLeft size={16} aria-hidden="true" /></button>
         {pageWindow(page, pageCount).map((n, i) => n == null ? <span key={`gap-${i}`} className="px-1 text-[13px] text-[#94a3b8]" aria-hidden="true">…</span> : (
-          <button key={n} type="button" onClick={() => onPage(n)} aria-current={n === page ? 'page' : undefined} className={`grid size-7 place-items-center rounded-[7px] border text-xs font-medium tabular-nums transition-colors ${n === page ? 'border-[#d6e4f8] bg-[#edf3fb] font-semibold text-[#4a6fa5]' : 'border-[#e2e8f0] bg-white text-[#475569] hover:bg-[#f1f5f9]'}`}>{n}</button>
+          <button key={n} type="button" onClick={() => onPage(n)} aria-current={n === page ? 'page' : undefined} className={`grid size-7 place-items-center rounded-[7px] border text-xs font-medium tabular-nums transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.92] motion-reduce:active:scale-100 ${n === page ? 'border-[#d6e4f8] bg-[#edf3fb] font-semibold text-[#4a6fa5]' : 'border-[#e2e8f0] bg-white text-[#475569] hover:bg-[#f1f5f9]'}`}>{n}</button>
         ))}
         <button type="button" onClick={() => onPage(page + 1)} disabled={page >= pageCount} className={buttonClass('ghost', 'sm')} aria-label="Trang sau"><ChevronRight size={16} aria-hidden="true" /></button>
       </div>

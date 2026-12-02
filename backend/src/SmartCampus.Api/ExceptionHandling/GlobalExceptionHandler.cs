@@ -36,6 +36,10 @@ public sealed class GlobalExceptionHandler(
                 StatusCodes.Status422UnprocessableEntity,
                 failure.ErrorMessage,
                 (object?)new { code = failure.ErrorCode }),
+            ValidationException validationException when BadRequestFailure(validationException) is { } failure => (
+                StatusCodes.Status400BadRequest,
+                failure.ErrorMessage,
+                (object?)new { code = failure.ErrorCode }),
             ValidationException validationException => (
                 StatusCodes.Status400BadRequest,
                 "One or more validation errors occurred.",
@@ -152,6 +156,10 @@ public sealed class GlobalExceptionHandler(
     private static FluentValidation.Results.ValidationFailure? UnprocessableFailure(ValidationException exception) =>
         exception.Errors.FirstOrDefault(failure =>
             failure.ErrorCode is MapPoiErrorCodes.CameraPresetInvalid or MapPoiErrorCodes.PoseClearanceInsufficient);
+
+    /// <summary>ADR-0079: a missing narration on POI create is a 400 the web can recognise by its code.</summary>
+    private static FluentValidation.Results.ValidationFailure? BadRequestFailure(ValidationException exception) =>
+        exception.Errors.FirstOrDefault(failure => failure.ErrorCode is MapPoiErrorCodes.NarrationRequired);
 
     private static bool IsRobotCodeUniqueViolation(Exception error) =>
         (error is SqlException { Number: 2601 or 2627 } sql &&

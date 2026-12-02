@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { capturePage } from './support/capture'
-import { mockApi } from './support/mock-api'
-import { fleet, QUICK_ID, READY_ID, RUNNING_ID, scheduledTour, staffHandlers } from './fixtures/staff'
+import { E2E_API_ORIGIN } from './support/constants'
+import { mockApi, ok } from './support/mock-api'
+import { fleet, QUICK_ID, READY_ID, RUNNING_ID, SCHEDULED_ID, scheduledTour, staffHandlers } from './fixtures/staff'
 
 const signIn = (page: Page) => mockApi(page, 'Staff', staffHandlers(), { fleet })
 const heading = (page: Page, name: string) => expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
@@ -37,13 +38,62 @@ test('staff: schedule', async ({ page }) => {
   await capturePage(page, 'staff', 'schedule', { title: 'Lịch Tour' })
 })
 
+test('staff: normal Tour date picked from the calendar', async ({ page }) => {
+  // The shifts of whichever day was picked: one free morning shift.
+  const slots = {
+    method: 'GET', path: /^\/api\/staff\/manage\/tours\/slots\?/,
+    reply: (_route: unknown, url: URL) => {
+      const date = url.searchParams.get('from')!
+      return { json: ok({ routeRevisionId: url.searchParams.get('routeRevisionId'), robotCode: url.searchParams.get('robotCode'),
+        measuredDurationSeconds: 1200, expectedDurationSeconds: 1320, recommendedMaxSeconds: 3600,
+        days: [{ date, slots: [{ time: '08:15', startsAt: `${date}T01:15:00Z`, available: true, reasonCode: null, reason: null,
+          reservationStartsAt: `${date}T01:00:00Z`, reservationEndsAt: `${date}T03:00:00Z`, registrationClosesAt: `${date}T01:15:00Z`,
+          shiftCode: 'S1', shiftName: 'Ca sáng', maxDurationSeconds: 5400 }] }] }) }
+    },
+  }
+  await mockApi(page, 'Staff', [slots, ...staffHandlers()], { fleet })
+  await page.goto('/staff/manage/tours/new?kind=normal')
+  await heading(page, 'Tạo Tour')
+  await page.getByLabel('Tuyến đã chạy thử đạt').selectOption({ index: 1 })
+  await expect(page.getByLabel('Robot', { exact: true })).toBeEnabled()
+  await page.getByLabel('Robot', { exact: true }).selectOption('AMR-01')
+  await page.getByLabel('Người vận hành').selectOption({ index: 1 })
+  const field = page.getByLabel(/Ngày tổ chức/)
+  const calendar = page.getByRole('dialog', { name: 'Chọn ngày' })
+
+  for (const width of [1366, 375]) {
+    await page.setViewportSize({ width, height: 900 })
+    await field.scrollIntoViewIfNeeded()
+    // The field itself opens the calendar on today's month (13/11/2026); the days before today are shut.
+    await field.click()
+    await expect(calendar).toBeVisible()
+    await expect(calendar).toContainText('Tháng 11 năm 2026')
+    await expect(calendar.getByRole('button', { name: /12\/11\/2026/ })).toHaveAttribute('aria-disabled', 'true')
+    const box = await calendar.boundingBox()
+    expect(box!.x).toBeGreaterThanOrEqual(0)
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width)
+    await page.screenshot({ path: `e2e-results/screenshots/staff-tour-date-calendar-${width}.png` })
+    await calendar.getByRole('button', { name: /20\/11\/2026/ }).click()
+    await expect(calendar).toBeHidden()
+    await expect(field).toHaveValue('20/11/2026')
+    await expect(page.getByRole('button', { name: /Ca sáng/ })).toBeVisible()
+    await page.screenshot({ path: `e2e-results/screenshots/staff-tour-date-picked-${width}.png` })
+    // The calendar icon opens it too, on the picked month.
+    await page.getByTitle('Mở lịch').click()
+    await expect(calendar.getByRole('button', { name: /20\/11\/2026/ })).toHaveAttribute('aria-pressed', 'true')
+    await page.keyboard.press('Escape')
+    await expect(calendar).toBeHidden()
+    await field.fill('')
+  }
+})
+
 test('staff: quick Tour create, then "Link đăng ký cho đại diện"', async ({ page }) => {
   const api = await signIn(page)
   await page.goto('/staff/manage/tours/new?kind=quick')
   await heading(page, 'Tạo Tour')
   await page.getByLabel('Tên Tour').fill('Tour nhanh đón đoàn khách')
   await page.getByLabel('Lý do tạo gấp').fill('Đoàn khách của nhà trường tới sớm hơn dự kiến.')
-  await page.getByLabel('Tuyến đã kiểm chứng').selectOption({ index: 1 })
+  await page.getByLabel('Tuyến đã chạy thử đạt').selectOption({ index: 1 })
   await expect(page.getByLabel('Robot')).toBeEnabled()
   await page.getByLabel('Robot').selectOption('AMR-01')
   await capturePage(page, 'staff', 'quick-tour-form', { title: 'Tạo Tour' })
@@ -81,6 +131,91 @@ test('staff: live console while RUNNING', async ({ page }) => {
   await page.getByRole('button', { name: 'Kết thúc sớm Tour' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await capturePage(page, 'staff', 'live-end-early', { title: 'Tham quan Thư viện sáng thứ Sáu' })
+})
+
+/**
+ * Stands in for the robot camera: a WebRTC connection whose track is a moving canvas, so the live console shows a real
+ * picture and the browser's own MediaRecorder records it (ADR-0080).
+ */
+function fakeRobotCamera() {
+  class FakePeer extends EventTarget {
+    connectionState = 'new'
+    iceGatheringState = 'complete'
+    localDescription: RTCSessionDescriptionInit | null = null
+    frames = 0
+    addTransceiver() {}
+    async createOffer() { return { type: 'offer' as const, sdp: 'v=0\r\n' } }
+    async setLocalDescription(description: RTCSessionDescriptionInit) { this.localDescription = description }
+    async setRemoteDescription() {
+      const canvas = document.createElement('canvas')
+      canvas.width = 1280
+      canvas.height = 720
+      const context = canvas.getContext('2d')!
+      const draw = () => {
+        this.frames += 1
+        context.fillStyle = `hsl(${(this.frames * 2) % 360} 35% 35%)`
+        context.fillRect(0, 0, 1280, 720)
+        context.fillStyle = '#fff'
+        context.font = 'bold 64px sans-serif'
+        context.fillText('Camera AMR-01', 80, 200)
+        context.fillText(`Khung ${this.frames}`, 80, 300)
+      }
+      draw()
+      setInterval(draw, 1000 / 24)
+      const stream = canvas.captureStream(24)
+      this.dispatchEvent(Object.assign(new Event('track'), { streams: [stream], track: stream.getVideoTracks()[0] }))
+      setTimeout(() => { this.connectionState = 'connected'; this.dispatchEvent(new Event('connectionstatechange')) }, 0)
+    }
+    async getStats() { return new Map([['in', { type: 'inbound-rtp', kind: 'video', framesDecoded: this.frames }]]) }
+    close() { this.connectionState = 'closed' }
+  }
+  Object.defineProperty(window, 'RTCPeerConnection', { configurable: true, value: FakePeer })
+}
+
+test('staff: the Operator records the live camera as the fallback video of a later Tour (ADR-0080)', async ({ page }) => {
+  const stored = 'https://res.cloudinary.com/e2e/video/authenticated/smartcampus/tours/fallback/0123456789abcdef0123456789abcdef.mp4'
+  const updates: Array<{ path: string; body: unknown }> = []
+  await page.addInitScript(fakeRobotCamera)
+  await mockApi(page, 'Staff', [
+    { method: 'POST', path: /^\/relay\/[^/]+\/whep/, reply: { status: 201, body: 'v=0\r\n', contentType: 'application/sdp' } },
+    { method: 'POST', path: '/api/staff/manage/tours/fallback-video-upload', reply: { json: ok({
+      uploadUrl: `${E2E_API_ORIGIN}/cloudinary/video/upload`, fields: { signature: 'e2e' }, storedUrl: stored, maxBytes: 100 * 1024 * 1024 }) } },
+    { method: 'POST', path: '/cloudinary/video/upload', reply: { json: { secure_url: stored } } },
+    { method: 'PUT', path: /^\/api\/staff\/manage\/tours\/[0-9a-f-]{36}$/,
+      reply: (_route, url, body) => { updates.push({ path: url.pathname, body }); return { json: ok(null) } } },
+    ...staffHandlers(),
+  ], { fleet })
+  await page.goto(`/staff/live/${RUNNING_ID}`)
+  const recorder = page.getByRole('group', { name: 'Ghi hình camera' })
+  // Enabled only once the camera shows a picture.
+  await expect(recorder.getByRole('button', { name: 'Bắt đầu ghi' })).toBeEnabled({ timeout: 15_000 })
+  await recorder.getByRole('button', { name: 'Bắt đầu ghi' }).click()
+  await expect(recorder.getByText('Đang ghi')).toBeVisible()
+  await expect(recorder.getByText('0:02')).toBeVisible()
+  await capturePage(page, 'staff', 'live-recording', { title: 'Tham quan Thư viện sáng thứ Sáu' })
+
+  await recorder.getByRole('button', { name: 'Dừng ghi' }).click()
+  const playback = recorder.getByLabel('Xem lại bản ghi camera')
+  await expect(playback).toBeVisible()
+  await expect.poll(() => playback.evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThan(0)
+  expect(await playback.evaluate((video: HTMLVideoElement) => [video.videoWidth, video.videoHeight])).toEqual([1280, 720])
+  await recorder.getByRole('radio', { name: /THPT Lê Quý Đôn/ }).check()
+  await capturePage(page, 'staff', 'live-recording-review', { title: 'Tham quan Thư viện sáng thứ Sáu' })
+
+  // The recording can also be kept on this computer, as a real file the browser saves.
+  const [download] = await Promise.all([page.waitForEvent('download'),
+    recorder.getByRole('link', { name: 'Tải bản ghi về máy' }).click()])
+  expect(download.suggestedFilename()).toMatch(/^ghi-hinh-[0-9a-f]{8}\.(webm|mp4)$/)
+  expect(await download.failure()).toBeNull()
+  await expect(recorder.getByText(/Đã tải bản ghi về máy/)).toBeVisible()
+
+  await recorder.getByRole('button', { name: 'Lưu làm video dự phòng' }).click()
+  await expect(recorder.getByText('Đã lưu làm video dự phòng cho “Tham quan campus cho THPT Lê Quý Đôn”.')).toBeVisible()
+  expect(updates).toHaveLength(1)
+  expect(updates[0].path).toBe(`/api/staff/manage/tours/${SCHEDULED_ID}`)
+  expect(updates[0].body).toMatchObject({ expectedRouteVersion: null, configuration: { fallbackVideoUrl: stored } })
+  expect((updates[0].body as { configuration: object }).configuration).not.toHaveProperty('fallbackVideoMarks')
+  await capturePage(page, 'staff', 'live-recording-saved', { title: 'Tham quan Thư viện sáng thứ Sáu' })
 })
 
 test('staff: registration row review and email-change review', async ({ page }) => {

@@ -322,6 +322,11 @@ backend binding; never use them as fallback after a failed HTTP request.
     than one surface reuses `.auth-input` and `.auth-submit` and those values
     must be declared once.
   - `auth/auth.css` styles the form controls. Its root carries `.lp`.
+  - `features/landing/lucian-ux.css` holds the ported Lucian UX/UI elements
+    (MIT, keep each element's license line): `AccessCodeField` (#406),
+    `AiPromptBox` (#452), `NotFoundCompass` (#089).
+    Their `--ux-*` tokens are mapped to `--lp-*` (public, light and dark) or
+    `--st-*` (Student page, light only), so they only render inside `.lp`.
   - The rule this exception exists under: a *visitor-facing* surface may extend
     this layer; anything else may not. **Admin and staff screens stay on Tailwind
     utilities — do not grow a CSS file for them.**
@@ -353,7 +358,7 @@ backend binding; never use them as fallback after a failed HTTP request.
     `LoadingPanel`, `PageSkeleton`, `Field`, `FilterChips`), `ui-classes.ts`,
     `use-pagination.ts`, `ConsoleSidebar.tsx`, `use-mobile-nav.ts`, and
     `ConfirmationDialog.tsx`. Also `date-time.ts` (every printed date/time, in
-    Asia/Ho_Chi_Minh), `DateInput.tsx` (dd/mm/yyyy field, native `yyyy-mm-dd`
+    Asia/Ho_Chi_Minh), `DateInput.tsx` (dd/mm/yyyy field that also opens the month calendar in `DateCalendar.tsx`, native `yyyy-mm-dd`
     value), `EmptyState.tsx` (`empty`/`noMatch`), `use-page-title.ts` (tab
     title, and `useCurrentPageTitle()` for a shell's header line; `PageHeader`
     calls it) and the `text-muted` class in `index.css` (4.5:1 on the console

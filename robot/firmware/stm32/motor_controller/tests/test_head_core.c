@@ -62,13 +62,15 @@ static long g_cmd[HEAD_AXIS_COUNT];
 static long g_c0[HEAD_AXIS_COUNT];
 static double g_s[HEAD_AXIS_COUNT], g_w[HEAD_AXIS_COUNT];
 static long g_slip[HEAD_AXIS_COUNT];
-#define PHASE_PERIOD ((long)(4.0f * HEAD_MICROSTEP + 0.5f))
+static const double MICRO[HEAD_AXIS_COUNT] = { HEAD_PAN_MICROSTEP, HEAD_TILT_MICROSTEP };
+#define PHASE_PERIOD_OF(a) ((long)(4.0 * MICRO[a] + 0.5))
+#define PHASE_PERIOD_MAX (PHASE_PERIOD_OF(0) > PHASE_PERIOD_OF(1) ? PHASE_PERIOD_OF(0) : PHASE_PERIOD_OF(1))
 
 static void rotor_settle(int a)
 {
 	double q = (double)(g_cmd[a] + g_c0[a]);
-	double k = floor((g_x[a] - q) / (double)PHASE_PERIOD + 0.5);
-	double e = q + k * (double)PHASE_PERIOD;
+	double k = floor((g_x[a] - q) / (double)PHASE_PERIOD_OF(a) + 0.5);
+	double e = q + k * (double)PHASE_PERIOD_OF(a);
 	if (e < g_s[a]) e = g_s[a];
 	if (e > g_w[a]) e = g_w[a];
 	g_x[a] = e;
@@ -402,11 +404,11 @@ static void test_homing_against_hard_stop(void)
 	 * PAN: goc that (duong = trai). Seek 190 do sang phai chi toi duoc canh
 	 * vat can (174 do phai) khi dau dang trong [174 phai .. 16 trai]:
 	 * -17300 = sat canh homing; +1200 = gan bien trai cua khoang do.
-	 * TILT: goc that (duong = ngua len), vat can cui 20 do, seek 27 do: chi
-	 * toi vat can khi dau ngua khong qua 7 do (dung 7 do chi vua cham).
-	 * -1900 = sat vat can; +600 = xa nhat ma van ep vao vat can 1 do. */
+	 * TILT: goc that (duong = ngua len), vat can o HEAD_TILT_HOME_OFFSET_CDEG
+	 * (22.5 do), seek 27 do: chi toi vat can khi dau ngua khong qua 4.5 do.
+	 * -1900 = sat vat can; +300 = xa nhat ma van ep vao vat can 1.5 do. */
 	static const int32_t starts[][2] = {
-		{ 0, 0 }, { 1200, -1500 }, { -9000, 300 }, { -17300, -1900 }, { 600, 600 }
+		{ 0, 0 }, { 1200, -1500 }, { -9000, 100 }, { -17300, -1900 }, { 600, 300 }
 	};
 	for (unsigned k = 0; k < sizeof(starts) / sizeof(starts[0]); k++)
 	{
@@ -445,7 +447,7 @@ static void test_homing_against_hard_stop(void)
 
 /* TILT seek 27 do (26/11/2026): dau ngua 18 do (gioi han mem) la ngoai tam,
  * seek het quang ma chua cham vat can. Ghi lai danh doi nay: HOME van xong,
- * nhung moc 0 lech len dung phan thieu (18 - 7 = 11 do), khong truot buoc nao. */
+ * nhung moc 0 lech len dung phan thieu (18 - 4.5 = 13.5 do), khong truot buoc nao. */
 static void test_tilt_home_seek_is_27_deg(void)
 {
 	printf("test_tilt_home_seek_is_27_deg\n");
@@ -460,7 +462,7 @@ static void test_tilt_home_seek_is_27_deg(void)
 	CHECK(g_lost[1] == 0, "from +18 deg the 27 deg seek never reaches the stop");
 	long miss = (long)g_phys[1] - (long)cdeg_steps(1, 1800 - (HEAD_TILT_HOME_SEEK_CDEG - HEAD_TILT_HOME_OFFSET_CDEG));
 	if (miss < 0) miss = -miss;
-	CHECK(miss <= HEAD_MICROSTEP * 4L, "so TILT 0 ends ~11 deg up (the missing part of the seek)");
+	CHECK(miss <= (long)(HEAD_TILT_MICROSTEP * 4.0f), "so TILT 0 ends ~13.5 deg up (the missing part of the seek)");
 	g_phys_on = 0;
 }
 
@@ -470,19 +472,18 @@ static void test_tilt_home_seek_is_27_deg(void)
 static void test_homing_repeatable_rotor_model(void)
 {
 	printf("test_homing_repeatable_rotor_model\n");
-	const double micro = (double)HEAD_MICROSTEP;
 	const int32_t offset_cdeg[HEAD_AXIS_COUNT] = { HEAD_PAN_HOME_OFFSET_CDEG, HEAD_TILT_HOME_OFFSET_CDEG };
 	const int home_dir[HEAD_AXIS_COUNT] = { HEAD_PAN_HOME_DIR, HEAD_TILT_HOME_DIR };
 	const int32_t limit_cdeg[HEAD_AXIS_COUNT] = { HEAD_PAN_LIMIT_CDEG, HEAD_TILT_LIMIT_CDEG };
-	/* TILT start <= +6 do: seek 27 do toi vat can o cui 20 do (head_core.h). */
-	static const int32_t starts[][2] = { { 0, 0 }, { 1200, 600 }, { -9000, -1700 }, { -17300, 300 } };
+	/* TILT start <= +3.5 do: seek 27 do toi vat can o cui 22.5 do (head_core.h). */
+	static const int32_t starts[][2] = { { 0, 0 }, { 1200, 300 }, { -9000, -1700 }, { -17300, 100 } };
 	const long n_starts = (long)(sizeof(starts) / sizeof(starts[0]));
-	long c0_stride = PHASE_PERIOD / 8; if (c0_stride < 1) c0_stride = 1;
+	long c0_stride = PHASE_PERIOD_MAX / 8; if (c0_stride < 1) c0_stride = 1;
 	int all_repeat = 1, all_close = 1, all_noslip = 1;
 	long pressed_runs = 0;
 	double worst_err[HEAD_AXIS_COUNT] = { 0.0, 0.0 };
 
-	for (long c0 = 0; c0 < PHASE_PERIOD; c0 += c0_stride)
+	for (long c0 = 0; c0 < PHASE_PERIOD_MAX; c0 += c0_stride)
 	{
 		double first[HEAD_AXIS_COUNT] = { 0.0, 0.0 };
 		double first_err[HEAD_AXIS_COUNT] = { 0.0, 0.0 };
@@ -499,10 +500,10 @@ static void test_homing_repeatable_rotor_model(void)
 			{
 				/* Vat can that nam le 0.37 buoc du so voi luoi buoc (khong bao
 				 * gio trung khit), firmware tinh offset bang so buoc lam tron. */
-				double stop = (double)offset_cdeg[a] * (double)HeadCore_StepsPerCdeg((uint8_t)a) + 0.37 * micro;
+				double stop = (double)offset_cdeg[a] * (double)HeadCore_StepsPerCdeg((uint8_t)a) + 0.37 * MICRO[a];
 				g_s[a] = -stop; g_w[a] = stop;    /* hai canh doi xung */
 				g_c0[a] = c0 + a; g_slip[a] = 0;
-				g_x[a] = (double)starts[k][a] * (double)HeadCore_StepsPerCdeg((uint8_t)a) + 0.21 * micro;
+				g_x[a] = (double)starts[k][a] * (double)HeadCore_StepsPerCdeg((uint8_t)a) + 0.21 * MICRO[a];
 			}
 			CHECK(HeadCore_Home() == HEAD_OK, "HOME accepted");
 			sync_pins();
@@ -517,7 +518,7 @@ static void test_homing_repeatable_rotor_model(void)
 				double ideal = (home_dir[a] < 0) ? (g_s[a] + fw_stop) : (g_w[a] - fw_stop);
 				double err = g_x[a] - ideal;
 				if (fabs(err) > worst_err[a]) worst_err[a] = fabs(err);
-				if (fabs(err) > 2.0 * micro + 1e-9) all_close = 0;
+				if (fabs(err) > 2.0 * MICRO[a] + 1e-9) all_close = 0;
 				if (k == 0) { first[a] = g_x[a]; first_err[a] = err; }
 				else if (fabs(g_x[a] - first[a]) > 1e-9) all_repeat = 0;
 			}
@@ -540,7 +541,7 @@ static void test_homing_repeatable_rotor_model(void)
 			(void)run_ms_until_state_not(HEAD_STATE_MOVING, 20000);
 		}
 		printf("       driver phase c0 %3ld: zero lands PAN %+6.2f / TILT %+6.2f full steps from ideal\n",
-		       c0, first_err[0] / micro, first_err[1] / micro);
+		       c0, first_err[0] / MICRO[0], first_err[1] / MICRO[1]);
 	}
 	g_rotor_on = 0;
 	printf("       worst homing error: PAN %.2f deg, TILT %.2f deg (truoc hieu chinh HOME_OFFSET)\n",
@@ -576,15 +577,16 @@ static void test_step_taps(void)
 {
 	printf("test_step_taps\n");
 	reset(); (void)HeadCore_Zero(); sync_pins(); clear_log();
-	const int32_t micro = (int32_t)HEAD_MICROSTEP;
+	const int32_t micro = (int32_t)HEAD_PAN_MICROSTEP;
+	const int32_t micro_tilt = (int32_t)HEAD_TILT_MICROSTEP;
 	CHECK(HeadCore_Step(1, 0) == HEAD_OK, "tap PAN +1");
 	run_ms(500);
-	CHECK(HeadCore_GetPositionSteps(0) == micro && g_log[0].edges == micro, "one tap = one full motor step (HEAD_MICROSTEP pulses)");
+	CHECK(HeadCore_GetPositionSteps(0) == micro && g_log[0].edges == micro, "one tap = one full motor step (HEAD_PAN_MICROSTEP pulses)");
 	HeadStatus st; HeadCore_GetStatus(&st);
 	printf("       one PAN tap = %.2f deg, one TILT tap = %.2f deg at the output shaft\n",
-	       micro / (HeadCore_StepsPerCdeg(0) * 100.0f), micro / (HeadCore_StepsPerCdeg(1) * 100.0f));
+	       micro / (HeadCore_StepsPerCdeg(0) * 100.0f), micro_tilt / (HeadCore_StepsPerCdeg(1) * 100.0f));
 	(void)HeadCore_Step(0, -1); run_ms(500);
-	CHECK(HeadCore_GetPositionSteps(1) == -micro, "tap TILT -1");
+	CHECK(HeadCore_GetPositionSteps(1) == -micro_tilt && g_log[1].edges == micro_tilt, "tap TILT -1 = one full step (HEAD_TILT_MICROSTEP pulses)");
 	for (int i = 0; i < 5; i++) { (void)HeadCore_Step(1, 0); run_ms(2); }   /* 5 nhan nhanh */
 	run_ms(1000);
 	CHECK(HeadCore_GetPositionSteps(0) == 6 * micro, "5 fast taps accumulate (total 6 steps)");
@@ -622,7 +624,7 @@ static void test_jog_hold_and_deadman(void)
 	 * gioi han dang cau hinh). */
 	(void)HeadCore_Command(0, 0); (void)run_ms_until_state_not(HEAD_STATE_MOVING, 20000);
 	int32_t lim0 = cdeg_steps(0, HEAD_PAN_LIMIT_CDEG);
-	int32_t micro0 = (int32_t)HEAD_MICROSTEP;
+	int32_t micro0 = (int32_t)HEAD_PAN_MICROSTEP;
 	float decel0 = jog_sps * jog_sps / (2.0f * HEAD_ACCEL_DPS2 * HeadCore_StepsPerCdeg(0) * 100.0f);
 
 	/* Dang giu PAN thi nhan TILT 1 buoc: PAN van phai con deadman. */

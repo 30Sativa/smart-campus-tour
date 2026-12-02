@@ -49,7 +49,7 @@ beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } } })
   useAuthStore.getState().setAuth('account-token', { userId: 'rep', username: 'rep', role: 'Representative' })
 })
-afterEach(() => { client.clear(); vi.unstubAllGlobals(); useAuthStore.getState().logout() })
+afterEach(() => { client.clear(); vi.unstubAllGlobals(); useAuthStore.getState().logout(); useStudentStore.getState().setWaitTab('prep') })
 
 it('recovers a cookie session without an access code, account JWT or account refresh', async () => {
   const fetch = vi.fn(async (url: string) => url.endsWith('/view') ? response(view) : response())
@@ -209,9 +209,37 @@ it('checks the new Tour session after leaving another Tour instead of carrying o
 it('shows the route stops in the waiting room once the view loads', async () => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/view') ? response(view) : response()))
   mount()
-  expect(await screen.findByText('Xem trước 02 điểm dừng')).toBeVisible()
-  expect(screen.getByText('Thư viện trung tâm')).toBeVisible()
+  // The stage card names the first stop; the whole list is the "Lộ trình" tab.
+  expect(await screen.findByRole('region', { name: 'Lộ trình sắp tới' })).toHaveTextContent('2 điểm dừng')
+  fireEvent.click(screen.getByRole('tab', { name: 'Lộ trình' }))
+  const route = screen.getByRole('tabpanel', { name: 'Lộ trình' })
+  expect(within(route).getByText('Xem trước 02 điểm dừng')).toBeVisible()
+  expect(within(route).getByText('Thư viện trung tâm')).toBeVisible()
   expect(screen.queryByRole('button', { name: /Micro/ })).not.toBeInTheDocument()
+})
+
+it('lays the waiting room out like the live page: the countdown on the stage and the rest in panel tabs', async () => {
+  const guide = { ...talkFeed, lastSeq: 1, messages: [{ id: 'm1', seq: 1, from: 'STAFF', text: 'Chào cả đoàn, robot sắp xuất phát.',
+    hasAudio: false, audioAvailable: false, audioDurationMs: null, staffName: 'Lan', viewerName: null, viewerClass: null,
+    viewerRowType: null, mine: false, sentAt: '2026-10-20T01:50:00Z' }] }
+  vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+    url.endsWith('/talk') ? response(guide) : url.endsWith('/view') ? response(view) : response()))
+  const { container } = mount()
+  await screen.findByRole('tab', { name: 'Lộ trình' })
+  expect(screen.getAllByRole('tab').map(tab => tab.textContent?.replace(/\d+ tin mới/, ''))).toEqual(['Chuẩn bị', 'Hướng dẫn viên', 'Hỏi AI', 'Lộ trình'])
+  expect(screen.getByRole('tab', { name: 'Chuẩn bị' })).toHaveAttribute('aria-selected', 'true')
+  expect(container.querySelector('.st-x-poster')).toContainElement(screen.getByRole('timer'))
+  expect(screen.getByRole('button', { name: 'Nghe thử âm thanh' })).toBeVisible()
+
+  // A guide message waits on its tab until the tab is opened.
+  const talk = screen.getByRole('tab', { name: /^Hướng dẫn viên/ })
+  await waitFor(() => expect(talk).toHaveTextContent('1 tin mới'))
+  fireEvent.keyDown(screen.getByRole('tab', { name: 'Chuẩn bị' }), { key: 'ArrowRight' })
+  expect(talk).toHaveAttribute('aria-selected', 'true')
+  expect(talk).toHaveFocus()
+  expect(talk).not.toHaveTextContent('tin mới')
+  expect(screen.getByText('Chào cả đoàn, robot sắp xuất phát.')).toBeVisible()
+  expect(container.querySelector('.st-e-body--prep')).not.toBeVisible()
 })
 
 it('keeps the waiting room usable when the route view fails', async () => {

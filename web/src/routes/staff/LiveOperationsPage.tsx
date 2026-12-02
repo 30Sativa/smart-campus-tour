@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { CalendarDays, Camera, ChevronDown, CircleCheck, Info, LifeBuoy, MapIcon, MessagesSquare, OctagonAlert, RefreshCw, TriangleAlert, UserRound, Vote, WifiOff } from 'lucide-react'
 import { Link, Navigate, useParams } from 'react-router'
 import { LoadingPanel, PageHeader, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
@@ -11,6 +12,7 @@ import { useNow } from '../../features/staff/use-now'
 import { useFleetConnection, useFleetRobot } from '../../features/staff/operations/fleet-telemetry'
 import { isTourStale, useDayTours, useOperationTour, useRunningTours, useUpcomingTours } from '../../features/staff/operations/hooks'
 import { HeadControlPanel } from '../../features/staff/operations/live/HeadControlPanel'
+import { CameraRecorder } from '../../features/staff/operations/live/CameraRecorder'
 import { LiveCamera } from '../../features/staff/operations/live/LiveCamera'
 import { mapAlert } from '../../features/staff/components/fleet-twin'
 import { LiveTwin } from '../../features/staff/operations/live/LiveTwin'
@@ -30,6 +32,8 @@ import { useAuthStore } from '../../stores/auth-store'
  * on this page, most needed first. A short header (back, the Tour's steps, its
  * name and state), then the situation with the one suggested step across the
  * page. Below it two columns: the camera, the route and the technical details
+ * page. Below it two columns: the camera (with the Operator's recorder, ADR-0080),
+ * the route and the technical details
  * on the left; one tabbed card (vote, camera head, map, talk), the robot and End
  * Early on the right, each column running on without waiting for the other. The
  * map sits in the card rather than at the foot of the page, so the Operator
@@ -84,6 +88,10 @@ function TourConsole({ tourId }: { tourId: string }) {
   // The Tour robot's report marks the map tab when its position is lost (the map itself shows it greyed).
   const fleet = useFleetRobot(tour.data?.reservation?.robotCode)
   usePageTitle(tour.data?.tour.name ?? '')
+  // ADR-0080: the live picture the Operator's recorder copies, and whether it holds a recording not saved yet (then
+  // the camera panel stays, with the recorder only, after the Tour stops running).
+  const [liveVideo, setLiveVideo] = useState<HTMLVideoElement | null>(null)
+  const [recordingHeld, setRecordingHeld] = useState(false)
   if (tour.isPending) return <StaffPage wide><LoadingPanel /></StaffPage>
   // A failed poll keeps the last answer on screen, marked as old; only a first load that fails has nothing to show.
   if (!tour.data) return <StaffPage wide><ErrorPanel error={tour.error} onRetry={() => void tour.refetch()} /></StaffPage>
@@ -136,9 +144,10 @@ function TourConsole({ tourId }: { tourId: string }) {
             the main column, so neither column waits for the other's height; its last row is flexible and takes
             whatever the side column needs beyond the main one. */}
         <div data-testid="live-layout" className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(340px,1fr)] lg:grid-rows-[auto_auto_1fr]">
-          {running && <section className={`${panelClass} min-w-0 p-3 lg:col-start-1`} aria-label="Camera">
-            <LiveCamera robotCode={reservation?.robotCode} />
-            <div className="mt-3"><VideoModePanel detail={detail} isOperator={isOperator} disabled={stale} /></div>
+          {(running || recordingHeld) && <section className={`${panelClass} min-w-0 p-3 lg:col-start-1`} aria-label="Camera">
+            {running && <LiveCamera robotCode={reservation?.robotCode} onLiveVideo={setLiveVideo} />}
+            {running && <div className="mt-3"><VideoModePanel detail={detail} isOperator={isOperator} disabled={stale} /></div>}
+            {isOperator && <div className="mt-3"><CameraRecorder detail={detail} video={running ? liveVideo : null} onHoldingChange={setRecordingHeld} /></div>}
           </section>}
           <div className="flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-span-3 lg:row-start-1">
             <ControlTabs label="Bảng điều khiển trong Tour" tabs={tabs} />

@@ -2,6 +2,7 @@ import { Suspense, useCallback, useEffect } from 'react'
 import { Link, Outlet, useLocation } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { repQueryKeys } from './representative-hooks'
+import { useRepresentativeTourSync } from './representative-tour-sync'
 import { useLogout } from '../../auth/use-logout'
 import { roleLabel } from '../../auth/roles'
 import { useMyAvatarUrl } from '../account/hooks'
@@ -10,6 +11,7 @@ import { ConsoleAccountMenu } from '../../components/ui/ConsoleHeader'
 import { RegistrationResultDialog } from './components/RegistrationResultDialog'
 import { PageSkeleton } from './components/RepUi'
 import { RepBell } from './RepBell'
+import { Toaster } from '../../components/ui/Toaster'
 import { REP_NAV, repActivePath } from './rep-nav'
 import './representative.css'
 import './approved-layout.css'
@@ -20,6 +22,7 @@ import './approved-layout.css'
  * second row that scrolls sideways. The pages inside keep their own Representative layout (`rep-*` classes).
  */
 export default function RepresentativeShell() {
+  useRepresentativeTourSync()
   const location = useLocation()
   const user = useAuthStore(state => state.user)
   const avatarUrl = useMyAvatarUrl(!!user)
@@ -90,6 +93,8 @@ export default function RepresentativeShell() {
         </div>
       </main>
       <RegistrationResultDialog />
+      {/* The shared notification stack: Hồ sơ and the invitation panel report saves through notify(). */}
+      <Toaster />
     </div>
   )
 }

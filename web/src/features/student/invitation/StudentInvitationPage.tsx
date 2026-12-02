@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { hashKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, Captions, KeyRound, LifeBuoy, Mail, MessageSquare } from 'lucide-react'
+import { Bot, Captions, LifeBuoy, Mail, MessageSquare } from 'lucide-react'
 import { apiClient, ApiError } from '../../../api/client'
 import type { ApiResponse } from '../../../api/contracts/shared'
 import { StudentHeader } from '../components/StudentHeader'
@@ -24,6 +24,7 @@ import { buildLiveSnapshot, getStudentTourView, studentTourViewKey, type Student
 import '../student.css'
 import '../student-expedition.css'
 import './invitation.css'
+import { AccessCodeField } from './AccessCodeField'
 
 const path = (id: string) => `/api/student/tours/${encodeURIComponent(id)}`
 async function access(tourId: string, action: string, code?: string, signal?: AbortSignal) {
@@ -177,9 +178,11 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
   // ADR-0055: the relay URL and a short token, renewed while the Tour runs; refused once access ends.
   const quest = useStudentStreamAccess(tourId, snapshot?.tourState === 'Running' && !leave.isPending)
   // ADR-0070: talk with the guide, from the waiting room until the Tour ends; the live page shows it in its own tab.
+  // The waiting room and the live page each keep their own panel tab; guide messages count as read on that tab.
   const liveTab = useStudentStore(store => store.activeTab)
+  const waitTab = useStudentStore(store => store.waitTab)
   const talking = !!info && !finished && !leave.isPending && (snapshot?.tourState === 'Running' || snapshot?.tourState === 'Ready' || snapshot?.tourState === 'Scheduled')
-  const talk = useStudentTalk(tourId, talking, snapshot?.tourState !== 'Running' || liveTab === 'talk')
+  const talk = useStudentTalk(tourId, talking, snapshot?.tourState === 'Running' ? liveTab === 'talk' : waitTab === 'talk')
   // ADR-0072: the guide's live voice, heard on every invited page (shared rooms too) while the talk channel is open.
   const muted = useStudentStore(store => store.audioMuted)
   const guideVoice = useGuideVoice(tourId, talking, muted)
@@ -214,10 +217,8 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
           <div className="st-entry-form-heading"><Mail size={24} aria-hidden="true" /><h2 id="student-access-title">Nhập mã truy cập</h2></div>
           <p>Sao chép mã trong email lời mời. Mỗi lời mời dùng trên một trình duyệt; không cần tài khoản học sinh.</p>
           <label htmlFor="invitation-code">Mã truy cập</label>
-          <div className="st-entry-code-field"><KeyRound size={18} aria-hidden="true" />
-          <input id="invitation-code" autoComplete="off" maxLength={64} value={code} disabled={join.isPending} onChange={event => setCode(event.target.value)}
-            aria-invalid={join.isError} aria-describedby={join.isError ? 'invitation-code-error' : undefined} required />
-          </div>
+          <AccessCodeField id="invitation-code" value={code} onChange={setCode} disabled={join.isPending} busy={join.isPending}
+            invalid={join.isError} errorKey={join.submittedAt} describedBy={join.isError ? 'invitation-code-error' : undefined} />
           {join.isError && <p id="invitation-code-error" role="alert" className="st-session-error">{accessError(join.error)}</p>}
           {ended && <p role="alert" className="st-session-error">{SESSION_ENDED}</p>}
           {session.isError && !unchecked && !(session.error instanceof ApiError && session.error.status === 401) && <p role="alert" className="st-session-error">{accessError(session.error)}</p>}
@@ -259,10 +260,10 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
         ai={<LiveStudentAiAssistant tourId={tourId} shared={shared} poiName={snapshot.currentPoi?.title} chat={aiChat} />}
         talk={<StudentTalkPanel tourId={tourId} talk={talk} shared={shared}
           vote={<StudentBallotBox tourId={tourId} ballot={ballot} locked={locked} shared={shared} />}
-          voteKey={ballot ? `${ballot.stopVisitId}:${ballot.open}:${ballot.decision?.stopId ?? ''}` : String(locked.length)} />}
+          voteKey={ballot ? `${ballot.stopVisitId}:${ballot.open}:${ballot.paused}:${ballot.decision?.stopId ?? ''}` : String(locked.length)} />}
         talkUnread={talk.unread}
         guideVoice={<div className="st-video__guide"><StudentGuideVoice voice={guideVoice} /></div>}
-        talkVoteOpen={!!ballot?.open && !ballot.decision}
+        talkVoteOpen={!!ballot?.open && !ballot.paused && !ballot.decision}
       />
       <div className="st-ctn st-invitation-status">{status}</div>
     </>
@@ -283,7 +284,9 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
         intro={`${sessionLabel}. Khi nhân viên vận hành bắt đầu buổi tham quan, trang này sẽ tự chuyển sang buổi tham quan trực tiếp. Mã còn hạn tới ${formatDateTime(info.invitationExpiresAt)}.`}
         meta={`${info.tourName}, Giờ dự kiến ${formatDateTime(info.scheduledStartAt)}`}
         showMicCheck={false}
-        talk={<><StudentGuideVoice voice={guideVoice} /><StudentTalkPanel tourId={tourId} talk={talk} shared={shared} waiting /></>}
+        talk={<StudentTalkPanel tourId={tourId} talk={talk} shared={shared} waiting />}
+        talkUnread={talk.unread}
+        guideVoice={<div className="st-video__guide"><StudentGuideVoice voice={guideVoice} /></div>}
         assistant={<WaitingRoomAssistant tourId={tourId} scheduledStartAt={info.scheduledStartAt} shared={shared} chat={aiChat} />}
       />
       <div className="st-ctn st-invitation-status">{status}</div>

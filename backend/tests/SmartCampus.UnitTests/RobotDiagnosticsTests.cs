@@ -404,6 +404,22 @@ public sealed class RobotDiagnosticsTests
     }
 
     [Fact]
+    public async Task GetTechnicalDashboard_RouteStaffStoppedUsing_IsNotPendingWork_NorAMapWithoutRobot()
+    {
+        // Spec 30/11/2026 A4: the queue still lists it (last, labelled), but the dashboard neither counts nor reports it.
+        var robot = AssignedRobot("amr_01", TestMap);
+        var sender = new TestSender(pois: [], routes: [RouteItem(TestMap.Id), RouteItem(TestMap.Id) with { IsActive = false },
+            RouteItem(Betea.Id) with { IsActive = false }]);
+
+        var result = await Dashboard(new TestRobotRepository([robot], [PassingCheck(robot, TestMap)]), sender, [TestMap, Betea]);
+
+        Assert.Equal(1, result.Kpis.PendingRouteTestsCount);
+        var item = Assert.Single(result.ActionItems, item => item.Type == "ROUTE_QUEUE");
+        Assert.Equal("1 tuyến đang chờ chạy thử", item.Title);
+        Assert.DoesNotContain(result.ActionItems, item => item.Type == "MAP_WITHOUT_ROBOT");
+    }
+
+    [Fact]
     public void BackendText_NoLongerSaysGiảiPhóng()
     {
         var src = Path.Combine(FindBackend(), "src");

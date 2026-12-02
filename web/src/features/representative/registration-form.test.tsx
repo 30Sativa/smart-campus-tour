@@ -195,6 +195,40 @@ describe('registration form roster capacity feedback (workflow B retest)', () =>
     upload(csvHeader + kept + csvLines(1))
     expect(await screen.findByText(/Tệp hợp lệ: 2 dòng lời mời/)).toBeInTheDocument()
   })
+  it('updates seats and clears an obsolete capacity error without losing the accepted roster or contact draft', async () => {
+    tour.capacity = 4
+    tour.remainingSeats = 1
+    const client = renderAt('/dai-dien/buoi/tour/dang-ky')
+    await toRosterStep()
+    upload(csvHeader + csvLines(2))
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận sử dụng danh sách này' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Tour chỉ còn 1 chỗ')
+
+    tour = { ...tour, capacity: 8, remainingSeats: 5, rowVersion: nextVersion }
+    await act(async () => { await client.invalidateQueries({ queryKey: ['representative', 'form-owner', 'tour', 'tour'] }) })
+    expect(await screen.findByText('Còn 5/8 chỗ')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText(/Đã xác nhận 2 dòng lời mời/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }))
+    expect(await screen.findByText('Trường mới')).toBeInTheDocument()
+    expect(screen.getByText('Đoàn mới')).toBeInTheDocument()
+    expect(screen.getByText('new@example.test')).toBeInTheDocument()
+    expect(screen.getByText('p1@example.test')).toBeInTheDocument()
+  })
+  it('refreshes the pending file preview when Staff reduces the capacity', async () => {
+    tour.capacity = 6
+    tour.remainingSeats = 4
+    const client = renderAt('/dai-dien/buoi/tour/dang-ky')
+    await toRosterStep()
+    upload(csvHeader + csvLines(3))
+    expect(await screen.findByText(/Tệp hợp lệ: 3 dòng lời mời/)).toBeInTheDocument()
+    tour = { ...tour, capacity: 4, remainingSeats: 2, rowVersion: nextVersion }
+    await act(async () => { await client.invalidateQueries({ queryKey: ['representative', 'form-owner', 'tour', 'tour'] }) })
+    expect(await screen.findByText('Tệp đúng định dạng nhưng có 3 dòng, Tour chỉ còn 2 chỗ cho đoàn của bạn. Bớt dòng rồi chọn lại tệp.')).toBeInTheDocument()
+    expect(screen.getByText('Còn 2/4 chỗ')).toBeInTheDocument()
+    expect(screen.getByText('p1@example.test')).toBeInTheDocument()
+  })
   it('tells the Representative what stays editable after sending', async () => {
     renderAt('/dai-dien/buoi/tour/dang-ky')
     expect(await screen.findByText(/Sau khi gửi, bạn vẫn sửa được danh sách tới hạn thêm dòng\. Dòng đã duyệt muốn đổi email thì gửi yêu cầu đổi email\./)).toBeInTheDocument()

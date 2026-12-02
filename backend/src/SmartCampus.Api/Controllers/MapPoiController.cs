@@ -270,6 +270,16 @@ public sealed class MapPoiController(ISender sender) : ControllerBase
         Ok(new BaseResponse<PoiProposalView> { Success = true, Message = "POI revision submitted for technical verification.",
             Data = await sender.Send(new SubmitPoiProposalCommand(User.GetRequiredUserId(), id, request), ct) });
 
+    /// <summary>
+    /// A FAIL caused by the robot: copy the current submitted revision unchanged into a new revision and submit it, so
+    /// Technical Staff can check the same pose again. Same body, idempotency and response as <c>.../submit</c>.
+    /// </summary>
+    [HttpPost("staff/manage/pois/{id:guid}/resubmit-same-pose")]
+    [Authorize(Roles = ApplicationRoles.Staff)]
+    public async Task<ActionResult<BaseResponse<PoiProposalView>>> ResubmitSamePose(Guid id, [FromBody] SubmitPoiProposalRequest request, CancellationToken ct) =>
+        Ok(new BaseResponse<PoiProposalView> { Success = true, Message = "POI resubmitted for technical verification at the same pose.",
+            Data = await sender.Send(new ResubmitPoiSamePoseCommand(User.GetRequiredUserId(), id, request), ct) });
+
     [HttpPost("staff/poi-proposals/{id:guid}/discard")]
     [Authorize(Roles = ApplicationRoles.Staff)]
     public async Task<ActionResult<BaseResponse<PoiProposalView>>> DiscardProposal(Guid id, [FromBody] DiscardPoiProposalRequest request, CancellationToken ct) =>

@@ -146,7 +146,7 @@ Content rules and the context-selection order are in `content/README.md`.
 
 Quality evaluation (step 3 of the plan): `scripts/run_eval.py` runs every
 gradable question in `evals/questions.json` through the real pipeline with
-Gemini (needs `.env`), grades it by keywords and writes
+the provider in `.env` (`AI_PROVIDER`; production uses `anthropic`), grades it by keywords and writes
 `evals/reports/<time>-<model>.md` (untracked). A full live run also writes
 `evals/recorded/latest.json`; `tests/test_evaluation.py` replays it offline in
 `scripts/verify`, and fails if an answer that passed when recorded now fails
