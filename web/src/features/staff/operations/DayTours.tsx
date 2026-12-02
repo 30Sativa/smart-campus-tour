@@ -37,11 +37,8 @@ export function TodayTours() {
   if (tours.isSuccess && all.length === 0) return <p role="status" aria-label="Tour hôm nay" className="rounded-xl border border-[#e2e8f0] bg-white px-4 py-3 text-[13px] text-[#475569]">{noTourToday(mine)}</p>
 
   return <section className={panelClass} aria-label="Tour hôm nay">
-    <PanelHead title={`Hôm nay, ${formatDate(`${today}T05:00:00Z`)}`} />
-    <div className="border-b border-[#f1f5f9] px-3.5 py-3">
-      <FilterChips label="Lọc theo trạng thái" value={view} options={options}
-        onChange={setView} />
-    </div>
+    <PanelHead title={`Hôm nay, ${formatDate(`${today}T05:00:00Z`)}`}
+      action={<FilterChips label="Lọc theo trạng thái" value={view} options={options} onChange={setView} />} />
     {tours.isPending ? <div className="p-4"><LoadingPanel /></div>
       : tours.isError ? <div className="p-4"><ErrorPanel error={new Error(tourError(tours.error))} onRetry={() => void tours.refetch()} /></div>
       : rows.length === 0 ? <EmptyState variant="noMatch" title="Không có Tour nào ở trạng thái này hôm nay." onClear={() => setView('all')} />
