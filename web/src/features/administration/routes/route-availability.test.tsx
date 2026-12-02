@@ -76,6 +76,86 @@ describe('Versioned route availability', () => {
     expect(within(withRobot).queryByText('Chưa có robot sẵn sàng')).not.toBeInTheDocument()
   })
 
+  describe('catalog groups, filters and sort', () => {
+    const stop = (name: string) => ({ poiRevisionId: `poi-${name}`, sourcePoiVerificationRecordId: 'v', stopOrder: 1, dwellSeconds: 30, headSteps: [], name, x: 0, y: 0, yaw: 0, cameraPreset: 'FRONT' })
+    // The server sorts by name; the catalog keeps that order inside a group.
+    const ROUTES = [
+      route({ routeId: 'route-b', name: 'Tuyến chờ robot', stops: [stop('Thư viện')], hasReadyRobot: false }),
+      route({ routeId: 'route-c', name: 'Tuyến nháp', isSubmitted: false, verificationStatus: 'NOT_CHECKED', stops: [stop('Phòng lab')] }),
+      route({ routeId: 'route-a', name: 'Tuyến sẵn sàng', stops: [stop('Sảnh'), stop('Hội trường')], hasReadyRobot: true }),
+    ]
+    const names = () => screen.getAllByRole('article').map(card => within(card).getAllByRole('link')[0].textContent)
+    const card = (name: string) => screen.getByRole('link', { name }).closest('article')!
+
+    beforeEach(() => vi.mocked(fetch).mockImplementation(async (input: string | URL | Request) => {
+      const url = new URL(String(input), 'https://api.example.test')
+      reads.push(url)
+      if (url.pathname === '/api/routes') return page(ROUTES)
+      return json({ success: true, data: [] })
+    }))
+
+    it('reads each card group from the server fields and puts schedulable routes first', async () => {
+      show()
+      await screen.findByText('Tuyến sẵn sàng')
+      expect(names()).toEqual(['Tuyến sẵn sàng', 'Tuyến chờ robot', 'Tuyến nháp'])
+      expect(within(card('Tuyến sẵn sàng')).getByText('Đủ điều kiện')).toBeInTheDocument()
+      expect(within(card('Tuyến sẵn sàng')).getByText('Có thể chuyển sang lập lịch')).toBeInTheDocument()
+      expect(within(card('Tuyến chờ robot')).getByText('Chờ robot')).toBeInTheDocument()
+      expect(within(card('Tuyến chờ robot')).getByText('Chưa có robot sẵn sàng')).toBeInTheDocument()
+      expect(within(card('Tuyến nháp')).getByText('Cần xử lý')).toBeInTheDocument()
+      expect(within(card('Tuyến nháp')).getByText('Cần gửi chạy thử')).toBeInTheDocument()
+      // Robot readiness comes with the list: no call per route.
+      expect(reads.filter(url => url.pathname !== '/api/routes' && url.pathname !== '/api/maps/versions')).toEqual([])
+      // The stops are buttons on a metro line, numbered in order.
+      expect(within(card('Tuyến sẵn sàng')).getByRole('button', { name: 'Điểm 2: Hội trường' })).toBeInTheDocument()
+    })
+
+    it('filters by a summary figure and toggles back to all with a second click', async () => {
+      show()
+      const waiting = await screen.findByRole('button', { name: 'Chờ robot sẵn sàng: 1' })
+      expect(screen.getByRole('button', { name: 'Đủ điều kiện lập lịch: 1' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Cần xử lý: 1' })).toBeInTheDocument()
+      fireEvent.click(waiting)
+      expect(waiting).toHaveAttribute('aria-pressed', 'true')
+      expect(names()).toEqual(['Tuyến chờ robot'])
+      fireEvent.click(waiting)
+      expect(names()).toHaveLength(3)
+    })
+
+    it('finds a route by one of its stops, says when nothing matches, and clears the filters', async () => {
+      show()
+      fireEvent.change(await screen.findByRole('searchbox', { name: 'Tìm tuyến' }), { target: { value: 'lab' } })
+      expect(names()).toEqual(['Tuyến nháp'])
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Tìm tuyến' }), { target: { value: 'không có' } })
+      expect(screen.getByText('Không tìm thấy tuyến phù hợp')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Xem tất cả tuyến' }))
+      expect(names()).toHaveLength(3)
+      expect(screen.queryByRole('button', { name: 'Xóa bộ lọc' })).not.toBeInTheDocument()
+    })
+
+    it('sorts by name in the server order or by the number of stops', async () => {
+      show()
+      const sort = await screen.findByRole('combobox', { name: 'Sắp xếp tuyến' })
+      fireEvent.change(sort, { target: { value: 'name' } })
+      expect(names()).toEqual(['Tuyến chờ robot', 'Tuyến nháp', 'Tuyến sẵn sàng'])
+      fireEvent.change(sort, { target: { value: 'stops-desc' } })
+      expect(names()[0]).toBe('Tuyến sẵn sàng')
+    })
+
+    it('loads every page before searching, so a match on a later page is found', async () => {
+      vi.mocked(fetch).mockImplementation(async (input: string | URL | Request) => {
+        const url = new URL(String(input), 'https://api.example.test')
+        if (url.pathname !== '/api/routes') return json({ success: true, data: [] })
+        const second = url.searchParams.get('page') === '2'
+        return json({ success: true, data: second ? [ROUTES[1]] : [ROUTES[0]], pagination: { page: second ? 2 : 1, pageSize: 100, totalItems: 2, totalPages: 2 } })
+      })
+      show()
+      fireEvent.change(await screen.findByRole('searchbox', { name: 'Tìm tuyến' }), { target: { value: 'Phòng lab' } })
+      expect(await screen.findByText('Tuyến nháp')).toBeInTheDocument()
+      expect(names()).toEqual(['Tuyến nháp'])
+    })
+  })
+
   it('offers stopping a route on its detail page, not on the catalog card', async () => {
     show()
     await screen.findByText('Tuyến Thư viện')
