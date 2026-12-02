@@ -593,7 +593,9 @@ public sealed partial class PoiImportSqlTests
         decimal x = 1.5m, decimal y = 1.5m, string? quaternion = null, bool verified = true) =>
         new(fileName, Encoding.UTF8.GetBytes(
             $"# recorded on the robot\nid: {id}\nname: {name}\nmap_yaml: {mapYaml}\nframe_id: {frame}\n" +
-            $"pose: {{ x: {x}, y: {y}, yaw: 0.0{(quaternion is null ? "" : $", quaternion: {quaternion}")} }}\nverified: {(verified ? "true" : "false")}\n"));
+            // Invariant: a comma decimal separator (e.g. vi-VN) would turn "x: 1,5" into a second YAML key.
+            string.Create(CultureInfo.InvariantCulture,
+                $"pose: {{ x: {x}, y: {y}, yaw: 0.0{(quaternion is null ? "" : $", quaternion: {quaternion}")} }}\nverified: {(verified ? "true" : "false")}\n")));
 
     private static byte[] MapPackage(string? marker = null)
     {

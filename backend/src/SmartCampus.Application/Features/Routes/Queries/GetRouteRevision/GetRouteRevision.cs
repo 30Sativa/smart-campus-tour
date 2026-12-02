@@ -81,7 +81,7 @@ internal static class RouteRevisionMapper
                 r.ParticipatingStaffUserId, r.ResultCode, r.AllStopsReached, r.SafelyStopped, r.LocalizationPassed,
                 r.MeasuredDurationSeconds, r.FailureReason, r.EvidenceNote, r.CheckedAt, r.MeasurementBasis,
                 await NameAsync(r.CheckedByUserId), await NameAsync(r.ParticipatingStaffUserId),
-                RouteVerification.ReadTraversed(r.TraversedStopIdsJson),
+                RouteVerification.ReadTraversed(r.TraversedStopIdsJson, r.RouteRevision?.RouteRevisionStops ?? []),
                 RouteVerification.TraversedStops(r.TraversedStopIdsJson, r.RouteRevision?.RouteRevisionStops ?? []),
                 TechnicalEvidence.TechnicalEvidencePhotos.Read(r.EvidencePhotoUrlsJson)));
         var revisionRecords = await repo.GetRevisionsAsync(route.Id, submittedOnly: false, ct);

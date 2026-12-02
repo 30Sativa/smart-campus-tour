@@ -54,6 +54,12 @@ the former create-success banner and does not claim approval or email delivery.
   retries. Conflicts require explicit reload; polling never silently replaces
   the version attached to a draft. Definitive validation responses allow a
   corrected email request without losing its error or consent.
+- Staff Tour changes now trigger a payload-free `TourUpdated` hint through the
+  Representative-only `/hubs/representative-tours` connection. The shell
+  refreshes its Tour catalog/detail queries on the hint and after reconnecting;
+  both queries also poll every 15 seconds if the signal is missed. Registration
+  forms display the latest seats and update file-preview/capacity errors without
+  replacing the contact draft, accepted roster or original mutation versions.
 
 All runtime data comes from the real API. There is no sample-data fallback,
 mock account or simulated successful email delivery. Cache entries are scoped

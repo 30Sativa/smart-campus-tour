@@ -260,10 +260,10 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
         ai={<LiveStudentAiAssistant tourId={tourId} shared={shared} poiName={snapshot.currentPoi?.title} chat={aiChat} />}
         talk={<StudentTalkPanel tourId={tourId} talk={talk} shared={shared}
           vote={<StudentBallotBox tourId={tourId} ballot={ballot} locked={locked} shared={shared} />}
-          voteKey={ballot ? `${ballot.stopVisitId}:${ballot.open}:${ballot.decision?.stopId ?? ''}` : String(locked.length)} />}
+          voteKey={ballot ? `${ballot.stopVisitId}:${ballot.open}:${ballot.paused}:${ballot.decision?.stopId ?? ''}` : String(locked.length)} />}
         talkUnread={talk.unread}
         guideVoice={<div className="st-video__guide"><StudentGuideVoice voice={guideVoice} /></div>}
-        talkVoteOpen={!!ballot?.open && !ballot.decision}
+        talkVoteOpen={!!ballot?.open && !ballot.paused && !ballot.decision}
       />
       <div className="st-ctn st-invitation-status">{status}</div>
     </>

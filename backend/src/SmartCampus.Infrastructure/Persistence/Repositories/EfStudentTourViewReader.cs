@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.Assistant;
 using SmartCampus.Application.Common.Abstractions.Persistence;
+using SmartCampus.Application.Features.MapPoi;
 
 namespace SmartCampus.Infrastructure.Persistence.Repositories;
 
@@ -33,7 +34,7 @@ public sealed class EfStudentTourViewReader(ApplicationDbContext context) : IStu
                 .Where(s => s.RouteRevisionId == revisionId)
                 .OrderBy(s => s.StopOrder)
                 .Select(s => new StudentTourStopData(s.StopOrder, s.PoiProposalRevisionId, s.Name, null, s.NarrationText,
-                    null, null, s.DwellSeconds))
+                    null, null, s.DwellSeconds, s.NarrationRevisionId))
                 .ToListAsync(ct)
             : await context.RouteStops.AsNoTracking()
                 .Where(s => s.RouteId == tour.ActiveRouteId)
@@ -70,5 +71,12 @@ public sealed class EfStudentTourViewReader(ApplicationDbContext context) : IStu
         tour.Where(t => t.LastArrivedRevisionStopId != null)
             .Select(t => new AssistantPoi(t.LastArrivedRevisionStop!.PoiProposalRevisionId, t.LastArrivedRevisionStop!.Name,
                 t.LastArrivedRevisionStop!.PoiProposalRevision.Description, t.LastArrivedRevisionStop!.NarrationText))
+            .SingleOrDefaultAsync(ct);
+
+    public Task<string?> FindApprovedNarrationTextAsync(Guid narrationRevisionId, CancellationToken ct) =>
+        context.PoiNarrationRevisions.AsNoTracking()
+            .Where(n => n.Id == narrationRevisionId
+                && (n.State == PoiNarrationStates.Approved || n.State == PoiNarrationStates.Superseded))
+            .Select(n => (string?)n.NarrationText)
             .SingleOrDefaultAsync(ct);
 }

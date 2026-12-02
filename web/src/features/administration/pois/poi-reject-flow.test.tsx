@@ -86,7 +86,9 @@ describe('Staff POI after a Không đạt result', () => {
     fireEvent.click(within(filters).getByRole('button', { name: /^Chờ kỹ thuật/ }))
     const list = screen.getByRole('list', { name: 'Điểm tham quan' })
     expect(within(list).getByText('Kiểm chứng: Chờ kỹ thuật')).toBeInTheDocument()
-    expect(within(list).getByText(waitingText)).toBeInTheDocument()
+    // Choosing it opens its card on the map, which says what it is waiting for.
+    fireEvent.click(within(list).getByRole('button', { name: /^Chọn / }))
+    expect(within(await screen.findByRole('region', { name: 'Điểm đang chọn' })).getByText(waitingText)).toBeInTheDocument()
   })
 
   it('words the server refusing an edit of a waiting POI', async () => {

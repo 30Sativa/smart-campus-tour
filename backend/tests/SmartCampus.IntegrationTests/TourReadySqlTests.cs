@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SmartCampus.Application;
+using SmartCampus.Application.Common.Abstractions.Speech;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.MapPoi;
@@ -297,6 +298,13 @@ public sealed class TourReadySqlTests
     }
 
     /// <summary>A versioned SCHEDULED Tour on a tested revision with its robot reserved; also used by the Start preflight tests.</summary>
+    /// <summary>The narration voice switched off, as when <c>AzureSpeech</c> is not configured.</summary>
+    internal sealed class NoNarrationSpeech : INarrationSpeech
+    {
+        public bool Enabled => false;
+        public Task<byte[]> SynthesizeAsync(string text, CancellationToken ct) => throw new InvalidOperationException("Narration voice is off in tests.");
+    }
+
     internal sealed class Harness(InitialAdminSeederTests.EmptySchemaDatabase database, ServiceProvider provider,
         Guid technicalId, Guid staffId, Guid operatorId) : IAsyncDisposable
     {
@@ -331,6 +339,8 @@ public sealed class TourReadySqlTests
             services.AddSingleton<IConfiguration>(configuration);
             services.AddInfrastructure(configuration);
             services.AddSingleton(new FleetSyncSettings(TimeSpan.FromMinutes(5), TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(5)));
+            // Program.cs registers the Azure narration voice (ADR-0081); the Student view needs one, so the harness has a silent one.
+            services.AddSingleton<INarrationSpeech, NoNarrationSpeech>();
             configure?.Invoke(services);
             var harness = new Harness(database, services.BuildServiceProvider(), technical.Id, staff.Id, operatorUser.Id);
             await harness.Prepare(twoStopsToEndPose);

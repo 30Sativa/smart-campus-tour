@@ -116,6 +116,8 @@
 .st .st-vote__head h3 svg { color: var(--st-green); }
 .st .st-vote__clock { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--st-sunk); color: var(--st-secondary); font-size: var(--st-font-xs); font-variant-numeric: tabular-nums; }
 .st .st-vote__hint, .st .st-vote__mine { color: var(--st-secondary); font-size: var(--st-font-xs); line-height: 1.6; }
+/* ADR-0075: while the fallback video plays the ballot takes no vote; said in the warning tone, like a lock. */
+.st .st-vote__paused { padding: 8px 10px; border-radius: var(--st-radius); background: var(--st-warning-bg); color: var(--st-warning); font-size: var(--st-font-xs); line-height: 1.6; }
 .st .st-vote__list { display: grid; gap: 8px; }
 .st .st-vote__option { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--st-field-line); border-radius: var(--st-radius); background: var(--st-paper); color: var(--st-ink); text-align: left; transition: border-color var(--st-duration) var(--st-ease), background-color var(--st-duration) var(--st-ease); }
 .st .st-vote__option:not(:disabled):hover { border-color: var(--st-green); background: var(--st-sunk); }

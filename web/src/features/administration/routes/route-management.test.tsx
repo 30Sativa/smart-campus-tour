@@ -39,6 +39,8 @@ let requests: Array<{ url: URL; init?: RequestInit }> = []
 let submissionFailure: 409 | 500 | null = null
 let mapEligible = true
 let extraProposals: unknown[] = []
+// POIs only a map-filtered request returns, as when the unfiltered list stops at its 100 most recently updated POIs.
+let mapOnlyProposals: unknown[] = []
 let submissionFailureBody: unknown = null
 let currentRoute = structuredClone(route)
 let scheduledTours: unknown[] = []
@@ -68,6 +70,7 @@ describe('Staff versioned Route workflow', () => {
     submissionFailure = null
     mapEligible = true
     extraProposals = []
+    mapOnlyProposals = []
     submissionFailureBody = null
     currentRoute = structuredClone(route)
     clearanceMeters = undefined
@@ -80,7 +83,11 @@ describe('Staff versioned Route workflow', () => {
       const url = new URL(String(input), 'http://localhost'); requests.push({ url, init })
       if (url.pathname === '/api/maps/versions') return response([{ map: { ...map, id: 'map-empty', mapKey: 'map-without-poi', versionNumber: 3 }, latestDeployment: null, canUseForPoiPreparation: true }, { map, latestDeployment: null, canUseForPoiPreparation: mapEligible, runningRobot: mapRobot, poiClearanceMeters: clearanceMeters, routeMinStops: 2, routeMinStopSeparationMeters: 1, currentlyDeployedOn: [] }])
       if (url.pathname === '/api/maps/versions/map-v1/package') return new Response(occupiedPackage())
-      if (url.pathname === '/api/staff/poi-proposals') return response([...proposals, ...extraProposals])
+      if (url.pathname === '/api/staff/poi-proposals') {
+        const mapId = url.searchParams.get('mapVersionId')
+        const listed = [...proposals, ...extraProposals]
+        return response(mapId ? ([...listed, ...mapOnlyProposals] as Array<{ revision: { mapVersionId: string } }>).filter(item => item.revision.mapVersionId === mapId) : listed)
+      }
       if (url.pathname === '/api/routes' && init?.method !== 'POST') return response([currentRoute])
       if (url.pathname === '/api/staff/routes' && init?.method === 'POST') return createFailure ?? response(route)
       if (url.pathname === '/api/routes/route-1/revisions') return response(currentRoute)
@@ -110,6 +117,60 @@ describe('Staff versioned Route workflow', () => {
     startFromPoi('poi-rev-parking')
     next()
   }
+
+  it('opens a draft on the newest map of the same area and clears old-map stops and poses before saving', async () => {
+    extraProposals = [{ ...proposals[0], id: 'p-new-map', revision: { ...proposals[0].revision,
+      id: 'poi-new-map', mapVersionId: 'map-empty', name: 'New map entrance' } }]
+    renderAt('/staff/manage/routes/route-1')
+    const update = await screen.findByRole('link', { name: 'Cập nhật map mới nhất' })
+    expect(update).toHaveAttribute('href', '/staff/manage/routes/route-1/edit?mapVersionId=map-empty')
+    fireEvent.click(update)
+    expect(await screen.findByLabelText('Bản đồ')).toHaveValue('map-empty')
+    expect(screen.getByLabelText('Tên tuyến')).toHaveValue(route.name)
+    expect(screen.getByText(/Đang cập nhật sang map mới nhất/)).toBeInTheDocument()
+    next()
+    expect(screen.getByRole('checkbox', { name: /New map entrance/ })).not.toBeChecked()
+    expect(screen.queryByRole('checkbox', { name: /Verified entrance/ })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Bước 3/ }))
+    expect(within(screen.getByRole('region', { name: 'Điểm bắt đầu' })).getByText('Chưa chọn')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Bước 4/ }))
+    expect(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' })).toBeDisabled()
+    expect(requests.filter(request => request.init?.method === 'POST')).toHaveLength(0)
+  })
+
+  it('checks the newest map by its own POIs, not only the capped list of recently updated POIs', async () => {
+    mapOnlyProposals = [{ ...proposals[0], id: 'p-new-map', revision: { ...proposals[0].revision,
+      id: 'poi-new-map', mapVersionId: 'map-empty', name: 'New map entrance' } }]
+    renderAt('/staff/manage/routes/route-1')
+    fireEvent.click(await screen.findByRole('link', { name: 'Cập nhật map mới nhất' }))
+    expect(await screen.findByLabelText('Bản đồ')).toHaveValue('map-empty')
+    expect(requests.some(request => request.url.pathname === '/api/staff/poi-proposals' && request.url.searchParams.get('mapVersionId') === 'map-empty')).toBe(true)
+    next()
+    expect(screen.getByRole('checkbox', { name: /New map entrance/ })).not.toBeChecked()
+  })
+
+  it('explains why the latest map cannot be used instead of silently choosing an older map', async () => {
+    renderAt('/staff/manage/routes/route-1')
+    expect(await screen.findByRole('button', { name: 'Cập nhật map mới nhất' })).toBeDisabled()
+    expect(await screen.findByText('Map mới nhất chưa có POI đạt kiểm chứng và có thuyết minh đã duyệt.')).toBeInTheDocument()
+  })
+
+  it('never switches to another area or a retired newer map', async () => {
+    const fetchBefore = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation((input, init) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/maps/versions') return Promise.resolve(response([
+        { map, canUseForPoiPreparation: true },
+        { map: { ...map, id: 'map-other', areaKey: 'other-area', versionNumber: 99 }, canUseForPoiPreparation: true },
+        { map: { ...map, id: 'map-retired', versionNumber: 10, status: 'RETIRED' }, canUseForPoiPreparation: true },
+      ]))
+      return fetchBefore(input, init)
+    })
+    renderAt('/staff/manage/routes/route-1/edit?mapVersionId=map-other')
+    expect(await screen.findByLabelText('Bản đồ')).toHaveValue('map-v1')
+    fireEvent.click(screen.getByRole('button', { name: /Bước 2/ }))
+    expect(screen.getByRole('checkbox', { name: /Verified entrance/ })).toBeChecked()
+  })
 
   it('offers cancel, save draft, and save-and-submit on the review step, like the POI form', async () => {
     await fillNewRoute()
@@ -621,7 +682,7 @@ describe('Staff versioned Route workflow', () => {
     const gate = () => [{ ...proposals[0], id: 'p-gate', revision: { ...proposals[0].revision, id: 'poi-rev-gate', name: 'Gate', x: 14, y: 24 } }]
     const saved = () => JSON.parse(String(requests.find(r => r.url.pathname === '/api/staff/routes' && r.init?.method === 'POST')!.init?.body))
 
-    it('asks for 3 to 4 POIs and 30 s dwells, locks the return to the start and leaves the estimate to the server', async () => {
+    it('asks for at least 3 POIs and 30 s dwells, locks the return to the start and leaves the estimate to the server', async () => {
       extraProposals = gate()
       tourShifts = { days: [], recommendedMaxSeconds: 3600, quickTourWaitMinutes: 30, estimatedSpeedMetersPerSecond: 0.25 }
       renderAt('/staff/manage/routes/new')
@@ -633,9 +694,9 @@ describe('Staff versioned Route workflow', () => {
       expect(screen.getByText('POI đầu là điểm cố định, các POI sau do học sinh bầu.')).toBeInTheDocument()
       fireEvent.click(screen.getByRole('checkbox', { name: /Verified entrance/ }))
       fireEvent.click(screen.getByRole('checkbox', { name: /Verified hall/ }))
-      expect(screen.getByText(/chọn từ 3 đến 4 điểm dừng khi cho Viewer chọn điểm tiếp theo/)).toBeInTheDocument()
+      expect(screen.getByText(/chọn ít nhất 3 điểm dừng khi cho Viewer chọn điểm tiếp theo/)).toBeInTheDocument()
       fireEvent.click(screen.getByRole('checkbox', { name: /Parking/ }))
-      expect(screen.queryByText(/chọn từ 3 đến 4 điểm dừng/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/chọn ít nhất 3 điểm dừng/)).not.toBeInTheDocument()
       expect(screen.getByText('Điểm cố định')).toBeInTheDocument()
       expect(screen.getAllByText('Nên bằng thời lượng thuyết minh cộng khoảng 20 giây để học sinh bầu.')).toHaveLength(3)
       fireEvent.change(screen.getByLabelText('Thời gian dừng Verified entrance (giây)'), { target: { value: '20' } })
@@ -654,10 +715,37 @@ describe('Staff versioned Route workflow', () => {
       expect(review.getByText('Có. POI đầu là điểm cố định, các POI sau do học sinh bầu.')).toBeInTheDocument()
       expect(review.getByLabelText('Lộ trình robot đi')).toHaveTextContent('Bắt đầu → 1. Verified entrance → các POI còn lại theo phiếu bầu (Verified hall, Parking) → Kết thúc tại điểm bắt đầu')
       // No second formula in the web: the longest order is the server's.
-      expect(review.getByText('Hệ thống tính thời lượng dự kiến khi lưu, theo thứ tự đi dài nhất có thể.')).toBeInTheDocument()
+      expect(review.getByText('Hệ thống tính thời lượng dự kiến khi lưu, dự phòng cho mọi thứ tự bình chọn.')).toBeInTheDocument()
       expect(review.queryByText(/Thời lượng dự kiến khoảng/)).not.toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }))
       await waitFor(() => expect(saved()).toMatchObject({ viewerChoosesNextStop: true, endMode: 'POSE', startX: 14, startY: 24, endX: 14, endY: 24 }))
+    })
+
+    it('keeps all five selected POIs when voting is enabled and allows saving them', async () => {
+      extraProposals = [...gate(), { ...proposals[0], id: 'p-fifth', revision: { ...proposals[0].revision, id: 'poi-rev-fifth', name: 'Fifth stop', x: 16, y: 24 } }]
+      renderAt('/staff/manage/routes/route-1/edit')
+      await screen.findByLabelText('Tên tuyến')
+      fireEvent.click(screen.getByRole('button', { name: /Bước 2/ }))
+      for (const name of ['Parking', 'Gate', 'Fifth stop'])
+        fireEvent.click(await screen.findByRole('checkbox', { name: new RegExp(name) }))
+      fireEvent.click(screen.getByRole('switch', { name: /Cho Viewer chọn điểm tiếp theo/ }))
+      expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(5)
+      expect(screen.getByRole('button', { name: /^Tiếp/ })).toBeEnabled()
+      // Unticking a POI and choosing it again still works after the former four-POI limit.
+      fireEvent.click(screen.getByRole('checkbox', { name: /Fifth stop/ }))
+      expect(screen.getByRole('checkbox', { name: /Fifth stop/ })).toBeEnabled()
+      fireEvent.click(screen.getByRole('checkbox', { name: /Fifth stop/ }))
+      next()
+      next()
+      const save = screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' })
+      expect(save).toBeEnabled()
+      fireEvent.click(save)
+      await waitFor(() => {
+        const request = requests.find(r => r.url.pathname === '/api/staff/routes/route-1/revisions' && r.init?.method === 'POST')!
+        const body = JSON.parse(String(request.init?.body))
+        expect(body).toMatchObject({ viewerChoosesNextStop: true, endMode: 'POSE', endX: route.startX, endY: route.startY })
+        expect(body.stops).toHaveLength(5)
+      })
     })
 
     it('sends the switch off on an ordinary route', async () => {
@@ -667,7 +755,7 @@ describe('Staff versioned Route workflow', () => {
     })
 
     it.each([
-      ['ROUTE_VOTE_STOP_COUNT', 'Tuyến cho Viewer chọn điểm tiếp theo cần từ 3 đến 4 điểm dừng. Thêm hoặc bỏ điểm ở bước 2 rồi lưu lại.'],
+      ['ROUTE_VOTE_STOP_COUNT', 'Tuyến cho Viewer chọn điểm tiếp theo cần từ 3 đến 100 điểm dừng. Thêm hoặc bỏ điểm ở bước 2 rồi lưu lại.'],
       ['ROUTE_VOTE_DWELL_TOO_SHORT', 'Tuyến cho Viewer chọn điểm tiếp theo cần dừng ít nhất 30 giây ở mỗi điểm để học sinh kịp bầu. Sửa thời gian dừng ở bước 2 rồi lưu lại.'],
       ['ROUTE_VOTE_END_MUST_RETURN', 'Tuyến cho Viewer chọn điểm tiếp theo phải quay về điểm bắt đầu. Chọn Quay về điểm bắt đầu ở bước 3 rồi lưu lại.'],
       ['ROUTE_END_POSE_NOT_START', 'Điểm kết thúc chỉ được là điểm dừng cuối hoặc điểm bắt đầu. Chọn lại ở bước 3 rồi lưu lại.'],

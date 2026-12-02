@@ -28,6 +28,8 @@ const response = (data: unknown, status = 200) => new Response(JSON.stringify({ 
 const noReadyRobot = 'Chưa có robot sẵn sàng trên bản đồ này. POI gửi đi sẽ chờ tới khi Kỹ thuật gán và kiểm tra robot.'
 let requests: Array<{ url: URL; init?: RequestInit }> = []
 let mapItem: object = eligibleMap
+/** What GET /api/staff/poi-proposals lists: the points already placed, drawn on the form's map. */
+let listed: unknown = null
 let restoreLayout: () => void
 
 /** ADR-0079: a new POI is saved with its narration, written in the inspector's "Thuyết minh" tab. */
@@ -52,12 +54,14 @@ describe('Staff versioned POI workflow', () => {
     restoreLayout = installSvgLayout()
     requests = []
     mapItem = eligibleMap
+    listed = null
     useAuthStore.setState({ accessToken: 'staff-token', isAuthenticated: true, isAuthReady: true, user: { userId: 'staff-1', username: 'staff', role: 'Staff' } })
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new NativeURL(String(input), 'http://localhost'); requests.push({ url, init })
       if (url.pathname === '/api/maps/versions') return response([mapItem])
       if (url.pathname === '/api/maps/versions/map-v1/package') return new Response(new Blob(['zip']))
       if (url.pathname === '/api/staff/poi-proposals' && init?.method === 'POST') return response(proposal)
+      if (url.pathname === '/api/staff/poi-proposals') return response(listed)
       if (url.pathname === '/api/staff/poi-proposals/proposal-1/submit') return response({ ...proposal, revision: { ...proposal.revision, isSubmitted: true, submittedAt: '2026-10-27T10:02:00Z' } })
       if (url.pathname === '/api/staff/poi-proposals/proposal-1') return response({ ...proposal, revision: { ...proposal.revision, isSubmitted: true, submittedAt: '2026-10-27T10:02:00Z', navigationStatus: 'FAIL' } })
       if (url.pathname === '/api/staff/poi-proposals/proposal-1/history') return response({ proposalId: 'proposal-1', revisions: [{ ...proposal.revision, navigationStatus: 'FAIL', isSubmitted: true }], verificationRecords: [{ id: 'check-1', proposalId: 'proposal-1', proposalRevisionId: 'revision-1', revisionNumber: 1, mapVersionId: 'map-v1', mapKey: 'library-v1', robotCode: 'amr-01', resultCode: 'FAIL', reached: false, stopped: true, localizationPassed: true, cameraPresetConfirmed: true, reason: 'POI chưa tới được', evidenceNote: 'Backend simulated verification evidence', checkedAt: '2026-10-27T10:03:00Z' }] })
@@ -94,6 +98,43 @@ describe('Staff versioned POI workflow', () => {
     const submit = requests.find(r => r.url.pathname.endsWith('/submit'))!
     expect(JSON.parse(String(submit.init?.body))).toMatchObject({ expectedRevisionNumber: 1, expectedRowVersion: proposal.rowVersion })
     expect(requests.some(r => r.url.pathname === '/api/maps/versions/map-v1/package')).toBe(true)
+  })
+
+  it('draws the points already on the map and warns before placing or naming one twice', async () => {
+    listed = [
+      { ...proposal, id: 'poi-hall', revision: { ...proposal.revision, name: 'Library hall' } },
+      { ...proposal, id: 'poi-desk', retiredAt: '2026-11-01T00:00:00Z', revision: { ...proposal.revision, name: 'Old desk', x: 10.75, y: 20.25 } },
+      { ...proposal, id: 'poi-far', revision: { ...proposal.revision, mapVersionId: 'map-v2', mapKey: 'library-v2', name: 'Other map' } },
+    ]
+    mapItem = { ...eligibleMap, routeMinStopSeparationMeters: 1 }
+    renderAt('/staff/manage/pois/new')
+    fireEvent.change(await screen.findByLabelText('Bản đồ'), { target: { value: 'map-v1' } })
+    const svg = await screen.findByRole('group', { name: 'Bản đồ occupancy ROS' }) as unknown as SVGSVGElement
+    // Numbered like the POI page; a retired point and another map's points are not in the way.
+    expect(await screen.findByLabelText('1. Library hall')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Old desk/)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/Other map/)).not.toBeInTheDocument()
+    expect(screen.getByText('Số: điểm đã có trên bản đồ, vòng nét đứt: cách tối thiểu 1 m')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn vị trí' }))
+    fireEvent.pointerDown(svg, pointerAt(svg, 0.5, 0.5))
+    fireEvent.pointerDown(svg, pointerAt(svg, 1.5, 0.5))
+    expect(screen.getByText(/^Gần điểm 1\. Library hall, cách 0 m\. Hai điểm cách nhau dưới 1 m/)).toBeInTheDocument()
+    expect(screen.queryByText(/cùng tên/)).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: '  library HALL ' } })
+    expect(screen.getByText('Bản đồ này đã có điểm 1 cùng tên. Đặt tên khác để dễ phân biệt.')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: 'Library hall 2' } })
+    expect(screen.queryByText(/cùng tên/)).not.toBeInTheDocument()
+  })
+
+  it('leaves the edited point itself out of the points it could collide with', async () => {
+    listed = [proposal, { ...proposal, id: 'poi-hall', revision: { ...proposal.revision, name: 'Library hall', x: 10.75, y: 20.25 } }]
+    mapItem = { ...eligibleMap, routeMinStopSeparationMeters: 0.1 }
+    renderAt('/staff/manage/pois/proposal-1')
+    await screen.findByRole('group', { name: 'Bản đồ occupancy ROS' })
+    expect(await screen.findByLabelText('2. Library hall')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/^1\. /)).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Gần điểm/)).not.toBeInTheDocument()
   })
 
   it('keeps the full selected map label available when its displayed name is shortened', async () => {

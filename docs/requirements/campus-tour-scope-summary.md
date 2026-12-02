@@ -26,7 +26,7 @@ Prior Review 1 text remains in Git at `e70fb52`; no advisor approval is implied.
 - Resend keeps code/session; reissue/revoke invalidates old access. One session,
   same-device reconnect ≤2min, server invalid-code throttling. Delivery is
   separate from participation. Shared-screen rows do not list mere spectators.
-- On a route flagged "Cho Viewer chọn điểm tiếp theo" (3–4 POIs, first fixed,
+- On a route flagged "Cho Viewer chọn điểm tiếp theo" (3–100 POIs, following the route stop limit (owner update 02/12/2026), first fixed,
   dwell ≥30s, end returns to start) each invitation row votes at every POI for
   the next one; the server decides (most votes, tie to route order) and the
   Operator may lock a POI with a reason but never picks it (ADR-0065, replaces

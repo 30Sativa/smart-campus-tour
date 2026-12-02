@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.Invitations;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Common.Abstractions.Persistence;
+using SmartCampus.Application.Features.StreamRelay;
 using SmartCampus.Application.Features.StudentTour;
 using SmartCampus.Application.Features.Tours;
 using SmartCampus.Application.Features.Tours.Commands.SetTourVideoMode;
@@ -91,6 +93,36 @@ public sealed class TourVideoModeSqlTests
         await Assert.ThrowsAsync<ValidationException>(() => Update(Input(Video, [new(Guid.NewGuid(), 10)])));
         await Update(Input(Video.Replace("0123", "4567"), null));
         Assert.Empty((await h.Detail()).FallbackVideoMarks!);
+    }
+
+    // ADR-0075 stage 2: the relay publisher reads where the RUNNING Tour is, with the newest marks, to pick its start second.
+    [SchemaV11Fact]
+    public async Task FallbackRuntime_IsReadForARunningTourWithAVideo_WithTheNewestMarks()
+    {
+        await using var w = await World.Create(enabled: true);
+        var reader = w.H.Service<IStreamEntitlementReader>();
+        Guid[] stops;
+        await using (var db = w.H.Context())
+            stops = await db.RouteRevisionStops.AsNoTracking().Where(s => s.RouteRevisionId == w.H.Route.RevisionId)
+                .OrderBy(s => s.StopOrder).Select(s => s.Id).ToArrayAsync();
+        Assert.Null(await reader.RunningTourFallbackRuntimeAsync(w.H.TourId, default));
+
+        await Start(w);
+        Assert.Null(await reader.RunningTourFallbackRuntimeAsync(w.H.TourId, default));
+        await w.H.Database.ExecuteAsync($"UPDATE dbo.Tours SET FallbackVideoUrl = '{Video}' WHERE Id = '{w.H.TourId}';");
+        await using (var db = w.H.Context())
+        {
+            db.TourEvents.Add(TourFallbackVideoMarks.Event(w.H.TourId, Video, [new(stops[0], 7)], w.H.StaffId, w.H.Start));
+            db.TourEvents.Add(TourFallbackVideoMarks.Event(w.H.TourId, Video, [new(stops[0], 4), new(stops[1], 95)], w.H.StaffId, w.H.Start));
+            await db.SaveChangesAsync();
+        }
+        await w.H.Database.ExecuteAsync(
+            $"UPDATE dbo.Tours SET CurrentStep = N'NAVIGATING', CurrentRevisionStopId = '{stops[1]}' WHERE Id = '{w.H.TourId}';");
+
+        var runtime = await reader.RunningTourFallbackRuntimeAsync(w.H.TourId, default);
+        Assert.NotNull(runtime);
+        Assert.Equal((Video, TourRuntime.Navigating, (Guid?)stops[1]), (runtime.VideoUrl, runtime.CurrentStep, runtime.CurrentRevisionStopId));
+        Assert.Equal(95, GetFallbackVideoPositionQueryHandler.StartSeconds(runtime));
     }
 
     private static Task<TourDetails> Detail(World w) => w.H.Send(new GetTourQuery(w.H.TourId, w.H.OperatorId));
