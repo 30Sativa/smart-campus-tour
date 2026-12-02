@@ -15,6 +15,7 @@ import { STAFF_NOTIFICATIONS_UPDATED, staffNotificationKeys } from '../notificat
  * a command ran. The hub sends no command and accepts none.
  */
 export type FleetPose = { x: number; y: number; yaw: number; capturedAt: string }
+export type FleetPlannedPath = { capturedAt: string; points: { x: number; y: number }[] }
 export type FleetRobot = {
   /** The robot code. */
   id: string
@@ -38,6 +39,14 @@ export type FleetRobot = {
   legId: string | null
   faultCode: string | null
   needsCheck: boolean
+  /**
+   * Nav2's planned path of the robot's current goal, in its `frameId` (ADR-0082). Display only: it is not proof the
+   * robot will get there. Absent from a backend or robot that does not report it.
+   */
+  plannedPath?: FleetPlannedPath | null
+  plannedPathAgeSeconds?: number | null
+  /** Within the pose freshness window; Nav2 replans about once a second while the robot drives. */
+  plannedPathFresh?: boolean
 }
 /** One broadcast; `receivedAt` lets ages keep counting while no new one arrives. */
 export type FleetSnapshot = { robots: FleetRobot[]; receivedAt: number }

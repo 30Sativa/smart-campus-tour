@@ -79,4 +79,18 @@ describe('live Tour map', () => {
     expect(await screen.findByText('Robot chưa báo vị trí.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /bám theo robot/i })).toBeDisabled()
   })
+
+  it('says whether the leg being driven follows the path the robot planned', async () => {
+    const plannedPath = { capturedAt: new Date().toISOString(), points: [{ x: -0.3, y: -0.5 }, { x: 1, y: 1 }] }
+    const cases: [Partial<FleetRobot>, string][] = [
+      [{ plannedPath, plannedPathAgeSeconds: 1, plannedPathFresh: true }, 'Chặng đang tới theo đường robot tự tính.'],
+      [{ plannedPath, plannedPathAgeSeconds: 9, plannedPathFresh: false }, 'Đường robot tính đã cũ, chặng đang tới vẽ thẳng.'],
+      [{}, 'Robot chưa báo đường đi, chặng đang tới vẽ thẳng.'],
+    ]
+    for (const [patch, note] of cases) {
+      const { unmount } = renderTwin(detail('tang-6-v1'), [robot({ mapKey: 'tang-6-v1', ...patch })])
+      expect(await screen.findByText(note, { exact: false })).toBeInTheDocument()
+      unmount()
+    }
+  })
 })

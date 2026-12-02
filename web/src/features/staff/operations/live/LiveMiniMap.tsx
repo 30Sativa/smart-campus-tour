@@ -4,8 +4,9 @@ import { fitView } from '../../../administration/pois/map/fit-view'
 import { rosToImage, type RosPoint } from '../../../administration/pois/map/occupancy-grid'
 import { useMapRaster } from '../../../administration/pois/map/use-map-raster'
 import type { TourDetails } from '../../../administration/tours/types'
-import { tourLegs, type TourLeg } from '../../components/fleet-twin'
+import { tourLegs } from '../../components/fleet-twin'
 import { useFleetRobot } from '../fleet-telemetry'
+import { miniMapLegs, trimEnd } from './mini-map-legs'
 
 const STOP = '#173b5f'
 const CURRENT = '#2563eb'
@@ -20,7 +21,9 @@ const sameId = (a: string | null | undefined, b: string | null | undefined) => !
  * robot's own reported position. The route is drawn the way the robot goes, from
  * the Tour state (`tourLegs`): driven legs in grey, the leg it is on or leaves for
  * next in blue with an arrow, the legs ahead dashed. While the robot drives, its
- * leg starts at its reported position. The whole map opens the Digital Twin.
+ * leg starts at its reported position and follows the path the robot planned
+ * (ADR-0082) while that report is fresh, else a straight line. The whole map
+ * opens the Digital Twin.
  */
 export function LiveMiniMap({ detail }: { detail: TourDetails }) {
   const revision = detail.routeRevision
@@ -36,11 +39,16 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
   // The end gets its own mark only where no stop already stands.
   const routeEnd = planned.at(-1)?.to
   const endAlone = routeEnd && !revision?.stops.some(stop => stop.x === routeEnd.x && stop.y === routeEnd.y) ? routeEnd : null
+  const driving = detail.tour.state === 'RUNNING' && ['NAVIGATING', 'RETURNING_TO_END'].includes(detail.execution?.currentStep ?? '')
+  // The planned path is on the same map as the pose: it is used only with a pose drawn on this map.
+  const robotPath = driving && pose ? robot?.plannedPath ?? null : null
+  const path = robotPath && robot?.plannedPathFresh ? robotPath.points : null
 
   const caption = <p className="mt-2 text-xs text-muted">
     {current ? `Điểm dừng hiện tại: ${current.stopOrder}. ${current.name}. ` : ''}
     {voting ? 'Tour bầu chọn: chỉ vẽ chặng đã đi và chặng kế tiếp. ' : ''}
-    {!robot?.pose ? 'Robot chưa báo vị trí.' : !pose ? 'Robot báo vị trí trên bản đồ khác.' : robot.poseFresh ? '' : 'Vị trí robot đã cũ.'}
+    {!robot?.pose ? 'Robot chưa báo vị trí.' : !pose ? 'Robot báo vị trí trên bản đồ khác.' : robot.poseFresh ? '' : 'Vị trí robot đã cũ. '}
+    {!driving || !pose ? '' : path ? 'Chặng đang tới theo đường robot tự tính.' : robotPath ? 'Đường robot tính đã cũ, chặng đang tới vẽ thẳng.' : 'Robot chưa báo đường đi, chặng đang tới vẽ thẳng.'}
   </p>
 
   let body
@@ -50,12 +58,11 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
   else {
     const at = (point: RosPoint) => rosToImage(map, point)
     const start = { x: revision.startX, y: revision.startY }
-    const driving = detail.tour.state === 'RUNNING' && ['NAVIGATING', 'RETURNING_TO_END'].includes(detail.execution?.currentStep ?? '')
-    const legs = splitAtRobot(planned, driving ? pose : null)
+    const legs = miniMapLegs(planned, driving ? pose : null, path)
     const driven = new Set(legs.filter(leg => leg.kind === 'visited').map(leg => `${leg.to.x},${leg.to.y}`))
     const endAt = endAlone ? at(endAlone) : null
     const robotAt = pose ? at(pose) : null
-    const points = [start, ...revision.stops, ...legs.map(leg => leg.to)].map(at)
+    const points = [start, ...revision.stops, ...legs.flatMap(leg => leg.points)].map(at)
     const view = fitView(map, robotAt ? [...points, robotAt] : points)
     const u = view.unit * 1.7
     const startAt = at(start)
@@ -73,12 +80,9 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
           : <line key={`l${index}`} x1={from.u} y1={from.v} x2={to.u} y2={to.v} stroke={STOP} strokeOpacity={0.45} strokeWidth={2 * u} strokeDasharray={`${5 * u} ${4 * u}`} />
       })}
       {legs.filter(leg => leg.kind === 'next').map((leg, index) => {
-        const from = at(leg.from), target = at(leg.to)
         // The arrow stops at the edge of the stop it points to, so the stop's dot does not hide it.
-        const length = Math.hypot(target.u - from.u, target.v - from.v)
-        const back = Math.min(12 * u, length / 2) / (length || 1)
-        const to = { u: target.u - (target.u - from.u) * back, v: target.v - (target.v - from.v) * back }
-        return <line key={`n${index}`} x1={from.u} y1={from.v} x2={to.u} y2={to.v} stroke={CURRENT} strokeWidth={4 * u} strokeLinecap="round" markerEnd={`url(#${arrow})`} />
+        const line = trimEnd(leg.points.map(at), 12 * u).map(point => `${point.u},${point.v}`).join(' ')
+        return <polyline key={`n${index}`} points={line} fill="none" stroke={CURRENT} strokeWidth={4 * u} strokeLinecap="round" strokeLinejoin="round" markerEnd={`url(#${arrow})`} />
       })}
       <circle cx={startAt.u} cy={startAt.v} r={6 * u} fill="#fff" stroke={STOP} strokeWidth={2.5 * u} />
       {endAt && <rect x={endAt.u - 6 * u} y={endAt.v - 6 * u} width={12 * u} height={12 * u} fill={STOP} stroke="#fff" strokeWidth={2 * u} />}
@@ -108,16 +112,4 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
       </span>
     </Link>
   )
-}
-
-/**
- * While the robot drives a leg, the leg is split at its reported position: from the leg's start to the robot counts as
- * driven, and the rest, from the robot to the target, is the leg it is on.
- */
-function splitAtRobot(legs: TourLeg[], robot: RosPoint | null): TourLeg[] {
-  if (!robot) return legs
-  return legs.flatMap(leg => leg.kind !== 'next' ? [leg] : [
-    { from: leg.from, to: { x: robot.x, y: robot.y }, kind: 'visited' as const },
-    { from: { x: robot.x, y: robot.y }, to: leg.to, kind: 'next' as const },
-  ])
 }

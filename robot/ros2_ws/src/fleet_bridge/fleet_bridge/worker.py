@@ -82,6 +82,7 @@ class ReportState:
             snapshot.get('localized'),
             snapshot.get('motion_ready'),
             snapshot.get('fault_code'),
+            snapshot.get('planned_path'),
         )
         self.pending_body = serialize_report(report)
         self.pending_created_monotonic = monotonic_now

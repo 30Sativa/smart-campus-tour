@@ -81,6 +81,12 @@ class FleetBridgeNode(Node):
         self.declare_parameter('diagnostics_odometry_topic', 'wheel/odom')
         self.declare_parameter('diagnostics_imu_topic', 'imu/data')
         self.declare_parameter('diagnostics_depth_topic', 'camera/depth/points')
+        # ADR-0082: Nav2's planned path of the active goal, sent with each Fleet Sync report for the live map.
+        self.declare_parameter('planned_path_enabled', True)
+        self.declare_parameter('planned_path_topic', 'plan')
+        self.declare_parameter('planned_path_nav_action', 'navigate_to_pose')
+        self.declare_parameter('planned_path_min_spacing_m', 0.1)
+        self.declare_parameter('planned_path_max_points', 50)
 
         backend_url = str(self.get_parameter('backend_url').value).strip()
         robot_code = str(self.get_parameter('robot_code').value).strip()
@@ -220,6 +226,17 @@ class FleetBridgeNode(Node):
                 self._poi_worker = PoiListWorker(
                     head_client, director, float(self.get_parameter('head_poi_refresh_sec').value),
                     self.get_logger().warning)
+
+        self._planned_path = None
+        if bool(self.get_parameter('planned_path_enabled').value):
+            # Imported only here: with the path off the telemetry bridge subscribes to nothing of Nav2's.
+            from .planned_path import PlannedPathTracker
+            from .planned_path_ros import subscribe_planned_path
+            self._planned_path = PlannedPathTracker(
+                frame_id, float(self.get_parameter('planned_path_min_spacing_m').value),
+                int(self.get_parameter('planned_path_max_points').value))
+            subscribe_planned_path(self, self._planned_path, str(self.get_parameter('planned_path_topic').value),
+                                   str(self.get_parameter('planned_path_nav_action').value))
 
         self._diagnostics_worker = None
         if bool(self.get_parameter('diagnostics_enabled').value):
@@ -414,10 +431,11 @@ class FleetBridgeNode(Node):
     def _snapshot(self) -> dict[str, object]:
         with self._observation_lock:
             pose = dict(self._pose) if self._pose is not None else None
+        planned_path = self._planned_path.current() if self._planned_path is not None else None
         # Without the command path there is no authoritative execution-state source or backend legId.
         if self._commands is None:
-            return {'pose': pose, 'status': 'UNKNOWN'}
-        snapshot = {'pose': pose, **self._commands.snapshot()}
+            return {'pose': pose, 'status': 'UNKNOWN', 'planned_path': planned_path}
+        snapshot = {'pose': pose, 'planned_path': planned_path, **self._commands.snapshot()}
         readiness = self._readiness.view()
         # A goal nobody here owns may be moving the robot, so this bridge cannot claim to be idle.
         if snapshot['status'] == 'IDLE' and readiness.unowned_goal is not None:
