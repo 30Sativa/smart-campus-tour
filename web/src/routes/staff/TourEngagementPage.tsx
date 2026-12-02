@@ -8,6 +8,7 @@ import { buttonClass, rowClass, tdClass, thClass } from '../../components/ui/ui-
 import { TOUR_STATE_LABEL } from '../../features/administration/tours/tour-messages'
 import { useTourEngagement } from '../../features/staff/engagement/engagement-api'
 import { AudiencePanel, PRIVACY_NOTE, SignalTags } from '../../features/staff/engagement/EngagementParts'
+import { EngagementComparisonChart, QuestionDistributionChart } from '../../features/staff/engagement/EngagementCharts'
 import { percent, STOP_OUTCOME_LABEL } from '../../features/staff/engagement/engagement-labels'
 import { ErrorPanel, StaffPage } from '../../features/staff/StaffUi'
 
@@ -39,12 +40,17 @@ export default function TourEngagementPage() {
         <KpiTile label="Rời giữa buổi" value={data.viewersLeftDuringTour} tone={data.viewersLeftDuringTour > 0 ? 'warn' : 'plain'} note="lượt rời khi Tour đang chạy" />
       </KpiRow>
 
+      <div className="mb-3 grid items-start gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <EngagementComparisonChart ordered items={data.stops.map(stop => ({ ...stop, id: stop.stopId }))} />
+        <QuestionDistributionChart questions={data.questions} />
+      </div>
+
       <AudiencePanel audience={data.audience} />
 
-      <section className={`${panelClass} mt-4`} aria-label="Theo điểm dừng">
+      <section className={`${panelClass} mt-3`} aria-label="Theo điểm dừng">
         <PanelHead title="Theo điểm dừng" description="Theo thứ tự của tuyến. Bầu chọn là số phiếu chọn điểm này làm điểm tiếp theo." />
         {data.stops.length === 0 ? <EmptyState variant="empty" title="Buổi này không chạy trên phiên bản tuyến nên chưa có số liệu theo điểm dừng." />
-          : <div className="overflow-x-auto"><table className="w-full text-left" aria-label="Tương tác theo điểm dừng">
+          : <div className="overflow-x-auto"><table className="w-full min-w-[960px] text-left [&_th]:px-3 [&_th]:py-2 [&_td]:px-3 [&_td]:py-2" aria-label="Tương tác theo điểm dừng">
             <thead className="border-b border-[#e2e8f0]"><tr>
               {['Điểm dừng', 'Trạng thái', 'Đến lúc', 'Dừng thực tế', 'Câu hỏi', 'Bỏ phiếu tại đây', 'Được bầu', 'Rời buổi', 'Nhận xét'].map(label =>
                 <th key={label} scope="col" className={thClass}>{label}</th>)}
