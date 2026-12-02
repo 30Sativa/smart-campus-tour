@@ -189,7 +189,8 @@ public static class FleetOperationsProjection
         var syncFresh = syncAge <= settings.SyncFreshness.TotalSeconds;
         var poseFresh = poseAge is { } age && age <= settings.PoseFreshness.TotalSeconds;
         // ADR-0082: the planned path is held to the pose freshness window; Nav2 replans about once a second while driving.
-        var pathAge = report.PlannedPath is null ? (double?)null : AgeSeconds(now, report.PlannedPath.CapturedAt);
+        var path = snapshot.PlannedPath;
+        var pathAge = path is null ? (double?)null : AgeSeconds(now, path.CapturedAt);
         var pathFresh = pathAge is { } plannedAge && plannedAge <= settings.PoseFreshness.TotalSeconds;
         return new FleetOperationsRobot(
             snapshot.Robot.RobotCode,
@@ -218,7 +219,7 @@ public static class FleetOperationsProjection
             report.FaultCode,
             snapshot.Robot.NeedsInspection,
             null,
-            report.PlannedPath,
+            path,
             pathAge,
             pathFresh);
     }

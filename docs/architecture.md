@@ -1180,7 +1180,8 @@ Request fields, response/error examples and shared fixtures are in
 `mapKey`/`frameId`, nullable pose and its distinct `capturedAt`, execution
 status, nullable localization, nullable motion readiness, and observed fault
 or battery data, and optionally the Nav2 planned path of the current goal
-(`plannedPath`, ADR-0082). Payloads are validated against the configured robot context.
+(`plannedPath`, ADR-0082; an omitted path keeps the last one while the stream stays
+NAVIGATING on the same leg). Payloads are validated against the configured robot context.
 Exact duplicate reports are ACKed without refreshing liveness; sequence reuse
 with different content, out-of-order reports, and retired streams are rejected.
 A new bridge stream must begin at sequence 1 while another stream is current; a
@@ -1217,8 +1218,8 @@ Staff-only `/hubs/operations` emits `FleetUpdated` with a current snapshot on
 connect, after accepted reports, and when sync/pose freshness crosses a
 threshold. It refreshes age values at the configured interval; freshness flags
 can lag by one interval. Each robot also carries `plannedPath` (`{capturedAt, points[{x,y}]}` or
-null), `plannedPathAgeSeconds` and `plannedPathFresh` (age within `PoseFreshness`, ADR-0082); the path is
-telemetry for display only. Hub connections close when the Staff-role JWT expires.
+null), `plannedPathAgeSeconds` and `plannedPathFresh` (age within `PoseFreshness`, ADR-0082), including a path carried over
+from an earlier report of the same leg; the path is telemetry for display only. Hub connections close when the Staff-role JWT expires.
 Account deactivation does not immediately revoke an already-issued JWT; it
 remains valid until expiry under current API authentication. Its legacy
 `connectionState: Live|Stale` describes recent HTTPS sync, not an open socket.

@@ -63,6 +63,10 @@ describe('live Tour map', () => {
     fireEvent.click(screen.getByRole('button', { name: '2D' }))
     expect(screen.queryByTestId('scene')).not.toBeInTheDocument()
     expect(await screen.findByText('Không tải được bản đồ.')).toBeInTheDocument()
+    // Only the leg being driven is drawn: no driven or later legs in the key.
+    expect(screen.getByText('Đang tới')).toBeInTheDocument()
+    expect(screen.queryByText('Đã đi')).not.toBeInTheDocument()
+    expect(screen.queryByText('Sắp đi')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '3D' }))
     expect(await screen.findByTestId('scene')).toBeInTheDocument()
   })
@@ -82,13 +86,19 @@ describe('live Tour map', () => {
 
   it('says whether the leg being driven follows the path the robot planned', async () => {
     const plannedPath = { capturedAt: new Date().toISOString(), points: [{ x: -0.3, y: -0.5 }, { x: 1, y: 1 }] }
+    const leg = '3f2c8a51-6b7d-4e0a-9c1f-2d4e6a8b0c13'
+    const fresh = { plannedPath, plannedPathAgeSeconds: 1, plannedPathFresh: true }
     const cases: [Partial<FleetRobot>, string][] = [
-      [{ plannedPath, plannedPathAgeSeconds: 1, plannedPathFresh: true }, 'Chặng đang tới theo đường robot tự tính.'],
-      [{ plannedPath, plannedPathAgeSeconds: 9, plannedPathFresh: false }, 'Đường robot tính đã cũ, chặng đang tới vẽ thẳng.'],
-      [{}, 'Robot chưa báo đường đi, chặng đang tới vẽ thẳng.'],
+      [{ ...fresh, legId: leg.toUpperCase() }, 'Chặng đang tới theo đường robot tự tính.'],
+      [{ plannedPath, plannedPathAgeSeconds: 9, plannedPathFresh: false, legId: leg }, 'Đường robot tính đã cũ, vẽ mờ đến khi robot báo đường mới.'],
+      [{ legId: leg }, 'Robot chưa báo đường đi cho chặng này, chặng đang tới vẽ thẳng.'],
+      // Right after a leg changes, the report can still carry the previous goal's plan.
+      [{ ...fresh, legId: '00000000-0000-0000-0000-000000000001' }, 'Robot chưa báo đường đi cho chặng này, chặng đang tới vẽ thẳng.'],
     ]
+    const tour = detail('tang-6-v1')
+    tour.execution = { ...tour.execution!, currentLegId: leg }
     for (const [patch, note] of cases) {
-      const { unmount } = renderTwin(detail('tang-6-v1'), [robot({ mapKey: 'tang-6-v1', ...patch })])
+      const { unmount } = renderTwin(tour, [robot({ mapKey: 'tang-6-v1', ...patch })])
       expect(await screen.findByText(note, { exact: false })).toBeInTheDocument()
       unmount()
     }

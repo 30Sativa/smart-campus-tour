@@ -48,6 +48,13 @@ goal ends the path is dropped; a plan in another frame than `map_frame` is ignor
 no goal and gates nothing. The Live Operations map draws it in place of the straight leg. Code: `planned_path.py`
 (pure logic, `test/test_planned_path.py`) and `planned_path_ros.py` (subscriptions only).
 
+A report may leave the path out while the backend holds it (`PlannedPathPacing`): the backend keeps the last path
+while one stream stays NAVIGATING on one leg. A plan whose points all stay within `planned_path_change_m` (0.1) of the
+last path sent, with the same goal end, is left out until `planned_path_resend_sec` (2.0) after that path was sent;
+the resend renews `capturedAt` well inside the backend's 5 s path freshness. What the backend holds is learnt only from
+acknowledged reports; a new stream or a skipped uncertain report sends the path again. `planned_path_resend_sec: 0`
+sends it with every report, which a backend without the carry-over needs: deploy the backend first.
+
 ## Head receiver (off by default, ADR-0045)
 
 `head_enabled: true` adds a Fleet Head v1 long-poll loop (`docs/contracts/fleet-head/v1/`): the Operator's head

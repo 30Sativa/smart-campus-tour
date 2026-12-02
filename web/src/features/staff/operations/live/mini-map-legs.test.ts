@@ -36,8 +36,17 @@ describe('mini map legs', () => {
   it('keeps only the part of the plan still ahead of the robot', () => {
     const path = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 3, y: 0 }]
 
-    expect(pathAhead(path, { x: 1.9, y: 0.1 })).toEqual([{ x: 1.9, y: 0.1 }, { x: 3, y: 0 }])
+    expect(pathAhead(path, { x: 1.9, y: 0.1 })).toEqual([{ x: 1.9, y: 0.1 }, { x: 2, y: 0 }, { x: 3, y: 0 }])
+    expect(pathAhead(path, { x: 2.6, y: 0 })).toEqual([{ x: 2.6, y: 0 }, { x: 3, y: 0 }])
     expect(pathAhead(path, { x: 3, y: 0 })).toEqual([{ x: 3, y: 0 }, { x: 3, y: 0 }])
+  })
+
+  it('keeps the corner just ahead of the robot instead of cutting across it', () => {
+    const corner = [{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 2 }]
+
+    // The corner (2, 0) is the point nearest the robot, but the robot has not turned yet.
+    expect(pathAhead(corner, { x: 1.9, y: 0 })).toEqual([{ x: 1.9, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 2 }])
+    expect(pathAhead(corner, { x: 2, y: 0.5 })).toEqual([{ x: 2, y: 0.5 }, { x: 2, y: 2 }])
   })
 
   it('pulls the arrow back from the stop along the last segments, never past half the line', () => {

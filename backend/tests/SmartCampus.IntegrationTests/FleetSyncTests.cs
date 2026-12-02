@@ -119,6 +119,42 @@ public sealed class FleetSyncTests
     }
 
     [Fact]
+    public async Task TelemetryStore_CarriesAnOmittedPlannedPathOverOnTheSameLegAndProjectsIt()
+    {
+        // ADR-0082: the robot leaves an unchanged path out; the store keeps showing the one it holds.
+        var store = new InMemoryFleetTelemetryStore();
+        var time = DateTimeOffset.UtcNow;
+        var stream = Guid.NewGuid();
+        var leg = Guid.NewGuid();
+        var path = new FleetPlannedPath(time, [new FleetPathPoint(0, 0), new FleetPathPoint(3, 1)]);
+        var settings = TestSettings(syncFresh: TimeSpan.FromSeconds(30), poseFresh: TimeSpan.FromSeconds(5));
+
+        await store.ApplyAsync(Navigating(stream, 1, time, leg, path), CancellationToken.None);
+        var omitted = Navigating(stream, 2, time.AddSeconds(1), leg, null);
+        var carried = await store.ApplyAsync(omitted, CancellationToken.None);
+
+        Assert.True(carried.Applied);
+        var projection = FleetOperationsProjection.Create(Assert.Single(store.GetLatest()), time.AddSeconds(4), settings);
+        Assert.Same(path, projection.PlannedPath);
+        Assert.True(projection.PlannedPathFresh);
+        Assert.False(FleetOperationsProjection.Create(store.GetLatest()[0], time.AddSeconds(6), settings).PlannedPathFresh);
+
+        // A retry of the report that left the path out is still a duplicate.
+        Assert.False((await store.ApplyAsync(omitted, CancellationToken.None)).Applied);
+
+        await store.ApplyAsync(Navigating(stream, 3, time.AddSeconds(2), Guid.NewGuid(), null), CancellationToken.None);
+        Assert.Null(FleetOperationsProjection.Create(store.GetLatest()[0], time.AddSeconds(2), settings).PlannedPath);
+    }
+
+    private static FleetTelemetrySnapshot Navigating(Guid stream, long seq, DateTimeOffset at, Guid leg, FleetPlannedPath? path)
+    {
+        var robot = new FleetRobotIdentity(RobotCode, "PHYSICAL", "Test robot", false);
+        var report = new FleetTelemetryReport(RobotCode, stream, seq, at, "test-map", "map",
+            null, "NAVIGATING", leg, null, null, null, null, path);
+        return new FleetTelemetrySnapshot(robot, report, at);
+    }
+
+    [Fact]
     public async Task TelemetryStore_PreservesOrderingAndTombstonesWhileAllowingContinuationAfterRestart()
     {
         var store = new InMemoryFleetTelemetryStore();

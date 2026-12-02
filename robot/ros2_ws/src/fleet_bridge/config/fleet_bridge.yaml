@@ -71,3 +71,9 @@
     planned_path_nav_action: navigate_to_pose
     planned_path_min_spacing_m: 0.1
     planned_path_max_points: 50
+    # A report leaves out a plan that still follows the last path sent (within change_m, same goal end, same
+    # leg) until resend_sec after that path was sent; the backend keeps showing the path it holds. Keep
+    # resend_sec well under the backend's 5 s path freshness. 0 sends the path with every report, as a backend
+    # without the carry-over needs: deploy the backend first.
+    planned_path_resend_sec: 2.0
+    planned_path_change_m: 0.1
