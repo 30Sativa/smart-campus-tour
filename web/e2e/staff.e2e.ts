@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { capturePage } from './support/capture'
-import { mockApi } from './support/mock-api'
+import { mockApi, ok } from './support/mock-api'
 import { fleet, QUICK_ID, READY_ID, RUNNING_ID, scheduledTour, staffHandlers } from './fixtures/staff'
 
 const signIn = (page: Page) => mockApi(page, 'Staff', staffHandlers(), { fleet })
@@ -35,6 +35,55 @@ test('staff: schedule', async ({ page }) => {
   await page.goto('/staff/schedule')
   await heading(page, 'Lịch Tour')
   await capturePage(page, 'staff', 'schedule', { title: 'Lịch Tour' })
+})
+
+test('staff: normal Tour date picked from the calendar', async ({ page }) => {
+  // The shifts of whichever day was picked: one free morning shift.
+  const slots = {
+    method: 'GET', path: /^\/api\/staff\/manage\/tours\/slots\?/,
+    reply: (_route: unknown, url: URL) => {
+      const date = url.searchParams.get('from')!
+      return { json: ok({ routeRevisionId: url.searchParams.get('routeRevisionId'), robotCode: url.searchParams.get('robotCode'),
+        measuredDurationSeconds: 1200, expectedDurationSeconds: 1320, recommendedMaxSeconds: 3600,
+        days: [{ date, slots: [{ time: '08:15', startsAt: `${date}T01:15:00Z`, available: true, reasonCode: null, reason: null,
+          reservationStartsAt: `${date}T01:00:00Z`, reservationEndsAt: `${date}T03:00:00Z`, registrationClosesAt: `${date}T01:15:00Z`,
+          shiftCode: 'S1', shiftName: 'Ca sáng', maxDurationSeconds: 5400 }] }] }) }
+    },
+  }
+  await mockApi(page, 'Staff', [slots, ...staffHandlers()], { fleet })
+  await page.goto('/staff/manage/tours/new?kind=normal')
+  await heading(page, 'Tạo Tour')
+  await page.getByLabel('Tuyến đã chạy thử đạt').selectOption({ index: 1 })
+  await expect(page.getByLabel('Robot', { exact: true })).toBeEnabled()
+  await page.getByLabel('Robot', { exact: true }).selectOption('AMR-01')
+  await page.getByLabel('Người vận hành').selectOption({ index: 1 })
+  const field = page.getByLabel(/Ngày tổ chức/)
+  const calendar = page.getByRole('dialog', { name: 'Chọn ngày' })
+
+  for (const width of [1366, 375]) {
+    await page.setViewportSize({ width, height: 900 })
+    await field.scrollIntoViewIfNeeded()
+    // The field itself opens the calendar on today's month (13/11/2026); the days before today are shut.
+    await field.click()
+    await expect(calendar).toBeVisible()
+    await expect(calendar).toContainText('Tháng 11 năm 2026')
+    await expect(calendar.getByRole('button', { name: /12\/11\/2026/ })).toHaveAttribute('aria-disabled', 'true')
+    const box = await calendar.boundingBox()
+    expect(box!.x).toBeGreaterThanOrEqual(0)
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width)
+    await page.screenshot({ path: `e2e-results/screenshots/staff-tour-date-calendar-${width}.png` })
+    await calendar.getByRole('button', { name: /20\/11\/2026/ }).click()
+    await expect(calendar).toBeHidden()
+    await expect(field).toHaveValue('20/11/2026')
+    await expect(page.getByRole('button', { name: /Ca sáng/ })).toBeVisible()
+    await page.screenshot({ path: `e2e-results/screenshots/staff-tour-date-picked-${width}.png` })
+    // The calendar icon opens it too, on the picked month.
+    await page.getByTitle('Mở lịch').click()
+    await expect(calendar.getByRole('button', { name: /20\/11\/2026/ })).toHaveAttribute('aria-pressed', 'true')
+    await page.keyboard.press('Escape')
+    await expect(calendar).toBeHidden()
+    await field.fill('')
+  }
 })
 
 test('staff: quick Tour create, then "Link đăng ký cho đại diện"', async ({ page }) => {
