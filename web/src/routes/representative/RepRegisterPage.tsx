@@ -58,7 +58,7 @@ const fields: { key: keyof Contact; label: string; max: number; type?: string }[
   { key: 'schoolName', label: 'Tên trường', max: 200 }, { key: 'groupName', label: 'Tên đoàn', max: 200 },
   { key: 'contactName', label: 'Người liên hệ', max: 150 }, { key: 'contactEmail', label: 'Email liên hệ', max: 254, type: 'email' },
 ]
-type FormError = { message: string; details?: string[]; fields?: Record<string, string>; stale?: boolean }
+type FormError = { message: string; details?: string[]; fields?: Record<string, string>; stale?: boolean; seats?: boolean }
 
 function RegistrationForm({ tour, registration, onReload }: { tour: RepresentativeTour; registration?: RepresentativeRegistration; onReload: () => Promise<void> }) {
   const navigate = useNavigate()
@@ -80,10 +80,11 @@ function RegistrationForm({ tour, registration, onReload }: { tour: Representati
   const rows = accepted ? matchRosterIdentities(accepted.rows, existingRows) : existingRows.map(rosterInput)
   const diff = base.registration ? rosterReplacement(existingRows, rows) : null
   // UX only: the server recounts under the Tour lock. Rows this form already holds do not need a new seat.
-  const heldHere = existingRows.filter(row => row.participationState === 'PENDING' || row.participationState === 'ACCEPTED').length
-  const seatsForGroup = base.tour.remainingSeats != null ? base.tour.remainingSeats + heldHere : null
+  const heldHere = (registration?.roster ?? []).filter(row => row.participationState === 'PENDING' || row.participationState === 'ACCEPTED').length
+  const seatsForGroup = tour.remainingSeats != null ? tour.remainingSeats + heldHere : null
   const overSeats = seatsForGroup != null && rows.length > seatsForGroup
   const seatsMessage = `Danh sách có ${rows.length} dòng, nhưng Tour chỉ còn ${seatsForGroup ?? 0} chỗ cho đoàn của bạn. Bớt dòng trước khi tiếp tục.`
+  const visibleError = error?.seats ? overSeats ? { ...error, message: seatsMessage } : null : error
   // A new roster or a dropped file makes an earlier roster error obsolete; a stale-version error stays until reload.
   const clearRosterError = () => setError(previous => previous?.stale ? previous : null)
   const resubmit = Boolean(base.registration?.allowedActions.resubmit.allowed)
@@ -92,6 +93,7 @@ function RegistrationForm({ tour, registration, onReload }: { tour: Representati
   const fieldErrors = Object.fromEntries(fields.map(field => [field.key, Object.entries(error?.fields ?? {}).find(([key]) => key.toLowerCase().endsWith(field.key.toLowerCase()))?.[1]]))
   async function send() {
     if (!attempt) {
+      if (overSeats) { setError({ message: seatsMessage, seats: true }); return }
       if (diff?.issues.length) { setError({ message: 'Kiểm tra thay đổi danh sách trước khi lưu.', details: diff.issues }); return }
       if (rows.some(row => !row.rowId) && !newRosterRowsAllowed(base.tour)) { setError({ message: 'Đã qua hạn tạo đăng ký hoặc thêm điểm xem mới. Các cập nhật và loại dòng hiện tại vẫn theo quyền của hồ sơ.' }); return }
     }
@@ -123,12 +125,12 @@ function RegistrationForm({ tour, registration, onReload }: { tour: Representati
     <div className="rep-registration-layout"><aside className="rep-registration-context" aria-label="Buổi tham quan đang đăng ký">
       <RegistrationStepper steps={['Thông tin đoàn', 'Danh sách lời mời', 'Kiểm tra và gửi']} current={step} onSelect={locked ? undefined : setStep} />
       <div className="rep-registration-tour"><TourCoverImg tourId={base.tour.id} tourName={base.tour.name} image={tourImage(base.tour)} /><h2>{base.tour.name}</h2>
-        <InfoList columns={1} items={[{ label: 'Thời gian dự kiến', value: formatDateTime(base.tour.scheduledStartAt) }, { label: 'Hạn tạo đăng ký và thêm dòng', value: formatDateTime(registrationClosesAt(base.tour).toISOString()) }, { label: 'Tuyến tham quan', value: base.tour.routeName }, { label: 'Điểm dừng trong tuyến', value: base.tour.stops.length }]} />
+        <InfoList columns={1} items={[{ label: 'Thời gian dự kiến', value: formatDateTime(base.tour.scheduledStartAt) }, { label: 'Hạn tạo đăng ký và thêm dòng', value: formatDateTime(registrationClosesAt(base.tour).toISOString()) }, { label: 'Tuyến tham quan', value: base.tour.routeName }, { label: 'Điểm dừng trong tuyến', value: base.tour.stops.length }, ...(tour.capacity != null && tour.remainingSeats != null ? [{ label: 'Chỗ', value: `Còn ${tour.remainingSeats}/${tour.capacity} chỗ` }] : [])]} />
         <p className="rep-hint">Tối đa 10 điểm xem cho mỗi hồ sơ. Sau khi gửi, bạn vẫn sửa được danh sách tới hạn thêm dòng. Dòng đã duyệt muốn đổi email thì gửi yêu cầu đổi email.</p>
       </div>
     </aside><div className="rep-stack rep-registration-form">
-      {error && <Callout tone="danger" title={error.message} role="alert" actions={error.stale && !attempt ? <button type="button" className={repButton('secondary', 'sm')} disabled={reloading} onClick={async () => { setReloading(true); try { await onReload() } catch { setError({ ...error, message: 'Không tải lại được dữ liệu. Bản nháp vẫn được giữ; thử tải lại khi kết nối ổn định.' }); setReloading(false) } }}>Tải lại dữ liệu và bắt đầu lại</button> : undefined}>
-        {error.details?.length ? <ul>{error.details.map((detail, index) => <li key={index}>{detail}</li>)}</ul> : null}
+      {visibleError && <Callout tone="danger" title={visibleError.message} role="alert" actions={visibleError.stale && !attempt ? <button type="button" className={repButton('secondary', 'sm')} disabled={reloading} onClick={async () => { setReloading(true); try { await onReload() } catch { setError({ ...visibleError, message: 'Không tải lại được dữ liệu. Bản nháp vẫn được giữ; thử tải lại khi kết nối ổn định.' }); setReloading(false) } }}>Tải lại dữ liệu và bắt đầu lại</button> : undefined}>
+        {visibleError.details?.length ? <ul>{visibleError.details.map((detail, index) => <li key={index}>{detail}</li>)}</ul> : null}
       </Callout>}
       {attempt && !busy && <Callout title="Lần gửi trước chưa được xác nhận">Thử gửi lại cùng thông tin và phiên bản. Bản nháp được khóa để không đổi nội dung của lần gửi chưa rõ kết quả.</Callout>}
       <form className="rep-stack" onSubmit={event => {
@@ -138,7 +140,7 @@ function RegistrationForm({ tour, registration, onReload }: { tour: Representati
         else if (step === 1) {
           if (!rows.length) setError({ message: 'Xác nhận ít nhất một dòng lời mời trước khi tiếp tục.' })
           else if (diff?.issues.length) setError({ message: 'Kiểm tra thay đổi danh sách trước khi tiếp tục.', details: diff.issues })
-          else if (overSeats) setError({ message: seatsMessage })
+          else if (overSeats) setError({ message: seatsMessage, seats: true })
           else { setError(null); setStep(2) }
         } else if (!confirmed) setError({ message: 'Xác nhận quyền cung cấp thông tin đăng ký trước khi gửi.' })
         else void send()

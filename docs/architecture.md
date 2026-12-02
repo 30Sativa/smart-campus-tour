@@ -1221,6 +1221,16 @@ remains valid until expiry under current API authentication. Its legacy
 `connectionState: Live|Stale` describes recent HTTPS sync, not an open socket.
 `TourUpdated` (no payload, since 2026-11-07) follows any committed command of the Tours feature, robot command reports included. It is a hint to re-read Tours, coalesced to at most one send per second and possibly lost; clients keep polling as the fallback and re-read after reconnecting. A `tourId`/revision payload remains planned.
 
+Since 02/12/2026 the same payload-free hint is also sent on
+`/hubs/representative-tours`, a separate Representative-role JWT hub. It exposes
+no fleet telemetry, roster, Tour identifier or command methods. The Representative
+shell re-reads its owner-scoped Tour list/detail queries on each hint and after
+connecting/reconnecting; both queries poll every 15 seconds as a fallback.
+Registration drafts use the latest capacity/remaining seats for display and
+capacity feedback while retaining their original mutation versions and typed
+contact/roster data. The HTTP API remains authoritative and checks versions and
+seats when saving. The Staff-only authorization of `/hubs/operations` is unchanged.
+
 `BallotUpdated` (since 2026-11-25, ADR-0065 addendum) follows each committed Viewer vote with a payload `{ tourId, ballot, leadingStopId, votesCast, viewers { accepted, joined }, at }`: the ballot as Staff see it (`myVote` always null), the leader by rule 6 and the turnout. It is sent at once, never delayed; votes that arrive while a send is in flight are folded into one send of that Tour's newest ballot. The Staff console patches the cached Tour detail with it (a push for another stop visit makes it re-read the Tour; an older `at` is ignored) and keeps the 3 s poll as the fallback.
 
 `StaffNotificationsUpdated` (no payload, since 2026-11-25) follows any committed command that may append a Staff notification action (`GET /api/staff/notifications`): a POI verification or rejection, an imported pose capture, a Route test run, a map deployment check and a robot inspection release. It is a hint to re-read the Staff bell, coalesced to at most one send per second and possibly lost; the web keeps its 20 s poll and re-reads after reconnecting.
@@ -2455,7 +2465,8 @@ continue.
 `/hubs/operations` accepts Staff-role JWTs at connection time and closes each
 connection when its JWT expires. Account deactivation does not immediately
 revoke an issued JWT. SignalR browser WebSocket requests may send the JWT as
-`access_token` only on that Hub path. `/api/fleet/v1/sync` uses the robot scheme
+`access_token` only on that Hub path or `/hubs/representative-tours`. Both hubs close
+connections when the JWT expires. `/api/fleet/v1/sync` uses the robot scheme
 explicitly and does not accept user JWTs; robot credentials cannot join the
 Operations Hub.
 

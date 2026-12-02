@@ -170,7 +170,13 @@ public sealed class FleetOperationsBroadcastTests
             (sends.Count == 1 ? first : second).TrySetResult();
             return Task.CompletedTask;
         });
-        var broadcaster = new TourChangeBroadcaster(new TestHubContext(proxy), NullLogger<TourChangeBroadcaster>.Instance);
+        var representativeSends = new List<(string Method, int Args)>();
+        var representativeProxy = new TestClientProxy((method, args, _) =>
+        {
+            lock (representativeSends) representativeSends.Add((method, args.Length));
+            return Task.CompletedTask;
+        });
+        var broadcaster = new TourChangeBroadcaster(new TestHubContext(proxy), new TestHubContext(representativeProxy), NullLogger<TourChangeBroadcaster>.Instance);
         using var stopping = new CancellationTokenSource();
         // Five commits before the sender runs are one pending signal.
         for (var i = 0; i < 5; i++) broadcaster.TourChanged();
@@ -183,6 +189,7 @@ public sealed class FleetOperationsBroadcastTests
             await second.Task.WaitAsync(TimeSpan.FromSeconds(3));
             await Task.Delay(TourChangeBroadcaster.MinimumGap + TimeSpan.FromMilliseconds(300));
             lock (sends) Assert.Equal([(TourChangeBroadcaster.EventName, 0), (TourChangeBroadcaster.EventName, 0)], sends);
+            lock (representativeSends) Assert.Equal([(TourChangeBroadcaster.EventName, 0), (TourChangeBroadcaster.EventName, 0)], representativeSends);
         }
         finally
         {
@@ -255,7 +262,7 @@ public sealed class FleetOperationsBroadcastTests
             send(method, args, cancellationToken);
     }
 
-    private sealed class TestHubContext : IHubContext<FleetOperationsHub>
+    private sealed class TestHubContext : IHubContext<FleetOperationsHub>, IHubContext<RepresentativeToursHub>
     {
         public TestHubContext(IClientProxy client)
         {
