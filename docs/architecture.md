@@ -2063,7 +2063,10 @@ no body, `Cache-Control: no-store`) returns the read-only route for the session'
 Tour: `{ stops: [{ order, poiId, name, description, narrationText, audioUrl,
 narrationSeconds, dwellSeconds }], progress }`. Stops are the active route's
 RouteStops in StopOrder with their POI's approved fields; `audioUrl` is null
-unless it is an https URL without credentials or a same-site path. `progress` is
+unless it is an https URL without credentials or a same-site path, or (ADR-0081)
+the stop has approved narration text on a versioned route and the backend's
+server voice is configured: then it is `/api/narration-audio/{narrationRevisionId}`.
+`progress` is
 null unless the Tour is RUNNING, then `{ step, currentPoiId, lastArrivedPoiId,
 needsAssistance, isHeld }` copied from Tours.CurrentStep (null until the first
 dispatch writes it), CurrentRouteStopId/LastArrivedRouteStopId (as POI IDs),
@@ -2071,6 +2074,17 @@ OperationalStatus = NEEDS_ASSISTANCE and IsHeld. Any state with a valid session 
 allowed; no session/invitation/Tour → generic 401. No roster, invitation or
 account data. Implementation: `Features/StudentTour/GetStudentTourViewQuery.cs`,
 `EfStudentTourViewReader`, `Api/Controllers/StudentTourController.cs`.
+
+Anonymous GET /api/narration-audio/{narrationRevisionId} (ADR-0081) returns
+`audio/mpeg` of an APPROVED or SUPERSEDED narration revision's text read by the
+Azure Speech voice `AzureSpeech:Voice` (default `vi-VN-HoaiMyNeural`), with
+`Cache-Control: public, max-age=31536000, immutable` and range support. Unknown,
+draft or discarded revisions, blank text, or no `AzureSpeech:Region`/`Key` → 404
+`NARRATION_AUDIO_NOT_FOUND`; Azure failure → 503 `NARRATION_AUDIO_UNAVAILABLE` and
+the web reads the text with the browser voice. Implementation:
+`Features/StudentTour/GetNarrationAudioQuery.cs`,
+`Infrastructure/Integrations/Speech/AzureNarrationSpeech.cs`,
+`Api/Controllers/NarrationAudioController.cs`.
 
 Live Staff review and owner Representative detail share real invitation support.
 SQL GUID /tour/{tourId} links use code/cookie entry and committed Tour state, then

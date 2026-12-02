@@ -2,8 +2,9 @@
  * Plays the prepared narration of the stop the robot has just reached, in the Student's own browser.
  *
  * The Quest live stream is video only (robot/quest-stream drops audio), so the voice is produced here:
- * the POI's `audioUrl` file when one is set, otherwise the POI's narration text read aloud by the browser's
- * Vietnamese speech voice. Each arrival plays once; "Nghe lại" plays it again.
+ * the POI's `audioUrl` file when one is set (ADR-0081: the server's one HoaiMy voice, the same on every browser),
+ * otherwise, or when that file cannot be played, the narration text read aloud by the browser's Vietnamese speech
+ * voice. Each arrival plays once; "Nghe lại" plays it again.
  *
  * Browsers refuse sound before the visitor has clicked the page. In that case `blocked` turns true and the
  * pending narration starts as soon as `enable()` is called from a click.
@@ -92,6 +93,7 @@ function hasUserActivation(): boolean {
 }
 
 type RunCallbacks = { done: () => void; refused: () => void; line?: (text: string) => void }
+type FileCallbacks = RunCallbacks & { failed: () => void }
 
 /**
  * The subtitle line of a narration file at `currentTime`: the file has no timing of its own, so each sentence chunk
@@ -109,18 +111,18 @@ export function captionAt(chunks: readonly string[], currentTime: number, durati
   return chunks[chunks.length - 1]
 }
 
-/** Plays a prepared narration file; `text` gives the subtitle lines. */
-function playFile(el: HTMLAudioElement, url: string, text: string, { done, refused, line }: RunCallbacks): void {
+/** Plays a prepared narration file; `text` gives the subtitle lines. `failed`: the file could not be loaded or played. */
+function playFile(el: HTMLAudioElement, url: string, text: string, { done, refused, failed, line }: FileCallbacks): void {
   const chunks = splitForSpeech(text)
   el.src = url
   el.currentTime = 0
   el.onended = done
-  el.onerror = done
+  el.onerror = failed
   el.onpause = done
   el.ontimeupdate = () => { const caption = captionAt(chunks, el.currentTime, el.duration); if (caption) line?.(caption) }
   el.play().catch((error: unknown) => {
     if (error instanceof DOMException && error.name === 'NotAllowedError') refused()
-    else done()
+    else failed()
   })
 }
 
@@ -193,7 +195,15 @@ export function useNarrationVoice(narration: NarrationSource | undefined, muted:
 
     if (source.audioUrl) {
       if (!audio.current) audio.current = new Audio()
-      playFile(audio.current, source.audioUrl, source.text, callbacks)
+      // The file did not load (server voice down, network): read the text with the browser voice instead, once.
+      let fellBack = false
+      const failed = () => {
+        if (run.current !== id || fellBack) return
+        fellBack = true
+        const api = speechApi()
+        if (!api || !speakText(api, source.text, voice.current, callbacks)) callbacks.done()
+      }
+      playFile(audio.current, source.audioUrl, source.text, { ...callbacks, failed })
     } else {
       const api = speechApi()
       if (!api) return
