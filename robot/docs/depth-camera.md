@@ -68,8 +68,8 @@ Astra Pro depth (cao ~0.27 m) ─ /robot_01/camera/depth/points ► depth_obstac
 - Mỗi cảm biến có `ObstacleLayer` riêng, gộp bằng MAX. Vì vậy tia LiDAR không xoá được vết do
   depth đánh dấu. Plugin đều là plugin Nav2 có sẵn. File params **không đổi**.
 - Chế độ camera thêm node `depth_lidar_filter` giữa driver và hai lớp depth (mục 6.6): lớp depth đánh dấu
-  từ `camera/depth/points_unexplained`, xoá theo `camera/depth/scan_low`; global costmap còn nhận
-  `camera/depth/points_unexplained_wide`.
+  từ `camera/depth/points_unexplained`, xoá theo `camera/depth/scan_low` và `camera/depth/points_release`
+  (mục 6.10); global costmap còn nhận `camera/depth/points_unexplained_wide`.
 - **Chỉ khi bật camera**, `navigation.launch.py` đưa cho Nav2 một bản sao của file params
   (`RewrittenYaml`) với đúng một giá trị khác:
   `FollowPath.max_allowed_time_to_collision_up_to_carrot` 1.0 → **4.0** (mục 6).
@@ -583,6 +583,41 @@ T = 8 s (cả carrot ở 0.1 m/s) không thêm gì. Kết quả nhiều seed: m�
 **Chế độ suy giảm.** Trước bản này, camera mù khi robot đang chạy chỉ sinh cảnh báo. Robot giữ nguyên tốc
 độ trong khi vật thấp LiDAR không thấy không được thấy nữa. Nay bộ lọc giới hạn 50 % tốc độ trong lúc đó
 (mục 8). Sim `cam_blind_late` / `cam_stall_late`: kết quả ở mục 6.9.
+
+### 6.10 Vết giày, tem trễ của Astra và lỗi crash planner (1–2/12)
+
+**Vết giày (robot 1/12).** Người đứng sát robot để lại vết giày gần hơn 0.6 m, chỗ camera không còn thấy để xoá.
+Robot đứng yên nhiều phút sau khi người đã đi.
+- `depth_lidar_filter` nhớ vết nào lúc đánh dấu nằm trong 0.45 m quanh một điểm LiDAR (`attach_radius`), tức là vết
+  đi cùng một thứ LiDAR thấy (chân người).
+- Khi LiDAR không còn thấy gì gần vết đó 1 s (`attach_release`), bộ lọc xoá vết theo tia từ camera.
+  Hai lớp depth xoá theo tia này từ 0 m, trong `release_hold` 1 s. Lớp rộng của planner có quạt tia rộng hơn.
+- Vật thấp cạnh tường, cột, chân bàn vẫn giữ vết, vì LiDAR luôn thấy thứ bên cạnh nó.
+- Replay bag 1/12 14:58–15:00 qua costmap Nav2 thật và bộ lọc thật:
+  - không xoá: cuối replay còn 6 ô, 2 ô trong làn;
+  - có xoá: còn 0 ô.
+
+**Tem trễ.** Astra đóng tem cloud khoảng 125 ms sau lúc chụp: độ khớp với LiDAR lên từ 37 % thành 70 % khi lùi tem 125 ms.
+Bộ lọc dùng `cloud_delay` 0.125 s. Tác dụng lên lỗi thật chưa đo được:
+- chỉ số là ô depth-only còn lại trong dải 0–0.65 m trước camera sau mỗi lần xoay tại chỗ;
+- replay cùng bag 1/12, trước và sau: giống nhau;
+- trên robot, chỉ 1 trong 15 lần xoay để lại ô như vậy.
+
+**Crash planner (2/12).** `planner_server` chết SIGSEGV giữa goal: trong sim lúc 11:47, trên robot lúc 17:04. Nav2 tắt,
+mọi goal sau đó bị từ chối. Core dump của lần trong sim:
+- heap hỏng, phát hiện trong `laser_geometry::projectLaser_`;
+- hàm này được gọi từ callback `low_scan` của lớp depth;
+- callback chạy trong luồng của TF listener (`MessageFilter::transformReadyCallback`).
+
+Nguyên nhân: `ObstacleLayer` của Humble chiếu mọi nguồn LaserScan bằng một `LaserProjection` dùng chung, không khoá.
+Bộ cache cos/sin của nó được cấp phát lại mỗi khi hình học scan đổi. Từ khi tia xoá được gửi dạng scan (360°, 720 tia)
+cạnh `low_scan` (56°) trong cùng một lớp, mỗi lần xen kẽ đều cấp phát lại. Luồng TF và executor lại chạy hai scan
+cùng lúc.
+
+Cách sửa: tia xoá gửi dạng PointCloud2, là các điểm cuối tia (`camera/depth/points_release`, `..._wide`). Đó đúng là
+những điểm Nav2 chiếu scan ra, nên cách xoá như cũ nhưng không qua projector. Mỗi lớp chỉ còn một LaserScan;
+`test_camera_nav2_params.py` kiểm điều này. Lần chết trên robot không có core (đĩa đầy), nên nguyên nhân ở đó là suy
+ra: cùng cấu hình, cùng luồng.
 
 ## 7. Nghiệm thu trên robot (kế hoạch thống nhất, 28/11)
 

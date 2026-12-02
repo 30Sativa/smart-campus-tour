@@ -12,8 +12,8 @@ Mỗi bước dùng lại bag và log của bước trước. Phần đã kiểm
 | Code | nhánh `integration/claude/demo-candidate` (commit ghi trong báo cáo nghiệm thu) |
 | Runtime | overlay **và** launcher `robot` stage từ **cùng một commit** (`runtime-deploy.md`). Launcher hiện tại (tools-4a0c8e50) không có `--sonar` |
 | Profile thử | `SCT_OVERLAY`=runtime mới, `NAV2_PARAMS=nav2_params_v4.yaml`, `ENABLE_CAMERA=true`, `SONAR_MODE` để trống (= `off`), `CAMERA_YAW` để trống (= 0.144) |
-| Nav2 | V4 (`nav2-baseline-v4.md`): V3 (chốt huỷ goal mồ côi, `server_timeout` 200 ms) cộng chờ đường 5 s, tăng tốc 0.35, giảm tốc góc −0.8, tolerance planner 0.5. Robot tới nay chạy V2 |
-| Chuỗi lệnh | mode_manager và stm32_bridge gửi 50 Hz (trước 20 Hz), cùng runtime; smoother 20 Hz |
+| Nav2 | V4 (`nav2-baseline-v4.md`): V3 (chốt huỷ goal mồ côi, `server_timeout` 200 ms) cộng tăng tốc 0.35, giảm tốc góc −0.8, tolerance planner 0.5, tới POI trong 0.25 m và không xoay về hướng POI |
+| Chuỗi lệnh | mode_manager và stm32_bridge gửi mỗi lệnh ngay khi nhận; timer 20 Hz chỉ làm keepalive, timeout, cổng an toàn; smoother 20 Hz |
 | Sonar | cùng runtime: `robot nav --sonar off\|shadow\|enforce`. Mặc định `off`. `enforce` cần đồng ý riêng |
 | Firmware | bản khớp bản đồ chân của board (bước H2); chỉ nạp khi cần, cần đồng ý |
 
@@ -61,12 +61,14 @@ Firmware chỉ nạp nếu H2 cho thấy cần, và cần đồng ý.
 - AMCL không nhảy quá 0.3 m khi xoay tại chỗ (đã gặp 26/11).
 - Không có lần xoay tại chỗ > 180° giữa đường (30/11: −301° do hai tuyến thay nhau).
 - **Chuỗi lệnh** (`~/amr_logs/analysis_20261130/motion.py` trên bag):
-  - `/cmd_vel` 50 Hz;
-  - không có bước v > 30 mm/s ngoài lúc dừng hẳn ở đích (30/11: 50 mm/s);
+  - `/cmd_vel` khoảng 20 Hz, mỗi bước của smoother ra đúng một lần;
+  - không có bước v > 25 mm/s ngoài lúc dừng hẳn ở đích (30/11: 50 mm/s);
   - gia tốc bánh lớn nhất ≤ 0.6 m/s² (30/11: 0.77);
   - jerk bánh p95 thấp hơn 30/11 (7.6 m/s³).
 - **Phanh:** từ log "collision ahead" đầu tiên tới khi encoder đứng yên ≤ 0.10 m. Sim: 0.07 m, đã tính trễ.
-- **CPU:** mode_manager và stm32_bridge, mỗi node không thêm quá 5 % một nhân so với 30/11 (`proc.csv`). Máy này đo được khoảng +3 % cho mode_manager.
+- **CPU** (`proc.csv`): stm32_bridge ≤ 26 % một nhân, mode_manager ≤ 10 % (30/11 ở 20 Hz: 24 % và 8 %; 2/12 ở 50 Hz:
+  40 % và 16 %). CPU bận trung vị ≤ 75 %.
+- Log bridge không có "No /cmd_vel" giữa lúc chạy goal (2/12 ở 50 Hz: 70 lần trong 13 phút).
 
 Bag của bước này cũng là dữ liệu sonar đầu tiên để phân tích offline.
 
@@ -126,6 +128,11 @@ Như phiên `runs/20261126_141743_B_fleet_tour`.
 - Mỗi lượt tối đa 1 lần dừng ngắn do depth. Không có `camera blind` khi camera vẫn bình thường.
 - CPU tổng không cao hơn 26/11 (59 %, p95 73 %) quá 5 điểm. Load ≤ 8.
 - Tuổi scan p95 ≤ 100 ms.
+- **Tới POI:** không goal nào ABORTED trong 0.5 m cuối; robot dừng theo hướng nó tới, không xoay tại chỗ ở POI; đầu
+  quay hướng camera vào POI. 2/12 trước bản sửa: 3/12 goal ABORTED ngay tại POI (sim `poi_side`: cũ ABORTED 2/2, mới
+  SUCCEEDED 2/2).
+- `planner_server` và `controller_server` không chết (2/12 17:04: planner chết SIGSEGV, đã sửa ở `depth-camera.md`
+  mục 6.10). Nếu có crash: `/var/crash` có báo cáo kèm core dump (apport).
 
 ## S. Sonar (không tốn giờ chạy xe cho tới S2)
 

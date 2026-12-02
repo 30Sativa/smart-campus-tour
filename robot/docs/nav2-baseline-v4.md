@@ -1,4 +1,4 @@
-# Nav2 Baseline V4: chờ đường rồi tự đi tiếp, khởi động và dừng êm hơn (2026-12-01)
+# Nav2 Baseline V4: khởi động và dừng êm hơn, tới POI không xoay về hướng (2026-12-01, sửa 2/12)
 
 **Mức:** development baseline, opt-in qua profile `NAV2_PARAMS=nav2_params_v4.yaml`.
 - Mặc định của launcher vẫn là V2.
@@ -10,11 +10,13 @@
 | Thành phần | V3 | **V4** |
 |---|---|---|
 | File | `robot_control/config/nav2_params_v3.yaml` | `robot_control/config/nav2_params_v4.yaml` |
-| `controller_server.failure_tolerance` | 0.3 s | **5.0 s** |
+| `controller_server.failure_tolerance` | 0.3 s | 0.3 s (giữ; 2 s và 5 s đã thử, không chọn: mục 3) |
 | `velocity_smoother.max_accel` (thẳng) | 0.50 m/s² | **0.35 m/s²** |
 | `velocity_smoother.max_decel` (góc) | −1.20 rad/s² | **−0.80 rad/s²** |
 | `velocity_smoother.max_decel` (thẳng) | −0.50 m/s² | −0.50 m/s² (giữ: quãng phanh không dài thêm) |
 | `planner_server.GridBased.tolerance` | 0.25 m | **0.50 m** |
+| `goal_checker.xy_goal_tolerance` | 0.15 m | **0.25 m** (từ 2/12) |
+| `goal_checker.yaw_goal_tolerance` | 0.30 rad | **3.15 rad** = không xoay về hướng POI (từ 2/12) |
 | Cây BT | `navigate_*_v3.xml` | giống V3 |
 | Mọi tham số khác | — | **giống hệt V3** (test kiểm từng khoá) |
 
@@ -22,10 +24,11 @@
 
 | Thành phần | Trước | **Nay** |
 |---|---|---|
-| `mode_manager` `output_rate_hz` (`robot_control/config/mode_manager.yaml`) | 20 Hz | **50 Hz** |
-| `stm32_bridge` `send_rate_hz` (mặc định trong `stm32_bridge.launch.py`) | 20 Hz | **50 Hz** |
+| `mode_manager` | timer 20 Hz lấy mẫu lại lệnh | **gửi ngay khi nhận lệnh**; timer 20 Hz chỉ lặp lại lệnh, timeout, cổng an toàn |
+| `stm32_bridge` | timer 20 Hz gửi CMD | **gửi CMD ngay khi nhận `/cmd_vel`** (kiểm cổng link lúc đó); timer 20 Hz đọc FB, giám sát link, gửi lại lệnh làm keepalive |
 
-`velocity_smoother` vẫn 20 Hz. Test kiểm hai timer phía sau chạy ít nhất gấp đôi nó.
+`velocity_smoother` vẫn 20 Hz. Từ 1/12 tới 2/12 hai timer chạy 50 Hz; cách đó tốn CPU trên xe nên đã thay (mục 3).
+Test kiểm cả hai node gửi khi nhận và timer về 20 Hz.
 
 ## 2. Lỗi gốc (đo trên robot 30/11/2026)
 
@@ -57,20 +60,27 @@ RPP 10 Hz → velocity_smoother 20 Hz → mode_manager 20 Hz → stm32_bridge 20
 
 ## 3. Vì sao chọn cách này
 
-- **`failure_tolerance` 5 s:**
-  - Trong lúc chờ, controller vẫn tính và gửi lệnh 0.
-  - BT vẫn replan 1 Hz. Hễ đường trống, hoặc planner tìm được đường vòng, robot đi tiếp ngay mà không qua recovery.
-  - Chỉ khi bị chặn liên tục 5 s mới vào recovery.
-  - Bị chặn mãi thì mới ABORTED. Thời gian tuỳ trường hợp:
-    - planner vẫn thấy đường nhưng RPP bị chặn: 106 s (V3: 36 s);
-    - POI bị người chiếm: 150 s (V3: 77 s);
-    - vật chắn kín đường nên planner hết đường: vẫn khoảng 33 s như V3, vì planner hỏng không qua `failure_tolerance`.
-  - Robot không tự bỏ POI, và lý do vẫn là ABORTED.
-  - Thời gian này = 7 lượt × (2 × 5 s + recovery). Muốn ngắn hơn thì giảm `number_of_retries` của cây BT. Đó là thay đổi riêng, cần quyết định nghiệp vụ.
-- **Timer 50 Hz:**
-  - Mỗi bước 20 Hz của smoother được gửi đi trong ≤ 20 ms. Không còn bỏ bước rồi nhảy đôi.
-  - Trễ trung bình giảm khoảng 30 ms, nên phản ứng dừng và E-stop nhanh hơn, không chậm đi.
-  - Không đổi code, firmware hay giao thức: firmware nhận CMD bất kỳ lúc nào, watchdog 300 ms, FB vẫn 50 Hz.
+- **`failure_tolerance` giữ 0.3 s:** 2 s và 5 s đã thử trong sim (1/12, `person_follow`).
+  - Controller cứ đi tiếp theo các lần replan 1 Hz.
+  - Nó lách qua người đi chậm, cách tường 4–5 cm, thay vì chờ.
+- **Chuyển lệnh khi nhận (2/12, thay timer 50 Hz):**
+  - Timer cùng tần số lấy mẫu lại lệnh thì trôi so với smoother, bỏ một bước rồi gửi bước gấp đôi (mục 2).
+  - Timer 50 Hz (1/12) hết nhảy đôi và trễ ít hơn khoảng 30 ms. Nhưng trên xe nó tốn thêm khoảng 23 % một nhân:
+    - stm32_bridge 24 → 38 %, mode_manager 8 → 16 % (`proc.csv` 30/11 và 2/12);
+    - CPU bận 88 %, bridge 70 lần quá 0.5 s không có `/cmd_vel` trong 13 phút (dừng bánh);
+    - một goal bị huỷ vì "STM32 link lost".
+  - Nay mỗi node gửi lệnh ngay khi nhận. Mỗi bước smoother tới bánh đúng một lần, sớm hơn khoảng 20 ms, với CPU như cũ.
+  - Timer 20 Hz chỉ còn lặp lại lệnh làm keepalive khi chưa có lệnh mới, đưa lệnh về 0 khi hết hạn, và giữ các cổng
+    an toàn (E-stop, motion gate, link). Bridge kiểm cổng link ngay lúc gửi: mất FB thì không lọt một CMD nào.
+  - Không đổi firmware hay giao thức: firmware nhận CMD bất kỳ lúc nào, watchdog 300 ms, FB vẫn 50 Hz.
+- **Không xoay về hướng POI (2/12):**
+  - Trên xe, goal hỏng ngay tại POI, robot còn cách đích 0.06–0.20 m: 3/12 goal ABORTED chiều 2/12.
+  - Trong dung sai xy, RPP xoay tại chỗ về hướng đích. Ở camera mode nó kiểm cú xoay đó cho 0.45 rad/s × 6 s = 155°.
+  - Thân 0.80 × 0.56 m quét vòng tròn bán kính 0.49 m. Khung kính cách tâm 0.47 m (17:24, 53 lần "collision ahead"),
+    hoặc người đứng cạnh POI, làm nó từ chối cho tới khi goal ABORTED.
+  - Đầu quay đã hướng camera vào POI từ mọi hướng xe (`fleet_bridge` poi_head, pan ±170° có bù yaw). Vì vậy V4 bỏ
+    hướng (yaw 3.15 rad) và nhận đích trong 0.25 m (A3 kẹt khi còn 0.2 m).
+  - Cái giá: xe dừng theo hướng nó tới; POI tính là tới khi cách ≤ 0.25 m (trước 0.15 m).
 - **Smoother giữ 20 Hz:** smoother 50 Hz cùng timer 50 Hz lại trôi như cũ. Sim có bước nhảy 4 lần bước 7 mm/s.
 - **Tăng tốc 0.35:** bước lệnh còn 17.5 mm/s mỗi 50 ms. Giảm tốc thẳng giữ −0.5, nên quãng phanh không dài thêm.
 - **Giảm tốc góc −0.8:** dừng quay êm hơn. Từ 0.45 rad/s robot quay thêm khoảng 2.4° (góc xe quét thêm khoảng 2 cm).
@@ -91,7 +101,8 @@ RPP 10 Hz → velocity_smoother 20 Hz → mode_manager 20 Hz → stm32_bridge 20
 
 | Kiểm thử | Kết quả |
 |---|---|
-| `robot_control/test/test_nav2_baseline_v4_contract.py` | Hash V4; V4 khác V3 đúng 4 khoá; giảm tốc thẳng giữ −0.5; hai cây BT là của V3; mode_manager và bridge ≥ 2 × tần số smoother |
+| `robot_control/test/test_nav2_baseline_v4_contract.py` | Hash V4; V4 khác V3 đúng 5 khoá; giảm tốc thẳng giữ −0.5; hai cây BT là của V3; goal checker không xét hướng mà vẫn chốt xy; mode_manager và bridge gửi khi nhận, timer 20 Hz |
+| `test_mode_manager.py`, `test_bridge_link_safety.py` | Lệnh đi ra ngay khi tới và timer không gửi lại ngay; E-stop, cổng, timeout, mất link vẫn thắng |
 | Sim vòng 3 (`~/amr_logs/nav2_bench/motion3`, `cmp_all.txt`) | Bảng dưới |
 
 **Sim vòng 3:**
@@ -133,4 +144,5 @@ Nằm trong `acceptance-demo.md` (bước L và M). Đo bằng encoder và IMU s
 
 **Rollback:**
 - Nav2: đặt lại `NAV2_PARAMS=nav2_params_v3.yaml`.
-- Timer 50 Hz: nằm trong `mode_manager.yaml` và launch của bridge. Timer tạo lúc khởi động nên không đổi được lúc chạy; muốn trả về 20 Hz phải chạy lại runtime trước đó.
+- Chuyển lệnh khi nhận nằm trong code của mode_manager và stm32_bridge. Muốn quay lại thì chạy lại runtime trước đó
+  (`cdea22cb21`: timer 50 Hz, V4 có xoay về hướng POI).
