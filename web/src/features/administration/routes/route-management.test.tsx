@@ -39,6 +39,8 @@ let requests: Array<{ url: URL; init?: RequestInit }> = []
 let submissionFailure: 409 | 500 | null = null
 let mapEligible = true
 let extraProposals: unknown[] = []
+// POIs only a map-filtered request returns, as when the unfiltered list stops at its 100 most recently updated POIs.
+let mapOnlyProposals: unknown[] = []
 let submissionFailureBody: unknown = null
 let currentRoute = structuredClone(route)
 let scheduledTours: unknown[] = []
@@ -68,6 +70,7 @@ describe('Staff versioned Route workflow', () => {
     submissionFailure = null
     mapEligible = true
     extraProposals = []
+    mapOnlyProposals = []
     submissionFailureBody = null
     currentRoute = structuredClone(route)
     clearanceMeters = undefined
@@ -80,7 +83,11 @@ describe('Staff versioned Route workflow', () => {
       const url = new URL(String(input), 'http://localhost'); requests.push({ url, init })
       if (url.pathname === '/api/maps/versions') return response([{ map: { ...map, id: 'map-empty', mapKey: 'map-without-poi', versionNumber: 3 }, latestDeployment: null, canUseForPoiPreparation: true }, { map, latestDeployment: null, canUseForPoiPreparation: mapEligible, runningRobot: mapRobot, poiClearanceMeters: clearanceMeters, routeMinStops: 2, routeMinStopSeparationMeters: 1, currentlyDeployedOn: [] }])
       if (url.pathname === '/api/maps/versions/map-v1/package') return new Response(occupiedPackage())
-      if (url.pathname === '/api/staff/poi-proposals') return response([...proposals, ...extraProposals])
+      if (url.pathname === '/api/staff/poi-proposals') {
+        const mapId = url.searchParams.get('mapVersionId')
+        const listed = [...proposals, ...extraProposals]
+        return response(mapId ? ([...listed, ...mapOnlyProposals] as Array<{ revision: { mapVersionId: string } }>).filter(item => item.revision.mapVersionId === mapId) : listed)
+      }
       if (url.pathname === '/api/routes' && init?.method !== 'POST') return response([currentRoute])
       if (url.pathname === '/api/staff/routes' && init?.method === 'POST') return createFailure ?? response(route)
       if (url.pathname === '/api/routes/route-1/revisions') return response(currentRoute)
@@ -129,6 +136,17 @@ describe('Staff versioned Route workflow', () => {
     fireEvent.click(screen.getByRole('button', { name: /Bước 4/ }))
     expect(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' })).toBeDisabled()
     expect(requests.filter(request => request.init?.method === 'POST')).toHaveLength(0)
+  })
+
+  it('checks the newest map by its own POIs, not only the capped list of recently updated POIs', async () => {
+    mapOnlyProposals = [{ ...proposals[0], id: 'p-new-map', revision: { ...proposals[0].revision,
+      id: 'poi-new-map', mapVersionId: 'map-empty', name: 'New map entrance' } }]
+    renderAt('/staff/manage/routes/route-1')
+    fireEvent.click(await screen.findByRole('link', { name: 'Cập nhật map mới nhất' }))
+    expect(await screen.findByLabelText('Bản đồ')).toHaveValue('map-empty')
+    expect(requests.some(request => request.url.pathname === '/api/staff/poi-proposals' && request.url.searchParams.get('mapVersionId') === 'map-empty')).toBe(true)
+    next()
+    expect(screen.getByRole('checkbox', { name: /New map entrance/ })).not.toBeChecked()
   })
 
   it('explains why the latest map cannot be used instead of silently choosing an older map', async () => {
