@@ -57,28 +57,31 @@
  *         tuc ~0.08 Nm o motor: con du nhieu. Luc ep vat can khi HOME lai lon
  *         (~6 Nm o 1.5 A). Thuc te voi Quest 3 dong TILT can ~1 A (Vref
  *         0.45-0.5 V, 01/12/2026): thap hon thi truot buoc khi ngua len.
- * Vi buoc rieng tung truc (01/12/2026), phai khop chan M0-M2 cua TUNG DRV8825:
- *   PAN  1/4 : M0 THAP, M1 CAO,  M2 THAP (HEAD_PAN_MICROSTEP)
- *   TILT 1/16: M0 THAP, M1 THAP, M2 CAO  (HEAD_TILT_MICROSTEP; truoc 1/4)
- * Vi buoc nho thi dong cuon day gan sin hon nen TILT chay mem hon. Doi cong tac
+ * Vi buoc rieng tung truc, phai khop chan M0-M2 cua TUNG DRV8825. Ca hai 1/16:
+ *   PAN  1/16: M0 THAP, M1 THAP, M2 CAO (HEAD_PAN_MICROSTEP; 02/12/2026, truoc 1/4)
+ *   TILT 1/16: M0 THAP, M1 THAP, M2 CAO (HEAD_TILT_MICROSTEP; 01/12/2026)
+ * Vi buoc nho thi dong cuon day gan sin hon nen chay mem hon, nhat la khi
+ * quay cham: PAN 1/4 o 5-10 do/s chi 44-89 xung/s, moi xung nhay 0.11 do nen
+ * thay khung. PAN 1/16 = 35.6 xung/do: 60 do/s = 2133 xung/s, duoi tran
+ * HEAD_MAX_STEP_HZ, nen PAN khong mat toc do nao. Doi cong tac
  * M0-M2 thi doi macro cua truc do cho khop (1 = buoc du, 2, 4, 8, 16, 32), neu
  * khong goc truc do sai dung ty le. TILT 1/16 = 142 xung/do, nen tran
  * HEAD_MAX_STEP_HZ 4000 gioi han TILT ~28 do/s (JOG 30 va lenh goc 60 deu bi
  * ha ve muc nay; HOME 20 do/s khong doi).
- * Vi buoc nho nhat tai truc ra: PAN 0.1125 do, TILT 0.007 do. */
+ * Vi buoc nho nhat tai truc ra: PAN 0.028 do, TILT 0.007 do. */
 #ifndef HEAD_MOTOR_STEPS_PER_REV
 #define HEAD_MOTOR_STEPS_PER_REV 200.0f   /* motor 1.8 do/buoc */
 #endif
 
-/* HEAD_MICROSTEP: mac dinh chung (giu de build/test cu dat ca hai truc mot luc). */
+/* HEAD_MICROSTEP: mac dinh chung cua hai truc (build/test dat ca hai mot luc). */
 #ifndef HEAD_MICROSTEP
-#define HEAD_MICROSTEP 4.0f
+#define HEAD_MICROSTEP 16.0f
 #endif
 #ifndef HEAD_PAN_MICROSTEP
-#define HEAD_PAN_MICROSTEP HEAD_MICROSTEP  /* DRV8825 M0=0 M1=1 M2=0 -> 1/4 (14/11/2026) */
+#define HEAD_PAN_MICROSTEP HEAD_MICROSTEP  /* DRV8825 M0=0 M1=0 M2=1 -> 1/16 (02/12/2026, truoc 1/4) */
 #endif
 #ifndef HEAD_TILT_MICROSTEP
-#define HEAD_TILT_MICROSTEP 16.0f          /* DRV8825 M0=0 M1=0 M2=1 -> 1/16 (01/12/2026) */
+#define HEAD_TILT_MICROSTEP HEAD_MICROSTEP /* DRV8825 M0=0 M1=0 M2=1 -> 1/16 (01/12/2026) */
 #endif
 
 #ifndef HEAD_PAN_GEAR_RATIO
