@@ -23,7 +23,7 @@ Trạng thái: **code và test offline xong, chưa chạy với ROS thật và r
 
 Quy ước góc: PAN dương = quay trái, 0° = phía trước, giới hạn ±170° (vật cản
 phía sau, cạnh ở 174°). TILT dương = ngửa lên, giới hạn ±18° (vật cản cúi
-20°). Góc làm tròn tới vi bước: PAN 0,1125°, TILT 0,007° (DRV8825 PAN vi bước 1/4, TILT 1/16 từ 01/12/2026; PAN hộp số 4:1, TILT hộp số 16:1). TILT chạy tối đa khoảng 28°/s.
+20°). Góc làm tròn tới vi bước: PAN 0,028°, TILT 0,007° (DRV8825 vi bước 1/16: TILT từ 01/12, PAN từ 02/12/2026; PAN hộp số 4:1, TILT hộp số 16:1). TILT chạy tối đa khoảng 28°/s.
 
 ## Xoay tự động ở POI (`head/sweep`)
 

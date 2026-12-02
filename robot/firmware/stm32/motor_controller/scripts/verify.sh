@@ -64,21 +64,21 @@ gcc -std=gnu11 -Wall -Wextra -Werror -O0 \
     -I "$root/tests/stubs" -I "$root/Core/Inc" \
     "$root/tests/test_head_core.c" "$root/Core/Src/head/head_core.c" \
     -lm -o "$out/test_head_core_fast"
-# Ban ca hai truc vi buoc 1/16 (PAN cung gat M2 tren DRV8825).
+# Ban ca hai truc vi buoc 1/4 nhu truoc 01/12/2026.
 gcc -std=gnu11 -Wall -Wextra -Werror -O0 \
-    -DHEAD_MICROSTEP=16.0f \
+    -DHEAD_MICROSTEP=4.0f \
     -I "$root/tests/stubs" -I "$root/Core/Inc" \
     "$root/tests/test_head_core.c" "$root/Core/Src/head/head_core.c" \
-    -lm -o "$out/test_head_core_micro16"
-# Ban TILT van 1/4 nhu truoc 01/12/2026 (cong tac TILT chua gat sang 1/16).
+    -lm -o "$out/test_head_core_micro4"
+# Ban PAN van 1/4 (01-02/12/2026: cong tac PAN chua gat sang 1/16).
 gcc -std=gnu11 -Wall -Wextra -Werror -O0 \
-    -DHEAD_TILT_MICROSTEP=4.0f \
+    -DHEAD_PAN_MICROSTEP=4.0f \
     -I "$root/tests/stubs" -I "$root/Core/Inc" \
     "$root/tests/test_head_core.c" "$root/Core/Src/head/head_core.c" \
-    -lm -o "$out/test_head_core_tilt4"
+    -lm -o "$out/test_head_core_pan4"
 
 echo "== run =="
-for t in test_bno08x_parse test_bno08x_rearm test_usb_rx_queue test_motor_core test_usb_protocol test_motor_alarm_core test_motor_alarm_core_active_high test_motor_encoder_core test_head_core test_head_core_fast test_head_core_micro16 test_head_core_tilt4; do
+for t in test_bno08x_parse test_bno08x_rearm test_usb_rx_queue test_motor_core test_usb_protocol test_motor_alarm_core test_motor_alarm_core_active_high test_motor_encoder_core test_head_core test_head_core_fast test_head_core_micro4 test_head_core_pan4; do
     echo "-- $t"
     "$out/$t"
 done
