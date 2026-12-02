@@ -305,6 +305,20 @@ describe('live console layout', () => {
     expect(screen.queryByRole('region', { name: 'Camera' })).not.toBeInTheDocument()
     expect(sent.filter(item => item.path.endsWith('/camera-lease'))).toHaveLength(0)
   })
+
+  it('puts the camera recorder under the camera for the Operator only (ADR-0080)', async () => {
+    const view = renderAt('/staff/live/tour-1')
+    const camera = await screen.findByRole('region', { name: 'Camera' })
+    expect(within(camera).getByRole('group', { name: 'Ghi hình camera' })).toBeInTheDocument()
+    // No picture in the test, so nothing to record yet.
+    expect(within(camera).getByRole('button', { name: 'Bắt đầu ghi' })).toBeDisabled()
+    view.unmount()
+
+    useAuthStore.getState().setAuth('test-token', { userId: 'staff-2', username: 'minh', role: 'Staff' })
+    renderAt('/staff/live/tour-1')
+    const other = await screen.findByRole('region', { name: 'Camera' })
+    expect(within(other).queryByRole('group', { name: 'Ghi hình camera' })).not.toBeInTheDocument()
+  })
 })
 
 describe('live console without a running Tour', () => {
