@@ -9,7 +9,7 @@ public sealed record RouteRevisionDraftInput(
     decimal StartX, decimal StartY, decimal StartYaw, string EndMode,
     decimal? EndX, decimal? EndY, decimal? EndYaw,
     IReadOnlyList<RouteRevisionStopInput> Stops,
-    // ADR-0065 "Cho Viewer chọn điểm tiếp theo": 3-4 POIs, the first fixed, dwell >= 30 s, the end back at the start.
+    // ADR-0065 "Cho Viewer chọn điểm tiếp theo": the route's POIs, the first fixed, dwell >= 30 s, return to start.
     bool ViewerChoosesNextStop = false);
 public sealed record RouteRevisionRequest(Guid RequestId, int ExpectedCurrentRevision);
 public sealed record RouteRunRequest(

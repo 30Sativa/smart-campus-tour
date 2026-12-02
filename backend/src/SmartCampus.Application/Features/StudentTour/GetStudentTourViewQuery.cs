@@ -22,7 +22,10 @@ public sealed record StudentTourStop(int Order, Guid PoiId, string Name, string?
 public sealed record StudentTourProgress(string? Step, Guid? CurrentPoiId, Guid? LastArrivedPoiId, bool NeedsAssistance,
     bool IsHeld, string VideoMode = TourVideoModes.Live, DateTimeOffset? VideoModeSince = null);
 
-/// <summary><see cref="Ballot"/> is null when the route does not vote or no POI is current (ADR-0065).</summary>
+/// <summary>
+/// <see cref="Ballot"/> is null when the route does not vote or no POI is current (ADR-0065). An open ballot is
+/// <c>Paused</c> while the Tour plays the fallback video (ADR-0075).
+/// </summary>
 public sealed record StudentTourView(IReadOnlyList<StudentTourStop> Stops, StudentTourProgress? Progress, TourBallotView? Ballot = null);
 
 /// <summary>Route and progress for the invited Student page (docs/architecture.md §3.2.3). Read-only.</summary>
@@ -61,7 +64,9 @@ public sealed class GetStudentTourViewQueryHandler(IStudentAccessRepository acce
                 LockReason = locks.GetValueOrDefault(revisionStop.Id) }
             : stop).ToList();
         var row = await votes.FindVoterRowAsync(query.TourId, tokenHash, now, ct);
-        return new StudentTourView(stops, progress, TourVoting.Ballot(state, now, row));
+        var ballot = TourVoting.Ballot(state, now, row);
+        if (ballot is { Open: true } && progress?.VideoMode == TourVideoModes.Fallback) ballot = ballot with { Paused = true };
+        return new StudentTourView(stops, progress, ballot);
     }
 
     /// <summary>

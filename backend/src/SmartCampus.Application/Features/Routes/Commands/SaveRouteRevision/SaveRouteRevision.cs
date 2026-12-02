@@ -197,7 +197,7 @@ public sealed class SaveRouteRevisionHandler(IRouteRevisionRepository repo, IMap
             inheritedRun.ParticipatingStaffUserId, inheritedRun.ResultCode, inheritedRun.AllStopsReached,
             inheritedRun.SafelyStopped, inheritedRun.LocalizationPassed, inheritedRun.MeasuredDurationSeconds,
             inheritedRun.FailureReason, inheritedRun.EvidenceNote, inheritedRun.CheckedAt, inheritedRun.MeasurementBasis,
-            TraversedStopIds: RouteVerification.ReadTraversed(inheritedRun.TraversedStopIdsJson),
+            TraversedStopIds: RouteVerification.ReadTraversed(inheritedRun.TraversedStopIdsJson, inheritedRuns[^1].RevisionStops),
             TraversedStops: RouteVerification.TraversedStops(inheritedRun.TraversedStopIdsJson, inheritedRuns[^1].RevisionStops))];
         // docs/lich-tour-theo-ca.md §4: estimated from dwell and the stop positions, the same sum a reservation uses.
         var expected = Tours.TourSchedule.EstimatedDurationSeconds(revision, stopRows, schedule.EstimatedSpeedMetersPerSecond);
@@ -287,7 +287,7 @@ public sealed class SaveRouteRevisionHandler(IRouteRevisionRepository repo, IMap
     /// <summary>
     /// Rules on the shape of every new save (ADR-0065). The end is the last POI, or a POSE equal to the start pose
     /// ("Quay về điểm bắt đầu"); revisions saved earlier with a separate end pose keep it and still run. A voting route
-    /// also needs 3-4 POIs, a dwell of at least <see cref="RouteRuleSettings.MinVoteDwellSeconds"/> s at each, and the
+    /// also needs at least 3 POIs within the overall route limit, a dwell of at least <see cref="RouteRuleSettings.MinVoteDwellSeconds"/> s at each, and the
     /// return to the start.
     /// </summary>
     public static void EnsureRouteShape(RouteRevisionDraftInput i)

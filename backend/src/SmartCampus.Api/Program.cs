@@ -199,7 +199,8 @@ if (!initialAdminSeedCommand.Requested && !simulationPreviewEnabled)
             {
                 OnMessageReceived = context =>
                 {
-                    if (context.Request.Path.StartsWithSegments(FleetSyncExtensions.FleetSyncHubPath) &&
+                    if ((context.Request.Path.StartsWithSegments(FleetSyncExtensions.FleetSyncHubPath) ||
+                         context.Request.Path.StartsWithSegments(RepresentativeToursHub.Path)) &&
                         context.Request.Query.TryGetValue("access_token", out var accessToken))
                         context.Token = accessToken;
                     return Task.CompletedTask;
