@@ -1588,8 +1588,8 @@ empty when none. They are a `FALLBACK_VIDEO_MARKS_SET` TourEvent naming the vide
 does not seek with them yet.
 Recorded on Live Operations (ADR-0080, proposed, web only, since 02/12/2026): the Tour's Operator can record the live camera
 picture in the browser (canvas + `MediaRecorder`, no sound, paused without picture, stopped near 95 MB), review it, then save it
-as the fallback video of another editable SCHEDULED Tour on the same route through the same signed upload and Tour update. No
-endpoint or field changes.
+as the fallback video of another editable SCHEDULED Tour on the same route through the same signed upload and Tour update, or
+download it as a file to that computer. No endpoint or field changes.
 
 **Tour runtime (M2.2-b, ADR-0043).** `ReportCommandResultCommand` is the Application
 use case the robot results endpoint will call; it locks the Tour, then the command.

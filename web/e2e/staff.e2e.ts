@@ -202,6 +202,13 @@ test('staff: the Operator records the live camera as the fallback video of a lat
   await recorder.getByRole('radio', { name: /THPT Lê Quý Đôn/ }).check()
   await capturePage(page, 'staff', 'live-recording-review', { title: 'Tham quan Thư viện sáng thứ Sáu' })
 
+  // The recording can also be kept on this computer, as a real file the browser saves.
+  const [download] = await Promise.all([page.waitForEvent('download'),
+    recorder.getByRole('link', { name: 'Tải bản ghi về máy' }).click()])
+  expect(download.suggestedFilename()).toMatch(/^ghi-hinh-[0-9a-f]{8}\.(webm|mp4)$/)
+  expect(await download.failure()).toBeNull()
+  await expect(recorder.getByText(/Đã tải bản ghi về máy/)).toBeVisible()
+
   await recorder.getByRole('button', { name: 'Lưu làm video dự phòng' }).click()
   await expect(recorder.getByText('Đã lưu làm video dự phòng cho “Tham quan campus cho THPT Lê Quý Đôn”.')).toBeVisible()
   expect(updates).toHaveLength(1)

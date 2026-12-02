@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { Circle, CloudUpload, Square, Trash2 } from 'lucide-react'
+import { Circle, CloudUpload, Download, Square, Trash2 } from 'lucide-react'
 import { ApiError } from '../../../../api/client'
 import { ConfirmationDialog } from '../../../../components/ui/ConfirmationDialog'
 import { campusDateKey, formatDateTime } from '../../../../components/ui/date-time'
@@ -39,16 +39,17 @@ function useTargetTours(detail: TourDetails) {
 export function CameraRecorder({ detail, video, onHoldingChange }: {
   detail: TourDetails
   video: HTMLVideoElement | null
-  /** True while there is a recording in progress or one not saved yet: the page keeps the recorder on screen. */
+  /** True while there is a recording in progress or one neither saved nor downloaded: the page keeps the recorder on screen. */
   onHoldingChange?: (holding: boolean) => void
 }) {
   const recorder = useCameraRecorder(video)
   const { state } = recorder
-  const [saved, setSaved] = useState(false)
-  const holding = state.phase === 'recording' || (state.phase === 'review' && !saved)
+  // Saved to a Tour or downloaded to this computer: leaving the page no longer loses it.
+  const [kept, setKept] = useState(false)
+  const holding = state.phase === 'recording' || (state.phase === 'review' && !kept)
   useEffect(() => { onHoldingChange?.(holding) }, [holding, onHoldingChange])
   useEffect(() => () => onHoldingChange?.(false), [onHoldingChange])
-  const discard = () => { setSaved(false); recorder.discard() }
+  const discard = () => { setKept(false); recorder.discard() }
 
   return <div className="rounded-xl border border-[#e2e8f0] px-3 py-2.5" role="group" aria-label="Ghi hình camera">
     {/* Leaving the page loses the recording: ask first. */}
@@ -84,7 +85,7 @@ export function CameraRecorder({ detail, video, onHoldingChange }: {
       </p>
     </>}
 
-    {state.phase === 'review' && <RecordingReview detail={detail} result={state.result} onSaved={() => setSaved(true)} onDiscard={discard} />}
+    {state.phase === 'review' && <RecordingReview detail={detail} result={state.result} onKept={() => setKept(true)} onDiscard={discard} />}
   </div>
 }
 
@@ -105,15 +106,22 @@ function saveError(error: unknown) {
   return error instanceof Error && error.message ? error.message : 'Không lưu được. Vui lòng thử lại.'
 }
 
-/** The recording just made: play it back, then save it to a Tour or throw it away. */
-function RecordingReview({ detail, result, onSaved, onDiscard }: {
-  detail: TourDetails; result: RecordingResult; onSaved: () => void; onDiscard: () => void
+/** The file name of a recording, the same whether it is uploaded or downloaded. */
+function recordingFileName(tourId: string, result: RecordingResult) {
+  return `ghi-hinh-${tourId.slice(0, 8)}.${result.extension}`
+}
+
+/** The recording just made: play it back, then save it to a Tour, download it, or throw it away. */
+function RecordingReview({ detail, result, onKept, onDiscard }: {
+  detail: TourDetails; result: RecordingResult; onKept: () => void; onDiscard: () => void
 }) {
   const { list, targets } = useTargetTours(detail)
   const client = useQueryClient()
   const [chosen, setChosen] = useState<string | null>(null)
   const [save, setSave] = useState<Save>({ kind: 'idle' })
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [downloaded, setDownloaded] = useState(false)
+  const fileName = recordingFileName(detail.tour.id, result)
   // One upload per recording: a failed save to one Tour is retried, or sent to another, without uploading again.
   const [uploaded, setUploaded] = useState<string | null>(null)
   const abort = useRef<AbortController | null>(null)
@@ -132,7 +140,7 @@ function RecordingReview({ detail, result, onSaved, onDiscard }: {
       let reference = uploaded
       if (!reference) {
         setSave({ kind: 'uploading', percent: 0 })
-        const file = new File([result.blob], `ghi-hinh-${detail.tour.id.slice(0, 8)}.${result.extension}`, { type: result.blob.type })
+        const file = new File([result.blob], fileName, { type: result.blob.type })
         reference = await uploadFallbackVideo(file, percent => setSave({ kind: 'uploading', percent }), controller.signal)
         setUploaded(reference)
         setSave({ kind: 'saving' })
@@ -144,11 +152,17 @@ function RecordingReview({ detail, result, onSaved, onDiscard }: {
           scheduledStartAt: current.scheduledStartAt, fallbackVideoUrl: reference } })
       void client.invalidateQueries({ queryKey: tourKeys.all })
       setSave({ kind: 'saved', tour: current })
-      onSaved()
+      onKept()
     } catch (error) {
       setSave(controller.signal.aborted ? { kind: 'idle' } : { kind: 'error', message: saveError(error) })
     }
   }
+
+  // The browser saves the in-memory recording as a file; Staff can upload it later in a Tour's edit page.
+  const download = <a href={result.url} download={fileName} className={buttonClass('secondary', 'sm')}
+    onClick={() => { setDownloaded(true); onKept() }}>
+    <Download size={14} aria-hidden="true" />Tải bản ghi về máy
+  </a>
 
   return <div>
     <p className="text-[13px] font-semibold text-[#0f172a]">Bản ghi vừa xong</p>
@@ -164,6 +178,7 @@ function RecordingReview({ detail, result, onSaved, onDiscard }: {
       <p>Cloudinary cần vài phút để chuẩn bị bản phát. Đặt mốc từng điểm trong trang sửa Tour đó.</p>
       <div className="mt-2 flex flex-wrap gap-2">
         <Link to={`/staff/manage/tours/${save.tour.id}/edit`} className={buttonClass('secondary', 'sm')}>Mở trang sửa Tour</Link>
+        {download}
         <button type="button" className={buttonClass('ghost', 'sm')} onClick={onDiscard}>Xong, ghi bản mới</button>
       </div>
     </div> : <>
@@ -172,7 +187,7 @@ function RecordingReview({ detail, result, onSaved, onDiscard }: {
         {list.isPending ? <p className="mt-1 text-[12px] text-muted">Đang tìm Tour…</p>
           : list.isError ? <p className="mt-1 text-[12px] text-[#b23e31]">Không tải được danh sách Tour. <button type="button" className="underline" onClick={() => void list.refetch()}>Thử lại</button></p>
           : targets.length === 0 ? <p className="mt-1 text-[12px] leading-5 text-muted">
-            Chưa có Tour nào đã lên lịch trên tuyến này trong {TARGET_DAYS} ngày tới. Tạo Tour ở tab khác (giữ trang này mở) rồi <button type="button" className="font-semibold underline" onClick={() => void list.refetch()}>tải lại danh sách</button>.
+            Chưa có Tour nào đã lên lịch trên tuyến này trong {TARGET_DAYS} ngày tới. Tạo Tour ở tab khác (giữ trang này mở) rồi <button type="button" className="font-semibold underline" onClick={() => void list.refetch()}>tải lại danh sách</button>, hoặc tải bản ghi về máy để tải lên sau trong trang sửa Tour.
           </p>
           : <ul className="mt-1.5 max-h-48 divide-y divide-[#f1f5f9] overflow-y-auto overscroll-contain rounded-lg border border-[#e2e8f0]">
             {targets.map(tour => <li key={tour.id}>
@@ -188,6 +203,7 @@ function RecordingReview({ detail, result, onSaved, onDiscard }: {
           </ul>}
       </fieldset>
       {targets.length > 0 && <p className="mt-1 text-[11.5px] leading-5 text-muted">Video dự phòng đang có của Tour được chọn sẽ bị thay, kể cả các mốc điểm.</p>}
+      {downloaded && <p className="mt-1 text-[11.5px] leading-5 text-[#236344]">Đã tải bản ghi về máy ({fileName}).</p>}
       {save.kind === 'uploading' && <progress className="mt-2 h-1.5 w-full" max={100} value={save.percent} aria-label="Tiến độ tải bản ghi" />}
       <p role={save.kind === 'error' ? 'alert' : 'status'} className={`mt-1 text-[12px] ${save.kind === 'error' ? 'text-[#b23e31]' : 'text-muted'}`}>
         {save.kind === 'uploading' ? `Đang tải lên… ${save.percent}%` : save.kind === 'saving' ? 'Đang lưu vào Tour…' : save.kind === 'error' ? save.message : ''}
@@ -196,6 +212,7 @@ function RecordingReview({ detail, result, onSaved, onDiscard }: {
         <button type="button" className={buttonClass('primary', 'sm')} disabled={!target || busy} onClick={() => target && void saveTo(target)}>
           <CloudUpload size={14} aria-hidden="true" />{busy ? 'Đang lưu…' : 'Lưu làm video dự phòng'}
         </button>
+        {download}
         {save.kind === 'uploading'
           ? <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => abort.current?.abort()}>Hủy tải lên</button>
           : <button type="button" className={buttonClass('ghost', 'sm')} disabled={busy} onClick={() => setConfirmDiscard(true)}>
@@ -204,7 +221,9 @@ function RecordingReview({ detail, result, onSaved, onDiscard }: {
       </div>
     </>}
     <ConfirmationDialog open={confirmDiscard} title="Bỏ bản ghi này?" withReason={false} tone="danger"
-      description={uploaded ? 'Bản ghi đã tải lên nhưng chưa gắn vào Tour nào. Bỏ đi thì không lấy lại được.' : 'Bản ghi chỉ nằm trên trình duyệt này và chưa lưu vào đâu. Bỏ đi thì không lấy lại được.'}
+      description={downloaded ? 'Bản ghi đã tải về máy này; bỏ ở đây chỉ xóa khỏi trang.'
+        : uploaded ? 'Bản ghi đã tải lên nhưng chưa gắn vào Tour nào. Bỏ đi thì không lấy lại được.'
+        : 'Bản ghi chỉ nằm trên trình duyệt này và chưa lưu vào đâu. Bỏ đi thì không lấy lại được.'}
       confirmLabel="Bỏ bản ghi" onCancel={() => setConfirmDiscard(false)} onConfirm={() => { setConfirmDiscard(false); onDiscard() }} />
   </div>
 }

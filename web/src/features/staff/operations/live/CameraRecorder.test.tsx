@@ -122,6 +122,26 @@ describe('CameraRecorder (ADR-0080)', () => {
     expect(screen.getByRole('button', { name: 'Lưu làm video dự phòng' })).toBeDisabled()
   })
 
+  it('downloads the recording to this computer, which lets the page go without asking', async () => {
+    api.list.mockResolvedValue({ data: [RUNNING.tour], pagination: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 } })
+    const holding = renderRecorder(liveVideo())
+    await recordAndStop()
+    expect(holding).toHaveBeenLastCalledWith(true)
+    const link = screen.getByRole('link', { name: 'Tải bản ghi về máy' })
+    expect(link).toHaveAttribute('href', 'blob:recording-1')
+    expect(link).toHaveAttribute('download', 'ghi-hinh-tour-1.webm')
+    // jsdom does not navigate; the browser would save the file.
+    link.addEventListener('click', event => event.preventDefault())
+    fireEvent.click(link)
+    expect(screen.getByText('Đã tải bản ghi về máy (ghi-hinh-tour-1.webm).')).toBeInTheDocument()
+    expect(holding).toHaveBeenLastCalledWith(false)
+    // The recording stays on the page: it can still be saved to a Tour or thrown away.
+    expect(screen.getByLabelText('Xem lại bản ghi camera')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ bản ghi' }))
+    expect(screen.getByRole('dialog', { name: 'Bỏ bản ghi này?' })).toHaveTextContent('Bản ghi đã tải về máy này; bỏ ở đây chỉ xóa khỏi trang.')
+    expect(api.upload).not.toHaveBeenCalled()
+  })
+
   it('throws the recording away only after a confirmation', async () => {
     const holding = renderRecorder(liveVideo())
     await recordAndStop()
