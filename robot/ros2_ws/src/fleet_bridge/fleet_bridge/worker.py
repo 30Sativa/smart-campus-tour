@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
 from .http_client import HttpResponse, TransportFailure
+from .planned_path import PlannedPathPacing
 from .protocol import MAX_SAFE_SEQUENCE, build_report, serialize_report
 
 
@@ -27,6 +28,10 @@ class WorkerConfig:
     retry_max_sec: float = 30.0
     max_ordering_conflicts: int = 3
     max_validation_repairs: int = 8
+    # ADR-0082: 0 sends the planned path with every report. Above 0, a path the backend holds is left out until
+    # this long after it was sent, while the plan stays within planned_path_change_m of it.
+    planned_path_resend_sec: float = 0.0
+    planned_path_change_m: float = 0.1
 
 
 @dataclass(frozen=True)
@@ -59,6 +64,9 @@ class ReportState:
         self.timestamp_floor: datetime | None = None
         self.ordering_conflicts = 0
         self.validation_repairs = 0
+        self.path_pacing = PlannedPathPacing(config.planned_path_resend_sec, config.planned_path_change_m)
+        # (status, leg id, planned path sent) of the pending body, for the pacing once it is acknowledged.
+        self.pending_path_facts: tuple[str, str | None, dict | None] | None = None
 
     def prepare(self, snapshot: dict[str, object], now: datetime, monotonic_now: float) -> str:
         if self.pending_body is not None:
@@ -69,6 +77,11 @@ class ReportState:
         if self.timestamp_floor is not None:
             if report_time < self.timestamp_floor:
                 raise ClockBehindFloor((self.timestamp_floor - report_time).total_seconds())
+        status = str(snapshot.get('status', 'UNKNOWN'))
+        leg_id = snapshot.get('leg_id')
+        planned_path = snapshot.get('planned_path')
+        if not self.path_pacing.include(status, leg_id, planned_path, monotonic_now):
+            planned_path = None
         report = build_report(
             self.config.robot_code,
             self.stream_id,
@@ -77,14 +90,15 @@ class ReportState:
             self.config.map_key,
             self.config.frame_id,
             snapshot.get('pose'),
-            str(snapshot.get('status', 'UNKNOWN')),
-            snapshot.get('leg_id'),
+            status,
+            leg_id,
             snapshot.get('localized'),
             snapshot.get('motion_ready'),
             snapshot.get('fault_code'),
-            snapshot.get('planned_path'),
+            planned_path,
         )
         self.pending_body = serialize_report(report)
+        self.pending_path_facts = (status, leg_id, planned_path)
         self.pending_created_monotonic = monotonic_now
         self.pending_reported_at = report_time
         self.pending_may_have_been_accepted = False
@@ -100,6 +114,8 @@ class ReportState:
             if _accepted(response.body):
                 if self.pending_reported_at is not None:
                     self._remember_timestamp(self.pending_reported_at)
+                if self.pending_path_facts is not None and self.pending_created_monotonic is not None:
+                    self.path_pacing.acknowledged(*self.pending_path_facts, self.pending_created_monotonic)
                 self._advance()
                 self.ordering_conflicts = 0
                 return Outcome('acknowledged', 'duplicate' if _duplicate(response.body) else 'accepted')
@@ -229,6 +245,8 @@ class ReportState:
         old_seq = self.next_seq
         self.stream_id = str(uuid.uuid4())
         self.next_seq = 1
+        # The backend carries a path over only within one stream.
+        self.path_pacing.forget()
         self._clear_pending()
         self.validation_repairs = 0
         self.ordering_conflicts = 0
@@ -239,6 +257,8 @@ class ReportState:
     def _skip_pending_sequence(self, cause: str) -> str:
         stream_id = self.stream_id
         skipped_seq = self.next_seq
+        # The skipped report may or may not be stored, so what the backend holds is unknown.
+        self.path_pacing.forget()
         self._advance()
         return (
             f'UNCERTAIN_REPORT_SKIPPED cause={cause} stream_id={stream_id} '
@@ -253,6 +273,7 @@ class ReportState:
         self.pending_created_monotonic = None
         self.pending_reported_at = None
         self.pending_may_have_been_accepted = False
+        self.pending_path_facts = None
 
 
 class FleetSyncWorker:

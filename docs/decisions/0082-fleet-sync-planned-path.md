@@ -19,8 +19,8 @@ Fleet Sync v1 reported only the pose; nothing carried the plan to the backend or
 
 1. **One optional report field.** Fleet Sync v1 reports may carry `plannedPath`:
    `{ "capturedAt": "<UTC>", "points": [{ "x": m, "y": m }, ...] }` in the report's `frameId`, or null/absent when
-   the robot has no active navigation goal or no plan. It is additive: a backend that does not know the field ignores
-   it, and a report without it means "no path", so v1 is not versioned again.
+   the robot has no active navigation goal, no plan, or no new plan to send (item 5). It is additive: a backend that
+   does not know the field ignores it, so v1 is not versioned again.
 2. **Robot.** `fleet_bridge` (`planned_path_enabled`, default true) subscribes to Nav2's `plan` topic and the
    `navigate_to_pose` goal status in its namespace. It keeps the latest plan only while a goal is ACCEPTED, EXECUTING
    or CANCELING, drops it when the goal ends, and drops a plan in another frame than `map_frame`. Before sending it
@@ -31,9 +31,23 @@ Fleet Sync v1 reported only the pose; nothing carried the plan to the backend or
    the future), keeps it with the latest report in memory and includes it in `FleetUpdated` as `plannedPath` with
    `plannedPathAgeSeconds` and `plannedPathFresh` (age within `FleetSync:PoseFreshnessSeconds`, default 5 s). Two
    reports with equal points are equal, so retry duplicates still ACK as duplicates. No SQL write.
-4. **Web.** The Live Operations mini map draws a fresh path on the same map in place of the straight "Đang tới" leg,
-   while the Tour is driving. A stale or missing path falls back to the straight leg and says so. The later legs stay
-   dashed straight lines: Nav2 plans only the current goal.
+4. **Web.** The Live Operations mini map draws the path on the same map in place of the straight "Đang tới" leg,
+   while the Tour is driving and only when the robot's reported `legId` is the Tour's `currentLegId`: right after a
+   leg changes, the last report can still carry the previous goal's plan. The path is cut at the robot by the plan
+   segment nearest to it, not the nearest point, so a corner the robot has not turned yet is kept. A stale path is
+   still the robot's last plan, closer to its way than a line through walls: it is drawn faded, like a stale pose,
+   until a new path replaces it, and the caption says it is old. A missing path or a path for another leg falls back
+   to the straight leg and says so. The later legs stay dashed straight lines: Nav2 plans only the current goal.
+5. **Less data on an unchanged path** (refinement, same date). While one stream stays NAVIGATING on one leg, the
+   backend carries the last accepted path over to a report that leaves it out, keeping that path's own `capturedAt`
+   (so it still goes stale after the freshness window). A new path replaces it; another stream, another leg, another
+   status or a null leg drops it. The carried path is not part of the stored report, so a retry is still an exact
+   duplicate. The robot (`planned_path_resend_sec`, default 2 s; `planned_path_change_m`, default 0.1 m) leaves the
+   path out only while the backend holds one for the same leg, the new plan ends at the same goal and lies within
+   `planned_path_change_m` of the held path, and less than `planned_path_resend_sec` has passed since the held path
+   was sent; then it sends the path again, which renews `capturedAt` well inside the 5 s window. It learns what the
+   backend holds only from ACKed reports and forgets it on stream rotation or an uncertain skip, so it sends the path
+   again whenever it is unsure. `planned_path_resend_sec: 0` sends the path with every report.
 
 ## Consequences
 
@@ -42,15 +56,23 @@ Fleet Sync v1 reported only the pose; nothing carried the plan to the backend or
 - The path is telemetry. It never gates Start, a leg or readiness, and it is not proof the robot will reach the goal.
 - The robot's behaviour tree replans at 1 Hz (`navigate_to_pose_no_backup.xml`, `_v3.xml`), so a driving robot keeps
   the path well inside the 5 s freshness window. During a recovery Nav2 may publish no new plan; the path then goes
-  stale and the web map falls back to the straight leg and says so.
-- A report grows by about 2 KB at 50 points, inside the 16 KB request limit.
+  stale and the web map draws it faded and says so.
+- A report grows by about 2 KB at 50 points, inside the 16 KB request limit. With item 5 a robot following its plan
+  sends it about once per `planned_path_resend_sec` instead of with every 0.5 s report.
+- Deploy order: the backend with the carry-over first, then the robot. A robot with item 5 against an older backend
+  makes the path blink out between resends; set `planned_path_resend_sec: 0` on the robot until the backend is
+  updated.
+- If a goal ends while the robot still reports NAVIGATING on the same leg, the backend keeps the last path and the map
+  draws it faded until the leg or the status changes. After a backend restart the robot can leave the path out for up to `planned_path_resend_sec`, so the
+  map draws the straight leg briefly.
 - Fleet Emulator and Gazebo bridges that do not send the field keep working; their robots show the straight leg.
 
 ## Verification
 
-- Robot: unit tests for thinning, frame checks and goal-status handling; `scripts/verify robot` tier 1. Tier 2 and
-  the physical behaviour need a ROS 2 Humble machine: on the robot, compare the web line with RViz `/robot_01/plan`
-  while a goal runs, block the corridor, and check that the line follows the replanned path and disappears after
+- Robot: unit tests for thinning, frame checks, goal-status handling, path pacing (omit, resend, leg change, ACK-only
+  learning, unchanged retry body); `scripts/verify robot` tier 1. Tier 2 and the physical behaviour need a ROS 2
+  Humble machine: on the robot, compare the web line with RViz `/robot_01/plan` while a goal runs, block the
+  corridor, and check that the line follows the replanned path, never blinks out while driving, and disappears after
   the goal ends.
-- Backend: validation, duplicate and projection tests; `scripts/verify backend`.
-- Web: unit tests and a rendered screenshot of the mini map.
+- Backend: validation, duplicate, carry-over and projection tests; `scripts/verify backend`.
+- Web: unit tests (leg binding, segment trimming at a corner) and a rendered screenshot of the mini map.

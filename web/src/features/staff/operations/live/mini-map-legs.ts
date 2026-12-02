@@ -23,15 +23,25 @@ export function miniMapLegs(legs: TourLeg[], robot: RosPoint | null, plannedPath
 
 /**
  * The part of a planned path still ahead of the robot, starting at the robot. The plan was made up to a second ago
- * from where the robot was then, so the points up to the one nearest the robot are already behind it.
+ * from where the robot was then. The robot is on the segment nearest to it, so the points up to that segment's start
+ * are behind it. Measuring to segments, not points, keeps a corner the robot has not reached yet: the nearest point
+ * can be the corner just ahead, and dropping it would cut the corner.
  */
 export function pathAhead(path: RosPoint[], robot: RosPoint): RosPoint[] {
   let nearest = 0
-  path.forEach((point, index) => {
-    if (Math.hypot(point.x - robot.x, point.y - robot.y) < Math.hypot(path[nearest].x - robot.x, path[nearest].y - robot.y)) nearest = index
-  })
-  const rest = path.slice(nearest + 1)
-  return [robot, ...(rest.length ? rest : [path.at(-1)!])]
+  let best = Infinity
+  for (let index = 0; index < path.length - 1; index++) {
+    const distance = distanceToSegment(robot, path[index], path[index + 1])
+    if (distance < best) { best = distance; nearest = index }
+  }
+  return [robot, ...path.slice(nearest + 1)]
+}
+
+function distanceToSegment(point: RosPoint, start: RosPoint, end: RosPoint): number {
+  const dx = end.x - start.x, dy = end.y - start.y
+  const lengthSq = dx * dx + dy * dy
+  const t = lengthSq === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSq))
+  return Math.hypot(point.x - (start.x + t * dx), point.y - (start.y + t * dy))
 }
 
 type ImagePoint = { u: number; v: number }

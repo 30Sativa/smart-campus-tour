@@ -3,8 +3,10 @@ import math
 import unittest
 from datetime import datetime, timezone
 
-from fleet_bridge.planned_path import PlannedPathTracker, thin_path
+from fleet_bridge.http_client import HttpResponse
+from fleet_bridge.planned_path import PlannedPathPacing, PlannedPathTracker, follows_path, thin_path
 from fleet_bridge.protocol import build_report, serialize_report
+from fleet_bridge.worker import ReportState, WorkerConfig
 
 NOW = datetime(2026, 12, 2, 8, 0, 0, tzinfo=timezone.utc)
 STREAM_ID = '90eb5a67-dfea-48b0-aea1-ef3ed6d98695'
@@ -134,6 +136,125 @@ class PlannedPathReportTests(unittest.TestCase):
 
         self.assertEqual(50, len(report['plannedPath']['points']))
         self.assertLess(len(serialize_report(report).encode('utf-8')), 4 * 1024)
+
+
+LEG = '3f2c8a51-6d4e-4b7a-9c1d-2e5f8a7b6c90'
+OTHER_LEG = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
+
+
+def line(*points):
+    return [{'x': x, 'y': y} for x, y in points]
+
+
+def planned(*points):
+    return {'capturedAt': '2026-12-02T08:00:00.000000Z', 'points': line(*points)}
+
+
+class FollowsPathTests(unittest.TestCase):
+    def test_a_replan_from_further_along_the_same_line_follows_it(self):
+        held = line((0, 0), (2, 0), (2, 2))
+
+        self.assertTrue(follows_path(held, line((1.2, 0.03), (2, 0), (2, 2)), 0.1))
+        self.assertTrue(follows_path(held, line((2, 0.5), (2, 1.5), (2, 2)), 0.1))
+
+    def test_a_detour_or_another_goal_does_not(self):
+        held = line((0, 0), (2, 0), (2, 2))
+
+        self.assertFalse(follows_path(held, line((1, 0), (1.5, 0.6), (2, 2)), 0.1))
+        self.assertFalse(follows_path(held, line((1, 0), (2, 0), (2, 1.5)), 0.1))
+
+
+class PlannedPathPacingTests(unittest.TestCase):
+    def test_leaves_out_a_held_path_until_the_resend_time(self):
+        pacing = PlannedPathPacing(2.0, 0.1)
+        first = planned((0, 0), (2, 0), (2, 2))
+        self.assertTrue(pacing.include('NAVIGATING', LEG, first, 10.0))
+        pacing.acknowledged('NAVIGATING', LEG, first, 10.0)
+
+        replan = planned((0.5, 0), (2, 0), (2, 2))
+        self.assertFalse(pacing.include('NAVIGATING', LEG, replan, 10.5))
+        pacing.acknowledged('NAVIGATING', LEG, None, 10.5)
+        self.assertFalse(pacing.include('NAVIGATING', LEG, replan, 11.9))
+        self.assertTrue(pacing.include('NAVIGATING', LEG, replan, 12.0))
+
+    def test_sends_a_changed_path_another_leg_or_anything_not_navigating(self):
+        pacing = PlannedPathPacing(2.0, 0.1)
+        first = planned((0, 0), (2, 0), (2, 2))
+        pacing.acknowledged('NAVIGATING', LEG, first, 10.0)
+
+        self.assertTrue(pacing.include('NAVIGATING', LEG, planned((1, 0), (1.5, 0.6), (2, 2)), 10.5))
+        self.assertTrue(pacing.include('NAVIGATING', OTHER_LEG, first, 10.5))
+        self.assertTrue(pacing.include('UNKNOWN', LEG, first, 10.5))
+        self.assertFalse(pacing.include('NAVIGATING', LEG, None, 10.5))
+
+    def test_forgets_the_held_path_when_the_backend_would_drop_it(self):
+        first = planned((0, 0), (2, 0), (2, 2))
+        for status, leg in (('ARRIVED', LEG), ('NAVIGATING', OTHER_LEG)):
+            pacing = PlannedPathPacing(2.0, 0.1)
+            pacing.acknowledged('NAVIGATING', LEG, first, 10.0)
+            pacing.acknowledged(status, leg, None, 10.5)
+            self.assertTrue(pacing.include('NAVIGATING', LEG, first, 11.0))
+
+        pacing = PlannedPathPacing(2.0, 0.1)
+        pacing.acknowledged('NAVIGATING', LEG, first, 10.0)
+        pacing.forget()
+        self.assertTrue(pacing.include('NAVIGATING', LEG, first, 10.5))
+
+    def test_resend_zero_sends_the_path_with_every_report(self):
+        pacing = PlannedPathPacing(0.0, 0.1)
+        first = planned((0, 0), (2, 0))
+        pacing.acknowledged('NAVIGATING', LEG, first, 10.0)
+
+        self.assertTrue(pacing.include('NAVIGATING', LEG, first, 10.1))
+        with self.assertRaises(ValueError):
+            PlannedPathPacing(-1.0, 0.1)
+
+
+def report_state(resend_sec=2.0):
+    return ReportState(WorkerConfig('robot_01', 'campus-v1', 'map', planned_path_resend_sec=resend_sec), STREAM_ID)
+
+
+def navigating(path):
+    return {'status': 'NAVIGATING', 'leg_id': LEG, 'planned_path': path}
+
+
+ACK = HttpResponse(200, {'success': True, 'data': {'accepted': True, 'duplicate': False, 'commands': []}})
+
+
+class ReportStatePacingTests(unittest.TestCase):
+    def test_a_report_leaves_out_the_path_only_after_the_backend_acknowledged_it(self):
+        state = report_state()
+        path = planned((0, 0), (2, 0), (2, 2))
+
+        first = json.loads(state.prepare(navigating(path), NOW, 10.0))
+        self.assertIn('plannedPath', first)
+        # Not acknowledged yet: the retry is the same body, path included.
+        self.assertEqual(first, json.loads(state.prepare(navigating(path), NOW, 10.5)))
+        state.handle_response(ACK, 10.5)
+
+        second = json.loads(state.prepare(navigating(planned((0.5, 0), (2, 0), (2, 2))), NOW, 10.6))
+        self.assertNotIn('plannedPath', second)
+        state.handle_response(ACK, 10.7)
+        third = json.loads(state.prepare(navigating(path), NOW, 12.1))
+        self.assertIn('plannedPath', third)
+
+    def test_a_new_stream_sends_the_path_again(self):
+        state = report_state()
+        path = planned((0, 0), (2, 0))
+        state.prepare(navigating(path), NOW, 10.0)
+        state.handle_response(ACK, 10.1)
+
+        state._rotate_stream('test')
+
+        self.assertIn('plannedPath', json.loads(state.prepare(navigating(path), NOW, 10.2)))
+
+    def test_without_resend_every_report_carries_the_path(self):
+        state = report_state(resend_sec=0.0)
+        path = planned((0, 0), (2, 0))
+        state.prepare(navigating(path), NOW, 10.0)
+        state.handle_response(ACK, 10.1)
+
+        self.assertIn('plannedPath', json.loads(state.prepare(navigating(path), NOW, 10.2)))
 
 
 if __name__ == '__main__':
