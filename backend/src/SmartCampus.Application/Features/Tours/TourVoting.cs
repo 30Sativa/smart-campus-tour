@@ -13,10 +13,12 @@ public sealed record TourBallotDecision(Guid StopId, string Name, string Reason,
 
 /// <summary>
 /// The ballot of the POI the robot is at (ADR-0065). <see cref="Decision"/> is null while the ballot is open;
-/// <see cref="MyVote"/> is the caller's roster row's choice, always null for Staff.
+/// <see cref="MyVote"/> is the caller's roster row's choice, always null for Staff. <see cref="Paused"/> is set only in the
+/// Student view: the ballot is open but Viewers may not vote while the Tour plays the fallback video (ADR-0075 update
+/// 2026-12-02); votes cast before the switch still count.
 /// </summary>
 public sealed record TourBallotView(Guid StopVisitId, bool Open, DateTimeOffset? ClosesAt, IReadOnlyList<TourBallotCandidate> Candidates,
-    Guid? MyVote, IReadOnlyList<TourBallotLock> Locked, TourBallotDecision? Decision);
+    Guid? MyVote, IReadOnlyList<TourBallotLock> Locked, TourBallotDecision? Decision, bool Paused = false);
 
 /// <summary>Where Next would go: <c>POI</c> with its stop, or <c>END</c> (the end pose, or completion at the last POI).</summary>
 public sealed record TourNextTargetView(string Kind, Guid? StopId, string? Name);
@@ -31,6 +33,8 @@ public static class TourVoteCodes
 {
     public const string VoteClosed = "VOTE_CLOSED";
     public const string CandidateInvalid = "VOTE_CANDIDATE_INVALID";
+    /// <summary>The ballot is open, but the Tour plays the fallback video, so Viewers may not vote (ADR-0075).</summary>
+    public const string VotePaused = "VOTE_PAUSED";
     public const string AllRemainingLocked = "ALL_REMAINING_STOPS_LOCKED";
     public const string SkipNotAllowed = "SKIP_NOT_ALLOWED";
     public const string StopLockInvalid = "STOP_LOCK_INVALID";
