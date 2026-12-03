@@ -217,7 +217,7 @@ describe('Staff Tour calendar', () => {
     fireEvent.click(screen.getByRole('button', { name: /Tour sáng thật/ }))
     const drawer = await screen.findByRole('dialog', { name: 'Buổi đang chọn' })
     expect(within(drawer).getByRole('link', { name: 'Xem chi tiết Tour' })).toHaveAttribute('href', '/staff/manage/tours/tour-1')
-    expect(within(drawer).getByRole('link', { name: 'Xem đăng ký' })).toHaveAttribute('href', '/staff/manage/registrations')
+    expect(within(drawer).getByRole('link', { name: 'Xem đăng ký' })).toHaveAttribute('href', '/staff/manage/registrations?tourId=tour-1')
     expect(within(drawer).getByText('08:45 - 09:37')).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent('tour=tour-1')
 

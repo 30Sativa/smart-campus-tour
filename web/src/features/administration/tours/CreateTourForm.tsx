@@ -4,7 +4,9 @@ import { Link, useSearchParams } from 'react-router'
 import { DateInput } from '../../../components/ui/DateInput'
 import { formatDate, formatDateTime, formatExpectedDuration, formatMinutesSeconds, formatTime } from '../../../components/ui/date-time'
 import { useAuthStore } from '../../../stores/auth-store'
-import { Notice } from '../AdminUi'
+import { buttonClass } from '../../../components/ui/ui-classes'
+import { ActionBar } from '../../../components/ui/ConsolePrimitives'
+import { UnsavedChangesGuard } from '../UnsavedChangesGuard'
 import { passedAt, scheduleFitLabel, tourRobotText } from '../routes/route-messages'
 import { useMapVersions } from '../../technical/technical-hooks'
 import { NO_READY_ROBOT_NOTE } from '../map-labels'
@@ -20,6 +22,7 @@ import { FallbackVideoField } from './FallbackVideoField'
 import { emptyMarkDraft, marksOf, type MarkStop } from './fallback-video-marks'
 import { CoverImageField } from './CoverImageField'
 import './create-tour.css'
+import { Notice } from '../../../components/ui/Notice'
 
 const DATE_PARAM = /^\d{4}-\d{2}-\d{2}$/
 /** When a shift's Tour must have ended: its start plus the most the shift holds. */
@@ -79,8 +82,10 @@ export function CreateTourForm({ busy, error, onSubmit }: CreateTourFormProps) {
   // Null until Staff picks: until then the signed-in user, when the list offers them as an Operator.
   const [pickedOperatorId, setPickedOperatorId] = useState<string | null>(null)
   const signedIn = useAuthStore(state => state.user?.userId)
-  const [date, setDate] = useState(() => DATE_PARAM.test(params.get('date') ?? '') ? params.get('date')! : '')
-  const [shiftCode, setShiftCode] = useState(() => params.get('shift') ?? '')
+  // What the form opened with (a link may pick the day and shift), so leaving asks only once something changed.
+  const [opened] = useState(() => ({ date: DATE_PARAM.test(params.get('date') ?? '') ? params.get('date')! : '', shift: params.get('shift') ?? '' }))
+  const [date, setDate] = useState(opened.date)
+  const [shiftCode, setShiftCode] = useState(opened.shift)
   const [video, setVideo] = useState('')
   const [markDraft, setMarkDraft] = useState(emptyMarkDraft)
   const [cover, setCover] = useState<File | null>(null)
@@ -142,6 +147,9 @@ export function CreateTourForm({ busy, error, onSubmit }: CreateTourFormProps) {
     marked?.problem,
   ].filter((item): item is string => Boolean(item))
   const ready = missing.length === 0
+  const dirty = name !== '' || description !== '' || pickedRouteId !== null || robotCode !== '' || pickedOperatorId !== null
+    || date !== opened.date || shiftCode !== opened.shift || video !== '' || markDraft !== emptyMarkDraft || cover !== null
+    || capacity !== '20' || quickReason !== ''
   const expected = slots.data?.expectedDurationSeconds
   const overRecommended = expected != null && slots.data != null && expected > slots.data.recommendedMaxSeconds
 
@@ -155,7 +163,9 @@ export function CreateTourForm({ busy, error, onSubmit }: CreateTourFormProps) {
     else if (usable) onSubmit({ ...common, scheduledStartAt: usable.startsAt }, cover)
   }
 
-  return <form onSubmit={submit} className="tour-create-form">
+  return <form onSubmit={submit}>
+    <UnsavedChangesGuard when={dirty && !busy} />
+    <div className="tour-create-form">
     <fieldset disabled={busy} className="tour-create-fields">
       <legend className="sr-only">Thông tin Tour</legend>
       {error && <Notice tone="danger">{error}</Notice>}
@@ -295,11 +305,13 @@ export function CreateTourForm({ busy, error, onSubmit }: CreateTourFormProps) {
           </div>}
       </section>
     </aside>
-    <div className="tour-create-actions">
-      <SaveBlockedHint id="create-tour-missing" tone="neutral" lead="Cần" missing={busy ? [] : missing} />
-      <Link to="/staff/schedule" className="tour-create-button">Hủy bỏ</Link>
-      <button type="submit" disabled={busy || !ready} aria-describedby={!busy && !ready ? 'create-tour-missing' : undefined} className="tour-create-button tour-create-primary">{busy ? 'Đang lưu…' : 'Tạo Tour'}</button>
     </div>
+    {/* Outside the grid, so it can stay in view at the bottom while the fields scroll (a grid item sticks only within its own row). */}
+    <ActionBar className="tour-create-actions mt-5">
+      <SaveBlockedHint id="create-tour-missing" tone="neutral" lead="Cần" missing={busy ? [] : missing} />
+      <Link to="/staff/schedule" className={buttonClass('ghost')}>Hủy bỏ</Link>
+      <button type="submit" disabled={busy || !ready} aria-describedby={!busy && !ready ? 'create-tour-missing' : undefined} className={buttonClass('primary')}>{busy ? 'Đang lưu…' : 'Tạo Tour'}</button>
+    </ActionBar>
   </form>
 }
 

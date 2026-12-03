@@ -46,10 +46,12 @@ function GatedAction({ id, label, icon, gate, frozen, variant = 'primary', hint,
   const withdrawn = !gate ? null : !gate.allowed ? `Máy chủ vừa báo thao tác này không còn được phép: ${gateText(gate)}` : frozen ?? null
   const refusal = mutation.isError ? operationRefusal(mutation.error, { operator: true }) : null
   const note = !gate ? 'Máy chủ chưa trả quyền cho thao tác này.' : !gate.allowed ? `Chưa thực hiện được: ${gateText(gate)}` : frozen ?? hint
+  // Labels carry POI names ("Đi tới …"), so they wrap rather than run out of the 380px column or a phone.
+  const wrap = '!whitespace-normal py-2 text-center [overflow-wrap:anywhere]'
   const button = variant === 'danger'
-    ? `${buttonClass('secondary', 'lg')} w-full !border-[#c9534a] !text-[#b23e31] hover:!bg-[#fff1ef]`
-    : variant === 'secondary' ? `${buttonClass('secondary', 'md')} w-full`
-    : `${buttonClass('primary', 'lg')} w-full`
+    ? `${buttonClass('danger', 'lg')} ${wrap} w-full`
+    : variant === 'secondary' ? `${buttonClass('secondary', 'md')} ${wrap} w-full`
+    : `${buttonClass('primary', 'lg')} ${wrap} w-full`
   return (
     <div>
       <button type="button" className={button} disabled={!allowed || mutation.isPending} aria-describedby={`${id}-note`}
@@ -72,8 +74,9 @@ function GatedAction({ id, label, icon, gate, frozen, variant = 'primary', hint,
 /**
  * The step the situation calls for, each gated by the server: the departure from the start (its four on-site ticks are
  * the confirmation), Next, Pause, Resume or Retry, Skip and Reconcile, each behind one confirmation.
+ * Only the `lead` action is a filled button; another forward step the server also allows is drawn as secondary.
  */
-export function ConsoleActionButton({ action, detail, frozen }: { action: ConsoleAction; detail: TourDetails; frozen: string | null }) {
+export function ConsoleActionButton({ action, detail, frozen, lead = true }: { action: ConsoleAction; detail: TourDetails; frozen: string | null; lead?: boolean }) {
   const { tour } = detail
   const requestId = useIntentRequestIds()
   const next = useNextStop()
@@ -84,12 +87,13 @@ export function ConsoleActionButton({ action, detail, frozen }: { action: Consol
   const gate = actionGate(detail, action)
   const targets = tourTargets(detail)
   const paused = detail.execution?.operationalStatus === 'PAUSED'
+  const forward = lead ? 'primary' : 'secondary'
 
   if (action === 'depart') return <DepartAction detail={detail} gate={gate} frozen={frozen} />
 
   if (action === 'next') {
     const label = targets.next ? `Đi tới ${targets.next}` : 'Kết thúc Tour tại đây'
-    return <GatedAction id="next" label={label} icon={<ArrowRight size={18} aria-hidden="true" />} gate={gate} frozen={frozen}
+    return <GatedAction id="next" label={label} icon={<ArrowRight size={18} aria-hidden="true" />} gate={gate} frozen={frozen} variant={forward}
       hint={targets.next ? 'Robot rời điểm dừng hiện tại khi bạn xác nhận.' : 'Đây là điểm dừng cuối của tuyến.'}
       dialog={{ title: `${label}?`, confirmLabel: targets.next ? 'Đi tiếp' : 'Kết thúc', busyLabel: 'Đang gửi…',
         description: targets.next ? `${targets.voting && detail.execution?.currentStep === 'OBSERVING' ? 'Bầu chọn đóng ngay khi bạn xác nhận; robot đi tới điểm máy chủ chốt theo số phiếu. ' : ''}Kiểm tra đường đi phía trước robot thông thoáng rồi xác nhận.` : 'Tour hoàn thành tại điểm dừng này và robot được trả.' }}
@@ -134,7 +138,7 @@ export function ConsoleActionButton({ action, detail, frozen }: { action: Consol
     const label = paused ? `Tiếp tục tới ${targets.retry ?? 'điểm đích'}` : `Cho robot đi lại tới ${targets.retry ?? 'điểm đích'}`
     // ADR-0065: the leg's target was locked after it stopped, so the server re-chose where the new command goes.
     const rechosen = targets.retry !== targets.current
-    return <GatedAction id="retry" label={label} icon={paused ? <Play size={18} aria-hidden="true" /> : <RotateCcw size={18} aria-hidden="true" />} gate={gate} frozen={frozen}
+    return <GatedAction id="retry" label={label} icon={paused ? <Play size={18} aria-hidden="true" /> : <RotateCcw size={18} aria-hidden="true" />} gate={gate} frozen={frozen} variant={forward}
       hint={rechosen ? `Máy chủ tạo một lệnh mới tới ${targets.retry}; robot không tự chạy lại lệnh cũ.` : 'Máy chủ tạo một lệnh mới tới cùng điểm đích; robot không tự chạy lại lệnh cũ.'}
       dialog={{ title: `${label}?`, confirmLabel: paused ? 'Tiếp tục' : 'Đi lại', busyLabel: 'Đang gửi…',
         description: 'Kiểm tra đường đi phía trước robot thông thoáng và nguyên nhân dừng đã được xử lý tại chỗ.' }}
@@ -195,7 +199,7 @@ function DepartAction({ detail, gate, frozen }: { detail: TourDetails; gate: Tou
     </fieldset>
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <p id="depart-note" className={`text-[13px] leading-5 ${allowed ? 'text-[#64748b]' : 'text-[#7d5310]'}`}>{note}</p>
-      <button type="button" className={`${buttonClass('primary', 'lg')} w-full sm:w-auto sm:min-w-[260px]`} disabled={!allowed || next.isPending} onClick={depart} aria-describedby="depart-note">
+      <button type="button" className={`${buttonClass('primary', 'lg')} w-full !whitespace-normal py-2 text-center [overflow-wrap:anywhere] sm:w-auto sm:min-w-[260px]`} disabled={!allowed || next.isPending} onClick={depart} aria-describedby="depart-note">
         <Play size={18} aria-hidden="true" />{next.isPending ? 'Đang gửi…' : `Khởi hành tới ${targets.next ?? 'điểm dừng đầu tiên'}`}
       </button>
     </div>
@@ -207,21 +211,34 @@ function DepartAction({ detail, gate, frozen }: { detail: TourDetails; gate: Tou
 /** The Operator's switch for leaving a POI by itself when its dwell ends; off by default and after a server restart. */
 export function AutoAdvanceToggle({ detail, disabled }: { detail: TourDetails; disabled: boolean }) {
   const set = useSetAutoAdvance()
+  const [confirming, setConfirming] = useState(false)
   const auto = detail.execution?.autoAdvance
   if (!auto) return null
   const blocked = auto.blockedReason?.split(',').map(id => checkInfo(id)).filter(info => info.group !== 'other').map(info => info.label).join(' · ')
+  const save = (enabled: boolean) => set.mutateAsync({ id: detail.tour.id, enabled })
+    .then(() => notify({ title: enabled ? 'Đã bật tự đi tiếp' : 'Đã tắt tự đi tiếp' }))
   return <div className="rounded-xl border border-[#e2e8f0] px-3 py-2.5">
     <label className="flex cursor-pointer items-center justify-between gap-3">
       <span className="min-w-0">
         <span className="block text-[13px] font-semibold text-[#0f172a]">Tự đi tiếp khi hết giờ dừng</span>
         <span className="block text-[11.5px] text-muted">Mặc định tắt. Robot chỉ tự đi khi mọi điều kiện di chuyển đạt; nếu không, nó đứng yên chờ bạn.</span>
+        {set.isPending && <span role="status" className="mt-0.5 block text-[11.5px] font-semibold text-[#245e84]">Đang lưu…</span>}
       </span>
-      <input type="checkbox" role="switch" checked={auto.enabled} disabled={disabled || set.isPending} className="size-5 shrink-0 accent-[#2563eb]"
-        onChange={event => set.mutate({ id: detail.tour.id, enabled: event.target.checked },
-          { onSuccess: () => notify({ title: event.target.checked ? 'Đã bật tự đi tiếp' : 'Đã tắt tự đi tiếp' }) })} />
+      {/* Turning it on lets the robot leave stops without a press, so it is confirmed first; turning it off (the safe side) is immediate. */}
+      <input type="checkbox" role="switch" checked={auto.enabled} disabled={disabled || set.isPending || confirming} className="size-5 shrink-0 accent-[#2563eb]"
+        onChange={event => {
+          set.reset()
+          if (event.target.checked) setConfirming(true)
+          else save(false).catch(() => undefined)
+        }} />
     </label>
     {auto.blockedReason && <p className="mt-1.5 text-[12.5px] leading-5 text-[#7d5310]">Lần tự đi tại điểm này không thực hiện được: {blocked || 'robot chưa sẵn sàng'}.</p>}
-    {set.isError && <p role="alert" className="mt-1.5 text-[12.5px] font-semibold text-[#9d3428]">{operationRefusal(set.error).message}</p>}
+    {set.isError && !confirming && <p role="alert" className="mt-1.5 text-[12.5px] font-semibold text-[#9d3428]">{operationRefusal(set.error).message}</p>}
+    <ConfirmationDialog open={confirming} title="Bật tự đi tiếp?" confirmLabel="Bật tự đi tiếp" busyLabel="Đang lưu…" withReason={false}
+      description="Khi hết giờ dừng ở mỗi điểm, robot sẽ tự đi tới điểm tiếp theo mà không chờ bạn bấm Đi tiếp. Nó chỉ đi khi mọi điều kiện di chuyển đạt. Bạn tắt lại được bất cứ lúc nào."
+      busy={set.isPending} error={set.isError ? operationRefusal(set.error).message : null} confirmDisabled={disabled}
+      onCancel={() => { if (!set.isPending) { set.reset(); setConfirming(false) } }}
+      onConfirm={() => { save(true).then(() => setConfirming(false), () => undefined) }} />
   </div>
 }
 

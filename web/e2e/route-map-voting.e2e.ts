@@ -44,7 +44,7 @@ test('Staff keeps five voting POIs and opens a reviewed draft on the latest map'
   await page.screenshot({ path: 'e2e-results/screenshots/route-vote-five-desktop.png', fullPage: true })
   await next.click()
   await page.getByRole('button', { name: /^Tiếp/ }).click()
-  await expect(page.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Lưu nháp' })).toBeEnabled()
   // Navigate explicitly in this isolated fixture: no real draft is saved.
   page.once('dialog', dialog => dialog.accept())
   await page.goto(`/staff/manage/routes/${route.routeId}`)

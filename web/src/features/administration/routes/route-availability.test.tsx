@@ -162,6 +162,13 @@ describe('Versioned route availability', () => {
     expect(within(screen.getByRole('article')).queryByRole('button')).not.toBeInTheDocument()
   })
 
+  it('keeps stopping a route in the danger zone at the end of the detail page, not in the header', async () => {
+    showDetail()
+    const danger = await screen.findByRole('region', { name: 'Vùng nguy hiểm' })
+    expect(within(danger).getByRole('button', { name: 'Ngừng sử dụng' })).toHaveClass('text-[#b23e31]')
+    expect(screen.getAllByRole('button', { name: 'Ngừng sử dụng' })).toHaveLength(1)
+  })
+
   it('confirms with the scheduled Tours linked before stopping a route', async () => {
     showDetail()
     fireEvent.click(await screen.findByRole('button', { name: 'Ngừng sử dụng' }))

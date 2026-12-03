@@ -2,11 +2,11 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type Keyboard
 import { Link, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Archive, ArrowUpDown, FileText, Maximize2, MapPinOff, Pencil, Plus, RotateCcw, Send, Trash2, Volume2, X } from 'lucide-react'
-import { PageHeader, SearchField } from '../../../components/ui/ConsolePrimitives'
+import { LoadErrorPanel, PageHeader, SearchField } from '../../../components/ui/ConsolePrimitives'
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { cardClass, buttonClass, inputClass } from '../../../components/ui/ui-classes'
 import { formatDateTime } from '../../../components/ui/date-time'
-import { AdminErrorPanel, AdminPage, EmptyState, Notice, SkeletonRows } from '../../../features/administration/AdminUi'
+import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
 import { ToneBadge } from '../../../features/technical/TechnicalUi'
 import { useDiscardPoiProposal, useMapVersions, usePoiProposals, useReactivatePoiProposal, useRetirePoiProposal } from '../../../features/technical/technical-hooks'
 import { errorText } from '../../../features/technical/technical-format'
@@ -22,6 +22,8 @@ import { isTouchScreen, mapZoomHint } from '../../../features/administration/poi
 import { awaitingAgainText, effectiveFailRecord, poiStatus, type PoiStatus } from '../../../features/administration/pois/poi-status'
 import { RouteScheduledToursList } from '../../../features/administration/routes/RouteScheduledTours'
 import { useAuthStore } from '../../../stores/auth-store'
+import { Notice } from '../../../components/ui/Notice'
+import { EmptyState } from '../../../components/ui/EmptyState'
 
 type Status = PoiStatus
 /** A retired POI (ADR-0062) has its own filter and label; the check-state filters leave it out. */
@@ -51,10 +53,10 @@ const isRetired = (p: PoiProposal) => Boolean(p.retiredAt)
 const RETIRED_CHIP = 'bg-[#eef0f3] text-[#5a6473]'
 const matchesFilter = (p: PoiProposal, filter: Filter) =>
   filter === 'all' || (filter === 'RETIRED' ? isRetired(p) : !isRetired(p) && statusOf(p) === filter)
-/** On the map every point is grey except a failed one (red) and the chosen one (blue). Labels come from `VERIFICATION`. */
+/** On the map every point is grey except a failed one (red) and the chosen one (the console accent). Labels come from `VERIFICATION`. */
 const NEUTRAL_PIN = '#7c8ba1'
 const FAIL_PIN = '#e05a4f'
-const SELECTED_PIN = '#3b82f6'
+const SELECTED_PIN = '#2d719e'
 const PIN: Record<Status, string> = { DRAFT: NEUTRAL_PIN, WAIT: NEUTRAL_PIN, PASS: NEUTRAL_PIN, FAIL: FAIL_PIN }
 const ORDER: Status[] = ['DRAFT', 'WAIT', 'PASS', 'FAIL']
 const card = `${cardClass} min-w-0`
@@ -128,7 +130,7 @@ export default function StaffManagePoisPage() {
           {maps.map(map => <option key={map.id} value={map.id}>{mapName(map.id, map.key)}</option>)}
         </select>}
         <label className="flex cursor-pointer items-center gap-2 text-sm text-[#2d3748]">
-          <input type="checkbox" checked={deployedOnly} onChange={e => setDeployedOnly(e.target.checked)} className="size-4 rounded border-[#cbd5e1] accent-[#3b82f6]" />
+          <input type="checkbox" checked={deployedOnly} onChange={e => setDeployedOnly(e.target.checked)} className="size-4 rounded border-[#cbd5e1] accent-[#2d719e]" />
           Chỉ bản đồ đang chạy trên robot
         </label>
         <SearchField value={search} onChange={setSearch} label="Tìm POI" placeholder="Tìm tên, mục đích POI…" className="w-full sm:ml-auto sm:w-64" />
@@ -164,8 +166,8 @@ export default function StaffManagePoisPage() {
           {proposals.isSuccess && <span className="text-xs text-[#718096]">{scoped.length} điểm{rows.length !== scoped.length ? `, đang hiện ${rows.length}` : ''}</span>}
           </div>
         </div>
-        {proposals.isPending ? <SkeletonRows rows={4} /> : proposals.error ? <AdminErrorPanel title="Không tải được đề xuất POI." onRetry={() => void proposals.refetch()} /> : !rows.length ?
-          (blocked && !everyProposal.length ? <NoEligibleMap maps={mapItems} /> : <EmptyState title={all.length || deployedOnly ? 'Không có POI khớp bộ lọc' : 'Chưa có đề xuất POI'} description={all.length || deployedOnly ? 'Đổi trạng thái hoặc từ khóa để tìm điểm tham quan.' : 'Tạo đề xuất từ một bản đồ đã tải lên.'} />) :
+        {proposals.isPending ? <SkeletonRows rows={4} /> : proposals.error ? <LoadErrorPanel title="Không tải được đề xuất POI." onRetry={() => void proposals.refetch()} /> : !rows.length ?
+          (blocked && !everyProposal.length ? <NoEligibleMap maps={mapItems} /> : <EmptyState variant="empty" title={all.length || deployedOnly ? 'Không có POI khớp bộ lọc' : 'Chưa có đề xuất POI'} description={all.length || deployedOnly ? 'Đổi trạng thái hoặc từ khóa để tìm điểm tham quan.' : 'Tạo đề xuất từ một bản đồ đã tải lên.'} />) :
           <ul ref={listRef} aria-label="Điểm tham quan" className="min-h-0 divide-y divide-[#eef2f6] overflow-y-auto border-t border-[#eef2f6]">{rows.map((p) => {
             const verification = VERIFICATION[statusOf(p)]
             const narration = narrationStatus(p.narration)
@@ -174,7 +176,7 @@ export default function StaffManagePoisPage() {
             return <li key={p.id} data-active={active} className={active ? 'bg-[#f5f9ff]' : ''}>
               <button type="button" onClick={() => setChosen(active ? null : p.id)} aria-pressed={active} aria-label={`Chọn ${p.revision.name}`}
                 className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors ${focus} ${active ? '' : 'hover:bg-[#f8fafc]'}`}>
-                <span aria-hidden="true" className={`grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold tabular-nums ${active ? 'bg-[#3b82f6] text-white' : 'bg-[#f1f5f9] text-[#2d3748]'}`}>{number.get(p.id)}</span>
+                <span aria-hidden="true" className={`grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold tabular-nums ${active ? 'bg-[#2d719e] text-white' : 'bg-[#f1f5f9] text-[#2d3748]'}`}>{number.get(p.id)}</span>
                 <span className="min-w-0 flex-1">
                   <b className="block truncate text-sm font-semibold text-[#2d3748]">{p.revision.name}</b>
                   <span className="block truncate text-xs text-[#718096]">{p.revision.purpose}</span>
@@ -263,7 +265,7 @@ function PoiCard({ proposal, n, style, onClose }: { proposal: PoiProposal; n: nu
     <section aria-label="Điểm đang chọn" style={style}
       className="absolute z-10 flex flex-col overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white text-left shadow-md">
       <div className="flex items-start gap-3 border-b border-[#f1f5f9] px-4 py-3">
-        <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-[#3b82f6] text-sm font-bold text-white tabular-nums">{n}</span>
+        <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-[#2d719e] text-sm font-bold text-white tabular-nums">{n}</span>
         <div className="min-w-0 flex-1">
           <h3 className="text-[15px] leading-snug font-semibold text-[#0f172a]">{proposal.revision.name}</h3>
           {proposal.revision.purpose && <p className="text-xs text-[#64748b]">{proposal.revision.purpose}</p>}
@@ -303,9 +305,10 @@ function PoiCard({ proposal, n, style, onClose }: { proposal: PoiProposal; n: nu
         <div className="flex flex-wrap items-center gap-2 border-t border-[#f1f5f9] pt-3 empty:hidden">
           {plainLink && <Link to={href(null)} className={buttonClass('secondary', 'sm')}><FileText size={14} aria-hidden="true" />Xem đề xuất</Link>}
           {/* The server decides (ADR-0062): discard while no route revision uses it, retire once one does. */}
-          {proposal.canDiscard && <DiscardPoi proposal={proposal} />}
           {proposal.canRetire && <RetirePoi proposal={proposal} />}
           {proposal.canReactivate && <ReactivatePoi proposal={proposal} />}
+          {/* Removing the point for good is the riskiest action here, so it comes last. */}
+          {proposal.canDiscard && <DiscardPoi proposal={proposal} />}
         </div>
       </div>
     </section>
@@ -318,8 +321,8 @@ function DiscardPoi({ proposal }: { proposal: PoiProposal }) {
   const discard = useDiscardPoiProposal()
   const close = () => { setOpen(false); discard.reset() }
   return <>
-    <button type="button" onClick={() => setOpen(true)} className={`${buttonClass('secondary', 'sm')} text-[#a4473d]`}><Trash2 size={14} aria-hidden="true" />Xoá điểm</button>
-    <ConfirmationDialog open={open} tone="danger" withReason={false} title={`Xoá ${proposal.revision.name}?`} confirmLabel="Xoá điểm" busyLabel="Đang xoá…"
+    <button type="button" onClick={() => setOpen(true)} className={buttonClass('danger', 'sm')}><Trash2 size={14} aria-hidden="true" />Xóa điểm</button>
+    <ConfirmationDialog open={open} tone="danger" withReason={false} title={`Xóa ${proposal.revision.name}?`} confirmLabel="Xóa điểm" busyLabel="Đang xóa…"
       busy={discard.isPending} error={discard.error ? errorText(discard.error) : null} onCancel={close}
       onConfirm={() => discard.mutate(proposal, { onSuccess: () => setOpen(false) })}
       description="Điểm sẽ không còn trong danh sách và hàng chờ kiểm chứng, không thể sửa hay gửi lại. Lịch sử chỉnh sửa và kiểm chứng vẫn được lưu. Chưa có tuyến nào dùng điểm này, kể cả tuyến đã ngưng dùng." />
@@ -338,7 +341,7 @@ function RetirePoi({ proposal }: { proposal: PoiProposal }) {
     <ConfirmationDialog open={open} tone="danger" withReason={false} title={`Ngưng dùng ${proposal.revision.name}?`} confirmLabel="Ngưng dùng" busyLabel="Đang lưu…"
       busy={retire.isPending} error={retire.error ? errorText(retire.error) : null} onCancel={close}
       onConfirm={() => retire.mutate(proposal, { onSuccess: () => setOpen(false) })}
-      description="Điểm này đã nằm trong tuyến nên không xoá được. Tuyến và Tour đã lưu không đổi gì và vẫn chạy điểm này. Sau khi ngưng dùng, tuyến mới không chọn được điểm này, và điểm không sửa, gửi kiểm hay đổi thuyết minh được cho tới khi dùng lại.">
+      description="Điểm này đã nằm trong tuyến nên không xóa được. Tuyến và Tour đã lưu không đổi gì và vẫn chạy điểm này. Sau khi ngưng dùng, tuyến mới không chọn được điểm này, và điểm không sửa, gửi kiểm hay đổi thuyết minh được cho tới khi dùng lại.">
       {tours.isPending ? <p aria-busy="true" className="text-xs text-[#64748b]">Đang tải Tour đã lên lịch…</p>
         : tours.isError ? <p role="alert" className="text-xs text-[#b23e31]">Không tải được danh sách Tour đã lên lịch. Đóng hộp thoại rồi thử lại.</p>
         : !tours.data.length ? <p className="text-xs text-[#64748b]">Không có Tour nào đã lên lịch đi qua điểm này.</p>
@@ -382,7 +385,7 @@ function PoiMap({ proposals, framed, mapVersionId, mapLabel, number, selected, o
   const frame = useRef<HTMLElement>(null)
   const [touch] = useState(isTouchScreen)
   if (!mapVersionId) return <section className={`${card} p-6 text-center text-[13px] text-[#718096]`} aria-label="Bản đồ POI">Chưa có bản đồ cho các POI đang lọc.</section>
-  if (error) return <section aria-label="Bản đồ POI"><AdminErrorPanel title="Không tải được bản đồ." description={error} onRetry={retry} /></section>
+  if (error) return <section aria-label="Bản đồ POI"><LoadErrorPanel title="Không tải được bản đồ." description={error} onRetry={retry} /></section>
   if (!map) return <section className={`${card} overflow-hidden`} aria-label="Bản đồ POI"><SkeletonRows rows={6} label="Đang tải bản đồ" /></section>
   const selectedId = selected?.id
   const points = proposals.map((p) => ({ p, at: rosToImage(map, { x: p.revision.x, y: p.revision.y }) }))

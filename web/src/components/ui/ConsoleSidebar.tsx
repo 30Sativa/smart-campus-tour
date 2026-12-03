@@ -60,16 +60,16 @@ export function ConsoleSidebar({
           <span className="grid size-9 place-items-center rounded-xl bg-[#ccecff] text-[#26638c]"><Bot size={19} aria-hidden="true" /></span>
           <span className="min-w-0">
             <span className="block truncate text-sm font-bold tracking-[-0.04em] text-[#173b59]">CampusTour</span>
-            <span className="block text-[10px] font-semibold tracking-[0.06em] text-[#879faf]">{areaName}</span>
+            <span className="block text-[10.5px] font-semibold tracking-[0.06em] text-[#557489]">{areaName}</span>
           </span>
         </Link>
-        <button ref={closeRef} type="button" onClick={onNavigate} className="grid size-9 place-items-center rounded-xl text-[#94a3b8] transition-colors hover:bg-[#f1f5f9] lg:hidden" aria-label="Đóng menu"><X size={19} /></button>
+        <button ref={closeRef} type="button" onClick={onNavigate} className="grid size-9 place-items-center rounded-xl text-[#64748b] transition-colors hover:bg-[#f1f5f9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2d719e] lg:hidden" aria-label="Đóng menu"><X size={19} /></button>
       </div>
 
       <nav className="flex-1 overflow-y-auto px-4 py-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label={navLabel}>
         {sections.map((section, index) => (
           <div key={section.label ?? index} className={index ? 'mt-5' : ''}>
-            {section.label && <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-[#86a7ba]">{section.label}</p>}
+            {section.label && <p className="mb-2 px-3 text-[11px] font-bold uppercase tracking-[0.12em] text-[#557489]">{section.label}</p>}
             <div className="space-y-0.5">
               {section.items.map(({ label: itemLabel, path, icon: Icon }) => {
                 const active = currentPath === path
@@ -110,7 +110,7 @@ export function ConsoleSidebar({
             <span className="grid size-8 place-items-center rounded-full bg-[#e3f2ff] text-[#2b6c98]"><UserIcon size={15} aria-hidden="true" /></span>
             <div className="min-w-0">
               <p className="truncate text-[13px] font-semibold text-[#1e293b]">{user.name}</p>
-              <p className="truncate text-[11px] text-[#94a3b8]">{user.role}</p>
+              <p className="text-muted truncate text-[11px]">{user.role}</p>
             </div>
           </div>
         )}

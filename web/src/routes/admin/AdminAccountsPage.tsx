@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Plus, RotateCcw } from 'lucide-react'
 import { PageHeader, Pagination, SearchField, panelClass } from '../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../components/ui/ui-classes'
-import { AdminPage, EmptyState, Notice, SkeletonRows } from '../../features/administration/AdminUi'
+import { AdminPage, SkeletonRows } from '../../features/administration/AdminUi'
 import { AccountStatusAction } from '../../features/administration/accounts/components/AccountStatusAction'
 import { AccountTable, type AccountLifecycleAction } from '../../features/administration/accounts/components/AccountTable'
 import { EditAccountDialog } from '../../features/administration/accounts/components/EditAccountDialog'
@@ -11,6 +11,8 @@ import { accountRequestError } from '../../features/administration/accounts/erro
 import { useAccounts } from '../../features/administration/accounts/hooks'
 import { useDebouncedValue } from '../../features/administration/use-debounced-value'
 import type { AccountListItem, AccountSort, AccountSortField } from '../../features/administration/accounts/types'
+import { Notice } from '../../components/ui/Notice'
+import { EmptyState } from '../../components/ui/EmptyState'
 
 const PAGE_SIZE = 20
 
@@ -62,10 +64,9 @@ export default function AdminAccountsPage() {
             </Notice>
           </div>
         ) : pageData?.data.length === 0 ? (
-          <EmptyState
+          <EmptyState variant="empty"
             title={debouncedSearch ? 'Không có tài khoản nào khớp tìm kiếm' : 'Chưa có tài khoản nào'}
-            description={debouncedSearch ? 'Thử tên đăng nhập hoặc họ tên khác.' : 'Tạo tài khoản Nhân viên vận hành, Nhân viên kỹ thuật hoặc Đại diện trường để bắt đầu.'}
-            action={!debouncedSearch ? <button type="button" onClick={() => setCreateOpen(true)} className={buttonClass('primary', 'sm')}><Plus size={15} aria-hidden="true" />Tạo tài khoản</button> : undefined}
+            description={debouncedSearch ? 'Thử tên đăng nhập hoặc họ tên khác.' : 'Bấm Tạo tài khoản ở đầu trang để thêm Nhân viên vận hành, Nhân viên kỹ thuật hoặc Đại diện trường.'}
           />
         ) : pageData ? (
           <>

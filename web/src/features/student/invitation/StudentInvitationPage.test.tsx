@@ -30,6 +30,10 @@ let client: QueryClient
 function response(data: unknown = info, status = 200) {
   return new Response(JSON.stringify({ success: status === 200, data }), { status })
 }
+/** The request path: `.env.local` may set VITE_API_BASE_URL, which makes every fetch URL absolute. */
+function pathOf(url: string) {
+  return new URL(url, 'http://test.invalid').pathname
+}
 function fetchCalls() {
   return (vi.mocked(globalThis.fetch).mock.calls as unknown as [string][]).map(([url]) => url)
 }
@@ -249,6 +253,26 @@ it('keeps the waiting room usable when the route view fails', async () => {
   await waitFor(() => expect(fetchCalls().some(url => url.endsWith('/view'))).toBe(true))
   expect(screen.queryByText(/^Xem trước/)).not.toBeInTheDocument()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  // A quiet note with a retry, not an alert: the waiting room itself still works.
+  expect(await screen.findByText('Chưa tải được lộ trình và tiến độ của buổi này.')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Thử lại' })).toBeEnabled()
+})
+
+it('asks before leaving a running Tour and stays when the viewer goes back', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/leave') ? response(null)
+    : url.endsWith('/view') ? response(view) : response({ ...info, tourState: 'RUNNING' })))
+  mount()
+  await screen.findByRole('heading', { name: 'Buổi tham quan đang diễn ra', level: 2 })
+  fireEvent.click(screen.getByRole('button', { name: 'Rời buổi xem' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Rời buổi tham quan đang diễn ra?' })
+  expect(fetchCalls().some(url => url.endsWith('/leave'))).toBe(false)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Quay lại' }))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(fetchCalls().some(url => url.endsWith('/leave'))).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Rời buổi xem' }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Rời buổi xem' }))
+  expect(await screen.findByLabelText('Mã truy cập')).toBeVisible()
+  expect(fetchCalls().some(url => url.endsWith('/leave'))).toBe(true)
 })
 
 it('talks with the guide in its own tab: an unread mark, the message, and a private text reply (ADR-0070)', async () => {
@@ -276,7 +300,7 @@ it('talks with the guide in its own tab: an unread mark, the message, and a priv
   const isReply = ([url, options]: [string, RequestInit?]) => url.endsWith('/talk') && options?.method === 'POST'
   await waitFor(() => expect((fetch.mock.calls as unknown as [string, RequestInit][]).some(isReply)).toBe(true))
   const [url, init] = (fetch.mock.calls as unknown as [string, RequestInit][]).find(isReply)!
-  expect(url).toBe(`/api/student/tours/${tourId}/talk`)
+  expect(pathOf(url)).toBe(`/api/student/tours/${tourId}/talk`)
   expect(JSON.parse(String(init.body))).toEqual({ text: 'Thư viện ạ' })
   expect(init.credentials).toBe('include')
   expect(new Headers(init.headers).get('Authorization')).toBeNull()
@@ -430,7 +454,8 @@ it('offers the code form and a retry after 8 s without a session answer', async 
     expect(screen.queryByLabelText('Mã truy cập')).not.toBeInTheDocument()
     act(() => { vi.advanceTimersByTime(200) })
     expect(screen.getByRole('status')).toHaveTextContent('Chưa kiểm tra được lời mời')
-    expect(screen.getByLabelText('Mã truy cập')).toBeVisible()
+    // Only the reason and one retry: the code field waits until the check answers.
+    expect(screen.queryByLabelText('Mã truy cập')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }))
     expect(await screen.findByText('Bạn đã vào phòng chờ')).toBeVisible()
     expect(sessions).toBe(2)
@@ -443,7 +468,7 @@ it.each([
   ['offline', () => { throw new TypeError('offline') }],
   ['cancelled', () => { throw new DOMException('The user aborted a request.', 'AbortError') }],
   ['server error', () => response(null, 503)],
-])('shows the code form with "Chưa kiểm tra được lời mời" when the check fails (%s)', async (_name, fail) => {
+])('shows only "Chưa kiểm tra được lời mời" and Thử lại, no code form, when the check fails (%s)', async (_name, fail) => {
   let sessions = 0
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url.endsWith('/talk/voice-access')) return response(null, 409)
@@ -453,7 +478,8 @@ it.each([
   }))
   mount()
   expect(await screen.findByRole('status')).toHaveTextContent('Chưa kiểm tra được lời mời')
-  expect(screen.getByLabelText('Mã truy cập')).toBeVisible()
+  expect(screen.queryByLabelText('Mã truy cập')).not.toBeInTheDocument()
+  expect(screen.getAllByRole('button', { name: 'Thử lại' })).toHaveLength(1)
   expect(screen.queryByRole('button', { name: 'Kết nối lại' })).not.toBeInTheDocument()
   expect(screen.queryByText(/Không kết nối được hệ thống/)).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }))
@@ -669,7 +695,7 @@ describe('the vote for the next POI (ADR-0065)', () => {
     expect(await box.findByText('Bạn đã bầu Phòng B.')).toBeInTheDocument()
     expect(box.getByRole('button', { name: /Phòng B/ })).toHaveTextContent('2 phiếu')
     const put = (vi.mocked(globalThis.fetch).mock.calls as unknown as [string, Init][]).find(([url, init]) => url.endsWith('/vote') && init.method === 'PUT')!
-    expect(put[0]).toBe(`/api/student/tours/${tourId}/vote`)
+    expect(pathOf(put[0])).toBe(`/api/student/tours/${tourId}/vote`)
     expect(JSON.parse(String(put[1].body))).toEqual({ stopVisitId: 'visit-1', stopId: 'sb' })
     expect(put[1].credentials).toBe('include')
   })

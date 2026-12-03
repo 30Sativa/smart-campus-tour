@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Check, FilePlus2, Trash2 } from 'lucide-react'
 import { buttonClass } from '../../../components/ui/ui-classes'
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
-import { Notice } from '../AdminUi'
 import { useAuthStore } from '../../../stores/auth-store'
 import type { PoiNarrationRevision, PoiProposal } from '../../technical/api/technical'
 import { useApprovePoiNarration, useDiscardPoiNarration, useMapVersions, usePoiNarrations, useSavePoiNarrationDraft } from '../../technical/technical-hooks'
@@ -11,6 +10,8 @@ import { campusShortStamp } from '../tours/tour-calendar'
 import { narrationDiff } from './narration-diff'
 import { NarrationTextField } from './NarrationTextField'
 import { narrationEstimateText, useNarrationPreview } from './use-narration-preview'
+import { Notice } from '../../../components/ui/Notice'
+
 const card = 'ct-panel min-w-0 rounded-[15px] bg-white shadow-[0_3.5px_5.5px_rgba(0,0,0,0.04)]'
 
 /** A POI narration has no fallback video any more (group H): only the Tour's own video is ever shown to students. */
@@ -80,7 +81,7 @@ export function PoiNarrationPanel({ proposal }: { proposal: PoiProposal }) {
       : versions.isError ? <div className="mt-3"><Notice tone="danger" action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void versions.refetch()}>Thử lại</button>}>Không tải được thuyết minh. {errorText(versions.error)}</Notice></div>
       : <>
         {error && <div className="mt-3"><Notice tone="danger">{error}</Notice></div>}
-        {readOnly && <p className="mt-3 text-sm text-[#718096]">{proposal.retiredAt ? 'POI đã ngưng dùng; thuyết minh chỉ để xem. Dùng lại POI để sửa hoặc duyệt thuyết minh.' : 'POI đã bị xoá khỏi danh sách; thuyết minh chỉ để xem.'}</p>}
+        {readOnly && <p className="mt-3 text-sm text-[#718096]">{proposal.retiredAt ? 'POI đã ngưng dùng; thuyết minh chỉ để xem. Dùng lại POI để sửa hoặc duyệt thuyết minh.' : 'POI đã bị xóa khỏi danh sách; thuyết minh chỉ để xem.'}</p>}
 
         {approved && <div className="mt-4 rounded-xl border border-[#cfe0f5] bg-[#f7faff] p-4" role="group" aria-label="Đang dùng">
           <div className="flex flex-wrap items-center justify-between gap-2">

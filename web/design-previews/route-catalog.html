@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Danh mục tuyến · Bản xem trước</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./route-catalog.css" />
+</head>
+<body>
+  <div class="preview-bar"><span><b>BẢN XEM TRƯỚC</b><span class="preview-note">Dữ liệu minh họa theo ảnh, chưa áp dụng vào hệ thống</span></span><label><input id="simulate" type="checkbox" /> Giả lập có robot sẵn sàng</label></div>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-icon" data-icon="bot"></span><div><strong>CampusTour</strong><small>DT-AMR · Vận hành</small></div><span class="collapse">‹</span></div>
+      <nav aria-label="Điều hướng mẫu">
+        <div class="nav-item"><i data-icon="monitor"></i>Điều hành trực tiếp</div><div class="nav-item"><i data-icon="box"></i>Digital Twin</div><div class="nav-item"><i data-icon="bot"></i>Robot & thiết bị</div>
+        <p class="nav-label">TOUR & ĐĂNG KÝ</p><div class="nav-item"><i data-icon="calendar"></i>Lịch Tour</div><div class="nav-item"><i data-icon="clipboard"></i>Đăng ký đoàn</div>
+        <p class="nav-label">NỘI DUNG THAM QUAN</p><div class="nav-item"><i data-icon="pin"></i>Quản lý POI</div><div class="nav-item selected"><i data-icon="route"></i>Danh mục tuyến<span class="nav-dot"></span></div>
+        <p class="nav-label">LỊCH SỬ</p><div class="nav-item"><i data-icon="history"></i>Lịch sử Tour</div><div class="nav-item"><i data-icon="chart"></i>Phân tích tương tác</div>
+      </nav>
+      <div class="side-footer"><span class="avatar">ST</span><div><b>staffThanh</b><small>Nhân viên vận hành</small></div><i data-icon="logout"></i></div>
+    </aside>
+    <main>
+      <header class="topbar"><span>Nội dung tham quan <span class="slash">/</span> <b>Danh mục tuyến</b></span><span class="top-right"><span class="demo-label">Chế độ xem trước</span><i data-icon="bell"></i><span class="avatar">ST</span></span></header>
+      <div class="content">
+        <section class="page-head"><div><p class="eyebrow">NỘI DUNG THAM QUAN</p><h1>Danh mục tuyến<span class="title-count">10</span></h1><p class="subtitle">Một góc nhìn rõ ràng, từ lộ trình đến khả năng lập lịch.</p></div><button class="btn primary" id="create"><i data-icon="plus"></i>Tạo tuyến</button></section>
+        <section class="poi-atelier" aria-label="Chọn thiết kế POI">
+          <div class="atelier-heading"><div><span class="eyebrow">POI ATELIER</span><h2>Chọn một nhịp điệu cho hành trình.</h2></div><span>3 kiểu tương tác · Bấm để thử trên danh mục</span></div>
+          <div class="style-options" role="group" aria-label="Kiểu bước POI">
+            <button class="style-option" data-style="metro" aria-pressed="true"><span class="style-art art-metro"><svg viewBox="0 0 300 64" aria-hidden="true"><path class="art-rail" d="M18 44H68C100 44 90 18 122 18H160C192 18 182 44 214 44H282"/><circle cx="18" cy="44" r="6"/><circle cx="94" cy="31" r="6"/><circle cx="150" cy="18" r="8"/><circle cx="206" cy="43" r="6"/><circle cx="282" cy="44" r="6"/></svg></span><span class="style-info"><span><b>01 / Metro flow</b><small>Đường cong mềm, trạm có quầng sáng</small></span><span class="style-radio"></span></span><span class="recommend">Đề xuất</span></button>
+            <button class="style-option" data-style="tickets" aria-pressed="false"><span class="style-art art-tickets"><span><b>01</b><small>SẢNH</small></span><span><b>02</b><small>THƯ VIỆN</small></span><span><b>03</b><small>TRẢI NGHIỆM</small></span><span><b>04</b><small>KẾT THÚC</small></span></span><span class="style-info"><span><b>02 / Journey tickets</b><small>Từng POI là một tấm vé nhỏ</small></span><span class="style-radio"></span></span></button>
+            <button class="style-option" data-style="constellation" aria-pressed="false"><span class="style-art art-constellation"><svg viewBox="0 0 300 64" aria-hidden="true"><path class="art-rail" d="M18 38 84 16 150 43 216 20 282 35"/><rect x="12" y="32" width="12" height="12" rx="3"/><rect x="78" y="10" width="12" height="12" rx="3"/><rect x="142" y="35" width="16" height="16" rx="4"/><rect x="210" y="14" width="12" height="12" rx="3"/><rect x="276" y="29" width="12" height="12" rx="3"/></svg></span><span class="style-info"><span><b>03 / Constellation</b><small>Nét đứt, điểm vuông như một bản đồ sao</small></span><span class="style-radio"></span></span></button>
+          </div>
+          <div class="style-demo"><div class="demo-caption"><span id="style-title">Metro flow</span><small>Thử rê chuột hoặc chạm từng điểm</small></div><div id="poi-sample"></div><p id="style-description" role="status" aria-live="polite"></p></div>
+        </section>
+        <div class="summary" id="summary" role="group" aria-label="Lọc nhanh theo điều kiện lập lịch"></div>
+        <section class="catalog" aria-label="Danh mục tuyến">
+          <div class="catalog-head"><div class="tabs" role="group" aria-label="Tình trạng sử dụng"><button aria-pressed="true" data-active="true">Đang sử dụng <span>10</span></button><button aria-pressed="false" data-active="false">Ngừng sử dụng <span>0</span></button></div><span class="help"><i data-icon="info"></i>Đủ điều kiện lập lịch chưa đồng nghĩa được bắt đầu Tour.</span></div>
+          <div class="toolbar"><label class="search"><i data-icon="search"></i><input id="search" type="search" placeholder="Tìm tên tuyến, điểm dừng…" aria-label="Tìm tuyến" /><kbd>/</kbd></label><div class="select-wrap"><i data-icon="pin"></i><select id="area" aria-label="Khu vực"><option value="all">Tất cả khu vực</option value="Tầng 6">Tầng 6</option><option value="Betea">Betea</option></select></div><div class="select-wrap sort"><i data-icon="sort"></i><select id="sort" aria-label="Sắp xếp tuyến"><option value="ready">Ưu tiên đủ điều kiện</option><option value="name">Tên tuyến A → Z</option><option value="stops-desc">Nhiều điểm dừng nhất</option><option value="stops-asc">Ít điểm dừng nhất</option></select></div></div>
+          <div class="list-caption"><span id="result" role="status" aria-live="polite"></span><button id="reset">Xóa bộ lọc</button><span class="poi-hint"><i data-icon="pointer"></i>Chạm vào POI để xem điểm dừng</span></div>
+          <div id="cards" class="cards"></div>
+          <footer class="catalog-footer"><span><span class="legend-dot"></span>POI đang dùng <span class="legend-dot retired"></span>POI ngừng dùng</span><span id="footer-count"></span></footer>
+        </section>
+        <p class="bottom-note"><i data-icon="shield"></i>Khả năng lập lịch sẽ theo kết quả kiểm tra từ máy chủ. Robot và ca cụ thể được kiểm tra khi tạo Tour.</p>
+      </div>
+    </main>
+  </div>
+  <dialog id="details" aria-labelledby="dialog-title"><button class="dialog-close" aria-label="Đóng chi tiết"><i data-icon="close"></i></button><div id="dialog-content"></div><form method="dialog"><button class="btn primary">Đã hiểu</button></form></dialog>
+  <div class="toast" id="toast" role="status"></div>
+  <script type="module" src="./route-catalog.ts"></script>
+</body>
+</html>

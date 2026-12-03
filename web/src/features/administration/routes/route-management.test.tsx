@@ -134,7 +134,7 @@ describe('Staff versioned Route workflow', () => {
     fireEvent.click(screen.getByRole('button', { name: /Bước 3/ }))
     expect(within(screen.getByRole('region', { name: 'Điểm bắt đầu' })).getByText('Chưa chọn')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Bước 4/ }))
-    expect(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Lưu nháp' })).toBeDisabled()
     expect(requests.filter(request => request.init?.method === 'POST')).toHaveLength(0)
   })
 
@@ -204,7 +204,7 @@ describe('Staff versioned Route workflow', () => {
     next()
     startFromPoi('poi-rev-parking')
     next()
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }))
     expect(await screen.findByRole('heading', { name: 'Library tour' })).toBeInTheDocument()
     expect(requests.filter(r => r.url.pathname === '/api/staff/routes' && r.init?.method === 'POST')).toHaveLength(1)
     const create = requests.find(r => r.url.pathname === '/api/staff/routes' && r.init?.method === 'POST')!
@@ -278,7 +278,7 @@ describe('Staff versioned Route workflow', () => {
     next()
     startFromPoi('poi-rev-parking')
     next()
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }))
     expect(await screen.findByText('POI Verified hall chưa có thuyết minh đã duyệt. Nhờ một Staff khác duyệt thuyết minh ở trang POI, hoặc bỏ điểm đó ở bước 2, rồi lưu lại.')).toBeInTheDocument()
   })
 
@@ -331,7 +331,7 @@ describe('Staff versioned Route workflow', () => {
       next()
       startFromPoi('poi-rev-parking')
       next()
-      fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }))
       expect(await screen.findByText('POI Verified hall đã ngưng dùng. Bỏ khỏi tuyến hoặc dùng lại POI.')).toBeInTheDocument()
     })
   })
@@ -364,7 +364,7 @@ describe('Staff versioned Route workflow', () => {
       expect(step.queryByRole('checkbox', { name: /Old entrance/ })).not.toBeInTheDocument()
 
       fireEvent.click(screen.getByRole('button', { name: /Xem lại và lưu/ }))
-      fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }))
       await waitFor(() => expect(requests.some(r => r.url.pathname === '/api/staff/routes/route-1/revisions' && r.init?.method === 'POST')).toBe(true))
       const body = JSON.parse(String(requests.find(r => r.url.pathname === '/api/staff/routes/route-1/revisions' && r.init?.method === 'POST')!.init?.body))
       expect(body.stops[0]).toEqual({ poiRevisionId: 'poi-rev-pass', dwellSeconds: 45, headSteps: [{ preset: 'FRONT', holdSeconds: 10 }] })
@@ -443,7 +443,7 @@ describe('Staff versioned Route workflow', () => {
       next()
       startFromPoi('poi-rev-parking')
       next()
-      fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }))
       expect(await screen.findByText('POI Verified hall đã có trong tuyến. Mỗi POI chỉ được dùng một lần. Bỏ một trong hai điểm dừng ở bước 2 rồi lưu lại.')).toBeInTheDocument()
     })
   })
@@ -717,7 +717,7 @@ describe('Staff versioned Route workflow', () => {
       // No second formula in the web: the longest order is the server's.
       expect(review.getByText('Hệ thống tính thời lượng dự kiến khi lưu, dự phòng cho mọi thứ tự bình chọn.')).toBeInTheDocument()
       expect(review.queryByText(/Thời lượng dự kiến khoảng/)).not.toBeInTheDocument()
-      fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }))
       await waitFor(() => expect(saved()).toMatchObject({ viewerChoosesNextStop: true, endMode: 'POSE', startX: 14, startY: 24, endX: 14, endY: 24 }))
     })
 
@@ -737,7 +737,7 @@ describe('Staff versioned Route workflow', () => {
       fireEvent.click(screen.getByRole('checkbox', { name: /Fifth stop/ }))
       next()
       next()
-      const save = screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' })
+      const save = screen.getByRole('button', { name: 'Lưu nháp' })
       expect(save).toBeEnabled()
       fireEvent.click(save)
       await waitFor(() => {
@@ -750,7 +750,7 @@ describe('Staff versioned Route workflow', () => {
 
     it('sends the switch off on an ordinary route', async () => {
       await fillNewRoute()
-      fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }))
       await waitFor(() => expect(saved()).toMatchObject({ viewerChoosesNextStop: false, endMode: 'LAST_POI' }))
     })
 
@@ -762,7 +762,7 @@ describe('Staff versioned Route workflow', () => {
     ])('explains %s in Vietnamese', async (code, text) => {
       createFailure = new Response(JSON.stringify({ success: false, message: 'Refused', data: null, errors: { code } }), { status: 409, headers: { 'Content-Type': 'application/json' } })
       await fillNewRoute()
-      fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }))
       expect(await screen.findByText(text)).toBeInTheDocument()
     })
 
@@ -830,7 +830,7 @@ describe('Staff versioned Route workflow', () => {
     expect(screen.getByRole('button', { name: /Bước 4/ })).toBeEnabled()
     fireEvent.click(screen.getByRole('button', { name: /Bước 4/ }))
     expect(within(screen.getByRole('region', { name: 'Xem lại và lưu' })).getByText('x 11.40 m · y 21.60 m')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Lưu nháp' })).toBeEnabled()
   })
 
   // E1: an edit that changes nothing would save a copy of the revision in use.
@@ -846,12 +846,12 @@ describe('Staff versioned Route workflow', () => {
     fireEvent.click(screen.getByRole('button', { name: /Bước 4/ }))
     const hint = 'Chưa thay đổi gì so với bản đang dùng, nên không cần lưu. Muốn gửi Kỹ thuật chạy thử thì bấm Gửi chạy thử ở trang tuyến.'
     expect(screen.getByText(hint)).toBeInTheDocument()
-    for (const name of ['Lưu, chưa gửi chạy thử', 'Lưu và gửi chạy thử']) {
+    for (const name of ['Lưu nháp', 'Lưu và gửi chạy thử']) {
       const button = screen.getByRole('button', { name })
       expect(button).toBeDisabled()
       expect(button).toHaveAccessibleDescription(hint)
     }
-    fireEvent.submit(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }).closest('form')!)
+    fireEvent.submit(screen.getByRole('button', { name: 'Lưu nháp' }).closest('form')!)
     expect(requests.some(request => request.init?.method === 'POST')).toBe(false)
   })
 
@@ -871,7 +871,7 @@ describe('Staff versioned Route workflow', () => {
     fireEvent.change(await screen.findByLabelText('Tên tuyến'), { target: { value: 'Library tour mới' } })
     fireEvent.click(screen.getByRole('button', { name: /Bước 4/ }))
     expect(screen.getByText('Chỉ đổi tên tuyến: đường đi không đổi nên bản mới giữ kết quả chạy thử đạt, không cần chạy lại.')).toBeInTheDocument()
-    const save = screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' })
+    const save = screen.getByRole('button', { name: 'Lưu nháp' })
     expect(save).toBeEnabled()
     expect(save).not.toHaveAttribute('aria-describedby')
     fireEvent.click(save)
@@ -889,7 +889,7 @@ describe('Staff versioned Route workflow', () => {
     fireEvent.change(screen.getByLabelText('Mô tả'), { target: { value: 'Mô tả mới' } })
     fireEvent.click(screen.getByRole('button', { name: /Bước 4/ }))
     expect(screen.getByText('Chỉ đổi mô tả: đường đi không đổi nên bản mới giữ kết quả chạy thử không đạt. Nếu lỗi do đường đi thì sửa đường đi rồi gửi lại; nếu không thì nhờ Kỹ thuật chạy lại cùng đường đi.')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }))
     await waitFor(() => expect(useToastStore.getState().toasts.at(-1)?.detail).toMatch(/^Đường đi không đổi nên giữ kết quả chạy thử không đạt\. Nếu lỗi do đường đi thì sửa rồi gửi lại; nếu không, nhờ Kỹ thuật chạy lại\./))
   })
 
@@ -928,7 +928,7 @@ describe('Staff versioned Route workflow', () => {
     await screen.findByLabelText('Tên tuyến')
     fireEvent.click(screen.getByRole('button', { name: /Bước 4/ }))
     expect(screen.getByText('Chỉ cập nhật thuyết minh mới duyệt 2 điểm: đường đi không đổi nên bản mới giữ kết quả chạy thử đạt, không cần chạy lại.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Lưu nháp' })).toBeEnabled()
   })
 
   it('says when a tested route can start a Tour, and why not otherwise', async () => {
@@ -1107,7 +1107,7 @@ describe('Staff versioned Route workflow', () => {
     startFromPoi('poi-rev-parking')
     next()
     expect(within(screen.getByRole('region', { name: 'Xem lại và lưu' })).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Verified hall · dừng 45 giây', 'Verified entrance · dừng 30 giây'])
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi chạy thử' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }))
     await waitFor(() => expect(requests.some(r => r.url.pathname === '/api/staff/routes' && r.init?.method === 'POST')).toBe(true))
     const body = JSON.parse(String(requests.find(r => r.url.pathname === '/api/staff/routes' && r.init?.method === 'POST')!.init?.body))
     expect(body.stops.map((stop: { poiRevisionId: string; dwellSeconds: number }) => [stop.poiRevisionId, stop.dwellSeconds])).toEqual([['poi-rev-hall', 45], ['poi-rev-pass', 30]])

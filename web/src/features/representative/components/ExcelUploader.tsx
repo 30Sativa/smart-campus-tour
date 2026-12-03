@@ -97,7 +97,7 @@ export function ExcelUploader({ accepted, onAccept, onDiscard, inUse, error, exi
       {additionBlocked && <p className="rep-error-message" role="alert">Đã qua hạn thêm điểm xem mới 48 giờ trước giờ bắt đầu. Bạn vẫn có thể cập nhật hoặc loại dòng hiện tại theo quyền của hồ sơ.</p>}
       {keptCount > 0 && <p className="rep-file-warn">Xác nhận thay toàn bộ danh sách trong bản nháp; không ghép hai tệp. Dòng khớp email giữ định danh và quyền truy cập hiện tại. Thay đổi chỉ được gửi khi lưu đăng ký.</p>}
       <div className="rep-file-actions"><button type="button" className={repButton('secondary')} onClick={() => { setPhase({ kind: 'idle' }); onDiscard?.() }}>Bỏ tệp vừa chọn</button>
-        <button type="button" className={repButton('dark')} disabled={blocked} onClick={() => { onAccept(phase.result); setPhase({ kind: 'idle' }) }}>Xác nhận sử dụng danh sách này</button>
+        <button type="button" className={repButton('primary')} disabled={blocked} onClick={() => { onAccept(phase.result); setPhase({ kind: 'idle' }) }}>Xác nhận sử dụng danh sách này</button>
       </div>
     </div>}
   </div>

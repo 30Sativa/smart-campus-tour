@@ -4,7 +4,7 @@ import { CircleCheck, CircleX, Clock3, Copy, FileUp, LoaderCircle } from 'lucide
 import { Link, useSearchParams } from 'react-router'
 import { PageHeader, PanelHead, StatStrip, StatTile, panelClass } from '../../components/ui/ConsolePrimitives'
 import { Modal } from '../../components/ui/Drawer'
-import { notify } from '../../components/ui/toast-store'
+import { copyWithNotice } from '../../components/ui/clipboard'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { buttonClass, inputClass, labelClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
 import { DeployToRobotDialog } from '../../features/technical/DeployToRobotDialog'
@@ -12,7 +12,7 @@ import { ReadyRobotField } from '../../features/technical/ReadyRobotField'
 import { EvidencePhotoField, EvidencePhotoList } from '../../features/technical/EvidencePhotos'
 import { useEvidencePhotos } from '../../features/technical/use-evidence-photos'
 import { poiReturnPath, robotForMap } from '../../features/technical/robot-readiness'
-import { CheckListHead, CheckRow, ComputedResult, NoneChecked, DetailFact, Note, SaveBlockedHint, TechnicalPage, ToneBadge, ViewDetailButton } from '../../features/technical/TechnicalUi'
+import { CheckListHead, CheckRow, ComputedResult, NoneChecked, DetailFact, SaveBlockedHint, TechnicalPage, ToneBadge, ViewDetailButton } from '../../features/technical/TechnicalUi'
 import { narrationStatus, poiObservationLabels, poiPoseCopyText, poiPoseText, poiVerifyText, verificationMethodLabel } from '../../features/technical/poi-labels'
 import { PoiPosePicker } from '../../features/administration/pois/map/PoiPosePicker'
 import { useMapRaster } from '../../features/administration/pois/map/use-map-raster'
@@ -21,6 +21,7 @@ import { errorText, poiVerifyErrors } from '../../features/technical/technical-f
 import { formatDateTime } from '../../components/ui/date-time'
 import { useMapLabel, useMapVersions, usePhysicalRobots, usePoiHistory, usePoiProposals, usePoiVerificationQueue, useVerifyPoi } from '../../features/technical/technical-hooks'
 import type { PoiNarrationSummary, PoiProposal, PoiRevision, PoiVerificationQueueItem } from '../../features/technical/api/technical'
+import { Notice } from '../../components/ui/Notice'
 
 type PoiFilter = 'pending' | 'retry' | 'passed'
 /** `recordable` follows the backend queue: it holds exactly the revisions still accepting a result. */
@@ -110,7 +111,7 @@ export default function TechnicalPoisPage() {
       <section className={panelClass} aria-label="Danh sách kiểm chứng POI">
         <PanelHead title={filterText[filter].title} description={filterText[filter].intro} />
         {filter !== 'pending' && allProposals.isError && <div role="alert" className="space-y-2 border-b border-[#eef1f4] p-4 text-[13px] text-[#b23e31]"><p>{errorText(allProposals.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void allProposals.refetch()}>Tải lại danh sách POI</button></div>}
-        {proposals.isPending ? <p className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#64748b]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e]" aria-hidden="true" />Đang tải…</p> : proposals.error ? <p role="alert" className="p-4 text-[13px] text-[#b23e31]">{errorText(proposals.error)}</p> : (
+        {proposals.isPending ? <p className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#64748b]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải…</p> : proposals.error ? <p role="alert" className="p-4 text-[13px] text-[#b23e31]">{errorText(proposals.error)}</p> : (
           <div className="relative overflow-x-auto">
             <table className="w-full min-w-[640px] text-left">
               <thead className="border-b border-[#e2e8f0]"><tr><th className={thClass}>POI</th><th className={thClass}>Bản đồ</th><th className={thClass}>Trạng thái</th><th className={thClass}>Đã gửi</th><th className={`${thClass} text-center`}>Thao tác</th></tr></thead>
@@ -120,7 +121,7 @@ export default function TechnicalPoisPage() {
                   <td className={tdClass}>{mapName(item.revision.mapKey)}</td>
                   <td className={tdClass}><PoiStatus row={item} />{noReadyRobot(item) && <p className="mt-0.5 text-[11.5px] text-[#64748b]">{poiVerifyText.noReadyRobot}</p>}</td>
                   <td className={`${tdClass} text-xs text-[#64748b]`}>{submittedText(item)}</td>
-                  <td className={tdClass}><div className="flex items-center justify-center gap-2"><button className={buttonClass(item.recordable && !noReadyRobot(item) ? 'primary' : 'secondary', 'sm')} type="button" onClick={() => setSelected(item)}>{item.recordable ? 'Ghi kết quả' : 'Xem kết quả'}</button><ViewDetailButton label={`Xem chi tiết ${item.revision.name}`} onClick={() => setViewing(item)} /></div></td>
+                  <td className={tdClass}><div className="flex items-center justify-center gap-2"><button className={buttonClass('secondary', 'sm')} type="button" onClick={() => setSelected(item)}>{item.recordable ? 'Ghi kết quả' : 'Xem kết quả'}</button><ViewDetailButton label={`Xem chi tiết ${item.revision.name}`} onClick={() => setViewing(item)} /></div></td>
                 </tr>)}
                 {!visible.length && <tr><td colSpan={5}><EmptyState variant="empty" title={filterText[filter].empty} /></td></tr>}
               </tbody>
@@ -250,7 +251,7 @@ function VerifyModal({ proposal, mapName, onClose, onAssignRobot }: { proposal: 
         <div><label className={labelClass} htmlFor="verify-evidence">Ghi chú bằng chứng</label><textarea id="verify-evidence" rows={3} aria-invalid={Boolean(errors.evidenceNote)} className={`${inputClass} mt-1`} required maxLength={2000} value={evidence} onChange={(event) => { setEvidence(event.target.value); changed() }} />{errors.evidenceNote && <p role="alert" className="mt-1 text-xs text-[#b23e18]">{errors.evidenceNote}</p>}</div>
         <EvidencePhotoField id="verify-photos" state={photos} />
         {errors.form && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errors.form}</p>}
-        <Note>Bản ghi gắn với phiên bản POI {revision.revisionNumber}. Nếu Staff sửa POI trong lúc bạn kiểm tra, máy chủ sẽ từ chối và bạn cần mở lại.</Note>
+        <Notice role="none">Bản ghi gắn với phiên bản POI {revision.revisionNumber}. Nếu Staff sửa POI trong lúc bạn kiểm tra, máy chủ sẽ từ chối và bạn cần mở lại.</Notice>
       </form>
     </Modal>
   )
@@ -287,8 +288,8 @@ function PoiResultModal({ proposalId, revision, mapName, onClose }: { proposalId
             </section>
           )
         })}
-        {revision.verificationSourceRevisionId && revision.verificationSourceRevisionId !== revision.id && <Note>Phiên bản {revision.revisionNumber} chỉ đổi nội dung nên giữ kết quả của phiên bản đã kiểm chứng.</Note>}
-        <Note>{poiVerifyText.recordedResultFinal}</Note>
+        {revision.verificationSourceRevisionId && revision.verificationSourceRevisionId !== revision.id && <Notice role="none">Phiên bản {revision.revisionNumber} chỉ đổi nội dung nên giữ kết quả của phiên bản đã kiểm chứng.</Notice>}
+        <Notice role="none">{poiVerifyText.recordedResultFinal}</Notice>
       </div>
     </Modal>
   )
@@ -296,10 +297,7 @@ function PoiResultModal({ proposalId, revision, mapName, onClose }: { proposalId
 
 /** Where the robot must stop, heading in degrees as Staff set it; the radians the robot uses sit in the title. */
 function PoiPose({ revision }: { revision: Pick<PoiRevision, 'x' | 'y' | 'yaw'> }) {
-  const copy = async () => {
-    await navigator.clipboard?.writeText(poiPoseCopyText(revision))
-    notify({ title: poiVerifyText.copiedPose, detail: `${poiPoseCopyText(revision)}: ${poiVerifyText.copyPoseDetail}` })
-  }
+  const copy = () => copyWithNotice(poiPoseCopyText(revision), { title: poiVerifyText.copiedPose, detail: `${poiPoseCopyText(revision)}: ${poiVerifyText.copyPoseDetail}` })
   return <span className="flex flex-wrap items-center gap-2">
     <span className="font-mono" title={poiVerifyText.yawRadians(revision.yaw)}>{poiPoseText(revision)}</span>
     <button type="button" className={buttonClass('secondary', 'sm')} title={poiVerifyText.copyPoseDetail} onClick={() => void copy()}><Copy size={13} aria-hidden="true" />{poiVerifyText.copyPose}</button>

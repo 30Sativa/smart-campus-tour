@@ -7,6 +7,7 @@ import { StudentVideoPlayer } from './StudentVideoPlayer'
 import type { QuestSource } from '../../quest-stream/stream-access'
 import { Student2DMap } from './Student2DMap'
 import { StudentNarrationBar } from './StudentNarrationBar'
+import { StudentMetroFlow } from './StudentMetroFlow'
 import { useStudentStore, type StudentLiveTab } from '../student-store'
 import { useNarrationVoice } from '../use-narration-voice'
 import { StudentPanelTabs, type StudentPanelTab } from './StudentPanelTabs'
@@ -93,6 +94,10 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
         </div>
 
         <section className="st-e-panel" aria-label="Thông tin buổi tham quan">
+          {/* An open ballot shows above the tabs whatever tab is open, so a viewer on Thuyết minh or Hỏi AI still sees it. */}
+          {talk !== undefined && talkVoteOpen && tab !== 'talk' && <button type="button" className="st-e-vote-call" onClick={() => setTab('talk')}>
+            <Vote size={16} aria-hidden="true" /><span>Đang mở bầu chọn điểm đến. Mở phiếu bầu</span><ArrowRight size={16} aria-hidden="true" />
+          </button>}
           <StudentPanelTabs idBase={baseId} label="Nội dung buổi tham quan" selected={tab} onSelect={setTab}
             tabs={tabs.map((t) => t.key !== 'talk' || tab === 'talk' ? t : { ...t, badge: <>
               {talkVoteOpen && <span className="st-talk__vote">
@@ -184,9 +189,9 @@ function StopThumb({ poi }: { poi: PoiDetail }) {
 }
 
 /**
- * The journey beside the current stop: the stop count and progress, one segment per stop plus the finish, then the
- * next stop. The stop being viewed is the caption's title, so the rail does not repeat it. Full stop names and states
- * stay in the segments for assistive technology; the "Lộ trình" tab lists them.
+ * The journey beside the current stop: the stop count and progress, a metro schematic of the stops plus the finish
+ * with the server's stop states, then the next stop. The stop being viewed is the caption's title, so the rail does not
+ * repeat it. Full stop names and states stay in the stations for assistive technology; the "Lộ trình" tab lists them.
  */
 function JourneyRail({ pois, snapshot }: { pois: PoiDetail[]; snapshot: StudentTourSnapshot }) {
   const legs = pois.length + 1
@@ -203,7 +208,6 @@ function JourneyRail({ pois, snapshot }: { pois: PoiDetail[]; snapshot: StudentT
   const then = returning || !currentPoi ? null
     : nextPoi ? nextPoi.title : finishNext ? 'Về điểm kết thúc' : voting ? 'Chưa chốt, theo bầu chọn' : null
   const position = returning ? pois.length : currentPoi ?? nextPoi ? stopPosition((currentPoi ?? nextPoi)!, pois) : 0
-  const segment = (poi: PoiDetail, index: number) => states[index] === 'later' && !currentPoi && nextPoi?.id === poi.id ? 'next' : states[index]
   return (
     <section className="st-x-rail" aria-label="Hành trình">
       <div className="st-x-rail__row">
@@ -213,16 +217,7 @@ function JourneyRail({ pois, snapshot }: { pois: PoiDetail[]; snapshot: StudentT
           {minutes ? <span><Clock3 size={13} aria-hidden="true" />còn {minutes} phút</span> : null}
         </span>
       </div>
-      <ol className="st-x-rail__stops">
-        {pois.map((poi, index) => (
-          <li key={poi.id} className={`is-${segment(poi, index)}`} title={poi.title} aria-current={states[index] === 'now' ? 'step' : undefined}>
-            <span className="sr-only">{poi.order}. {poi.title}: {poiStatusText(poi, states[index], true)}</span>
-          </li>
-        ))}
-        <li className={returning ? 'is-now' : 'is-later'} title="Về điểm cuối" aria-current={returning ? 'step' : undefined}>
-          <span className="sr-only">Về điểm cuối</span><Flag size={10} aria-hidden="true" />
-        </li>
-      </ol>
+      <StudentMetroFlow pois={pois} snapshot={snapshot} />
       {then && <p className="st-x-rail__then"><ArrowRight size={14} aria-hidden="true" /><small>Kế tiếp</small><b>{then}</b></p>}
     </section>
   )

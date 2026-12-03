@@ -95,7 +95,7 @@ describe('Staff POI after a Không đạt result', () => {
     serve(failed, (url, init) => url.pathname.endsWith('/draft') && init?.method === 'PUT' ? response(null, 409, 'POI_AWAITING_RESULT') : null)
     renderAt('/staff/manage/pois/proposal-1')
     fireEvent.change(await screen.findByLabelText('Tên POI'), { target: { value: 'Library renamed' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu, chưa gửi kiểm' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }))
     expect(await screen.findByText('POI đang chờ Kỹ thuật kiểm tra nên chưa sửa được. Chờ có kết quả rồi sửa tiếp.')).toBeInTheDocument()
   })
 

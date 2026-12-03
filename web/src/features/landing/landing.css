@@ -589,6 +589,11 @@ html.dark .lp {
   cursor: pointer;
 }
 
+/* The skip link's target: focusable from script only, no ring around the page. */
+.lp-main:focus {
+  outline: none;
+}
+
 .lp-sheet {
   position: fixed;
   inset: 68px 0 auto 0;
@@ -597,6 +602,10 @@ html.dark .lp {
   flex-direction: column;
   gap: 4px;
   padding: 16px var(--lp-gut) 28px;
+  /* A short or landscape phone must still reach the last link. */
+  max-height: calc(100dvh - 68px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--lp-bg);
   border-bottom: 1px solid var(--lp-line);
   box-shadow: var(--lp-shadow);
@@ -1609,6 +1618,7 @@ html.dark .lp {
 
   .lp-sheet {
     inset-block-start: 62px;
+    max-height: calc(100dvh - 62px);
   }
 
   .lp-brand__sub,

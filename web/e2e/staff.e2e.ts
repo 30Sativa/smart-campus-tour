@@ -112,7 +112,7 @@ test('staff: start check', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Mở Tour/ })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Tự canh chỉnh đầu camera' })).toBeVisible()
   // Brief WS-0 item 3: the start check page names itself, not the Tour.
-  await capturePage(page, 'staff', 'start-check', { title: 'Mở Tour' })
+  await capturePage(page, 'staff', 'start-check', { title: 'Kiểm tra trước khi mở Tour' })
 })
 
 test('staff: live console while RUNNING', async ({ page }) => {
@@ -235,7 +235,7 @@ test('staff: registration row review and email-change review', async ({ page }) 
   await expect(page.getByRole('dialog')).toHaveCount(1)
 
   // The drawer re-renders on its own refresh, so the button is never "stable" for long; skip that wait.
-  await page.getByRole('button', { name: 'Duyệt đổi email dòng 2' }).click({ force: true })
+  await page.getByRole('button', { name: 'Chấp nhận đổi email dòng 2' }).click({ force: true })
   await expect(page.getByRole('dialog').last()).toBeVisible()
   await capturePage(page, 'staff', 'email-change-review', { title: 'Đăng ký đoàn' })
 })
