@@ -114,6 +114,7 @@ describe('opening a Tour on the real Tour API', () => {
     const asked = vi.mocked(fetch).mock.calls.map(([input]) => new URL(String(input), 'http://localhost')).find(url => url.pathname.endsWith('/start-checks'))
     expect(asked?.searchParams.get('holdAtStart')).toBe('true')
     expect(screen.getByText(/Robot chưa di chuyển khi mở Tour/)).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Kết luận' })).getByText('Đủ điều kiện')).toBeInTheDocument()
   })
 
   it('shows the viewers still missing for an early Start as a warning that does not lock Mở Tour (ADR-0057)', async () => {
