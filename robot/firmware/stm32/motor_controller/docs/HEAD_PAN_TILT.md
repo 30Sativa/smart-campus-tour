@@ -70,6 +70,7 @@ cần 650 ns).
 | `HEAD_JOG_TIMEOUT_MS` | 300 | Deadman của JOG |
 | `HEAD_MAX_SPEED_DPS` | 60 °/s | Tốc độ trục ra |
 | `HEAD_ACCEL_DPS2` | 120 °/s² | Gia tốc trục ra |
+| `HEAD_TILT_APPROACH_CDEG` | 250 | TILT luôn kết thúc bằng đoạn đi lên: dừng sau khi đi xuống thì cúi thêm 2,5° rồi đi lên lại (03/12/2026, xem "Khử rơ TILT"). 0 = tắt |
 | `HEAD_PAN_DIR_INVERT`, `HEAD_TILT_DIR_INVERT` | 0 | Đảo nếu quay ngược quy ước |
 
 Quy ước: PAN dương = quay trái (nhìn từ trên xuống, ngược chiều kim đồng hồ),
@@ -98,7 +99,19 @@ tắt (`head_park_on_shutdown`). Không được xoay tay PAN sang trái quá 16
 robot tắt. Muốn HOME được từ mọi vị trí thì đặt `HEAD_PAN_HOME_SEEK_CDEG` =
 36000 (trượt bước lâu hơn).
 
-**Khử rơ TILT (02/12/2026):**
+**Khử rơ TILT (02/12/2026, bổ sung 03/12/2026):**
+- **Luôn kết thúc bằng đoạn đi lên (03/12).** Trên robot thật, cúi xuống rồi đi
+  lên thì đầu không về đúng góc: ma sát trục giữ đầu lại trên mặt răng "đạp
+  xuống" chứ trọng lực không kéo nó về mặt răng "nâng lên", nên lúc đi lên
+  motor phải chạy hết khoảng rơ mới nhấc được đầu. Firmware xử lý: mỗi khi TILT
+  dừng sau một chuyển động **đi xuống** (lệnh góc, STEP, nhả JOG hoặc deadman),
+  nó cúi thêm `HEAD_TILT_APPROACH_CDEG` (2,5°) rồi đi lên lại đúng chừng đó.
+  Đầu luôn dừng trên mặt răng nâng lên, giống hệt lúc HOME (HOME cũng kết thúc
+  bằng đoạn đi lên), nên offset 2250 vẫn đúng. Đi lên thì không thêm gì.
+  - Đoạn cúi thêm không bao giờ tới gần vật cản quá 1°.
+  - Trạng thái `head_state` vẫn là MOVING cho tới khi đi lên xong, nên host
+    chờ đúng lúc đầu dừng thật. Mỗi lần đi xuống tốn thêm khoảng 0,6 s.
+  - STOP thì dừng hẳn, không cúi thêm.
 - Khi gắn Quest 3, trọng lượng kéo đầu về phía cúi trong khoảng **cúi 20° đến
   ngửa khoảng 4°** (tính trên file 3D: 1,37 kg, trọng tâm trước trục 24,6 mm,
   trên trục 175 mm; xem tài liệu dự án `tilt-khu-ro-bang-trong-luc.md`). Trong

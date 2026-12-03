@@ -187,6 +187,20 @@
 #define HEAD_TILT_LIMIT_CDEG 1800
 #endif
 
+/* TILT luon KET THUC bang mot doan DI LEN (03/12/2026). Khi cui xuong, ma sat
+ * truc co the giu dau lai tren mat rang "dap xuong" thay vi de trong luc keo no
+ * ve mat rang "nang len"; luc di len motor phai chay het khoang ro (~2.5 do)
+ * moi nhac duoc dau, nen dau thap hon goc lenh. Vi vay moi lan TILT dung lai sau
+ * khi di xuong (lenh goc, STEP, nha JOG), firmware cui them doan nay roi di len
+ * lai dung doan nay: dau luon tua mat rang nang len, dung goc nhu sau HOME (HOME
+ * cung ket thuc bang doan di len). Di len thi khong lam gi them. 0 = tat. */
+#ifndef HEAD_TILT_APPROACH_CDEG
+#define HEAD_TILT_APPROACH_CDEG 250
+#endif
+#if (HEAD_TILT_HOME_DIR >= 0) || (HEAD_TILT_APPROACH_CDEG < 0)
+#error "HEAD_TILT_APPROACH_CDEG gia dinh vat can TILT o phia cui (HEAD_TILT_HOME_DIR < 0) va >= 0"
+#endif
+
 #if (HEAD_PAN_LIMIT_CDEG >= HEAD_PAN_HOME_OFFSET_CDEG) || (HEAD_TILT_LIMIT_CDEG >= HEAD_TILT_HOME_OFFSET_CDEG)
 #error "HEAD_*_LIMIT_CDEG phai nho hon HEAD_*_HOME_OFFSET_CDEG (khong duoc cham vat can)"
 #endif
