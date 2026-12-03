@@ -200,7 +200,7 @@ public sealed class StaffToursController(ISender sender) : ControllerBase
     [HttpPut("{id:guid}/video-mode")]
     [RequestSizeLimit(4096)]
     public async Task<IActionResult> SetVideoMode(Guid id, [FromBody] SetTourVideoModeRequest request, CancellationToken ct) =>
-        Success(await sender.Send(new SetTourVideoModeCommand(id, User.GetRequiredUserId(), request.Mode, request.Reason), ct),
+        Success(await sender.Send(new SetTourVideoModeCommand(id, User.GetRequiredUserId(), request.Mode, request.Reason, request.RevisionStopId), ct),
             "Video mode set.");
 
     [HttpPost("{id:guid}/commands/{commandId:guid}/reconcile")]

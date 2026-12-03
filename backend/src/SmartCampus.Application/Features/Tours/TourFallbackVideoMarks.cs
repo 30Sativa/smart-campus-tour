@@ -6,7 +6,9 @@ using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours;
 
-/// <summary>ADR-0075 stage 2: the second of the fallback video at which the recording reaches one POI of the Tour's route.</summary>
+/// <summary>The Operator-selected starting POI saved with a fallback switch.</summary>
+public sealed record FallbackVideoSelection(string VideoUrl, Guid RevisionStopId, int StartSeconds);
+
 public sealed record FallbackVideoMark(Guid RevisionStopId, int StartSeconds);
 
 /// <summary>The marks as stored: they belong to the one fallback video they were set for.</summary>

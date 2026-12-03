@@ -158,9 +158,15 @@ public sealed class TourVotingSqlTests
         await w.H.Database.ExecuteAsync($"UPDATE dbo.Tours SET FallbackVideoUrl = 'https://res.cloudinary.com/demo/video/authenticated/f.mp4' WHERE Id = '{w.H.TourId}';");
         await ArriveAtFirst(w);
         var visit = await CurrentVisit(w);
+        await using (var setup = w.H.Context())
+        {
+            setup.Add(TourFallbackVideoMarks.Event(w.H.TourId, "https://res.cloudinary.com/demo/video/authenticated/f.mp4",
+                [new(route.Hall, 95)], w.H.StaffId, w.H.Start));
+            await setup.SaveChangesAsync();
+        }
         await Vote(w, ana.Token, visit.Id, route.Hall);
 
-        await w.H.Send(new SetTourVideoModeCommand(w.H.TourId, w.H.OperatorId, TourVideoModes.Fallback, "Kính mất hình"));
+        await w.H.Send(new SetTourVideoModeCommand(w.H.TourId, w.H.OperatorId, TourVideoModes.Fallback, "Kính mất hình", route.Hall));
         Assert.Equal(TourVoteCodes.VotePaused, (await VoteRefused(w, binh.Token, visit.Id, route.Lab)).Code);
         Assert.Equal(TourVoteCodes.VotePaused, (await VoteRefused(w, ana.Token, visit.Id, route.Lab)).Code);
         var view = await w.H.Send(new GetStudentTourViewQuery(w.H.TourId, ana.Token));
@@ -174,7 +180,7 @@ public sealed class TourVotingSqlTests
         Assert.Equal([1, 1], (await Vote(w, binh.Token, visit.Id, route.Lab)).Candidates.Select(c => c.Votes));
 
         // A ballot that closes during the fallback is decided from the votes cast before the switch.
-        await w.H.Send(new SetTourVideoModeCommand(w.H.TourId, w.H.OperatorId, TourVideoModes.Fallback, "Kính mất hình lần hai"));
+        await w.H.Send(new SetTourVideoModeCommand(w.H.TourId, w.H.OperatorId, TourVideoModes.Fallback, "Kính mất hình lần hai", route.Hall));
         // Refused, so the 1 : 1 stays and the smaller StopOrder wins; counted, the hall would win by vote.
         Assert.Equal(TourVoteCodes.VotePaused, (await VoteRefused(w, binh.Token, visit.Id, route.Hall)).Code);
         await Next(w);

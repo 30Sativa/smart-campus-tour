@@ -26,6 +26,6 @@ public interface IStreamEntitlementReader
     Task<FallbackVideoRuntime?> RunningTourFallbackRuntimeAsync(Guid tourId, CancellationToken ct);
 }
 
-/// <summary>The Tour's runtime place and its newest <c>FALLBACK_VIDEO_MARKS_SET</c> data (which may belong to an older video).</summary>
+/// <summary>The Tour's runtime place, newest marks and newest video switch, including its Operator-selected POI.</summary>
 public sealed record FallbackVideoRuntime(string VideoUrl, string? CurrentStep, Guid? CurrentRevisionStopId,
-    Guid? LastArrivedRevisionStopId, Guid? CurrentStopVisitId, string? MarksJson);
+    Guid? LastArrivedRevisionStopId, Guid? CurrentStopVisitId, string? MarksJson, long? VideoSwitchId = null, string? VideoSwitchJson = null);
