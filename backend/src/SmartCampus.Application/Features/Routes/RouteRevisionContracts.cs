@@ -1,4 +1,4 @@
-using SmartCampus.Domain.Entities;
+﻿using SmartCampus.Domain.Entities;
 using SmartCampus.Application.Common.Models;
 
 namespace SmartCampus.Application.Features.Routes;
@@ -17,7 +17,9 @@ public sealed record RouteRunRequest(
     string ResultCode, bool AllStopsReached, bool SafelyStopped, bool LocalizationPassed,
     string? FailureReason, string EvidenceNote,
     // ADR-0065: the revision stop ids in the order driven; required on a voting route, ignored on a fixed one.
-    IReadOnlyList<Guid>? TraversedStopIds = null);
+    IReadOnlyList<Guid>? TraversedStopIds = null,
+    // ADR-0078: 0-5 photos this checker uploaded with POST api/technical/evidence-photo-upload.
+    IReadOnlyList<string>? EvidencePhotoUrls = null);
 /// <summary>ADR-0065: how many of a voting route's legs the PASS runs since the newest FAIL have driven.</summary>
 public sealed record RouteLegCoverageView(int RequiredCount, int CoveredCount, IReadOnlyList<RouteMissingLegView> MissingLegs);
 /// <summary>A leg no PASS run has driven yet. <c>FromStopId</c> null is the start, <c>ToStopId</c> null the end.</summary>
@@ -46,7 +48,9 @@ public sealed record RouteTestRunView(Guid Id, Guid RouteRevisionId, Guid MapVer
     // ADR-0065: the revision stop ids in the order driven, recorded on a voting route; null on a fixed one.
     IReadOnlyList<Guid>? TraversedStopIds = null,
     // The same steps named from the run's own revision, so a run carried from another revision still reads by POI name.
-    IReadOnlyList<RouteTestRunStopView>? TraversedStops = null);
+    IReadOnlyList<RouteTestRunStopView>? TraversedStops = null,
+    // ADR-0078: the evidence photos' Cloudinary URLs; empty when the run has none.
+    IReadOnlyList<string>? EvidencePhotoUrls = null);
 /// <summary>One driven step of a voting-route run, from the stops of the revision the run was recorded on; Name and
 /// StopOrder are null only for an id that revision does not have.</summary>
 public sealed record RouteTestRunStopView(Guid StopId, int? StopOrder, string? Name, Guid? PoiRevisionId);
@@ -80,7 +84,10 @@ public sealed record RouteRevisionView(Guid RouteId, Guid RevisionId, int Revisi
     IReadOnlyList<RouteSharedResultRevisionView>? SharedResultRevisions = null,
     IReadOnlyList<RouteScheduledTourView>? ScheduledTours = null,
     // ADR-0065: a voting route; VerificationStatus may then be LEGS_INCOMPLETE. LegCoverage is null on a fixed route.
-    bool ViewerChoosesNextStop = false, RouteLegCoverageView? LegCoverage = null);
+    bool ViewerChoosesNextStop = false, RouteLegCoverageView? LegCoverage = null,
+    // Only GET /api/routes fills it: whether any active robot is ready for this revision on its map, by the rule Tour
+    // create applies (TourTarget.RobotBlockReason, ADR-0066). Null on every other view of a revision.
+    bool? HasReadyRobot = null);
 public sealed record RouteAvailabilityRequest(Guid RequestId, string ExpectedRowVersion);
 /// <summary>A SCHEDULED or READY Tour on the route; the close of registration lets Staff screens label a quick Tour right.</summary>
 public sealed record RouteScheduledTourView(Guid Id, string Name, DateTimeOffset ScheduledStartAt, string State,

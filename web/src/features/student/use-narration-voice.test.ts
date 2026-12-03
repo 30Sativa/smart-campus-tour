@@ -59,6 +59,13 @@ describe('pickVietnameseVoice', () => {
     ] as unknown as SpeechSynthesisVoice[]
     expect(pickVietnameseVoice(voices)?.name).toContain('HoaiMy')
   })
+  it('picks HoaiMy even when another Natural voice is listed first', () => {
+    const voices = [
+      { lang: 'vi-VN', localService: false, name: 'Microsoft NamMinh Online (Natural) - Vietnamese (Vietnam)' },
+      { lang: 'vi-VN', localService: false, name: 'Microsoft HoaiMy Online (Natural) - Vietnamese (Vietnam)' },
+    ] as unknown as SpeechSynthesisVoice[]
+    expect(pickVietnameseVoice(voices)?.name).toContain('HoaiMy')
+  })
 })
 
 describe('captionAt', () => {
@@ -182,5 +189,21 @@ describe('useNarrationVoice', () => {
     flush()
     expect(play).toHaveBeenCalled()
     expect(speech.speak).not.toHaveBeenCalled()
+  })
+
+  it('reads the text with the browser voice when the audio file cannot be played', async () => {
+    const audioEls: { onerror: (() => void) | null }[] = []
+    const play = vi.fn(() => Promise.reject(new DOMException('no source', 'NotSupportedError')))
+    vi.stubGlobal('Audio', class {
+      src = ''; currentTime = 0; onended = null; onerror: (() => void) | null = null; onpause = null; play = play; pause = vi.fn()
+      constructor() { audioEls.push(this) }
+    })
+    const source = at('lib', true, { audioUrl: 'https://api.example.edu/api/narration-audio/x' })
+    const { result } = renderHook(() => useNarrationVoice(source, false))
+    flush()
+    await act(async () => { await Promise.resolve() })
+    act(() => audioEls[0].onerror?.()) // the element's own error after the rejected play: still read once
+    expect(spoken.map((u) => u.text)).toEqual(['Đây là thư viện.', 'Mở cửa từ 7 giờ.'])
+    expect(result.current.speaking).toBe(true)
   })
 })

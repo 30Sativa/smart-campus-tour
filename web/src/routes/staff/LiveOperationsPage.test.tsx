@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TourDetails, TourSummary } from '../../features/administration/tours/types'
+import { fleetKey, type FleetRobot, type FleetSnapshot } from '../../features/staff/operations/fleet-telemetry'
 import type { TourHeadStatus } from '../../features/staff/operations/live/head-control'
 import { useAuthStore } from '../../stores/auth-store'
 import LiveOperationsPage from './LiveOperationsPage'
@@ -79,8 +80,8 @@ afterEach(() => {
   useAuthStore.getState().logout()
 })
 
-function renderAt(path: string) {
-  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+function renderAt(path: string, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+  return render(<QueryClientProvider client={client}>
     <MemoryRouter initialEntries={[path]}><Routes>
       <Route path="/staff/live" element={<LiveOperationsPage />} />
       <Route path="/staff/live/:tourId" element={<LiveOperationsPage />} />
@@ -225,15 +226,15 @@ describe('live console camera head (ADR-0045)', () => {
 })
 
 describe('live console layout', () => {
-  it('reads situation, camera, head, robot, End Early, then route and map in DOM order, with Next in the situation band', async () => {
+  it('reads situation, camera, head, robot, End Early, then the route in DOM order, with Next in the situation band', async () => {
     renderAt('/staff/live/tour-1')
     await headPanel()
-    const order = ['Tình hình hiện tại', 'Camera', 'Đầu camera', 'Robot', 'Kết thúc sớm', 'Tuyến của Tour', 'Bản đồ']
+    const order = ['Tình hình hiện tại', 'Camera', 'Đầu camera', 'Robot', 'Kết thúc sớm', 'Tuyến của Tour']
       .map(name => screen.getByRole('region', { name }))
     for (let index = 1; index < order.length; index++)
       expect(order[index - 1].compareDocumentPosition(order[index]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(order[0]).getByRole('button', { name: /Đi tới/ })).toBeInTheDocument()
-    // The situation spans the page above the grid; from 1024px the camera, route and map take the main column,
+    // The situation spans the page above the grid; from 1024px the camera and route take the main column,
     // the tabbed card, robot and End Early one side block spanning every row, so the side column leaves no hole.
     const grid = screen.getByTestId('live-layout')
     expect(grid.contains(order[0])).toBe(false)
@@ -242,13 +243,13 @@ describe('live console layout', () => {
       while (block.parentElement !== grid) block = block.parentElement as HTMLElement
       return block
     }
-    expect(order.slice(1).map(section => gridChild(section).className.match(/lg:col-start-(\d)/)?.[1])).toEqual(['1', '2', '2', '2', '1', '1'])
+    expect(order.slice(1).map(section => gridChild(section).className.match(/lg:col-start-(\d)/)?.[1])).toEqual(['1', '2', '2', '2', '1'])
     const side = gridChild(order[2])
     expect(side.className).toContain('lg:row-span-3')
     expect([order[3], order[4]].map(gridChild)).toEqual([side, side])
-    // The head, the vote and the talk share one card; a fixed-order Tour opens on the head.
+    // The head, the vote, the map and the talk share one card; a fixed-order Tour opens on the head.
     const tabs = within(screen.getByRole('tablist', { name: 'Bảng điều khiển trong Tour' }))
-    expect(tabs.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Đầu camera', 'Trò chuyện'])
+    expect(tabs.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Đầu camera', 'Bản đồ', 'Trò chuyện'])
     expect(tabs.getByRole('tab', { name: 'Đầu camera' })).toHaveAttribute('aria-selected', 'true')
     fireEvent.click(tabs.getByRole('tab', { name: 'Trò chuyện' }))
     expect(screen.getByRole('region', { name: 'Trò chuyện với người xem' })).toBeInTheDocument()
@@ -274,10 +275,42 @@ describe('live console layout', () => {
     expect(line?.closest('details')).toBeNull()
   })
 
-  it('opens the Digital Twin on the Tour robot from the mini map', async () => {
+  it('keeps the map in a tab of the side card, opening the Digital Twin on the Tour robot', async () => {
     renderAt('/staff/live/tour-1')
+    await headPanel()
+    expect(screen.queryByRole('region', { name: 'Bản đồ' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Bản đồ' }))
     const map = await screen.findByRole('region', { name: 'Bản đồ' })
+    expect(within(screen.getByTestId('control-tabs')).getByRole('tabpanel')).toContainElement(map)
     expect(within(map).getByRole('link', { name: 'Mở Digital Twin' })).toHaveAttribute('href', '/staff/digital-twin?robot=amr_01')
+  })
+
+  it('marks the map tab, in words, while the Tour robot reports no usable position, until the map is opened', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const report = (patch: Partial<FleetRobot>): FleetRobot => ({
+      id: 'amr_01', name: 'AMR 01', connectionState: 'Live', batteryPercent: 80, lastSeenAt: new Date().toISOString(), telemetryAgeSeconds: 0,
+      source: 'Physical', pose: { x: 1, y: 2, yaw: 0, capturedAt: new Date().toISOString() }, poseAgeSeconds: 0.2, localized: true, motionReady: true,
+      syncFresh: true, poseFresh: true, executionStatus: 'IDLE', mapKey: 'tang-6-v1', frameId: 'map', legId: null, faultCode: null, needsCheck: false, ...patch,
+    })
+    // The query tells its readers on a zero timeout, so the broadcast waits one tick before the page is read.
+    const broadcast = (robot: FleetRobot) => act(async () => {
+      client.setQueryData<FleetSnapshot>(fleetKey, { robots: [robot], receivedAt: Date.now() })
+      await new Promise(resolve => setTimeout(resolve, 0))
+    })
+    renderAt('/staff/live/tour-1', client)
+    await headPanel()
+    await broadcast(report({}))
+    expect(screen.getByRole('tab', { name: 'Bản đồ' })).toBeInTheDocument()
+    await broadcast(report({ connectionState: 'Stale', poseAgeSeconds: 40 }))
+    expect(screen.getByRole('tab', { name: 'Bản đồ (cảnh báo: mất tín hiệu vị trí robot)' })).toHaveAttribute('aria-selected', 'false')
+    fireEvent.click(screen.getByRole('tab', { name: /Bản đồ/ }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Đầu camera' }))
+    expect(screen.getByRole('tab', { name: 'Bản đồ' })).toBeInTheDocument()
+    // A brief delay of the 5 Hz report is not a warning; a robot that lost its localization is.
+    await broadcast(report({ poseAgeSeconds: 3 }))
+    expect(screen.getByRole('tab', { name: 'Bản đồ' })).toBeInTheDocument()
+    await broadcast(report({ localized: false }))
+    expect(screen.getByRole('tab', { name: 'Bản đồ (cảnh báo: robot chưa định vị)' })).toBeInTheDocument()
   })
 
   it('shows no head control or camera on a Tour that has ended', async () => {
@@ -287,6 +320,20 @@ describe('live console layout', () => {
     expect(screen.queryByRole('region', { name: 'Đầu camera' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Camera' })).not.toBeInTheDocument()
     expect(sent.filter(item => item.path.endsWith('/camera-lease'))).toHaveLength(0)
+  })
+
+  it('puts the camera recorder under the camera for the Operator only (ADR-0080)', async () => {
+    const view = renderAt('/staff/live/tour-1')
+    const camera = await screen.findByRole('region', { name: 'Camera' })
+    expect(within(camera).getByRole('group', { name: 'Ghi hình camera' })).toBeInTheDocument()
+    // No picture in the test, so nothing to record yet.
+    expect(within(camera).getByRole('button', { name: 'Bắt đầu ghi' })).toBeDisabled()
+    view.unmount()
+
+    useAuthStore.getState().setAuth('test-token', { userId: 'staff-2', username: 'minh', role: 'Staff' })
+    renderAt('/staff/live/tour-1')
+    const other = await screen.findByRole('region', { name: 'Camera' })
+    expect(within(other).queryByRole('group', { name: 'Ghi hình camera' })).not.toBeInTheDocument()
   })
 })
 

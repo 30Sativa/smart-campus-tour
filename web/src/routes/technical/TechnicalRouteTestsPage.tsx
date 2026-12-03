@@ -5,13 +5,15 @@ import { PageHeader, PanelHead, StatStrip, StatTile, panelClass } from '../../co
 import { Modal } from '../../components/ui/Drawer'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { buttonClass, inputClass, labelClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
-import { expectedDurationText, failedCheckNames, hasScheduledToursOnPath, legCoverageText, missingLegsText, resultSource, revisionLabel, revisionTone, routeChangeText, routeChanges, runOnPath, runResultTag, runRuleNote, sharedResultLine } from '../../features/administration/routes/route-messages'
+import { RERUN_NEEDED, RESULT_KEPT, expectedDurationText, failedCheckNames, hasScheduledToursOnPath, legCoverageText, missingLegsText, resultSource, revisionLabel, revisionTone, routeChangeText, routeChanges, runOnPath, runResultTag, runRuleNote, sharedResultLine } from '../../features/administration/routes/route-messages'
 import { campusShortStamp } from '../../features/administration/tours/tour-calendar'
 import type { RouteTestRun, VersionedRoute } from '../../features/administration/routes/versioned-api'
 import { DeployToRobotDialog } from '../../features/technical/DeployToRobotDialog'
 import { ReadyRobotField } from '../../features/technical/ReadyRobotField'
 import { robotForMap, routeReturnPath } from '../../features/technical/robot-readiness'
 import { RouteRerunSection } from '../../features/technical/RouteRerunSection'
+import { EvidencePhotoField, EvidencePhotoList } from '../../features/technical/EvidencePhotos'
+import { useEvidencePhotos } from '../../features/technical/use-evidence-photos'
 import { CheckListHead, CheckRow, ComputedResult, NoneChecked, SaveBlockedHint, TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
 import { errorText, routeTestErrors } from '../../features/technical/technical-format'
 import { formatDateTime, formatMinutesSeconds } from '../../components/ui/date-time'
@@ -103,12 +105,12 @@ export default function TechnicalRouteTestsPage() {
                   const shared = sharedResultLine(route)
                   const retired = route.isActive === false
                   return <tr key={route.revisionId} className={`${rowClass}${retired ? ' opacity-60' : ''}`}>
-                  <td className={tdClass}><span className="font-semibold text-[#0f172a]">{route.name}</span>{retired && <> <ToneBadge tone="muted">Đã ngừng sử dụng</ToneBadge></>}<p className="text-[11.5px] text-[#64748b]">Phiên bản {route.revisionNumber}</p>{shared && <p className="mt-0.5 max-w-md text-[11.5px] text-[#8a5a06]">{shared}</p>}</td>
+                  <td className={tdClass}><span className="font-semibold text-[#0f172a]">{route.name}</span>{retired && <> <ToneBadge tone="muted">Đã ngừng sử dụng</ToneBadge></>}<p className="text-[11.5px] text-[#64748b]">Phiên bản {route.revisionNumber}</p>{shared && <p className="mt-0.5 max-w-md text-[11.5px] text-[#8a5a06]">{shared}</p>}{retired && rowFilter === 'pending' && <p className="mt-0.5 max-w-md text-[11.5px] text-[#64748b]">Staff đã ngừng dùng tuyến này, không cần chạy thử trừ khi Staff mở lại.</p>}</td>
                   <td className={`${tdClass} text-xs`}>{mapLabelOf(route.mapVersionId) ?? route.mapKey}</td>
                   <td className={`${tdClass} text-xs text-[#64748b]`}>{route.stops.length} điểm · dừng {formatMinutesSeconds(route.dwellDurationSeconds)}</td>
                   <td className={tdClass}><ToneBadge tone={rowFilter === 'passed' ? 'ok' : rowFilter === 'failed' ? 'danger' : 'warn'}>{revisionTone(true, route.verificationStatus).label}</ToneBadge>{source && <p className="mt-1 text-[11.5px] text-[#64748b]">Giữ kết quả từ {revisionLabel(source, true)}</p>}{route.legCoverage && <p className="mt-1 text-[11.5px] text-[#64748b]">{legCoverageText(route.legCoverage)}</p>}</td>
                   <td className={`${tdClass} text-right`}>{rowFilter === 'pending'
-                    ? <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`Ghi kết quả ${route.name}`} onClick={() => setDialog({ view: 'record', route })}>Ghi kết quả</button>
+                    ? <button type="button" className={buttonClass(retired ? 'secondary' : 'primary', 'sm')} aria-label={`Ghi kết quả ${route.name}`} onClick={() => setDialog({ view: 'record', route })}>Ghi kết quả</button>
                     : <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`Xem kết quả ${route.name}`} onClick={() => setDialog({ view: 'result', route })}>Xem kết quả</button>}</td>
                 </tr>
                 })}
@@ -120,8 +122,8 @@ export default function TechnicalRouteTestsPage() {
       </section>
 
       <div className="mt-3 grid gap-3 md:grid-cols-2">
-        <Notice role="none" tone="info"><b>Đổi đường đi</b> (thêm, bớt, đổi thứ tự điểm dừng, đổi góc nhìn camera, điểm đầu, điểm cuối hoặc bản đồ) thì bản mới cần chạy thử lại.</Notice>
-        <Notice role="none" tone="info"><b>Chỉ đổi tên, mô tả, thời gian dừng hoặc thuyết minh</b> thì giữ kết quả chạy thử của đường đi, không cần chạy lại.</Notice>
+        <Notice role="none" tone="info"><b>{RERUN_NEEDED.lead}</b>{RERUN_NEEDED.rest}</Notice>
+        <Notice role="none" tone="info"><b>{RESULT_KEPT.lead}</b>{RESULT_KEPT.rest}</Notice>
       </div>
 
       {dialog?.view === 'record' && <RecordRouteTestModal key={dialog.route.revisionId} route={dialog.route} onClose={() => setDialog(null)}
@@ -154,6 +156,8 @@ function RecordRouteTestModal({ route, onClose, onAssignRobot }: { route: Versio
   const [driven, setDriven] = useState<string[]>(() => orderedStops[0]?.id ? [orderedStops[0].id] : [])
   // Stable across retries of the same input, so a lost response cannot record a second run.
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
+  // A changed photo list is a new request: the photos are part of the retried input.
+  const photos = useEvidencePhotos(() => { record.reset(); setRequestId(crypto.randomUUID()) })
 
   const checks = [
     { label: 'Robot đi đủ các điểm dừng', checked: allStopsReached, set: setAllStopsReached },
@@ -176,6 +180,7 @@ function RecordRouteTestModal({ route, onClose, onAssignRobot }: { route: Versio
     pending && 'tick các mục đã kiểm tra',
     !pending && resultCode === 'FAIL' && !failureReason.trim() && 'nhập lý do không đạt',
     !evidence.trim() && 'nhập ghi chú bằng chứng',
+    photos.uploading && 'chờ tải ảnh xong',
     voting && !stopIdsKnown && 'tải lại trang để lấy mã điểm dừng',
     voting && stopIdsKnown && driven.length < orderedStops.length && 'chọn đủ thứ tự robot đã đi',
   ].filter((item): item is string => Boolean(item))
@@ -189,6 +194,7 @@ function RecordRouteTestModal({ route, onClose, onAssignRobot }: { route: Versio
       allStopsReached, safelyStopped, localizationPassed,
       failureReason: resultCode === 'FAIL' ? failureReason.trim() : null, evidenceNote: evidence.trim(),
       ...(voting ? { traversedStopIds: driven } : {}),
+      ...(photos.photos.length ? { evidencePhotoUrls: photos.photos } : {}),
     } }, { onSuccess: onClose })
   }
 
@@ -223,6 +229,7 @@ function RecordRouteTestModal({ route, onClose, onAssignRobot }: { route: Versio
         </div>
         {!pending && resultCode === 'FAIL' && <div><label className={labelClass} htmlFor="route-test-reason">Lý do không đạt</label><p className="mt-0.5 text-xs text-[#64748b]">Staff sẽ thấy lý do này khi sửa tuyến.</p><input id="route-test-reason" className={`${inputClass} mt-1`} required maxLength={1000} value={failureReason} onChange={event => { setFailureReason(event.target.value); changed() }} /></div>}
         <div><label className={labelClass} htmlFor="route-test-evidence">Ghi chú bằng chứng</label><textarea id="route-test-evidence" rows={3} className={`${inputClass} mt-1`} required maxLength={2000} value={evidence} onChange={event => { setEvidence(event.target.value); changed() }} /></div>
+        <EvidencePhotoField id="route-test-photos" state={photos} />
         {errors.form && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errors.form}</p>}
         <Notice role="none">{runRuleNote(voting)}</Notice>
       </form>
@@ -253,6 +260,7 @@ function RouteResultModal({ route, onRecord, onClose }: { route: VersionedRoute;
           {run.traversedStopIds?.length ? <RunDrivenOrder route={viewed} run={run} /> : null}
           {run.failureReason && <p className="mt-2"><span className="font-medium">Lý do:</span> {run.failureReason}</p>}
           <p className="mt-2 whitespace-pre-wrap"><span className="font-medium">Bằng chứng:</span> {run.evidenceNote}</p>
+          <EvidencePhotoList urls={run.evidencePhotoUrls} />
         </section>)}
         {detail.isSuccess && !runs.length && <p className="text-sm text-[#64748b]">Chưa có lần chạy nào.</p>}
       </div>

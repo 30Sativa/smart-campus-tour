@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SmartCampus.Application;
+using SmartCampus.Application.Common.Abstractions.Speech;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.MapPoi;
@@ -297,6 +298,13 @@ public sealed class TourReadySqlTests
     }
 
     /// <summary>A versioned SCHEDULED Tour on a tested revision with its robot reserved; also used by the Start preflight tests.</summary>
+    /// <summary>The narration voice switched off, as when <c>AzureSpeech</c> is not configured.</summary>
+    internal sealed class NoNarrationSpeech : INarrationSpeech
+    {
+        public bool Enabled => false;
+        public Task<byte[]> SynthesizeAsync(string text, CancellationToken ct) => throw new InvalidOperationException("Narration voice is off in tests.");
+    }
+
     internal sealed class Harness(InitialAdminSeederTests.EmptySchemaDatabase database, ServiceProvider provider,
         Guid technicalId, Guid staffId, Guid operatorId) : IAsyncDisposable
     {
@@ -331,6 +339,8 @@ public sealed class TourReadySqlTests
             services.AddSingleton<IConfiguration>(configuration);
             services.AddInfrastructure(configuration);
             services.AddSingleton(new FleetSyncSettings(TimeSpan.FromMinutes(5), TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(5)));
+            // Program.cs registers the Azure narration voice (ADR-0081); the Student view needs one, so the harness has a silent one.
+            services.AddSingleton<INarrationSpeech, NoNarrationSpeech>();
             configure?.Invoke(services);
             var harness = new Harness(database, services.BuildServiceProvider(), technical.Id, staff.Id, operatorUser.Id);
             await harness.Prepare(twoStopsToEndPose);
@@ -377,10 +387,10 @@ public sealed class TourReadySqlTests
 
         public async Task<Guid> VerifiedPoi(Guid mapId, string name, decimal x, decimal y)
         {
-            var proposal = await Send(new CreatePoiProposalCommand(staffId, new(Guid.NewGuid(), new(mapId, name, "Tham quan", null, x, y, 0m, "FRONT"))));
+            var proposal = await Send(new CreatePoiProposalCommand(staffId, new(Guid.NewGuid(), new(mapId, name, "Tham quan", null, x, y, 0m, "FRONT"), PoiTestNarration.Draft)));
             var submitted = await Send(new SubmitPoiProposalCommand(staffId, proposal.Id, new(Guid.NewGuid(), 1, proposal.RowVersion)));
             await Send(new RecordPoiVerificationCommand(technicalId, proposal.Id, 1, new(Guid.NewGuid(), 1, submitted.RowVersion, Robot, "PASS", true, true, true, true, null, "Kiểm tra tại chỗ.")));
-            await NarrationSeed.ApproveAsync(Send, staffId, operatorId, proposal.Id);
+            await NarrationSeed.ApproveAsync(Send, staffId, operatorId, proposal);
             return proposal.Revision.Id;
         }
 

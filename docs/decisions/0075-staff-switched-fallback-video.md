@@ -42,7 +42,7 @@ working. Only the picture is missing.
 6. **Back to live.** The console recommends switching back while the robot stands at a POI, so Viewers hear that POI's
    narration again with the live picture. It is a recommendation, not a check.
 
-### Stage 2 (marks implemented; relay seek not implemented)
+### Stage 2 (marks and relay seek implemented; "stay on recording" not)
 
 7. Staff enter, at upload, the start second of each POI in the recording.
    **Implemented (marks only):** the create/update Tour `configuration` takes `fallbackVideoMarks
@@ -53,11 +53,18 @@ working. Only the picture is missing.
    0–86 400 s, at most 100; stops may be left without a mark (not in the recording), and the order is not forced to
    follow the stop order because a voting route may be recorded in another order. Omitting the field on update keeps
    the marks. In the form Staff type phút:giây per stop, or play the file just uploaded locally and take the current
-   moment; a mark past the end of that file blocks saving. Not implemented yet: on `FALLBACK` the recording starts at the
-   segment of the POI the robot is at (or driving to) and jumps when the robot reaches the next POI. The relay must
-   then publish from a given second (ffmpeg `-ss`) and restart on a POI change.
-8. Only then the console adds "Ở lại bản ghi đến hết Tour". Until stage 2, Staff should use the fallback only for a
-   short gap and switch back as soon as the headset works again, because the recording still starts at its beginning.
+   moment; a mark past the end of that file blocks saving.
+   **Implemented (relay seek, 2026-12-02):** on `FALLBACK` the recording starts at the mark of the POI the robot is
+   driving to (or, when not driving, the POI it last reached) and jumps to the next POI's mark when the robot reaches
+   it. The relay's publisher asks `GET /api/internal/stream-relay/fallback-position` at start and every 3 s; the answer
+   is `<segment> <seconds|->`, where the segment changes only on arrival at a POI (a new stop visit). It starts ffmpeg
+   with `-ss <seconds>` and stops and restarts it when the segment changes to a mark it is not already playing from, so
+   the drive between two POIs keeps showing the previous POI's footage (the drive in the recording) and a publisher
+   started mid-leg begins at the POI ahead. Before the first POI, at a POI without a mark, or with no marks, it plays
+   from the beginning or keeps playing. A restart drops the relay publisher for a moment, so Viewers see the player
+   reconnect at each jump. A failed ask keeps the video playing.
+8. Only then the console adds "Ở lại bản ghi đến hết Tour". **Not implemented.** Staff should still switch back as
+   soon as the headset works again.
 
 ## Rejected alternatives
 
@@ -75,8 +82,8 @@ working. Only the picture is missing.
 - The Staff detail returns `video {mode, since, actorName, reason, hasFallbackVideo}` for a RUNNING Tour.
 - Recordings are stored in an external media storage service (Cloudinary); the platform keeps only the URL and POI
   timestamps.
-- POI-synchronised playback and "stay on recording" are deferred (Could, out of V1 acceptance); until then playback
-  starts from the beginning.
+- POI-synchronised playback is implemented at POI granularity (decision 7); "stay on recording" is deferred (Could,
+  out of V1 acceptance).
 - Not verified here: the relay on the real host, reaper timing after switching back, browser autoplay of the muted
   recording. The hardware test must cover them.
 
@@ -95,6 +102,16 @@ Implementation checked against the code at `223c0310` (no behaviour change in th
 | Decision 8, "Ở lại bản ghi đến hết Tour" | **Not implemented** (deferred, Could, out of V1 acceptance) |
 
 Status unchanged: Proposed, needs the repository owner's acceptance.
+
+## Update 2026-12-02
+
+Decision 7 second half implemented: `GetFallbackVideoPositionQuery` (backend) and the generated
+`mediamtx-relay-fallback` script (`robot/quest-stream/relay/install-relay.sh`) seek the recording to the robot's POI
+and restart it on arrival at the next POI, as described under decision 7. No schema change; the relay host must
+re-run `install-relay.sh` to get the new publisher (an old publisher with a new backend, or a new publisher with an old
+backend, plays from the beginning as before). Not verified here: ffmpeg `-ss` with `-stream_loop` on the real Cloudinary
+source, how long Viewers' players take to reconnect after a jump, and the relay on the real host. The hardware test
+must cover them.
 
 ## Update 2026-12-02: no vote while the fallback video plays
 

@@ -217,6 +217,9 @@ describe('Staff home', () => {
     expect(line.closest('[role="status"]')).not.toBeNull()
     const summary = screen.getByLabelText('Tóm tắt hôm nay')
     expect(within(summary).getAllByText('0')).toHaveLength(3)
+    // The headline row: one card per figure, each labelled.
+    expect(within(summary).getAllByRole('term').map(term => term.textContent))
+      .toEqual(['Tour hôm nay', 'Đang diễn ra hôm nay', 'Đã chốt hôm nay', 'Đăng ký chờ duyệt'])
     const planned = screen.getByRole('region', { name: 'Tuyến Tour dự kiến' })
     const diagram = await within(planned).findByRole('region', { name: 'Sơ đồ tuyến theo thứ tự điểm dừng' })
     expect(within(diagram).getAllByRole('listitem')).toHaveLength(2)

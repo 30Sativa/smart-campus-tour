@@ -9,6 +9,7 @@ import { ActionBar } from '../../../components/ui/ConsolePrimitives'
 import { UnsavedChangesGuard } from '../UnsavedChangesGuard'
 import { passedAt, scheduleFitLabel, tourRobotText } from '../routes/route-messages'
 import { useMapVersions } from '../../technical/technical-hooks'
+import { NO_READY_ROBOT_NOTE } from '../map-labels'
 import { duplicateAreaNames, mapLabel } from '../../technical/poi-labels'
 import { SaveBlockedHint } from '../../technical/TechnicalUi'
 import { useTestedRoutes, useTourOperators, useTourRobots, useTourShifts, useTourSlots } from './hooks'
@@ -37,7 +38,9 @@ const routeBlockReason = (route: VersionedRoute) =>
 /** ADR-0062: no new Tour on a revision with a retired POI. Asked first, as create checks it first (ROUTE_HAS_RETIRED_POI). */
 const retiredPoiReason = (route: VersionedRoute) =>
   route.retiredPoiNames?.length ? `có POI ngưng dùng: ${route.retiredPoiNames.join(', ')}` : null
-const pickBlockReason = (route: VersionedRoute) => retiredPoiReason(route) ?? routeBlockReason(route)
+/** ADR-0066: the server refuses a Tour no robot on the route's map can run (TourTarget.RobotBlockReason). */
+const noReadyRobotReason = (route: VersionedRoute) => route.hasReadyRobot === false ? NO_READY_ROBOT_NOTE : null
+const pickBlockReason = (route: VersionedRoute) => retiredPoiReason(route) ?? noReadyRobotReason(route) ?? routeBlockReason(route)
 
 /** A quick Tour holds its robot from now, so a robot another Tour holds over that hold cannot be chosen (create re-checks). */
 const robotPickable = (robot: TourRobotOption, quick: boolean) => robot.usable && !(quick && robot.heldByTourName)
@@ -181,7 +184,7 @@ export function CreateTourForm({ busy, error, onSubmit }: CreateTourFormProps) {
       </section>
       <section className="tour-create-section" aria-labelledby="create-tour-route-title">
       <div className="tour-create-section-heading"><RouteIcon size={18} aria-hidden="true" /><h2 id="create-tour-route-title">Tuyến &amp; vận hành</h2></div>
-      <label className="tour-create-field">Tuyến đã kiểm chứng<select title="" required aria-label="Tuyến đã kiểm chứng" className="tour-create-input" value={routeRevisionId} disabled={routes.isPending} onChange={e => { setPickedRouteId(e.target.value); setRobotCode('') }}>
+      <label className="tour-create-field">Tuyến đã chạy thử đạt<select title="" required aria-label="Tuyến đã chạy thử đạt" className="tour-create-input" value={routeRevisionId} disabled={routes.isPending} onChange={e => { setPickedRouteId(e.target.value); setRobotCode('') }}>
         <option value="">Chọn tuyến</option>
         {/* docs/lich-tour-theo-ca.md §4: a route no shift can hold is shown but cannot be chosen. */}
         {routes.data?.map(route => {
@@ -192,8 +195,8 @@ export function CreateTourForm({ busy, error, onSubmit }: CreateTourFormProps) {
         {routes.isError ? <span role="alert" className="mt-1 block text-xs tour-create-danger">Không tải được danh mục tuyến.</span>
           : linkedRetired.length ? null
           : linkedRouteId && routes.data && !linkedUsable && pickedRouteId === null ? <span role="status" className="mt-1 block text-xs tour-create-danger">Tuyến vừa mở chưa dùng được để tạo Tour. Chọn tuyến khác.</span>
-          : routes.data?.length === 0 ? <span role="status" className="mt-1 block text-xs tour-create-danger">Chưa có tuyến nào chạy thử đạt. Gửi kiểm chứng ở Danh mục tuyến và chờ Kỹ thuật ghi kết quả.</span>
-          : <span className="mt-1 block text-xs tour-create-muted">Chỉ hiện tuyến đã gửi kiểm chứng và có kết quả chạy thử đạt. Tuyến quá dài cho 1 ca thì chưa chọn được.</span>}</label>
+          : routes.data?.length === 0 ? <span role="status" className="mt-1 block text-xs tour-create-danger">Chưa có tuyến nào chạy thử đạt. Gửi chạy thử ở Danh mục tuyến và chờ Kỹ thuật ghi kết quả.</span>
+          : <span className="mt-1 block text-xs tour-create-muted">Chỉ hiện tuyến đã gửi chạy thử và có kết quả đạt. Tuyến quá dài cho 1 ca thì chưa chọn được.</span>}</label>
       {linkedRetired.length > 0 && <Notice tone="warn" action={<Link to={`/staff/manage/routes/${linkedRoute!.routeId}`} className="text-sm whitespace-nowrap tour-create-link hover:underline">Xem tuyến</Link>}>
         Tuyến vừa mở ({linkedRoute!.name}) có POI đã ngưng dùng: {linkedRetired.join(', ')}. Không tạo được Tour mới trên tuyến này. Lưu phiên bản tuyến mới không có POI này, hoặc dùng lại POI; hoặc chọn tuyến khác.
       </Notice>}

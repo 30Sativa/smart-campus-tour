@@ -1,7 +1,6 @@
 import { versionedRoutesApi, type VersionedRoute } from './versioned-api'
 
-export type CatalogGroup = 'ready' | 'waiting' | 'issues' | 'checking' | 'unknown' | 'stopped'
-export type RobotCheck = { state: 'pending' } | { state: 'error' } | { state: 'success'; usable: boolean }
+export type CatalogGroup = 'ready' | 'waiting' | 'issues' | 'stopped'
 export type CatalogFilter = 'all' | 'ready' | 'waiting' | 'issues'
 export type CatalogSort = 'ready' | 'name' | 'stops-desc' | 'stops-asc'
 
@@ -16,29 +15,53 @@ export async function loadRouteCatalog(active: boolean) {
   return rows
 }
 
-export function needsRobotCheck(route: VersionedRoute) {
-  return route.isActive && route.isSubmitted && route.verificationStatus === 'PASS' && route.stops.length > 0
-    && !route.retiredPoiNames?.length && route.scheduleFit !== 'TOO_LONG_FOR_SHIFT'
-    && route.eligibilityIssues.length === 0
+/** What the server already reported against this route, robots aside. The audio completeness flag no longer decides scheduling, as on the detail page. */
+function blocked(route: VersionedRoute) {
+  return !route.isSubmitted || route.verificationStatus !== 'PASS' || !route.stops.length
+    || Boolean(route.retiredPoiNames?.length) || route.scheduleFit === 'TOO_LONG_FOR_SHIFT'
+    || route.eligibilityIssues.some(issue => issue !== 'INCOMPLETE_CONTENT_AUDIO_DATA')
 }
 
-export function catalogGroup(route: VersionedRoute, robot?: RobotCheck): CatalogGroup {
+/** A presentation group of server fields. `hasReadyRobot` comes with the list (ADR-0066); only `false` blocks. */
+export function catalogGroup(route: VersionedRoute): CatalogGroup {
   if (!route.isActive) return 'stopped'
-  if (!needsRobotCheck(route)) return 'issues'
-  if (!robot || robot.state === 'pending') return 'checking'
-  if (robot.state === 'error') return 'unknown'
-  return robot.usable ? 'ready' : 'waiting'
+  if (blocked(route)) return 'issues'
+  return route.hasReadyRobot === false ? 'waiting' : 'ready'
+}
+
+/** A passed route still takes no new Tour while no robot on its map is ready (D1). */
+export const waitsForRobot = (route: VersionedRoute) =>
+  !route.retiredPoiNames?.length && route.isSubmitted && route.verificationStatus === 'PASS' && route.hasReadyRobot === false
+
+/** The one thing Staff reads first at the foot of a card. */
+export function catalogReason(route: VersionedRoute) {
+  const group = catalogGroup(route)
+  if (group === 'stopped') return 'Không nhận Tour mới'
+  if (group === 'ready') return 'Có thể chuyển sang lập lịch'
+  if (waitsForRobot(route)) return 'Chưa có robot sẵn sàng'
+  if (route.retiredPoiNames?.length) return `${route.retiredPoiNames.length} POI ngưng dùng`
+  if (!route.stops.length) return 'Chưa có điểm dừng'
+  if (!route.isSubmitted) return 'Cần gửi chạy thử'
+  if (route.verificationStatus !== 'PASS') return 'Cần chạy thử đạt'
+  if (route.scheduleFit === 'TOO_LONG_FOR_SHIFT') return 'Cần rút ngắn cho vừa 1 ca'
+  const issues = route.eligibilityIssues.filter(issue => issue !== 'INCOMPLETE_CONTENT_AUDIO_DATA').length
+  return `${issues} điều kiện chưa đạt để lập lịch`
 }
 
 export const catalogLabels: Record<CatalogGroup, string> = {
-  ready: 'Đủ điều kiện lập lịch', waiting: 'Chờ robot', issues: 'Cần xử lý',
-  checking: 'Đang kiểm tra robot', unknown: 'Chưa rõ trạng thái robot', stopped: 'Ngừng sử dụng',
+  ready: 'Đủ điều kiện', waiting: 'Chờ robot', issues: 'Cần xử lý', stopped: 'Ngừng sử dụng',
 }
-const priority: Record<CatalogGroup, number> = { ready: 0, waiting: 1, checking: 2, unknown: 3, issues: 4, stopped: 5 }
-export function compareCatalogRoutes(a: VersionedRoute, b: VersionedRoute, sort: CatalogSort, groups: ReadonlyMap<string, CatalogGroup>) {
-  const byName = () => a.name.localeCompare(b.name, 'vi') || a.routeId.localeCompare(b.routeId)
-  if (sort === 'name') return byName()
-  if (sort === 'stops-desc') return b.stops.length - a.stops.length || byName()
-  if (sort === 'stops-asc') return a.stops.length - b.stops.length || byName()
-  return priority[groups.get(a.routeId) ?? 'checking'] - priority[groups.get(b.routeId) ?? 'checking'] || byName()
+
+export const CATALOG_SORTS: Array<{ value: CatalogSort; label: string }> = [
+  { value: 'ready', label: 'Ưu tiên đủ điều kiện' }, { value: 'name', label: 'Tên tuyến A-Z' },
+  { value: 'stops-desc', label: 'Nhiều điểm dừng trước' }, { value: 'stops-asc', label: 'Ít điểm dừng trước' },
+]
+
+const priority: Record<CatalogGroup, number> = { ready: 0, waiting: 1, issues: 2, stopped: 3 }
+/** Ties keep the server's order, which is already by name; `Array.sort` is stable. */
+export function sortCatalog(routes: VersionedRoute[], sort: CatalogSort) {
+  if (sort === 'name') return routes
+  return [...routes].sort((a, b) => sort === 'stops-desc' ? b.stops.length - a.stops.length
+    : sort === 'stops-asc' ? a.stops.length - b.stops.length
+      : priority[catalogGroup(a)] - priority[catalogGroup(b)])
 }

@@ -37,6 +37,15 @@ public sealed class EfStreamEntitlementReader(ApplicationDbContext db) : IStream
             .Select(tour => tour.FallbackVideoUrl)
             .FirstOrDefaultAsync(ct);
 
+    public Task<FallbackVideoRuntime?> RunningTourFallbackRuntimeAsync(Guid tourId, CancellationToken ct) =>
+        db.Tours.AsNoTracking()
+            .Where(tour => tour.Id == tourId && tour.State == TourRuntime.Running && tour.FallbackVideoUrl != null)
+            .Select(tour => new FallbackVideoRuntime(tour.FallbackVideoUrl!, tour.CurrentStep, tour.CurrentRevisionStopId,
+                tour.LastArrivedRevisionStopId, tour.CurrentStopVisitId,
+                db.TourEvents.Where(e => e.TourId == tour.Id && e.EventType == TourLifecycleEvents.FallbackVideoMarksSet)
+                    .OrderByDescending(e => e.Id).Select(e => e.DataJson).FirstOrDefault()))
+            .FirstOrDefaultAsync(ct);
+
     /// <summary>The Tour of an open, unexpired session on an unrevoked, unexpired invitation of an active ACCEPTED row.</summary>
     private IQueryable<Tour> SessionTour(Guid sessionId, DateTimeOffset now) =>
         db.BrowserSessions.AsNoTracking()

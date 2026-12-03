@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using SmartCampus.Application.Features.FallbackVideo;
 using SmartCampus.Application.Features.Routes;
 using SmartCampus.Application.Features.Tours;
 using SmartCampus.Domain.Entities;
@@ -34,7 +35,7 @@ public sealed class RouteTestRunTraversedStopsTests
             LocalizationPassed = true, DisplayPassed = true };
         var schedule = new TourScheduleSettings(TourShiftsFixture.Options, null);
         var driven = new[] { stops[0].Id }.Concat(stops.Skip(1).Reverse().Select(stop => stop.Id)).ToArray();
-        var result = await new RecordRouteTestRunHandler(repository, schedule, TimeProvider.System).Handle(
+        var result = await new RecordRouteTestRunHandler(repository, schedule, new CloudinarySettings(), TimeProvider.System).Handle(
             new(Guid.NewGuid(), route.Id, revision.Id, new(Guid.NewGuid(), "AMR", stub.Staff.Id, "PASS", true, true, true, null, "Đã chạy", driven)), default);
         var stored = Assert.IsType<RouteTestRun>(stub.Recorded);
         Assert.InRange(stored.TraversedStopIdsJson!.Length, 1, 1000);

@@ -8,6 +8,7 @@ import TechnicalRouteTestsPage from '../../routes/technical/TechnicalRouteTestsP
 import { useAuthStore } from '../../stores/auth-store'
 import type { PhysicalRobotOption } from './api/technical'
 import { robotSetupPath } from './robot-readiness'
+import { setupText } from './technical-format'
 import { returnTarget, technicalReturnPath } from './technical-nav'
 
 // Round 3 (23/11): from the POI check to preparing the robot and back, without losing the POI. amr_01 was moved to
@@ -138,9 +139,13 @@ describe('preparing a robot from a POI check and coming back', () => {
     const status = within(dialog.getByRole('region', { name: 'Trạng thái sẵn sàng' }))
     expect(status.getByText('Robot amr_01 chưa kiểm tra triển khai trên Tầng 6 · tang-6 · phiên bản 1 (gán lúc 23/11 16:06).')).toBeInTheDocument()
     expect(status.getByText('Lần kiểm tra triển khai mới nhất của robot amr_01 là trên Betea · betea · phiên bản 1.')).toHaveClass('text-xs')
-    expect(status.getByRole('button', { name: 'Cấu hình MiniPC' })).toBeInTheDocument()
-    expect(status.queryByRole('button', { name: 'Kiểm tra triển khai' })).not.toBeInTheDocument()
-    expect(within(dialog.getByRole('region', { name: 'Cấu hình MiniPC' })).getByRole('status')).toHaveTextContent('Robot đang gửi dữ liệu theo test123-v1, bị từ chối vì đang gán tang-6-v1. Đổi MapKey/FrameId trên MiniPC.')
+    // CONFIGURE_MINIPC: step 4 is the step to do, not ticked, and says to enter the new values; no check before it.
+    const current = await dialog.findByRole('listitem', { current: 'step' })
+    const step4 = within(within(current).getByRole('region', { name: 'Cấu hình MiniPC và kết nối' }))
+    expect(step4.getByText(setupText.configureHint)).toBeInTheDocument()
+    expect(step4.getByText('Cấu hình MiniPC và kết nối')).toHaveTextContent('bước tiếp theo')
+    expect(dialog.queryByRole('button', { name: 'Kiểm tra triển khai' })).not.toBeInTheDocument()
+    expect(step4.getByRole('status')).toHaveTextContent('Robot đang gửi dữ liệu theo test123-v1, bị từ chối vì đang gán tang-6-v1. Đổi MapKey/FrameId trên MiniPC.')
     view.unmount()
 
     robots = [readyRobot]

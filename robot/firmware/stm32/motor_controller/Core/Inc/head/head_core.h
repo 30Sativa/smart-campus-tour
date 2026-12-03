@@ -26,7 +26,7 @@
  * moc 0 lap lai moi lan HOME va chi can hieu chinh HOME_OFFSET mot lan.
  *
  * Thong so co khi duoi day theo phan cung 14/11/2026 (motor 17HD4401S,
- * DRV8825 vi buoc 1/4, PAN hop so 4:1, TILT hop so 16:1 tu 24/11/2026). Doi phan
+ * DRV8825 vi buoc 1/16 ca hai truc (TILT tu 01/12, PAN tu 02/12/2026), PAN hop so 4:1, TILT hop so 16:1). Doi phan
  * cung thi sua cho khop.
  */
 
@@ -55,17 +55,33 @@
  *   TILT: hop so 16:1 (24/11/2026) -> 1 buoc du = 0.1125 do tai truc ra. Dau +
  *         Meta Quest 3 (~2 kg, trong tam ~183 mm tren truc) can ~1.1 Nm o 18 do,
  *         tuc ~0.08 Nm o motor: con du nhieu. Luc ep vat can khi HOME lai lon
- *         (~6 Nm o 1.5 A), nen dong TILT chi can ~0.5 A (Vref ~0.25-0.3 V).
- * Ca hai DRV8825 chay vi buoc 1/4: M0 THAP, M1 CAO, M2 THAP (1/4 em hon va it
- * rung cong huong hon buoc du). Doi jumper M0-M2 thi doi HEAD_MICROSTEP cho
- * khop (1 = buoc du, 2, 4, 8, 16, 32), neu khong moi goc se sai dung ty le do.
- * Vi buoc nho nhat tai truc ra: PAN 0.1125 do, TILT 0.028 do. */
+ *         (~6 Nm o 1.5 A). Thuc te voi Quest 3 dong TILT can ~1 A (Vref
+ *         0.45-0.5 V, 01/12/2026): thap hon thi truot buoc khi ngua len.
+ * Vi buoc rieng tung truc, phai khop chan M0-M2 cua TUNG DRV8825. Ca hai 1/16:
+ *   PAN  1/16: M0 THAP, M1 THAP, M2 CAO (HEAD_PAN_MICROSTEP; 02/12/2026, truoc 1/4)
+ *   TILT 1/16: M0 THAP, M1 THAP, M2 CAO (HEAD_TILT_MICROSTEP; 01/12/2026)
+ * Vi buoc nho thi dong cuon day gan sin hon nen chay mem hon, nhat la khi
+ * quay cham: PAN 1/4 o 5-10 do/s chi 44-89 xung/s, moi xung nhay 0.11 do nen
+ * thay khung. PAN 1/16 = 35.6 xung/do: 60 do/s = 2133 xung/s, duoi tran
+ * HEAD_MAX_STEP_HZ, nen PAN khong mat toc do nao. Doi cong tac
+ * M0-M2 thi doi macro cua truc do cho khop (1 = buoc du, 2, 4, 8, 16, 32), neu
+ * khong goc truc do sai dung ty le. TILT 1/16 = 142 xung/do, nen tran
+ * HEAD_MAX_STEP_HZ 4000 gioi han TILT ~28 do/s (JOG 30 va lenh goc 60 deu bi
+ * ha ve muc nay; HOME 20 do/s khong doi).
+ * Vi buoc nho nhat tai truc ra: PAN 0.028 do, TILT 0.007 do. */
 #ifndef HEAD_MOTOR_STEPS_PER_REV
 #define HEAD_MOTOR_STEPS_PER_REV 200.0f   /* motor 1.8 do/buoc */
 #endif
 
+/* HEAD_MICROSTEP: mac dinh chung cua hai truc (build/test dat ca hai mot luc). */
 #ifndef HEAD_MICROSTEP
-#define HEAD_MICROSTEP 4.0f               /* DRV8825 M0=0 M1=1 M2=0 -> 1/4 (14/11/2026) */
+#define HEAD_MICROSTEP 16.0f
+#endif
+#ifndef HEAD_PAN_MICROSTEP
+#define HEAD_PAN_MICROSTEP HEAD_MICROSTEP  /* DRV8825 M0=0 M1=0 M2=1 -> 1/16 (02/12/2026, truoc 1/4) */
+#endif
+#ifndef HEAD_TILT_MICROSTEP
+#define HEAD_TILT_MICROSTEP HEAD_MICROSTEP /* DRV8825 M0=0 M1=0 M2=1 -> 1/16 (01/12/2026) */
 #endif
 
 #ifndef HEAD_PAN_GEAR_RATIO
@@ -100,7 +116,17 @@
  * la 44): cui toi da 27 do o 20 do/s. Xuat phat o 0 do thi cham vat can sau 20
  * do va chi truot buoc 7 do (truoc 24). CHU Y: chi cham duoc vat can khi dau
  * dang ngua khong qua 7 do (gioi han mem +18); ngua hon thi moc 0 lech len
- * dung phan thieu. Dau xuat phat o 0 sau head_park_on_shutdown. Qua hop so 16:1, luc ep vao vat can lon gap ~14 lan
+ * dung phan thieu. Dau xuat phat o 0 sau head_park_on_shutdown.
+ * KHU RO (02/12/2026): khi gan Quest 3, trong luc keo dau ve truoc (cui) tu
+ * cui 20 do toi ngua ~4 do, nen dau luon tua HET khoang ro hop so ve phia
+ * truoc, cung mot mat rang. Rieng luc HOME, motor ep dau vao vat can bang mat
+ * rang kia; quay lai thi motor di het khoang ro (~2.5 do) truoc khi nhac dau,
+ * nen dau gục xuong dung khoang ro. HEAD_TILT_HOME_OFFSET_CDEG = 20 do vat can
+ * + 2.5 do ro = 2250: HOME xong dau THANG va van tua het ro ve truoc. Do bang
+ * thuoc thuy sau HOME: con cui x do thi cong them 100*x; ngua thi tru. Ngua
+ * qua ~8 do trong luc doi chieu, dau lat sang mat rang sau va cao hon goc
+ * lenh dung khoang ro (xem docs/HEAD_PAN_TILT.md). Offset 22.5 do thi seek
+ * 27 do chi cham vat can khi dau ngua khong qua 4.5 do. Qua hop so 16:1, luc ep vao vat can lon gap ~14 lan
  * luc motor: HEAD_HOME_SPEED_DPS giu cham va dong TILT nen dat thap (xem
  * docs/HEAD_PAN_TILT.md). */
 #ifndef HEAD_PAN_HOME_DIR
@@ -120,7 +146,7 @@
 #define HEAD_TILT_HOME_SEEK_CDEG 2700
 #endif
 #ifndef HEAD_TILT_HOME_OFFSET_CDEG
-#define HEAD_TILT_HOME_OFFSET_CDEG 2000
+#define HEAD_TILT_HOME_OFFSET_CDEG 2250   /* 20 do vat can + 2.5 do ro hop so (02/12/2026) */
 #endif
 
 /* Toc do luc tim vat can (truc ra): cham de cham nhe va truot buoc em. */
@@ -170,7 +196,7 @@
 
 /* ---- Nut bam (STEP / JOG) ------------------------------------------------------
  * Nhan 1 lan: HEAD,<seq>,STEP,<n_pan>,<n_tilt> quay n BUOC DU cua motor
- * (1 buoc du = HEAD_MICROSTEP vi buoc; tai truc ra: PAN 1.8/4 = 0.45 do,
+ * (1 buoc du = HEAD_PAN_/TILT_MICROSTEP vi buoc; tai truc ra: PAN 1.8/4 = 0.45 do,
  * TILT 1.8/16 = 0.1125 do).
  * Giu nut: HEAD,<seq>,JOG,<dir_pan>,<dir_tilt> (dir -1/0/1) quay lien tuc;
  * host phai gui lai it nhat moi HEAD_JOG_TIMEOUT_MS, im lang qua han thi

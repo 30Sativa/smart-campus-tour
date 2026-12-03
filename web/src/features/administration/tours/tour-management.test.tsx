@@ -44,7 +44,7 @@ const versionedTour = tour({ route: null, activeRoute: null, routeRevision: TEST
   permissions: { canEditMetadata: true, canChangeScheduleAndRoute: true, canCancel: true } })
 const chooseTarget = async () => {
   await screen.findByRole('option', { name: 'Tuyến đã duyệt · 1 điểm dừng' })
-  fireEvent.change(screen.getByLabelText('Tuyến đã kiểm chứng'), { target: { value: 'revision-2' } })
+  fireEvent.change(screen.getByLabelText('Tuyến đã chạy thử đạt'), { target: { value: 'revision-2' } })
   await screen.findByRole('option', { name: 'AMR 01 · amr-01' })
   fireEvent.change(screen.getByLabelText('Robot'), { target: { value: 'amr-01' } })
   await screen.findByRole('option', { name: 'Lan Staff · lan' })
@@ -113,7 +113,7 @@ it('offers only robots the chosen route can use, and says why the others are off
   renderAt('/staff/manage/tours/new?kind=normal')
   await screen.findByRole('option', { name: 'Tuyến đã duyệt · 1 điểm dừng' })
   expect(screen.getByLabelText('Robot')).toBeDisabled()
-  fireEvent.change(screen.getByLabelText('Tuyến đã kiểm chứng'), { target: { value: 'revision-2' } })
+  fireEvent.change(screen.getByLabelText('Tuyến đã chạy thử đạt'), { target: { value: 'revision-2' } })
 
   expect(await screen.findByRole('option', { name: 'AMR 01 · amr-01' })).toBeEnabled()
   expect(screen.getByRole('option', { name: 'AMR 02 · amr-02 (chưa sẵn sàng)' })).toBeDisabled()
@@ -124,7 +124,7 @@ it('names the reason of a robot that is not ready under the field when none is u
   api()
   renderAt('/staff/manage/tours/new?kind=normal')
   await screen.findByRole('option', { name: 'Tuyến đã duyệt · 1 điểm dừng' })
-  fireEvent.change(screen.getByLabelText('Tuyến đã kiểm chứng'), { target: { value: 'revision-2' } })
+  fireEvent.change(screen.getByLabelText('Tuyến đã chạy thử đạt'), { target: { value: 'revision-2' } })
   expect(await screen.findByRole('option', { name: 'AMR 02 · amr-02 (chưa sẵn sàng)' })).toBeDisabled()
   const status = await screen.findByText(/^Chưa có robot nào sẵn sàng cho tuyến này\. Nhờ Kỹ thuật gán và kiểm tra robot trên bản đồ/)
   expect(status).toHaveTextContent('AMR 02 · amr-02: Robot chưa xác nhận kết nối.')
@@ -161,7 +161,7 @@ describe('choosing the route of a new Tour', () => {
   it('selects the route named by ?route=, and loads its robots', async () => {
     api()
     renderAt('/staff/manage/tours/new?kind=normal&route=revision-2')
-    await waitFor(() => expect(screen.getByLabelText('Tuyến đã kiểm chứng')).toHaveValue('revision-2'))
+    await waitFor(() => expect(screen.getByLabelText('Tuyến đã chạy thử đạt')).toHaveValue('revision-2'))
     expect(await screen.findByRole('option', { name: 'AMR 01 · amr-01' })).toBeEnabled()
   })
 
@@ -169,7 +169,7 @@ describe('choosing the route of a new Tour', () => {
     api(tour(), [TESTED, tooLong])
     renderAt('/staff/manage/tours/new?kind=normal&route=revision-old')
     expect(await screen.findByText('Tuyến vừa mở chưa dùng được để tạo Tour. Chọn tuyến khác.')).toBeInTheDocument()
-    expect(screen.getByLabelText('Tuyến đã kiểm chứng')).toHaveValue('')
+    expect(screen.getByLabelText('Tuyến đã chạy thử đạt')).toHaveValue('')
   })
 
   // ADR-0062: create refuses a revision with a retired POI (ROUTE_HAS_RETIRED_POI), so the form does not offer it.
@@ -186,17 +186,46 @@ describe('choosing the route of a new Tour', () => {
     api(tour(), [TESTED, retired])
     renderAt('/staff/manage/tours/new?kind=normal&route=revision-retired')
     expect(await screen.findByText(/Tuyến vừa mở \(Tuyến có POI cũ\) có POI đã ngưng dùng: Thư viện\. Không tạo được Tour mới trên tuyến này\./)).toBeInTheDocument()
-    expect(screen.getByLabelText('Tuyến đã kiểm chứng')).toHaveValue('')
+    expect(screen.getByLabelText('Tuyến đã chạy thử đạt')).toHaveValue('')
     expect(screen.queryByText('Tuyến vừa mở chưa dùng được để tạo Tour. Chọn tuyến khác.')).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Xem lại trước khi tạo' })).not.toBeInTheDocument()
+  })
+
+  // D1, ADR-0066: create refuses a route no ready robot can run (TourTarget.RobotBlockReason).
+  const noRobot = { ...TESTED, revisionId: 'revision-no-robot', name: 'Tuyến chưa có robot', hasReadyRobot: false }
+
+  it('shows a route with no ready robot as disabled, and still offers one that has a robot', async () => {
+    api(tour(), [{ ...TESTED, hasReadyRobot: true }, noRobot])
+    renderAt('/staff/manage/tours/new?kind=normal')
+    expect(await screen.findByRole('option', { name: 'Tuyến chưa có robot · 1 điểm dừng (chưa có robot sẵn sàng)' })).toBeDisabled()
+    expect(screen.getByRole('option', { name: 'Tuyến đã duyệt · 1 điểm dừng' })).toBeEnabled()
+    fireEvent.change(screen.getByLabelText('Tuyến đã chạy thử đạt'), { target: { value: 'revision-2' } })
+    expect(screen.getByLabelText('Tuyến đã chạy thử đạt')).toHaveValue('revision-2')
+    expect(screen.queryByText('Chưa có tuyến nào dùng được để tạo Tour.')).not.toBeInTheDocument()
+  })
+
+  it('names the missing robot among the reasons when no route can be used', async () => {
+    api(tour(), [noRobot, tooLong])
+    renderAt('/staff/manage/tours/new?kind=normal')
+    expect(await screen.findByText('Chưa có tuyến nào dùng được để tạo Tour.')).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Lý do từng tuyến' })).getAllByRole('listitem').map(item => item.textContent)).toEqual([
+      'Tuyến chưa có robot: chưa có robot sẵn sàng.',
+      'Tuyến rất dài: Quá dài cho 1 ca.',
+    ])
+  })
+
+  it('keeps a route pickable when an older server does not say whether a robot is ready', async () => {
+    api(tour(), [TESTED])
+    renderAt('/staff/manage/tours/new?kind=normal')
+    expect(await screen.findByRole('option', { name: 'Tuyến đã duyệt · 1 điểm dừng' })).toBeEnabled()
   })
 
   it('lets Staff change a linked route', async () => {
     api(tour(), [TESTED, { ...TESTED, revisionId: 'revision-3', name: 'Tuyến khác' }])
     renderAt('/staff/manage/tours/new?kind=normal&route=revision-2')
-    await waitFor(() => expect(screen.getByLabelText('Tuyến đã kiểm chứng')).toHaveValue('revision-2'))
-    fireEvent.change(screen.getByLabelText('Tuyến đã kiểm chứng'), { target: { value: 'revision-3' } })
-    expect(screen.getByLabelText('Tuyến đã kiểm chứng')).toHaveValue('revision-3')
+    await waitFor(() => expect(screen.getByLabelText('Tuyến đã chạy thử đạt')).toHaveValue('revision-2'))
+    fireEvent.change(screen.getByLabelText('Tuyến đã chạy thử đạt'), { target: { value: 'revision-3' } })
+    expect(screen.getByLabelText('Tuyến đã chạy thử đạt')).toHaveValue('revision-3')
   })
 })
 
@@ -217,7 +246,7 @@ describe('live Tour management', () => {
       : fetchTours(input, init))
     renderAt('/staff/manage/tours/new?kind=normal')
     await screen.findByRole('option', { name: /Tuyến đã duyệt/ })
-    fireEvent.change(screen.getByRole('combobox', { name: 'Tuyến đã kiểm chứng' }), { target: { value: 'revision-2' } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Tuyến đã chạy thử đạt' }), { target: { value: 'revision-2' } })
     await screen.findByRole('option', { name: /amr-01/ })
     fireEvent.change(screen.getByRole('combobox', { name: 'Robot' }), { target: { value: 'amr-01' } })
     pickDate()
@@ -264,6 +293,29 @@ describe('live Tour management', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }))
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].body).toMatchObject({ expectedRouteVersion: null, configuration: { name: 'Tên mới', routeId: 'route-1' } })
+  })
+
+  // D2: the uploaded cover, small, in "Thông tin Tour", from the same address the Tour's card uses.
+  it('shows the Tour cover in its information once it loads, and nothing when the Tour has none', async () => {
+    vi.stubEnv('VITE_CLOUDINARY_CLOUD_NAME', 'demo-cloud')
+    try {
+      const id = 'e7f145d4-3e04-4540-985a-29d8222d75af'
+      api({ ...versionedTour, tour: { ...versionedTour.tour, id } })
+      const view = renderAt('/staff/manage/tours/tour-1')
+      const info = await screen.findByRole('region', { name: 'Thông tin Tour' })
+      const cover = info.querySelector('img')!
+      expect(cover).toHaveAttribute('src', expect.stringContaining('/smartcampus/tours/cover/e7f145d43e044540985a29d8222d75af'))
+      expect(within(info).queryByRole('img')).not.toBeInTheDocument()
+      fireEvent.load(cover)
+      expect(within(info).getByRole('img', { name: 'Ảnh Tour Tour sáng thứ Bảy' })).toBeVisible()
+      view.unmount()
+
+      api({ ...versionedTour, tour: { ...versionedTour.tour, id } })
+      renderAt('/staff/manage/tours/tour-1')
+      const again = await screen.findByRole('region', { name: 'Thông tin Tour' })
+      fireEvent.error(again.querySelector('img')!)
+      expect(again.querySelector('img')).toBeNull()
+    } finally { vi.unstubAllEnvs() }
   })
 
   // ADR-0075 stage 2: the edit form shows the marks of the current video and saves the changed ones.
@@ -347,6 +399,30 @@ describe('live Tour management', () => {
     expect(screen.queryByText(/hủy Tour rồi tạo lại\./)).not.toBeInTheDocument()
   })
 
+  it('picks the Tour date from a calendar that starts today, and loads that day\'s shifts', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2099-01-01T03:00:00Z'))
+    try {
+      api()
+      renderAt('/staff/manage/tours/new?kind=normal')
+      await chooseTarget()
+      expect(screen.getByText('Chọn ngày để xem các ca.')).toBeInTheDocument()
+      fireEvent.click(screen.getByLabelText(/Ngày tổ chức/))
+      const calendar = screen.getByRole('dialog', { name: 'Chọn ngày' })
+      expect(calendar).toHaveTextContent('Tháng 1 năm 2099')
+      // A day before today stays shut, as the field's min says.
+      expect(within(calendar).getByRole('button', { name: /31\/12\/2098/ })).toHaveAttribute('aria-disabled', 'true')
+      expect(within(calendar).getByRole('button', { name: 'Tháng trước' })).toBeDisabled()
+      fireEvent.click(within(calendar).getByRole('button', { name: /03\/01\/2099/ }))
+      expect(screen.getByLabelText(/Ngày tổ chức/)).toHaveValue('03/01/2099')
+      expect(await screen.findByRole('button', { name: 'Ca sáng 08:15–09:45, còn trống' })).toBeEnabled()
+      const slotCall = vi.mocked(fetch).mock.calls.map(([input]) => new URL(String(input), 'http://localhost')).find(url => url.pathname === '/api/staff/manage/tours/slots')
+      expect(slotCall?.searchParams.get('from')).toBe('2099-01-03')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('creates a SCHEDULED Tour from an active Route with its revision and an idempotency key', async () => {
     const writes = api()
     renderAt('/staff/manage/tours/new?kind=normal')
@@ -400,7 +476,7 @@ describe('live Tour management', () => {
     expect(screen.queryByRole('heading', { name: 'Chọn loại Tour' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Đổi loại' })).not.toBeInTheDocument()
     expect(await screen.findByRole('option', { name: 'Tuyến đã duyệt · 1 điểm dừng' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Tuyến đã kiểm chứng')).toHaveValue(routeId)
+    expect(screen.getByLabelText('Tuyến đã chạy thử đạt')).toHaveValue(routeId)
     fireEvent.change(screen.getByLabelText('Tên Tour'), { target: { value: 'Tour giữ thông tin' } })
     fireEvent.click(screen.getByRole('button', { name: /Tour nhanh/ }))
     expect(await screen.findByLabelText(/Lý do tạo gấp/)).toBeInTheDocument()
@@ -408,13 +484,13 @@ describe('live Tour management', () => {
     // A quick Tour has no date or shift (ADR-0053).
     expect(screen.queryByLabelText(/Ngày tổ chức/)).not.toBeInTheDocument()
     expect(await screen.findByRole('option', { name: 'Tuyến đã duyệt · 1 điểm dừng' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Tuyến đã kiểm chứng')).toHaveValue(routeId)
+    expect(screen.getByLabelText('Tuyến đã chạy thử đạt')).toHaveValue(routeId)
     fireEvent.click(screen.getByRole('button', { name: /Tour theo ca/ }))
     expect(await screen.findByLabelText('Tên Tour')).toBeInTheDocument()
     expect(screen.getByLabelText(/Ngày tổ chức/)).toBeInTheDocument()
     expect(screen.queryByLabelText(/Lý do tạo gấp/)).not.toBeInTheDocument()
     expect(screen.getByLabelText('Tên Tour')).toHaveValue('Tour giữ thông tin')
-    expect(screen.getByLabelText('Tuyến đã kiểm chứng')).toHaveValue(routeId)
+    expect(screen.getByLabelText('Tuyến đã chạy thử đạt')).toHaveValue(routeId)
   })
 
   it('marks a robot waiting for its on-site check but still lets it be chosen, in both forms', async () => {
@@ -423,7 +499,7 @@ describe('live Tour management', () => {
     for (const kind of ['normal', 'quick']) {
       const view = renderAt(`/staff/manage/tours/new?kind=${kind}`)
       await screen.findByRole('option', { name: 'Tuyến đã duyệt · 1 điểm dừng' })
-      fireEvent.change(screen.getByLabelText('Tuyến đã kiểm chứng'), { target: { value: 'revision-2' } })
+      fireEvent.change(screen.getByLabelText('Tuyến đã chạy thử đạt'), { target: { value: 'revision-2' } })
       expect(await screen.findByRole('option', { name: 'AMR 03 · amr-03 (chờ kiểm tra tại chỗ, phải trả robot trước khi bắt đầu)' })).toBeEnabled()
       view.unmount()
     }
@@ -438,7 +514,7 @@ describe('live Tour management', () => {
     vi.mocked(fetch).mockImplementation((input, init) => { requested.push(new URL(String(input), 'http://localhost')); return fetchTours(input, init) })
     renderAt('/staff/manage/tours/new?kind=quick')
     await screen.findByRole('option', { name: 'Tuyến đã duyệt · 1 điểm dừng' })
-    fireEvent.change(screen.getByLabelText('Tuyến đã kiểm chứng'), { target: { value: 'revision-2' } })
+    fireEvent.change(screen.getByLabelText('Tuyến đã chạy thử đạt'), { target: { value: 'revision-2' } })
     expect(await screen.findByRole('option', { name: /^AMR 01 · amr-01 \(đang giữ cho Tour Trình diễn sáng tới \d{2}:\d{2}\)$/ })).toBeDisabled()
     expect(screen.getByRole('option', { name: 'AMR 05 · amr-05' })).toBeEnabled()
     expect(requested.find(url => url.pathname === '/api/staff/manage/tours/robots')?.searchParams.get('quick')).toBe('true')
@@ -467,7 +543,7 @@ describe('live Tour management', () => {
     await screen.findByRole('option', { name: 'Tuyến đã duyệt · 1 điểm dừng' })
     expect(screen.getByText('Cần: nhập tên Tour, nhập lý do tạo gấp, chọn tuyến, chọn robot, chọn người vận hành.')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Tên Tour'), { target: { value: 'Tour trình diễn' } })
-    fireEvent.change(screen.getByLabelText('Tuyến đã kiểm chứng'), { target: { value: 'revision-2' } })
+    fireEvent.change(screen.getByLabelText('Tuyến đã chạy thử đạt'), { target: { value: 'revision-2' } })
     await screen.findByRole('option', { name: 'Lan Staff · lan' })
     fireEvent.change(screen.getByLabelText('Người vận hành'), { target: { value: 'staff-1' } })
     expect(screen.getByText('Cần: nhập lý do tạo gấp, chọn robot.')).toBeInTheDocument()
@@ -488,7 +564,7 @@ describe('live Tour management', () => {
     await screen.findByRole('option', { name: 'Tuyến đã duyệt · 1 điểm dừng' })
     const how = within(screen.getByRole('region', { name: 'Tour nhanh chạy thế nào' }))
     expect(how.queryByText('Thời lượng dự kiến')).not.toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Tuyến đã kiểm chứng'), { target: { value: 'revision-2' } })
+    fireEvent.change(screen.getByLabelText('Tuyến đã chạy thử đạt'), { target: { value: 'revision-2' } })
     expect(await how.findByText(`${formatDuration(1260)} (tự tính từ thời gian dừng và quãng đường)`)).toBeInTheDocument()
     expect(how.getByText(`Bắt đầu trước ${formatTime(quick.startBy)}, giữ robot ${formatTime(quick.holdStartsAt)} - ${formatTime(quick.holdEndsAt)}`, { exact: false })).toBeInTheDocument()
     // D4: the auto-cancel moment is the server's (quick.autoCancelAt), and the deadline note says Start may still come 15 minutes late.

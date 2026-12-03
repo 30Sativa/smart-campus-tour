@@ -57,11 +57,9 @@ function show(element: React.ReactNode, path = '/staff/manage') {
 function PoiLocation() {
   return <output aria-label="Địa chỉ danh sách điểm">{useLocation().search}</output>
 }
-/** The POI list is folded by default; it opens once the proposals have loaded and the toggle is usable. */
+/** The POI list sits beside the map; this waits until its rows have loaded. */
 async function openList() {
-  const toggle = await screen.findByRole('button', { name: /^Danh sách/ })
-  await waitFor(() => expect(toggle).toBeEnabled())
-  if (toggle.getAttribute('aria-expanded') !== 'true') fireEvent.click(toggle)
+  await screen.findByRole('list', { name: 'Điểm tham quan' })
   return screen.getByRole('region', { name: 'Danh sách đề xuất POI' })
 }
 /** Opens a point's card by its pin, the way Staff reads the POI map. */
@@ -292,12 +290,9 @@ describe('staff preparation UI', () => {
   it('keeps the list open and draws no map while there is no POI yet', async () => {
     vi.mocked(fetch).mockImplementationOnce(async () => respond([]))
     show(<StaffManagePoisPage />, '/staff/manage/pois')
+    expect(await screen.findByText('Chưa có bản đồ cho các POI đang lọc.')).toBeInTheDocument()
     // These fixture maps have not passed their technical check, so the empty list says why nothing can be placed.
-    expect(await screen.findByText('Chưa thể tạo điểm tham quan')).toBeInTheDocument()
-    // Nothing to fold away: the toggle stays open and cannot hide the only content.
-    expect(screen.getByRole('button', { name: /^Danh sách/ })).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('button', { name: /^Danh sách/ })).toBeDisabled()
-    expect(screen.queryByRole('region', { name: 'Bản đồ POI' })).not.toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Danh sách đề xuất POI' })).getByText('Chưa thể tạo điểm tham quan')).toBeInTheDocument()
     expect(requests.some(url => url.pathname.endsWith('/package'))).toBe(false)
   })
 
@@ -439,22 +434,16 @@ describe('staff preparation UI', () => {
     expect(after.getAttribute('viewBox')).toBe(before)
   })
 
-  it('opens on the map with the list folded and every pin named, and no point chosen', async () => {
+  it('opens with the list beside the map, every pin named, and no point chosen', async () => {
     proposals = [proposal('poi-a', 'map-a', 'test123-v1', 'Điểm A'), proposal('poi-c', 'map-a', 'test123-v1', 'Điểm C')]
     show(<StaffManagePoisPage />, '/staff/manage/pois')
     const map = await screen.findByRole('img', { name: /với 2 POI/ })
-    const toggle = screen.getByRole('button', { name: /^Danh sách/ })
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(toggle).toHaveAccessibleName('Danh sách, 2 điểm')
-    expect(screen.queryByRole('region', { name: 'Danh sách đề xuất POI' })).not.toBeInTheDocument()
+    const list = await openList()
+    expect(within(list).getAllByRole('button', { name: /^Chọn / })).toHaveLength(2)
+    expect(within(list).getAllByRole('button', { name: /^Chọn / }).every(row => row.getAttribute('aria-pressed') === 'false')).toBe(true)
     expect(screen.queryByRole('region', { name: 'Điểm đang chọn' })).not.toBeInTheDocument()
     expect(within(map).getByText('Điểm A')).toBeInTheDocument()
     expect(within(map).getByText('Điểm C')).toBeInTheDocument()
-    fireEvent.click(toggle)
-    expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('region', { name: 'Danh sách đề xuất POI' })).toBeInTheDocument()
-    fireEvent.click(toggle)
-    expect(screen.queryByRole('region', { name: 'Danh sách đề xuất POI' })).not.toBeInTheDocument()
   })
 
   it('opens the chosen point in one card beside the map, from a pin or a row, and puts it away again', async () => {

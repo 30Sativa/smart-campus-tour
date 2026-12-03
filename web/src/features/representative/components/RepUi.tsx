@@ -1,7 +1,7 @@
 import { usePageTitle } from '../../../components/ui/use-page-title'
 import { useEffect, useId, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { AlertCircle, ArrowLeft, CheckCircle2, CircleAlert, Info, Lock, RotateCcw, TriangleAlert, X } from 'lucide-react'
+import { AlertCircle, ArrowLeft, CheckCircle2, CircleAlert, Info, Lock, RotateCcw, TriangleAlert } from 'lucide-react'
 import { EmptyState as SharedEmptyState } from '../../../components/ui/EmptyState'
 import type { LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
@@ -90,14 +90,6 @@ export function GatedAction({ gate, label, to, onClick, kind = 'secondary', icon
   const cls = repButton(kind, 'md', true)
   const inner = <>{Icon && <Icon size={17} aria-hidden="true" />}{label}</>
   return <div className="rep-gated-action">{gate.allowed && to ? <Link to={to} className={cls}>{inner}</Link> : <button type="button" className={cls} onClick={onClick} disabled={!gate.allowed} aria-describedby={!gate.allowed && gate.reason && showReason ? reasonId : undefined}>{inner}</button>}{!gate.allowed && gate.reason && showReason ? <p id={reasonId} className="rep-gate-reason"><Lock size={13} aria-hidden="true" />{gate.reason}</p> : hint && gate.allowed ? <p className="rep-hint">{hint}</p> : null}</div>
-}
-export type ToastMessage = { text: string; tone?: 'ok' | 'danger' }
-export function Toast({ message, onDone }: { message: ToastMessage | null; onDone: () => void }) {
-  useEffect(() => { if (!message) return; const id = window.setTimeout(onDone, 3600); return () => window.clearTimeout(id) }, [message, onDone])
-  if (!message) return null
-  const danger = message.tone === 'danger'
-  const Icon = danger ? CircleAlert : CheckCircle2
-  return <div className="rep-toast" role={danger ? 'alert' : 'status'}><div className={`rep-callout rep-callout--${danger ? 'danger' : 'ok'}`}><Icon size={18} aria-hidden="true" /><span>{message.text}</span><button type="button" onClick={onDone} className="rep-icon-btn" aria-label="Đóng thông báo"><X size={14} aria-hidden="true" /></button></div></div>
 }
 
 /** Primary by default: pass `tone="danger"` only for cancel, revoke or delete, so ordinary sends never look destructive. */

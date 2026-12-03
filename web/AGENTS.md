@@ -367,7 +367,7 @@ backend binding; never use them as fallback after a failed HTTP request.
     `ConfirmationDialog.tsx` (its dismiss button reads "Quay lại"). A dialog's
     dismiss button never says "Hủy": "Hủy Tour" and "Hủy đăng ký" are real
     actions, so it reads "Quay lại" or "Đóng". Also `date-time.ts` (every printed date/time, in
-    Asia/Ho_Chi_Minh), `DateInput.tsx` (dd/mm/yyyy field, native `yyyy-mm-dd`
+    Asia/Ho_Chi_Minh), `DateInput.tsx` (dd/mm/yyyy field that also opens the month calendar in `DateCalendar.tsx`, native `yyyy-mm-dd`
     value), `EmptyState.tsx` (`empty`/`noMatch`), `use-page-title.ts` (tab
     title, and `useCurrentPageTitle()` for a shell's header line; `PageHeader`
     calls it) and the `text-muted` class in `index.css` (4.5:1 on the console

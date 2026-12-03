@@ -21,6 +21,7 @@ import { QuickTourShare } from '../../../features/administration/tours/QuickTour
 import { TourStepper } from '../../../features/staff/operations/TourStepper'
 import { isUploadedFallbackVideo } from '../../../features/administration/tours/api/fallback-video'
 import { Notice } from '../../../components/ui/Notice'
+import { tourCoverUrl } from '../../../api/tour-cover'
 
 const HEAD_LABEL = { FRONT: 'trước', LEFT: 'trái', RIGHT: 'phải' }
 const slotText = (value: string) => `${formatDate(value, { weekday: 'short' })} ${formatTime(value)}`
@@ -71,6 +72,7 @@ export default function StaffManageTourDetailPage() {
     {overdue && <div className="mb-3"><Notice tone="warn">{overdue}. Hệ thống tự hủy Tour không được bắt đầu trong khung giờ.</Notice></div>}
 
     <section className={`${panelClass} p-4`} aria-label="Thông tin Tour">
+      <TourCoverThumb key={tour.id} tourId={tour.id} tourName={tour.name} />
       <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
         <Item label={tour.isShortNotice ? 'Hạn bắt đầu' : 'Thời gian dự kiến'} value={slotText(tour.scheduledStartAt)} />
         <Item label="Trạng thái" value={tourStateLabel(tour, now)} />
@@ -139,6 +141,21 @@ export default function StaffManageTourDetailPage() {
       busy={cancel.isPending} error={cancel.isError ? tourError(cancel.error) : null}
       onCancel={() => { if (!cancel.isPending) setConfirming(false) }} onConfirm={reason => void confirmCancel(reason)} />
   </AdminPage>
+}
+
+/**
+ * The cover Staff uploaded, small, from the same Cloudinary address the Tour's card uses (`tourCoverUrl`). Whether a Tour
+ * has one is only known by loading it, so nothing shows until it loads, and a Tour without one (or a build without
+ * Cloudinary) shows nothing instead of the sample picture.
+ */
+function TourCoverThumb({ tourId, tourName }: { tourId: string; tourName: string }) {
+  const src = tourCoverUrl(tourId, { width: 320, height: 180 })
+  const [loaded, setLoaded] = useState(false)
+  const [failed, setFailed] = useState(false)
+  if (!src || failed) return null
+  return <img src={src} alt={`Ảnh Tour ${tourName}`} width={160} height={90} decoding="async" hidden={!loaded}
+    className="mb-4 aspect-video w-40 rounded-lg border border-[#e2e8f0] object-cover"
+    onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />
 }
 
 function Item({ label, value }: { label: string; value: ReactNode }) {

@@ -536,6 +536,11 @@ tiên có token mở path đó, MediaMTX chạy `mediamtx-relay-fallback`: scrip
 `/api/internal/stream-relay/fallback-source` (kèm khoá relay) lấy link đã ký, rồi `ffmpeg`
 phát lặp lên RTSP chỉ nghe ở `127.0.0.1:8554` (backend cũng kiểm quyền phát: user
 `fallback`, mật khẩu là khoá relay). Không ai xem trong 10 giây thì MediaMTX tắt ffmpeg.
+Theo ADR-0075 giai đoạn 2, script còn hỏi `/api/internal/stream-relay/fallback-position`
+lúc bắt đầu và mỗi `FALLBACK_POLL_SECONDS` (mặc định 3) giây: phát từ mốc của POI robot
+đang tới (hoặc vừa tới), và khi robot tới POI kế tiếp thì dừng rồi chạy lại ffmpeg ở mốc
+của POI đó (người xem thấy trình phát nối lại trong chốc lát). POI chưa có mốc, hoặc hỏi
+không được, thì video cứ phát tiếp. Cần chạy lại `install-relay.sh` để có script mới.
 Hình được Cloudinary chuyển sẵn sang H.264 Baseline nên ffmpeg chỉ chép hình, chỉ đổi tiếng
 sang Opus (rất ít CPU). Học sinh không bao giờ thấy địa chỉ video. API cần thêm
 `Cloudinary__CloudName`, `Cloudinary__ApiKey`, `Cloudinary__ApiSecret` (installer in nhắc).

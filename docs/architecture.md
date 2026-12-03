@@ -723,7 +723,10 @@ consume proposal IDs as legacy POI IDs.
 The additive v1.2 schema and new `/api/technical/map-versions` and
 `/api/staff/poi-proposals` contracts implement map package versioning, manual
 deployment evidence, Staff proposals/revisions/submission, and TechnicalStaff
-per-revision checks. The complete endpoint/request/role/error/audit contract is
+per-revision checks. Since ADR-0079, `POST /api/staff/poi-proposals` takes
+`narration: { narrationText, fallbackVideoUrl? }` beside `draft` and saves the
+POI with narration draft 1 in one transaction; without it the answer is 400
+`POI_NARRATION_REQUIRED`. The complete endpoint/request/role/error/audit contract is
 in [`backend/docs/map-poi-versioning.md`](../backend/docs/map-poi-versioning.md).
 The new endpoints do not grant Admin access. Existing legacy POI rows are not
 migrated or deleted; only their old HTTP catalog interface has been retired.
@@ -765,6 +768,39 @@ Under ADR-0062 (schema v1.23), which amends that rule:
   already SCHEDULED or READY still go READY and Start. Route revision views (route
   detail and list, and `routeRevision` in Tour detail) add `retiredPoiNames` at the
   end: the stop names whose POI is retired or discarded now.
+
+Staff after a POI FAIL and the Tour route list (spec 30/11/2026 A1, A2, A4, D1; no
+schema change; the business rules are unchanged: one result per POI revision,
+results follow the navigation fingerprint):
+
+- POI revision views (`revision` in proposal detail/list, the queue and history)
+  add `awaitingResult` (bool) and `previousResult` (`{ recordedAt, reason }` or
+  null) at the end. `awaitingResult` is the verification queue's rule: the current
+  revision is submitted, has no result recorded on itself, and the effective result
+  for its fingerprint is not PASS; older history revisions are always false.
+  `previousResult` is set when the effective result is a FAIL recorded on an older
+  revision. `navigationStatus` is unchanged, so a same-pose resubmission still reads
+  `FAIL` there while `awaitingResult` is true.
+- `PUT /api/staff/poi-proposals/{id}/draft` on such a waiting revision now returns
+  409 with code `POI_AWAITING_RESULT` (was the generic `CONFLICT`); message unchanged.
+- New `POST /api/staff/manage/pois/{id}/resubmit-same-pose` (Staff only), body
+  `{ requestId, expectedRevisionNumber, expectedRowVersion }` like `.../submit`, returns
+  the same proposal view. In one transaction it copies the current revision unchanged
+  (same fingerprint) into a new revision, submits it and audits
+  `POI_PROPOSAL_RESUBMITTED_SAME_POSE`. Accepted only when the current revision is
+  submitted and its own result is FAIL. 409 codes: `POI_ALREADY_PASSED` (effective
+  PASS), `POI_NOT_SUBMITTED` (current revision is a draft: submit it normally),
+  `POI_AWAITING_RESULT` (no result yet), and the existing `POI_PROPOSAL_DISCARDED`,
+  `POI_RETIRED`, `STALE_VERSION`, `MAP_VERSION_RETIRED`. A committed retry with the
+  same `requestId` returns the result and writes nothing; reuse with another
+  proposal or revision is 409 `IDEMPOTENCY_CONFLICT`.
+- `GET /api/technical/dashboard`: routes Staff stopped using (`isActive: false`)
+  are left out of `pendingRouteTestsCount`, `ROUTE_QUEUE` and `MAP_WITHOUT_ROBOT`.
+  `GET /api/technical/route-verifications/queue` still lists them.
+- `GET /api/routes` items (`RouteRevisionView`, used by the Tour create form and the
+  Staff route catalogue) add `hasReadyRobot` (bool): some active robot is ready for
+  the revision on its map by `TourTarget.RobotBlockReason` (ADR-0066), the rule Tour
+  create applies. Other readers of a route revision return `hasReadyRobot: null`.
 
 Under ADR-0066 (no schema change), "robot R is ready on map version M" is one rule:
 R is not deactivated, its connection is confirmed (`FirstAcceptedSyncAt`), it is
@@ -895,6 +931,9 @@ not discarded:
   `NARRATION_SELF_APPROVAL_FORBIDDEN`) and moves the previously approved version
   to `SUPERSEDED` in the same transaction. A version that is not `DRAFT` is 409
   `NARRATION_NOT_DRAFT`; a discarded POI is 409 `POI_PROPOSAL_DISCARDED`.
+  ADR-0079: discarding the draft of a POI that has no `APPROVED` version is 409
+  `NARRATION_LAST_VERSION` ("POI cần có thuyết minh. Sửa bản nháp này thay vì
+  bỏ."); the draft is edited instead.
 - All three writes return the affected version, take the POI proposal row lock
   and do not change the proposal's `rowVersion`. A repeated `requestId` with the
   same content returns that version's current view; other content is 409
@@ -1140,7 +1179,9 @@ Request fields, response/error examples and shared fixtures are in
 `streamId`, browser-safe increasing `seq`, UTC `reportedAt`, configured
 `mapKey`/`frameId`, nullable pose and its distinct `capturedAt`, execution
 status, nullable localization, nullable motion readiness, and observed fault
-or battery data. Payloads are validated against the configured robot context.
+or battery data, and optionally the Nav2 planned path of the current goal
+(`plannedPath`, ADR-0082; an omitted path keeps the last one while the stream stays
+NAVIGATING on the same leg). Payloads are validated against the configured robot context.
 Exact duplicate reports are ACKed without refreshing liveness; sequence reuse
 with different content, out-of-order reports, and retired streams are rejected.
 A new bridge stream must begin at sequence 1 while another stream is current; a
@@ -1176,7 +1217,9 @@ failed/time-limited sends are retried.
 Staff-only `/hubs/operations` emits `FleetUpdated` with a current snapshot on
 connect, after accepted reports, and when sync/pose freshness crosses a
 threshold. It refreshes age values at the configured interval; freshness flags
-can lag by one interval. Hub connections close when the Staff-role JWT expires.
+can lag by one interval. Each robot also carries `plannedPath` (`{capturedAt, points[{x,y}]}` or
+null), `plannedPathAgeSeconds` and `plannedPathFresh` (age within `PoseFreshness`, ADR-0082), including a path carried over
+from an earlier report of the same leg; the path is telemetry for display only. Hub connections close when the Staff-role JWT expires.
 Account deactivation does not immediately revoke an already-issued JWT; it
 remains valid until expiry under current API authentication. Its legacy
 `connectionState: Live|Stale` describes recent HTTPS sync, not an open socket.
@@ -1250,7 +1293,8 @@ When some items wait for a robot, the description says so:
 `{n} POI có thể kiểm ngay; {k} POI khác đang chờ robot (xem mục bản đồ chưa có robot).`
 (and `{n} tuyến có thể chạy thử ngay; {k} tuyến khác đang chờ robot (…).` for routes).
 The KPI counts `pendingPoiVerificationsCount` and `pendingRouteTestsCount` keep
-the whole queues. Both are reads; nothing is
+the whole queues, except that routes Staff stopped using are not counted or
+reported at all (spec 30/11/2026 A4). Both are reads; nothing is
 changed. Queue links are `/technical/pois` and `/technical/route-tests`.
 
 `GET /api/admin/infrastructure/health` requires the `Admin` role and reports
@@ -1558,6 +1602,10 @@ Stage 2 marks (since 28/11/2026): the create and update `configuration` take opt
 100; omitted on update keeps the current marks, a list replaces them) and GET Tour adds `fallbackVideoMarks` in recording order,
 empty when none. They are a `FALLBACK_VIDEO_MARKS_SET` TourEvent naming the video, so a new video starts without marks. The relay
 does not seek with them yet.
+Recorded on Live Operations (ADR-0080, proposed, web only, since 02/12/2026): the Tour's Operator can record the live camera
+picture in the browser (canvas + `MediaRecorder`, no sound, paused without picture, stopped near 95 MB), review it, then save it
+as the fallback video of another editable SCHEDULED Tour on the same route through the same signed upload and Tour update, or
+download it as a file to that computer. No endpoint or field changes.
 
 **Tour runtime (M2.2-b, ADR-0043).** `ReportCommandResultCommand` is the Application
 use case the robot results endpoint will call; it locks the Tour, then the command.
@@ -1683,6 +1731,8 @@ The required 10-second revoke/reissue bound still needs real-browser/relay evide
 | GET | `/api/student/tours/{tourId}/stream-access` | Student session cookie (allowed origin). 200 `{whepUrl, token, expiresAt}` while the session is open, unexpired and unrevoked on an active ACCEPTED row and the Tour is `RUNNING` with `AssignedRobotId` = `QuestRelay:RobotCode`, or `SCHEDULED`/`READY` with an unreleased reservation on that robot. 401 without a valid session; 409 `STREAM_NOT_AVAILABLE` otherwise (ended or cancelled Tour, another robot, no relay configured). `no-store`. |
 | POST | `/api/internal/stream-relay/auth?key=` | Anonymous; only the relay knows `QuestRelay:Key`. Body is MediaMTX's `{user, password, token, ip, action, path, protocol, id, query}`. 204 allows `publish` with `QuestRelay:PublishUser` and a password whose SHA-256 is `QuestRelay:PublishPasswordSha256`, or `read` of `QuestRelay:Path` (`quest`) with an unexpired token in the `token` query parameter whose holder may still watch; 403 refuses; 401 wrong key or relay not configured. `StreamRelay` rate limit (1200/min/IP). ADR-0072 adds `publish`/`read` of `voice-{tourId}` with `P`/`L` tokens (§7.2). |
 | POST | `/api/internal/stream-relay/recheck?key=` | Same key. Body `{path, query}` of an open WebRTC session, sent every 5 s by `mediamtx-relay-reaper` on the relay host. 204 while the holder may still watch (the token's expiry is ignored), 403 when not, and the reaper then kicks the session through the MediaMTX API on `127.0.0.1:9997`; 401 wrong key. |
+| GET | `/api/internal/stream-relay/fallback-source?key=&path=` | Same key; asked by `mediamtx-relay-fallback` when MediaMTX starts `fallback-{tourId}` (ADR-0063). 200 plain text: the signed Cloudinary URL of that RUNNING Tour's uploaded fallback video; 403 none; 401 wrong key. |
+| GET | `/api/internal/stream-relay/fallback-position?key=&path=` | Same key; asked by the same publisher at start and every `FALLBACK_POLL_SECONDS` (3) while it runs (ADR-0075 stage 2). 200 plain text `<segment> <seconds\|->`: `segment` is the current stop visit id (`N` format), `start` before the first POI; `seconds` is the mark of the POI the robot is driving to (`NAVIGATING`), otherwise of the one it last reached, `-` when that POI has no mark. The publisher starts ffmpeg at `seconds` and restarts there when `segment` changes and the second differs. 403 not RUNNING or no fallback video; 401 wrong key. |
 
 Token: `v1.<S|T>.<session or user id>.<robot>.<expires>.<HMAC-SHA256>`, key derived from
 `QuestRelay:Key`, life `QuestRelay:TokenSeconds` (120, 30..300). A Student token holds while the
@@ -2021,7 +2071,10 @@ no body, `Cache-Control: no-store`) returns the read-only route for the session'
 Tour: `{ stops: [{ order, poiId, name, description, narrationText, audioUrl,
 narrationSeconds, dwellSeconds }], progress }`. Stops are the active route's
 RouteStops in StopOrder with their POI's approved fields; `audioUrl` is null
-unless it is an https URL without credentials or a same-site path. `progress` is
+unless it is an https URL without credentials or a same-site path, or (ADR-0081)
+the stop has approved narration text on a versioned route and the backend's
+server voice is configured: then it is `/api/narration-audio/{narrationRevisionId}`.
+`progress` is
 null unless the Tour is RUNNING, then `{ step, currentPoiId, lastArrivedPoiId,
 needsAssistance, isHeld }` copied from Tours.CurrentStep (null until the first
 dispatch writes it), CurrentRouteStopId/LastArrivedRouteStopId (as POI IDs),
@@ -2029,6 +2082,17 @@ OperationalStatus = NEEDS_ASSISTANCE and IsHeld. Any state with a valid session 
 allowed; no session/invitation/Tour → generic 401. No roster, invitation or
 account data. Implementation: `Features/StudentTour/GetStudentTourViewQuery.cs`,
 `EfStudentTourViewReader`, `Api/Controllers/StudentTourController.cs`.
+
+Anonymous GET /api/narration-audio/{narrationRevisionId} (ADR-0081) returns
+`audio/mpeg` of an APPROVED or SUPERSEDED narration revision's text read by the
+Azure Speech voice `AzureSpeech:Voice` (default `vi-VN-HoaiMyNeural`), with
+`Cache-Control: public, max-age=31536000, immutable` and range support. Unknown,
+draft or discarded revisions, blank text, or no `AzureSpeech:Region`/`Key` → 404
+`NARRATION_AUDIO_NOT_FOUND`; Azure failure → 503 `NARRATION_AUDIO_UNAVAILABLE` and
+the web reads the text with the browser voice. Implementation:
+`Features/StudentTour/GetNarrationAudioQuery.cs`,
+`Infrastructure/Integrations/Speech/AzureNarrationSpeech.cs`,
+`Api/Controllers/NarrationAudioController.cs`.
 
 Live Staff review and owner Representative detail share real invitation support.
 SQL GUID /tour/{tourId} links use code/cookie entry and committed Tour state, then
@@ -2193,6 +2257,19 @@ Tour root lock; the visited set comes from `TourStopVisits`, never from
 `StopOrder`, so it survives a restart. Schema v1.25 adds
 `RouteRevisions.ViewerChoosesNextStop`, `RouteTestRuns.TraversedStopIdsJson`,
 `TourStopVisits`, `TourStopVotes` and `TourStopLocks` (ADR-0065 §Schema).
+
+### 3.2.w Technical evidence photos (ADR-0078, schema v1.27)
+
+Optional photos (0-5) on the three Technical Staff evidence records, stored on
+Cloudinary as public images under a random public ID. The text evidence note
+stays required. All changes are additive; a request without photos behaves and
+hashes exactly as before.
+
+| Surface | Contract |
+|---|---|
+| `POST /api/technical/evidence-photo-upload` | TechnicalStaff, no body. Returns `{ uploadUrl, fields, storedUrl, maxBytes, maxPhotos }`: the browser posts the file and every field to `uploadUrl` (Cloudinary signed upload of public ID `smartcampus/technical-evidence/{userId:N}/{random:N}`, JPG/PNG/WebP/HEIC up to 10 MB, stored at most 2048 px), then sends `storedUrl`. 503 when Cloudinary is not configured. |
+| `POST /api/technical/map-versions/{id}/deployment-checks`, `POST /api/technical/poi-proposals/{id}/revisions/{n}/verification`, `POST /api/technical/routes/{routeId}/revisions/{revisionId}/test-runs` | Input gains optional `evidencePhotoUrls` (at most 5 distinct `storedUrl`s of this cloud from the caller's own folder; otherwise 400 before any write). Part of the idempotent request: the same `requestId` with other photos is 409 `IDEMPOTENCY_CONFLICT`. Stored in `EvidencePhotoUrlsJson` (null without photos). |
+| Deployment check views, POI verification records (`GET /api/technical/poi-verifications` and proposal reads), route revision `testRuns[]` | Gain `evidencePhotoUrls` (empty for a record without photos). |
 
 ### 3.3 State storage and realtime delivery
 

@@ -18,7 +18,9 @@ A physical tour requires an assigned Operator and a separate safety attendant.
 The pilot has at least 3 POIs and 2 real navigation legs; prerecorded video is
 labelled fallback and does not prove physical navigation or avatar acceptance.
 Web is a five-role PWA. Vietnamese is the project language. No Viewer robot
-driving, arbitrary map navigation, admissions CRM or routine recording. The only
+driving, arbitrary map navigation, admissions CRM or routine recording (ADR-0080,
+proposed, would let the Operator deliberately record the camera as a fallback
+video). The only
 Viewer vote is the choice of the next POI on a voting route (§7, ADR-0065).
 
 ## 2. Roles and authorization (FR-01–05, BR-01/08/16/17)

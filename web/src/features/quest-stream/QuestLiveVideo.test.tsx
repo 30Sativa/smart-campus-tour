@@ -197,6 +197,25 @@ describe('QuestLiveVideo (WebRTC / WHEP)', () => {
     expect(posts()).toHaveLength(2)
   })
 
+  it('hands out the playing video while the picture is live, and null when paused or gone (ADR-0080)', async () => {
+    const onLiveVideo = vi.fn()
+    const { container, unmount } = render(<QuestLiveVideo source={{ whepUrl: WHEP_URL }} onLiveVideo={onLiveVideo} />)
+    await negotiated(0)
+    expect(onLiveVideo).toHaveBeenLastCalledWith(null)
+    const video = container.querySelector('video')!
+    act(() => { video.dispatchEvent(new Event('playing')) })
+    expect(onLiveVideo).toHaveBeenLastCalledWith(video)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tạm dừng hình' }))
+    expect(onLiveVideo).toHaveBeenLastCalledWith(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục xem' }))
+    await negotiated(1)
+    act(() => { video.dispatchEvent(new Event('playing')) })
+    expect(onLiveVideo).toHaveBeenLastCalledWith(video)
+    unmount()
+    expect(onLiveVideo).toHaveBeenLastCalledWith(null)
+  })
+
   it('stops pulling the stream while the tab is hidden', async () => {
     let state: DocumentVisibilityState = 'visible'
     vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => state)

@@ -5,7 +5,7 @@ import { LoadErrorPanel, PageHeader, panelClass } from '../../../components/ui/C
 import { buttonClass } from '../../../components/ui/ui-classes'
 import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
 import { Notice } from '../../../components/ui/Notice'
-import { expectedDurationText, failedCheckNames, historyResultSource, legCoverageText, missingLegsText, passedAt, revisionLabel, routeAvailabilityError, saveResultText, scheduleFitLabel, staffRouteStatus } from '../../../features/administration/routes/route-messages'
+import { RERUN_NEEDED, RESULT_KEPT, expectedDurationText, failedCheckNames, historyResultSource, legCoverageText, missingLegsText, passedAt, revisionLabel, routeAvailabilityError, saveResultText, scheduleFitLabel, staffRouteStatus } from '../../../features/administration/routes/route-messages'
 import { RouteFailBanner } from '../../../features/administration/routes/RouteFailBanner'
 import { campusShortDate, campusShortStamp } from '../../../features/administration/tours/tour-calendar'
 import { ScheduleFitBadge } from '../../../features/administration/routes/ScheduleFitBadge'
@@ -27,12 +27,18 @@ import { notify } from '../../../components/ui/toast-store'
 
 function submitMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return 'Không gửi được tuyến. Kiểm tra kết nối rồi thử lại.'
-  if (error.status === 400) return 'Tuyến chưa hợp lệ hoặc còn thiếu điều kiện để gửi kiểm chứng.'
+  if (error.status === 400) return 'Tuyến chưa hợp lệ hoặc còn thiếu điều kiện để gửi chạy thử.'
   if (error.status === 409 && error.body.includes('TECHNICAL_CHECK_')) return 'Bản đồ của tuyến không còn kiểm tra kỹ thuật đạt nên chưa gửi được. Nhờ Kỹ thuật kiểm tra lại bản đồ rồi thử lại.'
   if (error.status === 409) return 'Tuyến hoặc dữ liệu nguồn đã thay đổi. Tải lại và xem nội dung mới trước khi gửi lại.'
   if (error.status >= 500) return 'Máy chủ chưa xử lý được yêu cầu. Chưa xác nhận tuyến đã được gửi.'
   return 'Không gửi được tuyến. Kiểm tra quyền và dữ liệu rồi thử lại.'
 }
+
+/** A3: a FAIL is fixed by editing the path, or, when the robot was at fault, by Technical recording a new run on this save. */
+const FAIL_NEXT_STEPS = [
+  'Lỗi do đường đi (điểm dừng, thứ tự, điểm bắt đầu): bấm Sửa tuyến ở đầu trang rồi gửi chạy thử lại.',
+  'Lỗi do robot: không cần sửa tuyến. Kỹ thuật sửa robot rồi ghi lần chạy mới trên bản này.',
+]
 
 type RouteNotice = { tone: 'info' | 'warn' | 'ok'; text: string; createTour?: boolean; reopen?: boolean }
 
@@ -45,12 +51,12 @@ type RouteNotice = { tone: 'info' | 'warn' | 'ok'; text: string; createTour?: bo
 function routeNotice(route: VersionedRoute, hasUnverifiedPoi: boolean): RouteNotice | null {
   if (!route.isActive) return { tone: 'warn', text: 'Tuyến đang ngừng sử dụng nên chưa tạo được Tour mới. Mở lại tuyến để dùng.', reopen: true }
   if (!route.isSubmitted) return hasUnverifiedPoi
-    ? { tone: 'warn', text: 'Chưa gửi kiểm chứng được vì có POI không còn kết quả đạt. Staff sửa tuyến để chỉ dùng các POI đã đạt.' }
-    : { tone: 'info', text: 'Bản này chưa gửi kiểm chứng. Staff kiểm tra lại các điểm dừng rồi bấm Gửi kiểm chứng tuyến để Kỹ thuật chạy thử.' }
+    ? { tone: 'warn', text: 'Chưa gửi chạy thử được vì có POI không còn kết quả đạt. Staff sửa tuyến để chỉ dùng các POI đã đạt.' }
+    : { tone: 'info', text: 'Bản này chưa gửi chạy thử. Staff kiểm tra lại các điểm dừng rồi bấm Gửi chạy thử để Kỹ thuật chạy thử.' }
   // The fail banner says why and what to do.
   if (route.verificationStatus === 'FAIL') return null
   if (route.verificationStatus === 'LEGS_INCOMPLETE') return { tone: 'warn', text: 'Chạy thử chưa đi đủ các chặng nên chưa tạo được Tour. Kỹ thuật cần chạy thêm theo thứ tự khác để đi các chặng còn thiếu.' }
-  if (route.verificationStatus !== 'PASS') return { tone: 'info', text: 'Đã gửi kiểm chứng. Đang chờ Kỹ thuật chạy thử toàn tuyến trên robot và ghi kết quả.' }
+  if (route.verificationStatus !== 'PASS') return { tone: 'info', text: 'Đã gửi chạy thử. Đang chờ Kỹ thuật chạy thử toàn tuyến trên robot và ghi kết quả.' }
   if (route.scheduleFit === 'TOO_LONG_FOR_SHIFT') return { tone: 'warn', text: `Chưa tạo được Tour: ${scheduleFitLabel(route)!.detail} Staff sửa tuyến cho ngắn hơn rồi gửi chạy thử lại.` }
   return { tone: 'ok', text: 'Dùng được để tạo Tour. Khi tạo, hệ thống còn kiểm tra bản đồ, robot và ca.', createTour: true }
 }
@@ -77,7 +83,7 @@ export default function StaffManageRouteDetailsPage() {
   const value = route.data
   const submitMutation = useMutation({ mutationFn: versionedRoutesApi.submit,
     onSuccess: (result, submitted) => {
-      notify({ title: `Đã gửi kiểm chứng tuyến “${submitted.name}”`, detail: saveResultText(result) })
+      notify({ title: `Đã gửi chạy thử tuyến “${submitted.name}”`, detail: saveResultText(result) })
       return client.invalidateQueries({ queryKey: ['versioned-routes'], refetchType: 'all' })
     } })
   const maps = useMapVersions()
@@ -109,11 +115,11 @@ export default function StaffManageRouteDetailsPage() {
   const viewedSave = value.revisionHistory.find(revision => revision.revisionId === value.revisionId)
   const status = staffRouteStatus(value)
   return <AdminPage>
-    <PageHeader eyebrow="Nội dung tham quan" back={{ to: '/staff/manage/routes', label: 'Danh mục tuyến' }} title={value.name} description={statusLine(value, retiredPoi)} action={<div className="flex max-w-xl flex-col items-end gap-1.5"><div className="flex flex-wrap justify-end gap-2"><Link className={buttonClass('secondary')} to={`/staff/manage/routes/${value.routeId}/edit`}>Sửa tuyến</Link>{isCurrentRevision && <UpdateRouteMapButton route={value} />}{!value.isSubmitted && isCurrentRevision && <button className={buttonClass('primary')} disabled={!canSubmit} onClick={() => void submitMutation.mutateAsync(value).catch(() => undefined)}>{submitMutation.isPending ? 'Đang gửi…' : 'Gửi kiểm chứng tuyến'}</button>}</div><p className="text-right text-xs text-[#64748b]">Lưu sẽ tạo bản mới. Chỉ đổi tên, mô tả, thời gian dừng hoặc thuyết minh thì bản mới giữ kết quả chạy thử. Đổi bản đồ, điểm dừng, thứ tự, góc nhìn camera, điểm đầu hoặc điểm cuối thì cần chạy thử lại. Tour đã tạo vẫn dùng bản cũ.</p></div>} />
+    <PageHeader eyebrow="Nội dung tham quan" back={{ to: '/staff/manage/routes', label: 'Danh mục tuyến' }} title={value.name} description={statusLine(value, retiredPoi)} action={<div className="flex max-w-xl flex-col items-end gap-1.5"><div className="flex flex-wrap justify-end gap-2"><Link className={buttonClass('secondary')} to={`/staff/manage/routes/${value.routeId}/edit`}>Sửa tuyến</Link>{isCurrentRevision && <UpdateRouteMapButton route={value} />}{!value.isSubmitted && isCurrentRevision && <button className={buttonClass('primary')} disabled={!canSubmit} onClick={() => void submitMutation.mutateAsync(value).catch(() => undefined)}>{submitMutation.isPending ? 'Đang gửi…' : 'Gửi chạy thử'}</button>}</div><p className="text-right text-xs text-[#64748b]">Lưu sẽ tạo bản mới; Tour đã tạo vẫn dùng bản cũ.</p><details className="text-right text-xs text-[#64748b]"><summary className="cursor-pointer">Khi nào phải chạy thử lại?</summary><div className="mt-1 space-y-1 text-left"><p><b>{RERUN_NEEDED.lead}</b>{RERUN_NEEDED.rest}</p><p><b>{RESULT_KEPT.lead}</b>{RESULT_KEPT.rest}</p></div></details></div>} />
     <div className="mb-4 space-y-2">
       {!isCurrentRevision && <Notice tone="warn">{viewedSave ? `Đây là ${revisionLabel(viewedSave, true)}, chỉ xem được.` : `Đây là phiên bản ${value.revisionNumber}, chỉ xem được.`}</Notice>}
       {/* One "Sửa tuyến" button, in the header: the banner and the notice below only say what to do. */}
-      <RouteFailBanner route={value} nextStep={isCurrentRevision ? 'Bấm Sửa tuyến ở đầu trang để sửa chỗ không đạt, rồi gửi chạy thử lại.' : undefined} />
+      <RouteFailBanner route={value} nextStep={isCurrentRevision ? FAIL_NEXT_STEPS : undefined} />
       {isCurrentRevision && <NewerPoiRevisionNotice route={value} />}
       {retiredPoi && <Notice tone="warn">
         Tuyến có POI đã ngưng dùng: {value.retiredPoiNames!.join(', ')}. Không tạo được Tour mới trên phiên bản này; Tour đã tạo vẫn chạy như cũ. Bấm Sửa tuyến ở đầu trang để lưu phiên bản mới không có POI này, hoặc dùng lại POI.
@@ -174,7 +180,7 @@ export default function StaffManageRouteDetailsPage() {
         </li>
       })}</ol>
     </details>
-    {/* Stopping a route is the one risky action here, so it sits last, away from Sửa tuyến and Gửi kiểm chứng. */}
+    {/* Stopping a route is the one risky action here, so it sits last, away from Sửa tuyến and Gửi chạy thử. */}
     {value.isActive && isCurrentRevision && <section className="mt-6 rounded-2xl border border-[#f3c7c0] bg-[#fff7f5] p-4" aria-labelledby="route-danger-zone">
       <h2 id="route-danger-zone" className="text-[15px] font-semibold text-[#9d3428]">Vùng nguy hiểm</h2>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-3">

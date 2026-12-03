@@ -180,6 +180,28 @@
 .rep-shell .rep-table th { white-space: normal; }
 .rep-shell .rep-table td, .rep-shell .rep-table th { padding: 16px 12px; }
 .rep-shell .rep-workspace-main .rep-table .rep-btn { font-size: 13px !important; padding: 8px; min-height: 36px; }
+/* The registration list: its parts keep their spacing inside the wrapper that lets it stay in view. */
+.rep-workspace-list-inner > * + * { margin-top: var(--rep-space-md); }
+/* The roster tab: one line of meaning per result above the table, then short rows. */
+.rep-roster-notes { display: grid; gap: 4px; margin: 0 0 16px; padding: 12px 14px; list-style: none; border-radius: var(--rep-radius-sm); background: var(--rep-sunk); color: var(--rep-ink-2); font-size: 12px; line-height: 1.5; }
+.rep-roster-notes b { color: var(--rep-ink); font-weight: 600; }
+.rep-shell .rep-roster-notes .rep-text-link { display: inline; min-height: 0; font-size: inherit; }
+.rep-shell .rep-roster-search { width: min(100%,360px); margin-bottom: 12px; }
+.rep-shell .rep-roster-table td, .rep-shell .rep-roster-table th { padding: 10px 12px; }
+.rep-roster-who { display: grid; gap: 4px; }
+.rep-roster-who strong { font-weight: 600; }
+.rep-roster-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--rep-ink-2); font-size: 13px; }
+.rep-roster-meta .rep-row-type { padding: 0 8px; font-size: 13px; }
+.rep-roster-result { display: grid; justify-items: start; gap: 2px; }
+.rep-shell .rep-roster-result .rep-badge { white-space: nowrap; }
+.rep-shell .rep-roster-result small { white-space: nowrap; }
+.rep-roster-note { display: grid; justify-items: start; gap: 6px; }
+@media (min-width: 960px) {
+  /* Stays beside the selected registration and scrolls inside itself, so ten long cards never lengthen the page. */
+  .rep-workspace-list-inner { position: sticky; top: 24px; display: flex; flex-direction: column; max-height: calc(100dvh - 48px); }
+  .rep-workspace-list-inner > * { flex-shrink: 0; }
+  .rep-workspace-list-inner > .rep-record-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+}
 .rep-registration-layout, .rep-profile-layout { display: grid; grid-template-columns: 280px minmax(0,1fr); gap: 32px; align-items: start; }
 .rep-registration-context { position: sticky; top: 24px; }
 .rep-shell .rep-registration-context .rep-stepper { grid-template-columns: minmax(0,1fr); border: 0; gap: 4px; margin-bottom: 32px; }
@@ -284,7 +306,14 @@
   .rep-shell .rep-workspace-main { padding: 24px 20px; }
   .rep-shell .rep-workspace-main .rep-title { font-size: 20px; }
   .rep-shell .rep-table td, .rep-shell .rep-table th { padding: 8px 0; }
-  .rep-shell .rep-table td[data-label='Thao tác'], .rep-shell .rep-table td[data-label='Lý do / thao tác'] { grid-template-columns: minmax(0,1fr); }
+  .rep-shell .rep-table td[data-label='Thao tác'], .rep-shell .rep-table td[data-label='Ghi chú'] { grid-template-columns: minmax(0,1fr); }
+  /* A roster row as a short card: the name is its title, labels only where the value needs one. */
+  .rep-shell .rep-roster-table tr { padding-block: 10px; }
+  .rep-shell .rep-roster-table td { padding: 3px 0; }
+  .rep-shell .rep-roster-table td[data-label='Người nhận'], .rep-shell .rep-roster-table td[data-label='Ghi chú'] { grid-template-columns: minmax(0,1fr); }
+  .rep-shell .rep-roster-table td[data-label='Người nhận']::before, .rep-shell .rep-roster-table td[data-label='Ghi chú']::before { content: none; }
+  .rep-shell .rep-roster-table td[data-empty] { display: none; }
+  .rep-roster-result { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
   .rep-shell .rep-registration-form, .rep-shell .rep-profile-settings { padding: 24px 20px; }
   .rep-shell .rep-registration-context .rep-stepper { gap: 8px; }
   .rep-shell .rep-stepper li, .rep-shell .rep-stepper button { flex-direction: column; align-items: flex-start; gap: 8px; font-size: 13px; }

@@ -116,7 +116,7 @@ export default function OverviewPage() {
           <Link to="/staff/manage/tours/new" className={buttonClass('primary')}><Plus size={16} aria-hidden="true" />Tạo Tour</Link>
         </>} />
 
-      <section aria-label="Bây giờ" className="mb-6 grid min-w-0 gap-4">
+      <section aria-label="Bây giờ" className="mb-4 grid min-w-0 gap-4 xl:mb-6 xl:gap-6">
         {assistance.map(detail => {
           const reason = assistanceInfo(detail.execution?.assistanceReason)
           return <Alert key={detail.tour.id} title={`${detail.tour.name} cần hỗ trợ: ${reason.label}`} hint={withOperator(reason.hint, detail.tour)} to={`/staff/live/${detail.tour.id}`} action="Mở điều hành" />
@@ -253,13 +253,13 @@ function RobotReports() {
   const rows = physical.data?.length
     ? physical.data.map(robot => ({ code: robot.robotCode, name: robot.displayName || robot.robotCode, readiness: robot.readiness, report: fleet?.robots.find(item => item.id === robot.robotCode) }))
     : (fleet?.robots ?? []).map(robot => ({ code: robot.id, name: robot.name, readiness: undefined, report: robot }))
-  return <section className={panelClass} aria-label="Robot">
+  return <section className={`${panelClass} min-w-0`} aria-label="Robot">
     <PanelHead title="Robot" action={<Link to="/staff/robot" className={buttonClass('ghost', 'sm')}>Robot & thiết bị</Link>} />
-    <div className="space-y-2 p-4">
+    <div className="space-y-2 px-5 py-3">
       {!rows.length ? <p className="text-sm text-[#64748b]">{!fleet ? 'Chưa nhận được báo cáo nào.' : 'Chưa có robot nào gửi báo cáo tới máy chủ.'}</p>
-        : <ul className="divide-y divide-[#f1f5f9]">{rows.map(robot => <li key={robot.code} className="flex items-center justify-between gap-3 py-2 text-[13px]">
-          <span className="min-w-0"><span className="block font-semibold text-[#0f172a]">{robot.name}</span><span className="block font-mono text-[11px] text-[#64748b]">{robot.code}</span></span>
-          <span className="flex flex-wrap justify-end gap-1.5">
+        : <ul className="divide-y divide-[#f1f5f9]">{rows.map(robot => <li key={robot.code} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2.5 text-[13px]">
+          <span className="min-w-0 flex-[1_1_150px]"><span className="block font-semibold text-[#0f172a]">{robot.name}</span><span className="block font-mono text-[11px] text-[#64748b]">{robot.code}</span></span>
+          <span className="flex flex-wrap gap-1.5">
             {robot.readiness && <ToneBadge tone={robot.readiness.state === 'READY' ? 'ok' : 'warn'}>{robot.readiness.state === 'READY' ? staffReadinessText.ready(robot.readiness.mapLabel) : staffReadinessText.notReady}</ToneBadge>}
             {robot.report && <ToneBadge tone={robot.report.syncFresh ? 'ok' : 'warn'}>{robot.report.syncFresh ? 'Đang báo cáo' : 'Báo cáo cũ'}</ToneBadge>}
           </span>

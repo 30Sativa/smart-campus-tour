@@ -115,6 +115,13 @@ if (initialAdminSeedCommand.Requested || !simulationPreviewEnabled)
     builder.Services.AddHttpClient<SmartCampus.Application.Common.Abstractions.Assistant.IAiAssistantClient,
         SmartCampus.Infrastructure.Integrations.Assistant.HttpAiAssistantClient>(client =>
         client.Timeout = TimeSpan.FromSeconds(20));
+    // ADR-0081 narration audio: opt-in via AzureSpeech:Region and AzureSpeech:Key, validated at startup. A singleton,
+    // so the spoken files it keeps survive between requests; pooled connections still pick up DNS changes.
+    var azureSpeech = new SmartCampus.Infrastructure.Integrations.Speech.AzureSpeechConfiguration(builder.Configuration);
+    builder.Services.AddSingleton<SmartCampus.Application.Common.Abstractions.Speech.INarrationSpeech>(services =>
+        new SmartCampus.Infrastructure.Integrations.Speech.AzureNarrationSpeech(
+            new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }), azureSpeech,
+            services.GetRequiredService<ILogger<SmartCampus.Infrastructure.Integrations.Speech.AzureNarrationSpeech>>()));
 }
 
 // The opt-in Gazebo preview is isolated in Hubs/SimulationPreviewExtensions.cs.
