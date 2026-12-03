@@ -459,7 +459,8 @@ static void test_head_home_step_jog(void)
     for (int i = 0; i < 600; i++) { char l[32]; snprintf(l, sizeof l, "STOP,%d\r\n", 1000 + i); rx(l); run_ms(50); }
     CHECK(fb_field(22) == 1 && fb_field(20) == 0 && fb_field(21) == 0, "HOME completes despite STOP at 20 Hz: IDLE at 0/0");
 
-    rx("HEAD,43,STEP,1,-1\r\n"); run_ms(500);
+    /* TILT di xuong thi cui them 2.5 do roi di len lai (HEAD_TILT_APPROACH_CDEG): ~0.6 s them. */
+    rx("HEAD,43,STEP,1,-1\r\n"); run_ms(1500);
     /* 1 buoc du tai truc ra = 36000 / (200 * hop so) centi-do: PAN 45 (4:1), TILT 11.25 -> 11 (16:1). */
     CHECK(fb_field(19) == 43 && fb_field(20) == lroundf(36000.0f / (HEAD_MOTOR_STEPS_PER_REV * HEAD_PAN_GEAR_RATIO)) &&
           fb_field(21) == -lroundf(36000.0f / (HEAD_MOTOR_STEPS_PER_REV * HEAD_TILT_GEAR_RATIO)),
