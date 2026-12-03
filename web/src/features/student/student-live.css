@@ -123,14 +123,15 @@
   /* The status tag already names the stop; its title and description are left to the larger layouts. */
   .st .st-x-caption small { margin: 0; padding: 4px 10px; }
   .st .st-x-caption h2, .st .st-x-caption p { display: none; }
-  .st .st-x-rail { grid-template-columns: auto minmax(0,1fr) auto; grid-template-areas: 'count then meta'; align-items: center; gap: 8px 10px; }
+  .st .st-x-rail { grid-template-columns: auto minmax(0,1fr) auto; grid-template-areas: 'count then meta' 'stops stops stops'; align-items: center; gap: 8px 10px; }
   .st .st-x-rail__row { display: contents; }
   .st .st-x-rail__count { grid-area: count; }
   .st .st-x-rail__meta { grid-area: meta; margin: 0; }
   .st .st-x-rail__meta > span { display: none; }
   .st .st-x-rail__then { grid-area: then; font-size: var(--st-font-xs); }
-  /* The sticky stop card stays compact: the metro stations are left to the larger layouts and the Lộ trình tab. */
-  .st .st-metro__viewport, .st .st-metro__hint { display: none; }
+  /* The metro stations stay on phones under the count and next stop; the hint is left out to keep the sticky card short. */
+  .st .st-metro__viewport { grid-area: stops; }
+  .st .st-metro__hint { display: none; }
   .st .st-e-panel { display: block; min-height: 0; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
   .st .st-e-tabs { --tab-h: 56px; position: fixed; z-index: 30; inset: auto 0 0 0; gap: 2px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-bottom: 0; border-top: 1px solid var(--st-line); box-shadow: 0 -8px 16px -14px rgb(15 23 42 / .5); }
   .st .st-e-tabs__ind { inset: 6px auto calc(6px + env(safe-area-inset-bottom)) 8px; width: calc((100% - 16px - (var(--tabs) - 1) * 2px) / var(--tabs)); transform: translateX(calc(var(--tab) * (100% + 2px))); }

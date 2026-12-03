@@ -224,7 +224,7 @@ test('staff: registration row review and email-change review', async ({ page }) 
   await heading(page, 'Đăng ký đoàn')
   await capturePage(page, 'staff', 'registrations', { title: 'Đăng ký đoàn' })
 
-  await page.getByRole('button', { name: /Xem đăng ký/ }).first().click()
+  await page.getByRole('button', { name: /Xem & duyệt/ }).first().click()
   await expect(page.getByRole('region', { name: 'Yêu cầu đổi email chờ duyệt' })).toBeVisible()
   await capturePage(page, 'staff', 'registration-review', { title: 'Đăng ký đoàn' })
 
