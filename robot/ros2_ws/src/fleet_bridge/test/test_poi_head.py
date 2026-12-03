@@ -214,11 +214,11 @@ if __name__ == '__main__':
 
 
 class YawCorrectionTests(unittest.TestCase):
-    """Nav2 stops within 0.30 rad of the POI yaw; the PAN makes up for it so the camera looks where Staff set it."""
+    """Nav2 V4 stops at the POI at any yaw; the PAN makes up for it so the camera looks where Staff set it."""
 
     EAST = PoiTarget('e', 'Cổng', 0.0, 0.0, 'ANGLE:45,10', 0.0)
 
-    def arrive(self, poi, robot_yaw_deg, max_deg=30.0, logs=None):
+    def arrive(self, poi, robot_yaw_deg, max_deg=180.0, logs=None):
         actuator = FakeActuator()
         d = PoiHeadDirector(actuator, 0.6, (logs.append if logs is not None else None), max_deg)
         d.set_snapshot(PoiSnapshot('TOUR', True, (poi,)))
@@ -249,8 +249,18 @@ class YawCorrectionTests(unittest.TestCase):
         self.assertEqual(self.arrive(sweep, -10.0), [('sweep', 90.0)])
         self.assertEqual(self.arrive(self.EAST, -10.0, max_deg=0.0), [('angle', 45.0, 10.0)])
         logs = []
-        self.assertEqual(self.arrive(self.EAST, -60.0, logs=logs), [('angle', 45.0, 10.0)])
+        self.assertEqual(self.arrive(self.EAST, -60.0, max_deg=30.0, logs=logs), [('angle', 45.0, 10.0)])
         self.assertTrue(any('not corrected' in line for line in logs))
+
+    def test_any_heading_is_corrected_the_short_way_round_within_the_head_limit(self):
+        # V4 accepts the goal at any yaw: robot stopped facing away from the POI yaw.
+        self.assertEqual(self.arrive(self.EAST, -150.0), [('angle', -165.0, 10.0)])   # 45 + 150 = 195 = -165
+        self.assertEqual(self.arrive(self.EAST, 120.0), [('angle', -75.0, 10.0)])
+        front = PoiTarget('f', 'Sảnh', 0.0, 0.0, 'FRONT', 0.0)
+        self.assertIn(self.arrive(front, 180.0), ([('angle', 170.0, 0.0)], [('angle', -170.0, 0.0)]))  # dead zone
+        self.assertEqual(self.arrive(front, -175.0), [('angle', 170.0, 0.0)])     # 175 left: 5 deg short
+        left = PoiTarget('l', 'Lab', 0.0, 0.0, 'LEFT', 0.0)
+        self.assertEqual(self.arrive(left, -90.0), [('angle', 180.0 - 10.0, 0.0)])
 
     def test_two_value_pose_still_works(self):
         actuator = FakeActuator()
@@ -261,7 +271,7 @@ class YawCorrectionTests(unittest.TestCase):
         self.assertEqual(actuator.calls, [('angle', 45.0, 10.0)])
 
     def test_correction_limit_is_checked(self):
-        for bad in (-1.0, 91.0):
+        for bad in (-1.0, 181.0):
             with self.subTest(bad=bad):
                 with self.assertRaises(ValueError):
                     PoiHeadDirector(FakeActuator(), 0.6, None, bad)

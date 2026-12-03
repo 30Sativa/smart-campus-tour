@@ -78,8 +78,11 @@ RPP 10 Hz → velocity_smoother 20 Hz → mode_manager 20 Hz → stm32_bridge 20
   - Trong dung sai xy, RPP xoay tại chỗ về hướng đích. Ở camera mode nó kiểm cú xoay đó cho 0.45 rad/s × 6 s = 155°.
   - Thân 0.80 × 0.56 m quét vòng tròn bán kính 0.49 m. Khung kính cách tâm 0.47 m (17:24, 53 lần "collision ahead"),
     hoặc người đứng cạnh POI, làm nó từ chối cho tới khi goal ABORTED.
-  - Đầu quay đã hướng camera vào POI từ mọi hướng xe (`fleet_bridge` poi_head, pan ±170° có bù yaw). Vì vậy V4 bỏ
-    hướng (yaw 3.15 rad) và nhận đích trong 0.25 m (A3 kẹt khi còn 0.2 m).
+  - V4 bỏ hướng (yaw 3.15 rad) và nhận đích trong 0.25 m (A3 kẹt khi còn 0.2 m). Đầu quay bù toàn bộ độ lệch hướng:
+    `fleet_bridge` poi_head trước đây chỉ bù khi lệch ≤ 30° (`head_poi_max_yaw_correction_deg`). Nay mặc định 180°,
+    quy về ±180° rồi giữ trong ±170° của đầu (thiếu tối đa 10° khi hướng cần nhìn rơi vào vùng chết phía sau).
+    **Hai thay đổi phải deploy cùng nhau** (runtime của `robot nav` và của `sct-fleet`); thiếu cái sau thì camera nhìn
+    sai hướng ở POI khi xe dừng lệch > 30°.
   - Cái giá: xe dừng theo hướng nó tới; POI tính là tới khi cách ≤ 0.25 m (trước 0.15 m).
 - **Smoother giữ 20 Hz:** smoother 50 Hz cùng timer 50 Hz lại trôi như cũ. Sim có bước nhảy 4 lần bước 7 mm/s.
 - **Tăng tốc 0.35:** bước lệnh còn 17.5 mm/s mỗi 50 ms. Giảm tốc thẳng giữ −0.5, nên quãng phanh không dài thêm.

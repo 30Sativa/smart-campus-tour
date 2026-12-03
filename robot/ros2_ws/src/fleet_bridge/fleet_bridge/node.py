@@ -70,7 +70,7 @@ class FleetBridgeNode(Node):
         self.declare_parameter('head_poi_radius_m', 0.6)
         self.declare_parameter('head_poi_refresh_sec', 5.0)
         self.declare_parameter('head_poi_nav_action', 'navigate_to_pose')
-        self.declare_parameter('head_poi_max_yaw_correction_deg', 30.0)
+        self.declare_parameter('head_poi_max_yaw_correction_deg', 180.0)
         # Mini PC diagnostics report (POST /api/fleet/v1/diagnostics): observation only, own HTTPS thread.
         self.declare_parameter('diagnostics_enabled', True)
         self.declare_parameter('diagnostics_url', '')
