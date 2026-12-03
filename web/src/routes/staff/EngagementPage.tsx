@@ -1,17 +1,17 @@
 import { useMemo, useState } from 'react'
-import { CircleCheck, Eye, Lock, LogOut, MessageCircleQuestion } from 'lucide-react'
+import { CalendarDays, Lock } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
-import { FilterChips, LoadingPanel, PageHeader, Pagination, SearchField, panelClass, PanelHead } from '../../components/ui/ConsolePrimitives'
-import { formatDateTime, formatMinutesSeconds } from '../../components/ui/date-time'
+import { FilterChips, LoadingPanel, PageHeader, Pagination, RefreshButton, SearchField, panelClass, PanelHead } from '../../components/ui/ConsolePrimitives'
+import { formatDate, formatDateTime, formatMinutesSeconds } from '../../components/ui/date-time'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
 import { TOUR_STATE_LABEL } from '../../features/administration/tours/tour-messages'
 import { useEngagementOverview } from '../../features/staff/engagement/engagement-api'
 import { AudiencePanel, PRIVACY_NOTE, SignalTags } from '../../features/staff/engagement/EngagementParts'
-import { EngagementComparisonChart, QuestionDistributionChart } from '../../features/staff/engagement/EngagementCharts'
+import { EngagementComparisonChart } from '../../features/staff/engagement/EngagementCharts'
+import { EngagementTourChart } from '../../features/staff/engagement/EngagementTourChart'
 import { decimal, percent, rate, SIGNAL, SIGNAL_TONE_CLASS, suggestions } from '../../features/staff/engagement/engagement-labels'
 import { ErrorPanel, StaffPage } from '../../features/staff/StaffUi'
-import { StatCard, statRowClass } from '../../features/staff/StatCard'
 
 const PERIODS = [
   { value: '7', label: '7 ngày' },
@@ -53,49 +53,62 @@ export default function EngagementPage() {
 
   return (
     <StaffPage>
-      <div id="engagement-workspace" className="mx-auto w-full min-w-0 max-w-[1440px] [font-family:var(--eg-font)] [&_button]:min-h-8 [&_button]:min-w-8 [&_input]:border-[var(--eg-muted)] [&_input:hover]:border-[var(--eg-muted)] [&_p]:text-xs">
+      <div id="engagement-workspace" className="mx-auto w-full min-w-0 max-w-[1440px] rounded-2xl border border-[var(--eg-rule)] bg-white p-4 [font-family:var(--eg-font)] sm:p-6 [&_.ct-panel]:!rounded-xl [&_.ct-panel]:!border [&_.ct-panel]:!border-[var(--eg-rule)] [&_.ct-panel]:bg-white [&_.ct-panel]:!shadow-none [&_button]:min-h-8 [&_button]:min-w-8 [&_input]:border-[var(--eg-rule)] [&_input:hover]:border-[var(--eg-muted)] [&_p]:text-xs">
       <PageHeader eyebrow="Lịch sử" title="Phân tích tương tác"
         description="Theo dõi mức độ tham gia và tìm điểm cần cải thiện cho các Tour tiếp theo."
         action={<FilterChips label="Khoảng thời gian" value={period} options={[...PERIODS]}
           onChange={value => update({ period: value, page: '' })} />} />
 
-      <p className="mb-4 flex items-start gap-2 text-xs text-muted xl:mb-6"><Lock size={14} aria-hidden="true" className="mt-px shrink-0" />{PRIVACY_NOTE}</p>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-2 border-b border-[var(--eg-rule-soft)] pb-4">
+        <p className="flex items-start gap-2 text-xs text-muted"><Lock size={13} aria-hidden="true" className="mt-px shrink-0" />{PRIVACY_NOTE}</p>
+        <p className="flex shrink-0 items-center gap-2 text-xs text-muted"><CalendarDays size={14} aria-hidden="true" />{formatDate(from)} đến {formatDate(to)}</p>
+      </div>
 
       {report.isPending ? <LoadingPanel label="Đang tổng hợp tương tác…" />
         : report.isError ? <ErrorPanel error={report.error} onRetry={() => void report.refetch()} />
         : report.data.tourCount === 0 ? <section className={panelClass}><EmptyState variant="empty" title="Chưa có buổi nào kết thúc trong khoảng này."
           description="Số liệu xuất hiện sau khi một Tour đã bắt đầu và kết thúc." /></section>
         : <>
-          <section aria-label="Tổng hợp tương tác" className="mb-4 xl:mb-6"><dl className={statRowClass}>
-            <StatCard label="Buổi đã kết thúc" value={report.data.tourCount} note={report.data.truncated ? 'chỉ tính các buổi gần nhất' : 'trong khoảng đã chọn'} icon={CircleCheck} tone="sky" />
-            <StatCard label="Tỷ lệ vào xem" value={rate(report.data.joinRate)} note="dòng mời đã mở Tour" icon={Eye} tone="emerald" />
-            <StatCard label="Câu hỏi AI mỗi buổi" value={decimal(report.data.questionsPerTour)} note={`${report.data.questions.total} câu, ${report.data.questions.waitingRoom} ở phòng chờ`} icon={MessageCircleQuestion} tone="indigo" />
-            <StatCard label="Rời giữa buổi" value={report.data.tours.reduce((sum, tour) => sum + tour.viewersLeft, 0)} note="lượt rời khi Tour đang chạy"
-              icon={LogOut} tone="amber" warn={report.data.tours.some(tour => tour.viewersLeft > 0)} />
-          </dl></section>
+          <section aria-label="Tổng hợp tương tác" className="mb-6 overflow-hidden rounded-xl border border-[var(--eg-rule)]">
+            <dl className="grid grid-cols-2 divide-x divide-[var(--eg-rule)] sm:grid-cols-3 xl:grid-cols-6">
+              {[
+                { label: 'Buổi đã kết thúc', value: report.data.tourCount, note: report.data.truncated ? 'các buổi gần nhất' : 'trong khoảng đã chọn' },
+                { label: 'Tỷ lệ vào xem', value: rate(report.data.joinRate), note: 'lời mời đã mở Tour' },
+                { label: 'Câu hỏi AI', value: report.data.questions.total, note: `${report.data.questions.waitingRoom} câu ở phòng chờ` },
+                { label: 'Câu hỏi AI mỗi buổi', value: decimal(report.data.questionsPerTour), note: 'trung bình mỗi Tour' },
+                { label: 'Đã bầu chọn', value: report.data.audience.reduce((sum, segment) => sum + segment.votedRows, 0), note: 'dòng lời mời' },
+                { label: 'Rời giữa buổi', value: report.data.tours.reduce((sum, tour) => sum + tour.viewersLeft, 0), note: 'lượt rời khi Tour chạy' },
+              ].map(item => <div key={item.label} className="min-w-0 border-b border-[var(--eg-rule-soft)] px-4 py-4 xl:border-b-0">
+                <dt className="truncate text-xs text-muted" title={item.label}>{item.label}</dt>
+                <dd className="mt-2 text-2xl font-semibold tracking-tight text-[var(--eg-ink)] tabular-nums">{item.value}</dd>
+                <dd className="mt-2 text-[11px] leading-4 text-muted">{item.note}</dd>
+              </div>)}
+            </dl>
+          </section>
 
           {report.data.truncated && <p role="status" className="mb-4 text-xs text-muted">Khoảng này có nhiều buổi; toàn bộ số liệu chỉ tính các buổi gần nhất do hệ thống trả về.</p>}
 
-          <div className={twoColumns}>
-            <EngagementComparisonChart items={report.data.pois.map(poi => ({ ...poi, id: poi.poiId }))} />
-            <Suggestions pois={report.data.pois} />
-          </div>
-          <div className={`${twoColumns} xl:items-start`}>
-            <AudiencePanel audience={report.data.audience} />
-            <QuestionDistributionChart questions={report.data.questions} />
+          <div className="mb-6 grid min-w-0 items-stretch gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+            <EngagementComparisonChart items={report.data.pois.map(poi => ({ ...poi, id: poi.poiId }))} questions={report.data.questions} />
+            <EngagementTourChart tours={report.data.tours} />
           </div>
 
           <section className={panelClass} aria-label="Số liệu chi tiết">
-            <PanelHead title="Số liệu chi tiết"
-              description={detail === 'pois' ? 'Theo POI, sắp xếp theo số câu hỏi mỗi lượt đến. Thời gian dừng là trung bình thực tế so với kế hoạch.' : 'Theo buổi. Mở một buổi để xem tương tác ở từng điểm dừng.'}
-              action={<FilterChips label="Xem số liệu chi tiết" value={detail} onChange={value => update({ view: value === 'pois' ? '' : value, page: '', q: '' })} options={[
-                { value: 'pois', label: `Theo POI (${report.data.pois.length})` },
-                { value: 'tours', label: `Theo buổi (${report.data.tours.length})` },
-              ]} />} />
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--eg-rule-soft)] px-5 py-3">
+            <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3 border-b border-[var(--eg-rule)] px-4 pt-3 sm:px-5">
+              <div role="group" aria-label="Xem số liệu chi tiết" className="flex gap-5">
+                {[{ value: 'pois', label: `Theo POI (${report.data.pois.length})` }, { value: 'tours', label: `Theo buổi (${report.data.tours.length})` }].map(option =>
+                  <button key={option.value} type="button" aria-pressed={detail === option.value} onClick={() => update({ view: option.value === 'pois' ? '' : option.value, page: '', q: '' })}
+                    className={`border-b-2 px-1 pb-3 pt-1 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--eg-focus)] ${detail === option.value ? 'border-[var(--eg-accent)] text-[var(--eg-accent)]' : 'border-transparent text-muted hover:text-[var(--eg-ink)]'}`}>{option.label}</button>)}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pb-3">
               <SearchField value={tableSearch} onChange={value => update({ q: value, page: '' }, true)} label="Tìm trong số liệu chi tiết"
-                placeholder={detail === 'pois' ? 'Tìm điểm tham quan…' : 'Tìm tên Tour hoặc tuyến…'} className="w-full sm:max-w-sm" />
-              <p role="status" className="text-xs text-muted">{detailCount} {detail === 'pois' ? 'POI' : 'buổi'}{term && ' phù hợp'}, {DETAIL_PAGE_SIZE} dòng mỗi trang</p>
+                placeholder={detail === 'pois' ? 'Tìm điểm tham quan…' : 'Tìm tên Tour hoặc tuyến…'} className="w-full sm:w-60" />
+                <RefreshButton onClick={() => void report.refetch()} refreshing={report.isFetching} />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs text-muted">
+              <h2 className="font-medium text-[var(--eg-body)]">Số liệu chi tiết</h2>
+              <p role="status">{detailCount} {detail === 'pois' ? 'POI' : 'buổi'}{term && ' phù hợp'}, {DETAIL_PAGE_SIZE} dòng mỗi trang</p>
             </div>
 
             {detail === 'pois' ? <>
@@ -142,6 +155,10 @@ export default function EngagementPage() {
               <Pagination page={visiblePage} pageCount={detailPageCount} total={tours.length} pageSize={DETAIL_PAGE_SIZE} onPage={value => update({ page: String(value) })} label="Phân trang buổi" />
             </>}
           </section>
+          <div className={`${twoColumns} mt-6 xl:items-start`}>
+            <AudiencePanel audience={report.data.audience} />
+            <Suggestions pois={report.data.pois} />
+          </div>
         </>}
       </div>
     </StaffPage>
