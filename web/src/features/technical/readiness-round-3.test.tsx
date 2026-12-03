@@ -116,7 +116,7 @@ describe('preparing a robot from a POI check and coming back', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Gán robot cho bản đồ này' }))
     const picker = within(await screen.findByRole('dialog', { name: 'Gán Tầng 6 · tang-6 · v1 cho robot' }))
-    fireEvent.click(picker.getByRole('button', { name: 'Hủy' }))
+    fireEvent.click(picker.getByRole('button', { name: 'Quay lại' }))
     expect(await screen.findByRole('dialog', { name: 'Kiểm chứng test' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Gán robot cho bản đồ này' }))

@@ -1,8 +1,9 @@
 import type { UseQueryResult } from '@tanstack/react-query'
-import { Check, RefreshCw, X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
 import { Link } from 'react-router'
 import { formatDateTime } from '../../components/ui/date-time'
 import { buttonClass, labelClass } from '../../components/ui/ui-classes'
+import { RefreshButton } from '../../components/ui/ConsolePrimitives'
 import type { MapVersion, PhysicalRobotOption } from './api/technical'
 import { robotForMap, robotSetupPath } from './robot-readiness'
 import { useAllMapVersions, useMapLabel } from './technical-hooks'
@@ -35,7 +36,7 @@ export function ReadyRobotField({ robots, mapVersionId, map, subject, returnTo, 
   const maps = useAllMapVersions()
   const labelOf = useMapLabel()
   const { ready, assigned } = robotForMap(robots.data, mapVersionId)
-  const refresh = !robots.isPending && !robots.isError && <button type="button" className={buttonClass('secondary', 'sm')} disabled={robots.isFetching} onClick={() => void robots.refetch()}><RefreshCw size={13} aria-hidden="true" />{robots.isFetching ? 'Đang cập nhật…' : 'Cập nhật trạng thái'}</button>
+  const refresh = !robots.isPending && !robots.isError && <RefreshButton refreshing={robots.isFetching} onClick={() => void robots.refetch()} label="Cập nhật trạng thái" busyLabel="Đang cập nhật…" />
   const mapText = map ? labelOf(map) : ready?.readiness.mapLabel ?? 'bản đồ này'
   // Two areas may share a name ("Tầng 6"); a robot on the other one is the usual reason none runs this map.
   const elsewhere = map && !assigned ? robots.data?.find(robot => !robot.deactivatedAt && robot.assignedMapVersionId && robot.assignedMapVersionId !== mapVersionId && sameName(robot.assignedAreaName, map.areaName)) : undefined

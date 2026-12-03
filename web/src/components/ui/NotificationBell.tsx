@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Bell, CheckCheck, ChevronRight } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
+import { buttonClass } from './ui-classes'
 
 export type BellTone = 'danger' | 'warn' | 'info' | 'ok' | 'muted'
 
@@ -97,8 +98,7 @@ export function BellSection({ title, count, urgent = false, action, children }: 
 
 export function BellMarkRead({ count, onClick }: { count: number; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick}
-      className="rounded-lg px-1.5 py-0.5 text-xs font-semibold text-[#2d719e] hover:bg-[#f1f8fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]">
+    <button type="button" onClick={onClick} className={buttonClass('ghost', 'sm')}>
       Đánh dấu đã đọc ({count})
     </button>
   )

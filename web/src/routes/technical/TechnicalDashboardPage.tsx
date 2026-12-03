@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { Bot, ChevronRight, ListChecks, LoaderCircle, MapPinCheck, RefreshCw, Wifi } from 'lucide-react'
-import { PageHeader, StatStrip, StatTile, panelClass } from '../../components/ui/ConsolePrimitives'
+import { Bot, ChevronRight, ListChecks, MapPinCheck, Wifi } from 'lucide-react'
+import { AutoRefreshToggle, LoadErrorPanel, LoadingPanel, PageHeader, RefreshButton, StatStrip, StatTile } from '../../components/ui/ConsolePrimitives'
 import { FleetBreakdown, HealthSummary, OverviewCard, WorkQueueChart } from '../../features/technical/TechnicalOverviewCharts'
 import { RobotOverviewGrid } from '../../features/technical/RobotOverviewGrid'
 import type { StatusTone } from '../../components/ui/status-tone'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { Note, TechnicalPage, ToneBadge, ToneScaleProvider } from '../../features/technical/TechnicalUi'
-import { overviewDotClass, overviewLinkClass, overviewTextClass, overviewToneClass } from '../../features/technical/overview-palette'
+import { overviewLinkClass, overviewTextClass, overviewToneClass } from '../../features/technical/overview-palette'
 import { EmptyState } from '../../components/ui/EmptyState'
 import type { TechnicalActionItem, TechnicalKpiSummary } from '../../features/technical/api/diagnostics-api'
 import { errorText } from '../../features/technical/technical-format'
@@ -24,7 +24,7 @@ const severityLabel: Record<string, string> = { DANGER: 'Nghiêm trọng', WARNI
 const severityRank: Record<string, number> = { DANGER: 0, WARNING: 1 }
 const rankOf = (item: TechnicalActionItem) => severityRank[item.severity] ?? 2
 
-const quietLinkClass = `inline-flex min-h-8 shrink-0 items-center gap-0.5 rounded-lg px-2 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb] ${overviewLinkClass}`
+const quietLinkClass = `inline-flex min-h-8 shrink-0 items-center gap-0.5 rounded-lg px-2 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] ${overviewLinkClass}`
 
 /** The four figures a Technical member opens the page for, each opening the page that acts on it. */
 function OverviewStats({ kpis, actionItems, robots }: { kpis: TechnicalKpiSummary; actionItems: TechnicalActionItem[]; robots: PhysicalRobotOption[] | undefined }) {
@@ -81,24 +81,14 @@ export default function TechnicalDashboardPage() {
       <PageHeader eyebrow="Giám sát" title="Tổng quan" description="Xem tình trạng robot và xử lý việc kỹ thuật đang chờ."
         action={<>
           {data && <span className="text-xs text-[#64748b]">Cập nhật lúc {formatDateTime(data.collectedAt)}</span>}
-          <button type="button" aria-pressed={autoRefresh} onClick={() => setAutoRefresh(value => !value)}
-            className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-[#475569] transition-colors hover:bg-[#eef1f4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]">
-            <span aria-hidden="true" className={`size-1.5 rounded-full ${autoRefresh ? overviewDotClass.ok : overviewDotClass.muted}`} />
-            {autoRefresh ? 'Tự làm mới 15s' : 'Tự làm mới: Tắt'}
-          </button>
-          <button type="button" aria-label="Làm mới ngay" title="Làm mới ngay" disabled={dashboard.isFetching} onClick={() => void dashboard.refetch()}
-            className="grid size-8 place-items-center rounded-lg border border-[#e2e8f0] bg-white text-[#475569] transition-colors hover:bg-[#f1f5f9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb] disabled:opacity-60">
-            <RefreshCw size={14} className={dashboard.isFetching ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden="true" />
-          </button>
+          <AutoRefreshToggle on={autoRefresh} onToggle={() => setAutoRefresh(value => !value)} seconds={REFRESH_MS / 1000} />
+          <RefreshButton refreshing={dashboard.isFetching} onClick={() => void dashboard.refetch()} />
         </>} />
 
       {dashboard.isPending ? (
-        <p role="status" aria-busy="true" className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#64748b]"><LoaderCircle size={16} className="animate-spin text-[#2d6a93]" aria-hidden="true" />Đang tải bảng điều khiển kỹ thuật…</p>
+        <LoadingPanel label="Đang tải bảng điều khiển kỹ thuật…" />
       ) : dashboard.isError && !data ? (
-        <div role="alert" className={`${panelClass} space-y-2 p-4 text-[13px] ${overviewTextClass.danger}`}>
-          <p>{errorText(dashboard.error)}</p>
-          <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void dashboard.refetch()}>Tải lại</button>
-        </div>
+        <LoadErrorPanel title={errorText(dashboard.error)} description={null} onRetry={() => void dashboard.refetch()} />
       ) : !data || !kpis ? null : (
         <div className="space-y-4">
           {dashboard.isError && <div role="alert"><Note tone="warn">Không cập nhật được số liệu mới. Các số bên dưới là lần tải thành công gần nhất lúc <strong>{formatDateTime(data.collectedAt)}</strong>, không phải trạng thái hiện tại.</Note></div>}

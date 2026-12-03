@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useAuthStore } from '../../stores/auth-store'
 import { useRepRegistration, useRepRegistrations, useRepTour, useSubmitRegistration, useUpdateRegistration, useResubmitRegistration } from '../../features/representative/representative-hooks'
@@ -49,14 +49,14 @@ function CreateAvailabilityReady({ tour, existing, hasExisting, onReload }: { to
   // Opening the form starts a draft. A create with an uncertain response may appear in polling;
   // keep the same intent available for retry until success or an explicit reload.
   const [availability] = useState({ existing, hasExisting })
-  if (availability.hasExisting) return <RepPage><RepPageHeader title="Bạn đã có đăng ký cho buổi này" description="Mỗi đại diện có một đăng ký cho mỗi buổi tham quan." /><Callout title="Tiếp tục với hồ sơ hiện tại" actions={<Link className={repButton('dark')} to={availability.existing ? `/dai-dien/dang-ky/${availability.existing.id}` : '/dai-dien/dang-ky'}>Mở đăng ký của tôi</Link>}>Bạn có thể xem hồ sơ và thực hiện các thao tác được Đại học FPT cho phép.</Callout></RepPage>
+  if (availability.hasExisting) return <RepPage><RepPageHeader title="Bạn đã có đăng ký cho buổi này" description="Mỗi đại diện có một đăng ký cho mỗi buổi tham quan." /><Callout title="Tiếp tục với hồ sơ hiện tại" actions={<Link className={repButton('primary')} to={availability.existing ? `/dai-dien/dang-ky/${availability.existing.id}` : '/dai-dien/dang-ky'}>Mở đăng ký của tôi</Link>}>Bạn có thể xem hồ sơ và thực hiện các thao tác được Đại học FPT cho phép.</Callout></RepPage>
   return <RegistrationForm tour={tour} onReload={onReload} />
 }
 
 type Contact = Pick<RegistrationInput, 'schoolName' | 'groupName' | 'contactName' | 'contactEmail'>
-const fields: { key: keyof Contact; label: string; max: number; type?: string }[] = [
-  { key: 'schoolName', label: 'Tên trường', max: 200 }, { key: 'groupName', label: 'Tên đoàn', max: 200 },
-  { key: 'contactName', label: 'Người liên hệ', max: 150 }, { key: 'contactEmail', label: 'Email liên hệ', max: 254, type: 'email' },
+const fields: { key: keyof Contact; label: string; max: number; type?: string; autoComplete: string; inputMode?: 'email' }[] = [
+  { key: 'schoolName', label: 'Tên trường', max: 200, autoComplete: 'organization' }, { key: 'groupName', label: 'Tên đoàn', max: 200, autoComplete: 'off' },
+  { key: 'contactName', label: 'Người liên hệ', max: 150, autoComplete: 'name' }, { key: 'contactEmail', label: 'Email liên hệ', max: 254, type: 'email', autoComplete: 'email', inputMode: 'email' },
 ]
 type FormError = { message: string; details?: string[]; fields?: Record<string, string>; stale?: boolean; seats?: boolean }
 
@@ -74,6 +74,13 @@ function RegistrationForm({ tour, registration, onReload }: { tour: Representati
   const [confirmed, setConfirmed] = useState(false)
   const [reloading, setReloading] = useState(false)
   const consentId = useId()
+  const errorRef = useRef<HTMLDivElement>(null)
+  // A refused step or send is announced at the top of the form: move the reader there instead of leaving them at the footer.
+  useEffect(() => {
+    if (!error) return
+    errorRef.current?.scrollIntoView?.({ block: 'start', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    errorRef.current?.focus({ preventScroll: true })
+  }, [error])
   const busy = submit.isPending || update.isPending || resubmitMutation.isPending
   const locked = busy || Boolean(attempt) || Boolean(error?.stale) || reloading
   const existingRows = base.registration?.roster.filter(row => row.participationState !== 'REMOVED') ?? []
@@ -129,9 +136,9 @@ function RegistrationForm({ tour, registration, onReload }: { tour: Representati
         <p className="rep-hint">Tối đa 10 điểm xem cho mỗi hồ sơ. Sau khi gửi, bạn vẫn sửa được danh sách tới hạn thêm dòng. Dòng đã duyệt muốn đổi email thì gửi yêu cầu đổi email.</p>
       </div>
     </aside><div className="rep-stack rep-registration-form">
-      {visibleError && <Callout tone="danger" title={visibleError.message} role="alert" actions={visibleError.stale && !attempt ? <button type="button" className={repButton('secondary', 'sm')} disabled={reloading} onClick={async () => { setReloading(true); try { await onReload() } catch { setError({ ...visibleError, message: 'Không tải lại được dữ liệu. Bản nháp vẫn được giữ; thử tải lại khi kết nối ổn định.' }); setReloading(false) } }}>Tải lại dữ liệu và bắt đầu lại</button> : undefined}>
+      {visibleError && <div ref={errorRef} tabIndex={-1} className="rep-form-error"><Callout tone="danger" title={visibleError.message} role="alert" actions={visibleError.stale && !attempt ? <button type="button" className={repButton('secondary', 'sm')} disabled={reloading} onClick={async () => { setReloading(true); try { await onReload() } catch { setError({ ...visibleError, message: 'Không tải lại được dữ liệu. Bản nháp vẫn được giữ; thử tải lại khi kết nối ổn định.' }); setReloading(false) } }}>Tải lại dữ liệu và bắt đầu lại</button> : undefined}>
         {visibleError.details?.length ? <ul>{visibleError.details.map((detail, index) => <li key={index}>{detail}</li>)}</ul> : null}
-      </Callout>}
+      </Callout></div>}
       {attempt && !busy && <Callout title="Lần gửi trước chưa được xác nhận">Thử gửi lại cùng thông tin và phiên bản. Bản nháp được khóa để không đổi nội dung của lần gửi chưa rõ kết quả.</Callout>}
       <form className="rep-stack" onSubmit={event => {
         event.preventDefault()
@@ -148,7 +155,7 @@ function RegistrationForm({ tour, registration, onReload }: { tour: Representati
         <fieldset key={step} className="rep-form-fieldset rep-stack rep-tab-enter" disabled={locked}>
           {step === 0 && <Panel title="Thông tin trường và đoàn"><div className="rep-fields">{fields.map(field => <label key={field.key} className="rep-field" htmlFor={`registration-${field.key}`}>
             <span>{field.label}</span>
-            <input id={`registration-${field.key}`} name={field.key} required type={field.type ?? 'text'} maxLength={field.max} className="rep-input" value={values[field.key]} aria-invalid={Boolean(fieldErrors[field.key])} aria-describedby={fieldErrors[field.key] ? `registration-${field.key}-error` : undefined} onChange={event => { setValues(previous => ({ ...previous, [field.key]: event.target.value })); setConfirmed(false) }} />
+            <input id={`registration-${field.key}`} name={field.key} required type={field.type ?? 'text'} autoComplete={field.autoComplete} inputMode={field.inputMode} maxLength={field.max} className="rep-input" value={values[field.key]} aria-invalid={Boolean(fieldErrors[field.key])} aria-describedby={fieldErrors[field.key] ? `registration-${field.key}-error` : undefined} onChange={event => { setValues(previous => ({ ...previous, [field.key]: event.target.value })); setConfirmed(false) }} />
             {fieldErrors[field.key] && <span id={`registration-${field.key}-error`} className="rep-error-message">{fieldErrors[field.key]}</span>}
           </label>)}</div><p className="rep-hint">Email liên hệ của đoàn không thay thế email riêng của từng dòng lời mời.</p></Panel>}
           {step === 1 && <Panel title="Danh sách lời mời" action={base.registration && <button type="button" className={repButton('secondary', 'sm')} onClick={() => downloadBytes('CampusTour-danh-sach-hien-tai.xlsx', rosterWorkbookBytes(existingRows))}>Tải danh sách hiện tại</button>}>
@@ -167,7 +174,7 @@ function RegistrationForm({ tour, registration, onReload }: { tour: Representati
             </Panel></div>}
         </fieldset>
         <div className="rep-form-foot"><button type="button" className={repButton('secondary')} disabled={locked || step === 0} onClick={() => { setError(null); setStep(previous => previous - 1) }}>Quay lại bước trước</button>
-          <button type="submit" className={repButton('dark')} disabled={busy || Boolean(error?.stale) || reloading}>{busy && <Spinner />}{busy ? 'Đang gửi...' : step === 2 ? attempt ? 'Thử gửi lại' : base.registration ? resubmit ? 'Gửi lại đăng ký' : 'Lưu thay đổi' : 'Gửi đăng ký' : 'Tiếp tục'}</button>
+          <button type="submit" className={repButton('primary')} disabled={busy || Boolean(error?.stale) || reloading}>{busy && <Spinner />}{busy ? 'Đang gửi...' : step === 2 ? attempt ? 'Thử gửi lại' : base.registration ? resubmit ? 'Gửi lại đăng ký' : 'Lưu thay đổi' : 'Gửi đăng ký' : 'Tiếp tục'}</button>
         </div>
       </form>
     </div></div>

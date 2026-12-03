@@ -53,7 +53,7 @@ export default function EngagementPage() {
 
   return (
     <StaffPage>
-      <div id="engagement-workspace" className="mx-auto w-full min-w-0 max-w-[1440px] [font-family:var(--eg-font)] [&_button]:min-h-8 [&_button]:min-w-8 [&_header_p:first-child]:hidden [&_input]:border-[var(--eg-muted)] [&_input:hover]:border-[var(--eg-muted)] [&_p]:text-xs">
+      <div id="engagement-workspace" className="mx-auto w-full min-w-0 max-w-[1440px] [font-family:var(--eg-font)] [&_button]:min-h-8 [&_button]:min-w-8 [&_input]:border-[var(--eg-muted)] [&_input:hover]:border-[var(--eg-muted)] [&_p]:text-xs">
       <PageHeader eyebrow="Lịch sử" title="Phân tích tương tác"
         description="Theo dõi mức độ tham gia và tìm điểm cần cải thiện cho các Tour tiếp theo."
         action={<FilterChips label="Khoảng thời gian" value={period} options={[...PERIODS]}

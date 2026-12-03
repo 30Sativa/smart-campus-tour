@@ -8,7 +8,7 @@
 .st .st-e-tabs button { position: relative; }
 /* A ballot is open in the guide chat while another tab is shown. */
 .st .st-e-tabs button .st-talk__vote { position: absolute; top: 8px; left: calc(50% - 30px); display: grid; place-items: center; width: 18px; height: 18px; border-radius: 9px; background: var(--st-green); color: #fff; }
-@media (max-width: 959px) { .st .st-e-body--talk { height: 580px; flex: none; } }
+@media (max-width: 959px) { .st .st-e-body--talk { height: clamp(320px, calc(100dvh - 200px), 580px); flex: none; } }
 /* ADR-0065 ballot pinned like a pinned message: it stays above the scrolling conversation, capped in height so an open
    ballot with many POIs scrolls inside itself and shrinks first when the panel is short. Hidden while it shows nothing. */
 .st .st-talk__pinned { display: grid; align-content: start; gap: 6px; flex: none; max-height: min(40vh, 300px); overflow-y: auto; overscroll-behavior: contain; padding: 10px 0; border-bottom: 1px solid var(--st-line); }
@@ -17,9 +17,5 @@
 .st .st-talk__pin svg { color: var(--st-green); }
 .st .st-talk__pinned .st-vote { gap: 8px; padding: 10px 12px; }
 .st .st-talk__pinned .st-vote__option { min-height: 44px; padding: 8px 12px; }
-/* On a phone the panel is 580px: the pinned card keeps its height and the conversation gives way, still showing a few lines. */
+/* On a phone the panel is at most 580px: the pinned card keeps its height and the conversation gives way, still showing a few lines. */
 @media (max-width: 959px) { .st .st-talk__pinned { max-height: min(30vh, 200px); } .st .st-talk .st-ai__msgs { min-height: 96px; } }
-/* One scrolling row of quick replies leaves the conversation the height. */
-.st .st-talk .st-ai__sugg { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
-.st .st-talk .st-ai__sugg > span { flex: none; width: auto; }
-.st .st-talk .st-ai__sugg button { flex: none; }

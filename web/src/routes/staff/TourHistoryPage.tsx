@@ -37,7 +37,8 @@ export default function TourHistoryPage() {
 
       <KpiRow label="Tổng hợp lịch sử">
         <KpiTile label="Đã kết thúc" value={completed ?? '-'} />
-        <KpiTile label="Đã hủy" value={cancelled ?? '-'} tone={cancelled ? 'danger' : 'plain'} />
+        {/* A cancelled Tour is history, not an alarm: the count is not tinted. */}
+        <KpiTile label="Đã hủy" value={cancelled ?? '-'} />
       </KpiRow>
 
       <section className={`${panelClass} mt-4`} aria-label="Lịch sử Tour">
@@ -58,7 +59,7 @@ export default function TourHistoryPage() {
                 <td className={`${tdClass} whitespace-nowrap`}>{formatDateTime(tour.scheduledStartAt)}</td>
                 <td className={tdClass}>{tour.routeName}</td>
                 <td className={`${tdClass} tabular-nums`}>{tour.registrationCount} đoàn</td>
-                <td className={tdClass}><Link to={`/staff/engagement/${tour.id}`} className="text-sm font-semibold text-[#2d719e] hover:underline" aria-label={`Xem tương tác của ${tour.name}`}>Xem</Link></td>
+                <td className={tdClass}><Link to={`/staff/engagement/${tour.id}`} className="text-sm font-semibold text-[#2d719e] hover:underline" aria-label={`Xem tương tác của ${tour.name}`}>Xem tương tác</Link></td>
               </tr>)}</tbody>
             </table></div>
             <Pagination page={page} pageCount={Math.max(1, tours.data.pagination.totalPages)} total={tours.data.pagination.totalItems} pageSize={PAGE_SIZE} onPage={setPage} label="Phân trang lịch sử" />

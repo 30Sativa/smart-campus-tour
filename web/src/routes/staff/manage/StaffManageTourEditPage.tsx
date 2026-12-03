@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
+import { LoadErrorPanel, PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../../components/ui/ui-classes'
-import { AdminErrorPanel, AdminPage, Notice, SkeletonRows } from '../../../features/administration/AdminUi'
+import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
+import { AFTER_SAVE } from '../../../features/administration/after-save'
 import { newRequestId, useTour, useUpdateTour } from '../../../features/administration/tours/hooks'
 import { tourError } from '../../../features/administration/tours/tour-messages'
 import { TourForm } from '../../../features/administration/tours/TourForm'
@@ -11,6 +12,7 @@ import type { TourInput } from '../../../features/administration/tours/types'
 import { notify } from '../../../components/ui/toast-store'
 import { tourCoverUrl } from '../../../api/tour-cover'
 import { coverUploadError, uploadTourCover } from '../../../features/administration/tours/api/cover-image'
+import { Notice } from '../../../components/ui/Notice'
 
 /** Edit a SCHEDULED Tour. Schedule and Route lock once it has registrations or history (ADR-0018). */
 export default function StaffManageTourEditPage() {
@@ -44,14 +46,13 @@ export default function StaffManageTourEditPage() {
           }
         }
         notify({ title: `Đã lưu thay đổi “${input.name}”` })
-        navigate(back)
+        navigate(back, AFTER_SAVE)
       } })
   }
 
   return <AdminPage>
-    <Link to={back} className="mb-4 inline-block text-sm text-[#2d719e]">← Về chi tiết Tour</Link>
-    <PageHeader eyebrow="Tour & đăng ký" title={data ? `Sửa ${data.tour.name}` : 'Sửa Tour'} description="Chỉ sửa được khi Tour đang nhận đăng ký và chưa vận hành." />
-    {detail.isError ? <AdminErrorPanel title={tourError(detail.error)} onRetry={() => void detail.refetch()} />
+    <PageHeader eyebrow="Tour & đăng ký" back={{ to: back, label: 'Chi tiết Tour' }} title={data ? `Sửa ${data.tour.name}` : 'Sửa Tour'} description="Chỉ sửa được khi Tour đang nhận đăng ký và chưa vận hành." />
+    {detail.isError ? <LoadErrorPanel title={tourError(detail.error)} onRetry={() => void detail.refetch()} />
       : !data ? <SkeletonRows rows={5} label="Đang tải biểu mẫu" />
       : !data.permissions.canEditMetadata ? <div className={`${panelClass} space-y-4 p-4`}>
         <Notice tone="warn">Tour không còn sửa được ở trạng thái hiện tại.</Notice>

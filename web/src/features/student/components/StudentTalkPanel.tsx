@@ -58,7 +58,8 @@ export function StudentTalkPanel({ tourId, talk, shared = false, waiting = false
   const submit = (value: string) => {
     const trimmed = value.trim()
     if (!trimmed || send.isPending) return
-    send.mutate(trimmed, { onSuccess: () => setText('') })
+    // The field stays open while sending; clear it only if it still holds what was sent, not what was typed since.
+    send.mutate(trimmed, { onSuccess: () => setText(current => current.trim() === trimmed ? '' : current) })
   }
 
   return (
@@ -112,7 +113,7 @@ export function StudentTalkPanel({ tourId, talk, shared = false, waiting = false
         </div>
         <form className="st-ai__input" onSubmit={event => { event.preventDefault(); submit(text) }}>
           <input type="text" value={text} maxLength={TALK_MAX_TEXT} onChange={event => setText(event.target.value)}
-            placeholder="Trả lời hướng dẫn viên…" aria-label="Trả lời hướng dẫn viên" disabled={send.isPending} />
+            placeholder="Trả lời hướng dẫn viên…" aria-label="Trả lời hướng dẫn viên" />
           <button type="submit" className="st-round st-round--send" disabled={!text.trim() || send.isPending} aria-label="Gửi trả lời">
             <Send size={16} aria-hidden="true" />
           </button>

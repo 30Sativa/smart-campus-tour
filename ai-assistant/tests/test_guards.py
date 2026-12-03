@@ -81,6 +81,16 @@ class SanitizeTest(unittest.TestCase):
         out = sanitize_answer(text, "", 60)
         self.assertEqual(out, "Câu một khá dài để thử. Câu hai cũng dài để thử nữa.")
 
+    def test_keeps_paragraphs_and_list_lines(self) -> None:
+        text = "Trường có 3 khối ngành:  \r\n\r\n\r\n- **CNTT**\n*  Kinh tế\n• Ngôn ngữ\x00\n\n## Học phí\nTùy  ngành."
+        out = sanitize_answer(text, "", 500)
+        self.assertEqual(out, "Trường có 3 khối ngành:\n\n• CNTT\n• Kinh tế\n• Ngôn ngữ\n\nHọc phí\nTùy ngành.")
+
+    def test_truncates_at_list_line_break(self) -> None:
+        text = "Các ngành:\n• Kỹ thuật phần mềm\n• Trí tuệ nhân tạo\n• An toàn thông tin và nhiều ngành khác nữa"
+        out = sanitize_answer(text, "", 60)
+        self.assertEqual(out, "Các ngành:\n• Kỹ thuật phần mềm\n• Trí tuệ nhân tạo")
+
     def test_truncates_without_sentence_end(self) -> None:
         out = sanitize_answer("a " * 100, "", 21)
         self.assertTrue(out.endswith("…"))

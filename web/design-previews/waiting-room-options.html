@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phòng chờ người xem · 3 mẫu bố cục</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Token lấy nguyên từ web/src/features/representative/tokens.css và student/tokens.css: giữ bảng màu, chỉ đổi bố cục. */
+:root{
+  --bg:#f4f7fb;--surface:#fff;--sunk:#f8fafc;--sunk2:#eef2f7;
+  --ink:#0f172a;--ink2:#52667c;--ink3:#94a3b8;--line:#e4ebf2;--line2:#d9e9f5;
+  --accent:#edf3fb;--accent-ink:#4a6fa5;--primary:#2d719e;--primary-h:#245e84;
+  --ok:#1f7a55;--ok-bg:#effbf5;--warn:#8a5a06;--warn-bg:#fff8e6;--bad:#b23e31;--bad-bg:#fff1ef;
+  --stage:#102d31;--stage-ink:#edf6ef;--stage-2:#c0d3c9;--stage-ctl:rgb(237 246 239/.14);
+  --r:12px;--r-sm:8px;--r-card:15px;--shadow:0 3.5px 5.5px rgb(0 0 0/.04)
+}
+*{box-sizing:border-box}html,body{margin:0}
+body{font-family:"Be Vietnam Pro",ui-sans-serif,system-ui,sans-serif;font-size:14px;line-height:1.55;color:var(--ink);background:#dfe5ec;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ul,ol,figure{margin:0}ul,ol{padding:0;list-style:none}button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+.num{font-variant-numeric:tabular-nums}
+.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.i-sm{width:13px;height:13px}.i-lg{width:19px;height:19px}
+
+/* Thanh chọn: chỉ có trong bản xem trước */
+.picker{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 18px;background:#0f172a;color:#e2e8f0;font-size:13px}
+.picker .row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.picker b{color:#fff;margin-right:4px}
+.picker button{border:1px solid #334155;background:#1e293b;color:#cbd5e1;border-radius:8px;padding:5px 12px;font-weight:600}
+.picker button[aria-pressed=true]{background:#fff;color:#0f172a;border-color:#fff}
+.about{background:#1e293b;color:#cbd5e1;font-size:13px;padding:12px 18px;line-height:1.6}
+.about h2{color:#fff;font-size:15px;margin-bottom:4px}
+.about .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:8px}
+.about .cols b{display:block;color:#fff;margin-bottom:2px}
+.about ul{list-style:disc;padding-left:18px}
+.stage{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start;padding:24px}
+.frame{position:relative;flex:none;overflow:hidden;background:var(--bg);box-shadow:0 20px 50px -24px rgba(15,23,42,.45)}
+.frame.desk{width:1366px;height:900px;border-radius:10px}
+.frame.phone{width:375px;height:812px;border-radius:30px;border:8px solid #0f172a;box-sizing:content-box}
+.cap{width:100%;font-size:12px;font-weight:600;color:#475569;margin-bottom:-18px}
+
+/* Phần chung của app */
+.app{display:flex;flex-direction:column;height:100%}
+.hdr{flex:none;display:flex;align-items:center;gap:12px;height:64px;padding:0 24px;background:var(--surface);border-bottom:1px solid var(--line)}
+.hdr .logo{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:var(--accent);color:var(--primary)}
+.hdr .brand{display:grid;min-width:0}
+.hdr .brand b{font-size:17px;display:flex;align-items:center;gap:8px}
+.hdr .brand small{color:var(--ink2);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.live{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;background:var(--ok-bg);color:var(--ok);font-size:11.5px;font-weight:600}
+.live::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+.hdr .sp{flex:1}
+.hdr .who{color:var(--ink2);font-size:12px}
+.icbtn{width:40px;height:40px;display:grid;place-items:center;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink2)}
+.btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-weight:600;font-size:13.5px}
+.btn.pri{background:var(--primary);border-color:var(--primary);color:#fff}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--shadow)}
+.eyebrow{font-size:11.5px;color:var(--ink2);font-weight:500}
+.tag{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--sunk2);color:var(--ink2);font-size:11.5px;font-weight:500}
+.tag.pri{background:var(--accent);color:var(--primary)}
+
+/* Video */
+.video{position:relative;background:#0b1f22 url('../public/images/student-campus.png') center/cover;overflow:hidden}
+.video::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgb(9 28 31/.35),transparent 30%,transparent 62%,rgb(9 28 31/.7))}
+.video .chips{position:absolute;z-index:1;top:14px;left:14px;display:flex;gap:6px;flex-wrap:wrap}
+.vchip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:8px;background:rgb(9 28 31/.8);color:var(--stage-ink);font-size:12px;font-weight:500}
+.vchip.rec::before{content:'';width:7px;height:7px;border-radius:50%;background:#ef4444}
+.video .sub{position:absolute;z-index:1;left:50%;bottom:16px;transform:translateX(-50%);max-width:86%;padding:4px 10px;background:rgb(0 0 0/.72);color:#fff;font-size:15px;text-align:center;border-radius:4px;line-height:1.5}
+.video .guide{position:absolute;z-index:1;top:14px;right:14px}
+.ctl{display:flex;align-items:center;gap:6px;padding:8px 10px;background:var(--stage);color:var(--stage-ink)}
+.ctl button{display:inline-flex;align-items:center;gap:8px;height:36px;min-width:36px;justify-content:center;padding:0 8px;border-radius:8px;font-size:13.5px}
+.ctl .sp{flex:1}
+
+/* Thanh tiến độ phân đoạn (như JourneyRail hiện tại) */
+.segs{display:flex;gap:4px;align-items:center}
+.segs i{flex:1;height:6px;border-radius:3px;background:var(--line2)}
+.segs i.done{background:var(--primary)}
+.segs i.now{background:linear-gradient(90deg,var(--primary) 50%,var(--line2) 50%);box-shadow:0 0 0 2px var(--surface),0 0 0 3px var(--primary)}
+.segs .fin{flex:0 0 16px;color:var(--ink2);display:grid;place-items:center}
+
+/* Chat */
+.msgs{display:flex;flex-direction:column;gap:10px}
+.bubble{max-width:86%;padding:9px 12px;border-radius:12px;font-size:13.5px;line-height:1.55}
+.bubble.staff{background:var(--sunk2);border-top-left-radius:4px}
+.bubble.staff small{display:block;color:var(--ink2);font-size:11.5px;font-weight:600;margin-bottom:2px}
+.bubble.me{align-self:flex-end;background:var(--primary);color:#fff;border-top-right-radius:4px}
+.bubble.ai{background:var(--accent);border-top-left-radius:4px}
+.bubble.ai small{display:flex;align-items:center;gap:5px;color:var(--primary);font-size:11.5px;font-weight:600;margin-bottom:2px}
+.quick{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--ink2)}
+.quick span{padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink)}
+.compose{display:flex;gap:8px;align-items:center}
+.compose .field{flex:1;height:44px;display:flex;align-items:center;padding:0 12px;border:1px solid var(--line2);border-radius:10px;background:var(--surface);color:var(--ink3);font-size:13.5px}
+.compose .send{width:44px;height:44px;display:grid;place-items:center;border-radius:10px;background:var(--accent);color:var(--primary)}
+.priv{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:var(--ok-bg);color:var(--ok);font-size:11px;font-weight:600}
+
+/* Phiếu bầu (ADR-0065), giữ trong cuộc trò chuyện */
+.vote{display:grid;gap:9px;padding:13px;border:1px solid var(--line2);border-left:3px solid var(--primary);border-radius:var(--r);background:var(--surface)}
+.vote .h{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.vote h3{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600}
+.vote h3 .i{color:var(--primary)}
+.vote .clock{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:var(--sunk2);color:var(--ink2);font-size:11.5px}
+.vote .hint{font-size:12px;color:var(--ink2)}
+.vote .opt{display:flex;align-items:center;gap:10px;min-height:48px;padding:9px 12px;border:1px solid var(--line2);border-radius:10px;font-size:13.5px;font-weight:600;position:relative;overflow:hidden}
+.vote .opt .bar{position:absolute;inset:0 auto 0 0;background:var(--accent);z-index:0}
+.vote .opt > *:not(.bar){position:relative;z-index:1}
+.vote .opt .n{margin-left:auto;color:var(--ink2);font-size:12px;font-weight:500}
+
+/* Danh sách lộ trình dọc */
+.tl{display:grid}
+.tl li{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;padding-bottom:18px}
+.tl li::before{content:'';position:absolute;left:13px;top:30px;bottom:4px;width:1px;background:var(--line2)}
+.tl li:last-child{padding-bottom:0}.tl li:last-child::before{display:none}
+.tl .n{width:28px;height:28px;display:grid;place-items:center;border-radius:8px;border:1px solid var(--line2);background:var(--surface);color:var(--ink2);font-size:12px;font-weight:600}
+.tl li.done .n{background:var(--ok-bg);border-color:var(--ok-bg);color:var(--ok)}
+.tl li.now .n{background:var(--primary);border-color:var(--primary);color:#fff}
+.tl b{display:block;font-size:13.5px;font-weight:600;line-height:1.5}
+.tl small{display:block;color:var(--ink2);font-size:12px}
+.tl li.done b{color:var(--ink2);font-weight:500}
+
+/* ===== A: Sân khấu ===== */
+.A .main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:20px;padding:20px 24px}
+.A .left{display:flex;flex-direction:column;gap:16px;min-height:0}
+.A .player{flex:1;min-height:0;display:flex;flex-direction:column;border-radius:var(--r-card);overflow:hidden;box-shadow:var(--shadow)}
+.A .player .video{flex:1;min-height:0}
+.A .nowcard{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:center;padding:16px 20px}
+.A .nowcard h2{font-size:21px;margin:4px 0 2px}
+.A .nowcard p{color:var(--ink2);font-size:13px}
+.A .nowcard .prog{display:grid;gap:8px}
+.A .nowcard .prog .t{display:flex;justify-content:space-between;font-size:12px;color:var(--ink2)}
+.A .nowcard .prog .t b{color:var(--primary);font-size:13px}
+.A .nowcard .nx{font-size:12.5px;color:var(--ink2);display:flex;align-items:center;gap:6px}
+.A .nowcard .nx b{color:var(--ink);font-weight:600}
+.A .side{display:grid;grid-template-columns:76px minmax(0,1fr);min-height:0;overflow:hidden}
+.A .rail{display:flex;flex-direction:column;gap:4px;padding:10px 8px;border-right:1px solid var(--line);background:var(--sunk)}
+.A .rail button{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 2px;border-radius:10px;color:var(--ink2);font-size:11px;font-weight:500;text-align:center;line-height:1.25}
+.A .rail button[aria-selected=true]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+.A .rail .dot{position:absolute;top:6px;right:10px;width:16px;height:16px;border-radius:50%;background:var(--primary);color:#fff;display:grid;place-items:center}
+.A .rail .gate{opacity:.55}
+.A .pane{display:flex;flex-direction:column;min-height:0}
+.A .pane .ph{padding:16px 18px 12px;border-bottom:1px solid var(--line)}
+.A .pane .ph h3{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}
+.A .pane .ph p{font-size:12px;color:var(--ink2);margin-top:2px}
+.A .pane .body{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:12px;padding:14px 18px}
+.A .pane .foot{display:grid;gap:10px;padding:12px 18px 16px;border-top:1px solid var(--line)}
+/* điện thoại */
+.A.ph .hdr{height:56px;padding:0 12px}
+.A.ph .phone-strip{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--surface);border-bottom:1px solid var(--line)}
+.A.ph .phone-strip .w{flex:1;min-width:0}
+.A.ph .phone-strip .t{display:flex;align-items:baseline;gap:6px;font-size:13px}
+.A.ph .phone-strip .t b{font-size:14.5px}
+.A.ph .phone-strip .t .pc{margin-left:auto;color:var(--primary);font-weight:700;font-size:12.5px}
+.A.ph .phone-strip .segs{margin-top:7px}
+.A.ph .video{aspect-ratio:16/9}
+.A.ph .video .sub{font-size:13px;bottom:10px}
+.A.ph .ctl{padding:4px 6px}
+.A.ph .content{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--surface)}
+.A.ph .content .body{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:10px;padding:12px 14px;justify-content:flex-end}
+.A.ph .content .foot{padding:8px 14px 10px;display:grid;gap:8px;border-top:1px solid var(--line)}
+.A.ph .tabbar{flex:none;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--surface);padding:4px 6px 8px}
+.A.ph .tabbar button{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 0;color:var(--ink2);font-size:10.5px;font-weight:500;border-radius:10px}
+.A.ph .tabbar button[aria-selected=true]{color:var(--primary);font-weight:700;background:var(--accent)}
+.A.ph .tabbar .dot{position:absolute;top:3px;right:18px;width:15px;height:15px;border-radius:50%;background:var(--primary);color:#fff;display:grid;place-items:center}
+
+/* ===== B: Ba cột hành trình ===== */
+.B .main{flex:1;min-height:0;display:grid;grid-template-columns:300px minmax(0,1fr) 380px;gap:18px;padding:20px 24px}
+.B .col{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.B .route .top{padding:16px 18px 14px;border-bottom:1px solid var(--line);display:grid;gap:10px}
+.B .route .top .r{display:flex;align-items:center;justify-content:space-between}
+.B .route .top h3{font-size:15px;font-weight:600}
+.B .seg{display:inline-flex;padding:3px;border-radius:9px;background:var(--sunk2);font-size:12px}
+.B .seg span{padding:4px 10px;border-radius:7px;color:var(--ink2);font-weight:500}
+.B .seg span.on{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgb(0 0 0/.06)}
+.B .route .meta{display:flex;justify-content:space-between;font-size:12px;color:var(--ink2)}
+.B .route .meta b{color:var(--primary)}
+.B .route .tl{padding:16px 18px;overflow:hidden}
+.B .tl li.now .narr{margin-top:8px;padding:10px 12px;border-radius:10px;background:var(--accent);font-size:12.5px;line-height:1.6;color:var(--ink)}
+.B .tl li.now .narr .r{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:11.5px;color:var(--primary);font-weight:600}
+.B .tl li.now .narr button{display:inline-flex;align-items:center;gap:6px;margin-top:8px;height:32px;padding:0 10px;border-radius:8px;background:var(--surface);border:1px solid var(--line2);font-size:12.5px;font-weight:600}
+.B .center{gap:14px;overflow:visible}
+.B .center .player{flex:1;min-height:0;display:flex;flex-direction:column;border-radius:var(--r-card);overflow:hidden;box-shadow:var(--shadow)}
+.B .center .player{flex:none}
+.B .center .video{flex:none;aspect-ratio:16/9}
+.B .center .cap{margin:0}
+.B .stopcard{flex:1;min-height:0;padding:16px 20px;display:flex;flex-direction:column;gap:10px}
+.B .stopcard .r{display:flex;align-items:center;gap:10px}
+.B .stopcard .txt{font-size:15px;line-height:1.7}
+.B .stopcard .acts{display:flex;align-items:center;gap:12px;margin-top:auto;padding-top:12px;border-top:1px solid var(--line)}
+.B .stopcard h2{font-size:19px}
+.B .stopcard p{font-size:12.5px;color:var(--ink2)}
+.B .stopcard .sp{flex:1}
+.B .chat .top{padding:12px 14px;border-bottom:1px solid var(--line);display:grid;gap:10px}
+.B .chat .seg{display:flex}.B .chat .seg span{flex:1;text-align:center;padding:7px 6px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:12.5px}
+.B .chat .pin{padding:12px 14px 0}
+.B .chat .body{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;padding:12px 14px}
+.B .chat .foot{display:grid;gap:10px;padding:10px 14px 14px;border-top:1px solid var(--line)}
+/* điện thoại */
+.B.ph .hdr{height:56px;padding:0 12px}
+.B.ph .scroll{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:12px;padding:12px}
+.B.ph .scroll > *{flex:none}
+.B.ph .player{border-radius:14px;overflow:hidden}
+.B.ph .video{aspect-ratio:16/9}
+.B.ph .video .sub{font-size:13px;bottom:10px}
+.B.ph .ctl{padding:4px 6px}
+.B.ph .jr{padding:12px 14px;display:grid;gap:8px}
+.B.ph .jr .r{display:flex;align-items:baseline;gap:6px;font-size:12.5px;color:var(--ink2)}
+.B.ph .jr .r b{color:var(--ink);font-size:14.5px}
+.B.ph .jr .r .pc{margin-left:auto;color:var(--primary);font-weight:700}
+.B.ph .jr .more{display:flex;align-items:center;justify-content:space-between;padding-top:8px;border-top:1px solid var(--line);font-size:12.5px;font-weight:600;color:var(--primary)}
+.B.ph .narr{padding:12px 14px;display:grid;gap:6px;font-size:13px}
+.B.ph .narr .r{display:flex;align-items:center;justify-content:space-between}
+.B.ph .chat .top{padding:10px 12px;border-bottom:1px solid var(--line)}
+.B.ph .chat .body{padding:12px;display:grid;gap:10px}
+
+/* ===== C: Một luồng ===== */
+.C .main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;padding:20px 24px 0;max-width:1240px;width:100%;margin:0 auto}
+.C .feedcol{display:flex;flex-direction:column;min-height:0}
+.C .player{border-radius:var(--r-card);overflow:hidden;box-shadow:var(--shadow);flex:none}
+.C .video{aspect-ratio:16/5.6}
+.C .feedhead{display:flex;align-items:center;justify-content:space-between;padding:16px 4px 10px}
+.C .feedhead h3{font-size:15px;font-weight:600}
+.C .feed{flex:1;min-height:0;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 48px);mask-image:linear-gradient(transparent,#000 48px);display:flex;flex-direction:column;gap:10px;padding-bottom:12px}
+.C .ev{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;align-items:start}
+.C .ev .ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--sunk2);color:var(--ink2)}
+.C .ev.stop .ic{background:var(--accent);color:var(--primary)}
+.C .ev .box{padding:10px 14px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+.C .ev .box small{display:block;font-size:11.5px;color:var(--ink2);font-weight:500;margin-bottom:2px}
+.C .ev .box b{font-size:14px}
+.C .ev .box p{font-size:13px;color:var(--ink);line-height:1.6;margin-top:4px}
+.C .ev.old .box{background:transparent}
+.C .ev.old .box p{color:var(--ink2)}
+.C .ev.me{grid-template-columns:minmax(0,1fr)}
+.C .ev.me .bubble{justify-self:end}
+.C .ev .acts{display:flex;gap:8px;margin-top:8px}
+.C .ev .acts button{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--line2);font-size:12.5px;font-weight:600;background:var(--surface)}
+.C .composer{flex:none;display:grid;gap:8px;padding:12px 0 18px;border-top:1px solid var(--line);background:var(--bg)}
+.C .aside{display:flex;flex-direction:column;gap:14px;min-height:0;padding-bottom:20px}
+.C .mini{padding:14px 16px;display:grid;gap:10px}
+.C .mini .r{display:flex;justify-content:space-between;align-items:center}
+.C .mini h3{font-size:14px;font-weight:600}
+.C .mini .chipsrow{display:flex;flex-wrap:wrap;gap:6px}
+.C .mini .st{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:8px;background:var(--sunk2);font-size:12px;color:var(--ink2)}
+.C .mini .st.done{background:var(--ok-bg);color:var(--ok)}
+.C .mini .st.now{background:var(--primary);color:#fff;font-weight:600}
+.C .aiwrap{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.C .aiwrap .top{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+.C .aiwrap .top h3{display:flex;align-items:center;gap:8px;font-size:14px}
+.C .aiwrap .top p{font-size:12px;color:var(--ink2);margin-top:2px}
+.C .aiwrap .body{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;padding:12px 16px}
+.C .aiwrap .foot{padding:10px 16px 14px;border-top:1px solid var(--line)}
+/* điện thoại */
+.C.ph .hdr{height:56px;padding:0 12px}
+.C.ph .video{aspect-ratio:16/9}
+.C.ph .video .sub{font-size:13px;bottom:10px}
+.C.ph .ctl{padding:4px 6px}
+.C.ph .strip{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--surface);border-bottom:1px solid var(--line);overflow:hidden;white-space:nowrap}
+.C.ph .strip .st{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:8px;background:var(--sunk2);font-size:11.5px;color:var(--ink2)}
+.C.ph .strip .st.done{background:var(--ok-bg);color:var(--ok)}
+.C.ph .strip .st.now{background:var(--primary);color:#fff;font-weight:600}
+.C.ph .feed{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;padding:12px}
+.C.ph .ev{grid-template-columns:28px minmax(0,1fr);gap:8px}
+.C.ph .ev .ic{width:28px;height:28px;border-radius:8px}
+.C.ph .composer{padding:8px 12px 12px;background:var(--surface)}
+.C.ph .fab{position:absolute;z-index:4;right:16px;bottom:128px;display:inline-flex;align-items:center;gap:8px;height:46px;padding:0 16px;border-radius:999px;background:var(--primary);color:#fff;font-weight:600;font-size:13.5px;box-shadow:0 10px 24px -8px rgb(45 113 158/.7)}
+.C.ph .sheet{position:absolute;z-index:6;inset:auto 0 0 0;height:62%;background:var(--surface);border-radius:20px 20px 0 0;box-shadow:0 -18px 40px -20px rgba(15,23,42,.5);display:flex;flex-direction:column}
+.C.ph .scrim{position:absolute;z-index:5;inset:0;background:rgb(15 23 42/.35)}
+.C.ph .sheet .grab{width:40px;height:4px;border-radius:2px;background:var(--line2);margin:8px auto 4px}
+
+/* ===== Phần riêng của phòng chờ ===== */
+.hdr .wait{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;background:var(--warn-bg);color:var(--warn);font-size:11.5px;font-weight:600}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;background:var(--warn-bg);color:var(--warn);font-size:12px;font-weight:600}
+.pill.dark{background:rgb(255 248 230/.14);color:#fde7b0}
+.cd{display:grid;justify-items:center;gap:2px}
+.cd small{font-size:12.5px;font-weight:500;letter-spacing:.02em}
+.cd b{font-size:72px;line-height:1.05;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+/* Màn chờ: chỗ của video, ảnh nền campus mờ, đếm ngược ở giữa */
+.poster{position:relative;display:grid;place-items:center;background:#0b1f22 url('../public/images/tours/campus-morning.webp') center/cover;color:var(--stage-ink);overflow:hidden;text-align:center}
+.poster::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgb(9 28 31/.62),rgb(9 28 31/.78))}
+.poster > *{position:relative;z-index:1}
+.poster .in{display:grid;justify-items:center;gap:12px;padding:20px}
+.poster .cd small{color:var(--stage-2)}
+.poster .cd b{color:#fff}
+.poster .note{font-size:13px;color:var(--stage-2);max-width:440px}
+.poster .chips{position:absolute;top:14px;left:14px;display:flex;gap:6px}
+.speaker{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+.speaker .ico{width:38px;height:38px;flex:none;border-radius:10px;display:grid;place-items:center;background:var(--accent);color:var(--primary)}
+.speaker .t{flex:1;min-width:0}
+.speaker .t b{display:block;font-size:13.5px}
+.speaker .t small{display:block;color:var(--ink2);font-size:12px}
+.speaker .btn{height:36px;font-size:12.5px}
+.wave{display:inline-flex;align-items:end;gap:2px;height:14px}
+.wave i{width:3px;border-radius:2px;background:currentColor}
+.wave i:nth-child(1){height:6px}.wave i:nth-child(2){height:12px}.wave i:nth-child(3){height:9px}.wave i:nth-child(4){height:13px}
+.facts{display:grid;gap:8px;font-size:13px}
+.facts li{display:flex;align-items:flex-start;gap:9px;color:var(--ink2)}
+.facts li .i{margin-top:2px;color:var(--primary)}
+.facts li b{color:var(--ink);font-weight:600}
+.thumbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.thumb{position:relative;border-radius:10px;overflow:hidden;aspect-ratio:4/3;background:var(--sunk2) center/cover}
+.thumb::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,rgb(9 28 31/.78))}
+.thumb span{position:absolute;z-index:1;left:9px;right:9px;bottom:7px;color:#fff;font-size:12.5px;font-weight:600;line-height:1.3}
+.thumb span em{display:block;font-style:normal;font-size:11px;font-weight:500;opacity:.8}
+.stoplist{display:grid;gap:10px}
+.stoplist li{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;align-items:center}
+.stoplist .ph{aspect-ratio:4/3;border-radius:9px;background:var(--sunk2) center/cover}
+.stoplist b{display:block;font-size:13.5px}
+.stoplist small{display:block;color:var(--ink2);font-size:12px}
+.gate-note{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:var(--r);background:var(--sunk);border:1px dashed var(--line2);font-size:12.5px;color:var(--ink2)}
+.gate-note .i{color:var(--primary);margin-top:2px}
+.hint{font-size:12px;color:var(--ink2)}
+.sec{font-size:12px;font-weight:600;color:var(--ink2)}
+
+/* ===== A: Sân khấu chờ ===== */
+.A .player .poster{flex:1;min-height:0}
+.A .ctl.off{color:var(--stage-2)}
+.A .ctl.off button{opacity:.5}
+.A .nowcard{grid-template-columns:minmax(0,1fr) 360px}
+.A .nowcard .prog .t b{color:var(--ink)}
+.A .nowcard .stops3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;font-size:12px;color:var(--ink2)}
+.A .nowcard .stops3 span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.A .pane .body.top{justify-content:flex-start}
+.A .pane .body.end{justify-content:flex-end}
+.A.ph .poster{aspect-ratio:16/9}
+.A.ph .poster .cd b{font-size:44px}
+.A.ph .poster .in{gap:6px;padding:12px}
+.A.ph .poster .note{font-size:12px;max-width:300px}
+.A.ph .content .body{justify-content:flex-start}
+.A.ph .phone-strip .t .pc{color:var(--warn)}
+
+/* ===== B: Ba cột ===== */
+.B .route .stoplist{padding:16px 18px}
+.B .center{gap:16px}
+.B .countcard{display:grid;justify-items:center;gap:14px;padding:30px 24px 26px;text-align:center}
+.B .countcard .cd small{color:var(--ink2)}
+.B .countcard .cd b{color:var(--ink)}
+.B .countcard h2{font-size:22px}
+.B .countcard p{color:var(--ink2);font-size:13.5px;max-width:520px}
+.B .countcard .meta{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.B .prep{padding:16px 20px;display:grid;gap:12px}
+.B .prep h3{font-size:15px;font-weight:600}
+.B .chat .body{justify-content:flex-start}
+.B .chat .intro{font-size:12px;color:var(--ink2)}
+.B.ph .countcard{padding:20px 16px 18px;gap:10px}
+.B.ph .countcard .cd b{font-size:52px}
+.B.ph .countcard h2{font-size:18px}
+.B.ph .countcard p{font-size:13px}
+.B.ph .sect{padding:14px;display:grid;gap:10px}
+.B.ph .sect h3{font-size:14px;font-weight:600}
+.B.ph .hscroll{display:flex;gap:10px;overflow:hidden}
+.B.ph .hscroll .thumb{flex:0 0 136px}
+
+/* ===== C: Một luồng ===== */
+.C .band{display:flex;align-items:center;gap:22px;padding:18px 22px;border-radius:var(--r-card);background:var(--stage) url('../public/images/tours/campus-morning.webp') center/cover;position:relative;overflow:hidden;color:var(--stage-ink)}
+.C .band::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgb(9 28 31/.9) 40%,rgb(9 28 31/.55))}
+.C .band > *{position:relative;z-index:1}
+.C .band .cd{justify-items:start}
+.C .band .cd small{color:var(--stage-2)}
+.C .band .cd b{font-size:54px;color:#fff}
+.C .band .txt{flex:1;min-width:0;display:grid;gap:4px}
+.C .band .txt h2{font-size:20px;color:#fff}
+.C .band .txt p{font-size:13px;color:var(--stage-2)}
+.C .ev.sys .box{background:var(--sunk);border-style:dashed}
+.C .ev .box .speaker{margin-top:8px;padding:8px 10px}
+.C .aside .thumbs{grid-template-columns:1fr;gap:8px}
+.C .aside .thumb{aspect-ratio:auto;height:62px}
+.C.ph .band{border-radius:0;padding:12px 14px;gap:14px}
+.C.ph .band .cd b{font-size:36px}
+.C.ph .band .txt h2{font-size:15px}
+.C.ph .band .txt p{font-size:12px}
+/* Sửa sau khi xem ảnh chụp */
+.ph .speaker{flex-wrap:wrap}
+.ph .speaker .btn{width:100%;justify-content:center}
+.thumb::after{background:linear-gradient(180deg,transparent 25%,rgb(9 28 31/.88))}
+.B .chat .seg span .priv{display:none}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="captions" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></symbol>
+  <symbol id="msg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="headset" viewBox="0 0 24 24"><path d="M3 11h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5Zm0 0a9 9 0 1 1 18 0m0 0v5a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3Z"/><path d="M21 16v2a4 4 0 0 1-4 4h-5"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M10 12h11M10 18h11M10 6h11M4 10h2M4 6h1v4M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></symbol>
+  <symbol id="compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z"/></symbol>
+  <symbol id="vote" viewBox="0 0 24 24"><path d="m9 12 2 2 4-4"/><path d="M5 7c0-1.1.9-2 2-2h10a2 2 0 0 1 2 2v12H5V7Z"/><path d="M22 19H2"/></symbol>
+  <symbol id="vol" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></symbol>
+  <symbol id="replay" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="max" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></symbol>
+  <symbol id="flag" viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="out" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+  <symbol id="bot" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4M8 16h.01M16 16h.01"/></symbol>
+  <symbol id="route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+</svg>
+
+<div class="picker">
+  <div class="row"><b>Mẫu phòng chờ</b>
+    <button data-o="a">A · Sân khấu chờ</button><button data-o="b">B · Ba cột</button><button data-o="c">C · Một luồng</button>
+  </div>
+  <div class="row"><b>Khung</b>
+    <button data-v="both">Cả hai</button><button data-v="desk">Desktop 1366</button><button data-v="phone">Điện thoại 375</button>
+  </div>
+</div>
+<div class="about" id="about"></div>
+<div class="stage" id="stage"></div>
+
+<script>
+const ic = (id, cls = '') => `<svg class="i ${cls}"><use href="#${id}"/></svg>`
+// Dữ liệu mẫu: chỉ những gì phòng chờ thật đang có (fixture e2e student: Tour READY, bắt đầu sau 10 phút).
+const T = {
+  tour: 'Tham quan Thư viện và Khu thực hành',
+  start: '09:10, 13/11/2026',
+  expires: '13:00, 13/11/2026',
+  count: '09:59',
+  aiOpens: '08:55',
+  stops: [
+    { n: 1, name: 'Sảnh chính', img: '../public/images/tours/gate.webp' },
+    { n: 2, name: 'Thư viện', img: '../public/images/tours/library.webp' },
+    { n: 3, name: 'Khu thực hành', img: '../public/images/tours/lab.webp' },
+  ],
+}
+const pad = n => String(n).padStart(2, '0')
+const autoNote = 'Khi nhân viên vận hành bắt đầu, trang này tự chuyển sang buổi tham quan trực tiếp.'
+const keepOpen = 'Hãy giữ mở trang này. Bạn không cần tải lại.'
+const header = (phone) => `<header class="hdr">
+  <span class="logo">${ic('bot')}</span>
+  <span class="brand"><b>CampusTour</b><small>${T.tour}</small></span>
+  <span class="sp"></span>
+  <button class="icbtn" aria-label="Nền tối">${ic('moon')}</button>
+  ${phone ? `<button class="icbtn" aria-label="Rời buổi xem">${ic('out')}</button>` : `<span class="who">Phiên lời mời cá nhân</span><button class="btn">${ic('out')}Rời buổi xem</button>`}
+</header>`
+const countdown = (label = 'Bắt đầu sau') => `<div class="cd" role="timer"><small>${label}</small><b>${T.count}</b></div>`
+const pill = (dark) => `<span class="pill ${dark ? 'dark' : ''}">${ic('clock','i-sm')}Đang chờ bắt đầu</span>`
+const poster = (phone) => `<div class="poster"><div class="in">
+  ${phone ? '' : pill(true)}${countdown()}
+  <p class="note">${phone ? 'Hình trực tiếp hiện ở đây khi bắt đầu.' : autoNote + ' Hình trực tiếp sẽ hiện ngay tại khung này.'}</p>
+</div></div>`
+const speaker = (short) => `<div class="speaker"><span class="ico">${ic('vol')}</span><span class="t"><b>Kiểm tra Loa / Âm thanh</b><small>${short ? 'Bấm để nghe một đoạn ngắn' : 'Bấm để nghe một đoạn ngắn, chỉnh âm lượng vừa nghe'}</small></span><button class="btn"><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Nghe thử âm thanh</button></div>`
+const facts = () => `<ul class="facts">
+  <li>${ic('clock','i-sm')}<span>Giờ dự kiến <b>${T.start}</b></span></li>
+  <li>${ic('lock','i-sm')}<span>Mã còn hạn tới <b>${T.expires}</b></span></li>
+  <li>${ic('arrow','i-sm')}<span>${autoNote}</span></li>
+</ul>`
+const thumbs = () => `<div class="thumbs">${T.stops.map(s => `<div class="thumb" style="background-image:url('${s.img}')"><span><em>Điểm ${pad(s.n)}</em>${s.name}</span></div>`).join('')}</div>`
+const stoplist = () => `<ol class="stoplist">${T.stops.map(s => `<li><span class="ph" style="background-image:url('${s.img}')"></span><span><b>${pad(s.n)} · ${s.name}</b><small>Điểm dừng ${s.n} / 3</small></span></li>`).join('')}</ol>`
+const staffMsg = `<div class="bubble staff"><small>Hướng dẫn viên</small>Chào cả đoàn, 10 phút nữa robot xuất phát từ sảnh chính nhé.</div>`
+const quick = `<div class="quick">Trả lời nhanh: <span>Dạ, em nghe rõ ạ</span><span>Em muốn hỏi thêm về điểm này</span></div>`
+const compose = (ph = 'Trả lời hướng dẫn viên…', mic = false) => `<div class="compose"><span class="field">${ph}</span>${mic ? `<span class="send" style="background:var(--sunk2);color:var(--ink2)">${ic('mic')}</span>` : ''}<span class="send">${ic('send')}</span></div>`
+const talkIntro = 'Hướng dẫn viên có thể chào đoàn trước giờ bắt đầu. Tin bạn trả lời chỉ hướng dẫn viên đọc được.'
+const aiQ = `<div class="bubble me">Robot sẽ đi qua những điểm nào?</div>`
+const aiA = `<div class="bubble ai"><small>${ic('bot','i-sm')}Trợ lý AI</small>Buổi tham quan đi qua Sảnh chính, Thư viện và Khu thực hành. Robot xuất phát từ Sảnh chính.</div>`
+const aiGate = `<div class="gate-note">${ic('lock','i-sm')}<span>Trợ lý AI mở lúc ${T.aiOpens}, 15 phút trước giờ bắt đầu. Khi đó bạn có thể hỏi về trường và chuyến tham quan.</span></div>`
+
+/* ---------- A: Sân khấu chờ ---------- */
+function aDesk() {
+  const tabs = [['check','Chuẩn bị'],['headset','Hướng dẫn viên',true],['msg','Hỏi AI'],['list','Lộ trình']]
+  return `<div class="app A">${header()}
+  <div class="main">
+    <div class="left">
+      <div class="player">${poster()}
+        <div class="ctl off"><button aria-label="Âm thanh">${ic('vol')}</button><button aria-label="Phụ đề">${ic('captions')}</button><span class="sp"></span><span style="font-size:12.5px">${keepOpen}</span><span class="sp"></span><button aria-label="Toàn màn hình">${ic('max')}</button></div>
+      </div>
+      <div class="card nowcard">
+        <div>
+          <span class="tag pri">${ic('clock','i-sm')}Phòng chờ</span>
+          <h2>Bạn đã vào phòng chờ</h2>
+          <p>Phiên lời mời cá nhân · Giờ dự kiến ${T.start} · Mã còn hạn tới ${T.expires}</p>
+        </div>
+        <div class="prog">
+          <div class="t"><span>Xem trước <b class="num">03</b> điểm dừng</span><span>Chưa xuất phát</span></div>
+          <div class="segs" aria-hidden="true"><i></i><i></i><i></i><span class="fin">${ic('flag','i-sm')}</span></div>
+          <div class="stops3">${T.stops.map(s => `<span>${s.n}. ${s.name}</span>`).join('')}</div>
+        </div>
+      </div>
+    </div>
+    <aside class="card side">
+      <nav class="rail" aria-label="Nội dung">${tabs.map(([i, l, dot]) => `<button ${l === 'Hướng dẫn viên' ? 'aria-selected="true"' : ''}>${ic(i,'i-lg')}${l}</button>`).join('')}</nav>
+      <div class="pane">
+        <div class="ph"><h3>${ic('headset')}Trò chuyện với hướng dẫn viên</h3><p>${talkIntro}</p></div>
+        <div class="body end"><div class="msgs">${staffMsg}</div></div>
+        <div class="foot">${quick}${compose()}</div>
+      </div>
+    </aside>
+  </div></div>`
+}
+function aPhone() {
+  return `<div class="app A ph">${header(true)}
+    <div>${poster(true)}</div>
+    <div class="phone-strip"><div class="w"><div class="t"><b>Bạn đã vào phòng chờ</b><span class="pc">Giờ dự kiến 09:10</span></div><div class="segs" aria-hidden="true"><i></i><i></i><i></i><span class="fin">${ic('flag','i-sm')}</span></div></div></div>
+    <div class="content">
+      <div class="body">
+        ${speaker(true)}
+        ${facts()}
+        <p class="hint">${keepOpen}</p>
+      </div>
+    </div>
+    <nav class="tabbar">
+      <button aria-selected="true">${ic('check','i-lg')}Chuẩn bị</button>
+      <button>${ic('headset','i-lg')}Hướng dẫn viên<span class="dot" style="font-size:9px;font-weight:700">1</span></button>
+      <button>${ic('msg','i-lg')}Hỏi AI</button>
+      <button>${ic('list','i-lg')}Lộ trình</button>
+    </nav>
+  </div>`
+}
+
+/* ---------- B: Ba cột ---------- */
+function bDesk() {
+  return `<div class="app B">${header()}
+  <div class="main">
+    <section class="card col route">
+      <div class="top"><div class="r"><h3>Xem trước 03 điểm dừng</h3></div><p class="hint">Các điểm trong lộ trình của buổi tham quan.</p></div>
+      ${stoplist()}
+    </section>
+    <section class="col center">
+      <div class="card countcard">
+        ${pill()}${countdown()}
+        <h2>Bạn đã vào phòng chờ</h2>
+        <p>${autoNote}</p>
+        <div class="meta"><span class="tag">${ic('clock','i-sm')}Giờ dự kiến ${T.start}</span><span class="tag">${ic('lock','i-sm')}Mã còn hạn tới ${T.expires}</span></div>
+      </div>
+      <div class="card prep"><h3>Chuẩn bị trước giờ bắt đầu</h3>${speaker()}<p class="hint">${keepOpen}</p></div>
+    </section>
+    <section class="card col chat">
+      <div class="top"><span class="seg"><span class="on">${ic('headset','i-sm')}Hướng dẫn viên</span><span>${ic('msg','i-sm')}Trợ lý AI</span></span><p class="intro">${talkIntro}</p></div>
+      <div class="body"><div class="msgs">${staffMsg}</div></div>
+      <div class="foot">${quick}${compose()}</div>
+    </section>
+  </div></div>`
+}
+function bPhone() {
+  return `<div class="app B ph">${header(true)}
+    <div class="scroll">
+      <div class="card countcard">${pill()}${countdown()}<h2>Bạn đã vào phòng chờ</h2><p>${autoNote}</p><div class="meta"><span class="tag">Giờ dự kiến 09:10</span><span class="tag">Mã còn hạn tới 13:00</span></div></div>
+      <div class="card sect"><h3>Chuẩn bị</h3>${speaker(true)}</div>
+      <div class="card sect"><h3>Xem trước 03 điểm dừng</h3><div class="hscroll">${T.stops.map(s => `<div class="thumb" style="background-image:url('${s.img}')"><span><em>Điểm ${pad(s.n)}</em>${s.name}</span></div>`).join('')}</div></div>
+      <div class="card chat"><div class="top"><span class="seg" style="display:flex"><span class="on" style="flex:1;text-align:center">Hướng dẫn viên</span><span style="flex:1;text-align:center">Trợ lý AI</span></span></div><div class="body"><div class="msgs">${staffMsg}</div></div></div>
+    </div>
+  </div>`
+}
+
+/* ---------- C: Một luồng ---------- */
+const evJoin = `<div class="ev sys"><span class="ic">${ic('check')}</span><div class="box"><small>Phòng chờ</small><b>Bạn đã vào phòng chờ</b><p>${autoNote} Mã còn hạn tới ${T.expires}.</p></div></div>`
+const evSpeaker = (short) => `<div class="ev"><span class="ic">${ic('vol')}</span><div class="box"><small>Chuẩn bị</small><b>Kiểm tra loa trước khi bắt đầu</b>${speaker(short)}</div></div>`
+const evStaff = `<div class="ev"><span class="ic">${ic('headset')}</span>${staffMsg.replace('bubble staff','bubble staff" style="max-width:100%')}</div>`
+const evAi = `<div class="ev sys"><span class="ic">${ic('msg')}</span><div class="box"><small>08:55</small><b>Trợ lý AI đã mở</b><p>Bạn có thể hỏi riêng về trường và chuyến tham quan.</p></div></div>`
+function cDesk() {
+  return `<div class="app C">${header()}
+  <div class="main">
+    <div class="feedcol">
+      <div class="band">${countdown()}<div class="txt"><h2>Bạn đã vào phòng chờ</h2><p>Giờ dự kiến ${T.start} · ${keepOpen}</p></div>${pill(true)}</div>
+      <div class="feedhead"><h3>Phòng chờ</h3><span class="eyebrow">Thông báo và tin của hướng dẫn viên theo thứ tự</span></div>
+      <div class="feed" style="justify-content:flex-end">${evJoin}${evSpeaker()}${evAi}${evStaff}</div>
+      <div class="composer">${quick}${compose()}</div>
+    </div>
+    <aside class="aside">
+      <div class="card mini"><div class="r"><h3>Xem trước 03 điểm dừng</h3></div>${thumbs()}</div>
+      <div class="card aiwrap">
+        <div class="top"><h3>${ic('msg')}Hỏi Trợ lý AI <span class="priv">Riêng tư 1-1</span></h3><p>Chỉ bạn thấy câu hỏi và câu trả lời.</p></div>
+        <div class="body"><div class="msgs">${aiQ}${aiA}</div></div>
+        <div class="foot">${compose('Đặt câu hỏi cho Trợ lý AI…', true)}</div>
+      </div>
+    </aside>
+  </div></div>`
+}
+function cPhone(sheet) {
+  return `<div class="app C ph">${header(true)}
+    <div class="band">${countdown()}<div class="txt"><h2>Bạn đã vào phòng chờ</h2><p>Giờ dự kiến 09:10</p></div></div>
+    <div class="feed">${evJoin}${evSpeaker(true)}${evStaff}</div>
+    <div class="composer">${compose()}</div>
+    ${sheet ? `<div class="scrim"></div><div class="sheet"><span class="grab"></span>
+      <div style="display:flex;align-items:center;gap:8px;padding:6px 16px 10px;border-bottom:1px solid var(--line)"><b style="font-size:15px">Hỏi Trợ lý AI</b><span class="priv">Riêng tư 1-1</span><span style="flex:1"></span>${ic('x')}</div>
+      <div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;padding:12px 16px"><div class="msgs">${aiQ}${aiA}</div></div>
+      <div style="padding:10px 16px 14px;border-top:1px solid var(--line)">${compose('Đặt câu hỏi cho Trợ lý AI…', true)}</div></div>`
+      : `<button class="fab">${ic('msg')}Hỏi AI</button>`}
+  </div>`
+}
+
+const OPTS = {
+  a: { title: 'A · Sân khấu chờ: đi cùng mẫu A của trang người xem (đã chọn)', desk: aDesk, phone: [aPhone],
+    idea: 'Phòng chờ dùng đúng khung của trang người xem A. Chỗ video là màn chờ: ảnh campus mờ với đồng hồ đếm ngược lớn. Thẻ dưới màn chờ giữ đúng vị trí thẻ "đang xem": lời chào, giờ dự kiến, hạn mã và thanh 3 điểm dừng chưa xuất phát. Thanh bên có cột tab: Chuẩn bị (thử loa), Hướng dẫn viên, Hỏi AI (khóa tới 15 phút trước giờ bắt đầu), Lộ trình (ảnh 3 điểm dừng). Khi buổi bắt đầu, màn chờ thành video, thẻ dưới thành điểm đang xem, tab Chuẩn bị nhường chỗ cho Thuyết minh: người xem không bị đổi bố cục.',
+    pros: ['Liền mạch nhất với trang người xem đã làm (PR 518): cùng khung, cùng tab, chỉ đổi nội dung', 'Không còn trang dài 1650px: mọi thứ nằm trong một màn hình', 'Điện thoại: thanh tab dưới đáy, không còn tràn ngang như bây giờ', 'Tái dùng gần hết CSS và test của trang người xem'],
+    cons: ['Mỗi lúc chỉ thấy một tab: đang chat thì không thấy nút thử loa', 'Tab Chuẩn bị khá ít nội dung (một nút thử loa và vài dòng thông tin)', 'Phải chọn tab mặc định: Hướng dẫn viên hay Chuẩn bị'] },
+  b: { title: 'B · Ba cột: điểm dừng bên trái, đếm ngược giữa, trò chuyện bên phải', desk: bDesk, phone: [bPhone],
+    idea: 'Trên desktop thấy hết cùng lúc: cột trái là ảnh và tên 3 điểm dừng, cột giữa là thẻ đếm ngược lớn với lời chào và thẻ Chuẩn bị (thử loa), cột phải là trò chuyện chuyển giữa Hướng dẫn viên và Trợ lý AI riêng tư. Trên điện thoại là một trang cuộn, các khối xếp theo thứ tự đọc.',
+    pros: ['Không có tab nào: nhìn một lần là đủ', 'Đồng hồ đếm ngược nổi bật nhất, đọc rõ trên màn chiếu', 'Gần với bố cục hiện tại nên dễ sửa'],
+    cons: ['Lệch với trang người xem A: tới giờ bắt đầu cả trang đổi bố cục', 'Điện thoại vẫn phải cuộn dài, khung chat nằm cuối', 'Cột giữa còn khoảng trống khi không có thông báo'] },
+  c: { title: 'C · Một luồng: thông báo, thử loa và tin hướng dẫn viên theo thời gian', desk: cDesk, phone: [cPhone, () => cPhone(true)],
+    idea: 'Trên cùng là một dải đếm ngược. Dưới là một luồng như cuộc trò chuyện: "Bạn đã vào phòng chờ", nhắc thử loa (nút ngay trong thẻ), "Trợ lý AI đã mở", lời chào của hướng dẫn viên; ô trả lời ở cuối. Thanh bên có ảnh 3 điểm dừng và Trợ lý AI riêng tư. Trên điện thoại, AI mở bằng nút nổi thành tấm trượt (khung thứ hai).',
+    pros: ['Đọc từ trên xuống là hiểu phải làm gì', 'Ô trả lời hướng dẫn viên luôn ở đáy, rất gần thói quen nhắn tin', 'AI riêng tách hẳn kênh chung của đoàn'],
+    cons: ['Thông báo hệ thống (vào phòng, AI mở) là thứ mới phải tự tạo phía web', 'Lệch với trang người xem A', 'Tin hướng dẫn viên nhiều thì nút thử loa bị đẩy lên trên', 'Nút nổi Hỏi AI che một phần nội dung'] },
+}
+
+const params = new URLSearchParams(location.search)
+let o = params.get('o') || 'a', v = params.get('v') || 'both'
+function render() {
+  const opt = OPTS[o]
+  document.querySelectorAll('[data-o]').forEach(b => b.setAttribute('aria-pressed', b.dataset.o === o))
+  document.querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v))
+  document.getElementById('about').innerHTML = `<h2>${opt.title}</h2><p>${opt.idea}</p>
+    <div class="cols"><div><b>Ưu điểm</b><ul>${opt.pros.map(x => `<li>${x}</li>`).join('')}</ul></div>
+    <div><b>Nhược điểm</b><ul>${opt.cons.map(x => `<li>${x}</li>`).join('')}</ul></div>
+    <div><b>Giữ nguyên trong mọi mẫu</b><ul><li>Dữ liệu và API phòng chờ hiện có, không thêm số liệu</li><li>Trợ lý AI mở 15 phút trước giờ bắt đầu, riêng tư 1-1, không có ở điểm xem chung</li><li>Không kiểm tra micro trên trang lời mời</li><li>Cảnh báo "đang cập nhật danh sách" hiện trên cùng khi có</li><li>Bảng màu, phông chữ hiện tại</li></ul></div></div>`
+  const parts = []
+  if (v !== 'phone') parts.push(`<p class="cap">Desktop 1366 × 900</p><div class="frame desk" id="f-desk">${opt.desk()}</div>`)
+  if (v !== 'desk') opt.phone.forEach((p, i) => parts.push(`${i === 0 ? '<p class="cap">Điện thoại 375 × 812</p>' : ''}<div class="frame phone" id="f-phone-${i}">${p()}</div>`))
+  document.getElementById('stage').innerHTML = parts.join('')
+  history.replaceState(null, '', `?o=${o}&v=${v}`)
+}
+document.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { o = b.dataset.o; render() })
+document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { v = b.dataset.v; render() })
+render()
+</script>
+</body>
+</html>

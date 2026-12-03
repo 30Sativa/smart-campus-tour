@@ -355,9 +355,18 @@ backend binding; never use them as fallback after a failed HTTP request.
   - Neutral shared UI lives in `components/ui/`: `ConsolePrimitives.tsx`
     (`panelClass`, `PageHeader`, `PanelHead`, `SectionHeading`, `StatStrip`/
     `StatTile`, `SearchField`, `Pagination`, `SummaryTile`, `CellIcon`,
-    `LoadingPanel`, `PageSkeleton`, `Field`, `FilterChips`), `ui-classes.ts`,
+    `LoadingPanel`, `PageSkeleton`, `Field`, `FilterChips`, `LoadErrorPanel`
+    (a load that failed: what, how to fix, "Thử lại"), `RefreshButton` (the one
+    "Làm mới" style; a narrower label such as "Cập nhật trạng thái" is fine),
+    `AutoRefreshToggle`, `Segmented` (two to four views of one content, not a
+    filter) and `ActionBar` (the sticky save row of a long form)),
+    `Notice.tsx` (one line inside a panel or dialog on the `status-tone`
+    scale; warn/danger announce as `alert`, pass `role="none"` for a rule that
+    should not be announced), `ui-classes.ts`,
     `use-pagination.ts`, `ConsoleSidebar.tsx`, `use-mobile-nav.ts`, and
-    `ConfirmationDialog.tsx`. Also `date-time.ts` (every printed date/time, in
+    `ConfirmationDialog.tsx` (its dismiss button reads "Quay lại"). A dialog's
+    dismiss button never says "Hủy": "Hủy Tour" and "Hủy đăng ký" are real
+    actions, so it reads "Quay lại" or "Đóng". Also `date-time.ts` (every printed date/time, in
     Asia/Ho_Chi_Minh), `DateInput.tsx` (dd/mm/yyyy field that also opens the month calendar in `DateCalendar.tsx`, native `yyyy-mm-dd`
     value), `EmptyState.tsx` (`empty`/`noMatch`), `use-page-title.ts` (tab
     title, and `useCurrentPageTitle()` for a shell's header line; `PageHeader`

@@ -75,7 +75,7 @@ function SortHeading({ field, label, sort, onSort, className = '' }: { field: So
   const direction = sort?.field !== field ? 'none' : sort.descending ? 'descending' : 'ascending'
   return (
     <th scope="col" aria-sort={direction} className={`${thClass} ${className}`}>
-      <button type="button" aria-label={`Sắp xếp theo ${label}`} onClick={() => onSort(field)} className="inline-flex items-center gap-1.5 rounded-md text-left hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]">
+      <button type="button" aria-label={`Sắp xếp theo ${label}`} onClick={() => onSort(field)} className="inline-flex items-center gap-1.5 rounded-md text-left hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]">
         {label}<span className="text-[#94a3b8]" aria-hidden="true">{direction === 'ascending' ? '↑' : direction === 'descending' ? '↓' : '↕'}</span>
       </button>
     </th>
@@ -106,7 +106,7 @@ function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onClose, on
   return (<>
     <Modal open size="lg" title={mapVersionLabel(map)} description={isLatest ? `${map.areaKey} · phiên bản mới nhất` : `${map.areaKey} · phiên bản cũ, mới nhất là phiên bản ${area.latest.map.versionNumber}`} onClose={onClose}
       footer={<div className="flex flex-wrap justify-end gap-2">
-        <button type="button" className={`${buttonClass('secondary')} sm:mr-auto !text-[#b23e31]`} onClick={() => { onClose(); onRetire(item) }}>Ngừng sử dụng phiên bản này</button>
+        <button type="button" className={`${buttonClass('danger')} sm:mr-auto`} onClick={() => { onClose(); onRetire(item) }}>Ngừng sử dụng phiên bản này</button>
         <button type="button" className={buttonClass('secondary')} onClick={() => { onClose(); onUpload({ areaKey: map.areaKey, displayName: map.areaName }) }}>Tải phiên bản mới</button>
         <button type="button" className={buttonClass('primary')} onClick={() => setDeploying(true)}>{mapText.assignToRobot}</button>
       </div>}>
@@ -116,7 +116,7 @@ function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onClose, on
         <DetailFact label="Kiểm tra triển khai gần nhất">{evidence ? formatDateTime(evidence.checkedAt) : 'Chưa có'}</DetailFact>
         <DetailFact label="Robot đang chạy">
           {runningRobot
-            ? <span className="flex flex-wrap items-center gap-2"><Link to={robotSetupPath(runningRobot.id)} className="font-semibold text-[#1d4ed8] underline">{runningRobot.displayName ? `${runningRobot.displayName} · ` : ''}{runningRobot.robotCode}</Link><ReadinessBadge readiness={runningRobot.readiness} /></span>
+            ? <span className="flex flex-wrap items-center gap-2"><Link to={robotSetupPath(runningRobot.id)} className="font-semibold text-[#285c7d] underline">{runningRobot.displayName ? `${runningRobot.displayName} · ` : ''}{runningRobot.robotCode}</Link><ReadinessBadge readiness={runningRobot.readiness} /></span>
             : area.running ? `Chưa có. ${robotLabel(area.running.robot)} đang chạy phiên bản ${area.running.versionNumber}.` : 'Chưa có robot'}
           {runningRobot && runningRobot.readiness.state !== 'READY' && runningRobot.readiness.reason && <span className="mt-1 block text-xs text-amber-800">{runningRobot.readiness.reason}</span>}
           <span className="mt-1 block text-xs text-[#64748b]">{runningRobot
@@ -144,7 +144,7 @@ function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onClose, on
                 <ToneBadge tone={versionState.tone}>{versionState.label}</ToneBadge>
                 {version.runningRobot && <span className="text-xs text-[#334155]">{robotLabel(version.runningRobot)}</span>}
                 <span className="ml-auto">{current
-                  ? <span className="text-xs font-semibold text-[#2563eb]">Đang xem</span>
+                  ? <span className="text-xs font-semibold text-[#2d719e]">Đang xem</span>
                   : <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => onSelect(version.map.id)}>Xem phiên bản {version.map.versionNumber}</button>}</span>
               </li>
             )

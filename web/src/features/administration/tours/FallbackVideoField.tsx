@@ -149,7 +149,7 @@ function FallbackVideoMarks({ stops, draft, onChange, preview, disabled }: {
             return <li key={stop.id} ref={row => { if (row) rows.current.set(stop.id, row); else rows.current.delete(stop.id) }}
               className={`px-2 py-1 transition-colors duration-150 motion-reduce:transition-none ${active ? 'bg-[#eff6ff]' : ''}`}>
               <div className="flex items-center gap-2">
-                <span className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold ${active ? 'bg-[#2563eb] text-white' : 'bg-[#eff6ff] text-[#2563eb]'}`} aria-hidden>{stop.order}</span>
+                <span className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold ${active ? 'bg-[#2d719e] text-white' : 'bg-[#edf5fb] text-[#2d719e]'}`} aria-hidden>{stop.order}</span>
                 <label htmlFor={inputId} className="min-w-0 flex-1 cursor-pointer truncate text-[13px] text-[#334155]" title={stop.name}>
                   <span className="sr-only">{stop.order}. </span>{stop.name}</label>
                 <div className="w-24 shrink-0">
@@ -221,14 +221,14 @@ function MarkPlayer({ src, duration, placed, onDuration, target, disabled, onCap
       {/* Marks ride above the bar, inset by half the thumb, so dragging the bar never lands on a mark button. */}
       <div className="relative mx-2 h-6" role="group" aria-label="Các mốc đã đặt">
         {placed.map(({ stop, seconds }) => <button key={stop.id} type="button"
-          className="absolute top-1/2 grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-[#2563eb] text-[11px] font-semibold text-white ring-2 ring-white transition-transform duration-150 hover:scale-110 motion-reduce:transition-none"
+          className="absolute top-1/2 grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-[#2d719e] text-[11px] font-semibold text-white ring-2 ring-white transition-transform duration-150 hover:scale-110 motion-reduce:transition-none"
           style={{ left: `${Math.min(100, (seconds / length) * 100)}%` }}
           title={`${stop.name} · ${formatMark(seconds)}`} aria-label={`Tua tới ${stop.name}`}
           onClick={() => seek(seconds)}>{stop.order}</button>)}
       </div>
       <input type="range" min={0} max={length} step={0.1} value={Math.min(time, length)}
         aria-label="Thanh tua video" aria-valuetext={`${formatMark(time)} trên ${formatMark(length)}`}
-        className="block h-6 w-full cursor-pointer accent-[#2563eb]" onChange={event => seek(Number(event.target.value))} />
+        className="block h-6 w-full cursor-pointer accent-[#2d719e]" onChange={event => seek(Number(event.target.value))} />
       <p className="flex justify-between text-xs text-[#64748b] tabular-nums">
         <span>Đang xem <strong className="text-sm font-semibold text-[#0f172a]" aria-label="Thời điểm hiện tại">{formatMark(time)}</strong></span>
         <span>Độ dài video: {formatMark(length)}</span>

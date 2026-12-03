@@ -3,9 +3,11 @@ import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { gsap } from 'gsap'
 import { AlertTriangle, ArrowRight, Bot, CheckCircle2, Info, Plus, Route as RouteIcon, type LucideIcon } from 'lucide-react'
-import { PageHeader, SearchField, StatStrip, StatTile, panelClass } from '../../../components/ui/ConsolePrimitives'
+import { LoadErrorPanel, PageHeader, SearchField, StatStrip, StatTile, panelClass } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass, inputClass } from '../../../components/ui/ui-classes'
-import { AdminErrorPanel, AdminPage, EmptyState, Notice, SkeletonRows } from '../../../features/administration/AdminUi'
+import { EmptyState } from '../../../components/ui/EmptyState'
+import { Notice } from '../../../components/ui/Notice'
+import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
 import { routeAvailabilityError, staffRouteStatus } from '../../../features/administration/routes/route-messages'
 import { CATALOG_SORTS, catalogGroup, catalogLabels, catalogReason, loadRouteCatalog, sortCatalog, type CatalogFilter, type CatalogGroup, type CatalogSort } from '../../../features/administration/routes/route-catalog'
 import { RouteMetroStops } from '../../../features/administration/routes/RouteMetroStops'
@@ -37,7 +39,7 @@ export default function StaffManageRouteCatalogPage() {
   const [outcome, setOutcome] = useState('')
   const grid = useRef<HTMLDivElement>(null)
   const client = useQueryClient()
-  const routes = useQuery({ queryKey: ['versioned-routes', 'catalog', active], queryFn: () => loadRouteCatalog(active) })
+  const routes = useQuery({ queryKey: ['versioned-routes', 'catalog', active], queryFn: () => loadRouteCatalog(active), refetchInterval: 30_000 })
   const maps = useMapVersions()
   const availability = useMutation({
     // Stopping a route happens on its detail page, with the scheduled Tours in view; here a stopped route only reopens.
@@ -77,7 +79,7 @@ export default function StaffManageRouteCatalogPage() {
     <PageHeader eyebrow="Nội dung tham quan" title="Danh mục tuyến" description="Xem lộ trình, các điểm tham quan và trạng thái kiểm chứng của từng tuyến."
       action={<Link to="/staff/manage/routes/new" className={buttonClass('primary')}><Plus size={15} aria-hidden="true" />Tạo tuyến</Link>} />
     <p className="mb-3 text-[13px] text-[#64748b]">Chỉ tuyến đã chạy thử đạt mới tạo được Tour.</p>
-    {outcome && <div className="mb-3"><Notice tone="success">{outcome}</Notice></div>}
+    {outcome && <div className="mb-3"><Notice tone="ok">{outcome}</Notice></div>}
     {availability.isError && <div className="mb-3"><Notice tone="danger">{routeAvailabilityError(availability.error)}</Notice></div>}
     {active && routes.isSuccess && rows.length > 0 && <div className="mb-3"><StatStrip label="Tổng hợp tuyến" columns="sm:grid-cols-4">
       <StatTile icon={RouteIcon} label="Tổng số tuyến" value={rows.length} hint="Đang sử dụng" onClick={() => setFilter('all')} pressed={filter === 'all'} />
@@ -109,13 +111,13 @@ export default function StaffManageRouteCatalogPage() {
         </div>}
         {routes.isSuccess && rows.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748b]">
           <p aria-live="polite"><b className="font-semibold text-[#173b59] tabular-nums">{shown.length}</b> tuyến{filter !== 'all' ? `, ${FILTER_LABEL[filter]}` : narrowed ? ' khớp bộ lọc' : ' trong danh mục'}</p>
-          {narrowed && <button type="button" onClick={reset} className="font-semibold text-[#2d719e] hover:underline">Xóa bộ lọc</button>}
+          {narrowed && <button type="button" onClick={reset} className={buttonClass('ghost', 'sm')}>Xóa bộ lọc</button>}
         </div>}
       </div>
 
-      {routes.isPending ? <SkeletonRows rows={4} /> : routes.error ? <AdminErrorPanel title="Không tải được danh mục tuyến." onRetry={() => void routes.refetch()} />
-        : !rows.length ? <EmptyState title={active ? 'Chưa có tuyến nào' : 'Không có tuyến ngừng sử dụng'} action={active ? <Link to="/staff/manage/routes/new" className={buttonClass('primary')}>Tạo tuyến</Link> : undefined} />
-          : !shown.length ? <EmptyState title="Không tìm thấy tuyến phù hợp" description="Thử đổi từ khóa hoặc bộ lọc để xem các tuyến khác." action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={reset}>Xem tất cả tuyến</button>} />
+      {routes.isPending ? <SkeletonRows rows={4} /> : routes.error ? <LoadErrorPanel title="Không tải được danh mục tuyến." onRetry={() => void routes.refetch()} />
+        : !rows.length ? <EmptyState variant="empty" title={active ? 'Chưa có tuyến nào' : 'Không có tuyến ngừng sử dụng'} action={active ? <Link to="/staff/manage/routes/new" className={buttonClass('primary')}>Tạo tuyến</Link> : undefined} />
+          : !shown.length ? <EmptyState variant="noMatch" title="Không tìm thấy tuyến phù hợp" description="Thử đổi từ khóa hoặc bộ lọc để xem các tuyến khác." action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={reset}>Xem tất cả tuyến</button>} />
             : <div ref={grid} className="grid gap-3 p-3 md:grid-cols-2 2xl:grid-cols-3">{shown.map(route => <RouteCard key={route.routeId} route={route} area={areaOf(route)}
               reopening={availability.isPending} onReopen={() => { setOutcome(''); availability.mutate({ route, requestId: crypto.randomUUID() }) }} />)}</div>}
 

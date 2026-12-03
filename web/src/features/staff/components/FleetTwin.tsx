@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ChevronDown, Crosshair, Footprints, Layers, LoaderCircle, Map as MapIcon, Maximize2, Minimize2, Navigation, Pause, Play, RotateCcw, Video, X } from 'lucide-react'
 import { EmptyState } from '../../../components/ui/EmptyState'
+import { Segmented } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../../components/ui/ui-classes'
 import type { TwinFocus, TwinPerfSample } from '../../digital-twin/TwinScene'
 import { twinFrameloop, useTwinVisibility } from '../../digital-twin/frameloop'
@@ -19,8 +20,6 @@ import { ageText, defaultRobot, fleetSummary, realRobotViews, realTwinRobots, ro
 const TwinScene = lazy(() => import('../../digital-twin/TwinScene'))
 const VIEWS = [{ key: 'scene', label: 'Bản đồ' }, { key: 'traffic', label: 'Giao thông' }, { key: 'heatmap', label: 'Mật độ di chuyển' }] as const
 type ViewKey = (typeof VIEWS)[number]['key']
-const segButton = (on: boolean) =>
-  `rounded-md px-2.5 py-1.5 text-xs font-bold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f8df7] disabled:cursor-not-allowed disabled:opacity-45 ${on ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.12)]' : 'text-[#64748b] enabled:hover:text-[#0f172a]'}`
 const iconButton = (label: string, on = false) => ({ 'aria-label': label, title: label, className: twinIconButton(on) })
 
 /**
@@ -100,13 +99,11 @@ export function FleetTwin({ requestedRobot, perf = false }: { requestedRobot: st
       <div className="flex flex-wrap items-center gap-2 border-b border-[#e3eaf3] bg-[#fbfdff] px-3 py-2">
         <p className="min-w-0 text-sm font-bold text-[#0f172a]" data-testid="fleet-summary">{fleetSummary(views)}</p>
         <span className="flex-1" />
-        <div role="group" aria-label="Kiểu xem" className="inline-flex gap-0.5 rounded-lg bg-[#eef2f7] p-0.5">
-          {VIEWS.map(item => {
-            const needsSim = item.key !== 'scene'
-            return <button key={item.key} type="button" className={segButton(view === item.key)} aria-pressed={view === item.key} disabled={needsSim && !simOn}
-              title={needsSim ? simOn ? `${item.label}: dữ liệu mô phỏng` : 'Chỉ có khi bật robot mô phỏng' : undefined} onClick={() => setView(item.key)}>{item.label}</button>
-          })}
-        </div>
+        <Segmented label="Kiểu xem" value={view} onChange={setView} options={VIEWS.map(item => {
+          const needsSim = item.key !== 'scene'
+          return { value: item.key, label: item.label, disabled: needsSim && !simOn,
+            title: needsSim ? simOn ? `${item.label}: dữ liệu mô phỏng` : 'Chỉ có khi bật robot mô phỏng' : undefined }
+        })} />
         <label className={`inline-flex h-9 items-center gap-2 rounded-lg border border-[#e2e8f0] bg-white px-2.5 text-xs font-bold text-[#334155] ${locked ? 'opacity-60' : 'cursor-pointer'}`}>
           <input type="checkbox" role="switch" className="size-4 accent-[#2563eb]" checked={simOn} disabled={locked} aria-describedby={locked ? 'twin-sim-locked' : undefined} onChange={event => setSimWanted(event.target.checked)} />
           Robot mô phỏng
@@ -168,7 +165,7 @@ export function FleetTwin({ requestedRobot, perf = false }: { requestedRobot: st
         </div>
 
         <aside aria-label="Danh sách robot" className="border-t border-[#dce9fb] bg-[#f8fbff] p-4 text-sm lg:overflow-y-auto lg:border-t-0 lg:border-l">
-          <h2 className="text-xs font-bold tracking-wide text-[#71819a] uppercase">Robot thật ({views.length})</h2>
+          <h2 className="text-[13px] font-semibold text-[#475569]">Robot thật ({views.length})</h2>
           {views.length === 0 ? <p className="mt-2 text-[#71819a]">Chưa có robot thật nào báo về.</p>
             : <ul className="mt-2 space-y-3">{views.map(item => (
               <li key={item.robot.id} aria-label={`Robot ${item.robot.id}`} className={`rounded-lg border bg-white p-3 ${selected?.robot.id === item.robot.id ? 'border-[#93c5fd]' : 'border-[#e3eaf3]'}`}>

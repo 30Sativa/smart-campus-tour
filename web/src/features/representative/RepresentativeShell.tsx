@@ -88,7 +88,8 @@ export default function RepresentativeShell() {
       </header>
 
       <main id="rep-main" tabIndex={-1} className="rep-app rep-main">
-        <div key={location.pathname} className="rep-page-enter">
+        {/* No key on the path: pages that key their own records reset themselves, and a tab change no longer remounts the whole page. */}
+        <div className="rep-page-enter">
           <Suspense fallback={<PageSkeleton />}><Outlet /></Suspense>
         </div>
       </main>

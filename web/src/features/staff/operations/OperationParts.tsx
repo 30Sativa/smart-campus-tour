@@ -91,7 +91,9 @@ export function ExecutionPanel({ detail, now }: { detail: TourDetails; now: numb
         {detail.endedAt && <Row label="Kết thúc lúc">{formatTime(detail.endedAt)}</Row>}
         {detail.endReason && <Row label="Lý do kết thúc">{detail.endReason}</Row>}
       </dl>
-      {dwell && <p className="text-xs text-[#64748b]">Hết thời gian dừng, Tour không tự đi tiếp: người vận hành bấm Đi tiếp.</p>}
+      {dwell && <p className="text-xs text-[#64748b]">{execution?.autoAdvance?.enabled
+        ? 'Hết thời gian dừng, robot tự đi tiếp nếu mọi điều kiện di chuyển đạt; nếu không, người vận hành bấm Đi tiếp.'
+        : 'Hết thời gian dừng, Tour không tự đi tiếp: người vận hành bấm Đi tiếp.'}</p>}
     </div>
   )
 }
@@ -205,7 +207,7 @@ const batteryTone = (percent: number | null | undefined): StatusTone =>
  * The robot's latest report as a compact card for the pre-start check: its own
  * header with how old the report is, the robot, any fault or on-site check it
  * reports, then six readings as tiles toned by what needs attention. Source,
- * exact age and position fold under "Xem chi tiết"; the headset's wake/sleep
+ * exact age and position fold under "Xem chi tiết robot"; the headset's wake/sleep
  * buttons stay in view because the camera needs the headset awake.
  */
 export function RobotStatusCard({ robotCode }: { robotCode: string | null | undefined }) {
@@ -260,7 +262,7 @@ export function RobotStatusCard({ robotCode }: { robotCode: string | null | unde
           <details className="group/robot">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] [&::-webkit-details-marker]:hidden">
               <span className="text-[#64748b]">Nguồn, vị trí và thời điểm báo</span>
-              <span className="inline-flex items-center gap-1 font-semibold text-[#2d719e]">Xem chi tiết<ChevronDown size={14} aria-hidden="true" className="transition-transform duration-150 group-open/robot:rotate-180 motion-reduce:transition-none" /></span>
+              <span className="inline-flex items-center gap-1 font-semibold text-[#2d719e]">Xem chi tiết robot<ChevronDown size={14} aria-hidden="true" className="transition-transform duration-150 group-open/robot:rotate-180 motion-reduce:transition-none" /></span>
             </summary>
             <dl className="mt-2 divide-y divide-[#f1f5f9] border-t border-[#f1f5f9]">
               <Row label="Mã robot"><span className="font-mono text-xs">{robot.id}</span></Row>
@@ -364,7 +366,7 @@ export function CameraRobotCard({ robotCode, cameraSource, offlineHint, noCamera
       {robot && <details className="group/robot px-1">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] [&::-webkit-details-marker]:hidden">
           <span className="text-[#64748b]">Nguồn, vị trí và thời điểm báo của robot</span>
-          <span className="inline-flex items-center gap-1 font-semibold text-[#2d719e]">Xem chi tiết<ChevronDown size={14} aria-hidden="true" className="transition-transform duration-150 group-open/robot:rotate-180 motion-reduce:transition-none" /></span>
+          <span className="inline-flex items-center gap-1 font-semibold text-[#2d719e]">Xem chi tiết robot<ChevronDown size={14} aria-hidden="true" className="transition-transform duration-150 group-open/robot:rotate-180 motion-reduce:transition-none" /></span>
         </summary>
         <dl className="mt-2 divide-y divide-[#f1f5f9] border-t border-[#f1f5f9]">
           <Row label="Robot">{robot.name} <span className="font-mono text-xs text-[#64748b]">{robot.id}</span></Row>

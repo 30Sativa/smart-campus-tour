@@ -259,6 +259,22 @@ describe('live console layout', () => {
     expect(sent.some(item => item.method === 'POST' && item.path === '/api/staff/manage/robots/amr_01/camera-lease')).toBe(true)
   })
 
+  it('fills only the suggested step, draws other steps as secondary and Reconcile as danger at the end, and says the command state outside the details', async () => {
+    tour = { ...tour, allowedActions: { ...tour.allowedActions, retryLeg: { allowed: true, reason: null, blockedBy: [] }, reconcile: { allowed: true, reason: null, blockedBy: [] } } as TourDetails['allowedActions'] }
+    renderAt('/staff/live/tour-1')
+    const band = await screen.findByRole('region', { name: 'Tình hình hiện tại' })
+    const buttons = within(band).getAllByRole('button')
+    const filled = buttons.filter(button => button.className.includes('bg-[#2d719e]'))
+    expect(filled.map(button => button.textContent)).toEqual([expect.stringMatching(/^Đi tới/)])
+    expect(within(band).getByRole('button', { name: /Cho robot đi lại/ }).className).not.toContain('bg-[#2d719e]')
+    const reconcile = within(band).getByRole('button', { name: /Đối soát lệnh/ })
+    expect(reconcile.className).toContain('bg-[#fff1ef]')
+    expect(buttons.at(-1)).toBe(reconcile)
+    const line = within(band).getByText('Lệnh robot của chặng:').parentElement
+    expect(line).toHaveTextContent('Lệnh robot của chặng: Đã tới nơi')
+    expect(line?.closest('details')).toBeNull()
+  })
+
   it('keeps the map in a tab of the side card, opening the Digital Twin on the Tour robot', async () => {
     renderAt('/staff/live/tour-1')
     await headPanel()

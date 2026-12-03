@@ -1,16 +1,18 @@
 import { useState } from 'react'
 import type { DragEvent } from 'react'
-import { FileUp, LoaderCircle } from 'lucide-react'
+import { FileUp } from 'lucide-react'
 import { Link } from 'react-router'
-import { PageHeader, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
+import { LoadingPanel, PageHeader, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { buttonClass, inputClass, labelClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
 import { RobotPicker } from '../../features/technical/RobotPicker'
-import { Note, TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
+import { TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
 import { mapCheckLabel, narrationStatus, poiImportActionLabel, poiImportText, verificationMethodLabel } from '../../features/technical/poi-labels'
 import { errorText } from '../../features/technical/technical-format'
 import { robotForMap } from '../../features/technical/robot-readiness'
 import { useImportPoiFiles, useMapLabel, useMapVersions, usePhysicalRobots, usePoiProposals, usePreviewPoiImport } from '../../features/technical/technical-hooks'
 import type { MapVersionItem, PoiImportResult, PoiProposal } from '../../features/technical/api/technical'
+import { Notice } from '../../components/ui/Notice'
 
 const mapCheckTone = (status: string) => status === 'PASSED' ? 'ok' : status === 'FAILED' ? 'danger' : 'warn'
 /**
@@ -113,7 +115,7 @@ export default function TechnicalPoiFileImportPage() {
         {preview.isError && <p role="alert" className="text-sm text-[#b23e18]">{errorText(preview.error)}</p>}
       </section>
 
-      {preview.isPending && <p className="mt-3 flex items-center justify-center gap-2 py-6 text-[13px] font-semibold text-[#64748b]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e]" aria-hidden="true" />Đang kiểm tra tệp…</p>}
+      {preview.isPending && <div className="mt-3"><LoadingPanel label="Đang kiểm tra tệp…" /></div>}
 
       {preview.data && (
         <section className={`${panelClass} mt-3`} aria-label="Xem trước nhập POI">
@@ -140,10 +142,10 @@ export default function TechnicalPoiFileImportPage() {
               <label className={labelClass} htmlFor="import-evidence">Ghi chú bằng chứng</label>
               <textarea id="import-evidence" rows={3} className={`${inputClass} mt-1`} required maxLength={1700} value={evidenceNote} onChange={event => { setEvidenceNote(event.target.value); importFiles.reset() }} />
             </div>
-            {preview.data.robotReadiness && !preview.data.robotReadiness.ready && <Note tone="warn">{preview.data.robotReadiness.message ? `${preview.data.robotReadiness.message} ` : ''}Các tệp sẽ vào hàng chờ kiểm chứng, không được ghi Đạt.</Note>}
-            <Note>Tệp ghi verified: true được lưu là "{verificationMethodLabel.POSE_CAPTURE}", không ghi nhận robot đã tự chạy tới điểm. Tệp verified: false vào hàng chờ kiểm chứng.</Note>
+            {preview.data.robotReadiness && !preview.data.robotReadiness.ready && <Notice role="none" tone="warn">{preview.data.robotReadiness.message ? `${preview.data.robotReadiness.message} ` : ''}Các tệp sẽ vào hàng chờ kiểm chứng, không được ghi Đạt.</Notice>}
+            <Notice role="none">Tệp ghi verified: true được lưu là "{verificationMethodLabel.POSE_CAPTURE}", không ghi nhận robot đã tự chạy tới điểm. Tệp verified: false vào hàng chờ kiểm chứng.</Notice>
             {importFiles.isError && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(importFiles.error)}</p>}
-            <div className="flex justify-end"><button type="button" className={buttonClass('primary')} disabled={!canImport} onClick={runImport}>{importFiles.isPending ? 'Đang nhập…' : 'Nhập'}</button></div>
+            <div className="flex justify-end"><button type="button" className={buttonClass('primary')} disabled={!canImport} onClick={runImport}>{importFiles.isPending ? 'Đang nhập…' : `Nhập ${preview.data.files.length} điểm`}</button></div>
           </div>
         </section>
       )}
@@ -200,9 +202,9 @@ function ImportedPoiList({ maps }: { maps: MapVersionItem[] }) {
   return (
     <section className={`${panelClass} mt-3`} aria-label="POI đã nhập từ file">
       <PanelHead title="POI đã nhập từ file" description="Mỗi mã POI là một điểm trong khu vực bản đồ. Nhập lại cùng mã sẽ thêm phiên bản mới cho điểm đó." />
-      {proposals.isPending ? <p role="status" className="px-4 py-6 text-center text-[13px] text-[#64748b]">Đang tải…</p>
+      {proposals.isPending ? <p role="status" aria-busy="true" className="px-4 py-6 text-center text-[13px] text-[#64748b]">Đang tải POI đã nhập…</p>
         : proposals.isError ? <div role="alert" className="space-y-2 p-4 text-[13px] text-[#b23e31]"><p>{errorText(proposals.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void proposals.refetch()}>Tải lại</button></div>
-        : !imported.length ? <p className="px-4 py-6 text-center text-[13px] text-[#64748b]">Chưa có POI nào được nhập từ file.</p>
+        : !imported.length ? <EmptyState variant="empty" title="Chưa có POI nào được nhập từ file." />
         : <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left">
             <thead className="border-b border-[#e2e8f0]"><tr><th className={thClass}>Mã POI</th><th className={thClass}>Tên</th><th className={thClass}>Bản đồ</th><th className={thClass}>Kiểm chứng</th><th className={thClass}>Thuyết minh</th></tr></thead>

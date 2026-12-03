@@ -1,6 +1,7 @@
 import { lazy, Suspense, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { Crosshair, Footprints, Layers, LoaderCircle, Maximize2 } from 'lucide-react'
+import { Segmented } from '../../../../components/ui/ConsolePrimitives'
 import type { TourDetails } from '../../../administration/tours/types'
 import type { TwinRoute } from '../../../digital-twin/TwinScene'
 import { twinFrameloop, useTwinVisibility } from '../../../digital-twin/frameloop'
@@ -16,8 +17,6 @@ import { LiveMiniMap } from './LiveMiniMap'
 const TwinScene = lazy(() => import('../../../digital-twin/TwinScene'))
 
 const same = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase()
-const segButton = (on: boolean) =>
-  `rounded-md px-2.5 py-1 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f8df7] ${on ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.12)]' : 'text-[#64748b] hover:text-[#0f172a]'}`
 const iconButton = (label: string, on = false) => ({ 'aria-label': label, title: label, 'aria-pressed': on, className: twinIconButton(on) })
 
 /**
@@ -33,10 +32,7 @@ export function LiveTwin({ detail }: { detail: TourDetails }) {
   if (!route) return <LiveMiniMap detail={detail} />
   return <div>
     <div className="mb-2 flex items-center gap-1.5">
-      <div role="group" aria-label="Kiểu bản đồ" className="inline-flex gap-0.5 rounded-lg bg-[#eef2f7] p-0.5">
-        <button type="button" className={segButton(mode === '3d')} aria-pressed={mode === '3d'} onClick={() => setMode('3d')}>3D</button>
-        <button type="button" className={segButton(mode === '2d')} aria-pressed={mode === '2d'} onClick={() => setMode('2d')}>2D</button>
-      </div>
+      <Segmented label="Kiểu bản đồ" value={mode} onChange={setMode} options={[{ value: '3d', label: '3D' }, { value: '2d', label: '2D' }]} />
       <span className="flex-1" />
       <Link to={twinPath} aria-label="Mở Digital Twin" title="Mở Digital Twin" className={twinIconButton(false)}><Maximize2 size={15} aria-hidden="true" /></Link>
     </div>

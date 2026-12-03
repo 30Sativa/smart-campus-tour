@@ -29,6 +29,11 @@ _SPACE = re.compile(r"\s+")
 _TOKEN = re.compile(r"[a-z0-9]+")
 _URL = re.compile(r"(?:https?://|www\.)[^\s<>\"')\]]+", re.IGNORECASE)
 _SENTENCE_END = re.compile(r"[.!?…](?=\s|$)")
+_INLINE_SPACE = re.compile(r"[^\S\n]+")
+_BLANK_LINES = re.compile(r"\n{3,}")
+_BULLET = re.compile(r"^[-*•·–]\s+")
+_HEADING = re.compile(r"^#{1,6}\s+")
+_LAST_SPACE = re.compile(r"\s(?=\S*$)")
 
 # Accent-free phrases that make a sentence an instruction to the robot.
 _COMMAND_PHRASES = (
@@ -53,6 +58,21 @@ def normalize_text(text: str) -> str:
     return _SPACE.sub(" ", text).strip()
 
 
+def normalize_answer(text: str) -> str:
+    """Like normalize_text, but keep the answer's line structure: short paragraphs
+    (at most one blank line between them) and "• " list lines. Markdown emphasis and
+    headings are dropped, since the clients render plain text."""
+    text = unicodedata.normalize("NFC", text).replace("\r\n", "\n").replace("\r", "\n")
+    text = "".join(
+        ch if ch == "\n" or unicodedata.category(ch) not in ("Cc", "Cf") else " " for ch in text
+    )
+    lines = []
+    for line in text.replace("**", "").split("\n"):
+        line = _HEADING.sub("", _INLINE_SPACE.sub(" ", line).strip())
+        lines.append(_BULLET.sub("• ", line))
+    return _BLANK_LINES.sub("\n\n", "\n".join(lines)).strip()
+
+
 def fold(text: str) -> str:
     """Lowercase and strip Vietnamese diacritics: 'Dừng lại!' -> 'dung lai!'."""
     text = unicodedata.normalize("NFD", text.lower()).replace("đ", "d")
@@ -71,7 +91,7 @@ def is_robot_command(question: str) -> bool:
 
 def sanitize_answer(answer: str, allowed_text: str, max_chars: int) -> str:
     """Keep links from the supplied content, shorten official-site links to the host,
-    remove every other link, and cap the length."""
+    remove every other link, keep paragraphs and list lines, and cap the length."""
 
     def keep_known(match: re.Match[str]) -> str:
         url = match.group(0).rstrip(".,;:")
@@ -80,15 +100,16 @@ def sanitize_answer(answer: str, allowed_text: str, max_chars: int) -> str:
         host = _official_host(url)
         return host + match.group(0)[len(url):] if host else ""
 
-    text = normalize_text(_URL.sub(keep_known, answer))
+    text = normalize_answer(_URL.sub(keep_known, answer))
     if len(text) <= max_chars:
         return text
     head = text[:max_chars]
-    ends = [m.end() for m in _SENTENCE_END.finditer(head)]
-    if ends and ends[-1] >= max_chars // 2:
-        return head[: ends[-1]].strip()
-    cut = head.rsplit(" ", 1)[0] if " " in head else head
-    return cut.rstrip(" ,;:") + "…"
+    # Cut after a sentence end or before a line break: a list line need not end with a full stop.
+    ends = [m.end() for m in _SENTENCE_END.finditer(head)] + [i for i, ch in enumerate(head) if ch == "\n"]
+    if ends and max(ends) >= max_chars // 2:
+        return head[: max(ends)].rstrip()
+    cut = _LAST_SPACE.split(head, maxsplit=1)[0] if _LAST_SPACE.search(head) else head
+    return cut.rstrip(" ,;:\n") + "…"
 
 
 def _official_host(url: str) -> str:

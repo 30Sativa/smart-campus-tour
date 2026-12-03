@@ -1,7 +1,7 @@
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { CalendarDays, ChevronLeft, ChevronRight, Clock, FileText, Info, Lock, Map as MapIcon, Plus, Search, SlidersHorizontal, Timer, Bot, Users, Zap } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, Clock, FileText, Info, Lock, Map as MapIcon, Plus, SlidersHorizontal, Timer, Bot, Users, Zap } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
-import { LoadingPanel, PageHeader } from '../../components/ui/ConsolePrimitives'
+import { LoadingPanel, PageHeader, SearchField, Segmented } from '../../components/ui/ConsolePrimitives'
 import { Drawer } from '../../components/ui/Drawer'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { useTour, useTourCalendar, useTourShifts } from '../../features/administration/tours/hooks'
@@ -151,12 +151,9 @@ export default function SchedulePage() {
 
   const header = <PageHeader eyebrow="Tour & đăng ký" title="Lịch Tour" description="Xem Tour theo tuần, theo ngày hoặc cả danh sách, lọc theo robot và trạng thái."
     action={<Link to="/staff/manage/tours/new" className={buttonClass('primary')}><Plus size={16} aria-hidden="true" />Tạo Tour</Link>} />
-  const viewToggle = <div role="group" aria-label="Chế độ xem lịch" className="ml-auto flex rounded-xl border border-[#e2e8f0] bg-white p-1">
-    {([['week', 'Tuần'], ['day', 'Ngày'], ['list', 'Danh sách']] as const).map(([value, label]) => (
-      <button key={value} type="button" aria-pressed={view === value} onClick={() => set({ view: value === 'week' ? null : value, tour: null })}
-        className={`min-h-8 rounded-lg px-2.5 text-sm font-semibold sm:px-4 transition-colors ${focus} ${view === value ? 'bg-[#edf3fb] text-[#4a6fa5]' : 'text-[#718096] hover:text-[#2d3748]'}`}>{label}</button>
-    ))}
-  </div>
+  const viewToggle = <Segmented label="Chế độ xem lịch" className="ml-auto" value={view}
+    options={[{ value: 'week', label: 'Tuần' }, { value: 'day', label: 'Ngày' }, { value: 'list', label: 'Danh sách' }]}
+    onChange={value => set({ view: value === 'week' ? null : value, tour: null })} />
 
   // All three views share this frame, so switching between them moves neither the toggle nor the top of the table.
   // The list is every Tour across time, not this week: it has no week to step through and keeps its own filters and paging.
@@ -200,10 +197,7 @@ export default function SchedulePage() {
             <option value="">Trạng thái: Tất cả</option>
             {STATES.map(state => <option key={state} value={state}>Trạng thái: {TOUR_STATE_FILTER_LABEL[state]}</option>)}
           </select>
-          <label className={`${control} flex min-w-48 flex-1 items-center gap-2 focus-within:ring-2 focus-within:ring-[#5b9dc9]`}>
-            <Search size={16} aria-hidden="true" className="shrink-0 text-[#a0aec0]" />
-            <input type="search" aria-label="Tìm Tour" value={query} onChange={event => set({ q: event.target.value || null })} placeholder="Tìm Tour…" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-[#a0aec0]" />
-          </label>
+          <SearchField label="Tìm Tour" placeholder="Tìm Tour…" value={query} onChange={value => set({ q: value || null })} className="min-w-48 flex-1" />
           <label className="flex min-h-10 items-center gap-2 px-1 text-sm text-[#2d3748]">
             <input type="checkbox" checked={showCancelled} onChange={event => set({ huy: event.target.checked ? '1' : null })} className="size-4 accent-[#2563eb]" />
             Hiện cả đã hủy
@@ -400,7 +394,7 @@ function TourDrawer({ tour, onClose }: { tour: TourSummary; onClose: () => void 
   return (
     <Drawer open title="Buổi đang chọn" onClose={onClose} footer={<>
       <Link to={`/staff/manage/tours/${tour.id}`} className={`${buttonClass('primary')} w-full`}>Xem chi tiết Tour</Link>
-      <Link to="/staff/manage/registrations" className={`mt-3 block rounded-md text-center text-sm font-semibold text-[#2d3748] underline-offset-4 hover:underline ${focus}`}>Xem đăng ký</Link>
+      <Link to={`/staff/manage/registrations?tourId=${encodeURIComponent(tour.id)}`} className={`mt-3 block rounded-md text-center text-sm font-semibold text-[#2d3748] underline-offset-4 hover:underline ${focus}`}>Xem đăng ký</Link>
     </>}>
       <p className={`text-lg leading-snug font-bold break-words text-[#2d3748] ${struck(tour)}`}>{tour.name}</p>
       <span className={`mt-2 inline-block rounded-lg border px-2.5 py-0.5 text-xs font-semibold ${chipOf(tour, now)}`}>{tourStateLabel(tour, now)}</span>

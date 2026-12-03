@@ -3,10 +3,11 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react'
 import { ApiError } from '../../../api/client'
-import { PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
+import { ActionBar, PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass, inputClass } from '../../../components/ui/ui-classes'
 import { SaveBlockedHint } from '../../../features/technical/TechnicalUi'
-import { AdminPage, Notice } from '../../../features/administration/AdminUi'
+import { AdminPage } from '../../../features/administration/AdminUi'
+import { Notice } from '../../../components/ui/Notice'
 import { celebrate, notify } from '../../../components/ui/toast-store'
 import { technicalApi, type MapVersionItem, type PoiProposal } from '../../../features/technical/api/technical'
 import { MAP_NOT_CHECKED_NOTE, staffMapLabels, staffMapNote } from '../../../features/administration/map-labels'
@@ -328,8 +329,8 @@ export default function StaffManageRouteFormPage() {
         const current = index === step
         return <li key={label}>
           <button type="button" aria-current={current ? 'step' : undefined} disabled={index > furthest} onClick={() => goTo(index)}
-            className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] disabled:cursor-not-allowed ${current ? 'border-[#2563eb] bg-[#eff6ff] text-[#0f172a]' : 'border-[#e2e8f0] bg-white text-[#475569] enabled:hover:border-[#cbd5e1] disabled:text-[#94a3b8]'}`}>
-            <span aria-hidden="true" className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold ${current ? 'bg-[#2563eb] text-white' : done ? 'bg-[#dcfce7] text-[#166534]' : 'bg-[#f1f5f9] text-[#64748b]'}`}>{done && !current ? <Check size={13} /> : index + 1}</span>
+            className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] disabled:cursor-not-allowed ${current ? 'border-[#2d719e] bg-[#edf5fb] text-[#0f172a]' : 'border-[#e2e8f0] bg-white text-[#475569] enabled:hover:border-[#cbd5e1] disabled:text-[#94a3b8]'}`}>
+            <span aria-hidden="true" className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold ${current ? 'bg-[#2d719e] text-white' : done ? 'bg-[#dcfce7] text-[#166534]' : 'bg-[#f1f5f9] text-[#64748b]'}`}>{done && !current ? <Check size={13} /> : index + 1}</span>
             <span className="min-w-0"><span className="block text-[11px] font-semibold text-[#64748b]">Bước {index + 1}</span>{label}</span>
           </button>
         </li>
@@ -348,7 +349,7 @@ export default function StaffManageRouteFormPage() {
           <label className="flex cursor-pointer items-center justify-between gap-3">
             <span className="min-w-0"><span className="block text-sm font-semibold text-[#0f172a]">Cho Viewer chọn điểm tiếp theo</span>
               <span className="block text-xs text-[#64748b]">Ở mỗi POI, học sinh bầu điểm tiếp theo trong các POI chưa đi của tuyến. Tuyến cần ít nhất {MIN_VOTE_STOPS} POI và luôn quay về điểm bắt đầu.</span></span>
-            <input type="checkbox" role="switch" className="size-5 shrink-0 accent-[#2563eb]" checked={voting} onChange={event => setVoting(event.target.checked)} />
+            <input type="checkbox" role="switch" className="size-5 shrink-0 accent-[#2d719e]" checked={voting} onChange={event => setVoting(event.target.checked)} />
           </label>
           {voting && <p className="mt-1.5 text-xs font-medium text-[#334155]">POI đầu là điểm cố định, các POI sau do học sinh bầu.</p>}
         </div>
@@ -367,7 +368,7 @@ export default function StaffManageRouteFormPage() {
             <label className={`flex min-w-0 flex-1 basis-56 items-center gap-3 ${lockedOut ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
               <input type="checkbox" className="size-4 shrink-0 accent-[#2d719e]" checked={selected} disabled={lockedOut} aria-describedby={narration.approved ? undefined : `narration-${poi.id}`} onChange={() => toggle(poi.id)} />
               {selected && <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#173b5f] text-xs font-semibold text-white">{index + 1}</span>}
-              {selected && voting && index === 0 && <span className="shrink-0 rounded-full bg-[#eff6ff] px-2 py-px text-[11px] font-semibold text-[#1d4ed8]">Điểm cố định</span>}
+              {selected && voting && index === 0 && <span className="shrink-0 rounded-full bg-[#edf5fb] px-2 py-px text-[11px] font-semibold text-[#2d719e]">Điểm cố định</span>}
               <span className="min-w-0 break-words"><span className={`font-semibold ${lockedOut ? 'text-[#64748b]' : 'text-[#0f172a]'}`}>{poi.name}</span>
                 {poi.proposal && <span id={`narration-${poi.id}`} className="ml-2 inline-block align-middle"><ToneBadge tone={narration.tone}>{narration.approved ? `Thuyết minh: ${narration.label}` : narration.label === 'Chờ duyệt' ? 'Thuyết minh chờ duyệt, chưa chọn được' : 'Chưa có thuyết minh, chưa chọn được'}</ToneBadge></span>}</span>
             </label>
@@ -418,8 +419,8 @@ export default function StaffManageRouteFormPage() {
               ['LAST_POI', 'Dừng tại điểm dừng cuối', voting ? 'Không dùng được khi cho Viewer chọn điểm tiếp theo' : stops.length ? poiName(stops[stops.length - 1].poiRevisionId) : '-'],
               ['START', 'Quay về điểm bắt đầu', voting ? 'Tuyến cho Viewer chọn điểm tiếp theo luôn quay về điểm bắt đầu' : placed(startPose) ? 'Robot về lại đúng vị trí và hướng lúc xuất phát' : 'Chọn điểm bắt đầu trước'],
             ] as const).map(([value, label, detail]) => (
-              <label key={value} className={`flex items-start gap-2.5 rounded-xl border p-3 text-sm ${voting ? 'cursor-not-allowed' : 'cursor-pointer'} ${voting && value === 'LAST_POI' ? 'opacity-60' : ''} ${endChoice === value ? 'border-[#2563eb] bg-[#eff6ff]' : 'border-[#e2e8f0]'}`}>
-                <input type="radio" name="route-end-mode" className="mt-0.5 accent-[#2563eb]" checked={endChoice === value} disabled={voting} onChange={() => {
+              <label key={value} className={`flex items-start gap-2.5 rounded-xl border p-3 text-sm ${voting ? 'cursor-not-allowed' : 'cursor-pointer'} ${voting && value === 'LAST_POI' ? 'opacity-60' : ''} ${endChoice === value ? 'border-[#2d719e] bg-[#edf5fb]' : 'border-[#e2e8f0]'}`}>
+                <input type="radio" name="route-end-mode" className="mt-0.5 accent-[#2d719e]" checked={endChoice === value} disabled={voting} onChange={() => {
                   setEndChoice(value)
                   updateDraft(value === 'LAST_POI' ? { endMode: 'LAST_POI', endX: null, endY: null, endYaw: null }
                     : { endMode: 'POSE', endX: draft.startX, endY: draft.startY, endYaw: draft.startYaw })
@@ -454,7 +455,7 @@ export default function StaffManageRouteFormPage() {
             <ShiftLengthWarning expectedSeconds={estimate} />
           </ReviewRow>
         </dl>
-        {pathChange && <div id={unchanged ? 'route-unchanged' : undefined} className="mt-3"><Notice tone={keepsResult && keptPass ? 'success' : 'warn'}>
+        {pathChange && <div id={unchanged ? 'route-unchanged' : undefined} className="mt-3"><Notice tone={keepsResult && keptPass ? 'ok' : 'warn'}>
           {unchanged ? `Chưa thay đổi gì so với bản đang dùng, nên không cần lưu.${source.data?.isSubmitted ? '' : ' Muốn gửi Kỹ thuật chạy thử thì bấm Gửi chạy thử ở trang tuyến.'}`
             : keepsResult ? `Chỉ ${pathChange.changes.join(', ')}: đường đi không đổi nên bản mới giữ kết quả ${keptResultText}.`
             : pathChange.pathChanged ? `Bản mới ${pathChange.changes.join(', ')}: đường đi đã đổi nên cần gửi chạy thử và chờ Kỹ thuật chạy thử lại trước khi tạo Tour.`
@@ -463,20 +464,21 @@ export default function StaffManageRouteFormPage() {
         {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
       </section>}
 
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      {/* Stays in view while Staff scrolls a long stop list, so Tiếp and Lưu are always one click away. */}
+      <ActionBar className="rounded-xl border">
         <SaveBlockedHint id="route-step-missing" tone={!last && problemByStep[step] ? 'danger' : 'neutral'} lead={!last && problemByStep[step] ? 'Chưa sang bước tiếp được' : 'Cần'}
           missing={last ? (firstOpen === -1 ? [] : [`hoàn tất bước ${firstOpen + 1}`]) : missingHere} />
-        <Link to={routeId ? `/staff/manage/routes/${routeId}` : '/staff/manage/routes'} className={buttonClass('secondary')}>Hủy bỏ</Link>
+        <Link to={routeId ? `/staff/manage/routes/${routeId}` : '/staff/manage/routes'} className={buttonClass('ghost')}>Hủy bỏ</Link>
         {step > 0 && <button type="button" className={buttonClass('secondary')} onClick={() => goTo(step - 1)}><ChevronLeft size={15} aria-hidden="true" />Quay lại</button>}
         {/* Distinct keys: if React reused the Next button as the submit button, the click that opens
             the review step would finish as a submit and save before anyone reviewed it. */}
         {last
           ? <>
-            <button key="save" disabled={Boolean(busy) || firstOpen !== -1 || unchanged} aria-describedby={saveHint} type="submit" className={buttonClass('secondary')}>{busy === 'save' ? 'Đang lưu…' : 'Lưu, chưa gửi chạy thử'}</button>
+            <button key="save" disabled={Boolean(busy) || firstOpen !== -1 || unchanged} aria-describedby={saveHint} type="submit" className={buttonClass('secondary')}>{busy === 'save' ? 'Đang lưu…' : 'Lưu nháp'}</button>
             <button key="submit" type="button" disabled={Boolean(busy) || firstOpen !== -1 || unchanged} aria-describedby={saveHint} onClick={() => void save(null, true)} className={buttonClass('primary')}>{busy === 'submit' ? 'Đang xử lý…' : 'Lưu và gửi chạy thử'}</button>
           </>
           : <button key="next" type="button" disabled={missingHere.length > 0} aria-describedby={missingHere.length ? 'route-step-missing' : undefined} className={buttonClass('primary')} onClick={() => goTo(step + 1)}>Tiếp<ChevronRight size={15} aria-hidden="true" /></button>}
-      </div>
+      </ActionBar>
     </form>
   </AdminPage>
 }
@@ -514,7 +516,7 @@ function routeSaveError(cause: unknown) {
   if (apiErrorCode(cause) === 'POI_RETIRED')
     return message.startsWith('POI ') ? message : 'Một điểm dừng dùng POI đã ngưng dùng. Bỏ điểm dừng đó ở bước 2 hoặc dùng lại POI ở trang POI.'
   if (apiErrorCode(cause) === 'POI_PROPOSAL_DISCARDED')
-    return message.startsWith('POI ') ? message : 'Một điểm dừng dùng POI đã bị xoá. Bỏ điểm dừng đó ở bước 2 rồi lưu lại.'
+    return message.startsWith('POI ') ? message : 'Một điểm dừng dùng POI đã bị xóa. Bỏ điểm dừng đó ở bước 2 rồi lưu lại.'
   return message
 }
 

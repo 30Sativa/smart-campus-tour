@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, CircleAlert, Info, MapPinned, MapPinOff } from 'lucide-react'
-import { PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
+import { LoadErrorPanel, PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../../components/ui/ui-classes'
-import { AdminPage, Notice } from '../../../features/administration/AdminUi'
+import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
 import { celebrate, notify } from '../../../components/ui/toast-store'
 import { technicalApi, type PoiProposal, type PoiVerification } from '../../../features/technical/api/technical'
 import { apiErrorCode, errorText } from '../../../features/technical/technical-format'
@@ -27,6 +27,7 @@ import { poiErrorText } from '../../../features/administration/pois/errors'
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { useReactivatePoiProposal } from '../../../features/technical/technical-hooks'
 import { poiThemeClass, poiInputClass } from '../../../features/administration/pois/poi-ui'
+import { Notice } from '../../../components/ui/Notice'
 import { NarrationTextField } from '../../../features/administration/pois/NarrationTextField'
 import { narrationEstimateText, useNarrationPreview } from '../../../features/administration/pois/use-narration-preview'
 
@@ -235,8 +236,15 @@ export default function StaffManagePoiFormPage() {
     } finally { setBusy(false) }
   }
 
-  if ((proposalQuery.isPending && poiId) || maps.isPending || (mapMissingFromList && mapDetailsQuery.isPending)) return <PoiPage><p className="p-8 text-sm text-[var(--poi-muted)]">Đang tải…</p></PoiPage>
-  if (proposalQuery.isError || maps.error || (mapMissingFromList && mapDetailsQuery.isError)) return <PoiPage><p role="alert" className="p-4 text-sm text-red-700">Không tải được điểm tham quan hoặc bản đồ. Hãy thử tải lại trang.</p></PoiPage>
+  if ((proposalQuery.isPending && poiId) || maps.isPending || (mapMissingFromList && mapDetailsQuery.isPending)) return <PoiPage><SkeletonRows rows={5} label="Đang tải điểm tham quan" /></PoiPage>
+  if (proposalQuery.isError || maps.error || (mapMissingFromList && mapDetailsQuery.isError)) return <PoiPage>
+    <LoadErrorPanel title="Không tải được điểm tham quan hoặc bản đồ." onRetry={() => {
+      // Only what failed is read again.
+      if (proposalQuery.isError) void proposalQuery.refetch()
+      if (maps.error) void maps.refetch()
+      if (mapMissingFromList && mapDetailsQuery.isError) void mapDetailsQuery.refetch()
+    }} />
+  </PoiPage>
 
   const back = { to: '/staff/manage/pois', label: 'Danh sách POI' }
   if (!poiId && eligibleMaps.length === 0) return <PoiPage>
@@ -324,7 +332,7 @@ export default function StaffManagePoiFormPage() {
       </span>
       {reactivate.error && <span role="alert" className="mt-1 block text-[var(--poi-danger)]">{errorText(reactivate.error)}</span>}
     </Notice></div>}
-    {current?.discardedAt && <div className="mb-4"><Notice tone="warn">POI này đã bị xoá khỏi danh sách. Trang chỉ để xem.</Notice></div>}
+    {current?.discardedAt && <div className="mb-4"><Notice tone="warn">POI này đã bị xóa khỏi danh sách. Trang chỉ để xem.</Notice></div>}
     {current && waiting && !retired && <div className="mb-4"><Notice tone="info">{waitingAgain && <span className="mb-1 block font-semibold">{waitingAgain}</span>}Đang chờ kỹ thuật kiểm tra trên robot nên chưa sửa được vị trí, camera hay nội dung. Khi có kết quả Đạt hoặc Không đạt, bạn sửa tiếp được. Thuyết minh vẫn viết và duyệt được ở tab Thuyết minh.</Notice></div>}
     {current && <PoiHeadline proposal={current} />}
     {current && failed && <PoiFailBanner record={failRecord} onFix={openPosition}
@@ -447,7 +455,8 @@ export default function StaffManagePoiFormPage() {
       </div>
     </div>
     {/* The actions close the workbench. They save the same position, camera and content, without covering the map on phones. */}
-    {tab === 'vi-tri' && <div className="border-t border-[var(--poi-rule)] bg-[var(--poi-ground)]">
+    {/* Sticky, so Save stays in reach while the map and fields above scroll (the form clips, it does not scroll). */}
+    {tab === 'vi-tri' && <div className="sticky bottom-0 z-10 border-t border-[var(--poi-rule)] bg-white">
       {/* Below sm the message takes its own row and the buttons share the next ones, so no text wraps word by word. */}
       <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
         <div className="w-full min-w-0 sm:w-auto sm:flex-1">
@@ -458,13 +467,13 @@ export default function StaffManagePoiFormPage() {
             : outcome && <p id="poi-outcome" className="flex items-start gap-2 text-sm font-semibold text-[var(--poi-ink)]">{outcome.tone === 'ok' ? <Check size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--poi-accent-ink)]" /> : outcome.tone === 'warn' ? <CircleAlert size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--poi-warn)]" /> : <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--poi-muted)]" />}{outcome.text}</p>}
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-nowrap [&>*]:flex-1 [&>*]:whitespace-nowrap sm:[&>*]:flex-none">
-        <Link to="/staff/manage/pois" className={buttonClass('secondary')}>{readOnly ? 'Về danh sách' : 'Hủy bỏ'}</Link>
+        <Link to="/staff/manage/pois" className={buttonClass(readOnly ? 'secondary' : 'ghost')}>{readOnly ? 'Về danh sách' : 'Hủy bỏ'}</Link>
         {canResubmitSamePose && <button type="button" disabled={busy} onClick={() => { setResubmitError(null); setConfirmResubmit(true) }} className={buttonClass('secondary')}>Gửi kiểm lại cùng vị trí</button>}
         {/* A PASS POI whose navigation is unchanged keeps its PASS, so sending it again would add nothing. */}
         {readOnly ? null : keepsPass
           ? <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked} aria-describedby={saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('primary')}>{busy ? 'Đang lưu…' : 'Lưu (giữ kết quả Đạt)'}</button>
           : <>
-            <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked || narrationBlocked} aria-describedby={narrationBlocked ? 'poi-missing' : saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('secondary')}>{busy ? 'Đang lưu…' : 'Lưu, chưa gửi kiểm'}</button>
+            <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked || narrationBlocked} aria-describedby={narrationBlocked ? 'poi-missing' : saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('secondary')}>{busy ? 'Đang lưu…' : 'Lưu nháp'}</button>
             <button type="button" disabled={busy || locked || submitBlocked || narrationBlocked} aria-describedby={narrationBlocked ? 'poi-missing' : submitBlocked ? 'poi-outcome' : undefined} onClick={() => void mutate('submit')} className={buttonClass('primary')}>{busy ? 'Đang xử lý…' : sentBefore ? 'Lưu và gửi kiểm lại' : 'Lưu và gửi kiểm chứng'}</button>
           </>}
         </div>
@@ -494,7 +503,7 @@ function PoiHeadline({ proposal }: { proposal: PoiProposal }) {
     <span className="text-sm text-[var(--poi-muted)]">Kiểm chứng: <ToneBadge tone={navigation.tone}>{navigation.label}{proposal.revision.verificationSourceRevisionId && proposal.revision.verificationSourceRevisionId !== proposal.revision.id ? ' · giữ kết quả của bản lưu trước' : ''}</ToneBadge></span>
     <span className="text-sm text-[var(--poi-muted)]">Thuyết minh: <ToneBadge tone={proposal.retiredAt ? 'muted' : narration.tone}>{narration.label}</ToneBadge></span>
     {proposal.retiredAt && <ToneBadge tone="muted">Ngưng dùng</ToneBadge>}
-    {proposal.discardedAt && <ToneBadge tone="muted">Đã xoá</ToneBadge>}
+    {proposal.discardedAt && <ToneBadge tone="muted">Đã xóa</ToneBadge>}
     <span className={`text-sm font-semibold sm:ml-auto ${use.usable ? 'text-[var(--poi-success)]' : 'text-[var(--poi-warn)]'}`}>Dùng được cho tuyến: {use.text}</span>
   </section>
 }

@@ -556,6 +556,30 @@ describe('Technical Staff API integration', () => {
     }
   })
 
+  it('fills one button in the robot dialog, the next step, and keeps Ngừng sử dụng a danger action', async () => {
+    const filled = (dialog: HTMLElement) => [...dialog.querySelectorAll<HTMLElement>('button, a')].filter(element => element.className.includes('bg-[#2d719e]')).map(element => element.textContent)
+    const cases: Array<[Partial<PhysicalRobotOption>, string[]]> = [
+      // Ready with dispatch off: allowing dispatch is what is left to do.
+      [{}, ['Cho phép điều phối']],
+      // Held: only the top next step says Trả robot; the check section adds no second one.
+      [{ needsInspection: true }, ['Trả robot']],
+      // Ready and dispatching: nothing is left, so nothing is filled.
+      [{ isDispatchEnabled: true }, []],
+    ]
+    for (const [overrides, expected] of cases) {
+      physicalRobots = [makePhysicalRobot(overrides)]
+      credentialStatus = { ...credentialStatus, status: 'ACTIVE' }
+      const view = renderPage(<TechnicalRobotsPage />)
+      await openRobotDetail()
+      await screen.findByRole('region', { name: 'Trạng thái sẵn sàng' })
+      const dialog = await screen.findByRole('dialog')
+      await waitFor(() => expect(filled(dialog)).toEqual(expected))
+      expect(within(dialog).queryAllByRole('button', { name: 'Trả robot' })).toHaveLength(overrides.needsInspection ? 1 : 0)
+      expect(within(dialog).getByRole('button', { name: /^Ngừng sử dụng/ }).className).toContain('bg-[#fff1ef]')
+      view.unmount()
+    }
+  })
+
   it('records a deployment check for the assigned map only, with no robot or map picker', async () => {
     const form = await openDeployCheck()
     expect(form.queryByRole('combobox')).not.toBeInTheDocument()
@@ -916,12 +940,58 @@ describe('Technical Staff API integration', () => {
     expect(secret).toBeInTheDocument()
     const request = requests.find(item => item.url.pathname === '/api/technical/robots/amr-01/credential' && item.init?.method === 'POST')!
     expect(request.init?.body).toBeTruthy()
-    const closeButtons = screen.getAllByRole('button', { name: 'Đóng' })
-    fireEvent.click(closeButtons[0])
+    // Closing with the secret still on screen warns first: it cannot be shown again.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Đóng' })[0])
+    const warning = within(screen.getByRole('dialog', { name: 'Đóng khi chưa lưu khóa?' }))
+    expect(screen.getByText('secret-value-once')).toBeInTheDocument()
+    fireEvent.click(warning.getByRole('button', { name: 'Đóng, không xem lại' }))
     expect(screen.queryByText('secret-value-once')).not.toBeInTheDocument()
     fireEvent.click((await setupStep('Khóa kết nối MiniPC')).getByRole('button', { name: 'Quản lý khóa' }))
     expect(await screen.findByText(/Đang hoạt động/)).toBeInTheDocument()
     expect(screen.queryByText('secret-value-once')).not.toBeInTheDocument()
+  })
+
+  it('keeps the one-time secret when the close warning is cancelled, and closes at once once it is cleared', async () => {
+    renderPage(<TechnicalRobotsPage />)
+    await openRobotDetail()
+    fireEvent.click((await setupStep('Khóa kết nối MiniPC')).getByRole('button', { name: 'Cấp khóa' }))
+    fireEvent.click(await within(await screen.findByRole('dialog', { name: 'Khóa kết nối MiniPC · amr-01' })).findByRole('button', { name: 'Cấp khóa' }))
+    await screen.findByText('secret-value-once')
+    expect(screen.getByRole('region', { name: 'Khóa hiển thị một lần' })).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByRole('dialog', { name: 'Đóng khi chưa lưu khóa?' })).toBeInTheDocument()
+    // Escape only closes the warning on top, the key stays on screen.
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Đóng khi chưa lưu khóa?' })).not.toBeInTheDocument()
+    expect(screen.getByText('secret-value-once')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Đã lưu, xóa khỏi màn hình' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Đóng' })[0])
+    expect(screen.queryByRole('dialog', { name: 'Đóng khi chưa lưu khóa?' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Khóa kết nối MiniPC · amr-01' })).not.toBeInTheDocument()
+  })
+
+  it('says whether the one-time secret reached the clipboard', async () => {
+    const writeText = vi.fn().mockRejectedValueOnce(new Error('denied')).mockResolvedValueOnce(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    renderPage(<TechnicalRobotsPage />)
+    await openRobotDetail()
+    fireEvent.click((await setupStep('Khóa kết nối MiniPC')).getByRole('button', { name: 'Cấp khóa' }))
+    fireEvent.click(await within(await screen.findByRole('dialog', { name: 'Khóa kết nối MiniPC · amr-01' })).findByRole('button', { name: 'Cấp khóa' }))
+    await screen.findByText('secret-value-once')
+    fireEvent.click(screen.getByRole('button', { name: 'Sao chép' }))
+    expect(await screen.findByText(/Chưa sao chép được/)).toHaveAttribute('role', 'alert')
+    fireEvent.click(screen.getByRole('button', { name: 'Sao chép' }))
+    expect(await screen.findByText('Đã sao chép khóa vào bộ nhớ tạm.')).toBeInTheDocument()
+    expect(writeText).toHaveBeenCalledWith('secret-value-once')
+  })
+
+  it('reports a failed map value copy instead of claiming success', async () => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } })
+    renderPage(<TechnicalRobotsPage />)
+    await openRobotDetail()
+    fireEvent.click((await setupStep('Cấu hình MiniPC và kết nối')).getByRole('button', { name: 'Sao chép MapKey' }))
+    await waitFor(() => expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Chưa sao chép được'))
+    expect(useToastStore.getState().toasts.at(-1)?.tone).toBe('error')
   })
 
   it('refreshes the robot list and deployment-check picker after credential success and failure', async () => {

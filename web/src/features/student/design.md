@@ -10,19 +10,25 @@ Keep the compact top bar, matching card surfaces and restrained status colours.
 The live screen follows the "Sân khấu" layout the owner chose on 2026-12-02.
 The video and its controls lead; one current-stop card under it pairs the
 status tag, stop title and description (left) with the journey (right): stop
-count, progress figure and minutes left, a segmented bar with one segment per
-stop plus the way back, then the next stop. Current, completed and future stops
-have labelled states. A single sibling panel on the right contains narration,
-AI, guide and route tabs, listed down the panel's left edge (84px column, 72px
-tabs, the selected card sliding on transform). Tabs stay mounted to preserve
-questions and conversations; arrow keys in either direction move between them.
+count, progress figure and minutes left, a metro schematic, then the next stop.
+The schematic's curved line connects numbered stations and the finish. Stations
+show visited, current, next, skipped and locked states from the existing progress
+projection. Clicking a station opens its description, status and declared dwell.
+Long routes scroll inside the rail, which brings the current or next station
+into view when it changes. On voting Tours the schematic is the route's stop
+catalog; it does not imply the visit order. A single sibling panel on the right
+contains narration, AI, guide and route tabs, listed down the panel's left edge
+(84px column, 72px tabs, the selected card sliding on transform). Tabs stay
+mounted to preserve questions and conversations; arrow keys in either direction
+move between them. While a ballot is open and another tab is shown, a full-width
+line above the tabs says so and opens the guide tab.
 From 600px to 959px the panel stacks under the card with its tabs along the top.
 Below 600px the page header scrolls away, the video and a compact stop card
-(status tag, count, next stop, percent and the segments) stay pinned at the top,
-the tabs become a fixed bar along the bottom of the screen, and the AI and guide
-chats are sized so their composer sits just above that bar. Full names and
-status text of every stop remain in the DOM for assistive technology, with the
-current stop marked by
+(status tag, count, next stop and percent) stay pinned at the top; the metro
+schematic is left to the larger layouts and the "Lộ trình" tab. The tabs become
+a fixed bar along the bottom of the screen, and the AI and guide chats are sized
+so their composer sits just above that bar. Full station names and states stay
+available to assistive technology, with the current stop marked by
 `aria-current`. Map capability gates stay unchanged.
 
 The ADR-0065 ballot is pinned at the top of the guide conversation, under the

@@ -61,8 +61,8 @@ export default function TechnicalMapsPage() {
           className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${tab === value ? 'bg-white text-[#173b59] shadow-[0_1px_2px_rgba(15,23,42,0.08)]' : 'text-[#475569]'}`}>{label}{value === 'retired' && retired.length > 0 ? ` (${retired.length})` : ''}</button>)}
       </div>
 
-      {maps.isPending ? <section className={panelClass}><p className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#64748b]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e]" aria-hidden="true" />Đang tải…</p></section>
-        : maps.error ? <section className={panelClass}><p role="alert" className="p-4 text-[13px] text-[#b23e31]">{errorText(maps.error)}</p></section>
+      {maps.isPending ? <section className={panelClass}><p className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#64748b]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải…</p></section>
+        : maps.error ? <section className={panelClass}><div role="alert" className="space-y-2 p-4 text-[13px] text-[#b23e31]"><p>{errorText(maps.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void maps.refetch()}>Tải lại danh sách bản đồ</button></div></section>
         : tab === 'retired' ? <RetiredMapList items={retired} />
         : items.length ? <MapVersionTable items={items} initialMapVersionId={searchParams.get('map')} onUpload={area => { setUploadArea(area); setUploading(true) }} onRetire={setRetiring} />
         : <section className={panelClass}><EmptyState variant="empty" title={retired.length ? 'Không có bản đồ đang dùng' : 'Chưa có bản đồ'} description={retired.length ? 'Mọi phiên bản đã ngừng sử dụng. Mở lại ở tab Ngừng sử dụng hoặc tải phiên bản mới.' : 'Tải tệp bản đồ đầu tiên lên để bắt đầu.'} /></section>}
@@ -134,10 +134,10 @@ function UploadModal({ open, initialArea, onClose }: { open: boolean; initialAre
       setPackageFile(null); setAreaKey(''); setAreaName(''); setMode('new'); setKeyEdited(false); setRequestId(crypto.randomUUID()); close()
     } })
   }
-  const segment = (active: boolean) => `flex-1 cursor-pointer rounded-md px-3 py-1.5 text-center text-[13px] font-semibold transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#2563eb] ${active ? 'bg-white text-[#0f172a] shadow-sm' : 'text-[#64748b] hover:text-[#334155]'}`
+  const segment = (active: boolean) => `flex-1 cursor-pointer rounded-md px-3 py-1.5 text-center text-[13px] font-semibold transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#5b9dc9] ${active ? 'bg-white text-[#0f172a] shadow-sm' : 'text-[#64748b] hover:text-[#334155]'}`
   return (
     <Modal open={open} title={initialArea ? `Tải phiên bản mới · ${areaLabel(initialArea.displayName, initialArea.areaKey, duplicateAreaNames((areas.data ?? []).map(area => ({ areaKey: area.areaKey, name: area.displayName }))))}` : 'Tải lên bản đồ mới'} description="Sau khi tải lên, mở chi tiết bản đồ và bấm Gán cho robot." onClose={close}
-      footer={<div className="flex items-center justify-end gap-3">{missing && <p className="mr-auto text-xs text-[#64748b]">{missing}</p>}<button type="button" className={buttonClass('secondary')} onClick={close}>Hủy</button><button type="submit" form="map-upload-form" className={buttonClass('primary')} disabled={!packageFile || !areaReady || upload.isPending}>{upload.isPending ? 'Đang tải…' : 'Tải lên bản đồ'}</button></div>}>
+      footer={<div className="flex items-center justify-end gap-3">{missing && <p className="mr-auto text-xs text-[#64748b]">{missing}</p>}<button type="button" className={buttonClass('secondary')} onClick={close}>Quay lại</button><button type="submit" form="map-upload-form" className={buttonClass('primary')} disabled={!packageFile || !areaReady || upload.isPending}>{upload.isPending ? 'Đang tải…' : 'Tải lên bản đồ'}</button></div>}>
       <form id="map-upload-form" className="space-y-4" onSubmit={submit}>
         <fieldset>
           <legend className={labelClass}>Khu vực</legend>
@@ -163,7 +163,7 @@ function UploadModal({ open, initialArea, onClose }: { open: boolean; initialAre
         <div>
           <span className={labelClass} id="map-package-label">Tệp bản đồ (.zip)</span>
           <label htmlFor="map-package" onDragOver={event => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={event => { event.preventDefault(); setDragging(false); pickFile(event.dataTransfer.files?.[0]) }}
-            className={`mt-1 flex cursor-pointer items-center gap-3 rounded-xl border border-dashed px-4 py-4 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#2563eb] ${uploadErrors.package ? 'border-[#e8a69c] bg-[#fff6f4]' : dragging ? 'border-[#2d719e] bg-[#eef6fc]' : packageFile ? 'border-[#b8dec9] bg-[#f3fbf6]' : 'border-[#cbd5e1] bg-[#fafbfc] hover:border-[#94a3b8]'}`}>
+            className={`mt-1 flex cursor-pointer items-center gap-3 rounded-xl border border-dashed px-4 py-4 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#5b9dc9] ${uploadErrors.package ? 'border-[#e8a69c] bg-[#fff6f4]' : dragging ? 'border-[#2d719e] bg-[#eef6fc]' : packageFile ? 'border-[#b8dec9] bg-[#f3fbf6]' : 'border-[#cbd5e1] bg-[#fafbfc] hover:border-[#94a3b8]'}`}>
             <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${packageFile ? 'bg-[#dff3e8] text-[#1f7a55]' : 'bg-[#eef2f6] text-[#64748b]'}`}>{packageFile ? <FileArchive size={18} aria-hidden="true" /> : <Upload size={18} aria-hidden="true" />}</span>
             <span className="min-w-0 flex-1 text-[13px]">{packageFile ? <><span className="block truncate font-semibold text-[#0f172a]">{packageFile.name}</span><span className="text-[#64748b]">{formatSize(packageFile.size)} · bấm để chọn tệp khác</span></> : <><span className="block font-semibold text-[#334155]">Kéo thả tệp .zip vào đây</span><span className="text-[#64748b]">hoặc bấm để chọn từ máy</span></>}</span>
             <input id="map-package" aria-labelledby="map-package-label" aria-describedby="map-package-help" aria-invalid={Boolean(uploadErrors.package)} className="sr-only" required type="file" accept=".zip,application/zip" onChange={event => pickFile(event.target.files?.[0])} />

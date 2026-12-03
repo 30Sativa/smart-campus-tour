@@ -4,6 +4,7 @@ import { useLogout } from '../../auth/use-logout'
 import { roleLabel } from '../../auth/roles'
 import { useMyAvatarUrl } from '../account/hooks'
 import { RouteView } from '../../components/ui/RouteView'
+import { CONSOLE_MAIN_ID, SkipLink } from '../../components/ui/SkipLink'
 import { softConsoleGround, softConsoleMain } from '../../components/ui/ui-classes'
 import { useConsoleDrawer } from '../../components/ui/use-mobile-nav'
 import { useCurrentPageTitle } from '../../components/ui/use-page-title'
@@ -34,6 +35,7 @@ export default function TechnicalShell() {
 
   return (
     <div className={`flex h-[100dvh] overflow-hidden ${softConsoleGround}`}>
+      <SkipLink />
       <MobileNavScrim open={drawer.open} label="Đóng điều hướng kỹ thuật" onClose={drawer.close} />
       <GroupedSidebar
         id="technical-navigation"
@@ -55,7 +57,7 @@ export default function TechnicalShell() {
           <TechnicalBell />
           <ConsoleAccountMenu avatarUrl={avatarUrl} name={user?.username || 'Nhân viên kỹ thuật'} role={roleLabel(user?.role)} profilePath="/technical/profile" profileCurrent={onProfile} onLogout={handleLogout} onNavigate={drawer.close} />
         </ConsoleHeader>
-        <main className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto ${softConsoleMain}`}><RouteView /></main>
+        <main id={CONSOLE_MAIN_ID} tabIndex={-1} className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto focus:outline-none ${softConsoleMain}`}><RouteView /></main>
       </div>
     </div>
   )

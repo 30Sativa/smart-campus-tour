@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { panelClass } from '../../../components/ui/ConsolePrimitives'
+import { ActionBar, panelClass } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass, inputClass } from '../../../components/ui/ui-classes'
-import { Notice } from '../AdminUi'
+import { formatMinutesSeconds } from '../../../components/ui/date-time'
+import { UnsavedChangesGuard } from '../UnsavedChangesGuard'
 import { formatSlot, fromLocalInput, toLocalInput } from '../admin-format'
 import { useRoute, useRoutes } from '../routes/hooks'
 import { routeIssue } from '../routes/route-messages'
@@ -13,6 +14,7 @@ import type { TourInput } from './types'
 import { FallbackVideoField } from './FallbackVideoField'
 import { draftOf, marksOf, type MarkStop } from './fallback-video-marks'
 import { CoverImageField } from './CoverImageField'
+import { Notice } from '../../../components/ui/Notice'
 
 const HEAD_LABEL = { FRONT: 'trước', LEFT: 'trái', RIGHT: 'phải' }
 
@@ -44,7 +46,8 @@ export function TourForm({ initial, currentCoverUrl = null, currentRoute, fixedS
   const [cover, setCover] = useState<File | null>(null)
   // ADR-0075 stage 2: only a Tour on a route revision has the stop ids marks point at; an older server sends none.
   const markStops: MarkStop[] = fixedStops?.flatMap(stop => stop.id ? [{ id: stop.id, order: stop.order, name: stop.name }] : []) ?? []
-  const [markDraft, setMarkDraft] = useState(() => draftOf(initial?.fallbackVideoMarks))
+  const [openedDraft] = useState(() => draftOf(initial?.fallbackVideoMarks))
+  const [markDraft, setMarkDraft] = useState(openedDraft)
   const marked = video.trim() && markStops.length > 0 ? marksOf(markDraft, markStops) : null
   const [clientError, setClientError] = useState('')
   const routes = useRoutes({ isActive: true, page: 1, size: 100 })
@@ -59,6 +62,8 @@ export function TourForm({ initial, currentCoverUrl = null, currentRoute, fixedS
   const options = routes.data?.data.map(r => ({ id: r.id, name: `${r.name} · ${r.stopCount} điểm dừng` })) ?? []
   if (currentRoute && !options.some(o => o.id === currentRoute.id)) options.unshift({ id: currentRoute.id, name: `${currentRoute.name} (đang dùng)` })
   const scheduleChanged = schedule !== toLocalInput(initial?.scheduledStartAt)
+  const dirty = scheduleChanged || name !== (initial?.name ?? '') || description !== (initial?.description ?? '') || routeId !== (initial?.routeId ?? '')
+    || video !== (initial?.fallbackVideoUrl ?? '') || cover !== null || markDraft !== openedDraft
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -73,6 +78,7 @@ export function TourForm({ initial, currentCoverUrl = null, currentRoute, fixedS
   }
 
   return <form onSubmit={submit} className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+    <UnsavedChangesGuard when={dirty && !busy} />
     <fieldset disabled={busy} className={`${panelClass} space-y-4 p-4`}>
       <legend className="sr-only">Thông tin Tour</legend>
       {(clientError || error) && <Notice tone="danger">{clientError || error}</Notice>}
@@ -95,18 +101,18 @@ export function TourForm({ initial, currentCoverUrl = null, currentRoute, fixedS
       <FallbackVideoField value={video} onChange={setVideo} disabled={busy} stops={markStops} marks={markDraft} onMarksChange={setMarkDraft} />
       {fixedStops ? <Notice tone="info">Muốn đổi lịch, tuyến hoặc robot, hãy hủy Tour rồi tạo lại; ở đây chỉ sửa được tên, mô tả, ảnh và video.</Notice>
         : scheduleLocked && <Notice tone="info">Tour đã có đăng ký hoặc lịch sử nên lịch và tuyến bị khóa; chỉ sửa được tên, mô tả, ảnh và video.</Notice>}
-      <div className="flex flex-col-reverse gap-2 border-t border-[#f1f5f9] pt-4 sm:flex-row sm:items-center sm:justify-end">
+      <ActionBar className="-mx-4 -mb-4 rounded-b-[inherit] max-sm:flex-col-reverse max-sm:items-stretch">
         <SaveBlockedHint id="tour-form-missing" tone="neutral" lead="Cần" missing={busy ? [] : routeMissing} />
-        <Link to={cancelTo} className={buttonClass('secondary')}>Hủy bỏ</Link>
+        <Link to={cancelTo} className={buttonClass('ghost')}>Hủy bỏ</Link>
         <button type="submit" disabled={busy || routeMissing.length > 0} aria-describedby={!busy && routeMissing.length > 0 ? 'tour-form-missing' : undefined} className={buttonClass('primary')}>{busy ? 'Đang lưu…' : submitLabel}</button>
-      </div>
+      </ActionBar>
     </fieldset>
 
     <section className={`${panelClass} p-4`} aria-label="Xem trước tuyến">
       <h2 className="text-[15px] font-semibold">Xem trước tuyến</h2>
       {fixedStops ? <ol className="mt-3 divide-y divide-[#e2e8f0]">{fixedStops.map(stop => <li key={stop.order} className="py-2.5 text-sm">
         <span className="font-medium">{stop.order}. {stop.name}</span>
-        <span className="block text-xs text-[#64748b]">Dừng {stop.dwellSeconds}s</span>
+        <span className="block text-xs text-[#64748b]">Dừng {formatMinutesSeconds(stop.dwellSeconds)}</span>
       </li>)}</ol>
         : !routeId ? <p className="py-10 text-center text-sm text-[#94a3b8]">Chọn một tuyến để xem các điểm dừng.</p>
         : route.isError ? <p className="py-6 text-sm text-[#9d3428]">Không tải được cấu hình tuyến.</p>
@@ -116,7 +122,7 @@ export function TourForm({ initial, currentCoverUrl = null, currentRoute, fixedS
           {route.data.availabilityIssues.length > 0 && <Notice tone="warn">{route.data.availabilityIssues.map(routeIssue).join(' ')}</Notice>}
           <ol className="divide-y divide-[#e2e8f0]">{route.data.stops.map(stop => <li key={stop.id} className="py-2.5 text-sm">
             <span className="font-medium">{stop.stopOrder}. {stop.poiName}</span>
-            <span className="block text-xs text-[#64748b]">Dừng {stop.dwellSeconds}s · nhìn {stop.headSteps.map(h => `${HEAD_LABEL[h.preset]} ${h.holdSeconds}s`).join(', ')}</span>
+            <span className="block text-xs text-[#64748b]">Dừng {formatMinutesSeconds(stop.dwellSeconds)} · nhìn {stop.headSteps.map(h => `${HEAD_LABEL[h.preset]} ${formatMinutesSeconds(h.holdSeconds)}`).join(', ')}</span>
           </li>)}</ol>
         </div>}
     </section>

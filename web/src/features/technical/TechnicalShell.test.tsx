@@ -26,9 +26,9 @@ function stubDashboard(body: unknown, status = 200) {
     : new Response(JSON.stringify(body), { status })))
 }
 
-function renderShell(path = '/technical/dashboard') {
+function renderShell(path = '/technical/dashboard', client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   useAuthStore.getState().setAuth('test-token', { userId: 'tech-user', username: 'kythuat', role: 'TechnicalStaff' })
-  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[path]}><Routes>
+  return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><Routes>
     <Route path="/technical" element={<TechnicalShell />}>
       <Route path="dashboard" element={<PageHeader eyebrow="Giám sát" title="Tổng quan" description="" />} />
       <Route path="robots" element={<h1>Danh sách</h1>} />
@@ -109,6 +109,21 @@ describe('TechnicalShell', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Thông báo' }))
     expect(await screen.findByText(/Không đọc được việc đang chờ/)).toBeInTheDocument()
     expect(screen.queryByText('Không có việc đang chờ.')).not.toBeInTheDocument()
+  })
+
+  it('keeps the last list when a re-read fails and says since when it is not updated', async () => {
+    stubDashboard({ success: true, data: DASHBOARD })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    renderShell('/technical/dashboard', client)
+    await screen.findByRole('button', { name: 'Thông báo, 3 việc đang chờ, 1 nghiêm trọng' })
+    expect(screen.queryByText(/Không cập nhật được từ/)).not.toBeInTheDocument()
+
+    stubDashboard({ success: false, message: 'down' }, 500)
+    await client.refetchQueries({ queryKey: ['technical', 'dashboard'] })
+    fireEvent.click(screen.getByRole('button', { name: 'Thông báo, 3 việc đang chờ, 1 nghiêm trọng' }))
+    const panel = within(screen.getByRole('region', { name: 'Bảng thông báo' }))
+    expect(await panel.findByText(/^Không cập nhật được từ \d{2}:\d{2}$/)).toBeInTheDocument()
+    expect(panel.getAllByRole('listitem')).toHaveLength(3)
   })
 
   it('shows the signed-in account with its profile and sign-out', () => {

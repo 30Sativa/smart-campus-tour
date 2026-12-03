@@ -66,8 +66,8 @@ export function quickTourDeadline(tour: QuickTourTimes, now: number, time: (iso:
     passed, timerLabel: 'Thời gian còn lại tới lúc tự hủy',
     chip: left ? `Tự hủy sau ${left}` : tour.autoCancelAt ? 'Đang tự hủy' : 'Quá giờ bắt đầu',
     text: cancelAt
-      ? `Đã quá giờ bắt đầu, không chốt được nữa. Hệ thống sẽ tự hủy lúc ${cancelAt}, hoặc bạn hủy ngay.`
-      : 'Đã quá giờ bắt đầu, không chốt được nữa. Hệ thống sẽ tự hủy, hoặc bạn hủy ngay.',
+      ? `Đã quá giờ bắt đầu, không chốt được nữa. Hệ thống sẽ tự hủy lúc ${cancelAt}, hoặc bạn hủy Tour ở vùng nguy hiểm cuối trang.`
+      : 'Đã quá giờ bắt đầu, không chốt được nữa. Hệ thống sẽ tự hủy, hoặc bạn hủy Tour ở vùng nguy hiểm cuối trang.',
   }
 }
 

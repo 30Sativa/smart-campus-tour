@@ -2832,6 +2832,12 @@ replies return 503 AI_UNAVAILABLE. Caller cancellation propagates. Safe telemetr
 records internal requestId, status, outcome and duration; the
 `SmartCampus.Assistant` meter exposes `assistant.duration` in milliseconds.
 
+Answer text format (2026-12-03): `answer` stays plain text, but it may contain
+line breaks — short paragraphs separated by one blank line, and list lines that
+start with `• `. The assistant removes Markdown emphasis/headings and collapses
+spaces within a line; the 1200-character limit counts the line breaks. Clients
+render it as text (no HTML).
+
 A `DIEM_XEM_CHUNG` session may ask questions. The answer is private to that
 session but visible to everyone in that room; the web labels it as shared.
 

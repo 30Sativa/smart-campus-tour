@@ -2,6 +2,7 @@ import { BellBody, BellList, BellMessage, BellRow, BellSection, NotificationBell
 import { usePhysicalRobots, useTechnicalDashboard } from './technical-hooks'
 import { actionItemDescription, hasMapMismatch } from './robot-readiness'
 import { technicalInternalLink } from './technical-nav'
+import { formatTime } from '../../components/ui/date-time'
 
 /** The bell re-reads the Dashboard on its own; the Dashboard page polls faster while it is open. */
 const POLL_MS = 60_000
@@ -27,6 +28,8 @@ export function TechnicalBell() {
     <NotificationBell count={items.length} urgent={urgent > 0} label={label}>
       <BellBody>
         <BellSection title="Việc đang chờ" count={items.length} urgent={urgent > 0}>
+          {/* A failed re-read keeps the last list; say how old it is so it is not taken as current. */}
+          {dashboard.isError && dashboard.data && <p role="status" className="border-b border-[#f1f5f9] bg-[#fffbeb] px-4 py-2 text-xs font-semibold text-[#8a5a06]">Không cập nhật được từ {formatTime(dashboard.dataUpdatedAt)}</p>}
           {items.length > 0 ? (
             <BellList>
               {items.map((item, index) => (

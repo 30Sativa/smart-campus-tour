@@ -182,7 +182,7 @@ describe('staff preparation UI', () => {
     show(<WorkQueue urgent />)
     expect(await screen.findByText(/23 đăng ký chờ duyệt · 37 Tour chưa chốt · 0 POI cần hoàn thiện/)).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Đăng ký chờ duyệt' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Mở/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hiện hàng chờ' }))
     expect(screen.getByRole('group', { name: 'Đăng ký chờ duyệt' })).toBeInTheDocument()
   })
 
@@ -206,7 +206,7 @@ describe('staff preparation UI', () => {
     failRegistrations = true
     show(<WorkQueue urgent={false} />)
     const registrations = screen.getByRole('group', { name: 'Đăng ký chờ duyệt' })
-    expect(await within(registrations).findByRole('alert')).toHaveTextContent('Không tải được.')
+    expect(await within(registrations).findByRole('alert')).toHaveTextContent(/Không tải được dữ liệu vận hành/)
     expect(within(registrations).getByRole('heading')).toHaveTextContent(/Đăng ký chờ duyệt\s*-/)
     expect(await within(screen.getByRole('group', { name: 'Tour chưa chốt' })).findByText('37')).toBeInTheDocument()
   })
@@ -287,7 +287,7 @@ describe('staff preparation UI', () => {
     expect(requests.some(url => url.pathname === '/api/maps/versions/map-old/package')).toBe(true)
   })
 
-  it('says there is no map only when no map version is selected', async () => {
+  it('keeps the list open and draws no map while there is no POI yet', async () => {
     vi.mocked(fetch).mockImplementationOnce(async () => respond([]))
     show(<StaffManagePoisPage />, '/staff/manage/pois')
     expect(await screen.findByText('Chưa có bản đồ cho các POI đang lọc.')).toBeInTheDocument()
@@ -500,17 +500,17 @@ describe('staff preparation UI', () => {
       { ...proposal('poi-c', 'map-a', 'test123-v1', 'Điểm C'), canDiscard: false }]
     show(<StaffManagePoisPage />, '/staff/manage/pois')
     const chosen = await openCard('Điểm A')
-    fireEvent.click(within(chosen).getByRole('button', { name: 'Xoá điểm' }))
-    const dialog = screen.getByRole('dialog', { name: 'Xoá Điểm A?' })
+    fireEvent.click(within(chosen).getByRole('button', { name: 'Xóa điểm' }))
+    const dialog = screen.getByRole('dialog', { name: 'Xóa Điểm A?' })
     expect(dialog).toHaveTextContent('Lịch sử chỉnh sửa và kiểm chứng vẫn được lưu.')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Xoá điểm' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa điểm' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(discardBodies).toEqual([{ expectedRevisionNumber: 1, expectedRowVersion: 'rv-a' }])
     // The removed point leaves the map, and its card goes with it.
     const map = await screen.findByRole('img', { name: /với 1 POI/ })
     expect(within(map).getByRole('button', { name: /Điểm C/ })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Điểm đang chọn' })).not.toBeInTheDocument()
-    expect(within(await openCard('Điểm C')).queryByRole('button', { name: 'Xoá điểm' })).not.toBeInTheDocument()
+    expect(within(await openCard('Điểm C')).queryByRole('button', { name: 'Xóa điểm' })).not.toBeInTheDocument()
   })
 
   it('offers delete, retire or reactivate exactly as the server flags say (ADR-0062)', async () => {
@@ -519,7 +519,7 @@ describe('staff preparation UI', () => {
     proposals = [used, free]
     show(<StaffManagePoisPage />, '/staff/manage/pois')
     let chosen = await openCard('Điểm A')
-    expect(within(chosen).queryByRole('button', { name: 'Xoá điểm' })).not.toBeInTheDocument()
+    expect(within(chosen).queryByRole('button', { name: 'Xóa điểm' })).not.toBeInTheDocument()
     expect(within(chosen).queryByRole('button', { name: 'Dùng lại' })).not.toBeInTheDocument()
     fireEvent.click(within(chosen).getByRole('button', { name: 'Ngưng dùng' }))
     const dialog = screen.getByRole('dialog', { name: 'Ngưng dùng Điểm A?' })
@@ -546,7 +546,7 @@ describe('staff preparation UI', () => {
     // A point the filter hides takes its card with it.
     expect(screen.queryByRole('region', { name: 'Điểm đang chọn' })).not.toBeInTheDocument()
     fireEvent.click(within(list).getByRole('button', { name: 'Chọn Điểm C' }))
-    expect(within(screen.getByRole('region', { name: 'Điểm đang chọn' })).getByRole('button', { name: 'Xoá điểm' })).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Điểm đang chọn' })).getByRole('button', { name: 'Xóa điểm' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /^Ngưng dùng\s*1$/ }))
     fireEvent.click(within(list).getByRole('button', { name: 'Chọn Điểm A' }))
@@ -561,9 +561,9 @@ describe('staff preparation UI', () => {
     proposals = [{ ...draft, canDiscard: true } as PoiProposal]
     discardResponse = new Response(JSON.stringify({ success: false, message: 'POI đã từng đạt kiểm chứng nên không thể xoá.' }), { status: 409 })
     show(<StaffManagePoisPage />, '/staff/manage/pois')
-    fireEvent.click(within(await openCard('Điểm A')).getByRole('button', { name: 'Xoá điểm' }))
-    const dialog = screen.getByRole('dialog', { name: 'Xoá Điểm A?' })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Xoá điểm' }))
+    fireEvent.click(within(await openCard('Điểm A')).getByRole('button', { name: 'Xóa điểm' }))
+    const dialog = screen.getByRole('dialog', { name: 'Xóa Điểm A?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa điểm' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('POI đã từng đạt kiểm chứng nên không thể xoá.')
   })
 

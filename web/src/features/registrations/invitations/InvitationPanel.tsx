@@ -11,7 +11,7 @@ import { ConfirmationDialog as RepConfirmationDialog, Callout } from '../../repr
 import { repButton } from '../../representative/rep-classes'
 import { presenceSummary, time, viewerPresence } from './viewer-presence'
 
-const statusLabel = { NOT_REQUESTED: 'Chưa gửi', PENDING: 'Đang chờ gửi', ACCEPTED: 'Dịch vụ chấp nhận gửi', FAILED: 'Gửi thất bại', UNKNOWN: 'Chưa biết kết quả' }
+const statusLabel = { NOT_REQUESTED: 'Chưa gửi', PENDING: 'Đang chờ gửi', ACCEPTED: 'Đã gửi đi (chưa biết đã nhận)', FAILED: 'Gửi thất bại', UNKNOWN: 'Chưa biết kết quả' }
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 409) return 'Dữ liệu hoặc quyền thao tác đã thay đổi. Tải lại trước khi tiếp tục; gửi lại cần cách nhau một phút.'
@@ -43,7 +43,7 @@ export function InvitationPanel({ registrationId, rowVersion, tourRowVersion, va
   const client = useQueryClient()
   const key = ['registration-invitations', owner, registrationId]
   const query = useQuery({ queryKey: key, queryFn: ({ signal }) => invitationsApi.get(registrationId, signal),
-    enabled: Boolean(owner), retry: false, refetchInterval: 5000 })
+    enabled: Boolean(owner), retry: false, refetchInterval: 15_000 })
   const mutation = useMutation({ mutationFn: (write: InvitationWrite) => invitationsApi.write(registrationId, write),
     onSuccess: () => client.invalidateQueries({ queryKey: key }) })
   const [choice, setChoice] = useState<InvitationWrite | null>(null)
@@ -62,7 +62,7 @@ export function InvitationPanel({ registrationId, rowVersion, tourRowVersion, va
       onError: failure => { if (failure instanceof ApiError && failure.status === 409) { setChoice(null); void query.refetch() } } })
   }
   if (variant === 'representative') return <section aria-label="Hỗ trợ lời mời" className="rep-panel rep-stack">
-    <div className="rep-panel-head"><h2>Lời mời và email</h2><button type="button" className={repButton('secondary', 'sm')} disabled={query.isFetching || mutation.isPending} onClick={() => void query.refetch()}>Tải lại lời mời</button></div>
+    <div className="rep-panel-head"><h2>Lời mời và email</h2><button type="button" className={repButton('secondary', 'sm')} disabled={mutation.isPending} onClick={() => void query.refetch()}>Tải lại lời mời</button></div>
     {query.isPending && <p aria-busy="true">Đang tải lời mời…</p>}
     {query.isError && <Callout tone="danger" title="Không tải được lời mời" role="alert">Thử tải lại danh sách. Thông tin đã có chưa bị thay đổi.</Callout>}
     {mutation.isError && !choice && <Callout tone="danger" title={message(mutation.error)} role="alert" />}
@@ -76,12 +76,13 @@ export function InvitationPanel({ registrationId, rowVersion, tourRowVersion, va
         <td data-label="Hiệu lực mã"><div className="rep-table-cell"><span className={`rep-badge rep-badge--${item.revokedAt || new Date(item.expiresAt) <= new Date() ? 'muted' : 'ok'}`}>{item.revokedAt ? 'Đã thu hồi mã' : new Date(item.expiresAt) <= new Date() ? 'Mã đã hết hạn' : 'Mã còn hiệu lực'}</span><p className="rep-hint num">Hạn: {time(item.expiresAt)}</p></div></td>
         <td data-label="Email lời mời"><span className={`rep-badge rep-badge--${item.emailStatus === 'FAILED' ? 'danger' : item.emailStatus === 'ACCEPTED' ? 'info' : 'muted'}`}>{statusLabel[item.emailStatus] ?? 'Chưa biết kết quả'}</span></td>
         {summary && <td data-label="Người xem"><RepPresence item={item} /></td>}
-        <td data-label="Thao tác"><div className="rep-stack"><button type="button" className={repButton('secondary', 'sm')} disabled={!item.canSend || mutation.isPending || query.isFetching} aria-label={`${actionName.resend} ${item.displayName}`} onClick={() => choose('resend', item)}>Gửi lại email</button><details className="rep-invitation-more"><summary>Thao tác khác</summary><div className="rep-stack"><button type="button" className={repButton('secondary', 'sm')} disabled={!item.canReissue || mutation.isPending || query.isFetching} aria-label={`${actionName.reissue} ${item.displayName}`} onClick={() => choose('reissue', item)}>Thu hồi và cấp mã mới</button><button type="button" className={repButton('danger', 'sm')} disabled={!item.canRevoke || mutation.isPending || query.isFetching} aria-label={`${actionName.revoke} ${item.displayName}`} onClick={() => choose('revoke', item)}>Thu hồi mã</button></div></details></div></td>
+        <td data-label="Thao tác"><div className="rep-stack"><button type="button" className={repButton('secondary', 'sm')} disabled={!item.canSend || mutation.isPending} aria-label={`${actionName.resend} ${item.displayName}`} onClick={() => choose('resend', item)}>Gửi lại email</button><details className="rep-invitation-more"><summary>Thao tác khác</summary><div className="rep-stack"><button type="button" className={repButton('secondary', 'sm')} disabled={!item.canReissue || mutation.isPending} aria-label={`${actionName.reissue} ${item.displayName}`} onClick={() => choose('reissue', item)}>Thu hồi và cấp mã mới</button><button type="button" className={repButton('danger', 'sm')} disabled={!item.canRevoke || mutation.isPending} aria-label={`${actionName.revoke} ${item.displayName}`} onClick={() => choose('revoke', item)}>Thu hồi mã</button></div></details></div></td>
       </tr>)}</tbody></table></div>}
-      {query.data.items.length > 0 && <p className="rep-hint">Gửi lại giữ nguyên mã và phiên đang xem. Cấp mã mới ngắt phiên cũ, giữ nguyên hạn. Dịch vụ chấp nhận gửi chưa xác nhận người nhận đã nhận thư.</p>}
+      {query.data.items.length > 0 && <p className="rep-hint">Gửi lại giữ nguyên mã và phiên đang xem. Cấp mã mới ngắt phiên cũ, giữ nguyên hạn. “Đã gửi đi” nghĩa là dịch vụ email đã nhận thư để gửi, chưa xác nhận người nhận đã nhận thư.</p>}
     </>}
     <RepConfirmationDialog open={choice !== null} title={dialogTitle(choice?.operation, target)}
-      confirmLabel={choice?.operation === 'resend' ? 'Gửi lại' : choice?.operation === 'issue' ? 'Cấp và gửi' : 'Xác nhận thu hồi'} busy={mutation.isPending} onConfirm={submit} onClose={() => { if (!mutation.isPending) setChoice(null) }}>
+      confirmLabel={choice?.operation === 'resend' ? 'Gửi lại' : choice?.operation === 'issue' ? 'Cấp và gửi' : 'Xác nhận thu hồi'}
+      tone={choice?.operation === 'revoke' || choice?.operation === 'reissue' ? 'danger' : 'primary'} busy={mutation.isPending} onConfirm={submit} onClose={() => { if (!mutation.isPending) setChoice(null) }}>
       <p>{choice?.operation === 'issue' ? 'Các dòng đã được chấp nhận và đủ điều kiện sẽ nhận lời mời riêng gồm lịch, link Tour và mã truy cập.' : choice?.operation === 'resend' ? 'Gửi cùng mã hiện hành tới email đã duyệt; phiên đang xem được giữ nguyên.' : choice?.operation === 'reissue' ? 'Mã và mọi phiên cũ sẽ bị thu hồi ngay. Mã mới giữ nguyên hạn; gửi email lỗi không khôi phục mã cũ.' : 'Mã và mọi phiên đang dùng lời mời này sẽ ngừng hiệu lực. Người nhận sẽ được báo qua email, không kèm mã.'}</p>
       {mutation.isError && <p className="rep-error-message" role="alert">{message(mutation.error)}</p>}
     </RepConfirmationDialog>
@@ -89,7 +90,7 @@ export function InvitationPanel({ registrationId, rowVersion, tourRowVersion, va
   return <section aria-label="Hỗ trợ lời mời" className="rounded-xl border border-slate-200 bg-white p-4">
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-base font-semibold text-slate-900">Lời mời và email</h2>
-      <button className={buttonClass('secondary', 'sm')} disabled={query.isFetching || mutation.isPending} onClick={() => void query.refetch()}>Tải lại lời mời</button>
+      <button className={buttonClass('secondary', 'sm')} disabled={mutation.isPending} onClick={() => void query.refetch()}>Tải lại lời mời</button>
     </div>
     {query.isPending && <p aria-busy="true">Đang tải lời mời…</p>}
     {query.isError && <p role="alert">Không tải được lời mời. Vui lòng thử tải lại.</p>}
@@ -108,12 +109,12 @@ export function InvitationPanel({ registrationId, rowVersion, tourRowVersion, va
           <ConsolePresence item={item} />
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
-          <button className={buttonClass('secondary', 'sm')} disabled={!item.canSend || mutation.isPending || query.isFetching} aria-label={`${actionName.resend} ${item.displayName}`} onClick={() => choose('resend', item)}>Gửi lại email</button>
-          <button className={buttonClass('secondary', 'sm')} disabled={!item.canReissue || mutation.isPending || query.isFetching} aria-label={`${actionName.reissue} ${item.displayName}`} onClick={() => choose('reissue', item)}>Thu hồi và cấp mã mới</button>
-          <button className={buttonClass('danger', 'sm')} disabled={!item.canRevoke || mutation.isPending || query.isFetching} aria-label={`${actionName.revoke} ${item.displayName}`} onClick={() => choose('revoke', item)}>Thu hồi mã</button>
+          <button className={buttonClass('secondary', 'sm')} disabled={!item.canSend || mutation.isPending} aria-label={`${actionName.resend} ${item.displayName}`} onClick={() => choose('resend', item)}>Gửi lại email</button>
+          <button className={buttonClass('secondary', 'sm')} disabled={!item.canReissue || mutation.isPending} aria-label={`${actionName.reissue} ${item.displayName}`} onClick={() => choose('reissue', item)}>Thu hồi và cấp mã mới</button>
+          <button className={buttonClass('danger', 'sm')} disabled={!item.canRevoke || mutation.isPending} aria-label={`${actionName.revoke} ${item.displayName}`} onClick={() => choose('revoke', item)}>Thu hồi mã</button>
         </div>
       </article>)}</div>
-      {query.data.items.length > 0 && <p className="mt-3 text-xs text-slate-500">Gửi lại giữ nguyên mã và phiên đang xem. Cấp mã mới ngắt phiên cũ, giữ nguyên hạn. Dịch vụ chấp nhận gửi chưa xác nhận người nhận đã nhận thư.</p>}
+      {query.data.items.length > 0 && <p className="mt-3 text-xs text-slate-500">Gửi lại giữ nguyên mã và phiên đang xem. Cấp mã mới ngắt phiên cũ, giữ nguyên hạn. “Đã gửi đi” nghĩa là dịch vụ email đã nhận thư để gửi, chưa xác nhận người nhận đã nhận thư.</p>}
     </>}
     <ConfirmationDialog open={choice !== null} title={dialogTitle(choice?.operation, target)}
       description={choice?.operation === 'issue' ? 'Mỗi dòng đã duyệt sẽ nhận một email riêng gồm lịch, link Tour và mã truy cập.' : choice?.operation === 'resend' ? 'Gửi cùng mã hiện hành tới email đã duyệt; phiên đang xem được giữ nguyên.' : choice?.operation === 'reissue' ? 'Mã và mọi phiên cũ sẽ bị thu hồi ngay. Mã mới giữ nguyên hạn; gửi email lỗi không khôi phục mã cũ.' : 'Mã và mọi phiên đang dùng lời mời này sẽ ngừng hiệu lực. Người nhận sẽ được báo qua email, không kèm mã.'}
