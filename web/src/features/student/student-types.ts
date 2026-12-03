@@ -116,4 +116,6 @@ export interface AiChatMessage {
   retryable?: boolean
   /** Live Q&A: the POI the answer refers to (the POI at question time), when the backend sent one. */
   poiName?: string
+  /** Live Q&A: the approved content had no answer, so the reply says so and suggests other questions. */
+  outOfScope?: boolean
 }
