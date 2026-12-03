@@ -605,7 +605,7 @@ describe('Staff versioned POI workflow', () => {
       expect(screen.getByRole('img', { name: 'Nhìn từ trên: PAN 45° trái' })).toBeInTheDocument()
       expect(screen.getByRole('img', { name: 'Nhìn ngang: TILT 10° cúi' })).toBeInTheDocument()
       fireEvent.change(screen.getByRole('spinbutton', { name: /^PAN/ }), { target: { value: '200' } })
-      expect(screen.getByText(/Góc PAN phải từ -170 đến 170 độ/)).toBeInTheDocument()
+      expect(screen.getByText(/Góc PAN phải từ -160 đến 160 độ/)).toBeInTheDocument()
       expect(screen.getByText(/Còn thiếu: hoạt động đầu camera hợp lệ/)).toBeInTheDocument()
       fireEvent.click(screen.getByRole('radio', { name: /Quét trái, phải/ }))
       expect(screen.getByText(/quay chậm sang trái, rồi sang phải, rồi về chỗ cũ/)).toBeInTheDocument()

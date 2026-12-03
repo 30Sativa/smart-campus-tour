@@ -288,10 +288,16 @@ static void test_limits_rejected(void)
 {
 	printf("test_limits_rejected\n");
 	reset(); (void)HeadCore_Zero();
-	CHECK(HeadCore_Command(HEAD_PAN_LIMIT_CDEG + 1, 0) == HEAD_ERR_LIMIT, "pan beyond limit rejected");
-	CHECK(HeadCore_Command(0, -(HEAD_TILT_LIMIT_CDEG + 1)) == HEAD_ERR_LIMIT, "tilt beyond limit rejected");
+	CHECK(HeadCore_Command(HEAD_ANGLE_MAX_CDEG + 1, 0) == HEAD_ERR_LIMIT, "pan beyond +/-180 deg rejected");
+	CHECK(HeadCore_Command(0, -(HEAD_ANGLE_MAX_CDEG + 1)) == HEAD_ERR_LIMIT, "tilt beyond +/-180 deg rejected");
 	CHECK(HeadCore_GetTargetSteps(HEAD_AXIS_PAN) == 0 && HeadCore_GetTargetSteps(HEAD_AXIS_TILT) == 0, "rejected command leaves targets unchanged");
 	CHECK(HeadCore_Command(-HEAD_PAN_LIMIT_CDEG, HEAD_TILT_LIMIT_CDEG) == HEAD_OK, "exact limits accepted");
+	/* 03/12/2026: vuot gioi han mem thi kep ve gioi han, dau van quay toi do. */
+	CHECK(HeadCore_Command(17000, -(HEAD_TILT_LIMIT_CDEG + 500)) == HEAD_OK, "170 deg PAN (beyond the limit) accepted");
+	CHECK(HeadCore_GetTargetSteps(HEAD_AXIS_PAN) == cdeg_steps(0, HEAD_PAN_LIMIT_CDEG), "... and clamped to the PAN limit");
+	CHECK(HeadCore_GetTargetSteps(HEAD_AXIS_TILT) == -cdeg_steps(1, HEAD_TILT_LIMIT_CDEG), "... TILT clamped to its limit too");
+	CHECK(HEAD_PAN_LIMIT_CDEG == 16000 && HEAD_PAN_HOME_OFFSET_CDEG - HEAD_PAN_LIMIT_CDEG >= 1000,
+	      "PAN limit 160 deg, at least 10 deg from the stop");
 }
 
 static void test_reverse_mid_move(void)

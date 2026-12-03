@@ -65,7 +65,7 @@ cần 650 ns).
 | `HEAD_HOME_SPEED_DPS` | 20 °/s | Tốc độ khi tìm vật cản (PAN 711 xung/s, TILT 2844 xung/s, cả hai 1/16) |
 | `HEAD_HOME_SETTLE_MS` | 200 | Đứng yên tại vật cản cho rotor hết rung trước khi đặt mốc |
 | `HEAD_HOME_PHASE_ALIGN` | 1 | Kết thúc seek ở cùng pha điện của driver để mốc 0 lặp lại (xem dưới) |
-| `HEAD_PAN_LIMIT_CDEG`, `HEAD_TILT_LIMIT_CDEG` | 17000 / 1800 | Giới hạn mềm: PAN ±170° (cách vật cản 4°), TILT ±18° (160 bước đủ, cách vật cản cúi 2°) |
+| `HEAD_PAN_LIMIT_CDEG`, `HEAD_TILT_LIMIT_CDEG` | 16000 / 1800 | Giới hạn mềm: PAN ±160° (03/12/2026, trước 170°; cách vật cản 14° cho đủ chỗ sai số HOME, độ rơ hộp số và trượt bước), TILT ±18°. Lệnh góc vượt giới hạn được **kẹp về giới hạn**, đầu vẫn quay tới đó; chỉ góc ngoài ±180° (`HEAD_ANGLE_MAX_CDEG`) mới bị `ERR,head_limit` |
 | `HEAD_JOG_SPEED_DPS` | 30 °/s | Tốc độ khi nhấn/giữ nút |
 | `HEAD_JOG_TIMEOUT_MS` | 300 | Deadman của JOG |
 | `HEAD_MAX_SPEED_DPS` | 60 °/s | Tốc độ trục ra |

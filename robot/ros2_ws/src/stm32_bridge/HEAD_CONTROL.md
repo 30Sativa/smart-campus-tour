@@ -21,8 +21,8 @@ Trạng thái: **code và test offline xong, chưa chạy với ROS thật và r
 | service | `contactor/set` | `std_srvs/srv/SetBool` | Bật/tắt contactor (PA10). Thành công khi một khung FB **sinh sau** lệnh này báo đúng trạng thái. Xem bảng kết quả bên dưới |
 | topic (pub) | `contactor/state` | `std_msgs/msg/Bool` | Trạng thái lệnh của PA10, 1 Hz và khi đổi |
 
-Quy ước góc: PAN dương = quay trái, 0° = phía trước, giới hạn ±170° (vật cản
-phía sau, cạnh ở 174°). TILT dương = ngửa lên, giới hạn ±18° (vật cản cúi
+Quy ước góc: PAN dương = quay trái, 0° = phía trước, giới hạn ±160° (vật cản
+phía sau, cạnh ở 174°; từ 03/12/2026, trước là ±170°). Lệnh góc vượt giới hạn thì firmware kẹp về ±160°. TILT dương = ngửa lên, giới hạn ±18° (vật cản cúi
 20°). Góc làm tròn tới vi bước: PAN 0,028°, TILT 0,007° (DRV8825 vi bước 1/16: TILT từ 01/12, PAN từ 02/12/2026; PAN hộp số 4:1, TILT hộp số 16:1). TILT chạy tối đa khoảng 28°/s.
 
 ## Xoay tự động ở POI (`head/sweep`)
@@ -38,7 +38,7 @@ Tour ở chế độ **Tự động** (mặc định) thì khi robot tới POI c
   Tổng bước bằng 0 nên đầu về **đúng** vị trí bắt đầu; TILT giữ nguyên. Khoảng
   19 s với ±135°.
 - Mỗi bên tối đa `head_sweep_deg` (135°), tự thu nhỏ để không chạm giới hạn mềm
-  ±170° (đầu đang ở +100° thì chỉ quay trái 69,6°).
+  ±160° (đầu đang ở +100° thì chỉ quay trái 59,85°).
 - **Tay thắng:** bất kỳ lệnh tay nào (`head/jog` khác 0, `head/step`, `head/set`,
   `head/stop|off|zero`) hủy lượt quét, và lượt quét không gửi thêm lệnh nào sau đó.
   `STEP`/`JOG` chỉ đổi đích của trục được nhấn (firmware cộng `STEP` vào đích
@@ -50,7 +50,7 @@ Tour ở chế độ **Tự động** (mặc định) thì khi robot tới POI c
 |---|---|---|
 | `head_sweep_deg` | 135 | Biên độ mỗi bên (0 = không quay) |
 | `head_sweep_pan_deg_per_step` | 0,45 | **Phải khớp firmware** (bước đủ, hộp số 4:1 từ 24/11/2026) |
-| `head_sweep_pan_limit_deg` | 170 | **Phải khớp** `HEAD_PAN_LIMIT_CDEG` |
+| `head_sweep_pan_limit_deg` | 160 | **Phải khớp** `HEAD_PAN_LIMIT_CDEG` (16000 từ 03/12/2026) |
 | `head_sweep_speed_dps` | 30 | Chỉ để tính timeout; tốc độ thật là `HEAD_JOG_SPEED_DPS` của firmware |
 
 ## Tự động khi khởi động
