@@ -126,6 +126,8 @@ public static class DependencyInjection
             configuration.GetValue<int?>("Tours:PersonalDataRetentionDays")));
         services.AddScoped<IScheduleBlockRepository, EfScheduleBlockRepository>();
         services.AddSingleton(_ => new MapPoiSettings(configuration.GetValue<decimal?>("Maps:PoiClearanceMeters")));
+        services.AddSingleton(_ => new SmartCampus.Application.Features.StudentTour.NarrationTimingSettings(
+            configuration.GetValue<int?>("Narration:LeadInSeconds")));
         services.AddSingleton(_ => new RouteRuleSettings(configuration.GetValue<int?>("Routes:MinStops"),
             configuration.GetValue<decimal?>("Routes:MinStopSeparationMeters"), configuration.GetValue<decimal?>("Routes:NarrationCharsPerSecond")));
         services.AddSingleton(_ => new TourScheduleSettings(configuration.GetSection("Tours:Shifts").Get<TourShiftOption[]>(),

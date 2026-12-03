@@ -43,6 +43,38 @@ public sealed class StudentTourViewTests
         Assert.Null(view.Stops[1].AudioUrl); // no narration text: nothing to read
     }
 
+    [Theory]
+    [InlineData("OBSERVING", true)]
+    [InlineData("NAVIGATING", false)] // the robot left: no narration is due
+    public async Task NarrationStartsAt_IsTheArrivalPlusTheLeadIn_WhileTheRobotPresentsTheStop(string step, bool due)
+    {
+        var arrived = DateTimeOffset.UtcNow.AddSeconds(-2);
+        var reader = new FakeReader { Data = Data("RUNNING", step: step, current: LibraryId) with { ArrivedAt = arrived } };
+        var before = DateTimeOffset.UtcNow;
+        var view = await new GetStudentTourViewQueryHandler(new FakeAccess(), reader, new FakeCodes(),
+                new InvitationSettings(true, 24), TimeProvider.System, new NoVotingRoute(), new FakeSpeech(),
+                new NarrationTimingSettings(5))
+            .Handle(new GetStudentTourViewQuery(TourId, "token"), CancellationToken.None);
+
+        Assert.Equal(due ? arrived.AddSeconds(5) : null, view.Progress!.NarrationStartsAt);
+        Assert.InRange(view.ServerTime!.Value, before, DateTimeOffset.UtcNow);
+    }
+
+    [Fact]
+    public async Task NarrationStartsAt_IsUnknown_WithoutARecordedArrival()
+    {
+        var reader = new FakeReader { Data = Data("RUNNING", step: "OBSERVING", current: LibraryId) };
+        var view = await Handler(new FakeAccess(), reader).Handle(new GetStudentTourViewQuery(TourId, "token"), CancellationToken.None);
+
+        Assert.Null(view.Progress!.NarrationStartsAt);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(31)]
+    public void NarrationLeadIn_OutsideZeroToThirtySeconds_IsRefusedAtStartup(int seconds) =>
+        Assert.Throws<InvalidOperationException>(() => new NarrationTimingSettings(seconds));
+
     [Fact]
     public async Task VersionedStop_WithoutServerVoice_LeavesTheBrowserVoice()
     {
