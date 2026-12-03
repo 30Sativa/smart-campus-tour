@@ -6,7 +6,7 @@ import { useMapRaster } from '../../../administration/pois/map/use-map-raster'
 import type { TourDetails } from '../../../administration/tours/types'
 import { tourLegs } from '../../components/fleet-twin'
 import { useFleetRobot } from '../fleet-telemetry'
-import { miniMapLegs, trimEnd } from './mini-map-legs'
+import { endsAt, miniMapLegs, trimEnd } from './mini-map-legs'
 
 const STOP = '#173b5f'
 const CURRENT = '#2563eb'
@@ -39,12 +39,18 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
   const endAlone = routeEnd && !revision?.stops.some(stop => stop.x === routeEnd.x && stop.y === routeEnd.y) ? routeEnd : null
   const driving = detail.tour.state === 'RUNNING' && ['NAVIGATING', 'RETURNING_TO_END'].includes(detail.execution?.currentStep ?? '')
   // The planned path is on the same map as the pose: it is used only with a pose drawn on this map. It is Nav2's plan
-  // for the goal the robot reports, so it is drawn only for the leg this Tour is on: right after a leg changes, the
-  // last report can still carry the plan of the previous goal.
-  const thisLeg = sameId(robot?.legId, detail.execution?.currentLegId)
+  // for the goal the robot is driving to, so it is drawn only for the leg this Tour is on: right after a leg changes,
+  // the last report can still carry the plan of the previous goal. A robot that reports its leg must report this one.
+  // Without the fleet command path the robot reports no leg (ADR-0082); its path then counts when it ends at this
+  // leg's target, since Nav2's plan ends at its goal.
+  const reported = robot?.plannedPath?.points ?? null
+  const target = planned.find(leg => leg.kind === 'next')?.to
+  const thisLeg = robot?.legId
+    ? sameId(robot.legId, detail.execution?.currentLegId)
+    : !!reported && !!target && endsAt(reported, target)
   // An old path is still the robot's last plan, closer to its way than a line through the walls: it is drawn faded,
   // like an old pose, until the robot reports a new one.
-  const path = driving && pose && thisLeg ? robot?.plannedPath?.points ?? null : null
+  const path = driving && pose && thisLeg ? reported : null
   const pathStale = !!path && !robot?.plannedPathFresh
 
   const caption = <p className="mt-2 text-xs text-muted">

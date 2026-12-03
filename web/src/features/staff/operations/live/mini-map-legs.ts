@@ -21,6 +21,18 @@ export function miniMapLegs(legs: TourLeg[], robot: RosPoint | null, plannedPath
   })
 }
 
+/** How far from a leg's target a planned path may end and still be the plan for that leg. */
+export const PATH_GOAL_TOLERANCE_M = 1
+
+/**
+ * Whether a planned path is the robot's plan to `target`. Nav2 plans to its goal, so the path ends there; a path that
+ * ends elsewhere was planned for another goal, for example the previous stop.
+ */
+export function endsAt(path: RosPoint[], target: RosPoint, tolerance = PATH_GOAL_TOLERANCE_M): boolean {
+  const end = path.at(-1)
+  return !!end && Math.hypot(end.x - target.x, end.y - target.y) <= tolerance
+}
+
 /**
  * The part of a planned path still ahead of the robot, starting at the robot. The plan was made up to a second ago
  * from where the robot was then. The robot is on the segment nearest to it, so the points up to that segment's start
