@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.Tours;
@@ -8,9 +9,9 @@ using SmartCampus.Domain.Entities;
 namespace SmartCampus.Application.Features.StreamRelay;
 
 /// <summary>
-/// Where the relay should play the fallback video from. <paramref name="Segment"/> changes each time the robot reaches a
-/// POI (a new stop visit) and is <c>start</c> before the first one; <paramref name="StartSeconds"/> is the mark of the
-/// POI the robot is at or driving to, null when that POI has no mark (or there is none yet).
+/// Where the relay should play the fallback video from. For Operator-selected playback, <paramref name="Segment"/>
+/// identifies the switch and stays stable as the robot moves; <paramref name="StartSeconds"/> is the selected POI mark.
+/// Legacy switch events without selection retain robot-derived positioning.
 /// </summary>
 public sealed record FallbackVideoPosition(RelayDecision Decision, string? Segment = null, int? StartSeconds = null)
 {
@@ -38,16 +39,24 @@ public sealed class GetFallbackVideoPositionQueryHandler(StreamRelaySettings rel
         if (!FallbackPaths.TryParse(query.Path, out var tourId) ||
             await reader.RunningTourFallbackRuntimeAsync(tourId, ct) is not { } tour)
             return new(RelayDecision.Deny);
+        // A Staff-selected switch stays on one segment as the robot moves: playback continues naturally.
+        if (Selection(tour) is { } selected)
+            return new(RelayDecision.Allow, tour.VideoSwitchId!.Value.ToString("x32", System.Globalization.CultureInfo.InvariantCulture), selected.StartSeconds);
         return new(RelayDecision.Allow, tour.CurrentStopVisitId?.ToString("N") ?? BeforeFirstPoi, StartSeconds(tour));
     }
 
-    /// <summary>
-    /// The POI the robot is driving to, otherwise the one it last reached (observing it, paused, or returning to the end).
-    /// The segment only changes on arrival, so a leg keeps playing the previous POI's footage (the drive there) until the
-    /// robot is at the next POI; a publisher started mid-leg begins at the POI it is heading for.
-    /// </summary>
+    /// <summary>The selection saved by the Operator, valid only for its original video.</summary>
+    private static FallbackVideoSelection? Selection(FallbackVideoRuntime tour)
+    {
+        if (tour.VideoSwitchId is null || tour.VideoSwitchJson is null) return null;
+        var selection = JsonSerializer.Deserialize<FallbackVideoSelection>(tour.VideoSwitchJson);
+        return selection?.VideoUrl == tour.VideoUrl ? selection : null;
+    }
+
+    /// <summary>The Operator-selected mark, with robot-derived positioning for legacy switch events only.</summary>
     public static int? StartSeconds(FallbackVideoRuntime tour)
     {
+        if (Selection(tour) is { } selected) return selected.StartSeconds;
         var stop = tour.CurrentStep == TourRuntime.Navigating && tour.CurrentRevisionStopId is { } target
             ? target
             : tour.LastArrivedRevisionStopId;

@@ -295,6 +295,14 @@ public sealed class StreamRelayTests
         Assert.Equal($"{visitA:N} -", (await handler.Handle(new(Key, FallbackPath), default)).Line);
         Assert.Equal($"{visitA:N} -", (await At(SmartCampus.Domain.Entities.TourRuntime.Observing, a, a, visitA, url: video.Replace("0123", "4567"))).Line);
 
+        var selection = System.Text.Json.JsonSerializer.Serialize(new SmartCampus.Application.Features.Tours.FallbackVideoSelection(video, a, 4));
+        reader.Runtime = new(video, SmartCampus.Domain.Entities.TourRuntime.Navigating, b, a, visitA, marks, 123, selection);
+        Assert.Equal("0000000000000000000000000000007b 4", (await handler.Handle(new(Key, FallbackPath), default)).Line);
+        reader.Runtime = reader.Runtime with { CurrentStep = SmartCampus.Domain.Entities.TourRuntime.Observing,
+            CurrentRevisionStopId = b, LastArrivedRevisionStopId = b, CurrentStopVisitId = visitB };
+        Assert.Equal("0000000000000000000000000000007b 4", (await handler.Handle(new(Key, FallbackPath), default)).Line);
+        reader.Runtime = reader.Runtime with { VideoSwitchId = 124 };
+        Assert.Equal("0000000000000000000000000000007c 4", (await handler.Handle(new(Key, FallbackPath), default)).Line);
         reader.Runtime = null;
         Assert.Equal(RelayDecision.Deny, (await handler.Handle(new(Key, FallbackPath), default)).Decision);
         reader.Runtime = new(video, null, null, null, null, marks);

@@ -37,7 +37,18 @@ public sealed class TourVideoModeSqlTests
         await Assert.ThrowsAsync<ForbiddenException>(() => Switch(w, w.H.StaffId, TourVideoModes.Fallback));
         Assert.Equal(TourVideoModes.InvalidCode, (await Refused(w, w.H.OperatorId, TourVideoModes.Live)).Code);
 
+        Assert.Equal(TourVideoModes.InvalidCode, (await Refused(w, w.H.OperatorId, TourVideoModes.Fallback)).Code);
+        await using (var setup = w.H.Context())
+        {
+            var stop = await setup.RouteRevisionStops.Where(s => s.RouteRevisionId == w.H.Route.RevisionId)
+                .OrderBy(s => s.StopOrder).Select(s => s.Id).FirstAsync();
+            setup.Add(TourFallbackVideoMarks.Event(w.H.TourId, Video, [new(stop, 95)], w.H.StaffId, w.H.Start));
+            await setup.SaveChangesAsync();
+        }
         await Switch(w, w.H.OperatorId, TourVideoModes.Fallback, "  Kính mất hình  ");
+        var runtime = await w.H.Service<IStreamEntitlementReader>().RunningTourFallbackRuntimeAsync(w.H.TourId, default);
+        Assert.NotNull(runtime!.VideoSwitchId);
+        Assert.Equal(95, GetFallbackVideoPositionQueryHandler.StartSeconds(runtime));
         var fallback = (await Detail(w)).Video!;
         Assert.Equal((TourVideoModes.Fallback, "Kính mất hình", true), (fallback.Mode, fallback.Reason, fallback.HasFallbackVideo));
         Assert.NotNull(fallback.ActorName);
@@ -127,8 +138,13 @@ public sealed class TourVideoModeSqlTests
 
     private static Task<TourDetails> Detail(World w) => w.H.Send(new GetTourQuery(w.H.TourId, w.H.OperatorId));
 
-    private static Task<TourMutationResult> Switch(World w, Guid actor, string mode, string reason = "Thử chuyển") =>
-        w.H.Send(new SetTourVideoModeCommand(w.H.TourId, actor, mode, reason));
+    private static async Task<TourMutationResult> Switch(World w, Guid actor, string mode, string reason = "Thử chuyển")
+    {
+        await using var db = w.H.Context();
+        var stop = await db.RouteRevisionStops.Where(s => s.RouteRevisionId == w.H.Route.RevisionId)
+            .OrderBy(s => s.StopOrder).Select(s => s.Id).FirstAsync();
+        return await w.H.Send(new SetTourVideoModeCommand(w.H.TourId, actor, mode, reason, stop));
+    }
 
     private static Task<ConflictException> Refused(World w, Guid actor, string mode) =>
         Assert.ThrowsAsync<ConflictException>(() => Switch(w, actor, mode));

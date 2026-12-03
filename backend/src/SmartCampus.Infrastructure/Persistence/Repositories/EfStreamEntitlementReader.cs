@@ -43,6 +43,12 @@ public sealed class EfStreamEntitlementReader(ApplicationDbContext db) : IStream
             .Select(tour => new FallbackVideoRuntime(tour.FallbackVideoUrl!, tour.CurrentStep, tour.CurrentRevisionStopId,
                 tour.LastArrivedRevisionStopId, tour.CurrentStopVisitId,
                 db.TourEvents.Where(e => e.TourId == tour.Id && e.EventType == TourLifecycleEvents.FallbackVideoMarksSet)
+                    .OrderByDescending(e => e.Id).Select(e => e.DataJson).FirstOrDefault(),
+                db.TourEvents.Where(e => e.TourId == tour.Id &&
+                    (e.EventType == TourLifecycleEvents.VideoFallbackStarted || e.EventType == TourLifecycleEvents.VideoLiveRestored))
+                    .OrderByDescending(e => e.Id).Select(e => (long?)e.Id).FirstOrDefault(),
+                db.TourEvents.Where(e => e.TourId == tour.Id &&
+                    (e.EventType == TourLifecycleEvents.VideoFallbackStarted || e.EventType == TourLifecycleEvents.VideoLiveRestored))
                     .OrderByDescending(e => e.Id).Select(e => e.DataJson).FirstOrDefault()))
             .FirstOrDefaultAsync(ct);
 

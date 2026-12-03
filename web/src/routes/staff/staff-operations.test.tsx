@@ -557,7 +557,7 @@ describe('demo flow on the live console', () => {
 
   // ADR-0075: only the Operator switches Viewers to the fallback recording, with a reason; nothing switches by itself.
   it('lets the Operator switch Viewers to the fallback recording with a reason', async () => {
-    tour = { ...demo({}, {}), video: { mode: 'LIVE', since: null, actorName: null, reason: null, hasFallbackVideo: true } }
+    tour = { ...demo({}, {}), fallbackVideoMarks: [{ revisionStopId: 'rrs-1', startSeconds: 95 }], video: { mode: 'LIVE', since: null, actorName: null, reason: null, hasFallbackVideo: true } }
     renderAt('/staff/live/tour-1', '/staff/live/:tourId', <LiveOperationsPage />)
     const panel = await screen.findByRole('group', { name: 'Video cho Viewer' })
     expect(within(panel).getByText('Viewer đang xem: Hình trực tiếp')).toBeInTheDocument()
@@ -565,9 +565,11 @@ describe('demo flow on the live console', () => {
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).getByRole('button', { name: 'Chuyển sang video dự phòng' })).toBeDisabled()
     fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Kính mất hình ở tầng 3' } })
+    expect(within(dialog).getByRole('button', { name: 'Chuyển sang video dự phòng' })).toBeDisabled()
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'POI hiện tại' }), { target: { value: 'rrs-1' } })
     confirm('Chuyển sang video dự phòng')
     await waitFor(() => expect(writes).toHaveLength(1))
-    expect(writes[0]).toEqual({ path: '/api/staff/manage/tours/tour-1/video-mode', body: { mode: 'FALLBACK', reason: 'Kính mất hình ở tầng 3' } })
+    expect(writes[0]).toEqual({ path: '/api/staff/manage/tours/tour-1/video-mode', body: { mode: 'FALLBACK', reason: 'Kính mất hình ở tầng 3', revisionStopId: 'rrs-1' } })
   })
 
   it('shows who switched to the recording and offers the way back to live', async () => {
@@ -577,6 +579,14 @@ describe('demo flow on the live console', () => {
     expect(within(panel).getByText(/Bản ghi hành trình \(không phải trực tiếp\)/)).toBeInTheDocument()
     expect(within(panel).getByText(/bởi Lan Staff .*: Kính mất hình/)).toBeInTheDocument()
     expect(within(panel).getByRole('button', { name: 'Chuyển về trực tiếp' })).toBeEnabled()
+  })
+
+  it('requires video marks before offering fallback playback', async () => {
+    tour = { ...demo({}, {}), video: { mode: 'LIVE', since: null, actorName: null, reason: null, hasFallbackVideo: true } }
+    renderAt('/staff/live/tour-1', '/staff/live/:tourId', <LiveOperationsPage />)
+    const panel = await screen.findByRole('group', { name: 'Video cho Viewer' })
+    expect(within(panel).getByRole('button', { name: 'Chuyển sang video dự phòng' })).toBeDisabled()
+    expect(within(panel).getByText('Cần đặt mốc thời gian POI trong video dự phòng trước khi sử dụng.')).toBeInTheDocument()
   })
 
   it('keeps the switch off while the Tour has no fallback video', async () => {
@@ -589,7 +599,7 @@ describe('demo flow on the live console', () => {
 
   it('shows the mode without the switch to a Staff member who is not the Operator', async () => {
     useAuthStore.getState().setAuth('test-token', { userId: 'staff-2', username: 'minh', role: 'Staff' })
-    tour = { ...demo({}, {}), video: { mode: 'LIVE', since: null, actorName: null, reason: null, hasFallbackVideo: true } }
+    tour = { ...demo({}, {}), fallbackVideoMarks: [{ revisionStopId: 'rrs-1', startSeconds: 95 }], video: { mode: 'LIVE', since: null, actorName: null, reason: null, hasFallbackVideo: true } }
     renderAt('/staff/live/tour-1', '/staff/live/:tourId', <LiveOperationsPage />)
     const panel = await screen.findByRole('group', { name: 'Video cho Viewer' })
     expect(within(panel).getByText('Viewer đang xem: Hình trực tiếp')).toBeInTheDocument()
