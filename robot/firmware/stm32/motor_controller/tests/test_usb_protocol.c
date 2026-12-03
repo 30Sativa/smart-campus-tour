@@ -420,7 +420,7 @@ static void test_head_flow(void)
 
     g_n_err = 0;
     rx("HEAD,23,18001,0\r\n"); run_ms(25);
-    CHECK(g_n_err == 1 && strcmp(g_last_err, "ERR,head_limit\r\n") == 0, "beyond limit -> ERR,head_limit");
+    CHECK(g_n_err == 1 && strcmp(g_last_err, "ERR,head_limit\r\n") == 0, "beyond +/-180 deg -> ERR,head_limit");
     CHECK(fb_field(19) == 22, "head_seq unchanged after a rejected command");
     CHECK(strstr(g_last_fb, ",ERR,") == NULL, "a rejected HEAD does not turn the wheel status into ERR");
 

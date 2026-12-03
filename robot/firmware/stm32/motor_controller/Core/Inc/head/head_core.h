@@ -173,10 +173,16 @@
 
 /* Gioi han goc tinh tu moc 0, centi-do. Phai NHO HON khoang cach toi vat can
  * de khong bao gio ep vao vat can khi chay binh thuong. Lenh goc tuyet doi
- * vuot gioi han bi tu choi; STEP/JOG thi dung lai o gioi han. */
-/* PAN: +/-170 do, cach canh vat can (174 do) 4 do. */
+ * vuot gioi han (nhung trong +/-HEAD_ANGLE_MAX_CDEG) duoc KEP ve gioi han, dau van
+ * quay toi do; STEP/JOG cung dung lai o gioi han (03/12/2026, truoc la tu choi). */
+/* PAN: +/-160 do (03/12/2026, truoc 170), cach canh vat can (174 do) 14 do: du cho
+ * sai so HOME, do ro hop so 4:1 va mot it truot buoc ma khong cham vat can. */
 #ifndef HEAD_PAN_LIMIT_CDEG
-#define HEAD_PAN_LIMIT_CDEG 17000
+#define HEAD_PAN_LIMIT_CDEG 16000
+#endif
+/* Lenh goc ngoai +/-180 do la vo nghia: ERR,head_limit thay vi kep. */
+#ifndef HEAD_ANGLE_MAX_CDEG
+#define HEAD_ANGLE_MAX_CDEG 18000
 #endif
 
 /* TILT: +/-18 do (cui 18, ngua 18) = 160 buoc du qua hop so 16:1; vat can cui

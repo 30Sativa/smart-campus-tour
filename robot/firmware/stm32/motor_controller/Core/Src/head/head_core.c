@@ -188,6 +188,13 @@ static void HeadCore_NoteDirectionLocked(HeadAxis *a, int32_t new_target)
 	a->approach_need = (uint8_t)((a->approach_steps > 0) && (new_target < a->pos));
 }
 
+static int32_t HeadCore_ClampCdeg(int32_t cdeg, int32_t limit)
+{
+	if (cdeg > limit)  return limit;
+	if (cdeg < -limit) return -limit;
+	return cdeg;
+}
+
 HeadResult HeadCore_Command(int32_t pan_cdeg, int32_t tilt_cdeg)
 {
 	int32_t pan_steps;
@@ -201,11 +208,13 @@ HeadResult HeadCore_Command(int32_t pan_cdeg, int32_t tilt_cdeg)
 	{
 		return HEAD_ERR_NOT_ZEROED;
 	}
-	if ((HeadCore_Abs32(pan_cdeg) > axes[HEAD_AXIS_PAN].limit_cdeg) ||
-	    (HeadCore_Abs32(tilt_cdeg) > axes[HEAD_AXIS_TILT].limit_cdeg))
+	if ((HeadCore_Abs32(pan_cdeg) > HEAD_ANGLE_MAX_CDEG) || (HeadCore_Abs32(tilt_cdeg) > HEAD_ANGLE_MAX_CDEG))
 	{
 		return HEAD_ERR_LIMIT;
 	}
+	/* Vuot gioi han mem: di toi gioi han (gan vat can nhung khong cham), khong tu choi. */
+	pan_cdeg = HeadCore_ClampCdeg(pan_cdeg, axes[HEAD_AXIS_PAN].limit_cdeg);
+	tilt_cdeg = HeadCore_ClampCdeg(tilt_cdeg, axes[HEAD_AXIS_TILT].limit_cdeg);
 
 	pan_steps = HeadCore_CdegToSteps(&axes[HEAD_AXIS_PAN], pan_cdeg);
 	tilt_steps = HeadCore_CdegToSteps(&axes[HEAD_AXIS_TILT], tilt_cdeg);
