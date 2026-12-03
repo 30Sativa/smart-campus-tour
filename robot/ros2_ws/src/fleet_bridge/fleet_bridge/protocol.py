@@ -101,6 +101,7 @@ def build_report(
     localized: bool | None = None,
     motion_ready: bool | None = None,
     fault_code: str | None = None,
+    planned_path: dict[str, object] | None = None,
 ) -> dict[str, object]:
     if not ROBOT_CODE_PATTERN.fullmatch(robot_code):
         raise ValueError('robot code is not valid for Fleet Sync v1')
@@ -117,7 +118,7 @@ def build_report(
     if status in {'NAVIGATING', 'ARRIVED', 'FAILED'} and not leg_id:
         raise ValueError('legId is required for leg-specific execution statuses')
 
-    return {
+    report = {
         'robotId': robot_code,
         'streamId': canonical_stream,
         'seq': seq,
@@ -132,6 +133,10 @@ def build_report(
         'faultCode': fault_code,
         'batteryPercent': None,
     }
+    # Optional (ADR-0082): sent only when there is a path, so a report without one is exactly the v1 fixture.
+    if planned_path is not None:
+        report['plannedPath'] = planned_path
+    return report
 
 
 def serialize_report(report: dict[str, object]) -> str:

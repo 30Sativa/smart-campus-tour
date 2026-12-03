@@ -38,6 +38,23 @@ are not reported because graph introspection is unreliable under the Fast DDS Di
 `diagnostics_enabled: false` to turn the report off. Code: `diagnostics.py` (pure logic and HTTPS loop,
 `test/test_diagnostics.py`) and `diagnostics_ros.py` (subscriptions only, no publisher).
 
+## Nav2 planned path (on by default, ADR-0082)
+
+`planned_path_enabled: true` subscribes to `planned_path_topic` (`plan`, Nav2 `planner_server`, depth 1) and the
+latched goal status of `planned_path_nav_action` (`navigate_to_pose/_action/status`) in the namespace. While a goal
+is ACCEPTED, EXECUTING or CANCELING, each Fleet Sync report carries the latest plan as `plannedPath`, thinned to points
+at least `planned_path_min_spacing_m` (0.1) apart and at most `planned_path_max_points` (50, allowed 2..100). When the
+goal ends the path is dropped; a plan in another frame than `map_frame` is ignored. It only reads: it sends or cancels
+no goal and gates nothing. The Live Operations map draws it in place of the straight leg. Code: `planned_path.py`
+(pure logic, `test/test_planned_path.py`) and `planned_path_ros.py` (subscriptions only).
+
+A report may leave the path out while the backend holds it (`PlannedPathPacing`): the backend keeps the last path
+while one stream stays NAVIGATING on one leg. A plan whose points all stay within `planned_path_change_m` (0.1) of the
+last path sent, with the same goal end, is left out until `planned_path_resend_sec` (2.0) after that path was sent;
+the resend renews `capturedAt` well inside the backend's 5 s path freshness. What the backend holds is learnt only from
+acknowledged reports; a new stream or a skipped uncertain report sends the path again. `planned_path_resend_sec: 0`
+sends it with every report, which a backend without the carry-over needs: deploy the backend first.
+
 ## Head receiver (off by default, ADR-0045)
 
 `head_enabled: true` adds a Fleet Head v1 long-poll loop (`docs/contracts/fleet-head/v1/`): the Operator's head

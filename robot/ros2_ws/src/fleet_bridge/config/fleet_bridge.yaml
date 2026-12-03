@@ -62,3 +62,17 @@
     diagnostics_odometry_topic: wheel/odom
     diagnostics_imu_topic: imu/data
     diagnostics_depth_topic: camera/depth/points
+    # ADR-0082: Nav2's planned path (topic `plan`) of the active navigate_to_pose goal goes with each Fleet Sync
+    # report, thinned to points at least min_spacing apart and at most max_points (2..100), so the Staff live map
+    # draws the route the robot will take. Read-only; resolves inside robot_namespace.
+    planned_path_enabled: true
+    planned_path_topic: plan
+    planned_path_nav_action: navigate_to_pose
+    planned_path_min_spacing_m: 0.1
+    planned_path_max_points: 50
+    # A report leaves out a plan that still follows the last path sent (within change_m, same goal end, same
+    # leg) until resend_sec after that path was sent; the backend keeps showing the path it holds. Keep
+    # resend_sec well under the backend's 5 s path freshness. 0 sends the path with every report, as a backend
+    # without the carry-over needs: deploy the backend first.
+    planned_path_resend_sec: 2.0
+    planned_path_change_m: 0.1
