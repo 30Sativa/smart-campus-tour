@@ -225,8 +225,11 @@ describe('Staff home', () => {
     const chart = screen.getByRole('region', { name: 'Lịch Tour 7 ngày' })
     expect(within(chart).getByText('1 Tour theo ngày bắt đầu')).toBeInTheDocument()
     const schedule = screen.getByRole('region', { name: 'Tour sắp tới' })
-    // The work comes first; the seven-day chart sits below it.
-    expect(schedule.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // Route and robots first, then the seven-day chart, then the Tour lists beside the queue.
+    expect(chart.compareDocumentPosition(schedule) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(planned.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // With a Tour to show, the empty map and its Tạo Tour stay away.
+    expect(within(planned).queryByText('Chưa có Tour trong lịch sắp tới')).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Tour hôm nay' })).not.toBeInTheDocument()
     expect(screen.queryByText(/\(0\)/)).not.toBeInTheDocument()
     expect(screen.getAllByText(/Hôm nay không có Tour nào/)).toHaveLength(1)
@@ -237,6 +240,12 @@ describe('Staff home', () => {
     show()
     const planned = await screen.findByRole('region', { name: 'Tuyến Tour dự kiến' })
     expect(await within(planned).findByText('Sơ đồ sẽ hiển thị khi có Tour trong lịch sắp tới.')).toBeInTheDocument()
+    // The empty map offers the two ways forward: the schedule, and a new Tour.
+    expect(await within(planned).findByText('Chưa có Tour trong lịch sắp tới')).toBeInTheDocument()
+    expect(within(planned).getByRole('link', { name: 'Xem lịch Tour' })).toHaveAttribute('href', '/staff/schedule')
+    expect(within(planned).getByRole('link', { name: 'Tạo Tour' })).toHaveAttribute('href', '/staff/manage/tours/new')
+    // The robots sit beside the route, in the same "Bây giờ" block.
+    expect(within(screen.getByRole('region', { name: 'Bây giờ' })).getByRole('region', { name: 'Robot' })).toBeInTheDocument()
     expect(await within(screen.getByRole('region', { name: 'Lịch Tour 7 ngày' })).findByText('0 Tour theo ngày bắt đầu')).toBeInTheDocument()
   })
 
@@ -263,6 +272,8 @@ describe('Staff home', () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = new URL(String(input), 'http://localhost')
       if (url.searchParams.get('from') && url.searchParams.get('size') === '100') return page(today)
+      // Today's Tour is the next one, so the route map asks for its detail; a list page is not a detail.
+      if (url.pathname.startsWith('/api/staff/manage/tours/')) return new Response('{}', { status: 404 })
       return page([])
     })
     show()

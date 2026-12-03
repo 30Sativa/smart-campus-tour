@@ -50,7 +50,7 @@ export function OverviewCharts({ today, day, upcoming, keep }: ChartsProps) {
     : error ? 'Không tải được dữ liệu biểu đồ.'
     : 'Dữ liệu trải trên nhiều trang. Mở Lịch Tour để xem đầy đủ.'
 
-  return <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+  return <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
     <section className={panelClass} aria-label="Lịch Tour 7 ngày">
       <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 sm:px-6">
         <div><h2 className="text-base font-semibold text-slate-900">Lịch Tour 7 ngày</h2><p className="mt-1 text-sm text-slate-500">{formatDate(`${today}T05:00:00Z`).slice(0, 5)} đến {formatDate(`${dates[6]}T05:00:00Z`)}</p></div>
