@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { STAFF_NAV } from '../../features/staff/staff-nav'
+import { STAFF_NAV, STAFF_NAV_SECTIONS } from '../../features/staff/staff-nav'
 import { stopSuggestions, suggestions } from '../../features/staff/engagement/engagement-labels'
 import type { EngagementOverview, PoiEngagement, TourEngagement } from '../../features/staff/engagement/engagement-api'
 import EngagementPage from './EngagementPage'
@@ -98,6 +98,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 describe('Engagement report', () => {
   it('is in the Staff menu under its page title', () => {
     expect(STAFF_NAV.find(item => item.path === '/staff/engagement')?.label).toBe('Phân tích tương tác')
+    // An operations report, beside the robots and the live console, not filed under the Tour log.
+    expect(STAFF_NAV_SECTIONS.find(section => section.items.some(item => item.path === '/staff/engagement'))?.label).toBe('Vận hành')
   })
 
   it('shows participation by invitation type, POIs, trends and actionable suggestions with Workflow A links', async () => {
@@ -117,6 +119,24 @@ describe('Engagement report', () => {
     const trend = screen.getByRole('region', { name: 'Xu hướng tương tác theo thời gian' })
     expect(within(trend).getByText('18/11')).toBeInTheDocument()
     expect(within(trend).getByText('20/11')).toBeInTheDocument()
+    // The latest bucket's rate is explained by its own invitation counts, never by a Tour count beside it.
+    expect(within(trend).getByText('4/5 lời mời đã vào xem')).toBeInTheDocument()
+    expect(within(trend).queryByText(/xong/)).not.toBeInTheDocument()
+    expect(within(trend).getByText('+5 điểm %')).toBeInTheDocument()
+    // Hover or keyboard focus on a bucket shows every figure of it.
+    fireEvent.focus(within(trend).getByRole('listitem', { name: /^18\/11:/ }))
+    const tip = within(trend).getByRole('tooltip')
+    expect(tip).toHaveTextContent('3/4 lời mời đã vào xem')
+    expect(tip).toHaveTextContent('1 buổi: 1 hoàn thành')
+    // Switching metric keeps one axis and one unit.
+    fireEvent.click(within(trend).getByRole('button', { name: 'Câu hỏi/buổi' }))
+    expect(within(trend).getByText('6 câu hỏi AI trong 1 buổi')).toBeInTheDocument()
+    // The same figures as a table, for reading without the chart.
+    fireEvent.click(within(trend).getByRole('button', { name: 'Xem bảng số liệu' }))
+    const trendRows = within(within(trend).getByRole('table', { name: 'Số liệu xu hướng theo kỳ' })).getAllByRole('row').slice(1)
+    expect(trendRows.map(row => within(row).getByRole('rowheader').textContent)).toEqual(['18/11', '20/11'])
+    expect(within(trendRows[1]).getByText('4/5')).toBeInTheDocument()
+    expect(within(trendRows[1]).getByText('80%')).toBeInTheDocument()
 
     // Actionable insights connect Workflow E back to Workflow A.
     const tips = screen.getByRole('region', { name: 'Gợi ý cải thiện tuyến' })

@@ -10,7 +10,8 @@ import { useEngagementOverview, type EngagementOutcomeFilter } from '../../featu
 import {
   ActionableInsightsPanel, AudiencePanel, OutcomeBadge, PRIVACY_NOTE, SignalTags,
 } from '../../features/staff/engagement/EngagementParts'
-import { EngagementComparisonChart, EngagementTrendChart } from '../../features/staff/engagement/EngagementCharts'
+import { EngagementComparisonChart } from '../../features/staff/engagement/EngagementCharts'
+import { EngagementTrendChart } from '../../features/staff/engagement/EngagementTrendChart'
 import { EngagementTourChart } from '../../features/staff/engagement/EngagementTourChart'
 import {
   decimal, deriveTourOutcome, formatSignedDuration, percent, rate, suggestions,
@@ -111,12 +112,20 @@ export default function EngagementPage() {
   const routeOptions = report.data?.routes ?? []
   const insights = report.data ? suggestions(report.data.pois) : []
   const trends = report.data?.trends ?? []
+  const insightsPanel = (
+    <ActionableInsightsPanel
+      items={insights}
+      title="Gợi ý cải thiện tuyến"
+      description="Ưu tiên xem lại trước Tour tiếp theo. Mở trực tiếp POI, thuyết minh hoặc tuyến ở Workflow A."
+      emptyText="Chưa có điểm nào nổi bật. Cần thêm buổi để so sánh."
+    />
+  )
 
   return (
     <StaffPage>
       <div id="engagement-workspace" className="mx-auto w-full min-w-0 max-w-[1440px] [font-family:var(--eg-font)] [&_button]:min-h-8 [&_button]:min-w-8 [&_input]:border-[var(--eg-muted)] [&_input:hover]:border-[var(--eg-muted)] [&_p]:text-xs">
         <PageHeader
-          eyebrow="Lịch sử"
+          eyebrow="Vận hành"
           title="Phân tích tương tác"
           description="So sánh kết quả qua nhiều Tour, nhận diện tín hiệu POI và liên kết sang Workflow A để cải thiện các buổi tiếp theo."
           action={
@@ -193,19 +202,28 @@ export default function EngagementPage() {
               {routeOptions.map(option => <option key={option.routeId} value={option.routeId}>{option.name}</option>)}
             </select>
           </label>
-          {(routeId || outcome || period === 'custom') && (
-            <button
-              type="button"
-              onClick={() => {
-                setFromDraft(null)
-                setToDraft(null)
-                update({ period: '30', fromDate: '', toDate: '', routeId: '', outcome: '', page: '' })
-              }}
-              className="ml-auto rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#2d719e] hover:bg-[#edf5fc]"
-            >
-              Đặt lại bộ lọc
-            </button>
-          )}
+          <div className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-2 pb-1.5">
+            {queryValid && (
+              <p className="flex items-center gap-2 text-xs text-muted">
+                <CalendarDays size={14} aria-hidden="true" />
+                {/* `to` is exclusive; show the last included day. */}
+                {formatDate(resolvedRange.from)} đến {formatDate(new Date(Date.parse(resolvedRange.to) - 1))}
+              </p>
+            )}
+            {(routeId || outcome || period === 'custom') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFromDraft(null)
+                  setToDraft(null)
+                  update({ period: '30', fromDate: '', toDate: '', routeId: '', outcome: '', page: '' })
+                }}
+                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#2d719e] hover:bg-[#edf5fc]"
+              >
+                Đặt lại bộ lọc
+              </button>
+            )}
+          </div>
         </section>
 
         {resolvedRange.error && (
@@ -214,19 +232,10 @@ export default function EngagementPage() {
           </p>
         )}
 
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-x-5 gap-y-2 xl:mb-6">
-          <p className="flex items-start gap-2 text-xs text-muted">
-            <Lock size={14} aria-hidden="true" className="mt-px shrink-0" />
-            {PRIVACY_NOTE}
-          </p>
-          {queryValid && (
-            <p className="flex shrink-0 items-center gap-2 text-xs text-muted">
-              <CalendarDays size={14} aria-hidden="true" />
-              {/* `to` is exclusive; show the last included day. */}
-              {formatDate(resolvedRange.from)} đến {formatDate(new Date(Date.parse(resolvedRange.to) - 1))}
-            </p>
-          )}
-        </div>
+        <p className="mb-4 flex items-start gap-2 text-xs text-muted xl:mb-5">
+          <Lock size={14} aria-hidden="true" className="mt-px shrink-0" />
+          {PRIVACY_NOTE}
+        </p>
 
         {!queryValid ? null
           : report.isPending ? <LoadingPanel label="Đang tổng hợp tương tác…" />
@@ -301,21 +310,14 @@ export default function EngagementPage() {
                 </p>
               )}
 
-              <div className={`${twoColumns} xl:items-start`}>
-                <ActionableInsightsPanel
-                  items={insights}
-                  title="Gợi ý cải thiện tuyến"
-                  description="Ưu tiên xem lại trước Tour tiếp theo. Mở trực tiếp POI, thuyết minh hoặc tuyến ở Workflow A."
-                  emptyText="Chưa có điểm nào nổi bật. Cần thêm buổi để so sánh."
-                />
-                <AudiencePanel audience={report.data.audience} votingEnabled={(report.data.votingTourCount ?? 0) > 0} />
-              </div>
-
-              {trends.length > 0 && (
-                <div className="mb-4 xl:mb-6">
-                  <EngagementTrendChart points={trends} />
+              {/* The trend leads; what to fix next and who took part sit beside it instead of each taking a full row. */}
+              <div className={twoColumns}>
+                {trends.length > 0 ? <EngagementTrendChart points={trends} /> : insightsPanel}
+                <div className="grid min-w-0 content-start gap-4 xl:gap-6">
+                  {trends.length > 0 && insightsPanel}
+                  <AudiencePanel audience={report.data.audience} votingEnabled={(report.data.votingTourCount ?? 0) > 0} />
                 </div>
-              )}
+              </div>
 
               <div className="mb-4 grid min-w-0 items-stretch gap-5 xl:mb-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
                 <EngagementComparisonChart items={report.data.pois.map(poi => ({ ...poi, id: poi.poiId }))} questions={report.data.questions} />
