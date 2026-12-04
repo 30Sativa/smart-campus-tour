@@ -55,6 +55,8 @@ export type TourSummary = {
   operator?: TourOperator | null
   /** READY blockers of a SCHEDULED row, only when the list was asked with `readyBlockers`; null otherwise. */
   readyBlockers?: TourBlocker[] | null
+  /** Execution timestamps and end reason when the Tour has started, finished or been cancelled. */
+  startedAt?: string | null; endedAt?: string | null; endReason?: string | null
 }
 /**
  * `commandState` is the current leg's GoTo, the command the detail shows.
