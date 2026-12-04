@@ -34,15 +34,18 @@ def _nodes(tree):
     return [(e.tag, dict(e.attrib)) for e in ET.fromstring(tree).iter()]
 
 
-def check_camera_tree(original, generated, keep):
-    """Same tree node for node, except each 'clear entirely' became 'clear except' the square and each
-    recovery Spin a Wait."""
+def check_camera_tree(original, generated, keep, wait_s):
+    """Same tree node for node, except each 'clear entirely' became 'clear except' the square, each
+    recovery Spin a Wait, and every Wait lasts wait_s (3 s: the robot replans sooner once a person steps aside)."""
     before, after = _nodes(original), _nodes(generated)
     assert len(before) == len(after)
     swapped = 0
     for (tag, attrs), (tag2, attrs2) in zip(before, after):
         if tag == 'Spin':
-            assert (tag2, attrs2) == ('Wait', {'wait_duration': '5'}), (tag2, attrs2)
+            assert (tag2, attrs2) == ('Wait', {'wait_duration': str(wait_s)}), (tag2, attrs2)
+            continue
+        if tag == 'Wait':
+            assert (tag2, attrs2) == ('Wait', {**attrs, 'wait_duration': str(wait_s)}), (tag2, attrs2)
             continue
         if tag == 'ClearEntireCostmap':
             swapped += 1
@@ -171,7 +174,8 @@ def run_probe(params_name, tmp):
             assert configured.startswith('$(find-pkg-share robot_navigation)/behavior_trees/'), configured
             assert generated.startswith(os.path.dirname(used)) and generated.endswith('_camera.xml'), generated
             base = configured.replace('$(find-pkg-share robot_navigation)', str(SRC / 'robot_navigation'))
-            check_camera_tree(open(base).read(), open(generated).read(), nav.CAMERA_CLEAR_KEEP_M)
+            check_camera_tree(open(base).read(), open(generated).read(), nav.CAMERA_CLEAR_KEEP_M,
+                              nav.CAMERA_RECOVERY_WAIT_S)
         # the substitution nav2_bringup resolves later must survive, also in the copied layer
         assert '$(var robot_ns)' in rewritten[GLOBAL + ('depth_obstacle_layer', 'pointcloud', 'topic')]
         # the configured file itself is never written to
@@ -211,7 +215,8 @@ def run_tree(name):
         return 77
     original = (SRC / 'robot_navigation/behavior_trees' / name).read_text()
     generated, n = nav.camera_tree(original)
-    assert n == check_camera_tree(original, generated, nav.CAMERA_CLEAR_KEEP_M)
+    assert n == check_camera_tree(original, generated, nav.CAMERA_CLEAR_KEEP_M, nav.CAMERA_RECOVERY_WAIT_S)
+    assert nav.CAMERA_RECOVERY_WAIT_S == 3 and '<Wait wait_duration="5"/>' not in generated
     return 0
 
 
