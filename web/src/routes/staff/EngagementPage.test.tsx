@@ -174,6 +174,36 @@ describe('Engagement report', () => {
     expect(screen.getByRole('img', { name: 'Câu hỏi theo giai đoạn: Trong Tour 7, Phòng chờ 2' })).toBeInTheDocument()
   })
 
+  it('plots returned Tour counts in time order and keeps undated Tours explicit', async () => {
+    stub({ ...OVERVIEW, tours: [
+      { ...OVERVIEW.tours[0], tourId: 'late', name: 'Buổi sau', startedAt: '2026-11-22T02:00:00Z', joinedRows: 12, questions: 8 },
+      { ...OVERVIEW.tours[0], tourId: 'early', name: 'Buổi trước', startedAt: '2026-11-19T02:00:00Z', joinedRows: 7, questions: 4 },
+      { ...OVERVIEW.tours[0], tourId: 'undated', name: 'Buổi chưa ghi giờ', startedAt: null },
+    ] })
+    show()
+    const chart = await screen.findByRole('region', { name: 'Biểu đồ tương tác theo buổi' })
+    const rows = within(chart).getByRole('list', { name: 'Số liệu biểu đồ từng buổi' })
+    expect(within(rows).getAllByRole('listitem').map(row => row.textContent)).toEqual([
+      expect.stringContaining('Buổi trước'), expect.stringContaining('Buổi sau'),
+    ])
+    expect(rows).toHaveTextContent('7 lời mời đã vào xem, 4 câu hỏi AI')
+    expect(rows).toHaveTextContent('12 lời mời đã vào xem, 8 câu hỏi AI')
+    expect(within(chart).getByText('1 buổi chưa có giờ bắt đầu, xem trong bảng chi tiết.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Theo buổi (3)' }))
+    expect(screen.getByRole('link', { name: 'Buổi chưa ghi giờ' })).toHaveAttribute('href', '/staff/engagement/undated')
+  })
+
+  it('refreshes the same report period without clearing the selected detail view', async () => {
+    stub()
+    show('/staff/engagement?view=tours&period=7')
+    await screen.findByRole('table', { name: 'Tương tác từng buổi' })
+    const initial = requests[0].search
+    fireEvent.click(screen.getByRole('button', { name: 'Làm mới' }))
+    await waitFor(() => expect(requests.length).toBe(2))
+    expect(requests[1].search).toBe(initial)
+    expect(screen.getByRole('button', { name: 'Theo buổi (1)' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('bounds the comparison while allowing every POI to be viewed, and labels zero questions', async () => {
     stub({ ...OVERVIEW, pois: Array.from({ length: 8 }, (_, i) => poi(`Điểm ${i}`, [], { questions: i })),
       questions: { total: 0, waitingRoom: 0, duringTour: 0, atStops: 0, outOfScope: 0 } })

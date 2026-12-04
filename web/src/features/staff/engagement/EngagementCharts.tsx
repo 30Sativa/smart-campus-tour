@@ -23,6 +23,7 @@ type ComparisonItem = { id: string; name: string; questions: number; votesReceiv
 export function EngagementComparisonChart({ items, ordered = false }: { items: ComparisonItem[]; ordered?: boolean }) {
   const showSkips = !ordered && items.some(item => item.skips !== undefined)
   const options = showSkips ? PERIOD_METRICS : BASE_METRICS
+export function EngagementComparisonChart({ items, ordered = false, questions }: { items: ComparisonItem[]; ordered?: boolean; questions?: QuestionTotals }) {
   const [metric, setMetric] = useState<Metric>('questions')
   const [expanded, setExpanded] = useState(false)
   const valueOf = (item: ComparisonItem) => (metric === 'skips' ? item.skips ?? 0 : item[metric])
@@ -35,6 +36,18 @@ export function EngagementComparisonChart({ items, ordered = false }: { items: C
     <section className={`${panelClass} min-w-0`} aria-label="Biểu đồ tương tác theo điểm dừng">
       <PanelHead title="Tương tác theo điểm dừng"
         description={ordered ? 'Theo thứ tự của tuyến.' : 'So sánh số lượt, từ cao đến thấp.'} />
+      {questions && <div className="border-b border-[var(--eg-rule-soft)] px-5 py-4"><figure role="img"
+        aria-label={`Câu hỏi theo giai đoạn: Trong Tour ${questions.duringTour}, Phòng chờ ${questions.waitingRoom}`}>
+        <figcaption className="mb-3 flex items-baseline justify-between gap-2"><span className="text-xs text-muted">Phân bố câu hỏi AI</span><strong className="text-xl font-semibold text-[var(--eg-ink)] tabular-nums">{questions.total} <span className="text-xs font-normal text-muted">câu</span></strong></figcaption>
+        <div className="flex h-2 overflow-hidden rounded-sm bg-[var(--eg-well)]" aria-hidden="true">
+          <span className="bg-[var(--eg-series)]" style={{ width: `${questions.total ? questions.duringTour / questions.total * 100 : 0}%` }} />
+          <span className="bg-[var(--eg-positive)]" style={{ width: `${questions.total ? questions.waitingRoom / questions.total * 100 : 0}%` }} />
+        </div>
+        <div className="mt-2 flex justify-between gap-3 text-[11px] text-muted"><span>Trong Tour <b className="font-semibold text-[var(--eg-body)]">{questions.duringTour}</b></span><span>Phòng chờ <b className="font-semibold text-[var(--eg-body)]">{questions.waitingRoom}</b></span></div>
+        </figure>
+        <p className="mt-2 text-[11px] text-muted">Tại điểm dừng: {questions.atStops} · Ngoài phạm vi: {questions.outOfScope}</p>
+        {questions.total === 0 && <p className="mt-2 text-xs text-muted">Chưa có câu hỏi AI trong khoảng này.</p>}
+      </div>}
       <div className="px-3.5 pt-3">
         <FilterChips label="Chỉ số biểu đồ" value={metric} options={[...options]} onChange={value => setMetric(value as Metric)} />
       </div>

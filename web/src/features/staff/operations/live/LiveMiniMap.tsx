@@ -52,11 +52,20 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
   // like an old pose, until the robot reports a new one.
   const path = driving && pose && thisLeg ? reported : null
   const pathStale = !!path && !robot?.plannedPathFresh
+  // Without this leg's path the caption says which of the three reasons it is, so the robot side can be checked.
+  const reportedEnd = reported?.at(-1)
+  const straightWhy = !reported
+    ? 'Robot chưa gửi đường Nav2'
+    : robot?.legId
+      ? 'Đường robot gửi là của chặng khác'
+      : reportedEnd && target
+        ? `Đường Nav2 robot gửi kết thúc cách điểm dừng này ${Math.hypot(reportedEnd.x - target.x, reportedEnd.y - target.y).toFixed(1)} m`
+        : 'Robot chưa gửi đường Nav2'
 
   const caption = <p className="mt-2 text-xs text-muted">
     {current ? `Điểm dừng hiện tại: ${current.stopOrder}. ${current.name}. ` : ''}
     {!robot?.pose ? 'Robot chưa báo vị trí.' : !pose ? 'Robot báo vị trí trên bản đồ khác.' : robot.poseFresh ? '' : 'Vị trí robot đã cũ. '}
-    {!driving || !pose ? '' : pathStale ? 'Đường robot tính đã cũ, vẽ mờ đến khi robot báo đường mới.' : path ? 'Chặng đang tới theo đường robot tự tính.' : 'Robot chưa báo đường đi cho chặng này, chặng đang tới vẽ thẳng.'}
+    {!driving || !pose ? '' : pathStale ? 'Đường robot tính đã cũ, vẽ mờ đến khi robot báo đường mới.' : path ? 'Chặng đang tới theo đường robot tự tính.' : `${straightWhy}, chặng đang tới vẽ thẳng.`}
   </p>
 
   let body

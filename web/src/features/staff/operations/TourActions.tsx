@@ -249,13 +249,16 @@ export function AutoAdvanceToggle({ detail, disabled }: { detail: TourDetails; d
 export function VideoModePanel({ detail, isOperator, disabled }: { detail: TourDetails; isOperator: boolean; disabled: boolean }) {
   const set = useSetVideoMode()
   const [open, setOpen] = useState(false)
+  const [selectedStop, selectStop] = useState('')
+  const markedStops = (detail.routeRevision?.stops ?? []).filter(stop => detail.fallbackVideoMarks?.some(mark => mark.revisionStopId === stop.id))
+  const validStop = markedStops.some(stop => stop.id === selectedStop)
   const video = detail.video
   if (!video) return null
   const fallback = video.mode === 'FALLBACK'
   const target = fallback ? 'LIVE' : 'FALLBACK'
   const noVideo = !fallback && !video.hasFallbackVideo
   const since = video.since ? new Date(video.since).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : null
-  const close = () => { setOpen(false); set.reset() }
+  const close = () => { setOpen(false); selectStop(''); set.reset() }
   return <div className="rounded-xl border border-[#e2e8f0] px-3 py-2.5" aria-label="Video cho Viewer" role="group">
     <p className="text-[13px] font-semibold text-[#0f172a]">
       Viewer đang xem: {fallback ? 'Bản ghi hành trình (không phải trực tiếp)' : 'Hình trực tiếp'}
@@ -264,12 +267,13 @@ export function VideoModePanel({ detail, isOperator, disabled }: { detail: TourD
       {fallback ? 'Chuyển sang bản ghi' : 'Chuyển về trực tiếp'} bởi {video.actorName}{since ? ` lúc ${since}` : ''}{video.reason ? `: ${video.reason}` : ''}
     </p>}
     {isOperator && <>
-      <button type="button" className={`${buttonClass(fallback ? 'primary' : 'secondary', 'sm')} mt-2`} disabled={disabled || noVideo || set.isPending}
+      <button type="button" className={`${buttonClass(fallback ? 'primary' : 'secondary', 'sm')} mt-2`} disabled={disabled || noVideo || (!fallback && markedStops.length === 0) || set.isPending}
         onClick={() => setOpen(true)}>
         {fallback ? <Radio size={15} aria-hidden="true" /> : <Film size={15} aria-hidden="true" />}
         {fallback ? 'Chuyển về trực tiếp' : 'Chuyển sang video dự phòng'}
       </button>
       <p className="mt-1.5 text-[11.5px] leading-5 text-muted">{noVideo ? 'Tour này chưa có video dự phòng.'
+        : !fallback && markedStops.length === 0 ? 'Cần đặt mốc thời gian POI trong video dự phòng trước khi sử dụng.'
         : fallback ? 'Nên chuyển về khi robot đang dừng tại một điểm, sau khi kính đã có hình lại.'
           : 'Chỉ dùng khi kính mất hình. Viewer thấy thông báo rồi bản ghi không tiếng; thuyết minh vẫn phát.'}</p>
     </>}
@@ -278,12 +282,23 @@ export function VideoModePanel({ detail, isOperator, disabled }: { detail: TourD
       description={fallback ? 'Viewer rời bản ghi và xem lại hình trực tiếp từ kính.'
         : 'Viewer thấy thông báo, sau đó là bản ghi hành trình được ghi rõ “không phải trực tiếp”. Hệ thống không tự chuyển lại.'}
       confirmLabel={fallback ? 'Chuyển về trực tiếp' : 'Chuyển sang video dự phòng'} busyLabel="Đang chuyển…" busy={set.isPending}
+      confirmDisabled={!fallback && !validStop}
       requireReason reasonLabel="Lý do" reasonPlaceholder={fallback ? 'Ví dụ: kính đã có hình lại.' : 'Ví dụ: kính mất hình ở hành lang tầng 3.'}
       error={set.isError ? operationRefusal(set.error).message : undefined}
       onCancel={close}
-      onConfirm={reason => set.mutate({ id: detail.tour.id, mode: target, reason }, {
+      onConfirm={reason => set.mutate({ id: detail.tour.id, mode: target, reason, ...(!fallback ? { revisionStopId: selectedStop } : {}) }, {
         onSuccess: () => { close(); notify({ title: fallback ? 'Đã chuyển về hình trực tiếp' : 'Đã chuyển sang video dự phòng' }) },
-      })} />
+      })} >
+      {!fallback && <label className="block text-sm font-medium">
+        POI hiện tại (bắt buộc)
+        <select aria-label="POI hiện tại" className="mt-2 w-full rounded-xl border border-[#e2e8f0] px-3 py-2" value={selectedStop}
+          disabled={set.isPending} onChange={event => selectStop(event.target.value)}>
+          <option value="">Chọn POI để bắt đầu bản ghi</option>
+          {markedStops.map(stop => <option key={stop.id} value={stop.id}>{stop.name}</option>)}
+        </select>
+        <p className="mt-2 text-xs text-muted">Bản ghi bắt đầu từ mốc POI bạn chọn rồi phát liên tục, không tự tua theo robot.</p>
+      </label>}
+    </ConfirmationDialog>
   </div>
 }
 
