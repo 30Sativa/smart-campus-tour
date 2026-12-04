@@ -119,6 +119,7 @@ ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -r cmd_vel:=/rob
 Khi không có `robot_id`, topic là `/cmd_vel_manual`.
 
 **Kết quả của BUILD MAP:** lưu map vào thư mục phiên, **không** lưu vào `robot/robot_maps/`.
+Map nằm ở `/<robot_id>/map` (như NAV2), nên `amr-rviz --r3` thấy map ngay khi đang dựng.
 Cách đưa một map mới vào dùng: [../robot_maps/README.md](../robot_maps/README.md).
 
 **Goal NAV2:** gửi bằng `robot/tools/route_test/route_test.py` (tuyến dùng POI trong

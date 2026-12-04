@@ -33,6 +33,7 @@ def run_launch_probe(launch_path, extra_json):
     try:
         import launch.logging
         from launch import LaunchContext, LaunchDescription
+        from launch.actions import OpaqueFunction
         from launch.launch_description_sources import PythonLaunchDescriptionSource
         from launch.substitutions import Command
         from launch.utilities import perform_substitutions, visit_all_entities_and_collect_futures
@@ -42,12 +43,22 @@ def run_launch_probe(launch_path, extra_json):
     except ImportError:
         return 77
     original_load = PythonLaunchDescriptionSource._get_launch_description
-    external, nodes, warnings = [], [], []
+    external, external_scopes, nodes, warnings = [], [], [], []
+
+    def record_scope(context, name):
+        external_scopes.append(dict(
+            name=name, namespace=context.launch_configurations.get('ros_namespace'),
+            global_params={str(k): str(v) for k, v in
+                           (p for p in context.launch_configurations.get('global_params', [])
+                            if isinstance(p, tuple))}))
+        return []
 
     def load_source(source, location):
         if location.startswith('/external/'):
-            external.append(location[len('/external/'):])
-            return LaunchDescription()
+            name = location[len('/external/'):]
+            external.append(name)
+            # Not loaded, but record the namespace and SetParameter values its nodes would get.
+            return LaunchDescription([OpaqueFunction(function=record_scope, args=[name])])
         return original_load(source, location)
 
     def find_share(_substitution, package):
@@ -92,7 +103,8 @@ def run_launch_probe(launch_path, extra_json):
             mock.patch.object(launch.logging, 'get_logger', get_logger):
         source = PythonLaunchDescriptionSource(str(SRC / launch_path))
         visit_all_entities_and_collect_futures(source.get_launch_description(context), context)
-    print(json.dumps(dict(nodes=nodes, external=external, warnings=warnings)))
+    print(json.dumps(dict(nodes=nodes, external=external, external_scopes=external_scopes,
+                          warnings=warnings)))
     return 0
 
 
@@ -161,6 +173,17 @@ def test_exactly_one_map_to_odom_owner(workflow, owner):
     amcl = packages.count('nav2_amcl')
     assert (slam, amcl) == ((owner == 'slam_toolbox'), int(owner == 'nav2_amcl')), (r['external'], packages)
     assert packages.count('robot_localization') == 1 and packages.count('robot_state_publisher') == 1
+
+
+@pytest.mark.parametrize('workflow', ['mapping', 'mapping_gamepad'])
+def test_build_map_publishes_the_map_under_the_robot_namespace(workflow):
+    # slam_toolbox defaults map_name to the absolute '/map'; the laptop viewer and
+    # map_saver_cli read /<robot_id>/map.
+    r = probe(workflow)
+    slam = [s for s in r['external_scopes'] if s['name'].startswith('slam_toolbox')]
+    assert len(slam) == 1, r['external_scopes']
+    assert slam[0]['namespace'] == '/robot_01'
+    assert slam[0]['global_params'].get('map_name') == 'map', slam[0]
 
 
 @pytest.mark.parametrize('workflow', sorted(HARDWARE_LAUNCHES))
