@@ -20,10 +20,9 @@ type Metric = (typeof PERIOD_METRICS)[number]['value']
 type ComparisonItem = { id: string; name: string; questions: number; votesReceived: number; viewersLeft: number; skips?: number }
 
 /** The bars use the returned counts; every value is also printed beside its label. */
-export function EngagementComparisonChart({ items, ordered = false }: { items: ComparisonItem[]; ordered?: boolean }) {
+export function EngagementComparisonChart({ items, ordered = false, questions }: { items: ComparisonItem[]; ordered?: boolean; questions?: QuestionTotals }) {
   const showSkips = !ordered && items.some(item => item.skips !== undefined)
   const options = showSkips ? PERIOD_METRICS : BASE_METRICS
-export function EngagementComparisonChart({ items, ordered = false, questions }: { items: ComparisonItem[]; ordered?: boolean; questions?: QuestionTotals }) {
   const [metric, setMetric] = useState<Metric>('questions')
   const [expanded, setExpanded] = useState(false)
   const valueOf = (item: ComparisonItem) => (metric === 'skips' ? item.skips ?? 0 : item[metric])
