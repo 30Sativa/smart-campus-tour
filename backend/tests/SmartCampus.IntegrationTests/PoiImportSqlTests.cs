@@ -501,7 +501,7 @@ public sealed partial class PoiImportSqlTests
     }
 
     [SchemaV11Fact]
-    public async Task MapPackage_IsRefusedTwiceInOneArea_AllowedInAnother_AndReplayReturnsTheOriginal()
+    public async Task MapPackage_IsRefusedTwiceInOneArea_RefusedWhileActiveElsewhere_AllowedAfterRetire_AndReplayReturnsTheOriginal()
     {
         await using var h = await Harness.Create();
         var requestId = Guid.NewGuid();
@@ -518,9 +518,30 @@ public sealed partial class PoiImportSqlTests
         Assert.Equal(second.Id, replay.Id);
         Assert.Equal(2, replay.VersionNumber);
 
+        // Rule #4 (active cross-area uniqueness): uploading the same package to another area while active is refused.
+        var crossAreaActive = await Assert.ThrowsAsync<ConflictException>(() => h.UploadMap("khac", "Khu khác", Marked("v2"), Guid.NewGuid()));
+        Assert.Equal("MAP_PACKAGE_DUPLICATE", crossAreaActive.Code);
+        Assert.Contains("Pilot", crossAreaActive.Message);
+        Assert.Contains("v2", crossAreaActive.Message);
+
+        // Retiring the active version in Pilot allows uploading the same package to Khu khác.
+        var retiredPilot = await h.Send(new RetireMapVersionCommand(h.TechnicalId, second.Id, new("Ngừng dùng ở Pilot", second.RowVersion)));
         var elsewhere = await h.UploadMap("khac", "Khu khác", Marked("v2"), Guid.NewGuid());
         Assert.Equal(1, elsewhere.VersionNumber);
         Assert.Equal(second.PackageSha256, elsewhere.PackageSha256);
+
+        // Reopening Pilot v2 while Khu khác v1 is active is refused.
+        var reopenBlocked = await Assert.ThrowsAsync<ConflictException>(() =>
+            h.Send(new ReopenMapVersionCommand(h.TechnicalId, second.Id, new(retiredPilot.RowVersion))));
+        Assert.Equal("MAP_PACKAGE_DUPLICATE", reopenBlocked.Code);
+        Assert.Contains("Khu khác", reopenBlocked.Message);
+        Assert.Contains("v1", reopenBlocked.Message);
+
+        // Retiring Khu khác v1 allows reopening Pilot v2.
+        await h.Send(new RetireMapVersionCommand(h.TechnicalId, elsewhere.Id, new("Ngừng dùng ở Khu khác", elsewhere.RowVersion)));
+        var reopenedPilot = await h.Send(new ReopenMapVersionCommand(h.TechnicalId, second.Id, new(retiredPilot.RowVersion)));
+        Assert.Equal("ACTIVE", reopenedPilot.Status);
+
         await using var db = h.Context();
         Assert.Equal(3, await db.MapVersions.CountAsync());
     }

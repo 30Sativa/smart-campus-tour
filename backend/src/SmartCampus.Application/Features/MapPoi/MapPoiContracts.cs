@@ -99,3 +99,5 @@ public sealed record MapRetirementRobot(Guid RobotId, string RobotCode);
 public sealed record MapRetirementPendingPoi(Guid ProposalId, string Name, int RevisionNumber);
 public sealed record MapRetirementPendingRoute(Guid RouteId, Guid RevisionId, string Name, int RevisionNumber);
 public sealed record MapRetirementTour(Guid TourId, string Name, DateTimeOffset ScheduledStartAt, string State);
+
+public sealed record ActiveMapPackageMatch(Guid MapVersionId, string AreaKey, string AreaDisplayName, int VersionNumber);

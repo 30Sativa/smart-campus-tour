@@ -59,7 +59,8 @@ public sealed class CreateMapVersionCommandHandler(
         }
 
         var area = await repository.LockAreaAsync(areaKey, cancellationToken);
-        if (area is null)
+        var isNewArea = area is null;
+        if (isNewArea)
         {
             // ADR-0066: a new area cannot reuse an existing area's name (trimmed, any case). Existing duplicates stay.
             await repository.LockNewAreaNamesAsync(cancellationToken);
@@ -67,6 +68,26 @@ public sealed class CreateMapVersionCommandHandler(
             if ((await repository.ListMapAreasAsync(cancellationToken)).FirstOrDefault(item => AreaNameKey(item.DisplayName) == key) is { } taken)
                 throw new ConflictException(
                     $"Đã có khu vực tên {taken.DisplayName} ({taken.AreaKey}). Chọn Khu vực đã có hoặc đặt tên khác.", AreaNameTakenCode);
+        }
+        else if (!string.Equals(area!.DisplayName, areaName, StringComparison.Ordinal))
+        {
+            throw new ConflictException("Mã khu vực này đã được dùng với tên khác. Chọn khu vực đã có hoặc dùng mã mới.", "MAP_AREA_NAME_CONFLICT");
+        }
+        else if (await repository.FindVersionNumberByPackageAsync(areaKey, package.Sha256, cancellationToken) is { } duplicate)
+        {
+            throw new ConflictException($"Gói này đã được tải lên ở {area.DisplayName} · v{duplicate}.", "MAP_PACKAGE_DUPLICATE");
+        }
+
+        if (await repository.FindActiveVersionByPackageAsync(package.Sha256, excludeMapVersionId: null, cancellationToken) is { } activeElsewhere &&
+            !string.Equals(activeElsewhere.AreaKey, areaKey, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ConflictException(
+                $"Gói này đang được dùng ở {activeElsewhere.AreaDisplayName} · v{activeElsewhere.VersionNumber}. Ngừng sử dụng phiên bản đó trước nếu muốn tải lên ở khu vực khác.",
+                "MAP_PACKAGE_DUPLICATE");
+        }
+
+        if (isNewArea)
+        {
             area = new MapArea
             {
                 AreaKey = areaKey,
@@ -75,14 +96,6 @@ public sealed class CreateMapVersionCommandHandler(
                 CreatedAt = timeProvider.GetUtcNow()
             };
             repository.Add(area);
-        }
-        else if (!string.Equals(area.DisplayName, areaName, StringComparison.Ordinal))
-        {
-            throw new ConflictException("Mã khu vực này đã được dùng với tên khác. Chọn khu vực đã có hoặc dùng mã mới.", "MAP_AREA_NAME_CONFLICT");
-        }
-        else if (await repository.FindVersionNumberByPackageAsync(areaKey, package.Sha256, cancellationToken) is { } duplicate)
-        {
-            throw new ConflictException($"Gói này đã được tải lên ở {area.DisplayName} · v{duplicate}.", "MAP_PACKAGE_DUPLICATE");
         }
 
         var version = await repository.GetNextMapVersionAsync(areaKey, cancellationToken);
