@@ -45,7 +45,7 @@ export function AudiencePanel({ audience, votingEnabled = true }: { audience: Au
   return (
     <section className={`${panelClass} min-w-0`} aria-label="Ai tham gia tương tác">
       <PanelHead title="Ai tham gia tương tác" description="Theo loại lời mời. Một dòng phòng xem chung là một phòng chiếu chung, không phải số học sinh ngồi xem." />
-      <div className="overflow-x-auto"><table className="w-full min-w-[540px] text-left [&_th]:px-3 [&_th]:py-2 [&_td]:px-3 [&_td]:py-2" aria-label="Tham gia theo loại lời mời">
+      <div className="overflow-x-auto"><table className="w-full min-w-[400px] text-left [&_th]:px-3 [&_th]:py-2 [&_thead_th]:whitespace-normal [&_td]:whitespace-nowrap [&_td]:px-3 [&_td]:py-2" aria-label="Tham gia theo loại lời mời">
         <thead className="border-b border-[var(--eg-rule)]"><tr>
           {['Loại lời mời', 'Được mời', 'Đã vào xem', 'Đã bầu chọn', 'Câu hỏi AI'].map(label => <th key={label} scope="col" className={thClass}>{label}</th>)}
         </tr></thead>
