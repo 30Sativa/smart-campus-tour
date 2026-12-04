@@ -116,7 +116,7 @@ export default function EngagementPage() {
     <StaffPage>
       <div id="engagement-workspace" className="mx-auto w-full min-w-0 max-w-[1440px] [font-family:var(--eg-font)] [&_button]:min-h-8 [&_button]:min-w-8 [&_input]:border-[var(--eg-muted)] [&_input:hover]:border-[var(--eg-muted)] [&_p]:text-xs">
         <PageHeader
-          eyebrow="Lịch sử"
+          eyebrow="Vận hành"
           title="Phân tích tương tác"
           description="So sánh kết quả qua nhiều Tour, nhận diện tín hiệu POI và liên kết sang Workflow A để cải thiện các buổi tiếp theo."
           action={

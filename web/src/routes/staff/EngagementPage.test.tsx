@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { STAFF_NAV } from '../../features/staff/staff-nav'
+import { STAFF_NAV, STAFF_NAV_SECTIONS } from '../../features/staff/staff-nav'
 import { stopSuggestions, suggestions } from '../../features/staff/engagement/engagement-labels'
 import type { EngagementOverview, PoiEngagement, TourEngagement } from '../../features/staff/engagement/engagement-api'
 import EngagementPage from './EngagementPage'
@@ -98,6 +98,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 describe('Engagement report', () => {
   it('is in the Staff menu under its page title', () => {
     expect(STAFF_NAV.find(item => item.path === '/staff/engagement')?.label).toBe('Phân tích tương tác')
+    // An operations report, beside the robots and the live console, not filed under the Tour log.
+    expect(STAFF_NAV_SECTIONS.find(section => section.items.some(item => item.path === '/staff/engagement'))?.label).toBe('Vận hành')
   })
 
   it('shows participation by invitation type, POIs, trends and actionable suggestions with Workflow A links', async () => {
