@@ -2,24 +2,35 @@ import { useState } from 'react'
 import { FilterChips, panelClass, PanelHead } from '../../../components/ui/ConsolePrimitives'
 import { EmptyState } from '../../../components/ui/EmptyState'
 import { buttonClass } from '../../../components/ui/ui-classes'
-import type { QuestionTotals } from './engagement-api'
+import type { EngagementTrendPoint, QuestionTotals } from './engagement-api'
+import { decimal, rate } from './engagement-labels'
 
-const METRICS = [
+const BASE_METRICS = [
   { value: 'questions', label: 'Câu hỏi' },
   { value: 'votesReceived', label: 'Được bầu' },
   { value: 'viewersLeft', label: 'Rời buổi' },
 ] as const
-type Metric = (typeof METRICS)[number]['value']
-type ComparisonItem = { id: string; name: string; questions: number; votesReceived: number; viewersLeft: number }
+
+const PERIOD_METRICS = [
+  ...BASE_METRICS,
+  { value: 'skips', label: 'Bỏ qua' },
+] as const
+
+type Metric = (typeof PERIOD_METRICS)[number]['value']
+type ComparisonItem = { id: string; name: string; questions: number; votesReceived: number; viewersLeft: number; skips?: number }
 
 /** The bars use the returned counts; every value is also printed beside its label. */
+export function EngagementComparisonChart({ items, ordered = false }: { items: ComparisonItem[]; ordered?: boolean }) {
+  const showSkips = !ordered && items.some(item => item.skips !== undefined)
+  const options = showSkips ? PERIOD_METRICS : BASE_METRICS
 export function EngagementComparisonChart({ items, ordered = false, questions }: { items: ComparisonItem[]; ordered?: boolean; questions?: QuestionTotals }) {
   const [metric, setMetric] = useState<Metric>('questions')
   const [expanded, setExpanded] = useState(false)
-  const sorted = ordered ? items : [...items].sort((a, b) => b[metric] - a[metric] || a.name.localeCompare(b.name, 'vi'))
+  const valueOf = (item: ComparisonItem) => (metric === 'skips' ? item.skips ?? 0 : item[metric])
+  const sorted = ordered ? items : [...items].sort((a, b) => valueOf(b) - valueOf(a) || a.name.localeCompare(b.name, 'vi'))
   const visible = expanded ? sorted : sorted.slice(0, 6)
-  const maximum = Math.max(...items.map(item => item[metric]), 1)
-  const metricLabel = METRICS.find(option => option.value === metric)!.label
+  const maximum = Math.max(...items.map(valueOf), 1)
+  const metricLabel = options.find(option => option.value === metric)?.label ?? 'Câu hỏi'
 
   return (
     <section className={`${panelClass} min-w-0`} aria-label="Biểu đồ tương tác theo điểm dừng">
@@ -38,7 +49,7 @@ export function EngagementComparisonChart({ items, ordered = false, questions }:
         {questions.total === 0 && <p className="mt-2 text-xs text-muted">Chưa có câu hỏi AI trong khoảng này.</p>}
       </div>}
       <div className="px-3.5 pt-3">
-        <FilterChips label="Chỉ số biểu đồ" value={metric} options={[...METRICS]} onChange={value => setMetric(value as Metric)} />
+        <FilterChips label="Chỉ số biểu đồ" value={metric} options={[...options]} onChange={value => setMetric(value as Metric)} />
       </div>
       {items.length === 0 ? <EmptyState variant="empty" title="Chưa có dữ liệu điểm dừng để vẽ biểu đồ." />
         : <figure className="p-3.5">
@@ -50,15 +61,81 @@ export function EngagementComparisonChart({ items, ordered = false, questions }:
               <li key={item.id} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] items-center gap-3 text-xs">
                 <span className="min-w-0 truncate font-medium text-[var(--eg-body)]" title={item.name}>{item.name}</span>
                 <span aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-[var(--eg-well)]">
-                  <span className="block h-full rounded-full bg-[var(--eg-series)]" style={{ width: `${item[metric] / maximum * 100}%` }} />
+                  <span className="block h-full rounded-full bg-[var(--eg-series)]" style={{ width: `${valueOf(item) / maximum * 100}%` }} />
                 </span>
-                <b className="min-w-5 text-right text-[var(--eg-ink)] tabular-nums">{item[metric]}</b>
+                <b className="min-w-5 text-right text-[var(--eg-ink)] tabular-nums">{valueOf(item)}</b>
               </li>
             ))}
           </ul>
           {items.length > 6 && <button type="button" className={`${buttonClass('ghost', 'sm')} mt-3 w-full focus-visible:outline-2 focus-visible:outline-[var(--eg-focus)] active:opacity-80 disabled:cursor-not-allowed disabled:opacity-50`} aria-expanded={expanded}
             onClick={() => setExpanded(!expanded)}>{expanded ? 'Thu gọn' : `Xem tất cả ${items.length} điểm`}</button>}
         </figure>}
+    </section>
+  )
+}
+
+const TREND_METRICS = [
+  { value: 'joinRate', label: 'Tỷ lệ vào xem' },
+  { value: 'questionsPerTour', label: 'Câu hỏi/buổi' },
+  { value: 'tourCount', label: 'Số buổi' },
+] as const
+type TrendMetric = (typeof TREND_METRICS)[number]['value']
+
+/** Chronological trend across the selected period; every bar prints its exact figure. */
+export function EngagementTrendChart({ points }: { points: EngagementTrendPoint[] }) {
+  const [metric, setMetric] = useState<TrendMetric>('joinRate')
+
+  const numericValue = (point: EngagementTrendPoint): number => {
+    if (metric === 'joinRate') return point.joinRate != null ? Math.round(point.joinRate * 100) : 0
+    if (metric === 'questionsPerTour') return point.questionsPerTour ?? 0
+    return point.tourCount
+  }
+
+  const formatValue = (point: EngagementTrendPoint): string => {
+    if (metric === 'joinRate') return rate(point.joinRate)
+    if (metric === 'questionsPerTour') return decimal(point.questionsPerTour)
+    return `${point.tourCount}`
+  }
+
+  const max = metric === 'joinRate' ? 100 : Math.max(...points.map(numericValue), 1)
+  const metricLabel = TREND_METRICS.find(m => m.value === metric)!.label
+
+  return (
+    <section className={`${panelClass} min-w-0`} aria-label="Xu hướng tương tác theo thời gian">
+      <PanelHead title="Xu hướng theo kỳ" description="Theo dõi sự thay đổi mức độ tương tác qua các buổi trong khoảng đã chọn." />
+      <div className="px-3.5 pt-3">
+        <FilterChips label="Chỉ số xu hướng" value={metric} options={[...TREND_METRICS]} onChange={value => setMetric(value as TrendMetric)} />
+      </div>
+      {points.length === 0 ? (
+        <EmptyState variant="empty" title="Chưa có dữ liệu theo thời gian trong khoảng này." />
+      ) : (
+        <figure className="p-3.5" aria-label={`Xu hướng ${metricLabel} qua ${points.length} mốc thời gian`}>
+          <figcaption className="mb-3 flex justify-between text-xs text-muted">
+            <span>{points.length} mốc thời gian</span>
+            <span>{metricLabel}</span>
+          </figcaption>
+          <ul className="grid max-h-64 gap-2 overflow-y-auto">
+            {points.map(point => (
+              <li key={point.bucketStart} className="grid grid-cols-[minmax(68px,auto)_minmax(0,1fr)_auto] items-center gap-3 text-xs">
+                <span className="font-medium whitespace-nowrap text-[var(--eg-body)] tabular-nums">{point.label}</span>
+                <span aria-hidden="true" className="h-2.5 overflow-hidden rounded-full bg-[var(--eg-well)]">
+                  <span
+                    className="block h-full rounded-full bg-[var(--eg-series)]"
+                    style={{ width: `${Math.min(100, (numericValue(point) / max) * 100)}%` }}
+                  />
+                </span>
+                <span className="min-w-14 text-right whitespace-nowrap text-[var(--eg-ink)] tabular-nums">
+                  <b>{formatValue(point)}</b>
+                  <span className="ml-1.5 text-[11px] text-muted">({point.completedCount}/{point.tourCount} xong)</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {points.length === 1 && (
+            <p className="mt-2.5 text-[11.5px] text-muted">Cần từ 2 mốc thời gian trở lên để quan sát rõ xu hướng thay đổi.</p>
+          )}
+        </figure>
+      )}
     </section>
   )
 }

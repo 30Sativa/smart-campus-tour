@@ -2951,21 +2951,35 @@ token's expiry, so the reaper cuts the voice within 5 s when access ends. The re
 Viewer video: the Student player shows the narration line being spoken as a subtitle (toggle "Tắt phụ đề"/"Bật phụ đề",
 on by default; while the page is muted the lines still run, timed from each sentence's length); web only, no API change.
 
-### 7.3 Viewer engagement report (ADR-0071, Proposed – out of V1 scope; code implemented)
+### 7.3 Viewer engagement report (ADR-0071, Workflow E; code implemented)
 
 Decision record: [ADR-0071](decisions/0071-viewer-engagement-report.md). Staff-only, read-only, aggregates only:
-no response carries a display name, email, class, roster row id, session, token or question text.
+no response carries a display name, email, class, roster row id, session, token or question text (BR-42).
 
-- `GET /api/staff/engagement?from=&to=` → `EngagementOverviewView`: ended Tours that started in `[from, to)`
-  (`from < to`, at most 366 days, else 400; at most 300 Tours, `truncated` when more), `tourCount`, `joinRate`,
-  `questionsPerTour`, `audience[]` (`rowType`, `acceptedRows`, `joinedRows`, `votedRows`, `questions`),
-  `questions` totals, `pois[]` per POI proposal (`visits`, `skips`, `questions`, `questionsPerVisit`,
-  `averageDwellSeconds`, `averagePlannedDwellSeconds`, `votesReceived`, `viewersLeft`, `signals[]`) and `tours[]`.
-- `GET /api/staff/manage/tours/{id}/engagement` → `TourEngagementView` (404 for an unknown Tour): the same audience
-  and totals, `viewersLeftDuringTour` and `stops[]` in planned order (`outcome` VISITED/SKIPPED/NOT_REACHED,
-  `visitOrder`, `arrivedAt`, `actualDwellSeconds`, `plannedDwellSeconds`, `questions`, `ballotVoters`,
-  `votesReceived`, `viewersLeft`, `signals[]`).
-- Signals: `MOST_QUESTIONS`, `MOST_LEFT`, `MOST_VOTED`, `OVER_DWELL`, `SHORT_DWELL`, `SKIPPED`, `NO_QUESTIONS`.
+- `GET /api/staff/engagement?from=&to=&routeId=&outcome=` → `EngagementOverviewView`: ended Tours that started in
+  `[from, to)` (`from < to`, at most 366 days, else 400; optional `routeId` and `outcome` in `COMPLETED`/`ENDED_EARLY`;
+  at most 300 Tours, `truncated` when more), `tourCount` (executed & ended), `completedTourCount`, `endedEarlyTourCount`,
+  `cancelledBeforeStartTourCount` (scheduled in `[from, to)` and cancelled before start, unfiltered), `totalScheduledTourCount`,
+  `completionRate` (null when filtered by `outcome`), `executedCompletionRate`, `joinRate`, `votingTourCount` (Tours where
+  at least one ballot opened), `votingParticipationRate` (computed over Tours with opened ballots only), `questionsPerTour`,
+  `averageDwellSeconds`, `averagePlannedDwellSeconds`, `audience[]` (`rowType`, `acceptedRows`, `joinedRows`, `votedRows`,
+  `questions`), `questions` totals, `pois[]` per POI proposal (`tours`, `visits`, `skips`, `notReached`, `skipRate`,
+  `questions`, `questionsPerVisit` null when `visits == 0`, `averageDwellSeconds`, `averagePlannedDwellSeconds` matched to
+  measured visits, `averageDwellDifferenceSeconds`, `votesReceived`, `voteEligibleTours`, `viewersLeft`,
+  `joinedInVisitedTours`, `dropOffRate`, `latestRouteId`, `routeCount`, `signals[]`), `tours[]`, `trends[]` (chronological
+  buckets) and `routes[]` (period filter options).
+- `GET /api/staff/manage/tours/{id}/engagement` → `TourEngagementView` (404 for an unknown Tour): `routeId`,
+  `routeRevisionId`, `outcomeKind` (`COMPLETED`/`ENDED_EARLY`/`CANCELLED_BEFORE_START`/`RUNNING`/`UPCOMING`), `endReason`,
+  `viewerChoosesNextStop`, `plannedDurationSeconds`, `actualDurationSeconds`, `visitedStops`, `skippedStops`, `notReachedStops`,
+  `routeCompletionRate`, `joinRate`, `votingParticipationRate`, `ballotsOpened`, `audience[]`, `questions`, `viewersLeftDuringTour`
+  (evaluated per roster row so cross-viewer joins never suppress departures and post-tour 30-day retention keeps counts invariant),
+  `stops[]` in planned order (`outcome` VISITED/SKIPPED/NOT_REACHED, `visitOrder`, `arrivedAt`, `actualDwellSeconds`,
+  `plannedDwellSeconds`, `dwellDifferenceSeconds`, `questions`, `ballotOpened`, `ballotVoters`, `eligibleAsVoteCandidate`,
+  `votesReceived`, `viewersLeft`, `signals[]`), and `timeline[]` (persisted operational events only, never fabricated).
+- Signals (FR-71): `MOST_QUESTIONS`, `MOST_LEFT` (enforcing `>= 2` and `>= 20%` of joined viewers in both single-tour and
+  period views), `MOST_VOTED`, `OVER_DWELL`, `SHORT_DWELL`, `SKIPPED`, `NO_QUESTIONS`.
+- `GET /api/staff/manage/tours` (`TourSummary`) additionally exposes optional `startedAt`, `endedAt`, and `endReason` so
+  Tour History distinguishes completed, ended-early, and cancelled-before-start Tours, and searches `RouteRevision.Name`.
 
 New Tour events (no schema change): `STOP_ARRIVED` on each POI arrival (`StopVisitId`, `TargetStopOrder`,
 `DataJson {"stopId"}`) and `STUDENT_QUESTION_ASKED` per answered question (`StopVisitId` of the observed visit or
