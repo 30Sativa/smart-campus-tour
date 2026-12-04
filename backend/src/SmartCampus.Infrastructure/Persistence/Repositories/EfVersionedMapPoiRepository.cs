@@ -61,6 +61,23 @@ public sealed class EfVersionedMapPoiRepository(ApplicationDbContext dbContext) 
             .Select(map => (int?)map.VersionNumber)
             .SingleOrDefaultAsync(cancellationToken);
 
+    public async Task<ActiveMapPackageMatch?> FindActiveVersionByPackageAsync(
+        byte[] packageSha256, Guid? excludeMapVersionId, CancellationToken cancellationToken)
+    {
+        var query = dbContext.MapVersions.AsNoTracking()
+            .Where(map => map.RetiredAt == null && map.PackageSha256 == packageSha256);
+        if (excludeMapVersionId is { } excludedId)
+            query = query.Where(map => map.Id != excludedId);
+        return await query
+            .OrderBy(map => map.UploadedAt).ThenBy(map => map.Id)
+            .Select(map => new ActiveMapPackageMatch(
+                map.Id,
+                map.AreaKey,
+                map.AreaKeyNavigation.DisplayName,
+                map.VersionNumber))
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     public async Task<int> GetNextMapVersionAsync(string areaKey, CancellationToken cancellationToken)
     {
         var current = await dbContext.MapVersions.Where(map => map.AreaKey == areaKey)

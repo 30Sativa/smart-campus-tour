@@ -1,0 +1,285 @@
+using System.IO.Compression;
+using System.Text;
+using SmartCampus.Application.Common.Abstractions.Persistence;
+using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Domain.Entities;
+
+namespace SmartCampus.UnitTests;
+
+public sealed class MapPackageActiveUniquenessTests
+{
+    private static readonly Guid ActorId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+    [Fact]
+    public async Task Upload_duplicate_package_to_new_or_existing_other_area_while_active_returns_409_conflict()
+    {
+        var harness = new Harness();
+        var package = CreateMapPackage("shared");
+
+        var areaA = await harness.UploadAsync("area-a", "Tòa A", package);
+
+        var toNewArea = await Assert.ThrowsAsync<ConflictException>(() =>
+            harness.UploadAsync("area-b", "Tòa B", package));
+        Assert.Equal("MAP_PACKAGE_DUPLICATE", toNewArea.Code);
+        Assert.Contains("Tòa A", toNewArea.Message);
+        Assert.Contains("v1", toNewArea.Message);
+        Assert.DoesNotContain(harness.Repository.Areas, area => area.AreaKey == "area-b");
+
+        // Pre-seed area-c with another version, then try uploading the active area-a package into area-c.
+        await harness.UploadAsync("area-c", "Tòa C", CreateMapPackage("other"));
+        var toExistingArea = await Assert.ThrowsAsync<ConflictException>(() =>
+            harness.UploadAsync("area-c", "Tòa C", package));
+        Assert.Equal("MAP_PACKAGE_DUPLICATE", toExistingArea.Code);
+        Assert.Contains("Tòa A", toExistingArea.Message);
+        Assert.Contains($"v{areaA.VersionNumber}", toExistingArea.Message);
+    }
+
+    [Fact]
+    public async Task Upload_same_package_to_different_area_succeeds_after_retiring_original_version()
+    {
+        var harness = new Harness();
+        var package = CreateMapPackage("shared");
+
+        var areaA = await harness.UploadAsync("area-a", "Tòa A", package);
+        await harness.RetireAsync(areaA.Id, areaA.RowVersion, "Ngừng dùng để chuyển sang Tòa B");
+
+        var areaB = await harness.UploadAsync("area-b", "Tòa B", package);
+
+        Assert.Equal("area-b", areaB.AreaKey);
+        Assert.Equal(1, areaB.VersionNumber);
+        Assert.Equal(areaA.PackageSha256, areaB.PackageSha256);
+    }
+
+    [Fact]
+    public async Task Reopen_retired_version_while_same_package_is_active_elsewhere_returns_409_conflict()
+    {
+        var harness = new Harness();
+        var package = CreateMapPackage("shared");
+
+        var areaA = await harness.UploadAsync("area-a", "Tòa A", package);
+        var retiredA = await harness.RetireAsync(areaA.Id, areaA.RowVersion, "Tạm ngừng ở Tòa A");
+        var areaB = await harness.UploadAsync("area-b", "Tòa B", package);
+
+        var conflict = await Assert.ThrowsAsync<ConflictException>(() =>
+            harness.ReopenAsync(areaA.Id, retiredA.RowVersion));
+
+        Assert.Equal("MAP_PACKAGE_DUPLICATE", conflict.Code);
+        Assert.Contains("Tòa B", conflict.Message);
+        Assert.Contains($"v{areaB.VersionNumber}", conflict.Message);
+        var storedA = await harness.Repository.FindMapVersionAsync(areaA.Id, includePackage: false, CancellationToken.None);
+        Assert.NotNull(storedA?.RetiredAt);
+    }
+
+    [Fact]
+    public async Task Reopen_retired_version_succeeds_after_other_areas_active_version_is_retired()
+    {
+        var harness = new Harness();
+        var package = CreateMapPackage("shared");
+
+        var areaA = await harness.UploadAsync("area-a", "Tòa A", package);
+        var retiredA = await harness.RetireAsync(areaA.Id, areaA.RowVersion, "Ngừng ở Tòa A");
+        var areaB = await harness.UploadAsync("area-b", "Tòa B", package);
+        await harness.RetireAsync(areaB.Id, areaB.RowVersion, "Ngừng ở Tòa B");
+
+        var reopenedA = await harness.ReopenAsync(areaA.Id, retiredA.RowVersion);
+
+        Assert.Equal("ACTIVE", reopenedA.Status);
+        Assert.Null(reopenedA.RetiredAt);
+    }
+
+    [Fact]
+    public async Task Same_area_checks_and_idempotency_retry_keep_precedence_over_cross_area_check()
+    {
+        var harness = new Harness();
+        var sharedPackage = CreateMapPackage("shared");
+        var retryRequestId = Guid.NewGuid();
+
+        var areaA = await harness.UploadAsync("area-a", "Tòa A", sharedPackage, retryRequestId);
+        // Same requestId replay returns the original version even before any duplicate checks.
+        var replayed = await harness.UploadAsync("area-a", "Tòa A", sharedPackage, retryRequestId);
+        Assert.Equal(areaA.Id, replayed.Id);
+
+        // Retiring areaA makes the package available elsewhere, e.g. areaB.
+        await harness.RetireAsync(areaA.Id, areaA.RowVersion, "Ngừng ở Tòa A");
+        await harness.UploadAsync("area-b", "Tòa B", sharedPackage);
+
+        // Re-uploading the same package into areaA still hits the same-area duplicate message first.
+        var sameAreaDuplicate = await Assert.ThrowsAsync<ConflictException>(() =>
+            harness.UploadAsync("area-a", "Tòa A", sharedPackage));
+        Assert.Equal("MAP_PACKAGE_DUPLICATE", sameAreaDuplicate.Code);
+        Assert.Equal("Gói này đã được tải lên ở Tòa A · v1.", sameAreaDuplicate.Message);
+
+        // New area with taken display name hits MAP_AREA_NAME_TAKEN before cross-area package check.
+        var takenName = await Assert.ThrowsAsync<ConflictException>(() =>
+            harness.UploadAsync("area-c", "tòa a", sharedPackage));
+        Assert.Equal(CreateMapVersionCommandHandler.AreaNameTakenCode, takenName.Code);
+
+        // Existing area with mismatched display name hits MAP_AREA_NAME_CONFLICT before cross-area package check.
+        var nameConflict = await Assert.ThrowsAsync<ConflictException>(() =>
+            harness.UploadAsync("area-a", "Tên Khác", sharedPackage));
+        Assert.Equal("MAP_AREA_NAME_CONFLICT", nameConflict.Code);
+    }
+
+    private static byte[] CreateMapPackage(string marker)
+    {
+        var pgm = $"P2\n# {marker}\n4 4\n255\n254 254 254 254\n254 254 254 254\n254 254 254 254\n254 254 254 254\n";
+        const string yaml = "image: map.pgm\nmode: trinary\nresolution: 1\norigin: [0, 0, 0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n";
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, text) in new[] { ("map.yaml", yaml), ("map.pgm", pgm) })
+            {
+                var entry = archive.CreateEntry(name);
+                entry.LastWriteTime = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+                using var output = entry.Open();
+                output.Write(Encoding.ASCII.GetBytes(text));
+            }
+        }
+        return stream.ToArray();
+    }
+
+    private sealed class Harness
+    {
+        private readonly MutableTimeProvider _clock = new();
+        public InMemoryMapVersionRepository Repository { get; } = new();
+        private readonly CreateMapVersionCommandHandler _createHandler;
+        private readonly RetireMapVersionCommandHandler _retireHandler;
+        private readonly ReopenMapVersionCommandHandler _reopenHandler;
+
+        public Harness()
+        {
+            var requestLock = new NoOpRequestLock();
+            _createHandler = new CreateMapVersionCommandHandler(Repository, requestLock, _clock);
+            _retireHandler = new RetireMapVersionCommandHandler(Repository, _clock);
+            _reopenHandler = new ReopenMapVersionCommandHandler(Repository, _clock);
+        }
+
+        public Task<MapVersionView> UploadAsync(string areaKey, string areaName, byte[] packageBytes, Guid? requestId = null)
+        {
+            _clock.AdvanceSeconds(1);
+            return _createHandler.Handle(
+                new CreateMapVersionCommand(ActorId, new(areaKey, areaName, requestId ?? Guid.NewGuid(), packageBytes)),
+                CancellationToken.None);
+        }
+
+        public Task<MapVersionView> RetireAsync(Guid mapVersionId, string expectedRowVersion, string reason)
+        {
+            _clock.AdvanceSeconds(1);
+            return _retireHandler.Handle(
+                new RetireMapVersionCommand(ActorId, mapVersionId, new(reason, expectedRowVersion)),
+                CancellationToken.None);
+        }
+
+        public Task<MapVersionView> ReopenAsync(Guid mapVersionId, string? expectedRowVersion)
+        {
+            _clock.AdvanceSeconds(1);
+            return _reopenHandler.Handle(
+                new ReopenMapVersionCommand(ActorId, mapVersionId, new(expectedRowVersion)),
+                CancellationToken.None);
+        }
+    }
+
+    private sealed class MutableTimeProvider : TimeProvider
+    {
+        private DateTimeOffset _now = new(2026, 12, 4, 8, 0, 0, TimeSpan.Zero);
+        public void AdvanceSeconds(int seconds) => _now = _now.AddSeconds(seconds);
+        public override DateTimeOffset GetUtcNow() => _now;
+    }
+
+    private sealed class NoOpRequestLock : IMapPoiRequestLock
+    {
+        public Task LockRequestAsync(Guid actorUserId, Guid requestId, string operation, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+    }
+
+    private sealed class InMemoryMapVersionRepository : IMapVersionRepository
+    {
+        public List<MapArea> Areas { get; } = [];
+        public List<MapVersion> Versions { get; } = [];
+        public List<AuditLog> AuditLogs { get; } = [];
+
+        public Task<IReadOnlyList<MapArea>> ListMapAreasAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<MapArea>>(Areas.ToArray());
+
+        public Task<MapArea?> LockAreaAsync(string areaKey, CancellationToken cancellationToken) =>
+            Task.FromResult(Areas.SingleOrDefault(area => area.AreaKey == areaKey));
+
+        public Task LockNewAreaNamesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<MapArea?> GetAreaAsync(string areaKey, CancellationToken cancellationToken) =>
+            Task.FromResult(Areas.SingleOrDefault(area => area.AreaKey == areaKey));
+
+        public Task<MapVersion?> FindMapUploadRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken) =>
+            Task.FromResult(Versions.SingleOrDefault(v => v.UploadedByUserId == actorUserId && v.UploadRequestId == requestId));
+
+        public Task<int> GetNextMapVersionAsync(string areaKey, CancellationToken cancellationToken) =>
+            Task.FromResult((Versions.Where(v => v.AreaKey == areaKey).Select(v => (int?)v.VersionNumber).Max() ?? 0) + 1);
+
+        public Task<int?> FindVersionNumberByPackageAsync(string areaKey, byte[] packageSha256, CancellationToken cancellationToken) =>
+            Task.FromResult(Versions
+                .Where(v => v.AreaKey == areaKey && v.PackageSha256.SequenceEqual(packageSha256))
+                .Select(v => (int?)v.VersionNumber)
+                .SingleOrDefault());
+
+        public Task<ActiveMapPackageMatch?> FindActiveVersionByPackageAsync(
+            byte[] packageSha256, Guid? excludeMapVersionId, CancellationToken cancellationToken) =>
+            Task.FromResult(Versions
+                .Where(v => v.RetiredAt is null &&
+                            v.PackageSha256.SequenceEqual(packageSha256) &&
+                            (excludeMapVersionId is null || v.Id != excludeMapVersionId.Value))
+                .OrderBy(v => v.UploadedAt)
+                .ThenBy(v => v.Id)
+                .Select(v => new ActiveMapPackageMatch(v.Id, v.AreaKey, v.AreaKeyNavigation.DisplayName, v.VersionNumber))
+                .FirstOrDefault());
+
+        public Task<MapVersion?> FindMapVersionAsync(Guid id, bool includePackage, CancellationToken cancellationToken) =>
+            Task.FromResult(Versions.SingleOrDefault(v => v.Id == id));
+
+        public Task LockMapPreparationStateAsync(Guid mapVersionId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<(bool Found, DateTimeOffset? RetiredAt)> LockMapVersionRowAsync(Guid mapVersionId, CancellationToken cancellationToken)
+        {
+            var version = Versions.SingleOrDefault(v => v.Id == mapVersionId);
+            return Task.FromResult(version is null ? (false, (DateTimeOffset?)null) : (true, version.RetiredAt));
+        }
+
+        public Task SetMapVersionRetirementAsync(Guid mapVersionId, DateTimeOffset? retiredAt, Guid? retiredByUserId, string? reason,
+            CancellationToken cancellationToken)
+        {
+            var version = Versions.Single(v => v.Id == mapVersionId);
+            version.RetiredAt = retiredAt;
+            version.RetiredByUserId = retiredByUserId;
+            version.RetirementReason = reason;
+            return Task.CompletedTask;
+        }
+
+        public Task<MapRetirementImpact> GetMapRetirementImpactAsync(Guid mapVersionId, CancellationToken cancellationToken) =>
+            Task.FromResult(new MapRetirementImpact(mapVersionId, [], [], [], [], []));
+
+        public void Add(MapArea area) => Areas.Add(area);
+
+        public void Add(MapVersion mapVersion)
+        {
+            mapVersion.AreaKeyNavigation = Areas.Single(area => area.AreaKey == mapVersion.AreaKey);
+            Versions.Add(mapVersion);
+        }
+
+        public void AddAuditLog(AuditLog auditLog) => AuditLogs.Add(auditLog);
+
+        public Task<IReadOnlyList<MapVersion>> ListMapVersionsAsync(string? areaKey, int take, bool includeRetired, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksForPhysicalRobotsAsync(CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<IReadOnlyList<Robot>> ListAssignedPhysicalRobotsAsync(CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<Robot?> ReadRobotForReadinessAsync(Guid robotId, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<MapDeploymentCheck?> FindDeploymentRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<Robot?> FindPhysicalRobotAsync(string robotCode, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task LockRobotDeploymentStateAsync(Guid robotId, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<bool> LockAndReadConnectionConfirmationAsync(Guid robotId, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<MapDeploymentCheck?> GetLatestDeploymentCheckForRobotAsync(Guid robotId, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<MapDeploymentCheck?> GetLatestDeploymentCheckAsync(Guid mapVersionId, Guid? robotId, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<IReadOnlyList<MapDeploymentCheck>> ListDeploymentChecksForMapAsync(Guid mapVersionId, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<bool> IsMapVersionRetiredAsync(Guid mapVersionId, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<IReadOnlyList<MapDeploymentCheck>> ListDeploymentChecksAsync(Guid mapVersionId, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public void Add(MapDeploymentCheck deploymentCheck) => throw new NotImplementedException();
+    }
+}
