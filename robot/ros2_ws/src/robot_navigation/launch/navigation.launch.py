@@ -162,21 +162,26 @@ _CLEAR_ENTIRE = re.compile(r'<ClearEntireCostmap(\s+name="[^"]*")?\s+'
 #    the sonars see, and can leave the robot facing a wall that RPP's 0.8 m camera-mode horizon then
 #    refuses to arc away from: offline 26/11, a person blocking the corridor walked away and the robot,
 #    spun towards the wall, aborted. Waiting faces the obstacle, so the camera sees it go.
+#    Every recovery Wait lasts CAMERA_RECOVERY_WAIT_S (3 s; the trees' own Wait is 5 s): after a person blocking the
+#    way steps aside the robot replans, and goes round or on, sooner. 3 s still covers the LiDAR losing them (~1 s)
+#    and the release of their shoe marks (1 s after that, depth_lidar_filter attach_release).
 _SPIN = re.compile(r'<Spin\b[^>]*/>')
-CAMERA_RECOVERY_WAIT = '<Wait wait_duration="5"/>'
+_WAIT = re.compile(r'<Wait\s+wait_duration="[^"]*"\s*/>')
+CAMERA_RECOVERY_WAIT_S = 3
+CAMERA_RECOVERY_WAIT = f'<Wait wait_duration="{CAMERA_RECOVERY_WAIT_S}"/>'
 _PKG_SHARE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _LOCAL_DEPTH = 'local_costmap.local_costmap.ros__parameters.depth_obstacle_layer'
 _GLOBAL = 'global_costmap.global_costmap.ros__parameters'
 
 
 def camera_tree(xml):
-    """(tree, n): the BT with each 'clear entirely' turned into 'clear except the square' and each
-    recovery Spin into a Wait; n counts the clears."""
+    """(tree, n): the BT with each 'clear entirely' turned into 'clear except the square', each recovery
+    Spin into a Wait and every Wait CAMERA_RECOVERY_WAIT_S long; n counts the clears."""
     tree, n = _CLEAR_ENTIRE.subn(
         lambda m: f'<ClearCostmapExceptRegion{m.group(1) or ""} '
                   f'service_name="{m.group(2)}_costmap/clear_except_{m.group(3)}_costmap" '
                   f'reset_distance="{CAMERA_CLEAR_KEEP_M}"/>', xml)
-    return _SPIN.sub(CAMERA_RECOVERY_WAIT, tree), n
+    return _SPIN.sub(CAMERA_RECOVERY_WAIT, _WAIT.sub(CAMERA_RECOVERY_WAIT, tree)), n
 
 
 def _yaml_get(data, path):
