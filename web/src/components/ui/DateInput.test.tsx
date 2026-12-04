@@ -3,12 +3,12 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DateInput } from './DateInput'
 
-function Harness({ initial = '', min, max, onValue }: { initial?: string; min?: string; max?: string; onValue?: (value: string) => void }) {
+function Harness({ initial = '', min, max, minHint, onValue }: { initial?: string; min?: string; max?: string; minHint?: string; onValue?: (value: string) => void }) {
   const [value, setValue] = useState(initial)
   return (
     <>
       <label htmlFor="day">Ngày</label>
-      <DateInput id="day" value={value} min={min} max={max} onChange={(next) => { setValue(next); onValue?.(next) }} />
+      <DateInput id="day" value={value} min={min} max={max} minHint={minHint} onChange={(next) => { setValue(next); onValue?.(next) }} />
       <button type="button" onClick={() => setValue('2026-12-01')}>Đặt ngày</button>
       <output>{value}</output>
     </>
@@ -119,6 +119,16 @@ describe('DateInput', () => {
       expect(within(calendar()).getByRole('button', { name: 'Tháng sau' })).toBeDisabled()
       fireEvent.click(day(/05\/12\/2026/))
       expect(onValue).toHaveBeenLastCalledWith('2026-12-05')
+    })
+
+    it('gives days before min the reason they are shut, in the calendar and in the field message', () => {
+      render(<Harness min="2027-01-10" minHint="Cần đặt trước ít nhất 72 giờ" />)
+      fireEvent.click(field())
+      expect(day(/09\/01\/2027/)).toHaveAttribute('title', 'Cần đặt trước ít nhất 72 giờ')
+      expect(day(/09\/01\/2027/)).toHaveAccessibleName('Thứ Bảy, 09/01/2027. Cần đặt trước ít nhất 72 giờ')
+      expect(day(/10\/01\/2027/)).not.toHaveAttribute('title')
+      fireEvent.change(field(), { target: { value: '09/01/2027' } })
+      expect(field().validationMessage).toBe('Cần đặt trước ít nhất 72 giờ. Chọn ngày từ 10/01/2027.')
     })
 
     it('follows a date typed while it is open', () => {
