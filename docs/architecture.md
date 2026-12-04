@@ -3168,3 +3168,13 @@ with `?mapVersionId=<id>` for the newest active version in the same area, only w
 eligibility and at least one usable POI with approved narration. The draft keeps the route name/description/voting flag,
 clears old-map stops and start/end coordinates, and requires Staff to review and explicitly save a new revision.
 A newer ineligible map is explained rather than replaced silently by an older one. Existing Tours keep their revision.
+
+### Fallback video POI selection (2026-12-03, ADR-0075 update)
+
+`PUT /api/staff/manage/tours/{id}/video-mode` takes `{mode, reason, revisionStopId?}`.
+`revisionStopId` is required for FALLBACK and must name a marked stop of the Tour's route
+revision in its current video; LIVE needs no stop. The Operator's switch event saves the stop,
+video and start second. `/api/internal/stream-relay/fallback-position` retains its text contract
+but uses segment the switch event id formatted as 32 lowercase hexadecimal digits for these switches. It seeks once to the chosen POI
+and keeps the segment stable across robot arrivals, allowing continuous playback. Legacy
+switches without selection keep the prior robot-derived behavior. No schema or relay script change.
