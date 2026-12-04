@@ -37,14 +37,25 @@ public sealed class EfStreamEntitlementReader(ApplicationDbContext db) : IStream
             .Select(tour => tour.FallbackVideoUrl)
             .FirstOrDefaultAsync(ct);
 
-    public Task<FallbackVideoRuntime?> RunningTourFallbackRuntimeAsync(Guid tourId, CancellationToken ct) =>
-        db.Tours.AsNoTracking()
-            .Where(tour => tour.Id == tourId && tour.State == TourRuntime.Running && tour.FallbackVideoUrl != null)
-            .Select(tour => new FallbackVideoRuntime(tour.FallbackVideoUrl!, tour.CurrentStep, tour.CurrentRevisionStopId,
-                tour.LastArrivedRevisionStopId, tour.CurrentStopVisitId,
-                db.TourEvents.Where(e => e.TourId == tour.Id && e.EventType == TourLifecycleEvents.FallbackVideoMarksSet)
-                    .OrderByDescending(e => e.Id).Select(e => e.DataJson).FirstOrDefault()))
+    public async Task<FallbackVideoSelection?> RunningTourFallbackSelectionAsync(Guid tourId, CancellationToken ct)
+    {
+        var tour = await db.Tours.AsNoTracking()
+            .Where(t => t.Id == tourId && t.State == TourRuntime.Running && t.FallbackVideoUrl != null)
+            .Select(t => new
+            {
+                VideoUrl = t.FallbackVideoUrl!,
+                MarksJson = db.TourEvents.Where(e => e.TourId == t.Id && e.EventType == TourLifecycleEvents.FallbackVideoMarksSet)
+                    .OrderByDescending(e => e.Id).Select(e => e.DataJson).FirstOrDefault()
+            })
             .FirstOrDefaultAsync(ct);
+        if (tour is null) return null;
+        // A switch to or from the fallback video after the choice starts the recording over: the choice no longer counts.
+        var newest = await TourVideoModeReads.SwitchesAndSelections(db, tourId).AsNoTracking().OrderByDescending(e => e.Id)
+            .Select(e => new { e.Id, e.EventType, e.DataJson }).FirstOrDefaultAsync(ct);
+        return newest?.EventType == TourLifecycleEvents.FallbackVideoPoiSelected
+            ? new(tour.VideoUrl, newest.Id, newest.DataJson, tour.MarksJson)
+            : new(tour.VideoUrl, null, null, tour.MarksJson);
+    }
 
     /// <summary>The Tour of an open, unexpired session on an unrevoked, unexpired invitation of an active ACCEPTED row.</summary>
     private IQueryable<Tour> SessionTour(Guid sessionId, DateTimeOffset now) =>

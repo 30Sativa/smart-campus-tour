@@ -160,6 +160,15 @@ export function useSetVideoMode() {
   })
 }
 
+/** ADR-0075 stage 2: choose the POI the fallback recording plays from. */
+export function useSelectFallbackVideoPoi() {
+  const onSettled = useRefreshTours()
+  return useMutation({
+    mutationFn: ({ id, revisionStopId }: { id: string; revisionStopId: string }) => toursApi.selectFallbackVideoPoi(id, revisionStopId),
+    onSettled,
+  })
+}
+
 /** ADR-0065: lock (`locked: true`) or unlock a POI of a voting Tour. */
 export function useStopLock() {
   const onSettled = useRefreshTours()

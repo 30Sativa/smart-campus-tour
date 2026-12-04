@@ -22,10 +22,15 @@ public interface IStreamEntitlementReader
     /// <summary>ADR-0063: the stored fallback video reference of a RUNNING Tour, or null.</summary>
     Task<string?> RunningTourFallbackVideoAsync(Guid tourId, CancellationToken ct);
 
-    /// <summary>ADR-0075 stage 2: where a RUNNING Tour with a fallback video is on its route, with the newest marks; null otherwise.</summary>
-    Task<FallbackVideoRuntime?> RunningTourFallbackRuntimeAsync(Guid tourId, CancellationToken ct);
+    /// <summary>
+    /// ADR-0075 stage 2: the POI the Operator chose for a RUNNING Tour's fallback video, with the newest marks; null when
+    /// the Tour is not RUNNING or has no fallback video.
+    /// </summary>
+    Task<FallbackVideoSelection?> RunningTourFallbackSelectionAsync(Guid tourId, CancellationToken ct);
 }
 
-/// <summary>The Tour's runtime place and its newest <c>FALLBACK_VIDEO_MARKS_SET</c> data (which may belong to an older video).</summary>
-public sealed record FallbackVideoRuntime(string VideoUrl, string? CurrentStep, Guid? CurrentRevisionStopId,
-    Guid? LastArrivedRevisionStopId, Guid? CurrentStopVisitId, string? MarksJson);
+/// <summary>
+/// The newest <c>FALLBACK_VIDEO_POI_SELECTED</c> event (its id and data) when no video switch came after it, and the
+/// newest <c>FALLBACK_VIDEO_MARKS_SET</c> data (which may belong to an older video).
+/// </summary>
+public sealed record FallbackVideoSelection(string VideoUrl, long? SelectionEventId, string? SelectionJson, string? MarksJson);

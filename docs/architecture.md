@@ -1590,18 +1590,22 @@ the robot. A quick Tour needs no accepted row for READY or Start. GET Tour adds 
 Viewers to the fallback recording or back to live; `FALLBACK` needs a fallback video. Each switch is a `VIDEO_FALLBACK_STARTED` or
 `VIDEO_LIVE_RESTORED` TourEvent with actor and reason; asking for the current mode is 409 `VIDEO_MODE_INVALID`. The newest of
 those events is the mode; a Tour with neither is `LIVE`. Nothing switches by itself. GET Tour adds
-`video {mode, since, actorName, reason, hasFallbackVideo}` for a RUNNING Tour (null otherwise); the Student view adds
+`video {mode, since, actorName, reason, hasFallbackVideo, selectedRevisionStopId}` for a RUNNING Tour (null otherwise); the Student view adds
 `progress.videoMode`/`progress.videoModeSince`. `GET /api/student/tours/{id}/fallback-access` (and the relay's recheck) now also
 requires mode `FALLBACK`, so switching back cuts the recording within the reaper's ~5 s. Viewers see a notice, then the muted
-recording labelled "Bản ghi hành trình – không phải trực tiếp"; the approved narration keeps playing. Per-POI seek and "stay on the
-recording to the end" are stage 2 and not implemented. Since 2026-12-02 an open next-POI ballot (ADR-0065) takes no vote while the
+recording labelled "Bản ghi hành trình – không phải trực tiếp"; the approved narration keeps playing. Since 2026-12-04 the
+recording plays from the beginning until the Operator picks a POI: `PUT /api/staff/manage/tours/{id}/fallback-video/poi
+{revisionStopId}` (Operator only, 403 otherwise; RUNNING, mode `FALLBACK` and a stop with a mark in the current video, else 409
+`VIDEO_MODE_INVALID`) writes a `FALLBACK_VIDEO_POI_SELECTED` TourEvent (actor, DataJson `{revisionStopId}`) and the relay jumps to
+that mark; a later switch cancels the choice and `video.selectedRevisionStopId` names the current one. "Stay on the recording to
+the end" is not implemented. Since 2026-12-02 an open next-POI ballot (ADR-0065) takes no vote while the
 mode is `FALLBACK`: the vote endpoint answers 409 `VOTE_PAUSED` and the Student view's ballot carries `paused: true`; votes cast
 before the switch still count, and the ballot still closes at the dwell deadline or at Next.
 Stage 2 marks (since 28/11/2026): the create and update `configuration` take optional `fallbackVideoMarks
 [{revisionStopId, startSeconds}]` (needs `fallbackVideoUrl`; one per stop of the Tour's route revision, else 400; 0-86400 s; at most
 100; omitted on update keeps the current marks, a list replaces them) and GET Tour adds `fallbackVideoMarks` in recording order,
 empty when none. They are a `FALLBACK_VIDEO_MARKS_SET` TourEvent naming the video, so a new video starts without marks. The relay
-does not seek with them yet.
+seeks to the mark of the POI the Operator picks (above).
 Recorded on Live Operations (ADR-0080, proposed, web only, since 02/12/2026): the Tour's Operator can record the live camera
 picture in the browser (canvas + `MediaRecorder`, no sound, paused without picture, stopped near 95 MB), review it, then save it
 as the fallback video of another editable SCHEDULED Tour on the same route through the same signed upload and Tour update, or
@@ -1732,7 +1736,7 @@ The required 10-second revoke/reissue bound still needs real-browser/relay evide
 | POST | `/api/internal/stream-relay/auth?key=` | Anonymous; only the relay knows `QuestRelay:Key`. Body is MediaMTX's `{user, password, token, ip, action, path, protocol, id, query}`. 204 allows `publish` with `QuestRelay:PublishUser` and a password whose SHA-256 is `QuestRelay:PublishPasswordSha256`, or `read` of `QuestRelay:Path` (`quest`) with an unexpired token in the `token` query parameter whose holder may still watch; 403 refuses; 401 wrong key or relay not configured. `StreamRelay` rate limit (1200/min/IP). ADR-0072 adds `publish`/`read` of `voice-{tourId}` with `P`/`L` tokens (§7.2). |
 | POST | `/api/internal/stream-relay/recheck?key=` | Same key. Body `{path, query}` of an open WebRTC session, sent every 5 s by `mediamtx-relay-reaper` on the relay host. 204 while the holder may still watch (the token's expiry is ignored), 403 when not, and the reaper then kicks the session through the MediaMTX API on `127.0.0.1:9997`; 401 wrong key. |
 | GET | `/api/internal/stream-relay/fallback-source?key=&path=` | Same key; asked by `mediamtx-relay-fallback` when MediaMTX starts `fallback-{tourId}` (ADR-0063). 200 plain text: the signed Cloudinary URL of that RUNNING Tour's uploaded fallback video; 403 none; 401 wrong key. |
-| GET | `/api/internal/stream-relay/fallback-position?key=&path=` | Same key; asked by the same publisher at start and every `FALLBACK_POLL_SECONDS` (3) while it runs (ADR-0075 stage 2). 200 plain text `<segment> <seconds\|->`: `segment` is the current stop visit id (`N` format), `start` before the first POI; `seconds` is the mark of the POI the robot is driving to (`NAVIGATING`), otherwise of the one it last reached, `-` when that POI has no mark. The publisher starts ffmpeg at `seconds` and restarts there when `segment` changes and the second differs. 403 not RUNNING or no fallback video; 401 wrong key. |
+| GET | `/api/internal/stream-relay/fallback-position?key=&path=` | Same key; asked by the same publisher at start and every `FALLBACK_POLL_SECONDS` (3) while it runs (ADR-0075 stage 2, update 2026-12-04). 200 plain text `<segment> <seconds\|->`: `segment` is the Operator's newest `FALLBACK_VIDEO_POI_SELECTED` event id (`x32`, 32 hex digits) while no switch came after it, otherwise `start`; `seconds` is the chosen POI's mark in the current video, `-` before a choice. The publisher starts ffmpeg at `seconds` and restarts there whenever `segment` changes to one with a mark (the same POI picked again replays). The robot's progress never moves the recording. 403 not RUNNING or no fallback video; 401 wrong key. |
 
 Token: `v1.<S|T>.<session or user id>.<robot>.<expires>.<HMAC-SHA256>`, key derived from
 `QuestRelay:Key`, life `QuestRelay:TokenSeconds` (120, 30..300). A Student token holds while the

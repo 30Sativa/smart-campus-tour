@@ -56,6 +56,22 @@ public static class TourFallbackVideoMarks
     };
 }
 
+/// <summary>
+/// ADR-0075 stage 2 (update 2026-12-04): the POI the Operator chose for the fallback video, stored as a
+/// <see cref="TourLifecycleEvents.FallbackVideoPoiSelected"/> event; the relay plays from that POI's mark.
+/// </summary>
+public sealed record FallbackVideoPoiData(Guid RevisionStopId);
+
+public static class TourFallbackVideoPoi
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public static FallbackVideoPoiData? Parse(string? dataJson) =>
+        dataJson is null ? null : JsonSerializer.Deserialize<FallbackVideoPoiData>(dataJson, Json);
+
+    public static string Data(Guid revisionStopId) => JsonSerializer.Serialize(new FallbackVideoPoiData(revisionStopId), Json);
+}
+
 /// <summary>The rules a request's marks follow before the route is read.</summary>
 public sealed class FallbackVideoMarksValidator : AbstractValidator<IReadOnlyList<FallbackVideoMark>>
 {

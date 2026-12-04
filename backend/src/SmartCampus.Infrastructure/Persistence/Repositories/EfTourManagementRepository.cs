@@ -139,7 +139,13 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
             .Select(e => new { e.EventType, e.OccurredAt, ActorName = e.ActorUser == null ? null : e.ActorUser.FullName, e.ReasonNote })
             .FirstOrDefaultAsync(ct);
         var hasVideo = await db.Tours.AsNoTracking().AnyAsync(t => t.Id == tourId && t.FallbackVideoUrl != null, ct);
-        return new(TourVideoModes.Of(last?.EventType), last?.OccurredAt, last?.ActorName, last?.ReasonNote, hasVideo);
+        var mode = TourVideoModes.Of(last?.EventType);
+        // ADR-0075 stage 2: the POI chosen since the newest switch; a switch starts the recording over.
+        var selection = mode != TourVideoModes.Fallback ? null : await TourVideoModeReads.SwitchesAndSelections(db, tourId)
+            .OrderByDescending(e => e.Id).Select(e => new { e.EventType, e.DataJson }).FirstOrDefaultAsync(ct);
+        var chosen = selection?.EventType == TourLifecycleEvents.FallbackVideoPoiSelected
+            ? TourFallbackVideoPoi.Parse(selection.DataJson)?.RevisionStopId : null;
+        return new(mode, last?.OccurredAt, last?.ActorName, last?.ReasonNote, hasVideo, chosen);
     }
 
     public async Task<FallbackVideoMarksData?> GetFallbackVideoMarksAsync(Guid tourId, CancellationToken ct) =>
