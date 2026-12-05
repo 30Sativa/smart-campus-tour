@@ -1,11 +1,12 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { notify, type ToastInput } from '../../components/ui/toast-store'
 import { versionedRoutesApi } from '../administration/routes/versioned-api'
 import { tourKeys } from '../administration/tours/hooks'
-import { technicalApi, type MapVersionItem, type ReleaseRobotInspectionInput, type RouteTestRunInput, type SetRobotDispatchInput } from './api/technical'
+import { technicalApi, type MapVersionItem, type RobotCredentialSecret, type RobotCredentialView, type ReleaseRobotInspectionInput, type RouteTestRunInput, type SetRobotDispatchInput } from './api/technical'
 import { diagnosticsApi } from './api/diagnostics-api'
 import { duplicateAreaNames, mapShortLabel } from './poi-labels'
+import { errorText } from './technical-format'
 
 const keys = {
   maps: ['technical', 'maps'] as const,
@@ -96,6 +97,42 @@ export function useAllPhysicalRobots() {
 /** The robot's MiniPC key status; the key panel invalidates this same key after issue, rotate or revoke. */
 export function useRobotCredential(robotCode: string, enabled = true) {
   return useQuery({ queryKey: ['technical', 'robot-credential', robotCode], queryFn: () => technicalApi.getRobotCredential(robotCode), enabled })
+}
+
+/**
+ * Issue, rotate or revoke a robot's MiniPC key. A new key comes back once and stays in this hook's state only, never in
+ * the query cache, so it is gone when its owner unmounts or calls `clear`.
+ */
+export function useRobotCredentialChange(robotCode: string) {
+  const queryClient = useQueryClient()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [secret, setSecret] = useState<RobotCredentialSecret | null>(null)
+  const refreshRobotViews = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['technical', 'robot-credential', robotCode] }),
+    // The deployment-check picker uses this same physical-robot query.
+    queryClient.invalidateQueries({ queryKey: keys.physicalRobots }),
+  ])
+  const change = async (operation: 'issue' | 'rotate' | 'revoke', current: RobotCredentialView, reason = '') => {
+    if (pending) return
+    setPending(true)
+    setError(null)
+    try {
+      const input = { requestId: crypto.randomUUID(), expectedRowVersion: current.rowVersion }
+      if (operation === 'revoke') {
+        await technicalApi.revokeRobotCredential(robotCode, { ...input, reason })
+      } else {
+        setSecret(operation === 'issue'
+          ? await technicalApi.issueRobotCredential(robotCode, input)
+          : await technicalApi.rotateRobotCredential(robotCode, input))
+      }
+      await refreshRobotViews()
+    } catch (cause) {
+      setError(errorText(cause))
+      await refreshRobotViews()
+    } finally { setPending(false) }
+  }
+  return { pending, error, secret, change, clear: () => setSecret(null) }
 }
 
 export function useRobotAffectedTours(robotId: string, mapVersionId: string | undefined, enabled: boolean) {

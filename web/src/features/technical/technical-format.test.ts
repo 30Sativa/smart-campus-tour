@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../api/client'
-import { deploymentErrorText, mapUploadFieldErrors, poiVerifyErrors, routeTestErrors } from './technical-format'
+import { credentialStatusLine, deploymentErrorText, fleetSyncUrl, mapUploadFieldErrors, miniPcText, poiVerifyErrors, routeTestErrors } from './technical-format'
+import type { RobotCredentialView } from './api/technical'
 
 describe('map upload errors', () => {
   it('shows a duplicate package beside the file with the area and version from the server', () => {
@@ -44,5 +45,47 @@ describe('robot readiness refusals', () => {
   it('puts a taken area name beside the name field', () => {
     expect(mapUploadFieldErrors(refusal('MAP_AREA_NAME_TAKEN', 'Đã có khu vực tên Tầng 6 (tang-6). Chọn Khu vực đã có hoặc đặt tên khác.')))
       .toEqual({ areaName: 'Đã có khu vực tên Tầng 6 (tang-6). Chọn Khu vực đã có hoặc đặt tên khác.' })
+  })
+})
+
+// 05/12: a map change on a MiniPC that has its key edits the two lines robot/scripts/setup_fleet_sync.py wrote.
+describe('the map change command for the MiniPC', () => {
+  it('rewrites the MapKey and FrameId lines of the Fleet Sync file, with or without export', () => {
+    expect(miniPcText.sedCommand('tang-6.v2', 'map_v2')).toBe(
+      "sed -E -i -e 's/^(export )?FLEET_ROBOT_MAP_KEY=.*/\\1FLEET_ROBOT_MAP_KEY=tang-6.v2/' -e 's/^(export )?FLEET_ROBOT_FRAME_ID=.*/\\1FLEET_ROBOT_FRAME_ID=map_v2/' ~/.config/campustour/fleet-sync.env")
+  })
+
+  it('escapes what sed and the single-quoted shell word would read as syntax', () => {
+    const command = miniPcText.sedCommand("a/b&c\\d", "it's")
+    expect(command).toContain('FLEET_ROBOT_MAP_KEY=a\\/b\\&c\\\\d/')
+    expect(command).toContain("FLEET_ROBOT_FRAME_ID=it'\\''s/")
+  })
+})
+
+describe('the Fleet Sync URL for the install script', () => {
+  it('joins the API base the page calls with the sync path', () => {
+    expect(fleetSyncUrl('https://staging-api.example.test/')).toEqual({ url: 'https://staging-api.example.test/api/fleet/v1/sync', known: true, isDefault: false })
+  })
+
+  it('says when the URL is the script default', () => {
+    expect(fleetSyncUrl('https://api.fptcampustour.cloud')).toEqual({ url: 'https://api.fptcampustour.cloud/api/fleet/v1/sync', known: true, isDefault: true })
+  })
+
+  it('falls back to the script default when the page calls the API on its own origin', () => {
+    expect(fleetSyncUrl('')).toEqual({ url: 'https://api.fptcampustour.cloud/api/fleet/v1/sync', known: false, isDefault: true })
+    expect(fleetSyncUrl('/backend')).toMatchObject({ known: false })
+  })
+})
+
+describe('the key status line', () => {
+  const credential = (overrides: Partial<RobotCredentialView>): RobotCredentialView => ({ robotCode: 'amr_01', status: 'ACTIVE', issuedAt: '2026-12-05T03:00:00Z', issuedByUserId: null,
+    issuedByName: 'Kỹ thuật A', hint: 'bFwE', revokedAt: null, revokedByUserId: null, revokedByName: null, rowVersion: 'AAAA', history: [], ...overrides })
+
+  it('names the end of the key, when and by whom it was issued', () => {
+    expect(credentialStatusLine(credential({}))).toMatch(/^Khóa đang dùng \(kết thúc bằng …bFwE\), cấp .+ bởi Kỹ thuật A$/)
+  })
+
+  it('says a key issued without the web came from the server command', () => {
+    expect(credentialStatusLine(credential({ issuedByName: null }))).toMatch(/bởi lệnh trên máy chủ$/)
   })
 })

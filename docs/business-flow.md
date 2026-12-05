@@ -65,7 +65,7 @@ Decision: ADR-0040.
 Decision: ADR-0039.
 
 - One physical robot has one robot record. The system cannot attest hardware, so this is an operating rule. Replacing a robot means deactivating the old record and registering the new one.
-- Setup order: register the robot, issue its key, assign a map, connect once so the connection is confirmed, then record a deployment check on that map.
+- Setup order: register the robot, assign a map, then install the MiniPC: its key is issued in that step and typed in at once with the install script, and the MiniPC connects once so the connection is confirmed. Then record a deployment check on that map. The server does not need a key to assign a map; the web puts the map first so a one-time key is never kept between two steps (owner decision 05/12/2026).
 - One map area has one robot for now. Assigning an area another robot holds is refused with `MAP_AREA_ALREADY_ASSIGNED`, which names that robot. Clear it first. This limit is to be relaxed when the fleet grows.
 - Changing a robot's map replaces the old assignment and frees the old area. The confirmation lists Tours that cannot run on the new map. They are not cancelled, so Staff decides what happens to them.
 - A Tour accepts only a usable robot: not deactivated, connection confirmed, and latest deployment check a PASS on the route's exact map. Otherwise `ROBOT_NOT_READY_FOR_ROUTE` gives the reason. Tours already created are not changed.
