@@ -550,9 +550,9 @@ describe('Technical Staff API integration', () => {
       // No map: the map first, whatever the key.
       [{ assignedMapVersionId: null, readiness: notSetUp('Robot amr-01 chưa được gán bản đồ.') }, 'NOT_ISSUED', 'Gán bản đồ', ['Gán bản đồ'], ['Gán bản đồ']],
       [{ assignedMapVersionId: null, readiness: notSetUp('Robot amr-01 chưa được gán bản đồ.') }, 'ACTIVE', 'Gán bản đồ', ['Gán bản đồ'], ['Gán bản đồ']],
-      [{ firstAcceptedSyncAt: null, connectionStatus: 'UNCONFIRMED', readiness: { ...notSetUp('Robot amr-01 chưa xác nhận kết nối.'), mapVersionId: 'map-v1', nextStep: 'CONFIRM_CONNECTION' } }, 'ACTIVE', 'Cài MiniPC và kết nối', ['Sao chép MapKey', 'Sao chép FrameId', 'Sao chép cấu hình MiniPC', 'Tải library-v1.zip', 'Mất khóa hoặc thay MiniPC?', 'Cập nhật trạng thái'], []],
+      [{ firstAcceptedSyncAt: null, connectionStatus: 'UNCONFIRMED', readiness: { ...notSetUp('Robot amr-01 chưa xác nhận kết nối.'), mapVersionId: 'map-v1', nextStep: 'CONFIRM_CONNECTION' } }, 'ACTIVE', 'Cài MiniPC và kết nối', ['Sao chép MapKey', 'Sao chép FrameId', 'Cấp lại khóa và hiện lệnh cài', 'Sao chép cấu hình MiniPC', 'Sao chép lệnh kiểm tra SHA256', 'Tải library-v1.zip', 'Mất khóa hoặc thay MiniPC?', 'Cập nhật trạng thái'], []],
       // Round 3 W3: the server's nextStep; no Kiểm tra triển khai before the robot reports on its map.
-      [{ readiness: notReady('Robot amr-01 chưa kiểm tra triển khai trên Library · v1.', { reportingOnAssignedMap: false, nextStep: 'CONFIGURE_MINIPC' }) }, 'ACTIVE', 'Cài MiniPC và kết nối', ['Sao chép MapKey', 'Sao chép FrameId', 'Sao chép lệnh đổi bản đồ', 'Tải library-v1.zip', 'Mất khóa hoặc thay MiniPC?', 'Cập nhật trạng thái'], []],
+      [{ readiness: notReady('Robot amr-01 chưa kiểm tra triển khai trên Library · v1.', { reportingOnAssignedMap: false, nextStep: 'CONFIGURE_MINIPC' }) }, 'ACTIVE', 'Cài MiniPC và kết nối', ['Sao chép MapKey', 'Sao chép FrameId', 'Tải library-v1.zip', 'Sao chép lệnh đổi bản đồ', 'Sao chép lệnh kiểm tra SHA256', 'Mất khóa hoặc thay MiniPC?', 'Cập nhật trạng thái'], []],
       [{ latestDeploymentPassed: null, readiness: notReady('Robot amr-01 chưa có kiểm tra triển khai đạt trên bản đồ đang gán.') }, 'ACTIVE', DEPLOY_STEP, ['Kiểm tra triển khai'], ['Kiểm tra triển khai']],
       // Held after a Tour is not a setup step: its one button is in Vận hành.
       [{ needsInspection: true }, 'ACTIVE', null, [], []],
@@ -967,10 +967,10 @@ describe('Technical Staff API integration', () => {
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
     expect(within(screen.getByRole('region', { name: 'Cài MiniPC và kết nối' })).getByRole('region', { name: 'Cài trên MiniPC' })).toBeInTheDocument()
     const values = within(install.getByRole('list', { name: 'Giá trị cho script' })).getAllByRole('listitem')
-    expect(values.map(item => item.querySelector('.font-mono')?.textContent)).toEqual(['Fleet Sync URL', 'RobotCode', 'Configured MapKey', 'Configured FrameId', 'Robot credential'])
-    expect(values.map(item => item.querySelectorAll('.font-mono')[1]?.textContent)).toEqual(['https://api.fptcampustour.cloud/api/fleet/v1/sync', 'amr-01', 'library-v1', 'map', 'secret-value-once'])
-    expect(values[4]).toHaveTextContent('Chỉ hiện một lần')
-    expect(values[4]).toHaveTextContent('Ô nhập khóa trên MiniPC bị ẩn, dán xong bấm Enter.')
+    expect(values.map(item => item.querySelector('.font-mono')?.textContent)).toEqual(['Fleet Sync URL', 'RobotCode', 'Configured MapKey', 'Configured FrameId', 'Map package path (.zip)', 'Map package SHA256 (from the web)', 'Robot credential'])
+    expect(values.map(item => item.querySelectorAll('.font-mono')[1]?.textContent)).toEqual(['https://api.fptcampustour.cloud/api/fleet/v1/sync', 'amr-01', 'library-v1', 'map', '~/.config/campustour/maps/library-v1.zip', map.packageSha256, 'secret-value-once'])
+    expect(values[6]).toHaveTextContent('Chỉ hiện một lần')
+    expect(values[6]).toHaveTextContent('Ô nhập khóa trên MiniPC bị ẩn, dán xong bấm Enter.')
     expect(install.getByText('python3 ~/smart-campus-tour/robot/scripts/setup_fleet_sync.py')).toBeInTheDocument()
     expect(install.getByText('Khi script hỏi chạy probe, chọn N.')).toBeInTheDocument()
     expect(screen.queryByText(/chmod/)).not.toBeInTheDocument()

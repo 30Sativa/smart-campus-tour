@@ -99,9 +99,13 @@ export const setupText = {
   issuingKey: 'Đang cấp khóa…',
   /** The way to the key dialog, small, under the MiniPC step once a key is in use. */
   lostKey: 'Mất khóa hoặc thay MiniPC?',
+  /** A key but no connection yet: the key may never have reached the MiniPC, and it is shown only once. */
+  neverConnected: 'Robot chưa kết nối lần nào. Nếu MiniPC chưa được nhập khóa, hoặc bạn không còn giữ khóa, hãy cấp lại khóa để lấy lệnh cài.',
+  rotateKey: 'Cấp lại khóa và hiện lệnh cài',
   keyUnknown: 'Không tải được trạng thái khóa.',
   mapHint: 'Chọn khu vực và phiên bản bản đồ robot sẽ dùng.',
-  connectHint: 'MiniPC đã có khóa. Làm theo các bước Trên MiniPC bên dưới, bật fleet_bridge rồi bấm Cập nhật trạng thái.',
+  // The web cannot know whether the key reached the MiniPC, only that one was issued.
+  connectHint: 'Robot đã được cấp khóa. Làm theo các bước Trên MiniPC bên dưới, bật fleet_bridge rồi bấm Cập nhật trạng thái.',
   /** CONFIGURE_MINIPC: the robot has connected before, but not on the map assigned since. */
   configureHint: 'Robot đã từng kết nối nhưng chưa báo về theo bản đồ này. Chạy lệnh đổi MapKey và FrameId bên dưới trên MiniPC rồi bấm Cập nhật trạng thái.',
   deployHint: 'Nạp đúng tệp bản đồ lên robot, kiểm tra định vị và hiển thị, rồi bấm Kiểm tra triển khai để ghi kết quả.',
@@ -112,40 +116,64 @@ export const setupText = {
   deactivated: (at: string, reason?: string | null) => `Ngừng sử dụng từ ${at}. Lý do: ${reason}. Sau khi kích hoạt lại cần gán lại bản đồ rồi cấp khóa mới ở bước Cài MiniPC.`,
 }
 
-const sedReplacement = (value: string) => value.replace(/[\\/&]/g, '\\$&').replace(/'/g, `'\\''`)
+/** A value as the install writes it in fleet-sync.env, `'value'`, inside a double-quoted shell word. */
+const envFileWord = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`.replace(/[\\"$`]/g, '\\$&')
+const mapsDir = '~/.config/campustour/maps'
+/** The four lines a map change rewrites, deleted with or without `export` before the new ones are appended. */
+const mapLinesPattern = '^(export )?FLEET_(ROBOT_MAP_KEY|ROBOT_FRAME_ID|MAP_PACKAGE_PATH|MAP_PACKAGE_SHA256)='
 
 /**
  * "Trên MiniPC" in the setup dialog (1.3), from robot/docs/fleet-bridge.md and fleet-service.md, once the MiniPC has
  * its key. It never carries the key itself: the key is shown once, in the install box, and lives in its own file.
+ * 05/12 (amr_05): fleet-sync.env also names the map ZIP and its SHA256; without them the robot reports
+ * MAP_EVIDENCE_MISSING, and a ZIP left from the previous map passes every other check.
  */
 export const miniPcText = {
   title: 'Trên MiniPC',
   envFile: '~/.config/campustour/fleet-sync.env',
   /** Where robot/scripts/setup_fleet_sync.py writes the key. */
   credentialFile: (robotCode: string) => `~/.config/campustour/${robotCode}.credential`,
-  envLines: (robotCode: string, mapKey: string, frameId: string) => [
+  /** The folder the map ZIP is copied into on the MiniPC; the install script offers the only ZIP in it. */
+  mapsDir,
+  packagePath: (packageFileName: string | null) => `${mapsDir}/${packageFileName ?? '<tệp bản đồ>.zip'}`,
+  envLines: (robotCode: string, setup: { mapKey: string; frameId: string; packageFileName: string | null; packageSha256: string | null }) => [
     `FLEET_ROBOT_CODE=${robotCode}`,
-    `FLEET_ROBOT_MAP_KEY=${mapKey}`,
-    `FLEET_ROBOT_FRAME_ID=${frameId}`,
+    `FLEET_ROBOT_MAP_KEY=${setup.mapKey}`,
+    `FLEET_ROBOT_FRAME_ID=${setup.frameId}`,
     `FLEET_ROBOT_CREDENTIAL_FILE=~/.config/campustour/${robotCode}.credential`,
+    `FLEET_MAP_PACKAGE_PATH=${mapsDir}/${setup.packageFileName ?? '<tệp bản đồ>.zip'}`,
+    `FLEET_MAP_PACKAGE_SHA256=${setup.packageSha256 ?? '<SHA256 của bản đồ>'}`,
   ].join('\n'),
-  envStep: 'Các dòng này nằm trong ~/.config/campustour/fleet-sync.env do lệnh cài ghi ra, giữ nguyên FLEET_SYNC_URL đã có.',
+  envStep: 'Các dòng này nằm trong ~/.config/campustour/fleet-sync.env do lệnh cài ghi ra, giữ nguyên FLEET_SYNC_URL đã có. Thiếu hai dòng FLEET_MAP_PACKAGE thì robot không bao giờ báo sẵn sàng di chuyển.',
   /** The map download beside the step that names the file (same button as the map detail). */
   downloadMap: (packageFileName: string) => `Tải ${packageFileName}`,
+  /** Before the install script or a map change: the ZIP must be on the MiniPC for the script to hash it. */
+  copyPackageStep: (packageFileName: string | null) => `Tải ${packageFileName ?? 'tệp bản đồ (.zip)'} rồi chép vào ${mapsDir}/ trên MiniPC.`,
+  newPackageStep: (packageFileName: string | null) => `Tải gói bản đồ mới ${packageFileName ?? '(.zip)'} vào ${mapsDir}/ trước khi chạy lệnh.`,
   mapStep: (packageFileName: string | null) => `Giải nén ${packageFileName ?? 'tệp bản đồ (.zip)'} vào robot_maps, rồi trong ~/.config/sct-robot/runtime.env đặt MAP= là tệp .yaml của bản đồ này.`,
-  startStep: 'Chạy robot fleet start (đang chạy thì robot fleet restart), rồi bấm Cập nhật trạng thái.',
-  restartStep: 'Chạy robot fleet restart, rồi bấm Cập nhật trạng thái.',
+  /** The sct-fleet service reloads a changed fleet-sync.env or key file itself; ROS navigation does not. */
+  scriptReloads: 'Script tự nạp cấu hình và báo kết quả. Thấy ✓ thì bấm Cập nhật trạng thái.',
+  fileReloads: 'Sửa file xong, dịch vụ tự nạp lại trong vài giây. Rồi bấm Cập nhật trạng thái.',
+  navStep: 'Chạy lại robot nav để điều hướng dùng bản đồ mới. Fleet Sync tự nạp, còn robot nav thì không.',
   copy: 'Sao chép cấu hình MiniPC',
   /**
    * CONFIGURE_MINIPC: a new map on a MiniPC that already has its key. Running the install again would ask for the key,
-   * which is shown only once, so only the two map lines change. The install writes them as `export NAME='value'`; the
-   * pattern also takes a hand-written line without `export`. MapKey and FrameId hold letters, digits, `_`, `.` and `-`
-   * only; the replacement still escapes sed's `\`, `/`, `&` and the shell's `'` in case that ever changes.
+   * which is shown only once, so only the four map lines change. One fixed `sed` deletes them, with or without
+   * `export` and whether or not they are there; `printf` appends the new ones as the install writes them. No value
+   * goes through sed, so `/`, `&` and `\` in a path need no sed escaping; each value is quoted for the shell, and the
+   * ZIP path is written under `$HOME`, absolute as the install writes it.
    */
-  sedCommand: (mapKey: string, frameId: string) =>
-    `sed -E -i -e 's/^(export )?FLEET_ROBOT_MAP_KEY=.*/\\1FLEET_ROBOT_MAP_KEY=${sedReplacement(mapKey)}/' -e 's/^(export )?FLEET_ROBOT_FRAME_ID=.*/\\1FLEET_ROBOT_FRAME_ID=${sedReplacement(frameId)}/' ~/.config/campustour/fleet-sync.env`,
-  sedLead: 'Khóa trên MiniPC giữ nguyên, không chạy lại lệnh cài. Chạy lệnh này để đổi MapKey và FrameId:',
-  copySed: 'Sao chép lệnh đổi bản đồ',
+  mapChangeCommand: (setup: { mapKey: string; frameId: string; packageFileName: string; packageSha256: string }) => [
+    'f=~/.config/campustour/fleet-sync.env',
+    `sed -i -E '/${mapLinesPattern}/d' "$f"`,
+    `printf '%s\\n' "export FLEET_ROBOT_MAP_KEY=${envFileWord(setup.mapKey)}" "export FLEET_ROBOT_FRAME_ID=${envFileWord(setup.frameId)}" "export FLEET_MAP_PACKAGE_PATH='$HOME/.config/campustour/maps/${envFileWord(setup.packageFileName).slice(1, -1)}'" "export FLEET_MAP_PACKAGE_SHA256=${envFileWord(setup.packageSha256.toLowerCase())}" >> "$f"`,
+  ].join(' && '),
+  mapChangeLead: 'Khóa trên MiniPC giữ nguyên, không chạy lại lệnh cài. Chạy lệnh này để đổi MapKey, FrameId và gói bản đồ:',
+  copyMapChange: 'Sao chép lệnh đổi bản đồ',
+  /** The check Technical Staff run themselves: the ZIP on the MiniPC is the one the web assigned. */
+  checksumCommand: (packageFileName: string | null) => `sha256sum ${mapsDir}/${packageFileName ?? '<tệp bản đồ>.zip'}`,
+  checksumNote: 'Kết quả phải trùng với SHA256 ở trên.',
+  copyChecksum: 'Sao chép lệnh kiểm tra SHA256',
 }
 
 /** The script's own default (robot/scripts/setup_fleet_sync.py DEFAULT_URL). */
@@ -163,16 +191,20 @@ export function fleetSyncUrl(apiBase: string): { url: string; known: boolean; is
 
 /**
  * The install box (05/12): robot/scripts/setup_fleet_sync.py writes the env file and the key file (0600) itself, so
- * the page gives the command and the five answers in the order the script asks, labelled as the script prints them.
+ * the page gives the command and the seven answers in the order the script asks, labelled as the script prints them.
  */
 export const scriptText = {
   title: 'Cài trên MiniPC',
   /** Where the robot README checks the repo out on the MiniPC. */
   command: 'python3 ~/smart-campus-tour/robot/scripts/setup_fleet_sync.py',
   copyCommand: 'Sao chép lệnh cài',
-  lead: 'Script sẽ hỏi lần lượt 5 giá trị. Dán đúng thứ tự dưới đây:',
-  labels: { url: 'Fleet Sync URL', robotCode: 'RobotCode', mapKey: 'Configured MapKey', frameId: 'Configured FrameId', credential: 'Robot credential' },
+  lead: 'Script sẽ hỏi lần lượt 7 giá trị. Dán đúng thứ tự dưới đây:',
+  labels: { url: 'Fleet Sync URL', robotCode: 'RobotCode', mapKey: 'Configured MapKey', frameId: 'Configured FrameId',
+    packagePath: 'Map package path (.zip)', packageSha256: 'Map package SHA256 (from the web)', credential: 'Robot credential' },
   keepDefault: '(hoặc bấm Enter để giữ mặc định)',
+  /** The script offers the only ZIP in the maps folder. */
+  packageDefault: '(hoặc bấm Enter nếu script gợi ý đúng tệp này)',
+  packageSha256Note: 'Script tự tính SHA của tệp và so với giá trị này. Khác nhau nghĩa là tải nhầm tệp.',
   unknownUrl: 'Mặc định của script. Trang này gọi API cùng địa chỉ nên không biết URL tuyệt đối của API; nếu dùng máy chủ khác, nhập URL Fleet Sync của máy chủ đó.',
   oneTime: 'Chỉ hiện một lần',
   hiddenInput: 'Ô nhập khóa trên MiniPC bị ẩn, dán xong bấm Enter.',

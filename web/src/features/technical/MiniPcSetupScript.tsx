@@ -6,8 +6,8 @@ import { buttonClass } from '../../components/ui/ui-classes'
 import { MapPackageDownloadButton } from './MapPackageDownloadButton'
 import { credentialText, fleetSyncUrl, miniPcText, scriptText } from './technical-format'
 
-/** What the MiniPC needs about the robot's assigned map. */
-export type MiniPcSetup = { mapKey: string; frameId: string; mapVersionId: string; packageFileName: string | null }
+/** What the MiniPC needs about the robot's assigned map; the package fields are null until the map list loads. */
+export type MiniPcSetup = { mapKey: string; frameId: string; mapVersionId: string; packageFileName: string | null; packageSha256: string | null }
 
 /** A value with its copy button. A secret is never echoed in the copy notice. */
 export function CopyValue({ label, value, secret = false }: { label: string; value: string; secret?: boolean }) {
@@ -39,10 +39,14 @@ export function MiniPcSetupScript({ robotCode, setup, secret, onDone }: { robotC
     { label: scriptText.labels.robotCode, value: robotCode },
     { label: scriptText.labels.mapKey, value: setup.mapKey },
     { label: scriptText.labels.frameId, value: setup.frameId },
+    { label: scriptText.labels.packagePath, value: miniPcText.packagePath(setup.packageFileName), note: scriptText.packageDefault },
+    { label: scriptText.labels.packageSha256, value: setup.packageSha256 ?? '-', note: scriptText.packageSha256Note },
   ]
   return (
     <section aria-label={scriptText.title} className="space-y-2.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[13px] text-[#334155] [overflow-wrap:anywhere]">
       <h4 className="font-semibold text-[#0f172a]">{scriptText.title}</h4>
+      {/* The script hashes the ZIP, so it has to be on the MiniPC before the script runs. */}
+      <p className="text-xs">{miniPcText.copyPackageStep(setup.packageFileName)}{setup.packageFileName && <MapPackageDownloadButton mapVersionId={setup.mapVersionId} fileName={setup.packageFileName} label={miniPcText.downloadMap(setup.packageFileName)} />}</p>
       <CommandLine command={scriptText.command} copyLabel={scriptText.copyCommand} />
       <p>{scriptText.lead}</p>
       <ol aria-label="Giá trị cho script" className="list-decimal space-y-1.5 pl-5">
@@ -63,8 +67,8 @@ export function MiniPcSetupScript({ robotCode, setup, secret, onDone }: { robotC
       </ul>
       <p className="text-xs font-semibold text-[#0f172a]">{scriptText.then}</p>
       <ol className="list-decimal space-y-1 pl-5 text-xs">
-        <li>{miniPcText.mapStep(setup.packageFileName)}{setup.packageFileName && <MapPackageDownloadButton mapVersionId={setup.mapVersionId} fileName={setup.packageFileName} label={miniPcText.downloadMap(setup.packageFileName)} />}</li>
-        <li>{miniPcText.startStep}</li>
+        <li>{miniPcText.mapStep(setup.packageFileName)}</li>
+        <li>{miniPcText.scriptReloads}</li>
       </ol>
       <div className="flex justify-end"><button type="button" className={buttonClass('primary', 'sm')} onClick={onDone}>{scriptText.done}</button></div>
     </section>

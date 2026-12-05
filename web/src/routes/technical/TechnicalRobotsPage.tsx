@@ -9,7 +9,7 @@ import { buttonClass, inputClass, labelClass, rowClass, tdClass, thClass } from 
 import { SetupSteps, TechnicalPage, ToneBadge, type SetupStep } from '../../features/technical/TechnicalUi'
 import { useActivateRobot, useAllMapVersions, useAllPhysicalRobots, useAssignRobotMap, useClearRobotMap, useDeactivateRobot, useMapAreas, useMapShortLabel, useMapVersions, usePoiProposals, usePoiVerificationQueue, useRegisterPhysicalRobot, useReleaseRobotInspection, useRenamePhysicalRobot, useRobotAffectedTours, useRobotCredential, useRobotCredentialChange, useRouteTestQueue, useSetRobotDispatch, useSubmittedRoutes } from '../../features/technical/technical-hooks'
 import type { MapVersionItem, PhysicalRobotConnectionStatus, PhysicalRobotOption, PhysicalRobotRegistration, RobotAffectedTour, RobotCredentialSecret, RobotCredentialView, RobotReadinessNextStep } from '../../features/technical/api/technical'
-import { apiErrorCode, connectionStatusLabel, credentialStatusLine, deploymentStepText, dispatchText, errorText, miniPcText, releaseInspectionError, returnStripText, robotNameHint, robotRegistrationText, robotRenameErrorText, runningTourText, setupText, wrongMapText } from '../../features/technical/technical-format'
+import { apiErrorCode, connectionStatusLabel, credentialStatusLine, credentialText, deploymentStepText, dispatchText, errorText, miniPcText, releaseInspectionError, returnStripText, robotNameHint, robotRegistrationText, robotRenameErrorText, runningTourText, setupText, wrongMapText } from '../../features/technical/technical-format'
 import { MapPackageDownloadButton } from '../../features/technical/MapPackageDownloadButton'
 import { returnTarget, technicalReturnPath } from '../../features/technical/technical-nav'
 import { formatDateTime } from '../../components/ui/date-time'
@@ -202,8 +202,12 @@ const SETUP_STEP = { map: 'Bước 2/4', minipc: 'Bước 3/4' } as const
 const miniPcSetupOf = (robot: PhysicalRobotOption, maps: MapVersionItem[] | undefined): MiniPcSetup | null =>
   robot.assignedMapVersionId && robot.assignedMapKey && robot.assignedFrameId
     ? { mapKey: robot.assignedMapKey, frameId: robot.assignedFrameId, mapVersionId: robot.assignedMapVersionId,
-      packageFileName: maps?.find(item => item.map.id === robot.assignedMapVersionId)?.map.packageFileName ?? null }
+      ...packageOf(maps?.find(item => item.map.id === robot.assignedMapVersionId)?.map) }
     : null
+
+/** The assigned map's ZIP and its SHA256, lowercase as the robot reports it. */
+const packageOf = (map: MapVersionItem['map'] | undefined) =>
+  ({ packageFileName: map?.packageFileName ?? null, packageSha256: map?.packageSha256.toLowerCase() ?? null })
 
 type NextStep = 'key' | 'map' | 'connect' | 'minipc' | 'deploy' | 'release' | null
 
@@ -289,7 +293,8 @@ function RobotDetailModal({ robot, strip, refreshing, onRefresh, onAssignMap, on
         {!robot.deactivatedAt && <RobotSetupSteps robot={robot} keyStatus={key} credential={credential.data} next={next} titled={Boolean(mainLine)} refreshing={refreshing} onRefresh={onRefresh}
           onAssignMap={() => guard(onAssignMap)} onManageKey={() => guard(onManageKey)}
           keyChange={{ secret: keyChange.secret, pending: keyChange.pending, error: keyChange.error,
-            issue: () => { if (credential.data) void keyChange.change('issue', credential.data) }, clear: keyChange.clear }} />}
+            issue: () => { if (credential.data) void keyChange.change('issue', credential.data) },
+            rotate: () => { if (credential.data) void keyChange.change('rotate', credential.data) }, clear: keyChange.clear }} />}
         {(isHeld(robot) || !robot.deactivatedAt) && <DetailGroup title="Vận hành">
           {isHeld(robot) && <RobotInspectionSection robot={robot} isNext={next === 'release' && !keyChange.secret} confirming={releasing} onConfirming={setReleasing} />}
           {!robot.deactivatedAt && <RobotDispatchSection robot={robot} isNext={dispatchIsNext} />}
@@ -350,7 +355,7 @@ const connectSteps: ReadonlyArray<RobotReadinessNextStep> = ['ASSIGN_MAP', 'CONF
 const MINIPC_STEP = 2
 
 /** The one-time key the setup dialog owns while it is on screen, and issuing it. */
-type KeyChange = { secret: RobotCredentialSecret | null; pending: boolean; error: string | null; issue: () => void; clear: () => void }
+type KeyChange = { secret: RobotCredentialSecret | null; pending: boolean; error: string | null; issue: () => void; rotate: () => void; clear: () => void }
 
 /**
  * The setup as one list, each job in one step with its own content and button: the map, the MiniPC (its key issued
@@ -367,6 +372,7 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
   const maps = useAllMapVersions()
   const mapLabelOf = useMapShortLabel()
   const [checking, setChecking] = useState(false)
+  const [confirmRotate, setConfirmRotate] = useState(false)
   const secret = keyChange.secret
   const current = secret ? MINIPC_STEP : next ? stepIndex[next] ?? null : null
   const assigned = Boolean(robot.assignedMapVersionId)
@@ -403,7 +409,7 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
       summary: miniPc === 'installed' ? reportText : undefined,
       content: setup && <>
         {miniPc === 'install' && secret && <MiniPcSetupScript robotCode={robot.robotCode} setup={setup} secret={secret.secret} onDone={keyChange.clear} />}
-        {miniPc === 'issue' && keyChange.error && <p role="alert" className="text-[13px] text-[#b23e31]">{keyChange.error}</p>}
+        {(miniPc === 'issue' || miniPc === 'installed') && keyChange.error && <p role="alert" className="text-[13px] text-[#b23e31]">{keyChange.error}</p>}
         {miniPc === 'installed' && <>
           <p className="text-[13px] text-[#334155]">{credential?.status === 'ACTIVE' ? credentialStatusLine(credential) : setupText.keyUnknown}</p>
           <Facts items={[
@@ -411,6 +417,11 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
             ['FrameId', <CopyValue key="frame" label="FrameId" value={setup.frameId} />],
           ]} />
           <p role="status" className={`text-[13px] ${reporting ? 'text-[#166534]' : 'text-amber-800'}`}>{reportText}</p>
+          {/* A key that never connected may never have been typed in; the key is shown only once, so offer a new one. */}
+          {!robot.firstAcceptedSyncAt && <Notice role="none" tone="warn"
+            action={<button type="button" className={buttonClass('secondary', 'sm')} disabled={keyChange.pending || Boolean(runningLine)} onClick={() => setConfirmRotate(true)}><KeyRound size={13} aria-hidden="true" />{setupText.rotateKey}</button>}>
+            {setupText.neverConnected}
+          </Notice>}
           <MiniPcInstructions robotCode={robot.robotCode} setup={setup} changeMap={next === 'minipc'} />
           <ConnectionDetails robot={robot} />
           <button type="button" className="text-xs font-semibold text-[#285c7d] underline-offset-2 hover:underline" onClick={onManageKey}>{setupText.lostKey}</button>
@@ -442,7 +453,11 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
       </>,
       action: assigned && !checking && <button type="button" className={kind(3)} onClick={() => setChecking(true)}><ClipboardCheck size={13} aria-hidden="true" />{previous ? 'Kiểm tra lại' : 'Kiểm tra triển khai'}</button> },
   ]
-  return <SetupSteps title="Thiết lập robot" steps={steps} current={current} currentTitled={titled} />
+  return <>
+    <SetupSteps title="Thiết lập robot" steps={steps} current={current} currentTitled={titled} />
+    {confirmRotate && <ConfirmationDialog open tone="danger" withReason={false} title={`Cấp lại khóa của ${robot.robotCode}?`} description={credentialText.rotateWarning}
+      confirmLabel="Cấp lại khóa" onConfirm={() => { setConfirmRotate(false); keyChange.rotate() }} onCancel={() => setConfirmRotate(false)} />}
+  </>
 }
 
 /** The robot's connection as the server last saw it, folded inside the MiniPC step: it explains a refusal, it is not a step. */
@@ -465,22 +480,27 @@ function ConnectionDetails({ robot }: { robot: PhysicalRobotOption }) {
 }
 
 /**
- * What to do on a MiniPC that has its key (1.3). After a map change (CONFIGURE_MINIPC) only the two map lines change, by
- * one command, since running the install again would ask for the key; otherwise the Fleet Sync file the install wrote,
- * for reference. The key itself is never here.
+ * What to do on a MiniPC that has its key (1.3). After a map change (CONFIGURE_MINIPC) the four map lines change by one
+ * command, since running the install again would ask for the key; otherwise the Fleet Sync file the install wrote,
+ * for reference. Both end with the SHA256 check of the ZIP on the MiniPC. The key itself is never here.
  */
 function MiniPcInstructions({ robotCode, setup, changeMap }: { robotCode: string; setup: MiniPcSetup; changeMap: boolean }) {
-  const env = miniPcText.envLines(robotCode, setup.mapKey, setup.frameId)
+  const env = miniPcText.envLines(robotCode, setup)
   const copy = () => copyWithNotice(env, { title: 'Đã sao chép cấu hình MiniPC', detail: miniPcText.envFile })
-  const mapStep = <li>{miniPcText.mapStep(setup.packageFileName)}{setup.packageFileName && <MapPackageDownloadButton mapVersionId={setup.mapVersionId} fileName={setup.packageFileName} label={miniPcText.downloadMap(setup.packageFileName)} />}</li>
+  const download = setup.packageFileName && <MapPackageDownloadButton mapVersionId={setup.mapVersionId} fileName={setup.packageFileName} label={miniPcText.downloadMap(setup.packageFileName)} />
+  const checksum = <><CommandLine command={miniPcText.checksumCommand(setup.packageFileName)} copyLabel={miniPcText.copyChecksum} /><p>{miniPcText.checksumNote}</p></>
   if (changeMap) return (
     <section aria-label={miniPcText.title} className="space-y-1.5 rounded-lg bg-[#f8fafc] p-3 text-[13px] text-[#334155] [overflow-wrap:anywhere]">
       <h4 className="font-semibold text-[#0f172a]">{miniPcText.title}</h4>
-      <p className="text-xs">{miniPcText.sedLead}</p>
-      <CommandLine command={miniPcText.sedCommand(setup.mapKey, setup.frameId)} copyLabel={miniPcText.copySed} />
-      <ol className="list-decimal space-y-1 pl-5 text-xs">
-        {mapStep}
-        <li>{miniPcText.restartStep}</li>
+      <ol className="list-decimal space-y-1.5 pl-5 text-xs">
+        <li>{miniPcText.newPackageStep(setup.packageFileName)}{download}</li>
+        <li className="space-y-1"><p>{miniPcText.mapChangeLead}</p>
+          {setup.packageFileName && setup.packageSha256
+            ? <CommandLine command={miniPcText.mapChangeCommand({ ...setup, packageFileName: setup.packageFileName, packageSha256: setup.packageSha256 })} copyLabel={miniPcText.copyMapChange} />
+            : <p role="status" className="text-[#64748b]">Đang tải bản đồ…</p>}</li>
+        <li className="space-y-1">{checksum}</li>
+        <li>{miniPcText.mapStep(setup.packageFileName)} {miniPcText.navStep}</li>
+        <li>{miniPcText.fileReloads}</li>
       </ol>
     </section>
   )
@@ -492,10 +512,11 @@ function MiniPcInstructions({ robotCode, setup, changeMap }: { robotCode: string
       </div>
       <p className="mt-1.5 font-mono text-xs text-[#64748b]">{miniPcText.envFile}</p>
       <pre className="mt-1 overflow-x-auto whitespace-pre-wrap break-all rounded-md border border-[#e2e8f0] bg-white p-2 font-mono text-xs">{env}</pre>
+      <div className="mt-2 space-y-1 text-xs">{checksum}</div>
       <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs">
         <li>{miniPcText.envStep}</li>
-        {mapStep}
-        <li>{miniPcText.startStep}</li>
+        <li>{miniPcText.mapStep(setup.packageFileName)}{download}</li>
+        <li>{miniPcText.fileReloads}</li>
       </ol>
     </section>
   )
