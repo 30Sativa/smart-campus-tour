@@ -26,6 +26,7 @@ let failure: 'list' | 'detail' | 'stale' | 'reload' | 'network' | 'duplicate' | 
 let clients: QueryClient[]
 let emailChanges: StaffEmailChange[]
 let emailDecisions: { id: string; action: string; input: EmailChangeDecisionInput }[]
+let emailListFails = false
 let emailChangeExpired: boolean
 let invitationsEnabled: boolean
 const emailChange = (overrides: Partial<StaffEmailChange> = {}): StaffEmailChange => ({
@@ -49,7 +50,7 @@ function renderAt(path = '/staff/manage/registrations/pending?review=registratio
 beforeEach(() => {
   useToastStore.setState({ toasts: [] })
   clients = []; requests = []; decisions = []; unexpectedMutations = []; registration = structuredClone(initial); failure = null
-  emailChanges = []; emailDecisions = []; emailChangeExpired = false; invitationsEnabled = false
+  emailChanges = []; emailDecisions = []; emailChangeExpired = false; emailListFails = false; invitationsEnabled = false
   useAuthStore.getState().setAuth('staff-token', { userId: 'sql-staff', username: 'staff', role: 'Staff' })
   vi.stubGlobal('fetch', vi.fn(async (input: string, options?: RequestInit) => {
     expect(new Headers(options?.headers).get('Authorization')).toBe('Bearer staff-token')
@@ -57,7 +58,7 @@ beforeEach(() => {
     if (url.pathname === '/api/registrations/registration/invitations')
       return response({ enabled: invitationsEnabled, canIssue: false, items: [] })
     if (url.pathname.startsWith('/api/staff/manage/roster-email-change-requests')) {
-      if (options?.method !== 'POST') { expect(url.searchParams.get('state')).toBe('PENDING'); return response(structuredClone(emailChanges)) }
+      if (options?.method !== 'POST') { expect(url.searchParams.get('state')).toBe('PENDING'); return emailListFails ? response(null, 500) : response(structuredClone(emailChanges)) }
       const [, id, action] = /\/([^/]+)\/(accept|reject)$/.exec(url.pathname)!
       emailDecisions.push({ id, action, input: JSON.parse(options.body as string) as EmailChangeDecisionInput })
       emailChanges = emailChanges.filter(item => item.id !== id)
@@ -193,7 +194,7 @@ describe('Staff registration filters (E2)', () => {
     expect(within(chips()).getAllByRole('button').map(button => button.textContent)).toEqual(['Chờ duyệt', 'Đã duyệt', 'Từ chối', 'Đã hủy', 'Tất cả'])
     expect(within(chips()).getByRole('button', { name: 'Chờ duyệt' })).toHaveAttribute('aria-pressed', 'true')
     expect(within(table).getByRole('columnheader', { name: 'Đã chờ' })).toBeInTheDocument()
-    expect(requests.at(-1)!.searchParams.get('state')).toBe('SUBMITTED')
+    expect(requests.filter(u => u.pathname === '/api/staff/manage/registrations').at(-1)!.searchParams.get('state')).toBe('SUBMITTED')
   })
 
   it('moves between the queue and the other states, keeping the search and dropping "Đã chờ" outside the queue', async () => {
@@ -479,6 +480,69 @@ describe('Staff registration review boundary', () => {
     await act(async () => { await client.invalidateQueries({ queryKey: ['admin-registration-review', 'sql-staff', 'list'] }) })
     await waitFor(() => expect(screen.queryByLabelText(/\d+ đoàn chờ duyệt/)).not.toBeInTheDocument())
     expect(screen.getByRole('link', { name: 'Đăng ký đoàn' })).toBeInTheDocument()
+  })
+
+  describe('email-change requests in the "Chờ duyệt" queue', () => {
+    const approved = () => { registration.summary.state = 'APPROVED'; registration.roster[0] = { ...registration.roster[0], participationState: 'ACCEPTED', canApprove: false, canReject: false } }
+
+    it('lists a pending email change beside the registrations, names its group, and opens that registration', async () => {
+      emailChanges = [emailChange()]
+      renderAt('/staff/manage/registrations/pending')
+      const table = await screen.findByRole('table', { name: 'Đăng ký từ đại diện' })
+      expect(await within(table).findByText('Đổi email')).toBeInTheDocument()
+      expect(within(table).getByText('Đăng ký mới')).toBeInTheDocument()
+      const row = within(table).getByText('Mới: new@example.com').closest('tr') as HTMLElement
+      expect(within(row).getByText('Cũ: room@example.com')).toBeInTheDocument()
+      expect(within(row).getByText('Dòng 4')).toBeInTheDocument()
+      expect(await within(row).findByText('Đoàn A')).toBeInTheDocument()
+      expect(within(row).getByText(/^Hết hạn lúc /)).toBeInTheDocument()
+      fireEvent.click(within(row).getByRole('button', { name: 'Xem & duyệt đổi email Đoàn A dòng 4' }))
+      expect(await screen.findByRole('dialog', { name: 'Đoàn A' })).toBeInTheDocument()
+    })
+
+    it('still shows an email change when no registration waits', async () => {
+      approved(); emailChanges = [emailChange()]
+      renderAt('/staff/manage/registrations/pending')
+      const table = await screen.findByRole('table', { name: 'Đăng ký từ đại diện' })
+      expect(within(table).getByText('Đổi email')).toBeInTheDocument()
+      expect(screen.queryByText('Chưa có đăng ký nào chờ duyệt.')).not.toBeInTheDocument()
+    })
+
+    it('orders email changes like the chosen sort', async () => {
+      approved()
+      emailChanges = [emailChange({ id: 'old', rowNumber: 1, proposedEmail: 'old@example.com', createdAt: '2026-10-09T01:00:00Z' }),
+        emailChange({ id: 'new', rowNumber: 2, proposedEmail: 'latest@example.com', createdAt: '2026-10-09T05:00:00Z' })]
+      renderAt('/staff/manage/registrations/pending?sort=-submittedAt')
+      const table = await screen.findByRole('table', { name: 'Đăng ký từ đại diện' })
+      await within(table).findAllByText('Đổi email')
+      const order = within(table).getAllByText(/^Mới: /).map(node => node.textContent)
+      expect(order).toEqual(['Mới: latest@example.com', 'Mới: old@example.com'])
+    })
+
+    it('keeps the search on: an email change of another group stays hidden', async () => {
+      approved(); emailChanges = [emailChange()]
+      renderAt('/staff/manage/registrations/pending?q=khong-co')
+      await waitFor(() => expect(requests.some(u => u.pathname === '/api/staff/manage/registrations/registration')).toBe(true))
+      await waitFor(() => expect(screen.queryByText('Đổi email')).not.toBeInTheDocument())
+    })
+
+    it('says when the email changes could not load, keeps the registrations, and retries on request', async () => {
+      emailListFails = true
+      renderAt('/staff/manage/registrations/pending')
+      expect(await screen.findByText('Không tải được yêu cầu đổi email.')).toBeInTheDocument()
+      expect(within(screen.getByRole('table', { name: 'Đăng ký từ đại diện' })).getByText('Đăng ký mới')).toBeInTheDocument()
+      emailListFails = false; emailChanges = [emailChange()]
+      fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }))
+      expect(await screen.findByText('Mới: new@example.com')).toBeInTheDocument()
+      expect(screen.queryByText('Không tải được yêu cầu đổi email.')).not.toBeInTheDocument()
+    })
+
+    it('leaves email changes out of the other state filters', async () => {
+      approved(); emailChanges = [emailChange()]
+      renderAt('/staff/manage/registrations?state=APPROVED', 'all')
+      await screen.findByRole('table', { name: 'Đăng ký từ đại diện' })
+      expect(screen.queryByText('Đổi email')).not.toBeInTheDocument()
+    })
   })
 
   describe('email-change requests', () => {
