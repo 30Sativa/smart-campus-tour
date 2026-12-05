@@ -117,7 +117,7 @@ Done since the first M2 console, listed so these rows are not re-opened:
   (`operationalStatus`, `assistanceReason`, `currentStep`, `commandState`,
   `needsReconcile`); `useRunningTours` reads a detail only when an older server
   omits it. Ended Tours that still need Reconcile raise an overview alert and a bell item.
-- The bell (`features/staff/StaffBell.tsx`) has two parts. "Cần chú ý" is open Tour work;
+- The bell (`features/staff/StaffBell.tsx`) has three parts. "Cần chú ý" is open Tour work;
   it shows a loading or failed state instead of "Không có việc cần chú ý." until every
   Tour query answered. "Từ Technical Staff" reads `GET /api/staff/notifications` every
   20 s: POI verified/rejected, Route test PASS/FAIL, map deployment check and robot
@@ -126,6 +126,15 @@ Done since the first M2 console, listed so these rows are not re-opened:
   Representative bell; the count is open work plus notices not yet seen. Opening the
   bell counts as seeing them: the count drops to the open work, and what was new stays
   highlighted until the panel closes.
+- The bell's "Đăng ký đoàn" part (`features/staff/notifications/registration-attention.ts`)
+  is open registration work, one row per kind, never one per registration. In order:
+  SUBMITTED registrations whose review closes within 24 h (closing at Tour start minus
+  24 h, BR-05; quick Tours have no close and are left out using the Tour list's
+  `isShortNotice`), pending roster email changes (the one expiring first is linked),
+  and the SUBMITTED total with the newest group. A close or email expiry within 3 h is
+  urgent (red). Rows link to the registration drawer (`?review=<id>`) or the
+  newest-first "Chờ duyệt" queue. It reads existing endpoints only; a failed read
+  shows an error instead of "Không có đăng ký hay yêu cầu nào chờ duyệt.".
 - Releasing a held robot: `/technical/robots` marks a robot that needs inspection,
   or whose holding Tour has ended, as "Chờ kiểm tra tại chỗ" (a robot in a running
   Tour shows "Đang chạy Tour") and offers "Trả robot về sử dụng" behind a required
