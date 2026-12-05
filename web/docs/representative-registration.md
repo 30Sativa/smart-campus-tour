@@ -33,7 +33,8 @@ the former create-success banner and does not claim approval or email delivery.
   ownership before offering a new registration; failed lookups block creation.
 - Three steps: school/contact, invitation rows, then review and consent.
   Sending from the review step opens the personal-data rules popup
-  (`PrivacyConsentDialog`: legal references, data collected, purpose, the
+  (`PrivacyConsentDialog`: legal references, including the personal-data
+  provisions of Luật Tiếp cận thông tin 01/2026/QH16, data collected, purpose, the
   Representative's commitment to student/parent consent and accurate data,
   data-subject rights, retention). The send button inside the popup stays
   disabled until the Representative ticks "đã đọc và đồng ý"; the rules can also
