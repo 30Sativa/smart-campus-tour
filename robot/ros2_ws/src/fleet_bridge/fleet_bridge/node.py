@@ -58,6 +58,8 @@ class FleetBridgeNode(Node):
         self.declare_parameter('localized_max_tf_age_sec', 1.0)
         self.declare_parameter('localized_max_xy_variance', 0.09)
         self.declare_parameter('localized_max_yaw_variance', 0.05)
+        self.declare_parameter('localization_nudge_max', 10)
+        self.declare_parameter('localization_nudge_period_sec', 1.0)
         self.declare_parameter('motion_ready_max_odom_age_sec', 0.5)
         # ADR-0045 Operator head buttons; off by default, independent of commands_enabled.
         self.declare_parameter('head_enabled', False)
@@ -289,7 +291,7 @@ class FleetBridgeNode(Node):
 
     def _create_readiness_monitor(self):
         # Imported only here: the telemetry-only bridge keeps reporting null readiness.
-        from .readiness import ReadinessLimits
+        from .readiness import LocalizationNudge, ReadinessLimits
         from .readiness_ros import ReadinessMonitor, ReadinessSources
 
         limits = ReadinessLimits(
@@ -304,7 +306,10 @@ class FleetBridgeNode(Node):
             map_package_sha256=str(self.get_parameter('map_package_sha256').value).strip(),
             map_server_name=str(self.get_parameter('map_server_name').value).strip(),
         )
-        return ReadinessMonitor(self, limits, sources, odometry_node=self._side.node)
+        nudge_max = int(self.get_parameter('localization_nudge_max').value)
+        nudge = LocalizationNudge(float(self.get_parameter('localization_nudge_period_sec').value),
+                                  nudge_max) if nudge_max > 0 else None
+        return ReadinessMonitor(self, limits, sources, odometry_node=self._side.node, nudge=nudge)
 
     def _create_gate_reset(self):
         """A new leg clears a BOOT or PERMIT_LOST latch through mode_manager's own reset (ADR-0049 addendum)."""

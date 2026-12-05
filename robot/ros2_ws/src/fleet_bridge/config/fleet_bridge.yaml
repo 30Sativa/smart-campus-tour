@@ -29,6 +29,11 @@
     localized_max_xy_variance: 0.09
     localized_max_yaw_variance: 0.05
     motion_ready_max_odom_age_sec: 0.5
+    # Stopped (no goal active) but NOT_LOCALIZED by AMCL variance: ask AMCL for a no-motion update at most every
+    # period, at most max times per stop (readiness.LocalizationNudge). AMCL updates only after the robot moved, so
+    # without this a robot keeps the covariance it arrived with at a POI (khu1 5/12/2026: 1.57 m2 at A1). 0 = off.
+    localization_nudge_max: 10
+    localization_nudge_period_sec: 1.0
     # ADR-0045 Operator head buttons and the POI camera presets (docs/contracts/fleet-head/v1). Off by default;
     # needs stm32_bridge head/* in the same namespace and FleetHead:Enabled on the backend. While false, the head
     # never moves from the web and never turns at a POI (the node logs this at startup).

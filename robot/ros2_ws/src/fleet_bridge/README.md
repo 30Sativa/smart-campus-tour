@@ -158,7 +158,11 @@ fleet command profile uses 0.5. The telemetry-only path keeps reporting null.
 and AMCL variance within `localized_max_xy_variance` (0.09) and `localized_max_yaw_variance`
 (0.05). These limits are to be measured at GATE A: AMCL does not update while stationary, and
 RViz's default initial pose has variances of 0.25 and 0.0685, so `localized` stays false until
-the robot has moved a little.
+the robot has moved a little. So while no goal is active and only the AMCL variance is over a
+limit, the bridge calls AMCL's `request_nomotion_update` at most every
+`localization_nudge_period_sec` (1 s), at most `localization_nudge_max` (10) times until the robot
+drives again or is localized (khu1 5/12/2026: 1.57 m² along a corridor on arrival at A1, 0.18 m²
+after a few more scans there). A place whose scan cannot pin the pose stays not localized.
 
 The map check needs `map_package_path` (the exact uploaded ZIP) and `map_package_sha256`, copied
 with `map_key` from the same MapVersion row and checked by a second person. It reads
