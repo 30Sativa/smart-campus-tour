@@ -4,7 +4,8 @@ import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { notify } from '../../../components/ui/toast-store'
 import { buttonClass } from '../../../components/ui/ui-classes'
 import type { StartConfirmation, TourActionAvailability, TourDetails } from '../../administration/tours/types'
-import { useEndTourEarly, useIntentRequestIds, useNextStop, usePauseLeg, useReconcileCommand, useRetryLeg, useSetAutoAdvance, useSetVideoMode, useSkipStop } from './hooks'
+import { formatMark } from '../../administration/tours/fallback-video-marks'
+import { useEndTourEarly, useIntentRequestIds, useNextStop, usePauseLeg, useReconcileCommand, useRetryLeg, useSelectFallbackVideoPoi, useSetAutoAdvance, useSetVideoMode, useSkipStop } from './hooks'
 import { checkInfo } from './operation-labels'
 import { ALL_REMAINING_LOCKED_TEXT, operationRefusal } from './operation-errors'
 import { CONFIRMATIONS, NO_CONFIRMATION, isConfirmed } from './onsite-confirmations'
@@ -245,20 +246,18 @@ export function AutoAdvanceToggle({ detail, disabled }: { detail: TourDetails; d
 /**
  * ADR-0075: what Viewers watch. The Operator switches to the fallback recording when the headset loses its picture
  * and back to live when it works again; nothing switches by itself. Others see the mode without the button.
+ * Stage 2: in the recording, the Operator chooses the POI it plays from (`FallbackPoiPicker`); the robot does not move it.
  */
 export function VideoModePanel({ detail, isOperator, disabled }: { detail: TourDetails; isOperator: boolean; disabled: boolean }) {
   const set = useSetVideoMode()
   const [open, setOpen] = useState(false)
-  const [selectedStop, selectStop] = useState('')
-  const markedStops = (detail.routeRevision?.stops ?? []).filter(stop => detail.fallbackVideoMarks?.some(mark => mark.revisionStopId === stop.id))
-  const validStop = markedStops.some(stop => stop.id === selectedStop)
   const video = detail.video
   if (!video) return null
   const fallback = video.mode === 'FALLBACK'
   const target = fallback ? 'LIVE' : 'FALLBACK'
   const noVideo = !fallback && !video.hasFallbackVideo
   const since = video.since ? new Date(video.since).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : null
-  const close = () => { setOpen(false); selectStop(''); set.reset() }
+  const close = () => { setOpen(false); set.reset() }
   return <div className="rounded-xl border border-[#e2e8f0] px-3 py-2.5" aria-label="Video cho Viewer" role="group">
     <p className="text-[13px] font-semibold text-[#0f172a]">
       Viewer đang xem: {fallback ? 'Bản ghi hành trình (không phải trực tiếp)' : 'Hình trực tiếp'}
@@ -267,38 +266,58 @@ export function VideoModePanel({ detail, isOperator, disabled }: { detail: TourD
       {fallback ? 'Chuyển sang bản ghi' : 'Chuyển về trực tiếp'} bởi {video.actorName}{since ? ` lúc ${since}` : ''}{video.reason ? `: ${video.reason}` : ''}
     </p>}
     {isOperator && <>
-      <button type="button" className={`${buttonClass(fallback ? 'primary' : 'secondary', 'sm')} mt-2`} disabled={disabled || noVideo || (!fallback && markedStops.length === 0) || set.isPending}
+      <button type="button" className={`${buttonClass(fallback ? 'primary' : 'secondary', 'sm')} mt-2`} disabled={disabled || noVideo || set.isPending}
         onClick={() => setOpen(true)}>
         {fallback ? <Radio size={15} aria-hidden="true" /> : <Film size={15} aria-hidden="true" />}
         {fallback ? 'Chuyển về trực tiếp' : 'Chuyển sang video dự phòng'}
       </button>
       <p className="mt-1.5 text-[11.5px] leading-5 text-muted">{noVideo ? 'Tour này chưa có video dự phòng.'
-        : !fallback && markedStops.length === 0 ? 'Cần đặt mốc thời gian POI trong video dự phòng trước khi sử dụng.'
         : fallback ? 'Nên chuyển về khi robot đang dừng tại một điểm, sau khi kính đã có hình lại.'
           : 'Chỉ dùng khi kính mất hình. Viewer thấy thông báo rồi bản ghi không tiếng; thuyết minh vẫn phát.'}</p>
     </>}
+    {fallback && <FallbackPoiPicker detail={detail} selected={video.selectedRevisionStopId ?? null} isOperator={isOperator} disabled={disabled} />}
     <ConfirmationDialog open={open}
       title={fallback ? 'Chuyển về hình trực tiếp?' : 'Chuyển sang video dự phòng?'}
       description={fallback ? 'Viewer rời bản ghi và xem lại hình trực tiếp từ kính.'
-        : 'Viewer thấy thông báo, sau đó là bản ghi hành trình được ghi rõ “không phải trực tiếp”. Hệ thống không tự chuyển lại.'}
+        : 'Viewer thấy thông báo, sau đó là bản ghi hành trình được ghi rõ “không phải trực tiếp”, phát từ đầu. Sau đó bạn chọn điểm để bản ghi nhảy tới. Hệ thống không tự chuyển lại.'}
       confirmLabel={fallback ? 'Chuyển về trực tiếp' : 'Chuyển sang video dự phòng'} busyLabel="Đang chuyển…" busy={set.isPending}
-      confirmDisabled={!fallback && !validStop}
       requireReason reasonLabel="Lý do" reasonPlaceholder={fallback ? 'Ví dụ: kính đã có hình lại.' : 'Ví dụ: kính mất hình ở hành lang tầng 3.'}
       error={set.isError ? operationRefusal(set.error).message : undefined}
       onCancel={close}
-      onConfirm={reason => set.mutate({ id: detail.tour.id, mode: target, reason, ...(!fallback ? { revisionStopId: selectedStop } : {}) }, {
+      onConfirm={reason => set.mutate({ id: detail.tour.id, mode: target, reason }, {
         onSuccess: () => { close(); notify({ title: fallback ? 'Đã chuyển về hình trực tiếp' : 'Đã chuyển sang video dự phòng' }) },
-      })} >
-      {!fallback && <label className="block text-sm font-medium">
-        POI hiện tại (bắt buộc)
-        <select aria-label="POI hiện tại" className="mt-2 w-full rounded-xl border border-[#e2e8f0] px-3 py-2" value={selectedStop}
-          disabled={set.isPending} onChange={event => selectStop(event.target.value)}>
-          <option value="">Chọn POI để bắt đầu bản ghi</option>
-          {markedStops.map(stop => <option key={stop.id} value={stop.id}>{stop.name}</option>)}
-        </select>
-        <p className="mt-2 text-xs text-muted">Bản ghi bắt đầu từ mốc POI bạn chọn rồi phát liên tục, không tự tua theo robot.</p>
-      </label>}
-    </ConfirmationDialog>
+      })} />
+  </div>
+}
+
+/**
+ * ADR-0075 stage 2: the POIs with a mark in the fallback recording, in route order. The Operator presses one and the
+ * relay restarts the recording at its mark within a few seconds; pressing the same one again replays it. Before a
+ * choice the recording plays from its beginning. Others only see which POI is playing.
+ */
+function FallbackPoiPicker({ detail, selected, isOperator, disabled }: { detail: TourDetails; selected: string | null; isOperator: boolean; disabled: boolean }) {
+  const choose = useSelectFallbackVideoPoi()
+  const marks = new Map((detail.fallbackVideoMarks ?? []).map(mark => [mark.revisionStopId, mark.startSeconds]))
+  const stops = [...(detail.routeRevision?.stops ?? [])].sort((a, b) => a.stopOrder - b.stopOrder)
+    .flatMap(stop => stop.id && marks.has(stop.id) ? [{ id: stop.id, order: stop.stopOrder, name: stop.name, seconds: marks.get(stop.id)! }] : [])
+  const playing = stops.find(stop => stop.id === selected)
+  const status = playing ? `Bản ghi đang phát từ: ${playing.order}. ${playing.name}` : 'Bản ghi đang phát từ đầu.'
+  if (!isOperator || stops.length === 0) return <p className="mt-1.5 text-[11.5px] leading-5 text-muted">
+    {status}{isOperator && ' Video này chưa có mốc thời gian cho điểm nào nên không chọn điểm được.'}
+  </p>
+  return <div className="mt-2.5 border-t border-[#e2e8f0] pt-2" role="group" aria-label="Chọn điểm phát bản ghi">
+    <p className="text-[12.5px] font-semibold text-[#0f172a]">{status}</p>
+    <p className="mt-0.5 text-[11.5px] leading-5 text-muted">Chọn điểm robot đang ở; bản ghi nhảy tới mốc của điểm đó sau vài giây.</p>
+    <div className="mt-1.5 flex flex-wrap gap-1.5">
+      {stops.map(stop => <button key={stop.id} type="button" aria-pressed={stop.id === selected}
+        className={buttonClass(stop.id === selected ? 'primary' : 'secondary', 'sm')} disabled={disabled || choose.isPending}
+        onClick={() => choose.mutate({ id: detail.tour.id, revisionStopId: stop.id }, {
+          onSuccess: () => notify({ title: `Đã chọn ${stop.name}`, detail: 'Bản ghi nhảy tới mốc của điểm này sau vài giây.' }),
+        })}>
+        {stop.order}. {stop.name} <span className="font-normal opacity-80">· {formatMark(stop.seconds)}</span>
+      </button>)}
+    </div>
+    {choose.isError && <p role="alert" className="mt-1.5 text-[12.5px] font-semibold text-[#9d3428]">{operationRefusal(choose.error).message}</p>}
   </div>
 }
 

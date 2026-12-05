@@ -181,4 +181,6 @@ public static class TourLifecycleEvents
     public const string VideoLiveRestored = "VIDEO_LIVE_RESTORED";
     /// <summary>ADR-0075 stage 2: Staff set the second each POI starts in the fallback video; DataJson names the video and the marks.</summary>
     public const string FallbackVideoMarksSet = "FALLBACK_VIDEO_MARKS_SET";
+    /// <summary>ADR-0075 stage 2: while Viewers watch the fallback video, the Operator chose the POI it plays from; DataJson names the stop.</summary>
+    public const string FallbackVideoPoiSelected = "FALLBACK_VIDEO_POI_SELECTED";
 }

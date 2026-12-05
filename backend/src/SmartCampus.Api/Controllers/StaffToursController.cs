@@ -33,6 +33,7 @@ using SmartCampus.Application.Features.Tours.Commands.AutoAdvanceTour;
 using SmartCampus.Application.Features.Tours.Commands.PauseTourLeg;
 using SmartCampus.Application.Features.Tours.Commands.SkipTourStop;
 using SmartCampus.Application.Features.Tours.Commands.SetTourVideoMode;
+using SmartCampus.Application.Features.Tours.Commands.SelectFallbackVideoPoi;
 using SmartCampus.Application.Features.Tours.Queries.GetTour;
 using SmartCampus.Application.Features.Tours.Queries.GetTourShifts;
 using SmartCampus.Application.Features.Tours.Queries.GetTourSlots;
@@ -200,8 +201,15 @@ public sealed class StaffToursController(ISender sender) : ControllerBase
     [HttpPut("{id:guid}/video-mode")]
     [RequestSizeLimit(4096)]
     public async Task<IActionResult> SetVideoMode(Guid id, [FromBody] SetTourVideoModeRequest request, CancellationToken ct) =>
-        Success(await sender.Send(new SetTourVideoModeCommand(id, User.GetRequiredUserId(), request.Mode, request.Reason, request.RevisionStopId), ct),
+        Success(await sender.Send(new SetTourVideoModeCommand(id, User.GetRequiredUserId(), request.Mode, request.Reason), ct),
             "Video mode set.");
+
+    /// <summary>ADR-0075 stage 2: while Viewers watch the fallback video, the Operator chooses the POI it plays from.</summary>
+    [HttpPut("{id:guid}/fallback-video/poi")]
+    [RequestSizeLimit(4096)]
+    public async Task<IActionResult> SelectFallbackVideoPoi(Guid id, [FromBody] SelectFallbackVideoPoiRequest request, CancellationToken ct) =>
+        Success(await sender.Send(new SelectFallbackVideoPoiCommand(id, User.GetRequiredUserId(), request.RevisionStopId), ct),
+            "Fallback video POI selected.");
 
     [HttpPost("{id:guid}/commands/{commandId:guid}/reconcile")]
     public async Task<IActionResult> Reconcile(Guid id, Guid commandId, [FromBody] ReconcileRobotCommandRequest request, CancellationToken ct) =>

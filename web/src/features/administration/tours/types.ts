@@ -106,9 +106,14 @@ export type TourDetails = {
   /** ADR-0075, a RUNNING Tour only: what the Operator set Viewers to watch, with the newest switch. Absent: live. */
   video?: TourVideoMode | null
 }
-/** ADR-0075: LIVE until the Operator switches to the fallback recording; every switch names who and why. */
+/**
+ * ADR-0075: LIVE until the Operator switches to the fallback recording; every switch names who and why.
+ * `selectedRevisionStopId` (stage 2) is the POI the Operator chose for the recording since the newest switch; null while it
+ * plays from the beginning. Absent on older servers.
+ */
 export type TourVideoMode = {
   mode: 'LIVE' | 'FALLBACK'; since: string | null; actorName: string | null; reason: string | null; hasFallbackVideo: boolean
+  selectedRevisionStopId?: string | null
 }
 export type TourStopProgress = { stopId: string; progress: string; order?: number | null; lockReason?: string | null }
 /** One failing READY condition, in the backend's words. */

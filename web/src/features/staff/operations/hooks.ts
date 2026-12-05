@@ -155,7 +155,16 @@ export function useSetAutoAdvance() {
 export function useSetVideoMode() {
   const onSettled = useRefreshTours()
   return useMutation({
-    mutationFn: ({ id, mode, reason, revisionStopId }: { id: string; mode: 'LIVE' | 'FALLBACK'; reason: string; revisionStopId?: string }) => toursApi.setVideoMode(id, mode, reason, revisionStopId),
+    mutationFn: ({ id, mode, reason }: { id: string; mode: 'LIVE' | 'FALLBACK'; reason: string }) => toursApi.setVideoMode(id, mode, reason),
+    onSettled,
+  })
+}
+
+/** ADR-0075 stage 2: choose the POI the fallback recording plays from. */
+export function useSelectFallbackVideoPoi() {
+  const onSettled = useRefreshTours()
+  return useMutation({
+    mutationFn: ({ id, revisionStopId }: { id: string; revisionStopId: string }) => toursApi.selectFallbackVideoPoi(id, revisionStopId),
     onSettled,
   })
 }
