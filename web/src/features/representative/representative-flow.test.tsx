@@ -317,6 +317,21 @@ describe('Representative real HTTP contract', () => {
     expect(screen.getByText('Buổi đã sẵn sàng, đăng ký bị khóa.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Sửa và gửi lại' })).not.toBeInTheDocument()
   })
+  it('offers "Đăng ký lại" for a registration the Representative cancelled', async () => {
+    registration.summary = { ...registration.summary, state: 'CANCELLED' }
+    registration.allowedActions = { edit: { allowed: false, reason: 'Đăng ký đã hủy.' }, resubmit: { allowed: true, reason: null }, cancel: { allowed: false, reason: 'Đăng ký đã hủy.' } }
+    renderAt('/dai-dien/dang-ky/registration')
+    expect(await screen.findByRole('link', { name: 'Đăng ký lại' })).toHaveAttribute('href', expect.stringContaining('/dai-dien/dang-ky/registration/sua'))
+    expect(screen.queryByRole('link', { name: 'Sửa và gửi lại' })).not.toBeInTheDocument()
+  })
+  it('keeps "Sửa và gửi lại" for a rejected registration', async () => {
+    registration.summary = { ...registration.summary, state: 'REJECTED' }
+    registration.rejectionReason = 'Danh sách thiếu lớp.'
+    registration.allowedActions = { edit: { allowed: false, reason: 'Đăng ký bị từ chối.' }, resubmit: { allowed: true, reason: null }, cancel: { allowed: false, reason: 'Đăng ký bị từ chối.' } }
+    renderAt('/dai-dien/dang-ky/registration')
+    expect(await screen.findByRole('link', { name: 'Sửa và gửi lại' })).toHaveAttribute('href', expect.stringContaining('/dai-dien/dang-ky/registration/sua'))
+    expect(screen.queryByRole('link', { name: 'Đăng ký lại' })).not.toBeInTheDocument()
+  })
   it('surfaces an API error without replacing it with mock data', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response(null, 503, { message: 'Unavailable' })))
     renderAt('/dai-dien/buoi')

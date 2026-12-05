@@ -233,4 +233,28 @@ describe('registration form roster capacity feedback (workflow B retest)', () =>
     renderAt('/dai-dien/buoi/tour/dang-ky')
     expect(await screen.findByText(/Sau khi gửi, bạn vẫn sửa được danh sách tới hạn thêm dòng\. Dòng đã duyệt muốn đổi email thì gửi yêu cầu đổi email\./)).toBeInTheDocument()
   })
+  it('links to the email change request only while an active registration has an accepted row', async () => {
+    renderAt('/dai-dien/dang-ky/registration/sua')
+    fireEvent.click(await screen.findByRole('button', { name: 'Tiếp tục' }))
+    await screen.findByLabelText('Chọn file Excel danh sách lời mời')
+    expect(screen.getByRole('link', { name: 'Yêu cầu đổi email dòng đã chấp nhận' })).toHaveAttribute('href', '/dai-dien/dang-ky/registration?tab=email-change')
+  })
+  it('does not offer an email change when resubmitting a cancelled registration', async () => {
+    registration.summary.state = 'CANCELLED'
+    registration.roster = registration.roster.map(row => ({ ...row, participationState: 'REMOVED', canRemove: false, canRequestEmailChange: false }))
+    registration.allowedActions = { edit: { allowed: false, reason: 'Đăng ký đã hủy.' }, resubmit: { allowed: true, reason: null }, cancel: { allowed: false, reason: 'Đăng ký đã hủy.' } }
+    renderAt('/dai-dien/dang-ky/registration/sua')
+    expect(await screen.findByRole('heading', { name: 'Đăng ký lại' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }))
+    await screen.findByLabelText('Chọn file Excel danh sách lời mời')
+    expect(screen.queryByRole('link', { name: 'Yêu cầu đổi email dòng đã chấp nhận' })).toBeNull()
+  })
+  it('does not offer an email change while no row is accepted yet', async () => {
+    registration.summary.state = 'SUBMITTED'
+    registration.roster = registration.roster.map(row => ({ ...row, participationState: 'PENDING', canRequestEmailChange: false }))
+    renderAt('/dai-dien/dang-ky/registration/sua')
+    fireEvent.click(await screen.findByRole('button', { name: 'Tiếp tục' }))
+    await screen.findByLabelText('Chọn file Excel danh sách lời mời')
+    expect(screen.queryByRole('link', { name: 'Yêu cầu đổi email dòng đã chấp nhận' })).toBeNull()
+  })
 })

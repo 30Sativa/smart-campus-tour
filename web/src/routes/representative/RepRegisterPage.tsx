@@ -96,7 +96,9 @@ function RegistrationForm({ tour, registration, onReload }: { tour: Representati
   const clearRosterError = () => setError(previous => previous?.stale ? previous : null)
   const resubmit = Boolean(base.registration?.allowedActions.resubmit.allowed)
   const gate = base.registration ? resubmit ? base.registration.allowedActions.resubmit : base.registration.allowedActions.edit : base.tour.register
-  const title = !base.registration ? 'Đăng ký tham quan' : resubmit ? 'Sửa và gửi lại đăng ký' : 'Chỉnh sửa đăng ký'
+  // A registration the Representative cancelled is registered again; a rejected one is corrected and sent back.
+  const reregister = resubmit && base.registration?.summary.state === 'CANCELLED'
+  const title = !base.registration ? 'Đăng ký tham quan' : reregister ? 'Đăng ký lại' : resubmit ? 'Sửa và gửi lại đăng ký' : 'Chỉnh sửa đăng ký'
   const fieldErrors = Object.fromEntries(fields.map(field => [field.key, Object.entries(error?.fields ?? {}).find(([key]) => key.toLowerCase().endsWith(field.key.toLowerCase()))?.[1]]))
   async function send() {
     if (!attempt) {
@@ -115,7 +117,7 @@ function RegistrationForm({ tour, registration, onReload }: { tour: Representati
         ? resubmitMutation.mutateAsync({ id: base.registration.summary.id, input: next.input, version: base.registration.rowVersion })
         : update.mutateAsync({ id: base.registration.summary.id, input: next.input, version: base.registration.rowVersion })), base.registration.summary.id)
         : (await submit.mutateAsync({ tourId: base.tour.id, input: next.input, requestId: next.requestId })).id
-      navigate(`/dai-dien/dang-ky/${id}`, { replace: true, state: { registrationResult: { id, kind: base.registration ? resubmit ? 'resubmitted' : 'updated' : 'submitted' } } })
+      navigate(`/dai-dien/dang-ky/${id}`, { replace: true, state: { registrationResult: { id, kind: base.registration ? reregister ? 'reregistered' : resubmit ? 'resubmitted' : 'updated' : 'submitted' } } })
     } catch (failure) {
       const problem = readRepError(failure)
       if (problem.status && problem.status >= 400 && problem.status < 500) setAttempt(null)
@@ -162,7 +164,7 @@ function RegistrationForm({ tour, registration, onReload }: { tour: Representati
             <div className="rep-stack"><ExcelUploader accepted={accepted} onAccept={next => { setAccepted(next); setConfirmed(false); clearRosterError() }} onDiscard={clearRosterError} seatsForGroup={seatsForGroup} existingRows={existingRows} canAddRows={newRosterRowsAllowed(base.tour)} inUse={base.registration ? { count: existingRows.length } : null} />
               {overSeats && <Callout tone="warn" title="Vượt số chỗ còn lại" role="status">{seatsMessage}</Callout>}
               {base.registration && !accepted && <RosterPreview rows={rows} variant="representative" />}
-              {base.registration && <Link className={repButton('ghost', 'sm')} to={`/dai-dien/dang-ky/${base.registration.summary.id}?tab=email-change`}>Yêu cầu đổi email dòng đã chấp nhận</Link>}
+              {base.registration && !resubmit && existingRows.some(row => row.participationState === 'ACCEPTED') && <Link className={repButton('ghost', 'sm')} to={`/dai-dien/dang-ky/${base.registration.summary.id}?tab=email-change`}>Yêu cầu đổi email dòng đã chấp nhận</Link>}
             </div>
           </Panel>}
           {step === 2 && <div className="rep-stack"><Panel title="Thông tin đăng ký"><InfoList items={fields.map(field => ({ label: field.label, value: values[field.key] }))} /></Panel>
@@ -174,7 +176,7 @@ function RegistrationForm({ tour, registration, onReload }: { tour: Representati
             </Panel></div>}
         </fieldset>
         <div className="rep-form-foot"><button type="button" className={repButton('secondary')} disabled={locked || step === 0} onClick={() => { setError(null); setStep(previous => previous - 1) }}>Quay lại bước trước</button>
-          <button type="submit" className={repButton('primary')} disabled={busy || Boolean(error?.stale) || reloading}>{busy && <Spinner />}{busy ? 'Đang gửi...' : step === 2 ? attempt ? 'Thử gửi lại' : base.registration ? resubmit ? 'Gửi lại đăng ký' : 'Lưu thay đổi' : 'Gửi đăng ký' : 'Tiếp tục'}</button>
+          <button type="submit" className={repButton('primary')} disabled={busy || Boolean(error?.stale) || reloading}>{busy && <Spinner />}{busy ? 'Đang gửi...' : step === 2 ? attempt ? 'Thử gửi lại' : base.registration ? reregister ? 'Đăng ký lại' : resubmit ? 'Gửi lại đăng ký' : 'Lưu thay đổi' : 'Gửi đăng ký' : 'Tiếp tục'}</button>
         </div>
       </form>
     </div></div>
