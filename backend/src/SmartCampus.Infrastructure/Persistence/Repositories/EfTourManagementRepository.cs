@@ -6,11 +6,21 @@ using SmartCampus.Application.Features.Registrations;
 using SmartCampus.Application.Features.Routes;
 using SmartCampus.Application.Features.Tours;
 using SmartCampus.Domain.Entities;
+using SmartCampus.Infrastructure.Persistence.Extensions;
+using SmartCampus.Infrastructure.Persistence.Internal;
 
 namespace SmartCampus.Infrastructure.Persistence.Repositories;
 
 public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourManagementRepository
 {
+    public async Task<IReadOnlyList<TourLifecycleStamp>> ListLifecycleStampsAsync(Guid tourId, CancellationToken ct) =>
+        (await db.TourEvents.AsNoTracking()
+            .Where(e => e.TourId == tourId && e.ActorUserId != null &&
+                        (e.EventType == TourLifecycleEvents.Ready || e.EventType == TourLifecycleEvents.Reopened))
+            .Join(db.Users.AsNoTracking(), e => e.ActorUserId, u => (Guid?)u.Id, (e, u) => new { e.Id, e.EventType, e.OccurredAt, UserId = u.Id, u.FullName })
+            .OrderBy(e => e.OccurredAt).ThenBy(e => e.Id).ToArrayAsync(ct))
+        .Select(e => new TourLifecycleStamp(e.EventType, new ActorStamp(e.UserId, e.FullName, e.OccurredAt))).ToArray();
+
     public async Task<IAsyncDisposable> BeginReadAsync(Guid id, CancellationToken ct) =>
         await RegistrationReadSnapshot.ForTourAsync(db, id, ct);
 
@@ -31,16 +41,8 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
         t.GroupRegistrations.SelectMany(r => r.RosterRows).Count(row => row.IsActive && (row.ParticipationState == RosterParticipationStates.Pending || row.ParticipationState == RosterParticipationStates.Accepted)),
         t.IsShortNotice ? t.ScheduledStartAt : t.ScheduledStartAt.AddHours(-TourSchedule.RegistrationCloseHours), t.IsShortNotice);
 
-    public Task LockRequestAsync(Guid actor, Guid requestId, CancellationToken ct)
-    {
-        var resource = $"tour-management:{actor:D}:{requestId:D}";
-        return db.Database.ExecuteSqlInterpolatedAsync($"""
-            DECLARE @result int;
-            EXEC @result = sys.sp_getapplock @Resource={resource}, @LockMode='Exclusive',
-                @LockOwner='Transaction', @LockTimeout=10000;
-            IF @result < 0 THROW 51021, 'Tour request lock unavailable.', 1;
-            """, ct);
-    }
+    public Task LockRequestAsync(Guid actor, Guid requestId, CancellationToken ct) =>
+        SqlAppLock.AcquireAsync(db, $"tour-management:{actor:D}:{requestId:D}", 51021, "Tour request lock unavailable.", ct);
 
     public Task<AuditLog?> FindRequestAsync(Guid actor, Guid requestId, CancellationToken ct) =>
         db.AuditLogs.AsNoTracking().SingleOrDefaultAsync(a => a.ActorUserId == actor && a.CorrelationId == requestId &&
@@ -72,7 +74,6 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
             query = query.Where(t => t.RobotCommands.Any(c => c.Kind == RobotCommandKinds.GoTo && c.State == RobotCommandStates.Unknown));
         if (request.From.HasValue) query = query.Where(t => t.ScheduledStartAt >= request.From.Value);
         if (request.To.HasValue) query = query.Where(t => t.ScheduledStartAt <= request.To.Value);
-        var count = await query.LongCountAsync(ct);
         var ordered = request.Sort switch
         {
             "name" => query.OrderBy(t => t.Name),
@@ -82,8 +83,7 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
             "-createdAt" => query.OrderByDescending(t => t.CreatedAt),
             _ => query.OrderBy(t => t.ScheduledStartAt)
         };
-        return new(await ordered.ThenBy(t => t.Id).Skip((request.Page - 1) * request.Size).Take(request.Size).Select(Summary).ToArrayAsync(ct),
-            request.Page, request.Size, count);
+        return await ordered.ThenBy(t => t.Id).Select(Summary).ToPagedResultAsync(request.Page, request.Size, ct);
     }
 
     public Task<Tour?> FindAsync(Guid id, CancellationToken ct) => db.Tours.AsNoTracking().SingleOrDefaultAsync(t => t.Id == id, ct);
@@ -102,16 +102,8 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
     public async Task<IReadOnlyList<GroupRegistration>> LoadCancellationRegistrationsAsync(Guid id, CancellationToken ct) =>
         await db.GroupRegistrations.Where(r => r.TourId == id).OrderBy(r => r.Id).ToArrayAsync(ct);
 
-    public Task LockRobotReservationsAsync(Guid robotId, CancellationToken ct)
-    {
-        var resource = $"tour-robot-reservation:{robotId:D}";
-        return db.Database.ExecuteSqlInterpolatedAsync($"""
-            DECLARE @result int;
-            EXEC @result = sys.sp_getapplock @Resource={resource}, @LockMode='Exclusive',
-                @LockOwner='Transaction', @LockTimeout=10000;
-            IF @result < 0 THROW 51103, 'Robot reservation lock unavailable.', 1;
-            """, ct);
-    }
+    public Task LockRobotReservationsAsync(Guid robotId, CancellationToken ct) =>
+        SqlAppLock.AcquireAsync(db, $"tour-robot-reservation:{robotId:D}", 51103, "Robot reservation lock unavailable.", ct);
 
     public async Task<IReadOnlyList<TourReservationHold>> GetActiveReservationsAsync(Guid robotId, DateTimeOffset startsAt, DateTimeOffset endsAt, CancellationToken ct) =>
         await db.TourRobotReservations.AsNoTracking().Where(r => r.RobotId == robotId && r.ReleasedAt == null &&

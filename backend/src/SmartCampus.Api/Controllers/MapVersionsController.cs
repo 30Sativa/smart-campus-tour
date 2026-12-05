@@ -1,0 +1,88 @@
+using MediatR;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using SmartCampus.Api.Common.Authentication;
+using SmartCampus.Api.Common.Requests;
+using SmartCampus.Api.Common.Responses;
+using SmartCampus.Application.Common.Authentication;
+using SmartCampus.Application.Features.MapPoi;
+
+namespace SmartCampus.Api.Controllers;
+
+[ApiController]
+[Route("api")]
+public sealed class MapVersionsController(ISender sender) : ControllerBase
+{
+    [HttpPost("technical/map-versions")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    [RequestSizeLimit(MapPackageValidator.MaxPackageBytes + 1024 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MapPackageValidator.MaxPackageBytes + 1024 * 1024)]
+    public async Task<ActionResult<BaseResponse<MapVersionView>>> UploadMap(
+        [FromForm] string areaKey, [FromForm] string areaName, [FromForm] Guid requestId,
+        [FromForm] IFormFile package, CancellationToken ct)
+    {
+        var packageBytes = await FormFileReader.ReadBoundedBytesAsync(
+            package,
+            MapPackageValidator.MaxPackageBytes,
+            $"Package must be between 1 and {MapPackageValidator.MaxPackageBytes} bytes.",
+            "The uploaded map package exceeded its declared or supported size.",
+            ct);
+
+        var result = await sender.Send(new CreateMapVersionCommand(User.GetRequiredUserId(),
+            new(areaKey, areaName, requestId, packageBytes)), ct);
+        return Ok(BaseResponse.Ok(result, "Map package validated and versioned."));
+    }
+
+    [HttpGet("technical/map-areas")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    public async Task<ActionResult<BaseResponse<IReadOnlyList<MapAreaOption>>>> ListMapAreas(CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new ListMapAreasQuery(), ct), "Map areas retrieved."));
+
+    [HttpGet("maps/versions")]
+    [Authorize(Roles = ApiRolePolicies.StaffAndTechnical)]
+    public async Task<ActionResult<BaseResponse<IReadOnlyList<MapVersionListItem>>>> ListMaps(
+        [FromQuery] string? areaKey, [FromQuery] int take = 50, [FromQuery] bool includeRetired = false, CancellationToken ct = default) =>
+        Ok(BaseResponse.Ok(await sender.Send(new ListMapVersionsQuery(areaKey, take, includeRetired), ct), "Map versions retrieved."));
+
+    [HttpGet("maps/versions/{id:guid}")]
+    [Authorize(Roles = ApiRolePolicies.StaffAndTechnical)]
+    public async Task<ActionResult<BaseResponse<MapVersionListItem>>> GetMap(Guid id, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new GetMapVersionQuery(id), ct), "Map version retrieved."));
+
+    [HttpGet("maps/versions/{id:guid}/package")]
+    [Authorize(Roles = ApiRolePolicies.StaffAndTechnical)]
+    public async Task<IActionResult> DownloadMap(Guid id, CancellationToken ct)
+    {
+        var package = await sender.Send(new GetMapPackageQuery(id), ct);
+        Response.Headers.ETag = $"\"{package.Sha256}\"";
+        return File(package.Bytes, "application/zip", package.FileName, enableRangeProcessing: false);
+    }
+
+    [HttpPost("technical/map-versions/{id:guid}/deployment-checks")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    public async Task<ActionResult<BaseResponse<MapDeploymentCheckView>>> RecordDeployment(
+        Guid id, [FromBody] RecordMapDeploymentRequest request, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new RecordMapDeploymentCommand(User.GetRequiredUserId(), id, request), ct), "Deployment check recorded."));
+
+    [HttpGet("technical/map-versions/{id:guid}/retirement-impact")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    public async Task<ActionResult<BaseResponse<MapRetirementImpact>>> GetMapRetirementImpact(Guid id, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new GetMapRetirementImpactQuery(id), ct), "Map retirement impact retrieved."));
+
+    [HttpPost("technical/map-versions/{id:guid}/retire")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    public async Task<ActionResult<BaseResponse<MapVersionView>>> RetireMapVersion(
+        Guid id, [FromBody] RetireMapVersionRequest request, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new RetireMapVersionCommand(User.GetRequiredUserId(), id, request), ct), "Map version retired; its history is kept."));
+
+    [HttpPost("technical/map-versions/{id:guid}/reopen")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    public async Task<ActionResult<BaseResponse<MapVersionView>>> ReopenMapVersion(
+        Guid id, [FromBody] ReopenMapVersionRequest? request, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new ReopenMapVersionCommand(User.GetRequiredUserId(), id, request ?? new(null)), ct), "Map version reopened."));
+
+    [HttpGet("technical/map-versions/{id:guid}/deployment-checks")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    public async Task<ActionResult<BaseResponse<IReadOnlyList<MapDeploymentCheckView>>>> ListDeploymentChecks(Guid id, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new ListMapDeploymentChecksQuery(id), ct), "Deployment history retrieved."));
+}

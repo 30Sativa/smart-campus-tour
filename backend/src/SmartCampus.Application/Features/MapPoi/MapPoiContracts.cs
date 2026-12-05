@@ -1,4 +1,5 @@
 using SmartCampus.Domain.Entities;
+using SmartCampus.Application.Common.Models;
 
 namespace SmartCampus.Application.Features.MapPoi;
 
@@ -38,7 +39,9 @@ public sealed record PoiRevisionView(
 public sealed record PoiProposalView(Guid Id, int CurrentRevision, string RowVersion, DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt, PoiRevisionView Revision, string? SourcePoiId = null,
     bool CanDiscard = false, DateTimeOffset? DiscardedAt = null, PoiNarrationSummary? Narration = null,
-    bool CanRetire = false, DateTimeOffset? RetiredAt = null, bool CanReactivate = false);
+    bool CanRetire = false, DateTimeOffset? RetiredAt = null, bool CanReactivate = false,
+    // ADR-0062: who retired the POI, while it is retired.
+    ActorStamp? RetiredBy = null);
 
 public sealed record PoiNarrationSummary(PoiNarrationApprovedSummary? Approved, PoiNarrationDraftSummary? Draft);
 

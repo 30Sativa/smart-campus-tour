@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Abstractions.RobotDiagnostics;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Messaging;

@@ -19,8 +19,6 @@ public sealed record StaffRobotConnectionStatus(
 [Route("api")]
 public sealed class RobotCredentialsController(ISender sender) : ControllerBase
 {
-    private const string TechnicalAndAdmin = ApplicationRoles.TechnicalStaff + "," + ApplicationRoles.Admin;
-
     [HttpPost("technical/robots/{robotCode}/credential")]
     [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
     public Task<ActionResult<BaseResponse<RobotCredentialSecretResponse>>> Issue(
@@ -34,7 +32,7 @@ public sealed class RobotCredentialsController(ISender sender) : ControllerBase
         ChangeSecret(robotCode, request, RobotCredentialOperation.Rotate, ct);
 
     [HttpPost("robots/{robotCode}/credential/revoke")]
-    [Authorize(Roles = TechnicalAndAdmin)]
+    [Authorize(Roles = ApiRolePolicies.TechnicalAndAdmin)]
     public async Task<ActionResult<BaseResponse<RobotCredentialRevocationResponse>>> Revoke(
         string robotCode, [FromBody] RevokeRobotCredentialRequest request, CancellationToken ct)
     {
@@ -51,7 +49,7 @@ public sealed class RobotCredentialsController(ISender sender) : ControllerBase
     }
 
     [HttpGet("robots/{robotCode}/credential")]
-    [Authorize(Roles = TechnicalAndAdmin)]
+    [Authorize(Roles = ApiRolePolicies.TechnicalAndAdmin)]
     public async Task<ActionResult<BaseResponse<RobotCredentialView>>> Get(string robotCode, CancellationToken ct) =>
         Ok(new BaseResponse<RobotCredentialView>
         {

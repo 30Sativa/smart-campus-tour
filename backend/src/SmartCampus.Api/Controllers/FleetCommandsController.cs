@@ -4,9 +4,9 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using SmartCampus.Api.Common.Authentication;
+using SmartCampus.Api.Common.RateLimiting;
 using SmartCampus.Api.Common.Responses;
-using SmartCampus.Api.Hubs;
-using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
 using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
 using SmartCampus.Domain.Entities;
@@ -21,34 +21,27 @@ public sealed class FleetCommandsController(ISender sender) : ControllerBase
 {
     [HttpPost("poll")]
     [RequestSizeLimit(4 * 1024)]
-    [EnableRateLimiting("FleetSync")]
+    [EnableRateLimiting(ApiRateLimitPolicies.FleetSync)]
     public async Task<ActionResult<BaseResponse<FleetCommandPollResponse>>> Poll([FromBody] FleetCommandPollRequest request, CancellationToken ct)
     {
-        var result = await sender.Send(new PollRobotCommandCommand(RobotCode(), request.StreamId), ct);
-        return Ok(new BaseResponse<FleetCommandPollResponse>
-        {
-            Success = true, Message = result.Command is null ? "No command." : "Current command.",
-            Data = new(result.Command is { } command ? Wire(command) : null)
-        });
+        var result = await sender.Send(new PollRobotCommandCommand(HttpContext.GetRequiredRobotCode(), request.StreamId), ct);
+        return Ok(BaseResponse.Ok(
+            new FleetCommandPollResponse(result.Command is { } command ? Wire(command) : null),
+            result.Command is null ? "No command." : "Current command."));
     }
 
     [HttpPost("{commandId:guid}/results")]
     [RequestSizeLimit(4 * 1024)]
-    [EnableRateLimiting("FleetSync")]
+    [EnableRateLimiting(ApiRateLimitPolicies.FleetSync)]
     public async Task<ActionResult<BaseResponse<CommandResultAck>>> Results(Guid commandId, [FromBody] FleetCommandResultRequest request, CancellationToken ct)
     {
         if (request.CommandId != commandId)
             throw new ValidationException([new ValidationFailure("CommandId", "commandId must equal the path value.")]);
         // The pipeline commits before this returns, so the robot's acknowledgement always follows the stored result.
-        var ack = await sender.Send(new ReportCommandResultCommand(RobotCode(), commandId, request.LegId, request.StreamId, request.Phase,
+        var ack = await sender.Send(new ReportCommandResultCommand(HttpContext.GetRequiredRobotCode(), commandId, request.LegId, request.StreamId, request.Phase,
             request.Outcome, request.Reason, request.ReportedAt), ct);
-        return Ok(new BaseResponse<CommandResultAck> { Success = true, Message = ack.Duplicate ? "Result already recorded." : "Result recorded.", Data = ack });
+        return Ok(BaseResponse.Ok(ack, ack.Duplicate ? "Result already recorded." : "Result recorded."));
     }
-
-    private string RobotCode() =>
-        HttpContext.Items.TryGetValue(FleetRobotAuthentication.RequestProofItemKey, out var value) && value is FleetRobotAuthenticationProof proof
-            ? proof.Identity.RobotCode
-            : throw new InvalidOperationException("Authenticated Fleet Robot proof was unavailable for this request.");
 
     private static object Wire(RobotCommand command) => command.Kind == RobotCommandKinds.GoTo
         ? new FleetGoToCommand(command.Id, command.Kind, command.LegId, command.MapKey!, command.FrameId!, (double)command.X!.Value,

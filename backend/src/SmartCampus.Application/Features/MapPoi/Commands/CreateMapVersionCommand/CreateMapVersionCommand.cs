@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using System.Security.Cryptography;
 using System.Text.Json;
 using FluentValidation;
@@ -38,7 +39,7 @@ public sealed class CreateMapVersionCommandHandler(
         var areaKey = request.AreaKey.Trim();
         var areaName = request.AreaName.Trim();
         var package = MapPackageValidator.Validate(request.PackageBytes);
-        var requestHash = MapPoiRequestHash.Compute(new
+        var requestHash = RequestPayloadHash.Compute(new
         {
             AreaKey = areaKey,
             AreaName = areaName,

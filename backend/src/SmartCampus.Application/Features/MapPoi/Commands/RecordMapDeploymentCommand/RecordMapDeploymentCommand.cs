@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using System.Security.Cryptography;
 using System.Text.Json;
 using FluentValidation;
@@ -34,7 +35,7 @@ public sealed class RecordMapDeploymentCommandHandler(
     {
         var request = command.Request;
         var checksum = Convert.FromHexString(request.PackageSha256);
-        var requestHash = MapPoiRequestHash.Compute(new
+        var requestHash = RequestPayloadHash.Compute(new
         {
             command.MapVersionId,
             request.RobotCode,

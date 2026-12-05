@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using SmartCampus.Api.Common.Authentication;
+using SmartCampus.Api.Common.RateLimiting;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.Auth;
 using SmartCampus.Application.Features.Auth.Commands.Login;
@@ -19,7 +20,7 @@ public sealed class AuthController(ISender sender, IConfiguration configuration)
 
     [AllowAnonymous]
     [HttpPost("login")]
-    [EnableRateLimiting("AccountLogin")]
+    [EnableRateLimiting(ApiRateLimitPolicies.AccountLogin)]
     public async Task<ActionResult<AuthResponse>> Login(
         LoginRequest request,
         CancellationToken cancellationToken)

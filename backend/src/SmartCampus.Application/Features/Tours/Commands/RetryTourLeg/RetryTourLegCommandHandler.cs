@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
@@ -58,22 +59,5 @@ public sealed class RetryTourLegCommandHandler(ITourManagementRepository reposit
     /// the robot provably never received it: it expired with fresh telemetry (<c>CommandExpired</c>) or stale telemetry
     /// (<c>RobotDisconnected</c>, where <c>telemetryFresh</c> blocks the retry until the robot is heard again).
     /// </summary>
-    internal static bool CanRetry(Tour tour, RobotCommand? previous) =>
-        tour.State == TourRuntime.Running && previous is not null &&
-        (tour.OperationalStatus == TourRuntime.Paused ? IsResumable(previous)
-            : tour.OperationalStatus == TourRuntime.NeedsAssistance && CanRetryAssistance(tour, previous));
-
-    /// <summary>
-    /// A paused leg resumes as a new leg once its GoTo is known to have ended (CANCELLED, FAILED, REJECTED) or was withdrawn
-    /// before the robot took it; never an UNKNOWN or RECONCILED one, since that goal may still run.
-    /// </summary>
-    private static bool IsResumable(RobotCommand previous) =>
-        previous.State is RobotCommandStates.Cancelled or RobotCommandStates.Failed or RobotCommandStates.Rejected ||
-        (previous.State == RobotCommandStates.Expired && previous.DeliveredStreamId is null);
-
-    private static bool CanRetryAssistance(Tour tour, RobotCommand previous) =>
-        ((tour.AssistanceReason == TourRuntime.NavigationFailed && previous.State == RobotCommandStates.Failed) ||
-         (tour.AssistanceReason == TourRuntime.CommandRejected && previous.State == RobotCommandStates.Rejected) ||
-         (tour.AssistanceReason is TourRuntime.CommandExpired or TourRuntime.RobotDisconnected &&
-          previous.State == RobotCommandStates.Expired && previous.DeliveredStreamId is null));
+    internal static bool CanRetry(Tour tour, RobotCommand? previous) => tour.CanRetryLeg(previous);
 }

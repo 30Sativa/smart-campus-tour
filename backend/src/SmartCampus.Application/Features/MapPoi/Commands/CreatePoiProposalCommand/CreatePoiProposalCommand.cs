@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using System.Security.Cryptography;
 using System.Text.Json;
 using FluentValidation;
@@ -35,8 +36,8 @@ public sealed class CreatePoiProposalCommandHandler(
     public async Task<PoiProposalView> Handle(CreatePoiProposalCommand command, CancellationToken cancellationToken)
     {
         var draft = MapPoiValidationRules.Normalize(command.Request.Draft);
-        var draftHash = MapPoiRequestHash.Compute(draft);
-        var requestHash = MapPoiRequestHash.Compute(new { command.Request.RequestId, Draft = draft });
+        var draftHash = RequestPayloadHash.Compute(draft);
+        var requestHash = RequestPayloadHash.Compute(new { command.Request.RequestId, Draft = draft });
         await requestLock.LockRequestAsync(command.ActorUserId, command.Request.RequestId, "poi-create", cancellationToken);
         var prior = await proposalRepository.FindProposalCreateRequestAsync(command.ActorUserId, command.Request.RequestId, cancellationToken);
         if (prior is not null)

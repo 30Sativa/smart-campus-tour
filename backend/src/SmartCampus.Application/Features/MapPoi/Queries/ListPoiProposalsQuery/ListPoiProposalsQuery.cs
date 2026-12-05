@@ -35,8 +35,10 @@ public sealed class ListPoiProposalsQueryHandler(IPoiProposalRepository proposal
             effectiveByFingerprint.TryGetValue((proposal.Id, Convert.ToHexString(revision.NavigationFingerprint)), out var verification);
             var submission = revision.PoiProposalSubmission;
             var view = PoiProposalReadModelLoader.ToRevisionView(revision, submission, verification);
+            // Retired POIs are few, so their retirer's name is read one at a time.
             result.Add(PoiProposalReadModelLoader.ToProposalView(proposal, view, passedProposals.Contains(proposal.Id),
-                usedInRoutes.Contains(proposal.Id), PoiNarrationRules.Summary(narrationsByProposal[proposal.Id])));
+                usedInRoutes.Contains(proposal.Id), PoiNarrationRules.Summary(narrationsByProposal[proposal.Id]),
+                await PoiProposalReadModelLoader.RetiredByNameAsync(proposalRepository, proposal, ct)));
         }
         return result;
     }

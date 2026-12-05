@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using System.Text.Json;
 using FluentValidation;
 using MediatR;
@@ -35,7 +36,7 @@ public sealed class SavePoiNarrationDraftCommandHandler(
         var request = command.Request;
         var text = request.NarrationText.Trim();
         var videoUrl = PoiNarrationRules.CleanVideoUrl(request.FallbackVideoUrl);
-        var requestHash = MapPoiRequestHash.Compute(new
+        var requestHash = RequestPayloadHash.Compute(new
         {
             Operation = "DRAFT", command.ProposalId, request.ExpectedRowVersion, text, videoUrl
         });

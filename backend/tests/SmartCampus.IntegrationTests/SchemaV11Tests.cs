@@ -274,7 +274,7 @@ public sealed class SchemaV11Tests
 
         await using var context = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseSqlServer(db.ConnectionString).Options);
-        var repository = new EfVersionedMapPoiRepository(context);
+        var repository = new EfMapVersionRepository(context);
         var latest = await repository.ListLatestDeploymentChecksForPhysicalRobotsAsync(default);
 
         Assert.Equal(2, latest.Count);
@@ -1855,12 +1855,11 @@ public sealed class SchemaV11Tests
             services.AddApplication();
             services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(settings.ConnectionString));
             services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<ApplicationDbContext>());
-            services.AddScoped<EfVersionedMapPoiRepository>();
-            services.AddScoped<IMapPoiRequestLock>(provider => provider.GetRequiredService<EfVersionedMapPoiRepository>());
-            services.AddScoped<IMapVersionRepository>(provider => provider.GetRequiredService<EfVersionedMapPoiRepository>());
-            services.AddScoped<IPoiProposalRepository>(provider => provider.GetRequiredService<EfVersionedMapPoiRepository>());
-            services.AddScoped<IPoiImportRepository>(provider => provider.GetRequiredService<EfVersionedMapPoiRepository>());
-            services.AddScoped<IPoiVerificationRepository>(provider => provider.GetRequiredService<EfVersionedMapPoiRepository>());
+            services.AddScoped<IMapPoiRequestLock, EfMapPoiRequestLock>();
+            services.AddScoped<IMapVersionRepository, EfMapVersionRepository>();
+            services.AddScoped<IPoiProposalRepository, EfPoiProposalRepository>();
+            services.AddScoped<IPoiImportRepository, EfPoiImportRepository>();
+            services.AddScoped<IPoiVerificationRepository, EfPoiVerificationRepository>();
             services.AddScoped<IPoiManagementTransaction, EfPoiManagementTransaction>();
             services.AddScoped<IRouteRevisionRepository, EfRouteRevisionRepository>();
             services.AddScoped<IRouteManagementTransaction, EfRouteManagementTransaction>();
@@ -1876,7 +1875,7 @@ public sealed class SchemaV11Tests
             services.AddSingleton<IOperatorConsolePresence, UnavailableOperatorConsolePresence>();
             // GET Tour reads the Operator's auto-advance switch (ADR-0059); registered like AddInfrastructure does.
             services.AddSingleton<SmartCampus.Application.Common.Abstractions.Tours.ITourAutoAdvanceStore,
-                SmartCampus.Application.Features.Tours.InMemoryTourAutoAdvanceStore>();
+                SmartCampus.Infrastructure.Integrations.Tours.InMemoryTourAutoAdvanceStore>();
             services.AddSingleton(new FleetCommandSettings());
             services.AddSingleton(new SmartCampus.Application.Common.Abstractions.Invitations.InvitationSettings(false, 24));
             services.AddSingleton(Shifts);

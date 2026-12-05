@@ -1,4 +1,5 @@
 using MediatR;
+using SmartCampus.Application.Common.Abstractions.Monitoring;
 
 namespace SmartCampus.Application.Features.Infrastructure;
 

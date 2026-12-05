@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using SmartCampus.Application.Common.Models;
 using System.Text.Json;
 using FluentValidation;
 using MediatR;
@@ -272,7 +273,7 @@ public sealed class SaveRouteRevisionHandler(IRouteRevisionRepository repo, IMap
     public const string PoiNarrationNotApprovedCode = "POI_NARRATION_NOT_APPROVED";
 
     internal static string Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null! : value.Trim();
-    internal static byte[] Hash<T>(T value) => SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value));
+    internal static byte[] Hash<T>(T value) => RequestPayloadHash.Compute(value);
     internal static void EnsureHash(byte[] prior, byte[] current)
     {
         if (!CryptographicOperations.FixedTimeEquals(prior, current)) throw new ConflictException("RequestId was already used with different route revision content.", "IDEMPOTENCY_CONFLICT");

@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using System.Security.Cryptography;
 using FluentValidation;
 using SmartCampus.Application.Common.Exceptions;
@@ -41,9 +42,7 @@ internal static class PoiProposalRules
 
     /// <summary>The robot's newest check across all maps must be a pass on this exact version and package.</summary>
     public static bool IsDeployedOn(MapDeploymentCheck? latestDeployment, MapVersion map) =>
-        latestDeployment is not null && latestDeployment.MapVersionId == map.Id &&
-        latestDeployment.LocalizationPassed && latestDeployment.DisplayPassed &&
-        CryptographicOperations.FixedTimeEquals(latestDeployment.PackageSha256, map.PackageSha256);
+        map.IsCurrentlyDeployedOn(latestDeployment);
 
     public static PoiProposalRevision CreateRevision(Guid proposalId, int revisionNumber, Guid actorUserId,
         Guid requestId, byte[] requestHash, PoiProposalDraft draft, DateTimeOffset now) => new()
@@ -80,24 +79,22 @@ internal static class PoiProposalRules
     /// (retired routes included; a Tour always points at a route revision). A proposal that never passed cannot be in a
     /// route, so the ADR-0051 case is a subset. The caller holds the proposal row lock, which SaveRouteRevision also takes.
     /// </summary>
-    public static bool CanDiscard(PoiProposal proposal, bool usedInRoute) =>
-        proposal.DiscardedAt is null && proposal.RetiredAt is null && !usedInRoute;
+    public static bool CanDiscard(PoiProposal proposal, bool usedInRoute) => proposal.CanDiscard(usedInRoute);
 
     /// <summary>"Ngưng dùng" is for a POI that once passed and cannot be discarded because a route uses it (ADR-0062).</summary>
-    public static bool CanRetire(PoiProposal proposal, bool hasPass, bool usedInRoute) =>
-        hasPass && proposal.DiscardedAt is null && proposal.RetiredAt is null && !CanDiscard(proposal, usedInRoute);
+    public static bool CanRetire(PoiProposal proposal, bool hasPass, bool usedInRoute) => proposal.CanRetire(hasPass, usedInRoute);
 
-    public static bool CanReactivate(PoiProposal proposal) => proposal.DiscardedAt is null && proposal.RetiredAt is not null;
+    public static bool CanReactivate(PoiProposal proposal) => proposal.CanReactivate;
 
     public static void EnsureNotDiscarded(PoiProposal proposal)
     {
-        if (proposal.DiscardedAt is not null)
+        if (proposal.IsDiscarded)
             throw new ConflictException("POI này đã bị xoá khỏi danh sách nên không thể chỉnh sửa, gửi hay kiểm chứng.", DiscardedCode);
     }
 
     public static void EnsureNotRetired(PoiProposal proposal)
     {
-        if (proposal.RetiredAt is not null)
+        if (proposal.IsRetired)
             throw new ConflictException("POI này đã ngưng dùng nên không thể chỉnh sửa, gửi kiểm, ghi kết quả kiểm hay đổi thuyết minh. Dùng lại POI trước.", RetiredCode);
     }
 
@@ -112,7 +109,7 @@ internal static class PoiProposalRules
     {
         EnsureWritable(proposal);
         if (proposal.CurrentRevision != expectedRevision ||
-            !proposal.RowVersion.AsSpan().SequenceEqual(PoiProposalRowVersion.Decode(expectedRowVersion)))
+            !proposal.RowVersion.AsSpan().SequenceEqual(RowVersionToken.Decode(expectedRowVersion)))
             throw new ConflictException("The proposal changed since it was loaded. Reload it before retrying.", "STALE_VERSION");
     }
 }

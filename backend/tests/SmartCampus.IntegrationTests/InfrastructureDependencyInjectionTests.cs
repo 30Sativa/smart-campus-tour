@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
+using SmartCampus.Application.Common.Abstractions.Monitoring;
 using SmartCampus.Application.Common.Abstractions.Persistence;
+using SmartCampus.Application.Common.Abstractions.RobotDiagnostics;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Infrastructure;
 using SmartCampus.Infrastructure.Persistence;
@@ -84,8 +86,11 @@ public sealed class InfrastructureDependencyInjectionTests
 
         // Verification of monitoring and diagnostics DI registrations
         using var scope = provider.CreateScope();
-        Assert.NotNull(scope.ServiceProvider.GetRequiredService<SmartCampus.Application.Features.Infrastructure.IInfrastructureMetricsCollector>());
-        Assert.NotNull(provider.GetRequiredService<SmartCampus.Application.Features.RobotDiagnostics.IRobotDiagnosticsStore>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IInfrastructureMetricsCollector>());
+        Assert.NotNull(provider.GetRequiredService<IRobotDiagnosticsStore>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IDatabaseHealthChecker>());
+        Assert.NotNull(provider.GetRequiredService<IDatabaseErrorClassifier>());
+        Assert.NotNull(provider.GetRequiredService<FleetSyncSettings>());
     }
 
     [Theory]

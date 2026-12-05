@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using System.Text.Json;
 using FluentValidation;
 using MediatR;
@@ -40,7 +41,7 @@ public sealed class RecordPoiVerificationCommandHandler(
         var resultCode = request.ResultCode.Trim().ToUpperInvariant();
         var normalizedEvidence = request.EvidenceNote.Trim();
         var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
-        var requestHash = MapPoiRequestHash.Compute(new
+        var requestHash = RequestPayloadHash.Compute(new
         {
             command.ProposalId, command.RevisionNumber, request.RobotCode,
             ResultCode = resultCode, request.Reached, request.Stopped, request.LocalizationPassed,
