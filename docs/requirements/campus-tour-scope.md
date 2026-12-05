@@ -52,7 +52,7 @@ Technical Staff creates maps outside the web, uploads immutable versions with
 source/checksum/metadata, manually deploys the exact version to the robot and
 records localization/display evidence. Upload is not robot deployment.
 Technical Staff registers the physical robot identity by name before selecting
-it for a map check; the server allocates its `RobotCode` (`amr_NN`, ADR-0083),
+it for a map check; the server allocates its `RobotCode` (`amr_NN`, ADR-0085),
 which is then copied to the MiniPC and never changes. The name can be changed later. Registration creates an unassigned
 identity only; credential issue/rotation/revocation is managed separately in
 the Technical Staff web console under [ADR-0030](../decisions/0030-robot-credential-lifecycle.md),

@@ -304,7 +304,7 @@ function RobotDetailModal({ robot, strip, refreshing, onRefresh, onAssignMap, on
 }
 
 /**
- * ADR-0083: the name is display only and changes in any state, out of use or in a Tour included; the code under the
+ * ADR-0085: the name is display only and changes in any state, out of use or in a Tour included; the code under the
  * title never changes. The form stays inside the setup dialog, and a stale version keeps what was typed for the retry.
  */
 function RobotNameSection({ robot, refreshing, onRefresh }: { robot: PhysicalRobotOption; refreshing: boolean; onRefresh: () => void }) {
@@ -684,7 +684,7 @@ function RobotMapAssignmentModal({ robot, strip, otherRobots, initialMapVersionI
 }
 
 /**
- * ADR-0083: Technical Staff give the name only; the server allocates the code. After saving, the dialog shows that code
+ * ADR-0085: Technical Staff give the name only; the server allocates the code. After saving, the dialog shows that code
  * to copy and label on the robot, and opens the new robot's setup from there.
  */
 function RegisterRobotModal({ open, onClose, onOpenSetup }: { open: boolean; onClose: () => void; onOpenSetup: (robotId: string) => void }) {

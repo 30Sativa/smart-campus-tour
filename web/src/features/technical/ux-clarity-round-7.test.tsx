@@ -401,7 +401,7 @@ describe('round 7: the Technical area for someone new', () => {
     })
   })
 
-  it('1.8 tells what to name a robot when registering, and that the name can change later (ADR-0083)', async () => {
+  it('1.8 tells what to name a robot when registering, and that the name can change later (ADR-0085)', async () => {
     renderAt('/technical/robots')
     fireEvent.click(await screen.findByRole('button', { name: 'Đăng ký robot' }))
     expect(screen.getByLabelText('Tên robot')).toHaveAccessibleDescription(robotNameHint)

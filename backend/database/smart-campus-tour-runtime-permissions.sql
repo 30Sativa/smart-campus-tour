@@ -43,7 +43,7 @@ GRANT UPDATE (CredentialHash, CredentialIssuedAt, CredentialIssuedByUserId, Cred
     FirstAcceptedFrameId, AssignedMapVersionId, MapAssignedAt, MapAssignedByUserId, AssignedAreaKey,
     DeactivatedAt, DeactivatedByUserId, DeactivationReason,
     CurrentTourId, LastAssignedAt, NeedsInspection, IsDispatchEnabled) ON OBJECT::dbo.Robots TO campus_tour_app;
--- ADR-0083: Technical Staff rename a robot at any time. RobotCode is the Fleet Sync identity and stays write-once.
+-- ADR-0085: Technical Staff rename a robot at any time. RobotCode is the Fleet Sync identity and stays write-once.
 GRANT UPDATE (DisplayName) ON OBJECT::dbo.Robots TO campus_tour_app;
 GRANT SELECT, INSERT ON OBJECT::dbo.RobotCommands TO campus_tour_app;
 GRANT UPDATE (State, IsOpen, Outcome, DeliveredAt, DeliveredStreamId, AcceptedAt, CompletedAt, ReasonCode,
