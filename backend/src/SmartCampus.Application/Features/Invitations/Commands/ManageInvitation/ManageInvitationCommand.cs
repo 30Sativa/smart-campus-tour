@@ -30,6 +30,9 @@ public sealed class ManageInvitationCommandHandler(IRegistrationRepository regis
         if (!settings.Enabled) throw new ConflictException("Hỗ trợ lời mời chưa được bật.", "INVITATIONS_DISABLED");
         var (tour, registration) = await registrations.LockRegistrationAsync(command.RegistrationId, command.Owner, ct)
             ?? throw new NotFoundException("Không tìm thấy đăng ký.");
+        // ADR-0083: a Representative (Owner set) may issue and resend; revoking and reissuing a code is Staff only.
+        if (command.Owner is not null && command.Operation is "reissue" or "revoke")
+            throw new ForbiddenException("Chỉ Staff được thu hồi hoặc cấp mã mới. Liên hệ Staff nếu mã bị lộ.");
         var entity = (command.InvitationId ?? registration.Id).ToString("D");
         var action = "INVITATION_" + command.Operation.ToUpperInvariant();
         var previous = await repository.FindRequestAsync(command.Request.RequestId, ct);

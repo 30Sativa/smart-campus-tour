@@ -57,7 +57,8 @@ review or the owner's Representative detail.
 GET /api/registrations/{registrationId}/invitations returns enabled/canIssue/items.
 POST that path + /issue accepts requestId, expectedRowVersion (registration),
 expectedTourRowVersion. POST + /{invitationId}/resend, /reissue or /revoke
-accepts requestId and expectedRowVersion (invitation). All use BaseResponse;
+accepts requestId and expectedRowVersion (invitation). /reissue and /revoke are
+Staff only (ADR-0083): the Representative path returns 403. All use BaseResponse;
 writes have null data. Never return access codes or encrypted values in support
 responses. Retain the same request UUID after an uncertain HTTP response.
 
@@ -138,7 +139,7 @@ private browser profiles, including profiles that block third-party cookies:
 2. Reload and open another tab: the same cookie retains one SQL session. A
    separate browser with the same code gets 409 without displacing the first.
 3. Leave: cookie is deleted, old /session returns 401, and a fresh join succeeds.
-   Revoke/reissue from the owner/Admin: old code and cookies stop working after
+   Revoke/reissue from Staff: old code and cookies stop working after
    the next heartbeat; resend keeps them working.
 4. Expire the test invitation or idle session; verify generic 401 and no access
    extension. Disconnect/reconnect and verify the stale warning clears only on
