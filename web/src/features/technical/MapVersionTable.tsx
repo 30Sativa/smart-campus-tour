@@ -11,7 +11,6 @@ import type { MapAreaOption, MapRunningRobot, MapVersionItem } from './api/techn
 import { mapCheckLabel } from './poi-labels'
 import { useMapLabel } from './technical-hooks'
 import { mapText } from './technical-format'
-import { DeployToRobotDialog } from './DeployToRobotDialog'
 import { MapPackageDownloadButton } from './MapPackageDownloadButton'
 import { ReadinessBadge } from './ReadinessBadge'
 import { readinessView, robotSetupPath } from './robot-readiness'
@@ -95,7 +94,6 @@ function MapPreview({ mapVersionId, label }: { mapVersionId: string; label: stri
  * can be compared with the one uploaded; the version list switches which version the dialog shows.
  */
 function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onClose, onUpload, onRetire }: { mapVersionLabel: (map: MapVersionItem['map']) => string; area: AreaRow; itemId: string; onSelect: (id: string) => void; onClose: () => void } & Actions) {
-  const [deploying, setDeploying] = useState(false)
   const item = area.versions.find(version => version.map.id === itemId) ?? area.latest
   const { map, preparationEvidence: evidence, runningRobot } = item
   const status = versionStatus(item)
@@ -103,12 +101,11 @@ function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onClose, on
   // History only: the checks that once passed on this version, whichever robot holds it now.
   const passedChecks = [evidence, item.latestDeployment?.passed ? item.latestDeployment : null]
     .filter((check, index, all): check is NonNullable<typeof check> => Boolean(check) && all.findIndex(other => other?.id === check?.id) === index)
-  return (<>
+  return (
     <Modal open size="lg" title={mapVersionLabel(map)} description={isLatest ? `${map.areaKey} · phiên bản mới nhất` : `${map.areaKey} · phiên bản cũ, mới nhất là phiên bản ${area.latest.map.versionNumber}`} onClose={onClose}
       footer={<div className="flex flex-wrap justify-end gap-2">
         <button type="button" className={`${buttonClass('danger')} sm:mr-auto`} onClick={() => { onClose(); onRetire(item) }}>Ngừng sử dụng phiên bản này</button>
         <button type="button" className={buttonClass('secondary')} onClick={() => { onClose(); onUpload({ areaKey: map.areaKey, displayName: map.areaName }) }}>Tải phiên bản mới</button>
-        <button type="button" className={buttonClass('primary')} onClick={() => setDeploying(true)}>{mapText.assignToRobot}</button>
       </div>}>
       <MapPreview mapVersionId={map.id} label={mapVersionLabel(map)} />
       <dl className="mt-3 divide-y divide-[#f1f5f9]">
@@ -116,12 +113,21 @@ function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onClose, on
         <DetailFact label="Kiểm tra triển khai gần nhất">{evidence ? formatDateTime(evidence.checkedAt) : 'Chưa có'}</DetailFact>
         <DetailFact label="Robot đang chạy">
           {runningRobot
-            ? <span className="flex flex-wrap items-center gap-2"><Link to={robotSetupPath(runningRobot.id)} className="font-semibold text-[#285c7d] underline">{runningRobot.displayName ? `${runningRobot.displayName} · ` : ''}{runningRobot.robotCode}</Link><ReadinessBadge readiness={runningRobot.readiness} /></span>
-            : area.running ? `Chưa có. ${robotLabel(area.running.robot)} đang chạy phiên bản ${area.running.versionNumber}.` : 'Chưa có robot'}
-          {runningRobot && runningRobot.readiness.state !== 'READY' && runningRobot.readiness.reason && <span className="mt-1 block text-xs text-amber-800">{runningRobot.readiness.reason}</span>}
-          <span className="mt-1 block text-xs text-[#64748b]">{runningRobot
-            ? 'Robot đang gán phiên bản này. Đổi bản đồ và kiểm tra triển khai trong hộp Thiết lập của robot.'
-            : `Chưa robot nào gán phiên bản này. Bấm ${mapText.assignToRobot} để gán.`}</span>
+            ? <>
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-[#0f172a]">{mapText.usedByRobot(runningRobot.displayName, runningRobot.robotCode)}</span>
+                <ReadinessBadge readiness={runningRobot.readiness} />
+                <Link to={robotSetupPath(runningRobot.id)} className="font-semibold text-[#285c7d] underline-offset-2 hover:underline">{mapText.openRobotSetup}</Link>
+              </span>
+              {runningRobot.readiness.state !== 'READY' && runningRobot.readiness.reason && <span className="mt-1 block text-xs text-amber-800">{runningRobot.readiness.reason}</span>}
+            </>
+            : <>
+              {area.running && <span className="block text-xs text-[#475569]">{robotLabel(area.running.robot)} đang chạy phiên bản {area.running.versionNumber}.</span>}
+              <span className="block text-xs text-[#64748b]">
+                {mapText.noRobotUsingMap}{' '}
+                <Link to="/technical/robots" className="font-semibold text-[#285c7d] underline-offset-2 hover:underline">{mapText.openRobotsPage}</Link>
+              </span>
+            </>}
         </DetailFact>
         <DetailFact label="Đã từng kiểm tra đạt">{passedChecks.length
           ? <span className="flex flex-col">{passedChecks.map(check => <span key={check.id}>{check.robotCode} · {formatDateTime(check.checkedAt)}</span>)}</span>
@@ -152,8 +158,7 @@ function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onClose, on
         </ul>
       </section>}
     </Modal>
-    {deploying && <DeployToRobotDialog mapVersionId={map.id} mapLabel={mapVersionLabel(map)} preselectRobotId={area.running?.robot.id} onClose={() => setDeploying(false)} />}
-  </>)
+  )
 }
 
 /** One line per area, led by its newest version: only what decides the next step. The rest opens from the eye. */

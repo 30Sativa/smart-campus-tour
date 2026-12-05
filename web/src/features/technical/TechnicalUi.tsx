@@ -114,7 +114,7 @@ export function CheckListHead({ checks, onChange }: { checks: { checked: boolean
  * `pending`: not known yet (still loading), so neither done nor the next step; `hint` says what is being checked.
  * `summary` is the one line a closed step shows; `content` and `action` are what an open step shows.
  */
-export type SetupStep = { label: string; done: boolean; hint: string; action?: ReactNode; pending?: boolean; summary?: ReactNode; content?: ReactNode }
+export type SetupStep = { label: string; done: boolean; hint: string; action?: ReactNode; pending?: boolean; summary?: ReactNode; content?: ReactNode; canOpenEarly?: boolean }
 
 /**
  * A numbered list of steps that can span days and happen partly off the web, so it is a checklist rather than a
@@ -142,8 +142,8 @@ export function SetupSteps({ title, steps, current, currentTitled = false }: { t
       <ol className="mt-2.5 space-y-2">
         {steps.map((step, index) => {
           const isCurrent = index === current
-          // Not done and after the step to do (or nothing is next yet): it waits for the step before it.
-          const later = !step.done && !step.pending && !isCurrent && (current === null || index > current)
+          // Not done and after the step to do (or nothing is next yet): it waits for the step before it, unless marked openable early.
+          const later = !step.done && !step.pending && !isCurrent && !step.canOpenEarly && (current === null || index > current)
           const canOpen = !isCurrent && !later && !step.pending && Boolean(step.content || step.action)
           const open = isCurrent || (canOpen && opened.has(index))
           const bodyId = `${uid}-step-${index}`

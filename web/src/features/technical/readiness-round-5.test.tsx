@@ -51,7 +51,7 @@ function renderAt(path: string) {
 }
 
 const setupDialog = async () => within(await screen.findByRole('dialog', { name: 'Robot tham quan' }))
-const DEPLOY_STEP = 'Kiểm tra triển khai trên bản đồ được gán'
+const DEPLOY_STEP = 'Kiểm tra triển khai'
 /** One step of the setup list, opened ("Xem / đổi" on a done step), once the key status has loaded. */
 const setupStep = async (name: string) => {
   const step = (await setupDialog()).getByRole('region', { name })
@@ -104,7 +104,7 @@ describe('round 5: a check before the assignment, and a robot running a Tour', (
   it('names the first connection map as such', async () => {
     robots = [readyAmr01]
     renderAt('/technical/robots?robot=robot-1')
-    const connection = await setupStep('Cài MiniPC và kết nối')
+    const connection = await setupStep('Bản đồ')
     fireEvent.click(connection.getByText('Chi tiết kết nối'))
 
     expect(connection.getByText('Map / frame lần kết nối đầu')).toBeInTheDocument()
@@ -117,7 +117,7 @@ describe('round 5: a check before the assignment, and a robot running a Tour', (
     renderAt('/technical/robots?robot=robot-1')
     const dialog = await setupDialog()
 
-    const mapStep = await setupStep('Gán bản đồ')
+    const mapStep = await setupStep('Bản đồ')
     expect(mapStep.getByRole('button', { name: 'Đổi bản đồ' })).toBeDisabled()
     expect(mapStep.getByText(runningLine)).toBeInTheDocument()
     const lifecycle = within(dialog.getByRole('region', { name: 'Trạng thái sử dụng' }))
@@ -139,7 +139,7 @@ describe('round 5: a check before the assignment, and a robot running a Tour', (
   it('locks a new key but keeps revoking, and warns that revoking cuts the Tour off', async () => {
     robots = [running]
     renderAt('/technical/robots?robot=robot-1')
-    fireEvent.click((await setupStep('Cài MiniPC và kết nối')).getByRole('button', { name: 'Mất khóa hoặc thay MiniPC?' }))
+    fireEvent.click((await setupStep('Danh tính MiniPC')).getByRole('button', { name: 'Mất khóa hoặc thay MiniPC?' }))
     const panel = within(await screen.findByRole('dialog', { name: 'Khóa kết nối MiniPC · amr_01' }))
 
     expect(await panel.findByRole('button', { name: 'Cấp lại khóa' })).toBeDisabled()
@@ -173,11 +173,11 @@ describe('round 5: a check before the assignment, and a robot running a Tour', (
     const dialog = await setupDialog()
     const expectLock = (button: HTMLElement) => locked ? expect(button).toBeDisabled() : expect(button).toBeEnabled()
 
-    expectLock((await setupStep('Gán bản đồ')).getByRole('button', { name: 'Đổi bản đồ' }))
+    expectLock((await setupStep('Bản đồ')).getByRole('button', { name: 'Đổi bản đồ' }))
     expectLock(within(dialog.getByRole('region', { name: 'Trạng thái sử dụng' })).getByRole('button', { name: 'Ngừng sử dụng' }))
     expect(within(dialog.getByRole('region', { name: 'Điều phối Tour' })).getByRole('button', { name: 'Tắt điều phối' })).toBeEnabled()
     expect(dialog.queryAllByText(runningLine)).toHaveLength(locked ? 2 : 0)
-    fireEvent.click((await setupStep('Cài MiniPC và kết nối')).getByRole('button', { name: 'Mất khóa hoặc thay MiniPC?' }))
+    fireEvent.click((await setupStep('Danh tính MiniPC')).getByRole('button', { name: 'Mất khóa hoặc thay MiniPC?' }))
     const panel = within(await screen.findByRole('dialog', { name: 'Khóa kết nối MiniPC · amr_01' }))
     expectLock(await panel.findByRole('button', { name: 'Cấp lại khóa' }))
     expect(panel.getByRole('button', { name: 'Thu hồi' })).toBeEnabled()
