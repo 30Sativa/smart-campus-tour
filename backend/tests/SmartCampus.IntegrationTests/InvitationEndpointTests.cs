@@ -523,6 +523,20 @@ public sealed class InvitationEndpointTests
             Assert.DoesNotContain(code, a.DataJson ?? ""); Assert.DoesNotContain(newCode, a.DataJson ?? "");
             Assert.DoesNotContain("@", a.DataJson ?? "");
         });
+
+        // The Representative's bell: the approval once (not again as a separate reissue), the rejection with its code,
+        // then a revoke Staff did on their own; Staff cannot read it.
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/revoke",
+            Write((await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items")[0], Guid.NewGuid()), token: staff)).Status);
+        var bell = (await f.SendAsync(HttpMethod.Get, "/notifications")).Data.EnumerateArray().ToArray();
+        Assert.Equal(new[] { "INVITATION_REVOKE", InvitationReissueRequests.Decided, InvitationReissueRequests.Decided },
+            bell.Select(n => n.GetProperty("action").GetString()));
+        Assert.Equal(new[] { "OK", "ACCEPTED", "REJECTED" }, bell.Select(n => n.GetProperty("resultCode").GetString()));
+        Assert.Equal("CODE_STILL_VALID", bell[2].GetProperty("reason").GetString());
+        Assert.Equal(JsonValueKind.Null, bell[1].GetProperty("reason").ValueKind);
+        Assert.All(bell, n => Assert.Equal(id, n.GetProperty("registrationId").GetGuid()));
+        Assert.Equal(item.GetProperty("displayName").GetString(), bell[0].GetProperty("rowName").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await f.SendAsync(HttpMethod.Get, "/notifications", token: staff)).Status);
     }
 
     [SchemaV11Fact]

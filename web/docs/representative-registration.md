@@ -17,6 +17,15 @@ their registration deadline. Every value comes from the existing owned
 registration and Tour queries; a pending review is counted, never as a task.
 Phones stack the columns. The registration list and detail share a
 workspace; selection, filters, pagination and detail tab survive in the URL.
+
+The bell (`features/representative/RepBell.tsx`) merges registration news with
+Staff decisions from `GET /api/representative/notifications` (polled every 20 s,
+`rep-staff-notices.ts`): new-code request approved or rejected (with the listed
+reason), code reissued or revoked by Staff, email change accepted or rejected. Each
+links to the registration. "Đánh dấu đã đọc" and "Xóa đã đọc" are kept per account
+on this browser (`rep-notices-read:<userId>` and `:cleared`); an action the screen
+does not know is left out.
+
 Phone layouts offer a registration chooser and labelled table values. Account
 contact values come from owned records. Contact, account and password forms
 have separate profile tabs; self-service account APIs retain their existing behavior.
