@@ -366,6 +366,36 @@ The miniPC uses `robot/.env.minipc.example` for ROS domain, DDS and device names
 but runs native launch files. Follow [`docs/native-runtime.md`](docs/native-runtime.md);
 there is no image pull or Compose hardware profile.
 
+## Fleet Sync setup on the miniPC
+
+The Technical web's robot setup (step "Cài MiniPC") shows both commands with the real values filled in. The two
+halves are independent and each reports what the other still needs.
+
+### Danh tính (một lần)
+
+Once per MiniPC, and again only for a lost or leaked key or a new MiniPC. The key is shown once on the web:
+
+```bash
+python3 ~/smart-campus-tour/robot/scripts/setup_fleet_sync.py
+```
+
+It asks `Fleet Sync URL`, `RobotCode` and `Robot credential` (hidden), writes the key file (0600) and updates only the
+three identity lines of `~/.config/campustour/fleet-sync.env`; the map lines stay. `OVERWRITE` is asked only for another
+RobotCode or when a key file would be replaced. Without a map yet it says to run `robot map use` next; with one, it
+waits for the `sct-fleet` service to reconnect and prints ✓ or the reason.
+
+### Bản đồ (lần đầu và mỗi khi đổi)
+
+Download the assigned map's ZIP on the web, copy it to `~/.config/campustour/maps/`, then:
+
+```bash
+robot map use ~/.config/campustour/maps/<map>.zip --map-key <MapKey> --frame-id <FrameId> --sha256 <sha>
+```
+
+It checks the ZIP against the web's SHA256 (a mismatch changes nothing), unpacks it into `robot_maps/<map>/`, sets
+`MAP=` in `~/.config/sct-robot/runtime.env` and writes the four map lines of `fleet-sync.env`. `sct-fleet` reloads the
+new settings by itself; a running `robot nav` keeps the old map until it is stopped and started again.
+
 ## STM32 Firmware Build Check
 
 The STM32 workflow lives at `.github/workflows/stm32-build.yml`.

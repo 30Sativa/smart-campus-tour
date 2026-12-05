@@ -188,6 +188,7 @@ Dành cho demo đồ án: bấm "Bắt đầu Tour" trên web, backend tạo l�
 | `robot nav --fleet` | NAV2 kèm cổng `motion_permit` (ADR-0049): mất liên lạc với backend thì robot tự dừng. Cần runtime có cổng này (overlay build từ `main`); `smoothws` không có nên bị từ chối |
 | `robot fleet --commands` | `fleet_bridge` nhận Tour từ web (`commands_enabled`, `report_period_sec` 0.5). Cần một phiên `robot nav` đang chạy. Nếu phiên đó không có `--fleet`, launcher nhắc rằng khi mất mạng giữa chặng thì robot vẫn đi tiếp tới đích |
 | `robot reset-latch` | Mở cổng `motion_permit` sau khi người đứng tại robot thấy an toàn (chỉ có tác dụng với `nav --fleet`) |
+| `robot map use <zip> --map-key … --frame-id … --sha256 …` | Phần bản đồ của MiniPC, lần đầu và mỗi khi đổi bản đồ (web điền sẵn dòng lệnh): so SHA256 với web (lệch thì không đổi gì), giải nén vào `robot_maps/<tên gói>/`, đặt `MAP=`, ghi 4 dòng bản đồ vào `fleet-sync.env`. Không chạy ROS; `robot nav` đang chạy thì phải chạy lại |
 
 Vì đây là demo, các kiểm tra chỉ mang tính thủ tục đã thành cảnh báo:
 - `lidar_yaw` chưa kiểm chứng: `map` và `nav` vẫn chạy, kèm cảnh báo;

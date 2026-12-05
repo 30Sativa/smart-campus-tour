@@ -1,7 +1,10 @@
 """robot launcher, offline. A fake robot root (.env on domain 77), fake installs and a fake
 /proc; real ROS processes are never started and nothing joins domain 30.
 --dry-run and status only build the environment (bash + source-minipc) and read files."""
+import datetime as dt
+import hashlib
 import json
+import zipfile
 import shutil
 from pathlib import Path
 import os
@@ -1086,3 +1089,155 @@ def test_fleet_service_stops_a_leftover_bridge_of_its_own(world):
         stop_service(svc)
         if leftover.poll() is None:
             leftover.kill()
+
+
+# ---- robot map use: the map half of the MiniPC setup ---------------------------------------
+MAP_FILES = (('tang-1-v1.yaml', 'image: tang-1-v1.pgm\nresolution: 0.05\n'), ('tang-1-v1.pgm', 'P5 1 1 255\n\0'))
+
+
+def map_world(w, identity=True):
+    cfg = w['tmp'] / 'campustour'
+    cfg.mkdir(exist_ok=True)
+    env = cfg / 'fleet-sync.env'
+    text = ''
+    if identity:
+        cred = cfg / 'amr_05.credential'
+        cred.write_text('SECRET-CREDENTIAL\n')
+        text = (f"export FLEET_SYNC_URL='https://api.example.test/api/fleet/v1/sync'\nexport FLEET_ROBOT_CODE='amr_05'\n"
+                f"export FLEET_ROBOT_CREDENTIAL_FILE='{cred}'\n")
+    env.write_text("# set up on 05/12\n" + text + "export FLEET_ROBOT_MAP_KEY='betea-v1'\nexport FLEET_ROBOT_FRAME_ID='map'\n")
+    profile(w, FLEET_ENV_FILE=env, MAP='map2.yaml')
+    return env
+
+
+def map_zip(w, files=MAP_FILES, name='tang-1-v1.zip'):
+    path = w['tmp'] / 'Downloads' / name
+    path.parent.mkdir(exist_ok=True)
+    with zipfile.ZipFile(path, 'w') as zf:
+        for member, text in files:
+            zf.writestr(member, text)
+    return path, hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def fake_systemctl(w, active):
+    fake = w['tmp'] / 'bin'
+    fake.mkdir(exist_ok=True)
+    (fake / 'systemctl').write_text(f'#!/bin/sh\necho {"active" if active else "inactive"}\n')
+    (fake / 'systemctl').chmod(0o755)
+    return {'PATH': f'{fake}:{os.environ["PATH"]}'}
+
+
+def map_use(w, package, sha, *extra, active=False, extra_env=None):
+    return robot(w, 'map', 'use', str(package), '--map-key', 'tang-1-v1', '--frame-id', 'map', '--sha256', sha, *extra,
+                 extra_env={**fake_systemctl(w, active), **(extra_env or {})})
+
+
+def map_snapshot(w, env):
+    return (env.read_text(), w['profile'].read_text(), sorted(p.name for p in (w['root'] / 'robot_maps').iterdir()),
+            (env.parent / 'maps').exists())
+
+
+def test_map_use_unpacks_points_map_and_writes_the_four_lines(world):
+    fleet_runtime(world)
+    env = map_world(world)
+    package, sha = map_zip(world)
+    r = map_use(world, package, sha.upper())
+    assert r.returncode == 0, r.stderr
+    print(r.stdout)
+    assert (world['root'] / 'robot_maps' / 'tang-1-v1' / 'tang-1-v1.yaml').is_file()
+    assert (world['root'] / 'robot_maps' / 'tang-1-v1' / 'tang-1-v1.pgm').is_file()
+    prof = world['profile'].read_text()
+    assert 'MAP=tang-1-v1/tang-1-v1.yaml\n' in prof and 'MAP=map2.yaml' not in prof and 'ROBOT_ID=robot_01\n' in prof
+    kept = env.parent / 'maps' / 'tang-1-v1.zip'
+    assert kept.read_bytes() == package.read_bytes()
+    text = env.read_text()
+    assert text.startswith('# set up on 05/12\n')
+    assert "export FLEET_ROBOT_CODE='amr_05'" in text and 'FLEET_SYNC_URL=' in text
+    assert text.count('FLEET_ROBOT_MAP_KEY=') == 1 and "export FLEET_ROBOT_MAP_KEY='tang-1-v1'" in text
+    assert "export FLEET_ROBOT_FRAME_ID='map'" in text
+    assert f"export FLEET_MAP_PACKAGE_PATH='{kept}'" in text
+    assert f"export FLEET_MAP_PACKAGE_SHA256='{sha}'" in text            # lowercase
+    assert os.stat(env).st_mode & 0o777 == 0o600
+    assert f'✓ SHA256 khớp: {sha}' in r.stdout
+    assert 'Dịch vụ sct-fleet chưa chạy: chạy robot fleet start' in r.stdout
+    assert 'SECRET-CREDENTIAL' not in r.stdout + r.stderr
+    # The launcher reads it back as before.
+    assert dry(world, 'fleet')['argv'].count('map_key:=tang-1-v1') == 1
+
+
+def test_map_use_changes_nothing_when_the_sha256_differs(world):
+    env = map_world(world)
+    package, sha = map_zip(world)
+    before = map_snapshot(world, env)
+    r = map_use(world, package, 'b' * 64)
+    assert r.returncode == 2
+    assert f'SHA256 của tệp là {sha} nhưng web ghi {"b" * 64}: có thể tải nhầm bản đồ.' in r.stderr
+    assert map_snapshot(world, env) == before
+
+
+def test_map_use_asks_which_yaml_when_the_package_has_several(world):
+    env = map_world(world)
+    package, sha = map_zip(world, files=MAP_FILES + (('other.yaml', 'image: tang-1-v1.pgm\n'),))
+    before = map_snapshot(world, env)
+    r = map_use(world, package, sha)
+    assert r.returncode == 2 and 'has 2 map .yaml files (other.yaml, tang-1-v1.yaml)' in r.stderr and '--yaml' in r.stderr
+    assert map_snapshot(world, env) == before
+    r = map_use(world, package, sha, '--yaml', 'other.yaml')
+    assert r.returncode == 0, r.stderr
+    assert 'MAP=tang-1-v1/other.yaml\n' in world['profile'].read_text()
+
+
+def test_map_use_without_an_identity_still_sets_the_map(world):
+    env = map_world(world, identity=False)
+    package, sha = map_zip(world)
+    r = map_use(world, package, sha)
+    assert r.returncode == 0, r.stderr
+    assert "export FLEET_ROBOT_MAP_KEY='tang-1-v1'" in env.read_text()
+    assert 'Chưa có danh tính robot: chạy setup_fleet_sync.py với khóa từ web.' in r.stdout
+
+
+def test_map_use_leaves_nothing_half_done_when_a_step_fails(world):
+    env = map_world(world)
+    package, sha = map_zip(world)
+    # A ZIP whose checksum is what the web says but whose content is damaged: unpacking fails.
+    data = bytearray(package.read_bytes())
+    data[40] ^= 0xFF
+    package.write_bytes(bytes(data))
+    sha = hashlib.sha256(bytes(data)).hexdigest()
+    before = map_snapshot(world, env)
+    r = map_use(world, package, sha)
+    assert r.returncode == 2 and 'could not unpack' in r.stderr, r.stderr
+    assert map_snapshot(world, env) == before
+    assert not [p for p in (world['root'] / 'robot_maps').iterdir() if p.name.startswith('.')]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason='root writes into a read-only folder')
+def test_map_use_undoes_the_earlier_steps_when_a_later_one_fails(world):
+    env = map_world(world)
+    package, sha = map_zip(world)
+    folder = world['tmp'] / 'profile'
+    folder.mkdir()
+    prof = folder / 'runtime.env'
+    prof.write_text(world['profile'].read_text())
+    before = (env.read_text(), prof.read_text(), sorted(p.name for p in (world['root'] / 'robot_maps').iterdir()))
+    folder.chmod(0o500)                       # MAP= cannot be written: step 5 of 6 fails
+    try:
+        r = map_use(world, package, sha, extra_env={'SCT_ROBOT_PROFILE': str(prof)})
+    finally:
+        folder.chmod(0o700)
+    assert r.returncode == 2 and 'could not apply the map, nothing was changed' in r.stderr, r.stderr
+    assert (env.read_text(), prof.read_text(), sorted(p.name for p in (world['root'] / 'robot_maps').iterdir())) == before
+    assert not (env.parent / 'maps' / 'tang-1-v1.zip').exists()
+
+
+def test_map_use_waits_for_the_service_to_report(world):
+    map_world(world)
+    package, sha = map_zip(world)
+    world['state'].mkdir(exist_ok=True)
+    at = (dt.datetime.now() + dt.timedelta(seconds=5)).isoformat(timespec='seconds')
+    (world['state'] / 'fleet-service.json').write_text(json.dumps(dict(why='telemetry', sync=dict(
+        state='connected', line='Fleet Sync acknowledged (accepted).', at=at))))
+    r = map_use(world, package, sha, active=True, extra_env={'SCT_FLEET_WAIT': '3'})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert 'Đã lưu. Dịch vụ sct-fleet sẽ tự nạp cấu hình mới' in r.stdout
+    assert '✓ Server đã nhận dữ liệu của amr_05. Quay lại web bấm Cập nhật trạng thái.' in r.stdout
