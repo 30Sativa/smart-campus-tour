@@ -125,7 +125,9 @@ Done since the first M2 console, listed so these rows are not re-opened:
   state is per account in this browser (`staff-notices-read:<userId>`), like the
   Representative bell; the count is open work plus notices not yet seen. Opening the
   bell counts as seeing them: the count drops to the open work, and what was new stays
-  highlighted until the panel closes.
+  highlighted until the panel closes. Once read, "Xóa đã đọc (n)" takes those notices
+  off the panel for good on this browser (`staff-notices-read:<userId>:cleared`);
+  later ones still arrive.
 - The bell's "Đăng ký đoàn" part (`features/staff/notifications/registration-attention.ts`)
   is open registration work, one row per kind, never one per registration. In order:
   SUBMITTED registrations whose review closes within 24 h (closing at Tour start minus

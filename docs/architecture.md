@@ -1857,6 +1857,19 @@ schema v1.1 without migrations. It implements pre-approval registration only:
 | PUT | /api/representative/registrations/{id} | Replace SUBMITTED details and roster |
 | POST | /api/representative/registrations/{id}/resubmit | REJECTED/CANCELLED -> SUBMITTED, retaining ID |
 | POST | /api/representative/registrations/{id}/cancel | SUBMITTED/REJECTED -> CANCELLED |
+| GET | /api/representative/notifications?size= | Staff decisions on owned invitations and email changes, newest first (2026-12-05) |
+
+GET /api/representative/notifications (size 1..50, default 30; 400 outside) is
+the Representative bell feed, read from AuditLogs only, no new table. Items are
+{id, occurredAt, action, resultCode, registrationId, tourName,
+tourScheduledStartAt, groupName, rowName, reason} for actions
+INVITATION_REISSUE_REQUEST_DECIDED (ACCEPTED/REJECTED), INVITATION_REISSUE,
+INVITATION_REVOKE, ROSTER_EMAIL_CHANGE_ACCEPTED and ROSTER_EMAIL_CHANGE_REJECTED
+on invitations or email-change requests of the caller's own registrations, done
+by someone else. reason is only the fixed reject code of a new-code request
+(never Staff free text or an email). An approved new-code request is listed once
+(the DECIDED row; its INVITATION_REISSUE at the same instant is dropped). Staff
+and others get 403. Read and cleared state stays in the browser.
 
 All routes require the Representative role. Ownership comes exclusively from
 JWT sub, never the request body. Unowned resources return 404. Collections use

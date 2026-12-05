@@ -177,6 +177,20 @@ public sealed class RosterEmailCorrectionEndpointTests
             $"/api/staff/manage/roster-email-change-requests/{requestId}", token: staff);
         Assert.Equal("REJECTED", resolved.Data.GetProperty("state").GetString());
         Assert.Equal("Keep the current address", resolved.Data.GetProperty("reviewReason").GetString());
+
+        // The Representative's bell hears the decision, scoped to them, without the free-text reason or any address.
+        var bell = await fixture.SendAsync(HttpMethod.Get, "/notifications");
+        Assert.Equal(HttpStatusCode.OK, bell.Status);
+        var notice = Assert.Single(bell.Data.EnumerateArray());
+        Assert.Equal("ROSTER_EMAIL_CHANGE_REJECTED", notice.GetProperty("action").GetString());
+        Assert.Equal(registrationId, notice.GetProperty("registrationId").GetGuid());
+        Assert.Equal(row.GetProperty("displayName").GetString(), notice.GetProperty("rowName").GetString());
+        Assert.Equal(JsonValueKind.Null, notice.GetProperty("reason").ValueKind);
+        Assert.DoesNotContain("Keep the current address", bell.Data.GetRawText(), StringComparison.Ordinal);
+        Assert.DoesNotContain("@", bell.Data.GetRawText(), StringComparison.Ordinal);
+        Assert.Empty((await fixture.SendAsync(HttpMethod.Get, "/notifications", token: otherRepresentative)).Data.EnumerateArray());
+        Assert.Equal(HttpStatusCode.Forbidden, (await fixture.SendAsync(HttpMethod.Get, "/notifications", token: staff)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await fixture.SendAsync(HttpMethod.Get, "/notifications?size=51")).Status);
     }
 
     [SchemaV11Fact]
