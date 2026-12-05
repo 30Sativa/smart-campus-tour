@@ -18,11 +18,13 @@ public sealed class GetTourEngagementQueryHandler(ITourEngagementReader reader, 
 }
 
 /// <summary>Every ended Tour that started in [<see cref="From"/>, <see cref="To"/>), aggregated per POI (ADR-0071).</summary>
-public sealed record GetEngagementOverviewQuery(DateTimeOffset From, DateTimeOffset To) : IQuery<EngagementOverviewView>;
+public sealed record GetEngagementOverviewQuery(DateTimeOffset From, DateTimeOffset To,
+    Guid? RouteId = null, string? Outcome = null) : IQuery<EngagementOverviewView>;
 
 public sealed class GetEngagementOverviewQueryValidator : AbstractValidator<GetEngagementOverviewQuery>
 {
     public static readonly TimeSpan MaxRange = TimeSpan.FromDays(366);
+    private static readonly string[] AllowedOutcomes = [EngagementTourOutcomes.Completed, EngagementTourOutcomes.EndedEarly];
 
     public GetEngagementOverviewQueryValidator()
     {
@@ -30,6 +32,9 @@ public sealed class GetEngagementOverviewQueryValidator : AbstractValidator<GetE
             .WithMessage("Ngày bắt đầu phải trước ngày kết thúc.");
         RuleFor(query => query.To).Must((query, to) => to - query.From <= MaxRange)
             .WithMessage("Khoảng thời gian tối đa là 366 ngày.");
+        RuleFor(query => query.Outcome)
+            .Must(outcome => string.IsNullOrWhiteSpace(outcome) || AllowedOutcomes.Contains(outcome.Trim().ToUpperInvariant()))
+            .WithMessage("Bộ lọc kết quả Tour chỉ chấp nhận COMPLETED hoặc ENDED_EARLY.");
     }
 }
 
@@ -41,9 +46,15 @@ public sealed class GetEngagementOverviewQueryHandler(ITourEngagementReader read
 
     public async Task<EngagementOverviewView> Handle(GetEngagementOverviewQuery query, CancellationToken ct)
     {
-        var tours = await reader.ListEndedAsync(query.From, query.To, MaxTours + 1, ct);
+        var outcome = string.IsNullOrWhiteSpace(query.Outcome) ? null : query.Outcome.Trim().ToUpperInvariant();
+        var tours = await reader.ListEndedAsync(query.From, query.To, MaxTours + 1, query.RouteId, outcome, ct);
         var truncated = tours.Count > MaxTours;
+        // Cancelled-before-start tours are only included in the unfiltered period summary (not when filtering to COMPLETED/ENDED_EARLY).
+        var cancelledBeforeStart = outcome is null
+            ? await reader.CountCancelledBeforeStartAsync(query.From, query.To, query.RouteId, ct)
+            : 0;
+        var routes = await reader.ListPeriodRoutesAsync(query.From, query.To, ct);
         return TourEngagementCalculator.Overview(truncated ? tours.Take(MaxTours).ToList() : tours, query.From, query.To, truncated,
-            clock.GetUtcNow());
+            clock.GetUtcNow(), cancelledBeforeStart, routes, outcomeFiltered: outcome is not null);
     }
 }

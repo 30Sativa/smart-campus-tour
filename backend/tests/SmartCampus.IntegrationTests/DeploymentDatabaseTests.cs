@@ -1,3 +1,4 @@
+using SmartCampus.Infrastructure.Persistence.Repositories;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -67,6 +68,11 @@ public sealed class DeploymentDatabaseTests
                 Assert.Equal(1, await reassign.ExecuteNonQueryAsync());
             await using (var credentialUpdate = new SqlCommand("UPDATE dbo.Robots SET CredentialHash=0x0102 WHERE RobotCode=N'robot_registered_sql';", connection))
                 Assert.Equal(1, await credentialUpdate.ExecuteNonQueryAsync());
+            // ADR-0083: the display name can be renamed; the robot code is written once.
+            await using (var rename = new SqlCommand("UPDATE dbo.Robots SET DisplayName=N'Betea' WHERE RobotCode=N'robot_registered_sql';", connection))
+                Assert.Equal(1, await rename.ExecuteNonQueryAsync());
+            await using (var recode = new SqlCommand("UPDATE dbo.Robots SET RobotCode=N'amr_99' WHERE RobotCode=N'robot_registered_sql';", connection))
+                Assert.Equal(230, (await Assert.ThrowsAsync<SqlException>(() => recode.ExecuteNonQueryAsync())).Number);
         }
         finally
         {
@@ -653,6 +659,28 @@ public sealed class DeploymentDatabaseTests
     {
         await using var database = await DatabaseWithReviewedGrantsAsync();
         await database.ExecuteAsync("REVOKE UPDATE (CurrentTourId) ON OBJECT::dbo.Robots FROM campus_tour_app;");
+
+        var error = await Assert.ThrowsAsync<SqlException>(() => RunCheckOnlyGrantsAsync(database));
+
+        Assert.Equal(51005, error.Number);
+    }
+
+    [SchemaV17Fact]
+    public async Task CheckOnly_RefusesRuntimeThatCannotRenameARobot()
+    {
+        await using var database = await DatabaseWithReviewedGrantsAsync();
+        await database.ExecuteAsync("REVOKE UPDATE (DisplayName) ON OBJECT::dbo.Robots FROM campus_tour_app;");
+
+        var error = await Assert.ThrowsAsync<SqlException>(() => RunCheckOnlyGrantsAsync(database));
+
+        Assert.Equal(51005, error.Number);
+    }
+
+    [SchemaV17Fact]
+    public async Task CheckOnly_RefusesRuntimeThatCanRewriteARobotCode()
+    {
+        await using var database = await DatabaseWithReviewedGrantsAsync();
+        await database.ExecuteAsync("GRANT UPDATE (RobotCode) ON OBJECT::dbo.Robots TO campus_tour_app;");
 
         var error = await Assert.ThrowsAsync<SqlException>(() => RunCheckOnlyGrantsAsync(database));
 

@@ -286,10 +286,13 @@ describe('round 7: the Technical area for someone new', () => {
     })
   })
 
-  it('1.8 tells what to name a robot when registering', async () => {
+  it('1.8 tells what to name a robot when registering, and that the name can change later (ADR-0083)', async () => {
     renderAt('/technical/robots')
     fireEvent.click(await screen.findByRole('button', { name: 'Đăng ký robot' }))
     expect(screen.getByLabelText('Tên robot')).toHaveAccessibleDescription(robotNameHint)
+    expect(robotNameHint).toContain('không theo tầng hay bản đồ')
+    expect(robotNameHint).toContain('Tên sửa được sau khi đăng ký.')
+    expect(robotNameHint).not.toContain('chưa sửa được')
   })
 
   it('2.5 calls a confirmed, reporting robot "Trực tuyến"', async () => {

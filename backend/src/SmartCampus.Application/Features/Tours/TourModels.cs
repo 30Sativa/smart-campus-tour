@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.Routes;
 
@@ -41,7 +42,8 @@ public sealed record TourSummary(Guid Id, string Name, string? Description, Guid
     TourExecutionSummary? Execution = null, RouteTestParticipantView? Operator = null,
     IReadOnlyList<ConflictBlocker>? ReadyBlockers = null, int Capacity = 0, int HeldSeats = 0,
     DateTimeOffset? RegistrationClosesAt = null, bool IsShortNotice = false,
-    DateTimeOffset? LatestStartAt = null, DateTimeOffset? AutoCancelAt = null);
+    DateTimeOffset? LatestStartAt = null, DateTimeOffset? AutoCancelAt = null,
+    DateTimeOffset? StartedAt = null, DateTimeOffset? EndedAt = null, string? EndReason = null);
 /// <summary>
 /// Read-only situation of a Tour for list rows. <see cref="CommandState"/> is the current leg's GoTo, the command
 /// <c>GetTour</c> shows. <see cref="NeedsReconcile"/> is true while any GoTo of the Tour is UNKNOWN, in any Tour state.
@@ -108,9 +110,13 @@ public sealed record TourDetails(TourSummary Tour, RouteDetails? Route, RouteDet
     // ADR-0075: what Viewers of a RUNNING Tour watch and the newest switch; null outside RUNNING.
     TourVideoModeView? Video = null,
     // ADR-0075 stage 2: where each POI starts in the current fallback video, in recording order; empty without marks.
-    IReadOnlyList<FallbackVideoMark>? FallbackVideoMarks = null);
+    IReadOnlyList<FallbackVideoMark>? FallbackVideoMarks = null,
+    // Who marked the Tour READY (the latest READY not followed by a reopen) and who last reopened it, if anyone.
+    ActorStamp? ReadyBy = null, ActorStamp? LastReopenedBy = null);
 public sealed record TourEndedEarlyView(Guid ActorUserId, string ActorName, Guid? OperatorUserId, string? OperatorName,
     DateTimeOffset? OperatorLastSeenAt);
+/// <summary>A READY or REOPENED TourEvent with its actor's name, in event order.</summary>
+public sealed record TourLifecycleStamp(string EventType, ActorStamp Actor);
 /// <summary>The running state of a Tour: null fields until Start; <see cref="DwellDeadlineAt"/> is display only (ADR-0043 D12).</summary>
 public sealed record TourExecutionView(string State, string? OperationalStatus, string? AssistanceReason, string? CurrentStep,
     Guid? CurrentLegId, string? CurrentLegKind, Guid? CurrentRevisionStopId, Guid? LastArrivedRevisionStopId,
@@ -180,4 +186,6 @@ public static class TourLifecycleEvents
     public const string VideoLiveRestored = "VIDEO_LIVE_RESTORED";
     /// <summary>ADR-0075 stage 2: Staff set the second each POI starts in the fallback video; DataJson names the video and the marks.</summary>
     public const string FallbackVideoMarksSet = "FALLBACK_VIDEO_MARKS_SET";
+    /// <summary>ADR-0075 stage 2: while Viewers watch the fallback video, the Operator chose the POI it plays from; DataJson names the stop.</summary>
+    public const string FallbackVideoPoiSelected = "FALLBACK_VIDEO_POI_SELECTED";
 }

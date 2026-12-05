@@ -259,45 +259,41 @@ public sealed class StreamRelayTests
         Assert.Equal(RelayDecision.Deny, (await withoutCloudinary.Handle(new(Key, FallbackPath), default)).Decision);
     }
 
-    // --- ADR-0075 stage 2: the publisher plays the fallback video from the robot's POI --------------------------------
+    // --- ADR-0075 stage 2: the publisher plays the fallback video from the POI the Operator chose -------------------------
 
     [Fact]
-    public async Task FallbackPosition_StartsAtThePoiTheRobotIsAtOrDrivingTo_AndTheSegmentChangesOnlyOnArrival()
+    public async Task FallbackPosition_StartsAtTheChosenPoisMark_AndTheSegmentChangesOnlyWithAChoice()
     {
         var reader = new FakeReader();
         var handler = new GetFallbackVideoPositionQueryHandler(Settings(), reader);
         const string video = "https://res.cloudinary.com/demo-cloud/video/authenticated/smartcampus/tours/fallback/0123456789abcdef0123456789abcdef.mp4";
-        Guid a = Guid.NewGuid(), b = Guid.NewGuid(), unmarked = Guid.NewGuid(), visitA = Guid.NewGuid(), visitB = Guid.NewGuid();
+        Guid a = Guid.NewGuid(), b = Guid.NewGuid(), unmarked = Guid.NewGuid();
         var marks = System.Text.Json.JsonSerializer.Serialize(new SmartCampus.Application.Features.Tours.FallbackVideoMarksData(video,
             [new(a, 4), new(b, 95)]), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
-        async Task<FallbackVideoPosition> At(string? step, Guid? target, Guid? arrived, Guid? visit, string url = video)
+        async Task<FallbackVideoPosition> Chosen(long? eventId, Guid? stop, string? marksJson = null, string url = video)
         {
-            reader.Runtime = new(url, step, target, arrived, visit, marks);
+            reader.Selection = new(url, eventId, stop is { } id ? SmartCampus.Application.Features.Tours.TourFallbackVideoPoi.Data(id) : null,
+                marksJson ?? marks);
             return await handler.Handle(new(Key, FallbackPath), default);
         }
 
-        // Waiting at the start: from the beginning of the recording.
-        Assert.Equal("start -", (await At(SmartCampus.Domain.Entities.TourRuntime.Initializing, null, null, null)).Line);
-        // Switched while driving to the first POI: begin at that POI.
-        Assert.Equal("start 4", (await At(SmartCampus.Domain.Entities.TourRuntime.Navigating, a, null, null)).Line);
-        // Arrived: a new segment, same second, so the publisher keeps playing.
-        Assert.Equal($"{visitA:N} 4", (await At(SmartCampus.Domain.Entities.TourRuntime.Observing, a, a, visitA)).Line);
-        // Driving on to the next POI: the segment stays (the drive is the end of A's footage), the target's mark is ready.
-        Assert.Equal($"{visitA:N} 95", (await At(SmartCampus.Domain.Entities.TourRuntime.Navigating, b, a, visitA)).Line);
-        // Reached it: the segment changes, the publisher jumps to 95.
-        var atB = await At(SmartCampus.Domain.Entities.TourRuntime.Observing, b, b, visitB);
-        Assert.Equal((RelayDecision.Allow, visitB.ToString("N"), (int?)95), (atB.Decision, atB.Segment, atB.StartSeconds));
-        // Returning to the end, or paused, stays at the POI last reached.
-        Assert.Equal($"{visitB:N} 95", (await At(SmartCampus.Domain.Entities.TourRuntime.ReturningToEnd, null, b, visitB)).Line);
-        // A POI without a mark, no marks, or marks set for an older video: no second, the publisher keeps playing.
-        Assert.Equal($"{visitB:N} -", (await At(SmartCampus.Domain.Entities.TourRuntime.Observing, unmarked, unmarked, visitB)).Line);
-        reader.Runtime = new(video, SmartCampus.Domain.Entities.TourRuntime.Observing, a, a, visitA, null);
-        Assert.Equal($"{visitA:N} -", (await handler.Handle(new(Key, FallbackPath), default)).Line);
-        Assert.Equal($"{visitA:N} -", (await At(SmartCampus.Domain.Entities.TourRuntime.Observing, a, a, visitA, url: video.Replace("0123", "4567"))).Line);
+        // Before a choice (or after a later switch): from the beginning of the recording, whatever the robot does.
+        Assert.Equal("start -", (await Chosen(null, null)).Line);
+        // The Operator chose A: a new segment at A's mark.
+        var atA = await Chosen(41, a);
+        Assert.Equal((RelayDecision.Allow, 41L.ToString("x32"), (int?)4), (atA.Decision, atA.Segment, atA.StartSeconds));
+        Assert.Matches("^[0-9a-f]{32}$", atA.Segment!);
+        // Then B; choosing A again is a new choice, so it replays from A's mark.
+        Assert.Equal($"{42L:x32} 95", (await Chosen(42, b)).Line);
+        Assert.Equal($"{43L:x32} 4", (await Chosen(43, a)).Line);
+        // A POI that lost its mark, no marks, or marks for an older video: no second, the publisher keeps playing.
+        Assert.Equal($"{44L:x32} -", (await Chosen(44, unmarked)).Line);
+        Assert.Equal($"{44L:x32} -", (await Chosen(44, a, marksJson: "null")).Line);
+        Assert.Equal($"{44L:x32} -", (await Chosen(44, a, url: video.Replace("0123", "4567"))).Line);
 
-        reader.Runtime = null;
+        reader.Selection = null;
         Assert.Equal(RelayDecision.Deny, (await handler.Handle(new(Key, FallbackPath), default)).Decision);
-        reader.Runtime = new(video, null, null, null, null, marks);
+        reader.Selection = new(video, null, null, marks);
         Assert.Equal(RelayDecision.Deny, (await handler.Handle(new(Key, "quest"), default)).Decision);
         Assert.Equal(RelayDecision.UnknownCaller, (await handler.Handle(new("wrong", FallbackPath), default)).Decision);
     }
@@ -464,8 +460,8 @@ public sealed class StreamRelayTests
 
         public Task<string?> RunningTourFallbackVideoAsync(Guid tourId, CancellationToken ct) => Task.FromResult(RunningFallbackVideo);
 
-        public FallbackVideoRuntime? Runtime { get; set; }
-        public Task<FallbackVideoRuntime?> RunningTourFallbackRuntimeAsync(Guid tourId, CancellationToken ct) => Task.FromResult(Runtime);
+        public FallbackVideoSelection? Selection { get; set; }
+        public Task<FallbackVideoSelection?> RunningTourFallbackSelectionAsync(Guid tourId, CancellationToken ct) => Task.FromResult(Selection);
 
         public bool InTour { get; set; }
         public (Guid Session, Guid Tour)? LastInTourAsked { get; private set; }

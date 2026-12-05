@@ -5,6 +5,8 @@ namespace SmartCampus.Application.Common.Abstractions.Persistence;
 /// stop fields name the stop the Tour is at (OBSERVING) or driving to (NAVIGATING); null while it returns to the end or
 /// waits at the start. <see cref="NarrationText"/> is the same snapshot the Student page reads (the route revision's
 /// approved narration, ADR-0060), so the headset and the Student page never say different things.
+/// <see cref="ArrivedAt"/> is when the robot reached the stop of the current visit (its STOP_ARRIVED event), null while
+/// none is recorded; <see cref="NarrationRevisionId"/> names the spoken file of a versioned stop (ADR-0081).
 /// </summary>
 public sealed record QuestTourStopFacts(
     Guid TourId,
@@ -14,7 +16,9 @@ public sealed record QuestTourStopFacts(
     Guid? StopId,
     int? StopOrder,
     string? StopName,
-    string? NarrationText);
+    string? NarrationText,
+    DateTimeOffset? ArrivedAt = null,
+    Guid? NarrationRevisionId = null);
 
 public interface IQuestTourStopReader
 {

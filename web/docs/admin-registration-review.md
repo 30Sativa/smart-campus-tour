@@ -64,6 +64,14 @@ Source ownership:
   SQL registration-state vocabulary have two real consumers and live under
   web/src/features/registrations. The sidebar "Chờ duyệt" badge reads the live
   SUBMITTED total; the simulated dashboard and bell keep their own counts.
+- The page's "Chờ duyệt" queue also lists PENDING roster email-change requests
+  (`GET /api/staff/manage/roster-email-change-requests?state=PENDING`) above the
+  registrations on page 1, each labelled "Đổi email" while registrations read
+  "Đăng ký mới" (SUBMITTED) or "Dòng mới" (APPROVED with new rows). Group, Tour and
+  Representative come from that registration's detail read; search, Tour and date
+  filters hide a request until its detail is known. Requests follow the chosen
+  submit-time order, the chip count adds them, and the row opens the registration
+  drawer where the request is decided. The sidebar badge still counts groups only.
 
 Verification uses `bash scripts/verify backend web`. Set
 SMARTCAMPUS_SCHEMA_TEST_CONNECTION to a disposable local SQL Server with CREATE

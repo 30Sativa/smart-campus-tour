@@ -39,7 +39,7 @@ public sealed class LocalFixtureSafetyTests
             return (int)(await count.ExecuteScalarAsync())!;
         }
         var before = await Count();
-        var helper = Assembly.Load("SmartCampus.Api").GetType("SmartCampus.Api.LocalFixtureDatabase", throwOnError: true)!;
+        var helper = Assembly.Load("SmartCampus.Api").GetType("SmartCampus.Api.Cli.LocalFixtureDatabase", throwOnError: true)!;
         var create = helper.GetMethod("CreateAsync", BindingFlags.Public | BindingFlags.Static)!;
         var task = (Task)create.Invoke(null, [connection, "SmartCampusStudentAiLocal_", "THROW 51099, 'Synthetic schema failure.', 1;"])!;
         Assert.Equal(51099, (await Assert.ThrowsAsync<SqlException>(() => task)).Number);

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useAuthStore } from '../../stores/auth-store'
 import { useRepRegistration, useRepRegistrations, useRepTour, useSubmitRegistration, useUpdateRegistration, useResubmitRegistration } from '../../features/representative/representative-hooks'
@@ -15,6 +15,7 @@ import { formatDateTime, readRepError } from '../../features/representative/rep-
 import { repButton } from '../../features/representative/rep-classes'
 import { tourImage } from '../../features/representative/tour-image'
 import { TourCoverImg } from '../../features/representative/components/TourCover'
+import { PrivacyConsentDialog } from '../../features/representative/components/PrivacyConsentDialog'
 
 export default function RepRegisterPage() {
   const { tourId, registrationId } = useParams()
@@ -73,7 +74,7 @@ function RegistrationForm({ tour, registration, onReload }: { tour: Representati
   const [attempt, setAttempt] = useState<{ requestId: string; input: RegistrationInput } | null>(null)
   const [confirmed, setConfirmed] = useState(false)
   const [reloading, setReloading] = useState(false)
-  const consentId = useId()
+  const [privacyOpen, setPrivacyOpen] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
   // A refused step or send is announced at the top of the form: move the reader there instead of leaving them at the footer.
   useEffect(() => {
@@ -96,7 +97,10 @@ function RegistrationForm({ tour, registration, onReload }: { tour: Representati
   const clearRosterError = () => setError(previous => previous?.stale ? previous : null)
   const resubmit = Boolean(base.registration?.allowedActions.resubmit.allowed)
   const gate = base.registration ? resubmit ? base.registration.allowedActions.resubmit : base.registration.allowedActions.edit : base.tour.register
-  const title = !base.registration ? 'Đăng ký tham quan' : resubmit ? 'Sửa và gửi lại đăng ký' : 'Chỉnh sửa đăng ký'
+  // A registration the Representative cancelled is registered again; a rejected one is corrected and sent back.
+  const reregister = resubmit && base.registration?.summary.state === 'CANCELLED'
+  const title = !base.registration ? 'Đăng ký tham quan' : reregister ? 'Đăng ký lại' : resubmit ? 'Sửa và gửi lại đăng ký' : 'Chỉnh sửa đăng ký'
+  const sendLabel = base.registration ? reregister ? 'Đăng ký lại' : resubmit ? 'Gửi lại đăng ký' : 'Lưu thay đổi' : 'Gửi đăng ký'
   const fieldErrors = Object.fromEntries(fields.map(field => [field.key, Object.entries(error?.fields ?? {}).find(([key]) => key.toLowerCase().endsWith(field.key.toLowerCase()))?.[1]]))
   async function send() {
     if (!attempt) {
@@ -115,7 +119,7 @@ function RegistrationForm({ tour, registration, onReload }: { tour: Representati
         ? resubmitMutation.mutateAsync({ id: base.registration.summary.id, input: next.input, version: base.registration.rowVersion })
         : update.mutateAsync({ id: base.registration.summary.id, input: next.input, version: base.registration.rowVersion })), base.registration.summary.id)
         : (await submit.mutateAsync({ tourId: base.tour.id, input: next.input, requestId: next.requestId })).id
-      navigate(`/dai-dien/dang-ky/${id}`, { replace: true, state: { registrationResult: { id, kind: base.registration ? resubmit ? 'resubmitted' : 'updated' : 'submitted' } } })
+      navigate(`/dai-dien/dang-ky/${id}`, { replace: true, state: { registrationResult: { id, kind: base.registration ? reregister ? 'reregistered' : resubmit ? 'resubmitted' : 'updated' : 'submitted' } } })
     } catch (failure) {
       const problem = readRepError(failure)
       if (problem.status && problem.status >= 400 && problem.status < 500) setAttempt(null)
@@ -149,7 +153,7 @@ function RegistrationForm({ tour, registration, onReload }: { tour: Representati
           else if (diff?.issues.length) setError({ message: 'Kiểm tra thay đổi danh sách trước khi tiếp tục.', details: diff.issues })
           else if (overSeats) setError({ message: seatsMessage, seats: true })
           else { setError(null); setStep(2) }
-        } else if (!confirmed) setError({ message: 'Xác nhận quyền cung cấp thông tin đăng ký trước khi gửi.' })
+        } else if (!confirmed) setPrivacyOpen(true)
         else void send()
       }}>
         <fieldset key={step} className="rep-form-fieldset rep-stack rep-tab-enter" disabled={locked}>
@@ -162,7 +166,7 @@ function RegistrationForm({ tour, registration, onReload }: { tour: Representati
             <div className="rep-stack"><ExcelUploader accepted={accepted} onAccept={next => { setAccepted(next); setConfirmed(false); clearRosterError() }} onDiscard={clearRosterError} seatsForGroup={seatsForGroup} existingRows={existingRows} canAddRows={newRosterRowsAllowed(base.tour)} inUse={base.registration ? { count: existingRows.length } : null} />
               {overSeats && <Callout tone="warn" title="Vượt số chỗ còn lại" role="status">{seatsMessage}</Callout>}
               {base.registration && !accepted && <RosterPreview rows={rows} variant="representative" />}
-              {base.registration && <Link className={repButton('ghost', 'sm')} to={`/dai-dien/dang-ky/${base.registration.summary.id}?tab=email-change`}>Yêu cầu đổi email dòng đã chấp nhận</Link>}
+              {base.registration && !resubmit && existingRows.some(row => row.participationState === 'ACCEPTED') && <Link className={repButton('ghost', 'sm')} to={`/dai-dien/dang-ky/${base.registration.summary.id}?tab=email-change`}>Yêu cầu đổi email dòng đã chấp nhận</Link>}
             </div>
           </Panel>}
           {step === 2 && <div className="rep-stack"><Panel title="Thông tin đăng ký"><InfoList items={fields.map(field => ({ label: field.label, value: values[field.key] }))} /></Panel>
@@ -170,13 +174,16 @@ function RegistrationForm({ tour, registration, onReload }: { tour: Representati
               {diff && accepted && <p className="rep-hint">Giữ nguyên {diff.unchanged.length} dòng, cập nhật {diff.changed.length}, thêm {diff.added.length}, loại {diff.removed.length}. Dòng bị loại sẽ mất lời mời và phiên truy cập hiện tại khi lưu.</p>}
             </Panel>
             <Panel title="Mục đích sử dụng thông tin"><p className="rep-form-purpose">Thông tin trường, người liên hệ và danh sách lời mời chỉ dùng để tổ chức đăng ký, gửi lời mời và thống kê vận hành buổi tham quan. Không dùng để liên hệ tuyển sinh sau buổi.</p>
-              <label className="rep-consent"><input type="checkbox" required aria-labelledby={consentId} checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /><span id={consentId}>Tôi xác nhận có quyền cung cấp thông tin đăng ký và email lời mời trong danh sách này.</span></label>
+              <p className="rep-hint" role="status">{confirmed ? 'Bạn đã đọc và đồng ý quy định về cung cấp thông tin cá nhân.' : 'Khi gửi, bạn sẽ đọc và xác nhận quy định về cung cấp thông tin cá nhân.'}</p>
+              <button type="button" className={repButton('ghost', 'sm')} onClick={() => setPrivacyOpen(true)}>Đọc quy định về thông tin cá nhân</button>
             </Panel></div>}
         </fieldset>
         <div className="rep-form-foot"><button type="button" className={repButton('secondary')} disabled={locked || step === 0} onClick={() => { setError(null); setStep(previous => previous - 1) }}>Quay lại bước trước</button>
-          <button type="submit" className={repButton('primary')} disabled={busy || Boolean(error?.stale) || reloading}>{busy && <Spinner />}{busy ? 'Đang gửi...' : step === 2 ? attempt ? 'Thử gửi lại' : base.registration ? resubmit ? 'Gửi lại đăng ký' : 'Lưu thay đổi' : 'Gửi đăng ký' : 'Tiếp tục'}</button>
+          <button type="submit" className={repButton('primary')} disabled={busy || Boolean(error?.stale) || reloading}>{busy && <Spinner />}{busy ? 'Đang gửi...' : step === 2 ? attempt ? 'Thử gửi lại' : sendLabel : 'Tiếp tục'}</button>
         </div>
       </form>
+      <PrivacyConsentDialog open={privacyOpen} agreed={confirmed} confirmLabel={`Đồng ý và ${sendLabel.toLowerCase()}`}
+        onClose={() => setPrivacyOpen(false)} onConfirm={() => { setConfirmed(true); setPrivacyOpen(false); if (!locked) void send() }} />
     </div></div>
   </RepPage>
 }

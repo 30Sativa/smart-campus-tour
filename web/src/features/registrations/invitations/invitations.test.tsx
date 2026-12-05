@@ -106,7 +106,9 @@ it.each(['console', 'representative'] as const)('shows viewer presence for each 
 
   const disconnected = within(rowOf('Em Bình', variant))
   expect(disconnected.getByText(`Mất kết nối · lần cuối ${time('2026-10-20T02:10:00Z')}`)).toBeInTheDocument()
-  expect(disconnected.getByText(`Cấp mã mới để vào lại ngay, hoặc đợi tới ${time('2026-10-20T02:20:00Z')}.`)).toBeInTheDocument()
+  // ADR-0083: only Staff can reissue, so the Representative is not told to issue a new code.
+  if (variant === 'console') expect(disconnected.getByText(`Cấp mã mới để vào lại ngay, hoặc đợi tới ${time('2026-10-20T02:20:00Z')}.`)).toBeInTheDocument()
+  else expect(disconnected.queryByText(/Cấp mã mới để vào/)).not.toBeInTheDocument()
 
   const left = within(rowOf('Em Chi', variant))
   expect(left.getByText(`Đã rời · lần cuối ${time('2026-10-20T02:15:00Z')}`)).toBeInTheDocument()
@@ -124,7 +126,8 @@ it.each(['console', 'representative'] as const)('shows viewer presence for each 
     expect(disconnected.getByText(/Mất kết nối/).closest('td')).toHaveAttribute('data-label', 'Người xem')
   }
   // The support actions are unchanged by presence.
-  expect(within(rowOf('Em Bình', variant)).getByRole('button', { name: 'Thu hồi và cấp mã mới cho Em Bình' })).toBeEnabled()
+  if (variant === 'console') expect(within(rowOf('Em Bình', variant)).getByRole('button', { name: 'Thu hồi và cấp mã mới cho Em Bình' })).toBeEnabled()
+  else expect(within(rowOf('Em Bình', variant)).getByRole('button', { name: 'Gửi lại email cho Em Bình' })).toBeInTheDocument()
 })
 
 it.each(['console', 'representative'] as const)('leaves out viewer presence when an older backend omits it (%s)', async variant => {
@@ -136,13 +139,11 @@ it.each(['console', 'representative'] as const)('leaves out viewer presence when
   expect(screen.getByRole('button', { name: 'Gửi lại email cho Phòng A' })).toBeEnabled()
 })
 
-it('keeps a resend primary and paints only revoke and reissue as danger in the representative dialog', async () => {
+it('keeps a resend primary in the representative dialog', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => response(initial)))
   mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" variant="representative" />)
   for (const [button, confirm, kind] of [
     ['Gửi lại email cho Phòng A', 'Gửi lại', 'rep-btn--primary'],
-    ['Thu hồi và cấp mã mới cho Phòng A', 'Xác nhận thu hồi', 'rep-btn--danger'],
-    ['Thu hồi mã của Phòng A', 'Xác nhận thu hồi', 'rep-btn--danger'],
   ]) {
     fireEvent.click(await screen.findByRole('button', { name: button }))
     const dialog = screen.getByRole('alertdialog')
@@ -150,6 +151,16 @@ it('keeps a resend primary and paints only revoke and reissue as danger in the r
     fireEvent.click(within(dialog).getByRole('button', { name: 'Quay lại' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
   }
+})
+
+it('lets a Representative only resend and points revoke or reissue to Staff (ADR-0083)', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => response(initial)))
+  mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" variant="representative" />)
+  expect(await screen.findByRole('button', { name: 'Gửi lại email cho Phòng A' })).toBeEnabled()
+  expect(screen.queryByRole('button', { name: 'Thu hồi và cấp mã mới cho Phòng A' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Thu hồi mã của Phòng A' })).not.toBeInTheDocument()
+  expect(screen.queryByText('Thao tác khác')).not.toBeInTheDocument()
+  expect(screen.getByText('Mã bị lộ hoặc cần chặn một người xem? Liên hệ Staff để thu hồi hoặc cấp mã mới.')).toBeInTheDocument()
 })
 
 it('labels an accepted email as sent, not received', async () => {
@@ -168,7 +179,7 @@ it.each(['console', 'representative'] as const)('keeps the row actions usable wh
   await waitFor(() => expect(calls).toBe(2))
   expect(client.isFetching()).toBeGreaterThan(0)
   expect(resend).toBeEnabled()
-  expect(screen.getByRole('button', { name: 'Thu hồi mã của Phòng A' })).toBeEnabled()
+  if (variant === 'console') expect(screen.getByRole('button', { name: 'Thu hồi mã của Phòng A' })).toBeEnabled()
   await act(async () => { release(response(initial)) })
 })
 
@@ -185,8 +196,10 @@ it.each(['console', 'representative'] as const)('names the row and its email in 
   mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" variant={variant} />)
   for (const [button, title] of [
     ['Gửi lại email cho Phòng A', 'Gửi lại email cho Phòng A (room@example.test)?'],
-    ['Thu hồi và cấp mã mới cho Phòng A', 'Thu hồi và cấp mã mới cho Phòng A (room@example.test)?'],
-    ['Thu hồi mã của Phòng A', 'Thu hồi mã của Phòng A (room@example.test)?'],
+    ...(variant === 'console' ? [
+      ['Thu hồi và cấp mã mới cho Phòng A', 'Thu hồi và cấp mã mới cho Phòng A (room@example.test)?'],
+      ['Thu hồi mã của Phòng A', 'Thu hồi mã của Phòng A (room@example.test)?'],
+    ] : []),
   ]) {
     fireEvent.click(await screen.findByRole('button', { name: button }))
     const role = variant === 'representative' ? 'alertdialog' : 'dialog'

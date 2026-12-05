@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.SignalR;
+using SmartCampus.Application.Common.Abstractions.Simulation;
 using SmartCampus.Application.Common.Exceptions;
-using SmartCampus.Application.Features.Simulation;
 
 namespace SmartCampus.Api.Hubs;
 

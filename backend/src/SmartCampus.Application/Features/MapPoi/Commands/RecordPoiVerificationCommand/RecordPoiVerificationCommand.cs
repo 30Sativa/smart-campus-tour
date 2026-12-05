@@ -1,4 +1,5 @@
-﻿using System.Text.Json;
+using System.Text.Json;
+using SmartCampus.Application.Common.Models;
 using FluentValidation;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Messaging;
@@ -46,13 +47,13 @@ public sealed class RecordPoiVerificationCommandHandler(
         var photos = TechnicalEvidencePhotos.Normalize(request.EvidencePhotoUrls, cloudinarySettings, command.ActorUserId);
         // ADR-0078: photos join the hash only when sent, so a request without them hashes as it did before.
         var requestHash = photos.Count == 0
-            ? MapPoiRequestHash.Compute(new
+            ? RequestPayloadHash.Compute(new
             {
                 command.ProposalId, command.RevisionNumber, request.RobotCode,
                 ResultCode = resultCode, request.Reached, request.Stopped, request.LocalizationPassed,
                 request.CameraPresetConfirmed, Reason = reason, EvidenceNote = normalizedEvidence
             })
-            : MapPoiRequestHash.Compute(new
+            : RequestPayloadHash.Compute(new
             {
                 command.ProposalId, command.RevisionNumber, request.RobotCode,
                 ResultCode = resultCode, request.Reached, request.Stopped, request.LocalizationPassed,

@@ -23,6 +23,7 @@ class FakePeerConnection extends EventTarget {
   }
   addTransceiver(kind: string, init?: RTCRtpTransceiverInit) {
     this.transceivers.push({ kind, init })
+    return { receiver: {} } // like the real API, which always hands back the transceiver
   }
   async createOffer() {
     return { type: 'offer' as const, sdp: 'v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n' }

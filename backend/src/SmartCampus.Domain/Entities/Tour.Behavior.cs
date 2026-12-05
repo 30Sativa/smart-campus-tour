@@ -136,4 +136,28 @@ public partial class Tour
     public bool CanEditPreparation => State == "SCHEDULED" && !HasExecutionState;
     public bool CanCancelBeforeStart => State is "SCHEDULED" or "READY" && !HasExecutionState;
     public bool CanReopenBeforeStart => State == "READY" && !HasExecutionState;
+
+    /// <summary>
+    /// True when the robot is stopped and the Operator can retry/resume the last leg (ADR-0043).
+    /// Never true for UNKNOWN or RECONCILED commands, since the old goal may still run.
+    /// </summary>
+    public bool CanRetryLeg(RobotCommand? previous) =>
+        State == TourRuntime.Running && previous is not null &&
+        (OperationalStatus == TourRuntime.Paused
+            ? IsResumableCommand(previous)
+            : OperationalStatus == TourRuntime.NeedsAssistance && CanRetryAssistance(previous));
+
+    /// <summary>True when the robot is stopped and the Operator could otherwise advance or retry/resume.</summary>
+    public bool CanSkipStop(RobotCommand? previous) =>
+        CanAdvance || CanRetryLeg(previous);
+
+    private static bool IsResumableCommand(RobotCommand previous) =>
+        previous.State is RobotCommandStates.Cancelled or RobotCommandStates.Failed or RobotCommandStates.Rejected ||
+        (previous.State == RobotCommandStates.Expired && previous.DeliveredStreamId is null);
+
+    private bool CanRetryAssistance(RobotCommand previous) =>
+        (AssistanceReason == TourRuntime.NavigationFailed && previous.State == RobotCommandStates.Failed) ||
+        (AssistanceReason == TourRuntime.CommandRejected && previous.State == RobotCommandStates.Rejected) ||
+        (AssistanceReason is TourRuntime.CommandExpired or TourRuntime.RobotDisconnected &&
+         previous.State == RobotCommandStates.Expired && previous.DeliveredStreamId is null);
 }

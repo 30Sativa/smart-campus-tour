@@ -7,6 +7,7 @@ public interface IPoiProposalRepository
 {
     Task<PoiProposal?> LockProposalAsync(Guid proposalId, CancellationToken cancellationToken);
     Task<PoiProposal?> FindProposalAsync(Guid proposalId, CancellationToken cancellationToken);
+    Task<string?> FindUserFullNameAsync(Guid userId, CancellationToken cancellationToken);
     Task<PoiProposal?> FindProposalCreateRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken);
     Task<PoiProposalRevision?> FindRevisionRequestAsync(Guid proposalId, Guid requestId, CancellationToken cancellationToken);
     Task<PoiProposalRevision?> FindCurrentRevisionAsync(Guid proposalId, CancellationToken cancellationToken);

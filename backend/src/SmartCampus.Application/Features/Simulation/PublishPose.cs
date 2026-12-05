@@ -1,17 +1,8 @@
 using FluentValidation;
 using MediatR;
+using SmartCampus.Application.Common.Abstractions.Simulation;
 
 namespace SmartCampus.Application.Features.Simulation;
-
-public sealed record SimulationPose(
-    string RobotId, string Source, string WorldId, string FrameId,
-    Guid StreamId, long Seq, DateTimeOffset CapturedAt,
-    double X, double Y, double Z, double Yaw);
-
-public interface ISimulationPosePublisher
-{
-    Task PublishAsync(SimulationPose pose, CancellationToken cancellationToken);
-}
 
 // Transient telemetry deliberately uses IRequest, not a transactional ICommand:
 // it must never resolve a database context or commit high-frequency poses to SQL.
@@ -19,7 +10,11 @@ public sealed record PublishPose(SimulationPose Pose) : IRequest;
 
 public sealed class PublishPoseValidator : AbstractValidator<PublishPose>
 {
-    public PublishPoseValidator()
+    public PublishPoseValidator() : this(TimeProvider.System)
+    {
+    }
+
+    public PublishPoseValidator(TimeProvider timeProvider)
     {
         RuleFor(request => request.Pose).NotNull().DependentRules(() =>
         {
@@ -35,8 +30,10 @@ public sealed class PublishPoseValidator : AbstractValidator<PublishPose>
             RuleFor(request => request.Pose.Yaw)
                 .Must(value => double.IsFinite(value) && Math.Abs(value) <= Math.PI);
             RuleFor(request => request.Pose.CapturedAt).Must(value =>
-                value >= DateTimeOffset.UtcNow.AddSeconds(-10) &&
-                value <= DateTimeOffset.UtcNow.AddSeconds(5));
+            {
+                var now = timeProvider.GetUtcNow();
+                return value >= now.AddSeconds(-10) && value <= now.AddSeconds(5);
+            });
         });
     }
 

@@ -19,6 +19,7 @@ public sealed class EfStudentTourViewReader(ApplicationDbContext context) : IStu
                 t.IsHeld,
                 t.ActiveRouteId,
                 t.RouteRevisionId,
+                t.CurrentStopVisitId,
                 // A versioned Tour (ADR-0043 D9) moves through the RevisionStop columns and lists its stops by
                 // PoiProposalRevisionId, so its position must be reported in the same ids.
                 CurrentPoiId = t.CurrentRevisionStopId != null ? (Guid?)t.CurrentRevisionStop!.PoiProposalRevisionId
@@ -44,8 +45,9 @@ public sealed class EfStudentTourViewReader(ApplicationDbContext context) : IStu
                 .ToListAsync(ct);
         var video = await TourVideoModeReads.Switches(context, tourId).AsNoTracking().OrderByDescending(e => e.Id)
             .Select(e => new { e.EventType, e.OccurredAt }).FirstOrDefaultAsync(ct);
+        var arrivedAt = await TourArrivalReads.ArrivedAtAsync(context, tourId, tour.CurrentStopVisitId, ct);
         return new StudentTourViewData(tour.State, tour.CurrentStep, tour.OperationalStatus, tour.IsHeld,
-            tour.CurrentPoiId, tour.LastArrivedPoiId, stops, video?.EventType, video?.OccurredAt);
+            tour.CurrentPoiId, tour.LastArrivedPoiId, stops, video?.EventType, video?.OccurredAt, arrivedAt);
     }
 
     /// <summary>

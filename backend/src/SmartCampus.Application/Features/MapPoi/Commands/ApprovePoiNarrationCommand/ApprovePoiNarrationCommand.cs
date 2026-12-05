@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using System.Text.Json;
 using FluentValidation;
 using MediatR;
@@ -35,7 +36,7 @@ public sealed class ApprovePoiNarrationCommandHandler(
     public async Task<PoiNarrationRevisionView> Handle(ApprovePoiNarrationCommand command, CancellationToken cancellationToken)
     {
         var request = command.Request;
-        var requestHash = MapPoiRequestHash.Compute(new
+        var requestHash = RequestPayloadHash.Compute(new
         {
             Operation = "APPROVE", command.ProposalId, command.RevisionNumber, request.ExpectedRowVersion
         });

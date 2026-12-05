@@ -355,7 +355,7 @@ Hành vi tự động:
 | FFmpeg chết | `FFMPEG_ERROR`, chạy lại sau 2 s, 4 s … tối đa 10 s |
 | `adb` không có / treo | `ADB_ERROR`, thử lại mỗi 15 s |
 | Lỗi trên chính NUC khi mở phiên (đĩa đầy, thư mục `logs/` không ghi được…) | `/status` = `error`, `DISK_FULL: …` hoặc `LOCAL_ERROR: …` (ghi log một lần mỗi lý do), thử lại sau 5 → 30 s; sửa xong nguyên nhân thì tự lên hình, không cần restart |
-| Mạng chập chờn phía người xem | WebRTC tự phục hồi trong 4 s; quá thì web nối lại. Hình đứng > 6 s cũng nối lại |
+| Mạng chập chờn phía người xem | Trình duyệt giữ đệm phát 200 ms (`jitterBufferTarget`, Chrome/Edge; trình duyệt khác giữ mặc định) để hình đều hơn và gói mất kịp gửi lại. WebRTC tự phục hồi trong 4 s; quá thì web nối lại. Hình đứng > 6 s cũng nối lại |
 
 | Triệu chứng | Nguyên nhân thường gặp |
 |---|---|
@@ -537,10 +537,10 @@ tiên có token mở path đó, MediaMTX chạy `mediamtx-relay-fallback`: scrip
 phát lặp lên RTSP chỉ nghe ở `127.0.0.1:8554` (backend cũng kiểm quyền phát: user
 `fallback`, mật khẩu là khoá relay). Không ai xem trong 10 giây thì MediaMTX tắt ffmpeg.
 Theo ADR-0075 giai đoạn 2, script còn hỏi `/api/internal/stream-relay/fallback-position`
-lúc bắt đầu và mỗi `FALLBACK_POLL_SECONDS` (mặc định 3) giây: phát từ mốc của POI robot
-đang tới (hoặc vừa tới), và khi robot tới POI kế tiếp thì dừng rồi chạy lại ffmpeg ở mốc
-của POI đó (người xem thấy trình phát nối lại trong chốc lát). POI chưa có mốc, hoặc hỏi
-không được, thì video cứ phát tiếp. Cần chạy lại `install-relay.sh` để có script mới.
+lúc bắt đầu và mỗi `FALLBACK_POLL_SECONDS` (mặc định 3) giây: video phát từ đầu cho tới khi
+Operator chọn một POI trên màn hình vận hành; mỗi lần Operator chọn (kể cả chọn lại đúng POI
+cũ) thì script dừng rồi chạy lại ffmpeg ở mốc của POI đó (người xem thấy trình phát nối lại
+trong chốc lát). Robot đi tới đâu không làm video nhảy. Hỏi không được thì video cứ phát tiếp. Cần chạy lại `install-relay.sh` để có script mới.
 Hình được Cloudinary chuyển sẵn sang H.264 Baseline nên ffmpeg chỉ chép hình, chỉ đổi tiếng
 sang Opus (rất ít CPU). Học sinh không bao giờ thấy địa chỉ video. API cần thêm
 `Cloudinary__CloudName`, `Cloudinary__ApiKey`, `Cloudinary__ApiSecret` (installer in nhắc).
@@ -623,6 +623,70 @@ production không còn đọc biến này), rồi Redeploy. Trang lấy địa c
 | "Chưa mở được video dự phòng", log relay `no fallback video for fallback-…` | Tour không RUNNING, chưa tải video lên, hoặc API thiếu `Cloudinary__*` |
 | Video dự phòng mở được nhưng đen hoặc báo lỗi ngay sau khi tải lên | Cloudinary còn đang chuẩn bị bản 720p (vài phút sau khi tải lên); thử lại sau |
 | Log reaper `recheck ... answered 401` | `reaper.env` và `api.env` khác khoá: chạy lại install-relay.sh rồi chép lại dòng `QuestRelay__Key` |
+
+### Dời relay sang Singapore (giảm trễ, hình mượt hơn)
+
+Hình đi qua Internet hai lần: NUC → relay (SRT), relay → học sinh (WebRTC). Robot và học sinh ở
+Việt Nam, nên relay đặt ở Singapore (`ap-southeast-1`) thì cả hai chặng ngắn lại. Mất gói trên Wi-Fi
+robot cũng được gửi lại kịp hơn: SRT chỉ gửi lại được trong bộ đệm `latency=300000` (300 ms), và bộ
+đệm này cần lớn hơn RTT vài lần. Với relay ở xa (Mỹ, hoặc Sydney), 300 ms chỉ đủ cho khoảng một lần
+gửi lại.
+
+Coi chừng nhầm region: Singapore là **`ap-southeast-1`**; `ap-southeast-2` là **Sydney**. Đo ngày
+03/12/2026: `stream.` và `api.fptcampustour.cloud` cùng trỏ về một IP thuộc dải `ap-southeast-2` (Sydney)
+theo `ip-ranges.amazonaws.com`, bắt tay TCP từ một máy ở Việt Nam mất khoảng 250 ms. Security Group chặn
+ICMP nên `ping` không trả lời; đo bằng thời gian kết nối TCP, từ NUC:
+
+```bash
+for i in 1 2 3 4 5; do curl -s -o /dev/null -m 10 -w '%{time_connect}\n' https://stream.fptcampustour.cloud:8889/; done
+# xấp xỉ một RTT; Singapore thường dưới 0.08 s từ Việt Nam
+```
+
+Chỉ cần dời **relay**, backend giữ nguyên chỗ cũ. Relay chỉ hỏi API lúc có người mở kết nối và mỗi
+5 s cho reaper, không nằm trên đường đi của hình. Đường tiếng Staff (`voice-<tourId>`) và video dự
+phòng (`fallback-<tourId>`) đi cùng relay nên cũng được dời theo.
+
+Giữ **cùng tên miền và cùng file bí mật** thì API, NUC và Vercel không phải sửa gì, chỉ đổi DNS:
+
+1. Tạo máy Ubuntu nhỏ ở Singapore (EC2 `t3.small`/`t4g.small`, hoặc Lightsail). Relay chỉ chép
+   gói, CPU rất thấp. Gắn IP tĩnh (Elastic IP, hoặc Static IP của Lightsail). Chi phí chính là
+   băng thông ra (mỗi người xem nhận đúng `QUEST_VIDEO_BITRATE`). Gói Lightsail có kèm sẵn một
+   lượng băng thông ra; xem bảng giá AWS hiện tại trước khi chọn.
+2. Mở cổng vào (Security Group, hoặc tab Networking của Lightsail): `8889/tcp`, `8189/udp`,
+   `8189/tcp`, `8890/udp`; thêm `80/tcp` nếu lấy chứng chỉ bằng `--standalone`.
+3. Chép file bí mật từ máy cũ sang máy mới (giữ nguyên mật khẩu NUC, khoá relay, passphrase SRT):
+
+   ```bash
+   # máy cũ
+   sudo cat /etc/mediamtx-relay/secrets.env        # chép nội dung, KHÔNG commit, KHÔNG dán vào chat
+   # máy mới
+   sudo install -d -m 0750 /etc/mediamtx-relay
+   sudo nano /etc/mediamtx-relay/secrets.env       # dán vào
+   sudo chmod 600 /etc/mediamtx-relay/secrets.env
+   ```
+
+4. Lấy chứng chỉ `stream.fptcampustour.cloud` trên máy mới. Dùng DNS-01 như mục 1 ở trên thì làm
+   được ngay cả khi DNS còn trỏ về máy cũ. Dùng `--standalone` thì phải đổi DNS (bước 6) trước.
+5. Cài relay trên máy mới, chỉ rõ API vì API không ở máy này:
+
+   ```bash
+   sudo ROBOT_CODE=amr_01 API_URL=https://api.fptcampustour.cloud PUBLIC_IP=<IP tĩnh mới> \
+     bash install-relay.sh stream.fptcampustour.cloud
+   sudo bash install-relay.sh stream.fptcampustour.cloud --show   # các dòng phải giống hệt bản in trên máy cũ
+   ```
+
+   Với Cloudinary (video dự phòng) API vẫn giữ `Cloudinary__*` như cũ; máy mới chỉ cần `ffmpeg`
+   (script tự cài).
+6. Đổi bản ghi `A` của `stream.fptcampustour.cloud` sang IP mới (nên hạ TTL xuống 60 s từ hôm trước).
+7. Cho NUC nối lại để phân giải DNS mới: `sudo systemctl restart quest-relay-push`.
+8. Kiểm tra trên máy mới: `curl -s localhost:9997/v3/paths/get/quest` có `"ready": true`; mở trang học
+   sinh (hoặc "Kiểm tra trước khi bắt đầu") thấy hình; `ping` từ NUC ra RTT mới.
+9. Chạy ổn một buổi Tour rồi mới gỡ relay trên máy cũ: `sudo bash install-relay.sh --remove`
+   (giữ lại `/etc/mediamtx-relay` để quay lại nếu cần: trỏ DNS về IP cũ và cài lại).
+
+Sau khi dời, giữ `latency=300000`. Wi-Fi robot vẫn hay vỡ hình khi đi qua chỗ chuyển điểm phát thì
+tăng lên `latency=500000` trong `RELAY_SRT_URL` của NUC (thêm khoảng 0.2 s trễ). Muốn đổi số này cho
+mọi lần cài sau thì sửa dòng in `RELAY_SRT_URL` trong `install-relay.sh`.
 
 Chưa đưa qua relay: đàm thoại staff (`quest-mic`, `staff-mic`) và
 `VITE_QUEST_STATUS_URL` (`/device`) vẫn chỉ chạy trong LAN.

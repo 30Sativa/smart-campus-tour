@@ -42,7 +42,7 @@ working. Only the picture is missing.
 6. **Back to live.** The console recommends switching back while the robot stands at a POI, so Viewers hear that POI's
    narration again with the live picture. It is a recommendation, not a check.
 
-### Stage 2 (marks and relay seek implemented; "stay on recording" not)
+### Stage 2 (marks and Operator-picked relay seek implemented; "stay on recording" not)
 
 7. Staff enter, at upload, the start second of each POI in the recording.
    **Implemented (marks only):** the create/update Tour `configuration` takes `fallbackVideoMarks
@@ -54,15 +54,17 @@ working. Only the picture is missing.
    follow the stop order because a voting route may be recorded in another order. Omitting the field on update keeps
    the marks. In the form Staff type phút:giây per stop, or play the file just uploaded locally and take the current
    moment; a mark past the end of that file blocks saving.
-   **Implemented (relay seek, 2026-12-02):** on `FALLBACK` the recording starts at the mark of the POI the robot is
-   driving to (or, when not driving, the POI it last reached) and jumps to the next POI's mark when the robot reaches
-   it. The relay's publisher asks `GET /api/internal/stream-relay/fallback-position` at start and every 3 s; the answer
-   is `<segment> <seconds|->`, where the segment changes only on arrival at a POI (a new stop visit). It starts ffmpeg
-   with `-ss <seconds>` and stops and restarts it when the segment changes to a mark it is not already playing from, so
-   the drive between two POIs keeps showing the previous POI's footage (the drive in the recording) and a publisher
-   started mid-leg begins at the POI ahead. Before the first POI, at a POI without a mark, or with no marks, it plays
-   from the beginning or keeps playing. A restart drops the relay publisher for a moment, so Viewers see the player
-   reconnect at each jump. A failed ask keeps the video playing.
+   **Implemented (relay seek, Operator picks the POI, update 2026-12-04):** on `FALLBACK` the recording plays from the
+   beginning until the Tour's Operator picks a POI in the console (`PUT /api/staff/manage/tours/{id}/fallback-video/poi
+   {revisionStopId}`, only POIs with a mark in the current video, only while RUNNING and in `FALLBACK`; a
+   `FALLBACK_VIDEO_POI_SELECTED` TourEvent with actor and stop). The relay then jumps to that POI's mark. The robot's
+   progress never moves the recording. The relay's publisher asks `GET /api/internal/stream-relay/fallback-position` at
+   start and every 3 s; the answer is `<segment> <seconds|->`, where the segment is the choice event (`start` before any
+   choice in this fallback period) and the seconds the chosen POI's mark. It starts ffmpeg with `-ss <seconds>` and stops
+   and restarts it whenever the segment changes to one with a mark, so picking the same POI again replays it from its
+   mark. A switch to `LIVE` or `FALLBACK` after a choice cancels it: the next fallback period starts from the beginning
+   again. A restart drops the relay publisher for a moment, so Viewers see the player reconnect at each jump. A failed
+   ask keeps the video playing.
 8. Only then the console adds "Ở lại bản ghi đến hết Tour". **Not implemented.** Staff should still switch back as
    soon as the headset works again.
 
@@ -79,10 +81,11 @@ working. Only the picture is missing.
   and per fallback relay check.
 - Viewers who never get a switch never see the recording, even if their own connection to the relay fails; they see the
   reconnecting message.
-- The Staff detail returns `video {mode, since, actorName, reason, hasFallbackVideo}` for a RUNNING Tour.
+- The Staff detail returns `video {mode, since, actorName, reason, hasFallbackVideo, selectedRevisionStopId}` for a
+  RUNNING Tour.
 - Recordings are stored in an external media storage service (Cloudinary); the platform keeps only the URL and POI
   timestamps.
-- POI-synchronised playback is implemented at POI granularity (decision 7); "stay on recording" is deferred (Could,
+- Playback jumps at POI granularity to the POI the Operator picks (decision 7, update 2026-12-04); "stay on recording" is deferred (Could,
   out of V1 acceptance).
 - Not verified here: the relay on the real host, reaper timing after switching back, browser autoplay of the muted
   recording. The hardware test must cover them.
@@ -128,5 +131,28 @@ must not vote for the next POI (ADR-0065) while the Tour is in `FALLBACK`.
   before the close lets Viewers vote again.
 - Tests: `TourVotingSqlTests.WhileTheFallbackVideoPlays_TheOpenBallotIsPaused_AndVotesAreRefused_UntilLiveReturns`
   (SQL) and `StudentBallotBox.test.tsx` (web).
+
+Status unchanged: Proposed, needs the repository owner's acceptance.
+
+## Update 2026-12-04: the Operator picks the POI of the recording
+
+Requested by the user on 04/12/2026: the fallback video no longer follows the robot by itself; Staff choose the POI.
+This replaces the automatic seek of the update of 2026-12-02 and the switch-time POI selection of #575 (2026-12-03).
+
+- `PUT /api/staff/manage/tours/{id}/fallback-video/poi {revisionStopId}`: the Tour's Operator only (403 otherwise),
+  while RUNNING and in `FALLBACK`, and only for a stop with a mark in the current video (409 `VIDEO_MODE_INVALID`
+  otherwise). It writes a `FALLBACK_VIDEO_POI_SELECTED` TourEvent (actor, DataJson `{revisionStopId}`); no schema change.
+- The newest of the switch and choice events decides: a choice counts until the next switch. The Staff detail's `video`
+  adds `selectedRevisionStopId` (null in `LIVE` or before a choice).
+- `fallback-position` answers `start -` before a choice, otherwise the choice event id (32 hex digits) and the chosen
+  POI's mark. The publisher restarts when the segment changes to one with a mark, so the same POI picked again replays.
+- Live Operations shows, in `FALLBACK`, the marked POIs as buttons "N. Tên · m:ss" for the Operator and "Bản ghi đang
+  phát từ …" for everyone. The switch dialog says the recording starts from the beginning until a POI is picked.
+- The relay host must re-run `install-relay.sh`. An old publisher with this backend restarts only when the answer's
+  seconds change, so a repeated pick of the same POI does not replay.
+- Tests: `StreamRelayTests`,
+  `TourVideoModeSqlTests.OnlyTheOperatorChoosesAMarkedPoi_InFallback_AndTheRelayPlaysFromItsMark_UntilTheNextSwitch`
+  (SQL), `staff-operations.test.tsx` (web), `test_relay_install.py` (relay). Not verified here: the relay on the real
+  host and how long players take to reconnect after a jump.
 
 Status unchanged: Proposed, needs the repository owner's acceptance.

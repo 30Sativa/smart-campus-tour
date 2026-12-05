@@ -15,8 +15,10 @@ const overview: EngagementOverview = {
   pois: names.map((name, i) => ({ poiId: `p-${i}`, name, tours: 8, visits: 8, skips: 0, questions: 28 - i * 4,
     questionsPerVisit: (28 - i * 4) / 8, averageDwellSeconds: 180, averagePlannedDwellSeconds: 120,
     votesReceived: 3 + i * 2, viewersLeft: i, signals: i === 0 ? ['MOST_QUESTIONS', 'OVER_DWELL'] : [] })),
-  tours: [{ tourId: 'tour-1', name: 'Khám phá khuôn viên', state: 'COMPLETED', startedAt: '2026-11-12T02:00:00Z',
-    routeName: fullRouteName, acceptedRows: 12, joinedRows: 10, questions: 15, viewersLeft: 2 }],
+  tours: Array.from({ length: 8 }, (_, index) => ({ tourId: `tour-${index + 1}`, name: index === 0 ? 'Khám phá khuôn viên' : `Tour đoàn trường ${index}`,
+    state: 'COMPLETED', startedAt: `2026-11-${String(12 - index).padStart(2, '0')}T02:00:00Z`,
+    routeName: index === 0 ? fullRouteName : `Tuyến khám phá ${index}`, acceptedRows: [12, 17, 9, 10, 12, 8, 9, 7][index],
+    joinedRows: [10, 14, 7, 8, 10, 6, 7, 5][index], questions: [15, 20, 8, 11, 16, 9, 10, 7][index], viewersLeft: index === 0 ? 2 : 0 })),
 }
 const tour: TourEngagement = {
   tourId: 'tour-1', name: 'Khám phá khuôn viên', state: 'COMPLETED', scheduledStartAt: '2026-11-12T02:00:00Z',
@@ -36,19 +38,19 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await page.goto('/staff/engagement')
     const chart = page.getByRole('region', { name: 'Biểu đồ tương tác theo điểm dừng' })
     await expect(chart.getByRole('listitem')).toHaveCount(6)
+    const timeline = page.getByRole('region', { name: 'Biểu đồ tương tác theo buổi' })
+    await expect(timeline.getByRole('img', { name: 'Tương tác của 8 buổi: lời mời đã vào xem và câu hỏi AI' })).toBeVisible()
     if (viewport.width >= 1280) {
-      const distribution = await page.getByRole('region', { name: 'Phân bố câu hỏi AI' }).boundingBox()
-      const suggestions = await page.getByRole('region', { name: 'Gợi ý cải thiện tuyến' }).boundingBox()
       const comparison = await chart.boundingBox()
-      const audience = await page.getByRole('region', { name: 'Ai tham gia tương tác' }).boundingBox()
-      // Two rows of two cards, 24px apart: comparison beside suggestions, then audience beside the distribution.
-      expect(suggestions!.y).toBeCloseTo(comparison!.y, 0)
-      expect(suggestions!.x - (comparison!.x + comparison!.width)).toBeCloseTo(24, 0)
-      expect(distribution!.y).toBeCloseTo(audience!.y, 0)
-      expect(distribution!.x - (audience!.x + audience!.width)).toBeCloseTo(24, 0)
-      expect(audience!.y - (comparison!.y + comparison!.height)).toBeCloseTo(24, 0)
+      const history = await timeline.boundingBox()
+      const detailBox = await page.getByRole('region', { name: 'Số liệu chi tiết' }).boundingBox()
+      expect(history!.y).toBeCloseTo(comparison!.y, 0)
+      expect(history!.x - (comparison!.x + comparison!.width)).toBeCloseTo(20, 0)
+      expect(detailBox!.y - (comparison!.y + comparison!.height)).toBeCloseTo(24, 0)
     }
     await page.screenshot({ path: `e2e-results/engagement-${viewport.width}.png`, fullPage: true })
+    await timeline.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: `e2e-results/engagement-timeline-${viewport.width}.png`, fullPage: true })
     const detail = page.getByRole('region', { name: 'Số liệu chi tiết' })
     await expect(detail.getByRole('table', { name: 'Tương tác theo POI', exact: true })).toBeVisible()
     await page.getByRole('region', { name: 'Ai tham gia tương tác' }).scrollIntoViewIfNeeded()
@@ -59,7 +61,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await expect(chart.getByRole('listitem').first()).toContainText('Khuôn viên ngoài trời')
     await chart.getByRole('button', { name: 'Xem tất cả 7 điểm' }).click()
     await expect(chart.getByRole('listitem')).toHaveCount(7)
-    await page.getByRole('button', { name: 'Theo buổi (1)' }).click()
+    await page.getByRole('button', { name: 'Theo buổi (8)' }).click()
     const names = page.locator('details').filter({ has: page.getByText('Tên đầy đủ', { exact: true }) })
     await names.locator('summary').click()
     await expect(names.getByText(fullRouteName, { exact: true })).toBeVisible()
