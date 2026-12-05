@@ -1051,7 +1051,9 @@ effective `verificationMethod`, and proposals add `sourcePoiId`. Route save retu
 `POI_NARRATION_NOT_APPROVED` for a stop without approved narration (ADR-0060). See ADR-0038.
 
 Map and pose input limits (ADR-0040): `POST /api/technical/map-versions` returns 409
-`MAP_PACKAGE_DUPLICATE` for a package already in that area. POI create and draft return 422
+`MAP_PACKAGE_DUPLICATE` for a package already in that area or currently active (`RetiredAt == null`)
+in another area, and `POST /api/technical/map-versions/{id}/reopen` returns 409
+`MAP_PACKAGE_DUPLICATE` if another active version currently holds that package SHA-256. POI create and draft return 422
 `POI_CAMERA_PRESET_INVALID` unless the preset is `FRONT`, `LEFT`, `RIGHT`, `NONE`, `SWEEP`, `SWEEP:<10..170>` or `ANGLE:<pan>,<tilt>` (pan −170..170, positive left; tilt −18..18, positive up; at most one decimal), any case, stored canonical
 (ADR-0045 addendum 10/11/2026: the preset is what the VR camera head does at the POI). A newly
 written POI or route pose returns 422 `POSE_CLEARANCE_INSUFFICIENT` unless every cell within

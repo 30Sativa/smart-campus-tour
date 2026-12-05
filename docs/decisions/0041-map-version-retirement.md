@@ -24,7 +24,7 @@ What Staff actually need is to stop a version being chosen again while keeping i
    - Tour create (owner decision), and the slots it is built from. READY and Start are not re-checked: retirement is refused while such Tours exist.
 7. **The newest version can be retired (owner decision).** An area's row then shows its nearest version still in use. Older versions may stay open.
 8. **What it keeps.** Existing POIs, routes, revisions, verification records, test runs, PASS results and Tours are unchanged and stay readable. The confirmation lists the routes that use the version, and shows each blocker with a link.
-9. **"Mở lại"** only lifts the stop, like routes and robots.
+9. **"Mở lại"** lifts the stop, like routes and robots — except it is refused at the application layer with 409 `MAP_PACKAGE_DUPLICATE` (naming the active area and version) if another active map version currently holds the same `PackageSha256` (ADR-0040 amendment 2026-12-04).
 
 ## Implementation notes
 
