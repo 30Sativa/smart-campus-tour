@@ -14,6 +14,8 @@ export const PRIVACY_CONSENT_LABEL = 'Tôi đã đọc và đồng ý với các
 const sections: { title: string; items: string[] }[] = [
   { title: 'Căn cứ tham chiếu', items: [
     'Pháp luật Việt Nam về bảo vệ dữ liệu cá nhân, trong đó có Luật Bảo vệ dữ liệu cá nhân năm 2025 (có hiệu lực từ ngày 01/01/2026), Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân và các văn bản hướng dẫn liên quan.',
+    'Luật Tiếp cận thông tin số 01/2026/QH16 (có hiệu lực từ ngày 01/09/2026): việc tiếp cận thông tin thuộc dữ liệu cá nhân cần có sự đồng ý của người đó và thực hiện theo pháp luật về bảo vệ dữ liệu cá nhân; nghiêm cấm phát tán trái pháp luật hoặc cố ý làm lộ thông tin liên quan đến dữ liệu cá nhân.',
+
   ] },
   { title: 'Thông tin được thu thập', items: [
     'Tên trường, tên đoàn, họ tên và email của người liên hệ.',
