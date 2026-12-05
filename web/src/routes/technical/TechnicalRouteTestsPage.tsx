@@ -8,7 +8,6 @@ import { buttonClass, inputClass, labelClass, rowClass, tdClass, thClass } from 
 import { RERUN_NEEDED, RESULT_KEPT, expectedDurationText, failedCheckNames, hasScheduledToursOnPath, legCoverageText, missingLegsText, resultSource, revisionLabel, revisionTone, routeChangeText, routeChanges, runOnPath, runResultTag, runRuleNote, sharedResultLine } from '../../features/administration/routes/route-messages'
 import { campusShortStamp } from '../../features/administration/tours/tour-calendar'
 import type { RouteTestRun, VersionedRoute } from '../../features/administration/routes/versioned-api'
-import { DeployToRobotDialog } from '../../features/technical/DeployToRobotDialog'
 import { ReadyRobotField } from '../../features/technical/ReadyRobotField'
 import { robotForMap, routeReturnPath } from '../../features/technical/robot-readiness'
 import { RouteRerunSection } from '../../features/technical/RouteRerunSection'
@@ -53,9 +52,6 @@ export default function TechnicalRouteTestsPage() {
   const routes = useSubmittedRoutes()
   const [filter, setFilter] = useState<RouteFilter>('pending')
   const [dialog, setDialog] = useState<Dialog | null>(null)
-  // The robot picker replaces the test form rather than opening inside its <form> (see ReadyRobotField); it keeps
-  // the route so Hủy reopens that form.
-  const [assigning, setAssigning] = useState<{ mapVersionId: string; mapLabel: string; preselectRobotId?: string; route: VersionedRoute } | null>(null)
   // `?route=<revisionId>` is where the robot page sends someone back to: it reopens that route's test or its result.
   const [searchParams, setSearchParams] = useSearchParams()
   const [linkedRoute, setLinkedRoute] = useState(() => searchParams.get('route'))
@@ -126,16 +122,13 @@ export default function TechnicalRouteTestsPage() {
         <Notice role="none" tone="info"><b>{RESULT_KEPT.lead}</b>{RESULT_KEPT.rest}</Notice>
       </div>
 
-      {dialog?.view === 'record' && <RecordRouteTestModal key={dialog.route.revisionId} route={dialog.route} onClose={() => setDialog(null)}
-        onAssignRobot={(mapLabel, preselectRobotId) => { setAssigning({ mapVersionId: dialog.route.mapVersionId, mapLabel, preselectRobotId, route: dialog.route }); setDialog(null) }} />}
-      {assigning && <DeployToRobotDialog mapVersionId={assigning.mapVersionId} mapLabel={assigning.mapLabel} preselectRobotId={assigning.preselectRobotId} returnTo={routeReturnPath(assigning.route.revisionId)}
-        onClose={() => { setDialog({ view: 'record', route: assigning.route }); setAssigning(null) }} />}
+      {dialog?.view === 'record' && <RecordRouteTestModal key={dialog.route.revisionId} route={dialog.route} onClose={() => setDialog(null)} />}
       {dialog?.view === 'result' && <RouteResultModal key={dialog.route.revisionId} route={dialog.route} onRecord={() => setDialog({ view: 'record', route: dialog.route })} onClose={() => setDialog(null)} />}
     </TechnicalPage>
   )
 }
 
-function RecordRouteTestModal({ route, onClose, onAssignRobot }: { route: VersionedRoute; onClose: () => void; onAssignRobot: (mapLabel: string, preselectRobotId?: string) => void }) {
+function RecordRouteTestModal({ route, onClose }: { route: VersionedRoute; onClose: () => void }) {
   const record = useRecordRouteTest()
   const mapLabelOf = useMapShortLabel()
   const robots = usePhysicalRobots()
@@ -203,7 +196,7 @@ function RecordRouteTestModal({ route, onClose, onAssignRobot }: { route: Versio
       footer={<div className="flex flex-wrap items-center justify-end gap-2"><SaveBlockedHint id="route-test-missing" missing={missingToSave} /><ComputedResult passed={resultCode === 'PASS'} pending={pending} failed={failedCheckNames({ allStopsReached, safelyStopped, localizationPassed })} /><button type="button" className={buttonClass('secondary')} onClick={onClose}>Đóng</button><button type="submit" form="route-test-form" className={buttonClass('primary')} aria-describedby={ready ? undefined : 'route-test-missing'} disabled={!ready || record.isPending}>{record.isPending ? 'Đang lưu…' : 'Lưu kết quả'}</button></div>}>
       <form id="route-test-form" className="space-y-3.5" onSubmit={submit}>
         <div>
-          <ReadyRobotField robots={robots} mapVersionId={route.mapVersionId} map={maps.data?.find(item => item.map.id === route.mapVersionId)?.map} subject="tuyến" returnTo={routeReturnPath(route.revisionId)} onAssignRobot={onAssignRobot} />
+          <ReadyRobotField robots={robots} mapVersionId={route.mapVersionId} map={maps.data?.find(item => item.map.id === route.mapVersionId)?.map} subject="tuyến" returnTo={routeReturnPath(route.revisionId)} />
           {errors.robotCode && <p role="alert" className="mt-1 text-xs text-[#b23e18]">{errors.robotCode}</p>}
         </div>
         <div>

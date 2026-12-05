@@ -41,6 +41,12 @@ export function robotSetupPath(robotId: string, mapVersionId?: string, returnTo?
   return `/technical/robots?robot=${encodeURIComponent(robotId)}${mapVersionId ? `&map=${encodeURIComponent(mapVersionId)}` : ''}${back ? `&returnTo=${encodeURIComponent(back)}` : ''}`
 }
 
+/** The robot page with only `returnTo`, when no single robot is preselected for this map. */
+export function robotsReturnPath(returnTo?: string) {
+  const back = technicalReturnPath(returnTo)
+  return back ? `/technical/robots?returnTo=${encodeURIComponent(back)}` : '/technical/robots'
+}
+
 /** The return paths of the two forms that send someone to the robot page. */
 export const poiReturnPath = (proposalId: string) => `/technical/pois?poi=${encodeURIComponent(proposalId)}`
 export const routeReturnPath = (revisionId: string) => `/technical/route-tests?route=${encodeURIComponent(revisionId)}`

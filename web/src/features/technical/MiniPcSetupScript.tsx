@@ -30,7 +30,7 @@ export function CommandLine({ command, copyLabel }: { command: string; copyLabel
  * the order the script asks. Used by the setup's MiniPC step right after a key is issued, and by the key dialog after a
  * new key. The only main button says the key is on the MiniPC; its owner then drops the key from the screen.
  */
-export function MiniPcSetupScript({ robotCode, secret, onDone }: { robotCode: string; secret: string; onDone: () => void }) {
+export function MiniPcSetupScript({ robotCode, secret, hasMap = true, onDone }: { robotCode: string; secret: string; hasMap?: boolean; onDone: () => void }) {
   const fleet = fleetSyncUrl(API_BASE_URL)
   const urlNote = !fleet.known ? scriptText.unknownUrl : fleet.isDefault ? scriptText.keepDefault : null
   const rows: Array<{ label: string; value: string; note?: string | null }> = [
@@ -57,7 +57,7 @@ export function MiniPcSetupScript({ robotCode, secret, onDone }: { robotCode: st
       <ul className="list-disc space-y-0.5 pl-5 text-xs">
         <li>{scriptText.overwrite}</li>
         <li>{scriptText.probe}</li>
-        <li>{scriptText.next}</li>
+        <li>{hasMap ? scriptText.next : scriptText.nextNoMap}</li>
       </ul>
       <div className="flex justify-end"><button type="button" className={buttonClass('primary', 'sm')} onClick={onDone}>{scriptText.done}</button></div>
     </section>
