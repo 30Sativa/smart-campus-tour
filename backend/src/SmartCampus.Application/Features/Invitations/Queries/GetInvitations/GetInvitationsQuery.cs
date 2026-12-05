@@ -15,6 +15,8 @@ public sealed class GetInvitationsQueryHandler(IInvitationRepository repository,
     {
         var read = await repository.ReadAsync(query.RegistrationId, query.Owner, ct) ?? throw new NotFoundException("Không tìm thấy đăng ký.");
         var now = clock.GetUtcNow();
+        // ADR-0083: only Staff revokes or reissues; a Representative (Owner set) may only resend.
+        var staff = query.Owner is null;
         var items = read.Invitations.OrderBy(i => i.RosterRow.RowNumber).Select(i => {
             var latest = read.Audits.LastOrDefault(a => a.EntityId == i.Id.ToString("D") && a.Action == InvitationAudit.Requested);
             var result = latest is null ? null : read.Audits.LastOrDefault(a => a.CorrelationId == latest.CorrelationId && a.Action == InvitationAudit.Result);
@@ -28,8 +30,8 @@ public sealed class GetInvitationsQueryHandler(IInvitationRepository repository,
             return new InvitationItem(i.Id, i.RosterRow.RowNumber, i.RosterRow.RowType, i.RosterRow.DisplayName, i.RosterRow.Email,
                 Convert.ToBase64String(i.RowVersion), i.AccessVersion, i.ExpiresAt, i.RevokedAt,
                 result?.ResultCode ?? (latest is null ? "NOT_REQUESTED" : "PENDING"), latest?.OccurredAt,
-                send && cooldown, settings.Enabled && cooldown && InvitationPolicy.CanReissue(read.Tour, read.Registration, i, now),
-                settings.Enabled && InvitationPolicy.CanRevoke(read.Tour, read.Registration, i, now),
+                send && cooldown, staff && settings.Enabled && cooldown && InvitationPolicy.CanReissue(read.Tour, read.Registration, i, now),
+                staff && settings.Enabled && InvitationPolicy.CanRevoke(read.Tour, read.Registration, i, now),
                 ViewerReconnectPolicy.Presence(sessions is not null, open, sessions?.UnendedLastSeenAt, now),
                 sessions?.FirstEnteredAt, sessions?.LastSeenAt, open ? sessions!.UnendedExpiresAt : null);
         }).ToArray();

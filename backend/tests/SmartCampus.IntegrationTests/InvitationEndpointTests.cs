@@ -370,21 +370,22 @@ public sealed class InvitationEndpointTests
         await using var f = await Fixture.CreateAsync();
         await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(f.Database.ConnectionString, Settings());
         f.Bind(host.Client, await LoginAsync(host.Client, "rep.one"));
-        var id = await ApproveAsync(f, await LoginAsync(host.Client, "review.staff"));
+        var reviewer = await LoginAsync(host.Client, "review.staff");
+        var id = await ApproveAsync(f, reviewer);
         var item = (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items")[0];
         var invitationId = item.GetProperty("id").GetGuid();
         var code = await CodeAsync(f, invitationId);
         await f.Database.ExecuteAsync("UPDATE dbo.Tours SET State='CANCELLED',StartedAt=SYSDATETIMEOFFSET();");
-        var current = (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items")[0];
+        var current = (await f.SendAsync(HttpMethod.Get, Path(id), token: reviewer)).Data.GetProperty("items")[0];
         Assert.False(current.GetProperty("canReissue").GetBoolean());
         Assert.True(current.GetProperty("canRevoke").GetBoolean());
-        Assert.Equal(HttpStatusCode.Conflict, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/reissue", Write(current, Guid.NewGuid()))).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/reissue", Write(current, Guid.NewGuid()), token: reviewer)).Status);
         Assert.Equal(HttpStatusCode.OK, (await AccessAsync(host.Client, f.TourId, "join", code)).Status);
-        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/revoke", Write(current, Guid.NewGuid()))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/revoke", Write(current, Guid.NewGuid()), token: reviewer)).Status);
         await f.Database.ExecuteAsync("UPDATE dbo.Tours SET State='SCHEDULED'; UPDATE dbo.Invitations SET ExpiresAt=DATEADD(minute,-1,SYSDATETIMEOFFSET());");
-        current = (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items")[0];
+        current = (await f.SendAsync(HttpMethod.Get, Path(id), token: reviewer)).Data.GetProperty("items")[0];
         Assert.False(current.GetProperty("canReissue").GetBoolean());
-        Assert.Equal(HttpStatusCode.Conflict, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/reissue", Write(current, Guid.NewGuid()))).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/reissue", Write(current, Guid.NewGuid()), token: reviewer)).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await AccessAsync(host.Client, f.TourId, "join", code)).Status);
         await using var db = f.Context();
         Assert.Equal(2, await db.AuditLogs.CountAsync(a => a.Action == "EMAIL_SEND_REQUESTED"));
@@ -429,8 +430,8 @@ public sealed class InvitationEndpointTests
         await f.Database.ExecuteAsync("UPDATE dbo.AuditLogs SET OccurredAt=DATEADD(minute,-2,OccurredAt) WHERE Action='EMAIL_SEND_REQUESTED';");
         var expiry = item.GetProperty("expiresAt").GetDateTimeOffset();
         request = Guid.NewGuid();
-        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/reissue", Write(item, request))).Status);
-        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/reissue", Write(item, request))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/reissue", Write(item, request), token: admin)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/reissue", Write(item, request), token: admin)).Status);
         var newCode = await CodeAsync(f, invitationId); Assert.NotEqual(code, newCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await AccessAsync(host.Client, f.TourId, "join", code)).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await AccessAsync(host.Client, f.TourId, "session", cookie: cookie)).Status);
@@ -438,7 +439,7 @@ public sealed class InvitationEndpointTests
         Assert.Equal(expiry, current.GetProperty("expiresAt").GetDateTimeOffset());
         var next = await AccessAsync(host.Client, f.TourId, "join", newCode);
         Assert.Equal(HttpStatusCode.OK, next.Status);
-        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/revoke", Write(current, Guid.NewGuid()))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/revoke", Write(current, Guid.NewGuid()), token: admin)).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await AccessAsync(host.Client, f.TourId, "join", newCode)).Status);
         await using var db = f.Context();
         Assert.Equal("APPROVED", (await db.GroupRegistrations.SingleAsync()).State);
@@ -465,8 +466,15 @@ public sealed class InvitationEndpointTests
         // Writes take the shared owner-scoped Tour-first lock: another Representative cannot even locate the group.
         Assert.Equal(HttpStatusCode.NotFound, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitation}/revoke", Write(item, Guid.NewGuid()),
             token: await LoginAsync(host.Client, "rep.two"))).Status);
+        // ADR-0083: the owning Representative may only resend; revoking and reissuing a code is Staff only.
+        Assert.False(item.GetProperty("canReissue").GetBoolean());
+        Assert.False(item.GetProperty("canRevoke").GetBoolean());
+        Assert.Equal(HttpStatusCode.Forbidden, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitation}/revoke", Write(item, Guid.NewGuid()))).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitation}/reissue", Write(item, Guid.NewGuid()))).Status);
         var staff = await LoginAsync(host.Client, "invite.staff");
         Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Get, Path(id), token: staff)).Status);
+        var staffItem = (await f.SendAsync(HttpMethod.Get, Path(id), token: staff)).Data.GetProperty("items")[0];
+        Assert.True(staffItem.GetProperty("canRevoke").GetBoolean());
         Assert.Equal(HttpStatusCode.NotFound, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{Guid.NewGuid()}/revoke", Write(item, Guid.NewGuid()), token: staff)).Status);
         var admin = await LoginAsync(host.Client, "rep.admin");
         Assert.Equal(HttpStatusCode.Forbidden, (await f.SendAsync(HttpMethod.Get, Path(id), token: admin)).Status);
@@ -762,7 +770,8 @@ public sealed class InvitationEndpointTests
         await using var f = await Fixture.CreateAsync();
         await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(f.Database.ConnectionString, Settings());
         f.Bind(host.Client, await LoginAsync(host.Client, "rep.one"));
-        var id = await ApproveAsync(f, await LoginAsync(host.Client, "review.staff"));
+        var reviewer = await LoginAsync(host.Client, "review.staff");
+        var id = await ApproveAsync(f, reviewer);
         async Task<JsonElement> Item(Guid invitation) => (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items")
             .EnumerateArray().Single(i => i.GetProperty("id").GetGuid() == invitation);
         var items = (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items");
@@ -805,7 +814,7 @@ public sealed class InvitationEndpointTests
         Assert.Equal(firstEntered, Time(item, "firstEnteredAt"));
 
         await f.Database.ExecuteAsync("UPDATE dbo.AuditLogs SET OccurredAt=DATEADD(minute,-2,OccurredAt) WHERE Action='EMAIL_SEND_REQUESTED';");
-        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitation}/reissue", Write(item, Guid.NewGuid()))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitation}/reissue", Write(item, Guid.NewGuid()), token: reviewer)).Status);
         item = await Item(invitation);
         Assert.Equal("LEFT", Presence(item));
         Assert.Null(Time(item, "sessionExpiresAt"));
@@ -814,7 +823,7 @@ public sealed class InvitationEndpointTests
         Assert.Equal(HttpStatusCode.OK, (await AccessAsync(host.Client, f.TourId, "join", await CodeAsync(f, invitation))).Status);
         item = await Item(invitation);
         Assert.Equal("CONNECTED", Presence(item));
-        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitation}/revoke", Write(item, Guid.NewGuid()))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitation}/revoke", Write(item, Guid.NewGuid()), token: reviewer)).Status);
         item = await Item(invitation);
         Assert.Equal("LEFT", Presence(item));
         Assert.Null(Time(item, "sessionExpiresAt"));
@@ -917,7 +926,8 @@ public sealed class InvitationEndpointTests
         settings["AiAssistant__ServiceKey"] = "integration-test-service-key";
         await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(f.Database.ConnectionString, settings);
         f.Bind(host.Client, await LoginAsync(host.Client, "rep.one"));
-        var registration = await ApproveAsync(f, await LoginAsync(host.Client, "review.staff"));
+        var reviewer = await LoginAsync(host.Client, "review.staff");
+        var registration = await ApproveAsync(f, reviewer);
         var item = (await f.SendAsync(HttpMethod.Get, Path(registration))).Data.GetProperty("items")[0];
         var invitation = item.GetProperty("id").GetGuid();
         var joined = await AccessAsync(host.Client, f.TourId, "join", await CodeAsync(f, invitation));
@@ -927,7 +937,7 @@ public sealed class InvitationEndpointTests
         {
             await assistant.Received.Task.WaitAsync(TimeSpan.FromSeconds(10));
             item = (await f.SendAsync(HttpMethod.Get, Path(registration))).Data.GetProperty("items")[0];
-            Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(registration) + $"/{invitation}/revoke", Write(item, Guid.NewGuid()))).Status);
+            Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(registration) + $"/{invitation}/revoke", Write(item, Guid.NewGuid()), token: reviewer)).Status);
         }
         finally { release.TrySetResult(); }
         Assert.Equal(HttpStatusCode.Unauthorized, (await answering).Status);
@@ -963,7 +973,8 @@ public sealed class InvitationEndpointTests
         settings["QuestRelay__PublishPasswordSha256"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData("nuc-pass"u8));
         await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(f.Database.ConnectionString, settings);
         f.Bind(host.Client, await LoginAsync(host.Client, "rep.one"));
-        var id = await ApproveAsync(f, await LoginAsync(host.Client, "review.staff"));
+        var reviewer = await LoginAsync(host.Client, "review.staff");
+        var id = await ApproveAsync(f, reviewer);
         var item = (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items")[0];
         var invitationId = item.GetProperty("id").GetGuid();
         var cookie = CookieHeader((await AccessAsync(host.Client, f.TourId, "join", await CodeAsync(f, invitationId))).Cookie!);
@@ -1024,7 +1035,7 @@ public sealed class InvitationEndpointTests
         await f.Database.ExecuteAsync("UPDATE dbo.Tours SET State='RUNNING',EndedAt=NULL;");
         Assert.Equal(HttpStatusCode.NoContent, await RelayAsync(host.Client, "recheck", new { path = "quest", query = "token=" + token }));
         var current = (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items")[0];
-        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/revoke", Write(current, Guid.NewGuid()))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/revoke", Write(current, Guid.NewGuid()), token: reviewer)).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await StreamAccessAsync(host.Client, f.TourId, cookie)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, await RelayAsync(host.Client, "auth", Read("token=" + token)));
         Assert.Equal(HttpStatusCode.Forbidden, await RelayAsync(host.Client, "recheck", new { path = "quest", query = "token=" + token }));
@@ -1061,7 +1072,8 @@ public sealed class InvitationEndpointTests
         settings["Cloudinary__ApiSecret"] = "integration-cloudinary-secret";
         await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(f.Database.ConnectionString, settings);
         f.Bind(host.Client, await LoginAsync(host.Client, "rep.one"));
-        var id = await ApproveAsync(f, await LoginAsync(host.Client, "review.staff"));
+        var reviewer = await LoginAsync(host.Client, "review.staff");
+        var id = await ApproveAsync(f, reviewer);
         var item = (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items")[0];
         var invitationId = item.GetProperty("id").GetGuid();
         var join = await AccessAsync(host.Client, f.TourId, "join", await CodeAsync(f, invitationId));
@@ -1126,7 +1138,7 @@ public sealed class InvitationEndpointTests
         await f.Database.ExecuteAsync("UPDATE dbo.Tours SET State='RUNNING',EndedAt=NULL;");
         Assert.Equal(HttpStatusCode.NoContent, await RelayAsync(host.Client, "recheck", new { path, query = "token=" + token }));
         var current = (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items")[0];
-        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/revoke", Write(current, Guid.NewGuid()))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/revoke", Write(current, Guid.NewGuid()), token: reviewer)).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await FallbackAccessAsync(host.Client, f.TourId, cookie)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, await RelayAsync(host.Client, "recheck", new { path, query = "token=" + token }));
     }
@@ -1167,7 +1179,8 @@ public sealed class InvitationEndpointTests
         settings["AiAssistant__ServiceKey"] = "integration-test-service-key";
         await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(f.Database.ConnectionString, settings);
         f.Bind(host.Client, await LoginAsync(host.Client, "rep.one"));
-        var id = await ApproveAsync(f, await LoginAsync(host.Client, "review.staff"));
+        var reviewer = await LoginAsync(host.Client, "review.staff");
+        var id = await ApproveAsync(f, reviewer);
         var item = (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items")[0];
         var invitationId = item.GetProperty("id").GetGuid();
         var join = await AccessAsync(host.Client, f.TourId, "join", await CodeAsync(f, invitationId));
@@ -1201,7 +1214,7 @@ public sealed class InvitationEndpointTests
         assistant.Status = 200;
         assistant.ResponseBody = """{"answer":"Sau thu hồi.","outOfScope":false,"usedSources":[],"contentVersion":"t"}""";
         var current = (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items")[0];
-        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/revoke", Write(current, Guid.NewGuid()))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/revoke", Write(current, Guid.NewGuid()), token: reviewer)).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await AskAsync(host.Client, f.TourId, cookie, "Câu sau thu hồi?")).Status);
         Assert.Equal(2, assistant.Requests.Count);
     }
@@ -1248,12 +1261,13 @@ public sealed class InvitationEndpointTests
         await using var f = await Fixture.CreateAsync();
         await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(f.Database.ConnectionString, Settings());
         f.Bind(host.Client, await LoginAsync(host.Client, "rep.one"));
-        var id = await ApproveAsync(f, await LoginAsync(host.Client, "review.staff"));
+        var reviewer = await LoginAsync(host.Client, "review.staff");
+        var id = await ApproveAsync(f, reviewer);
         var item = (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items")[0];
         var invitationId = item.GetProperty("id").GetGuid();
         var request = Guid.NewGuid();
-        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/revoke", Write(item, request))).Status);
-        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/revoke", Write(item, request))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/revoke", Write(item, request), token: reviewer)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/revoke", Write(item, request), token: reviewer)).Status);
         Assert.Equal([invitationId.ToString("D")], await RevokeNoticeTargetsAsync(f));
 
         var sender = new RevokeNoticeSender();
@@ -1275,7 +1289,7 @@ public sealed class InvitationEndpointTests
 
         var current = (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items").EnumerateArray()
             .Single(i => i.GetProperty("id").GetGuid() == invitationId);
-        Assert.Equal(HttpStatusCode.Conflict, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/revoke", Write(current, Guid.NewGuid()))).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/revoke", Write(current, Guid.NewGuid()), token: reviewer)).Status);
         Assert.Single(await RevokeNoticeTargetsAsync(f));
         await AssertNoAuditHoldsAnAddressAsync(f);
     }
@@ -1286,14 +1300,15 @@ public sealed class InvitationEndpointTests
         await using var f = await Fixture.CreateAsync();
         await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(f.Database.ConnectionString, Settings());
         f.Bind(host.Client, await LoginAsync(host.Client, "rep.one"));
-        var id = await ApproveAsync(f, await LoginAsync(host.Client, "review.staff"));
+        var reviewer = await LoginAsync(host.Client, "review.staff");
+        var id = await ApproveAsync(f, reviewer);
         var item = (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items")[0];
         var invitationId = item.GetProperty("id").GetGuid();
-        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/revoke", Write(item, Guid.NewGuid()))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/revoke", Write(item, Guid.NewGuid()), token: reviewer)).Status);
         await f.Database.ExecuteAsync("UPDATE dbo.AuditLogs SET OccurredAt=DATEADD(minute,-2,OccurredAt) WHERE Action='EMAIL_SEND_REQUESTED';");
         var current = (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items").EnumerateArray()
             .Single(i => i.GetProperty("id").GetGuid() == invitationId);
-        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/reissue", Write(current, Guid.NewGuid()))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/reissue", Write(current, Guid.NewGuid()), token: reviewer)).Status);
 
         var sender = new RevokeNoticeSender();
         await using var provider = RevokeNoticeServices(f, sender);
@@ -1311,11 +1326,12 @@ public sealed class InvitationEndpointTests
         await using var f = await Fixture.CreateAsync();
         await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(f.Database.ConnectionString, Settings());
         f.Bind(host.Client, await LoginAsync(host.Client, "rep.one"));
-        var id = await ApproveAsync(f, await LoginAsync(host.Client, "review.staff"));
+        var reviewer = await LoginAsync(host.Client, "review.staff");
+        var id = await ApproveAsync(f, reviewer);
         var items = (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items").EnumerateArray().ToArray();
         var revokedFirst = items[0].GetProperty("id").GetGuid();
         var removedLive = items[1].GetProperty("id").GetGuid();
-        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{revokedFirst}/revoke", Write(items[0], Guid.NewGuid()))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{revokedFirst}/revoke", Write(items[0], Guid.NewGuid()), token: reviewer)).Status);
 
         // Both rows leave the roster; only the one still usable gets a notice for it.
         var detail = await f.DataAsync($"/registrations/{id}");
