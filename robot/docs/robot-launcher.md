@@ -247,4 +247,6 @@ Mặc định tắt. Với `FLEET_HEAD_ENABLED=true` trong profile, mọi `fleet
   sau bắt đầu (`head_poi_auto`, `robot/ros2_ws/src/fleet_bridge/README.md`).
 
 Cần thêm phía backend `FleetHead__Enabled=true` (`backend/docs/fleet-head.md`); Tour ở chế độ đầu camera AUTO.
-Dịch vụ đọc profile lúc khởi động: sửa xong thì `robot fleet restart`. `robot fleet --dry-run` in argv để kiểm.
+Dịch vụ đọc profile lúc khởi động: sửa xong thì `robot fleet restart`. Riêng `fleet-sync.env`, tệp khóa và gói bản đồ nó
+trỏ tới thì dịch vụ tự nạp: tệp đổi và đứng yên 2 giây là bridge chạy lại với cấu hình mới (cấu hình mới sai thì giữ
+bridge cũ, lý do ở `robot fleet status`, dòng `config`). `robot fleet` chạy tay chỉ in cảnh báo, phải tự chạy lại. `robot fleet --dry-run` in argv để kiểm.

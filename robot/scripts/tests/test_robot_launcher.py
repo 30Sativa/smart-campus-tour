@@ -938,6 +938,95 @@ def test_fleet_service_restarts_a_bridge_that_exits(world):
         stop_service(svc)
 
 
+def edit_env(w, old, new):
+    env_file = w['tmp'] / 'fleet-sync.env'
+    env_file.write_text(env_file.read_text().replace(old, new))
+
+
+# 05/12 (amr_05): an edited fleet-sync.env was ignored until "robot fleet restart"; the service reloads it now.
+def test_fleet_service_restarts_the_bridge_once_when_the_config_changes(world):
+    fleet_profile(world)
+    svc = start_service(world, SCT_FLEET_SETTLE='0.6')
+    try:
+        assert wait_until(lambda: len(bridge_runs(world)) == 1), service_status(world)
+        edit_env(world, 'map2-key', 'tang-1-v1')
+        assert wait_until(lambda: len(bridge_runs(world)) == 2), service_status(world)
+        time.sleep(2)
+        assert len(bridge_runs(world)) == 2
+        assert 'map_key:=tang-1-v1' in bridge_runs(world)[-1]
+        st = service_status(world)
+        assert st['restarts'] == 0 and st['config_change'].startswith('restarted: config changed at ')
+        assert 'config       restarted: config changed at' in robot(world, 'fleet', 'status').stdout
+    finally:
+        stop_service(svc)
+
+
+def test_fleet_service_keeps_the_running_bridge_when_the_new_config_is_invalid(world):
+    fleet_profile(world)
+    svc = start_service(world, SCT_FLEET_SETTLE='0.6')
+    try:
+        assert wait_until(lambda: len(bridge_runs(world)) == 1), service_status(world)
+        pid = service_status(world)['child_pid']
+        edit_env(world, 'export FLEET_ROBOT_MAP_KEY=map2-key\n', '')
+        assert wait_until(lambda: 'cấu hình mới không hợp lệ' in (service_status(world).get('why') or '')), service_status(world)
+        st = service_status(world)
+        assert 'FLEET_ROBOT_MAP_KEY' in st['why'] and st['why'].endswith('vẫn chạy cấu hình cũ')
+        assert st['child_pid'] == pid and len(bridge_runs(world)) == 1
+        os.kill(pid, 0)                       # still alive
+    finally:
+        stop_service(svc)
+
+
+def test_fleet_service_retries_at_once_when_the_config_changes_during_backoff(world):
+    fleet_profile(world)
+    (world['tmp'] / 'bridge_exit').write_text('2')            # configuration error: waits BACKOFF_MAX
+    svc = start_service(world, SCT_FLEET_SETTLE='0.6', SCT_FLEET_BACKOFF_MAX='60')
+    try:
+        assert wait_until(lambda: service_status(world).get('last_exit') == 2), service_status(world)
+        time.sleep(1.5)
+        assert len(bridge_runs(world)) == 1      # waiting out the 60 s backoff
+        (world['tmp'] / 'bridge_exit').unlink()
+        edit_env(world, 'map2-key', 'tang-1-v1')
+        assert wait_until(lambda: len(bridge_runs(world)) == 2, timeout=10), service_status(world)
+        assert service_status(world)['config_change'].startswith('retried: config changed at ')
+    finally:
+        stop_service(svc)
+
+
+def test_fleet_service_waits_until_a_half_written_config_settles(world):
+    fleet_profile(world)
+    svc = start_service(world, SCT_FLEET_SETTLE='3')
+    try:
+        assert wait_until(lambda: len(bridge_runs(world)) == 1), service_status(world)
+        cred = world['tmp'] / 'amr_01.credential'
+        end = time.time() + 4
+        while time.time() < end:              # still being written: the stamp changes every half second
+            cred.write_text(cred.read_text() + 'x')
+            time.sleep(0.5)
+        assert len(bridge_runs(world)) == 1
+        assert wait_until(lambda: len(bridge_runs(world)) == 2, timeout=10), service_status(world)
+    finally:
+        stop_service(svc)
+
+
+def test_foreground_fleet_only_warns_when_the_config_changes(world):
+    fleet_runtime(world)
+    fleet_profile(world)
+    sleeper = world['tmp'] / 'sleeper.sh'
+    sleeper.write_text('#!/bin/sh\nexec sleep 30\n')
+    sleeper.chmod(0o755)
+    proc = robot(world, 'fleet', extra_env={'SCT_ROBOT_TEST_EXEC': str(sleeper), 'SCT_FLEET_SETTLE': '0.5'}, popen=True)
+    try:
+        time.sleep(1.5)
+        edit_env(world, 'map2-key', 'tang-1-v1')
+        time.sleep(3)
+        assert proc.poll() is None            # not restarted or stopped: only told
+    finally:
+        proc.send_signal(signal.SIGTERM)
+        out, err = proc.communicate(timeout=10)
+    assert 'robot fleet: cấu hình đổi, dừng và chạy lại robot fleet' in err
+
+
 def test_fleet_service_waits_for_ntp_and_for_a_foreign_bridge(world, tmp_path):
     fleet_profile(world)
     flag = tmp_path / 'ntp_ok'

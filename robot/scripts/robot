@@ -558,6 +558,75 @@ def read_fleet_env(p):
     return values
 
 
+def fleet_config_stamp(p):
+    """(path, mtime_ns, size) of fleet-sync.env, the key file and the map ZIP it names; None for a missing file.
+
+    The paths are read leniently, so a half-written or invalid file still has a stamp: the supervisor compares stamps
+    to notice an edit, and only read_fleet_env decides whether the new settings are usable.
+    """
+    path = p['FLEET_ENV_FILE']
+    paths = [path]
+    try:
+        for raw in open(path, encoding='utf-8'):
+            m = re.fullmatch(r'\s*(?:export\s+)?(FLEET_ROBOT_CREDENTIAL_FILE|FLEET_MAP_PACKAGE_PATH)=(.*)', raw.rstrip('\n'))
+            if m and m.group(2).strip().strip('"\''):
+                paths.append(os.path.expanduser(m.group(2).strip().strip('"\'')))
+    except (OSError, UnicodeDecodeError):
+        pass
+    stamp = []
+    for x in paths:
+        try:
+            info = os.stat(x)
+            stamp.append((x, info.st_mtime_ns, info.st_size))
+        except OSError:
+            stamp.append((x, None, None))
+    return tuple(stamp)
+
+
+class ConfigWatch:
+    """Notices an edited fleet configuration once it has settled: two reads `settle` seconds apart agree.
+
+    setup_fleet_sync.py writes the env file and then the key file, so the first change is not yet the whole setup.
+    """
+    def __init__(self, p):
+        self.p = p
+        self.settle = float(os.environ.get('SCT_FLEET_SETTLE', '2'))
+        self.seen = fleet_config_stamp(p)
+        self.pending = None
+
+    def accept(self):
+        self.seen, self.pending = fleet_config_stamp(self.p), None
+
+    def changed(self):
+        """The new stamp once a change has settled, else None."""
+        now, cur = time.monotonic(), fleet_config_stamp(self.p)
+        if cur == self.seen:
+            self.pending = None
+            return None
+        if self.pending is None or self.pending[0] != cur:
+            self.pending = (cur, now)
+            return None
+        if now - self.pending[1] < self.settle:
+            return None
+        self.seen, self.pending = cur, None
+        return cur
+
+
+def watch_foreground_config(p, settle_poll=1.0):
+    """Foreground "robot fleet" execs into the bridge, which reads its settings once: a forked watcher only warns."""
+    parent = os.getpid()
+    if os.fork():
+        return
+    try:
+        watch = ConfigWatch(p)
+        while os.getppid() == parent:
+            if watch.changed():
+                print('robot fleet: cấu hình đổi, dừng và chạy lại robot fleet', file=sys.stderr, flush=True)
+            time.sleep(settle_poll)
+    finally:
+        os._exit(0)
+
+
 def fleet_head_wanted(p):
     return p['FLEET_HEAD_ENABLED'].strip().lower() in ('1', 'true', 'yes', 'on')
 
@@ -685,6 +754,8 @@ def fleet_service(p, env):
     stop = threading.Event()
     child = None
     backoff, next_start = bmin, 0.0
+    # The bridge reads fleet-sync.env and the key once; an edit reloads it here instead of "robot fleet restart".
+    watch = ConfigWatch(p)
 
     def note(msg):
         print(f'[fleet-service] {msg}', flush=True)
@@ -762,6 +833,32 @@ def fleet_service(p, env):
                 note(f'fleet_bridge exited with {code} after {ran:.0f} s; restart in {backoff:.0f} s')
                 child = None
                 save()
+            if watch.changed():
+                at = dt.datetime.now().isoformat(timespec='seconds')
+                if child is not None and child.poll() is None:
+                    try:
+                        read_fleet_env(p)
+                    except Refused as exc:
+                        # A broken edit must not take a working bridge down; the next edit is checked again.
+                        note(f'new configuration refused, keeping the running bridge: {exc}')
+                        with lock:
+                            st.update(why=f'cấu hình mới không hợp lệ: {exc}, vẫn chạy cấu hình cũ',
+                                      config_change=f'refused: config changed at {at}: {exc}')
+                        save()
+                    else:
+                        stop_child(child, 'cấu hình đổi (fleet-sync.env/khóa)')
+                        child.wait()
+                        # Not a failure: no restart counted, no backoff; the start below still waits for NTP.
+                        child, next_start, backoff = None, 0.0, bmin
+                        with lock:
+                            st.update(child_pid=None, config_change=f'restarted: config changed at {at}')
+                        save()
+                elif child is None:
+                    note('configuration changed; trying again now')
+                    next_start, backoff = 0.0, bmin
+                    with lock:
+                        st['config_change'] = f'retried: config changed at {at}'
+                    save()
             if child is None and time.monotonic() >= next_start:
                 others = [x for x in scan_processes() if x['name'] == 'fleet_bridge']
                 for x in [x for x in others if service_child(x['pid'])]:
@@ -779,6 +876,7 @@ def fleet_service(p, env):
                     next_start = time.monotonic() + 15
                     save()
                 else:
+                    watch.accept()
                     try:
                         values = read_fleet_env(p)
                         argv = fleet_argv(p, env, values, want)
@@ -871,6 +969,8 @@ def cmd_fleet_status(p):
         print(f'supervisor   pid {st["pid"]} since {st["started"]}; bridge mode {st.get("mode") or "-"} '
               f'({st.get("why")}); restarts {st.get("restarts")}, last exit {st.get("last_exit")}')
         print(f'backend      {sync.get("state")} at {sync.get("at")}: {sync.get("line", "")[-120:]}')
+        if st.get('config_change'):
+            print(f'config       {st["config_change"][:200]}')
         print(f'logs         {st.get("session")}')
     elif held:
         print(f'fleet        foreground "robot fleet" running: {json.dumps(held)}')
@@ -1220,6 +1320,7 @@ def main(argv=None):
             extra = dict(values, ROS_LOG_DIR=tool_log_dir(p, 'fleet', a.dry_run))
             if a.dry_run:          # FLEET_* values stay out of the printed environment
                 return run(argv, env, True, lock=('fleet', dict(commands=a.commands)))
+            watch_foreground_config(p)
             if a.commands:
                 print('fleet_bridge WITH COMMANDS: Tours started on the web will move the robot. Keep someone at '
                       'the E-stop.' + (' Clear the gate with "robot reset-latch" when ready.'
