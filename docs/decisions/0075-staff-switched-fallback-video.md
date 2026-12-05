@@ -137,7 +137,7 @@ Status unchanged: Proposed, needs the repository owner's acceptance.
 ## Update 2026-12-04: the Operator picks the POI of the recording
 
 Requested by the user on 04/12/2026: the fallback video no longer follows the robot by itself; Staff choose the POI.
-This replaces the automatic seek of the update of 2026-12-02.
+This replaces the automatic seek of the update of 2026-12-02 and the switch-time POI selection of #575 (2026-12-03).
 
 - `PUT /api/staff/manage/tours/{id}/fallback-video/poi {revisionStopId}`: the Tour's Operator only (403 otherwise),
   while RUNNING and in `FALLBACK`, and only for a stop with a mark in the current video (409 `VIDEO_MODE_INVALID`

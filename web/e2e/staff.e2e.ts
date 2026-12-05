@@ -143,7 +143,8 @@ function fakeRobotCamera() {
     iceGatheringState = 'complete'
     localDescription: RTCSessionDescriptionInit | null = null
     frames = 0
-    addTransceiver() {}
+    // Like a real peer, hands back a transceiver whose receiver takes the playout buffer (whep.ts).
+    addTransceiver() { return { receiver: {} } }
     async createOffer() { return { type: 'offer' as const, sdp: 'v=0\r\n' } }
     async setLocalDescription(description: RTCSessionDescriptionInit) { this.localDescription = description }
     async setRemoteDescription() {

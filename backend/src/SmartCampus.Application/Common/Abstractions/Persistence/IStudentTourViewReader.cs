@@ -26,6 +26,7 @@ public sealed record StudentTourStopData(int Order, Guid PoiId, string Name, str
     string? AudioUrl, int? NarrationSeconds, int DwellSeconds, Guid? NarrationRevisionId = null);
 
 /// <param name="VideoEvent">ADR-0075: the Tour's newest video switch event type and time; null while it never switched.</param>
+/// <param name="ArrivedAt">When the robot reached the stop of the current visit; null when none is recorded.</param>
 public sealed record StudentTourViewData(string State, string? CurrentStep, string? OperationalStatus, bool IsHeld,
     Guid? CurrentPoiId, Guid? LastArrivedPoiId, IReadOnlyList<StudentTourStopData> Stops,
-    string? VideoEvent = null, DateTimeOffset? VideoEventAt = null);
+    string? VideoEvent = null, DateTimeOffset? VideoEventAt = null, DateTimeOffset? ArrivedAt = null);

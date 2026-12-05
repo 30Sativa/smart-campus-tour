@@ -4,22 +4,31 @@ import { EmptyState } from '../../../components/ui/EmptyState'
 import { buttonClass } from '../../../components/ui/ui-classes'
 import type { QuestionTotals } from './engagement-api'
 
-const METRICS = [
+const BASE_METRICS = [
   { value: 'questions', label: 'Câu hỏi' },
   { value: 'votesReceived', label: 'Được bầu' },
   { value: 'viewersLeft', label: 'Rời buổi' },
 ] as const
-type Metric = (typeof METRICS)[number]['value']
-type ComparisonItem = { id: string; name: string; questions: number; votesReceived: number; viewersLeft: number }
+
+const PERIOD_METRICS = [
+  ...BASE_METRICS,
+  { value: 'skips', label: 'Bỏ qua' },
+] as const
+
+type Metric = (typeof PERIOD_METRICS)[number]['value']
+type ComparisonItem = { id: string; name: string; questions: number; votesReceived: number; viewersLeft: number; skips?: number }
 
 /** The bars use the returned counts; every value is also printed beside its label. */
 export function EngagementComparisonChart({ items, ordered = false, questions }: { items: ComparisonItem[]; ordered?: boolean; questions?: QuestionTotals }) {
+  const showSkips = !ordered && items.some(item => item.skips !== undefined)
+  const options = showSkips ? PERIOD_METRICS : BASE_METRICS
   const [metric, setMetric] = useState<Metric>('questions')
   const [expanded, setExpanded] = useState(false)
-  const sorted = ordered ? items : [...items].sort((a, b) => b[metric] - a[metric] || a.name.localeCompare(b.name, 'vi'))
+  const valueOf = (item: ComparisonItem) => (metric === 'skips' ? item.skips ?? 0 : item[metric])
+  const sorted = ordered ? items : [...items].sort((a, b) => valueOf(b) - valueOf(a) || a.name.localeCompare(b.name, 'vi'))
   const visible = expanded ? sorted : sorted.slice(0, 6)
-  const maximum = Math.max(...items.map(item => item[metric]), 1)
-  const metricLabel = METRICS.find(option => option.value === metric)!.label
+  const maximum = Math.max(...items.map(valueOf), 1)
+  const metricLabel = options.find(option => option.value === metric)?.label ?? 'Câu hỏi'
 
   return (
     <section className={`${panelClass} min-w-0`} aria-label="Biểu đồ tương tác theo điểm dừng">
@@ -38,7 +47,7 @@ export function EngagementComparisonChart({ items, ordered = false, questions }:
         {questions.total === 0 && <p className="mt-2 text-xs text-muted">Chưa có câu hỏi AI trong khoảng này.</p>}
       </div>}
       <div className="px-3.5 pt-3">
-        <FilterChips label="Chỉ số biểu đồ" value={metric} options={[...METRICS]} onChange={value => setMetric(value as Metric)} />
+        <FilterChips label="Chỉ số biểu đồ" value={metric} options={[...options]} onChange={value => setMetric(value as Metric)} />
       </div>
       {items.length === 0 ? <EmptyState variant="empty" title="Chưa có dữ liệu điểm dừng để vẽ biểu đồ." />
         : <figure className="p-3.5">
@@ -50,9 +59,9 @@ export function EngagementComparisonChart({ items, ordered = false, questions }:
               <li key={item.id} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] items-center gap-3 text-xs">
                 <span className="min-w-0 truncate font-medium text-[var(--eg-body)]" title={item.name}>{item.name}</span>
                 <span aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-[var(--eg-well)]">
-                  <span className="block h-full rounded-full bg-[var(--eg-series)]" style={{ width: `${item[metric] / maximum * 100}%` }} />
+                  <span className="block h-full rounded-full bg-[var(--eg-series)]" style={{ width: `${valueOf(item) / maximum * 100}%` }} />
                 </span>
-                <b className="min-w-5 text-right text-[var(--eg-ink)] tabular-nums">{item[metric]}</b>
+                <b className="min-w-5 text-right text-[var(--eg-ink)] tabular-nums">{valueOf(item)}</b>
               </li>
             ))}
           </ul>

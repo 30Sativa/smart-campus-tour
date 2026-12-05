@@ -44,10 +44,25 @@ export type StudentTourProgress = {
   /** ADR-0075: what the Operator set Viewers to watch; absent from an older API = LIVE. */
   videoMode?: 'LIVE' | 'FALLBACK'
   videoModeSince?: string | null
+  /**
+   * Narration clock (docs/architecture.md): when the narration of this visit starts, the same moment the headset MC
+   * starts its subtitles. Null while driving or when the arrival time is unknown; absent from an older API.
+   */
+  narrationStartsAt?: string | null
 }
 
-/** `ballot` is read with `readBallot`: null for a route that does not vote or while no POI is current (ADR-0065). */
-export type StudentTourView = { stops: StudentTourStop[]; progress: StudentTourProgress | null; ballot?: unknown }
+/**
+ * `ballot` is read with `readBallot`: null for a route that does not vote or while no POI is current (ADR-0065).
+ * `serverTime` is the server's clock when it answered; `clockOffsetMs` (server minus this browser) is worked out here
+ * from it, so the narration starts at the server's moment whatever this computer's clock says.
+ */
+export type StudentTourView = {
+  stops: StudentTourStop[]
+  progress: StudentTourProgress | null
+  ballot?: unknown
+  serverTime?: string | null
+  clockOffsetMs?: number
+}
 
 export const studentTourViewKey = (tourId: string) => ['student-tour-view', tourId] as const
 
@@ -61,11 +76,21 @@ export async function voteForNextStop(tourId: string, stopVisitId: string, stopI
 }
 
 export async function getStudentTourView(tourId: string, signal?: AbortSignal): Promise<StudentTourView | null> {
+  const sentAt = Date.now()
   const response = await apiClient<ApiResponse<StudentTourView>>(
     `/api/student/tours/${encodeURIComponent(tourId)}/view`,
     { credentials: 'include', auth: false, signal },
   )
-  return response?.data ?? null
+  const view = response?.data ?? null
+  const server = Date.parse(view?.serverTime ?? '')
+  // The server read its clock about halfway through the request.
+  return view && Number.isFinite(server) ? { ...view, clockOffsetMs: server - (sentAt + Date.now()) / 2 } : view
+}
+
+/** The narration's start on this browser's clock, or undefined when the server did not say. */
+export function narrationStartsAtHere(view: StudentTourView | null | undefined): number | undefined {
+  const at = Date.parse(view?.progress?.narrationStartsAt ?? '')
+  return Number.isFinite(at) ? at - (view?.clockOffsetMs ?? 0) : undefined
 }
 
 const TOUR_STATES: Record<string, TourState> = {
@@ -181,6 +206,7 @@ export function buildLiveSnapshot(info: StudentTourInfo, view: StudentTourView |
         text: atStop.narrationText || atStop.description || '',
         audioUrl: playableAudioUrl(atStop.audioUrl),
         isPlaying: step === 'narration',
+        startsAt: narrationStartsAtHere(view),
       }
       : undefined,
   }

@@ -70,6 +70,32 @@ public sealed class PersonalDataRetentionSqlTests
     }
 
     [SchemaV11Fact]
+    public async Task ATourWithUnclosedEarlyDepartureSession_KeepsExactViewersLeftAfterRetention()
+    {
+        await using var h = await TourReadySqlTests.Harness.Create();
+        await Seed(h, endedDaysAgo: 31);
+        // Move LastSeenAt to mid-tour (20 min before EndedAt) with EndedAt = NULL (viewer closed browser tab mid-tour).
+        await h.Database.ExecuteAsync($"""
+            UPDATE s SET s.LastSeenAt = DATEADD(MINUTE, -20, t.EndedAt), s.EndedAt = NULL, s.EndReason = NULL
+            FROM dbo.BrowserSessions s
+            JOIN dbo.Invitations i ON i.Id = s.InvitationId
+            JOIN dbo.RosterRows r ON r.Id = i.RosterRowId
+            JOIN dbo.GroupRegistrations g ON g.Id = r.RegistrationId
+            JOIN dbo.Tours t ON t.Id = g.TourId
+            WHERE t.Id = '{h.TourId}';
+            """);
+
+        var before = await h.Send(new GetTourEngagementQuery(h.TourId));
+        Assert.Equal(1, before.ViewersLeftDuringTour);
+
+        Assert.Equal(2, await h.Send(new ErasePersonalDataCommand(h.TourId)));
+
+        var after = await h.Send(new GetTourEngagementQuery(h.TourId));
+        Assert.Equal(1, after.ViewersLeftDuringTour);
+        Assert.Equal(JsonSerializer.Serialize(before), JsonSerializer.Serialize(after));
+    }
+
+    [SchemaV11Fact]
     public async Task ATourEnded29DaysAgo_IsNotTouched()
     {
         await using var h = await TourReadySqlTests.Harness.Create();

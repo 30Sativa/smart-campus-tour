@@ -1,4 +1,4 @@
-﻿using System.Linq.Expressions;
+using System.Linq.Expressions;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.Persistence;
@@ -31,7 +31,8 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
         t.OperatorUser == null ? null : new RouteTestParticipantView(t.OperatorUser.Id, t.OperatorUser.FullName, t.OperatorUser.Username),
         null, t.Capacity,
         t.GroupRegistrations.SelectMany(r => r.RosterRows).Count(row => row.IsActive && (row.ParticipationState == RosterParticipationStates.Pending || row.ParticipationState == RosterParticipationStates.Accepted)),
-        t.IsShortNotice ? t.ScheduledStartAt : t.ScheduledStartAt.AddHours(-TourSchedule.RegistrationCloseHours), t.IsShortNotice);
+        t.IsShortNotice ? t.ScheduledStartAt : t.ScheduledStartAt.AddHours(-TourSchedule.RegistrationCloseHours), t.IsShortNotice,
+        null, null, t.StartedAt, t.EndedAt, t.EndReason);
 
     public Task LockRequestAsync(Guid actor, Guid requestId, CancellationToken ct)
     {
@@ -60,7 +61,8 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
             var search = request.Search.Trim();
-            query = query.Where(t => t.Name.Contains(search) || (t.Description != null && t.Description.Contains(search)) || t.Route.Name.Contains(search));
+            query = query.Where(t => t.Name.Contains(search) || (t.Description != null && t.Description.Contains(search))
+                || t.Route.Name.Contains(search) || (t.RouteRevision != null && t.RouteRevision.Name.Contains(search)));
         }
         if (request.State is not null) query = query.Where(t => t.State == request.State);
         query = request.Phase switch

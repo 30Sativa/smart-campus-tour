@@ -1051,7 +1051,9 @@ effective `verificationMethod`, and proposals add `sourcePoiId`. Route save retu
 `POI_NARRATION_NOT_APPROVED` for a stop without approved narration (ADR-0060). See ADR-0038.
 
 Map and pose input limits (ADR-0040): `POST /api/technical/map-versions` returns 409
-`MAP_PACKAGE_DUPLICATE` for a package already in that area. POI create and draft return 422
+`MAP_PACKAGE_DUPLICATE` for a package already in that area or currently active (`RetiredAt == null`)
+in another area, and `POST /api/technical/map-versions/{id}/reopen` returns 409
+`MAP_PACKAGE_DUPLICATE` if another active version currently holds that package SHA-256. POI create and draft return 422
 `POI_CAMERA_PRESET_INVALID` unless the preset is `FRONT`, `LEFT`, `RIGHT`, `NONE`, `SWEEP`, `SWEEP:<10..170>` or `ANGLE:<pan>,<tilt>` (pan −170..170, positive left; tilt −18..18, positive up; at most one decimal), any case, stored canonical
 (ADR-0045 addendum 10/11/2026: the preset is what the VR camera head does at the POI). A newly
 written POI or route pose returns 422 `POSE_CLEARANCE_INSUFFICIENT` unless every cell within
@@ -1702,7 +1704,7 @@ lease has not expired:
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/api/staff/manage/robots/{robotCode}/camera-lease` | Staff role, no body. Extends the lease to now + `FleetCamera:LeaseSeconds` (120); 200 `{robotCode, wanted, reason, robotListening, lastPollAt, leaseUntil, stream}`; `stream` (ADR-0055) is `{whepUrl, token, expiresAt}` for this Staff user when the public relay carries this robot, else null; 404 unknown or deactivated robot; 400 invalid code. The pre-start check page renews it every 30 s while visible, which also renews the token. |
-| POST | `/api/fleet/camera/v1/poll` | Robot scheme, optional `{headset}` body (ADR-0056), `FleetSync` rate-limit policy. 200 `{wanted, reason: TOUR_RUNNING\|STAFF_WATCHING\|IDLE, pollSeconds, headsetCommand}`. |
+| POST | `/api/fleet/camera/v1/poll` | Robot scheme, optional `{headset}` body (ADR-0056), `FleetSync` rate-limit policy. 200 `{wanted, reason: TOUR_RUNNING\|STAFF_WATCHING\|IDLE, pollSeconds, headsetCommand, tour, serverTime}`. `tour` (headset MC) is the running Tour's stop and narration, or null; since 2026-12-03 (additive) it carries `narrationStartsAt` and `narrationAudioUrl`, `serverTime` is the server clock, and `pollSeconds` is at most 2 while a Tour runs (narration clock below). |
 
 **Quest headset status (ADR-0056).** The camera poll may carry `{headset: {connection, batteryPercent,
 charging, stream}}` (normalised, never rejected). `GET /api/staff/manage/robots/{robotCode}/headset` (Staff) returns
@@ -1722,6 +1724,23 @@ Leases and last polls live only in API memory (single instance, ADR-0019); nothi
 written to SQL. `robot/quest-stream` (`QUEST_CONTROL_URL=auto`) polls with the Fleet Sync
 identity, pauses capture when not wanted (`/status` state `paused`, `/device` stream
 `paused`) and keeps capturing after 60 s without an answer unless `QUEST_CONTROL_FAILSAFE=off`.
+
+**Narration clock (since 2026-12-03, additive).** The Student page voice and the headset MC's subtitles start
+at one server-chosen moment, so a viewer hears the voice while the MC in the video shows the same sentence:
+- Backend: `narrationStartsAt` = the current visit's STOP_ARRIVED event time + `Narration:LeadInSeconds` (default 6,
+  0–30), only while the step is OBSERVING; null while driving or when the arrival time is unknown
+  (`Features/StudentTour/NarrationTiming.cs`). It is sent in the camera poll `tour` and in the Student view
+  `progress`, each answer with `serverTime`. `tour.narrationAudioUrl` is the same `/api/narration-audio/{id}` path as
+  the Student stop `audioUrl`, null when the server voice is off.
+- quest-stream: clock offset = `serverTime` − the midpoint of its request; it sends the headset `GET /quest/events`
+  answers with `now` (NUC epoch seconds) and `arrived` events with `narration_starts_at` (NUC epoch seconds, or null)
+  and `narration_audio_url` (absolute, or null).
+- Headset: offset = `now` − its own clock; it loads the file only for its length, shows the first subtitle at the
+  start and times each sentence by its share of characters (like the page's `captionAt`); without a file it uses
+  12 characters per second. It plays no sound.
+- Web: offset from the view's `serverTime`; the voice starts at the start + `STREAM_DELAY_MS` (1200 ms, the measured
+  live video delay, `web/src/features/student/use-narration-voice.ts`). A late page seeks the file, or starts the
+  browser voice or muted subtitles at the sentence being read. Without a start time both sides behave as before.
 
 **Who may watch the public relay (ADR-0055, proposed 11/11/2026).** The public MediaMTX relay
 uses `authMethod: http`: it asks the backend about every publish and read. The relay URL is
@@ -2082,7 +2101,8 @@ server voice is configured: then it is `/api/narration-audio/{narrationRevisionI
 null unless the Tour is RUNNING, then `{ step, currentPoiId, lastArrivedPoiId,
 needsAssistance, isHeld }` copied from Tours.CurrentStep (null until the first
 dispatch writes it), CurrentRouteStopId/LastArrivedRouteStopId (as POI IDs),
-OperationalStatus = NEEDS_ASSISTANCE and IsHeld. Any state with a valid session is
+OperationalStatus = NEEDS_ASSISTANCE and IsHeld. Since 2026-12-03 (additive) `progress` also carries
+`narrationStartsAt` and the answer carries `serverTime` (narration clock, Section on the Quest stream above). Any state with a valid session is
 allowed; no session/invitation/Tour → generic 401. No roster, invitation or
 account data. Implementation: `Features/StudentTour/GetStudentTourViewQuery.cs`,
 `EfStudentTourViewReader`, `Api/Controllers/StudentTourController.cs`.
@@ -2955,21 +2975,35 @@ token's expiry, so the reaper cuts the voice within 5 s when access ends. The re
 Viewer video: the Student player shows the narration line being spoken as a subtitle (toggle "Tắt phụ đề"/"Bật phụ đề",
 on by default; while the page is muted the lines still run, timed from each sentence's length); web only, no API change.
 
-### 7.3 Viewer engagement report (ADR-0071, Proposed – out of V1 scope; code implemented)
+### 7.3 Viewer engagement report (ADR-0071, Workflow E; code implemented)
 
 Decision record: [ADR-0071](decisions/0071-viewer-engagement-report.md). Staff-only, read-only, aggregates only:
-no response carries a display name, email, class, roster row id, session, token or question text.
+no response carries a display name, email, class, roster row id, session, token or question text (BR-42).
 
-- `GET /api/staff/engagement?from=&to=` → `EngagementOverviewView`: ended Tours that started in `[from, to)`
-  (`from < to`, at most 366 days, else 400; at most 300 Tours, `truncated` when more), `tourCount`, `joinRate`,
-  `questionsPerTour`, `audience[]` (`rowType`, `acceptedRows`, `joinedRows`, `votedRows`, `questions`),
-  `questions` totals, `pois[]` per POI proposal (`visits`, `skips`, `questions`, `questionsPerVisit`,
-  `averageDwellSeconds`, `averagePlannedDwellSeconds`, `votesReceived`, `viewersLeft`, `signals[]`) and `tours[]`.
-- `GET /api/staff/manage/tours/{id}/engagement` → `TourEngagementView` (404 for an unknown Tour): the same audience
-  and totals, `viewersLeftDuringTour` and `stops[]` in planned order (`outcome` VISITED/SKIPPED/NOT_REACHED,
-  `visitOrder`, `arrivedAt`, `actualDwellSeconds`, `plannedDwellSeconds`, `questions`, `ballotVoters`,
-  `votesReceived`, `viewersLeft`, `signals[]`).
-- Signals: `MOST_QUESTIONS`, `MOST_LEFT`, `MOST_VOTED`, `OVER_DWELL`, `SHORT_DWELL`, `SKIPPED`, `NO_QUESTIONS`.
+- `GET /api/staff/engagement?from=&to=&routeId=&outcome=` → `EngagementOverviewView`: ended Tours that started in
+  `[from, to)` (`from < to`, at most 366 days, else 400; optional `routeId` and `outcome` in `COMPLETED`/`ENDED_EARLY`;
+  at most 300 Tours, `truncated` when more), `tourCount` (executed & ended), `completedTourCount`, `endedEarlyTourCount`,
+  `cancelledBeforeStartTourCount` (scheduled in `[from, to)` and cancelled before start, unfiltered), `totalScheduledTourCount`,
+  `completionRate` (null when filtered by `outcome`), `executedCompletionRate`, `joinRate`, `votingTourCount` (Tours where
+  at least one ballot opened), `votingParticipationRate` (computed over Tours with opened ballots only), `questionsPerTour`,
+  `averageDwellSeconds`, `averagePlannedDwellSeconds`, `audience[]` (`rowType`, `acceptedRows`, `joinedRows`, `votedRows`,
+  `questions`), `questions` totals, `pois[]` per POI proposal (`tours`, `visits`, `skips`, `notReached`, `skipRate`,
+  `questions`, `questionsPerVisit` null when `visits == 0`, `averageDwellSeconds`, `averagePlannedDwellSeconds` matched to
+  measured visits, `averageDwellDifferenceSeconds`, `votesReceived`, `voteEligibleTours`, `viewersLeft`,
+  `joinedInVisitedTours`, `dropOffRate`, `latestRouteId`, `routeCount`, `signals[]`), `tours[]`, `trends[]` (chronological
+  buckets) and `routes[]` (period filter options).
+- `GET /api/staff/manage/tours/{id}/engagement` → `TourEngagementView` (404 for an unknown Tour): `routeId`,
+  `routeRevisionId`, `outcomeKind` (`COMPLETED`/`ENDED_EARLY`/`CANCELLED_BEFORE_START`/`RUNNING`/`UPCOMING`), `endReason`,
+  `viewerChoosesNextStop`, `plannedDurationSeconds`, `actualDurationSeconds`, `visitedStops`, `skippedStops`, `notReachedStops`,
+  `routeCompletionRate`, `joinRate`, `votingParticipationRate`, `ballotsOpened`, `audience[]`, `questions`, `viewersLeftDuringTour`
+  (evaluated per roster row so cross-viewer joins never suppress departures and post-tour 30-day retention keeps counts invariant),
+  `stops[]` in planned order (`outcome` VISITED/SKIPPED/NOT_REACHED, `visitOrder`, `arrivedAt`, `actualDwellSeconds`,
+  `plannedDwellSeconds`, `dwellDifferenceSeconds`, `questions`, `ballotOpened`, `ballotVoters`, `eligibleAsVoteCandidate`,
+  `votesReceived`, `viewersLeft`, `signals[]`), and `timeline[]` (persisted operational events only, never fabricated).
+- Signals (FR-71): `MOST_QUESTIONS`, `MOST_LEFT` (enforcing `>= 2` and `>= 20%` of joined viewers in both single-tour and
+  period views), `MOST_VOTED`, `OVER_DWELL`, `SHORT_DWELL`, `SKIPPED`, `NO_QUESTIONS`.
+- `GET /api/staff/manage/tours` (`TourSummary`) additionally exposes optional `startedAt`, `endedAt`, and `endReason` so
+  Tour History distinguishes completed, ended-early, and cancelled-before-start Tours, and searches `RouteRevision.Name`.
 
 New Tour events (no schema change): `STOP_ARRIVED` on each POI arrival (`StopVisitId`, `TargetStopOrder`,
 `DataJson {"stopId"}`) and `STUDENT_QUESTION_ASKED` per answered question (`StopVisitId` of the observed visit or

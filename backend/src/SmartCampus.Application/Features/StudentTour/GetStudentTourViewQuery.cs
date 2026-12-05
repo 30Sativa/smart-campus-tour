@@ -18,25 +18,32 @@ public sealed record StudentTourStop(int Order, Guid PoiId, string Name, string?
 /// <summary>
 /// Progress of a RUNNING Tour, copied from its progress columns. <c>Step</c> is the Tour's CurrentStep and is null
 /// until the first dispatch writes it. <c>VideoMode</c> (ADR-0075) is LIVE or FALLBACK, as the Operator set it;
-/// <c>VideoModeSince</c> is the time of that switch, null while the Tour never switched.
+/// <c>VideoModeSince</c> is the time of that switch, null while the Tour never switched. <c>NarrationStartsAt</c> is the
+/// server time at which the current stop's narration starts, the same moment the headset MC starts its subtitles;
+/// null when unknown, and the page then starts reading as soon as it sees the arrival.
 /// </summary>
 public sealed record StudentTourProgress(string? Step, Guid? CurrentPoiId, Guid? LastArrivedPoiId, bool NeedsAssistance,
-    bool IsHeld, string VideoMode = TourVideoModes.Live, DateTimeOffset? VideoModeSince = null);
+    bool IsHeld, string VideoMode = TourVideoModes.Live, DateTimeOffset? VideoModeSince = null,
+    DateTimeOffset? NarrationStartsAt = null);
 
 /// <summary>
 /// <see cref="Ballot"/> is null when the route does not vote or no POI is current (ADR-0065). An open ballot is
-/// <c>Paused</c> while the Tour plays the fallback video (ADR-0075).
+/// <c>Paused</c> while the Tour plays the fallback video (ADR-0075). <see cref="ServerTime"/> is the server clock when it
+/// answered, so the page can place <c>NarrationStartsAt</c> on its own clock.
 /// </summary>
-public sealed record StudentTourView(IReadOnlyList<StudentTourStop> Stops, StudentTourProgress? Progress, TourBallotView? Ballot = null);
+public sealed record StudentTourView(IReadOnlyList<StudentTourStop> Stops, StudentTourProgress? Progress, TourBallotView? Ballot = null,
+    DateTimeOffset? ServerTime = null);
 
 /// <summary>Route and progress for the invited Student page (docs/architecture.md §3.2.3). Read-only.</summary>
 public sealed record GetStudentTourViewQuery(Guid TourId, string? SessionToken) : IQuery<StudentTourView>;
 
 public sealed class GetStudentTourViewQueryHandler(IStudentAccessRepository access, IStudentTourViewReader reader,
     IInvitationCodeService codes, InvitationSettings settings, TimeProvider clock, ITourVoteRepository votes,
-    INarrationSpeech speech)
+    INarrationSpeech speech, NarrationTimingSettings? timing = null)
     : IRequestHandler<GetStudentTourViewQuery, StudentTourView>
 {
+    private readonly NarrationTimingSettings timing = timing ?? new NarrationTimingSettings();
+
     private static UnauthorizedException Invalid() =>
         new("Mã truy cập hoặc phiên không hợp lệ, đã hết hạn hoặc bị thu hồi.");
 
@@ -54,9 +61,10 @@ public sealed class GetStudentTourViewQueryHandler(IStudentAccessRepository acce
             .ToList();
         var progress = data.State == "RUNNING"
             ? new StudentTourProgress(data.CurrentStep, data.CurrentPoiId, data.LastArrivedPoiId,
-                data.OperationalStatus == "NEEDS_ASSISTANCE", data.IsHeld, TourVideoModes.Of(data.VideoEvent), data.VideoEventAt)
+                data.OperationalStatus == "NEEDS_ASSISTANCE", data.IsHeld, TourVideoModes.Of(data.VideoEvent), data.VideoEventAt,
+                NarrationTiming.StartsAt(data.CurrentStep, data.ArrivedAt, timing))
             : null;
-        if (await votes.FindVotingRouteAsync(query.TourId, ct) is not { } route) return new StudentTourView(stops, progress);
+        if (await votes.FindVotingRouteAsync(query.TourId, ct) is not { } route) return new StudentTourView(stops, progress, null, now);
 
         var state = await TourVoting.LoadAsync(votes, route.Tour, route.Revision, route.Stops, ct);
         var locks = TourVoting.Locks(state).ToDictionary(item => item.StopId, item => item.Reason);
@@ -68,7 +76,7 @@ public sealed class GetStudentTourViewQueryHandler(IStudentAccessRepository acce
         var row = await votes.FindVoterRowAsync(query.TourId, tokenHash, now, ct);
         var ballot = TourVoting.Ballot(state, now, row);
         if (ballot is { Open: true } && progress?.VideoMode == TourVideoModes.Fallback) ballot = ballot with { Paused = true };
-        return new StudentTourView(stops, progress, ballot);
+        return new StudentTourView(stops, progress, ballot, now);
     }
 
     /// <summary>
