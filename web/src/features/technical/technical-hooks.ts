@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { notify, type ToastInput } from '../../components/ui/toast-store'
 import { versionedRoutesApi } from '../administration/routes/versioned-api'
+import { tourKeys } from '../administration/tours/hooks'
 import { technicalApi, type MapVersionItem, type ReleaseRobotInspectionInput, type RouteTestRunInput, type SetRobotDispatchInput } from './api/technical'
 import { diagnosticsApi } from './api/diagnostics-api'
 import { duplicateAreaNames, mapShortLabel } from './poi-labels'
@@ -268,6 +269,15 @@ export const useRegisterPhysicalRobot = () => useTechnicalMutation(technicalApi.
   title: `Đã đăng ký ${robot.robotCode}`,
   detail: 'Đăng ký tạo danh tính robot trong hệ thống. Thiết lập kết nối ROS2 được thực hiện riêng.',
 }))
+
+/**
+ * The name shows wherever a robot is listed: the Technical pages, the Staff overview's Robot card (same list key),
+ * the Staff robot page and the Tour forms, so all of them reload.
+ */
+export const useRenamePhysicalRobot = () => useTechnicalMutation(technicalApi.renamePhysicalRobot, keys.physicalRobots, (_input, robot) => ({
+  title: `Đã đổi tên ${robot.robotCode}`,
+  detail: `Tên mới: ${robot.displayName}. Mã robot không đổi.`,
+}), [['technical', 'dashboard'], ['technical', 'robot-diagnostics'], ['staff', 'physical-robots'], tourKeys.all])
 
 export const useDeactivateRobot = () => useTechnicalMutation(technicalApi.deactivateRobot, keys.physicalRobots, (_input, result) => ({
     title: `Đã ngừng sử dụng ${result.robotCode}`,
