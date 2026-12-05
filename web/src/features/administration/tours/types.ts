@@ -147,6 +147,8 @@ export type TourAllowedActions = {
   endEarly?: TourActionAvailability; retryLeg?: TourActionAvailability; reconcile?: TourActionAvailability
   /** Start without the first leg; `pause` stops the current leg; `skip` skips the POI the robot would go to next. */
   open?: TourActionAvailability; pause?: TourActionAvailability; skip?: TourActionAvailability
+  /** ADR-0087: take the Tour back after a backend restart from its stored state, with no command; older servers omit it. */
+  continueAfterRestart?: TourActionAvailability
 }
 export type TourStartCheck = { id: string; passed: boolean; source: string; detail: string }
 /** `canStart` belongs to the caller: false for any Staff who is not the Tour's Operator. */

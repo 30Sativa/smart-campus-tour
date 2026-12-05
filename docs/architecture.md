@@ -1481,7 +1481,7 @@ The decision remains the implementation baseline unless explicitly revised.
 | System auto-cancel (implemented, ADR-0047) | `TourAutoCancelWorker` (Api, every 60 s) cancels a SCHEDULED/READY Tour with no operational trace once its robot hold has ended: the active reservation's `EndsAt`, never before `ScheduledStartAt + StartLateLimit` (15'), which alone applies without a reservation. One command and transaction per Tour, under the Tour root lock Start/Cancel take, then rechecked; it runs the shared Cancel core with actor NULL: `EndReason` "Không bắt đầu trong khung giờ, hệ thống tự huỷ.", receipt `TOUR_CANCELLED`/`SYSTEM_NO_START`, reservation released with `ReleasedByUserId` NULL (schema v1.17 `CK_TourRobotReservations_Release_Actor`), cancel notice queued unless the hold ended more than 24 h before the run (backlog: no email). RUNNING/COMPLETED/CANCELLED are never touched; reruns change nothing. No public API change. | None; no command is sent. |
 | Retry leg | Require authorized recovery, live/readiness checks, and confirmed end of the old leg; unknown execution blocks retry. | Use a new `legId`; never blindly resume a previous goal. |
 | Re-run POI / Retry FRONT | A new visit or head-command attempt; preserve history and gate subsequent progression on its result. | Head contract/controller work is required; not a new navigation command. |
-| Backend restart | Reconcile active tours as needing assistance (`BackendRestarted`); do not restore a dwell timer or automatically continue navigation. | Reconcile actual execution before any recovery action. |
+| Backend restart | Reconcile active tours as needing assistance (`BackendRestarted`); do not restore a dwell timer or automatically continue navigation. ADR-0087 (proposed): the Operator continues from the stored state (at the start, or the leg ARRIVED, applying a late arrival) or retries a leg that ended otherwise. | Reconcile actual execution before any recovery action; Continue sends no command. |
 
 Do not copy the mock's early clearing of its transient robot `tourId` into SQL:
 the schema explicitly retains `Robot.CurrentTourId` through End Early until
@@ -1651,7 +1651,8 @@ undelivered does so with `CommandExpired` (fresh telemetry) or `RobotDisconnecte
 it. Before the server accepts requests, restart recovery moves every RUNNING Tour to
 `NEEDS_ASSISTANCE` (`BackendRestarted`, keeping an existing reason), clears the dwell
 deadline and expires PENDING GoTos. Delivered commands wait for their result or the
-sweeper, and nothing continues by itself. Both run whatever `FleetCommands:Enabled` says;
+sweeper, and nothing continues by itself; the Operator then continues from a stored ARRIVED or from the start
+(`POST .../continue-after-restart`, no command) or retries a leg that ended otherwise (ADR-0087, proposed). Both run whatever `FleetCommands:Enabled` says;
 a recovery failure stops startup only while it is true. End Early with an UNKNOWN GoTo
 queues a best-effort Cancel and leaves the GoTo UNKNOWN for Reconcile; that is no evidence
 the robot stopped. A Cancel closes with its GoTo (reason `LEG_ENDED`) so a robot can be released.
