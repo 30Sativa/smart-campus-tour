@@ -131,7 +131,8 @@ Done since the first M2 console, listed so these rows are not re-opened:
   SUBMITTED registrations whose review closes within 24 h (closing at Tour start minus
   24 h, BR-05; quick Tours have no close and are left out using the Tour list's
   `isShortNotice`), pending roster email changes (the one expiring first is linked),
-  and the SUBMITTED total with the newest group. A close or email expiry within 3 h is
+  new-code requests from Representatives (ADR-0086; the one whose Tour starts first is
+  linked, urgent when that Tour starts within 3 h), and the SUBMITTED total with the newest group. A close or email expiry within 3 h is
   urgent (red). Rows link to the registration drawer (`?review=<id>`) or the
   newest-first "Chờ duyệt" queue. It reads existing endpoints only; a failed read
   shows an error instead of "Không có đăng ký hay yêu cầu nào chờ duyệt.".
