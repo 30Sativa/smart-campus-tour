@@ -2,6 +2,7 @@ using FluentValidation;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.Routes;
 
 namespace SmartCampus.Application.Features.MapPoi;
 
@@ -16,7 +17,8 @@ public sealed class PreviewPoiImportQueryValidator : AbstractValidator<PreviewPo
     }
 }
 
-public sealed class PreviewPoiImportQueryHandler(IMapVersionRepository mapRepository, IPoiImportRepository importRepository, MapPoiSettings settings)
+public sealed class PreviewPoiImportQueryHandler(IMapVersionRepository mapRepository, IPoiImportRepository importRepository,
+    IPoiProposalRepository proposalRepository, MapPoiSettings settings, RouteRuleSettings routeRules)
     : IRequestHandler<PreviewPoiImportQuery, PoiImportPreview>
 {
     public async Task<PoiImportPreview> Handle(PreviewPoiImportQuery query, CancellationToken cancellationToken)
@@ -31,8 +33,8 @@ public sealed class PreviewPoiImportQueryHandler(IMapVersionRepository mapReposi
             ?? throw new NotFoundException("Physical robot", robotCode);
         RobotLifecycleRules.EnsureActive(robot);
 
-        var plan = await PoiImportPlanner.PlanAsync(importRepository, mapRepository, map, robot,
-            PoiImportPlanner.Parse(sources), settings, cancellationToken);
+        var plan = await PoiImportPlanner.PlanAsync(importRepository, mapRepository, map, robot, proposalRepository,
+            PoiImportPlanner.Parse(sources), settings, routeRules, cancellationToken);
         return new PoiImportPreview(map.Id, robot.RobotCode, plan.Files.All(file => file.ErrorCode is null),
             plan.Files.Select(file => file.ToPreview()).ToArray(),
             new(plan.RobotReadiness.IsReady, plan.RobotReadiness.Code, plan.RobotReadiness.Message));

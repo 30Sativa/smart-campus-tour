@@ -55,7 +55,7 @@ public sealed partial class RobotIntegritySqlTests
     {
         await using var h = await Harness.Create();
         var proposal = await h.Send(new CreatePoiProposalCommand(h.StaffId,
-            new(Guid.NewGuid(), new(h.PilotMap.Id, "Sảnh ảnh", "Tham quan", null, 1.5m, 1.5m, 0m, "FRONT"), PoiTestNarration.Draft)));
+            new(Guid.NewGuid(), new(h.PilotMap.Id, "Sảnh ảnh", "Tham quan", null, 2.0m, 3.0m, 0m, "FRONT"), PoiTestNarration.Draft)));
         var submitted = await h.Send(new SubmitPoiProposalCommand(h.StaffId, proposal.Id, new(Guid.NewGuid(), 1, proposal.RowVersion)));
         var poiPhoto = EvidencePhoto(h.TechnicalId);
 

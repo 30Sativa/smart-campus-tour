@@ -489,7 +489,7 @@ public sealed class TourVotingSqlTests
         Guid mapId;
         await using (var db = h.Context())
             mapId = await db.RouteRevisions.AsNoTracking().Where(r => r.Id == h.Route.RevisionId).Select(r => r.MapVersionId).SingleAsync();
-        var proposal = await h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(), new(mapId, "Hội trường", "Tham quan", null, 2.0m, 2.0m, 0m, "FRONT"), PoiTestNarration.Draft)));
+        var proposal = await h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(), new(mapId, "Hội trường", "Tham quan", null, 1.5m, 2.5m, 0m, "FRONT"), PoiTestNarration.Draft)));
         var submitted = await h.Send(new SubmitPoiProposalCommand(h.StaffId, proposal.Id, new(Guid.NewGuid(), 1, proposal.RowVersion)));
         await h.Send(new RecordPoiVerificationCommand(h.TechnicalId, proposal.Id, 1, new(Guid.NewGuid(), 1, submitted.RowVersion,
             TourReadySqlTests.Robot, "PASS", true, true, true, true, null, "Kiểm tra tại chỗ.")));
