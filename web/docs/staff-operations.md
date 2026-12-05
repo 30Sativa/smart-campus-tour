@@ -111,6 +111,10 @@ Done since the first M2 console, listed so these rows are not re-opened:
 
 - End Early, Retry leg and Reconcile: `POST …/end-early`, `…/retry-leg`,
   `…/commands/{commandId}/reconcile`, gated by `allowedActions`.
+- After a backend restart (ADR-0087, proposed): "Tiếp tục từ trạng thái robot"
+  (`POST …/continue-after-restart`, gate `allowedActions.continueAfterRestart`) when the robot
+  is at the start or its leg ARRIVED; Retry/Skip when the leg ended otherwise; a wait message
+  while a delivered leg has no result yet. It sends no command.
 - Current stop on the route: `RouteRevisionStopView.id` matches
   `execution.currentRevisionStopId`/`lastArrivedRevisionStopId`, marked only while RUNNING.
 - Execution summary in the Tour list: each `TourSummary` carries `execution`

@@ -13,6 +13,7 @@ import { TechnicalBell } from './TechnicalBell'
 import { technicalApi } from './api/technical'
 import { connectionStatusLabel, credentialText, dispatchText, mapText, miniPcText, robotNameHint, scriptText, setupText } from './technical-format'
 import { RobotCredentialPanel } from '../../routes/technical/RobotCredentialPanel'
+import { buttonClass } from '../../components/ui/ui-classes'
 
 // Round 7 (27/11): a freshly registered robot walked through the setup by someone new to the Technical area.
 const betea = {
@@ -227,20 +228,25 @@ describe('round 7: the Technical area for someone new', () => {
     expect(dialog.getByRole('region', { name: 'Kiểm tra triển khai trên bản đồ được gán' })).toHaveTextContent('Làm sau bước 3')
   })
 
-  it('1.3 lists what to type on the MiniPC, copies it, and never carries the key', async () => {
+  it('1.3 gives the map on the MiniPC as one robot map use line, the full file folded away, never the key', async () => {
     key = 'ACTIVE'
     robots = [assigned]
     const writeText = vi.fn(async () => {})
     Object.assign(navigator, { clipboard: { writeText } })
+    // The server's SHA256 is shown lowercase, as the robot reports it.
+    maps = [mapItem({ map: { ...betea, packageSha256: 'AB'.repeat(32) } })]
     renderAt('/technical/robots?robot=robot-1')
-    const block = within((await setupStep('Cài MiniPC và kết nối')).getByRole('region', { name: miniPcText.title }))
-    // The key file is the real one the install wrote, not a placeholder; there is nothing to create or chmod by hand.
-    const env = 'FLEET_ROBOT_CODE=amr_09\nFLEET_ROBOT_MAP_KEY=betea-v1\nFLEET_ROBOT_FRAME_ID=map\nFLEET_ROBOT_CREDENTIAL_FILE=~/.config/campustour/amr_09.credential'
-    expect(block.getByText('~/.config/campustour/fleet-sync.env')).toBeInTheDocument()
-    expect(block.getByText((_, element) => element?.tagName === 'PRE' && element.textContent === env)).toBeInTheDocument()
-    expect(block.queryByText(/chmod|0600|tệp khóa>/)).not.toBeInTheDocument()
-    expect(await block.findByText(/Giải nén betea-v1\.zip vào robot_maps, rồi trong ~\/\.config\/sct-robot\/runtime\.env đặt MAP= là tệp \.yaml/)).toBeInTheDocument()
-    expect(block.getByText(/robot fleet start/)).toBeInTheDocument()
+    const block = within((await setupStep('Cài MiniPC và kết nối')).getByRole('region', { name: miniPcText.mapTitle }))
+    expect(await block.findByText(`robot map use ~/.config/campustour/maps/betea-v1.zip --map-key betea-v1 --frame-id map --sha256 ${'ab'.repeat(32)}`)).toBeInTheDocument()
+    expect(block.getByRole('button', { name: miniPcText.downloadMap('betea-v1.zip') })).toBeInTheDocument()
+    expect(block.getByText(miniPcText.navStep)).toBeInTheDocument()
+    // No hand editing any more: no sed, no sha256sum, no restart.
+    expect(block.queryByText(/sed -i|sha256sum|robot fleet (re)?start|chmod|0600/)).not.toBeInTheDocument()
+    // The whole file stays for debugging, folded away, with real values.
+    const env = `FLEET_ROBOT_CODE=amr_09\nFLEET_ROBOT_MAP_KEY=betea-v1\nFLEET_ROBOT_FRAME_ID=map\nFLEET_ROBOT_CREDENTIAL_FILE=~/.config/campustour/amr_09.credential\nFLEET_MAP_PACKAGE_PATH=~/.config/campustour/maps/betea-v1.zip\nFLEET_MAP_PACKAGE_SHA256=${'ab'.repeat(32)}`
+    const pre = block.getByText((_, element) => element?.tagName === 'PRE' && element.textContent === env)
+    expect(pre.closest('details')).not.toHaveAttribute('open')
+    expect(block.getByText(miniPcText.fullConfig)).toBeInTheDocument()
     fireEvent.click(block.getByRole('button', { name: miniPcText.copy }))
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(env))
     expect(env).not.toMatch(/ab12|secret/)
@@ -330,18 +336,25 @@ describe('round 7: the Technical area for someone new', () => {
       fireEvent.click(current.getByRole('button', { name: setupText.issueKey }))
       const install = within(await screen.findByRole('region', { name: scriptText.title }))
       await waitFor(() => expect(requested).toContain('POST /api/technical/robots/amr_09/credential'))
+      // The identity only: three answers, no MapKey or FrameId in the script's list.
       const values = within(install.getByRole('list', { name: 'Giá trị cho script' })).getAllByRole('listitem')
       expect(values.map(item => [...item.querySelectorAll('.font-mono')].map(node => node.textContent))).toEqual([
         ['Fleet Sync URL', 'https://api.fptcampustour.cloud/api/fleet/v1/sync'],
         ['RobotCode', 'amr_09'],
-        ['Configured MapKey', 'betea-v1'],
-        ['Configured FrameId', 'map'],
         ['Robot credential', 'not-for-the-minipc-block'],
       ])
+      expect(install.getByText(scriptText.lead)).toHaveTextContent('3 giá trị')
+      expect(install.queryByText(/Configured MapKey|Configured FrameId|Map package/)).not.toBeInTheDocument()
       expect(install.getByText(scriptText.command)).toBeInTheDocument()
       expect(install.getByText(scriptText.overwrite)).toBeInTheDocument()
       expect(install.getByText(scriptText.probe)).toBeInTheDocument()
-      expect(await install.findByRole('button', { name: miniPcText.downloadMap('betea-v1.zip') })).toBeInTheDocument()
+      // ① first, then ② with the map line, inside the same step.
+      const step = screen.getByRole('region', { name: 'Cài MiniPC và kết nối' })
+      const identity = within(step).getByRole('region', { name: miniPcText.identityTitle })
+      const map = within(step).getByRole('region', { name: miniPcText.mapTitle })
+      expect(identity.compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(identity).toContainElement(install.getByText(scriptText.command))
+      expect(await within(map).findByText(/^robot map use ~\/\.config\/campustour\/maps\/betea-v1\.zip /)).toBeInTheDocument()
       fireEvent.click(install.getByRole('button', { name: scriptText.done }))
       expect(screen.queryByText('not-for-the-minipc-block')).not.toBeInTheDocument()
     })
@@ -358,14 +371,62 @@ describe('round 7: the Technical area for someone new', () => {
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Robot mới' })).not.toBeInTheDocument())
     })
 
-    it('after a map change shows the sed command with the new MapKey and FrameId, not the install script', async () => {
+    // The web knows a key was issued, not that it reached the MiniPC; a robot that never connected may still need it.
+    it('offers a new key and the install for a robot with a key that never connected', async () => {
+      key = 'ACTIVE'
+      robots = [noKeyYet()]
+      renderAt('/technical/robots?robot=robot-1')
+      const current = within(await (await setupDialog()).findByRole('listitem', { current: 'step' }))
+      const step = within(current.getByRole('region', { name: 'Cài MiniPC và kết nối' }))
+      expect(step.getByText(setupText.connectHint)).toBeInTheDocument()
+      expect(setupText.connectHint).toMatch(/^Robot đã được cấp khóa\./)
+      const notice = step.getByText(setupText.neverConnected)
+      // In the identity box, above the map box.
+      expect(step.getByRole('region', { name: miniPcText.identityTitle })).toContainElement(notice)
+      expect(notice.compareDocumentPosition(step.getByRole('region', { name: miniPcText.mapTitle })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      const rotate = step.getByRole('button', { name: setupText.rotateKey })
+      expect(rotate).toHaveClass(...buttonClass('secondary', 'sm').split(' '))
+
+      fireEvent.click(rotate)
+      const confirm = within(await screen.findByRole('dialog', { name: 'Cấp lại khóa của amr_09?' }))
+      expect(requested).not.toContain('POST /api/technical/robots/amr_09/credential/rotate')
+      expect(screen.getByRole('dialog', { name: 'Cấp lại khóa của amr_09?' })).toHaveTextContent(credentialText.rotateWarning)
+      fireEvent.click(confirm.getByRole('button', { name: 'Cấp lại khóa' }))
+
+      // The install opens in step 3 itself, as for a first key, not in a dialog on top.
+      const install = within(await within(screen.getByRole('region', { name: 'Cài MiniPC và kết nối' })).findByRole('region', { name: scriptText.title }))
+      expect(await install.findByText('rotated-key-once')).toBeInTheDocument()
+      expect(requested).toContain('POST /api/technical/robots/amr_09/credential/rotate')
+      expect(screen.getAllByRole('dialog')).toHaveLength(1)
+      expect(screen.queryByText(setupText.neverConnected)).not.toBeInTheDocument()
+      fireEvent.click(install.getByRole('button', { name: scriptText.done }))
+      expect(screen.queryByText('rotated-key-once')).not.toBeInTheDocument()
+    })
+
+    it('keeps the MiniPC step as it was for a robot that has connected before', async () => {
+      key = 'ACTIVE'
+      robots = [{ ...assigned, connectionStatus: 'DISCONNECTED', readiness: { ...assigned.readiness, state: 'NOT_READY', nextStep: 'CONFIGURE_MINIPC', reportingOnAssignedMap: false } }]
+      renderAt('/technical/robots?robot=robot-1')
+      const step = await setupStep('Cài MiniPC và kết nối')
+      expect(step.getByRole('region', { name: miniPcText.mapTitle })).toBeInTheDocument()
+      expect(step.queryByText(setupText.neverConnected)).not.toBeInTheDocument()
+      expect(step.queryByRole('button', { name: setupText.rotateKey })).not.toBeInTheDocument()
+      expect(step.getByRole('button', { name: setupText.lostKey })).toBeInTheDocument()
+    })
+
+    it('after a map change opens the map box with the robot map use line and says the identity is done', async () => {
       key = 'ACTIVE'
       robots = [{ ...assigned, readiness: { ...assigned.readiness, state: 'NOT_READY', nextStep: 'CONFIGURE_MINIPC', reportingOnAssignedMap: false } }]
       renderAt('/technical/robots?robot=robot-1')
       const step = await setupStep('Cài MiniPC và kết nối')
-      const block = within(step.getByRole('region', { name: miniPcText.title }))
-      expect(block.getByText("sed -E -i -e 's/^(export )?FLEET_ROBOT_MAP_KEY=.*/\\1FLEET_ROBOT_MAP_KEY=betea-v1/' -e 's/^(export )?FLEET_ROBOT_FRAME_ID=.*/\\1FLEET_ROBOT_FRAME_ID=map/' ~/.config/campustour/fleet-sync.env")).toBeInTheDocument()
-      expect(block.getByText(miniPcText.restartStep)).toBeInTheDocument()
+      const map = step.getByRole('region', { name: miniPcText.mapTitle })
+      expect(map).toHaveClass('border-[#2d719e]')
+      expect(await within(map).findByText(`robot map use ~/.config/campustour/maps/betea-v1.zip --map-key betea-v1 --frame-id map --sha256 ${'a'.repeat(64)}`)).toBeVisible()
+      const identity = step.getByRole('region', { name: miniPcText.identityTitle })
+      expect(identity.querySelector('details')).not.toHaveAttribute('open')
+      expect(identity).toHaveTextContent('✓')
+      expect(within(identity).getByText(miniPcText.identityDone)).toBeInTheDocument()
+      expect(step.queryByText(/sed -i|printf/)).not.toBeInTheDocument()
       expect(screen.queryByText(scriptText.command)).not.toBeInTheDocument()
       expect(step.queryByRole('button', { name: /Cấp lại|Thu hồi/ })).not.toBeInTheDocument()
     })
@@ -562,7 +623,7 @@ describe('round 7: the Technical area for someone new', () => {
       key = 'ACTIVE'
       robots = [assigned]
       renderAt('/technical/robots?robot=robot-1')
-      const block = within((await setupStep('Cài MiniPC và kết nối')).getByRole('region', { name: miniPcText.title }))
+      const block = within((await setupStep('Cài MiniPC và kết nối')).getByRole('region', { name: miniPcText.mapTitle }))
       fireEvent.click(await block.findByRole('button', { name: miniPcText.downloadMap('betea-v1.zip') }))
       await waitFor(() => expect(created).toEqual(['betea-v1.zip']))
       expect(getMapPackage).toHaveBeenCalledWith('map-betea')

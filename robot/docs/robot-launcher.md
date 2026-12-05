@@ -188,6 +188,7 @@ Dành cho demo đồ án: bấm "Bắt đầu Tour" trên web, backend tạo l�
 | `robot nav --fleet` | NAV2 kèm cổng `motion_permit` (ADR-0049): mất liên lạc với backend thì robot tự dừng. Cần runtime có cổng này (overlay build từ `main`); `smoothws` không có nên bị từ chối |
 | `robot fleet --commands` | `fleet_bridge` nhận Tour từ web (`commands_enabled`, `report_period_sec` 0.5). Cần một phiên `robot nav` đang chạy. Nếu phiên đó không có `--fleet`, launcher nhắc rằng khi mất mạng giữa chặng thì robot vẫn đi tiếp tới đích |
 | `robot reset-latch` | Mở cổng `motion_permit` sau khi người đứng tại robot thấy an toàn (chỉ có tác dụng với `nav --fleet`) |
+| `robot map use <zip> --map-key … --frame-id … --sha256 …` | Phần bản đồ của MiniPC, lần đầu và mỗi khi đổi bản đồ (web điền sẵn dòng lệnh): so SHA256 với web (lệch thì không đổi gì), giải nén vào `robot_maps/<tên gói>/`, đặt `MAP=`, ghi 4 dòng bản đồ vào `fleet-sync.env`. Không chạy ROS; `robot nav` đang chạy thì phải chạy lại |
 
 Vì đây là demo, các kiểm tra chỉ mang tính thủ tục đã thành cảnh báo:
 - `lidar_yaw` chưa kiểm chứng: `map` và `nav` vẫn chạy, kèm cảnh báo;
@@ -247,4 +248,6 @@ Mặc định tắt. Với `FLEET_HEAD_ENABLED=true` trong profile, mọi `fleet
   sau bắt đầu (`head_poi_auto`, `robot/ros2_ws/src/fleet_bridge/README.md`).
 
 Cần thêm phía backend `FleetHead__Enabled=true` (`backend/docs/fleet-head.md`); Tour ở chế độ đầu camera AUTO.
-Dịch vụ đọc profile lúc khởi động: sửa xong thì `robot fleet restart`. `robot fleet --dry-run` in argv để kiểm.
+Dịch vụ đọc profile lúc khởi động: sửa xong thì `robot fleet restart`. Riêng `fleet-sync.env`, tệp khóa và gói bản đồ nó
+trỏ tới thì dịch vụ tự nạp: tệp đổi và đứng yên 2 giây là bridge chạy lại với cấu hình mới (cấu hình mới sai thì giữ
+bridge cũ, lý do ở `robot fleet status`, dòng `config`). `robot fleet` chạy tay chỉ in cảnh báo, phải tự chạy lại. `robot fleet --dry-run` in argv để kiểm.

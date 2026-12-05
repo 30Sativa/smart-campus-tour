@@ -5,7 +5,8 @@ The API contract is `docs/architecture.md` Section 3.2.2; business authority is
 `docs/requirements/campus-tour-scope.md` Section 5.2. Schema v1.1 is unchanged.
 
 The queue reads registrations submitted by Representatives from SQL. Lists
-filter/search/sort/page on the server; detail displays the active roster,
+filter/search/sort/page on the server; the Staff list opens newest submission
+first ("Mới gửi trước") unless another sort is chosen. Detail displays the active roster,
 contact, state/reason and review time. One SHARED_VIEWING row is sufficient;
 counts are invitation rows and never attendance or projector audience counts.
 

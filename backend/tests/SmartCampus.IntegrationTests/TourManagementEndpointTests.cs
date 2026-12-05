@@ -461,6 +461,7 @@ public sealed class TourManagementEndpointTests
         {
             ($"/api/staff/manage/tours/{id}/end-early", new { requestId = Guid.NewGuid(), expectedRowVersion = version, reason = "Mưa lớn" }),
             ($"/api/staff/manage/tours/{id}/retry-leg", new { requestId = Guid.NewGuid(), expectedRowVersion = version }),
+            ($"/api/staff/manage/tours/{id}/continue-after-restart", new { requestId = Guid.NewGuid(), expectedRowVersion = version }),
             ($"/api/staff/manage/tours/{id}/commands/{Guid.NewGuid()}/reconcile", new { requestId = Guid.NewGuid(), reason = "Đã xem" })
         };
         foreach (var token in new[] { f.SystemAdmin, f.Representative, f.Technical })

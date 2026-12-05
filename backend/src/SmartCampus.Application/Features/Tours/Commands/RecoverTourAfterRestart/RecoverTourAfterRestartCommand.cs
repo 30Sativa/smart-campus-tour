@@ -17,7 +17,8 @@ public sealed class ListRunningToursQueryHandler(ITourManagementRepository repos
 /// <summary>
 /// A restarted backend knows nothing it did not store (ADR-0042 §3): the Tour needs the Operator, an undelivered GoTo is
 /// withdrawn, a delivered one waits for its result or the sweeper. Nothing continues and no dwell timer comes back. A Tour
-/// already needing assistance keeps its reason, which says more than the restart does.
+/// already needing assistance keeps its reason, which says more than the restart does. The Operator takes the Tour back
+/// from the leg's stored end: Continue, or Retry for a leg that did not arrive (ADR-0087).
 /// </summary>
 public sealed class RecoverTourAfterRestartCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations, TimeProvider clock,
     IRouteRevisionRepository revisions, ITourVoteRepository votes)

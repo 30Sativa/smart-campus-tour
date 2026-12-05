@@ -15,6 +15,7 @@ using SmartCampus.Application.Features.Tours.Commands.AutoAdvanceTour;
 using SmartCampus.Application.Features.Tours.Commands.CancelTour;
 using SmartCampus.Application.Features.Tours.Commands.ChangeTourCapacity;
 using SmartCampus.Application.Features.Tours.Commands.ChangeTourOperator;
+using SmartCampus.Application.Features.Tours.Commands.ContinueTourAfterRestart;
 using SmartCampus.Application.Features.Tours.Commands.CreateTour;
 using SmartCampus.Application.Features.Tours.Commands.EndTourEarly;
 using SmartCampus.Application.Features.Tours.Commands.LockTourStop;
@@ -155,6 +156,11 @@ public sealed class StaffToursController(ISender sender) : ControllerBase
     [HttpPost("{id:guid}/retry-leg")]
     public async Task<IActionResult> RetryLeg(Guid id, [FromBody] RetryTourLegRequest request, CancellationToken ct) =>
         Success(await sender.Send(new RetryTourLegCommand(id, User.GetRequiredUserId(), request), ct), "Leg retried.");
+
+    /// <summary>ADR-0087: takes the Tour back after a backend restart from its stored state; sends no command.</summary>
+    [HttpPost("{id:guid}/continue-after-restart")]
+    public async Task<IActionResult> ContinueAfterRestart(Guid id, [FromBody] ContinueTourAfterRestartRequest request, CancellationToken ct) =>
+        Success(await sender.Send(new ContinueTourAfterRestartCommand(id, User.GetRequiredUserId(), request), ct), "Tour continued after restart.");
 
     /// <summary>Stops the current leg and keeps the Tour; Retry resumes it with a new leg. Not an emergency stop.</summary>
     [HttpPost("{id:guid}/pause")]

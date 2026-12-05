@@ -48,17 +48,20 @@ describe('robot readiness refusals', () => {
   })
 })
 
-// 05/12: a map change on a MiniPC that has its key edits the two lines robot/scripts/setup_fleet_sync.py wrote.
-describe('the map change command for the MiniPC', () => {
-  it('rewrites the MapKey and FrameId lines of the Fleet Sync file, with or without export', () => {
-    expect(miniPcText.sedCommand('tang-6.v2', 'map_v2')).toBe(
-      "sed -E -i -e 's/^(export )?FLEET_ROBOT_MAP_KEY=.*/\\1FLEET_ROBOT_MAP_KEY=tang-6.v2/' -e 's/^(export )?FLEET_ROBOT_FRAME_ID=.*/\\1FLEET_ROBOT_FRAME_ID=map_v2/' ~/.config/campustour/fleet-sync.env")
+// 05/12: the map half of the MiniPC setup is one "robot map use" line with the assigned map filled in.
+describe('the robot map use line for the MiniPC', () => {
+  const tang1 = { mapKey: 'tang-1-v1', frameId: 'map', packageFileName: 'tang-1-v1.zip', packageSha256: 'C0FFEE'.padEnd(64, '0') }
+
+  it('fills in the ZIP in the maps folder, MapKey, FrameId and the lowercase SHA256', () => {
+    expect(miniPcText.mapUseCommand(tang1)).toBe(
+      `robot map use ~/.config/campustour/maps/tang-1-v1.zip --map-key tang-1-v1 --frame-id map --sha256 c0ffee${'0'.repeat(58)}`)
   })
 
-  it('escapes what sed and the single-quoted shell word would read as syntax', () => {
-    const command = miniPcText.sedCommand("a/b&c\\d", "it's")
-    expect(command).toContain('FLEET_ROBOT_MAP_KEY=a\\/b\\&c\\\\d/')
-    expect(command).toContain("FLEET_ROBOT_FRAME_ID=it'\\''s/")
+  it('quotes a value with anything beyond safe characters and keeps ~ outside the quotes', () => {
+    const command = miniPcText.mapUseCommand({ ...tang1, mapKey: "it's here", frameId: 'a&b', packageFileName: 'we ird$.zip' })
+    expect(command).toContain("robot map use ~/.config/campustour/maps/'we ird$.zip' ")
+    expect(command).toContain(`--map-key 'it'\\''s here' `)
+    expect(command).toContain("--frame-id 'a&b' ")
   })
 })
 

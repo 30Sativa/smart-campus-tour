@@ -5,6 +5,7 @@ using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.Tours.Commands.ContinueTourAfterRestart;
 using SmartCampus.Application.Features.Tours.Commands.SkipTourStop;
 using SmartCampus.Domain.Entities;
 
@@ -70,7 +71,8 @@ public sealed class GetTourQueryHandler(
             Reconcile(tour, query.Viewer, currentCommand),
             await StartAsync(tour, query.Viewer, ct, holdAtStart: true),
             Pause(tour, query.Viewer, currentCommand, cancelRequested),
-            await SkipAsync(tour, query.Viewer, currentCommand, context, ct));
+            await SkipAsync(tour, query.Viewer, currentCommand, context, ct),
+            ContinueAfterRestart(tour, query.Viewer, currentCommand));
 
         var (readyBy, reopenedBy) = Stamps(await repository.ListLifecycleStampsAsync(tour.Id, ct));
         if (tour.RouteRevisionId is { } revisionId)
@@ -231,6 +233,13 @@ public sealed class GetTourQueryHandler(
 
         return await EvaluateMovementAsync(context, robot, map, ct);
     }
+
+    /// <summary>ADR-0087: no command and no movement, so no movement check; Next, Skip or the departure check them afterwards.</summary>
+    private static TourActionAvailability ContinueAfterRestart(Tour tour, Guid? viewer, RobotCommand? current) =>
+        !tour.CanContinueAfterRestart(current)
+            ? Refused(ContinueTourAfterRestartCommandHandler.NotAllowedMessage, ContinueTourAfterRestartCommandHandler.NotAllowedCode)
+        : tour.OperatorUserId != viewer ? Refused("Chỉ người vận hành được giao cho Tour mới tiếp tục Tour được.", "callerIsOperator")
+        : new(true, null, []);
 
     private static TourActionAvailability Reconcile(Tour tour, Guid? viewer, RobotCommand? current) =>
         current?.State != RobotCommandStates.Unknown ? Refused("Chặng hiện tại không có lệnh UNKNOWN.", "COMMAND_STATE_INVALID")

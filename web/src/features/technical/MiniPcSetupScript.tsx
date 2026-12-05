@@ -3,11 +3,10 @@ import { API_BASE_URL } from '../../api/client'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import { copyWithNotice } from '../../components/ui/clipboard'
 import { buttonClass } from '../../components/ui/ui-classes'
-import { MapPackageDownloadButton } from './MapPackageDownloadButton'
-import { credentialText, fleetSyncUrl, miniPcText, scriptText } from './technical-format'
+import { credentialText, fleetSyncUrl, scriptText } from './technical-format'
 
-/** What the MiniPC needs about the robot's assigned map. */
-export type MiniPcSetup = { mapKey: string; frameId: string; mapVersionId: string; packageFileName: string | null }
+/** What the MiniPC needs about the robot's assigned map; the package fields are null until the map list loads. */
+export type MiniPcSetup = { mapKey: string; frameId: string; mapVersionId: string; packageFileName: string | null; packageSha256: string | null }
 
 /** A value with its copy button. A secret is never echoed in the copy notice. */
 export function CopyValue({ label, value, secret = false }: { label: string; value: string; secret?: boolean }) {
@@ -27,18 +26,16 @@ export function CommandLine({ command, copyLabel }: { command: string; copyLabel
 }
 
 /**
- * The one-time key and how to install it (05/12): the install command, the five answers in the order the script asks,
- * then the map and the service. Used by the setup's MiniPC step right after a key is issued, and by the key dialog
- * after a new key. The only main button says the key is on the MiniPC; its owner then drops the key from the screen.
+ * The one-time key and how to install it (05/12): the identity half only, the install command and the three answers in
+ * the order the script asks. Used by the setup's MiniPC step right after a key is issued, and by the key dialog after a
+ * new key. The only main button says the key is on the MiniPC; its owner then drops the key from the screen.
  */
-export function MiniPcSetupScript({ robotCode, setup, secret, onDone }: { robotCode: string; setup: MiniPcSetup; secret: string; onDone: () => void }) {
+export function MiniPcSetupScript({ robotCode, secret, onDone }: { robotCode: string; secret: string; onDone: () => void }) {
   const fleet = fleetSyncUrl(API_BASE_URL)
   const urlNote = !fleet.known ? scriptText.unknownUrl : fleet.isDefault ? scriptText.keepDefault : null
   const rows: Array<{ label: string; value: string; note?: string | null }> = [
     { label: scriptText.labels.url, value: fleet.url, note: urlNote },
     { label: scriptText.labels.robotCode, value: robotCode },
-    { label: scriptText.labels.mapKey, value: setup.mapKey },
-    { label: scriptText.labels.frameId, value: setup.frameId },
   ]
   return (
     <section aria-label={scriptText.title} className="space-y-2.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[13px] text-[#334155] [overflow-wrap:anywhere]">
@@ -60,12 +57,8 @@ export function MiniPcSetupScript({ robotCode, setup, secret, onDone }: { robotC
       <ul className="list-disc space-y-0.5 pl-5 text-xs">
         <li>{scriptText.overwrite}</li>
         <li>{scriptText.probe}</li>
+        <li>{scriptText.next}</li>
       </ul>
-      <p className="text-xs font-semibold text-[#0f172a]">{scriptText.then}</p>
-      <ol className="list-decimal space-y-1 pl-5 text-xs">
-        <li>{miniPcText.mapStep(setup.packageFileName)}{setup.packageFileName && <MapPackageDownloadButton mapVersionId={setup.mapVersionId} fileName={setup.packageFileName} label={miniPcText.downloadMap(setup.packageFileName)} />}</li>
-        <li>{miniPcText.startStep}</li>
-      </ol>
       <div className="flex justify-end"><button type="button" className={buttonClass('primary', 'sm')} onClick={onDone}>{scriptText.done}</button></div>
     </section>
   )
