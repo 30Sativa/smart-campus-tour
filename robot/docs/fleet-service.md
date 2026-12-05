@@ -34,6 +34,11 @@ systemd --user (linger)          sct-fleet.service  ->  robot fleet --service   
 
 - **Tận dụng launcher.** Môi trường ROS, profile, `fleet-sync.env`, gói bản đồ, credential, khóa
   chống chạy trùng và quét tiến trình đều dùng lại; không có cách cấu hình thứ hai.
+- **Tự nạp cấu hình (05/12).** Bridge chỉ đọc `fleet-sync.env` và tệp khóa lúc khởi động, nên vòng giám sát so
+  `mtime_ns` và kích thước của `fleet-sync.env`, tệp khóa và gói bản đồ. Đổi và đứng yên 2 giây: cấu hình mới hợp lệ
+  thì dừng bridge rồi chạy lại ngay (không tính là lần restart lỗi, vẫn qua cổng NTP); không hợp lệ thì giữ bridge
+  cũ và ghi lý do; đang chờ backoff thì thử lại ngay. `fleet-service.json` ghi `config_change`.
+  `setup_fleet_sync.py` chờ tối đa 45 giây dòng Fleet Sync mới trong file đó và in kết quả.
 - **Online ≠ nhận lệnh.** Chế độ commands bật **đúng lúc cổng an toàn ADR-0049 có mặt**
   (`robot nav --fleet`) và tắt khi phiên đó kết thúc. `robot nav` thường, `robot manual`,
   `robot map`, `run_route.sh` thì bridge chỉ gửi telemetry, nên không có hai bên cùng gửi goal.
