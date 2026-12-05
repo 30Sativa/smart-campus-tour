@@ -1,9 +1,10 @@
-import { useState } from 'react'
 import { useAuthStore } from '../../stores/auth-store'
-import { BellBody, BellFooter, BellList, BellMarkRead, BellMessage, BellNote, BellRow, BellSection, NotificationBell, type BellTone } from '../../components/ui/NotificationBell'
+import { BellBody, BellFooter, BellList, BellMessage, BellNote, BellNoticeActions, BellRow, BellSection, NotificationBell, type BellTone } from '../../components/ui/NotificationBell'
 import { useNow } from '../staff/use-now'
+import { useReadNotices } from '../staff/notifications/read-notices'
 import { useRepRegistrations } from './representative-hooks'
 import { buildRepNotices, type RepNotice, type RepNoticeTone } from './rep-notices'
+import { toRepStaffNotices, useRepStaffNotifications } from './rep-staff-notices'
 import { formatRelative } from './rep-format'
 
 const READ_KEY = 'rep-notices-read:'
@@ -11,61 +12,53 @@ const READ_CAP = 300
 
 const TONE: Record<RepNoticeTone, BellTone> = { ok: 'ok', bad: 'danger', warn: 'warn', info: 'info', mute: 'muted' }
 
-function loadRead(owner: string): string[] {
-  try {
-    const raw = localStorage.getItem(READ_KEY + owner)
-    const list: unknown = raw ? JSON.parse(raw) : []
-    return Array.isArray(list) ? list.filter((v): v is string => typeof v === 'string') : []
-  } catch {
-    return []
-  }
-}
-function saveRead(owner: string, ids: string[]) {
-  try { localStorage.setItem(READ_KEY + owner, JSON.stringify(ids.slice(-READ_CAP))) } catch { /* private mode: reads stay for this visit */ }
-}
-
 /**
  * The representative's bell: review results and Tour news for their own
- * registrations, with "đã đọc" remembered per account on this browser. Drawn
- * by the same bell as Staff and Technical.
+ * registrations, and what Staff decided on their requests (a new code, an email
+ * change) or did to a code (reissued, revoked). "Đã đọc" and "đã xóa" are
+ * remembered per account on this browser. Drawn by the same bell as Staff and
+ * Technical.
  */
 export function RepBell() {
   const owner = useAuthStore((s) => s.user?.userId) ?? ''
   const registrations = useRepRegistrations({ size: 50 })
+  const decisions = useRepStaffNotifications()
   const now = useNow(60_000)
-  const notices = registrations.data ? buildRepNotices(registrations.data.data, now) : []
-  const [read, setRead] = useState<{ owner: string; ids: string[] }>(() => ({ owner, ids: loadRead(owner) }))
-  if (read.owner !== owner) setRead({ owner, ids: loadRead(owner) })
-  const readSet = new Set(read.ids)
-  const unread = notices.filter((n) => !readSet.has(n.id))
+  const { readIds, clearedIds, markRead, clear } = useReadNotices(owner, READ_KEY, READ_CAP)
+  const all = [...(registrations.data ? buildRepNotices(registrations.data.data, now) : []), ...toRepStaffNotices(decisions.data ?? [])]
+    .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.at.localeCompare(a.at))
+  const notices = all.filter((n) => !clearedIds.has(n.id))
+  const unread = notices.filter((n) => !readIds.has(n.id))
+  const read = notices.filter((n) => readIds.has(n.id))
   const urgent = unread.some((n) => n.tone === 'bad')
-
-  const markRead = (ids: string[]) => {
-    const next = [...read.ids.filter((id) => !ids.includes(id)), ...ids]
-    setRead({ owner, ids: next })
-    saveRead(owner, next)
-  }
+  const pending = registrations.isPending && decisions.isPending
 
   const label = unread.length ? `Thông báo, ${unread.length} chưa đọc` : 'Thông báo'
   return (
     <NotificationBell count={unread.length} urgent={urgent} label={label}>
       <BellBody>
-        <BellSection title="Thông báo" action={unread.length > 0 ? <BellMarkRead count={unread.length} onClick={() => markRead(notices.map((n) => n.id))} /> : undefined}>
-          {registrations.isPending ? (
-            <BellMessage kind="loading">Đang tải...</BellMessage>
-          ) : registrations.isError ? (
-            <BellMessage kind="error">Chưa tải được thông báo. Thử lại sau ít phút.</BellMessage>
-          ) : notices.length === 0 ? (
-            <BellMessage kind="empty">Chưa có thông báo nào. Kết quả duyệt đơn và tin về buổi tham quan sẽ hiện ở đây.</BellMessage>
-          ) : (
+        <BellSection title="Thông báo" action={<BellNoticeActions unread={unread.length} read={read.length}
+          onMarkRead={() => markRead(unread.map((n) => n.id))} onClearRead={() => clear(read.map((n) => n.id))} />}>
+          {notices.length > 0 ? (
             <BellList>
               {notices.map((n) => (
                 <BellRow key={n.id} tone={TONE[n.tone]} title={n.title} subject={n.subject} detail={n.detail} time={when(n, now)}
-                  to={n.to} linkLabel={n.toLabel} unread={!readSet.has(n.id)} onOpen={() => markRead([n.id])} />
+                  to={n.to} linkLabel={n.toLabel} unread={!readIds.has(n.id)} onOpen={() => markRead([n.id])} />
               ))}
             </BellList>
+          ) : pending ? (
+            <BellMessage kind="loading">Đang tải...</BellMessage>
+          ) : registrations.isError && decisions.isError ? (
+            <BellMessage kind="error">Chưa tải được thông báo. Thử lại sau ít phút.</BellMessage>
+          ) : all.length > 0 ? (
+            <BellMessage kind="clear">Đã xóa hết thông báo đã đọc.</BellMessage>
+          ) : (
+            <BellMessage kind="empty">Chưa có thông báo nào. Kết quả duyệt đơn, quyết định của Staff về lời mời và tin về buổi tham quan sẽ hiện ở đây.</BellMessage>
           )}
         </BellSection>
+        {/* One source failing still shows the other; say which part may be missing. */}
+        {notices.length > 0 && registrations.isError && <BellNote>Chưa tải được tin về đơn đăng ký. Bảng này sẽ tự thử lại.</BellNote>}
+        {decisions.isError && !(registrations.isError && notices.length === 0) && <BellNote>Chưa tải được quyết định của Staff về lời mời. Bảng này sẽ tự thử lại.</BellNote>}
         {registrations.data && registrations.data.pagination.totalItems > registrations.data.data.length && <BellNote>Thông báo từ các đăng ký tải về gần đây. Mở danh sách để xem đầy đủ hồ sơ.</BellNote>}
       </BellBody>
       <BellFooter to="/dai-dien/dang-ky">Xem tất cả đơn đăng ký</BellFooter>

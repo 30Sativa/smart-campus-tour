@@ -82,6 +82,27 @@ describe('StaffBell', () => {
     expect(screen.queryByText('Chưa đọc:', { exact: false })).not.toBeInTheDocument()
   })
 
+  it('clears read Technical notices off the panel for good, and only once they are no longer new', async () => {
+    stubApi()
+    const { unmount } = renderBell()
+    fireEvent.click(await screen.findByRole('button', { name: 'Thông báo, 2 thông báo chưa đọc' }))
+    // Still marked new while this first look is open: nothing to clear yet.
+    expect(within(screen.getByRole('region', { name: 'Bảng thông báo' })).queryByRole('button', { name: /Xóa đã đọc/ })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Thông báo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Thông báo' }))
+    const panel = within(screen.getByRole('region', { name: 'Bảng thông báo' }))
+    fireEvent.click(panel.getByRole('button', { name: 'Xóa đã đọc (2)' }))
+    expect(panel.queryByRole('link', { name: /POI "Thư viện"/ })).not.toBeInTheDocument()
+    expect(panel.getByText('Đã xóa hết thông báo đã đọc.')).toBeInTheDocument()
+    expect(panel.queryByRole('button', { name: /Xóa đã đọc/ })).not.toBeInTheDocument()
+    unmount()
+
+    renderBell()
+    fireEvent.click(await screen.findByRole('button', { name: 'Thông báo' }))
+    expect(await screen.findByText('Đã xóa hết thông báo đã đọc.')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Tuyến "Tuyến A"/ })).not.toBeInTheDocument()
+  })
+
   it('never says "nothing to do" when the Tours could not be read', async () => {
     stubApi({ toursFail: true })
     renderBell()

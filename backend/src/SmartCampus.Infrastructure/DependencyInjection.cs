@@ -85,6 +85,7 @@ public static class DependencyInjection
         services.AddScoped<IAccountRepository, EfAccountRepository>();
         services.AddScoped<IAuditLogReader, EfAuditLogReader>();
         services.AddScoped<IStaffNotificationReader, EfStaffNotificationReader>();
+        services.AddScoped<IRepresentativeNotificationReader, EfRepresentativeNotificationReader>();
 
         services.AddScoped<IMapPoiRequestLock, EfMapPoiRequestLock>();
         services.AddScoped<IMapVersionRepository, EfMapVersionRepository>();
