@@ -15,6 +15,10 @@ public interface IInvitationRepository
     void AddAudit(AuditLog audit);
     Task<AuditLog?> FindRequestAsync(Guid requestId, CancellationToken ct);
     Task<AuditLog?> LatestSendAsync(Guid invitationId, CancellationToken ct);
+    /// <summary>ADR-0086: the newest reissue request or decision row of the invitation.</summary>
+    Task<AuditLog?> LatestReissueAuditAsync(Guid invitationId, CancellationToken ct);
+    /// <summary>ADR-0086: every invitation whose newest request/decision row is a request, with its row, registration and Tour.</summary>
+    Task<IReadOnlyList<PendingReissueRequest>> PendingReissueRequestsAsync(CancellationToken ct);
     Task<bool> HasResultAsync(Guid attemptId, CancellationToken ct);
     Task<bool> HasStartedAsync(Guid attemptId, CancellationToken ct);
     Task<AuditLog?> GetAttemptAsync(Guid attemptId, CancellationToken ct);

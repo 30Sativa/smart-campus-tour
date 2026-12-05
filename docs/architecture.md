@@ -2033,6 +2033,17 @@ POST the same path + /issue with requestId (UUID), expectedRowVersion
 approved groups. POST + /{invitationId}/resend, /reissue or /revoke with requestId
 and expectedRowVersion (invitation). Since ADR-0083 (2026-12-05) /reissue and /revoke are Staff only: on the
 Representative path they return 403 (after the ownership check) and GET returns canReissue/canRevoke false.
+Since ADR-0086 (2026-12-05) the owning Representative may instead POST + /{invitationId}/reissue-request with
+requestId, expectedRowVersion and reason (CODE_LEAKED, DEVICE_CONFLICT, CODE_NOT_WORKING, OTHER); allowed while Staff
+could reissue and none is pending (409 REISSUE_REQUEST_PENDING), Staff get 403. Staff approve with /reissue (the same
+commit appends the ACCEPTED decision) or POST + /{invitationId}/reissue-request/reject with requestId,
+expectedRowVersion and reason (CODE_STILL_VALID, STAFF_WILL_CONTACT, OTHER; 409 REISSUE_REQUEST_NOT_PENDING when none
+is pending; Representative 403). Audit rows: INVITATION_REISSUE_REQUESTED (EntityId = invitation, CorrelationId =
+requestId, PENDING, data {reason, accessVersion}) and INVITATION_REISSUE_REQUEST_DECIDED (ACCEPTED/REJECTED, data
+{reason} on reject). GET items add reissueRequest {state PENDING|ACCEPTED|REJECTED|RESOLVED, reason, requestedAt,
+decidedAt, rejectReason} or null, canRequestReissue and canRejectReissueRequest; RESOLVED is a request whose
+accessVersion no longer matches. GET /api/staff/manage/invitation-reissue-requests (Staff) lists pending requests
+{requestId, registrationId, invitationId, rowNumber, displayName, reason, requestedAt, tourName, tourStartAt, canReview}.
 All use BaseResponse; writes return null.
 Retain requestId for uncertain retries; identical committed operations cannot
 enqueue/rotate twice. Another operation with that ID conflicts.

@@ -76,7 +76,15 @@ public sealed class ManageInvitationCommandHandler(IRegistrationRepository regis
                     invitation.RevokedAt = now;
                     InvitationRevokeNotice.Queue(repository, settings, invitation, tour.Id, command.Actor, now);
                 }
-                else await issuer.ReissueAsync(invitation, now, ct);
+                else
+                {
+                    // ADR-0086: reissuing is how Staff approve a pending Representative request; record the answer in
+                    // the same commit. Checked before ReissueAsync moves AccessVersion past the request.
+                    if (InvitationReissueRequests.IsPending(await repository.LatestReissueAuditAsync(invitation.Id, ct), invitation))
+                        repository.AddAudit(InvitationReissueRequests.Decide(invitation, tour.Id, command.Actor, Guid.NewGuid(),
+                            accepted: true, reason: null, now));
+                    await issuer.ReissueAsync(invitation, now, ct);
+                }
             }
             if (command.Operation != "revoke") repository.AddAudit(InvitationAudit.Request(invitation, tour.Id, command.Actor, now));
         }
