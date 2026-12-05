@@ -359,12 +359,25 @@ public sealed class RosterEmailCorrectionEndpointTests
             $"/registrations/{registrationId}/rows/{rowBId}/email-change-requests", ChangeRequest(detail, rowB, "moved-b@example.test"));
         Assert.Equal(HttpStatusCode.OK, second.Status);
         var secondId = second.Data.GetGuid();
-        Assert.Single((await fixture.SendAsync(HttpMethod.Get, queuePath, token: staff)).Data.EnumerateArray());
+        var staleB = Assert.Single((await fixture.SendAsync(HttpMethod.Get, queuePath, token: staff)).Data.EnumerateArray());
         tour = await fixture.DataAsync($"/tours/{fixture.TourId}");
         detail = (await fixture.SendAsync(HttpMethod.Get, $"/registrations/{registrationId}")).Data;
         Assert.Equal(HttpStatusCode.OK, (await fixture.SendAsync(HttpMethod.Post, $"/registrations/{registrationId}/cancel",
             new { expectedRowVersion = Version(detail), expectedTourRowVersion = tour.GetProperty("rowVersion").GetString() })).Status);
         Assert.Empty((await fixture.SendAsync(HttpMethod.Get, queuePath, token: staff)).Data.EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await fixture.SendAsync(HttpMethod.Get,
+            $"/api/staff/manage/roster-email-change-requests/{secondId}", token: staff)).Status);
+        // Accepting it is refused as well: the cancelled row cannot take the new email.
+        var acceptRefused = await fixture.SendAsync(HttpMethod.Post,
+            $"/api/staff/manage/roster-email-change-requests/{secondId}/accept", new
+            {
+                requestId = Guid.NewGuid(), expectedRequestRowVersion = Version(staleB),
+                expectedTourRowVersion = staleB.GetProperty("tourRowVersion").GetString(),
+                expectedRegistrationRowVersion = staleB.GetProperty("registrationRowVersion").GetString(),
+                expectedRowVersion = staleB.GetProperty("rosterRowVersion").GetString()
+            }, token: staff);
+        Assert.Equal(HttpStatusCode.Conflict, acceptRefused.Status);
+        Assert.Equal("ROW_UNAVAILABLE", acceptRefused.Body.GetProperty("errors").GetProperty("code").GetString());
 
         // History stays: nothing is deleted, and decided requests of inactive rows are still listed.
         await using var db = fixture.Context();
@@ -375,5 +388,66 @@ public sealed class RosterEmailCorrectionEndpointTests
         await db.SaveChangesAsync();
         var all = (await fixture.SendAsync(HttpMethod.Get, "/api/staff/manage/roster-email-change-requests", token: staff)).Data;
         Assert.Equal(secondId, Assert.Single(all.EnumerateArray()).GetProperty("id").GetGuid());
+    }
+
+    [Fact]
+    public async Task ResubmittingACancelledRegistrationCreatesNewRows_SoAnOldPendingEmailChangeStaysClosed()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(fixture.Database.ConnectionString, Settings());
+        var representative = await LoginAsync(host.Client, "rep.one");
+        var staff = await LoginAsync(host.Client, "review.staff");
+        fixture.Bind(host.Client, representative);
+        var registrationId = await SubmitAsync(fixture);
+        var detail = await AcceptFirstRowAsync(fixture, registrationId, staff);
+        var rowAId = detail.GetProperty("roster")[0].GetProperty("id").GetGuid();
+        var oldRowIds = detail.GetProperty("roster").EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).ToHashSet();
+        const string queuePath = "/api/staff/manage/roster-email-change-requests?state=PENDING";
+
+        detail = (await fixture.SendAsync(HttpMethod.Get, $"/registrations/{registrationId}")).Data;
+        var rowA = detail.GetProperty("roster").EnumerateArray().Single(item => item.GetProperty("id").GetGuid() == rowAId);
+        var requested = await fixture.SendAsync(HttpMethod.Post,
+            $"/registrations/{registrationId}/rows/{rowAId}/email-change-requests", ChangeRequest(detail, rowA, "moved-a@example.test"));
+        Assert.Equal(HttpStatusCode.OK, requested.Status);
+        var requestId = requested.Data.GetGuid();
+        var stale = Assert.Single((await fixture.SendAsync(HttpMethod.Get, queuePath, token: staff)).Data.EnumerateArray());
+
+        var tour = await fixture.DataAsync($"/tours/{fixture.TourId}");
+        detail = (await fixture.SendAsync(HttpMethod.Get, $"/registrations/{registrationId}")).Data;
+        Assert.Equal(HttpStatusCode.OK, (await fixture.SendAsync(HttpMethod.Post, $"/registrations/{registrationId}/cancel",
+            new { expectedRowVersion = Version(detail), expectedTourRowVersion = tour.GetProperty("rowVersion").GetString() })).Status);
+
+        // Registering again sends the roster without row ids, as the form does after a cancellation.
+        tour = await fixture.DataAsync($"/tours/{fixture.TourId}");
+        detail = (await fixture.SendAsync(HttpMethod.Get, $"/registrations/{registrationId}")).Data;
+        Assert.Equal(HttpStatusCode.OK, (await fixture.SendAsync(HttpMethod.Post, $"/registrations/{registrationId}/resubmit",
+            new { input = Input(tour, "Email change", "viewer@example.test", mixed: true), expectedRowVersion = Version(detail) })).Status);
+        detail = (await fixture.SendAsync(HttpMethod.Get, $"/registrations/{registrationId}")).Data;
+        Assert.Equal("SUBMITTED", detail.GetProperty("summary").GetProperty("state").GetString());
+        var newRows = detail.GetProperty("roster").EnumerateArray().ToList();
+        Assert.NotEmpty(newRows);
+        Assert.All(newRows, item => Assert.DoesNotContain(item.GetProperty("id").GetGuid(), oldRowIds));
+
+        // The old request stays on the cancelled row: hidden from both lists and refused by Staff.
+        Assert.Empty((await fixture.SendAsync(HttpMethod.Get, queuePath, token: staff)).Data.EnumerateArray());
+        Assert.Empty((await fixture.SendAsync(HttpMethod.Get,
+            $"/registrations/{registrationId}/email-change-requests?state=PENDING")).Data.EnumerateArray());
+        Assert.DoesNotContain((await fixture.SendAsync(HttpMethod.Get,
+                $"/registrations/{registrationId}/email-change-requests")).Data.EnumerateArray(),
+            item => item.GetProperty("id").GetGuid() == requestId);
+        Assert.Equal(HttpStatusCode.NotFound, (await fixture.SendAsync(HttpMethod.Get,
+            $"/api/staff/manage/roster-email-change-requests/{requestId}", token: staff)).Status);
+        var refused = await fixture.SendAsync(HttpMethod.Post,
+            $"/api/staff/manage/roster-email-change-requests/{requestId}/accept", new
+            {
+                requestId = Guid.NewGuid(), expectedRequestRowVersion = Version(stale),
+                expectedTourRowVersion = stale.GetProperty("tourRowVersion").GetString(),
+                expectedRegistrationRowVersion = stale.GetProperty("registrationRowVersion").GetString(),
+                expectedRowVersion = stale.GetProperty("rosterRowVersion").GetString()
+            }, token: staff);
+        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+        Assert.Equal("ROW_UNAVAILABLE", refused.Body.GetProperty("errors").GetProperty("code").GetString());
+        await using var db = fixture.Context();
+        Assert.False(await db.RosterRows.Where(row => row.Id == rowAId).Select(row => row.IsActive).SingleAsync());
     }
 }
