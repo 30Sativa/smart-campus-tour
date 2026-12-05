@@ -18,7 +18,6 @@ import { staffMapLabels, staffMapNote } from '../../../features/administration/m
 import { PoiPosePicker, type PickerMode, type PickerPose } from '../../../features/administration/pois/map/PoiPosePicker'
 import { poiTooCloseMessage } from '../../../features/administration/pois/map/poi-separation'
 import { clearanceMessage, poseClearance, quantizeMeters, sampleCell, yawDegreesText, yawFromDegrees } from '../../../features/administration/pois/map/occupancy-grid'
-import { clearanceMessage, poseClearance, quantizeMeters, yawDegreesText, yawFromDegrees } from '../../../features/administration/pois/map/occupancy-grid'
 import { useMapRaster } from '../../../features/administration/pois/map/use-map-raster'
 import { UnsavedChangesGuard } from '../../../features/administration/UnsavedChangesGuard'
 import { AFTER_SAVE } from '../../../features/administration/after-save'
@@ -180,10 +179,6 @@ export default function StaffManagePoiFormPage() {
     }
     if (positionProblem) {
       setError(positionProblem)
-      return
-    }
-    if (tooCloseText) {
-      setError(tooCloseText)
       return
     }
     const body = { ...payload(draft), x: draft.x, y: draft.y, yaw: draft.yaw }
@@ -414,9 +409,6 @@ export default function StaffManagePoiFormPage() {
         {positionProblem ? <p id="poi-too-close" role="alert" className="mt-2 flex items-start gap-2 rounded-lg bg-[var(--poi-danger-soft)] px-3 py-2 text-sm font-semibold text-[var(--poi-danger)]">
           <CircleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span>{positionProblem}</span>
-        {tooCloseText ? <p id="poi-too-close" role="alert" className="mt-2 flex items-start gap-2 rounded-lg bg-[var(--poi-danger-soft)] px-3 py-2 text-sm font-semibold text-[var(--poi-danger)]">
-          <CircleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
-          <span>{tooCloseText} Đặt lại vị trí ngoài vòng nét đứt.</span>
         </p> : nearExisting && <p role="status" className="mt-2 flex items-start gap-2 rounded-lg bg-[var(--poi-warn-soft)] px-3 py-2 text-sm font-semibold text-[var(--poi-warn)]">
           <CircleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span>Gần điểm {nearExisting.point.label}. {nearExisting.point.name}, cách {metres(nearExisting.meters)} m. Hai điểm cách nhau dưới {metres(separation!)} m không thể là hai điểm dừng liền nhau trong một tuyến; kiểm tra lại nếu không định đặt trùng.</span>
@@ -504,11 +496,6 @@ export default function StaffManagePoiFormPage() {
           : <>
             <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked || narrationBlocked || Boolean(positionProblem)} aria-describedby={positionProblem ? 'poi-too-close' : narrationBlocked ? 'poi-missing' : saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('secondary')}>{busy ? 'Đang lưu…' : 'Lưu nháp'}</button>
             <button type="button" disabled={busy || locked || submitBlocked || narrationBlocked || Boolean(positionProblem)} aria-describedby={positionProblem ? 'poi-too-close' : narrationBlocked ? 'poi-missing' : submitBlocked ? 'poi-outcome' : undefined} onClick={() => void mutate('submit')} className={buttonClass('primary')}>{busy ? 'Đang xử lý…' : sentBefore ? 'Lưu và gửi kiểm lại' : 'Lưu và gửi kiểm chứng'}</button>
-
-          ? <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked || Boolean(tooClose)} aria-describedby={tooClose ? 'poi-too-close' : saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('primary')}>{busy ? 'Đang lưu…' : 'Lưu (giữ kết quả Đạt)'}</button>
-          : <>
-            <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked || narrationBlocked || Boolean(tooClose)} aria-describedby={tooClose ? 'poi-too-close' : narrationBlocked ? 'poi-missing' : saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('secondary')}>{busy ? 'Đang lưu…' : 'Lưu nháp'}</button>
-            <button type="button" disabled={busy || locked || submitBlocked || narrationBlocked || Boolean(tooClose)} aria-describedby={tooClose ? 'poi-too-close' : narrationBlocked ? 'poi-missing' : submitBlocked ? 'poi-outcome' : undefined} onClick={() => void mutate('submit')} className={buttonClass('primary')}>{busy ? 'Đang xử lý…' : sentBefore ? 'Lưu và gửi kiểm lại' : 'Lưu và gửi kiểm chứng'}</button>
           </>}
         </div>
       </div>
