@@ -74,6 +74,8 @@ export interface StudentTourSnapshot {
     text: string
     audioUrl?: string
     isPlaying: boolean
+    /** Narration clock: when the headset starts this narration, on this browser's clock (`Date.now()` ms). */
+    startsAt?: number
   }
   rejectionReason?: string
   cancelReason?: string

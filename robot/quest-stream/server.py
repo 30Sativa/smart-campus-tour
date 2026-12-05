@@ -47,10 +47,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
-from tour_bridge import TourBridge, UsbReverse, read_mediamtx_tls, start_bridge_server
+from tour_bridge import TourBridge, UsbReverse, parse_server_time, read_mediamtx_tls, start_bridge_server
 
 MODULE_DIR = Path(__file__).resolve().parent
 
@@ -834,8 +834,10 @@ class CameraDemand(threading.Thread):
                 "X-Robot-Code": self.cfg.robot_code,
                 "Content-Type": "application/json",
             })
+            sent_at = self._clock()
             with self._opener(request, timeout=8) as response:
                 body = json.loads(response.read().decode("utf-8"))
+            received_at = self._clock()
             data = body.get("data") or {}
             if not isinstance(data.get("wanted"), bool):
                 raise ValueError("answer without data.wanted")
@@ -848,7 +850,7 @@ class CameraDemand(threading.Thread):
                 if isinstance(poll, (int, float)) and 1 <= poll <= 60:
                     self._poll = float(poll)
             self._headset_command(data.get("headsetCommand"))
-            self._tour(data.get("tour"))
+            self._tour(data.get("tour"), self._server_offset(data.get("serverTime"), sent_at, received_at))
         except HTTPError as exc:
             why = (f"HTTP {exc.code}: the robot credential was refused (check {self.cfg.robot_credential_file})"
                    if exc.code in (401, 403) else f"HTTP {exc.code}")
@@ -872,10 +874,27 @@ class CameraDemand(threading.Thread):
         except Exception as exc:  # noqa: BLE001 - a press never stops the camera poll
             log.warning("HEADSET_COMMAND not started: %s", exc)
 
-    def _tour(self, tour) -> None:
-        """Hands the running Tour (or None) to the tour bridge; a bridge error never stops the camera poll."""
+    @staticmethod
+    def _server_offset(server_time, sent_at: float, received_at: float) -> Optional[float]:
+        """Server clock minus this NUC's clock, from the answer's ``serverTime`` taken halfway through the request."""
+        server = parse_server_time(server_time)
+        return None if server is None else server - (sent_at + received_at) / 2
+
+    def _tour(self, tour, offset: Optional[float] = None) -> None:
+        """Hands the running Tour (or None) to the tour bridge; a bridge error never stops the camera poll.
+
+        The narration start time is converted to this NUC's clock (``narrationStartsAtEpoch``) and the narration
+        file's path to an address on the backend, so the headset needs neither the server's clock nor its address."""
         if self._on_tour is None:
             return
+        if isinstance(tour, dict):
+            tour = dict(tour)
+            starts_at = parse_server_time(tour.get("narrationStartsAt"))
+            if starts_at is not None and offset is not None:
+                tour["narrationStartsAtEpoch"] = starts_at - offset
+            audio = tour.get("narrationAudioUrl")
+            if audio is not None:
+                tour["narrationAudioUrl"] = urljoin(self.cfg.control_url, audio) if isinstance(audio, str) else ""
         try:
             self._on_tour(tour if isinstance(tour, dict) else None)
         except Exception as exc:  # noqa: BLE001

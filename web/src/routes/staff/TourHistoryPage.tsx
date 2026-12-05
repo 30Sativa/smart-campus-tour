@@ -60,6 +60,8 @@ export default function TourHistoryPage() {
       <KpiRow label="Tổng hợp lịch sử">
         <KpiTile label="Đã kết thúc" value={completed ?? '-'} />
         {/* A cancelled Tour is history, not an alarm: the count is not tinted. */}
+        <KpiTile label="Đã hủy" value={cancelled ?? '-'} />
+
         <KpiTile label="Đã hủy / kết thúc sớm" value={cancelled ?? '-'} />
       </KpiRow>
 
@@ -83,6 +85,14 @@ export default function TourHistoryPage() {
             : <EmptyState variant="empty" title="Chưa có tour nào trong lịch sử." />)
           : <>
             <div className="overflow-x-auto"><table className="w-full text-left" aria-label="Lịch sử Tour">
+              <thead className="border-b border-[#e2e8f0]"><tr>{['Tour', 'Thời gian', 'Tuyến', 'Đoàn đăng ký', 'Tương tác'].map(label => <th key={label} scope="col" className={thClass}>{label}</th>)}</tr></thead>
+              <tbody className="divide-y divide-[#eef1f4]">{tours.data.data.map(tour => <tr key={tour.id} className={rowClass}>
+                <td className={tdClass}><Link to={`/staff/manage/tours/${tour.id}`} className="font-semibold text-[#0f172a] hover:text-[#2d719e] hover:underline">{tour.name}</Link></td>
+                <td className={`${tdClass} whitespace-nowrap`}>{formatDateTime(tour.scheduledStartAt)}</td>
+                <td className={tdClass}>{tour.routeName}</td>
+                <td className={`${tdClass} tabular-nums`}>{tour.registrationCount} đoàn</td>
+                <td className={tdClass}><Link to={`/staff/engagement/${tour.id}`} className="text-sm font-semibold text-[#2d719e] hover:underline" aria-label={`Xem tương tác của ${tour.name}`}>Xem tương tác</Link></td>
+              </tr>)}</tbody>
               <thead className="border-b border-[#e2e8f0]"><tr>{['Tour', 'Kết quả', 'Thời gian', 'Tuyến', 'Đoàn đăng ký', 'Báo cáo'].map(label => <th key={label} scope="col" className={thClass}>{label}</th>)}</tr></thead>
               <tbody className="divide-y divide-[#eef1f4]">{tours.data.data.map(tour => {
                 const outcome = deriveTourOutcome(tour.state, tour.startedAt)

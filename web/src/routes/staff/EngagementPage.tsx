@@ -124,6 +124,36 @@ export default function EngagementPage() {
   return (
     <StaffPage>
       <div id="engagement-workspace" className="mx-auto w-full min-w-0 max-w-[1440px] [font-family:var(--eg-font)] [&_button]:min-h-8 [&_button]:min-w-8 [&_input]:border-[var(--eg-muted)] [&_input:hover]:border-[var(--eg-muted)] [&_p]:text-xs">
+      <PageHeader eyebrow="Lịch sử" title="Phân tích tương tác"
+        description="Theo dõi mức độ tham gia và tìm điểm cần cải thiện cho các Tour tiếp theo."
+        action={<FilterChips label="Khoảng thời gian" value={period} options={[...PERIODS]}
+          onChange={value => update({ period: value, page: '' })} />} />
+
+      <p className="mb-4 flex items-start gap-2 text-xs text-muted xl:mb-6"><Lock size={14} aria-hidden="true" className="mt-px shrink-0" />{PRIVACY_NOTE}</p>
+
+      {report.isPending ? <LoadingPanel label="Đang tổng hợp tương tác…" />
+        : report.isError ? <ErrorPanel error={report.error} onRetry={() => void report.refetch()} />
+        : report.data.tourCount === 0 ? <section className={panelClass}><EmptyState variant="empty" title="Chưa có buổi nào kết thúc trong khoảng này."
+          description="Số liệu xuất hiện sau khi một Tour đã bắt đầu và kết thúc." /></section>
+        : <>
+          <section aria-label="Tổng hợp tương tác" className="mb-4 xl:mb-6"><dl className={statRowClass}>
+            <StatCard label="Buổi đã kết thúc" value={report.data.tourCount} note={report.data.truncated ? 'chỉ tính các buổi gần nhất' : 'trong khoảng đã chọn'} icon={CircleCheck} tone="sky" />
+            <StatCard label="Tỷ lệ vào xem" value={rate(report.data.joinRate)} note="dòng mời đã mở Tour" icon={Eye} tone="emerald" />
+            <StatCard label="Câu hỏi AI mỗi buổi" value={decimal(report.data.questionsPerTour)} note={`${report.data.questions.total} câu, ${report.data.questions.waitingRoom} ở phòng chờ`} icon={MessageCircleQuestion} tone="indigo" />
+            <StatCard label="Rời giữa buổi" value={report.data.tours.reduce((sum, tour) => sum + tour.viewersLeft, 0)} note="lượt rời khi Tour đang chạy"
+              icon={LogOut} tone="amber" warn={report.data.tours.some(tour => tour.viewersLeft > 0)} />
+          </dl></section>
+
+          {report.data.truncated && <p role="status" className="mb-4 text-xs text-muted">Khoảng này có nhiều buổi; toàn bộ số liệu chỉ tính các buổi gần nhất do hệ thống trả về.</p>}
+
+          <div className={twoColumns}>
+            <EngagementComparisonChart items={report.data.pois.map(poi => ({ ...poi, id: poi.poiId }))} />
+            <Suggestions pois={report.data.pois} />
+          </div>
+          <div className={`${twoColumns} xl:items-start`}>
+            <AudiencePanel audience={report.data.audience} />
+            <QuestionDistributionChart questions={report.data.questions} />
+
         <PageHeader
           eyebrow="Vận hành"
           title="Phân tích tương tác"

@@ -1698,7 +1698,7 @@ lease has not expired:
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/api/staff/manage/robots/{robotCode}/camera-lease` | Staff role, no body. Extends the lease to now + `FleetCamera:LeaseSeconds` (120); 200 `{robotCode, wanted, reason, robotListening, lastPollAt, leaseUntil, stream}`; `stream` (ADR-0055) is `{whepUrl, token, expiresAt}` for this Staff user when the public relay carries this robot, else null; 404 unknown or deactivated robot; 400 invalid code. The pre-start check page renews it every 30 s while visible, which also renews the token. |
-| POST | `/api/fleet/camera/v1/poll` | Robot scheme, optional `{headset}` body (ADR-0056), `FleetSync` rate-limit policy. 200 `{wanted, reason: TOUR_RUNNING\|STAFF_WATCHING\|IDLE, pollSeconds, headsetCommand}`. |
+| POST | `/api/fleet/camera/v1/poll` | Robot scheme, optional `{headset}` body (ADR-0056), `FleetSync` rate-limit policy. 200 `{wanted, reason: TOUR_RUNNING\|STAFF_WATCHING\|IDLE, pollSeconds, headsetCommand, tour, serverTime}`. `tour` (headset MC) is the running Tour's stop and narration, or null; since 2026-12-03 (additive) it carries `narrationStartsAt` and `narrationAudioUrl`, `serverTime` is the server clock, and `pollSeconds` is at most 2 while a Tour runs (narration clock below). |
 
 **Quest headset status (ADR-0056).** The camera poll may carry `{headset: {connection, batteryPercent,
 charging, stream}}` (normalised, never rejected). `GET /api/staff/manage/robots/{robotCode}/headset` (Staff) returns
@@ -1718,6 +1718,23 @@ Leases and last polls live only in API memory (single instance, ADR-0019); nothi
 written to SQL. `robot/quest-stream` (`QUEST_CONTROL_URL=auto`) polls with the Fleet Sync
 identity, pauses capture when not wanted (`/status` state `paused`, `/device` stream
 `paused`) and keeps capturing after 60 s without an answer unless `QUEST_CONTROL_FAILSAFE=off`.
+
+**Narration clock (since 2026-12-03, additive).** The Student page voice and the headset MC's subtitles start
+at one server-chosen moment, so a viewer hears the voice while the MC in the video shows the same sentence:
+- Backend: `narrationStartsAt` = the current visit's STOP_ARRIVED event time + `Narration:LeadInSeconds` (default 6,
+  0–30), only while the step is OBSERVING; null while driving or when the arrival time is unknown
+  (`Features/StudentTour/NarrationTiming.cs`). It is sent in the camera poll `tour` and in the Student view
+  `progress`, each answer with `serverTime`. `tour.narrationAudioUrl` is the same `/api/narration-audio/{id}` path as
+  the Student stop `audioUrl`, null when the server voice is off.
+- quest-stream: clock offset = `serverTime` − the midpoint of its request; it sends the headset `GET /quest/events`
+  answers with `now` (NUC epoch seconds) and `arrived` events with `narration_starts_at` (NUC epoch seconds, or null)
+  and `narration_audio_url` (absolute, or null).
+- Headset: offset = `now` − its own clock; it loads the file only for its length, shows the first subtitle at the
+  start and times each sentence by its share of characters (like the page's `captionAt`); without a file it uses
+  12 characters per second. It plays no sound.
+- Web: offset from the view's `serverTime`; the voice starts at the start + `STREAM_DELAY_MS` (1200 ms, the measured
+  live video delay, `web/src/features/student/use-narration-voice.ts`). A late page seeks the file, or starts the
+  browser voice or muted subtitles at the sentence being read. Without a start time both sides behave as before.
 
 **Who may watch the public relay (ADR-0055, proposed 11/11/2026).** The public MediaMTX relay
 uses `authMethod: http`: it asks the backend about every publish and read. The relay URL is
@@ -2078,7 +2095,8 @@ server voice is configured: then it is `/api/narration-audio/{narrationRevisionI
 null unless the Tour is RUNNING, then `{ step, currentPoiId, lastArrivedPoiId,
 needsAssistance, isHeld }` copied from Tours.CurrentStep (null until the first
 dispatch writes it), CurrentRouteStopId/LastArrivedRouteStopId (as POI IDs),
-OperationalStatus = NEEDS_ASSISTANCE and IsHeld. Any state with a valid session is
+OperationalStatus = NEEDS_ASSISTANCE and IsHeld. Since 2026-12-03 (additive) `progress` also carries
+`narrationStartsAt` and the answer carries `serverTime` (narration clock, Section on the Quest stream above). Any state with a valid session is
 allowed; no session/invitation/Tour → generic 401. No roster, invitation or
 account data. Implementation: `Features/StudentTour/GetStudentTourViewQuery.cs`,
 `EfStudentTourViewReader`, `Api/Controllers/StudentTourController.cs`.
