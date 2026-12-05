@@ -18,6 +18,8 @@ public sealed class MapPoiAuthorizationTests
     [InlineData(typeof(PhysicalRobotsController), nameof(PhysicalRobotsController.DeactivateRobot), ApplicationRoles.TechnicalStaff)]
     [InlineData(typeof(PhysicalRobotsController), nameof(PhysicalRobotsController.ActivateRobot), ApplicationRoles.TechnicalStaff)]
     [InlineData(typeof(PhysicalRobotsController), nameof(PhysicalRobotsController.ListRobotAffectedTours), ApplicationRoles.TechnicalStaff)]
+    [InlineData(typeof(PhysicalRobotsController), nameof(PhysicalRobotsController.RegisterPhysicalRobot), ApplicationRoles.TechnicalStaff)]
+    [InlineData(typeof(PhysicalRobotsController), nameof(PhysicalRobotsController.RenamePhysicalRobot), ApplicationRoles.TechnicalStaff)]
     [InlineData(typeof(PoiProposalsController), nameof(PoiProposalsController.CreateProposal), ApplicationRoles.Staff)]
     [InlineData(typeof(PoiProposalsController), nameof(PoiProposalsController.ReviseProposal), ApplicationRoles.Staff)]
     [InlineData(typeof(PoiProposalsController), nameof(PoiProposalsController.SubmitProposal), ApplicationRoles.Staff)]

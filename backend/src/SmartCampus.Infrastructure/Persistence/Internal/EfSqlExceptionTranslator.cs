@@ -1,6 +1,7 @@
 using Microsoft.Data.SqlClient;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.MapPoi;
 
 namespace SmartCampus.Infrastructure.Persistence.Internal;
 
@@ -60,7 +61,7 @@ public sealed class EfSqlExceptionTranslator : IDatabaseErrorClassifier
             return new ConflictException("Dòng này đã có yêu cầu đổi email đang chờ Staff xử lý.", "EMAIL_CHANGE_PENDING");
 
         if (IsUniqueIndexViolation(exception, "UQ_Robots_RobotCode"))
-            return new ConflictException("Mã robot đã được đăng ký. Kiểm tra lại mã robot trước khi thử lại.", "ROBOT_CODE_CONFLICT");
+            return new ConflictException(RegisterPhysicalRobotCommandHandler.CodeTakenMessage, "ROBOT_CODE_CONFLICT");
 
         if (IsUniqueIndexViolation(exception, "UX_MapVersions_Area_PackageSha256"))
             return new ConflictException("Gói này đã được tải lên ở khu vực này.", "MAP_PACKAGE_DUPLICATE");
