@@ -2017,7 +2017,9 @@ device token or browser detail is returned.
 POST the same path + /issue with requestId (UUID), expectedRowVersion
 (registration), expectedTourRowVersion to fill missing invitations of previously
 approved groups. POST + /{invitationId}/resend, /reissue or /revoke with requestId
-and expectedRowVersion (invitation). All use BaseResponse; writes return null.
+and expectedRowVersion (invitation). Since ADR-0083 (2026-12-05) /reissue and /revoke are Staff only: on the
+Representative path they return 403 (after the ownership check) and GET returns canReissue/canRevoke false.
+All use BaseResponse; writes return null.
 Retain requestId for uncertain retries; identical committed operations cannot
 enqueue/rotate twice. Another operation with that ID conflicts.
 
