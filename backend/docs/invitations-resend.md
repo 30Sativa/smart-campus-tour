@@ -64,6 +64,11 @@ responses. Retain the same request UUID after an uncertain HTTP response.
 
 - Gửi lại email: same current code/expiry, no session interruption.
 - Thu hồi và cấp mã mới: close sessions, replace code, keep expiry and ID.
+- Yêu cầu cấp mã mới (ADR-0086): the owning Representative asks Staff with a
+  fixed reason (`POST .../{invitationId}/reissue-request`); Staff approve with
+  `/reissue` or reject (`.../reissue-request/reject`). Audit codes
+  `INVITATION_REISSUE_REQUESTED` / `INVITATION_REISSUE_REQUEST_DECIDED`; pending
+  requests are listed at `GET /api/staff/manage/invitation-reissue-requests`.
 - Thu hồi mã: invalidate code/sessions; the row's own address gets one "Mã truy cập
   của bạn đã bị thu hồi" email without any code or link. Removing a row from the
   roster or cancelling the registration sends the same notice for each code it

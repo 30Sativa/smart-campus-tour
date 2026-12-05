@@ -2,6 +2,8 @@
 
 - **Status:** Decided 05/12/2026 by the owner ("chỉ để staff thu hồi và cấp mã mới thôi và chỉ cho gửi lại mail").
   Implemented in backend and web with no schema change.
+- **Superseded in part:** ADR-0086 (05/12/2026) lets the Representative *request* a new code for Staff to approve,
+  replacing the rejected alternative below; only Staff still revoke or reissue.
 - **Related:** ADR-0010 (invitation support actions), ADR-0020 (SRS v0.2, Representative acts on own rows),
   `docs/architecture.md` §3.2.3, `backend/docs/invitations-resend.md`.
 

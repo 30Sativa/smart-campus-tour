@@ -452,6 +452,79 @@ public sealed class InvitationEndpointTests
         Assert.Equal(1, await db.AuditLogs.CountAsync(a => a.CorrelationId == request && a.Action == "INVITATION_REISSUE"));
     }
 
+    private static object Ask(JsonElement item, Guid request, string reason) =>
+        new { requestId = request, expectedRowVersion = Version(item), reason };
+
+    [SchemaV11Fact]
+    public async Task ReissueRequest_RepresentativeAsks_StaffRejectsOrApprovesByReissue_AndNoCodeChangesUntilThen()
+    {
+        await using var f = await Fixture.CreateAsync();
+        await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(f.Database.ConnectionString, Settings());
+        f.Bind(host.Client, await LoginAsync(host.Client, "rep.one"));
+        var staff = await LoginAsync(host.Client, "review.staff");
+        var id = await ApproveAsync(f, staff);
+        var item = (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items")[0];
+        var invitationId = item.GetProperty("id").GetGuid();
+        var code = await CodeAsync(f, invitationId);
+        var ask = Path(id) + $"/{invitationId}/reissue-request";
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("reissueRequest").ValueKind);
+        Assert.True(item.GetProperty("canRequestReissue").GetBoolean());
+        Assert.False(item.GetProperty("canRejectReissueRequest").GetBoolean());
+
+        // Free text or an unknown code never reaches the audit log; Staff reissue directly instead of asking.
+        Assert.Equal(HttpStatusCode.BadRequest, (await f.SendAsync(HttpMethod.Post, ask, Ask(item, Guid.NewGuid(), "a@b.test"))).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await f.SendAsync(HttpMethod.Post, ask, Ask(item, Guid.NewGuid(), "OTHER"), token: staff)).Status);
+        var request = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, ask, Ask(item, request, "CODE_LEAKED"))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, ask, Ask(item, request, "CODE_LEAKED"))).Status);
+        var pendingConflict = await f.SendAsync(HttpMethod.Post, ask, Ask(item, Guid.NewGuid(), "OTHER"));
+        Assert.Equal(HttpStatusCode.Conflict, pendingConflict.Status);
+        Assert.Equal(code, await CodeAsync(f, invitationId));
+
+        var mine = (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items")[0];
+        Assert.Equal("PENDING", mine.GetProperty("reissueRequest").GetProperty("state").GetString());
+        Assert.Equal("CODE_LEAKED", mine.GetProperty("reissueRequest").GetProperty("reason").GetString());
+        Assert.False(mine.GetProperty("canRequestReissue").GetBoolean());
+        Assert.False(mine.GetProperty("canReissue").GetBoolean());
+        var staffView = (await f.SendAsync(HttpMethod.Get, $"/api/staff/manage/registrations/{id}/invitations", token: staff)).Data.GetProperty("items")[0];
+        Assert.True(staffView.GetProperty("canRejectReissueRequest").GetBoolean());
+        Assert.False(staffView.GetProperty("canRequestReissue").GetBoolean());
+        Assert.Equal(HttpStatusCode.Forbidden, (await f.SendAsync(HttpMethod.Get, "/api/staff/manage/invitation-reissue-requests")).Status);
+        var queue = (await f.SendAsync(HttpMethod.Get, "/api/staff/manage/invitation-reissue-requests", token: staff)).Data;
+        Assert.Equal(request, queue.EnumerateArray().Single().GetProperty("requestId").GetGuid());
+        Assert.True(queue[0].GetProperty("canReview").GetBoolean());
+
+        // Reject: only Staff, with a listed reason; the code stays and the Representative may ask again.
+        var reject = ask + "/reject";
+        Assert.Equal(HttpStatusCode.Forbidden, (await f.SendAsync(HttpMethod.Post, reject, Ask(mine, Guid.NewGuid(), "OTHER"))).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await f.SendAsync(HttpMethod.Post, reject, Ask(mine, Guid.NewGuid(), "CODE_LEAKED"), token: staff)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, reject, Ask(mine, Guid.NewGuid(), "CODE_STILL_VALID"), token: staff)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await f.SendAsync(HttpMethod.Post, reject, Ask(mine, Guid.NewGuid(), "OTHER"), token: staff)).Status);
+        Assert.Equal(code, await CodeAsync(f, invitationId));
+        mine = (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items")[0];
+        Assert.Equal("REJECTED", mine.GetProperty("reissueRequest").GetProperty("state").GetString());
+        Assert.Equal("CODE_STILL_VALID", mine.GetProperty("reissueRequest").GetProperty("rejectReason").GetString());
+        Assert.True(mine.GetProperty("canRequestReissue").GetBoolean());
+        Assert.Empty((await f.SendAsync(HttpMethod.Get, "/api/staff/manage/invitation-reissue-requests", token: staff)).Data.EnumerateArray());
+
+        // Approve: Staff reissue answers the pending request in the same commit.
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, ask, Ask(mine, Guid.NewGuid(), "DEVICE_CONFLICT"))).Status);
+        await f.Database.ExecuteAsync("UPDATE dbo.AuditLogs SET OccurredAt=DATEADD(minute,-2,OccurredAt) WHERE Action='EMAIL_SEND_REQUESTED';");
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, Path(id) + $"/{invitationId}/reissue", Write(mine, Guid.NewGuid()), token: staff)).Status);
+        var newCode = await CodeAsync(f, invitationId);
+        Assert.NotEqual(code, newCode);
+        mine = (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items")[0];
+        Assert.Equal("ACCEPTED", mine.GetProperty("reissueRequest").GetProperty("state").GetString());
+        Assert.Equal("DEVICE_CONFLICT", mine.GetProperty("reissueRequest").GetProperty("reason").GetString());
+        Assert.Empty((await f.SendAsync(HttpMethod.Get, "/api/staff/manage/invitation-reissue-requests", token: staff)).Data.EnumerateArray());
+        await using var db = f.Context();
+        Assert.Equal(2, await db.AuditLogs.CountAsync(a => a.Action == InvitationReissueRequests.Decided));
+        Assert.All(await db.AuditLogs.ToArrayAsync(), a => {
+            Assert.DoesNotContain(code, a.DataJson ?? ""); Assert.DoesNotContain(newCode, a.DataJson ?? "");
+            Assert.DoesNotContain("@", a.DataJson ?? "");
+        });
+    }
+
     [SchemaV11Fact]
     public async Task Authorization_AndConcurrentBrowserAdmission_AndIdleReplacement_AreEnforcedBySql()
     {

@@ -59,6 +59,10 @@ the former create-success banner and does not claim approval or email delivery.
   with the old address remaining current until Staff approves the request.
   The request contains no unsupported reason field.
 - Owner-scoped invitation support uses the existing capabilities and API.
+  The Representative may resend the current code, or ask Staff for a new one
+  ("Yêu cầu cấp mã mới", reason picked from a fixed list, ADR-0086); the row
+  shows the request's state (pending, approved, rejected with Staff's reason).
+  Only Staff revoke or reissue (ADR-0083).
   Provider acceptance is not proof of delivery. Submission itself issues no
   shared group code or personal access code.
 - Mutations preserve request IDs and version snapshots across uncertain
