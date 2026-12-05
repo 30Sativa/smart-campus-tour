@@ -11,7 +11,8 @@ import type { PhysicalRobotOption, RobotCredentialView } from './api/technical'
 import type { RobotDiagnosticsDetail, TechnicalActionItem, TechnicalDashboard, TechnicalRobotSummary } from './api/diagnostics-api'
 import { TechnicalBell } from './TechnicalBell'
 import { technicalApi } from './api/technical'
-import { connectionStatusLabel, credentialText, dispatchText, mapText, miniPcText, robotNameHint, setupText } from './technical-format'
+import { connectionStatusLabel, credentialText, dispatchText, mapText, miniPcText, robotNameHint, scriptText, setupText } from './technical-format'
+import { RobotCredentialPanel } from '../../routes/technical/RobotCredentialPanel'
 
 // Round 7 (27/11): a freshly registered robot walked through the setup by someone new to the Technical area.
 const betea = {
@@ -52,6 +53,7 @@ let requested: string[] = []
 function api(url: URL, init?: RequestInit): Response | Promise<Response> {
   requested.push(`${init?.method ?? 'GET'} ${url.pathname}`)
   if (url.pathname === '/api/technical/robots/amr_09/credential' && init?.method === 'POST') return ok({ secret: 'not-for-the-minipc-block', hint: 'cd34', issuedAt: '2026-11-27T03:00:00Z' })
+  if (url.pathname === '/api/technical/robots/amr_09/credential/rotate' && init?.method === 'POST') return ok({ secret: 'rotated-key-once', hint: 'ef56', issuedAt: '2026-11-27T03:00:00Z' })
   if (url.pathname === '/api/maps/versions/map-betea/package') return new Response(new Blob(['zip']), { status: 200, headers: { 'Content-Type': 'application/zip' } })
   switch (url.pathname) {
     case '/api/maps/versions': return ok(maps)
@@ -121,16 +123,21 @@ describe('round 7: the Technical area for someone new', () => {
   })
 
   describe('1.1 the main line is the next step', () => {
-    it('says "Cấp khóa cho MiniPC" first, with the server reason underneath, in the list and the setup dialog', async () => {
+    // 05/12: the key is issued in the MiniPC step, so a new robot without a key starts with its map.
+    it('says "Gán bản đồ cho robot" first for a new robot without a key, with the server reason underneath, in the list and the setup dialog', async () => {
       renderAt('/technical/robots')
       const row = (await screen.findByText('amr_09')).closest('tr')!
-      expect(await within(row).findByText(setupText.mainLine.key)).toBeInTheDocument()
+      expect(await within(row).findByText(setupText.mainLine.map)).toBeInTheDocument()
+      expect(within(row).queryByText(setupText.mainLine.key)).not.toBeInTheDocument()
       expect(within(row).getByText('Robot amr_09 chưa được gán bản đồ.')).toBeInTheDocument()
 
       fireEvent.click(screen.getByRole('button', { name: 'Thiết lập amr_09' }))
       const block = await readinessBlock()
-      expect(await block.findByText(setupText.mainLine.key)).toBeInTheDocument()
+      expect(await block.findByText(setupText.mainLine.map)).toBeInTheDocument()
       expect(block.getByText('Robot amr_09 chưa được gán bản đồ.')).toHaveClass('text-xs')
+      const current = within(await (await setupDialog()).findByRole('listitem', { current: 'step' }))
+      expect(current.getByRole('region', { name: 'Gán bản đồ' })).toBeInTheDocument()
+      expect((await setupDialog()).queryByRole('button', { name: /Cấp khóa/ })).not.toBeInTheDocument()
     })
 
     it('says "Gán bản đồ cho robot" once the key is active', async () => {
@@ -144,10 +151,12 @@ describe('round 7: the Technical area for someone new', () => {
     // 01/12: amr_02 (key and map, not connected) had only the red server reason while amr-04 (no key) had a title.
     // Every step to do now has one title, with the server reason grey underneath; READY has none.
     const reason = (text: string) => ({ state: 'NOT_READY' as const, reasonCode: 'X', reason: text, detail: null, mapVersionId: 'map-betea', mapLabel: 'Betea · v1', deploymentCheckedAt: null })
+    const unconnected: PhysicalRobotOption = { ...assigned, firstAcceptedSyncAt: null, connectionStatus: 'UNCONFIRMED', readiness: { ...reason('Robot amr_09 chưa xác nhận kết nối.'), state: 'NOT_SET_UP', nextStep: 'CONFIRM_CONNECTION', reportingOnAssignedMap: false } }
     const cases: Array<[string, PhysicalRobotOption, RobotCredentialView['status'], string | null]> = [
-      ['no key', fresh, 'NOT_ISSUED', 'Cấp khóa cho MiniPC'],
+      ['no key and no map', fresh, 'NOT_ISSUED', 'Gán bản đồ cho robot'],
       ['no map', fresh, 'ACTIVE', 'Gán bản đồ cho robot'],
-      ['not connected', { ...assigned, firstAcceptedSyncAt: null, connectionStatus: 'UNCONFIRMED', readiness: { ...reason('Robot amr_09 chưa xác nhận kết nối.'), state: 'NOT_SET_UP', nextStep: 'CONFIRM_CONNECTION', reportingOnAssignedMap: false } }, 'ACTIVE', 'Cấu hình MiniPC và kết nối lần đầu'],
+      ['a map and no key', unconnected, 'NOT_ISSUED', 'Cài MiniPC: cấp khóa và chạy lệnh cài'],
+      ['not connected', unconnected, 'ACTIVE', 'Cấu hình MiniPC và kết nối lần đầu'],
       ['CONFIGURE_MINIPC', { ...assigned, readiness: { ...reason('Robot amr_09 chưa báo về theo Betea · v1.'), nextStep: 'CONFIGURE_MINIPC', reportingOnAssignedMap: false } }, 'ACTIVE', 'Nhập lại cấu hình MiniPC theo bản đồ mới'],
       ['no deployment check', assigned, 'ACTIVE', 'Kiểm tra triển khai trên Betea · v1'],
       ['held for inspection', { ...ready, needsInspection: true }, 'ACTIVE', 'Kiểm tra tại chỗ rồi trả robot'],
@@ -185,8 +194,10 @@ describe('round 7: the Technical area for someone new', () => {
     renderAt('/technical/robots?robot=robot-1')
     const dialog = await setupDialog()
     const checklist = within(dialog.getByRole('region', { name: 'Thiết lập robot' }))
-    for (const name of ['Đăng ký robot', 'Khóa kết nối MiniPC', 'Gán bản đồ', 'Cấu hình MiniPC và kết nối', 'Kiểm tra triển khai trên bản đồ được gán']) expect(checklist.getByRole('region', { name })).toBeInTheDocument()
-    for (const name of ['Kết nối & khóa', 'Bản đồ', 'Chọn bản đồ', 'Cấu hình MiniPC', 'Kiểm tra tại robot', 'Kết nối', 'Khóa kết nối MiniPC · amr_09']) expect(dialog.queryByRole('region', { name })).not.toBeInTheDocument()
+    // 05/12: four steps, the key inside the MiniPC step.
+    expect([...checklist.getAllByRole('listitem')].map(item => item.querySelector('section')?.getAttribute('aria-label'))).toEqual(['Đăng ký robot', 'Gán bản đồ', 'Cài MiniPC và kết nối', 'Kiểm tra triển khai trên bản đồ được gán'])
+    for (const name of ['Kết nối & khóa', 'Bản đồ', 'Chọn bản đồ', 'Cấu hình MiniPC', 'Kiểm tra tại robot', 'Kết nối', 'Khóa kết nối MiniPC', 'Khóa kết nối MiniPC · amr_09']) expect(dialog.queryByRole('region', { name })).not.toBeInTheDocument()
+    expect(checklist.getByText('3/4 bước')).toBeInTheDocument()
     await waitFor(() => expect(checklist.getByRole('listitem', { current: 'step' })).toHaveTextContent(setupText.deployHint))
     // The map step is done: one line, and its button only once opened.
     expect(checklist.getByRole('region', { name: 'Gán bản đồ' })).toHaveTextContent(/Betea · v1, gán lúc /)
@@ -195,25 +206,25 @@ describe('round 7: the Technical area for someone new', () => {
     expect(dialog.getAllByRole('button', { name: /bản đồ$/ }).map(button => button.textContent)).toEqual(['Đổi bản đồ'])
   })
 
-  it('1.2b opens step 4 for an assigned robot that has not connected yet, with the values and the refresh in it', async () => {
+  it('1.2b opens step 3 for an assigned robot that has not connected yet, with the values and the refresh in it', async () => {
     key = 'ACTIVE'
     robots = [{ ...assigned, firstAcceptedSyncAt: null, firstAcceptedMapKey: null, firstAcceptedFrameId: null, connectionStatus: 'UNCONFIRMED', lastSyncReceivedAt: null,
       readiness: { ...assigned.readiness, state: 'NOT_SET_UP', reasonCode: 'ROBOT_CONNECTION_UNCONFIRMED', reason: 'Robot amr_09 chưa xác nhận kết nối.', nextStep: 'CONFIRM_CONNECTION', reportingOnAssignedMap: false } }]
     renderAt('/technical/robots?robot=robot-1')
     const dialog = await setupDialog()
     const current = within(await dialog.findByRole('listitem', { current: 'step' }))
-    const step4 = within(current.getByRole('region', { name: 'Cấu hình MiniPC và kết nối' }))
+    const step4 = within(current.getByRole('region', { name: 'Cài MiniPC và kết nối' }))
     expect(step4.getByText(setupText.connectHint)).toBeInTheDocument()
     expect(step4.getByRole('button', { name: 'Sao chép MapKey' })).toBeInTheDocument()
     expect(step4.getByRole('button', { name: 'Sao chép FrameId' })).toBeInTheDocument()
     expect(step4.getByRole('button', { name: 'Cập nhật trạng thái' })).toBeInTheDocument()
     expect(step4.getByText('Chi tiết kết nối')).toBeInTheDocument()
-    // Step 3 is done and closed: its summary, no button until opened.
+    // Step 2 is done and closed: its summary, no button until opened.
     const step3 = dialog.getByRole('region', { name: 'Gán bản đồ' })
     expect(step3).toHaveTextContent(/Betea · v1, gán lúc /)
     expect(within(step3).getByRole('button', { name: 'Xem / đổi' })).toHaveAttribute('aria-expanded', 'false')
     expect(dialog.queryByRole('button', { name: /^(Gán bản đồ|Đổi bản đồ|Kiểm tra triển khai)$/ })).not.toBeInTheDocument()
-    expect(dialog.getByRole('region', { name: 'Kiểm tra triển khai trên bản đồ được gán' })).toHaveTextContent('Làm sau bước 4')
+    expect(dialog.getByRole('region', { name: 'Kiểm tra triển khai trên bản đồ được gán' })).toHaveTextContent('Làm sau bước 3')
   })
 
   it('1.3 lists what to type on the MiniPC, copies it, and never carries the key', async () => {
@@ -222,11 +233,12 @@ describe('round 7: the Technical area for someone new', () => {
     const writeText = vi.fn(async () => {})
     Object.assign(navigator, { clipboard: { writeText } })
     renderAt('/technical/robots?robot=robot-1')
-    const block = within((await setupStep('Cấu hình MiniPC và kết nối')).getByRole('region', { name: miniPcText.title }))
-    const env = 'FLEET_ROBOT_CODE=amr_09\nFLEET_ROBOT_MAP_KEY=betea-v1\nFLEET_ROBOT_FRAME_ID=map\nFLEET_ROBOT_CREDENTIAL_FILE=<tệp khóa>'
+    const block = within((await setupStep('Cài MiniPC và kết nối')).getByRole('region', { name: miniPcText.title }))
+    // The key file is the real one the install wrote, not a placeholder; there is nothing to create or chmod by hand.
+    const env = 'FLEET_ROBOT_CODE=amr_09\nFLEET_ROBOT_MAP_KEY=betea-v1\nFLEET_ROBOT_FRAME_ID=map\nFLEET_ROBOT_CREDENTIAL_FILE=~/.config/campustour/amr_09.credential'
     expect(block.getByText('~/.config/campustour/fleet-sync.env')).toBeInTheDocument()
     expect(block.getByText((_, element) => element?.tagName === 'PRE' && element.textContent === env)).toBeInTheDocument()
-    expect(block.getByText(/quyền 0600/)).toBeInTheDocument()
+    expect(block.queryByText(/chmod|0600|tệp khóa>/)).not.toBeInTheDocument()
     expect(await block.findByText(/Giải nén betea-v1\.zip vào robot_maps, rồi trong ~\/\.config\/sct-robot\/runtime\.env đặt MAP= là tệp \.yaml/)).toBeInTheDocument()
     expect(block.getByText(/robot fleet start/)).toBeInTheDocument()
     fireEvent.click(block.getByRole('button', { name: miniPcText.copy }))
@@ -234,26 +246,129 @@ describe('round 7: the Technical area for someone new', () => {
     expect(env).not.toMatch(/ab12|secret/)
   })
 
-  it('1.4 names the key dialog for the MiniPC and says which file the key goes into', async () => {
-    renderAt('/technical/robots?robot=robot-1')
-    fireEvent.click(await (await setupDialog()).findByRole('button', { name: 'Cấp khóa' }))
-    const dialog = within(await screen.findByRole('dialog', { name: credentialText.title('amr_09') }))
-    fireEvent.click(await dialog.findByRole('button', { name: 'Cấp khóa' }))
-    expect(await dialog.findByText('Lưu khóa vào tệp mà FLEET_ROBOT_CREDENTIAL_FILE trỏ tới, quyền 0600 (chmod 600). Đóng mục này sẽ xóa bí mật khỏi giao diện.')).toBeInTheDocument()
+  describe('1.4 the key dialog, for a lost key or a new MiniPC', () => {
+    const openKeyDialog = async () => {
+      key = 'ACTIVE'
+      robots = [assigned]
+      renderAt('/technical/robots?robot=robot-1')
+      fireEvent.click((await setupStep('Cài MiniPC và kết nối')).getByRole('button', { name: setupText.lostKey }))
+      return within(await screen.findByRole('dialog', { name: credentialText.title('amr_09') }))
+    }
+
+    it('says what it is for in plain words, and keeps Thu hồi apart from Cấp lại khóa', async () => {
+      const dialog = await openKeyDialog()
+      expect(await dialog.findByText('Khóa đang dùng (kết thúc bằng …ab12)')).toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: credentialText.title('amr_09') })).toHaveTextContent(credentialText.description)
+      expect(screen.getByRole('dialog', { name: credentialText.title('amr_09') })).not.toHaveTextContent(/phản hồi cấp hoặc cấp lại|Đang hoạt động|cấp qua CLI/)
+      expect(dialog.getByRole('button', { name: 'Cấp lại khóa' })).toBeInTheDocument()
+      expect(dialog.getByRole('button', { name: 'Thu hồi' }).parentElement).toHaveClass('border-t')
+      fireEvent.click(dialog.getByRole('button', { name: 'Cấp lại khóa' }))
+      expect(screen.getByRole('dialog', { name: 'Cấp lại khóa của amr_09?' })).toHaveTextContent('MiniPC đang dùng khóa cũ sẽ mất kết nối cho tới khi nhập khóa mới.')
+    })
+
+    it('after a new key shows only the install and one button, then clears the key and closes', async () => {
+      const dialog = await openKeyDialog()
+      fireEvent.click(await dialog.findByRole('button', { name: 'Cấp lại khóa' }))
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Cấp lại khóa của amr_09?' })).getByRole('button', { name: 'Cấp lại khóa' }))
+      const install = within(await dialog.findByRole('region', { name: scriptText.title }))
+      expect(await install.findByText('rotated-key-once')).toBeInTheDocument()
+      expect(install.getByText(scriptText.overwrite)).toBeInTheDocument()
+      expect(dialog.queryByRole('button', { name: /^Cấp lại/ })).not.toBeInTheDocument()
+      expect(dialog.queryByRole('button', { name: 'Thu hồi' })).not.toBeInTheDocument()
+      expect(dialog.queryByRole('button', { name: 'Đã lưu, xóa khỏi màn hình' })).not.toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: credentialText.title('amr_09') })).not.toHaveTextContent(/chmod|phản hồi cấp hoặc cấp lại/)
+      fireEvent.click(install.getByRole('button', { name: scriptText.done }))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: credentialText.title('amr_09') })).not.toBeInTheDocument())
+      expect(screen.queryByText('rotated-key-once')).not.toBeInTheDocument()
+      expect(await setupDialog()).toBeTruthy()
+    })
+
+    it('issues no key without a map: the key comes with the MiniPC step', async () => {
+      render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <RobotCredentialPanel robotCode="amr_09" setup={null} onClose={() => {}} />
+      </QueryClientProvider>)
+      expect(await screen.findByText(credentialText.needsMap)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Cấp khóa|Cấp lại khóa/ })).not.toBeInTheDocument()
+    })
   })
 
-  it('1.5 says "Đang kiểm tra khóa…" while the key loads: not done, not next, no Cấp khóa button', async () => {
-    key = 'loading'
-    renderAt('/technical/robots?robot=robot-1')
-    const block = await readinessBlock()
-    const dialog = await setupDialog()
-    const checklist = within(dialog.getByRole('region', { name: 'Thiết lập robot' }))
-    expect(checklist.getByText(setupText.keyChecking)).toBeInTheDocument()
-    expect(checklist.getByText('Khóa kết nối MiniPC')).toHaveTextContent('đang kiểm tra')
-    expect(dialog.queryByRole('button', { name: /Cấp khóa/ })).not.toBeInTheDocument()
-    expect(dialog.queryByRole('button', { name: /Gán bản đồ/ })).not.toBeInTheDocument()
-    expect(checklist.queryByText(/bước tiếp theo/)).not.toBeInTheDocument()
-    expect(block.queryByText(setupText.mainLine.key)).not.toBeInTheDocument()
+  describe('1.5 while the key loads', () => {
+    it('opens the map step at once for a robot without a map: the map does not wait for the key', async () => {
+      key = 'loading'
+      renderAt('/technical/robots?robot=robot-1')
+      const block = await readinessBlock()
+      const checklist = within((await setupDialog()).getByRole('region', { name: 'Thiết lập robot' }))
+      expect(within(checklist.getByRole('listitem', { current: 'step' })).getByRole('region', { name: 'Gán bản đồ' })).toBeInTheDocument()
+      expect(block.getByText(setupText.mainLine.map)).toBeInTheDocument()
+    })
+
+    it('says "Đang kiểm tra khóa…" in the MiniPC step of an assigned robot: not done, not next, no Cấp khóa button', async () => {
+      key = 'loading'
+      robots = [{ ...assigned, firstAcceptedSyncAt: null, connectionStatus: 'UNCONFIRMED', readiness: { ...assigned.readiness, state: 'NOT_SET_UP', nextStep: 'CONFIRM_CONNECTION', reportingOnAssignedMap: false } }]
+      renderAt('/technical/robots?robot=robot-1')
+      const block = await readinessBlock()
+      const dialog = await setupDialog()
+      const checklist = within(dialog.getByRole('region', { name: 'Thiết lập robot' }))
+      expect(checklist.getByText(setupText.keyChecking)).toBeInTheDocument()
+      expect(checklist.getByText('Cài MiniPC và kết nối')).toHaveTextContent('đang kiểm tra')
+      expect(dialog.queryByRole('button', { name: /Cấp khóa/ })).not.toBeInTheDocument()
+      expect(checklist.queryByText(/bước tiếp theo/)).not.toBeInTheDocument()
+      expect(block.queryByText(setupText.mainLine.key)).not.toBeInTheDocument()
+    })
+  })
+
+  // 05/12: the key is issued where it is typed in, and the install box gives the five answers in the script's order.
+  describe('1.9 the MiniPC step issues the key and installs it', () => {
+    const noKeyYet = (): PhysicalRobotOption => ({ ...assigned, firstAcceptedSyncAt: null, connectionStatus: 'UNCONFIRMED', lastSyncReceivedAt: null,
+      readiness: { ...assigned.readiness, state: 'NOT_SET_UP', reasonCode: 'ROBOT_CONNECTION_UNCONFIRMED', reason: 'Robot amr_09 chưa xác nhận kết nối.', nextStep: 'CONFIRM_CONNECTION', reportingOnAssignedMap: false } })
+
+    it('issues the key from step 3 and shows the five values in order, then drops the key once it is typed in', async () => {
+      robots = [noKeyYet()]
+      renderAt('/technical/robots?robot=robot-1')
+      const current = within(await (await setupDialog()).findByRole('listitem', { current: 'step' }))
+      expect(current.getByRole('region', { name: 'Cài MiniPC và kết nối' })).toHaveTextContent(setupText.keyHint)
+      fireEvent.click(current.getByRole('button', { name: setupText.issueKey }))
+      const install = within(await screen.findByRole('region', { name: scriptText.title }))
+      await waitFor(() => expect(requested).toContain('POST /api/technical/robots/amr_09/credential'))
+      const values = within(install.getByRole('list', { name: 'Giá trị cho script' })).getAllByRole('listitem')
+      expect(values.map(item => [...item.querySelectorAll('.font-mono')].map(node => node.textContent))).toEqual([
+        ['Fleet Sync URL', 'https://api.fptcampustour.cloud/api/fleet/v1/sync'],
+        ['RobotCode', 'amr_09'],
+        ['Configured MapKey', 'betea-v1'],
+        ['Configured FrameId', 'map'],
+        ['Robot credential', 'not-for-the-minipc-block'],
+      ])
+      expect(install.getByText(scriptText.command)).toBeInTheDocument()
+      expect(install.getByText(scriptText.overwrite)).toBeInTheDocument()
+      expect(install.getByText(scriptText.probe)).toBeInTheDocument()
+      expect(await install.findByRole('button', { name: miniPcText.downloadMap('betea-v1.zip') })).toBeInTheDocument()
+      fireEvent.click(install.getByRole('button', { name: scriptText.done }))
+      expect(screen.queryByText('not-for-the-minipc-block')).not.toBeInTheDocument()
+    })
+
+    it('asks before the setup closes with the key on screen', async () => {
+      robots = [noKeyYet()]
+      renderAt('/technical/robots?robot=robot-1')
+      fireEvent.click(await (await setupDialog()).findByRole('button', { name: setupText.issueKey }))
+      await screen.findByText('not-for-the-minipc-block')
+      fireEvent.click((await setupDialog()).getAllByRole('button', { name: 'Đóng' }).at(-1)!)
+      expect(screen.getByRole('dialog', { name: credentialText.leaveTitle })).toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: 'Robot mới' })).toBeInTheDocument()
+      fireEvent.click(within(screen.getByRole('dialog', { name: credentialText.leaveTitle })).getByRole('button', { name: credentialText.leaveConfirm }))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Robot mới' })).not.toBeInTheDocument())
+    })
+
+    it('after a map change shows the sed command with the new MapKey and FrameId, not the install script', async () => {
+      key = 'ACTIVE'
+      robots = [{ ...assigned, readiness: { ...assigned.readiness, state: 'NOT_READY', nextStep: 'CONFIGURE_MINIPC', reportingOnAssignedMap: false } }]
+      renderAt('/technical/robots?robot=robot-1')
+      const step = await setupStep('Cài MiniPC và kết nối')
+      const block = within(step.getByRole('region', { name: miniPcText.title }))
+      expect(block.getByText("sed -E -i -e 's/^(export )?FLEET_ROBOT_MAP_KEY=.*/\\1FLEET_ROBOT_MAP_KEY=betea-v1/' -e 's/^(export )?FLEET_ROBOT_FRAME_ID=.*/\\1FLEET_ROBOT_FRAME_ID=map/' ~/.config/campustour/fleet-sync.env")).toBeInTheDocument()
+      expect(block.getByText(miniPcText.restartStep)).toBeInTheDocument()
+      expect(screen.queryByText(scriptText.command)).not.toBeInTheDocument()
+      expect(step.queryByRole('button', { name: /Cấp lại|Thu hồi/ })).not.toBeInTheDocument()
+    })
   })
 
   describe('1.6 dispatch', () => {
@@ -447,7 +562,7 @@ describe('round 7: the Technical area for someone new', () => {
       key = 'ACTIVE'
       robots = [assigned]
       renderAt('/technical/robots?robot=robot-1')
-      const block = within((await setupStep('Cấu hình MiniPC và kết nối')).getByRole('region', { name: miniPcText.title }))
+      const block = within((await setupStep('Cài MiniPC và kết nối')).getByRole('region', { name: miniPcText.title }))
       fireEvent.click(await block.findByRole('button', { name: miniPcText.downloadMap('betea-v1.zip') }))
       await waitFor(() => expect(created).toEqual(['betea-v1.zip']))
       expect(getMapPackage).toHaveBeenCalledWith('map-betea')

@@ -1,5 +1,6 @@
 import { ApiError, apiErrorDetail } from '../../api/client'
-import type { PhysicalRobotConnectionStatus } from './api/technical'
+import { formatDateTime } from '../../components/ui/date-time'
+import type { PhysicalRobotConnectionStatus, RobotCredentialView } from './api/technical'
 
 export const connectionStatusLabel = (status: PhysicalRobotConnectionStatus) => ({
   UNCONFIRMED: 'Chưa xác nhận kết nối',
@@ -74,10 +75,18 @@ export const runningTourText = {
  * The robot setup in words a new Technical Staff member can follow (round 7). The main line names the step to do,
  * whichever it is (01/12: a robot waiting for its connection had no title while one without a key had); the server's
  * `readiness.reason` stays underneath as the detail. `deploy` names the map, as the readiness chip does.
+ * 05/12: the key is issued inside the MiniPC step, right when it is typed in, so it never waits on a notepad or a
+ * screenshot between two steps; the order is register, map, MiniPC (key included), deployment check.
  */
 export const setupText = {
+  steps: {
+    register: 'Đăng ký robot',
+    map: 'Gán bản đồ',
+    minipc: 'Cài MiniPC và kết nối',
+    deploy: 'Kiểm tra triển khai trên bản đồ được gán',
+  },
   mainLine: {
-    key: 'Cấp khóa cho MiniPC',
+    key: 'Cài MiniPC: cấp khóa và chạy lệnh cài',
     map: 'Gán bản đồ cho robot',
     connect: 'Cấu hình MiniPC và kết nối lần đầu',
     minipc: 'Nhập lại cấu hình MiniPC theo bản đồ mới',
@@ -85,45 +94,121 @@ export const setupText = {
     release: 'Kiểm tra tại chỗ rồi trả robot',
   } as const,
   keyChecking: 'Đang kiểm tra khóa…',
-  keyHint: 'Cấp khóa rồi lưu khóa đó vào tệp khóa trên MiniPC.',
+  keyHint: 'Cấp khóa rồi chạy ngay lệnh cài trên MiniPC. Khóa chỉ hiện một lần, dán thẳng vào MiniPC, không cần lưu ở nơi khác.',
+  issueKey: 'Cấp khóa và hiện lệnh cài',
+  issuingKey: 'Đang cấp khóa…',
+  /** The way to the key dialog, small, under the MiniPC step once a key is in use. */
+  lostKey: 'Mất khóa hoặc thay MiniPC?',
+  keyUnknown: 'Không tải được trạng thái khóa.',
   mapHint: 'Chọn khu vực và phiên bản bản đồ robot sẽ dùng.',
-  connectHint: 'Trên MiniPC nhập khóa kết nối, MapKey và FrameId bên dưới, bật fleet_bridge rồi bấm Cập nhật trạng thái.',
+  connectHint: 'MiniPC đã có khóa. Làm theo các bước Trên MiniPC bên dưới, bật fleet_bridge rồi bấm Cập nhật trạng thái.',
   /** CONFIGURE_MINIPC: the robot has connected before, but not on the map assigned since. */
-  configureHint: 'Robot đã từng kết nối nhưng chưa báo về theo bản đồ này. Nhập MapKey và FrameId mới trên MiniPC rồi bấm Cập nhật trạng thái.',
+  configureHint: 'Robot đã từng kết nối nhưng chưa báo về theo bản đồ này. Chạy lệnh đổi MapKey và FrameId bên dưới trên MiniPC rồi bấm Cập nhật trạng thái.',
   deployHint: 'Nạp đúng tệp bản đồ lên robot, kiểm tra định vị và hiển thị, rồi bấm Kiểm tra triển khai để ghi kết quả.',
   /** A held robot is not a setup step: its release is in the Vận hành group. */
   held: 'Robot đang chờ kiểm tra tại chỗ, xem mục Vận hành.',
   /** READY on the server, but the robot's own report says it cannot drive a Tour yet (2.7). Display only. */
   readyNotDriving: 'Đã thiết lập xong. Robot đang báo chưa định vị, chưa chạy Tour được.',
+  deactivated: (at: string, reason?: string | null) => `Ngừng sử dụng từ ${at}. Lý do: ${reason}. Sau khi kích hoạt lại cần gán lại bản đồ rồi cấp khóa mới ở bước Cài MiniPC.`,
 }
 
+const sedReplacement = (value: string) => value.replace(/[\\/&]/g, '\\$&').replace(/'/g, `'\\''`)
+
 /**
- * "Trên MiniPC" in the setup dialog (1.3), from robot/docs/fleet-bridge.md and fleet-service.md. It never carries the
- * key itself: the key is shown once, in the key dialog, and lives in its own file.
+ * "Trên MiniPC" in the setup dialog (1.3), from robot/docs/fleet-bridge.md and fleet-service.md, once the MiniPC has
+ * its key. It never carries the key itself: the key is shown once, in the install box, and lives in its own file.
  */
 export const miniPcText = {
   title: 'Trên MiniPC',
   envFile: '~/.config/campustour/fleet-sync.env',
+  /** Where robot/scripts/setup_fleet_sync.py writes the key. */
+  credentialFile: (robotCode: string) => `~/.config/campustour/${robotCode}.credential`,
   envLines: (robotCode: string, mapKey: string, frameId: string) => [
     `FLEET_ROBOT_CODE=${robotCode}`,
     `FLEET_ROBOT_MAP_KEY=${mapKey}`,
     `FLEET_ROBOT_FRAME_ID=${frameId}`,
-    'FLEET_ROBOT_CREDENTIAL_FILE=<tệp khóa>',
+    `FLEET_ROBOT_CREDENTIAL_FILE=~/.config/campustour/${robotCode}.credential`,
   ].join('\n'),
-  envStep: 'Ghi các dòng này vào ~/.config/campustour/fleet-sync.env, giữ nguyên FLEET_SYNC_URL đã có.',
-  keyStep: 'Tệp khóa là tệp FLEET_ROBOT_CREDENTIAL_FILE trỏ tới, chỉ chứa khóa kết nối, quyền 0600 (chmod 600 <tệp khóa>).',
+  envStep: 'Các dòng này nằm trong ~/.config/campustour/fleet-sync.env do lệnh cài ghi ra, giữ nguyên FLEET_SYNC_URL đã có.',
   /** The map download beside the step that names the file (same button as the map detail). */
   downloadMap: (packageFileName: string) => `Tải ${packageFileName}`,
   mapStep: (packageFileName: string | null) => `Giải nén ${packageFileName ?? 'tệp bản đồ (.zip)'} vào robot_maps, rồi trong ~/.config/sct-robot/runtime.env đặt MAP= là tệp .yaml của bản đồ này.`,
   startStep: 'Chạy robot fleet start (đang chạy thì robot fleet restart), rồi bấm Cập nhật trạng thái.',
+  restartStep: 'Chạy robot fleet restart, rồi bấm Cập nhật trạng thái.',
   copy: 'Sao chép cấu hình MiniPC',
+  /**
+   * CONFIGURE_MINIPC: a new map on a MiniPC that already has its key. Running the install again would ask for the key,
+   * which is shown only once, so only the two map lines change. The install writes them as `export NAME='value'`; the
+   * pattern also takes a hand-written line without `export`. MapKey and FrameId hold letters, digits, `_`, `.` and `-`
+   * only; the replacement still escapes sed's `\`, `/`, `&` and the shell's `'` in case that ever changes.
+   */
+  sedCommand: (mapKey: string, frameId: string) =>
+    `sed -E -i -e 's/^(export )?FLEET_ROBOT_MAP_KEY=.*/\\1FLEET_ROBOT_MAP_KEY=${sedReplacement(mapKey)}/' -e 's/^(export )?FLEET_ROBOT_FRAME_ID=.*/\\1FLEET_ROBOT_FRAME_ID=${sedReplacement(frameId)}/' ~/.config/campustour/fleet-sync.env`,
+  sedLead: 'Khóa trên MiniPC giữ nguyên, không chạy lại lệnh cài. Chạy lệnh này để đổi MapKey và FrameId:',
+  copySed: 'Sao chép lệnh đổi bản đồ',
 }
 
-/** The MiniPC key dialog (1.4). */
+/** The script's own default (robot/scripts/setup_fleet_sync.py DEFAULT_URL). */
+const scriptDefaultUrl = 'https://api.fptcampustour.cloud/api/fleet/v1/sync'
+
+/**
+ * The Fleet Sync URL for the environment this page talks to: the API base it calls plus the sync path. A same-origin
+ * page (empty or relative base) cannot know the API's absolute address, so it shows the script's default instead.
+ */
+export function fleetSyncUrl(apiBase: string): { url: string; known: boolean; isDefault: boolean } {
+  if (!/^https?:\/\//i.test(apiBase)) return { url: scriptDefaultUrl, known: false, isDefault: true }
+  const url = `${apiBase.replace(/\/+$/, '')}/api/fleet/v1/sync`
+  return { url, known: true, isDefault: url === scriptDefaultUrl }
+}
+
+/**
+ * The install box (05/12): robot/scripts/setup_fleet_sync.py writes the env file and the key file (0600) itself, so
+ * the page gives the command and the five answers in the order the script asks, labelled as the script prints them.
+ */
+export const scriptText = {
+  title: 'Cài trên MiniPC',
+  /** Where the robot README checks the repo out on the MiniPC. */
+  command: 'python3 ~/smart-campus-tour/robot/scripts/setup_fleet_sync.py',
+  copyCommand: 'Sao chép lệnh cài',
+  lead: 'Script sẽ hỏi lần lượt 5 giá trị. Dán đúng thứ tự dưới đây:',
+  labels: { url: 'Fleet Sync URL', robotCode: 'RobotCode', mapKey: 'Configured MapKey', frameId: 'Configured FrameId', credential: 'Robot credential' },
+  keepDefault: '(hoặc bấm Enter để giữ mặc định)',
+  unknownUrl: 'Mặc định của script. Trang này gọi API cùng địa chỉ nên không biết URL tuyệt đối của API; nếu dùng máy chủ khác, nhập URL Fleet Sync của máy chủ đó.',
+  oneTime: 'Chỉ hiện một lần',
+  hiddenInput: 'Ô nhập khóa trên MiniPC bị ẩn, dán xong bấm Enter.',
+  overwrite: 'Nếu script hỏi Type OVERWRITE, gõ OVERWRITE để thay cấu hình cũ.',
+  /** The probe needs fleet_bridge stopped; this install does not need it. */
+  probe: 'Khi script hỏi chạy probe, chọn N.',
+  then: 'Sau đó:',
+  done: 'Đã nhập khóa vào MiniPC',
+}
+
+/** The MiniPC key dialog (1.4): for a lost key, a new MiniPC or a key that may have leaked. */
 export const credentialText = {
   title: (robotCode: string) => `Khóa kết nối MiniPC · ${robotCode}`,
-  saveHint: 'Lưu khóa vào tệp mà FLEET_ROBOT_CREDENTIAL_FILE trỏ tới, quyền 0600 (chmod 600). Đóng mục này sẽ xóa bí mật khỏi giao diện.',
+  description: 'Dùng khi mất khóa, thay MiniPC hoặc nghi khóa bị lộ. Khóa mới chỉ hiện một lần.',
+  /** A key issued by the server-side command has no web user behind it. */
+  activeLine: (hint: string | null, issuedAt: string | null, issuedByName: string | null) =>
+    `Khóa đang dùng (kết thúc bằng …${hint ?? '????'})${issuedAt ? `, cấp ${issuedAt} bởi ${issuedByName ?? 'lệnh trên máy chủ'}` : ''}`,
+  revoked: 'Đã thu hồi',
+  notIssued: 'Chưa cấp',
+  issue: 'Cấp khóa',
+  rotate: 'Cấp lại khóa',
+  revoke: 'Thu hồi',
+  rotateWarning: 'MiniPC đang dùng khóa cũ sẽ mất kết nối cho tới khi nhập khóa mới.',
+  revokeWarning: 'MiniPC sẽ mất kết nối cho tới khi được cấu hình khóa mới.',
+  changeWarning: 'Cấp lại hoặc thu hồi sẽ ngắt MiniPC cho tới khi nhập khóa mới.',
+  /** No map, no MapKey for the install box: the key is issued in the setup's MiniPC step instead. */
+  needsMap: 'Gán bản đồ trước, khóa được cấp ở bước Cài MiniPC.',
+  leaveTitle: 'Đóng khi chưa nhập khóa?',
+  leaveDescription: (robotCode: string) => `Khóa của ${robotCode} chỉ hiển thị một lần. Sau khi đóng sẽ không xem lại được; nếu chưa nhập vào MiniPC, bạn phải cấp lại khóa và MiniPC mất kết nối cho tới khi nhập khóa mới.`,
+  leaveConfirm: 'Đóng, không xem lại',
 }
+
+/** "Khóa đang dùng (kết thúc bằng …ab12), cấp … bởi …", or that there is none. */
+export const credentialStatusLine = (credential: RobotCredentialView) => credential.status === 'ACTIVE'
+  ? credentialText.activeLine(credential.hint, credential.issuedAt ? formatDateTime(credential.issuedAt) : null, credential.issuedByName)
+  : credential.status === 'REVOKED' ? credentialText.revoked : credentialText.notIssued
 
 /** "Điều phối Tour" in the setup dialog (1.6, ADR-0049 Decision 8). The server still refuses a robot that is not ready. */
 export const dispatchText = {
@@ -160,7 +245,7 @@ export const robotNameHint = 'Đặt theo đặc điểm dễ nhận ra của ro
 export const robotRegistrationText = {
   codeNote: 'Mã robot (dạng amr_05) do hệ thống cấp sau khi đăng ký. Mã dùng để cài MiniPC và không đổi được.',
   doneTitle: 'Đã đăng ký robot',
-  doneNext: 'Dán nhãn mã này lên robot. Bước tiếp theo: cấp khóa kết nối trong Thiết lập.',
+  doneNext: 'Dán nhãn mã này lên robot. Bước tiếp theo: gán bản đồ trong Thiết lập.',
 }
 
 /** A refused rename: a stale row version is said plainly, since reloading and saving again is the fix. */

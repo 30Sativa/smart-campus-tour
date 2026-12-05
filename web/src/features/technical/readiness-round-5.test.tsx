@@ -81,7 +81,7 @@ describe('round 5: a check before the assignment, and a robot running a Tour', (
     expect(step.queryByText(/^Lần trước: Đạt 23\/11\/2026 13:25$/)).not.toBeInTheDocument()
   })
 
-  it('says the same without a time when the server no longer counts that check, and step 5 stays to do', async () => {
+  it('says the same without a time when the server no longer counts that check, and step 4 stays to do', async () => {
     robots = [amr01]
     renderAt('/technical/robots?robot=robot-1')
     const dialog = await setupDialog()
@@ -89,7 +89,7 @@ describe('round 5: a check before the assignment, and a robot running a Tour', (
     expect((await setupStep(DEPLOY_STEP)).getByText('Lần trước: Đạt, trước lần gán 26/11/2026 14:31. Cần kiểm lại.')).toBeInTheDocument()
     const checklist = within(dialog.getByRole('region', { name: 'Thiết lập robot' }))
     expect(checklist.getByText(DEPLOY_STEP)).toHaveTextContent('bước tiếp theo')
-    expect(checklist.getByText('4/5 bước')).toBeInTheDocument()
+    expect(checklist.getByText('3/4 bước')).toBeInTheDocument()
   })
 
   it('keeps the plain line for a check after the assignment', async () => {
@@ -104,7 +104,7 @@ describe('round 5: a check before the assignment, and a robot running a Tour', (
   it('names the first connection map as such', async () => {
     robots = [readyAmr01]
     renderAt('/technical/robots?robot=robot-1')
-    const connection = await setupStep('Cấu hình MiniPC và kết nối')
+    const connection = await setupStep('Cài MiniPC và kết nối')
     fireEvent.click(connection.getByText('Chi tiết kết nối'))
 
     expect(connection.getByText('Map / frame lần kết nối đầu')).toBeInTheDocument()
@@ -139,10 +139,10 @@ describe('round 5: a check before the assignment, and a robot running a Tour', (
   it('locks a new key but keeps revoking, and warns that revoking cuts the Tour off', async () => {
     robots = [running]
     renderAt('/technical/robots?robot=robot-1')
-    fireEvent.click((await setupStep('Khóa kết nối MiniPC')).getByRole('button', { name: 'Quản lý khóa' }))
+    fireEvent.click((await setupStep('Cài MiniPC và kết nối')).getByRole('button', { name: 'Mất khóa hoặc thay MiniPC?' }))
     const panel = within(await screen.findByRole('dialog', { name: 'Khóa kết nối MiniPC · amr_01' }))
 
-    expect(await panel.findByRole('button', { name: 'Cấp lại' })).toBeDisabled()
+    expect(await panel.findByRole('button', { name: 'Cấp lại khóa' })).toBeDisabled()
     expect(panel.getByText(runningLine)).toBeInTheDocument()
     fireEvent.click(panel.getByRole('button', { name: 'Thu hồi' }))
     const confirm = await screen.findByRole('dialog', { name: 'Thu hồi khóa của amr_01?' })
@@ -177,9 +177,9 @@ describe('round 5: a check before the assignment, and a robot running a Tour', (
     expectLock(within(dialog.getByRole('region', { name: 'Trạng thái sử dụng' })).getByRole('button', { name: 'Ngừng sử dụng' }))
     expect(within(dialog.getByRole('region', { name: 'Điều phối Tour' })).getByRole('button', { name: 'Tắt điều phối' })).toBeEnabled()
     expect(dialog.queryAllByText(runningLine)).toHaveLength(locked ? 2 : 0)
-    fireEvent.click((await setupStep('Khóa kết nối MiniPC')).getByRole('button', { name: 'Quản lý khóa' }))
+    fireEvent.click((await setupStep('Cài MiniPC và kết nối')).getByRole('button', { name: 'Mất khóa hoặc thay MiniPC?' }))
     const panel = within(await screen.findByRole('dialog', { name: 'Khóa kết nối MiniPC · amr_01' }))
-    expectLock(await panel.findByRole('button', { name: 'Cấp lại' }))
+    expectLock(await panel.findByRole('button', { name: 'Cấp lại khóa' }))
     expect(panel.getByRole('button', { name: 'Thu hồi' })).toBeEnabled()
     expect(panel.queryByText(runningLine) !== null).toBe(locked)
     view.unmount()
