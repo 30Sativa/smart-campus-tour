@@ -45,6 +45,7 @@ let failDeploymentOnce = false
 let failRobotLookup = false
 let failRobotRegistration = false
 let robotRegistrationDelayMs = 0
+let renameRefusals: Array<{ status: number; body: unknown }> = []
 let failCredentialMutation = false
 let mapCheckStatus: 'PENDING' | 'FAILED' | 'PASSED' = 'PASSED'
 let runningRobot: unknown = mapItem.runningRobot
@@ -124,6 +125,7 @@ describe('Technical Staff API integration', () => {
     failRobotLookup = false
     failRobotRegistration = false
     robotRegistrationDelayMs = 0
+    renameRefusals = []
     failCredentialMutation = false
     credentialStatus = { robotCode: 'amr-01', status: 'NOT_ISSUED', issuedAt: null, issuedByUserId: null, issuedByName: null, hint: null, revokedAt: null, revokedByUserId: null, revokedByName: null, rowVersion: 'AAAAAAAAAAA=', history: [] }
     mapCheckStatus = 'PASSED'
@@ -177,9 +179,18 @@ describe('Technical Staff API integration', () => {
           failRobotRegistration = false
           return new Response(JSON.stringify({ success: false, message: 'Robot code already registered.' }), { status: 409 })
         }
-        const registered = makePhysicalRobot({ id: 'robot-2', ...JSON.parse(String(init.body)), firstAcceptedSyncAt: null, firstAcceptedMapKey: null, firstAcceptedFrameId: null, connectionStatus: 'UNCONFIRMED', lastSyncReceivedAt: null, assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null, latestDeployedMapKey: null, latestDeployedFrameId: null, latestDeploymentPassed: null, readiness: notSetUp('Robot amr-02 chưa được gán bản đồ.') })
+        // ADR-0083: the server allocates the code; the body carries the name only.
+        const registered = makePhysicalRobot({ id: 'robot-2', ...JSON.parse(String(init.body)), robotCode: 'amr_02', firstAcceptedSyncAt: null, firstAcceptedMapKey: null, firstAcceptedFrameId: null, connectionStatus: 'UNCONFIRMED', lastSyncReceivedAt: null, assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null, latestDeployedMapKey: null, latestDeployedFrameId: null, latestDeploymentPassed: null, readiness: notSetUp('Robot amr-02 chưa được gán bản đồ.') })
         physicalRobots = [...physicalRobots, registered]
         return response(registered)
+      }
+      if (url.pathname.endsWith('/display-name') && init?.method === 'PUT') {
+        const refusal = renameRefusals.shift()
+        if (refusal) return new Response(JSON.stringify(refusal.body), { status: refusal.status, headers: { 'Content-Type': 'application/json' } })
+        const robot = physicalRobots.find(item => item.id === url.pathname.split('/')[4])!
+        const updated = { ...robot, displayName: JSON.parse(String(init.body)).displayName, rowVersion: 'AAAAAAAAAAU=' }
+        physicalRobots = physicalRobots.map(item => item.id === robot.id ? updated : item)
+        return response({ id: updated.id, robotCode: updated.robotCode, displayName: updated.displayName, rowVersion: updated.rowVersion })
       }
       if (url.pathname.endsWith('/affected-tours')) return response(affectedTours)
       if (url.pathname.endsWith('/deactivate') && init?.method === 'POST') {
@@ -909,26 +920,37 @@ describe('Technical Staff API integration', () => {
     expect(form.getByRole('button', { name: 'Lưu kết quả kiểm tra' })).toBeEnabled()
   })
 
-  it('registers a physical robot and refreshes the lookup used by map checks', async () => {
+  it('registers a robot by name only and shows the code the server allocated (ADR-0083)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
     physicalRobots = []
     renderPage(<TechnicalRobotsPage />)
     expect(await screen.findByText('Chưa có robot vật lý được đăng ký.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Đăng ký robot' }))
-    const dialog = within(screen.getByRole('dialog'))
+    const dialog = within(screen.getByRole('dialog', { name: 'Đăng ký robot' }))
     expect(dialog.getByText(/Đăng ký tạo danh tính robot trong hệ thống/)).toHaveTextContent('Thiết lập kết nối ROS 2 được thực hiện riêng trên robot.')
-    const codeInput = dialog.getByLabelText('Mã robot')
-    fireEvent.change(codeInput, { target: { value: ' amr-new ' } })
-    fireEvent.blur(codeInput)
+    expect(dialog.getByText('Mã robot (dạng amr_05) do hệ thống cấp sau khi đăng ký. Mã dùng để cài MiniPC và không đổi được.')).toBeInTheDocument()
+    expect(dialog.queryByLabelText('Mã robot')).not.toBeInTheDocument()
+    expect(document.getElementById('physical-robot-code')).toBeNull()
     fireEvent.change(dialog.getByLabelText('Tên robot'), { target: { value: ' AMR mới ' } })
-    const submit = dialog.getByRole('button', { name: 'Đăng ký robot' })
-    expect(submit).not.toBeDisabled()
-    fireEvent.click(submit)
-    expect(await screen.findByText('amr-new')).toBeInTheDocument()
-    expect(screen.getByText('AMR mới')).toBeInTheDocument()
-    expect(screen.getByText('Chưa xác nhận kết nối')).toBeInTheDocument()
-    await waitFor(() => expect(requests.filter(item => item.url.pathname === '/api/technical/physical-robots' && item.init?.method !== 'POST').length).toBeGreaterThan(1))
+    fireEvent.click(dialog.getByRole('button', { name: 'Đăng ký robot' }))
+
+    // The dialog stays open on the result: the code the server returned, to copy and label on the robot.
+    const done = within(await screen.findByRole('dialog', { name: 'Đã đăng ký robot' }))
+    expect(within(done.getByRole('region', { name: 'Mã robot' })).getByText('amr_02')).toBeInTheDocument()
+    expect(done.getByText('Dán nhãn mã này lên robot. Bước tiếp theo: cấp khóa kết nối trong Thiết lập.')).toBeInTheDocument()
+    fireEvent.click(done.getByRole('button', { name: 'Sao chép mã' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('amr_02'))
     const post = requests.find(item => item.url.pathname === '/api/technical/physical-robots' && item.init?.method === 'POST')!
-    expect(JSON.parse(String(post.init?.body))).toEqual({ robotCode: 'amr-new', displayName: 'AMR mới' })
+    expect(JSON.parse(String(post.init?.body))).toEqual({ displayName: 'AMR mới' })
+    await waitFor(() => expect(requests.filter(item => item.url.pathname === '/api/technical/physical-robots' && item.init?.method !== 'POST').length).toBeGreaterThan(1))
+    expect(await screen.findByText('Chưa xác nhận kết nối')).toBeInTheDocument()
+
+    // "Mở thiết lập" opens the new robot's setup, with its code under the title.
+    fireEvent.click(done.getByRole('button', { name: 'Mở thiết lập' }))
+    const setup = await screen.findByRole('dialog', { name: 'AMR mới' })
+    expect(within(setup).getByText('Mã robot amr_02.')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Đã đăng ký robot' })).not.toBeInTheDocument()
   })
 
   it('shows an issued robot secret once and clears it when the credential panel closes', async () => {
@@ -1012,47 +1034,20 @@ describe('Technical Staff API integration', () => {
     await waitFor(() => expect(robotListRequestCount()).toBeGreaterThan(initialListRequestCount + 1))
   })
 
-  it('renders a RobotCode pattern valid with the HTML v flag and matching server rules', async () => {
-    renderPage(<TechnicalRobotsPage />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Đăng ký robot' }))
-    const codeInput = screen.getByLabelText('Mã robot') as HTMLInputElement
-    const renderedPattern = codeInput.getAttribute('pattern') ?? ''
-    const codePattern = new RegExp(`^(?:${renderedPattern})$`, 'v')
-
-    expect(renderedPattern).toBe('[A-Za-z0-9][A-Za-z0-9_.\\-]{0,99}')
-    expect(codeInput.maxLength).toBe(100)
-    expect(codePattern.test('amr-01')).toBe(true)
-    expect(codePattern.test('A_1.example')).toBe(true)
-    expect(codePattern.test('a'.repeat(100))).toBe(true)
-    expect(codePattern.test('a'.repeat(101))).toBe(false)
-    expect(codePattern.test('-amr-01')).toBe(false)
-    expect(codePattern.test('amr 01')).toBe(false)
-    expect(codePattern.test('ámr-01')).toBe(false)
-
-    fireEvent.change(codeInput, { target: { value: ' amr-01 ' } })
-    expect(codeInput.checkValidity()).toBe(false)
-    fireEvent.blur(codeInput)
-    expect(codeInput).toHaveValue('amr-01')
-    expect(codeInput.checkValidity()).toBe(true)
-  })
-
-  it('shows registration conflicts in the form and lets the operator correct the code', async () => {
+  // ADR-0083 removed the Mã robot field and its pattern test: the server allocates the code, so there is nothing to type.
+  it('shows registration conflicts in the form and keeps the name for the retry', async () => {
     physicalRobots = []
     failRobotRegistration = true
     renderPage(<TechnicalRobotsPage />)
     fireEvent.click(await screen.findByRole('button', { name: 'Đăng ký robot' }))
     const dialog = within(screen.getByRole('dialog'))
-    fireEvent.change(dialog.getByLabelText('Mã robot'), { target: { value: 'amr-existing' } })
     fireEvent.change(dialog.getByLabelText('Tên robot'), { target: { value: 'Robot mới' } })
     fireEvent.click(dialog.getByRole('button', { name: 'Đăng ký robot' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Robot code already registered.')
-    expect(dialog.getByLabelText('Mã robot')).toHaveValue('amr-existing')
     expect(dialog.getByLabelText('Tên robot')).toHaveValue('Robot mới')
     expect(dialog.getByRole('button', { name: 'Đăng ký robot' })).toBeEnabled()
-    fireEvent.change(dialog.getByLabelText('Mã robot'), { target: { value: 'amr-corrected' } })
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     fireEvent.click(dialog.getByRole('button', { name: 'Đăng ký robot' }))
-    expect(await screen.findByText('amr-corrected')).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'Đã đăng ký robot' })).toHaveTextContent('amr_02')
     expect(requests.filter(item => item.url.pathname === '/api/technical/physical-robots' && item.init?.method === 'POST')).toHaveLength(2)
   })
 
@@ -1062,17 +1057,72 @@ describe('Technical Staff API integration', () => {
     renderPage(<TechnicalRobotsPage />)
     fireEvent.click(await screen.findByRole('button', { name: 'Đăng ký robot' }))
     const dialog = within(screen.getByRole('dialog'))
-    fireEvent.change(dialog.getByLabelText('Mã robot'), { target: { value: 'amr-pending' } })
     fireEvent.change(dialog.getByLabelText('Tên robot'), { target: { value: 'Pending robot' } })
     const submit = dialog.getByRole('button', { name: 'Đăng ký robot' })
     fireEvent.click(submit)
     const pendingSubmit = await dialog.findByRole('button', { name: 'Đang đăng ký…' })
     expect(pendingSubmit).toBeDisabled()
-    expect(dialog.getByLabelText('Mã robot')).toBeDisabled()
     expect(dialog.getByLabelText('Tên robot')).toBeDisabled()
     fireEvent.click(pendingSubmit)
     await waitFor(() => expect(requests.filter(item => item.url.pathname === '/api/technical/physical-robots' && item.init?.method === 'POST')).toHaveLength(1))
-    expect(await screen.findByText('amr-pending')).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'Đã đăng ký robot' })).toHaveTextContent('amr_02')
+  })
+
+  it('renames a robot from its setup dialog and shows the new name in the list (ADR-0083)', async () => {
+    renderPage(<TechnicalRobotsPage />)
+    await openRobotDetail()
+    const setup = within(await screen.findByRole('dialog', { name: 'AMR 01' }))
+    expect(setup.getByText('Mã robot amr-01.')).toBeInTheDocument()
+    fireEvent.click(setup.getByRole('button', { name: 'Đổi tên' }))
+    const form = within(setup.getByRole('form', { name: 'Đổi tên robot' }))
+    expect(form.getByLabelText('Tên robot')).toHaveValue('AMR 01')
+    expect(form.getByRole('button', { name: 'Lưu' })).toBeDisabled()
+    fireEvent.change(form.getByLabelText('Tên robot'), { target: { value: '  Betea  ' } })
+    fireEvent.click(form.getByRole('button', { name: 'Lưu' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Betea' })).toBeInTheDocument()
+    const put = requests.find(item => item.url.pathname === '/api/technical/physical-robots/robot-1/display-name' && item.init?.method === 'PUT')!
+    const body = JSON.parse(String(put.init?.body))
+    expect(body).toEqual({ requestId: expect.any(String), expectedRowVersion: 'AAAAAAAAAAA=', displayName: 'Betea' })
+    expect(within(screen.getByRole('dialog', { name: 'Betea' })).getByText('Mã robot amr-01.')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Danh sách robot vật lý' })).getByText('Betea')).toBeInTheDocument()
+    expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Đã đổi tên amr-01')
+  })
+
+  it('says a stale rename plainly and keeps the typed name through the reload', async () => {
+    renameRefusals = [{ status: 409, body: { success: false, message: 'Robot đã thay đổi. Tải lại rồi thử lại.', errors: { code: 'ROBOT_CONCURRENCY_CONFLICT' } } }]
+    renderPage(<TechnicalRobotsPage />)
+    await openRobotDetail()
+    const setup = within(await screen.findByRole('dialog', { name: 'AMR 01' }))
+    fireEvent.click(setup.getByRole('button', { name: 'Đổi tên' }))
+    const form = within(setup.getByRole('form', { name: 'Đổi tên robot' }))
+    fireEvent.change(form.getByLabelText('Tên robot'), { target: { value: 'Betea' } })
+    // Someone else changed the robot meanwhile; the reload brings their name and the new version.
+    physicalRobots = [makePhysicalRobot({ displayName: 'AMR 01 sảnh', rowVersion: 'AAAAAAAAAAk=' })]
+    fireEvent.click(form.getByRole('button', { name: 'Lưu' }))
+
+    expect(await form.findByRole('alert')).toHaveTextContent('Robot vừa được người khác cập nhật. Tải lại rồi thử lại.')
+    fireEvent.click(form.getByRole('button', { name: 'Tải lại' }))
+    expect(await screen.findByRole('dialog', { name: 'AMR 01 sảnh' })).toBeInTheDocument()
+    expect(form.queryByRole('alert')).not.toBeInTheDocument()
+    expect(form.getByLabelText('Tên robot')).toHaveValue('Betea')
+    fireEvent.click(form.getByRole('button', { name: 'Lưu' }))
+    expect(await screen.findByRole('dialog', { name: 'Betea' })).toBeInTheDocument()
+    const puts = requests.filter(item => item.url.pathname.endsWith('/display-name') && item.init?.method === 'PUT')
+    expect(puts).toHaveLength(2)
+    expect(JSON.parse(String(puts[1].init?.body)).expectedRowVersion).toBe('AAAAAAAAAAk=')
+  })
+
+  it('cancels a rename without sending anything', async () => {
+    renderPage(<TechnicalRobotsPage />)
+    await openRobotDetail()
+    const setup = within(await screen.findByRole('dialog', { name: 'AMR 01' }))
+    fireEvent.click(setup.getByRole('button', { name: 'Đổi tên' }))
+    fireEvent.change(within(setup.getByRole('form', { name: 'Đổi tên robot' })).getByLabelText('Tên robot'), { target: { value: 'Betea' } })
+    fireEvent.click(setup.getByRole('button', { name: 'Hủy' }))
+    expect(setup.queryByRole('form', { name: 'Đổi tên robot' })).not.toBeInTheDocument()
+    expect(setup.getByRole('region', { name: 'Tên robot' })).toHaveTextContent('AMR 01')
+    expect(requests.some(item => item.url.pathname.endsWith('/display-name'))).toBe(false)
   })
 
   it('records a POI check against its submitted revision and row version', async () => {

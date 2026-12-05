@@ -150,8 +150,23 @@ export const staffReadinessText = {
   notReady: 'Chưa sẵn sàng · báo Kỹ thuật',
 }
 
-/** Under "Tên robot" when registering (1.8). The name cannot be changed yet; there is no rename. */
-export const robotNameHint = 'Đặt theo mã hoặc đặc điểm robot, không theo tầng hay bản đồ: robot có thể đổi bản đồ, còn tên chưa sửa được sau khi đăng ký.'
+/** Under "Tên robot" when registering (1.8). ADR-0083: the name can be changed later, the code cannot. */
+export const robotNameHint = 'Đặt theo đặc điểm dễ nhận ra của robot, không theo tầng hay bản đồ, vì robot có thể đổi bản đồ. Tên sửa được sau khi đăng ký.'
+
+/**
+ * ADR-0083: the server allocates the code, so the form never shows one in advance (it can change if someone else
+ * registers at the same time); the result screen shows the code that was saved.
+ */
+export const robotRegistrationText = {
+  codeNote: 'Mã robot (dạng amr_05) do hệ thống cấp sau khi đăng ký. Mã dùng để cài MiniPC và không đổi được.',
+  doneTitle: 'Đã đăng ký robot',
+  doneNext: 'Dán nhãn mã này lên robot. Bước tiếp theo: cấp khóa kết nối trong Thiết lập.',
+}
+
+/** A refused rename: a stale row version is said plainly, since reloading and saving again is the fix. */
+export function robotRenameErrorText(error: unknown): string {
+  return apiErrorCode(error) === 'ROBOT_CONCURRENCY_CONFLICT' ? 'Robot vừa được người khác cập nhật. Tải lại rồi thử lại.' : errorText(error)
+}
 
 export function errorText(error: unknown) {
   const detail = apiErrorDetail(error)

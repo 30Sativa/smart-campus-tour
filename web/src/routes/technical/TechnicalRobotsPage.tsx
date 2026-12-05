@@ -1,15 +1,15 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { ArrowLeft, Bot, ClipboardCheck, Copy, KeyRound, LoaderCircle, Map as MapIcon, Plus, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Bot, ClipboardCheck, Copy, KeyRound, LoaderCircle, Map as MapIcon, Pencil, Plus, ShieldCheck } from 'lucide-react'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import { FilterChips, PageHeader, PanelHead, panelClass, RefreshButton } from '../../components/ui/ConsolePrimitives'
 import { Modal } from '../../components/ui/Drawer'
 import { copyWithNotice } from '../../components/ui/clipboard'
 import { buttonClass, inputClass, labelClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
 import { SetupSteps, TechnicalPage, ToneBadge, type SetupStep } from '../../features/technical/TechnicalUi'
-import { useActivateRobot, useAllMapVersions, useAllPhysicalRobots, useAssignRobotMap, useClearRobotMap, useDeactivateRobot, useMapAreas, useMapShortLabel, useMapVersions, usePoiProposals, usePoiVerificationQueue, useRegisterPhysicalRobot, useReleaseRobotInspection, useRobotAffectedTours, useRobotCredential, useRouteTestQueue, useSetRobotDispatch, useSubmittedRoutes } from '../../features/technical/technical-hooks'
-import type { PhysicalRobotConnectionStatus, PhysicalRobotOption, RobotAffectedTour, RobotCredentialView, RobotReadinessNextStep } from '../../features/technical/api/technical'
-import { connectionStatusLabel, deploymentStepText, dispatchText, errorText, miniPcText, releaseInspectionError, returnStripText, robotNameHint, runningTourText, setupText, wrongMapText } from '../../features/technical/technical-format'
+import { useActivateRobot, useAllMapVersions, useAllPhysicalRobots, useAssignRobotMap, useClearRobotMap, useDeactivateRobot, useMapAreas, useMapShortLabel, useMapVersions, usePoiProposals, usePoiVerificationQueue, useRegisterPhysicalRobot, useReleaseRobotInspection, useRenamePhysicalRobot, useRobotAffectedTours, useRobotCredential, useRouteTestQueue, useSetRobotDispatch, useSubmittedRoutes } from '../../features/technical/technical-hooks'
+import type { PhysicalRobotConnectionStatus, PhysicalRobotOption, PhysicalRobotRegistration, RobotAffectedTour, RobotCredentialView, RobotReadinessNextStep } from '../../features/technical/api/technical'
+import { apiErrorCode, connectionStatusLabel, deploymentStepText, dispatchText, errorText, miniPcText, releaseInspectionError, returnStripText, robotNameHint, robotRegistrationText, robotRenameErrorText, runningTourText, setupText, wrongMapText } from '../../features/technical/technical-format'
 import { MapPackageDownloadButton } from '../../features/technical/MapPackageDownloadButton'
 import { returnTarget, technicalReturnPath } from '../../features/technical/technical-nav'
 import { formatDateTime } from '../../components/ui/date-time'
@@ -124,7 +124,8 @@ export default function TechnicalRobotsPage() {
           </table></div>
         )}
       </section>
-      <RegisterRobotModal open={registering} onClose={() => setRegistering(false)} />
+      <RegisterRobotModal open={registering} onClose={() => setRegistering(false)}
+        onOpenSetup={robotId => { setRegistering(false); setShowDeactivated(false); setDialog({ view: 'detail', robotId }) }} />
       {selected && dialog?.view === 'detail' && <RobotDetailModal robot={selected} strip={strip} refreshing={robots.isFetching} onRefresh={() => void robots.refetch()} onAssignMap={() => setDialog({ view: 'map', robotId: selected.id })} onManageKey={() => setDialog({ view: 'credential', robotId: selected.id })} onClose={closeDialog} />}
       {selected && dialog?.view === 'credential' && <RobotCredentialPanel robotCode={selected.robotCode} step={SETUP_STEP.key} runningTour={runsTour(selected) ? { name: selected.currentTourName } : null} onClose={showDetail} />}
       {selected && dialog?.view === 'map' && <RobotMapAssignmentModal robot={selected} strip={strip} otherRobots={robots.data ?? []} initialMapVersionId={dialog.mapVersionId} onClose={showDetail} />}
@@ -258,6 +259,7 @@ function RobotDetailModal({ robot, strip, refreshing, onRefresh, onAssignMap, on
       footer={<div className="flex justify-end"><button type="button" className={buttonClass('secondary')} onClick={onClose}>Đóng</button></div>}>
       {strip}
       <div className="space-y-4">
+        <RobotNameSection robot={robot} refreshing={refreshing} onRefresh={onRefresh} />
         {robot.deactivatedAt && <Notice role="none" tone="warn">Ngừng sử dụng từ {formatDateTime(robot.deactivatedAt)}. Lý do: {robot.deactivationReason}. Sau khi kích hoạt lại cần cấp khóa mới và gán lại bản đồ.</Notice>}
         {!robot.deactivatedAt && (robot.readiness || isHeld(robot)) && <section aria-label="Trạng thái sẵn sàng" className="space-y-1 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3.5">
           {robot.readiness && <div><ReadinessBadge readiness={robot.readiness} mapText={mapLabelOf(robot.readiness.mapVersionId)} />
@@ -275,6 +277,46 @@ function RobotDetailModal({ robot, strip, refreshing, onRefresh, onAssignMap, on
         <div className="border-t border-[#e2e8f0] pt-4"><RobotLifecycleSection robot={robot} /></div>
       </div>
     </Modal>
+  )
+}
+
+/**
+ * ADR-0083: the name is display only and changes in any state, out of use or in a Tour included; the code under the
+ * title never changes. The form stays inside the setup dialog, and a stale version keeps what was typed for the retry.
+ */
+function RobotNameSection({ robot, refreshing, onRefresh }: { robot: PhysicalRobotOption; refreshing: boolean; onRefresh: () => void }) {
+  const rename = useRenamePhysicalRobot()
+  const [draft, setDraft] = useState<string | null>(null)
+  const current = robot.displayName ?? ''
+  const stop = () => { setDraft(null); rename.reset() }
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const displayName = draft?.trim() ?? ''
+    if (!displayName || rename.isPending) return
+    rename.mutate({ id: robot.id, requestId: crypto.randomUUID(), expectedRowVersion: robot.rowVersion, displayName }, { onSuccess: () => setDraft(null) })
+  }
+  const stale = rename.isError && apiErrorCode(rename.error) === 'ROBOT_CONCURRENCY_CONFLICT'
+  if (draft === null) return (
+    <section aria-label="Tên robot" className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+      <p className="min-w-0 text-[#334155]"><span className="text-[#64748b]">Tên robot: </span><span className="font-semibold text-[#0f172a]">{current || '-'}</span></p>
+      <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setDraft(current)}><Pencil size={13} aria-hidden="true" />Đổi tên</button>
+    </section>
+  )
+  return (
+    <form aria-label="Đổi tên robot" className="space-y-2 rounded-lg border border-[#e2e8f0] p-3" onSubmit={submit}>
+      <label className={labelClass} htmlFor={`robot-rename-${robot.id}`}>Tên robot</label>
+      <input id={`robot-rename-${robot.id}`} className={inputClass} required maxLength={150} autoFocus disabled={rename.isPending} value={draft}
+        aria-describedby={`robot-rename-hint-${robot.id}`} onChange={event => { setDraft(event.target.value); if (!rename.isPending && !stale) rename.reset() }} />
+      <p id={`robot-rename-hint-${robot.id}`} className="text-xs text-[#64748b]">{robotNameHint}</p>
+      {rename.isError && <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">
+        <span>{robotRenameErrorText(rename.error)}</span>
+        {stale && <RefreshButton refreshing={refreshing} onClick={() => { rename.reset(); onRefresh() }} label="Tải lại" busyLabel="Đang tải…" />}
+      </div>}
+      <div className="flex justify-end gap-2">
+        <button type="button" className={buttonClass('secondary', 'sm')} disabled={rename.isPending} onClick={stop}>Hủy</button>
+        <button type="submit" className={buttonClass('primary', 'sm')} disabled={rename.isPending || !draft.trim() || draft.trim() === current.trim()}>{rename.isPending ? 'Đang lưu…' : 'Lưu'}</button>
+      </div>
+    </form>
   )
 }
 
@@ -592,32 +634,54 @@ function RobotMapAssignmentModal({ robot, strip, otherRobots, initialMapVersionI
   </>
 }
 
-function RegisterRobotModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+/**
+ * ADR-0083: Technical Staff give the name only; the server allocates the code. After saving, the dialog shows that code
+ * to copy and label on the robot, and opens the new robot's setup from there.
+ */
+function RegisterRobotModal({ open, onClose, onOpenSetup }: { open: boolean; onClose: () => void; onOpenSetup: (robotId: string) => void }) {
   const register = useRegisterPhysicalRobot()
-  const [robotCode, setRobotCode] = useState('')
   const [displayName, setDisplayName] = useState('')
+  const [registered, setRegistered] = useState<PhysicalRobotRegistration | null>(null)
+  const reset = () => {
+    register.reset()
+    setDisplayName('')
+    setRegistered(null)
+  }
   const close = () => {
     if (register.isPending) return
-    register.reset()
-    setRobotCode('')
-    setDisplayName('')
+    reset()
     onClose()
+  }
+  const openSetup = (robotId: string) => {
+    reset()
+    onOpenSetup(robotId)
   }
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (register.isPending) return
-    register.mutate({ robotCode: robotCode.trim(), displayName: displayName.trim() }, { onSuccess: () => {
-      setRobotCode('')
-      setDisplayName('')
-      onClose()
-    } })
+    register.mutate({ displayName: displayName.trim() }, { onSuccess: setRegistered })
+  }
+
+  if (registered) {
+    const copy = () => copyWithNotice(registered.robotCode, { title: 'Đã sao chép mã robot', detail: registered.robotCode })
+    return <Modal open={open} title={robotRegistrationText.doneTitle} description={registered.displayName ? `Robot ${registered.displayName}.` : undefined} onClose={close}
+      footer={<div className="flex justify-end gap-2"><button type="button" className={buttonClass('secondary')} onClick={close}>Đóng</button><button type="button" className={buttonClass('primary')} onClick={() => openSetup(registered.id)}>Mở thiết lập</button></div>}>
+      <div className="space-y-3">
+        <section aria-label="Mã robot" className="flex flex-col items-center gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4">
+          <p className="text-[12px] font-medium text-[#64748b]">Mã robot</p>
+          <p className="break-all font-mono text-[28px] font-semibold leading-tight text-[#0f172a]">{registered.robotCode}</p>
+          <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void copy()}><Copy size={13} aria-hidden="true" />Sao chép mã</button>
+        </section>
+        <p className="text-[13px] text-[#334155]">{robotRegistrationText.doneNext}</p>
+      </div>
+    </Modal>
   }
 
   return <Modal open={open} title="Đăng ký robot" description="Tạo danh tính robot vật lý trong hệ thống." onClose={close}
-    footer={<div className="flex justify-end gap-2"><button type="button" className={buttonClass('secondary')} onClick={close}>Quay lại</button><button type="submit" form="physical-robot-form" className={buttonClass('primary')} disabled={register.isPending || !robotCode.trim() || !displayName.trim()}>{register.isPending ? 'Đang đăng ký…' : 'Đăng ký robot'}</button></div>}>
+    footer={<div className="flex justify-end gap-2"><button type="button" className={buttonClass('secondary')} onClick={close}>Quay lại</button><button type="submit" form="physical-robot-form" className={buttonClass('primary')} disabled={register.isPending || !displayName.trim()}>{register.isPending ? 'Đang đăng ký…' : 'Đăng ký robot'}</button></div>}>
     <form id="physical-robot-form" className="space-y-3.5" onSubmit={submit}>
-      <div><label className={labelClass} htmlFor="physical-robot-code">Mã robot</label><input id="physical-robot-code" className={`${inputClass} mt-1`} required maxLength={100} pattern={'[A-Za-z0-9][A-Za-z0-9_.\\-]{0,99}'} disabled={register.isPending} value={robotCode} onBlur={() => setRobotCode(value => value.trim())} onChange={event => { setRobotCode(event.target.value); if (!register.isPending) register.reset() }} placeholder="amr-01" /><p className="mt-1 text-xs text-[#64748b]">Tối đa 100 ký tự; bắt đầu bằng chữ hoặc số, chỉ dùng chữ, số, dấu chấm, gạch dưới hoặc gạch nối.</p></div>
-      <div><label className={labelClass} htmlFor="physical-robot-name">Tên robot</label><input id="physical-robot-name" className={`${inputClass} mt-1`} required maxLength={150} disabled={register.isPending} value={displayName} onChange={event => { setDisplayName(event.target.value); if (!register.isPending) register.reset() }} placeholder="AMR 01" aria-describedby="physical-robot-name-hint" /><p id="physical-robot-name-hint" className="mt-1 text-xs text-[#64748b]">{robotNameHint}</p></div>
+      <p className="text-[13px] text-[#334155]">{robotRegistrationText.codeNote}</p>
+      <div><label className={labelClass} htmlFor="physical-robot-name">Tên robot</label><input id="physical-robot-name" className={`${inputClass} mt-1`} required maxLength={150} disabled={register.isPending} value={displayName} onChange={event => { setDisplayName(event.target.value); if (!register.isPending) register.reset() }} placeholder="Robot vỏ xanh" aria-describedby="physical-robot-name-hint" /><p id="physical-robot-name-hint" className="mt-1 text-xs text-[#64748b]">{robotNameHint}</p></div>
       {register.error && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(register.error)}</p>}
       <p className="text-[12.5px] leading-5 text-[#64748b]">Đăng ký tạo danh tính robot trong hệ thống. Thiết lập kết nối ROS 2 được thực hiện riêng trên robot.</p>
     </form>
