@@ -3138,7 +3138,8 @@ Each view carries `isActive` and an opaque `rowVersion` (ADR-0037). Tour create 
 slots refuse an inactive route with 409 `ROUTE_UNAVAILABLE`. A revision also carries
 `scheduleFit` (`UNKNOWN`, `FITS`, `OVER_RECOMMENDED`, `TOO_LONG_FOR_SHIFT`) and
 `expectedDurationSeconds`. Saving a revision returns 409 `ROUTE_STOP_TOO_CLOSE`,
-`ROUTE_TOO_LONG_FOR_SHIFT` (`docs/lich-tour-theo-ca.md`) or, for a new request identical to the
+`DWELL_SHORTER_THAN_NARRATION` (a stop's dwell under its approved narration's estimated length, ADR-0076 addendum
+2026-12-05), `ROUTE_TOO_LONG_FOR_SHIFT` (`docs/lich-tour-theo-ca.md`) or, for a new request identical to the
 newest revision (`backend/docs/route-revisions.md`), `ROUTE_REVISION_UNCHANGED`.
 Submission receipts are separate from draft creation. Technical Staff appends
 manual whole-route test runs with an explicit distinct active Staff participant

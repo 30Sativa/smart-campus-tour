@@ -7,6 +7,7 @@ import StaffManagePoisPage from '../../../routes/staff/manage/StaffManagePoisPag
 import { useAuthStore } from '../../../stores/auth-store'
 import { useToastStore } from '../../../components/ui/toast-store'
 import { installSvgLayout, pointerAt } from './map/picker-test-support'
+import { parseVersionedMapPackage } from './map/versioned-package'
 
 const rasterPngBlob = vi.hoisted(() => vi.fn(async () => new Blob(['preview'], { type: 'image/png' })))
 vi.mock('./map/versioned-package', () => ({
@@ -248,7 +249,7 @@ describe('Staff versioned POI workflow', () => {
     expect(requests.some(r => r.init?.method === 'POST')).toBe(false)
   })
 
-  it('shows the clearance message before submit and sends nothing for a pose too close to the map edge', async () => {
+  it('shows the clearance message and keeps every save off for a new pose too close to the map edge', async () => {
     mapItem = { ...eligibleMap, poiClearanceMeters: 0.3 }
     renderAt('/staff/manage/pois/new')
     fireEvent.change(await screen.findByLabelText('Bản đồ'), { target: { value: 'map-v1' } })
@@ -259,10 +260,32 @@ describe('Staff versioned POI workflow', () => {
     fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: 'Library entry' } })
     fireEvent.change(screen.getByLabelText('Mục đích'), { target: { value: 'Entrance' } })
     writeNarration()
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu và gửi kiểm chứng' }))
 
-    expect(await screen.findByText('Điểm quá sát vật cản (cần trống bán kính 0,30 m).', { selector: '[role="alert"]' })).toBeInTheDocument()
+    // The server refuses this pose, so the warning is a block: both saves stay off and point at it.
+    expect(await screen.findByText(/^Điểm quá sát vật cản \(cần trống bán kính 0,30 m\)\. Chưa lưu được/, { selector: '#poi-too-close span' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Lưu và gửi kiểm chứng' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Lưu nháp' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Lưu và gửi kiểm chứng' })).toHaveAttribute('aria-describedby', 'poi-too-close')
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu và gửi kiểm chứng' }))
     expect(requests.some(r => r.url.pathname === '/api/staff/poi-proposals' && r.init?.method === 'POST')).toBe(false)
+  })
+
+  it('keeps every save off while the pose sits on an occupied cell', async () => {
+    // Every cell opaque black: occupied, which the server refuses for any POI position.
+    vi.mocked(parseVersionedMapPackage).mockResolvedValueOnce({ width: 2, height: 2, resolution: 0.5, origin: [10, 20, 0], frameId: 'map',
+      imageSha256: 'b'.repeat(64), sourceYaml: 'image: map.pgm', pixels: new Uint8ClampedArray([0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255]) } as never)
+    renderAt('/staff/manage/pois/new')
+    fireEvent.change(await screen.findByLabelText('Bản đồ'), { target: { value: 'map-v1' } })
+    const svg = await screen.findByRole('group', { name: 'Bản đồ occupancy ROS' }) as unknown as SVGSVGElement
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn vị trí' }))
+    fireEvent.pointerDown(svg, pointerAt(svg, 0.5, 0.5))
+    fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: 'Library entry' } })
+    fireEvent.change(screen.getByLabelText('Mục đích'), { target: { value: 'Entrance' } })
+    writeNarration()
+
+    expect(await screen.findByText(/^Điểm nằm trên ô có vật cản\. Chưa lưu được/, { selector: '#poi-too-close span' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Lưu nháp' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Lưu và gửi kiểm chứng' })).toBeDisabled()
   })
 
   it('lets a content edit through when the pose is kept from the current revision', async () => {
