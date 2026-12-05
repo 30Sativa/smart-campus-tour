@@ -13,6 +13,7 @@ import { TechnicalBell } from './TechnicalBell'
 import { technicalApi } from './api/technical'
 import { connectionStatusLabel, credentialText, dispatchText, mapText, miniPcText, robotNameHint, scriptText, setupText } from './technical-format'
 import { RobotCredentialPanel } from '../../routes/technical/RobotCredentialPanel'
+import { buttonClass } from '../../components/ui/ui-classes'
 
 // Round 7 (27/11): a freshly registered robot walked through the setup by someone new to the Technical area.
 const betea = {
@@ -356,6 +357,48 @@ describe('round 7: the Technical area for someone new', () => {
       expect(screen.getByRole('dialog', { name: 'Robot mới' })).toBeInTheDocument()
       fireEvent.click(within(screen.getByRole('dialog', { name: credentialText.leaveTitle })).getByRole('button', { name: credentialText.leaveConfirm }))
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Robot mới' })).not.toBeInTheDocument())
+    })
+
+    // The web knows a key was issued, not that it reached the MiniPC; a robot that never connected may still need it.
+    it('offers a new key and the install for a robot with a key that never connected', async () => {
+      key = 'ACTIVE'
+      robots = [noKeyYet()]
+      renderAt('/technical/robots?robot=robot-1')
+      const current = within(await (await setupDialog()).findByRole('listitem', { current: 'step' }))
+      const step = within(current.getByRole('region', { name: 'Cài MiniPC và kết nối' }))
+      expect(step.getByText(setupText.connectHint)).toBeInTheDocument()
+      expect(setupText.connectHint).toMatch(/^Robot đã được cấp khóa\./)
+      const notice = step.getByText(setupText.neverConnected)
+      // Above the Trên MiniPC block.
+      expect(notice.compareDocumentPosition(step.getByRole('region', { name: miniPcText.title })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      const rotate = step.getByRole('button', { name: setupText.rotateKey })
+      expect(rotate).toHaveClass(...buttonClass('secondary', 'sm').split(' '))
+
+      fireEvent.click(rotate)
+      const confirm = within(await screen.findByRole('dialog', { name: 'Cấp lại khóa của amr_09?' }))
+      expect(requested).not.toContain('POST /api/technical/robots/amr_09/credential/rotate')
+      expect(screen.getByRole('dialog', { name: 'Cấp lại khóa của amr_09?' })).toHaveTextContent(credentialText.rotateWarning)
+      fireEvent.click(confirm.getByRole('button', { name: 'Cấp lại khóa' }))
+
+      // The install opens in step 3 itself, as for a first key, not in a dialog on top.
+      const install = within(await within(screen.getByRole('region', { name: 'Cài MiniPC và kết nối' })).findByRole('region', { name: scriptText.title }))
+      expect(await install.findByText('rotated-key-once')).toBeInTheDocument()
+      expect(requested).toContain('POST /api/technical/robots/amr_09/credential/rotate')
+      expect(screen.getAllByRole('dialog')).toHaveLength(1)
+      expect(screen.queryByText(setupText.neverConnected)).not.toBeInTheDocument()
+      fireEvent.click(install.getByRole('button', { name: scriptText.done }))
+      expect(screen.queryByText('rotated-key-once')).not.toBeInTheDocument()
+    })
+
+    it('keeps the MiniPC step as it was for a robot that has connected before', async () => {
+      key = 'ACTIVE'
+      robots = [{ ...assigned, connectionStatus: 'DISCONNECTED', readiness: { ...assigned.readiness, state: 'NOT_READY', nextStep: 'CONFIGURE_MINIPC', reportingOnAssignedMap: false } }]
+      renderAt('/technical/robots?robot=robot-1')
+      const step = await setupStep('Cài MiniPC và kết nối')
+      expect(step.getByRole('region', { name: miniPcText.title })).toBeInTheDocument()
+      expect(step.queryByText(setupText.neverConnected)).not.toBeInTheDocument()
+      expect(step.queryByRole('button', { name: setupText.rotateKey })).not.toBeInTheDocument()
+      expect(step.getByRole('button', { name: setupText.lostKey })).toBeInTheDocument()
     })
 
     it('after a map change shows the sed command with the new MapKey and FrameId, not the install script', async () => {

@@ -9,7 +9,7 @@ import { buttonClass, inputClass, labelClass, rowClass, tdClass, thClass } from 
 import { SetupSteps, TechnicalPage, ToneBadge, type SetupStep } from '../../features/technical/TechnicalUi'
 import { useActivateRobot, useAllMapVersions, useAllPhysicalRobots, useAssignRobotMap, useClearRobotMap, useDeactivateRobot, useMapAreas, useMapShortLabel, useMapVersions, usePoiProposals, usePoiVerificationQueue, useRegisterPhysicalRobot, useReleaseRobotInspection, useRenamePhysicalRobot, useRobotAffectedTours, useRobotCredential, useRobotCredentialChange, useRouteTestQueue, useSetRobotDispatch, useSubmittedRoutes } from '../../features/technical/technical-hooks'
 import type { MapVersionItem, PhysicalRobotConnectionStatus, PhysicalRobotOption, PhysicalRobotRegistration, RobotAffectedTour, RobotCredentialSecret, RobotCredentialView, RobotReadinessNextStep } from '../../features/technical/api/technical'
-import { apiErrorCode, connectionStatusLabel, credentialStatusLine, deploymentStepText, dispatchText, errorText, miniPcText, releaseInspectionError, returnStripText, robotNameHint, robotRegistrationText, robotRenameErrorText, runningTourText, setupText, wrongMapText } from '../../features/technical/technical-format'
+import { apiErrorCode, connectionStatusLabel, credentialStatusLine, credentialText, deploymentStepText, dispatchText, errorText, miniPcText, releaseInspectionError, returnStripText, robotNameHint, robotRegistrationText, robotRenameErrorText, runningTourText, setupText, wrongMapText } from '../../features/technical/technical-format'
 import { MapPackageDownloadButton } from '../../features/technical/MapPackageDownloadButton'
 import { returnTarget, technicalReturnPath } from '../../features/technical/technical-nav'
 import { formatDateTime } from '../../components/ui/date-time'
@@ -289,7 +289,8 @@ function RobotDetailModal({ robot, strip, refreshing, onRefresh, onAssignMap, on
         {!robot.deactivatedAt && <RobotSetupSteps robot={robot} keyStatus={key} credential={credential.data} next={next} titled={Boolean(mainLine)} refreshing={refreshing} onRefresh={onRefresh}
           onAssignMap={() => guard(onAssignMap)} onManageKey={() => guard(onManageKey)}
           keyChange={{ secret: keyChange.secret, pending: keyChange.pending, error: keyChange.error,
-            issue: () => { if (credential.data) void keyChange.change('issue', credential.data) }, clear: keyChange.clear }} />}
+            issue: () => { if (credential.data) void keyChange.change('issue', credential.data) },
+            rotate: () => { if (credential.data) void keyChange.change('rotate', credential.data) }, clear: keyChange.clear }} />}
         {(isHeld(robot) || !robot.deactivatedAt) && <DetailGroup title="Vận hành">
           {isHeld(robot) && <RobotInspectionSection robot={robot} isNext={next === 'release' && !keyChange.secret} confirming={releasing} onConfirming={setReleasing} />}
           {!robot.deactivatedAt && <RobotDispatchSection robot={robot} isNext={dispatchIsNext} />}
@@ -350,7 +351,7 @@ const connectSteps: ReadonlyArray<RobotReadinessNextStep> = ['ASSIGN_MAP', 'CONF
 const MINIPC_STEP = 2
 
 /** The one-time key the setup dialog owns while it is on screen, and issuing it. */
-type KeyChange = { secret: RobotCredentialSecret | null; pending: boolean; error: string | null; issue: () => void; clear: () => void }
+type KeyChange = { secret: RobotCredentialSecret | null; pending: boolean; error: string | null; issue: () => void; rotate: () => void; clear: () => void }
 
 /**
  * The setup as one list, each job in one step with its own content and button: the map, the MiniPC (its key issued
@@ -367,6 +368,7 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
   const maps = useAllMapVersions()
   const mapLabelOf = useMapShortLabel()
   const [checking, setChecking] = useState(false)
+  const [confirmRotate, setConfirmRotate] = useState(false)
   const secret = keyChange.secret
   const current = secret ? MINIPC_STEP : next ? stepIndex[next] ?? null : null
   const assigned = Boolean(robot.assignedMapVersionId)
@@ -403,7 +405,7 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
       summary: miniPc === 'installed' ? reportText : undefined,
       content: setup && <>
         {miniPc === 'install' && secret && <MiniPcSetupScript robotCode={robot.robotCode} setup={setup} secret={secret.secret} onDone={keyChange.clear} />}
-        {miniPc === 'issue' && keyChange.error && <p role="alert" className="text-[13px] text-[#b23e31]">{keyChange.error}</p>}
+        {(miniPc === 'issue' || miniPc === 'installed') && keyChange.error && <p role="alert" className="text-[13px] text-[#b23e31]">{keyChange.error}</p>}
         {miniPc === 'installed' && <>
           <p className="text-[13px] text-[#334155]">{credential?.status === 'ACTIVE' ? credentialStatusLine(credential) : setupText.keyUnknown}</p>
           <Facts items={[
@@ -411,6 +413,11 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
             ['FrameId', <CopyValue key="frame" label="FrameId" value={setup.frameId} />],
           ]} />
           <p role="status" className={`text-[13px] ${reporting ? 'text-[#166534]' : 'text-amber-800'}`}>{reportText}</p>
+          {/* A key that never connected may never have been typed in; the key is shown only once, so offer a new one. */}
+          {!robot.firstAcceptedSyncAt && <Notice role="none" tone="warn"
+            action={<button type="button" className={buttonClass('secondary', 'sm')} disabled={keyChange.pending || Boolean(runningLine)} onClick={() => setConfirmRotate(true)}><KeyRound size={13} aria-hidden="true" />{setupText.rotateKey}</button>}>
+            {setupText.neverConnected}
+          </Notice>}
           <MiniPcInstructions robotCode={robot.robotCode} setup={setup} changeMap={next === 'minipc'} />
           <ConnectionDetails robot={robot} />
           <button type="button" className="text-xs font-semibold text-[#285c7d] underline-offset-2 hover:underline" onClick={onManageKey}>{setupText.lostKey}</button>
@@ -442,7 +449,11 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
       </>,
       action: assigned && !checking && <button type="button" className={kind(3)} onClick={() => setChecking(true)}><ClipboardCheck size={13} aria-hidden="true" />{previous ? 'Kiểm tra lại' : 'Kiểm tra triển khai'}</button> },
   ]
-  return <SetupSteps title="Thiết lập robot" steps={steps} current={current} currentTitled={titled} />
+  return <>
+    <SetupSteps title="Thiết lập robot" steps={steps} current={current} currentTitled={titled} />
+    {confirmRotate && <ConfirmationDialog open tone="danger" withReason={false} title={`Cấp lại khóa của ${robot.robotCode}?`} description={credentialText.rotateWarning}
+      confirmLabel="Cấp lại khóa" onConfirm={() => { setConfirmRotate(false); keyChange.rotate() }} onCancel={() => setConfirmRotate(false)} />}
+  </>
 }
 
 /** The robot's connection as the server last saw it, folded inside the MiniPC step: it explains a refusal, it is not a step. */

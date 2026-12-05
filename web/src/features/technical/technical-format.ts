@@ -99,9 +99,13 @@ export const setupText = {
   issuingKey: 'Đang cấp khóa…',
   /** The way to the key dialog, small, under the MiniPC step once a key is in use. */
   lostKey: 'Mất khóa hoặc thay MiniPC?',
+  /** A key but no connection yet: the key may never have reached the MiniPC, and it is shown only once. */
+  neverConnected: 'Robot chưa kết nối lần nào. Nếu MiniPC chưa được nhập khóa, hoặc bạn không còn giữ khóa, hãy cấp lại khóa để lấy lệnh cài.',
+  rotateKey: 'Cấp lại khóa và hiện lệnh cài',
   keyUnknown: 'Không tải được trạng thái khóa.',
   mapHint: 'Chọn khu vực và phiên bản bản đồ robot sẽ dùng.',
-  connectHint: 'MiniPC đã có khóa. Làm theo các bước Trên MiniPC bên dưới, bật fleet_bridge rồi bấm Cập nhật trạng thái.',
+  // The web cannot know whether the key reached the MiniPC, only that one was issued.
+  connectHint: 'Robot đã được cấp khóa. Làm theo các bước Trên MiniPC bên dưới, bật fleet_bridge rồi bấm Cập nhật trạng thái.',
   /** CONFIGURE_MINIPC: the robot has connected before, but not on the map assigned since. */
   configureHint: 'Robot đã từng kết nối nhưng chưa báo về theo bản đồ này. Chạy lệnh đổi MapKey và FrameId bên dưới trên MiniPC rồi bấm Cập nhật trạng thái.',
   deployHint: 'Nạp đúng tệp bản đồ lên robot, kiểm tra định vị và hiển thị, rồi bấm Kiểm tra triển khai để ghi kết quả.',
