@@ -70,6 +70,9 @@ export const toursApi = {
     apiClient<Mutation>(`/api/staff/manage/tours/${id}/end-early`, { method: 'POST', json: body }).then(() => id),
   retryLeg: (id: string, body: { requestId: string; expectedRowVersion: string }) =>
     apiClient<Mutation>(`/api/staff/manage/tours/${id}/retry-leg`, { method: 'POST', json: body }).then(() => id),
+  /** ADR-0087: after a backend restart, takes the Tour back from the robot's stored result; sends no command. */
+  continueAfterRestart: (id: string, body: { requestId: string; expectedRowVersion: string }) =>
+    apiClient<Mutation>(`/api/staff/manage/tours/${id}/continue-after-restart`, { method: 'POST', json: body }).then(() => id),
   /** ADR-0065: the Tour's Operator locks or unlocks a POI not yet visited, always with a reason every Viewer sees. */
   lockStop: (id: string, stopId: string, reason: string) =>
     apiClient<Mutation>(`/api/staff/manage/tours/${id}/stops/${stopId}/lock`, { method: 'POST', json: { reason } }).then(() => id),

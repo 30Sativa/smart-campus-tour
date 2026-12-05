@@ -187,6 +187,15 @@ export function useRetryLeg() {
   })
 }
 
+/** ADR-0087: after a backend restart, take the Tour back from where the robot reported it stands. */
+export function useContinueAfterRestart() {
+  const onSettled = useRefreshTours()
+  return useMutation({
+    mutationFn: ({ id, requestId, rowVersion }: TourWrite) => toursApi.continueAfterRestart(id, { requestId, expectedRowVersion: rowVersion }),
+    onSettled,
+  })
+}
+
 export function useEndTourEarly() {
   const onSettled = useRefreshTours()
   return useMutation({

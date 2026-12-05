@@ -5,7 +5,7 @@ import { notify } from '../../../components/ui/toast-store'
 import { buttonClass } from '../../../components/ui/ui-classes'
 import type { StartConfirmation, TourActionAvailability, TourDetails } from '../../administration/tours/types'
 import { formatMark } from '../../administration/tours/fallback-video-marks'
-import { useEndTourEarly, useIntentRequestIds, useNextStop, usePauseLeg, useReconcileCommand, useRetryLeg, useSelectFallbackVideoPoi, useSetAutoAdvance, useSetVideoMode, useSkipStop } from './hooks'
+import { useContinueAfterRestart, useEndTourEarly, useIntentRequestIds, useNextStop, usePauseLeg, useReconcileCommand, useRetryLeg, useSelectFallbackVideoPoi, useSetAutoAdvance, useSetVideoMode, useSkipStop } from './hooks'
 import { checkInfo } from './operation-labels'
 import { ALL_REMAINING_LOCKED_TEXT, operationRefusal } from './operation-errors'
 import { CONFIRMATIONS, NO_CONFIRMATION, isConfirmed } from './onsite-confirmations'
@@ -85,6 +85,7 @@ export function ConsoleActionButton({ action, detail, frozen, lead = true }: { a
   const pause = usePauseLeg()
   const skip = useSkipStop()
   const reconcile = useReconcileCommand()
+  const resume = useContinueAfterRestart()
   const gate = actionGate(detail, action)
   const targets = tourTargets(detail)
   const paused = detail.execution?.operationalStatus === 'PAUSED'
@@ -146,6 +147,21 @@ export function ConsoleActionButton({ action, detail, frozen, lead = true }: { a
       mutation={retry}
       submit={() => retry.mutateAsync({ id: tour.id, requestId: requestId(`retry:${tour.id}:${tour.rowVersion}`), rowVersion: tour.rowVersion })
         .then(() => notify({ title: paused ? 'Đã cho robot tiếp tục' : 'Đã cho robot đi lại', detail: 'Theo dõi robot trên camera và bản đồ.' }))} />
+  }
+
+  if (action === 'continueAfterRestart') {
+    // ADR-0087: no command and no movement; what the robot does next is a separate press (Next, Retry, Skip, departure).
+    const step = detail.execution?.currentStep
+    const completes = detail.execution?.currentLegKind === 'TO_END' && step === 'RETURNING_TO_END'
+    return <GatedAction id="continue-after-restart" label="Tiếp tục từ trạng thái robot" icon={<Play size={18} aria-hidden="true" />} gate={gate} frozen={frozen} variant={forward}
+      hint={completes ? 'Tour hoàn thành và robot được trả; robot không di chuyển.' : 'Máy chủ không gửi lệnh nào; robot đứng yên cho tới khi bạn bấm bước tiếp theo.'}
+      dialog={{ title: 'Tiếp tục Tour từ trạng thái robot?', confirmLabel: 'Tiếp tục', busyLabel: 'Đang gửi…',
+        description: step === 'INITIALIZING' ? 'Tour quay lại bước chuẩn bị khởi hành. Khởi hành vẫn cần 4 xác nhận tại chỗ.'
+          : completes ? 'Robot đã báo tới điểm kết thúc. Xác nhận tại chỗ robot đang đứng ở đó; Tour hoàn thành và robot được trả.'
+          : `Robot đã báo tới ${targets.current ?? 'đích của chặng'}. Xác nhận tại chỗ robot đang đứng ở đó; điểm tham quan được mở và robot chờ bạn bấm Đi tiếp.` }}
+      mutation={resume}
+      submit={() => resume.mutateAsync({ id: tour.id, requestId: requestId(`continue:${tour.id}:${tour.rowVersion}`), rowVersion: tour.rowVersion })
+        .then(() => notify({ title: completes ? 'Tour đã hoàn thành' : 'Đã tiếp tục Tour', detail: 'Robot không di chuyển cho tới bước tiếp theo.' }))} />
   }
 
   const command = detail.execution?.command
