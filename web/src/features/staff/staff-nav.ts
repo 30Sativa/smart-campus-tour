@@ -28,6 +28,8 @@ export const STAFF_NAV_SECTIONS: NavSection[] = [
       // The physical robots in 3D; the labelled simulation is its own tab there.
       { label: 'Digital Twin', path: '/staff/digital-twin', icon: Box },
       { label: 'Robot & thiết bị', path: '/staff/robot', icon: Bot },
+      // ADR-0071: how viewers took part, per POI and per Tour, to improve routes.
+      { label: 'Phân tích tương tác', path: '/staff/engagement', icon: ChartColumn },
     ],
   },
   {
@@ -52,8 +54,6 @@ export const STAFF_NAV_SECTIONS: NavSection[] = [
     label: 'Lịch sử',
     items: [
       { label: 'Lịch sử Tour', path: '/staff/history', icon: History },
-      // ADR-0071: how viewers took part, per POI and per Tour, to improve routes.
-      { label: 'Phân tích tương tác', path: '/staff/engagement', icon: ChartColumn },
     ],
   },
 ]

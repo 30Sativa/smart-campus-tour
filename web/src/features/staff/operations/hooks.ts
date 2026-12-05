@@ -155,7 +155,7 @@ export function useSetAutoAdvance() {
 export function useSetVideoMode() {
   const onSettled = useRefreshTours()
   return useMutation({
-    mutationFn: ({ id, mode, reason }: { id: string; mode: 'LIVE' | 'FALLBACK'; reason: string }) => toursApi.setVideoMode(id, mode, reason),
+    mutationFn: ({ id, mode, reason, revisionStopId }: { id: string; mode: 'LIVE' | 'FALLBACK'; reason: string; revisionStopId?: string }) => toursApi.setVideoMode(id, mode, reason, revisionStopId),
     onSettled,
   })
 }

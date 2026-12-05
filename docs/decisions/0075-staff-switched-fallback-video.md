@@ -130,3 +130,16 @@ must not vote for the next POI (ADR-0065) while the Tour is in `FALLBACK`.
   (SQL) and `StudentBallotBox.test.tsx` (web).
 
 Status unchanged: Proposed, needs the repository owner's acceptance.
+
+## Update 2026-12-03: Operator selects the current POI
+
+Owner-requested correction: when switching to FALLBACK, the Operator must explicitly select
+`revisionStopId`, a stop of this Tour's route revision with a mark in its current fallback video.
+Missing/empty selection is a validation error; a stop without a current-video mark is 409
+`VIDEO_MODE_INVALID`. Existing Operator, RUNNING, video and reason checks still apply.
+The switch event stores the selected stop, video URL and start second in DataJson; no schema change.
+The relay uses the switch event id formatted as 32 lowercase hexadecimal digits as its segment and the saved second as its initial seek.
+Robot arrivals no longer change that segment, so the recording continues without automatic POI jumps.
+Switching back to LIVE is unchanged. Legacy switch events without selection retain their old
+robot-derived position until the next Operator switch. The console blocks FALLBACK if no route
+stops have video marks. Real relay playback and transition latency still require a host test.

@@ -29,12 +29,12 @@ public sealed class StaffEngagementController(ISender sender) : ControllerBase
     /// <summary>Ended Tours that started in [<paramref name="from"/>, <paramref name="to"/>); both are required.</summary>
     [HttpGet("api/staff/engagement")]
     public async Task<ActionResult<BaseResponse<EngagementOverviewView>>> GetOverview([FromQuery] DateTimeOffset from,
-        [FromQuery] DateTimeOffset to, CancellationToken ct)
+        [FromQuery] DateTimeOffset to, [FromQuery] Guid? routeId, [FromQuery] string? outcome, CancellationToken ct)
     {
         Response.Headers.CacheControl = "no-store";
         return Ok(new BaseResponse<EngagementOverviewView>
         {
-            Success = true, Message = "OK", Data = await sender.Send(new GetEngagementOverviewQuery(from, to), ct)
+            Success = true, Message = "OK", Data = await sender.Send(new GetEngagementOverviewQuery(from, to, routeId, outcome), ct)
         });
     }
 }

@@ -91,9 +91,12 @@ describe('live Tour map', () => {
     const cases: [Partial<FleetRobot>, string][] = [
       [{ ...fresh, legId: leg.toUpperCase() }, 'Chặng đang tới theo đường robot tự tính.'],
       [{ plannedPath, plannedPathAgeSeconds: 9, plannedPathFresh: false, legId: leg }, 'Đường robot tính đã cũ, vẽ mờ đến khi robot báo đường mới.'],
-      [{ legId: leg }, 'Robot chưa báo đường đi cho chặng này, chặng đang tới vẽ thẳng.'],
+      [{ legId: leg }, 'Robot chưa gửi đường Nav2, chặng đang tới vẽ thẳng.'],
       // Right after a leg changes, the report can still carry the previous goal's plan.
-      [{ ...fresh, legId: '00000000-0000-0000-0000-000000000001' }, 'Robot chưa báo đường đi cho chặng này, chặng đang tới vẽ thẳng.'],
+      [{ ...fresh, legId: '00000000-0000-0000-0000-000000000001' }, 'Đường robot gửi là của chặng khác, chặng đang tới vẽ thẳng.'],
+      // Without the fleet command path the robot reports no leg: a path to this leg's stop is still its plan.
+      [{ ...fresh, legId: null }, 'Chặng đang tới theo đường robot tự tính.'],
+      [{ ...fresh, legId: null, plannedPath: { ...plannedPath, points: [{ x: 1, y: 1 }, { x: 5, y: 5 }] } }, 'Đường Nav2 robot gửi kết thúc cách điểm dừng này 5.7 m, chặng đang tới vẽ thẳng.'],
     ]
     const tour = detail('tang-6-v1')
     tour.execution = { ...tour.execution!, currentLegId: leg }

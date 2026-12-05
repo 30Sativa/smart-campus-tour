@@ -178,6 +178,7 @@ static long run_until_idle(long max_ticks)
 	for (long i = 0; i < max_ticks; i++)
 	{
 		tick();
+		if (((i + 1) % (HEAD_TICK_HZ / 1000)) == 0) { g_ms++; HeadCore_Service(g_ms); }   /* main loop 1 kHz */
 		HeadCore_GetStatus(&st);
 		if (st.state != HEAD_STATE_MOVING) return i + 1;
 	}
@@ -287,10 +288,16 @@ static void test_limits_rejected(void)
 {
 	printf("test_limits_rejected\n");
 	reset(); (void)HeadCore_Zero();
-	CHECK(HeadCore_Command(HEAD_PAN_LIMIT_CDEG + 1, 0) == HEAD_ERR_LIMIT, "pan beyond limit rejected");
-	CHECK(HeadCore_Command(0, -(HEAD_TILT_LIMIT_CDEG + 1)) == HEAD_ERR_LIMIT, "tilt beyond limit rejected");
+	CHECK(HeadCore_Command(HEAD_ANGLE_MAX_CDEG + 1, 0) == HEAD_ERR_LIMIT, "pan beyond +/-180 deg rejected");
+	CHECK(HeadCore_Command(0, -(HEAD_ANGLE_MAX_CDEG + 1)) == HEAD_ERR_LIMIT, "tilt beyond +/-180 deg rejected");
 	CHECK(HeadCore_GetTargetSteps(HEAD_AXIS_PAN) == 0 && HeadCore_GetTargetSteps(HEAD_AXIS_TILT) == 0, "rejected command leaves targets unchanged");
 	CHECK(HeadCore_Command(-HEAD_PAN_LIMIT_CDEG, HEAD_TILT_LIMIT_CDEG) == HEAD_OK, "exact limits accepted");
+	/* 03/12/2026: vuot gioi han mem thi kep ve gioi han, dau van quay toi do. */
+	CHECK(HeadCore_Command(17000, -(HEAD_TILT_LIMIT_CDEG + 500)) == HEAD_OK, "170 deg PAN (beyond the limit) accepted");
+	CHECK(HeadCore_GetTargetSteps(HEAD_AXIS_PAN) == cdeg_steps(0, HEAD_PAN_LIMIT_CDEG), "... and clamped to the PAN limit");
+	CHECK(HeadCore_GetTargetSteps(HEAD_AXIS_TILT) == -cdeg_steps(1, HEAD_TILT_LIMIT_CDEG), "... TILT clamped to its limit too");
+	CHECK(HEAD_PAN_LIMIT_CDEG == 16000 && HEAD_PAN_HOME_OFFSET_CDEG - HEAD_PAN_LIMIT_CDEG >= 1000,
+	      "PAN limit 160 deg, at least 10 deg from the stop");
 }
 
 static void test_reverse_mid_move(void)
@@ -360,10 +367,13 @@ static void test_both_axes_together(void)
 	long t = run_until_idle(20L * HEAD_TICK_HZ);
 	int32_t pt = (int32_t)lroundf(-4500.0f * HeadCore_StepsPerCdeg(HEAD_AXIS_PAN));
 	int32_t tt = (int32_t)lroundf(-1500.0f * HeadCore_StepsPerCdeg(HEAD_AXIS_TILT));
+	int32_t ap = cdeg_steps(HEAD_AXIS_TILT, HEAD_TILT_APPROACH_CDEG);
 	CHECK(t > 0, "both axes finish");
 	CHECK(HeadCore_GetPositionSteps(HEAD_AXIS_PAN) == pt && HeadCore_GetPositionSteps(HEAD_AXIS_TILT) == tt, "both at their own targets (negative direction)");
-	CHECK(g_log[0].steps_fwd == 0 && g_log[1].steps_fwd == 0, "all edges in the negative direction");
-	CHECK(g_level[0][SIG_DIR] == 0 && g_level[1][SIG_DIR] == 0, "DIR low for negative direction (no invert)");
+	CHECK(g_log[0].steps_fwd == 0, "PAN: all edges in the negative direction");
+	CHECK(g_log[1].steps_fwd == ap && g_log[1].steps_rev == -tt + ap, "TILT down: goes on past the target by the approach, then up to it");
+	CHECK(g_level[0][SIG_DIR] == 0, "DIR low for negative direction (no invert)");
+	CHECK(ap == 0 || g_level[1][SIG_DIR] == 1, "TILT finishes going up (DIR high)");
 	CHECK(g_log[0].bad_pulse == 0 && g_log[1].bad_pulse == 0, "pulse timing holds on both axes");
 	HeadStatus st; HeadCore_GetStatus(&st);
 	float half_step_cdeg = 0.5f / HeadCore_StepsPerCdeg(HEAD_AXIS_TILT);
@@ -573,6 +583,58 @@ static void test_homing_abort(void)
 	CHECK(HeadCore_Home() == HEAD_OK, "HOME again accepted");
 }
 
+/* TILT luon ket thuc bang doan di len (HEAD_TILT_APPROACH_CDEG, 03/12/2026). */
+static void test_tilt_ends_going_up(void)
+{
+	printf("test_tilt_ends_going_up\n");
+	const int32_t ap = cdeg_steps(1, HEAD_TILT_APPROACH_CDEG);
+	reset(); (void)HeadCore_Zero(); sync_pins(); clear_log();
+	(void)HeadCore_Command(0, -1000);
+	CHECK(run_until_idle(20L * HEAD_TICK_HZ) > 0, "down to -10 deg finishes");
+	int32_t t10 = cdeg_steps(1, -1000);
+	CHECK(HeadCore_GetPositionSteps(1) == t10, "ends exactly at -10 deg");
+	CHECK(g_log[1].min_pos == t10 - ap, "went on down by the approach (2.5 deg) first");
+	CHECK(g_log[1].steps_fwd == ap, "then exactly the approach back up");
+	CHECK(g_level[1][SIG_DIR] == 1, "last motion is up");
+
+	clear_log();
+	(void)HeadCore_Command(0, 500);
+	CHECK(run_until_idle(20L * HEAD_TICK_HZ) > 0 && HeadCore_GetPositionSteps(1) == cdeg_steps(1, 500), "up to +5 deg");
+	CHECK(g_log[1].steps_rev == 0 && g_log[1].min_pos == t10, "going up adds nothing: no step down");
+
+	clear_log();
+	(void)HeadCore_Command(0, -HEAD_TILT_LIMIT_CDEG);
+	CHECK(run_until_idle(20L * HEAD_TICK_HZ) > 0, "down to the soft limit finishes");
+	int32_t floor_steps = -cdeg_steps(1, HEAD_TILT_HOME_OFFSET_CDEG - 100);
+	CHECK(g_log[1].min_pos >= floor_steps, "the extra dip never comes within 1 deg of the stop");
+	CHECK(HeadCore_GetPositionSteps(1) == -cdeg_steps(1, HEAD_TILT_LIMIT_CDEG), "and still ends at the limit");
+
+	clear_log();
+	(void)HeadCore_Command(0, 0);
+	CHECK(run_until_idle(20L * HEAD_TICK_HZ) > 0 && g_log[1].steps_rev == 0, "back up to 0 without a dip");
+	(void)HeadCore_Command(0, -1500);
+	run_ms(200);
+	HeadCore_Halt();
+	CHECK(run_ms_until_state_not(HEAD_STATE_MOVING, 3000) > 0, "STOP while going down halts");
+	int32_t at = HeadCore_GetPositionSteps(1);
+	run_ms(1000);
+	CHECK(HeadCore_GetPositionSteps(1) == at, "STOP cancels the approach: no extra motion after it");
+
+	clear_log();
+	(void)HeadCore_Command(0, -500);
+	run_ms(1); ticks(1);
+	HeadStatus st; int moving_all_along = 1;
+	for (int i = 0; i < 3000; i++)
+	{
+		run_ms(1); HeadCore_GetStatus(&st);
+		if (HeadCore_GetPositionSteps(1) != cdeg_steps(1, -500) && st.state != HEAD_STATE_MOVING) moving_all_along = 0;
+		if (st.state != HEAD_STATE_MOVING) break;
+	}
+	CHECK(moving_all_along && HeadCore_GetPositionSteps(1) == cdeg_steps(1, -500),
+	      "status stays MOVING through the dip and the rise (host waits for the real end)");
+	CHECK(g_log[0].bad_pulse == 0 && g_log[1].bad_pulse == 0, "pulse timing holds");
+}
+
 static void test_step_taps(void)
 {
 	printf("test_step_taps\n");
@@ -585,8 +647,12 @@ static void test_step_taps(void)
 	HeadStatus st; HeadCore_GetStatus(&st);
 	printf("       one PAN tap = %.2f deg, one TILT tap = %.2f deg at the output shaft\n",
 	       micro / (HeadCore_StepsPerCdeg(0) * 100.0f), micro_tilt / (HeadCore_StepsPerCdeg(1) * 100.0f));
-	(void)HeadCore_Step(0, -1); run_ms(500);
-	CHECK(HeadCore_GetPositionSteps(1) == -micro_tilt && g_log[1].edges == micro_tilt, "tap TILT -1 = one full step (HEAD_TILT_MICROSTEP pulses)");
+	(void)HeadCore_Step(0, -1); run_ms(1500);
+	{
+		long ap = cdeg_steps(1, HEAD_TILT_APPROACH_CDEG);
+		CHECK(HeadCore_GetPositionSteps(1) == -micro_tilt && g_log[1].edges == micro_tilt + 2 * ap,
+		      "tap TILT -1 = one full step down (HEAD_TILT_MICROSTEP pulses), plus the approach down and back up");
+	}
 	for (int i = 0; i < 5; i++) { (void)HeadCore_Step(1, 0); run_ms(2); }   /* 5 nhan nhanh */
 	run_ms(1000);
 	CHECK(HeadCore_GetPositionSteps(0) == 6 * micro, "5 fast taps accumulate (total 6 steps)");
@@ -615,10 +681,21 @@ static void test_jog_hold_and_deadman(void)
 	HeadStatus st; HeadCore_GetStatus(&st);
 	CHECK(st.state == HEAD_STATE_IDLE && st.zeroed == 1U, "IDLE, reference kept");
 
+	clear_log();
 	(void)HeadCore_Jog(0, -1, g_ms); run_ms(500);
 	(void)HeadCore_Jog(0, 0, g_ms);                      /* nha nut binh thuong */
-	long t2 = run_ms_until_state_not(HEAD_STATE_MOVING, 1000);
-	CHECK(t2 > 0 && t2 < 400, "JOG,0,0 (release) halts promptly");
+	int32_t tilt_at_release = HeadCore_GetPositionSteps(1);
+	long t2 = run_ms_until_state_not(HEAD_STATE_MOVING, 3000);
+	{
+		float tj = HEAD_JOG_SPEED_DPS * HeadCore_StepsPerCdeg(1) * 100.0f;
+		float stop = tj * tj / (2.0f * HEAD_ACCEL_DPS2 * HeadCore_StepsPerCdeg(1) * 100.0f);
+		long ap = cdeg_steps(1, HEAD_TILT_APPROACH_CDEG);
+		CHECK(t2 > 0 && t2 < 1500, "JOG,0,0 (release) halts promptly, then the TILT approach ends");
+		CHECK((float)(tilt_at_release - g_log[1].min_pos) <= stop + (float)ap + 5.0f,
+		      "after release TILT goes down no further than its stop distance plus the approach");
+		/* Ban nhanh: deadman 300 ms da dung JOG va xong doan di len truoc khi nha nut. */
+		CHECK(HeadCore_GetPositionSteps(1) == g_log[1].min_pos + ap || ap == 0, "and finishes going up by the approach");
+	}
 
 	/* Truoc hai test duoi: dua PAN ve 0 de co du cho chay (giai doc lap voi
 	 * gioi han dang cau hinh). */
@@ -671,6 +748,7 @@ int main(void)
 	test_tilt_home_seek_is_27_deg();
 	test_homing_repeatable_rotor_model();
 	test_homing_abort();
+	test_tilt_ends_going_up();
 	test_step_taps();
 	test_jog_hold_and_deadman();
 	if (g_fail == 0) { printf("\nTAT CA TEST PASS\n"); return 0; }

@@ -45,6 +45,25 @@ export type WhepOptions = {
   disconnectGraceMs?: number
   /** Also receive audio (ADR-0063: a Tour's fallback video has sound; the Quest camera has none). */
   audio?: boolean
+  /**
+   * Playout buffer the browser keeps (RTCRtpReceiver.jitterBufferTarget, ms). A walking Tour
+   * does not need the lowest latency; a little buffer smooths out the robot's Wi-Fi jitter
+   * and gives lost packets time to be resent. 0 = the browser's own (lowest) target.
+   */
+  jitterBufferMs?: number
+}
+
+/** Default playout buffer: smoother picture for about 0.2 s more delay. */
+export const DEFAULT_JITTER_BUFFER_MS = 200
+
+/** Sets the playout buffer where the browser supports it (Chromium today); elsewhere a no-op. */
+function setJitterBuffer(receiver: RTCRtpReceiver, ms: number) {
+  if (ms <= 0 || !('jitterBufferTarget' in receiver)) return
+  try {
+    ;(receiver as RTCRtpReceiver & { jitterBufferTarget: number | null }).jitterBufferTarget = ms
+  } catch {
+    // Out of the browser's range: keep its default rather than failing the connection.
+  }
 }
 
 /**
@@ -116,8 +135,10 @@ export async function startWhep(whepUrl: string, video: HTMLVideoElement, option
     options.onDisconnect?.()
   }
 
-  pc.addTransceiver('video', { direction: 'recvonly' })
-  if (options.audio) pc.addTransceiver('audio', { direction: 'recvonly' })
+  const jitterBufferMs = options.jitterBufferMs ?? DEFAULT_JITTER_BUFFER_MS
+  setJitterBuffer(pc.addTransceiver('video', { direction: 'recvonly' }).receiver, jitterBufferMs)
+  // Same target on the sound so the browser keeps it in step with the picture.
+  if (options.audio) setJitterBuffer(pc.addTransceiver('audio', { direction: 'recvonly' }).receiver, jitterBufferMs)
   pc.addEventListener('track', (event) => {
     const stream = event.streams[0]
     // Without a stream id, a second track (the audio) joins the first one's stream instead of replacing it.

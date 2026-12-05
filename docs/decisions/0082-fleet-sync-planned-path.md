@@ -32,8 +32,10 @@ Fleet Sync v1 reported only the pose; nothing carried the plan to the backend or
    `plannedPathAgeSeconds` and `plannedPathFresh` (age within `FleetSync:PoseFreshnessSeconds`, default 5 s). Two
    reports with equal points are equal, so retry duplicates still ACK as duplicates. No SQL write.
 4. **Web.** The Live Operations mini map draws the path on the same map in place of the straight "Đang tới" leg,
-   while the Tour is driving and only when the robot's reported `legId` is the Tour's `currentLegId`: right after a
-   leg changes, the last report can still carry the previous goal's plan. The path is cut at the robot by the plan
+   while the Tour is driving and only for the leg the Tour is on: right after a leg changes, the last report can still
+   carry the previous goal's plan. A robot that reports a `legId` must report the Tour's `currentLegId`. Without the
+   fleet command path (`commands_enabled: false`, the default until M2.3) the robot reports no `legId`; its path then
+   counts when it ends within 1 m of the leg's target, because Nav2's plan ends at its goal. The path is cut at the robot by the plan
    segment nearest to it, not the nearest point, so a corner the robot has not turned yet is kept. A stale path is
    still the robot's last plan, closer to its way than a line through walls: it is drawn faded, like a stale pose,
    until a new path replaces it, and the caption says it is old. A missing path or a path for another leg falls back

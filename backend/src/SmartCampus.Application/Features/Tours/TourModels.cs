@@ -41,7 +41,8 @@ public sealed record TourSummary(Guid Id, string Name, string? Description, Guid
     TourExecutionSummary? Execution = null, RouteTestParticipantView? Operator = null,
     IReadOnlyList<ConflictBlocker>? ReadyBlockers = null, int Capacity = 0, int HeldSeats = 0,
     DateTimeOffset? RegistrationClosesAt = null, bool IsShortNotice = false,
-    DateTimeOffset? LatestStartAt = null, DateTimeOffset? AutoCancelAt = null);
+    DateTimeOffset? LatestStartAt = null, DateTimeOffset? AutoCancelAt = null,
+    DateTimeOffset? StartedAt = null, DateTimeOffset? EndedAt = null, string? EndReason = null);
 /// <summary>
 /// Read-only situation of a Tour for list rows. <see cref="CommandState"/> is the current leg's GoTo, the command
 /// <c>GetTour</c> shows. <see cref="NeedsReconcile"/> is true while any GoTo of the Tour is UNKNOWN, in any Tour state.
