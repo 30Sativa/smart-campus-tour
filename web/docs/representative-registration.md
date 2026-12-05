@@ -32,6 +32,15 @@ the former create-success banner and does not claim approval or email delivery.
 - One registration per Representative/Tour. Opening a Tour checks existing
   ownership before offering a new registration; failed lookups block creation.
 - Three steps: school/contact, invitation rows, then review and consent.
+  Sending from the review step opens the personal-data rules popup
+  (`PrivacyConsentDialog`: legal references, data collected, purpose, the
+  Representative's commitment to student/parent consent and accurate data,
+  data-subject rights, retention). The send button inside the popup stays
+  disabled until the Representative ticks "đã đọc và đồng ý"; the rules can also
+  be opened ahead from the review step. Editing the draft clears the agreement.
+  The agreement is browser-only for that send and is not stored by the backend.
+  The wording is a draft reference text that still needs review by someone with
+  legal expertise and the project owner's approval before release.
   XLSX/CSV requires LoaiDong, HoTen and Email; Lop is optional. CA_NHAN maps to
   INDIVIDUAL and DIEM_XEM_CHUNG maps to SHARED_VIEWING. Maximum 10 viewing
   points and 2 MB per file. Viewing points are not a student attendance count.
