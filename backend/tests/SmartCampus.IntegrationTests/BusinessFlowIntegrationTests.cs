@@ -41,7 +41,7 @@ public sealed class BusinessFlowIntegrationTests
             new { displayName = "Credential Test" });
         Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
         var robotId = (await Body(registered)).GetProperty("data").GetProperty("id").GetGuid();
-        // ADR-0083: the server allocates the code; the emulator's "credential-emulator" does not count.
+        // ADR-0085: the server allocates the code; the emulator's "credential-emulator" does not count.
         Assert.Equal("amr_01", (await Body(registered)).GetProperty("data").GetProperty("robotCode").GetString());
 
         using var initial = await Get(host.Client, "/api/robots/amr_01/credential", technical);
@@ -221,7 +221,7 @@ public sealed class BusinessFlowIntegrationTests
         Assert.Equal(HttpStatusCode.BadRequest, invalidName.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, longName.StatusCode);
 
-        // ADR-0083: existing codes keep their spelling; every source type counts and odd codes are skipped.
+        // ADR-0085: existing codes keep their spelling; every source type counts and odd codes are skipped.
         await database.ExecuteAsync("""
             INSERT dbo.Robots(Id,RobotCode,SourceType,CredentialHash,IsDispatchEnabled,NeedsInspection,CreatedAt) VALUES
                 (NEWID(),N'amr-04','PHYSICAL',NULL,0,0,SYSDATETIMEOFFSET()),

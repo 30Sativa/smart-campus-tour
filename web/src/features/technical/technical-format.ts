@@ -150,11 +150,11 @@ export const staffReadinessText = {
   notReady: 'Chưa sẵn sàng · báo Kỹ thuật',
 }
 
-/** Under "Tên robot" when registering (1.8). ADR-0083: the name can be changed later, the code cannot. */
+/** Under "Tên robot" when registering (1.8). ADR-0085: the name can be changed later, the code cannot. */
 export const robotNameHint = 'Đặt theo đặc điểm dễ nhận ra của robot, không theo tầng hay bản đồ, vì robot có thể đổi bản đồ. Tên sửa được sau khi đăng ký.'
 
 /**
- * ADR-0083: the server allocates the code, so the form never shows one in advance (it can change if someone else
+ * ADR-0085: the server allocates the code, so the form never shows one in advance (it can change if someone else
  * registers at the same time); the result screen shows the code that was saved.
  */
 export const robotRegistrationText = {

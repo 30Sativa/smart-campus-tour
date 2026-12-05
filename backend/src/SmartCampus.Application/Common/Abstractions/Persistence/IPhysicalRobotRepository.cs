@@ -11,7 +11,7 @@ public interface IPhysicalRobotRepository
     /// their route revision, its map and the robot their active reservation holds. Tours without a revision or a reservation are left out.
     /// </summary>
     Task<IReadOnlyList<UpcomingTourTarget>> ListUpcomingTourTargetsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
-    /// <summary>Every robot code, of every source type and retired robots too (ADR-0083 never reuses a number).</summary>
+    /// <summary>Every robot code, of every source type and retired robots too (ADR-0085 never reuses a number).</summary>
     Task<IReadOnlyList<string>> ListRobotCodesAsync(CancellationToken cancellationToken);
     /// <summary>
     /// Saves the new robot and its audit together, now. Returns false, with nothing written, when

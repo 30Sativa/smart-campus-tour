@@ -1011,7 +1011,7 @@ rowversion for credential changes, never the credential hash or plaintext.
 TechnicalStaff
 POST registers a PHYSICAL identity from `displayName` only and appends actor/time
 audit (`PHYSICAL_ROBOT_REGISTERED`, with the code in `dataJson`) in the robot save
-transaction. The server allocates `RobotCode` as `amr_NN` (ADR-0083): one more than
+transaction. The server allocates `RobotCode` as `amr_NN` (ADR-0085): one more than
 the highest number among existing codes matching `amr[_-.]?N` (case-insensitive,
 every source type and retired robots included, so no number is reused), at least
 two digits; a `robotCode` an older client still sends is ignored. Existing codes
@@ -1030,7 +1030,7 @@ transaction, so credential rotation cannot race through the gate. Replaying an
 already committed check returns it before this new-PASS condition. Offline state
 or backend restart does not erase confirmation; credential provisioning resets
 it. Runtime SQL can SELECT/INSERT Robots and update only credential lifecycle
-and confirmation columns plus the three map-assignment columns (and `DisplayName`, ADR-0083; never `RobotCode`), never DELETE or update the whole table. Technical
+and confirmation columns plus the three map-assignment columns (and `DisplayName`, ADR-0085; never `RobotCode`), never DELETE or update the whole table. Technical
 Staff issues/rotates credentials through the web; Admin can revoke and inspect
 credential audit, while Staff sees only connection status. The separate CLI
 provisioner shares the lifecycle service, is attributed as `CLI`, and retains

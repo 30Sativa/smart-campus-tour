@@ -5,7 +5,7 @@ using SmartCampus.Application.Common.Abstractions.Messaging;
 
 namespace SmartCampus.Application.Features.MapPoi;
 
-/// <summary>ADR-0083: the display name changes at any time; the robot code never does.</summary>
+/// <summary>ADR-0085: the display name changes at any time; the robot code never does.</summary>
 public sealed record RenamePhysicalRobotRequest(Guid RequestId, string ExpectedRowVersion, string DisplayName);
 public sealed record RobotRenameResult(Guid Id, string RobotCode, string DisplayName, string RowVersion);
 

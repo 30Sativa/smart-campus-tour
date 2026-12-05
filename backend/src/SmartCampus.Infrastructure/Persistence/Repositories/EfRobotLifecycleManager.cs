@@ -107,7 +107,7 @@ public sealed class EfRobotLifecycleManager(ApplicationDbContext db, TimeProvide
 
         var now = clock.GetUtcNow();
         var changed = await db.Robots.Where(r => r.Id == robot.Id && r.RowVersion == expected)
-            // The runtime role may update DisplayName only (ADR-0083); RobotCode stays as registered.
+            // The runtime role may update DisplayName only (ADR-0085); RobotCode stays as registered.
             .ExecuteUpdateAsync(update => update.SetProperty(r => r.DisplayName, displayName), cancellationToken);
         if (changed != 1) throw Stale();
         db.AuditLogs.Add(Audit(Renamed, robot, actorUserId, requestId, now,

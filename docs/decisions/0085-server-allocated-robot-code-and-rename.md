@@ -1,4 +1,4 @@
-# ADR-0083: The server allocates the robot code; the robot name can be changed
+# ADR-0085: The server allocates the robot code; the robot name can be changed
 
 - **Status:** Accepted 05/12/2026 by the group (owner-authorized). Backend and web implemented with no schema change;
   the runtime role gains column `UPDATE (DisplayName)` on `Robots`.

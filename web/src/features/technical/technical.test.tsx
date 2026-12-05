@@ -179,7 +179,7 @@ describe('Technical Staff API integration', () => {
           failRobotRegistration = false
           return new Response(JSON.stringify({ success: false, message: 'Robot code already registered.' }), { status: 409 })
         }
-        // ADR-0083: the server allocates the code; the body carries the name only.
+        // ADR-0085: the server allocates the code; the body carries the name only.
         const registered = makePhysicalRobot({ id: 'robot-2', ...JSON.parse(String(init.body)), robotCode: 'amr_02', firstAcceptedSyncAt: null, firstAcceptedMapKey: null, firstAcceptedFrameId: null, connectionStatus: 'UNCONFIRMED', lastSyncReceivedAt: null, assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null, latestDeployedMapKey: null, latestDeployedFrameId: null, latestDeploymentPassed: null, readiness: notSetUp('Robot amr-02 chưa được gán bản đồ.') })
         physicalRobots = [...physicalRobots, registered]
         return response(registered)
@@ -920,7 +920,7 @@ describe('Technical Staff API integration', () => {
     expect(form.getByRole('button', { name: 'Lưu kết quả kiểm tra' })).toBeEnabled()
   })
 
-  it('registers a robot by name only and shows the code the server allocated (ADR-0083)', async () => {
+  it('registers a robot by name only and shows the code the server allocated (ADR-0085)', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
     physicalRobots = []
@@ -1034,7 +1034,7 @@ describe('Technical Staff API integration', () => {
     await waitFor(() => expect(robotListRequestCount()).toBeGreaterThan(initialListRequestCount + 1))
   })
 
-  // ADR-0083 removed the Mã robot field and its pattern test: the server allocates the code, so there is nothing to type.
+  // ADR-0085 removed the Mã robot field and its pattern test: the server allocates the code, so there is nothing to type.
   it('shows registration conflicts in the form and keeps the name for the retry', async () => {
     physicalRobots = []
     failRobotRegistration = true
@@ -1068,7 +1068,7 @@ describe('Technical Staff API integration', () => {
     expect(await screen.findByRole('dialog', { name: 'Đã đăng ký robot' })).toHaveTextContent('amr_02')
   })
 
-  it('renames a robot from its setup dialog and shows the new name in the list (ADR-0083)', async () => {
+  it('renames a robot from its setup dialog and shows the new name in the list (ADR-0085)', async () => {
     renderPage(<TechnicalRobotsPage />)
     await openRobotDetail()
     const setup = within(await screen.findByRole('dialog', { name: 'AMR 01' }))

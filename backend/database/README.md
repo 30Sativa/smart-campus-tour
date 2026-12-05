@@ -1,6 +1,6 @@
 # CampusTour database snapshots
 
-## Runtime grant: robot rename (ADR-0083, 05/12/2026)
+## Runtime grant: robot rename (ADR-0085, 05/12/2026)
 
 No schema change and no new snapshot. `smart-campus-tour-runtime-permissions.sql` now grants column `UPDATE (DisplayName)` on `Robots`, so Technical Staff can rename a robot. `RobotCode` stays write-once; new codes are allocated by the API (`amr_NN`) and existing codes are not rewritten. The check-only gate refuses a runtime without the `DisplayName` grant or with `UPDATE (RobotCode)`. A v1.27 database gets the grant from the regrant step of `upgrade-db.sh --upgrade-to-v1.27`, which `upgrade-db-schema-ec2.sh --if-needed` runs when the gate refuses. No row changes.
 

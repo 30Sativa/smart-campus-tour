@@ -10,7 +10,7 @@ using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.MapPoi;
 
-/// <summary>ADR-0083: the server allocates the robot code; a <c>robotCode</c> an older client still sends is ignored.</summary>
+/// <summary>ADR-0085: the server allocates the robot code; a <c>robotCode</c> an older client still sends is ignored.</summary>
 public sealed record RegisterPhysicalRobotRequest(string DisplayName);
 
 public sealed record RegisterPhysicalRobotCommand(Guid ActorUserId, RegisterPhysicalRobotRequest Request)
@@ -38,7 +38,7 @@ public static class RobotDisplayNameRules
 }
 
 /// <summary>
-/// ADR-0083: the next code is <c>amr_</c> + (highest number among codes like <c>amr_01</c>, <c>amr-04</c>, <c>AMR.7</c>) + 1,
+/// ADR-0085: the next code is <c>amr_</c> + (highest number among codes like <c>amr_01</c>, <c>amr-04</c>, <c>AMR.7</c>) + 1,
 /// at least two digits. Every existing row counts, retired ones too, so a number is never handed out twice.
 /// </summary>
 public static partial class RobotCodeAllocator
