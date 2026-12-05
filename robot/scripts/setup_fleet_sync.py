@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Interactively save credentials/configuration and optionally run the Fleet Sync probe."""
+"""Save this MiniPC's robot identity for Fleet Sync (URL, RobotCode, key) and optionally run the probe.
+
+The map half of fleet-sync.env (MapKey, FrameId, map ZIP and its SHA256) belongs to "robot map use": an identity is
+set up once per MiniPC, a map at first install and at every map change. Each updates only its own lines.
+"""
 
 from __future__ import annotations
 
@@ -21,11 +25,14 @@ from typing import Callable
 
 DEFAULT_URL = "https://api.fptcampustour.cloud/api/fleet/v1/sync"
 ROBOT_CODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\Z", re.ASCII)
-PROBE = Path(__file__).resolve().parents[2] / "backend" / "scripts" / "fleet_sync_probe.py"
+# MapKey and FrameId as Fleet Sync accepts them (1 to 100 characters), on one line of the env file.
+MAP_VALUE = re.compile(r"[^\x00-\x1f\x7f]{1,100}\Z")
 SHA256 = re.compile(r"[0-9a-fA-F]{64}\Z", re.ASCII)
+PROBE = Path(__file__).resolve().parents[2] / "backend" / "scripts" / "fleet_sync_probe.py"
 FLEET_UNIT = "sct-fleet.service"
 FLEET_STATUS = "fleet-service.json"
 WAIT_SECONDS = 45
+ENV_LINE = re.compile(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)")
 
 
 def _shell_value(value: str) -> str:
@@ -45,7 +52,8 @@ def _load_probe_module():
         raise RuntimeError("Fleet Sync probe is unavailable at the expected backend/scripts path.") from None
 
 
-def _write_private(path: Path, content: str) -> None:
+def write_private(path: Path, content: str) -> None:
+    """Write through a temporary file and a rename, mode 0600, so a reader never sees half a file."""
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if os.name != "nt":
         path.parent.chmod(0o700)
@@ -69,16 +77,69 @@ def _write_private(path: Path, content: str) -> None:
         raise
 
 
-def maps_dir(home: Path) -> Path:
-    """Where the web tells Technical Staff to copy the assigned map's ZIP."""
-    return home / ".config" / "campustour" / "maps"
+def config_dir(home: Path) -> Path:
+    return home / ".config" / "campustour"
 
 
-def default_map_package(home: Path) -> Path | None:
-    """The one ZIP in the maps folder, when there is exactly one."""
-    folder = maps_dir(home)
-    packages = sorted(path for path in folder.glob("*.zip") if path.is_file()) if folder.is_dir() else []
-    return packages[0] if len(packages) == 1 else None
+def env_path_of(home: Path) -> Path:
+    return config_dir(home) / "fleet-sync.env"
+
+
+def read_env(path: Path) -> dict[str, str]:
+    """`[export ]KEY=value` lines, unquoted as the shell would; a missing file or an unreadable line gives nothing."""
+    values: dict[str, str] = {}
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return values
+    for line in text.splitlines():
+        match = ENV_LINE.fullmatch(line)
+        if not match or line.lstrip().startswith("#"):
+            continue
+        try:
+            parsed = shlex.split(match.group(2))
+        except ValueError:
+            continue
+        values[match.group(1)] = parsed[0] if len(parsed) == 1 else ""
+    return values
+
+
+def env_text_with(path: Path, fields: dict[str, str]) -> str:
+    """The env file with `fields` set: each replaces its first line in place, later copies go, new ones are appended.
+
+    Every other line (the other half of the setup, comments, hand-written settings) stays as it was.
+    """
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        lines = []
+    done: set[str] = set()
+    out: list[str] = []
+    for line in lines:
+        match = ENV_LINE.fullmatch(line)
+        key = match.group(1) if match and not line.lstrip().startswith("#") else None
+        if key in fields:
+            if key not in done:
+                out.append(f"export {key}={_shell_value(fields[key])}")
+                done.add(key)
+            continue
+        out.append(line)
+    out += [f"export {key}={_shell_value(value)}" for key, value in fields.items() if key not in done]
+    return "".join(f"{line}\n" for line in out)
+
+
+def update_env(path: Path, fields: dict[str, str]) -> None:
+    write_private(path, env_text_with(path, fields))
+
+
+def has_map(values: dict[str, str]) -> bool:
+    """The bridge cannot start without a MapKey and a FrameId (FLEET_ENV_KEYS in robot/scripts/robot)."""
+    return bool(values.get("FLEET_ROBOT_MAP_KEY") and values.get("FLEET_ROBOT_FRAME_ID"))
+
+
+def has_identity(values: dict[str, str]) -> bool:
+    credential = values.get("FLEET_ROBOT_CREDENTIAL_FILE")
+    return bool(values.get("FLEET_ROBOT_CODE") and credential and Path(os.path.expanduser(credential)).is_file())
 
 
 def file_sha256(path: Path) -> str:
@@ -89,77 +150,22 @@ def file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def ask_map_package(input_fn: Callable[[str], str], home: Path) -> tuple[Path, str]:
-    """The map ZIP and its SHA256 from the web, asked until the file exists and its checksum matches.
-
-    Without both, fleet_bridge reports MAP_EVIDENCE_MISSING and never motionReady; a ZIP left from another
-    map passes every other check, so the checksum the web shows is compared with the file itself. A mismatch
-    asks for the file again, defaulting to the last answer, since the wrong file is the usual cause.
-    """
-    default = default_map_package(home)
-    while True:
-        shown = f" [{default}]" if default else ""
-        answer = input_fn(f"Map package path (.zip){shown}: ").strip()
-        if not answer and default is None:
-            print("Enter the path of the map ZIP downloaded from the web.", file=sys.stderr)
-            continue
-        path = Path(answer) if answer else default
-        if str(path) == "~" or str(path).startswith("~/"):
-            path = home / str(path)[2:]
-        path = path.absolute()
-        if not path.is_file():
-            print(f"No file at {path}.", file=sys.stderr)
-            default = None
-            continue
-        expected = input_fn("Map package SHA256 (from the web): ").strip()
-        actual = file_sha256(path)
-        if expected.lower() == actual:
-            return path, actual
-        print(f"SHA256 của tệp là {actual} nhưng web ghi {expected or '(trống)'}: có thể tải nhầm bản đồ.", file=sys.stderr)
-        default = path
-
-
-def save_configuration(home: Path, url: str, robot_code: str, map_key: str,
-                       frame_id: str, credential: str, overwrite: bool = False, *,
-                       map_package_path: Path | None = None, map_package_sha256: str | None = None) -> tuple[Path, Path]:
-    config_dir = home / ".config" / "campustour"
-    env_path = config_dir / "fleet-sync.env"
-    credential_path = config_dir / f"{robot_code}.credential"
-    if (env_path.exists() or credential_path.exists()) and not overwrite:
-        raise FileExistsError("Configuration exists; explicit overwrite confirmation is required.")
-    # Checked before anything is written, so a refused package leaves no half-saved setup.
-    if (map_package_path is None) != (map_package_sha256 is None):
-        raise ValueError("Map package path and SHA256 go together.")
-    if map_package_sha256 is not None and not SHA256.fullmatch(map_package_sha256):
-        raise ValueError("Map package SHA256 must be 64 hexadecimal characters.")
-
-    _write_private(credential_path, credential + "\n")
-    fields = {
-        "FLEET_SYNC_URL": url,
-        "FLEET_ROBOT_CODE": robot_code,
-        "FLEET_ROBOT_MAP_KEY": map_key,
-        "FLEET_ROBOT_FRAME_ID": frame_id,
-        "FLEET_ROBOT_CREDENTIAL_FILE": str(credential_path),
-    }
-    if map_package_path is not None and map_package_sha256 is not None:
-        fields["FLEET_MAP_PACKAGE_PATH"] = str(map_package_path)
-        fields["FLEET_MAP_PACKAGE_SHA256"] = map_package_sha256.lower()
-    _write_private(env_path, "".join(f"export {key}={_shell_value(value)}\n" for key, value in fields.items()))
+def save_identity(home: Path, url: str, robot_code: str, credential: str) -> tuple[Path, Path]:
+    """Write the key file, then the three identity lines of fleet-sync.env; the map lines stay."""
+    env_path = env_path_of(home)
+    credential_path = config_dir(home) / f"{robot_code}.credential"
+    write_private(credential_path, credential + "\n")
+    update_env(env_path, {"FLEET_SYNC_URL": url, "FLEET_ROBOT_CODE": robot_code,
+                          "FLEET_ROBOT_CREDENTIAL_FILE": str(credential_path)})
     return env_path, credential_path
 
 
 def run_probe(env_path: Path, environment: dict[str, str], runner: Callable = subprocess.run,
               confirm_fn: Callable[[str], str] = input) -> int:
     probe_environment = environment.copy()
-    values: dict[str, str] = {}
-    for line in env_path.read_text(encoding="utf-8").splitlines():
-        key, separator, shell_value = line.partition("=")
-        if not separator or not key.startswith("export "):
-            raise ValueError("Saved setup configuration is invalid.")
-        parsed = shlex.split(shell_value)
-        if len(parsed) != 1:
-            raise ValueError("Saved setup configuration is invalid.")
-        values[key[7:]] = parsed[0]
+    values = read_env(env_path)
+    if not values:
+        raise ValueError("Saved setup configuration is invalid.")
     probe_environment.update(values)
     print("Stop the Fleet Bridge for this RobotCode before probing; the probe must not run alongside it.")
     if confirm_fn("Confirm the Fleet Bridge is stopped [y/N]: ").strip().lower() != "y":
@@ -271,15 +277,9 @@ def main(input_fn: Callable[[str], str] = input, password_fn: Callable[[str], st
     environment = os.environ.copy() if environment is None else environment
     url = input_fn(f"Fleet Sync URL [{DEFAULT_URL}]: ").strip() or DEFAULT_URL
     robot_code = input_fn("RobotCode: ").strip()
-    map_key = input_fn("Configured MapKey: ").strip()
-    frame_id = input_fn("Configured FrameId [map]: ").strip() or "map"
-    map_package_path, map_package_sha256 = ask_map_package(input_fn, home)
     credential = password_fn("Robot credential (input hidden): ").strip()
     if not ROBOT_CODE.fullmatch(robot_code):
         print("RobotCode must start with an ASCII letter or digit and use only letters, digits, dot, underscore or hyphen (max 100).", file=sys.stderr)
-        return 2
-    if not map_key or len(map_key) > 100 or not frame_id or len(frame_id) > 100:
-        print("MapKey and FrameId must each contain 1 to 100 characters.", file=sys.stderr)
         return 2
     if not re.fullmatch(r"[A-Za-z0-9_-]{43}", credential, re.ASCII):
         print("Credential must be the 43-character Fleet Sync token.", file=sys.stderr)
@@ -291,24 +291,26 @@ def main(input_fn: Callable[[str], str] = input, password_fn: Callable[[str], st
         print(str(error), file=sys.stderr)
         return 2
 
-    config_dir = home / ".config" / "campustour"
-    env_path = config_dir / "fleet-sync.env"
-    credential_path = config_dir / f"{robot_code}.credential"
-    overwrite = False
-    if env_path.exists() or credential_path.exists():
+    env_path = env_path_of(home)
+    credential_path = config_dir(home) / f"{robot_code}.credential"
+    existing = read_env(env_path)
+    # Only a change of identity asks: another RobotCode, or a key file this would replace.
+    if (existing.get("FLEET_ROBOT_CODE") and existing["FLEET_ROBOT_CODE"] != robot_code) or credential_path.exists():
         if input_fn("Setup exists. Type OVERWRITE to replace it: ").strip() != "OVERWRITE":
             print("Existing setup retained.")
             return 2
-        overwrite = True
     # Seconds, as fleet-service.json writes them: a sync line from before this save says nothing about it.
     saved_at = dt.datetime.now().replace(microsecond=0)
     try:
-        env_path, _ = save_configuration(home, url, robot_code, map_key, frame_id, credential, overwrite,
-                                         map_package_path=map_package_path, map_package_sha256=map_package_sha256)
+        env_path, _ = save_identity(home, url, robot_code, credential)
     except OSError:
         print("Could not save private Fleet Sync configuration; check filesystem permissions.", file=sys.stderr)
         return 1
-    print(f"Saved Fleet Sync configuration to {env_path}; credential is stored separately.")
+    if not has_map(read_env(env_path)):
+        # Without a MapKey the bridge cannot run, so there is nothing to wait for yet.
+        print("Đã lưu danh tính. Tiếp theo chạy lệnh `robot map use` mà web hiện ở mục Bản đồ.")
+        return 0
+    print(f"Saved the robot identity to {env_path}; the credential is stored separately and the map lines are unchanged.")
     action = input_fn("Run one Fleet Sync probe now? [y/N]: ").strip().lower()
     if action != "y":
         return report_fleet(input_fn, home, environment, robot_code, saved_at, service_runner, sleep, clock)

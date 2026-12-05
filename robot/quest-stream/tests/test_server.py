@@ -836,8 +836,8 @@ class CameraDemandTests(unittest.TestCase):
         setup = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(setup)
         home = Path(self.tmp.name)
-        env_path, credential_path = setup.save_configuration(
-            home, "https://api.example/api/fleet/v1/sync", "amr_01", "campus-map2", "map", "secret")
+        env_path, credential_path = setup.save_identity(home, "https://api.example/api/fleet/v1/sync", "amr_01", "secret")
+        setup.update_env(env_path, {"FLEET_ROBOT_MAP_KEY": "campus-map2", "FLEET_ROBOT_FRAME_ID": "map"})
         self.assertIn("export FLEET_SYNC_URL=", env_path.read_text())
         url, code, cred = server.resolve_control_settings("auto", "", "", server.read_env_file(env_path))
         self.assertEqual(url, "https://api.example/api/fleet/camera/v1/poll")

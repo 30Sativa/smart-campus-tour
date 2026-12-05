@@ -26,6 +26,7 @@ and environment and starts nothing. status, env and --dry-run never talk to ROS.
 import argparse
 import datetime as dt
 import fcntl
+import importlib.util
 import json
 import math
 import os
@@ -33,7 +34,10 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
+import zipfile
+from pathlib import Path
 
 ROBOT_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))   # robot/ holding these tools
 PROFILE = os.environ.get('SCT_ROBOT_PROFILE', os.path.expanduser('~/.config/sct-robot/runtime.env'))
@@ -627,6 +631,197 @@ def watch_foreground_config(p, settle_poll=1.0):
         os._exit(0)
 
 
+
+# ---- map on the MiniPC: robot map use ---------------------------------------------------
+# The map half of the setup in one command (the identity half is setup_fleet_sync.py): check the ZIP against the
+# web's SHA256, keep it in ~/.config/campustour/maps, unpack it for Nav2, point MAP= at it and write the four map
+# lines of fleet-sync.env. sct-fleet reloads the new lines by itself; Nav2 does not.
+def load_fleet_setup():
+    """setup_fleet_sync.py beside this launcher: one env-file writer and one SHA/validation rule for both commands."""
+    spec = importlib.util.spec_from_file_location('setup_fleet_sync', os.path.join(ROBOT_DIR, 'scripts', 'setup_fleet_sync.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def map_package_yamls(names):
+    """Root-level ROS map YAML files of a map package; refuses entries that would land outside the folder."""
+    for name in names:
+        if name.startswith('/') or '\\' in name or '..' in name.split('/'):
+            raise Refused(f'the map package has an unsafe path: {name!r}')
+    return sorted(n for n in names if '/' not in n and n.lower().endswith(('.yaml', '.yml')))
+
+
+def text_with_map(path, value):
+    """The profile with MAP=value: the first MAP= line replaced, later ones dropped, every other line kept."""
+    lines = open(path, encoding='utf-8').read().splitlines() if os.path.isfile(path) else []
+    out, done = [], False
+    for line in lines:
+        if re.fullmatch(r'\s*MAP=.*', line):
+            if not done:
+                out.append(f'MAP={value}')
+                done = True
+            continue
+        out.append(line)
+    if not done:
+        out.append(f'MAP={value}')
+    return ''.join(f'{x}\n' for x in out)
+
+
+def replace_file(path, content):
+    """Atomic write keeping the file's mode."""
+    mode = os.stat(path).st_mode & 0o777 if os.path.exists(path) else 0o644
+    fd, tmp = tempfile.mkstemp(prefix=f'.{os.path.basename(path)}.', dir=os.path.dirname(path) or '.')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+
+
+def cmd_map_use(p, package, map_key, frame_id, sha256, yaml_name, dry_run):
+    setup = load_fleet_setup()
+    if not (package and map_key and frame_id and sha256):
+        raise Refused('usage: robot map use <package.zip> --map-key <MapKey> --frame-id <FrameId> --sha256 <sha> '
+                      '(the web shows this line filled in)')
+    src = os.path.abspath(os.path.expanduser(package))
+    if not os.path.isfile(src):
+        raise Refused(f'no file at {src}')
+    if not setup.SHA256.fullmatch(sha256):
+        raise Refused('--sha256 must be the 64 hexadecimal characters the web shows')
+    actual = setup.file_sha256(Path(src))
+    if actual != sha256.lower():
+        raise Refused(f'SHA256 của tệp là {actual} nhưng web ghi {sha256}: có thể tải nhầm bản đồ.')
+    for flag, value in (('--map-key', map_key), ('--frame-id', frame_id)):
+        if not setup.MAP_VALUE.fullmatch(value):
+            raise Refused(f'{flag} must be 1 to 100 characters on one line')
+    try:
+        with zipfile.ZipFile(src) as zf:
+            yamls = map_package_yamls(zf.namelist())
+    except zipfile.BadZipFile:
+        raise Refused(f'{src} is not a ZIP map package') from None
+    if yaml_name:
+        if yaml_name not in yamls:
+            raise Refused(f'--yaml {yaml_name} is not in the package (it has: {", ".join(yamls) or "no .yaml"})')
+    elif len(yamls) != 1:
+        raise Refused(f'the package has {len(yamls)} map .yaml files ({", ".join(yamls) or "none"}); '
+                      'name the one to use with --yaml <name>')
+    yaml_name = yaml_name or yamls[0]
+    # One folder per package: two maps that both ship map.pgm cannot overwrite each other.
+    stem = os.path.splitext(os.path.basename(src))[0]
+    maps_root = os.path.join(p['SCT_ROBOT_ROOT'], 'robot_maps')
+    target = os.path.join(maps_root, stem)
+    map_value = f'{stem}/{yaml_name}'
+    env_file = p['FLEET_ENV_FILE']
+    keep_dir = os.path.join(os.path.dirname(env_file), 'maps')
+    kept = os.path.join(keep_dir, os.path.basename(src))
+    fields = {'FLEET_ROBOT_MAP_KEY': map_key, 'FLEET_ROBOT_FRAME_ID': frame_id,
+              'FLEET_MAP_PACKAGE_PATH': kept, 'FLEET_MAP_PACKAGE_SHA256': actual}
+    if dry_run:
+        print(json.dumps(dict(sha256=actual, keep=kept, unpack=target, MAP=map_value, profile=PROFILE,
+                              env_file=env_file, env=dict(fields)), indent=1))
+        return 0
+
+    # Stage everything first: a bad ZIP or an unreadable file stops here with nothing on the MiniPC changed.
+    os.makedirs(maps_root, exist_ok=True)
+    staged = tempfile.mkdtemp(prefix=f'.{stem}.', dir=maps_root)
+    undo, cleanup = [], []
+    try:
+        try:
+            with zipfile.ZipFile(src) as zf:
+                zf.extractall(staged)
+        except (zipfile.BadZipFile, OSError, RuntimeError, EOFError) as exc:
+            raise Refused(f'could not unpack {src}: {exc}') from None
+        profile_text = text_with_map(PROFILE, map_value)
+        env_text = setup.env_text_with(Path(env_file), fields)
+        old_profile = open(PROFILE, encoding='utf-8').read() if os.path.isfile(PROFILE) else None
+        old_env = open(env_file, encoding='utf-8').read() if os.path.isfile(env_file) else None
+        saved_at = dt.datetime.now().replace(microsecond=0)
+
+        # Then apply, each step a rename, undone in reverse if a later one fails.
+        backup = None
+        if os.path.isdir(target):
+            backup = f'{target}.old-{os.getpid()}'
+            os.replace(target, backup)
+            cleanup.append(lambda: shutil.rmtree(backup, ignore_errors=True))
+
+        def restore_target():
+            shutil.rmtree(target, ignore_errors=True)
+            if backup:
+                os.replace(backup, target)
+        undo.append(restore_target)
+        os.replace(staged, target)
+        staged = None
+        if os.path.abspath(src) != os.path.abspath(kept):
+            os.makedirs(keep_dir, mode=0o700, exist_ok=True)
+            previous = kept + '.old' if os.path.exists(kept) else None
+            if previous:
+                os.replace(kept, previous)
+                cleanup.append(lambda: os.unlink(previous))
+
+            def restore_kept():
+                if os.path.exists(kept):
+                    os.unlink(kept)
+                if previous:
+                    os.replace(previous, kept)
+            undo.append(restore_kept)
+            fd, tmp = tempfile.mkstemp(prefix='.copy.', dir=keep_dir)
+            os.close(fd)
+            try:
+                shutil.copyfile(src, tmp)
+                os.replace(tmp, kept)
+            finally:
+                if os.path.exists(tmp):
+                    os.unlink(tmp)
+        replace_file(PROFILE, profile_text)
+        undo.append(lambda: replace_file(PROFILE, old_profile) if old_profile is not None else os.unlink(PROFILE))
+        setup.write_private(Path(env_file), env_text)
+        undo.append(lambda: setup.write_private(Path(env_file), old_env) if old_env is not None else os.unlink(env_file))
+    except BaseException as exc:
+        for step in reversed(undo):
+            try:
+                step()
+            except OSError:
+                pass
+        if isinstance(exc, OSError):
+            raise Refused(f'could not apply the map, nothing was changed: {exc}') from None
+        raise
+    finally:
+        if staged:
+            shutil.rmtree(staged, ignore_errors=True)
+    for step in cleanup:
+        try:
+            step()
+        except OSError:
+            pass
+
+    print(f'✓ SHA256 khớp: {actual}')
+    print(f'Bản đồ: {target}/ (MAP={map_value} trong {PROFILE})')
+    print(f'Fleet Sync: MapKey {map_key}, FrameId {frame_id}, gói {kept} ({env_file})')
+    held = lock_info('workflow') or {}
+    if held.get('workflow') == 'nav':
+        print('\n!!! Nav2 vẫn đang dùng bản đồ cũ: dừng và chạy lại robot nav. !!!\n', flush=True)
+    values = setup.read_env(Path(env_file))
+    if not setup.has_identity(values):
+        print('Chưa có danh tính robot: chạy setup_fleet_sync.py với khóa từ web.')
+        return 0
+    try:
+        active = systemctl_user('is-active', FLEET_UNIT).stdout.strip() == 'active'
+    except (OSError, subprocess.SubprocessError):
+        active = False
+    if not active:
+        print('Dịch vụ sct-fleet chưa chạy: chạy robot fleet start rồi xem robot fleet status.')
+        return 0
+    print('Đã lưu. Dịch vụ sct-fleet sẽ tự nạp cấu hình mới…', flush=True)
+    return setup.wait_for_fleet(Path(STATE_DIR), saved_at, values['FLEET_ROBOT_CODE'],
+                                timeout=float(os.environ.get('SCT_FLEET_WAIT', setup.WAIT_SECONDS)))
+
 def fleet_head_wanted(p):
     return p['FLEET_HEAD_ENABLED'].strip().lower() in ('1', 'true', 'yes', 'on')
 
@@ -1132,6 +1327,14 @@ def main(argv=None):
     sub.add_parser('shell')
     for w in WORKFLOWS:
         wp = sub.add_parser(w)
+        if w == 'map':
+            wp.add_argument('action', nargs='?', choices=('use',),
+                            help='use: install a map package from the web on this MiniPC (no ROS started)')
+            wp.add_argument('package', nargs='?', help='with use: the map .zip downloaded from the web')
+            wp.add_argument('--map-key')
+            wp.add_argument('--frame-id')
+            wp.add_argument('--sha256')
+            wp.add_argument('--yaml', help='with use: the map .yaml to use when the package has several')
         if w == 'nav':
             wp.add_argument('--fleet', action='store_true',
                             help='start mode_manager with require_motion_permit for a fleet command session')
@@ -1190,6 +1393,8 @@ def main(argv=None):
             return cmd_logs(p, a.action == 'prune', a.yes and not a.dry_run)
         if a.cmd == 'calibration':
             return cmd_accept(p, a.dir, a.yes and not a.dry_run)
+        if a.cmd == 'map' and a.action == 'use':
+            return cmd_map_use(p, a.package, a.map_key, a.frame_id, a.sha256, a.yaml, a.dry_run)
         if a.cmd == 'fleet' and a.action == 'status':
             return cmd_fleet_status(p)
         if a.cmd == 'fleet' and a.action in ('start', 'stop', 'restart', 'logs'):

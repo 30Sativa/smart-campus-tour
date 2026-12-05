@@ -255,13 +255,12 @@ FLEET_MAP_PACKAGE_SHA256=<SHA256-of-that-ZIP-from-Technical-web>
 `map_package_sha256`; without them the robot reports `MAP_EVIDENCE_MISSING` and never `motionReady`.
 A ZIP left from the previous map passes every other check, so it must change with the MapKey.
 
-Write the file with `python3 ~/smart-campus-tour/robot/scripts/setup_fleet_sync.py`, which the
-Technical web's MiniPC step lists the answers for: first copy the assigned map's ZIP (download it
-on the web) into `~/.config/campustour/maps/`, then answer, in order, `Fleet Sync URL`,
-`RobotCode`, `Configured MapKey`, `Configured FrameId`, `Map package path (.zip)` (defaults to
-the only ZIP in that folder), `Map package SHA256 (from the web)` and `Robot credential`. The
-script hashes the ZIP and asks again when it differs from the web's SHA256, so a wrong download is
-caught before anything is saved. It writes the credential file itself.
+The file has two halves, written by two commands the Technical web's MiniPC step fills in
+(`robot/README.md`, "Fleet Sync setup on the miniPC"): `setup_fleet_sync.py` writes the identity
+(`FLEET_SYNC_URL`, `FLEET_ROBOT_CODE`, `FLEET_ROBOT_CREDENTIAL_FILE` and the key file) once per MiniPC,
+and `robot map use <zip> --map-key … --frame-id … --sha256 …` writes the four map lines at first install
+and at every map change, after checking the ZIP against the web's SHA256. Each updates only its own
+lines, and the `sct-fleet` service reloads the file by itself.
 
 Store the token itself in the separate file referenced by
 `FLEET_ROBOT_CREDENTIAL_FILE`, with Linux mode `0600`. Neither file belongs in
@@ -274,7 +273,7 @@ test.
 Setup order: register the physical RobotCode, assign the uploaded map version
 in the Technical Staff web console, then in its MiniPC step issue the Fleet Sync
 credential and run `setup_fleet_sync.py` right away with the values the web lists
-(the key is shown once), then run the probe if wanted. After the
+(the key is shown once), and `robot map use` for the assigned map. After the
 Backend release that stores assignments in SQL, remove old
 `FleetSync__RobotContexts__*` entries from `/etc/campustour/api.env`.
 
