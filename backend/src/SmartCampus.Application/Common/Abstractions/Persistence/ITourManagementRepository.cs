@@ -1,4 +1,4 @@
-using SmartCampus.Application.Common.Models;
+﻿using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Features.Tours;
 using SmartCampus.Domain.Entities;
 
@@ -14,6 +14,17 @@ public interface ITourManagementRepository
     Task<AuditLog?> FindRequestAsync(Guid actor, Guid requestId, CancellationToken ct);
     Task<PagedResult<TourSummary>> ListAsync(TourListRequest request, CancellationToken ct);
     Task<Tour?> FindAsync(Guid id, CancellationToken ct);
+    /// <summary>Explicit short transaction: Tour root first; only the RUNNING Tour's Operator, throttled to 10s.</summary>
+    Task RecordOperatorContactAsync(Guid tourId, Guid actor, DateTimeOffset now, CancellationToken ct);
+    /// <summary>Caller holds the shared Tour root; does not update Tours or its RowVersion.</summary>
+    Task SetOperatorLastSeenAsync(Guid tourId, DateTimeOffset now, CancellationToken ct);
+    Task<DateTimeOffset?> GetOperatorLastSeenAsync(Guid tourId, CancellationToken ct);
+    Task<IReadOnlyList<Guid>> GetEndedEarlyNoticeRegistrationIdsAsync(Guid tourId, CancellationToken ct);
+    Task<TourEndedEarlyView?> GetEndedEarlyAsync(Guid tourId, CancellationToken ct);
+    /// <summary>ADR-0075: the Tour's video mode from its newest video switch event; LIVE when it never switched.</summary>
+    Task<TourVideoModeView> GetVideoModeAsync(Guid tourId, CancellationToken ct);
+    /// <summary>ADR-0075 stage 2: the newest fallback video marks of the Tour, with the video they were set for; null for none.</summary>
+    Task<FallbackVideoMarksData?> GetFallbackVideoMarksAsync(Guid tourId, CancellationToken ct);
     Task<TourSummary?> GetSummaryAsync(Guid id, CancellationToken ct);
     Task<TourUsage> GetUsageAsync(Guid id, CancellationToken ct);
     /// <summary>Tracked registrations without roster history; caller must hold the shared Tour root lock.</summary>
@@ -23,6 +34,12 @@ public interface ITourManagementRepository
     Task<IReadOnlyList<TourReservationHold>> GetActiveReservationsAsync(Guid robotId, DateTimeOffset startsAt, DateTimeOffset endsAt, CancellationToken ct);
     /// <summary>Tracked; caller must hold the Tour root lock.</summary>
     Task<TourRobotReservation?> FindActiveReservationAsync(Guid id, CancellationToken ct);
+    /// <summary>
+    /// Ends the Tour's active hold when the Tour ends: EndsAt becomes <paramref name="endedAt"/>, never at or before StartsAt,
+    /// and only if that is earlier. ReleasedAt stays for a pre-Start cancel (ADR-0047). Returns the previous EndsAt when it moved.
+    /// Caller holds the Tour root lock.
+    /// </summary>
+    Task<DateTimeOffset?> EndHoldAsync(Guid tourId, DateTimeOffset endedAt, CancellationToken ct);
     /// <summary>
     /// True when a Tour holding the robot is in NEEDS_ASSISTANCE: the Tour named by <c>Robots.CurrentTourId</c>, or a RUNNING
     /// Tour assigned to it (the open-incident stand-in of ADR-0042 open decision 3).

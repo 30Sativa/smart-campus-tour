@@ -78,13 +78,18 @@ def test_ekf_params_file_defaults_to_ekf_yaml_and_reaches_ekf_node():
     assert 'parameters=[\n                ekf_params_file,' in manual
 
 
-def test_real_launch_inverts_both_feedback_counts_for_odometry():
+def test_real_launch_flips_command_and_feedback_counts_together():
+    """PCB V2 (28/11/2026): motors run forward without command inversion.
+
+    The firmware STEP count follows the command after inversion, so the
+    odometry flip must always equal the command flip, or the pose integrates
+    backwards."""
     launch = _read('robot_control/launch/manual_mode.launch.py')
     for side in ('left', 'right'):
-        argument = f'odom_invert_{side}'
-        assert f"{argument} = LaunchConfiguration('{argument}')" in launch
-        assert f"'{argument}', default_value='true'" in launch
-        assert f"'{argument}': {argument}" in launch
+        for argument in (f'invert_{side}', f'odom_invert_{side}'):
+            assert f"{argument} = LaunchConfiguration('{argument}')" in launch
+            assert f"'{argument}', default_value='false'" in launch
+            assert f"'{argument}': {argument}" in launch
 
 
 def test_real_robot_speed_policy_is_explicit():

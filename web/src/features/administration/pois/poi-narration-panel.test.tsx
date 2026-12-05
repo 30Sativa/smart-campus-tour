@@ -97,26 +97,68 @@ describe('POI narration section (ADR-0060)', () => {
     expect(sent.requestId).toBeTruthy()
   })
 
-  it('edits a draft with its row version, refuses a non-HTTPS video and discards after a confirmation', async () => {
-    versions = [version({ narrationText: 'Bản nháp cũ.', rowVersion: 'rv-draft' })]
+  it('estimates the narration length while typing, at the pace sent with the map version (ADR-0076)', async () => {
+    renderPage()
+    const section = await panel()
+    const editor = await section.findByLabelText('Nội dung thuyết minh')
+    expect(section.queryByText(/Thời lượng ước lượng/)).not.toBeInTheDocument()
+    // No pace on the map version: the server default of 10 characters per second, rounded up.
+    fireEvent.change(editor, { target: { value: 'a'.repeat(301) } })
+    expect(section.getByText(/Thời lượng ước lượng khoảng 31 giây/)).toBeInTheDocument()
+  })
+
+  it('uses the map version pace for the approved text too', async () => {
+    versions = [approvedVersion]
+    Object.assign(mapItem, { routeNarrationCharsPerSecond: 5 })
+    try {
+      renderPage()
+      const section = await panel()
+      // "Bản đã duyệt." is 13 characters: 3 seconds at 5 characters per second.
+      expect(await section.findByText(/Thời lượng ước lượng khoảng 3 giây/)).toBeInTheDocument()
+    } finally { delete (mapItem as { routeNarrationCharsPerSecond?: number }).routeNarrationCharsPerSecond }
+  })
+
+  it('edits a draft with its row version, offers no video field and discards after a confirmation', async () => {
+    // Beside an approved version, so the draft is one change that can be dropped (ADR-0079).
+    versions = [version({ revisionNumber: 2, narrationText: 'Bản nháp cũ.', rowVersion: 'rv-draft' }), approvedVersion]
     renderPage()
     const section = await panel()
     const text = await section.findByLabelText('Nội dung thuyết minh')
     expect(text).toHaveValue('Bản nháp cũ.')
     expect(section.getByText(/Sửa lần cuối bởi Lan lúc/)).toBeInTheDocument()
     fireEvent.change(text, { target: { value: 'Bản nháp mới.' } })
-    fireEvent.change(section.getByLabelText(/Video dự phòng HTTPS/), { target: { value: 'http://video' } })
-    expect(section.getByText('Video dự phòng phải là đường dẫn HTTPS.')).toBeInTheDocument()
-    expect(section.getByRole('button', { name: 'Lưu bản đang soạn' })).toBeDisabled()
-    fireEvent.change(section.getByLabelText(/Video dự phòng HTTPS/), { target: { value: 'https://cdn.example/v.mp4' } })
+    // A POI narration has no fallback video any more (group H); only the Tour keeps one.
+    expect(section.queryByLabelText(/Video dự phòng/)).not.toBeInTheDocument()
+    expect(section.queryByText('Tùy chọn')).not.toBeInTheDocument()
     fireEvent.click(section.getByRole('button', { name: 'Lưu bản đang soạn' }))
     await waitFor(() => expect(writes('/narrations/draft')).toHaveLength(1))
-    expect(body('/narrations/draft')).toMatchObject({ expectedRowVersion: 'rv-draft', narrationText: 'Bản nháp mới.', fallbackVideoUrl: 'https://cdn.example/v.mp4' })
+    expect(body('/narrations/draft')).toMatchObject({ expectedRowVersion: 'rv-draft', narrationText: 'Bản nháp mới.', fallbackVideoUrl: null })
 
     fireEvent.click(section.getByRole('button', { name: 'Bỏ bản này' }))
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Bỏ bản này' }))
-    await waitFor(() => expect(writes('/narrations/1/discard')).toHaveLength(1))
-    expect(body('/narrations/1/discard')).toMatchObject({ expectedRowVersion: 'rv-draft' })
+    await waitFor(() => expect(writes('/narrations/2/discard')).toHaveLength(1))
+    expect(body('/narrations/2/discard')).toMatchObject({ expectedRowVersion: 'rv-draft' })
+  })
+
+  // ADR-0079: a POI always keeps a narration, so its only draft is edited, never discarded.
+  it('offers no discard for the only narration of a POI with none approved, and says why', async () => {
+    versions = [version({ narrationText: 'Bản nháp duy nhất.' })]
+    renderPage()
+    const section = await panel()
+    expect(await section.findByLabelText('Nội dung thuyết minh')).toHaveValue('Bản nháp duy nhất.')
+    expect(section.queryByRole('button', { name: 'Bỏ bản này' })).not.toBeInTheDocument()
+    expect(section.getByText('Đây là thuyết minh duy nhất của POI; sửa trực tiếp, không bỏ được.')).toBeInTheDocument()
+    expect(section.getByRole('button', { name: 'Lưu bản đang soạn' })).toBeInTheDocument()
+  })
+
+  it('says NARRATION_LAST_VERSION in Staff words when the server refuses a discard', async () => {
+    versions = [version({ revisionNumber: 2, narrationText: 'Bản nháp.', rowVersion: 'rv-draft' }), approvedVersion]
+    writeResponse = () => refused('NARRATION_LAST_VERSION', 'POI cần có thuyết minh. Sửa bản nháp này thay vì bỏ.')
+    renderPage()
+    const section = await panel()
+    fireEvent.click(await section.findByRole('button', { name: 'Bỏ bản này' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Bỏ bản này' }))
+    expect(await section.findByText('POI cần có thuyết minh. Sửa bản nháp này thay vì bỏ.')).toBeInTheDocument()
   })
 
   it('composes a new version from the approved text', async () => {
@@ -134,6 +176,18 @@ describe('POI narration section (ADR-0060)', () => {
     expect(body('/narrations/draft')).not.toHaveProperty('expectedRowVersion')
   })
 
+  it('never shows a video an older narration still holds, nor sends one when it is copied', async () => {
+    versions = [{ ...approvedVersion, fallbackVideoUrl: 'https://cdn.example/legacy.mp4' }]
+    renderPage()
+    const section = await panel()
+    expect(await section.findByText('Bản đã duyệt.')).toBeInTheDocument()
+    expect(section.queryByText(/Video dự phòng|legacy\.mp4/)).not.toBeInTheDocument()
+    fireEvent.click(section.getByRole('button', { name: 'Soạn phiên bản mới' }))
+    fireEvent.click(section.getByRole('button', { name: 'Lưu bản đang soạn' }))
+    await waitFor(() => expect(writes('/narrations/draft')).toHaveLength(1))
+    expect(body('/narrations/draft')).toMatchObject({ fallbackVideoUrl: null })
+  })
+
   it('gives the draft’s last editor no Approve button and says who approves', async () => {
     versions = [version({ lastEditedByUserId: 'staff-1', lastEditedByName: 'Tôi' })]
     renderPage()
@@ -148,7 +202,7 @@ describe('POI narration section (ADR-0060)', () => {
     versions = [approvedVersion, version({ revisionNumber: 2, narrationText: 'Nội dung sắp duyệt.', rowVersion: 'rv-2' })]
     renderPage()
     const section = await panel()
-    expect(within(await screen.findByRole('region', { name: 'Tình trạng POI' })).getByText('Đã duyệt · có bản đang soạn')).toBeInTheDocument()
+    expect(within(await screen.findByRole('region', { name: 'Tình trạng POI' })).getByText('Đã duyệt · có bản chờ duyệt')).toBeInTheDocument()
     // The approver reads what changed against the version in use: added words marked, removed words struck.
     const box = within(await section.findByRole('group', { name: 'Duyệt' }))
     const diff = box.getByLabelText('Phần chữ đã đổi')
@@ -198,15 +252,15 @@ describe('POI narration section (ADR-0060)', () => {
     renderPage('/staff/manage/pois/proposal-1')
     const tabs = within(await screen.findByRole('tablist', { name: 'Phần của POI' }))
     expect(tabs.getByRole('tab', { name: 'Vị trí & camera' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('button', { name: 'Lưu POI (chưa gửi kiểm)' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Lưu (giữ kết quả Đạt)' })).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: 'Thư viện mới' } })
 
     fireEvent.click(tabs.getByRole('tab', { name: 'Thuyết minh' }))
-    expect(screen.queryByRole('button', { name: 'Lưu POI (chưa gửi kiểm)' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Lưu (giữ kết quả Đạt)' })).not.toBeInTheDocument()
     const section = await panel()
     fireEvent.change(await section.findByLabelText('Nội dung thuyết minh'), { target: { value: 'Đang gõ dở.' } })
     fireEvent.click(tabs.getByRole('tab', { name: 'Lịch sử' }))
-    expect(screen.queryByRole('button', { name: 'Lưu POI (chưa gửi kiểm)' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Lưu (giữ kết quả Đạt)' })).not.toBeInTheDocument()
     expect(await screen.findByRole('region', { name: 'Lịch sử thay đổi' })).toBeInTheDocument()
 
     fireEvent.click(tabs.getByRole('tab', { name: 'Vị trí & camera' }))
@@ -219,8 +273,10 @@ describe('POI narration section (ADR-0060)', () => {
     versions = [version({})]
     renderPage()
     const header = within(await screen.findByRole('region', { name: 'Tình trạng POI' }))
-    expect(header.getByText('Đạt')).toBeInTheDocument()
-    expect(header.getByText('Đang soạn')).toBeInTheDocument()
+    // The same axis names and values as the POI list cards (poi-labels.ts).
+    expect(header.getByText('Đạt').parentElement).toHaveTextContent('Kiểm chứng: Đạt')
+    expect(header.getByText('Chờ duyệt').parentElement).toHaveTextContent('Thuyết minh: Chờ duyệt')
+    expect(header.queryByText(/Điều hướng/)).not.toBeInTheDocument()
     expect(header.getByText('Dùng được cho tuyến: Chưa, vì chưa có thuyết minh đã duyệt')).toBeInTheDocument()
   })
 
@@ -236,15 +292,15 @@ describe('POI narration section (ADR-0060)', () => {
     expect(screen.getByRole('button', { name: 'Dùng lại' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Vị trí & camera' }))
     expect(screen.getByLabelText('Tên POI')).toHaveAttribute('readonly')
-    expect(screen.getByRole('button', { name: 'Lưu POI (chưa gửi kiểm)' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Lưu (giữ kết quả Đạt)' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Lịch sử' }))
     expect(within(await screen.findByRole('region', { name: 'Lịch sử thay đổi' })).queryByRole('button')).not.toBeInTheDocument()
   })
 
   it('labels the description as an internal note and links the narration tab', async () => {
     renderPage('/staff/manage/pois/proposal-1')
-    expect(await screen.findByLabelText('Ghi chú nội bộ (không hiện cho học sinh)')).toBeInTheDocument()
-    expect(screen.getByText(/Lời guide đọc cho học sinh là Thuyết minh/)).toBeInTheDocument()
+    expect(await screen.findByLabelText('Ghi chú nội bộ')).toBeInTheDocument()
+    expect(screen.getByText(/Chỉ Staff xem\. Nội dung cho học sinh ở/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: 'tab Thuyết minh' }))
     expect(screen.getByRole('tab', { name: 'Thuyết minh' })).toHaveAttribute('aria-selected', 'true')
     expect(await panel()).toBeTruthy()

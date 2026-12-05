@@ -9,7 +9,7 @@ import type { RunningTour } from './hooks'
 import { useFleetConnection, useFleetTelemetrySync, type FleetRobot } from './fleet-telemetry'
 import { operationRefusal } from './operation-errors'
 import { checkVerdict } from './operation-labels'
-import { RobotStatusCard, RobotTelemetryPanel } from './OperationParts'
+import { CameraRobotCard, RobotStatusCard, RobotTelemetryPanel } from './OperationParts'
 
 type Handler = (...args: unknown[]) => void
 const hub = vi.hoisted(() => ({
@@ -76,6 +76,17 @@ describe('fleet telemetry from /hubs/operations', () => {
     view.unmount()
     expect(hub.handlers.has('TourUpdated')).toBe(false)
   })
+
+  it('re-reads the bell when the hub says Technical Staff recorded an outcome, and stops listening on unmount', () => {
+    useAuthStore.getState().setAuth('jwt-1', { userId: 'u', username: 'lan', role: 'Staff' })
+    const client = new QueryClient()
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const view = render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>)
+    act(() => hub.handlers.get('StaffNotificationsUpdated')?.())
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['staff', 'notifications'] })
+    view.unmount()
+    expect(hub.handlers.has('StaffNotificationsUpdated')).toBe(false)
+  })
 })
 
 describe('a hub that cannot be created', () => {
@@ -97,6 +108,12 @@ describe('operation refusals', () => {
     expect(refusal.checks?.[0].id).toBe('telemetryFresh')
     expect(refusal.blockedBy).toEqual(['telemetryFresh'])
     expect(refusal.message).toMatch(/từ chối bắt đầu/)
+  })
+
+  it('shows the server sentence when the robot is not ready on the route map, with a fallback', () => {
+    const worded = new ApiError(409, JSON.stringify({ message: 'Robot amr-01 đang gán Betea · betea · phiên bản 1, không phải bản đồ này.', errors: { code: 'ROBOT_NOT_READY_FOR_ROUTE' } }))
+    expect(operationRefusal(worded).message).toBe('Robot amr-01 đang gán Betea · betea · phiên bản 1, không phải bản đồ này.')
+    expect(operationRefusal(new ApiError(409, JSON.stringify({ errors: { code: 'ROBOT_NOT_READY_FOR_ROUTE' } }))).message).toMatch(/^Robot chưa sẵn sàng trên bản đồ của tuyến này/)
   })
 
   it('words a 403 by who may act', () => {
@@ -189,7 +206,32 @@ describe('compact robot card on the pre-start check', () => {
     expect(within(tile('Sẵn sàng di chuyển')).getByText('Chưa báo')).toBeInTheDocument()
     expect(screen.getByRole('alert')).toBeInTheDocument()
     expect(screen.getAllByText(/^Báo cáo .*trước$/)[0]).toBeInTheDocument()
-    // Source and exact report age stay folded under "Xem chi tiết".
+    // Source and exact report age stay folded under "Xem chi tiết robot".
+    expect(screen.getByText('Báo cáo gần nhất').closest('details')).not.toHaveAttribute('open')
+  })
+})
+
+describe('camera & robot card of the opening page', () => {
+  function CameraProbe() {
+    useFleetTelemetrySync()
+    return <CameraRobotCard robotCode="amr_01" cameraSource={null} noCameraText="Máy chủ chưa cấp luồng camera." actions={<button type="button">Tự canh chỉnh</button>} />
+  }
+
+  it('draws the readings on the picture, puts the fault on top and keeps the source folded', async () => {
+    useAuthStore.getState().setAuth('jwt-1', { userId: 'u', username: 'lan', role: 'Staff' })
+    render(<QueryClientProvider client={new QueryClient()}><CameraProbe /></QueryClientProvider>)
+    expect(await screen.findByText('Robot chưa gửi báo cáo')).toBeInTheDocument()
+    act(() => hub.handlers.get('FleetUpdated')?.([{ ...ROBOT, localized: false, batteryPercent: 15, faultCode: 'MOTOR_LINK_LOST', syncFresh: false }]))
+
+    const pills = await screen.findByRole('list', { name: 'Trạng thái robot' })
+    expect(within(pills).getByText('Đang rảnh')).toBeInTheDocument()
+    expect(within(pills).getByText('Chưa định vị')).toBeInTheDocument()
+    expect(within(pills).getByText('Pin 15%')).toBeInTheDocument()
+    expect(within(pills).getByText('Di chuyển: chưa báo')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.getByText('Chưa có hình camera')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tự canh chỉnh' })).toBeInTheDocument()
+    expect(screen.getAllByText(/^Báo cáo .*trước$/)[0]).toBeInTheDocument()
     expect(screen.getByText('Báo cáo gần nhất').closest('details')).not.toHaveAttribute('open')
   })
 })

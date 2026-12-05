@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { PageHeader, Pagination, panelClass } from '../../components/ui/ConsolePrimitives'
+import { LoadErrorPanel, PageHeader, Pagination, panelClass } from '../../components/ui/ConsolePrimitives'
 import { DateInput } from '../../components/ui/DateInput'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { formatDateTime } from '../../components/ui/date-time'
-import { buttonClass, inputClass, labelClass, rowClass } from '../../components/ui/ui-classes'
-import { AdminErrorPanel, AdminPage, SkeletonRows } from '../../features/administration/AdminUi'
+import { buttonClass, inputClass, labelClass, rowClass, thClass } from '../../components/ui/ui-classes'
+import { AdminPage, SkeletonRows } from '../../features/administration/AdminUi'
 import { AUDIT_PAGE_SIZE, listAuditLogs, type AuditLogEntry } from '../../features/administration/audit/audit-api'
-import { AUDIT_ACTION_GROUPS, auditActionLabel, auditActorLabel, auditEntityLabel, auditResult } from '../../features/administration/audit/audit-labels'
+import { AUDIT_ACTION_GROUPS, auditActionLabel, auditActorLabel, auditEntityLabel, auditResult, auditTargetLabel } from '../../features/administration/audit/audit-labels'
 import { useDebouncedValue } from '../../features/administration/use-debounced-value'
 import { ToneBadge } from '../../features/technical/TechnicalUi'
 import { errorText } from '../../features/technical/technical-format'
@@ -41,11 +41,11 @@ export default function AdminAuditLogsPage() {
         <button type="button" className={buttonClass('secondary')} disabled={!filtered} onClick={() => change(blankFilters)}>Xóa lọc</button>
       </div>
       {logs.isPending ? <SkeletonRows rows={6} label="Đang tải nhật ký" />
-        : logs.isError ? <div className="p-4"><AdminErrorPanel title={errorText(logs.error)} onRetry={() => void logs.refetch()} /></div>
+        : logs.isError ? <div className="p-4"><LoadErrorPanel title={errorText(logs.error)} onRetry={() => void logs.refetch()} /></div>
         : !logs.data.data.length ? (filtered ? <EmptyState variant="noMatch" onClear={() => change(blankFilters)} /> : <EmptyState variant="empty" title="Chưa có nhật ký" />)
         : <>
           <table className="block w-full text-left md:table">
-            <thead className="hidden border-b border-[#e2e8f0] md:table-header-group"><tr>{COLUMNS.map(title => <th key={title} className="bg-[#f8fafc] px-4 py-3 text-xs font-semibold text-[#475569]">{title}</th>)}</tr></thead>
+            <thead className="hidden border-b border-[#e2e8f0] md:table-header-group"><tr>{COLUMNS.map(title => <th key={title} className={thClass}>{title}</th>)}</tr></thead>
             <tbody className="block divide-y divide-[#eef1f4] md:table-row-group">{logs.data.data.map(entry => <AuditRow key={entry.id} entry={entry} />)}</tbody>
           </table>
           <Pagination page={page} pageCount={logs.data.pagination.totalPages} total={logs.data.pagination.totalItems} pageSize={AUDIT_PAGE_SIZE} onPage={setPage} label="Phân trang nhật ký" />
@@ -56,10 +56,11 @@ export default function AdminAuditLogsPage() {
 
 function AuditRow({ entry }: { entry: AuditLogEntry }) {
   const result = auditResult(entry.resultCode)
+  const target = auditTargetLabel(entry, formatDateTime)
   return <tr className={`${rowClass} block py-2 md:table-row md:py-0`}>
     <td data-label={COLUMNS[0]} className={`${cellClass} text-xs text-[#64748b] tabular-nums md:whitespace-nowrap`}>{formatDateTime(entry.occurredAt)}</td>
     <td data-label={COLUMNS[1]} className={`${cellClass} font-medium text-[#0f172a]`}>{auditActionLabel(entry.action)}</td>
-    <td data-label={COLUMNS[2]} className={cellClass}>{auditEntityLabel(entry.entityType)}{(entry.tourName || entry.robotCode) && <p className="text-[11.5px] break-words text-[#64748b]">{entry.tourName ?? entry.robotCode}</p>}</td>
+    <td data-label={COLUMNS[2]} className={cellClass}>{auditEntityLabel(entry.entityType)}{target && <p className="text-[11.5px] break-words text-[#64748b]">{target}</p>}</td>
     <td data-label={COLUMNS[3]} className={cellClass}>{auditActorLabel(entry)}</td>
     <td data-label={COLUMNS[4]} className={cellClass}>{result ? <ToneBadge tone={result.tone}>{result.label}</ToneBadge> : '-'}</td>
   </tr>

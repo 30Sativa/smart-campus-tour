@@ -127,7 +127,9 @@ Thêm một giá trị vào `LEGACY_BASELINE_LIDAR_YAWS` là thay đổi code, p
 
 ## 5. Log theo phiên
 
-- Mỗi `robot manual|map|nav` tạo `SCT_LOG_ROOT/<YYYYmmdd_HHMMSS>_<workflow>/`, gồm:
+- Mỗi `robot manual|map|nav` tạo `SCT_LOG_ROOT/<YYYYmmdd_HHMMSS>_<workflow>/` (hai phiên
+  khởi động trong cùng một giây thành `..._<workflow>_2/`, `_3/`; không bao giờ dùng lại thư
+  mục cũ), gồm:
   - `ros_log/`: `ROS_LOG_DIR` của launch;
   - `session.json`: argv, pid, env tóm tắt;
   - `.sct-session`: đánh dấu thư mục do launcher tạo.
@@ -227,9 +229,22 @@ Astra Pro depth vào local costmap, đặt cạnh LiDAR (`robot/docs/depth-camer
 |---|---|
 | `ENABLE_CAMERA=true` | `robot nav` truyền `enable_camera:=true` |
 | `robot nav --camera` / `--no-camera` | Bật / tắt cho một lần chạy, bỏ qua giá trị profile |
+| `CAMERA_YAW=<rad>` (tùy chọn) | Khi camera bật, truyền `camera_yaw:=<rad>`. Để trống thì dùng mặc định của launch (góc đã đo). Lấy giá trị từ `robot/tools/depth_camera/mount_check.py`; ngoài [-0.5, 0.5] rad bị từ chối |
 
 Khi bật camera, Nav2 nhận thêm RPP `max_allowed_time_to_collision_up_to_carrot` 4.0 (tầm kiểm va chạm
 0.8 m) để robot dừng khi camera còn thấy vật thấp; camera tắt thì file params giữ nguyên.
 Launcher không từ chối nav vì camera. Khi không có USB `2bc5:0403`, thiếu `astra_camera` hoặc
 runtime cũ, nó in `WARNING … LiDAR-only` rồi chạy như baseline. Đọc mục 6 của
 `depth-camera.md` trước khi bật cho demo.
+
+## 12. Đầu camera quay theo POI trong Tour: `FLEET_HEAD_ENABLED`
+
+Mặc định tắt. Với `FLEET_HEAD_ENABLED=true` trong profile, mọi `fleet_bridge` launcher chạy (`robot fleet`,
+`robot fleet --commands` và dịch vụ `sct-fleet.service` ở cả hai chế độ) nhận thêm `-p head_enabled:=true`:
+
+- nút đầu camera của Operator trên web tới được `stm32_bridge` (ADR-0045);
+- khi Nav2 tới một POI của Tour đang chạy, robot tự quay đầu theo preset của POI đó, và về phía trước khi chặng
+  sau bắt đầu (`head_poi_auto`, `robot/ros2_ws/src/fleet_bridge/README.md`).
+
+Cần thêm phía backend `FleetHead__Enabled=true` (`backend/docs/fleet-head.md`); Tour ở chế độ đầu camera AUTO.
+Dịch vụ đọc profile lúc khởi động: sửa xong thì `robot fleet restart`. `robot fleet --dry-run` in argv để kiểm.

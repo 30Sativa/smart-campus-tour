@@ -5,6 +5,7 @@ using SmartCampus.Api.Common.Responses;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.Tours;
 using SmartCampus.Domain.Exceptions;
 
 namespace SmartCampus.Api.ExceptionHandling;
@@ -23,6 +24,10 @@ public sealed class GlobalExceptionHandler(
         {
             ValidationException validationException when UnprocessableFailure(validationException) is { } failure => (
                 StatusCodes.Status422UnprocessableEntity,
+                failure.ErrorMessage,
+                (object?)new { code = failure.ErrorCode }),
+            ValidationException validationException when BadRequestFailure(validationException) is { } failure => (
+                StatusCodes.Status400BadRequest,
                 failure.ErrorMessage,
                 (object?)new { code = failure.ErrorCode }),
             ValidationException validationException => (
@@ -61,6 +66,15 @@ public sealed class GlobalExceptionHandler(
                 {
                     code = conflictException.Code,
                     blockers = conflictException.Blockers.Select(b => new { code = b.Code, message = b.Message })
+                }),
+            ConflictException { Code: TourOperatorPresencePolicy.StillConnected, FieldErrors: not null } conflictException => (
+                StatusCodes.Status409Conflict,
+                conflictException.Message,
+                (object?)new
+                {
+                    code = conflictException.Code,
+                    operatorLastSeenAt = conflictException.FieldErrors["operatorLastSeenAt"],
+                    allowedAt = conflictException.FieldErrors["allowedAt"]
                 }),
             ConflictException conflictException => (
                 StatusCodes.Status409Conflict,
@@ -106,7 +120,10 @@ public sealed class GlobalExceptionHandler(
             Success = false,
             Message = message,
             Data = null,
-            Errors = errors
+            Errors = errors,
+            // A ValidationException thrown with only a message (no field failure) would otherwise lose it.
+            Detail = exception is ValidationException { Errors: var failures } && !failures.Any() &&
+                     !string.IsNullOrWhiteSpace(exception.Message) ? exception.Message : null
         };
 
         await httpContext.Response.WriteAsJsonAsync(response, cancellationToken);
@@ -117,6 +134,10 @@ public sealed class GlobalExceptionHandler(
     private static FluentValidation.Results.ValidationFailure? UnprocessableFailure(ValidationException exception) =>
         exception.Errors.FirstOrDefault(failure =>
             failure.ErrorCode is MapPoiErrorCodes.CameraPresetInvalid or MapPoiErrorCodes.PoseClearanceInsufficient);
+
+    /// <summary>ADR-0079: a missing narration on POI create is a 400 the web can recognise by its code.</summary>
+    private static FluentValidation.Results.ValidationFailure? BadRequestFailure(ValidationException exception) =>
+        exception.Errors.FirstOrDefault(failure => failure.ErrorCode is MapPoiErrorCodes.NarrationRequired);
 
     private static IReadOnlyDictionary<string, string[]> CreateValidationErrors(
         ValidationException exception)

@@ -6,9 +6,11 @@ using SmartCampus.Application.Common.Abstractions.Tours;
 using SmartCampus.Application.Common.Behaviors;
 using SmartCampus.Application.Features.Auth;
 using SmartCampus.Application.Features.Invitations;
+using SmartCampus.Application.Features.StaffNotifications;
 using SmartCampus.Application.Features.StreamRelay;
 using SmartCampus.Application.Features.StudentQuestions;
 using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.TourTalk;
 
 namespace SmartCampus.Application;
 
@@ -23,7 +25,9 @@ public static class DependencyInjection
             config.RegisterServicesFromAssembly(assembly);
 
             // Outermost: notifies consoles only after every transaction below has committed.
+            config.AddOpenBehavior(typeof(TourBallotNotificationBehavior<,>));
             config.AddOpenBehavior(typeof(TourChangeNotificationBehavior<,>));
+            config.AddOpenBehavior(typeof(StaffNoticeNotificationBehavior<,>));
             config.AddOpenBehavior(typeof(ValidationBehavior<,>));
             config.AddOpenBehavior(typeof(AccountTransactionBehavior<,>));
             config.AddOpenBehavior(typeof(PoiMutationTransactionBehavior<,>));
@@ -35,16 +39,21 @@ public static class DependencyInjection
 
         services.AddValidatorsFromAssembly(assembly);
 
-        // Api replaces this with the /hubs/operations broadcaster.
+        // Api replaces these defaults with its /hubs/operations broadcasters.
         services.TryAddSingleton<ITourChangeNotifier, NoTourChangeNotifier>();
+        services.TryAddSingleton<ITourBallotNotifier, NoTourBallotNotifier>();
+        services.TryAddSingleton<IStaffNoticeNotifier, NoStaffNoticeNotifier>();
 
         // Scoped use-case collaborators
+        services.AddScoped<TourBallotSignalQueue>();
         services.AddScoped<InvitationIssuer>();
         services.AddScoped<TourStartPreflight>();
         services.AddScoped<StreamEntitlement>();
+        services.AddScoped<GuideVoiceEntitlement>();
 
-        // Single-instance in-memory rate/lockout guards
+        // Single-instance in-memory rate/lockout/talk stores
         services.AddSingleton<StudentQuestionGate>();
+        services.AddSingleton<TourTalkStore>();
         services.AddSingleton<InvitationCodeGuard>();
         services.AddSingleton<LoginAttemptGate>();
 

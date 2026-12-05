@@ -24,11 +24,20 @@ A SCHEDULED Tour whose start has passed is in none of the tabs, because nothing 
 
 Decision: ADR-0037.
 
-- "Ngừng sử dụng" stops new Tours on the route. Create and the slots picker refuse it with `ROUTE_UNAVAILABLE`, and "Tuyến đã kiểm chứng" hides it.
+- "Ngừng sử dụng" stops new Tours on the route. Create and the slots picker refuse it with `ROUTE_UNAVAILABLE`, and "Tuyến đã chạy thử đạt" hides it.
 - It is always allowed. It cancels no Tour and changes no revision, test run or PASS. Tours already scheduled stay on the route and readable; the confirmation lists them with links.
 - "Mở lại" only lifts the stop. Creating a Tour still needs an effective PASS.
 - Revisions and history stay viewable while a route is stopped.
 - Legacy Routes are unchanged.
+
+## Creating a POI with the form
+
+Decision: ADR-0079 (partially supersedes ADR-0060).
+
+- Staff writes the narration in the create form ("Tạo điểm tham quan", tab "Thuyết minh"); the POI cannot be saved without it (`POI_NARRATION_REQUIRED`).
+- The POI and narration draft 1 are saved together. Another Staff than its last editor approves it; until then the POI cannot be used in a route (`POI_NARRATION_NOT_APPROVED`).
+- While no version is approved, that draft is the POI's only narration: it is edited, not discarded (`NARRATION_LAST_VERSION`).
+- Submitting the POI for verification still does not check narration.
 
 ## Importing POIs from pose files
 
@@ -46,7 +55,7 @@ Decision: ADR-0038.
 
 Decision: ADR-0040.
 
-- A package already uploaded to an area is refused with the version that holds it. The same package in another area is fine, and retrying the same upload returns the original version.
+- A package already uploaded to an area is refused with the version that holds it. Uploading the same package to another area is also refused with 409 `MAP_PACKAGE_DUPLICATE` (naming the active area and version) while an active (`RetiredAt == null`) version holds that SHA-256; retiring that version frees the package for another area, and reopening a retired version refuses with 409 `MAP_PACKAGE_DUPLICATE` if another active version now holds the same package. Retrying the same upload (`requestId`) still returns the original version.
 - The camera head action of a POI is one of Phía trước, Bên trái, Bên phải, Không tự xoay, Quét trái rồi phải (10 to 170 degrees each side) or a custom angle (PAN -170 to 170, TILT -18 to 18), `PoiCameraPresets` (ADR-0045 addendum 10/11/2026). A POI revision that still holds an older value keeps it as history, and the next revision must pick a valid one. A new pose file for such a POI waits until Staff has done that.
 - A newly written pose needs free floor around it, 0,30 m by default: every cell the circle touches must be inside the map and free, not occupied or unknown. This covers Staff POI edits, pose file preview and import, and route start and end poses. The picker draws the circle and shows the same message before submit, and preview shows it per file.
 - Poses already stored stay valid. A content edit that keeps the map and position is not checked again, so its PASS still stands. Moving the pose or changing the map is.

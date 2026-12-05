@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SmartCampus.Application;
+using SmartCampus.Application.Common.Abstractions.Speech;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.MapPoi;
@@ -102,6 +103,66 @@ public sealed class TourReadySqlTests
         await h.AssertBlocked(["ROUTE_TEST_PASS_REQUIRED"]);
         await h.Deactivate();
         await h.AssertBlocked(["ROUTE_TEST_PASS_REQUIRED", "ROBOT_NOT_READY_FOR_ROUTE"]);
+    }
+
+    [SchemaV11Fact]
+    public async Task ALegacyNewestCheckOnAnotherMap_BlocksReady_WithTheReadinessReason()
+    {
+        await using var h = await Harness.Create();
+        await h.AddAcceptedRow();
+        var other = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("other", "Other", Guid.NewGuid(), MapPackage("other"))));
+        // ADR-0066: data from before the rule, the robot's newest check is a PASS on a map it does not hold.
+        await h.Database.ExecuteAsync(RobotIntegritySqlTests.LegacyCheckSql(other.Id, Robot));
+
+        var blocker = Assert.Single((await h.Detail()).Permissions.ReadyBlockers!);
+        // Round 3: the reason names what to do on the map the robot holds; the Other check is only the robot page's detail.
+        Assert.Equal(("ROBOT_NOT_READY_FOR_ROUTE",
+                await RobotReadinessTestSupport.NotCheckedOnAssignedMapAsync(h.Database.ConnectionString, Robot, "Pilot · pilot · phiên bản 1")),
+            (blocker.Code, blocker.Message));
+        await h.AssertBlocked(["ROBOT_NOT_READY_FOR_ROUTE"], restoreSql: $"DELETE dbo.MapDeploymentChecks WHERE MapVersionId = '{other.Id}';");
+        Assert.True((await h.Detail()).Permissions.CanMarkReady);
+    }
+
+    [SchemaV11Fact]
+    public async Task ADwellShorterThanItsNarration_BlocksReady_NamingThePoiAndBothNumbers()
+    {
+        // ADR-0076 (FR-29): estimated length = ceil(characters / Routes:NarrationCharsPerSecond, 10 by default).
+        // The harness stops are "Thư viện" (30 s) and "Phòng lab" (45 s).
+        await using var h = await Harness.Create();
+        await h.AddAcceptedRow();
+        var first = $"UPDATE dbo.RouteRevisionStops SET NarrationText = REPLICATE(N'a', {{0}}) WHERE RouteRevisionId = '{h.Route.RevisionId}' AND StopOrder = 1;";
+        var restore = $"UPDATE dbo.RouteRevisionStops SET NarrationText = N'Đây là điểm tham quan.' WHERE RouteRevisionId = '{h.Route.RevisionId}';";
+
+        // 301 characters: 31 s of narration in a 30 s stop.
+        await h.AssertBlocked(["DWELL_SHORTER_THAN_NARRATION"], string.Format(first, 301));
+        var blocker = Assert.Single((await h.Detail()).Permissions.ReadyBlockers!);
+        Assert.Contains("Thư viện", blocker.Message);
+        Assert.Contains("30 giây", blocker.Message);
+        Assert.Contains("31 giây", blocker.Message);
+        // Each short stop is its own blocker, in stop order.
+        await h.AssertBlocked(["DWELL_SHORTER_THAN_NARRATION", "DWELL_SHORTER_THAN_NARRATION"],
+            $"UPDATE dbo.RouteRevisionStops SET NarrationText = REPLICATE(N'b', 451) WHERE RouteRevisionId = '{h.Route.RevisionId}' AND StopOrder = 2;",
+            restore);
+
+        // Exactly as long as the dwell (300 characters = 30 s) is enough.
+        await h.Database.ExecuteAsync(string.Format(first, 300));
+        Assert.Empty((await h.Detail()).Permissions.ReadyBlockers!);
+        // No narration text (nothing for the browser voice to read) has no estimate and does not block.
+        await h.Database.ExecuteAsync($"UPDATE dbo.RouteRevisionStops SET NarrationText = NULL WHERE RouteRevisionId = '{h.Route.RevisionId}';");
+        var detail = await h.Detail();
+        Assert.True(detail.Permissions.CanMarkReady);
+        await h.Ready(new(Guid.NewGuid(), detail.Tour.RowVersion));
+        Assert.Equal("READY", (await h.Detail()).Tour.State);
+    }
+
+    [SchemaV11Fact]
+    public async Task ASlowerConfiguredPace_BlocksAStopTheDefaultLetsThrough()
+    {
+        await using var h = await Harness.Create(services => services.AddSingleton(new RouteRuleSettings(null, null, 5m)));
+        await h.AddAcceptedRow();
+        // 200 characters: 20 s at the default pace, 40 s at 5 characters per second, longer than the 30 s stop.
+        await h.AssertBlocked(["DWELL_SHORTER_THAN_NARRATION"],
+            $"UPDATE dbo.RouteRevisionStops SET NarrationText = REPLICATE(N'a', 200) WHERE RouteRevisionId = '{h.Route.RevisionId}' AND StopOrder = 1;");
     }
 
     [SchemaV11Fact]
@@ -237,6 +298,13 @@ public sealed class TourReadySqlTests
     }
 
     /// <summary>A versioned SCHEDULED Tour on a tested revision with its robot reserved; also used by the Start preflight tests.</summary>
+    /// <summary>The narration voice switched off, as when <c>AzureSpeech</c> is not configured.</summary>
+    internal sealed class NoNarrationSpeech : INarrationSpeech
+    {
+        public bool Enabled => false;
+        public Task<byte[]> SynthesizeAsync(string text, CancellationToken ct) => throw new InvalidOperationException("Narration voice is off in tests.");
+    }
+
     internal sealed class Harness(InitialAdminSeederTests.EmptySchemaDatabase database, ServiceProvider provider,
         Guid technicalId, Guid staffId, Guid operatorId) : IAsyncDisposable
     {
@@ -246,6 +314,7 @@ public sealed class TourReadySqlTests
         public Guid TechnicalId => technicalId;
         public Guid TourId { get; private set; }
         public RouteRevisionView Route { get; private set; } = null!;
+        public Guid MapId { get; private set; }
         public DateTimeOffset Start { get; } =
             new(DateOnly.FromDateTime(DateTime.UtcNow.AddDays(10)).ToDateTime(new TimeOnly(8, 15)), TimeSpan.FromHours(7));
         public ApplicationDbContext Context() => new(new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlServer(database.ConnectionString).Options);
@@ -270,6 +339,8 @@ public sealed class TourReadySqlTests
             services.AddSingleton<IConfiguration>(configuration);
             services.AddInfrastructure(configuration);
             services.AddSingleton(new FleetSyncSettings(TimeSpan.FromMinutes(5), TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(5)));
+            // Program.cs registers the Azure narration voice (ADR-0081); the Student view needs one, so the harness has a silent one.
+            services.AddSingleton<INarrationSpeech, NoNarrationSpeech>();
             configure?.Invoke(services);
             var harness = new Harness(database, services.BuildServiceProvider(), technical.Id, staff.Id, operatorUser.Id);
             await harness.Prepare(twoStopsToEndPose);
@@ -279,6 +350,7 @@ public sealed class TourReadySqlTests
         private async Task Prepare(bool twoStopsToEndPose)
         {
             var map = await Send(new CreateMapVersionCommand(technicalId, new("pilot", "Pilot", Guid.NewGuid(), MapPackage("ready"))));
+            MapId = map.Id;
             await using (var db = Context())
             {
                 var now = DateTimeOffset.UtcNow;
@@ -287,25 +359,38 @@ public sealed class TourReadySqlTests
                     CredentialHint = "abcd", CredentialIssuedAt = now, CredentialIssuedByUserId = technicalId });
                 await db.SaveChangesAsync();
             }
-            await Send(new RecordMapDeploymentCommand(technicalId, map.Id, new(Guid.NewGuid(), Robot, map.PackageSha256, true, true, "Kiểm tra triển khai.")));
+            // ADR-0066: the robot holds the map and has a passing check on it. The check is written in SQL, not through the
+            // command: a PASS needs a live report, and these Tour tests start with a robot that has not reported yet.
+            await RobotReadinessTestSupport.AssignAndReportAsync(provider, database.ConnectionString, Robot, map.Id, technicalId, report: false);
+            await database.ExecuteAsync($"""
+                INSERT dbo.MapDeploymentChecks(Id, MapVersionId, RobotId, PackageSha256, LocalizationPassed, DisplayPassed, EvidenceNote,
+                    CheckedByUserId, RequestId, RequestHash, CheckedAt)
+                SELECT NEWID(), map.Id, robot.Id, map.PackageSha256, 1, 1, N'Kiểm tra triển khai.', '{technicalId}', NEWID(),
+                    HASHBYTES('SHA2_256', N'deployment-check'), '{provider.GetRequiredService<TimeProvider>().GetUtcNow():O}'
+                FROM dbo.MapVersions map CROSS JOIN dbo.Robots robot WHERE map.Id = '{map.Id}' AND robot.RobotCode = N'{Robot}';
+                """);
             var library = await VerifiedPoi(map.Id, "Thư viện", 1.5m, 1.5m);
             // Every route has two stops (docs/lich-tour-theo-ca.md §2); twoStopsToEndPose now only adds the end pose.
             var stops = new List<RouteRevisionStopInput> { new(library, 30, [new("FRONT", 30)]),
                 new(await VerifiedPoi(map.Id, "Phòng lab", 2.5m, 1.5m), 45, [new("FRONT", 45)]) };
             var route = await Send(new SaveRouteRevisionCommand(staffId, null, new(Guid.NewGuid(), 0, "Tuyến READY", null, map.Id, 2.5m, 2.5m, 0m,
-                twoStopsToEndPose ? "POSE" : "LAST_POI", twoStopsToEndPose ? 1.5m : null, twoStopsToEndPose ? 2.5m : null, twoStopsToEndPose ? 0m : null, stops)));
+                twoStopsToEndPose ? "POSE" : "LAST_POI", twoStopsToEndPose ? 2.5m : null, twoStopsToEndPose ? 2.5m : null, twoStopsToEndPose ? 0m : null, stops)));
+            // ADR-0065: a new save may only return to the start, so the separate end pose (1.5, 2.5) these Tours drive to is
+            // written the way a revision saved before that rule holds it; such revisions keep running.
+            if (twoStopsToEndPose)
+                await database.ExecuteAsync($"UPDATE dbo.RouteRevisions SET EndX = 1.5 WHERE Id = '{route.RevisionId}';");
             await Send(new SubmitRouteRevisionCommand(staffId, route.RouteId, route.RevisionId, new(Guid.NewGuid(), 1)));
             Route = await Send(new RecordRouteTestRunCommand(technicalId, route.RouteId, route.RevisionId,
-                new(Guid.NewGuid(), Robot, staffId, "PASS", true, true, true, 260, null, "Chạy thử đạt.")));
+                new(Guid.NewGuid(), Robot, staffId, "PASS", true, true, true, null, "Chạy thử đạt.")));
             TourId = await CreateTour(Start);
         }
 
-        private async Task<Guid> VerifiedPoi(Guid mapId, string name, decimal x, decimal y)
+        public async Task<Guid> VerifiedPoi(Guid mapId, string name, decimal x, decimal y)
         {
-            var proposal = await Send(new CreatePoiProposalCommand(staffId, new(Guid.NewGuid(), new(mapId, name, "Tham quan", null, x, y, 0m, "FRONT"))));
+            var proposal = await Send(new CreatePoiProposalCommand(staffId, new(Guid.NewGuid(), new(mapId, name, "Tham quan", null, x, y, 0m, "FRONT"), PoiTestNarration.Draft)));
             var submitted = await Send(new SubmitPoiProposalCommand(staffId, proposal.Id, new(Guid.NewGuid(), 1, proposal.RowVersion)));
             await Send(new RecordPoiVerificationCommand(technicalId, proposal.Id, 1, new(Guid.NewGuid(), 1, submitted.RowVersion, Robot, "PASS", true, true, true, true, null, "Kiểm tra tại chỗ.")));
-            await NarrationSeed.ApproveAsync(Send, staffId, operatorId, proposal.Id);
+            await NarrationSeed.ApproveAsync(Send, staffId, operatorId, proposal);
             return proposal.Revision.Id;
         }
 
@@ -330,7 +415,7 @@ public sealed class TourReadySqlTests
         public Task<TourMutationResult> Reopen(ReopenTourRequest request) => Send(new ReopenTourCommand(TourId, staffId, request));
 
         public Task FailRouteTest() => Send(new RecordRouteTestRunCommand(technicalId, Route.RouteId, Route.RevisionId,
-            new(Guid.NewGuid(), Robot, staffId, "FAIL", false, true, true, 260, "Kẹt ở cửa", "Chạy lại không đạt.")));
+            new(Guid.NewGuid(), Robot, staffId, "FAIL", false, true, true, "Kẹt ở cửa", "Chạy lại không đạt.")));
 
         public async Task Deactivate()
         {

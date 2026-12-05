@@ -1,36 +1,33 @@
 import { Suspense, useCallback, useEffect } from 'react'
-import { Outlet, useLocation } from 'react-router'
+import { Link, Outlet, useLocation } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { repQueryKeys } from './representative-hooks'
+import { useRepresentativeTourSync } from './representative-tour-sync'
 import { useLogout } from '../../auth/use-logout'
 import { roleLabel } from '../../auth/roles'
+import { useMyAvatarUrl } from '../account/hooks'
 import { useAuthStore } from '../../stores/auth-store'
-import { useConsoleDrawer } from '../../components/ui/use-mobile-nav'
-import { useCurrentPageTitle } from '../../components/ui/use-page-title'
-import { MobileNavScrim } from '../../components/ui/ConsoleSidebar'
-import { ConsoleAccountMenu, ConsoleHeader } from '../../components/ui/ConsoleHeader'
-import { consoleCrumbs } from '../../components/ui/console-crumbs'
-import { GroupedSidebar } from '../../components/ui/GroupedSidebar'
-import { softConsoleGround } from '../../components/ui/ui-classes'
+import { ConsoleAccountMenu } from '../../components/ui/ConsoleHeader'
+import { RegistrationResultDialog } from './components/RegistrationResultDialog'
 import { PageSkeleton } from './components/RepUi'
 import { RepBell } from './RepBell'
-import { REP_NAV, REP_NAV_ENTRIES, repActivePath, repPageTitle } from './rep-nav'
+import { Toaster } from '../../components/ui/Toaster'
+import { REP_NAV, repActivePath } from './rep-nav'
 import './representative.css'
+import './approved-layout.css'
 
 /**
- * The Representative shell, in the shared console chrome: the soft grouped
- * sidebar (logo, pages, fold to a rail, sign-out) and the shared console header
- * with the breadcrumb, the bell and the account. The pages inside keep their own
- * Representative layout (`rep-*` classes), on the console palette: a primary
- * `rep-btn--primary` is the same console blue as `buttonClass('primary')`.
+ * The Representative shell. With only three pages there is no sidebar: one bar at the top holds the logo
+ * on the left, the pages as tabs in the centre, the bell and the account on the right (profile and sign-out). On a phone the tabs move to a
+ * second row that scrolls sideways. The pages inside keep their own Representative layout (`rep-*` classes).
  */
 export default function RepresentativeShell() {
-  const drawer = useConsoleDrawer()
+  useRepresentativeTourSync()
   const location = useLocation()
   const user = useAuthStore(state => state.user)
+  const avatarUrl = useMyAvatarUrl(!!user)
   const logout = useLogout()
   const handleLogout = useCallback(() => { void logout() }, [logout])
-  const pageTitle = useCurrentPageTitle()
   const queryClient = useQueryClient()
   useEffect(() => {
     function clearOwner(owner: string | undefined) {
@@ -48,44 +45,57 @@ export default function RepresentativeShell() {
   }, [queryClient])
 
   const current = repActivePath(location.pathname)
-  const { section, parent, title } = repPageTitle(location.pathname)
-  const entry = parent ?? REP_NAV.find((item) => item.path === current)?.label ?? null
-  const crumbs = consoleCrumbs({ section, entry, page: pageTitle ?? title })
+
+  const tabList = (
+    <ul className="rep-shell-nav-list">
+      {REP_NAV.map(({ path, label, icon: Icon }) => {
+        const active = current === path
+        return (
+          <li key={path}>
+            <Link to={path} aria-current={active ? 'page' : undefined}
+              className="rep-shell-nav-link">
+              <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
+              {label}
+            </Link>
+          </li>
+        )
+      })}
+    </ul>
+  )
 
   return (
-    <div className={`flex h-[100dvh] overflow-hidden ${softConsoleGround}`}>
-      <a href="#rep-main" className="sr-only z-[80] rounded-xl bg-white px-4 py-2 text-sm font-semibold text-[#0f172a] shadow-lg focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]">Đến nội dung chính</a>
-      <MobileNavScrim open={drawer.open} label="Đóng điều hướng đại diện" onClose={drawer.close} />
+    <div className="rep-shell">
+      <a href="#rep-main" className="rep-shell-skip">Đến nội dung chính</a>
 
-      <GroupedSidebar
-        id="rep-navigation"
-        look="soft"
-        label="Khu vực đại diện trường"
-        navLabel="Điều hướng đại diện trường"
-        homePath="/dai-dien"
-        subtitle="DT-AMR · Đại diện trường"
-        entries={REP_NAV_ENTRIES}
-        currentPath={current}
-        onNavigate={drawer.close}
-        onLogout={handleLogout}
-        open={drawer.open}
-        panelRef={drawer.panelRef}
-        closeRef={drawer.closeButtonRef}
-      />
-
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-        <ConsoleHeader crumbs={crumbs} menuOpen={drawer.open} menuControls="rep-navigation" menuLabel="Mở điều hướng đại diện" onMenu={drawer.openDrawer} menuButtonRef={drawer.menuButtonRef}>
-          <RepBell />
-          <ConsoleAccountMenu name={user?.username || 'Đại diện'} role={roleLabel(user?.role ?? 'Representative')} profilePath="/dai-dien/ho-so" profileCurrent={location.pathname.startsWith('/dai-dien/ho-so')} onLogout={handleLogout} onNavigate={drawer.close} />
-        </ConsoleHeader>
-
-        <main id="rep-main" tabIndex={-1} className="rep-app rep-main min-h-0 flex-1 overflow-x-hidden overflow-y-auto focus:outline-none">
-          <span key={`sweep-${location.pathname}`} aria-hidden="true" className="console-sweep pointer-events-none fixed top-0 right-0 left-0 z-[70] h-0.5 bg-[#2d719e]" />
-          <div key={location.pathname} className="console-enter min-h-full">
-            <Suspense fallback={<PageSkeleton />}><Outlet /></Suspense>
+      <header className="rep-shell-header">
+        <div className="rep-shell-header-inner">
+          <Link to="/dai-dien" className="rep-shell-brand">
+            <img src="/images/logo.png" alt="" width={36} height={36} />
+            <span>
+              <strong>CampusTour</strong>
+              <small>Đại diện trường</small>
+            </span>
+          </Link>
+          {/* One nav: centred in the bar from md up, its own sideways-scrolling row below on a phone. */}
+          <nav aria-label="Điều hướng đại diện trường" className="rep-shell-nav">
+            {tabList}
+          </nav>
+          <div className="rep-shell-account">
+            <RepBell />
+            <ConsoleAccountMenu avatarUrl={avatarUrl} name={user?.username || 'Đại diện'} role={roleLabel(user?.role ?? 'Representative')} profilePath="/dai-dien/ho-so" profileCurrent={location.pathname.startsWith('/dai-dien/ho-so')} onLogout={handleLogout} />
           </div>
-        </main>
-      </div>
+        </div>
+      </header>
+
+      <main id="rep-main" tabIndex={-1} className="rep-app rep-main">
+        {/* No key on the path: pages that key their own records reset themselves, and a tab change no longer remounts the whole page. */}
+        <div className="rep-page-enter">
+          <Suspense fallback={<PageSkeleton />}><Outlet /></Suspense>
+        </div>
+      </main>
+      <RegistrationResultDialog />
+      {/* The shared notification stack: Hồ sơ and the invitation panel report saves through notify(). */}
+      <Toaster />
     </div>
   )
 }

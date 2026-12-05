@@ -1,15 +1,17 @@
-import { Link } from 'react-router'
-import { CalendarDays, ClipboardList, Hourglass } from 'lucide-react'
 import { useRepRegistrations, useRepTours } from '../../features/representative/representative-hooks'
-import { RepPage, RepSection, ErrorState, EmptyState, PageSkeleton } from '../../features/representative/components/RepUi'
-import { TourCard } from '../../features/representative/components/TourCard'
+import { RepPage, ErrorState, PageSkeleton } from '../../features/representative/components/RepUi'
 import { tourImages } from '../../features/representative/tour-image'
-import { RegistrationCard } from '../../features/representative/components/RegistrationCard'
-import { RepAttention, RepHero, RepOverviewHeader } from '../../features/representative/components/DashboardParts'
-import { isReviewExpired, readRepError } from '../../features/representative/rep-format'
+import { RepAgendaCard, RepHero, RepOpenTours, RepOverviewHeader, RepTodoCard } from '../../features/representative/components/DashboardParts'
+import { isClosedRegistration, readRepError } from '../../features/representative/rep-format'
 import { nextUpcomingRegistration, useUpcomingRepRegistrations } from '../../features/representative/upcoming-registrations'
 import { groupRecentActivity } from '../../features/representative/recent-activity'
+import { overviewTodos, recentlyEnded, upcomingAgenda } from '../../features/representative/overview'
 
+/**
+ * Representative home: what needs the Representative now, the school's visit agenda, the next visit with its
+ * progress, and Tours still open for registration. Every list comes from an owner-scoped query; the complete active
+ * list feeds the to-dos, agenda and next visit, the recent list only the "ended" part of the agenda.
+ */
 export default function RepDashboardPage() {
   const tours = useRepTours({ size: 3, sort: 'scheduledStartAt' })
   const registrations = useRepRegistrations({ size: 5, sort: '-updatedAt' })
@@ -21,31 +23,27 @@ export default function RepDashboardPage() {
   if (!tours.data || !registrations.data || !pending.data) return <PageSkeleton />
 
   const images = tourImages(tours.data.data)
-
-  const recent = groupRecentActivity(registrations.data.data)
-  const next = upcoming.isSuccess ? nextUpcomingRegistration(upcoming.data) : null
-  const needsFix = upcoming.data?.find(registration => registration.state === 'REJECTED' && registration.tourState === 'SCHEDULED' && !isReviewExpired(registration)) ?? null
+  const active = upcoming.isSuccess ? upcoming.data : null
+  const upcomingError = upcoming.error ? readRepError(upcoming.error).message : undefined
+  const retryUpcoming = () => void upcoming.refetch()
+  const next = active ? nextUpcomingRegistration(active) : null
+  const registeredTourIds = active
+    ? new Set(active.filter(r => (r.state === 'SUBMITTED' || r.state === 'APPROVED') && !isClosedRegistration(r)).map(r => r.tourId))
+    : null
 
   return <RepPage>
     <RepOverviewHeader />
-    {needsFix && <RepAttention registration={needsFix} />}
-    <dl className="rep-compact-summary" aria-label="Tổng quan đăng ký">
-      <div><dt><CalendarDays size={16} aria-hidden="true" />Buổi nhận đăng ký</dt><dd className="num">{tours.data.pagination.totalItems}</dd><p className="rep-hint">Các buổi đang nhận đăng ký đoàn</p></div>
-      <div><dt><ClipboardList size={16} aria-hidden="true" />Đăng ký của tôi</dt><dd className="num">{registrations.data.pagination.totalItems}</dd><p className="rep-hint">Tất cả hồ sơ đăng ký của bạn</p></div>
-      <div><dt><Hourglass size={16} aria-hidden="true" />Chờ duyệt</dt><dd className="num">{pending.data.pagination.totalItems}</dd><p className="rep-hint">Đang chờ Đại học FPT xét duyệt</p></div>
-    </dl>
-    <RepHero next={next} loading={upcoming.isPending} error={upcoming.error ? readRepError(upcoming.error).message : undefined} onRetry={() => void upcoming.refetch()} />
-    <div className="rep-overview-grid">
-      <RepSection className="rep-card" title="Hoạt động gần đây" action={<Link to="/dai-dien/dang-ky" className="rep-text-link">Đăng ký của tôi</Link>}>
-        {recent.length ? <div className="rep-reg-list">{recent.map(item => item.kind === 'registration'
-          ? <RegistrationCard key={item.registration.id} registration={item.registration} />
-          : <article key={item.key} className="rep-closed rep-activity-group"><div><h3>{item.label}</h3><p className="rep-reg-sub">{item.registrations.map(r => r.tourName).join(', ')}</p></div><Link to={item.to} className="rep-text-link">Xem các đăng ký đã hủy</Link></article>)}</div>
-          : <EmptyState variant="empty" title="Bạn chưa có đăng ký nào." />}
-      </RepSection>
-      <RepSection className="rep-card" title="Buổi đang nhận đăng ký" action={<Link to="/dai-dien/buoi" className="rep-text-link">Xem tất cả buổi</Link>}>
-        {tours.data.data.length ? <div className="rep-tour-list">{tours.data.data.map(tour => <TourCard key={tour.id} tour={tour} image={images.get(tour.id)} compact />)}</div>
-          : <EmptyState variant="empty" title="Hiện chưa có buổi nhận đăng ký." />}
-      </RepSection>
+    <div className="rep-home">
+      <div className="rep-home-main">
+        <RepTodoCard todos={active ? overviewTodos(active) : null} pendingCount={pending.data.pagination.totalItems}
+          loading={upcoming.isPending} error={upcomingError} />
+        <RepAgendaCard upcoming={active ? upcomingAgenda(active) : null} ended={groupRecentActivity(recentlyEnded(registrations.data.data))}
+          hasRegistrations={registrations.data.pagination.totalItems > 0} loading={upcoming.isPending} error={upcomingError} onRetry={retryUpcoming} />
+      </div>
+      <div className="rep-home-aside">
+        <RepHero next={next} image={next ? images.get(next.tourId) : undefined} loading={upcoming.isPending} error={upcomingError} onRetry={retryUpcoming} />
+        <RepOpenTours tours={tours.data.data} total={tours.data.pagination.totalItems} images={images} registeredTourIds={registeredTourIds} />
+      </div>
     </div>
   </RepPage>
 }

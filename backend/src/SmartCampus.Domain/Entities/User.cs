@@ -21,6 +21,8 @@ public partial class User
 
     public DateTimeOffset? UpdatedAt { get; set; }
 
+    public string? AvatarUrl { get; set; }
+
     public virtual ICollection<AuditLog> AuditLogs { get; set; } = new List<AuditLog>();
 
     public virtual ICollection<BranchRequest> BranchRequestRequestedByUsers { get; set; } = new List<BranchRequest>();
@@ -84,6 +86,10 @@ public partial class User
     public virtual ICollection<TourRobotReservation> TourRobotReservationReleasedByUsers { get; set; } = new List<TourRobotReservation>();
 
     public virtual ICollection<TourRobotReservation> TourRobotReservationReservedByUsers { get; set; } = new List<TourRobotReservation>();
+
+    public virtual ICollection<TourStopLock> TourStopLockLockedByUsers { get; set; } = new List<TourStopLock>();
+
+    public virtual ICollection<TourStopLock> TourStopLockUnlockedByUsers { get; set; } = new List<TourStopLock>();
 
     public virtual ICollection<TourScheduleBlock> TourScheduleBlockCreatedByUsers { get; set; } = new List<TourScheduleBlock>();
 

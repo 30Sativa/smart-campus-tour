@@ -49,12 +49,23 @@ export function headingFromPoints(from: RosPoint, to: RosPoint): number | null {
   return normalizeYaw(Math.atan2(to.y - from.y, to.x - from.x))
 }
 
-export function quantizePosition(point: RosPoint): RosPoint {
-  return { x: Number(point.x.toFixed(4)), y: Number(point.y.toFixed(4)) }
+/** Metres at the server's stored precision (4 decimals, PoiProposalRules.EnsurePersistedPrecision). */
+export function quantizeMeters(value: number): number {
+  return Number(value.toFixed(4))
 }
 
+export function quantizePosition(point: RosPoint): RosPoint {
+  return { x: quantizeMeters(point.x), y: quantizeMeters(point.y) }
+}
+
+/** Radians at the server's stored precision (6 decimals), normalised to (-π, π]. */
 export function quantizeYaw(yaw: number): number {
   return Number(normalizeYaw(yaw).toFixed(6))
+}
+
+/** A heading typed in degrees, as the radians the map click would store. */
+export function yawFromDegrees(degrees: number): number {
+  return quantizeYaw(degrees * Math.PI / 180)
 }
 
 /** Invert the actual SVG screen CTM, including viewBox letterboxing and pan/zoom. */
@@ -112,6 +123,16 @@ export function poseClearance(grid: GridGeometry, pixels: Uint8ClampedArray | nu
 
 export function clearanceMessage(radius: number) {
   return `Điểm quá sát vật cản (cần trống bán kính ${radius.toFixed(2).replace('.', ',')} m).`
+}
+
+/**
+ * A yaw in radians as degrees to one decimal in (-180, 180], the text of the Staff POI form's heading field; '' when
+ * unset. The Technical POI screens print the same number, so both teams read one heading.
+ */
+export const yawDegreesText = (yaw: number | null) => {
+  if (yaw == null) return ''
+  const degrees = Math.round((yaw * 180 / Math.PI) * 10) / 10
+  return String(degrees <= -180 ? degrees + 360 : degrees)
 }
 
 /** A yaw in radians as whole degrees in (-180, 180], the way Staff reads a heading. */

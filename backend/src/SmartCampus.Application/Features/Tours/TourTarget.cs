@@ -69,7 +69,7 @@ internal static class TourTarget
         var view = await RouteRevisionMapper.Load(revisions, revision.RouteId, revision.Id, false, ct);
         var run = view.VerificationStatus == "PASS" ? view.TestRuns.SingleOrDefault(item => item.Id == view.EffectiveTestRunId) : null;
         if (run is null)
-            throw new ConflictException("Phiên bản tuyến chưa có kết quả chạy thử đạt.", "ROUTE_TEST_PASS_REQUIRED");
+            throw new ConflictException(RouteTestPassRequiredMessage(view), "ROUTE_TEST_PASS_REQUIRED");
         if (view.EligibilityIssues.Count > 0)
             throw new ConflictException("Có POI trong tuyến không còn kết quả đạt.", "POI_VERIFICATION_STALE");
         var map = await maps.FindMapVersionAsync(revision.MapVersionId, includePackage: false, ct)
@@ -79,12 +79,30 @@ internal static class TourTarget
         return run;
     }
 
-    /// <summary>Null when this robot can run the revision. Create, slots and the robot list all ask here.</summary>
+    /// <summary>
+    /// Why the revision has no applied PASS. A FAIL may have been recorded on another save with the same path (ADR-0023
+    /// addendum), so the message names the run itself rather than "this revision".
+    /// </summary>
+    internal static string RouteTestPassRequiredMessage(RouteRevisionView view)
+    {
+        // ADR-0065: a voting route whose PASS runs have not yet driven every leg a vote could pick.
+        if (view.VerificationStatus == RouteLegCoverage.LegsIncomplete && view.LegCoverage is { } coverage)
+            return $"Tuyến cho Viewer chọn điểm tiếp theo còn {coverage.MissingLegs.Count}/{coverage.RequiredCount} chặng chưa chạy thử đạt: " +
+                $"{string.Join(", ", coverage.MissingLegs.Select(leg => $"{leg.FromName} → {leg.ToName}"))}. Ghi thêm lần chạy thử theo thứ tự khác.";
+        if (view.VerificationStatus != "FAIL" || view.TestRuns.SingleOrDefault(item => item.Id == view.EffectiveTestRunId) is not { } failed)
+            return "Phiên bản tuyến chưa có kết quả chạy thử đạt.";
+        var at = failed.CheckedAt.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        return string.IsNullOrWhiteSpace(failed.FailureReason)
+            ? $"Lần chạy thử mới nhất của đường đi này không đạt ({at})."
+            : $"Lần chạy thử mới nhất của đường đi này không đạt ({at}: lý do {failed.FailureReason}).";
+    }
+
+    /// <summary>
+    /// Null when this robot can run the revision: the shared readiness rule (ADR-0066). Create, slots, the robot list, READY
+    /// and Start all ask here.
+    /// </summary>
     public static string? RobotBlockReason(Robot robot, MapDeploymentCheck? latestDeployment, MapVersion map, RouteRevision revision) =>
-        robot.IsDeactivated ? "Robot đã ngừng sử dụng."
-        : robot.FirstAcceptedSyncAt is null ? "Robot chưa xác nhận kết nối."
-        : RouteRobotDeployment.IsCurrent(latestDeployment, map, revision) ? null
-        : "Robot chưa triển khai đúng bản đồ của tuyến.";
+        RobotMapReadiness.EvaluateForRoute(robot, latestDeployment, map, revision).Message;
 
     /// <summary>The physical robot a reservation holds; null when it cannot be found.</summary>
     public static async Task<Robot?> FindReservedRobotAsync(IRouteRevisionRepository revisions, Guid robotId, CancellationToken ct) =>
@@ -105,16 +123,16 @@ internal static class TourTarget
             throw new ConflictException(reason, "ROBOT_NOT_READY_FOR_ROUTE");
     }
 
-    /// <summary>Null when the effective run predates the measurement definition, so it cannot size a reservation.</summary>
-    public static async Task<TourReservationPlan?> PlanReservationAsync(IRouteRevisionRepository revisions, Guid revisionId,
-        RouteTestRunView run, CancellationToken ct)
+    /// <summary>
+    /// The reservation length, estimated from the revision's own dwell and stop positions; the test run only proves the
+    /// route can be driven, it no longer sizes the hold.
+    /// </summary>
+    public static async Task<TourReservationPlan> PlanReservationAsync(IRouteRevisionRepository revisions, RouteRevision revision,
+        TourScheduleSettings settings, CancellationToken ct)
     {
-        if (run.MeasurementBasis != RouteMeasurementBasis.TotalWithDwell) return null;
-        // The run may belong to an earlier revision with the same navigation and different dwell.
-        var tested = await revisions.GetStopsAsync(run.RouteRevisionId, ct);
-        var target = await revisions.GetStopsAsync(revisionId, ct);
-        return new(run.MeasuredDurationSeconds, TourSchedule.ExpectedDurationSeconds(run.MeasuredDurationSeconds,
-            tested.Select(stop => (stop.StopOrder, stop.DwellSeconds)), target.Select(stop => (stop.StopOrder, stop.DwellSeconds))));
+        var estimate = TourSchedule.EstimatedDurationSeconds(revision, await revisions.GetStopsAsync(revision.Id, ct),
+            settings.EstimatedSpeedMetersPerSecond);
+        return new(TourSchedule.StoredDurationSeconds(estimate), estimate);
     }
 
     public static async Task RequireOperatorAsync(IRouteRevisionRepository revisions, Guid userId, CancellationToken ct)

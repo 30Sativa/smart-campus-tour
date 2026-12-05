@@ -1,0 +1,454 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
+import TechnicalMapsPage from '../../routes/technical/TechnicalMapsPage'
+import TechnicalDashboardPage from '../../routes/technical/TechnicalDashboardPage'
+import TechnicalMonitoringPage from '../../routes/technical/TechnicalMonitoringPage'
+import { useAuthStore } from '../../stores/auth-store'
+import type { PhysicalRobotOption, RobotCredentialView } from './api/technical'
+import type { RobotDiagnosticsDetail, TechnicalActionItem, TechnicalDashboard, TechnicalRobotSummary } from './api/diagnostics-api'
+import { TechnicalBell } from './TechnicalBell'
+import { technicalApi } from './api/technical'
+import { connectionStatusLabel, credentialText, dispatchText, mapText, miniPcText, robotNameHint, setupText } from './technical-format'
+
+// Round 7 (27/11): a freshly registered robot walked through the setup by someone new to the Technical area.
+const betea = {
+  id: 'map-betea', areaKey: 'betea', areaName: 'Betea', versionNumber: 1, mapKey: 'betea-v1', packageFileName: 'betea-v1.zip', packageSha256: 'a'.repeat(64),
+  imageFileName: 'map.pgm', imageWidth: 100, imageHeight: 80, resolution: 0.05, frameId: 'map', validationStatus: 'VALID', uploadedAt: '2026-11-20T08:00:00Z',
+}
+const mapItem = (overrides: Record<string, unknown> = {}) => ({ map: betea, runningRobot: null, latestDeployment: null, technicalCheckStatus: 'PASSED', canUseForPoiPreparation: true, preparationBlockReasonCode: null,
+  preparationBlockReason: null, preparationEvidence: null, currentlyDeployedOn: [], ...overrides })
+const fresh: PhysicalRobotOption = {
+  id: 'robot-1', robotCode: 'amr_09', displayName: 'Robot mới', firstAcceptedSyncAt: null, firstAcceptedMapKey: null, firstAcceptedFrameId: null,
+  connectionStatus: 'UNCONFIRMED', lastSyncReceivedAt: null, rowVersion: 'AAAAAAAAAAA=',
+  assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null,
+  latestDeployedMapKey: null, latestDeployedFrameId: null, latestDeploymentPassed: null,
+  needsInspection: false, currentTourId: null, currentTourName: null, currentTourState: null, isDispatchEnabled: false,
+  readiness: { state: 'NOT_SET_UP', reasonCode: 'ROBOT_MAP_NOT_ASSIGNED', reason: 'Robot amr_09 chưa được gán bản đồ.', detail: null, nextStep: 'ASSIGN_MAP', mapVersionId: null, mapLabel: null, deploymentCheckedAt: null, reportingOnAssignedMap: false },
+}
+// Assigned, reporting, waiting for its deployment check.
+const assigned: PhysicalRobotOption = {
+  ...fresh, firstAcceptedSyncAt: '2026-11-27T01:00:00Z', firstAcceptedMapKey: 'betea-v1', firstAcceptedFrameId: 'map', connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-11-27T02:00:00Z',
+  assignedMapVersionId: 'map-betea', assignedAreaName: 'Betea', assignedVersionNumber: 1, assignedMapKey: 'betea-v1', assignedFrameId: 'map', mapAssignedAt: '2026-11-27T00:30:00Z', mapAssignedByName: 'tech',
+  readiness: { state: 'NOT_READY', reasonCode: 'ROBOT_DEPLOYMENT_CHECK_REQUIRED', reason: 'Robot amr_09 chưa kiểm tra triển khai trên Betea · v1.', detail: null, nextStep: 'DEPLOYMENT_CHECK',
+    mapVersionId: 'map-betea', mapLabel: 'Betea · v1', deploymentCheckedAt: null, reportingOnAssignedMap: true },
+}
+const ready: PhysicalRobotOption = { ...assigned, latestDeployedMapKey: 'betea-v1', latestDeployedFrameId: 'map', latestDeploymentPassed: true,
+  readiness: { ...assigned.readiness, state: 'READY', reasonCode: null, reason: null, nextStep: null, deploymentCheckedAt: '2026-11-27T01:30:00Z' } }
+const credential = (status: RobotCredentialView['status']): RobotCredentialView => ({ robotCode: 'amr_09', status, issuedAt: null, issuedByUserId: null, issuedByName: null,
+  hint: status === 'ACTIVE' ? 'ab12' : null, revokedAt: null, revokedByUserId: null, revokedByName: null, rowVersion: 'AAAAAAAAAAA=', history: [] })
+
+const ok = (data: unknown) => new Response(JSON.stringify({ success: true, message: 'OK', data, errors: null }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+
+let robots: PhysicalRobotOption[] = []
+let maps = [mapItem()]
+let key: RobotCredentialView['status'] | 'loading' = 'NOT_ISSUED'
+let dashboard: TechnicalDashboard
+let detail: RobotDiagnosticsDetail
+let requested: string[] = []
+
+function api(url: URL, init?: RequestInit): Response | Promise<Response> {
+  requested.push(`${init?.method ?? 'GET'} ${url.pathname}`)
+  if (url.pathname === '/api/technical/robots/amr_09/credential' && init?.method === 'POST') return ok({ secret: 'not-for-the-minipc-block', hint: 'cd34', issuedAt: '2026-11-27T03:00:00Z' })
+  if (url.pathname === '/api/maps/versions/map-betea/package') return new Response(new Blob(['zip']), { status: 200, headers: { 'Content-Type': 'application/zip' } })
+  switch (url.pathname) {
+    case '/api/maps/versions': return ok(maps)
+    case '/api/technical/map-areas': return ok([{ areaKey: 'betea', displayName: 'Betea' }])
+    case '/api/technical/physical-robots': return ok(robots)
+    case '/api/robots/amr_09/credential': return key === 'loading' ? new Promise<Response>(() => {}) : ok(credential(key))
+    case '/api/technical/dashboard': return ok(dashboard)
+    case '/api/technical/robots/amr_09/diagnostics': return ok(detail)
+    default: return ok([])
+  }
+}
+
+function renderAt(path: string) {
+  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><MemoryRouter initialEntries={[path]}>
+    <Routes>
+      <Route path="/technical/robots" element={<TechnicalRobotsPage />} />
+      <Route path="/technical/maps" element={<TechnicalMapsPage />} />
+      <Route path="/technical" element={<><TechnicalBell /><TechnicalDashboardPage /></>} />
+      <Route path="/technical/monitoring" element={<TechnicalMonitoringPage />} />
+    </Routes>
+  </MemoryRouter></QueryClientProvider>)
+}
+
+const setupDialog = async () => within(await screen.findByRole('dialog', { name: 'Robot mới' }))
+const readinessBlock = async () => within((await setupDialog()).getByRole('region', { name: 'Trạng thái sẵn sàng' }))
+/** One step of the setup list, opened ("Xem / đổi" on a done step), once the key status has loaded. */
+const setupStep = async (name: string) => {
+  const step = (await setupDialog()).getByRole('region', { name })
+  await waitFor(() => expect(screen.queryByText(setupText.keyChecking)).not.toBeInTheDocument())
+  const open = within(step).queryByRole('button', { name: 'Xem / đổi' })
+  if (open) fireEvent.click(open)
+  return within(step)
+}
+
+const summary = (overrides: Partial<TechnicalRobotSummary> = {}): TechnicalRobotSummary => ({
+  id: 'robot-1', robotCode: 'amr_09', displayName: 'Robot mới', connectionStatus: 'CONNECTED', syncFresh: true, lastSeenAt: '2026-11-27T02:00:00Z', batteryPercent: 80,
+  assignedMapKey: 'betea-v1', assignedFrameId: 'map', latestDeployedMapKey: 'betea-v1', latestDeployedFrameId: 'map', latestDeploymentPassed: true, contextMismatch: false,
+  localized: true, motionReady: true, needsInspection: false, currentTourId: null, currentTourName: null, currentTourState: null, rowVersion: 'AAAA',
+  hasDiagnostics: false, diagnosticsFresh: false, cpuPercent: null, cpuTemperatureCelsius: null, lidarStatus: null, imuStatus: null, ...overrides,
+})
+const dashboardOf = (rows: TechnicalRobotSummary[], actionItems: TechnicalActionItem[] = []): TechnicalDashboard => ({
+  collectedAt: '2026-11-27T02:00:05Z', actionItems, robots: rows,
+  kpis: { totalRobots: rows.length, connectedRobots: rows.length, awaitingDataRobots: 0, disconnectedRobots: 0, unconfirmedRobots: 0, heldForInspectionCount: 0, pendingPoiVerificationsCount: 0, pendingRouteTestsCount: 0, activeMapVersionsCount: 1 },
+})
+const detailOf = (overrides: Partial<RobotDiagnosticsDetail> = {}): RobotDiagnosticsDetail => ({
+  robotCode: 'amr_09', displayName: 'Robot mới', connectionStatus: 'CONNECTED', assignedMapKey: 'betea-v1', assignedFrameId: 'map', assignedAreaName: 'Betea', assignedVersionNumber: 1,
+  latestDeployedMapKey: 'betea-v1', latestDeployedFrameId: 'map', latestDeploymentPassed: true, needsInspection: false, currentTourName: null, currentTourState: null,
+  lastSeenAt: '2026-11-27T02:00:00Z', telemetryFresh: true, pose: null, batteryPercent: 80, operationalStatus: 'IDLE', localized: true, motionReady: true, faultCode: null,
+  lastDiagnosticsReceivedAt: null, diagnosticsFresh: false, miniPc: null, ros2: null, sensors: null, ...overrides,
+})
+
+describe('round 7: the Technical area for someone new', () => {
+  beforeEach(() => {
+    robots = [fresh]
+    maps = [mapItem()]
+    key = 'NOT_ISSUED'
+    requested = []
+    dashboard = dashboardOf([])
+    detail = detailOf()
+    useAuthStore.getState().setAuth('token', { userId: 'tech-1', username: 'tech', role: 'TechnicalStaff' })
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => api(new URL(String(input), 'http://localhost'), init)))
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    useAuthStore.getState().logout()
+  })
+
+  describe('1.1 the main line is the next step', () => {
+    it('says "Cấp khóa cho MiniPC" first, with the server reason underneath, in the list and the setup dialog', async () => {
+      renderAt('/technical/robots')
+      const row = (await screen.findByText('amr_09')).closest('tr')!
+      expect(await within(row).findByText(setupText.mainLine.key)).toBeInTheDocument()
+      expect(within(row).getByText('Robot amr_09 chưa được gán bản đồ.')).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Thiết lập amr_09' }))
+      const block = await readinessBlock()
+      expect(await block.findByText(setupText.mainLine.key)).toBeInTheDocument()
+      expect(block.getByText('Robot amr_09 chưa được gán bản đồ.')).toHaveClass('text-xs')
+    })
+
+    it('says "Gán bản đồ cho robot" once the key is active', async () => {
+      key = 'ACTIVE'
+      renderAt('/technical/robots?robot=robot-1')
+      const block = await readinessBlock()
+      expect(await block.findByText(setupText.mainLine.map)).toBeInTheDocument()
+      expect(block.queryByText(setupText.mainLine.key)).not.toBeInTheDocument()
+    })
+
+    // 01/12: amr_02 (key and map, not connected) had only the red server reason while amr-04 (no key) had a title.
+    // Every step to do now has one title, with the server reason grey underneath; READY has none.
+    const reason = (text: string) => ({ state: 'NOT_READY' as const, reasonCode: 'X', reason: text, detail: null, mapVersionId: 'map-betea', mapLabel: 'Betea · v1', deploymentCheckedAt: null })
+    const cases: Array<[string, PhysicalRobotOption, RobotCredentialView['status'], string | null]> = [
+      ['no key', fresh, 'NOT_ISSUED', 'Cấp khóa cho MiniPC'],
+      ['no map', fresh, 'ACTIVE', 'Gán bản đồ cho robot'],
+      ['not connected', { ...assigned, firstAcceptedSyncAt: null, connectionStatus: 'UNCONFIRMED', readiness: { ...reason('Robot amr_09 chưa xác nhận kết nối.'), state: 'NOT_SET_UP', nextStep: 'CONFIRM_CONNECTION', reportingOnAssignedMap: false } }, 'ACTIVE', 'Cấu hình MiniPC và kết nối lần đầu'],
+      ['CONFIGURE_MINIPC', { ...assigned, readiness: { ...reason('Robot amr_09 chưa báo về theo Betea · v1.'), nextStep: 'CONFIGURE_MINIPC', reportingOnAssignedMap: false } }, 'ACTIVE', 'Nhập lại cấu hình MiniPC theo bản đồ mới'],
+      ['no deployment check', assigned, 'ACTIVE', 'Kiểm tra triển khai trên Betea · v1'],
+      ['held for inspection', { ...ready, needsInspection: true }, 'ACTIVE', 'Kiểm tra tại chỗ rồi trả robot'],
+      ['ready', ready, 'ACTIVE', null],
+    ]
+    it.each(cases)('titles the "Sẵn sàng" cell of a robot with %s', async (_, robot, status, title) => {
+      robots = [robot]
+      key = status
+      renderAt('/technical/robots')
+      const row = (await screen.findByText('amr_09')).closest('tr')!
+      const cell = within(row).getAllByRole('cell')[2]
+      await waitFor(() => expect([...cell.querySelectorAll('p.font-semibold')].map(line => line.textContent)).toEqual(title ? [title] : []))
+      // With a title the server's reason is the grey detail, never the red main line.
+      if (robot.readiness?.reason) expect(within(cell).getByText(robot.readiness.reason)).toHaveClass(title ? 'text-[#64748b]' : 'text-amber-800')
+    })
+
+    it('titles the step to do once in the setup dialog: the open step starts with its instruction', async () => {
+      key = 'ACTIVE'
+      robots = [assigned]
+      renderAt('/technical/robots?robot=robot-1')
+      const block = await readinessBlock()
+      expect(await block.findByText('Kiểm tra triển khai trên Betea · v1')).toHaveClass('font-semibold')
+      expect(block.getByText('Robot amr_09 chưa kiểm tra triển khai trên Betea · v1.')).toHaveClass('text-xs')
+      const current = await (await setupDialog()).findByRole('listitem', { current: 'step' })
+      // The step keeps its name for screen readers, but shows the instruction rather than a second title.
+      expect(within(current).getByText('Kiểm tra triển khai trên bản đồ được gán')).toHaveClass('sr-only')
+      expect(within(current).getByText(setupText.deployHint)).toBeVisible()
+    })
+  })
+
+  // 01/12: "trên có gán bản đồ rồi dưới lại gán bản đồ nữa". Each job is now one step of one list, with its content inside.
+  it('1.2 numbers the setup once: each job is one step of one list, with no group below repeating it', async () => {
+    key = 'ACTIVE'
+    robots = [assigned]
+    renderAt('/technical/robots?robot=robot-1')
+    const dialog = await setupDialog()
+    const checklist = within(dialog.getByRole('region', { name: 'Thiết lập robot' }))
+    for (const name of ['Đăng ký robot', 'Khóa kết nối MiniPC', 'Gán bản đồ', 'Cấu hình MiniPC và kết nối', 'Kiểm tra triển khai trên bản đồ được gán']) expect(checklist.getByRole('region', { name })).toBeInTheDocument()
+    for (const name of ['Kết nối & khóa', 'Bản đồ', 'Chọn bản đồ', 'Cấu hình MiniPC', 'Kiểm tra tại robot', 'Kết nối', 'Khóa kết nối MiniPC · amr_09']) expect(dialog.queryByRole('region', { name })).not.toBeInTheDocument()
+    await waitFor(() => expect(checklist.getByRole('listitem', { current: 'step' })).toHaveTextContent(setupText.deployHint))
+    // The map step is done: one line, and its button only once opened.
+    expect(checklist.getByRole('region', { name: 'Gán bản đồ' })).toHaveTextContent(/Betea · v1, gán lúc /)
+    expect(dialog.queryByRole('button', { name: 'Đổi bản đồ' })).not.toBeInTheDocument()
+    expect((await setupStep('Gán bản đồ')).getByRole('button', { name: 'Đổi bản đồ' })).toBeInTheDocument()
+    expect(dialog.getAllByRole('button', { name: /bản đồ$/ }).map(button => button.textContent)).toEqual(['Đổi bản đồ'])
+  })
+
+  it('1.2b opens step 4 for an assigned robot that has not connected yet, with the values and the refresh in it', async () => {
+    key = 'ACTIVE'
+    robots = [{ ...assigned, firstAcceptedSyncAt: null, firstAcceptedMapKey: null, firstAcceptedFrameId: null, connectionStatus: 'UNCONFIRMED', lastSyncReceivedAt: null,
+      readiness: { ...assigned.readiness, state: 'NOT_SET_UP', reasonCode: 'ROBOT_CONNECTION_UNCONFIRMED', reason: 'Robot amr_09 chưa xác nhận kết nối.', nextStep: 'CONFIRM_CONNECTION', reportingOnAssignedMap: false } }]
+    renderAt('/technical/robots?robot=robot-1')
+    const dialog = await setupDialog()
+    const current = within(await dialog.findByRole('listitem', { current: 'step' }))
+    const step4 = within(current.getByRole('region', { name: 'Cấu hình MiniPC và kết nối' }))
+    expect(step4.getByText(setupText.connectHint)).toBeInTheDocument()
+    expect(step4.getByRole('button', { name: 'Sao chép MapKey' })).toBeInTheDocument()
+    expect(step4.getByRole('button', { name: 'Sao chép FrameId' })).toBeInTheDocument()
+    expect(step4.getByRole('button', { name: 'Cập nhật trạng thái' })).toBeInTheDocument()
+    expect(step4.getByText('Chi tiết kết nối')).toBeInTheDocument()
+    // Step 3 is done and closed: its summary, no button until opened.
+    const step3 = dialog.getByRole('region', { name: 'Gán bản đồ' })
+    expect(step3).toHaveTextContent(/Betea · v1, gán lúc /)
+    expect(within(step3).getByRole('button', { name: 'Xem / đổi' })).toHaveAttribute('aria-expanded', 'false')
+    expect(dialog.queryByRole('button', { name: /^(Gán bản đồ|Đổi bản đồ|Kiểm tra triển khai)$/ })).not.toBeInTheDocument()
+    expect(dialog.getByRole('region', { name: 'Kiểm tra triển khai trên bản đồ được gán' })).toHaveTextContent('Làm sau bước 4')
+  })
+
+  it('1.3 lists what to type on the MiniPC, copies it, and never carries the key', async () => {
+    key = 'ACTIVE'
+    robots = [assigned]
+    const writeText = vi.fn(async () => {})
+    Object.assign(navigator, { clipboard: { writeText } })
+    renderAt('/technical/robots?robot=robot-1')
+    const block = within((await setupStep('Cấu hình MiniPC và kết nối')).getByRole('region', { name: miniPcText.title }))
+    const env = 'FLEET_ROBOT_CODE=amr_09\nFLEET_ROBOT_MAP_KEY=betea-v1\nFLEET_ROBOT_FRAME_ID=map\nFLEET_ROBOT_CREDENTIAL_FILE=<tệp khóa>'
+    expect(block.getByText('~/.config/campustour/fleet-sync.env')).toBeInTheDocument()
+    expect(block.getByText((_, element) => element?.tagName === 'PRE' && element.textContent === env)).toBeInTheDocument()
+    expect(block.getByText(/quyền 0600/)).toBeInTheDocument()
+    expect(await block.findByText(/Giải nén betea-v1\.zip vào robot_maps, rồi trong ~\/\.config\/sct-robot\/runtime\.env đặt MAP= là tệp \.yaml/)).toBeInTheDocument()
+    expect(block.getByText(/robot fleet start/)).toBeInTheDocument()
+    fireEvent.click(block.getByRole('button', { name: miniPcText.copy }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(env))
+    expect(env).not.toMatch(/ab12|secret/)
+  })
+
+  it('1.4 names the key dialog for the MiniPC and says which file the key goes into', async () => {
+    renderAt('/technical/robots?robot=robot-1')
+    fireEvent.click(await (await setupDialog()).findByRole('button', { name: 'Cấp khóa' }))
+    const dialog = within(await screen.findByRole('dialog', { name: credentialText.title('amr_09') }))
+    fireEvent.click(await dialog.findByRole('button', { name: 'Cấp khóa' }))
+    expect(await dialog.findByText('Lưu khóa vào tệp mà FLEET_ROBOT_CREDENTIAL_FILE trỏ tới, quyền 0600 (chmod 600). Đóng mục này sẽ xóa bí mật khỏi giao diện.')).toBeInTheDocument()
+  })
+
+  it('1.5 says "Đang kiểm tra khóa…" while the key loads: not done, not next, no Cấp khóa button', async () => {
+    key = 'loading'
+    renderAt('/technical/robots?robot=robot-1')
+    const block = await readinessBlock()
+    const dialog = await setupDialog()
+    const checklist = within(dialog.getByRole('region', { name: 'Thiết lập robot' }))
+    expect(checklist.getByText(setupText.keyChecking)).toBeInTheDocument()
+    expect(checklist.getByText('Khóa kết nối MiniPC')).toHaveTextContent('đang kiểm tra')
+    expect(dialog.queryByRole('button', { name: /Cấp khóa/ })).not.toBeInTheDocument()
+    expect(dialog.queryByRole('button', { name: /Gán bản đồ/ })).not.toBeInTheDocument()
+    expect(checklist.queryByText(/bước tiếp theo/)).not.toBeInTheDocument()
+    expect(block.queryByText(setupText.mainLine.key)).not.toBeInTheDocument()
+  })
+
+  describe('1.6 dispatch', () => {
+    it('cannot be allowed before the robot is ready, and says why', async () => {
+      key = 'ACTIVE'
+      robots = [assigned]
+      renderAt('/technical/robots?robot=robot-1')
+      const section = within((await setupDialog()).getByRole('region', { name: 'Điều phối Tour' }))
+      expect(section.getByText(dispatchText.offHint)).toBeInTheDocument()
+      expect(section.getByRole('button', { name: 'Cho phép điều phối' })).toBeDisabled()
+      expect(section.getByText(dispatchText.notReady)).toBeInTheDocument()
+    })
+
+    it('can always be turned off, ready or not', async () => {
+      key = 'ACTIVE'
+      robots = [{ ...assigned, isDispatchEnabled: true }]
+      renderAt('/technical/robots?robot=robot-1')
+      const section = within((await setupDialog()).getByRole('region', { name: 'Điều phối Tour' }))
+      expect(section.getByRole('button', { name: 'Tắt điều phối' })).toBeEnabled()
+    })
+
+    it('asks for supervised test-run evidence (GATE A) on a ready robot', async () => {
+      key = 'ACTIVE'
+      robots = [ready]
+      renderAt('/technical/robots?robot=robot-1')
+      const section = within((await setupDialog()).getByRole('region', { name: 'Điều phối Tour' }))
+      fireEvent.click(section.getByRole('button', { name: 'Cho phép điều phối' }))
+      const confirm = within(await screen.findByRole('dialog', { name: 'Cho phép điều phối amr_09?' }))
+      expect(confirm.getByLabelText('Bằng chứng chạy thử có giám sát (GATE A, bắt buộc)')).toHaveAttribute('placeholder', expect.stringContaining('Ví dụ:'))
+    })
+  })
+
+  it('1.8 tells what to name a robot when registering', async () => {
+    renderAt('/technical/robots')
+    fireEvent.click(await screen.findByRole('button', { name: 'Đăng ký robot' }))
+    expect(screen.getByLabelText('Tên robot')).toHaveAccessibleDescription(robotNameHint)
+  })
+
+  it('2.5 calls a confirmed, reporting robot "Trực tuyến"', async () => {
+    robots = [ready]
+    renderAt('/technical/robots')
+    const row = (await screen.findByText('amr_09')).closest('tr')!
+    expect(within(row).getByText('Trực tuyến')).toBeInTheDocument()
+    expect(connectionStatusLabel('CONNECTED')).toBe('Trực tuyến')
+  })
+
+  describe('Maps', () => {
+    it('1.7 says "Gán cho robot…", tells the next step in the robot picker, and downloads the ZIP under its own name', async () => {
+      const created: string[] = []
+      URL.createObjectURL = vi.fn(() => 'blob:map')
+      URL.revokeObjectURL = vi.fn()
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { created.push(this.download) })
+      renderAt('/technical/maps')
+      expect(await screen.findByText('Tải bản đồ lên rồi gán cho robot. Gán và kiểm tra triển khai làm trong hộp Thiết lập của robot.')).toBeInTheDocument()
+      fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Betea · v1' }))
+      const detailDialog = within(await screen.findByRole('dialog', { name: 'Betea · v1' }))
+      expect(detailDialog.getByText(mapText.checksumHint)).toBeInTheDocument()
+      fireEvent.click(detailDialog.getByRole('button', { name: mapText.download }))
+      await waitFor(() => expect(created).toEqual(['betea-v1.zip']))
+      expect(requested).toContain('GET /api/maps/versions/map-betea/package')
+      click.mockRestore()
+
+      fireEvent.click(detailDialog.getByRole('button', { name: mapText.assignToRobot }))
+      const picker = await screen.findByRole('dialog', { name: 'Gán Betea · v1 cho robot' })
+      expect(picker).toHaveTextContent('Tiếp tục để xác nhận gán trong hộp Bản đồ của robot.')
+    })
+
+    it('1.9 opens the version a "bản đồ chưa có robot" item links to', async () => {
+      renderAt('/technical/maps?map=map-betea')
+      expect(await screen.findByRole('dialog', { name: 'Betea · v1' })).toBeInTheDocument()
+    })
+
+    it('2.8 counts versions never checked, and the usable ones no robot holds', async () => {
+      maps = [mapItem(), mapItem({ map: { ...betea, id: 'map-betea-2', versionNumber: 2 }, technicalCheckStatus: 'PENDING', canUseForPoiPreparation: false })]
+      renderAt('/technical/maps')
+      expect(await screen.findByText('Chưa từng kiểm tra triển khai')).toBeInTheDocument()
+      expect(screen.getByText(mapText.noRobotYet(1))).toBeInTheDocument()
+    })
+  })
+
+  describe('Dashboard and bell', () => {
+    it('1.9 lists the new ROBOT_NOT_READY and MAP_WITHOUT_ROBOT items like the others', async () => {
+      dashboard = dashboardOf([], [
+        { type: 'ROBOT_NOT_READY', severity: 'WARNING', title: 'amr_09 chưa sẵn sàng', description: 'Robot amr_09 chưa kiểm tra triển khai trên Betea · v1.', targetId: 'robot-1', linkUrl: '/technical/robots?robot=robot-1' },
+        { type: 'MAP_WITHOUT_ROBOT', severity: 'INFO', title: 'Betea · v1 chưa có robot', description: 'Chưa robot nào gán bản đồ này.', targetId: 'map-betea', linkUrl: '/technical/maps' },
+      ])
+      renderAt('/technical')
+      const list = within(await screen.findByRole('region', { name: 'Việc cần xử lý' }))
+      expect(await list.findByText('amr_09 chưa sẵn sàng')).toBeInTheDocument()
+      expect(list.getByText('Betea · v1 chưa có robot')).toBeInTheDocument()
+      expect(list.getByText('Cảnh báo')).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Thông báo, 2 việc đang chờ' }))
+      const bell = within(screen.getByRole('region', { name: 'Bảng thông báo' }))
+      expect(bell.getByText('amr_09 chưa sẵn sàng')).toBeInTheDocument()
+      expect(bell.getByText('Chưa robot nào gán bản đồ này.')).toBeInTheDocument()
+    })
+
+    it('2.2 puts the readiness chip beside Trực tuyến, and 2.7 says when a ready robot cannot drive yet', async () => {
+      robots = [ready, { ...assigned, id: 'robot-2', robotCode: 'amr_10', displayName: 'Robot hai' }]
+      dashboard = dashboardOf([summary({ localized: false }), summary({ id: 'robot-2', robotCode: 'amr_10', displayName: 'Robot hai' })])
+      renderAt('/technical')
+      const table = within(await screen.findByRole('region', { name: 'Robot và Mini PC' }))
+      const first = within((await table.findByText('amr_09')).closest('li')!)
+      expect(await first.findByText('Sẵn sàng · Betea · v1')).toBeInTheDocument()
+      expect(first.getByText('Trực tuyến')).toBeInTheDocument()
+      expect(first.getByText(setupText.readyNotDriving)).toBeInTheDocument()
+      const second = within(table.getByText('amr_10').closest('li')!)
+      expect(await second.findByText('Chưa sẵn sàng')).toBeInTheDocument()
+      expect(second.queryByText(setupText.readyNotDriving)).not.toBeInTheDocument()
+    })
+  })
+
+  describe('2.1 Monitoring', () => {
+    it('adds Sẵn sàng with the reason, and says a pass from before the assignment needs redoing, not in green', async () => {
+      robots = [assigned]
+      dashboard = dashboardOf([summary()])
+      detail = detailOf()
+      renderAt('/technical/monitoring?robot=amr_09')
+      const panel = within(await screen.findByRole('region', { name: 'Kết nối và vận hành' }))
+      expect(await panel.findByText('Chưa sẵn sàng')).toBeInTheDocument()
+      expect(panel.getByText('Robot amr_09 chưa kiểm tra triển khai trên Betea · v1.')).toBeInTheDocument()
+      const warning = panel.getByText('Đạt, trước lần gán 27/11/2026 07:30. Cần kiểm lại.')
+      expect(warning).toHaveClass('text-amber-800')
+      expect(panel.queryByText('Đạt', { selector: 'span.rounded-full' })).not.toBeInTheDocument()
+      // 2.6: the map by name; MapKey and FrameId stay beside it for the MiniPC. The deployment check names it too.
+      expect(panel.getAllByText('Betea · v1')).toHaveLength(2)
+      expect(panel.getByText('MapKey betea-v1 · FrameId map')).toBeInTheDocument()
+    })
+
+    it('2.7 keeps READY but says the robot reports it cannot drive yet', async () => {
+      robots = [ready]
+      dashboard = dashboardOf([summary()])
+      detail = detailOf({ motionReady: false })
+      renderAt('/technical/monitoring?robot=amr_09')
+      const panel = within(await screen.findByRole('region', { name: 'Kết nối và vận hành' }))
+      expect(await panel.findByText('Sẵn sàng · Betea · v1')).toBeInTheDocument()
+      expect(panel.getByText(setupText.readyNotDriving)).toBeInTheDocument()
+    })
+  })
+
+  describe('round 7 follow-up (27/11 15:50)', () => {
+    const other = { ...betea, id: 'map-other', areaKey: 'betea-2', mapKey: 'betea-2-v1', frameId: 'map_b', packageFileName: 'betea-2-v1.zip' }
+
+    it('3 names the robot map by area and version on Tổng quan, with the area key when names clash and MapKey kept small', async () => {
+      maps = [mapItem(), mapItem({ map: other })]
+      robots = [ready]
+      dashboard = dashboardOf([summary(), summary({ id: 'robot-2', robotCode: 'amr_10', assignedMapKey: 'betea-2-v1' }), summary({ id: 'robot-3', robotCode: 'amr_11', assignedMapKey: 'unknown-v9' })])
+      renderAt('/technical')
+      const table = within(await screen.findByRole('region', { name: 'Robot và Mini PC' }))
+      const first = within(table.getByText('amr_09').closest('li')!)
+      const label = await first.findByText('Betea · betea · v1')
+      expect(label).toHaveAttribute('title', 'MapKey betea-v1')
+      expect(first.getByText('betea-v1')).toHaveClass('text-[11px]')
+      expect(await within(table.getByText('amr_10').closest('li')!).findByText('Betea · betea-2 · v1')).toBeInTheDocument()
+      // A key the map list does not know stays as it is.
+      expect(within(table.getByText('amr_11').closest('li')!).getByText('unknown-v9')).toBeInTheDocument()
+    })
+
+    it('3 names the last deployment check by its map on Giám sát, and gives the FrameId only when it differs', async () => {
+      maps = [mapItem(), mapItem({ map: other })]
+      robots = [ready]
+      dashboard = dashboardOf([summary()])
+      detail = detailOf({ latestDeployedMapKey: 'betea-2-v1', latestDeployedFrameId: 'map_b', latestDeploymentPassed: false })
+      renderAt('/technical/monitoring?robot=amr_09')
+      const panel = within(await screen.findByRole('region', { name: 'Kết nối và vận hành' }))
+      const check = await panel.findByTitle('MapKey betea-2-v1')
+      await waitFor(() => expect(check).toHaveTextContent('Betea · betea-2 · v1 · FrameId map_b'))
+      expect(panel.queryByText('betea-2-v1 · map_b')).not.toBeInTheDocument()
+    })
+
+    it('3 leaves the FrameId out when the check used the assigned one, and keeps an unknown MapKey', async () => {
+      robots = [ready]
+      dashboard = dashboardOf([summary()])
+      detail = detailOf({ latestDeployedMapKey: 'gone-v3', latestDeployedFrameId: 'map' })
+      renderAt('/technical/monitoring?robot=amr_09')
+      const panel = within(await screen.findByRole('region', { name: 'Kết nối và vận hành' }))
+      const check = await panel.findByTitle('MapKey gone-v3')
+      expect(check).toHaveTextContent(/^gone-v3$/)
+    })
+
+    it('4 downloads the assigned map from the Trên MiniPC step, with the same call as the map detail', async () => {
+      const created: string[] = []
+      URL.createObjectURL = vi.fn(() => 'blob:map')
+      URL.revokeObjectURL = vi.fn()
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { created.push(this.download) })
+      const getMapPackage = vi.spyOn(technicalApi, 'getMapPackage')
+      key = 'ACTIVE'
+      robots = [assigned]
+      renderAt('/technical/robots?robot=robot-1')
+      const block = within((await setupStep('Cấu hình MiniPC và kết nối')).getByRole('region', { name: miniPcText.title }))
+      fireEvent.click(await block.findByRole('button', { name: miniPcText.downloadMap('betea-v1.zip') }))
+      await waitFor(() => expect(created).toEqual(['betea-v1.zip']))
+      expect(getMapPackage).toHaveBeenCalledWith('map-betea')
+      click.mockRestore()
+    })
+  })
+})

@@ -35,7 +35,7 @@ public sealed class PoiMapEligibilityMutationTests
             VerificationRepository(), RequestLock(), DatabaseContext(), new MapPoiSettings(null), TimeProvider.System);
 
         var error = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(
-            new CreatePoiProposalCommand(ActorId, new CreatePoiProposalRequest(Guid.NewGuid(), Draft())), default));
+            new CreatePoiProposalCommand(ActorId, new CreatePoiProposalRequest(Guid.NewGuid(), Draft(), PoiTestNarration.Draft)), default));
 
         Assert.Equal("TECHNICAL_CHECK_PENDING", error.Code);
         Assert.Equal(0, writes);

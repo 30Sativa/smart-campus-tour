@@ -4,6 +4,8 @@
 - **Thay thế:** ADR-0035 quyết định 2 (slot chỉ là giờ bắt đầu) và toàn bộ ADR-0036 (Staff gõ giờ trong 08:00–17:00).
   Các quyết định khác của ADR-0034/0035 giữ nguyên: tạo Tour trước ít nhất 72 giờ, đóng đăng ký 48 giờ trước giờ Tour,
   thời lượng lấy từ lần chạy thử PASS (đo cả thời gian dừng) cộng phần dừng tăng thêm.
+- **Cập nhật 16/11/2026:** thời lượng không còn lấy từ số Kỹ thuật nhập khi chạy thử. Nó được **tự tính** từ phiên bản
+  tuyến (mục 4). Form chạy thử bỏ ô "Tổng thời gian chạy toàn tuyến"; chạy thử chỉ chứng minh robot đi được tuyến.
 - **Cách ghi tài liệu:** Đợt này không viết ADR mới. File này là nguồn duy nhất cho các thay đổi bên dưới; từ 07/11/2026
   các tài liệu trên đã trỏ về file này. Chỗ nào còn mâu thuẫn với tài liệu cũ thì theo file này.
 
@@ -28,8 +30,8 @@ vẫn đọc và xếp lịch như cũ.
 | Số điểm dừng tối thiểu | 2 | `Routes:MinStops`, cho phép 1..100 |
 | Thời gian dừng mỗi điểm | 15–300 giây | Trước đây 1–3600. Tổng thời gian giữ đầu camera (head steps) vẫn phải nằm trong thời gian dừng |
 | Điểm bắt đầu cách mọi điểm dừng | ≥ 1.0 m | `Routes:MinStopSeparationMeters`, đo khoảng cách X/Y trên bản đồ |
-| Hai điểm dừng liền nhau cách nhau | ≥ 1.0 m | Cùng tham số |
-| Kết thúc "Về một vị trí riêng" cách điểm dừng cuối | ≥ 1.0 m | Gần hơn thì phải chọn "Dừng tại điểm dừng cuối" |
+| Hai điểm dừng liền nhau cách nhau | ≥ 1.0 m | Cùng tham số. Tuyến "Cho Viewer chọn điểm tiếp theo" so mọi cặp POI (ADR-0065) |
+| Kết thúc "Về một vị trí riêng" | Không còn cho lưu mới | Lần lưu mới chỉ được "Dừng tại điểm dừng cuối" hoặc "Quay về điểm bắt đầu" (409 `ROUTE_END_POSE_NOT_START`); phiên bản cũ vẫn chạy (ADR-0065) |
 | Kết thúc "Quay về điểm bắt đầu" | Luôn hợp lệ | Điểm bắt đầu đã qua quy tắc khoảng cách ở trên |
 | Tổng thời gian dừng | ≤ thời lượng tối đa của ca dài nhất (mục 4) | Chưa tính thời gian di chuyển, nên chỉ chặn những tuyến chắc chắn không vừa ca |
 
@@ -61,18 +63,31 @@ Trên form tạo/sửa tuyến:
 - Danh sách ca nằm trong cấu hình (`Tours:Shifts`). Đổi ca phải sửa cấu hình rồi deploy, chưa có màn hình sửa ca (mục 9).
 - Tour cũ đã tạo ở giờ lẻ giữ nguyên: vẫn hiện trên lịch, vẫn chốt, mở lại, huỷ được như thường. Khung giữ robot của
   các Tour này vẫn được tính khi kiểm tra trùng.
+- Tour kết thúc thì khung giữ robot kết thúc tại giờ đó; robot dùng được ngay cho Tour nhanh khác (ADR-0043 D13, bổ sung
+  23/11/2026). Áp dụng cho Tour hoàn thành và Tour kết thúc sớm; robot chờ kiểm tra sau kết thúc sớm vẫn bị chặn vì chờ
+  kiểm tra. Lịch và trang Tour hiện giờ kết thúc thật.
 
 ## 4. Giới hạn thời lượng
 
 - **Thời lượng tối đa trong một ca** = độ dài ca − 15 phút chuẩn bị − 15 phút kết thúc. Ca 2 tiếng thì được 90 phút.
   Con số này tính ra từ ca, không đặt tham số riêng, để hai giá trị không bao giờ lệch nhau.
 - **Mức khuyến nghị** là 60 phút (`Tours:RecommendedMaxMinutes`). Vượt mức này chỉ hiện cảnh báo vàng, không chặn.
-- Giá trị đem so là `ExpectedDurationSeconds` hiện có: số đo của lần chạy thử PASS (đã gồm thời gian dừng),
-  cộng phần dừng tăng thêm.
+- Giá trị đem so là `ExpectedDurationSeconds`, **tự tính** (`TourSchedule.EstimatedDurationSeconds`): tổng thời gian
+  dừng + ⌈quãng đường ÷ `Tours:EstimatedSpeedMetersPerSecond`⌉ (mặc định 0.25 m/s, phải > 0). Quãng đường là tổng các
+  đoạn thẳng điểm bắt đầu → điểm dừng 1 → … → điểm dừng cuối → điểm kết thúc, theo toạ độ đã chụp ở điểm dừng của phiên
+  bản tuyến. `LAST_POI` không có đoạn cuối; `POSE` (kể cả quay về điểm bắt đầu) cộng đoạn tới `EndX/EndY`. Tuyến "Cho Viewer
+  chọn điểm tiếp theo" lấy thứ tự dài nhất trong mọi thứ tự hợp lệ (POI đầu cố định, tối đa 6 thứ tự) (ADR-0065).
+- Cột `MeasuredDurationSeconds` của `RouteTestRuns` và `TourRobotReservations` vẫn NOT NULL nên nhận cùng giá trị ước
+  tính; `MeasurementBasis` vẫn ghi `TOTAL_WITH_DWELL` cho hợp CHECK nhưng không còn được đọc để xếp lịch. Hai cột này sẽ
+  được dọn ở một phiên bản schema sau.
+- **Hiển thị và giờ kết thúc (16/11/2026):** thời lượng dự kiến luôn **làm tròn lên phút** (`TourSchedule.RoundedDurationSeconds`,
+  web `roundedDurationSeconds` trong `web/src/components/ui/date-time.ts`): tuyến 39 phút 9 giây ghi "40 phút" ở trang
+  tuyến, form tạo Tour, lịch và thông báo từ chối của máy chủ. Giờ kết thúc dự kiến = giờ bắt đầu + thời lượng đã làm tròn.
+  So với thời lượng tối đa của ca (luôn tròn phút) thì kết quả không đổi. Tổng thời gian dừng ghi "x phút y giây".
 
 Kiểm tra ở 3 chỗ:
 1. **Lưu tuyến:** tổng thời gian dừng vượt thời lượng tối đa của ca dài nhất thì trả 409 `ROUTE_TOO_LONG_FOR_SHIFT`.
-2. **Sau khi Kỹ thuật ghi PASS:** kết quả chạy thử vẫn ghi PASS, vì robot đi được tuyến. Nhưng nếu thời lượng vượt mức
+2. **Sau khi Kỹ thuật ghi PASS:** kết quả chạy thử vẫn ghi PASS, vì robot đi được tuyến. Nhưng nếu thời lượng ước tính vượt mức
    tối đa của mọi ca, tuyến hiện nhãn "Quá dài cho 1 ca" ở danh mục tuyến và trang chi tiết, và không xếp lịch được.
    Nếu vượt mức khuyến nghị thì hiện nhãn vàng "Dài hơn 60 phút khuyến nghị".
 3. **Tạo Tour và danh sách ca trống:** ca nào không đủ chỗ cho tuyến thì hiện lý do `ROUTE_TOO_LONG_FOR_SHIFT`.
@@ -97,15 +112,17 @@ Với ca bị khoá, danh sách ca trống hiện lý do `SHIFT_BLOCKED`, còn t
 | Endpoint | Role | Việc |
 |---|---|---|
 | `GET /api/staff/manage/tours/shifts?from=&to=` | Staff | Các ca của từng ngày kèm `block`, tối đa 31 ngày |
-| `GET /api/admin/schedule-blocks?from=&to=` | Admin | Cùng dạng response với `shifts` |
-| `POST /api/admin/schedule-blocks` | Admin | Khoá ngày (`shiftCode` null) hoặc khoá một ca; không khoá được ngày đã qua |
+| `GET /api/admin/schedule-blocks?from=&to=` | Admin | Cùng dạng response với `shifts`, thêm `tours` ở mỗi ca và mỗi ngày: các Tour chưa huỷ đang chiếm chỗ, đúng những Tour làm lệnh khoá bị từ chối |
+| `POST /api/admin/schedule-blocks` | Admin | Khoá ngày (`shiftCode` null) hoặc khoá một ca; không khoá được ngày đã qua hay ca đã kết thúc; ca đang diễn ra vẫn khoá được nếu không còn Tour |
 | `POST /api/admin/schedule-blocks/{id}/remove` | Admin | Gỡ khoá, kể cả khoá của ngày đã qua |
 
 ## 6. Mã lỗi và lý do mới
 
 | Mã | Ở đâu | Nghĩa |
 |---|---|---|
-| `ROUTE_STOP_TOO_CLOSE` | 409 khi lưu tuyến | Điểm bắt đầu, điểm kết thúc hoặc hai điểm dừng liền nhau gần nhau dưới `MinStopSeparationMeters` |
+| `ROUTE_STOP_TOO_CLOSE` | 409 khi lưu tuyến | Điểm bắt đầu hoặc hai điểm dừng liền nhau (mọi cặp POI ở tuyến bầu chọn) gần nhau dưới `MinStopSeparationMeters` |
+| `ROUTE_END_POSE_NOT_START` | 409 khi lưu tuyến | Điểm kết thúc riêng không còn được lưu mới (ADR-0065) |
+| `ROUTE_VOTE_STOP_COUNT`, `ROUTE_VOTE_DWELL_TOO_SHORT`, `ROUTE_VOTE_END_MUST_RETURN` | 409 khi lưu tuyến bầu chọn | Ngoài 3–4 POI, dừng dưới 30 giây, hoặc không quay về điểm bắt đầu (ADR-0065) |
 | `ROUTE_TOO_LONG_FOR_SHIFT` | 409 khi lưu tuyến hoặc tạo Tour; lý do ở danh sách ca | Tuyến không vừa thời lượng tối đa của ca |
 | `SHIFT_BLOCKED` | 409 khi tạo Tour; lý do ở danh sách ca | Admin đã khoá ca hoặc ngày đó |
 | `SHIFT_HAS_TOURS` | 409 khi Admin khoá | Ca hoặc ngày đó đang có Tour chưa huỷ |
@@ -238,7 +255,7 @@ Cập nhật sau mỗi phần: đã làm gì, kiểm tra bằng gì, chỗ nào 
   `CustomStartEarliest`, `CustomStartLatest` khỏi settings, `appsettings.json` và DI.
 - `TourSchedule`: giờ bắt đầu Tour của ca (đầu ca + 15'), khung giữ của ca (cả ca), thời lượng tối đa (độ dài ca − 30'),
   `FindShift`/`RequireShift` (409 `TOUR_SLOT_NOT_ALLOWED`, message liệt kê giờ bắt đầu từng ca). Thứ tự trong
-  `Evaluate`: lead time → cần đo lại → `ROUTE_TOO_LONG_FOR_SHIFT` → trùng bất kỳ khung giữ nào trong ca
+  `Evaluate`: lead time → `ROUTE_TOO_LONG_FOR_SHIFT` (từ 16/11/2026 không còn bước "cần đo lại") → trùng bất kỳ khung giữ nào trong ca
   (`RESERVATION_OVERLAP`, có tên Tour). `EnsureUsable` trả `ROUTE_TOO_LONG_FOR_SHIFT` với cùng mã. Đã bỏ `StartRule`,
   `Window`, `OUTSIDE_START_HOURS` và `ROUTE_TOO_LONG_FOR_GAP`.
 - Tạo Tour: `TourRobotReservation.StartsAt/EndsAt` = khung của ca. Khoá theo robot và kiểm lại trên đồng hồ mới sau
@@ -248,8 +265,8 @@ Cập nhật sau mỗi phần: đã làm gì, kiểm tra bằng gì, chỗ nào 
 - Thêm `GET /api/staff/manage/tours/shifts?from=&to=` (role Staff, tối đa 31 ngày), trả các ca đã cấu hình của từng ngày.
 - Lưu tuyến: tổng thời gian dừng vượt thời lượng tối đa của ca dài nhất thì trả 409 `ROUTE_TOO_LONG_FOR_SHIFT`.
 - `RouteRevisionView` thêm `scheduleFit` (`UNKNOWN`/`FITS`/`OVER_RECOMMENDED`/`TOO_LONG_FOR_SHIFT`) và
-  `expectedDurationSeconds`, tách khỏi `EligibilityIssues`. Thời lượng dự kiến lấy từ lần PASS hiệu lực đo theo
-  `TOTAL_WITH_DWELL`, cộng phần dừng tăng thêm, đúng công thức đặt chỗ.
+  `expectedDurationSeconds`, tách khỏi `EligibilityIssues`. Thời lượng dự kiến là ước tính của mục 4, đúng công thức
+  đặt chỗ.
 - Web: form tạo Tour chọn ngày rồi chọn ca dạng nút "Ca sáng · 08:15-09:45 · Giữ robot 08:00-10:00". Ca không dùng được
   thì disable kèm lý do. Phần xem lại hiện thời lượng dự kiến, thời lượng tối đa của ca, và cảnh báo vàng khi vượt mức
   khuyến nghị. Tuyến `TOO_LONG_FOR_SHIFT` bị disable trong danh sách chọn tuyến. Form đọc `?date=&shift=`. Đã bỏ nút
@@ -406,7 +423,7 @@ mục trên giữ nguyên.
   không chọn ca (`scheduledStartAt` để trống), không cần báo trước 72 giờ. Robot đang bận thì tạo báo lỗi kèm lý do.
 - **Hạn Start:** lúc tạo + `Tours:ShortNoticeMinLeadMinutes`, làm tròn lên phút. Mặc định 30 phút (đúng giá trị đã có trong
   `appsettings.json`); không còn công tắc bật/tắt. Hạn Start cũng là giờ ghi cho người xem.
-- **Giữ robot:** từ lúc tạo đến hạn Start + thời lượng tuyến + 15 phút. Vẫn kiểm tra trùng khung giữ robot của mọi Tour khác
+- **Giữ robot:** từ lúc tạo đến hạn Start + thời lượng tuyến (làm tròn lên phút, như mục 4) + 15 phút. Vẫn kiểm tra trùng khung giữ robot của mọi Tour khác
   (kể cả Tour theo ca), và bị từ chối nếu khung giữ chạm vào ngày hoặc ca Admin đã khoá. Tuyến không được dài hơn ca dài nhất.
 - **Luồng:** tạo → (đại diện trường đăng ký, Staff duyệt nếu có người xem) → chốt READY → **Start ngay**, không chờ tới giờ.
   Từ ADR-0057, Start không cần chờ đủ điểm xem vào phòng chờ: màn hình chỉ cảnh báo số điểm xem đã vào (X/Y), và sự kiện
@@ -414,6 +431,7 @@ mục trên giữ nguyên.
 - **Đăng ký:** như Tour ngắn hạn của ADR-0050: không có mốc 48 giờ và 24 giờ; đăng ký đóng khi Staff chốt READY, muộn nhất
   là hạn Start; job T−24h bỏ qua Tour này.
 - **Quá hạn:** chưa Start tới hạn Start + 15 phút thì hệ thống tự huỷ như mục 11 và trả robot.
+- **Kết thúc:** Tour nhanh chạy xong hoặc kết thúc sớm thì khung giữ robot kết thúc tại giờ đó, không giữ tới hết khung đã tính.
 - **Web:** không có tab hay trang riêng. Trong Lịch Tour, Tour nhanh hiện ở giờ hạn Start với nhãn "Nhanh" (thường ở dòng
   "Ngoài ca"), và ca bị nó giữ robot không nhận Tour mới. Danh sách và trang chi tiết ghi "Tour nhanh".
 - **Bỏ:** cách "Tour ngắn hạn gắn vào ca" của ADR-0050 (`shortNotice` trên `/slots`, `shortNoticeReason` khi tạo Tour theo ca).

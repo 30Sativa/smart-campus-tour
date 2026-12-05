@@ -131,7 +131,9 @@ public sealed class EfRouteRevisionRepository(ApplicationDbContext db) : IRouteR
         await db.Tours.AsNoTracking().Where(t => (t.RouteId == routeId || t.ActiveRouteId == routeId) &&
                 (t.State == "SCHEDULED" || t.State == "READY"))
             .OrderBy(t => t.ScheduledStartAt).ThenBy(t => t.Id)
-            .Select(t => new RouteScheduledTourView(t.Id, t.Name, t.ScheduledStartAt, t.State)).ToArrayAsync(ct);
+            .Select(t => new RouteScheduledTourView(t.Id, t.Name, t.ScheduledStartAt, t.State,
+                t.IsShortNotice ? t.ScheduledStartAt : t.ScheduledStartAt.AddHours(-Application.Features.Tours.TourSchedule.RegistrationCloseHours),
+                t.IsShortNotice, t.RouteRevisionId)).ToArrayAsync(ct);
 
     public Task<AuditLog?> FindAvailabilityRequestAsync(Guid actorUserId, Guid requestId, CancellationToken ct) =>
         db.AuditLogs.AsNoTracking().SingleOrDefaultAsync(a => a.ActorUserId == actorUserId && a.CorrelationId == requestId &&
@@ -179,8 +181,9 @@ public sealed class EfRouteRevisionRepository(ApplicationDbContext db) : IRouteR
             .Where(u => u.IsActive && u.UserRoles.Any(r => r.Role == ApplicationRoles.StaffCode))
             .OrderBy(u => u.FullName).ThenBy(u => u.Id).Take(200).ToArrayAsync(ct);
 
-    public Task<Robot?> FindPhysicalRobotAsync(string robotCode, CancellationToken ct) =>
-        db.Robots.AsNoTracking().SingleOrDefaultAsync(r => r.RobotCode == robotCode && r.SourceType == "PHYSICAL", ct);
+    // The assigned map and area name the readiness sentence (ADR-0066).
+    public async Task<Robot?> FindPhysicalRobotAsync(string robotCode, CancellationToken ct) =>
+        await MapVersionLabels.WithAssignedMapAsync(db, await db.Robots.AsNoTracking().SingleOrDefaultAsync(r => r.RobotCode == robotCode && r.SourceType == "PHYSICAL", ct), ct);
 
     public Task LockRobotDeploymentStateAsync(Guid robotId, CancellationToken ct) =>
         SqlAppLock.AcquireAsync(
@@ -190,16 +193,17 @@ public sealed class EfRouteRevisionRepository(ApplicationDbContext db) : IRouteR
             "Could not acquire robot deployment state lock.",
             ct);
 
-    public Task<MapDeploymentCheck?> GetLatestDeploymentForRobotAsync(Guid robotId, CancellationToken ct) =>
-        db.MapDeploymentChecks.AsNoTracking().Where(c => c.RobotId == robotId)
-            .OrderByDescending(c => c.CheckedAt).ThenByDescending(c => c.Id).FirstOrDefaultAsync(ct);
+    public async Task<MapDeploymentCheck?> GetLatestDeploymentForRobotAsync(Guid robotId, CancellationToken ct) =>
+        await MapVersionLabels.WithMapAsync(db, await db.MapDeploymentChecks.AsNoTracking().Where(c => c.RobotId == robotId)
+            .OrderByDescending(c => c.CheckedAt).ThenByDescending(c => c.Id).FirstOrDefaultAsync(ct), ct);
 
     public Task<MapDeploymentCheck?> FindDeploymentAsync(Guid id, CancellationToken ct) =>
         db.MapDeploymentChecks.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct);
 
     public async Task<IReadOnlyList<RouteRevision>> ListSubmittedPendingAsync(CancellationToken ct) =>
         await db.RouteRevisions.AsNoTracking().Where(r => db.RouteRevisionSubmissions.Any(s => s.RouteRevisionId == r.Id) &&
-            !db.RouteTestRuns.Any(test => test.RouteRevisionId == r.Id))
+            // ADR-0065: a voting route stays while its runs still miss legs; the handler drops it once PASS or FAIL.
+            (r.ViewerChoosesNextStop || !db.RouteTestRuns.Any(test => test.RouteRevisionId == r.Id)))
             .OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).Take(100).ToArrayAsync(ct);
 
     public Task<string?> GetRobotCodeAsync(Guid robotId, CancellationToken ct) =>

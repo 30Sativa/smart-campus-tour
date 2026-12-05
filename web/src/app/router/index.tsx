@@ -4,6 +4,7 @@ import { Navigate, createBrowserRouter, useLocation } from 'react-router'
 import LoginPage from '../../auth/LoginPage'
 import { AuthLayout } from '../../auth/AuthLayout'
 import { useAuthStore } from '../../stores/auth-store'
+import { useThemeStore } from '../../stores/theme-store'
 import { areaById, type AreaId } from '../../auth/access'
 import { homePathForRole } from '../../auth/roles'
 import RouteErrorPage from './RouteErrorPage'
@@ -14,7 +15,7 @@ import RouteErrorPage from './RouteErrorPage'
  *   `/`        public   marketing pages, no account
  *   `/staff/*` staff    tour preparation (`/staff/manage/*`) and operations, for Staff and Admin
  *   `/admin/*` admin    accounts and roles, Admin only
- *   `/technical/*`      Technical Staff: dashboard, robot/Mini PC monitoring, map versions, POI import, technical confirmation
+ *   `/technical/*`      Technical Staff: dashboard, robot/Mini PC monitoring, map versions, POI verification and import, route tests
  *   `/dai-dien/*`       school representative: register a group, roster, invitation
  *   `/tour/*`           students, no account: join, waiting room, live, end
  *
@@ -57,6 +58,8 @@ const StartCheckPage = lazy(() => import('../../routes/staff/StartCheckPage'))
 const LiveOperationsPage = lazy(() => import('../../routes/staff/LiveOperationsPage'))
 const RobotPage = lazy(() => import('../../routes/staff/RobotPage'))
 const TourHistoryPage = lazy(() => import('../../routes/staff/TourHistoryPage'))
+const EngagementPage = lazy(() => import('../../routes/staff/EngagementPage'))
+const TourEngagementPage = lazy(() => import('../../routes/staff/TourEngagementPage'))
 const DigitalTwinPage = lazy(() => import('../../routes/staff/DigitalTwinPage'))
 const StaffProfilePage = lazy(() => import('../../routes/staff/StaffProfilePage'))
 
@@ -71,6 +74,7 @@ const StaffManageRouteFormPage = lazy(() => import('../../routes/staff/manage/St
 const AdminAccountsPage = lazy(() => import('../../routes/admin/AdminAccountsPage'))
 const StaffManagePoisPage = lazy(() => import('../../routes/staff/manage/StaffManagePoisPage'))
 const StaffManagePoiFormPage = lazy(() => import('../../routes/staff/manage/StaffManagePoiFormPage'))
+const StaffNarrationRehearsalPage = lazy(() => import('../../routes/staff/manage/StaffNarrationRehearsalPage'))
 const RolesPage = lazy(() => import('../../routes/admin/RolesPage'))
 const AdminSchedulePage = lazy(() => import('../../routes/admin/AdminSchedulePage'))
 const AdminRobotCredentialsPage = lazy(() => import('../../routes/admin/AdminRobotCredentialsPage'))
@@ -84,12 +88,20 @@ const TechnicalDashboardPage = lazy(() => import('../../routes/technical/Technic
 const TechnicalMonitoringPage = lazy(() => import('../../routes/technical/TechnicalMonitoringPage'))
 const TechnicalMapsPage = lazy(() => import('../../routes/technical/TechnicalMapsPage'))
 const TechnicalRobotsPage = lazy(() => import('../../routes/technical/TechnicalRobotsPage'))
-const TechnicalPoiImportPage = lazy(() => import('../../routes/technical/TechnicalPoiImportPage'))
+const TechnicalPoisPage = lazy(() => import('../../routes/technical/TechnicalPoisPage'))
 const TechnicalPoiFileImportPage = lazy(() => import('../../routes/technical/TechnicalPoiFileImportPage'))
-const TechnicalConfirmationsPage = lazy(() => import('../../routes/technical/TechnicalConfirmationsPage'))
+const TechnicalRouteTestsPage = lazy(() => import('../../routes/technical/TechnicalRouteTestsPage'))
 
-function ShellFallback({ background }: { background: string }) {
-  return <div className="min-h-[100dvh]" style={{ background }} aria-busy="true" aria-label="Đang tải" />
+/** The colour shown while a page's code loads: its own ground, per theme when the page has a dark one too. */
+type FallbackGround = string | { light: string; dark: string }
+
+/** The public home's ground (`--lp-bg` of `.lp3`), so loading it never flashes another colour. */
+const HOME_GROUND: FallbackGround = { light: '#f7faf6', dark: '#09282b' }
+
+function ShellFallback({ background }: { background: FallbackGround }) {
+  const theme = useThemeStore(state => state.theme)
+  const color = typeof background === 'string' ? background : background[theme]
+  return <div className="min-h-[100dvh]" style={{ background: color }} aria-busy="true" aria-label="Đang tải" />
 }
 
 function AuthSessionFallback() {
@@ -189,12 +201,12 @@ function MergedInto({ path, view }: { path: string; view?: string }) {
  */
 export const routes = [
   { path: '/quest/intercom', element: <Suspense fallback={<ShellFallback background="#f5f7f8" />}><QuestAudioPage /></Suspense> },
-  { path: '/ben-trong-robot', element: <Suspense fallback={<ShellFallback background="#060d11" />}><RobotInsidePage /></Suspense> },
+  { path: '/ben-trong-robot', element: <Suspense fallback={<ShellFallback background="#f7faf6" />}><RobotInsidePage /></Suspense> },
   { path: '/lai-thu-robot', element: <Suspense fallback={<ShellFallback background="#060d11" />}><RobotDrivePage /></Suspense> },
   {
     path: '/',
     element: (
-      <Suspense fallback={<ShellFallback background="#060d11" />}>
+      <Suspense fallback={<ShellFallback background={HOME_GROUND} />}>
         <PublicHomePage />
       </Suspense>
     ),
@@ -256,6 +268,8 @@ export const routes = [
       { path: 'robot', element: <RobotPage /> },
       { path: 'digital-twin', element: <DigitalTwinPage /> },
       { path: 'history', element: <TourHistoryPage /> },
+      { path: 'engagement', element: <EngagementPage /> },
+      { path: 'engagement/:tourId', element: <TourEngagementPage /> },
       { path: 'profile', element: <StaffProfilePage /> },
       // Tour preparation, moved from `/admin/*` (SRS v1.9 §3.2.c: Staff owns
       // content, registrations, Routes and scheduling).
@@ -273,6 +287,8 @@ export const routes = [
       { path: 'manage/routes/:routeId/edit', element: <StaffManageRouteFormPage /> },
       { path: 'manage/pois', element: <StaffManagePoisPage /> },
       { path: 'manage/pois/new', element: <StaffManagePoiFormPage /> },
+      // A static segment, so it wins over `pois/:poiId` (otherwise a POI form with this id).
+      { path: 'manage/pois/thu-thuyet-minh', element: <StaffNarrationRehearsalPage /> },
       { path: 'manage/pois/:poiId', element: <StaffManagePoiFormPage /> },
       // Renamed with the operations redesign (2026-09-21). Migration only:
       // drop once no bookmark points at them.
@@ -310,9 +326,13 @@ export const routes = [
       { path: 'monitoring', element: <TechnicalMonitoringPage /> },
       { path: 'maps', element: <TechnicalMapsPage /> },
       { path: 'robots', element: <TechnicalRobotsPage /> },
-      { path: 'poi-import', element: <TechnicalPoiImportPage /> },
-      { path: 'poi-file-import', element: <TechnicalPoiFileImportPage /> },
-      { path: 'confirmations', element: <TechnicalConfirmationsPage /> },
+      { path: 'pois', element: <TechnicalPoisPage /> },
+      { path: 'pois/import', element: <TechnicalPoiFileImportPage /> },
+      { path: 'route-tests', element: <TechnicalRouteTestsPage /> },
+      // Menu regrouped on 23/11/2026 (TECHNICAL_MOVED_PATHS): old bookmarks and server links keep their query string.
+      { path: 'poi-import', element: <MergedInto path="/technical/pois" /> },
+      { path: 'poi-file-import', element: <MergedInto path="/technical/pois/import" /> },
+      { path: 'confirmations', element: <MergedInto path="/technical/route-tests" /> },
       { path: 'profile', element: <TechnicalProfilePage /> },
       { path: '*', element: <Navigate to="/technical" replace /> },
     ],

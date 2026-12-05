@@ -9,9 +9,12 @@ export function useRegistrationReviews(filters: ReviewFilters, enabled = true) {
   return useQuery({ queryKey: [...ownerKey(owner ?? ''), 'list', filters], queryFn: ({ signal }) => api.list(filters, signal),
     enabled: enabled && Boolean(owner), refetchInterval: 15000, retry: false })
 }
-/** Live SUBMITTED total for navigation. Null while unknown or failed: never a mock or guessed number. */
-export function usePendingReviewCount() {
-  const query = useRegistrationReviews({ state: 'SUBMITTED', page: 1, size: 1 })
+/**
+ * Live SUBMITTED total for navigation. Null while unknown or failed: never a mock or guessed number.
+ * `fetch: false` only reads what the navigation already loaded, without a request of its own.
+ */
+export function usePendingReviewCount({ fetch = true }: { fetch?: boolean } = {}) {
+  const query = useRegistrationReviews({ state: 'SUBMITTED', page: 1, size: 1 }, fetch)
   return query.isSuccess ? query.data.pagination.totalItems : null
 }
 export function useRegistrationReview(id: string) {

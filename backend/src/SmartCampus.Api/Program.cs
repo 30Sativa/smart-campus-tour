@@ -26,6 +26,7 @@ if (cliPlan.InitialAdminSeedRequested || !simulationPreviewEnabled)
 
 // 2. Register realtime hubs (SignalR registered once in AddSimulationPreview)
 builder.Services.AddSimulationPreview();
+builder.Host.UseSimulationPreviewServiceValidation(simulationPreviewEnabled);
 if (!simulationPreviewEnabled)
     builder.Services.AddFleetSync();
 

@@ -13,6 +13,9 @@ export type OperationRefusal = {
   blockers: TourBlocker[]
 }
 
+/** ADR-0065 rule 8: every POI ahead is locked, so Next, Resume and Retry are refused until one is unlocked or Skip is used. */
+export const ALL_REMAINING_LOCKED_TEXT = 'Mọi điểm còn lại đang tạm khóa. Mở khóa một điểm, hoặc bấm Bỏ qua các điểm còn lại để về điểm kết thúc.'
+
 const MESSAGES: Record<string, string> = {
   STALE_VERSION: 'Tour vừa thay đổi trên máy chủ. Trạng thái mới đã được tải lại, hãy kiểm tra rồi thử lại.',
   READY_PRECONDITION_FAILED: 'Tour chưa đủ điều kiện chốt. Xử lý các mục dưới đây rồi thử lại.',
@@ -25,9 +28,20 @@ const MESSAGES: Record<string, string> = {
   TOUR_RETRY_NOT_ALLOWED: 'Máy chủ không cho thử lại chặng này: chỉ thử lại được chặng mà robot đã báo thất bại hoặc từ chối. Trạng thái mới đã được tải lại.',
   COMMAND_STATE_INVALID: 'Lệnh không còn ở trạng thái chưa rõ kết quả nên không đối soát được nữa. Trạng thái mới đã được tải lại.',
   IDEMPOTENCY_CONFLICT: 'Yêu cầu trùng mã với một thao tác khác. Tải lại trang rồi thử lại.',
+  ALL_REMAINING_STOPS_LOCKED: ALL_REMAINING_LOCKED_TEXT,
+  SKIP_NOT_ALLOWED: 'Tuyến cho Viewer chọn điểm tiếp theo chỉ bỏ qua được khi mọi điểm còn lại đang tạm khóa. Trạng thái mới đã được tải lại.',
+  STOP_LOCK_INVALID: 'Không khóa hoặc mở khóa được điểm này: điểm đã được tham quan, Tour không còn chạy, hoặc bạn không phải người vận hành. Trạng thái mới đã được tải lại.',
 }
 
-type Body = { errors?: { code?: unknown; checks?: unknown; blockedBy?: unknown; blockers?: unknown } }
+/**
+ * The robot is not ready on the route's map (one server rule for creating, scheduling, READY and Start). The server's
+ * sentence names the robot and what is missing, so it wins; this text is only for an older server that sent none.
+ */
+const SERVER_WORDED: Record<string, string> = {
+  ROBOT_NOT_READY_FOR_ROUTE: 'Robot chưa sẵn sàng trên bản đồ của tuyến này. Technical Staff cần kiểm tra triển khai cho robot trên đúng bản đồ.',
+}
+
+type Body = { message?: unknown; errors?: { code?: unknown; checks?: unknown; blockedBy?: unknown; blockers?: unknown } }
 
 function parse(error: ApiError): Body {
   try {
@@ -51,11 +65,14 @@ export function operationRefusal(error: unknown, { operator = false }: { operato
   if (!(error instanceof ApiError)) return { ...empty, message: tourError(error) }
   if (error.status === 403) return { ...empty, message: operator ? 'Chỉ người vận hành được giao cho Tour mới thao tác được.' : 'Tài khoản không có quyền thao tác Tour này.' }
   if (error.status === 404 && operator) return { ...empty, message: 'Máy chủ không còn thấy Tour hoặc lệnh này. Tải lại trang rồi kiểm tra.' }
-  const errors = parse(error).errors
+  const body = parse(error)
+  const errors = body.errors
   const code = typeof errors?.code === 'string' ? errors.code : null
   const checks = Array.isArray(errors?.checks) ? errors.checks.filter(isCheck) : null
   const blockedBy = Array.isArray(errors?.blockedBy) ? errors.blockedBy.filter((id): id is string => typeof id === 'string') : []
   const blockers = Array.isArray(errors?.blockers) ? errors.blockers.filter(isBlocker) : []
-  const message = error.status === 409 && code && MESSAGES[code] ? MESSAGES[code] : tourError(error)
+  const serverText = typeof body.message === 'string' && body.message.trim() ? body.message : null
+  const message = error.status === 409 && code && SERVER_WORDED[code] ? serverText ?? SERVER_WORDED[code]
+    : error.status === 409 && code && MESSAGES[code] ? MESSAGES[code] : tourError(error)
   return { message, code, checks, blockedBy, blockers }
 }

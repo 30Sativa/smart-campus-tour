@@ -1,3 +1,5 @@
+import type { StopProgress } from '../tour-vote/vote'
+
 /**
  * Student Feature Types
  * CampusTour DT-AMR - Trải nghiệm học sinh tham quan từ xa
@@ -36,6 +38,10 @@ export interface PoiDetail {
   dwellSeconds?: number
   /** Optional photo of the stop, shown in the stop strip of the live view. */
   imageUrl?: string
+  /** ADR-0065, voting Tours only: the revision stop id, the server's progress for it and a lock reason. */
+  stopId?: string
+  progress?: StopProgress | null
+  lockReason?: string | null
 }
 
 export interface StudentRobotPose {
@@ -60,12 +66,16 @@ export interface StudentTourSnapshot {
   robotPose: StudentRobotPose
   step: StudentOperationalStep
   videoStreamUrl: string
+  /** ADR-0075: LIVE unless the Operator switched Viewers to the fallback recording. */
+  videoMode?: 'LIVE' | 'FALLBACK'
   narration?: {
     poiId: string
     title: string
     text: string
     audioUrl?: string
     isPlaying: boolean
+    /** Narration clock: when the headset starts this narration, on this browser's clock (`Date.now()` ms). */
+    startsAt?: number
   }
   rejectionReason?: string
   cancelReason?: string
@@ -108,4 +118,6 @@ export interface AiChatMessage {
   retryable?: boolean
   /** Live Q&A: the POI the answer refers to (the POI at question time), when the backend sent one. */
   poiName?: string
+  /** Live Q&A: the approved content had no answer, so the reply says so and suggests other questions. */
+  outOfScope?: boolean
 }

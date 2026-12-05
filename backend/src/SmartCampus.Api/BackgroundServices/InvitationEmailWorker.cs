@@ -12,6 +12,7 @@ public sealed class InvitationEmailWorker(
     TimeProvider clock,
     TourCancelNoticeDispatcher cancelNotices,
     RosterExpiryNoticeDispatcher expiryNotices,
+    InvitationRevokeNoticeDispatcher revokeNotices,
     ILogger<InvitationEmailWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -51,6 +52,7 @@ public sealed class InvitationEmailWorker(
                 currentAttempt = null;
                 await cancelNotices.DispatchPendingAsync(stoppingToken);
                 await expiryNotices.DispatchPendingAsync(stoppingToken);
+                await revokeNotices.DispatchPendingAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception error)

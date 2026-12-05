@@ -1,10 +1,12 @@
 using System.Text;
 using FluentValidation;
 using MediatR;
+using Microsoft.Extensions.Logging;
 using SmartCampus.Application.Common.Abstractions.Assistant;
 using SmartCampus.Application.Common.Abstractions.Invitations;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.TourEngagement;
 
 namespace SmartCampus.Application.Features.StudentQuestions;
 
@@ -29,6 +31,24 @@ public static class StudentQuestionText
     public static string Normalize(string? text) => (text ?? "").Normalize(NormalizationForm.FormC).Trim();
 }
 
+/// <summary>
+/// When a Viewer may ask (docs/architecture.md §7.1): while the Tour is RUNNING, and in the waiting room from
+/// <see cref="WaitingRoomLead"/> before the scheduled start of a SCHEDULED or READY Tour, so the group can ask about the
+/// school while it waits. Earlier the waiting room only counts down; an ended or cancelled Tour never answers.
+/// </summary>
+public static class StudentQuestionWindow
+{
+    public static readonly TimeSpan WaitingRoomLead = TimeSpan.FromMinutes(15);
+    public const string OpensLaterCode = "AI_OPENS_LATER";
+    public const string NotRunningCode = "TOUR_NOT_RUNNING";
+
+    public static bool InWaitingRoom(string tourState) => tourState is "SCHEDULED" or "READY";
+
+    public static bool IsOpen(StudentQuestionAccess access, DateTimeOffset now) =>
+        access.TourState == "RUNNING" ||
+        InWaitingRoom(access.TourState) && access.ScheduledStartAt is { } start && now >= start - WaitingRoomLead;
+}
+
 public sealed class AskStudentQuestionCommandValidator : AbstractValidator<AskStudentQuestionCommand>
 {
     public AskStudentQuestionCommandValidator()
@@ -49,7 +69,7 @@ public sealed class AskStudentQuestionCommandValidator : AbstractValidator<AskSt
 
 public sealed class AskStudentQuestionCommandHandler(IStudentAccessRepository repository, IInvitationCodeService codes,
     InvitationSettings settings, IAiAssistantClient assistant, StudentQuestionGate gate, TimeProvider clock,
-    IStudentTourViewReader tour)
+    IStudentTourViewReader tour, IStudentQuestionEventRecorder questions, ILogger<AskStudentQuestionCommandHandler> logger)
     : IRequestHandler<AskStudentQuestionCommand, StudentAnswer>
 {
     private static UnauthorizedException Invalid() =>
@@ -68,15 +88,17 @@ public sealed class AskStudentQuestionCommandHandler(IStudentAccessRepository re
             // POI snapshot from the Tour's progress columns: the current stop while the robot is at it, otherwise
             // null and the assistant answers from general campus content (§7.1).
             var poi = await tour.FindCurrentPoiAsync(command.TourId, ct);
-            var turns = command.RecentTurns
+            // Only turns this backend answered for the session reach the assistant; invented history is dropped.
+            var turns = gate.VerifiedTurns(access.SessionId, command.RecentTurns)
                 .Select(t => new AssistantTurn(StudentQuestionText.Normalize(t.Question), StudentQuestionText.Normalize(t.Answer)))
                 .ToList();
             var result = await assistant.AnswerAsync(new AssistantQuestion(Guid.NewGuid(), text, turns, poi), ct);
             // Access may have been revoked or the Tour ended while the assistant worked: never return a late answer.
-            await CheckAsync(command.TourId, tokenHash, ct);
+            var current = await CheckAsync(command.TourId, tokenHash, ct);
             var answer = new StudentAnswer(command.QuestionId, result.Answer, result.OutOfScope,
                 poi is null ? null : new StudentAnswerPoi(poi.Id, poi.Name), clock.GetUtcNow());
             gate.Remember(access.SessionId, command.QuestionId, text, answer);
+            await CountAsync(command.TourId, current, result.OutOfScope, ct);
             return answer;
         }
         finally
@@ -85,11 +107,32 @@ public sealed class AskStudentQuestionCommandHandler(IStudentAccessRepository re
         }
     }
 
+    /// <summary>
+    /// ADR-0071: one counted question for the engagement report, never its text. A repeat of a question id is not counted
+    /// again (it returns above), and a failure to count never costs the Student the answer.
+    /// </summary>
+    private async Task CountAsync(Guid tourId, StudentQuestionAccess access, bool outOfScope, CancellationToken ct)
+    {
+        var phase = StudentQuestionWindow.InWaitingRoom(access.TourState) ? TourEngagementEvents.PhaseWaitingRoom : TourEngagementEvents.PhaseTour;
+        try
+        {
+            await questions.RecordAsync(tourId, phase, access.RowType, outOfScope, ct);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            logger.LogWarning(error, "Could not count a Student question for Tour {TourId}.", tourId);
+        }
+    }
+
     private async Task<StudentQuestionAccess> CheckAsync(Guid tourId, byte[] tokenHash, CancellationToken ct)
     {
-        var access = await repository.FindQuestionAccessAsync(tourId, tokenHash, clock.GetUtcNow(), ct) ?? throw Invalid();
-        if (access.TourState != "RUNNING")
-            throw new ConflictException("Trợ lý AI chỉ dùng được khi buổi tham quan đang diễn ra.", "TOUR_NOT_RUNNING");
-        return access;
+        var now = clock.GetUtcNow();
+        var access = await repository.FindQuestionAccessAsync(tourId, tokenHash, now, ct) ?? throw Invalid();
+        if (StudentQuestionWindow.IsOpen(access, now)) return access;
+        if (StudentQuestionWindow.InWaitingRoom(access.TourState))
+            throw new ConflictException(
+                $"Trợ lý AI mở từ {StudentQuestionWindow.WaitingRoomLead.TotalMinutes:0} phút trước giờ bắt đầu buổi tham quan.",
+                StudentQuestionWindow.OpensLaterCode);
+        throw new ConflictException("Trợ lý AI chỉ dùng được khi buổi tham quan đang diễn ra.", StudentQuestionWindow.NotRunningCode);
     }
 }

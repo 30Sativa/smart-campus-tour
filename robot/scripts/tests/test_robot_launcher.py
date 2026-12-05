@@ -435,6 +435,24 @@ def test_a_reused_pid_does_not_keep_an_old_session_alive(world):
     assert (d2 / 'ros_log').exists()
 
 
+def test_two_sessions_started_in_the_same_second_get_their_own_directories(tmp_path, monkeypatch):
+    from importlib.machinery import SourceFileLoader
+    import importlib.util
+    loader = SourceFileLoader('robot_launcher', ROBOT)
+    launcher = importlib.util.module_from_spec(importlib.util.spec_from_loader('robot_launcher', loader))
+    loader.exec_module(launcher)
+
+    class FrozenClock(launcher.dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 11, 18, 16, 24, 25)
+    monkeypatch.setattr(launcher.dt, 'datetime', FrozenClock)
+    p = {'SCT_LOG_ROOT': str(tmp_path)}
+    paths = [launcher.new_session(p, 'nav') for _ in range(3)]
+    assert [os.path.basename(x) for x in paths] == ['20261118_162425_nav', '20261118_162425_nav_2', '20261118_162425_nav_3']
+    assert all(os.path.isdir(os.path.join(x, 'ros_log')) and os.path.isfile(os.path.join(x, '.sct-session')) for x in paths)
+
+
 # ---- fleet sessions (ADR-0049: commands only with the motion permit) ------------------------
 def fleet_runtime(w, gate=True, permit_publisher=True):
     nav = w['overlay'] / 'nav'
@@ -486,6 +504,17 @@ def test_fleet_telemetry_runs_alone_and_keeps_the_credential_out_of_output(world
     assert 'SECRET-CREDENTIAL' not in r.stdout and 'amr_01.credential' not in r.stdout
 
 
+def test_fleet_head_enabled_turns_on_the_bridge_head_in_both_modes(world):
+    fleet_runtime(world)
+    fleet_profile(world)
+    assert not any(x.startswith('head_enabled') for x in dry(world, 'fleet')['argv'])
+    fleet_profile(world, FLEET_HEAD_ENABLED='true')
+    argv = dry(world, 'fleet')['argv']
+    at = argv.index('head_enabled:=true')
+    # Right after the identity flags, before the commands block: commands and map-package flags stay last.
+    assert argv[at - 1] == '-p' and argv[at - 2].startswith('frame_id:=')
+
+
 def test_fleet_commands_need_a_running_nav_and_note_a_missing_permit(world):
     fleet_runtime(world)
     fleet_profile(world)
@@ -498,7 +527,7 @@ def test_fleet_commands_need_a_running_nav_and_note_a_missing_permit(world):
         holder = robot(world, *nav_args, extra_env={'SCT_ROBOT_TEST_EXEC': str(fake)}, popen=True)
         try:
             for _ in range(100):
-                if 'running' in robot(world, 'status').stdout:
+                if 'workflow     running:' in robot(world, 'status').stdout:
                     break
                 time.sleep(0.05)
             r = robot(world, 'fleet', '--commands', '--dry-run')
@@ -527,7 +556,7 @@ def test_fleet_commands_need_the_permit_publisher_in_fleet_bridge(world):
     holder = robot(world, 'nav', '--fleet', extra_env={'SCT_ROBOT_TEST_EXEC': str(fake)}, popen=True)
     try:
         for _ in range(100):
-            if 'running' in robot(world, 'status').stdout:
+            if 'workflow     running:' in robot(world, 'status').stdout:
                 break
             time.sleep(0.05)
         r = robot(world, 'fleet', '--commands', '--dry-run')
@@ -555,7 +584,7 @@ def nav_holder(world, *nav_args):
     fake.chmod(0o755)
     holder = robot(world, 'nav', *nav_args, extra_env={'SCT_ROBOT_TEST_EXEC': str(fake)}, popen=True)
     for _ in range(100):
-        if 'running' in robot(world, 'status').stdout:
+        if 'workflow     running:' in robot(world, 'status').stdout:
             break
         time.sleep(0.05)
     return holder
@@ -662,7 +691,7 @@ def test_relocalize_needs_an_auto_pose_nav_session(world):
         holder = robot(world, *nav_args, extra_env={'SCT_ROBOT_TEST_EXEC': str(fake)}, popen=True)
         try:
             for _ in range(100):
-                if 'running' in robot(world, 'status').stdout:
+                if 'workflow     running:' in robot(world, 'status').stdout:
                     break
                 time.sleep(0.05)
             r = robot(world, 'relocalize', '--dry-run')
@@ -704,6 +733,17 @@ def test_camera_is_opt_in_per_run_or_profile(world):
     assert not any(x.startswith('enable_camera') for x in dry(world, 'map', extra_env=usb)['argv'])   # nav only
 
 
+def test_a_measured_camera_yaw_reaches_the_camera_launch_only(world):
+    usb = camera_runtime(world)
+    assert not any(x.startswith('camera_yaw') for x in dry(world, 'nav', '--camera', extra_env=usb)['argv'])
+    profile(world, CAMERA_YAW='0.150')
+    assert 'camera_yaw:=0.150' in dry(world, 'nav', '--camera', extra_env=usb)['argv']
+    assert not any(x.startswith('camera_yaw') for x in dry(world, 'nav', extra_env=usb)['argv'])   # no camera
+    profile(world, CAMERA_YAW='8.25')                              # degrees by mistake
+    r = robot(world, 'nav', '--camera', '--dry-run', extra_env=usb)
+    assert r.returncode == 2 and 'CAMERA_YAW' in r.stderr
+
+
 @pytest.mark.parametrize('broken, why', [(dict(usb=False), 'no Astra depth device'),
                                          (dict(lean=False), 'predates the 14/11 camera settings'),
                                          (dict(driver=False), 'astra_camera')])
@@ -714,6 +754,44 @@ def test_camera_problem_falls_back_to_lidar_only(world, broken, why):
     assert r.returncode == 0, r.stderr
     assert 'enable_camera:=false' in json.loads(r.stdout)['argv']
     assert 'LiDAR-only' in r.stderr and why in r.stderr, r.stderr
+
+
+# ---- sonar speed guard (robot nav --sonar) --------------------------------------------------
+def sonar_runtime(w, has_guard=True):
+    launch = w['overlay'] / 'nav' / 'share' / 'robot_navigation' / 'launch'
+    launch.mkdir(parents=True, exist_ok=True)
+    (launch / 'navigation.launch.py').write_text("DeclareLaunchArgument('sonar_mode')\n" if has_guard else '# old\n')
+    if has_guard:
+        (launch / 'sonar_guard.launch.py').write_text('# guard\n')
+    elif (launch / 'sonar_guard.launch.py').exists():
+        (launch / 'sonar_guard.launch.py').unlink()
+
+
+def test_sonar_is_off_unless_asked_per_run_or_profile(world):
+    sonar_runtime(world)
+    assert 'sonar_mode:=off' in dry(world, 'nav')['argv']
+    for mode in ('shadow', 'enforce', 'off'):
+        assert f'sonar_mode:={mode}' in dry(world, 'nav', '--sonar', mode)['argv']
+    profile(world, SONAR_MODE='shadow')
+    assert 'sonar_mode:=shadow' in dry(world, 'nav')['argv']
+    assert 'sonar_mode:=off' in dry(world, 'nav', '--sonar', 'off')['argv']
+    assert not any(x.startswith('sonar_mode') for x in dry(world, 'map')['argv'])       # nav only
+    r = robot(world, 'nav', '--sonar', 'on', '--dry-run')
+    assert r.returncode == 2                                                           # not a mode
+    profile(world, SONAR_MODE='maybe')
+    r = robot(world, 'nav', '--dry-run')
+    assert r.returncode == 2 and 'SONAR_MODE' in r.stderr, r.stderr
+
+
+def test_sonar_on_an_old_runtime_shadow_falls_back_enforce_refuses(world):
+    sonar_runtime(world, has_guard=False)
+    r = robot(world, 'nav', '--sonar', 'shadow', '--dry-run')
+    assert r.returncode == 0, r.stderr
+    assert 'sonar_mode:=off' in json.loads(r.stdout)['argv']
+    assert 'sonar guard off' in r.stderr and 'lacks sonar_mode' in r.stderr, r.stderr
+    # Asked to protect: never run quietly without the protection.
+    r = robot(world, 'nav', '--sonar', 'enforce', '--dry-run')
+    assert r.returncode == 2 and '--sonar enforce' in r.stderr, r.stderr
 
 
 # ---- fleet service (robot fleet --service, run by sct-fleet.service) -----------------------

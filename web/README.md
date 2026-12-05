@@ -19,6 +19,7 @@ npm run dev               # http://localhost:5173
 | `VITE_API_BASE_URL` | Backend API base URL, used by `src/api/client.ts` and the SignalR hub factory | `https://localhost:7092` |
 | `VITE_QUEST_WHEP_URL` | **Dev server only**: the NUC's own MediaMTX in the LAN. A production build ignores it; deployed pages get the relay URL and a token from the API (ADR-0055) | `http://10.80.192.207:8889/quest/whep` |
 | `VITE_QUEST_ICE_SERVERS` | Optional comma-separated STUN URLs | `stun:stun.l.google.com:19302` |
+| `VITE_CLOUDINARY_CLOUD_NAME` | **Build only**: serve `public/images/` from Cloudinary (see below). Unset keeps the local files | `xryd77ty` |
 
 `web/.env` is tracked with empty values as the shared list of variables.
 `web/.env.local` holds machine-specific values and is ignored by Git. Local
@@ -32,6 +33,44 @@ example, Vercel environment variables). Variables already present in the build
 environment take priority over the files. Vite embeds `VITE_*` values at build
 time, so rebuild/redeploy after changing them. Keep secrets in the backend or
 service environment, never in frontend variables or the tracked file.
+
+### Pictures on Cloudinary
+
+A build with `VITE_CLOUDINARY_CLOUD_NAME` set loads every picture of `public/images/` from Cloudinary
+(`f_auto,q_auto`: AVIF/WebP at automatic quality, so the 2–3 MB PNGs arrive far smaller) instead of from this site.
+`vite.config.ts` (`cloudinaryImages`) rewrites the `/images/…` paths at build time, so components keep plain
+`/images/…` paths and the dev server and tests use the local files. Videos stay in `public/videos/`.
+
+On Vercel the upload is automatic. `vercel.json` builds with `npm run vercel-build`, which first runs the upload
+script with `--build-step`, then `npm run build`. Set both in the Vercel project's environment variables, then
+redeploy:
+
+| Variable | Value | Sensitive |
+|---|---|---|
+| `VITE_CLOUDINARY_CLOUD_NAME` | `xryd77ty` | no, it is public |
+| `CLOUDINARY_URL` | `cloudinary://<api_key>:<api_secret>@xryd77ty` (Cloudinary Console → Settings → API Keys → API environment variable, without the `CLOUDINARY_URL=` prefix) | **yes**: mark it Sensitive, never prefix it with `VITE_` |
+
+Each build uploads the files of `public/images/` that are new or changed as
+`smartcampus/images/<path without extension>` and skips the rest. Without `VITE_CLOUDINARY_CLOUD_NAME` it uploads
+nothing and the site keeps its local files. With it, the build **fails** when `CLOUDINARY_URL` is missing, points at
+another cloud, or a file cannot be uploaded, so a deploy never ships a picture Cloudinary does not hold.
+
+To upload by hand instead (for example before setting the variables), keep the credentials only in your shell.
+PowerShell, in `web/`:
+```powershell
+$env:CLOUDINARY_URL = "cloudinary://<api_key>:<api_secret>@xryd77ty"
+npm run images:upload
+```
+
+Unset the variable and redeploy to go back to the local files. A new picture must not have a space in its
+file name, and two pictures in one folder must not differ only by extension (they would share a public ID).
+
+**Tour cover images.** Staff pick an image in "Tạo Tour" / "Sửa Tour"; after the save the page uploads it straight
+to Cloudinary under `smartcampus/tours/cover/<tour id>` with a signature from
+`POST /api/staff/manage/tours/{id}/cover-image-upload` (the backend's `Cloudinary` settings, the same account as
+the fallback videos). Representative pages show it from `https://res.cloudinary.com/<VITE_CLOUDINARY_CLOUD_NAME>/…`
+and fall back to the sample picture when the Tour has none or the variable is unset, so set
+`VITE_CLOUDINARY_CLOUD_NAME` in `.env.local` too if you want to see uploaded covers on the dev server.
 
 Login, refresh and logout use the backend through `/api/auth/*`; configure
 `VITE_API_BASE_URL` for the API host. Access tokens stay in memory and the

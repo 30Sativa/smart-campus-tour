@@ -80,7 +80,10 @@ public sealed record FleetOperationsRobot(
     Guid? LegId,
     string? FaultCode,
     bool NeedsCheck,
-    bool? Assignable);
+    bool? Assignable,
+    FleetPlannedPath? PlannedPath = null,
+    double? PlannedPathAgeSeconds = null,
+    bool PlannedPathFresh = false);
 
 public sealed class FleetOperationsBroadcaster(
     IHubContext<FleetOperationsHub> hub,
@@ -128,6 +131,7 @@ public sealed class FleetOperationsBroadcaster(
                 robot.Id,
                 robot.SyncFresh,
                 robot.PoseFresh,
+                robot.PlannedPathFresh,
                 Math.Floor(robot.TelemetryAgeSeconds / intervalSeconds).ToString(CultureInfo.InvariantCulture),
                 robot.PoseAgeSeconds is { } poseAge
                     ? Math.Floor(poseAge / intervalSeconds).ToString(CultureInfo.InvariantCulture)
@@ -182,6 +186,10 @@ public static class FleetOperationsProjection
         var poseAge = report.Pose is null ? (double?)null : AgeSeconds(now, report.Pose.CapturedAt);
         var syncFresh = syncAge <= settings.SyncFreshness.TotalSeconds;
         var poseFresh = poseAge is { } age && age <= settings.PoseFreshness.TotalSeconds;
+        // ADR-0082: the planned path is held to the pose freshness window; Nav2 replans about once a second while driving.
+        var path = snapshot.PlannedPath;
+        var pathAge = path is null ? (double?)null : AgeSeconds(now, path.CapturedAt);
+        var pathFresh = pathAge is { } plannedAge && plannedAge <= settings.PoseFreshness.TotalSeconds;
         return new FleetOperationsRobot(
             snapshot.Robot.RobotCode,
             string.IsNullOrWhiteSpace(snapshot.Robot.DisplayName) ? snapshot.Robot.RobotCode : snapshot.Robot.DisplayName,
@@ -208,7 +216,10 @@ public static class FleetOperationsProjection
             report.LegId,
             report.FaultCode,
             snapshot.Robot.NeedsInspection,
-            null);
+            null,
+            path,
+            pathAge,
+            pathFresh);
     }
 
     private static double AgeSeconds(DateTimeOffset now, DateTimeOffset time) =>

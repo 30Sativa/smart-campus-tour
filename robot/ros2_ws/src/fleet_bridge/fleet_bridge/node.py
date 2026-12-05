@@ -10,6 +10,7 @@ import rclpy
 from rclpy.duration import Duration
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
+from rclpy.qos_event import SubscriptionEventCallbacks
 from tf2_ros import (
     Buffer,
     ConnectivityException,
@@ -65,9 +66,11 @@ class FleetBridgeNode(Node):
         # POI head: the robot turns its head itself from the Nav2 goal result (front on a new goal, the POI's camera
         # preset on arrival). Needs head_enabled; the backend decides autoMotion. See poi_head.py.
         self.declare_parameter('head_poi_auto', True)
+        self.declare_parameter('head_block_while_driving', True)
         self.declare_parameter('head_poi_radius_m', 0.6)
         self.declare_parameter('head_poi_refresh_sec', 5.0)
         self.declare_parameter('head_poi_nav_action', 'navigate_to_pose')
+        self.declare_parameter('head_poi_max_yaw_correction_deg', 0.0)
         # Mini PC diagnostics report (POST /api/fleet/v1/diagnostics): observation only, own HTTPS thread.
         self.declare_parameter('diagnostics_enabled', True)
         self.declare_parameter('diagnostics_url', '')
@@ -78,6 +81,14 @@ class FleetBridgeNode(Node):
         self.declare_parameter('diagnostics_odometry_topic', 'wheel/odom')
         self.declare_parameter('diagnostics_imu_topic', 'imu/data')
         self.declare_parameter('diagnostics_depth_topic', 'camera/depth/points')
+        # ADR-0082: Nav2's planned path of the active goal, sent with each Fleet Sync report for the live map.
+        self.declare_parameter('planned_path_enabled', True)
+        self.declare_parameter('planned_path_topic', 'plan')
+        self.declare_parameter('planned_path_nav_action', 'navigate_to_pose')
+        self.declare_parameter('planned_path_min_spacing_m', 0.1)
+        self.declare_parameter('planned_path_max_points', 50)
+        self.declare_parameter('planned_path_resend_sec', 2.0)
+        self.declare_parameter('planned_path_change_m', 0.1)
 
         backend_url = str(self.get_parameter('backend_url').value).strip()
         robot_code = str(self.get_parameter('robot_code').value).strip()
@@ -122,6 +133,8 @@ class FleetBridgeNode(Node):
             max_clock_floor_ahead_sec=max_clock_floor_ahead_sec,
             retry_initial_sec=retry_initial_sec,
             retry_max_sec=retry_max_sec,
+            planned_path_resend_sec=float(self.get_parameter('planned_path_resend_sec').value),
+            planned_path_change_m=float(self.get_parameter('planned_path_change_m').value),
         )
 
         self._observation_lock = threading.Lock()
@@ -197,17 +210,37 @@ class FleetBridgeNode(Node):
             self._head_worker = FleetHeadWorker(
                 HeadWorkerConfig(wait_ms=wait_ms, retry_max_sec=min(retry_max_sec, 10.0)), applier,
                 head_client, head_state.latest, self.get_logger().warning)
-            if bool(self.get_parameter('head_poi_auto').value):
+            poi_auto = bool(self.get_parameter('head_poi_auto').value)
+            block_while_driving = bool(self.get_parameter('head_block_while_driving').value)
+            if poi_auto or block_while_driving:
+                # One Nav2 status subscription serves both: the POI presets (only with head_poi_auto, from the
+                # backend's list) and the Operator lock while a goal is active.
                 from .head_ros import subscribe_poi_head
-                from .head_worker import PoiListWorker
                 from .poi_head import PoiHeadDirector
-                director = PoiHeadDirector(head_actuator, float(self.get_parameter('head_poi_radius_m').value),
-                                           self.get_logger().info)
+                director = PoiHeadDirector(
+                    head_actuator, float(self.get_parameter('head_poi_radius_m').value), self.get_logger().info,
+                    float(self.get_parameter('head_poi_max_yaw_correction_deg').value))
                 subscribe_poi_head(self, director, str(self.get_parameter('head_poi_nav_action').value),
-                                   self._latest_xy)
+                                   self._latest_pose)
+                if block_while_driving:
+                    applier.set_motion_guard(lambda: not director.driving())
+                    director.set_on_departure(applier.release)
+            if poi_auto:
+                from .head_worker import PoiListWorker
                 self._poi_worker = PoiListWorker(
                     head_client, director, float(self.get_parameter('head_poi_refresh_sec').value),
                     self.get_logger().warning)
+
+        self._planned_path = None
+        if bool(self.get_parameter('planned_path_enabled').value):
+            # Imported only here: with the path off the telemetry bridge subscribes to nothing of Nav2's.
+            from .planned_path import PlannedPathTracker
+            from .planned_path_ros import subscribe_planned_path
+            self._planned_path = PlannedPathTracker(
+                frame_id, float(self.get_parameter('planned_path_min_spacing_m').value),
+                int(self.get_parameter('planned_path_max_points').value))
+            subscribe_planned_path(self, self._planned_path, str(self.get_parameter('planned_path_topic').value),
+                                   str(self.get_parameter('planned_path_nav_action').value))
 
         self._diagnostics_worker = None
         if bool(self.get_parameter('diagnostics_enabled').value):
@@ -240,6 +273,18 @@ class FleetBridgeNode(Node):
             'Fleet Bridge started with commands enabled; do not run another goal sender on this robot.'
             if self._command_worker is not None else
             'Fleet Bridge started in telemetry-only mode; HTTPS runs on a background thread.')
+
+    def create_subscription(self, *args, event_callbacks=None, **kwargs):
+        """Every subscription here, TF's included, skips rclpy's default incompatible-QoS handler.
+
+        The Humble executor rebuilds its whole wait set on each wake-up and every handler is one more waitable in
+        it: with ~24 subscriptions and ~200 messages/s that rebuild was most of this node's CPU on the J5005.
+        rclcpp/rclpy publishers still log a mismatch with their own default handler (rcl_action status
+        publishers have none; their QoS is fixed by rcl_action). A caller that passes event callbacks keeps them.
+        """
+        if event_callbacks is None:
+            event_callbacks = SubscriptionEventCallbacks(use_default_callbacks=False)
+        return super().create_subscription(*args, event_callbacks=event_callbacks, **kwargs)
 
     def _create_readiness_monitor(self):
         # Imported only here: the telemetry-only bridge keeps reporting null readiness.
@@ -376,8 +421,8 @@ class FleetBridgeNode(Node):
                 self.get_logger().info('Fleet pose TF is fresh.')
             self._last_logged_pose_reason = observation.reason
 
-    def _latest_xy(self) -> tuple[float, float] | None:
-        """Map-frame position for the POI head: the latest valid map->base TF, whatever its stamp's age.
+    def _latest_pose(self) -> tuple[float, float, float] | None:
+        """Map-frame (x, y, yaw) for the POI head: the latest valid map->base TF, whatever its stamp's age.
 
         It is read when Nav2 has just reported a goal SUCCEEDED, so localization was running; the wall-clock age
         check used for telemetry would refuse every pose in Gazebo, where TF carries simulation time.
@@ -385,15 +430,16 @@ class FleetBridgeNode(Node):
         with self._observation_lock:
             if self._pose is None:
                 return None
-            return float(self._pose['x']), float(self._pose['y'])
+            return float(self._pose['x']), float(self._pose['y']), float(self._pose['yaw'])
 
     def _snapshot(self) -> dict[str, object]:
         with self._observation_lock:
             pose = dict(self._pose) if self._pose is not None else None
+        planned_path = self._planned_path.current() if self._planned_path is not None else None
         # Without the command path there is no authoritative execution-state source or backend legId.
         if self._commands is None:
-            return {'pose': pose, 'status': 'UNKNOWN'}
-        snapshot = {'pose': pose, **self._commands.snapshot()}
+            return {'pose': pose, 'status': 'UNKNOWN', 'planned_path': planned_path}
+        snapshot = {'pose': pose, 'planned_path': planned_path, **self._commands.snapshot()}
         readiness = self._readiness.view()
         # A goal nobody here owns may be moving the robot, so this bridge cannot claim to be idle.
         if snapshot['status'] == 'IDLE' and readiness.unowned_goal is not None:

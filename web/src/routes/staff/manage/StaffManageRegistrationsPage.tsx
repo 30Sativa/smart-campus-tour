@@ -1,26 +1,37 @@
-import { Link, useSearchParams } from 'react-router'
-import { FilterChips, PageHeader, Pagination, SearchField } from '../../../components/ui/ConsolePrimitives'
+import { X } from 'lucide-react'
+import { useNavigate, useSearchParams } from 'react-router'
+import { FilterChips, LoadErrorPanel, PageHeader, Pagination, SearchField } from '../../../components/ui/ConsolePrimitives'
 import { DateInput } from '../../../components/ui/DateInput'
 import { EmptyState } from '../../../components/ui/EmptyState'
 import { buttonClass, inputClass, rowClass, tdClass, thClass } from '../../../components/ui/ui-classes'
-import { AdminErrorPanel, AdminPage, Notice, SkeletonRows } from '../../../features/administration/AdminUi'
-import { useRegistrationReviews } from '../../../features/administration/registrations/hooks'
+import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
+import { usePendingReviewCount, useRegistrationReviews } from '../../../features/administration/registrations/hooks'
 import { ReviewDrawer } from '../../../features/administration/registrations/components/ReviewDrawer'
 import { dateBoundary, endedTourLabel, expiryLabel, pendingExpiresAt, reviewTime } from '../../../features/administration/registrations/presentation'
 import { ReviewStateBadge } from '../../../features/administration/registrations/components/ReviewStateBadge'
 import { isRegistrationState, REGISTRATION_STATE_LABEL, REGISTRATION_STATES, type RegistrationState } from '../../../features/registrations/registration-state'
+import type { ReviewSummary } from '../../../features/administration/registrations/types'
 import { useReviewParam } from '../../../features/administration/use-review-param'
 import { cardClass } from '../../../features/administration/admin-visual'
 import { Waited } from '../../../features/administration/registrations/components/Waited'
 import { useNow } from '../../../features/staff/use-now'
+import { Notice } from '../../../components/ui/Notice'
+
+/** Only a submitted registration of a Tour not yet ended or cancelled still has a decision to make. */
+// A decision is left on a submitted registration, or on an approved one with rows added since (the same rows the "Chờ duyệt" queue keeps).
+const awaitsReview = (reg: Pick<ReviewSummary, 'state' | 'tourState' | 'pendingRowCount'>) =>
+  (reg.state === 'SUBMITTED' || (reg.state === 'APPROVED' && (reg.pendingRowCount ?? 0) > 0)) && endedTourLabel(reg.tourState) === null
 
 export default function StaffManageRegistrationsPage({ mode }: { mode: 'pending' | 'all' }) {
   const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
   const { reviewId, open, close } = useReviewParam()
   const now = useNow(30_000)
   const search = params.get('q') ?? ''
   const requestedState = (params.get('state') ?? '').toUpperCase()
   const state = mode === 'pending' ? 'SUBMITTED' : isRegistrationState(requestedState) ? requestedState : undefined
+  // "Chờ duyệt" is the review queue (`/pending`); `?state=SUBMITTED` asks the server for the same list.
+  const pending = state === 'SUBMITTED'
   const requestedPage = Number(params.get('page') ?? 1)
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1
   const sort = params.get('sort') ?? 'submittedAt'
@@ -30,7 +41,7 @@ export default function StaffManageRegistrationsPage({ mode }: { mode: 'pending'
   const invalidRange = Boolean(from && to && from > to)
   const tourId = params.get('tourId') ?? ''
   // "No match" only while a search or filter narrows the list; otherwise there is simply nothing yet.
-  const filtering = Boolean(search.trim() || from || to || tourId || (mode === 'all' && state))
+  const filtering = Boolean(search.trim() || from || to || tourId || (!pending && state))
   const query = useRegistrationReviews({ search: search.trim() || undefined, state, page, size: 10, sort,
     tourId: tourId || undefined, from: dateBoundary(from), to: dateBoundary(to, true) }, !invalidRange)
   const update = (changes: Record<string, string | null>) => setParams(current => {
@@ -40,17 +51,22 @@ export default function StaffManageRegistrationsPage({ mode }: { mode: 'pending'
     return next
   }, { replace: true })
   const rows = query.data?.data ?? []
+  // The shell's badge already reads the waiting count, so the chip repeats it without another request.
+  const pendingCount = usePendingReviewCount({ fetch: false })
+  // A list opened from one Tour names it once a row shows it; the chip removes the filter.
+  const tourName = tourId ? rows.find(reg => reg.tourId === tourId)?.tourName : undefined
   const total = query.data?.pagination.totalItems ?? 0
   const sharedParams = new URLSearchParams(params)
   for (const key of ['page', 'state', 'review']) sharedParams.delete(key)
   const sharedSearch = sharedParams.size ? `?${sharedParams}` : ''
+  const stateSearch = (value: string | null) => {
+    const next = new URLSearchParams(sharedParams)
+    if (value) next.set('state', value)
+    return next.size ? `?${next}` : ''
+  }
   return <AdminPage>
     <PageHeader eyebrow="Tour & đăng ký" title="Đăng ký đoàn"
       description="Mở một đăng ký để xét duyệt từng dòng lời mời." />
-    <nav aria-label="Chế độ xem đăng ký" className="mb-5 flex gap-1 rounded-xl border border-[#e2e8f0] bg-white p-1 sm:w-fit">
-      <Link to={`/staff/manage/registrations/pending${sharedSearch}`} aria-current={mode === 'pending' ? 'page' : undefined} className={buttonClass(mode === 'pending' ? 'primary' : 'ghost')}>Chờ duyệt</Link>
-      <Link to={`/staff/manage/registrations${sharedSearch}`} aria-current={mode === 'all' ? 'page' : undefined} className={buttonClass(mode === 'all' ? 'primary' : 'ghost')}>Tất cả đăng ký</Link>
-    </nav>
     <section className={cardClass} aria-label="Danh sách đăng ký">
       <div className="space-y-2.5 border-b border-[#eef1f4] px-3 py-2.5">
         <div className="flex flex-wrap items-end gap-3">
@@ -61,23 +77,33 @@ export default function StaffManageRegistrationsPage({ mode }: { mode: 'pending'
             <option value="submittedAt">Gửi trước duyệt trước</option><option value="-submittedAt">Mới gửi trước</option><option value="-updatedAt">Mới cập nhật trước</option><option value="groupName">Tên đoàn</option>
           </select></label>
         </div>
-        {mode === 'all' && <FilterChips<RegistrationState | 'all'> label="Lọc trạng thái đăng ký" value={state ?? 'all'} onChange={value => update({ state: value === 'all' ? null : value })}
-          options={[{ value: 'all', label: 'Tất cả' }, ...REGISTRATION_STATES.map(key => ({ value: key, label: REGISTRATION_STATE_LABEL[key].label }))]} />}
+        {tourId && <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex min-h-7 items-center gap-1 rounded-full border border-[#cfe0ee] bg-[#edf5fb] py-0.5 pr-1 pl-2.5 text-xs font-semibold text-[#2d719e]">
+            Tour: {tourName ?? 'đã chọn'}
+            <button type="button" aria-label="Bỏ lọc theo Tour" onClick={() => update({ tourId: null })}
+              className="grid size-5 place-items-center rounded-full hover:bg-[#d9e9f5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]"><X size={12} aria-hidden="true" /></button>
+          </span>
+        </div>}
+        {/* One row: "Chờ duyệt" keeps its own address, the other states filter the full list. The API has no per-state totals; only "Chờ duyệt" repeats the sidebar's waiting count. */}
+        <FilterChips<RegistrationState | 'all'> label="Lọc trạng thái đăng ký" value={state ?? 'all'} onChange={value => value === 'SUBMITTED'
+          ? navigate(`/staff/manage/registrations/pending${sharedSearch}`)
+          : navigate(`/staff/manage/registrations${stateSearch(value === 'all' ? null : value)}`)}
+          options={[...REGISTRATION_STATES.map(key => ({ value: key, label: REGISTRATION_STATE_LABEL[key].label, count: key === 'SUBMITTED' ? pendingCount ?? undefined : undefined })), { value: 'all', label: 'Tất cả' }]} />
       </div>
       {invalidRange ? <div className="p-4"><Notice tone="warn">Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.</Notice></div>
-        : query.isError ? <div className="p-4"><AdminErrorPanel title="Không thể tải danh sách đăng ký." onRetry={() => void query.refetch()} /></div>
+        : query.isError ? <div className="p-4"><LoadErrorPanel title="Không thể tải danh sách đăng ký." onRetry={() => void query.refetch()} /></div>
         : query.isLoading ? <SkeletonRows rows={5} label="Đang tải đăng ký" /> : rows.length === 0 ? (page > 1 ? <EmptyState variant="empty" title="Trang này không còn đăng ký nào." action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={() => update({ page: null })}>Về trang đầu</button>} />
           : filtering ? <EmptyState variant="noMatch" onClear={() => update({ q: null, from: null, to: null, tourId: null, state: null })} />
-          : <EmptyState variant="empty" title={mode === 'pending' ? 'Chưa có đăng ký nào chờ duyệt.' : 'Chưa có đăng ký nào.'} />)
+          : <EmptyState variant="empty" title={pending ? 'Chưa có đăng ký nào chờ duyệt.' : 'Chưa có đăng ký nào.'} />)
           : <><p className="px-4 pt-2.5 text-xs text-muted">Giờ Việt Nam (UTC+7)</p>
           <div className="overflow-x-auto"><table className="w-full min-w-[700px] text-left" aria-label="Đăng ký từ đại diện">
-            <thead className="border-b border-[#e2e8f0]"><tr>{['Đoàn / Trường', 'Tour', 'Đại diện', 'Dòng lời mời', mode === 'pending' ? 'Đã chờ' : 'Trạng thái', ''].map((label, i) => <th key={i} scope="col" className={i === 5 ? `${thClass} sticky right-0` : thClass}>{label ? label : <span className="sr-only">Thao tác</span>}</th>)}</tr></thead>
+            <thead className="border-b border-[#e2e8f0]"><tr>{['Đoàn / Trường', 'Tour', 'Đại diện', 'Dòng lời mời', pending ? 'Đã chờ' : 'Trạng thái', ''].map((label, i) => <th key={i} scope="col" className={i === 5 ? `${thClass} sticky right-0` : thClass}>{label ? label : <span className="sr-only">Thao tác</span>}</th>)}</tr></thead>
             <tbody className="divide-y divide-[#eef1f4]">{rows.map(reg => <tr key={reg.id} onClick={() => open(reg.id)} className={`${rowClass} cursor-pointer`}>
               <td className={tdClass}><p className="font-semibold text-[#0f172a]">{reg.groupName}</p><p className="text-[11.5px] text-[#64748b]">{reg.schoolName}</p></td>
               <td className={tdClass}><p>{reg.tourName}</p><p className="text-[11.5px] text-[#64748b]">{reviewTime(reg.tourScheduledStartAt)}</p>{endedTourLabel(reg.tourState) && <span className="mt-1 inline-flex rounded-full border border-[#e2e8f0] bg-[#f1f5f9] px-2 py-px text-[11px] font-semibold whitespace-nowrap text-[#475569]">{endedTourLabel(reg.tourState)}</span>}{reg.state === 'SUBMITTED' && expiryLabel(pendingExpiresAt(reg.tourScheduledStartAt), now) && <p className="text-[11.5px] text-[#92400e]">{expiryLabel(pendingExpiresAt(reg.tourScheduledStartAt), now)}</p>}</td>
               <td className={tdClass}>{reg.representativeName}</td><td className={`${tdClass} tabular-nums`}>{reg.rowCount}</td>
-              <td className={tdClass}>{mode === 'pending' ? <Waited since={reg.submittedAt} /> : <ReviewStateBadge state={reg.state} />}</td>
-              <td className={`${tdClass} sticky right-0 bg-white text-right`}><button type="button" onClick={(event) => { event.stopPropagation(); open(reg.id) }} className={buttonClass(reg.state === 'SUBMITTED' ? 'primary' : 'secondary', 'sm')}>Xem & duyệt<span className="sr-only"> {reg.groupName}</span></button></td>
+              <td className={tdClass}>{pending ? <Waited since={reg.submittedAt} /> : <ReviewStateBadge state={reg.state} pendingRows={reg.pendingRowCount} />}</td>
+              <td className={`${tdClass} sticky right-0 bg-white text-right`}><button type="button" onClick={(event) => { event.stopPropagation(); open(reg.id) }} className={buttonClass('secondary', 'sm')}>{awaitsReview(reg) ? 'Xem & duyệt' : 'Xem'}<span className="sr-only"> {reg.groupName}</span></button></td>
             </tr>)}</tbody>
           </table></div></>}
       {query.data && !query.isError && !invalidRange && <Pagination page={page} pageCount={Math.max(1, query.data.pagination.totalPages)} total={total} pageSize={10}

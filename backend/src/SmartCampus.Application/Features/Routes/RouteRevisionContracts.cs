@@ -1,4 +1,4 @@
-using SmartCampus.Domain.Entities;
+﻿using SmartCampus.Domain.Entities;
 using SmartCampus.Application.Common.Models;
 
 namespace SmartCampus.Application.Features.Routes;
@@ -8,12 +8,22 @@ public sealed record RouteRevisionDraftInput(
     Guid RequestId, int ExpectedCurrentRevision, string Name, string? Description, Guid MapVersionId,
     decimal StartX, decimal StartY, decimal StartYaw, string EndMode,
     decimal? EndX, decimal? EndY, decimal? EndYaw,
-    IReadOnlyList<RouteRevisionStopInput> Stops);
+    IReadOnlyList<RouteRevisionStopInput> Stops,
+    // ADR-0065 "Cho Viewer chọn điểm tiếp theo": the route's POIs, the first fixed, dwell >= 30 s, return to start.
+    bool ViewerChoosesNextStop = false);
 public sealed record RouteRevisionRequest(Guid RequestId, int ExpectedCurrentRevision);
 public sealed record RouteRunRequest(
     Guid RequestId, string RobotCode, Guid ParticipatingStaffUserId,
     string ResultCode, bool AllStopsReached, bool SafelyStopped, bool LocalizationPassed,
-    int MeasuredDurationSeconds, string? FailureReason, string EvidenceNote);
+    string? FailureReason, string EvidenceNote,
+    // ADR-0065: the revision stop ids in the order driven; required on a voting route, ignored on a fixed one.
+    IReadOnlyList<Guid>? TraversedStopIds = null,
+    // ADR-0078: 0-5 photos this checker uploaded with POST api/technical/evidence-photo-upload.
+    IReadOnlyList<string>? EvidencePhotoUrls = null);
+/// <summary>ADR-0065: how many of a voting route's legs the PASS runs since the newest FAIL have driven.</summary>
+public sealed record RouteLegCoverageView(int RequiredCount, int CoveredCount, IReadOnlyList<RouteMissingLegView> MissingLegs);
+/// <summary>A leg no PASS run has driven yet. <c>FromStopId</c> null is the start, <c>ToStopId</c> null the end.</summary>
+public sealed record RouteMissingLegView(Guid? FromStopId, string FromName, Guid? ToStopId, string ToName);
 
 /// <summary>One stop of a revision. <c>Id</c> is the <c>RouteRevisionStops.Id</c> that a Tour's execution stop ids name.</summary>
 public sealed record RouteRevisionStopView(Guid Id, Guid PoiRevisionId, Guid SourcePoiVerificationRecordId,
@@ -21,17 +31,43 @@ public sealed record RouteRevisionStopView(Guid Id, Guid PoiRevisionId, Guid Sou
     string Name, decimal X, decimal Y, decimal Yaw, string CameraPreset,
     string? NarrationText = null, string? FallbackVideoUrl = null,
     // ADR-0061: the POI the stop's revision belongs to, so a reader can find that POI's newer revisions.
-    Guid? PoiProposalId = null);
+    Guid? PoiProposalId = null,
+    // ADR-0060: the POI's approved narration version when it is not the one this stop saved; null when the stop has it.
+    int? NewerNarrationRevisionNumber = null);
+/// <summary>
+/// One recorded run. Since nobody types a duration, <c>MeasuredDurationSeconds</c> holds the estimate stored when it was
+/// recorded (older runs keep what was typed); screens no longer show it. It and <c>MeasurementBasis</c> go with the columns
+/// in a later schema version.
+/// </summary>
 public sealed record RouteTestRunView(Guid Id, Guid RouteRevisionId, Guid MapVersionId, string MapPackageSha256,
     string RobotCode, Guid CheckedByUserId, Guid ParticipatingStaffUserId, string ResultCode,
     bool AllStopsReached, bool SafelyStopped, bool LocalizationPassed, int MeasuredDurationSeconds,
-    string? FailureReason, string EvidenceNote, DateTimeOffset CheckedAt, string? MeasurementBasis);
+    string? FailureReason, string EvidenceNote, DateTimeOffset CheckedAt, string? MeasurementBasis,
+    // Names for the Staff fail banner; null for a deleted account or a view built before the names were read.
+    string? CheckedByName = null, string? ParticipatingStaffName = null,
+    // ADR-0065: the revision stop ids in the order driven, recorded on a voting route; null on a fixed one.
+    IReadOnlyList<Guid>? TraversedStopIds = null,
+    // The same steps named from the run's own revision, so a run carried from another revision still reads by POI name.
+    IReadOnlyList<RouteTestRunStopView>? TraversedStops = null,
+    // ADR-0078: the evidence photos' Cloudinary URLs; empty when the run has none.
+    IReadOnlyList<string>? EvidencePhotoUrls = null);
+/// <summary>One driven step of a voting-route run, from the stops of the revision the run was recorded on; Name and
+/// StopOrder are null only for an id that revision does not have.</summary>
+public sealed record RouteTestRunStopView(Guid StopId, int? StopOrder, string? Name, Guid? PoiRevisionId);
+/// <summary>
+/// Another submitted save of the same route with the same path (map, start, end, stop POIs and order, head steps): the
+/// newest run on any of them is their applied result (ADR-0023 addendum), so recording one changes them all.
+/// </summary>
+public sealed record RouteSharedResultRevisionView(Guid RevisionId, int RevisionNumber, DateTimeOffset CreatedAt,
+    IReadOnlyList<RouteScheduledTourView> ScheduledTours);
 /// <summary>What a route test measured. A run without a basis predates ADR-0035 and cannot size a reservation.</summary>
 public static class RouteMeasurementBasis { public const string TotalWithDwell = "TOTAL_WITH_DWELL"; }
 public sealed record RouteTestParticipantView(Guid UserId, string FullName, string Username);
 public sealed record RouteRevisionSummaryView(Guid RevisionId, int RevisionNumber, Guid MapVersionId,
     string MapPackageSha256, string ConfigurationFingerprint, bool IsSubmitted, string VerificationStatus,
-    Guid? EffectiveTestRunId, DateTimeOffset CreatedAt);
+    Guid? EffectiveTestRunId, DateTimeOffset CreatedAt,
+    // ADR-0065: VerificationStatus may then be LEGS_INCOMPLETE; LegCoverage is null on a fixed route.
+    bool ViewerChoosesNextStop = false, RouteLegCoverageView? LegCoverage = null);
 public sealed record RouteRevisionView(Guid RouteId, Guid RevisionId, int RevisionNumber, string Name,
     string? Description, Guid MapVersionId, string MapKey, string MapPackageSha256,
     decimal StartX, decimal StartY, decimal StartYaw, string EndMode, decimal? EndX, decimal? EndY,
@@ -44,12 +80,22 @@ public sealed record RouteRevisionView(Guid RouteId, Guid RevisionId, int Revisi
     string ScheduleFit = "UNKNOWN", int? ExpectedDurationSeconds = null,
     // ADR-0062: names of the stops whose POI is retired or discarded now. A new Tour is refused on such a revision.
     IReadOnlyList<string>? RetiredPoiNames = null,
+    // ADR-0023 addendum: the other submitted saves the applied result also covers, and the Tours still to run on this save.
+    IReadOnlyList<RouteSharedResultRevisionView>? SharedResultRevisions = null,
+    IReadOnlyList<RouteScheduledTourView>? ScheduledTours = null,
+    // ADR-0065: a voting route; VerificationStatus may then be LEGS_INCOMPLETE. LegCoverage is null on a fixed route.
+    bool ViewerChoosesNextStop = false, RouteLegCoverageView? LegCoverage = null,
+    // Only GET /api/routes fills it: whether any active robot is ready for this revision on its map, by the rule Tour
+    // create applies (TourTarget.RobotBlockReason, ADR-0066). Null on every other view of a revision.
+    bool? HasReadyRobot = null,
     // A stop saved before ADR-0060 has no approved narration (NarrationRevisionId NULL): no new Tour until resaved.
     bool NarrationNotApproved = false,
     // Who closed the route for new Tours, from the ROUTE_DEACTIVATED audit; null while open.
     ActorStamp? DeactivatedBy = null);
 public sealed record RouteAvailabilityRequest(Guid RequestId, string ExpectedRowVersion);
-public sealed record RouteScheduledTourView(Guid Id, string Name, DateTimeOffset ScheduledStartAt, string State);
+/// <summary>A SCHEDULED or READY Tour on the route; the close of registration lets Staff screens label a quick Tour right.</summary>
+public sealed record RouteScheduledTourView(Guid Id, string Name, DateTimeOffset ScheduledStartAt, string State,
+    DateTimeOffset? RegistrationClosesAt = null, bool IsShortNotice = false, Guid? RouteRevisionId = null);
 public sealed record RouteAvailabilityResult(Guid RouteId, bool IsActive, IReadOnlyList<RouteScheduledTourView> ScheduledTours);
 
 public sealed record RoutePoiRevisionEvidence(PoiProposalRevision Revision, PoiVerificationRecord Verification);
@@ -58,4 +104,6 @@ public sealed record RouteNavigationStopConfiguration(int StopOrder, byte[] PoiN
     string CameraPreset, IReadOnlyList<RouteHeadStep> HeadSteps);
 public sealed record RouteNavigationConfiguration(Guid MapVersionId, byte[] MapPackageSha256,
     decimal StartX, decimal StartY, decimal StartYaw, string EndMode, decimal? EndX, decimal? EndY,
-    decimal? EndYaw, IReadOnlyList<RouteNavigationStopConfiguration> Stops);
+    decimal? EndYaw, IReadOnlyList<RouteNavigationStopConfiguration> Stops,
+    // ADR-0065: switching the vote flag changes the path, so it needs its own test runs.
+    bool ViewerChoosesNextStop = false);

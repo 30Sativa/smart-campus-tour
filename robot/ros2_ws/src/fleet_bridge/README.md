@@ -38,6 +38,23 @@ are not reported because graph introspection is unreliable under the Fast DDS Di
 `diagnostics_enabled: false` to turn the report off. Code: `diagnostics.py` (pure logic and HTTPS loop,
 `test/test_diagnostics.py`) and `diagnostics_ros.py` (subscriptions only, no publisher).
 
+## Nav2 planned path (on by default, ADR-0082)
+
+`planned_path_enabled: true` subscribes to `planned_path_topic` (`plan`, Nav2 `planner_server`, depth 1) and the
+latched goal status of `planned_path_nav_action` (`navigate_to_pose/_action/status`) in the namespace. While a goal
+is ACCEPTED, EXECUTING or CANCELING, each Fleet Sync report carries the latest plan as `plannedPath`, thinned to points
+at least `planned_path_min_spacing_m` (0.1) apart and at most `planned_path_max_points` (50, allowed 2..100). When the
+goal ends the path is dropped; a plan in another frame than `map_frame` is ignored. It only reads: it sends or cancels
+no goal and gates nothing. The Live Operations map draws it in place of the straight leg. Code: `planned_path.py`
+(pure logic, `test/test_planned_path.py`) and `planned_path_ros.py` (subscriptions only).
+
+A report may leave the path out while the backend holds it (`PlannedPathPacing`): the backend keeps the last path
+while one stream stays NAVIGATING on one leg. A plan whose points all stay within `planned_path_change_m` (0.1) of the
+last path sent, with the same goal end, is left out until `planned_path_resend_sec` (2.0) after that path was sent;
+the resend renews `capturedAt` well inside the backend's 5 s path freshness. What the backend holds is learnt only from
+acknowledged reports; a new stream or a skipped uncertain report sends the path again. `planned_path_resend_sec: 0`
+sends it with every report, which a backend without the carry-over needs: deploy the backend first.
+
 ## Head receiver (off by default, ADR-0045)
 
 `head_enabled: true` adds a Fleet Head v1 long-poll loop (`docs/contracts/fleet-head/v1/`): the Operator's head
@@ -50,7 +67,7 @@ polls and `bus_interfaces` is not imported. Independent of `commands_enabled`; t
 | `STEP` | publish `head/step` |
 | `JOG` | publish `head/jog` at 10 Hz until this robot's receipt time + `ttlMs`, then `0,0` once |
 | `STOP` | release a jog, call `head/stop` |
-| `ANGLE` | release a jog, send `head/set` (mode angle), fire and forget |
+| `ANGLE` | release a jog, send `head/set` (mode angle) without waiting; a goal stm32_bridge refuses (not referenced, limit) is logged |
 | `SWEEP` | release a jog, call `head/sweep` (`HeadSweep`, `amplitude_deg` = `sweepDeg` or 0 for the default); stm32_bridge runs the whole left -> right -> back sweep |
 | `HOME` | release a jog, send `head/set` (mode home): find the stops, back to 0/0 (Staff "Tự canh chỉnh đầu camera", also before Start) |
 
@@ -70,8 +87,21 @@ goal sender (RViz, bus_manager, Fleet Commands):
 3. A goal that starts `EXECUTING` -> `head/set` 0/0 (front). A goal that `SUCCEEDED` with the latest TF pose
    `map -> base_footprint` within `head_poi_radius_m` (0.6 m) of a POI -> that POI's preset
    (`head/set` angle, or `head/sweep`); `NONE` does nothing. Nothing happens while `autoMotion` is false.
+   The head turns exactly the preset angle from the robot's front: `head_poi_max_yaw_correction_deg` is 0 since
+   02/12/2026 (owner's choice), so the ~17° Nav2 may leave between the robot and the POI yaw
+   (`yaw_goal_tolerance` 0.30 rad) is not corrected. Above 0, the PAN of `FRONT`, `LEFT`, `RIGHT` and `ANGLE` is
+   corrected by (POI yaw - robot yaw) up to that many degrees. A sweep is never corrected.
+   The robot turns PAN at most ±160° (firmware `HEAD_PAN_LIMIT_CDEG`, 03/12/2026): a preset stored up to the
+   backend's ±170 is held at ±160 and logged (`PAN held at 160`), never dropped.
 
 Code: `poi_head.py` (pure logic, `test/test_poi_head.py`), `head_worker.PoiListWorker`.
+
+**No hand control while driving (`head_block_while_driving: true`, with `head_enabled`; ADR-0045 addendum 5).**
+The same goal-status subscription tells the receiver whether a Nav2 goal is active (ACCEPTED, EXECUTING or
+CANCELING). While one is, a Staff `STEP`, `JOG`, `ANGLE`, `SWEEP` or `HOME` is logged and dropped, and the head is
+released; `STOP` and a JOG release still go through. When a goal starts, a JOG still held is released at once. The
+robot's own POI head moves are not affected. The backend refuses the same presses with `HEAD_ROBOT_MOVING`; this is
+the robot's own check, for any goal sender (RViz, bus_manager, Fleet Commands). Works with `head_poi_auto: false`.
 
 ## Command receiver (off by default)
 

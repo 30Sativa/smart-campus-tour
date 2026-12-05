@@ -2,9 +2,10 @@
  * Invited Student page data (docs/architecture.md §3.2.3): the session's Tour info and the read-only route view,
  * mapped onto the snapshot shape the Tour screens (waiting room, live view, end screen) already render.
  */
-import { apiClient } from '../../../api/client'
+import { apiClient, apiUrl } from '../../../api/client'
 import type { ApiResponse } from '../../../api/contracts/shared'
 import type { PoiDetail, StudentOperationalStep, StudentTourSnapshot, TourState } from '../student-types'
+import { readBallot, readProgress, type StopProgress, type TourBallot } from '../../tour-vote/vote'
 
 /** Returned by POST join/session for the per-Tour Student cookie. */
 export type StudentTourInfo = {
@@ -14,7 +15,8 @@ export type StudentTourInfo = {
   scheduledStartAt: string
   invitationExpiresAt: string
   rowType: string
-  fallbackVideoUrl: string | null
+  /** The Tour has a fallback video. Its address never reaches the browser: it plays through the relay (ADR-0063). */
+  hasFallbackVideo: boolean
 }
 
 export type StudentTourStop = {
@@ -26,6 +28,10 @@ export type StudentTourStop = {
   audioUrl: string | null
   narrationSeconds: number | null
   dwellSeconds: number
+  /** ADR-0065: the revision stop, its place in a voting Tour and why the Operator locked it. An older server omits them. */
+  stopId?: string | null
+  progress?: StopProgress | string | null
+  lockReason?: string | null
 }
 
 /** Present only while the Tour is RUNNING. `step` is the Tour's CurrentStep, null until the first dispatch. */
@@ -35,25 +41,60 @@ export type StudentTourProgress = {
   lastArrivedPoiId: string | null
   needsAssistance: boolean
   isHeld: boolean
+  /** ADR-0075: what the Operator set Viewers to watch; absent from an older API = LIVE. */
+  videoMode?: 'LIVE' | 'FALLBACK'
+  videoModeSince?: string | null
+  /**
+   * Narration clock (docs/architecture.md): when the narration of this visit starts, the same moment the headset MC
+   * starts its subtitles. Null while driving or when the arrival time is unknown; absent from an older API.
+   */
+  narrationStartsAt?: string | null
 }
 
-export type StudentTourView = { stops: StudentTourStop[]; progress: StudentTourProgress | null }
+/**
+ * `ballot` is read with `readBallot`: null for a route that does not vote or while no POI is current (ADR-0065).
+ * `serverTime` is the server's clock when it answered; `clockOffsetMs` (server minus this browser) is worked out here
+ * from it, so the narration starts at the server's moment whatever this computer's clock says.
+ */
+export type StudentTourView = {
+  stops: StudentTourStop[]
+  progress: StudentTourProgress | null
+  ballot?: unknown
+  serverTime?: string | null
+  clockOffsetMs?: number
+}
+
+export const studentTourViewKey = (tourId: string) => ['student-tour-view', tourId] as const
+
+/** ADR-0065: the roster row's vote at the current POI; changing it is the same call. Answers the ballot. */
+export async function voteForNextStop(tourId: string, stopVisitId: string, stopId: string): Promise<TourBallot | null> {
+  const response = await apiClient<ApiResponse<unknown>>(
+    `/api/student/tours/${encodeURIComponent(tourId)}/vote`,
+    { method: 'PUT', credentials: 'include', auth: false, json: { stopVisitId, stopId } },
+  )
+  return readBallot(response?.data)
+}
 
 export async function getStudentTourView(tourId: string, signal?: AbortSignal): Promise<StudentTourView | null> {
+  const sentAt = Date.now()
   const response = await apiClient<ApiResponse<StudentTourView>>(
     `/api/student/tours/${encodeURIComponent(tourId)}/view`,
     { credentials: 'include', auth: false, signal },
   )
-  return response?.data ?? null
+  const view = response?.data ?? null
+  const server = Date.parse(view?.serverTime ?? '')
+  // The server read its clock about halfway through the request.
+  return view && Number.isFinite(server) ? { ...view, clockOffsetMs: server - (sentAt + Date.now()) / 2 } : view
+}
+
+/** The narration's start on this browser's clock, or undefined when the server did not say. */
+export function narrationStartsAtHere(view: StudentTourView | null | undefined): number | undefined {
+  const at = Date.parse(view?.progress?.narrationStartsAt ?? '')
+  return Number.isFinite(at) ? at - (view?.clockOffsetMs ?? 0) : undefined
 }
 
 const TOUR_STATES: Record<string, TourState> = {
   SCHEDULED: 'Scheduled', READY: 'Ready', RUNNING: 'Running', COMPLETED: 'Completed', CANCELLED: 'Cancelled',
-}
-
-/** A playable video file; other links (a video page, a playlist) open in a new tab instead. */
-export function isVideoFile(url: string | null | undefined): url is string {
-  return !!url && /^(https:\/\/|\/(?!\/))[^\s]*\.(mp4|webm)(\?[^\s]*)?$/i.test(url.trim())
 }
 
 function stepOf(progress: StudentTourProgress): StudentOperationalStep {
@@ -74,6 +115,15 @@ function stepOf(progress: StudentTourProgress): StudentOperationalStep {
   }
 }
 
+/**
+ * ADR-0081: the server voice's file is served by the API (`/api/narration-audio/...`), which is another origin than
+ * this page; any other path is a file on this site.
+ */
+export function playableAudioUrl(url: string | null | undefined): string | undefined {
+  if (!url) return undefined
+  return url.startsWith('/api/') ? apiUrl(url) : url
+}
+
 function toPoi(stop: StudentTourStop): PoiDetail {
   return {
     id: stop.poiId,
@@ -82,8 +132,11 @@ function toPoi(stop: StudentTourStop): PoiDetail {
     x: 0,
     y: 0,
     description: stop.description ?? stop.narrationText ?? '',
-    audioUrl: stop.audioUrl ?? undefined,
+    audioUrl: playableAudioUrl(stop.audioUrl),
     dwellSeconds: stop.dwellSeconds || undefined,
+    stopId: stop.stopId ?? undefined,
+    progress: readProgress(stop.progress),
+    lockReason: stop.lockReason?.trim() || null,
   }
 }
 
@@ -97,8 +150,11 @@ export function buildLiveSnapshot(info: StudentTourInfo, view: StudentTourView |
   const tourState = TOUR_STATES[info.tourState] ?? 'Scheduled'
   const progress = tourState === 'Running' ? view?.progress ?? null : null
   const byId = (id: string | null | undefined) => (id ? pois.find((p) => p.id === id) : undefined)
-  const after = (poi: PoiDetail | undefined) =>
-    poi ? pois.find((p) => p.order > poi.order) : pois[0]
+  // ADR-0065: on a voting route the next POI is the one the server marked NEXT, never the next StopOrder.
+  const voting = pois.some((p) => p.progress)
+  const after = (poi: PoiDetail | undefined) => voting
+    ? pois.find((p) => p.progress === 'NEXT')
+    : poi ? pois.find((p) => p.order > poi.order) : pois[0]
 
   let step: StudentOperationalStep =
     tourState === 'Completed' ? 'ended_completed'
@@ -111,7 +167,9 @@ export function buildLiveSnapshot(info: StudentTourInfo, view: StudentTourView |
     step = stepOf(progress)
     const current = byId(progress.currentPoiId)
     const last = byId(progress.lastArrivedPoiId)
-    if (step === 'navigating') nextPoi = current ?? after(last)
+    // A voting Tour follows NEXT here too: the Operator may lock the target of a stopped leg, and the server then
+    // marks the POI it re-chose while the leg (and `currentPoiId`) still names the locked one.
+    if (step === 'navigating') nextPoi = voting ? after(last) ?? (current?.lockReason ? undefined : current) : current ?? after(last)
     else if (progress.step === 'INITIALIZING') nextPoi = current ?? pois[0]
     else if (step === 'preparing_head' || step === 'narration' || step === 'holding') {
       currentPoi = current ?? last
@@ -138,14 +196,17 @@ export function buildLiveSnapshot(info: StudentTourInfo, view: StudentTourView |
     pois,
     robotPose: { x: 0, y: 0, heading: 0, isStale: true, lastUpdatedAt: '' },
     step,
-    videoStreamUrl: isVideoFile(info.fallbackVideoUrl) ? info.fallbackVideoUrl.trim() : '',
+    // ADR-0063: the fallback video plays through the relay (useStudentFallbackAccess), never from a stored URL.
+    videoStreamUrl: '',
+    videoMode: progress?.videoMode === 'FALLBACK' ? 'FALLBACK' : 'LIVE',
     narration: atStop
       ? {
         poiId: atStop.poiId,
         title: atStop.name,
         text: atStop.narrationText || atStop.description || '',
-        audioUrl: atStop.audioUrl ?? undefined,
+        audioUrl: playableAudioUrl(atStop.audioUrl),
         isPlaying: step === 'narration',
+        startsAt: narrationStartsAtHere(view),
       }
       : undefined,
   }

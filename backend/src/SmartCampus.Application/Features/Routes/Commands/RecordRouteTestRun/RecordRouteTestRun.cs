@@ -1,19 +1,19 @@
-using System.Diagnostics.CodeAnalysis;
-using System.Security.Cryptography;
-using System.Text.Json;
+﻿using System.Text.Json;
 using FluentValidation;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Authentication;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.FallbackVideo;
 using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.TechnicalEvidence;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Routes;
 
 public sealed record RecordRouteTestRunCommand(Guid ActorUserId, Guid RouteId, Guid RevisionId, RouteRunRequest Request)
-    : IRouteMutationCommand<RouteRevisionView>;
+    : IRouteMutationCommand<RouteRevisionView>, SmartCampus.Application.Features.StaffNotifications.IStaffNoticeCommand;
 public sealed class RecordRouteTestRunValidator : AbstractValidator<RecordRouteTestRunCommand>
 {
     public RecordRouteTestRunValidator()
@@ -22,7 +22,6 @@ public sealed class RecordRouteTestRunValidator : AbstractValidator<RecordRouteT
         RuleFor(c => c.Request.RequestId).NotEmpty(); RuleFor(c => c.Request.RobotCode).NotEmpty().MaximumLength(100);
         RuleFor(c => c.Request.ParticipatingStaffUserId).NotEmpty();
         RuleFor(c => c.Request.ResultCode).Must(v => v is "PASS" or "FAIL" or "pass" or "fail" or "Pass" or "Fail");
-        RuleFor(c => c.Request.MeasuredDurationSeconds).InclusiveBetween(1, 86400);
         RuleFor(c => c.Request.EvidenceNote).NotEmpty().MaximumLength(2000);
         RuleFor(c => c.Request.FailureReason).MaximumLength(1000);
         RuleFor(c => c).Must(c => c.Request.ResultCode.ToUpperInvariant() != "PASS" ||
@@ -35,25 +34,28 @@ public sealed class RecordRouteTestRunValidator : AbstractValidator<RecordRouteT
     }
 }
 
-/// <summary>The robot's newest check across all maps must pass on the revision's exact map package.</summary>
-public static class RouteRobotDeployment
-{
-    public static bool IsCurrent([NotNullWhen(true)] MapDeploymentCheck? deployment, MapVersion map, RouteRevision revision) =>
-        deployment is not null && deployment.Id != Guid.Empty && deployment.MapVersionId == map.Id &&
-        deployment.LocalizationPassed && deployment.DisplayPassed &&
-        CryptographicOperations.FixedTimeEquals(deployment.PackageSha256, revision.MapPackageSha256) &&
-        CryptographicOperations.FixedTimeEquals(map.PackageSha256, revision.MapPackageSha256);
-}
-
-public sealed class RecordRouteTestRunHandler(IRouteRevisionRepository repo, Tours.TourScheduleSettings schedule, TimeProvider clock)
+public sealed class RecordRouteTestRunHandler(IRouteRevisionRepository repo, Tours.TourScheduleSettings schedule,
+    CloudinarySettings cloudinary, TimeProvider clock)
     : IRequestHandler<RecordRouteTestRunCommand, RouteRevisionView>
 {
     public async Task<RouteRevisionView> Handle(RecordRouteTestRunCommand c, CancellationToken ct)
     {
         var q = c.Request; var result = q.ResultCode.Trim().ToUpperInvariant();
-        var hash = SaveRouteRevisionHandler.Hash(new { c.RouteId, c.RevisionId, q.RobotCode, q.ParticipatingStaffUserId,
-            Result = result, q.AllStopsReached, q.SafelyStopped, q.LocalizationPassed, q.MeasuredDurationSeconds,
-            q.FailureReason, q.EvidenceNote });
+        var photos = TechnicalEvidencePhotos.Normalize(q.EvidencePhotoUrls, cloudinary, c.ActorUserId);
+        // The driven order (ADR-0065) and the photos (ADR-0078) join the hash only when sent, so a request without them
+        // hashes as it did before.
+        var hash = (q.TraversedStopIds is null, photos.Count == 0) switch
+        {
+            (true, true) => SaveRouteRevisionHandler.Hash(new { c.RouteId, c.RevisionId, q.RobotCode, q.ParticipatingStaffUserId,
+                Result = result, q.AllStopsReached, q.SafelyStopped, q.LocalizationPassed,
+                q.FailureReason, q.EvidenceNote }),
+            (false, true) => SaveRouteRevisionHandler.Hash(new { c.RouteId, c.RevisionId, q.RobotCode, q.ParticipatingStaffUserId,
+                Result = result, q.AllStopsReached, q.SafelyStopped, q.LocalizationPassed,
+                q.FailureReason, q.EvidenceNote, q.TraversedStopIds }),
+            _ => SaveRouteRevisionHandler.Hash(new { c.RouteId, c.RevisionId, q.RobotCode, q.ParticipatingStaffUserId,
+                Result = result, q.AllStopsReached, q.SafelyStopped, q.LocalizationPassed,
+                q.FailureReason, q.EvidenceNote, q.TraversedStopIds, EvidencePhotoUrls = photos }),
+        };
         await repo.LockRequestAsync(c.ActorUserId, q.RequestId, "test", ct);
         var prior = await repo.FindTestRequestAsync(c.ActorUserId, q.RequestId, ct);
         if (prior is not null)
@@ -66,6 +68,10 @@ public sealed class RecordRouteTestRunHandler(IRouteRevisionRepository repo, Tou
         if (revision.RouteId != route.Id || await repo.GetSubmissionsAsync(revision.Id, ct) is not { Count: > 0 })
             throw new ConflictException("Only a submitted route revision can be tested.", "ROUTE_NOT_SUBMITTED");
         await SubmitRouteRevisionHandler.EnsurePoisStillPass(repo, revision.Id, ct);
+        var stops = await repo.GetStopsAsync(revision.Id, ct);
+        var traversed = revision.ViewerChoosesNextStop ? RequireTraversedOrder(stops, q.TraversedStopIds) : null;
+        // Nobody types a duration any more: the run stores the estimate the schedule uses, until the column is dropped.
+        var estimated = Tours.TourSchedule.EstimatedDurationSeconds(revision, stops, schedule.EstimatedSpeedMetersPerSecond);
         var staff = await repo.FindUserAsync(q.ParticipatingStaffUserId, ct);
         if (staff is null || !staff.IsActive ||
             !ApplicationRoles.TryResolve(staff.UserRoles.Select(r => r.Role), out var participantRole) ||
@@ -77,18 +83,14 @@ public sealed class RecordRouteTestRunHandler(IRouteRevisionRepository repo, Tou
         // Read again behind the lock: deactivation or a key reissue may have changed the robot meanwhile.
         var robot = await repo.FindPhysicalRobotAsync(found.RobotCode, ct) ?? throw new NotFoundException("Physical robot", found.RobotCode);
         RobotLifecycleRules.EnsureActive(robot);
-        // A key reissue clears the connection confirmation but keeps older deployment checks, so check it here too.
-        if (robot.FirstAcceptedSyncAt is null)
-            throw new ConflictException("Robot chưa xác nhận kết nối. Hãy chạy bridge Fleet Sync bằng khóa hiện tại rồi ghi lại kết quả chạy thử.",
-                "ROBOT_CONNECTION_UNCONFIRMED");
         var deployment = await repo.GetLatestDeploymentForRobotAsync(robot.Id, ct);
         var map = await repo.GetMapAsync(revision.MapVersionId, ct) ?? throw new NotFoundException("Map version", revision.MapVersionId);
-        if (!RouteRobotDeployment.IsCurrent(deployment, map, revision))
-            throw new ConflictException("The robot's latest deployment check must match the exact map version and checksum in this revision.", "MAP_NOT_CURRENTLY_DEPLOYED");
+        // ADR-0066: the shared readiness rule; a key reissue clears the connection confirmation, which it checks too.
+        if (RobotMapReadiness.EvaluateForRoute(robot, deployment, map, revision) is { IsReady: false } readiness)
+            throw new ConflictException(readiness.Message!, readiness.Code!);
         var now = clock.GetUtcNow();
         var routeRuns = await repo.GetTestRunsForRouteAsync(route.Id, ct);
-        var targetNavigation = RouteNavigationConfigurationFactory.FromRevision(revision,
-            await repo.GetStopsAsync(revision.Id, ct));
+        var targetNavigation = RouteNavigationConfigurationFactory.FromRevision(revision, stops);
         var latestForConfiguration = routeRuns.Where(run => run.RouteRevision is not null &&
             RouteNavigationConfigurationFactory.SameNavigation(
                 RouteNavigationConfigurationFactory.FromRevision(run.RouteRevision, run.RouteRevision.RouteRevisionStops.ToArray()), targetNavigation))
@@ -96,24 +98,45 @@ public sealed class RecordRouteTestRunHandler(IRouteRevisionRepository repo, Tou
         if (latestForConfiguration is not null && latestForConfiguration.CheckedAt >= now)
             now = latestForConfiguration.CheckedAt.AddMilliseconds(1);
         var run = new RouteTestRun { Id = Guid.NewGuid(), RouteRevisionId = revision.Id, NavigationFingerprint = revision.NavigationFingerprint,
-            MapVersionId = map.Id, MapDeploymentCheckId = deployment.Id, MapPackageSha256 = map.PackageSha256, RobotId = robot.Id, CheckedByUserId = c.ActorUserId,
+            MapVersionId = map.Id, MapDeploymentCheckId = deployment!.Id, MapPackageSha256 = map.PackageSha256, RobotId = robot.Id, CheckedByUserId = c.ActorUserId,
             ParticipatingStaffUserId = q.ParticipatingStaffUserId, ResultCode = result, AllStopsReached = q.AllStopsReached,
-            SafelyStopped = q.SafelyStopped, LocalizationPassed = q.LocalizationPassed, MeasuredDurationSeconds = q.MeasuredDurationSeconds,
+            SafelyStopped = q.SafelyStopped, LocalizationPassed = q.LocalizationPassed, MeasuredDurationSeconds = Tours.TourSchedule.StoredDurationSeconds(estimated),
             FailureReason = string.IsNullOrWhiteSpace(q.FailureReason) ? null : q.FailureReason.Trim(), EvidenceNote = q.EvidenceNote.Trim(),
-            RequestId = q.RequestId, RequestHash = hash, CheckedAt = now, MeasurementBasis = RouteMeasurementBasis.TotalWithDwell };
+            RequestId = q.RequestId, RequestHash = hash, CheckedAt = now, MeasurementBasis = RouteMeasurementBasis.TotalWithDwell,
+            TraversedStopIdsJson = RouteVerification.WriteTraversed(traversed, stops),
+            EvidencePhotoUrlsJson = TechnicalEvidencePhotos.Write(photos) };
         repo.Add(run);
         repo.AddAudit(new AuditLog { ActorUserId = c.ActorUserId, RobotId = robot.Id, Action = result == "PASS" ? "ROUTE_TEST_PASSED" : "ROUTE_TEST_FAILED",
             EntityType = "RouteRevision", EntityId = revision.Id.ToString("D"), ResultCode = result, OccurredAt = now,
-            DataJson = JsonSerializer.Serialize(new { revision.RevisionNumber, map.Id, robot.RobotCode, q.ParticipatingStaffUserId, q.MeasuredDurationSeconds }) });
+            DataJson = JsonSerializer.Serialize(new { revision.RevisionNumber, map.Id, robot.RobotCode, q.ParticipatingStaffUserId, EstimatedDurationSeconds = estimated,
+                EvidencePhotoCount = photos.Count }) });
         var view = await RouteRevisionMapper.Load(repo, route.Id, revision.Id, true, ct, schedule);
         var testView = new RouteTestRunView(run.Id, run.RouteRevisionId, run.MapVersionId,
             Convert.ToHexString(run.MapPackageSha256).ToLowerInvariant(), robot.RobotCode, run.CheckedByUserId,
             run.ParticipatingStaffUserId, run.ResultCode, run.AllStopsReached, run.SafelyStopped,
-            run.LocalizationPassed, run.MeasuredDurationSeconds, run.FailureReason, run.EvidenceNote, run.CheckedAt, run.MeasurementBasis);
-        // The new run is not committed yet, so the loaded view still describes the previous one; a run on this
-        // revision adds no dwell, so a PASS is expected to take exactly what it measured.
-        int? expected = result == "PASS" ? run.MeasuredDurationSeconds : null;
-        return view with { VerificationStatus = result, EffectiveTestRunId = run.Id, TestRuns = [.. view.TestRuns, testView],
-            ScheduleFit = Tours.TourSchedule.ScheduleFit(schedule, expected), ExpectedDurationSeconds = expected };
+            run.LocalizationPassed, run.MeasuredDurationSeconds, run.FailureReason, run.EvidenceNote, run.CheckedAt, run.MeasurementBasis,
+            (await repo.FindUserAsync(c.ActorUserId, ct))?.FullName, staff.FullName, traversed,
+            RouteVerification.TraversedStops(run.TraversedStopIdsJson, stops), photos);
+        // The new run is not committed yet, so the loaded view still describes the previous one.
+        var applied = RouteVerification.Evaluate(revision, stops,
+            [.. RouteVerification.RunsOnPath(routeRuns, targetNavigation), new RouteVerification.Run(run, stops)]);
+        return view with { VerificationStatus = applied.Status, EffectiveTestRunId = applied.Effective?.Id, TestRuns = [.. view.TestRuns, testView],
+            ScheduleFit = Tours.TourSchedule.ScheduleFit(schedule, estimated), ExpectedDurationSeconds = estimated,
+            LegCoverage = applied.LegCoverage };
+    }
+
+    public const string TraversedOrderInvalidCode = "ROUTE_TEST_ORDER_INVALID";
+
+    /// <summary>
+    /// ADR-0065: on a voting route the run names the revision's stops in the order driven, starting with the first POI
+    /// and naming every POI once; the legs it drove count towards the route's coverage.
+    /// </summary>
+    internal static IReadOnlyList<Guid> RequireTraversedOrder(IReadOnlyList<RouteRevisionStop> stops, IReadOnlyList<Guid>? stopIds)
+    {
+        var orderById = stops.ToDictionary(stop => stop.Id, stop => stop.StopOrder);
+        var order = stopIds?.Select(id => orderById.TryGetValue(id, out var stopOrder) ? stopOrder : 0).ToArray();
+        if (RouteLegCoverage.OrderProblem(stops.Count, order) is { } problem)
+            throw new ConflictException(problem, TraversedOrderInvalidCode);
+        return stopIds!.ToArray();
     }
 }

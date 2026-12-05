@@ -25,7 +25,7 @@ public sealed class MapVersionsController(ISender sender) : ControllerBase
             package,
             MapPackageValidator.MaxPackageBytes,
             $"Package must be between 1 and {MapPackageValidator.MaxPackageBytes} bytes.",
-            "The uploaded map package exceeded its declared or supported size.",
+            "Gói bản đồ tải lên vượt kích thước khai báo hoặc kích thước cho phép.",
             ct);
 
         var result = await sender.Send(new CreateMapVersionCommand(User.GetRequiredUserId(),

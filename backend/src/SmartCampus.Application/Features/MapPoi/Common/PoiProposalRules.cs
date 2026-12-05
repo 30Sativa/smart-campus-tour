@@ -37,13 +37,12 @@ internal static class PoiProposalRules
         if (draft.X != decimal.Round(draft.X, 4) || draft.Y != decimal.Round(draft.Y, 4) ||
             draft.Yaw != decimal.Round(draft.Yaw, 6) || draft.X is < -999999.9999m or > 999999.9999m ||
             draft.Y is < -999999.9999m or > 999999.9999m)
-            throw new ValidationException("POI coordinates must fit the persisted meter/radian precision.");
+            throw new ValidationException("Tọa độ POI vượt độ chính xác cho phép (X, Y 4 số lẻ; hướng 6 số lẻ radian).");
     }
 
     /// <summary>The robot's newest check across all maps must be a pass on this exact version and package.</summary>
     public static bool IsDeployedOn(MapDeploymentCheck? latestDeployment, MapVersion map) =>
         map.IsCurrentlyDeployedOn(latestDeployment);
-
     public static PoiProposalRevision CreateRevision(Guid proposalId, int revisionNumber, Guid actorUserId,
         Guid requestId, byte[] requestHash, PoiProposalDraft draft, DateTimeOffset now) => new()
     {
@@ -70,6 +69,13 @@ internal static class PoiProposalRules
     public const string NotRetirableCode = "POI_NOT_RETIRABLE";
     public const string RetiredAudit = "POI_PROPOSAL_RETIRED";
     public const string ReactivatedAudit = "POI_PROPOSAL_REACTIVATED";
+    /// <summary>The current revision is submitted and still waits for its own result (the verification queue holds it).</summary>
+    public const string AwaitingResultCode = "POI_AWAITING_RESULT";
+    /// <summary>The effective result for the current revision's fingerprint is PASS, so there is nothing to check again.</summary>
+    public const string AlreadyPassedCode = "POI_ALREADY_PASSED";
+    /// <summary>A same-pose resubmission needs a submitted current revision; a draft is submitted the ordinary way.</summary>
+    public const string NotSubmittedCode = "POI_NOT_SUBMITTED";
+    public const string ResubmittedSamePoseAudit = "POI_PROPOSAL_RESUBMITTED_SAME_POSE";
 
     public static bool HasPass(IEnumerable<PoiVerificationRecord> results) =>
         results.Any(result => result.ResultCode == "PASS");

@@ -11,13 +11,16 @@ using SmartCampus.Application.Common.Abstractions.Monitoring;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Abstractions.RobotDiagnostics;
 using SmartCampus.Application.Common.Abstractions.Tours;
+using SmartCampus.Application.Features.FallbackVideo;
 using SmartCampus.Application.Features.FleetCamera;
 using SmartCampus.Application.Features.FleetHead;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.Invitations;
 using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.PersonalDataRetention;
 using SmartCampus.Application.Features.Routes;
 using SmartCampus.Application.Features.StreamRelay;
+using SmartCampus.Application.Features.StudentTour;
 using SmartCampus.Application.Features.Tours;
 using SmartCampus.Infrastructure.Authentication;
 using SmartCampus.Infrastructure.Authentication.Jwt;
@@ -98,6 +101,7 @@ public static class DependencyInjection
         services.AddScoped<IRouteManagementRepository, EfRouteManagementRepository>();
         services.AddScoped<IRouteRevisionRepository, EfRouteRevisionRepository>();
         services.AddScoped<ITourManagementRepository, EfTourManagementRepository>();
+        services.AddScoped<IPersonalDataRetentionRepository, EfPersonalDataRetentionRepository>();
         services.AddScoped<IScheduleBlockRepository, EfScheduleBlockRepository>();
 
         services.AddScoped<IRepresentativeRepository, EfRepresentativeRepository>();
@@ -107,10 +111,15 @@ public static class DependencyInjection
         services.AddScoped<IInvitationRepository, EfInvitationRepository>();
         services.AddScoped<IStudentAccessRepository, EfStudentAccessRepository>();
         services.AddScoped<IStudentTourViewReader, EfStudentTourViewReader>();
+        services.AddScoped<ITourVoteRepository, EfTourVoteRepository>();
 
         services.AddScoped<ITourHeadControlReader, EfTourHeadControlReader>();
+        services.AddScoped<ITourTalkReader, EfTourTalkReader>();
+        services.AddScoped<ITourEngagementReader, EfTourEngagementReader>();
+        services.AddScoped<IStudentQuestionEventRecorder, EfStudentQuestionEventRecorder>();
         services.AddScoped<IRobotHeadPoiReader, EfRobotHeadPoiReader>();
         services.AddScoped<IRobotCameraReader, EfRobotCameraReader>();
+        services.AddScoped<IQuestTourStopReader, EfQuestTourStopReader>();
         services.AddScoped<IStreamEntitlementReader, EfStreamEntitlementReader>();
 
         // Explicit CLI seeders
@@ -130,14 +139,20 @@ public static class DependencyInjection
     private static void AddDomainSettings(IServiceCollection services, IConfiguration configuration)
     {
         services.AddSingleton(_ => new MapPoiSettings(configuration.GetValue<decimal?>("Maps:PoiClearanceMeters")));
+        services.AddSingleton(_ => new NarrationTimingSettings(configuration.GetValue<int?>("Narration:LeadInSeconds")));
+        services.AddSingleton(_ => new PersonalDataRetentionSettings(
+            configuration.GetValue<int?>("Tours:PersonalDataRetentionDays")));
         services.AddSingleton(_ => new RouteRuleSettings(
             configuration.GetValue<int?>("Routes:MinStops"),
-            configuration.GetValue<decimal?>("Routes:MinStopSeparationMeters")));
+            configuration.GetValue<decimal?>("Routes:MinStopSeparationMeters"),
+            configuration.GetValue<decimal?>("Routes:NarrationCharsPerSecond")));
         services.AddSingleton(_ => new TourScheduleSettings(
             configuration.GetSection("Tours:Shifts").Get<TourShiftOption[]>(),
             configuration.GetValue<int?>("Tours:RecommendedMaxMinutes"),
             configuration.GetValue<int?>("Tours:MaxCapacity"),
-            configuration.GetValue<int?>("Tours:ShortNoticeMinLeadMinutes")));
+            configuration.GetValue<int?>("Tours:ShortNoticeMinLeadMinutes"),
+            configuration.GetValue<double?>("Tours:EstimatedSpeedMetersPerSecond"),
+            configuration.GetValue<int?>("Tours:OperatorDisconnectEndEarlyMinutes") ?? 5));
     }
 
     private static void AddFleetIntegrations(IServiceCollection services, IConfiguration configuration)
@@ -189,6 +204,12 @@ public static class DependencyInjection
             configuration["QuestRelay:PublishPasswordSha256"],
             configuration["QuestRelay:Path"],
             configuration.GetValue<int?>("QuestRelay:TokenSeconds") ?? 120));
+
+        // ADR-0063: Tour fallback videos live on Cloudinary as authenticated assets; unset Cloudinary signs no upload.
+        services.AddSingleton(new CloudinarySettings(
+            configuration["Cloudinary:CloudName"],
+            configuration["Cloudinary:ApiKey"],
+            configuration["Cloudinary:ApiSecret"]));
     }
 
     private static void AddInvitationIntegrations(IServiceCollection services, IConfiguration configuration)

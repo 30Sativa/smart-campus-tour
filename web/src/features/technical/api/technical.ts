@@ -1,6 +1,6 @@
 import { apiClient } from '../../../api/client'
 import type { ApiResponse } from '../../../api/contracts/shared'
-import type { VersionedRoute } from '../../administration/routes/versioned-api'
+import type { RouteScheduledTour, VersionedRoute } from '../../administration/routes/versioned-api'
 
 export type MapVersion = {
   id: string
@@ -48,7 +48,34 @@ export type RobotAffectedTour = { tourId: string; name: string; scheduledStartAt
 export type RobotLifecycleResult = { id: string; robotCode: string; deactivatedAt: string | null; deactivationReason: string | null; rowVersion: string; affectedTours: RobotAffectedTour[] }
 export type MapAreaOption = { areaKey: string; displayName: string }
 export type PhysicalRobotRegistration = { id: string; robotCode: string; displayName: string | null }
-export type PhysicalRobotConnectionStatus = 'UNCONFIRMED' | 'CONNECTED' | 'DISCONNECTED' | 'AWAITING_DATA'
+/** WRONG_MAP: the robot is sending fresh data, refused because it names another map than the assigned one (F2). */
+export type PhysicalRobotConnectionStatus = 'UNCONFIRMED' | 'CONNECTED' | 'DISCONNECTED' | 'AWAITING_DATA' | 'WRONG_MAP'
+/** The newest Fleet Sync report refused with MAP_CONTEXT_MISMATCH, kept in memory by the server while it is fresh. */
+export type RejectedFleetReport = { mapKey: string; frameId: string; at: string; /** The server's sentence: what was sent, what is assigned, what to change. */ message?: string | null }
+/**
+ * Whether the robot may be used on its assigned map version, judged by the server's one rule (not deactivated,
+ * connection confirmed, assigned to that version, and its latest deployment check passed there). The web never
+ * re-derives it; NOT_SET_UP means not assigned or connection not confirmed yet.
+ */
+export type RobotReadinessState = 'READY' | 'NOT_READY' | 'NOT_SET_UP'
+/** What to do next on the robot's assigned map, from the server; display only, null when READY. */
+export type RobotReadinessNextStep = 'ASSIGN_MAP' | 'CONFIRM_CONNECTION' | 'CONFIGURE_MINIPC' | 'DEPLOYMENT_CHECK'
+export type RobotReadiness = {
+  state: RobotReadinessState
+  reasonCode: string | null
+  /** The main sentence: what is missing on the assigned map. */
+  reason: string | null
+  /** A secondary fact, such as where the newest deployment check was recorded; shown small in the setup dialog. */
+  detail?: string | null
+  nextStep?: RobotReadinessNextStep | null
+  mapVersionId: string | null
+  /** "{area} · v{n}" of the assigned version. */
+  mapLabel: string | null
+  /** When the robot's latest deployment check was recorded, on any map. */
+  deploymentCheckedAt: string | null
+  /** Fleet Sync has fresh data from the robot sent after the assignment, so fleet_bridge runs the assigned map. Display only. */
+  reportingOnAssignedMap: boolean
+}
 export type PhysicalRobotOption = PhysicalRobotRegistration & {
   deactivatedAt?: string | null
   deactivationReason?: string | null
@@ -75,6 +102,9 @@ export type PhysicalRobotOption = PhysicalRobotRegistration & {
   currentTourState: string | null
   /** Tours may send commands to this robot (ADR-0049 Decision 8). Allowing it does not move the robot by itself. */
   isDispatchEnabled: boolean
+  readiness: RobotReadiness
+  /** Set with WRONG_MAP: what the refused report named. */
+  lastRejectedReport?: RejectedFleetReport | null
 }
 export type SetRobotDispatchInput = { id: string; requestId: string; expectedRowVersion: string; enabled: boolean; reason: string; evidenceRef?: string }
 export type SetRobotDispatchResult = { robotId: string; isDispatchEnabled: boolean }
@@ -104,6 +134,8 @@ export type DeploymentCheck = {
   passed: boolean
   evidenceNote: string
   checkedAt: string
+  /** ADR-0078: the photos saved with the check; an older server omits them. */
+  evidencePhotoUrls?: string[]
 }
 
 export type MapVersionItem = {
@@ -114,12 +146,19 @@ export type MapVersionItem = {
   preparationBlockReasonCode: string | null
   preparationBlockReason: string | null
   preparationEvidence: DeploymentCheck | null
+  /** Kept for older readers; the web shows `runningRobot` instead. */
   currentlyDeployedOn: Array<{ robotCode: string; checkedAt: string }>
+  /** The robot assigned to this version, with its readiness, or null. */
+  runningRobot: MapRunningRobot | null
   poiClearanceMeters: number
   // Route rules sent with the map, like the clearance, so the form never hard-codes them (docs/lich-tour-theo-ca.md §2).
   routeMinStops: number
   routeMinStopSeparationMeters: number
+  /** ADR-0076: the reading pace (characters per second) the server's READY check estimates narration length with. */
+  routeNarrationCharsPerSecond?: number
 }
+
+export type MapRunningRobot = { id: string; robotCode: string; displayName: string | null; readiness: RobotReadiness }
 
 export type PoiVerificationMethod = 'MANUAL_CHECK' | 'POSE_CAPTURE'
 
@@ -143,6 +182,13 @@ export type PoiRevision = {
   navigationStatus: string
   verificationSourceRevisionId: string | null
   verificationMethod?: PoiVerificationMethod | null
+  /**
+   * Submitted, no result of its own yet, and the result in effect for its fingerprint is not PASS: it sits in
+   * Technical's queue even while `navigationStatus` still reads the earlier FAIL. The form locks while this is true.
+   */
+  awaitingResult?: boolean
+  /** The earlier FAIL in effect for this fingerprint, recorded on an older revision; null without one. */
+  previousResult?: { recordedAt: string; reason: string | null } | null
 }
 
 export type PoiProposal = {
@@ -164,8 +210,9 @@ export type PoiProposal = {
 }
 
 export type PoiNarrationSummary = {
-  approved: { revisionNumber: number; approvedByUserId: string; approvedByName: string; approvedAt: string } | null
-  draft: { revisionNumber: number; lastEditedByUserId: string; lastEditedByName: string; lastEditedAt: string; rowVersion: string } | null
+  // narrationCharacters: the text's length as the narration estimate counts it (ADR-0076).
+  approved: { revisionNumber: number; approvedByUserId: string; approvedByName: string; approvedAt: string; narrationCharacters?: number } | null
+  draft: { revisionNumber: number; lastEditedByUserId: string; lastEditedByName: string; lastEditedAt: string; rowVersion: string; narrationCharacters?: number } | null
 }
 
 export type PoiNarrationState = 'DRAFT' | 'APPROVED' | 'SUPERSEDED' | 'DISCARDED'
@@ -188,6 +235,8 @@ export type PoiVerification = {
   mapKey: string; robotCode: string; resultCode: 'PASS' | 'FAIL'; reached: boolean | null; stopped: boolean | null
   localizationPassed: boolean | null; cameraPresetConfirmed: boolean | null; reason: string | null; evidenceNote: string
   checkedByUserId: string; checkedAt: string; verificationMethod: PoiVerificationMethod; sourceFileSha256: string | null
+  /** ADR-0078: the photos saved with a manual check; an older server omits them. */
+  evidencePhotoUrls?: string[]
 }
 
 export type PoiImportAction = 'CREATE' | 'NEW_REVISION' | 'NO_CHANGE'
@@ -196,7 +245,10 @@ export type PoiImportPreviewFile = {
   x: number | null; y: number | null; yaw: number | null; verified: boolean | null
   action: PoiImportAction | null; errorCode: string | null; errorMessage: string | null
 }
-export type PoiImportPreview = { mapVersionId: string; robotCode: string; canImport: boolean; files: PoiImportPreviewFile[] }
+/** Whether the chosen robot may record a pass on the chosen map; when it may not, verified files go to the queue. */
+export type PoiImportRobotReadiness = { ready: boolean; code: string | null; message: string | null }
+/** `robotReadiness` is optional only for an older server that did not send it. */
+export type PoiImportPreview = { mapVersionId: string; robotCode: string; canImport: boolean; files: PoiImportPreviewFile[]; robotReadiness?: PoiImportRobotReadiness | null }
 export type PoiImportResult = {
   requestId: string; mapVersionId: string; createdProposalIds: string[]; updatedProposalIds: string[]
   files: { fileName: string; poiId: string; action: PoiImportAction; verified: boolean; proposalId: string; proposalRevisionId: string }[]
@@ -215,7 +267,11 @@ export type RouteTestParticipant = { userId: string; fullName: string; username:
 export type RouteTestRunInput = {
   routeId: string; revisionId: string; requestId: string; robotCode: string; participatingStaffUserId: string
   resultCode: 'PASS' | 'FAIL'; allStopsReached: boolean; safelyStopped: boolean; localizationPassed: boolean
-  measuredDurationSeconds: number; failureReason: string | null; evidenceNote: string
+  failureReason: string | null; evidenceNote: string
+  /** ADR-0065: required on a route where Viewers choose the next stop, the revision stop ids in the order driven. */
+  traversedStopIds?: string[]
+  /** ADR-0078: 0-5 photos this checker uploaded through `uploadEvidencePhoto`. */
+  evidencePhotoUrls?: string[]
 }
 
 type Envelope<T> = ApiResponse<T>
@@ -282,7 +338,7 @@ export const technicalApi = {
     formData.set('evidenceNote', evidenceNote)
     return apiClient<Envelope<PoiImportResult>>('/api/technical/poi-imports', { method: 'POST', formData }).then(response => response.data!)
   },
-  recordDeployment: ({ mapVersionId, requestId, ...input }: Omit<DeploymentCheck, 'id' | 'mapVersionId' | 'checkedAt' | 'passed'> & { mapVersionId: string; requestId: string }) =>
+  recordDeployment: ({ mapVersionId, requestId, ...input }: Omit<DeploymentCheck, 'id' | 'mapVersionId' | 'checkedAt' | 'passed' | 'evidencePhotoUrls'> & { evidencePhotoUrls?: string[] } & { mapVersionId: string; requestId: string }) =>
     apiClient<Envelope<DeploymentCheck>>(`/api/technical/map-versions/${mapVersionId}/deployment-checks`, {
       method: 'POST', json: { ...input, requestId },
     }).then(response => response.data!),
@@ -290,18 +346,28 @@ export const technicalApi = {
   getPoiProposal: (id: string) => apiClient<Envelope<PoiProposal>>(`/api/staff/poi-proposals/${id}`).then(response => response.data!),
   getPoiHistory: (id: string) => apiClient<Envelope<{ proposalId: string; revisions: PoiRevision[]; verificationRecords: PoiVerification[] }>>(`/api/staff/poi-proposals/${id}/history`).then(response => response.data!),
   listPoiVerificationQueue: (mapVersionId?: string) => apiClient<Envelope<PoiVerificationQueueItem[]>>(`/api/technical/poi-verifications${mapVersionId ? `?mapVersionId=${encodeURIComponent(mapVersionId)}` : ''}`).then(response => response.data ?? []),
-  createPoiProposal: (draft: { mapVersionId: string; name: string; purpose: string; description: string | null; x: number; y: number; yaw: number; cameraPreset: string }) =>
-    apiClient<Envelope<PoiProposal>>('/api/staff/poi-proposals', { method: 'POST', json: { requestId: crypto.randomUUID(), draft } }).then(response => response.data!),
+  /** ADR-0079: the POI and its first narration draft are saved together. */
+  createPoiProposal: (draft: { mapVersionId: string; name: string; purpose: string; description: string | null; x: number; y: number; yaw: number; cameraPreset: string }, narration: { narrationText: string }) =>
+    apiClient<Envelope<PoiProposal>>('/api/staff/poi-proposals', { method: 'POST', json: { requestId: crypto.randomUUID(), draft, narration } }).then(response => response.data!),
   revisePoiProposal: (id: string, current: PoiProposal, draft: { mapVersionId: string; name: string; purpose: string; description: string | null; x: number; y: number; yaw: number; cameraPreset: string }) =>
     apiClient<Envelope<PoiProposal>>(`/api/staff/poi-proposals/${id}/draft`, { method: 'PUT', json: { requestId: crypto.randomUUID(), expectedCurrentRevision: current.currentRevision, expectedRowVersion: current.rowVersion, draft } }).then(response => response.data!),
   discardPoiProposal: (proposal: PoiProposal) =>
     apiClient<Envelope<PoiProposal>>(`/api/staff/poi-proposals/${proposal.id}/discard`, { method: 'POST', json: { expectedRevisionNumber: proposal.currentRevision, expectedRowVersion: proposal.rowVersion } }).then(response => response.data!),
   retirePoiProposal: (proposal: PoiProposal) =>
     apiClient<Envelope<PoiProposal>>(`/api/staff/poi-proposals/${proposal.id}/retire`, { method: 'POST', json: { requestId: crypto.randomUUID(), expectedRowVersion: proposal.rowVersion } }).then(response => response.data!),
+  /** SCHEDULED and READY Tours whose route stops at this POI, for the "Ngưng dùng" dialog. Same shape as a route's list. */
+  poiScheduledTours: (proposalId: string) =>
+    apiClient<Envelope<RouteScheduledTour[]>>(`/api/staff/poi-proposals/${proposalId}/scheduled-tours`).then(response => response.data ?? []),
   reactivatePoiProposal: (proposal: PoiProposal) =>
     apiClient<Envelope<PoiProposal>>(`/api/staff/poi-proposals/${proposal.id}/reactivate`, { method: 'POST', json: { requestId: crypto.randomUUID(), expectedRowVersion: proposal.rowVersion } }).then(response => response.data!),
   submitPoiProposal: (id: string, proposal: PoiProposal) =>
     apiClient<Envelope<PoiProposal>>(`/api/staff/poi-proposals/${id}/submit`, { method: 'POST', json: { requestId: crypto.randomUUID(), expectedRevisionNumber: proposal.currentRevision, expectedRowVersion: proposal.rowVersion } }).then(response => response.data!),
+  /**
+   * After a FAIL blamed on the robot: the server copies the current revision unchanged and submits the copy, in one
+   * transaction (POI_AWAITING_RESULT / POI_ALREADY_PASSED otherwise). Same body and answer as `submitPoiProposal`.
+   */
+  resubmitPoiSamePose: (id: string, proposal: PoiProposal) =>
+    apiClient<Envelope<PoiProposal>>(`/api/staff/manage/pois/${id}/resubmit-same-pose`, { method: 'POST', json: { requestId: crypto.randomUUID(), expectedRevisionNumber: proposal.currentRevision, expectedRowVersion: proposal.rowVersion } }).then(response => response.data!),
   listPoiNarrations: (proposalId: string) => apiClient<Envelope<PoiNarrationRevision[]>>(`/api/staff/poi-proposals/${proposalId}/narrations`).then(response => response.data ?? []),
   /** Creates the draft when `expectedRowVersion` is absent, otherwise edits the current draft in place. */
   savePoiNarrationDraft: ({ proposalId, ...body }: { proposalId: string; expectedRowVersion?: string; narrationText: string; fallbackVideoUrl: string | null }) =>
@@ -327,6 +393,7 @@ export const technicalApi = {
     cameraPresetConfirmed: boolean
     reason?: string
     evidenceNote: string
+    evidencePhotoUrls?: string[]
   }) => {
     const { proposalId, revisionNumber, expectedRowVersion, ...result } = input
     return apiClient<Envelope<unknown>>(

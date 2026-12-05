@@ -392,7 +392,7 @@ public sealed class BusinessFlowIntegrationTests
         Assert.Equal("Physical test robot", listedRobot.GetProperty("displayName").GetString());
         Assert.Equal("UNCONFIRMED", listedRobot.GetProperty("connectionStatus").GetString());
         Assert.Null(listedRobot.GetProperty("firstAcceptedSyncAt").GetString());
-        Assert.Equal(new[] { "assignedAreaName", "assignedFrameId", "assignedMapKey", "assignedMapVersionId", "assignedVersionNumber", "connectionStatus", "credentialHint", "credentialIssuedAt", "credentialIssuedByName", "credentialIssuedByUserId", "credentialRevokedAt", "credentialRevokedByName", "credentialRevokedByUserId", "credentialStatus", "currentTourId", "currentTourName", "currentTourState", "deactivatedAt", "deactivationReason", "displayName", "firstAcceptedFrameId", "firstAcceptedMapKey", "firstAcceptedSyncAt", "id", "isDispatchEnabled", "lastSyncReceivedAt", "latestDeployedFrameId", "latestDeployedMapKey", "latestDeploymentPassed", "mapAssignedAt", "mapAssignedByName", "needsInspection", "robotCode", "rowVersion" }, listedRobot.EnumerateObject().Select(property => property.Name).Order().ToArray());
+        Assert.Equal(new[] { "assignedAreaName", "assignedFrameId", "assignedMapKey", "assignedMapVersionId", "assignedVersionNumber", "connectionStatus", "credentialHint", "credentialIssuedAt", "credentialIssuedByName", "credentialIssuedByUserId", "credentialRevokedAt", "credentialRevokedByName", "credentialRevokedByUserId", "credentialStatus", "currentTourId", "currentTourName", "currentTourState", "deactivatedAt", "deactivationReason", "displayName", "firstAcceptedFrameId", "firstAcceptedMapKey", "firstAcceptedSyncAt", "id", "isDispatchEnabled", "lastRejectedReport", "lastSyncReceivedAt", "latestDeployedFrameId", "latestDeployedMapKey", "latestDeploymentPassed", "mapAssignedAt", "mapAssignedByName", "needsInspection", "readiness", "robotCode", "rowVersion" }, listedRobot.EnumerateObject().Select(property => property.Name).Order().ToArray());
         Assert.Null(listedRobot.GetProperty("assignedMapKey").GetString());
         Assert.False(listedRobot.GetProperty("needsInspection").GetBoolean());
         Assert.Equal(JsonValueKind.Null, listedRobot.GetProperty("currentTourId").ValueKind);
@@ -448,9 +448,10 @@ public sealed class BusinessFlowIntegrationTests
         await using var database = await InitialAdminSeederTests.EmptySchemaDatabase.CreateAsync();
         await database.InsertUserAsync(true, username: "mapgate.admin", roles: ["ADMIN"]);
         var robotId = Guid.NewGuid();
+        var robotCredential = FleetRobotCredentialHash.Create();
         await database.ExecuteAsync($"""
             INSERT dbo.Robots(Id, RobotCode, SourceType, CredentialHash, IsDispatchEnabled, NeedsInspection, CreatedAt)
-            VALUES ('{robotId:D}', N'mapgate-physical', 'PHYSICAL', 0x020304, 0, 0, SYSDATETIMEOFFSET());
+            VALUES ('{robotId:D}', N'mapgate-physical', 'PHYSICAL', 0x{Convert.ToHexString(robotCredential.Hash)}, 0, 0, SYSDATETIMEOFFSET());
             """);
         await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(database.ConnectionString);
         var admin = await Login(host.Client, "mapgate.admin");
@@ -464,6 +465,8 @@ public sealed class BusinessFlowIntegrationTests
         var map = (await Body(upload)).GetProperty("data");
         var mapId = map.GetProperty("id").GetGuid();
         var packageSha = map.GetProperty("packageSha256").GetString();
+        // ADR-0066: a deployment check needs the robot to hold the map.
+        await database.ExecuteAsync($"UPDATE dbo.Robots SET AssignedMapVersionId='{mapId:D}', AssignedAreaKey=N'mapgate', MapAssignedAt=SYSDATETIMEOFFSET(), MapAssignedByUserId=(SELECT TOP(1) Id FROM dbo.Users WHERE Username=N'mapgate.technical') WHERE Id='{robotId:D}';");
 
         // Race a failed technical check against POI creation. Both legal lock orders
         // leave the map ineligible and therefore must reject the proposal mutation.
@@ -473,7 +476,7 @@ public sealed class BusinessFlowIntegrationTests
                 localizationPassed = false, displayPassed = false, evidenceNote = "SIMULATED BACKEND TEST; concurrent failed map evidence." });
         var proposalRace = Json(host.Client, HttpMethod.Post, "/api/staff/poi-proposals", staff,
             new { requestId = raceCreateId, draft = new { mapVersionId = mapId, name = "Race POI", purpose = "Entry",
-                description = (string?)null, x = 0.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null } });
+                description = (string?)null, x = 0.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null }, narration = new { narrationText = "Thuyết minh thử." } });
         await Task.WhenAll(deploymentRace, proposalRace);
         using var racedCheck = await deploymentRace;
         using var racedCreate = await proposalRace;
@@ -490,7 +493,12 @@ public sealed class BusinessFlowIntegrationTests
         {
             var item = Assert.Single((await Body(robotStatus)).GetProperty("data").EnumerateArray());
             Assert.Equal("AWAITING_DATA", item.GetProperty("connectionStatus").GetString());
+            Assert.False(item.GetProperty("readiness").GetProperty("reportingOnAssignedMap").GetBoolean());
         }
+        // ADR-0066: a PASS needs live data on the assigned map; a simulated Fleet Sync client sends it.
+        using (var sync = await FleetSync(host.Client, "mapgate-physical", robotCredential.Secret,
+            map.GetProperty("mapKey").GetString()!, map.GetProperty("frameId").GetString()!))
+            Assert.Equal(HttpStatusCode.OK, sync.StatusCode);
 
         using var passingCheck = await Json(host.Client, HttpMethod.Post, $"/api/technical/map-versions/{mapId}/deployment-checks", technical,
             new { requestId = Guid.NewGuid(), robotCode = "mapgate-physical", packageSha256 = packageSha,
@@ -498,7 +506,7 @@ public sealed class BusinessFlowIntegrationTests
         Assert.Equal(HttpStatusCode.OK, passingCheck.StatusCode);
 
         object Draft(decimal x, string camera) => new { requestId = Guid.NewGuid(), draft = new { mapVersionId = mapId, name = "Library", purpose = "Entry",
-            description = (string?)null, x, y = 0.5m, yaw = 0m, cameraPreset = camera, narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null } };
+            description = (string?)null, x, y = 0.5m, yaw = 0m, cameraPreset = camera, narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null }, narration = new { narrationText = "Thuyết minh thử." } };
         using var badCamera = await Json(host.Client, HttpMethod.Post, "/api/staff/poi-proposals", staff, Draft(0.5m, "UP"));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, badCamera.StatusCode);
         var badCameraBody = await Body(badCamera);
@@ -509,10 +517,18 @@ public sealed class BusinessFlowIntegrationTests
         var tooCloseBody = await Body(tooClose);
         Assert.Equal("Điểm quá sát vật cản (cần trống bán kính 0,30 m).", tooCloseBody.GetProperty("message").GetString());
         Assert.Equal("POSE_CLEARANCE_INSUFFICIENT", tooCloseBody.GetProperty("errors").GetProperty("code").GetString());
+        // ADR-0079: the form's POI comes with its narration; without one it is a 400 the web recognises by its code.
+        using var noNarration = await Json(host.Client, HttpMethod.Post, "/api/staff/poi-proposals", staff,
+            new { requestId = Guid.NewGuid(), draft = new { mapVersionId = mapId, name = "Library", purpose = "Entry",
+                description = (string?)null, x = 0.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT" } });
+        Assert.Equal(HttpStatusCode.BadRequest, noNarration.StatusCode);
+        var noNarrationBody = await Body(noNarration);
+        Assert.Equal("Cần viết thuyết minh để tạo POI.", noNarrationBody.GetProperty("message").GetString());
+        Assert.Equal("POI_NARRATION_REQUIRED", noNarrationBody.GetProperty("errors").GetProperty("code").GetString());
 
         var createRequestId = Guid.NewGuid();
         var createBody = new { requestId = createRequestId, draft = new { mapVersionId = mapId, name = "Library", purpose = "Entry",
-            description = (string?)null, x = 0.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null } };
+            description = (string?)null, x = 0.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null }, narration = new { narrationText = "Thuyết minh thử." } };
         using var created = await Json(host.Client, HttpMethod.Post, "/api/staff/poi-proposals", staff, createBody);
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
         var proposal = (await Body(created)).GetProperty("data");
@@ -558,7 +574,7 @@ public sealed class BusinessFlowIntegrationTests
         Assert.Single(historyData.GetProperty("verificationRecords").EnumerateArray());
 
         var secondProposalBody = new { requestId = Guid.NewGuid(), draft = new { mapVersionId = mapId, name = "Second POI", purpose = "Exit",
-            description = (string?)null, x = 1.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null } };
+            description = (string?)null, x = 1.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null }, narration = new { narrationText = "Thuyết minh thử." } };
         using var secondCreated = await Json(host.Client, HttpMethod.Post, "/api/staff/poi-proposals", staff, secondProposalBody);
         Assert.Equal(HttpStatusCode.OK, secondCreated.StatusCode);
         var secondProposal = (await Body(secondCreated)).GetProperty("data");
@@ -663,7 +679,7 @@ public sealed class BusinessFlowIntegrationTests
         var auditsBeforeBlockedProposal = await database.CountRowsAsync("dbo.AuditLogs");
         using var blockedProposal = await Json(host.Client, HttpMethod.Post, "/api/staff/poi-proposals", staffToken,
             new { requestId = Guid.NewGuid(), draft = new { mapVersionId = mapId, name = "Library", purpose = "Entrance",
-                description = "Should remain unpersisted", x = 0.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null } });
+                description = "Should remain unpersisted", x = 0.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null }, narration = new { narrationText = "Thuyết minh thử." } });
         Assert.Equal(HttpStatusCode.Conflict, blockedProposal.StatusCode);
         var blockedBody = await Body(blockedProposal);
         Assert.Equal("TECHNICAL_CHECK_PENDING", blockedBody.GetProperty("errors").GetProperty("code").GetString());
@@ -687,7 +703,7 @@ public sealed class BusinessFlowIntegrationTests
 
         using var createPoi = await Json(host.Client, HttpMethod.Post, "/api/staff/poi-proposals", staffToken,
             new { requestId = Guid.NewGuid(), draft = new { mapVersionId = mapId, name = "Library", purpose = "Entrance",
-                description = "Integration test", x = 0.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null } });
+                description = "Integration test", x = 0.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null }, narration = new { narrationText = "Thuyết minh thử." } });
         Assert.Equal(HttpStatusCode.OK, createPoi.StatusCode);
         var proposal = (await Body(createPoi)).GetProperty("data");
         var proposalId = proposal.GetProperty("id").GetGuid();
@@ -729,7 +745,7 @@ public sealed class BusinessFlowIntegrationTests
         // A route needs a second stop at least one metre away (docs/lich-tour-theo-ca.md §2).
         using var createLab = await Json(host.Client, HttpMethod.Post, "/api/staff/poi-proposals", staffToken,
             new { requestId = Guid.NewGuid(), draft = new { mapVersionId = mapId, name = "Lab", purpose = "Lab",
-                description = "Integration test", x = 1.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin phòng lab.", fallbackVideoUrl = (string?)null } });
+                description = "Integration test", x = 1.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin phòng lab.", fallbackVideoUrl = (string?)null }, narration = new { narrationText = "Thuyết minh thử." } });
         Assert.Equal(HttpStatusCode.OK, createLab.StatusCode);
         var labProposal = (await Body(createLab)).GetProperty("data");
         var labProposalId = labProposal.GetProperty("id").GetGuid();
@@ -759,8 +775,11 @@ public sealed class BusinessFlowIntegrationTests
         var reviewerToken = await Login(host.Client, "flow.reviewer");
         foreach (var (narrated, text) in new[] { (proposalId, "Thông tin điểm tham quan."), (labProposalId, "Thông tin phòng lab.") })
         {
+            // ADR-0079: the POI was created with narration draft 1, which Staff edits in place with its row version.
+            var narratedView = (await Body(await Get(host.Client, $"/api/staff/poi-proposals/{narrated}", staffToken))).GetProperty("data");
+            var draftRowVersion = narratedView.GetProperty("narration").GetProperty("draft").GetProperty("rowVersion").GetString();
             using var draft = await Json(host.Client, HttpMethod.Put, $"/api/staff/poi-proposals/{narrated}/narrations/draft", staffToken,
-                new { requestId = Guid.NewGuid(), narrationText = text });
+                new { requestId = Guid.NewGuid(), expectedRowVersion = draftRowVersion, narrationText = text });
             Assert.Equal(HttpStatusCode.OK, draft.StatusCode);
             var draftData = (await Body(draft)).GetProperty("data");
             var approveBody = new { requestId = Guid.NewGuid(), expectedRowVersion = draftData.GetProperty("rowVersion").GetString() };
@@ -1078,6 +1097,23 @@ public sealed class BusinessFlowIntegrationTests
         var data = (await Body(response)).GetProperty("data");
         Assert.Equal(role, data.GetProperty("role").GetString());
         return data.GetProperty("id").GetGuid();
+    }
+
+    /// <summary>A simulated Fleet Sync report with a provisioned credential; not evidence from a physical robot.</summary>
+    private static Task<HttpResponseMessage> FleetSync(HttpClient client, string robotCode, string secret, string mapKey, string frameId)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/fleet/v1/sync")
+        {
+            Content = JsonContent.Create(new
+            {
+                robotId = robotCode, streamId = Guid.NewGuid(), seq = 1, reportedAt = DateTimeOffset.UtcNow, mapKey, frameId,
+                pose = (object?)null, status = "IDLE", legId = (Guid?)null, localized = (bool?)null, motionReady = (bool?)null,
+                faultCode = (string?)null, batteryPercent = (double?)null
+            })
+        };
+        request.Headers.Add("X-Robot-Code", robotCode);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
+        return client.SendAsync(request);
     }
 
     private static async Task<string> Login(HttpClient client, string username)

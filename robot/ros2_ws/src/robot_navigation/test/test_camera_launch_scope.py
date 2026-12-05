@@ -86,6 +86,10 @@ def run_launch_probe(robot_id):
                     '/' + robot_id if robot_id else '/')
                 cameras = [entry for entry in nodes if entry[0] == 'astra_camera']
                 mounts = [entry for entry in nodes if entry[0] == 'tf2_ros']
+                # camera mode's depth layers mark and clear from depth_lidar_filter's outputs (camera_params)
+                filters = [entry for entry in nodes if entry[0] == 'robot_navigation'
+                           and entry[1].node_executable == 'depth_lidar_filter']
+                assert len(filters) == (1 if enabled == 'true' else 0)
                 if enabled == 'true':
                     [camera] = cameras
                     assert camera[2]['publish_tf'] is True
@@ -125,10 +129,13 @@ def run_launch_probe(robot_id):
         assert (camera[2]['depth_width'], camera[2]['depth_height'],
                 camera[2]['depth_fps']) == (160, 120, 30)
         assert camera[2]['use_uvc_camera'] is False
+        # rigid mount: the camera-internal TF goes once to /tf_static, not on /tf at 10 Hz
+        assert camera[2]['publish_tf'] is True and camera[2]['tf_publish_rate'] == 0.0
         [mount] = [entry for entry in nodes if entry[0] == 'tf2_ros']
         assert (mount[2]['frame-id'], mount[2]['child-frame-id']) == ('base_link', 'camera_link')
+        # CAD position; yaw as measured on the robot (mount_check.py 26/11/2026, depth-camera.md 6.5)
         assert [float(mount[2][k]) for k in ('x', 'y', 'z', 'roll', 'pitch', 'yaw')] == [
-            0.394, 0.0, 0.066, 0.0, 0.0, 0.0]
+            0.394, 0.0, 0.066, 0.0, 0.0, 0.144]
 
         # Preserve standalone callers' explicit TF choice at the camera entry point.
         for publish_tf in ('true', 'false'):

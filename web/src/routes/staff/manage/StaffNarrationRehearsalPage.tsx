@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router'
 import { useQueries } from '@tanstack/react-query'
 import { technicalApi } from '../../../features/technical/api/technical'
 import { ToneBadge } from '../../../features/technical/TechnicalUi'
-import { ArrowLeft, Navigation, RotateCcw, SkipForward } from 'lucide-react'
-import { PageHeader } from '../../../components/ui/ConsolePrimitives'
+import { Navigation, RotateCcw, SkipForward } from 'lucide-react'
+import { LoadErrorPanel, PageHeader } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../../components/ui/ui-classes'
-import { AdminErrorPanel, AdminPage, Notice, SkeletonRows } from '../../../features/administration/AdminUi'
+import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
 import { usePoiProposals } from '../../../features/technical/technical-hooks'
 import { errorText } from '../../../features/technical/technical-format'
 import { StudentLiveView } from '../../../features/student/components/StudentLiveView'
 import { buildLiveSnapshot, type StudentTourStop } from '../../../features/student/invitation/student-tour-view'
 import '../../../features/student/student.css'
 import '../../../features/student/student-expedition.css'
+import { Notice } from '../../../components/ui/Notice'
 
 /** Seconds the simulated robot spends travelling before it "arrives" at the next stop. */
 const TRAVEL_SECONDS = 3
@@ -49,7 +49,7 @@ export default function StaffNarrationRehearsalPage() {
     .map(id => withNarration.find(p => p.id === id))
     .filter(p => p !== undefined)
     .map((p, index) => ({
-      order: index + 1, poiId: p.id, name: p.isDraft ? `${p.name} (Bản nháp)` : p.name, description: p.description ?? null,
+      order: index + 1, poiId: p.id, name: p.isDraft ? `${p.name} (Bản đang soạn)` : p.name, description: p.description ?? null,
       narrationText: p.text, audioUrl: null, narrationSeconds: null, dwellSeconds: 60,
     }))
 
@@ -63,7 +63,7 @@ export default function StaffNarrationRehearsalPage() {
   const current = phase ? stops[phase.index] : undefined
   const snapshot = buildLiveSnapshot(
     { tourId: 'rehearsal', tourName: 'Chạy thử thuyết minh', tourState: 'RUNNING', scheduledStartAt: new Date().toISOString(),
-      invitationExpiresAt: '', rowType: 'INDIVIDUAL', fallbackVideoUrl: null },
+      invitationExpiresAt: '', rowType: 'INDIVIDUAL', hasFallbackVideo: false },
     { stops, progress: phase && current ? {
       step: phase.at === 'stop' ? 'OBSERVING' : 'NAVIGATING',
       currentPoiId: current.poiId,
@@ -77,10 +77,9 @@ export default function StaffNarrationRehearsalPage() {
   const toggle = (id: string) => setPicked(chosen.includes(id) ? chosen.filter(x => x !== id) : [...chosen, id])
 
   return <AdminPage>
-    <PageHeader eyebrow="Quản lý POI" title="Chạy thử thuyết minh" description="Giả lập robot đi qua các POI để nghe lời thuyết minh đúng như trang học sinh, không cần robot."
-      action={<Link to="/staff/manage/pois" className={buttonClass('secondary', 'sm')}><ArrowLeft size={14} aria-hidden="true" />Quay lại</Link>} />
+    <PageHeader eyebrow="Nội dung tham quan" back={{ to: '/staff/manage/pois', label: 'Quản lý POI' }} title="Chạy thử thuyết minh" description="Giả lập robot đi qua các POI để nghe lời thuyết minh đúng như trang học sinh, không cần robot." />
 
-    {proposals.isPending ? <SkeletonRows /> : proposals.isError ? <AdminErrorPanel title="Không tải được danh sách POI" description={errorText(proposals.error)} onRetry={() => void proposals.refetch()} /> : <>
+    {proposals.isPending ? <SkeletonRows /> : proposals.isError ? <LoadErrorPanel title="Không tải được danh sách POI" description={errorText(proposals.error)} onRetry={() => void proposals.refetch()} /> : <>
       <section className="mb-4 rounded-[15px] border border-[#e2e8f0] bg-white p-4">
         <h2 className="text-base font-bold text-[#2d3748]">Điểm dừng theo thứ tự</h2>
         {textError ? <Notice tone="danger">Không tải được nội dung thuyết minh. {errorText(textError)}</Notice>
@@ -92,10 +91,10 @@ export default function StaffNarrationRehearsalPage() {
               return <li key={p.id}><label className="inline-flex items-center gap-2 rounded-lg border border-[#e2e8f0] px-3 py-1.5 text-sm">
                 <input type="checkbox" checked={order >= 0} disabled={phase !== null} onChange={() => toggle(p.id)} />
                 {order >= 0 && <b>{order + 1}.</b>}{p.name}
-                {p.isDraft && <ToneBadge tone="warn">Bản nháp</ToneBadge>}
+                {p.isDraft && <ToneBadge tone="warn">Bản đang soạn</ToneBadge>}
               </label></li>
             })}</ul>}
-        <p className="mt-2 text-xs text-[#718096]">Mỗi điểm đọc bản thuyết minh đã duyệt; điểm chỉ có bản nháp đọc bản nháp và có nhãn “Bản nháp”. Bỏ chọn rồi chọn lại để đổi thứ tự. Bấm vào trang ít nhất một lần để trình duyệt cho phép phát tiếng.</p>
+        <p className="mt-2 text-xs text-[#718096]">Mỗi điểm đọc bản thuyết minh đã duyệt; điểm chỉ có bản đang soạn đọc bản đó và có nhãn “Bản đang soạn”. Bỏ chọn rồi chọn lại để đổi thứ tự. Bấm vào trang ít nhất một lần để trình duyệt cho phép phát tiếng.</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" className={buttonClass('primary', 'sm')} disabled={!stops.length || phase?.at === 'travelling' || finished}
             onClick={() => setPhase({ index: next, at: 'travelling' })}>

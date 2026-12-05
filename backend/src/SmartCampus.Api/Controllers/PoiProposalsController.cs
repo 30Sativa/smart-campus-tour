@@ -32,6 +32,11 @@ public sealed class PoiProposalsController(ISender sender) : ControllerBase
     public async Task<ActionResult<BaseResponse<PoiHistoryView>>> GetProposalHistory(Guid id, CancellationToken ct) =>
         Ok(BaseResponse.Ok(await sender.Send(new GetPoiHistoryQuery(id), ct), "POI proposal history retrieved."));
 
+    [HttpGet("staff/poi-proposals/{id:guid}/scheduled-tours")]
+    [Authorize(Roles = ApplicationRoles.Staff)]
+    public async Task<ActionResult<BaseResponse<IReadOnlyList<Application.Features.Routes.RouteScheduledTourView>>>> GetProposalScheduledTours(Guid id, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new ListPoiScheduledToursQuery(id), ct), "Scheduled Tours stopping at this POI retrieved."));
+
     [HttpPut("staff/poi-proposals/{id:guid}/draft")]
     [Authorize(Roles = ApplicationRoles.Staff)]
     public async Task<ActionResult<BaseResponse<PoiProposalView>>> ReviseProposal(Guid id, [FromBody] CreatePoiRevisionRequest request, CancellationToken ct) =>
@@ -41,6 +46,15 @@ public sealed class PoiProposalsController(ISender sender) : ControllerBase
     [Authorize(Roles = ApplicationRoles.Staff)]
     public async Task<ActionResult<BaseResponse<PoiProposalView>>> SubmitProposal(Guid id, [FromBody] SubmitPoiProposalRequest request, CancellationToken ct) =>
         Ok(BaseResponse.Ok(await sender.Send(new SubmitPoiProposalCommand(User.GetRequiredUserId(), id, request), ct), "POI revision submitted for technical verification."));
+
+    /// <summary>
+    /// A FAIL caused by the robot: copy the current submitted revision unchanged into a new revision and submit it, so
+    /// Technical Staff can check the same pose again. Same body, idempotency and response as <c>.../submit</c>.
+    /// </summary>
+    [HttpPost("staff/manage/pois/{id:guid}/resubmit-same-pose")]
+    [Authorize(Roles = ApplicationRoles.Staff)]
+    public async Task<ActionResult<BaseResponse<PoiProposalView>>> ResubmitSamePose(Guid id, [FromBody] SubmitPoiProposalRequest request, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new ResubmitPoiSamePoseCommand(User.GetRequiredUserId(), id, request), ct), "POI resubmitted for technical verification at the same pose."));
 
     [HttpPost("staff/poi-proposals/{id:guid}/discard")]
     [Authorize(Roles = ApplicationRoles.Staff)]

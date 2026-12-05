@@ -1,19 +1,25 @@
-import type { ReactNode } from 'react'
+import { createContext, useContext, useId, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { Check, CircleCheck, CircleX, Eye } from 'lucide-react'
 import { toneClass, type StatusTone } from '../../components/ui/status-tone'
-import { labelClass } from '../../components/ui/ui-classes'
+import { buttonClass, labelClass } from '../../components/ui/ui-classes'
 
 export function TechnicalPage({ children }: { children: ReactNode }) {
-  return <div className="min-h-full bg-transparent px-4 py-5 sm:px-6 lg:px-8 lg:py-6"><div className="mx-auto w-full max-w-[1360px]">{children}</div></div>
+  return <div className="min-h-full bg-transparent px-4 py-4 sm:px-6 lg:px-8 lg:py-6"><div className="mx-auto w-full max-w-[1440px]">{children}</div></div>
 }
 
+const ToneScale = createContext<Record<StatusTone, string>>(toneClass)
+/** Lets one page draw its ToneBadges and Notes in a palette of its own; every other page keeps the shared scale. */
+export const ToneScaleProvider = ToneScale.Provider
+
 export function ToneBadge({ tone, children }: { tone: StatusTone; children: ReactNode }) {
-  return <span className={`inline-flex items-center rounded-full border px-2 py-px text-[11px] font-bold whitespace-nowrap ${toneClass[tone]}`}>{children}</span>
+  const scale = useContext(ToneScale)
+  return <span className={`inline-flex items-center rounded-full border px-2 py-px text-[11px] font-bold whitespace-nowrap ${scale[tone]}`}>{children}</span>
 }
 
 /** The eye on a table row: the row stays short and the rest opens on demand. */
 export function ViewDetailButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return <button type="button" title="Xem chi tiết" aria-label={label} onClick={onClick} className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#e2e8f0] text-[#475569] transition-colors hover:bg-[#f1f5f9] hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]"><Eye size={15} aria-hidden="true" /></button>
+  return <button type="button" title="Xem chi tiết" aria-label={label} onClick={onClick} className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#e2e8f0] text-[#475569] transition-colors hover:bg-[#f1f5f9] hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]"><Eye size={15} aria-hidden="true" /></button>
 }
 
 /** One labelled line of a detail dialog; wrap several in a divided `dl`. */
@@ -23,7 +29,8 @@ export function DetailFact({ label, children }: { label: string; children: React
 
 /** A short statement with a tone: the colour carries how much it matters, the words carry the rule. */
 export function Note({ tone = 'info', children }: { tone?: StatusTone; children: ReactNode }) {
-  return <div className={`rounded-xl border px-3.5 py-2.5 text-[12.5px] leading-5 ${toneClass[tone]}`}>{children}</div>
+  const scale = useContext(ToneScale)
+  return <div className={`rounded-xl border px-3.5 py-2.5 text-[12.5px] leading-5 ${scale[tone]}`}>{children}</div>
 }
 
 /** A labelled checkbox row, large enough to hit on a tablet in the field. */
@@ -36,15 +43,17 @@ const RESULT_CHOICES = [
  * Đạt / Không đạt as two visible buttons, so recording a failure is as obvious as recording a pass.
  * `null` means not chosen yet: an evidence form never starts on a result the checker did not pick.
  */
-export function ResultToggle({ id, value, onChange, hint }: { id: string; value: 'PASS' | 'FAIL' | null; onChange: (value: 'PASS' | 'FAIL') => void; hint?: ReactNode }) {
+export function ResultToggle({ id, value, onChange, hint, passDisabled = false }: { id: string; value: 'PASS' | 'FAIL' | null; onChange: (value: 'PASS' | 'FAIL') => void; hint?: ReactNode
+  /** Đạt cannot be recorded yet; the caller says why next to the toggle. */
+  passDisabled?: boolean }) {
   return (
     <div>
       <p id={id} className={labelClass}>Kết quả</p>
       <div role="group" aria-labelledby={id} className="mt-1 grid grid-cols-2 gap-2">
         {RESULT_CHOICES.map(choice => {
           const selected = value === choice.value
-          return <button key={choice.value} type="button" aria-pressed={selected} onClick={() => onChange(choice.value)}
-            className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none ${selected ? choice.selectedClass : 'border-[#e2e8f0] bg-white text-[#334155] hover:border-[#cbd5e1]'}`}>
+          return <button key={choice.value} type="button" aria-pressed={selected} disabled={passDisabled && choice.value === 'PASS'} onClick={() => onChange(choice.value)}
+            className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none ${selected ? choice.selectedClass : 'border-[#e2e8f0] bg-white text-[#334155] hover:border-[#cbd5e1]'}`}>
             <choice.icon size={15} aria-hidden="true" />{choice.label}
           </button>
         })}
@@ -54,38 +63,113 @@ export function ResultToggle({ id, value, onChange, hint }: { id: string; value:
   )
 }
 
-export type SetupStep = { label: string; done: boolean; hint: string; action?: ReactNode }
+/**
+ * The result an observation form will record, worked out from its ticks: every box ticked is Đạt,
+ * anything left unticked is Không đạt. Shown beside the save button so the checker sees what is saved.
+ */
+/**
+ * The result the ticks give. `pending` while no box has been ticked or unticked yet: the form has not been
+ * filled in, so it reads neither Đạt nor Không đạt.
+ */
+export function ComputedResult({ passed, pending = false, failed }: {
+  passed: boolean; pending?: boolean
+  /** The unticked items, in the words of the saved result; shown as "Không đạt ở: …" beside a Không đạt. */
+  failed?: string[]
+}) {
+  if (pending) return <p role="status" className="flex items-center gap-1.5 text-[13px] font-semibold text-[#64748b]">Kết quả: chưa tick mục nào</p>
+  return <p role="status" className="flex flex-wrap items-center gap-1.5 text-[13px] font-semibold text-[#334155]">Kết quả: <ToneBadge tone={passed ? 'ok' : 'danger'}>{passed ? 'Đạt' : 'Không đạt'}</ToneBadge>
+    {!passed && failed?.length ? <span className="text-xs font-normal text-[#b23e31]">Không đạt ở: {failed.join(', ')}</span> : null}</p>
+}
 
 /**
- * A numbered list of steps that can span days and happen partly off the web, so it is a
- * checklist rather than a wizard: done steps are ticked, and only the first open one shows
- * what to do next.
+ * Shown under the boxes while the form is still `pending`: records that the robot passed none of them,
+ * so the checker does not have to tick and untick a box to reach Không đạt. `onNone` marks the form
+ * touched; the reason field that then appears (`reasonId`) takes focus.
  */
-export function SetupSteps({ title, steps }: { title: string; steps: SetupStep[] }) {
-  const current = steps.findIndex(step => !step.done)
-  const doneCount = current === -1 ? steps.length : steps.filter(step => step.done).length
+export function NoneChecked({ reasonId, onNone }: { reasonId: string; onNone: () => void }) {
+  const choose = () => {
+    flushSync(onNone)
+    document.getElementById(reasonId)?.focus()
+  }
+  return <button type="button" onClick={choose} className="rounded-md px-1 text-xs font-semibold text-[#b23e31] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]">Không đạt mục nào</button>
+}
+
+/**
+ * The line above a result's boxes: how ticking decides the result, and one button that ticks every box at once (or
+ * clears them all once every box is ticked). `onChange` marks the form touched, as a click on a box would.
+ */
+export function CheckListHead({ checks, onChange }: { checks: { checked: boolean; set: (value: boolean) => void }[]; onChange: () => void }) {
+  const all = checks.every(check => check.checked)
+  const toggle = () => {
+    for (const check of checks) check.set(!all)
+    onChange()
+  }
+  return <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+    <p className="text-xs text-[#64748b]">Tick mục đã đạt. Còn mục chưa tick thì kết quả là Không đạt.</p>
+    <button type="button" className={buttonClass('ghost', 'sm')} onClick={toggle}>{all ? 'Bỏ tích tất cả' : 'Tích tất cả'}</button>
+  </div>
+}
+
+/**
+ * `pending`: not known yet (still loading), so neither done nor the next step; `hint` says what is being checked.
+ * `summary` is the one line a closed step shows; `content` and `action` are what an open step shows.
+ */
+export type SetupStep = { label: string; done: boolean; hint: string; action?: ReactNode; pending?: boolean; summary?: ReactNode; content?: ReactNode }
+
+/**
+ * A numbered list of steps that can span days and happen partly off the web, so it is a checklist rather than a
+ * wizard. Each step holds its own content and buttons, so a job has one place: the step to do (`current`, decided by
+ * the caller) is open; a done step is one line that opens on "Xem / đổi"; a step not reached yet has no button.
+ */
+export function SetupSteps({ title, steps, current, currentTitled = false }: { title: string; steps: SetupStep[]; current: number | null
+  /** A title above the list already names the step to do: its row keeps the name for screen readers only and starts with the hint. */
+  currentTitled?: boolean }) {
+  const [opened, setOpened] = useState<ReadonlySet<number>>(() => new Set())
+  const uid = useId()
+  const toggle = (index: number) => setOpened(previous => {
+    const next = new Set(previous)
+    if (!next.delete(index)) next.add(index)
+    return next
+  })
+  const doneCount = steps.filter(step => step.done).length
+  const complete = doneCount === steps.length
   return (
     <section aria-label={title} className="rounded-xl border border-[#e2e8f0] p-3.5">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-[13px] font-semibold text-[#0f172a]">{title}</h3>
-        <span className="text-xs font-semibold text-[#64748b]">{doneCount}/{steps.length} bước</span>
+        <span className={`text-xs font-semibold ${complete ? 'text-[#166534]' : 'text-[#64748b]'}`}>{complete ? `Đã thiết lập xong (${doneCount}/${steps.length})` : `${doneCount}/${steps.length} bước`}</span>
       </div>
       <ol className="mt-2.5 space-y-2">
         {steps.map((step, index) => {
           const isCurrent = index === current
+          // Not done and after the step to do (or nothing is next yet): it waits for the step before it.
+          const later = !step.done && !step.pending && !isCurrent && (current === null || index > current)
+          const canOpen = !isCurrent && !later && !step.pending && Boolean(step.content || step.action)
+          const open = isCurrent || (canOpen && opened.has(index))
+          const bodyId = `${uid}-step-${index}`
           return (
-            <li key={step.label} aria-current={isCurrent ? 'step' : undefined} className={`flex gap-2.5 rounded-lg px-2.5 py-2 ${isCurrent ? 'bg-[#eff6ff]' : ''}`}>
-              <span aria-hidden="true" className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold ${step.done ? 'bg-[#dcfce7] text-[#166534]' : isCurrent ? 'bg-[#2563eb] text-white' : 'bg-[#f1f5f9] text-[#64748b]'}`}>{step.done ? <Check size={13} /> : index + 1}</span>
-              <div className="min-w-0 flex-1">
-                <p className={`text-[13px] font-medium ${step.done ? 'text-[#64748b]' : 'text-[#0f172a]'}`}>{step.label}<span className="sr-only">{step.done ? ', đã xong' : isCurrent ? ', bước tiếp theo' : ', chưa làm'}</span></p>
-                {isCurrent && <p className="mt-0.5 text-xs text-[#475569]">{step.hint}</p>}
-                {isCurrent && step.action && <div className="mt-1.5">{step.action}</div>}
-              </div>
+            <li key={step.label} aria-current={isCurrent ? 'step' : undefined} className={`rounded-lg px-2.5 py-2 ${isCurrent ? 'bg-[#eff6ff]' : ''}`}>
+              <section aria-label={step.label} className="flex gap-2.5">
+                <span aria-hidden="true" className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold ${step.done ? 'bg-[#dcfce7] text-[#166534]' : isCurrent ? 'bg-[#2d719e] text-white' : 'bg-[#f1f5f9] text-[#64748b]'}`}>{step.done ? <Check size={13} /> : index + 1}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                    <p className={isCurrent && currentTitled ? 'sr-only' : `text-[13px] font-medium ${step.done && !open ? 'text-[#64748b]' : 'text-[#0f172a]'}`}>{step.label}<span className="sr-only">{step.done ? ', đã xong' : isCurrent ? ', bước tiếp theo' : step.pending ? ', đang kiểm tra' : ', chưa làm'}</span></p>
+                    {canOpen && <button type="button" aria-expanded={open} aria-controls={open ? bodyId : undefined} className={buttonClass('ghost', 'sm')} onClick={() => toggle(index)}>{open ? 'Thu gọn' : 'Xem / đổi'}</button>}
+                  </div>
+                  {later && index > 0 && <p className="mt-0.5 text-xs text-[#64748b]">Làm sau bước {index}</p>}
+                  {isCurrent && step.hint && <p className={currentTitled ? 'text-[13px] text-[#0f172a]' : 'mt-0.5 text-xs text-[#475569]'}>{step.hint}</p>}
+                  {step.pending && <p role="status" className="mt-0.5 text-xs text-[#64748b]">{step.hint}</p>}
+                  {!open && !later && step.summary && <p className="mt-0.5 text-xs text-[#64748b]">{step.summary}</p>}
+                  {open && (step.content || step.action) && <div id={bodyId} className="mt-2 space-y-2">
+                    {step.content}
+                    {step.action && <div className="flex flex-wrap items-center gap-2">{step.action}</div>}
+                  </div>}
+                </div>
+              </section>
             </li>
           )
         })}
       </ol>
-      {current === -1 && <p className="mt-2 text-xs text-[#166534]">Đã xong các bước thiết lập.</p>}
     </section>
   )
 }
@@ -105,10 +189,12 @@ export function SaveBlockedHint({ id, missing, lead = 'Chưa lưu được', ton
 }
 
 export function CheckRow({ checked, onChange, children }: { checked: boolean; onChange: (value: boolean) => void; children: ReactNode }) {
+  // Named by its text explicitly: some assistive tools read a wrapped checkbox by its value, "on".
+  const textId = useId()
   return (
     <label className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-lg border border-[#e2e8f0] px-3 text-[13px] text-[#334155] transition-colors hover:bg-[#fafcfe] has-[:checked]:border-[#cde9dc] has-[:checked]:bg-[#effbf5]">
-      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="size-4 accent-[#1f7a55]" />
-      {children}
+      <input type="checkbox" aria-labelledby={textId} checked={checked} onChange={(event) => onChange(event.target.checked)} className="size-4 accent-[#1f7a55]" />
+      <span id={textId}>{children}</span>
     </label>
   )
 }

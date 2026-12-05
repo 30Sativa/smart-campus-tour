@@ -6,7 +6,6 @@ import { buttonClass } from '../../components/ui/ui-classes'
 import { formatDate, formatTime } from '../../components/ui/date-time'
 import { useRequestId } from '../../features/administration/tours/hooks'
 import type { TourStartChecks } from '../../features/administration/tours/types'
-import { QuestLiveVideo } from '../../features/quest-stream/QuestLiveVideo'
 import { DEV_QUEST_SOURCE, toQuestSource } from '../../features/quest-stream/stream-access'
 import { cameraLeaseHint, useCameraLease } from '../../features/quest-stream/camera-lease'
 import { ErrorPanel, StaffPage } from '../../features/staff/StaffUi'
@@ -14,7 +13,7 @@ import { isTourStale, useOpenTour, useOperationTour, useStartChecks } from '../.
 import { useNow } from '../../features/staff/use-now'
 import { blockerOwner, checkCountText, checkCounts, checkVerdict, opensAtText } from '../../features/staff/operations/operation-labels'
 import { operationRefusal } from '../../features/staff/operations/operation-errors'
-import { RobotStatusCard, RouteStopList, TourStateBadge } from '../../features/staff/operations/OperationParts'
+import { CameraRobotCard, RouteStopList, TourStateBadge } from '../../features/staff/operations/OperationParts'
 import { BlockerList, CheckGroups } from '../../features/staff/operations/StartCheckList'
 import { TourStepper } from '../../features/staff/operations/TourStepper'
 import { HeadHomeButton } from '../../features/staff/operations/live/HeadHomeButton'
@@ -36,8 +35,38 @@ function verdictOf(result: TourStartChecks, opensAt: string, now: number): Verdi
 }
 
 const VERDICT_STYLE = {
-  ok: { box: 'border-[#b8dec9] bg-[#edf8f1] text-[#236344]', icon: CircleCheck },
-  warn: { box: 'border-[#f1dcb0] bg-[#fffaf0] text-[#7d5310]', icon: TriangleAlert },
+  ok: { tag: 'border-[#b8dec9] bg-[#edf8f1] text-[#236344]', ring: '#3f9a6c', icon: CircleCheck },
+  warn: { tag: 'border-[#f1dcb0] bg-[#fffaf0] text-[#7d5310]', ring: '#d4a24a', icon: TriangleAlert },
+}
+
+/** The short label above the verdict: how many checks still stand in the way, or that none do. */
+function verdictTag(tone: Verdict['tone'], counts: { failed: number; notRun: number }): string {
+  if (tone === 'ok') return 'Đủ điều kiện'
+  if (counts.failed) return `${counts.failed} mục chưa đạt`
+  if (counts.notRun) return `${counts.notRun} mục chưa kiểm tra`
+  return 'Chưa đủ điều kiện'
+}
+
+/** Passed checks out of the counted ones, drawn as a ring. The ring is decoration; screen readers get the count as text. */
+function CountRing({ passed, counted, color }: { passed: number; counted: number; color: string }) {
+  const radius = 26
+  const length = 2 * Math.PI * radius
+  const share = counted ? passed / counted : 0
+  return (
+    <div className="relative size-[68px] shrink-0">
+      <svg viewBox="0 0 64 64" className="size-full -rotate-90" aria-hidden="true">
+        <circle cx="32" cy="32" r={radius} fill="none" stroke="#eef2f7" strokeWidth="7" />
+        {share > 0 && <circle cx="32" cy="32" r={radius} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round" strokeDasharray={`${length * share} ${length}`} />}
+      </svg>
+      <span className="sr-only">{passed}/{counted} đạt</span>
+      <span className="absolute inset-0 grid place-items-center text-center leading-tight" aria-hidden="true">
+        <span>
+          <span className="block text-[13px] font-bold text-[#0f172a] tabular-nums">{passed}/{counted}</span>
+          <span className="block text-[10px] font-semibold text-muted">đạt</span>
+        </span>
+      </span>
+    </div>
+  )
 }
 
 /**
@@ -67,7 +96,7 @@ export default function StartCheckPage() {
   const { tour: summary, reservation, operator } = detail
   const header = <>
     <TourStepper detail={detail} page="start" />
-    <PageHeader eyebrow={summary.name} title="Mở Tour"
+    <PageHeader eyebrow={summary.name} title="Kiểm tra trước khi mở Tour"
       description={`${slotText(summary.scheduledStartAt)} · ${detail.routeRevision?.name ?? summary.routeName} · robot ${reservation?.robotCode ?? 'chưa giữ'} · người vận hành ${operator?.fullName ?? 'chưa giao'}`}
       action={<TourStateBadge tour={summary} />} />
   </>
@@ -109,8 +138,16 @@ export default function StartCheckPage() {
   return (
     <StaffPage wide>
       {header}
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+      {/* Phương án J: the camera with the robot's status drawn on it leads the left column, the reasons it cannot open
+          follow; Mở Tour, the full list and the route stay in the right column. */}
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-4">
+          <section className={panelClass} aria-label="Camera và robot">
+            <CameraRobotCard robotCode={reservation?.robotCode} cameraSource={cameraSource}
+              offlineHint={cameraLeaseHint(cameraLease.data, cameraLease.isError)}
+              noCameraText={cameraLease.isPending ? 'Đang xin quyền xem camera…' : 'Máy chủ chưa cấp luồng camera cho robot này.'}
+              actions={<HeadHomeButton tourId={summary.id} isOperator={!notOperator} operatorName={operator?.fullName} />} />
+          </section>
           {!result ? <section className={`${panelClass} p-4`}>{checks.isError ? <ErrorPanel error={checks.error} onRetry={() => void checks.refetch()} /> : <LoadingPanel label="Đang tải điều kiện mở Tour…" />}</section>
             : <>
               {stale && <p role="alert" className="flex items-start gap-2 rounded-xl border border-[#f1dcb0] bg-[#fffaf0] px-4 py-3 text-[13px] leading-5 font-semibold text-[#7d5310]">
@@ -118,13 +155,15 @@ export default function StartCheckPage() {
               <section className={panelClass} aria-label="Kết luận">
                 {verdict && (() => {
                   const style = VERDICT_STYLE[verdict.tone]
-                  return <div className={`m-3 flex items-start gap-3 rounded-xl border px-4 py-3 ${style.box}`} role="status">
-                    <style.icon size={20} className="mt-0.5 shrink-0" aria-hidden="true" />
+                  return <div className="flex items-center gap-4 p-4" role="status">
+                    <CountRing passed={counts.passed} counted={counts.counted} color={style.ring} />
                     <div className="min-w-0 flex-1">
-                      <p className="text-[15px] font-bold">{verdict.title}</p>
-                      <p className="text-[13px] leading-5">{verdict.note}</p>
+                      <span className={`mb-1 inline-flex items-center gap-1.5 rounded-full border py-0.5 pr-2.5 pl-2 text-xs font-bold ${style.tag}`}>
+                        <style.icon size={14} className="shrink-0" aria-hidden="true" />{verdictTag(verdict.tone, counts)}
+                      </span>
+                      <p className="text-[15px] font-bold text-[#0f172a]">{verdict.title}</p>
+                      <p className="text-[13px] leading-5 text-muted">{verdict.note}</p>
                     </div>
-                    <span className="shrink-0 rounded-full bg-white/70 px-2.5 py-0.5 text-xs font-bold tabular-nums">{counts.passed}/{counts.counted} đạt</span>
                   </div>
                 })()}
                 {!result.canStart && <div className="border-t border-[#f1f5f9] px-4 pt-3 pb-4">
@@ -132,15 +171,6 @@ export default function StartCheckPage() {
                   <BlockerList checks={result.checks} blockedBy={blockedBy} opensAt={opensAt} now={now} />
                 </div>}
               </section>
-              {/* Folded by default: the verdict and "Cần xử lý" answer the question; the full list is for looking closer. */}
-              <details className={`${panelClass} group/all`} aria-label="Toàn bộ điều kiện">
-                <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb] [&::-webkit-details-marker]:hidden">
-                  <span className="flex-1 text-[14px] font-semibold text-[#0f172a]">Toàn bộ điều kiện</span>
-                  <span className="text-xs font-semibold tabular-nums text-muted">{checkCountText(counts)}</span>
-                  <ChevronDown size={16} aria-hidden="true" className="text-muted transition-transform duration-150 group-open/all:rotate-180 motion-reduce:transition-none" />
-                </summary>
-                <div className="border-t border-[#f1f5f9] px-3 py-1.5"><CheckGroups checks={result.checks} blockedBy={blockedBy} now={now} /></div>
-              </details>
             </>}
         </div>
 
@@ -155,19 +185,15 @@ export default function StartCheckPage() {
               {refusal && <p role="alert" className="mt-2 text-xs leading-5 font-semibold text-[#9d3428]">{refusal.message}</p>}
             </div>
           </section>
-          <section className={panelClass} aria-label="Hình camera">
-            <PanelHead title="Hình camera" />
-            <div className="p-3">{cameraSource ? <QuestLiveVideo source={cameraSource} label={reservation?.robotCode}
-              offlineHint={cameraLeaseHint(cameraLease.data, cameraLease.isError)} />
-              : <p className="text-[13px] leading-5 text-muted">{cameraLease.isPending && ready
-                ? 'Đang xin quyền xem camera…'
-                : 'Máy chủ chưa cấp luồng camera cho robot này.'}</p>}</div>
-            {/* Re-align the head against its stops while the robot waits at the start, then check the picture. */}
-            <div className="border-t border-[#f1f5f9] p-3">
-              <HeadHomeButton tourId={summary.id} isOperator={!notOperator} operatorName={operator?.fullName} />
-            </div>
-          </section>
-          <section className={panelClass} aria-label="Robot"><RobotStatusCard robotCode={reservation?.robotCode} /></section>
+          {/* Folded by default: the verdict and "Cần xử lý" answer the question; the full list is for looking closer. */}
+          {result && <details className={`${panelClass} group/all`} aria-label="Toàn bộ điều kiện">
+            <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb] [&::-webkit-details-marker]:hidden">
+              <span className="flex-1 text-[14px] font-semibold text-[#0f172a]">Toàn bộ điều kiện</span>
+              <span className="text-xs font-semibold tabular-nums text-muted">{checkCountText(counts)}</span>
+              <ChevronDown size={16} aria-hidden="true" className="text-muted transition-transform duration-150 group-open/all:rotate-180 motion-reduce:transition-none" />
+            </summary>
+            <div className="border-t border-[#f1f5f9] px-3 py-1.5"><CheckGroups checks={result.checks} blockedBy={blockedBy} now={now} /></div>
+          </details>}
           <section className={panelClass} aria-label="Tuyến của Tour">
             <PanelHead title="Tuyến" description={`${summary.registrationCount} đoàn đăng ký · ${summary.invitationCount} lời mời`} />
             <div className="px-4 py-2"><RouteStopList detail={detail} /></div>

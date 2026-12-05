@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CampusTour · Ba mẫu trang Phân tích tương tác</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Mẫu xem trước, không phải code app. Dữ liệu giả nhưng cùng hình dạng với EngagementOverview (ADR-0071). */
+:root{
+  --bg:#f4f7fb; --surface:#fff; --line:#e2e8f0; --line-2:#eef1f4;
+  --ink:#0f172a; --ink-2:#334155; --muted:#64748b; --brand:#2d719e;
+  --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s1-soft:#a9c9ef;
+  --warn:#b45309; --warn-bar:#d97706; --warn-bg:#fff8eb; --warn-line:#f3d9a8;
+  --good:#1f6b49; --good-bg:#effaf4; --good-line:#bfe3d2;
+  --info:#235b80; --info-bg:#f2f8fc; --info-line:#cfe0ee;
+  --font:"Be Vietnam Pro",ui-sans-serif,system-ui,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink-2);font:14px/1.5 var(--font)}
+h1,h2,h3,p{margin:0}
+.intro{background:#0f172aee;color:#e2e8f0;padding:10px 24px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;font-size:13px}
+.intro b{color:#fff}
+.intro nav{display:flex;gap:6px;flex-wrap:wrap}
+.intro a{color:#e2e8f0;text-decoration:none;border:1px solid #475569;border-radius:999px;padding:4px 11px}
+.intro a:hover{background:#1e293b}
+.option{max-width:1240px;margin:0 auto;padding:34px 24px 46px}
+.option + .option{border-top:6px solid #dbe3ee}
+.ribbon{display:inline-flex;gap:8px;align-items:center;background:#0f172a;color:#fff;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:600;margin-bottom:14px}
+.ribbon span{color:#93c5fd}
+.why{max-width:860px;font-size:13px;color:var(--muted);margin:-4px 0 20px}
+
+/* Đầu trang giống PageHeader của console */
+.ph{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:14px;margin-bottom:10px}
+.eyebrow{font-size:12px;font-weight:600;color:var(--brand)}
+.ph h1{font-size:28px;line-height:1.2;color:var(--ink);font-weight:700;margin:2px 0 4px}
+.ph p{color:var(--muted)}
+.chips{display:inline-flex;gap:2px;background:#eef2f7;border-radius:10px;padding:3px}
+.chips button{font:inherit;font-size:12.5px;border:0;background:none;padding:5px 11px;border-radius:8px;color:var(--muted);cursor:pointer}
+.chips button[aria-pressed=true]{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 2px #0f172a1a}
+.privacy{font-size:12px;color:var(--muted);margin-bottom:16px}
+
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;min-width:0}
+.panel > header{padding:14px 16px 0}
+.panel h2{font-size:15.5px;color:var(--ink);font-weight:600}
+.panel h2 + p{font-size:12.5px;color:var(--muted);margin-top:2px}
+.pbody{padding:14px 16px 16px}
+.grid2{display:grid;gap:14px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.grid32{display:grid;gap:14px;grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+.stack{display:grid;gap:14px;align-content:start;min-width:0}
+
+/* Ô số liệu */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin-bottom:14px;overflow:hidden}
+.kpi{padding:13px 16px;border-left:1px solid var(--line-2)}
+.kpi:first-child{border-left:0}
+.kpi small{display:block;font-size:12.5px;color:var(--muted)}
+.kpi strong{display:block;font-size:26px;line-height:1.2;color:var(--ink);font-weight:700;margin:3px 0 2px;font-variant-numeric:tabular-nums}
+.kpi span{font-size:12px;color:var(--muted)}
+.kpi.warn strong{color:var(--warn)}
+
+/* Lời giải thích */
+.read{margin-top:12px;border-radius:10px;background:#f8fafc;border:1px solid var(--line-2);padding:9px 12px;font-size:13px;color:var(--ink-2)}
+.read b.k{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--brand);margin-right:6px}
+details.how{margin-top:8px;font-size:12.5px;color:var(--muted)}
+details.how summary{cursor:pointer;color:var(--brand);font-weight:500}
+details.how p{margin-top:4px}
+
+/* Chú giải */
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--ink-2);margin-bottom:10px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.legend i.ring{border-radius:50%;border:2px solid var(--muted);background:#fff}
+.legend i.dot{border-radius:50%}
+
+/* Phễu */
+.funnel{display:grid;gap:4px}
+.frow{display:grid;grid-template-columns:110px minmax(0,1fr) 92px;gap:10px;align-items:center}
+.frow .lab{font-size:13px;color:var(--ink);font-weight:500}
+.track{display:flex;height:22px;align-items:stretch}
+.seg{height:100%;min-width:2px}
+.seg + .seg{margin-left:2px}
+.seg:last-child{border-radius:0 4px 4px 0}
+.frow .val{text-align:right;font-size:13px;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.frow .val small{color:var(--muted);font-weight:400}
+.drop{margin-left:120px;font-size:11.5px;color:var(--muted);padding:1px 0 3px}
+
+/* Cột ngang */
+.hbars{display:grid;gap:7px}
+.hrow{display:grid;grid-template-columns:minmax(90px,150px) minmax(0,1fr) 84px;gap:10px;align-items:center;font-size:13px}
+.hrow .lab{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hrow .bar{height:12px;border-radius:0 4px 4px 0;background:var(--s1-soft);min-width:2px}
+.hrow.top .bar{background:var(--s1)}
+.hrow.top .lab{color:var(--ink);font-weight:600}
+.hrow.warn .bar{background:var(--warn-bar)}
+.hrow.warn .lab{color:var(--warn);font-weight:600}
+.hrow .v{text-align:right;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.hrow .v small{color:var(--muted);font-weight:400}
+
+/* Thanh 100% */
+.bar100{display:flex;height:26px}
+.bar100 .seg:first-child{border-radius:4px 0 0 4px}
+.parts{display:grid;gap:6px;margin-top:12px;font-size:13px}
+.parts div{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:8px;align-items:center}
+.parts i{width:10px;height:10px;border-radius:3px}
+.parts b{color:var(--ink);font-variant-numeric:tabular-nums}
+
+/* Thẻ, tag */
+.tag{display:inline-flex;align-items:center;gap:4px;border:1px solid;border-radius:6px;padding:1px 6px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.tag.warn{color:var(--warn);background:var(--warn-bg);border-color:var(--warn-line)}
+.tag.good{color:var(--good);background:var(--good-bg);border-color:var(--good-line)}
+.tag.info{color:var(--info);background:var(--info-bg);border-color:var(--info-line)}
+.sugg{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.sugg li{display:grid;gap:3px;font-size:13px}
+.sugg b{color:var(--ink)}
+
+/* Góc phần tư và đường */
+svg text{font-family:var(--font)}
+.chart{position:relative;width:100%}
+.qnotes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;font-size:12.5px}
+.qnotes div{border:1px solid var(--line-2);border-radius:9px;padding:7px 9px}
+.qnotes b{display:block;color:var(--ink);font-size:12.5px}
+.qnotes .w{background:var(--warn-bg);border-color:var(--warn-line)}
+
+/* Dumbbell */
+.db{display:grid;gap:9px}
+.dbrow{display:grid;grid-template-columns:minmax(80px,130px) minmax(0,1fr) 108px;gap:10px;align-items:center;font-size:13px}
+.dbrow .lab{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink-2)}
+.dbt{position:relative;height:18px}
+.dbt .ln{position:absolute;top:8px;height:2px;background:#94a3b8}
+.dbt .ln.over{background:var(--warn-bar)}
+.dbt .ln.short{background:var(--s1)}
+.dbt .p{position:absolute;top:3px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#fff;border:2px solid #64748b}
+.dbt .a{position:absolute;top:3px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px #fff}
+.dbrow .v{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
+.dbrow .v small{display:block;color:var(--muted);font-weight:400;font-size:11.5px}
+.dbaxis{display:grid;grid-template-columns:minmax(80px,130px) minmax(0,1fr) 108px;gap:10px;font-size:11px;color:var(--muted);margin-top:2px}
+.dbaxis div{position:relative;height:14px}
+.dbaxis span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+
+/* Mẫu 3 */
+.lead{font-size:16px;line-height:1.6;color:var(--ink);background:#fff;border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:12px;padding:14px 18px;margin-bottom:14px}
+.lead b{font-variant-numeric:tabular-nums}
+.todo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card .n{font-size:12px;font-weight:700;color:var(--muted)}
+.card h3{font-size:16px;color:var(--ink);font-weight:600;line-height:1.3}
+.card p{font-size:12.5px;color:var(--ink-2)}
+.card .mini{margin-top:auto;padding-top:6px}
+.card.good{background:linear-gradient(#fff,#fff) padding-box}
+.units{display:flex;gap:2px;flex-wrap:wrap}
+.units i{width:14px;height:14px;border-radius:3px;background:#e2e8f0}
+.units i.on{background:var(--warn-bar)}
+.dots{display:flex;gap:4px;flex-wrap:wrap}
+.dots i{width:12px;height:12px;border-radius:50%;background:var(--s1)}
+.dots i.off{background:#fff;border:2px solid #94a3b8}
+.minicap{font-size:11.5px;color:var(--muted);margin-top:4px}
+.heat{width:100%;border-collapse:separate;border-spacing:2px;font-size:13px;min-width:720px}
+.heat th{font-size:12px;font-weight:600;color:var(--muted);text-align:left;padding:4px 8px}
+.heat th[scope=row]{color:var(--ink);font-size:13px;white-space:nowrap}
+.heat td{padding:8px;border-radius:6px;font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
+.heat td .ic{color:var(--warn);font-weight:700;margin-left:4px}
+.scroll{overflow-x:auto}
+.ramp{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.ramp span.r{display:inline-block;width:120px;height:10px;border-radius:3px;background:linear-gradient(90deg,#f3f7fd,#86b2e8)}
+.cols{display:flex;align-items:flex-end;gap:2px;height:64px}
+.cols i{flex:1;background:var(--s1-soft);border-radius:3px 3px 0 0;min-width:6px}
+.cols i.low{background:var(--warn-bar)}
+
+/* Tooltip */
+#tip{position:fixed;pointer-events:none;z-index:20;background:#0f172a;color:#f8fafc;font-size:12.5px;line-height:1.45;padding:7px 10px;border-radius:8px;max-width:280px;box-shadow:0 8px 20px -8px #0f172a99;opacity:0;transition:opacity .12s}
+[data-tip]{cursor:default}
+.hit{fill:transparent}
+
+@media (max-width:1100px){.grid32,.grid2{grid-template-columns:1fr}.todo{grid-template-columns:1fr 1fr}}
+@media (max-width:640px){
+  .option{padding:22px 12px 32px}
+  .ph h1{font-size:23px}
+  .kpis{grid-template-columns:1fr 1fr}
+  .kpi:nth-child(3){border-left:0}
+  .kpi:nth-child(n+3){border-top:1px solid var(--line-2)}
+  .todo{grid-template-columns:1fr}
+  .frow{grid-template-columns:84px minmax(0,1fr) 78px;gap:8px}
+  .drop{margin-left:92px}
+  .hrow{grid-template-columns:96px minmax(0,1fr) 74px;gap:8px}
+  .dbrow,.dbaxis{grid-template-columns:100px minmax(0,1fr) 58px;gap:8px}
+  .qnotes{grid-template-columns:1fr}
+  .lead{font-size:14.5px}
+}
+</style>
+</head>
+<body>
+<div class="intro"><b>Phân tích tương tác · 3 mẫu để duyệt</b><nav><a href="#mau-1">Mẫu 1 · Trả lời từng câu hỏi</a><a href="#mau-2">Mẫu 2 · Phân tích POI</a><a href="#mau-3">Mẫu 3 · Việc cần làm</a></nav><span>Dữ liệu giả, 30 ngày, cùng các trường API đang có. Rê chuột lên biểu đồ để xem số.</span></div>
+
+<!-- ═════════════════════ MẪU 1 ═════════════════════ -->
+<section class="option" id="mau-1">
+  <div class="ribbon">Mẫu 1 <span>Trả lời từng câu hỏi</span></div>
+  <p class="why">Mỗi khung là một câu hỏi Staff thường đặt ra. Dưới biểu đồ luôn có một câu "Đọc nhanh" nói thẳng kết luận, và mục "Cách đọc" giải thích biểu đồ cho người mới.</p>
+  <div class="ph"><div><div class="eyebrow">Lịch sử</div><h1>Phân tích tương tác</h1><p>Theo dõi mức độ tham gia và tìm điểm cần cải thiện cho các Tour tiếp theo.</p></div>
+    <div class="chips" role="group" aria-label="Khoảng thời gian"><button>7 ngày</button><button aria-pressed="true">30 ngày</button><button>90 ngày</button><button>12 tháng</button></div></div>
+  <p class="privacy">Chỉ có số tổng hợp: không có tên người xem, câu hỏi chỉ được đếm, không lưu nội dung.</p>
+
+  <div class="panel kpis" id="k1"></div>
+
+  <div class="grid2">
+    <div class="stack">
+      <section class="panel"><header><h2>Bao nhiêu người được mời đã vào xem?</h2><p>Từ lời mời đến lúc mở Tour và bình chọn.</p></header>
+        <div class="pbody"><div class="legend"><span><i style="background:var(--s1)"></i>Lời mời cá nhân</span><span><i style="background:var(--s2)"></i>Phòng xem chung</span></div>
+          <div class="funnel" id="funnel"></div>
+          <div class="read" id="funnelRead"></div>
+          <details class="how"><summary>Cách đọc</summary><p>Mỗi thanh là số dòng mời. Thanh sau ngắn hơn thanh trước bao nhiêu thì có bấy nhiêu dòng mời dừng lại ở bước đó. Một phòng xem chung chỉ tính 1 dòng, dù nhiều học sinh cùng xem.</p></details></div></section>
+      <section class="panel"><header><h2>Câu hỏi AI đến vào lúc nào?</h2><p>77 câu hỏi chia theo thời điểm người xem hỏi.</p></header>
+        <div class="pbody"><div class="bar100" id="bar100"></div><div class="parts" id="parts"></div>
+          <div class="read" id="partsRead"></div>
+          <details class="how"><summary>Cách đọc</summary><p>Cả thanh là 100% câu hỏi. Phần càng dài thì càng nhiều câu hỏi rơi vào lúc đó. Câu ngoài phạm vi được đếm riêng vì chúng có thể rơi vào bất kỳ lúc nào.</p></details></div></section>
+    </div>
+    <div class="stack">
+      <section class="panel"><header><h2>Người xem quan tâm điểm nào?</h2><p>Số câu hỏi trung bình mỗi lần robot đến điểm đó.</p></header>
+        <div class="pbody"><div class="hbars" id="qpv"></div><div class="read" id="qpvRead"></div>
+          <details class="how"><summary>Cách đọc</summary><p>Thanh càng dài, người xem càng hỏi nhiều ở điểm đó. Tính theo mỗi lượt đến nên điểm ít được ghé vẫn so được với điểm hay ghé.</p></details></div></section>
+      <section class="panel"><header><h2>Điểm nào làm người xem rời đi?</h2><p>Lượt rời buổi khi robot đang ở điểm đó.</p></header>
+        <div class="pbody"><div class="hbars" id="left"></div><div class="read" id="leftRead"></div></div></section>
+      <section class="panel"><header><h2>Nên xem lại gì trước Tour tiếp theo?</h2><p>Gợi ý tự động từ các tín hiệu trên.</p></header>
+        <div class="pbody"><ul class="sugg" id="sugg1"></ul></div></section>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════════════════ MẪU 2 ═════════════════════ -->
+<section class="option" id="mau-2">
+  <div class="ribbon">Mẫu 2 <span>Phân tích POI</span></div>
+  <p class="why">Đặt hai chỉ số cạnh nhau để thấy ngay điểm nào hấp dẫn, điểm nào cần xem lại. Mỗi vùng của biểu đồ có tên bằng lời, nên không cần biết đọc biểu đồ phân tán.</p>
+  <div class="ph"><div><div class="eyebrow">Lịch sử</div><h1>Phân tích tương tác</h1><p>Theo dõi mức độ tham gia và tìm điểm cần cải thiện cho các Tour tiếp theo.</p></div>
+    <div class="chips" role="group" aria-label="Khoảng thời gian"><button>7 ngày</button><button aria-pressed="true">30 ngày</button><button>90 ngày</button><button>12 tháng</button></div></div>
+  <p class="privacy">Chỉ có số tổng hợp: không có tên người xem, câu hỏi chỉ được đếm, không lưu nội dung.</p>
+  <div class="panel kpis" id="k2"></div>
+  <div class="grid32">
+    <section class="panel"><header><h2>Bản đồ mức hấp dẫn của các POI</h2><p>Sang phải: được hỏi nhiều hơn. Lên trên: nhiều người rời hơn.</p></header>
+      <div class="pbody"><div class="chart" id="quad"></div>
+        <div class="qnotes"><div class="w"><b>⚠ Cần xem lại · góc trên trái</b>Ít ai hỏi mà nhiều người rời: nội dung chưa giữ được người xem.</div><div><b>Hỏi nhiều, vẫn rời · góc trên phải</b>Người xem quan tâm nhưng có thể dừng quá lâu.</div><div><b>Yên ắng · góc dưới trái</b>Ít hỏi, ít rời: thêm một câu gợi mở vào thuyết minh.</div><div><b>Hấp dẫn · góc dưới phải</b>Hỏi nhiều, ít rời: giữ nguyên.</div></div>
+        <div class="read" id="quadRead"></div></div></section>
+    <section class="panel"><header><h2>Robot dừng đúng thời gian chưa?</h2><p>Trung bình thực tế so với kế hoạch, theo phút.</p></header>
+      <div class="pbody"><div class="legend"><span><i class="ring"></i>Kế hoạch</span><span><i class="dot" style="background:var(--ink)"></i>Thực tế</span><span><i style="background:var(--warn-bar);height:3px;width:14px"></i>Lâu hơn nhiều</span><span><i style="background:var(--s1);height:3px;width:14px"></i>Ngắn hơn nhiều</span></div>
+        <div class="db" id="dumb"></div><div class="dbaxis"><div></div><div id="dbaxis"></div><div></div></div>
+        <div class="read" id="dumbRead"></div>
+        <details class="how"><summary>Cách đọc</summary><p>Vòng tròn rỗng là thời gian dừng đã đặt cho tuyến, chấm đặc là thời gian robot thật sự dừng. Đoạn nối càng dài thì kế hoạch càng lệch thực tế.</p></details></div></section>
+  </div>
+  <section class="panel" style="margin-top:14px"><header><h2>Tỷ lệ vào xem qua từng buổi</h2><p>Phần trăm dòng mời đã mở Tour, theo ngày bắt đầu.</p></header>
+    <div class="pbody"><div class="chart" id="line"></div><div class="read" id="lineRead"></div></div></section>
+</section>
+
+<!-- ═════════════════════ MẪU 3 ═════════════════════ -->
+<section class="option" id="mau-3">
+  <div class="ribbon">Mẫu 3 <span>Việc cần làm trước Tour tiếp theo</span></div>
+  <p class="why">Mở trang là thấy ngay việc cần làm. Mỗi thẻ là một điểm cụ thể, có một hình nhỏ làm bằng chứng và một gợi ý. Số liệu đầy đủ nằm trong bảng màu bên dưới.</p>
+  <div class="ph"><div><div class="eyebrow">Lịch sử</div><h1>Phân tích tương tác</h1><p>Theo dõi mức độ tham gia và tìm điểm cần cải thiện cho các Tour tiếp theo.</p></div>
+    <div class="chips" role="group" aria-label="Khoảng thời gian"><button>7 ngày</button><button aria-pressed="true">30 ngày</button><button>90 ngày</button><button>12 tháng</button></div></div>
+  <p class="privacy">Chỉ có số tổng hợp: không có tên người xem, câu hỏi chỉ được đếm, không lưu nội dung.</p>
+  <p class="lead" id="lead"></p>
+  <div class="todo" id="todo"></div>
+  <div class="grid32">
+    <section class="panel"><header><h2>Bảng điểm các POI</h2><p>Ô càng đậm, số càng lớn so với các POI khác trong cùng cột.</p></header>
+      <div class="pbody"><div class="ramp"><span>Thấp</span><span class="r"></span><span>Cao</span><span style="margin-left:12px;color:var(--warn);font-weight:700">⚠</span><span>có tín hiệu cần xem lại</span></div>
+        <div class="scroll"><table class="heat" id="heat"></table></div></div></section>
+    <section class="panel"><header><h2>12 buổi gần nhất</h2><p>Mỗi cột là tỷ lệ vào xem của một buổi.</p></header>
+      <div class="pbody"><div class="cols" id="cols"></div><div class="minicap" id="colsCap"></div>
+        <div class="read" id="colsRead"></div></div></section>
+  </div>
+</section>
+
+<div id="tip" role="tooltip"></div>
+
+<script>
+/* ── Dữ liệu giả, cùng hình dạng EngagementOverview ─────────────────────── */
+const D = {
+  tourCount: 12,
+  audience: [
+    { rowType: 'INDIVIDUAL', acceptedRows: 96, joinedRows: 79, votedRows: 41, questions: 58 },
+    { rowType: 'SHARED_VIEWING', acceptedRows: 18, joinedRows: 10, votedRows: 7, questions: 19 },
+  ],
+  questions: { total: 77, waitingRoom: 14, duringTour: 63, atStops: 51, outOfScope: 6 },
+  pois: [
+    { name: 'Thư viện', visits: 12, skips: 0, questions: 22, dwell: 260, planned: 180, votes: 9, left: 1, signals: ['MOST_QUESTIONS', 'OVER_DWELL'] },
+    { name: 'Phòng lab AI', visits: 10, skips: 2, questions: 14, dwell: 175, planned: 180, votes: 21, left: 0, signals: ['MOST_VOTED'] },
+    { name: 'Sảnh chính', visits: 12, skips: 0, questions: 6, dwell: 95, planned: 120, votes: 0, left: 1, signals: [] },
+    { name: 'Hội trường A', visits: 11, skips: 1, questions: 4, dwell: 210, planned: 240, votes: 6, left: 5, signals: ['MOST_LEFT'] },
+    { name: 'Khu thực hành', visits: 12, skips: 0, questions: 3, dwell: 150, planned: 150, votes: 3, left: 0, signals: [] },
+    { name: 'Sân bóng', visits: 9, skips: 3, questions: 2, dwell: 100, planned: 90, votes: 4, left: 1, signals: [] },
+    { name: 'Căn tin', visits: 7, skips: 5, questions: 0, dwell: 50, planned: 120, votes: 2, left: 1, signals: ['SKIPPED', 'SHORT_DWELL', 'NO_QUESTIONS'] },
+  ],
+  tours: [
+    ['03/11', 'THPT Lê Quý Đôn', 10, 7, 5, 1], ['05/11', 'THPT Nguyễn Du', 8, 6, 4, 0], ['07/11', 'THCS Trần Phú', 9, 7, 6, 2],
+    ['10/11', 'THPT Chu Văn An', 12, 9, 7, 1], ['12/11', 'THPT Marie Curie', 8, 6, 5, 0], ['14/11', 'THPT Lê Hồng Phong', 11, 9, 8, 1],
+    ['17/11', 'THPT Nguyễn Trãi', 9, 7, 6, 0], ['19/11', 'THPT Gia Định', 10, 8, 7, 2], ['21/11', 'THCS Nguyễn Du', 8, 7, 6, 0],
+    ['24/11', 'THPT Bùi Thị Xuân', 10, 8, 8, 1], ['26/11', 'THPT Trần Đại Nghĩa', 9, 8, 7, 0], ['28/11', 'THPT Phú Nhuận', 10, 7, 8, 1],
+  ].map(([date, school, accepted, joined, questions, left]) => ({ date, name: `Tham quan campus · ${school}`, accepted, joined, questions, left })),
+}
+const SIGNAL = {
+  MOST_QUESTIONS: { label: 'Được hỏi nhiều nhất', tone: 'info', advice: 'Người xem còn nhiều thắc mắc ở đây: bổ sung thuyết minh hoặc tăng thời gian dừng.' },
+  MOST_LEFT: { label: 'Nhiều người rời nhất', tone: 'warn', advice: 'Nhiều người rời buổi tại điểm này: xem lại nội dung hoặc rút ngắn thời gian dừng.' },
+  MOST_VOTED: { label: 'Được bầu nhiều nhất', tone: 'good', advice: 'Người xem muốn đến điểm này: cân nhắc đưa nó lên sớm hơn trong tuyến.' },
+  OVER_DWELL: { label: 'Dừng lâu hơn kế hoạch', tone: 'warn', advice: 'Thời gian dừng thực tế vượt kế hoạch: cập nhật thời gian dừng của tuyến cho sát thực tế.' },
+  SHORT_DWELL: { label: 'Rời sớm hơn kế hoạch', tone: 'info', advice: 'Robot thường rời trước nửa thời gian dự kiến: có thể rút ngắn thời gian dừng.' },
+  SKIPPED: { label: 'Bị bỏ qua', tone: 'warn', advice: 'Điểm này hay bị bỏ qua: kiểm tra lý do hoặc cân nhắc bỏ khỏi tuyến.' },
+  NO_QUESTIONS: { label: 'Chưa có câu hỏi', tone: 'info', advice: 'Chưa ai hỏi ở điểm này: thêm một câu gợi mở vào thuyết minh.' },
+}
+const WEIGHT = { MOST_LEFT: 0, SKIPPED: 1, MOST_QUESTIONS: 2, OVER_DWELL: 3, NO_QUESTIONS: 4, SHORT_DWELL: 5, MOST_VOTED: 6 }
+
+/* ── Tiện ích ─────────────────────────────────────────────────────────── */
+const $ = id => document.getElementById(id)
+const num = v => (Math.round(v * 10) / 10).toLocaleString('vi-VN', { maximumFractionDigits: 1 })
+const pct = (a, b) => b ? Math.round(a / b * 100) : 0
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
+const sum = (rows, key) => rows.reduce((t, r) => t + r[key], 0)
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
+const tagFor = s => `<span class="tag ${SIGNAL[s].tone}">${SIGNAL[s].tone === 'warn' ? '⚠ ' : ''}${SIGNAL[s].label}</span>`
+D.pois.forEach(p => { p.qpv = p.visits ? p.questions / p.visits : 0; p.leftPer10 = p.visits ? p.left / p.visits * 10 : 0 })
+const ACC = sum(D.audience, 'acceptedRows'), JOIN = sum(D.audience, 'joinedRows'), VOTED = sum(D.audience, 'votedRows')
+const LEFT = sum(D.pois, 'left')
+const suggestions = D.pois.flatMap(p => p.signals.map(s => ({ poi: p.name, s }))).sort((a, b) => WEIGHT[a.s] - WEIGHT[b.s] || a.poi.localeCompare(b.poi, 'vi'))
+
+function kpis(el) {
+  el.innerHTML = [
+    ['Buổi đã kết thúc', D.tourCount, 'trong 30 ngày qua'],
+    ['Tỷ lệ vào xem', `${pct(JOIN, ACC)}%`, `${JOIN} trên ${ACC} dòng mời đã mở Tour`],
+    ['Câu hỏi AI mỗi buổi', num(D.questions.total / D.tourCount), `${D.questions.total} câu, ${D.questions.waitingRoom} ở phòng chờ`],
+    ['Rời giữa buổi', LEFT, 'lượt rời khi Tour đang chạy', 'warn'],
+  ].map(([l, v, n, t]) => `<div class="kpi ${t || ''}"><small>${l}</small><strong>${t ? '⚠ ' : ''}${v}</strong><span>${n}</span></div>`).join('')
+}
+
+/* ── Mẫu 1 ────────────────────────────────────────────────────────────── */
+kpis($('k1'))
+;(function funnel() {
+  const [ind, sh] = D.audience
+  const steps = [['Được mời', 'acceptedRows'], ['Đã vào xem', 'joinedRows'], ['Đã bình chọn', 'votedRows']]
+  let html = ''
+  steps.forEach(([label, key], i) => {
+    const a = ind[key], b = sh[key], total = a + b
+    if (i > 0) {
+      const prev = ind[steps[i - 1][1]] + sh[steps[i - 1][1]]
+      html += `<div class="drop">↓ ${prev - total} dòng mời dừng lại ${i === 1 ? 'trước khi mở Tour' : 'không bình chọn'}</div>`
+    }
+    html += `<div class="frow"><span class="lab">${label}</span><div class="track">
+      <span class="seg" style="width:${a / ACC * 100}%;background:var(--s1)" data-tip="${label}<br>Lời mời cá nhân: <b>${a}</b> dòng${i ? ` (${pct(a, ind.acceptedRows)}% số được mời)` : ''}"></span>
+      <span class="seg" style="width:${b / ACC * 100}%;background:var(--s2)" data-tip="${label}<br>Phòng xem chung: <b>${b}</b> dòng${i ? ` (${pct(b, sh.acceptedRows)}% số được mời)` : ''}"></span></div>
+      <span class="val">${total}${i ? ` <small>· ${pct(total, ACC)}%</small>` : ''}</span></div>`
+  })
+  $('funnel').innerHTML = html
+  $('funnelRead').innerHTML = `<b class="k">Đọc nhanh</b>${JOIN} trên ${ACC} dòng mời đã mở Tour (${pct(JOIN, ACC)}%). Phòng xem chung vào ít hơn: ${sh.joinedRows}/${sh.acceptedRows} (${pct(sh.joinedRows, sh.acceptedRows)}%), so với lời mời cá nhân ${ind.joinedRows}/${ind.acceptedRows} (${pct(ind.joinedRows, ind.acceptedRows)}%).`
+})()
+
+;(function hbars() {
+  const draw = (el, rows, value, fmt, mark, tip) => {
+    const max = Math.max(...rows.map(value), 0.0001)
+    el.innerHTML = rows.map(p => `<div class="hrow ${mark(p) || ''}" data-tip="${tip(p)}"><span class="lab">${mark(p) === 'warn' ? '⚠ ' : ''}${p.name}</span>
+      <span><span class="bar" style="display:block;width:${value(p) / max * 100}%"></span></span><span class="v">${fmt(p)}</span></div>`).join('')
+  }
+  const byQ = [...D.pois].sort((a, b) => b.qpv - a.qpv)
+  draw($('qpv'), byQ, p => p.qpv, p => `${num(p.qpv)} <small>câu</small>`, p => p === byQ[0] ? 'top' : '',
+    p => `<b>${esc(p.name)}</b><br>${p.questions} câu hỏi trong ${p.visits} lượt đến<br>= ${num(p.qpv)} câu mỗi lượt`)
+  const top2 = byQ[0].questions + byQ[1].questions
+  $('qpvRead').innerHTML = `<b class="k">Đọc nhanh</b>${byQ[0].name} được hỏi nhiều nhất (${num(byQ[0].qpv)} câu mỗi lượt). ${byQ[0].name} và ${byQ[1].name} chiếm ${top2} trên ${D.questions.atStops} câu hỏi tại điểm dừng.`
+  const byL = [...D.pois].sort((a, b) => b.left - a.left)
+  draw($('left'), byL, p => p.left, p => `${p.left} <small>lượt</small>`, p => p.signals.includes('MOST_LEFT') ? 'warn' : '',
+    p => `<b>${esc(p.name)}</b><br>${p.left} lượt rời trong ${p.visits} lượt đến`)
+  $('leftRead').innerHTML = `<b class="k">Đọc nhanh</b>${byL[0].left} trên ${LEFT} lượt rời xảy ra ở ${byL[0].name}. Các điểm khác chỉ có 0 hoặc 1 lượt.`
+})()
+
+;(function bar100() {
+  const q = D.questions, moving = q.duringTour - q.atStops
+  const parts = [['Ở phòng chờ', q.waitingRoom, 'var(--s1)'], ['Lúc robot di chuyển', moving, 'var(--s2)'], ['Tại điểm dừng', q.atStops, 'var(--s3)']]
+  $('bar100').innerHTML = parts.map(([l, v, c]) => `<span class="seg" style="width:${v / q.total * 100}%;background:${c}" data-tip="${l}: <b>${v}</b> câu (${pct(v, q.total)}%)"></span>`).join('')
+  $('parts').innerHTML = parts.map(([l, v, c]) => `<div><i style="background:${c}"></i><span>${l}</span><b>${v} câu · ${pct(v, q.total)}%</b></div>`).join('')
+    + `<div><i style="background:#fff;border:2px dashed #94a3b8"></i><span>Ngoài phạm vi tham quan (đếm riêng)</span><b>${q.outOfScope} câu · ${pct(q.outOfScope, q.total)}%</b></div>`
+  $('partsRead').innerHTML = `<b class="k">Đọc nhanh</b>Hai phần ba câu hỏi đến khi robot đang dừng ở một điểm. Phòng chờ cũng có ${q.waitingRoom} câu: người xem đã tò mò trước khi Tour bắt đầu.`
+})()
+
+$('sugg1').innerHTML = suggestions.map(x => `<li>${tagFor(x.s)}<span><b>${x.poi}</b>: ${SIGNAL[x.s].advice}</span></li>`).join('')
+
+/* ── Mẫu 2 ────────────────────────────────────────────────────────────── */
+kpis($('k2'))
+const NS = 'http://www.w3.org/2000/svg'
+function quad() {
+  const el = $('quad'), W = el.clientWidth, H = W < 500 ? 300 : 340
+  const m = { l: 46, r: 14, t: 12, b: 44 }, iw = W - m.l - m.r, ih = H - m.t - m.b
+  const xMax = 2.1, yMax = 5, xMid = 1, yMid = 2
+  const x = v => m.l + (v + 0.1) / (xMax + 0.1) * iw, y = v => m.t + ih - v / yMax * ih
+  const off = { 'Thư viện': [-10, -10, 'end'], 'Phòng lab AI': [10, -10, 'start'], 'Sảnh chính': [10, 4, 'start'], 'Hội trường A': [10, 4, 'start'],
+    'Khu thực hành': [10, -8, 'start'], 'Sân bóng': [10, -6, 'start'], 'Căn tin': [10, -6, 'start'] }
+  let s = `<svg width="${W}" height="${H}" role="img" aria-label="Biểu đồ góc phần tư: câu hỏi mỗi lượt và lượt rời của từng POI">`
+  s += `<rect x="${m.l}" y="${m.t}" width="${x(xMid) - m.l}" height="${y(yMid) - m.t}" fill="#fff8eb"/>`
+  s += `<rect x="${x(xMid)}" y="${m.t}" width="${m.l + iw - x(xMid)}" height="${y(yMid) - m.t}" fill="#f8fafc"/>`
+  s += `<rect x="${m.l}" y="${y(yMid)}" width="${x(xMid) - m.l}" height="${m.t + ih - y(yMid)}" fill="#f8fafc"/>`
+  s += `<rect x="${x(xMid)}" y="${y(yMid)}" width="${m.l + iw - x(xMid)}" height="${m.t + ih - y(yMid)}" fill="#f2f8fc"/>`
+  for (let v = 0; v <= 2; v += 0.5) s += `<text x="${x(v)}" y="${m.t + ih + 16}" font-size="11" fill="#64748b" text-anchor="middle">${num(v)}</text>`
+  for (let v = 0; v <= yMax; v++) s += `<text x="${m.l - 8}" y="${y(v) + 4}" font-size="11" fill="#64748b" text-anchor="end">${v}</text>`
+  s += `<line x1="${x(xMid)}" x2="${x(xMid)}" y1="${m.t}" y2="${m.t + ih}" stroke="#cbd5e1" stroke-dasharray="4 4"/>`
+  s += `<line x1="${m.l}" x2="${m.l + iw}" y1="${y(yMid)}" y2="${y(yMid)}" stroke="#cbd5e1" stroke-dasharray="4 4"/>`
+  s += `<line x1="${m.l}" x2="${m.l + iw}" y1="${m.t + ih}" y2="${m.t + ih}" stroke="#94a3b8"/>`
+  const ql = (tx, ty, t, a, c) => `<text x="${tx}" y="${ty}" font-size="12" font-weight="600" fill="${c || '#64748b'}" text-anchor="${a}">${t}</text>`
+  // Màn hẹp: tên vùng chỉ nằm trong 4 ô chú thích bên dưới, để không đè lên tên POI.
+  if (W >= 500) {
+    s += ql(m.l + 8, m.t + 18, '⚠ Cần xem lại', 'start', '#b45309') + ql(m.l + iw - 8, m.t + 18, 'Hỏi nhiều, vẫn rời', 'end')
+    s += ql(m.l + 8, m.t + ih - 8, 'Yên ắng', 'start') + ql(m.l + iw - 8, m.t + ih - 8, 'Hấp dẫn', 'end')
+  }
+  s += `<text x="${m.l + iw / 2}" y="${H - 6}" font-size="12" fill="#334155" text-anchor="middle">Câu hỏi mỗi lượt đến →</text>`
+  s += `<text transform="translate(13 ${m.t + ih / 2}) rotate(-90)" font-size="12" fill="#334155" text-anchor="middle">Lượt rời trên 10 lượt đến →</text>`
+  for (const p of D.pois) {
+    const px = x(p.qpv), py = y(p.leftPer10), warn = p.signals.includes('MOST_LEFT'), [dx, dy, a] = off[p.name]
+    const tip = `<b>${esc(p.name)}</b><br>${num(p.qpv)} câu hỏi mỗi lượt đến<br>${p.left} lượt rời trong ${p.visits} lượt đến`
+    s += `<g data-tip="${tip}"><circle class="hit" cx="${px}" cy="${py}" r="14"/><circle cx="${px}" cy="${py}" r="6.5" fill="${warn ? '#d97706' : '#2a78d6'}" stroke="#fff" stroke-width="2"/>`
+    s += `<text x="${px + dx}" y="${py + dy}" font-size="12" fill="${warn ? '#b45309' : '#0f172a'}" font-weight="${warn ? 600 : 500}" text-anchor="${a}">${warn ? '⚠ ' : ''}${p.name}</text></g>`
+  }
+  el.innerHTML = s + '</svg>'
+}
+const worst = D.pois.find(p => p.signals.includes('MOST_LEFT'))
+$('quadRead').innerHTML = `<b class="k">Đọc nhanh</b>${worst.name} nằm trong vùng cần xem lại: chỉ ${num(worst.qpv)} câu hỏi mỗi lượt nhưng ${worst.left} lượt rời trong ${worst.visits} lượt đến. Thư viện và Phòng lab AI là hai điểm hấp dẫn nhất.`
+
+;(function dumbbell() {
+  const max = 300
+  $('dumb').innerHTML = D.pois.map(p => {
+    const lo = Math.min(p.dwell, p.planned), hi = Math.max(p.dwell, p.planned)
+    const cls = p.signals.includes('OVER_DWELL') ? 'over' : p.signals.includes('SHORT_DWELL') ? 'short' : ''
+    const diff = p.dwell - p.planned, d = diff === 0 ? 'đúng giờ' : `${diff > 0 ? '+' : '-'}${mmss(Math.abs(diff))}`
+    const tip = `<b>${esc(p.name)}</b><br>Kế hoạch ${mmss(p.planned)}, thực tế ${mmss(p.dwell)}<br>${diff === 0 ? 'Đúng kế hoạch' : diff > 0 ? `Lâu hơn ${mmss(diff)}` : `Ngắn hơn ${mmss(-diff)}`}`
+    return `<div class="dbrow" data-tip="${tip}"><span class="lab">${cls === 'over' ? '⚠ ' : ''}${p.name}</span><div class="dbt">
+      <span class="ln ${cls}" style="left:${lo / max * 100}%;width:${(hi - lo) / max * 100}%"></span>
+      <span class="p" style="left:${p.planned / max * 100}%"></span><span class="a" style="left:${p.dwell / max * 100}%"></span></div>
+      <span class="v">${mmss(p.dwell)}<small>${d}</small></span></div>`
+  }).join('')
+  $('dbaxis').innerHTML = [0, 1, 2, 3, 4, 5].map(v => `<span style="left:${v * 60 / max * 100}%">${v}${v === 5 ? ' phút' : ''}</span>`).join('')
+  $('dumbRead').innerHTML = `<b class="k">Đọc nhanh</b>Thư viện dừng lâu hơn kế hoạch 1:20 vì người xem hỏi nhiều. Căn tin chỉ dừng 0:50 trên 2:00 dự kiến: có thể rút ngắn thời gian dừng.`
+})()
+
+function line() {
+  const el = $('line'), W = el.clientWidth, H = 230, m = { l: 42, r: 16, t: 14, b: 30 }, iw = W - m.l - m.r, ih = H - m.t - m.b
+  const rows = D.tours.map(t => ({ ...t, r: t.joined / t.accepted * 100 })), avg = JOIN / ACC * 100
+  const x = i => m.l + i / (rows.length - 1) * iw, y = v => m.t + ih - (v - 50) / 50 * ih
+  let s = `<svg width="${W}" height="${H}" role="img" aria-label="Đường tỷ lệ vào xem theo buổi">`
+  for (const v of [50, 75, 100]) s += `<line x1="${m.l}" x2="${m.l + iw}" y1="${y(v)}" y2="${y(v)}" stroke="#eef1f4"/><text x="${m.l - 8}" y="${y(v) + 4}" font-size="11" fill="#64748b" text-anchor="end">${v}%</text>`
+  rows.forEach((t, i) => { if (W > 520 || i % 2 === 0) s += `<text x="${x(i)}" y="${H - 8}" font-size="11" fill="#64748b" text-anchor="middle">${t.date}</text>` })
+  s += `<line x1="${m.l}" x2="${m.l + iw}" y1="${y(avg)}" y2="${y(avg)}" stroke="#64748b" stroke-dasharray="5 4"/>`
+  s += `<text x="${m.l + 6}" y="${y(avg) - 7}" font-size="11.5" fill="#334155">Trung bình ${Math.round(avg)}%</text>`
+  s += `<path d="${rows.map((t, i) => `${i ? 'L' : 'M'}${x(i)} ${y(t.r)}`).join(' ')}" fill="none" stroke="#2a78d6" stroke-width="2" stroke-linejoin="round"/>`
+  rows.forEach((t, i) => s += `<circle cx="${x(i)}" cy="${y(t.r)}" r="4" fill="#2a78d6" stroke="#fff" stroke-width="2"/>`)
+  s += `<line id="cross" x1="0" x2="0" y1="${m.t}" y2="${m.t + ih}" stroke="#94a3b8" visibility="hidden"/><circle id="crossDot" r="6" fill="none" stroke="#2a78d6" stroke-width="2" visibility="hidden"/>`
+  s += `<rect id="lineHit" x="${m.l - 10}" y="${m.t}" width="${iw + 20}" height="${ih}" fill="transparent"/></svg>`
+  el.innerHTML = s
+  const hit = $('lineHit'), cross = $('cross'), dot = $('crossDot')
+  hit.addEventListener('mousemove', e => {
+    const box = el.getBoundingClientRect(), i = Math.max(0, Math.min(rows.length - 1, Math.round((e.clientX - box.left - m.l) / iw * (rows.length - 1)))), t = rows[i]
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible')
+    dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(t.r)); dot.setAttribute('visibility', 'visible')
+    showTip(`<b>${t.date}</b> · ${esc(t.name)}<br>${t.joined}/${t.accepted} dòng mời vào xem (${Math.round(t.r)}%)<br>${t.questions} câu hỏi, ${t.left} lượt rời`, e)
+  })
+  hit.addEventListener('mouseleave', () => { cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); hideTip() })
+  const lo = rows.reduce((a, b) => b.r < a.r ? b : a), hi = rows.reduce((a, b) => b.r > a.r ? b : a)
+  $('lineRead').innerHTML = `<b class="k">Đọc nhanh</b>Tỷ lệ vào xem giữ quanh mức trung bình ${Math.round(avg)}%. Cao nhất ${Math.round(hi.r)}% ngày ${hi.date}, thấp nhất ${Math.round(lo.r)}% ngày ${lo.date}: nên nhắc Đại diện gửi lại lời mời trước buổi.`
+}
+
+/* ── Mẫu 3 ────────────────────────────────────────────────────────────── */
+;(function lead() {
+  const n = new Set(suggestions.filter(x => SIGNAL[x.s].tone === 'warn').map(x => x.poi)).size
+  $('lead').innerHTML = `Trong 30 ngày qua có <b>${D.tourCount} buổi</b> kết thúc. <b>${pct(JOIN, ACC)}%</b> dòng mời đã vào xem và mỗi buổi có khoảng <b>${num(D.questions.total / D.tourCount)} câu hỏi AI</b>. Có <b>${n} điểm</b> nên xem lại trước Tour tiếp theo.`
+})()
+;(function todo() {
+  const ht = D.pois.find(p => p.name === 'Hội trường A'), ct = D.pois.find(p => p.name === 'Căn tin'), tv = D.pois.find(p => p.name === 'Thư viện'), lab = D.pois.find(p => p.name === 'Phòng lab AI')
+  const units = Array.from({ length: LEFT }, (_, i) => `<i class="${i < ht.left ? 'on' : ''}"></i>`).join('')
+  const dots = Array.from({ length: ct.visits + ct.skips }, (_, i) => `<i class="${i < ct.visits ? '' : 'off'}"></i>`).join('')
+  const max = 300
+  $('todo').innerHTML = `
+  <article class="card"><span class="n">Ưu tiên 1</span>${tagFor('MOST_LEFT')}<h3>${ht.name}</h3><p>${SIGNAL.MOST_LEFT.advice}</p>
+    <div class="mini" data-tip="${ht.left} trên ${LEFT} lượt rời của cả kỳ xảy ra ở ${ht.name}"><div class="units">${units}</div><div class="minicap">${ht.left} trên ${LEFT} lượt rời giữa buổi ở điểm này</div></div></article>
+  <article class="card"><span class="n">Ưu tiên 2</span>${tagFor('SKIPPED')}<h3>${ct.name}</h3><p>${SIGNAL.SKIPPED.advice}</p>
+    <div class="mini" data-tip="${ct.visits} buổi đã đến, ${ct.skips} buổi bỏ qua"><div class="dots">${dots}</div><div class="minicap"><b style="color:var(--ink)">${ct.skips}</b> trên ${ct.visits + ct.skips} buổi bỏ qua điểm này (vòng rỗng)</div></div></article>
+  <article class="card"><span class="n">Ưu tiên 3</span>${tagFor('OVER_DWELL')}<h3>${tv.name}</h3><p>${SIGNAL.OVER_DWELL.advice}</p>
+    <div class="mini" data-tip="Kế hoạch ${mmss(tv.planned)}, thực tế ${mmss(tv.dwell)}"><div class="dbt"><span class="ln over" style="left:${tv.planned / max * 100}%;width:${(tv.dwell - tv.planned) / max * 100}%"></span><span class="p" style="left:${tv.planned / max * 100}%"></span><span class="a" style="left:${tv.dwell / max * 100}%"></span></div>
+    <div class="minicap">Kế hoạch ${mmss(tv.planned)}, thực tế ${mmss(tv.dwell)}. Cũng là điểm được hỏi nhiều nhất.</div></div></article>
+  <article class="card good"><span class="n">Điểm sáng</span>${tagFor('MOST_VOTED')}<h3>${lab.name}</h3><p>${SIGNAL.MOST_VOTED.advice}</p>
+    <div class="mini" data-tip="${lab.name}: ${lab.votes} phiếu. Điểm xếp sau: ${tv.name}, ${tv.votes} phiếu"><div class="hrow top" style="grid-template-columns:70px 1fr 30px"><span class="lab">Lab AI</span><span><span class="bar" style="display:block;width:100%"></span></span><span class="v">${lab.votes}</span></div>
+    <div class="hrow" style="grid-template-columns:70px 1fr 30px;margin-top:4px"><span class="lab">Thư viện</span><span><span class="bar" style="display:block;width:${tv.votes / lab.votes * 100}%"></span></span><span class="v">${tv.votes}</span></div><div class="minicap">Phiếu bầu điểm đến tiếp theo</div></div></article>`
+})()
+;(function heat() {
+  const cols = [
+    ['Lượt đến', p => p.visits, p => `${p.visits}${p.skips ? ` <span style="color:var(--muted)">(bỏ ${p.skips})</span>` : ''}`, p => p.signals.includes('SKIPPED')],
+    ['Hỏi mỗi lượt', p => p.qpv, p => num(p.qpv), p => p.signals.includes('NO_QUESTIONS')],
+    ['Rời buổi', p => p.left, p => p.left, p => p.signals.includes('MOST_LEFT')],
+    ['Được bầu', p => p.votes, p => p.votes, () => false],
+    ['Dừng thực tế / kế hoạch', p => p.dwell / p.planned, p => `${mmss(p.dwell)} / ${mmss(p.planned)}`, p => p.signals.includes('OVER_DWELL') || p.signals.includes('SHORT_DWELL')],
+  ]
+  const rows = [...D.pois].sort((a, b) => b.qpv - a.qpv)
+  let h = `<thead><tr><th scope="col">POI</th>${cols.map(c => `<th scope="col">${c[0]}</th>`).join('')}</tr></thead><tbody>`
+  for (const p of rows) {
+    h += `<tr><th scope="row">${p.name}</th>`
+    for (const [label, val, fmt, flag] of cols) {
+      const vs = rows.map(val), lo = Math.min(...vs), hi = Math.max(...vs), t = hi > lo ? (val(p) - lo) / (hi - lo) : 0
+      const bg = `rgba(42,120,214,${(0.06 + t * 0.46).toFixed(2)})`
+      const sig = p.signals.filter(s => flag(p) && SIGNAL[s]).map(s => SIGNAL[s].label)
+      h += `<td style="background:${bg}" data-tip="${esc(`<b>${p.name}</b><br>${label}: ${fmt(p)}${flag(p) ? `<br>⚠ ${sig.join(', ')}` : ''}`)}">${fmt(p)}${flag(p) ? '<span class="ic" aria-label="có tín hiệu">⚠</span>' : ''}</td>`
+    }
+    h += '</tr>'
+  }
+  $('heat').innerHTML = h + '</tbody>'
+})()
+;(function cols() {
+  const avg = JOIN / ACC
+  $('cols').innerHTML = D.tours.map(t => { const r = t.joined / t.accepted; return `<i class="${r < 0.72 ? 'low' : ''}" style="height:${r * 100}%" data-tip="<b>${t.date}</b> · ${esc(t.name)}<br>${t.joined}/${t.accepted} dòng mời vào xem (${Math.round(r * 100)}%)"></i>` }).join('')
+  $('colsCap').innerHTML = `${D.tours[0].date} đến ${D.tours.at(-1).date}. Cột cam: dưới 72%, thấp hơn hẳn mức trung bình ${Math.round(avg * 100)}%.`
+  $('colsRead').innerHTML = `<b class="k">Đọc nhanh</b>Hai buổi 03/11 và 28/11 có 70% dòng mời vào xem. Các buổi còn lại ổn định từ 75% đến 89%.`
+})()
+
+/* ── Tooltip chung ────────────────────────────────────────────────────── */
+const tip = $('tip')
+function showTip(html, e) {
+  tip.innerHTML = html; tip.style.opacity = 1
+  const w = tip.offsetWidth, h = tip.offsetHeight
+  let left = e.clientX + 14, top = e.clientY + 14
+  if (left + w > innerWidth - 8) left = e.clientX - w - 14
+  if (top + h > innerHeight - 8) top = e.clientY - h - 14
+  tip.style.left = `${left}px`; tip.style.top = `${top}px`
+}
+function hideTip() { tip.style.opacity = 0 }
+document.addEventListener('mousemove', e => { const t = e.target.closest('[data-tip]'); if (t) showTip(t.dataset.tip, e); else if (e.target.id !== 'lineHit') hideTip() })
+
+function drawSvg() { quad(); line() }
+drawSvg()
+let raf; addEventListener('resize', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(drawSvg) })
+</script>
+</body>
+</html>

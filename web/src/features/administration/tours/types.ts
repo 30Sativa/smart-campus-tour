@@ -1,10 +1,13 @@
 import type { RouteDetails } from '../routes/types'
 import type { VersionedRoute } from '../routes/versioned-api'
+import type { FallbackVideoMark } from './fallback-video-marks'
 
 export type TourState = 'SCHEDULED' | 'READY' | 'RUNNING' | 'COMPLETED' | 'CANCELLED'
 export type TourInput = {
   name: string; description: string | null; routeId: string
   scheduledStartAt: string; fallbackVideoUrl: string | null
+  /** ADR-0075 stage 2: omitted keeps the current video's marks; a list replaces them. */
+  fallbackVideoMarks?: FallbackVideoMark[] | null
 }
 export type CreateTourInput = {
   name: string; description: string | null; routeRevisionId: string; robotCode: string
@@ -12,9 +15,18 @@ export type CreateTourInput = {
   operatorUserId: string; scheduledStartAt: string | null; fallbackVideoUrl: string | null; capacity: number
   /** Set only for a quick Tour, and then required. */
   shortNoticeReason?: string | null
+  fallbackVideoMarks?: FallbackVideoMark[] | null
 }
 export type TourOperator = { userId: string; fullName: string; username: string }
-export type TourRobotOption = { robotCode: string; displayName: string | null; usable: boolean; blockReason: string | null }
+export type TourRobotOption = {
+  robotCode: string; displayName: string | null; usable: boolean; blockReason: string | null
+  /** Waits for an on-site check (ADR-0043 D13): create accepts it, Start refuses it until Technical Staff releases it. */
+  needsInspection?: boolean
+  /** Quick form only: the Tour holding this robot over a quick Tour's hold from now, and when that hold ends. */
+  heldByTourName?: string | null; heldUntil?: string | null
+  /** Quick form only: the duration, published time and robot hold a quick Tour created now would get. A preview. */
+  quick?: { expectedDurationSeconds: number; startBy: string; holdStartsAt: string; holdEndsAt: string; autoCancelAt?: string | null } | null
+}
 export type TourReservation = { robotCode: string; startsAt: string; endsAt: string; measuredDurationSeconds: number; expectedDurationSeconds: number; releasedAt: string | null }
 export type TourSummary = {
   id: string; name: string; description: string | null; routeId: string; routeName: string; activeRouteId: string
@@ -26,6 +38,12 @@ export type TourSummary = {
    * list with READY; there is no 72/48/24-hour schedule (ADR-0050).
    */
   isShortNotice?: boolean
+  /**
+   * Set by the server while the Tour is SCHEDULED or READY, null otherwise; an older server omits them. `latestStartAt`
+   * is the last moment Start is accepted, `autoCancelAt` when the system cancels the Tour and frees the robot if it has
+   * not started. Read them; never recompute them.
+   */
+  latestStartAt?: string | null; autoCancelAt?: string | null
   rowVersion: string; registrationCount: number; invitationCount: number; routeRevisionId: string | null
   /** Seats of the Tour and the rows holding one (BR-26). An older server omits them. */
   capacity?: number; heldSeats?: number
@@ -37,6 +55,8 @@ export type TourSummary = {
   operator?: TourOperator | null
   /** READY blockers of a SCHEDULED row, only when the list was asked with `readyBlockers`; null otherwise. */
   readyBlockers?: TourBlocker[] | null
+  /** Execution timestamps and end reason when the Tour has started, finished or been cancelled. */
+  startedAt?: string | null; endedAt?: string | null; endReason?: string | null
 }
 /**
  * `commandState` is the current leg's GoTo, the command the detail shows.
@@ -52,18 +72,50 @@ export type TourDetails = {
   route: RouteDetails | null; activeRoute: RouteDetails | null
   routeRevision: VersionedRoute | null; operator: TourOperator | null; reservation: TourReservation | null
   fallbackVideoUrl: string | null; startedAt: string | null; endedAt: string | null; endReason: string | null
+  /** ADR-0075 stage 2: where each stop starts in the current fallback video, in recording order. Absent on older servers. */
+  fallbackVideoMarks?: FallbackVideoMark[] | null
   usage: { hasRegistrations: boolean; hasAllowedBranches: boolean; hasOperationalHistory: boolean; hasRobotOwnership: boolean }
   /** `canMarkReady`/`canReopen`/`readyBlockers` come from servers with READY (ADR-0042); an older response omits them. */
   permissions: {
     canEditMetadata: boolean; canChangeScheduleAndRoute: boolean; canCancel: boolean
     canMarkReady?: boolean; canReopen?: boolean; readyBlockers?: TourBlocker[] | null
     canChangeCapacity?: boolean; canChangeOperator?: boolean; maxCapacity?: number
+    /** ADR-0067: before Start a versioned Tour may take the newest approved narration. Absent on older servers. */
+    canRefreshNarration?: boolean
   }
   /** The run state; every field but `state` stays null until Start (ADR-0043). */
   execution?: TourExecution | null
   /** Advisory for the caller; every write rechecks under the server's locks. */
   allowedActions?: TourAllowedActions | null
+  /**
+   * ADR-0065, a route where Viewers choose the next stop: the ballot at the current POI (read with `readBallot`), the
+   * candidate leading now, and where Next goes (`readNextTarget`). An older server, or a route that does not vote, omits them.
+   */
+  ballot?: unknown
+  leadingStopId?: string | null
+  /** While a ballot shows: invited Viewers accepted and in the room now, for the vote turnout (read with `readTurnout`). */
+  viewers?: unknown
+  nextTarget?: unknown
+  /**
+   * Where Resume/Retry goes on a voting route once the current leg has stopped (same shape as `nextTarget`): the POI the
+   * server re-chose after the Operator locked the leg's target, or the end. Null or absent: the leg's own target.
+   */
+  retryTarget?: unknown
+  /** Each route stop's place in a voting Tour, with the lock reason; `order` is the visit order of a passed stop. */
+  stopProgress?: TourStopProgress[] | null
+  /** ADR-0075, a RUNNING Tour only: what the Operator set Viewers to watch, with the newest switch. Absent: live. */
+  video?: TourVideoMode | null
 }
+/**
+ * ADR-0075: LIVE until the Operator switches to the fallback recording; every switch names who and why.
+ * `selectedRevisionStopId` (stage 2) is the POI the Operator chose for the recording since the newest switch; null while it
+ * plays from the beginning. Absent on older servers.
+ */
+export type TourVideoMode = {
+  mode: 'LIVE' | 'FALLBACK'; since: string | null; actorName: string | null; reason: string | null; hasFallbackVideo: boolean
+  selectedRevisionStopId?: string | null
+}
+export type TourStopProgress = { stopId: string; progress: string; order?: number | null; lockReason?: string | null }
 /** One failing READY condition, in the backend's words. */
 export type TourBlocker = { code: string; message: string }
 /** `PAUSED`: the Operator paused a leg and the robot reported it ended; the robot stands still on purpose. */
@@ -111,7 +163,7 @@ export type TourListQuery = {
   search?: string; state?: TourState; phase?: TourPhase; from?: string; to?: string; sort?: string; page: number; size: number
   operator?: 'me'; needsReconcile?: boolean; readyBlockers?: boolean
 }
-export type TourSlotReason = 'LEAD_TIME_TOO_SHORT' | 'RESERVATION_OVERLAP' | 'ROUTE_TOO_LONG_FOR_SHIFT' | 'SHIFT_BLOCKED' | 'ROUTE_TEST_REMEASURE_REQUIRED'
+export type TourSlotReason = 'LEAD_TIME_TOO_SHORT' | 'RESERVATION_OVERLAP' | 'ROUTE_TOO_LONG_FOR_SHIFT' | 'SHIFT_BLOCKED'
 /** One shift of one day (docs/lich-tour-theo-ca.md §3): `time` is the Tour start, the reservation is the whole shift. */
 export type TourSlot = {
   time: string; startsAt: string; available: boolean; reasonCode: TourSlotReason | null; reason: string | null
@@ -125,8 +177,25 @@ export type TourSlots = {
   maxCapacity?: number
 }
 /** A configured shift on one day, for the calendar before a route or robot is chosen. */
-export type TourShift = { code: string; name: string; startsAt: string; endsAt: string; tourStartsAt: string; time: string; maxDurationSeconds: number; block: TourShiftBlock | null }
+/** `tours`: only the Admin schedule receives it, listing the Tours not cancelled that stop the shift or day being closed. */
+export type TourShift = { code: string; name: string; startsAt: string; endsAt: string; tourStartsAt: string; time: string; maxDurationSeconds: number; block: TourShiftBlock | null; tours?: TourShiftTour[] | null }
+export type TourShiftTour = { id: string; name: string; scheduledStartAt: string; state: TourState; isShortNotice: boolean; registrationClosesAt: string }
 /** An Admin closure of this shift; `scope` says whether it covers the whole day (docs/lich-tour-theo-ca.md §5). */
 export type TourShiftBlock = { id: string; scope: 'DAY' | 'SHIFT'; reason: string }
-/** `quickTourWaitMinutes`: how long a quick Tour waits to be started (ADR-0053). */
-export type TourShifts = { days: { date: string; shifts: TourShift[] }[]; recommendedMaxSeconds: number; quickTourWaitMinutes: number }
+/**
+ * `quickTourWaitMinutes`: how long a quick Tour waits to be started (ADR-0053). `estimatedSpeedMetersPerSecond`: the speed the
+ * server estimates a route with (`Tours:EstimatedSpeedMetersPerSecond`), for a draft's estimate in `routes/route-estimate.ts`.
+ */
+export type TourShifts = { days: { date: string; shifts: TourShift[]; tours?: TourShiftTour[] | null }[]; recommendedMaxSeconds: number; quickTourWaitMinutes: number; estimatedSpeedMetersPerSecond?: number }
+
+/** ADR-0067: one stop's narration in the Tour and its POI's newest approved narration. */
+export type TourNarrationStop = {
+  stopId: string; stopOrder: number; name: string
+  currentText: string | null; approvedText: string | null; approvedRevisionNumber: number | null; hasNewer: boolean
+}
+/** ADR-0067: `canRefresh`, or why not (`blockedCode` with a sentence for Staff). */
+export type TourNarrationStatus = {
+  tourId: string; routeRevisionId: string | null; routeRevisionNumber: number | null
+  canRefresh: boolean; blockedCode: string | null; blockedReason: string | null; stops: TourNarrationStop[]
+}
+export type TourNarrationRefreshResult = { id: string; routeRevisionId: string; routeRevisionNumber: number; updatedStops: string[] }

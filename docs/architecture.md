@@ -1,31 +1,35 @@
 # System Architecture
 
-## SRS v0.2 adoption and implementation boundary (2026-10-27)
+## Phiếu v1.12 / Report 3 adoption and implementation boundary (2026-11-28)
 
-The owner adopts Report 3 SRS v0.2 aligned to Phiếu v1.9 through
+Phiếu v1.12 and the revised Report 3 govern business rules through the dated update to
 [ADR-0020](decisions/0020-srs-v02-business-baseline-and-technical-staff.md).
-The current target is in `docs/requirements/campus-tour-scope.md`; source evidence,
-implementation gaps and waves are in `docs/requirements/srs-v02-backend-gap-register.md`.
+The original SRS v0.2 adoption is retained there. Earlier requirement/gap-register statements do not
+override the dated decision updates; main `1b586a70` supplies current implementation evidence.
 TechnicalStaff accounts, the scoped versioned map/POI API, and Wave C's
 per-row registration/email-change slice are implemented.
 Staff owns versioned POI proposals and route revisions, per-row registration
 review, and the existing pre-execution Tour operations. Admin business aliases,
 the legacy POI catalog API, legacy Route authoring writes, aggregate registration
 review, and direct Admin email correction have been removed from HTTP routing.
-Read-only legacy Route projections remain for the Tour slice that cannot yet
-consume RouteRevision. Admin account management remains available.
-F-14, conflicting branch cutoff and project YAML/frame mapping remain pending.
+Read-only legacy Route projections remain for old Tours; new Tours pin an exact tested RouteRevision.
+Admin owns accounts, roles, configuration and audit, with no running-Tour control.
+The former Admin F-14 exception grants no permission; project YAML/frame mapping remains separate. Representative branch requests are replaced by the
+Viewer vote for the next POI ([ADR-0065](decisions/0065-viewer-vote-next-poi.md), §3.2.z); the cutoff question is closed.
 M2 command transport is selected by [ADR-0042](decisions/0042-m2-command-transport-and-start-readiness.md)
-and is implemented from M2.2; dispatch stays off until M2.3 safety evidence.
-Repo ADR-0019 HTTPS Fleet Sync stays telemetry-only; no command endpoint is enabled yet.
+and is implemented through robot-originated HTTPS polling. Movement dispatch requires three independent
+switches: server `FleetCommands:Enabled`, audited per-robot `IsDispatchEnabled`, and on-robot
+`commands_enabled`/motion permit, plus ADR-0066 readiness. Map reassignment turns per-robot dispatch off.
+Repo ADR-0019 HTTPS Fleet Sync stays telemetry-only; there is no `/hubs/fleet` command channel.
+This description does not assert physical safety acceptance.
 
 ## API ownership and retired compatibility routes (2026-10-28)
 
 The accepted cutover is recorded in
 [ADR-0027](decisions/0027-versioned-map-poi-and-route-api-cutover.md). `Staff`
 is the application/JWT role for Tour Staff; `TechnicalStaff` has only the
-map-upload, deployment-evidence and POI-verification policies. Admin keeps
-account management. The old `/api/admin/{pois,routes,tours,registrations}`
+robot setup/credential/map assignment and map/deployment/POI/route verification policies.
+Admin keeps accounts, roles, configuration and audit. The old `/api/admin/{pois,routes,tours,registrations}`
 aliases and direct Admin email correction are not routed. `GET
 /api/staff/manage/routes` and its detail read remain a legacy projection used by
 the existing Tour model; route creation/edit/activation is versioned under
@@ -39,8 +43,8 @@ This is the pre-execution SQL slice in
 `docs/decisions/0018-admin-tour-management.md`; Staff now owns the existing
 pre-execution API. All endpoints require Staff, and CreatedByUserId is attribution
 only. `/api/staff/manage/tours` is canonical; the former `/api/admin/tours`
-compatibility alias was retired under ADR-0027. Route selection is restricted
-to `AuthoringMode=LEGACY`.
+compatibility alias was retired under ADR-0027. New Tour selection uses an exact tested versioned RouteRevision;
+legacy projections remain read-compatible with existing records.
 Tour create stores the exact RouteRevisionId, assigned Operator and robot
 reservation (ADR-0034); legacy Tours store none of them. No immutable READY
 snapshot is stored: the Tour pins its exact revision. READY and Reopen are
@@ -48,36 +52,42 @@ implemented under ADR-0042 (conditions in §3.2) for versioned Tours; a legacy
 Tour is refused READY. Start, Next, End Early, Retry leg and Reconcile are implemented
 at Application and Staff API level (M2.2-b, M2.2-c);
 the robot gets its commands through the Fleet Commands v1 endpoints (§3.6). No Finalize or
-branch-request endpoint is implemented here.
+branch-request endpoint is implemented here (branch requests are replaced by ADR-0065, §3.2.z).
 
 | Method | Path | Behavior |
 |---|---|---|
 | GET | `/api/staff/manage/tours` | Each row carries its active `reservation`, or null, and a read-only `execution` summary (additive; the detail's `tour` carries it too): `operationalStatus`, `assistanceReason`, `currentStep`, `commandState` (the current leg's GoTo state, the command the detail's `execution.command` shows, or null) and `needsReconcile` (true while any GoTo of the Tour is UNKNOWN, also after End Early, until Reconcile or a late result closes it). Read in the same list query; it changes no Tour or command. Paged list: search name/description/Route name; state; `phase` (`UPCOMING` = SCHEDULED/READY with a future start, `RUNNING`, `FINISHED` = COMPLETED/ENDED/CANCELLED); from/to inclusive schedule instants; sort `name`, `-name`, `scheduledStartAt`, `-scheduledStartAt`, `createdAt`, `-createdAt` (default scheduledStartAt); page >= 1, size 1–100. Non-empty expand rejected. Since 2026-11-07 (additive): each row carries `operator` (`userId`, `fullName`, `username` of the assigned Operator, null for a legacy Tour; never CreatedByUserId); `operator=me` keeps the caller's own Tours (any other value is 400); `needsReconcile=true` keeps Tours with an UNKNOWN GoTo in any state; `readyBlockers=true` adds `readyBlockers` (the detail's `permissions.readyBlockers`, same advisory checks without locks) to SCHEDULED rows, other rows null, and is 400 above size 10. |
 | GET | `/api/staff/manage/tours/{id}` | Tour summary plus base/active Route details using the existing Route contract, usage and permissions; no roster/contact/code data. `permissions` adds `canMarkReady`, `canReopen` and `readyBlockers` (`[{code, message}]`, Vietnamese message): the READY conditions evaluated now, without locks. `execution` gives state, operationalStatus, assistanceReason, currentStep, the current leg, the stop ids, dwellDeadlineAt (display only) and the leg's command. `allowedActions` (`start`, `next`, `endEarly`, `retryLeg`, `reconcile`) are `{allowed, reason, blockedBy}` for the caller, advisory until rechecked under locks. |
-| GET | `/api/staff/manage/tours/slots` | `routeRevisionId`, `robotCode`, `from`, `to` (Vietnam dates, at most 31 days). Per day, one entry per configured shift (`Tours:Shifts`, `docs/lich-tour-theo-ca.md`): `shiftCode`, `shiftName`, `maxDurationSeconds`, `time` and `startsAt` (the Tour start), `available`, or `reasonCode` (`LEAD_TIME_TOO_SHORT`, `ROUTE_TEST_REMEASURE_REQUIRED`, `ROUTE_TOO_LONG_FOR_SHIFT`, `SHIFT_BLOCKED`, `RESERVATION_OVERLAP`) with Vietnamese `reason`, plus the reservation window (the whole shift) and registration close. The response adds `recommendedMaxSeconds`. Same calculation as create. |
-| GET | `/api/staff/manage/tours/shifts` | Staff only. `from`, `to` (Vietnam dates, at most 31 days). `{days: [{date, shifts: [{code, name, startsAt, endsAt, tourStartsAt, time, maxDurationSeconds, block}]}], recommendedMaxSeconds}`; `startsAt`/`endsAt` is the robot hold, `block` is null or `{id, scope: DAY or SHIFT, reason}`. Draws the calendar before a route or robot is chosen. |
+| GET | `/api/staff/manage/tours/slots` | `routeRevisionId`, `robotCode`, `from`, `to` (Vietnam dates, at most 31 days). Per day, one entry per configured shift (`Tours:Shifts`, `docs/lich-tour-theo-ca.md`): `shiftCode`, `shiftName`, `maxDurationSeconds`, `time` and `startsAt` (the Tour start), `available`, or `reasonCode` (`LEAD_TIME_TOO_SHORT`, `ROUTE_TOO_LONG_FOR_SHIFT`, `SHIFT_BLOCKED`, `RESERVATION_OVERLAP`) with Vietnamese `reason`, plus the reservation window (the whole shift) and registration close. The response adds `recommendedMaxSeconds` and `expectedDurationSeconds`, the revision's estimated length (`docs/lich-tour-theo-ca.md` §4); `measuredDurationSeconds` carries the same estimate until the column is dropped. Same calculation as create. |
+| GET | `/api/staff/manage/tours/shifts` | Staff only. `from`, `to` (Vietnam dates, at most 31 days). `{days: [{date, shifts: [{code, name, startsAt, endsAt, tourStartsAt, time, maxDurationSeconds, block}]}], recommendedMaxSeconds}`; `startsAt`/`endsAt` is the robot hold, `block` is null or `{id, scope: DAY or SHIFT, reason}`. Draws the calendar before a route or robot is chosen. Adds `estimatedSpeedMetersPerSecond` (`Tours:EstimatedSpeedMetersPerSecond`), so the route form shows an unsaved draft's estimate by the server rule (`web/src/features/administration/routes/route-estimate.ts`, cross-checked with `TourScheduleTests`). |
+| GET | `/api/admin/schedule-blocks` | Admin only. Same `from`, `to` and response as `shifts`, plus `tours` on each shift and each day: the uncancelled Tours that start in that window or still hold a robot in it, i.e. exactly those that would make a block return `SHIFT_HAS_TOURS`. Each is `{id, name, scheduledStartAt, state, isShortNotice, registrationClosesAt}`, oldest start first. The Staff `shifts` endpoint returns `tours: null`. |
+| POST | `/api/admin/schedule-blocks` | Admin only. `{requestId, date, shiftCode, reason}`; null `shiftCode` closes the whole day; returns `{id, scope, reason}`. 400 for a date before today (Vietnam date), a shift that has already ended (a shift still running may be closed), an unknown shift or a blank reason. 409 `SCHEDULE_BLOCK_EXISTS` for a duplicate block, or a whole-day block and a single-shift block on one day; 409 `SHIFT_HAS_TOURS` with `errors.blockers` naming each uncancelled Tour. Takes the same per-date lock as Tour create. Audited as `SCHEDULE_BLOCK_CREATED`. |
+
+| GET | `/api/staff/manage/tours/shifts` | Staff only. `from`, `to` (Vietnam dates, at most 31 days). `{days: [{date, shifts: [{code, name, startsAt, endsAt, tourStartsAt, time, maxDurationSeconds, block}]}], recommendedMaxSeconds}`; `startsAt`/`endsAt` is the robot hold, `block` is null or `{id, scope: DAY or SHIFT, reason}`. Draws the calendar before a route or robot is chosen; the route page and route form read one day of it to warn when a route is longer than the shortest shift (`maxDurationSeconds`). Adds `estimatedSpeedMetersPerSecond` (`Tours:EstimatedSpeedMetersPerSecond`), so the route form shows an unsaved draft's estimate by the server rule (`web/src/features/administration/routes/route-estimate.ts`, cross-checked with `TourScheduleTests`). |
 | GET | `/api/admin/schedule-blocks` | Admin only. Same `from`, `to` and response as `shifts`. |
 | POST | `/api/admin/schedule-blocks` | Admin only. `{requestId, date, shiftCode, reason}`; null `shiftCode` closes the whole day; returns `{id, scope, reason}`. 400 for a date before today (Vietnam date), an unknown shift or a blank reason. 409 `SCHEDULE_BLOCK_EXISTS` for a duplicate block, or a whole-day block and a single-shift block on one day; 409 `SHIFT_HAS_TOURS` with `errors.blockers` naming each uncancelled Tour. Takes the same per-date lock as Tour create. Audited as `SCHEDULE_BLOCK_CREATED`. |
 | POST | `/api/admin/schedule-blocks/{id}/remove` | Admin only. `{requestId}`; allowed for past dates too. 404 when missing, 409 `SCHEDULE_BLOCK_ALREADY_REMOVED`. Audited as `SCHEDULE_BLOCK_REMOVED`. |
-| GET | `/api/admin/system-audit-logs` | Admin only. Paged audit entries, newest first, filtered by `action`, `actor`, `from`, `to`. Safe columns only, never `DataJson`. |
-| GET | `/api/staff/notifications` | Staff only (Admin/TechnicalStaff 403). `size` 1-50 (default 30). The newest audit rows of Technical Staff outcomes Staff acts on, newest first: `POI_TECHNICAL_VERIFIED`, `POI_POSE_CAPTURE_VERIFIED`, `POI_TECHNICAL_REJECTED`, `ROUTE_TEST_PASSED`, `ROUTE_TEST_FAILED`, `MAP_DEPLOYMENT_CHECK_RECORDED` (`resultCode` PASS/FAIL) and `ROBOT_INSPECTION_RELEASED`. Each row is `{id, occurredAt, action, resultCode, targetId, subject, revisionNumber, robotCode, actorName}`; `targetId` is the POI proposal, Route, map version or robot to open, null with `subject` when the target is gone. A read projection of the audit log: no new table, never `DataJson`. Read state is the browser's (per account); there is no push event, the web polls. |
+| GET | `/api/admin/system-audit-logs` | Admin only. Paged audit entries, newest first, filtered by `action`, `actor`, `from`, `to`. Safe columns only, never `DataJson`. A `Route` row adds `routeName`, a `RouteRevision` row (e.g. a test run) `routeName` and `routeRevisionSavedAt` (additive, null otherwise), so it is named by its route rather than the robot. |
+| GET | `/api/staff/notifications` | Staff only (Admin/TechnicalStaff 403). `size` 1-50 (default 30). The newest audit rows of Technical Staff outcomes Staff acts on, newest first: `POI_TECHNICAL_VERIFIED`, `POI_POSE_CAPTURE_VERIFIED`, `POI_TECHNICAL_REJECTED`, `ROUTE_TEST_PASSED`, `ROUTE_TEST_FAILED`, `MAP_DEPLOYMENT_CHECK_RECORDED` (`resultCode` PASS/FAIL) and `ROBOT_INSPECTION_RELEASED`. Each row is `{id, occurredAt, action, resultCode, targetId, subject, revisionNumber, robotCode, actorName}`; `targetId` is the POI proposal, Route, map version or robot to open, null with `subject` when the target is gone. A read projection of the audit log: no new table, never `DataJson`. Read state is the browser's (per account). After a command that may write one of these actions commits, `/hubs/operations` sends `StaffNotificationsUpdated` (no payload, §3.1.2) and the bell re-reads; the web keeps its 20 s poll as the fallback. |
 | GET | `/api/staff/manage/tours/operators` | Active single-role Staff accounts a new Tour can name as Operator (ADR-0034). |
-| POST | `/api/staff/manage/tours` | `{requestId, configuration}` with `routeRevisionId`, `robotCode`, `operatorUserId`, schedule and metadata. The schedule must be exactly the Tour start of a configured shift (409 `TOUR_SLOT_NOT_ALLOWED`), at least 72 hours ahead (409 `TOUR_LEAD_TIME_TOO_SHORT`); a run without a measurement basis returns 409 `ROUTE_TEST_REMEASURE_REQUIRED`. Creates a SCHEDULED Tour on one exact tested revision and holds the robot for the whole shift (`docs/lich-tour-theo-ca.md`); 409 `ROUTE_TOO_LONG_FOR_SHIFT`, `SHIFT_BLOCKED`, `ROUTE_TEST_PASS_REQUIRED`, `ROBOT_RESERVATION_CONFLICT`, `OPERATOR_REQUIRED` or a map-evidence code otherwise (ADR-0034). |
+| POST | `/api/staff/manage/tours` | `{requestId, configuration}` with `routeRevisionId`, `robotCode`, `operatorUserId`, schedule and metadata. The schedule must be exactly the Tour start of a configured shift (409 `TOUR_SLOT_NOT_ALLOWED`), at least 72 hours ahead (409 `TOUR_LEAD_TIME_TOO_SHORT`). The shift must hold the revision's estimated duration (total dwell plus straight-line travel at `Tours:EstimatedSpeedMetersPerSecond`, default 0.25); `ROUTE_TEST_REMEASURE_REQUIRED` is no longer returned. Creates a SCHEDULED Tour on one exact tested revision and holds the robot for the whole shift (`docs/lich-tour-theo-ca.md`); 409 `ROUTE_TOO_LONG_FOR_SHIFT`, `SHIFT_BLOCKED`, `ROUTE_TEST_PASS_REQUIRED`, `ROBOT_RESERVATION_CONFLICT`, `OPERATOR_REQUIRED` or a map-evidence code otherwise (ADR-0034). |
 | PUT | `/api/staff/manage/tours/{id}` | `{requestId, expectedRowVersion, expectedRouteVersion?, configuration}`; metadata-only eligible edits remain available; schedule or route changes return 409 `TOUR_DURATION_UNAVAILABLE`; cancel and recreate instead. Cancelling releases the reservation. |
 | POST | `/api/staff/manage/tours/{id}/cancel` | `{requestId, expectedRowVersion, reason}`; cancel SCHEDULED/READY before Start, revoke invitation access and close sessions atomically. The commit also queues one notice for representatives of SUBMITTED/APPROVED registrations; the email worker sends it after commit and audits `TOUR_CANCEL_NOTICE_SENT`/`TOUR_CANCEL_NOTICE_FAILED`. Email outcome never changes the response, and a replay queues nothing. |
+| POST | `/api/staff/manage/tours/{id}/cover-image-upload` | Staff only. Signs one direct browser upload of the Tour's cover image to Cloudinary: `{uploadUrl, fields, maxBytes}` (JPG/PNG/WebP/AVIF, 10 MB). The public ID is fixed by the Tour (`smartcampus/tours/cover/{id:N}`, public `upload` type, `overwrite` + `invalidate`), so a new upload replaces the image; nothing is stored in the database. The web derives the image URL from the Tour id and its `VITE_CLOUDINARY_CLOUD_NAME` and falls back to a sample picture when the Tour has none. 404 unknown Tour; 503 `TOUR_COVER_IMAGE_UPLOAD_UNAVAILABLE` without `Cloudinary`. |
 | POST | `/api/staff/manage/tours/{id}/ready` | `{requestId, expectedRowVersion}`; any Staff (Admin/TechnicalStaff/Representative 403). SCHEDULED → READY when every READY condition of §3.2 passes under the Tour lock, then the map preparation, robot deployment and robot reservation locks (Tour create order). Otherwise 409 `READY_PRECONDITION_FAILED` with `errors.blockers` listing every failing condition; `STALE_VERSION`, `IDEMPOTENCY_CONFLICT`. Commits a `TOUR_READY` TourEvent and receipt. No robot claim, `CurrentTourId`, Start or command. |
 | POST | `/api/staff/manage/tours/{id}/reopen` | `{requestId, expectedRowVersion, reason}`; any Staff. READY without execution state → SCHEDULED, else 409 `TOUR_STATE_INVALID`; blank reason 400. Commits a `TOUR_REOPENED` TourEvent (actor, reason) and receipt; reservation, registrations and invitations unchanged. READY/Reopen events do not count as operational history. |
 | GET | `/api/staff/manage/tours/{id}/start-checks` | Any Staff. `{checks: [{id, passed, source, detail}], canStart, blockedBy}`: the Start conditions of §3.2 evaluated now without locks (`source` DB, TELEMETRY, CONFIG, CONSOLE), with `callerIsOperator` and without the on-site confirmations. `canStart` = every returned check passed, so it is the caller's own answer (false for any Staff who is not the Operator); `blockedBy` lists root causes only. |
 | POST | `/api/staff/manage/tours/{id}/start` | `{requestId, expectedRowVersion, confirmation: {robotPlaced, areaClear, attendantPresent, previewChecked}}`; only `Tours.OperatorUserId` (other Staff 403). Re-runs every Start check under the READY lock order. Any failing check: 409 `START_PRECONDITION_FAILED` with `errors.checks` and `errors.blockedBy`; all pass but `FleetCommands:Enabled = false`: 409 `COMMAND_TRANSPORT_DISABLED` with the checks and nothing written; `STALE_VERSION`. Enabled and all pass: one transaction claims the robot (409 `ROBOT_CLAIM_FAILED` if it just changed), moves READY to RUNNING, inserts the first GoTo as PENDING, writes `TOUR_STARTED`, `LEG_DISPATCH_REQUESTED` and the receipt. A repeat with the same `requestId` replays; the same id with other content is `IDEMPOTENCY_CONFLICT`. |
 | POST | `/api/staff/manage/tours/{id}/next` | `{requestId, expectedRowVersion}`; only the Operator. RUNNING, NORMAL and OBSERVING, else 409 `TOUR_STATE_INVALID`; an open command is 409 `TOUR_COMMAND_OPEN`; a failed movement check is 409 `MOVE_PRECONDITION_FAILED` with `errors.checks` and `errors.blockedBy`. Closes the visit once, then a new GoTo to the next stop, or to the end pose (`EndMode = POSE`), or COMPLETED and robot release (`EndMode = LAST_POI`, no command, no movement check). `VISIT_CLOSED` event and receipt. |
-| POST | `/api/staff/manage/tours/{id}/end-early` | `{requestId, expectedRowVersion, reason}`; only the Operator, while RUNNING (`TOUR_STATE_INVALID`). CANCELLED with `EndedAt`/`EndReason`, `Robots.NeedsInspection = 1`, `CurrentTourId` kept. A PENDING GoTo becomes EXPIRED (`WITHDRAWN`); a DELIVERED/ACCEPTED one gets a PENDING Cancel; an UNKNOWN one waits for Reconcile. The leg's real result is still recorded (arrival beats cancel). **Nothing in this flow is evidence that the robot stopped.** FR-48 revocation and notices are a follow-up. |
+| POST | `/api/staff/manage/tours/{id}/end-early` | `{requestId, expectedRowVersion, reason}`; RUNNING only (`TOUR_STATE_INVALID` checked before backup presence), assigned Operator or eligible backup Staff under ADR-0073; Admin forbidden. CANCELLED with actor/time/reason; withdraws a PENDING GoTo or queues best-effort Cancel for delivered/accepted/UNKNOWN GoTo, retaining its actual result. An open GoTo keeps the robot for inspection; without one the robot is released. Queues `ENDED_EARLY` group email atomically and closes Viewer media/Q&A entitlement through Tour state. **No state or ACK proves physical stop.** Presence/configuration exceptions are documented in ADR-0073's dated update. |
 | POST | `/api/staff/manage/tours/{id}/retry-leg` | `{requestId, expectedRowVersion}`; only the Operator, while NEEDS_ASSISTANCE with the current GoTo FAILED (`NavigationFailed`) or REJECTED (`CommandRejected`), else 409 `TOUR_RETRY_NOT_ALLOWED`. Movement checks (with `executionIdle`, `mapContextMatches`), then a new GoTo with a new leg to the same target and `NORMAL`. |
 | POST | `/api/staff/manage/tours/{id}/commands/{commandId}/reconcile` | `{requestId, reason}`; only the Operator, for an UNKNOWN GoTo of this Tour (else 409 `COMMAND_STATE_INVALID`). RECONCILED with `Resolved*`, `NeedsInspection = 1`; the Tour stays NEEDS_ASSISTANCE and only End Early remains. Works on an ended Tour too, because its UNKNOWN command blocks release. |
 | POST | `/api/technical/physical-robots/{id}/release-inspection` | `{requestId, expectedRowVersion, reason}`; Technical Staff. The Tour holding the robot has ended (`ROBOT_TOUR_ACTIVE`), no open command (`ROBOT_COMMAND_OPEN`), robot held or needing inspection (`ROBOT_NOT_HELD`). Clears `CurrentTourId` and `NeedsInspection`, audit `ROBOT_INSPECTION_RELEASED`. |
 | POST | `/api/technical/physical-robots/{id}/dispatch` | `{requestId, expectedRowVersion, enabled, reason, evidenceRef}`; Technical Staff (ADR-0049). Turning off always works, even from a stale page. Turning on needs `evidenceRef` (the GATE A record), an active robot (`ROBOT_DEACTIVATED`) with a key (`ROBOT_CREDENTIAL_REQUIRED`), an assigned map (`ROBOT_MAP_REQUIRED`), a passing latest deployment check on that map (`ROBOT_DEPLOYMENT_CHECK_REQUIRED`) and no pending inspection (`ROBOT_NEEDS_INSPECTION`); `STALE_VERSION`. Audit `ROBOT_DISPATCH_CHANGED`; same `requestId` replays, other content is `IDEMPOTENCY_CONFLICT`. Returns `{robotId, isDispatchEnabled}`. It does not stop a robot already moving. The physical-robot list, the Technical dashboard and the robot diagnostics read return `isDispatchEnabled`. |
 | POST | `/api/staff/routes/{id}/deactivate` | Staff only. `{requestId, expectedRowVersion}`; `expectedRowVersion` is the route view's opaque `rowVersion`. Stops new Tours on a VERSIONED route (ADR-0037); returns `{routeId, isActive, scheduledTours}`. 409 `STALE_ROUTE` or `IDEMPOTENCY_CONFLICT`; 404 for a legacy or missing Route. |
 | POST | `/api/staff/routes/{id}/activate` | Same body and result. Only lifts the stop; Tour create still requires an effective PASS. |
-| GET | `/api/staff/routes/{id}/scheduled-tours` | Staff only. SCHEDULED/READY Tours on a VERSIONED route, shown before deactivating. |
+| GET | `/api/staff/routes/{id}/scheduled-tours` | Staff only. SCHEDULED/READY Tours on a VERSIONED route, shown before deactivating. Each row adds `registrationClosesAt` and `isShortNotice` (additive), so a quick Tour is not labelled by the 48-hour shift rule. |
+| GET | `/api/staff/poi-proposals/{id}/scheduled-tours` | Staff only. SCHEDULED/READY Tours whose route revision stops at any revision of the POI, shown before retiring it. Same row shape as the route list. Read-only; missing POI 404. |
 
 `configuration` is `{name, description?, routeId, scheduledStartAt,
 fallbackVideoUrl?}`. Name <=150, description <=1000, fallback URL <=1000 and
@@ -90,7 +100,9 @@ Metadata corrections on an unchanged Route do not reactivate/reconfigure it.
 
 List returns PagedResponse with Tour summaries: id, name, description, routeId,
 routeName, activeRouteId, scheduledStartAt, state, createdByUserId, createdAt,
-updatedAt, base64 SQL rowVersion, registrationCount and invitationCount. Detail
+updatedAt, base64 SQL rowVersion, registrationCount and invitationCount
+(invitations of active roster rows only since 2026-11-17; a row removed by a roster
+replace keeps its revoked invitation for audit but is no longer counted). Detail
 is BaseResponse data `{tour, route, activeRoute, fallbackVideoUrl, startedAt,
 endedAt, endReason, usage, permissions}`. Permission fields are canEditMetadata,
 canChangeScheduleAndRoute, canCancel and canDelete (always false). Responses
@@ -135,7 +147,10 @@ Errors use BaseResponse: 400 validation, 401/403 auth/role, 404 missing Tour/Rou
 409 STALE_VERSION, STALE_ROUTE, IDEMPOTENCY_CONFLICT, TOUR_LOCKED,
 TOUR_CONFIGURATION_LOCKED, ROUTE_VERSION_REQUIRED, ROUTE_UNAVAILABLE or
 TOUR_CONCURRENT_CHANGE. Data-valid/active configuration is not physical
-commissioning or readiness for robot operation.
+commissioning or readiness for robot operation. A 400 from a `ValidationException`
+that names no field (a rule checked in a handler, e.g. POI precision) also carries
+its own message in the additive top-level `detail` (omitted otherwise); `errors`
+stays the per-field map.
 
 ## Versioned Route authoring and legacy Tour read boundary
 
@@ -145,7 +160,10 @@ authoring uses `GET /api/routes`, `POST /api/staff/routes`, revision creation,
 submission and Technical Staff manual test evidence described in
 `backend/docs/route-revisions.md` and ADR-0023. Technical Staff picks the
 participating Staff account from the read-only
-`GET /api/technical/route-verifications/participants`. Route stops carry exact
+`GET /api/technical/route-verifications/participants`. A test run's request no
+longer has `measuredDurationSeconds` (an extra field is ignored) and
+`ROUTE_TEST_DURATION_TOO_SHORT` is retired: the run stores the revision's estimated
+duration, which is also what sizes the Tour's robot hold. Route stops carry exact
 `PoiRevisionId` and the corresponding effective verification evidence; they do
 not pass legacy `PoiId` values. Each stop view (route revision reads and the Tour detail's
 `routeRevision.stops[]`) also returns its own `id`, the `RouteRevisionStops.Id` that Tour
@@ -172,7 +190,7 @@ acceptance rules, follow the status in `docs/requirements/campus-tour-scope.md`;
 the UI flow does not override that scope. Public technical contracts and
 implementation status remain governed here and by the relevant ADR.
 
-The backend persistence baseline has advanced through v1.14; the current snapshot
+The current empty-database persistence snapshot is `backend/database/smart-campus-tour-schema-v1.26.sql`; its lineage
 includes row-registration/email-request schema in
 `backend/database/smart-campus-tour-schema-v1.4.sql` and first accepted robot
 connection context in `backend/database/smart-campus-tour-schema-v1.5.sql`,
@@ -184,7 +202,8 @@ and versioned POI narration content/route-stop snapshots in
 `backend/database/smart-campus-tour-schema-v1.10.sql`, POI pose-capture import in
 `backend/database/smart-campus-tour-schema-v1.11.sql`, and robot area and deactivation columns in
 `backend/database/smart-campus-tour-schema-v1.13.sql`, and robot commands with versioned Tour stops in
-`backend/database/smart-campus-tour-schema-v1.14.sql` (ADR-0042, ADR-0043).
+`backend/database/smart-campus-tour-schema-v1.14.sql` (ADR-0042, ADR-0043),
+followed by additive upgrades through v1.26 Operator presence (ADR-0073).
 See [ADR-0026](decisions/0026-row-level-registration-and-email-change.md),
 [ADR-0029](decisions/0029-robot-connection-confirmation-before-map-pass.md),
 [ADR-0030](decisions/0030-robot-credential-lifecycle.md), and
@@ -219,8 +238,9 @@ registration, invitations and aggregate Tour operational statistics. V1 excludes
 post-Tour admissions contact, CRM and per-person consent workflows. Invitation
 records remain operational data; aggregate counts must not be presented as
 attendance, individual interest or the number of people in a shared viewing room.
-Retention configuration for real deployments remains an operational requirement;
-this decision does not define a new endpoint or schema.
+Retention is implemented by [ADR-0077](decisions/0077-viewer-personal-data-erasure-after-tour.md):
+`PersonalDataRetentionWorker` erases the roster rows' personal fields `Tours:PersonalDataRetentionDays` (30) after the
+Tour ends, keeping ids, states and counts; no new endpoint or schema.
 
 ---
 
@@ -282,15 +302,16 @@ Sensor hierarchy is settled by
 RPLiDAR A3M1        -> /scan                 -> local + global costmap, AMCL, SLAM
 STM32 STEP counts   -> /wheel/odom -\
 BNO085 orientation  -> /imu/data   -> EKF -> /odom + odom -> base_footprint TF
-Astra Pro (depth)   -> /camera/depth/points  -> LOCAL costmap ONLY
-4x SR04T sonar      -> /ultrasonic/sonarN/range -> LOCAL costmap ONLY
+Astra Pro (depth)   -> /camera/depth/points  -> LOCAL costmap; camera mode also global (ADR-0068)
+4x SR04T sonar      -> /ultrasonic/sonarN/range -> no costmap; opt-in speed guard
+                       (Nav2 collision_monitor, ADR-0069)
 Astra Pro (RGB)     -> person detection      -> Nav2 speed limit
                        (`robot_perception`, not the AI tour guide)
 ```
 
 Wheel odometry is derived from the STEP pulses the STM32 generated, not from
-encoder feedback: the HBS57H closes its encoder loop internally and ROS never
-reads encoder position. The EKF fuses `vx`, the nonholonomic `vy = 0`
+encoder feedback: the HBS57H closes its encoder loop internally, and the
+encoder counts the STM32 now also reads (below) are monitored, never fused. The EKF fuses `vx`, the nonholonomic `vy = 0`
 constraint and wheel-derived `vyaw` from `wheel/odom`, plus BNO085 **orientation
 yaw** from `imu/data`. Firmware publishes no raw gyro rate, so nothing in this
 stack fuses gyro yaw-rate.
@@ -301,6 +322,26 @@ the STM32 feedback carries `yaw_valid=0` for longer than `imu_stale_timeout`;
 the EKF then runs on wheel odometry only. The firmware re-requests the BNO085
 report on its own and counts it in feedback fields 17-18
 (`robot/docs/PROTOCOL_FB.md`).
+
+The two HBS57H wheel drivers' ALM outputs (STM32 PC10/PC11) are monitored the
+same way: FB fields 24-27 carry their filtered state and alarm counters, and
+`stm32_bridge` logs changes and publishes status `<node>: motor_alarm`
+(OK/WARN/ERROR) on `/diagnostics`. This is monitoring only: nothing stops the
+wheels, switches the contactor or changes odometry on an alarm, and the
+alarm polarity is not yet verified on hardware
+(`robot/firmware/stm32/motor_controller/docs/ALM_HBS57H.md`).
+
+The STM32 also reads both motor encoders in parallel with the HBS57H (AM26LV32E
+receiver, TIM3/TIM8 quadrature x4). FB fields 28-32 carry the receiver state,
+the raw counts and transition-error counters, read in the same frame as the
+STEP counts. `stm32_bridge` compares the two, then reports status
+`<node>: motor_encoder` on `/diagnostics` (NO_MOTION / WRONG_DIRECTION /
+RATIO_MISMATCH) and publishes the raw values on `wheel/encoder_raw`
+(`std_msgs/Int32MultiArray`, robot-internal debug/bag topic that no other work
+package consumes). This is also monitoring only: wheel odometry above still
+integrates STEP counts, and the encoder counts per STEP and signs are not yet
+calibrated on hardware
+(`robot/firmware/stm32/motor_controller/docs/ENCODER_HBS57H.md`).
 
 ### 2.0 Navigation baseline
 
@@ -323,7 +364,15 @@ not a local trajectory planner and does not search for detours. So: an obstacle
 the LiDAR sees reaches the global costmap and the planner can route around it;
 an obstacle only the depth camera or sonar sees reaches the local costmap only,
 and the baseline requirement is that the robot **detects it and stops safely** -
-an automatic detour is not guaranteed and is not claimed.
+an automatic detour is not guaranteed and is not claimed. Camera mode
+(`robot nav --camera`, ADR-0068, proposed) also copies the depth layer into the
+global costmap, so the planner can route around a low obstacle seen up to 2 m
+ahead, and its recoveries keep a 2.2 m square around the robot and wait instead of
+spinning. Its depth layers mark only what the LiDAR does not explain and clear only
+where the camera returned data: `depth_lidar_filter` publishes
+`camera/depth/points_unexplained`, `camera/depth/points_unexplained_wide` (the planner's
+copy of low things that stay put, 0.20 m wider) and `camera/depth/scan_low` (robot-internal topics,
+read only by those layers; `robot/docs/depth-camera.md` section 6.6).
 
 The four SR04T sonars are mounted diagonally at the chassis corners with poses
 that are schematic rather than measured. They are not 360-degree coverage, they
@@ -563,10 +612,11 @@ Normal API startup requires `Authentication:Jwt:SigningKey` from environment,
 User Secrets, or another external configuration source. It must contain at
 least 32 UTF-8 bytes. The explicit initial-admin seed command exits before
 starting HTTP and does not require the signing key. Isolated development
-SimulationPreview also skips JWT middleware and persistence setup. Repository-
-dependent Application handlers fail service validation before the host starts
-in this mode, so it does not serve Auth or account API controllers; use normal
-API mode for those endpoints. In Development, CORS allows the explicit
+SimulationPreview also skips JWT middleware and persistence setup. It turns off
+build-time service validation so the host still starts; repository-dependent
+Application handlers stay unavailable and fail per request in this mode, so it
+does not serve Auth, account or other database-backed API controllers; use
+normal API mode for those endpoints. Every other mode keeps validation on. In Development, CORS allows the explicit
 `http://localhost:5173` origin with credentials; production origins must be
 configured explicitly, with no wildcard.
 
@@ -673,7 +723,10 @@ consume proposal IDs as legacy POI IDs.
 The additive v1.2 schema and new `/api/technical/map-versions` and
 `/api/staff/poi-proposals` contracts implement map package versioning, manual
 deployment evidence, Staff proposals/revisions/submission, and TechnicalStaff
-per-revision checks. The complete endpoint/request/role/error/audit contract is
+per-revision checks. Since ADR-0079, `POST /api/staff/poi-proposals` takes
+`narration: { narrationText, fallbackVideoUrl? }` beside `draft` and saves the
+POI with narration draft 1 in one transaction; without it the answer is 400
+`POI_NARRATION_REQUIRED`. The complete endpoint/request/role/error/audit contract is
 in [`backend/docs/map-poi-versioning.md`](../backend/docs/map-poi-versioning.md).
 The new endpoints do not grant Admin access. Existing legacy POI rows are not
 migrated or deleted; only their old HTTP catalog interface has been retired.
@@ -716,6 +769,126 @@ Under ADR-0062 (schema v1.23), which amends that rule:
   detail and list, and `routeRevision` in Tour detail) add `retiredPoiNames` at the
   end: the stop names whose POI is retired or discarded now.
 
+Staff after a POI FAIL and the Tour route list (spec 30/11/2026 A1, A2, A4, D1; no
+schema change; the business rules are unchanged: one result per POI revision,
+results follow the navigation fingerprint):
+
+- POI revision views (`revision` in proposal detail/list, the queue and history)
+  add `awaitingResult` (bool) and `previousResult` (`{ recordedAt, reason }` or
+  null) at the end. `awaitingResult` is the verification queue's rule: the current
+  revision is submitted, has no result recorded on itself, and the effective result
+  for its fingerprint is not PASS; older history revisions are always false.
+  `previousResult` is set when the effective result is a FAIL recorded on an older
+  revision. `navigationStatus` is unchanged, so a same-pose resubmission still reads
+  `FAIL` there while `awaitingResult` is true.
+- `PUT /api/staff/poi-proposals/{id}/draft` on such a waiting revision now returns
+  409 with code `POI_AWAITING_RESULT` (was the generic `CONFLICT`); message unchanged.
+- New `POST /api/staff/manage/pois/{id}/resubmit-same-pose` (Staff only), body
+  `{ requestId, expectedRevisionNumber, expectedRowVersion }` like `.../submit`, returns
+  the same proposal view. In one transaction it copies the current revision unchanged
+  (same fingerprint) into a new revision, submits it and audits
+  `POI_PROPOSAL_RESUBMITTED_SAME_POSE`. Accepted only when the current revision is
+  submitted and its own result is FAIL. 409 codes: `POI_ALREADY_PASSED` (effective
+  PASS), `POI_NOT_SUBMITTED` (current revision is a draft: submit it normally),
+  `POI_AWAITING_RESULT` (no result yet), and the existing `POI_PROPOSAL_DISCARDED`,
+  `POI_RETIRED`, `STALE_VERSION`, `MAP_VERSION_RETIRED`. A committed retry with the
+  same `requestId` returns the result and writes nothing; reuse with another
+  proposal or revision is 409 `IDEMPOTENCY_CONFLICT`.
+- `GET /api/technical/dashboard`: routes Staff stopped using (`isActive: false`)
+  are left out of `pendingRouteTestsCount`, `ROUTE_QUEUE` and `MAP_WITHOUT_ROBOT`.
+  `GET /api/technical/route-verifications/queue` still lists them.
+- `GET /api/routes` items (`RouteRevisionView`, used by the Tour create form and the
+  Staff route catalogue) add `hasReadyRobot` (bool): some active robot is ready for
+  the revision on its map by `TourTarget.RobotBlockReason` (ADR-0066), the rule Tour
+  create applies. Other readers of a route revision return `hasReadyRobot: null`.
+
+Under ADR-0066 (no schema change), "robot R is ready on map version M" is one rule:
+R is not deactivated, its connection is confirmed (`FirstAcceptedSyncAt`), it is
+assigned to M, and its newest deployment check on any map passes on M with M's
+package checksum and was recorded at or after `MapAssignedAt` (round 5). POI verification and import, route test runs, Tour create/slots/
+robot list, READY, the Start preflight and enabling dispatch all use it:
+
+- Readiness reason codes, in check order: `ROBOT_DEACTIVATED`,
+  `ROBOT_CONNECTION_UNCONFIRMED`, `ROBOT_MAP_NOT_ASSIGNED`,
+  `ROBOT_DEPLOYMENT_CHECK_REQUIRED`, each with a Vietnamese sentence naming the
+  robot and the map ("{khu vực} · {mã khu vực} · phiên bản {n}"). POI verification
+  keeps 409 `MAP_NOT_DEPLOYED` and Tours keep `ROBOT_NOT_READY_FOR_ROUTE`, now with
+  that sentence as message; a route test run and enabling dispatch return the
+  readiness code itself (`MAP_NOT_CURRENTLY_DEPLOYED` is no longer returned). The
+  Start preflight row `robotMapMatchesRoute` stays.
+- `POST /api/technical/map-versions/{id}/deployment-checks` (PASS or FAIL) for a
+  robot not assigned to that version: 409 `ROBOT_MAP_NOT_ASSIGNED` (the readiness
+  sentence plus "Đổi bản đồ cho robot ở trang Robot trước khi ghi kiểm tra."). A
+  PASS also needs a Fleet Sync report no older than `SyncFreshness`, received after
+  `MapAssignedAt`, with the assigned `mapKey`; otherwise 409 `ROBOT_NOT_REPORTING`
+  ("Robot {code} chưa gửi dữ liệu theo bản đồ {khu vực} · v{n}. Bật fleet_bridge
+  với MapKey {mapKey}, FrameId {frameId} rồi bấm Cập nhật trạng thái."). Replays of
+  a stored request still return it.
+- Changing or clearing a map assignment sets `IsDispatchEnabled = false` in the
+  same transaction and audits `ROBOT_DISPATCH_CHANGED` (`enabled: false`, reason
+  "Tự tắt vì đổi bản đồ", `automatic: true`). Assigning the version already held
+  changes nothing.
+- Creating a map version for a new area whose name (trimmed, any case) is already
+  used: 409 `MAP_AREA_NAME_TAKEN` ("Đã có khu vực tên {tên} ({mã}). Chọn Khu vực đã
+  có hoặc đặt tên khác."). New versions of an existing area are unaffected.
+- `GET /api/technical/physical-robots` items add `readiness`:
+  `{ state, reasonCode, reason, mapVersionId, mapLabel, deploymentCheckedAt,
+  reportingOnAssignedMap }`. `state` is `READY`, `NOT_READY` (deactivated, or
+  assigned and connected but the deployment-check condition fails) or `NOT_SET_UP`
+  (no map or no confirmed connection). `mapVersionId`/`mapLabel` ("{khu vực} ·
+  v{n}") name the assigned version; `deploymentCheckedAt` is the newest check's time
+  when it is on the assigned version; `reportingOnAssignedMap` is the live-data test
+  above, informational only.
+- Round 3 (ADR-0066, 23/11/2026) adds `readiness.nextStep` and `readiness.detail`.
+  `nextStep` is `ASSIGN_MAP` (no map; first even before the connection is
+  confirmed, since Fleet Sync accepts nothing without one), `CONFIRM_CONNECTION`,
+  `CONFIGURE_MINIPC` (assigned, `reportingOnAssignedMap` false), `DEPLOYMENT_CHECK`
+  (reporting on the assigned map, no passing check on it), or null when READY or
+  deactivated; it is display only and never changes `state`. When the robot holds
+  M and its newest check is not a PASS on M (none, another map, failed, other
+  package), `reason` and every writer's 409 message are "Robot {code} chưa kiểm tra
+  triển khai trên {khu vực} · {mã} · phiên bản {n} (gán lúc {dd/MM HH:mm})." (the
+  time in campus time, omitted without `MapAssignedAt`). `detail` keeps the history:
+  "Lần kiểm tra triển khai mới nhất của robot {code} là trên {bản đồ khác}." or
+  "… không đạt ({dd/MM HH:mm})."; otherwise null. Codes are unchanged.
+- Round 5 (ADR-0066, 27/11/2026): a PASS on M recorded before the current
+  `MapAssignedAt` (the robot moved away and back, or to another version and back)
+  no longer counts: `ROBOT_DEPLOYMENT_CHECK_REQUIRED` with the same `reason`, and
+  `detail` "Lần kiểm tra đạt gần nhất trên {M} lúc {dd/MM HH:mm} có trước lần gán
+  lúc {dd/MM HH:mm}, cần kiểm lại."; `deploymentCheckedAt` is null for such a
+  check. A null `MapAssignedAt` keeps the earlier rule.
+- Round 5: while `Robots.CurrentTourId` names a RUNNING Tour, changing or clearing
+  the map assignment (`PUT`/`DELETE .../map-assignment`; the version held is not a
+  change), deactivating the robot and rotating its key from the web (not the CLI
+  provisioner) return 409
+  `ROBOT_IN_RUNNING_TOUR` ("Robot {code} đang chạy Tour {tên}. Kết thúc Tour (hoặc
+  kết thúc sớm) rồi mới {đổi bản đồ / ngừng sử dụng / đổi khóa}.") with `blockers`
+  `[{ code: "TOUR", message: tên }]`. Stopping dispatch, revoking the key,
+  releasing an inspection and deployment checks are never refused; a robot held
+  for inspection after its Tour ended is not running.
+- Robot list items (and the Staff connection list), dashboard `robots[]` and
+  diagnostics: `connectionStatus` adds `WRONG_MAP`, with `lastRejectedReport`
+  `{ mapKey, frameId, at, message }` or null. Fleet Sync keeps, in process memory
+  beside the telemetry store, the newest report it refused with
+  `MAP_CONTEXT_MISMATCH`. It is shown while it is within `SyncFreshness`, arrived at
+  or after `MapAssignedAt`, and is newer than the newest accepted report; `message`
+  is "Robot đang gửi dữ liệu theo {mapKey gửi}, bị từ chối vì đang gán {mapKey
+  được gán}. Đổi MapKey/FrameId trên MiniPC." (a FrameId-only mismatch names the
+  frames). Status order: `UNCONFIRMED` (no confirmed connection; the report may
+  still be shown), `WRONG_MAP`, `CONNECTED` (`FleetSyncFreshness`),
+  `AWAITING_DATA`, `DISCONNECTED`. Dashboard `kpis` add `wrongMapRobots`. The
+  memory clears on restart; the Start preflight is unchanged (its telemetry row
+  already fails without an accepted report).
+- `GET /api/maps/versions` and `GET /api/maps/versions/{id}` items add
+  `runningRobot`: `{ id, robotCode, displayName, readiness }` for the active robot
+  assigned to that version, or null. `currentlyDeployedOn` is kept for
+  compatibility, but the web no longer uses it for the running-robot column.
+- `POST` POI import preview adds `robotReadiness`: `{ ready, code, message }`. When
+  the robot is not ready on the chosen version, files with `verified: true` are
+  imported without a PASS and wait in the verification queue (formerly a
+  `MAP_NOT_DEPLOYED` file error). A preview or result file's `verified` is what is,
+  or will be, recorded.
+
 Under ADR-0041 (schema v1.21), TechnicalStaff retire a map version instead of
 deleting it: `POST /api/technical/map-versions/{id}/retire` with
 `{ reason, expectedRowVersion }` and `POST /api/technical/map-versions/{id}/reopen`
@@ -747,14 +920,20 @@ not discarded:
   `{ requestId, expectedRowVersion?, narrationText, fallbackVideoUrl? }` creates
   the draft when there is none (`expectedRowVersion` absent) or edits the current
   draft in place (`expectedRowVersion` required); a mismatch either way is 409
-  `STALE_VERSION`. Text is trimmed, 1–4000 characters; the video is an optional
-  HTTPS URL up to 2048 characters (400 otherwise).
+  `STALE_VERSION`. Text is trimmed, 1–4000 characters. `fallbackVideoUrl` is
+  still accepted but ignored (stored NULL); a route revision copies no video to
+  its stops either. The columns `PoiNarrationRevisions.FallbackVideoUrl` and
+  `RouteRevisionStops.FallbackVideoUrl` remain until a later schema drops them.
+  The only fallback video students see is the Tour's own `fallbackVideoUrl`.
 - `POST /api/staff/poi-proposals/{id}/narrations/{revisionNumber}/approve` and
   `/discard` (Staff) with `{ requestId, expectedRowVersion }`. Approving needs an
   approver other than the draft's last editor (409
   `NARRATION_SELF_APPROVAL_FORBIDDEN`) and moves the previously approved version
   to `SUPERSEDED` in the same transaction. A version that is not `DRAFT` is 409
   `NARRATION_NOT_DRAFT`; a discarded POI is 409 `POI_PROPOSAL_DISCARDED`.
+  ADR-0079: discarding the draft of a POI that has no `APPROVED` version is 409
+  `NARRATION_LAST_VERSION` ("POI cần có thuyết minh. Sửa bản nháp này thay vì
+  bỏ."); the draft is edited instead.
 - All three writes return the affected version, take the POI proposal row lock
   and do not change the proposal's `rowVersion`. A repeated `requestId` with the
   same content returns that version's current view; other content is 409
@@ -771,6 +950,10 @@ not discarded:
   duyệt."). The stop snapshots that text and video and records
   `RouteRevisionStops.NarrationRevisionId`; the route fingerprint and test-run
   inheritance are unchanged. Existing route revisions and Tours keep their snapshot.
+  Route revision reads add `newerNarrationRevisionNumber` to each stop: the
+  POI's currently approved narration version when it is not the one the stop
+  saved (including stops saved before narration approval existed), else null.
+  It is a hint for Staff to save the route again; nothing changes by itself.
 
 Under ADR-0061, a POI proposal appears at most once in a route revision: route
 revision save returns 409 `ROUTE_DUPLICATE_POI` ("POI {tên} đã có trong tuyến.
@@ -868,13 +1051,17 @@ effective `verificationMethod`, and proposals add `sourcePoiId`. Route save retu
 `POI_NARRATION_NOT_APPROVED` for a stop without approved narration (ADR-0060). See ADR-0038.
 
 Map and pose input limits (ADR-0040): `POST /api/technical/map-versions` returns 409
-`MAP_PACKAGE_DUPLICATE` for a package already in that area. POI create and draft return 422
+`MAP_PACKAGE_DUPLICATE` for a package already in that area or currently active (`RetiredAt == null`)
+in another area, and `POST /api/technical/map-versions/{id}/reopen` returns 409
+`MAP_PACKAGE_DUPLICATE` if another active version currently holds that package SHA-256. POI create and draft return 422
 `POI_CAMERA_PRESET_INVALID` unless the preset is `FRONT`, `LEFT`, `RIGHT`, `NONE`, `SWEEP`, `SWEEP:<10..170>` or `ANGLE:<pan>,<tilt>` (pan −170..170, positive left; tilt −18..18, positive up; at most one decimal), any case, stored canonical
 (ADR-0045 addendum 10/11/2026: the preset is what the VR camera head does at the POI). A newly
 written POI or route pose returns 422 `POSE_CLEARANCE_INSUFFICIENT` unless every cell within
 `Maps:PoiClearanceMeters` (default 0.30) is inside the map and free, and import preview reports it
 per file. Both 422s carry the Vietnamese message in `message` and the code in `errors.code`.
-`GET /api/maps/versions` and `/{id}` add `poiClearanceMeters`, `routeMinStops` and `routeMinStopSeparationMeters` (`docs/lich-tour-theo-ca.md`).
+`GET /api/maps/versions` and `/{id}` add `poiClearanceMeters`, `routeMinStops` and `routeMinStopSeparationMeters` (`docs/lich-tour-theo-ca.md`),
+and `routeNarrationCharsPerSecond` (ADR-0076); POI proposal reads add `narration.approved.narrationCharacters` and
+`narration.draft.narrationCharacters`, so the editors show the narration estimate READY uses.
 
 Robot integrity (ADR-0039): map assignment returns `affectedTours` and 409
 `MAP_AREA_ALREADY_ASSIGNED`; TechnicalStaff `POST /api/technical/physical-robots/{id}/deactivate`
@@ -883,19 +1070,21 @@ Robot integrity (ADR-0039): map assignment returns `affectedTours` and 409
 `deactivatedAt`, `deactivationReason`; it also returns `needsInspection`, `currentTourId`, `currentTourName` and
 `currentTourState` (ADR-0043 D13) so the Technical robots page can offer release-inspection only for a
 held robot. Staff `GET /api/staff/manage/tours/robots?routeRevisionId=` lists
-robots with `usable` and `blockReason`; create and slots return 409 `ROBOT_NOT_READY_FOR_ROUTE`. Writers
+robots with `usable` and `blockReason`, plus read-only `needsInspection` (create still accepts such a robot;
+only the Start preflight refuses it). With `quick=true` each row also names `heldByTourName`/`heldUntil` when another
+Tour holds the robot over the hold a quick Tour created now would take (display only; create re-checks); create and slots return 409 `ROBOT_NOT_READY_FOR_ROUTE`. Writers
 refuse a deactivated robot with 409 `ROBOT_DEACTIVATED`.
 
-Project POI YAML templates/frame mapping, route revision/test tuple, scheduling/READY,
-robot deployment control, frontend workspaces and physical acceptance remain
-pending/not implemented. v1.1 remains immutable; v1.2 has an additive upgrade
+Project POI YAML templates/frame mapping and physical acceptance remain separate; robot map deployment is manual.
+Versioned route tests, scheduling/READY and Staff/Technical workspaces are implemented.
+v1.1 remains immutable; v1.2 has an additive upgrade
 patch and empty-database snapshot. The runtime grants for these tables are
 separate and least privilege in `backend/database/smart-campus-tour-map-poi-permissions.sql`.
 Do not run the patch on a shared or production database as part of this feature.
 
 ### 3.1 Fleet contract
 
-**M0/B1 telemetry implementation; command/runtime work remains pending:** the
+**Telemetry plus implemented Fleet Commands v1:** the
 backend does not speak ROS. [ADR-0005](decisions/0005-backend-authoritative-poi-per-leg-orchestration.md)
 defines ownership; [ADR-0019](decisions/0019-https-fleet-sync.md) selects
 **HTTPS report-and-reconcile** for robot telemetry. The S2/S2B SignalR harness
@@ -917,7 +1106,7 @@ Gazebo -> gazebo_preview_bridge -> /api/simulation/pose
 
 | Boundary | Clients and purpose |
 |---|---|
-| `/api/fleet/v1/sync` | HTTPS robot-to-backend telemetry report and empty-command reconciliation response. |
+| `/api/fleet/v1/sync` | Robot-originated HTTPS telemetry report; `commands: []` is deliberately telemetry-only, while movement uses Fleet Commands v1. |
 | `/api/fleet/v1/diagnostics` | Authenticated robot hardware/ROS diagnostics report; separate from sync and does not carry commands. |
 | `/api/admin/infrastructure/health` | Admin-only read of backend-host/runtime, database connectivity, Docker and backup-marker status. |
 | `/api/technical/dashboard`, `/api/technical/robots/{robotCode}/diagnostics` | TechnicalStaff-only fleet overview and per-robot diagnostic view. |
@@ -935,7 +1124,7 @@ process memory and does not add a persistent pose table.
 Application owns sync validation and the transient state-store boundary. The
 Operations Hub and thin SignalR projection adapter belong in Api, without an
 Infrastructure-to-Api reference. Application stays independent of SignalR and
-ROS types. A future bridge translates telemetry and later commands; it owns no
+ROS types. The implemented bridge posts telemetry, polls Fleet Commands v1 and translates commands to ROS; it owns no
 booking, scheduling, assignment, or tour state machine.
 
 The following GoTo/Cancel and result shapes are reserved for M2. They are not
@@ -992,7 +1181,9 @@ Request fields, response/error examples and shared fixtures are in
 `streamId`, browser-safe increasing `seq`, UTC `reportedAt`, configured
 `mapKey`/`frameId`, nullable pose and its distinct `capturedAt`, execution
 status, nullable localization, nullable motion readiness, and observed fault
-or battery data. Payloads are validated against the configured robot context.
+or battery data, and optionally the Nav2 planned path of the current goal
+(`plannedPath`, ADR-0082; an omitted path keeps the last one while the stream stays
+NAVIGATING on the same leg). Payloads are validated against the configured robot context.
 Exact duplicate reports are ACKed without refreshing liveness; sequence reuse
 with different content, out-of-order reports, and retired streams are rejected.
 A new bridge stream must begin at sequence 1 while another stream is current; a
@@ -1028,11 +1219,27 @@ failed/time-limited sends are retried.
 Staff-only `/hubs/operations` emits `FleetUpdated` with a current snapshot on
 connect, after accepted reports, and when sync/pose freshness crosses a
 threshold. It refreshes age values at the configured interval; freshness flags
-can lag by one interval. Hub connections close when the Staff-role JWT expires.
+can lag by one interval. Each robot also carries `plannedPath` (`{capturedAt, points[{x,y}]}` or
+null), `plannedPathAgeSeconds` and `plannedPathFresh` (age within `PoseFreshness`, ADR-0082), including a path carried over
+from an earlier report of the same leg; the path is telemetry for display only. Hub connections close when the Staff-role JWT expires.
 Account deactivation does not immediately revoke an already-issued JWT; it
 remains valid until expiry under current API authentication. Its legacy
 `connectionState: Live|Stale` describes recent HTTPS sync, not an open socket.
 `TourUpdated` (no payload, since 2026-11-07) follows any committed command of the Tours feature, robot command reports included. It is a hint to re-read Tours, coalesced to at most one send per second and possibly lost; clients keep polling as the fallback and re-read after reconnecting. A `tourId`/revision payload remains planned.
+
+Since 02/12/2026 the same payload-free hint is also sent on
+`/hubs/representative-tours`, a separate Representative-role JWT hub. It exposes
+no fleet telemetry, roster, Tour identifier or command methods. The Representative
+shell re-reads its owner-scoped Tour list/detail queries on each hint and after
+connecting/reconnecting; both queries poll every 15 seconds as a fallback.
+Registration drafts use the latest capacity/remaining seats for display and
+capacity feedback while retaining their original mutation versions and typed
+contact/roster data. The HTTP API remains authoritative and checks versions and
+seats when saving. The Staff-only authorization of `/hubs/operations` is unchanged.
+
+`BallotUpdated` (since 2026-11-25, ADR-0065 addendum) follows each committed Viewer vote with a payload `{ tourId, ballot, leadingStopId, votesCast, viewers { accepted, joined }, at }`: the ballot as Staff see it (`myVote` always null), the leader by rule 6 and the turnout. It is sent at once, never delayed; votes that arrive while a send is in flight are folded into one send of that Tour's newest ballot. The Staff console patches the cached Tour detail with it (a push for another stop visit makes it re-read the Tour; an older `at` is ignored) and keeps the 3 s poll as the fallback.
+
+`StaffNotificationsUpdated` (no payload, since 2026-11-25) follows any committed command that may append a Staff notification action (`GET /api/staff/notifications`): a POI verification or rejection, an imported pose capture, a Route test run, a map deployment check and a robot inspection release. It is a hint to re-read the Staff bell, coalesced to at most one send per second and possibly lost; the web keeps its 20 s poll and re-reads after reconnecting.
 `syncFresh`, `poseFresh`, execution status, `localized`, and `motionReady`
 remain separate. Neither a new sync nor a pose sample implies localization or
 motion readiness. No command is emitted by v1.
@@ -1059,7 +1266,38 @@ node list or Nav2 state (see `robot/ros2_ws/src/fleet_bridge/README.md`).
 records with the latest in-memory Fleet Sync and diagnostics snapshots. Missing
 or stale telemetry and diagnostics remain independently visible. The dashboard
 includes action items and counts for robot connection state, inspection holds,
-POI verification and route-test queues.
+POI verification and route-test queues. Each action item is
+`{type, severity, title, description, targetId, linkUrl}`; `type` is
+`HELD_ROBOT`, `MAP_MISMATCH`, `TOUR_ROBOT_NOT_READY`, `ROBOT_NOT_READY`,
+`MAP_WITHOUT_ROBOT`, `POI_QUEUE`, `ROUTE_QUEUE` or `ROUTE_RERUN`. `MAP_MISMATCH` describes the robot with its
+`readiness.reason` sentence. `TOUR_ROBOT_NOT_READY` (WARNING, ADR-0066) is one
+item per robot whose SCHEDULED or READY Tours, not yet running and starting
+within seven days, its reserved robot cannot run by `TourTarget.RobotBlockReason`.
+It is titled `Tour {name} {dd/MM HH:mm} chưa chạy được`, or
+`{n} Tour sắp tới của robot {code} chưa chạy được` when there are several, with
+the readiness sentence as description, `targetId` = robot id and `linkUrl`
+`/technical/robots?robot={robotId}`. `ROBOT_NOT_READY` (WARNING) is one item
+per active robot that holds a map but is not READY on it by
+`RobotMapReadiness.EvaluateOnAssignedMap`: title
+`Robot {code} chưa sẵn sàng trên bản đồ được gán`, description the
+`readiness.reason` sentence, `targetId` = robot id, `linkUrl`
+`/technical/robots?robot={robotId}` (its setup dialog). It is left out for a
+robot that already has a `TOUR_ROBOT_NOT_READY` or `MAP_MISMATCH` item, which say
+the same thing. `MAP_WITHOUT_ROBOT` (INFO) is one item per active (not retired)
+map version with POIs in the verification queue or routes in the route-test
+queue that no active robot holds: title `Bản đồ {label} chưa có robot`,
+description `{label}: {n} POI/tuyến đang chờ nhưng chưa robot nào gán bản đồ này.`
+(`{label}` = `{area} · {area key} · phiên bản {n}`), `targetId` = map version id,
+`linkUrl` `/technical/maps?map={mapVersionId}`. `POI_QUEUE` and `ROUTE_QUEUE` (INFO)
+count only the queued items on maps that do not have a `MAP_WITHOUT_ROBOT` item, so
+one POI or route never reads as two jobs; with a count of 0 the item is left out.
+When some items wait for a robot, the description says so:
+`{n} POI có thể kiểm ngay; {k} POI khác đang chờ robot (xem mục bản đồ chưa có robot).`
+(and `{n} tuyến có thể chạy thử ngay; {k} tuyến khác đang chờ robot (…).` for routes).
+The KPI counts `pendingPoiVerificationsCount` and `pendingRouteTestsCount` keep
+the whole queues, except that routes Staff stopped using are not counted or
+reported at all (spec 30/11/2026 A4). Both are reads; nothing is
+changed. Queue links are `/technical/pois` and `/technical/route-tests`.
 
 `GET /api/admin/infrastructure/health` requires the `Admin` role and reports
 the API process host/runtime, a bounded database connectivity check, Docker
@@ -1088,7 +1326,7 @@ for history. This invariant does not introduce a MapVersion subsystem.
 
 ### 3.2 Current persistence model and planned tour flow
 
-The current v1.1 SQL relationships include:
+The retained v1.1 relationships below are included in current schema v1.26; branch tables have no V1 runtime:
 
 ```text
 Route --< RouteStop >-- Poi          Tour --> Route
@@ -1107,7 +1345,9 @@ represent invited students without individual user accounts. An invitation
 references one roster row; browser sessions reference invitations. A
 registration also references a representative `User` and optionally a reviewing
 `User`. A branch request references a Tour, its selected TourAllowedBranch, its
-branch-point RouteStop and optionally a registration.
+branch-point RouteStop and optionally a registration. Since ADR-0065 `BranchRequests`
+and `TourAllowedBranches` are legacy tables with no branch-request runtime. Existing repository usage checks
+still read them to protect retained data; Viewer voting uses the ADR-0065 visit/vote/lock tables.
 `Tour.CreatedByUserId`, `TourEvent.ActorUserId`, and `AuditLog.ActorUserId`
 link their records to users. The diagram omits other optional event links to
 `Robot` and `Poi` for readability.
@@ -1131,7 +1371,7 @@ hold at most one Tour. The database does not enforce agreement between these
 two assignment fields, readiness, or safe release.
 `Robot.NeedsInspection` and `IsDispatchEnabled` are persisted dispatch inputs.
 Filtered unique indexes limit each Tour to one current robot holder, one
-accepted branch request, and each invitation to one open browser session while
+accepted (legacy, ADR-0065) branch request, and each invitation to one open browser session while
 allowing multiple other request/session records. EF initially inferred
 singular Tour-to-BranchRequest and Invitation-to-BrowserSession navigations
 from the filtered indexes; both mappings are corrected to one-to-many.
@@ -1160,7 +1400,7 @@ release. `Tours.CurrentRevisionStopId`/`LastArrivedRevisionStopId` reference
 `RouteRevisionStops` for versioned Tours, and a CHECK keeps legacy Tours on the
 `RouteStop` columns and versioned Tours off them (ADR-0043 D9). Start and Next
 write these rows (M2.2-b); the robot reads them through Fleet Commands v1 (M2.2-d), and
-Fleet Sync v1 still returns `commands: []`.
+Fleet Sync v1 still returns `commands: []` by design; this is not the final command path, which is robot-polled Fleet Commands v1.
 
 **Planned, not implemented:** an Application dispatch use case selects an
 eligible robot for a ready `Tour`, sends one conceptual navigation leg through
@@ -1193,10 +1433,10 @@ shared transport does not erase source or validation boundaries.
 
 #### Remote Tour operational rules (planned Application behavior)
 
-SRS v0.2/ADR-0020 governs target authorization, incidents and End Early. Only the
-assigned Operator may operate. Movement requires telemetry age <=2s, no incident,
+Phiếu v1.12 / Report 3 governs authorization, incidents and End Early. The assigned Operator operates;
+only End Early has the timed backup Staff exception (ADR-0073). Admin has no running-Tour control. Movement requires telemetry age <=2s, no incident,
 no unresolved command, console connection and an attendant. End Early revokes
-live/fallback/Q&A including copied URLs, preserves Result, expires branch requests,
+live/fallback/Q&A including copied URLs, preserves Result, closes an open next-POI ballot (ADR-0065),
 requests active mission cancellation, prevents later Tour motion, and notifies
 accepted groups with audit (FR-48/BR-21/AC-11). No state or ACK proves physical stop.
 Historical FRONT/head sequencing below is supporting M2 design, not selected
@@ -1254,6 +1494,7 @@ decision, not an SRS requirement. Data source: `DB`, `TELEMETRY` (in-memory Flee
 | Revision still schedulable: effective PASS run, POI evidence, map gate | ADR-0034 ("READY must recheck") | DB | fail | existing codes, e.g. `ROUTE_TEST_PASS_REQUIRED`, `POI_VERIFICATION_STALE` |
 | Active reservation (`ReleasedAt IS NULL`) for this Tour on its robot | SRS §4, ADR-0034 | DB | fail | `RESERVATION_MISSING` |
 | Robot passes the ADR-0039 usable-robot rule for the revision's map version/SHA | ADR-0039 | DB | fail | `ROBOT_NOT_READY_FOR_ROUTE` |
+| Every stop's `DwellSeconds` ≥ its saved narration's estimated length, `ceil(characters / Routes:NarrationCharsPerSecond)` (default 10; NFC text without surrounding space); one blocker per short stop, naming it and both numbers | ADR-0076 (FR-29) | DB + config | a stop with no narration text has no estimate and passes | `DWELL_SHORTER_THAN_NARRATION` |
 | No pending row or email-change decision | SRS §4 (FR-16) | DB | fail | `PENDING_DECISIONS` |
 | At least one active ACCEPTED roster row; reported only when no decision is pending | ADR-0054 | DB | fail | `NO_ACCEPTED_ROWS` |
 | `ScheduledStartAt > now` | Design | DB + clock | fail | `START_TIME_PASSED` |
@@ -1346,6 +1587,32 @@ make one attempt per visit to leave a POI whose dwell ended, with every movement
 the robot. A quick Tour needs no accepted row for READY or Start. GET Tour adds `allowedActions.open/pause/skip`,
 `execution.command.cancelRequested` and `execution.autoAdvance {enabled, blockedReason}`.
 
+**Staff-switched fallback video (ADR-0075, since 28/11/2026).** `PUT /api/staff/manage/tours/{id}/video-mode {mode, reason}`
+(`mode` `LIVE`|`FALLBACK`, reason 1-500 characters, required) lets the Tour's Operator only (403 otherwise) switch a RUNNING Tour's
+Viewers to the fallback recording or back to live; `FALLBACK` needs a fallback video. Each switch is a `VIDEO_FALLBACK_STARTED` or
+`VIDEO_LIVE_RESTORED` TourEvent with actor and reason; asking for the current mode is 409 `VIDEO_MODE_INVALID`. The newest of
+those events is the mode; a Tour with neither is `LIVE`. Nothing switches by itself. GET Tour adds
+`video {mode, since, actorName, reason, hasFallbackVideo, selectedRevisionStopId}` for a RUNNING Tour (null otherwise); the Student view adds
+`progress.videoMode`/`progress.videoModeSince`. `GET /api/student/tours/{id}/fallback-access` (and the relay's recheck) now also
+requires mode `FALLBACK`, so switching back cuts the recording within the reaper's ~5 s. Viewers see a notice, then the muted
+recording labelled "Bản ghi hành trình – không phải trực tiếp"; the approved narration keeps playing. Since 2026-12-04 the
+recording plays from the beginning until the Operator picks a POI: `PUT /api/staff/manage/tours/{id}/fallback-video/poi
+{revisionStopId}` (Operator only, 403 otherwise; RUNNING, mode `FALLBACK` and a stop with a mark in the current video, else 409
+`VIDEO_MODE_INVALID`) writes a `FALLBACK_VIDEO_POI_SELECTED` TourEvent (actor, DataJson `{revisionStopId}`) and the relay jumps to
+that mark; a later switch cancels the choice and `video.selectedRevisionStopId` names the current one. "Stay on the recording to
+the end" is not implemented. Since 2026-12-02 an open next-POI ballot (ADR-0065) takes no vote while the
+mode is `FALLBACK`: the vote endpoint answers 409 `VOTE_PAUSED` and the Student view's ballot carries `paused: true`; votes cast
+before the switch still count, and the ballot still closes at the dwell deadline or at Next.
+Stage 2 marks (since 28/11/2026): the create and update `configuration` take optional `fallbackVideoMarks
+[{revisionStopId, startSeconds}]` (needs `fallbackVideoUrl`; one per stop of the Tour's route revision, else 400; 0-86400 s; at most
+100; omitted on update keeps the current marks, a list replaces them) and GET Tour adds `fallbackVideoMarks` in recording order,
+empty when none. They are a `FALLBACK_VIDEO_MARKS_SET` TourEvent naming the video, so a new video starts without marks. The relay
+seeks to the mark of the POI the Operator picks (above).
+Recorded on Live Operations (ADR-0080, proposed, web only, since 02/12/2026): the Tour's Operator can record the live camera
+picture in the browser (canvas + `MediaRecorder`, no sound, paused without picture, stopped near 95 MB), review it, then save it
+as the fallback video of another editable SCHEDULED Tour on the same route through the same signed upload and Tour update, or
+download it as a file to that computer. No endpoint or field changes.
+
 **Tour runtime (M2.2-b, ADR-0043).** `ReportCommandResultCommand` is the Application
 use case the robot results endpoint will call; it locks the Tour, then the command.
 A result is valid only from `DeliveredStreamId` with the command's `legId` and an
@@ -1406,7 +1673,7 @@ buttons on the Operator console:
 
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/api/staff/manage/tours/{id}/head-commands` | `{kind: STEP\|JOG\|STOP\|ANGLE\|SWEEP\|HOME, panSteps?, tiltSteps?, panDir?, tiltDir?, panDeg?, tiltDeg?, sweepDeg?}` (ANGLE within pan ±170, tilt ±18; `sweepDeg` 10..170, SWEEP only); `HOME` (re-align against the stops) is also accepted while READY, for the held robot; 200 `{seq, robotCode, issuedAt}` (queued, not executed). 403 not the Operator; 409 `HEAD_CONTROL_DISABLED`, `TOUR_STATE_INVALID`, `HEAD_ROBOT_NOT_CONNECTED`; 429 `FleetHead` policy. |
+| POST | `/api/staff/manage/tours/{id}/head-commands` | `{kind: STEP\|JOG\|STOP\|ANGLE\|SWEEP\|HOME, panSteps?, tiltSteps?, panDir?, tiltDir?, panDeg?, tiltDeg?, sweepDeg?}` (ANGLE within pan ±170, tilt ±18; `sweepDeg` 10..170, SWEEP only; the robot holds PAN at its ±160° limit since 03/12/2026); `HOME` (re-align against the stops) is also accepted while READY, for the held robot; 200 `{seq, robotCode, issuedAt}` (queued, not executed). 403 not the Operator; 409 `HEAD_CONTROL_DISABLED`, `TOUR_STATE_INVALID`, `HEAD_ROBOT_MOVING` (RUNNING but the step is not `OBSERVING`: only `STOP`, a `JOG` release and, at `INITIALIZING`, `HOME` pass; ADR-0045 addendum 5), `HEAD_ROBOT_NOT_CONNECTED`; 429 `FleetHead` policy. |
 | PUT | `/api/staff/manage/tours/{id}/head-mode` | `{mode: AUTO\|MANUAL}`, Operator only, until the Tour ends. AUTO (default) lets the robot turn the head to each POI's camera preset itself; MANUAL sets `autoMotion: false` on `GET pois`. In memory. |
 | GET | `/api/staff/manage/tours/{id}/head` | Any Staff: `{enabled, mode, robotCode, connected, lastPollAt, head}` from the robot's last poll. |
 | POST | `/api/fleet/head/v1/poll` | Robot scheme. Long poll `{epoch, afterSeq, waitMs, head}` → `{epoch, commands[]}`. |
@@ -1427,7 +1694,8 @@ POI head motion is robot-side (ADR-0045 addendum 14/11/2026): `fleet_bridge` (`h
 every 5 s and watches `navigate_to_pose/_action/status`; a goal that starts executing turns the head to `ANGLE 0/0`,
 a goal that succeeds within 0.6 m of a POI runs that POI's preset (`ANGLE` or `SWEEP`), only while `autoMotion`. The
 backend no longer queues head commands on `ARRIVED` or Next. Head hardware since 14/11/2026: DRV8825 1/4 microstep on
-both axes, PAN 3:1 and TILT 5:1 planetary gearboxes; soft limits unchanged (PAN ±170°, TILT ±18°).
+both axes, PAN 3:1 and TILT 5:1 planetary gearboxes; soft limits unchanged (PAN ±170°, TILT ±18°). From 24/11/2026 the gearboxes are PAN 4:1 and TILT 16:1 (firmware `HEAD_*_GEAR_RATIO`); one
+`HeadStep` full step is then PAN 0.45° and TILT 0.1125°. Wire formats are unchanged.
 
 **Quest camera on demand (ADR-0052, proposed 09/11/2026; robot side opt-in).**
 The robot's Quest stream runs only while a Tour assigned to it is `RUNNING` or a Staff
@@ -1436,7 +1704,7 @@ lease has not expired:
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/api/staff/manage/robots/{robotCode}/camera-lease` | Staff role, no body. Extends the lease to now + `FleetCamera:LeaseSeconds` (120); 200 `{robotCode, wanted, reason, robotListening, lastPollAt, leaseUntil, stream}`; `stream` (ADR-0055) is `{whepUrl, token, expiresAt}` for this Staff user when the public relay carries this robot, else null; 404 unknown or deactivated robot; 400 invalid code. The pre-start check page renews it every 30 s while visible, which also renews the token. |
-| POST | `/api/fleet/camera/v1/poll` | Robot scheme, optional `{headset}` body (ADR-0056), `FleetSync` rate-limit policy. 200 `{wanted, reason: TOUR_RUNNING\|STAFF_WATCHING\|IDLE, pollSeconds, headsetCommand}`. |
+| POST | `/api/fleet/camera/v1/poll` | Robot scheme, optional `{headset}` body (ADR-0056), `FleetSync` rate-limit policy. 200 `{wanted, reason: TOUR_RUNNING\|STAFF_WATCHING\|IDLE, pollSeconds, headsetCommand, tour, serverTime}`. `tour` (headset MC) is the running Tour's stop and narration, or null; since 2026-12-03 (additive) it carries `narrationStartsAt` and `narrationAudioUrl`, `serverTime` is the server clock, and `pollSeconds` is at most 2 while a Tour runs (narration clock below). |
 
 **Quest headset status (ADR-0056).** The camera poll may carry `{headset: {connection, batteryPercent,
 charging, stream}}` (normalised, never rejected). `GET /api/staff/manage/robots/{robotCode}/headset` (Staff) returns
@@ -1457,15 +1725,37 @@ written to SQL. `robot/quest-stream` (`QUEST_CONTROL_URL=auto`) polls with the F
 identity, pauses capture when not wanted (`/status` state `paused`, `/device` stream
 `paused`) and keeps capturing after 60 s without an answer unless `QUEST_CONTROL_FAILSAFE=off`.
 
+**Narration clock (since 2026-12-03, additive).** The Student page voice and the headset MC's subtitles start
+at one server-chosen moment, so a viewer hears the voice while the MC in the video shows the same sentence:
+- Backend: `narrationStartsAt` = the current visit's STOP_ARRIVED event time + `Narration:LeadInSeconds` (default 6,
+  0–30), only while the step is OBSERVING; null while driving or when the arrival time is unknown
+  (`Features/StudentTour/NarrationTiming.cs`). It is sent in the camera poll `tour` and in the Student view
+  `progress`, each answer with `serverTime`. `tour.narrationAudioUrl` is the same `/api/narration-audio/{id}` path as
+  the Student stop `audioUrl`, null when the server voice is off.
+- quest-stream: clock offset = `serverTime` − the midpoint of its request; it sends the headset `GET /quest/events`
+  answers with `now` (NUC epoch seconds) and `arrived` events with `narration_starts_at` (NUC epoch seconds, or null)
+  and `narration_audio_url` (absolute, or null).
+- Headset: offset = `now` − its own clock; it loads the file only for its length, shows the first subtitle at the
+  start and times each sentence by its share of characters (like the page's `captionAt`); without a file it uses
+  12 characters per second. It plays no sound.
+- Web: offset from the view's `serverTime`; the voice starts at the start + `STREAM_DELAY_MS` (1200 ms, the measured
+  live video delay, `web/src/features/student/use-narration-voice.ts`). A late page seeks the file, or starts the
+  browser voice or muted subtitles at the sentence being read. Without a start time both sides behave as before.
+
 **Who may watch the public relay (ADR-0055, proposed 11/11/2026).** The public MediaMTX relay
 uses `authMethod: http`: it asks the backend about every publish and read. The relay URL is
-`QuestRelay:WhepUrl` and is not in the web bundle; a page gets it with a token:
+`QuestRelay:WhepUrl` and is not in the web bundle; a page gets it with a token. Main uses the configured
+robot path `quest`, not the random-per-Tour live path described in Report 4. The Viewer page checks its session
+every 5 seconds RUNNING / 30 seconds waiting; the separate relay reaper enforces existing-connection entitlement.
+The required 10-second revoke/reissue bound still needs real-browser/relay evidence (ADR-0055 update):
 
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/student/tours/{tourId}/stream-access` | Student session cookie (allowed origin). 200 `{whepUrl, token, expiresAt}` while the session is open, unexpired and unrevoked on an active ACCEPTED row and the Tour is `RUNNING` with `AssignedRobotId` = `QuestRelay:RobotCode`, or `SCHEDULED`/`READY` with an unreleased reservation on that robot. 401 without a valid session; 409 `STREAM_NOT_AVAILABLE` otherwise (ended or cancelled Tour, another robot, no relay configured). `no-store`. |
-| POST | `/api/internal/stream-relay/auth?key=` | Anonymous; only the relay knows `QuestRelay:Key`. Body is MediaMTX's `{user, password, token, ip, action, path, protocol, id, query}`. 204 allows `publish` with `QuestRelay:PublishUser` and a password whose SHA-256 is `QuestRelay:PublishPasswordSha256`, or `read` of `QuestRelay:Path` (`quest`) with an unexpired token in the `token` query parameter whose holder may still watch; 403 refuses; 401 wrong key or relay not configured. `StreamRelay` rate limit (1200/min/IP). |
+| POST | `/api/internal/stream-relay/auth?key=` | Anonymous; only the relay knows `QuestRelay:Key`. Body is MediaMTX's `{user, password, token, ip, action, path, protocol, id, query}`. 204 allows `publish` with `QuestRelay:PublishUser` and a password whose SHA-256 is `QuestRelay:PublishPasswordSha256`, or `read` of `QuestRelay:Path` (`quest`) with an unexpired token in the `token` query parameter whose holder may still watch; 403 refuses; 401 wrong key or relay not configured. `StreamRelay` rate limit (1200/min/IP). ADR-0072 adds `publish`/`read` of `voice-{tourId}` with `P`/`L` tokens (§7.2). |
 | POST | `/api/internal/stream-relay/recheck?key=` | Same key. Body `{path, query}` of an open WebRTC session, sent every 5 s by `mediamtx-relay-reaper` on the relay host. 204 while the holder may still watch (the token's expiry is ignored), 403 when not, and the reaper then kicks the session through the MediaMTX API on `127.0.0.1:9997`; 401 wrong key. |
+| GET | `/api/internal/stream-relay/fallback-source?key=&path=` | Same key; asked by `mediamtx-relay-fallback` when MediaMTX starts `fallback-{tourId}` (ADR-0063). 200 plain text: the signed Cloudinary URL of that RUNNING Tour's uploaded fallback video; 403 none; 401 wrong key. |
+| GET | `/api/internal/stream-relay/fallback-position?key=&path=` | Same key; asked by the same publisher at start and every `FALLBACK_POLL_SECONDS` (3) while it runs (ADR-0075 stage 2, update 2026-12-04). 200 plain text `<segment> <seconds\|->`: `segment` is the Operator's newest `FALLBACK_VIDEO_POI_SELECTED` event id (`x32`, 32 hex digits) while no switch came after it, otherwise `start`; `seconds` is the chosen POI's mark in the current video, `-` before a choice. The publisher starts ffmpeg at `seconds` and restarts there whenever `segment` changes to one with a mark (the same POI picked again replays). The robot's progress never moves the recording. 403 not RUNNING or no fallback video; 401 wrong key. |
 
 Token: `v1.<S|T>.<session or user id>.<robot>.<expires>.<HMAC-SHA256>`, key derived from
 `QuestRelay:Key`, life `QuestRelay:TokenSeconds` (120, 30..300). A Student token holds while the
@@ -1495,41 +1785,32 @@ migration flow. See `backend/AGENTS.md` for the re-scaffold procedure.
 ADR-0020 supersedes the business-role/row-access portions for the SRS v0.2 target.
 The schema and existing APIs below describe current persistence and implementation.
 
-`backend/database/smart-campus-tour-schema-v1.1.sql` is the current empty-DB
-snapshot for invitation/session/branch storage. It is applied to the local
-SQL Server database `SmartCampusTourV11` on `localhost,1433` and scaffolded to Domain entities and
-Infrastructure `ApplicationDbContext`. It does not migrate existing v1.0 or
-production data. Database setup/scaffolding were exercised locally. The current
-backend also implements Representative submission/pre-approval registration,
-Staff registration review, Auth V1, Admin account management, Staff legacy POI
-catalog management, and development-only SimulationPreview; the relevant HTTP contracts
-are described in Sections 3.0–3.0.2 and 3.2.1–3.2.2. Tour execution/orchestration,
-invitation/session product APIs, branch-request use cases, fleet
-dispatch, and production fleet/operations Hubs remain unimplemented.
+`backend/database/smart-campus-tour-schema-v1.1.sql` is an immutable earlier snapshot for
+invitation/session/branch storage. Current empty-database bootstrap uses v1.26; existing databases use
+the reviewed additive patch chain, followed by reviewed EF Database First scaffolding.
+Auth, Staff preparation/review, invitations/sessions, Tour execution and robot-polled Fleet Commands v1
+are implemented. The Operations Hub projects to browsers; no robot `/hubs/fleet` exists.
+Branch-request/allowed-branch tables remain stored compatibility only, replaced in V1 operation by ADR-0065.
 
 Under ADR-0012 and the original CRUD slice in `docs/decisions/0017-admin-route-management.md`,
 dwell is fixed in RouteStops and Staff can edit unreferenced Route configuration
 through CRUD under current ADR-0020 ownership. Technical staff still verify physical execution; there is no
 per-Tour dwell editor. The old all-Staff/all-Tours rule is superseded: target
-operation requires an explicitly assigned Staff Operator. Current schema has no
-assignment field; CreatedByUserId is attribution only. Staff target invitation
+operation requires `Tours.OperatorUserId`, except the ADR-0073 backup End Early rule.
+CreatedByUserId remains attribution only. Staff target invitation
 support is separate from current Staff/Representative endpoints. All state,
 readiness, time and robot-claim checks still apply. RowVersion must be checked on writes;
 only a committed winning decision may lead to robot dispatch.
 
 In v1.1, CurrentRouteStopId replaces CurrentStopOrder and must belong to the
-active route. Accept maps it to the verified equivalent VariantBranchStopId.
-LastArrivedRouteStopId replaces LastArrivedStopOrder but retains the last actual
-arrival, potentially on the old route, until another arrival is confirmed.
-These are SQL fields, not changes to public navigation DTOs or ROS interfaces.
-BranchRequests stores BranchPointRouteStopId derived from the allowed variant;
-the backend must validate Tour/route/stop consistency and expire old requests
-atomically on visit closure or NEEDS_ASSISTANCE before recovery. No future-visit
-GUID allocation is required; CurrentStopVisitId still correlates execution attempts.
+active route in old records; LastArrivedRouteStopId retains an actual arrival.
+Versioned Tour execution uses immutable revision-stop references and CurrentStopVisitId.
+BranchRequests/VariantBranchStopId constraints describe stored legacy data, not an implemented Accept flow.
+V1 next-POI selection uses ADR-0065 ballots and Operator locks; the branch cutoff question is closed.
 
 Unique keys protect one invitation per roster row, one open session per
-invitation, one accepted branch per Tour and one pending request per
-Tour/requester/branch point. HMAC-SHA256 access-code hashes are globally unique,
+invitation and, on the legacy branch tables (no V1 runtime, ADR-0065), one accepted branch per Tour and one
+pending request per Tour/requester/branch point. HMAC-SHA256 access-code hashes are globally unique,
 with the key outside SQL; code lookup still verifies the Tour. Expired sessions
 must be closed transactionally before replacement. Every roster-changing path,
 including approval and single-email correction, must lock the parent Tour with
@@ -1544,8 +1825,8 @@ EMAIL_SEND_RESULT/ACCEPTED, FAILED or UNKNOWN evidence. No in-place audit update
 statistics count confirmed attempt outcomes rather than rows. Retry sends are new
 attempts. `backend/database/smart-campus-tour-permissions.sql` supplies the
 restricted log role; it does not provision production users or make an owner/admin
-account append-only. Retention/identity cleanup remains application work under
-ADR-0011/0012, not an implemented background job.
+account append-only. Retention/identity cleanup of viewer rows is the ADR-0077 background job
+(`PERSONAL_DATA_ERASED` audit with counts only); audit rows themselves are never rewritten.
 
 #### 3.2.1 Representative registration HTTP boundary (implemented)
 
@@ -1637,6 +1918,9 @@ optional '-' descending and ID tie-breaker. State uses the SQL uppercase values.
 from/to are offset-qualified instants filtering Tour scheduled time, inclusive
 lower/exclusive upper bound; the web converts calendar dates using UTC+7.
 Unknown IDs return 404. Anonymous/non-Staff requests return 401/403.
+Each list item (and the detail summary) carries `rowCount` (active rows) and, since
+2026-11-17, `pendingRowCount`: active roster rows still PENDING a Staff row
+decision, counted in SQL; removed rows are never counted and `state` is unchanged.
 
 Both decisions accept {expectedRowVersion, expectedTourRowVersion, reason?};
 versions must be 8-byte base64 SQL rowversions, reason is required for rejection
@@ -1711,8 +1995,25 @@ per active approved row; failed mail never reverses approval or changes Tour sta
 
 Staff or owner Representative GET /api/registrations/{registrationId}/invitations
 returns enabled/canIssue and items with approved row identity, version, expiry,
-revocation, latest email status and action gates. Codes/hashes/ciphertext/session
+revocation, latest email status and action gates. Since 2026-11-17 items cover
+active roster rows only: a row removed by a roster replace keeps its revoked
+invitation and audit history in SQL but is no longer listed. Codes/hashes/ciphertext/session
 credentials are never returned. Staff has organization-wide support; a Representative can access only their own group's invitations; Admin is denied.
+Each item also carries viewer presence (since 2026-11-16): `viewerPresence`
+`NOT_ENTERED | CONNECTED | DISCONNECTED | LEFT`, `firstEnteredAt`, `lastSeenAt`
+(most recent session) and `sessionExpiresAt` (open session only, else null).
+A session is open while EndedAt is null and ExpiresAt is in the future.
+NOT_ENTERED: the invitation never had a session. CONNECTED: an open session
+seen within the two-minute reconnect grace. DISCONNECTED: an open session not
+seen within the grace; the code stays held until `sessionExpiresAt`. LEFT: it
+had a session but none is open (left, idle-expired, revoked or reissued; an
+unclosed session past ExpiresAt counts as LEFT). Ending or cancelling a Tour does
+not close sessions, so an open session whose invitation can no longer enter
+(`InvitationPolicy.CanEnter`, the same rule as Student access) reports LEFT with
+null `sessionExpiresAt`; a started-then-cancelled Tour's fallback viewer stays
+CONNECTED. `firstEnteredAt` survives
+reissue. One shared rule beside the reconnect policy computes it. No IP,
+device token or browser detail is returned.
 POST the same path + /issue with requestId (UUID), expectedRowVersion
 (registration), expectedTourRowVersion to fill missing invitations of previously
 approved groups. POST + /{invitationId}/resend, /reissue or /revoke with requestId
@@ -1722,7 +2023,20 @@ enqueue/rotate twice. Another operation with that ID conflicts.
 
 Tour-first locks serialize issuance/support/admission. Resend keeps code/session;
 reissue keeps invitation ID/expiry, replaces code and closes open sessions;
-revoke invalidates code and sessions. Send/reissue require active APPROVED rows,
+revoke invalidates code and sessions. Revoke notice (since 2026-11-25): when a
+commit revokes a code that was usable just before (direct revoke, roster removal by
+replace/resubmit, or Representative registration cancel), the same commit appends
+`INVITATION_REVOKE_NOTICE_REQUESTED` (EntityId = invitation, CorrelationId = attempt,
+data `{accessVersion}`) when invitation email is enabled. The email worker claims it
+under the Tour lock (`INVITATION_REVOKE_NOTICE_STARTED`), sends one Resend email
+(Idempotency-Key `campus-tour/invitation-revoked/{attemptId}`) to that row's own
+address only, and records `INVITATION_REVOKE_NOTICE_RESULT` with ACCEPTED, FAILED,
+UNKNOWN (`DELIVERY_UNCERTAIN`/`INTERRUPTED`, never resent) or SKIPPED
+(`ACCESS_RESTORED`: reissued, or AccessVersion changed, before sending). The email
+names the row and Tour; it carries no code, link, ID or other row's data. An already
+revoked code, a replay, Tour-wide cancel (it has its own notice), reissue (it sends
+the new invitation) and email change send no revoke notice. Audit data never holds
+an address. Send/reissue require active APPROVED rows,
 unexpired access and SCHEDULED/READY/RUNNING; revocation also supports valid
 post-Start End Early fallback. A one-minute per-invitation send cooldown applies.
 Expiry defaults to scheduled start +24 hours, configurable for future issuance.
@@ -1745,14 +2059,33 @@ The per-Tour cookie is HttpOnly, Secure, SameSite=None and scoped to that API
 path; SQL stores only its HMAC. Exact browser-origin checks protect cookie
 mutations. Join is limited to 60 requests/minute/IP. A shared Tour lock and SQL
 filtered UNIQUE enforce one active session; expired sessions close before INSERT.
-The same cookie/tabs reuse it; competing browsers get 409 INVITATION_IN_USE.
+The same cookie/tabs reuse it; competing browsers get 409 INVITATION_IN_USE
+(message tells the viewer to ask the Representative or Staff for a new code;
+no hint whether the other browser is still connected).
 Wrong-Tour/invalid/expired/revoked access gets a generic 401. Heartbeats retain the
 session for configured SessionIdleMinutes (default 10), bounded by invitation
 expiry. Reconnect/heartbeat is a separate two-minute grace from the active
 session's `LastSeenAt`: both the session and device cookies may be presented,
 or a matching device cookie alone may recover that browser by rotating the
 session token. A stale session cookie does not bypass the grace, and the
-10-minute idle lease does not enlarge it. The Tour-scoped device token is a
+10-minute idle lease does not enlarge it. When the code matched (after the
+lock) or the session/device cookie matched but that browser's grace has passed
+while its session is still open, the response is 409
+`RECONNECT_WINDOW_EXPIRED` (since 2026-11-16; was the generic 401) with
+`errors.fields.retryAfterSeconds` (string array, like `remainingSeats`) = seconds until that session's ExpiresAt; the viewer
+asks for a new code or retries after it. When the Tour is not enterable because
+it is COMPLETED, or CANCELLED without ever starting (`StartedAt` null), and the
+request proved this invitation the same way (the current code after the lock,
+the cookie of an open session, or the device cookie of an open session) on an
+invitation that is not revoked and whose roster row is still active and
+accepted, join/session answer 409 `TOUR_ENDED` (since 2026-11-17; was the
+generic 401) with `errors.fields.tourState` (string array, like
+`retryAfterSeconds`) = `COMPLETED` or `CANCELLED` and the message "Buổi tham
+quan đã kết thúc." / "Buổi tham quan đã bị hủy.". It grants nothing: no session
+is created or extended, no cookie is set, and entry rules (`CanEnter`) are
+unchanged; a Tour CANCELLED after Start still answers 200 for the fallback
+video. Every other refusal keeps the generic
+401. The Tour-scoped device token is a
 browser credential, never an IP-derived identity. First successful entry
 records INVITATION_ENTERED once per invitation.
 
@@ -1761,14 +2094,29 @@ no body, `Cache-Control: no-store`) returns the read-only route for the session'
 Tour: `{ stops: [{ order, poiId, name, description, narrationText, audioUrl,
 narrationSeconds, dwellSeconds }], progress }`. Stops are the active route's
 RouteStops in StopOrder with their POI's approved fields; `audioUrl` is null
-unless it is an https URL without credentials or a same-site path. `progress` is
+unless it is an https URL without credentials or a same-site path, or (ADR-0081)
+the stop has approved narration text on a versioned route and the backend's
+server voice is configured: then it is `/api/narration-audio/{narrationRevisionId}`.
+`progress` is
 null unless the Tour is RUNNING, then `{ step, currentPoiId, lastArrivedPoiId,
 needsAssistance, isHeld }` copied from Tours.CurrentStep (null until the first
 dispatch writes it), CurrentRouteStopId/LastArrivedRouteStopId (as POI IDs),
-OperationalStatus = NEEDS_ASSISTANCE and IsHeld. Any state with a valid session is
+OperationalStatus = NEEDS_ASSISTANCE and IsHeld. Since 2026-12-03 (additive) `progress` also carries
+`narrationStartsAt` and the answer carries `serverTime` (narration clock, Section on the Quest stream above). Any state with a valid session is
 allowed; no session/invitation/Tour → generic 401. No roster, invitation or
 account data. Implementation: `Features/StudentTour/GetStudentTourViewQuery.cs`,
 `EfStudentTourViewReader`, `Api/Controllers/StudentTourController.cs`.
+
+Anonymous GET /api/narration-audio/{narrationRevisionId} (ADR-0081) returns
+`audio/mpeg` of an APPROVED or SUPERSEDED narration revision's text read by the
+Azure Speech voice `AzureSpeech:Voice` (default `vi-VN-HoaiMyNeural`), with
+`Cache-Control: public, max-age=31536000, immutable` and range support. Unknown,
+draft or discarded revisions, blank text, or no `AzureSpeech:Region`/`Key` → 404
+`NARRATION_AUDIO_NOT_FOUND`; Azure failure → 503 `NARRATION_AUDIO_UNAVAILABLE` and
+the web reads the text with the browser voice. Implementation:
+`Features/StudentTour/GetNarrationAudioQuery.cs`,
+`Infrastructure/Integrations/Speech/AzureNarrationSpeech.cs`,
+`Api/Controllers/NarrationAudioController.cs`.
 
 Live Staff review and owner Representative detail share real invitation support.
 SQL GUID /tour/{tourId} links use code/cookie entry and committed Tour state, then
@@ -1877,6 +2225,8 @@ Public contract added by this batch. Held seats are the Tour's active PENDING an
 | `POST /api/staff/manage/tours` | `configuration.capacity` is required, 1..`Tours:MaxCapacity` (default 20, ceiling 40 by `CK_Tours_Capacity`). |
 | `POST /api/staff/manage/tours/{id}/capacity` | Staff. `{requestId, expectedRowVersion, capacity}`. SCHEDULED/READY before Start. 409 `CAPACITY_BELOW_HELD`, 409 `TOUR_LOCKED`. Audit `TOUR_CAPACITY_CHANGED`. |
 | `POST /api/staff/manage/tours/{id}/operator` | Staff. `{requestId, expectedRowVersion, operatorUserId}`. SCHEDULED/READY before Start; READY stays READY. 409 `TOUR_LOCKED`, 409 `ROUTE_VERSION_REQUIRED` for a legacy Tour. Audit `TOUR_OPERATOR_CHANGED`. |
+| `GET /api/staff/manage/tours/{id}/narration` | Staff. Each stop's narration in the Tour and its POI's newest approved narration; `canRefresh` or `blockedCode`/`blockedReason` (ADR-0067). |
+| `POST /api/staff/manage/tours/{id}/narration/refresh` | Staff. `{requestId, expectedRowVersion}`. SCHEDULED/READY before Start. Moves the Tour to a revision of its route with the same path and the newest approved narration (saved and submitted when needed, same applied test run). 409 `TOUR_NARRATION_UP_TO_DATE`, `TOUR_ROUTE_CHANGED`, `TOUR_LOCKED`, `ROUTE_VERSION_REQUIRED`. Audit `TOUR_NARRATION_REFRESHED` (ADR-0067). |
 | Tour reads (`GET /api/staff/manage/tours`, `/{id}`) | `tour.capacity`, `tour.heldSeats`, `tour.registrationClosesAt`; `permissions.canChangeCapacity`, `canChangeOperator`, `maxCapacity`. `/slots` adds `maxCapacity`. |
 | Representative create, add rows, replace roster | 409 `TOUR_CAPACITY_EXCEEDED`, `errors.fields.remainingSeats`. A write that adds no seat is never refused. |
 | `GET /api/representative/tours` | Only SCHEDULED Tours before the 48-hour close. Tour responses add `capacity` and `remainingSeats`. The detail stays reachable for a Tour the Representative registered for. |
@@ -1889,6 +2239,7 @@ Public contract added by this batch. Held seats are the Tour's active PENDING an
 | `GET /api/representative/registrations`, `GET /api/representative/registrations/{id}` | Items and `summary` add nullable `tourEndedAt`, from `Tours.EndedAt`. It is set for any ended Tour, so read it together with `tourState`. |
 | `POST /api/student/tours/{tourId}/join` | 429 `INVITATION_CODE_LOCKED` after `Invitations:CodeGuard:MaxFailures` (5) wrong codes per (code, IP) in `WindowMinutes` (10), for `LockMinutes` (15). In memory, one API instance. The 60 requests/minute/IP limiter stays in front. |
 | `GET /api/technical/route-verifications/rerun-queue` | TechnicalStaff. Current revisions whose effective PASS has no `measurementBasis`. `GET /api/technical/dashboard` adds `kpis.routeRerunsCount` and action type `ROUTE_RERUN`. |
+| `GET /api/technical/route-verifications/queue`, route revision reads | ADR-0023 addendum. The queue lists only submitted revisions with no applied result; one carrying its path's PASS or FAIL is left out. Route revision views add `sharedResultRevisions[]` (`revisionId`, `revisionNumber`, `createdAt`, `scheduledTours[]`) and `scheduledTours[]`; test runs add `checkedByName` and `participatingStaffName`; scheduled-Tour items add `routeRevisionId`. `ROUTE_TEST_PASS_REQUIRED` keeps its code and, when the applied result is a FAIL, names that run in its message. All additive. |
 
 Audit actions `ROSTER_PENDING_EXPIRED`, `REGISTRATION_EXPIRED` and `ROSTER_EXPIRY_NOTICE_{REQUESTED,STARTED,SENT,FAILED}` carry ids and counts only. The notice uses the delivery shape of the cancellation notice: one email per registration, claimed once, an uncertain send never repeated.
 
@@ -1898,11 +2249,51 @@ Audit actions `ROSTER_PENDING_EXPIRED`, `REGISTRATION_EXPIRED` and `ROSTER_EXPIR
 |---|---|
 | `GET .../tours/{id}/start-checks`, `POST .../tours/{id}/start` | Check `allViewersJoined` (table in §3.2; information only since ADR-0057). The read adds `opensAt`, the first instant Start is accepted. An early Start records `ReasonCode = EARLY_START` on `TOUR_STARTED`, with the waiting-room count in `ReasonNote`. |
 | `POST /api/staff/manage/tours` | A quick Tour (ADR-0053) is created through the same call: `configuration.shortNoticeReason` (at most 500 characters, not blank) with `scheduledStartAt` null. The server sets `scheduledStartAt` to the latest Start (now + `Tours:ShortNoticeMinLeadMinutes`, 30 when unset, next whole minute), holds the robot `[now, latest Start + expected + 15 min]` with no shift, and records `TOUR_CREATED_SHORT_NOTICE` with the reason. A reason with a start, or no reason and no start, is 400. 409 `SHIFT_BLOCKED` when the hold reaches a closed day or shift, `ROBOT_RESERVATION_CONFLICT` on any other hold. Always available. |
-| `GET .../tours/shifts`, `GET .../tours/slots` | Shifts read adds `quickTourWaitMinutes`. Slots are for Tours on a shift only: `shortNotice` and `shortNoticeMinLeadMinutes` are removed. |
-| Staff Tour reads | `tour.isShortNotice` (a quick Tour); `tour.registrationClosesAt` is its latest Start. |
+| `GET .../tours/shifts`, `GET .../tours/slots` | Shifts read adds `quickTourWaitMinutes` and (additive) `estimatedSpeedMetersPerSecond`. Slots are for Tours on a shift only: `shortNotice` and `shortNoticeMinLeadMinutes` are removed. |
+| Staff Tour reads | `tour.isShortNotice` (a quick Tour); `tour.registrationClosesAt` is its latest Start. Additive (A3, every Tour): `tour.latestStartAt` (published time + `FleetCommands:StartLateLimitMinutes`, the last moment Start is accepted) and `tour.autoCancelAt` (`TourAutoCancel.HoldEndsAt`, when the system cancels an unstarted Tour and frees the robot); both set while SCHEDULED/READY, null otherwise. Screens read them instead of recomputing. |
+| `GET .../tours/robots?quick=true` | Additive (B12): each row adds `quick: {expectedDurationSeconds, startBy, holdStartsAt, holdEndsAt, autoCancelAt}`, the quick Tour create would make at that moment (preview only; create recomputes), or null when the route cannot size one. `autoCancelAt` (additive) is `TourAutoCancel.HoldEndsAt(startBy, holdEndsAt, StartLateLimit)`, the moment the system would cancel it unstarted, as `tour.autoCancelAt`. Absent without `quick=true`. |
 | Representative Tour and registration reads | Tour adds `registrationClosesAt`; registration summary adds `tourIsShortNotice` and `tourRegistrationClosesAt`. |
 
 A short-notice Tour replaces the 72-hour lead, the 48-hour close and the 24-hour review close. Its list closes with READY, the T-24h job skips it, and undecided rows still block READY and Start. Since ADR-0053 every new short-notice Tour is a quick Tour with no shift: Start, and `opensAt`, open when its robot hold opens (creation), `allViewersJoined` is shown before its latest Start (information only, ADR-0057), and every other Start check is the same as for any other Tour. The late limit and automatic cancellation run from its latest Start.
+
+### 3.2.z Viewer vote for the next POI (ADR-0065, introduced in schema v1.25, implemented)
+
+Business rules are in [ADR-0065](decisions/0065-viewer-vote-next-poi.md) and
+`docs/requirements/campus-tour-scope.md` §7. A route revision without
+`viewerChoosesNextStop` runs exactly as before. Proposed 2026-11-21; this records
+the public contract the backend and web build against, not a finished
+implementation.
+
+| Surface | Contract |
+|---|---|
+| `POST /api/staff/routes/...revisions` (save) | Input gains `viewerChoosesNextStop`. Every new save: `EndMode` is `LAST_POI` or `POSE` equal to the start pose, else 409 `ROUTE_END_POSE_NOT_START` (revisions already saved with another end pose stay readable and runnable). With the flag: 409 `ROUTE_VOTE_STOP_COUNT` (fewer than 3 POIs or more than the route limit of 100; owner update 2026-12-02), `ROUTE_VOTE_DWELL_TOO_SHORT` (a dwell under `RouteRuleSettings.MinVoteDwellSeconds`, 30 s), `ROUTE_VOTE_END_MUST_RETURN` (end not the start pose), each with a Vietnamese message. `ROUTE_STOP_TOO_CLOSE` compares every pair of POIs. The flag is part of `ConfigurationFingerprint` and the shared-result path key. |
+| `RouteRevisionView` and route summaries | Add `viewerChoosesNextStop` and `legCoverage { requiredCount, coveredCount, missingLegs[{ fromStopId, fromName, toStopId, toName }] }` (`fromStopId` null for the start, `toStopId` null for the end). `VerificationStatus` may be `LEGS_INCOMPLETE`: the newest run is not FAIL but the PASS runs since the newest FAIL do not cover every leg (7 for 3 POIs, 13 for 4). `LEGS_INCOMPLETE` can neither create a Tour nor mark one READY. Estimated duration on a voting route is the longest valid order for up to 8 POIs (first POI fixed); above 8 it is a conservative upper bound from the longest eligible incoming/outgoing edges, computed in O(n²), covering every possible vote order. |
+| `POST /api/technical/routes/{routeId}/revisions/{revisionId}/test-runs` | Gains `traversedStopIds` (revision stop ids in the order driven), required on a voting route: starts with the first POI and names every POI exactly once. Stored in `RouteTestRuns.TraversedStopIdsJson` and returned as `testRuns[].traversedStopIds`; missing or invalid is 409 `ROUTE_TEST_ORDER_INVALID`. Each run also returns `testRuns[].traversedStops` = `[{ stopId, stopOrder, name, poiRevisionId }]`, the same steps named from the stops of the revision the run was recorded on (a run carried from another save of the same path has stop ids the viewed revision does not list); `stopOrder`, `name` and `poiRevisionId` are null for an id that revision lacks, and the list is null on a fixed route. No schema change. |
+| `PUT /api/student/tours/{tourId}/vote` | `{ stopVisitId, stopId }` with the Viewer session cookie (as Q&A). Accepted only while the Tour is RUNNING, observing at a POI, `stopVisitId` is the current visit, its ballot is open and before `DwellDeadlineAt`, for a valid candidate; one vote per active roster row per ballot, changeable until close. 409 `VOTE_CLOSED` or `VOTE_CANDIDATE_INVALID` otherwise; 409 `VOTE_PAUSED` for an open ballot while the Tour's video mode is `FALLBACK` (ADR-0075 update 2026-12-02). Returns the ballot. |
+| `GET /api/student/tours/{tourId}/view` | Gains `ballot`. Each `StudentTourStop` gains `stopId`, `progress` (`VISITED`, `SKIPPED`, `CURRENT`, `NEXT`, `REMAINING`) and `lockReason`. `ballot` = `{ stopVisitId, open, closesAt, candidates[{ stopId, poiId, name, votes }], myVote, locked[{ stopId, name, reason }], decision{ stopId, name, reason, votes } \| null }`, `decision.reason` one of `VOTE`, `TIE_DEFAULT`, `NO_VOTES`, `LOCKED_FALLBACK`, `SINGLE_CANDIDATE`. A null `ballot` means the route does not vote or no POI is current. `ballot.paused` (since 2026-12-02) is true for an open ballot while the video mode is `FALLBACK`: no vote is taken; the Staff detail's ballot always has it false. |
+| `GET /api/staff/manage/tours/{id}` | Gains the same `ballot`, plus `leadingStopId`, `nextTarget { kind (POI/END), stopId, name }` for the Next button label (also set on routes without the flag while the Tour is at the start or a POI) and `stopProgress[{ stopId, order, progress, lockReason }]`. On a voting route whose current leg has stopped (Retry allowed): `retryTarget { kind (POI/END), stopId, name }`, where Retry/Resume goes; null and `allowedActions.retryLeg` refused with `ALL_REMAINING_STOPS_LOCKED` when only locked POIs remain. |
+| `POST /api/staff/manage/tours/{id}/stops/{stopId}/lock`, `.../unlock` | `{ reason }`. Only the Tour's Operator, Tour RUNNING, POI not yet visited, not the first POI and not the target of a leg that really runs (its GoTo open or unknown, a pending Pause included); 409 `STOP_LOCK_INVALID` otherwise, 403 for a caller who is not the Operator. Locking during a ballot removes the POI and clears its votes; locking the target of a stopped leg (Retry allowed) re-chooses the next POI on the visit the robot left (`LOCKED_FALLBACK`) and Retry goes there; the reason is shown to every Viewer. TourEvents `STOP_LOCKED` / `STOP_UNLOCKED`. |
+| `POST .../next`, auto-advance, `POST .../skip` | On a voting route Next, auto-advance and the first departure from `INITIALIZING` go to the server's decided POI (`NEXT_STOP_CHOSEN` TourEvent with counts, winner and reason); Retry keeps its target; with no POI left the target is the end. Only locked POIs left: 409 `ALL_REMAINING_STOPS_LOCKED` (auto-advance writes `TOUR_AUTO_ADVANCE_BLOCKED`). Skip while an unlocked POI remains: 409 `SKIP_NOT_ALLOWED`; otherwise it drops all remaining POIs and goes to the end. |
+
+Live updates use the existing polling of the Viewer and Staff pages; no new
+transport. Ballot close and target choice happen in one transaction under the
+Tour root lock; the visited set comes from `TourStopVisits`, never from
+`StopOrder`, so it survives a restart. Schema v1.25 adds
+`RouteRevisions.ViewerChoosesNextStop`, `RouteTestRuns.TraversedStopIdsJson`,
+`TourStopVisits`, `TourStopVotes` and `TourStopLocks` (ADR-0065 §Schema).
+
+### 3.2.w Technical evidence photos (ADR-0078, schema v1.27)
+
+Optional photos (0-5) on the three Technical Staff evidence records, stored on
+Cloudinary as public images under a random public ID. The text evidence note
+stays required. All changes are additive; a request without photos behaves and
+hashes exactly as before.
+
+| Surface | Contract |
+|---|---|
+| `POST /api/technical/evidence-photo-upload` | TechnicalStaff, no body. Returns `{ uploadUrl, fields, storedUrl, maxBytes, maxPhotos }`: the browser posts the file and every field to `uploadUrl` (Cloudinary signed upload of public ID `smartcampus/technical-evidence/{userId:N}/{random:N}`, JPG/PNG/WebP/HEIC up to 10 MB, stored at most 2048 px), then sends `storedUrl`. 503 when Cloudinary is not configured. |
+| `POST /api/technical/map-versions/{id}/deployment-checks`, `POST /api/technical/poi-proposals/{id}/revisions/{n}/verification`, `POST /api/technical/routes/{routeId}/revisions/{revisionId}/test-runs` | Input gains optional `evidencePhotoUrls` (at most 5 distinct `storedUrl`s of this cloud from the caller's own folder; otherwise 400 before any write). Part of the idempotent request: the same `requestId` with other photos is 409 `IDEMPOTENCY_CONFLICT`. Stored in `EvidencePhotoUrlsJson` (null without photos). |
+| Deployment check views, POI verification records (`GET /api/technical/poi-verifications` and proposal reads), route revision `testRuns[]` | Gain `evidencePhotoUrls` (empty for a record without photos). |
 
 ### 3.3 State storage and realtime delivery
 
@@ -1918,7 +2309,7 @@ Backend-to-browser realtime uses the Staff-authorized `/hubs/operations`
 boundary. `FleetUpdated` now carries the current fleet telemetry projection on
 connect, after new sync reports, and when freshness changes. The backend
 projection matches the existing `AmrStatus` shape and adds explicit sync/pose
-freshness and readiness fields. `TourUpdated` is sent without payload as a re-read hint (§3.1.2); its
+freshness and readiness fields. `TourUpdated` and `StaffNotificationsUpdated` are sent without payload as re-read hints (§3.1.2); the Tour
 `(tourId, revision)` payload and `AssistanceRequired` remain planned. The web still selects its mock
 realtime provider; wiring production auth, reconnect/refetch, and Staff data
 flows is separate work. This decision does not approve or implement the
@@ -1940,8 +2331,8 @@ Staff POI, Route and Tour preparation management and registration review,
 invitation support, Student access, authenticated Fleet Sync v1, and the
 Staff-authorized Operations Hub projection. Admin role authorization is
 enforced for Admin APIs; invitation support grants Staff-wide support and owner-Representative access.
-Student access applies invitation/session rules. Runtime branch-request,
-command/result, dispatch, and Tour runtime APIs remain unimplemented. Latest
+Student access applies invitation/session rules. Tour runtime and Fleet Commands v1 command/result/dispatch APIs
+are implemented behind the three independent switches and ADR-0066 readiness. Branch-request runtime is replaced by ADR-0065. Latest
 fleet state is single-process memory; multiple instances need shared-state and
 routing design.
 
@@ -2124,7 +2515,8 @@ continue.
 `/hubs/operations` accepts Staff-role JWTs at connection time and closes each
 connection when its JWT expires. Account deactivation does not immediately
 revoke an issued JWT. SignalR browser WebSocket requests may send the JWT as
-`access_token` only on that Hub path. `/api/fleet/v1/sync` uses the robot scheme
+`access_token` only on that Hub path or `/hubs/representative-tours`. Both hubs close
+connections when the JWT expires. `/api/fleet/v1/sync` uses the robot scheme
 explicitly and does not accept user JWTs; robot credentials cannot join the
 Operations Hub.
 
@@ -2338,7 +2730,8 @@ and Fleet Commands contracts do not change: `localized`, `motionReady` and
 
 POI narration does not require an LLM. The student browser plays approved,
 pre-generated narration assets. Private student Q&A follows the browser/cloud
-path through STT, LLM and TTS; it is not a robot-to-assistant audio path. V1
+path through transcription and approved-bank/fixed replies under Phiếu v1.12; current provider-backed code is a
+business gap documented in ADR-0016 / change #469. It is not a robot-to-assistant audio path. V1
 uses one project language; multilingual and per-tour language selection are
 out of scope.
 
@@ -2347,22 +2740,23 @@ out of scope.
 | Concern | Owner | Runs on | Responsibility |
 |---|---|---|---|
 | Person perception | WP3, `robot/ros2_ws/src/robot_perception/` | robot miniPC | Timestamped RGB-D person detection; optional, default-off Nav2 SpeedLimit |
-| Student AI Q&A | WP4, browser/cloud path and `ai-assistant/` | browser + server/cloud | private STT, LLM and TTS in one project language |
+| Student AI Q&A | WP4, browser/cloud path and `ai-assistant/` | browser + server/cloud | approved answers/fixed reply; current runtime provider gap is recorded in ADR-0016 |
 
 The robot owns navigation, physical sensors, the fleet bridge and rotating-head
 hardware. It does not own visitor audio playback or AI narration. The assistant
 never publishes `/cmd_vel`, sets Nav2 goals, alters `/speed_limit`, or makes a
 movement/safety decision. Student audio/Q&A and livestream use browser/cloud
-paths; their final media transports remain undecided.
+paths; MediaMTX live/fallback authorization is implemented as described in ADR-0055/0063.
 
 ### 7.1 Student private Q&A contract (implemented; integration verification pending)
 
 Decision record: [ADR-0016](decisions/0016-student-qa-assistant-stack.md).
-ADR-0020 supersedes runtime provider/general-answer generation as a target:
+Phiếu v1.12 / Report 3 BR-18 and ADR-0020 supersede runtime provider/general-answer generation:
 Viewer answers must come from the approved bank; providers assist Staff drafting.
 Current code below remains the provider-backed implementation contract and is a
 gap. StudentQuestionGate is per-session and does not implement the instance-wide
-8 executing/20 total admission queue; target latency includes queue waiting.
+8 executing/20 total admission queue; required latency includes queue waiting. These business gaps are
+[change #469](https://github.com/30Sativa/smart-campus-tour/issues/469), not a claim of approved-bank implementation.
 Target business rules: `docs/requirements/campus-tour-scope.md`, SRS FR-30–34,
 BR-18/19, NFR-PERF-04 and NFR-AI-01. The gap register records how the current
 text-Q&A contract below differs. Voice/transcript/TTS integration remains later work.
@@ -2381,7 +2775,8 @@ Implementation: `ai-assistant/` (service), backend
 `Infrastructure/Integrations/Assistant/HttpAiAssistantClient.cs` and
 `Api/Controllers/StudentQuestionsController.cs`, and the web panel on the invited
 Student page (`web/src/features/student/components/LiveStudentAiAssistant.tsx`,
-shown only while the Tour is `RUNNING`, in the live view's "Hỏi AI" tab). The labelled demo Tour page keeps its
+shown while the Tour is `RUNNING`, in the live view's "Hỏi AI" tab, and in the waiting room from 15 minutes before the
+scheduled start, where answers use general campus content). The labelled demo Tour page keeps its
 simulated answers. Voice input is off on the live page until server-side STT
 (P1-01).
 
@@ -2404,21 +2799,29 @@ Backend configuration (opt-in, validated at startup; secrets outside Git):
   - `recentTurns`: at most 3 items `{ question, answer }` (each question ≤ 500,
     each answer ≤ 1200 characters), taken only from the same browser session's
     in-memory chat. They are untrusted user text: used only to resolve
-    follow-up wording, never as facts, never stored by the server.
+    follow-up wording, never as facts, never stored by the server. The backend
+    forwards only turns it answered itself for this session within the last
+    10 minutes (same normalized question and answer); any other turn is dropped
+    silently, without an error (since 2026-11-28).
 - The request has no POI field. The browser cannot choose the context.
 - `200` returns `BaseResponse` with
   `{ questionId, answer, outOfScope, poi: { id, name } | null, answeredAt }`.
   `poi` is the POI snapshot taken when the question was accepted; `null`
-  means general campus context.
+  means general campus context. While the Tour is RUNNING and OBSERVING (or
+  PREPARING_VIEW) it is the stop the robot stands at: on a route-revision Tour
+  the stop it last arrived at, with name and narration from its RouteRevisionStop
+  snapshot and `id` = its POI revision id (as `poiId` in the Student view); on a
+  legacy Tour the current RouteStop's POI.
 - Errors use `BaseResponse` with `Errors.code` where shown:
 
 | Status | Code | Meaning |
 |---|---|---|
 | 400 | (validation errors, existing `BaseResponse` format) | Empty/too long text, missing/empty `questionId`, too many or too long turns |
 | 401 | — | No, expired, closed or revoked session; same generic body as §3.2.3 |
-| 409 | `TOUR_NOT_RUNNING` | Tour is not `RUNNING` at acceptance or at answer time |
+| 409 | `AI_OPENS_LATER` | Tour is `SCHEDULED`/`READY` and more than 15 minutes before its scheduled start (the waiting room asks from 15 minutes before; since 2026-11-25) |
+| 409 | `TOUR_NOT_RUNNING` | Tour is neither `RUNNING` nor in its waiting-room window (ended or cancelled) at acceptance or at answer time |
 | 409 | `QUESTION_ID_REUSED` | Same `questionId` with different text |
-| 429 | `RATE_LIMITED` | More than 6 questions/minute or a second in-flight question for this session |
+| 429 | `RATE_LIMITED` | More than 6 questions/minute or a second in-flight question for this session; or the per-IP `StudentQuestions` limit (below), checked before the session cookie |
 | 503 | `AI_UNAVAILABLE` | Assistant unreachable, overloaded or its circuit is open |
 | 504 | `AI_TIMEOUT` | No assistant answer within the backend budget |
 
@@ -2426,11 +2829,12 @@ Processing order:
 
 1. Validate the request and the session; check invitation not revoked or
    expired and Tour `RUNNING`.
-2. Snapshot the current POI from authoritative Tour progress (§3.2): the POI
-   of `Tours.CurrentRouteStopId` while the Tour is `RUNNING` and `CurrentStep`
-   is `PREPARING_VIEW` or `OBSERVING` (the robot is at the stop); otherwise
-   `null` (general context), including while navigating and until the dispatch
-   use cases write progress. The snapshot includes the POI's approved `Name`,
+2. Snapshot the current POI from authoritative Tour progress (§3.2) while the
+   Tour is `RUNNING` and `CurrentStep` is `PREPARING_VIEW` or `OBSERVING` (the
+   robot is at the stop): on a route-revision Tour the stop in
+   `Tours.LastArrivedRevisionStopId`, written when the robot reports arrival;
+   on a legacy Tour the POI of `Tours.CurrentRouteStopId`. Otherwise `null`
+   (general context), including while navigating and before the first arrival. The snapshot includes the POI's approved `Name`,
    `Description` and `NarrationText` only.
 3. Call `ai-assistant` with the backend budget (below).
 4. Re-check session, invitation and Tour state. If access ended while the
@@ -2451,6 +2855,12 @@ Content-Length, under a 20 s deadline covering headers and body. Invalid/oversiz
 replies return 503 AI_UNAVAILABLE. Caller cancellation propagates. Safe telemetry
 records internal requestId, status, outcome and duration; the
 `SmartCampus.Assistant` meter exposes `assistant.duration` in milliseconds.
+
+Answer text format (2026-12-03): `answer` stays plain text, but it may contain
+line breaks — short paragraphs separated by one blank line, and list lines that
+start with `• `. The assistant removes Markdown emphasis/headings and collapses
+spaces within a line; the 1200-character limit counts the line breaks. Clients
+render it as text (no HTML).
 
 A `DIEM_XEM_CHUNG` session may ask questions. The answer is private to that
 session but visible to everyone in that room; the web labels it as shared.
@@ -2487,6 +2897,8 @@ route).
 | Recent turns | 3 |
 | Answer length | ≤ 1200 characters (truncated at a sentence boundary) |
 | Per session | 6 questions/minute, 1 in flight |
+| Per client IP, before the session lookup | `StudentQuestions:RateLimit:PermitLimit` per `WindowSeconds`, default 300 per 60 s (a class may share one school IP) |
+| Claude output per answer | `max_tokens` 2048 (`AI_PROVIDER=anthropic`) |
 | Assistant concurrent LLM calls | configurable, default 8 |
 
 Values are current implementation settings to evaluate against SRS NFR-PERF-04
@@ -2525,7 +2937,78 @@ keep `requestId`, latency, status, error class, cache hit and `outOfScope`
 only (ADR-0011). The LLM provider is an external processor; see ADR-0016 for
 the data-use condition of the provider tier.
 
----
+
+### 7.2 Tour talk between the Operator and the Viewers (Proposed – out of V1 scope; code implemented)
+
+ADR-0070 remains outside the adopted V1 scope; implementation alignment is change #472.
+The implemented Operator channel speaks to every Viewer as text (≤ 500 characters) or a recorded voice clip (≤ 30 s,
+≤ 1 MB); a Viewer answers in text that only Staff read. Open while the Tour is `RUNNING` and in the waiting room from
+15 minutes before the scheduled start (409 `TALK_OPENS_LATER` / `TALK_CLOSED` otherwise); reading stays possible.
+Kept in memory on the single API instance (newest 300 messages and 40 clips per Tour, forgotten 6 hours after the last
+message); a restart starts a new `epoch`. Browsers poll every 2 s.
+
+| Endpoint | Caller | Notes |
+|---|---|---|
+| `GET /api/staff/manage/tours/{id}/talk?epoch=&after=` | any Staff (JWT) | `{epoch, lastSeq, open, canSend, messages}`; `canSend` only for the Operator |
+| `POST /api/staff/manage/tours/{id}/talk` | the Operator | multipart `text` and/or `audio` + `durationMs`; 403 for another Staff |
+| `GET /api/staff/manage/tours/{id}/talk/{messageId}/audio` | any Staff | the clip with its content type; 404 once dropped |
+| `GET /api/student/tours/{tourId}/talk?epoch=&after=` | Student session cookie | the Operator's messages and this row's own replies (`mine`), no other row's identity |
+| `POST /api/student/tours/{tourId}/talk` | Student session cookie | `{text}`; 6 per minute per roster row (429 `RATE_LIMITED`) |
+| `GET /api/student/tours/{tourId}/talk/{messageId}/audio` | Student session cookie | an Operator clip only |
+
+Student calls use the same exact-origin check as the other Student session calls (§3.2.3).
+
+**Live guide voice (ADR-0072, Proposed – out of V1 scope; code implemented).** The live console has no clip
+recorder any more: the Operator holds "Nhấn giữ để nói" and speaks live. Clips already sent still play.
+
+| Endpoint | Caller | Notes |
+|---|---|---|
+| `GET /api/staff/manage/tours/{id}/talk/voice-access` | the Operator | `{url, token, expiresAt}`, `url` = relay `/voice-{tourId:N}/whip`, token kind `P`; 403 another Staff, 409 `TALK_OPENS_LATER`/`TALK_CLOSED`, 409 `VOICE_NOT_AVAILABLE` (relay not configured) |
+| `GET /api/student/tours/{tourId}/talk/voice-access` | Student session cookie (any row of the Tour, shared rooms included) | same shape, `/whep`, token kind `L`; same window |
+
+The browser sends the token as `?token=` on the WHIP/WHEP URL. The relay auth hook (§3, `stream-relay/auth`) allows
+`publish` on `voice-{tourId}` only with a `P` token whose holder is still the Operator in the talk window and `read`
+only with an `L` token whose session is still in the Tour in the window; `recheck` applies the same rule without the
+token's expiry, so the reaper cuts the voice within 5 s when access ends. The relay path is
+`"~^voice-[0-9a-f]{32}$": source: publisher` in `robot/quest-stream/relay/install-relay.sh`.
+
+Viewer video: the Student player shows the narration line being spoken as a subtitle (toggle "Tắt phụ đề"/"Bật phụ đề",
+on by default; while the page is muted the lines still run, timed from each sentence's length); web only, no API change.
+
+### 7.3 Viewer engagement report (ADR-0071, Workflow E; code implemented)
+
+Decision record: [ADR-0071](decisions/0071-viewer-engagement-report.md). Staff-only, read-only, aggregates only:
+no response carries a display name, email, class, roster row id, session, token or question text (BR-42).
+
+- `GET /api/staff/engagement?from=&to=&routeId=&outcome=` → `EngagementOverviewView`: ended Tours that started in
+  `[from, to)` (`from < to`, at most 366 days, else 400; optional `routeId` and `outcome` in `COMPLETED`/`ENDED_EARLY`;
+  at most 300 Tours, `truncated` when more), `tourCount` (executed & ended), `completedTourCount`, `endedEarlyTourCount`,
+  `cancelledBeforeStartTourCount` (scheduled in `[from, to)` and cancelled before start, unfiltered), `totalScheduledTourCount`,
+  `completionRate` (null when filtered by `outcome`), `executedCompletionRate`, `joinRate`, `votingTourCount` (Tours where
+  at least one ballot opened), `votingParticipationRate` (computed over Tours with opened ballots only), `questionsPerTour`,
+  `averageDwellSeconds`, `averagePlannedDwellSeconds`, `audience[]` (`rowType`, `acceptedRows`, `joinedRows`, `votedRows`,
+  `questions`), `questions` totals, `pois[]` per POI proposal (`tours`, `visits`, `skips`, `notReached`, `skipRate`,
+  `questions`, `questionsPerVisit` null when `visits == 0`, `averageDwellSeconds`, `averagePlannedDwellSeconds` matched to
+  measured visits, `averageDwellDifferenceSeconds`, `votesReceived`, `voteEligibleTours`, `viewersLeft`,
+  `joinedInVisitedTours`, `dropOffRate`, `latestRouteId`, `routeCount`, `signals[]`), `tours[]`, `trends[]` (chronological
+  buckets) and `routes[]` (period filter options).
+- `GET /api/staff/manage/tours/{id}/engagement` → `TourEngagementView` (404 for an unknown Tour): `routeId`,
+  `routeRevisionId`, `outcomeKind` (`COMPLETED`/`ENDED_EARLY`/`CANCELLED_BEFORE_START`/`RUNNING`/`UPCOMING`), `endReason`,
+  `viewerChoosesNextStop`, `plannedDurationSeconds`, `actualDurationSeconds`, `visitedStops`, `skippedStops`, `notReachedStops`,
+  `routeCompletionRate`, `joinRate`, `votingParticipationRate`, `ballotsOpened`, `audience[]`, `questions`, `viewersLeftDuringTour`
+  (evaluated per roster row so cross-viewer joins never suppress departures and post-tour 30-day retention keeps counts invariant),
+  `stops[]` in planned order (`outcome` VISITED/SKIPPED/NOT_REACHED, `visitOrder`, `arrivedAt`, `actualDwellSeconds`,
+  `plannedDwellSeconds`, `dwellDifferenceSeconds`, `questions`, `ballotOpened`, `ballotVoters`, `eligibleAsVoteCandidate`,
+  `votesReceived`, `viewersLeft`, `signals[]`), and `timeline[]` (persisted operational events only, never fabricated).
+- Signals (FR-71): `MOST_QUESTIONS`, `MOST_LEFT` (enforcing `>= 2` and `>= 20%` of joined viewers in both single-tour and
+  period views), `MOST_VOTED`, `OVER_DWELL`, `SHORT_DWELL`, `SKIPPED`, `NO_QUESTIONS`.
+- `GET /api/staff/manage/tours` (`TourSummary`) additionally exposes optional `startedAt`, `endedAt`, and `endReason` so
+  Tour History distinguishes completed, ended-early, and cancelled-before-start Tours, and searches `RouteRevision.Name`.
+
+New Tour events (no schema change): `STOP_ARRIVED` on each POI arrival (`StopVisitId`, `TargetStopOrder`,
+`DataJson {"stopId"}`) and `STUDENT_QUESTION_ASKED` per answered question (`StopVisitId` of the observed visit or
+null, `DataJson {"phase","rowType","outOfScope"}`). The §7.1 rule stands: question text is never logged or stored.
+`STUDENT_QUESTION_ASKED` is not operational history for schedule/route locking.
 
 ## 8. Deployment
 
@@ -2536,7 +3019,7 @@ the data-use condition of the provider tier.
 | `robot/` firmware | GitHub Actions (compile only) | manual ST-Link flash | STM32G431 |
 | `digital-twin/` | <!-- TODO(WP4) --> | service/container | simulation workstation/server |
 | `backend/` | .NET 10 API (`backend/Dockerfile`); separately versioned DB bootstrap/upgrade tool (`backend/Dockerfile.db-init`) | `backend/docker-compose.yml`: HTTPS API + pinned SQL Server and persistent volume; `backend/docker-compose.db-init.yml` is explicit opt-in only | one x86_64 AWS EC2 |
-| `ai-assistant/` | Python 3.11+ / Starlette (ADR-0016); `ai-assistant/scripts/verify` in CI; image TODO(WP4) | container image, private network only | server/cloud, not robot miniPC |
+| `ai-assistant/` | Python 3.11+ / Starlette (ADR-0016); `ai-assistant/scripts/verify` in CI; `ai-assistant/Dockerfile` built and deployed by `.github/workflows/ai-assistant-deploy.yml` after a successful main verify | `ai-assistant/deploy/docker-compose.yml`: own Compose project on the backend EC2, no host port, joins `campustour_outbound` as `http://ai-assistant:8090` (`ai-assistant/deploy/README.md`) | backend EC2 host, not robot miniPC |
 | `web/` | Vercel (git integration) | auto-deploy on push | Vercel, one project |
 
 CI never flashes the STM32 and the miniPC never auto-flashes it; see
@@ -2637,8 +3120,9 @@ optional exact map-version and `isActive` filtering; the legacy catalog remains 
 Each view carries `isActive` and an opaque `rowVersion` (ADR-0037). Tour create and
 slots refuse an inactive route with 409 `ROUTE_UNAVAILABLE`. A revision also carries
 `scheduleFit` (`UNKNOWN`, `FITS`, `OVER_RECOMMENDED`, `TOO_LONG_FOR_SHIFT`) and
-`expectedDurationSeconds`. Saving a revision returns 409 `ROUTE_STOP_TOO_CLOSE` or
-`ROUTE_TOO_LONG_FOR_SHIFT` (`docs/lich-tour-theo-ca.md`).
+`expectedDurationSeconds`. Saving a revision returns 409 `ROUTE_STOP_TOO_CLOSE`,
+`ROUTE_TOO_LONG_FOR_SHIFT` (`docs/lich-tour-theo-ca.md`) or, for a new request identical to the
+newest revision (`backend/docs/route-revisions.md`), `ROUTE_REVISION_UNCHANGED`.
 Submission receipts are separate from draft creation. Technical Staff appends
 manual whole-route test runs with an explicit distinct active Staff participant
 whose single persisted role resolves through `ApplicationRoles`. The technical
@@ -2657,7 +3141,50 @@ unrelated configurations retain their outcomes. Evidence is human-entered, not
 automatic physical proof; manual PASS is not tour scheduling, reservation,
 READY, or movement authorization. Approved narration/audio duration is not yet
 linked to versioned POI content, so API duration is explicitly incomplete and
-reports the dwell subtotal only. Branch authoring, branch requests/cutoff,
-project POI YAML/frame mapping, Tour runtime and command transport remain staged
-or pending. See ADR-0023. ERD, preparation sequence and verification-state
+reports its available duration fields without inventing audio evidence. Branch requests are replaced by the Viewer vote (ADR-0065);
+Tour runtime and robot-polled command transport are implemented; project POI YAML/frame mapping remains separate. See ADR-0023. ERD, preparation sequence and verification-state
 diagrams require member redraw/review and remain pending.
+
+
+### Operator disconnect End Early — Phiếu v1.12 §3.2.c (ADR-0073, 27/11/2026)
+
+`GET /api/staff/manage/tours/{id}` records contact only for the assigned Operator of a RUNNING Tour, throttled to 10s.
+It explicitly commits a short Tour-first persistence transaction before its normal read snapshot; this is the scoped
+heartbeat exception to read-only queries. SQL v1.26 `TourOperatorPresence` prevents heartbeat writes from changing
+`Tours.RowVersion`. Start initializes it atomically. TourDetails adds read-only `operatorLastSeenAt`,
+`operatorDisconnectedSince` (lastSeen after the threshold, otherwise null; both null outside RUNNING),
+`operatorDisconnectEndEarlyMinutes` (server configuration, positive, default 5), and `endedEarlyByBackupStaff`
+(nullable `{actorUserId, actorName, operatorUserId, operatorName, operatorLastSeenAt}` for the ended-early history/banner).
+
+`POST /api/staff/manage/tours/{id}/end-early` retains its request/receipt contract. Another Staff may use it only when
+lastSeen is null/missing or the configured interval elapsed. It reads presence after the shared Tour root lock.
+409 `OPERATOR_STILL_CONNECTED` carries ISO timestamps in `errors.operatorLastSeenAt` and `errors.allowedAt`.
+Other roles, including Admin, remain 403. No other Operator control is opened. `allowedActions.endEarly` includes
+this advisory rule; legacy null contact can be allowed immediately. `TOUR_ENDED_EARLY.DataJson` adds
+`byBackupStaff`, `operatorUserId`, `operatorLastSeenAt` on backup actions alongside existing hold-end evidence.
+
+One `TOUR_CANCEL_NOTICE_REQUESTED` audit for registrations with active ACCEPTED rows commits with End Early; the existing
+worker uses a distinct ended-early email, with no technical reason, code or link. No invitation/session mutation is
+added. Disabled email records FAILED/EMAIL_DISABLED. These scoped changes implement the owner-provided Phiếu v1.12
+rule. Report 3 BR-17/21 and Phiếu v1.12 grant no Admin runtime action. The missing-presence/configuration
+exceptions in current code are tracked in change #470; the required minimum remains five minutes.
+The queued notice records `kind: "ENDED_EARLY"`; Cancel/AutoCancel records `"CANCELLED"`, and the worker never infers the template from Tour fields.
+
+
+### Viewer route expansion and latest-map shortcut (2026-12-02)
+
+Owner request: voting uses all selected POIs of a route, keeping at least three POIs and the existing 100-stop route limit.
+The first POI, return-to-start, dwell and all-directed-leg test requirements remain in force.
+For more than eight POIs, `TourSchedule.EstimatedDurationSeconds` uses the smaller of incoming/outgoing edge-sum upper
+bounds plus the fixed start-to-first leg. This may reserve more time than any actual order needs; it never enumerates
+factorially many orders for a large route. Existing estimates for three/four POIs are unchanged.
+`RouteTestRuns.TraversedStopIdsJson` stays NVARCHAR(1000): existing GUID arrays remain readable; orders whose GUID JSON
+exceeds the column use `{ "stopOrders": [...] }`, resolved against the run's own immutable revision stops. The HTTP
+`traversedStopIds` and named steps still contain GUIDs. Deploy the compatible reader and writer together; an older
+backend cannot interpret compact orders. No database patch or generated EF change is required.
+
+Staff route details offer **Cập nhật map mới nhất** next to **Sửa tuyến** on the current revision. It opens the editor
+with `?mapVersionId=<id>` for the newest active version in the same area, only when that version has current technical
+eligibility and at least one usable POI with approved narration. The draft keeps the route name/description/voting flag,
+clears old-map stops and start/end coordinates, and requires Staff to review and explicitly save a new revision.
+A newer ineligible map is explained rather than replaced silently by an older one. Existing Tours keep their revision.

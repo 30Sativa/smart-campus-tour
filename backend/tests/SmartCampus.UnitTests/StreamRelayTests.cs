@@ -79,7 +79,8 @@ public sealed class StreamRelayTests
         var relay = Relay();
         Assert.Equal(RelayDecision.UnknownCaller, await relay.Ask("publish", key: "wrong", user: "nuc", password: PublishPassword));
         Assert.Equal(RelayDecision.UnknownCaller, await relay.Ask("publish", key: null, user: "nuc", password: PublishPassword));
-        var unconfigured = new AuthorizeRelayRequestHandler(new StreamRelaySettings(), Entitlement(new StreamRelaySettings(), new Clock(Now)));
+        var unconfigured = new AuthorizeRelayRequestHandler(new StreamRelaySettings(), Entitlement(new StreamRelaySettings(), new Clock(Now)),
+            new GuideVoiceEntitlement(new StreamRelaySettings(), new FakeTalkReader(), new FakeReader(), new Clock(Now)));
         Assert.Equal(RelayDecision.UnknownCaller, await unconfigured.Handle(new("publish", "publish", "quest", "nuc", PublishPassword, null, null), default));
     }
 
@@ -166,6 +167,242 @@ public sealed class StreamRelayTests
         Assert.Null(other.Stream);
     }
 
+    // --- ADR-0063: the Tour's fallback video on the relay path fallback-{tourId} -------------------------------------
+
+    private static readonly Guid TourId = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+    private static readonly string FallbackPath = "fallback-aaaaaaaabbbbccccddddeeeeeeeeeeee";
+
+    [Fact]
+    public void FallbackPath_IsOnlyTheExactFormTheBackendMakes()
+    {
+        Assert.Equal(FallbackPath, FallbackPaths.For(TourId));
+        Assert.True(FallbackPaths.TryParse(FallbackPath, out var parsed));
+        Assert.Equal(TourId, parsed);
+        Assert.False(FallbackPaths.TryParse("fallback-AAAAAAAABBBBCCCCDDDDEEEEEEEEEEEE", out _));
+        Assert.False(FallbackPaths.TryParse("fallback-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", out _));
+        Assert.False(FallbackPaths.TryParse("fallback-", out _));
+        Assert.False(FallbackPaths.TryParse("quest", out _));
+        Assert.False(FallbackPaths.TryParse(null, out _));
+    }
+
+    [Fact]
+    public async Task FallbackPublish_NeedsTheRelayHostsOwnPublisher()
+    {
+        var relay = Relay();
+        Assert.Equal(RelayDecision.Allow, await relay.Ask("publish", path: FallbackPath, user: FallbackPaths.PublishUser, password: Key));
+        Assert.Equal(RelayDecision.Deny, await relay.Ask("publish", path: FallbackPath, user: FallbackPaths.PublishUser, password: "wrong"));
+        // The NUC's credentials publish the camera only.
+        Assert.Equal(RelayDecision.Deny, await relay.Ask("publish", path: FallbackPath, user: "nuc", password: PublishPassword));
+        Assert.Equal(RelayDecision.Deny, await relay.Ask("publish", user: FallbackPaths.PublishUser, password: Key));
+        Assert.Equal(RelayDecision.UnknownCaller, await relay.Ask("publish", key: "wrong", path: FallbackPath, user: FallbackPaths.PublishUser, password: Key));
+    }
+
+    [Fact]
+    public async Task FallbackRead_FollowsTheSessionsFallbackEntitlement_AndTheReaperCutsItWhenItEnds()
+    {
+        var relay = Relay();
+        var access = relay.Entitlement.IssueFallback(Session, TourId);
+        Assert.Equal("https://stream.example.test:8889/" + FallbackPath + "/whep", access.WhepUrl);
+        Assert.Equal(StreamTokenKinds.Fallback, StreamTokens.Read(relay.Settings, access.Token)!.Kind);
+
+        relay.Reader.FallbackEntitled = true;
+        Assert.Equal(RelayDecision.Allow, await relay.Ask("read", path: FallbackPath, query: "token=" + access.Token));
+        Assert.Equal((Session, TourId), relay.Reader.LastFallbackAsked);
+
+        relay.Clock.Now = Now.AddSeconds(120);
+        Assert.Equal(RelayDecision.Deny, await relay.Ask("read", path: FallbackPath, query: "token=" + access.Token));
+        Assert.Equal(RelayDecision.Allow, await relay.Ask("read", path: FallbackPath, query: "token=" + access.Token, recheck: true));
+
+        // End Early, a revoked session or a finished Tour: the next recheck (every 5 s) kicks the viewer.
+        relay.Reader.FallbackEntitled = false;
+        Assert.Equal(RelayDecision.Deny, await relay.Ask("read", path: FallbackPath, query: "token=" + access.Token, recheck: true));
+    }
+
+    [Fact]
+    public async Task LiveAndFallbackTokens_OpenOnlyTheirOwnPath()
+    {
+        var relay = Relay();
+        relay.Reader.Entitled = true;
+        relay.Reader.FallbackEntitled = true;
+        var live = relay.Entitlement.Issue(StreamTokenKinds.Student, Session).Token;
+        var fallback = relay.Entitlement.IssueFallback(Session, TourId).Token;
+
+        Assert.Equal(RelayDecision.Deny, await relay.Ask("read", path: FallbackPath, query: "token=" + live));
+        Assert.Equal(RelayDecision.Deny, await relay.Ask("read", query: "token=" + fallback));
+        Assert.Equal(RelayDecision.Deny, await relay.Ask("read", query: "token=" + fallback, recheck: true));
+    }
+
+    [Fact]
+    public async Task FallbackSource_IsTheSignedUploadedVideoOfARunningTour_ForTheRelayOnly()
+    {
+        var reader = new FakeReader();
+        var cloudinary = new SmartCampus.Application.Features.FallbackVideo.CloudinarySettings("demo-cloud", "123456", "secret");
+        var handler = new GetFallbackVideoSourceQueryHandler(Settings(), cloudinary, reader);
+        var publicId = "smartcampus/tours/fallback/0123456789abcdef0123456789abcdef";
+
+        reader.RunningFallbackVideo = $"https://res.cloudinary.com/demo-cloud/video/authenticated/{publicId}.mp4";
+        var source = await handler.Handle(new(Key, FallbackPath), default);
+        Assert.Equal(RelayDecision.Allow, source.Decision);
+        Assert.StartsWith("https://res.cloudinary.com/demo-cloud/video/authenticated/s--", source.Url);
+        Assert.EndsWith("--/c_limit,h_720,w_1280,vc_h264:baseline:3.1,ki_2.0/" + publicId + ".mp4", source.Url);
+
+        Assert.Equal(RelayDecision.UnknownCaller, (await handler.Handle(new("wrong", FallbackPath), default)).Decision);
+        Assert.Equal(RelayDecision.Deny, (await handler.Handle(new(Key, "quest"), default)).Decision);
+        // An address someone typed, another cloud, or no RUNNING Tour: nothing to play.
+        reader.RunningFallbackVideo = "https://example.test/video.mp4";
+        Assert.Equal(RelayDecision.Deny, (await handler.Handle(new(Key, FallbackPath), default)).Decision);
+        reader.RunningFallbackVideo = $"https://res.cloudinary.com/other-cloud/video/authenticated/{publicId}.mp4";
+        Assert.Equal(RelayDecision.Deny, (await handler.Handle(new(Key, FallbackPath), default)).Decision);
+        reader.RunningFallbackVideo = null;
+        Assert.Equal(RelayDecision.Deny, (await handler.Handle(new(Key, FallbackPath), default)).Decision);
+        var withoutCloudinary = new GetFallbackVideoSourceQueryHandler(Settings(), new SmartCampus.Application.Features.FallbackVideo.CloudinarySettings(), reader);
+        Assert.Equal(RelayDecision.Deny, (await withoutCloudinary.Handle(new(Key, FallbackPath), default)).Decision);
+    }
+
+    // --- ADR-0075 stage 2: the publisher plays the fallback video from the POI the Operator chose -------------------------
+
+    [Fact]
+    public async Task FallbackPosition_StartsAtTheChosenPoisMark_AndTheSegmentChangesOnlyWithAChoice()
+    {
+        var reader = new FakeReader();
+        var handler = new GetFallbackVideoPositionQueryHandler(Settings(), reader);
+        const string video = "https://res.cloudinary.com/demo-cloud/video/authenticated/smartcampus/tours/fallback/0123456789abcdef0123456789abcdef.mp4";
+        Guid a = Guid.NewGuid(), b = Guid.NewGuid(), unmarked = Guid.NewGuid();
+        var marks = System.Text.Json.JsonSerializer.Serialize(new SmartCampus.Application.Features.Tours.FallbackVideoMarksData(video,
+            [new(a, 4), new(b, 95)]), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        async Task<FallbackVideoPosition> Chosen(long? eventId, Guid? stop, string? marksJson = null, string url = video)
+        {
+            reader.Selection = new(url, eventId, stop is { } id ? SmartCampus.Application.Features.Tours.TourFallbackVideoPoi.Data(id) : null,
+                marksJson ?? marks);
+            return await handler.Handle(new(Key, FallbackPath), default);
+        }
+
+        // Before a choice (or after a later switch): from the beginning of the recording, whatever the robot does.
+        Assert.Equal("start -", (await Chosen(null, null)).Line);
+        // The Operator chose A: a new segment at A's mark.
+        var atA = await Chosen(41, a);
+        Assert.Equal((RelayDecision.Allow, 41L.ToString("x32"), (int?)4), (atA.Decision, atA.Segment, atA.StartSeconds));
+        Assert.Matches("^[0-9a-f]{32}$", atA.Segment!);
+        // Then B; choosing A again is a new choice, so it replays from A's mark.
+        Assert.Equal($"{42L:x32} 95", (await Chosen(42, b)).Line);
+        Assert.Equal($"{43L:x32} 4", (await Chosen(43, a)).Line);
+        // A POI that lost its mark, no marks, or marks for an older video: no second, the publisher keeps playing.
+        Assert.Equal($"{44L:x32} -", (await Chosen(44, unmarked)).Line);
+        Assert.Equal($"{44L:x32} -", (await Chosen(44, a, marksJson: "null")).Line);
+        Assert.Equal($"{44L:x32} -", (await Chosen(44, a, url: video.Replace("0123", "4567"))).Line);
+
+        reader.Selection = null;
+        Assert.Equal(RelayDecision.Deny, (await handler.Handle(new(Key, FallbackPath), default)).Decision);
+        reader.Selection = new(video, null, null, marks);
+        Assert.Equal(RelayDecision.Deny, (await handler.Handle(new(Key, "quest"), default)).Decision);
+        Assert.Equal(RelayDecision.UnknownCaller, (await handler.Handle(new("wrong", FallbackPath), default)).Decision);
+    }
+
+    // --- ADR-0072: the Operator's live voice on the relay path voice-{tourId} -----------------------------------------
+
+    private static readonly string VoicePath = "voice-aaaaaaaabbbbccccddddeeeeeeeeeeee";
+
+    [Fact]
+    public void VoicePath_IsOnlyTheExactFormTheBackendMakes()
+    {
+        Assert.Equal(VoicePath, GuideVoicePaths.For(TourId));
+        Assert.True(GuideVoicePaths.TryParse(VoicePath, out var parsed));
+        Assert.Equal(TourId, parsed);
+        Assert.False(GuideVoicePaths.TryParse("voice-AAAAAAAABBBBCCCCDDDDEEEEEEEEEEEE", out _));
+        Assert.False(GuideVoicePaths.TryParse("voice-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", out _));
+        Assert.False(GuideVoicePaths.TryParse(FallbackPath, out _));
+        Assert.False(GuideVoicePaths.TryParse(null, out _));
+    }
+
+    [Fact]
+    public async Task VoicePublish_IsOnlyTheToursOperator_WhileTheTalkWindowIsOpen()
+    {
+        var relay = Relay();
+        relay.Talk.Tour = new(TourId, "RUNNING", Now.AddMinutes(-10), StaffUser, "Operator");
+        var access = relay.Voice.IssuePublish(StaffUser, TourId);
+        Assert.Equal("https://stream.example.test:8889/" + VoicePath + "/whip", access.Url);
+        var query = "token=" + access.Token;
+
+        Assert.Equal(RelayDecision.Allow, await relay.Ask("publish", path: VoicePath, query: query));
+        // A publisher token never reads; the NUC password does not publish the voice; the token opens no other path.
+        Assert.Equal(RelayDecision.Deny, await relay.Ask("read", path: VoicePath, query: query));
+        Assert.Equal(RelayDecision.Deny, await relay.Ask("publish", path: VoicePath, user: "nuc", password: PublishPassword));
+        Assert.Equal(RelayDecision.Deny, await relay.Ask("publish", query: query));
+        Assert.Equal(RelayDecision.Deny, await relay.Ask("publish", path: "voice-" + Guid.NewGuid().ToString("N"), query: query));
+
+        // Another Operator now, or the Tour ended: refused, and the reaper cuts the open session.
+        relay.Talk.Tour = relay.Talk.Tour with { OperatorUserId = Guid.NewGuid() };
+        Assert.Equal(RelayDecision.Deny, await relay.Ask("publish", path: VoicePath, query: query));
+        relay.Talk.Tour = relay.Talk.Tour with { OperatorUserId = StaffUser };
+        Assert.Equal(RelayDecision.Allow, await relay.Ask("publish", path: VoicePath, query: query, recheck: true));
+        relay.Talk.Tour = relay.Talk.Tour with { State = "COMPLETED" };
+        Assert.Equal(RelayDecision.Deny, await relay.Ask("publish", path: VoicePath, query: query, recheck: true));
+    }
+
+    [Fact]
+    public async Task VoiceRead_IsASessionOfThatTour_AndTheReaperKeepsItAfterTheTokenExpires()
+    {
+        var relay = Relay();
+        relay.Talk.Tour = new(TourId, "READY", Now.AddMinutes(10), StaffUser, "Operator");
+        relay.Reader.InTour = true;
+        var access = relay.Voice.IssueListen(Session, TourId);
+        Assert.Equal("https://stream.example.test:8889/" + VoicePath + "/whep", access.Url);
+        var query = "token=" + access.Token;
+
+        Assert.Equal(RelayDecision.Allow, await relay.Ask("read", path: VoicePath, query: query));
+        Assert.Equal((Session, TourId), relay.Reader.LastInTourAsked);
+        Assert.Equal(RelayDecision.Deny, await relay.Ask("publish", path: VoicePath, query: query));
+        // A camera token does not open the voice, nor a listener token the camera.
+        relay.Reader.Entitled = true;
+        var camera = relay.Entitlement.Issue(StreamTokenKinds.Student, Session).Token;
+        Assert.Equal(RelayDecision.Deny, await relay.Ask("read", path: VoicePath, query: "token=" + camera));
+        Assert.Equal(RelayDecision.Deny, await relay.Ask("read", query: query));
+
+        relay.Clock.Now = Now.AddSeconds(120);
+        Assert.Equal(RelayDecision.Deny, await relay.Ask("read", path: VoicePath, query: query));
+        Assert.Equal(RelayDecision.Allow, await relay.Ask("read", path: VoicePath, query: query, recheck: true));
+
+        // A revoked session is cut by the reaper.
+        relay.Reader.InTour = false;
+        Assert.Equal(RelayDecision.Deny, await relay.Ask("read", path: VoicePath, query: query, recheck: true));
+    }
+
+    [Fact]
+    public async Task VoiceRead_WaitsForTheTalkWindow()
+    {
+        var relay = Relay();
+        relay.Reader.InTour = true;
+        relay.Talk.Tour = new(TourId, "SCHEDULED", Now.AddMinutes(30), StaffUser, "Operator");
+        var query = "token=" + relay.Voice.IssueListen(Session, TourId).Token;
+
+        Assert.Equal(RelayDecision.Deny, await relay.Ask("read", path: VoicePath, query: query));
+        relay.Talk.Tour = relay.Talk.Tour with { ScheduledStartAt = Now.AddMinutes(14) };
+        Assert.Equal(RelayDecision.Allow, await relay.Ask("read", path: VoicePath, query: query));
+    }
+
+    [Fact]
+    public async Task StaffVoiceAccess_IsForTheOperator_InTheWindow_WithAConfiguredRelay()
+    {
+        var talk = new FakeTalkReader { Tour = new(TourId, "RUNNING", Now, StaffUser, "Operator") };
+        var clock = new Clock(Now);
+        GetStaffGuideVoiceAccessQueryHandler Handler(StreamRelaySettings settings) =>
+            new(talk, settings, new GuideVoiceEntitlement(settings, talk, new FakeReader(), clock), clock);
+
+        var access = await Handler(Settings()).Handle(new(TourId, StaffUser), default);
+        Assert.Equal(StreamTokenKinds.VoicePublisher, StreamTokens.Read(Settings(), access.Token)!.Kind);
+        Assert.Equal(Now.AddSeconds(120), access.ExpiresAt);
+        await Assert.ThrowsAsync<SmartCampus.Application.Common.Exceptions.ForbiddenException>(() =>
+            Handler(Settings()).Handle(new(TourId, Guid.NewGuid()), default));
+        await Assert.ThrowsAsync<SmartCampus.Application.Common.Exceptions.NotFoundException>(() =>
+            Handler(Settings()).Handle(new(Guid.NewGuid(), StaffUser), default));
+        var refused = await Assert.ThrowsAsync<SmartCampus.Application.Common.Exceptions.ConflictException>(() =>
+            Handler(new StreamRelaySettings()).Handle(new(TourId, StaffUser), default));
+        Assert.Equal(GuideVoiceErrors.NotAvailable, refused.Code);
+        talk.Tour = talk.Tour with { State = "COMPLETED" };
+        await Assert.ThrowsAsync<SmartCampus.Application.Common.Exceptions.ConflictException>(() =>
+            Handler(Settings()).Handle(new(TourId, StaffUser), default));
+    }
+
     private static StreamEntitlement Entitlement(StreamRelaySettings settings, TimeProvider clock, FakeReader? reader = null, FakeStore? store = null) =>
         new(settings, reader ?? new FakeReader(), store ?? new FakeStore(), clock);
 
@@ -177,13 +414,16 @@ public sealed class StreamRelayTests
         public FakeReader Reader { get; } = new();
         public FakeStore Store { get; } = new();
         public StreamRelaySettings Settings { get; } = StreamRelayTests.Settings();
+        public FakeTalkReader Talk { get; } = new();
         public StreamEntitlement Entitlement { get; }
+        public GuideVoiceEntitlement Voice { get; }
         private readonly AuthorizeRelayRequestHandler handler;
 
         public RelayFixture()
         {
             Entitlement = new StreamEntitlement(Settings, Reader, Store, Clock);
-            handler = new AuthorizeRelayRequestHandler(Settings, Entitlement);
+            Voice = new GuideVoiceEntitlement(Settings, Talk, Reader, Clock);
+            handler = new AuthorizeRelayRequestHandler(Settings, Entitlement, Voice);
         }
 
         public Task<RelayDecision> Ask(string action, string? key = Key, string path = "quest", string? user = null,
@@ -207,6 +447,38 @@ public sealed class StreamRelayTests
             LastAsked = (sessionId, robotCode);
             return Task.FromResult(Entitled);
         }
+
+        public bool FallbackEntitled { get; set; }
+        public (Guid Session, Guid Tour)? LastFallbackAsked { get; private set; }
+        public string? RunningFallbackVideo { get; set; }
+
+        public Task<bool> StudentSessionMayWatchFallbackAsync(Guid sessionId, Guid tourId, DateTimeOffset now, CancellationToken ct)
+        {
+            LastFallbackAsked = (sessionId, tourId);
+            return Task.FromResult(FallbackEntitled);
+        }
+
+        public Task<string?> RunningTourFallbackVideoAsync(Guid tourId, CancellationToken ct) => Task.FromResult(RunningFallbackVideo);
+
+        public FallbackVideoSelection? Selection { get; set; }
+        public Task<FallbackVideoSelection?> RunningTourFallbackSelectionAsync(Guid tourId, CancellationToken ct) => Task.FromResult(Selection);
+
+        public bool InTour { get; set; }
+        public (Guid Session, Guid Tour)? LastInTourAsked { get; private set; }
+
+        public Task<bool> StudentSessionIsInTourAsync(Guid sessionId, Guid tourId, DateTimeOffset now, CancellationToken ct)
+        {
+            LastInTourAsked = (sessionId, tourId);
+            return Task.FromResult(InTour);
+        }
+    }
+
+    private sealed class FakeTalkReader : ITourTalkReader
+    {
+        public TourTalkTour? Tour { get; set; }
+        public Task<TourTalkTour?> GetTourAsync(Guid tourId, CancellationToken ct) => Task.FromResult(Tour?.TourId == tourId ? Tour : null);
+        public Task<TourTalkViewer?> FindViewerAsync(Guid tourId, byte[] tokenHash, DateTimeOffset now, CancellationToken ct) =>
+            Task.FromResult<TourTalkViewer?>(null);
     }
 
     private sealed class FakeRobots(RobotCameraFacts? facts) : IRobotCameraReader

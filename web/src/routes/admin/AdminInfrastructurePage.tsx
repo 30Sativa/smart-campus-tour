@@ -1,21 +1,20 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
-  Activity,
   Layers,
-  RefreshCw,
-  ShieldAlert,
 } from 'lucide-react'
 import { KpiRow, KpiTile } from '../../components/ui/Charts'
-import { PageHeader, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
-import { buttonClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
-import { AdminErrorPanel, AdminPage, SkeletonRows } from '../../features/administration/AdminUi'
+import { formatDuration } from '../../components/ui/date-time'
+import { AutoRefreshToggle, LoadErrorPanel, PageHeader, RefreshButton, panelClass, PanelHead } from '../../components/ui/ConsolePrimitives'
+import { rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
+import { AdminPage, SkeletonRows } from '../../features/administration/AdminUi'
 import {
   getInfrastructureHealth,
   type InfrastructureHealth,
 } from '../../features/administration/infrastructure/infrastructure-api'
 import { ToneBadge } from '../../features/technical/TechnicalUi'
 import { stamp } from '../../features/technical/technical-format'
+import { Notice } from '../../components/ui/Notice'
 
 function formatBytes(bytes: number | null | undefined, decimals = 1): string {
   if (bytes === null || bytes === undefined || isNaN(bytes) || bytes === 0) return '0 B'
@@ -25,19 +24,8 @@ function formatBytes(bytes: number | null | undefined, decimals = 1): string {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(decimals))} ${sizes[i]}`
 }
 
-function formatDuration(seconds: number | null | undefined): string {
-  if (!seconds || seconds < 0) return '0 giây'
-  const d = Math.floor(seconds / 86400)
-  const h = Math.floor((seconds % 86400) / 3600)
-  const m = Math.floor((seconds % 3600) / 60)
-  const s = Math.floor(seconds % 60)
-  const parts: string[] = []
-  if (d > 0) parts.push(`${d} ngày`)
-  if (h > 0) parts.push(`${h} giờ`)
-  if (m > 0) parts.push(`${m} phút`)
-  if (parts.length === 0 || s > 0) parts.push(`${s} giây`)
-  return parts.slice(0, 2).join(' ')
-}
+
+const REFRESH_MS = 15_000
 
 export default function AdminInfrastructurePage() {
   const [autoRefresh, setAutoRefresh] = useState(true)
@@ -45,7 +33,7 @@ export default function AdminInfrastructurePage() {
   const healthQuery = useQuery<InfrastructureHealth>({
     queryKey: ['admin', 'infrastructure-health'],
     queryFn: getInfrastructureHealth,
-    refetchInterval: autoRefresh ? 15_000 : false,
+    refetchInterval: autoRefresh ? REFRESH_MS : false,
   })
 
   const data = healthQuery.data
@@ -60,28 +48,9 @@ export default function AdminInfrastructurePage() {
         description="Theo dõi tài nguyên phần cứng máy chủ AWS EC2, tiến trình API ASP.NET Core, cơ sở dữ liệu SQL Server và hệ thống Docker."
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className={buttonClass(autoRefresh ? 'primary' : 'secondary', 'sm')}
-              onClick={() => setAutoRefresh((v) => !v)}
-              title={autoRefresh ? 'Tự động làm mới mỗi 15 giây' : 'Tự động làm mới đang tắt'}
-            >
-              <Activity size={14} aria-hidden="true" />
-              {autoRefresh ? 'Tự làm mới (15s)' : 'Tự làm mới: Tắt'}
-            </button>
-            <button
-              type="button"
-              className={buttonClass('secondary', 'sm')}
-              disabled={healthQuery.isFetching}
-              onClick={() => void healthQuery.refetch()}
-            >
-              <RefreshCw
-                size={14}
-                className={healthQuery.isFetching ? 'animate-spin' : ''}
-                aria-hidden="true"
-              />
-              {healthQuery.isFetching ? 'Đang tải…' : 'Làm mới ngay'}
-            </button>
+            {data && <span className="text-xs text-[#64748b]">Cập nhật lúc {stamp(data.collectedAt)}</span>}
+            <AutoRefreshToggle on={autoRefresh} onToggle={() => setAutoRefresh((v) => !v)} seconds={REFRESH_MS / 1000} />
+            <RefreshButton refreshing={healthQuery.isFetching} onClick={() => void healthQuery.refetch()} />
           </div>
         }
       />
@@ -91,7 +60,7 @@ export default function AdminInfrastructurePage() {
           <SkeletonRows rows={8} label="Đang tải dữ liệu hạ tầng máy chủ…" />
         </section>
       ) : healthQuery.isError && !data ? (
-        <AdminErrorPanel
+        <LoadErrorPanel
           title="Không thể kết nối đến API giám sát hạ tầng"
           description="Máy chủ backend có thể đang khởi động lại hoặc không phản hồi. Kiểm tra lại kết nối mạng."
           onRetry={() => void healthQuery.refetch()}
@@ -99,16 +68,10 @@ export default function AdminInfrastructurePage() {
       ) : !data ? null : (
         <div className="space-y-4">
           {healthQuery.isError && (
-            <div
-              role="alert"
-              className="flex items-center gap-3 rounded-xl border border-[#fde68a] bg-[#fffbeb] p-4 text-[13px] text-[#92400e]"
-            >
-              <ShieldAlert size={20} className="shrink-0" aria-hidden="true" />
-              <p>
-                Không cập nhật được số liệu mới. Các số bên dưới là lần đo thành công gần nhất lúc{' '}
-                <strong>{stamp(data.collectedAt)}</strong>, không phải trạng thái hiện tại.
-              </p>
-            </div>
+            <Notice tone="warn">
+              Không cập nhật được số liệu mới. Các số bên dưới là lần đo thành công gần nhất lúc{' '}
+              <strong>{stamp(data.collectedAt)}</strong>, không phải trạng thái hiện tại.
+            </Notice>
           )}
           {/* KPI Headline Tiles */}
           <KpiRow label="Tổng quan hạ tầng">
@@ -117,7 +80,7 @@ export default function AdminInfrastructurePage() {
               value={data.host.cpuPercent !== null ? `${data.host.cpuPercent}%` : '-'}
               note={
                 data.host.cpuPercent !== null
-                  ? `${data.host.processorCount} vCPUs`
+                  ? `${data.host.processorCount} lõi xử lý`
                   : 'Chưa đo được (lần đo đầu hoặc không hỗ trợ)'
               }
               tone={
@@ -150,16 +113,10 @@ export default function AdminInfrastructurePage() {
 
           {/* Database Alert if degraded */}
           {!data.database.canConnect && (
-            <div
-              role="alert"
-              className="flex items-center gap-3 rounded-xl border border-[#f5c8c2] bg-[#fff4f2] p-4 text-[13px] text-[#9d3428]"
-            >
-              <ShieldAlert size={20} className="shrink-0 text-[#b23e31]" aria-hidden="true" />
-              <div>
-                <p className="font-bold">Cảnh báo: Cơ sở dữ liệu SQL Server không thể truy cập!</p>
-                <p className="mt-0.5 text-xs text-[#b23e31]">{data.database.error ?? 'Không thể kết nối đến máy chủ SQL.'}</p>
-              </div>
-            </div>
+            <Notice tone="danger">
+              <p className="font-bold">Không truy cập được cơ sở dữ liệu SQL Server.</p>
+              <p className="mt-0.5 text-xs">{data.database.error ?? 'Không thể kết nối đến máy chủ SQL.'}</p>
+            </Notice>
           )}
 
           {/* Grid Layout: Host System & Runtime */}
@@ -182,10 +139,10 @@ export default function AdminInfrastructurePage() {
                   <dt className="text-[#64748b]">Hệ điều hành</dt>
                   <dd className="text-[#334155]">{data.host.osDescription} ({data.host.osArchitecture})</dd>
                   <dt className="text-[#64748b]">Số lõi vi xử lý</dt>
-                  <dd className="text-[#334155]">{data.host.processorCount} vCPUs</dd>
+                  <dd className="text-[#334155]">{data.host.processorCount} lõi</dd>
                   {data.host.loadAverages && (
                     <>
-                      <dt className="text-[#64748b]">Tải trung bình</dt>
+                      <dt className="text-[#64748b]" title="Số việc đang chờ CPU, tính trung bình">Tải trung bình</dt>
                       <dd className="font-mono text-[#334155]">
                         {data.host.loadAverages.map((l) => l.toFixed(2)).join(' · ')} (1, 5, 15 phút)
                       </dd>
@@ -193,7 +150,7 @@ export default function AdminInfrastructurePage() {
                   )}
                   {memory && memory.swapTotalBytes !== null && memory.swapTotalBytes > 0 && (
                     <>
-                      <dt className="text-[#64748b]">Bộ nhớ Swap</dt>
+                      <dt className="text-[#64748b]" title="Phần ổ đĩa dùng tạm khi RAM đầy (swap)">Bộ nhớ tạm trên ổ đĩa</dt>
                       <dd className="text-[#334155]">
                         {formatBytes(memory.swapUsedBytes)} / {formatBytes(memory.swapTotalBytes)} ({memory.swapUsedPercent}%)
                       </dd>
@@ -210,23 +167,23 @@ export default function AdminInfrastructurePage() {
             {/* Backend Runtime & Process */}
             <section className={panelClass} aria-label="Tiến trình Backend API">
               <PanelHead
-                title="Tiến trình API Backend (.NET)"
+                title="Dịch vụ API của hệ thống (.NET)"
                 description={`Chạy liên tục: ${formatDuration(data.runtime.processUptimeSeconds)}`}
                 action={<ToneBadge tone="info">{data.runtime.environment}</ToneBadge>}
               />
               <div className="p-4 space-y-3">
                 <dl className="grid grid-cols-[minmax(0,9rem)_1fr] gap-x-3 gap-y-2 text-[13px]">
-                  <dt className="text-[#64748b]">Runtime .NET</dt>
+                  <dt className="text-[#64748b]">Phiên bản .NET</dt>
                   <dd className="font-medium text-[#0f172a]">{data.runtime.frameworkVersion}</dd>
-                  <dt className="text-[#64748b]">Bộ nhớ Working Set</dt>
+                  <dt className="text-[#64748b]" title="Working set: RAM tiến trình API đang chiếm">RAM API đang dùng</dt>
                   <dd className="font-mono text-[#334155]">{formatBytes(data.runtime.workingSetBytes)}</dd>
-                  <dt className="text-[#64748b]">Bộ nhớ Managed (GC)</dt>
+                  <dt className="text-[#64748b]" title="Managed heap do bộ dọn rác (GC) quản lý">Bộ nhớ dữ liệu của API</dt>
                   <dd className="font-mono text-[#334155]">{formatBytes(data.runtime.gcTotalMemoryBytes)}</dd>
-                  <dt className="text-[#64748b]">Số luồng xử lý (Threads)</dt>
-                  <dd className="text-[#334155]">{data.runtime.threadCount} threads</dd>
-                  <dt className="text-[#64748b]">Provider Database</dt>
+                  <dt className="text-[#64748b]" title="Threads">Số luồng xử lý</dt>
+                  <dd className="text-[#334155]">{data.runtime.threadCount} luồng</dd>
+                  <dt className="text-[#64748b]">Loại cơ sở dữ liệu</dt>
                   <dd className="text-[#334155] font-mono text-xs">{data.database.provider}</dd>
-                  <dt className="text-[#64748b]">Độ trễ truy vấn DB</dt>
+                  <dt className="text-[#64748b]">Thời gian phản hồi cơ sở dữ liệu</dt>
                   <dd className="text-[#334155] font-semibold">
                     {data.database.latencyMs !== null ? `${data.database.latencyMs} ms` : 'Không phản hồi'}
                   </dd>
@@ -238,7 +195,7 @@ export default function AdminInfrastructurePage() {
           {/* Docker & Containers */}
           <section className={panelClass} aria-label="Docker và Container">
             <PanelHead
-              title="Docker & Container Stack"
+              title="Các dịch vụ chạy trên máy chủ (Docker)"
               description="Trạng thái các container phục vụ dịch vụ CampusTour trên máy chủ."
               action={
                 <ToneBadge tone={data.docker.status === 'ONLINE' ? 'ok' : 'muted'}>
@@ -266,7 +223,7 @@ export default function AdminInfrastructurePage() {
                   <table className="w-full min-w-[600px] text-left">
                     <thead className="border-b border-[#e2e8f0]">
                       <tr>
-                        <th className={thClass}>Tên Container</th>
+                        <th className={thClass}>Tên dịch vụ (container)</th>
                         <th className={thClass}>Trạng thái</th>
                         <th className={thClass}>Sức khỏe</th>
                         <th className={thClass}>Khởi động lại</th>

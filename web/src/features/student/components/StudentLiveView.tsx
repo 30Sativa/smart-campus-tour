@@ -1,14 +1,17 @@
-import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
-import { Bot, Captions, Check, Clock3, Compass, Flag, ListOrdered, MapPin, MessageSquare, Route } from 'lucide-react'
+import { useId, type ReactNode } from 'react'
+import { ArrowRight, Captions, Check, Clock3, Compass, Flag, Headset, ListOrdered, MapPin, MessageSquare, Route, Vote } from 'lucide-react'
 import type { PoiDetail, StudentSession, StudentTourSnapshot } from '../student-types'
 import { getStudentStatusDisplay } from '../student-status'
-import { POI_PROGRESS_LABEL, poiMinutes, poiProgress } from '../student-route'
+import { poiMinutes, poiProgress, poiStatusText, stopPosition } from '../student-route'
 import { StudentVideoPlayer } from './StudentVideoPlayer'
 import type { QuestSource } from '../../quest-stream/stream-access'
 import { Student2DMap } from './Student2DMap'
 import { StudentNarrationBar } from './StudentNarrationBar'
+import { StudentMetroFlow } from './StudentMetroFlow'
 import { useStudentStore, type StudentLiveTab } from '../student-store'
 import { useNarrationVoice } from '../use-narration-voice'
+import { StudentPanelTabs, type StudentPanelTab } from './StudentPanelTabs'
+import { studentPanel } from './student-panel'
 import '../student.css'
 import '../student-live.css'
 
@@ -18,6 +21,12 @@ interface StudentLiveViewProps {
   snapshot: StudentTourSnapshot
   /** The "Hỏi AI" panel. Defaults to the demo assistant with simulated answers. */
   ai?: ReactNode
+  /** ADR-0070: the "Hướng dẫn viên" panel, talk with the Tour's Operator. Without it the tab is not shown. */
+  talk?: ReactNode
+  /** Guide messages not yet looked at, shown on the tab. */
+  talkUnread?: number
+  /** ADR-0065: a ballot is open; it lives in the guide chat, so its tab says so while another tab is shown. */
+  talkVoteOpen?: boolean
   /** False hides the 2D map tab, for Tours without a robot pose feed. */
   showMap?: boolean
   /** Caption title while no stop is known (default: the Tour name). */
@@ -26,26 +35,29 @@ interface StudentLiveViewProps {
   narrationIdleText?: string
   /** Badge and empty-state message of the video player. */
   video?: { badge?: string; emptyMessage?: string }
-  /** Extra content under the journey rail, e.g. a fallback video link. */
-  notice?: ReactNode
   /** The live relay URL and token (ADR-0055). Omitted = the dev-only LAN URL; null = no live stream. */
   quest?: QuestSource | null
+  /** ADR-0075: the Tour's fallback video on the relay, present only while the Operator has switched to it. */
+  fallback?: QuestSource | null
+  /** The guide's live voice status, shown over the picture. */
+  guideVoice?: ReactNode
 }
 
-const TABS: { key: StudentLiveTab; label: string; Icon: typeof Compass }[] = [
+const TABS: StudentPanelTab<StudentLiveTab>[] = [
   { key: 'stream', label: 'Thuyết minh', Icon: Captions },
   { key: 'map', label: 'Bản đồ 2D', Icon: Compass },
   { key: 'ai', label: 'Hỏi AI', Icon: MessageSquare },
+  { key: 'talk', label: 'Hướng dẫn viên', Icon: Headset },
   { key: 'route', label: 'Lộ trình', Icon: ListOrdered },
 ]
 
 /**
- * The journey leads above the robot's camera and the tabbed information panel.
- * On phones those panels stack in the same reading order.
- * Every tab stays mounted so the AI conversation survives a tab switch.
+ * The robot's camera leads, with the current stop and the journey in one card under it. On desktop a side panel
+ * holds the content tabs down its left edge; on phones the picture and that card stay at the top while the tabs sit
+ * along the bottom of the screen. Every tab stays mounted so the AI conversation survives a tab switch.
  */
-export function StudentLiveView({ snapshot, ai, showMap = true, idleTitle, narrationIdleText, video, notice, quest }: StudentLiveViewProps) {
-  const tabs = showMap ? TABS : TABS.filter((t) => t.key !== 'map')
+export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOpen = false, showMap = true, idleTitle, narrationIdleText, video, quest, fallback, guideVoice }: StudentLiveViewProps) {
+  const tabs = TABS.filter((t) => (showMap || t.key !== 'map') && (talk !== undefined || t.key !== 'talk'))
   const storedTab = useStudentStore((s) => s.activeTab)
   const tab = tabs.some((t) => t.key === storedTab) ? storedTab : tabs[0].key
   const setTab = useStudentStore((s) => s.setActiveTab)
@@ -53,70 +65,48 @@ export function StudentLiveView({ snapshot, ai, showMap = true, idleTitle, narra
   // The live stream carries no sound, so the stop's prepared narration is voiced in this browser.
   const voice = useNarrationVoice(snapshot.narration, audioMuted)
   const baseId = useId()
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
   const statusDisplay = getStudentStatusDisplay(snapshot.step, snapshot.currentPoi?.title, snapshot.tourState)
   const pois = [...snapshot.pois].sort((a, b) => a.order - b.order)
   const nextMinutes = snapshot.nextPoi ? poiMinutes(snapshot.nextPoi) : undefined
   const at = snapshot.currentPoi ?? snapshot.nextPoi
-  const stopLabel = snapshot.step === 'returning' ? 'Về đích' : at ? `Điểm ${at.order} / ${pois.length}` : 'Robot tham quan'
+  const stopLabel = snapshot.step === 'returning' ? 'Về đích' : at ? `Điểm ${stopPosition(at, pois)} / ${pois.length}` : 'Robot tham quan'
 
-  const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
-    if (!step) return
-    event.preventDefault()
-    const index = (tabs.findIndex((t) => t.key === tab) + step + tabs.length) % tabs.length
-    setTab(tabs[index].key)
-    tabRefs.current[index]?.focus()
-  }
-
-  const panel = (key: StudentLiveTab) => ({
-    role: 'tabpanel' as const,
-    id: `${baseId}-panel-${key}`,
-    'aria-labelledby': `${baseId}-tab-${key}`,
-    hidden: tab !== key,
-    className: `st-e-body st-e-body--${key}`,
-  })
+  const panel = (key: StudentLiveTab) => studentPanel(baseId, key, tab)
 
   return (
     <div className="st-ctn st-live-view st-e st-x-live">
-      {pois.length > 0 && <JourneyRail pois={pois} snapshot={snapshot} />}
       <div className="st-e-grid">
         <div className="st-e-main">
           <div className={`st-x-stage st-tone-${statusDisplay.tone}${snapshot.step === 'navigating' || snapshot.step === 'returning' ? ' is-moving' : ''}`}>
             <StudentVideoPlayer streamUrl={snapshot.videoStreamUrl || undefined} statusLabel={stopLabel}
-              badge={video?.badge} emptyMessage={video?.emptyMessage} {...(quest === undefined ? {} : { quest })}
-              onReplayNarration={snapshot.narration ? voice.replay : undefined} />
-            {/* Keep the current stop readable below the picture and its controls. */}
+              badge={video?.badge} emptyMessage={video?.emptyMessage} {...(quest === undefined ? {} : { quest })} fallback={fallback}
+              onReplayNarration={snapshot.narration ? voice.replay : undefined} caption={voice.caption} overlay={guideVoice} />
+          </div>
+          {/* One card under the picture: the current stop on the left, the journey and the next stop on the right. */}
+          <div className={`st-x-now st-tone-${statusDisplay.tone}`}>
             <div className="st-x-caption" aria-live="polite">
               <small><MapPin size={14} aria-hidden="true" />{statusDisplay.label}</small>
               <h2>{snapshot.step === 'returning' ? 'Về điểm kết thúc' : snapshot.currentPoi?.title ?? snapshot.nextPoi?.title ?? idleTitle ?? snapshot.tourName}</h2>
               {statusDisplay.description && <p>{statusDisplay.description}</p>}
             </div>
+            {pois.length > 0 && <JourneyRail pois={pois} snapshot={snapshot} />}
           </div>
-          {notice}
         </div>
 
         <section className="st-e-panel" aria-label="Thông tin buổi tham quan">
-          <div className="st-e-tabs" role="tablist" aria-label="Nội dung buổi tham quan" onKeyDown={onTabKey}
-            style={{ ['--tab' as string]: Math.max(0, tabs.findIndex((t) => t.key === tab)), ['--tabs' as string]: tabs.length }}>
-            <span className="st-e-tabs__ind" aria-hidden="true" />
-            {tabs.map(({ key, label, Icon }, index) => (
-              <button
-                key={key}
-                ref={(el) => { tabRefs.current[index] = el }}
-                type="button"
-                role="tab"
-                id={`${baseId}-tab-${key}`}
-                aria-controls={`${baseId}-panel-${key}`}
-                aria-selected={tab === key}
-                tabIndex={tab === key ? 0 : -1}
-                onClick={() => setTab(key)}
-              >
-                <Icon size={19} aria-hidden="true" />
-                <span>{label}</span>
-              </button>
-            ))}
-          </div>
+          {/* An open ballot shows above the tabs whatever tab is open, so a viewer on Thuyết minh or Hỏi AI still sees it. */}
+          {talk !== undefined && talkVoteOpen && tab !== 'talk' && <button type="button" className="st-e-vote-call" onClick={() => setTab('talk')}>
+            <Vote size={16} aria-hidden="true" /><span>Đang mở bầu chọn điểm đến. Mở phiếu bầu</span><ArrowRight size={16} aria-hidden="true" />
+          </button>}
+          <StudentPanelTabs idBase={baseId} label="Nội dung buổi tham quan" selected={tab} onSelect={setTab}
+            tabs={tabs.map((t) => t.key !== 'talk' || tab === 'talk' ? t : { ...t, badge: <>
+              {talkVoteOpen && <span className="st-talk__vote">
+                <Vote size={12} aria-hidden="true" /><span className="sr-only">, đang mở bầu chọn</span>
+              </span>}
+              {talkUnread > 0 && <span className="st-talk__dot">
+                {talkUnread > 9 ? '9+' : talkUnread}<span className="sr-only"> tin mới</span>
+              </span>}
+            </> })} />
 
           <div {...panel('stream')}>
             <StudentNarrationBar
@@ -155,6 +145,10 @@ export function StudentLiveView({ snapshot, ai, showMap = true, idleTitle, narra
             {ai}
           </div>
 
+          {talk !== undefined && <div {...panel('talk')}>
+            {talk}
+          </div>}
+
           <div {...panel('route')}>
             <ol className="st-e-route">
               {pois.map((poi) => {
@@ -166,7 +160,7 @@ export function StudentLiveView({ snapshot, ai, showMap = true, idleTitle, narra
                     <span>
                       <b>{poi.title}</b>
                       <small>
-                        {state === 'now' ? 'Bạn đang ở đây' : POI_PROGRESS_LABEL[state]}
+                        {state === 'now' ? 'Bạn đang ở đây' : poiStatusText(poi, state)}
                         {state === 'later' && minutes ? `, khoảng ${minutes} phút` : ''}
                       </small>
                     </span>
@@ -195,36 +189,36 @@ function StopThumb({ poi }: { poi: PoiDetail }) {
 }
 
 /**
- * The route as one bar: a pin per stop plus the finish, a lime fill and a
- * robot dot that glide forward as stops are seen, and the stop names under it.
+ * The journey beside the current stop: the stop count and progress, a metro schematic of the stops plus the finish
+ * with the server's stop states, then the next stop. The stop being viewed is the caption's title, so the rail does not
+ * repeat it. Full stop names and states stay in the stations for assistive technology; the "Lộ trình" tab lists them.
  */
 function JourneyRail({ pois, snapshot }: { pois: PoiDetail[]; snapshot: StudentTourSnapshot }) {
   const legs = pois.length + 1
   const states = pois.map((poi) => poiProgress(poi, snapshot))
   const done = states.filter((state) => state === 'done').length
-  const share = snapshot.step === 'returning' ? (legs - 0.5) / legs : (done + (states.includes('now') ? 0.5 : 0)) / legs
+  const returning = snapshot.step === 'returning'
+  const share = returning ? (legs - 0.5) / legs : (done + (states.includes('now') ? 0.5 : 0)) / legs
   const percent = Math.round(Math.min(1, share) * 100)
   const minutes = pois.filter((_, index) => states[index] !== 'done').reduce((sum, poi) => sum + (poiMinutes(poi) ?? 0), 0)
+  const { currentPoi, nextPoi } = snapshot
+  // On a voting Tour the next POI is unknown until the ballot closes; "the finish" is only said when nothing is left.
+  const finishNext = !states.includes('later')
+  const voting = pois.some((poi) => poi.progress)
+  const then = returning || !currentPoi ? null
+    : nextPoi ? nextPoi.title : finishNext ? 'Về điểm kết thúc' : voting ? 'Chưa chốt, theo bầu chọn' : null
+  const position = returning ? pois.length : currentPoi ?? nextPoi ? stopPosition((currentPoi ?? nextPoi)!, pois) : 0
   return (
     <section className="st-x-rail" aria-label="Hành trình">
-      <p className="st-x-rail__head"><span><Route size={20} aria-hidden="true" />Hành trình</span><span className="st-x-rail__meta"><b>{percent}%</b>{minutes ? <span><Clock3 size={14} aria-hidden="true" />còn khoảng {minutes} phút dừng</span> : null}</span></p>
-      <div className="st-x-rail__track" role="progressbar" aria-label="Tiến độ hành trình" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-        <span className="st-x-rail__fill" style={{ width: `${percent}%` }} />
-        {pois.map((poi, index) => (
-          <span key={poi.id} className={`st-x-rail__pin is-${states[index]}`} style={{ left: `${((index + 1) / legs) * 100}%` }} />
-        ))}
-        <span className="st-x-rail__bot" style={{ left: `${percent}%` }} aria-hidden="true"><Bot size={11} /></span>
+      <div className="st-x-rail__row">
+        <span className="st-x-rail__count" title="Điểm dừng"><Route size={16} aria-hidden="true" /><b>{position}</b>/{pois.length}</span>
+        <span className="st-x-rail__meta">
+          <b role="progressbar" aria-label="Tiến độ hành trình" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>{percent}%</b>
+          {minutes ? <span><Clock3 size={13} aria-hidden="true" />còn {minutes} phút</span> : null}
+        </span>
       </div>
-      <ol className="st-x-rail__stops" style={{ gridTemplateColumns: `repeat(${legs}, minmax(0, 1fr))` }}>
-        {pois.map((poi, index) => (
-          <li key={poi.id} className={`is-${states[index]}`} aria-current={states[index] === 'now' ? 'step' : undefined}>
-            <b>{states[index] === 'done' ? <Check size={14} aria-hidden="true" /> : states[index] === 'now' ? <MapPin size={14} aria-hidden="true" /> : null}{String(poi.order).padStart(2, '0')}</b>
-            <span>{poi.title.split(' & ')[0]}</span>
-            <small>{POI_PROGRESS_LABEL[states[index]]}</small>
-          </li>
-        ))}
-        <li className={snapshot.step === 'returning' ? 'is-now' : 'is-later'}><b><Flag size={12} aria-hidden="true" /> Đích</b><span>Về điểm cuối</span></li>
-      </ol>
+      <StudentMetroFlow pois={pois} snapshot={snapshot} />
+      {then && <p className="st-x-rail__then"><ArrowRight size={14} aria-hidden="true" /><small>Kế tiếp</small><b>{then}</b></p>}
     </section>
   )
 }

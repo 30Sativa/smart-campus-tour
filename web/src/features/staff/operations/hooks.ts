@@ -8,20 +8,21 @@ import type { StartConfirmation, TourDetails, TourExecutionSummary, TourListQuer
 /**
  * Server state for running Tours. Everything reads `/api/staff/manage/tours`
  * and shares the Tour management cache keys, so a write anywhere refreshes both
- * the preparation and the operations screens. There is no Tour push event yet
- * (`TourUpdated` is planned), so a Tour someone may act on is re-read often.
+ * the preparation and the operations screens. `TourUpdated` (no payload) makes
+ * the shell re-read them at once, but it may be coalesced or lost, so a Tour
+ * someone may act on is still re-read often.
  */
 const LIVE_TOUR_MS = 3_000
 const LIST_MS = 15_000
 
 const isLive = (detail: TourDetails | undefined) => detail?.tour.state === 'READY' || detail?.tour.state === 'RUNNING'
 
-export function useOperationTour(id: string) {
+export function useOperationTour(id: string, poll = true) {
   return useQuery({
     queryKey: tourKeys.detail(id),
     queryFn: () => toursApi.get(id),
     enabled: Boolean(id),
-    refetchInterval: query => (isLive(query.state.data) ? LIVE_TOUR_MS : false),
+    refetchInterval: query => (poll && isLive(query.state.data) ? LIVE_TOUR_MS : false),
   })
 }
 
@@ -45,10 +46,10 @@ export function useDayTours(day: string) {
 
 const AHEAD_DAYS = 7
 /** `YYYY-MM-DD` a number of campus days after `day` (noon keeps it clear of any date-line edge). */
-const addDays = (day: string, days: number) => new Date(new Date(`${day}T12:00:00+07:00`).getTime() + days * 86_400_000).toISOString().slice(0, 10)
+export const addCampusDays = (day: string, days: number) => new Date(new Date(`${day}T12:00:00+07:00`).getTime() + days * 86_400_000).toISOString().slice(0, 10)
 /** The Tours of the next week after `day`, so the day page shows what is coming even when today is empty. */
 export function useUpcomingTours(day: string) {
-  const query: TourListQuery = { from: dayStart(addDays(day, 1)), to: dayEnd(addDays(day, AHEAD_DAYS)), sort: 'scheduledStartAt', page: 1, size: 20 }
+  const query: TourListQuery = { from: dayStart(addCampusDays(day, 1)), to: dayEnd(addCampusDays(day, AHEAD_DAYS)), sort: 'scheduledStartAt', page: 1, size: 20 }
   return useQuery({ queryKey: tourKeys.list(query), queryFn: () => toursApi.list(query), refetchInterval: LIST_MS })
 }
 
@@ -58,7 +59,7 @@ const RUNNING_QUERY: TourListQuery = { phase: 'RUNNING', sort: 'scheduledStartAt
 export type RunningSituation = Pick<TourExecutionSummary, 'operationalStatus' | 'assistanceReason' | 'currentStep' | 'commandState'>
 export type RunningTour = { tour: TourSummary; execution: RunningSituation | null }
 
-function situationOf(detail: TourDetails): RunningSituation | null {
+export function situationOf(detail: TourDetails): RunningSituation | null {
   const execution = detail.execution
   return execution ? { operationalStatus: execution.operationalStatus, assistanceReason: execution.assistanceReason,
     currentStep: execution.currentStep, commandState: execution.command?.state ?? null } : null
@@ -146,6 +147,34 @@ export function useSetAutoAdvance() {
   const onSettled = useRefreshTours()
   return useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => toursApi.setAutoAdvance(id, enabled),
+    onSettled,
+  })
+}
+
+/** ADR-0075: switch a running Tour's Viewers to the fallback recording or back to live. */
+export function useSetVideoMode() {
+  const onSettled = useRefreshTours()
+  return useMutation({
+    mutationFn: ({ id, mode, reason }: { id: string; mode: 'LIVE' | 'FALLBACK'; reason: string }) => toursApi.setVideoMode(id, mode, reason),
+    onSettled,
+  })
+}
+
+/** ADR-0075 stage 2: choose the POI the fallback recording plays from. */
+export function useSelectFallbackVideoPoi() {
+  const onSettled = useRefreshTours()
+  return useMutation({
+    mutationFn: ({ id, revisionStopId }: { id: string; revisionStopId: string }) => toursApi.selectFallbackVideoPoi(id, revisionStopId),
+    onSettled,
+  })
+}
+
+/** ADR-0065: lock (`locked: true`) or unlock a POI of a voting Tour. */
+export function useStopLock() {
+  const onSettled = useRefreshTours()
+  return useMutation({
+    mutationFn: ({ id, stopId, reason, locked }: { id: string; stopId: string; reason: string; locked: boolean }) =>
+      locked ? toursApi.lockStop(id, stopId, reason) : toursApi.unlockStop(id, stopId, reason),
     onSettled,
   })
 }

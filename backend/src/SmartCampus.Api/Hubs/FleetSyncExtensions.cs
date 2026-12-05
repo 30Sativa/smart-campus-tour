@@ -21,6 +21,14 @@ public static class FleetSyncExtensions
         services.AddSingleton<TourChangeBroadcaster>();
         services.AddSingleton<ITourChangeNotifier>(provider => provider.GetRequiredService<TourChangeBroadcaster>());
         services.AddHostedService(provider => provider.GetRequiredService<TourChangeBroadcaster>());
+        // Replaces the Application default: a committed vote reaches the consoles at once (BallotUpdated, ADR-0065 addendum).
+        services.AddSingleton<TourBallotBroadcaster>();
+        services.AddSingleton<SmartCampus.Application.Features.Tours.ITourBallotNotifier>(provider => provider.GetRequiredService<TourBallotBroadcaster>());
+        services.AddHostedService(provider => provider.GetRequiredService<TourBallotBroadcaster>());
+        // Replaces the Application default: a Technical Staff outcome tells the Staff bells to re-read (StaffNotificationsUpdated).
+        services.AddSingleton<StaffNoticeBroadcaster>();
+        services.AddSingleton<SmartCampus.Application.Features.StaffNotifications.IStaffNoticeNotifier>(provider => provider.GetRequiredService<StaffNoticeBroadcaster>());
+        services.AddHostedService(provider => provider.GetRequiredService<StaffNoticeBroadcaster>());
         services.AddAuthorization(options => options.AddPolicy(
             FleetOperationsAuthorization.StaffPolicy,
             policy => policy.RequireRole(ApplicationRoles.Staff)));
@@ -30,8 +38,12 @@ public static class FleetSyncExtensions
         return services;
     }
 
-    public static void MapFleetOperations(this WebApplication app) =>
+    public static void MapFleetOperations(this WebApplication app)
+    {
         app.MapHub<FleetOperationsHub>(FleetSyncHubPath, options =>
             options.CloseOnAuthenticationExpiration = true)
             .RequireAuthorization(FleetOperationsAuthorization.StaffPolicy);
+        app.MapHub<RepresentativeToursHub>(RepresentativeToursHub.Path, options =>
+            options.CloseOnAuthenticationExpiration = true);
+    }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CHECK_FIX, CHECK_GROUP_LABEL, ROBOT_FAULT_FALLBACK, checkCountText, checkCounts, checkDetail, checkInfo, groupVerdict,
+  CHECK_FIX, CHECK_GROUP_LABEL, ROBOT_FAULT_FALLBACK, checkCountText, checkCounts, checkDetail, checkFix, checkInfo, groupVerdict,
   robotFaultText, robotReasonText,
 } from './operation-labels'
 
@@ -49,6 +49,28 @@ describe('start check details', () => {
     expect(label).toBe('Trang của người vận hành đang mở')
     expect(detail).not.toMatch(/Console/)
     expect(detail).not.toContain(label)
+  })
+
+  it('says why the robot is not idle from the status the server sent', () => {
+    const busy = (status: string) => ({ id: 'executionIdle', passed: false, detail: `Robot đang ${status}, chưa rảnh.` })
+    const navigating = busy('NAVIGATING')
+    const unknown = busy('UNKNOWN')
+    expect(checkDetail(navigating, ['executionIdle'], NOW)).toBe('Robot đang chạy một chặng, chưa xong.')
+    expect(checkDetail(unknown, ['executionIdle'], NOW)).toBe(
+      'Robot chưa xác định được việc đang làm (có thể đang có lệnh đi từ nguồn khác như RViz, hoặc chưa đọc được kết quả chặng trước).')
+    expect(checkDetail(busy('ERROR'), ['executionIdle'], NOW)).toBe('Robot đang làm việc khác, chưa rảnh.')
+    expect(checkDetail({ id: 'executionIdle', passed: true, detail: 'Robot đang rảnh.' }, [], NOW)).toBe('Robot đang rảnh.')
+
+    expect(checkFix(navigating)).toMatch(/chạy xong chặng/)
+    expect(checkFix(unknown)).toMatch(/Báo Kỹ thuật/)
+    expect(checkFix(busy('ERROR'))).toBe(CHECK_FIX.executionIdle)
+    for (const text of [navigating, unknown].flatMap(check => [checkDetail(check, ['executionIdle'], NOW), checkFix(check) ?? '']))
+      expect(text).not.toMatch(/NAVIGATING|UNKNOWN|[–—]/)
+  })
+
+  it('falls back to the plain fix for every other check', () => {
+    expect(checkFix({ id: 'motionReady', detail: '' })).toBe(CHECK_FIX.motionReady)
+    expect(checkFix({ id: 'batteryInfo', detail: '' })).toBeUndefined()
   })
 
   it('names the operator check by what to do', () => {

@@ -41,7 +41,9 @@ public sealed record PhysicalRobotStatus(
     Guid? CurrentTourId,
     string? CurrentTourName,
     string? CurrentTourState,
-    bool IsDispatchEnabled);
+    bool IsDispatchEnabled,
+    RobotReadinessView Readiness,
+    FleetRejectedReportView? LastRejectedReport = null);
 
 /// <summary>Pickers never see a deactivated robot; only the robot page asks for them.</summary>
 public sealed record ListPhysicalRobotsQuery(bool IncludeDeactivated = false) : IRequest<IReadOnlyList<PhysicalRobotStatus>>;
@@ -64,7 +66,9 @@ public sealed class ListPhysicalRobotsQueryHandler(
         return robots.Where(robot => query.IncludeDeactivated || !robot.IsDeactivated).Select(robot =>
         {
             latestByRobot.TryGetValue(robot.RobotCode, out var latest);
-            var connectionStatus = RobotConnectionStatusEvaluator.Evaluate(robot, latest, now, fleetSyncSettings);
+            var lastRejected = FleetConnectionStatus.LastRejected(robot, latest,
+                telemetryStore.GetLatestRejected(robot.RobotCode), now, fleetSyncSettings);
+            var connectionStatus = FleetConnectionStatus.Of(robot, latest, lastRejected, now, fleetSyncSettings);
             latestDeploymentByRobot.TryGetValue(robot.Id, out var latestDeployment);
             var credentialStatus = robot.CredentialStatus;
             return new PhysicalRobotStatus(robot.Id, robot.RobotCode, robot.DisplayName,
@@ -82,7 +86,10 @@ public sealed class ListPhysicalRobotsQueryHandler(
                 latestDeployment is null ? null : latestDeployment.LocalizationPassed && latestDeployment.DisplayPassed,
                 robot.DeactivatedAt, robot.DeactivationReason,
                 robot.NeedsInspection, robot.CurrentTourId, robot.CurrentTour?.Name, robot.CurrentTour?.State,
-                robot.IsDispatchEnabled);
+                robot.IsDispatchEnabled,
+                RobotMapReadiness.ToView(robot, latestDeployment,
+                    RobotMapReadiness.IsReportingOnAssignedMap(robot, latest, now, fleetSyncSettings)),
+                lastRejected);
         }).ToArray();
     }
 }

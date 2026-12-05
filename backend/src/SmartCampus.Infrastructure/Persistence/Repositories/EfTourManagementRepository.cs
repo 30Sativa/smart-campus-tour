@@ -1,9 +1,11 @@
 using System.Linq.Expressions;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Features.Registrations;
 using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.TourEngagement;
 using SmartCampus.Application.Features.Tours;
 using SmartCampus.Domain.Entities;
 using SmartCampus.Infrastructure.Persistence.Extensions;
@@ -27,7 +29,7 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
     private static readonly Expression<Func<Tour, TourSummary>> Summary = t => new(
         t.Id, t.Name, t.Description, t.RouteId, t.Route.Name, t.ActiveRouteId, t.ScheduledStartAt,
         t.State, t.CreatedByUserId, t.CreatedAt, t.UpdatedAt, Convert.ToBase64String(t.RowVersion),
-        t.GroupRegistrations.Count, t.GroupRegistrations.SelectMany(r => r.RosterRows).Count(row => row.Invitation != null),
+        t.GroupRegistrations.Count, t.GroupRegistrations.SelectMany(r => r.RosterRows).Count(row => row.IsActive && row.Invitation != null),
         t.RouteRevisionId, t.TourRobotReservations.Where(r => r.ReleasedAt == null)
             .Select(r => new TourReservationView(r.Robot.RobotCode, r.StartsAt, r.EndsAt, r.MeasuredDurationSeconds, r.ReleasedAt,
                 r.ExpectedDurationSeconds ?? r.MeasuredDurationSeconds)).FirstOrDefault(),
@@ -39,7 +41,8 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
         t.OperatorUser == null ? null : new RouteTestParticipantView(t.OperatorUser.Id, t.OperatorUser.FullName, t.OperatorUser.Username),
         null, t.Capacity,
         t.GroupRegistrations.SelectMany(r => r.RosterRows).Count(row => row.IsActive && (row.ParticipationState == RosterParticipationStates.Pending || row.ParticipationState == RosterParticipationStates.Accepted)),
-        t.IsShortNotice ? t.ScheduledStartAt : t.ScheduledStartAt.AddHours(-TourSchedule.RegistrationCloseHours), t.IsShortNotice);
+        t.IsShortNotice ? t.ScheduledStartAt : t.ScheduledStartAt.AddHours(-TourSchedule.RegistrationCloseHours), t.IsShortNotice,
+        null, null, t.StartedAt, t.EndedAt, t.EndReason);
 
     public Task LockRequestAsync(Guid actor, Guid requestId, CancellationToken ct) =>
         SqlAppLock.AcquireAsync(db, $"tour-management:{actor:D}:{requestId:D}", 51021, "Tour request lock unavailable.", ct);
@@ -51,7 +54,8 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
             a.Action == TourLifecycleEvents.Started || a.Action == TourLifecycleEvents.Next ||
             a.Action == TourLifecycleEvents.EndedEarly || a.Action == TourLifecycleEvents.LegRetried ||
             a.Action == TourLifecycleEvents.CommandReconciled ||
-            a.Action == TourLifecycleEvents.CapacityChanged || a.Action == TourLifecycleEvents.OperatorChanged), ct);
+            a.Action == TourLifecycleEvents.CapacityChanged || a.Action == TourLifecycleEvents.OperatorChanged ||
+            a.Action == TourLifecycleEvents.NarrationRefreshed), ct);
 
     public async Task<PagedResult<TourSummary>> ListAsync(TourListRequest request, CancellationToken ct)
     {
@@ -59,7 +63,8 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
             var search = request.Search.Trim();
-            query = query.Where(t => t.Name.Contains(search) || (t.Description != null && t.Description.Contains(search)) || t.Route.Name.Contains(search));
+            query = query.Where(t => t.Name.Contains(search) || (t.Description != null && t.Description.Contains(search))
+                || t.Route.Name.Contains(search) || (t.RouteRevision != null && t.RouteRevision.Name.Contains(search)));
         }
         if (request.State is not null) query = query.Where(t => t.State == request.State);
         query = request.Phase switch
@@ -86,6 +91,70 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
         return await ordered.ThenBy(t => t.Id).Select(Summary).ToPagedResultAsync(request.Page, request.Size, ct);
     }
 
+    public async Task RecordOperatorContactAsync(Guid tourId, Guid actor, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var tour = await db.Tours.FromSqlInterpolated($"SELECT * FROM dbo.Tours WITH (UPDLOCK, ROWLOCK) WHERE Id = {tourId}")
+            .AsNoTracking().SingleOrDefaultAsync(ct);
+        if (tour is { State: TourRuntime.Running } && tour.OperatorUserId == actor)
+        {
+            var lastSeen = await GetOperatorLastSeenAsync(tourId, ct);
+            if (lastSeen is null || now - lastSeen.Value >= TimeSpan.FromSeconds(10))
+                await SetOperatorLastSeenAsync(tourId, now, ct);
+        }
+        await transaction.CommitAsync(ct);
+    }
+
+    public Task SetOperatorLastSeenAsync(Guid tourId, DateTimeOffset now, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE dbo.TourOperatorPresence SET LastSeenAt = {now} WHERE TourId = {tourId};
+            IF @@ROWCOUNT = 0 INSERT INTO dbo.TourOperatorPresence (TourId, LastSeenAt) VALUES ({tourId}, {now});
+            """, ct);
+
+    public Task<DateTimeOffset?> GetOperatorLastSeenAsync(Guid tourId, CancellationToken ct) =>
+        db.Database.SqlQuery<DateTimeOffset?>($"SELECT LastSeenAt AS Value FROM dbo.TourOperatorPresence WHERE TourId = {tourId}")
+            .SingleOrDefaultAsync(ct);
+
+    public async Task<IReadOnlyList<Guid>> GetEndedEarlyNoticeRegistrationIdsAsync(Guid tourId, CancellationToken ct) =>
+        await db.GroupRegistrations.AsNoTracking().Where(r => r.TourId == tourId && r.RosterRows.Any(row =>
+            row.IsActive && row.ParticipationState == RosterParticipationStates.Accepted))
+            .OrderBy(r => r.Id).Select(r => r.Id).ToArrayAsync(ct);
+
+    public async Task<TourEndedEarlyView?> GetEndedEarlyAsync(Guid tourId, CancellationToken ct)
+    {
+        var ended = await db.TourEvents.AsNoTracking().Where(e => e.TourId == tourId && e.EventType == TourLifecycleEvents.EndedEarly)
+            .Select(e => new { e.ActorUserId, ActorName = e.ActorUser == null ? null : e.ActorUser.FullName, e.DataJson })
+            .SingleOrDefaultAsync(ct);
+        if (ended?.DataJson is null) return null;
+        using var data = JsonDocument.Parse(ended.DataJson);
+        if (!data.RootElement.TryGetProperty("byBackupStaff", out var backup) || !backup.GetBoolean()) return null;
+        var tour = await db.Tours.AsNoTracking().Where(t => t.Id == tourId)
+            .Select(t => new { t.OperatorUserId, OperatorName = t.OperatorUser == null ? null : t.OperatorUser.FullName }).SingleAsync(ct);
+        var lastSeen = data.RootElement.GetProperty("operatorLastSeenAt");
+        return new(ended.ActorUserId!.Value, ended.ActorName!, tour.OperatorUserId, tour.OperatorName,
+            lastSeen.ValueKind == JsonValueKind.Null ? null : lastSeen.GetDateTimeOffset());
+    }
+
+    public async Task<TourVideoModeView> GetVideoModeAsync(Guid tourId, CancellationToken ct)
+    {
+        var last = await TourVideoModeReads.Switches(db, tourId).OrderByDescending(e => e.Id)
+            .Select(e => new { e.EventType, e.OccurredAt, ActorName = e.ActorUser == null ? null : e.ActorUser.FullName, e.ReasonNote })
+            .FirstOrDefaultAsync(ct);
+        var hasVideo = await db.Tours.AsNoTracking().AnyAsync(t => t.Id == tourId && t.FallbackVideoUrl != null, ct);
+        var mode = TourVideoModes.Of(last?.EventType);
+        // ADR-0075 stage 2: the POI chosen since the newest switch; a switch starts the recording over.
+        var selection = mode != TourVideoModes.Fallback ? null : await TourVideoModeReads.SwitchesAndSelections(db, tourId)
+            .OrderByDescending(e => e.Id).Select(e => new { e.EventType, e.DataJson }).FirstOrDefaultAsync(ct);
+        var chosen = selection?.EventType == TourLifecycleEvents.FallbackVideoPoiSelected
+            ? TourFallbackVideoPoi.Parse(selection.DataJson)?.RevisionStopId : null;
+        return new(mode, last?.OccurredAt, last?.ActorName, last?.ReasonNote, hasVideo, chosen);
+    }
+
+    public async Task<FallbackVideoMarksData?> GetFallbackVideoMarksAsync(Guid tourId, CancellationToken ct) =>
+        TourFallbackVideoMarks.Parse(await db.TourEvents.AsNoTracking()
+            .Where(e => e.TourId == tourId && e.EventType == TourLifecycleEvents.FallbackVideoMarksSet)
+            .OrderByDescending(e => e.Id).Select(e => e.DataJson).FirstOrDefaultAsync(ct));
+
     public Task<Tour?> FindAsync(Guid id, CancellationToken ct) => db.Tours.AsNoTracking().SingleOrDefaultAsync(t => t.Id == id, ct);
     public Task<TourSummary?> GetSummaryAsync(Guid id, CancellationToken ct) =>
         db.Tours.AsNoTracking().Where(t => t.Id == id).Select(Summary).SingleOrDefaultAsync(ct);
@@ -95,7 +164,11 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
         await db.TourAllowedBranches.AnyAsync(b => b.TourId == id, ct),
         // Short-notice creation, READY and Reopen are Staff decisions before Start; they must not lock the Tour as if it had run.
         await db.TourEvents.AnyAsync(e => e.TourId == id && e.EventType != "TOUR_ROUTE_CHANGED" && e.EventType != TourLifecycleEvents.CreatedShortNotice &&
-            e.EventType != TourLifecycleEvents.Ready && e.EventType != TourLifecycleEvents.Reopened, ct) ||
+            e.EventType != TourLifecycleEvents.Ready && e.EventType != TourLifecycleEvents.Reopened &&
+            // ADR-0071: a question counted in the waiting room is not operational use of the Tour.
+            e.EventType != TourEngagementEvents.QuestionAsked &&
+            // ADR-0075 stage 2: setting the fallback video marks is preparation, not use; it must not lock the Tour.
+            e.EventType != TourLifecycleEvents.FallbackVideoMarksSet, ct) ||
             await db.BranchRequests.AnyAsync(b => b.TourId == id, ct),
         await db.Robots.AnyAsync(r => r.CurrentTourId == id, ct));
 
@@ -112,6 +185,18 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
 
     public Task<TourRobotReservation?> FindActiveReservationAsync(Guid id, CancellationToken ct) =>
         db.TourRobotReservations.SingleOrDefaultAsync(r => r.TourId == id && r.ReleasedAt == null, ct);
+
+    public async Task<DateTimeOffset?> EndHoldAsync(Guid tourId, DateTimeOffset endedAt, CancellationToken ct)
+    {
+        var hold = await FindActiveReservationAsync(tourId, ct);
+        if (hold is null) return null;
+        // CK_TourRobotReservations_Window needs EndsAt > StartsAt, even for a Tour that ends the second it starts.
+        var endsAt = endedAt > hold.StartsAt ? endedAt : hold.StartsAt.AddSeconds(1);
+        if (endsAt >= hold.EndsAt) return null;
+        var previous = hold.EndsAt;
+        hold.EndsAt = endsAt;
+        return previous;
+    }
 
     public Task<bool> HasRobotTourNeedingAssistanceAsync(Guid robotId, Guid? exceptTourId, CancellationToken ct) =>
         db.Tours.AsNoTracking().AnyAsync(t => t.OperationalStatus == "NEEDS_ASSISTANCE" && t.Id != exceptTourId &&

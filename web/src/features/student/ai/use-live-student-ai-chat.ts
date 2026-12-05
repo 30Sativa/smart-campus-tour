@@ -12,7 +12,7 @@ import {
 const WELCOME: AiChatMessage = {
   id: 'welcome',
   sender: 'ai',
-  text: 'Chào bạn! Mình là trợ lý AI của chuyến tham quan. Bạn có thể hỏi mình về chuyến tham quan, robot dẫn đường hoặc cách mình xử lý câu hỏi của bạn nhé.',
+  text: 'Chào bạn! Mình là trợ lý AI của chuyến tham quan. Bạn có thể hỏi mình về trường, chuyến tham quan, robot dẫn đường hoặc cách mình xử lý câu hỏi của bạn nhé.',
   timestamp: 'Vừa xong',
 }
 
@@ -71,6 +71,7 @@ export function useLiveStudentAiChat(tourId: string) {
           text: result.answer,
           timestamp: 'Vừa xong',
           poiName: result.poi?.name,
+          outOfScope: result.outOfScope,
         }
         return prev.flatMap(message => message.id === studentMessageId
           ? [{ ...message, status: 'sent' as const }, answer]

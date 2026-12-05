@@ -9,7 +9,10 @@ using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.MapPoi;
 
-/// <summary>Drops a narration draft without approving it (ADR-0060). The row stays as history.</summary>
+/// <summary>
+/// Drops a narration draft without approving it (ADR-0060). The row stays as history. A POI always keeps a narration
+/// (ADR-0079): the draft of a POI with no approved version is its only narration and is edited, not discarded.
+/// </summary>
 public sealed record DiscardPoiNarrationCommand(Guid ActorUserId, Guid ProposalId, int RevisionNumber, ChangePoiNarrationRequest Request)
     : IPoiMutationCommand<PoiNarrationRevisionView>;
 
@@ -46,6 +49,8 @@ public sealed class DiscardPoiNarrationCommandHandler(
             ?? throw new NotFoundException("POI narration", command.RevisionNumber);
         PoiNarrationRules.EnsureDraft(draft);
         PoiNarrationRules.EnsureRowVersion(draft, request.ExpectedRowVersion);
+        if (await proposalRepository.FindNarrationInStateAsync(proposal.Id, PoiNarrationStates.Approved, cancellationToken) is null)
+            throw new ConflictException("POI cần có thuyết minh. Sửa bản nháp này thay vì bỏ.", PoiNarrationRules.LastVersionCode);
 
         var now = timeProvider.GetUtcNow();
         draft.State = PoiNarrationStates.Discarded;

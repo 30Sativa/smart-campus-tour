@@ -1,4 +1,4 @@
-import { AdaptiveDpr, Grid, Html, OrbitControls, PerformanceMonitor } from '@react-three/drei'
+import { AdaptiveDpr, Grid, Html, Line, OrbitControls, PerformanceMonitor } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { memo, useCallback, useEffect, useRef } from 'react'
 import type { MapPose, RouteStop } from '../../api/contracts/staff'
@@ -19,6 +19,7 @@ import type { TwinTool } from './TwinTools'
 import { SceneRuler } from './SceneRuler'
 import { PATROL_MODEL_SCALE } from './patrol-demo'
 import { ROUTE_SURFACE_Y } from './fleet-route-surface'
+import type { ScenePoint, TwinTrail } from './trail'
 
 export type TwinRobot = {
   id: string
@@ -42,6 +43,8 @@ export type TwinRobot = {
   synthetic?: boolean
   /** Replaces the label's " · dữ liệu cũ", e.g. "dữ liệu cũ, 3 phút trước". */
   labelNote?: string
+  /** Plain-language state printed after the name of a live robot, e.g. "đang chạy". */
+  statusLabel?: string
   /** Read every frame instead of `pose` (the simulated patrol, which advances outside React). */
   livePose?: () => MapPose & { yaw: number }
 }
@@ -63,7 +66,14 @@ export type TwinRoute = {
   groundY?: number
   /** Size of the stop markers against the default; a model drawn smaller (NVH V3) shrinks them with its robots. */
   markerScale?: number
+  /**
+   * ADR-0065, a Tour where Viewers choose the next stop: the legs already driven, in the order driven, and the next one,
+   * from the server's progress. Absent on a fixed-order Tour, which draws no line.
+   */
+  legs?: TwinLeg[]
 }
+export type TwinFollow = { id: string; point: ScenePoint }
+export type TwinLeg = { from: MapPose; to: MapPose; kind: 'visited' | 'next' }
 
 export type TwinSceneProps = {
   modelKey?: CampusModelKey
@@ -93,6 +103,13 @@ export type TwinSceneProps = {
   frameloop?: 'always' | 'demand' | 'never'
   /** Receives renderer numbers for the `?perf=1` overlay. */
   onPerf?: (sample: TwinPerfSample) => void
+  /**
+   * The robot the camera keeps in view: each move of its point pans the camera by the same amount, keeping the user's
+   * angle and zoom. Another `id` starts over from the new robot (the caller flies there with `focus`).
+   */
+  follow?: TwinFollow | null
+  /** Each robot's reported recent path. */
+  trails?: TwinTrail[]
 }
 
 /** DPR range; PerformanceMonitor moves inside it and AdaptiveDpr drops to its floor while the camera moves. */
@@ -139,6 +156,38 @@ function FocusCamera({ focus }: { focus?: TwinFocus | null }) {
     controls.update()
     if (current.t === 1) flight.current = null
     else invalidate()
+  })
+  return null
+}
+
+/**
+ * Pans the camera and its orbit target together by every move of `point`, eased like the robot model's own motion,
+ * so the robot stays where it is on screen while the user may still orbit and zoom around it.
+ */
+function FollowCamera({ follow }: { follow?: TwinFollow | null }) {
+  const camera = useThree(state => state.camera)
+  const controls = useThree(state => state.controls) as unknown as { target: Vector3; update: () => void } | null
+  const invalidate = useThree(state => state.invalidate)
+  const last = useRef<{ id: string; point: Vector3 } | null>(null)
+  const pending = useRef(new Vector3())
+  const id = follow?.id ?? null
+  const [x, y, z] = follow?.point ?? [NaN, NaN, NaN]
+  useEffect(() => {
+    if (id === null) { last.current = null; pending.current.set(0, 0, 0); return }
+    const next = new Vector3(x, y, z)
+    if (last.current?.id === id) pending.current.add(next.clone().sub(last.current.point))
+    else pending.current.set(0, 0, 0)
+    last.current = { id, point: next }
+    invalidate()
+  }, [id, x, y, z, invalidate])
+  useFrame((_, delta) => {
+    if (!controls || pending.current.lengthSq() < 1e-10) return
+    const step = pending.current.lengthSq() < 1e-6 ? pending.current.clone() : pending.current.clone().multiplyScalar(1 - Math.exp(-4 * delta))
+    camera.position.add(step)
+    controls.target.add(step)
+    controls.update()
+    pending.current.sub(step)
+    invalidate()
   })
   return null
 }
@@ -209,14 +258,19 @@ function Marker({ position, color, label, number, emphasis, showLabel, fixedLabe
 }
 
 /**
- * POIs in order, the end point, and the current target. No line is drawn
- * between POIs: the real Nav2 path is not known here, and a straight line
- * through walls would pretend it is (scope §11.3).
+ * POIs in order, the end point, and the current target. A fixed-order Tour draws no line between POIs: the real Nav2
+ * path is not known here, and a straight line through walls would pretend it is (scope §11.3). A voting Tour has no
+ * order to read from the numbers, so it draws thin straight connectors for the order driven and the next leg; they say
+ * which POI follows which, not the path the robot takes.
  */
 function Route({ route, selectedStopId, showLabels }: { route: TwinRoute; selectedStopId?: string | null; showLabels: boolean }) {
   const place = { transform: route.transform, groundY: route.groundY, scale: route.markerScale ?? 1 }
   return (
     <group>
+      {route.legs?.map((leg, index) => <Line key={`${leg.kind}-${index}`} name={`tour-leg-${leg.kind}`}
+        points={[ground(leg.from, route.transform, (route.groundY ?? 0) + 0.04), ground(leg.to, route.transform, (route.groundY ?? 0) + 0.04)]}
+        color={leg.kind === 'next' ? '#2f62b8' : '#2f8f6b'} lineWidth={leg.kind === 'next' ? 3 : 2} dashed={leg.kind === 'next'} dashSize={0.3} gapSize={0.2}
+        transparent opacity={leg.kind === 'next' ? 0.95 : 0.6} />)}
       {route.stops.map((stop, index) => (
         <Marker key={stop.id} position={stop.position} color={STOP_COLOR[stop.status]} label={stop.name} number={String(index + 1)} showLabel={showLabels} {...place} emphasis={stop.id === selectedStopId ? 'selected' : route.heading === 'poi' && route.targetIndex === index ? 'target' : null} />
       ))}
@@ -242,7 +296,7 @@ function AdaptiveResolution() {
   return <PerformanceMonitor bounds={() => [45, 58]} onDecline={() => setDpr(DPR_MIN)} onIncline={() => setDpr(DPR_MAX)} />
 }
 
-export function TwinScene({ robots, route, selectedStopId, overhead, showLabels, modelKey, syntheticPatrol = false, patrolPaths = [], seconds = 0, onSelectRobot, heat = {}, viewMode = 'scene', sensors = false, showCameras = false, cameraPoint = 0, onSelectCamera, tool = 'select', focus, showRoute, frameloop = 'always', onPerf }: TwinSceneProps) {
+export function TwinScene({ robots, route, selectedStopId, overhead, showLabels, modelKey, syntheticPatrol = false, patrolPaths = [], seconds = 0, onSelectRobot, heat = {}, viewMode = 'scene', sensors = false, showCameras = false, cameraPoint = 0, onSelectCamera, tool = 'select', focus, showRoute, frameloop = 'always', onPerf, follow, trails = [] }: TwinSceneProps) {
   const campusView = modelKey === 'nvh-v3'
   const viewX = (overhead ? -0.01 : -14) * Math.cos(CAMPUS_VIEW_YAW)
   const viewZ = (overhead ? 0.01 : 14) * Math.sin(CAMPUS_VIEW_YAW)
@@ -293,6 +347,8 @@ export function TwinScene({ robots, route, selectedStopId, overhead, showLabels,
           return <group key={p.poi} position={[0, PATROL_FLOOR_Y, 0]}><Marker position={{ x: position[0], y: -position[2] }} color="#5997b4" label="60 giây" number={String(p.poi)} showLabel={showLabels} emphasis={null} fixedLabel /></group>
         })}
       </group>}
+      {trails.map(trail => <Line key={trail.id} name="robot-trail" points={trail.points.map(([px, py, pz]) => [px, py + 0.03, pz] as ScenePoint)}
+        color={trail.color} lineWidth={3} transparent opacity={0.7} depthWrite={false} />)}
       {route && (showRoute ?? showLabels) && <Route route={route} selectedStopId={selectedStopId} showLabels={showLabels} />}
       {robots.map((robot) => { const synthetic = robot.synthetic ?? syntheticPatrol; return (
         <RobotModel key={robot.id} livePose={robot.livePose} cad={synthetic} onSelect={onSelectRobot ? () => onSelectRobot(robot.id) : undefined} pose={{ x: robot.pose.x, y: robot.pose.y, yaw: robot.pose.yaw ?? 0 }} transform={robot.transform} accent={robot.color} pulse={robot.active && !robot.stale} dimmed={robot.stale || robot.synthetic === true || (!robot.focused && Boolean(route))} stale={robot.stale} headYaw={robot.headYaw} scale={robot.scale} groundY={robot.groundY} exactPose={robot.exactPose} showDirection={!synthetic}>
@@ -309,7 +365,7 @@ export function TwinScene({ robots, route, selectedStopId, overhead, showLabels,
             {synthetic ? <span style={{ backgroundColor: robot.color }} className={`pointer-events-none inline-block -translate-y-5 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold whitespace-nowrap text-white shadow-sm ${robot.synthetic ? 'opacity-75' : ''}`}>{robot.name}{robot.synthetic ? ' · Mô phỏng' : ''}</span>
               : <span className="pointer-events-none flex -translate-y-6 flex-col items-center">
                 <span className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold whitespace-nowrap shadow-sm ${robot.stale ? 'bg-[#fff8e6] text-[#8a5a06]' : robot.focused ? 'bg-[#1f314d] text-white' : 'bg-white/90 text-[#40546f]'}`}>
-                  {robot.name}{robot.labelNote ? ` · ${robot.labelNote}` : robot.stale ? ' · dữ liệu cũ' : ''}
+                  {robot.name}{robot.labelNote ? ` · ${robot.labelNote}` : robot.stale ? ' · dữ liệu cũ' : robot.statusLabel ? ` · ${robot.statusLabel}` : ''}
                 </span>
                 <span aria-hidden="true" className={`h-0 w-0 border-x-[5px] border-t-[7px] border-x-transparent ${robot.stale ? 'border-t-[#fff8e6]' : robot.focused ? 'border-t-[#1f314d]' : 'border-t-white/90'}`} />
               </span>}
@@ -318,6 +374,7 @@ export function TwinScene({ robots, route, selectedStopId, overhead, showLabels,
       ) })}
       <OrbitControls makeDefault regress enabled={tool !== 'measure'} mouseButtons={{ LEFT: tool === 'pan' ? MOUSE.PAN : MOUSE.ROTATE, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN }} touches={{ ONE: tool === 'pan' ? TOUCH.PAN : TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN }} target={modelKey === 'nvh-v3' ? [0, 0.6, 0] : [0, 0, 0]} minDistance={modelKey === 'nvh-v3' ? 1.5 : 6} maxDistance={modelKey === 'nvh-v3' ? 80 : 32} maxPolarAngle={Math.PI / 2.1} />
       <FocusCamera focus={focus} />
+      <FollowCamera follow={follow} />
     </Canvas>
   )
 }

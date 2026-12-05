@@ -9,13 +9,14 @@ Options:
     --limit N           only the first N gradable questions (quick check)
     --only CAT[,CAT]    only these categories, e.g. robot,tour
     --delay S           seconds between LLM calls (default 5, for free-tier limits)
-    --provider P        gemini, openai_compat or fake (default: AI_PROVIDER from .env);
+    --provider P        anthropic, gemini, openai_compat or fake (default: AI_PROVIDER from .env);
                         fake has no network and checks the pipeline only
     --replay FILE       re-grade recorded answers offline (no network)
 
-Writes evals/reports/<time>-<model>.md/.json. A full live run with AI_PROVIDER=gemini
-also writes evals/recorded/latest.json, which scripts/verify replays offline; an
-openai_compat run writes reports only, so the recorded Gemini baseline is kept.
+Writes evals/reports/<time>-<model>.md/.json. A full live run with anthropic (the
+production provider) or gemini also writes evals/recorded/latest.json, which
+scripts/verify replays offline; an openai_compat run writes reports only, so the
+recorded baseline is kept.
 Question texts in evals/ are synthetic; never put real student questions there.
 """
 
@@ -36,27 +37,33 @@ from campus_assistant import evaluation as ev  # noqa: E402
 from campus_assistant.config import ConfigError, Settings, load_dotenv  # noqa: E402
 from campus_assistant.content import ContentPack  # noqa: E402
 from campus_assistant.prompting import SYSTEM_PROMPT  # noqa: E402
+from campus_assistant.providers.anthropic_claude import AnthropicProvider  # noqa: E402
 from campus_assistant.providers.fake import ContentEchoProvider  # noqa: E402
 from campus_assistant.providers.gemini import GeminiProvider  # noqa: E402
 from campus_assistant.providers.openai_compat import OpenAICompatProvider  # noqa: E402
 
 FATAL_HINTS = {
     "auth_error_400": "Key không hợp lệ.",
-    "auth_error_401": "Key không hợp lệ hoặc đã bị xóa. Kiểm tra GEMINI_API_KEY / OPENAI_API_KEY trong .env.",
+    "auth_error_401": "Key không hợp lệ hoặc đã bị xóa. "
+    "Kiểm tra ANTHROPIC_API_KEY / GEMINI_API_KEY / OPENAI_API_KEY trong .env.",
     "auth_error_403": "Key bị từ chối (403): key sai, hết quyền, hoặc project chưa bật Gemini API.",
-    "http_404": "Không tìm thấy model. Kiểm tra GEMINI_MODEL / OPENAI_MODEL trong .env.",
-    "http_400": "Gemini từ chối request (400). Thử đặt GEMINI_THINKING_LEVEL= (để trống) hoặc đổi model.",
+    "http_404": "Không tìm thấy model. Kiểm tra ANTHROPIC_MODEL / GEMINI_MODEL / OPENAI_MODEL trong .env.",
+    "http_400": "Provider từ chối request (400). Với Gemini thử đặt GEMINI_THINKING_LEVEL= (để trống); "
+    "với Anthropic kiểm tra ANTHROPIC_MODEL / ANTHROPIC_EFFORT; hoặc đổi model.",
     "rate_limited_daily": "Hết lượt miễn phí trong ngày của model này. Các câu đã chạy được lưu lại; "
     "chạy lại cùng lệnh vào ngày mai để làm tiếp, hoặc đổi GEMINI_MODEL (mỗi model có hạn mức riêng; "
     "khi đổi model, bài thi chạy lại từ đầu cho model mới).",
 }
+
+# Full runs with these providers replace evals/recorded/latest.json (the offline regression baseline).
+RECORDED_PROVIDERS = ("anthropic", "gemini")
 
 
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--provider", choices=["gemini", "openai_compat", "fake"])
+    ap.add_argument("--provider", choices=["anthropic", "gemini", "openai_compat", "fake"])
     ap.add_argument("--replay", type=Path)
     ap.add_argument("--limit", type=int)
     ap.add_argument("--only")
@@ -84,7 +91,15 @@ def main(argv: list[str] | None = None) -> int:
     elif provider_name == "fake":
         provider, model = ContentEchoProvider(), "fake"
     else:
-        if provider_name == "openai_compat":
+        if provider_name == "anthropic":
+            if not settings.anthropic_api_key or not settings.anthropic_model:
+                print("Thiếu ANTHROPIC_API_KEY hoặc ANTHROPIC_MODEL trong ai-assistant/.env")
+                return 2
+            model = settings.anthropic_model
+            live = AnthropicProvider(
+                settings.anthropic_api_key, settings.anthropic_model, effort=settings.anthropic_effort
+            )
+        elif provider_name == "openai_compat":
             if not (settings.openai_api_key and settings.openai_model and settings.openai_base_url):
                 print("Thiếu OPENAI_API_KEY, OPENAI_MODEL hoặc OPENAI_BASE_URL trong ai-assistant/.env")
                 return 2
@@ -170,9 +185,10 @@ def main(argv: list[str] | None = None) -> int:
         json.dumps(ev.to_json(results, meta), ensure_ascii=False, indent=2), encoding="utf-8"
     )
     if isinstance(provider, ev.RecordingProvider) and not args.only and not args.limit:
-        if provider_name != "gemini" and not any(r.status == "error" for r in results):
+        if provider_name not in RECORDED_PROVIDERS and not any(r.status == "error" for r in results):
             partial_path.unlink(missing_ok=True)
-    if provider_name == "gemini" and isinstance(provider, ev.RecordingProvider) and not args.only and not args.limit:
+    full_live_run = isinstance(provider, ev.RecordingProvider) and not args.only and not args.limit
+    if provider_name in RECORDED_PROVIDERS and full_live_run:
         recorded = args.out / "recorded"
         recorded.mkdir(parents=True, exist_ok=True)
         payload = {

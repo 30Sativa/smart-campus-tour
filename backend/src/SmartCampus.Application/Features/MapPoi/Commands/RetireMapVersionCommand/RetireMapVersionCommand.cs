@@ -80,7 +80,7 @@ public sealed class RetireMapVersionCommandHandler(IMapVersionRepository reposit
                     .ToArray());
         if (impact.UpcomingTours.Count > 0)
             throw new ConflictException(
-                "Còn Tour đã lên lịch hoặc sẵn sàng dùng tuyến trên phiên bản này. Huỷ hoặc đổi tuyến các Tour đó trước.",
+                "Còn Tour đã lên lịch hoặc sẵn sàng dùng tuyến trên phiên bản này. Hủy hoặc đổi tuyến các Tour đó trước.",
                 MapRetirementCodes.UpcomingTours,
                 blockers: impact.UpcomingTours.Select(tour => new ConflictBlocker("TOUR", tour.Name)).ToArray());
 
@@ -115,6 +115,13 @@ public sealed class ReopenMapVersionCommandHandler(IMapVersionRepository reposit
         if (command.Request.ExpectedRowVersion is { Length: > 0 } expected &&
             !string.Equals(MapRetirement.RowVersionOf(retiredAt), expected, StringComparison.Ordinal))
             throw new ConflictException("Phiên bản bản đồ vừa được người khác thay đổi. Tải lại rồi thử lại.", MapRetirementCodes.Stale);
+
+        var map = await repository.FindMapVersionAsync(command.MapVersionId, includePackage: false, cancellationToken)
+            ?? throw new NotFoundException("Map version", command.MapVersionId);
+        if (await repository.FindActiveVersionByPackageAsync(map.PackageSha256, command.MapVersionId, cancellationToken) is { } active)
+            throw new ConflictException(
+                $"Không thể mở lại vì gói này đang được dùng ở {active.AreaDisplayName} · v{active.VersionNumber}. Ngừng sử dụng phiên bản đó trước.",
+                "MAP_PACKAGE_DUPLICATE");
 
         var now = timeProvider.GetUtcNow();
         await repository.SetMapVersionRetirementAsync(command.MapVersionId, null, null, null, cancellationToken);

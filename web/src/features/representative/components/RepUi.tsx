@@ -1,7 +1,7 @@
 import { usePageTitle } from '../../../components/ui/use-page-title'
 import { useEffect, useId, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { AlertCircle, ArrowLeft, CheckCircle2, CircleAlert, Info, Lock, RotateCcw, TriangleAlert, X } from 'lucide-react'
+import { AlertCircle, ArrowLeft, CheckCircle2, CircleAlert, Info, Lock, RotateCcw, TriangleAlert } from 'lucide-react'
 import { EmptyState as SharedEmptyState } from '../../../components/ui/EmptyState'
 import type { LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
@@ -15,13 +15,15 @@ export function RepPage({ children, narrow = false }: { children: ReactNode; nar
   return <div className="rep-page"><div className={`rep-wrap rep-view${narrow ? ' rep-wrap--narrow' : ''}`}>{children}</div></div>
 }
 
-export function RepPageHeader({ back, title, pageTitle, description, badges, action }: {
-  back?: { to: string; label: string }; kicker?: ReactNode; title: ReactNode; pageTitle?: string; description?: ReactNode; badges?: ReactNode; action?: ReactNode
+/** `level={2}` for a record shown inside a page that already has its h1 (the registration workspace). */
+export function RepPageHeader({ back, title, pageTitle, description, badges, action, level = 1 }: {
+  back?: { to: string; label: string }; kicker?: ReactNode; title: ReactNode; pageTitle?: string; description?: ReactNode; badges?: ReactNode; action?: ReactNode; level?: 1 | 2
 }) {
   usePageTitle(pageTitle ?? (typeof title === 'string' ? title : ''))
+  const Heading = level === 1 ? 'h1' : 'h2'
   return <>
     {back && <Link to={back.to} className="rep-back"><ArrowLeft size={16} aria-hidden="true" />{back.label}</Link>}
-    <header className="rep-header"><div className="rep-header-copy"><h1 className="rep-title">{title}</h1>{description && <p className="rep-lead">{description}</p>}{badges && <div className="rep-badges">{badges}</div>}</div>{action && <div className="rep-header-actions">{action}</div>}</header>
+    <header className="rep-header"><div className="rep-header-copy"><Heading className="rep-title">{title}</Heading>{description && <p className="rep-lead">{description}</p>}{badges && <div className="rep-badges">{badges}</div>}</div>{action && <div className="rep-header-actions">{action}</div>}</header>
   </>
 }
 
@@ -46,7 +48,7 @@ export function InfoList({ items, columns = 2 }: { items: Array<{ label: string;
 function SoftBadge({ label, tone, size = 'sm' }: { label: string; tone: StatusTone; size?: 'sm' | 'md' }) {
   return <span className={`rep-badge rep-badge--${tone}${size === 'md' ? ' rep-badge--md' : ''}`}>{label}</span>
 }
-/** A registration of a cancelled Tour carries one neutral "Buổi đã huỷ", never an approval colour. */
+/** A registration of a cancelled Tour carries one neutral "Buổi đã hủy", never an approval colour. */
 export function RegistrationStatusBadge({ state, rejectionReason, tourState, size }: { state: RegistrationState; rejectionReason?: string | null; tourState?: TourState; size?: 'sm' | 'md' }) {
   if (tourState === 'CANCELLED' && state !== 'CANCELLED') return <SoftBadge label={TOUR_CANCELLED_LABEL} tone="muted" size={size} />
   if (isReviewExpired({ state, rejectionReason })) return <SoftBadge label={REVIEW_EXPIRED_LABEL} tone="muted" size={size} />
@@ -89,17 +91,11 @@ export function GatedAction({ gate, label, to, onClick, kind = 'secondary', icon
   const inner = <>{Icon && <Icon size={17} aria-hidden="true" />}{label}</>
   return <div className="rep-gated-action">{gate.allowed && to ? <Link to={to} className={cls}>{inner}</Link> : <button type="button" className={cls} onClick={onClick} disabled={!gate.allowed} aria-describedby={!gate.allowed && gate.reason && showReason ? reasonId : undefined}>{inner}</button>}{!gate.allowed && gate.reason && showReason ? <p id={reasonId} className="rep-gate-reason"><Lock size={13} aria-hidden="true" />{gate.reason}</p> : hint && gate.allowed ? <p className="rep-hint">{hint}</p> : null}</div>
 }
-export type ToastMessage = { text: string; tone?: 'ok' | 'danger' }
-export function Toast({ message, onDone }: { message: ToastMessage | null; onDone: () => void }) {
-  useEffect(() => { if (!message) return; const id = window.setTimeout(onDone, 3600); return () => window.clearTimeout(id) }, [message, onDone])
-  if (!message) return null
-  const danger = message.tone === 'danger'
-  const Icon = danger ? CircleAlert : CheckCircle2
-  return <div className="rep-toast" role={danger ? 'alert' : 'status'}><div className={`rep-callout rep-callout--${danger ? 'danger' : 'ok'}`}><Icon size={18} aria-hidden="true" /><span>{message.text}</span><button type="button" onClick={onDone} className="rep-icon-btn" aria-label="Đóng thông báo"><X size={14} aria-hidden="true" /></button></div></div>
-}
 
-export function ConfirmationDialog({ open, title, children, confirmLabel, cancelLabel = 'Quay lại', busy, onConfirm, onClose }: {
+/** Primary by default: pass `tone="danger"` only for cancel, revoke or delete, so ordinary sends never look destructive. */
+export function ConfirmationDialog({ open, title, children, confirmLabel, cancelLabel = 'Quay lại', busy, onConfirm, onClose, tone = 'primary', dialogRole = 'alertdialog', className = '', illustration }: {
   open: boolean; title: string; children: ReactNode; confirmLabel: string; cancelLabel?: string; busy?: boolean; onConfirm: () => void; onClose: () => void
+  tone?: 'danger' | 'primary'; dialogRole?: 'dialog' | 'alertdialog'; className?: string; illustration?: ReactNode
 }) {
   const cancelRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -125,5 +121,5 @@ export function ConfirmationDialog({ open, title, children, confirmLabel, cancel
     return () => { window.removeEventListener('keydown', onKey); if (opener && document.contains(opener)) opener.focus() }
   }, [open])
   if (!open) return null
-  return <div className="rep-dialog-overlay" onClick={() => !busy && onClose()}><div ref={panelRef} tabIndex={-1} role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} className="rep-dialog" onClick={event => event.stopPropagation()}><h2 id={titleId}>{title}</h2><div id={descriptionId} className="rep-dialog-description">{children}</div><div className="rep-inline-actions rep-dialog-actions"><button ref={cancelRef} type="button" className={repButton('secondary')} onClick={onClose} disabled={busy}>{cancelLabel}</button><button type="button" className={repButton('danger')} onClick={onConfirm} disabled={busy}>{busy && <Spinner />}{busy ? 'Đang xử lý…' : confirmLabel}</button></div></div></div>
+  return <div className="rep-dialog-overlay" onClick={() => !busy && onClose()}><div ref={panelRef} tabIndex={-1} role={dialogRole} aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} className={`rep-dialog ${className}`} onClick={event => event.stopPropagation()}>{illustration}<h2 id={titleId}>{title}</h2><div id={descriptionId} className="rep-dialog-description">{children}</div><div className="rep-inline-actions rep-dialog-actions"><button ref={cancelRef} type="button" className={repButton('secondary')} onClick={onClose} disabled={busy}>{cancelLabel}</button><button type="button" className={repButton(tone)} onClick={onConfirm} disabled={busy}>{busy && <Spinner />}{busy ? 'Đang xử lý…' : confirmLabel}</button></div></div></div>
 }

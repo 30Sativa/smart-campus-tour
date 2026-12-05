@@ -67,7 +67,10 @@ describe('pre-start check wording', () => {
     renderPage()
     await screen.findByText('Cần xử lý')
     // 2 passed, 3 failed, 2 not run, out of 7 counted checks (battery is information only).
-    expect(screen.getByText('2/7 đạt')).toBeInTheDocument()
+    const verdict = screen.getByRole('region', { name: 'Kết luận' })
+    expect(within(verdict).getByText('2/7 đạt')).toBeInTheDocument()
+    // The label above the verdict counts only what failed; the unchecked rows stay in the full list.
+    expect(within(verdict).getByText('3 mục chưa đạt')).toBeInTheDocument()
     expect(screen.getByText('2/7 đạt, 3 chưa đạt, 2 chưa kiểm tra')).toBeInTheDocument()
     expect(within(screen.getByRole('group', { name: 'Robot tự báo' })).getByText('0/3 đạt, 1 chưa đạt, 2 chưa kiểm tra')).toBeInTheDocument()
     expect(within(screen.getByRole('group', { name: 'Tour và lịch' })).getByText('2/2 đạt')).toBeInTheDocument()
@@ -116,7 +119,7 @@ describe('head alignment before Start (ADR-0045 HOME)', () => {
   // Regression: the merge of PR #321 with main kept both the old Start panel and the new opening, which did not compile.
   it('keeps the head re-home under the camera of the opening page, next to Mở Tour, with no leftover Start panel', async () => {
     renderPage()
-    const camera = await screen.findByRole('region', { name: 'Hình camera' })
+    const camera = await screen.findByRole('region', { name: 'Camera và robot' })
     expect(within(camera).getByRole('button', { name: 'Tự canh chỉnh đầu camera' })).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Mở Tour' })).getByRole('button', { name: /Mở Tour/ })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Bắt đầu Tour' })).not.toBeInTheDocument()

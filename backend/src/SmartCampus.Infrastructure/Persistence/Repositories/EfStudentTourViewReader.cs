@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.Assistant;
 using SmartCampus.Application.Common.Abstractions.Persistence;
+using SmartCampus.Application.Features.MapPoi;
 
 namespace SmartCampus.Infrastructure.Persistence.Repositories;
 
@@ -18,6 +19,7 @@ public sealed class EfStudentTourViewReader(ApplicationDbContext context) : IStu
                 t.IsHeld,
                 t.ActiveRouteId,
                 t.RouteRevisionId,
+                t.CurrentStopVisitId,
                 // A versioned Tour (ADR-0043 D9) moves through the RevisionStop columns and lists its stops by
                 // PoiProposalRevisionId, so its position must be reported in the same ids.
                 CurrentPoiId = t.CurrentRevisionStopId != null ? (Guid?)t.CurrentRevisionStop!.PoiProposalRevisionId
@@ -33,7 +35,7 @@ public sealed class EfStudentTourViewReader(ApplicationDbContext context) : IStu
                 .Where(s => s.RouteRevisionId == revisionId)
                 .OrderBy(s => s.StopOrder)
                 .Select(s => new StudentTourStopData(s.StopOrder, s.PoiProposalRevisionId, s.Name, null, s.NarrationText,
-                    null, null, s.DwellSeconds))
+                    null, null, s.DwellSeconds, s.NarrationRevisionId))
                 .ToListAsync(ct)
             : await context.RouteStops.AsNoTracking()
                 .Where(s => s.RouteId == tour.ActiveRouteId)
@@ -41,15 +43,42 @@ public sealed class EfStudentTourViewReader(ApplicationDbContext context) : IStu
                 .Select(s => new StudentTourStopData(s.StopOrder, s.PoiId, s.Poi.Name, s.Poi.Description, s.Poi.NarrationText,
                     s.Poi.AudioUrl, s.Poi.NarrationSeconds, s.DwellSeconds))
                 .ToListAsync(ct);
+        var video = await TourVideoModeReads.Switches(context, tourId).AsNoTracking().OrderByDescending(e => e.Id)
+            .Select(e => new { e.EventType, e.OccurredAt }).FirstOrDefaultAsync(ct);
+        var arrivedAt = await TourArrivalReads.ArrivedAtAsync(context, tourId, tour.CurrentStopVisitId, ct);
         return new StudentTourViewData(tour.State, tour.CurrentStep, tour.OperationalStatus, tour.IsHeld,
-            tour.CurrentPoiId, tour.LastArrivedPoiId, stops);
+            tour.CurrentPoiId, tour.LastArrivedPoiId, stops, video?.EventType, video?.OccurredAt, arrivedAt);
     }
 
-    public Task<AssistantPoi?> FindCurrentPoiAsync(Guid tourId, CancellationToken ct) =>
-        context.Tours.AsNoTracking()
-            .Where(t => t.Id == tourId && t.State == "RUNNING" && t.CurrentRouteStopId != null
-                && (t.CurrentStep == "PREPARING_VIEW" || t.CurrentStep == "OBSERVING"))
+    /// <summary>
+    /// The POI the robot stands at, or null while it drives or before the first arrival. A versioned Tour
+    /// (ADR-0043 D9) reports the stop it last arrived at with the id used by the Student view
+    /// (PoiProposalRevisionId); a legacy Tour reads its RouteStop.
+    /// </summary>
+    public async Task<AssistantPoi?> FindCurrentPoiAsync(Guid tourId, CancellationToken ct)
+    {
+        var tour = context.Tours.AsNoTracking()
+            .Where(t => t.Id == tourId && t.State == "RUNNING"
+                && (t.CurrentStep == "PREPARING_VIEW" || t.CurrentStep == "OBSERVING"));
+        if (await tour.AnyAsync(t => t.RouteRevisionId != null, ct))
+            return await CurrentRevisionPoiAsync(tour, ct);
+        return await tour.Where(t => t.CurrentRouteStopId != null)
             .Select(t => new AssistantPoi(t.CurrentRouteStop!.Poi.Id, t.CurrentRouteStop!.Poi.Name,
                 t.CurrentRouteStop!.Poi.Description, t.CurrentRouteStop!.Poi.NarrationText))
+            .SingleOrDefaultAsync(ct);
+    }
+
+    /// <summary>At a POI the robot stands at the stop it last arrived at; its content comes from the revision snapshot.</summary>
+    private static Task<AssistantPoi?> CurrentRevisionPoiAsync(IQueryable<Domain.Entities.Tour> tour, CancellationToken ct) =>
+        tour.Where(t => t.LastArrivedRevisionStopId != null)
+            .Select(t => new AssistantPoi(t.LastArrivedRevisionStop!.PoiProposalRevisionId, t.LastArrivedRevisionStop!.Name,
+                t.LastArrivedRevisionStop!.PoiProposalRevision.Description, t.LastArrivedRevisionStop!.NarrationText))
+            .SingleOrDefaultAsync(ct);
+
+    public Task<string?> FindApprovedNarrationTextAsync(Guid narrationRevisionId, CancellationToken ct) =>
+        context.PoiNarrationRevisions.AsNoTracking()
+            .Where(n => n.Id == narrationRevisionId
+                && (n.State == PoiNarrationStates.Approved || n.State == PoiNarrationStates.Superseded))
+            .Select(n => (string?)n.NarrationText)
             .SingleOrDefaultAsync(ct);
 }

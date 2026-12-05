@@ -1,33 +1,7 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { buttonClass } from './ui-classes'
-
-/**
- * Shared focus behaviour for the console's overlays: focus moves in on open,
- * Escape closes, focus returns to the opener on close. Deliberately small; the
- * dialogs are short and have a Cancel button as their first control.
- */
-function useOverlay(open: boolean, onClose: () => void) {
-  const panelRef = useRef<HTMLDivElement>(null)
-  const closeRef = useRef(onClose)
-  useEffect(() => {
-    closeRef.current = onClose
-  }, [onClose])
-  useEffect(() => {
-    if (!open) return
-    const opener = document.activeElement
-    panelRef.current?.focus()
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeRef.current()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('keydown', onKeyDown)
-      if (opener instanceof HTMLElement && document.contains(opener)) opener.focus()
-    }
-  }, [open])
-  return panelRef
-}
+import { useOverlay } from './use-overlay'
 
 const scrim = 'fixed inset-0 bg-[#0f172a]/25 backdrop-blur-[2px] transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none'
 
@@ -44,11 +18,13 @@ export function ConfirmationDialog({
   tone = 'default',
   requireReason = false,
   reasonLabel = 'Lý do / ghi chú',
+  reasonNote,
   withReason = true,
   reasonPlaceholder = 'Ghi lại để đồng nghiệp và nhật ký vận hành hiểu vì sao…',
   busyLabel = 'Đang gửi…',
   busy = false,
   confirmDisabled = false,
+  reasonDisabled = false,
   error,
   onConfirm,
   onCancel,
@@ -61,6 +37,8 @@ export function ConfirmationDialog({
   tone?: 'default' | 'danger'
   requireReason?: boolean
   reasonLabel?: string
+  /** Put before "bắt buộc"/"tùy chọn" in the label's brackets, e.g. "GATE A" gives "… (GATE A, bắt buộc)". */
+  reasonNote?: string
   /** False for a decision that needs no note (e.g. approving a group). */
   withReason?: boolean
   reasonPlaceholder?: string
@@ -68,6 +46,8 @@ export function ConfirmationDialog({
   busy?: boolean
   /** The decision is no longer possible (e.g. the server withdrew it while the dialog was open); say why in `children`. */
   confirmDisabled?: boolean
+  /** Nothing can be decided yet, so typing a reason would be wasted (e.g. something still blocks the action). */
+  reasonDisabled?: boolean
   error?: string | null
   onConfirm: (reason: string) => void
   onCancel: () => void
@@ -86,7 +66,7 @@ export function ConfirmationDialog({
   const danger = tone === 'danger'
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain p-4">
       <div className={scrim} onClick={close} aria-hidden="true" />
       <div
         ref={panelRef}
@@ -111,16 +91,17 @@ export function ConfirmationDialog({
         {withReason && (
           <>
             <label htmlFor={reasonId} className="mt-5 block text-[13px] font-medium text-[#334155]">
-              {reasonLabel}{requireReason ? ' (bắt buộc)' : ' (tùy chọn)'}
+              {reasonLabel} ({reasonNote ? `${reasonNote}, ` : ''}{requireReason ? 'bắt buộc' : 'tùy chọn'})
             </label>
             <textarea
               id={reasonId}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
+              disabled={reasonDisabled}
               maxLength={500}
               rows={3}
               placeholder={reasonPlaceholder}
-              className="mt-2 w-full rounded-xl border border-[#e2e8f0] px-3 py-2 text-sm text-[#334155] outline-none placeholder:text-[#94a3b8] focus:border-[#6ba0ff] focus:ring-2 focus:ring-[#2563eb]/20"
+              className="mt-2 w-full rounded-xl border border-[#e2e8f0] px-3 py-2 text-sm text-[#334155] outline-none placeholder:text-[#94a3b8] focus:border-[#2d719e] focus:ring-[3px] focus:ring-[#2d719e]/25 disabled:cursor-not-allowed disabled:bg-[#f8fafc] disabled:text-[#94a3b8]"
             />
           </>
         )}

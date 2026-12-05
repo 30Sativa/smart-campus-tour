@@ -4,11 +4,11 @@ import { roleLabel } from '../../../../auth/roles'
 import { ConfirmationDialog } from '../../../../components/ui/ConfirmationDialog'
 import { buttonClass, inputClass, labelClass } from '../../../../components/ui/ui-classes'
 import { notify } from '../../../../components/ui/toast-store'
-import { Notice } from '../../AdminUi'
 import { useUpdateAccount } from '../hooks'
 import { accountRequestError } from '../errors'
 import type { AccountListItem } from '../types'
 import { ResetPasswordDialog } from './ResetPasswordDialog'
+import { Notice } from '../../../../components/ui/Notice'
 
 function LockedField({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
   return (

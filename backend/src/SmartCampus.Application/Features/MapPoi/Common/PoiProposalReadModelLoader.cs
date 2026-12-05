@@ -12,13 +12,29 @@ namespace SmartCampus.Application.Features.MapPoi;
 
 internal static class PoiProposalReadModelLoader
 {
+    /// <summary>
+    /// <paramref name="verification"/> is the effective result for the revision's navigation fingerprint (newest revision,
+    /// then newest check). <paramref name="hasOwnResult"/> defaults to "the effective result was recorded on this revision",
+    /// which is exact for the current revision because no newer revision exists; history passes the exact value.
+    /// <paramref name="isCurrent"/>: only the current revision can be waiting for Technical Staff.
+    /// </summary>
     public static PoiRevisionView ToRevisionView(PoiProposalRevision revision, PoiProposalSubmission? submission,
-        PoiVerificationRecord? verification) => new(revision.Id, revision.RevisionNumber, revision.MapVersionId,
-        revision.MapVersion.MapKey, revision.Name, revision.Purpose, revision.Description, revision.X, revision.Y,
-        revision.Yaw, revision.CameraPreset, Convert.ToHexString(revision.NavigationFingerprint).ToLowerInvariant(),
-        revision.CreatedByUserId, revision.CreatedAt, submission is not null, submission?.SubmittedAt,
-        verification?.ResultCode ?? "NOT_CHECKED",
-        verification?.ProposalRevisionId, verification?.VerificationMethod);
+        PoiVerificationRecord? verification, bool? hasOwnResult = null, bool isCurrent = true)
+    {
+        var own = hasOwnResult ?? verification?.ProposalRevisionId == revision.Id;
+        // The rule ListSubmittedVerificationQueueAsync applies, so Staff and Technical Staff read the same state.
+        var awaiting = isCurrent && submission is not null && !own && verification?.ResultCode != "PASS";
+        var previous = verification is { ResultCode: "FAIL" } && verification.ProposalRevisionId != revision.Id &&
+            (verification.ProposalRevision is null || verification.ProposalRevision.RevisionNumber < revision.RevisionNumber)
+                ? new PoiPreviousResultView(verification.CheckedAt, verification.Reason)
+                : null;
+        return new(revision.Id, revision.RevisionNumber, revision.MapVersionId,
+            revision.MapVersion.MapKey, revision.Name, revision.Purpose, revision.Description, revision.X, revision.Y,
+            revision.Yaw, revision.CameraPreset, Convert.ToHexString(revision.NavigationFingerprint).ToLowerInvariant(),
+            revision.CreatedByUserId, revision.CreatedAt, submission is not null, submission?.SubmittedAt,
+            verification?.ResultCode ?? "NOT_CHECKED",
+            verification?.ProposalRevisionId, verification?.VerificationMethod, awaiting, previous);
+    }
 
     public static async Task<PoiProposalView> LoadAsync(
         IPoiProposalRepository proposalRepository, IPoiVerificationRepository verificationRepository,
@@ -28,13 +44,7 @@ internal static class PoiProposalReadModelLoader
         var submitted = await proposalRepository.FindSubmissionAsync(revision.Id, cancellationToken);
         var verification = await verificationRepository.FindLatestVerificationByFingerprintAsync(
             proposal.Id, revision.NavigationFingerprint, cancellationToken);
-        var view = new PoiRevisionView(revision.Id, revision.RevisionNumber, revision.MapVersionId,
-            revision.MapVersion.MapKey, revision.Name, revision.Purpose, revision.Description,
-            revision.X, revision.Y, revision.Yaw, revision.CameraPreset,
-            Convert.ToHexString(revision.NavigationFingerprint).ToLowerInvariant(), revision.CreatedByUserId,
-            revision.CreatedAt, submitted is not null, submitted?.SubmittedAt,
-            verification?.ResultCode ?? "NOT_CHECKED",
-            verification?.ProposalRevisionId, verification?.VerificationMethod);
+        var view = ToRevisionView(revision, submitted, verification);
         var results = await verificationRepository.ListVerificationRecordsAsync([proposal.Id], cancellationToken);
         var narrations = await proposalRepository.ListCurrentNarrationsAsync([proposal.Id], cancellationToken);
         var usedInRoute = (await proposalRepository.ListProposalsUsedInRoutesAsync([proposal.Id], cancellationToken))

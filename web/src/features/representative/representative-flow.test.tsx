@@ -103,18 +103,14 @@ beforeEach(() => {
 afterEach(() => { clients.forEach(c => c.clear()); useAuthStore.getState().logout(); vi.unstubAllGlobals() })
 
 describe('Representative real HTTP contract', () => {
-  it('opens navigation, closes it with Escape and restores the menu button focus', async () => {
+  it('shows the pages as tabs in the top bar, with no sidebar or menu button', async () => {
     renderAt('/dai-dien')
-    const opener = screen.getByRole('button', { name: 'Mở điều hướng đại diện' })
-    opener.focus()
-    fireEvent.click(opener)
     const navigation = screen.getByRole('navigation', { name: 'Điều hướng đại diện trường' })
-    expect(opener).toHaveAttribute('aria-expanded', 'true')
     expect(within(navigation).getByRole('link', { name: 'Tổng quan' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('button', { name: 'Đóng menu' })).toHaveFocus()
-    fireEvent.keyDown(navigation, { key: 'Escape' })
-    expect(opener).toHaveAttribute('aria-expanded', 'false')
-    expect(opener).toHaveFocus()
+    expect(within(navigation).getByRole('link', { name: 'Buổi tham quan' })).not.toHaveAttribute('aria-current')
+    expect(within(navigation).getByRole('link', { name: 'Đăng ký của tôi' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Mở điều hướng đại diện' })).toBeNull()
+    expect(screen.queryByRole('complementary', { name: 'Khu vực đại diện trường' })).toBeNull()
     await screen.findByRole('heading', { name: 'Buổi đang nhận đăng ký' })
   })
   it('filters active and closed registrations; selecting an ended record retains its reason without actionable resubmission', async () => {
@@ -158,31 +154,33 @@ describe('Representative real HTTP contract', () => {
     expiredRegistration()
     renderAt('/dai-dien')
     expect((await screen.findAllByText('Hết hạn duyệt')).length).toBeGreaterThan(0)
-    expect(screen.queryByText(/cần bạn xử lý/)).toBeNull()
+    // "Cần bạn xử lý" is now always a heading, so the absence of its fix link is what proves no to-do was raised.
+    expect(screen.queryByRole('link', { name: 'Xem lý do và sửa' })).toBeNull()
+    expect(screen.getByText('Không có việc nào đang chờ bạn.')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Xem lý do và cập nhật' })).toBeNull()
   })
 
   it('dates a cancelled Tour only when the server says when', async () => {
     registration.summary = { ...registration.summary, state: 'APPROVED', tourState: 'CANCELLED', tourCancelReason: 'Robot bảo trì', tourEndedAt: '2026-10-19T02:30:00Z' }
     renderAt('/dai-dien/dang-ky/registration')
-    expect(await screen.findByText('Huỷ lúc 19/10/2026 09:30')).toBeInTheDocument()
+    expect(await screen.findByText('Hủy lúc 19/10/2026 09:30')).toBeInTheDocument()
   })
 
   it('prints no cancel time when the server sent none', async () => {
     registration.summary = { ...registration.summary, state: 'APPROVED', tourState: 'CANCELLED', tourCancelReason: 'Robot bảo trì', tourEndedAt: null }
     renderAt('/dai-dien/dang-ky/registration')
-    expect(await screen.findByText('Buổi tham quan đã bị huỷ')).toBeInTheDocument()
-    expect(screen.queryByText(/Huỷ lúc/)).toBeNull()
+    expect(await screen.findByText('Buổi tham quan đã bị hủy')).toBeInTheDocument()
+    expect(screen.queryByText(/Hủy lúc/)).toBeNull()
   })
 
   const systemCancel = 'Không bắt đầu trong khung giờ, hệ thống tự huỷ.'
-  const friendlyCancel = 'Buổi tham quan không bắt đầu đúng giờ nên đã bị huỷ. Đại học FPT sẽ liên hệ nếu sắp xếp lại.'
+  const friendlyCancel = 'Buổi tham quan không bắt đầu đúng giờ nên đã bị hủy. Đại học FPT sẽ liên hệ nếu sắp xếp lại.'
 
   it('shows a cancelled Tour as cancelled, with no actions, deadline or lock message', async () => {
     registration.summary = { ...registration.summary, state: 'APPROVED', tourState: 'CANCELLED', tourCancelReason: systemCancel }
     registration.allowedActions = { edit: { allowed: false, reason: 'Tour đã khóa đăng ký' }, resubmit: { allowed: false, reason: 'Tour đã khóa đăng ký' }, cancel: { allowed: false, reason: 'Tour đã khóa đăng ký' } }
     renderAt('/dai-dien/dang-ky/registration')
-    expect(await screen.findByText('Buổi tham quan đã bị huỷ')).toBeInTheDocument()
+    expect(await screen.findByText('Buổi tham quan đã bị hủy')).toBeInTheDocument()
     expect(screen.getAllByText(friendlyCancel).length).toBeGreaterThan(0)
     expect(screen.queryByText(systemCancel)).toBeNull()
     expect(screen.queryByText('Hạn đăng ký và thêm dòng')).toBeNull()
@@ -214,7 +212,7 @@ describe('Representative real HTTP contract', () => {
     expect(screen.getAllByText('25').length).toBeGreaterThan(0)
     expect(screen.getByText('real.representative')).toBeInTheDocument()
     expect(screen.queryByText(/mô phỏng/)).not.toBeInTheDocument()
-    expect(screen.getByText('Các buổi đang nhận đăng ký đoàn')).toBeInTheDocument()
+    expect(screen.getByText(/đăng ký đang chờ Đại học FPT xét duyệt/)).toBeInTheDocument()
     expect(screen.queryByText(/còn chỗ/)).not.toBeInTheDocument()
   })
   it('opens the existing registration and prevents a second registration for the same Tour', async () => {
@@ -243,11 +241,12 @@ describe('Representative real HTTP contract', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /có quyền cung cấp thông tin đăng ký/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Gửi đăng ký' }))
     expect(await screen.findByText('Lần gửi trước chưa được xác nhận')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Đã gửi đăng ký' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Thử gửi lại' }))
-    // The form page already shows the Tour name as a heading, so waiting for that heading could catch the form's
-    // copy just before the successful retry navigates away (flaky in CI). Wait for the result page's own callout.
+    // The API-confirmed popup opens while detail is loading; wait for that detail independently.
     expect(await screen.findByText('Đã gửi đăng ký')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Buổi chưa đăng ký' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Đã gửi đăng ký' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Buổi chưa đăng ký' })).toBeInTheDocument()
     expect(submitAttempts).toHaveLength(2)
     expect(submitAttempts[1]).toEqual(submitAttempts[0])
     expect(submitAttempts[0].input.roster.map(r => r.rowType)).toEqual(['INDIVIDUAL', 'SHARED_VIEWING'])
@@ -304,8 +303,19 @@ describe('Representative real HTTP contract', () => {
     expect(await screen.findByRole('table', { name: 'Danh sách lời mời' })).toHaveTextContent('Phòng A')
     expect(screen.getByText('Đã chấp nhận')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: 'Thông tin' }))
-    expect(await screen.findByRole('button', { name: 'Sửa và gửi lại' })).toBeDisabled()
+    // A locked approved record is not a resubmission: the button stays "Sửa đăng ký" with the lock reason.
+    expect(await screen.findByRole('button', { name: 'Sửa đăng ký' })).toBeDisabled()
+    expect(screen.getAllByText('Chức năng sau duyệt chưa được triển khai.').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: 'Sửa và gửi lại' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Sửa/ })).not.toBeInTheDocument()
+  })
+  it('keeps "Sửa đăng ký" with its lock reason after the Tour is READY', async () => {
+    registration.summary = { ...registration.summary, state: 'APPROVED', tourState: 'READY' }
+    registration.allowedActions = { edit: { allowed: false, reason: 'Buổi đã sẵn sàng, đăng ký bị khóa.' }, resubmit: { allowed: false, reason: 'Chỉ gửi lại khi bị từ chối.' }, cancel: { allowed: false, reason: 'Buổi đã sẵn sàng.' } }
+    renderAt('/dai-dien/dang-ky/registration')
+    expect(await screen.findByRole('button', { name: 'Sửa đăng ký' })).toBeDisabled()
+    expect(screen.getByText('Buổi đã sẵn sàng, đăng ký bị khóa.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sửa và gửi lại' })).not.toBeInTheDocument()
   })
   it('surfaces an API error without replacing it with mock data', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response(null, 503, { message: 'Unavailable' })))
@@ -315,7 +325,7 @@ describe('Representative real HTTP contract', () => {
   })
   it('removes the previous owner cache when identity changes', async () => {
     const client = renderAt('/dai-dien')
-    await screen.findByRole('heading', { name: 'Hoạt động gần đây' })
+    await screen.findByRole('heading', { name: 'Lịch tham quan của trường' })
     expect(client.getQueriesData({ queryKey: ['representative', 'owner'] }).length).toBeGreaterThan(0)
     useAuthStore.getState().setAuth('new-token', { userId: 'another-owner', username: 'another', role: 'Representative' })
     await waitFor(() => expect(client.getQueriesData({ queryKey: ['representative', 'owner'] })).toHaveLength(0))

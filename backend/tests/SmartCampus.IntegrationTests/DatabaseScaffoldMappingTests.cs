@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using SmartCampus.Domain.Entities;
 using SmartCampus.Infrastructure.Persistence;
@@ -31,7 +31,7 @@ public sealed class DatabaseScaffoldMappingTests
                 "PoiProposalSubmissions", "PoiProposals", "PoiVerificationRecords", "Pois", "RefreshTokens",
                 "RobotCommands", "Robots", "RosterEmailChangeRequests", "RosterRows", "Routes", "RouteRevisions", "RouteRevisionStops",
                 "RouteRevisionSubmissions", "RouteTestRuns", "RouteStops", "RouteVariants", "TourAllowedBranches",
-                "TourEvents", "TourRobotReservations", "TourScheduleBlocks", "Tours", "UserRoles", "Users"
+                "TourEvents", "TourOperatorPresence", "TourRobotReservations", "TourScheduleBlocks", "TourStopLocks", "TourStopVisits", "TourStopVotes", "Tours", "UserRoles", "Users"
             }.OrderBy(name => name),
             tables);
     }
@@ -79,7 +79,8 @@ public sealed class DatabaseScaffoldMappingTests
                      (typeof(PoiProposalRevision), nameof(PoiProposalRevision.NarrationText), 4000),
                      (typeof(PoiProposalRevision), nameof(PoiProposalRevision.FallbackVideoUrl), 2048),
                      (typeof(RouteRevisionStop), nameof(RouteRevisionStop.NarrationText), 4000),
-                     (typeof(RouteRevisionStop), nameof(RouteRevisionStop.FallbackVideoUrl), 2048)
+                     (typeof(RouteRevisionStop), nameof(RouteRevisionStop.FallbackVideoUrl), 2048),
+                     (typeof(User), nameof(User.AvatarUrl), 1000)
                  })
         {
             var property = context.Model.FindEntityType(type)!.FindProperty(name)!;

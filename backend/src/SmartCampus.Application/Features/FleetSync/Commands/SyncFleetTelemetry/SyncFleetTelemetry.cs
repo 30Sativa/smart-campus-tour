@@ -24,6 +24,9 @@ public sealed class SyncFleetTelemetryValidator : AbstractValidator<SyncFleetTel
     private static readonly HashSet<string> Statuses = new(StringComparer.Ordinal)
         { "IDLE", "NAVIGATING", "ARRIVED", "FAILED", "UNKNOWN" };
 
+    // ADR-0082: the robot thins Nav2's plan to at most 100 points; more would only bloat every report.
+    public const int MaximumPlannedPathPoints = 100;
+
     public SyncFleetTelemetryValidator(FleetSyncSettings settings, TimeProvider clock)
     {
         RuleFor(request => request.Robot).NotNull();
@@ -65,6 +68,13 @@ public sealed class SyncFleetTelemetryValidator : AbstractValidator<SyncFleetTel
             RuleFor(request => request.Report.FaultCode).MaximumLength(100);
             RuleFor(request => request.Report.BatteryPercent)
                 .Must(value => value is null || (double.IsFinite(value.Value) && value.Value is >= 0 and <= 100));
+            RuleFor(request => request.Report.PlannedPath).Must((request, path) =>
+                path is null || (path.Points.Count is >= 2 and <= MaximumPlannedPathPoints &&
+                    path.Points.All(point => point is not null && IsFinite(point.X) && IsFinite(point.Y)) &&
+                    IsUtc(path.CapturedAt) && path.CapturedAt > DateTimeOffset.UnixEpoch &&
+                    path.CapturedAt <= request.Report.ReportedAt + settings.MaximumFutureSkew &&
+                    path.CapturedAt <= clock.GetUtcNow() + settings.MaximumFutureSkew))
+                .WithMessage("plannedPath must have 2 to 100 finite points and a valid UTC capturedAt.");
         });
     }
 
@@ -91,7 +101,12 @@ public sealed class SyncFleetTelemetryHandler(
             throw new ServiceUnavailableException("Robot map context is not configured.", "MAP_CONTEXT_UNCONFIGURED");
         if (!string.Equals(request.Report.MapKey, request.Robot.AssignedMapKey, StringComparison.Ordinal) ||
             !string.Equals(request.Report.FrameId, request.Robot.AssignedFrameId, StringComparison.Ordinal))
+        {
+            // The robot list shows WRONG_MAP from this instead of a silent DISCONNECTED (ADR-0066 round 3).
+            store.RecordRejected(request.Robot.RobotCode,
+                new FleetRejectedReport(request.Report.MapKey, request.Report.FrameId, clock.GetUtcNow()));
             throw new ConflictException("Telemetry map/frame context does not match robot configuration.", "MAP_CONTEXT_MISMATCH");
+        }
 
         var now = clock.GetUtcNow();
         var state = new FleetTelemetrySnapshot(request.Robot, request.Report, now);

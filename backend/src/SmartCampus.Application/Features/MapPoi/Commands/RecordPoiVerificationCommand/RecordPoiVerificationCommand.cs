@@ -1,16 +1,18 @@
-using SmartCampus.Application.Common.Models;
 using System.Text.Json;
+using SmartCampus.Application.Common.Models;
 using FluentValidation;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.FallbackVideo;
+using SmartCampus.Application.Features.TechnicalEvidence;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.MapPoi;
 
 public sealed record RecordPoiVerificationCommand(Guid ActorUserId, Guid ProposalId, int RevisionNumber, VerifyPoiProposalRequest Request)
-    : IPoiMutationCommand<PoiVerificationView>;
+    : IPoiMutationCommand<PoiVerificationView>, SmartCampus.Application.Features.StaffNotifications.IStaffNoticeCommand;
 
 public sealed class RecordPoiVerificationCommandValidator : AbstractValidator<RecordPoiVerificationCommand>
 {
@@ -32,6 +34,7 @@ public sealed class RecordPoiVerificationCommandHandler(
     IPoiProposalRepository proposalRepository,
     IPoiVerificationRepository verificationRepository,
     IMapPoiRequestLock requestLock,
+    CloudinarySettings cloudinarySettings,
     TimeProvider timeProvider)
     : IRequestHandler<RecordPoiVerificationCommand, PoiVerificationView>
 {
@@ -41,12 +44,22 @@ public sealed class RecordPoiVerificationCommandHandler(
         var resultCode = request.ResultCode.Trim().ToUpperInvariant();
         var normalizedEvidence = request.EvidenceNote.Trim();
         var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
-        var requestHash = RequestPayloadHash.Compute(new
-        {
-            command.ProposalId, command.RevisionNumber, request.RobotCode,
-            ResultCode = resultCode, request.Reached, request.Stopped, request.LocalizationPassed,
-            request.CameraPresetConfirmed, Reason = reason, EvidenceNote = normalizedEvidence
-        });
+        var photos = TechnicalEvidencePhotos.Normalize(request.EvidencePhotoUrls, cloudinarySettings, command.ActorUserId);
+        // ADR-0078: photos join the hash only when sent, so a request without them hashes as it did before.
+        var requestHash = photos.Count == 0
+            ? RequestPayloadHash.Compute(new
+            {
+                command.ProposalId, command.RevisionNumber, request.RobotCode,
+                ResultCode = resultCode, request.Reached, request.Stopped, request.LocalizationPassed,
+                request.CameraPresetConfirmed, Reason = reason, EvidenceNote = normalizedEvidence
+            })
+            : RequestPayloadHash.Compute(new
+            {
+                command.ProposalId, command.RevisionNumber, request.RobotCode,
+                ResultCode = resultCode, request.Reached, request.Stopped, request.LocalizationPassed,
+                request.CameraPresetConfirmed, Reason = reason, EvidenceNote = normalizedEvidence,
+                EvidencePhotoUrls = photos
+            });
         await requestLock.LockRequestAsync(command.ActorUserId, request.RequestId, $"poi-verification:{command.ProposalId:D}", cancellationToken);
         var prior = await verificationRepository.FindVerificationRequestAsync(command.ActorUserId, request.RequestId, cancellationToken);
         if (prior is not null)
@@ -65,9 +78,9 @@ public sealed class RecordPoiVerificationCommandHandler(
         if (await verificationRepository.FindVerificationAsync(revision.Id, cancellationToken) is not null)
             throw new ConflictException("A technical result already exists for this immutable POI revision.");
         if (resultCode == "PASS" && !(request.Reached && request.Stopped && request.LocalizationPassed && request.CameraPresetConfirmed))
-            throw new ValidationException("A passing result requires reach, stop, localization and camera-preset confirmation.");
+            throw new ValidationException("Đạt cần đủ cả bốn mục: tới đúng POI, dừng đúng vị trí, định vị đạt và đầu camera làm đúng.");
         if (resultCode == "FAIL" && (reason is null || (request.Reached && request.Stopped && request.LocalizationPassed && request.CameraPresetConfirmed)))
-            throw new ValidationException("A rejected result requires a reason and at least one failed observation.");
+            throw new ValidationException("Không đạt cần lý do và ít nhất một mục chưa đạt.");
 
         var robot = await mapRepository.FindPhysicalRobotAsync(request.RobotCode.Trim(), cancellationToken)
             ?? throw new NotFoundException("Physical robot", request.RobotCode.Trim());
@@ -76,8 +89,10 @@ public sealed class RecordPoiVerificationCommandHandler(
         var latestDeployment = await mapRepository.GetLatestDeploymentCheckForRobotAsync(robot.Id, cancellationToken);
         var map = await mapRepository.FindMapVersionAsync(revision.MapVersionId, includePackage: true, cancellationToken)
             ?? throw new NotFoundException("Map version", revision.MapVersionId);
-        if (!PoiProposalRules.IsDeployedOn(latestDeployment, map))
-            throw new ConflictException("The exact map version must have a current successful localization/display deployment check on this robot.", "MAP_NOT_DEPLOYED");
+        // ADR-0066: read again behind the lock, since an assignment change holds it too.
+        var current = await mapRepository.ReadRobotForReadinessAsync(robot.Id, cancellationToken) ?? robot;
+        if (RobotMapReadiness.Evaluate(current, latestDeployment, map) is { IsReady: false } readiness)
+            throw new ConflictException(readiness.Message!, "MAP_NOT_DEPLOYED");
 
         PoiProposalRules.ValidatePosition(map, new PoiProposalDraft(
             revision.MapVersionId, revision.Name, revision.Purpose, revision.Description,
@@ -97,6 +112,7 @@ public sealed class RecordPoiVerificationCommandHandler(
             CameraPresetConfirmed = request.CameraPresetConfirmed,
             Reason = reason,
             EvidenceNote = normalizedEvidence,
+            EvidencePhotoUrlsJson = TechnicalEvidencePhotos.Write(photos),
             CheckedByUserId = command.ActorUserId,
             RequestId = request.RequestId,
             RequestHash = requestHash,
@@ -113,7 +129,8 @@ public sealed class RecordPoiVerificationCommandHandler(
             EntityId = revision.Id.ToString("D"),
             ResultCode = resultCode,
             DataJson = JsonSerializer.Serialize(new { revision.ProposalId, revision.RevisionNumber, revision.MapVersionId,
-                request.Reached, request.Stopped, request.LocalizationPassed, request.CameraPresetConfirmed }),
+                request.Reached, request.Stopped, request.LocalizationPassed, request.CameraPresetConfirmed,
+                evidencePhotoCount = photos.Count }),
             OccurredAt = now
         });
         return MapPoiReadModelMapper.ToVerificationView(result, revision, map.MapKey, robot.RobotCode);

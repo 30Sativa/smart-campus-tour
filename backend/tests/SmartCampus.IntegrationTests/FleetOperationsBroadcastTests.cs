@@ -171,7 +171,13 @@ public sealed class FleetOperationsBroadcastTests
             (sends.Count == 1 ? first : second).TrySetResult();
             return Task.CompletedTask;
         });
-        var broadcaster = new TourChangeBroadcaster(new TestHubContext(proxy), NullLogger<TourChangeBroadcaster>.Instance);
+        var representativeSends = new List<(string Method, int Args)>();
+        var representativeProxy = new TestClientProxy((method, args, _) =>
+        {
+            lock (representativeSends) representativeSends.Add((method, args.Length));
+            return Task.CompletedTask;
+        });
+        var broadcaster = new TourChangeBroadcaster(new TestHubContext(proxy), new TestHubContext(representativeProxy), NullLogger<TourChangeBroadcaster>.Instance);
         using var stopping = new CancellationTokenSource();
         // Five commits before the sender runs are one pending signal.
         for (var i = 0; i < 5; i++) broadcaster.TourChanged();
@@ -184,6 +190,35 @@ public sealed class FleetOperationsBroadcastTests
             await second.Task.WaitAsync(TimeSpan.FromSeconds(3));
             await Task.Delay(TourChangeBroadcaster.MinimumGap + TimeSpan.FromMilliseconds(300));
             lock (sends) Assert.Equal([(TourChangeBroadcaster.EventName, 0), (TourChangeBroadcaster.EventName, 0)], sends);
+            lock (representativeSends) Assert.Equal([(TourChangeBroadcaster.EventName, 0), (TourChangeBroadcaster.EventName, 0)], representativeSends);
+        }
+        finally
+        {
+            await broadcaster.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task StaffNoticeChanges_AreSentAsOneStaffNotificationsUpdatedWithoutPayload()
+    {
+        var sends = new List<(string Method, int Args)>();
+        var sent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var proxy = new TestClientProxy((method, args, _) =>
+        {
+            lock (sends) sends.Add((method, args.Length));
+            sent.TrySetResult();
+            return Task.CompletedTask;
+        });
+        var broadcaster = new StaffNoticeBroadcaster(new TestHubContext(proxy), NullLogger<StaffNoticeBroadcaster>.Instance);
+        using var stopping = new CancellationTokenSource();
+        // Three outcomes recorded before the sender runs are one pending signal.
+        for (var i = 0; i < 3; i++) broadcaster.StaffNoticesChanged();
+        await broadcaster.StartAsync(stopping.Token);
+        try
+        {
+            await sent.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await Task.Delay(StaffNoticeBroadcaster.MinimumGap + TimeSpan.FromMilliseconds(300));
+            lock (sends) Assert.Equal([(StaffNoticeBroadcaster.EventName, 0)], sends);
         }
         finally
         {
@@ -228,7 +263,7 @@ public sealed class FleetOperationsBroadcastTests
             send(method, args, cancellationToken);
     }
 
-    private sealed class TestHubContext : IHubContext<FleetOperationsHub>
+    private sealed class TestHubContext : IHubContext<FleetOperationsHub>, IHubContext<RepresentativeToursHub>
     {
         public TestHubContext(IClientProxy client)
         {

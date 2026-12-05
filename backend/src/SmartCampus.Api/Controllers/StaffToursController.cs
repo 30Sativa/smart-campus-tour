@@ -7,7 +7,9 @@ using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.Requests;
 using SmartCampus.Api.Common.Responses;
 using SmartCampus.Application.Common.Authentication;
+using SmartCampus.Application.Features.FallbackVideo;
 using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.TourCoverImage;
 using SmartCampus.Application.Features.Tours;
 using SmartCampus.Application.Features.Tours.Commands.AutoAdvanceTour;
 using SmartCampus.Application.Features.Tours.Commands.CancelTour;
@@ -15,16 +17,21 @@ using SmartCampus.Application.Features.Tours.Commands.ChangeTourCapacity;
 using SmartCampus.Application.Features.Tours.Commands.ChangeTourOperator;
 using SmartCampus.Application.Features.Tours.Commands.CreateTour;
 using SmartCampus.Application.Features.Tours.Commands.EndTourEarly;
+using SmartCampus.Application.Features.Tours.Commands.LockTourStop;
 using SmartCampus.Application.Features.Tours.Commands.MarkTourReady;
 using SmartCampus.Application.Features.Tours.Commands.NextTourStop;
 using SmartCampus.Application.Features.Tours.Commands.PauseTourLeg;
 using SmartCampus.Application.Features.Tours.Commands.ReconcileRobotCommand;
+using SmartCampus.Application.Features.Tours.Commands.RefreshTourNarration;
 using SmartCampus.Application.Features.Tours.Commands.ReopenTour;
 using SmartCampus.Application.Features.Tours.Commands.RetryTourLeg;
+using SmartCampus.Application.Features.Tours.Commands.SelectFallbackVideoPoi;
+using SmartCampus.Application.Features.Tours.Commands.SetTourVideoMode;
 using SmartCampus.Application.Features.Tours.Commands.SkipTourStop;
 using SmartCampus.Application.Features.Tours.Commands.StartTour;
 using SmartCampus.Application.Features.Tours.Commands.UpdateTour;
 using SmartCampus.Application.Features.Tours.Queries.GetTour;
+using SmartCampus.Application.Features.Tours.Queries.GetTourNarration;
 using SmartCampus.Application.Features.Tours.Queries.GetTours;
 using SmartCampus.Application.Features.Tours.Queries.GetTourShifts;
 using SmartCampus.Application.Features.Tours.Queries.GetTourSlots;
@@ -61,8 +68,8 @@ public sealed class StaffToursController(ISender sender) : ControllerBase
         Ok(BaseResponse.Ok(await sender.Send(new ListRouteTestParticipantsQuery(), ct), "Tour operators retrieved."));
 
     [HttpGet("robots")]
-    public async Task<IActionResult> Robots([FromQuery] Guid routeRevisionId, CancellationToken ct) =>
-        Ok(BaseResponse.Ok(await sender.Send(new ListTourRobotsQuery(routeRevisionId), ct), "Tour robots retrieved."));
+    public async Task<IActionResult> Robots([FromQuery] Guid routeRevisionId, [FromQuery] bool quick, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new ListTourRobotsQuery(routeRevisionId, quick), ct), "Tour robots retrieved."));
 
     [HttpGet("slots")]
     public async Task<IActionResult> Slots([FromQuery] Guid routeRevisionId, [FromQuery] string robotCode,
@@ -72,6 +79,18 @@ public sealed class StaffToursController(ISender sender) : ControllerBase
     [HttpGet("shifts")]
     public async Task<IActionResult> Shifts([FromQuery] DateOnly from, [FromQuery] DateOnly to, CancellationToken ct) =>
         Ok(BaseResponse.Ok(await sender.Send(new GetTourShiftsQuery(from, to), ct), "Tour shifts retrieved."));
+
+    /// <summary>ADR-0063: signs one direct upload of a new fallback video to Cloudinary.</summary>
+    [HttpPost("fallback-video-upload")]
+    public async Task<IActionResult> SignFallbackVideoUpload(CancellationToken ct) =>
+        Ok(new BaseResponse<FallbackVideoUpload> { Success = true, Message = "Fallback video upload signed.",
+            Data = await sender.Send(new GetFallbackVideoUploadQuery(), ct) });
+
+    /// <summary>Signs one direct upload of the Tour's cover image to Cloudinary; uploading again replaces it.</summary>
+    [HttpPost("{id:guid}/cover-image-upload")]
+    public async Task<IActionResult> SignCoverImageUpload(Guid id, CancellationToken ct) =>
+        Ok(new BaseResponse<TourCoverImageUpload> { Success = true, Message = "Tour cover image upload signed.",
+            Data = await sender.Send(new GetTourCoverImageUploadQuery(id), ct) });
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct) =>
@@ -92,6 +111,18 @@ public sealed class StaffToursController(ISender sender) : ControllerBase
     [HttpPost("{id:guid}/operator")]
     public async Task<IActionResult> ChangeOperator(Guid id, [FromBody] ChangeTourOperatorRequest request, CancellationToken ct) =>
         Success(await sender.Send(new ChangeTourOperatorCommand(id, User.GetRequiredUserId(), request), ct), "Tour operator changed.");
+
+    /// <summary>ADR-0067: each stop's narration in the Tour against the newest approved one, and whether Staff may refresh.</summary>
+    [HttpGet("{id:guid}/narration")]
+    public async Task<IActionResult> Narration(Guid id, CancellationToken ct) =>
+        Ok(new BaseResponse<TourNarrationStatus> { Success = true, Message = "Tour narration retrieved.",
+            Data = await sender.Send(new GetTourNarrationQuery(id), ct) });
+
+    /// <summary>ADR-0067: before Start, move the Tour to a revision of its route with the same path and the newest approved narration.</summary>
+    [HttpPost("{id:guid}/narration/refresh")]
+    public async Task<IActionResult> RefreshNarration(Guid id, [FromBody] RefreshTourNarrationRequest request, CancellationToken ct) =>
+        Ok(new BaseResponse<TourNarrationRefreshResult> { Success = true, Message = "Tour narration refreshed.",
+            Data = await sender.Send(new RefreshTourNarrationCommand(id, User.GetRequiredUserId(), request), ct) });
 
     [HttpPost("{id:guid}/cancel")]
     public async Task<IActionResult> Cancel(Guid id, [FromBody] CancelTourRequest request, CancellationToken ct) =>
@@ -130,6 +161,15 @@ public sealed class StaffToursController(ISender sender) : ControllerBase
     public async Task<IActionResult> Pause(Guid id, [FromBody] PauseTourLegRequest request, CancellationToken ct) =>
         Success(await sender.Send(new PauseTourLegCommand(id, User.GetRequiredUserId(), request), ct), "Leg pause requested.");
 
+    /// <summary>ADR-0065: the Operator takes a not-yet-visited POI of a voting Tour out of the choice, with a reason Viewers see.</summary>
+    [HttpPost("{id:guid}/stops/{stopId:guid}/lock")]
+    public async Task<IActionResult> LockStop(Guid id, Guid stopId, [FromBody] TourStopLockRequest request, CancellationToken ct) =>
+        Success(await sender.Send(new LockTourStopCommand(id, stopId, User.GetRequiredUserId(), true, request.Reason), ct), "Stop locked.");
+
+    [HttpPost("{id:guid}/stops/{stopId:guid}/unlock")]
+    public async Task<IActionResult> UnlockStop(Guid id, Guid stopId, [FromBody] TourStopLockRequest request, CancellationToken ct) =>
+        Success(await sender.Send(new LockTourStopCommand(id, stopId, User.GetRequiredUserId(), false, request.Reason), ct), "Stop unlocked.");
+
     /// <summary>Skips the POI the robot would go to next while it stands still.</summary>
     [HttpPost("{id:guid}/skip")]
     public async Task<IActionResult> Skip(Guid id, [FromBody] SkipTourStopRequest request, CancellationToken ct) =>
@@ -141,6 +181,20 @@ public sealed class StaffToursController(ISender sender) : ControllerBase
     public async Task<ActionResult<BaseResponse<TourAutoAdvanceResult>>> SetAutoAdvance(Guid id, [FromBody] SetTourAutoAdvanceRequest request,
         CancellationToken ct) =>
         Ok(BaseResponse.Ok(await sender.Send(new SetTourAutoAdvanceCommand(id, User.GetRequiredUserId(), request.Enabled), ct), "Auto advance set."));
+
+    /// <summary>ADR-0075: the Operator switches Viewers to the fallback video or back to the live picture.</summary>
+    [HttpPut("{id:guid}/video-mode")]
+    [RequestSizeLimit(4096)]
+    public async Task<IActionResult> SetVideoMode(Guid id, [FromBody] SetTourVideoModeRequest request, CancellationToken ct) =>
+        Success(await sender.Send(new SetTourVideoModeCommand(id, User.GetRequiredUserId(), request.Mode, request.Reason), ct),
+            "Video mode set.");
+
+    /// <summary>ADR-0075 stage 2: while Viewers watch the fallback video, the Operator chooses the POI it plays from.</summary>
+    [HttpPut("{id:guid}/fallback-video/poi")]
+    [RequestSizeLimit(4096)]
+    public async Task<IActionResult> SelectFallbackVideoPoi(Guid id, [FromBody] SelectFallbackVideoPoiRequest request, CancellationToken ct) =>
+        Success(await sender.Send(new SelectFallbackVideoPoiCommand(id, User.GetRequiredUserId(), request.RevisionStopId), ct),
+            "Fallback video POI selected.");
 
     [HttpPost("{id:guid}/commands/{commandId:guid}/reconcile")]
     public async Task<IActionResult> Reconcile(Guid id, Guid commandId, [FromBody] ReconcileRobotCommandRequest request, CancellationToken ct) =>

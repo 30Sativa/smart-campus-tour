@@ -1,14 +1,161 @@
-import { ApiError } from '../../api/client'
-import type { PhysicalRobotConnectionStatus, PhysicalRobotOption } from './api/technical'
+import { ApiError, apiErrorDetail } from '../../api/client'
+import type { PhysicalRobotConnectionStatus } from './api/technical'
 
 export const connectionStatusLabel = (status: PhysicalRobotConnectionStatus) => ({
   UNCONFIRMED: 'Chưa xác nhận kết nối',
-  CONNECTED: 'Đã xác nhận · Đang kết nối',
+  CONNECTED: 'Trực tuyến',
   DISCONNECTED: 'Đã xác nhận · Mất kết nối',
   AWAITING_DATA: 'Đã xác nhận · Chưa nhận dữ liệu',
+  WRONG_MAP: 'Sai bản đồ',
 })[status]
 
+/**
+ * WRONG_MAP: the robot is sending, but on another map than the one it holds. The server's own sentence is used (it
+ * also covers a FrameId-only mismatch); this text is for a report that carries none.
+ */
+export const wrongMapText = (report: { mapKey: string; message?: string | null }, assignedMapKey: string | null) =>
+  report.message?.trim() || `Robot đang gửi dữ liệu theo ${report.mapKey}, bị từ chối vì đang gán ${assignedMapKey ?? 'bản đồ khác'}. Đổi MapKey/FrameId trên MiniPC.`
+
+/** The robot line of the POI check and route test forms (round 3, W1). */
+export const robotFieldText = {
+  assignedLine: (robotCode: string, at: string) => `Gán bản đồ: ${robotCode} · gán lúc ${at}`,
+  reportingLine: (mapKey: string) => `MiniPC báo về theo ${mapKey}`,
+  reportingWrongMap: (sentMapKey: string) => `đang gửi ${sentMapKey}`,
+  deploymentLine: 'Kiểm tra triển khai',
+  nextStep: {
+    ASSIGN_MAP: (robotCode: string) => `Gán bản đồ cho ${robotCode}`,
+    CONFIRM_CONNECTION: (robotCode: string) => `Kết nối MiniPC cho ${robotCode}`,
+    CONFIGURE_MINIPC: (robotCode: string) => `Cấu hình MiniPC cho ${robotCode}`,
+    DEPLOYMENT_CHECK: (robotCode: string) => `Kiểm tra triển khai ${robotCode}`,
+  },
+  openSetup: (robotCode: string) => `Mở thiết lập ${robotCode}`,
+  noRobot: 'Chưa có robot nào chạy bản đồ này.',
+  otherMap: (robotCode: string, running: string, subject: string, own: string) => `${robotCode} đang chạy ${running}, khác bản đồ của ${subject} này (${own}).`,
+  assignConsequence: 'Robot sẽ rời bản đồ đang chạy, Tour trên bản đồ đó không chạy được với robot này, điều phối tự tắt.',
+  wrongMapPoi: 'Nếu POI đặt nhầm bản đồ, nhờ Staff xoá POI và tạo lại trên bản đồ robot đang chạy.',
+  wrongMapRoute: 'Nếu tuyến đặt nhầm bản đồ, nhờ Staff tạo phiên bản tuyến mới trên bản đồ robot đang chạy.',
+}
+
+/** The strip on the robot page when it was opened from a POI check or a route test (round 3, W2). */
+export const returnStripText = {
+  preparing: (target: { kind: 'poi' | 'route'; name: string | null } | null) => !target?.name ? 'Đang chuẩn bị robot'
+    : target.kind === 'poi' ? `Đang chuẩn bị robot để kiểm chứng POI ${target.name}` : `Đang chuẩn bị robot để chạy thử tuyến ${target.name}`,
+  back: (target: { kind: 'poi' | 'route'; name: string | null } | null) => !target?.name ? 'Quay lại' : target.kind === 'poi' ? 'Quay lại POI' : 'Quay lại tuyến',
+  ready: (target: { kind: 'poi' | 'route'; name: string | null } | null) => !target?.name ? 'Robot đã sẵn sàng · Quay lại'
+    : target.kind === 'poi' ? `Robot đã sẵn sàng · Quay lại kiểm chứng POI ${target.name}` : `Robot đã sẵn sàng · Quay lại chạy thử tuyến ${target.name}`,
+  /** Ready, but on another map than the POI's or route's (round 4, W1): the strip must not say "đã sẵn sàng". */
+  otherMap: (target: { kind: 'poi' | 'route'; name: string }, robotCode: string, targetMap: string | null, readyMap: string) => {
+    const where = targetMap ? ` (${targetMap})` : ''
+    return target.kind === 'poi'
+      ? `Đang chuẩn bị ${robotCode} để kiểm chứng POI ${target.name}${where}. ${robotCode} hiện sẵn sàng trên ${readyMap}, chưa phải bản đồ của POI này.`
+      : `Đang chuẩn bị ${robotCode} để chạy thử tuyến ${target.name}${where}. ${robotCode} hiện sẵn sàng trên ${readyMap}, chưa phải bản đồ của tuyến này.`
+  },
+}
+
+/**
+ * Step 3 of the robot setup (round 5, W1). A check recorded before the current assignment no longer counts: the robot
+ * moved away and back, so it is said as history to redo, never as done. `at` is null when the server no longer sends
+ * that check's time (it then names both times in `readiness.detail`).
+ */
+export const deploymentStepText = {
+  previous: (passed: boolean, at: string | null) => `Lần trước: ${passed ? 'Đạt' : 'Không đạt'}${at ? ` ${at}` : ''}`,
+  beforeAssignment: (at: string | null, assignedAt: string) => `Lần trước: Đạt${at ? ` ${at}` : ''}, trước lần gán ${assignedAt}. Cần kiểm lại.`,
+  /** The monitoring page's "Kiểm tra triển khai" row for the same case (2.1). */
+  monitoringBeforeAssignment: (assignedAt: string) => `Đạt, trước lần gán ${assignedAt}. Cần kiểm lại.`,
+}
+
+/** A robot running a Tour keeps its map, its activation and its key until the Tour ends (round 5, W2). */
+export const runningTourText = {
+  blocked: (tourName: string | null) => `Robot đang chạy Tour${tourName ? ` ${tourName}` : ''}. Kết thúc Tour rồi mới đổi.`,
+  revokeWarning: (tourName: string | null) => `Robot đang chạy Tour${tourName ? ` ${tourName}` : ''}; thu hồi khóa làm robot mất kết nối giữa Tour.`,
+}
+
+/**
+ * The robot setup in words a new Technical Staff member can follow (round 7). The main line names the step to do,
+ * whichever it is (01/12: a robot waiting for its connection had no title while one without a key had); the server's
+ * `readiness.reason` stays underneath as the detail. `deploy` names the map, as the readiness chip does.
+ */
+export const setupText = {
+  mainLine: {
+    key: 'Cấp khóa cho MiniPC',
+    map: 'Gán bản đồ cho robot',
+    connect: 'Cấu hình MiniPC và kết nối lần đầu',
+    minipc: 'Nhập lại cấu hình MiniPC theo bản đồ mới',
+    deploy: (mapText: string | null) => mapText ? `Kiểm tra triển khai trên ${mapText}` : 'Kiểm tra triển khai',
+    release: 'Kiểm tra tại chỗ rồi trả robot',
+  } as const,
+  keyChecking: 'Đang kiểm tra khóa…',
+  keyHint: 'Cấp khóa rồi lưu khóa đó vào tệp khóa trên MiniPC.',
+  mapHint: 'Chọn khu vực và phiên bản bản đồ robot sẽ dùng.',
+  connectHint: 'Trên MiniPC nhập khóa kết nối, MapKey và FrameId bên dưới, bật fleet_bridge rồi bấm Cập nhật trạng thái.',
+  /** CONFIGURE_MINIPC: the robot has connected before, but not on the map assigned since. */
+  configureHint: 'Robot đã từng kết nối nhưng chưa báo về theo bản đồ này. Nhập MapKey và FrameId mới trên MiniPC rồi bấm Cập nhật trạng thái.',
+  deployHint: 'Nạp đúng tệp bản đồ lên robot, kiểm tra định vị và hiển thị, rồi bấm Kiểm tra triển khai để ghi kết quả.',
+  /** A held robot is not a setup step: its release is in the Vận hành group. */
+  held: 'Robot đang chờ kiểm tra tại chỗ, xem mục Vận hành.',
+  /** READY on the server, but the robot's own report says it cannot drive a Tour yet (2.7). Display only. */
+  readyNotDriving: 'Đã thiết lập xong. Robot đang báo chưa định vị, chưa chạy Tour được.',
+}
+
+/**
+ * "Trên MiniPC" in the setup dialog (1.3), from robot/docs/fleet-bridge.md and fleet-service.md. It never carries the
+ * key itself: the key is shown once, in the key dialog, and lives in its own file.
+ */
+export const miniPcText = {
+  title: 'Trên MiniPC',
+  envFile: '~/.config/campustour/fleet-sync.env',
+  envLines: (robotCode: string, mapKey: string, frameId: string) => [
+    `FLEET_ROBOT_CODE=${robotCode}`,
+    `FLEET_ROBOT_MAP_KEY=${mapKey}`,
+    `FLEET_ROBOT_FRAME_ID=${frameId}`,
+    'FLEET_ROBOT_CREDENTIAL_FILE=<tệp khóa>',
+  ].join('\n'),
+  envStep: 'Ghi các dòng này vào ~/.config/campustour/fleet-sync.env, giữ nguyên FLEET_SYNC_URL đã có.',
+  keyStep: 'Tệp khóa là tệp FLEET_ROBOT_CREDENTIAL_FILE trỏ tới, chỉ chứa khóa kết nối, quyền 0600 (chmod 600 <tệp khóa>).',
+  /** The map download beside the step that names the file (same button as the map detail). */
+  downloadMap: (packageFileName: string) => `Tải ${packageFileName}`,
+  mapStep: (packageFileName: string | null) => `Giải nén ${packageFileName ?? 'tệp bản đồ (.zip)'} vào robot_maps, rồi trong ~/.config/sct-robot/runtime.env đặt MAP= là tệp .yaml của bản đồ này.`,
+  startStep: 'Chạy robot fleet start (đang chạy thì robot fleet restart), rồi bấm Cập nhật trạng thái.',
+  copy: 'Sao chép cấu hình MiniPC',
+}
+
+/** The MiniPC key dialog (1.4). */
+export const credentialText = {
+  title: (robotCode: string) => `Khóa kết nối MiniPC · ${robotCode}`,
+  saveHint: 'Lưu khóa vào tệp mà FLEET_ROBOT_CREDENTIAL_FILE trỏ tới, quyền 0600 (chmod 600). Đóng mục này sẽ xóa bí mật khỏi giao diện.',
+}
+
+/** "Điều phối Tour" in the setup dialog (1.6, ADR-0049 Decision 8). The server still refuses a robot that is not ready. */
+export const dispatchText = {
+  offHint: 'Bật để Tour trên web gửi được lệnh cho robot. Tắt khi robot cần sửa hoặc không dùng.',
+  evidenceLabel: 'Bằng chứng chạy thử có giám sát',
+  evidenceNote: 'GATE A',
+  notReady: 'Robot chưa sẵn sàng trên bản đồ được gán. Làm xong các bước thiết lập trước.',
+}
+
+/** Map management (1.7, 2.8). */
+export const mapText = {
+  assignToRobot: 'Gán cho robot…',
+  pickerTitle: (label: string) => `Gán ${label} cho robot`,
+  pickerDescription: 'Chọn robot sẽ dùng bản đồ này. Tiếp tục để xác nhận gán trong hộp Bản đồ của robot.',
+  download: 'Tải tệp bản đồ (.zip)',
+  downloading: 'Đang tải…',
+  checksumHint: 'So với sha256sum của tệp ZIP này trên MiniPC.',
+  noRobotYet: (count: number) => `${count} bản đồ chưa có robot`,
+}
+
+/** The Staff overview's Robot card (2.3): the server's readiness, said for someone who asks Technical to fix it. */
+export const staffReadinessText = {
+  ready: (mapLabel: string | null) => mapLabel ? `Sẵn sàng · ${mapLabel}` : 'Sẵn sàng',
+  notReady: 'Chưa sẵn sàng · báo Kỹ thuật',
+}
+
+/** Under "Tên robot" when registering (1.8). The name cannot be changed yet; there is no rename. */
+export const robotNameHint = 'Đặt theo mã hoặc đặc điểm robot, không theo tầng hay bản đồ: robot có thể đổi bản đồ, còn tên chưa sửa được sau khi đăng ký.'
+
 export function errorText(error: unknown) {
+  const detail = apiErrorDetail(error)
+  if (detail) return detail
   if (error instanceof ApiError && error.body) {
     try {
       const payload = JSON.parse(error.body) as { message?: unknown }
@@ -27,20 +174,56 @@ export function apiErrorCode(error: unknown): string | null {
   } catch { return null }
 }
 
+/** The refusal's own `message`, which the server writes in Vietnamese for the readiness codes. */
+function serverMessage(error: unknown): string | null {
+  if (!(error instanceof ApiError) || !error.body) return null
+  try {
+    const message = (JSON.parse(error.body) as { message?: unknown }).message
+    return typeof message === 'string' && message.trim() ? message : null
+  } catch { return null }
+}
+
+/**
+ * Refusals that mean "this robot is not ready on this map". The server's sentence names the robot, the map and the
+ * missing condition, so it is shown as is; the fixed text is only for an older server that sent none.
+ */
+const readinessRefusals: Record<string, string> = {
+  ROBOT_MAP_NOT_ASSIGNED: 'Robot không đang gán bản đồ này. Đổi bản đồ cho robot ở trang Robot trước khi ghi kiểm tra triển khai.',
+  ROBOT_NOT_REPORTING: 'Robot chưa gửi dữ liệu theo bản đồ đang gán. Bật fleet_bridge với MapKey và FrameId của bản đồ này rồi bấm Cập nhật trạng thái.',
+  MAP_NOT_DEPLOYED: 'Robot chưa sẵn sàng trên bản đồ của POI này. Mở thiết lập robot để xem lý do.',
+  ROBOT_NOT_READY_FOR_ROUTE: 'Robot chưa sẵn sàng trên bản đồ của tuyến này. Mở thiết lập robot để xem lý do.',
+  ROBOT_CONNECTION_UNCONFIRMED: 'Robot này chưa xác nhận kết nối. Chạy bridge Fleet Sync bằng khóa hiện tại, bấm Cập nhật trạng thái rồi thử lại.',
+  MAP_NOT_CURRENTLY_DEPLOYED: 'Robot chưa sẵn sàng trên bản đồ và checksum của phiên bản tuyến này. Mở thiết lập robot để xem lý do.',
+  ROBOT_DEPLOYMENT_CHECK_REQUIRED: 'Robot chưa có kiểm tra triển khai đạt trên bản đồ đang gán.',
+  ROBOT_DEACTIVATED: 'Robot đã ngừng sử dụng.',
+}
+
+/** Vietnamese text for a readiness refusal, or null when the error is something else. */
+export function readinessRefusalText(error: unknown): string | null {
+  const code = apiErrorCode(error)
+  if (!code || !readinessRefusals[code]) return null
+  return serverMessage(error) ?? readinessRefusals[code]
+}
+
+/** A refused deployment check: the robot must hold this map, and a pass needs live data on it. */
+export const deploymentErrorText = (error: unknown) => readinessRefusalText(error) ?? errorText(error)
+
 const narrationConflicts: Record<string, string> = {
   NARRATION_SELF_APPROVAL_FORBIDDEN: 'Bạn là người sửa bản này lần cuối nên không duyệt được. Cần một Staff khác duyệt. Dữ liệu mới nhất đã được tải lại.',
   STALE_VERSION: 'Thuyết minh vừa được người khác thay đổi. Dữ liệu mới nhất đã được tải lại, hãy kiểm tra rồi thử lại.',
-  NARRATION_NOT_DRAFT: 'Bản này không còn là bản nháp, có thể đã được duyệt hoặc bỏ. Dữ liệu mới nhất đã được tải lại.',
+  NARRATION_NOT_DRAFT: 'Bản này không còn là bản đang soạn, có thể đã được duyệt hoặc bỏ. Dữ liệu mới nhất đã được tải lại.',
   POI_PROPOSAL_DISCARDED: 'POI này đã bị xoá khỏi danh sách nên không sửa được thuyết minh.',
   POI_RETIRED: 'POI này đã ngưng dùng nên không sửa được thuyết minh. Dùng lại POI trước.',
   IDEMPOTENCY_CONFLICT: 'Yêu cầu này đã được gửi với nội dung khác. Tải lại trang rồi thử lại.',
+  // ADR-0079: the only narration of a POI with none approved.
+  NARRATION_LAST_VERSION: 'POI cần có thuyết minh. Sửa bản nháp này thay vì bỏ.',
 }
 
 /** Vietnamese text for a refused narration write, and whether the page should reload its data. */
 export function narrationErrorText(error: unknown): { text: string; reload: boolean } {
   const code = apiErrorCode(error)
   if (code && narrationConflicts[code]) return { text: narrationConflicts[code], reload: code !== 'IDEMPOTENCY_CONFLICT' }
-  if (error instanceof ApiError && error.status === 400) return { text: 'Thuyết minh cần 1 đến 4000 ký tự; video dự phòng phải là đường dẫn HTTPS.', reload: false }
+  if (error instanceof ApiError && error.status === 400) return { text: 'Thuyết minh cần 1 đến 4000 ký tự.', reload: false }
   return { text: errorText(error), reload: false }
 }
 
@@ -51,6 +234,8 @@ export function mapUploadFieldErrors(error: unknown): { areaKey?: string; areaNa
     const errors = payload.errors
     if (typeof errors === 'object' && errors !== null && 'code' in errors && errors.code === 'MAP_AREA_NAME_CONFLICT')
       return { areaKey: 'Mã khu vực này đã tồn tại. Hãy chuyển sang “Khu vực đã có” để giữ nguyên tên đã lưu.' }
+    if (typeof errors === 'object' && errors !== null && 'code' in errors && errors.code === 'MAP_AREA_NAME_TAKEN')
+      return { areaName: typeof payload.message === 'string' && payload.message.trim() ? payload.message : 'Đã có khu vực trùng tên. Chọn Khu vực đã có hoặc đặt tên khác.' }
     if (typeof errors === 'object' && errors !== null && 'code' in errors && errors.code === 'MAP_PACKAGE_DUPLICATE')
       return { package: typeof payload.message === 'string' ? payload.message : 'Gói này đã được tải lên ở khu vực này.' }
     if (!errors || typeof errors !== 'object') return { form: typeof payload.message === 'string' ? payload.message : 'Không upload được package map.' }
@@ -74,8 +259,7 @@ export function mapUploadFieldErrors(error: unknown): { areaKey?: string; areaNa
 export type PoiVerifyErrors = { robotCode?: string; reason?: string; evidenceNote?: string; form?: string }
 
 const poiVerifyConflicts: Record<string, PoiVerifyErrors> = {
-  MAP_NOT_DEPLOYED: { robotCode: 'Robot này chưa có kiểm tra triển khai đạt mới nhất trên đúng phiên bản map của POI. Ghi kết quả kiểm tra map cho robot trước rồi thử lại.' },
-  STALE_VERSION: { form: 'POI vừa được Staff thay đổi. Đóng cửa sổ này và mở lại để kiểm tra revision mới nhất.' },
+  STALE_VERSION: { form: 'POI vừa được Staff thay đổi. Đóng cửa sổ này và mở lại để kiểm tra phiên bản mới nhất.' },
   IDEMPOTENCY_CONFLICT: { form: 'Yêu cầu này đã được gửi với nội dung khác. Đóng cửa sổ này và mở lại.' },
 }
 
@@ -91,11 +275,15 @@ export function poiVerifyErrors(error: unknown): PoiVerifyErrors {
   const message = typeof payload.message === 'string' ? payload.message : ''
   const errors = typeof payload.errors === 'object' && payload.errors !== null ? payload.errors as Record<string, unknown> : {}
   if (error.status === 409) {
+    const notReady = readinessRefusalText(error)
+    if (notReady) return { robotCode: notReady }
     if (typeof errors.code === 'string' && poiVerifyConflicts[errors.code]) return poiVerifyConflicts[errors.code]
-    if (message.includes('already exists')) return { form: 'Revision này đã có kết quả kiểm chứng. Đóng cửa sổ này để tải lại danh sách.' }
+    if (message.includes('already exists')) return { form: 'Phiên bản POI này đã có kết quả kiểm chứng. Đóng cửa sổ này để tải lại danh sách.' }
   }
   if (error.status === 404 && message.toLowerCase().includes('robot')) return { robotCode: 'Robot này không còn trong danh sách đã đăng ký. Chọn robot khác.' }
   if (error.status !== 400) return { form: errorText(error) }
+  const detail = apiErrorDetail(error)
+  if (detail) return { form: detail }
   const mapped: PoiVerifyErrors = {}
   for (const field of Object.keys(errors).map(name => name.toLowerCase())) {
     if (field.includes('robotcode')) mapped.robotCode = 'Chọn robot vật lý đã kiểm tra.'
@@ -108,8 +296,6 @@ export function poiVerifyErrors(error: unknown): PoiVerifyErrors {
 export type RouteTestErrors = { robotCode?: string; staff?: string; form?: string }
 
 const routeTestConflicts: Record<string, RouteTestErrors> = {
-  ROBOT_CONNECTION_UNCONFIRMED: { robotCode: 'Robot này chưa xác nhận kết nối. Chạy bridge Fleet Sync bằng khóa hiện tại, bấm Cập nhật trạng thái rồi thử lại.' },
-  MAP_NOT_CURRENTLY_DEPLOYED: { robotCode: 'Lần kiểm tra triển khai mới nhất của robot này phải đạt trên đúng bản đồ và checksum của phiên bản tuyến.' },
   STAFF_PARTICIPANT_REQUIRED: { staff: 'Người đi cùng phải là tài khoản Staff đang hoạt động. Chọn lại Staff.' },
   SEPARATE_TEST_ROLES_REQUIRED: { staff: 'Người kiểm tra và Staff đi cùng phải là hai tài khoản khác nhau.' },
   ROUTE_NOT_SUBMITTED: { form: 'Phiên bản tuyến này chưa được gửi kiểm chứng.' },
@@ -122,9 +308,11 @@ export function routeTestErrors(error: unknown): RouteTestErrors {
   let payload: { errors?: unknown; message?: unknown } = {}
   try { payload = JSON.parse(error.body) as typeof payload } catch { /* Non-JSON responses use the text below. */ }
   const errors = typeof payload.errors === 'object' && payload.errors !== null ? payload.errors as { code?: unknown } : {}
+  const notReady = readinessRefusalText(error)
+  if (notReady) return { robotCode: notReady }
   if (typeof errors.code === 'string' && routeTestConflicts[errors.code]) return routeTestConflicts[errors.code]
   if (error.status === 404 && typeof payload.message === 'string' && payload.message.toLowerCase().includes('robot')) return { robotCode: 'Robot này không còn trong danh sách đã đăng ký. Chọn robot khác.' }
-  if (error.status === 400) return { form: 'Máy chủ từ chối kết quả này. Đạt cần đủ cả ba mục; Không đạt cần lý do và ít nhất một mục chưa đạt.' }
+  if (error.status === 400) return { form: apiErrorDetail(error) ?? 'Máy chủ từ chối kết quả này. Đạt cần đủ cả ba mục; Không đạt cần lý do và ít nhất một mục chưa đạt.' }
   return { form: errorText(error) }
 }
 
@@ -148,15 +336,3 @@ export function releaseInspectionError(error: unknown) {
 }
 
 export const stamp =(iso: string | null) => iso ? new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '-'
-
-/** A robot is ready for a map when its latest deployment check passed on that exact map. The server rechecks on save. */
-export const readyOn = (robot: PhysicalRobotOption, mapKey: string) => robot.latestDeploymentPassed === true && robot.latestDeployedMapKey === mapKey
-
-/**
- * Why a robot cannot be used for a whole-route test on `mapKey`, or null when it can. The order is the business
- * order: connection confirmed first, then a passing deployment check on that exact map. The server rechecks both.
- */
-export const robotNotReadyReason = (robot: PhysicalRobotOption, mapKey: string) =>
-  robot.connectionStatus === 'UNCONFIRMED' ? 'chưa xác nhận kết nối'
-    : !readyOn(robot, mapKey) ? 'chưa kiểm tra triển khai đạt trên map này'
-      : null

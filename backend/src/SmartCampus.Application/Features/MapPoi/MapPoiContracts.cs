@@ -1,5 +1,5 @@
-using SmartCampus.Domain.Entities;
 using SmartCampus.Application.Common.Models;
+using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.MapPoi;
 
@@ -16,21 +16,32 @@ public sealed record MapVersionListItem(MapVersionView Map, MapDeploymentCheckVi
     string TechnicalCheckStatus, bool CanUseForPoiPreparation, string? PreparationBlockReasonCode,
     string? PreparationBlockReason, MapDeploymentCheckView? PreparationEvidence,
     IReadOnlyList<CurrentlyDeployedRobot> CurrentlyDeployedOn, decimal PoiClearanceMeters,
-    int RouteMinStops, decimal RouteMinStopSeparationMeters);
+    int RouteMinStops, decimal RouteMinStopSeparationMeters, RunningRobotView? RunningRobot,
+    // ADR-0076: Routes:NarrationCharsPerSecond, the pace the READY check estimates narration with.
+    decimal RouteNarrationCharsPerSecond = Routes.RouteRuleSettings.DefaultNarrationCharsPerSecond);
 
 public sealed record CurrentlyDeployedRobot(string RobotCode, DateTimeOffset CheckedAt);
 
 public sealed record MapDeploymentCheckView(
     Guid Id, Guid MapVersionId, string RobotCode, string PackageSha256,
     bool LocalizationPassed, bool DisplayPassed, bool Passed, string EvidenceNote,
-    Guid CheckedByUserId, DateTimeOffset CheckedAt);
+    Guid CheckedByUserId, DateTimeOffset CheckedAt, IReadOnlyList<string>? EvidencePhotoUrls = null);
 
 public sealed record PoiRevisionView(
     Guid Id, int RevisionNumber, Guid MapVersionId, string MapKey, string Name, string Purpose,
     string? Description, decimal X, decimal Y, decimal Yaw, string CameraPreset,
     string NavigationFingerprint, Guid CreatedByUserId, DateTimeOffset CreatedAt,
     bool IsSubmitted, DateTimeOffset? SubmittedAt, string NavigationStatus,
-    Guid? VerificationSourceRevisionId, string? VerificationMethod = null);
+    Guid? VerificationSourceRevisionId, string? VerificationMethod = null,
+    // Submitted, no result recorded on this revision itself, and the effective result for its fingerprint is not PASS:
+    // the Technical verification queue holds it. NavigationStatus still reads the effective result (FAIL after a
+    // same-pose resubmission), so Staff screens read "waiting" from this flag.
+    bool AwaitingResult = false,
+    // The effective FAIL for this fingerprint when an older revision recorded it; null otherwise.
+    PoiPreviousResultView? PreviousResult = null);
+
+/// <summary>When the older FAIL that still stands for a revision's fingerprint was recorded, and why.</summary>
+public sealed record PoiPreviousResultView(DateTimeOffset RecordedAt, string? Reason);
 
 /// <summary>
 /// CanDiscard: no revision of this proposal ever passed verification (ADR-0051). Narration: the current approved and
@@ -45,11 +56,13 @@ public sealed record PoiProposalView(Guid Id, int CurrentRevision, string RowVer
 
 public sealed record PoiNarrationSummary(PoiNarrationApprovedSummary? Approved, PoiNarrationDraftSummary? Draft);
 
+/// <summary>NarrationCharacters: <see cref="Routes.RouteRuleSettings.NarrationCharacters"/> of the text (ADR-0076), so
+/// the route editor estimates its length with the map version's RouteNarrationCharsPerSecond.</summary>
 public sealed record PoiNarrationApprovedSummary(int RevisionNumber, Guid ApprovedByUserId, string ApprovedByName,
-    DateTimeOffset ApprovedAt);
+    DateTimeOffset ApprovedAt, int NarrationCharacters = 0);
 
 public sealed record PoiNarrationDraftSummary(int RevisionNumber, Guid LastEditedByUserId, string LastEditedByName,
-    DateTimeOffset LastEditedAt, string RowVersion);
+    DateTimeOffset LastEditedAt, string RowVersion, int NarrationCharacters = 0);
 
 /// <summary>One narration version of a POI (ADR-0060). State: DRAFT, APPROVED, SUPERSEDED or DISCARDED.</summary>
 public sealed record PoiNarrationRevisionView(
@@ -63,7 +76,7 @@ public sealed record PoiVerificationView(
     string MapKey, string RobotCode, string NavigationFingerprint, string ResultCode,
     bool? Reached, bool? Stopped, bool? LocalizationPassed, bool? CameraPresetConfirmed,
     string? Reason, string EvidenceNote, Guid CheckedByUserId, DateTimeOffset CheckedAt,
-    string VerificationMethod, string? SourceFileSha256);
+    string VerificationMethod, string? SourceFileSha256, IReadOnlyList<string>? EvidencePhotoUrls = null);
 
 public sealed record PoiHistoryView(Guid ProposalId, IReadOnlyList<PoiRevisionView> Revisions,
     IReadOnlyList<PoiVerificationView> VerificationRecords);
@@ -89,3 +102,5 @@ public sealed record MapRetirementRobot(Guid RobotId, string RobotCode);
 public sealed record MapRetirementPendingPoi(Guid ProposalId, string Name, int RevisionNumber);
 public sealed record MapRetirementPendingRoute(Guid RouteId, Guid RevisionId, string Name, int RevisionNumber);
 public sealed record MapRetirementTour(Guid TourId, string Name, DateTimeOffset ScheduledStartAt, string State);
+
+public sealed record ActiveMapPackageMatch(Guid MapVersionId, string AreaKey, string AreaDisplayName, int VersionNumber);
