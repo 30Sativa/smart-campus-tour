@@ -6,6 +6,7 @@ import '../poi-form.css'
 import { poiThemeClass } from '../poi-ui'
 import { loadMapImage, type MapRaster } from './load-map-image'
 import { isTouchScreen } from './touch-screen'
+import { nearestTooClose, poiTooCloseMessage } from './poi-separation'
 import {
   cellAtPose, clearanceMessage, headingFromPoints, imageToRos, poseClearance, quantizePosition, quantizeYaw,
   rosToImage, sampleCell, screenToImage, yawDegrees, type ImagePoint, type RosPoint,
@@ -38,6 +39,11 @@ type Props = {
   landmarkLegend?: string
   /** Prints each point's name beside its number, e.g. the POIs already on the map while placing a new one. */
   landmarkNames?: boolean
+  /**
+   * ADR-0084, the POI form: a click inside another point's `landmarkRadiusMeters` circle is refused instead of placed.
+   * Route screens leave it off; their circles only mark the spacing between consecutive stops.
+   */
+  blockInsideLandmarks?: boolean
   /**
    * Read-only display (Technical POI detail and check): no mode toolbar, no placing hints, no cell warnings, and the
    * coordinates, yaw in radians and resolution folded into "Chi tiết kỹ thuật", since the page prints the pose above.
@@ -74,7 +80,7 @@ function zoomView(map: OccupancyMap, current: Viewport, factor: number, focus?: 
   return { u: focus.u - (focus.u - current.u) * width / current.width, v: focus.v - (focus.v - current.v) * height / current.height, width, height }
 }
 
-export function PoiPosePicker({ map, pose, mode, onModeChange, onPoseChange, clearanceMeters, placing, landmarks = [], landmarkRadiusMeters, landmarkLegend = 'điểm dừng', landmarkNames = false, layout = 'default', viewOnly = false, editable: editableProp }: Props) {
+export function PoiPosePicker({ map, pose, mode, onModeChange, onPoseChange, clearanceMeters, placing, landmarks = [], landmarkRadiusMeters, landmarkLegend = 'điểm dừng', landmarkNames = false, blockInsideLandmarks = false, layout = 'default', viewOnly = false, editable: editableProp }: Props) {
   const editable = editableProp && !viewOnly
   const staff = placing != null
   /** Coordinates and radians go into the folded details: Staff route screens and the read-only view. */
@@ -164,6 +170,11 @@ export function PoiPosePicker({ map, pose, mode, onModeChange, onPoseChange, cle
       const next = quantizePosition(rawPosition)
       if (!cellAtPose(map, rawPosition) || !cellAtPose(map, next)) {
         setInteractionError('Chọn một điểm bên trong bản đồ.')
+        return
+      }
+      const near = blockInsideLandmarks ? nearestTooClose(landmarks, next.x, next.y, landmarkRadiusMeters) : null
+      if (near) {
+        setInteractionError(poiTooCloseMessage(near.point.name, near.meters, landmarkRadiusMeters!))
         return
       }
       onPoseChange({ ...next, yaw: null })

@@ -16,6 +16,7 @@ import { headPresetProblem } from '../../../features/technical/head-camera-prese
 import { HeadCameraPresetField } from '../../../features/administration/pois/HeadCameraPresetField'
 import { staffMapLabels, staffMapNote } from '../../../features/administration/map-labels'
 import { PoiPosePicker, type PickerMode, type PickerPose } from '../../../features/administration/pois/map/PoiPosePicker'
+import { poiTooCloseMessage } from '../../../features/administration/pois/map/poi-separation'
 import { clearanceMessage, poseClearance, quantizeMeters, yawDegreesText, yawFromDegrees } from '../../../features/administration/pois/map/occupancy-grid'
 import { useMapRaster } from '../../../features/administration/pois/map/use-map-raster'
 import { UnsavedChangesGuard } from '../../../features/administration/UnsavedChangesGuard'
@@ -177,6 +178,10 @@ export default function StaffManagePoiFormPage() {
       setError(clearanceMessage(clearanceMeters))
       return
     }
+    if (tooCloseText) {
+      setError(tooCloseText)
+      return
+    }
     const body = { ...payload(draft), x: draft.x, y: draft.y, yaw: draft.yaw }
     setBusy(true); setError(null)
     try {
@@ -274,6 +279,11 @@ export default function StaffManagePoiFormPage() {
   const separation = selectedItem?.routeMinStopSeparationMeters
   const nearest = placed ? existing.map(point => ({ point, meters: Math.hypot(point.x - draft.x!, point.y - draft.y!) })).sort((a, b) => a.meters - b.meters)[0] : undefined
   const nearExisting = nearest && separation != null && nearest.meters < separation ? nearest : null
+  // ADR-0084: the server refuses a new position inside another POI's circle. A revision that keeps its map and X/Y
+  // writes no new position, so a pair saved before the rule still only gets the note.
+  const positionKept = Boolean(current) && current!.revision.mapVersionId === draft.mapVersionId && current!.revision.x === draft.x && current!.revision.y === draft.y
+  const tooClose = nearExisting && !positionKept ? nearExisting : null
+  const tooCloseText = tooClose ? poiTooCloseMessage(tooClose.point.name, tooClose.meters, separation!) : null
   const typedName = draft.name.trim().toLocaleLowerCase('vi')
   const sameName = typedName ? existing.find(point => point.name.trim().toLocaleLowerCase('vi') === typedName) : undefined
   const contentReady = Boolean(draft.name.trim() && draft.purpose.trim())
@@ -383,12 +393,15 @@ export default function StaffManagePoiFormPage() {
         <h2 className="mb-3 text-base font-semibold text-[var(--poi-ink)]">Vị trí & hướng robot</h2>
         {mapError && <div role="alert" className="mb-3"><Notice tone="danger" action={<button type="button" onClick={retryMap} className={buttonClass('secondary', 'sm')}>Thử lại</button>}>{mapError}</Notice></div>}
         {pickerMap && selectedItem ? <PoiPosePicker layout="workbench" placing="vị trí" map={pickerMap} pose={pose} editable={mapEligible && !frozen} mode={mapEligible && !frozen ? poseMode : 'pan'} onModeChange={setPoseMode} onPoseChange={value => update(value)} clearanceMeters={selectedItem.poiClearanceMeters}
-          landmarks={existing} landmarkNames landmarkLegend="điểm đã có trên bản đồ" landmarkRadiusMeters={separation} /> : <div className="grid min-h-[260px] lg:min-h-[440px] place-items-center rounded-xl border border-[var(--poi-rule)] bg-[var(--poi-paper)] p-5 text-center text-sm text-[var(--poi-muted)]"><div><MapPinned size={26} className="mx-auto mb-2 text-[var(--poi-control)]" aria-hidden="true" />{mapDetailsQuery.isError ? 'Không tải được bản đồ lịch sử.' : mapError ? 'Chưa tải được bản đồ.' : draft.mapVersionId ? 'Đang tải bản đồ…' : 'Chọn bản đồ ở trên để đặt vị trí điểm.'}</div></div>}
+          landmarks={existing} landmarkNames blockInsideLandmarks landmarkLegend="điểm đã có trên bản đồ" landmarkRadiusMeters={separation} /> : <div className="grid min-h-[260px] lg:min-h-[440px] place-items-center rounded-xl border border-[var(--poi-rule)] bg-[var(--poi-paper)] p-5 text-center text-sm text-[var(--poi-muted)]"><div><MapPinned size={26} className="mx-auto mb-2 text-[var(--poi-control)]" aria-hidden="true" />{mapDetailsQuery.isError ? 'Không tải được bản đồ lịch sử.' : mapError ? 'Chưa tải được bản đồ.' : draft.mapVersionId ? 'Đang tải bản đồ…' : 'Chọn bản đồ ở trên để đặt vị trí điểm.'}</div></div>}
         <p className="mt-4 text-sm text-[var(--poi-ink)]">{placed && draft.yaw != null
           ? `Đã đặt vị trí trên bản đồ, robot quay hướng ${yawDegreesText(draft.yaw)}°.`
           : placed ? 'Đã đặt vị trí. Tiếp theo, chọn hướng robot nhìn trên bản đồ.'
           : 'Bấm vào bản đồ để đặt vị trí, rồi chọn hướng robot nhìn tới.'}</p>
-        {nearExisting && <p role="status" className="mt-2 flex items-start gap-2 rounded-lg bg-[var(--poi-warn-soft)] px-3 py-2 text-sm font-semibold text-[var(--poi-warn)]">
+        {tooCloseText ? <p id="poi-too-close" role="alert" className="mt-2 flex items-start gap-2 rounded-lg bg-[var(--poi-danger-soft)] px-3 py-2 text-sm font-semibold text-[var(--poi-danger)]">
+          <CircleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <span>{tooCloseText} Đặt lại vị trí ngoài vòng nét đứt.</span>
+        </p> : nearExisting && <p role="status" className="mt-2 flex items-start gap-2 rounded-lg bg-[var(--poi-warn-soft)] px-3 py-2 text-sm font-semibold text-[var(--poi-warn)]">
           <CircleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span>Gần điểm {nearExisting.point.label}. {nearExisting.point.name}, cách {metres(nearExisting.meters)} m. Hai điểm cách nhau dưới {metres(separation!)} m không thể là hai điểm dừng liền nhau trong một tuyến; kiểm tra lại nếu không định đặt trùng.</span>
         </p>}
@@ -471,10 +484,10 @@ export default function StaffManagePoiFormPage() {
         {canResubmitSamePose && <button type="button" disabled={busy} onClick={() => { setResubmitError(null); setConfirmResubmit(true) }} className={buttonClass('secondary')}>Gửi kiểm lại cùng vị trí</button>}
         {/* A PASS POI whose navigation is unchanged keeps its PASS, so sending it again would add nothing. */}
         {readOnly ? null : keepsPass
-          ? <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked} aria-describedby={saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('primary')}>{busy ? 'Đang lưu…' : 'Lưu (giữ kết quả Đạt)'}</button>
+          ? <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked || Boolean(tooClose)} aria-describedby={tooClose ? 'poi-too-close' : saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('primary')}>{busy ? 'Đang lưu…' : 'Lưu (giữ kết quả Đạt)'}</button>
           : <>
-            <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked || narrationBlocked} aria-describedby={narrationBlocked ? 'poi-missing' : saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('secondary')}>{busy ? 'Đang lưu…' : 'Lưu nháp'}</button>
-            <button type="button" disabled={busy || locked || submitBlocked || narrationBlocked} aria-describedby={narrationBlocked ? 'poi-missing' : submitBlocked ? 'poi-outcome' : undefined} onClick={() => void mutate('submit')} className={buttonClass('primary')}>{busy ? 'Đang xử lý…' : sentBefore ? 'Lưu và gửi kiểm lại' : 'Lưu và gửi kiểm chứng'}</button>
+            <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked || narrationBlocked || Boolean(tooClose)} aria-describedby={tooClose ? 'poi-too-close' : narrationBlocked ? 'poi-missing' : saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('secondary')}>{busy ? 'Đang lưu…' : 'Lưu nháp'}</button>
+            <button type="button" disabled={busy || locked || submitBlocked || narrationBlocked || Boolean(tooClose)} aria-describedby={tooClose ? 'poi-too-close' : narrationBlocked ? 'poi-missing' : submitBlocked ? 'poi-outcome' : undefined} onClick={() => void mutate('submit')} className={buttonClass('primary')}>{busy ? 'Đang xử lý…' : sentBefore ? 'Lưu và gửi kiểm lại' : 'Lưu và gửi kiểm chứng'}</button>
           </>}
         </div>
       </div>

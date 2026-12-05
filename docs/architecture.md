@@ -1069,7 +1069,10 @@ in another area, and `POST /api/technical/map-versions/{id}/reopen` returns 409
 (ADR-0045 addendum 10/11/2026: the preset is what the VR camera head does at the POI). A newly
 written POI or route pose returns 422 `POSE_CLEARANCE_INSUFFICIENT` unless every cell within
 `Maps:PoiClearanceMeters` (default 0.30) is inside the map and free, and import preview reports it
-per file. Both 422s carry the Vietnamese message in `message` and the code in `errors.code`.
+per file. A newly written POI position closer than `Routes:MinStopSeparationMeters` to another non-discarded,
+non-retired POI on the same map version returns 422 `POI_TOO_CLOSE_TO_EXISTING` on create, a moving revision and
+reactivation, and is reported per file in pose file preview and import (ADR-0084). These 422s carry the Vietnamese
+message in `message` and the code in `errors.code`.
 `GET /api/maps/versions` and `/{id}` add `poiClearanceMeters`, `routeMinStops` and `routeMinStopSeparationMeters` (`docs/lich-tour-theo-ca.md`),
 and `routeNarrationCharsPerSecond` (ADR-0076); POI proposal reads add `narration.approved.narrationCharacters` and
 `narration.draft.narrationCharacters`, so the editors show the narration estimate READY uses.

@@ -6,6 +6,7 @@ using MediatR;
 using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.Routes;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.MapPoi;
@@ -37,6 +38,7 @@ public sealed class CreatePoiProposalCommandHandler(
     IMapPoiRequestLock requestLock,
     IApplicationDbContext dbContext,
     MapPoiSettings settings,
+    RouteRuleSettings routeRules,
     TimeProvider timeProvider)
     : IRequestHandler<CreatePoiProposalCommand, PoiProposalView>
 {
@@ -62,6 +64,7 @@ public sealed class CreatePoiProposalCommandHandler(
         await MapRetirement.EnsureActiveAsync(mapRepository, map.Id, cancellationToken);
         (await MapPreparationEligibility.LoadAsync(mapRepository, map, cancellationToken)).EnsureCanUse();
         PoiProposalRules.ValidateWrittenPosition(map, draft, settings);
+        await PoiProposalRules.EnsureApartFromOtherPoisAsync(proposalRepository, map.Id, null, draft.X, draft.Y, routeRules, cancellationToken);
         var now = timeProvider.GetUtcNow();
         var proposal = new PoiProposal
         {

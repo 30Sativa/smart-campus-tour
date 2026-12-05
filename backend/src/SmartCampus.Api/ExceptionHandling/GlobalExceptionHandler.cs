@@ -133,7 +133,8 @@ public sealed class GlobalExceptionHandler(
 
     private static FluentValidation.Results.ValidationFailure? UnprocessableFailure(ValidationException exception) =>
         exception.Errors.FirstOrDefault(failure =>
-            failure.ErrorCode is MapPoiErrorCodes.CameraPresetInvalid or MapPoiErrorCodes.PoseClearanceInsufficient);
+            failure.ErrorCode is MapPoiErrorCodes.CameraPresetInvalid or MapPoiErrorCodes.PoseClearanceInsufficient
+                or MapPoiErrorCodes.PoiTooCloseToExisting);
 
     /// <summary>ADR-0079: a missing narration on POI create is a 400 the web can recognise by its code.</summary>
     private static FluentValidation.Results.ValidationFailure? BadRequestFailure(ValidationException exception) =>
