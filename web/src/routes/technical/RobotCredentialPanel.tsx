@@ -41,7 +41,7 @@ export function RobotCredentialPanel({ robotCode, setup, step, runningTour, onCl
       {keyChange.pending && <p role="status" className="text-sm text-slate-600">Đang cập nhật khóa…</p>}
       {keyChange.error && <p role="alert" className="text-sm text-[#b23e31]">{keyChange.error}</p>}
       {/* A new key on screen: only how to install it and the one button that clears it. */}
-      {secret && setup ? <MiniPcSetupScript robotCode={robotCode} setup={setup} secret={secret.secret} onDone={done} /> : <>
+      {secret ? <MiniPcSetupScript robotCode={robotCode} secret={secret.secret} onDone={done} /> : <>
         {!setup ? <p className="text-[13px] text-[#475569]">{credentialText.needsMap}</p>
           : active ? <button type="button" disabled={keyChange.pending || Boolean(runningTour)} className={buttonClass('secondary')} onClick={() => setConfirming('rotate')}><RotateCcw size={15} aria-hidden="true" />{credentialText.rotate}</button>
             : <button type="button" disabled={keyChange.pending} className={buttonClass('primary')} onClick={() => change('issue')}><KeyRound size={15} aria-hidden="true" />{credentialText.issue}</button>}

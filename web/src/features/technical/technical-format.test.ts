@@ -48,25 +48,20 @@ describe('robot readiness refusals', () => {
   })
 })
 
-// 05/12 (amr_05): a map change on a MiniPC that has its key rewrites the four map lines of fleet-sync.env.
-describe('the map change command for the MiniPC', () => {
+// 05/12: the map half of the MiniPC setup is one "robot map use" line with the assigned map filled in.
+describe('the robot map use line for the MiniPC', () => {
   const tang1 = { mapKey: 'tang-1-v1', frameId: 'map', packageFileName: 'tang-1-v1.zip', packageSha256: 'C0FFEE'.padEnd(64, '0') }
 
-  it('deletes the four lines whether or not they are there, then appends them as the install writes them', () => {
-    expect(miniPcText.mapChangeCommand(tang1)).toBe(
-      `f=~/.config/campustour/fleet-sync.env && sed -i -E '/^(export )?FLEET_(ROBOT_MAP_KEY|ROBOT_FRAME_ID|MAP_PACKAGE_PATH|MAP_PACKAGE_SHA256)=/d' "$f" && printf '%s\\n' "export FLEET_ROBOT_MAP_KEY='tang-1-v1'" "export FLEET_ROBOT_FRAME_ID='map'" "export FLEET_MAP_PACKAGE_PATH='$HOME/.config/campustour/maps/tang-1-v1.zip'" "export FLEET_MAP_PACKAGE_SHA256='c0ffee${'0'.repeat(58)}'" >> "$f"`)
+  it('fills in the ZIP in the maps folder, MapKey, FrameId and the lowercase SHA256', () => {
+    expect(miniPcText.mapUseCommand(tang1)).toBe(
+      `robot map use ~/.config/campustour/maps/tang-1-v1.zip --map-key tang-1-v1 --frame-id map --sha256 c0ffee${'0'.repeat(58)}`)
   })
 
-  it('passes no value through sed, so a path with / & or \\ stays as it is, quoted only for the shell', () => {
-    const command = miniPcText.mapChangeCommand({ ...tang1, mapKey: "it's", frameId: 'a/b&c', packageFileName: 'dir/we ird$`"\\.zip' })
-    expect(command).toContain(`sed -i -E '/^(export )?FLEET_(ROBOT_MAP_KEY|ROBOT_FRAME_ID|MAP_PACKAGE_PATH|MAP_PACKAGE_SHA256)=/d' "$f"`)
-    expect(command).toContain(`"export FLEET_ROBOT_MAP_KEY='it'\\\\''s'"`)
-    expect(command).toContain(`"export FLEET_ROBOT_FRAME_ID='a/b&c'"`)
-    expect(command).toContain(`"export FLEET_MAP_PACKAGE_PATH='$HOME/.config/campustour/maps/dir/we ird\\$\\\`\\"\\\\.zip'"`)
-  })
-
-  it('checks the ZIP on the MiniPC against the web', () => {
-    expect(miniPcText.checksumCommand('tang-1-v1.zip')).toBe('sha256sum ~/.config/campustour/maps/tang-1-v1.zip')
+  it('quotes a value with anything beyond safe characters and keeps ~ outside the quotes', () => {
+    const command = miniPcText.mapUseCommand({ ...tang1, mapKey: "it's here", frameId: 'a&b', packageFileName: 'we ird$.zip' })
+    expect(command).toContain("robot map use ~/.config/campustour/maps/'we ird$.zip' ")
+    expect(command).toContain(`--map-key 'it'\\''s here' `)
+    expect(command).toContain("--frame-id 'a&b' ")
   })
 })
 
