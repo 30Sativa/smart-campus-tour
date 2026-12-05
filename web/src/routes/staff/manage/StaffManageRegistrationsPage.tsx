@@ -36,7 +36,8 @@ export default function StaffManageRegistrationsPage({ mode }: { mode: 'pending'
   const pending = state === 'SUBMITTED'
   const requestedPage = Number(params.get('page') ?? 1)
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1
-  const sort = params.get('sort') ?? 'submittedAt'
+  // Newest submissions lead by default; "Gửi trước duyệt trước" stays one choice away.
+  const sort = params.get('sort') ?? '-submittedAt'
   const from = params.get('from') ?? ''
   const to = params.get('to') ?? ''
   // ISO calendar dates compare as text; an inverted range is explained here instead of failing as a load error.
