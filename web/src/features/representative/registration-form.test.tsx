@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import RepRegisterPage from '../../routes/representative/RepRegisterPage'
@@ -34,7 +34,14 @@ async function moveToReview() {
   fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }))
   await screen.findByLabelText('Chọn file Excel danh sách lời mời')
   fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }))
-  fireEvent.click(await screen.findByRole('checkbox', { name: 'Tôi xác nhận có quyền cung cấp thông tin đăng ký và email lời mời trong danh sách này.' }))
+  await screen.findByRole('heading', { name: 'Mục đích sử dụng thông tin' })
+}
+/** Sending opens the personal-data rules; the Representative ticks the box and sends from the popup. */
+function sendWithConsent(label: string) {
+  fireEvent.click(screen.getByRole('button', { name: label }))
+  const dialog = screen.getByRole('dialog', { name: 'Quy định về cung cấp thông tin cá nhân' })
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: /Tôi đã đọc và đồng ý/ }))
+  fireEvent.click(within(dialog).getByRole('button', { name: `Đồng ý và ${label.toLowerCase()}` }))
 }
 beforeEach(() => {
   clients = []; writes = []; existing = false; lookupFailure = false; createFailure = false; updateFailure = false
@@ -98,19 +105,53 @@ describe('registration form live intent and version boundaries', () => {
     fireEvent.change(await screen.findByLabelText('Chọn file Excel danh sách lời mời'), { target: { files: [file] } })
     fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận sử dụng danh sách này' }))
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }))
-    fireEvent.click(await screen.findByRole('checkbox', { name: /Tôi xác nhận có quyền/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Gửi đăng ký' }))
+    await screen.findByRole('heading', { name: 'Mục đích sử dụng thông tin' })
+    sendWithConsent('Gửi đăng ký')
     expect(await screen.findByText('Lần gửi trước chưa được xác nhận')).toBeInTheDocument()
     tour.rowVersion = nextVersion
     existing = true // The first create may have committed before the response was lost.
     await act(async () => { await client.invalidateQueries({ queryKey: ['representative', 'form-owner'] }) })
-    expect(screen.getByRole('checkbox', { name: /Tôi xác nhận có quyền/ })).toBeDisabled()
+    // The uncertain attempt locks the draft: the rules stay agreed and the retry sends without asking again.
+    expect(screen.getByRole('button', { name: 'Đọc quy định về thông tin cá nhân' })).toBeDisabled()
+    expect(screen.getByText('Bạn đã đọc và đồng ý quy định về cung cấp thông tin cá nhân.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Thử gửi lại' }))
     expect(await screen.findByRole('heading', { name: 'Hồ sơ đã lưu' })).toBeInTheDocument()
     expect(writes).toHaveLength(2)
     expect(writes[0]).toEqual(writes[1])
     expect(writes[0].key).toBeTruthy()
     expect((writes[0].body as RegistrationInput).expectedTourRowVersion).toBe(version)
+  })
+  it('opens the personal-data rules on send and sends only after the Representative agrees', async () => {
+    renderAt('/dai-dien/dang-ky/registration/sua')
+    await screen.findByLabelText(/Tên đoàn/)
+    await moveToReview()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByText('Khi gửi, bạn sẽ đọc và xác nhận quy định về cung cấp thông tin cá nhân.')).toBeInTheDocument()
+    const send = screen.getByRole('button', { name: 'Lưu thay đổi' })
+    send.focus()
+    fireEvent.click(send)
+    const dialog = screen.getByRole('dialog', { name: 'Quy định về cung cấp thông tin cá nhân' })
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    expect(dialog).toHaveAccessibleDescription(/thông tin cá nhân của người liên hệ và của học sinh/)
+    expect(within(dialog).getByRole('region', { name: 'Nội dung quy định' })).toHaveFocus()
+    for (const heading of ['Căn cứ tham chiếu', 'Mục đích thu thập', 'Cam kết của Đại diện', 'Quyền của chủ thể dữ liệu', 'Thời gian lưu trữ'])
+      expect(within(dialog).getByRole('heading', { name: heading })).toBeInTheDocument()
+    expect(dialog.textContent).not.toMatch(/[–—]/)
+    const agree = within(dialog).getByRole('button', { name: 'Đồng ý và lưu thay đổi' })
+    expect(agree).toBeDisabled()
+    // Escape closes without sending and returns focus to the send button.
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(send).toHaveFocus()
+    expect(writes).toHaveLength(0)
+    // The rules can be read ahead from the review step; the close button dismisses them.
+    fireEvent.click(screen.getByRole('button', { name: 'Đọc quy định về thông tin cá nhân' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng quy định' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(writes).toHaveLength(0)
+    sendWithConsent('Lưu thay đổi')
+    expect(await screen.findByRole('heading', { name: 'Hồ sơ đã lưu' })).toBeInTheDocument()
+    expect(writes).toHaveLength(1)
   })
   it('whitelists unchanged accepted rows, preserves snapshot versions and requires explicit reload after 409', async () => {
     updateFailure = true
@@ -122,7 +163,7 @@ describe('registration form live intent and version boundaries', () => {
     registration.rowVersion = nextVersion
     registration.tourRowVersion = nextVersion
     await act(async () => { await client.invalidateQueries({ queryKey: ['representative', 'form-owner', 'registration', 'registration'] }) })
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }))
+    sendWithConsent('Lưu thay đổi')
     const reload = await screen.findByRole('button', { name: 'Tải lại dữ liệu và bắt đầu lại' })
     expect(screen.getByText('Bản nháp giữ lại')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Lưu thay đổi' })).toBeDisabled()
@@ -169,8 +210,7 @@ describe('registration form roster capacity feedback (workflow B retest)', () =>
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận sử dụng danh sách này' }))
     await waitFor(() => expect(screen.queryByText(/Danh sách có 5 dòng/)).toBeNull())
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }))
-    const consent = await screen.findByRole('checkbox', { name: 'Tôi xác nhận có quyền cung cấp thông tin đăng ký và email lời mời trong danh sách này.' })
-    expect(consent).toHaveAttribute('aria-labelledby')
+    expect(await screen.findByRole('button', { name: 'Đọc quy định về thông tin cá nhân' })).toBeInTheDocument()
   })
   it('clears the seat error when the Representative drops the file just chosen', async () => {
     tour.remainingSeats = 1
