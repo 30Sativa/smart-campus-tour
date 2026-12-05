@@ -247,7 +247,21 @@ FLEET_ROBOT_CODE=<provisioned-RobotCode>
 FLEET_ROBOT_MAP_KEY=<MapKey-copied-from-Technical-web>
 FLEET_ROBOT_FRAME_ID=<FrameId-copied-from-Technical-web>
 FLEET_ROBOT_CREDENTIAL_FILE=<absolute-private-file-path>
+FLEET_MAP_PACKAGE_PATH=<absolute-path-of-the-assigned-map-ZIP>
+FLEET_MAP_PACKAGE_SHA256=<SHA256-of-that-ZIP-from-Technical-web>
 ```
+
+`robot fleet --commands` passes the last two to the bridge as `map_package_path` and
+`map_package_sha256`; without them the robot reports `MAP_EVIDENCE_MISSING` and never `motionReady`.
+A ZIP left from the previous map passes every other check, so it must change with the MapKey.
+
+Write the file with `python3 ~/smart-campus-tour/robot/scripts/setup_fleet_sync.py`, which the
+Technical web's MiniPC step lists the answers for: first copy the assigned map's ZIP (download it
+on the web) into `~/.config/campustour/maps/`, then answer, in order, `Fleet Sync URL`,
+`RobotCode`, `Configured MapKey`, `Configured FrameId`, `Map package path (.zip)` (defaults to
+the only ZIP in that folder), `Map package SHA256 (from the web)` and `Robot credential`. The
+script hashes the ZIP and asks again when it differs from the web's SHA256, so a wrong download is
+caught before anything is saved. It writes the credential file itself.
 
 Store the token itself in the separate file referenced by
 `FLEET_ROBOT_CREDENTIAL_FILE`, with Linux mode `0600`. Neither file belongs in
@@ -257,9 +271,10 @@ as a null/old pose, and unknown localization/battery/motion readiness must
 remain null. Do not send a navigation goal or velocity command as part of this
 test.
 
-Setup order: register the physical RobotCode, issue its Fleet Sync credential,
-assign the uploaded map version in the Technical Staff web console, copy its
-MapKey/FrameId into the MiniPC environment file, then run the probe. After the
+Setup order: register the physical RobotCode, assign the uploaded map version
+in the Technical Staff web console, then in its MiniPC step issue the Fleet Sync
+credential and run `setup_fleet_sync.py` right away with the values the web lists
+(the key is shown once), then run the probe if wanted. After the
 Backend release that stores assignments in SQL, remove old
 `FleetSync__RobotContexts__*` entries from `/etc/campustour/api.env`.
 
