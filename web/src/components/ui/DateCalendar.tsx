@@ -56,13 +56,15 @@ type DateCalendarProps = {
   today: string
   min?: string
   max?: string
+  /** Why days before `min` cannot be picked, shown as their tooltip and read with them. */
+  minHint?: string
   onActive: (iso: string) => void
   onPick: (iso: string) => void
   onClose: () => void
   ref?: Ref<HTMLDivElement>
 }
 
-export function DateCalendar({ id, value, active, today, min, max, onActive, onPick, onClose, ref }: DateCalendarProps) {
+export function DateCalendar({ id, value, active, today, min, max, minHint, onActive, onPick, onClose, ref }: DateCalendarProps) {
   const grid = useRef<HTMLDivElement>(null)
   const moveFocus = useRef(false)
 
@@ -128,6 +130,7 @@ export function DateCalendar({ id, value, active, today, min, max, onActive, onP
       <div ref={grid} className="grid grid-cols-7 gap-y-0.5" onKeyDown={onGridKey}>
         {monthDays(active).map(iso => {
           const blocked = outsideRange(iso, min, max)
+          const hint = minHint && min && iso < min ? minHint : undefined
           const picked = iso === value
           const otherMonth = iso.slice(0, 7) !== active.slice(0, 7)
           const tone = picked ? 'bg-[#2d719e] font-semibold text-white hover:bg-[#245d83]'
@@ -139,7 +142,8 @@ export function DateCalendar({ id, value, active, today, min, max, onActive, onP
               type="button"
               data-date={iso}
               tabIndex={iso === active ? 0 : -1}
-              aria-label={`${WEEKDAY_NAMES[utc(iso).getUTCDay()]}, ${isoToDisplay(iso)}`}
+              aria-label={`${WEEKDAY_NAMES[utc(iso).getUTCDay()]}, ${isoToDisplay(iso)}${hint ? `. ${hint}` : ''}`}
+              title={hint}
               aria-pressed={picked}
               aria-disabled={blocked || undefined}
               aria-current={iso === today ? 'date' : undefined}

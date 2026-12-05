@@ -62,6 +62,8 @@ let expectedSeconds = 1320
 let refuseCreate: string | null = null
 let refuseMessage = 'x'
 let shortNoticeMinutes = 30
+/** The shifts `/tours/shifts` returns for each asked day; none by default. */
+let shiftsOfDay: (day: string) => { tourStartsAt: string }[] = () => []
 const BASE_ROBOTS = [
   { robotCode: 'amr-01', displayName: 'AMR 01', usable: true, blockReason: null },
   { robotCode: 'amr-02', displayName: 'AMR 02', usable: false, blockReason: 'Robot chưa xác nhận kết nối.' },
@@ -76,7 +78,11 @@ function api(detail: TourDetails = tour(), testedRoutes: unknown[] = [TESTED, { 
     const url = new URL(String(input), 'http://localhost')
     const path = url.pathname
     const method = init?.method ?? 'GET'
-    if (path === '/api/staff/manage/tours/shifts') return Promise.resolve(json({ success: true, data: { days: [], recommendedMaxSeconds: 3600, quickTourWaitMinutes: shortNoticeMinutes } }))
+    if (path === '/api/staff/manage/tours/shifts') {
+      const from = url.searchParams.get('from') ?? ''
+      const shifts = shiftsOfDay(from)
+      return Promise.resolve(json({ success: true, data: { days: shifts.length ? [{ date: from, shifts }] : [], recommendedMaxSeconds: 3600, quickTourWaitMinutes: shortNoticeMinutes } }))
+    }
     if (path === '/api/staff/manage/tours/slots') return Promise.resolve(json({ success: true, data: { routeRevisionId: 'revision-2', robotCode: 'amr-01',
       measuredDurationSeconds: 1200, expectedDurationSeconds: expectedSeconds, recommendedMaxSeconds: 3600,
       days: [{ date: '2099-01-03', slots: slotDay }] } }))
@@ -104,7 +110,7 @@ function renderAt(path: string) {
     <Route path="/staff/manage/tours/:tourId/edit" element={<StaffManageTourEditPage />} />
   </Routes></MemoryRouter></QueryClientProvider>)
 }
-beforeEach(() => { robotRows = BASE_ROBOTS; slotDay = [freeSlot, lockedSlot]; expectedSeconds = 1320; refuseCreate = null; refuseMessage = 'x'; shortNoticeMinutes = 30; currentRevision = { ...TESTED, revisionHistory: [] } })
+beforeEach(() => { robotRows = BASE_ROBOTS; slotDay = [freeSlot, lockedSlot]; expectedSeconds = 1320; refuseCreate = null; refuseMessage = 'x'; shortNoticeMinutes = 30; shiftsOfDay = () => []; currentRevision = { ...TESTED, revisionHistory: [] } })
 beforeEach(() => useAuthStore.setState({ isAuthReady: true, isAuthenticated: true, accessToken: 'test-token', user: { userId: 'admin', username: 'admin', role: 'Admin' } }))
 afterEach(() => { vi.unstubAllGlobals(); useAuthStore.getState().logout() })
 
@@ -399,9 +405,10 @@ describe('live Tour management', () => {
     expect(screen.queryByText(/hủy Tour rồi tạo lại\./)).not.toBeInTheDocument()
   })
 
-  it('picks the Tour date from a calendar that starts today, and loads that day\'s shifts', async () => {
+  it('picks the Tour date from a calendar that starts where the 72-hour lead time ends, and loads that day\'s shifts', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2099-01-01T03:00:00Z'))
+    // 07:00 on 31/12 campus time: the lead time ends at 07:00 on 03/01, so 03/01 is the first day.
+    vi.setSystemTime(new Date('2098-12-31T00:00:00Z'))
     try {
       api()
       renderAt('/staff/manage/tours/new?kind=normal')
@@ -410,8 +417,9 @@ describe('live Tour management', () => {
       fireEvent.click(screen.getByLabelText(/Ngày tổ chức/))
       const calendar = screen.getByRole('dialog', { name: 'Chọn ngày' })
       expect(calendar).toHaveTextContent('Tháng 1 năm 2099')
-      // A day before today stays shut, as the field's min says.
+      // Today and any day before the lead time ends stay shut, as the field's min says.
       expect(within(calendar).getByRole('button', { name: /31\/12\/2098/ })).toHaveAttribute('aria-disabled', 'true')
+      expect(within(calendar).getByRole('button', { name: /02\/01\/2099/ })).toHaveAttribute('aria-disabled', 'true')
       expect(within(calendar).getByRole('button', { name: 'Tháng trước' })).toBeDisabled()
       fireEvent.click(within(calendar).getByRole('button', { name: /03\/01\/2099/ }))
       expect(screen.getByLabelText(/Ngày tổ chức/)).toHaveValue('03/01/2099')
@@ -700,6 +708,57 @@ describe('live Tour management', () => {
     answer()
     await screen.findByRole('heading', { name: 'Tour sáng thứ Bảy' })
     focusManager.setFocused(undefined)
+  })
+
+  it('keeps the day the lead time ends on open while one of its shifts still starts 72 hours away', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    // 10:00 on 31/12 campus time: the lead time ends at 10:00 on 03/01, after the 08:15 Tour start but before 13:15.
+    vi.setSystemTime(new Date('2098-12-31T03:00:00Z'))
+    shiftsOfDay = day => day === '2099-01-03' ? [{ tourStartsAt: '2099-01-03T01:15:00Z' }, { tourStartsAt: '2099-01-03T06:15:00Z' }] : []
+    try {
+      api()
+      renderAt('/staff/manage/tours/new?kind=normal')
+      expect(await screen.findByText('Cần đặt trước ít nhất 72 giờ: ngày sớm nhất còn ca là 03/01/2099.')).toBeInTheDocument()
+      fireEvent.click(screen.getByLabelText(/Ngày tổ chức/))
+      const calendar = screen.getByRole('dialog', { name: 'Chọn ngày' })
+      const shut = within(calendar).getByRole('button', { name: /02\/01\/2099/ })
+      expect(shut).toHaveAttribute('aria-disabled', 'true')
+      expect(shut).toHaveAttribute('title', 'Cần đặt trước ít nhất 72 giờ')
+      const open = within(calendar).getByRole('button', { name: /03\/01\/2099/ })
+      expect(open).not.toHaveAttribute('aria-disabled')
+      expect(open).not.toHaveAttribute('title')
+      fireEvent.click(open)
+      expect(screen.getByLabelText(/Ngày tổ chức/)).toHaveValue('03/01/2099')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('closes a day whose every shift starts inside the 72-hour lead time, with the reason', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    // 14:00 on 31/12 campus time: both 03/01 Tour starts (08:15, 13:15) fall inside the lead time.
+    vi.setSystemTime(new Date('2098-12-31T07:00:00Z'))
+    shiftsOfDay = day => day === '2099-01-03' ? [{ tourStartsAt: '2099-01-03T01:15:00Z' }, { tourStartsAt: '2099-01-03T06:15:00Z' }] : []
+    try {
+      api()
+      renderAt('/staff/manage/tours/new?kind=normal')
+      expect(await screen.findByText('Cần đặt trước ít nhất 72 giờ: ngày sớm nhất còn ca là 04/01/2099.')).toBeInTheDocument()
+      fireEvent.click(screen.getByLabelText(/Ngày tổ chức/))
+      const calendar = screen.getByRole('dialog', { name: 'Chọn ngày' })
+      const shut = within(calendar).getByRole('button', { name: /03\/01\/2099/ })
+      expect(shut).toHaveAttribute('aria-disabled', 'true')
+      expect(shut).toHaveAccessibleName(/Cần đặt trước ít nhất 72 giờ/)
+      fireEvent.click(shut)
+      expect(screen.getByLabelText(/Ngày tổ chức/)).toHaveValue('')
+      expect(within(calendar).getByRole('button', { name: /04\/01\/2099/ })).not.toHaveAttribute('aria-disabled')
+      // Typed instead, the day is still refused with the same reason, and the form cannot submit it.
+      fireEvent.change(screen.getByLabelText(/Ngày tổ chức/), { target: { value: '03/01/2099' } })
+      const field = screen.getByLabelText(/Ngày tổ chức/) as HTMLInputElement
+      expect(field).toHaveAttribute('aria-invalid', 'true')
+      expect(field.validationMessage).toBe('Cần đặt trước ít nhất 72 giờ. Chọn ngày từ 04/01/2099.')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('picks the day and shift from the calendar link and warns when the route is over the recommended length', async () => {
