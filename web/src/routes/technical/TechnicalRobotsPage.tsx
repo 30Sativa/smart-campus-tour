@@ -402,34 +402,48 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
   // What the MiniPC step shows: issue a key, install the key just issued, or the MiniPC that has one.
   const miniPc = !setup ? null : secret ? 'install' : keyStatus === 'missing' ? 'issue' : 'installed'
 
-  const miniPcStep: SetupStep = assigned && keyStatus === 'checking' && !secret
-    ? { label: setupText.steps.minipc, done: false, pending: true, hint: setupText.keyChecking }
-    : { label: setupText.steps.minipc, done: connected && !secret,
-      hint: miniPc === 'issue' || miniPc === 'install' ? setupText.keyHint : next === 'minipc' ? setupText.configureHint : setupText.connectHint,
-      summary: miniPc === 'installed' ? reportText : undefined,
-      content: setup && <>
-        {miniPc === 'install' && secret && <MiniPcSetupScript robotCode={robot.robotCode} setup={setup} secret={secret.secret} onDone={keyChange.clear} />}
-        {(miniPc === 'issue' || miniPc === 'installed') && keyChange.error && <p role="alert" className="text-[13px] text-[#b23e31]">{keyChange.error}</p>}
+  // ① is done once a key is in use and the robot has connected before, or the server only waits for the new map.
+  const changeMap = next === 'minipc'
+  const identityDone = miniPc === 'installed' && (changeMap || Boolean(robot.firstAcceptedSyncAt))
+  const identity = setup && <section aria-label={miniPcText.identityTitle} className="rounded-lg border border-[#e2e8f0] p-3 text-[13px]">
+    <details open={!identityDone}>
+      <summary className="cursor-pointer font-semibold text-[#0f172a]">{miniPcText.identityTitle}{identityDone && <span className="ml-1.5 text-[#166534]">✓</span>}</summary>
+      <div className="mt-2 space-y-2">
+        {miniPc === 'issue' && <button type="button" className={kind(MINIPC_STEP)} disabled={keyChange.pending} onClick={keyChange.issue}><KeyRound size={13} aria-hidden="true" />{keyChange.pending ? setupText.issuingKey : setupText.issueKey}</button>}
+        {miniPc === 'install' && secret && <MiniPcSetupScript robotCode={robot.robotCode} secret={secret.secret} onDone={keyChange.clear} />}
+        {(miniPc === 'issue' || miniPc === 'installed') && keyChange.error && <p role="alert" className="text-[#b23e31]">{keyChange.error}</p>}
         {miniPc === 'installed' && <>
-          <p className="text-[13px] text-[#334155]">{credential?.status === 'ACTIVE' ? credentialStatusLine(credential) : setupText.keyUnknown}</p>
-          <Facts items={[
-            ['MapKey', <CopyValue key="map" label="MapKey" value={setup.mapKey} />],
-            ['FrameId', <CopyValue key="frame" label="FrameId" value={setup.frameId} />],
-          ]} />
-          <p role="status" className={`text-[13px] ${reporting ? 'text-[#166534]' : 'text-amber-800'}`}>{reportText}</p>
+          <p className="text-[#334155]">{credential?.status === 'ACTIVE' ? credentialStatusLine(credential) : setupText.keyUnknown}</p>
+          {changeMap && <p className="text-[#166534]">{miniPcText.identityDone}</p>}
           {/* A key that never connected may never have been typed in; the key is shown only once, so offer a new one. */}
           {!robot.firstAcceptedSyncAt && <Notice role="none" tone="warn"
             action={<button type="button" className={buttonClass('secondary', 'sm')} disabled={keyChange.pending || Boolean(runningLine)} onClick={() => setConfirmRotate(true)}><KeyRound size={13} aria-hidden="true" />{setupText.rotateKey}</button>}>
             {setupText.neverConnected}
           </Notice>}
-          <MiniPcInstructions robotCode={robot.robotCode} setup={setup} changeMap={next === 'minipc'} />
-          <ConnectionDetails robot={robot} />
           <button type="button" className="text-xs font-semibold text-[#285c7d] underline-offset-2 hover:underline" onClick={onManageKey}>{setupText.lostKey}</button>
         </>}
+      </div>
+    </details>
+  </section>
+
+  const miniPcStep: SetupStep = assigned && keyStatus === 'checking' && !secret
+    ? { label: setupText.steps.minipc, done: false, pending: true, hint: setupText.keyChecking }
+    : { label: setupText.steps.minipc, done: connected && !secret,
+      hint: miniPc === 'issue' || miniPc === 'install' ? setupText.keyHint : changeMap ? setupText.configureHint : setupText.connectHint,
+      summary: miniPc === 'installed' ? reportText : undefined,
+      content: setup && <>
+        <Facts items={[
+          ['MapKey', <CopyValue key="map" label="MapKey" value={setup.mapKey} />],
+          ['FrameId', <CopyValue key="frame" label="FrameId" value={setup.frameId} />],
+        ]} />
+        {identity}
+        <MiniPcMapFrame robotCode={robot.robotCode} setup={setup} main={changeMap} />
+        {miniPc === 'installed' && <>
+          <p role="status" className={`text-[13px] ${reporting ? 'text-[#166534]' : 'text-amber-800'}`}>{reportText}</p>
+          <ConnectionDetails robot={robot} />
+        </>}
       </>,
-      action: miniPc === 'issue'
-        ? <button type="button" className={kind(MINIPC_STEP)} disabled={keyChange.pending} onClick={keyChange.issue}><KeyRound size={13} aria-hidden="true" />{keyChange.pending ? setupText.issuingKey : setupText.issueKey}</button>
-        : miniPc === 'installed' && <RefreshButton refreshing={refreshing} onClick={onRefresh} label="Cập nhật trạng thái" busyLabel="Đang cập nhật…" /> }
+      action: miniPc === 'installed' && <RefreshButton refreshing={refreshing} onClick={onRefresh} label="Cập nhật trạng thái" busyLabel="Đang cập nhật…" /> }
 
   const steps: SetupStep[] = [
     { label: setupText.steps.register, done: true, hint: '' },
@@ -480,44 +494,30 @@ function ConnectionDetails({ robot }: { robot: PhysicalRobotOption }) {
 }
 
 /**
- * What to do on a MiniPC that has its key (1.3). After a map change (CONFIGURE_MINIPC) the four map lines change by one
- * command, since running the install again would ask for the key; otherwise the Fleet Sync file the install wrote,
- * for reference. Both end with the SHA256 check of the ZIP on the MiniPC. The key itself is never here.
+ * ② the map on the MiniPC (05/12), at first install and at every map change: download the ZIP, then one "robot map use"
+ * line with the assigned map filled in, which checks the SHA256, unpacks it, sets MAP= and writes the map lines. The
+ * whole fleet-sync.env stays folded away, for debugging. `main` after a map change, when this is the one thing to do.
  */
-function MiniPcInstructions({ robotCode, setup, changeMap }: { robotCode: string; setup: MiniPcSetup; changeMap: boolean }) {
+function MiniPcMapFrame({ robotCode, setup, main }: { robotCode: string; setup: MiniPcSetup; main: boolean }) {
   const env = miniPcText.envLines(robotCode, setup)
   const copy = () => copyWithNotice(env, { title: 'Đã sao chép cấu hình MiniPC', detail: miniPcText.envFile })
-  const download = setup.packageFileName && <MapPackageDownloadButton mapVersionId={setup.mapVersionId} fileName={setup.packageFileName} label={miniPcText.downloadMap(setup.packageFileName)} />
-  const checksum = <><CommandLine command={miniPcText.checksumCommand(setup.packageFileName)} copyLabel={miniPcText.copyChecksum} /><p>{miniPcText.checksumNote}</p></>
-  if (changeMap) return (
-    <section aria-label={miniPcText.title} className="space-y-1.5 rounded-lg bg-[#f8fafc] p-3 text-[13px] text-[#334155] [overflow-wrap:anywhere]">
-      <h4 className="font-semibold text-[#0f172a]">{miniPcText.title}</h4>
-      <ol className="list-decimal space-y-1.5 pl-5 text-xs">
-        <li>{miniPcText.newPackageStep(setup.packageFileName)}{download}</li>
-        <li className="space-y-1"><p>{miniPcText.mapChangeLead}</p>
-          {setup.packageFileName && setup.packageSha256
-            ? <CommandLine command={miniPcText.mapChangeCommand({ ...setup, packageFileName: setup.packageFileName, packageSha256: setup.packageSha256 })} copyLabel={miniPcText.copyMapChange} />
-            : <p role="status" className="text-[#64748b]">Đang tải bản đồ…</p>}</li>
-        <li className="space-y-1">{checksum}</li>
-        <li>{miniPcText.mapStep(setup.packageFileName)} {miniPcText.navStep}</li>
-        <li>{miniPcText.fileReloads}</li>
-      </ol>
-    </section>
-  )
+  const known = setup.packageFileName && setup.packageSha256 ? { ...setup, packageFileName: setup.packageFileName, packageSha256: setup.packageSha256 } : null
   return (
-    <section aria-label={miniPcText.title} className="rounded-lg bg-[#f8fafc] p-3 text-[13px] text-[#334155] [overflow-wrap:anywhere]">
-      <div className="flex items-center justify-between gap-2">
-        <h4 className="font-semibold text-[#0f172a]">{miniPcText.title}</h4>
-        <button type="button" className={buttonClass('secondary', 'sm')} aria-label={miniPcText.copy} onClick={() => void copy()}><Copy size={13} aria-hidden="true" />Sao chép</button>
-      </div>
-      <p className="mt-1.5 font-mono text-xs text-[#64748b]">{miniPcText.envFile}</p>
-      <pre className="mt-1 overflow-x-auto whitespace-pre-wrap break-all rounded-md border border-[#e2e8f0] bg-white p-2 font-mono text-xs">{env}</pre>
-      <div className="mt-2 space-y-1 text-xs">{checksum}</div>
-      <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs">
-        <li>{miniPcText.envStep}</li>
-        <li>{miniPcText.mapStep(setup.packageFileName)}{download}</li>
-        <li>{miniPcText.fileReloads}</li>
-      </ol>
+    <section aria-label={miniPcText.mapTitle} className={`space-y-2 rounded-lg border p-3 text-[13px] text-[#334155] [overflow-wrap:anywhere] ${main ? 'border-[#2d719e] bg-[#f8fafc]' : 'border-[#e2e8f0]'}`}>
+      <h4 className="font-semibold text-[#0f172a]">{miniPcText.mapTitle}</h4>
+      {known ? <ol className="list-decimal space-y-1.5 pl-5 text-xs">
+        <li><MapPackageDownloadButton mapVersionId={setup.mapVersionId} fileName={known.packageFileName} label={miniPcText.downloadMap(known.packageFileName)} /> {miniPcText.copyPackageStep}</li>
+        <li className="space-y-1"><p>{miniPcText.mapUseLead}</p><CommandLine command={miniPcText.mapUseCommand(known)} copyLabel={miniPcText.copyMapUse} /></li>
+        <li>{miniPcText.navStep}</li>
+      </ol> : <p role="status" className="text-xs text-[#64748b]">{miniPcText.mapLoading}</p>}
+      <details className="text-xs">
+        <summary className="cursor-pointer text-[#64748b]">{miniPcText.fullConfig}</summary>
+        <div className="mt-1.5 flex items-center justify-between gap-2">
+          <p className="font-mono text-[#64748b]">{miniPcText.envFile}</p>
+          <button type="button" className={buttonClass('secondary', 'sm')} aria-label={miniPcText.copy} onClick={() => void copy()}><Copy size={13} aria-hidden="true" />Sao chép</button>
+        </div>
+        <pre className="mt-1 overflow-x-auto whitespace-pre-wrap break-all rounded-md border border-[#e2e8f0] bg-white p-2 font-mono">{env}</pre>
+      </details>
     </section>
   )
 }
