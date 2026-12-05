@@ -48,17 +48,25 @@ describe('robot readiness refusals', () => {
   })
 })
 
-// 05/12: a map change on a MiniPC that has its key edits the two lines robot/scripts/setup_fleet_sync.py wrote.
+// 05/12 (amr_05): a map change on a MiniPC that has its key rewrites the four map lines of fleet-sync.env.
 describe('the map change command for the MiniPC', () => {
-  it('rewrites the MapKey and FrameId lines of the Fleet Sync file, with or without export', () => {
-    expect(miniPcText.sedCommand('tang-6.v2', 'map_v2')).toBe(
-      "sed -E -i -e 's/^(export )?FLEET_ROBOT_MAP_KEY=.*/\\1FLEET_ROBOT_MAP_KEY=tang-6.v2/' -e 's/^(export )?FLEET_ROBOT_FRAME_ID=.*/\\1FLEET_ROBOT_FRAME_ID=map_v2/' ~/.config/campustour/fleet-sync.env")
+  const tang1 = { mapKey: 'tang-1-v1', frameId: 'map', packageFileName: 'tang-1-v1.zip', packageSha256: 'C0FFEE'.padEnd(64, '0') }
+
+  it('deletes the four lines whether or not they are there, then appends them as the install writes them', () => {
+    expect(miniPcText.mapChangeCommand(tang1)).toBe(
+      `f=~/.config/campustour/fleet-sync.env && sed -i -E '/^(export )?FLEET_(ROBOT_MAP_KEY|ROBOT_FRAME_ID|MAP_PACKAGE_PATH|MAP_PACKAGE_SHA256)=/d' "$f" && printf '%s\\n' "export FLEET_ROBOT_MAP_KEY='tang-1-v1'" "export FLEET_ROBOT_FRAME_ID='map'" "export FLEET_MAP_PACKAGE_PATH='$HOME/.config/campustour/maps/tang-1-v1.zip'" "export FLEET_MAP_PACKAGE_SHA256='c0ffee${'0'.repeat(58)}'" >> "$f"`)
   })
 
-  it('escapes what sed and the single-quoted shell word would read as syntax', () => {
-    const command = miniPcText.sedCommand("a/b&c\\d", "it's")
-    expect(command).toContain('FLEET_ROBOT_MAP_KEY=a\\/b\\&c\\\\d/')
-    expect(command).toContain("FLEET_ROBOT_FRAME_ID=it'\\''s/")
+  it('passes no value through sed, so a path with / & or \\ stays as it is, quoted only for the shell', () => {
+    const command = miniPcText.mapChangeCommand({ ...tang1, mapKey: "it's", frameId: 'a/b&c', packageFileName: 'dir/we ird$`"\\.zip' })
+    expect(command).toContain(`sed -i -E '/^(export )?FLEET_(ROBOT_MAP_KEY|ROBOT_FRAME_ID|MAP_PACKAGE_PATH|MAP_PACKAGE_SHA256)=/d' "$f"`)
+    expect(command).toContain(`"export FLEET_ROBOT_MAP_KEY='it'\\\\''s'"`)
+    expect(command).toContain(`"export FLEET_ROBOT_FRAME_ID='a/b&c'"`)
+    expect(command).toContain(`"export FLEET_MAP_PACKAGE_PATH='$HOME/.config/campustour/maps/dir/we ird\\$\\\`\\"\\\\.zip'"`)
+  })
+
+  it('checks the ZIP on the MiniPC against the web', () => {
+    expect(miniPcText.checksumCommand('tang-1-v1.zip')).toBe('sha256sum ~/.config/campustour/maps/tang-1-v1.zip')
   })
 })
 

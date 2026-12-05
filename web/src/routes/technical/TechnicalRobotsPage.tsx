@@ -202,8 +202,12 @@ const SETUP_STEP = { map: 'Bước 2/4', minipc: 'Bước 3/4' } as const
 const miniPcSetupOf = (robot: PhysicalRobotOption, maps: MapVersionItem[] | undefined): MiniPcSetup | null =>
   robot.assignedMapVersionId && robot.assignedMapKey && robot.assignedFrameId
     ? { mapKey: robot.assignedMapKey, frameId: robot.assignedFrameId, mapVersionId: robot.assignedMapVersionId,
-      packageFileName: maps?.find(item => item.map.id === robot.assignedMapVersionId)?.map.packageFileName ?? null }
+      ...packageOf(maps?.find(item => item.map.id === robot.assignedMapVersionId)?.map) }
     : null
+
+/** The assigned map's ZIP and its SHA256, lowercase as the robot reports it. */
+const packageOf = (map: MapVersionItem['map'] | undefined) =>
+  ({ packageFileName: map?.packageFileName ?? null, packageSha256: map?.packageSha256.toLowerCase() ?? null })
 
 type NextStep = 'key' | 'map' | 'connect' | 'minipc' | 'deploy' | 'release' | null
 
@@ -476,22 +480,27 @@ function ConnectionDetails({ robot }: { robot: PhysicalRobotOption }) {
 }
 
 /**
- * What to do on a MiniPC that has its key (1.3). After a map change (CONFIGURE_MINIPC) only the two map lines change, by
- * one command, since running the install again would ask for the key; otherwise the Fleet Sync file the install wrote,
- * for reference. The key itself is never here.
+ * What to do on a MiniPC that has its key (1.3). After a map change (CONFIGURE_MINIPC) the four map lines change by one
+ * command, since running the install again would ask for the key; otherwise the Fleet Sync file the install wrote,
+ * for reference. Both end with the SHA256 check of the ZIP on the MiniPC. The key itself is never here.
  */
 function MiniPcInstructions({ robotCode, setup, changeMap }: { robotCode: string; setup: MiniPcSetup; changeMap: boolean }) {
-  const env = miniPcText.envLines(robotCode, setup.mapKey, setup.frameId)
+  const env = miniPcText.envLines(robotCode, setup)
   const copy = () => copyWithNotice(env, { title: 'Đã sao chép cấu hình MiniPC', detail: miniPcText.envFile })
-  const mapStep = <li>{miniPcText.mapStep(setup.packageFileName)}{setup.packageFileName && <MapPackageDownloadButton mapVersionId={setup.mapVersionId} fileName={setup.packageFileName} label={miniPcText.downloadMap(setup.packageFileName)} />}</li>
+  const download = setup.packageFileName && <MapPackageDownloadButton mapVersionId={setup.mapVersionId} fileName={setup.packageFileName} label={miniPcText.downloadMap(setup.packageFileName)} />
+  const checksum = <><CommandLine command={miniPcText.checksumCommand(setup.packageFileName)} copyLabel={miniPcText.copyChecksum} /><p>{miniPcText.checksumNote}</p></>
   if (changeMap) return (
     <section aria-label={miniPcText.title} className="space-y-1.5 rounded-lg bg-[#f8fafc] p-3 text-[13px] text-[#334155] [overflow-wrap:anywhere]">
       <h4 className="font-semibold text-[#0f172a]">{miniPcText.title}</h4>
-      <p className="text-xs">{miniPcText.sedLead}</p>
-      <CommandLine command={miniPcText.sedCommand(setup.mapKey, setup.frameId)} copyLabel={miniPcText.copySed} />
-      <ol className="list-decimal space-y-1 pl-5 text-xs">
-        {mapStep}
-        <li>{miniPcText.restartStep}</li>
+      <ol className="list-decimal space-y-1.5 pl-5 text-xs">
+        <li>{miniPcText.newPackageStep(setup.packageFileName)}{download}</li>
+        <li className="space-y-1"><p>{miniPcText.mapChangeLead}</p>
+          {setup.packageFileName && setup.packageSha256
+            ? <CommandLine command={miniPcText.mapChangeCommand({ ...setup, packageFileName: setup.packageFileName, packageSha256: setup.packageSha256 })} copyLabel={miniPcText.copyMapChange} />
+            : <p role="status" className="text-[#64748b]">Đang tải bản đồ…</p>}</li>
+        <li className="space-y-1">{checksum}</li>
+        <li>{miniPcText.mapStep(setup.packageFileName)} {miniPcText.navStep}</li>
+        <li>{miniPcText.fileReloads}</li>
       </ol>
     </section>
   )
@@ -503,10 +512,11 @@ function MiniPcInstructions({ robotCode, setup, changeMap }: { robotCode: string
       </div>
       <p className="mt-1.5 font-mono text-xs text-[#64748b]">{miniPcText.envFile}</p>
       <pre className="mt-1 overflow-x-auto whitespace-pre-wrap break-all rounded-md border border-[#e2e8f0] bg-white p-2 font-mono text-xs">{env}</pre>
+      <div className="mt-2 space-y-1 text-xs">{checksum}</div>
       <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs">
         <li>{miniPcText.envStep}</li>
-        {mapStep}
-        <li>{miniPcText.startStep}</li>
+        <li>{miniPcText.mapStep(setup.packageFileName)}{download}</li>
+        <li>{miniPcText.fileReloads}</li>
       </ol>
     </section>
   )
