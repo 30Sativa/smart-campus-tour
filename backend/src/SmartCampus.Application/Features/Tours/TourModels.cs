@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.Routes;
 
@@ -109,9 +110,13 @@ public sealed record TourDetails(TourSummary Tour, RouteDetails? Route, RouteDet
     // ADR-0075: what Viewers of a RUNNING Tour watch and the newest switch; null outside RUNNING.
     TourVideoModeView? Video = null,
     // ADR-0075 stage 2: where each POI starts in the current fallback video, in recording order; empty without marks.
-    IReadOnlyList<FallbackVideoMark>? FallbackVideoMarks = null);
+    IReadOnlyList<FallbackVideoMark>? FallbackVideoMarks = null,
+    // Who marked the Tour READY (the latest READY not followed by a reopen) and who last reopened it, if anyone.
+    ActorStamp? ReadyBy = null, ActorStamp? LastReopenedBy = null);
 public sealed record TourEndedEarlyView(Guid ActorUserId, string ActorName, Guid? OperatorUserId, string? OperatorName,
     DateTimeOffset? OperatorLastSeenAt);
+/// <summary>A READY or REOPENED TourEvent with its actor's name, in event order.</summary>
+public sealed record TourLifecycleStamp(string EventType, ActorStamp Actor);
 /// <summary>The running state of a Tour: null fields until Start; <see cref="DwellDeadlineAt"/> is display only (ADR-0043 D12).</summary>
 public sealed record TourExecutionView(string State, string? OperationalStatus, string? AssistanceReason, string? CurrentStep,
     Guid? CurrentLegId, string? CurrentLegKind, Guid? CurrentRevisionStopId, Guid? LastArrivedRevisionStopId,

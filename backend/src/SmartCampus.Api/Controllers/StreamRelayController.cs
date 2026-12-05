@@ -3,6 +3,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using SmartCampus.Api.Common.RateLimiting;
 using SmartCampus.Application.Features.StreamRelay;
 
 namespace SmartCampus.Api.Controllers;
@@ -15,7 +16,7 @@ namespace SmartCampus.Api.Controllers;
 [ApiController]
 [AllowAnonymous]
 [Route("api/internal/stream-relay")]
-[EnableRateLimiting(StreamRelayRateLimit.Policy)]
+[EnableRateLimiting(ApiRateLimitPolicies.StreamRelay)]
 public sealed class StreamRelayController(ISender sender) : ControllerBase
 {
     [HttpPost("auth")]
@@ -86,8 +87,3 @@ public sealed record MediaMtxAuthRequest(
 public sealed record RelaySessionRecheck(
     [property: JsonPropertyName("path")] string? Path,
     [property: JsonPropertyName("query")] string? Query);
-
-public static class StreamRelayRateLimit
-{
-    public const string Policy = "StreamRelay";
-}

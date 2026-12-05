@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using System.Text.Json;
 using System.Security.Cryptography;
 using System.Text;

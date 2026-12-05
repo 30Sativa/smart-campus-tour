@@ -4,6 +4,7 @@ using MediatR;
 using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Common.Models;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.MapPoi;
@@ -39,7 +40,7 @@ public sealed class ResubmitPoiSamePoseCommandHandler(
     public async Task<PoiProposalView> Handle(ResubmitPoiSamePoseCommand command, CancellationToken cancellationToken)
     {
         // The operation name keeps a plain submit's request hash from matching this one under a reused requestId.
-        var requestHash = MapPoiRequestHash.Compute(new
+        var requestHash = RequestPayloadHash.Compute(new
         {
             Operation = "resubmit-same-pose", command.ProposalId, command.Request.ExpectedRevisionNumber
         });

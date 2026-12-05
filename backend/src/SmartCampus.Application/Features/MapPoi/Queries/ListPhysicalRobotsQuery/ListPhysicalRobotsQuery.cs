@@ -61,7 +61,7 @@ public sealed class ListPhysicalRobotsQueryHandler(
         var latestDeploymentByRobot = (await repository.ListLatestDeploymentChecksAsync(ct))
             .ToDictionary(check => check.RobotId);
         var latestByRobot = telemetryStore.GetLatest()
-            .ToDictionary(snapshot => snapshot.Robot.RobotCode, StringComparer.Ordinal);
+            .ToDictionary(snapshot => snapshot.Robot.RobotCode, StringComparer.OrdinalIgnoreCase);
         var now = timeProvider.GetUtcNow();
         return robots.Where(robot => query.IncludeDeactivated || !robot.IsDeactivated).Select(robot =>
         {
@@ -70,8 +70,7 @@ public sealed class ListPhysicalRobotsQueryHandler(
                 telemetryStore.GetLatestRejected(robot.RobotCode), now, fleetSyncSettings);
             var connectionStatus = FleetConnectionStatus.Of(robot, latest, lastRejected, now, fleetSyncSettings);
             latestDeploymentByRobot.TryGetValue(robot.Id, out var latestDeployment);
-            var credentialStatus = robot.CredentialHash is not null ? "ACTIVE"
-                : robot.CredentialRevokedAt is not null ? "REVOKED" : "NOT_ISSUED";
+            var credentialStatus = robot.CredentialStatus;
             return new PhysicalRobotStatus(robot.Id, robot.RobotCode, robot.DisplayName,
                 robot.FirstAcceptedSyncAt, robot.FirstAcceptedMapKey, robot.FirstAcceptedFrameId,
                 connectionStatus, latest?.ReceivedAt, credentialStatus,

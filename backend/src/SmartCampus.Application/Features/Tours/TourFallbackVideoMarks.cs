@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FluentValidation;
 using FluentValidation.Results;
+using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.Routes;
 using SmartCampus.Domain.Entities;
 

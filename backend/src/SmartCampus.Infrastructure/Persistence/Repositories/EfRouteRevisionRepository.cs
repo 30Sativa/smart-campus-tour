@@ -5,18 +5,20 @@ using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Features.MapPoi;
 using SmartCampus.Application.Features.Routes;
 using SmartCampus.Domain.Entities;
+using SmartCampus.Infrastructure.Persistence.Extensions;
+using SmartCampus.Infrastructure.Persistence.Internal;
 
 namespace SmartCampus.Infrastructure.Persistence.Repositories;
 
 public sealed class EfRouteRevisionRepository(ApplicationDbContext db) : IRouteRevisionRepository
 {
     public Task LockRequestAsync(Guid actorUserId, Guid requestId, string operation, CancellationToken ct) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
-            DECLARE @lockResult int;
-            EXEC @lockResult = sys.sp_getapplock @Resource = {"route-revision:" + operation + ":" + actorUserId.ToString("D") + ":" + requestId.ToString("D")},
-                @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 10000;
-            IF @lockResult < 0 THROW 51030, 'Could not acquire Route revision idempotency lock.', 1;
-            """, ct);
+        SqlAppLock.AcquireAsync(
+            db,
+            $"route-revision:{operation}:{actorUserId:D}:{requestId:D}",
+            51030,
+            "Could not acquire Route revision idempotency lock.",
+            ct);
 
     public Task<RouteRevision?> FindRequestAsync(Guid actorUserId, Guid requestId, CancellationToken ct) =>
         db.RouteRevisions.AsNoTracking().SingleOrDefaultAsync(r => r.CreatedByUserId == actorUserId && r.RequestId == requestId, ct);
@@ -88,6 +90,16 @@ public sealed class EfRouteRevisionRepository(ApplicationDbContext db) : IRouteR
         return locked;
     }
 
+    public async Task<ActorStamp?> FindLastRouteDeactivationAsync(Guid routeId, CancellationToken ct)
+    {
+        var id = routeId.ToString("D");
+        return await db.AuditLogs.AsNoTracking()
+            .Where(a => a.EntityType == "Route" && a.EntityId == id && a.Action == "ROUTE_DEACTIVATED" && a.ActorUserId != null)
+            .Join(db.Users.AsNoTracking(), a => a.ActorUserId, u => (Guid?)u.Id, (a, u) => new { a.OccurredAt, a.Id, UserId = u.Id, u.FullName })
+            .OrderByDescending(a => a.OccurredAt).ThenByDescending(a => a.Id)
+            .Select(a => new ActorStamp(a.UserId, a.FullName, a.OccurredAt)).FirstOrDefaultAsync(ct);
+    }
+
     public async Task<IReadOnlyList<PoiProposal>> FindPoiProposalsAsync(IReadOnlyCollection<Guid> proposalIds, CancellationToken ct) =>
         proposalIds.Count == 0 ? [] : await db.PoiProposals.AsNoTracking().Where(p => proposalIds.Contains(p.Id)).ToArrayAsync(ct);
 
@@ -143,7 +155,6 @@ public sealed class EfRouteRevisionRepository(ApplicationDbContext db) : IRouteR
             current = current.Where(revision => db.Routes.Any(route => route.Id == revision.RouteId &&
                 (route.IsActive || route.UpdatedAt == null) == isActive.Value));
 
-        var total = await current.LongCountAsync(ct);
         var ordered = sort switch
         {
             "-name" => current.OrderByDescending(revision => revision.Name),
@@ -151,9 +162,9 @@ public sealed class EfRouteRevisionRepository(ApplicationDbContext db) : IRouteR
             "-createdAt" => current.OrderByDescending(revision => revision.CreatedAt),
             _ => current.OrderBy(revision => revision.Name)
         };
-        var ids = await ordered.ThenBy(revision => revision.RouteId)
-            .Skip((page - 1) * size).Take(size).Select(revision => revision.Id).ToArrayAsync(ct);
-        return new PagedResult<Guid>(ids, page, size, total);
+        return await ordered.ThenBy(revision => revision.RouteId)
+            .Select(revision => revision.Id)
+            .ToPagedResultAsync(page, size, ct);
     }
 
     public Task<RouteRevisionSubmission?> FindSubmissionRequestAsync(Guid actorUserId, Guid requestId, CancellationToken ct) =>
@@ -175,12 +186,12 @@ public sealed class EfRouteRevisionRepository(ApplicationDbContext db) : IRouteR
         await MapVersionLabels.WithAssignedMapAsync(db, await db.Robots.AsNoTracking().SingleOrDefaultAsync(r => r.RobotCode == robotCode && r.SourceType == "PHYSICAL", ct), ct);
 
     public Task LockRobotDeploymentStateAsync(Guid robotId, CancellationToken ct) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
-            DECLARE @lockResult int;
-            EXEC @lockResult = sys.sp_getapplock @Resource = {"map-poi:robot-deployment:" + robotId.ToString("D")},
-                @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 10000;
-            IF @lockResult < 0 THROW 51022, 'Could not acquire robot deployment state lock.', 1;
-            """, ct);
+        SqlAppLock.AcquireAsync(
+            db,
+            $"map-poi:robot-deployment:{robotId:D}",
+            51022,
+            "Could not acquire robot deployment state lock.",
+            ct);
 
     public async Task<MapDeploymentCheck?> GetLatestDeploymentForRobotAsync(Guid robotId, CancellationToken ct) =>
         await MapVersionLabels.WithMapAsync(db, await db.MapDeploymentChecks.AsNoTracking().Where(c => c.RobotId == robotId)

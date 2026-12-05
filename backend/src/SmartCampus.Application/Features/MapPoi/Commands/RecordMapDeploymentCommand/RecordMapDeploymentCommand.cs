@@ -1,4 +1,5 @@
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
+using SmartCampus.Application.Common.Models;
 using System.Text.Json;
 using FluentValidation;
 using MediatR;
@@ -44,7 +45,7 @@ public sealed class RecordMapDeploymentCommandHandler(
         var photos = TechnicalEvidencePhotos.Normalize(request.EvidencePhotoUrls, cloudinarySettings, command.ActorUserId);
         // ADR-0078: photos join the hash only when sent, so a request without them hashes as it did before.
         var requestHash = photos.Count == 0
-            ? MapPoiRequestHash.Compute(new
+            ? RequestPayloadHash.Compute(new
             {
                 command.MapVersionId,
                 request.RobotCode,
@@ -53,7 +54,7 @@ public sealed class RecordMapDeploymentCommandHandler(
                 request.DisplayPassed,
                 EvidenceNote = request.EvidenceNote.Trim()
             })
-            : MapPoiRequestHash.Compute(new
+            : RequestPayloadHash.Compute(new
             {
                 command.MapVersionId,
                 request.RobotCode,

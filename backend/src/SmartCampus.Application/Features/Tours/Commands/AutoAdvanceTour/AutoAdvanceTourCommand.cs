@@ -12,7 +12,7 @@ namespace SmartCampus.Application.Features.Tours.Commands.AutoAdvanceTour;
 
 /// <summary>The Operator turns the automatic departure of a Tour on or off.</summary>
 public sealed record SetTourAutoAdvanceRequest(bool Enabled);
-public sealed record SetTourAutoAdvanceCommand(Guid Id, Guid Actor, bool Enabled) : ICommand<TourAutoAdvanceResult>;
+public sealed record SetTourAutoAdvanceCommand(Guid Id, Guid Actor, bool Enabled) : ICommand<TourAutoAdvanceResult>, ITourChangeNotificationCommand;
 public sealed record TourAutoAdvanceResult(Guid TourId, bool Enabled);
 
 /// <summary>Tours whose automatic departure looks due, unlocked; each is decided again under its lock.</summary>

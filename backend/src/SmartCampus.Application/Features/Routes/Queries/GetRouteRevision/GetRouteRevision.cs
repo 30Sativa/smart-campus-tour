@@ -56,6 +56,8 @@ internal static class RouteRevisionMapper
             .Where(p => p.RetiredAt is not null || p.DiscardedAt is not null).Select(p => p.Id).ToHashSet();
         var retiredPoiNames = stops.Where(s => proposalByStop.TryGetValue(s.Id, out var id) && unusable.Contains(id))
             .OrderBy(s => s.StopOrder).Select(s => s.Name).ToArray();
+        var narrationNotApproved = stops.Any(s => s.NarrationRevisionId is null);
+        var deactivatedBy = route.IsOpenForNewTours ? null : await repo.FindLastRouteDeactivationAsync(route.Id, ct);
         var submissions = await repo.GetSubmissionsAsync(revision.Id, ct);
         var targetNavigation = RouteNavigationConfigurationFactory.FromRevision(revision, stops);
         var routeRuns = await repo.GetTestRunsForRouteAsync(route.Id, ct);
@@ -120,6 +122,7 @@ internal static class RouteRevisionMapper
             route.IsOpenForNewTours, LegacyRouteRevision.For(route), schedule is null ? Tours.RouteScheduleFit.Unknown
                 : Tours.TourSchedule.ScheduleFit(schedule, expected), expected, retiredPoiNames, shared,
             scheduledTours.Where(tour => tour.RouteRevisionId == revision.Id).ToArray(),
-            revision.ViewerChoosesNextStop, applied.LegCoverage);
+            revision.ViewerChoosesNextStop, applied.LegCoverage,
+            NarrationNotApproved: narrationNotApproved, DeactivatedBy: deactivatedBy);
     }
 }

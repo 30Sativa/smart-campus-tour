@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using System.Text.Json;
 using FluentValidation;
 using MediatR;
@@ -35,7 +36,7 @@ public sealed class DiscardPoiNarrationCommandHandler(
     public async Task<PoiNarrationRevisionView> Handle(DiscardPoiNarrationCommand command, CancellationToken cancellationToken)
     {
         var request = command.Request;
-        var requestHash = MapPoiRequestHash.Compute(new
+        var requestHash = RequestPayloadHash.Compute(new
         {
             Operation = "DISCARD", command.ProposalId, command.RevisionNumber, request.ExpectedRowVersion
         });

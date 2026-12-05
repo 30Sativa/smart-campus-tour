@@ -1,4 +1,4 @@
-using SmartCampus.Application.Features.Simulation;
+using SmartCampus.Application.Common.Abstractions.Simulation;
 
 namespace SmartCampus.Api.Hubs;
 

@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using System.Security.Cryptography;
 using System.Text.Json;
 using FluentValidation;
@@ -33,7 +34,7 @@ public sealed class SubmitPoiProposalCommandHandler(
 {
     public async Task<PoiProposalView> Handle(SubmitPoiProposalCommand command, CancellationToken cancellationToken)
     {
-        var requestHash = MapPoiRequestHash.Compute(new { command.ProposalId, command.Request.ExpectedRevisionNumber });
+        var requestHash = RequestPayloadHash.Compute(new { command.ProposalId, command.Request.ExpectedRevisionNumber });
         await requestLock.LockRequestAsync(command.ActorUserId, command.Request.RequestId, $"poi-submit:{command.ProposalId:D}", cancellationToken);
         var priorSubmission = await proposalRepository.FindSubmissionRequestAsync(command.ActorUserId, command.Request.RequestId, cancellationToken);
         if (priorSubmission is not null)

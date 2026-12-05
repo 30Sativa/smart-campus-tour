@@ -1,3 +1,5 @@
+using SmartCampus.Application.Common.Abstractions.RobotDiagnostics;
+using SmartCampus.Application.Common.Models;
 using System.Globalization;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
@@ -227,7 +229,7 @@ public sealed class GetTechnicalDashboardQueryHandler(
                 robot.CurrentTourId,
                 robot.CurrentTour?.Name,
                 robot.CurrentTour?.State,
-                Convert.ToBase64String(robot.RowVersion),
+                RowVersionToken.Encode(robot.RowVersion),
                 diagnostics is not null,
                 diagFresh,
                 diagnostics?.MiniPc?.CpuPercent,
@@ -297,7 +299,7 @@ public sealed class GetTechnicalDashboardQueryHandler(
             HeldForInspectionCount: heldCount,
             PendingPoiVerificationsCount: poiQueue.Count,
             PendingRouteTestsCount: routeQueue.Count,
-            ActiveMapVersionsCount: activeMaps.Count(m => m.ValidationStatus == "VALID"),
+            ActiveMapVersionsCount: activeMaps.Count(m => m.IsValid),
             RouteRerunsCount: routeReruns.Count,
             WrongMapRobots: wrongMapCount);
 
