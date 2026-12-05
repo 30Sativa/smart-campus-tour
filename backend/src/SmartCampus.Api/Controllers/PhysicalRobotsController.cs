@@ -47,6 +47,12 @@ public sealed class PhysicalRobotsController(ISender sender) : ControllerBase
         Guid id, [FromBody] ActivatePhysicalRobotRequest request, CancellationToken ct) =>
         Ok(BaseResponse.Ok(await sender.Send(new ActivatePhysicalRobotCommand(id, User.GetRequiredUserId(), request), ct), "Robot activated."));
 
+    [HttpPut("{id:guid}/display-name")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    public async Task<ActionResult<BaseResponse<RobotRenameResult>>> RenamePhysicalRobot(
+        Guid id, [FromBody] RenamePhysicalRobotRequest request, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new RenamePhysicalRobotCommand(id, User.GetRequiredUserId(), request), ct), "Robot renamed."));
+
     [HttpPost("{id:guid}/release-inspection")]
     [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
     public async Task<ActionResult<BaseResponse<ReleaseRobotInspectionResult>>> ReleaseRobotInspection(
