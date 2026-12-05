@@ -108,7 +108,9 @@ public sealed record TourDetails(TourSummary Tour, RouteDetails? Route, RouteDet
     // ADR-0075: what Viewers of a RUNNING Tour watch and the newest switch; null outside RUNNING.
     TourVideoModeView? Video = null,
     // ADR-0075 stage 2: where each POI starts in the current fallback video, in recording order; empty without marks.
-    IReadOnlyList<FallbackVideoMark>? FallbackVideoMarks = null);
+    IReadOnlyList<FallbackVideoMark>? FallbackVideoMarks = null,
+    // ADR-0080 amendment: the narration Viewers hear at the current stop, for the Operator's recorder; null otherwise.
+    TourNarrationNowView? Narration = null);
 public sealed record TourEndedEarlyView(Guid ActorUserId, string ActorName, Guid? OperatorUserId, string? OperatorName,
     DateTimeOffset? OperatorLastSeenAt);
 /// <summary>The running state of a Tour: null fields until Start; <see cref="DwellDeadlineAt"/> is display only (ADR-0043 D12).</summary>

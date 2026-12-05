@@ -103,7 +103,14 @@ export type TourDetails = {
   stopProgress?: TourStopProgress[] | null
   /** ADR-0075, a RUNNING Tour only: what the Operator set Viewers to watch, with the newest switch. Absent: live. */
   video?: TourVideoMode | null
+  /**
+   * ADR-0080 amendment, a RUNNING Tour at a stop (OBSERVING): the narration file Viewers hear and when it starts, for the
+   * Operator's recorder. Null when the stop has no file (Viewers hear the browser voice); absent on older servers.
+   */
+  narration?: TourNarrationNow | null
 }
+/** `startsAt` is null when the arrival time is unknown; `serverTime` places it on this browser's clock. */
+export type TourNarrationNow = { poiId: string; audioUrl: string; startsAt: string | null; serverTime: string }
 /** ADR-0075: LIVE until the Operator switches to the fallback recording; every switch names who and why. */
 export type TourVideoMode = {
   mode: 'LIVE' | 'FALLBACK'; since: string | null; actorName: string | null; reason: string | null; hasFallbackVideo: boolean

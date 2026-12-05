@@ -1603,9 +1603,13 @@ Stage 2 marks (since 28/11/2026): the create and update `configuration` take opt
 empty when none. They are a `FALLBACK_VIDEO_MARKS_SET` TourEvent naming the video, so a new video starts without marks. The relay
 does not seek with them yet.
 Recorded on Live Operations (ADR-0080, proposed, web only, since 02/12/2026): the Tour's Operator can record the live camera
-picture in the browser (canvas + `MediaRecorder`, no sound, paused without picture, stopped near 95 MB), review it, then save it
+picture in the browser (canvas + `MediaRecorder`, paused without picture, stopped near 95 MB), review it, then save it
 as the fallback video of another editable SCHEDULED Tour on the same route through the same signed upload and Tour update, or
-download it as a file to that computer. No endpoint or field changes.
+download it as a file to that computer. Since 05/12/2026 (ADR-0080 amendment) the recording carries the stop narration: Staff GET
+Tour adds `narration: {poiId, audioUrl, startsAt, serverTime} | null`, set only while a RUNNING Tour is OBSERVING a stop that has a
+file to play (the POI's audio file, else the ADR-0081 server voice path); `startsAt` is the narration clock's start (null when the
+arrival time is unknown). The page mixes that file into the recording with Web Audio at `startsAt` plus the live video delay, not
+to the speakers; a stop voiced by the browser stays silent in the recording.
 
 **Tour runtime (M2.2-b, ADR-0043).** `ReportCommandResultCommand` is the Application
 use case the robot results endpoint will call; it locks the Tour, then the command.

@@ -65,7 +65,7 @@ describe('CameraRecorder (ADR-0080)', () => {
   it('records, plays it back and saves it as the fallback video of a later Tour on the same route only', async () => {
     const holding = renderRecorder(liveVideo())
     await recordAndStop()
-    expect(FakeRecorder.last.options.mimeType).toBe('video/webm;codecs=vp9')
+    expect(FakeRecorder.last.options.mimeType).toBe('video/webm;codecs=vp9,opus')
     expect(holding).toHaveBeenLastCalledWith(true)
     expect(api.list).toHaveBeenCalledWith(expect.objectContaining({ state: 'SCHEDULED', sort: 'scheduledStartAt' }))
 
