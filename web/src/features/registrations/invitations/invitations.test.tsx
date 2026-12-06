@@ -7,6 +7,8 @@ import { InvitationPanel } from './InvitationPanel'
 import { StudentInvitationPage } from '../../student/invitation/StudentInvitationPage'
 import type { InvitationDetails } from './api'
 import { presenceSummary, time, viewerPresence } from './viewer-presence'
+import { resendRequestLine } from './resend-request'
+
 import { cooldownHint, cooldownRemaining } from './email-cooldown'
 
 let client: QueryClient
@@ -284,6 +286,74 @@ it('lets Staff approve a pending request by reissuing, or reject it with a liste
   await waitFor(() => expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Đã từ chối yêu cầu cấp mã mới'))
 })
 
+const limited: InvitationDetails = { ...initial, items: [{ ...initial.items[0], canSend: false, canReissue: false, canRevoke: false,
+  resendRequest: null, resendsLeft: 0, resendLimitResetAt: '2026-10-13T03:00:00Z', canRequestResend: true, canRejectResendRequest: false }] }
+
+it('shows the Representative how many own resends are left (ADR-0088)', async () => {
+  writer(() => ({ ...limited, items: [{ ...limited.items[0], canSend: true, resendsLeft: 2, resendLimitResetAt: null, canRequestResend: false }] }))
+  mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" variant="representative" />)
+  expect(await screen.findByRole('button', { name: 'Gửi lại email cho Phòng A' })).toBeEnabled()
+  expect(screen.getByText('Còn 2/3 lần tự gửi lại trong 24 giờ.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Nhờ Staff gửi lại email cho Phòng A' })).not.toBeInTheDocument()
+})
+
+it('past the limit, swaps resend for asking Staff, with no reason to pick', async () => {
+  const posts = writer(() => limited)
+  mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" variant="representative" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Nhờ Staff gửi lại email cho Phòng A' }))
+  expect(screen.queryByRole('button', { name: 'Gửi lại email cho Phòng A' })).not.toBeInTheDocument()
+  expect(screen.getByText('Đã dùng hết 3 lần tự gửi lại trong 24 giờ; tự gửi lại được từ 13/10/2026 10:00.')).toBeInTheDocument()
+  const dialog = screen.getByRole('dialog')
+  expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi yêu cầu' }))
+  await waitFor(() => expect(posts).toHaveLength(1))
+  expect(posts[0].path).toMatch(/\/api\/registrations\/group\/invitations\/invite\/resend-request$/)
+  expect(posts[0].body).toMatchObject({ expectedRowVersion: 'AAAAAAAAAAE=' })
+  expect(posts[0].body.reason).toBeUndefined()
+  await waitFor(() => expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Đã nhờ Staff gửi lại'))
+})
+
+it('keeps the ask button disabled while a resend request is pending', async () => {
+  writer(() => ({ ...limited, items: [{ ...limited.items[0], canRequestResend: false,
+    resendRequest: { state: 'PENDING', requestedAt: '2026-10-12T03:00:00Z', decidedAt: null, rejectReason: null } }] }))
+  mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" variant="representative" />)
+  expect(await screen.findByRole('button', { name: 'Nhờ Staff gửi lại email cho Phòng A' })).toBeDisabled()
+  expect(screen.getByText('Nhờ Staff gửi lại email lúc 12/10/2026 10:00: đang chờ Staff gửi.')).toBeInTheDocument()
+})
+
+it('explains a refused fourth resend instead of a generic conflict', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (_path: string, options?: RequestInit) => options?.method === 'POST'
+    ? new Response(JSON.stringify({ success: false, message: 'limit', errors: { code: 'RESEND_LIMIT_REACHED' } }), { status: 409, headers: { 'Content-Type': 'application/json' } })
+    : response({ ...limited, items: [{ ...limited.items[0], canSend: true, resendsLeft: 1, canRequestResend: false }] })))
+  mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" variant="representative" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Gửi lại email cho Phòng A' }))
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Gửi lại' }))
+  expect(await screen.findByText(/Bạn đã tự gửi lại 3 lần trong 24 giờ.*Nhờ Staff gửi lại/)).toBeInTheDocument()
+})
+
+it('lets Staff approve a resend request by resending, or reject it with a listed reason', async () => {
+  useAuthStore.getState().setAuth('staff-token', { userId: 'staff', username: 'staff', role: 'Staff' })
+  const posts = writer(() => ({ ...initial, items: [{ ...initial.items[0], resendsLeft: null, canRequestResend: false, canRejectResendRequest: true,
+    resendRequest: { state: 'PENDING', requestedAt: '2026-10-12T03:00:00Z', decidedAt: null, rejectReason: null } }] }))
+  mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" />)
+  expect(await screen.findByRole('button', { name: 'Gửi lại email cho Phòng A' })).toHaveTextContent('Duyệt và gửi lại')
+  fireEvent.click(screen.getByRole('button', { name: 'Từ chối yêu cầu gửi lại của Phòng A' }))
+  const dialog = screen.getByRole('dialog')
+  fireEvent.change(within(dialog).getByRole('combobox', { name: 'Lý do từ chối' }), { target: { value: 'STAFF_WILL_CONTACT' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Từ chối yêu cầu' }))
+  await waitFor(() => expect(posts).toHaveLength(1))
+  expect(posts[0].path).toMatch(/\/invitations\/invite\/resend-request\/reject$/)
+  expect(posts[0].body).toMatchObject({ reason: 'STAFF_WILL_CONTACT' })
+  await waitFor(() => expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Đã từ chối yêu cầu gửi lại'))
+})
+
+it('words every resend request state on one line', () => {
+  const asked = { requestedAt: '2026-10-12T03:00:00Z', decidedAt: '2026-10-12T04:00:00Z', rejectReason: null }
+  expect(resendRequestLine({ ...asked, state: 'ACCEPTED' })?.text).toMatch(/Staff đã gửi lại lúc 12\/10\/2026 11:00\.$/)
+  expect(resendRequestLine({ ...asked, state: 'REJECTED', rejectReason: 'ALREADY_SENT' })?.text).toMatch(/Staff từ chối \(Email đã gửi, nhờ người nhận kiểm tra cả thư rác\)\.$/)
+  expect(resendRequestLine({ ...asked, state: 'WITHDRAWN' })?.text).toMatch(/Đại diện đã tự gửi lại\.$/)
+  expect(resendRequestLine({ ...asked, state: 'RESOLVED' })?.text).toMatch(/mã đã được đổi/)
+  expect(resendRequestLine(null)).toBeNull()
 it('explains the email cooldown with seconds left and names only the actions it disables', () => {
   const now = Date.parse('2026-12-04T03:00:00Z')
   const queued = { ...initial.items[0], lastEmailAt: '2026-12-04T02:59:20Z', canSend: false, canReissue: false }

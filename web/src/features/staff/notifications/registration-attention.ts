@@ -6,9 +6,10 @@ import { useRegistrationReviews, useStaffEmailChanges } from '../../administrati
 import type { ReviewSummary, StaffEmailChange } from '../../administration/registrations/types'
 import { formatDateTime, formatRelative } from '../../../components/ui/date-time'
 import type { AttentionItem } from '../operations/attention'
-import type { PendingReissueRequest } from '../../registrations/invitations/api'
+import type { PendingReissueRequest, PendingResendRequest } from '../../registrations/invitations/api'
 import { REQUEST_REASONS } from '../../registrations/invitations/reissue-request'
-import { useStaffReissueRequests } from '../../registrations/invitations/use-reissue-requests'
+import { useStaffReissueRequests, useStaffResendRequests } from '../../registrations/invitations/use-reissue-requests'
+import { RESEND_LIMIT } from '../../registrations/invitations/resend-request'
 
 const HOUR = 3_600_000
 /** BR-05: Staff review closes this long before a standard Tour (`TourSchedule.PendingDecisionClose`); a quick Tour has no such close. */
@@ -28,6 +29,8 @@ export type RegistrationAttentionInput = {
   emailChanges: StaffEmailChange[]
   /** ADR-0086 new-code requests Staff can still review (`canReview`). */
   reissueRequests?: PendingReissueRequest[]
+  /** ADR-0088 requests to resend an invitation Staff can still review (`canReview`). */
+  resendRequests?: PendingResendRequest[]
   /** SUBMITTED registrations of standard Tours whose review closes inside the window. */
   closing: ReviewSummary[]
   now: number
@@ -41,7 +44,7 @@ const closesAt = (registration: ReviewSummary) => new Date(registration.tourSche
  * Representatives (urgent when their Tour starts within hours) and registrations whose review
  * closes within a day (urgent within hours). Built only from what the server returned.
  */
-export function buildRegistrationAttention({ pendingTotal, newest, emailChanges, reissueRequests = [], closing, now }: RegistrationAttentionInput): AttentionItem[] {
+export function buildRegistrationAttention({ pendingTotal, newest, emailChanges, reissueRequests = [], resendRequests = [], closing, now }: RegistrationAttentionInput): AttentionItem[] {
   const items: AttentionItem[] = []
   const soonClosing = closing.filter(r => closesAt(r) > now).sort((a, b) => closesAt(a) - closesAt(b))
   if (soonClosing.length > 0) {
@@ -75,6 +78,17 @@ export function buildRegistrationAttention({ pendingTotal, newest, emailChanges,
       to: review(first.registrationId), toLabel: 'Mở yêu cầu',
     })
   }
+  if (resendRequests.length > 0) {
+    // Like new-code requests: the Tour closest to starting first, no expiry of its own (ADR-0088).
+    const first = [...resendRequests].sort((a, b) => a.tourStartAt.localeCompare(b.tourStartAt))[0]
+    const left = new Date(first.tourStartAt).getTime() - now
+    items.push({
+      id: 'resend-requests', tone: left <= URGENT_MS ? 'danger' : 'warn', subject: 'Gửi lại email',
+      headline: resendRequests.length === 1 ? 'Một yêu cầu gửi lại email lời mời' : `${resendRequests.length} yêu cầu gửi lại email lời mời`,
+      detail: `Gần giờ Tour nhất: dòng ${first.rowNumber} (${first.displayName}), Tour ${first.tourName} lúc ${formatDateTime(first.tourStartAt)}. Đại diện đã tự gửi lại ${RESEND_LIMIT} lần trong 24 giờ.`,
+      to: review(first.registrationId), toLabel: 'Mở yêu cầu',
+    })
+  }
   if (pendingTotal && pendingTotal > 0) {
     items.push({
       id: 'registrations-pending', tone: 'info', subject: 'Đăng ký đoàn',
@@ -94,6 +108,7 @@ export function useRegistrationAttention(now: number) {
   const pending = useRegistrationReviews({ state: 'SUBMITTED', sort: '-submittedAt', page: 1, size: 1 })
   const emails = useStaffEmailChanges()
   const reissues = useStaffReissueRequests()
+  const resends = useStaffResendRequests()
   const base = minute(now)
   // A review closes 24 hours before the Tour, so the window is on the Tour start: (now + 24 h, now + 48 h].
   const from = new Date(base + REVIEW_CLOSE_MS).toISOString()
@@ -102,12 +117,13 @@ export function useRegistrationAttention(now: number) {
   const toursQuery: TourListQuery = { from, to, sort: 'scheduledStartAt', page: 1, size: CLOSING_SIZE }
   const tours = useQuery({ queryKey: tourKeys.list(toursQuery), queryFn: () => toursApi.list(toursQuery), refetchInterval: 60_000 })
   const quick = new Set((tours.data?.data ?? []).filter((tour: TourSummary) => tour.isShortNotice).map(tour => tour.id))
-  const sources = [pending, emails, reissues, closingRegs, tours]
+  const sources = [pending, emails, reissues, resends, closingRegs, tours]
   const items = buildRegistrationAttention({
     pendingTotal: pending.isSuccess ? pending.data.pagination.totalItems : null,
     newest: pending.data?.data?.[0],
     emailChanges: emails.data ?? [],
     reissueRequests: (reissues.data ?? []).filter(request => request.canReview),
+    resendRequests: (resends.data ?? []).filter(request => request.canReview),
     closing: tours.isSuccess ? (closingRegs.data?.data ?? []).filter(r => !quick.has(r.tourId)) : [],
     now,
   })
