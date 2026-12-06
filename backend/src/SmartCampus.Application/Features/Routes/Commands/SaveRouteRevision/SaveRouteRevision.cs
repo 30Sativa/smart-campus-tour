@@ -131,6 +131,14 @@ public sealed class SaveRouteRevisionHandler(IRouteRevisionRepository repo, IMap
                 poiIds.ToDictionary(id => id, id => narrationByProposal[byId[id].Revision.ProposalId].Id)))
             throw new ConflictException("Bản lưu này giống hệt bản đang dùng, không có gì để lưu.", UnchangedCode);
         EnsureStopSeparation(i, poiIds.Select(id => byId[id].Revision).ToArray());
+        // ADR-0076 addendum: a stop shorter than the estimated length of the narration it snapshots is refused at save,
+        // not only at READY. Tour readiness still checks it for revisions saved before the addendum.
+        foreach (var stop in i.Stops)
+        {
+            var poi = byId[stop.PoiRevisionId].Revision;
+            if (rules.EstimateNarrationSeconds(narrationByProposal[poi.ProposalId].NarrationText) is { } narration && stop.DwellSeconds < narration)
+                throw new ConflictException($"Điểm dừng \"{poi.Name}\" dừng {stop.DwellSeconds} giây, ngắn hơn thời lượng thuyết minh ước lượng {narration} giây. Tăng thời gian dừng hoặc rút gọn thuyết minh của POI này.", DwellShorterThanNarrationCode);
+        }
         // docs/lich-tour-theo-ca.md §4: dwell alone, before any travel, already longer than the longest shift can hold.
         var totalDwell = i.Stops.Sum(stop => stop.DwellSeconds);
         if (totalDwell > schedule.LongestShiftMaxSeconds)
@@ -335,6 +343,7 @@ public sealed class SaveRouteRevisionHandler(IRouteRevisionRepository repo, IMap
         }
         return true;
     }
+    public const string DwellShorterThanNarrationCode = Tours.TourReadiness.DwellShorterThanNarrationCode;
     public const string PoiNarrationNotApprovedCode = "POI_NARRATION_NOT_APPROVED";
 
     internal static string Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null! : value.Trim();

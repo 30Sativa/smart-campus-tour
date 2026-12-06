@@ -69,3 +69,20 @@ existing hint, about 20 seconds to vote), never above the maximum dwell of 300 s
 30 as before. This applies only at the tick: opening a saved route, moving a stop to a newer POI revision, switching
 voting on or off, or a later narration approval never changes a dwell already on the route, and a value Staff typed is
 never overwritten. `defaultDwellSeconds` in `web/src/features/technical/narration-estimate.ts` holds the rule.
+
+## Addendum: route save refuses a dwell shorter than the narration (2026-12-06)
+
+Decided by the repository owner on 06/12/2026. It replaces the last sentence of Decision 6 ("Saving a route is not
+refused") and moves "Refuse the route save" out of the rejected alternatives; the estimate, pace and READY rule are
+unchanged. No schema change.
+
+- `POST`/`PUT` of a route revision (`SaveRouteRevision`) estimates, for every stop, the approved narration text it
+  snapshots (ADR-0060) with the same formula and pace. When a stop's `DwellSeconds` is shorter, the save is refused with
+  409 `DWELL_SHORTER_THAN_NARRATION` and the message "Điểm dừng "<POI>" dừng N giây, ngắn hơn thời lượng thuyết minh
+  ước lượng M giây. Tăng thời gian dừng hoặc rút gọn thuyết minh của POI này." (first short stop in stop order). A
+  dwell equal to the estimate, or a stop with no narration text, passes.
+- The route form blocks "Tiếp" on the stops step and the save while a stop is short, and names the stop and the minimum
+  dwell ("tăng thời gian dừng của <POI> lên ít nhất M giây"); the per-stop alert and the review step say the route cannot
+  be saved yet.
+- READY keeps its check: revisions saved before this addendum, and a Tour moved to a newer approved narration
+  (ADR-0067), can still hold a short stop, and READY stays the gate for them.

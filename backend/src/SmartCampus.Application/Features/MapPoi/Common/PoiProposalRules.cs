@@ -1,9 +1,15 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using FluentValidation;
+using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.Routes;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.MapPoi;
+
+/// <summary>The current position of a POI on one map version (ADR-0083).</summary>
+public sealed record PoiPosition(Guid ProposalId, string Name, decimal X, decimal Y);
 
 internal static class PoiProposalRules
 {
@@ -30,6 +36,40 @@ internal static class PoiProposalRules
         var package = MapPackageValidator.Validate(map.PackageBytes);
         MapPackageValidator.EnsureClearPosition(package, draft.X, draft.Y, draft.Yaw, settings.PoiClearanceMeters);
     }
+
+    /// <summary>
+    /// ADR-0083: a revision that keeps its predecessor's map and X/Y writes no new position, so a pair saved before the
+    /// rule can still be edited. Everything else is compared with the other POIs on the draft's map.
+    /// </summary>
+    public static bool WritesNewPosition(PoiProposalDraft draft, PoiProposalRevision? previous) =>
+        previous is null || previous.MapVersionId != draft.MapVersionId || previous.X != draft.X || previous.Y != draft.Y;
+
+    /// <summary>The nearest POI other than <paramref name="selfId"/> closer than Routes:MinStopSeparationMeters, if any.</summary>
+    public static (PoiPosition Poi, decimal Distance)? FindTooClose(IEnumerable<PoiPosition> others, Guid? selfId,
+        decimal x, decimal y, RouteRuleSettings rules) =>
+        others.Where(other => other.ProposalId != selfId)
+            .Select(other => (Poi: other, Distance: RouteRuleSettings.Distance(x, y, other.X, other.Y)))
+            .Where(item => item.Distance < rules.MinStopSeparationMeters)
+            .OrderBy(item => item.Distance).ThenBy(item => item.Poi.ProposalId)
+            .Select(item => ((PoiPosition, decimal)?)item).FirstOrDefault();
+
+    public static string TooCloseMessage(PoiPosition poi, decimal distance, RouteRuleSettings rules) =>
+        $"Điểm quá gần POI \"{poi.Name}\" (cách {Meters(distance)} m). Các POI trên cùng bản đồ phải cách nhau ít nhất {Meters(rules.MinStopSeparationMeters)} m.";
+
+    /// <summary>Throws the 422 POI_TOO_CLOSE_TO_EXISTING when another POI on the map is inside the separation distance.</summary>
+    public static async Task EnsureApartFromOtherPoisAsync(IPoiProposalRepository proposalRepository, Guid mapVersionId,
+        Guid? selfId, decimal x, decimal y, RouteRuleSettings rules, CancellationToken cancellationToken)
+    {
+        var others = await proposalRepository.ListActivePoiPositionsAsync(mapVersionId, cancellationToken);
+        if (FindTooClose(others, selfId, x, y, rules) is not { } near) return;
+        throw new ValidationException([new FluentValidation.Results.ValidationFailure("position", TooCloseMessage(near.Poi, near.Distance, rules))
+        {
+            ErrorCode = MapPoiErrorCodes.PoiTooCloseToExisting
+        }]);
+    }
+
+    private static string Meters(decimal value) =>
+        value.ToString("0.00", CultureInfo.InvariantCulture).Replace('.', ',');
 
     private static void EnsurePersistedPrecision(PoiProposalDraft draft)
     {

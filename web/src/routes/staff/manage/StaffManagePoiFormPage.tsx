@@ -16,7 +16,8 @@ import { headPresetProblem } from '../../../features/technical/head-camera-prese
 import { HeadCameraPresetField } from '../../../features/administration/pois/HeadCameraPresetField'
 import { staffMapLabels, staffMapNote } from '../../../features/administration/map-labels'
 import { PoiPosePicker, type PickerMode, type PickerPose } from '../../../features/administration/pois/map/PoiPosePicker'
-import { clearanceMessage, poseClearance, quantizeMeters, yawDegreesText, yawFromDegrees } from '../../../features/administration/pois/map/occupancy-grid'
+import { poiTooCloseMessage } from '../../../features/administration/pois/map/poi-separation'
+import { clearanceMessage, poseClearance, quantizeMeters, sampleCell, yawDegreesText, yawFromDegrees } from '../../../features/administration/pois/map/occupancy-grid'
 import { useMapRaster } from '../../../features/administration/pois/map/use-map-raster'
 import { UnsavedChangesGuard } from '../../../features/administration/UnsavedChangesGuard'
 import { AFTER_SAVE } from '../../../features/administration/after-save'
@@ -37,6 +38,12 @@ function PoiPage({ children }: { children: ReactNode }) {
 
 const card = 'ct-panel min-w-0 rounded-[15px] bg-white shadow-[0_3.5px_5.5px_var(--poi-shadow)]'
 /** The page's tabs, kept in `?tab=` so a link (the list's "Chờ duyệt" badge) can open one directly. */
+// The cells the server refuses for any POI position (MapOccupancyGrid.EnsureFreePosition).
+const CELL_PROBLEMS = {
+  occupied: 'Điểm nằm trên ô có vật cản.',
+  unknown: 'Điểm nằm trên ô chưa biết của bản đồ.',
+  outside: 'Điểm nằm ngoài phạm vi bản đồ.',
+} as const
 const TABS = [['vi-tri', 'Vị trí & camera'], ['thuyet-minh', 'Thuyết minh'], ['lich-su', 'Lịch sử']] as const
 type Tab = typeof TABS[number][0]
 /** ADR-0079: a new POI is written with its narration, so its inspector has a narration tab between the two. */
@@ -99,7 +106,8 @@ export default function StaffManagePoiFormPage() {
   // A save clears the override, so the form then shows the revision the server just returned.
   const draft = draftOverride ?? (current ? asDraft(current) : empty)
   const baseline = current ? asDraft(current) : empty
-  const changed = !samePayload(draft, baseline) || (!poiId && Boolean(narrationText.trim()))
+  // The first narration is sent with the POI, so once the POI is saved it is no longer a pending change.
+  const changed = !samePayload(draft, baseline) || (!current && Boolean(narrationText.trim()))
   const navigationChanged = Boolean(current) && navigationKey(draft) !== navigationKey(baseline)
   const passed = current?.revision.navigationStatus === 'PASS'
   // The server refuses a new revision of a submitted one that is still waiting for its check (CreatePoiRevisionCommand,
@@ -170,11 +178,8 @@ export default function StaffManagePoiFormPage() {
       chooseInspector('narration')
       return
     }
-    // The server skips this for a pose kept from the current revision, so a content edit stays possible.
-    const poseKept = current?.revision.mapVersionId === draft.mapVersionId && current.revision.x === draft.x && current.revision.y === draft.y
-    const clearanceMeters = selectedItem?.poiClearanceMeters
-    if (!poseKept && pickerMap && clearanceMeters != null && poseClearance(pickerMap, pickerMap.pixels ?? null, { x: draft.x, y: draft.y }, clearanceMeters) === 'blocked') {
-      setError(clearanceMessage(clearanceMeters))
+    if (positionProblem) {
+      setError(positionProblem)
       return
     }
     const body = { ...payload(draft), x: draft.x, y: draft.y, yaw: draft.yaw }
@@ -268,12 +273,26 @@ export default function StaffManagePoiFormPage() {
   // place a second one on the same spot. A retired POI no longer takes new routes, so it is left out.
   const existing = (proposals.data ?? []).filter(p => p.revision.mapVersionId === draft.mapVersionId)
     .map((p, index) => ({ p, label: String(index + 1) }))
-    .filter(({ p }) => p.id !== poiId && !p.retiredAt)
+    // A POI just created is still on /new while it is being sent, so its own id comes from the saved result.
+    .filter(({ p }) => p.id !== (current?.id ?? poiId) && !p.retiredAt)
     .map(({ p, label }) => ({ x: p.revision.x, y: p.revision.y, label, name: p.revision.name }))
   // The server's rule for two stops in a row: closer than this, the two POIs can never follow each other.
   const separation = selectedItem?.routeMinStopSeparationMeters
   const nearest = placed ? existing.map(point => ({ point, meters: Math.hypot(point.x - draft.x!, point.y - draft.y!) })).sort((a, b) => a.meters - b.meters)[0] : undefined
   const nearExisting = nearest && separation != null && nearest.meters < separation ? nearest : null
+  // ADR-0084: the server refuses a new position inside another POI's circle. A revision that keeps its map and X/Y
+  // writes no new position, so a pair saved before the rule still only gets the note.
+  const positionKept = Boolean(current) && current!.revision.mapVersionId === draft.mapVersionId && current!.revision.x === draft.x && current!.revision.y === draft.y
+  const tooClose = nearExisting && !positionKept ? nearExisting : null
+  const tooCloseText = tooClose ? poiTooCloseMessage(tooClose.point.name, tooClose.meters, separation!) : null
+  // The server refuses a POI on an occupied, unknown or outside cell, and a newly written one too close to an obstacle
+  // (PoiProposalRules.ValidateWrittenPosition), so the saves stay off and say why. Unknown while the map is still loading.
+  const cell = placed && pickerMap ? sampleCell(pickerMap, pickerMap.pixels ?? null, { x: draft.x!, y: draft.y! }) : null
+  const clearanceMeters = selectedItem?.poiClearanceMeters
+  const obstacleText = cell && cell in CELL_PROBLEMS ? CELL_PROBLEMS[cell as keyof typeof CELL_PROBLEMS]
+    : cell && !positionKept && clearanceMeters != null && poseClearance(pickerMap!, pickerMap!.pixels ?? null, { x: draft.x!, y: draft.y! }, clearanceMeters) === 'blocked'
+      ? clearanceMessage(clearanceMeters) : null
+  const positionProblem = tooCloseText ? `${tooCloseText} Đặt lại vị trí ngoài vòng nét đứt.` : obstacleText ? `${obstacleText} Chưa lưu được: đặt lại vị trí trên ô trống.` : null
   const typedName = draft.name.trim().toLocaleLowerCase('vi')
   const sameName = typedName ? existing.find(point => point.name.trim().toLocaleLowerCase('vi') === typedName) : undefined
   const contentReady = Boolean(draft.name.trim() && draft.purpose.trim())
@@ -383,12 +402,15 @@ export default function StaffManagePoiFormPage() {
         <h2 className="mb-3 text-base font-semibold text-[var(--poi-ink)]">Vị trí & hướng robot</h2>
         {mapError && <div role="alert" className="mb-3"><Notice tone="danger" action={<button type="button" onClick={retryMap} className={buttonClass('secondary', 'sm')}>Thử lại</button>}>{mapError}</Notice></div>}
         {pickerMap && selectedItem ? <PoiPosePicker layout="workbench" placing="vị trí" map={pickerMap} pose={pose} editable={mapEligible && !frozen} mode={mapEligible && !frozen ? poseMode : 'pan'} onModeChange={setPoseMode} onPoseChange={value => update(value)} clearanceMeters={selectedItem.poiClearanceMeters}
-          landmarks={existing} landmarkNames landmarkLegend="điểm đã có trên bản đồ" landmarkRadiusMeters={separation} /> : <div className="grid min-h-[260px] lg:min-h-[440px] place-items-center rounded-xl border border-[var(--poi-rule)] bg-[var(--poi-paper)] p-5 text-center text-sm text-[var(--poi-muted)]"><div><MapPinned size={26} className="mx-auto mb-2 text-[var(--poi-control)]" aria-hidden="true" />{mapDetailsQuery.isError ? 'Không tải được bản đồ lịch sử.' : mapError ? 'Chưa tải được bản đồ.' : draft.mapVersionId ? 'Đang tải bản đồ…' : 'Chọn bản đồ ở trên để đặt vị trí điểm.'}</div></div>}
+          landmarks={existing} landmarkNames blockInsideLandmarks landmarkLegend="điểm đã có trên bản đồ" landmarkRadiusMeters={separation} /> : <div className="grid min-h-[260px] lg:min-h-[440px] place-items-center rounded-xl border border-[var(--poi-rule)] bg-[var(--poi-paper)] p-5 text-center text-sm text-[var(--poi-muted)]"><div><MapPinned size={26} className="mx-auto mb-2 text-[var(--poi-control)]" aria-hidden="true" />{mapDetailsQuery.isError ? 'Không tải được bản đồ lịch sử.' : mapError ? 'Chưa tải được bản đồ.' : draft.mapVersionId ? 'Đang tải bản đồ…' : 'Chọn bản đồ ở trên để đặt vị trí điểm.'}</div></div>}
         <p className="mt-4 text-sm text-[var(--poi-ink)]">{placed && draft.yaw != null
           ? `Đã đặt vị trí trên bản đồ, robot quay hướng ${yawDegreesText(draft.yaw)}°.`
           : placed ? 'Đã đặt vị trí. Tiếp theo, chọn hướng robot nhìn trên bản đồ.'
           : 'Bấm vào bản đồ để đặt vị trí, rồi chọn hướng robot nhìn tới.'}</p>
-        {nearExisting && <p role="status" className="mt-2 flex items-start gap-2 rounded-lg bg-[var(--poi-warn-soft)] px-3 py-2 text-sm font-semibold text-[var(--poi-warn)]">
+        {positionProblem ? <p id="poi-too-close" role="alert" className="mt-2 flex items-start gap-2 rounded-lg bg-[var(--poi-danger-soft)] px-3 py-2 text-sm font-semibold text-[var(--poi-danger)]">
+          <CircleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <span>{positionProblem}</span>
+        </p> : nearExisting && <p role="status" className="mt-2 flex items-start gap-2 rounded-lg bg-[var(--poi-warn-soft)] px-3 py-2 text-sm font-semibold text-[var(--poi-warn)]">
           <CircleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span>Gần điểm {nearExisting.point.label}. {nearExisting.point.name}, cách {metres(nearExisting.meters)} m. Hai điểm cách nhau dưới {metres(separation!)} m không thể là hai điểm dừng liền nhau trong một tuyến; kiểm tra lại nếu không định đặt trùng.</span>
         </p>}
@@ -471,10 +493,10 @@ export default function StaffManagePoiFormPage() {
         {canResubmitSamePose && <button type="button" disabled={busy} onClick={() => { setResubmitError(null); setConfirmResubmit(true) }} className={buttonClass('secondary')}>Gửi kiểm lại cùng vị trí</button>}
         {/* A PASS POI whose navigation is unchanged keeps its PASS, so sending it again would add nothing. */}
         {readOnly ? null : keepsPass
-          ? <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked} aria-describedby={saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('primary')}>{busy ? 'Đang lưu…' : 'Lưu (giữ kết quả Đạt)'}</button>
+          ? <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked || Boolean(positionProblem)} aria-describedby={positionProblem ? 'poi-too-close' : saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('primary')}>{busy ? 'Đang lưu…' : 'Lưu (giữ kết quả Đạt)'}</button>
           : <>
-            <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked || narrationBlocked} aria-describedby={narrationBlocked ? 'poi-missing' : saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('secondary')}>{busy ? 'Đang lưu…' : 'Lưu nháp'}</button>
-            <button type="button" disabled={busy || locked || submitBlocked || narrationBlocked} aria-describedby={narrationBlocked ? 'poi-missing' : submitBlocked ? 'poi-outcome' : undefined} onClick={() => void mutate('submit')} className={buttonClass('primary')}>{busy ? 'Đang xử lý…' : sentBefore ? 'Lưu và gửi kiểm lại' : 'Lưu và gửi kiểm chứng'}</button>
+            <button type="submit" form="poi-form" disabled={busy || locked || saveBlocked || narrationBlocked || Boolean(positionProblem)} aria-describedby={positionProblem ? 'poi-too-close' : narrationBlocked ? 'poi-missing' : saveBlocked ? 'poi-outcome' : undefined} className={buttonClass('secondary')}>{busy ? 'Đang lưu…' : 'Lưu nháp'}</button>
+            <button type="button" disabled={busy || locked || submitBlocked || narrationBlocked || Boolean(positionProblem)} aria-describedby={positionProblem ? 'poi-too-close' : narrationBlocked ? 'poi-missing' : submitBlocked ? 'poi-outcome' : undefined} onClick={() => void mutate('submit')} className={buttonClass('primary')}>{busy ? 'Đang xử lý…' : sentBefore ? 'Lưu và gửi kiểm lại' : 'Lưu và gửi kiểm chứng'}</button>
           </>}
         </div>
       </div>

@@ -6,6 +6,7 @@ using MediatR;
 using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.Routes;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.MapPoi;
@@ -35,6 +36,7 @@ public sealed class ImportPoiFilesCommandHandler(
     IPoiImportRepository importRepository,
     IMapPoiRequestLock requestLock,
     MapPoiSettings settings,
+    RouteRuleSettings routeRules,
     TimeProvider timeProvider)
     : IRequestHandler<ImportPoiFilesCommand, PoiImportResult>
 {
@@ -82,7 +84,8 @@ public sealed class ImportPoiFilesCommandHandler(
         await mapRepository.LockRobotDeploymentStateAsync(robot.Id, cancellationToken);
         RobotLifecycleRules.EnsureActive(robot);
 
-        var planned = (await PoiImportPlanner.PlanAsync(importRepository, mapRepository, map, robot, parsed, settings, cancellationToken)).Files;
+        var planned = (await PoiImportPlanner.PlanAsync(importRepository, mapRepository, map, robot, proposalRepository, parsed, settings,
+            routeRules, cancellationToken)).Files;
         var failures = planned.Where(file => file.ErrorCode is not null).ToArray();
         if (failures.Length > 0)
             throw new ConflictException($"Không nhập tệp nào vì {failures.Length} tệp lỗi. Sửa các tệp lỗi rồi thử lại.", "POI_IMPORT_INVALID",

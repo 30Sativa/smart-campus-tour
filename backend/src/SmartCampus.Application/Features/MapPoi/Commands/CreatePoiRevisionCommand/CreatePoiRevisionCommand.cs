@@ -5,6 +5,7 @@ using MediatR;
 using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.Routes;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.MapPoi;
@@ -31,6 +32,7 @@ public sealed class CreatePoiRevisionCommandHandler(
     IMapPoiRequestLock requestLock,
     IApplicationDbContext dbContext,
     MapPoiSettings settings,
+    RouteRuleSettings routeRules,
     TimeProvider timeProvider)
     : IRequestHandler<CreatePoiRevisionCommand, PoiProposalView>
 {
@@ -71,6 +73,8 @@ public sealed class CreatePoiRevisionCommandHandler(
         await MapRetirement.EnsureActiveAsync(mapRepository, map.Id, cancellationToken);
         (await MapPreparationEligibility.LoadAsync(mapRepository, map, cancellationToken)).EnsureCanUse();
         PoiProposalRules.ValidateWrittenPosition(map, draft, settings, previous);
+        if (PoiProposalRules.WritesNewPosition(draft, previous))
+            await PoiProposalRules.EnsureApartFromOtherPoisAsync(proposalRepository, map.Id, proposal.Id, draft.X, draft.Y, routeRules, cancellationToken);
         var now = timeProvider.GetUtcNow();
         var nextNumber = proposal.CurrentRevision + 1;
         var revision = PoiProposalRules.CreateRevision(proposal.Id, nextNumber,

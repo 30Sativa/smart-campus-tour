@@ -122,7 +122,7 @@ public sealed partial class PoiImportSqlTests
         await using var h = await Harness.Create();
         using var stream = new MemoryStream();
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
-            foreach (var file in new[] { File("a.yaml", "POI_A"), File("b.yaml", "POI_B", verified: false) })
+            foreach (var file in new[] { File("a.yaml", "POI_A"), File("b.yaml", "POI_B", y: 2.5m, verified: false) })
             {
                 using var entry = archive.CreateEntry(file.FileName).Open();
                 entry.Write(file.Content);
@@ -220,7 +220,7 @@ public sealed partial class PoiImportSqlTests
     {
         await using var h = await Harness.Create();
         var proposalId = (await h.Import([File("a.yaml", "POI_A", verified: false)])).CreatedProposalIds[0];
-        var kept = (await h.Import([File("b.yaml", "POI_B", verified: false)])).CreatedProposalIds[0];
+        var kept = (await h.Import([File("b.yaml", "POI_B", y: 2.5m, verified: false)])).CreatedProposalIds[0];
         var before = await h.Send(new GetPoiProposalQuery(proposalId));
         Assert.True(before.CanDiscard);
 
@@ -286,7 +286,7 @@ public sealed partial class PoiImportSqlTests
         await h.RecordDeployment(passed: true, robot: "amr_backup");
         await h.RecordDeployment(passed: false);
 
-        var preview = await h.Preview(File("a.yaml", "POI_A", verified: false), File("b.yaml", "POI_B"));
+        var preview = await h.Preview(File("a.yaml", "POI_A", verified: false), File("b.yaml", "POI_B", y: 2.5m));
 
         Assert.Equal(PoiImportActions.Create, preview.Files[0].Action);
         // ADR-0066: a verified file with a robot not ready on the map no longer fails; it waits in the verification queue.

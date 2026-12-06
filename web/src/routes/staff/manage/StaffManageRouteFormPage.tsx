@@ -191,7 +191,7 @@ export default function StaffManageRouteFormPage() {
   // A stop kept from the edited revision whose POI was retired since; Staff removes it or reactivates the POI.
   const retiredStops = stopPois.filter(poi => poi.proposal?.retiredAt).map(poi => poi.name)
   // ADR-0076 (FR-29): READY refuses a stop whose dwell is shorter than its approved narration's estimated length. A save
-  // copies each stop's approved narration, so the POI's current approved text is the one that counts. Warned, not blocked.
+  // copies each stop's approved narration, so the POI's current approved text is the one that counts. Blocks the save (ADR-0076 addendum).
   const narrationSeconds = (poi: StopPoi | null) =>
     estimatedNarrationSeconds(poi?.proposal?.narration?.approved?.narrationCharacters, chosenMap?.routeNarrationCharsPerSecond)
   const shortDwellStops = stops.flatMap(stop => {
@@ -221,7 +221,8 @@ export default function StaffManageRouteFormPage() {
       stops.some(stop => !Number.isInteger(stop.dwellSeconds) || stop.dwellSeconds < MIN_DWELL_SECONDS || stop.dwellSeconds > MAX_DWELL_SECONDS) && `thời gian dừng từ ${MIN_DWELL_SECONDS} đến ${MAX_DWELL_SECONDS} giây`,
       closeStops && `${closeStops[0].name} và ${closeStops[1].name} quá gần nhau`,
       unapprovedStops.length > 0 && `bỏ chọn ${unapprovedStops.join(', ')} hoặc duyệt thuyết minh trước (chưa có thuyết minh đã duyệt)`,
-      retiredStops.length > 0 && `bỏ điểm dừng ${retiredStops.join(', ')} (POI đã ngưng dùng) hoặc dùng lại POI`],
+      retiredStops.length > 0 && `bỏ điểm dừng ${retiredStops.join(', ')} (POI đã ngưng dùng) hoặc dùng lại POI`,
+      shortDwellStops.length > 0 && `tăng thời gian dừng của ${shortDwellStops.map(stop => `${stop.name} lên ít nhất ${stop.narration} giây`).join(', ')} (ngắn hơn thuyết minh ước lượng)`],
     [!placed(startPose) && 'chọn điểm bắt đầu và hướng', startTooClose && 'điểm bắt đầu quá sát vật cản',
       startNearStop && `điểm bắt đầu quá gần điểm dừng ${startNearStop.name}`,
       endChoice === null && 'chọn điểm kết thúc'],
@@ -229,7 +230,7 @@ export default function StaffManageRouteFormPage() {
   ].map(list => list.filter((item): item is string => Boolean(item)))
   const firstOpen = missingByStep.findIndex(list => list.length > 0)
   // Red only for a real problem (too close, against an obstacle, a map that lost its check); what is simply still to do reads grey.
-  const problemByStep = [mapNotReady, Boolean(closeStops) || unapprovedStops.length > 0 || retiredStops.length > 0, Boolean(startTooClose || startNearStop), false]
+  const problemByStep = [mapNotReady, Boolean(closeStops) || unapprovedStops.length > 0 || retiredStops.length > 0 || shortDwellStops.length > 0, Boolean(startTooClose || startNearStop), false]
   const goTo = (index: number) => { setStep(index); setFurthest(current => Math.max(current, index)); setError(null) }
 
   const moveStop = (index: number, offset: number) => setStopsOverride(current => {
@@ -380,7 +381,7 @@ export default function StaffManageRouteFormPage() {
             {selected && narrationSeconds(poi) != null && <p className={`w-full text-xs ${stops[index].dwellSeconds < narrationSeconds(poi)! ? 'text-[#b23e18]' : 'text-[#64748b]'}`}
               role={stops[index].dwellSeconds < narrationSeconds(poi)! ? 'alert' : undefined}>
               {stops[index].dwellSeconds < narrationSeconds(poi)!
-                ? `Thuyết minh ước lượng ${narrationSeconds(poi)} giây, dài hơn thời gian dừng ${stops[index].dwellSeconds} giây. Tour trên tuyến này sẽ không chốt được: tăng thời gian dừng hoặc rút gọn thuyết minh.`
+                ? `Thuyết minh ước lượng ${narrationSeconds(poi)} giây, dài hơn thời gian dừng ${stops[index].dwellSeconds} giây. Chưa lưu được tuyến: tăng thời gian dừng hoặc rút gọn thuyết minh.`
                 : `Thuyết minh ước lượng ${narrationSeconds(poi)} giây.`}
             </p>}
             {selected && voting && <div className="w-full text-xs">
@@ -447,7 +448,7 @@ export default function StaffManageRouteFormPage() {
               : ['Bắt đầu', ...stops.map((stop, index) => `${index + 1}. ${poiName(stop.poiRevisionId)}`),
                 endChoice === 'LAST_POI' ? 'Kết thúc tại điểm dừng cuối' : endChoice === 'START' ? 'Kết thúc tại điểm bắt đầu' : 'Kết thúc']).join(' → ')}</p>
             <p className="mt-1">Tổng thời gian dừng: <span className="font-semibold">{durationText(totalDwell)}</span></p>
-            {shortDwellStops.length > 0 && <p role="alert" className="mt-1 text-xs text-[#b23e18]">Dừng ngắn hơn thuyết minh ước lượng: {shortDwellStops.map(stop => `${stop.name} (${stop.dwell} giây < ${stop.narration} giây)`).join(', ')}. Lưu được, nhưng Tour trên tuyến sẽ không chốt được.</p>}
+            {shortDwellStops.length > 0 && <p role="alert" className="mt-1 text-xs text-[#b23e18]">Dừng ngắn hơn thuyết minh ước lượng: {shortDwellStops.map(stop => `${stop.name} (${stop.dwell} giây < ${stop.narration} giây)`).join(', ')}. Tăng thời gian dừng để lưu được tuyến.</p>}
             {estimate != null
               ? <p className="mt-1">Thời lượng dự kiến khoảng <span className="font-semibold">{formatExpectedDuration(estimate)}</span>
                 <span className="block text-xs text-[#64748b]">Tính từ thời gian dừng và quãng đường robot đi.</span></p>

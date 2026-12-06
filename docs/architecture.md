@@ -950,6 +950,9 @@ not discarded:
   duyệt."). The stop snapshots that text and video and records
   `RouteRevisionStops.NarrationRevisionId`; the route fingerprint and test-run
   inheritance are unchanged. Existing route revisions and Tours keep their snapshot.
+  Since 06/12/2026 (ADR-0076 addendum) the save is also refused with 409
+  `DWELL_SHORTER_THAN_NARRATION` when a stop's dwell is shorter than the estimated
+  length of that snapshot text (first short stop, naming the POI and both numbers).
   Route revision reads add `newerNarrationRevisionNumber` to each stop: the
   POI's currently approved narration version when it is not the one the stop
   saved (including stops saved before narration approval existed), else null.
@@ -1056,7 +1059,10 @@ Map and pose input limits (ADR-0040): `POST /api/technical/map-versions` returns
 (ADR-0045 addendum 10/11/2026: the preset is what the VR camera head does at the POI). A newly
 written POI or route pose returns 422 `POSE_CLEARANCE_INSUFFICIENT` unless every cell within
 `Maps:PoiClearanceMeters` (default 0.30) is inside the map and free, and import preview reports it
-per file. Both 422s carry the Vietnamese message in `message` and the code in `errors.code`.
+per file. A newly written POI position closer than `Routes:MinStopSeparationMeters` to another non-discarded,
+non-retired POI on the same map version returns 422 `POI_TOO_CLOSE_TO_EXISTING` on create, a moving revision and
+reactivation, and is reported per file in pose file preview and import (ADR-0083). These 422s carry the Vietnamese
+message in `message` and the code in `errors.code`.
 `GET /api/maps/versions` and `/{id}` add `poiClearanceMeters`, `routeMinStops` and `routeMinStopSeparationMeters` (`docs/lich-tour-theo-ca.md`),
 and `routeNarrationCharsPerSecond` (ADR-0076); POI proposal reads add `narration.approved.narrationCharacters` and
 `narration.draft.narrationCharacters`, so the editors show the narration estimate READY uses.
@@ -1492,7 +1498,7 @@ decision, not an SRS requirement. Data source: `DB`, `TELEMETRY` (in-memory Flee
 | Revision still schedulable: effective PASS run, POI evidence, map gate | ADR-0034 ("READY must recheck") | DB | fail | existing codes, e.g. `ROUTE_TEST_PASS_REQUIRED`, `POI_VERIFICATION_STALE` |
 | Active reservation (`ReleasedAt IS NULL`) for this Tour on its robot | SRS §4, ADR-0034 | DB | fail | `RESERVATION_MISSING` |
 | Robot passes the ADR-0039 usable-robot rule for the revision's map version/SHA | ADR-0039 | DB | fail | `ROBOT_NOT_READY_FOR_ROUTE` |
-| Every stop's `DwellSeconds` ≥ its saved narration's estimated length, `ceil(characters / Routes:NarrationCharsPerSecond)` (default 10; NFC text without surrounding space); one blocker per short stop, naming it and both numbers | ADR-0076 (FR-29) | DB + config | a stop with no narration text has no estimate and passes | `DWELL_SHORTER_THAN_NARRATION` |
+| Every stop's `DwellSeconds` ≥ its saved narration's estimated length, `ceil(characters / Routes:NarrationCharsPerSecond)` (default 10; NFC text without surrounding space); one blocker per short stop, naming it and both numbers | ADR-0076 (FR-29) | DB + config | a stop with no narration text has no estimate and passes; since the 2026-12-06 addendum route save refuses a short stop, so this catches older revisions and narration moves | `DWELL_SHORTER_THAN_NARRATION` |
 | No pending row or email-change decision | SRS §4 (FR-16) | DB | fail | `PENDING_DECISIONS` |
 | At least one active ACCEPTED roster row; reported only when no decision is pending | ADR-0054 | DB | fail | `NO_ACCEPTED_ROWS` |
 | `ScheduledStartAt > now` | Design | DB + clock | fail | `START_TIME_PASSED` |

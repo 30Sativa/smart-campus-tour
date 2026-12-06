@@ -100,7 +100,7 @@ describe('Staff versioned POI workflow', () => {
     expect(requests.some(r => r.url.pathname === '/api/maps/versions/map-v1/package')).toBe(true)
   })
 
-  it('draws the points already on the map and warns before placing or naming one twice', async () => {
+  it('draws the points already on the map, refuses a point inside its circle and warns before naming one twice', async () => {
     listed = [
       { ...proposal, id: 'poi-hall', revision: { ...proposal.revision, name: 'Library hall' } },
       { ...proposal, id: 'poi-desk', retiredAt: '2026-11-01T00:00:00Z', revision: { ...proposal.revision, name: 'Old desk', x: 10.75, y: 20.25 } },
@@ -116,15 +116,44 @@ describe('Staff versioned POI workflow', () => {
     expect(screen.queryByLabelText(/Other map/)).not.toBeInTheDocument()
     expect(screen.getByText('Số: điểm đã có trên bản đồ, vòng nét đứt: cách tối thiểu 1 m')).toBeInTheDocument()
 
+    // ADR-0083: a click on the existing point is refused and places nothing.
     fireEvent.click(screen.getByRole('button', { name: 'Chọn vị trí' }))
     fireEvent.pointerDown(svg, pointerAt(svg, 0.5, 0.5))
-    fireEvent.pointerDown(svg, pointerAt(svg, 1.5, 0.5))
-    expect(screen.getByText(/^Gần điểm 1\. Library hall, cách 0 m\. Hai điểm cách nhau dưới 1 m/)).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Điểm quá gần POI "Library hall" (cách 0,00 m). Các POI trên cùng bản đồ phải cách nhau ít nhất 1,00 m.')
+    expect(screen.getByText('Vị trí chưa đặt')).toBeInTheDocument()
     expect(screen.queryByText(/cùng tên/)).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: '  library HALL ' } })
     expect(screen.getByText('Bản đồ này đã có điểm 1 cùng tên. Đặt tên khác để dễ phân biệt.')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: 'Library hall 2' } })
     expect(screen.queryByText(/cùng tên/)).not.toBeInTheDocument()
+  })
+
+  it('disables both saves while typed coordinates fall inside the circle of another POI, and sends nothing (ADR-0083)', async () => {
+    listed = [{ ...proposal, id: 'poi-hall', revision: { ...proposal.revision, name: 'Library hall' } }]
+    mapItem = { ...eligibleMap, routeMinStopSeparationMeters: 1 }
+    renderAt('/staff/manage/pois/new')
+    fireEvent.change(await screen.findByLabelText('Bản đồ'), { target: { value: 'map-v1' } })
+    await screen.findByLabelText('1. Library hall')
+    fireEvent.change(screen.getByLabelText('X (m)'), { target: { value: '10.75' } })
+    fireEvent.change(screen.getByLabelText('Y (m)'), { target: { value: '20.25' } })
+    fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: 'Library desk' } })
+    fireEvent.change(screen.getByLabelText('Mục đích'), { target: { value: 'Desk' } })
+    writeNarration()
+
+    expect(screen.getByText(/^Điểm quá gần POI "Library hall" \(cách 0,71 m\)\. Các POI trên cùng bản đồ phải cách nhau ít nhất 1,00 m\./)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Lưu nháp' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Lưu và gửi kiểm chứng' })).toBeDisabled()
+    expect(requests.some(r => r.url.pathname === '/api/staff/poi-proposals' && r.init?.method === 'POST')).toBe(false)
+  })
+
+  it('keeps the old note, not the block, when an edit keeps a position saved before the rule', async () => {
+    listed = [proposal, { ...proposal, id: 'poi-hall', revision: { ...proposal.revision, name: 'Library hall', x: 10.75, y: 20.75 } }]
+    mapItem = { ...eligibleMap, routeMinStopSeparationMeters: 1 }
+    renderAt('/staff/manage/pois/proposal-1')
+    fireEvent.change(await screen.findByLabelText('Mục đích'), { target: { value: 'Mục đích mới' } })
+    expect(await screen.findByText(/^Gần điểm 2\. Library hall, cách 0,5 m/)).toBeInTheDocument()
+    expect(screen.queryByText(/^Điểm quá gần POI/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Lưu nháp' })).toBeEnabled()
   })
 
   it('leaves the edited point itself out of the points it could collide with', async () => {
@@ -135,6 +164,36 @@ describe('Staff versioned POI workflow', () => {
     expect(await screen.findByLabelText('2. Library hall')).toBeInTheDocument()
     expect(screen.queryByLabelText(/^1\. /)).not.toBeInTheDocument()
     expect(screen.queryByText(/^Gần điểm/)).not.toBeInTheDocument()
+  })
+
+  it('does not warn that a POI just created is near itself while it is still being sent', async () => {
+    mapItem = { ...eligibleMap, routeMinStopSeparationMeters: 1 }
+    let releaseSubmit!: () => void
+    const held = new Promise<void>(resolve => { releaseSubmit = resolve })
+    const base = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new NativeURL(String(input), 'http://localhost')
+      // Once created, the list holds the new POI while the page is still on /new.
+      if (url.pathname === '/api/staff/poi-proposals' && init?.method === 'POST') listed = [proposal]
+      if (url.pathname.endsWith('/submit')) await held
+      return base(input, init)
+    }))
+    renderAt('/staff/manage/pois/new')
+    fireEvent.change(await screen.findByLabelText('Bản đồ'), { target: { value: 'map-v1' } })
+    const svg = await screen.findByRole('group', { name: 'Bản đồ occupancy ROS' }) as unknown as SVGSVGElement
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn vị trí' }))
+    fireEvent.pointerDown(svg, pointerAt(svg, 0.5, 0.5))
+    fireEvent.pointerDown(svg, pointerAt(svg, 1.5, 0.5))
+    fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: 'Library entry' } })
+    fireEvent.change(screen.getByLabelText('Mục đích'), { target: { value: 'Entrance' } })
+    writeNarration()
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu và gửi kiểm chứng' }))
+    await waitFor(() => expect(requests.filter(r => r.url.pathname === '/api/staff/poi-proposals' && !r.init?.method).length).toBeGreaterThan(1))
+    await screen.findByLabelText('1. Library entry').catch(() => null)
+    expect(screen.queryByText(/^Gần điểm/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Lưu sẽ tạo phiên bản mới, chưa gửi kiểm.')).not.toBeInTheDocument()
+    releaseSubmit()
+    await waitFor(() => expect(requests.some(r => r.url.pathname.endsWith('/submit'))).toBe(true))
   })
 
   it('keeps the full selected map label available when its displayed name is shortened', async () => {
@@ -230,9 +289,12 @@ describe('Staff versioned POI workflow', () => {
     fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: 'Library entry' } })
     fireEvent.change(screen.getByLabelText('Mục đích'), { target: { value: 'Entrance' } })
     writeNarration()
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu và gửi kiểm chứng' }))
 
-    expect(await screen.findByText('Điểm quá sát vật cản (cần trống bán kính 0,30 m).', { selector: '[role="alert"]' })).toBeInTheDocument()
+    // The problem shows as soon as the point is placed, and both saves stay off until it is moved.
+    expect(await screen.findByText('Điểm quá sát vật cản (cần trống bán kính 0,30 m). Chưa lưu được: đặt lại vị trí trên ô trống.', { selector: '[role="alert"] span' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Lưu nháp' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Lưu và gửi kiểm chứng' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu và gửi kiểm chứng' }))
     expect(requests.some(r => r.url.pathname === '/api/staff/poi-proposals' && r.init?.method === 'POST')).toBe(false)
   })
 

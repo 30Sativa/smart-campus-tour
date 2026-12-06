@@ -293,6 +293,17 @@ public sealed class EfVersionedMapPoiRepository(ApplicationDbContext dbContext) 
             .ThenBy(proposal => proposal.Id).Take(100).ToArrayAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Application.Features.MapPoi.PoiPosition>> ListActivePoiPositionsAsync(Guid mapVersionId,
+        CancellationToken cancellationToken) =>
+        await (from proposal in dbContext.PoiProposals.AsNoTracking()
+               join revision in dbContext.PoiProposalRevisions.AsNoTracking()
+                   on new { ProposalId = proposal.Id, Number = proposal.CurrentRevision }
+                   equals new { revision.ProposalId, Number = revision.RevisionNumber }
+               where proposal.DiscardedAt == null && proposal.RetiredAt == null && revision.MapVersionId == mapVersionId
+               orderby proposal.Id
+               select new Application.Features.MapPoi.PoiPosition(proposal.Id, revision.Name, revision.X, revision.Y))
+            .ToArrayAsync(cancellationToken);
+
     public async Task<IReadOnlySet<Guid>> ListProposalsUsedInRoutesAsync(IReadOnlyCollection<Guid> proposalIds,
         CancellationToken cancellationToken) =>
         proposalIds.Count == 0 ? new HashSet<Guid>() : (await dbContext.RouteRevisionStops.AsNoTracking()

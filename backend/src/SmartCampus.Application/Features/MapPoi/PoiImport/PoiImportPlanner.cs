@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using FluentValidation;
 using SmartCampus.Application.Common.Abstractions.Persistence;
+using SmartCampus.Application.Features.Routes;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.MapPoi;
@@ -31,7 +32,8 @@ internal static class PoiImportPlanner
 
     public static async Task<PoiImportPlan> PlanAsync(
         IPoiImportRepository importRepository, IMapVersionRepository mapRepository, MapVersion map, Robot robot,
-        IReadOnlyList<PoiImportParsedFile> files, MapPoiSettings settings, CancellationToken cancellationToken)
+        IPoiProposalRepository proposalRepository, IReadOnlyList<PoiImportParsedFile> files, MapPoiSettings settings,
+        RouteRuleSettings rules, CancellationToken cancellationToken)
     {
         var sourceIds = files.Where(file => file.Capture is not null).Select(file => file.Capture!.Id).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var proposals = sourceIds.Length == 0 ? [] : await importRepository.ListProposalsBySourceAsync(map.AreaKey, sourceIds, cancellationToken);
@@ -49,8 +51,41 @@ internal static class PoiImportPlanner
 
         var sourceCounts = files.Where(file => file.Capture is not null).GroupBy(file => file.Capture!.Id, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
-        return new(files.Select(file => PlanFile(file, map, package, settings, eligibility, readiness.IsReady, sourceCounts,
-            proposalBySource, currentCameras, applied)).ToArray(), readiness);
+        // ADR-0083: each accepted file takes its place among the POIs on the map, so a later file is compared with it too.
+        var positions = (await proposalRepository.ListActivePoiPositionsAsync(map.Id, cancellationToken))
+            .ToDictionary(position => position.ProposalId);
+        var planned = new List<PoiImportPlannedFile>(files.Count);
+        foreach (var file in files)
+        {
+            var plan = PlanFile(file, map, package, settings, eligibility, readiness.IsReady, sourceCounts,
+                proposalBySource, currentCameras, applied);
+            if (plan.Action is PoiImportActions.Create or PoiImportActions.NewRevision)
+                plan = EnsureApart(plan, positions, rules);
+            planned.Add(plan);
+        }
+        return new(planned, readiness);
+    }
+
+    /// <summary>
+    /// A new revision that keeps its POI's X/Y on this map writes no new position (as in the Staff form). Anything else
+    /// must keep Routes:MinStopSeparationMeters from the other POIs on the map and the files accepted before it.
+    /// </summary>
+    private static PoiImportPlannedFile EnsureApart(PoiImportPlannedFile plan, Dictionary<Guid, PoiPosition> positions,
+        RouteRuleSettings rules)
+    {
+        var selfId = plan.Proposal?.Id ?? Guid.NewGuid();
+        var x = plan.X!.Value;
+        var y = plan.Y!.Value;
+        if (positions.TryGetValue(selfId, out var own) && own.X == x && own.Y == y) return plan;
+        if (PoiProposalRules.FindTooClose(positions.Values, selfId, x, y, rules) is { } near)
+            return plan with
+            {
+                Action = null, Verified = false, Proposal = null,
+                ErrorCode = MapPoiErrorCodes.PoiTooCloseToExisting,
+                ErrorMessage = PoiProposalRules.TooCloseMessage(near.Poi, near.Distance, rules)
+            };
+        positions[selfId] = new PoiPosition(selfId, own?.Name ?? plan.File.Capture!.Name, x, y);
+        return plan;
     }
 
     private static PoiImportParsedFile ParseFile(PoiImportSource source)
