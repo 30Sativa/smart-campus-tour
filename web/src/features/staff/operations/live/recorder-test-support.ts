@@ -86,12 +86,18 @@ export type FakeSource = { buffer: { duration: number } | null; offset: number |
  */
 export function installAudioFakes(duration = 30, status = 200, clockRuns = true) {
   const sources: FakeSource[] = []
+  const silences: Array<{ offset: { value: number }; connected: boolean; started: boolean }> = []
   const audioTrackStop = vi.fn()
   const close = vi.fn(() => Promise.resolve())
   class FakeAudioContext {
     state: AudioContextState = clockRuns ? 'running' : 'suspended'
     currentTime = clockRuns ? 0.01 : 0
     resume() { return Promise.resolve() }
+    createConstantSource() {
+      const node = { offset: { value: 1 }, connected: false, started: false, connect: () => { node.connected = true }, start: () => { node.started = true } }
+      silences.push(node)
+      return node
+    }
     createMediaStreamDestination() {
       return { stream: { getAudioTracks: () => [{ stop: audioTrackStop }] } }
     }
@@ -110,5 +116,5 @@ export function installAudioFakes(duration = 30, status = 200, clockRuns = true)
   const fetch = vi.fn(() => Promise.resolve({ ok: status === 200, status, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) }))
   vi.stubGlobal('AudioContext', FakeAudioContext)
   vi.stubGlobal('fetch', fetch)
-  return { sources, fetch, close, audioTrackStop }
+  return { sources, silences, fetch, close, audioTrackStop }
 }

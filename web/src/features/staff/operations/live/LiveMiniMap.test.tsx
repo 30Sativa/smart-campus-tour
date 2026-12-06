@@ -45,6 +45,14 @@ describe('live mini map robot', () => {
     expect(mark.querySelector('svg')).toBeInTheDocument()
   })
 
+
+  it('draws the robot at its real length, not a mark bigger than the corridor', () => {
+    renderMap([robot()])
+    // 0.8 m on a 0.05 m grid is 16 cells; the smallest mark stays shorter, so the robot is not blown up past its corridor.
+    const body = [...screen.getByTestId('robot-mark').querySelectorAll('rect')].find(rect => rect.getAttribute('fill') !== '#1e293b')
+    expect(body).toHaveAttribute('width', '16')
+  })
+
   it('fades the robot while its pose is old', () => {
     renderMap([robot({ poseFresh: false })])
     expect(screen.getByTestId('robot-mark')).toHaveAttribute('opacity', '0.45')
@@ -53,6 +61,23 @@ describe('live mini map robot', () => {
   it('draws no robot without a pose', () => {
     renderMap([robot({ pose: null })])
     expect(screen.queryByTestId('robot-mark')).not.toBeInTheDocument()
+  })
+
+
+  it('zooms in and back to the route frame without leaving the page', () => {
+    renderMap([robot()])
+    const map = screen.getByRole('img', { name: /Bản đồ nhỏ tuyến/ })
+    // A drag or a zoom button on the map must not open the Digital Twin, so the map is not inside a link.
+    expect(map.closest('a')).toBeNull()
+    const framed = map.getAttribute('viewBox')
+    const rows = (box: string | null) => Number(box?.split(' ')[3])
+    fireEvent.click(screen.getByRole('button', { name: 'Phóng to' }))
+    expect(rows(map.getAttribute('viewBox'))).toBeLessThan(rows(framed))
+    // The robot keeps its real size on the zoomed map, larger than the minimum mark.
+    const body = [...screen.getByTestId('robot-mark').querySelectorAll('rect')].find(rect => rect.getAttribute('fill') !== '#1e293b')
+    expect(body).toHaveAttribute('width', '16')
+    fireEvent.click(screen.getByRole('button', { name: 'Về khung ban đầu' }))
+    expect(map).toHaveAttribute('viewBox', framed)
   })
 })
 
