@@ -127,6 +127,31 @@ it.each([
   expect(useAuthStore.getState().accessToken).toBe('account-token')
 })
 
+function tooManyResponse(code: string, message: string) {
+  return new Response(JSON.stringify({ success: false, message, data: null, errors: { code } }), { status: 429 })
+}
+
+it('shows the lock length from the server when the wrong-code lock answers 429 INVITATION_CODE_LOCKED', async () => {
+  const locked = 'Bạn đã nhập sai mã quá nhiều lần. Vui lòng thử lại sau khoảng 15 phút.'
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/join')
+    ? tooManyResponse('INVITATION_CODE_LOCKED', locked) : response(null, 401)))
+  mount()
+  await screen.findByLabelText('Mã truy cập')
+  submitCode()
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent(locked)
+  expect(alert).not.toHaveTextContent('Đợi một phút')
+})
+
+it('keeps the one-minute sentence for the per-IP limiter (429 RATE_LIMITED)', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/join')
+    ? tooManyResponse('RATE_LIMITED', 'Bạn đã thử quá nhiều lần. Đợi một phút rồi thử lại.') : response(null, 401)))
+  mount()
+  await screen.findByLabelText('Mã truy cập')
+  submitCode()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Bạn đã thử quá nhiều lần. Đợi một phút rồi thử lại.')
+})
+
 it.each([401, 403, 409])('removes cached room access when a session heartbeat returns %s', async status => {
   let calls = 0
   vi.stubGlobal('fetch', vi.fn(async () => ++calls === 1 ? response() : response(null, status)))
