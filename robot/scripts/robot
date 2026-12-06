@@ -57,6 +57,9 @@ PROFILE_KEYS = {
     'SCT_ROBOT_ROOT': None, 'SCT_OVERLAY': '', 'ROBOT_ID': None,
     'LIDAR_YAW': None, 'LIDAR_YAW_EVIDENCE': '', 'LIDAR_YAW_CANDIDATE': '', 'LIDAR_YAW_PREVIOUS': '',
     'MAP': 'map2.yaml', 'NAV2_PARAMS': 'nav2_params_v2.yaml', 'MAP_MAX_WHEEL_SPEED_MM_S': '250.0',
+    # nav: AMCL params (robot/docs/localization-v2.md). V2 = denser filter updates; the launch file's own
+    # default stays V1 (localization_params.yaml), so "robot nav" passes this one explicitly.
+    'LOCALIZATION_PARAMS': 'localization_params_v2.yaml',
     'TELEOP_SPEED': '0.1', 'TELEOP_TURN': '0.3',
     'FLEET_ENV_FILE': '~/.config/campustour/fleet-sync.env',
     'FOXGLOVE_ENV': '~/.local/opt/foxglove-bridge-3.6.0/env.sh',
@@ -193,6 +196,12 @@ def resolve_data(p):
     n = p['NAV2_PARAMS'] if os.path.isabs(p['NAV2_PARAMS']) else \
         os.path.join(root, 'ros2_ws', 'src', 'robot_control', 'config', p['NAV2_PARAMS'])
     return m, n
+
+
+def resolve_localization(p):
+    loc = p['LOCALIZATION_PARAMS']
+    return loc if os.path.isabs(loc) else \
+        os.path.join(p['SCT_ROBOT_ROOT'], 'ros2_ws', 'src', 'robot_navigation', 'config', loc)
 
 
 # ---- environment --------------------------------------------------------------------
@@ -433,7 +442,7 @@ def workflow_argv(p, workflow, fleet=False, auto_pose=False, camera=False, sonar
                 f'max_wheel_speed_mm_s:={p["MAP_MAX_WHEEL_SPEED_MM_S"]}', 'rviz:=false']
     return ['ros2', 'launch', 'robot_navigation', 'navigation.launch.py', *base, f'map:={m}',
             f'enable_camera:={str(camera).lower()}', f'sonar_mode:={sonar}', 'rviz:=false',
-            f'nav2_params_file:={n}'] + \
+            f'nav2_params_file:={n}', f'localization_params_file:={resolve_localization(p)}'] + \
         (['require_motion_permit:=true'] if fleet else []) + (['auto_initial_pose:=true'] if auto_pose else []) + \
         ([f'camera_yaw:={p["CAMERA_YAW"]}'] if camera and p['CAMERA_YAW'] else [])
 
@@ -864,7 +873,7 @@ def check_workflow(p, env, workflow, procs):
                       ', '.join(f'{x["name"]}[{x["pid"]}]' for x in running))
     m, n = resolve_data(p)
     if workflow == 'nav':
-        for what, path in (('map', m), ('NAV2_PARAMS', n)):
+        for what, path in (('map', m), ('NAV2_PARAMS', n), ('LOCALIZATION_PARAMS', resolve_localization(p))):
             if not os.path.isfile(path):
                 raise Refused(f'{what} not found: {path}')
         if not package_prefix(env, 'robot_nav_plugins'):
@@ -1239,6 +1248,7 @@ def cmd_status(p):
     if p['LIDAR_YAW_CANDIDATE']:
         print(f'candidate    {p["LIDAR_YAW_CANDIDATE"]} rad (static check only: robot lidar-check)')
     print(f'map / params {m} | {n}')
+    print(f'localization {resolve_localization(p)}')
     procs = scan_processes()
     held = lock_info('workflow')
     print(f'workflow     {"running: " + json.dumps(held) if held else "none (no launcher lock)"}')

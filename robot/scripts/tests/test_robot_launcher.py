@@ -42,6 +42,9 @@ def world(tmp_path):
     cfg = root / 'ros2_ws' / 'src' / 'robot_control' / 'config'
     cfg.mkdir(parents=True)
     (cfg / 'nav2_params_v2.yaml').write_text('{}\n')
+    loc = root / 'ros2_ws' / 'src' / 'robot_navigation' / 'config'
+    loc.mkdir(parents=True)
+    (loc / 'localization_params_v2.yaml').write_text('{}\n')
     (root / '.env').write_text('ROS_DOMAIN_ID=77\nRMW_IMPLEMENTATION=rmw_fastrtps_cpp\n'
                                'ROS_DISCOVERY_SERVER=127.0.0.1:11811\nROS_LOCALHOST_ONLY=1\n')
     base = fake_prefix(root / 'ros2_ws' / 'install' / 'base', ['stm32_bridge', 'robot_control', 'robot_description',
@@ -121,6 +124,27 @@ def test_map_and_nav_dry_runs(world):
     assert f'map:={world["root"]}/robot_maps/map2.yaml' in nav
     assert f'nav2_params_file:={world["root"]}/ros2_ws/src/robot_control/config/nav2_params_v2.yaml' in nav
     assert 'enable_camera:=false' in nav and 'rviz:=false' in nav
+    # AMCL V2 from the profile default: the launch file's own default is V1
+    assert (f'localization_params_file:={world["root"]}/ros2_ws/src/robot_navigation/config/'
+            'localization_params_v2.yaml') in nav
+
+
+def test_the_profile_picks_the_localization_params(world):
+    ev = validated(world)
+    v1 = world['root'] / 'ros2_ws' / 'src' / 'robot_navigation' / 'config' / 'localization_params.yaml'
+    v1.write_text('{}\n')
+    profile(world, LIDAR_YAW='3.1241', LIDAR_YAW_EVIDENCE=ev, LOCALIZATION_PARAMS='localization_params.yaml')
+    assert f'localization_params_file:={v1}' in dry(world, 'nav')['argv']
+    profile(world, LIDAR_YAW='3.1241', LIDAR_YAW_EVIDENCE=ev, LOCALIZATION_PARAMS=str(v1))       # absolute path
+    assert f'localization_params_file:={v1}' in dry(world, 'nav')['argv']
+    assert not any('localization_params_file' in a for a in dry(world, 'map')['argv'])        # nav only
+
+
+def test_nav_refuses_a_missing_localization_params_file(world):
+    ev = validated(world)
+    profile(world, LIDAR_YAW='3.1241', LIDAR_YAW_EVIDENCE=ev, LOCALIZATION_PARAMS='localization_params_v9.yaml')
+    r = robot(world, 'nav', '--dry-run')
+    assert r.returncode == 2 and 'LOCALIZATION_PARAMS not found' in r.stderr
 
 
 def test_nav_needs_the_goal_checker_plugin(world):

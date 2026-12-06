@@ -207,6 +207,20 @@ ros2 launch robot_navigation navigation.launch.py robot_id:=robot_01 \
   B2c, tuyến dài lệch > 0.5 m dưới 10 % thời gian;
 - không có recovery mới, độ mượt ngang V1.
 
+## 6b. Launcher dùng AMCL V2 (06/12/2026, READY FOR HARDWARE TEST)
+
+`robot nav` (`robot/scripts/robot`) truyền
+`localization_params_file:=<SCT_ROBOT_ROOT>/ros2_ws/src/robot_navigation/config/<LOCALIZATION_PARAMS>`.
+Khoá profile `LOCALIZATION_PARAMS` mặc định là `localization_params_v2.yaml`.
+Chỉ phần AMCL của V2: launcher **không** truyền `odom_linear_scale`, nên hệ số
+vẫn là 1.0 cho tới khi đo lại 10 m. Lệnh `ros2 launch` gõ tay và mặc định của
+`navigation.launch.py` vẫn là V1.
+
+Bằng chứng: mô phỏng hành lang (`robot/docs/localization-v3.md` §4). V2 giảm lệch
+dọc p95 từ 1.04 xuống 0.37 m khi odom thiếu 4.5 %. Chưa chạy trên robot.
+
+Rollback: `LOCALIZATION_PARAMS=localization_params.yaml` trong profile.
+
 ## 7. Rollback
 
 - Launch **không** truyền `localization_params_file` và `odom_linear_scale` (hoặc
