@@ -21,23 +21,22 @@ test('technical: POI verification form starts with nothing ticked', async ({ pag
   await capturePage(page, 'technical', 'poi-verify-form', { title: 'POI', technical: true })
 })
 
-// Round 2 W1: in Chrome a nested form's submit stops at the outer form, so "Tiếp tục" in the robot picker opened from
-// the POI check reloaded /technical/pois instead of opening the robot setup. jsdom does not show that; Chromium does.
+// One-way map assignment (#615): the POI check no longer opens a robot picker; its link goes to the Robot page. When a
+// robot runs another map of the same area name, the link opens that robot's map step with the POI's map chosen.
 test('technical: assigning a robot from the POI check opens the robot setup with the POI map, and closing cleans the URL', async ({ page }) => {
-  const unassigned = robots.map(robot => ({ ...robot, assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null, isDispatchEnabled: false,
-    readiness: { state: 'NOT_SET_UP', reasonCode: 'ROBOT_MAP_NOT_ASSIGNED', reason: 'Robot AMR-01 chưa được gán bản đồ.', mapVersionId: null, mapLabel: null, deploymentCheckedAt: null, reportingOnAssignedMap: false } }))
+  const OLD_MAP_ID = '7a7a7a7a-0000-4000-8000-000000000000'
+  const olderVersion = { ...mapVersion, map: { ...mapVersion.map, id: OLD_MAP_ID, versionNumber: 1, mapKey: 'campus-hcm-v1', uploadedAt: at(-60 * 24 * 60) } }
+  const onOlderVersion = robots.map(robot => ({ ...robot, assignedMapVersionId: OLD_MAP_ID, assignedVersionNumber: 1, assignedMapKey: 'campus-hcm-v1', isDispatchEnabled: false,
+    readiness: { ...robot.readiness, state: 'NOT_SET_UP', reasonCode: 'ROBOT_MAP_NOT_ASSIGNED', reason: 'Robot AMR-01 đang dùng bản đồ khác.', mapVersionId: OLD_MAP_ID, mapLabel: 'Campus Hồ Chí Minh · v1', deploymentCheckedAt: null, reportingOnAssignedMap: false } }))
   await mockApi(page, 'TechnicalStaff', [
-    { method: 'GET', path: /^\/api\/technical\/physical-robots(\?|$)/, reply: { json: ok(unassigned) } },
-    { method: 'GET', path: '/api/maps/versions', reply: { json: ok([{ ...mapVersion, runningRobot: null, currentlyDeployedOn: [] }]) } },
+    { method: 'GET', path: /^\/api\/technical\/physical-robots(\?|$)/, reply: { json: ok(onOlderVersion) } },
+    { method: 'GET', path: '/api/maps/versions', reply: { json: ok([{ ...mapVersion, runningRobot: null, currentlyDeployedOn: [] }, { ...olderVersion, runningRobot: null, currentlyDeployedOn: [] }]) } },
     { method: 'GET', path: '/api/technical/map-areas', reply: { json: ok([{ areaKey: 'campus-hcm', displayName: 'Campus Hồ Chí Minh' }]) } },
     ...technicalHandlers(),
   ])
   await page.goto('/technical/pois')
   await page.getByRole('button', { name: 'Ghi kết quả' }).first().click()
-  await page.getByRole('button', { name: 'Gán robot cho bản đồ này' }).click()
-  const picker = page.getByRole('dialog', { name: /^Gán .* cho robot$/ })
-  await picker.getByLabel('Robot').selectOption('robot-1')
-  await picker.getByRole('button', { name: 'Tiếp tục' }).click()
+  await page.getByRole('link', { name: 'Gán bản đồ trong trang Robot' }).click()
 
   // Round 3 W2: the robot page also carries the POI to come back to.
   await expect(page).toHaveURL(new RegExp(`/technical/robots\\?robot=robot-1&map=${MAP_ID}&returnTo=%2Ftechnical%2Fpois%3Fpoi%3D[^&]+$`))
