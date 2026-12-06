@@ -38,7 +38,7 @@ const RECONNECT_WINDOW_EXPIRED = 'RECONNECT_WINDOW_EXPIRED'
 const SESSION_ENDED = 'Bạn đã bị thoát khỏi buổi xem. Có thể mã cũ đã được thay bằng mã mới: mở email mời mới nhất rồi nhập lại mã, hoặc hỏi thầy cô phụ trách đoàn.'
 const TOUR_ENDED = 'TOUR_ENDED'
 const IN_USE_FALLBACK = 'Mã này đang được dùng trên một máy hoặc trình duyệt khác. Nếu đó không phải bạn, nhờ thầy cô phụ trách đoàn cấp mã mới.'
-/** A 409's code, message and `errors.fields` (retryAfterSeconds, tourState; docs/architecture.md §3.2.3). */
+/** A 409's (or 429's) code, message and `errors.fields` (retryAfterSeconds, tourState; docs/architecture.md §3.2.3). */
 function conflict(error: ApiError): { code?: string; message?: string; retryAfterSeconds?: number; tourState?: string } {
   try {
     const body = JSON.parse(error.body) as { message?: unknown; errors?: { code?: unknown; fields?: { retryAfterSeconds?: unknown; tourState?: unknown } } }
@@ -72,13 +72,23 @@ function conflictMessage(error: ApiError) {
   }
   return code === 'INVITATION_IN_USE' && message ? message : IN_USE_FALLBACK
 }
+const CODE_LOCKED = 'INVITATION_CODE_LOCKED'
+/**
+ * Two 429s share the join endpoint: the per-IP limiter (RATE_LIMITED, one minute) and the wrong-code lock
+ * (INVITATION_CODE_LOCKED, about 15 minutes, its sentence names the minutes left). Only the first is "one minute".
+ */
+function tooManyAttemptsMessage(error: ApiError) {
+  const { code, message } = conflict(error)
+  if (code === CODE_LOCKED) return message ?? 'Bạn đã nhập sai mã quá nhiều lần. Vui lòng thử lại sau khoảng 15 phút.'
+  return 'Bạn đã thử quá nhiều lần. Đợi một phút rồi thử lại.'
+}
 function accessError(error: unknown) {
   if (error instanceof ApiError) {
     if (error.status === 400) return 'Mã truy cập không hợp lệ. Kiểm tra mã trong email rồi thử lại.'
     if (error.status === 401) return 'Mã đã hết hạn, đã được thay bằng mã mới, hoặc không dùng cho buổi tham quan này. Kiểm tra email mời mới nhất.'
     if (error.status === 403) return 'Nguồn truy cập không được phép. Liên hệ quản trị hệ thống để kiểm tra cấu hình truy cập.'
     if (error.status === 409) return conflictMessage(error)
-    if (error.status === 429) return 'Bạn đã thử quá nhiều lần. Đợi một phút rồi thử lại.'
+    if (error.status === 429) return tooManyAttemptsMessage(error)
   }
   return 'Không kết nối được hệ thống. Vui lòng thử lại.'
 }
