@@ -404,7 +404,7 @@ public sealed class RosterEmailCorrectionEndpointTests
         Assert.Equal(secondId, Assert.Single(all.EnumerateArray()).GetProperty("id").GetGuid());
     }
 
-    [Fact]
+    [SchemaV11Fact]
     public async Task ResubmittingACancelledRegistrationCreatesNewRows_SoAnOldPendingEmailChangeStaysClosed()
     {
         await using var fixture = await Fixture.CreateAsync();
