@@ -43,6 +43,7 @@ class GeminiProvider:
         temperature: float = 0.2,
         max_output_tokens: int = 2048,
         thinking_level: str = "low",
+        response_schema: dict = RESPONSE_SCHEMA,
     ) -> None:
         self._api_key = api_key
         model = model.strip()
@@ -52,6 +53,7 @@ class GeminiProvider:
         self._temperature = temperature
         self._max_output_tokens = max_output_tokens
         self._thinking_level = thinking_level.strip().lower()
+        self._response_schema = response_schema  # scripts/draft_poi_content.py asks for its own JSON shape
 
     def __repr__(self) -> str:
         return f"GeminiProvider(model={self.model!r})"
@@ -61,7 +63,7 @@ class GeminiProvider:
             "temperature": self._temperature,
             "maxOutputTokens": self._max_output_tokens,
             "responseMimeType": "application/json",
-            "responseSchema": RESPONSE_SCHEMA,
+            "responseSchema": self._response_schema,
         }
         if self._thinking_level:  # empty = model default; short answers need little reasoning
             config["thinkingConfig"] = {"thinkingLevel": self._thinking_level}

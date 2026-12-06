@@ -26,13 +26,14 @@ public sealed record ListRepresentativeNotificationsQuery(Guid Owner, int Size) 
 public static class RepresentativeNotificationActions
 {
     public const string ReissueRequestDecided = InvitationReissueRequests.Decided;
+    public const string ResendRequestDecided = InvitationResendRequests.Decided;
     public const string InvitationReissued = "INVITATION_REISSUE";
     public const string InvitationRevoked = "INVITATION_REVOKE";
     public const string EmailChangeAccepted = "ROSTER_EMAIL_CHANGE_ACCEPTED";
     public const string EmailChangeRejected = "ROSTER_EMAIL_CHANGE_REJECTED";
 
     public static readonly IReadOnlyList<string> All =
-        [ReissueRequestDecided, InvitationReissued, InvitationRevoked, EmailChangeAccepted, EmailChangeRejected];
+        [ReissueRequestDecided, ResendRequestDecided, InvitationReissued, InvitationRevoked, EmailChangeAccepted, EmailChangeRejected];
 }
 
 public sealed class ListRepresentativeNotificationsQueryValidator : AbstractValidator<ListRepresentativeNotificationsQuery>

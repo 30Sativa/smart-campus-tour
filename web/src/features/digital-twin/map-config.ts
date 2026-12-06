@@ -18,7 +18,7 @@
  */
 
 import { occupancyMapFor } from '../administration/pois/map/catalog'
-import { NVH_V3_FIT, type CampusModelKey } from './campus-model'
+import { FPT_HCM_F1_FIT, NVH_V3_FIT, type CampusModelKey } from './campus-model'
 
 /** out = [a b; c d] · [x y] + [tx ty] */
 export type Affine2D = { a: number; b: number; c: number; d: number; tx: number; ty: number }
@@ -82,6 +82,36 @@ function nvhV3Scene(fit: typeof MAP2_ON_NVH_V3): MapConfig['scene'] {
   }
 }
 
+/** Plan metres per scene unit for ĐH FPT HCM tầng 1, the fit `prepareCampusModel` applies (same as `FPT_SCALE`). */
+const FPT_F1_SCALE = 20 / FPT_HCM_F1_FIT.width
+
+/**
+ * Tầng_1 khu_1 (production map `tang-1-khu-1-v1`: `khu1.yaml` + `khu1.pgm`, 2545×1013 at
+ * 0.05 m, origin (−19.1, −10.8), package SHA-256 742d725d…e70e21b) onto the plan frame of
+ * the FPT model: plan x = s·(cos θ·x − sin θ·y) + x0, plan y = s·(sin θ·x + cos θ·y) + y0.
+ * The map covers the south corridor, the south-west diagonal and the start of the east
+ * corridor. Fitted on 2026-12-07 by matching the map's free-space edge to the edge of the
+ * model's corridor floor: median 0.27 m, 82% within 0.5 m. Most of that residual is the
+ * courtyard side, where the model's floor runs out to the column line and the robot map
+ * stops at the corridor. Across the corridor the room-side walls sit within about 0.2 m;
+ * along it, the south–east junction lands 0.46 m from the model's. The model is drawn
+ * from a 2D plan, not surveyed. Refit if either one changes.
+ */
+const KHU1_ON_FPT_F1 = { theta: -0.12610003845659032, scale: 1.0028125, x0: -22.911318044767217, y0: -1.485700794809846 }
+
+function fptF1Scene(fit: typeof KHU1_ON_FPT_F1): MapConfig['scene'] {
+  const k = FPT_F1_SCALE * fit.scale
+  const cos = k * Math.cos(fit.theta), sin = k * Math.sin(fit.theta)
+  // Plan (x, y) draws at scene (K·(x − centerX), 0, K·(−y − centerZ)), so v = K·(y + centerZ).
+  return {
+    transform: { a: cos, b: -sin, c: sin, d: cos, tx: FPT_F1_SCALE * (fit.x0 - FPT_HCM_F1_FIT.centerX), ty: FPT_F1_SCALE * (fit.y0 + FPT_HCM_F1_FIT.centerZ) },
+    calibrated: true,
+    modelKey: 'fpt-hcm-f1',
+    robotScale: FPT_F1_SCALE,
+    groundY: 0,
+  }
+}
+
 /**
  * Legacy presentation map key, not an alias for the physical map2-v1 raster.
  * The scene transform is the
@@ -109,6 +139,12 @@ export const MAP_CONFIGS: Record<string, MapConfig> = {
   'test123-v1': {
     mapKey: 'test123-v1',
     scene: nvhV3Scene(MAP2_ON_NVH_V3),
+    student2d: { transform: IDENTITY, calibrated: false },
+  },
+  // amr_05 ("Robot tham quan tầng 1") is assigned to this map.
+  'tang-1-khu-1-v1': {
+    mapKey: 'tang-1-khu-1-v1',
+    scene: fptF1Scene(KHU1_ON_FPT_F1),
     student2d: { transform: IDENTITY, calibrated: false },
   },
   campus_v1: {

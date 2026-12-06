@@ -68,6 +68,22 @@ public sealed class ManageInvitationCommandHandler(IRegistrationRepository regis
                 if (latest?.OccurredAt.AddSeconds(60) > now)
                     throw new ConflictException("Vui lòng đợi một phút trước khi gửi lại.", "EMAIL_COOLDOWN");
             }
+            if (command.Operation == "resend")
+            {
+                // ADR-0088: the Representative resends one invitation at most 3 times in 24 hours; Staff are not limited.
+                if (command.Owner is not null)
+                {
+                    var counted = InvitationResendRequests.Counted(
+                        await repository.ResendTimesAsync(invitation.Id, command.Actor, now - InvitationResendRequests.Window, ct), now);
+                    if (InvitationResendRequests.Left(counted) == 0)
+                        throw new ConflictException($"Bạn đã gửi lại {InvitationResendRequests.Limit} lần trong 24 giờ cho lời mời này. " +
+                            "Hãy nhờ Staff gửi lại.", "RESEND_LIMIT_REACHED");
+                }
+                // A pending request is answered by this resend: Staff approve it, or the Representative's own resend withdraws it.
+                if (InvitationResendRequests.IsPending(await repository.LatestResendRequestAuditAsync(invitation.Id, ct), invitation))
+                    repository.AddAudit(InvitationResendRequests.Decide(invitation, tour.Id, command.Actor, Guid.NewGuid(),
+                        command.Owner is null ? "ACCEPTED" : "WITHDRAWN", reason: null, now));
+            }
             if (command.Operation is "reissue" or "revoke")
             {
                 if (command.Operation == "revoke")
