@@ -157,6 +157,8 @@ describe('useCameraRecorder narration track (ADR-0080 amendment)', () => {
     expect(recorder.options).toEqual({ mimeType: 'video/webm;codecs=vp9,opus', videoBitsPerSecond: RECORDING_BITS_PER_SECOND,
       audioBitsPerSecond: RECORDING_AUDIO_BITS_PER_SECOND })
     expect(recorder.stream.getTracks()).toHaveLength(2)
+    // Silence plays into the track from the start, so a WebM recorder has sound to wait for before the first word.
+    expect(audio.silences).toEqual([expect.objectContaining({ offset: { value: 0 }, connected: true, started: true })])
 
     await wait(2900)
     expect(audio.sources).toHaveLength(0)
