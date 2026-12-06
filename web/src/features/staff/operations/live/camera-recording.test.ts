@@ -152,6 +152,7 @@ describe('useCameraRecorder narration track (ADR-0080 amendment)', () => {
     const { result, rerender } = renderHook(({ narration }) => useCameraRecorder(liveVideo(), narration),
       { initialProps: { narration: library } })
     act(() => result.current.start())
+    await settle()
     const recorder = FakeRecorder.last
     expect(recorder.options).toEqual({ mimeType: 'video/webm;codecs=vp9,opus', videoBitsPerSecond: RECORDING_BITS_PER_SECOND,
       audioBitsPerSecond: RECORDING_AUDIO_BITS_PER_SECOND })
@@ -180,6 +181,7 @@ describe('useCameraRecorder narration track (ADR-0080 amendment)', () => {
     const { result } = renderHook(() => useCameraRecorder(liveVideo(), { ...library, firstWordAt: 90_000 }))
     act(() => result.current.start())
     await settle()
+    await settle()
     expect(audio.sources[0].offset).toBe(10)
   })
 
@@ -187,8 +189,36 @@ describe('useCameraRecorder narration track (ADR-0080 amendment)', () => {
     installAudioFakes(30, 404)
     const { result } = renderHook(() => useCameraRecorder(liveVideo(), { ...library, firstWordAt: undefined }))
     act(() => result.current.start())
+    await settle()
     await wait(100)
     expect(result.current.state).toMatchObject({ phase: 'recording', narration: 'failed' })
+  })
+
+  it('records picture only when Web Audio makes no sound, rather than record nothing waiting for it', async () => {
+    const audio = installAudioFakes(30, 200, false)
+    const { result } = renderHook(() => useCameraRecorder(liveVideo(), library))
+    act(() => result.current.start())
+    act(() => result.current.start())
+    await wait(900)
+    expect(FakeRecorder.instances).toHaveLength(0)
+    await wait(200)
+    expect(FakeRecorder.instances).toHaveLength(1)
+    expect(FakeRecorder.last.options).not.toHaveProperty('audioBitsPerSecond')
+    expect(FakeRecorder.last.stream.getTracks()).toHaveLength(1)
+    expect(audio.close).toHaveBeenCalled()
+    expect(result.current.state).toMatchObject({ phase: 'recording', narration: 'none' })
+    await wait(5000)
+    expect(audio.fetch).not.toHaveBeenCalled()
+  })
+
+  it('lets the narration track go when the page closes while it starts', async () => {
+    const audio = installAudioFakes(30, 200, false)
+    const { result, unmount } = renderHook(() => useCameraRecorder(liveVideo(), library))
+    act(() => result.current.start())
+    unmount()
+    await wait(1100)
+    expect(FakeRecorder.instances).toHaveLength(0)
+    expect(audio.close).toHaveBeenCalled()
   })
 
   it('records picture only without Web Audio', () => {
