@@ -2,6 +2,7 @@ import type { RouteStop } from '../../../api/contracts/staff'
 import { formatRelative } from '../../../components/ui/date-time'
 import type { StatusTone } from '../../../components/ui/status-tone'
 import type { TourDetails, TourSummary } from '../../administration/tours/types'
+import type { CampusModelKey } from '../../digital-twin/campus-model'
 import { mapConfigFor, mapToScenePose } from '../../digital-twin/map-config'
 import type { TwinLeg, TwinRobot, TwinRoute } from '../../digital-twin/TwinScene'
 import { readNextTarget } from '../../tour-vote/vote'
@@ -24,7 +25,7 @@ export type RealRobotView = {
   /** Age of the pose now, counting the time since the broadcast; null without a pose. */
   ageSeconds: number | null
   stale: boolean
-  /** Scene point when the robot's map is calibrated for the NVH V3 model; null otherwise. */
+  /** Scene point when the robot's map is calibrated for the campus model on screen (NVH V3 by default); null otherwise. */
   scenePoint: [number, number, number] | null
   tour: TourSummary | null
   status: { key: string; label: string }
@@ -46,13 +47,13 @@ function statusOf(robot: FleetRobot, tour: RunningTour | undefined): string {
   return robot.executionStatus || 'idle'
 }
 
-export function realRobotViews(robots: FleetRobot[], receivedAt: number | null, now: number, tours: RunningTour[]): RealRobotView[] {
+export function realRobotViews(robots: FleetRobot[], receivedAt: number | null, now: number, tours: RunningTour[], modelKey: CampusModelKey = 'nvh-v3'): RealRobotView[] {
   const elapsed = receivedAt ? Math.max(0, now - receivedAt) / 1000 : 0
   return robots.filter(robot => robot.source === 'Physical').map(robot => {
     const ageSeconds = robot.pose ? (robot.poseAgeSeconds ?? robot.telemetryAgeSeconds) + elapsed : null
     const stale = ageSeconds === null || ageSeconds > POSE_STALE_SECONDS || robot.connectionState !== 'Live'
     const scene = mapConfigFor(robot.mapKey)?.scene
-    const placed = robot.pose && scene?.calibrated && scene.modelKey === 'nvh-v3'
+    const placed = robot.pose && scene?.calibrated && scene.modelKey === modelKey
     const point = placed ? mapToScenePose({ x: robot.pose!.x, y: robot.pose!.y, yaw: 0 }, scene.transform).position : null
     const running = tours.find(item => same(item.tour.reservation?.robotCode, robot.id))
     const key = statusOf(robot, running)
@@ -91,11 +92,11 @@ export function realTwinRobots(views: RealRobotView[], selectedId: string | null
   })
 }
 
-/** The running Tour's stops, end point and current target on the NVH model, from the Tour detail. */
-export function tourTwinRoute(detail: TourDetails): TwinRoute | null {
+/** The running Tour's stops, end point and current target on the campus model on screen (NVH by default), from the Tour detail. */
+export function tourTwinRoute(detail: TourDetails, modelKey: CampusModelKey = 'nvh-v3'): TwinRoute | null {
   const revision = detail.routeRevision
   const scene = revision ? mapConfigFor(revision.mapKey)?.scene : null
-  if (!revision || !scene?.calibrated || scene.modelKey !== 'nvh-v3') return null
+  if (!revision || !scene?.calibrated || scene.modelKey !== modelKey) return null
   const currentId = detail.execution?.currentRevisionStopId ?? null
   const current = revision.stops.findIndex(stop => same(stop.id, currentId))
   const stops: RouteStop[] = revision.stops.map((stop, index) => ({
