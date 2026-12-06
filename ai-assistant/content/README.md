@@ -75,3 +75,13 @@ is part of the answer-cache key, so stale answers are not served.
    school page, official document).
 3. Set `status: approved`, `reviewedBy`, `reviewedAt`; run
    `ai-assistant/scripts/verify`.
+
+## Drafting POI files from the database
+
+`scripts/export_pois.sql` (read-only) exports the POIs of the open routes with
+the id the backend sends in the snapshot; `scripts/draft_poi_content.py
+<export.json>` turns each into a `pois/` draft (Gemini rewrites only the given
+text; `--no-llm` copies it). Drafts carry `[ĐIỀN]` lines and go through the
+review workflow above like any other file. A VERSIONED route snapshots the POI
+revision id, so after a POI edit and a new route revision, export again and
+move the reviewed text to the new `poiId`.
