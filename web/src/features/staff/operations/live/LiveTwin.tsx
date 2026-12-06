@@ -37,7 +37,6 @@ export function LiveTwin({ detail }: { detail: TourDetails }) {
       <Link to={twinPath} aria-label="Mở Digital Twin" title="Mở Digital Twin" className={twinIconButton(false)}><Maximize2 size={15} aria-hidden="true" /></Link>
     </div>
     {route && mode === '3d' ? <LiveTwinStage detail={detail} route={route} robotCode={robotCode} /> : <LiveMiniMap detail={detail} />}
-    {mode === '3d' ? <LiveTwinStage detail={detail} route={route} robotCode={robotCode} /> : <LiveMiniMap detail={detail} twinLink={false} />}
   </div>
 }
 
