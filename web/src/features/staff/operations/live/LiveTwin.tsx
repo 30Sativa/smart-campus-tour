@@ -38,7 +38,6 @@ export function LiveTwin({ detail }: { detail: TourDetails }) {
     </div>
 
     {route && mode === '3d' ? <LiveTwinStage detail={detail} route={route} robotCode={robotCode} /> : <LiveMiniMap detail={detail} />}
-    {mode === '3d' ? <LiveTwinStage detail={detail} route={route} robotCode={robotCode} /> : <LiveMiniMap detail={detail} twinLink={false} />}
   </div>
 }
 

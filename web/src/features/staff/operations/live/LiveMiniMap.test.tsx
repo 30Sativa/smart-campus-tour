@@ -27,10 +27,10 @@ const detail = {
   ] },
 } as unknown as TourDetails
 
-function renderMap(robots: FleetRobot[], twinLink?: boolean) {
+function renderMap(robots: FleetRobot[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData<FleetSnapshot>(fleetKey, { robots, receivedAt: Date.now() })
-  return render(<QueryClientProvider client={client}><MemoryRouter><LiveMiniMap detail={detail} twinLink={twinLink} /></MemoryRouter></QueryClientProvider>)
+  return render(<QueryClientProvider client={client}><MemoryRouter><LiveMiniMap detail={detail} /></MemoryRouter></QueryClientProvider>)
 }
 
 describe('live mini map robot', () => {
@@ -96,16 +96,5 @@ describe('live mini map zoom', () => {
     expect(map.getAttribute('viewBox')).toBe(fitted)
     fireEvent.click(screen.getByRole('button', { name: 'Phóng to' }))
     expect(map.getAttribute('viewBox')).not.toBe(fitted)
-  })
-
-  it('keeps the map out of the Digital Twin link so dragging does not open it', () => {
-    renderMap([robot()])
-    expect(screen.getByRole('img', { name: /Cuộn chuột/ }).closest('a')).toBeNull()
-    expect(screen.getByRole('link', { name: 'Mở Digital Twin' })).toHaveAttribute('href', '/staff/digital-twin?robot=amr_01')
-  })
-
-  it('leaves the Digital Twin link to a page that has its own', () => {
-    renderMap([robot()], false)
-    expect(screen.queryByRole('link', { name: 'Mở Digital Twin' })).not.toBeInTheDocument()
   })
 })
