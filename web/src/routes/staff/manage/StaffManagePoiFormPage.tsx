@@ -358,9 +358,21 @@ export default function StaffManagePoiFormPage() {
     {current && failed && <PoiFailBanner record={failRecord} onFix={openPosition}
       cameraPreset={history.data?.revisions.find(item => item.id === failRecord?.proposalRevisionId)?.cameraPreset ?? current.revision.cameraPreset} />}
     {current && <div role="tablist" aria-label="Phần của POI" className="mb-4 flex flex-wrap gap-1.5 border-b border-[var(--poi-rule)]">
-      {TABS.map(([key, title]) => <button key={key} type="button" role="tab" id={`poi-tab-${key}`} aria-selected={tab === key} aria-controls={`poi-panel-${key}`}
-        onClick={() => setSearchParams(params => { const next = new URLSearchParams(params); next.set('tab', key); return next })}
-        className={`-mb-px rounded-t-lg border-b-2 px-3.5 py-2 text-sm font-semibold transition-colors active:bg-[var(--poi-soft)] disabled:opacity-50 motion-reduce:transition-none ${focus} ${tab === key ? 'border-[var(--poi-focus)] text-[var(--poi-visor)]' : 'border-transparent text-[var(--poi-muted)] hover:text-[var(--poi-visor)]'}`}>{title}</button>)}
+      {TABS.map(([key, title]) => {
+        // A narration draft needs a second Staff to approve it, so the tab carries a red dot until someone does.
+        const pendingNarration = key === 'thuyet-minh' && Boolean(current.narration?.draft) && !current.retiredAt && !current.discardedAt
+        return <button key={key} type="button" role="tab" id={`poi-tab-${key}`} aria-selected={tab === key} aria-controls={`poi-panel-${key}`}
+          aria-describedby={pendingNarration ? 'poi-tab-narration-pending' : undefined}
+          onClick={() => setSearchParams(params => { const next = new URLSearchParams(params); next.set('tab', key); return next })}
+          className={`relative -mb-px rounded-t-lg border-b-2 px-3.5 py-2 text-sm font-semibold transition-colors active:bg-[var(--poi-soft)] disabled:opacity-50 motion-reduce:transition-none ${focus} ${tab === key ? 'border-[var(--poi-focus)] text-[var(--poi-visor)]' : 'border-transparent text-[var(--poi-muted)] hover:text-[var(--poi-visor)]'}`}>
+          {title}
+          {pendingNarration && <>
+            <span aria-hidden="true" data-testid="narration-pending-dot" className="absolute right-1 top-1.5 size-2 rounded-full bg-[#dc2626] ring-2 ring-white" />
+            {/* Hidden so the tab's name stays "Thuyết minh"; aria-describedby still reads it out. */}
+            <span id="poi-tab-narration-pending" hidden>Có bản thuyết minh chờ duyệt</span>
+          </>}
+        </button>
+      })}
     </div>}
 
     {/* Every panel stays mounted and only the chosen one shows, so switching tabs keeps what is being typed. */}

@@ -12,7 +12,7 @@ using SmartCampus.Domain.Entities;
 namespace SmartCampus.Application.Features.Routes;
 
 public sealed record SaveRouteRevisionCommand(Guid ActorUserId, Guid? RouteId, RouteRevisionDraftInput Input)
-    : IRouteMutationCommand<RouteRevisionView>;
+    : IRouteMutationCommand<RouteRevisionView>, IRouteQueueCommand;
 public sealed class RouteRevisionDraftValidator : AbstractValidator<SaveRouteRevisionCommand>
 {
     public RouteRevisionDraftValidator(RouteRuleSettings rules)

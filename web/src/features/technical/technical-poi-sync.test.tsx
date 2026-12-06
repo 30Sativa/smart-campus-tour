@@ -64,6 +64,25 @@ describe('Technical POI updates', () => {
     expect(connection.stop).toHaveBeenCalledOnce()
   })
 
+  it('re-reads the route-test queues and the bell when Staff changes a route, and leaves the POI lists alone', async () => {
+    const routeKeys = [['technical', 'route-tests', 'queue'], ['technical', 'route-tests', 'detail', 'r1'], ['technical', 'dashboard']]
+    const view = renderSync()
+    await waitFor(() => expect(connection.start).toHaveBeenCalledOnce())
+    await act(async () => { await Promise.resolve() })
+    for (const key of [...routeKeys, poiKeys[0]]) client.setQueryData(key, { seeded: true })
+    act(() => events.get('RouteQueueUpdated')!())
+    expect(routeKeys.every(stale)).toBe(true)
+    expect(stale(poiKeys[0])).toBe(false)
+
+    // A reconnect catches up on both.
+    for (const key of [...routeKeys, poiKeys[0]]) client.setQueryData(key, { seeded: true })
+    act(() => reconnected())
+    expect([...routeKeys, poiKeys[0]].every(stale)).toBe(true)
+
+    view.unmount()
+    expect(events.has('RouteQueueUpdated')).toBe(false)
+  })
+
   it('retries a closed connection and stops retrying when the shell leaves', async () => {
     vi.useFakeTimers()
     const view = renderSync()
