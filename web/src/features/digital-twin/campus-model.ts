@@ -18,7 +18,7 @@ export const NVH_V3_FIT: CampusFit = { width: 2.14561939 + 97.7707138, centerX: 
  * Đại học FPT HCM tầng 1 (`public/models/fpt-hcm/fpt-hcm-tang1.glb`), built from the
  * 2D floor plan, not surveyed. Its glTF frame is the plan's metre frame turned Y up
  * (glTF x = plan x, glTF z = −plan y), so the footprint is x −73.05…87.25 m and
- * z −65.30…12.50 m; the floor top is y = 0. No robot map is fitted to it yet.
+ * z −65.30…12.50 m; the floor top is y = 0. The robot map `tang-1-khu-1-v1` is fitted to it in `map-config.ts`.
  */
 export const FPT_HCM_F1_FIT: CampusFit = { width: 160.3, centerX: 7.1, centerZ: -26.4, floorY: 0 }
 

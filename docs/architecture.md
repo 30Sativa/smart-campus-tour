@@ -2085,6 +2085,8 @@ enqueue/rotate twice. Another operation with that ID conflicts.
 
 Tour-first locks serialize issuance/support/admission. Resend keeps code/session;
 reissue keeps invitation ID/expiry, replaces code and closes open sessions;
+its mail (any AccessVersion > 1, including after an accepted email change) uses the
+subject "Mã truy cập mới" and states the earlier code no longer works (2026-12-04);
 revoke invalidates code and sessions. Revoke notice (since 2026-11-25): when a
 commit revokes a code that was usable just before (direct revoke, roster removal by
 replace/resubmit, or Representative registration cancel), the same commit appends
@@ -2961,7 +2963,7 @@ route).
 | Answer length | ≤ 1200 characters (truncated at a sentence boundary) |
 | Per session | 6 questions/minute, 1 in flight |
 | Per client IP, before the session lookup | `StudentQuestions:RateLimit:PermitLimit` per `WindowSeconds`, default 300 per 60 s (a class may share one school IP) |
-| Claude output per answer | `max_tokens` 2048 (`AI_PROVIDER=anthropic`) |
+| LLM output per answer | 2048 tokens (Gemini `maxOutputTokens`; Claude `max_tokens` when `AI_PROVIDER=anthropic`) |
 | Assistant concurrent LLM calls | configurable, default 8 |
 
 Values are current implementation settings to evaluate against SRS NFR-PERF-04
