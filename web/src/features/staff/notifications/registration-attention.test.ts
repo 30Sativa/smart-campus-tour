@@ -77,7 +77,7 @@ describe('new-code requests (ADR-0086)', () => {
   })
 })
 
-describe('resend requests (ADR-0087)', () => {
+describe('resend requests (ADR-0088)', () => {
   const ask = (over: Partial<PendingResendRequest> = {}): PendingResendRequest => ({
     requestId: 'q1', registrationId: 'r8', invitationId: 'i1', rowNumber: 4, displayName: 'Nguyễn An',
     requestedAt: at(-HOUR), tourName: 'Tour sáng', tourStartAt: at(30 * HOUR), canReview: true, ...over,

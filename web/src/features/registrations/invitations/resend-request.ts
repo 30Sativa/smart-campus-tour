@@ -1,7 +1,7 @@
 import type { InvitationItem, ResendRejectReason, ResendRequest } from './api'
 import { time } from './viewer-presence'
 
-/** ADR-0087: own resends per invitation in a rolling 24 hours before the Representative has to ask Staff. */
+/** ADR-0088: own resends per invitation in a rolling 24 hours before the Representative has to ask Staff. */
 export const RESEND_LIMIT = 3
 export const RESEND_REJECT_REASONS: Record<ResendRejectReason, string> = {
   ALREADY_SENT: 'Email đã gửi, nhờ người nhận kiểm tra cả thư rác',

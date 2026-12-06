@@ -64,7 +64,7 @@ Test chạy đủ 13 lệnh × 3 vị trí, rồi kiểm cây file không đổi
 |---|---|
 | manual | `ros2 launch robot_control manual_mode.launch.py robot_id:=<ID> lidar_yaw:=<LIDAR_YAW>` |
 | map | `… manual_mapping.launch.py … max_wheel_speed_mm_s:=<MAP_MAX_WHEEL_SPEED_MM_S> rviz:=false` |
-| nav | `ros2 launch robot_navigation navigation.launch.py … map:=<MAP> enable_camera:=false rviz:=false nav2_params_file:=<NAV2_PARAMS>` (`enable_camera:=true` với `--camera`, §11) |
+| nav | `ros2 launch robot_navigation navigation.launch.py … map:=<MAP> enable_camera:=false rviz:=false nav2_params_file:=<NAV2_PARAMS> localization_params_file:=<LOCALIZATION_PARAMS>` (`enable_camera:=true` với `--camera`, §11) |
 
 **`robot teleop` từ chối chạy khi:**
 - chưa có `mode_manager`, hoặc có hai `mode_manager`;

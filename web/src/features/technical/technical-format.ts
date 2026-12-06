@@ -30,6 +30,7 @@ export const robotFieldText = {
     DEPLOYMENT_CHECK: (robotCode: string) => `Kiểm tra triển khai ${robotCode}`,
   },
   openSetup: (robotCode: string) => `Mở thiết lập ${robotCode}`,
+  assignOnRobotPage: 'Gán bản đồ trong trang Robot',
   noRobot: 'Chưa có robot nào chạy bản đồ này.',
   otherMap: (robotCode: string, running: string, subject: string, own: string) => `${robotCode} đang chạy ${running}, khác bản đồ của ${subject} này (${own}).`,
   assignConsequence: 'Robot sẽ rời bản đồ đang chạy, Tour trên bản đồ đó không chạy được với robot này, điều phối tự tắt.',
@@ -75,21 +76,21 @@ export const runningTourText = {
  * The robot setup in words a new Technical Staff member can follow (round 7). The main line names the step to do,
  * whichever it is (01/12: a robot waiting for its connection had no title while one without a key had); the server's
  * `readiness.reason` stays underneath as the detail. `deploy` names the map, as the readiness chip does.
- * 05/12: the key is issued inside the MiniPC step, right when it is typed in, so it never waits on a notepad or a
- * screenshot between two steps; the order is register, map, MiniPC (key included), deployment check.
+ * 05/12: identity and map are independent steps (1 Register, 2 MiniPC identity, 3 Map, 4 Deployment check). Issuing
+ * a key no longer waits for a map, and steps 2 and 3 can be done in either order.
  */
 export const setupText = {
   steps: {
     register: 'Đăng ký robot',
-    map: 'Gán bản đồ',
-    minipc: 'Cài MiniPC và kết nối',
-    deploy: 'Kiểm tra triển khai trên bản đồ được gán',
+    identity: 'Danh tính MiniPC',
+    map: 'Bản đồ',
+    deploy: 'Kiểm tra triển khai',
   },
   mainLine: {
-    key: 'Cài MiniPC: cấp khóa và chạy lệnh cài',
+    key: 'Danh tính MiniPC: cấp khóa và chạy lệnh cài',
     map: 'Gán bản đồ cho robot',
-    connect: 'Cấu hình MiniPC và kết nối lần đầu',
-    minipc: 'Nhập lại cấu hình MiniPC theo bản đồ mới',
+    connect: 'Chạy lệnh robot map use trên MiniPC và kết nối lần đầu',
+    minipc: 'Chạy lại lệnh robot map use theo bản đồ mới',
     deploy: (mapText: string | null) => mapText ? `Kiểm tra triển khai trên ${mapText}` : 'Kiểm tra triển khai',
     release: 'Kiểm tra tại chỗ rồi trả robot',
   } as const,
@@ -97,23 +98,27 @@ export const setupText = {
   keyHint: 'Cấp khóa rồi chạy ngay lệnh cài trên MiniPC. Khóa chỉ hiện một lần, dán thẳng vào MiniPC, không cần lưu ở nơi khác.',
   issueKey: 'Cấp khóa và hiện lệnh cài',
   issuingKey: 'Đang cấp khóa…',
-  /** The way to the key dialog, small, under the MiniPC step once a key is in use. */
+  /** The way to the key dialog, small, under the MiniPC identity step once a key is in use. */
   lostKey: 'Mất khóa hoặc thay MiniPC?',
   /** A key but no connection yet: the key may never have reached the MiniPC, and it is shown only once. */
   neverConnected: 'Robot chưa kết nối lần nào. Nếu MiniPC chưa được nhập khóa, hoặc bạn không còn giữ khóa, hãy cấp lại khóa để lấy lệnh cài.',
   rotateKey: 'Cấp lại khóa và hiện lệnh cài',
   keyUnknown: 'Không tải được trạng thái khóa.',
+  /** Step 2 after the script ran, when no map is assigned yet. */
+  identityDoneNoMap: 'Đã có danh tính. Tiếp theo: gán bản đồ ở bước 3 rồi chạy robot map use.',
+  noMapsAvailable: 'Chưa có bản đồ. Tải bản đồ lên ở trang Bản đồ, rồi quay lại đây để gán.',
+  openMapsPage: 'Mở trang Bản đồ',
   mapHint: 'Chọn khu vực và phiên bản bản đồ robot sẽ dùng.',
   // The web cannot know whether the key reached the MiniPC, only that one was issued.
-  connectHint: 'Robot đã được cấp khóa. Làm khung Bản đồ bên dưới trên MiniPC rồi bấm Cập nhật trạng thái.',
+  connectHint: 'Robot đã có bản đồ được gán. Làm theo mục Bản đồ trên MiniPC bên dưới rồi bấm Cập nhật trạng thái.',
   /** CONFIGURE_MINIPC: the robot has connected before, but not on the map assigned since. */
-  configureHint: 'Robot đã từng kết nối nhưng chưa báo về theo bản đồ này. Chạy lệnh robot map use ở khung Bản đồ trên MiniPC rồi bấm Cập nhật trạng thái.',
+  configureHint: 'Robot đã từng kết nối nhưng chưa báo về theo bản đồ này. Chạy lệnh robot map use bên dưới trên MiniPC rồi bấm Cập nhật trạng thái.',
   deployHint: 'Nạp đúng tệp bản đồ lên robot, kiểm tra định vị và hiển thị, rồi bấm Kiểm tra triển khai để ghi kết quả.',
   /** A held robot is not a setup step: its release is in the Vận hành group. */
   held: 'Robot đang chờ kiểm tra tại chỗ, xem mục Vận hành.',
   /** READY on the server, but the robot's own report says it cannot drive a Tour yet (2.7). Display only. */
   readyNotDriving: 'Đã thiết lập xong. Robot đang báo chưa định vị, chưa chạy Tour được.',
-  deactivated: (at: string, reason?: string | null) => `Ngừng sử dụng từ ${at}. Lý do: ${reason}. Sau khi kích hoạt lại cần gán lại bản đồ rồi cấp khóa mới ở bước Cài MiniPC.`,
+  deactivated: (at: string, reason?: string | null) => `Ngừng sử dụng từ ${at}. Lý do: ${reason}. Sau khi kích hoạt lại cần cấp khóa mới (bước 2) và gán lại bản đồ (bước 3).`,
 }
 
 const mapsDir = '~/.config/campustour/maps'
@@ -190,7 +195,8 @@ export const scriptText = {
   /** The probe needs fleet_bridge stopped; this install does not need it. */
   probe: 'Khi script hỏi chạy probe, chọn N.',
   /** After a first key the script says the map comes next; after a new key it waits for the connection. */
-  next: 'Script tự báo bước còn thiếu: cài lần đầu thì tiếp theo chạy lệnh robot map use ở khung Bản đồ bên dưới.',
+  next: 'Script tự báo bước còn thiếu: cài lần đầu thì tiếp theo chạy lệnh robot map use ở bước 3 (Bản đồ).',
+  nextNoMap: 'Đã có danh tính. Tiếp theo: gán bản đồ ở bước 3 rồi chạy robot map use.',
   done: 'Đã nhập khóa vào MiniPC',
 }
 
@@ -209,8 +215,6 @@ export const credentialText = {
   rotateWarning: 'MiniPC đang dùng khóa cũ sẽ mất kết nối cho tới khi nhập khóa mới.',
   revokeWarning: 'MiniPC sẽ mất kết nối cho tới khi được cấu hình khóa mới.',
   changeWarning: 'Cấp lại hoặc thu hồi sẽ ngắt MiniPC cho tới khi nhập khóa mới.',
-  /** No map, no MapKey for the install box: the key is issued in the setup's MiniPC step instead. */
-  needsMap: 'Gán bản đồ trước, khóa được cấp ở bước Cài MiniPC.',
   leaveTitle: 'Đóng khi chưa nhập khóa?',
   leaveDescription: (robotCode: string) => `Khóa của ${robotCode} chỉ hiển thị một lần. Sau khi đóng sẽ không xem lại được; nếu chưa nhập vào MiniPC, bạn phải cấp lại khóa và MiniPC mất kết nối cho tới khi nhập khóa mới.`,
   leaveConfirm: 'Đóng, không xem lại',
@@ -229,11 +233,12 @@ export const dispatchText = {
   notReady: 'Robot chưa sẵn sàng trên bản đồ được gán. Làm xong các bước thiết lập trước.',
 }
 
-/** Map management (1.7, 2.8). */
+/** Map management (1.7, 2.8, one-way assignment 05/12). */
 export const mapText = {
-  assignToRobot: 'Gán cho robot…',
-  pickerTitle: (label: string) => `Gán ${label} cho robot`,
-  pickerDescription: 'Chọn robot sẽ dùng bản đồ này. Tiếp tục để xác nhận gán trong hộp Bản đồ của robot.',
+  usedByRobot: (name: string | null, code: string) => name ? `Robot đang dùng: ${name} (${code})` : `Robot đang dùng: ${code}`,
+  openRobotSetup: 'Mở thiết lập robot',
+  noRobotUsingMap: 'Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ.',
+  openRobotsPage: 'Mở trang Robot',
   download: 'Tải tệp bản đồ (.zip)',
   downloading: 'Đang tải…',
   checksumHint: 'So với sha256sum của tệp ZIP này trên MiniPC.',
@@ -256,7 +261,7 @@ export const robotNameHint = 'Đặt theo đặc điểm dễ nhận ra của ro
 export const robotRegistrationText = {
   codeNote: 'Mã robot (dạng amr_05) do hệ thống cấp sau khi đăng ký. Mã dùng để cài MiniPC và không đổi được.',
   doneTitle: 'Đã đăng ký robot',
-  doneNext: 'Dán nhãn mã này lên robot. Bước tiếp theo: gán bản đồ trong Thiết lập.',
+  doneNext: 'Dán nhãn mã này lên robot. Bước tiếp theo: cài Danh tính MiniPC trong Thiết lập.',
 }
 
 /** A refused rename: a stale row version is said plainly, since reloading and saving again is the fix. */

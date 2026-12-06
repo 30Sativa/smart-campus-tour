@@ -15,8 +15,8 @@ import { errorText, mapText, mapUploadFieldErrors } from '../../features/technic
 import type { MapAreaOption, MapVersionItem } from '../../features/technical/api/technical'
 
 /**
- * Map versions: a figure strip, the version table and the upload dialog, so the table stays the page. Nothing here
- * records a deployment check: that belongs to the robot's setup dialog, which "Gán cho robot…" opens.
+ * Map versions: a figure strip, the version table and the upload dialog, so the table stays the page. Assigning a map
+ * to a robot and recording deployment checks belong strictly to the Robot page's setup dialog.
  */
 export default function TechnicalMapsPage() {
   const maps = useAllMapVersions()
@@ -41,7 +41,7 @@ export default function TechnicalMapsPage() {
       <PageHeader
         eyebrow="Chuẩn bị"
         title="Bản đồ"
-        description="Tải bản đồ lên rồi gán cho robot. Gán và kiểm tra triển khai làm trong hộp Thiết lập của robot."
+        description="Tải và quản lý phiên bản bản đồ. Gán bản đồ cho robot và kiểm tra triển khai làm trong trang Robot."
         action={<button type="button" className={buttonClass('primary')} onClick={() => setUploading(true)}><Upload size={15} aria-hidden="true" />Tải lên bản đồ mới</button>}
       />
 
@@ -136,7 +136,7 @@ function UploadModal({ open, initialArea, onClose }: { open: boolean; initialAre
   }
   const segment = (active: boolean) => `flex-1 cursor-pointer rounded-md px-3 py-1.5 text-center text-[13px] font-semibold transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#5b9dc9] ${active ? 'bg-white text-[#0f172a] shadow-sm' : 'text-[#64748b] hover:text-[#334155]'}`
   return (
-    <Modal open={open} title={initialArea ? `Tải phiên bản mới · ${areaLabel(initialArea.displayName, initialArea.areaKey, duplicateAreaNames((areas.data ?? []).map(area => ({ areaKey: area.areaKey, name: area.displayName }))))}` : 'Tải lên bản đồ mới'} description="Sau khi tải lên, mở chi tiết bản đồ và bấm Gán cho robot." onClose={close}
+    <Modal open={open} title={initialArea ? `Tải phiên bản mới · ${areaLabel(initialArea.displayName, initialArea.areaKey, duplicateAreaNames((areas.data ?? []).map(area => ({ areaKey: area.areaKey, name: area.displayName }))))}` : 'Tải lên bản đồ mới'} description="Sau khi tải lên, sang trang Robot → Thiết lập → Bản đồ để gán cho robot." onClose={close}
       footer={<div className="flex items-center justify-end gap-3">{missing && <p className="mr-auto text-xs text-[#64748b]">{missing}</p>}<button type="button" className={buttonClass('secondary')} onClick={close}>Quay lại</button><button type="submit" form="map-upload-form" className={buttonClass('primary')} disabled={!packageFile || !areaReady || upload.isPending}>{upload.isPending ? 'Đang tải…' : 'Tải lên bản đồ'}</button></div>}>
       <form id="map-upload-form" className="space-y-4" onSubmit={submit}>
         <fieldset>

@@ -33,7 +33,7 @@ function requestMessage(error: unknown): string {
 }
 /** Per-row action names, so a screen reader hears which row a button acts on. */
 const actionName = { resend: 'Gửi lại email cho', reissue: 'Thu hồi và cấp mã mới cho', revoke: 'Thu hồi mã của' } as const
-/** ADR-0086 new code or ADR-0087 resend: a request to Staff, or Staff turning it down. */
+/** ADR-0086 new code or ADR-0088 resend: a request to Staff, or Staff turning it down. */
 type AskKind = 'reissue' | 'resend'
 type AskWrite = { invitationId: string; reject: boolean; requestId: string; expectedRowVersion: string; reason?: string }
 const askTitles = { reissue: ['Yêu cầu Staff cấp mã mới cho', 'Từ chối yêu cầu cấp mã mới cho'], resend: ['Nhờ Staff gửi lại email cho', 'Từ chối yêu cầu gửi lại cho'] } as const
@@ -68,7 +68,7 @@ export function InvitationPanel({ registrationId, rowVersion, tourRowVersion, va
       : invitationsApi.reissueRequest(registrationId, write as ReissueRequestWrite),
     onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: key }), client.invalidateQueries({ queryKey: ['invitation-reissue-requests'] }),
       client.invalidateQueries({ queryKey: ['invitation-resend-requests'] })]) })
-  // ADR-0086/0087: the Representative asks Staff for a new code or, past the resend limit, to resend;
+  // ADR-0086/0088: the Representative asks Staff for a new code or, past the resend limit, to resend;
   // Staff approve by reissuing or resending, or reject here.
   const [asking, setAsking] = useState<{ kind: AskKind; item: InvitationItem; write: AskWrite } | null>(null)
   const [choice, setChoice] = useState<InvitationWrite | null>(null)

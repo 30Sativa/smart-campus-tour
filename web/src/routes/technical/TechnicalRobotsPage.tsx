@@ -68,7 +68,6 @@ type Dialog = { view: 'detail' | 'map' | 'credential'; robotId: string; mapVersi
 export default function TechnicalRobotsPage() {
   const robots = useAllPhysicalRobots()
   const mapLabelOf = useMapShortLabel()
-  const maps = useAllMapVersions()
   const [showDeactivated, setShowDeactivated] = useState(false)
   const [registering, setRegistering] = useState(false)
   // `?robot=<id>` opens that robot's setup; with `&map=<version>` it opens the map step with that version chosen,
@@ -81,7 +80,7 @@ export default function TechnicalRobotsPage() {
   })
   // `&returnTo=` (a Technical path only) is the POI check or route test this robot is being prepared for. It stays
   // while the setup and map dialogs replace each other, and goes when the robot's dialogs close.
-  const [returnTo, setReturnTo] = useState(() => searchParams.get('robot') ? technicalReturnPath(searchParams.get('returnTo')) : null)
+  const [returnTo, setReturnTo] = useState(() => technicalReturnPath(searchParams.get('returnTo')))
   // The link has done its job once its dialog closes; left in the URL, a reload would open the map step again.
   const clearLink = () => {
     if (!searchParams.has('robot') && !searchParams.has('map') && !searchParams.has('returnTo')) return
@@ -98,7 +97,7 @@ export default function TechnicalRobotsPage() {
 
   return (
     <TechnicalPage>
-      <PageHeader eyebrow="Giám sát" title="Robot" description="Đăng ký robot, gán bản đồ, cài MiniPC và kiểm tra triển khai. Bấm Giám sát để xem số liệu của robot, Thiết lập để làm các bước còn thiếu."
+      <PageHeader eyebrow="Giám sát" title="Robot" description="Đăng ký robot, cài Danh tính MiniPC, gán bản đồ và kiểm tra triển khai. Bấm Giám sát để xem số liệu của robot, Thiết lập để làm các bước còn thiếu."
         action={<button type="button" className={buttonClass('primary')} onClick={() => setRegistering(true)}><Plus size={15} aria-hidden="true" />Đăng ký robot</button>} />
       <div className="mb-3">
         <FilterChips<'active' | 'deactivated'> label="Lọc robot" value={showDeactivated ? 'deactivated' : 'active'} onChange={value => setShowDeactivated(value === 'deactivated')}
@@ -129,7 +128,7 @@ export default function TechnicalRobotsPage() {
       <RegisterRobotModal open={registering} onClose={() => setRegistering(false)}
         onOpenSetup={robotId => { setRegistering(false); setShowDeactivated(false); setDialog({ view: 'detail', robotId }) }} />
       {selected && dialog?.view === 'detail' && <RobotDetailModal robot={selected} strip={strip} refreshing={robots.isFetching} onRefresh={() => void robots.refetch()} onAssignMap={() => setDialog({ view: 'map', robotId: selected.id })} onManageKey={() => setDialog({ view: 'credential', robotId: selected.id })} onClose={closeDialog} />}
-      {selected && dialog?.view === 'credential' && <RobotCredentialPanel robotCode={selected.robotCode} setup={miniPcSetupOf(selected, maps.data)} step={SETUP_STEP.minipc} runningTour={runsTour(selected) ? { name: selected.currentTourName } : null} onClose={showDetail} />}
+      {selected && dialog?.view === 'credential' && <RobotCredentialPanel robotCode={selected.robotCode} hasMap={Boolean(selected.assignedMapVersionId)} step={SETUP_STEP.identity} runningTour={runsTour(selected) ? { name: selected.currentTourName } : null} onClose={showDetail} />}
       {selected && dialog?.view === 'map' && <RobotMapAssignmentModal robot={selected} strip={strip} otherRobots={robots.data ?? []} initialMapVersionId={dialog.mapVersionId} onClose={showDetail} />}
     </TechnicalPage>
   )
@@ -195,8 +194,8 @@ function Facts({ items }: { items: Array<[string, ReactNode]> }) {
 }
 
 
-// Positions in RobotSetupSteps, shown in the map and key dialogs it opens so the setup keeps its place.
-const SETUP_STEP = { map: 'Bước 2/4', minipc: 'Bước 3/4' } as const
+// Positions in RobotSetupSteps, shown in the key and map dialogs it opens so the setup keeps its place.
+const SETUP_STEP = { identity: 'Bước 2/4', map: 'Bước 3/4' } as const
 
 /** The assigned map as the MiniPC needs it; null without a map. */
 const miniPcSetupOf = (robot: PhysicalRobotOption, maps: MapVersionItem[] | undefined): MiniPcSetup | null =>
@@ -224,17 +223,16 @@ const keyStatusOf = (credential: { data?: RobotCredentialView; isPending: boolea
   credential.data ? (credential.data.status === 'ACTIVE' ? 'active' : 'missing') : credential.isPending ? 'checking' : 'unknown'
 
 /**
- * The one thing to do next. The map comes first: the key is only typed into the MiniPC together with a MapKey, and the
- * server does not need a key to assign a map. With a map and no key, the MiniPC step is next as "issue the key"; the
- * server says CONFIRM_CONNECTION (or CONFIGURE_MINIPC for a robot that connected before), the same step. Otherwise the
- * server's `readiness.nextStep`, then the on-site release. Nothing is next while the key is still being checked on an
- * assigned robot: the key might be the step.
+ * The one thing to do next. Identity comes first: issuing a key and running setup_fleet_sync.py no longer need a map.
+ * While the key is still loading, nothing is next so the checklist does not jump to map and back (1.5). Once a key
+ * exists (or failed to load), an unassigned robot goes to the Map step (matching the server's ASSIGN_MAP); otherwise
+ * follow the server's `readiness.nextStep`, then the on-site release.
  */
 function nextStepOf(robot: PhysicalRobotOption, key: KeyStatus): NextStep {
   if (robot.deactivatedAt) return null
-  if (!robot.assignedMapVersionId) return 'map'
   if (key === 'missing') return 'key'
   if (key === 'checking') return null
+  if (!robot.assignedMapVersionId) return 'map'
   const step = robot.readiness?.nextStep
   if (step && serverStep[step]) return serverStep[step]
   if (isHeld(robot)) return 'release'
@@ -349,19 +347,21 @@ function RobotNameSection({ robot, refreshing, onRefresh }: { robot: PhysicalRob
 }
 
 /** Where each setup step sits in the list; the step `nextStepOf` names is the open one. */
-const stepIndex: Partial<Record<Exclude<NextStep, null>, number>> = { map: 1, key: 2, connect: 2, minipc: 2, deploy: 3 }
-/** The server steps that mean the MiniPC has not yet reported on the assigned map (the MiniPC step not done). */
+const stepIndex: Partial<Record<Exclude<NextStep, null>, number>> = { key: 1, map: 2, connect: 2, minipc: 2, deploy: 3 }
+/** The server steps that mean the MiniPC has not yet reported on the assigned map (the Map step not done). */
 const connectSteps: ReadonlyArray<RobotReadinessNextStep> = ['ASSIGN_MAP', 'CONFIRM_CONNECTION', 'CONFIGURE_MINIPC']
-const MINIPC_STEP = 2
+const IDENTITY_STEP = 1
+const MAP_STEP = 2
+const DEPLOY_STEP = 3
 
 /** The one-time key the setup dialog owns while it is on screen, and issuing it. */
 type KeyChange = { secret: RobotCredentialSecret | null; pending: boolean; error: string | null; issue: () => void; rotate: () => void; clear: () => void }
 
 /**
- * The setup as one list, each job in one step with its own content and button: the map, the MiniPC (its key issued
- * right there, when it is typed in) and its connection, then the deployment check. The open step is `nextStepOf`; it
- * carries the dialog's only main button. While a new key is on screen the MiniPC step stays open whatever the server
- * says, so the key is never folded away. Done steps open on demand to change or check again.
+ * The setup as one list, each job in one step with its own content and button: register, MiniPC identity (key issued
+ * right there, without needing a map), map (assign on web + `robot map use` on MiniPC), then the deployment check.
+ * Steps 2 and 3 can be done in either order (neither blocks the other). While a new key is on screen the Identity step
+ * stays open whatever the server says, so the key is never folded away. Done steps open on demand to change or check again.
  */
 function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshing, onRefresh, onAssignMap, onManageKey, keyChange }: {
   robot: PhysicalRobotOption; keyStatus: KeyStatus; credential?: RobotCredentialView; next: NextStep
@@ -374,9 +374,10 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
   const [checking, setChecking] = useState(false)
   const [confirmRotate, setConfirmRotate] = useState(false)
   const secret = keyChange.secret
-  const current = secret ? MINIPC_STEP : next ? stepIndex[next] ?? null : null
+  const current = secret ? IDENTITY_STEP : next ? stepIndex[next] ?? null : null
   const assigned = Boolean(robot.assignedMapVersionId)
   const map = maps.data?.find(item => item.map.id === robot.assignedMapVersionId)?.map
+  const noUsableMaps = maps.isSuccess && maps.data.every(item => item.map.status === 'RETIRED')
   const setup = miniPcSetupOf(robot, maps.data)
   const mapText = assigned ? mapLabelOf(robot.assignedMapVersionId) ?? `${robot.assignedAreaName} · v${robot.assignedVersionNumber}` : null
   const reporting = robot.readiness?.reportingOnAssignedMap === true
@@ -391,30 +392,36 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
   const previousText = previous && (beforeAssignment
     ? deploymentStepText.beforeAssignment(previous.at ? formatDateTime(previous.at) : null, formatDateTime(robot.mapAssignedAt))
     : deploymentStepText.previous(previous.passed, previous.at ? formatDateTime(previous.at) : null))
-  // The MiniPC step is done once it has a key and the server's next step is past it: it reports on the assigned map.
+  // The Map step is done once it has a key, an assigned map, and the server's next step is past it: it reports on the assigned map.
   const nextServerStep = robot.readiness?.nextStep
   const connected = assigned && keyStatus !== 'missing' && Boolean(robot.readiness) && !(nextServerStep && connectSteps.includes(nextServerStep))
   const runningLine = runningTourLine(robot)
   const reportText = reporting ? 'Robot đã báo về theo bản đồ này.'
     : rejected ? wrongMapText(rejected, robot.assignedMapKey)
-    : 'Chưa nhận dữ liệu theo bản đồ này. Làm theo các bước Trên MiniPC bên dưới rồi bấm Cập nhật trạng thái.'
+    : 'Chưa nhận dữ liệu theo bản đồ này. Làm theo các bước Bản đồ trên MiniPC bên dưới rồi bấm Cập nhật trạng thái.'
   const kind = (index: number) => buttonClass(index === current ? 'primary' : 'secondary', 'sm')
-  // What the MiniPC step shows: issue a key, install the key just issued, or the MiniPC that has one.
-  const miniPc = !setup ? null : secret ? 'install' : keyStatus === 'missing' ? 'issue' : 'installed'
+  // What the Identity step shows: issue a key, install the key just issued, or the MiniPC that has one.
+  const miniPc = secret ? 'install' : keyStatus === 'missing' ? 'issue' : 'installed'
 
-  // ① is done once a key is in use and the robot has connected before, or the server only waits for the new map.
+  // Identity is settled once a key is in use and the robot has connected before, or the server only waits for the new map.
   const changeMap = next === 'minipc'
   const identityDone = miniPc === 'installed' && (changeMap || Boolean(robot.firstAcceptedSyncAt))
-  const identity = setup && <section aria-label={miniPcText.identityTitle} className="rounded-lg border border-[#e2e8f0] p-3 text-[13px]">
-    <details open={!identityDone}>
-      <summary className="cursor-pointer font-semibold text-[#0f172a]">{miniPcText.identityTitle}{identityDone && <span className="ml-1.5 text-[#166534]">✓</span>}</summary>
-      <div className="mt-2 space-y-2">
-        {miniPc === 'issue' && <button type="button" className={kind(MINIPC_STEP)} disabled={keyChange.pending} onClick={keyChange.issue}><KeyRound size={13} aria-hidden="true" />{keyChange.pending ? setupText.issuingKey : setupText.issueKey}</button>}
-        {miniPc === 'install' && secret && <MiniPcSetupScript robotCode={robot.robotCode} secret={secret.secret} onDone={keyChange.clear} />}
+
+  const identityStep: SetupStep = keyStatus === 'checking' && !secret
+    ? { label: setupText.steps.identity, done: false, pending: true, hint: setupText.keyChecking }
+    : { label: setupText.steps.identity, done: keyStatus === 'active' && !secret, canOpenEarly: true,
+      hint: miniPc === 'issue' || miniPc === 'install' ? setupText.keyHint : '',
+      summary: miniPc === 'installed'
+        ? (identityDone ? miniPcText.identityDone : credential?.status === 'ACTIVE' ? credentialStatusLine(credential) : undefined)
+        : undefined,
+      content: <div className="space-y-2 text-[13px]">
+        {miniPc === 'issue' && <button type="button" className={kind(IDENTITY_STEP)} disabled={keyChange.pending || Boolean(runningLine)} onClick={keyChange.issue}><KeyRound size={13} aria-hidden="true" />{keyChange.pending ? setupText.issuingKey : setupText.issueKey}</button>}
+        {miniPc === 'install' && secret && <MiniPcSetupScript robotCode={robot.robotCode} secret={secret.secret} hasMap={assigned} onDone={keyChange.clear} />}
         {(miniPc === 'issue' || miniPc === 'installed') && keyChange.error && <p role="alert" className="text-[#b23e31]">{keyChange.error}</p>}
         {miniPc === 'installed' && <>
           <p className="text-[#334155]">{credential?.status === 'ACTIVE' ? credentialStatusLine(credential) : setupText.keyUnknown}</p>
-          {changeMap && <p className="text-[#166534]">{miniPcText.identityDone}</p>}
+          {identityDone && <p className="text-[#166534]">{miniPcText.identityDone}</p>}
+          {!assigned && !identityDone && <p className="text-[#334155]">{setupText.identityDoneNoMap}</p>}
           {/* A key that never connected may never have been typed in; the key is shown only once, so offer a new one. */}
           {!robot.firstAcceptedSyncAt && <Notice role="none" tone="warn"
             action={<button type="button" className={buttonClass('secondary', 'sm')} disabled={keyChange.pending || Boolean(runningLine)} onClick={() => setConfirmRotate(true)}><KeyRound size={13} aria-hidden="true" />{setupText.rotateKey}</button>}>
@@ -422,40 +429,48 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
           </Notice>}
           <button type="button" className="text-xs font-semibold text-[#285c7d] underline-offset-2 hover:underline" onClick={onManageKey}>{setupText.lostKey}</button>
         </>}
-      </div>
-    </details>
-  </section>
+      </div> }
 
-  const miniPcStep: SetupStep = assigned && keyStatus === 'checking' && !secret
-    ? { label: setupText.steps.minipc, done: false, pending: true, hint: setupText.keyChecking }
-    : { label: setupText.steps.minipc, done: connected && !secret,
-      hint: miniPc === 'issue' || miniPc === 'install' ? setupText.keyHint : changeMap ? setupText.configureHint : setupText.connectHint,
-      summary: miniPc === 'installed' ? reportText : undefined,
-      content: setup && <>
-        <Facts items={[
-          ['MapKey', <CopyValue key="map" label="MapKey" value={setup.mapKey} />],
-          ['FrameId', <CopyValue key="frame" label="FrameId" value={setup.frameId} />],
-        ]} />
-        {identity}
-        <MiniPcMapFrame robotCode={robot.robotCode} setup={setup} main={changeMap} />
-        {miniPc === 'installed' && <>
+  const mapStep: SetupStep = {
+    label: setupText.steps.map,
+    done: connected,
+    canOpenEarly: true,
+    hint: !assigned ? (noUsableMaps ? '' : setupText.mapHint) : changeMap ? setupText.configureHint : setupText.connectHint,
+    summary: assigned
+      ? `${mapText}${robot.mapAssignedAt ? `, gán lúc ${formatDateTime(robot.mapAssignedAt)}` : ''}${connected ? ' · Robot đã báo về theo bản đồ này.' : ''}`
+      : undefined,
+    content: !assigned
+      ? (noUsableMaps
+        ? <p className="text-[13px] text-[#334155]">{setupText.noMapsAvailable}{' '}<Link to="/technical/maps" className="font-semibold text-[#285c7d] underline-offset-2 hover:underline">{setupText.openMapsPage}</Link></p>
+        : runningLine ? <RunningTourLine text={runningLine} /> : undefined)
+      : <>
+        {mapText && <p className="text-[13px] font-semibold text-[#0f172a]">{mapText}</p>}
+        {robot.mapAssignedAt && <p className="text-xs text-[#64748b]">Gán lúc {formatDateTime(robot.mapAssignedAt)}{robot.mapAssignedByName ? ` bởi ${robot.mapAssignedByName}` : ''}.</p>}
+        <RunningTourLine text={runningLine} />
+        {setup && <>
+          <Facts items={[
+            ['MapKey', <CopyValue key="map" label="MapKey" value={setup.mapKey} />],
+            ['FrameId', <CopyValue key="frame" label="FrameId" value={setup.frameId} />],
+          ]} />
+          <MiniPcMapFrame robotCode={robot.robotCode} setup={setup} main={changeMap} />
+        </>}
+        {keyStatus !== 'missing' && <>
           <p role="status" className={`text-[13px] ${reporting ? 'text-[#166534]' : 'text-amber-800'}`}>{reportText}</p>
           <ConnectionDetails robot={robot} />
         </>}
       </>,
-      action: miniPc === 'installed' && <RefreshButton refreshing={refreshing} onClick={onRefresh} label="Cập nhật trạng thái" busyLabel="Đang cập nhật…" /> }
+    action: !assigned
+      ? (!noUsableMaps && <button type="button" className={kind(MAP_STEP)} disabled={Boolean(runningLine)} onClick={onAssignMap}><MapIcon size={13} aria-hidden="true" />Gán bản đồ</button>)
+      : <>
+        <button type="button" className={buttonClass('secondary', 'sm')} disabled={Boolean(runningLine)} onClick={onAssignMap}><MapIcon size={13} aria-hidden="true" />Đổi bản đồ</button>
+        {keyStatus !== 'missing' && <RefreshButton refreshing={refreshing} onClick={onRefresh} label="Cập nhật trạng thái" busyLabel="Đang cập nhật…" />}
+      </>,
+  }
 
   const steps: SetupStep[] = [
     { label: setupText.steps.register, done: true, hint: '' },
-    { label: setupText.steps.map, done: assigned, hint: setupText.mapHint,
-      summary: mapText && `${mapText}${robot.mapAssignedAt ? `, gán lúc ${formatDateTime(robot.mapAssignedAt)}` : ''}`,
-      content: (assigned || runningLine) && <>
-        {mapText && <p className="text-[13px] font-semibold text-[#0f172a]">{mapText}</p>}
-        {assigned && robot.mapAssignedAt && <p className="text-xs text-[#64748b]">Gán lúc {formatDateTime(robot.mapAssignedAt)}{robot.mapAssignedByName ? ` bởi ${robot.mapAssignedByName}` : ''}.</p>}
-        <RunningTourLine text={runningLine} />
-      </>,
-      action: <button type="button" className={kind(1)} disabled={Boolean(runningLine)} onClick={onAssignMap}><MapIcon size={13} aria-hidden="true" />{assigned ? 'Đổi bản đồ' : 'Gán bản đồ'}</button> },
-    miniPcStep,
+    identityStep,
+    mapStep,
     { label: setupText.steps.deploy, done: isReady(robot), hint: setupText.deployHint,
       summary: previousText ?? undefined,
       content: assigned && (previousText || checking) && <>
@@ -465,7 +480,7 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
           : maps.isError ? <p role="alert" className="text-[13px] text-[#b23e31]">{errorText(maps.error)}</p>
             : <p role="status" className="text-[13px] text-[#64748b]">Đang tải bản đồ…</p>)}
       </>,
-      action: assigned && !checking && <button type="button" className={kind(3)} onClick={() => setChecking(true)}><ClipboardCheck size={13} aria-hidden="true" />{previous ? 'Kiểm tra lại' : 'Kiểm tra triển khai'}</button> },
+      action: assigned && !checking && <button type="button" className={kind(DEPLOY_STEP)} onClick={() => setChecking(true)}><ClipboardCheck size={13} aria-hidden="true" />{previous ? 'Kiểm tra lại' : 'Kiểm tra triển khai'}</button> },
   ]
   return <>
     <SetupSteps title="Thiết lập robot" steps={steps} current={current} currentTitled={titled} />
@@ -635,7 +650,7 @@ function RobotInspectionSection({ robot, isNext, confirming, onConfirming: setCo
 
 function RobotMapAssignmentModal({ robot, strip, otherRobots, initialMapVersionId, onClose }: {
   robot: PhysicalRobotOption; strip?: ReactNode; otherRobots: PhysicalRobotOption[]
-  /** Opened from a map ("Triển khai cho robot…"): that version starts chosen, and its area with it. */
+  /** Opened from a POI check or route test with a suggested robot: that version starts chosen, and its area with it. */
   initialMapVersionId?: string
   onClose: () => void
 }) {

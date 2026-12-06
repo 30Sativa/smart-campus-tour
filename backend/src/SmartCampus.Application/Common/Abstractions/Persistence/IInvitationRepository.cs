@@ -19,11 +19,11 @@ public interface IInvitationRepository
     Task<AuditLog?> LatestReissueAuditAsync(Guid invitationId, CancellationToken ct);
     /// <summary>ADR-0086: every invitation whose newest request/decision row is a request, with its row, registration and Tour.</summary>
     Task<IReadOnlyList<PendingReissueRequest>> PendingReissueRequestsAsync(CancellationToken ct);
-    /// <summary>ADR-0087: when <paramref name="actor"/> resent the invitation since <paramref name="since"/>.</summary>
+    /// <summary>ADR-0088: when <paramref name="actor"/> resent the invitation since <paramref name="since"/>.</summary>
     Task<IReadOnlyList<DateTimeOffset>> ResendTimesAsync(Guid invitationId, Guid actor, DateTimeOffset since, CancellationToken ct);
-    /// <summary>ADR-0087: the newest resend request or answer row of the invitation.</summary>
+    /// <summary>ADR-0088: the newest resend request or answer row of the invitation.</summary>
     Task<AuditLog?> LatestResendRequestAuditAsync(Guid invitationId, CancellationToken ct);
-    /// <summary>ADR-0087: every invitation whose newest resend request/answer row is a request, with its row, registration and Tour.</summary>
+    /// <summary>ADR-0088: every invitation whose newest resend request/answer row is a request, with its row, registration and Tour.</summary>
     Task<IReadOnlyList<PendingResendRequest>> PendingResendRequestsAsync(CancellationToken ct);
     Task<bool> HasResultAsync(Guid attemptId, CancellationToken ct);
     Task<bool> HasStartedAsync(Guid attemptId, CancellationToken ct);

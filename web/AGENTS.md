@@ -609,6 +609,11 @@ invalidates the Tour queries (and once more after a reconnect). It may be
 coalesced or lost, so Tour screens keep polling as the fallback.
 `AssistanceRequired` remains a planned backend event.
 
+The Technical shell owns one `/hubs/technical` connection
+(`features/technical/technical-poi-sync.ts`): `PoiQueueUpdated` invalidates the Technical POI and
+dashboard queries, `RouteQueueUpdated` the route-test and dashboard queries (the bell); both carry
+nothing, and everything is re-read after a (re)connect.
+
 ---
 
 ## 5. Verification

@@ -13,6 +13,7 @@ import { useFleetConnection, useFleetRobot } from '../../features/staff/operatio
 import { isTourStale, useDayTours, useOperationTour, useRunningTours, useUpcomingTours } from '../../features/staff/operations/hooks'
 import { HeadControlPanel } from '../../features/staff/operations/live/HeadControlPanel'
 import { CameraRecorder } from '../../features/staff/operations/live/CameraRecorder'
+import { recorderNarration } from '../../features/staff/operations/live/camera-recording'
 import { LiveCamera } from '../../features/staff/operations/live/LiveCamera'
 import { mapAlert } from '../../features/staff/components/fleet-twin'
 import { LiveTwin } from '../../features/staff/operations/live/LiveTwin'
@@ -143,7 +144,7 @@ function TourConsole({ tourId }: { tourId: string }) {
           {(running || recordingHeld) && <section className={`${panelClass} min-w-0 p-3 lg:col-start-1`} aria-label="Camera">
             {running && <LiveCamera robotCode={reservation?.robotCode} onLiveVideo={setLiveVideo} />}
             {running && <div className="mt-3"><VideoModePanel detail={detail} isOperator={isOperator} disabled={stale} /></div>}
-            {isOperator && <div className="mt-3"><CameraRecorder detail={detail} video={running ? liveVideo : null} onHoldingChange={setRecordingHeld} /></div>}
+            {isOperator && <div className="mt-3"><CameraRecorder detail={detail} video={running ? liveVideo : null} narration={recorderNarration(detail.narration, tour.dataUpdatedAt)} onHoldingChange={setRecordingHeld} /></div>}
           </section>}
           <div className="flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-span-3 lg:row-start-1">
             <ControlTabs label="Bảng điều khiển trong Tour" tabs={tabs} />
@@ -212,7 +213,7 @@ const SITUATION_STYLE: Record<Situation['tone'], { box: string; icon: typeof Inf
 }
 
 /** Actions the server may open that the situation did not expect; still offered, so the screen cannot hide a way forward. */
-const EXTRA_ACTIONS: ConsoleAction[] = ['next', 'retryLeg', 'reconcile']
+const EXTRA_ACTIONS: ConsoleAction[] = ['next', 'retryLeg', 'continueAfterRestart', 'reconcile']
 const MOVES: ConsoleAction[] = ['depart', 'next', 'retryLeg', 'skip']
 
 /** "còn 1:05" until the planned stop ends, then "đã hết giờ dừng". */

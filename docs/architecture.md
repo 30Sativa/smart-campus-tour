@@ -1258,6 +1258,8 @@ seats when saving. The Staff-only authorization of `/hubs/operations` is unchang
 remain separate. Neither a new sync nor a pose sample implies localization or
 motion readiness. No command is emitted by v1.
 
+Since 06/12/2026 `/hubs/technical` is a separate TechnicalStaff-role JWT hub with two events, both without payload. `PoiQueueUpdated` follows any committed POI proposal command, whoever sent it: Staff create, submit, revise, resubmit with the same pose, discard, retire and reactivate, and Technical pose-file import and verification. It is a hint to re-read the Technical POI lists, a POI's detail and history, and the Technical dashboard, coalesced to at most one send per second and possibly lost; the Technical shell re-reads after connecting and reconnecting, and the pages still read on navigation. `RouteQueueUpdated` follows any committed route revision save, submission, stop or reopen by Staff and any Technical route test run; it is the same kind of hint for the route-test queues, lists and details and the dashboard (the Technical bell), coalesced the same way. The hub exposes no POI or route data, fleet telemetry or command methods; the HTTP API remains authoritative.
+
 #### 3.1.3 Fleet and infrastructure diagnostics (implemented monitoring slice)
 
 `POST /api/fleet/v1/diagnostics` accepts a report from the authenticated robot
@@ -1481,7 +1483,7 @@ The decision remains the implementation baseline unless explicitly revised.
 | System auto-cancel (implemented, ADR-0047) | `TourAutoCancelWorker` (Api, every 60 s) cancels a SCHEDULED/READY Tour with no operational trace once its robot hold has ended: the active reservation's `EndsAt`, never before `ScheduledStartAt + StartLateLimit` (15'), which alone applies without a reservation. One command and transaction per Tour, under the Tour root lock Start/Cancel take, then rechecked; it runs the shared Cancel core with actor NULL: `EndReason` "Không bắt đầu trong khung giờ, hệ thống tự huỷ.", receipt `TOUR_CANCELLED`/`SYSTEM_NO_START`, reservation released with `ReleasedByUserId` NULL (schema v1.17 `CK_TourRobotReservations_Release_Actor`), cancel notice queued unless the hold ended more than 24 h before the run (backlog: no email). RUNNING/COMPLETED/CANCELLED are never touched; reruns change nothing. No public API change. | None; no command is sent. |
 | Retry leg | Require authorized recovery, live/readiness checks, and confirmed end of the old leg; unknown execution blocks retry. | Use a new `legId`; never blindly resume a previous goal. |
 | Re-run POI / Retry FRONT | A new visit or head-command attempt; preserve history and gate subsequent progression on its result. | Head contract/controller work is required; not a new navigation command. |
-| Backend restart | Reconcile active tours as needing assistance (`BackendRestarted`); do not restore a dwell timer or automatically continue navigation. | Reconcile actual execution before any recovery action. |
+| Backend restart | Reconcile active tours as needing assistance (`BackendRestarted`); do not restore a dwell timer or automatically continue navigation. ADR-0087 (proposed): the Operator continues from the stored state (at the start, or the leg ARRIVED, applying a late arrival) or retries a leg that ended otherwise. | Reconcile actual execution before any recovery action; Continue sends no command. |
 
 Do not copy the mock's early clearing of its transient robot `tourId` into SQL:
 the schema explicitly retains `Robot.CurrentTourId` through End Early until
@@ -1623,9 +1625,13 @@ Stage 2 marks (since 28/11/2026): the create and update `configuration` take opt
 empty when none. They are a `FALLBACK_VIDEO_MARKS_SET` TourEvent naming the video, so a new video starts without marks. The relay
 seeks to the mark of the POI the Operator picks (above).
 Recorded on Live Operations (ADR-0080, proposed, web only, since 02/12/2026): the Tour's Operator can record the live camera
-picture in the browser (canvas + `MediaRecorder`, no sound, paused without picture, stopped near 95 MB), review it, then save it
+picture in the browser (canvas + `MediaRecorder`, paused without picture, stopped near 95 MB), review it, then save it
 as the fallback video of another editable SCHEDULED Tour on the same route through the same signed upload and Tour update, or
-download it as a file to that computer. No endpoint or field changes.
+download it as a file to that computer. Since 05/12/2026 (ADR-0080 amendment) the recording carries the stop narration: Staff GET
+Tour adds `narration: {poiId, audioUrl, startsAt, serverTime} | null`, set only while a RUNNING Tour is OBSERVING a stop that has a
+file to play (the POI's audio file, else the ADR-0081 server voice path); `startsAt` is the narration clock's start (null when the
+arrival time is unknown). The page mixes that file into the recording with Web Audio at `startsAt` plus the live video delay, not
+to the speakers; a stop voiced by the browser stays silent in the recording.
 
 **Tour runtime (M2.2-b, ADR-0043).** `ReportCommandResultCommand` is the Application
 use case the robot results endpoint will call; it locks the Tour, then the command.
@@ -1651,7 +1657,8 @@ undelivered does so with `CommandExpired` (fresh telemetry) or `RobotDisconnecte
 it. Before the server accepts requests, restart recovery moves every RUNNING Tour to
 `NEEDS_ASSISTANCE` (`BackendRestarted`, keeping an existing reason), clears the dwell
 deadline and expires PENDING GoTos. Delivered commands wait for their result or the
-sweeper, and nothing continues by itself. Both run whatever `FleetCommands:Enabled` says;
+sweeper, and nothing continues by itself; the Operator then continues from a stored ARRIVED or from the start
+(`POST .../continue-after-restart`, no command) or retries a leg that ended otherwise (ADR-0087, proposed). Both run whatever `FleetCommands:Enabled` says;
 a recovery failure stops startup only while it is true. End Early with an UNKNOWN GoTo
 queues a best-effort Cancel and leaves the GoTo UNKNOWN for Reconcile; that is no evidence
 the robot stopped. A Cancel closes with its GoTo (reason `LEG_ENDED`) so a robot can be released.
@@ -1864,7 +1871,7 @@ the Representative bell feed, read from AuditLogs only, no new table. Items are
 {id, occurredAt, action, resultCode, registrationId, tourName,
 tourScheduledStartAt, groupName, rowName, reason} for actions
 INVITATION_REISSUE_REQUEST_DECIDED (ACCEPTED/REJECTED), INVITATION_RESEND_REQUEST_DECIDED
-(ACCEPTED/REJECTED, ADR-0087), INVITATION_REISSUE,
+(ACCEPTED/REJECTED, ADR-0088), INVITATION_REISSUE,
 INVITATION_REVOKE, ROSTER_EMAIL_CHANGE_ACCEPTED and ROSTER_EMAIL_CHANGE_REJECTED
 on invitations or email-change requests of the caller's own registrations, done
 by someone else. reason is only the fixed reject code of a new-code or resend
@@ -2058,7 +2065,7 @@ requestId, PENDING, data {reason, accessVersion}) and INVITATION_REISSUE_REQUEST
 decidedAt, rejectReason} or null, canRequestReissue and canRejectReissueRequest; RESOLVED is a request whose
 accessVersion no longer matches. GET /api/staff/manage/invitation-reissue-requests (Staff) lists pending requests
 {requestId, registrationId, invitationId, rowNumber, displayName, reason, requestedAt, tourName, tourStartAt, canReview}.
-Since ADR-0087 (2026-12-07) the owning Representative may /resend one invitation at most 3 times in a rolling 24 hours,
+Since ADR-0088 (2026-12-07) the owning Representative may /resend one invitation at most 3 times in a rolling 24 hours,
 counted from their own INVITATION_RESEND rows (the first issue, Staff resends and emails sent by reissue or an
 email change do not count; the one-minute cooldown still applies); the 4th gets 409 RESEND_LIMIT_REACHED. Staff are not
 limited. Past the limit the Representative POST + /{invitationId}/resend-request with requestId and expectedRowVersion;
@@ -2571,7 +2578,7 @@ continue.
 `/hubs/operations` accepts Staff-role JWTs at connection time and closes each
 connection when its JWT expires. Account deactivation does not immediately
 revoke an issued JWT. SignalR browser WebSocket requests may send the JWT as
-`access_token` only on that Hub path or `/hubs/representative-tours`. Both hubs close
+`access_token` only on that Hub path, `/hubs/representative-tours` or `/hubs/technical`. All three hubs close
 connections when the JWT expires. `/api/fleet/v1/sync` uses the robot scheme
 explicitly and does not accept user JWTs; robot credentials cannot join the
 Operations Hub.

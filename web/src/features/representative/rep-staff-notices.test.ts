@@ -26,7 +26,7 @@ describe('toRepStaffNotice', () => {
     expect(toRepStaffNotice(n({ resultCode: 'REJECTED', reason: 'NEW_CODE' }))!.detail).toContain('Lý do khác.')
   })
 
-  it('words a Staff answer to a resend request (ADR-0087)', () => {
+  it('words a Staff answer to a resend request (ADR-0088)', () => {
     const resend = { action: 'INVITATION_RESEND_REQUEST_DECIDED' }
     expect(toRepStaffNotice(n({ ...resend }))).toMatchObject({ tone: 'ok', title: 'Staff đã gửi lại email lời mời' })
     const rejected = toRepStaffNotice(n({ ...resend, resultCode: 'REJECTED', reason: 'ALREADY_SENT' }))!

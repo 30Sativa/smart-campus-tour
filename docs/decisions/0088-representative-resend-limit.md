@@ -1,4 +1,4 @@
-# ADR-0087: Representative resend limit and "Nhờ Staff gửi lại"
+# ADR-0088: Representative resend limit and "Nhờ Staff gửi lại"
 
 - **Status:** Decided 07/12/2026 by the owner ("Có, làm như đề xuất" to: 3 resends per invitation in 24 hours, then
   ask Staff; Staff unlimited; enforced by the backend). Implemented in backend and web with no schema change.

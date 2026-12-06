@@ -29,6 +29,12 @@ public static class FleetSyncExtensions
         services.AddSingleton<StaffNoticeBroadcaster>();
         services.AddSingleton<SmartCampus.Application.Features.StaffNotifications.IStaffNoticeNotifier>(provider => provider.GetRequiredService<StaffNoticeBroadcaster>());
         services.AddHostedService(provider => provider.GetRequiredService<StaffNoticeBroadcaster>());
+        // Replaces the Application defaults: a POI or route change tells the Technical consoles to re-read
+        // (PoiQueueUpdated, RouteQueueUpdated).
+        services.AddSingleton<TechnicalQueueBroadcaster>();
+        services.AddSingleton<SmartCampus.Application.Features.MapPoi.IPoiQueueNotifier>(provider => provider.GetRequiredService<TechnicalQueueBroadcaster>());
+        services.AddSingleton<SmartCampus.Application.Features.Routes.IRouteQueueNotifier>(provider => provider.GetRequiredService<TechnicalQueueBroadcaster>());
+        services.AddHostedService(provider => provider.GetRequiredService<TechnicalQueueBroadcaster>());
         services.AddAuthorization(options => options.AddPolicy(
             FleetOperationsAuthorization.StaffPolicy,
             policy => policy.RequireRole(ApplicationRoles.Staff)));
@@ -44,6 +50,8 @@ public static class FleetSyncExtensions
             options.CloseOnAuthenticationExpiration = true)
             .RequireAuthorization(FleetOperationsAuthorization.StaffPolicy);
         app.MapHub<RepresentativeToursHub>(RepresentativeToursHub.Path, options =>
+            options.CloseOnAuthenticationExpiration = true);
+        app.MapHub<TechnicalStaffHub>(TechnicalStaffHub.Path, options =>
             options.CloseOnAuthenticationExpiration = true);
     }
 }

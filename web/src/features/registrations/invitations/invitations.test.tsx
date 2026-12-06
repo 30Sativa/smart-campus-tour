@@ -287,7 +287,7 @@ it('lets Staff approve a pending request by reissuing, or reject it with a liste
 const limited: InvitationDetails = { ...initial, items: [{ ...initial.items[0], canSend: false, canReissue: false, canRevoke: false,
   resendRequest: null, resendsLeft: 0, resendLimitResetAt: '2026-10-13T03:00:00Z', canRequestResend: true, canRejectResendRequest: false }] }
 
-it('shows the Representative how many own resends are left (ADR-0087)', async () => {
+it('shows the Representative how many own resends are left (ADR-0088)', async () => {
   writer(() => ({ ...limited, items: [{ ...limited.items[0], canSend: true, resendsLeft: 2, resendLimitResetAt: null, canRequestResend: false }] }))
   mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" variant="representative" />)
   expect(await screen.findByRole('button', { name: 'Gửi lại email cho Phòng A' })).toBeEnabled()

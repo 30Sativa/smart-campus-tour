@@ -9,7 +9,7 @@ using SmartCampus.Domain.Entities;
 namespace SmartCampus.Application.Features.Routes;
 
 public sealed record SetVersionedRouteAvailabilityCommand(Guid ActorUserId, Guid RouteId, bool IsActive, RouteAvailabilityRequest Request)
-    : IRouteMutationCommand<RouteAvailabilityResult>;
+    : IRouteMutationCommand<RouteAvailabilityResult>, IRouteQueueCommand;
 
 public sealed class SetVersionedRouteAvailabilityValidator : AbstractValidator<SetVersionedRouteAvailabilityCommand>
 {

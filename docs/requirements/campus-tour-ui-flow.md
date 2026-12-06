@@ -15,8 +15,8 @@ Use the SRS screen IDs exactly; components need not be separate routes.
 |---|---|---|
 | SCR-PUBLIC | Public | Entry information; no registration or invitation/session authority from URL |
 | SCR-ADMIN | Admin | Manage accounts, configuration and administrative audit; one supported role/account. The "Lịch vận hành" page closes a day or one shift with a reason, and reopens it (`docs/lich-tour-theo-ca.md`) |
-| SCR-TECH-MAP | Technical Staff | Upload a new or existing area version; use the complete area catalog, then choose any registered physical robot for manual deployment/localization evidence. A new PASS requires first accepted Fleet Sync under its current credential; FAIL remains available before confirmation. Keep upload distinct from check result. |
-| SCR-TECH-ROBOT | Technical Staff | Technical Staff nhập tên; server cấp RobotCode dạng `amr_NN`. Tên sửa được, RobotCode cố định (ADR-0085). Registration can be prepared independently of map creation/upload and does not require an online robot. Show persisted first accepted connection context separately from the latest in-memory sync; refresh while keeping map-check inputs. Credential provisioning and bridge setup remain separate deployment duties. |
+| SCR-TECH-MAP | Technical Staff | Upload, view, download and retire immutable map versions by area. No robot assignment or deployment check happens on this screen; it shows which robot (if any) uses each version and links to SCR-TECH-ROBOT for setup and map assignment. |
+| SCR-TECH-ROBOT | Technical Staff | Technical Staff nhập tên; server cấp RobotCode dạng `amr_NN`. Tên sửa được, RobotCode cố định (ADR-0085). Sole screen to assign a map version to a robot and record manual deployment/localization checks (a new PASS requires first accepted Fleet Sync under its current credential and live reporting on the assigned map; FAIL remains available before confirmation). Setup follows 4 steps: 1 Register robot, 2 MiniPC identity (issue credential and run `setup_fleet_sync.py`; does not require a map), 3 Map (assign version on web and run `robot map use` on MiniPC), 4 Deployment check. Steps 2 and 3 can be done in either order (suggested 2 then 3, neither blocks the other). Show persisted first accepted connection context separately from the latest in-memory sync. |
 | SCR-TECH-POI | Technical Staff | Import robot pose-capture files (ADR-0038); verify exact POI/route revisions; project YAML templates/frame mapping pending. A test run of a voting route (ADR-0065) first records the stop order actually driven (it starts with the first POI and names every POI once); the route view shows how many required legs are covered and lists the missing legs ("Điểm bắt đầu"/"Điểm kết thúc" for the start and end) until PASS runs cover them all, and shows `LEGS_INCOMPLETE` meanwhile. Filter POIs by pending, recheck and passed; a recorded result opens read-only with its history and offers no second result or withdrawal. A rejected revision shows it is waiting for Staff |
 | SCR-STAFF-CONTENT | Staff | Propose POIs, compose route revisions, approve Q&A/narration/fallback; no technical confirmation. Narration (ADR-0060): any Staff writes a POI draft, another Staff than its last editor approves it ("Duyệt bởi … lúc …"); a POI created with the form is saved with its first narration draft, written in the form's "Thuyết minh" tab, and that only draft cannot be discarded (ADR-0079; pose-file imports exempt); route authoring accepts only POIs with approved narration (409 `POI_NARRATION_NOT_APPROVED`). Backend done, screens pending. Route authoring offers only maps with current technical evidence and at least one passed POI (ADR-0033); stop order is explicit and the saved revision states its next step. The route form has the flag "Cho Viewer chọn điểm tiếp theo" (ADR-0065: 3–100 POIs, following the route stop limit (owner update 02/12/2026), first POI fixed, dwell ≥30 s) and offers only two end choices, "Dừng tại điểm dừng cuối" and "Quay về điểm bắt đầu"; "Về một vị trí riêng" is no longer offered for a new save, a flagged route must return to the start, and each 409 (`ROUTE_END_POSE_NOT_START`, `ROUTE_VOTE_STOP_COUNT`, `ROUTE_VOTE_DWELL_TOO_SHORT`, `ROUTE_VOTE_END_MUST_RETURN`) shows its Vietnamese message |
 | SCR-STAFF-TOUR | Staff | Create a Tour from a tested route revision, one physical robot and one Operator, then chọn ngày rồi chọn một ca còn trống, and review the duration, robot hold and registration close before saving (ADR-0034, ADR-0035, `docs/lich-tour-theo-ca.md`); a locked shift shows why, and a clash at save refreshes the shifts. Time, route and robot change only by cancelling and recreating |
@@ -33,13 +33,14 @@ artifacts, not a new research workspace.
 
 ## 2. Preparation and tour lifecycle
 
-Prepare independently: register the physical robot identity and create the map
-with robot tools → upload the immutable map version → obtain its `mapKey` → the
-responsible technical/deployment operator provisions the current credential,
-assigns the map version to the robot in the Technical web console, and configures
-the MiniPC bridge from that assignment → send a valid
+Prepare independently: register the physical robot identity and provision its
+MiniPC identity (`setup_fleet_sync.py`) in SCR-TECH-ROBOT without waiting for a
+map, and create/upload the immutable map version in SCR-TECH-MAP → assign the
+map version to the robot in SCR-TECH-ROBOT (one-way: Maps never assigns robots)
+and run `robot map use` on the MiniPC → send a valid
 Fleet Sync report → physically check the map and record manual localization /
-display evidence → a new deployment-check PASS is allowed → Staff creates POIs.
+display evidence in SCR-TECH-ROBOT → a new deployment-check PASS is allowed →
+Staff creates POIs.
 Robot registration and map upload can happen in either order; this guide does
 not add an API prerequisite to configuration or sync. Do not require the map to
 PASS before configuring or syncing. Confirmation records the first accepted

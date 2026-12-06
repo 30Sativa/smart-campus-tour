@@ -25,7 +25,7 @@ public sealed class GetInvitationsQueryHandler(IInvitationRepository repository,
             var sessions = read.Sessions.GetValueOrDefault(i.Id);
             var reissue = InvitationReissueRequests.View(read.Audits.Where(a => a.EntityId == i.Id.ToString("D")), i);
             var reissuable = settings.Enabled && InvitationPolicy.CanReissue(read.Tour, read.Registration, i, now);
-            // ADR-0087: the Representative's own resends in the last 24 hours, and their request to Staff past the limit.
+            // ADR-0088: the Representative's own resends in the last 24 hours, and their request to Staff past the limit.
             var counted = InvitationResendRequests.Counted(read.Audits.Where(a => a.EntityId == i.Id.ToString("D") &&
                 a.Action == InvitationResendRequests.Resend && a.ActorUserId == read.Registration.RepresentativeUserId).Select(a => a.OccurredAt), now);
             var left = InvitationResendRequests.Left(counted);

@@ -14,6 +14,8 @@ import { nodePoint } from './patrol-routing'
 import { PointCameras } from './PointCameras'
 import { mergeFleetRoutes } from './fleet-paths'
 import { CampusLighting } from './CampusLighting'
+import { FptLighting } from './FptLighting'
+import { FptDecor } from './FptDecor'
 import { MOUSE, PCFShadowMap, TOUCH, Vector3 } from 'three'
 import type { TwinTool } from './TwinTools'
 import { SceneRuler } from './SceneRuler'
@@ -125,6 +127,8 @@ const STOP_COLOR: Record<RouteStop['status'], string> = {
 
 // Match the authored garden frame in web/scripts/campus-garden.mjs.
 const CAMPUS_VIEW_YAW = 0.12327
+/** FPT HCM tầng 1 is seen from the south (plan −y), its long side across the screen. */
+const FPT_VIEW_YAW = Math.PI / 2
 
 const FOCUS_DISTANCE = 3
 const FOCUS_SECONDS = 0.9
@@ -212,6 +216,7 @@ function StaticCampus({ modelKey }: { modelKey?: CampusModelKey }) {
   return <CampusModel modelKey={modelKey} onLoaded={bake} />
 }
 
+
 /** Feeds the `?perf=1` overlay: frames actually drawn and `renderer.info` of the last one. */
 function PerfProbe({ onPerf }: { onPerf: (sample: TwinPerfSample) => void }) {
   const gl = useThree(state => state.gl)
@@ -297,26 +302,30 @@ function AdaptiveResolution() {
 }
 
 export function TwinScene({ robots, route, selectedStopId, overhead, showLabels, modelKey, syntheticPatrol = false, patrolPaths = [], seconds = 0, onSelectRobot, heat = {}, viewMode = 'scene', sensors = false, showCameras = false, cameraPoint = 0, onSelectCamera, tool = 'select', focus, showRoute, frameloop = 'always', onPerf, follow, trails = [] }: TwinSceneProps) {
-  const campusView = modelKey === 'nvh-v3'
-  const viewX = (overhead ? -0.01 : -14) * Math.cos(CAMPUS_VIEW_YAW)
-  const viewZ = (overhead ? 0.01 : 14) * Math.sin(CAMPUS_VIEW_YAW)
+  // The fitted campus models (NVH tầng 6, FPT HCM tầng 1) share the dark stage, the baked sun shadow and the orbit range.
+  const fpt = modelKey === 'fpt-hcm-f1'
+  const campusView = modelKey === 'nvh-v3' || fpt
+  const viewYaw = fpt ? FPT_VIEW_YAW : CAMPUS_VIEW_YAW
+  const lookY = fpt ? 0.1 : 0.6
+  const viewX = (overhead ? -0.01 : -14) * Math.cos(viewYaw)
+  const viewZ = (overhead ? 0.01 : 14) * Math.sin(viewYaw)
   return (
     <Canvas
       key={String(overhead)}
       dpr={[DPR_MIN, DPR_MAX]}
       frameloop={frameloop}
       performance={{ min: DPR_MIN / DPR_MAX }}
-      shadows={modelKey === 'nvh-v3' ? { type: PCFShadowMap } : false}
+      shadows={campusView ? { type: PCFShadowMap } : false}
       camera={{ position: campusView ? [viewX, overhead ? 28 : 24.25, viewZ] : overhead ? [0, 21, 0.01] : [5, 17, 12], fov: 42 }}
       onCreated={({ camera, size, gl }) => {
         // The campus shadow map is baked once the model is loaded (StaticCampus), not every frame.
         if (gl) gl.shadowMap.autoUpdate = false
-        if (modelKey !== 'nvh-v3') return
-        // Keep the garden at the bottom and leave room for the full map on narrow screens.
-        const distance = Math.max(28, 30 * size.height / size.width + 4)
+        if (!campusView) return
+        // NVH: keep the garden at the bottom. FPT: the 20-unit long side across the frame. Both leave room on narrow screens.
+        const distance = fpt ? Math.max(18, 32 * size.height / size.width) : Math.max(28, 30 * size.height / size.width + 4)
         const offset = overhead ? 0.01 : distance / 2
-        camera.position.set(-offset * Math.cos(CAMPUS_VIEW_YAW), 0.6 + distance * (overhead ? 1 : Math.sqrt(3) / 2), offset * Math.sin(CAMPUS_VIEW_YAW))
-        camera.lookAt(0, 0.6, 0)
+        camera.position.set(-offset * Math.cos(viewYaw), lookY + distance * (overhead ? 1 : Math.sqrt(3) / 2), offset * Math.sin(viewYaw))
+        camera.lookAt(0, lookY, 0)
       }}
       fallback={<p className="p-8 text-sm text-[#40546f]">Trình duyệt chưa hỗ trợ WebGL. Vị trí robot vẫn có trong bảng thông tin.</p>}
     >
@@ -325,10 +334,11 @@ export function TwinScene({ robots, route, selectedStopId, overhead, showLabels,
       <AdaptiveDpr />
       <RenderOnResume frameloop={frameloop} />
       {onPerf && <PerfProbe onPerf={onPerf} />}
-      <color attach="background" args={[modelKey === 'nvh-v3' ? '#20313f' : '#edf2fa']} />
-      {modelKey === 'nvh-v3' ? <CampusLighting /> : <group><ambientLight intensity={1.5} /><directionalLight position={[5, 12, 6]} intensity={2} /></group>}
-      <Grid position={[0, -0.32, 0]} rotation={[0, campusView ? CAMPUS_VIEW_YAW : 0, 0]} args={[26, 26]} cellSize={1} cellColor={modelKey === 'nvh-v3' ? '#2d4353' : '#dce9fb'} sectionSize={5} sectionColor={modelKey === 'nvh-v3' ? '#415e72' : '#b8c9e0'} fadeDistance={38} />
+      <color attach="background" args={[campusView ? '#20313f' : '#edf2fa']} />
+      {modelKey === 'nvh-v3' ? <CampusLighting /> : fpt ? <FptLighting /> : <group><ambientLight intensity={1.5} /><directionalLight position={[5, 12, 6]} intensity={2} /></group>}
+      <Grid position={[0, -0.32, 0]} rotation={[0, campusView ? viewYaw : 0, 0]} args={[26, 26]} cellSize={1} cellColor={campusView ? '#2d4353' : '#dce9fb'} sectionSize={5} sectionColor={campusView ? '#415e72' : '#b8c9e0'} fadeDistance={38} />
       <SceneRuler enabled={tool === 'measure'}><StaticCampus modelKey={modelKey} /></SceneRuler>
+      {fpt && <FptDecor />}
       {syntheticPatrol && <group>
         {showCameras && onSelectCamera && <PointCameras selected={cameraPoint} onSelect={onSelectCamera} />}
         {mergeFleetRoutes(patrolPaths).map(path => <FleetPathLine key={path.id} route={path} seconds={seconds} />)}
@@ -372,7 +382,7 @@ export function TwinScene({ robots, route, selectedStopId, overhead, showLabels,
           </Html>
         </RobotModel>
       ) })}
-      <OrbitControls makeDefault regress enabled={tool !== 'measure'} mouseButtons={{ LEFT: tool === 'pan' ? MOUSE.PAN : MOUSE.ROTATE, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN }} touches={{ ONE: tool === 'pan' ? TOUCH.PAN : TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN }} target={modelKey === 'nvh-v3' ? [0, 0.6, 0] : [0, 0, 0]} minDistance={modelKey === 'nvh-v3' ? 1.5 : 6} maxDistance={modelKey === 'nvh-v3' ? 80 : 32} maxPolarAngle={Math.PI / 2.1} />
+      <OrbitControls makeDefault regress enabled={tool !== 'measure'} mouseButtons={{ LEFT: tool === 'pan' ? MOUSE.PAN : MOUSE.ROTATE, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN }} touches={{ ONE: tool === 'pan' ? TOUCH.PAN : TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN }} target={campusView ? [0, lookY, 0] : [0, 0, 0]} minDistance={campusView ? 1.5 : 6} maxDistance={campusView ? 80 : 32} maxPolarAngle={Math.PI / 2.1} />
       <FocusCamera focus={focus} />
       <FollowCamera follow={follow} />
     </Canvas>
