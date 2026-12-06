@@ -2117,6 +2117,9 @@ public sealed class SchemaV11Tests
             // GET Tour reads the Operator's auto-advance switch (ADR-0059); registered like AddInfrastructure does.
             services.AddSingleton<SmartCampus.Application.Common.Abstractions.Tours.ITourAutoAdvanceStore,
                 SmartCampus.Infrastructure.Integrations.Tours.InMemoryTourAutoAdvanceStore>();
+            // GET Tour also reads whether narration speech is on (#616); no Azure Speech here, as in TourReadySqlTests.
+            services.AddSingleton<SmartCampus.Application.Common.Abstractions.Speech.INarrationSpeech,
+                TourReadySqlTests.NoNarrationSpeech>();
             services.AddSingleton(new FleetCommandSettings());
             services.AddSingleton(new SmartCampus.Application.Common.Abstractions.Invitations.InvitationSettings(false, 24));
             services.AddSingleton(Shifts);
