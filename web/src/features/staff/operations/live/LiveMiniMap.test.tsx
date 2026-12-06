@@ -45,6 +45,7 @@ describe('live mini map robot', () => {
     expect(mark.querySelector('svg')).toBeInTheDocument()
   })
 
+
   it('draws the robot at its real length, not a mark bigger than the corridor', () => {
     renderMap([robot()])
     // 0.8 m on a 0.05 m grid is 16 cells; the smallest mark stays shorter, so the robot is not blown up past its corridor.
@@ -61,6 +62,7 @@ describe('live mini map robot', () => {
     renderMap([robot({ pose: null })])
     expect(screen.queryByTestId('robot-mark')).not.toBeInTheDocument()
   })
+
 
   it('zooms in and back to the route frame without leaving the page', () => {
     renderMap([robot()])

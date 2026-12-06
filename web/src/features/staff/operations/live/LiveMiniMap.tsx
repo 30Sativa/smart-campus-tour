@@ -26,6 +26,7 @@ const sameId = (a: string | null | undefined, b: string | null | undefined) => !
  * leaves for next is drawn, from the Tour state (`tourLegs`), in blue with an
  * arrow; the stops mark the rest. While the robot drives, the leg starts at its
  * reported position and follows the path the robot planned (ADR-0082), faded
+
  * once that path is old, or a straight line without one. It opens framed on the
  * route and the robot and follows them until someone zooms or drags it; the
  * Digital Twin link sits beside it, so a drag or a zoom button never leaves the page.
@@ -92,6 +93,7 @@ export function LiveMiniMap({ detail, twinLink = true }: { detail: TourDetails; 
     const points = [start, ...revision.stops, ...legs.flatMap(leg => leg.points)].map(at)
     const fitted = fitView(map, robotAt ? [...points, robotAt] : points)
     const startAt = at(start)
+
     // Markers are sized with the view's unit, so they stay the same size on screen at every zoom while the map grows.
     const draw = (view: FittedView) => {
       const u = view.unit * 1.7
@@ -146,6 +148,7 @@ export function LiveMiniMap({ detail, twinLink = true }: { detail: TourDetails; 
 
   return (
     <div>
+
       {body}
 
       <div className="relative">
