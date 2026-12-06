@@ -24,8 +24,12 @@ hiển thị khi chọn **Bản đồ 3D → ĐH FPT HCM tầng 1**.
 - Pháp tuyến phẳng, `KHR_mesh_quantization` (vị trí uint16, sai số ≤ 1,3 mm; pháp tuyến int8),
   khoảng 60 nghìn tam giác, 2,1 MB. GLTFLoader của three.js đọc trực tiếp, không cần decoder.
 
-## Chưa có
+## Bản đồ robot đã khớp
 
-- Chưa có bản đồ robot nào được hiệu chỉnh với mô hình này, nên robot thật và Tour không vẽ
-  trên nó. Khi có bản đồ ROS của tầng 1, đo ba điểm mốc, `fitAffine(...)` và thêm một mục
-  `MAP_CONFIGS` với `scene.modelKey: 'fpt-hcm-f1'` (xem đầu `map-config.ts`).
+- `tang-1-khu-1-v1` (Tầng_1 khu_1, `khu1.yaml` + `khu1.pgm`, gán cho amr_05): phủ hành lang
+  phía nam, đoạn chéo tây nam và đầu hành lang phía đông. Khớp ngày 07/12/2026 bằng cách đặt
+  mép vùng trống của bản đồ lên mép sàn hành lang của mô hình (quay −7,2°, tỉ lệ 1,003): trung vị
+  0,27 m, 82% trong 0,5 m; ngã tư nam–đông lệch 0,46 m. Phép biến đổi nằm ở `KHU1_ON_FPT_F1`
+  trong `src/features/digital-twin/map-config.ts`.
+- Bản đồ khác (khu khác của tầng 1) cần khớp riêng và thêm một mục `MAP_CONFIGS` với
+  `scene.modelKey: 'fpt-hcm-f1'`. Đổi mô hình hoặc bản đồ thì phải khớp lại.

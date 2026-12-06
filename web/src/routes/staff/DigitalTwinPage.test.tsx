@@ -164,7 +164,20 @@ describe('Digital Twin page', () => {
     expect(screen.getByTestId('fleet-summary')).toHaveTextContent('1 robot thật · amr_01 dữ liệu cũ')
   })
 
-  it('switches the 3D map to ĐH FPT HCM tầng 1, where no robot map is fitted yet', async () => {
+  it('draws a robot on the Tầng 1 khu 1 map on ĐH FPT HCM tầng 1 only', async () => {
+    renderAt('/staff/digital-twin', [robot({ id: 'amr_05', name: 'AMR 05', mapKey: 'tang-1-khu-1-v1', pose: { x: 40, y: 10, yaw: 0, capturedAt: new Date().toISOString() } })])
+    // NVH tầng 6 opens first; this map is not fitted to it.
+    expect(await screen.findByTestId('scene-model')).toHaveTextContent('nvh-v3')
+    expect(screen.getByTestId('scene-robots')).toBeEmptyDOMElement()
+    fireEvent.click(screen.getByRole('button', { name: 'ĐH FPT HCM tầng 1' }))
+    expect(await screen.findByTestId('scene-robots')).toHaveTextContent(/^amr_05\*$/)
+    expect(screen.getByTestId('scene-focus')).toHaveTextContent('focus')
+    expect(screen.getByRole('note')).toHaveTextContent('chỉ robot chạy bản đồ Tầng 1 khu 1 hiện trên đó')
+    const card = screen.getByRole('listitem', { name: 'Robot amr_05' })
+    expect(within(card).getByRole('button', { name: 'Bay tới' })).toBeEnabled()
+  })
+
+  it('switches the 3D map to ĐH FPT HCM tầng 1, where a map2 robot is not drawn', async () => {
     renderAt('/staff/digital-twin', [robot()])
     expect(await screen.findByTestId('scene-robots')).toHaveTextContent(/^amr_01\*$/)
     expect(screen.getByTestId('scene-model')).toHaveTextContent('nvh-v3')
@@ -172,7 +185,7 @@ describe('Digital Twin page', () => {
     expect(await screen.findByTestId('scene-model')).toHaveTextContent('fpt-hcm-f1')
     // map2-v2 is fitted to NVH tầng 6 only: the robot stays listed but is not drawn.
     expect(screen.getByTestId('scene-robots')).toBeEmptyDOMElement()
-    expect(screen.getByRole('note')).toHaveTextContent('chưa hiện robot thật trên đó')
+    expect(screen.getByRole('note')).toHaveTextContent('chỉ robot chạy bản đồ Tầng 1 khu 1 hiện trên đó')
     const card = screen.getByRole('listitem', { name: 'Robot amr_01' })
     expect(within(card).getByText('Bản đồ này chưa hiệu chỉnh với mô hình ĐH FPT HCM tầng 1.')).toBeInTheDocument()
     expect(within(card).getByRole('button', { name: 'Bay tới' })).toBeDisabled()
