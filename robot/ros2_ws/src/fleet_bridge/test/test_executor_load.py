@@ -171,6 +171,7 @@ class PlannedPathSubscriptionTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
         planned_path_ros = import_with_stubs('fleet_bridge.planned_path_ros')
         from fleet_bridge.planned_path import PlannedPathTracker
+        from test_path_cdr import encode_path
 
         callbacks = {}
 
@@ -180,19 +181,19 @@ class PlannedPathSubscriptionTest(unittest.TestCase):
                 return super().create_subscription(msg_type, topic, callback, qos_profile, **kwargs)
 
         tracker = PlannedPathTracker('map', 0.1, 50)
-        planned_path_ros.subscribe_planned_path(RecordingNode(), tracker, 'plan', 'navigate_to_pose')
+        node = RecordingNode()
+        planned_path_ros.subscribe_planned_path(node, tracker, 'plan', 'navigate_to_pose')
 
         self.assertEqual({'navigate_to_pose/_action/status', 'plan'}, set(callbacks))
         on_status, status_qos = callbacks['navigate_to_pose/_action/status']
         # Stub enums cannot tell TRANSIENT_LOCAL apart; only the explicit QoS profile with a durability is checked.
         self.assertEqual({'depth', 'reliability', 'durability'}, set(status_qos.kwargs))
         on_plan, _ = callbacks['plan']
-
-        def pose(x, y):
-            return types.SimpleNamespace(pose=types.SimpleNamespace(position=types.SimpleNamespace(x=x, y=y)))
+        # Raw: only x, y of the serialized plan are read, and only when a report asks (test_path_cdr).
+        self.assertEqual([{'raw': True}], [kwargs for _, topic, kwargs in node.subscriptions if topic == 'plan'])
 
         on_status(types.SimpleNamespace(status_list=[types.SimpleNamespace(status=2)]))
-        on_plan(types.SimpleNamespace(header=types.SimpleNamespace(frame_id='map'), poses=[pose(0, 0), pose(1, 2)]))
+        on_plan(encode_path('map', [('', 0.0, 0.0), ('', 1.0, 2.0)]))
         self.assertEqual([{'x': 0.0, 'y': 0.0}, {'x': 1.0, 'y': 2.0}], tracker.current()['points'])
 
         on_status(types.SimpleNamespace(status_list=[types.SimpleNamespace(status=4)]))
