@@ -6,7 +6,7 @@ the backend release scripts never start, stop or roll it back, and this folder
 never touches the backend stack.
 
 ```text
-browser --> api.<domain> (backend API container) --http://ai-assistant:8090--> ai-assistant --> Anthropic API
+browser --> api.<domain> (backend API container) --http://ai-assistant:8090--> ai-assistant --> Gemini API
 ```
 
 - No host port is published. The container joins the backend Compose network
@@ -40,8 +40,8 @@ a push to `main`, or manually (Actions → AI Assistant Deploy → Run workflow 
    sudo nano /etc/campustour/ai-assistant.env   # fill from ai-assistant/deploy/ai-assistant.env.example
    ```
 
-   Set `AI_SERVICE_KEY` (`openssl rand -hex 32`), `AI_PROVIDER=anthropic` and
-   `ANTHROPIC_API_KEY`.
+   Set `AI_SERVICE_KEY` (`openssl rand -hex 32`), `AI_PROVIDER=gemini`,
+   `GEMINI_API_KEY` and `GEMINI_MODEL`.
 
 2. Point the backend at it: add to `/etc/campustour/api.env`
 
@@ -86,8 +86,8 @@ An empty `printenv` line means the API container was not recreated after editing
 
 Then open an **individual** invitation link on the real site and ask in **Hỏi AI**.
 A 503 "AI bận" means: assistant down, keys differ between the two files, the API
-container was not recreated after editing `api.env`, or the Anthropic account
-has no credit.
+container was not recreated after editing `api.env`, or the Gemini key is invalid or
+out of quota for that model.
 
 ## Limits
 

@@ -64,6 +64,10 @@ responses. Retain the same request UUID after an uncertain HTTP response.
 
 - Gửi lại email: same current code/expiry, no session interruption.
 - Thu hồi và cấp mã mới: close sessions, replace code, keep expiry and ID.
+  The mail for any replacement code (AccessVersion > 1: this action or an accepted
+  email change) has subject "Mã truy cập mới: …", says the earlier code was revoked
+  and no longer works, and drops the "gửi lại email giữ nguyên mã" line. The first
+  invitation keeps the original wording.
 - Yêu cầu cấp mã mới (ADR-0086): the owning Representative asks Staff with a
   fixed reason (`POST .../{invitationId}/reissue-request`); Staff approve with
   `/reissue` or reject (`.../reissue-request/reject`). Audit codes

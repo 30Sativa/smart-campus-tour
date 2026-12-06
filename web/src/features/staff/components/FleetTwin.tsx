@@ -143,7 +143,7 @@ export function FleetTwin({ requestedRobot, perf = false }: { requestedRobot: st
       </div>
       {locked && <p id="twin-sim-locked" role="status" className="border-b border-[#e3eaf3] bg-[#f8fbff] px-4 py-2 text-xs font-semibold text-[#40546f]">Đang có Tour chạy, đã tắt mô phỏng</p>}
       {campus === 'fpt-hcm-f1' && <p role="note" className="border-b border-[#e3eaf3] bg-[#f8fbff] px-4 py-2 text-xs font-semibold text-[#40546f]">
-        Mô hình ĐH FPT HCM tầng 1 dựng từ sơ đồ 2D, chưa khớp với bản đồ của robot nào, nên chưa hiện robot thật trên đó
+        Mô hình ĐH FPT HCM tầng 1 dựng từ sơ đồ 2D: chỉ robot chạy bản đồ Tầng 1 khu 1 hiện trên đó, vị trí có thể lệch vài chục cm
       </p>}
       {simOn && <p role="note" className="border-b border-[#f3d38b] bg-[#fff8e6] px-4 py-2 text-xs font-semibold text-[#8a5a06]">
         Đang hiện robot mô phỏng S1–S{simulated.length}: dữ liệu mô phỏng, không phải robot thật{view !== 'scene' ? ` · ${VIEWS.find(item => item.key === view)!.label} tính từ dữ liệu mô phỏng` : ''}

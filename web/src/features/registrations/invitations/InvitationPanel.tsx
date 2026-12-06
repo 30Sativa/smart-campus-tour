@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../../../api/client'
 import { useAuthStore } from '../../../stores/auth-store'
@@ -12,6 +12,7 @@ import { repButton } from '../../representative/rep-classes'
 import { presenceSummary, time, viewerPresence } from './viewer-presence'
 import { REJECT_REASONS, REQUEST_REASONS, reissueRequestLine } from './reissue-request'
 import { RESEND_LIMIT, RESEND_REJECT_REASONS, resendQuotaLine, resendRequestLine } from './resend-request'
+import { cooldownHint, cooldownRemaining } from './email-cooldown'
 
 const statusLabel = { NOT_REQUESTED: 'Chưa gửi', PENDING: 'Đang chờ gửi', ACCEPTED: 'Đã gửi đi (chưa biết đã nhận)', FAILED: 'Gửi thất bại', UNKNOWN: 'Chưa biết kết quả' }
 function message(error: unknown): string {
@@ -72,6 +73,20 @@ export function InvitationPanel({ registrationId, rowVersion, tourRowVersion, va
   // Staff approve by reissuing or resending, or reject here.
   const [asking, setAsking] = useState<{ kind: AskKind; item: InvitationItem; write: AskWrite } | null>(null)
   const [choice, setChoice] = useState<InvitationWrite | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  const items = query.data?.items
+  const { refetch } = query
+  // Ticks once a second only while a row is inside the email cooldown, then reloads so the buttons enable
+  // without waiting for the 15-second poll. The backend flags stay the gate; this only explains the wait.
+  useEffect(() => {
+    if (!items?.some(item => cooldownRemaining(item.lastEmailAt, Date.now()) > 0)) return
+    const timer = setInterval(() => {
+      const tick = Date.now()
+      setNow(tick)
+      if (!items.some(item => cooldownRemaining(item.lastEmailAt, tick) > 0)) { clearInterval(timer); void refetch() }
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [items, refetch])
   const [target, setTarget] = useState<InvitationItem | null>(null)
   // Null when the backend predates viewer presence: the "Người xem" parts are then left out entirely.
   const summary = query.data ? presenceSummary(query.data.items) : null
@@ -130,6 +145,7 @@ export function InvitationPanel({ registrationId, rowVersion, tourRowVersion, va
         <td data-label="Thao tác"><div className="rep-stack">{item.canRequestResend || (item.resendsLeft === 0 && item.resendRequest?.state === 'PENDING')
           ? <button type="button" className={repButton('secondary', 'sm')} disabled={!item.canRequestResend || requestMutation.isPending} aria-label={`Nhờ Staff gửi lại email cho ${item.displayName}`} onClick={() => ask(item, false, 'resend')}>Nhờ Staff gửi lại</button>
           : <button type="button" className={repButton('secondary', 'sm')} disabled={!item.canSend || mutation.isPending} aria-label={`${actionName.resend} ${item.displayName}`} onClick={() => choose('resend', item)}>Gửi lại email</button>}
+          {item.resendsLeft !== 0 && cooldownHint(item, now) && <p className="rep-hint num">{cooldownHint(item, now)}</p>}
           {resendQuotaLine(item) && <p className="rep-hint num">{resendQuotaLine(item)}</p>}
           {item.canRequestReissue !== undefined && <button type="button" className={repButton('secondary', 'sm')} disabled={!item.canRequestReissue || requestMutation.isPending} aria-label={`Yêu cầu cấp mã mới cho ${item.displayName}`} onClick={() => ask(item, false)}>Yêu cầu cấp mã mới</button>}</div></td>
       </tr>)}</tbody></table></div>}
@@ -184,6 +200,7 @@ export function InvitationPanel({ registrationId, rowVersion, tourRowVersion, va
           <button className={buttonClass('secondary', 'sm')} disabled={!item.canReissue || mutation.isPending} aria-label={`${actionName.reissue} ${item.displayName}`} onClick={() => choose('reissue', item)}>{item.reissueRequest?.state === 'PENDING' ? 'Duyệt và cấp mã mới' : 'Thu hồi và cấp mã mới'}</button>
           {item.canRejectReissueRequest && <button className={buttonClass('secondary', 'sm')} disabled={requestMutation.isPending} aria-label={`Từ chối yêu cầu cấp mã mới của ${item.displayName}`} onClick={() => ask(item, true)}>Từ chối yêu cầu</button>}
           <button className={buttonClass('danger', 'sm')} disabled={!item.canRevoke || mutation.isPending} aria-label={`${actionName.revoke} ${item.displayName}`} onClick={() => choose('revoke', item)}>Thu hồi mã</button>
+          {cooldownHint(item, now) && <p className="basis-full text-xs text-muted tabular-nums">{cooldownHint(item, now)}</p>}
         </div>
       </article>)}</div>
       {query.data.items.length > 0 && <p className="mt-3 text-xs text-slate-500">Gửi lại giữ nguyên mã và phiên đang xem. Cấp mã mới ngắt phiên cũ, giữ nguyên hạn. “Đã gửi đi” nghĩa là dịch vụ email đã nhận thư để gửi, chưa xác nhận người nhận đã nhận thư.</p>}

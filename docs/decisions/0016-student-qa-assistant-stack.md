@@ -24,6 +24,12 @@ the official `anthropic` Python SDK (with its own retries off) — a new runtime
 dependency, chosen over hand-written HTTP so request shape and error types
 follow the vendor SDK. This changes no contract in §7.1 and no ADR-0020 target.
 
+Implementation update, 2026-12-06 (owner request): production switches back to
+the Gemini adapter (`AI_PROVIDER=gemini`, a Google AI Studio key, default
+template model `gemini-3.5-flash-lite`; `gemini-3.5-flash` timed out from the EC2 host) because the Anthropic account ran out of
+credit. Configuration only: no code, contract or dependency change; the
+Anthropic and OpenAI-compatible adapters remain selectable.
+
 ## Context
 
 `ai-assistant/` was a skeleton with no runtime, provider or contract. The
