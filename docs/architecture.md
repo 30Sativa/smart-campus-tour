@@ -2171,15 +2171,20 @@ allowed; no session/invitation/Tour → generic 401. No roster, invitation or
 account data. Implementation: `Features/StudentTour/GetStudentTourViewQuery.cs`,
 `EfStudentTourViewReader`, `Api/Controllers/StudentTourController.cs`.
 
-Anonymous GET /api/narration-audio/{narrationRevisionId} (ADR-0081) returns
-`audio/mpeg` of an APPROVED or SUPERSEDED narration revision's text read by the
-Azure Speech voice `AzureSpeech:Voice` (default `vi-VN-HoaiMyNeural`), with
+Anonymous GET /api/narration-audio/{narrationRevisionId} (ADR-0081) returns an
+APPROVED or SUPERSEDED narration revision's text read by the one configured
+server voice: `audio/mpeg` from the Azure Speech voice `AzureSpeech:Voice`
+(default `vi-VN-HoaiMyNeural`), or since 2026-12-07 (ADR-0088) `audio/wav` from
+the Gemini voice `GeminiSpeech:Voice` (default `Charon`, model
+`GeminiSpeech:Model`, default `gemini-3.8-flash-tts`). Setting both providers
+fails at startup. Responses carry
 `Cache-Control: public, max-age=31536000, immutable` and range support. Unknown,
-draft or discarded revisions, blank text, or no `AzureSpeech:Region`/`Key` → 404
-`NARRATION_AUDIO_NOT_FOUND`; Azure failure → 503 `NARRATION_AUDIO_UNAVAILABLE` and
+draft or discarded revisions, blank text, or no provider configured → 404
+`NARRATION_AUDIO_NOT_FOUND`; provider failure → 503 `NARRATION_AUDIO_UNAVAILABLE` and
 the web reads the text with the browser voice. Implementation:
 `Features/StudentTour/GetNarrationAudioQuery.cs`,
 `Infrastructure/Integrations/Speech/AzureNarrationSpeech.cs`,
+`Infrastructure/Integrations/Speech/GeminiNarrationSpeech.cs`,
 `Api/Controllers/NarrationAudioController.cs`.
 
 Live Staff review and owner Representative detail share real invitation support.

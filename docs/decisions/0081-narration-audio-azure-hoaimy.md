@@ -3,6 +3,8 @@
 - **Status:** Proposed 02/12/2026 by Thành at the owner's request ("one voice for every Viewer, not tied to the
   browser"). Implemented in backend and web with no schema change. Needs the owner's acceptance because it adds a
   paid external service (Azure AI Speech) and a public route.
+- **Amended:** 07/12/2026 by ADR-0088: Gemini (voice Charon) may be the provider instead of Azure; the route then
+  answers `audio/wav`. Every other rule here is unchanged.
 - **Related:** ADR-0079 (POI created with narration), `docs/architecture.md` (Student view, narration audio),
   `docs/requirements/campus-tour-scope.md` (approved pre-generated narration).
 

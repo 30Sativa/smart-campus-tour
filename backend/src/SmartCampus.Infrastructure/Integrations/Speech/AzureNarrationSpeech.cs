@@ -1,7 +1,5 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Security;
-using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using SmartCampus.Application.Common.Abstractions.Speech;
@@ -11,8 +9,7 @@ namespace SmartCampus.Infrastructure.Integrations.Speech;
 
 /// <summary>
 /// ADR-0081: reads narration with one Azure neural voice (HoaiMy by default) through the Speech REST API and keeps
-/// each file in memory, so a text goes to Azure once per process however many Viewers play it. Concurrent requests
-/// for the same text share one call. Logs status, length and timing, never the text.
+/// each file in memory (<see cref="SpokenFileCache"/>). Logs status, length and timing, never the text.
 /// </summary>
 public sealed class AzureNarrationSpeech(HttpClient client, AzureSpeechConfiguration configuration,
     ILogger<AzureNarrationSpeech> logger) : INarrationSpeech
@@ -26,7 +23,7 @@ public sealed class AzureNarrationSpeech(HttpClient client, AzureSpeechConfigura
 
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(30);
 
-    private readonly ConcurrentDictionary<string, Lazy<Task<byte[]>>> files = new();
+    private readonly SpokenFileCache files = new(MaxCachedFiles);
 
     public bool Enabled => configuration.Enabled;
 
@@ -36,21 +33,7 @@ public sealed class AzureNarrationSpeech(HttpClient client, AzureSpeechConfigura
     public async Task<byte[]> SynthesizeAsync(string text, CancellationToken ct)
     {
         if (!Enabled) throw Unavailable();
-        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(configuration.Voice + "\n" + text)));
-        // A crude bound: a campus's narration fits many times over, so emptying it is rare and only costs refetches.
-        if (files.Count >= MaxCachedFiles && !files.ContainsKey(key)) files.Clear();
-        // The call is not tied to the first caller's request: one Viewer leaving must not fail the others waiting.
-        var file = files.GetOrAdd(key, _ => new Lazy<Task<byte[]>>(() => FetchAsync(text)));
-        try
-        {
-            return await file.Value.WaitAsync(ct);
-        }
-        catch when (file.Value.IsFaulted || file.Value.IsCanceled)
-        {
-            // A failure is not kept: the next request asks Azure again.
-            files.TryRemove(new KeyValuePair<string, Lazy<Task<byte[]>>>(key, file));
-            throw;
-        }
+        return await files.GetAsync(configuration.Voice, text, () => FetchAsync(text), ct);
     }
 
     public static string Ssml(string voice, string locale, string text) =>
