@@ -52,6 +52,10 @@ def world(tmp_path):
     write_setup(root / 'ros2_ws' / 'install', base)
     overlay = tmp_path / 'overlay' / 'install'
     write_setup(overlay, fake_prefix(overlay / 'nav', ['robot_control', 'robot_navigation', 'robot_nav_plugins']))
+    for prefix in (base, overlay / 'nav'):                  # AMCL params as installed with robot_navigation
+        share = prefix / 'share' / 'robot_navigation' / 'config'
+        share.mkdir(parents=True)
+        (share / 'localization_params_v2.yaml').write_text('{}\n')
     proc = tmp_path / 'proc'
     proc.mkdir()
     w = dict(tmp=tmp_path, root=root, overlay=overlay, proc=proc, profile=tmp_path / 'runtime.env',
@@ -124,25 +128,34 @@ def test_map_and_nav_dry_runs(world):
     assert f'map:={world["root"]}/robot_maps/map2.yaml' in nav
     assert f'nav2_params_file:={world["root"]}/ros2_ws/src/robot_control/config/nav2_params_v2.yaml' in nav
     assert 'enable_camera:=false' in nav and 'rviz:=false' in nav
-    # AMCL V2 from the profile default: the launch file's own default is V1
-    assert (f'localization_params_file:={world["root"]}/ros2_ws/src/robot_navigation/config/'
+    # AMCL V2 from the profile default (the launch file's own default is V1), the copy installed in the overlay:
+    # the source checkout may be another commit (main without the recovery_alpha 0/0 fix)
+    assert (f'localization_params_file:={world["overlay"]}/nav/share/robot_navigation/config/'
             'localization_params_v2.yaml') in nav
+    assert not any('ros2_ws/src/robot_navigation' in a for a in nav)
 
 
 def test_the_profile_picks_the_localization_params(world):
     ev = validated(world)
-    v1 = world['root'] / 'ros2_ws' / 'src' / 'robot_navigation' / 'config' / 'localization_params.yaml'
+    v1 = world['overlay'] / 'nav' / 'share' / 'robot_navigation' / 'config' / 'localization_params.yaml'
     v1.write_text('{}\n')
     profile(world, LIDAR_YAW='3.1241', LIDAR_YAW_EVIDENCE=ev, LOCALIZATION_PARAMS='localization_params.yaml')
     assert f'localization_params_file:={v1}' in dry(world, 'nav')['argv']
     profile(world, LIDAR_YAW='3.1241', LIDAR_YAW_EVIDENCE=ev, LOCALIZATION_PARAMS=str(v1))       # absolute path
     assert f'localization_params_file:={v1}' in dry(world, 'nav')['argv']
     assert not any('localization_params_file' in a for a in dry(world, 'map')['argv'])        # nav only
+    profile(world, LIDAR_YAW='3.1241', LIDAR_YAW_EVIDENCE=ev, SCT_OVERLAY='')                  # no overlay
+    base = world['root'] / 'ros2_ws' / 'install' / 'base' / 'share' / 'robot_navigation' / 'config'
+    assert f'localization {base}/localization_params_v2.yaml' in robot(world, 'status').stdout
 
 
 def test_nav_refuses_a_missing_localization_params_file(world):
     ev = validated(world)
     profile(world, LIDAR_YAW='3.1241', LIDAR_YAW_EVIDENCE=ev, LOCALIZATION_PARAMS='localization_params_v9.yaml')
+    r = robot(world, 'nav', '--dry-run')
+    assert r.returncode == 2 and 'LOCALIZATION_PARAMS not found' in r.stderr
+    # in the source checkout only, not installed in the runtime that runs AMCL: still refused
+    (world['root'] / 'ros2_ws' / 'src' / 'robot_navigation' / 'config' / 'localization_params_v9.yaml').write_text('{}\n')
     r = robot(world, 'nav', '--dry-run')
     assert r.returncode == 2 and 'LOCALIZATION_PARAMS not found' in r.stderr
 

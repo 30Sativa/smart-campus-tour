@@ -198,10 +198,15 @@ def resolve_data(p):
     return m, n
 
 
-def resolve_localization(p):
+def resolve_localization(p, env):
+    """AMCL params file. A bare name is the copy installed with robot_navigation in this runtime (SCT_OVERLAY
+    first), where the launch file finds its own default: the source checkout may be another commit (e.g. main
+    without the recovery_alpha 0/0 fix an overlay carries). None when robot_navigation is not installed."""
     loc = p['LOCALIZATION_PARAMS']
-    return loc if os.path.isabs(loc) else \
-        os.path.join(p['SCT_ROBOT_ROOT'], 'ros2_ws', 'src', 'robot_navigation', 'config', loc)
+    if os.path.isabs(loc):
+        return loc
+    prefix = package_prefix(env, 'robot_navigation')
+    return os.path.join(prefix, 'share', 'robot_navigation', 'config', loc) if prefix else None
 
 
 # ---- environment --------------------------------------------------------------------
@@ -432,7 +437,7 @@ def env_diff(env):
     return {k: env[k] for k in shown if k in env}
 
 
-def workflow_argv(p, workflow, fleet=False, auto_pose=False, camera=False, sonar='off'):
+def workflow_argv(p, env, workflow, fleet=False, auto_pose=False, camera=False, sonar='off'):
     m, n = resolve_data(p)
     base = [f'robot_id:={p["ROBOT_ID"]}', f'lidar_yaw:={p["LIDAR_YAW"]}']
     if workflow == 'manual':
@@ -442,7 +447,7 @@ def workflow_argv(p, workflow, fleet=False, auto_pose=False, camera=False, sonar
                 f'max_wheel_speed_mm_s:={p["MAP_MAX_WHEEL_SPEED_MM_S"]}', 'rviz:=false']
     return ['ros2', 'launch', 'robot_navigation', 'navigation.launch.py', *base, f'map:={m}',
             f'enable_camera:={str(camera).lower()}', f'sonar_mode:={sonar}', 'rviz:=false',
-            f'nav2_params_file:={n}', f'localization_params_file:={resolve_localization(p)}'] + \
+            f'nav2_params_file:={n}', f'localization_params_file:={resolve_localization(p, env)}'] + \
         (['require_motion_permit:=true'] if fleet else []) + (['auto_initial_pose:=true'] if auto_pose else []) + \
         ([f'camera_yaw:={p["CAMERA_YAW"]}'] if camera and p['CAMERA_YAW'] else [])
 
@@ -873,9 +878,9 @@ def check_workflow(p, env, workflow, procs):
                       ', '.join(f'{x["name"]}[{x["pid"]}]' for x in running))
     m, n = resolve_data(p)
     if workflow == 'nav':
-        for what, path in (('map', m), ('NAV2_PARAMS', n), ('LOCALIZATION_PARAMS', resolve_localization(p))):
-            if not os.path.isfile(path):
-                raise Refused(f'{what} not found: {path}')
+        for what, path in (('map', m), ('NAV2_PARAMS', n), ('LOCALIZATION_PARAMS', resolve_localization(p, env))):
+            if not path or not os.path.isfile(path):
+                raise Refused(f'{what} not found: {path or "robot_navigation is not installed in this runtime"}')
         if not package_prefix(env, 'robot_nav_plugins'):
             raise Refused('robot_nav_plugins is not in this runtime (Nav2 V2 needs LatchedGoalChecker); '
                           'set SCT_OVERLAY to an overlay that has it')
@@ -1240,6 +1245,7 @@ def cmd_status(p):
               f'{env["ROS_DISCOVERY_SERVER"]}, localhost_only {env.get("ROS_LOCALHOST_ONLY", "0")}')
         for pkg in ('stm32_bridge', 'robot_control', 'robot_navigation', 'robot_nav_plugins'):
             print(f'  {pkg:18s} {package_prefix(env, pkg) or "MISSING"}')
+        print(f'localization {resolve_localization(p, env) or "MISSING (robot_navigation not installed)"}')
     except Refused as exc:
         print(f'environment  REFUSED: {exc}')
     print(f'robot_id     {p["ROBOT_ID"]}')
@@ -1248,7 +1254,6 @@ def cmd_status(p):
     if p['LIDAR_YAW_CANDIDATE']:
         print(f'candidate    {p["LIDAR_YAW_CANDIDATE"]} rad (static check only: robot lidar-check)')
     print(f'map / params {m} | {n}')
-    print(f'localization {resolve_localization(p)}')
     procs = scan_processes()
     held = lock_info('workflow')
     print(f'workflow     {"running: " + json.dumps(held) if held else "none (no launcher lock)"}')
@@ -1449,7 +1454,7 @@ def main(argv=None):
                 if why:
                     sonar = 'off'
                     print(f'WARNING sonar guard off for this session (shadow requested): {why}', file=sys.stderr)
-            argv = workflow_argv(p, a.cmd, fleet, auto_pose, camera, sonar)
+            argv = workflow_argv(p, env, a.cmd, fleet, auto_pose, camera, sonar)
             if a.dry_run:
                 return run(argv, env, True, lock=('workflow', a.cmd), session='(new session directory)')
             session = new_session(p, a.cmd)

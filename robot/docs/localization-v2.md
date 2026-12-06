@@ -210,8 +210,15 @@ ros2 launch robot_navigation navigation.launch.py robot_id:=robot_01 \
 ## 6b. Launcher dùng AMCL V2 (06/12/2026, READY FOR HARDWARE TEST)
 
 `robot nav` (`robot/scripts/robot`) truyền
-`localization_params_file:=<SCT_ROBOT_ROOT>/ros2_ws/src/robot_navigation/config/<LOCALIZATION_PARAMS>`.
+`localization_params_file:=<prefix robot_navigation>/share/robot_navigation/config/<LOCALIZATION_PARAMS>`.
 Khoá profile `LOCALIZATION_PARAMS` mặc định là `localization_params_v2.yaml`.
+
+File được lấy từ bản **cài trong runtime** (overlay `SCT_OVERLAY` trước, rồi base
+install). Đây cũng là chỗ launch file tự tìm file mặc định. Launcher không lấy file
+trong checkout `SCT_ROBOT_ROOT/ros2_ws/src`, vì checkout có thể ở commit khác với
+overlay. Ví dụ ngày 06/12/2026: checkout `main` vẫn để `recovery_alpha 0.001/0.1`,
+còn overlay đang chạy đã tắt về 0/0 (commit `8c2406a2`). Giá trị tuyệt đối trong
+profile được dùng nguyên văn.
 Chỉ phần AMCL của V2: launcher **không** truyền `odom_linear_scale`, nên hệ số
 vẫn là 1.0 cho tới khi đo lại 10 m. Lệnh `ros2 launch` gõ tay và mặc định của
 `navigation.launch.py` vẫn là V1.
