@@ -51,7 +51,7 @@ internal static class PoiImportPlanner
 
         var sourceCounts = files.Where(file => file.Capture is not null).GroupBy(file => file.Capture!.Id, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
-        // ADR-0083: each accepted file takes its place among the POIs on the map, so a later file is compared with it too.
+        // ADR-0084: each accepted file takes its place among the POIs on the map, so a later file is compared with it too.
         var positions = (await proposalRepository.ListActivePoiPositionsAsync(map.Id, cancellationToken))
             .ToDictionary(position => position.ProposalId);
         var planned = new List<PoiImportPlannedFile>(files.Count);

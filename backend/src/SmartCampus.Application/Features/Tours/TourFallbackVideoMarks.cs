@@ -1,14 +1,13 @@
 using System.Text.Json;
 using FluentValidation;
 using FluentValidation.Results;
+using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.Routes;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours;
 
-/// <summary>The Operator-selected starting POI saved with a fallback switch.</summary>
-public sealed record FallbackVideoSelection(string VideoUrl, Guid RevisionStopId, int StartSeconds);
-
+/// <summary>ADR-0075 stage 2: the second of the fallback video at which the recording reaches one POI of the Tour's route.</summary>
 public sealed record FallbackVideoMark(Guid RevisionStopId, int StartSeconds);
 
 /// <summary>The marks as stored: they belong to the one fallback video they were set for.</summary>
@@ -56,6 +55,22 @@ public static class TourFallbackVideoMarks
         TourId = tourId, EventType = TourLifecycleEvents.FallbackVideoMarksSet, OccurredAt = now, ActorUserId = actor,
         DataJson = JsonSerializer.Serialize(new FallbackVideoMarksData(videoUrl, marks), Json)
     };
+}
+
+/// <summary>
+/// ADR-0075 stage 2 (update 2026-12-04): the POI the Operator chose for the fallback video, stored as a
+/// <see cref="TourLifecycleEvents.FallbackVideoPoiSelected"/> event; the relay plays from that POI's mark.
+/// </summary>
+public sealed record FallbackVideoPoiData(Guid RevisionStopId);
+
+public static class TourFallbackVideoPoi
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public static FallbackVideoPoiData? Parse(string? dataJson) =>
+        dataJson is null ? null : JsonSerializer.Deserialize<FallbackVideoPoiData>(dataJson, Json);
+
+    public static string Data(Guid revisionStopId) => JsonSerializer.Serialize(new FallbackVideoPoiData(revisionStopId), Json);
 }
 
 /// <summary>The rules a request's marks follow before the route is read.</summary>

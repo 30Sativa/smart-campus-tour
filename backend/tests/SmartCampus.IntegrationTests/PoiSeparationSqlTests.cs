@@ -5,7 +5,7 @@ using SmartCampus.Application.Features.MapPoi;
 namespace SmartCampus.IntegrationTests;
 
 /// <summary>
-/// ADR-0083: a new POI position keeps Routes:MinStopSeparationMeters (1 m by default) from the current revision of every
+/// ADR-0084: a new POI position keeps Routes:MinStopSeparationMeters (1 m by default) from the current revision of every
 /// other POI on the same map that is neither discarded nor retired; create, move, reactivate and import are checked.
 /// </summary>
 public sealed partial class PoiImportSqlTests

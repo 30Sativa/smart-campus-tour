@@ -14,6 +14,8 @@ import { duplicateAreaNames, mapLabel } from '../../technical/poi-labels'
 import { SaveBlockedHint } from '../../technical/TechnicalUi'
 import { useTestedRoutes, useTourOperators, useTourRobots, useTourShifts, useTourSlots } from './hooks'
 import { campusDay } from './tour-calendar'
+import { LEAD_TIME_HINT, firstBookableDay, leadTimeBoundaryDay } from './lead-time'
+import { useNow } from '../../staff/use-now'
 import { tourError } from './tour-messages'
 import type { VersionedRoute } from '../routes/versioned-api'
 import { QUICK_TOUR_RULES, tourKindOf, type TourKind } from './quick-tour'
@@ -113,6 +115,12 @@ export function CreateTourForm({ busy, error, onSubmit }: CreateTourFormProps) {
   const today = campusDay(new Date())
   // Only for the wait shown to Staff; the server sets the quick Tour's latest Start when it creates it.
   const waitMinutes = useTourShifts(today, today, quick).data?.quickTourWaitMinutes
+  // The 72-hour lead time closes every day before the first one with a shift still far enough away; the server still checks.
+  // Re-read each minute, so a form left open moves the first day along with the clock.
+  const now = useNow(60_000)
+  const leadDay = leadTimeBoundaryDay(now)
+  const leadShifts = useTourShifts(leadDay, leadDay, !quick).data?.days.find(item => item.date === leadDay)?.shifts
+  const firstDay = firstBookableDay(now, leadShifts)
   // B12: the server's preview of the quick Tour create would make now; the same for every robot of the route.
   const quickPreview = quick ? (robots.data?.find(robot => robot.robotCode === robotCode) ?? robots.data?.[0])?.quick : null
   const maps = useMapVersions()
@@ -227,7 +235,8 @@ export function CreateTourForm({ busy, error, onSubmit }: CreateTourFormProps) {
       <div className="tour-create-section-heading"><CalendarDays size={18} aria-hidden="true" /><h2 id="create-tour-schedule-title">Lịch &amp; sức chứa</h2></div>
       {quick && <p className="tour-create-schedule-note">Tour nhanh giữ robot ngay từ lúc tạo. Bắt đầu khi Tour đã chốt và robot sẵn sàng.</p>}
       {quick ? null : <>
-      <label className="tour-create-field">Ngày tổ chức<DateInput className="tour-create-input" required min={campusDay(new Date())} value={date} onChange={setDate} />
+      <label className="tour-create-field">Ngày tổ chức<DateInput className="tour-create-input" required min={firstDay} minHint={LEAD_TIME_HINT} value={date} onChange={setDate} />
+        <span className="mt-1 block text-xs text-muted">{LEAD_TIME_HINT}: ngày sớm nhất còn ca là {formatDate(firstDay)}.</span>
         <span className="mt-1 block text-xs text-muted">Giờ Việt Nam. Tới giờ robot không tự chạy; Staff bắt đầu thủ công.</span></label>
       <div className="tour-create-shifts" role="group" aria-label="Ca">
         <p className="text-sm">Ca</p>

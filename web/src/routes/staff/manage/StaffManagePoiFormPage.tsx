@@ -293,6 +293,7 @@ export default function StaffManagePoiFormPage() {
     : cell && !positionKept && clearanceMeters != null && poseClearance(pickerMap!, pickerMap!.pixels ?? null, { x: draft.x!, y: draft.y! }, clearanceMeters) === 'blocked'
       ? clearanceMessage(clearanceMeters) : null
   const positionProblem = tooCloseText ? `${tooCloseText} Đặt lại vị trí ngoài vòng nét đứt.` : obstacleText ? `${obstacleText} Chưa lưu được: đặt lại vị trí trên ô trống.` : null
+
   const typedName = draft.name.trim().toLocaleLowerCase('vi')
   const sameName = typedName ? existing.find(point => point.name.trim().toLocaleLowerCase('vi') === typedName) : undefined
   const contentReady = Boolean(draft.name.trim() && draft.purpose.trim())

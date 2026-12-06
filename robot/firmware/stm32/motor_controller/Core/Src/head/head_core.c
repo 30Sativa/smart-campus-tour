@@ -39,6 +39,12 @@ typedef struct
 	int32_t home_stop_steps;         /* vi tri vat can tinh tu 0, co dau */
 	uint32_t home_settle_start_ms;
 	uint8_t home_phase;              /* HOME_PHASE_* (chi main loop) */
+	/* Ket thuc bang doan di len (chi TILT, HEAD_TILT_APPROACH_CDEG; chi main loop). */
+	int32_t approach_steps;          /* 0 = tat */
+	int32_t approach_floor_steps;    /* cui them khong qua day: cach vat can 1 do */
+	int32_t approach_final;          /* vi tri dich that khi dang cui them / di len */
+	uint8_t approach_need;           /* chuyen dong cuoi co di xuong */
+	uint8_t approach_phase;          /* APPROACH_* */
 } HeadAxis;
 
 static HeadAxis axes[HEAD_AXIS_COUNT];
@@ -54,6 +60,10 @@ static uint8_t s_profile_div = 0U;
 #define HOME_PHASE_SEEK   1U     /* quay toi vat can */
 #define HOME_PHASE_SETTLE 2U     /* dung yen cho roto on dinh */
 #define HOME_PHASE_RETURN 3U     /* tu vat can ve 0 */
+
+#define APPROACH_NONE 0U
+#define APPROACH_DIP  1U         /* cui them approach_steps */
+#define APPROACH_RISE 2U         /* di len lai dich that */
 
 #define PIN_HIGH(port, pin) ((port)->BSRR = (uint32_t)(pin))
 #define PIN_LOW(port, pin)  ((port)->BSRR = ((uint32_t)(pin) << 16U))
@@ -116,6 +126,11 @@ static void HeadCore_InitAxis(HeadAxis *a, const HeadAxisPins *pins,
 	a->home_stop_steps = sign * (int32_t)lroundf((float)home_offset_cdeg * a->steps_per_cdeg);
 	a->home_settle_start_ms = 0U;
 	a->home_phase = HOME_PHASE_NONE;
+	a->approach_steps = 0;
+	a->approach_floor_steps = a->home_stop_steps;
+	a->approach_final = 0;
+	a->approach_need = 0U;
+	a->approach_phase = APPROACH_NONE;
 
 	PIN_LOW(a->pins.step_port, a->pins.step_pin);
 	HeadCore_WriteDir(&a->pins, 1);
@@ -127,6 +142,12 @@ void HeadCore_Init(const HeadAxisPins *pan, const HeadAxisPins *tilt)
 	                  HEAD_PAN_HOME_DIR, HEAD_PAN_HOME_OFFSET_CDEG, HEAD_PAN_HOME_SEEK_CDEG);
 	HeadCore_InitAxis(&axes[HEAD_AXIS_TILT], tilt, HEAD_TILT_MICROSTEP, HEAD_TILT_GEAR_RATIO, HEAD_TILT_LIMIT_CDEG,
 	                  HEAD_TILT_HOME_DIR, HEAD_TILT_HOME_OFFSET_CDEG, HEAD_TILT_HOME_SEEK_CDEG);
+	{
+		HeadAxis *t = &axes[HEAD_AXIS_TILT];
+		t->approach_steps = (int32_t)lroundf((float)HEAD_TILT_APPROACH_CDEG * t->steps_per_cdeg);
+		/* Vat can TILT o phia cui (am): cui them khong qua 1 do truoc vat can. */
+		t->approach_floor_steps = t->home_stop_steps + (int32_t)lroundf(100.0f * t->steps_per_cdeg);
+	}
 	s_profile_div = 0U;
 	s_homing = 0U;
 	s_jog_axes = 0U;
@@ -150,6 +171,30 @@ static int32_t HeadCore_Abs32(int32_t v)
 	return (v < 0) ? -v : v;
 }
 
+/* Huy doan cui-them/di-len dang do; tra ve dich that (goi trong critical section). */
+static int32_t HeadCore_CancelApproachLocked(HeadAxis *a)
+{
+	if (a->approach_phase != APPROACH_NONE)
+	{
+		a->approach_phase = APPROACH_NONE;
+		return a->approach_final;
+	}
+	return a->target;
+}
+
+/* Lenh moi toi new_target: nho xem chuyen dong cuoi co di xuong khong. */
+static void HeadCore_NoteDirectionLocked(HeadAxis *a, int32_t new_target)
+{
+	a->approach_need = (uint8_t)((a->approach_steps > 0) && (new_target < a->pos));
+}
+
+static int32_t HeadCore_ClampCdeg(int32_t cdeg, int32_t limit)
+{
+	if (cdeg > limit)  return limit;
+	if (cdeg < -limit) return -limit;
+	return cdeg;
+}
+
 HeadResult HeadCore_Command(int32_t pan_cdeg, int32_t tilt_cdeg)
 {
 	int32_t pan_steps;
@@ -163,11 +208,13 @@ HeadResult HeadCore_Command(int32_t pan_cdeg, int32_t tilt_cdeg)
 	{
 		return HEAD_ERR_NOT_ZEROED;
 	}
-	if ((HeadCore_Abs32(pan_cdeg) > axes[HEAD_AXIS_PAN].limit_cdeg) ||
-	    (HeadCore_Abs32(tilt_cdeg) > axes[HEAD_AXIS_TILT].limit_cdeg))
+	if ((HeadCore_Abs32(pan_cdeg) > HEAD_ANGLE_MAX_CDEG) || (HeadCore_Abs32(tilt_cdeg) > HEAD_ANGLE_MAX_CDEG))
 	{
 		return HEAD_ERR_LIMIT;
 	}
+	/* Vuot gioi han mem: di toi gioi han (gan vat can nhung khong cham), khong tu choi. */
+	pan_cdeg = HeadCore_ClampCdeg(pan_cdeg, axes[HEAD_AXIS_PAN].limit_cdeg);
+	tilt_cdeg = HeadCore_ClampCdeg(tilt_cdeg, axes[HEAD_AXIS_TILT].limit_cdeg);
 
 	pan_steps = HeadCore_CdegToSteps(&axes[HEAD_AXIS_PAN], pan_cdeg);
 	tilt_steps = HeadCore_CdegToSteps(&axes[HEAD_AXIS_TILT], tilt_cdeg);
@@ -176,6 +223,10 @@ HeadResult HeadCore_Command(int32_t pan_cdeg, int32_t tilt_cdeg)
 	__disable_irq();
 	axes[HEAD_AXIS_PAN].speed_cap = axes[HEAD_AXIS_PAN].max_sps;
 	axes[HEAD_AXIS_TILT].speed_cap = axes[HEAD_AXIS_TILT].max_sps;
+	(void)HeadCore_CancelApproachLocked(&axes[HEAD_AXIS_PAN]);
+	(void)HeadCore_CancelApproachLocked(&axes[HEAD_AXIS_TILT]);
+	HeadCore_NoteDirectionLocked(&axes[HEAD_AXIS_PAN], pan_steps);
+	HeadCore_NoteDirectionLocked(&axes[HEAD_AXIS_TILT], tilt_steps);
 	axes[HEAD_AXIS_PAN].target = pan_steps;
 	axes[HEAD_AXIS_TILT].target = tilt_steps;
 	__enable_irq();
@@ -239,7 +290,12 @@ HeadResult HeadCore_Step(int32_t pan_full_steps, int32_t tilt_full_steps)
 		}
 		a->speed_cap = a->jog_sps;
 		/* Cong don vao DICH (khong phai vi tri): nhan nhanh 5 lan = 5 buoc. */
-		a->target = HeadCore_ClampToLimit(a, (int64_t)a->target + ((int64_t)delta[i] * a->micro));
+		{
+			int32_t base = HeadCore_CancelApproachLocked(a);
+			int32_t next = HeadCore_ClampToLimit(a, (int64_t)base + ((int64_t)delta[i] * a->micro));
+			HeadCore_NoteDirectionLocked(a, next);
+			a->target = next;
+		}
 	}
 	__enable_irq();
 	return HEAD_OK;
@@ -269,7 +325,9 @@ HeadResult HeadCore_Jog(int8_t pan_dir, int8_t tilt_dir, uint32_t now_ms)
 		if (dir[i] != 0)
 		{
 			a->speed_cap = a->jog_sps;
+			(void)HeadCore_CancelApproachLocked(a);
 			a->target = (dir[i] > 0) ? a->limit_steps : -a->limit_steps;
+			HeadCore_NoteDirectionLocked(a, a->target);
 			s_jog_axes |= bit;
 		}
 		else if ((s_jog_axes & bit) != 0U)
@@ -311,6 +369,8 @@ HeadResult HeadCore_Zero(void)
 		axes[i].phase_acc = 0U;
 		axes[i].step_pending = 0U;
 		axes[i].speed_cap = axes[i].max_sps;
+		axes[i].approach_need = 0U;
+		axes[i].approach_phase = APPROACH_NONE;
 	}
 	s_zeroed = 1U;
 	s_enabled = 1U;
@@ -368,6 +428,8 @@ HeadResult HeadCore_Home(void)
 		a->speed_cap = a->home_sps;
 		a->target = HeadCore_AlignedSeekLocked(a);
 		a->home_phase = HOME_PHASE_SEEK;
+		a->approach_need = 0U;
+		a->approach_phase = APPROACH_NONE;
 	}
 	s_zeroed = 0U;
 	s_homing = 1U;
@@ -376,6 +438,56 @@ HeadResult HeadCore_Home(void)
 
 	HeadCore_WriteEnable(1U);
 	return HEAD_OK;
+}
+
+/* Ket thuc bang doan di len (HEAD_TILT_APPROACH_CDEG): truc dung yen sau mot
+ * chuyen dong di xuong -> cui them approach_steps -> di len lai dich that. */
+static void HeadCore_ServiceApproach(void)
+{
+	for (uint8_t i = 0U; i < HEAD_AXIS_COUNT; i++)
+	{
+		HeadAxis *a = &axes[i];
+		if ((a->approach_steps <= 0) || ((s_jog_axes & (1U << i)) != 0U) || (HeadCore_IsMoving(i) != 0U))
+		{
+			continue;
+		}
+		__disable_irq();
+		if (a->approach_phase == APPROACH_DIP)
+		{
+			a->target = a->approach_final;
+			a->approach_phase = APPROACH_RISE;
+		}
+		else if (a->approach_phase == APPROACH_RISE)
+		{
+			a->approach_phase = APPROACH_NONE;
+		}
+		else if (a->approach_need != 0U)
+		{
+			int32_t dip = a->pos - a->approach_steps;
+			a->approach_need = 0U;
+			if (dip < a->approach_floor_steps) dip = a->approach_floor_steps;
+			if (dip < a->pos)
+			{
+				a->approach_final = a->pos;
+				a->speed_cap = a->jog_sps;
+				a->target = dip;
+				a->approach_phase = APPROACH_DIP;
+			}
+		}
+		__enable_irq();
+	}
+}
+
+/* Dang (hoac sap) cui-them/di-len: van bao MOVING de host cho het. */
+static uint8_t HeadCore_ApproachBusy(uint8_t axis)
+{
+	const HeadAxis *a = &axes[axis];
+	if ((a->approach_steps <= 0) || (s_enabled == 0U) || (s_zeroed == 0U) || (s_homing != 0U))
+	{
+		return 0U;
+	}
+	return (uint8_t)((a->approach_phase != APPROACH_NONE) ||
+	                 ((a->approach_need != 0U) && ((s_jog_axes & (1U << axis)) == 0U)));
 }
 
 void HeadCore_Service(uint32_t now_ms)
@@ -393,6 +505,11 @@ void HeadCore_Service(uint32_t now_ms)
 		}
 		__enable_irq();
 		s_jog_axes = 0U;
+	}
+
+	if ((s_enabled != 0U) && (s_zeroed != 0U) && (s_homing == 0U))
+	{
+		HeadCore_ServiceApproach();
 	}
 
 	if (s_homing == 0U)
@@ -455,6 +572,8 @@ void HeadCore_Off(void)
 		axes[i].step_pending = 0U;
 		axes[i].pulse_ticks = 0U;
 		axes[i].target = axes[i].pos;
+		axes[i].approach_need = 0U;
+		axes[i].approach_phase = APPROACH_NONE;
 		PIN_LOW(axes[i].pins.step_port, axes[i].pins.step_pin);
 	}
 	__enable_irq();
@@ -474,7 +593,10 @@ void HeadCore_Halt(void)
 	s_jog_axes = 0U;
 	for (uint8_t i = 0U; i < HEAD_AXIS_COUNT; i++)
 	{
+		/* STOP la dung: bo doan cui-them/di-len, khong tu chay them. */
 		axes[i].home_phase = HOME_PHASE_NONE;
+		axes[i].approach_need = 0U;
+		axes[i].approach_phase = APPROACH_NONE;
 		HeadCore_HaltAxisLocked(&axes[i]);
 	}
 	__enable_irq();
@@ -491,7 +613,8 @@ void HeadCore_GetStatus(HeadStatus *status)
 	__disable_irq();
 	pan_pos = axes[HEAD_AXIS_PAN].pos;
 	tilt_pos = axes[HEAD_AXIS_TILT].pos;
-	moving = (uint8_t)(HeadCore_IsMoving(HEAD_AXIS_PAN) | HeadCore_IsMoving(HEAD_AXIS_TILT));
+	moving = (uint8_t)(HeadCore_IsMoving(HEAD_AXIS_PAN) | HeadCore_IsMoving(HEAD_AXIS_TILT) |
+	                   HeadCore_ApproachBusy(HEAD_AXIS_PAN) | HeadCore_ApproachBusy(HEAD_AXIS_TILT));
 	__enable_irq();
 
 	status->zeroed = s_zeroed;

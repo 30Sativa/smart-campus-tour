@@ -1,8 +1,8 @@
-using FluentValidation;
 using System.Diagnostics;
-using Microsoft.Data.SqlClient;
+using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
 using SmartCampus.Api.Common.Responses;
+using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.MapPoi;
 using SmartCampus.Application.Features.Tours;
@@ -11,27 +11,17 @@ using SmartCampus.Domain.Exceptions;
 namespace SmartCampus.Api.ExceptionHandling;
 
 public sealed class GlobalExceptionHandler(
-    ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
+    ILogger<GlobalExceptionHandler> logger,
+    IDatabaseErrorClassifier? dbErrorClassifier = null) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext,
         Exception exception,
         CancellationToken cancellationToken)
     {
-        var (statusCode, message, errors) = exception switch
+        var effectiveException = dbErrorClassifier?.TryTranslateUniqueViolation(exception) ?? exception;
+        var (statusCode, message, errors) = effectiveException switch
         {
-            _ when IsPendingEmailChangeUniqueViolation(exception) => (
-                StatusCodes.Status409Conflict,
-                "Dòng này đã có yêu cầu đổi email đang chờ Staff xử lý.",
-                (object?)new { code = "EMAIL_CHANGE_PENDING" }),
-            _ when IsRobotCodeUniqueViolation(exception) => (
-                StatusCodes.Status409Conflict,
-                "Mã robot đã được đăng ký. Kiểm tra lại mã robot trước khi thử lại.",
-                (object?)new { code = "ROBOT_CODE_CONFLICT" }),
-            _ when IsMapPackageUniqueViolation(exception) => (
-                StatusCodes.Status409Conflict,
-                "Gói này đã được tải lên ở khu vực này.",
-                (object?)new { code = "MAP_PACKAGE_DUPLICATE" }),
             ValidationException validationException when UnprocessableFailure(validationException) is { } failure => (
                 StatusCodes.Status422UnprocessableEntity,
                 failure.ErrorMessage,
@@ -119,7 +109,8 @@ public sealed class GlobalExceptionHandler(
             logger.LogError(
                 "Request {TraceId} failed with {ExceptionType}; SQL error {SqlNumber}.",
                 Activity.Current?.TraceId.ToString() ?? httpContext.TraceIdentifier,
-                exception.GetType().FullName, SqlNumber(exception));
+                exception.GetType().FullName,
+                dbErrorClassifier?.GetProviderErrorNumber(exception));
         }
 
         httpContext.Response.StatusCode = statusCode;
@@ -140,19 +131,6 @@ public sealed class GlobalExceptionHandler(
         return true;
     }
 
-    private static int? SqlNumber(Exception error) => error is SqlException sql ? sql.Number :
-        error.InnerException is null ? null : SqlNumber(error.InnerException);
-
-    private static bool IsPendingEmailChangeUniqueViolation(Exception error) =>
-        (error is SqlException { Number: 2601 or 2627 } sql &&
-         sql.Message.Contains("UX_RosterEmailChangeRequests_OnePending", StringComparison.Ordinal)) ||
-        (error.InnerException is not null && IsPendingEmailChangeUniqueViolation(error.InnerException));
-
-    private static bool IsMapPackageUniqueViolation(Exception error) =>
-        (error is SqlException { Number: 2601 or 2627 } sql &&
-         sql.Message.Contains("UX_MapVersions_Area_PackageSha256", StringComparison.Ordinal)) ||
-        (error.InnerException is not null && IsMapPackageUniqueViolation(error.InnerException));
-
     private static FluentValidation.Results.ValidationFailure? UnprocessableFailure(ValidationException exception) =>
         exception.Errors.FirstOrDefault(failure =>
             failure.ErrorCode is MapPoiErrorCodes.CameraPresetInvalid or MapPoiErrorCodes.PoseClearanceInsufficient
@@ -161,11 +139,6 @@ public sealed class GlobalExceptionHandler(
     /// <summary>ADR-0079: a missing narration on POI create is a 400 the web can recognise by its code.</summary>
     private static FluentValidation.Results.ValidationFailure? BadRequestFailure(ValidationException exception) =>
         exception.Errors.FirstOrDefault(failure => failure.ErrorCode is MapPoiErrorCodes.NarrationRequired);
-
-    private static bool IsRobotCodeUniqueViolation(Exception error) =>
-        (error is SqlException { Number: 2601 or 2627 } sql &&
-         sql.Message.Contains("UQ_Robots_RobotCode", StringComparison.Ordinal)) ||
-        (error.InnerException is not null && IsRobotCodeUniqueViolation(error.InnerException));
 
     private static IReadOnlyDictionary<string, string[]> CreateValidationErrors(
         ValidationException exception)

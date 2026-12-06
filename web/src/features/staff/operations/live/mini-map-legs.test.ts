@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TourLeg } from '../../components/fleet-twin'
-import { miniMapLegs, pathAhead, trimEnd } from './mini-map-legs'
+import { endsAt, miniMapLegs, pathAhead, trimEnd } from './mini-map-legs'
 
 const legs: TourLeg[] = [
   { from: { x: 0, y: 0 }, to: { x: 4, y: 0 }, kind: 'visited' },
@@ -9,6 +9,14 @@ const legs: TourLeg[] = [
 ]
 
 describe('mini map legs', () => {
+  it('takes a planned path as the plan to a target only when it ends there', () => {
+    const path = [{ x: 0, y: 0 }, { x: 2, y: 1 }, { x: 4, y: 3.6 }]
+
+    expect(endsAt(path, { x: 4, y: 4 })).toBe(true)
+    expect(endsAt(path, { x: 4, y: 5 })).toBe(false)
+    expect(endsAt([], { x: 4, y: 4 })).toBe(false)
+  })
+
   it('draws the Tour legs straight while the robot is not driving', () => {
     expect(miniMapLegs(legs, null, null).map(leg => leg.points)).toEqual(legs.map(leg => [leg.from, leg.to]))
   })

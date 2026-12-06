@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Application.Common.Authentication;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Features.FleetSync;
@@ -44,16 +45,13 @@ public sealed class HubOperatorConsolePresence : IOperatorConsolePresence
 
     public void Connected(ClaimsPrincipal? user)
     {
-        if (UserId(user) is { } id) connections.AddOrUpdate(id, 1, (_, count) => count + 1);
+        if (user.TryGetUserId() is { } id) connections.AddOrUpdate(id, 1, (_, count) => count + 1);
     }
 
     public void Disconnected(ClaimsPrincipal? user)
     {
-        if (UserId(user) is { } id) connections.AddOrUpdate(id, 0, (_, count) => Math.Max(0, count - 1));
+        if (user.TryGetUserId() is { } id) connections.AddOrUpdate(id, 0, (_, count) => Math.Max(0, count - 1));
     }
-
-    private static Guid? UserId(ClaimsPrincipal? user) =>
-        Guid.TryParse(user?.FindFirstValue(ClaimTypes.NameIdentifier) ?? user?.FindFirstValue("sub"), out var id) ? id : null;
 }
 
 public sealed record FleetOperationsRobot(

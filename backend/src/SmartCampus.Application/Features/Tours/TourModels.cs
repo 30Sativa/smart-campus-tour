@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.Routes;
 
@@ -41,7 +42,8 @@ public sealed record TourSummary(Guid Id, string Name, string? Description, Guid
     TourExecutionSummary? Execution = null, RouteTestParticipantView? Operator = null,
     IReadOnlyList<ConflictBlocker>? ReadyBlockers = null, int Capacity = 0, int HeldSeats = 0,
     DateTimeOffset? RegistrationClosesAt = null, bool IsShortNotice = false,
-    DateTimeOffset? LatestStartAt = null, DateTimeOffset? AutoCancelAt = null);
+    DateTimeOffset? LatestStartAt = null, DateTimeOffset? AutoCancelAt = null,
+    DateTimeOffset? StartedAt = null, DateTimeOffset? EndedAt = null, string? EndReason = null);
 /// <summary>
 /// Read-only situation of a Tour for list rows. <see cref="CommandState"/> is the current leg's GoTo, the command
 /// <c>GetTour</c> shows. <see cref="NeedsReconcile"/> is true while any GoTo of the Tour is UNKNOWN, in any Tour state.
@@ -109,10 +111,14 @@ public sealed record TourDetails(TourSummary Tour, RouteDetails? Route, RouteDet
     TourVideoModeView? Video = null,
     // ADR-0075 stage 2: where each POI starts in the current fallback video, in recording order; empty without marks.
     IReadOnlyList<FallbackVideoMark>? FallbackVideoMarks = null,
+    // Who marked the Tour READY (the latest READY not followed by a reopen) and who last reopened it, if anyone.
+    ActorStamp? ReadyBy = null, ActorStamp? LastReopenedBy = null,
     // ADR-0080 amendment: the narration Viewers hear at the current stop, for the Operator's recorder; null otherwise.
     TourNarrationNowView? Narration = null);
 public sealed record TourEndedEarlyView(Guid ActorUserId, string ActorName, Guid? OperatorUserId, string? OperatorName,
     DateTimeOffset? OperatorLastSeenAt);
+/// <summary>A READY or REOPENED TourEvent with its actor's name, in event order.</summary>
+public sealed record TourLifecycleStamp(string EventType, ActorStamp Actor);
 /// <summary>The running state of a Tour: null fields until Start; <see cref="DwellDeadlineAt"/> is display only (ADR-0043 D12).</summary>
 public sealed record TourExecutionView(string State, string? OperationalStatus, string? AssistanceReason, string? CurrentStep,
     Guid? CurrentLegId, string? CurrentLegKind, Guid? CurrentRevisionStopId, Guid? LastArrivedRevisionStopId,
@@ -125,11 +131,12 @@ public sealed record TourAutoAdvanceView(bool Enabled, string? BlockedReason);
 public sealed record TourActionAvailability(bool Allowed, string? Reason, IReadOnlyList<string> BlockedBy);
 /// <summary>
 /// <see cref="Open"/> is Start with HoldAtStart (the robot's localization and motion readiness are shown, not required);
-/// <see cref="Pause"/> stops the current leg; <see cref="Skip"/> skips the POI the robot would go to next.
+/// <see cref="Pause"/> stops the current leg; <see cref="Skip"/> skips the POI the robot would go to next;
+/// <see cref="ContinueAfterRestart"/> takes the Tour back after a backend restart without a command (ADR-0087).
 /// </summary>
 public sealed record TourAllowedActions(TourActionAvailability Start, TourActionAvailability Next, TourActionAvailability EndEarly,
     TourActionAvailability RetryLeg, TourActionAvailability Reconcile, TourActionAvailability? Open = null,
-    TourActionAvailability? Pause = null, TourActionAvailability? Skip = null);
+    TourActionAvailability? Pause = null, TourActionAvailability? Skip = null, TourActionAvailability? ContinueAfterRestart = null);
 public sealed record TourMutationResult(Guid Id);
 public sealed record TourViewerPresence(int Accepted, int Joined);
 /// <summary>TourEvent types and receipt actions. Short-notice creation, READY and Reopen are not operational use of the Tour; the rest are.</summary>
@@ -166,6 +173,8 @@ public static class TourLifecycleEvents
     public const string CommandUnknown = "COMMAND_UNKNOWN";
     public const string CommandReconciled = "COMMAND_RECONCILED";
     public const string BackendRestarted = "TOUR_BACKEND_RESTARTED";
+    /// <summary>ADR-0087: the Operator took a Tour back after a restart from its stored state; CommandId and ReasonCode name the leg's command and its state.</summary>
+    public const string ContinuedAfterRestart = "TOUR_CONTINUED_AFTER_RESTART";
     public const string InspectionReleased = "ROBOT_INSPECTION_RELEASED";
     public const string DispatchChanged = "ROBOT_DISPATCH_CHANGED";
     public const string CapacityChanged = "TOUR_CAPACITY_CHANGED";
@@ -182,4 +191,6 @@ public static class TourLifecycleEvents
     public const string VideoLiveRestored = "VIDEO_LIVE_RESTORED";
     /// <summary>ADR-0075 stage 2: Staff set the second each POI starts in the fallback video; DataJson names the video and the marks.</summary>
     public const string FallbackVideoMarksSet = "FALLBACK_VIDEO_MARKS_SET";
+    /// <summary>ADR-0075 stage 2: while Viewers watch the fallback video, the Operator chose the POI it plays from; DataJson names the stop.</summary>
+    public const string FallbackVideoPoiSelected = "FALLBACK_VIDEO_POI_SELECTED";
 }

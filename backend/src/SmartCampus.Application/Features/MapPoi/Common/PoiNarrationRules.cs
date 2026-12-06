@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SmartCampus.Application.Common.Models;
 using FluentValidation;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
@@ -71,7 +72,7 @@ internal static class PoiNarrationRules
 
     public static void EnsureRowVersion(PoiNarrationRevision narration, string expectedRowVersion)
     {
-        if (!narration.RowVersion.AsSpan().SequenceEqual(PoiProposalRowVersion.Decode(expectedRowVersion)))
+        if (!narration.RowVersion.AsSpan().SequenceEqual(RowVersionToken.Decode(expectedRowVersion)))
             throw StaleVersion();
     }
 

@@ -55,11 +55,11 @@ describe('MapVersionTable', () => {
     expect(detail).toHaveTextContent('Dùng được để soạn POI')
     expect(detail).toHaveTextContent('a-v2.zip')
     expect(detail).toHaveTextContent('a'.repeat(64))
-    // The deployment check is recorded in the robot's setup now; the detail hands the version over to a robot.
+    // One-way rule: Maps never assigns robots or records deployment checks.
     expect(within(detail).queryByRole('button', { name: 'Ghi kết quả kiểm tra' })).not.toBeInTheDocument()
-    fireEvent.click(within(detail).getByRole('button', { name: 'Gán cho robot…' }))
-    expect(await screen.findByRole('dialog', { name: 'Gán A · v2 cho robot' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Quay lại' }))
+    expect(within(detail).queryByRole('button', { name: 'Gán cho robot…' })).not.toBeInTheDocument()
+    expect(detail).toHaveTextContent('Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ.')
+    expect(within(detail).getByRole('link', { name: 'Mở trang Robot' })).toHaveAttribute('href', '/technical/robots')
     fireEvent.click(screen.getByRole('button', { name: 'Xem phiên bản 1' }))
     expect(screen.getByRole('dialog', { name: 'A · v1' })).toHaveTextContent('phiên bản cũ, mới nhất là phiên bản 2')
     fireEvent.click(screen.getByRole('button', { name: 'Tải phiên bản mới' }))
@@ -70,20 +70,22 @@ describe('MapVersionTable', () => {
     show([version('a', 'A', 2, passed), version('a', 'A', 1, running({ id: 'robot-7', robotCode: 'amr_07', displayName: 'AMR 07', readiness: ready('A · v1') }))])
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v2' }))
     const newest = screen.getByRole('dialog', { name: 'A · v2' })
-    expect(newest).toHaveTextContent('Chưa có. AMR 07 đang chạy phiên bản 1.')
+    expect(newest).toHaveTextContent('AMR 07 đang chạy phiên bản 1.')
+    expect(newest).toHaveTextContent('Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ.')
+    expect(within(newest).getByRole('link', { name: 'Mở trang Robot' })).toHaveAttribute('href', '/technical/robots')
     fireEvent.click(screen.getByRole('button', { name: 'Xem phiên bản 1' }))
     const detail = screen.getByRole('dialog', { name: 'A · v1' })
-    expect(within(detail).getByRole('link', { name: 'AMR 07 · amr_07' })).toHaveAttribute('href', '/technical/robots?robot=robot-7')
+    expect(detail).toHaveTextContent('Robot đang dùng: AMR 07 (amr_07)')
+    expect(within(detail).getByRole('link', { name: 'Mở thiết lập robot' })).toHaveAttribute('href', '/technical/robots?robot=robot-7')
     expect(detail).toHaveTextContent('Sẵn sàng · A · v1')
-    expect(detail).toHaveTextContent('Đổi bản đồ và kiểm tra triển khai trong hộp Thiết lập của robot.')
-    expect(within(detail).queryByRole('button', { name: /Gán bản đồ|Đổi bản đồ/ })).not.toBeInTheDocument()
+    expect(within(detail).queryByRole('button', { name: /Gán bản đồ|Đổi bản đồ|Gán cho robot/ })).not.toBeInTheDocument()
   })
 
   it('keeps the checks that once passed as read-only history, apart from the running robot', () => {
     show([version('a', 'A', 1, passed)])
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v1' }))
     const detail = screen.getByRole('dialog', { name: 'A · v1' })
-    expect(detail).toHaveTextContent('Chưa có robot')
+    expect(detail).toHaveTextContent('Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ.')
     expect(detail).toHaveTextContent(/Đã từng kiểm tra đạtamr_01 · /)
   })
 
@@ -100,7 +102,9 @@ describe('MapVersionTable', () => {
   it('says when no robot holds the area', () => {
     show([version('a', 'A', 1)])
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v1' }))
-    expect(screen.getByRole('dialog', { name: 'A · v1' })).toHaveTextContent('Chưa có robot')
+    const detail = screen.getByRole('dialog', { name: 'A · v1' })
+    expect(detail).toHaveTextContent('Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ.')
+    expect(within(detail).getByRole('link', { name: 'Mở trang Robot' })).toHaveAttribute('href', '/technical/robots')
   })
 
   it('shows the uploaded floor plan in the detail, and says so when it cannot load', () => {

@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.RosterEmailCorrection;
@@ -44,7 +45,10 @@ public sealed class EfRosterEmailChangeRepository(ApplicationDbContext context) 
     public async Task<IReadOnlyList<RosterEmailChangeView>> ListAsync(Guid? registrationId, Guid? representativeOwner,
         string? state, CancellationToken ct)
     {
-        var query = context.RosterEmailChangeRequests.AsNoTracking().AsQueryable();
+        // A PENDING request whose row was removed or whose registration was cancelled can never be decided
+        // (ROW_UNAVAILABLE) and no other reader counts it as pending, so it is not listed either. The stored request stays.
+        var query = context.RosterEmailChangeRequests.AsNoTracking()
+            .Where(request => request.State != "PENDING" || request.RosterRow.IsActive);
         if (registrationId is not null) query = query.Where(request => request.RosterRow.RegistrationId == registrationId);
         if (representativeOwner is not null) query = query.Where(request => request.RosterRow.Registration.RepresentativeUserId == representativeOwner);
         if (!string.IsNullOrWhiteSpace(state)) query = query.Where(request => request.State == state);

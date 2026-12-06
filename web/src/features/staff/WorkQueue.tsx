@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { CalendarClock, ChevronDown, ClipboardCheck, Mail, MapPin, type LucideIcon } from 'lucide-react'
+import { CalendarClock, ChevronDown, ClipboardCheck, KeyRound, Mail, MapPin, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import { LoadingPanel, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../components/ui/ui-classes'
@@ -11,6 +11,8 @@ import { expiryLabel, reviewTime } from '../administration/registrations/present
 import { useTours } from '../administration/tours/hooks'
 import type { TourBlocker } from '../administration/tours/types'
 import { useReviewParam } from '../administration/use-review-param'
+import { REQUEST_REASONS } from '../registrations/invitations/reissue-request'
+import { useStaffReissueRequests } from '../registrations/invitations/use-reissue-requests'
 import { usePoiProposals } from '../technical/technical-hooks'
 import { ErrorPanel } from './StaffUi'
 import { useNow } from './use-now'
@@ -32,6 +34,7 @@ export function WorkQueue({ urgent }: { urgent: boolean }) {
   const scheduled = useTours({ state: 'SCHEDULED', page: 1, size: PREVIEW, sort: 'scheduledStartAt', readyBlockers: true })
   const pois = usePoiProposals()
   const emailChanges = useStaffEmailChanges()
+  const reissueRequests = useStaffReissueRequests()
   const now = useNow(30_000)
   const { open: openReview } = useReviewParam()
   const [toggled, setToggled] = useState<boolean | null>(null)
@@ -43,9 +46,11 @@ export function WorkQueue({ urgent }: { urgent: boolean }) {
   const poiWaiting = pois.isSuccess ? pois.data.filter(p => !p.retiredAt && poiStatus(p) === 'WAIT').length : null
   // `canReview`: a request left PENDING on a Tour that has moved on is no longer anyone's work. Nearest deadline first.
   const reviewableEmails = emailChanges.isSuccess ? emailChanges.data.filter(item => item.canReview).sort((a, b) => a.expiresAt.localeCompare(b.expiresAt)) : null
+  // ADR-0086: oldest request first; one the Tour no longer allows reissuing is not Staff work.
+  const reviewableReissues = reissueRequests.isSuccess ? reissueRequests.data.filter(item => item.canReview).sort((a, b) => a.requestedAt.localeCompare(b.requestedAt)) : null
   const figure = (value: number | null) => value ?? '-'
   // Every section read and empty: one line, not four "0" headings.
-  const nothing = [pending, notReady, poiWork, reviewableEmails?.length ?? null].every(value => value === 0)
+  const nothing = [pending, notReady, poiWork, reviewableEmails?.length ?? null, reviewableReissues?.length ?? null].every(value => value === 0)
 
   if (nothing) return (
     <section className={panelClass} aria-label="Hàng chờ chuẩn bị">
@@ -62,7 +67,7 @@ export function WorkQueue({ urgent }: { urgent: boolean }) {
         </button>} />
       {!open ? <p className="px-3.5 py-3 text-[13px] text-[#475569]">
         {urgent && <span className="block font-semibold text-[#9d3428]">Đang có việc cần xử lý ngay ở trên. Hàng chờ tạm ẩn.</span>}
-        {figure(pending)} đăng ký chờ duyệt · {figure(notReady)} Tour chưa chốt · {figure(poiWork)} POI cần hoàn thiện · {figure(reviewableEmails?.length ?? null)} yêu cầu đổi email
+        {figure(pending)} đăng ký chờ duyệt · {figure(notReady)} Tour chưa chốt · {figure(poiWork)} POI cần hoàn thiện · {figure(reviewableEmails?.length ?? null)} yêu cầu đổi email · {figure(reviewableReissues?.length ?? null)} yêu cầu cấp mã mới
       </p> : <div className="px-5 pt-4 pb-5">
         <QueueSection icon={ClipboardCheck} tone="amber" title="Đăng ký chờ duyệt" total={pending} error={registrations.isError ? registrations.error : null} loading={registrations.isPending} onRetry={() => void registrations.refetch()}
           note="Gửi trước hiện trước. Mục tiêu xử lý trong 2 ngày làm việc; thời gian chờ tính theo ngày lịch."
@@ -81,6 +86,17 @@ export function WorkQueue({ urgent }: { urgent: boolean }) {
               <span className="block truncate text-xs text-[#64748b]">Gửi lúc {reviewTime(item.createdAt)}{expiryLabel(item.expiresAt, now) ? ` · ${expiryLabel(item.expiresAt, now)}` : ''}</span>
             </span>
             <button type="button" onClick={() => openReview(item.registrationId)} className={buttonClass('secondary', 'sm')}>Xem yêu cầu <span className="sr-only">đổi email dòng {item.rowNumber}</span></button>
+          </li>)}
+        </QueueSection>
+
+        <QueueSection icon={KeyRound} tone="sky" title="Yêu cầu cấp mã mới chờ duyệt" total={reviewableReissues?.length ?? null} error={reissueRequests.isError ? reissueRequests.error : null} loading={reissueRequests.isPending} onRetry={() => void reissueRequests.refetch()}
+          note="Đại diện xin cấp mã mới cho một người nhận. Duyệt bằng cấp mã mới, hoặc từ chối kèm lý do, trong danh sách lời mời của đăng ký." more={null}>
+          {reviewableReissues?.map(item => <li key={item.requestId} className={queueItem}>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px] font-semibold text-[#0f172a]">Dòng {item.rowNumber}: {item.displayName} · {REQUEST_REASONS[item.reason] ?? item.reason}</span>
+              <span className="block truncate text-xs text-[#64748b]">{item.tourName} · {formatSlot(item.tourStartAt)} · Gửi lúc {reviewTime(item.requestedAt)}</span>
+            </span>
+            <button type="button" onClick={() => openReview(item.registrationId)} className={buttonClass('secondary', 'sm')}>Xem yêu cầu <span className="sr-only">cấp mã mới dòng {item.rowNumber}</span></button>
           </li>)}
         </QueueSection>
 

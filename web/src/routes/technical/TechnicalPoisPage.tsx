@@ -7,7 +7,6 @@ import { Modal } from '../../components/ui/Drawer'
 import { copyWithNotice } from '../../components/ui/clipboard'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { buttonClass, inputClass, labelClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
-import { DeployToRobotDialog } from '../../features/technical/DeployToRobotDialog'
 import { ReadyRobotField } from '../../features/technical/ReadyRobotField'
 import { EvidencePhotoField, EvidencePhotoList } from '../../features/technical/EvidencePhotos'
 import { useEvidencePhotos } from '../../features/technical/use-evidence-photos'
@@ -57,9 +56,6 @@ export default function TechnicalPoisPage() {
   // Holds the row itself: saving moves it between lists, and the dialog must not unmount mid-save.
   const [selected, setSelected] = useState<PoiRow | null>(null)
   const [viewing, setViewing] = useState<PoiRow | null>(null)
-  // The robot picker replaces the check form rather than opening inside its <form> (see ReadyRobotField); it keeps
-  // the row so Hủy reopens that form.
-  const [assigning, setAssigning] = useState<{ mapVersionId: string; mapLabel: string; preselectRobotId?: string; row: PoiRow } | null>(null)
   // `?poi=<proposalId>` is where the robot page sends someone back to: it reopens that POI's check or its result.
   const [searchParams, setSearchParams] = useSearchParams()
   const [linkedPoi, setLinkedPoi] = useState(() => searchParams.get('poi'))
@@ -85,7 +81,6 @@ export default function TechnicalPoisPage() {
     setLinkedPoi(null)
     if (row) setSelected(row)
   }
-  const reopen = (row: PoiRow) => setSelected(rows.find(item => item.proposalId === row.proposalId) ?? row)
   // Newest submission first; a revision without a submit time goes last.
   const visible = rows.filter(row => row.filter === filter)
     .sort((a, b) => (b.revision.submittedAt ? Date.parse(b.revision.submittedAt) : -Infinity) - (a.revision.submittedAt ? Date.parse(a.revision.submittedAt) : -Infinity) || 0)
@@ -131,10 +126,7 @@ export default function TechnicalPoisPage() {
       </section>
 
       {viewing && <PoiDetailModal row={viewing} mapName={mapName(viewing.revision.mapKey)} onClose={() => setViewing(null)} onRecord={() => { setViewing(null); setSelected(viewing) }} />}
-      {selected?.recordable && <VerifyModal key={selected.proposalId} proposal={selected} mapName={mapName(selected.revision.mapKey)} onClose={() => setSelected(null)}
-        onAssignRobot={(mapLabel, preselectRobotId) => { setAssigning({ mapVersionId: selected.revision.mapVersionId, mapLabel, preselectRobotId, row: selected }); setSelected(null) }} />}
-      {assigning && <DeployToRobotDialog mapVersionId={assigning.mapVersionId} mapLabel={assigning.mapLabel} preselectRobotId={assigning.preselectRobotId} returnTo={poiReturnPath(assigning.row.proposalId)}
-        onClose={() => { reopen(assigning.row); setAssigning(null) }} />}
+      {selected?.recordable && <VerifyModal key={selected.proposalId} proposal={selected} mapName={mapName(selected.revision.mapKey)} onClose={() => setSelected(null)} />}
       {selected && !selected.recordable && <PoiResultModal key={selected.proposalId} proposalId={selected.proposalId} revision={selected.revision} mapName={mapName(selected.revision.mapKey)} onClose={() => setSelected(null)} />}
     </TechnicalPage>
   )
@@ -175,7 +167,7 @@ function PoiDetailModal({ row, mapName, onClose, onRecord }: { row: PoiRow; mapN
   )
 }
 
-function VerifyModal({ proposal, mapName, onClose, onAssignRobot }: { proposal: PoiVerificationQueueItem; mapName: string; onClose: () => void; onAssignRobot: (mapLabel: string, preselectRobotId?: string) => void }) {
+function VerifyModal({ proposal, mapName, onClose }: { proposal: PoiVerificationQueueItem; mapName: string; onClose: () => void }) {
   const verify = useVerifyPoi()
   const robots = usePhysicalRobots()
   const maps = useMapVersions()
@@ -239,7 +231,7 @@ function VerifyModal({ proposal, mapName, onClose, onAssignRobot }: { proposal: 
         <div className="text-[13px] text-[#334155]"><PoiPose revision={revision} /></div>
         <PoiPoseMap revision={revision} />
         <div>
-          <ReadyRobotField robots={robots} mapVersionId={revision.mapVersionId} map={maps.data?.find(item => item.map.id === revision.mapVersionId)?.map} subject="POI" returnTo={poiReturnPath(proposal.proposalId)} onAssignRobot={onAssignRobot} />
+          <ReadyRobotField robots={robots} mapVersionId={revision.mapVersionId} map={maps.data?.find(item => item.map.id === revision.mapVersionId)?.map} subject="POI" returnTo={poiReturnPath(proposal.proposalId)} />
           {errors.robotCode && <p role="alert" className="mt-1 text-xs text-[#b23e18]">{errors.robotCode}</p>}
         </div>
         <div className="space-y-2">

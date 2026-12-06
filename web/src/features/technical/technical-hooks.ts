@@ -1,10 +1,12 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { notify, type ToastInput } from '../../components/ui/toast-store'
 import { versionedRoutesApi } from '../administration/routes/versioned-api'
-import { technicalApi, type MapVersionItem, type ReleaseRobotInspectionInput, type RouteTestRunInput, type SetRobotDispatchInput } from './api/technical'
+import { tourKeys } from '../administration/tours/hooks'
+import { technicalApi, type MapVersionItem, type RobotCredentialSecret, type RobotCredentialView, type ReleaseRobotInspectionInput, type RouteTestRunInput, type SetRobotDispatchInput } from './api/technical'
 import { diagnosticsApi } from './api/diagnostics-api'
 import { duplicateAreaNames, mapShortLabel } from './poi-labels'
+import { errorText } from './technical-format'
 
 const keys = {
   maps: ['technical', 'maps'] as const,
@@ -95,6 +97,42 @@ export function useAllPhysicalRobots() {
 /** The robot's MiniPC key status; the key panel invalidates this same key after issue, rotate or revoke. */
 export function useRobotCredential(robotCode: string, enabled = true) {
   return useQuery({ queryKey: ['technical', 'robot-credential', robotCode], queryFn: () => technicalApi.getRobotCredential(robotCode), enabled })
+}
+
+/**
+ * Issue, rotate or revoke a robot's MiniPC key. A new key comes back once and stays in this hook's state only, never in
+ * the query cache, so it is gone when its owner unmounts or calls `clear`.
+ */
+export function useRobotCredentialChange(robotCode: string) {
+  const queryClient = useQueryClient()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [secret, setSecret] = useState<RobotCredentialSecret | null>(null)
+  const refreshRobotViews = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['technical', 'robot-credential', robotCode] }),
+    // The deployment-check picker uses this same physical-robot query.
+    queryClient.invalidateQueries({ queryKey: keys.physicalRobots }),
+  ])
+  const change = async (operation: 'issue' | 'rotate' | 'revoke', current: RobotCredentialView, reason = '') => {
+    if (pending) return
+    setPending(true)
+    setError(null)
+    try {
+      const input = { requestId: crypto.randomUUID(), expectedRowVersion: current.rowVersion }
+      if (operation === 'revoke') {
+        await technicalApi.revokeRobotCredential(robotCode, { ...input, reason })
+      } else {
+        setSecret(operation === 'issue'
+          ? await technicalApi.issueRobotCredential(robotCode, input)
+          : await technicalApi.rotateRobotCredential(robotCode, input))
+      }
+      await refreshRobotViews()
+    } catch (cause) {
+      setError(errorText(cause))
+      await refreshRobotViews()
+    } finally { setPending(false) }
+  }
+  return { pending, error, secret, change, clear: () => setSecret(null) }
 }
 
 export function useRobotAffectedTours(robotId: string, mapVersionId: string | undefined, enabled: boolean) {
@@ -268,6 +306,15 @@ export const useRegisterPhysicalRobot = () => useTechnicalMutation(technicalApi.
   title: `Đã đăng ký ${robot.robotCode}`,
   detail: 'Đăng ký tạo danh tính robot trong hệ thống. Thiết lập kết nối ROS2 được thực hiện riêng.',
 }))
+
+/**
+ * The name shows wherever a robot is listed: the Technical pages, the Staff overview's Robot card (same list key),
+ * the Staff robot page and the Tour forms, so all of them reload.
+ */
+export const useRenamePhysicalRobot = () => useTechnicalMutation(technicalApi.renamePhysicalRobot, keys.physicalRobots, (_input, robot) => ({
+  title: `Đã đổi tên ${robot.robotCode}`,
+  detail: `Tên mới: ${robot.displayName}. Mã robot không đổi.`,
+}), [['technical', 'dashboard'], ['technical', 'robot-diagnostics'], ['staff', 'physical-robots'], tourKeys.all])
 
 export const useDeactivateRobot = () => useTechnicalMutation(technicalApi.deactivateRobot, keys.physicalRobots, (_input, result) => ({
     title: `Đã ngừng sử dụng ${result.robotCode}`,

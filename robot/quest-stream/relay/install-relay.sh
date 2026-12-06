@@ -194,12 +194,12 @@ where() {
   segment=$next_segment seconds=$next_seconds
 }
 
-child= started=-
+child=
 play() {
   local seek=()
   [ "$1" = - ] || seek=(-ss "$1")
   "${FFMPEG:-ffmpeg}" -hide_banner -loglevel warning -re -stream_loop -1 "${seek[@]}" -i "$source"     -map 0:v:0 -map '0:a:0?' -c:v copy -c:a libopus -b:a 64k -ar 48000 -ac 2     -f rtsp -rtsp_transport tcp "rtsp://fallback:$RELAY_KEY@127.0.0.1:$RTSP_PORT/$MTX_PATH" &
-  child=$! started=$1
+  child=$!
 }
 halt() {
   [ -z "$child" ] || kill "$child" 2>/dev/null || true
@@ -214,8 +214,8 @@ while kill -0 "$child" 2>/dev/null; do
   kill -0 "$child" 2>/dev/null || break
   was=$segment
   where
-  # Jump only when the robot reached another POI and that POI has a mark we are not already playing from.
-  if [ "$segment" != "$was" ] && [ "$seconds" != - ] && [ "$seconds" != "$started" ]; then
+  # Jump only when the Operator chose a POI (a new segment) that has a mark; choosing the same POI again replays it.
+  if [ "$segment" != "$was" ] && [ "$seconds" != - ]; then
     halt
     play "$seconds"
   fi

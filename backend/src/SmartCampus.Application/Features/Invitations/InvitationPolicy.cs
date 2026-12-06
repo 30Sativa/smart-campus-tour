@@ -37,7 +37,8 @@ public static class InvitationPolicy
 public sealed record InvitationItem(Guid Id, int RowNumber, string RowType, string DisplayName, string Email,
     string RowVersion, int AccessVersion, DateTimeOffset ExpiresAt, DateTimeOffset? RevokedAt,
     string EmailStatus, DateTimeOffset? LastEmailAt, bool CanSend, bool CanReissue, bool CanRevoke,
-    string ViewerPresence, DateTimeOffset? FirstEnteredAt, DateTimeOffset? LastSeenAt, DateTimeOffset? SessionExpiresAt);
+    string ViewerPresence, DateTimeOffset? FirstEnteredAt, DateTimeOffset? LastSeenAt, DateTimeOffset? SessionExpiresAt,
+    ReissueRequestView? ReissueRequest, bool CanRequestReissue, bool CanRejectReissueRequest);
 public sealed record InvitationReadModel(IReadOnlyList<Invitation> Invitations, Tour Tour,
     GroupRegistration Registration, IReadOnlyList<AuditLog> Audits,
     IReadOnlyDictionary<Guid, ViewerSessionSummary> Sessions);

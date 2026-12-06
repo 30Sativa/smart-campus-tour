@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -50,7 +51,7 @@ public sealed class ImportPoiFilesCommandHandler(
         var robotCode = request.RobotCode.Trim();
         var evidenceNote = request.EvidenceNote.Trim();
         var parsed = PoiImportPlanner.Parse(sources);
-        var requestHash = MapPoiRequestHash.Compute(new
+        var requestHash = RequestPayloadHash.Compute(new
         {
             request.MapVersionId, RobotCode = robotCode, EvidenceNote = evidenceNote,
             Files = parsed.OrderBy(file => file.Source.FileName, StringComparer.Ordinal)

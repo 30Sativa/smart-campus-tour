@@ -7,6 +7,7 @@ public interface IPoiProposalRepository
 {
     Task<PoiProposal?> LockProposalAsync(Guid proposalId, CancellationToken cancellationToken);
     Task<PoiProposal?> FindProposalAsync(Guid proposalId, CancellationToken cancellationToken);
+    Task<string?> FindUserFullNameAsync(Guid userId, CancellationToken cancellationToken);
     Task<PoiProposal?> FindProposalCreateRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken);
     Task<PoiProposalRevision?> FindRevisionRequestAsync(Guid proposalId, Guid requestId, CancellationToken cancellationToken);
     Task<PoiProposalRevision?> FindCurrentRevisionAsync(Guid proposalId, CancellationToken cancellationToken);
@@ -17,7 +18,7 @@ public interface IPoiProposalRepository
     Task<IReadOnlyList<PoiProposalRevision>> ListCurrentRevisionsAsync(IReadOnlyCollection<Guid> proposalIds, CancellationToken cancellationToken);
     Task<IReadOnlyList<PoiProposal>> ListProposalsAsync(Guid? mapVersionId, CancellationToken cancellationToken);
     /// <summary>
-    /// ADR-0083: name and X/Y of the current revision of every POI on this map version that is neither discarded nor
+    /// ADR-0084: name and X/Y of the current revision of every POI on this map version that is neither discarded nor
     /// retired. Callers hold the map preparation lock.
     /// </summary>
     Task<IReadOnlyList<Features.MapPoi.PoiPosition>> ListActivePoiPositionsAsync(Guid mapVersionId, CancellationToken cancellationToken);

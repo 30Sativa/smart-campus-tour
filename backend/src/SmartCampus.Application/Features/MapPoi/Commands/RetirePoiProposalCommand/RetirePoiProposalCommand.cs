@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using System.Text.Json;
 using FluentValidation;
 using MediatR;
@@ -66,7 +67,7 @@ public sealed class ReactivatePoiProposalCommandHandler(
         PoiLifecycleChange.ApplyAsync(proposalRepository, verificationRepository, requestLock, dbContext, timeProvider,
             command.ActorUserId, command.ProposalId, command.Request, retire: false, cancellationToken, EnsureApartAsync);
 
-    // ADR-0083: a POI placed next to this one while it was retired keeps its spot. Lock order: request, proposal, map,
+    // ADR-0084: a POI placed next to this one while it was retired keeps its spot. Lock order: request, proposal, map,
     // the same as a revision.
     private async Task EnsureApartAsync(PoiProposal proposal, PoiProposalRevision revision, CancellationToken cancellationToken)
     {
@@ -97,7 +98,7 @@ internal static class PoiLifecycleChange
         // Like discard: a retry of a change that already took effect returns the same result, not STALE_VERSION.
         if ((proposal.RetiredAt is not null) == retire)
             return await PoiProposalReadModelLoader.LoadAsync(proposalRepository, verificationRepository, proposal, revision, cancellationToken);
-        if (!proposal.RowVersion.AsSpan().SequenceEqual(PoiProposalRowVersion.Decode(request.ExpectedRowVersion)))
+        if (!proposal.RowVersion.AsSpan().SequenceEqual(RowVersionToken.Decode(request.ExpectedRowVersion)))
             throw new ConflictException("POI vừa được người khác thay đổi. Tải lại rồi thử lại.", "STALE_VERSION");
 
         if (retire)

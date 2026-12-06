@@ -1,5 +1,5 @@
 /**
- * ADR-0083: two POIs on one map keep `Routes:MinStopSeparationMeters` apart. The server owns the rule
+ * ADR-0084: two POIs on one map keep `Routes:MinStopSeparationMeters` apart. The server owns the rule
  * (POI_TOO_CLOSE_TO_EXISTING); this copy lets the picker and the form refuse early with the same sentence.
  */
 export type SeparationPoint = { x: number; y: number; name: string }

@@ -21,9 +21,9 @@ describe('POI camera preset of the VR head', () => {
     expect(splitHeadPreset('FRONT:1')).toBeNull()
   })
 
-  it('refuses what the server refuses, within the firmware soft limits', () => {
-    for (const ok of ['FRONT', 'NONE', 'SWEEP', 'SWEEP:10', 'SWEEP:170', 'ANGLE:170,18', 'ANGLE:-0.5,-18']) expect(headPresetProblem(ok), ok).toBeNull()
-    for (const bad of ['SWEEP:9', 'SWEEP:171', 'SWEEP:', 'SWEEP:90.5', 'ANGLE:171,0', 'ANGLE:0,18.5', 'ANGLE:1.25,0', 'ANGLE:12.,0', 'ANGLE:,0', 'UP'])
+  it('refuses what the robot cannot reach: PAN and sweep up to its 160° limit, TILT ±18', () => {
+    for (const ok of ['FRONT', 'NONE', 'SWEEP', 'SWEEP:10', 'SWEEP:160', 'ANGLE:160,18', 'ANGLE:-160,0', 'ANGLE:-0.5,-18']) expect(headPresetProblem(ok), ok).toBeNull()
+    for (const bad of ['SWEEP:9', 'SWEEP:161', 'SWEEP:', 'SWEEP:90.5', 'ANGLE:161,0', 'ANGLE:-170,0', 'ANGLE:0,18.5', 'ANGLE:1.25,0', 'ANGLE:12.,0', 'ANGLE:,0', 'UP'])
       expect(headPresetProblem(bad), bad).not.toBeNull()
   })
 })

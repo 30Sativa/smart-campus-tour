@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Abstractions.RobotDiagnostics;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Persistence;
@@ -482,9 +483,9 @@ public sealed class RobotDiagnosticsTests
             UpcomingWindow = (from, to);
             return Task.FromResult(upcomingTours ?? []);
         }
-        public Task<bool> RobotCodeExistsAsync(string robotCode, CancellationToken cancellationToken) => Task.FromResult(false);
-        public void Add(Robot robot) => throw new NotSupportedException();
-        public void AddAuditLog(AuditLog auditLog) => throw new NotSupportedException();
+        public Task<IReadOnlyList<string>> ListRobotCodesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> TryInsertRegisteredRobotAsync(Robot robot, AuditLog auditLog, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class TestMapRepository(IReadOnlyList<MapVersion> versions) : IMapVersionRepository
@@ -496,6 +497,7 @@ public sealed class RobotDiagnosticsTests
         public Task<MapVersion?> FindMapUploadRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken) => Task.FromResult<MapVersion?>(null);
         public Task<int> GetNextMapVersionAsync(string areaKey, CancellationToken cancellationToken) => Task.FromResult(1);
         public Task<int?> FindVersionNumberByPackageAsync(string areaKey, byte[] packageSha256, CancellationToken cancellationToken) => Task.FromResult<int?>(null);
+        public Task<ActiveMapPackageMatch?> FindActiveVersionByPackageAsync(byte[] packageSha256, Guid? excludeMapVersionId, CancellationToken cancellationToken) => Task.FromResult<ActiveMapPackageMatch?>(null);
         public Task<MapVersion?> FindMapVersionAsync(Guid id, bool includePackage, CancellationToken cancellationToken) => Task.FromResult<MapVersion?>(null);
         public Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksForPhysicalRobotsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MapDeploymentCheck>>([]);
         public Task<MapDeploymentCheck?> FindDeploymentRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken) => Task.FromResult<MapDeploymentCheck?>(null);

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Domain.Entities;
+using SmartCampus.Infrastructure.Persistence.Internal;
 
 namespace SmartCampus.Infrastructure.Persistence.Seeding;
 
@@ -25,13 +26,7 @@ public sealed class DemoPoiSeeder(ApplicationDbContext dbContext)
         ValidateDatabaseName(actualDatabase);
 
         // Serialize explicit seed commands across processes; the lock is released on commit/rollback.
-        await dbContext.Database.ExecuteSqlRawAsync("""
-            DECLARE @result int;
-            EXEC @result = sys.sp_getapplock
-                @Resource = N'CampusTour.DemoPoiSeed.v1',
-                @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
-            IF @result < 0 THROW 51020, 'Could not acquire demo POI seed lock.', 1;
-            """, cancellationToken);
+        await SqlAppLock.AcquireAsync(dbContext, "CampusTour.DemoPoiSeed.v1", 51020, "Could not acquire demo POI seed lock.", cancellationToken);
 
         var fixtures = DemoPoiFixture.Create(DateTimeOffset.UtcNow);
         var ids = fixtures.Select(poi => poi.Id).ToArray();

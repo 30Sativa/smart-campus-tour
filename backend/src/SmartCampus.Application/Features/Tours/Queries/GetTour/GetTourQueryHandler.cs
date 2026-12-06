@@ -1,22 +1,34 @@
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Persistence;
+using SmartCampus.Application.Common.Abstractions.Tours;
 using SmartCampus.Application.Common.Abstractions.Speech;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.Routes;
 using SmartCampus.Application.Features.StudentTour;
-using SmartCampus.Application.Common.Abstractions.Tours;
-using SmartCampus.Application.Features.Tours.Commands.RetryTourLeg;
+using SmartCampus.Application.Features.Tours.Commands.ContinueTourAfterRestart;
 using SmartCampus.Application.Features.Tours.Commands.SkipTourStop;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours.Queries.GetTour;
 
-public sealed class GetTourQueryHandler(ITourManagementRepository repository, IRouteManagementRepository routes,
-    IRouteRevisionRepository revisions, IRegistrationRepository registrations, IMapVersionRepository maps, RouteRuleSettings routeRules, TourStartPreflight preflight,
-    TourScheduleSettings settings, ITourAutoAdvanceStore autoAdvance, FleetCommandSettings fleet, TimeProvider clock,
-    ITourVoteRepository votes, IStudentTourViewReader tourView, INarrationSpeech speech, NarrationTimingSettings? timing = null)
-    : IRequestHandler<GetTourQuery, TourDetails>
+public sealed class GetTourQueryHandler(
+    ITourManagementRepository repository,
+    IRouteManagementRepository routes,
+    IRouteRevisionRepository revisions,
+    IRegistrationRepository registrations,
+    IMapVersionRepository maps,
+    RouteRuleSettings routeRules,
+    TourStartPreflight preflight,
+    TourScheduleSettings settings,
+    ITourAutoAdvanceStore autoAdvance,
+    FleetCommandSettings fleet,
+    TimeProvider clock,
+    ITourVoteRepository votes,
+    IStudentTourViewReader tourView,
+    INarrationSpeech speech,
+    NarrationTimingSettings? timing = null) : IRequestHandler<GetTourQuery, TourDetails>
 {
     public async Task<TourDetails> Handle(GetTourQuery query, CancellationToken ct)
     {
@@ -35,43 +47,72 @@ public sealed class GetTourQueryHandler(ITourManagementRepository repository, IR
         var summary = TourAutoCancel.WithDeadlines(
             await repository.GetSummaryAsync(query.Id, ct) ?? throw new NotFoundException("Không tìm thấy Tour."), fleet.StartLateLimit);
         var usage = await repository.GetUsageAsync(query.Id, ct);
+
         // The same checks Mark READY runs, without its locks; the write rechecks them all.
         var blockers = await TourReadiness.EvaluateAsync(tour, usage, repository, registrations, revisions, maps, routeRules, clock, lockTarget: false, ct);
         var permissions = TourPreparation.Permissions(tour, usage) with
         {
-            CanMarkReady = blockers.Count == 0, CanReopen = tour.CanReopenBeforeStart, ReadyBlockers = blockers, MaxCapacity = settings.MaxCapacity
+            CanMarkReady = blockers.Count == 0,
+            CanReopen = tour.CanReopenBeforeStart,
+            ReadyBlockers = blockers,
+            MaxCapacity = settings.MaxCapacity
         };
-        var execution = await ExecutionAsync(tour, ct);
-        var actions = new TourAllowedActions(await StartAsync(tour, query.Viewer, ct), await NextAsync(tour, query.Viewer, ct),
-            EndEarly(tour, query.Viewer, lastSeen), await RetryAsync(tour, query.Viewer, ct), await ReconcileAsync(tour, query.Viewer, ct),
-            await StartAsync(tour, query.Viewer, ct, holdAtStart: true), await PauseAsync(tour, query.Viewer, ct),
-            await SkipAsync(tour, query.Viewer, ct));
+        var currentCommand = tour.CurrentLegId is { } legId
+            ? await repository.FindLegCommandAsync(legId, ct)
+            : null;
+        var cancelRequested = currentCommand is { Kind: RobotCommandKinds.GoTo, IsOpen: true }
+            && await repository.HasOpenCancelAsync(currentCommand.Id, ct);
+
+        var execution = new TourExecutionView(
+            tour.State, tour.OperationalStatus, tour.AssistanceReason, tour.CurrentStep,
+            tour.CurrentLegId, tour.CurrentLegKind, tour.CurrentRevisionStopId, tour.LastArrivedRevisionStopId,
+            tour.DwellDeadlineAt,
+            currentCommand is null ? null : new(currentCommand.Id, currentCommand.Kind, currentCommand.State, currentCommand.Outcome, currentCommand.ReasonCode, cancelRequested),
+            new(autoAdvance.IsEnabled(tour.Id), autoAdvance.BlockedReason(tour.Id, tour.CurrentStopVisitId)));
+
+        var context = new MovementContextCache(tour, revisions, preflight);
+        var actions = new TourAllowedActions(
+            await StartAsync(tour, query.Viewer, ct),
+            await NextAsync(tour, query.Viewer, context, ct),
+            EndEarly(tour, query.Viewer, lastSeen),
+            await RetryAsync(tour, query.Viewer, currentCommand, context, ct),
+            Reconcile(tour, query.Viewer, currentCommand),
+            await StartAsync(tour, query.Viewer, ct, holdAtStart: true),
+            Pause(tour, query.Viewer, currentCommand, cancelRequested),
+            await SkipAsync(tour, query.Viewer, currentCommand, context, ct),
+            ContinueAfterRestart(tour, query.Viewer, currentCommand));
+
+        var (readyBy, reopenedBy) = Stamps(await repository.ListLifecycleStampsAsync(tour.Id, ct));
         if (tour.RouteRevisionId is { } revisionId)
         {
             var revision = await RouteRevisionMapper.Load(revisions, tour.RouteId, revisionId, false, ct, settings);
             var target = await repository.GetTargetAsync(tour.Id, ct);
-            var (ballot, leading, next, progress, retry) = await VotingAsync(tour, ct);
+            var (ballot, leading, next, progress, retry) = await VotingAsync(tour, currentCommand, ct);
             var viewers = ballot is null ? null : await repository.GetViewerPresenceAsync(tour.Id, clock.GetUtcNow(), ct);
             return new(summary, null, null, tour.FallbackVideoUrl, tour.StartedAt, tour.EndedAt, tour.EndReason,
                 usage, permissions, revision, target.Operator, target.Reservation, execution, actions, ballot, leading, next, progress, retry,
-                viewers, lastSeen, disconnected, settings.OperatorDisconnectEndEarlyMinutes, endedEarly, video, marks, narration);
+                viewers, lastSeen, disconnected, settings.OperatorDisconnectEndEarlyMinutes, endedEarly, video, marks, readyBy, reopenedBy, narration);
         }
-        var route = await ReadRoute(tour.RouteId, ct);
-        var active = tour.ActiveRouteId == tour.RouteId ? route : await ReadRoute(tour.ActiveRouteId, ct);
+
+        var route = await ReadRouteAsync(tour.RouteId, ct);
+        var active = tour.ActiveRouteId == tour.RouteId ? route : await ReadRouteAsync(tour.ActiveRouteId, ct);
         return new(summary, route, active, tour.FallbackVideoUrl, tour.StartedAt, tour.EndedAt, tour.EndReason,
             usage, permissions, null, null, null, execution, actions, OperatorLastSeenAt: lastSeen,
             OperatorDisconnectedSince: disconnected, OperatorDisconnectEndEarlyMinutes: settings.OperatorDisconnectEndEarlyMinutes,
-            EndedEarlyByBackupStaff: endedEarly, Video: video, FallbackVideoMarks: marks, Narration: narration);
+            EndedEarlyByBackupStaff: endedEarly, Video: video, FallbackVideoMarks: marks, ReadyBy: readyBy, LastReopenedBy: reopenedBy, Narration: narration);
     }
 
-    private async Task<TourExecutionView> ExecutionAsync(Tour tour, CancellationToken ct)
+    /// <summary>
+    /// The READY that still stands (the newest one, unless a reopen came after it) and the newest reopen. Any Staff may
+    /// mark READY or reopen; only the assigned Operator starts, so the Operator sees who prepared the Tour.
+    /// </summary>
+    internal static (ActorStamp? ReadyBy, ActorStamp? LastReopenedBy) Stamps(IReadOnlyList<TourLifecycleStamp> events)
     {
-        var command = tour.CurrentLegId is { } legId ? await repository.FindLegCommandAsync(legId, ct) : null;
-        var cancelRequested = command is { Kind: RobotCommandKinds.GoTo, IsOpen: true } && await repository.HasOpenCancelAsync(command.Id, ct);
-        return new(tour.State, tour.OperationalStatus, tour.AssistanceReason, tour.CurrentStep, tour.CurrentLegId, tour.CurrentLegKind,
-            tour.CurrentRevisionStopId, tour.LastArrivedRevisionStopId, tour.DwellDeadlineAt,
-            command is null ? null : new(command.Id, command.Kind, command.State, command.Outcome, command.ReasonCode, cancelRequested),
-            new(autoAdvance.IsEnabled(tour.Id), autoAdvance.BlockedReason(tour.Id, tour.CurrentStopVisitId)));
+        var lastReady = -1;
+        var lastReopen = -1;
+        for (var index = 0; index < events.Count; index++)
+            if (events[index].EventType == TourLifecycleEvents.Ready) lastReady = index; else lastReopen = index;
+        return (lastReady > lastReopen ? events[lastReady].Actor : null, lastReopen >= 0 ? events[lastReopen].Actor : null);
     }
 
     /// <summary>
@@ -80,7 +121,7 @@ public sealed class GetTourQueryHandler(ITourManagementRepository repository, IR
     /// go (ADR-0065 rule 8). Reads only.
     /// </summary>
     private async Task<(TourBallotView? Ballot, Guid? Leading, TourNextTargetView? Next, IReadOnlyList<TourStopProgressView>? Progress,
-        TourNextTargetView? Retry)> VotingAsync(Tour tour, CancellationToken ct)
+        TourNextTargetView? Retry)> VotingAsync(Tour tour, RobotCommand? currentCommand, CancellationToken ct)
     {
         if (tour.StartedAt is null || await revisions.FindRevisionAsync(tour.RouteRevisionId!.Value, ct) is not { } revision)
             return (null, null, null, null, null);
@@ -89,7 +130,7 @@ public sealed class GetTourQueryHandler(ITourManagementRepository repository, IR
         var state = revision.ViewerChoosesNextStop ? await TourVoting.LoadAsync(votes, tour, revision, stops, ct) : null;
         var progress = state is null ? null : TourVoting.StopProgress(state, now);
         if (tour.State != TourRuntime.Running || tour.CurrentStep is not (TourRuntime.Observing or TourRuntime.Initializing))
-            return (null, null, null, progress, await RetryTargetAsync(tour, revision, stops, ct));
+            return (null, null, null, progress, await RetryTargetAsync(tour, revision, stops, currentCommand, ct));
         var (target, blocked, _) = await TourVoting.PreviewNextAsync(votes, tour, revision, stops, ct);
         var next = blocked ? null : View(target);
         return state is null ? (null, null, next, null, null)
@@ -98,10 +139,9 @@ public sealed class GetTourQueryHandler(ITourManagementRepository repository, IR
 
     /// <summary>Where Retry would go on a voting route whose current leg has stopped; null otherwise or when only locked POIs remain.</summary>
     private async Task<TourNextTargetView?> RetryTargetAsync(Tour tour, RouteRevision revision, IReadOnlyList<RouteRevisionStop> stops,
-        CancellationToken ct)
+        RobotCommand? currentCommand, CancellationToken ct)
     {
-        if (!revision.ViewerChoosesNextStop || tour.CurrentLegId is not { } legId ||
-            !RetryTourLegCommandHandler.CanRetry(tour, await repository.FindLegCommandAsync(legId, ct)))
+        if (!revision.ViewerChoosesNextStop || !tour.CanRetryLeg(currentCommand))
             return null;
         var (target, blocked) = await TourVoting.RetryAsync(null, votes, tour, revision, stops, null, clock.GetUtcNow(), ct);
         return blocked ? null : View(target);
@@ -118,63 +158,63 @@ public sealed class GetTourQueryHandler(ITourManagementRepository repository, IR
         return checks.CanStart ? new(true, null, []) : new(false, "Chưa đủ điều kiện mở Tour.", checks.BlockedBy);
     }
 
-    private async Task<TourActionAvailability> NextAsync(Tour tour, Guid? viewer, CancellationToken ct)
+    private async Task<TourActionAvailability> NextAsync(Tour tour, Guid? viewer, MovementContextCache context, CancellationToken ct)
     {
         if (!tour.CanAdvance)
             return Refused("Chỉ đi tiếp khi Tour đang chạy bình thường và đang quan sát tại POI.", "TOUR_STATE_INVALID");
         if (tour.OperatorUserId != viewer)
             return Refused("Chỉ người vận hành được giao cho Tour mới đi tiếp được.", "callerIsOperator");
-        var robotId = tour.AssignedRobotId!.Value;
-        if (await repository.HasOpenCommandAsync(robotId, ct))
+        if (await repository.HasOpenCommandAsync(tour.AssignedRobotId!.Value, ct))
             return Refused("Robot còn lệnh đang mở.", "noUnresolvedCommand");
-        var revision = await revisions.FindRevisionAsync(tour.RouteRevisionId!.Value, ct);
-        var robot = await TourTarget.FindReservedRobotAsync(revisions, robotId, ct);
-        var map = revision is null ? null : await revisions.GetMapAsync(revision.MapVersionId, ct);
+
+        var (revision, robot, map, stops) = await context.LoadAsync(ct);
         if (revision is null || robot is null || map is null)
             return Refused("Không đọc được tuyến hoặc robot của Tour.", "TOUR_STATE_INVALID");
-        var (target, blocked, _) = await TourVoting.PreviewNextAsync(votes, tour, revision, await revisions.GetStopsAsync(revision.Id, ct), ct);
+        var (target, blocked, _) = await TourVoting.PreviewNextAsync(votes, tour, revision, stops!, ct);
         if (blocked)
             return Refused("Mọi điểm tham quan còn lại đều đang bị khóa.", TourVoteCodes.AllRemainingLocked);
         // Ending at the last POI creates no command, so no movement check applies.
         if (target is null)
             return new(true, null, []);
-        var checks = await preflight.EvaluateMovementAsync(tour, robot, map, ct);
-        return checks.CanStart ? new(true, null, []) : new(false, "Chưa đủ điều kiện để robot di chuyển.", checks.BlockedBy);
+
+        return await EvaluateMovementAsync(context, robot, map, ct);
     }
 
-    private async Task<TourActionAvailability> PauseAsync(Tour tour, Guid? viewer, CancellationToken ct)
+    private static TourActionAvailability Pause(Tour tour, Guid? viewer, RobotCommand? goTo, bool cancelRequested)
     {
         if (!tour.IsOnALeg) return Refused("Chỉ tạm dừng được khi robot đang đi một chặng.", "TOUR_STATE_INVALID");
         if (tour.OperatorUserId != viewer) return Refused("Chỉ người vận hành được giao cho Tour mới tạm dừng được.", "callerIsOperator");
-        var goTo = tour.CurrentLegId is { } legId ? await repository.FindLegCommandAsync(legId, ct) : null;
         if (goTo is not { IsOpen: true } || goTo.State == RobotCommandStates.Unknown)
             return Refused("Chặng hiện tại không có lệnh di chuyển để dừng.", "COMMAND_STATE_INVALID");
-        return await repository.HasOpenCancelAsync(goTo.Id, ct)
-            ? Refused("Đã yêu cầu dừng; chờ robot báo đã dừng.", "TOUR_PAUSE_PENDING") : new(true, null, []);
+        return cancelRequested
+            ? Refused("Đã yêu cầu dừng; chờ robot báo đã dừng.", "TOUR_PAUSE_PENDING")
+            : new(true, null, []);
     }
 
-    private async Task<TourActionAvailability> SkipAsync(Tour tour, Guid? viewer, CancellationToken ct)
+    private async Task<TourActionAvailability> SkipAsync(
+        Tour tour, Guid? viewer, RobotCommand? previous, MovementContextCache context, CancellationToken ct)
     {
-        var previous = tour.CurrentLegId is { } legId ? await repository.FindLegCommandAsync(legId, ct) : null;
-        if (!SkipTourStopCommandHandler.CanSkip(tour, previous))
+        if (!tour.CanSkipStop(previous))
             return Refused("Chỉ bỏ qua điểm dừng khi robot đang đứng yên.", "TOUR_STATE_INVALID");
-        if (tour.OperatorUserId != viewer) return Refused("Chỉ người vận hành được giao cho Tour mới bỏ qua điểm dừng được.", "callerIsOperator");
-        var revision = await revisions.FindRevisionAsync(tour.RouteRevisionId!.Value, ct);
-        var robot = await TourTarget.FindReservedRobotAsync(revisions, tour.AssignedRobotId!.Value, ct);
-        var map = revision is null ? null : await revisions.GetMapAsync(revision.MapVersionId, ct);
-        if (revision is null || robot is null || map is null) return Refused("Không đọc được tuyến hoặc robot của Tour.", "TOUR_STATE_INVALID");
-        var stops = await revisions.GetStopsAsync(revision.Id, ct);
+        if (tour.OperatorUserId != viewer)
+            return Refused("Chỉ người vận hành được giao cho Tour mới bỏ qua điểm dừng được.", "callerIsOperator");
+
+        var (revision, robot, map, stops) = await context.LoadAsync(ct);
+        if (revision is null || robot is null || map is null)
+            return Refused("Không đọc được tuyến hoặc robot của Tour.", "TOUR_STATE_INVALID");
+
         if (revision.ViewerChoosesNextStop)
         {
-            try { SkipTourStopCommandHandler.VotingSkips(await TourVoting.LoadAsync(votes, tour, revision, stops, ct)); }
+            try { SkipTourStopCommandHandler.VotingSkips(await TourVoting.LoadAsync(votes, tour, revision, stops!, ct)); }
             catch (ConflictException refused) { return Refused(refused.Message, refused.Code!); }
             if (revision.EndMode != "POSE") return new(true, null, []);
         }
-        else if (SkipTourStopCommandHandler.SkippedStop(tour, revision, stops) is not { } skipped)
+        else if (TourLegDispatch.SkippedStop(tour, revision, stops!) is not { } skipped)
             return Refused("Không còn điểm dừng nào phía trước để bỏ qua.", "NOTHING_TO_SKIP");
-        else if (TourLegDispatch.After(skipped.StopOrder, revision, stops) is null) return new(true, null, []);
-        var checks = await preflight.EvaluateMovementAsync(tour, robot, map, ct);
-        return checks.CanStart ? new(true, null, []) : new(false, "Chưa đủ điều kiện để robot di chuyển.", checks.BlockedBy);
+        else if (TourLegDispatch.After(skipped.StopOrder, revision, stops!) is null)
+            return new(true, null, []);
+
+        return await EvaluateMovementAsync(context, robot, map, ct);
     }
 
     private TourActionAvailability EndEarly(Tour tour, Guid? viewer, DateTimeOffset? lastSeen) =>
@@ -184,37 +224,73 @@ public sealed class GetTourQueryHandler(ITourManagementRepository repository, IR
             ? Refused("Người vận hành vẫn đang kết nối.", TourOperatorPresencePolicy.StillConnected)
         : new(true, null, []);
 
-    private async Task<TourActionAvailability> RetryAsync(Tour tour, Guid? viewer, CancellationToken ct)
+    private async Task<TourActionAvailability> RetryAsync(
+        Tour tour, Guid? viewer, RobotCommand? previous, MovementContextCache context, CancellationToken ct)
     {
-        var previous = tour.CurrentLegId is { } legId ? await repository.FindLegCommandAsync(legId, ct) : null;
-        if (!RetryTourLegCommandHandler.CanRetry(tour, previous))
+        if (!tour.CanRetryLeg(previous))
             return Refused("Chỉ thử lại được chặng đã kết thúc thật sự với FAILED, bị từ chối, hoặc hết hạn khi robot chưa nhận.", "TOUR_RETRY_NOT_ALLOWED");
         if (tour.OperatorUserId != viewer)
             return Refused("Chỉ người vận hành được giao cho Tour mới thử lại chặng được.", "callerIsOperator");
-        var revision = await revisions.FindRevisionAsync(tour.RouteRevisionId!.Value, ct);
-        var robot = await TourTarget.FindReservedRobotAsync(revisions, tour.AssignedRobotId!.Value, ct);
-        var map = revision is null ? null : await revisions.GetMapAsync(revision.MapVersionId, ct);
-        if (revision is null || robot is null || map is null) return Refused("Không đọc được tuyến hoặc robot của Tour.", "TOUR_STATE_INVALID");
+
+        var (revision, robot, map, stops) = await context.LoadAsync(ct);
+        if (revision is null || robot is null || map is null)
+            return Refused("Không đọc được tuyến hoặc robot của Tour.", "TOUR_STATE_INVALID");
         if (revision.ViewerChoosesNextStop &&
-            (await TourVoting.RetryAsync(null, votes, tour, revision, await revisions.GetStopsAsync(revision.Id, ct), null, clock.GetUtcNow(), ct)).Blocked)
+            (await TourVoting.RetryAsync(null, votes, tour, revision, stops!, null, clock.GetUtcNow(), ct)).Blocked)
             return Refused("Mọi điểm tham quan còn lại đều đang bị khóa.", TourVoteCodes.AllRemainingLocked);
-        var checks = await preflight.EvaluateMovementAsync(tour, robot, map, ct);
-        return checks.CanStart ? new(true, null, []) : new(false, "Chưa đủ điều kiện để robot di chuyển.", checks.BlockedBy);
+
+        return await EvaluateMovementAsync(context, robot, map, ct);
     }
 
-    private async Task<TourActionAvailability> ReconcileAsync(Tour tour, Guid? viewer, CancellationToken ct)
+    /// <summary>ADR-0087: no command and no movement, so no movement check; Next, Skip or the departure check them afterwards.</summary>
+    private static TourActionAvailability ContinueAfterRestart(Tour tour, Guid? viewer, RobotCommand? current) =>
+        !tour.CanContinueAfterRestart(current)
+            ? Refused(ContinueTourAfterRestartCommandHandler.NotAllowedMessage, ContinueTourAfterRestartCommandHandler.NotAllowedCode)
+        : tour.OperatorUserId != viewer ? Refused("Chỉ người vận hành được giao cho Tour mới tiếp tục Tour được.", "callerIsOperator")
+        : new(true, null, []);
+
+    private static TourActionAvailability Reconcile(Tour tour, Guid? viewer, RobotCommand? current) =>
+        current?.State != RobotCommandStates.Unknown ? Refused("Chặng hiện tại không có lệnh UNKNOWN.", "COMMAND_STATE_INVALID")
+        : tour.OperatorUserId != viewer ? Refused("Chỉ người vận hành được giao cho Tour mới đối soát được lệnh.", "callerIsOperator")
+        : new(true, null, []);
+
+    private static async Task<TourActionAvailability> EvaluateMovementAsync(
+        MovementContextCache context, Robot robot, MapVersion map, CancellationToken ct)
     {
-        var current = tour.CurrentLegId is { } legId ? await repository.FindLegCommandAsync(legId, ct) : null;
-        return current?.State != RobotCommandStates.Unknown ? Refused("Chặng hiện tại không có lệnh UNKNOWN.", "COMMAND_STATE_INVALID")
-            : tour.OperatorUserId != viewer ? Refused("Chỉ người vận hành được giao cho Tour mới đối soát được lệnh.", "callerIsOperator")
-            : new(true, null, []);
+        var checks = await context.GetMovementChecksAsync(robot, map, ct);
+        return checks.CanStart ? new(true, null, []) : new(false, "Chưa đủ điều kiện để robot di chuyển.", checks.BlockedBy);
     }
 
     private static TourActionAvailability Refused(string reason, string blockedBy) => new(false, reason, [blockedBy]);
 
-    private async Task<RouteDetails> ReadRoute(Guid id, CancellationToken ct)
+    private async Task<RouteDetails> ReadRouteAsync(Guid id, CancellationToken ct)
     {
         var route = await routes.FindAsync(id, false, ct) ?? throw new NotFoundException("Không tìm thấy Route của Tour.");
         return RouteConfiguration.Details(route, await routes.GetUsageAsync(id, ct));
+    }
+
+    /// <summary>Caches per-request movement prerequisites so Next/Skip/Retry checks share a single read pass.</summary>
+    private sealed class MovementContextCache(Tour tour, IRouteRevisionRepository revisions, TourStartPreflight preflight)
+    {
+        private bool loaded;
+        private RouteRevision? revision;
+        private Robot? robot;
+        private MapVersion? map;
+        private IReadOnlyList<RouteRevisionStop>? stops;
+        private TourStartChecks? movementChecks;
+
+        public async Task<(RouteRevision? Revision, Robot? Robot, MapVersion? Map, IReadOnlyList<RouteRevisionStop>? Stops)> LoadAsync(CancellationToken ct)
+        {
+            if (loaded) return (revision, robot, map, stops);
+            loaded = true;
+            revision = await revisions.FindRevisionAsync(tour.RouteRevisionId!.Value, ct);
+            robot = await TourTarget.FindReservedRobotAsync(revisions, tour.AssignedRobotId!.Value, ct);
+            map = revision is null ? null : await revisions.GetMapAsync(revision.MapVersionId, ct);
+            stops = revision is null ? null : await revisions.GetStopsAsync(revision.Id, ct);
+            return (revision, robot, map, stops);
+        }
+
+        public async Task<TourStartChecks> GetMovementChecksAsync(Robot targetRobot, MapVersion targetMap, CancellationToken ct) =>
+            movementChecks ??= await preflight.EvaluateMovementAsync(tour, targetRobot, targetMap, ct);
     }
 }

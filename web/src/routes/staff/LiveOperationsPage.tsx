@@ -213,7 +213,7 @@ const SITUATION_STYLE: Record<Situation['tone'], { box: string; icon: typeof Inf
 }
 
 /** Actions the server may open that the situation did not expect; still offered, so the screen cannot hide a way forward. */
-const EXTRA_ACTIONS: ConsoleAction[] = ['next', 'retryLeg', 'reconcile']
+const EXTRA_ACTIONS: ConsoleAction[] = ['next', 'retryLeg', 'continueAfterRestart', 'reconcile']
 const MOVES: ConsoleAction[] = ['depart', 'next', 'retryLeg', 'skip']
 
 /** "còn 1:05" until the planned stop ends, then "đã hết giờ dừng". */

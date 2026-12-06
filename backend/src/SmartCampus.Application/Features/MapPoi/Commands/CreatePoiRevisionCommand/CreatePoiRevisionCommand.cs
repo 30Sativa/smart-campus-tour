@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using System.Security.Cryptography;
 using System.Text.Json;
 using FluentValidation;
@@ -39,7 +40,7 @@ public sealed class CreatePoiRevisionCommandHandler(
     public async Task<PoiProposalView> Handle(CreatePoiRevisionCommand command, CancellationToken cancellationToken)
     {
         var draft = MapPoiValidationRules.Normalize(command.Request.Draft);
-        var contentHash = MapPoiRequestHash.Compute(draft);
+        var contentHash = RequestPayloadHash.Compute(draft);
         await requestLock.LockRequestAsync(command.ActorUserId, command.Request.RequestId, $"poi-revision:{command.ProposalId:D}", cancellationToken);
         var priorRevision = await proposalRepository.FindRevisionRequestAsync(command.ProposalId, command.Request.RequestId, cancellationToken);
         if (priorRevision is not null)

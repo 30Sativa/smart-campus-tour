@@ -1,5 +1,6 @@
 import { ApiError, apiErrorDetail } from '../../api/client'
-import type { PhysicalRobotConnectionStatus } from './api/technical'
+import { formatDateTime } from '../../components/ui/date-time'
+import type { PhysicalRobotConnectionStatus, RobotCredentialView } from './api/technical'
 
 export const connectionStatusLabel = (status: PhysicalRobotConnectionStatus) => ({
   UNCONFIRMED: 'Chưa xác nhận kết nối',
@@ -29,6 +30,7 @@ export const robotFieldText = {
     DEPLOYMENT_CHECK: (robotCode: string) => `Kiểm tra triển khai ${robotCode}`,
   },
   openSetup: (robotCode: string) => `Mở thiết lập ${robotCode}`,
+  assignOnRobotPage: 'Gán bản đồ trong trang Robot',
   noRobot: 'Chưa có robot nào chạy bản đồ này.',
   otherMap: (robotCode: string, running: string, subject: string, own: string) => `${robotCode} đang chạy ${running}, khác bản đồ của ${subject} này (${own}).`,
   assignConsequence: 'Robot sẽ rời bản đồ đang chạy, Tour trên bản đồ đó không chạy được với robot này, điều phối tự tắt.',
@@ -74,56 +76,154 @@ export const runningTourText = {
  * The robot setup in words a new Technical Staff member can follow (round 7). The main line names the step to do,
  * whichever it is (01/12: a robot waiting for its connection had no title while one without a key had); the server's
  * `readiness.reason` stays underneath as the detail. `deploy` names the map, as the readiness chip does.
+ * 05/12: identity and map are independent steps (1 Register, 2 MiniPC identity, 3 Map, 4 Deployment check). Issuing
+ * a key no longer waits for a map, and steps 2 and 3 can be done in either order.
  */
 export const setupText = {
+  steps: {
+    register: 'Đăng ký robot',
+    identity: 'Danh tính MiniPC',
+    map: 'Bản đồ',
+    deploy: 'Kiểm tra triển khai',
+  },
   mainLine: {
-    key: 'Cấp khóa cho MiniPC',
+    key: 'Danh tính MiniPC: cấp khóa và chạy lệnh cài',
     map: 'Gán bản đồ cho robot',
-    connect: 'Cấu hình MiniPC và kết nối lần đầu',
-    minipc: 'Nhập lại cấu hình MiniPC theo bản đồ mới',
+    connect: 'Chạy lệnh robot map use trên MiniPC và kết nối lần đầu',
+    minipc: 'Chạy lại lệnh robot map use theo bản đồ mới',
     deploy: (mapText: string | null) => mapText ? `Kiểm tra triển khai trên ${mapText}` : 'Kiểm tra triển khai',
     release: 'Kiểm tra tại chỗ rồi trả robot',
   } as const,
   keyChecking: 'Đang kiểm tra khóa…',
-  keyHint: 'Cấp khóa rồi lưu khóa đó vào tệp khóa trên MiniPC.',
+  keyHint: 'Cấp khóa rồi chạy ngay lệnh cài trên MiniPC. Khóa chỉ hiện một lần, dán thẳng vào MiniPC, không cần lưu ở nơi khác.',
+  issueKey: 'Cấp khóa và hiện lệnh cài',
+  issuingKey: 'Đang cấp khóa…',
+  /** The way to the key dialog, small, under the MiniPC identity step once a key is in use. */
+  lostKey: 'Mất khóa hoặc thay MiniPC?',
+  /** A key but no connection yet: the key may never have reached the MiniPC, and it is shown only once. */
+  neverConnected: 'Robot chưa kết nối lần nào. Nếu MiniPC chưa được nhập khóa, hoặc bạn không còn giữ khóa, hãy cấp lại khóa để lấy lệnh cài.',
+  rotateKey: 'Cấp lại khóa và hiện lệnh cài',
+  keyUnknown: 'Không tải được trạng thái khóa.',
+  /** Step 2 after the script ran, when no map is assigned yet. */
+  identityDoneNoMap: 'Đã có danh tính. Tiếp theo: gán bản đồ ở bước 3 rồi chạy robot map use.',
+  noMapsAvailable: 'Chưa có bản đồ. Tải bản đồ lên ở trang Bản đồ, rồi quay lại đây để gán.',
+  openMapsPage: 'Mở trang Bản đồ',
   mapHint: 'Chọn khu vực và phiên bản bản đồ robot sẽ dùng.',
-  connectHint: 'Trên MiniPC nhập khóa kết nối, MapKey và FrameId bên dưới, bật fleet_bridge rồi bấm Cập nhật trạng thái.',
+  // The web cannot know whether the key reached the MiniPC, only that one was issued.
+  connectHint: 'Robot đã có bản đồ được gán. Làm theo mục Bản đồ trên MiniPC bên dưới rồi bấm Cập nhật trạng thái.',
   /** CONFIGURE_MINIPC: the robot has connected before, but not on the map assigned since. */
-  configureHint: 'Robot đã từng kết nối nhưng chưa báo về theo bản đồ này. Nhập MapKey và FrameId mới trên MiniPC rồi bấm Cập nhật trạng thái.',
+  configureHint: 'Robot đã từng kết nối nhưng chưa báo về theo bản đồ này. Chạy lệnh robot map use bên dưới trên MiniPC rồi bấm Cập nhật trạng thái.',
   deployHint: 'Nạp đúng tệp bản đồ lên robot, kiểm tra định vị và hiển thị, rồi bấm Kiểm tra triển khai để ghi kết quả.',
   /** A held robot is not a setup step: its release is in the Vận hành group. */
   held: 'Robot đang chờ kiểm tra tại chỗ, xem mục Vận hành.',
   /** READY on the server, but the robot's own report says it cannot drive a Tour yet (2.7). Display only. */
   readyNotDriving: 'Đã thiết lập xong. Robot đang báo chưa định vị, chưa chạy Tour được.',
+  deactivated: (at: string, reason?: string | null) => `Ngừng sử dụng từ ${at}. Lý do: ${reason}. Sau khi kích hoạt lại cần cấp khóa mới (bước 2) và gán lại bản đồ (bước 3).`,
+}
+
+const mapsDir = '~/.config/campustour/maps'
+/** A shell word: plain when it is only safe characters, otherwise single-quoted. */
+const shellWord = (value: string) => /^[A-Za-z0-9_.,:@%+=/-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`
+
+/**
+ * The MiniPC step (05/12): ① the robot's identity, set up once per MiniPC by setup_fleet_sync.py, and ② the map, at
+ * first install and at every map change, by one "robot map use" line. Each command updates only its own half of
+ * fleet-sync.env and says what the other half still needs. The key is never here: it is shown once, in the install box.
+ */
+export const miniPcText = {
+  identityTitle: 'Danh tính MiniPC (làm một lần)',
+  identityDone: 'Đã xong, không cần làm lại',
+  mapTitle: 'Bản đồ trên MiniPC (lần đầu và mỗi khi đổi bản đồ)',
+  envFile: '~/.config/campustour/fleet-sync.env',
+  mapsDir,
+  envLines: (robotCode: string, setup: { mapKey: string; frameId: string; packageFileName: string | null; packageSha256: string | null }) => [
+    `FLEET_ROBOT_CODE=${robotCode}`,
+    `FLEET_ROBOT_MAP_KEY=${setup.mapKey}`,
+    `FLEET_ROBOT_FRAME_ID=${setup.frameId}`,
+    `FLEET_ROBOT_CREDENTIAL_FILE=~/.config/campustour/${robotCode}.credential`,
+    `FLEET_MAP_PACKAGE_PATH=${mapsDir}/${setup.packageFileName ?? '<tệp bản đồ>.zip'}`,
+    `FLEET_MAP_PACKAGE_SHA256=${setup.packageSha256 ?? '<SHA256 của bản đồ>'}`,
+  ].join('\n'),
+  /** The full file, folded away: for debugging only, both commands write it. */
+  fullConfig: 'Xem cấu hình đầy đủ',
+  copy: 'Sao chép cấu hình MiniPC',
+  /** The map download beside the step that names the file (same button as the map detail). */
+  downloadMap: (packageFileName: string) => `Tải ${packageFileName}`,
+  copyPackageStep: `Chép vào ${mapsDir}/ trên MiniPC.`,
+  mapUseLead: 'Chạy lệnh này trên MiniPC. Lệnh tự so SHA256, giải nén, đặt MAP= và báo kết quả kết nối. Thấy ✓ thì bấm Cập nhật trạng thái.',
+  /**
+   * "robot map use" (robot/scripts/robot) with the assigned map filled in. The path keeps `~` outside any quotes so the
+   * shell expands it; values with anything beyond safe characters are single-quoted.
+   */
+  mapUseCommand: (setup: { mapKey: string; frameId: string; packageFileName: string; packageSha256: string }) =>
+    `robot map use ${mapsDir}/${shellWord(setup.packageFileName)} --map-key ${shellWord(setup.mapKey)} --frame-id ${shellWord(setup.frameId)} --sha256 ${setup.packageSha256.toLowerCase()}`,
+  copyMapUse: 'Sao chép lệnh robot map use',
+  navStep: 'Nếu robot nav đang chạy, dừng và chạy lại để Nav2 dùng bản đồ mới.',
+  mapLoading: 'Đang tải bản đồ…',
+}
+
+/** The script's own default (robot/scripts/setup_fleet_sync.py DEFAULT_URL). */
+const scriptDefaultUrl = 'https://api.fptcampustour.cloud/api/fleet/v1/sync'
+
+/**
+ * The Fleet Sync URL for the environment this page talks to: the API base it calls plus the sync path. A same-origin
+ * page (empty or relative base) cannot know the API's absolute address, so it shows the script's default instead.
+ */
+export function fleetSyncUrl(apiBase: string): { url: string; known: boolean; isDefault: boolean } {
+  if (!/^https?:\/\//i.test(apiBase)) return { url: scriptDefaultUrl, known: false, isDefault: true }
+  const url = `${apiBase.replace(/\/+$/, '')}/api/fleet/v1/sync`
+  return { url, known: true, isDefault: url === scriptDefaultUrl }
 }
 
 /**
- * "Trên MiniPC" in the setup dialog (1.3), from robot/docs/fleet-bridge.md and fleet-service.md. It never carries the
- * key itself: the key is shown once, in the key dialog, and lives in its own file.
+ * The install box (05/12): robot/scripts/setup_fleet_sync.py writes the key file (0600) and the identity lines of
+ * fleet-sync.env itself, so the page gives the command and the three answers in the order the script asks, labelled as
+ * the script prints them. The map is the separate "robot map use" line.
  */
-export const miniPcText = {
-  title: 'Trên MiniPC',
-  envFile: '~/.config/campustour/fleet-sync.env',
-  envLines: (robotCode: string, mapKey: string, frameId: string) => [
-    `FLEET_ROBOT_CODE=${robotCode}`,
-    `FLEET_ROBOT_MAP_KEY=${mapKey}`,
-    `FLEET_ROBOT_FRAME_ID=${frameId}`,
-    'FLEET_ROBOT_CREDENTIAL_FILE=<tệp khóa>',
-  ].join('\n'),
-  envStep: 'Ghi các dòng này vào ~/.config/campustour/fleet-sync.env, giữ nguyên FLEET_SYNC_URL đã có.',
-  keyStep: 'Tệp khóa là tệp FLEET_ROBOT_CREDENTIAL_FILE trỏ tới, chỉ chứa khóa kết nối, quyền 0600 (chmod 600 <tệp khóa>).',
-  /** The map download beside the step that names the file (same button as the map detail). */
-  downloadMap: (packageFileName: string) => `Tải ${packageFileName}`,
-  mapStep: (packageFileName: string | null) => `Giải nén ${packageFileName ?? 'tệp bản đồ (.zip)'} vào robot_maps, rồi trong ~/.config/sct-robot/runtime.env đặt MAP= là tệp .yaml của bản đồ này.`,
-  startStep: 'Chạy robot fleet start (đang chạy thì robot fleet restart), rồi bấm Cập nhật trạng thái.',
-  copy: 'Sao chép cấu hình MiniPC',
+export const scriptText = {
+  title: 'Cài trên MiniPC',
+  /** Where the robot README checks the repo out on the MiniPC. */
+  command: 'python3 ~/smart-campus-tour/robot/scripts/setup_fleet_sync.py',
+  copyCommand: 'Sao chép lệnh cài',
+  lead: 'Script sẽ hỏi lần lượt 3 giá trị. Dán đúng thứ tự dưới đây:',
+  labels: { url: 'Fleet Sync URL', robotCode: 'RobotCode', credential: 'Robot credential' },
+  keepDefault: '(hoặc bấm Enter để giữ mặc định)',
+  unknownUrl: 'Mặc định của script. Trang này gọi API cùng địa chỉ nên không biết URL tuyệt đối của API; nếu dùng máy chủ khác, nhập URL Fleet Sync của máy chủ đó.',
+  oneTime: 'Chỉ hiện một lần',
+  hiddenInput: 'Ô nhập khóa trên MiniPC bị ẩn, dán xong bấm Enter.',
+  overwrite: 'Nếu script hỏi Type OVERWRITE, gõ OVERWRITE để thay danh tính cũ.',
+  /** The probe needs fleet_bridge stopped; this install does not need it. */
+  probe: 'Khi script hỏi chạy probe, chọn N.',
+  /** After a first key the script says the map comes next; after a new key it waits for the connection. */
+  next: 'Script tự báo bước còn thiếu: cài lần đầu thì tiếp theo chạy lệnh robot map use ở bước 3 (Bản đồ).',
+  nextNoMap: 'Đã có danh tính. Tiếp theo: gán bản đồ ở bước 3 rồi chạy robot map use.',
+  done: 'Đã nhập khóa vào MiniPC',
 }
 
-/** The MiniPC key dialog (1.4). */
+/** The MiniPC key dialog (1.4): for a lost key, a new MiniPC or a key that may have leaked. */
 export const credentialText = {
   title: (robotCode: string) => `Khóa kết nối MiniPC · ${robotCode}`,
-  saveHint: 'Lưu khóa vào tệp mà FLEET_ROBOT_CREDENTIAL_FILE trỏ tới, quyền 0600 (chmod 600). Đóng mục này sẽ xóa bí mật khỏi giao diện.',
+  description: 'Dùng khi mất khóa, thay MiniPC hoặc nghi khóa bị lộ. Khóa mới chỉ hiện một lần.',
+  /** A key issued by the server-side command has no web user behind it. */
+  activeLine: (hint: string | null, issuedAt: string | null, issuedByName: string | null) =>
+    `Khóa đang dùng (kết thúc bằng …${hint ?? '????'})${issuedAt ? `, cấp ${issuedAt} bởi ${issuedByName ?? 'lệnh trên máy chủ'}` : ''}`,
+  revoked: 'Đã thu hồi',
+  notIssued: 'Chưa cấp',
+  issue: 'Cấp khóa',
+  rotate: 'Cấp lại khóa',
+  revoke: 'Thu hồi',
+  rotateWarning: 'MiniPC đang dùng khóa cũ sẽ mất kết nối cho tới khi nhập khóa mới.',
+  revokeWarning: 'MiniPC sẽ mất kết nối cho tới khi được cấu hình khóa mới.',
+  changeWarning: 'Cấp lại hoặc thu hồi sẽ ngắt MiniPC cho tới khi nhập khóa mới.',
+  leaveTitle: 'Đóng khi chưa nhập khóa?',
+  leaveDescription: (robotCode: string) => `Khóa của ${robotCode} chỉ hiển thị một lần. Sau khi đóng sẽ không xem lại được; nếu chưa nhập vào MiniPC, bạn phải cấp lại khóa và MiniPC mất kết nối cho tới khi nhập khóa mới.`,
+  leaveConfirm: 'Đóng, không xem lại',
 }
+
+/** "Khóa đang dùng (kết thúc bằng …ab12), cấp … bởi …", or that there is none. */
+export const credentialStatusLine = (credential: RobotCredentialView) => credential.status === 'ACTIVE'
+  ? credentialText.activeLine(credential.hint, credential.issuedAt ? formatDateTime(credential.issuedAt) : null, credential.issuedByName)
+  : credential.status === 'REVOKED' ? credentialText.revoked : credentialText.notIssued
 
 /** "Điều phối Tour" in the setup dialog (1.6, ADR-0049 Decision 8). The server still refuses a robot that is not ready. */
 export const dispatchText = {
@@ -133,11 +233,12 @@ export const dispatchText = {
   notReady: 'Robot chưa sẵn sàng trên bản đồ được gán. Làm xong các bước thiết lập trước.',
 }
 
-/** Map management (1.7, 2.8). */
+/** Map management (1.7, 2.8, one-way assignment 05/12). */
 export const mapText = {
-  assignToRobot: 'Gán cho robot…',
-  pickerTitle: (label: string) => `Gán ${label} cho robot`,
-  pickerDescription: 'Chọn robot sẽ dùng bản đồ này. Tiếp tục để xác nhận gán trong hộp Bản đồ của robot.',
+  usedByRobot: (name: string | null, code: string) => name ? `Robot đang dùng: ${name} (${code})` : `Robot đang dùng: ${code}`,
+  openRobotSetup: 'Mở thiết lập robot',
+  noRobotUsingMap: 'Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ.',
+  openRobotsPage: 'Mở trang Robot',
   download: 'Tải tệp bản đồ (.zip)',
   downloading: 'Đang tải…',
   checksumHint: 'So với sha256sum của tệp ZIP này trên MiniPC.',
@@ -150,8 +251,23 @@ export const staffReadinessText = {
   notReady: 'Chưa sẵn sàng · báo Kỹ thuật',
 }
 
-/** Under "Tên robot" when registering (1.8). The name cannot be changed yet; there is no rename. */
-export const robotNameHint = 'Đặt theo mã hoặc đặc điểm robot, không theo tầng hay bản đồ: robot có thể đổi bản đồ, còn tên chưa sửa được sau khi đăng ký.'
+/** Under "Tên robot" when registering (1.8). ADR-0085: the name can be changed later, the code cannot. */
+export const robotNameHint = 'Đặt theo đặc điểm dễ nhận ra của robot, không theo tầng hay bản đồ, vì robot có thể đổi bản đồ. Tên sửa được sau khi đăng ký.'
+
+/**
+ * ADR-0085: the server allocates the code, so the form never shows one in advance (it can change if someone else
+ * registers at the same time); the result screen shows the code that was saved.
+ */
+export const robotRegistrationText = {
+  codeNote: 'Mã robot (dạng amr_05) do hệ thống cấp sau khi đăng ký. Mã dùng để cài MiniPC và không đổi được.',
+  doneTitle: 'Đã đăng ký robot',
+  doneNext: 'Dán nhãn mã này lên robot. Bước tiếp theo: cài Danh tính MiniPC trong Thiết lập.',
+}
+
+/** A refused rename: a stale row version is said plainly, since reloading and saving again is the fix. */
+export function robotRenameErrorText(error: unknown): string {
+  return apiErrorCode(error) === 'ROBOT_CONCURRENCY_CONFLICT' ? 'Robot vừa được người khác cập nhật. Tải lại rồi thử lại.' : errorText(error)
+}
 
 export function errorText(error: unknown) {
   const detail = apiErrorDetail(error)
@@ -227,6 +343,45 @@ export function narrationErrorText(error: unknown): { text: string; reload: bool
   return { text: errorText(error), reload: false }
 }
 
+const mapPackageMessages: Array<[RegExp, string | ((match: RegExpMatchArray) => string)]> = [
+  [/^Map package must not exceed \d+ bytes\.$/, 'Gói bản đồ không được vượt quá 32 MB.'],
+  [/^Map package must be between 1 byte and \d+ bytes\.$/, 'Gói bản đồ phải có kích thước từ 1 byte đến 32 MB.'],
+  [/^A map package must contain one root-level ROS YAML file and its referenced PGM image only\.$/, 'Gói bản đồ chỉ được chứa đúng 1 tệp .yaml và 1 tệp ảnh .pgm ở thư mục gốc của ZIP.'],
+  [/^Map package paths must be unique root-level filenames without directories\.$/, 'Các tệp trong ZIP phải nằm ở thư mục gốc, không được đặt trong thư mục con hoặc trùng tên.'],
+  [/^A map package entry exceeds the supported size limit\.$/, 'Có tệp trong gói bản đồ vượt quá giới hạn dung lượng cho phép (32 MB).'],
+  [/^A map package must contain exactly one ROS map YAML file\.$/, 'Gói bản đồ phải chứa đúng 1 tệp cấu hình ROS (.yaml hoặc .yml).'],
+  [/^Map package is not a valid ZIP\/PGM package:/, 'Gói bản đồ không phải tệp ZIP/PGM hợp lệ.'],
+  [/^Map package could not be read:/, 'Không đọc được gói bản đồ. Kiểm tra lại tệp ZIP.'],
+  [/^The YAML image must name the root-level PGM file in this package\.$/, 'Trường image trong tệp .yaml phải khớp với tên tệp .pgm ở thư mục gốc của gói.'],
+  [/^The raster dimensions exceed the supported maximum of 8192 per side and 32 million pixels\.$/, 'Kích thước ảnh bản đồ vượt quá giới hạn tối đa (8192 mỗi cạnh và 32 triệu pixel).'],
+  [/^The YAML image must be a safe root-level PGM filename\.$/, 'Trường image trong tệp .yaml phải là tên tệp .pgm hợp lệ ở thư mục gốc.'],
+  [/^Only ASCII P2 and binary P5 PGM rasters are supported\.$/, 'Chỉ hỗ trợ ảnh PGM định dạng ASCII P2 hoặc nhị phân P5.'],
+  [/^PGM width, height and 8-bit maximum value are invalid\.$/, 'Chiều rộng, chiều cao hoặc giá trị mức xám tối đa (8-bit) của tệp PGM không hợp lệ.'],
+  [/^The PGM raster exceeds 32 million pixels\.$/, 'Ảnh PGM vượt quá giới hạn 32 triệu pixel.'],
+  [/^The binary PGM byte count does not match its declared dimensions\.$/, 'Số byte dữ liệu của ảnh PGM nhị phân không khớp với kích thước đã khai báo.'],
+  [/^ASCII PGM samples must fit the declared maximum value\.$/, 'Giá trị pixel trong ảnh PGM ASCII vượt quá mức tối đa đã khai báo.'],
+  [/^ASCII PGM contains more pixels than its declared dimensions\.$/, 'Ảnh PGM ASCII chứa nhiều pixel hơn kích thước đã khai báo.'],
+  [/^The PGM header or raster ended unexpectedly\.$/, 'Tệp ảnh PGM bị cắt ngắn hoặc thiếu dữ liệu ở phần đầu hoặc nội dung.'],
+  [/^Each ROS map YAML property must use key: value syntax\.$/, 'Mỗi dòng cấu hình trong tệp .yaml phải theo cú pháp key: value.'],
+  [/^The ROS map YAML property '(.+)' is duplicated\.$/, match => `Thuộc tính '${match[1]}' bị lặp lại trong tệp .yaml.`],
+  [/^The ROS map YAML property '(.+)' is required\.$/, match => `Tệp .yaml thiếu thuộc tính bắt buộc '${match[1]}'.`],
+  [/^The ROS map YAML property '(.+)' must be numeric\.$/, match => `Thuộc tính '${match[1]}' trong tệp .yaml phải là số.`],
+  [/^Resolution and occupancy thresholds are outside the supported ranges\.$/, 'Giá trị resolution hoặc ngưỡng occupied_thresh/free_thresh nằm ngoài phạm vi hỗ trợ.'],
+  [/^The map package contains unsupported ROS map metadata fields\.$/, 'Tệp .yaml chứa trường thông tin không được hỗ trợ.'],
+  [/^Only the repository's ROS map-server trinary mode is supported\.$/, 'Chỉ hỗ trợ chế độ bản đồ trinary trong tệp .yaml.'],
+  [/^Origin must be a three-number \[x, y, yaw\] array\.$/, 'Thuộc tính origin trong tệp .yaml phải là mảng 3 số [x, y, yaw].'],
+  [/^Non-zero map origin yaw is not supported by the current Nav2 configuration\.$/, 'Hiện chưa hỗ trợ góc yaw khác 0 trong origin của tệp .yaml.'],
+  [/^Negate must be 0 or 1\.$/, 'Thuộc tính negate trong tệp .yaml phải là 0 hoặc 1.'],
+]
+
+function translateMapPackageMessage(message: string): string {
+  for (const [pattern, replacement] of mapPackageMessages) {
+    const match = message.match(pattern)
+    if (match) return typeof replacement === 'function' ? replacement(match) : replacement
+  }
+  return 'Gói bản đồ (.zip) chưa đúng định dạng ROS (.yaml và .pgm ở thư mục gốc). Kiểm tra lại tệp rồi thử lại.'
+}
+
 export function mapUploadFieldErrors(error: unknown): { areaKey?: string; areaName?: string; package?: string; form?: string } {
   if (!(error instanceof ApiError) || !error.body) return { form: errorText(error) }
   try {
@@ -238,7 +393,7 @@ export function mapUploadFieldErrors(error: unknown): { areaKey?: string; areaNa
       return { areaName: typeof payload.message === 'string' && payload.message.trim() ? payload.message : 'Đã có khu vực trùng tên. Chọn Khu vực đã có hoặc đặt tên khác.' }
     if (typeof errors === 'object' && errors !== null && 'code' in errors && errors.code === 'MAP_PACKAGE_DUPLICATE')
       return { package: typeof payload.message === 'string' ? payload.message : 'Gói này đã được tải lên ở khu vực này.' }
-    if (!errors || typeof errors !== 'object') return { form: typeof payload.message === 'string' ? payload.message : 'Không upload được package map.' }
+    if (!errors || typeof errors !== 'object') return { form: typeof payload.message === 'string' ? payload.message : 'Không tải lên được gói bản đồ.' }
     const mapped: { areaKey?: string; areaName?: string; package?: string; form?: string } = {}
     for (const [field, raw] of Object.entries(errors)) {
       const messages = Array.isArray(raw) ? raw.filter((item): item is string => typeof item === 'string') : typeof raw === 'string' ? [raw] : []
@@ -247,12 +402,16 @@ export function mapUploadFieldErrors(error: unknown): { areaKey?: string; areaNa
       const normalized = field.toLowerCase()
       if (normalized.includes('areakey')) mapped.areaKey = 'Mã khu vực chỉ gồm chữ thường không dấu, số và dấu gạch nối; ký tự đầu/cuối phải là chữ hoặc số.'
       else if (normalized.includes('areaname')) mapped.areaName = 'Tên khu vực không được để trống và tối đa 150 ký tự.'
-      else if (normalized.includes('package') || normalized.includes('image') || normalized.includes('yaml')) mapped.package = message
+      else if (
+        normalized.includes('package') || normalized.includes('image') || normalized.includes('yaml') ||
+        normalized.includes('metadata') || normalized.includes('mode') || normalized.includes('origin') ||
+        normalized.includes('negate')
+      ) mapped.package = translateMapPackageMessage(message)
       else mapped.form = message
     }
-    return Object.keys(mapped).length ? mapped : { form: typeof payload.message === 'string' ? payload.message : 'Dữ liệu upload chưa hợp lệ.' }
+    return Object.keys(mapped).length ? mapped : { form: typeof payload.message === 'string' ? payload.message : 'Dữ liệu tải lên chưa hợp lệ.' }
   } catch {
-    return { form: 'Không upload được package map. Kiểm tra ZIP và thử lại.' }
+    return { form: 'Không tải lên được gói bản đồ. Kiểm tra tệp ZIP và thử lại.' }
   }
 }
 

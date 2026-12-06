@@ -110,21 +110,13 @@ describe('preparing a robot from a POI check and coming back', () => {
     expect(screen.getByText('Nếu POI đặt nhầm bản đồ, nhờ Staff xoá POI và tạo lại trên bản đồ robot đang chạy.')).toBeInTheDocument()
   })
 
-  it('reopens the POI check when the robot picker is cancelled, and carries returnTo on Tiếp tục', async () => {
+  it('links directly to the suggested robot map assignment with returnTo, without a picker dialog', async () => {
     robots = [baseRobot]
     renderAt('/technical/pois')
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Gán robot cho bản đồ này' }))
-    const picker = within(await screen.findByRole('dialog', { name: 'Gán Tầng 6 · tang-6 · v1 cho robot' }))
-    fireEvent.click(picker.getByRole('button', { name: 'Quay lại' }))
-    expect(await screen.findByRole('dialog', { name: 'Kiểm chứng test' })).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Gán robot cho bản đồ này' }))
-    const again = within(await screen.findByRole('dialog', { name: 'Gán Tầng 6 · tang-6 · v1 cho robot' }))
-    // The robot on the other "Tầng 6" is the one to move, so it starts chosen.
-    await again.findByRole('option', { name: /amr_01/ })
-    expect(again.getByLabelText('Robot')).toHaveValue('robot-1')
-    fireEvent.click(again.getByRole('button', { name: 'Tiếp tục' }))
+    const link = await screen.findByRole('link', { name: 'Gán bản đồ trong trang Robot' })
+    expect(link).toHaveAttribute('href', `/technical/robots?robot=robot-1&map=map-tang6&returnTo=${poiBack}`)
+    fireEvent.click(link)
     expect(screen.getByTestId('location')).toHaveTextContent(`/technical/robots?robot=robot-1&map=map-tang6&returnTo=${poiBack}`)
     expect(within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_01' })).getByRole('note', { name: 'Quay lại' })).toHaveTextContent('Đang chuẩn bị robot để kiểm chứng POI test · Quay lại POI')
   })
@@ -139,13 +131,13 @@ describe('preparing a robot from a POI check and coming back', () => {
     const status = within(dialog.getByRole('region', { name: 'Trạng thái sẵn sàng' }))
     expect(status.getByText('Robot amr_01 chưa kiểm tra triển khai trên Tầng 6 · tang-6 · phiên bản 1 (gán lúc 23/11 16:06).')).toBeInTheDocument()
     expect(status.getByText('Lần kiểm tra triển khai mới nhất của robot amr_01 là trên Betea · betea · phiên bản 1.')).toHaveClass('text-xs')
-    // CONFIGURE_MINIPC: step 4 is the step to do, not ticked, and says to enter the new values; no check before it.
+    // CONFIGURE_MINIPC: step 3 (Bản đồ) is the step to do, not ticked, and says to run robot map use; no check before it.
     const current = await dialog.findByRole('listitem', { current: 'step' })
-    const step4 = within(within(current).getByRole('region', { name: 'Cấu hình MiniPC và kết nối' }))
-    expect(step4.getByText(setupText.configureHint)).toBeInTheDocument()
-    expect(step4.getByText('Cấu hình MiniPC và kết nối')).toHaveTextContent('bước tiếp theo')
+    const step3 = within(within(current).getByRole('region', { name: 'Bản đồ' }))
+    expect(step3.getByText(setupText.configureHint)).toBeInTheDocument()
+    expect(step3.getByText('Bản đồ')).toHaveTextContent('bước tiếp theo')
     expect(dialog.queryByRole('button', { name: 'Kiểm tra triển khai' })).not.toBeInTheDocument()
-    expect(step4.getByRole('status')).toHaveTextContent('Robot đang gửi dữ liệu theo test123-v1, bị từ chối vì đang gán tang-6-v1. Đổi MapKey/FrameId trên MiniPC.')
+    expect(step3.getByRole('status')).toHaveTextContent('Robot đang gửi dữ liệu theo test123-v1, bị từ chối vì đang gán tang-6-v1. Đổi MapKey/FrameId trên MiniPC.')
     view.unmount()
 
     robots = [readyRobot]

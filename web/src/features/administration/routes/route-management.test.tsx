@@ -534,7 +534,7 @@ describe('Staff versioned Route workflow', () => {
     expect(screen.getByRole('button', { name: /Bước 3/ })).toHaveAttribute('aria-current', 'step')
   })
 
-  it('shows the estimated narration length of each stop and blocks while its dwell is shorter (ADR-0076)', async () => {
+  it('shows the estimated narration length of each stop and blocks the route while its dwell is shorter (ADR-0076 addendum)', async () => {
     // 301 characters at the default 10 characters per second: 31 seconds, longer than the default 30-second dwell.
     extraProposals = [{ ...proposals[1], id: 'p-long', revision: { ...proposals[1].revision, id: 'poi-rev-long', name: 'Long narration POI', x: 12.6 },
       narration: { ...approvedNarration, approved: { ...approvedNarration.approved, narrationCharacters: 301 } } }]
@@ -550,7 +550,7 @@ describe('Staff versioned Route workflow', () => {
     expect(screen.getByText(/Thuyết minh ước lượng 31 giây, dài hơn thời gian dừng 30 giây/)).toHaveAttribute('role', 'alert')
     // A POI whose summary carries no length (no text to read) gets no estimate and no warning.
     expect(screen.getAllByText(/Thuyết minh ước lượng/)).toHaveLength(1)
-    // ADR-0076 addendum (06/12/2026): the server refuses this save, so the form blocks and names the minimum dwell.
+    // ADR-0076 addendum: the server refuses this save, so the step cannot go on and says how long the stop must be.
     expect(screen.getByRole('button', { name: /^Tiếp/ })).toBeDisabled()
     expect(screen.getByText(/tăng thời gian dừng của Long narration POI lên ít nhất 31 giây/)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Thời gian dừng Long narration POI (giây)'), { target: { value: '31' } })
@@ -603,6 +603,10 @@ describe('Staff versioned Route workflow', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Bước 2/ }))
     expect(await screen.findByLabelText('Thời gian dừng Verified entrance (giây)')).toHaveValue(30)
     expect(screen.getByText(/Thuyết minh ước lượng 45 giây, dài hơn thời gian dừng 30 giây/)).toHaveAttribute('role', 'alert')
+    // The kept dwell is shown as it is, but the edit cannot be saved until it covers the narration.
+    fireEvent.click(screen.getByRole('button', { name: /Bước 4/ }))
+    expect(await screen.findByRole('button', { name: 'Lưu nháp' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Lưu và gửi chạy thử' })).toBeDisabled()
   })
 
   // D2: the review step estimates as the server will (dwell plus travel at its speed), not from dwell alone.

@@ -30,6 +30,7 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: Record<string, strin
   } },
   { label: 'Vận hành Tour', actions: {
     TOUR_STARTED: 'Bắt đầu Tour', TOUR_NEXT: 'Sang điểm dừng tiếp theo', TOUR_LEG_RETRIED: 'Thử lại chặng di chuyển',
+    TOUR_CONTINUED_AFTER_RESTART: 'Tiếp tục Tour sau khi máy chủ khởi động lại',
     TOUR_PAUSE: 'Tạm dừng chặng di chuyển', TOUR_SKIP: 'Bỏ qua điểm dừng',
     COMMAND_RECONCILED: 'Đóng lệnh robot chưa rõ kết quả', TOUR_ENDED_EARLY: 'Kết thúc Tour sớm', TOUR_COMPLETED: 'Hoàn thành Tour',
     ROBOT_DISPATCH_CHANGED: 'Cho phép hoặc dừng điều phối robot', ROBOT_INSPECTION_RELEASED: 'Trả robot sau kiểm tra tại chỗ',
@@ -64,6 +65,7 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: Record<string, strin
     ROSTER_EXPIRY_NOTICE_SENT: 'Đã gửi email hết hạn', ROSTER_EXPIRY_NOTICE_FAILED: 'Gửi email hết hạn thất bại',
     INVITATION_REVOKE_NOTICE_REQUESTED: 'Xếp hàng email thu hồi mã', INVITATION_REVOKE_NOTICE_STARTED: 'Bắt đầu gửi email thu hồi mã',
     INVITATION_REVOKE_NOTICE_RESULT: 'Kết quả gửi email thu hồi mã',
+    INVITATION_REISSUE_REQUESTED: 'Đại diện yêu cầu cấp mã mới', INVITATION_REISSUE_REQUEST_DECIDED: 'Staff xử lý yêu cầu cấp mã mới',
   } },
   { label: 'Tuyến', actions: {
     ROUTE_CREATED: 'Tạo tuyến', ROUTE_UPDATED: 'Sửa tuyến', ROUTE_DELETED: 'Xóa tuyến',
@@ -87,7 +89,7 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: Record<string, strin
   { label: 'Bản đồ và robot', actions: {
     MAP_VERSION_UPLOADED: 'Tải lên bản đồ', MAP_DEPLOYMENT_CHECK_RECORDED: 'Kiểm tra triển khai bản đồ',
     MAP_VERSION_RETIRED: 'Ngừng sử dụng phiên bản bản đồ', MAP_VERSION_REOPENED: 'Mở lại phiên bản bản đồ',
-    PHYSICAL_ROBOT_REGISTERED: 'Đăng ký robot', ROBOT_DEACTIVATED: 'Ngừng dùng robot', ROBOT_ACTIVATED: 'Mở lại robot',
+    PHYSICAL_ROBOT_REGISTERED: 'Đăng ký robot', PHYSICAL_ROBOT_RENAMED: 'Đổi tên robot', ROBOT_DEACTIVATED: 'Ngừng dùng robot', ROBOT_ACTIVATED: 'Mở lại robot',
     ROBOT_MAP_ASSIGNED: 'Gán bản đồ cho robot', ROBOT_MAP_CLEARED: 'Gỡ bản đồ khỏi robot',
     ROBOT_CREDENTIAL_ISSUED: 'Cấp khóa robot', ROBOT_CREDENTIAL_ROTATED: 'Cấp lại khóa robot', ROBOT_CREDENTIAL_REVOKED: 'Thu hồi khóa robot',
   } },

@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.Routes;
 using SmartCampus.Domain.Entities;

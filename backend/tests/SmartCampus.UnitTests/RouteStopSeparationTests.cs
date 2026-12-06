@@ -94,7 +94,7 @@ public sealed class RouteStopSeparationTests
         Assert.IsNotType<NotImplementedException>(error);
     }
 
-    // ADR-0076 addendum (06/12/2026): the save refuses a stop shorter than its approved narration's estimate. The stub
+    // ADR-0076 addendum (05/12/2026): the save refuses a stop shorter than its approved narration's estimate. The stub
     // narration "Thuyết minh." has 12 characters and every stop dwells 30 s.
     [Theory]
     [InlineData(0.3, true)]  // 40 s of narration in a 30 s stop

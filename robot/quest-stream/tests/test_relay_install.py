@@ -228,7 +228,7 @@ class FallbackPublisherTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.dir / "curl.log").exists())
 
-    # --- ADR-0075 stage 2: start at the robot's POI and jump when it reaches the next one -----------------------------
+    # --- ADR-0075 stage 2: play from the POI the Operator chose and jump at each new choice ----------------------------
 
     def test_starts_at_the_mark_the_backend_gives_and_asks_with_the_same_path_and_key(self):
         result = self.publish(self.SIGNED, position="start 95")
@@ -247,30 +247,32 @@ class FallbackPublisherTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertNotIn("-ss", self.ffmpeg_args())
 
-    def test_restarts_at_the_next_mark_only_when_the_robot_reaches_another_poi(self):
-        visit_a, visit_b = "a" * 32, "b" * 32
+    def test_restarts_at_the_chosen_mark_only_when_the_operator_chooses_again(self):
+        choice_1, choice_2, choice_3 = "0" * 31 + "1", "0" * 31 + "2", "0" * 31 + "3"
         (self.dir / "answer").write_text(self.SIGNED)
-        (self.dir / "position").write_text("start 4")
+        (self.dir / "position").write_text("start -")
         (self.dir / "linger").write_text("")
         publisher = subprocess.Popen(["bash", str(self.dir / "fallback")], env=self.env(), stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, text=True)
         try:
             self.wait_for(lambda: len(self.runs()) == 1, "the first run")
-            # Arrived at the POI it was already playing, then driving on (the target's mark is known): no jump.
-            (self.dir / "position").write_text(f"{visit_a} 4")
-            time.sleep(0.4)
-            (self.dir / "position").write_text(f"{visit_a} 95")
-            time.sleep(0.4)
-            self.assertEqual(len(self.runs()), 1)
-            # Reached the next POI: ffmpeg is stopped and started again at its mark.
-            (self.dir / "position").write_text(f"{visit_b} 95")
-            self.wait_for(lambda: len(self.runs()) == 3, "the restart")
+            self.assertNotIn("-ss", self.runs()[0])
+            # The Operator chose a POI: ffmpeg is stopped and started again at its mark.
+            (self.dir / "position").write_text(f"{choice_1} 95")
+            self.wait_for(lambda: len(self.runs()) == 3, "the jump")
             self.assertEqual(self.runs()[1], "stopped")
             self.assertIn("-ss 95 -i " + self.SIGNED, self.runs()[2])
-            # A POI without a mark keeps the video playing.
-            (self.dir / "position").write_text(f"{'c' * 32} -")
+            # The same answer again (no new choice): it keeps playing.
             time.sleep(0.4)
             self.assertEqual(len(self.runs()), 3)
+            # The same POI chosen again is a new choice: it replays from the mark.
+            (self.dir / "position").write_text(f"{choice_2} 95")
+            self.wait_for(lambda: len(self.runs()) == 5, "the replay")
+            self.assertIn("-ss 95 -i " + self.SIGNED, self.runs()[4])
+            # A POI that lost its mark keeps the video playing.
+            (self.dir / "position").write_text(f"{choice_3} -")
+            time.sleep(0.4)
+            self.assertEqual(len(self.runs()), 5)
         finally:
             publisher.terminate()
             _, stderr = publisher.communicate(timeout=10)

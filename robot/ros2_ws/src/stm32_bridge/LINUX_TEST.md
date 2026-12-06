@@ -116,7 +116,7 @@ Làm theo thứ tự. Ghi lại kết quả từng bước.
 | 4 | Nhấn ← 10 lần chậm | PAN tăng đúng 4,5° (10 × 0,45°), chiều quay trái |
 | 5 | Nhấn ↑ 5 lần chậm | TILT tăng đúng 9,0°, ngửa lên |
 | 6 | Giữ → 2 s rồi nhả | Quay đều, dừng trong ~0,3 s sau khi nhả |
-| 7 | Giữ ← tới khi tự dừng | Dừng ở +169,8° (giới hạn mềm ±170°), **không** chạm vật cản |
+| 7 | Giữ ← tới khi tự dừng | Dừng ở khoảng +159,8° (giới hạn mềm ±160°), **không** chạm vật cản |
 | 8 | Giữ ↓ tới khi tự dừng | Dừng ở −18° (giới hạn mềm), không trượt ở vật cản cúi 20° |
 | 9 | Đang giữ phím, rút cáp mạng/đóng `head_teleop` bằng `kill -9` | Đầu quay tự dừng trong ≤ 0,3 s (deadman firmware) |
 | 10 | Đang HOME, nhấn Space | HOME hủy, `state=4` (NO_REF), phải HOME lại |

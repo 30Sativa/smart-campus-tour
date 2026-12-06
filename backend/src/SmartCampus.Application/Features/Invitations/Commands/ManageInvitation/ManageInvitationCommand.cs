@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using FluentValidation;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Invitations;
@@ -29,6 +30,9 @@ public sealed class ManageInvitationCommandHandler(IRegistrationRepository regis
         if (!settings.Enabled) throw new ConflictException("Hỗ trợ lời mời chưa được bật.", "INVITATIONS_DISABLED");
         var (tour, registration) = await registrations.LockRegistrationAsync(command.RegistrationId, command.Owner, ct)
             ?? throw new NotFoundException("Không tìm thấy đăng ký.");
+        // ADR-0083: a Representative (Owner set) may issue and resend; revoking and reissuing a code is Staff only.
+        if (command.Owner is not null && command.Operation is "reissue" or "revoke")
+            throw new ForbiddenException("Chỉ Staff được thu hồi hoặc cấp mã mới. Liên hệ Staff nếu mã bị lộ.");
         var entity = (command.InvitationId ?? registration.Id).ToString("D");
         var action = "INVITATION_" + command.Operation.ToUpperInvariant();
         var previous = await repository.FindRequestAsync(command.Request.RequestId, ct);
@@ -72,7 +76,15 @@ public sealed class ManageInvitationCommandHandler(IRegistrationRepository regis
                     invitation.RevokedAt = now;
                     InvitationRevokeNotice.Queue(repository, settings, invitation, tour.Id, command.Actor, now);
                 }
-                else await issuer.ReissueAsync(invitation, now, ct);
+                else
+                {
+                    // ADR-0086: reissuing is how Staff approve a pending Representative request; record the answer in
+                    // the same commit. Checked before ReissueAsync moves AccessVersion past the request.
+                    if (InvitationReissueRequests.IsPending(await repository.LatestReissueAuditAsync(invitation.Id, ct), invitation))
+                        repository.AddAudit(InvitationReissueRequests.Decide(invitation, tour.Id, command.Actor, Guid.NewGuid(),
+                            accepted: true, reason: null, now));
+                    await issuer.ReissueAsync(invitation, now, ct);
+                }
             }
             if (command.Operation != "revoke") repository.AddAudit(InvitationAudit.Request(invitation, tour.Id, command.Actor, now));
         }

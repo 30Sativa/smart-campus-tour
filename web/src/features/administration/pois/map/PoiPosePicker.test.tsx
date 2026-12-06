@@ -66,7 +66,7 @@ describe('POI pose picker', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Điểm quá sát vật cản (cần trống bán kính 0,30 m).')
   })
 
-  it('on the POI form, refuses a position inside the circle of another POI and places one outside it (ADR-0083)', async () => {
+  it('on the POI form, refuses a position inside the circle of another POI and places one outside it (ADR-0084)', async () => {
     const onPose = vi.fn()
     const landmarks = [{ x: 0.5, y: 0, label: '1', name: 'Sảnh' }]
     const { rerender } = render(<PoiPosePicker map={map} pose={{ x: null, y: null, yaw: null }} mode="position" editable onModeChange={() => {}} onPoseChange={onPose}

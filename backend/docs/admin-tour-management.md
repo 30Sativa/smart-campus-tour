@@ -209,6 +209,13 @@ that the robot stopped.** FR-48 revocation and notices are a follow-up.
 POST `.../retry-leg` with `{requestId, expectedRowVersion}`: Operator only, after a GoTo
 that FAILED or was REJECTED; never after UNKNOWN or RECONCILED (`TOUR_RETRY_NOT_ALLOWED`).
 The movement checks run again, so a `BUSY` or `MAP_MISMATCH` rejection cannot loop.
+After a backend restart (`BackendRestarted`) it also accepts a leg that has since ended FAILED,
+CANCELLED or REJECTED, or a GoTo the restart withdrew before delivery (ADR-0087).
+
+POST `.../continue-after-restart` with `{requestId, expectedRowVersion}` (ADR-0087): Operator
+only, while NEEDS_ASSISTANCE with `BackendRestarted`, at the start with no leg or after the current
+GoTo ARRIVED (`TOUR_CONTINUE_NOT_ALLOWED` otherwise). No command and no movement check: the Tour
+is NORMAL again; an arrival reported after the restart opens the POI visit or completes the Tour.
 
 POST `.../commands/{commandId}/reconcile` with `{requestId, reason}`: Operator only, for an
 UNKNOWN GoTo. The outcome stays unknown, the robot needs inspection, and only End Early

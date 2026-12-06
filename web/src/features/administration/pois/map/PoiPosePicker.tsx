@@ -40,7 +40,7 @@ type Props = {
   /** Prints each point's name beside its number, e.g. the POIs already on the map while placing a new one. */
   landmarkNames?: boolean
   /**
-   * ADR-0083, the POI form: a click inside another point's `landmarkRadiusMeters` circle is refused instead of placed.
+   * ADR-0084, the POI form: a click inside another point's `landmarkRadiusMeters` circle is refused instead of placed.
    * Route screens leave it off; their circles only mark the spacing between consecutive stops.
    */
   blockInsideLandmarks?: boolean

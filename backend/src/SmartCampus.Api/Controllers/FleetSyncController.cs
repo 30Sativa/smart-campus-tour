@@ -1,12 +1,12 @@
 using MediatR;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using SmartCampus.Api.Common.Authentication;
+using SmartCampus.Api.Common.RateLimiting;
 using SmartCampus.Api.Common.Responses;
 using SmartCampus.Api.Hubs;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
-using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.FleetSync.Commands.SyncFleetTelemetry;
 
 namespace SmartCampus.Api.Controllers;
@@ -20,26 +20,20 @@ public sealed class FleetSyncController(
 {
     [HttpPost]
     [RequestSizeLimit(16 * 1024)]
-    [EnableRateLimiting("FleetSync")]
+    [EnableRateLimiting(ApiRateLimitPolicies.FleetSync)]
     public async Task<ActionResult<BaseResponse<FleetSyncResponse>>> Sync(
         [FromBody] FleetSyncRequest request,
         CancellationToken cancellationToken)
     {
-        if (!HttpContext.Items.TryGetValue(FleetRobotAuthentication.RequestProofItemKey, out var proofValue) ||
-            proofValue is not FleetRobotAuthenticationProof proof)
-            throw new InvalidOperationException("Authenticated Fleet Robot proof was unavailable for this request.");
-
+        var proof = HttpContext.GetRequiredProof();
         var result = await sender.Send(new SyncFleetTelemetry(
             proof.Identity, request.ToReport(), proof.VerifiedCredentialHash,
             proof.IsConnectionConfirmedForCredential), cancellationToken);
         broadcaster.NotifyTelemetryUpdated();
 
-        return Ok(new BaseResponse<FleetSyncResponse>
-        {
-            Success = true,
-            Message = result.Duplicate ? "Telemetry already reconciled." : "Telemetry reconciled.",
-            Data = new FleetSyncResponse(true, result.Duplicate, result.ReceivedAt, [])
-        });
+        return Ok(BaseResponse.Ok(
+            new FleetSyncResponse(true, result.Duplicate, result.ReceivedAt, []),
+            result.Duplicate ? "Telemetry already reconciled." : "Telemetry reconciled."));
     }
 }
 

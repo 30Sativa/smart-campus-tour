@@ -7,15 +7,12 @@ namespace SmartCampus.UnitTests;
 public sealed class TourVideoModeTests
 {
     private static readonly SetTourVideoModeCommandValidator Validator = new();
-    private static readonly SetTourVideoModeCommand Valid = new(Guid.NewGuid(), Guid.NewGuid(), TourVideoModes.Fallback, "Kính mất hình", Guid.NewGuid());
+    private static readonly SetTourVideoModeCommand Valid = new(Guid.NewGuid(), Guid.NewGuid(), TourVideoModes.Fallback, "Kính mất hình");
 
     [Fact]
     public void Validator_AcceptsLiveOrFallback_WithAReasonOfOneTo500Characters()
     {
         Assert.True(Validator.Validate(Valid).IsValid);
-        Assert.False(Validator.Validate(Valid with { RevisionStopId = null }).IsValid);
-        Assert.False(Validator.Validate(Valid with { RevisionStopId = Guid.Empty }).IsValid);
-        Assert.True(Validator.Validate(Valid with { Mode = TourVideoModes.Live, RevisionStopId = null }).IsValid);
         Assert.True(Validator.Validate(Valid with { Mode = TourVideoModes.Live, Reason = new string('a', 500) }).IsValid);
         Assert.False(Validator.Validate(Valid with { Mode = "fallback" }).IsValid);
         Assert.False(Validator.Validate(Valid with { Mode = "AUTO" }).IsValid);

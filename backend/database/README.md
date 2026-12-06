@@ -1,5 +1,9 @@
 # CampusTour database snapshots
 
+## Runtime grant: robot rename (ADR-0085, 05/12/2026)
+
+No schema change and no new snapshot. `smart-campus-tour-runtime-permissions.sql` now grants column `UPDATE (DisplayName)` on `Robots`, so Technical Staff can rename a robot. `RobotCode` stays write-once; new codes are allocated by the API (`amr_NN`) and existing codes are not rewritten. The check-only gate refuses a runtime without the `DisplayName` grant or with `UPDATE (RobotCode)`. A v1.27 database gets the grant from the regrant step of `upgrade-db.sh --upgrade-to-v1.27`, which `upgrade-db-schema-ec2.sh --if-needed` runs when the gate refuses. No row changes.
+
 ## v1.27 Technical evidence photos (ADR-0078)
 
 `backend/database/smart-campus-tour-schema-v1.27.sql` and `backend/database/patches/upgrade-v1.26-to-v1.27-technical-evidence-photos.sql` add a nullable `EvidencePhotoUrlsJson NVARCHAR(2000)` to `MapDeploymentChecks`, `PoiVerificationRecords` and `RouteTestRuns`, each with a trusted `CK_<Table>_EvidencePhotoUrlsJson` (`ISJSON`). The column holds at most five Cloudinary links written once with the record; existing rows stay NULL and no row changes. The patch is rerunnable and refuses any other version (THROW 51270) or a 1.27 marker without the columns (51271). The controlled upgrade uses `backend/deploy/upgrade-db.sh --upgrade-to-v1.27`; existing backups and deployment approval rules still apply. Runtime grants are unchanged: the columns are insert-only like the rest of these records. The v1.26 snapshot and its patch stay immutable.

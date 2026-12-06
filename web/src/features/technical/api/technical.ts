@@ -48,6 +48,8 @@ export type RobotAffectedTour = { tourId: string; name: string; scheduledStartAt
 export type RobotLifecycleResult = { id: string; robotCode: string; deactivatedAt: string | null; deactivationReason: string | null; rowVersion: string; affectedTours: RobotAffectedTour[] }
 export type MapAreaOption = { areaKey: string; displayName: string }
 export type PhysicalRobotRegistration = { id: string; robotCode: string; displayName: string | null }
+/** ADR-0085: only the name changes; the code stays as the server allocated it. */
+export type RobotRenameResult = { id: string; robotCode: string; displayName: string; rowVersion: string }
 /** WRONG_MAP: the robot is sending fresh data, refused because it names another map than the assigned one (F2). */
 export type PhysicalRobotConnectionStatus = 'UNCONFIRMED' | 'CONNECTED' | 'DISCONNECTED' | 'AWAITING_DATA' | 'WRONG_MAP'
 /** The newest Fleet Sync report refused with MAP_CONTEXT_MISMATCH, kept in memory by the server while it is fresh. */
@@ -306,8 +308,11 @@ export const technicalApi = {
     apiClient<Envelope<RobotMapAssignment>>(`/api/technical/physical-robots/${id}/map-assignment`, { method: 'PUT', json: input }).then(response => response.data!),
   clearRobotMap: (id: string, input: { requestId: string; expectedRowVersion: string }) =>
     apiClient<Envelope<RobotMapAssignment>>(`/api/technical/physical-robots/${id}/map-assignment`, { method: 'DELETE', json: input }).then(response => response.data!),
-  registerPhysicalRobot: (input: { robotCode: string; displayName: string }) =>
+  /** ADR-0085: the server allocates the robot code (`amr_NN`) and returns it. */
+  registerPhysicalRobot: (input: { displayName: string }) =>
     apiClient<Envelope<PhysicalRobotRegistration>>('/api/technical/physical-robots', { method: 'POST', json: input }).then(response => response.data!),
+  renamePhysicalRobot: ({ id, ...input }: { id: string; requestId: string; expectedRowVersion: string; displayName: string }) =>
+    apiClient<Envelope<RobotRenameResult>>(`/api/technical/physical-robots/${id}/display-name`, { method: 'PUT', json: input }).then(response => response.data!),
   getRobotCredential: (robotCode: string) => apiClient<Envelope<RobotCredentialView>>(`/api/robots/${encodeURIComponent(robotCode)}/credential`).then(response => response.data!),
   issueRobotCredential: (robotCode: string, input: { requestId: string; expectedRowVersion: string; reason?: string }) =>
     apiClient<Envelope<RobotCredentialSecret>>(`/api/technical/robots/${encodeURIComponent(robotCode)}/credential`, { method: 'POST', json: input }).then(response => response.data!),

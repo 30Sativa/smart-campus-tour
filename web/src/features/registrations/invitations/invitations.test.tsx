@@ -106,7 +106,9 @@ it.each(['console', 'representative'] as const)('shows viewer presence for each 
 
   const disconnected = within(rowOf('Em Bình', variant))
   expect(disconnected.getByText(`Mất kết nối · lần cuối ${time('2026-10-20T02:10:00Z')}`)).toBeInTheDocument()
-  expect(disconnected.getByText(`Cấp mã mới để vào lại ngay, hoặc đợi tới ${time('2026-10-20T02:20:00Z')}.`)).toBeInTheDocument()
+  // ADR-0083: only Staff can reissue, so the Representative is not told to issue a new code.
+  if (variant === 'console') expect(disconnected.getByText(`Cấp mã mới để vào lại ngay, hoặc đợi tới ${time('2026-10-20T02:20:00Z')}.`)).toBeInTheDocument()
+  else expect(disconnected.queryByText(/Cấp mã mới để vào/)).not.toBeInTheDocument()
 
   const left = within(rowOf('Em Chi', variant))
   expect(left.getByText(`Đã rời · lần cuối ${time('2026-10-20T02:15:00Z')}`)).toBeInTheDocument()
@@ -124,7 +126,8 @@ it.each(['console', 'representative'] as const)('shows viewer presence for each 
     expect(disconnected.getByText(/Mất kết nối/).closest('td')).toHaveAttribute('data-label', 'Người xem')
   }
   // The support actions are unchanged by presence.
-  expect(within(rowOf('Em Bình', variant)).getByRole('button', { name: 'Thu hồi và cấp mã mới cho Em Bình' })).toBeEnabled()
+  if (variant === 'console') expect(within(rowOf('Em Bình', variant)).getByRole('button', { name: 'Thu hồi và cấp mã mới cho Em Bình' })).toBeEnabled()
+  else expect(within(rowOf('Em Bình', variant)).getByRole('button', { name: 'Gửi lại email cho Em Bình' })).toBeInTheDocument()
 })
 
 it.each(['console', 'representative'] as const)('leaves out viewer presence when an older backend omits it (%s)', async variant => {
@@ -136,13 +139,11 @@ it.each(['console', 'representative'] as const)('leaves out viewer presence when
   expect(screen.getByRole('button', { name: 'Gửi lại email cho Phòng A' })).toBeEnabled()
 })
 
-it('keeps a resend primary and paints only revoke and reissue as danger in the representative dialog', async () => {
+it('keeps a resend primary in the representative dialog', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => response(initial)))
   mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" variant="representative" />)
   for (const [button, confirm, kind] of [
     ['Gửi lại email cho Phòng A', 'Gửi lại', 'rep-btn--primary'],
-    ['Thu hồi và cấp mã mới cho Phòng A', 'Xác nhận thu hồi', 'rep-btn--danger'],
-    ['Thu hồi mã của Phòng A', 'Xác nhận thu hồi', 'rep-btn--danger'],
   ]) {
     fireEvent.click(await screen.findByRole('button', { name: button }))
     const dialog = screen.getByRole('alertdialog')
@@ -150,6 +151,16 @@ it('keeps a resend primary and paints only revoke and reissue as danger in the r
     fireEvent.click(within(dialog).getByRole('button', { name: 'Quay lại' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
   }
+})
+
+it('lets a Representative only resend and points revoke or reissue to Staff (ADR-0083)', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => response(initial)))
+  mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" variant="representative" />)
+  expect(await screen.findByRole('button', { name: 'Gửi lại email cho Phòng A' })).toBeEnabled()
+  expect(screen.queryByRole('button', { name: 'Thu hồi và cấp mã mới cho Phòng A' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Thu hồi mã của Phòng A' })).not.toBeInTheDocument()
+  expect(screen.queryByText('Thao tác khác')).not.toBeInTheDocument()
+  expect(screen.getByText('Mã bị lộ hoặc cần chặn một người xem? Liên hệ Staff để thu hồi hoặc cấp mã mới.')).toBeInTheDocument()
 })
 
 it('labels an accepted email as sent, not received', async () => {
@@ -168,7 +179,7 @@ it.each(['console', 'representative'] as const)('keeps the row actions usable wh
   await waitFor(() => expect(calls).toBe(2))
   expect(client.isFetching()).toBeGreaterThan(0)
   expect(resend).toBeEnabled()
-  expect(screen.getByRole('button', { name: 'Thu hồi mã của Phòng A' })).toBeEnabled()
+  if (variant === 'console') expect(screen.getByRole('button', { name: 'Thu hồi mã của Phòng A' })).toBeEnabled()
   await act(async () => { release(response(initial)) })
 })
 
@@ -185,8 +196,10 @@ it.each(['console', 'representative'] as const)('names the row and its email in 
   mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" variant={variant} />)
   for (const [button, title] of [
     ['Gửi lại email cho Phòng A', 'Gửi lại email cho Phòng A (room@example.test)?'],
-    ['Thu hồi và cấp mã mới cho Phòng A', 'Thu hồi và cấp mã mới cho Phòng A (room@example.test)?'],
-    ['Thu hồi mã của Phòng A', 'Thu hồi mã của Phòng A (room@example.test)?'],
+    ...(variant === 'console' ? [
+      ['Thu hồi và cấp mã mới cho Phòng A', 'Thu hồi và cấp mã mới cho Phòng A (room@example.test)?'],
+      ['Thu hồi mã của Phòng A', 'Thu hồi mã của Phòng A (room@example.test)?'],
+    ] : []),
   ]) {
     fireEvent.click(await screen.findByRole('button', { name: button }))
     const role = variant === 'representative' ? 'alertdialog' : 'dialog'
@@ -206,4 +219,66 @@ it('counts every invitation in the presence summary, left viewers included', () 
 it('formats invitation times as Vietnam date then hour and minute, without seconds', () => {
   expect(time('2026-11-22T01:15:00Z')).toBe('22/11/2026 08:15')
   expect(time('2026-11-21T17:05:59Z')).toBe('22/11/2026 00:05')
+})
+
+const requestable: InvitationDetails = { ...initial, items: [{ ...initial.items[0], canReissue: false, canRevoke: false,
+  reissueRequest: null, canRequestReissue: true, canRejectReissueRequest: false }] }
+function writer(details: () => InvitationDetails) {
+  const posts: { path: string; body: Record<string, unknown> }[] = []
+  vi.stubGlobal('fetch', vi.fn(async (path: string, options?: RequestInit) => {
+    if (options?.method === 'POST') { posts.push({ path, body: JSON.parse(options.body as string) }); return response(null) }
+    return response(details())
+  }))
+  return posts
+}
+
+it('lets a Representative ask Staff for a new code with a listed reason, never reissuing it (ADR-0086)', async () => {
+  const posts = writer(() => requestable)
+  mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" variant="representative" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Yêu cầu cấp mã mới cho Phòng A' }))
+  const dialog = screen.getByRole('dialog')
+  expect(within(dialog).getByText(/Tới lúc đó mã hiện tại vẫn dùng được/)).toBeInTheDocument()
+  expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument()
+  fireEvent.change(within(dialog).getByRole('combobox', { name: 'Lý do' }), { target: { value: 'DEVICE_CONFLICT' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi yêu cầu' }))
+  await waitFor(() => expect(posts).toHaveLength(1))
+  expect(posts[0].path).toMatch(/\/api\/registrations\/group\/invitations\/invite\/reissue-request$/)
+  expect(posts[0].body).toMatchObject({ reason: 'DEVICE_CONFLICT', expectedRowVersion: 'AAAAAAAAAAE=' })
+  expect(posts[0].body.requestId).toEqual(expect.any(String))
+  await waitFor(() => expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Đã gửi yêu cầu cho Staff'))
+  expect(screen.queryByRole('button', { name: 'Thu hồi và cấp mã mới cho Phòng A' })).not.toBeInTheDocument()
+  expect(screen.getByText(/Bấm “Yêu cầu cấp mã mới”: Staff duyệt/)).toBeInTheDocument()
+})
+
+it('shows a pending request to the Representative and disables a second one', async () => {
+  writer(() => ({ ...requestable, items: [{ ...requestable.items[0], canRequestReissue: false,
+    reissueRequest: { state: 'PENDING', reason: 'CODE_LEAKED', requestedAt: '2026-10-12T03:00:00Z', decidedAt: null, rejectReason: null } }] }))
+  mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" variant="representative" />)
+  expect(await screen.findByRole('button', { name: 'Yêu cầu cấp mã mới cho Phòng A' })).toBeDisabled()
+  expect(screen.getByText(/Yêu cầu cấp mã mới \(Mã bị lộ\).*đang chờ Staff duyệt\./)).toBeInTheDocument()
+})
+
+it('shows a rejection with its reason', async () => {
+  writer(() => ({ ...requestable, items: [{ ...requestable.items[0],
+    reissueRequest: { state: 'REJECTED', reason: 'OTHER', requestedAt: '2026-10-12T03:00:00Z', decidedAt: '2026-10-12T04:00:00Z', rejectReason: 'CODE_STILL_VALID' } }] }))
+  mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" variant="representative" />)
+  expect(await screen.findByText(/Staff từ chối \(Mã hiện tại vẫn dùng được\)\./)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Yêu cầu cấp mã mới cho Phòng A' })).toBeEnabled()
+})
+
+it('lets Staff approve a pending request by reissuing, or reject it with a listed reason', async () => {
+  useAuthStore.getState().setAuth('staff-token', { userId: 'staff', username: 'staff', role: 'Staff' })
+  const posts = writer(() => ({ ...initial, items: [{ ...initial.items[0], canRequestReissue: false, canRejectReissueRequest: true,
+    reissueRequest: { state: 'PENDING', reason: 'CODE_NOT_WORKING', requestedAt: '2026-10-12T03:00:00Z', decidedAt: null, rejectReason: null } }] }))
+  mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" />)
+  expect(await screen.findByRole('button', { name: 'Thu hồi và cấp mã mới cho Phòng A' })).toHaveTextContent('Duyệt và cấp mã mới')
+  expect(screen.getByText(/Người nhận không dùng được mã.*đang chờ Staff duyệt/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Từ chối yêu cầu cấp mã mới của Phòng A' }))
+  const dialog = screen.getByRole('dialog')
+  fireEvent.change(within(dialog).getByRole('combobox', { name: 'Lý do từ chối' }), { target: { value: 'STAFF_WILL_CONTACT' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Từ chối yêu cầu' }))
+  await waitFor(() => expect(posts).toHaveLength(1))
+  expect(posts[0].path).toMatch(/\/invitations\/invite\/reissue-request\/reject$/)
+  expect(posts[0].body).toMatchObject({ reason: 'STAFF_WILL_CONTACT' })
+  await waitFor(() => expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Đã từ chối yêu cầu cấp mã mới'))
 })

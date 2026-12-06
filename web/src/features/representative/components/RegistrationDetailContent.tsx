@@ -80,7 +80,7 @@ export function RegistrationDetailContent({ registrationId }: { registrationId: 
       ]} /></Panel>
       <p className="rep-hint">Mỗi dòng được duyệt riêng. <Link to={link('roster')} className="rep-text-link">Xem kết quả từng dòng</Link></p>
       <Panel title="Thao tác"><div className="rep-inline-actions">
-        {!tourCancelled && !reviewExpired && <GatedAction gate={edit} label={resubmitMode ? 'Sửa và gửi lại' : 'Sửa đăng ký'} to={`/dai-dien/dang-ky/${summary.id}/sua?${params}`} kind="secondary" />}
+        {!tourCancelled && !reviewExpired && <GatedAction gate={edit} label={resubmitMode ? summary.state === 'CANCELLED' ? 'Đăng ký lại' : 'Sửa và gửi lại' : 'Sửa đăng ký'} to={`/dai-dien/dang-ky/${summary.id}/sua?${params}`} kind="secondary" />}
         <Link to={`/dai-dien/buoi/${summary.tourId}`} className={repButton('secondary')}>Xem buổi tham quan</Link>
       </div></Panel>
       {!tourCancelled && <section className="rep-danger-zone" aria-labelledby={`cancel-${summary.id}`}>

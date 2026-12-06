@@ -7,6 +7,8 @@ namespace SmartCampus.Application.Common.Abstractions.Persistence;
 public interface ITourManagementRepository
 {
     Task<IAsyncDisposable> BeginReadAsync(Guid id, CancellationToken ct);
+    /// <summary>The Tour's TOUR_READY and TOUR_REOPENED events with an actor, oldest first.</summary>
+    Task<IReadOnlyList<TourLifecycleStamp>> ListLifecycleStampsAsync(Guid tourId, CancellationToken ct);
     /// <summary>Serializes an actor/request pair using a transaction-owned application lock; call before the Tour root lock.</summary>
     Task LockRequestAsync(Guid actor, Guid requestId, CancellationToken ct);
     Task<AuditLog?> FindRequestAsync(Guid actor, Guid requestId, CancellationToken ct);

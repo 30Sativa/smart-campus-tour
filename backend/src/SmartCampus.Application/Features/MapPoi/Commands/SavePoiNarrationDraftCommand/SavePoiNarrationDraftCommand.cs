@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using FluentValidation;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Messaging;
@@ -35,7 +36,7 @@ public sealed class SavePoiNarrationDraftCommandHandler(
         var text = request.NarrationText.Trim();
         // A POI narration carries no fallback video any more; the request field is ignored and the column kept NULL.
         string? videoUrl = null;
-        var requestHash = MapPoiRequestHash.Compute(new
+        var requestHash = RequestPayloadHash.Compute(new
         {
             Operation = "DRAFT", command.ProposalId, request.ExpectedRowVersion, text, videoUrl
         });

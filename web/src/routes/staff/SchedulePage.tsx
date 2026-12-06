@@ -9,6 +9,7 @@ import { TourListPanel } from '../../features/administration/tours/TourListPanel
 import { campusDateKey, expectedEndAt, formatDate, formatExpectedDuration, formatTime } from '../../components/ui/date-time'
 import { REGISTRATION_CLOSED_LABEL, TOUR_STATE_FILTER_LABEL, TOUR_STATE_LABEL, isRegistrationClosed, openSeatsLabel, tourError, tourStateLabel } from '../../features/administration/tours/tour-messages'
 import { overdueStartLabel } from '../../features/administration/tours/overdue-start'
+import { TOUR_LEAD_TIME_MS } from '../../features/administration/tours/lead-time'
 import type { TourReservation, TourShift, TourState, TourSummary } from '../../features/administration/tours/types'
 import { ErrorPanel, StaffPage } from '../../features/staff/StaffUi'
 import { usePageTitle } from '../../components/ui/use-page-title'
@@ -61,11 +62,10 @@ const span = (tour: TourSummary, hold = tour.reservation) => {
   return seconds ? `${formatTime(tour.scheduledStartAt)} - ${formatTime(expectedEndAt(tour.scheduledStartAt, seconds))}` : formatTime(tour.scheduledStartAt)
 }
 
-const LEAD_TIME_MS = 72 * 3600_000
 const instant = (value: string) => new Date(value).getTime()
 /** A shift still takes a new Tour: not closed by Admin, no live Tour holds it and its Tour start is at least 72 hours away (docs/lich-tour-theo-ca.md §3, §5). */
 const openShift = (shift: TourShift, tours: TourSummary[], now: number) =>
-  !shift.block && instant(shift.tourStartsAt) - now >= LEAD_TIME_MS && !tours.some(tour => tour.state !== 'CANCELLED' && (tour.reservation
+  !shift.block && instant(shift.tourStartsAt) - now >= TOUR_LEAD_TIME_MS && !tours.some(tour => tour.state !== 'CANCELLED' && (tour.reservation
     ? instant(tour.reservation.startsAt) < instant(shift.endsAt) && instant(tour.reservation.endsAt) > instant(shift.startsAt)
     // No hold means no known length, so the Tour takes only the shift it starts in.
     : startsIn(tour, shift)))

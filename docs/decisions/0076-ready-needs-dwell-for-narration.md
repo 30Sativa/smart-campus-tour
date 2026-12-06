@@ -70,19 +70,14 @@ existing hint, about 20 seconds to vote), never above the maximum dwell of 300 s
 voting on or off, or a later narration approval never changes a dwell already on the route, and a value Staff typed is
 never overwritten. `defaultDwellSeconds` in `web/src/features/technical/narration-estimate.ts` holds the rule.
 
-## Addendum: route save refuses a dwell shorter than the narration (2026-12-06)
+## Addendum: the route save refuses a short dwell (2026-12-05)
 
-Decided by the repository owner on 06/12/2026. It replaces the last sentence of Decision 6 ("Saving a route is not
-refused") and moves "Refuse the route save" out of the rejected alternatives; the estimate, pace and READY rule are
-unchanged. No schema change.
-
-- `POST`/`PUT` of a route revision (`SaveRouteRevision`) estimates, for every stop, the approved narration text it
-  snapshots (ADR-0060) with the same formula and pace. When a stop's `DwellSeconds` is shorter, the save is refused with
-  409 `DWELL_SHORTER_THAN_NARRATION` and the message "Điểm dừng "<POI>" dừng N giây, ngắn hơn thời lượng thuyết minh
-  ước lượng M giây. Tăng thời gian dừng hoặc rút gọn thuyết minh của POI này." (first short stop in stop order). A
-  dwell equal to the estimate, or a stop with no narration text, passes.
-- The route form blocks "Tiếp" on the stops step and the save while a stop is short, and names the stop and the minimum
-  dwell ("tăng thời gian dừng của <POI> lên ít nhất M giây"); the per-stop alert and the review step say the route cannot
-  be saved yet.
-- READY keeps its check: revisions saved before this addendum, and a Tour moved to a newer approved narration
-  (ADR-0067), can still hold a short stop, and READY stays the gate for them.
+Owner request: a warning Staff can save past is not useful. `SaveRouteRevision` now refuses, with 409
+`DWELL_SHORTER_THAN_NARRATION`, a stop whose `DwellSeconds` is below the estimated length of the approved narration it
+would snapshot (same estimate and message shape as the READY check, naming the POI and both numbers). This replaces
+point 6 ("Saving a route is not refused") and the rejected alternative "Refuse the route save". A stop with no
+narration text still has no estimate and passes. READY keeps its check: revisions saved before this addendum, and
+estimates changed by a slower `Routes:NarrationCharsPerSecond`, are still caught there. The route form treats the short
+dwell as a step 2 blocker (Tiếp and both saves off) instead of a warning. No schema change. The same change makes the
+POI form keep its saves off while the position is one the server refuses (occupied, unknown or outside cell, or a new
+position closer to an obstacle than `MapPoi:PoiClearanceMeters`); that rule is unchanged on the server.
