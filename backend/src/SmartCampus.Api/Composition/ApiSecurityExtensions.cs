@@ -44,7 +44,8 @@ internal static class ApiSecurityExtensions
                     OnMessageReceived = context =>
                     {
                         if ((context.Request.Path.StartsWithSegments(FleetSyncExtensions.FleetSyncHubPath) ||
-                             context.Request.Path.StartsWithSegments(RepresentativeToursHub.Path)) &&
+                             context.Request.Path.StartsWithSegments(RepresentativeToursHub.Path) ||
+                             context.Request.Path.StartsWithSegments(TechnicalStaffHub.Path)) &&
                             context.Request.Query.TryGetValue("access_token", out var accessToken))
                             context.Token = accessToken;
                         return Task.CompletedTask;

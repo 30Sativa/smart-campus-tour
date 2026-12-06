@@ -15,7 +15,7 @@ namespace SmartCampus.Application.Features.MapPoi;
 /// DiscardedAt, so a route saved at the same time either commits first (and this refuses) or sees the discard.
 /// </summary>
 public sealed record DiscardPoiProposalCommand(Guid ActorUserId, Guid ProposalId, DiscardPoiProposalRequest Request)
-    : IPoiMutationCommand<PoiProposalView>;
+    : IPoiMutationCommand<PoiProposalView>, IPoiQueueCommand;
 
 public sealed class DiscardPoiProposalCommandValidator : AbstractValidator<DiscardPoiProposalCommand>
 {

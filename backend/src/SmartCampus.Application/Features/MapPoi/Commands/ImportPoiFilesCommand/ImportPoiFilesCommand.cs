@@ -13,7 +13,7 @@ using SmartCampus.Domain.Entities;
 namespace SmartCampus.Application.Features.MapPoi;
 
 public sealed record ImportPoiFilesCommand(Guid ActorUserId, ImportPoiFilesRequest Request)
-    : IPoiMutationCommand<PoiImportResult>, SmartCampus.Application.Features.StaffNotifications.IStaffNoticeCommand;
+    : IPoiMutationCommand<PoiImportResult>, SmartCampus.Application.Features.StaffNotifications.IStaffNoticeCommand, IPoiQueueCommand;
 
 public sealed class ImportPoiFilesCommandValidator : AbstractValidator<ImportPoiFilesCommand>
 {

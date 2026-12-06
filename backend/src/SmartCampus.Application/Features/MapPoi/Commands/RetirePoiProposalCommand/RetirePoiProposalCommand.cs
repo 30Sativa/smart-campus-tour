@@ -16,11 +16,11 @@ namespace SmartCampus.Application.Features.MapPoi;
 /// import, leaves the verification queue, and SaveRouteRevision refuses it until it is reactivated.
 /// </summary>
 public sealed record RetirePoiProposalCommand(Guid ActorUserId, Guid ProposalId, ChangePoiProposalLifecycleRequest Request)
-    : IPoiMutationCommand<PoiProposalView>;
+    : IPoiMutationCommand<PoiProposalView>, IPoiQueueCommand;
 
 /// <summary>"Dùng lại" lifts only the retirement; nothing else changes.</summary>
 public sealed record ReactivatePoiProposalCommand(Guid ActorUserId, Guid ProposalId, ChangePoiProposalLifecycleRequest Request)
-    : IPoiMutationCommand<PoiProposalView>;
+    : IPoiMutationCommand<PoiProposalView>, IPoiQueueCommand;
 
 public sealed class RetirePoiProposalCommandValidator : AbstractValidator<RetirePoiProposalCommand>
 {
