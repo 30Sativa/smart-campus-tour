@@ -6,6 +6,11 @@ import { PageHeader } from '../../components/ui/ConsolePrimitives'
 import { useAuthStore } from '../../stores/auth-store'
 import TechnicalShell from './TechnicalShell'
 
+// The shell owns the /hubs/technical connection; these tests cover its layout, not realtime.
+vi.mock('../../api/signalr', () => ({ createHubConnection: () => ({
+  start: () => new Promise(() => {}), stop: async () => {}, on: () => {}, off: () => {}, onreconnected: () => {}, onclose: () => {},
+}) }))
+
 const DASHBOARD = {
   collectedAt: '2026-11-13T07:00:00Z',
   kpis: { totalRobots: 1, connectedRobots: 1, awaitingDataRobots: 0, disconnectedRobots: 0, unconfirmedRobots: 0, heldForInspectionCount: 1, pendingPoiVerificationsCount: 2, pendingRouteTestsCount: 0, activeMapVersionsCount: 1 },

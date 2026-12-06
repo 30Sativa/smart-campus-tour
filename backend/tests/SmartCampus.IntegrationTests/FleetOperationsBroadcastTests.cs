@@ -226,6 +226,38 @@ public sealed class FleetOperationsBroadcastTests
         }
     }
 
+    [Fact]
+    public async Task PoiQueueChanges_AreSentAsOnePoiQueueUpdatedWithoutPayload_AndCoalescedWithinTheGap()
+    {
+        var sends = new List<(string Method, int Args)>();
+        var first = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var proxy = new TestClientProxy((method, args, _) =>
+        {
+            lock (sends) sends.Add((method, args.Length));
+            (sends.Count == 1 ? first : second).TrySetResult();
+            return Task.CompletedTask;
+        });
+        var broadcaster = new PoiQueueBroadcaster(new TestHubContext(proxy), NullLogger<PoiQueueBroadcaster>.Instance);
+        using var stopping = new CancellationTokenSource();
+        // Three POI changes committed before the sender runs are one pending signal.
+        for (var i = 0; i < 3; i++) broadcaster.PoiQueueChanged();
+        await broadcaster.StartAsync(stopping.Token);
+        try
+        {
+            await first.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            // Changes inside the gap after a send are kept as one, and sent once the gap has passed.
+            for (var i = 0; i < 3; i++) broadcaster.PoiQueueChanged();
+            await second.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await Task.Delay(PoiQueueBroadcaster.MinimumGap + TimeSpan.FromMilliseconds(300));
+            lock (sends) Assert.Equal([(PoiQueueBroadcaster.EventName, 0), (PoiQueueBroadcaster.EventName, 0)], sends);
+        }
+        finally
+        {
+            await broadcaster.StopAsync(CancellationToken.None);
+        }
+    }
+
     private static FleetOperationsBroadcaster CreateBroadcaster(
         IClientProxy client,
         IFleetTelemetryStore store,
@@ -263,7 +295,7 @@ public sealed class FleetOperationsBroadcastTests
             send(method, args, cancellationToken);
     }
 
-    private sealed class TestHubContext : IHubContext<FleetOperationsHub>, IHubContext<RepresentativeToursHub>
+    private sealed class TestHubContext : IHubContext<FleetOperationsHub>, IHubContext<RepresentativeToursHub>, IHubContext<TechnicalStaffHub>
     {
         public TestHubContext(IClientProxy client)
         {

@@ -6,6 +6,7 @@ using SmartCampus.Application.Common.Abstractions.Tours;
 using SmartCampus.Application.Common.Behaviors;
 using SmartCampus.Application.Features.Auth;
 using SmartCampus.Application.Features.Invitations;
+using SmartCampus.Application.Features.MapPoi;
 using SmartCampus.Application.Features.StaffNotifications;
 using SmartCampus.Application.Features.StreamRelay;
 using SmartCampus.Application.Features.StudentQuestions;
@@ -28,6 +29,7 @@ public static class DependencyInjection
             config.AddOpenBehavior(typeof(TourBallotNotificationBehavior<,>));
             config.AddOpenBehavior(typeof(TourChangeNotificationBehavior<,>));
             config.AddOpenBehavior(typeof(StaffNoticeNotificationBehavior<,>));
+            config.AddOpenBehavior(typeof(PoiQueueNotificationBehavior<,>));
             config.AddOpenBehavior(typeof(ValidationBehavior<,>));
             config.AddOpenBehavior(typeof(AccountTransactionBehavior<,>));
             config.AddOpenBehavior(typeof(PoiMutationTransactionBehavior<,>));
@@ -39,10 +41,12 @@ public static class DependencyInjection
 
         services.AddValidatorsFromAssembly(assembly);
 
-        // Api replaces these defaults with its /hubs/operations broadcasters.
+        // Api replaces these defaults with its /hubs/operations and /hubs/technical broadcasters.
         services.TryAddSingleton<ITourChangeNotifier, NoTourChangeNotifier>();
         services.TryAddSingleton<ITourBallotNotifier, NoTourBallotNotifier>();
         services.TryAddSingleton<IStaffNoticeNotifier, NoStaffNoticeNotifier>();
+        // A POI change tells the Technical consoles to re-read their POI lists (PoiQueueUpdated); Api replaces the default.
+        services.TryAddSingleton<IPoiQueueNotifier, NoPoiQueueNotifier>();
 
         // Scoped use-case collaborators
         services.AddScoped<TourBallotSignalQueue>();
