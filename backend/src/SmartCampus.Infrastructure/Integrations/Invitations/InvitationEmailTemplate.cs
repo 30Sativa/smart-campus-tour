@@ -18,8 +18,18 @@ internal static class InvitationEmailTemplate
         "Nên có tai nghe."
     ];
 
+    internal const string ReplacementNote = "Mã truy cập trước đây của bạn đã bị thu hồi và không còn dùng được. Hãy dùng mã mới bên dưới.";
+    internal const string ReuseNote = "Mã dùng lại trong hạn lời mời; gửi lại email giữ nguyên mã.";
+    internal const string ReplacementReuseNote = "Mã này thay cho mã cũ và dùng lại được trong hạn lời mời.";
+
+    /// <summary>
+    /// A code after the first one (AccessVersion &gt; 1) only exists after a reissue: "Thu hồi và cấp mã mới" or an
+    /// accepted email change. Its mail must say the earlier code no longer works instead of repeating the first invite.
+    /// </summary>
+    internal static bool IsReplacement(InvitationEmail email) => email.AccessVersion > 1;
+
     internal static string Subject(InvitationEmail email) =>
-        $"Lời mời tham quan: {email.TourName}, {EmailCopy.VietnamTime(email.ScheduledStartAt, "dd/MM HH:mm")}";
+        $"{(IsReplacement(email) ? "Mã truy cập mới" : "Lời mời tham quan")}: {email.TourName}, {EmailCopy.VietnamTime(email.ScheduledStartAt, "dd/MM HH:mm")}";
 
     internal static string Invite(InvitationEmail email) =>
         $"Trường Đại học FPT TP.HCM mời bạn tham quan campus từ xa cùng đoàn {email.GroupName} ({email.SchoolName}).";
@@ -38,14 +48,23 @@ internal static class InvitationEmailTemplate
         var sharedNote = email.SharedViewing
             ? $"<p style=\"margin:0 0 24px;padding:12px 16px;background-color:#f0f8f9;border-left:4px solid #0a6d80;color:#0b1519;font-size:14px;line-height:22px;font-weight:bold;\">{SharedViewingNote}</p>"
             : "";
+        var replacement = IsReplacement(email);
+        var heading = replacement ? "Mã truy cập mới" : "Lời mời tham quan campus";
+        var htmlHeading = replacement ? "Mã truy cập mới<br>cho buổi tham quan" : "Lời mời tham quan<br>campus của bạn";
+        var preheader = replacement ? "Mã truy cập cũ không còn dùng được. Đây là mã mới cho buổi tham quan của bạn."
+            : "Lịch tham quan và hướng dẫn tham gia CampusTour của bạn đã sẵn sàng.";
+        var reuseNote = replacement ? ReplacementReuseNote : ReuseNote;
+        var replacementNote = replacement
+            ? $"<p style=\"margin:0 0 24px;padding:12px 16px;background-color:#fff7e6;border-left:4px solid #b26a00;color:#0b1519;font-size:14px;line-height:22px;font-weight:bold;\">{ReplacementNote}</p>"
+            : "";
         var preparationItems = string.Concat(Preparation.Select(item => $"<li style=\"margin:0 0 4px;\">{item}</li>"));
-        var text = $"CAMPUS TOUR · DT-AMR\n\nLời mời tham quan campus\n\n" +
-            $"Xin chào {email.RecipientName},\n{Invite(email)}\n" + (email.SharedViewing ? SharedViewingNote + "\n" : "") + "\n" +
+        var text = $"CAMPUS TOUR · DT-AMR\n\n{heading}\n\n" +
+            $"Xin chào {email.RecipientName},\n" + (replacement ? ReplacementNote + "\n" : "") + $"{Invite(email)}\n" + (email.SharedViewing ? SharedViewingNote + "\n" : "") + "\n" +
             $"Buổi tham quan: {email.TourName}\nGiờ dự kiến: {scheduled} (UTC+7).\n\n" +
             $"Mã truy cập: {code}\nHết hạn: {expires} (UTC+7).\n\n" +
             $"1. Mở trang Tour: {link}\n2. Sao chép/dán mã truy cập rồi bấm {EntryButtonLabel}.\n\n" +
             "Chuẩn bị:\n" + string.Concat(Preparation.Select(item => $"- {item}\n")) + "\n" +
-            "Không chia sẻ mã. Mã dùng lại trong hạn lời mời; gửi lại email giữ nguyên mã.\n" +
+            $"Không chia sẻ mã. {reuseNote}\n" +
             "Thông tin đăng ký được dùng để gửi lời mời và hỗ trợ quyền truy cập Tour.\n\n" +
             $"Đây là email tự động, vui lòng không trả lời. Cần hỗ trợ? Liên hệ {supportEmail}.\n{EmailCopy.Footer}";
         var html = $$"""
@@ -55,7 +74,7 @@ internal static class InvitationEmailTemplate
               <meta charset="utf-8">
               <meta name="viewport" content="width=device-width, initial-scale=1">
               <meta name="color-scheme" content="light">
-              <title>Lời mời tham quan CampusTour</title>
+              <title>{{heading}} · CampusTour</title>
               <style>
                 @media screen and (max-width: 600px) {
                   .outer { padding: 16px 8px !important; }
@@ -66,7 +85,7 @@ internal static class InvitationEmailTemplate
               </style>
             </head>
             <body style="margin:0;padding:0;background-color:#f5f7f8;color:#0b1519;font-family:Arial,Helvetica,sans-serif;-webkit-text-size-adjust:100%;">
-              <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">Lịch tham quan và hướng dẫn tham gia CampusTour của bạn đã sẵn sàng.</div>
+              <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{{preheader}}</div>
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f5f7f8;">
                 <tr><td class="outer" align="center" style="padding:40px 16px;">
                   <!--[if mso]><table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0"><tr><td><![endif]-->
@@ -81,8 +100,9 @@ internal static class InvitationEmailTemplate
                     </td></tr>
                     <tr><td class="content" style="padding:36px 36px 32px;">
                       <p style="margin:0 0 12px;color:#0a6d80;font-size:11px;line-height:18px;font-weight:bold;letter-spacing:2px;">KHÁM PHÁ CAMPUS TỪ XA</p>
-                      <h1 class="title" style="margin:0 0 16px;font-size:32px;line-height:1.2;letter-spacing:-1px;font-weight:bold;">Lời mời tham quan<br>campus của bạn</h1>
+                      <h1 class="title" style="margin:0 0 16px;font-size:32px;line-height:1.2;letter-spacing:-1px;font-weight:bold;">{{htmlHeading}}</h1>
                       <p style="margin:0 0 8px;color:#0b1519;font-size:15px;line-height:24px;font-weight:bold;overflow-wrap:anywhere;word-break:break-word;">{{greeting}}</p>
+                      {{replacementNote}}
                       <p style="margin:0 0 24px;color:#45585f;font-size:15px;line-height:24px;overflow-wrap:anywhere;word-break:break-word;">{{invite}}</p>
                       {{sharedNote}}
                       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f5f7f8;border-radius:10px;">
@@ -114,7 +134,7 @@ internal static class InvitationEmailTemplate
                       </table>
                       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:24px;border-top:1px solid #e1e7ea;">
                         <tr><td style="padding-top:20px;">
-                          <p style="margin:0 0 6px;color:#45585f;font-size:12px;line-height:20px;"><strong style="color:#0b1519;">Giữ mã truy cập riêng tư.</strong> Không chia sẻ mã. Mã dùng lại trong hạn lời mời; gửi lại email giữ nguyên mã.</p>
+                          <p style="margin:0 0 6px;color:#45585f;font-size:12px;line-height:20px;"><strong style="color:#0b1519;">Giữ mã truy cập riêng tư.</strong> Không chia sẻ mã. {{reuseNote}}</p>
                           <p style="margin:0;color:#596c73;font-size:12px;line-height:20px;">Thông tin đăng ký được dùng để gửi lời mời và hỗ trợ quyền truy cập Tour.</p>
                         </td></tr>
                       </table>

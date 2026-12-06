@@ -7,6 +7,7 @@ import { InvitationPanel } from './InvitationPanel'
 import { StudentInvitationPage } from '../../student/invitation/StudentInvitationPage'
 import type { InvitationDetails } from './api'
 import { presenceSummary, time, viewerPresence } from './viewer-presence'
+import { cooldownHint, cooldownRemaining } from './email-cooldown'
 
 let client: QueryClient
 const initial: InvitationDetails = { enabled: true, canIssue: false, items: [{
@@ -281,4 +282,31 @@ it('lets Staff approve a pending request by reissuing, or reject it with a liste
   expect(posts[0].path).toMatch(/\/invitations\/invite\/reissue-request\/reject$/)
   expect(posts[0].body).toMatchObject({ reason: 'STAFF_WILL_CONTACT' })
   await waitFor(() => expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Đã từ chối yêu cầu cấp mã mới'))
+})
+
+it('explains the email cooldown with seconds left and names only the actions it disables', () => {
+  const now = Date.parse('2026-12-04T03:00:00Z')
+  const queued = { ...initial.items[0], lastEmailAt: '2026-12-04T02:59:20Z', canSend: false, canReissue: false }
+  expect(cooldownRemaining(queued.lastEmailAt, now)).toBe(20)
+  expect(cooldownHint(queued, now)).toBe('Gửi lại email và cấp mã mới mở lại sau 20 giây (mỗi người nhận cách nhau ít nhất 1 phút).')
+  expect(cooldownHint({ ...queued, revokedAt: '2026-12-04T02:59:20Z' }, now)).toMatch(/^Cấp mã mới mở lại sau 20 giây/)
+  expect(cooldownHint(queued, now + 20_000)).toBeNull()
+  expect(cooldownHint({ ...queued, lastEmailAt: null }, now)).toBeNull()
+  // The backend already allows both actions: nothing to explain.
+  expect(cooldownHint({ ...queued, canSend: true, canReissue: true }, now)).toBeNull()
+  // A browser clock behind the server never shows more than the one-minute cooldown.
+  expect(cooldownRemaining('2026-12-04T03:05:00Z', now)).toBe(60)
+})
+
+it('shows the cooldown under the disabled buttons right after approval and reloads when it ends', async () => {
+  const justQueued = { ...initial, items: [{ ...initial.items[0], emailStatus: 'PENDING' as const,
+    lastEmailAt: new Date(Date.now() - 59_000).toISOString(), canSend: false, canReissue: false }] }
+  const fetch = vi.fn(async () => response(fetch.mock.calls.length > 1 ? { ...justQueued, items: [{ ...justQueued.items[0], canSend: true, canReissue: true }] } : justQueued))
+  vi.stubGlobal('fetch', fetch)
+  mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" />)
+  expect(await screen.findByText(/Gửi lại email và cấp mã mới mở lại sau [12] giây/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Gửi lại email cho Phòng A' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Thu hồi mã của Phòng A' })).toBeEnabled()
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Gửi lại email cho Phòng A' })).toBeEnabled(), { timeout: 4000 })
+  expect(screen.queryByText(/mở lại sau/)).not.toBeInTheDocument()
 })
