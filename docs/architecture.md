@@ -2946,7 +2946,7 @@ route).
 | Answer length | ≤ 1200 characters (truncated at a sentence boundary) |
 | Per session | 6 questions/minute, 1 in flight |
 | Per client IP, before the session lookup | `StudentQuestions:RateLimit:PermitLimit` per `WindowSeconds`, default 300 per 60 s (a class may share one school IP) |
-| Claude output per answer | `max_tokens` 2048 (`AI_PROVIDER=anthropic`) |
+| LLM output per answer | 2048 tokens (Gemini `maxOutputTokens`; Claude `max_tokens` when `AI_PROVIDER=anthropic`) |
 | Assistant concurrent LLM calls | configurable, default 8 |
 
 Values are current implementation settings to evaluate against SRS NFR-PERF-04

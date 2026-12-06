@@ -13,8 +13,8 @@ Options:
                         fake has no network and checks the pipeline only
     --replay FILE       re-grade recorded answers offline (no network)
 
-Writes evals/reports/<time>-<model>.md/.json. A full live run with anthropic (the
-production provider) or gemini also writes evals/recorded/latest.json, which
+Writes evals/reports/<time>-<model>.md/.json. A full live run with gemini (the
+production provider) or anthropic also writes evals/recorded/latest.json, which
 scripts/verify replays offline; an openai_compat run writes reports only, so the
 recorded baseline is kept.
 Question texts in evals/ are synthetic; never put real student questions there.
