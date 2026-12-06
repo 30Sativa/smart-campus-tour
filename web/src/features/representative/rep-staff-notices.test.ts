@@ -26,6 +26,16 @@ describe('toRepStaffNotice', () => {
     expect(toRepStaffNotice(n({ resultCode: 'REJECTED', reason: 'NEW_CODE' }))!.detail).toContain('Lý do khác.')
   })
 
+  it('words a Staff answer to a resend request (ADR-0087)', () => {
+    const resend = { action: 'INVITATION_RESEND_REQUEST_DECIDED' }
+    expect(toRepStaffNotice(n({ ...resend }))).toMatchObject({ tone: 'ok', title: 'Staff đã gửi lại email lời mời' })
+    const rejected = toRepStaffNotice(n({ ...resend, resultCode: 'REJECTED', reason: 'ALREADY_SENT' }))!
+    expect(rejected).toMatchObject({ tone: 'bad', title: 'Yêu cầu gửi lại bị từ chối' })
+    expect(rejected.detail).toBe('Lời mời của Trần Bình: Email đã gửi, nhờ người nhận kiểm tra cả thư rác. Mã hiện tại vẫn dùng được.')
+    expect(toRepStaffNotice(n({ ...resend, resultCode: 'REJECTED', reason: 'X' }))!.detail).toContain('Lý do khác.')
+    expect(toRepStaffNotice(n({ ...resend, resultCode: 'WITHDRAWN' }))).toBeNull()
+  })
+
   it('says "Một lời mời" when the row has no name, and leaves out what it does not know', () => {
     expect(toRepStaffNotice(n({ rowName: null }))!.detail).toMatch(/^Một lời mời:/)
     expect(toRepStaffNotice(n({ resultCode: 'PENDING' }))).toBeNull()

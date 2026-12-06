@@ -540,6 +540,107 @@ public sealed class InvitationEndpointTests
     }
 
     [SchemaV11Fact]
+    public async Task ResendLimit_ThreeOwnResendsIn24Hours_ThenTheRepresentativeAsksStaff_WhoAreUnlimited()
+    {
+        await using var f = await Fixture.CreateAsync();
+        await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(f.Database.ConnectionString, Settings());
+        f.Bind(host.Client, await LoginAsync(host.Client, "rep.one"));
+        var staff = await LoginAsync(host.Client, "review.staff");
+        var id = await ApproveAsync(f, staff);
+        var invitationId = (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items")[0].GetProperty("id").GetGuid();
+        var resend = Path(id) + $"/{invitationId}/resend";
+        var ask = Path(id) + $"/{invitationId}/resend-request";
+        async Task<JsonElement> Mine() => (await f.SendAsync(HttpMethod.Get, Path(id))).Data.GetProperty("items")[0];
+        async Task<JsonElement> StaffView() => (await f.SendAsync(HttpMethod.Get,
+            $"/api/staff/manage/registrations/{id}/invitations", token: staff)).Data.GetProperty("items")[0];
+        Task PastCooldown() => f.Database.ExecuteAsync(
+            "UPDATE dbo.AuditLogs SET OccurredAt=DATEADD(minute,-2,OccurredAt) WHERE Action='EMAIL_SEND_REQUESTED';");
+
+        // The first issue does not count: three own resends are left.
+        var mine = await Mine();
+        Assert.Equal(3, mine.GetProperty("resendsLeft").GetInt32());
+        Assert.Equal(JsonValueKind.Null, mine.GetProperty("resendLimitResetAt").ValueKind);
+        Assert.False(mine.GetProperty("canRequestResend").GetBoolean());
+        Assert.Equal(HttpStatusCode.Conflict, (await f.SendAsync(HttpMethod.Post, ask, Write(mine, Guid.NewGuid()))).Status);
+        for (var n = 2; n >= 0; n--)
+        {
+            await PastCooldown();
+            Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, resend, Write(await Mine(), Guid.NewGuid()))).Status);
+            Assert.Equal(n, (await Mine()).GetProperty("resendsLeft").GetInt32());
+        }
+        await PastCooldown();
+        mine = await Mine();
+        Assert.False(mine.GetProperty("canSend").GetBoolean());
+        Assert.True(mine.GetProperty("canRequestResend").GetBoolean());
+        Assert.NotEqual(JsonValueKind.Null, mine.GetProperty("resendLimitResetAt").ValueKind);
+        var limited = await f.SendAsync(HttpMethod.Post, resend, Write(mine, Guid.NewGuid()));
+        Assert.Equal(HttpStatusCode.Conflict, limited.Status);
+        Assert.Equal("RESEND_LIMIT_REACHED", limited.Body.GetProperty("errors").GetProperty("code").GetString());
+
+        // Staff are not limited and resend directly instead of asking; their view has no own-resend count.
+        var staffView = await StaffView();
+        Assert.True(staffView.GetProperty("canSend").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, staffView.GetProperty("resendsLeft").ValueKind);
+        Assert.Equal(HttpStatusCode.Forbidden, (await f.SendAsync(HttpMethod.Post, ask, Write(staffView, Guid.NewGuid()), token: staff)).Status);
+
+        // Ask, idempotently; a second request while one is pending is refused.
+        var request = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, ask, Write(mine, request))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, ask, Write(mine, request))).Status);
+        var pending = await f.SendAsync(HttpMethod.Post, ask, Write(mine, Guid.NewGuid()));
+        Assert.Equal("RESEND_REQUEST_PENDING", pending.Body.GetProperty("errors").GetProperty("code").GetString());
+        mine = await Mine();
+        Assert.Equal("PENDING", mine.GetProperty("resendRequest").GetProperty("state").GetString());
+        Assert.False(mine.GetProperty("canRequestResend").GetBoolean());
+        staffView = await StaffView();
+        Assert.True(staffView.GetProperty("canRejectResendRequest").GetBoolean());
+        Assert.Equal(HttpStatusCode.Forbidden, (await f.SendAsync(HttpMethod.Get, "/api/staff/manage/invitation-resend-requests")).Status);
+        var queue = (await f.SendAsync(HttpMethod.Get, "/api/staff/manage/invitation-resend-requests", token: staff)).Data;
+        Assert.Equal(request, queue.EnumerateArray().Single().GetProperty("requestId").GetGuid());
+        Assert.Equal(invitationId, queue[0].GetProperty("invitationId").GetGuid());
+        Assert.True(queue[0].GetProperty("canReview").GetBoolean());
+
+        // Reject: only Staff, with a listed reason; the Representative may ask again.
+        var reject = ask + "/reject";
+        Assert.Equal(HttpStatusCode.Forbidden, (await f.SendAsync(HttpMethod.Post, reject, Ask(mine, Guid.NewGuid(), "OTHER"))).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await f.SendAsync(HttpMethod.Post, reject, Ask(mine, Guid.NewGuid(), "a@b.test"), token: staff)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, reject, Ask(mine, Guid.NewGuid(), "ALREADY_SENT"), token: staff)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await f.SendAsync(HttpMethod.Post, reject, Ask(mine, Guid.NewGuid(), "OTHER"), token: staff)).Status);
+        mine = await Mine();
+        Assert.Equal("REJECTED", mine.GetProperty("resendRequest").GetProperty("state").GetString());
+        Assert.Equal("ALREADY_SENT", mine.GetProperty("resendRequest").GetProperty("rejectReason").GetString());
+        Assert.True(mine.GetProperty("canRequestResend").GetBoolean());
+        Assert.Empty((await f.SendAsync(HttpMethod.Get, "/api/staff/manage/invitation-resend-requests", token: staff)).Data.EnumerateArray());
+
+        // Approve: the Staff resend answers the pending request in the same commit, and Staff may resend again.
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, ask, Write(mine, Guid.NewGuid()))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, resend, Write(await StaffView(), Guid.NewGuid()), token: staff)).Status);
+        Assert.Equal("ACCEPTED", (await Mine()).GetProperty("resendRequest").GetProperty("state").GetString());
+        Assert.Empty((await f.SendAsync(HttpMethod.Get, "/api/staff/manage/invitation-resend-requests", token: staff)).Data.EnumerateArray());
+        await PastCooldown();
+        Assert.Equal(HttpStatusCode.OK, (await f.SendAsync(HttpMethod.Post, resend, Write(await StaffView(), Guid.NewGuid()), token: staff)).Status);
+        Assert.Equal(0, (await Mine()).GetProperty("resendsLeft").GetInt32());
+
+        // The window rolls: an own resend older than 24 hours no longer counts.
+        await PastCooldown();
+        await f.Database.ExecuteAsync(
+            "UPDATE dbo.AuditLogs SET OccurredAt=DATEADD(hour,-25,OccurredAt) WHERE Id=(SELECT MIN(Id) FROM dbo.AuditLogs WHERE Action='INVITATION_RESEND');");
+        mine = await Mine();
+        Assert.Equal(1, mine.GetProperty("resendsLeft").GetInt32());
+        Assert.True(mine.GetProperty("canSend").GetBoolean());
+
+        // The Representative's bell: the approval and the rejection with its code; never their own actions.
+        var bell = (await f.SendAsync(HttpMethod.Get, "/notifications")).Data.EnumerateArray().ToArray();
+        Assert.Equal(new[] { InvitationResendRequests.Decided, InvitationResendRequests.Decided },
+            bell.Select(n => n.GetProperty("action").GetString()));
+        Assert.Equal(new[] { "ACCEPTED", "REJECTED" }, bell.Select(n => n.GetProperty("resultCode").GetString()));
+        Assert.Equal("ALREADY_SENT", bell[1].GetProperty("reason").GetString());
+        Assert.Equal(JsonValueKind.Null, bell[0].GetProperty("reason").ValueKind);
+        await using var db = f.Context();
+        Assert.All(await db.AuditLogs.ToArrayAsync(), a => Assert.DoesNotContain("@", a.DataJson ?? ""));
+    }
+
+    [SchemaV11Fact]
     public async Task Authorization_AndConcurrentBrowserAdmission_AndIdleReplacement_AreEnforcedBySql()
     {
         await using var f = await Fixture.CreateAsync();

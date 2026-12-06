@@ -65,6 +65,7 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: Record<string, strin
     INVITATION_REVOKE_NOTICE_REQUESTED: 'Xếp hàng email thu hồi mã', INVITATION_REVOKE_NOTICE_STARTED: 'Bắt đầu gửi email thu hồi mã',
     INVITATION_REVOKE_NOTICE_RESULT: 'Kết quả gửi email thu hồi mã',
     INVITATION_REISSUE_REQUESTED: 'Đại diện yêu cầu cấp mã mới', INVITATION_REISSUE_REQUEST_DECIDED: 'Staff xử lý yêu cầu cấp mã mới',
+    INVITATION_RESEND_REQUESTED: 'Đại diện nhờ Staff gửi lại email', INVITATION_RESEND_REQUEST_DECIDED: 'Xử lý yêu cầu gửi lại email',
   } },
   { label: 'Tuyến', actions: {
     ROUTE_CREATED: 'Tạo tuyến', ROUTE_UPDATED: 'Sửa tuyến', ROUTE_DELETED: 'Xóa tuyến',

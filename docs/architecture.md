@@ -1863,11 +1863,12 @@ GET /api/representative/notifications (size 1..50, default 30; 400 outside) is
 the Representative bell feed, read from AuditLogs only, no new table. Items are
 {id, occurredAt, action, resultCode, registrationId, tourName,
 tourScheduledStartAt, groupName, rowName, reason} for actions
-INVITATION_REISSUE_REQUEST_DECIDED (ACCEPTED/REJECTED), INVITATION_REISSUE,
+INVITATION_REISSUE_REQUEST_DECIDED (ACCEPTED/REJECTED), INVITATION_RESEND_REQUEST_DECIDED
+(ACCEPTED/REJECTED, ADR-0087), INVITATION_REISSUE,
 INVITATION_REVOKE, ROSTER_EMAIL_CHANGE_ACCEPTED and ROSTER_EMAIL_CHANGE_REJECTED
 on invitations or email-change requests of the caller's own registrations, done
-by someone else. reason is only the fixed reject code of a new-code request
-(never Staff free text or an email). An approved new-code request is listed once
+by someone else. reason is only the fixed reject code of a new-code or resend
+request (never Staff free text or an email). An approved new-code request is listed once
 (the DECIDED row; its INVITATION_REISSUE at the same instant is dropped). Staff
 and others get 403. Read and cleared state stays in the browser.
 
@@ -2057,6 +2058,20 @@ requestId, PENDING, data {reason, accessVersion}) and INVITATION_REISSUE_REQUEST
 decidedAt, rejectReason} or null, canRequestReissue and canRejectReissueRequest; RESOLVED is a request whose
 accessVersion no longer matches. GET /api/staff/manage/invitation-reissue-requests (Staff) lists pending requests
 {requestId, registrationId, invitationId, rowNumber, displayName, reason, requestedAt, tourName, tourStartAt, canReview}.
+Since ADR-0087 (2026-12-07) the owning Representative may /resend one invitation at most 3 times in a rolling 24 hours,
+counted from their own INVITATION_RESEND rows (the first issue, Staff resends and emails sent by reissue or an
+email change do not count; the one-minute cooldown still applies); the 4th gets 409 RESEND_LIMIT_REACHED. Staff are not
+limited. Past the limit the Representative POST + /{invitationId}/resend-request with requestId and expectedRowVersion;
+allowed only while the invitation can be sent, the limit is reached and none is pending (409 RESEND_REQUEST_NOT_ALLOWED /
+RESEND_REQUEST_PENDING), Staff get 403. Staff approve with /resend (the same commit appends ACCEPTED; an own resend once
+the window frees up appends WITHDRAWN) or POST + /{invitationId}/resend-request/reject with requestId,
+expectedRowVersion and reason (ALREADY_SENT, STAFF_WILL_CONTACT, OTHER; 409 RESEND_REQUEST_NOT_PENDING; Representative
+403). Audit rows: INVITATION_RESEND_REQUESTED (PENDING, data {accessVersion}) and INVITATION_RESEND_REQUEST_DECIDED
+(ACCEPTED/REJECTED/WITHDRAWN, data {reason} on reject). GET items add resendRequest {state, requestedAt, decidedAt,
+rejectReason} or null, resendsLeft and resendLimitResetAt (Representative path only, else null), canRequestResend and
+canRejectResendRequest; canSend is false on the Representative path at the limit. GET
+/api/staff/manage/invitation-resend-requests (Staff) lists pending requests {requestId, registrationId, invitationId,
+rowNumber, displayName, requestedAt, tourName, tourStartAt, canReview}.
 All use BaseResponse; writes return null.
 Retain requestId for uncertain retries; identical committed operations cannot
 enqueue/rotate twice. Another operation with that ID conflicts.
