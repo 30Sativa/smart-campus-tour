@@ -2070,6 +2070,8 @@ enqueue/rotate twice. Another operation with that ID conflicts.
 
 Tour-first locks serialize issuance/support/admission. Resend keeps code/session;
 reissue keeps invitation ID/expiry, replaces code and closes open sessions;
+its mail (any AccessVersion > 1, including after an accepted email change) uses the
+subject "Mã truy cập mới" and states the earlier code no longer works (2026-12-04);
 revoke invalidates code and sessions. Revoke notice (since 2026-11-25): when a
 commit revokes a code that was usable just before (direct revoke, roster removal by
 replace/resubmit, or Representative registration cancel), the same commit appends
