@@ -1,7 +1,9 @@
 import { useId } from 'react'
+import { Bot } from 'lucide-react'
 import { Link } from 'react-router'
 import { fitView } from '../../../administration/pois/map/fit-view'
 import { rosToImage, type RosPoint } from '../../../administration/pois/map/occupancy-grid'
+import { ROBOT_LENGTH, ROBOT_WIDTH } from '../../../administration/pois/map/robot-footprint'
 import { useMapRaster } from '../../../administration/pois/map/use-map-raster'
 import type { TourDetails } from '../../../administration/tours/types'
 import { tourLegs } from '../../components/fleet-twin'
@@ -101,7 +103,7 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
         const isCurrent = current === stop
         return <circle key={`${stop.stopOrder}-${stop.poiRevisionId}`} cx={point.u} cy={point.v} r={(isCurrent ? 10 : 7) * u} fill={isCurrent ? CURRENT : STOP} stroke="#fff" strokeWidth={2 * u} />
       })}
-      {robotAt && <circle cx={robotAt.u} cy={robotAt.v} r={8 * u} fill={ROBOT} fillOpacity={robot?.poseFresh ? 1 : 0.45} stroke="#fff" strokeWidth={2.5 * u} />}
+      {robotAt && pose && <RobotMark at={robotAt} heading={map.origin[2] - pose.yaw} length={Math.max(ROBOT_LENGTH / map.resolution, 44 * u)} unit={u} fresh={!!robot?.poseFresh} />}
     </svg>
   }
 
@@ -112,11 +114,31 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
       {body}
       {revision && caption}
       <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted" aria-hidden="true">
-        <span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-full bg-[#dc2626]" />Robot</span>
+        <span className="inline-flex items-center gap-1.5"><Bot className="size-3.5 text-[#dc2626]" strokeWidth={2.5} />Robot</span>
         <span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-full bg-[#2563eb]" />Điểm dừng hiện tại</span>
         <span className="inline-flex items-center gap-1.5"><i className="h-1 w-4 rounded-full bg-[#2563eb]" />Đang tới</span>
         {endAlone && <span className="inline-flex items-center gap-1.5"><i className="size-2.5 bg-[#173b5f]" />Điểm kết thúc</span>}
       </span>
     </Link>
   )
+}
+
+/**
+ * The robot seen from above at its real footprint (never smaller than a mark that can be found), turned to the
+ * heading it reports, with wheels and a nose; the robot icon on it stays upright so it reads as the robot.
+ * An old pose is drawn faded.
+ */
+function RobotMark({ at, heading, length, unit, fresh }: { at: { u: number; v: number }; heading: number; length: number; unit: number; fresh: boolean }) {
+  const width = length * ROBOT_WIDTH / ROBOT_LENGTH
+  const wheel = { length: length * 0.32, width: width * 0.16 }
+  const icon = width * 0.78
+  return <g data-testid="robot-mark" transform={`translate(${at.u} ${at.v})`} opacity={fresh ? 1 : 0.45}>
+    <g transform={`rotate(${heading * 180 / Math.PI})`}>
+      {[-1, 1].flatMap(side => [-1, 1].map(end =>
+        <rect key={`${side}${end}`} x={end * length * 0.24 - wheel.length / 2} y={side * (width / 2 + wheel.width * 0.1) - wheel.width / 2} width={wheel.length} height={wheel.width} rx={wheel.width / 2} fill="#1e293b" />))}
+      <rect x={-length / 2} y={-width / 2} width={length} height={width} rx={width * 0.28} fill={ROBOT} stroke="#fff" strokeWidth={2 * unit} />
+      <path d={`M ${length / 2 + width * 0.05} ${-width * 0.2} L ${length / 2 + width * 0.38} 0 L ${length / 2 + width * 0.05} ${width * 0.2} Z`} fill={ROBOT} stroke="#fff" strokeWidth={1.5 * unit} strokeLinejoin="round" />
+    </g>
+    <Bot x={-icon / 2} y={-icon / 2} width={icon} height={icon} color="#fff" strokeWidth={2.4} aria-hidden="true" />
+  </g>
 }
