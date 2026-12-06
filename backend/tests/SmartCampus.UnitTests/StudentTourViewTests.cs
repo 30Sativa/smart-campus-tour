@@ -102,7 +102,8 @@ public sealed class StudentTourViewTests
         var audio = await new GetNarrationAudioQueryHandler(reader, speech)
             .Handle(new GetNarrationAudioQuery(LibraryNarrationId), CancellationToken.None);
 
-        Assert.Equal(new byte[] { 1, 2, 3 }, audio);
+        Assert.Equal(new byte[] { 1, 2, 3 }, audio.Audio);
+        Assert.Equal("audio/wav", audio.MediaType);
         Assert.Equal(["Đây là thư viện."], speech.Spoken);
         Assert.Equal([LibraryNarrationId], reader.NarrationLookups);
     }
@@ -198,6 +199,7 @@ public sealed class StudentTourViewTests
     private sealed class FakeSpeech : INarrationSpeech
     {
         public bool Enabled { get; init; }
+        public string MediaType => "audio/wav";
         public List<string> Spoken { get; } = [];
 
         public Task<byte[]> SynthesizeAsync(string text, CancellationToken ct)
