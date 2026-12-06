@@ -22,6 +22,7 @@ namespace SmartCampus.Application
                 config.AddOpenBehavior(typeof(TourBallotNotificationBehavior<,>));
                 config.AddOpenBehavior(typeof(TourChangeNotificationBehavior<,>));
                 config.AddOpenBehavior(typeof(StaffNoticeNotificationBehavior<,>));
+                config.AddOpenBehavior(typeof(PoiQueueNotificationBehavior<,>));
                 config.AddOpenBehavior(typeof(ValidationBehavior<,>));
                 config.AddOpenBehavior(typeof(AccountTransactionBehavior<,>));
                 config.AddOpenBehavior(typeof(PoiMutationTransactionBehavior<,>));
@@ -42,6 +43,9 @@ namespace SmartCampus.Application
             // A Technical Staff outcome tells the Staff bells to re-read (StaffNotificationsUpdated); Api replaces the default.
             services.TryAddSingleton<SmartCampus.Application.Features.StaffNotifications.IStaffNoticeNotifier,
                 SmartCampus.Application.Features.StaffNotifications.NoStaffNoticeNotifier>();
+            // A POI change tells the Technical consoles to re-read their POI lists (PoiQueueUpdated); Api replaces the default.
+            services.TryAddSingleton<SmartCampus.Application.Features.MapPoi.IPoiQueueNotifier,
+                SmartCampus.Application.Features.MapPoi.NoPoiQueueNotifier>();
             services.AddScoped<SmartCampus.Application.Features.Invitations.InvitationIssuer>();
             services.AddScoped<SmartCampus.Application.Features.Tours.TourStartPreflight>();
             services.AddSingleton<SmartCampus.Application.Features.StudentQuestions.StudentQuestionGate>();

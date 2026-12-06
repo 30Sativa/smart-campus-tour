@@ -14,7 +14,7 @@ namespace SmartCampus.Application.Features.MapPoi;
 /// and that new revision is submitted, in the one transaction of <see cref="IPoiMutationCommand{TResponse}"/>.
 /// </summary>
 public sealed record ResubmitPoiSamePoseCommand(Guid ActorUserId, Guid ProposalId, SubmitPoiProposalRequest Request)
-    : IPoiMutationCommand<PoiProposalView>;
+    : IPoiMutationCommand<PoiProposalView>, IPoiQueueCommand;
 
 public sealed class ResubmitPoiSamePoseCommandValidator : AbstractValidator<ResubmitPoiSamePoseCommand>
 {

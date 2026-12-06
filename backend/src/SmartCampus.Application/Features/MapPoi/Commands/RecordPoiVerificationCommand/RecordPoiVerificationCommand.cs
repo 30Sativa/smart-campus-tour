@@ -11,7 +11,7 @@ using SmartCampus.Domain.Entities;
 namespace SmartCampus.Application.Features.MapPoi;
 
 public sealed record RecordPoiVerificationCommand(Guid ActorUserId, Guid ProposalId, int RevisionNumber, VerifyPoiProposalRequest Request)
-    : IPoiMutationCommand<PoiVerificationView>, SmartCampus.Application.Features.StaffNotifications.IStaffNoticeCommand;
+    : IPoiMutationCommand<PoiVerificationView>, SmartCampus.Application.Features.StaffNotifications.IStaffNoticeCommand, IPoiQueueCommand;
 
 public sealed class RecordPoiVerificationCommandValidator : AbstractValidator<RecordPoiVerificationCommand>
 {

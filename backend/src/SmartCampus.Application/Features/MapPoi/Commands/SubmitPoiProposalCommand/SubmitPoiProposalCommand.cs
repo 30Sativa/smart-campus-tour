@@ -10,7 +10,7 @@ using SmartCampus.Domain.Entities;
 namespace SmartCampus.Application.Features.MapPoi;
 
 public sealed record SubmitPoiProposalCommand(Guid ActorUserId, Guid ProposalId, SubmitPoiProposalRequest Request)
-    : IPoiMutationCommand<PoiProposalView>;
+    : IPoiMutationCommand<PoiProposalView>, IPoiQueueCommand;
 
 public sealed class SubmitPoiProposalCommandValidator : AbstractValidator<SubmitPoiProposalCommand>
 {

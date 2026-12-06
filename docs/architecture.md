@@ -1248,6 +1248,8 @@ seats when saving. The Staff-only authorization of `/hubs/operations` is unchang
 remain separate. Neither a new sync nor a pose sample implies localization or
 motion readiness. No command is emitted by v1.
 
+Since 06/12/2026 `/hubs/technical` is a separate TechnicalStaff-role JWT hub with one event, `PoiQueueUpdated` (no payload). It follows any committed POI proposal command, whoever sent it: Staff create, submit, revise, resubmit with the same pose, discard, retire and reactivate, and Technical pose-file import and verification. It is a hint to re-read the Technical POI lists, a POI's detail and history, and the Technical dashboard, coalesced to at most one send per second and possibly lost; the Technical shell re-reads after connecting and reconnecting, and the pages still read on navigation. It exposes no POI data, fleet telemetry or command methods; the HTTP API remains authoritative.
+
 #### 3.1.3 Fleet and infrastructure diagnostics (implemented monitoring slice)
 
 `POST /api/fleet/v1/diagnostics` accepts a report from the authenticated robot
@@ -2519,7 +2521,7 @@ continue.
 `/hubs/operations` accepts Staff-role JWTs at connection time and closes each
 connection when its JWT expires. Account deactivation does not immediately
 revoke an issued JWT. SignalR browser WebSocket requests may send the JWT as
-`access_token` only on that Hub path or `/hubs/representative-tours`. Both hubs close
+`access_token` only on that Hub path, `/hubs/representative-tours` or `/hubs/technical`. All three hubs close
 connections when the JWT expires. `/api/fleet/v1/sync` uses the robot scheme
 explicitly and does not accept user JWTs; robot credentials cannot join the
 Operations Hub.

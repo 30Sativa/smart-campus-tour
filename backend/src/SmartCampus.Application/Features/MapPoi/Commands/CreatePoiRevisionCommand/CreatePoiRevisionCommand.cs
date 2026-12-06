@@ -11,7 +11,7 @@ using SmartCampus.Domain.Entities;
 namespace SmartCampus.Application.Features.MapPoi;
 
 public sealed record CreatePoiRevisionCommand(Guid ActorUserId, Guid ProposalId, CreatePoiRevisionRequest Request)
-    : IPoiMutationCommand<PoiProposalView>;
+    : IPoiMutationCommand<PoiProposalView>, IPoiQueueCommand;
 
 public sealed class CreatePoiRevisionCommandValidator : AbstractValidator<CreatePoiRevisionCommand>
 {
