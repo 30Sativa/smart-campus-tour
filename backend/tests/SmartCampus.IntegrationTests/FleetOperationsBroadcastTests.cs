@@ -238,7 +238,7 @@ public sealed class FleetOperationsBroadcastTests
             (sends.Count == 1 ? first : second).TrySetResult();
             return Task.CompletedTask;
         });
-        var broadcaster = new PoiQueueBroadcaster(new TestHubContext(proxy), NullLogger<PoiQueueBroadcaster>.Instance);
+        var broadcaster = new TechnicalQueueBroadcaster(new TestHubContext(proxy), NullLogger<TechnicalQueueBroadcaster>.Instance);
         using var stopping = new CancellationTokenSource();
         // Three POI changes committed before the sender runs are one pending signal.
         for (var i = 0; i < 3; i++) broadcaster.PoiQueueChanged();
@@ -249,8 +249,37 @@ public sealed class FleetOperationsBroadcastTests
             // Changes inside the gap after a send are kept as one, and sent once the gap has passed.
             for (var i = 0; i < 3; i++) broadcaster.PoiQueueChanged();
             await second.Task.WaitAsync(TimeSpan.FromSeconds(3));
-            await Task.Delay(PoiQueueBroadcaster.MinimumGap + TimeSpan.FromMilliseconds(300));
-            lock (sends) Assert.Equal([(PoiQueueBroadcaster.EventName, 0), (PoiQueueBroadcaster.EventName, 0)], sends);
+            await Task.Delay(TechnicalQueueBroadcaster.MinimumGap + TimeSpan.FromMilliseconds(300));
+            lock (sends) Assert.Equal([(TechnicalQueueBroadcaster.PoiEventName, 0), (TechnicalQueueBroadcaster.PoiEventName, 0)], sends);
+        }
+        finally
+        {
+            await broadcaster.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task RouteAndPoiChanges_AreEachSentOnceWithoutPayload_InTheSameRound()
+    {
+        var sends = new List<(string Method, int Args)>();
+        var both = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var proxy = new TestClientProxy((method, args, _) =>
+        {
+            lock (sends) { sends.Add((method, args.Length)); if (sends.Count == 2) both.TrySetResult(); }
+            return Task.CompletedTask;
+        });
+        var broadcaster = new TechnicalQueueBroadcaster(new TestHubContext(proxy), NullLogger<TechnicalQueueBroadcaster>.Instance);
+        using var stopping = new CancellationTokenSource();
+        // A route save, its submission and a POI change committed before the sender runs: one of each event.
+        broadcaster.RouteQueueChanged();
+        broadcaster.RouteQueueChanged();
+        broadcaster.PoiQueueChanged();
+        await broadcaster.StartAsync(stopping.Token);
+        try
+        {
+            await both.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await Task.Delay(TechnicalQueueBroadcaster.MinimumGap + TimeSpan.FromMilliseconds(300));
+            lock (sends) Assert.Equal([(TechnicalQueueBroadcaster.PoiEventName, 0), (TechnicalQueueBroadcaster.RouteEventName, 0)], sends);
         }
         finally
         {

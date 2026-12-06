@@ -11,7 +11,7 @@ using SmartCampus.Domain.Entities;
 namespace SmartCampus.Application.Features.Routes;
 
 public sealed record SubmitRouteRevisionCommand(Guid ActorUserId, Guid RouteId, Guid RevisionId, RouteRevisionRequest Request)
-    : IRouteMutationCommand<RouteRevisionView>;
+    : IRouteMutationCommand<RouteRevisionView>, IRouteQueueCommand;
 public sealed class SubmitRouteRevisionValidator : AbstractValidator<SubmitRouteRevisionCommand>
 {
     public SubmitRouteRevisionValidator()

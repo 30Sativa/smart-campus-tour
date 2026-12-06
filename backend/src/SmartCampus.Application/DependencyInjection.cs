@@ -7,6 +7,7 @@ using SmartCampus.Application.Common.Behaviors;
 using SmartCampus.Application.Features.Auth;
 using SmartCampus.Application.Features.Invitations;
 using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.Routes;
 using SmartCampus.Application.Features.StaffNotifications;
 using SmartCampus.Application.Features.StreamRelay;
 using SmartCampus.Application.Features.StudentQuestions;
@@ -30,6 +31,7 @@ public static class DependencyInjection
             config.AddOpenBehavior(typeof(TourChangeNotificationBehavior<,>));
             config.AddOpenBehavior(typeof(StaffNoticeNotificationBehavior<,>));
             config.AddOpenBehavior(typeof(PoiQueueNotificationBehavior<,>));
+            config.AddOpenBehavior(typeof(RouteQueueNotificationBehavior<,>));
             config.AddOpenBehavior(typeof(ValidationBehavior<,>));
             config.AddOpenBehavior(typeof(AccountTransactionBehavior<,>));
             config.AddOpenBehavior(typeof(PoiMutationTransactionBehavior<,>));
@@ -47,6 +49,8 @@ public static class DependencyInjection
         services.TryAddSingleton<IStaffNoticeNotifier, NoStaffNoticeNotifier>();
         // A POI change tells the Technical consoles to re-read their POI lists (PoiQueueUpdated); Api replaces the default.
         services.TryAddSingleton<IPoiQueueNotifier, NoPoiQueueNotifier>();
+        // A route save, submission, stop/reopen or test run does the same for the route lists (RouteQueueUpdated).
+        services.TryAddSingleton<IRouteQueueNotifier, NoRouteQueueNotifier>();
 
         // Scoped use-case collaborators
         services.AddScoped<TourBallotSignalQueue>();
