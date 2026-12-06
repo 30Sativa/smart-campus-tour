@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest'
 import { Box3, Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { FPT_HCM_F1_FIT, TWIN_CAMPUSES, prepareCampusModel } from './campus-model'
-import { MAP_CONFIGS } from './map-config'
+import { MAP_CONFIGS, mapToScenePose } from './map-config'
+import { FPT_SCALE, planToScene } from './fpt-plan'
 import { TwinScene } from './TwinScene'
 import { Children, isValidElement, type ReactElement, type ReactNode } from 'react'
 
@@ -58,9 +59,23 @@ describe('ĐH FPT HCM tầng 1 campus model', () => {
     expect(casters.sort()).toEqual(['FPT columns', 'FPT room walls', 'FPT shell walls', 'FPT stair'])
   })
 
-  it('is offered in the map picker but no robot map is calibrated to it yet', () => {
+  it('is offered in the map picker with the Tầng 1 khu 1 robot map calibrated to it', () => {
     expect(TWIN_CAMPUSES.map(item => item.key)).toEqual(['nvh-v3', 'fpt-hcm-f1'])
-    expect(Object.values(MAP_CONFIGS).filter(config => config.scene.modelKey === 'fpt-hcm-f1')).toEqual([])
+    expect(Object.values(MAP_CONFIGS).filter(config => config.scene.modelKey === 'fpt-hcm-f1').map(config => config.mapKey)).toEqual(['tang-1-khu-1-v1'])
+    const scene = MAP_CONFIGS['tang-1-khu-1-v1'].scene
+    expect(scene).toMatchObject({ calibrated: true, robotScale: FPT_SCALE, groundY: 0 })
+  })
+
+  it('puts the junction of the south and east corridors of the robot map on the model junction', () => {
+    const { transform } = MAP_CONFIGS['tang-1-khu-1-v1'].scene
+    // Corridor centre lines crossing, measured on khu1.pgm (map metres) and on the model's corridor floor (plan metres).
+    const placed = mapToScenePose({ x: 85.6, y: 21.49, yaw: 0 }, transform).position
+    const model = planToScene(64.52, 9.24)
+    const metres = Math.hypot(placed[0] - model[0], placed[2] - model[2]) / FPT_SCALE
+    expect(metres).toBeLessThan(0.6)
+    // A heading along the south corridor (about 16° in the map) stays along it on the model (about 8°).
+    const along = mapToScenePose({ x: 0, y: 0, yaw: Math.atan2(0.285, 1) }, transform).rotation
+    expect(Math.abs(along - Math.atan2(0.14, 1)) * 180 / Math.PI).toBeLessThan(1.5)
   })
 
   it('opens seen from the south with the whole floor inside desktop and mobile frames', () => {
