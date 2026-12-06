@@ -112,7 +112,9 @@ public sealed record TourDetails(TourSummary Tour, RouteDetails? Route, RouteDet
     // ADR-0075 stage 2: where each POI starts in the current fallback video, in recording order; empty without marks.
     IReadOnlyList<FallbackVideoMark>? FallbackVideoMarks = null,
     // Who marked the Tour READY (the latest READY not followed by a reopen) and who last reopened it, if anyone.
-    ActorStamp? ReadyBy = null, ActorStamp? LastReopenedBy = null);
+    ActorStamp? ReadyBy = null, ActorStamp? LastReopenedBy = null,
+    // ADR-0080 amendment: the narration Viewers hear at the current stop, for the Operator's recorder; null otherwise.
+    TourNarrationNowView? Narration = null);
 public sealed record TourEndedEarlyView(Guid ActorUserId, string ActorName, Guid? OperatorUserId, string? OperatorName,
     DateTimeOffset? OperatorLastSeenAt);
 /// <summary>A READY or REOPENED TourEvent with its actor's name, in event order.</summary>

@@ -57,7 +57,7 @@ public sealed class GetStudentTourViewQueryHandler(IStudentAccessRepository acce
         var data = await reader.LoadAsync(query.TourId, ct) ?? throw Invalid();
         var stops = data.Stops
             .Select(s => new StudentTourStop(s.Order, s.PoiId, s.Name, s.Description, s.NarrationText,
-                SafeAudioUrl(s.AudioUrl) ?? SpokenNarrationUrl(s), s.NarrationSeconds, s.DwellSeconds))
+                SafeAudioUrl(s.AudioUrl) ?? SpokenNarrationUrl(s, speech.Enabled), s.NarrationSeconds, s.DwellSeconds))
             .ToList();
         var progress = data.State == "RUNNING"
             ? new StudentTourProgress(data.CurrentStep, data.CurrentPoiId, data.LastArrivedPoiId,
@@ -87,8 +87,8 @@ public sealed class GetStudentTourViewQueryHandler(IStudentAccessRepository acce
     /// ADR-0081: a versioned stop is read by the server voice when one is configured; the path is on the API, not the
     /// web site. Without it the page reads the text with the browser voice.
     /// </summary>
-    private string? SpokenNarrationUrl(StudentTourStopData stop) =>
-        speech.Enabled && stop.NarrationRevisionId is { } id && !string.IsNullOrWhiteSpace(stop.NarrationText)
+    public static string? SpokenNarrationUrl(StudentTourStopData stop, bool speechEnabled) =>
+        speechEnabled && stop.NarrationRevisionId is { } id && !string.IsNullOrWhiteSpace(stop.NarrationText)
             ? NarrationAudio.PathFor(id) : null;
 
     public static string? SafeAudioUrl(string? url)

@@ -15,7 +15,7 @@ import { dayEnd, dayStart } from '../../../administration/tours/tour-calendar'
 import type { TourDetails, TourListQuery, TourSummary } from '../../../administration/tours/types'
 import { useNow } from '../../use-now'
 import { addCampusDays } from '../hooks'
-import { RECORDING_MAX_BYTES, formatMegabytes, useCameraRecorder, type RecordingResult } from './camera-recording'
+import { RECORDING_MAX_BYTES, formatMegabytes, useCameraRecorder, type RecorderNarration, type RecordingResult } from './camera-recording'
 
 /** How far ahead a Tour can take the recording as its fallback video. */
 const TARGET_DAYS = 60
@@ -36,13 +36,15 @@ function useTargetTours(detail: TourDetails) {
  * fallback video of a later SCHEDULED Tour on the same route, or throws it away. The recording stays in this browser
  * until it is saved; nothing is kept on the server unless Staff saves it.
  */
-export function CameraRecorder({ detail, video, onHoldingChange }: {
+export function CameraRecorder({ detail, video, narration = null, onHoldingChange }: {
   detail: TourDetails
   video: HTMLVideoElement | null
+  /** The current stop's narration, mixed into the recording (`recorderNarration`). */
+  narration?: RecorderNarration | null
   /** True while there is a recording in progress or one neither saved nor downloaded: the page keeps the recorder on screen. */
   onHoldingChange?: (holding: boolean) => void
 }) {
-  const recorder = useCameraRecorder(video)
+  const recorder = useCameraRecorder(video, narration)
   const { state } = recorder
   // Saved to a Tour or downloaded to this computer: leaving the page no longer loses it.
   const [kept, setKept] = useState(false)
@@ -62,7 +64,7 @@ export function CameraRecorder({ detail, video, onHoldingChange }: {
         </button>
       </div>
       <p className="mt-1 text-[11.5px] leading-5 text-muted">
-        {video ? 'Ghi hình (không có tiếng) để làm video dự phòng cho Tour sau trên cùng tuyến. Bản ghi chỉ nằm trên trình duyệt này cho tới khi lưu.'
+        {video ? 'Ghi hình kèm tiếng thuyết minh ở từng điểm dừng (giọng đọc của máy chủ, giống người xem nghe) để làm video dự phòng cho Tour sau trên cùng tuyến. Bản ghi chỉ nằm trên trình duyệt này cho tới khi lưu.'
           : 'Chưa có hình từ camera nên chưa ghi được.'}
       </p>
       {state.error && <p role="alert" className="mt-1 text-[12px] text-[#b23e31]">{state.error}</p>}
@@ -81,8 +83,12 @@ export function CameraRecorder({ detail, video, onHoldingChange }: {
       </div>
       <p className="mt-1 text-[11.5px] leading-5 text-muted tabular-nums">
         {state.waiting ? 'Camera đang mất hình; tự ghi tiếp khi hình trở lại. ' : ''}
+        {state.narration === 'playing' ? 'Đang ghi kèm tiếng thuyết minh. ' : ''}
         {formatMegabytes(state.bytes)} / {formatMegabytes(RECORDING_MAX_BYTES)}. Giữ trang này mở; rời trang là mất bản ghi.
       </p>
+      {state.narration === 'failed' && <p role="alert" className="mt-1 text-[12px] text-[#b23e31]">
+        Không tải được tiếng thuyết minh của điểm dừng này; đoạn này trong bản ghi không có tiếng.
+      </p>}
     </>}
 
     {state.phase === 'review' && <RecordingReview detail={detail} result={state.result} onKept={() => setKept(true)} onDiscard={discard} />}

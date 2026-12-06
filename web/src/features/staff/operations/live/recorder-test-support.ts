@@ -48,7 +48,10 @@ export function installRecordingFakes() {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() =>
     ({ fillStyle: '', fillRect: vi.fn(), drawImage }) as unknown as CanvasRenderingContext2D)
   Object.defineProperty(HTMLCanvasElement.prototype, 'captureStream', { configurable: true, writable: true,
-    value: vi.fn(() => ({ getTracks: () => [{ stop: trackStop }] })) })
+    value: vi.fn(() => {
+      const tracks: { stop: () => void }[] = [{ stop: trackStop }]
+      return { getTracks: () => tracks, addTrack: (track: { stop: () => void }) => tracks.push(track) }
+    }) })
   const revoke = vi.fn()
   Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: vi.fn(() => 'blob:recording-1') })
   Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: revoke })
@@ -71,4 +74,37 @@ export function liveVideo(width = 1280, height = 720) {
 export function setPicture(video: HTMLVideoElement, width: number, height: number) {
   Object.defineProperty(video, 'videoWidth', { configurable: true, value: width })
   Object.defineProperty(video, 'videoHeight', { configurable: true, value: height })
+}
+
+/** A narration source the fake Web Audio started: what it plays and from where (seconds). */
+export type FakeSource = { buffer: { duration: number } | null; offset: number | null; stopped: boolean; connected: boolean }
+
+/**
+ * A stand-in for Web Audio (jsdom has none) and for the narration file download: `decodeAudioData` gives a file of
+ * `duration` seconds; `fetch` answers `status`. Undo with `vi.unstubAllGlobals()`.
+ */
+export function installAudioFakes(duration = 30, status = 200) {
+  const sources: FakeSource[] = []
+  const audioTrackStop = vi.fn()
+  const close = vi.fn(() => Promise.resolve())
+  class FakeAudioContext {
+    createMediaStreamDestination() {
+      return { stream: { getAudioTracks: () => [{ stop: audioTrackStop }] } }
+    }
+    createBufferSource() {
+      const source: FakeSource & { onended: (() => void) | null } = { buffer: null, offset: null, stopped: false, connected: false, onended: null }
+      sources.push(source)
+      return Object.assign(source, {
+        connect: () => { source.connected = true },
+        start: (_when: number, offset: number) => { source.offset = offset },
+        stop: () => { source.stopped = true },
+      })
+    }
+    decodeAudioData() { return Promise.resolve({ duration }) }
+    close = close
+  }
+  const fetch = vi.fn(() => Promise.resolve({ ok: status === 200, status, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) }))
+  vi.stubGlobal('AudioContext', FakeAudioContext)
+  vi.stubGlobal('fetch', fetch)
+  return { sources, fetch, close, audioTrackStop }
 }

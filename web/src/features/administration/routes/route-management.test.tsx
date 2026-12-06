@@ -902,7 +902,7 @@ describe('Staff versioned Route workflow', () => {
   // F1: the route page lists what keeps the run and what needs a new one, matching routeChanges.
   it('says on the route page which edits keep the run result', async () => {
     renderAt('/staff/manage/routes/route-1')
-    // C3: one line under the buttons; when a new run is needed is folded, in the Technical page's words.
+    // The update panel keeps the revision note visible and the rerun explanation folded.
     expect(await screen.findByText('Lưu sẽ tạo bản mới; Tour đã tạo vẫn dùng bản cũ.')).toBeInTheDocument()
     const details = screen.getByText('Khi nào phải chạy thử lại?').closest('details')!
     expect(details).not.toHaveAttribute('open')
@@ -995,7 +995,8 @@ describe('Staff versioned Route workflow', () => {
     // A3: a path fault is edited; a robot fault is rerun by Technical on this save.
     expect(within(banner).getByText('Lỗi do đường đi (điểm dừng, thứ tự, điểm bắt đầu): bấm Sửa tuyến ở đầu trang rồi gửi chạy thử lại.')).toBeInTheDocument()
     expect(within(banner).getByText('Lỗi do robot: không cần sửa tuyến. Kỹ thuật sửa robot rồi ghi lần chạy mới trên bản này.')).toBeInTheDocument()
-    expect(screen.getByText(/Tuyến có POI đã ngưng dùng: Verified hall\..*Bấm Sửa tuyến ở đầu trang để lưu phiên bản mới không có POI này, hoặc dùng lại POI\./)).toBeInTheDocument()
+    const retiredNotice = screen.getByText(/^Tuyến có POI đã ngưng dùng: Verified hall\./).closest('[role="alert"]')!
+    expect(retiredNotice).toHaveTextContent('Bấm Sửa tuyến ở đầu trang để lưu phiên bản mới không có POI này, hoặc dùng lại POI.')
     expect(screen.getAllByRole('link', { name: 'Sửa tuyến' })).toHaveLength(1)
     expect(screen.getByRole('link', { name: 'Sửa tuyến' })).toHaveAttribute('href', '/staff/manage/routes/route-1/edit')
     // B6: the run is in the change history under its save.

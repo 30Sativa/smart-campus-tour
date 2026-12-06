@@ -3,6 +3,8 @@
 - **Status:** Proposed 02/12/2026 by Thành at the owner's request (a record button on Live Operations whose recording
   becomes a Tour's fallback video). Implemented in web only, with no API or schema change; needs the owner's
   acceptance because it lifts "no routine recording" of `docs/requirements/campus-tour-scope.md` for this one case.
+  Amended 05/12/2026 at the owner's request: the recording carries the stop narration (see "Amendment: narration
+  sound"), which adds one read-only field to GET Tour.
 - **Related:** ADR-0063 (Staff upload the fallback video to Cloudinary), ADR-0075 (the Operator switches Viewers to
   it, marks per stop), ADR-0052 / ADR-0055 (camera lease and relay), ADR-0054 §4 (a run without Viewers is not a
   Tour), ADR-0077 (Viewer personal data erasure), `docs/architecture.md` (fallback video).
@@ -68,3 +70,25 @@ Three things stood in the way:
 - Recording a rehearsal run without Viewers (not a Tour, ADR-0054 §4).
 - Attaching one recording to several Tours, or a fallback video per route.
 - Retention of fallback videos and any consent signage on the route.
+
+## Amendment: narration sound (05/12/2026)
+
+The first recordings had no sound: the camera stream carries none, and the narration is voiced only in each Student's
+browser. A fallback video without the narration does not show the Tour Viewers saw. The owner chose to use the
+narration file the server already has, rather than recording system sound or a microphone.
+
+1. **Same file, same moment.** While a RUNNING Tour presents a stop (OBSERVING), Staff GET Tour
+   (`/api/staff/manage/tours/{id}`) adds `narration: {poiId, audioUrl, startsAt, serverTime}`: the file the Student
+   page plays at that stop (the POI's own audio file, else the server voice `/api/narration-audio/{revisionId}` of
+   ADR-0081) and the narration clock's start. It is null in every other step and when the stop has no file.
+2. **Mixed in the browser, into the recording only.** The recorder opens a Web Audio track from the Operator's "Bắt
+   đầu ghi" click and adds it to the canvas stream; the MIME types naming AAC or Opus come first and the sound is about
+   64 kbit/s. Each arrival's file is played into that track once, at the narration clock's start plus the live video's
+   delay (1.2 s, as on the Student page), so the voice lands with the recorded picture; a recording started late picks
+   the narration up where the Viewers are. It is not sent to the speakers, so the Operator does not hear it twice.
+3. **What stays silent.** A stop read by the browser voice (no POI file and no server voice configured) has no file,
+   so that part of the recording has no sound. A file that cannot be loaded (for example a POI file on another site
+   without CORS) leaves that part silent and the recorder says so. Q&A answers, Operator speech and room sound are
+   never recorded.
+4. **Size.** Picture and sound together are about 664 kbit/s (about 5 MB a minute), so the 95 MB stop comes after
+   about 19 minutes instead of 20.

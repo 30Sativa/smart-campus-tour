@@ -106,7 +106,8 @@ export default function StaffManagePoiFormPage() {
   // A save clears the override, so the form then shows the revision the server just returned.
   const draft = draftOverride ?? (current ? asDraft(current) : empty)
   const baseline = current ? asDraft(current) : empty
-  const changed = !samePayload(draft, baseline) || (!poiId && Boolean(narrationText.trim()))
+  // The first narration is sent with the POI, so once the POI is saved it is no longer a pending change.
+  const changed = !samePayload(draft, baseline) || (!current && Boolean(narrationText.trim()))
   const navigationChanged = Boolean(current) && navigationKey(draft) !== navigationKey(baseline)
   const passed = current?.revision.navigationStatus === 'PASS'
   // The server refuses a new revision of a submitted one that is still waiting for its check (CreatePoiRevisionCommand,
@@ -272,7 +273,8 @@ export default function StaffManagePoiFormPage() {
   // place a second one on the same spot. A retired POI no longer takes new routes, so it is left out.
   const existing = (proposals.data ?? []).filter(p => p.revision.mapVersionId === draft.mapVersionId)
     .map((p, index) => ({ p, label: String(index + 1) }))
-    .filter(({ p }) => p.id !== poiId && !p.retiredAt)
+    // A POI just created is still on /new while it is being sent, so its own id comes from the saved result.
+    .filter(({ p }) => p.id !== (current?.id ?? poiId) && !p.retiredAt)
     .map(({ p, label }) => ({ x: p.revision.x, y: p.revision.y, label, name: p.revision.name }))
   // The server's rule for two stops in a row: closer than this, the two POIs can never follow each other.
   const separation = selectedItem?.routeMinStopSeparationMeters
