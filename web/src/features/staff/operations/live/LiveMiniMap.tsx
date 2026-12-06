@@ -1,10 +1,10 @@
 import { useId } from 'react'
 import { Bot } from 'lucide-react'
-import { Link } from 'react-router'
-import { fitView } from '../../../administration/pois/map/fit-view'
+import { fitView, type FittedView } from '../../../administration/pois/map/fit-view'
 import { rosToImage, type RosPoint } from '../../../administration/pois/map/occupancy-grid'
 import { ROBOT_LENGTH, ROBOT_WIDTH } from '../../../administration/pois/map/robot-footprint'
 import { useMapRaster } from '../../../administration/pois/map/use-map-raster'
+import { ZoomableMap } from '../../../administration/pois/map/ZoomableMap'
 import type { TourDetails } from '../../../administration/tours/types'
 import { tourLegs } from '../../components/fleet-twin'
 import { useFleetRobot } from '../fleet-telemetry'
@@ -17,14 +17,15 @@ const ROBOT = '#dc2626'
 const sameId = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase()
 
 /**
- * A small, still map of the Tour's route on its uploaded map version (the raster
+ * A small map of the Tour's route on its uploaded map version (the raster
  * the route screens draw), with the stop the Tour is at or heading to and the
  * robot's own reported position. Of the route only the leg the robot is on or
  * leaves for next is drawn, from the Tour state (`tourLegs`), in blue with an
  * arrow; the stops mark the rest. While the robot drives, the leg starts at its
  * reported position and follows the path the robot planned (ADR-0082), faded
- * once that path is old, or a straight line without one. The whole map opens the
- * Digital Twin.
+ * once that path is old, or a straight line without one. It opens framed on the
+ * route and the robot and follows them until someone zooms or drags it; the
+ * Digital Twin link sits beside it, so a drag or a zoom button never leaves the page.
  */
 export function LiveMiniMap({ detail }: { detail: TourDetails }) {
   const revision = detail.routeRevision
@@ -81,16 +82,17 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
     const endAt = endAlone ? at(endAlone) : null
     const robotAt = pose ? at(pose) : null
     const points = [start, ...revision.stops, ...legs.flatMap(leg => leg.points)].map(at)
-    const view = fitView(map, robotAt ? [...points, robotAt] : points)
-    const u = view.unit * 1.7
+    const fitted = fitView(map, robotAt ? [...points, robotAt] : points)
     const startAt = at(start)
-    body = <svg role="img" aria-label="Bản đồ nhỏ tuyến robot sẽ đi, vị trí robot và điểm dừng" viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} className="block h-44 w-full rounded-xl bg-[#eef2f6]">
+    // Markers are sized with the view's unit, so they stay the same size on screen at every zoom while the map grows.
+    const draw = (view: FittedView) => {
+      const u = view.unit * 1.7
+      return <>
       <defs>
         <marker id={arrow} viewBox="0 0 10 10" refX={7} refY={5} markerWidth={3.2} markerHeight={3.2} orient="auto-start-reverse">
           <path d="M0 0 L10 5 L0 10 z" fill={CURRENT} />
         </marker>
       </defs>
-      <image href={map.imageUrl} x={0} y={0} width={map.width} height={map.height} style={{ imageRendering: 'pixelated' }} opacity={0.9} />
       {legs.filter(leg => leg.kind === 'next').map((leg, index) => {
         // The arrow stops at the edge of the stop it points to, so the stop's dot does not hide it.
         const line = trimEnd(leg.points.map(at), 12 * u).map(point => `${point.u},${point.v}`).join(' ')
@@ -103,14 +105,14 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
         const isCurrent = current === stop
         return <circle key={`${stop.stopOrder}-${stop.poiRevisionId}`} cx={point.u} cy={point.v} r={(isCurrent ? 10 : 7) * u} fill={isCurrent ? CURRENT : STOP} stroke="#fff" strokeWidth={2 * u} />
       })}
-      {robotAt && pose && <RobotMark at={robotAt} heading={map.origin[2] - pose.yaw} length={Math.max(ROBOT_LENGTH / map.resolution, 44 * u)} unit={u} fresh={!!robot?.poseFresh} />}
-    </svg>
+      {robotAt && pose && <RobotMark at={robotAt} heading={map.origin[2] - pose.yaw} length={Math.max(ROBOT_LENGTH / map.resolution, ROBOT_MIN_LENGTH * u)} unit={u} fresh={!!robot?.poseFresh} />}
+      </>
+    }
+    body = <ZoomableMap key={map.imageUrl} map={map} fitted={fitted} className="h-44" role="img" label="Bản đồ nhỏ tuyến robot sẽ đi, vị trí robot và điểm dừng">{draw}</ZoomableMap>
   }
 
-  const robotCode = detail.reservation?.robotCode
-  const twinPath = robotCode ? `/staff/digital-twin?robot=${encodeURIComponent(robotCode)}` : '/staff/digital-twin'
   return (
-    <Link to={twinPath}className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]" aria-label="Mở Digital Twin">
+    <div>
       {body}
       {revision && caption}
       <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted" aria-hidden="true">
@@ -119,9 +121,12 @@ export function LiveMiniMap({ detail }: { detail: TourDetails }) {
         <span className="inline-flex items-center gap-1.5"><i className="h-1 w-4 rounded-full bg-[#2563eb]" />Đang tới</span>
         {endAlone && <span className="inline-flex items-center gap-1.5"><i className="size-2.5 bg-[#173b5f]" />Điểm kết thúc</span>}
       </span>
-    </Link>
+    </div>
   )
 }
+
+/** The shortest the robot is drawn, as long as the current stop's dot is wide: findable, yet no bigger than a stop or a corridor. */
+const ROBOT_MIN_LENGTH = 20
 
 /**
  * The robot seen from above at its real footprint (never smaller than a mark that can be found), turned to the
