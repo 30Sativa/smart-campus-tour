@@ -127,12 +127,22 @@ type SessionAudio = {
   closed: boolean
 }
 
-/** A silent narration track for the recording, or null when this browser has no Web Audio. */
+/**
+ * A silent narration track for the recording, or null when this browser has no Web Audio. A constant source of zero
+ * is always connected: a destination with nothing playing into it gives the track no samples at all, and Chromium's
+ * WebM recorder then holds every frame back waiting for sound, so stopping before the first narration kept nothing
+ * (Linux Chromium, which has no MP4 with AAC, on the CI).
+ */
 function openAudio(): SessionAudio | null {
   if (typeof AudioContext === 'undefined') return null
   try {
     const context = new AudioContext()
-    return { context, destination: context.createMediaStreamDestination(), source: null, played: null, track: 'none', files: new Map(), closed: false }
+    const destination = context.createMediaStreamDestination()
+    const silence = context.createConstantSource()
+    silence.offset.value = 0
+    silence.connect(destination)
+    silence.start()
+    return { context, destination, source: null, played: null, track: 'none', files: new Map(), closed: false }
   } catch {
     return null
   }
