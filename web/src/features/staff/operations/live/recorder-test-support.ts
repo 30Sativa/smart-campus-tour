@@ -81,13 +81,17 @@ export type FakeSource = { buffer: { duration: number } | null; offset: number |
 
 /**
  * A stand-in for Web Audio (jsdom has none) and for the narration file download: `decodeAudioData` gives a file of
- * `duration` seconds; `fetch` answers `status`. Undo with `vi.unstubAllGlobals()`.
+ * `duration` seconds; `fetch` answers `status`. `clockRuns` false: the context never makes sound (no sound device).
+ * Undo with `vi.unstubAllGlobals()`.
  */
-export function installAudioFakes(duration = 30, status = 200) {
+export function installAudioFakes(duration = 30, status = 200, clockRuns = true) {
   const sources: FakeSource[] = []
   const audioTrackStop = vi.fn()
   const close = vi.fn(() => Promise.resolve())
   class FakeAudioContext {
+    state: AudioContextState = clockRuns ? 'running' : 'suspended'
+    currentTime = clockRuns ? 0.01 : 0
+    resume() { return Promise.resolve() }
     createMediaStreamDestination() {
       return { stream: { getAudioTracks: () => [{ stop: audioTrackStop }] } }
     }

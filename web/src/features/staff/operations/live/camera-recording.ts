@@ -12,7 +12,7 @@ import { STREAM_DELAY_MS } from '../../../student/use-narration-voice'
  * The camera stream has no sound, so the narration Viewers hear at each stop is mixed in here (ADR-0080 amendment):
  * the same file the Student page plays (`TourDetails.narration`), at the same moment on the narration clock, through
  * Web Audio into the recording only. The Operator does not hear it on the console. A stop read by the browser voice
- * (no file) stays silent in the recording.
+ * (no file) stays silent in the recording. A browser whose Web Audio makes no sound records picture only.
  */
 export const RECORDING_WIDTH = 1280
 export const RECORDING_HEIGHT = 720
@@ -23,6 +23,8 @@ export const RECORDING_BITS_PER_SECOND = 600_000
 export const RECORDING_AUDIO_BITS_PER_SECOND = 64_000
 /** Late by less than this: start the narration from its first word rather than cut it (as the Student page does). */
 const NARRATION_SEEK_TOLERANCE_MS = 350
+/** How long a new narration track may take to start making sound before the recording goes ahead without it. */
+const AUDIO_CLOCK_WAIT_MS = 1000
 /** Cloudinary's Free plan takes 100 MB per video (ADR-0063); stop a little before it, the last chunk still comes. */
 export const RECORDING_MAX_BYTES = 95 * 1024 * 1024
 
@@ -136,6 +138,20 @@ function openAudio(): SessionAudio | null {
   }
 }
 
+/**
+ * The context's clock starts moving soon: it renders sound. A context whose clock stands still (no sound device, as in
+ * a headless browser on a server) would hold the recorder back waiting for sound, and nothing at all would be recorded.
+ */
+async function audioClockRuns(context: AudioContext): Promise<boolean> {
+  const deadline = Date.now() + AUDIO_CLOCK_WAIT_MS
+  void context.resume().catch(() => {})
+  for (;;) {
+    if (context.state === 'running' && context.currentTime > 0) return true
+    if (Date.now() >= deadline) return false
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+}
+
 function closeAudio(audio: SessionAudio | null) {
   if (!audio) return
   audio.closed = true
@@ -195,6 +211,10 @@ export function useCameraRecorder(video: HTMLVideoElement | null, narration: Rec
   const narrationRef = useRef(narration)
   useEffect(() => { narrationRef.current = narration }, [narration])
   const session = useRef<Session | null>(null)
+  /** Waiting for the narration track to make sound before the recording begins. */
+  const starting = useRef(false)
+  const mounted = useRef(true)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const resultUrl = useRef<string | null>(null)
 
   const finish = useCallback((current: Session) => {
@@ -222,26 +242,20 @@ export function useCameraRecorder(video: HTMLVideoElement | null, narration: Rec
     else current.recorder.stop()
   }, [finish])
 
-  const start = useCallback(() => {
-    if (session.current) return
-    const type = recordingSupport()
-    if (!type) {
-      setState({ phase: 'idle', error: 'Trình duyệt này không ghi được hình. Hãy dùng Chrome hoặc Edge bản mới.' })
-      return
-    }
+  const begin = useCallback((type: RecordingType, audio: SessionAudio | null) => {
     const canvas = document.createElement('canvas')
     canvas.width = RECORDING_WIDTH
     canvas.height = RECORDING_HEIGHT
     const context = canvas.getContext('2d')
     if (!context) {
+      closeAudio(audio)
       setState({ phase: 'idle', error: 'Trình duyệt này không ghi được hình. Hãy dùng Chrome hoặc Edge bản mới.' })
       return
     }
     context.fillStyle = '#000'
     context.fillRect(0, 0, RECORDING_WIDTH, RECORDING_HEIGHT)
     const stream = canvas.captureStream(RECORDING_FPS)
-    // Opened from the Operator's click, so the browser lets it run. The track stays silent between narrations.
-    const audio = openAudio()
+    // The track stays silent between narrations.
     audio?.destination.stream.getAudioTracks().forEach(track => stream.addTrack(track))
     let recorder: MediaRecorder
     try {
@@ -303,6 +317,35 @@ export function useCameraRecorder(video: HTMLVideoElement | null, narration: Rec
     current.timer = setInterval(tick, 1000 / RECORDING_FPS)
     tick()
   }, [finish, stop])
+
+  const start = useCallback(() => {
+    if (session.current || starting.current) return
+    const type = recordingSupport()
+    if (!type) {
+      setState({ phase: 'idle', error: 'Trình duyệt này không ghi được hình. Hãy dùng Chrome hoặc Edge bản mới.' })
+      return
+    }
+    // Opened from the Operator's click, so the browser lets it run.
+    const audio = openAudio()
+    if (!audio) {
+      begin(type, null)
+      return
+    }
+    starting.current = true
+    void audioClockRuns(audio.context).then(runs => {
+      starting.current = false
+      if (!mounted.current) {
+        closeAudio(audio)
+        return
+      }
+      if (runs) {
+        begin(type, audio)
+        return
+      }
+      closeAudio(audio)
+      begin(type, null)
+    })
+  }, [begin])
 
   // Each arrival's narration goes into the recording once, at the narration clock's moment; a recording started late
   // picks it up where the Viewers are, like a Viewer who joins late. A newer arrival replaces it; leaving the stop lets
