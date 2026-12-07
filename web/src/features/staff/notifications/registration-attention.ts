@@ -29,7 +29,7 @@ export type RegistrationAttentionInput = {
   emailChanges: StaffEmailChange[]
   /** ADR-0086 new-code requests Staff can still review (`canReview`). */
   reissueRequests?: PendingReissueRequest[]
-  /** ADR-0088 requests to resend an invitation Staff can still review (`canReview`). */
+  /** ADR-0089 requests to resend an invitation Staff can still review (`canReview`). */
   resendRequests?: PendingResendRequest[]
   /** SUBMITTED registrations of standard Tours whose review closes inside the window. */
   closing: ReviewSummary[]
@@ -79,7 +79,7 @@ export function buildRegistrationAttention({ pendingTotal, newest, emailChanges,
     })
   }
   if (resendRequests.length > 0) {
-    // Like new-code requests: the Tour closest to starting first, no expiry of its own (ADR-0088).
+    // Like new-code requests: the Tour closest to starting first, no expiry of its own (ADR-0089).
     const first = [...resendRequests].sort((a, b) => a.tourStartAt.localeCompare(b.tourStartAt))[0]
     const left = new Date(first.tourStartAt).getTime() - now
     items.push({

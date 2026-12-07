@@ -12,7 +12,6 @@ import { repButton } from '../../representative/rep-classes'
 import { presenceSummary, time, viewerPresence } from './viewer-presence'
 import { REJECT_REASONS, REQUEST_REASONS, reissueRequestLine } from './reissue-request'
 import { RESEND_LIMIT, RESEND_REJECT_REASONS, resendQuotaLine, resendRequestLine } from './resend-request'
-
 import { cooldownHint, cooldownRemaining } from './email-cooldown'
 
 const statusLabel = { NOT_REQUESTED: 'Chưa gửi', PENDING: 'Đang chờ gửi', ACCEPTED: 'Đã gửi đi (chưa biết đã nhận)', FAILED: 'Gửi thất bại', UNKNOWN: 'Chưa biết kết quả' }
@@ -35,7 +34,7 @@ function requestMessage(error: unknown): string {
 }
 /** Per-row action names, so a screen reader hears which row a button acts on. */
 const actionName = { resend: 'Gửi lại email cho', reissue: 'Thu hồi và cấp mã mới cho', revoke: 'Thu hồi mã của' } as const
-/** ADR-0086 new code or ADR-0088 resend: a request to Staff, or Staff turning it down. */
+/** ADR-0086 new code or ADR-0089 resend: a request to Staff, or Staff turning it down. */
 type AskKind = 'reissue' | 'resend'
 type AskWrite = { invitationId: string; reject: boolean; requestId: string; expectedRowVersion: string; reason?: string }
 const askTitles = { reissue: ['Yêu cầu Staff cấp mã mới cho', 'Từ chối yêu cầu cấp mã mới cho'], resend: ['Nhờ Staff gửi lại email cho', 'Từ chối yêu cầu gửi lại cho'] } as const
@@ -70,7 +69,7 @@ export function InvitationPanel({ registrationId, rowVersion, tourRowVersion, va
       : invitationsApi.reissueRequest(registrationId, write as ReissueRequestWrite),
     onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: key }), client.invalidateQueries({ queryKey: ['invitation-reissue-requests'] }),
       client.invalidateQueries({ queryKey: ['invitation-resend-requests'] })]) })
-  // ADR-0086/0088: the Representative asks Staff for a new code or, past the resend limit, to resend;
+  // ADR-0086/0089: the Representative asks Staff for a new code or, past the resend limit, to resend;
   // Staff approve by reissuing or resending, or reject here.
   const [asking, setAsking] = useState<{ kind: AskKind; item: InvitationItem; write: AskWrite } | null>(null)
   const [choice, setChoice] = useState<InvitationWrite | null>(null)
@@ -146,8 +145,8 @@ export function InvitationPanel({ registrationId, rowVersion, tourRowVersion, va
         <td data-label="Thao tác"><div className="rep-stack">{item.canRequestResend || (item.resendsLeft === 0 && item.resendRequest?.state === 'PENDING')
           ? <button type="button" className={repButton('secondary', 'sm')} disabled={!item.canRequestResend || requestMutation.isPending} aria-label={`Nhờ Staff gửi lại email cho ${item.displayName}`} onClick={() => ask(item, false, 'resend')}>Nhờ Staff gửi lại</button>
           : <button type="button" className={repButton('secondary', 'sm')} disabled={!item.canSend || mutation.isPending} aria-label={`${actionName.resend} ${item.displayName}`} onClick={() => choose('resend', item)}>Gửi lại email</button>}
+          {item.resendsLeft !== 0 && cooldownHint(item, now) && <p className="rep-hint num">{cooldownHint(item, now)}</p>}
           {resendQuotaLine(item) && <p className="rep-hint num">{resendQuotaLine(item)}</p>}
-        <td data-label="Thao tác"><div className="rep-stack"><button type="button" className={repButton('secondary', 'sm')} disabled={!item.canSend || mutation.isPending} aria-label={`${actionName.resend} ${item.displayName}`} onClick={() => choose('resend', item)}>Gửi lại email</button>{cooldownHint(item, now) && <p className="rep-hint num">{cooldownHint(item, now)}</p>}
           {item.canRequestReissue !== undefined && <button type="button" className={repButton('secondary', 'sm')} disabled={!item.canRequestReissue || requestMutation.isPending} aria-label={`Yêu cầu cấp mã mới cho ${item.displayName}`} onClick={() => ask(item, false)}>Yêu cầu cấp mã mới</button>}</div></td>
       </tr>)}</tbody></table></div>}
       {query.data.items.length > 0 && <p className="rep-hint">{requests

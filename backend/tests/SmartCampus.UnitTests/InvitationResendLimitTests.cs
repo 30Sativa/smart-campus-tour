@@ -2,7 +2,7 @@ using SmartCampus.Application.Features.Invitations;
 
 namespace SmartCampus.UnitTests;
 
-/// <summary>ADR-0088: the Representative's own resends of one invitation, in a rolling 24-hour window.</summary>
+/// <summary>ADR-0089: the Representative's own resends of one invitation, in a rolling 24-hour window.</summary>
 public sealed class InvitationResendLimitTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 7, 10, 0, 0, TimeSpan.Zero);

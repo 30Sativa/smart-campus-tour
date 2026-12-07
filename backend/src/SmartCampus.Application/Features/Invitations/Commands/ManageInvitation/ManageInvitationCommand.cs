@@ -70,7 +70,7 @@ public sealed class ManageInvitationCommandHandler(IRegistrationRepository regis
             }
             if (command.Operation == "resend")
             {
-                // ADR-0088: the Representative resends one invitation at most 3 times in 24 hours; Staff are not limited.
+                // ADR-0089: the Representative resends one invitation at most 3 times in 24 hours; Staff are not limited.
                 if (command.Owner is not null)
                 {
                     var counted = InvitationResendRequests.Counted(

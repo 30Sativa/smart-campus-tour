@@ -4,7 +4,7 @@ using SmartCampus.Domain.Entities;
 namespace SmartCampus.Application.Features.Invitations;
 
 /// <summary>
-/// ADR-0088: the owning Representative resends one invitation at most <see cref="Limit"/> times in <see cref="Window"/>;
+/// ADR-0089: the owning Representative resends one invitation at most <see cref="Limit"/> times in <see cref="Window"/>;
 /// past that they ask Staff, who resend (approve) or reject. Requests and answers are append-only audit rows on the
 /// invitation, like ADR-0086, and the newest of them says the state. Reasons are fixed codes, never free text.
 /// </summary>

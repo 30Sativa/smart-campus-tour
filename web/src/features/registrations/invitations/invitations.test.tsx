@@ -8,7 +8,6 @@ import { StudentInvitationPage } from '../../student/invitation/StudentInvitatio
 import type { InvitationDetails } from './api'
 import { presenceSummary, time, viewerPresence } from './viewer-presence'
 import { resendRequestLine } from './resend-request'
-
 import { cooldownHint, cooldownRemaining } from './email-cooldown'
 
 let client: QueryClient
@@ -289,7 +288,7 @@ it('lets Staff approve a pending request by reissuing, or reject it with a liste
 const limited: InvitationDetails = { ...initial, items: [{ ...initial.items[0], canSend: false, canReissue: false, canRevoke: false,
   resendRequest: null, resendsLeft: 0, resendLimitResetAt: '2026-10-13T03:00:00Z', canRequestResend: true, canRejectResendRequest: false }] }
 
-it('shows the Representative how many own resends are left (ADR-0088)', async () => {
+it('shows the Representative how many own resends are left (ADR-0089)', async () => {
   writer(() => ({ ...limited, items: [{ ...limited.items[0], canSend: true, resendsLeft: 2, resendLimitResetAt: null, canRequestResend: false }] }))
   mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" variant="representative" />)
   expect(await screen.findByRole('button', { name: 'Gửi lại email cho Phòng A' })).toBeEnabled()
@@ -354,6 +353,8 @@ it('words every resend request state on one line', () => {
   expect(resendRequestLine({ ...asked, state: 'WITHDRAWN' })?.text).toMatch(/Đại diện đã tự gửi lại\.$/)
   expect(resendRequestLine({ ...asked, state: 'RESOLVED' })?.text).toMatch(/mã đã được đổi/)
   expect(resendRequestLine(null)).toBeNull()
+})
+
 it('explains the email cooldown with seconds left and names only the actions it disables', () => {
   const now = Date.parse('2026-12-04T03:00:00Z')
   const queued = { ...initial.items[0], lastEmailAt: '2026-12-04T02:59:20Z', canSend: false, canReissue: false }
@@ -378,5 +379,12 @@ it('shows the cooldown under the disabled buttons right after approval and reloa
   expect(screen.getByRole('button', { name: 'Gửi lại email cho Phòng A' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Thu hồi mã của Phòng A' })).toBeEnabled()
   await waitFor(() => expect(screen.getByRole('button', { name: 'Gửi lại email cho Phòng A' })).toBeEnabled(), { timeout: 4000 })
+  expect(screen.queryByText(/mở lại sau/)).not.toBeInTheDocument()
+})
+
+it('past the resend limit, shows when own resends reopen instead of the one-minute countdown', async () => {
+  writer(() => ({ ...limited, items: [{ ...limited.items[0], lastEmailAt: new Date(Date.now() - 10_000).toISOString() }] }))
+  mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" variant="representative" />)
+  expect(await screen.findByText(/Đã dùng hết 3 lần tự gửi lại/)).toBeInTheDocument()
   expect(screen.queryByText(/mở lại sau/)).not.toBeInTheDocument()
 })
