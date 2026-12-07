@@ -25,6 +25,8 @@ public interface IMapVersionRepository
     /// <see cref="LockRobotDeploymentStateAsync"/> first: assignment, deactivation and key changes hold that lock.
     /// </summary>
     Task<Robot?> ReadRobotForReadinessAsync(Guid robotId, CancellationToken cancellationToken);
+    Task<RobotMapLoad?> ReadRobotMapLoadAsync(Guid robotId, CancellationToken cancellationToken);
+    Task<RobotCommand?> FindOpenLoadMapAsync(Guid robotId, CancellationToken cancellationToken);
     Task<MapDeploymentCheck?> FindDeploymentRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken);
     Task<Robot?> FindPhysicalRobotAsync(string robotCode, CancellationToken cancellationToken);
     Task LockRobotDeploymentStateAsync(Guid robotId, CancellationToken cancellationToken);

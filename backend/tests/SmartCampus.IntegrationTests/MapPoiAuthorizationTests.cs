@@ -20,6 +20,7 @@ public sealed class MapPoiAuthorizationTests
     [InlineData(typeof(PhysicalRobotsController), nameof(PhysicalRobotsController.ListRobotAffectedTours), ApplicationRoles.TechnicalStaff)]
     [InlineData(typeof(PhysicalRobotsController), nameof(PhysicalRobotsController.RegisterPhysicalRobot), ApplicationRoles.TechnicalStaff)]
     [InlineData(typeof(PhysicalRobotsController), nameof(PhysicalRobotsController.RenamePhysicalRobot), ApplicationRoles.TechnicalStaff)]
+    [InlineData(typeof(PhysicalRobotsController), nameof(PhysicalRobotsController.ReloadRobotMap), ApplicationRoles.TechnicalStaff)]
     [InlineData(typeof(PoiProposalsController), nameof(PoiProposalsController.CreateProposal), ApplicationRoles.Staff)]
     [InlineData(typeof(PoiProposalsController), nameof(PoiProposalsController.ReviseProposal), ApplicationRoles.Staff)]
     [InlineData(typeof(PoiProposalsController), nameof(PoiProposalsController.SubmitProposal), ApplicationRoles.Staff)]
@@ -39,7 +40,6 @@ public sealed class MapPoiAuthorizationTests
         {
             (typeof(MapVersionsController), nameof(MapVersionsController.ListMaps)),
             (typeof(MapVersionsController), nameof(MapVersionsController.GetMap)),
-            (typeof(MapVersionsController), nameof(MapVersionsController.DownloadMap)),
             (typeof(PoiProposalsController), nameof(PoiProposalsController.ListProposals)),
             (typeof(PoiProposalsController), nameof(PoiProposalsController.GetProposal)),
             (typeof(PoiProposalsController), nameof(PoiProposalsController.GetProposalHistory)),
@@ -52,5 +52,12 @@ public sealed class MapPoiAuthorizationTests
             Assert.Equal("Staff,TechnicalStaff", roles);
             Assert.DoesNotContain(ApplicationRoles.Admin, roles, StringComparison.Ordinal);
         }
+
+        // ADR-0090: DownloadMap accepts Staff/TechnicalStaff JWT (checked in action) and FleetRobot machine auth.
+        var downloadAuth = typeof(MapVersionsController)
+            .GetMethod(nameof(MapVersionsController.DownloadMap), BindingFlags.Instance | BindingFlags.Public)!
+            .GetCustomAttribute<AuthorizeAttribute>();
+        Assert.NotNull(downloadAuth);
+        Assert.Equal("Bearer,FleetRobot", downloadAuth!.AuthenticationSchemes);
     }
 }

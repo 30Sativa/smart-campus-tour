@@ -23,10 +23,13 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
         var known = await repository.FindCommandAsync(result.CommandId, ct);
         if (known is null || await revisions.GetRobotCodeAsync(known.RobotId, ct) != result.RobotCode)
             throw new NotFoundException("Không tìm thấy lệnh của robot này.", "COMMAND_NOT_FOUND");
-        var tour = await registrations.LockTourAsync(known.TourId, ct) ?? throw new NotFoundException("Không tìm thấy Tour của lệnh.");
+        if (known.Kind == RobotCommandKinds.LoadMap)
+            return await HandleLoadMapAsync(result, ct);
+
+        var tour = await registrations.LockTourAsync(known.TourId!.Value, ct) ?? throw new NotFoundException("Không tìm thấy Tour của lệnh.");
         var command = await repository.LockCommandAsync(result.CommandId, ct) ?? throw new NotFoundException("Không tìm thấy lệnh của robot này.", "COMMAND_NOT_FOUND");
 
-        if (command.LegId != result.LegId)
+        if (result.LegId is null || command.LegId != result.LegId)
             throw new ConflictException("Kết quả không thuộc chặng của lệnh.", "RESULT_CONFLICT");
         if (command.DeliveredStreamId is null)
             throw NotAllowed();
@@ -60,6 +63,66 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
         }
         if (current) await ApplyToTourAsync(tour, command, pauseRequested, now, ct);
         return new(true, false, command.State);
+    }
+
+    private async Task<CommandResultAck> HandleLoadMapAsync(ReportCommandResultCommand result, CancellationToken ct)
+    {
+        var command = await repository.LockCommandAsync(result.CommandId, ct)
+            ?? throw new NotFoundException("Không tìm thấy lệnh của robot này.", "COMMAND_NOT_FOUND");
+        if (result.LegId is not null)
+            throw new ConflictException("Lệnh LoadMap không có LegId.", "RESULT_CONFLICT");
+        if (command.DeliveredStreamId is null)
+            throw NotAllowed();
+        if (command.DeliveredStreamId != result.StreamId)
+            throw new ConflictException("Kết quả không đến từ stream đã nhận lệnh.", "RESULT_STREAM_MISMATCH");
+
+        // Exact repeat checks (LoadMap has no TourId so idempotency is checked directly against command state).
+        if (result.Phase == CommandResultPhases.Accepted && command.State == RobotCommandStates.Accepted)
+            return new(true, true, command.State);
+        if (result.Phase == CommandResultPhases.Rejected && command.State == RobotCommandStates.Rejected)
+            return command.ReasonCode == result.Reason ? new(true, true, command.State)
+                : throw new ConflictException("Phase này đã được ghi với nội dung khác.", "RESULT_CONFLICT");
+        if (result.Phase == CommandResultPhases.Terminal && command.State is RobotCommandStates.Arrived or RobotCommandStates.Failed or RobotCommandStates.Cancelled)
+            return command.State == result.Outcome && command.ReasonCode == result.Reason ? new(true, true, command.State)
+                : throw new ConflictException("Phase này đã được ghi với nội dung khác.", "RESULT_CONFLICT");
+
+        var now = clock.GetUtcNow();
+        switch (result.Phase, command.State)
+        {
+            case (CommandResultPhases.Accepted, RobotCommandStates.Delivered):
+                command.Accept(now);
+                return new(true, false, command.State);
+            case (CommandResultPhases.Rejected, RobotCommandStates.Delivered):
+                command.Reject(now, result.Reason);
+                await repository.RecordMapLoadFailureAsync(command.RobotId, result.Reason ?? "REJECTED", now, ct);
+                return new(true, false, command.State);
+            case (CommandResultPhases.Terminal, RobotCommandStates.Delivered or RobotCommandStates.Accepted):
+                if (result.Outcome == RobotCommandStates.Arrived)
+                {
+                    if (result.MapLoad is { } payload && command.MapVersionId is { } expectedMapId)
+                    {
+                        if (payload.MapVersionId is { } actualMapId && actualMapId != expectedMapId)
+                            throw new ConflictException("mapVersionId trong kết quả không khớp lệnh.", "RESULT_CONFLICT");
+                        if (!string.IsNullOrWhiteSpace(payload.PackageSha256) && command.PackageSha256 is not null &&
+                            !string.Equals(payload.PackageSha256.Trim(), Convert.ToHexStringLower(command.PackageSha256), StringComparison.OrdinalIgnoreCase))
+                            throw new ConflictException("packageSha256 trong kết quả không khớp lệnh.", "RESULT_CONFLICT");
+                    }
+                    command.Finish(RobotCommandStates.Arrived, now, result.Reason);
+                    await repository.RecordMapLoadSuccessAsync(command.RobotId, command.MapVersionId, command.PackageSha256, now, ct);
+                }
+                else if (result.Outcome == RobotCommandStates.Failed)
+                {
+                    command.Finish(RobotCommandStates.Failed, now, result.Reason);
+                    await repository.RecordMapLoadFailureAsync(command.RobotId, result.Reason ?? "LOAD_FAILED", now, ct);
+                }
+                else
+                {
+                    command.Finish(result.Outcome!, now, result.Reason);
+                }
+                return new(true, false, command.State);
+            default:
+                throw NotAllowed();
+        }
     }
 
     private static void Transition(RobotCommand command, ReportCommandResultCommand result, DateTimeOffset now)

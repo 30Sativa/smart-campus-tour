@@ -259,28 +259,29 @@ describe('round 7: the Technical area for someone new', () => {
     expect(dialog.getByRole('region', { name: 'Kiểm tra triển khai' })).toHaveTextContent('Làm sau bước 3')
   })
 
-  it('1.3 gives the map on the MiniPC as one robot map use line, the full file folded away, never the key', async () => {
+  it('1.3 shows automatic map self-load status and reload button in step 3 without manual robot map use commands', async () => {
     key = 'ACTIVE'
-    robots = [assigned]
-    const writeText = vi.fn(async () => {})
-    Object.assign(navigator, { clipboard: { writeText } })
-    // The server's SHA256 is shown lowercase, as the robot reports it.
+    robots = [{
+      ...assigned,
+      mapLoad: {
+        state: 'LOADING',
+        loadedMapVersionId: null,
+        loadedPackageSha256: null,
+        mapLoadedAt: null,
+        openCommandId: 'cmd-1',
+        openCommandState: 'PENDING',
+        lastErrorCode: null,
+        lastErrorAt: null,
+        matchesAssignedMap: false,
+        reportingAfterLoad: false,
+      },
+    }]
     maps = [mapItem({ map: { ...betea, packageSha256: 'AB'.repeat(32) } })]
     renderAt('/technical/robots?robot=robot-1')
-    const block = within((await setupStep('Bản đồ')).getByRole('region', { name: miniPcText.mapTitle }))
-    expect(await block.findByText(`robot map use ~/.config/campustour/maps/betea-v1.zip --map-key betea-v1 --frame-id map --sha256 ${'ab'.repeat(32)}`)).toBeInTheDocument()
-    expect(block.getByRole('button', { name: miniPcText.downloadMap('betea-v1.zip') })).toBeInTheDocument()
-    expect(block.getByText(miniPcText.navStep)).toBeInTheDocument()
-    // No hand editing any more: no sed, no sha256sum, no restart.
-    expect(block.queryByText(/sed -i|sha256sum|robot fleet (re)?start|chmod|0600/)).not.toBeInTheDocument()
-    // The whole file stays for debugging, folded away, with real values.
-    const env = `FLEET_ROBOT_CODE=amr_09\nFLEET_ROBOT_MAP_KEY=betea-v1\nFLEET_ROBOT_FRAME_ID=map\nFLEET_ROBOT_CREDENTIAL_FILE=~/.config/campustour/amr_09.credential\nFLEET_MAP_PACKAGE_PATH=~/.config/campustour/maps/betea-v1.zip\nFLEET_MAP_PACKAGE_SHA256=${'ab'.repeat(32)}`
-    const pre = block.getByText((_, element) => element?.tagName === 'PRE' && element.textContent === env)
-    expect(pre.closest('details')).not.toHaveAttribute('open')
-    expect(block.getByText(miniPcText.fullConfig)).toBeInTheDocument()
-    fireEvent.click(block.getByRole('button', { name: miniPcText.copy }))
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(env))
-    expect(env).not.toMatch(/ab12|secret/)
+    const step3 = await setupStep('Bản đồ')
+    expect(step3.getByText('Đang nạp bản đồ v1')).toBeInTheDocument()
+    expect(step3.getByRole('button', { name: 'Nạp lại' })).toBeInTheDocument()
+    expect(step3.queryByText(/robot map use|sed -i|sha256sum|robot fleet (re)?start|chmod|0600/)).not.toBeInTheDocument()
   })
 
   describe('1.4 the key dialog, for a lost key or a new MiniPC', () => {
@@ -433,16 +434,31 @@ describe('round 7: the Technical area for someone new', () => {
       robots = [{ ...assigned, connectionStatus: 'DISCONNECTED', readiness: { ...assigned.readiness, state: 'NOT_READY', nextStep: 'CONFIGURE_MINIPC', reportingOnAssignedMap: false } }]
       renderAt('/technical/robots?robot=robot-1')
       const step3 = await setupStep('Bản đồ')
-      expect(step3.getByRole('region', { name: miniPcText.mapTitle })).toBeInTheDocument()
+      expect(step3.getByRole('button', { name: 'Nạp lại' })).toBeInTheDocument()
       const step2 = await setupStep('Danh tính MiniPC')
       expect(step2.queryByText(setupText.neverConnected)).not.toBeInTheDocument()
       expect(step2.queryByRole('button', { name: setupText.rotateKey })).not.toBeInTheDocument()
       expect(step2.getByRole('button', { name: setupText.lostKey })).toBeInTheDocument()
     })
 
-    it('after a map change marks step 2 done with "Đã xong, không cần làm lại" and opens step 3 with robot map use', async () => {
+    it('after a map change marks step 2 done with "Đã xong, không cần làm lại" and opens step 3 with self-load status', async () => {
       key = 'ACTIVE'
-      robots = [{ ...assigned, readiness: { ...assigned.readiness, state: 'NOT_READY', nextStep: 'CONFIGURE_MINIPC', reportingOnAssignedMap: false } }]
+      robots = [{
+        ...assigned,
+        readiness: { ...assigned.readiness, state: 'NOT_READY', nextStep: 'CONFIGURE_MINIPC', reportingOnAssignedMap: false },
+        mapLoad: {
+          state: 'LOADING',
+          loadedMapVersionId: null,
+          loadedPackageSha256: null,
+          mapLoadedAt: null,
+          openCommandId: 'cmd-1',
+          openCommandState: 'PENDING',
+          lastErrorCode: null,
+          lastErrorAt: null,
+          matchesAssignedMap: false,
+          reportingAfterLoad: false,
+        },
+      }]
       renderAt('/technical/robots?robot=robot-1')
       const dialog = await setupDialog()
       const step2 = dialog.getByRole('region', { name: 'Danh tính MiniPC' })
@@ -452,10 +468,8 @@ describe('round 7: the Technical area for someone new', () => {
 
       const current = within(await dialog.findByRole('listitem', { current: 'step' }))
       const step3 = within(current.getByRole('region', { name: 'Bản đồ' }))
-      const map = step3.getByRole('region', { name: miniPcText.mapTitle })
-      expect(map).toHaveClass('border-[#2d719e]')
-      expect(await within(map).findByText(`robot map use ~/.config/campustour/maps/betea-v1.zip --map-key betea-v1 --frame-id map --sha256 ${'a'.repeat(64)}`)).toBeVisible()
-      expect(step3.queryByText(/sed -i|printf/)).not.toBeInTheDocument()
+      expect(step3.getByText('Đang nạp bản đồ v1')).toBeVisible()
+      expect(step3.queryByText(/robot map use|sed -i|printf/)).not.toBeInTheDocument()
       expect(screen.queryByText(scriptText.command)).not.toBeInTheDocument()
     })
   })
@@ -642,20 +656,30 @@ describe('round 7: the Technical area for someone new', () => {
       expect(check).toHaveTextContent(/^gone-v3$/)
     })
 
-    it('4 downloads the assigned map from the Trên MiniPC step, with the same call as the map detail', async () => {
-      const created: string[] = []
-      URL.createObjectURL = vi.fn(() => 'blob:map')
-      URL.revokeObjectURL = vi.fn()
-      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { created.push(this.download) })
-      const getMapPackage = vi.spyOn(technicalApi, 'getMapPackage')
+    it('4 offers Nạp lại when map self-load failed without requiring manual ZIP download', async () => {
+      const reloadRobotMap = vi.spyOn(technicalApi, 'reloadRobotMap').mockResolvedValue({ commandId: 'cmd-reload-1' })
       key = 'ACTIVE'
-      robots = [assigned]
+      robots = [{
+        ...assigned,
+        mapLoad: {
+          state: 'FAILED',
+          loadedMapVersionId: null,
+          loadedPackageSha256: null,
+          mapLoadedAt: null,
+          openCommandId: null,
+          openCommandState: null,
+          lastErrorCode: 'CHECKSUM_MISMATCH',
+          lastErrorAt: '2026-12-07T08:00:00Z',
+          matchesAssignedMap: false,
+          reportingAfterLoad: false,
+        },
+      }]
       renderAt('/technical/robots?robot=robot-1')
-      const block = within((await setupStep('Bản đồ')).getByRole('region', { name: miniPcText.mapTitle }))
-      fireEvent.click(await block.findByRole('button', { name: miniPcText.downloadMap('betea-v1.zip') }))
-      await waitFor(() => expect(created).toEqual(['betea-v1.zip']))
-      expect(getMapPackage).toHaveBeenCalledWith('map-betea')
-      click.mockRestore()
+      const step3 = await setupStep('Bản đồ')
+      expect(step3.getByText('Nạp thất bại: Checksum gói bản đồ không khớp')).toBeInTheDocument()
+      fireEvent.click(step3.getByRole('button', { name: 'Nạp lại' }))
+      await waitFor(() => expect(reloadRobotMap).toHaveBeenCalledWith('robot-1'))
+      reloadRobotMap.mockRestore()
     })
   })
 })

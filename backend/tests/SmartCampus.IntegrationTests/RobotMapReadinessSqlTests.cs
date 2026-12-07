@@ -291,7 +291,7 @@ public sealed partial class RobotIntegritySqlTests
     }
 
     private static Task<MapDeploymentCheckView> Deploy(Harness h, MapVersionView map, string robot, bool passed) =>
-        h.Send(new RecordMapDeploymentCommand(h.TechnicalId, map.Id, new(Guid.NewGuid(), robot, map.PackageSha256, passed, true, "Kiểm tra triển khai.")));
+        h.Send(new RecordMapDeploymentCommand(h.TechnicalId, map.Id, new(Guid.NewGuid(), robot, map.PackageSha256, passed, "Kiểm tra triển khai.")));
 
     private static async Task<SetRobotDispatchResult> EnableDispatch(Harness h, string code)
     {

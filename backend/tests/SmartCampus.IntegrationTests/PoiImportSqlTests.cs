@@ -724,7 +724,7 @@ public sealed partial class PoiImportSqlTests
         public async Task RecordDeployment(bool passed, string robot = Robot)
         {
             await RobotReadinessTestSupport.AssignAndReportAsync(provider, database.ConnectionString, robot, MapId, technicalId);
-            await Send(new RecordMapDeploymentCommand(technicalId, MapId, new(Guid.NewGuid(), robot, map.PackageSha256, passed, true, "Kiểm tra triển khai.")));
+            await Send(new RecordMapDeploymentCommand(technicalId, MapId, new(Guid.NewGuid(), robot, map.PackageSha256, passed, "Kiểm tra triển khai.")));
         }
 
         /// <summary>

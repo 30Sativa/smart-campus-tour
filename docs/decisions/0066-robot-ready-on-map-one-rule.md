@@ -1,5 +1,7 @@
 # ADR-0066: One rule for "robot ready on a map version"
 
+> **Update (2026-12-07, [ADR-0090](0090-robot-self-loads-assigned-map.md)):** Assigning a map now enqueues a `LoadMap` command so the robot self-downloads, verifies, and loads its map package automatically without manual `robot map use` or hand-entered `MapKey`/`FrameId`. Deployment checks verify machine load state (`MAP_LOAD_PENDING`, `MAP_LOAD_FAILED`, `MAP_NOT_LOADED`) and telemetry after `MapLoadedAt`, leaving `LocalizationPassed` as the sole human checkbox. `IsDispatchEnabled` still turns off automatically on map change and never re-enables automatically.
+
 - **Status:** Accepted 23/11/2026 by the repository owner through the task brief for this change (decisions 1–7 of
   the Technical-area brief). Backend in PR 1 (`feature/claude/be-robot-map-readiness`); web in PR 2 and PR 3. No
   physical robot behaviour was tested by this change.

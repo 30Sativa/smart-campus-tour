@@ -818,12 +818,14 @@ robot list, READY, the Start preflight and enabling dispatch all use it:
   Start preflight row `robotMapMatchesRoute` stays.
 - `POST /api/technical/map-versions/{id}/deployment-checks` (PASS or FAIL) for a
   robot not assigned to that version: 409 `ROBOT_MAP_NOT_ASSIGNED` (the readiness
-  sentence plus "Đổi bản đồ cho robot ở trang Robot trước khi ghi kiểm tra."). A
-  PASS also needs a Fleet Sync report no older than `SyncFreshness`, received after
-  `MapAssignedAt`, with the assigned `mapKey`; otherwise 409 `ROBOT_NOT_REPORTING`
-  ("Robot {code} chưa gửi dữ liệu theo bản đồ {khu vực} · v{n}. Bật fleet_bridge
-  với MapKey {mapKey}, FrameId {frameId} rồi bấm Cập nhật trạng thái."). Replays of
-  a stored request still return it.
+  sentence plus "Đổi bản đồ cho robot ở trang Robot trước khi ghi kiểm tra.").
+  Under ADR-0090, `DisplayPassed` is removed from `RecordMapDeploymentRequest`
+  (written as `true` in `dbo.MapDeploymentChecks` for compatibility); `LocalizationPassed`
+  is the single human checkbox. A PASS additionally verifies machine load state on
+  `dbo.RobotMapLoads` (`MAP_LOAD_PENDING`, `MAP_LOAD_FAILED`, `MAP_NOT_LOADED`) and
+  a Fleet Sync report no older than `SyncFreshness`, received at or after `MapLoadedAt`
+  (and `MapAssignedAt`), with the assigned `mapKey`; otherwise 409 `ROBOT_NOT_REPORTING`.
+  Replays of a stored request still return it.
 - Changing or clearing a map assignment sets `IsDispatchEnabled = false` in the
   same transaction and audits `ROBOT_DISPATCH_CHANGED` (`enabled: false`, reason
   "Tự tắt vì đổi bản đồ", `automatic: true`). Assigning the version already held
@@ -873,8 +875,9 @@ robot list, READY, the Start preflight and enabling dispatch all use it:
   `MAP_CONTEXT_MISMATCH`. It is shown while it is within `SyncFreshness`, arrived at
   or after `MapAssignedAt`, and is newer than the newest accepted report; `message`
   is "Robot đang gửi dữ liệu theo {mapKey gửi}, bị từ chối vì đang gán {mapKey
-  được gán}. Đổi MapKey/FrameId trên MiniPC." (a FrameId-only mismatch names the
-  frames). Status order: `UNCONFIRMED` (no confirmed connection; the report may
+  được gán}." (under ADR-0090 the robot self-loads its assigned map via `LoadMap`;
+  Technical Staff can trigger `POST /api/technical/physical-robots/{id}/reload-map`
+  without SSHing into the MiniPC). Status order: `UNCONFIRMED` (no confirmed connection; the report may
   still be shown), `WRONG_MAP`, `CONNECTED` (`FleetSyncFreshness`),
   `AWAITING_DATA`, `DISCONNECTED`. Dashboard `kpis` add `wrongMapRobots`. The
   memory clears on restart; the Start preflight is unchanged (its telemetry row
@@ -1120,7 +1123,10 @@ Gazebo -> gazebo_preview_bridge -> /api/simulation/pose
 
 | Boundary | Clients and purpose |
 |---|---|
-| `/api/fleet/v1/sync` | Robot-originated HTTPS telemetry report; `commands: []` is deliberately telemetry-only, while movement uses Fleet Commands v1. |
+| `/api/fleet/v1/sync` | Robot-originated HTTPS telemetry report; `commands: []` is deliberately telemetry-only, while movement and `LoadMap` use Fleet Commands v1. |
+| `/api/fleet/commands/v1/poll`, `/results` | Robot-polled HTTPS command queue (`GoTo`, `Cancel`, `LoadMap`; ADR-0042, ADR-0090). `LoadMap` is delivered without requiring `FleetCommands:Enabled` or fresh telemetry on the new map. |
+| `/api/maps/versions/{id}/package` | Map package ZIP download for Staff/TechnicalStaff JWT or `FleetRobot` machine auth (robot may download only its currently assigned map version; other versions return `403`, ADR-0090). |
+| `/api/technical/physical-robots/{id}/reload-map` | TechnicalStaff-only action to enqueue a fresh `LoadMap` command for the robot's assigned map (ADR-0090). |
 | `/api/fleet/v1/diagnostics` | Authenticated robot hardware/ROS diagnostics report; separate from sync and does not carry commands. |
 | `/api/admin/infrastructure/health` | Admin-only read of backend-host/runtime, database connectivity, Docker and backup-marker status. |
 | `/api/technical/dashboard`, `/api/technical/robots/{robotCode}/diagnostics` | TechnicalStaff-only fleet overview and per-robot diagnostic view. |

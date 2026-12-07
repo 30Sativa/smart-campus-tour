@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace SmartCampus.Domain.Entities;
@@ -9,11 +9,13 @@ public partial class RobotCommand
 
     public Guid RobotId { get; set; }
 
-    public Guid TourId { get; set; }
+    public string Purpose { get; set; } = null!;
 
-    public Guid LegId { get; set; }
+    public Guid? TourId { get; set; }
 
-    public string LegKind { get; set; } = null!;
+    public Guid? LegId { get; set; }
+
+    public string? LegKind { get; set; }
 
     public string Kind { get; set; } = null!;
 
@@ -26,6 +28,10 @@ public partial class RobotCommand
     public string? Outcome { get; set; }
 
     public Guid? RouteRevisionStopId { get; set; }
+
+    public Guid? MapVersionId { get; set; }
+
+    public byte[]? PackageSha256 { get; set; }
 
     public string? MapKey { get; set; }
 
@@ -65,6 +71,8 @@ public partial class RobotCommand
 
     public virtual User? IssuedByUser { get; set; }
 
+    public virtual MapVersion? MapVersion { get; set; }
+
     public virtual User? ResolvedByUser { get; set; }
 
     public virtual Robot Robot { get; set; } = null!;
@@ -73,5 +81,5 @@ public partial class RobotCommand
 
     public virtual RobotCommand? TargetCommand { get; set; }
 
-    public virtual Tour Tour { get; set; } = null!;
+    public virtual Tour? Tour { get; set; }
 }

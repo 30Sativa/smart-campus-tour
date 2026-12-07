@@ -93,6 +93,8 @@ public sealed class EfRobotMapAssignmentManager(ApplicationDbContext db, TimePro
             robot.AssignedAreaKey = target?.AreaKey;
             robot.MapAssignedAt = target is null ? null : now;
             robot.MapAssignedByUserId = target is null ? null : actorUserId;
+
+            await EnqueueLoadMapAsync(robot.Id, target, now, actorUserId, cancellationToken);
         }
         // ADR-0066: the robot is no longer ready on its new map, so dispatch stops in the same transaction, audited as a
         // manual stop is (ADR-0049). It is not a dispatch request, so it carries no request id to replay.
@@ -148,6 +150,55 @@ public sealed class EfRobotMapAssignmentManager(ApplicationDbContext db, TimePro
                 .Where(u => u.Id == actorUserId).Select(u => u.FullName).SingleAsync(cancellationToken)),
             RowVersionToken.Encode(robot.RowVersion),
             await RobotTourImpact.ListAsync(db, robot.Id, target?.Id, cancellationToken));
+    }
+
+    public async Task<Guid> ReloadAssignedMapAsync(Guid robotId, Guid actorUserId, CancellationToken cancellationToken)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await LockRobotDeploymentAsync(robotId, cancellationToken);
+
+        var robot = await db.Robots.AsNoTracking()
+            .Include(r => r.AssignedMapVersion)
+            .SingleOrDefaultAsync(r => r.Id == robotId && r.SourceType == "PHYSICAL", cancellationToken)
+            ?? throw new NotFoundException("Physical robot", robotId);
+        RobotLifecycleRules.EnsureActive(robot);
+        if (robot.AssignedMapVersion is not { } assigned)
+            throw new ConflictException(RobotMapReadiness.NotAssignedMessage(robot), RobotMapReadiness.MapNotAssignedCode);
+        await RobotRunningTour.EnsureNoneAsync(db, robot.Id, robot.RobotCode, RobotRunningTour.ChangeMap, cancellationToken);
+
+        var now = clock.GetUtcNow();
+        var command = await EnqueueLoadMapAsync(robot.Id, assigned, now, actorUserId, cancellationToken);
+        db.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = actorUserId, RobotId = robot.Id, Action = "ROBOT_MAP_RELOAD_REQUESTED",
+            EntityType = "Robot", EntityId = robot.Id.ToString("D"), ResultCode = "SUCCESS",
+            DataJson = JsonSerializer.Serialize(new { robot.RobotCode, mapVersionId = assigned.Id, assigned.MapKey, assigned.FrameId, commandId = command.Id }),
+            OccurredAt = now
+        });
+        await db.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+        return command.Id;
+    }
+
+    private async Task<RobotCommand> EnqueueLoadMapAsync(Guid robotId, MapVersion? target, DateTimeOffset now, Guid actorUserId, CancellationToken cancellationToken)
+    {
+        var openLoadMaps = await db.RobotCommands
+            .FromSqlInterpolated($"SELECT * FROM dbo.RobotCommands WITH (UPDLOCK, ROWLOCK) WHERE RobotId = {robotId} AND Kind = {RobotCommandKinds.LoadMap} AND IsOpen = 1")
+            .ToArrayAsync(cancellationToken);
+        if (openLoadMaps.Length > 0)
+        {
+            foreach (var open in openLoadMaps) open.CancelSuperseded(now);
+            // Persist closure before inserting the replacement so UX_RobotCommands_OneOpenPrimary never collides.
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        var hasOpenGoTo = await db.RobotCommands.AsNoTracking()
+            .AnyAsync(c => c.RobotId == robotId && c.Kind != RobotCommandKinds.Cancel && c.IsOpen, cancellationToken);
+        if (hasOpenGoTo)
+            throw new ConflictException("Robot đang có lệnh di chuyển chưa đóng; đối soát lệnh trước khi nạp bản đồ.", "ROBOT_HAS_OPEN_COMMAND");
+
+        var command = RobotCommand.LoadMap(robotId, target?.Id, target?.MapKey, target?.FrameId, target?.PackageSha256, now, actorUserId);
+        db.RobotCommands.Add(command);
+        return command;
     }
 
     private Task LockRobotDeploymentAsync(Guid robotId, CancellationToken cancellationToken) =>

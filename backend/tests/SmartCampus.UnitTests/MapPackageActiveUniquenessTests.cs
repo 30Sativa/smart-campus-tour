@@ -201,6 +201,10 @@ public sealed class MapPackageActiveUniquenessTests
 
         public Task<IReadOnlyList<MapArea>> ListMapAreasAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<MapArea>>(Areas.ToArray());
+        public Task<RobotMapLoad?> ReadRobotMapLoadAsync(Guid robotId, CancellationToken cancellationToken) =>
+            Task.FromResult<RobotMapLoad?>(null);
+        public Task<RobotCommand?> FindOpenLoadMapAsync(Guid robotId, CancellationToken cancellationToken) =>
+            Task.FromResult<RobotCommand?>(null);
 
         public Task<MapArea?> LockAreaAsync(string areaKey, CancellationToken cancellationToken) =>
             Task.FromResult(Areas.SingleOrDefault(area => area.AreaKey == areaKey));

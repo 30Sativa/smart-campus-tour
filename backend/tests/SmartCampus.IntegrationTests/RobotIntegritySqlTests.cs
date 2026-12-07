@@ -436,7 +436,7 @@ public sealed partial class RobotIntegritySqlTests
         public async Task RecordDeployment(MapVersionView map, string robot, bool passed)
         {
             await RobotReadinessTestSupport.AssignAndReportAsync(provider, database.ConnectionString, robot, map.Id, technicalId);
-            await Send(new RecordMapDeploymentCommand(technicalId, map.Id, new(Guid.NewGuid(), robot, map.PackageSha256, passed, true, "Kiểm tra triển khai.")));
+            await Send(new RecordMapDeploymentCommand(technicalId, map.Id, new(Guid.NewGuid(), robot, map.PackageSha256, passed, "Kiểm tra triển khai.")));
         }
 
         public async Task<RouteRevisionView> TestedRoute()

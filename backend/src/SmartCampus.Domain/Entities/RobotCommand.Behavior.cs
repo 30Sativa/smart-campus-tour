@@ -5,6 +5,17 @@ public static class RobotCommandKinds
 {
     public const string GoTo = "GoTo";
     public const string Cancel = "Cancel";
+    public const string LoadMap = "LoadMap";
+}
+
+/// <summary>Stored values of <see cref="RobotCommand.Purpose"/> (ADR-0090).</summary>
+public static class RobotCommandPurposes
+{
+    public const string Tour = "TOUR";
+    public const string LoadMap = "LOAD_MAP";
+    public const string PoiCheck = "POI_CHECK";
+    public const string RouteTest = "ROUTE_TEST";
+    public const string Mapping = "MAPPING";
 }
 
 /// <summary>Stored values of <see cref="RobotCommand.State"/> (ADR-0042 §3).</summary>
@@ -37,7 +48,7 @@ public partial class RobotCommand
     {
         var command = new RobotCommand
         {
-            Id = Guid.NewGuid(), RobotId = robotId, TourId = tourId, LegId = legId, LegKind = legKind, Kind = RobotCommandKinds.GoTo,
+            Id = Guid.NewGuid(), RobotId = robotId, Purpose = RobotCommandPurposes.Tour, TourId = tourId, LegId = legId, LegKind = legKind, Kind = RobotCommandKinds.GoTo,
             RouteRevisionStopId = stopId, MapKey = mapKey, FrameId = frameId, X = x, Y = y, Yaw = yaw,
             IssuedAt = issuedAt, AcceptBy = acceptBy, IssuedByUserId = issuedByUserId
         };
@@ -50,11 +61,35 @@ public partial class RobotCommand
     {
         var command = new RobotCommand
         {
-            Id = Guid.NewGuid(), RobotId = goTo.RobotId, TourId = goTo.TourId, LegId = goTo.LegId, LegKind = goTo.LegKind,
+            Id = Guid.NewGuid(), RobotId = goTo.RobotId, Purpose = RobotCommandPurposes.Tour, TourId = goTo.TourId, LegId = goTo.LegId, LegKind = goTo.LegKind,
             Kind = RobotCommandKinds.Cancel, TargetCommandId = goTo.Id, IssuedAt = issuedAt, IssuedByUserId = issuedByUserId
         };
         command.MoveTo(RobotCommandStates.Pending);
         return command;
+    }
+
+    /// <summary>
+    /// ADR-0090: tells a robot to self-load its assigned map package (or unload and stop nav when <paramref name="mapVersionId"/> is null).
+    /// </summary>
+    public static RobotCommand LoadMap(Guid robotId, Guid? mapVersionId, string? mapKey, string? frameId,
+        byte[]? packageSha256, DateTimeOffset issuedAt, Guid? issuedByUserId)
+    {
+        var command = new RobotCommand
+        {
+            Id = Guid.NewGuid(), RobotId = robotId, Purpose = RobotCommandPurposes.LoadMap,
+            Kind = RobotCommandKinds.LoadMap, MapVersionId = mapVersionId, MapKey = mapKey,
+            FrameId = frameId, PackageSha256 = packageSha256, IssuedAt = issuedAt, IssuedByUserId = issuedByUserId
+        };
+        command.MoveTo(RobotCommandStates.Pending);
+        return command;
+    }
+
+    /// <summary>Cancels a still-open LoadMap command when a newer map assignment or reload supersedes it.</summary>
+    public void CancelSuperseded(DateTimeOffset at, string reason = "SUPERSEDED")
+    {
+        CompletedAt = at;
+        ReasonCode = reason;
+        MoveTo(RobotCommandStates.Cancelled);
     }
 
     public void Deliver(Guid streamId, DateTimeOffset at)

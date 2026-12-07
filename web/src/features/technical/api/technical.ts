@@ -78,6 +78,19 @@ export type RobotReadiness = {
   /** Fleet Sync has fresh data from the robot sent after the assignment, so fleet_bridge runs the assigned map. Display only. */
   reportingOnAssignedMap: boolean
 }
+export type RobotMapLoadState = 'UNASSIGNED' | 'LOADING' | 'LOADED' | 'FAILED' | 'NOT_LOADED'
+export type RobotMapLoadStatus = {
+  state: RobotMapLoadState
+  loadedMapVersionId: string | null
+  loadedPackageSha256: string | null
+  mapLoadedAt: string | null
+  openCommandId: string | null
+  openCommandState: string | null
+  lastErrorCode: string | null
+  lastErrorAt: string | null
+  matchesAssignedMap: boolean
+  reportingAfterLoad: boolean
+}
 export type PhysicalRobotOption = PhysicalRobotRegistration & {
   deactivatedAt?: string | null
   deactivationReason?: string | null
@@ -107,6 +120,8 @@ export type PhysicalRobotOption = PhysicalRobotRegistration & {
   readiness: RobotReadiness
   /** Set with WRONG_MAP: what the refused report named. */
   lastRejectedReport?: RejectedFleetReport | null
+  /** ADR-0090: robot self-load map state from RobotMapLoads + open LoadMap command. */
+  mapLoad?: RobotMapLoadStatus | null
 }
 export type SetRobotDispatchInput = { id: string; requestId: string; expectedRowVersion: string; enabled: boolean; reason: string; evidenceRef?: string }
 export type SetRobotDispatchResult = { robotId: string; isDispatchEnabled: boolean }
@@ -308,6 +323,8 @@ export const technicalApi = {
     apiClient<Envelope<RobotMapAssignment>>(`/api/technical/physical-robots/${id}/map-assignment`, { method: 'PUT', json: input }).then(response => response.data!),
   clearRobotMap: (id: string, input: { requestId: string; expectedRowVersion: string }) =>
     apiClient<Envelope<RobotMapAssignment>>(`/api/technical/physical-robots/${id}/map-assignment`, { method: 'DELETE', json: input }).then(response => response.data!),
+  reloadRobotMap: (id: string) =>
+    apiClient<Envelope<{ commandId: string }>>(`/api/technical/physical-robots/${id}/reload-map`, { method: 'POST' }).then(response => response.data!),
   /** ADR-0085: the server allocates the robot code (`amr_NN`) and returns it. */
   registerPhysicalRobot: (input: { displayName: string }) =>
     apiClient<Envelope<PhysicalRobotRegistration>>('/api/technical/physical-robots', { method: 'POST', json: input }).then(response => response.data!),
@@ -343,7 +360,7 @@ export const technicalApi = {
     formData.set('evidenceNote', evidenceNote)
     return apiClient<Envelope<PoiImportResult>>('/api/technical/poi-imports', { method: 'POST', formData }).then(response => response.data!)
   },
-  recordDeployment: ({ mapVersionId, requestId, ...input }: Omit<DeploymentCheck, 'id' | 'mapVersionId' | 'checkedAt' | 'passed' | 'evidencePhotoUrls'> & { evidencePhotoUrls?: string[] } & { mapVersionId: string; requestId: string }) =>
+  recordDeployment: ({ mapVersionId, requestId, ...input }: Omit<DeploymentCheck, 'id' | 'mapVersionId' | 'checkedAt' | 'passed' | 'displayPassed' | 'evidencePhotoUrls'> & { evidencePhotoUrls?: string[] } & { mapVersionId: string; requestId: string }) =>
     apiClient<Envelope<DeploymentCheck>>(`/api/technical/map-versions/${mapVersionId}/deployment-checks`, {
       method: 'POST', json: { ...input, requestId },
     }).then(response => response.data!),

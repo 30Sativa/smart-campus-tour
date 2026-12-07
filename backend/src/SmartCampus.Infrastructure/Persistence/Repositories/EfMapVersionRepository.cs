@@ -100,6 +100,13 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
         await MapVersionLabels.WithAssignedMapAsync(dbContext, await dbContext.Robots.AsNoTracking()
             .SingleOrDefaultAsync(robot => robot.Id == robotId && robot.SourceType == "PHYSICAL", cancellationToken), cancellationToken);
 
+    public Task<RobotMapLoad?> ReadRobotMapLoadAsync(Guid robotId, CancellationToken cancellationToken) =>
+        dbContext.RobotMapLoads.AsNoTracking().SingleOrDefaultAsync(load => load.RobotId == robotId, cancellationToken);
+
+    public Task<RobotCommand?> FindOpenLoadMapAsync(Guid robotId, CancellationToken cancellationToken) =>
+        dbContext.RobotCommands.AsNoTracking()
+            .SingleOrDefaultAsync(command => command.RobotId == robotId && command.Kind == RobotCommandKinds.LoadMap && command.IsOpen, cancellationToken);
+
     public Task<MapDeploymentCheck?> FindDeploymentRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken) =>
         dbContext.MapDeploymentChecks.Include(check => check.Robot)
             .SingleOrDefaultAsync(check => check.CheckedByUserId == actorUserId && check.RequestId == requestId, cancellationToken);
