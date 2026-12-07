@@ -9,7 +9,7 @@ export function useStaffReissueRequests() {
     enabled: Boolean(owner), refetchInterval: 15000, retry: false })
 }
 
-/** Every pending ADR-0088 request for Staff to resend an invitation, polled like the new-code queue. */
+/** Every pending ADR-0089 request for Staff to resend an invitation, polled like the new-code queue. */
 export function useStaffResendRequests() {
   const owner = useAuthStore(s => s.user?.userId)
   return useQuery({ queryKey: ['invitation-resend-requests', owner ?? ''], queryFn: ({ signal }) => invitationsApi.pendingResendRequests(signal),

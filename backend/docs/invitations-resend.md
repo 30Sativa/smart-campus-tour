@@ -73,7 +73,7 @@ responses. Retain the same request UUID after an uncertain HTTP response.
   `/reissue` or reject (`.../reissue-request/reject`). Audit codes
   `INVITATION_REISSUE_REQUESTED` / `INVITATION_REISSUE_REQUEST_DECIDED`; pending
   requests are listed at `GET /api/staff/manage/invitation-reissue-requests`.
-- Giới hạn gửi lại (ADR-0088): the owning Representative may resend one
+- Giới hạn gửi lại (ADR-0089): the owning Representative may resend one
   invitation at most 3 times in a rolling 24 hours (409 `RESEND_LIMIT_REACHED`);
   Staff are not limited. Past the limit the Representative asks Staff
   (`POST .../{invitationId}/resend-request`); Staff approve with `/resend` or

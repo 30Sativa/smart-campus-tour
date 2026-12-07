@@ -157,7 +157,7 @@ public sealed class EfInvitationRepository(ApplicationDbContext context) : IInvi
         // ADR-0086: reissue requests and decisions are few per invitation; all of them, so the read names the latest.
         var reissue = await context.AuditLogs.AsNoTracking().Where(a => a.EntityType == "Invitation" && ids.Contains(a.EntityId) &&
             (a.Action == InvitationReissueRequests.Requested || a.Action == InvitationReissueRequests.Decided)).ToArrayAsync(ct);
-        // ADR-0088: resend requests and answers, and the owner's own resends (at most a few a day each), for the limit.
+        // ADR-0089: resend requests and answers, and the owner's own resends (at most a few a day each), for the limit.
         var representative = registration.RepresentativeUserId;
         var resend = await context.AuditLogs.AsNoTracking().Where(a => a.EntityType == "Invitation" && ids.Contains(a.EntityId) &&
             (a.Action == InvitationResendRequests.Requested || a.Action == InvitationResendRequests.Decided ||

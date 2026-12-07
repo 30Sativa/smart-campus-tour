@@ -1871,7 +1871,7 @@ the Representative bell feed, read from AuditLogs only, no new table. Items are
 {id, occurredAt, action, resultCode, registrationId, tourName,
 tourScheduledStartAt, groupName, rowName, reason} for actions
 INVITATION_REISSUE_REQUEST_DECIDED (ACCEPTED/REJECTED), INVITATION_RESEND_REQUEST_DECIDED
-(ACCEPTED/REJECTED, ADR-0088), INVITATION_REISSUE,
+(ACCEPTED/REJECTED, ADR-0089), INVITATION_REISSUE,
 INVITATION_REVOKE, ROSTER_EMAIL_CHANGE_ACCEPTED and ROSTER_EMAIL_CHANGE_REJECTED
 on invitations or email-change requests of the caller's own registrations, done
 by someone else. reason is only the fixed reject code of a new-code or resend
@@ -2065,7 +2065,7 @@ requestId, PENDING, data {reason, accessVersion}) and INVITATION_REISSUE_REQUEST
 decidedAt, rejectReason} or null, canRequestReissue and canRejectReissueRequest; RESOLVED is a request whose
 accessVersion no longer matches. GET /api/staff/manage/invitation-reissue-requests (Staff) lists pending requests
 {requestId, registrationId, invitationId, rowNumber, displayName, reason, requestedAt, tourName, tourStartAt, canReview}.
-Since ADR-0088 (2026-12-07) the owning Representative may /resend one invitation at most 3 times in a rolling 24 hours,
+Since ADR-0089 (2026-12-07) the owning Representative may /resend one invitation at most 3 times in a rolling 24 hours,
 counted from their own INVITATION_RESEND rows (the first issue, Staff resends and emails sent by reissue or an
 email change do not count; the one-minute cooldown still applies); the 4th gets 409 RESEND_LIMIT_REACHED. Staff are not
 limited. Past the limit the Representative POST + /{invitationId}/resend-request with requestId and expectedRowVersion;

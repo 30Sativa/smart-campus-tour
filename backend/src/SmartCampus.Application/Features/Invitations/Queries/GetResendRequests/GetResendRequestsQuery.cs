@@ -5,7 +5,7 @@ using SmartCampus.Application.Common.Abstractions.Persistence;
 
 namespace SmartCampus.Application.Features.Invitations.Queries.GetResendRequests;
 
-/// <summary>ADR-0088: pending Representative requests for Staff to resend an invitation, oldest first.</summary>
+/// <summary>ADR-0089: pending Representative requests for Staff to resend an invitation, oldest first.</summary>
 public sealed record GetResendRequestsQuery : IQuery<IReadOnlyList<ResendRequestItem>>;
 public sealed record ResendRequestItem(Guid RequestId, Guid RegistrationId, Guid InvitationId, int RowNumber, string DisplayName,
     DateTimeOffset RequestedAt, string TourName, DateTimeOffset TourStartAt, bool CanReview);

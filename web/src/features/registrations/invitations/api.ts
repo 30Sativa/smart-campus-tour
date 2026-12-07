@@ -10,7 +10,7 @@ export type InvitationItem = {
   viewerPresence?: ViewerPresence; firstEnteredAt?: string | null; lastSeenAt?: string | null; sessionExpiresAt?: string | null
   /** Reissue request (ADR-0086, since 2026-12-05). Optional: an older backend omits them. */
   reissueRequest?: ReissueRequest | null; canRequestReissue?: boolean; canRejectReissueRequest?: boolean
-  /** Resend limit (ADR-0088, since 2026-12-07). resendsLeft/resendLimitResetAt are null on the Staff path. Optional: an older backend omits them. */
+  /** Resend limit (ADR-0089, since 2026-12-07). resendsLeft/resendLimitResetAt are null on the Staff path. Optional: an older backend omits them. */
   resendRequest?: ResendRequest | null; resendsLeft?: number | null; resendLimitResetAt?: string | null
   canRequestResend?: boolean; canRejectResendRequest?: boolean
 }
