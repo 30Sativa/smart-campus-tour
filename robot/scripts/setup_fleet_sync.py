@@ -307,8 +307,8 @@ def main(input_fn: Callable[[str], str] = input, password_fn: Callable[[str], st
         print("Could not save private Fleet Sync configuration; check filesystem permissions.", file=sys.stderr)
         return 1
     if not has_map(read_env(env_path)):
-        # Without a MapKey the bridge cannot run, so there is nothing to wait for yet.
-        print("Đã lưu danh tính. Tiếp theo chạy lệnh `robot map use` mà web hiện ở mục Bản đồ.")
+        # ADR-0090: identity alone is enough; sct-fleet will self-load the assigned map from the web.
+        print("Đã lưu danh tính. Dịch vụ sct-fleet sẽ tự tải và nạp bản đồ sau khi bạn gán trên web.")
         return 0
     print(f"Saved the robot identity to {env_path}; the credential is stored separately and the map lines are unchanged.")
     action = input_fn("Run one Fleet Sync probe now? [y/N]: ").strip().lower()

@@ -95,7 +95,7 @@ class SetupFleetSyncTests(unittest.TestCase):
         values = self.env_values()
         self.assertEqual(set(values), {"FLEET_SYNC_URL", "FLEET_ROBOT_CODE", "FLEET_ROBOT_CREDENTIAL_FILE"})
         self.assertEqual(values["FLEET_ROBOT_CREDENTIAL_FILE"], str(self.home / ".config" / "campustour" / "amr_05.credential"))
-        self.assertIn("Đã lưu danh tính. Tiếp theo chạy lệnh `robot map use` mà web hiện ở mục Bản đồ.", stdout.getvalue())
+        self.assertIn("Đã lưu danh tính. Dịch vụ sct-fleet sẽ tự tải và nạp bản đồ sau khi bạn gán trên web.", stdout.getvalue())
         # No MapKey yet, so no bridge can run: no probe question and no waiting.
         self.assertEqual(system.calls, [])
         self.assertNotIn(TOKEN, stdout.getvalue())

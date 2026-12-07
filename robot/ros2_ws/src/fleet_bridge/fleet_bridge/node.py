@@ -57,6 +57,7 @@ class FleetBridgeNode(Node):
         self.declare_parameter('map_server_name', 'map_server')
         self.declare_parameter('localized_max_tf_age_sec', 1.0)
         self.declare_parameter('localized_max_xy_variance', 0.09)
+        self.declare_parameter('map_load_enabled', True)
         self.declare_parameter('localized_max_yaw_variance', 0.05)
         self.declare_parameter('motion_ready_max_odom_age_sec', 0.5)
         # ADR-0045 Operator head buttons; off by default, independent of commands_enabled.
@@ -93,14 +94,13 @@ class FleetBridgeNode(Node):
         backend_url = str(self.get_parameter('backend_url').value).strip()
         robot_code = str(self.get_parameter('robot_code').value).strip()
         map_key = str(self.get_parameter('map_key').value).strip()
-        frame_id = str(self.get_parameter('frame_id').value).strip()
+        frame_id = str(self.get_parameter('frame_id').value).strip() or 'map'
+        map_load_enabled = bool(self.get_parameter('map_load_enabled').value)
         credential_path = os.environ.get('FLEET_ROBOT_CREDENTIAL_FILE', '').strip()
-        if not backend_url or not robot_code or not map_key or not credential_path:
+        if not backend_url or not robot_code or not credential_path or (not map_key and not map_load_enabled):
             raise RuntimeError(
-                'Configure FLEET_SYNC_URL, FLEET_ROBOT_CODE, FLEET_ROBOT_MAP_KEY, '
+                'Configure FLEET_SYNC_URL, FLEET_ROBOT_CODE, '
                 'and FLEET_ROBOT_CREDENTIAL_FILE before launch.')
-        if not frame_id:
-            raise RuntimeError('Fleet Sync frame_id must be configured.')
         if self.get_clock().ros_time_is_active:
             raise RuntimeError('Fleet Bridge requires system time; use_sim_time must be false.')
 
@@ -172,6 +172,12 @@ class FleetBridgeNode(Node):
             base = str(self.get_parameter('command_base_url').value).strip() or commands_url_from_sync_url(backend_url)
             return FleetCommandsHttpClient(base, robot_code, credential, request_timeout_sec)
 
+        def create_map_loader(cmd_transport):
+            if not map_load_enabled:
+                return None
+            from .map_load import MapLoadExecutor, RobotScriptNavController
+            return MapLoadExecutor(cmd_transport, RobotScriptNavController(), on_log=self.get_logger().warning).execute
+
         link_timeout_sec = float(self.get_parameter('motion_permit_link_timeout_sec').value)
         permit_period_sec = float(self.get_parameter('motion_permit_period_sec').value)
         if commands_enabled and min(link_timeout_sec, permit_period_sec) <= 0:
@@ -180,7 +186,8 @@ class FleetBridgeNode(Node):
             commands_enabled, create_navigator, create_transport,
             CommandWorkerConfig(float(self.get_parameter('command_poll_period_sec').value), retry_max_sec,
                                 link_timeout_sec),
-            map_key, frame_id, lambda: report_state.stream_id, self.get_logger().warning, goto_guard)
+            map_key, frame_id, lambda: report_state.stream_id, self.get_logger().warning, goto_guard,
+            map_loader=create_map_loader)
         if path is not None:
             self._commands, self._command_worker = path
             # Imported only here: the telemetry-only bridge publishes nothing.
@@ -194,6 +201,27 @@ class FleetBridgeNode(Node):
                              lambda: commands.interrupt_leg('LOCAL_LINK_LOSS'),
                              allowed=lambda: self._readiness.view().permit_allowed),
                 permit_period_sec)
+        elif map_load_enabled:
+            # ADR-0090: even when commands_enabled=False (telemetry-only / fresh MiniPC), poll for LoadMap commands.
+            # GoTo is unconditionally refused by goto_guard so no movement can ever occur.
+            from .commands import CommandExecutor
+            from .command_worker import FleetCommandWorker
+            cmd_transport = create_transport()
+            loader = create_map_loader(cmd_transport)
+
+            class _NoOpNavigator:
+                def send_goal(self, *_args, **_kwargs):
+                    raise RuntimeError('GoTo is disabled in map-load-only mode')
+
+                def cancel(self):
+                    pass
+
+            self._commands = CommandExecutor(
+                map_key, frame_id, _NoOpNavigator(), on_log=self.get_logger().warning,
+                goto_guard=lambda: 'COMMANDS_DISABLED', map_loader=loader)
+            self._command_worker = FleetCommandWorker(
+                CommandWorkerConfig(float(self.get_parameter('command_poll_period_sec').value), retry_max_sec, 0.0),
+                self._commands, cmd_transport, lambda: report_state.stream_id, self.get_logger().warning)
 
         self._head_worker = None
         self._poi_worker = None

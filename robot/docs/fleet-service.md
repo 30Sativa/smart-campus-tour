@@ -34,6 +34,12 @@ systemd --user (linger)          sct-fleet.service  ->  robot fleet --service   
 
 - **Tận dụng launcher.** Môi trường ROS, profile, `fleet-sync.env`, gói bản đồ, credential, khóa
   chống chạy trùng và quét tiến trình đều dùng lại; không có cách cấu hình thứ hai.
+- **Tự tải và nạp bản đồ (ADR-0090).** Khi Technical Staff gán hoặc đổi bản đồ trên web, backend xếp lệnh `LoadMap`.
+  `fleet_bridge` nhận `LoadMap` qua `POST /api/fleet/commands/v1/poll`, tự tải gói ZIP qua `GET /api/maps/versions/{id}/package`,
+  kiểm SHA-256, lưu vào `~/.config/campustour/maps/<sha256>.zip`, giải nén vào `robot_maps/`, cập nhật `runtime.env` (`MAP=`)
+  và `fleet-sync.env` (`FLEET_ROBOT_MAP_KEY`/`FLEET_ROBOT_FRAME_ID`), gọi `robot nav-control restart` (hoặc `stop` khi gỡ gán)
+  để dừng/chạy lại `robot nav --fleet` ngay từ trong dịch vụ `sct-fleet`, rồi báo kết quả về `/results`. Sau đó `ConfigWatch`
+  tự nạp lại `fleet_bridge` theo `fleet-sync.env` mới.
 - **Tự nạp cấu hình (05/12).** Bridge chỉ đọc `fleet-sync.env` và tệp khóa lúc khởi động, nên vòng giám sát so
   `mtime_ns` và kích thước của `fleet-sync.env`, tệp khóa và gói bản đồ. Đổi và đứng yên 2 giây: cấu hình mới hợp lệ
   thì dừng bridge rồi chạy lại ngay (không tính là lần restart lỗi, vẫn qua cổng NTP); không hợp lệ thì giữ bridge
