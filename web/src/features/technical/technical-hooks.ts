@@ -90,8 +90,8 @@ export function usePhysicalRobots(enabled = true) {
 }
 
 /** The robot page only; every picker uses usePhysicalRobots, which leaves deactivated robots out. */
-export function useAllPhysicalRobots() {
-  return useQuery({ queryKey: [...keys.physicalRobots, 'all'], queryFn: technicalApi.listAllPhysicalRobots })
+export function useAllPhysicalRobots(refetchInterval: number | false = false) {
+  return useQuery({ queryKey: [...keys.physicalRobots, 'all'], queryFn: technicalApi.listAllPhysicalRobots, refetchInterval })
 }
 
 /** The robot's MiniPC key status; the key panel invalidates this same key after issue, rotate or revoke. */

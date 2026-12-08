@@ -1051,7 +1051,7 @@
           "FleetCommands"
         ],
         "summary": "[Robot] Báo kết quả lệnh",
-        "description": "Body `{commandId, legId, streamId, reportedAt, phase, outcome, reason}`; `commandId` must equal the path (400). Answered only after the state change and its TourEvent commit: `data` is `{accepted, duplicate, commandState}`. An exact repeat returns `duplicate: true` with no effect. 404 `COMMAND_NOT_FOUND` for an unknown command or another robot's; 409 `RESULT_CONFLICT`, `RESULT_STREAM_MISMATCH`, `RESULT_PHASE_NOT_ALLOWED`. Recorded also while commands are off. Shares the FleetSync rate limit.",
+        "description": "Body `{commandId, legId, streamId, reportedAt, phase, outcome, reason}`, plus for LoadMap an optional `payload` `{mapVersionId, packageSha256, mapKey, frameId, navRunning}` (`navUp`, its first name, still accepted; ADR-0090); `commandId` must equal the path (400). Answered only after the state change and its TourEvent commit: `data` is `{accepted, duplicate, commandState}`. An exact repeat returns `duplicate: true` with no effect. 404 `COMMAND_NOT_FOUND` for an unknown command or another robot's; 409 `RESULT_CONFLICT`, `RESULT_STREAM_MISMATCH`, `RESULT_PHASE_NOT_ALLOWED`. Recorded also while commands are off. Shares the FleetSync rate limit.",
         "parameters": [
           {
             "name": "commandId",
@@ -1246,7 +1246,7 @@
           "Robot — Fleet Sync (telemetry only)"
         ],
         "summary": "[Robot] Gửi telemetry lên Fleet Sync",
-        "description": "Accepts an authenticated robot telemetry report over the dedicated robot credential scheme, not a user JWT. `StreamId` and `Seq` support duplicate reconciliation; `ReportedAt`, map/frame, pose, status and health fields carry telemetry. This endpoint is telemetry-only and returns no movement commands. Invalid reports return 400; invalid robot credentials return 401; rate limiting may return 429.",
+        "description": "Accepts an authenticated robot telemetry report over the dedicated robot credential scheme, not a user JWT. `StreamId` and `Seq` support duplicate reconciliation; `ReportedAt`, map/frame, pose, status and health fields carry telemetry. This endpoint is telemetry-only and returns no movement commands. Invalid reports return 400; invalid robot credentials return 401; a report on another map or frame than the robot's assignment returns 409 `MAP_CONTEXT_MISMATCH` with that assignment in `errors.fields.assignedMapKey`/`assignedFrameId` (the robot then waits for its LoadMap, ADR-0090); rate limiting may return 429.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2287,7 +2287,7 @@
           "Technical Staff — Maps"
         ],
         "summary": "[Technical Staff/Admin/Staff] Liệt kê robot vật lý",
-        "description": "Returns safe credential metadata, the inspection hold (`needsInspection`, `currentTourId`, `currentTourName`, `currentTourState`; ADR-0043 D13), first-accepted connection confirmation, current in-memory sync freshness, the database-assigned valid MapVersion and latest cross-map deployment check. Admin and Staff are read-only; only TechnicalStaff may change map assignment. No credential hash, secret, or unrelated settings are returned. Each robot carries `readiness` (`state` READY, NOT_READY or NOT_SET_UP, `reasonCode`, `reason`, `mapVersionId`, `mapLabel`, `deploymentCheckedAt`, `reportingOnAssignedMap`), the single rule of ADR-0066. Map checks remain manual observations. Errors: 400 for invalid input; 401 without a valid JWT; 403 when the JWT role is not allowed; 404 when a referenced record does not exist; 409 when the requested state or concurrency version conflicts. Only statuses applicable to the operation are returned.",
+        "description": "Returns safe credential metadata, the inspection hold (`needsInspection`, `currentTourId`, `currentTourName`, `currentTourState`; ADR-0043 D13), first-accepted connection confirmation, current in-memory sync freshness, `mapLoad.openCommandDeliveredAt` (when the open LoadMap reached the robot, null while it waits for the robot's poll), `latestReportMapKey`/`latestReportFrameId` (MapKey/FrameId of the newest accepted telemetry report, received at `lastSyncReceivedAt`; null when none was accepted since the API started; a report refused for the wrong map is only in `lastRejectedReport`), the database-assigned valid MapVersion and latest cross-map deployment check. Admin and Staff are read-only; only TechnicalStaff may change map assignment. No credential hash, secret, or unrelated settings are returned. Each robot carries `readiness` (`state` READY, NOT_READY or NOT_SET_UP, `reasonCode`, `reason`, `mapVersionId`, `mapLabel`, `deploymentCheckedAt`, `reportingOnAssignedMap`), the single rule of ADR-0066. Map checks remain manual observations. Errors: 400 for invalid input; 401 without a valid JWT; 403 when the JWT role is not allowed; 404 when a referenced record does not exist; 409 when the requested state or concurrency version conflicts. Only statuses applicable to the operation are returned.",
         "parameters": [
           {
             "name": "includeDeactivated",
@@ -15595,6 +15595,18 @@
               {
                 "$ref": "#/components/schemas/FleetRejectedReportView"
               }
+            ]
+          },
+          "latestReportMapKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "latestReportFrameId": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }

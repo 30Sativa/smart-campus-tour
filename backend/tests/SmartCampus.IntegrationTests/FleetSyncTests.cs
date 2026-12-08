@@ -472,7 +472,12 @@ public sealed class FleetSyncTests
         using (var response = await host.Client.SendAsync(wrongContext))
         {
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-            Assert.Equal("MAP_CONTEXT_MISMATCH", await ErrorCodeAsync(response));
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var errors = body.RootElement.GetProperty("errors");
+            Assert.Equal("MAP_CONTEXT_MISMATCH", errors.GetProperty("code").GetString());
+            var fields = errors.GetProperty("fields");
+            Assert.Equal("test-campus-map-v1", fields.GetProperty("assignedMapKey")[0].GetString());
+            Assert.Equal("map", fields.GetProperty("assignedFrameId")[0].GetString());
         }
 
         using (var staleReport = CreateSyncRequest(seq2 with { Seq = 3, ReportedAt = DateTimeOffset.UtcNow.AddDays(-1) }, robot.Secret))

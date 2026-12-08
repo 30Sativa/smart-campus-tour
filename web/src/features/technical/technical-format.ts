@@ -25,6 +25,29 @@ export const wrongMapText = (report: { mapKey: string; message?: string | null }
   return message || `Robot đang gửi dữ liệu theo ${report.mapKey}, bị từ chối vì đang gán ${assignedMapKey ?? 'bản đồ khác'}. ${selfLoadSentence}`
 }
 
+/**
+ * "Bản đồ đang báo về" in the connection details: the map of the newest report the robot sent. A report refused for
+ * the wrong map is never shown as the current map: the row then says there is no data on the assigned map and the
+ * warning names what was refused. An older server without latestReportMapKey vouches only for the assigned map.
+ */
+export const reportedMapText = (robot: Pick<PhysicalRobotOption, 'connectionStatus' | 'lastRejectedReport' | 'latestReportMapKey' |
+  'latestReportFrameId' | 'assignedMapKey' | 'assignedFrameId' | 'readiness'>): { value: string; known: boolean; warning: string | null } => {
+  const none = robot.assignedMapKey ? 'Chưa có dữ liệu theo bản đồ đang gán' : 'Chưa có dữ liệu'
+  if (robot.connectionStatus === 'WRONG_MAP' && robot.lastRejectedReport) {
+    return { value: none, known: false, warning: wrongMapText(robot.lastRejectedReport, robot.assignedMapKey) }
+  }
+  const vouched = robot.latestReportMapKey === undefined && robot.readiness?.reportingOnAssignedMap
+  const mapKey = vouched ? robot.assignedMapKey : robot.latestReportMapKey
+  const frameId = vouched ? robot.assignedFrameId : robot.latestReportFrameId
+  if (!mapKey) return { value: none, known: false, warning: null }
+  const value = frameId ? `${mapKey} · ${frameId}` : mapKey
+  const differs = Boolean(robot.assignedMapKey) &&
+    (mapKey !== robot.assignedMapKey || Boolean(frameId && robot.assignedFrameId && frameId !== robot.assignedFrameId))
+  return { value, known: true, warning: differs
+    ? `Lệch bản đồ đang gán ${robot.assignedMapKey}${robot.assignedFrameId ? ` · ${robot.assignedFrameId}` : ''}. ${selfLoadSentence}`
+    : null }
+}
+
 /** The robot line of the POI check and route test forms (round 3, W1). */
 export const robotFieldText = {
   assignedLine: (robotCode: string, at: string) => `Gán bản đồ: ${robotCode} · gán lúc ${at}`,
@@ -74,6 +97,18 @@ export const deploymentStepText = {
   monitoringBeforeAssignment: (assignedAt: string) => `Đạt, trước lần gán ${assignedAt}. Cần kiểm lại.`,
 }
 
+/** Step 4 in the words of the 08/12 brief: one on-site tick, PASS as the main button, FAIL as the secondary one. */
+export const deploymentFormText = {
+  guide: 'Đứng cạnh robot, so vị trí thật với chấm robot trên bản đồ. Khớp thì tick và ghi PASS; lệch thì ghi FAIL kèm mô tả.',
+  tick: 'Robot đứng đúng vị trí trên bản đồ (đã đối chiếu tại chỗ)',
+  note: 'Ghi chú',
+  failReason: 'Lý do FAIL',
+  pass: 'Ghi PASS',
+  fail: 'Ghi FAIL',
+  /** The server needs a note; a PASS without one records what the tick confirmed. */
+  passNote: 'Đã đối chiếu tại chỗ: robot đứng đúng vị trí trên bản đồ.',
+}
+
 /** A robot running a Tour keeps its map, its activation and its key until the Tour ends (round 5, W2). */
 export const runningTourText = {
   blocked: (tourName: string | null) => `Robot đang chạy Tour${tourName ? ` ${tourName}` : ''}. Kết thúc Tour rồi mới đổi.`,
@@ -97,7 +132,7 @@ export const setupText = {
   mainLine: {
     key: 'Danh tính MiniPC: cấp khóa và chạy lệnh cài',
     map: 'Gán bản đồ cho robot',
-    connect: 'Chờ robot tự nạp bản đồ và kết nối lần đầu',
+    connect: 'Chờ MiniPC kết nối bằng khóa hiện tại',
     minipc: 'Chờ robot tự nạp bản đồ mới',
     deploy: (mapText: string | null) => mapText ? `Kiểm tra triển khai trên ${mapText}` : 'Kiểm tra triển khai',
     release: 'Kiểm tra tại chỗ rồi trả robot',
@@ -112,6 +147,13 @@ export const setupText = {
   neverConnected: 'Robot chưa kết nối lần nào. Nếu MiniPC chưa được nhập khóa, hoặc bạn không còn giữ khóa, hãy cấp lại khóa để lấy lệnh cài.',
   rotateKey: 'Cấp lại khóa và hiện lệnh cài',
   keyUnknown: 'Không tải được trạng thái khóa.',
+  /** Step 2 (08/12): done only once the MiniPC connected with the CURRENT key (BR-23c); a new key starts it over. */
+  identityNoKey: 'Chưa cấp khóa. Bấm Cấp khóa, rồi chạy setup_fleet_sync.py trên MiniPC.',
+  identityWaiting: (hint: string | null, issuedAt: string | null, issuedByName: string | null) =>
+    `Khóa …${hint ?? '????'}${issuedAt ? ` đã cấp lúc ${issuedAt} bởi ${issuedByName ?? 'lệnh trên máy chủ'}` : ' đã cấp'}. Đang chờ MiniPC kết nối bằng khóa này.`,
+  identityConnected: (hint: string | null, connectedAt: string) => `Khóa …${hint ?? '????'} · MiniPC đã kết nối bằng khóa này lúc ${connectedAt}.`,
+  /** Step 3 while step 2 is not done: the LoadMap waits (it does not expire) until the robot polls with the current key. */
+  mapWaitsForKey: (mapText: string) => `Đã gán ${mapText}. Lệnh nạp sẽ được giao khi MiniPC kết nối bằng khóa hiện tại.`,
   /** Step 2 after the script ran, when no map is assigned yet. */
   identityDoneNoMap: 'Đã có danh tính. Tiếp theo: gán bản đồ ở bước 3 để robot tự tải và nạp.',
   noMapsAvailable: 'Chưa có bản đồ. Tải bản đồ lên ở trang Bản đồ, rồi quay lại đây để gán.',
@@ -343,12 +385,28 @@ export function mapLoadErrorLabel(code: string | null | undefined): string {
  * ADR-0090: human-readable map self-load status line for the Robot setup box:
  * "Chưa gán bản đồ" -> "Đang nạp bản đồ vN" -> "Đã nạp vN lúc HH:mm" or "Nạp thất bại: <lý do>".
  */
-export function mapLoadStatusText(robot: Pick<PhysicalRobotOption, 'assignedMapVersionId' | 'assignedVersionNumber' | 'mapLoad'>, formatTime: (iso: string) => string): string {
+/** How long a delivered LoadMap may take before step 3 says it is too slow and offers Nạp lại (the robot's 10 minutes). */
+export const MAP_LOAD_SLOW_MS = 10 * 60 * 1000
+
+/** A delivered LoadMap still open past MAP_LOAD_SLOW_MS. */
+export const mapLoadTooSlow = (robot: Pick<PhysicalRobotOption, 'mapLoad'>, now: number) => {
+  const load = robot.mapLoad
+  return load?.state === 'LOADING' && Boolean(load.openCommandDeliveredAt) && now - Date.parse(load.openCommandDeliveredAt!) > MAP_LOAD_SLOW_MS
+}
+
+export function mapLoadStatusText(robot: Pick<PhysicalRobotOption, 'assignedMapVersionId' | 'assignedVersionNumber' | 'mapLoad'>, formatTime: (iso: string) => string,
+  now: number = Date.now()): string {
   if (!robot.assignedMapVersionId) return 'Chưa gán bản đồ'
   const version = robot.assignedVersionNumber != null ? `v${robot.assignedVersionNumber}` : 'bản đồ'
   const load = robot.mapLoad
   if (!load) return `Chưa nạp bản đồ ${version}`
-  if (load.state === 'LOADING') return `Đang nạp bản đồ ${version}`
+  if (load.state === 'LOADING') {
+    const delivered = load.openCommandDeliveredAt
+    if (!delivered) return `Đang nạp bản đồ ${version}`
+    return mapLoadTooSlow(robot, now)
+      ? `Nạp quá lâu: bản đồ ${version} giao lúc ${formatTime(delivered)}. Bấm Nạp lại.`
+      : `Đang nạp bản đồ ${version} (giao lúc ${formatTime(delivered)})`
+  }
   if (load.state === 'LOADED') {
     return load.mapLoadedAt ? `Đã nạp ${version} lúc ${formatTime(load.mapLoadedAt)}` : `Đã nạp ${version}`
   }

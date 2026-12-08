@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { DeploymentCheckForm } from './DeploymentCheckForm'
-import { mapLoadStatusText } from './technical-format'
+import { deploymentFormText, mapLoadStatusText } from './technical-format'
 import type { MapVersion, PhysicalRobotOption, RobotMapLoadStatus } from './api/technical'
 
 const map: MapVersion = {
@@ -113,7 +113,7 @@ describe('Robot self-load map UI (ADR-0090)', () => {
     }, fmt)).toBe('Nạp thất bại: Không khởi động lại được Nav2')
   })
 
-  it('shows only one human checkbox and disables Đạt until all machine checks pass', () => {
+  it('shows only one on-site tick and enables Ghi PASS only when every machine check passed and it is ticked', () => {
     const { rerender } = renderForm(makeRobot({
       state: 'LOADING',
       loadedMapVersionId: null,
@@ -128,9 +128,11 @@ describe('Robot self-load map UI (ADR-0090)', () => {
     }))
 
     expect(screen.getAllByRole('checkbox')).toHaveLength(1)
-    expect(screen.getByLabelText('Robot định vị đúng vị trí trên bản đồ')).toBeInTheDocument()
-    const passBtn = within(screen.getByRole('group', { name: 'Kết quả' })).getByRole('button', { name: 'Đạt' })
-    expect(passBtn).toBeDisabled()
+    expect(screen.queryByRole('group', { name: 'Kết quả' })).not.toBeInTheDocument()
+    expect(screen.getByText(deploymentFormText.guide)).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('Robot đứng đúng vị trí trên bản đồ (đã đối chiếu tại chỗ)'))
+    expect(screen.getByRole('button', { name: 'Ghi PASS' })).toBeDisabled()          // the map is still loading
+    expect(screen.getByRole('button', { name: 'Ghi FAIL' })).toBeEnabled()
 
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     rerender(
@@ -155,10 +157,9 @@ describe('Robot self-load map UI (ADR-0090)', () => {
       </QueryClientProvider>,
     )
 
-    expect(within(screen.getByRole('group', { name: 'Kết quả' })).getByRole('button', { name: 'Đạt' })).toBeEnabled()
-    fireEvent.click(within(screen.getByRole('group', { name: 'Kết quả' })).getByRole('button', { name: 'Đạt' }))
-    fireEvent.click(screen.getByLabelText('Robot định vị đúng vị trí trên bản đồ'))
-    fireEvent.change(screen.getByLabelText('Bằng chứng kiểm tra'), { target: { value: 'Robot định vị chính xác.' } })
-    expect(screen.getByRole('button', { name: 'Lưu kết quả kiểm tra' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Ghi PASS' })).toBeEnabled()          // ticked, every machine check passed
+    fireEvent.click(screen.getByLabelText('Robot đứng đúng vị trí trên bản đồ (đã đối chiếu tại chỗ)'))
+    expect(screen.getByRole('button', { name: 'Ghi PASS' })).toBeDisabled()
+    expect(screen.getByText('Chưa lưu được: tick ô đối chiếu vị trí tại chỗ.')).toBeInTheDocument()
   })
 })

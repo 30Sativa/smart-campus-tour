@@ -18,16 +18,14 @@ public static class RobotCommandTimeouts
     public static RobotCommandTimeout? Decide(RobotCommand command, Guid? currentStream, DateTimeOffset now, FleetCommandSettings settings)
     {
         // ADR-0090: LoadMap is not a Tour leg; it never becomes UNKNOWN or triggers Tour NEEDS_ASSISTANCE.
-        // Past LegResultTimeout it closes as EXPIRED (never delivered) or FAILED (delivered/accepted) with LOAD_TIMEOUT.
+        // A PENDING LoadMap waits for the robot without a clock: it may be assigned before the MiniPC ever connects, or
+        // while it awaits its map; only a newer assignment cancels it. Once delivered, past LegResultTimeout counted
+        // from DeliveredAt it closes as FAILED with LOAD_TIMEOUT.
         if (command.Kind == RobotCommandKinds.LoadMap)
         {
-            if (command.State == RobotCommandStates.Pending)
-                return now > command.IssuedAt + settings.LegResultTimeout
-                    ? new(RobotCommandStates.Expired, LoadTimeout)
-                    : null;
             if (command.State is RobotCommandStates.Delivered or RobotCommandStates.Accepted)
             {
-                var startedAt = command.AcceptedAt ?? command.DeliveredAt ?? command.IssuedAt;
+                var startedAt = command.DeliveredAt ?? command.IssuedAt;
                 if (now > startedAt + settings.LegResultTimeout)
                     return new(RobotCommandStates.Failed, LoadTimeout);
             }

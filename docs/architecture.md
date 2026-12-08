@@ -877,7 +877,10 @@ robot list, READY, the Start preflight and enabling dispatch all use it:
   is "Robot đang gửi dữ liệu theo {mapKey gửi}, bị từ chối vì đang gán {mapKey
   được gán}." (under ADR-0090 the robot self-loads its assigned map via `LoadMap`;
   Technical Staff can trigger `POST /api/technical/physical-robots/{id}/reload-map`
-  without SSHing into the MiniPC). Status order: `UNCONFIRMED` (no confirmed connection; the report may
+  without SSHing into the MiniPC). The 409 `MAP_CONTEXT_MISMATCH` body to the robot
+  carries its own assignment in `errors.fields.assignedMapKey`/`assignedFrameId`
+  (08/12/2026), and the LoadMap result payload names the nav state `navRunning`
+  (`navUp` still accepted). Status order: `UNCONFIRMED` (no confirmed connection; the report may
   still be shown), `WRONG_MAP`, `CONNECTED` (`FleetSyncFreshness`),
   `AWAITING_DATA`, `DISCONNECTED`. Dashboard `kpis` add `wrongMapRobots`. The
   memory clears on restart; the Start preflight is unchanged (its telemetry row
@@ -1047,7 +1050,7 @@ deployment-check requests that expose requestId keep that ID stable for retries;
 physical robot registration has no requestId or receipt and duplicate code is
 409 via the unique constraint.
 
-The TechnicalStaff robot list exposes the database-assigned MapKey/FrameId and the latest deployment-check map key/frame. It exposes no credential or other configuration values. The UI warns without blocking work when the assignment is absent or differs from the latest check. After reassignment, operators update the MiniPC bridge context and rerun the Fleet Sync probe; this is not a deployment or readiness gate.
+The TechnicalStaff robot list exposes the database-assigned MapKey/FrameId and the latest deployment-check map key/frame. It exposes no credential or other configuration values. `mapLoad.openCommandDeliveredAt` is when the open LoadMap reached the robot (null while it waits PENDING for the robot's poll; ADR-0090). It also returns `latestReportMapKey`/`latestReportFrameId`, the MapKey/FrameId of the newest accepted telemetry report (in-memory, received at `lastSyncReceivedAt`, null when none was accepted since the API started); a report refused for the wrong map is only in `lastRejectedReport`. The first-accepted MapKey/FrameId stay in the response and the database but are no longer shown on the setup screen. The UI warns without blocking work when the assignment is absent or differs from the latest check. After reassignment, operators update the MiniPC bridge context and rerun the Fleet Sync probe; this is not a deployment or readiness gate.
 
 When a current POI map version falls outside the normal version-list page, the
 Staff screen fetches that exact version by ID for preview. If backend eligibility

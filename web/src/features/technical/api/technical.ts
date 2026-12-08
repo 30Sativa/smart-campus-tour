@@ -90,6 +90,8 @@ export type RobotMapLoadStatus = {
   lastErrorAt: string | null
   matchesAssignedMap: boolean
   reportingAfterLoad: boolean
+  /** When the open LoadMap reached the robot; null while it waits for the robot's next poll. Absent from an older server. */
+  openCommandDeliveredAt?: string | null
 }
 export type PhysicalRobotOption = PhysicalRobotRegistration & {
   deactivatedAt?: string | null
@@ -99,6 +101,9 @@ export type PhysicalRobotOption = PhysicalRobotRegistration & {
   firstAcceptedFrameId: string | null
   connectionStatus: PhysicalRobotConnectionStatus
   lastSyncReceivedAt: string | null
+  /** MapKey/FrameId of the newest accepted report (received at lastSyncReceivedAt); a refused one is lastRejectedReport. Absent from an older server. */
+  latestReportMapKey?: string | null
+  latestReportFrameId?: string | null
   rowVersion: string
   assignedMapVersionId: string | null
   assignedAreaName: string | null

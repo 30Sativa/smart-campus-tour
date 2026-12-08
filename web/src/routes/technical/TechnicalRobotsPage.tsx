@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { ArrowLeft, Bot, ClipboardCheck, Copy, KeyRound, LoaderCircle, Map as MapIcon, Pencil, Plus, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Bot, Check, ClipboardCheck, Copy, KeyRound, LoaderCircle, Map as MapIcon, Pencil, Plus, ShieldCheck } from 'lucide-react'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import { FilterChips, PageHeader, PanelHead, panelClass, RefreshButton } from '../../components/ui/ConsolePrimitives'
 import { Modal } from '../../components/ui/Drawer'
@@ -9,9 +9,10 @@ import { buttonClass, inputClass, labelClass, rowClass, tdClass, thClass } from 
 import { SetupSteps, TechnicalPage, ToneBadge, type SetupStep } from '../../features/technical/TechnicalUi'
 import { useActivateRobot, useAllMapVersions, useAllPhysicalRobots, useAssignRobotMap, useClearRobotMap, useDeactivateRobot, useMapAreas, useMapShortLabel, useMapVersions, usePoiProposals, usePoiVerificationQueue, useRegisterPhysicalRobot, useReleaseRobotInspection, useReloadRobotMap, useRenamePhysicalRobot, useRobotAffectedTours, useRobotCredential, useRobotCredentialChange, useRouteTestQueue, useSetRobotDispatch, useSubmittedRoutes } from '../../features/technical/technical-hooks'
 import type { MapVersionItem, PhysicalRobotConnectionStatus, PhysicalRobotOption, PhysicalRobotRegistration, RobotAffectedTour, RobotCredentialSecret, RobotCredentialView, RobotReadinessNextStep } from '../../features/technical/api/technical'
-import { apiErrorCode, connectionStatusLabel, credentialStatusLine, credentialText, deploymentStepText, dispatchText, errorText, mapLoadStatusText, miniPcText, releaseInspectionError, returnStripText, robotNameHint, robotRegistrationText, robotRenameErrorText, runningTourText, setupText, wrongMapText } from '../../features/technical/technical-format'
+import { apiErrorCode, connectionStatusLabel, credentialStatusLine, credentialText, deploymentStepText, dispatchText, errorText, mapLoadStatusText, mapLoadTooSlow, releaseInspectionError, reportedMapText, returnStripText, robotNameHint, robotRegistrationText, robotRenameErrorText, runningTourText, setupText, wrongMapText } from '../../features/technical/technical-format'
 import { returnTarget, technicalReturnPath } from '../../features/technical/technical-nav'
 import { formatDateTime, formatTime } from '../../components/ui/date-time'
+import { useNow } from '../../features/staff/use-now'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { areaLabel, duplicateAreaNames, mapCheckLabel, mapShortLabel } from '../../features/technical/poi-labels'
 import { DeploymentCheckForm } from '../../features/technical/DeploymentCheckForm'
@@ -65,7 +66,6 @@ type Dialog = { view: 'detail' | 'map' | 'credential'; robotId: string; mapVersi
  * lives in its setup dialog, which the map and key dialogs replace and then return to.
  */
 export default function TechnicalRobotsPage() {
-  const robots = useAllPhysicalRobots()
   const mapLabelOf = useMapShortLabel()
   const [showDeactivated, setShowDeactivated] = useState(false)
   const [registering, setRegistering] = useState(false)
@@ -77,6 +77,9 @@ export default function TechnicalRobotsPage() {
     const mapVersionId = searchParams.get('map') ?? undefined
     return robotId ? { view: mapVersionId ? 'map' : 'detail', robotId, mapVersionId } : null
   })
+  // No realtime channel carries robot status: while a setup is open it refreshes every 5 s, so the MiniPC connecting
+  // with its key (step 2) and the map loading (step 3) show up without pressing Cập nhật trạng thái.
+  const robots = useAllPhysicalRobots(dialog?.view === 'detail' ? SETUP_REFRESH_MS : false)
   // `&returnTo=` (a Technical path only) is the POI check or route test this robot is being prepared for. It stays
   // while the setup and map dialogs replace each other, and goes when the robot's dialogs close.
   const [returnTo, setReturnTo] = useState(() => technicalReturnPath(searchParams.get('returnTo')))
@@ -208,6 +211,7 @@ const packageOf = (map: MapVersionItem['map'] | undefined) =>
   ({ packageFileName: map?.packageFileName ?? null, packageSha256: map?.packageSha256.toLowerCase() ?? null })
 
 type NextStep = 'key' | 'map' | 'connect' | 'minipc' | 'deploy' | 'release' | null
+const SETUP_REFRESH_MS = 5000
 
 const serverStep: Record<RobotReadinessNextStep, Exclude<NextStep, null>> = {
   ASSIGN_MAP: 'map', CONFIRM_CONNECTION: 'connect', CONFIGURE_MINIPC: 'minipc', DEPLOYMENT_CHECK: 'deploy',
@@ -346,7 +350,8 @@ function RobotNameSection({ robot, refreshing, onRefresh }: { robot: PhysicalRob
 }
 
 /** Where each setup step sits in the list; the step `nextStepOf` names is the open one. */
-const stepIndex: Partial<Record<Exclude<NextStep, null>, number>> = { key: 1, map: 2, connect: 2, minipc: 2, deploy: 3 }
+// `connect` (CONFIRM_CONNECTION) waits for the MiniPC to connect with the current key: that is the Identity step (08/12).
+const stepIndex: Partial<Record<Exclude<NextStep, null>, number>> = { key: 1, map: 2, connect: 1, minipc: 2, deploy: 3 }
 /** The server steps that mean the MiniPC has not yet reported on the assigned map (the Map step not done). */
 const connectSteps: ReadonlyArray<RobotReadinessNextStep> = ['ASSIGN_MAP', 'CONFIRM_CONNECTION', 'CONFIGURE_MINIPC']
 const IDENTITY_STEP = 1
@@ -380,8 +385,6 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
   const noUsableMaps = maps.isSuccess && maps.data.every(item => item.map.status === 'RETIRED')
   const setup = miniPcSetupOf(robot, maps.data)
   const mapText = assigned ? mapLabelOf(robot.assignedMapVersionId) ?? `${robot.assignedAreaName} · v${robot.assignedVersionNumber}` : null
-  const reporting = robot.readiness?.reportingOnAssignedMap === true
-  const rejected = robot.connectionStatus === 'WRONG_MAP' ? robot.lastRejectedReport : null
   // The robot's latest check, when it was on the assigned map; a check on another map is explained by the reason above.
   const previous = assigned && robot.latestDeploymentPassed !== null && robot.latestDeployedMapKey === robot.assignedMapKey
     ? { passed: robot.latestDeploymentPassed, at: robot.readiness?.deploymentCheckedAt ?? null } : null
@@ -396,34 +399,40 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
   const nextServerStep = robot.readiness?.nextStep
   const connected = assigned && keyStatus !== 'missing' && Boolean(robot.readiness) && !(nextServerStep && connectSteps.includes(nextServerStep))
   const runningLine = runningTourLine(robot)
-  const loadStatusText = mapLoadStatusText(robot, formatTime)
+  // Re-read every 30 s so "Nạp quá lâu" appears 10 minutes after delivery without a refresh.
+  const now = useNow(30_000)
+  const loadStatusText = mapLoadStatusText(robot, formatTime, now)
   const loadState = robot.mapLoad?.state
-  const reportText = reporting ? 'Robot đã báo về theo bản đồ này.'
-    : rejected ? wrongMapText(rejected, robot.assignedMapKey)
-    : 'Chưa nhận dữ liệu theo bản đồ này. Chờ robot tự nạp xong rồi bấm Cập nhật trạng thái.'
+  const loadTooSlow = mapLoadTooSlow(robot, now)
   const kind = (index: number) => buttonClass(index === current ? 'primary' : 'secondary', 'sm')
   // What the Identity step shows: issue a key, install the key just issued, or the MiniPC that has one.
   const miniPc = secret ? 'install' : keyStatus === 'missing' ? 'issue' : 'installed'
 
-  // Identity is settled once a key is in use and the robot has connected before, or the server only waits for the new map.
   const changeMap = next === 'minipc'
-  const identityDone = miniPc === 'installed' && (changeMap || Boolean(robot.firstAcceptedSyncAt))
+  // Identity is done only once the MiniPC connected with the CURRENT key (BR-23c): the server clears the first
+  // connection whenever a key is issued, rotated or revoked, so a new key starts this step over.
+  const identityDone = miniPc === 'installed' && keyStatus === 'active' && Boolean(robot.firstAcceptedSyncAt)
+  const connectedLine = identityDone && setupText.identityConnected(credential?.hint ?? null, formatDateTime(robot.firstAcceptedSyncAt))
+  const waitingLine = miniPc === 'installed' && !identityDone && credential?.status === 'ACTIVE' &&
+    setupText.identityWaiting(credential.hint, credential.issuedAt ? formatTime(credential.issuedAt) : null, credential.issuedByName)
 
   const identityStep: SetupStep = keyStatus === 'checking' && !secret
     ? { label: setupText.steps.identity, done: false, pending: true, hint: setupText.keyChecking }
-    : { label: setupText.steps.identity, done: keyStatus === 'active' && !secret, canOpenEarly: true,
-      hint: miniPc === 'issue' || miniPc === 'install' ? setupText.keyHint : '',
-      summary: miniPc === 'installed'
-        ? (identityDone ? miniPcText.identityDone : credential?.status === 'ACTIVE' ? credentialStatusLine(credential) : undefined)
-        : undefined,
+    : { label: setupText.steps.identity, done: identityDone, canOpenEarly: true,
+      hint: miniPc === 'issue' ? setupText.identityNoKey : miniPc === 'install' ? setupText.keyHint : '',
+      summary: connectedLine || waitingLine || undefined,
       content: <div className="space-y-2 text-[13px]">
         {miniPc === 'issue' && <button type="button" className={kind(IDENTITY_STEP)} disabled={keyChange.pending || Boolean(runningLine)} onClick={keyChange.issue}><KeyRound size={13} aria-hidden="true" />{keyChange.pending ? setupText.issuingKey : setupText.issueKey}</button>}
         {miniPc === 'install' && secret && <MiniPcSetupScript robotCode={robot.robotCode} secret={secret.secret} hasMap={assigned} onDone={keyChange.clear} />}
         {(miniPc === 'issue' || miniPc === 'installed') && keyChange.error && <p role="alert" className="text-[#b23e31]">{keyChange.error}</p>}
         {miniPc === 'installed' && <>
-          <p className="text-[#334155]">{credential?.status === 'ACTIVE' ? credentialStatusLine(credential) : setupText.keyUnknown}</p>
-          {identityDone && <p className="text-[#166534]">{miniPcText.identityDone}</p>}
-          {!assigned && !identityDone && <p className="text-[#334155]">{setupText.identityDoneNoMap}</p>}
+          {connectedLine ? <p className="flex items-center gap-1.5 font-medium text-[#166534]"><Check size={14} aria-hidden="true" />{connectedLine}</p>
+            : waitingLine ? <div className="flex flex-wrap items-center gap-2">
+              <p role="status" className="flex items-center gap-1.5 text-[#334155]"><span aria-hidden="true" className="size-2 shrink-0 animate-pulse rounded-full bg-amber-500" />{waitingLine}</p>
+              <RefreshButton refreshing={refreshing} onClick={onRefresh} label="Cập nhật trạng thái" busyLabel="Đang cập nhật…" />
+            </div>
+            : <p className="text-[#334155]">{credential ? credentialStatusLine(credential) : setupText.keyUnknown}</p>}
+          {!assigned && identityDone && <p className="text-[#334155]">{setupText.identityDoneNoMap}</p>}
           {/* A key that never connected may never have been typed in; the key is shown only once, so offer a new one. */}
           {!robot.firstAcceptedSyncAt && <Notice role="none" tone="warn"
             action={<button type="button" className={buttonClass('secondary', 'sm')} disabled={keyChange.pending || Boolean(runningLine)} onClick={() => setConfirmRotate(true)}><KeyRound size={13} aria-hidden="true" />{setupText.rotateKey}</button>}>
@@ -437,7 +446,7 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
     label: setupText.steps.map,
     done: connected,
     canOpenEarly: true,
-    hint: !assigned ? (noUsableMaps ? '' : setupText.mapHint) : changeMap ? setupText.configureHint : setupText.connectHint,
+    hint: !assigned ? (noUsableMaps ? '' : setupText.mapHint) : !identityDone ? '' : changeMap ? setupText.configureHint : setupText.connectHint,
     summary: assigned
       ? `${mapText}${robot.mapAssignedAt ? `, gán lúc ${formatDateTime(robot.mapAssignedAt)}` : ''}${connected ? ' · Robot đã báo về theo bản đồ này.' : ''}`
       : undefined,
@@ -450,23 +459,20 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
         {robot.mapAssignedAt && <p className="text-xs text-[#64748b]">Gán lúc {formatDateTime(robot.mapAssignedAt)}{robot.mapAssignedByName ? ` bởi ${robot.mapAssignedByName}` : ''}.</p>}
         <RunningTourLine text={runningLine} />
         <div role="status" className={`rounded-lg border px-3 py-2 text-[13px] ${loadState === 'FAILED' ? 'border-red-200 bg-[#fff1ef] text-[#b23e31]' : loadState === 'LOADED' ? 'border-emerald-200 bg-emerald-50 text-[#166534]' : 'border-[#e2e8f0] bg-[#f8fafc] text-[#334155]'}`}>
-          <p className="font-medium">{loadStatusText}</p>
+          <p className="font-medium">{identityDone || !mapText ? loadStatusText : setupText.mapWaitsForKey(mapText)}</p>
           {reloadMap.isError && <p role="alert" className="mt-1 text-xs text-[#b23e31]">{errorText(reloadMap.error)}</p>}
         </div>
         {setup && <Facts items={[
           ['MapKey', <CopyValue key="map" label="MapKey" value={setup.mapKey} />],
           ['FrameId', <CopyValue key="frame" label="FrameId" value={setup.frameId} />],
         ]} />}
-        {keyStatus !== 'missing' && <>
-          <p role="status" className={`text-[13px] ${reporting ? 'text-[#166534]' : 'text-amber-800'}`}>{reportText}</p>
-          <ConnectionDetails robot={robot} />
-        </>}
+        {keyStatus !== 'missing' && <ConnectionDetails robot={robot} />}
       </>,
     action: !assigned
       ? (!noUsableMaps && <button type="button" className={kind(MAP_STEP)} disabled={Boolean(runningLine)} onClick={onAssignMap}><MapIcon size={13} aria-hidden="true" />Gán bản đồ</button>)
       : <>
         <button type="button" className={buttonClass('secondary', 'sm')} disabled={Boolean(runningLine)} onClick={onAssignMap}><MapIcon size={13} aria-hidden="true" />Đổi bản đồ</button>
-        <button type="button" className={buttonClass(loadState === 'FAILED' ? 'primary' : 'secondary', 'sm')} disabled={Boolean(runningLine) || reloadMap.isPending} onClick={() => reloadMap.mutate({ id: robot.id, robotCode: robot.robotCode })}>{reloadMap.isPending ? 'Đang gửi…' : 'Nạp lại'}</button>
+        <button type="button" className={buttonClass(loadState === 'FAILED' || loadTooSlow ? 'primary' : 'secondary', 'sm')} disabled={Boolean(runningLine) || reloadMap.isPending} onClick={() => reloadMap.mutate({ id: robot.id, robotCode: robot.robotCode })}>{reloadMap.isPending ? 'Đang gửi…' : 'Nạp lại'}</button>
         {keyStatus !== 'missing' && <RefreshButton refreshing={refreshing} onClick={onRefresh} label="Cập nhật trạng thái" busyLabel="Đang cập nhật…" />}
       </>,
   }
@@ -493,19 +499,26 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
   </>
 }
 
-/** The robot's connection as the server last saw it, folded inside the MiniPC step: it explains a refusal, it is not a step. */
+/**
+ * The robot's connection as the server last saw it, folded inside the Map step: it explains a refusal, it is not a step.
+ * The map row is the newest report, not the first connection (that stays in the database and audit); a map that differs
+ * from the assigned one is warned on that row, and the box opens by itself so the warning is seen.
+ */
 function ConnectionDetails({ robot }: { robot: PhysicalRobotOption }) {
+  const reported = reportedMapText(robot)
   return (
-    <details className="rounded-lg border border-[#e2e8f0] px-3 py-2">
+    <details open={Boolean(reported.warning)} className="rounded-lg border border-[#e2e8f0] px-3 py-2">
       <summary className="cursor-pointer text-[13px] font-semibold text-[#0f172a]">Chi tiết kết nối</summary>
       <div className="mt-2">
         <Facts items={[
           ['Trạng thái', <ConnectionBadge key="status" robot={robot} />],
           ['Nhận dữ liệu gần nhất', formatDateTime(robot.lastSyncReceivedAt)],
-          ['Xác nhận đầu tiên', formatDateTime(robot.firstAcceptedSyncAt)],
-          ['Map / frame lần kết nối đầu', robot.firstAcceptedMapKey && robot.firstAcceptedFrameId ? <span key="first" className="font-mono">{robot.firstAcceptedMapKey} · {robot.firstAcceptedFrameId}</span> : '-'],
+          ['Kết nối từ', formatDateTime(robot.firstAcceptedSyncAt)],
+          ['Bản đồ đang báo về', <span key="reported">
+            <span className={reported.known ? 'font-mono' : undefined}>{reported.value}</span>
+            {reported.warning && <span role="status" className="mt-0.5 block text-xs text-amber-800">{reported.warning}</span>}
+          </span>],
         ]} />
-        <WrongMapLine robot={robot} className="mt-2 text-xs text-amber-800" />
         {robot.connectionStatus === 'AWAITING_DATA' && <p className="mt-2 text-xs text-[#64748b]">Chưa nhận dữ liệu sau khi hệ thống khởi động.</p>}
       </div>
     </details>

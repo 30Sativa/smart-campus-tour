@@ -88,7 +88,6 @@ const openDeployCheck = async () => {
 /** The confirm button of the release dialog; the Kiểm tra tại chỗ button carries the same words. */
 const releaseConfirm = () => within(screen.getByRole('dialog', { name: 'Trả amr-01 về sử dụng?' })).getByRole('button', { name: 'Trả robot' })
 const deploymentPosts = () => requests.filter(item => item.url.pathname.endsWith('/deployment-checks') && item.init?.method === 'POST')
-const chooseResult = (label: 'Đạt' | 'Không đạt') => fireEvent.click(within(screen.getByRole('group', { name: 'Kết quả' })).getByRole('button', { name: label }))
 const POI_CHECKS = ['Robot tới đúng POI', 'Robot dừng đúng vị trí', 'Định vị đạt', 'Đầu camera làm đúng: Nhìn phía trước']
 const passAllPoiChecks = () => { for (const label of POI_CHECKS) fireEvent.click(screen.getByLabelText(label)) }
 const ROUTE_CHECKS = ['Robot đi đủ các điểm dừng', 'Robot dừng an toàn', 'Định vị đạt']
@@ -525,8 +524,8 @@ describe('Technical Staff API integration', () => {
       [{ assignedMapVersionId: null, readiness: notSetUp('Robot amr-01 chưa được gán bản đồ.') }, 'NOT_ISSUED', 'Danh tính MiniPC', ['Cấp khóa và hiện lệnh cài'], ['Cấp khóa và hiện lệnh cài']],
       // Key active, no map: step 3 (Bản đồ) shows the assign button.
       [{ assignedMapVersionId: null, readiness: notSetUp('Robot amr-01 chưa được gán bản đồ.') }, 'ACTIVE', 'Bản đồ', ['Gán bản đồ'], ['Gán bản đồ']],
-      // Key active, map assigned, waiting for connection or new map report: step 3 (Bản đồ) shows map values + reload + refresh.
-      [{ firstAcceptedSyncAt: null, connectionStatus: 'UNCONFIRMED', readiness: { ...notSetUp('Robot amr-01 chưa xác nhận kết nối.'), mapVersionId: 'map-v1', nextStep: 'CONFIRM_CONNECTION' } }, 'ACTIVE', 'Bản đồ', ['Sao chép MapKey', 'Sao chép FrameId', 'Đổi bản đồ', 'Nạp lại', 'Cập nhật trạng thái'], []],
+      // 08/12: key active, map assigned, MiniPC not yet connected with this key: step 2 (Danh tính MiniPC) waits for it.
+      [{ firstAcceptedSyncAt: null, connectionStatus: 'UNCONFIRMED', readiness: { ...notSetUp('Robot amr-01 chưa xác nhận kết nối.'), mapVersionId: 'map-v1', nextStep: 'CONFIRM_CONNECTION' } }, 'ACTIVE', 'Danh tính MiniPC', ['Cập nhật trạng thái', 'Cấp lại khóa và hiện lệnh cài', 'Mất khóa hoặc thay MiniPC?'], []],
       // Round 3 W3: the server's nextStep; no Kiểm tra triển khai before the robot reports on its map.
       [{ readiness: notReady('Robot amr-01 chưa kiểm tra triển khai trên Library · v1.', { reportingOnAssignedMap: false, nextStep: 'CONFIGURE_MINIPC' }) }, 'ACTIVE', 'Bản đồ', ['Sao chép MapKey', 'Sao chép FrameId', 'Đổi bản đồ', 'Nạp lại', 'Cập nhật trạng thái'], []],
       [{ latestDeploymentPassed: null, readiness: notReady('Robot amr-01 chưa có kiểm tra triển khai đạt trên bản đồ đang gán.') }, 'ACTIVE', DEPLOY_STEP, ['Kiểm tra triển khai'], ['Kiểm tra triển khai']],
@@ -572,17 +571,16 @@ describe('Technical Staff API integration', () => {
   it('records a deployment check for the assigned map only, with no robot or map picker', async () => {
     const form = await openDeployCheck()
     expect(form.queryByRole('combobox')).not.toBeInTheDocument()
-    chooseResult('Đạt')
-    fireEvent.click(form.getByLabelText('Robot định vị đúng vị trí trên bản đồ'))
-    fireEvent.change(form.getByLabelText('Bằng chứng kiểm tra'), { target: { value: 'Checked in person' } })
+    fireEvent.click(form.getByLabelText('Robot đứng đúng vị trí trên bản đồ (đã đối chiếu tại chỗ)'))
+    fireEvent.change(form.getByLabelText('Ghi chú'), { target: { value: 'Checked in person' } })
     failDeploymentOnce = true
-    fireEvent.click(form.getByRole('button', { name: 'Lưu kết quả kiểm tra' }))
+    fireEvent.click(form.getByRole('button', { name: 'Ghi PASS' }))
     await screen.findByText('Temporary server error.')
-    fireEvent.click(form.getByRole('button', { name: 'Lưu kết quả kiểm tra' }))
+    fireEvent.click(form.getByRole('button', { name: 'Ghi PASS' }))
     await waitFor(() => expect(deploymentPosts()).toHaveLength(2))
     expect(deploymentPosts()[0].url.pathname).toBe('/api/technical/map-versions/map-v1/deployment-checks')
     const posted = JSON.parse(String(deploymentPosts()[0].init?.body))
-    expect(posted).toMatchObject({ robotCode: 'amr-01', packageSha256: map.packageSha256, localizationPassed: true })
+    expect(posted).toMatchObject({ robotCode: 'amr-01', packageSha256: map.packageSha256, localizationPassed: true, evidenceNote: 'Checked in person' })
     expect(posted.displayPassed).toBeUndefined()
     expect(JSON.parse(String(deploymentPosts()[1].init?.body)).requestId).toBe(JSON.parse(String(deploymentPosts()[0].init?.body)).requestId)
     // A check changes the robot's readiness too, so the robot list reloads.
@@ -600,9 +598,9 @@ describe('Technical Staff API integration', () => {
   it('translates a refused deployment check for a robot that no longer holds the map', async () => {
     const form = await openDeployCheck()
     vi.mocked(fetch).mockImplementationOnce(async () => new Response(JSON.stringify({ success: false, message: '', errors: { code: 'ROBOT_MAP_NOT_ASSIGNED' } }), { status: 409 }))
-    chooseResult('Không đạt')
-    fireEvent.change(form.getByLabelText('Bằng chứng kiểm tra'), { target: { value: 'Lệch.' } })
-    fireEvent.click(form.getByRole('button', { name: 'Lưu kết quả kiểm tra' }))
+    fireEvent.click(form.getByRole('button', { name: 'Ghi FAIL' }))
+    fireEvent.change(form.getByLabelText('Lý do FAIL'), { target: { value: 'Lệch.' } })
+    fireEvent.click(form.getByRole('button', { name: 'Ghi FAIL' }))
     expect(await form.findByRole('alert')).toHaveTextContent('Đổi bản đồ cho robot ở trang Robot trước khi ghi kiểm tra triển khai.')
   })
 
@@ -865,15 +863,16 @@ describe('Technical Staff API integration', () => {
     credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'ab12' }
     renderPage(<TechnicalRobotsPage />)
     await openRobotDetail()
-    expect(await (await setupStep('Bản đồ')).findByText(/^Chưa nhận dữ liệu theo bản đồ này\./)).toBeInTheDocument()
+    expect(await (await setupStep('Bản đồ')).findByText('Chưa có dữ liệu theo bản đồ đang gán')).toBeInTheDocument()
     const step = await setupStep(DEPLOY_STEP)
     fireEvent.click(step.getByRole('button', { name: 'Kiểm tra lại' }))
     const form = within(await screen.findByRole('form', { name: 'Kiểm tra triển khai' }))
-    expect(within(form.getByRole('group', { name: 'Kết quả' })).getByRole('button', { name: 'Đạt' })).toBeDisabled()
+    fireEvent.click(form.getByLabelText('Robot đứng đúng vị trí trên bản đồ (đã đối chiếu tại chỗ)'))
+    expect(form.getByRole('button', { name: 'Ghi PASS' })).toBeDisabled()
     expect(form.getByText('Chưa nhận telemetry mới theo bản đồ này sau lúc nạp.')).toBeInTheDocument()
-    chooseResult('Không đạt')
-    fireEvent.change(form.getByLabelText('Bằng chứng kiểm tra'), { target: { value: 'Đã kiểm tra trực tiếp.' } })
-    fireEvent.click(form.getByRole('button', { name: 'Lưu kết quả kiểm tra' }))
+    fireEvent.click(form.getByRole('button', { name: 'Ghi FAIL' }))
+    fireEvent.change(form.getByLabelText('Lý do FAIL'), { target: { value: 'Đã kiểm tra trực tiếp.' } })
+    fireEvent.click(form.getByRole('button', { name: 'Ghi FAIL' }))
     await waitFor(() => expect(deploymentPosts()).toHaveLength(1))
     expect(JSON.parse(String(deploymentPosts()[0].init?.body))).toMatchObject({ localizationPassed: false, robotCode: 'amr-01' })
   })
@@ -882,18 +881,16 @@ describe('Technical Staff API integration', () => {
     physicalRobots = [makePhysicalRobot({ readiness: notReady('Robot amr-01 chưa có kiểm tra triển khai đạt trên bản đồ đang gán.', { reportingOnAssignedMap: false }) })]
     credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'ab12' }
     const form = await openDeployCheck()
-    fireEvent.click(form.getByLabelText('Robot định vị đúng vị trí trên bản đồ'))
-    fireEvent.change(form.getByLabelText('Bằng chứng kiểm tra'), { target: { value: 'Quan sát tại khu vực.' } })
-    expect(within(form.getByRole('group', { name: 'Kết quả' })).getByRole('button', { name: 'Đạt' })).toBeDisabled()
+    fireEvent.click(form.getByLabelText('Robot đứng đúng vị trí trên bản đồ (đã đối chiếu tại chỗ)'))
+    fireEvent.change(form.getByLabelText('Ghi chú'), { target: { value: 'Quan sát tại khu vực.' } })
+    expect(form.getByRole('button', { name: 'Ghi PASS' })).toBeDisabled()
 
     physicalRobots = [makePhysicalRobot({ readiness: notReady('Robot amr-01 chưa có kiểm tra triển khai đạt trên bản đồ đang gán.') })]
     fireEvent.click((await setupStep('Bản đồ')).getByRole('button', { name: 'Cập nhật trạng thái' }))
-    expect(await screen.findByText('Robot đã báo về theo bản đồ này.')).toBeInTheDocument()
-    expect(within(form.getByRole('group', { name: 'Kết quả' })).getByRole('button', { name: 'Đạt' })).toBeEnabled()
-    expect(form.getByLabelText('Robot định vị đúng vị trí trên bản đồ')).toBeChecked()
-    expect(form.getByLabelText('Bằng chứng kiểm tra')).toHaveValue('Quan sát tại khu vực.')
-    chooseResult('Đạt')
-    expect(form.getByRole('button', { name: 'Lưu kết quả kiểm tra' })).toBeEnabled()
+    expect(await (await setupStep('Bản đồ')).findByText('library-v1 · map')).toBeInTheDocument()
+    expect(form.getByRole('button', { name: 'Ghi PASS' })).toBeEnabled()
+    expect(form.getByLabelText('Robot đứng đúng vị trí trên bản đồ (đã đối chiếu tại chỗ)')).toBeChecked()
+    expect(form.getByLabelText('Ghi chú')).toHaveValue('Quan sát tại khu vực.')
   })
 
   it('registers a robot by name only and shows the code the server allocated (ADR-0085)', async () => {
@@ -931,6 +928,8 @@ describe('Technical Staff API integration', () => {
 
   // 05/12: a first key is issued in step 2 (Danh tính MiniPC) and installed there, never kept between two steps.
   it('issues the key in the Danh tính MiniPC step, shows it once with the install answers, and clears it once typed in', async () => {
+    // Issuing a key clears the first connection on the server (BR-23c): the robot has not connected with it yet.
+    physicalRobots = [makePhysicalRobot({ firstAcceptedSyncAt: null, connectionStatus: 'UNCONFIRMED' })]
     renderPage(<TechnicalRobotsPage />)
     await openRobotDetail()
     fireEvent.click((await setupStep('Danh tính MiniPC')).getByRole('button', { name: 'Cấp khóa và hiện lệnh cài' }))
@@ -955,8 +954,9 @@ describe('Technical Staff API integration', () => {
     expect(screen.queryByText('secret-value-once')).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Cài trên MiniPC' })).not.toBeInTheDocument()
     const step = await setupStep('Danh tính MiniPC')
-    expect(await step.findByText(/^Khóa đang dùng \(kết thúc bằng …abcd\), cấp .* bởi lệnh trên máy chủ$/)).toBeInTheDocument()
-    expect(step.queryByRole('button', { name: /Cấp lại|Thu hồi/ })).not.toBeInTheDocument()
+    expect(await step.findByText(/^Khóa …abcd đã cấp lúc \d\d:\d\d bởi lệnh trên máy chủ\. Đang chờ MiniPC kết nối bằng khóa này\.$/)).toBeInTheDocument()
+    // Not connected with this key yet: a new key is offered only as the never-connected notice's secondary button.
+    expect(step.queryByRole('button', { name: /Thu hồi/ })).not.toBeInTheDocument()
     expect((await setupStep('Bản đồ')).getByRole('button', { name: 'Cập nhật trạng thái' })).toBeInTheDocument()
   })
 
@@ -1440,24 +1440,35 @@ describe('Technical Staff API integration', () => {
     expect(screen.getByRole('dialog', { name: 'AMR 01' })).toBeInTheDocument()
   })
 
-  it('starts the deployment check with no result and saves Không đạt only when the localization box is left unticked', async () => {
+  // 08/12: one on-site tick and Ghi PASS; Ghi FAIL opens a reason first. No Đạt / Không đạt pair.
+  it('records PASS from the on-site tick (with or without a note) and FAIL only with a reason', async () => {
     const form = await openDeployCheck()
-    const result = within(form.getByRole('group', { name: 'Kết quả' }))
-    expect(result.getAllByRole('button').map(button => button.getAttribute('aria-pressed'))).toEqual(['false', 'false'])
-    expect(form.getByLabelText('Robot định vị đúng vị trí trên bản đồ')).not.toBeChecked()
+    expect(form.queryByRole('group', { name: 'Kết quả' })).not.toBeInTheDocument()
+    expect(form.queryByRole('button', { name: 'Đạt' })).not.toBeInTheDocument()
+    expect(form.queryByRole('button', { name: 'Không đạt' })).not.toBeInTheDocument()
+    expect(form.getByText('Đứng cạnh robot, so vị trí thật với chấm robot trên bản đồ. Khớp thì tick và ghi PASS; lệch thì ghi FAIL kèm mô tả.')).toBeInTheDocument()
+    expect(form.getByLabelText('Robot đứng đúng vị trí trên bản đồ (đã đối chiếu tại chỗ)')).not.toBeChecked()
     expect(form.queryByLabelText('Map hiển thị đúng')).not.toBeInTheDocument()
-    fireEvent.change(form.getByLabelText('Bằng chứng kiểm tra'), { target: { value: 'Lệch khi quay đầu.' } })
-    expect(form.getByText('Chưa lưu được: chọn kết quả.')).toBeInTheDocument()
-    chooseResult('Đạt')
-    expect(form.getByText('Chưa lưu được: tick xác nhận định vị để ghi Đạt.')).toBeInTheDocument()
-    fireEvent.click(form.getByLabelText('Robot định vị đúng vị trí trên bản đồ'))
-    chooseResult('Không đạt')
-    expect(form.getByText('Chưa lưu được: bỏ tick mục định vị khi ghi Không đạt.')).toBeInTheDocument()
-    expect(form.getByRole('button', { name: 'Lưu kết quả kiểm tra' })).toBeDisabled()
-    fireEvent.click(form.getByLabelText('Robot định vị đúng vị trí trên bản đồ'))
-    fireEvent.click(form.getByRole('button', { name: 'Lưu kết quả kiểm tra' }))
+    expect(form.getByRole('button', { name: 'Ghi PASS' })).toBeDisabled()
+    expect(form.getByText('Chưa lưu được: tick ô đối chiếu vị trí tại chỗ.')).toBeInTheDocument()
+
+    fireEvent.click(form.getByRole('button', { name: 'Ghi FAIL' }))
+    expect(form.queryByLabelText('Robot đứng đúng vị trí trên bản đồ (đã đối chiếu tại chỗ)')).not.toBeInTheDocument()
+    expect(form.getByRole('button', { name: 'Ghi FAIL' })).toBeDisabled()
+    expect(form.getByText('Chưa lưu được: ghi lý do FAIL.')).toBeInTheDocument()
+    fireEvent.change(form.getByLabelText('Lý do FAIL'), { target: { value: 'Lệch khi quay đầu.' } })
+    fireEvent.click(form.getByRole('button', { name: 'Ghi FAIL' }))
     await waitFor(() => expect(deploymentPosts()).toHaveLength(1))
-    expect(JSON.parse(String(deploymentPosts()[0].init?.body))).toMatchObject({ localizationPassed: false })
+    expect(JSON.parse(String(deploymentPosts()[0].init?.body))).toMatchObject({ localizationPassed: false, evidenceNote: 'Lệch khi quay đầu.' })
+  })
+
+  it('records a PASS without a note as what the on-site tick confirmed', async () => {
+    const form = await openDeployCheck()
+    fireEvent.click(form.getByLabelText('Robot đứng đúng vị trí trên bản đồ (đã đối chiếu tại chỗ)'))
+    fireEvent.click(form.getByRole('button', { name: 'Ghi PASS' }))
+    await waitFor(() => expect(deploymentPosts()).toHaveLength(1))
+    expect(JSON.parse(String(deploymentPosts()[0].init?.body))).toMatchObject({
+      localizationPassed: true, evidenceNote: 'Đã đối chiếu tại chỗ: robot đứng đúng vị trí trên bản đồ.' })
   })
 
   const openRouteTest = async () => {

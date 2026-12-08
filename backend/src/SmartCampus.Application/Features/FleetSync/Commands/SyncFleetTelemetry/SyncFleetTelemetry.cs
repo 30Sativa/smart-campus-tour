@@ -105,7 +105,13 @@ public sealed class SyncFleetTelemetryHandler(
             // The robot list shows WRONG_MAP from this instead of a silent DISCONNECTED (ADR-0066 round 3).
             store.RecordRejected(request.Robot.RobotCode,
                 new FleetRejectedReport(request.Report.MapKey, request.Report.FrameId, clock.GetUtcNow()));
-            throw new ConflictException("Telemetry map/frame context does not match robot configuration.", "MAP_CONTEXT_MISMATCH");
+            // The robot's own assignment, so its AWAITING_MAP log can name the map it waits for (ADR-0090).
+            throw new ConflictException("Telemetry map/frame context does not match robot configuration.", "MAP_CONTEXT_MISMATCH",
+                new Dictionary<string, string[]>
+                {
+                    ["assignedMapKey"] = [request.Robot.AssignedMapKey],
+                    ["assignedFrameId"] = [request.Robot.AssignedFrameId],
+                });
         }
 
         var now = clock.GetUtcNow();
