@@ -155,11 +155,17 @@ describe('Student live Twin-first layout', () => {
     expect(screen.getByRole('button', { name: 'Thu nhỏ video' })).toBeInTheDocument()
   })
 
-  it('shows the ballot above the tabs and a call that opens the sheet on a phone', () => {
+  it('puts the tabs on top of the panel, then the stop and the ballot, and a call that opens the sheet on a phone', () => {
     const { container } = render(<StudentLiveView snapshot={snapshot} stage={stage} talk={<p>Kênh hướng dẫn viên</p>} talkVoteOpen vote={<p>Phiếu bầu</p>} />)
     const panel = screen.getByRole('region', { name: 'Thông tin buổi tham quan' })
+    const tablist = within(panel).getByRole('tablist')
+    const stop = within(panel).getByRole('heading', { level: 2, name: 'Thư viện' })
     const ballot = within(panel).getByText('Phiếu bầu')
-    expect(ballot.compareDocumentPosition(within(panel).getByRole('tablist')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(tablist.compareDocumentPosition(stop) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(stop.compareDocumentPosition(ballot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(panel).toHaveAttribute('data-tab', 'stream')
+    // With "Thuyết minh" the ballot is on show, so there is no jump back to it.
+    expect(screen.queryByRole('button', { name: /Xem phiếu bầu/ })).not.toBeInTheDocument()
     // The guide tab carries no ballot mark: the ballot is already on show.
     expect(screen.getByRole('tab', { name: 'Hướng dẫn viên' })).toBeInTheDocument()
     expect(container.querySelector('.st-tw')).toHaveAttribute('data-sheet', 'peek')
@@ -168,23 +174,38 @@ describe('Student live Twin-first layout', () => {
     expect(screen.getByRole('button', { name: 'Thu gọn bảng thông tin' })).toHaveAttribute('aria-expanded', 'true')
   })
 
-  // ADR-0091 viewer layout: the journey and this viewer's activity in a rail, the event strip under the Twin.
-  it('shows the journey, the viewer activity and the event strip beside the Twin', () => {
+  it('gives another tab the panel and offers a jump back to the open ballot', () => {
+    render(<StudentLiveView snapshot={snapshot} stage={stage} talk={<p>Kênh hướng dẫn viên</p>} talkVoteOpen vote={<p>Phiếu bầu</p>} />)
+    const panel = screen.getByRole('region', { name: 'Thông tin buổi tham quan' })
+    fireEvent.click(screen.getByRole('tab', { name: 'Hướng dẫn viên' }))
+    expect(panel).toHaveAttribute('data-tab', 'talk')
+    expect(screen.getByText('Kênh hướng dẫn viên')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: /Xem phiếu bầu/ }))
+    expect(panel).toHaveAttribute('data-tab', 'stream')
+    expect(screen.getByRole('tab', { name: 'Thuyết minh' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('button', { name: /Xem phiếu bầu/ })).not.toBeInTheDocument()
+  })
+
+  // ADR-0091 viewer layout: no journey column; the panel carries the progress, the strip under the Twin the activity.
+  it('shows the event strip with the viewer activity under the Twin and the progress in the panel', () => {
     const { rerender } = render(<StudentLiveView snapshot={snapshot} stage={stage} polledAt={0} />)
-    const rail = screen.getByRole('complementary', { name: 'Hành trình và hoạt động của bạn' })
-    expect(within(rail).getByRole('heading', { name: 'Hành trình' })).toBeInTheDocument()
-    expect(within(rail).getByText('Robot đang ở đây')).toBeInTheDocument()
-    expect(within(rail).getByText('điểm đã xem').previousSibling).toHaveTextContent('1')
-    expect(within(rail).getByText('lần bầu chọn').previousSibling).toHaveTextContent('0')
-    // No AI assistant on this page, so no question count.
-    expect(within(rail).queryByText('câu hỏi AI')).not.toBeInTheDocument()
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Hành trình' })).not.toBeInTheDocument()
+    const panel = screen.getByRole('region', { name: 'Thông tin buổi tham quan' })
+    expect(within(panel).getByRole('progressbar', { name: 'Tiến độ hành trình' })).toBeInTheDocument()
     const feed = screen.getByRole('region', { name: 'Dòng sự kiện' })
+    const mine = within(feed).getByRole('list', { name: 'Hoạt động của bạn' })
+    expect(within(mine).getByText('điểm đã xem').previousSibling).toHaveTextContent('1')
+    expect(within(mine).getByText('lần bầu chọn').previousSibling).toHaveTextContent('0')
+    // No AI assistant on this page, so no question count.
+    expect(within(mine).queryByText('câu hỏi AI')).not.toBeInTheDocument()
     // The view has not answered yet, so the strip waits.
-    expect(within(feed).queryAllByRole('listitem')).toHaveLength(0)
+    expect(within(feed).getAllByRole('list')[0]!.children).toHaveLength(0)
     rerender(<StudentLiveView snapshot={snapshot} stage={stage} polledAt={Date.parse('2026-11-05T08:05:00Z')} questions={2} />)
-    expect(within(feed).getByRole('listitem')).toHaveTextContent('Bạn đã vào xem buổi tham quan')
-    expect(within(feed).getByRole('listitem').querySelector('time')).toHaveAttribute('dateTime', '2026-11-05T08:05:00.000Z')
-    expect(within(rail).getByText('câu hỏi AI').previousSibling).toHaveTextContent('2')
+    const events = within(feed).getAllByRole('list')[0]!
+    expect(within(events).getByRole('listitem')).toHaveTextContent('Bạn đã vào xem buổi tham quan')
+    expect(within(events).getByRole('listitem').querySelector('time')).toHaveAttribute('dateTime', '2026-11-05T08:05:00.000Z')
+    expect(within(mine).getByText('câu hỏi AI').previousSibling).toHaveTextContent('2')
     expect(screen.getByRole('button', { name: 'Nghe thuyết minh' })).toBeInTheDocument()
   })
 

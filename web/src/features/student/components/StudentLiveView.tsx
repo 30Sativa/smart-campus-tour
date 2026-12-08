@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { ArrowLeftRight, ArrowRight, Captions, Check, Clock3, Compass, Flag, Headset, ListOrdered, MapPin, MessageSquare, Minimize2, Route, Video, Volume2, Vote } from 'lucide-react'
 import type { TourBallot } from '../../tour-vote/vote'
 import { useTourFeed } from '../student-feed'
-import { TwinFeed, TwinRail } from './StudentTwinRail'
+import { TwinFeed } from './StudentTwinRail'
 import type { TwinScreenPoint } from '../../digital-twin/TwinScene'
 import type { PoiDetail, StudentSession, StudentTourSnapshot } from '../student-types'
 import { getStudentStatusDisplay } from '../student-status'
@@ -194,9 +194,9 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
 
   if (stage) {
     return <TwinFirstLayout stage={stage} moving={moving} tone={tone} player={player} vote={vote} voteOpen={talkVoteOpen}
-      tabs={panelTabs} panels={panels}
-      rail={pois.length > 0 ? <TwinRail pois={pois} snapshot={snapshot} votes={feed.votedBallots} questions={questions} /> : null}
-      feed={<TwinFeed events={feed.events} />}
+      tabs={panelTabs} panels={panels} tab={tab} onShowVote={() => setTab('stream')}
+      feed={<TwinFeed events={feed.events}
+        activity={pois.length > 0 ? { seen: journeyProgress(pois, snapshot).seen, votes: feed.votedBallots, questions } : undefined} />}
       now={<div className={`st-tw__now st-tone-${tone}`}>
         {caption}
         {snapshot.narration && <button type="button" className="st-chip-btn st-tw__listen" onClick={voice.replay}>
@@ -246,20 +246,22 @@ function TwinStage({ render, onRobotScreen }: {
  * ADR-0091 Twin-first: the 3D Twin fills the stage and the robot's camera floats in a lens over its top corner, tied to
  * the robot by a dotted line. The lens swaps with the Twin or folds to a button. Both views stay mounted in place and
  * only trade class names, so swapping never reconnects the live stream or reloads the 3D scene. The side panel holds
- * the current stop, the ballot and the tabs; on a phone it is a sheet over the bottom of the Twin.
+ * the tabs, then the current stop and the ballot with "Thuyết minh"; on a phone it is a sheet over the bottom of the Twin.
  */
-function TwinFirstLayout({ stage, player, now, rail, feed, vote, voteOpen, tabs, panels, tone, moving }: {
+function TwinFirstLayout({ stage, player, now, feed, vote, voteOpen, tabs, panels, tab, onShowVote, tone, moving }: {
   stage: (onRobotScreen: (point: TwinScreenPoint | null) => void) => ReactNode
   player: ReactNode
   now: ReactNode
-  /** Wide screens: the journey and the viewer's activity, left of the Twin. */
-  rail: ReactNode
-  /** Under the Twin from a tablet up: "Dòng sự kiện". */
+  /** Under the Twin from a tablet up: "Dòng sự kiện" and the viewer's activity. */
   feed: ReactNode
   vote?: ReactNode
   voteOpen: boolean
   tabs: (onPick: () => void) => ReactNode
   panels: ReactNode
+  /** The open tab: from a tablet up the stop and the ballot show with "Thuyết minh" only, so another tab gets the panel. */
+  tab: StudentLiveTab
+  /** Opens "Thuyết minh", where the ballot is. */
+  onShowVote: () => void
   tone: string
   moving: boolean
 }) {
@@ -310,7 +312,6 @@ function TwinFirstLayout({ stage, player, now, rail, feed, vote, voteOpen, tabs,
 
   return (
     <div className="st-tw" data-swapped={swapped || undefined} data-folded={folded || undefined} data-sheet={sheetOpen ? 'open' : 'peek'}>
-      {rail}
       <div ref={stageRef} className="st-tw__stage">
         <div className={swapped ? 'st-tw__lens st-tw__twin' : 'st-tw__main st-tw__twin'}>
           <TwinStage render={stage} onRobotScreen={onRobotScreen} />
@@ -340,17 +341,21 @@ function TwinFirstLayout({ stage, player, now, rail, feed, vote, voteOpen, tabs,
       </div>
       {feed}
 
-      <section className="st-tw__panel" aria-label="Thông tin buổi tham quan">
+      <section className="st-tw__panel" aria-label="Thông tin buổi tham quan" data-tab={tab}>
         <button type="button" className="st-tw__grab" aria-expanded={sheetOpen}
           aria-label={sheetOpen ? 'Thu gọn bảng thông tin' : 'Mở bảng thông tin'} onClick={() => setSheetOpen(value => !value)}>
           <span aria-hidden="true" />
         </button>
+        {/* The tabs head the panel from a tablet up, so a picked tab opens right under them; a phone pins them to the bottom. */}
+        {tabs(() => setSheetOpen(true))}
         {now}
         {voteOpen && !sheetOpen && <button type="button" className="st-e-vote-call st-tw__vote-call" onClick={() => setSheetOpen(true)}>
           <Vote size={16} aria-hidden="true" /><span>Đang mở bầu chọn điểm đến. Mở phiếu bầu</span><ArrowRight size={16} aria-hidden="true" />
         </button>}
+        {voteOpen && tab !== 'stream' && <button type="button" className="st-e-vote-call st-tw__vote-jump" onClick={onShowVote}>
+          <Vote size={16} aria-hidden="true" /><span>Đang mở bầu chọn điểm đến. Xem phiếu bầu</span><ArrowRight size={16} aria-hidden="true" />
+        </button>}
         {vote && <div className="st-tw__vote">{vote}</div>}
-        {tabs(() => setSheetOpen(true))}
         {panels}
       </section>
     </div>

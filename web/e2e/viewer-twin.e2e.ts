@@ -101,27 +101,29 @@ test('desktop: the Twin is the main view and the robot camera floats in a lens t
   expectOnlyOwnTour(api.requests)
 })
 
-test('viewer layout: the journey and activity left of the Twin, the event strip under it, light and dark', async ({ page }) => {
+test('viewer layout: no journey column, the event strip and activity under the Twin, light and dark', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   const api = await mockApi(page, null, viewerTwinBallotHandlers())
   await keepTwinOnSoftwareGl(page)
   await page.goto(`/tour/${STUDENT_TOUR_ID}`)
   const twin = await waitForScene(page)
-  const rail = page.getByRole('complementary', { name: 'Hành trình và hoạt động của bạn' })
-  await expect(rail.getByRole('heading', { name: 'Hành trình' })).toBeVisible()
-  await expect(rail.getByRole('heading', { name: 'Hoạt động của bạn' })).toBeVisible()
-  expect((await rail.boundingBox())!.x + (await rail.boundingBox())!.width).toBeLessThanOrEqual((await twin.boundingBox())!.x)
+  // The Twin starts at the page's left edge: there is no journey column; the panel shows the progress.
+  await expect(page.getByRole('complementary')).toHaveCount(0)
+  expect((await twin.boundingBox())!.x).toBeLessThan(40)
+  await expect(page.getByRole('region', { name: 'Thông tin buổi tham quan' }).getByRole('progressbar', { name: 'Tiến độ hành trình' })).toBeVisible()
   const feed = page.getByRole('region', { name: 'Dòng sự kiện' })
+  const mine = feed.getByRole('list', { name: 'Hoạt động của bạn' })
+  await expect(mine).toBeVisible()
   await expect(feed.getByText('Bạn đã vào xem buổi tham quan')).toBeVisible()
   await expect(feed.getByText('Đang mở bầu chọn điểm đến tiếp theo')).toBeVisible()
   expect((await feed.boundingBox())!.y).toBeGreaterThan((await twin.boundingBox())!.y + 200)
   await expect(twin.getByRole('button', { name: 'Theo robot' })).toBeVisible()
   await page.screenshot({ path: 'e2e-results/viewer-layout-1366-light.png' })
 
-  // A vote cast on the map is told in the strip and counted in the activity card.
+  // A vote cast on the map is told in the strip and counted in the activity chips.
   await twin.getByRole('button', { name: 'Bầu Khu thực hành' }).click()
   await expect(feed.getByText('Bạn đã bầu cho Khu thực hành')).toBeVisible()
-  await expect(rail.getByText('lần bầu chọn').locator('..')).toContainText('1')
+  await expect(mine.getByText('lần bầu chọn').locator('..')).toContainText('1')
 
   // The header switches to the dark theme, and the choice survives a reload.
   await page.getByRole('button', { name: 'Chuyển sang giao diện tối' }).click()
@@ -132,12 +134,11 @@ test('viewer layout: the journey and activity left of the Twin, the event strip 
   await expect(page.getByRole('button', { name: 'Chuyển sang giao diện sáng' })).toBeVisible()
   await page.screenshot({ path: 'e2e-results/viewer-layout-1366-dark.png' })
 
-  // A phone keeps the Twin and the sheet: no journey column, no event strip.
+  // A phone keeps the Twin and the sheet: no event strip.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('tab', { name: /Bản đồ 2D/ }).click()
   await page.getByRole('button', { name: 'Xem 3D' }).click()
   await waitForScene(page)
-  await expect(rail).toBeHidden()
   await expect(feed).toBeHidden()
   await page.screenshot({ path: 'e2e-results/viewer-layout-390-dark.png' })
   expectOnlyOwnTour(api.requests)
@@ -181,7 +182,7 @@ test('phone: the 2D map first, and no 3D model is downloaded before "Xem 3D"', a
   expectOnlyOwnTour(api.requests)
 })
 
-test('ballot: each candidate is voted for on the 3D map, the panel lists it above the tabs, and the phone sheet calls it', async ({ page }) => {
+test('ballot: each candidate is voted for on the 3D map, the panel lists it under the tabs with "Thuyết minh", and the phone sheet calls it', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   const api = await mockApi(page, null, viewerTwinBallotHandlers())
   await keepTwinOnSoftwareGl(page)
@@ -190,7 +191,13 @@ test('ballot: each candidate is voted for on the 3D map, the panel lists it abov
   const panel = page.getByRole('region', { name: 'Thông tin buổi tham quan' })
   const choice = panel.getByRole('button', { name: /Khu thực hành/ }).first()
   await expect(choice).toBeVisible()
-  expect((await choice.boundingBox())!.y).toBeLessThan((await panel.getByRole('tablist').boundingBox())!.y)
+  expect((await choice.boundingBox())!.y).toBeGreaterThan((await panel.getByRole('tablist').boundingBox())!.y)
+  // Another tab gets the whole panel; a bar jumps back to the open ballot.
+  await panel.getByRole('tab', { name: 'Hướng dẫn viên' }).click()
+  await expect(choice).toBeHidden()
+  await panel.getByRole('button', { name: /Xem phiếu bầu/ }).click()
+  await expect(panel.getByRole('tab', { name: 'Thuyết minh' })).toHaveAttribute('aria-selected', 'true')
+  await expect(choice).toBeVisible()
 
   // The camera draws back from the robot to show the candidate, and the candidate carries its own vote button.
   await expect(twin.getByRole('button', { name: 'Theo robot' })).toHaveAttribute('aria-pressed', 'false')
