@@ -149,7 +149,7 @@ public sealed class TourVideoModeSqlTests
     private static Task<ConflictException> Refused(World w, Guid actor, string mode) =>
         Assert.ThrowsAsync<ConflictException>(() => Switch(w, actor, mode));
 
-    private static async Task<string> Session(World w, Guid invitation)
+    internal static async Task<string> Session(World w, Guid invitation)
     {
         var token = Guid.NewGuid().ToString("N");
         await using var db = w.H.Context();

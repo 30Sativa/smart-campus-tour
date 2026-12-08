@@ -4,8 +4,9 @@
  */
 import { apiClient, apiUrl } from '../../../api/client'
 import type { ApiResponse } from '../../../api/contracts/shared'
-import type { PoiDetail, StudentOperationalStep, StudentTourSnapshot, TourState } from '../student-types'
+import type { PoiDetail, StudentOperationalStep, StudentRobotPose, StudentTourSnapshot, TourState } from '../student-types'
 import { readBallot, readProgress, type StopProgress, type TourBallot } from '../../tour-vote/vote'
+import { mapConfigFor, mapToStudentPose, type MapConfig, type MapPose } from '../../digital-twin/map-config'
 
 /** Returned by POST join/session for the per-Tour Student cookie. */
 export type StudentTourInfo = {
@@ -32,6 +33,8 @@ export type StudentTourStop = {
   stopId?: string | null
   progress?: StopProgress | string | null
   lockReason?: string | null
+  /** ADR-0088: the stop's pose in the map frame of the route; an older server omits it. Read with `readMapPose`. */
+  position?: unknown
 }
 
 /** Present only while the Tour is RUNNING. `step` is the Tour's CurrentStep, null until the first dispatch. */
@@ -62,6 +65,46 @@ export type StudentTourView = {
   ballot?: unknown
   serverTime?: string | null
   clockOffsetMs?: number
+  /** ADR-0088: the map of the route revision the Tour runs; null or absent when unknown. */
+  mapKey?: string | null
+}
+
+/**
+ * ADR-0088: the Tour robot as `GET robot-position` returns it, in the map frame of `mapKey`. `headYaw` is where the
+ * camera head looks (map frame), null when the head angle is not known. Null data = the Tour has no robot to show.
+ */
+export type ViewerRobotPosition = { pose: MapPose; headYaw: number | null; stale: boolean; at: string; mapKey: string }
+
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+
+/** A `{ x, y, yaw }` in metres and radians, or null when any part is missing or not a number. */
+export function readMapPose(raw: unknown): MapPose | null {
+  if (!raw || typeof raw !== 'object') return null
+  const { x, y, yaw } = raw as Record<string, unknown>
+  return finite(x) && finite(y) && finite(yaw) ? { x, y, yaw } : null
+}
+
+export const readMapKey = (raw: unknown) => typeof raw === 'string' && raw.trim() ? raw.trim() : null
+
+/** The robot-position answer read tolerantly: anything without a pose and a map key is no position. */
+export function readRobotPosition(raw: unknown): ViewerRobotPosition | null {
+  const pose = readMapPose(raw)
+  const value = raw as Record<string, unknown> | null
+  const mapKey = readMapKey(value?.mapKey)
+  if (!pose || !mapKey) return null
+  return { pose, headYaw: finite(value?.headYaw) ? value.headYaw : null, stale: value?.stale !== false,
+    at: typeof value?.at === 'string' ? value.at : '', mapKey }
+}
+
+export const studentRobotPositionKey = (tourId: string) => ['student-robot-position', tourId] as const
+
+/** ADR-0088: where the Tour robot is, only while the Tour runs; null otherwise. Same cookie session as the view. */
+export async function getStudentRobotPosition(tourId: string, signal?: AbortSignal): Promise<ViewerRobotPosition | null> {
+  const response = await apiClient<ApiResponse<unknown>>(
+    `/api/student/tours/${encodeURIComponent(tourId)}/robot-position`,
+    { credentials: 'include', auth: false, signal },
+  )
+  return readRobotPosition(response?.data)
 }
 
 export const studentTourViewKey = (tourId: string) => ['student-tour-view', tourId] as const
@@ -124,13 +167,16 @@ export function playableAudioUrl(url: string | null | undefined): string | undef
   return url.startsWith('/api/') ? apiUrl(url) : url
 }
 
-function toPoi(stop: StudentTourStop): PoiDetail {
+/** ADR-0088: the stop on the 2D drawing only through a measured transform (`map-config.ts`); otherwise it has no spot. */
+function toPoi(stop: StudentTourStop, config: MapConfig | null): PoiDetail {
+  const mapPose = readMapPose(stop.position)
+  const onDrawing = mapPose ? mapToStudentPose(config, mapPose) : null
   return {
     id: stop.poiId,
     title: stop.name,
     order: stop.order,
-    x: 0,
-    y: 0,
+    ...(onDrawing ? { x: onDrawing.x, y: onDrawing.y } : {}),
+    ...(mapPose ? { mapPose } : {}),
     description: stop.description ?? stop.narrationText ?? '',
     audioUrl: playableAudioUrl(stop.audioUrl),
     dwellSeconds: stop.dwellSeconds || undefined,
@@ -141,12 +187,26 @@ function toPoi(stop: StudentTourStop): PoiDetail {
 }
 
 /**
- * Builds the screens' snapshot from real data only. Robot pose and roster fields stay empty: the invited page hides
- * the map and never shows student identity. Unknown or missing progress shows the stops without a position.
+ * ADR-0088: the robot on the 2D drawing, or null when there is none to show or its map has no measured transform for
+ * the drawing (a robot drawn at a wrong spot is worse than none). A robot on another map than the route is not drawn.
  */
-export function buildLiveSnapshot(info: StudentTourInfo, view: StudentTourView | null | undefined): StudentTourSnapshot {
+function studentRobotPose(robot: ViewerRobotPosition | null | undefined, routeMapKey: string | null): StudentRobotPose | null {
+  if (!robot || (routeMapKey && robot.mapKey !== routeMapKey)) return null
+  const pose = mapToStudentPose(mapConfigFor(robot.mapKey), robot.pose)
+  return pose && { ...pose, isStale: robot.stale, lastUpdatedAt: robot.at }
+}
+
+/**
+ * Builds the screens' snapshot from real data only. Roster fields stay empty: the invited page never shows student
+ * identity. Unknown or missing progress shows the stops without a position. `robot` is the robot-position answer
+ * (ADR-0088), used only while the Tour runs.
+ */
+export function buildLiveSnapshot(info: StudentTourInfo, view: StudentTourView | null | undefined,
+  robot?: ViewerRobotPosition | null): StudentTourSnapshot {
   const stops = (Array.isArray(view?.stops) ? view.stops : []).slice().sort((a, b) => a.order - b.order)
-  const pois = stops.map(toPoi)
+  const mapKey = readMapKey(view?.mapKey)
+  const config = mapConfigFor(mapKey)
+  const pois = stops.map(stop => toPoi(stop, config))
   const tourState = TOUR_STATES[info.tourState] ?? 'Scheduled'
   const progress = tourState === 'Running' ? view?.progress ?? null : null
   const byId = (id: string | null | undefined) => (id ? pois.find((p) => p.id === id) : undefined)
@@ -194,7 +254,8 @@ export function buildLiveSnapshot(info: StudentTourInfo, view: StudentTourView |
     currentPoi,
     nextPoi,
     pois,
-    robotPose: { x: 0, y: 0, heading: 0, isStale: true, lastUpdatedAt: '' },
+    robotPose: tourState === 'Running' ? studentRobotPose(robot, mapKey) : null,
+    mapKey,
     step,
     // ADR-0063: the fallback video plays through the relay (useStudentFallbackAccess), never from a stored URL.
     videoStreamUrl: '',

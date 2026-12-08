@@ -1,7 +1,7 @@
-import { Suspense, useMemo, useRef, type ReactNode } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
-import { BufferAttribute, BufferGeometry, Group, Matrix3, Mesh, MeshStandardMaterial, ShaderMaterial, type Object3D } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, Group, Matrix3, Mesh, MeshStandardMaterial, ShaderMaterial, type Object3D } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { PART_GROUPS, groupOfNode, type PartGroupId } from '../landing/robot-explode/parts'
 import type { RobotPose } from './demo-motion'
@@ -11,6 +11,9 @@ import { mapToScenePose, type Affine2D } from './map-config'
 const ROBOT_URL = `${import.meta.env.BASE_URL}models/robot/campus-amr-explode.glb`
 /** That model faces +Z; the twin's robot frame faces +X (ROS forward, left is -Z), a quarter turn left. */
 export const CAD_ROBOT_TURN = Math.PI / 2
+/** The view cone, in marker units: long enough to read past the body, about the head camera's horizontal field. */
+const VIEW_CONE_LENGTH = 2.2
+const VIEW_CONE_HALF_ANGLE = (35 * Math.PI) / 180
 
 /** A part's geometry in the model root's frame, as plain float position/normal (the file is quantised), indexed. */
 function bakedGeometry(mesh: Mesh): BufferGeometry {
@@ -97,10 +100,11 @@ function BlobShadow() {
  *   simulated patrol, which advances outside React).
  * - `headYaw` turns only the camera head, relative to the body: panning the
  *   camera never turns the body marker (scope §11.6).
+ * - `showViewCone` draws a faint cone from the camera head along `headYaw`: where the camera is looking (ADR-0088).
  * - `accent` carries status colour; `pulse` draws one soft ring under a robot
  *   that is actively driving; `dimmed` greys a robot out of focus or stale.
  */
-export function RobotModel({ pose, livePose, transform, accent = '#2f62b8', pulse = false, dimmed = false, stale = false, smoothing = 4, headYaw = 0, scale = 1, groundY = 0, exactPose = false, showDirection = true, cad = false, onSelect, children }: {
+export function RobotModel({ pose, livePose, transform, accent = '#2f62b8', pulse = false, dimmed = false, stale = false, smoothing = 4, headYaw = 0, scale = 1, groundY = 0, exactPose = false, showDirection = true, showViewCone = false, cad = false, onSelect, children }: {
   pose: RobotPose
   livePose?: () => RobotPose
   transform?: Affine2D
@@ -115,6 +119,8 @@ export function RobotModel({ pose, livePose, transform, accent = '#2f62b8', puls
   /** The demo controller already supplies short, collision-checked steps. */
   exactPose?: boolean
   showDirection?: boolean
+  /** The camera's view as a cone turning with the head; drawn on the light marker only (the CAD head does not turn). */
+  showViewCone?: boolean
   cad?: boolean
   onSelect?: () => void
   children?: ReactNode
@@ -123,6 +129,15 @@ export function RobotModel({ pose, livePose, transform, accent = '#2f62b8', puls
   const head = useRef<Group>(null)
   const ring = useRef<Mesh>(null)
   const target = mapToScenePose(pose, transform)
+  // With `livePose` the frame loop places the robot and `pose` only seeds it: a new sample applied as a prop would snap
+  // the robot ahead of its glide (ADR-0088). Each new sample still asks an on-demand canvas for the next frame.
+  const [seed] = useState(target)
+  const placed = livePose ? seed : target
+  const invalidate = useThree(state => state.invalidate)
+  const [goalX, , goalZ] = target.position
+  const goalYaw = target.rotation
+  const live = Boolean(livePose)
+  useEffect(() => { if (live) invalidate() }, [live, goalX, goalZ, goalYaw, invalidate])
   useFrame((state, delta) => {
     const goal = livePose ? mapToScenePose(livePose(), transform) : target
     const blend = stale || exactPose ? 1 : 1 - Math.exp(-smoothing * delta)
@@ -151,7 +166,7 @@ export function RobotModel({ pose, livePose, transform, accent = '#2f62b8', puls
   })
   const body = dimmed ? '#c9d3e1' : '#eaf4ff'
   return (
-    <group ref={group} position={[target.position[0], groundY, target.position[2]]} rotation={[0, target.rotation, 0]} scale={scale} onClick={onSelect ? event => { event.stopPropagation(); onSelect() } : undefined}>
+    <group ref={group} position={[placed.position[0], groundY, placed.position[2]]} rotation={[0, placed.rotation, 0]} scale={scale} onClick={onSelect ? event => { event.stopPropagation(); onSelect() } : undefined}>
       {pulse && (
         <mesh ref={ring} position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[0.55, 0.62, 48]} />
@@ -168,6 +183,11 @@ export function RobotModel({ pose, livePose, transform, accent = '#2f62b8', puls
         <mesh><boxGeometry args={[0.42, 0.15, 0.38]} /><meshStandardMaterial color={dimmed ? '#9aa8bd' : accent} /></mesh>
         <mesh position={[0.16, 0.13, 0]}><cylinderGeometry args={[0.09, 0.09, 0.1, 24]} /><meshStandardMaterial color="#162740" /></mesh>
         <mesh position={[0.26, 0.13, 0]} rotation={[0, 0, -Math.PI / 2]}><cylinderGeometry args={[0.05, 0.05, 0.06, 16]} /><meshStandardMaterial color="#0d1726" /></mesh>
+        {/* Apex at the lens, opening forward (+X): a cone's tip is +Y, a quarter turn about Z points it back at -X. */}
+        {showViewCone && <mesh name="robot-view-cone" position={[0.29 + VIEW_CONE_LENGTH / 2, 0.13, 0]} rotation={[0, 0, Math.PI / 2]} renderOrder={2} raycast={() => {}}>
+          <coneGeometry args={[VIEW_CONE_LENGTH * Math.tan(VIEW_CONE_HALF_ANGLE), VIEW_CONE_LENGTH, 32, 1, true]} />
+          <meshBasicMaterial color={accent} transparent opacity={0.16} depthWrite={false} side={DoubleSide} toneMapped={false} />
+        </mesh>}
       </group>
       </group>}
       {children}

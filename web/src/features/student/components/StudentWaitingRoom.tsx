@@ -41,6 +41,8 @@ interface StudentWaitingRoomProps {
   talkUnread?: number
   /** The guide's live voice status, shown over the picture as on the live page. */
   guideVoice?: ReactNode
+  /** ADR-0088: the 3D preview of the route, under the welcome. */
+  routePreview?: ReactNode
 }
 
 /**
@@ -48,7 +50,7 @@ interface StudentWaitingRoomProps {
  * countdown; under it the welcome and the stops ahead; beside it one panel whose tabs hold the speaker check, the
  * guide, the AI and the route. On a phone the countdown stays at the top and the tabs sit along the bottom.
  */
-export function StudentWaitingRoom({ session, snapshot, heading, intro, meta, showMicCheck = true, children, assistant, talk, talkUnread = 0, guideVoice }: StudentWaitingRoomProps) {
+export function StudentWaitingRoom({ session, snapshot, heading, intro, meta, showMicCheck = true, children, assistant, talk, talkUnread = 0, guideVoice, routePreview }: StudentWaitingRoomProps) {
   const [isPlayingTestAudio, setIsPlayingTestAudio] = useState(false)
   const [audioTested, setAudioTested] = useState(false)
   const [micStatus, setMicStatus] = useState<'idle' | 'testing' | 'granted' | 'denied'>('idle')
@@ -157,6 +159,7 @@ export function StudentWaitingRoom({ session, snapshot, heading, intro, meta, sh
               <p className="st-x-rail__then"><ArrowRight size={14} aria-hidden="true" /><small>Điểm đầu</small><b>{stops[0].title}</b></p>
             </section>}
           </div>
+          {routePreview}
         </div>
 
         <section className="st-e-panel" aria-label="Phòng chờ">

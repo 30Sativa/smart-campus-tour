@@ -8,6 +8,7 @@ import { QueryProvider } from '../../../app/providers/query-provider'
 import StudentTourPage from '../../../routes/student/StudentTourPage'
 import { useAuthStore } from '../../../stores/auth-store'
 import { useStudentStore } from '../student-store'
+import { IDENTITY, MAP_CONFIGS } from '../../digital-twin/map-config'
 
 // These invitation cases exercise a Tour without a configured livestream.
 vi.mock('../../quest-stream/quest-stream-config', async importOriginal => ({
@@ -750,5 +751,40 @@ describe('the vote for the next POI (ADR-0065)', () => {
     expect(screen.queryByRole('tab', { name: /đang mở bầu chọn/ })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: /^Hướng dẫn viên/ }))
     expect(screen.queryByRole('region', { name: 'Bầu chọn điểm tiếp theo' })).not.toBeInTheDocument()
+  })
+})
+
+describe('the stops on the map (ADR-0088)', () => {
+  const running = { ...info, tourState: 'RUNNING' }
+  // A map whose 2D drawing was measured, so the stops have a spot on it; no real map has one yet.
+  beforeEach(() => {
+    MAP_CONFIGS['test-measured'] = { mapKey: 'test-measured', scene: { transform: IDENTITY, calibrated: true },
+      student2d: { transform: { a: 10, b: 0, c: 0, d: -10, tx: 50, ty: 50 }, calibrated: true } }
+  })
+  afterEach(() => { delete MAP_CONFIGS['test-measured']; useStudentStore.getState().setActiveTab('stream') })
+  const placed = { mapKey: 'test-measured', progress: { step: 'OBSERVING', currentPoiId: 'p1', lastArrivedPoiId: 'p1', needsAssistance: false, isHeld: false },
+    stops: view.stops.map((stop, index) => ({ ...stop, position: { x: index * 2, y: 1, yaw: 0 } })) }
+  const serve = (session: unknown) => vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/view') ? response(placed) : response(session)))
+
+  it('opens a stop from the 2D map and writes an AI question about it without sending it', async () => {
+    serve(running)
+    mount()
+    fireEvent.click(await screen.findByRole('tab', { name: /Bản đồ 2D/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'AI Lab, xem thông tin điểm' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'AI Lab' })).getByRole('button', { name: 'Hỏi AI về điểm này' }))
+    expect(screen.getByRole('tab', { name: /Hỏi AI/ })).toHaveAttribute('aria-selected', 'true')
+    const box = screen.getByRole('textbox', { name: 'Câu hỏi cho Trợ lý AI' })
+    expect(box).toHaveValue('Giới thiệu cho mình về AI Lab')
+    await waitFor(() => expect(box).toHaveFocus())
+    expect(fetchCalls().some(url => url.endsWith('/questions'))).toBe(false)
+  })
+
+  it('offers no private AI question on a shared viewing screen', async () => {
+    serve({ ...running, rowType: 'SHARED_VIEWING' })
+    mount()
+    fireEvent.click(await screen.findByRole('tab', { name: /Bản đồ 2D/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'AI Lab, xem thông tin điểm' }))
+    expect(screen.getByRole('dialog', { name: 'AI Lab' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Hỏi AI về điểm này' })).not.toBeInTheDocument()
   })
 })

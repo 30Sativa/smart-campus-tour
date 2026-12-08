@@ -111,6 +111,38 @@ remaining and shows locked ones. A refused vote (`VOTE_CLOSED`,
 `VOTE_CANDIDATE_INVALID`) refreshes the ballot. Viewers cannot skip a POI, choose
 one outside the route or end the Tour.
 
+**Viewer screen with the Twin 3D (ADR-0088, accepted 2026-12-08, implemented).**
+While the Twin is open it is the main frame and the livestream floats in a corner lens
+that can swap with it or fold (ADR-0088 update 2026-12-08, Twin-first); without the
+Twin the livestream video is the main frame. The page states:
+"Trải nghiệm đầy đủ trên màn hình từ 10 inch; điện thoại được hỗ trợ ở mức xem và
+bầu." (a limit, not a device ban).
+
+- *Computer / screen ≥ 10 inch.* The Twin 3D is the main view with the video in a
+  corner lens, on by default and can be turned off; the 3D model loads only while it is
+  expanded. It shows the robot's real position and each POI's state (highest
+  first: current, locked, votable, next, visited, skipped, remaining). Tapping a
+  POI opens its card (name, short description, state, vote count, "Phiếu của
+  bạn", lock reason); a tap on the POI never votes by itself. While the ballot
+  takes votes each candidate also carries a "Bầu" button on the map that casts or
+  changes the vote in one press and reads "Đã bầu" on the row's vote, and the
+  camera draws back to show the robot and every candidate (ADR-0088 update
+  2026-12-08, vote on the map). The card's "Bầu điểm này" and the ballot buttons
+  stay and always match the Twin. On a wide screen the journey and "Hoạt động của
+  bạn" sit left of the Twin and a "Dòng sự kiện" strip under it; the camera offers
+  "Theo robot", "Toàn cảnh" and "Từ trên cao"; the page has a light and a dark theme
+  (ADR-0088 update 2026-12-08, viewer layout).
+- *Phone.* Video as the main frame, a small 2D map with the robot's real
+  position, and voting with the ballot buttons as today. The Twin 3D is off by
+  default; "Xem 3D" is offered only when the device has WebGL2 and enough memory,
+  and below 24 FPS for 5 s the page returns to the 2D map with a short notice.
+- While the fallback video plays the candidates stay visible but cannot be voted
+  for; after `closesAt` the page waits for the decision. There is no
+  "Chưa tới được" state, because a voting Tour runs only with every leg tested
+  (ADR-0065). Until the map is calibrated the page says the position is not
+  available instead of drawing the robot in a wrong place. Viewers never command
+  the robot.
+
 During fallback: label prerecorded media, mute live audio/pause dwell, map keeps
 the actual robot; return to live at a waiting POI and replay that guide.
 Revoke/reissue must stop existing/copied-URL playback ≤10s.

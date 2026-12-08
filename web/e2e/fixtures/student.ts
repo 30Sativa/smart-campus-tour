@@ -55,3 +55,55 @@ export const runningHandlers: Handler[] = [
     reply: (_route, _url, body) => ({ json: ok(aiAnswer((body as { questionId?: string })?.questionId ?? 'q-1')) }),
   },
 ]
+
+/**
+ * ADR-0088: the running Tour on map2-v1, the map the 3D campus model is fitted to. The stops sit on the robot's
+ * recorded poses (`robot/robot_maps/poi_start.yaml`, `poi_01.yaml`, `poi_records/poi_02.yaml`).
+ */
+export const viewerTwinView: StudentTourView = {
+  ...runningView,
+  mapKey: 'map2-v1',
+  stops: runningView.stops.map((stop, index) => ({
+    ...stop, position: [{ x: -0.319, y: -0.535, yaw: 0.077 }, { x: 8.164, y: 7.965, yaw: -1.37 }, { x: 29.692, y: -5.439, yaw: 0 }][index],
+  })),
+}
+
+/** The Tour's own robot between the first two stops, camera head turned left of its heading. */
+export const viewerRobotPosition = { x: 4.2, y: 3.8, yaw: 0.8, headYaw: 1.6, stale: false, at: NOW.toISOString(), mapKey: 'map2-v1' }
+
+export const viewerTwinHandlers: Handler[] = [
+  ...runningHandlers.filter(handler => handler.path !== `${base}/view`),
+  { method: 'GET', path: `${base}/view`, reply: { json: ok(viewerTwinView) } },
+  { method: 'GET', path: `${base}/robot-position`, reply: { json: ok(viewerRobotPosition) } },
+  { method: 'GET', path: `${base}/talk`, reply: { json: ok({ epoch: 'twin', lastSeq: 0, open: true, canSend: true, messages: [] }) } },
+]
+
+const viewerTwinPhase = (tourState: string, scheduledStartAt: string): Handler[] => [
+  { method: 'POST', path: `${base}/session`, reply: { json: ok({ ...runningTour, tourState, scheduledStartAt }) } },
+  { method: 'GET', path: `${base}/view`, reply: { json: ok({ ...viewerTwinView, progress: null }) } },
+  { method: 'GET', path: `${base}/talk`, reply: { json: ok({ epoch: 'twin', lastSeq: 0, open: true, canSend: true, messages: [] }) } },
+]
+
+/** ADR-0088 around the Tour: the waiting room ten minutes before the start, and the end screen of a Tour that ran. */
+export const viewerTwinWaitingHandlers = viewerTwinPhase('SCHEDULED', at(10))
+export const viewerTwinEndedHandlers = viewerTwinPhase('COMPLETED', at(-90))
+
+/** ADR-0065 at the second stop: the next-stop ballot is open, with this row not voted yet. */
+/** A vote is kept for the scenario that made it, so the view read after it says the same. */
+export function viewerTwinBallotHandlers(): Handler[] {
+  let myVote: string | null = null
+  // The page clock runs from NOW, and software WebGL makes a Twin scenario last well over a minute, so the ballot
+  // closes far enough out that it is still taking votes when the scenario casts one.
+  const ballot = () => ({
+    stopVisitId: 'visit-2', open: true, closesAt: at(15), myVote, locked: [], decision: null, paused: false,
+    candidates: [{ stopId: 'stop-3', poiId: 'poi-lab', name: 'Khu thực hành', votes: myVote ? 3 : 2 }],
+  })
+  return [
+    ...viewerTwinHandlers.filter(handler => handler.path !== `${base}/view`),
+    { method: 'GET', path: `${base}/view`, reply: () => ({ json: ok({ ...viewerTwinView, ballot: ballot() }) }) },
+    { method: 'PUT', path: `${base}/vote`, reply: (_route, _url, body) => {
+      myVote = (body as { stopId: string }).stopId
+      return { json: ok(ballot()) }
+    } },
+  ]
+}

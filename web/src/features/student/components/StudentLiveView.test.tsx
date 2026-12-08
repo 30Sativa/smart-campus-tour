@@ -117,3 +117,82 @@ describe('Student live workspace navigation', () => {
     expect(screen.getByRole('textbox', { name: 'Câu hỏi cho Trợ lý AI' })).toHaveValue('Thư viện mở cửa lúc nào?')
   })
 })
+
+// ADR-0088 Twin-first: the Twin is the stage, the camera floats in a lens and the ballot sits above the tabs.
+describe('Student live Twin-first layout', () => {
+  const stage = vi.fn((onRobotScreen: (point: { x: number; y: number } | null) => void) => <div data-testid="twin" onClick={() => onRobotScreen({ x: 900, y: 400 })} />)
+
+  it('puts the Twin first, floats the camera in a lens and leaves out the 2D map tab', () => {
+    render(<StudentLiveView snapshot={snapshot} showMap stage={stage} />)
+    const twin = screen.getByTestId('twin')
+    const lens = screen.getByRole('region', { name: 'Video trực tiếp từ camera robot' })
+    expect(twin.parentElement).toHaveClass('st-tw__main')
+    expect(lens).toHaveClass('st-tw__lens')
+    expect(within(lens).getByText('Hình ảnh buổi tham quan')).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: /Bản đồ 2D/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Thư viện' })).toBeInTheDocument()
+  })
+
+  it('swaps the camera and the Twin in place without remounting either', () => {
+    render(<StudentLiveView snapshot={snapshot} stage={stage} />)
+    const twin = screen.getByTestId('twin')
+    const video = screen.getByText('Hình ảnh buổi tham quan')
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi chỗ video và bản đồ' }))
+    expect(screen.getByTestId('twin')).toBe(twin)
+    expect(screen.getByText('Hình ảnh buổi tham quan')).toBe(video)
+    expect(twin.parentElement).toHaveClass('st-tw__lens')
+    expect(screen.getByRole('region', { name: 'Video trực tiếp từ camera robot' })).toHaveClass('st-tw__main')
+    // The video is the main view now, so there is nothing to fold.
+    expect(screen.queryByRole('button', { name: 'Thu nhỏ video' })).not.toBeInTheDocument()
+  })
+
+  it('folds the camera to one button that brings it back', () => {
+    const { container } = render(<StudentLiveView snapshot={snapshot} stage={stage} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Thu nhỏ video' }))
+    expect(container.querySelector('.st-tw')).toHaveAttribute('data-folded', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Hiện camera robot' }))
+    expect(container.querySelector('.st-tw')).not.toHaveAttribute('data-folded')
+    expect(screen.getByRole('button', { name: 'Thu nhỏ video' })).toBeInTheDocument()
+  })
+
+  it('shows the ballot above the tabs and a call that opens the sheet on a phone', () => {
+    const { container } = render(<StudentLiveView snapshot={snapshot} stage={stage} talk={<p>Kênh hướng dẫn viên</p>} talkVoteOpen vote={<p>Phiếu bầu</p>} />)
+    const panel = screen.getByRole('region', { name: 'Thông tin buổi tham quan' })
+    const ballot = within(panel).getByText('Phiếu bầu')
+    expect(ballot.compareDocumentPosition(within(panel).getByRole('tablist')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The guide tab carries no ballot mark: the ballot is already on show.
+    expect(screen.getByRole('tab', { name: 'Hướng dẫn viên' })).toBeInTheDocument()
+    expect(container.querySelector('.st-tw')).toHaveAttribute('data-sheet', 'peek')
+    fireEvent.click(screen.getByRole('button', { name: /Mở phiếu bầu/ }))
+    expect(container.querySelector('.st-tw')).toHaveAttribute('data-sheet', 'open')
+    expect(screen.getByRole('button', { name: 'Thu gọn bảng thông tin' })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  // ADR-0088 viewer layout: the journey and this viewer's activity in a rail, the event strip under the Twin.
+  it('shows the journey, the viewer activity and the event strip beside the Twin', () => {
+    const { rerender } = render(<StudentLiveView snapshot={snapshot} stage={stage} polledAt={0} />)
+    const rail = screen.getByRole('complementary', { name: 'Hành trình và hoạt động của bạn' })
+    expect(within(rail).getByRole('heading', { name: 'Hành trình' })).toBeInTheDocument()
+    expect(within(rail).getByText('Robot đang ở đây')).toBeInTheDocument()
+    expect(within(rail).getByText('điểm đã xem').previousSibling).toHaveTextContent('1')
+    expect(within(rail).getByText('lần bầu chọn').previousSibling).toHaveTextContent('0')
+    // No AI assistant on this page, so no question count.
+    expect(within(rail).queryByText('câu hỏi AI')).not.toBeInTheDocument()
+    const feed = screen.getByRole('region', { name: 'Dòng sự kiện' })
+    // The view has not answered yet, so the strip waits.
+    expect(within(feed).queryAllByRole('listitem')).toHaveLength(0)
+    rerender(<StudentLiveView snapshot={snapshot} stage={stage} polledAt={Date.parse('2026-11-05T08:05:00Z')} questions={2} />)
+    expect(within(feed).getByRole('listitem')).toHaveTextContent('Bạn đã vào xem buổi tham quan')
+    expect(within(feed).getByRole('listitem').querySelector('time')).toHaveAttribute('dateTime', '2026-11-05T08:05:00.000Z')
+    expect(within(rail).getByText('câu hỏi AI').previousSibling).toHaveTextContent('2')
+    expect(screen.getByRole('button', { name: 'Nghe thuyết minh' })).toBeInTheDocument()
+  })
+
+  it('opens the phone sheet when a tab is picked', () => {
+    const { container } = render(<StudentLiveView snapshot={snapshot} stage={stage} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Lộ trình' }))
+    expect(container.querySelector('.st-tw')).toHaveAttribute('data-sheet', 'open')
+    fireEvent.click(screen.getByRole('button', { name: 'Thu gọn bảng thông tin' }))
+    expect(container.querySelector('.st-tw')).toHaveAttribute('data-sheet', 'peek')
+  })
+})

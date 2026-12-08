@@ -69,7 +69,7 @@ describe('Student2DMap on a voting Tour (ADR-0065)', () => {
       stops: [stop(1, 'A', 'VISITED'), stop(2, 'B', 'NEXT'), stop(3, 'C', 'REMAINING', 'Có lớp')],
       progress: { step: 'NAVIGATING', currentPoiId: 'C', lastArrivedPoiId: 'A', needsAssistance: false, isHeld: false },
     })
-    const pois = snapshot.pois.map((p, index) => ({ ...p, x: [10, 50, 90][index] }))
+    const pois = snapshot.pois.map((p, index) => ({ ...p, x: [10, 50, 90][index], y: 50 })) // the view carries no measured spot (ADR-0088)
     const { container } = render(<Student2DMap pois={pois} currentPoi={snapshot.currentPoi} nextPoi={pois.find(p => p.id === snapshot.nextPoi?.id)}
       robotPose={{ x: 30, y: 50, heading: 0, isStale: false, lastUpdatedAt: '' }} />)
     expect(screen.getByTestId('next-leg').getAttribute('x2')).toBe('500')

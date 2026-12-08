@@ -326,7 +326,7 @@ backend binding; never use them as fallback after a failed HTTP request.
     (MIT, keep each element's license line): `AccessCodeField` (#406),
     `AiPromptBox` (#452), `NotFoundCompass` (#089).
     Their `--ux-*` tokens are mapped to `--lp-*` (public, light and dark) or
-    `--st-*` (Student page, light only), so they only render inside `.lp`.
+    `--st-*` (Student page, light and dark), so they only render inside `.lp`.
   - The rule this exception exists under: a *visitor-facing* surface may extend
     this layer; anything else may not. **Admin and staff screens stay on Tailwind
     utilities — do not grow a CSS file for them.**

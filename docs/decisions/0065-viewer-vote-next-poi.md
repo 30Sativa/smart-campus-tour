@@ -224,3 +224,11 @@ work and does not under-reserve the distance estimate. Fixed routes and existing
 The existing 1000-character test-order column stores GUID arrays when they fit; longer orders use a compact object
 `{ "stopOrders": [...] }` resolved against that test run's own immutable revision. API responses still expose stop GUIDs
 and names; both formats are read. No schema change is required. Physical Workflow C acceptance remains separate.
+
+## Update 2026-12-08: Viewer Digital Twin
+
+ADR-0088 (accepted by the owner 08/12/2026, implemented) lets Viewers see the robot on a 3D Digital Twin and vote by
+tapping a POI there, then pressing "Bầu điểm này" on its card. It uses this ADR's ballot, vote endpoint and refusals
+unchanged; the Twin and the ballot buttons read one shared ballot source. The leg-coverage rule is kept as is: a voting
+route stays `LEGS_INCOMPLETE` until PASS runs cover every permitted leg, so every remaining POI of a running voting Tour
+is reachable and the Twin has no "Chưa tới được" state.

@@ -95,3 +95,40 @@ it can look slightly different. **Needs the owner to check by eye.**
 |---|---|---|
 | 3D | ![3D before](images/digital-twin-performance/3d-before.png) | ![3D after](images/digital-twin-performance/3d-after.png) |
 | Top-down | ![Top-down before](images/digital-twin-performance/overhead-before.png) | ![Top-down after](images/digital-twin-performance/overhead-after.png) |
+
+## Viewer (`/tour/:id`)
+
+ADR-0088 puts the same scene (`features/digital-twin/TwinScene.tsx`, model
+`nvh-v3`) on the Student page, through `features/student/viewer-twin/`. The
+thresholds above apply to it. What keeps it cheap on a Viewer's device:
+
+- **Who gets 3D.** `device-capability.ts`: no WebGL2, or `navigator.deviceMemory`
+  under 4 GB, gets no Twin at all, only the 2D map. A screen at least 1024 px wide
+  opens on the Twin as the page's main view, with the robot camera in a lens
+  over it, unless the Viewer turned 3D off (kept per Tour in `localStorage`).
+  Swapping the lens and the Twin only trades class names, so neither the stream
+  nor the scene is reloaded. A narrower screen gets the 2D map tab with "Xem 3D", and
+  only on a map calibrated for the 3D model.
+- **Nothing downloaded unasked.** `TwinScene` and the campus model load lazily
+  (`React.lazy`), only when a Twin is open. A Twin turned off, a phone before
+  "Xem 3D", and the waiting-room preview and the end-screen journey, which both
+  start folded, unmount the scene and fetch no `.glb`.
+  `web/e2e/viewer-twin.e2e.ts` checks this by recording `.glb` requests.
+- **No frame off screen.** As on the Staff Twin, `twinFrameloop` +
+  `useTwinVisibility` draw on demand and stop drawing when the Twin is scrolled
+  out of view or the tab is hidden. The robot position is polled every 1.5 s
+  only while the Tour runs.
+- **Slow-device guard.** `useFpsGuard` counts frames actually drawn. If they stay
+  under 24 FPS for 5 s of drawing (gaps over 0.5 s, when the loop was idle,
+  don't count), the page turns the Twin off until the next reload and says so
+  ("Bản đồ 3D chạy chậm trên thiết bị này…"). A phone goes back to the 2D map.
+  This is a small guard of its own, not drei `PerformanceMonitor`, because it has
+  to tell "slow" from "idle by design" on a demand frameloop.
+
+Measuring: draw calls and FPS need a real GPU. The Viewer has no `?perf=1`
+overlay; measure on `/staff/digital-twin?perf=1`, which draws the same model
+and scene. The Viewer adds one robot, its view cone, the stops and at most one
+next-leg line. `npx playwright test e2e/viewer-twin.e2e.ts` (run from `web/`)
+renders the Viewer in headless Chromium at 1366×768 and 390×844 and saves
+screenshots to `web/e2e-results/viewer-twin-*.png`. Headless Chromium renders
+in software, so its frame rate is not a measurement.

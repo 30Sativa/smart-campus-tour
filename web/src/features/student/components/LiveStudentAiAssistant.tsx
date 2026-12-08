@@ -1,4 +1,4 @@
-import { AiChatPanel, type AiTopic, type AiWelcome } from './StudentAiAssistant'
+import { AiChatPanel, type AiPrefill, type AiTopic, type AiWelcome } from './StudentAiAssistant'
 import { useLiveStudentAiChat } from '../ai/use-live-student-ai-chat'
 import { MAX_QUESTION_LENGTH } from '../ai/student-ai-api'
 
@@ -42,6 +42,8 @@ type Props = {
   chat?: LiveStudentAiChat
   /** In the waiting room: school questions are suggested and the label says there is no stop yet. */
   waiting?: boolean
+  /** ADR-0088: "Hỏi AI" on a stop writes a question into the box; the viewer sends it. */
+  prefill?: AiPrefill | null
 }
 
 /**
@@ -58,7 +60,7 @@ function OwnChat(props: Props) {
   return <ChatView {...props} chat={chat} />
 }
 
-function ChatView({ shared = false, poiName, chat, waiting = false }: Props & { chat: LiveStudentAiChat }) {
+function ChatView({ shared = false, poiName, chat, waiting = false, prefill }: Props & { chat: LiveStudentAiChat }) {
   const { messages, isTyping, askAi, retry } = chat
   return (
     <AiChatPanel
@@ -71,6 +73,7 @@ function ChatView({ shared = false, poiName, chat, waiting = false }: Props & { 
       welcome={aiWelcome(waiting ? undefined : poiName)}
       shared={shared}
       maxLength={MAX_QUESTION_LENGTH}
+      prefill={prefill}
     />
   )
 }

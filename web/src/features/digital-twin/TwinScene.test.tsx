@@ -65,6 +65,20 @@ describe('patrol overlays', () => {
     const visible = elements(TwinScene({ robots: [], overhead: false, showLabels: true, syntheticPatrol: true }))
     expect(visible.filter(node => node.props.fixedLabel).map(node => node.props.number)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'])
   })
+  it('passes the Viewer stop props to the route and rings only the counted-down robot (ADR-0088)', () => {
+    const robot = { id: 'r1', name: 'R1', pose: { x: 0, y: 0, yaw: 0 }, color: '#2f62b8', active: false, focused: true, stale: false, headYaw: 0 }
+    const route = { stops: [], endPoint: { name: 'Cổng', position: { x: 0, y: 0 } }, targetIndex: null, heading: 'none' as const }
+    const onSelectStop = () => {}
+    const onVoteStop = () => {}
+    const stopVotes = { s1: { mine: false, pending: false } }
+    const scene = elements(TwinScene({ robots: [robot, { ...robot, id: 'r2' }], route, overhead: false, showLabels: true, onSelectStop,
+      stopStates: { s1: 'VOTABLE' }, voteColumns: { s1: 2 }, stopVotes, onVoteStop, countdown: { robotId: 'r1', fraction: 0.5 } }))
+    expect(scene.find(node => node.props.route === route)?.props).toMatchObject({ onSelectStop, stopStates: { s1: 'VOTABLE' }, voteColumns: { s1: 2 }, stopVotes, onVoteStop })
+    expect(scene.filter(node => node.props.name === 'vote-countdown')).toHaveLength(1)
+    const staff = elements(TwinScene({ robots: [robot], route, overhead: false, showLabels: true }))
+    expect(staff.find(node => node.props.route === route)?.props.onSelectStop).toBeUndefined()
+    expect(staff.some(node => node.props.name === 'vote-countdown')).toBe(false)
+  })
   it('switches left drag to pan and disables dragging while measuring', () => {
     const pan = elements(TwinScene({ robots: [], overhead: false, showLabels: false, tool: 'pan' }))
     const measure = elements(TwinScene({ robots: [], overhead: false, showLabels: false, tool: 'measure' }))
