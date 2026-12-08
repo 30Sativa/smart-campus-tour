@@ -148,7 +148,7 @@ export const setupText = {
   rotateKey: 'Cấp lại khóa và hiện lệnh cài',
   keyUnknown: 'Không tải được trạng thái khóa.',
   /** Step 2 (08/12): done only once the MiniPC connected with the CURRENT key (BR-23c); a new key starts it over. */
-  identityNoKey: 'Chưa cấp khóa. Bấm Cấp khóa, rồi chạy setup_fleet_sync.py trên MiniPC.',
+  identityNoKey: 'Chưa cấp khóa. Bấm Cấp khóa, rồi chạy robot fleet setup trên MiniPC.',
   identityWaiting: (hint: string | null, issuedAt: string | null, issuedByName: string | null) =>
     `Khóa …${hint ?? '????'}${issuedAt ? ` đã cấp lúc ${issuedAt} bởi ${issuedByName ?? 'lệnh trên máy chủ'}` : ' đã cấp'}. Đang chờ MiniPC kết nối bằng khóa này.`,
   identityConnected: (hint: string | null, connectedAt: string) => `Khóa …${hint ?? '????'} · MiniPC đã kết nối bằng khóa này lúc ${connectedAt}.`,
@@ -177,7 +177,7 @@ const mapsDir = '~/.config/campustour/maps'
 const shellWord = (value: string) => /^[A-Za-z0-9_.,:@%+=/-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`
 
 /**
- * The MiniPC step (05/12): ① the robot's identity, set up once per MiniPC by setup_fleet_sync.py, and ② the map, at
+ * The MiniPC step (05/12): ① the robot's identity, set up once per MiniPC by robot fleet setup, and ② the map, at
  * first install and at every map change, by one "robot map use" line. Each command updates only its own half of
  * fleet-sync.env and says what the other half still needs. The key is never here: it is shown once, in the install box.
  */
@@ -214,14 +214,18 @@ export const miniPcText = {
 }
 
 /**
- * The install box (08/12): robot/scripts/setup_fleet_sync.py asks only RobotCode and the key (the Fleet Sync URL is its
- * default, --url changes it; no probe), writes the key file (0600) and the identity lines of fleet-sync.env, so the page
- * gives the command and the two answers in the order the script asks, labelled as the script prints them.
+ * The install box (08/12): "robot fleet setup" runs robot/scripts/setup_fleet_sync.py of the installed launcher release,
+ * which asks only RobotCode and the key (the Fleet Sync URL is its default, --url changes it; no probe), writes the key
+ * file (0600) and the identity lines of fleet-sync.env, so the page gives the command and the two answers in the order
+ * the script asks, labelled as the script prints them.
  */
 export const scriptText = {
   title: 'Cài trên MiniPC',
-  /** Where the robot README checks the repo out on the MiniPC. */
-  command: 'python3 ~/smart-campus-tour/robot/scripts/setup_fleet_sync.py',
+  /**
+   * The launcher (09/12): the checkout's copy at ~/smart-campus-tour may be older than the installed release (it once
+   * still asked for the Fleet Sync URL), so never point at the checkout.
+   */
+  command: 'robot fleet setup',
   copyCommand: 'Sao chép lệnh cài',
   labels: { robotCode: 'RobotCode', credential: 'Robot credential' },
   oneTime: 'Chỉ hiện một lần',

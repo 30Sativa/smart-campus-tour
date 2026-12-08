@@ -76,12 +76,12 @@ describe('08/12 load-map follow-ups: step 2 by the current key, step 3 by the co
     useAuthStore.getState().logout()
   })
 
-  it('without a key: step 2 says to issue one and run setup_fleet_sync.py, and is not ticked', async () => {
+  it('without a key: step 2 says to issue one and run robot fleet setup, and is not ticked', async () => {
     credential = { ...active, status: 'NOT_ISSUED', issuedAt: null, issuedByName: null, hint: null }
     robots = [unconfirmed]
     renderAt('/technical/robots?robot=robot-7')
     const step2 = await setupStep('Danh tính MiniPC')
-    expect(step2.getByText('Chưa cấp khóa. Bấm Cấp khóa, rồi chạy setup_fleet_sync.py trên MiniPC.')).toBeInTheDocument()
+    expect(step2.getByText('Chưa cấp khóa. Bấm Cấp khóa, rồi chạy robot fleet setup trên MiniPC.')).toBeInTheDocument()
     expect((await checklist()).getByText('1/4 bước')).toBeInTheDocument()
   })
 

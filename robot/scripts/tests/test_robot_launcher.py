@@ -1440,7 +1440,7 @@ def test_map_use_without_an_identity_still_sets_the_map(world):
     r = map_use(world, package, sha)
     assert r.returncode == 0, r.stderr
     assert "export FLEET_ROBOT_MAP_KEY='tang-1-v1'" in env.read_text()
-    assert 'Chưa có danh tính robot: chạy setup_fleet_sync.py với khóa từ web.' in r.stdout
+    assert 'Chưa có danh tính robot: chạy robot fleet setup với khóa từ web.' in r.stdout
 
 
 def test_map_use_leaves_nothing_half_done_when_a_step_fails(world):
@@ -1488,3 +1488,41 @@ def test_map_use_waits_for_the_service_to_report(world):
     assert r.returncode == 0, r.stdout + r.stderr
     assert 'Đã lưu. Dịch vụ sct-fleet sẽ tự nạp cấu hình mới' in r.stdout
     assert '✓ Server đã nhận dữ liệu của amr_05. Quay lại web bấm Cập nhật trạng thái.' in r.stdout
+
+
+# 09/12: the web's "python3 ~/smart-campus-tour/robot/scripts/setup_fleet_sync.py" ran the checkout's older copy on the
+# MiniPC; "robot fleet setup" runs the copy of the launcher's own release.
+FAKE_SETUP = '''import sys
+print("release setup argv=" + repr(sys.argv[1:]))
+print("stdin=" + sys.stdin.readline().strip())
+sys.exit(7)
+'''
+
+
+def test_fleet_setup_runs_the_script_of_its_own_release_with_args_stdin_and_exit_code(tmp_path):
+    release = tmp_path / 'tools-abc123' / 'robot' / 'scripts'
+    release.mkdir(parents=True)
+    shutil.copy(ROBOT, release / 'robot')
+    (release / 'setup_fleet_sync.py').write_text(FAKE_SETUP)
+    link = tmp_path / 'bin' / 'robot'                      # as ~/.local/bin/robot points into the release
+    link.parent.mkdir()
+    link.symlink_to(release / 'robot')
+    env = dict(os.environ, SCT_ROBOT_PROFILE=str(tmp_path / 'no-profile.env'))   # a new MiniPC may have none
+    r = subprocess.run([sys.executable, str(link), 'fleet', 'setup', '--url', 'https://staging.example.test/api/fleet/v1/sync'],
+                       input='amr_05\n', capture_output=True, text=True, env=env, timeout=30)
+    assert r.returncode == 7, r.stdout + r.stderr
+    assert "release setup argv=['--url', 'https://staging.example.test/api/fleet/v1/sync']" in r.stdout
+    assert 'stdin=amr_05' in r.stdout
+    r = subprocess.run([sys.executable, str(link), 'fleet', 'setup'], input='\n', capture_output=True, text=True,
+                       env=env, timeout=30)
+    assert r.returncode == 7 and 'release setup argv=[]' in r.stdout, r.stdout + r.stderr
+    out = subprocess.run([sys.executable, str(link), 'fleet', 'setup', '--dry-run'], capture_output=True, text=True,
+                         env=env, timeout=30)
+    assert json.loads(out.stdout)['argv'][1] == str(release / 'setup_fleet_sync.py')
+
+
+def test_fleet_setup_is_in_the_help_and_url_needs_setup(world):
+    assert 'robot fleet setup [--url URL]' in robot(world, '--help').stdout
+    assert 'setup' in robot(world, 'fleet', '--help').stdout
+    r = robot(world, 'fleet', 'status', '--url', 'https://x.test/sync')
+    assert r.returncode == 2 and '--url goes with "robot fleet setup"' in r.stderr

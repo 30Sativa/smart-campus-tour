@@ -64,7 +64,7 @@ systemd --user (linger)          sct-fleet.service  ->  robot fleet --service   
   `mtime_ns` và kích thước của `fleet-sync.env`, tệp khóa và gói bản đồ. Đổi và đứng yên 2 giây: cấu hình mới hợp lệ
   thì dừng bridge rồi chạy lại ngay (không tính là lần restart lỗi, vẫn qua cổng NTP); không hợp lệ thì giữ bridge
   cũ và ghi lý do; đang chờ backoff thì thử lại ngay. `fleet-service.json` ghi `config_change`.
-  `setup_fleet_sync.py` (chỉ hỏi RobotCode và khóa; URL mặc định, đổi bằng `--url`; không probe) chờ tối đa 45 giây
+  `robot fleet setup` (chạy `setup_fleet_sync.py` của release launcher đã cài; chỉ hỏi RobotCode và khóa; URL mặc định, đổi bằng `--url`; không probe) chờ tối đa 45 giây
   dòng Fleet Sync mới trong file đó và in kết quả. Dịch vụ không chạy thì script chỉ nhắc `robot fleet start`.
 - **Đợi NTP.** Trước mỗi lần chạy bridge, bộ giám sát chạy `check_fleet_time_sync.py`. FAIL thì không chạy bridge,
   ghi `waiting for NTP: <lý do>` vào `fleet-service.json` (`why`, `ntp`) và journal (một dòng mỗi khi lý do đổi,

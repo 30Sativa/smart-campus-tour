@@ -245,7 +245,7 @@ class Config:
                 raise SystemExit("CONFIG_ERROR QUEST_CONTROL_URL must be https://<api>/api/fleet/camera/v1/poll or 'auto'")
             if not self.robot_code or not self.robot_credential_file:
                 raise SystemExit("CONFIG_ERROR QUEST_CONTROL_URL needs the robot code and credential file "
-                                 "(fleet-sync.env from robot/scripts/setup_fleet_sync.py, or QUEST_ROBOT_CODE + "
+                                 "(fleet-sync.env from robot fleet setup, or QUEST_ROBOT_CODE + "
                                  "QUEST_ROBOT_CREDENTIAL_FILE)")
         if self.control_grace < 0:
             raise SystemExit("CONFIG_ERROR QUEST_CONTROL_GRACE must be >= 0")
@@ -768,7 +768,7 @@ def resolve_control_settings(url: str, robot_code: str, credential_file: str,
         sync_url = fleet_env.get("FLEET_SYNC_URL", "")
         if not sync_url.endswith(FLEET_SYNC_PATH):
             raise SystemExit("CONFIG_ERROR QUEST_CONTROL_URL=auto needs FLEET_SYNC_URL=https://<api>/api/fleet/v1/sync "
-                             "in fleet-sync.env (robot/scripts/setup_fleet_sync.py), or set the full URL")
+                             "in fleet-sync.env (robot fleet setup), or set the full URL")
         url = sync_url[: -len(FLEET_SYNC_PATH)] + CAMERA_POLL_PATH
     return url, robot_code, credential_file
 

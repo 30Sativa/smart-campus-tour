@@ -266,8 +266,8 @@ FLEET_MAP_PACKAGE_SHA256=<SHA256-of-that-ZIP-from-Technical-web>
 `map_package_sha256`; without them the robot reports `MAP_EVIDENCE_MISSING` and never `motionReady`.
 A ZIP left from the previous map passes every other check, so it must change with the MapKey.
 
-The file has two halves (`robot/README.md`, "Fleet Sync setup on the miniPC"): `setup_fleet_sync.py`
-writes the identity (`FLEET_SYNC_URL`, `FLEET_ROBOT_CODE`, `FLEET_ROBOT_CREDENTIAL_FILE` and the key
+The file has two halves (`robot/README.md`, "Fleet Sync setup on the miniPC"): `robot fleet setup`
+(`setup_fleet_sync.py` of the installed launcher release) writes the identity (`FLEET_SYNC_URL`, `FLEET_ROBOT_CODE`, `FLEET_ROBOT_CREDENTIAL_FILE` and the key
 file) once per MiniPC, and the four map lines are written by `fleet_bridge` itself when it receives
 `LoadMap` (ADR-0090; `robot map use <zip> --map-key … --frame-id … --sha256 …` remains the manual way).
 The identity alone is a complete file: the bridge starts on it and waits for the map. Each writer
@@ -283,8 +283,8 @@ test.
 
 Setup order: register the physical RobotCode, assign the uploaded map version
 in the Technical Staff web console, then in its MiniPC step issue the Fleet Sync
-credential and run `setup_fleet_sync.py` right away with the values the web lists
-(the key is shown once), and `robot map use` for the assigned map. After the
+credential and run `robot fleet setup` right away with the values the web lists
+(the key is shown once); the map then loads by itself (ADR-0090). After the
 Backend release that stores assignments in SQL, remove old
 `FleetSync__RobotContexts__*` entries from `/etc/campustour/api.env`.
 

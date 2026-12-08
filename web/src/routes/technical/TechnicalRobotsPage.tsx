@@ -235,7 +235,7 @@ const keyStatusOf = (credential: { data?: RobotCredentialView; isPending: boolea
   credential.data ? (credential.data.status === 'ACTIVE' ? 'active' : 'missing') : credential.isPending ? 'checking' : 'unknown'
 
 /**
- * The one thing to do next. Identity comes first: issuing a key and running setup_fleet_sync.py no longer need a map.
+ * The one thing to do next. Identity comes first: issuing a key and running robot fleet setup no longer need a map.
  * While the key is still loading, nothing is next so the checklist does not jump to map and back (1.5). Once a key
  * exists (or failed to load), an unassigned robot goes to the Map step (matching the server's ASSIGN_MAP); otherwise
  * follow the server's `readiness.nextStep`, then the on-site release.
