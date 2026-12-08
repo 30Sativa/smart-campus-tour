@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { Pagination, SearchField, panelClass } from '../../components/ui/ConsolePrimitives'
+import { Pagination, SearchField } from '../../components/ui/ConsolePrimitives'
 import { Modal } from '../../components/ui/Drawer'
 import type { StatusTone } from '../../components/ui/status-tone'
-import { buttonClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
+import { buttonClass } from '../../components/ui/ui-classes'
 import { usePagination } from '../../components/ui/use-pagination'
 import { useMapRaster } from '../administration/pois/map/use-map-raster'
-import { DetailFact, ToneBadge, ViewDetailButton } from './TechnicalUi'
+import { DetailFact, TechPanelHead, ToneBadge, ViewDetailButton, techPanelClass } from './TechnicalUi'
+import { techTable } from './tech-table'
 import type { MapAreaOption, MapRunningRobot, MapVersionItem } from './api/technical'
 import { mapCheckLabel } from './poi-labels'
 import { useMapLabel } from './technical-hooks'
@@ -73,8 +74,8 @@ const COMPARE: Record<SortField, (a: AreaRow, b: AreaRow) => number> = {
 function SortHeading({ field, label, sort, onSort, className = '' }: { field: SortField; label: string; sort: { field: SortField; descending: boolean } | null; onSort: (field: SortField) => void; className?: string }) {
   const direction = sort?.field !== field ? 'none' : sort.descending ? 'descending' : 'ascending'
   return (
-    <th scope="col" aria-sort={direction} className={`${thClass} ${className}`}>
-      <button type="button" aria-label={`Sắp xếp theo ${label}`} onClick={() => onSort(field)} className="inline-flex items-center gap-1.5 rounded-md text-left hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]">
+    <th scope="col" aria-sort={direction} className={`${techTable.th} ${className}`}>
+      <button type="button" aria-label={`Sắp xếp theo ${label}`} onClick={() => onSort(field)} className="inline-flex items-center gap-1.5 rounded-md text-left transition-colors duration-150 hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none">
         {label}<span className="text-[#94a3b8]" aria-hidden="true">{direction === 'ascending' ? '↑' : direction === 'descending' ? '↓' : '↕'}</span>
       </button>
     </th>
@@ -162,10 +163,13 @@ function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onClose, on
 }
 
 /** One line per area, led by its newest version: only what decides the next step. The rest opens from the eye. */
-export function MapVersionTable({ items, initialMapVersionId, onUpload, onRetire }: {
+export function MapVersionTable({ items, initialMapVersionId, filter, onClearFilter, onUpload, onRetire }: {
   items: MapVersionItem[]
   /** `?map=<version>` (the dashboard's "bản đồ chưa có robot" link): that version's detail opens first. */
   initialMapVersionId?: string | null
+  /** The figure in force on the page: an area stays when any of its versions passes. */
+  filter?: (item: MapVersionItem) => boolean
+  onClearFilter?: () => void
 } & Actions) {
   const [search, setSearch] = useState('')
   const mapVersionLabel = useMapLabel(items)
@@ -176,40 +180,38 @@ export function MapVersionTable({ items, initialMapVersionId, onUpload, onRetire
   const [sort, setSort] = useState<{ field: SortField; descending: boolean } | null>(null)
   const term = search.trim().toLowerCase()
   const areas = groupByArea(items)
-  const rows = areas.filter(({ latest: { map } }) => map.areaName.toLowerCase().includes(term) || map.areaKey.toLowerCase().includes(term))
+  const rows = areas.filter(({ latest: { map }, versions }) => (map.areaName.toLowerCase().includes(term) || map.areaKey.toLowerCase().includes(term)) && (!filter || versions.some(filter)))
   const sorted = sort ? [...rows].sort((a, b) => (sort.descending ? -1 : 1) * COMPARE[sort.field](a, b)) : rows
-  const paged = usePagination(sorted, PAGE_SIZE, `${term}|${sort?.field}|${sort?.descending}`)
+  const paged = usePagination(sorted, PAGE_SIZE, `${term}|${sort?.field}|${sort?.descending}|${filter ? rows.length : 'all'}`)
   const toggleSort = (field: SortField) => setSort(sort?.field === field ? { field, descending: !sort.descending } : { field, descending: false })
   const viewedArea = viewing && areas.find(area => area.latest.map.areaKey === viewing.areaKey)
 
   return (
-    <section className={panelClass} aria-label="Danh sách bản đồ theo khu vực">
-      <div className="flex flex-col gap-3 border-b border-[#f1f5f9] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-        <h2 className="text-[15px] font-semibold text-[#0f172a]">Danh sách bản đồ</h2>
-        <SearchField value={search} onChange={setSearch} label="Tìm khu vực" placeholder="Tìm theo khu vực" className="sm:w-64" />
-      </div>
-      {rows.length === 0 ? <EmptyState variant="noMatch" title="Không có khu vực nào phù hợp" onClear={() => setSearch('')} /> : <>
+    <section className={techPanelClass} aria-label="Danh sách bản đồ theo khu vực">
+      <TechPanelHead title="Khu vực và phiên bản" description={`${rows.length} khu vực, phiên bản mới nhất đứng đầu mỗi dòng`}
+        action={<SearchField value={search} onChange={setSearch} label="Tìm khu vực" placeholder="Tìm theo khu vực" className="w-full sm:w-56" />} />
+      {rows.length === 0 ? <EmptyState variant="noMatch" title="Không có khu vực nào phù hợp" onClear={() => { setSearch(''); onClearFilter?.() }} /> : <>
         <div className="overflow-x-auto">
-          {/* Below xl the version and upload time fold under the area name, so the table fits a narrow screen without scrolling. */}
-          <table className="w-full text-left">
-            <thead className="border-b border-[#e2e8f0]"><tr><SortHeading field="area" label="Khu vực" sort={sort} onSort={toggleSort} /><SortHeading field="version" label="Phiên bản" sort={sort} onSort={toggleSort} className="hidden xl:table-cell" /><SortHeading field="uploaded" label="Tải lên lúc" sort={sort} onSort={toggleSort} className="hidden xl:table-cell" /><SortHeading field="file" label="Tệp bản đồ" sort={sort} onSort={toggleSort} /><SortHeading field="run" label="Robot đang chạy" sort={sort} onSort={toggleSort} /><th scope="col" className={`${thClass} text-center`}>Thao tác</th></tr></thead>
-            <tbody className="divide-y divide-[#eef1f4]">
+          {/* The table shares the row with the upload form, so the version and upload time fold under the area name until 2xl. */}
+          <table className={techTable.table}>
+            <thead className={`${techTable.head} max-md:hidden`}><tr><SortHeading field="area" label="Khu vực" sort={sort} onSort={toggleSort} /><SortHeading field="version" label="Phiên bản" sort={sort} onSort={toggleSort} className="hidden 2xl:table-cell" /><SortHeading field="uploaded" label="Tải lên lúc" sort={sort} onSort={toggleSort} className="hidden 2xl:table-cell" /><SortHeading field="file" label="Tệp bản đồ" sort={sort} onSort={toggleSort} /><SortHeading field="run" label="Robot đang chạy" sort={sort} onSort={toggleSort} /><th scope="col" className={`${techTable.th} text-right`}>Thao tác</th></tr></thead>
+            <tbody className={techTable.body}>
               {paged.rows.map(area => {
                 const { latest, versions } = area
                 const { map } = latest
                 const file = fileStatus(latest)
                 const { running } = area
                 return (
-                  <tr key={map.areaKey} className={rowClass}>
-                    <td className={tdClass}><span className="font-semibold text-[#0f172a]">{map.areaName}</span> <span className="font-mono text-[11.5px] text-[#64748b]">{map.areaKey}</span>
-                      <p className="text-[11.5px] text-[#64748b] xl:hidden">Phiên bản {map.versionNumber}{versions.length > 1 ? ` (${versions.length - 1} bản cũ)` : ''} · {formatDateTime(map.uploadedAt)}</p></td>
-                    <td className={`${tdClass} hidden xl:table-cell`}><span className="font-semibold">{map.versionNumber}</span>{versions.length > 1 && <p className="text-[11.5px] text-[#64748b]">{versions.length - 1} bản cũ</p>}</td>
-                    <td className={`${tdClass} hidden whitespace-nowrap text-[13px] text-[#64748b] xl:table-cell`}>{formatDateTime(map.uploadedAt)}</td>
-                    <td className={tdClass}><ToneBadge tone={file.tone}>{file.label}</ToneBadge></td>
-                    <td className={tdClass}>{running
-                      ? <><span className="font-semibold text-[#0f172a]">{robotLabel(running.robot)}</span>{running.versionNumber !== map.versionNumber && <span className="text-[11.5px] text-[#64748b]"> · phiên bản {running.versionNumber}</span>}<p className="mt-0.5"><ReadinessBadge readiness={running.robot.readiness} /></p></>
-                      : <span className="text-[13px] text-muted">Chưa có robot</span>}</td>
-                    <td className={tdClass}><div className="flex items-center justify-center gap-2">
+                  <tr key={map.areaKey} className={techTable.row}>
+                    <td className={techTable.td}><span className={techTable.name}>{map.areaName}</span> <span className={`font-mono ${techTable.sub}`}>{map.areaKey}</span>
+                      <p className={`${techTable.sub} 2xl:hidden`}>Phiên bản {map.versionNumber}{versions.length > 1 ? ` (${versions.length - 1} bản cũ)` : ''} · {formatDateTime(map.uploadedAt)}</p></td>
+                    <td className={`${techTable.td} hidden 2xl:table-cell`}><span className="font-semibold tabular-nums">{map.versionNumber}</span>{versions.length > 1 && <p className={techTable.sub}>{versions.length - 1} bản cũ</p>}</td>
+                    <td className={`${techTable.td} hidden whitespace-nowrap text-[#5b6b7f] tabular-nums 2xl:table-cell`}>{formatDateTime(map.uploadedAt)}</td>
+                    <td className={techTable.td}><ToneBadge tone={file.tone}>{file.label}</ToneBadge></td>
+                    <td className={techTable.td}>{running
+                      ? <><span className="font-semibold text-[#0f172a]">{robotLabel(running.robot)}</span>{running.versionNumber !== map.versionNumber && <span className={techTable.sub}> · phiên bản {running.versionNumber}</span>}<p className="mt-0.5"><ReadinessBadge readiness={running.robot.readiness} /></p></>
+                      : <span className="text-[13px] text-[#5b6b7f]">Chưa có robot</span>}</td>
+                    <td className={techTable.td}><div className="flex items-center gap-2 md:justify-end">
                       <ViewDetailButton label={`Xem chi tiết ${mapVersionLabel(map)}`} onClick={() => setViewing({ areaKey: map.areaKey, itemId: map.id })} />
                     </div></td>
                   </tr>

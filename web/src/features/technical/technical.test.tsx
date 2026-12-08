@@ -303,7 +303,7 @@ describe('Technical Staff API integration', () => {
     runningRobot = { ...mapItem.runningRobot, readiness: notReady('Robot amr-01 chưa kiểm tra triển khai trên bản đồ này.') }
     renderPage(<TechnicalMapsPage />)
     const figures = within(await screen.findByRole('region', { name: 'Tình trạng bản đồ' }))
-    expect(figures.getByText('Có robot sẵn sàng').closest('div')).toHaveTextContent(/^Có robot sẵn sàng0$/)
+    expect(figures.getByRole('button', { name: 'Có robot sẵn sàng: 0' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết Library · v1' }))
     const detail = within(await screen.findByRole('dialog', { name: 'Library · v1' }))
     expect(within(detail.getByText('Trạng thái').closest('div')!).getByText('Từng kiểm tra triển khai đạt')).toBeInTheDocument()
@@ -313,7 +313,30 @@ describe('Technical Staff API integration', () => {
   it('counts a ready robot in Có robot sẵn sàng', async () => {
     renderPage(<TechnicalMapsPage />)
     const figures = within(await screen.findByRole('region', { name: 'Tình trạng bản đồ' }))
-    expect(figures.getByText('Có robot sẵn sàng').closest('div')).toHaveTextContent(/^Có robot sẵn sàng1$/)
+    expect(figures.getByRole('button', { name: 'Có robot sẵn sàng: 1' })).toBeInTheDocument()
+  })
+
+  // The figures filter the list: an area stays while any of its versions is counted, and the filter clears from the empty list.
+  it('filters the areas by the figure in force', async () => {
+    renderPage(<TechnicalMapsPage />)
+    const figures = within(await screen.findByRole('region', { name: 'Tình trạng bản đồ' }))
+    expect(figures.getByRole('button', { name: /^Phiên bản đã tải lên:/ })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(figures.getByRole('button', { name: 'Có robot sẵn sàng: 1' }))
+    expect(figures.getByRole('button', { name: 'Có robot sẵn sàng: 1' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('Library')).toBeInTheDocument()
+    fireEvent.click(figures.getByRole('button', { name: /^Chưa từng kiểm tra triển khai:/ }))
+    expect(screen.queryByText('Library')).not.toBeInTheDocument()
+    expect(screen.getByText('Không có khu vực nào phù hợp')).toBeInTheDocument()
+  })
+
+  it('opens the upload form beside the list on the area whose detail asked for a new version', async () => {
+    renderPage(<TechnicalMapsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Library · v1' }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Library · v1' })).getByRole('button', { name: 'Tải phiên bản mới' }))
+    const form = within(screen.getByRole('region', { name: 'Tải lên bản đồ mới' }))
+    expect(form.getByText('Phiên bản mới cho Library')).toBeInTheDocument()
+    expect(form.getByLabelText('Khu vực đã có')).toBeChecked()
+    await waitFor(() => expect(form.getByLabelText('Chọn khu vực')).toHaveValue('library'))
   })
 
   it('links "Mở thiết lập robot" from the map detail straight to that robot setup dialog', async () => {
@@ -325,7 +348,9 @@ describe('Technical Staff API integration', () => {
 
   it('uploads a new map version into the selected existing area and reports the server version', async () => {
     renderPage(<TechnicalMapsPage />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Tải lên bản đồ mới' }))
+    // The form sits beside the list, with no dialog to open first.
+    expect(await screen.findByRole('region', { name: 'Tải lên bản đồ mới' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     fireEvent.click(screen.getByLabelText('Khu vực đã có'))
     await screen.findByRole('option', { name: /Library · library/ })
     fireEvent.click(screen.getByLabelText('Khu vực mới'))
@@ -358,7 +383,9 @@ describe('Technical Staff API integration', () => {
   it('shows area lookup errors and retries the complete catalog', async () => {
     failMapAreaLookup = true
     renderPage(<TechnicalMapsPage />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Tải lên bản đồ mới' }))
+    // The version list asks for the areas too; wait for it so its lookup does not restart the one the form shows.
+    await screen.findByText('Library')
+    await screen.findByRole('region', { name: 'Tải lên bản đồ mới' })
     fireEvent.click(screen.getByLabelText('Khu vực đã có'))
     expect(await screen.findByText('Area lookup unavailable.')).toBeInTheDocument()
     failMapAreaLookup = false
@@ -1121,13 +1148,14 @@ describe('Technical Staff API integration', () => {
 
   it('records a POI check against its submitted revision and row version', async () => {
     renderPage(<TechnicalPoisPage />)
-    expect(await screen.findByText('Library')).toBeInTheDocument()
+    expect(await within(screen.getByRole('region', { name: 'Danh sách kiểm chứng POI' })).findByText('Library')).toBeInTheDocument()
     expect(screen.queryByText('Giới thiệu thư viện.')).not.toBeInTheDocument()
     expect(screen.queryByText(/^1, 2, 0$/)).not.toBeInTheDocument()
-    expect(await screen.findByText('Library · v1')).toBeInTheDocument()
+    expect(await within(screen.getByRole('region', { name: 'Danh sách kiểm chứng POI' })).findByText(/^Library · v1/)).toBeInTheDocument()
     expect(screen.queryByText(/library-v1/)).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết Library' }))
-    const detail = within(screen.getByRole('dialog', { name: 'Library' }))
+    // The first POI's detail sits beside the list with no dialog to open.
+    const detail = within(screen.getByRole('region', { name: 'Chi tiết POI' }))
+    expect(detail.getByRole('heading', { name: 'Library' })).toBeInTheDocument()
     // Narration is Staff content (ADR-0060): Technical sees its state only, never its text or an edit control.
     expect(detail.getByText('Chưa có')).toBeInTheDocument()
     expect(detail.getByText('Staff viết và duyệt; không ảnh hưởng kết quả kiểm chứng.')).toBeInTheDocument()
@@ -1154,9 +1182,15 @@ describe('Technical Staff API integration', () => {
       ({ ...queueItem, proposalId: id, revision: { ...queueItem.revision, id: `rev-${id}`, name, submittedAt } })
     poiQueue = [at('old', 'Cổng cũ', '2026-11-04T07:15:00Z'), at('new', 'Sảnh mới', '2026-11-16T04:24:00Z'), at('mid', 'Thư viện', '2026-11-15T15:40:00Z')]
     renderPage(<TechnicalPoisPage />)
-    await screen.findByText('Sảnh mới')
-    const names = within(screen.getByRole('table')).getAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell')[0].querySelector('span')?.textContent)
+    await screen.findByRole('button', { name: /^Sảnh mới/ })
+    const names = within(screen.getByRole('region', { name: 'Danh sách kiểm chứng POI' })).getAllByRole('listitem').map(item => item.querySelector('span')?.textContent)
     expect(names).toEqual(['Sảnh mới', 'Thư viện', 'Cổng cũ'])
+    // The newest is the one shown beside the list until another is chosen.
+    expect(screen.getByRole('button', { name: /^Sảnh mới/ })).toHaveAttribute('aria-current', 'true')
+    fireEvent.click(screen.getByRole('button', { name: /^Cổng cũ/ }))
+    expect(screen.getByRole('button', { name: /^Cổng cũ/ })).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('button', { name: /^Sảnh mới/ })).not.toHaveAttribute('aria-current')
+    expect(within(screen.getByRole('region', { name: 'Chi tiết POI' })).getByRole('heading', { name: 'Cổng cũ' })).toBeInTheDocument()
   })
 
   const openPoiCheck = async () => {
@@ -1354,12 +1388,12 @@ describe('Technical Staff API integration', () => {
       { id: 'v2', proposalId: 'proposal-2', proposalRevisionId: 'revision-2a', revisionNumber: 1, mapKey: 'library-v1', robotCode: 'amr-01', resultCode: 'PASS', reached: true, stopped: true, localizationPassed: true, cameraPresetConfirmed: true, reason: null, evidenceNote: 'Lần hai đạt.', checkedAt: '2026-10-28T10:00:00Z' },
     ] }
     renderPage(<TechnicalPoisPage />)
-    expect(await screen.findByText('Library')).toBeInTheDocument()
+    expect(await within(screen.getByRole('region', { name: 'Danh sách kiểm chứng POI' })).findByText('Library')).toBeInTheDocument()
     expect(screen.queryByText('Sảnh đã đạt')).not.toBeInTheDocument()
 
     fireEvent.click(await screen.findByRole('button', { name: /Đã đạt: 1/ }))
     expect(screen.getByRole('button', { name: /Đã đạt: 1/ })).toHaveAttribute('aria-pressed', 'true')
-    expect(await screen.findByText('Sảnh đã đạt')).toBeInTheDocument()
+    expect(await within(screen.getByRole('region', { name: 'Danh sách kiểm chứng POI' })).findByText('Sảnh đã đạt')).toBeInTheDocument()
     expect(screen.queryByText('Library')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Ghi kết quả' })).not.toBeInTheDocument()
 
@@ -1377,7 +1411,7 @@ describe('Technical Staff API integration', () => {
     renderPage(<TechnicalPoisPage />)
     fireEvent.click(await screen.findByRole('button', { name: /Không đạt · chờ Staff: 1/ }))
     expect(await screen.findByText('Kỹ thuật không cần làm gì cho tới khi Staff gửi lại.')).toBeInTheDocument()
-    expect(await screen.findByText('POI không đạt')).toBeInTheDocument()
+    expect(await within(screen.getByRole('region', { name: 'Danh sách kiểm chứng POI' })).findByText('POI không đạt')).toBeInTheDocument()
     expect(screen.getByText('Chờ Staff sửa và gửi lại')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Ghi kết quả' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Xem kết quả' })).toBeInTheDocument()

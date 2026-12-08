@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ChevronRight, CircleAlert, CircleCheck, TriangleAlert } from 'lucide-react'
-import { panelClass } from '../../components/ui/ConsolePrimitives'
+import { ChevronRight, CircleAlert, CircleCheck, Info } from 'lucide-react'
+import { buttonClass } from '../../components/ui/ui-classes'
 import type { StatusTone } from '../../components/ui/status-tone'
 import type { TechnicalActionItem, TechnicalKpiSummary } from './api/diagnostics-api'
 import type { PhysicalRobotOption } from './api/technical'
 import { connectionStatusView } from './diagnostics-status'
 import { actionItemDescription, readinessView } from './robot-readiness'
 import { technicalInternalLink } from './technical-nav'
-import { OVERVIEW_BAR, overviewDotClass, overviewSegmentClass } from './overview-palette'
+import { overviewDotClass, overviewSegmentClass } from './overview-palette'
+import { TechPanelHead, techPanelClass } from './TechnicalUi'
 
 /**
  * The Technical overview's charts. Every figure is read from the one Dashboard
@@ -16,7 +17,7 @@ import { OVERVIEW_BAR, overviewDotClass, overviewSegmentClass } from './overview
  * nothing here is a trend, and nothing is estimated.
  */
 
-const TRACK = 'bg-[#eef1f4]'
+const TRACK = 'bg-[#f1f5f9]'
 
 /** Connection states in the order the eye should meet them: working first, then what needs a look. */
 const FLEET_PARTS = [
@@ -33,20 +34,17 @@ const READINESS_PARTS = ['READY', 'NOT_READY', 'NOT_SET_UP'] as const
  * One card of the overview. `label` names what the card is about and never changes (it is the region's name);
  * `title` says what the figures mean right now, so the card reads as a finding rather than a heading.
  */
-export function OverviewCard({ label, title, note, className = '', children }: { label: string; title: ReactNode; note?: ReactNode; className?: string; children: ReactNode }) {
+export function OverviewCard({ label, title, note, action, className = '', children }: { label: string; title: ReactNode; note?: ReactNode; action?: ReactNode; className?: string; children: ReactNode }) {
   return (
-    <section className={`${panelClass} flex min-w-0 flex-col ${className}`} aria-label={label}>
-      <div className="flex flex-wrap items-end gap-x-3 gap-y-0.5 px-4 pt-4">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold text-[#64748b]">{label}</p>
-          <h2 className="mt-0.5 text-[15px] leading-snug font-semibold text-[#0f172a]">{title}</h2>
-        </div>
-        {note && <div className="text-xs text-[#64748b] sm:ml-auto">{note}</div>}
-      </div>
+    <section className={`${techPanelClass} flex flex-col ${className}`} aria-label={label}>
+      <TechPanelHead title={title} description={note} action={action} />
       {children}
     </section>
   )
 }
+
+/** A quiet link in a card head: "Giám sát", "Xem tất cả robot". */
+export const cardLinkClass = 'inline-flex min-h-8 items-center gap-0.5 rounded-lg px-2.5 text-[13px] font-semibold text-[#285c7d] transition-colors duration-150 hover:bg-[#f1f8fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none'
 
 type Part = { key: string; label: string; tone: StatusTone; count: number }
 
@@ -60,10 +58,10 @@ function SegmentedBar({ title, parts, summary }: { title: string; parts: Part[];
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-[13px] font-semibold text-[#334155]">{title}</h3>
-        <p className="text-xs text-[#64748b]">{summary}</p>
+        <h3 className="text-[13px] font-semibold text-[#2d3748]">{title}</h3>
+        <p className="text-[12.5px] text-[#5b6b7f]">{summary}</p>
       </div>
-      <div role="img" aria-label={parts.map(part => `${part.label}: ${part.count}`).join(', ')} className={`mt-2 flex h-7 gap-0.5 overflow-hidden rounded-md ${TRACK}`}>
+      <div role="img" aria-label={parts.map(part => `${part.label}: ${part.count}`).join(', ')} className={`mt-2 flex h-6 gap-0.5 overflow-hidden rounded-lg ${TRACK}`}>
         {parts.filter(part => part.count > 0).map(part => (
           <span key={part.key} title={`${part.label}: ${part.count}`} className={`grid min-w-0 place-items-center text-[11.5px] font-bold tabular-nums ${overviewSegmentClass[part.tone]}`} style={{ flexGrow: part.count, flexBasis: 0 }}>
             {part.count / total >= 0.12 ? part.count : ''}
@@ -72,7 +70,7 @@ function SegmentedBar({ title, parts, summary }: { title: string; parts: Part[];
       </div>
       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
         {parts.map(part => (
-          <li key={part.key} className="flex items-center gap-1.5 text-xs text-[#475569]">
+          <li key={part.key} className="flex items-center gap-1.5 text-[12.5px] text-[#2d3748]">
             <span aria-hidden="true" className={`size-2 shrink-0 rounded-sm ${overviewDotClass[part.tone]}`} />
             {part.label}
             <b className={`font-semibold tabular-nums ${part.count > 0 ? 'text-[#0f172a]' : 'text-muted'}`}>{part.count}</b>
@@ -91,13 +89,13 @@ export function FleetBreakdown({ kpis, robots }: { kpis: TechnicalKpiSummary; ro
     return { key: state, label: view.label, tone: view.tone, count: robots?.filter(robot => robot.readiness.state === state).length ?? 0 }
   })
   return (
-    <OverviewCard label="Tình trạng robot" title={fleetTitle(kpis)} note={<Link to="/technical/monitoring" className="font-semibold text-[#2d6a93] hover:underline">Giám sát</Link>}>
-      <div className="flex flex-1 flex-col gap-5 px-4 pt-3 pb-4">
+    <OverviewCard label="Tình trạng robot" title={fleetTitle(kpis)} action={<Link to="/technical/monitoring" className={cardLinkClass}>Giám sát<ChevronRight size={14} aria-hidden="true" /></Link>}>
+      <div className="flex flex-1 flex-col gap-5 px-[18px] pt-3.5 pb-4">
         <SegmentedBar title="Kết nối" parts={connection} summary={`Tổng ${kpis.totalRobots} robot`} />
         {robots
           ? <SegmentedBar title="Sẵn sàng chạy Tour" parts={readiness} summary={`Tổng ${robots.length} robot`} />
-          : <p className="text-xs text-[#64748b]">Đang tải mức sẵn sàng của robot…</p>}
-        <dl className="mt-auto flex flex-wrap gap-x-6 gap-y-1 border-t border-[#eef1f4] pt-3 text-[12.5px] text-[#64748b]">
+          : <p className="text-[12.5px] text-[#5b6b7f]">Đang tải mức sẵn sàng của robot…</p>}
+        <dl className="mt-auto flex flex-wrap gap-x-6 gap-y-1 border-t border-[#f1f5f9] pt-3 text-[12.5px] text-[#5b6b7f]">
           <div className="flex gap-1.5"><dt>Chờ kiểm tra tại chỗ</dt><dd className="font-semibold text-[#0f172a] tabular-nums">{kpis.heldForInspectionCount}</dd></div>
           <div className="flex gap-1.5"><dt>Bản đồ hợp lệ</dt><dd className="font-semibold text-[#0f172a] tabular-nums">{kpis.activeMapVersionsCount}</dd></div>
         </dl>
@@ -112,10 +110,12 @@ function fleetTitle(kpis: TechnicalKpiSummary) {
   return off === 0 ? `Cả ${kpis.totalRobots} robot đang trực tuyến` : `${off} trên ${kpis.totalRobots} robot chưa trực tuyến`
 }
 
+/** The queues in the order the work is done, each in a step of the one blue scale. */
+const QUEUE_FILL = ['bg-[#2d719e]', 'bg-[#5b9dc9]', 'bg-[#9cc3de]', 'bg-[#cbd5e1]']
+
 /**
- * The queues Technical works through, as bars on one baseline in the order the
- * work is done. Each row opens its page. Order is fixed so a refresh never
- * shuffles the rows under the pointer.
+ * The queues Technical works through, as one stacked bar (each queue its share of the whole) and a legend whose
+ * every line opens the page that clears it. Order is fixed so a refresh never shuffles the lines under the pointer.
  */
 export function WorkQueueChart({ kpis }: { kpis: TechnicalKpiSummary }) {
   const rows = [
@@ -123,23 +123,23 @@ export function WorkQueueChart({ kpis }: { kpis: TechnicalKpiSummary }) {
     { key: 'route', label: 'Tuyến chờ chạy thử', count: kpis.pendingRouteTestsCount, to: '/technical/route-tests' },
     ...(kpis.routeRerunsCount === undefined ? [] : [{ key: 'rerun', label: 'Tuyến cần chạy lại', count: kpis.routeRerunsCount, to: '/technical/route-tests' }]),
     { key: 'held', label: 'Robot chờ kiểm tra tại chỗ', count: kpis.heldForInspectionCount, to: '/technical/robots' },
-  ]
-  const max = Math.max(1, ...rows.map(row => row.count))
+  ].map((row, index) => ({ ...row, fill: QUEUE_FILL[index] }))
   const total = rows.reduce((sum, row) => sum + row.count, 0)
   const largest = rows.reduce((top, row) => row.count > top.count ? row : top, rows[0])
   return (
     <OverviewCard label="Hàng chờ kỹ thuật" title={total === 0 ? 'Không còn việc trong hàng chờ' : `${total} việc trong hàng chờ`}
       note={total > 0 ? `Nhiều nhất: ${largest.label} (${largest.count})` : undefined}>
-      <ul className="flex flex-1 flex-col justify-center gap-1 px-2 pt-2 pb-3">
+      <div aria-hidden="true" className={`mx-[18px] mt-4 flex h-2.5 gap-0.5 overflow-hidden rounded-full ${TRACK}`}>
+        {rows.filter(row => row.count > 0).map(row => <span key={row.key} className={`h-full ${row.fill}`} style={{ flexGrow: row.count, flexBasis: 0 }} />)}
+      </div>
+      <ul className="grid gap-0.5 px-2.5 pt-2.5 pb-3 sm:grid-cols-2">
         {rows.map(row => (
           <li key={row.key}>
             <Link to={row.to} aria-label={`${row.label}: ${row.count}`} title={`${row.label}: ${row.count}`}
-              className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-lg px-2 py-3 transition-colors hover:bg-[#f8fafc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] sm:grid-cols-[11rem_minmax(0,1fr)_2.5rem]">
-              <span className="truncate text-[12.5px] text-[#334155] group-hover:text-[#0f172a]">{row.label}</span>
-              <span aria-hidden="true" className={`col-span-2 row-start-2 h-2.5 overflow-hidden rounded-full sm:col-span-1 sm:row-start-auto ${TRACK}`}>
-                {row.count > 0 && <span className={`block h-full rounded-full ${OVERVIEW_BAR}`} style={{ width: `${(row.count / max) * 100}%` }} />}
-              </span>
-              <b className={`col-start-2 row-start-1 text-right text-[13px] font-semibold tabular-nums sm:col-start-auto sm:row-start-auto ${row.count > 0 ? 'text-[#0f172a]' : 'text-muted'}`}>{row.count}</b>
+              className="flex items-center gap-2 rounded-lg px-2 py-2 text-[12.5px] text-[#2d3748] transition-colors duration-150 hover:bg-[#fafcfe] hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none">
+              <span aria-hidden="true" className={`size-2 shrink-0 rounded-sm ${row.fill}`} />
+              <span className="min-w-0 flex-1 truncate">{row.label}</span>
+              <b className={`font-semibold tabular-nums ${row.count > 0 ? 'text-[#0f172a]' : 'text-[#94a3b8]'}`}>{row.count}</b>
             </Link>
           </li>
         ))}
@@ -148,10 +148,11 @@ export function WorkQueueChart({ kpis }: { kpis: TechnicalKpiSummary }) {
   )
 }
 
+/** Calm and waiting read in the soft blue; only a fault turns the callout red. */
 const SUMMARY_TONE = {
-  danger: { box: 'border-[#e7c9c3] bg-[#f7ece9]', icon: 'text-[#a85a4f]', Icon: CircleAlert },
-  warn: { box: 'border-[#e6d5b3] bg-[#f7f1e5]', icon: 'text-[#a07a35]', Icon: TriangleAlert },
-  ok: { box: 'border-[#c4d8e6] bg-[#eef4f8]', icon: 'text-[#2d6a93]', Icon: CircleCheck },
+  danger: { box: 'border-[#f5c8c2] bg-[#fff4f2]', icon: 'text-[#b23e31] ring-[#f5c8c2]', Icon: CircleAlert },
+  warn: { box: 'border-[#d9e9f5] bg-[#f1f8fe]', icon: 'text-[#2d719e] ring-[#d9e9f5]', Icon: Info },
+  ok: { box: 'border-[#d9e9f5] bg-[#f1f8fe]', icon: 'text-[#2d719e] ring-[#d9e9f5]', Icon: CircleCheck },
 } as const
 
 /**
@@ -173,14 +174,14 @@ export function HealthSummary({ items, kpis, robots }: { items: TechnicalActionI
     : kpis.totalRobots === 0 ? 'Chưa có robot đang sử dụng.' : `${kpis.connectedRobots}/${kpis.totalRobots} robot trực tuyến.`
   const to = first ? technicalInternalLink(first.linkUrl) : null
   return (
-    <section aria-label="Tóm tắt tình trạng" className={`flex flex-col gap-3 rounded-xl border px-4 py-3.5 sm:flex-row sm:items-center ${box}`}>
-      <Icon size={22} className={`hidden shrink-0 sm:block ${icon}`} aria-hidden="true" />
+    <section aria-label="Tóm tắt tình trạng" className={`flex flex-col gap-3.5 rounded-[15px] border px-[18px] py-3.5 sm:flex-row sm:items-center ${box}`}>
+      <span aria-hidden="true" className={`hidden size-[34px] shrink-0 place-items-center rounded-[10px] bg-white ring-1 sm:grid ${icon}`}><Icon size={18} /></span>
       <div className="min-w-0 flex-1">
-        <h2 className="text-base leading-snug font-semibold text-[#0f172a]">{title}</h2>
-        <p className="mt-0.5 text-[12.5px] text-[#475569]">{detail}</p>
+        <h2 className="text-[14.5px] leading-snug font-bold text-[#0f172a]">{title}</h2>
+        <p className="mt-0.5 text-[13px] text-[#2d3748]">{detail}</p>
       </div>
       {to && (
-        <Link to={to} className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1 self-start rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] font-semibold text-[#0f172a] transition-colors hover:bg-[#f8fafc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb] sm:self-auto">
+        <Link to={to} className={`${buttonClass('secondary')} shrink-0 self-start sm:self-auto`}>
           {danger.length > 0 ? 'Xử lý ngay' : 'Mở việc đầu tiên'}<ChevronRight size={15} aria-hidden="true" />
         </Link>
       )}

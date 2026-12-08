@@ -1,17 +1,18 @@
-import { useEffect, useMemo, useState } from 'react'
-import type { FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { FormEvent, ReactNode, Ref } from 'react'
 import { CircleCheck, CircleX, Clock3, Copy, FileUp, LoaderCircle } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
-import { PageHeader, PanelHead, StatTile, panelClass } from '../../components/ui/ConsolePrimitives'
+import { PageHeader } from '../../components/ui/ConsolePrimitives'
 import { Modal } from '../../components/ui/Drawer'
 import { copyWithNotice } from '../../components/ui/clipboard'
 import { EmptyState } from '../../components/ui/EmptyState'
-import { buttonClass, inputClass, labelClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
+import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import { ReadyRobotField } from '../../features/technical/ReadyRobotField'
 import { EvidencePhotoField, EvidencePhotoList } from '../../features/technical/EvidencePhotos'
 import { useEvidencePhotos } from '../../features/technical/use-evidence-photos'
 import { poiReturnPath, robotForMap } from '../../features/technical/robot-readiness'
-import { CheckListHead, CheckRow, ComputedResult, DetailFact, FilterStrip, NoneChecked, SaveBlockedHint, TechnicalPage, ToneBadge, ViewDetailButton } from '../../features/technical/TechnicalUi'
+import { CheckListHead, CheckRow, ComputedResult, FilterStrip, NoneChecked, SaveBlockedHint, TechPanelHead, TechTile, TechnicalPage, ToneBadge, techPanelClass } from '../../features/technical/TechnicalUi'
+import { prefersReducedMotion } from '../../features/technical/technical-motion'
 import { narrationStatus, poiObservationLabels, poiPoseCopyText, poiPoseText, poiVerifyText, verificationMethodLabel } from '../../features/technical/poi-labels'
 import { PoiPosePicker } from '../../features/administration/pois/map/PoiPosePicker'
 import { useMapRaster } from '../../features/administration/pois/map/use-map-raster'
@@ -46,16 +47,19 @@ function toRows(queue: PoiVerificationQueueItem[], proposals: PoiProposal[]): Po
 }
 
 /**
- * POI verification: one table filtered by the figure strip; recording a check
- * opens a dialog bound to the exact revision and row version it was opened on,
- * and a recorded result opens read-only.
+ * POI verification in two columns: the list the figure strip filters, and the
+ * chosen POI beside it with its map and facts. Recording a check opens a dialog
+ * bound to the exact revision and row version it was opened on, and a recorded
+ * result opens read-only.
  */
 export default function TechnicalPoisPage() {
   const proposals = usePoiVerificationQueue()
   const allProposals = usePoiProposals()
   // Holds the row itself: saving moves it between lists, and the dialog must not unmount mid-save.
   const [selected, setSelected] = useState<PoiRow | null>(null)
-  const [viewing, setViewing] = useState<PoiRow | null>(null)
+  // The POI shown beside the list; the first one in the list while none is chosen or the chosen one left it.
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const detailRef = useRef<HTMLElement>(null)
   // `?poi=<proposalId>` is where the robot page sends someone back to: it reopens that POI's check or its result.
   const [searchParams, setSearchParams] = useSearchParams()
   const [linkedPoi, setLinkedPoi] = useState(() => searchParams.get('poi'))
@@ -73,13 +77,12 @@ export default function TechnicalPoisPage() {
     return map ? mapLabel(map) : mapKey
   }
   const [filter, setFilter] = useState<PoiFilter>('pending')
-
   const rows = useMemo(() => toRows(proposals.data ?? [], allProposals.data ?? []), [proposals.data, allProposals.data])
   // Opened once both lists are in, then held like any other selection so a save does not unmount it.
   if (linkedPoi && proposals.isSuccess && !allProposals.isPending) {
     const row = rows.find(item => item.proposalId === linkedPoi)
     setLinkedPoi(null)
-    if (row) setSelected(row)
+    if (row) { setSelected(row); setFilter(row.filter); setActiveId(row.proposalId) }
   }
   // Newest submission first; a revision without a submit time goes last.
   const visible = rows.filter(row => row.filter === filter)
@@ -87,6 +90,12 @@ export default function TechnicalPoisPage() {
   const count = (value: PoiFilter) => rows.filter(row => row.filter === value).length
   // The queue alone is enough for the first two figures; only recorded results need the full list.
   const recordedCount = (value: PoiFilter) => allProposals.isPending ? '…' : allProposals.isError ? '-' : count(value)
+  const active = visible.find(row => row.proposalId === activeId) ?? visible[0]
+  // Stacked below xl, the detail sits under the list: bring it up after a pick so the tap shows something.
+  const choose = (row: PoiRow) => {
+    setActiveId(row.proposalId)
+    if (window.matchMedia?.('(max-width: 1279px)').matches) detailRef.current?.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
+  }
 
   return (
     <TechnicalPage>
@@ -94,38 +103,41 @@ export default function TechnicalPoisPage() {
         action={<Link className={buttonClass('secondary')} to="/technical/pois/import"><FileUp size={15} aria-hidden="true" />Nhập từ file</Link>} />
 
       {!proposals.isPending && !proposals.error && (
-        <div className="mb-3">
+        <div className="mb-4">
           <FilterStrip label="Lọc POI theo trạng thái kiểm chứng" selected={filter} columns="sm:grid-cols-3">
-            <StatTile icon={Clock3} label="Chờ kiểm chứng" value={count('pending')} tone="warn" onClick={() => setFilter('pending')} pressed={filter === 'pending'} />
-            <StatTile icon={CircleX} label={poiVerifyText.failWaitingStaff} value={recordedCount('retry')} onClick={() => setFilter('retry')} pressed={filter === 'retry'} />
-            <StatTile icon={CircleCheck} label="Đã đạt" value={recordedCount('passed')} onClick={() => setFilter('passed')} pressed={filter === 'passed'} />
+            <TechTile icon={Clock3} label="Chờ kiểm chứng" value={count('pending')} hint="Staff đã gửi, cần kiểm tại robot" onClick={() => setFilter('pending')} pressed={filter === 'pending'} />
+            <TechTile icon={CircleX} label={poiVerifyText.failWaitingStaff} value={recordedCount('retry')} hint="Staff sửa rồi gửi lại" onClick={() => setFilter('retry')} pressed={filter === 'retry'} />
+            <TechTile icon={CircleCheck} label="Đã đạt" value={recordedCount('passed')} hint="Staff dùng được trong tuyến" onClick={() => setFilter('passed')} pressed={filter === 'passed'} />
           </FilterStrip>
         </div>
       )}
 
-      <section className={panelClass} aria-label="Danh sách kiểm chứng POI">
-        <PanelHead title={filterText[filter].title} description={filterText[filter].intro} />
-        {filter !== 'pending' && allProposals.isError && <div role="alert" className="space-y-2 border-b border-[#eef1f4] p-4 text-[13px] text-[#b23e31]"><p>{errorText(allProposals.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void allProposals.refetch()}>Tải lại danh sách POI</button></div>}
-        {proposals.isPending ? <p className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#64748b]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải…</p> : proposals.error ? <p role="alert" className="p-4 text-[13px] text-[#b23e31]">{errorText(proposals.error)}</p> : (
-          <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left">
-              <thead className="border-b border-[#e2e8f0]"><tr><th className={thClass}>POI</th><th className={thClass}>Bản đồ</th><th className={thClass}>Trạng thái</th><th className={thClass}>Đã gửi</th><th className={`${thClass} text-center`}>Thao tác</th></tr></thead>
-              <tbody className="divide-y divide-[#eef1f4]">
-                {visible.map((item) => <tr key={`${item.proposalId}:${item.revision.revisionNumber}`} className={rowClass}>
-                  <td className={tdClass}><span className="font-semibold text-[#0f172a]">{item.revision.name}</span><p className="text-[11.5px] text-[#64748b]">{item.revision.purpose}</p></td>
-                  <td className={tdClass}>{mapName(item.revision.mapKey)}</td>
-                  <td className={tdClass}><PoiStatus row={item} />{noReadyRobot(item) && <p className="mt-0.5 text-[11.5px] text-[#64748b]">{poiVerifyText.noReadyRobot}</p>}</td>
-                  <td className={`${tdClass} text-xs text-[#64748b]`}>{submittedText(item)}</td>
-                  <td className={tdClass}><div className="flex items-center justify-center gap-2"><button className={buttonClass('secondary', 'sm')} type="button" onClick={() => setSelected(item)}>{item.recordable ? 'Ghi kết quả' : 'Xem kết quả'}</button><ViewDetailButton label={`Xem chi tiết ${item.revision.name}`} onClick={() => setViewing(item)} /></div></td>
-                </tr>)}
-                {!visible.length && <tr><td colSpan={5}><EmptyState variant="empty" title={filterText[filter].empty} /></td></tr>}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]">
+        <section className={techPanelClass} aria-label="Danh sách kiểm chứng POI">
+          <TechPanelHead title={filterText[filter].title} description={filterText[filter].intro ?? (proposals.isSuccess ? `${visible.length} POI, gửi mới nhất đứng đầu` : undefined)} />
+          {filter !== 'pending' && allProposals.isError && <div role="alert" className="space-y-2 border-b border-[#f1f5f9] px-[18px] py-3.5 text-[13px] text-[#b23e31]"><p>{errorText(allProposals.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void allProposals.refetch()}>Tải lại danh sách POI</button></div>}
+          {proposals.isPending ? <p className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#5b6b7f]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải…</p>
+            : proposals.error ? <p role="alert" className="px-[18px] py-4 text-[13px] text-[#b23e31]">{errorText(proposals.error)}</p>
+            : visible.length ? (
+              <ul className="space-y-0.5 p-1.5">
+                {visible.map(item => {
+                  const current = item.proposalId === active?.proposalId
+                  return <li key={`${item.proposalId}:${item.revision.revisionNumber}`}>
+                    <button type="button" aria-current={current ? 'true' : undefined} onClick={() => choose(item)}
+                      className={`grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-2.5 gap-y-0.5 rounded-[11px] border px-3 py-2.5 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none ${current ? 'border-[#d9e9f5] bg-[#f1f8fe]' : 'border-transparent hover:bg-[#fafcfe]'}`}>
+                      <span className="truncate text-[13.5px] font-semibold text-[#0f172a]">{item.revision.name}</span>
+                      <span className="text-[11.5px] whitespace-nowrap text-[#5b6b7f] tabular-nums">{submittedText(item)}</span>
+                      <span className="col-span-2 truncate text-xs text-[#5b6b7f]">{mapName(item.revision.mapKey)} · {item.revision.purpose}</span>
+                    </button>
+                  </li>
+                })}
+              </ul>
+            ) : <EmptyState variant="empty" title={filterText[filter].empty} />}
+        </section>
 
-      {viewing && <PoiDetailModal row={viewing} mapName={mapName(viewing.revision.mapKey)} onClose={() => setViewing(null)} onRecord={() => { setViewing(null); setSelected(viewing) }} />}
+        {active && <PoiDetail ref={detailRef} row={active} mapName={mapName(active.revision.mapKey)} noReadyRobot={noReadyRobot(active)} onOpen={() => setSelected(active)} />}
+      </div>
+
       {selected?.recordable && <VerifyModal key={selected.proposalId} proposal={selected} mapName={mapName(selected.revision.mapKey)} onClose={() => setSelected(null)} />}
       {selected && !selected.recordable && <PoiResultModal key={selected.proposalId} proposalId={selected.proposalId} revision={selected.revision} mapName={mapName(selected.revision.mapKey)} onClose={() => setSelected(null)} />}
     </TechnicalPage>
@@ -146,24 +158,31 @@ function MethodBadge({ method }: { method?: string | null }) {
   return method ? <span className="ml-1"><ToneBadge tone="info">{verificationMethodLabel[method] ?? method}</ToneBadge></span> : null
 }
 
-/** What the table leaves out: where the robot must go and what it will say there. */
-function PoiDetailModal({ row, mapName, onClose, onRecord }: { row: PoiRow; mapName: string; onClose: () => void; onRecord: () => void }) {
+/** One fact of the chosen POI: a small label over its value. */
+function Fact({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
+  return <div className={wide ? 'col-span-2' : 'min-w-0'}><dt className="text-[11.5px] text-[#5b6b7f]">{label}</dt><dd className="mt-0.5 text-[13px] text-[#0f172a]">{children}</dd></div>
+}
+
+/** The chosen POI beside the list: where the robot must stop, which way the camera looks, and what to record. */
+function PoiDetail({ ref, row, mapName, noReadyRobot, onOpen }: { ref: Ref<HTMLElement>; row: PoiRow; mapName: string; noReadyRobot: boolean; onOpen: () => void }) {
   const { revision } = row
+  const narration = narrationStatus(row.narration)
   return (
-    <Modal open title={revision.name} onClose={onClose}
-      footer={<div className="flex justify-end"><button type="button" className={buttonClass('primary')} onClick={onRecord}>{row.recordable ? 'Ghi kết quả' : 'Xem kết quả'}</button></div>}>
-      <dl className="divide-y divide-[#f1f5f9]">
-        <DetailFact label="Trạng thái"><PoiStatus row={row} /></DetailFact>
-        <DetailFact label="Mục đích">{revision.purpose}</DetailFact>
-        {revision.description && <DetailFact label="Mô tả">{revision.description}</DetailFact>}
-        <DetailFact label="Bản đồ">{mapName}</DetailFact>
-        <DetailFact label="Phiên bản POI">{revision.revisionNumber}</DetailFact>
-        <DetailFact label="Tọa độ"><PoiPose revision={revision} /></DetailFact>
-        <DetailFact label="Đầu camera VR">{headPresetLabel(revision.cameraPreset)}</DetailFact>
-        <DetailFact label="Thuyết minh"><ToneBadge tone={narrationStatus(row.narration).tone}>{narrationStatus(row.narration).label}</ToneBadge><p className="mt-0.5 text-[11.5px] text-[#64748b]">Staff viết và duyệt; không ảnh hưởng kết quả kiểm chứng.</p></DetailFact>
-      </dl>
-      <PoiPoseMap revision={revision} />
-    </Modal>
+    <section ref={ref} className={`${techPanelClass} scroll-mt-4`} aria-label="Chi tiết POI">
+      <TechPanelHead title={revision.name} description={`${mapName} · Phiên bản POI ${revision.revisionNumber}`}
+        action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={onOpen}>{row.recordable ? 'Ghi kết quả' : 'Xem kết quả'}</button>} />
+      <div className="grid md:grid-cols-[minmax(0,1.35fr)_minmax(210px,1fr)]">
+        <div className="min-w-0 px-[18px] pb-4 md:pr-0"><PoiPoseMap revision={revision} caption="Hướng nhìn của đầu camera VR" /></div>
+        <dl className="grid grid-cols-2 content-start gap-x-4 gap-y-3 px-[18px] py-4">
+          <Fact label="Trạng thái" wide><PoiStatus row={row} />{noReadyRobot && <p className="mt-0.5 text-[11.5px] text-[#5b6b7f]">{poiVerifyText.noReadyRobot}</p>}</Fact>
+          <Fact label="Tọa độ" wide><PoiPose revision={revision} /></Fact>
+          <Fact label="Đầu camera VR">{headPresetLabel(revision.cameraPreset)}</Fact>
+          <Fact label="Mục đích">{revision.purpose}</Fact>
+          {revision.description && <Fact label="Mô tả" wide><span className="text-[#2d3748]">{revision.description}</span></Fact>}
+          <Fact label="Thuyết minh" wide><ToneBadge tone={narration.tone}>{narration.label}</ToneBadge><p className="mt-0.5 text-[11.5px] text-[#5b6b7f]">Staff viết và duyệt; không ảnh hưởng kết quả kiểm chứng.</p></Fact>
+        </dl>
+      </div>
+    </section>
   )
 }
 
@@ -297,11 +316,11 @@ function PoiPose({ revision }: { revision: Pick<PoiRevision, 'x' | 'y' | 'yaw'> 
 }
 
 /** A read-only map marking the POI and its heading, so the robot can be driven there without reading numbers. */
-function PoiPoseMap({ revision }: { revision: Pick<PoiRevision, 'mapVersionId' | 'x' | 'y' | 'yaw'> }) {
+function PoiPoseMap({ revision, caption = poiVerifyText.mapCaption }: { revision: Pick<PoiRevision, 'mapVersionId' | 'x' | 'y' | 'yaw'>; caption?: string }) {
   const { map } = useMapRaster(revision.mapVersionId)
   if (!map) return null
   return <figure className="mt-3">
     <PoiPosePicker map={map} pose={{ x: revision.x, y: revision.y, yaw: revision.yaw }} viewOnly editable={false} mode="pan" onModeChange={() => {}} onPoseChange={() => {}} />
-    <figcaption className="mt-1 text-xs text-[#64748b]">{poiVerifyText.mapCaption}</figcaption>
+    <figcaption className="mt-1 text-xs text-[#5b6b7f]">{caption}</figcaption>
   </figure>
 }

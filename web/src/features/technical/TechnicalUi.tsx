@@ -1,10 +1,10 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { Check, Eye } from 'lucide-react'
+import { Check, Eye, type LucideIcon } from 'lucide-react'
+import { Link } from 'react-router'
 import { toneClass, type StatusTone } from '../../components/ui/status-tone'
 import { buttonClass } from '../../components/ui/ui-classes'
-import { StatStrip } from '../../components/ui/ConsolePrimitives'
-import { revealPage, useSlidingMarker } from './technical-motion'
+import { prefersReducedMotion, revealPage, useSlidingMarker } from './technical-motion'
 
 export function TechnicalPage({ children }: { children: ReactNode }) {
   const contentRef = useRef<HTMLDivElement>(null)
@@ -14,17 +14,94 @@ export function TechnicalPage({ children }: { children: ReactNode }) {
 }
 
 /**
- * A figure strip that filters the list below it. One bar slides under the
- * tile in force instead of each tile drawing its own, so the eye follows the
- * change of filter. `selected` is the filter value.
+ * The Technical console's surfaces: a white panel lifted by a soft shadow instead of a border, a head that says
+ * what the panel holds now, and a row of figures in one panel. Technical pages only; the shared console
+ * primitives stay as they are for Staff and Admin.
  */
-export function FilterStrip({ label, columns, selected, children }: { label: string; columns?: string; selected: string; children: ReactNode }) {
-  const { containerRef, markerRef } = useSlidingMarker<HTMLDivElement>('bar', selected)
+export const techPanelClass = 'min-w-0 overflow-hidden rounded-[15px] bg-white shadow-[0_3.5px_5.5px_rgba(0,0,0,0.04)]'
+
+export function TechPanelHead({ title, description, action, titleId }: { title: ReactNode; description?: ReactNode; action?: ReactNode; titleId?: string }) {
   return (
-    <div ref={containerRef} className="relative overflow-hidden rounded-xl [&_[aria-pressed=true]]:shadow-none">
-      <StatStrip label={label} columns={columns}>{children}</StatStrip>
-      <span ref={markerRef} aria-hidden="true" data-filter-marker className="pointer-events-none absolute top-0 left-0 z-10 bg-[#2d719e] opacity-0" />
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[#f1f5f9] px-[18px] py-3.5">
+      <div className="min-w-0">
+        <h2 id={titleId} className="text-[15px] leading-snug font-semibold text-[#0f172a]">{title}</h2>
+        {description && <p className="mt-0.5 text-[12.5px] text-[#5b6b7f]">{description}</p>}
+      </div>
+      {action && <div className="flex flex-wrap items-center gap-2">{action}</div>}
     </div>
+  )
+}
+
+/**
+ * A row of figures in one shadowed panel, cells split by hairlines. With `selected` the tiles filter the list
+ * below and one blue bar slides under the tile in force, so the eye follows the change of filter.
+ */
+export function TechTiles({ label, columns = 'grid-cols-2 md:grid-cols-4', selected, children }: { label: string; columns?: string; selected?: string; children: ReactNode }) {
+  const { containerRef, markerRef } = useSlidingMarker<HTMLElement>('bar', selected)
+  return (
+    <section ref={containerRef} aria-label={label} className={`relative grid gap-px overflow-hidden rounded-[15px] bg-[#f1f5f9] shadow-[0_3.5px_5.5px_rgba(0,0,0,0.04)] ${columns}`}>
+      {children}
+      {selected !== undefined && <span ref={markerRef} aria-hidden="true" data-filter-marker className="pointer-events-none absolute top-0 left-0 z-10 bg-[#2d719e] opacity-0" />}
+    </section>
+  )
+}
+
+/** The figure strip that filters the list below it; kept as a name for the pages that filter. */
+export function FilterStrip({ label, columns, selected, children }: { label: string; columns?: string; selected: string; children: ReactNode }) {
+  return <TechTiles label={label} columns={columns} selected={selected}>{children}</TechTiles>
+}
+
+/**
+ * One figure of a `TechTiles` row: a filter button (`onClick`, `pressed`), a link (`to`), or a plain figure.
+ * The accessible name is "label: value", so a figure is read whole. `tone="bad"` turns a count above zero red,
+ * the one colour kept for a failure.
+ */
+export function TechTile({ to, onClick, pressed, icon: Icon, label, value, hint, tone }: { to?: string; onClick?: () => void; pressed?: boolean; icon: LucideIcon; label: string; value: ReactNode; hint?: ReactNode; tone?: 'bad' }) {
+  const bad = tone === 'bad' && typeof value === 'number' && value > 0
+  const name = typeof value === 'string' || typeof value === 'number' ? `${label}: ${value}` : undefined
+  const body = (
+    <>
+      <span className={`flex items-center gap-1.5 text-[12.5px] ${pressed ? 'font-semibold text-[#285c7d]' : 'text-[#5b6b7f]'}`}><Icon size={13} aria-hidden="true" className="shrink-0" /><span className="truncate">{label}</span></span>
+      <span className={`mt-0.5 block text-2xl leading-tight font-bold tabular-nums ${bad ? 'text-[#b23e31]' : 'text-[#0f172a]'}`}><span key={name} className="ui-value-in inline-block">{value}</span></span>
+      {hint && <span className="mt-0.5 block truncate text-xs text-[#5b6b7f]">{hint}</span>}
+    </>
+  )
+  const shape = 'relative block min-w-0 bg-white px-[18px] pt-3.5 pb-[15px] text-left'
+  const interactive = 'transition-colors duration-150 hover:bg-[#fafcfe] active:bg-[#f1f8fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#5b9dc9] motion-reduce:transition-none'
+  if (onClick) return <button type="button" onClick={onClick} aria-pressed={pressed} aria-label={name} className={`${shape} ${interactive} w-full cursor-pointer`}>{body}</button>
+  if (to) return <Link to={to} aria-label={name} className={`${shape} ${interactive}`}>{body}</Link>
+  return <div className={shape}>{body}</div>
+}
+
+/**
+ * "Tự làm mới 15 giây" with a ring that fills until the next reload, restarting whenever new figures arrive
+ * (`cycleKey`). Off, the ring stays empty; with reduced motion it stays full and still.
+ */
+export function LiveRefreshToggle({ on, onToggle, seconds, cycleKey }: { on: boolean; onToggle: () => void; seconds: number; cycleKey?: string | number }) {
+  const still = prefersReducedMotion()
+  const LENGTH = 44
+  return (
+    <button type="button" aria-pressed={on} onClick={onToggle}
+      className={`inline-flex min-h-10 items-center gap-2 rounded-xl border bg-white px-3.5 text-[13.5px] font-semibold transition-colors duration-150 hover:bg-[#f1f8fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none ${on ? 'border-[#d9e9f5] text-[#285c7d]' : 'border-[#e2e8f0] text-[#5b6b7f]'}`}>
+      <svg viewBox="0 0 18 18" aria-hidden="true" className="size-4 -rotate-90">
+        <circle cx="9" cy="9" r="7" fill="none" strokeWidth="2.4" className="stroke-[#e3f0fa]" />
+        {on && <circle key={cycleKey} cx="9" cy="9" r="7" fill="none" strokeWidth="2.4" strokeLinecap="round" className="stroke-[#2d719e]" strokeDasharray={LENGTH} strokeDashoffset={still ? 0 : LENGTH}>
+          {!still && <animate attributeName="stroke-dashoffset" from={LENGTH} to="0" dur={`${seconds}s`} fill="freeze" />}
+        </circle>}
+      </svg>
+      {on ? `Tự làm mới ${seconds} giây` : 'Tự làm mới: Tắt'}
+    </button>
+  )
+}
+
+/** A robot that is sending figures now: a blue dot breathing slowly. Offline is an empty ring. */
+export function LiveDot({ live }: { live: boolean }) {
+  if (!live) return <span aria-hidden="true" className="inline-block size-2 shrink-0 rounded-full border-[1.5px] border-[#94a3b8]" />
+  return (
+    <span aria-hidden="true" className="relative inline-flex size-2 shrink-0">
+      <span className="absolute inline-flex size-full animate-ping rounded-full bg-[#2d719e] opacity-50 [animation-duration:2.4s] motion-reduce:hidden" />
+      <span className="relative inline-flex size-2 rounded-full bg-[#2d719e]" />
+    </span>
   )
 }
 
@@ -35,7 +112,7 @@ export function SlidingSwitch<T extends string>({ label, options, value, onChang
     <div ref={containerRef} role="group" aria-label={label} className={`relative inline-flex gap-0.5 rounded-[10px] bg-[#eef2f6] p-[3px] ${className}`}>
       <span ref={markerRef} aria-hidden="true" data-switch-marker className="pointer-events-none absolute top-0 left-0 rounded-lg bg-white opacity-0 shadow-[0_1px_2px_rgba(15,23,42,0.08)]" />
       {options.map(option => <button key={option.value} type="button" aria-pressed={value === option.value} onClick={() => onChange(option.value)}
-        className={`relative rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none ${value === option.value ? 'text-[#173b59]' : 'text-[#475569] hover:text-[#0f172a]'}`}>{option.label}</button>)}
+        className={`relative rounded-lg px-3 py-[5px] text-[13px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none ${value === option.value ? 'text-[#0f172a]' : 'text-[#5b6b7f] hover:text-[#0f172a]'}`}>{option.label}</button>)}
     </div>
   )
 }
