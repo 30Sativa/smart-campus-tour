@@ -368,9 +368,6 @@ there is no image pull or Compose hardware profile.
 
 ## Fleet Sync setup on the miniPC
 
-The Technical web's robot setup (step "Cài MiniPC") shows both commands with the real values filled in. The two
-halves are independent and each reports what the other still needs.
-
 ### Danh tính (một lần)
 
 Once per MiniPC, and again only for a lost or leaked key or a new MiniPC. The key is shown once on the web:
@@ -379,22 +376,22 @@ Once per MiniPC, and again only for a lost or leaked key or a new MiniPC. The ke
 python3 ~/smart-campus-tour/robot/scripts/setup_fleet_sync.py
 ```
 
-It asks `Fleet Sync URL`, `RobotCode` and `Robot credential` (hidden), writes the key file (0600) and updates only the
-three identity lines of `~/.config/campustour/fleet-sync.env`; the map lines stay. `OVERWRITE` is asked only for another
-RobotCode or when a key file would be replaced. Without a map yet it says to run `robot map use` next; with one, it
-waits for the `sct-fleet` service to reconnect and prints ✓ or the reason.
+It asks only `Fleet Sync URL`, `RobotCode` and `Robot credential` (hidden), writes the key file (0600) and updates only
+the three identity lines of `~/.config/campustour/fleet-sync.env` (any existing map lines remain compatible).
+`OVERWRITE` is asked only for another RobotCode or when a key file would be replaced.
 
-### Bản đồ (lần đầu và mỗi khi đổi)
+### Bản đồ (tự động từ web — ADR-0090)
 
-Download the assigned map's ZIP on the web, copy it to `~/.config/campustour/maps/`, then:
+Assigning or changing a map on the Technical web is sufficient. No manual ZIP copy, `MapKey`/`FrameId` entry, or SSH
+restart is needed:
 
-```bash
-robot map use ~/.config/campustour/maps/<map>.zip --map-key <MapKey> --frame-id <FrameId> --sha256 <sha>
-```
-
-It checks the ZIP against the web's SHA256 (a mismatch changes nothing), unpacks it into `robot_maps/<map>/`, sets
-`MAP=` in `~/.config/sct-robot/runtime.env` and writes the four map lines of `fleet-sync.env`. `sct-fleet` reloads the
-new settings by itself; a running `robot nav` keeps the old map until it is stopped and started again.
+1. `sct-fleet.service` polls `POST /api/fleet/commands/v1/poll` and receives the `LoadMap` command.
+2. `fleet_bridge` downloads the assigned map ZIP from `GET /api/maps/versions/{id}/package` using the robot credential,
+   verifies its SHA-256, saves it to `~/.config/campustour/maps/<sha256>.zip`, extracts YAML+PGM into `robot_maps/`,
+   and updates `FLEET_ROBOT_MAP_KEY` / `FLEET_ROBOT_FRAME_ID` in `fleet-sync.env` and `MAP=` in `runtime.env`.
+3. `fleet_bridge` invokes `robot nav-control restart` (or `stop` when unassigned) to restart `robot nav --fleet` with
+   the new map, reports `ARRIVED` (or `FAILED` with reason code) to `/api/fleet/commands/v1/{commandId}/results`, and
+   `sct-fleet` reloads `fleet_bridge` on the updated `fleet-sync.env`.
 
 ## STM32 Firmware Build Check
 

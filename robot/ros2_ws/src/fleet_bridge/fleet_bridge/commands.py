@@ -44,6 +44,17 @@ class CancelCommand:
 
 
 @dataclass(frozen=True)
+class LoadMapCommand:
+    """ADR-0090: instruct robot to self-download, verify and load its assigned map (or unload when map_version_id is None)."""
+
+    command_id: str
+    map_version_id: str | None
+    map_key: str | None
+    frame_id: str | None
+    package_sha256: str | None
+
+
+@dataclass(frozen=True)
 class CommandResult:
     """The exact bytes are kept: a retry must repeat them for the backend to see a duplicate."""
 
@@ -76,7 +87,7 @@ def parse_timestamp(value: object) -> datetime:
     return datetime.fromisoformat(f'{match.group(1)}.{fraction}{offset}')
 
 
-def parse_poll_response(body: object) -> GoToCommand | CancelCommand | None:
+def parse_poll_response(body: object) -> GoToCommand | CancelCommand | LoadMapCommand | None:
     """Raise ValueError for a body that does not follow the contract; such a command is never run."""
     if not isinstance(body, dict) or not isinstance(body.get('data'), dict) or 'command' not in body['data']:
         raise ValueError('poll response has no data.command')
@@ -86,12 +97,27 @@ def parse_poll_response(body: object) -> GoToCommand | CancelCommand | None:
     if not isinstance(command, dict):
         raise ValueError('data.command is not an object')
     command_id = _uuid(command.get('commandId'))
-    leg_id = _uuid(command.get('legId'))
     kind = command.get('kind')
+    if kind == 'LoadMap':
+        map_version_id = command.get('mapVersionId')
+        map_key = command.get('mapKey')
+        frame_id = command.get('frameId')
+        package_sha256 = command.get('packageSha256')
+        if map_version_id is None:
+            if any(v is not None for v in (map_key, frame_id, package_sha256)):
+                raise ValueError('LoadMap unload must have null mapKey, frameId and packageSha256')
+            return LoadMapCommand(command_id, None, None, None, None)
+        parsed_map_id = _uuid(map_version_id)
+        if not isinstance(map_key, str) or not map_key or not isinstance(frame_id, str) or not frame_id:
+            raise ValueError('LoadMap needs mapKey and frameId')
+        if not isinstance(package_sha256, str) or not re.fullmatch(r'[0-9a-fA-F]{64}', package_sha256):
+            raise ValueError('LoadMap needs 64-hex packageSha256')
+        return LoadMapCommand(command_id, parsed_map_id, map_key, frame_id, package_sha256.lower())
+    leg_id = _uuid(command.get('legId'))
     if kind == 'Cancel':
         return CancelCommand(command_id, leg_id)
     if kind != 'GoTo':
-        raise ValueError('command kind is not GoTo or Cancel')
+        raise ValueError('command kind is not GoTo, Cancel or LoadMap')
     map_key, frame_id = command.get('mapKey'), command.get('frameId')
     if not isinstance(map_key, str) or not map_key or not isinstance(frame_id, str) or not frame_id:
         raise ValueError('GoTo needs mapKey and frameId')
@@ -100,12 +126,15 @@ def parse_poll_response(body: object) -> GoToCommand | CancelCommand | None:
                        parse_timestamp(command.get('acceptBy')))
 
 
-def build_result(command_id: str, leg_id: str, stream_id: str, reported_at: datetime, phase: str,
-                 outcome: str | None = None, reason: str | None = None) -> CommandResult:
-    body = {
+def build_result(command_id: str, leg_id: str | None, stream_id: str, reported_at: datetime, phase: str,
+                 outcome: str | None = None, reason: str | None = None,
+                 payload: dict[str, object] | None = None) -> CommandResult:
+    body: dict[str, object] = {
         'commandId': command_id, 'legId': leg_id, 'streamId': stream_id,
         'reportedAt': utc_iso(reported_at), 'phase': phase, 'outcome': outcome, 'reason': reason,
     }
+    if payload is not None:
+        body['payload'] = payload
     return CommandResult(command_id, phase, json.dumps(body, ensure_ascii=True, allow_nan=False, separators=(',', ':')))
 
 
@@ -132,9 +161,11 @@ class _ActiveLeg:
 
 class CommandExecutor:
     def __init__(self, map_key: str, frame_id: str, navigator: Navigator, wall_clock=None, on_log=None,
-                 max_results: int = MAX_RESULTS, goto_guard: Callable[[], str | None] | None = None):
+                 max_results: int = MAX_RESULTS, goto_guard: Callable[[], str | None] | None = None,
+                 map_loader: Callable[[LoadMapCommand], tuple[str, str | None, dict[str, object] | None]] | None = None):
         # Returns the reason a GoTo must be refused right now, or None (ADR-0049, Decision 3).
         self._goto_guard = goto_guard or (lambda: None)
+        self._map_loader = map_loader
         self._map_key = map_key
         self._frame_id = frame_id
         self._navigator = navigator
@@ -171,15 +202,28 @@ class CommandExecutor:
             self._log(f'Leg {active.command.leg_id} interrupted locally: {reason}')
             self._navigator.cancel()
 
-    def handle(self, command: GoToCommand | CancelCommand, stream_id: str) -> None:
+    def handle(self, command: GoToCommand | CancelCommand | LoadMapCommand, stream_id: str) -> None:
         with self._lock:
             if command.command_id in self._seen:
                 return
             self._remember(command.command_id)
             if isinstance(command, CancelCommand):
                 self._handle_cancel(command, stream_id)
+            elif isinstance(command, LoadMapCommand):
+                self._handle_load_map(command, stream_id)
             else:
                 self._handle_goto(command, stream_id)
+
+    def _handle_load_map(self, command: LoadMapCommand, stream_id: str) -> None:
+        if self._active is not None or len(self._results) >= self._max_results:
+            self._add(build_result(command.command_id, None, stream_id, self._now(), 'REJECTED', None, 'BUSY'))
+            return
+        if self._map_loader is None:
+            self._add(build_result(command.command_id, None, stream_id, self._now(), 'REJECTED', None, 'LOAD_MAP_UNSUPPORTED'))
+            return
+        self._add(build_result(command.command_id, None, stream_id, self._now(), 'ACCEPTED'))
+        outcome, reason, payload = self._map_loader(command)
+        self._add(build_result(command.command_id, None, stream_id, self._now(), 'TERMINAL', outcome, reason, payload))
 
     def next_result(self) -> CommandResult | None:
         with self._lock:

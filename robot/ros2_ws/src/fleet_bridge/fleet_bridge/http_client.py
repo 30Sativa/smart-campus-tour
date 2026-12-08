@@ -199,6 +199,9 @@ class FleetSyncHttpClient:
         return HttpResponse(status, body, _header(headers, 'Retry-After'))
 
 
+MAX_MAP_PACKAGE_BYTES = 32 * 1024 * 1024
+
+
 class FleetCommandsHttpClient(FleetSyncHttpClient):
     """Same credential, TLS and bounds as Fleet Sync; `url` is the v1 base without a trailing slash."""
 
@@ -207,6 +210,32 @@ class FleetCommandsHttpClient(FleetSyncHttpClient):
 
     def post_result(self, command_id: str, body: str) -> HttpResponse:
         return self._post(f'{self.url}/{uuid.UUID(command_id)}/results', body)
+
+    def download_map_package(self, map_version_id: str) -> tuple[int, bytes]:
+        """Download raw map ZIP bytes from GET /api/maps/versions/{id}/package using robot auth (ADR-0090)."""
+        target = f'{maps_url_from_commands_url(self.url)}/{uuid.UUID(map_version_id)}/package'
+        request = urllib.request.Request(target, headers=self._headers(None), method='GET')
+        handlers: list[urllib.request.BaseHandler] = [NoRedirect()]
+        if self._tls is not None:
+            handlers.append(urllib.request.HTTPSHandler(context=self._tls))
+        opener = urllib.request.build_opener(*handlers)
+        try:
+            with opener.open(request, timeout=max(self.timeout_sec, 30.0)) as response:
+                raw = response.read(MAX_MAP_PACKAGE_BYTES + 1)
+                if len(raw) > MAX_MAP_PACKAGE_BYTES:
+                    raise TransportFailure('MapPackageTooLarge')
+                return response.status, raw
+        except urllib.error.HTTPError as error:
+            return error.code, b''
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as error:
+            raise TransportFailure(type(error).__name__) from None
+
+
+def maps_url_from_commands_url(commands_url: str) -> str:
+    suffix = '/api/fleet/commands/v1'
+    if not commands_url.endswith(suffix):
+        raise ValueError('commands_url does not end with /api/fleet/commands/v1')
+    return commands_url[:-len(suffix)] + '/api/maps/versions'
 
 
 def commands_url_from_sync_url(sync_url: str) -> str:

@@ -836,6 +836,57 @@ def cmd_map_use(p, package, map_key, frame_id, sha256, yaml_name, dry_run):
     return setup.wait_for_fleet(Path(STATE_DIR), saved_at, values['FLEET_ROBOT_CODE'],
                                 timeout=float(os.environ.get('SCT_FLEET_WAIT', setup.WAIT_SECONDS)))
 
+def cmd_nav_control(p, action):
+    """Stop or restart `robot nav --fleet` from inside sct-fleet.service (ADR-0090)."""
+    held = lock_info('workflow')
+    if held and held.get('workflow') != 'nav':
+        raise Refused(f'workflow {held.get("workflow")} is running; refusing nav-control {action}')
+    if held and held.get('pid'):
+        pid = int(held['pid'])
+        for sig, wait_s in ((signal.SIGINT, 10.0), (signal.SIGTERM, 5.0)):
+            try:
+                os.killpg(pid, sig)
+            except ProcessLookupError:
+                break
+            except OSError:
+                try:
+                    os.kill(pid, sig)
+                except OSError:
+                    break
+            deadline = time.monotonic() + wait_s
+            while time.monotonic() < deadline:
+                if not lock_info('workflow'):
+                    break
+                time.sleep(0.25)
+            if not lock_info('workflow'):
+                break
+        if lock_info('workflow'):
+            raise Refused('could not stop running nav workflow before timeout')
+    if action == 'stop':
+        return 0
+    os.makedirs(STATE_DIR, exist_ok=True)
+    log_path = os.path.join(STATE_DIR, 'nav-self-load.log')
+    with open(log_path, 'ab') as log_file:
+        proc = subprocess.Popen(
+            [sys.executable, os.path.abspath(__file__), 'nav', '--fleet'],
+            stdin=subprocess.DEVNULL,
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            raise Refused(f'robot nav --fleet exited early with code {proc.returncode}; see {log_path}')
+        info = lock_info('workflow')
+        if info and info.get('workflow') == 'nav':
+            return 0
+        time.sleep(0.25)
+    if proc.poll() is not None:
+        raise Refused(f'robot nav --fleet exited early with code {proc.returncode}; see {log_path}')
+    return 0
+
+
 def fleet_head_wanted(p):
     return p['FLEET_HEAD_ENABLED'].strip().lower() in ('1', 'true', 'yes', 'on')
 
@@ -1371,6 +1422,8 @@ def main(argv=None):
     fl.add_argument('--commands', action='store_true')
     fl.add_argument('--service', action='store_true', help=argparse.SUPPRESS)   # run by sct-fleet.service
     fl.add_argument('-f', '--follow', action='store_true', help='with logs: follow')
+    nc = sub.add_parser('nav-control', help='stop or restart robot nav --fleet (used by sct-fleet self-load map)')
+    nc.add_argument('action', choices=('stop', 'restart'))
     sub.add_parser('reset-latch')
     sub.add_parser('relocalize', help='redo the LiDAR initial pose (robot nav with auto pose, robot stationary)')
     sub.add_parser('viewer', help='bridge for RViz on the laptop (amr-rviz --r3)')
@@ -1546,6 +1599,8 @@ def main(argv=None):
                       'the E-stop.' + (' Clear the gate with "robot reset-latch" when ready.'
                                        if (lock_info('workflow') or {}).get('fleet') else ''))
             return run(argv, env, False, lock=('fleet', dict(commands=a.commands, pid=os.getpid())), extra_env=extra)
+        if a.cmd == 'nav-control':
+            return cmd_nav_control(p, a.action)
         if a.cmd == 'reset-latch':
             held = lock_info('workflow') or {}
             if not held.get('fleet'):
