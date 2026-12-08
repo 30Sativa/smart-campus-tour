@@ -984,6 +984,7 @@ def check_teleop(p, env, procs):
 # when the wanted mode changes.
 FLEET_UNIT = 'sct-fleet.service'
 FLEET_STATUS = 'fleet-service.json'
+NTP_RETRY_SECONDS = 30
 SYNC_LINES = (('Fleet Sync acknowledged', 'connected'), ('waiting for LoadMap command', 'awaiting_map'),
               ('Fleet Sync retry/recovery', 'retrying'), ('Fleet Sync paused', 'waiting_clock'),
               ('Fleet Sync stopped', 'fatal'), ('configuration error', 'config_error'))
@@ -1016,6 +1017,8 @@ def fleet_service(p, env):
     bmin = float(os.environ.get('SCT_FLEET_BACKOFF_MIN', '5'))
     bmax = float(os.environ.get('SCT_FLEET_BACKOFF_MAX', '300'))
     poll = float(os.environ.get('SCT_FLEET_POLL', '1'))
+    # A failed NTP gate is checked again every ntp_retry seconds on its own, not only after a config edit.
+    ntp_retry = float(os.environ.get('SCT_FLEET_NTP_RETRY', NTP_RETRY_SECONDS))
     st = dict(pid=os.getpid(), started=dt.datetime.now().isoformat(timespec='seconds'), session=session,
               mode=None, why='', child_pid=None, child_started=None, restarts=0, last_exit=None,
               last_exit_at=None, next_start_in=0, sync=dict(state='not_started', line='', at=None))
@@ -1065,9 +1068,16 @@ def fleet_service(p, env):
             ok, msg = r.returncode == 0, (r.stdout + r.stderr).strip().splitlines()[-1:] or ['']
         except (OSError, subprocess.SubprocessError) as exc:
             ok, msg = False, [str(exc)]
-        if not ok:
-            with lock:
+        with lock:
+            last, st['ntp'] = st.get('ntp'), dict(ok=ok, line=msg[0][:160], at=dt.datetime.now().isoformat(timespec='seconds'))
+            if not ok:
                 st.update(mode=None, why=f'waiting for NTP: {msg[0][:160]}')
+        # Logged when the reason changes, not when only its numbers do (an age or offset moves every check).
+        same = last and re.sub(r'[\d.]+', '#', last['line']) == re.sub(r'[\d.]+', '#', msg[0][:160])
+        if not ok and (not last or last['ok'] or not same):
+            note(f'waiting for NTP: {msg[0][:160]}; checking again every {ntp_retry:.0f} s')
+        elif ok and last and not last['ok']:
+            note('NTP check passed')
         return ok
 
     def on_signal(signum, _frame):
@@ -1142,7 +1152,9 @@ def fleet_service(p, env):
                     next_start = time.monotonic() + 10
                     save()
                 elif not time_ok():
-                    next_start = time.monotonic() + 15
+                    next_start = time.monotonic() + ntp_retry
+                    with lock:
+                        st['next_start_in'] = round(ntp_retry)
                     save()
                 else:
                     watch.accept()

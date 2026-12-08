@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../api/client'
-import { credentialStatusLine, deploymentErrorText, fleetSyncUrl, mapUploadFieldErrors, miniPcText, poiVerifyErrors, routeTestErrors } from './technical-format'
+import { credentialStatusLine, deploymentErrorText, mapUploadFieldErrors, miniPcText, poiVerifyErrors, routeTestErrors } from './technical-format'
 import type { RobotCredentialView } from './api/technical'
 
 describe('map upload errors', () => {
@@ -65,20 +65,6 @@ describe('the robot map use line for the MiniPC', () => {
   })
 })
 
-describe('the Fleet Sync URL for the install script', () => {
-  it('joins the API base the page calls with the sync path', () => {
-    expect(fleetSyncUrl('https://staging-api.example.test/')).toEqual({ url: 'https://staging-api.example.test/api/fleet/v1/sync', known: true, isDefault: false })
-  })
-
-  it('says when the URL is the script default', () => {
-    expect(fleetSyncUrl('https://api.fptcampustour.cloud')).toEqual({ url: 'https://api.fptcampustour.cloud/api/fleet/v1/sync', known: true, isDefault: true })
-  })
-
-  it('falls back to the script default when the page calls the API on its own origin', () => {
-    expect(fleetSyncUrl('')).toEqual({ url: 'https://api.fptcampustour.cloud/api/fleet/v1/sync', known: false, isDefault: true })
-    expect(fleetSyncUrl('/backend')).toMatchObject({ known: false })
-  })
-})
 
 describe('the key status line', () => {
   const credential = (overrides: Partial<RobotCredentialView>): RobotCredentialView => ({ robotCode: 'amr_01', status: 'ACTIVE', issuedAt: '2026-12-05T03:00:00Z', issuedByUserId: null,

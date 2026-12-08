@@ -1153,7 +1153,7 @@ def test_foreground_fleet_only_warns_when_the_config_changes(world):
 def test_fleet_service_waits_for_ntp_and_for_a_foreign_bridge(world, tmp_path):
     fleet_profile(world)
     flag = tmp_path / 'ntp_ok'
-    svc = start_service(world, SCT_FLEET_TIME_GATE=f'test -f {flag}')
+    svc = start_service(world, SCT_FLEET_TIME_GATE=f'test -f {flag}', SCT_FLEET_NTP_RETRY='1')
     try:
         assert wait_until(lambda: 'waiting for NTP' in (service_status(world).get('why') or ''))
         assert bridge_runs(world) == []
@@ -1165,6 +1165,50 @@ def test_fleet_service_waits_for_ntp_and_for_a_foreign_bridge(world, tmp_path):
         assert wait_until(lambda: len(bridge_runs(world)) == 1, timeout=20), service_status(world)
     finally:
         stop_service(svc)
+
+
+def ntp_gate(tmp_path):
+    """A time gate that records each call and fails until the flag file exists."""
+    gate, calls, flag = tmp_path / 'ntp_gate.sh', tmp_path / 'ntp_calls', tmp_path / 'ntp_ok'
+    gate.write_text(f'#!/bin/sh\ndate +%s.%N >> {calls}\n[ -f {flag} ] && exit 0\n'
+                    'echo "FAIL: time synchronization reference is stale (1845s; maximum 1800s)." >&2\nexit 1\n')
+    gate.chmod(0o755)
+    return gate, calls, flag
+
+
+def test_fleet_service_rechecks_a_failed_ntp_gate_periodically_without_a_config_change(world, tmp_path):
+    fleet_profile(world)
+    gate, calls, flag = ntp_gate(tmp_path)
+    svc = start_service(world, SCT_FLEET_TIME_GATE=str(gate), SCT_FLEET_NTP_RETRY='1.5')
+    try:
+        assert wait_until(lambda: calls.exists() and len(calls.read_text().split()) >= 3, timeout=15)
+        stamps = [float(x) for x in calls.read_text().split()]
+        assert all(b - a >= 1.4 for a, b in zip(stamps, stamps[1:])), stamps   # spaced by the retry, not the 0.2 s poll
+        assert bridge_runs(world) == []
+        assert 'config_change' not in service_status(world)                   # no edit was needed to retry
+        flag.write_text('')
+        assert wait_until(lambda: len(bridge_runs(world)) == 1, timeout=10), service_status(world)
+    finally:
+        stop_service(svc)
+    log = (world['tmp'] / 'service.log').read_text()
+    # One line per reason, not one per check, and one when it clears.
+    assert log.count('waiting for NTP: FAIL: time synchronization reference is stale') == 1, log
+    assert 'checking again every 2 s' in log
+    assert 'NTP check passed' in log
+
+
+def test_fleet_service_retries_a_failed_ntp_gate_after_30_seconds_by_default(world, tmp_path):
+    fleet_profile(world)
+    gate, calls, _ = ntp_gate(tmp_path)
+    svc = start_service(world, SCT_FLEET_TIME_GATE=str(gate))
+    try:
+        assert wait_until(lambda: (service_status(world).get('ntp') or {}).get('ok') is False)
+        time.sleep(0.6)
+        assert 25 <= service_status(world)['next_start_in'] <= 30, service_status(world)
+        assert len(calls.read_text().split()) == 1
+    finally:
+        stop_service(svc)
+    assert 'checking again every 30 s' in (world['tmp'] / 'service.log').read_text()
 
 
 def test_fleet_service_actions_map_to_the_user_unit(world):

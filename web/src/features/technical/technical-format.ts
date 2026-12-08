@@ -213,41 +213,20 @@ export const miniPcText = {
   mapLoading: 'Đang tải bản đồ…',
 }
 
-/** The script's own default (robot/scripts/setup_fleet_sync.py DEFAULT_URL). */
-const scriptDefaultUrl = 'https://api.fptcampustour.cloud/api/fleet/v1/sync'
-
 /**
- * The Fleet Sync URL for the environment this page talks to: the API base it calls plus the sync path. A same-origin
- * page (empty or relative base) cannot know the API's absolute address, so it shows the script's default instead.
- */
-export function fleetSyncUrl(apiBase: string): { url: string; known: boolean; isDefault: boolean } {
-  if (!/^https?:\/\//i.test(apiBase)) return { url: scriptDefaultUrl, known: false, isDefault: true }
-  const url = `${apiBase.replace(/\/+$/, '')}/api/fleet/v1/sync`
-  return { url, known: true, isDefault: url === scriptDefaultUrl }
-}
-
-/**
- * The install box (05/12): robot/scripts/setup_fleet_sync.py writes the key file (0600) and the identity lines of
- * fleet-sync.env itself, so the page gives the command and the three answers in the order the script asks, labelled as
- * the script prints them. The map is the separate "robot map use" line.
+ * The install box (08/12): robot/scripts/setup_fleet_sync.py asks only RobotCode and the key (the Fleet Sync URL is its
+ * default, --url changes it; no probe), writes the key file (0600) and the identity lines of fleet-sync.env, so the page
+ * gives the command and the two answers in the order the script asks, labelled as the script prints them.
  */
 export const scriptText = {
   title: 'Cài trên MiniPC',
   /** Where the robot README checks the repo out on the MiniPC. */
   command: 'python3 ~/smart-campus-tour/robot/scripts/setup_fleet_sync.py',
   copyCommand: 'Sao chép lệnh cài',
-  lead: 'Script sẽ hỏi lần lượt 3 giá trị. Dán đúng thứ tự dưới đây:',
-  labels: { url: 'Fleet Sync URL', robotCode: 'RobotCode', credential: 'Robot credential' },
-  keepDefault: '(hoặc bấm Enter để giữ mặc định)',
-  unknownUrl: 'Mặc định của script. Trang này gọi API cùng địa chỉ nên không biết URL tuyệt đối của API; nếu dùng máy chủ khác, nhập URL Fleet Sync của máy chủ đó.',
+  labels: { robotCode: 'RobotCode', credential: 'Robot credential' },
   oneTime: 'Chỉ hiện một lần',
   hiddenInput: 'Ô nhập khóa trên MiniPC bị ẩn, dán xong bấm Enter.',
-  overwrite: 'Nếu script hỏi Type OVERWRITE, gõ OVERWRITE để thay danh tính cũ.',
-  /** The probe needs fleet_bridge stopped; this install does not need it. */
-  probe: 'Khi script hỏi chạy probe, chọn N.',
-  /** After a first key the script says the map comes next; after a new key it waits for the connection. */
-  next: 'Sau khi lưu danh tính, dịch vụ Fleet trên MiniPC sẽ tự tải và nạp bản đồ đã gán ở bước 3.',
-  nextNoMap: 'Đã có danh tính. Tiếp theo: gán bản đồ ở bước 3 để robot tự tải và nạp.',
+  closing: 'Nhập xong là xong. Dịch vụ Fleet tự kết nối và nạp bản đồ ở bước 3.',
   done: 'Đã nhập khóa vào MiniPC',
 }
 

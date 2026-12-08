@@ -11,8 +11,7 @@ import type { PhysicalRobotOption, RobotCredentialView } from './api/technical'
 import type { RobotDiagnosticsDetail, TechnicalActionItem, TechnicalDashboard, TechnicalRobotSummary } from './api/diagnostics-api'
 import { TechnicalBell } from './TechnicalBell'
 import { technicalApi } from './api/technical'
-import { API_BASE_URL } from '../../api/client'
-import { connectionStatusLabel, credentialText, dispatchText, fleetSyncUrl, mapText, robotNameHint, scriptText, setupText } from './technical-format'
+import { connectionStatusLabel, credentialText, dispatchText, mapText, robotNameHint, scriptText, setupText } from './technical-format'
 import { RobotCredentialPanel } from '../../routes/technical/RobotCredentialPanel'
 import { buttonClass } from '../../components/ui/ui-classes'
 
@@ -146,16 +145,16 @@ describe('round 7: the Technical area for someone new', () => {
       expect(mapStep).not.toHaveTextContent('Làm sau bước 2')
       expect(within(mapStep).getByRole('button', { name: 'Xem / đổi' })).toBeInTheDocument()
 
-      // Issuing a key works without a map and shows the 3 identity values + next-step sentence.
+      // Issuing a key works without a map and shows the 2 identity values + the closing sentence.
       fireEvent.click(current.getByRole('button', { name: setupText.issueKey }))
       const install = within(await screen.findByRole('region', { name: scriptText.title }))
       const values = within(install.getByRole('list', { name: 'Giá trị cho script' })).getAllByRole('listitem')
       expect(values.map(item => [...item.querySelectorAll('.font-mono')].map(node => node.textContent))).toEqual([
-        ['Fleet Sync URL', fleetSyncUrl(API_BASE_URL).url],
         ['RobotCode', 'amr_09'],
         ['Robot credential', 'not-for-the-minipc-block'],
       ])
-      expect(install.getByText(scriptText.nextNoMap)).toBeInTheDocument()
+      expect(install.getByText(scriptText.closing)).toBeInTheDocument()
+      expect(install.queryByText(/Fleet Sync URL/)).not.toBeInTheDocument()
       expect(install.queryByText(/MapKey|FrameId/)).not.toBeInTheDocument()
     })
 
@@ -311,7 +310,7 @@ describe('round 7: the Technical area for someone new', () => {
       fireEvent.click(within(screen.getByRole('dialog', { name: 'Cấp lại khóa của amr_09?' })).getByRole('button', { name: 'Cấp lại khóa' }))
       const install = within(await dialog.findByRole('region', { name: scriptText.title }))
       expect(await install.findByText('rotated-key-once')).toBeInTheDocument()
-      expect(install.getByText(scriptText.overwrite)).toBeInTheDocument()
+      expect(install.getByText(scriptText.closing)).toBeInTheDocument()
       expect(dialog.queryByRole('button', { name: /^Cấp lại/ })).not.toBeInTheDocument()
       expect(dialog.queryByRole('button', { name: 'Thu hồi' })).not.toBeInTheDocument()
       expect(dialog.queryByRole('button', { name: 'Đã lưu, xóa khỏi màn hình' })).not.toBeInTheDocument()
@@ -324,7 +323,7 @@ describe('round 7: the Technical area for someone new', () => {
 
     it('allows issuing a key even when the robot has no map assigned yet', async () => {
       render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <RobotCredentialPanel robotCode="amr_09" hasMap={false} onClose={() => {}} />
+        <RobotCredentialPanel robotCode="amr_09" onClose={() => {}} />
       </QueryClientProvider>)
       expect(await screen.findByRole('button', { name: credentialText.issue })).toBeInTheDocument()
     })
@@ -365,7 +364,7 @@ describe('round 7: the Technical area for someone new', () => {
     const noKeyYet = (): PhysicalRobotOption => ({ ...assigned, firstAcceptedSyncAt: null, connectionStatus: 'UNCONFIRMED', lastSyncReceivedAt: null,
       readiness: { ...assigned.readiness, state: 'NOT_SET_UP', reasonCode: 'ROBOT_CONNECTION_UNCONFIRMED', reason: 'Robot amr_09 chưa xác nhận kết nối.', nextStep: 'CONFIRM_CONNECTION', reportingOnAssignedMap: false } })
 
-    it('issues the key from step 2 and shows the three values in order, then drops the key once it is typed in', async () => {
+    it('issues the key from step 2 and shows the two values in order, then drops the key once it is typed in', async () => {
       robots = [noKeyYet()]
       renderAt('/technical/robots?robot=robot-1')
       const current = within(await (await setupDialog()).findByRole('listitem', { current: 'step' }))
@@ -373,18 +372,18 @@ describe('round 7: the Technical area for someone new', () => {
       fireEvent.click(current.getByRole('button', { name: setupText.issueKey }))
       const install = within(await screen.findByRole('region', { name: scriptText.title }))
       await waitFor(() => expect(requested).toContain('POST /api/technical/robots/amr_09/credential'))
-      // The identity only: three answers, no MapKey or FrameId in the script's list.
+      // The identity only: two answers, no URL, MapKey or FrameId in the script's list.
       const values = within(install.getByRole('list', { name: 'Giá trị cho script' })).getAllByRole('listitem')
       expect(values.map(item => [...item.querySelectorAll('.font-mono')].map(node => node.textContent))).toEqual([
-        ['Fleet Sync URL', fleetSyncUrl(API_BASE_URL).url],
         ['RobotCode', 'amr_09'],
         ['Robot credential', 'not-for-the-minipc-block'],
       ])
-      expect(install.getByText(scriptText.lead)).toHaveTextContent('3 giá trị')
       expect(install.queryByText(/Configured MapKey|Configured FrameId|Map package/)).not.toBeInTheDocument()
       expect(install.getByText(scriptText.command)).toBeInTheDocument()
-      expect(install.getByText(scriptText.overwrite)).toBeInTheDocument()
-      expect(install.getByText(scriptText.probe)).toBeInTheDocument()
+      // The command, the two answers and one closing sentence: no URL, OVERWRITE or probe notes.
+      expect(install.getByText('Nhập xong là xong. Dịch vụ Fleet tự kết nối và nạp bản đồ ở bước 3.')).toBeInTheDocument()
+      expect(install.queryByText(/Fleet Sync URL|OVERWRITE|probe/)).not.toBeInTheDocument()
+      expect(screen.getByRole('region', { name: scriptText.title }).querySelector('ul')).toBeNull()
       fireEvent.click(install.getByRole('button', { name: scriptText.done }))
       expect(screen.queryByText('not-for-the-minipc-block')).not.toBeInTheDocument()
     })
