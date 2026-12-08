@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { CircleCheck, CircleX, Clock3, Copy, FileUp, LoaderCircle } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
-import { PageHeader, PanelHead, StatStrip, StatTile, panelClass } from '../../components/ui/ConsolePrimitives'
+import { PageHeader, PanelHead, StatTile, panelClass } from '../../components/ui/ConsolePrimitives'
 import { Modal } from '../../components/ui/Drawer'
 import { copyWithNotice } from '../../components/ui/clipboard'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -11,7 +11,7 @@ import { ReadyRobotField } from '../../features/technical/ReadyRobotField'
 import { EvidencePhotoField, EvidencePhotoList } from '../../features/technical/EvidencePhotos'
 import { useEvidencePhotos } from '../../features/technical/use-evidence-photos'
 import { poiReturnPath, robotForMap } from '../../features/technical/robot-readiness'
-import { CheckListHead, CheckRow, ComputedResult, NoneChecked, DetailFact, SaveBlockedHint, TechnicalPage, ToneBadge, ViewDetailButton } from '../../features/technical/TechnicalUi'
+import { CheckListHead, CheckRow, ComputedResult, DetailFact, FilterStrip, NoneChecked, SaveBlockedHint, TechnicalPage, ToneBadge, ViewDetailButton } from '../../features/technical/TechnicalUi'
 import { narrationStatus, poiObservationLabels, poiPoseCopyText, poiPoseText, poiVerifyText, verificationMethodLabel } from '../../features/technical/poi-labels'
 import { PoiPosePicker } from '../../features/administration/pois/map/PoiPosePicker'
 import { useMapRaster } from '../../features/administration/pois/map/use-map-raster'
@@ -95,11 +95,11 @@ export default function TechnicalPoisPage() {
 
       {!proposals.isPending && !proposals.error && (
         <div className="mb-3">
-          <StatStrip label="Lọc POI theo trạng thái kiểm chứng" columns="sm:grid-cols-3">
+          <FilterStrip label="Lọc POI theo trạng thái kiểm chứng" selected={filter} columns="sm:grid-cols-3">
             <StatTile icon={Clock3} label="Chờ kiểm chứng" value={count('pending')} tone="warn" onClick={() => setFilter('pending')} pressed={filter === 'pending'} />
             <StatTile icon={CircleX} label={poiVerifyText.failWaitingStaff} value={recordedCount('retry')} onClick={() => setFilter('retry')} pressed={filter === 'retry'} />
             <StatTile icon={CircleCheck} label="Đã đạt" value={recordedCount('passed')} onClick={() => setFilter('passed')} pressed={filter === 'passed'} />
-          </StatStrip>
+          </FilterStrip>
         </div>
       )}
 

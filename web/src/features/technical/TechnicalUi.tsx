@@ -1,11 +1,43 @@
-import { createContext, useContext, useId, useState, type ReactNode } from 'react'
+import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Check, CircleCheck, CircleX, Eye } from 'lucide-react'
 import { toneClass, type StatusTone } from '../../components/ui/status-tone'
 import { buttonClass, labelClass } from '../../components/ui/ui-classes'
+import { StatStrip } from '../../components/ui/ConsolePrimitives'
+import { revealPage, useSlidingMarker } from './technical-motion'
 
 export function TechnicalPage({ children }: { children: ReactNode }) {
-  return <div className="min-h-full bg-transparent px-4 py-4 sm:px-6 lg:px-8 lg:py-6"><div className="mx-auto w-full max-w-[1440px]">{children}</div></div>
+  const contentRef = useRef<HTMLDivElement>(null)
+  // Once per mount: the page settles in reading order, later data does not replay it.
+  useLayoutEffect(() => contentRef.current ? revealPage(contentRef.current, window.location.pathname) : undefined, [])
+  return <div className="min-h-full bg-transparent px-4 py-4 sm:px-6 lg:px-8 lg:py-6"><div ref={contentRef} className="mx-auto w-full max-w-[1440px]">{children}</div></div>
+}
+
+/**
+ * A figure strip that filters the list below it. One bar slides under the
+ * tile in force instead of each tile drawing its own, so the eye follows the
+ * change of filter. `selected` is the filter value.
+ */
+export function FilterStrip({ label, columns, selected, children }: { label: string; columns?: string; selected: string; children: ReactNode }) {
+  const { containerRef, markerRef } = useSlidingMarker<HTMLDivElement>('bar', selected)
+  return (
+    <div ref={containerRef} className="relative overflow-hidden rounded-xl [&_[aria-pressed=true]]:shadow-none">
+      <StatStrip label={label} columns={columns}>{children}</StatStrip>
+      <span ref={markerRef} aria-hidden="true" data-filter-marker className="pointer-events-none absolute top-0 left-0 z-10 bg-[#2d719e] opacity-0" />
+    </div>
+  )
+}
+
+/** Two or three views of one list; the white pill slides to the one shown. */
+export function SlidingSwitch<T extends string>({ label, options, value, onChange, className = '' }: { label: string; options: Array<{ value: T; label: ReactNode }>; value: T; onChange: (value: T) => void; className?: string }) {
+  const { containerRef, markerRef } = useSlidingMarker<HTMLDivElement>('pill', value)
+  return (
+    <div ref={containerRef} role="group" aria-label={label} className={`relative inline-flex gap-0.5 rounded-[10px] bg-[#eef2f6] p-[3px] ${className}`}>
+      <span ref={markerRef} aria-hidden="true" data-switch-marker className="pointer-events-none absolute top-0 left-0 rounded-lg bg-white opacity-0 shadow-[0_1px_2px_rgba(15,23,42,0.08)]" />
+      {options.map(option => <button key={option.value} type="button" aria-pressed={value === option.value} onClick={() => onChange(option.value)}
+        className={`relative rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none ${value === option.value ? 'text-[#173b59]' : 'text-[#475569] hover:text-[#0f172a]'}`}>{option.label}</button>)}
+    </div>
+  )
 }
 
 const ToneScale = createContext<Record<StatusTone, string>>(toneClass)
