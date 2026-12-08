@@ -275,11 +275,13 @@ class MapLoadExecutor:
         paths: MapLoadPaths | None = None,
         on_log=None,
         on_map_loaded=None,
+        on_info=None,
     ):
         self._downloader = downloader
         self._nav = nav_controller
         self._paths = paths or MapLoadPaths.default()
         self._log = on_log or (lambda msg: None)
+        self._info = on_info or self._log
         self._on_map_loaded = on_map_loaded
 
     def execute(self, command: LoadMapCommand) -> tuple[str, str | None, dict[str, object] | None]:
@@ -312,6 +314,7 @@ class MapLoadExecutor:
             'packageSha256': None,
             'mapKey': None,
             'frameId': None,
+            'navRunning': False,
             'navUp': False,
         }
 
@@ -343,14 +346,19 @@ class MapLoadExecutor:
             },
             private=True,
         )
+        if nav_state == 'off':
+            self._info(f'map {command.map_key} installed; nav not running, start it with robot nav --fleet when ready.')
         if self._on_map_loaded is not None:
             map_key, frame_id = read_map_context_from_env(self._paths.fleet_env_path, command.frame_id)
             self._on_map_loaded(map_key or command.map_key, frame_id or command.frame_id)
 
+        nav_running = nav_state == 'up'
         return 'ARRIVED', None, {
             'mapVersionId': command.map_version_id,
             'packageSha256': command.package_sha256.lower(),
             'mapKey': command.map_key,
             'frameId': command.frame_id,
-            'navUp': nav_state == 'up',
+            'navRunning': nav_running,
+            # Same value under the name ADR-0090 first published; backends before navRunning read only this.
+            'navUp': nav_running,
         }

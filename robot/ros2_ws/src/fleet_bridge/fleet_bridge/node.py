@@ -24,7 +24,7 @@ from .credentials import read_credential
 from .http_client import FleetCommandsHttpClient, FleetSyncHttpClient, commands_url_from_sync_url
 from .lifecycle import spin_until_worker_fatal
 from .protocol import pose_from_transform
-from .worker import FleetSyncWorker, ReportState, WorkerConfig
+from .worker import FleetSyncWorker, ReportState, WorkerConfig, awaiting_map_message
 
 
 class FleetBridgeNode(Node):
@@ -183,6 +183,7 @@ class FleetBridgeNode(Node):
                 RobotScriptNavController(),
                 on_log=self.get_logger().warning,
                 on_map_loaded=self._on_map_loaded,
+                on_info=self.get_logger().info,
             ).execute
 
         link_timeout_sec = float(self.get_parameter('motion_permit_link_timeout_sec').value)
@@ -501,8 +502,7 @@ class FleetBridgeNode(Node):
         if state == 'connected':
             self.get_logger().info(f'Fleet Sync acknowledged ({reason}).')
         elif state == 'awaiting_map':
-            self.get_logger().warning(
-                f'Map on MiniPC ({reason}) differs from assigned map; waiting for LoadMap command.')
+            self.get_logger().warning(awaiting_map_message(reason, self._report_state.assigned_map_hint))
         elif state == 'retrying':
             self.get_logger().warning(
                 f'Fleet Sync retry/recovery scheduled ({reason}); one-report buffer only.')
