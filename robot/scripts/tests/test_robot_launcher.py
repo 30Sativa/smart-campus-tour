@@ -1061,24 +1061,32 @@ def test_fleet_service_takes_commands_only_while_nav_fleet_runs(world):
     sleeper.write_text('#!/bin/sh\nexec sleep 30\n')
     sleeper.chmod(0o755)
     try:
-        assert wait_until(lambda: service_status(world).get('mode') == 'telemetry')
+        # The supervisor records the mode right after spawning the bridge; the fake appends its argv to
+        # bridge_args a moment later, so each check waits for that run to appear before reading it.
+        assert wait_until(lambda: service_status(world).get('mode') == 'telemetry' and bridge_runs(world)), \
+            service_status(world)
+        assert len(bridge_runs(world)) == 1
         plain = robot(world, 'nav', extra_env={'SCT_ROBOT_TEST_EXEC': str(sleeper)}, popen=True)
-        time.sleep(1.5)
+        assert wait_until(lambda: workflow_pid(world) == plain.pid), workflow_pid(world)
+        time.sleep(1.5)                                         # several supervisor polls with plain nav holding
         assert service_status(world)['mode'] == 'telemetry'      # plain nav: route tests stay possible
+        assert len(bridge_runs(world)) == 1                      # ... and the bridge was not restarted
         plain.send_signal(signal.SIGTERM); plain.wait(10)
         time.sleep(1.1)                    # session directories are named to the second
         nav = robot(world, 'nav', '--fleet', extra_env={'SCT_ROBOT_TEST_EXEC': str(sleeper)}, popen=True)
         try:
-            if not wait_until(lambda: service_status(world).get('mode') == 'commands'):
+            if not wait_until(lambda: service_status(world).get('mode') == 'commands' and len(bridge_runs(world)) >= 2):
                 nav.send_signal(signal.SIGTERM)
-                pytest.fail(f'{service_status(world)}\nnav: {nav.communicate(timeout=10)}')
-            assert 'commands_enabled:=true' in bridge_runs(world)[-1]
+                pytest.fail(f'{service_status(world)}\n{bridge_runs(world)}\nnav: {nav.communicate(timeout=10)}')
+            assert 'commands_enabled:=true' in bridge_runs(world)[1]
             out = nav.stdout.readline() + nav.stdout.readline()
             assert 'fleet service: switches fleet_bridge to commands' in out, out
         finally:
             nav.send_signal(signal.SIGTERM); nav.wait(10)
-        assert wait_until(lambda: service_status(world).get('mode') == 'telemetry'), service_status(world)
-        assert 'commands_enabled:=true' not in bridge_runs(world)[-1]
+        assert wait_until(lambda: service_status(world).get('mode') == 'telemetry' and len(bridge_runs(world)) >= 3), \
+            (service_status(world), bridge_runs(world))
+        assert 'commands_enabled:=true' not in bridge_runs(world)[2]
+        assert len(bridge_runs(world)) == 3
     finally:
         stop_service(svc)
 
@@ -1092,7 +1100,9 @@ def test_fleet_service_policy_off_never_takes_commands(world):
     try:
         nav = robot(world, 'nav', '--fleet', extra_env={'SCT_ROBOT_TEST_EXEC': str(sleeper)}, popen=True)
         try:
-            time.sleep(2)
+            assert wait_until(lambda: workflow_pid(world) == nav.pid and bridge_runs(world)), \
+                (workflow_pid(world), service_status(world))
+            time.sleep(2)                                       # several supervisor polls with nav --fleet holding
             assert service_status(world)['mode'] == 'telemetry'
             assert all('commands_enabled:=true' not in a for a in bridge_runs(world))
         finally:
