@@ -101,15 +101,42 @@ describe('round 5: a check before the assignment, and a robot running a Tour', (
     expect(step.queryByText(/Cần kiểm lại/)).not.toBeInTheDocument()
   })
 
-  it('names the first connection map as such', async () => {
-    robots = [readyAmr01]
-    renderAt('/technical/robots?robot=robot-1')
-    const connection = await setupStep('Bản đồ')
-    fireEvent.click(connection.getByText('Chi tiết kết nối'))
+  // 08/12: the map row is the newest report, not the first connection (kept in the database and audit only).
+  it('shows the map the robot reports now, not the first connection map', async () => {
+    robots = [{ ...readyAmr01, latestReportMapKey: 'betea-v1', latestReportFrameId: 'map' }]
+    const view = renderAt('/technical/robots?robot=robot-1')
+    let connection = await setupStep('Bản đồ')
+    const details = connection.getByText('Chi tiết kết nối').closest('details')!
+    expect(details.open).toBe(false)
+    expect(connection.getByText('Trạng thái')).toBeInTheDocument()
+    expect(connection.getByText('Nhận dữ liệu gần nhất')).toBeInTheDocument()
+    expect(connection.getByText('Kết nối từ')).toBeInTheDocument()
+    expect(connection.getByText('Bản đồ đang báo về')).toBeInTheDocument()
+    expect(connection.getByText('betea-v1 · map')).toBeInTheDocument()
+    expect(connection.queryByText('Xác nhận đầu tiên')).not.toBeInTheDocument()
+    expect(connection.queryByText('Map / frame lần kết nối đầu')).not.toBeInTheDocument()
+    expect(connection.queryByText('test123-v1 · map')).not.toBeInTheDocument()
+    expect(connection.queryByText(/Lệch bản đồ đang gán/)).not.toBeInTheDocument()
+    view.unmount()
 
-    expect(connection.getByText('Map / frame lần kết nối đầu')).toBeInTheDocument()
+    // An accepted report on another map than the one assigned: warned on that row, the box opens by itself.
+    robots = [{ ...readyAmr01, latestReportMapKey: 'test123-v1', latestReportFrameId: 'map' }]
+    const second = renderAt('/technical/robots?robot=robot-1')
+    connection = await setupStep('Bản đồ')
+    expect(connection.getByText('Chi tiết kết nối').closest('details')!.open).toBe(true)
     expect(connection.getByText('test123-v1 · map')).toBeInTheDocument()
-    expect(connection.queryByText('Map / frame xác nhận')).not.toBeInTheDocument()
+    expect(connection.getByText(/^Lệch bản đồ đang gán betea-v1 · map\. Robot tự tải và nạp bản đồ đang gán/)).toBeInTheDocument()
+    second.unmount()
+
+    // Refused for the wrong map and nothing accepted: no map is claimed as current; the refusal is the warning.
+    robots = [{ ...readyAmr01, connectionStatus: 'WRONG_MAP', latestReportMapKey: null, latestReportFrameId: null,
+      lastRejectedReport: { mapKey: 'test123-v1', frameId: 'map', at: '2026-12-08T08:24:03Z', message: 'Robot đang chạy bản đồ test123-v1, chờ robot tự nạp betea-v1. Bấm Nạp lại nếu quá 10 phút.' } }]
+    renderAt('/technical/robots?robot=robot-1')
+    connection = await setupStep('Bản đồ')
+    expect(connection.getByText('Chi tiết kết nối').closest('details')!.open).toBe(true)
+    expect(connection.getByText('Chưa có dữ liệu theo bản đồ đang gán')).toBeInTheDocument()
+    expect(connection.getByText('Robot đang chạy bản đồ test123-v1, chờ robot tự nạp betea-v1. Bấm Nạp lại nếu quá 10 phút.')).toBeInTheDocument()
+    expect(connection.queryByText('test123-v1 · map')).not.toBeInTheDocument()
   })
 
   it('locks changing the map and deactivating while the robot runs a Tour, but not stopping dispatch', async () => {

@@ -865,7 +865,7 @@ describe('Technical Staff API integration', () => {
     credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'ab12' }
     renderPage(<TechnicalRobotsPage />)
     await openRobotDetail()
-    expect(await (await setupStep('Bản đồ')).findByText(/^Chưa nhận dữ liệu theo bản đồ này\./)).toBeInTheDocument()
+    expect(await (await setupStep('Bản đồ')).findByText('Chưa có dữ liệu theo bản đồ đang gán')).toBeInTheDocument()
     const step = await setupStep(DEPLOY_STEP)
     fireEvent.click(step.getByRole('button', { name: 'Kiểm tra lại' }))
     const form = within(await screen.findByRole('form', { name: 'Kiểm tra triển khai' }))
@@ -888,7 +888,7 @@ describe('Technical Staff API integration', () => {
 
     physicalRobots = [makePhysicalRobot({ readiness: notReady('Robot amr-01 chưa có kiểm tra triển khai đạt trên bản đồ đang gán.') })]
     fireEvent.click((await setupStep('Bản đồ')).getByRole('button', { name: 'Cập nhật trạng thái' }))
-    expect(await screen.findByText('Robot đã báo về theo bản đồ này.')).toBeInTheDocument()
+    expect(await (await setupStep('Bản đồ')).findByText('library-v1 · map')).toBeInTheDocument()
     expect(within(form.getByRole('group', { name: 'Kết quả' })).getByRole('button', { name: 'Đạt' })).toBeEnabled()
     expect(form.getByLabelText('Robot định vị đúng vị trí trên bản đồ')).toBeChecked()
     expect(form.getByLabelText('Bằng chứng kiểm tra')).toHaveValue('Quan sát tại khu vực.')

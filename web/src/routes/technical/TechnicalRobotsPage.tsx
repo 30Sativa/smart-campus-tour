@@ -9,7 +9,7 @@ import { buttonClass, inputClass, labelClass, rowClass, tdClass, thClass } from 
 import { SetupSteps, TechnicalPage, ToneBadge, type SetupStep } from '../../features/technical/TechnicalUi'
 import { useActivateRobot, useAllMapVersions, useAllPhysicalRobots, useAssignRobotMap, useClearRobotMap, useDeactivateRobot, useMapAreas, useMapShortLabel, useMapVersions, usePoiProposals, usePoiVerificationQueue, useRegisterPhysicalRobot, useReleaseRobotInspection, useReloadRobotMap, useRenamePhysicalRobot, useRobotAffectedTours, useRobotCredential, useRobotCredentialChange, useRouteTestQueue, useSetRobotDispatch, useSubmittedRoutes } from '../../features/technical/technical-hooks'
 import type { MapVersionItem, PhysicalRobotConnectionStatus, PhysicalRobotOption, PhysicalRobotRegistration, RobotAffectedTour, RobotCredentialSecret, RobotCredentialView, RobotReadinessNextStep } from '../../features/technical/api/technical'
-import { apiErrorCode, connectionStatusLabel, credentialStatusLine, credentialText, deploymentStepText, dispatchText, errorText, mapLoadStatusText, miniPcText, releaseInspectionError, returnStripText, robotNameHint, robotRegistrationText, robotRenameErrorText, runningTourText, setupText, wrongMapText } from '../../features/technical/technical-format'
+import { apiErrorCode, connectionStatusLabel, credentialStatusLine, credentialText, deploymentStepText, dispatchText, errorText, mapLoadStatusText, miniPcText, releaseInspectionError, reportedMapText, returnStripText, robotNameHint, robotRegistrationText, robotRenameErrorText, runningTourText, setupText, wrongMapText } from '../../features/technical/technical-format'
 import { returnTarget, technicalReturnPath } from '../../features/technical/technical-nav'
 import { formatDateTime, formatTime } from '../../components/ui/date-time'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -380,8 +380,6 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
   const noUsableMaps = maps.isSuccess && maps.data.every(item => item.map.status === 'RETIRED')
   const setup = miniPcSetupOf(robot, maps.data)
   const mapText = assigned ? mapLabelOf(robot.assignedMapVersionId) ?? `${robot.assignedAreaName} · v${robot.assignedVersionNumber}` : null
-  const reporting = robot.readiness?.reportingOnAssignedMap === true
-  const rejected = robot.connectionStatus === 'WRONG_MAP' ? robot.lastRejectedReport : null
   // The robot's latest check, when it was on the assigned map; a check on another map is explained by the reason above.
   const previous = assigned && robot.latestDeploymentPassed !== null && robot.latestDeployedMapKey === robot.assignedMapKey
     ? { passed: robot.latestDeploymentPassed, at: robot.readiness?.deploymentCheckedAt ?? null } : null
@@ -398,9 +396,6 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
   const runningLine = runningTourLine(robot)
   const loadStatusText = mapLoadStatusText(robot, formatTime)
   const loadState = robot.mapLoad?.state
-  const reportText = reporting ? 'Robot đã báo về theo bản đồ này.'
-    : rejected ? wrongMapText(rejected, robot.assignedMapKey)
-    : 'Chưa nhận dữ liệu theo bản đồ này. Chờ robot tự nạp xong rồi bấm Cập nhật trạng thái.'
   const kind = (index: number) => buttonClass(index === current ? 'primary' : 'secondary', 'sm')
   // What the Identity step shows: issue a key, install the key just issued, or the MiniPC that has one.
   const miniPc = secret ? 'install' : keyStatus === 'missing' ? 'issue' : 'installed'
@@ -457,10 +452,7 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
           ['MapKey', <CopyValue key="map" label="MapKey" value={setup.mapKey} />],
           ['FrameId', <CopyValue key="frame" label="FrameId" value={setup.frameId} />],
         ]} />}
-        {keyStatus !== 'missing' && <>
-          <p role="status" className={`text-[13px] ${reporting ? 'text-[#166534]' : 'text-amber-800'}`}>{reportText}</p>
-          <ConnectionDetails robot={robot} />
-        </>}
+        {keyStatus !== 'missing' && <ConnectionDetails robot={robot} />}
       </>,
     action: !assigned
       ? (!noUsableMaps && <button type="button" className={kind(MAP_STEP)} disabled={Boolean(runningLine)} onClick={onAssignMap}><MapIcon size={13} aria-hidden="true" />Gán bản đồ</button>)
@@ -493,19 +485,26 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
   </>
 }
 
-/** The robot's connection as the server last saw it, folded inside the MiniPC step: it explains a refusal, it is not a step. */
+/**
+ * The robot's connection as the server last saw it, folded inside the Map step: it explains a refusal, it is not a step.
+ * The map row is the newest report, not the first connection (that stays in the database and audit); a map that differs
+ * from the assigned one is warned on that row, and the box opens by itself so the warning is seen.
+ */
 function ConnectionDetails({ robot }: { robot: PhysicalRobotOption }) {
+  const reported = reportedMapText(robot)
   return (
-    <details className="rounded-lg border border-[#e2e8f0] px-3 py-2">
+    <details open={Boolean(reported.warning)} className="rounded-lg border border-[#e2e8f0] px-3 py-2">
       <summary className="cursor-pointer text-[13px] font-semibold text-[#0f172a]">Chi tiết kết nối</summary>
       <div className="mt-2">
         <Facts items={[
           ['Trạng thái', <ConnectionBadge key="status" robot={robot} />],
           ['Nhận dữ liệu gần nhất', formatDateTime(robot.lastSyncReceivedAt)],
-          ['Xác nhận đầu tiên', formatDateTime(robot.firstAcceptedSyncAt)],
-          ['Map / frame lần kết nối đầu', robot.firstAcceptedMapKey && robot.firstAcceptedFrameId ? <span key="first" className="font-mono">{robot.firstAcceptedMapKey} · {robot.firstAcceptedFrameId}</span> : '-'],
+          ['Kết nối từ', formatDateTime(robot.firstAcceptedSyncAt)],
+          ['Bản đồ đang báo về', <span key="reported">
+            <span className={reported.known ? 'font-mono' : undefined}>{reported.value}</span>
+            {reported.warning && <span role="status" className="mt-0.5 block text-xs text-amber-800">{reported.warning}</span>}
+          </span>],
         ]} />
-        <WrongMapLine robot={robot} className="mt-2 text-xs text-amber-800" />
         {robot.connectionStatus === 'AWAITING_DATA' && <p className="mt-2 text-xs text-[#64748b]">Chưa nhận dữ liệu sau khi hệ thống khởi động.</p>}
       </div>
     </details>

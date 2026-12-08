@@ -99,6 +99,9 @@ export type PhysicalRobotOption = PhysicalRobotRegistration & {
   firstAcceptedFrameId: string | null
   connectionStatus: PhysicalRobotConnectionStatus
   lastSyncReceivedAt: string | null
+  /** MapKey/FrameId of the newest accepted report (received at lastSyncReceivedAt); a refused one is lastRejectedReport. Absent from an older server. */
+  latestReportMapKey?: string | null
+  latestReportFrameId?: string | null
   rowVersion: string
   assignedMapVersionId: string | null
   assignedAreaName: string | null

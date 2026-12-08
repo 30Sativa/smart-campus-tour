@@ -2287,7 +2287,7 @@
           "Technical Staff — Maps"
         ],
         "summary": "[Technical Staff/Admin/Staff] Liệt kê robot vật lý",
-        "description": "Returns safe credential metadata, the inspection hold (`needsInspection`, `currentTourId`, `currentTourName`, `currentTourState`; ADR-0043 D13), first-accepted connection confirmation, current in-memory sync freshness, the database-assigned valid MapVersion and latest cross-map deployment check. Admin and Staff are read-only; only TechnicalStaff may change map assignment. No credential hash, secret, or unrelated settings are returned. Each robot carries `readiness` (`state` READY, NOT_READY or NOT_SET_UP, `reasonCode`, `reason`, `mapVersionId`, `mapLabel`, `deploymentCheckedAt`, `reportingOnAssignedMap`), the single rule of ADR-0066. Map checks remain manual observations. Errors: 400 for invalid input; 401 without a valid JWT; 403 when the JWT role is not allowed; 404 when a referenced record does not exist; 409 when the requested state or concurrency version conflicts. Only statuses applicable to the operation are returned.",
+        "description": "Returns safe credential metadata, the inspection hold (`needsInspection`, `currentTourId`, `currentTourName`, `currentTourState`; ADR-0043 D13), first-accepted connection confirmation, current in-memory sync freshness, `latestReportMapKey`/`latestReportFrameId` (MapKey/FrameId of the newest accepted telemetry report, received at `lastSyncReceivedAt`; null when none was accepted since the API started; a report refused for the wrong map is only in `lastRejectedReport`), the database-assigned valid MapVersion and latest cross-map deployment check. Admin and Staff are read-only; only TechnicalStaff may change map assignment. No credential hash, secret, or unrelated settings are returned. Each robot carries `readiness` (`state` READY, NOT_READY or NOT_SET_UP, `reasonCode`, `reason`, `mapVersionId`, `mapLabel`, `deploymentCheckedAt`, `reportingOnAssignedMap`), the single rule of ADR-0066. Map checks remain manual observations. Errors: 400 for invalid input; 401 without a valid JWT; 403 when the JWT role is not allowed; 404 when a referenced record does not exist; 409 when the requested state or concurrency version conflicts. Only statuses applicable to the operation are returned.",
         "parameters": [
           {
             "name": "includeDeactivated",
@@ -15595,6 +15595,18 @@
               {
                 "$ref": "#/components/schemas/FleetRejectedReportView"
               }
+            ]
+          },
+          "latestReportMapKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "latestReportFrameId": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }

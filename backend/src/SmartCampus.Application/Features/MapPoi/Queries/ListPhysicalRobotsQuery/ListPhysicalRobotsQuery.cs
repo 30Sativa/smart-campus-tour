@@ -56,7 +56,11 @@ public sealed record PhysicalRobotStatus(
     bool IsDispatchEnabled,
     RobotReadinessView Readiness,
     FleetRejectedReportView? LastRejectedReport = null,
-    RobotMapLoadStatusView? MapLoad = null);
+    RobotMapLoadStatusView? MapLoad = null,
+    // MapKey/FrameId of the newest ACCEPTED report (in-memory, received at LastSyncReceivedAt); null when none was
+    // accepted since the API started. A refused report is in LastRejectedReport instead, never here.
+    string? LatestReportMapKey = null,
+    string? LatestReportFrameId = null);
 
 /// <summary>Pickers never see a deactivated robot; only the robot page asks for them.</summary>
 public sealed record ListPhysicalRobotsQuery(bool IncludeDeactivated = false) : IRequest<IReadOnlyList<PhysicalRobotStatus>>;
@@ -107,7 +111,9 @@ public sealed class ListPhysicalRobotsQueryHandler(
                 robot.IsDispatchEnabled,
                 RobotMapReadiness.ToView(robot, latestDeployment, reportingOnAssigned),
                 lastRejected,
-                mapLoad);
+                mapLoad,
+                latest?.Report.MapKey,
+                latest?.Report.FrameId);
         }).ToArray();
     }
 
