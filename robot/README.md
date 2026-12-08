@@ -376,9 +376,12 @@ Once per MiniPC, and again only for a lost or leaked key or a new MiniPC. The ke
 python3 ~/smart-campus-tour/robot/scripts/setup_fleet_sync.py
 ```
 
-It asks only `Fleet Sync URL`, `RobotCode` and `Robot credential` (hidden), writes the key file (0600) and updates only
-the three identity lines of `~/.config/campustour/fleet-sync.env` (any existing map lines remain compatible).
-`OVERWRITE` is asked only for another RobotCode or when a key file would be replaced.
+It asks only `RobotCode` and `Robot credential` (hidden), writes the key file (0600) and updates only the three identity
+lines of `~/.config/campustour/fleet-sync.env` (any existing map lines remain compatible). The Fleet Sync URL is
+`https://api.fptcampustour.cloud/api/fleet/v1/sync`; another server is given with `--url <Fleet Sync URL>`. There is no
+probe question: the `sct-fleet` service connects by itself, and on a robot that already has a map the script waits up to
+45 s and prints the result. `Type OVERWRITE` is asked only when the MiniPC already carries another robot's identity, and
+the script names that robot first; a new key for the same RobotCode just replaces the old one.
 
 ### Bản đồ (tự động từ web — ADR-0090)
 

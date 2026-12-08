@@ -56,7 +56,15 @@ systemd --user (linger)          sct-fleet.service  ->  robot fleet --service   
   `mtime_ns` và kích thước của `fleet-sync.env`, tệp khóa và gói bản đồ. Đổi và đứng yên 2 giây: cấu hình mới hợp lệ
   thì dừng bridge rồi chạy lại ngay (không tính là lần restart lỗi, vẫn qua cổng NTP); không hợp lệ thì giữ bridge
   cũ và ghi lý do; đang chờ backoff thì thử lại ngay. `fleet-service.json` ghi `config_change`.
-  `setup_fleet_sync.py` chờ tối đa 45 giây dòng Fleet Sync mới trong file đó và in kết quả.
+  `setup_fleet_sync.py` (chỉ hỏi RobotCode và khóa; URL mặc định, đổi bằng `--url`; không probe) chờ tối đa 45 giây
+  dòng Fleet Sync mới trong file đó và in kết quả. Dịch vụ không chạy thì script chỉ nhắc `robot fleet start`.
+- **Đợi NTP.** Trước mỗi lần chạy bridge, bộ giám sát chạy `check_fleet_time_sync.py`. FAIL thì không chạy bridge,
+  ghi `waiting for NTP: <lý do>` vào `fleet-service.json` (`why`, `ntp`) và journal (một dòng mỗi khi lý do đổi,
+  `NTP check passed` khi qua), rồi **tự kiểm lại sau 30 giây** (`SCT_FLEET_NTP_RETRY`), không cần đổi cấu hình.
+  Sự cố 08/12/2026: cổng cũ từ chối đồng hồ đã đồng bộ (gói timesyncd quá 1800 s khi poll ở mức tối đa 34 phút 8 giây,
+  và gói `Ignored=yes`); bộ giám sát lúc đó kiểm lại mỗi 15 giây và chỉ qua khi gói NTP kế tiếp tới. Cổng nay coi là
+  đạt khi `NTPSynchronized=yes`, có ít nhất một gói, offset ≤ 2 s, root distance ≤ 1 s, bất kể `Ignored`; tuổi gói được
+  tới hai lần `PollIntervalMaxUSec` (`robot/docs/fleet-bridge.md`).
 - **Online ≠ nhận lệnh.** Chế độ commands bật **đúng lúc cổng an toàn ADR-0049 có mặt**
   (`robot nav --fleet`) và tắt khi phiên đó kết thúc. `robot nav` thường, `robot manual`,
   `robot map`, `run_route.sh` thì bridge chỉ gửi telemetry, nên không có hai bên cùng gửi goal.
@@ -95,7 +103,9 @@ và journal của unit. Trạng thái máy đọc được: `~/.local/state/sct-
 **Unit** (`robot/scripts/tests/test_robot_launcher.py`, bridge giả): chạy telemetry, chặn bridge
 thứ hai và `robot fleet` tay, commands chỉ khi `nav --fleet` (không khi `nav` thường), chính
 sách `off`, chạy lại khi bridge thoát, đợi NTP, đợi bridge lạ, dừng bridge sót của chính dịch
-vụ, lệnh `start/stop/logs`, đọc `commands_enabled` từ `-p`, nội dung unit file.
+vụ, lệnh `start/stop/logs`, đọc `commands_enabled` từ `-p`, nội dung unit file, kiểm lại NTP định kỳ (mặc định 30 s)
+khi không có thay đổi cấu hình. `test_check_fleet_time_sync.py` dùng mẫu `timedatectl` thật của MiniPC
+(`robot/scripts/tests/fixtures/timesyncd-2026-12-08/`, gói `Ignored=yes`).
 
 **Đầu-cuối offline** (`robot/tools/fleet_service/offline_e2e.py`): bộ giám sát thật +
 `fleet_bridge` thật của runtime + backend giả trên loopback; domain 89, discovery server giả,

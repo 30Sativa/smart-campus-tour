@@ -13,8 +13,8 @@ import { KeyLeaveDialog, MiniPcSetupScript } from '../../features/technical/Mini
  * `step` names where this sits in the robot setup (for example "Bước 2/4"), so the dialog does not feel like a detour.
  * `runningTour` is the Tour the robot is running: a new key is refused until it ends, revoking stays possible (round 5).
  */
-export function RobotCredentialPanel({ robotCode, hasMap = true, step, runningTour, onClose }: {
-  robotCode: string; hasMap?: boolean; step?: string; runningTour?: { name: string | null } | null; onClose: () => void
+export function RobotCredentialPanel({ robotCode, step, runningTour, onClose }: {
+  robotCode: string; step?: string; runningTour?: { name: string | null } | null; onClose: () => void
 }) {
   const credential = useRobotCredential(robotCode)
   const keyChange = useRobotCredentialChange(robotCode)
@@ -40,7 +40,7 @@ export function RobotCredentialPanel({ robotCode, hasMap = true, step, runningTo
       {keyChange.pending && <p role="status" className="text-sm text-slate-600">Đang cập nhật khóa…</p>}
       {keyChange.error && <p role="alert" className="text-sm text-[#b23e31]">{keyChange.error}</p>}
       {/* A new key on screen: only how to install it and the one button that clears it. */}
-      {secret ? <MiniPcSetupScript robotCode={robotCode} secret={secret.secret} hasMap={hasMap} onDone={done} /> : <>
+      {secret ? <MiniPcSetupScript robotCode={robotCode} secret={secret.secret} onDone={done} /> : <>
         {active
           ? <button type="button" disabled={keyChange.pending || Boolean(runningTour)} className={buttonClass('secondary')} onClick={() => setConfirming('rotate')}><RotateCcw size={15} aria-hidden="true" />{credentialText.rotate}</button>
           : <button type="button" disabled={keyChange.pending} className={buttonClass('primary')} onClick={() => change('issue')}><KeyRound size={15} aria-hidden="true" />{credentialText.issue}</button>}

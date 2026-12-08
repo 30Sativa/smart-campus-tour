@@ -8,10 +8,8 @@ import TechnicalMapsPage from '../../routes/technical/TechnicalMapsPage'
 import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
 import { useAuthStore } from '../../stores/auth-store'
 import { useToastStore } from '../../components/ui/toast-store'
-import { API_BASE_URL } from '../../api/client'
 import { buttonClass } from '../../components/ui/ui-classes'
 import type { PhysicalRobotOption, RobotCredentialView, RobotReadiness } from './api/technical'
-import { fleetSyncUrl } from './technical-format'
 
 const map = {
   id: 'map-v1', areaKey: 'library', areaName: 'Library', versionNumber: 1, mapKey: 'library-v1',
@@ -967,12 +965,14 @@ describe('Technical Staff API integration', () => {
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
     expect(within(screen.getByRole('region', { name: 'Danh tính MiniPC' })).getByRole('region', { name: 'Cài trên MiniPC' })).toBeInTheDocument()
     const values = within(install.getByRole('list', { name: 'Giá trị cho script' })).getAllByRole('listitem')
-    expect(values.map(item => item.querySelector('.font-mono')?.textContent)).toEqual(['Fleet Sync URL', 'RobotCode', 'Robot credential'])
-    expect(values.map(item => item.querySelectorAll('.font-mono')[1]?.textContent)).toEqual([fleetSyncUrl(API_BASE_URL).url, 'amr-01', 'secret-value-once'])
-    expect(values[2]).toHaveTextContent('Chỉ hiện một lần')
-    expect(values[2]).toHaveTextContent('Ô nhập khóa trên MiniPC bị ẩn, dán xong bấm Enter.')
+    expect(values.map(item => item.querySelector('.font-mono')?.textContent)).toEqual(['RobotCode', 'Robot credential'])
+    expect(values.map(item => item.querySelectorAll('.font-mono')[1]?.textContent)).toEqual(['amr-01', 'secret-value-once'])
+    expect(values[1]).toHaveTextContent('Chỉ hiện một lần')
+    expect(values[1]).toHaveTextContent('Ô nhập khóa trên MiniPC bị ẩn, dán xong bấm Enter.')
     expect(install.getByText('python3 ~/smart-campus-tour/robot/scripts/setup_fleet_sync.py')).toBeInTheDocument()
-    expect(install.getByText('Khi script hỏi chạy probe, chọn N.')).toBeInTheDocument()
+    expect(install.getByText('Nhập xong là xong. Dịch vụ Fleet tự kết nối và nạp bản đồ ở bước 3.')).toBeInTheDocument()
+    expect(install.queryByText(/Fleet Sync URL|chạy probe|OVERWRITE/)).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Cài trên MiniPC' }).querySelector('ul')).toBeNull()
     expect(screen.queryByText(/chmod/)).not.toBeInTheDocument()
     // One main button in the dialog while the key is on screen.
     expect(within(screen.getByRole('dialog', { name: 'AMR 01' })).getAllByRole('button').filter(button => button.className === buttonClass('primary', 'sm')).map(button => button.textContent)).toEqual(['Đã nhập khóa vào MiniPC'])
