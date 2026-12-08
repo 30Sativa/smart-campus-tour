@@ -1741,13 +1741,38 @@ describe('Technical Staff API integration', () => {
     renderPage(<TechnicalRouteTestsPage />)
     fireEvent.click(await screen.findByRole('button', { name: /Không đạt: 1/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Xem kết quả Tuyến thư viện' }))
-    const dialog = within(screen.getByRole('dialog'))
-    expect(await dialog.findByText(/Lần một/)).toBeInTheDocument()
-    expect(dialog.queryByText(/đo được/)).not.toBeInTheDocument()
-    expect(dialog.getByText(/Lệch điểm 2/)).toBeInTheDocument()
-    expect(dialog.getByText('Kết quả hiện tại')).toBeInTheDocument()
-    expect(await dialog.findByText(/Lan Staff/)).toBeInTheDocument()
-    fireEvent.click(dialog.getByRole('button', { name: 'Ghi lần chạy mới' }))
+    // The result opens in the page, in place of the list, not in a dialog.
+    const view = within(await screen.findByRole('region', { name: 'Kết quả Tuyến thư viện' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Danh sách kiểm chứng tuyến' })).not.toBeInTheDocument()
+    expect(await view.findByText(/Lần một/)).toBeInTheDocument()
+    expect(view.queryByText(/đo được/)).not.toBeInTheDocument()
+    expect(view.getByText(/Lệch điểm 2/)).toBeInTheDocument()
+    expect(view.getByText('Kết quả hiện tại')).toBeInTheDocument()
+    expect(await view.findByText(/Lan Staff/)).toBeInTheDocument()
+    fireEvent.click(view.getByRole('button', { name: 'Ghi lần chạy mới' }))
     expect(await screen.findByLabelText('Staff đi cùng')).toBeInTheDocument()
+    fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Đóng' }).at(-1)!)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    // Closing the run form goes back to the result, and the result goes back to the list.
+    fireEvent.click(await view.findByRole('button', { name: 'Danh sách tuyến' }))
+    expect(await screen.findByRole('region', { name: 'Danh sách kiểm chứng tuyến' })).toBeInTheDocument()
+  })
+
+  it('shows the newest run first and another run once it is picked from the history', async () => {
+    const older = { id: 'run-1', robotCode: 'amr-01', participatingStaffUserId: 'staff-1', resultCode: 'FAIL', allStopsReached: false, safelyStopped: true, localizationPassed: true, measuredDurationSeconds: 0, failureReason: 'Lệch điểm 2.', evidenceNote: 'Lần một.', checkedAt: '2026-10-30T10:00:00Z' }
+    const newer = { ...older, id: 'run-2', resultCode: 'PASS', allStopsReached: true, failureReason: null, evidenceNote: 'Lần hai đạt.', checkedAt: '2026-10-31T10:00:00Z' }
+    routeCatalog = [{ ...routeFixture, verificationStatus: 'PASS' }]
+    routeDetail = { ...routeFixture, verificationStatus: 'PASS', testRuns: [older, newer], effectiveTestRunId: 'run-2' }
+    renderPage(<TechnicalRouteTestsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /Đã đạt: 1/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem kết quả Tuyến thư viện' }))
+    const run = within(await screen.findByRole('region', { name: 'Chi tiết lần chạy' }))
+    expect(await run.findByText(/Lần hai đạt/)).toBeInTheDocument()
+    expect(run.queryByText(/Lần một/)).not.toBeInTheDocument()
+    fireEvent.click(within(screen.getByRole('region', { name: /Lần chạy 30\/10/ })).getByRole('button'))
+    expect(run.getByText(/Lần một/)).toBeInTheDocument()
+    expect(run.getByText(/Lệch điểm 2/)).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: /Lần chạy 30\/10/ })).getByRole('button')).toHaveAttribute('aria-pressed', 'true')
   })
 })
