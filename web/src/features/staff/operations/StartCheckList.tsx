@@ -16,7 +16,8 @@ const VERDICT: Record<CheckVerdict, { label: string; icon: typeof Check; classNa
 
 function VerdictIcon({ verdict }: { verdict: CheckVerdict }) {
   const { label, icon: Icon, className } = VERDICT[verdict]
-  return <span className={`grid size-5 shrink-0 place-items-center rounded-full ${className}`} title={label}><Icon size={12} strokeWidth={3} aria-hidden="true" /></span>
+  // Keyed on the verdict: a check that changes result pops once, so the change is seen.
+  return <span key={verdict} className={`ui-pop grid size-5 shrink-0 place-items-center rounded-full ${className}`} title={label}><Icon size={12} strokeWidth={3} aria-hidden="true" /></span>
 }
 
 /**

@@ -3,6 +3,7 @@ import { CalendarClock, ChevronDown, ClipboardCheck, KeyRound, Mail, MapPin, typ
 import { Link } from 'react-router'
 import { LoadingPanel, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../components/ui/ui-classes'
+import { useHeightTween } from '../../components/ui/console-motion'
 import { formatSlot } from '../administration/admin-format'
 import { needsStaffWork, poiStatus } from '../administration/pois/poi-status'
 import { Waited } from '../administration/registrations/components/Waited'
@@ -39,6 +40,7 @@ export function WorkQueue({ urgent }: { urgent: boolean }) {
   const { open: openReview } = useReviewParam()
   const [toggled, setToggled] = useState<boolean | null>(null)
   const open = toggled ?? !urgent
+  const bodyRef = useHeightTween<HTMLDivElement>(open)
 
   const pending = registrations.isSuccess ? registrations.data.pagination.totalItems : null
   const notReady = scheduled.isSuccess ? scheduled.data.pagination.totalItems : null
@@ -63,12 +65,13 @@ export function WorkQueue({ urgent }: { urgent: boolean }) {
     <section className={panelClass} aria-label="Hàng chờ chuẩn bị">
       <PanelHead title="Hàng chờ chuẩn bị"
         action={<button type="button" aria-expanded={open} onClick={() => setToggled(!open)} className={buttonClass('ghost', 'sm')}>
-          {open ? 'Ẩn hàng chờ' : 'Hiện hàng chờ'}<ChevronDown size={14} aria-hidden="true" className={`transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
+          {open ? 'Ẩn hàng chờ' : 'Hiện hàng chờ'}<ChevronDown size={14} aria-hidden="true" className={`transition-transform duration-200 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
         </button>} />
-      {!open ? <p className="px-3.5 py-3 text-[13px] text-[#475569]">
+      <div ref={bodyRef}>
+      {!open ? <p key="folded" className="ui-fade-in px-3.5 py-3 text-[13px] text-[#475569]">
         {urgent && <span className="block font-semibold text-[#9d3428]">Đang có việc cần xử lý ngay ở trên. Hàng chờ tạm ẩn.</span>}
         {figure(pending)} đăng ký chờ duyệt · {figure(notReady)} Tour chưa chốt · {figure(poiWork)} POI cần hoàn thiện · {figure(reviewableEmails?.length ?? null)} yêu cầu đổi email · {figure(reviewableReissues?.length ?? null)} yêu cầu cấp mã mới
-      </p> : <div className="px-5 pt-4 pb-5">
+      </p> : <div key="open" className="ui-fade-in px-5 pt-4 pb-5">
         <QueueSection icon={ClipboardCheck} tone="amber" title="Đăng ký chờ duyệt" total={pending} error={registrations.isError ? registrations.error : null} loading={registrations.isPending} onRetry={() => void registrations.refetch()}
           note="Gửi trước hiện trước. Mục tiêu xử lý trong 2 ngày làm việc; thời gian chờ tính theo ngày lịch."
           more={<Link to="/staff/manage/registrations/pending" className={buttonClass('ghost', 'sm')}>Mở hàng chờ</Link>}>
@@ -117,6 +120,7 @@ export function WorkQueue({ urgent }: { urgent: boolean }) {
           note={poiWaiting ? `Chưa gửi kiểm và cần sửa, mọi bản đồ. ${poiWaiting} POI khác đang chờ kỹ thuật kiểm tra, Staff không cần làm gì.` : 'Chưa gửi kiểm và cần sửa, mọi bản đồ.'}
           more={<Link to="/staff/manage/pois" className={buttonClass('ghost', 'sm')}>Mở POI</Link>} />
       </div>}
+      </div>
     </section>
   )
 }

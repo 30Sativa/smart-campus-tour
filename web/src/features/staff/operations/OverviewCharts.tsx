@@ -1,5 +1,7 @@
 import { CalendarDays, ChartNoAxesColumnIncreasing, CircleCheck, ClipboardList, Radio } from 'lucide-react'
 import { panelClass } from '../../../components/ui/ConsolePrimitives'
+import { CountUp } from '../../../components/ui/CountUp'
+import { useGrowIn } from '../../../components/ui/console-motion'
 import { campusDateKey, formatDate } from '../../../components/ui/date-time'
 import type { TourSummary } from '../../administration/tours/types'
 import { StatCard, statRowClass } from '../StatCard'
@@ -47,6 +49,8 @@ export function OverviewCharts({ today, day, upcoming, keep }: ChartsProps) {
     size: sizes[index],
     offset: -sizes.slice(0, index).reduce((sum, size) => sum + size, 0),
   }))
+  const weekRef = useGrowIn<HTMLOListElement>(showWeek)
+  const ringRef = useGrowIn<HTMLDivElement>(showDay)
   const unavailable = (pending: boolean, error: boolean) => pending ? 'Đang tải dữ liệu biểu đồ…'
     : error ? 'Không tải được dữ liệu biểu đồ.'
     : 'Dữ liệu trải trên nhiều trang. Mở Lịch Tour để xem đầy đủ.'
@@ -67,12 +71,12 @@ export function OverviewCharts({ today, day, upcoming, keep }: ChartsProps) {
               </div>)}
               <span className="absolute bottom-0 left-0 w-5 translate-y-1/2 text-right text-xs text-slate-500">0</span>
             </div>
-            <ol className="relative grid grid-cols-7 gap-1" aria-label="Số Tour mỗi ngày">
+            <ol ref={weekRef} className="relative grid grid-cols-7 gap-1" aria-label="Số Tour mỗi ngày">
               {dates.map((date, index) => {
                 const count = counts[index]
                 return <li className="min-w-0 text-center" key={date}>
                   <div className="flex h-36 items-end justify-center" aria-hidden="true">
-                    {count > 0 && <span style={{ height: `${count / max * 100}%` }}
+                    {count > 0 && <span data-bar style={{ height: `${count / max * 100}%` }}
                       className={`relative block w-3/5 max-w-10 rounded-t-md ${index === 0 ? 'bg-sky-700' : 'bg-sky-200'}`}>
                       <span className="absolute bottom-full left-1/2 -translate-x-1/2 pb-1 text-xs font-semibold tabular-nums text-slate-700">{count}</span>
                     </span>}
@@ -91,17 +95,17 @@ export function OverviewCharts({ today, day, upcoming, keep }: ChartsProps) {
       {!showDay ? <p role="status" className="flex min-h-56 items-center justify-center px-6 py-8 text-center text-sm text-slate-600">{unavailable(day.isPending, day.isError)}</p>
         : <div className="@container px-5 pb-6 pt-5 sm:px-6">
           <div className="flex flex-col items-center gap-5 @min-[380px]:flex-row @min-[380px]:gap-6">
-            <div className="relative size-36 shrink-0" aria-hidden="true">
+            <div ref={ringRef} className="relative size-36 shrink-0" aria-hidden="true">
               <svg viewBox="0 0 160 160" className="size-full -rotate-90">
                 <circle cx="80" cy="80" r="66" fill="none" stroke="#f1f5f9" strokeWidth="16" />
-                {segments.filter(segment => segment.count > 0).map(segment => <circle key={segment.label} cx="80" cy="80" r="66" fill="none" stroke={segment.color} strokeWidth="16" pathLength="100" strokeDasharray={`${segment.size} ${100 - segment.size}`} strokeDashoffset={segment.offset} />)}
+                {segments.filter(segment => segment.count > 0).map(segment => <circle key={segment.label} data-arc cx="80" cy="80" r="66" fill="none" stroke={segment.color} strokeWidth="16" pathLength="100" strokeDasharray={`${segment.size} ${100 - segment.size}`} strokeDashoffset={segment.offset} />)}
               </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center"><strong className="text-3xl font-semibold tracking-tight text-slate-900">{dayRows.length}</strong><span className="mt-1 text-xs text-slate-500">Tour hôm nay</span></div>
+              <div className="absolute inset-0 flex flex-col items-center justify-center"><strong className="text-3xl font-semibold tracking-tight text-slate-900"><CountUp value={dayRows.length} /></strong><span className="mt-1 text-xs text-slate-500">Tour hôm nay</span></div>
             </div>
             <dl className="w-full min-w-0 space-y-3 text-sm text-slate-600">
               {states.map(state => <div key={state.label} className="flex items-center justify-between gap-3">
                 <dt className="flex items-center gap-2"><span aria-hidden="true" style={{ backgroundColor: state.color }} className="size-2.5 shrink-0 rounded-full" />{state.label}</dt>
-                <dd className="shrink-0 font-semibold tabular-nums text-slate-900">{state.count}<span className="sr-only"> Tour</span></dd>
+                <dd className="shrink-0 font-semibold tabular-nums text-slate-900"><CountUp value={state.count} /><span className="sr-only"> Tour</span></dd>
               </div>)}
             </dl>
           </div>
