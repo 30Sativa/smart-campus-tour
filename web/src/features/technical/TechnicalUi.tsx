@@ -1,8 +1,8 @@
 import { createContext, useContext, useId, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { Check, CircleCheck, CircleX, Eye } from 'lucide-react'
+import { Check, Eye } from 'lucide-react'
 import { toneClass, type StatusTone } from '../../components/ui/status-tone'
-import { buttonClass, labelClass } from '../../components/ui/ui-classes'
+import { buttonClass } from '../../components/ui/ui-classes'
 
 export function TechnicalPage({ children }: { children: ReactNode }) {
   return <div className="min-h-full bg-transparent px-4 py-4 sm:px-6 lg:px-8 lg:py-6"><div className="mx-auto w-full max-w-[1440px]">{children}</div></div>
@@ -34,35 +34,6 @@ export function Note({ tone = 'info', children }: { tone?: StatusTone; children:
 }
 
 /** A labelled checkbox row, large enough to hit on a tablet in the field. */
-const RESULT_CHOICES = [
-  { value: 'PASS' as const, label: 'Đạt', icon: CircleCheck, selectedClass: 'border-[#15803d] bg-[#f0fdf4] text-[#166534]' },
-  { value: 'FAIL' as const, label: 'Không đạt', icon: CircleX, selectedClass: 'border-[#b23e18] bg-[#fff1ef] text-[#b23e18]' },
-]
-
-/**
- * Đạt / Không đạt as two visible buttons, so recording a failure is as obvious as recording a pass.
- * `null` means not chosen yet: an evidence form never starts on a result the checker did not pick.
- */
-export function ResultToggle({ id, value, onChange, hint, passDisabled = false }: { id: string; value: 'PASS' | 'FAIL' | null; onChange: (value: 'PASS' | 'FAIL') => void; hint?: ReactNode
-  /** Đạt cannot be recorded yet; the caller says why next to the toggle. */
-  passDisabled?: boolean }) {
-  return (
-    <div>
-      <p id={id} className={labelClass}>Kết quả</p>
-      <div role="group" aria-labelledby={id} className="mt-1 grid grid-cols-2 gap-2">
-        {RESULT_CHOICES.map(choice => {
-          const selected = value === choice.value
-          return <button key={choice.value} type="button" aria-pressed={selected} disabled={passDisabled && choice.value === 'PASS'} onClick={() => onChange(choice.value)}
-            className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none ${selected ? choice.selectedClass : 'border-[#e2e8f0] bg-white text-[#334155] hover:border-[#cbd5e1]'}`}>
-            <choice.icon size={15} aria-hidden="true" />{choice.label}
-          </button>
-        })}
-      </div>
-      {value === 'FAIL' && hint && <p className="mt-1 text-xs text-[#64748b]">{hint}</p>}
-    </div>
-  )
-}
-
 /**
  * The result an observation form will record, worked out from its ticks: every box ticked is Đạt,
  * anything left unticked is Không đạt. Shown beside the save button so the checker sees what is saved.

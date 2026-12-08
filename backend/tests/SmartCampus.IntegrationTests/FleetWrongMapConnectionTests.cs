@@ -46,7 +46,11 @@ public sealed class FleetWrongMapConnectionTests
         clock.Advance(TimeSpan.FromMinutes(1));
         Assign(newMap);
         clock.Advance(TimeSpan.FromSeconds(1));
-        await Assert.ThrowsAsync<ConflictException>(() => SendAsync(oldMap));
+        var refusal = await Assert.ThrowsAsync<ConflictException>(() => SendAsync(oldMap));
+        // The robot's AWAITING_MAP log names the map it waits for from these (ADR-0090).
+        Assert.Equal("MAP_CONTEXT_MISMATCH", refusal.Code);
+        Assert.Equal(["tang-6-v1"], refusal.FieldErrors!["assignedMapKey"]);
+        Assert.Equal(["map"], refusal.FieldErrors!["assignedFrameId"]);
 
         var row = await ListAsync();
         Assert.Equal("WRONG_MAP", row.ConnectionStatus);

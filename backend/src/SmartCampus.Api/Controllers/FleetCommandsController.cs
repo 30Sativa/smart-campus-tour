@@ -39,7 +39,7 @@ public sealed class FleetCommandsController(ISender sender) : ControllerBase
             throw new ValidationException([new ValidationFailure("CommandId", "commandId must equal the path value.")]);
         // The pipeline commits before this returns, so the robot's acknowledgement always follows the stored result.
         var mapLoad = request.Payload is { } p
-            ? new MapLoadResultPayload(p.MapVersionId, p.PackageSha256, p.MapKey, p.FrameId, p.NavUp)
+            ? new MapLoadResultPayload(p.MapVersionId, p.PackageSha256, p.MapKey, p.FrameId, p.NavRunning ?? p.NavUp)
             : null;
         var ack = await sender.Send(new ReportCommandResultCommand(HttpContext.GetRequiredRobotCode(), commandId, request.LegId, request.StreamId, request.Phase,
             request.Outcome, request.Reason, request.ReportedAt, mapLoad), ct);
@@ -62,5 +62,7 @@ public sealed record FleetGoToCommand(Guid CommandId, string Kind, Guid LegId, s
     Guid? StopId, DateTimeOffset IssuedAt, DateTimeOffset AcceptBy);
 public sealed record FleetCancelCommand(Guid CommandId, string Kind, Guid LegId, DateTimeOffset IssuedAt);
 public sealed record FleetLoadMapCommand(Guid CommandId, string Kind, Guid? MapVersionId, string? MapKey, string? FrameId, string? PackageSha256, DateTimeOffset IssuedAt);
-public sealed record FleetMapLoadResultPayload(Guid? MapVersionId, string? PackageSha256, string? MapKey, string? FrameId, bool? NavUp);
+/// <summary>ADR-0090 payload; NavUp is the first name of NavRunning, still read from robots that send only it.</summary>
+public sealed record FleetMapLoadResultPayload(Guid? MapVersionId, string? PackageSha256, string? MapKey, string? FrameId, bool? NavUp = null,
+    bool? NavRunning = null);
 public sealed record FleetCommandResultRequest(Guid CommandId, Guid? LegId, Guid StreamId, DateTimeOffset ReportedAt, string Phase, string? Outcome, string? Reason, FleetMapLoadResultPayload? Payload = null);

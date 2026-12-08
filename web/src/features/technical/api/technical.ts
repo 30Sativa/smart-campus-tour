@@ -90,6 +90,8 @@ export type RobotMapLoadStatus = {
   lastErrorAt: string | null
   matchesAssignedMap: boolean
   reportingAfterLoad: boolean
+  /** When the open LoadMap reached the robot; null while it waits for the robot's next poll. Absent from an older server. */
+  openCommandDeliveredAt?: string | null
 }
 export type PhysicalRobotOption = PhysicalRobotRegistration & {
   deactivatedAt?: string | null

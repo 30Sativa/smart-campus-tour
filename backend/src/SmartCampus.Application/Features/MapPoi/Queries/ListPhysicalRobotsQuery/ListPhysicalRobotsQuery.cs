@@ -17,7 +17,9 @@ public sealed record RobotMapLoadStatusView(
     string? LastErrorCode,
     DateTimeOffset? LastErrorAt,
     bool MatchesAssignedMap,
-    bool ReportingAfterLoad);
+    bool ReportingAfterLoad,
+    // When the open LoadMap reached the robot; null while it waits PENDING for the robot's next poll.
+    DateTimeOffset? OpenCommandDeliveredAt = null);
 
 public sealed record PhysicalRobotStatus(
     Guid Id,
@@ -148,6 +150,7 @@ public sealed class ListPhysicalRobotsQueryHandler(
             load?.LastMapLoadErrorCode,
             load?.LastMapLoadErrorAt,
             matches,
-            reportingAfterLoad);
+            reportingAfterLoad,
+            openLoadMap?.DeliveredAt);
     }
 }

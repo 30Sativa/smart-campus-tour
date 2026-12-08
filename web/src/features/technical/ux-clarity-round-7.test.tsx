@@ -12,7 +12,7 @@ import type { RobotDiagnosticsDetail, TechnicalActionItem, TechnicalDashboard, T
 import { TechnicalBell } from './TechnicalBell'
 import { technicalApi } from './api/technical'
 import { API_BASE_URL } from '../../api/client'
-import { connectionStatusLabel, credentialText, dispatchText, fleetSyncUrl, mapText, miniPcText, robotNameHint, scriptText, setupText } from './technical-format'
+import { connectionStatusLabel, credentialText, dispatchText, fleetSyncUrl, mapText, robotNameHint, scriptText, setupText } from './technical-format'
 import { RobotCredentialPanel } from '../../routes/technical/RobotCredentialPanel'
 import { buttonClass } from '../../components/ui/ui-classes'
 
@@ -239,22 +239,23 @@ describe('round 7: the Technical area for someone new', () => {
     expect(dialog.getAllByRole('button', { name: /bản đồ$/ }).map(button => button.textContent)).toEqual(['Đổi bản đồ'])
   })
 
-  it('1.2b opens step 3 (Bản đồ) for an assigned robot that has not connected yet, with the values and the refresh in it', async () => {
+  // 08/12: step 2 is done only once the MiniPC connected with the current key; until then it is the step to do.
+  it('1.2b opens step 2 for an assigned robot that has not connected yet; step 3 says the load waits for the key', async () => {
     key = 'ACTIVE'
     robots = [{ ...assigned, firstAcceptedSyncAt: null, firstAcceptedMapKey: null, firstAcceptedFrameId: null, connectionStatus: 'UNCONFIRMED', lastSyncReceivedAt: null,
       readiness: { ...assigned.readiness, state: 'NOT_SET_UP', reasonCode: 'ROBOT_CONNECTION_UNCONFIRMED', reason: 'Robot amr_09 chưa xác nhận kết nối.', nextStep: 'CONFIRM_CONNECTION', reportingOnAssignedMap: false } }]
     renderAt('/technical/robots?robot=robot-1')
     const dialog = await setupDialog()
     const current = within(await dialog.findByRole('listitem', { current: 'step' }))
-    const step3 = within(current.getByRole('region', { name: 'Bản đồ' }))
-    expect(step3.getByText(setupText.connectHint)).toBeInTheDocument()
+    const step2 = within(current.getByRole('region', { name: 'Danh tính MiniPC' }))
+    expect(step2.getByText(/^Khóa …\S+ đã cấp.*\. Đang chờ MiniPC kết nối bằng khóa này\.$/)).toBeInTheDocument()
+    expect(step2.getByRole('button', { name: 'Cập nhật trạng thái' })).toBeInTheDocument()
+    expect(within(dialog.getByRole('region', { name: 'Danh tính MiniPC' })).queryByText('đã xong')).not.toBeInTheDocument()
+    const step3 = await setupStep('Bản đồ')
+    expect(step3.getByText(/^Đã gán .*\. Lệnh nạp sẽ được giao khi MiniPC kết nối bằng khóa hiện tại\.$/)).toBeInTheDocument()
+    expect(step3.queryByText(/Chưa nhận dữ liệu theo bản đồ này/)).not.toBeInTheDocument()
     expect(step3.getByRole('button', { name: 'Sao chép MapKey' })).toBeInTheDocument()
-    expect(step3.getByRole('button', { name: 'Sao chép FrameId' })).toBeInTheDocument()
-    expect(step3.getByRole('button', { name: 'Cập nhật trạng thái' })).toBeInTheDocument()
     expect(step3.getByText('Chi tiết kết nối')).toBeInTheDocument()
-    // Step 2 is done and closed.
-    const step2 = dialog.getByRole('region', { name: 'Danh tính MiniPC' })
-    expect(within(step2).getByRole('button', { name: 'Xem / đổi' })).toHaveAttribute('aria-expanded', 'false')
     expect(dialog.queryByRole('button', { name: 'Kiểm tra triển khai' })).not.toBeInTheDocument()
     expect(dialog.getByRole('region', { name: 'Kiểm tra triển khai' })).toHaveTextContent('Làm sau bước 3')
   })
@@ -368,7 +369,7 @@ describe('round 7: the Technical area for someone new', () => {
       robots = [noKeyYet()]
       renderAt('/technical/robots?robot=robot-1')
       const current = within(await (await setupDialog()).findByRole('listitem', { current: 'step' }))
-      expect(current.getByRole('region', { name: 'Danh tính MiniPC' })).toHaveTextContent(setupText.keyHint)
+      expect(current.getByRole('region', { name: 'Danh tính MiniPC' })).toHaveTextContent(setupText.identityNoKey)
       fireEvent.click(current.getByRole('button', { name: setupText.issueKey }))
       const install = within(await screen.findByRole('region', { name: scriptText.title }))
       await waitFor(() => expect(requested).toContain('POST /api/technical/robots/amr_09/credential'))
@@ -406,9 +407,8 @@ describe('round 7: the Technical area for someone new', () => {
       robots = [noKeyYet()]
       renderAt('/technical/robots?robot=robot-1')
       const current = within(await (await setupDialog()).findByRole('listitem', { current: 'step' }))
-      expect(current.getByRole('region', { name: 'Bản đồ' })).toHaveTextContent(setupText.connectHint)
-
-      const step2 = await setupStep('Danh tính MiniPC')
+      const step2 = within(current.getByRole('region', { name: 'Danh tính MiniPC' }))
+      expect(step2.getByText(/Đang chờ MiniPC kết nối bằng khóa này\.$/)).toBeInTheDocument()
       expect(step2.getByText(setupText.neverConnected)).toBeInTheDocument()
       const rotate = step2.getByRole('button', { name: setupText.rotateKey })
       expect(rotate).toHaveClass(...buttonClass('secondary', 'sm').split(' '))
@@ -441,7 +441,7 @@ describe('round 7: the Technical area for someone new', () => {
       expect(step2.getByRole('button', { name: setupText.lostKey })).toBeInTheDocument()
     })
 
-    it('after a map change marks step 2 done with "Đã xong, không cần làm lại" and opens step 3 with self-load status', async () => {
+    it('after a map change keeps step 2 done (connected with this key) and opens step 3 with self-load status', async () => {
       key = 'ACTIVE'
       robots = [{
         ...assigned,
@@ -463,7 +463,7 @@ describe('round 7: the Technical area for someone new', () => {
       const dialog = await setupDialog()
       const step2 = dialog.getByRole('region', { name: 'Danh tính MiniPC' })
       expect(step2).toHaveTextContent('đã xong')
-      expect(within(step2).getByText(miniPcText.identityDone)).toBeInTheDocument()
+      expect(within(step2).getByText(/^Khóa …\S+ · MiniPC đã kết nối bằng khóa này lúc .+\.$/)).toBeInTheDocument()
       expect(within(step2).getByRole('button', { name: 'Xem / đổi' })).toHaveAttribute('aria-expanded', 'false')
 
       const current = within(await dialog.findByRole('listitem', { current: 'step' }))
