@@ -5,7 +5,7 @@ import { OBJLoader } from 'three/addons/loaders/OBJLoader.js'
 import { MTLLoader } from 'three/addons/loaders/MTLLoader.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
-import { FPT_HCM_F1_FIT, NVH_V3_FIT, prepareCampusModel, type CampusModelKey } from './campus-model'
+import { BETA_FIT, FPT_HCM_F1_FIT, NVH_V3_FIT, prepareCampusModel, type CampusModelKey } from './campus-model'
 
 const modelBase = `${import.meta.env.BASE_URL}models/simulator-map/`
 
@@ -45,8 +45,19 @@ function LoadedGlbCampus({ onLoaded }: Loaded) {
  * natively), fitted with its measured footprint.
  */
 function LoadedFptCampus({ onLoaded }: Loaded) {
-  const gltf = useLoader(GLTFLoader, `${import.meta.env.BASE_URL}models/fpt-hcm/fpt-hcm-tang1.glb?revision=3`)
+  const gltf = useLoader(GLTFLoader, `${import.meta.env.BASE_URL}models/fpt-hcm/fpt-hcm-tang1.glb?revision=4`)
   const model = useMemo(() => prepareCampusModel(gltf.scene, undefined, FPT_HCM_F1_FIT), [gltf.scene])
+  useLoaded(onLoaded, model)
+  return <primitive object={model} dispose={null} />
+}
+
+/**
+ * Tòa Beta (`public/models/fpt-beta/fpt-beta-lobby.glb`), built 1:1 in the ROS `map`
+ * frame of `betea-v2` (`map_test_edit.pgm`), quantized (`KHR_mesh_quantization`).
+ */
+function LoadedBetaCampus({ onLoaded }: Loaded) {
+  const gltf = useLoader(GLTFLoader, `${import.meta.env.BASE_URL}models/fpt-beta/fpt-beta-lobby.glb?revision=3`)
+  const model = useMemo(() => prepareCampusModel(gltf.scene, undefined, BETA_FIT), [gltf.scene])
   useLoaded(onLoaded, model)
   return <primitive object={model} dispose={null} />
 }
@@ -61,5 +72,5 @@ class ModelBoundary extends Component<{ children: ReactNode }, { failed: boolean
 }
 
 export function CampusModel({ modelKey = 'legacy', onLoaded }: { modelKey?: CampusModelKey } & Loaded) {
-  return <ModelBoundary key={modelKey}><Suspense fallback={<Html center><p role="status" className="w-48 rounded-xl bg-white p-4 text-sm text-[#40546f]">Đang tải bản đồ 3D…</p></Html>}>{modelKey === 'nvh-v3' ? <LoadedGlbCampus onLoaded={onLoaded} /> : modelKey === 'fpt-hcm-f1' ? <LoadedFptCampus onLoaded={onLoaded} /> : <LoadedObjCampus onLoaded={onLoaded} />}</Suspense></ModelBoundary>
+  return <ModelBoundary key={modelKey}><Suspense fallback={<Html center><p role="status" className="w-48 rounded-xl bg-white p-4 text-sm text-[#40546f]">Đang tải bản đồ 3D…</p></Html>}>{modelKey === 'nvh-v3' ? <LoadedGlbCampus onLoaded={onLoaded} /> : modelKey === 'fpt-hcm-f1' ? <LoadedFptCampus onLoaded={onLoaded} /> : modelKey === 'fpt-beta' ? <LoadedBetaCampus onLoaded={onLoaded} /> : <LoadedObjCampus onLoaded={onLoaded} />}</Suspense></ModelBoundary>
 }
