@@ -177,6 +177,11 @@ class CommandExecutor:
         self._seen: OrderedDict[str, None] = OrderedDict()
         self._results: deque[CommandResult] = deque()
 
+    def update_map_context(self, map_key: str, frame_id: str) -> None:
+        with self._lock:
+            self._map_key = map_key
+            self._frame_id = frame_id
+
     def snapshot(self) -> dict[str, object]:
         with self._lock:
             if self._active is None:
@@ -223,6 +228,10 @@ class CommandExecutor:
             return
         self._add(build_result(command.command_id, None, stream_id, self._now(), 'ACCEPTED'))
         outcome, reason, payload = self._map_loader(command)
+        if outcome == 'ARRIVED' and isinstance(payload, dict):
+            self._map_key = str(payload.get('mapKey') or '')
+            if payload.get('frameId'):
+                self._frame_id = str(payload['frameId'])
         self._add(build_result(command.command_id, None, stream_id, self._now(), 'TERMINAL', outcome, reason, payload))
 
     def next_result(self) -> CommandResult | None:

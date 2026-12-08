@@ -257,6 +257,104 @@ class MapLoadExecutorTests(unittest.TestCase):
             self.assertEqual(posted[1][1]['outcome'], 'ARRIVED')
             self.assertEqual(posted[1][1]['payload']['navUp'], True)
 
+    def test_map_mismatch_enters_awaiting_map_keeps_polling_and_resumes_telemetry_after_load(self):
+        import threading
+        from fleet_bridge.worker import FleetSyncWorker, ReportState, WorkerConfig
+
+        raw, sha = _make_map_zip()
+        cmd_id = str(uuid.uuid4())
+        map_id = str(uuid.uuid4())
+        sent_maps: list[str] = []
+        states: list[tuple[str, str]] = []
+        entered_awaiting = threading.Event()
+        resumed_sent = threading.Event()
+
+        class _SyncTransport:
+            def post(self, body: str) -> HttpResponse:
+                payload = json.loads(body)
+                map_key = payload['mapKey']
+                sent_maps.append(map_key)
+                if map_key == 'tang-1-khu-1-v1':
+                    return HttpResponse(409, {'errors': {'code': 'MAP_CONTEXT_MISMATCH'}}, None)
+                resumed_sent.set()
+                return HttpResponse(200, {'success': True, 'data': {'accepted': True, 'duplicate': False}}, None)
+
+        def on_state(state: str, reason: str) -> None:
+            states.append((state, reason))
+            if state == 'awaiting_map':
+                entered_awaiting.set()
+
+        cfg = WorkerConfig(robot_code='amr_01', map_key='tang-1-khu-1-v1', frame_id='map', report_period_sec=0.05)
+        report_state = ReportState(cfg)
+        sync_worker = FleetSyncWorker(
+            report_state,
+            _SyncTransport(),
+            lambda: {'pose': None, 'status': 'UNKNOWN'},
+            on_state=on_state,
+        )
+        sync_worker.start()
+        try:
+            self.assertTrue(entered_awaiting.wait(2.0), 'Worker did not enter AWAITING_MAP on MAP_CONTEXT_MISMATCH')
+            self.assertFalse(sync_worker.fatal_event.is_set(), 'Worker must not exit fatally on MAP_CONTEXT_MISMATCH')
+            self.assertTrue(sync_worker.awaiting_map)
+            self.assertEqual(sent_maps, ['tang-1-khu-1-v1'])
+            self.assertIn(('awaiting_map', 'tang-1-khu-1-v1'), states)
+
+            # While sync_worker is paused in AWAITING_MAP, command worker (in telemetry-only / map-load mode)
+            # keeps polling and executes LoadMap(betea-v2).
+            posted: list[tuple[str, dict]] = []
+
+            class _CmdTransport:
+                def poll(self, _body: str) -> HttpResponse:
+                    return HttpResponse(200, {
+                        'data': {
+                            'command': {
+                                'commandId': cmd_id,
+                                'kind': 'LoadMap',
+                                'mapVersionId': map_id,
+                                'mapKey': 'betea-v2',
+                                'frameId': 'map',
+                                'packageSha256': sha,
+                                'issuedAt': '2026-12-08T07:00:00Z',
+                            }
+                        }
+                    }, None)
+
+                def post_result(self, cid: str, body: str) -> HttpResponse:
+                    posted.append((cid, json.loads(body)))
+                    return HttpResponse(200, {'data': {'accepted': True, 'duplicate': False}}, None)
+
+            with tempfile.TemporaryDirectory() as tmp:
+                paths = self._paths(Path(tmp))
+                loader = MapLoadExecutor(
+                    _FakeDownloader(200, raw),
+                    _FakeNav(restart_ok=True),
+                    paths=paths,
+                    on_map_loaded=sync_worker.resume_with_map,
+                )
+                executor = CommandExecutor(
+                    'tang-1-khu-1-v1', 'map', _FakeNavigator(),
+                    wall_clock=lambda: datetime(2026, 12, 8, 7, 0, 1, tzinfo=timezone.utc),
+                    goto_guard=lambda: 'COMMANDS_DISABLED',
+                    map_loader=loader.execute,
+                )
+                cmd_worker = FleetCommandWorker(
+                    CommandWorkerConfig(poll_period_sec=0.5),
+                    executor,
+                    _CmdTransport(),
+                    lambda: report_state.stream_id,
+                )
+                self.assertTrue(cmd_worker.run_once())
+                self.assertEqual([p[1]['phase'] for p in posted], ['ACCEPTED', 'TERMINAL'])
+                self.assertEqual(posted[1][1]['outcome'], 'ARRIVED')
+
+            self.assertTrue(resumed_sent.wait(2.0), 'Worker did not resume telemetry with betea-v2 after LoadMap')
+            self.assertFalse(sync_worker.awaiting_map)
+            self.assertFalse(sync_worker.fatal_event.is_set())
+            self.assertIn('betea-v2', sent_maps)
+        finally:
+            sync_worker.stop()
+
 
 if __name__ == '__main__':
     unittest.main()

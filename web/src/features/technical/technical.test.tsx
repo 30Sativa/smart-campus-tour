@@ -1314,7 +1314,7 @@ describe('Technical Staff API integration', () => {
   // form lists what is done for this map and offers the server's next step, with the way back to this POI.
   it('lists the three steps for the POI map and opens the robot setup at the next step, for either result', async () => {
     physicalRobots = [makePhysicalRobot({
-      connectionStatus: 'WRONG_MAP', lastRejectedReport: { mapKey: 'test123-v1', frameId: 'map', at: '2026-10-27T10:05:00Z', message: 'Robot đang gửi dữ liệu theo test123-v1, bị từ chối vì đang gán library-v1. Đổi MapKey/FrameId trên MiniPC.' },
+      connectionStatus: 'WRONG_MAP', lastRejectedReport: { mapKey: 'test123-v1', frameId: 'map', at: '2026-10-27T10:05:00Z', message: 'Robot đang chạy bản đồ test123-v1, chờ robot tự nạp library-v1. Bấm Nạp lại nếu quá 10 phút.' },
       latestDeployedMapKey: 'betea-v1',
       readiness: notReady('Robot amr-01 chưa kiểm tra triển khai trên Library · v1 (gán lúc 27/10 17:00).', { reportingOnAssignedMap: false, nextStep: 'CONFIGURE_MINIPC', detail: 'Lần kiểm tra triển khai mới nhất của robot amr-01 là trên Betea · betea · phiên bản 1.' }),
     })]

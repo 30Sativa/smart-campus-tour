@@ -31,7 +31,7 @@ const baseRobot: PhysicalRobotOption = {
 /** amr_01 after 16:06: holds tang-6, its MiniPC still sends test123-v1. */
 const wrongMapRobot: PhysicalRobotOption = {
   ...baseRobot, connectionStatus: 'WRONG_MAP', assignedMapVersionId: 'map-tang6', assignedMapKey: 'tang-6-v1', mapAssignedAt: '2026-11-23T09:06:00Z',
-  lastRejectedReport: { mapKey: 'test123-v1', frameId: 'map', at: '2026-11-23T09:20:00Z', message: 'Robot đang gửi dữ liệu theo test123-v1, bị từ chối vì đang gán tang-6-v1. Đổi MapKey/FrameId trên MiniPC.' },
+  lastRejectedReport: { mapKey: 'test123-v1', frameId: 'map', at: '2026-11-23T09:20:00Z', message: 'Robot đang chạy bản đồ test123-v1, chờ robot tự nạp tang-6-v1. Bấm Nạp lại nếu quá 10 phút.' },
   readiness: { ...baseRobot.readiness, mapVersionId: 'map-tang6', reason: 'Robot amr_01 chưa kiểm tra triển khai trên Tầng 6 · tang-6 · phiên bản 1 (gán lúc 23/11 16:06).',
     detail: 'Lần kiểm tra triển khai mới nhất của robot amr_01 là trên Betea · betea · phiên bản 1.', reportingOnAssignedMap: false, nextStep: 'CONFIGURE_MINIPC' },
 }
@@ -137,7 +137,7 @@ describe('preparing a robot from a POI check and coming back', () => {
     expect(step3.getByText(setupText.configureHint)).toBeInTheDocument()
     expect(step3.getByText('Bản đồ')).toHaveTextContent('bước tiếp theo')
     expect(dialog.queryByRole('button', { name: 'Kiểm tra triển khai' })).not.toBeInTheDocument()
-    expect(step3.getAllByRole('status').map(node => node.textContent).join(' ')).toContain('Robot đang gửi dữ liệu theo test123-v1, bị từ chối vì đang gán tang-6-v1.')
+    expect(step3.getAllByRole('status').map(node => node.textContent).join(' ')).toContain('Robot đang chạy bản đồ test123-v1, chờ robot tự nạp tang-6-v1. Bấm Nạp lại nếu quá 10 phút.')
     view.unmount()
 
     robots = [readyRobot]
@@ -175,7 +175,7 @@ describe('preparing a robot from a POI check and coming back', () => {
     renderAt('/technical/robots')
     const row = within((await screen.findByText('Robot tham quan tầng 6')).closest('tr')!)
     expect(row.getByText('Sai bản đồ')).toBeInTheDocument()
-    expect(row.getByText('Robot đang gửi dữ liệu theo test123-v1, bị từ chối vì đang gán tang-6-v1. Đổi MapKey/FrameId trên MiniPC.')).toBeInTheDocument()
+    expect(row.getByText('Robot đang chạy bản đồ test123-v1, chờ robot tự nạp tang-6-v1. Bấm Nạp lại nếu quá 10 phút.')).toBeInTheDocument()
     expect(row.queryByText(/Mất kết nối/)).not.toBeInTheDocument()
   })
 })

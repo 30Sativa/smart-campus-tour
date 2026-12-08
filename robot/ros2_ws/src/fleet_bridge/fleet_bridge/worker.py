@@ -7,7 +7,7 @@ import random
 import threading
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
@@ -67,6 +67,14 @@ class ReportState:
         self.path_pacing = PlannedPathPacing(config.planned_path_resend_sec, config.planned_path_change_m)
         # (status, leg id, planned path sent) of the pending body, for the pacing once it is acknowledged.
         self.pending_path_facts: tuple[str, str | None, dict | None] | None = None
+
+    def update_map_context(self, map_key: str, frame_id: str) -> None:
+        """Switch the active map/frame after LoadMap succeeds and drop any unsent report for the old map."""
+        self.config = replace(self.config, map_key=map_key, frame_id=frame_id)
+        self._clear_pending()
+        self.validation_repairs = 0
+        self.ordering_conflicts = 0
+        self.path_pacing.forget()
 
     def prepare(self, snapshot: dict[str, object], now: datetime, monotonic_now: float) -> str:
         if self.pending_body is not None:
@@ -131,9 +139,15 @@ class ReportState:
 
         if response.status in {408, 425} or 500 <= response.status <= 599:
             if response.status == 503 and code == 'MAP_CONTEXT_UNCONFIGURED':
-                return Outcome('fatal', code)
+                self._clear_pending()
+                return Outcome('awaiting_map', code)
             self.mark_uncertain()
             return Outcome('retry', code or f'http_{response.status}', response.retry_after)
+
+        if response.status == 409 and code == 'MAP_CONTEXT_MISMATCH':
+            # Rejection proves non-storage; pause telemetry and keep polling for LoadMap.
+            self._clear_pending()
+            return Outcome('awaiting_map', code)
 
         if response.status == 409 and code == 'OUT_OF_ORDER':
             # seq=1 on a new stream cannot be safely skipped: it is the stream
@@ -302,6 +316,28 @@ class FleetSyncWorker:
         self._last_state: tuple[str, str] | None = None
         self.fatal_event = threading.Event()
         self.fatal_reason: str | None = None
+        self._map_lock = threading.Lock()
+        self._map_ready = threading.Event()
+        if state.config.map_key:
+            self._map_ready.set()
+
+    @property
+    def awaiting_map(self) -> bool:
+        return not self._map_ready.is_set()
+
+    def enter_awaiting_map(self, reason: str = 'MAP_CONTEXT_MISMATCH') -> None:
+        with self._map_lock:
+            self._map_ready.clear()
+            old_key = self.state.config.map_key or reason
+        self._notify('awaiting_map', old_key)
+
+    def resume_with_map(self, map_key: str, frame_id: str) -> None:
+        with self._map_lock:
+            self.state.update_map_context(map_key, frame_id)
+            if map_key:
+                self._map_ready.set()
+            else:
+                self._map_ready.clear()
 
     def start(self) -> None:
         if self._thread is not None:
@@ -326,6 +362,15 @@ class FleetSyncWorker:
         next_report_at = self.monotonic_clock()
         retry_attempt = 0
         while not self.stop_event.is_set() and not self.fatal_event.is_set():
+            if not self._map_ready.is_set():
+                self._notify('awaiting_map', self.state.config.map_key or 'unassigned')
+                if self.wait(0.25):
+                    return
+                if self._map_ready.is_set():
+                    retry_attempt = 0
+                    next_report_at = self.monotonic_clock()
+                continue
+
             now_mono = self.monotonic_clock()
             if self.state.pending_is_expired(now_mono):
                 expiry_reason = self.state.expire_pending()
@@ -390,6 +435,10 @@ class FleetSyncWorker:
                     self.state.config, self.state.validation_repairs, None, self.random_source)
                 if self.wait(delay):
                     return
+                continue
+            if outcome.action == 'awaiting_map':
+                retry_attempt = 0
+                self.enter_awaiting_map(outcome.reason)
                 continue
             self._set_fatal(outcome.reason)
             return
