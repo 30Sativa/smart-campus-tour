@@ -14,7 +14,7 @@ import tempfile
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 from .commands import LoadMapCommand
 
@@ -34,12 +34,16 @@ class PackageDownloader(Protocol):
     def download_map_package(self, map_version_id: str) -> tuple[int, bytes]: ...
 
 
+NavState = Literal['up', 'off']
+
+
 class NavController(Protocol):
     """Stops or restarts Nav2 (`robot nav --fleet`) from inside sct-fleet.service."""
 
     def stop_nav(self) -> bool: ...
 
-    def restart_nav(self) -> bool: ...
+    def restart_nav(self) -> NavState | None:
+        """Restart nav only if it was running: 'up' (restarted), 'off' (was off, left off) or None (failed)."""
 
 
 class RobotScriptNavController:
@@ -51,12 +55,18 @@ class RobotScriptNavController:
         self._timeout_sec = timeout_sec
 
     def stop_nav(self) -> bool:
-        return self._run('stop')
+        return self._invoke('stop') is not None
 
-    def restart_nav(self) -> bool:
-        return self._run('restart')
+    def restart_nav(self) -> NavState | None:
+        stdout = self._invoke('restart')
+        if stdout is None:
+            return None
+        # The launcher's last NAV_STATE= line says whether nav runs now; one without it always started nav.
+        states = [line.strip()[len('NAV_STATE='):] for line in stdout.splitlines() if line.strip().startswith('NAV_STATE=')]
+        return 'off' if states and states[-1] == 'off' else 'up'
 
-    def _run(self, action: str) -> bool:
+    def _invoke(self, action: str) -> str | None:
+        """stdout of `robot nav-control <action>`, or None when it failed."""
         try:
             result = self._runner(
                 [self._robot_bin, 'nav-control', action],
@@ -64,9 +74,9 @@ class RobotScriptNavController:
                 text=True,
                 timeout=self._timeout_sec,
             )
-            return result.returncode == 0
         except (OSError, subprocess.SubprocessError):
-            return False
+            return None
+        return (result.stdout or '') if result.returncode == 0 else None
 
 
 @dataclass(frozen=True)
@@ -186,10 +196,16 @@ def extract_map_package(zip_path: Path, robot_maps_dir: Path, subdir_name: str) 
 
 
 def update_env_file(path: Path, updates: dict[str, str | None], private: bool = False) -> None:
-    """Update or remove KEY=VALUE lines in an env file atomically, preserving comments and other keys."""
+    """Update or remove KEY=VALUE lines in an env file atomically, preserving comments and other keys.
+
+    A key is replaced in place, with or without `export ` (the prefix is kept); a later duplicate of an updated
+    key is dropped so the file cannot keep a stale value that a shell reading it would pick last. The file keeps
+    its mode; a new file is 0600 when private, else 0644."""
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        lines = path.read_text(encoding='utf-8').splitlines() if path.exists() else []
+        exists = path.exists()
+        lines = path.read_text(encoding='utf-8').splitlines() if exists else []
+        mode = (path.stat().st_mode & 0o777) if exists else (0o600 if private else 0o644)
         remaining = dict(updates)
         out: list[str] = []
         for line in lines:
@@ -197,13 +213,16 @@ def update_env_file(path: Path, updates: dict[str, str | None], private: bool = 
             if not stripped or stripped.startswith('#') or '=' not in line:
                 out.append(line)
                 continue
-            key = line.split('=', 1)[0].strip()
-            if key in remaining:
-                val = remaining.pop(key)
-                if val is not None:
-                    out.append(f'{key}={val}')
-            else:
+            name = line.split('=', 1)[0].strip()
+            prefix = ''
+            if name.startswith('export ') or name.startswith('export\t'):
+                prefix, name = 'export ', name[len('export'):].strip()
+            if name not in updates:
                 out.append(line)
+            elif name in remaining:
+                val = remaining.pop(name)
+                if val is not None:
+                    out.append(f'{prefix}{name}={val}')
         for key, val in remaining.items():
             if val is not None:
                 out.append(f'{key}={val}')
@@ -211,8 +230,7 @@ def update_env_file(path: Path, updates: dict[str, str | None], private: bool = 
 
         fd, tmp_name = tempfile.mkstemp(prefix='.env-', dir=str(path.parent))
         try:
-            if private:
-                os.fchmod(fd, 0o600)
+            os.fchmod(fd, mode)
             with os.fdopen(fd, 'w', encoding='utf-8') as handle:
                 handle.write(text)
                 handle.flush()
@@ -257,11 +275,13 @@ class MapLoadExecutor:
         paths: MapLoadPaths | None = None,
         on_log=None,
         on_map_loaded=None,
+        on_info=None,
     ):
         self._downloader = downloader
         self._nav = nav_controller
         self._paths = paths or MapLoadPaths.default()
         self._log = on_log or (lambda msg: None)
+        self._info = on_info or self._log
         self._on_map_loaded = on_map_loaded
 
     def execute(self, command: LoadMapCommand) -> tuple[str, str | None, dict[str, object] | None]:
@@ -294,6 +314,7 @@ class MapLoadExecutor:
             'packageSha256': None,
             'mapKey': None,
             'frameId': None,
+            'navRunning': False,
             'navUp': False,
         }
 
@@ -311,7 +332,9 @@ class MapLoadExecutor:
         )
         map_rel = extract_map_package(zip_path, self._paths.robot_maps_dir, command.map_key)
         update_env_file(self._paths.runtime_env_path, {'MAP': map_rel}, private=False)
-        if not self._nav.restart_nav():
+        # Nav is restarted only if it was running; a telemetry-only robot loads the map and stays off.
+        nav_state = self._nav.restart_nav()
+        if nav_state is None:
             raise MapLoadError('NAV_START_FAILED', 'Could not restart Nav2 with new map')
         update_env_file(
             self._paths.fleet_env_path,
@@ -323,14 +346,19 @@ class MapLoadExecutor:
             },
             private=True,
         )
+        if nav_state == 'off':
+            self._info(f'map {command.map_key} installed; nav not running, start it with robot nav --fleet when ready.')
         if self._on_map_loaded is not None:
             map_key, frame_id = read_map_context_from_env(self._paths.fleet_env_path, command.frame_id)
             self._on_map_loaded(map_key or command.map_key, frame_id or command.frame_id)
 
+        nav_running = nav_state == 'up'
         return 'ARRIVED', None, {
             'mapVersionId': command.map_version_id,
             'packageSha256': command.package_sha256.lower(),
             'mapKey': command.map_key,
             'frameId': command.frame_id,
-            'navUp': True,
+            'navRunning': nav_running,
+            # Same value under the name ADR-0090 first published; backends before navRunning read only this.
+            'navUp': nav_running,
         }
