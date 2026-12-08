@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 import rclpy
 from rclpy.duration import Duration
-from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
+from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos_event import SubscriptionEventCallbacks
 from tf2_ros import (
@@ -57,6 +57,7 @@ class FleetBridgeNode(Node):
         self.declare_parameter('map_server_name', 'map_server')
         self.declare_parameter('localized_max_tf_age_sec', 1.0)
         self.declare_parameter('localized_max_xy_variance', 0.09)
+        self.declare_parameter('map_load_enabled', True)
         self.declare_parameter('localized_max_yaw_variance', 0.05)
         self.declare_parameter('motion_ready_max_odom_age_sec', 0.5)
         # ADR-0045 Operator head buttons; off by default, independent of commands_enabled.
@@ -70,7 +71,7 @@ class FleetBridgeNode(Node):
         self.declare_parameter('head_poi_radius_m', 0.6)
         self.declare_parameter('head_poi_refresh_sec', 5.0)
         self.declare_parameter('head_poi_nav_action', 'navigate_to_pose')
-        self.declare_parameter('head_poi_max_yaw_correction_deg', 180.0)
+        self.declare_parameter('head_poi_max_yaw_correction_deg', 0.0)
         # Mini PC diagnostics report (POST /api/fleet/v1/diagnostics): observation only, own HTTPS thread.
         self.declare_parameter('diagnostics_enabled', True)
         self.declare_parameter('diagnostics_url', '')
@@ -93,14 +94,13 @@ class FleetBridgeNode(Node):
         backend_url = str(self.get_parameter('backend_url').value).strip()
         robot_code = str(self.get_parameter('robot_code').value).strip()
         map_key = str(self.get_parameter('map_key').value).strip()
-        frame_id = str(self.get_parameter('frame_id').value).strip()
+        frame_id = str(self.get_parameter('frame_id').value).strip() or 'map'
+        map_load_enabled = bool(self.get_parameter('map_load_enabled').value)
         credential_path = os.environ.get('FLEET_ROBOT_CREDENTIAL_FILE', '').strip()
-        if not backend_url or not robot_code or not map_key or not credential_path:
+        if not backend_url or not robot_code or not credential_path or (not map_key and not map_load_enabled):
             raise RuntimeError(
-                'Configure FLEET_SYNC_URL, FLEET_ROBOT_CODE, FLEET_ROBOT_MAP_KEY, '
+                'Configure FLEET_SYNC_URL, FLEET_ROBOT_CODE, '
                 'and FLEET_ROBOT_CREDENTIAL_FILE before launch.')
-        if not frame_id:
-            raise RuntimeError('Fleet Sync frame_id must be configured.')
         if self.get_clock().ros_time_is_active:
             raise RuntimeError('Fleet Bridge requires system time; use_sim_time must be false.')
 
@@ -144,13 +144,13 @@ class FleetBridgeNode(Node):
         self._pose_reason = 'tf_not_sampled'
         self._last_logged_pose_reason = None
 
-        # TF and the sensor rates of the diagnostics report go on a side node with its own executor thread.
-        self._side = SideNode(self.get_namespace())
         self._tf_buffer = Buffer()
-        self._tf_listener = TransformListener(self._tf_buffer, self._side.node, spin_thread=False)
+        self._tf_listener = TransformListener(self._tf_buffer, self, spin_thread=False)
         self._sample_timer = self.create_timer(sample_period_sec, self._sample_tf)
 
         report_state = ReportState(config)
+        self._report_state = report_state
+        self._worker = None
         self._commands = None
         self._command_worker = None
         commands_enabled = bool(self.get_parameter('commands_enabled').value)
@@ -174,6 +174,17 @@ class FleetBridgeNode(Node):
             base = str(self.get_parameter('command_base_url').value).strip() or commands_url_from_sync_url(backend_url)
             return FleetCommandsHttpClient(base, robot_code, credential, request_timeout_sec)
 
+        def create_map_loader(cmd_transport):
+            if not map_load_enabled:
+                return None
+            from .map_load import MapLoadExecutor, RobotScriptNavController
+            return MapLoadExecutor(
+                cmd_transport,
+                RobotScriptNavController(),
+                on_log=self.get_logger().warning,
+                on_map_loaded=self._on_map_loaded,
+            ).execute
+
         link_timeout_sec = float(self.get_parameter('motion_permit_link_timeout_sec').value)
         permit_period_sec = float(self.get_parameter('motion_permit_period_sec').value)
         if commands_enabled and min(link_timeout_sec, permit_period_sec) <= 0:
@@ -182,7 +193,8 @@ class FleetBridgeNode(Node):
             commands_enabled, create_navigator, create_transport,
             CommandWorkerConfig(float(self.get_parameter('command_poll_period_sec').value), retry_max_sec,
                                 link_timeout_sec),
-            map_key, frame_id, lambda: report_state.stream_id, self.get_logger().warning, goto_guard)
+            map_key, frame_id, lambda: report_state.stream_id, self.get_logger().warning, goto_guard,
+            map_loader=create_map_loader)
         if path is not None:
             self._commands, self._command_worker = path
             # Imported only here: the telemetry-only bridge publishes nothing.
@@ -196,6 +208,27 @@ class FleetBridgeNode(Node):
                              lambda: commands.interrupt_leg('LOCAL_LINK_LOSS'),
                              allowed=lambda: self._readiness.view().permit_allowed),
                 permit_period_sec)
+        elif map_load_enabled:
+            # ADR-0090: even when commands_enabled=False (telemetry-only / fresh MiniPC), poll for LoadMap commands.
+            # GoTo is unconditionally refused by goto_guard so no movement can ever occur.
+            from .commands import CommandExecutor
+            from .command_worker import FleetCommandWorker
+            cmd_transport = create_transport()
+            loader = create_map_loader(cmd_transport)
+
+            class _NoOpNavigator:
+                def send_goal(self, *_args, **_kwargs):
+                    raise RuntimeError('GoTo is disabled in map-load-only mode')
+
+                def cancel(self):
+                    pass
+
+            self._commands = CommandExecutor(
+                map_key, frame_id, _NoOpNavigator(), on_log=self.get_logger().warning,
+                goto_guard=lambda: 'COMMANDS_DISABLED', map_loader=loader)
+            self._command_worker = FleetCommandWorker(
+                CommandWorkerConfig(float(self.get_parameter('command_poll_period_sec').value), retry_max_sec, 0.0),
+                self._commands, cmd_transport, lambda: report_state.stream_id, self.get_logger().warning)
 
         self._head_worker = None
         self._poi_worker = None
@@ -271,10 +304,9 @@ class FleetBridgeNode(Node):
         if self._diagnostics_worker is not None:
             self._diagnostics_worker.start()
             self.get_logger().info('Mini PC diagnostics report enabled.')
-        self._side.start()
         self.get_logger().info(
             'Fleet Bridge started with commands enabled; do not run another goal sender on this robot.'
-            if self._command_worker is not None else
+            if commands_enabled else
             'Fleet Bridge started in telemetry-only mode; HTTPS runs on a background thread.')
 
     def create_subscription(self, *args, event_callbacks=None, **kwargs):
@@ -285,7 +317,9 @@ class FleetBridgeNode(Node):
         rclcpp/rclpy publishers still log a mismatch with their own default handler (rcl_action status
         publishers have none; their QoS is fixed by rcl_action). A caller that passes event callbacks keeps them.
         """
-        return super().create_subscription(*args, event_callbacks=_quiet(event_callbacks), **kwargs)
+        if event_callbacks is None:
+            event_callbacks = SubscriptionEventCallbacks(use_default_callbacks=False)
+        return super().create_subscription(*args, event_callbacks=event_callbacks, **kwargs)
 
     def _create_readiness_monitor(self):
         # Imported only here: the telemetry-only bridge keeps reporting null readiness.
@@ -304,7 +338,7 @@ class FleetBridgeNode(Node):
             map_package_sha256=str(self.get_parameter('map_package_sha256').value).strip(),
             map_server_name=str(self.get_parameter('map_server_name').value).strip(),
         )
-        return ReadinessMonitor(self, limits, sources, odometry_node=self._side.node)
+        return ReadinessMonitor(self, limits, sources)
 
     def _create_gate_reset(self):
         """A new leg clears a BOOT or PERMIT_LOST latch through mode_manager's own reset (ADR-0049 addendum)."""
@@ -349,7 +383,7 @@ class FleetBridgeNode(Node):
             imu=str(self.get_parameter('diagnostics_imu_topic').value).strip(),
             depth_camera=str(self.get_parameter('diagnostics_depth_topic').value).strip(),
         )
-        observer = RosSensorObserver(self._side.node, topics, SensorLimits(stale_after_sec=stale_after))
+        observer = RosSensorObserver(self, topics, SensorLimits(stale_after_sec=stale_after))
         collector = MiniPcCollector(str(self.get_parameter('diagnostics_disk_path').value).strip() or '/')
 
         def report() -> dict:
@@ -382,9 +416,6 @@ class FleetBridgeNode(Node):
         worker = getattr(self, '_worker', None)
         if worker is not None:
             worker.stop(join_timeout_sec=self._request_timeout_sec + 1.0)
-        side = getattr(self, '_side', None)
-        if side is not None:
-            side.stop()
         return super().destroy_node()
 
     def _sample_tf(self):
@@ -440,8 +471,8 @@ class FleetBridgeNode(Node):
         with self._observation_lock:
             pose = dict(self._pose) if self._pose is not None else None
         planned_path = self._planned_path.current() if self._planned_path is not None else None
-        # Without the command path there is no authoritative execution-state source or backend legId.
-        if self._commands is None:
+        # Without the full command+readiness path there is no authoritative execution-state source or backend legId.
+        if self._commands is None or self._readiness is None:
             return {'pose': pose, 'status': 'UNKNOWN', 'planned_path': planned_path}
         snapshot = {'pose': pose, 'planned_path': planned_path, **self._commands.snapshot()}
         readiness = self._readiness.view()
@@ -452,9 +483,26 @@ class FleetBridgeNode(Node):
                         fault_code=readiness.fault_code)
         return snapshot
 
+    def _on_map_loaded(self, new_map_key: str, new_frame_id: str) -> None:
+        if new_frame_id:
+            self._map_frame = new_frame_id
+        if self._commands is not None:
+            self._commands.update_map_context(new_map_key, new_frame_id or self._map_frame)
+        if self._worker is not None:
+            if new_map_key:
+                self._worker.resume_with_map(new_map_key, new_frame_id or self._map_frame)
+                self.get_logger().info(
+                    f'Map loaded ({new_map_key}, frame={new_frame_id or self._map_frame}); resuming Fleet Sync telemetry.')
+            else:
+                self._worker.enter_awaiting_map('MAP_UNLOADED')
+                self.get_logger().info('Map unloaded; Fleet Sync paused awaiting next LoadMap command.')
+
     def _on_worker_state(self, state: str, reason: str):
         if state == 'connected':
             self.get_logger().info(f'Fleet Sync acknowledged ({reason}).')
+        elif state == 'awaiting_map':
+            self.get_logger().warning(
+                f'Map on MiniPC ({reason}) differs from assigned map; waiting for LoadMap command.')
         elif state == 'retrying':
             self.get_logger().warning(
                 f'Fleet Sync retry/recovery scheduled ({reason}); one-report buffer only.')
@@ -463,50 +511,6 @@ class FleetBridgeNode(Node):
                 f'Fleet Sync paused until the system clock catches up ({reason}).')
         else:
             self.get_logger().error(f'Fleet Sync stopped ({reason}); operator review is required.')
-
-
-def _quiet(event_callbacks):
-    """No default incompatible-QoS handler (see FleetBridgeNode.create_subscription) unless the caller passed some."""
-    return SubscriptionEventCallbacks(use_default_callbacks=False) if event_callbacks is None else event_callbacks
-
-
-class _SideRosNode(Node):
-    def create_subscription(self, *args, event_callbacks=None, **kwargs):
-        return super().create_subscription(*args, event_callbacks=_quiet(event_callbacks), **kwargs)
-
-
-class SideNode:
-    """A second, small node with its own executor thread, for the high-rate subscriptions whose callbacks only record:
-    /tf into the TF buffer, the arrival times of LiDAR, odometry, IMU and depth for the diagnostics report, and that of
-    odometry for the readiness.
-
-    On the bridge's own executor each of those ~140 messages/s rebuilt the wait set over all its entities: in a replay
-    of the robot's bag (2/12/2026, Nav2 and camera on) the bridge took 45 % of a J5005 core, /tf alone 18 %, wheel odom
-    11 %, depth 6 %. The TF buffer and TopicRate are thread-safe; the pose is still sampled on the bridge's timer.
-    """
-
-    def __init__(self, namespace: str):
-        self.node = _SideRosNode('fleet_bridge_side', namespace=namespace or '/', enable_rosout=False,
-                                 start_parameter_services=False)
-        self.executor = SingleThreadedExecutor()
-        self.executor.add_node(self.node)
-        self.thread = threading.Thread(target=self._spin, name='fleet_bridge_side', daemon=True)
-
-    def start(self) -> None:
-        self.thread.start()
-
-    def _spin(self) -> None:
-        try:
-            self.executor.spin()
-        except ExternalShutdownException:
-            pass
-
-    def stop(self, join_timeout_sec: float = 2.0) -> None:
-        self.executor.shutdown()
-        if self.thread.is_alive():
-            self.thread.join(timeout=join_timeout_sec)
-        self.executor.remove_node(self.node)
-        self.node.destroy_node()
 
 
 class _TimerHandle:

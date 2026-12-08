@@ -87,9 +87,12 @@ goal sender (RViz, bus_manager, Fleet Commands):
 3. A goal that starts `EXECUTING` -> `head/set` 0/0 (front). A goal that `SUCCEEDED` with the latest TF pose
    `map -> base_footprint` within `head_poi_radius_m` (0.6 m) of a POI -> that POI's preset
    (`head/set` angle, or `head/sweep`); `NONE` does nothing. Nothing happens while `autoMotion` is false.
-   Nav2 accepts the goal up to `yaw_goal_tolerance` (0.30 rad) off the POI yaw, so the PAN of `FRONT`, `LEFT`,
-   `RIGHT` and `ANGLE` is corrected by (POI yaw - robot yaw), up to `head_poi_max_yaw_correction_deg` (30; 0 = off),
-   and stays within ±170°. A sweep is not corrected.
+   The head turns exactly the preset angle from the robot's front: `head_poi_max_yaw_correction_deg` is 0 since
+   02/12/2026 (owner's choice), so the ~17° Nav2 may leave between the robot and the POI yaw
+   (`yaw_goal_tolerance` 0.30 rad) is not corrected. Above 0, the PAN of `FRONT`, `LEFT`, `RIGHT` and `ANGLE` is
+   corrected by (POI yaw - robot yaw) up to that many degrees. A sweep is never corrected.
+   The robot turns PAN at most ±160° (firmware `HEAD_PAN_LIMIT_CDEG`, 03/12/2026): a preset stored up to the
+   backend's ±170 is held at ±160 and logged (`PAN held at 160`), never dropped.
 
 Code: `poi_head.py` (pure logic, `test/test_poi_head.py`), `head_worker.PoiListWorker`.
 
