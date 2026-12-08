@@ -664,6 +664,68 @@ def test_fleet_commands_pass_the_map_package_or_note_it_is_missing(world):
         holder.wait(10)
 
 
+# ---- nav-control (ADR-0090 self-load map: restart nav only if it was running) -------------
+def workflow_pid(w):
+    import fcntl
+    try:
+        fd = os.open(w['state'] / 'workflow.lock', os.O_RDONLY)
+    except FileNotFoundError:
+        return None
+    try:
+        fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        return None                                                     # free: nobody holds it
+    except BlockingIOError:
+        return json.loads(os.read(fd, 65536) or b'{}').get('pid')
+    finally:
+        os.close(fd)
+
+
+def test_nav_control_restart_leaves_nav_off_when_it_was_not_running(world):
+    fleet_runtime(world)
+    fleet_profile(world)
+    r = robot(world, 'nav-control', 'restart', extra_env={'SCT_ROBOT_TEST_EXEC': str(world['tmp'] / 'never.sh')})
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip().splitlines()[-1] == 'NAV_STATE=off' and 'not running' in r.stdout
+    assert workflow_pid(world) is None and not (world['state'] / 'nav-self-load.log').exists()
+    assert robot(world, 'nav-control', 'stop').returncode == 0                       # nothing to stop: still fine
+
+
+def test_nav_control_stop_signals_the_running_nav(world):
+    fleet_runtime(world)
+    fleet_profile(world)
+    holder = nav_holder(world, '--fleet')
+    try:
+        assert workflow_pid(world) == holder.pid
+        r = robot(world, 'nav-control', 'stop')                         # 08/12: NameError on signal.SIGINT
+        assert r.returncode == 0, r.stderr
+        assert 'NameError' not in r.stderr
+        assert holder.wait(10) == -signal.SIGINT and workflow_pid(world) is None
+    finally:
+        if holder.poll() is None:
+            holder.kill()
+            holder.wait(10)
+
+
+def test_nav_control_restart_restarts_a_running_nav(world):
+    fleet_runtime(world)
+    fleet_profile(world)
+    holder = nav_holder(world, '--fleet')
+    new_pid = None
+    try:
+        r = robot(world, 'nav-control', 'restart', extra_env={'SCT_ROBOT_TEST_EXEC': str(world['tmp'] / 'sleeper.sh')})
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert r.stdout.strip().splitlines()[-1] == 'NAV_STATE=up'
+        assert holder.wait(10) == -signal.SIGINT
+        new_pid = workflow_pid(world)
+        assert new_pid and new_pid != holder.pid
+    finally:
+        if holder.poll() is None:
+            holder.kill()
+            holder.wait(10)
+        if new_pid:
+            os.killpg(new_pid, signal.SIGKILL)                          # started in its own session
+
+
 def test_viewer_runs_the_debug_bridge_with_the_foxglove_env(world):
     fleet_runtime(world)
     fox = world['tmp'] / 'fox.sh'

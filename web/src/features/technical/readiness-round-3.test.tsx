@@ -8,7 +8,7 @@ import TechnicalRouteTestsPage from '../../routes/technical/TechnicalRouteTestsP
 import { useAuthStore } from '../../stores/auth-store'
 import type { PhysicalRobotOption } from './api/technical'
 import { robotSetupPath } from './robot-readiness'
-import { setupText } from './technical-format'
+import { setupText, wrongMapText } from './technical-format'
 import { returnTarget, technicalReturnPath } from './technical-nav'
 
 // Round 3 (23/11): from the POI check to preparing the robot and back, without losing the POI. amr_01 was moved to
@@ -147,6 +147,26 @@ describe('preparing a robot from a POI check and coming back', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/technical\/pois$/)
     const form = within(await screen.findByRole('dialog', { name: 'Kiểm chứng test' }))
     expect(await form.findByText(/sẵn sàng trên Tầng 6 · tang-6 · v1/)).toBeInTheDocument()
+  })
+
+  it('never tells anyone to edit MapKey/FrameId on the MiniPC, even with an older server sentence (ADR-0090)', async () => {
+    const old = 'Robot đang gửi dữ liệu theo test123-v1, bị từ chối vì đang gán tang-6-v1. Đổi MapKey/FrameId trên MiniPC.'
+    const selfLoad = 'Robot tự tải và nạp bản đồ đang gán; nạp xong bấm Cập nhật trạng thái, nạp thất bại thì bấm Nạp lại.'
+    expect(wrongMapText({ mapKey: 'test123-v1', message: old }, 'tang-6-v1'))
+      .toBe(`Robot đang gửi dữ liệu theo test123-v1, bị từ chối vì đang gán tang-6-v1. ${selfLoad}`)
+    expect(wrongMapText({ mapKey: 'test123-v1', message: null }, 'tang-6-v1'))
+      .toBe(`Robot đang gửi dữ liệu theo test123-v1, bị từ chối vì đang gán tang-6-v1. ${selfLoad}`)
+    robots = [{ ...wrongMapRobot, lastRejectedReport: { ...wrongMapRobot.lastRejectedReport!, message: old } }]
+    renderAt('/technical/robots?robot=robot-1')
+    const dialog = within(await screen.findByRole('dialog', { name: 'Robot tham quan tầng 6' }))
+    const current = await dialog.findByRole('listitem', { current: 'step' })
+    const step3 = within(within(current).getByRole('region', { name: 'Bản đồ' }))
+    expect(step3.getByText(setupText.configureHint)).toHaveTextContent('Cập nhật trạng thái')
+    expect(setupText.configureHint).toContain('Nạp lại')
+    expect(step3.getAllByRole('status').map(node => node.textContent).join(' ')).toContain(selfLoad)
+    expect(step3.getByRole('button', { name: 'Nạp lại' })).toBeInTheDocument()
+    expect(step3.getByRole('button', { name: 'Cập nhật trạng thái' })).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/Đổi MapKey|FrameId trên MiniPC/)
   })
 
   it('drops returnTo from the URL when the dialog closes, and ignores one outside the Technical area', async () => {
