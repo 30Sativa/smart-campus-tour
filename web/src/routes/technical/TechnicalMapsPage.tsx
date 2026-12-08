@@ -6,7 +6,7 @@ import { Modal } from '../../components/ui/Drawer'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import { MapVersionTable } from '../../features/technical/MapVersionTable'
-import { TechnicalPage } from '../../features/technical/TechnicalUi'
+import { SlidingSwitch, TechnicalPage } from '../../features/technical/TechnicalUi'
 import { areaLabel, duplicateAreaNames, sameAreaName } from '../../features/technical/poi-labels'
 import { RetireMapDialog } from '../../features/technical/RetireMapDialog'
 import { formatDateTime } from '../../components/ui/date-time'
@@ -56,10 +56,8 @@ export default function TechnicalMapsPage() {
         </div>
       )}
 
-      <div role="group" aria-label="Lọc theo tình trạng sử dụng" className="mb-3 inline-flex gap-0.5 rounded-[10px] bg-[#eef2f6] p-[3px]">
-        {([['active', 'Đang dùng'], ['retired', 'Ngừng sử dụng']] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={tab === value} onClick={() => setTab(value)}
-          className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${tab === value ? 'bg-white text-[#173b59] shadow-[0_1px_2px_rgba(15,23,42,0.08)]' : 'text-[#475569]'}`}>{label}{value === 'retired' && retired.length > 0 ? ` (${retired.length})` : ''}</button>)}
-      </div>
+      <SlidingSwitch className="mb-3" label="Lọc theo tình trạng sử dụng" value={tab} onChange={setTab}
+        options={[{ value: 'active', label: 'Đang dùng' }, { value: 'retired', label: `Ngừng sử dụng${retired.length > 0 ? ` (${retired.length})` : ''}` }]} />
 
       {maps.isPending ? <section className={panelClass}><p className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#64748b]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải…</p></section>
         : maps.error ? <section className={panelClass}><div role="alert" className="space-y-2 p-4 text-[13px] text-[#b23e31]"><p>{errorText(maps.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void maps.refetch()}>Tải lại danh sách bản đồ</button></div></section>
