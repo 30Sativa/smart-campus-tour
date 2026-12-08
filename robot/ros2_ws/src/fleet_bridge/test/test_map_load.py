@@ -16,7 +16,7 @@ from unittest import mock
 from fleet_bridge.command_worker import CommandWorkerConfig, FleetCommandWorker
 from fleet_bridge.commands import CommandExecutor, LoadMapCommand, parse_poll_response
 from fleet_bridge.http_client import HttpResponse
-from fleet_bridge.map_load import MapLoadExecutor, MapLoadPaths
+from fleet_bridge.map_load import MapLoadExecutor, MapLoadPaths, RobotScriptNavController, update_env_file
 
 
 def _make_map_zip(yaml_name: str = 'campus.yaml', pgm_name: str = 'campus.pgm') -> tuple[bytes, str]:
@@ -43,15 +43,18 @@ class _FakeDownloader:
 
 
 class _FakeNav:
-    def __init__(self, restart_ok: bool = True, stop_ok: bool = True):
+    def __init__(self, restart_ok: bool = True, stop_ok: bool = True, was_running: bool = True):
         self.restart_ok = restart_ok
         self.stop_ok = stop_ok
+        self.was_running = was_running
         self.restarts = 0
         self.stops = 0
 
-    def restart_nav(self) -> bool:
+    def restart_nav(self):
         self.restarts += 1
-        return self.restart_ok
+        if not self.restart_ok:
+            return None
+        return 'up' if self.was_running else 'off'
 
     def stop_nav(self) -> bool:
         self.stops += 1
@@ -161,6 +164,63 @@ class MapLoadExecutorTests(unittest.TestCase):
             self.assertIn('FLEET_ROBOT_MAP_KEY=campus-v2', fleet_text)
             self.assertIn('FLEET_ROBOT_FRAME_ID=map', fleet_text)
             self.assertIn(f'FLEET_MAP_PACKAGE_SHA256={sha}', fleet_text)
+
+    def test_load_with_nav_off_succeeds_leaves_nav_off_and_reports_nav_down(self):
+        raw, sha = _make_map_zip()
+        cmd = LoadMapCommand(str(uuid.uuid4()), str(uuid.uuid4()), 'betea-v2', 'map', sha)
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = self._paths(Path(tmp))
+            nav = _FakeNav(was_running=False)
+            loaded: list[tuple[str, str]] = []
+            executor = MapLoadExecutor(_FakeDownloader(200, raw), nav, paths=paths,
+                                       on_map_loaded=lambda k, f: loaded.append((k, f)))
+
+            outcome, reason, payload = executor.execute(cmd)
+
+            self.assertEqual((outcome, reason), ('ARRIVED', None))
+            self.assertIs(payload['navUp'], False)
+            self.assertEqual(loaded, [('betea-v2', 'map')])
+            self.assertIn('MAP=betea-v2/campus.yaml', paths.runtime_env_path.read_text(encoding='utf-8'))
+            self.assertIn('FLEET_ROBOT_MAP_KEY=betea-v2', paths.fleet_env_path.read_text(encoding='utf-8'))
+
+    def test_load_replaces_exported_map_lines_in_place_and_keeps_the_file_mode(self):
+        raw, sha = _make_map_zip()
+        cmd = LoadMapCommand(str(uuid.uuid4()), str(uuid.uuid4()), 'betea-v2', 'map', sha)
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = self._paths(Path(tmp))
+            # As written by setup_fleet_sync.py / robot load-map: export-prefixed, plus a stale duplicate.
+            paths.fleet_env_path.write_text(
+                '# CampusTour Fleet Sync\n'
+                'export FLEET_SYNC_URL=https://api.example/api/fleet/v1/sync\n'
+                'export FLEET_ROBOT_CODE=amr_01\n'
+                'export FLEET_ROBOT_MAP_KEY=tang-1-khu-1-v1\n'
+                'export FLEET_ROBOT_FRAME_ID=map\n'
+                'export FLEET_MAP_PACKAGE_PATH=/old/tang.zip\n'
+                "export FLEET_MAP_PACKAGE_SHA256='" + 'b' * 64 + "'\n"
+                'export FLEET_ROBOT_CREDENTIAL_FILE=/home/x/amr_01.credential\n'
+                'FLEET_ROBOT_MAP_KEY=older-duplicate\n',
+                encoding='utf-8')
+            paths.fleet_env_path.chmod(0o600)
+            paths.runtime_env_path.chmod(0o644)
+
+            outcome, _, _ = MapLoadExecutor(_FakeDownloader(200, raw), _FakeNav(), paths=paths).execute(cmd)
+
+            self.assertEqual(outcome, 'ARRIVED')
+            zip_path = paths.maps_dir / f'{sha}.zip'
+            self.assertEqual(paths.fleet_env_path.read_text(encoding='utf-8').splitlines(), [
+                '# CampusTour Fleet Sync',
+                'export FLEET_SYNC_URL=https://api.example/api/fleet/v1/sync',
+                'export FLEET_ROBOT_CODE=amr_01',
+                'export FLEET_ROBOT_MAP_KEY=betea-v2',
+                'export FLEET_ROBOT_FRAME_ID=map',
+                f'export FLEET_MAP_PACKAGE_PATH={zip_path}',
+                f'export FLEET_MAP_PACKAGE_SHA256={sha}',
+                'export FLEET_ROBOT_CREDENTIAL_FILE=/home/x/amr_01.credential',
+            ])
+            self.assertEqual(paths.fleet_env_path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(paths.runtime_env_path.stat().st_mode & 0o777, 0o644)
+            self.assertEqual(paths.runtime_env_path.read_text(encoding='utf-8'),
+                             'ROBOT_ID=amr_01\nMAP=betea-v2/campus.yaml\n')
 
     def test_download_failed_and_checksum_mismatch_preserve_existing_config(self):
         raw, sha = _make_map_zip()
@@ -354,6 +414,166 @@ class MapLoadExecutorTests(unittest.TestCase):
             self.assertIn('betea-v2', sent_maps)
         finally:
             sync_worker.stop()
+
+    def test_minipc_on_map_a_web_assigns_map_b_bridge_stays_alive_and_resumes_on_b(self):
+        """Live 08/12/2026: MiniPC on tang-1-khu-1-v1, web assigns betea-v2, telemetry-only bridge (nav off).
+
+        409 MAP_CONTEXT_MISMATCH -> awaiting_map (no fatal) -> polls refused STREAM_NOT_CURRENT while no LoadMap
+        is open (no exit) -> poll returns LoadMap(betea-v2) -> load succeeds with nav left off -> telemetry
+        resumes on betea-v2. Both workers run on their own threads, as in the node."""
+        import threading
+        from fleet_bridge.lifecycle import spin_until_worker_fatal
+        from fleet_bridge.worker import FleetSyncWorker, ReportState, WorkerConfig
+
+        raw, sha = _make_map_zip()
+        cmd_id = str(uuid.uuid4())
+        lock = threading.Lock()
+        sent_maps: list[str] = []
+        polls: list[str] = []
+        posted: list[dict] = []
+        logs: list[str] = []
+        assigned = {'open_load_map': False}
+        resumed = threading.Event()
+
+        class _SyncTransport:
+            def post(self, body: str) -> HttpResponse:
+                map_key = json.loads(body)['mapKey']
+                with lock:
+                    sent_maps.append(map_key)
+                if map_key != 'betea-v2':
+                    return HttpResponse(409, {'errors': {'code': 'MAP_CONTEXT_MISMATCH'}}, None)
+                resumed.set()
+                return HttpResponse(200, {'success': True, 'data': {'accepted': True, 'duplicate': False}}, None)
+
+        class _CmdTransport:
+            def poll(self, _body: str) -> HttpResponse:
+                with lock:
+                    polls.append('poll')
+                    # The first polls come before the web opened LoadMap: the backend refuses the stream.
+                    if len(polls) >= 3:
+                        assigned['open_load_map'] = True
+                    open_load_map = assigned['open_load_map'] and not posted
+                if not open_load_map:
+                    return HttpResponse(409, {'errors': {'code': 'STREAM_NOT_CURRENT'}}, None)
+                return HttpResponse(200, {'data': {'command': {
+                    'commandId': cmd_id, 'kind': 'LoadMap', 'mapVersionId': str(uuid.uuid4()),
+                    'mapKey': 'betea-v2', 'frameId': 'map', 'packageSha256': sha,
+                    'issuedAt': '2026-12-08T08:24:30Z'}}}, None)
+
+            def post_result(self, _cid: str, body: str) -> HttpResponse:
+                with lock:
+                    posted.append(json.loads(body))
+                return HttpResponse(200, {'data': {'accepted': True, 'duplicate': False}}, None)
+
+        cfg = WorkerConfig(robot_code='amr_01', map_key='tang-1-khu-1-v1', frame_id='map', report_period_sec=0.05)
+        report_state = ReportState(cfg)
+        sync_worker = FleetSyncWorker(report_state, _SyncTransport(), lambda: {'pose': None, 'status': 'UNKNOWN'})
+
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = self._paths(Path(tmp))
+            nav = _FakeNav(was_running=False)
+            holder: dict[str, CommandExecutor] = {}
+
+            def on_map_loaded(map_key: str, frame_id: str) -> None:   # what FleetBridgeNode._on_map_loaded does
+                holder['executor'].update_map_context(map_key, frame_id)
+                sync_worker.resume_with_map(map_key, frame_id)
+
+            loader = MapLoadExecutor(_FakeDownloader(200, raw), nav, paths=paths, on_map_loaded=on_map_loaded)
+            # The node's map-load-only path (commands_enabled=False): GoTo is always refused.
+            executor = CommandExecutor('tang-1-khu-1-v1', 'map', _FakeNavigator(),
+                                       goto_guard=lambda: 'COMMANDS_DISABLED', map_loader=loader.execute)
+            holder['executor'] = executor
+            cmd_worker = FleetCommandWorker(CommandWorkerConfig(poll_period_sec=0.05, retry_max_sec=0.1), executor,
+                                            _CmdTransport(), lambda: report_state.stream_id, logs.append)
+            sync_worker.start()
+            cmd_worker.start()
+            spins: list[float] = []
+
+            class _Executor:
+                def spin_once(self, timeout_sec: float) -> None:
+                    spins.append(timeout_sec)
+                    resumed.wait(timeout_sec)
+
+            deadline = threading.Event()
+            timer = threading.Timer(5.0, deadline.set)
+            timer.start()
+            try:
+                # main(): the process lives as long as the worker is not fatal.
+                exit_code = spin_until_worker_fatal(
+                    _Executor(), sync_worker.fatal_event, lambda: not resumed.is_set() and not deadline.is_set())
+            finally:
+                timer.cancel()
+                cmd_worker.stop()
+                sync_worker.stop()
+
+            self.assertTrue(resumed.is_set(), f'telemetry never resumed on betea-v2: {sent_maps} {logs}')
+            self.assertEqual(exit_code, 0)
+            self.assertFalse(sync_worker.fatal_event.is_set())
+            self.assertFalse(sync_worker.awaiting_map)
+            self.assertEqual(sent_maps[0], 'tang-1-khu-1-v1')
+            self.assertEqual(set(sent_maps), {'tang-1-khu-1-v1', 'betea-v2'})
+            self.assertEqual(sent_maps[-1], 'betea-v2')
+            self.assertIn('Poll refused: STREAM_NOT_CURRENT.', logs)
+            self.assertGreaterEqual(len(polls), 3)
+            self.assertEqual([p['phase'] for p in posted], ['ACCEPTED', 'TERMINAL'])
+            self.assertEqual(posted[1]['outcome'], 'ARRIVED')
+            self.assertIs(posted[1]['payload']['navUp'], False)
+            self.assertEqual(nav.restarts, 1)
+            self.assertIn('FLEET_ROBOT_MAP_KEY=betea-v2', paths.fleet_env_path.read_text(encoding='utf-8'))
+
+
+class RobotScriptNavControllerTests(unittest.TestCase):
+    def _controller(self, returncode: int, stdout: str):
+        calls: list[list[str]] = []
+
+        def runner(argv, **_kwargs):
+            calls.append(argv)
+            return mock.Mock(returncode=returncode, stdout=stdout, stderr='')
+        return RobotScriptNavController(robot_bin='/x/robot', runner=runner), calls
+
+    def test_restart_reports_whether_nav_runs_after_the_launcher_call(self):
+        nav, calls = self._controller(0, 'robot nav is not running: left off\nNAV_STATE=off\n')
+        self.assertEqual(nav.restart_nav(), 'off')
+        self.assertEqual(calls, [['/x/robot', 'nav-control', 'restart']])
+        nav, _ = self._controller(0, 'NAV_STATE=up\n')
+        self.assertEqual(nav.restart_nav(), 'up')
+        nav, _ = self._controller(0, '')          # older launcher: restart always started nav
+        self.assertEqual(nav.restart_nav(), 'up')
+        nav, _ = self._controller(2, 'NAV_STATE=off\n')
+        self.assertIsNone(nav.restart_nav())
+
+    def test_stop_and_runner_errors(self):
+        nav, calls = self._controller(0, '')
+        self.assertTrue(nav.stop_nav())
+        self.assertEqual(calls, [['/x/robot', 'nav-control', 'stop']])
+        nav, _ = self._controller(1, '')
+        self.assertFalse(nav.stop_nav())
+
+        def broken(*_args, **_kwargs):
+            raise FileNotFoundError('robot')
+        nav = RobotScriptNavController(robot_bin='/x/robot', runner=broken)
+        self.assertFalse(nav.stop_nav())
+        self.assertIsNone(nav.restart_nav())
+
+
+class UpdateEnvFileTests(unittest.TestCase):
+    def test_new_file_mode_follows_private(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            private = Path(tmp) / 'a.env'
+            update_env_file(private, {'A': '1'}, private=True)
+            self.assertEqual(private.stat().st_mode & 0o777, 0o600)
+            public = Path(tmp) / 'b.env'
+            update_env_file(public, {'A': '1', 'B': None})
+            self.assertEqual(public.stat().st_mode & 0o777, 0o644)
+            self.assertEqual(public.read_text(encoding='utf-8'), 'A=1\n')
+
+    def test_removal_drops_every_copy_with_or_without_export(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'fleet-sync.env'
+            path.write_text('export KEEP=1\nexport GONE=a\nGONE=b\n', encoding='utf-8')
+            update_env_file(path, {'GONE': None}, private=True)
+            self.assertEqual(path.read_text(encoding='utf-8'), 'export KEEP=1\n')
+            self.assertEqual(list(Path(tmp).iterdir()), [path])            # no temp file left behind
 
 
 if __name__ == '__main__':

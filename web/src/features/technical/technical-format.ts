@@ -10,12 +10,20 @@ export const connectionStatusLabel = (status: PhysicalRobotConnectionStatus) => 
   WRONG_MAP: 'Sai bản đồ',
 })[status]
 
+/** What an older server appended before ADR-0090: editing the map on the MiniPC by hand, which the robot now does itself. */
+const manualMiniPcEdit = /\s*Đổi MapKey\/FrameId trên MiniPC\.?/
+const selfLoadSentence = 'Robot tự tải và nạp bản đồ đang gán; nạp xong bấm Cập nhật trạng thái, nạp thất bại thì bấm Nạp lại.'
+
 /**
  * WRONG_MAP: the robot is sending, but on another map than the one it holds. The server's own sentence is used (it
- * also covers a FrameId-only mismatch); this text is for a report that carries none.
+ * also covers a FrameId-only mismatch); this text is for a report that carries none. An older server's "edit it on the
+ * MiniPC" ending is replaced by the self-load sentence (ADR-0090).
  */
-export const wrongMapText = (report: { mapKey: string; message?: string | null }, assignedMapKey: string | null) =>
-  report.message?.trim() || `Robot đang gửi dữ liệu theo ${report.mapKey}, bị từ chối vì đang gán ${assignedMapKey ?? 'bản đồ khác'}. Bấm Nạp lại để robot tự nạp bản đồ đang gán.`
+export const wrongMapText = (report: { mapKey: string; message?: string | null }, assignedMapKey: string | null) => {
+  const message = report.message?.trim()
+  if (message && manualMiniPcEdit.test(message)) return `${message.replace(manualMiniPcEdit, '').trim()} ${selfLoadSentence}`
+  return message || `Robot đang gửi dữ liệu theo ${report.mapKey}, bị từ chối vì đang gán ${assignedMapKey ?? 'bản đồ khác'}. ${selfLoadSentence}`
+}
 
 /** The robot line of the POI check and route test forms (round 3, W1). */
 export const robotFieldText = {
@@ -110,9 +118,10 @@ export const setupText = {
   openMapsPage: 'Mở trang Bản đồ',
   mapHint: 'Chọn khu vực và phiên bản bản đồ; robot sẽ tự tải gói, kiểm checksum và nạp lại.',
   // The web cannot know whether the key reached the MiniPC, only that one was issued.
-  connectHint: 'Robot đã có bản đồ được gán và sẽ tự nạp khi dịch vụ Fleet chạy. Bấm Cập nhật trạng thái để kiểm tra.',
+  // ADR-0090: nothing is typed on the MiniPC for a map; the robot downloads, checks and loads it by itself.
+  connectHint: 'Robot tự tải và nạp bản đồ đã gán khi dịch vụ Fleet chạy, không cần sửa gì trên MiniPC. Robot nạp xong thì bấm Cập nhật trạng thái; nạp thất bại thì bấm Nạp lại.',
   /** CONFIGURE_MINIPC: the robot has connected before, but not on the map assigned since. */
-  configureHint: 'Robot đang chờ nạp hoặc chưa gửi telemetry theo bản đồ mới. Bấm Nạp lại nếu cần rồi bấm Cập nhật trạng thái.',
+  configureHint: 'Robot đang tự tải và nạp bản đồ mới, không cần sửa gì trên MiniPC. Robot nạp xong thì bấm Cập nhật trạng thái; nạp thất bại thì bấm Nạp lại.',
   deployHint: 'Khi mọi mục máy đạt, kiểm tra vị trí robot trên bản đồ rồi bấm Kiểm tra triển khai để ghi kết quả.',
   /** A held robot is not a setup step: its release is in the Vận hành group. */
   held: 'Robot đang chờ kiểm tra tại chỗ, xem mục Vận hành.',
