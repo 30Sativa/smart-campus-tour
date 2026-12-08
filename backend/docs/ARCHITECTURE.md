@@ -45,6 +45,7 @@ backend/
 │   │   │   │   │                     repositories, read-model readers, transaction interfaces
 │   │   │   │   ├── RobotDiagnostics/ IRobotDiagnosticsStore
 │   │   │   │   ├── Simulation/       ISimulationPosePublisher, SimulationPose
+│   │   │   │   ├── Speech/           INarrationSpeech
 │   │   │   │   ├── Tours/            ITourAutoAdvanceStore, ITourChangeNotifier, NoTourChangeNotifier
 │   │   │   │   └── TourTalk/         ITourTalkStore, TourTalkEntry
 │   │   │   ├── Authentication/       ApplicationRoles, AccountPasswordPolicy
@@ -53,33 +54,36 @@ backend/
 │   │   │   │                         ForbiddenException, UnauthorizedException, ServiceUnavailableException,
 │   │   │   │                         GatewayTimeoutException, TooManyRequestsException
 │   │   │   └── Models/               PagedResult<T>, ActorStamp, RowVersionToken, RequestPayloadHash
-│   │   ├── Features/                 Feature-first vertical slices (Commands/<UseCase>/, Queries/<UseCase>/, Models/)
-│   │   │   ├── Accounts/
-│   │   │   ├── AuditLogs/
-│   │   │   ├── Auth/
-│   │   │   ├── FallbackVideo/
+│   │   ├── Features/                 Feature-first vertical slices (Commands/<UseCase>/, Queries/<UseCase>/, Models/, Common/)
+│   │   │   ├── Accounts/             Commands/, Queries/
+│   │   │   ├── AuditLogs/            Queries/
+│   │   │   ├── Auth/                 Commands/, Queries/
+│   │   │   ├── FallbackVideo/        Queries/GetFallbackVideoUpload/, CloudinarySettings, FallbackVideoAssets
 │   │   │   ├── FleetCamera/          Commands/, Queries/, Models/
 │   │   │   ├── FleetHead/            Commands/, Queries/, Models/
-│   │   │   ├── FleetSync/            Commands/, FleetConnectionStatus, RobotConnectionStatusEvaluator
-│   │   │   ├── Infrastructure/       GetInfrastructureHealthQuery, GetInfrastructureHealthQueryHandler, Models/
+│   │   │   ├── FleetSync/            Commands/SyncFleetTelemetry/, FleetConnectionStatus, RobotConnectionStatusEvaluator
+│   │   │   ├── Infrastructure/       Queries/GetInfrastructureHealth/, Models/
 │   │   │   ├── Invitations/          Commands/, Queries/, Models/, InvitationPolicy, InvitationIssuer
 │   │   │   ├── MapPoi/               Commands/, Queries/, Common/, Models/, PoiImport/{Models/,...}, MapPackage/
 │   │   │   ├── PersonalDataRetention/ Commands/, Queries/
 │   │   │   ├── Profile/              Commands/, Queries/
-│   │   │   ├── RegistrationReview/
+│   │   │   ├── RegistrationReview/   Commands/{ApproveRegistration,RejectRegistration,ReviewRosterRow}/, Queries/, Common/
 │   │   │   ├── Registrations/        Shared registration invariants & models
-│   │   │   ├── Representative/
-│   │   │   ├── RobotCredentials/
+│   │   │   ├── Representative/       Commands/, Queries/
+│   │   │   ├── RobotCredentials/     Commands/, Queries/
 │   │   │   ├── RobotDiagnostics/     Commands/, Queries/{GetTechnicalDashboard/{...,TechnicalDashboardActionBuilder},...}, Models/
-│   │   │   ├── RosterEmailCorrection/
-│   │   │   ├── Routes/               Commands/, Queries/, Models/
-│   │   │   ├── Simulation/
-│   │   │   ├── StaffNotifications/
-│   │   │   ├── StreamRelay/          Queries/, StreamEntitlement, GuideVoiceEntitlement
-│   │   │   ├── StudentQuestions/
-│   │   │   ├── StudentTour/
-│   │   │   ├── TechnicalEvidence/
-│   │   │   ├── TourCoverImage/
+│   │   │   ├── RosterEmailCorrection/ Commands/{CorrectRosterEmail,RequestRosterEmailChange,ReviewRosterEmailChange}/, Queries/, Models/
+│   │   │   ├── Routes/               Commands/, Queries/, Models/, RouteNavigationConfigurationFactory, LegacyRouteRevision
+│   │   │   ├── Simulation/           Commands/PublishPose/
+│   │   │   ├── StaffNotifications/   Queries/ListStaffNotifications/
+│   │   │   ├── StreamRelay/          Queries/{AuthorizeRelay,GetFallbackVideoPosition,GetFallbackVideoSource,
+│   │   │   │                         GetStaffGuideVoiceAccess,GetStudentFallbackAccess,GetStudentGuideVoiceAccess,
+│   │   │   │                         GetStudentStreamAccess}/, StreamEntitlement, GuideVoiceEntitlement
+│   │   │   ├── StudentQuestions/     Commands/AskStudentQuestion/, Models/, StudentQuestionGate
+│   │   │   ├── StudentTour/          Commands/CastStudentVote/, Queries/{GetNarrationAudio,GetStudentRobotPosition,
+│   │   │   │                         GetStudentTourView}/, NarrationTiming
+│   │   │   ├── TechnicalEvidence/    Queries/GetEvidencePhotoUpload/, TechnicalEvidencePhotos
+│   │   │   ├── TourCoverImage/       Queries/GetTourCoverImageUpload/, TourCoverImages
 │   │   │   ├── TourEngagement/       Queries/, Models/, TourEngagementCalculator, TourEngagementMetrics,
 │   │   │   │                         TourEngagementTimelineBuilder
 │   │   │   ├── Tours/                Commands/, Queries/, Models/, TourSchedule, TourVoting, TourStartPreflight
@@ -98,6 +102,7 @@ backend/
 │   │   │   │                         FleetRobotCredentialProvisioner, FleetRobotCredentialProvisionResult
 │   │   │   ├── Invitations/          ResendInvitationEmailSender, InvitationCodeService, email templates
 │   │   │   ├── RobotDiagnostics/     InMemoryRobotDiagnosticsStore
+│   │   │   ├── Speech/               AzureNarrationSpeech, GeminiNarrationSpeech, NarrationSpeechChoice
 │   │   │   ├── Tours/                InMemoryTourAutoAdvanceStore
 │   │   │   └── TourTalk/             InMemoryTourTalkStore (implements ITourTalkStore)
 │   │   ├── Monitoring/               InfrastructureMetricsCollector + HostSystem/Runtime/Backup readers
@@ -298,3 +303,21 @@ SmartCampus.Infrastructure/Integrations/TourTalk/InMemoryTourTalkStore.cs
    - Api auth/rate-limit/response helpers: `ApiRolePolicies`, `ApiRateLimitPolicies`, `FleetRobotAuthentication.GetRequiredRobotCode()`, `BaseResponse.Ok`, `PagedResponse.Ok`, `FormFileReader`.
 5. **Preserve Database-First discipline**: schema changes require an ADR under `docs/decisions/`, SQL schema/patch update, and `backend/scripts/scaffold-db`.
 6. **Verify before reporting done**: run `bash backend/scripts/verify` (or `dotnet restore backend/SmartCampus.slnx --locked-mode && dotnet build backend/SmartCampus.slnx -warnaserror --no-restore && dotnet test backend/SmartCampus.slnx --no-build`). Zero warnings and zero failing tests are mandatory.
+
+---
+
+## 6. Documentation Authority & Known Drift
+
+When reconciling repository documents against the current codebase, treat the authoritative source by layer:
+
+- **Business scope baseline**: Report 3 SRS v0.2 adopted via [`docs/decisions/0020-srs-v02-business-baseline-and-technical-staff.md`](../../docs/decisions/0020-srs-v02-business-baseline-and-technical-staff.md) and tracked in [`docs/requirements/srs-v02-backend-gap-register.md`](../../docs/requirements/srs-v02-backend-gap-register.md).
+- **Implemented SQL schema**: `backend/database/smart-campus-tour-schema-v1.28.sql` (and `backend/Dockerfile.db-init`), reflecting additive upgrades through ADR-0078 (`v1.27` technical evidence photos) and ADR-0090 (`v1.28` robot self-load map).
+- **Implemented cross-system & backend runtime**: source code plus accepted ADRs under `docs/decisions/` (including ADR-0042/0043/0049/0090 for Fleet Commands v1, Tour execution, and `LoadMap`).
+
+Known stale documentation references (intentionally left untouched in historical/root docs rather than silently rewritten):
+
+1. **`backend/AGENTS.md`**: still references `smart-campus-tour-schema-v1.1.sql` / `v1.2.sql` and describes `/hubs/fleet`, Fleet Commands, and Tour execution runtime as future work, whereas `v1.28` and those endpoints/hubs are implemented under accepted ADRs.
+2. **`docs/architecture.md` (§5)**: still cites `smart-campus-tour-schema-v1.26.sql` as the current empty-database snapshot, lagging behind `v1.27` (ADR-0078) and `v1.28` (ADR-0090).
+3. **`docs/requirements/srs-v02-backend-gap-register.md`**: last refreshed `2026-11-11` and does not yet index `v1.26`–`v1.28` additions.
+
+Items explicitly marked **PENDING** or requiring approval—such as F-14, branch cutoff, project YAML/frame mapping, global 8/20 Q&A queue, and physical safety acceptance evidence—are **not implemented** and must not be added without explicit authorization.
