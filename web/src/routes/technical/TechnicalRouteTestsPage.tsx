@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import { CircleCheck, CircleX, Clock3, LoaderCircle } from 'lucide-react'
-import { PageHeader, PanelHead, StatStrip, StatTile, panelClass } from '../../components/ui/ConsolePrimitives'
+import { ChevronLeft, CircleCheck, CircleX, Clock3, LoaderCircle } from 'lucide-react'
+import { PageHeader, PanelHead, Segmented, StatStrip, StatTile, panelClass } from '../../components/ui/ConsolePrimitives'
 import { Modal } from '../../components/ui/Drawer'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { buttonClass, inputClass, labelClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
-import { RERUN_NEEDED, RESULT_KEPT, expectedDurationText, failedCheckNames, hasScheduledToursOnPath, legCoverageText, missingLegsText, resultSource, revisionLabel, revisionTone, routeChangeText, routeChanges, runOnPath, runResultTag, runRuleNote, sharedResultLine } from '../../features/administration/routes/route-messages'
+import { RERUN_NEEDED, RESULT_KEPT, expectedDurationText, failedCheckNames, hasScheduledToursOnPath, legCoverageText, legText, missingLegsText, resultSource, revisionLabel, revisionTone, routeChangeText, routeChanges, runOnPath, runResultTag, runRuleNote, sharedResultLine } from '../../features/administration/routes/route-messages'
 import { campusShortStamp } from '../../features/administration/tours/tour-calendar'
 import type { RouteTestRun, VersionedRoute } from '../../features/administration/routes/versioned-api'
 import { ReadyRobotField } from '../../features/technical/ReadyRobotField'
@@ -21,8 +21,6 @@ import { Notice } from '../../components/ui/Notice'
 
 type RouteFilter = 'pending' | 'passed' | 'failed'
 type RouteRow = { route: VersionedRoute; filter: RouteFilter }
-/** Holds the route itself: saving moves it between lists, and the dialog must not unmount mid-save. */
-type Dialog = { view: 'record' | 'result'; route: VersionedRoute }
 
 const filterText: Record<RouteFilter, { title: string; empty: string }> = {
   pending: { title: 'Tuyến chờ chạy thử', empty: 'Chưa có tuyến chờ chạy thử' },
@@ -51,7 +49,9 @@ export default function TechnicalRouteTestsPage() {
   const mapLabelOf = useMapShortLabel()
   const routes = useSubmittedRoutes()
   const [filter, setFilter] = useState<RouteFilter>('pending')
-  const [dialog, setDialog] = useState<Dialog | null>(null)
+  // Both hold the route itself: saving moves it between lists, and neither view may unmount mid-save.
+  const [recording, setRecording] = useState<VersionedRoute | null>(null)
+  const [viewing, setViewing] = useState<VersionedRoute | null>(null)
   // `?route=<revisionId>` is where the robot page sends someone back to: it reopens that route's test or its result.
   const [searchParams, setSearchParams] = useSearchParams()
   const [linkedRoute, setLinkedRoute] = useState(() => searchParams.get('route'))
@@ -64,7 +64,7 @@ export default function TechnicalRouteTestsPage() {
   if (linkedRoute && queue.isSuccess && !routes.isPending) {
     const row = rows.find(item => item.route.revisionId === linkedRoute)
     setLinkedRoute(null)
-    if (row) setDialog({ view: row.filter === 'pending' ? 'record' : 'result', route: row.route })
+    if (row) (row.filter === 'pending' ? setRecording : setViewing)(row.route)
   }
   // A route Staff stopped using stays listed with its result, below the routes still in use.
   const visible = rows.filter(row => row.filter === filter).sort((a, b) => Number(a.route.isActive === false) - Number(b.route.isActive === false))
@@ -75,6 +75,7 @@ export default function TechnicalRouteTestsPage() {
     <TechnicalPage>
       <PageHeader eyebrow="Chuẩn bị" title="Chạy thử tuyến" description="Ghi kết quả chạy thử toàn tuyến cho đúng phiên bản Staff đã gửi. Kết quả do người kiểm tra nhập, hệ thống không tự xác minh robot đã chạy. Tuyến đạt thì Staff dùng được để tạo Tour." />
 
+      {viewing ? <RouteResultView key={viewing.revisionId} route={viewing} onBack={() => setViewing(null)} onRecord={() => setRecording(viewing)} /> : <>
       {!queue.isPending && !queue.error && (
         <div className="mb-3">
           <StatStrip label="Lọc tuyến theo kết quả chạy thử" columns="sm:grid-cols-3">
@@ -87,7 +88,7 @@ export default function TechnicalRouteTestsPage() {
         </div>
       )}
 
-      <RouteRerunSection onRecord={route => setDialog({ view: 'record', route })} />
+      <RouteRerunSection onRecord={setRecording} />
 
       <section className={panelClass} aria-label="Danh sách kiểm chứng tuyến">
         <PanelHead title={filterText[filter].title} />
@@ -106,8 +107,8 @@ export default function TechnicalRouteTestsPage() {
                   <td className={`${tdClass} text-xs text-[#64748b]`}>{route.stops.length} điểm · dừng {formatMinutesSeconds(route.dwellDurationSeconds)}</td>
                   <td className={tdClass}><ToneBadge tone={rowFilter === 'passed' ? 'ok' : rowFilter === 'failed' ? 'danger' : 'warn'}>{revisionTone(true, route.verificationStatus).label}</ToneBadge>{source && <p className="mt-1 text-[11.5px] text-[#64748b]">Giữ kết quả từ {revisionLabel(source, true)}</p>}{route.legCoverage && <p className="mt-1 text-[11.5px] text-[#64748b]">{legCoverageText(route.legCoverage)}</p>}</td>
                   <td className={`${tdClass} text-right`}>{rowFilter === 'pending'
-                    ? <button type="button" className={buttonClass(retired ? 'secondary' : 'primary', 'sm')} aria-label={`Ghi kết quả ${route.name}`} onClick={() => setDialog({ view: 'record', route })}>Ghi kết quả</button>
-                    : <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`Xem kết quả ${route.name}`} onClick={() => setDialog({ view: 'result', route })}>Xem kết quả</button>}</td>
+                    ? <button type="button" className={buttonClass(retired ? 'secondary' : 'primary', 'sm')} aria-label={`Ghi kết quả ${route.name}`} onClick={() => setRecording(route)}>Ghi kết quả</button>
+                    : <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`Xem kết quả ${route.name}`} onClick={() => setViewing(route)}>Xem kết quả</button>}</td>
                 </tr>
                 })}
                 {!visible.length && <tr><td colSpan={5}><EmptyState variant="empty" title={filterText[filter].empty} /></td></tr>}
@@ -121,9 +122,9 @@ export default function TechnicalRouteTestsPage() {
         <Notice role="none" tone="info"><b>{RERUN_NEEDED.lead}</b>{RERUN_NEEDED.rest}</Notice>
         <Notice role="none" tone="info"><b>{RESULT_KEPT.lead}</b>{RESULT_KEPT.rest}</Notice>
       </div>
+      </>}
 
-      {dialog?.view === 'record' && <RecordRouteTestModal key={dialog.route.revisionId} route={dialog.route} onClose={() => setDialog(null)} />}
-      {dialog?.view === 'result' && <RouteResultModal key={dialog.route.revisionId} route={dialog.route} onRecord={() => setDialog({ view: 'record', route: dialog.route })} onClose={() => setDialog(null)} />}
+      {recording && <RecordRouteTestModal key={recording.revisionId} route={recording} onClose={() => setRecording(null)} />}
     </TechnicalPage>
   )
 }
@@ -230,35 +231,135 @@ function RecordRouteTestModal({ route, onClose }: { route: VersionedRoute; onClo
   )
 }
 
-function RouteResultModal({ route, onRecord, onClose }: { route: VersionedRoute; onRecord: () => void; onClose: () => void }) {
+type ResultPane = 'runs' | 'run' | 'stops'
+
+/**
+ * One recorded route on one screen: a summary strip, then the runs, the chosen run and the route's stops side by side.
+ * Below xl the three columns become tabs, so a phone shows one at a time instead of one long column.
+ */
+function RouteResultView({ route, onRecord, onBack }: { route: VersionedRoute; onRecord: () => void; onBack: () => void }) {
   const detail = useRouteRevision(route.routeId, route.revisionId)
   const mapLabelOf = useMapShortLabel()
   const participants = useRouteTestParticipants()
+  const [chosenRunId, setChosenRunId] = useState<string | null>(null)
+  const [pane, setPane] = useState<ResultPane>('run')
+  const top = useRef<HTMLElement>(null)
+  // Opened from a row far down the list: start the view at its own top.
+  useEffect(() => { top.current?.scrollIntoView?.({ block: 'start' }) }, [])
+
   const runs = [...(detail.data?.testRuns ?? [])].sort((a, b) => b.checkedAt.localeCompare(a.checkedAt))
-  const staffName = (id: string) => participants.data?.find(person => person.userId === id)?.fullName ?? 'Staff không còn hoạt động'
+  const run = runs.find(item => item.id === chosenRunId) ?? runs[0]
   const viewed = detail.data ?? route
-  const saveOf = (run: RouteTestRun) => detail.data?.revisionHistory.find(item => item.revisionId === run.routeRevisionId)
+  const voting = Boolean(viewed.viewerChoosesNextStop)
+  const stops = [...viewed.stops].sort((a, b) => a.stopOrder - b.stopOrder)
+  const source = resultSource(viewed)
+  const shared = sharedResultLine(viewed)
+  const missing = viewed.legCoverage?.missingLegs ?? []
+  const status = viewed.verificationStatus
+  const staffName = (id: string) => participants.data?.find(person => person.userId === id)?.fullName ?? 'Staff không còn hoạt động'
+  const saveOf = (item: RouteTestRun) => detail.data?.revisionHistory.find(save => save.revisionId === item.routeRevisionId)
+  const shown = (name: ResultPane) => `${pane === name ? 'flex' : 'hidden'} flex-col xl:flex`
+
   return (
-    <Modal open size="lg" title={`Kết quả ${route.name}`} description={`Phiên bản ${route.revisionNumber} · bản đồ ${mapLabelOf(route.mapVersionId) ?? route.mapKey}.`} onClose={onClose}
-      footer={<div className="flex justify-end gap-2"><button type="button" className={buttonClass('secondary')} onClick={onClose}>Đóng</button><button type="button" className={buttonClass('primary')} onClick={onRecord}>Ghi lần chạy mới</button></div>}>
-      <div className="space-y-3">
-        {detail.isPending && <p role="status" className="text-sm text-[#64748b]">Đang tải kết quả…</p>}
-        {detail.isError && <div role="alert" className="space-y-2 text-sm text-[#b23e31]"><p>{errorText(detail.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void detail.refetch()}>Tải lại kết quả</button></div>}
-        {runs.map(run => <section key={run.id} aria-label={`Lần chạy ${formatDateTime(run.checkedAt)}`} className="rounded-lg border border-[#e2e8f0] p-3 text-[13px] text-[#334155]">
-          <div className="flex flex-wrap items-center gap-2"><ToneBadge tone={run.resultCode === 'PASS' ? 'ok' : 'danger'}>{run.resultCode === 'PASS' ? 'Đạt' : 'Không đạt'}</ToneBadge><span className="text-xs text-[#64748b]">{formatDateTime(run.checkedAt)}</span>{detail.data && runResultTag(detail.data, run) && <ToneBadge tone="info">{runResultTag(detail.data, run)}</ToneBadge>}</div>
-          <p className="mt-1.5 text-xs text-[#64748b]">Robot <span className="font-mono">{run.robotCode}</span> · Staff đi cùng: {staffName(run.participatingStaffUserId)}</p>
-          <ul className="mt-2 grid gap-x-3 gap-y-0.5 text-xs sm:grid-cols-3">{[['Đi đủ các điểm dừng', run.allStopsReached], ['Dừng an toàn', run.safelyStopped], ['Định vị', run.localizationPassed]].map(([label, passed]) => <li key={String(label)}>{passed ? 'Đạt' : 'Không đạt'}: {label}</li>)}</ul>
-          {run.resultCode === 'FAIL' && failedCheckNames(run).length > 0 && <p className="mt-1 text-xs text-[#b23e31]">Không đạt ở: {failedCheckNames(run).join(', ')}</p>}
-          {run.routeRevisionId !== route.revisionId && <OtherRevisionLine save={saveOf(run)} samePath={runOnPath(viewed, run)} />}
-          {run.traversedStopIds?.length ? <RunDrivenOrder route={viewed} run={run} /> : null}
-          {run.failureReason && <p className="mt-2"><span className="font-medium">Lý do:</span> {run.failureReason}</p>}
-          <p className="mt-2 whitespace-pre-wrap"><span className="font-medium">Bằng chứng:</span> {run.evidenceNote}</p>
-          <EvidencePhotoList urls={run.evidencePhotoUrls} />
-        </section>)}
-        {detail.isSuccess && !runs.length && <p className="text-sm text-[#64748b]">Chưa có lần chạy nào.</p>}
+    <section ref={top} aria-label={`Kết quả ${route.name}`} className="scroll-mt-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <button type="button" className={`${buttonClass('ghost', 'sm')} -ml-2`} onClick={onBack}><ChevronLeft size={15} aria-hidden="true" />Danh sách tuyến</button>
+          <h2 className="mt-1 text-[20px] font-bold text-[#0f172a]">{route.name}</h2>
+          <p className="text-[13px] text-[#64748b]">Phiên bản {route.revisionNumber} · bản đồ {mapLabelOf(route.mapVersionId) ?? route.mapKey}</p>
+        </div>
+        <button type="button" className={buttonClass('primary')} onClick={onRecord}>Ghi lần chạy mới</button>
       </div>
-    </Modal>
+
+      <dl className={`mt-3 grid overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white shadow-xs sm:grid-cols-2 ${voting ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
+        <SummaryCell label="Kết quả">
+          <ToneBadge tone={status === 'PASS' ? 'ok' : status === 'FAIL' ? 'danger' : 'warn'}>{revisionTone(true, status).label}</ToneBadge>
+          {source && <small>Giữ kết quả từ {revisionLabel(source, true)}</small>}
+        </SummaryCell>
+        <SummaryCell label="Lần chạy gần nhất">
+          {runs[0] ? <span className="flex flex-wrap items-center gap-2"><ToneBadge tone={runs[0].resultCode === 'PASS' ? 'ok' : 'danger'}>{runs[0].resultCode === 'PASS' ? 'Đạt' : 'Không đạt'}</ToneBadge>{formatDateTime(runs[0].checkedAt)}</span> : detail.isSuccess ? 'Chưa có lần chạy' : '-'}
+          {runs.length > 1 && <small>{runs.length} lần chạy đã ghi</small>}
+        </SummaryCell>
+        <SummaryCell label="Điểm dừng">
+          {stops.length} điểm · dừng {formatMinutesSeconds(viewed.dwellDurationSeconds)}
+          <small>{voting ? 'Viewer chọn điểm tiếp theo' : 'Đi theo thứ tự cố định'}</small>
+        </SummaryCell>
+        {voting && <SummaryCell label="Chặng">
+          {viewed.legCoverage ? legCoverageText(viewed.legCoverage) : '-'}
+          {missing.length > 0 && <small>Còn thiếu {missing.length} chặng</small>}
+        </SummaryCell>}
+      </dl>
+
+      <Segmented className="mt-3 xl:hidden" label="Phần đang xem" value={pane} onChange={setPane}
+        options={[{ value: 'runs', label: `Lần chạy (${runs.length})` }, { value: 'run', label: 'Chi tiết' }, { value: 'stops', label: 'Điểm dừng' }]} />
+
+      <div className="mt-3 grid gap-3 xl:grid-cols-[250px_minmax(0,1fr)_minmax(300px,0.8fr)]">
+        <div className={`${panelClass} ${shown('runs')}`}>
+          <PanelHead title="Lịch sử lần chạy" />
+          {detail.isPending && <p role="status" className="px-4 py-3 text-sm text-[#64748b]">Đang tải kết quả…</p>}
+          {detail.isError && <div role="alert" className="space-y-2 px-4 py-3 text-sm text-[#b23e31]"><p>{errorText(detail.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void detail.refetch()}>Tải lại kết quả</button></div>}
+          {detail.isSuccess && !runs.length && <p className="px-4 py-3 text-sm text-[#64748b]">Chưa có lần chạy nào.</p>}
+          {runs.length > 0 && <ol className="space-y-1 overflow-y-auto p-2 xl:max-h-[560px]">
+            {runs.map(item => {
+              const tag = detail.data ? runResultTag(detail.data, item) : null
+              const chosen = item.id === run?.id
+              return <li key={item.id}><section aria-label={`Lần chạy ${formatDateTime(item.checkedAt)}`}>
+                <button type="button" aria-pressed={chosen} onClick={() => { setChosenRunId(item.id); setPane('run') }}
+                  className={`w-full rounded-lg border px-3 py-2 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none ${chosen ? 'border-[#a8cde6] bg-[#f1f8fe]' : 'border-transparent hover:bg-[#f8fafc]'}`}>
+                  <span className="flex flex-wrap items-center gap-2"><ToneBadge tone={item.resultCode === 'PASS' ? 'ok' : 'danger'}>{item.resultCode === 'PASS' ? 'Đạt' : 'Không đạt'}</ToneBadge><span className="text-xs text-[#64748b]">{formatDateTime(item.checkedAt)}</span></span>
+                  <span className="mt-1 block text-[11.5px] text-[#64748b]">Robot <span className="font-mono">{item.robotCode}</span></span>
+                  {tag && <span className="mt-1 block"><ToneBadge tone="info">{tag}</ToneBadge></span>}
+                </button>
+              </section></li>
+            })}
+          </ol>}
+        </div>
+
+        <div role="region" aria-label="Chi tiết lần chạy" className={`${panelClass} ${shown('run')}`}>
+          <PanelHead title={run ? `Lần chạy ${formatDateTime(run.checkedAt)}` : 'Chi tiết lần chạy'} />
+          {!run ? <p className="px-4 py-3 text-sm text-[#64748b]">{detail.isPending ? 'Đang tải…' : 'Chưa có lần chạy để xem.'}</p> : <div className="space-y-2.5 px-4 py-3 text-[13px] text-[#334155]">
+            <p className="text-xs text-[#64748b]">Robot <span className="font-mono">{run.robotCode}</span> · Staff đi cùng: {staffName(run.participatingStaffUserId)}</p>
+            <ul className="flex flex-wrap gap-1.5">{([['Đi đủ các điểm dừng', run.allStopsReached], ['Dừng an toàn', run.safelyStopped], ['Định vị', run.localizationPassed]] as const).map(([label, passed]) =>
+              <li key={label} className="flex items-center gap-1.5 rounded-lg border border-[#eef1f4] px-2.5 py-1.5 text-xs">{passed ? <CircleCheck size={14} className="shrink-0 text-[#1f7a55]" aria-hidden="true" /> : <CircleX size={14} className="shrink-0 text-[#b23e31]" aria-hidden="true" />}{passed ? 'Đạt' : 'Không đạt'}: {label}</li>)}</ul>
+            {run.resultCode === 'FAIL' && failedCheckNames(run).length > 0 && <p className="text-xs text-[#b23e31]">Không đạt ở: {failedCheckNames(run).join(', ')}</p>}
+            {run.routeRevisionId !== route.revisionId && <OtherRevisionLine save={saveOf(run)} samePath={runOnPath(viewed, run)} />}
+            {run.traversedStopIds?.length ? <RunDrivenOrder route={viewed} run={run} /> : null}
+            {run.failureReason && <p><span className="font-medium">Lý do:</span> {run.failureReason}</p>}
+            <p className="whitespace-pre-wrap"><span className="font-medium">Bằng chứng:</span> {run.evidenceNote}</p>
+            <EvidencePhotoList urls={run.evidencePhotoUrls} />
+          </div>}
+        </div>
+
+        <div role="region" aria-label="Điểm dừng của tuyến" className={`${panelClass} ${shown('stops')}`}>
+          <PanelHead title="Điểm dừng" />
+          <ol className="px-4 py-3">
+            {['Bắt đầu', ...stops.map(stop => stop.name), 'Kết thúc'].map((name, index, all) => {
+              const end = index === 0 || index === all.length - 1
+              return <li key={`${index}-${name}`} className="relative flex min-h-9 items-center gap-3 text-[13px]">
+                {index < all.length - 1 && <span aria-hidden="true" className="absolute top-1/2 left-[11px] h-full w-px bg-[#d9e9f5]" />}
+                <span aria-hidden="true" className={`relative grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-semibold ${end ? 'bg-[#eef2f6] text-[#64748b]' : 'border border-[#a8cde6] bg-white text-[#285c7d]'}`}>{end ? '' : index}</span>
+                <span className={end ? 'text-[#64748b]' : 'font-medium text-[#0f172a]'}>{name}</span>
+                {voting && index === 1 && <span className="text-[11.5px] text-[#64748b]">điểm cố định</span>}
+              </li>
+            })}
+          </ol>
+          {voting && missing.length > 0 && <div className="border-t border-[#f1f5f9] px-4 py-3">
+            <p className="text-[13px] font-semibold text-[#0f172a]">Chặng còn thiếu</p>
+            <ul className="mt-1.5 space-y-1 text-xs">{missing.map(leg => <li key={`${leg.fromStopId}-${leg.toStopId}`} className="rounded-lg bg-[#fff8e6] px-2.5 py-1.5 text-[#7d5310]">{legText(leg)}</li>)}</ul>
+          </div>}
+          {shared && <div className="border-t border-[#f1f5f9] px-4 py-3"><Notice role="none" tone="warn">{shared}.</Notice></div>}
+        </div>
+      </div>
+    </section>
   )
+}
+
+/** One figure of the result strip: a label, a value, and an optional quieter line under it. */
+function SummaryCell({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="flex flex-col gap-1 border-b border-[#f1f5f9] px-4 py-3 sm:border-r">
+    <dt className="text-xs font-medium text-[#64748b]">{label}</dt>
+    <dd className="flex flex-col items-start gap-1 text-[14px] font-semibold text-[#0f172a] [&>small]:text-[11.5px] [&>small]:font-normal [&>small]:text-[#64748b]">{children}</dd>
+  </div>
 }
 
 /** "Bắt đầu → A → C → B → Kết thúc" for a recorded or chosen order of revision stop ids. */

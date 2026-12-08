@@ -34,7 +34,7 @@ let routeDetails: Record<string, unknown> = {}
 const response = (data: unknown) => new Response(JSON.stringify({ success: true, message: 'OK', data, errors: null }), { status: 200, headers: { 'Content-Type': 'application/json' } })
 const renderPage = (page: React.ReactNode, path = '/') =>
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[path]}>{page}</MemoryRouter></QueryClientProvider>)
-/** The read-only result dialog of a recorded route, opened through the page's ?route= link. */
+/** The read-only result view of a recorded route, opened through the page's ?route= link. */
 const openResult = (route: { revisionId: string }) => {
   routeCatalog = [{ ...route, verificationStatus: 'PASS' }]
   renderPage(<TechnicalRouteTestsPage />, `/technical/route-tests?route=${route.revisionId}`)
