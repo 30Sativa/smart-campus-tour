@@ -67,6 +67,8 @@ class ReportState:
         self.path_pacing = PlannedPathPacing(config.planned_path_resend_sec, config.planned_path_change_m)
         # (status, leg id, planned path sent) of the pending body, for the pacing once it is acknowledged.
         self.pending_path_facts: tuple[str, str | None, dict | None] | None = None
+        # The map the backend says is assigned, from the last MAP_CONTEXT_MISMATCH body (None if it named none).
+        self.assigned_map_hint: str | None = None
 
     def update_map_context(self, map_key: str, frame_id: str) -> None:
         """Switch the active map/frame after LoadMap succeeds and drop any unsent report for the old map."""
@@ -146,6 +148,7 @@ class ReportState:
 
         if response.status == 409 and code == 'MAP_CONTEXT_MISMATCH':
             # Rejection proves non-storage; pause telemetry and keep polling for LoadMap.
+            self.assigned_map_hint = _assigned_map_key(response.body)
             self._clear_pending()
             return Outcome('awaiting_map', code)
 
@@ -497,6 +500,24 @@ def _accepted(body: object) -> bool:
 
 def _duplicate(body: object) -> bool:
     return isinstance(body, dict) and isinstance(body.get('data'), dict) and body['data'].get('duplicate') is True
+
+
+def _assigned_map_key(body: object) -> str | None:
+    """`errors.fields.assignedMapKey[0]` of a MAP_CONTEXT_MISMATCH body; older backends send none."""
+    errors = body.get('errors') if isinstance(body, dict) else None
+    fields = errors.get('fields') if isinstance(errors, dict) else None
+    value = fields.get('assignedMapKey') if isinstance(fields, dict) else None
+    if isinstance(value, list) and value:
+        value = value[0]
+    if not isinstance(value, str):
+        return None
+    return value.strip() or None
+
+
+def awaiting_map_message(minipc_map_key: str, assigned_map_key: str | None) -> str:
+    """The AWAITING_MAP log line; the assigned key only when the backend named it."""
+    assigned = f' ({assigned_map_key})' if assigned_map_key else ''
+    return f'Map on MiniPC ({minipc_map_key}) differs from assigned map{assigned}; waiting for LoadMap command.'
 
 
 def _response_code(body: object) -> str | None:

@@ -901,7 +901,7 @@ def test_sonar_on_an_old_runtime_shadow_falls_back_enforce_refuses(world):
 FAKE_BRIDGE = '''#!/bin/sh
 d=$(dirname "$0")
 echo "$@" >> "$d/bridge_args"
-echo "[INFO] [1] [robot_01.fleet_bridge]: Fleet Sync acknowledged (accepted)."
+if [ -f "$d/bridge_line" ]; then cat "$d/bridge_line"; else echo "[INFO] [1] [robot_01.fleet_bridge]: Fleet Sync acknowledged (accepted)."; fi
 [ -f "$d/bridge_exit" ] && exit "$(cat "$d/bridge_exit")"
 exec sleep 60
 '''
@@ -1036,6 +1036,27 @@ def test_fleet_service_restarts_a_bridge_that_exits(world):
         assert wait_until(lambda: service_status(world).get('restarts', 0) >= 3, timeout=20), service_status(world)
         st = service_status(world)
         assert st['last_exit'] == 1 and len(bridge_runs(world)) >= 3
+    finally:
+        stop_service(svc)
+
+
+def test_fleet_service_keeps_a_bridge_awaiting_its_map_without_restarting_it(world):
+    # 08/12: the old bridge exited on MAP_CONTEXT_MISMATCH and the service restarted it with backoff, so it never
+    # polled LoadMap. Now it stays up in AWAITING_MAP; the service shows that state and leaves it alone.
+    fleet_profile(world)
+    (world['tmp'] / 'bridge_line').write_text(
+        '[WARN] [1] [robot_01.fleet_bridge]: Map on MiniPC (tang-1-khu-1-v1) differs from assigned map (betea-v2); '
+        'waiting for LoadMap command.\n'
+        '[WARN] [1] [robot_01.fleet_bridge]: Poll refused: STREAM_NOT_CURRENT.\n')
+    svc = start_service(world)
+    try:
+        assert wait_until(lambda: service_status(world).get('sync', {}).get('state') == 'awaiting_map'), \
+            (world['tmp'] / 'service.log').read_text()
+        time.sleep(2.5)                                                 # several supervisor polls and backoff windows
+        st = service_status(world)
+        assert st['restarts'] == 0 and st['last_exit'] is None and len(bridge_runs(world)) == 1, st
+        assert st['sync']['state'] == 'awaiting_map' and 'differs from assigned map (betea-v2)' in st['sync']['line']
+        assert st['child_pid'] and st['mode'] == 'telemetry'
     finally:
         stop_service(svc)
 

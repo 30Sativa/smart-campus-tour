@@ -41,9 +41,17 @@ systemd --user (linger)          sct-fleet.service  ->  robot fleet --service   
   `export `, giữ quyền tệp), gọi `robot nav-control restart` (hoặc `stop` khi gỡ gán) ngay từ trong dịch vụ `sct-fleet`,
   rồi báo kết quả về `/results`. Sau đó `ConfigWatch` tự nạp lại `fleet_bridge` theo `fleet-sync.env` mới.
   `restart` chỉ chạy lại nav nếu nav đang chạy (khóa workflow đang giữ `nav`): robot đang chỉ gửi telemetry (nav tắt,
-  ví dụ rút STM32) thì nạp bản đồ xong vẫn để nav tắt, in `NAV_STATE=off`, và `navUp=false` trong kết quả; lần
-  `robot nav` sau dùng bản đồ mới. Lệch bản đồ (`MAP_CONTEXT_MISMATCH`) không làm bridge thoát: bridge dừng gửi
-  telemetry, chờ `LoadMap` và vẫn hỏi lệnh ở chế độ telemetry-only.
+  ví dụ rút STM32) thì nạp bản đồ xong vẫn để nav tắt, in `NAV_STATE=off`, bridge ghi
+  `map <key> installed; nav not running, start it with robot nav --fleet when ready.` và kết quả `ARRIVED` có
+  `navRunning=false` (thêm `navUp` cùng giá trị cho backend cũ); lần `robot nav --fleet` sau dùng bản đồ mới. Nav đang
+  chạy thì dừng và chạy lại cả stack (map_server, AMCL, costmap đọc bản đồ lúc khởi động), `navRunning=true`.
+- **AWAITING_MAP.** Lệch bản đồ (`MAP_CONTEXT_MISMATCH`, mọi lần đổi bản đồ khi MiniPC còn bản đồ cũ) không làm bridge
+  thoát: bridge ghi `Map on MiniPC (<key cũ>) differs from assigned map (<key mới>); waiting for LoadMap command.`
+  (key mới lấy từ `errors.fields.assignedMapKey` của phản hồi 409; backend cũ không gửi thì bỏ phần trong ngoặc), dừng
+  gửi telemetry, vẫn hỏi lệnh mỗi 0,5 giây ở chế độ telemetry-only (chỉ `LoadMap`; GoTo vẫn cần `robot nav --fleet`),
+  poll head/camera chạy như cũ. Poll bị từ chối `STREAM_NOT_CURRENT` khi chưa có `LoadMap` không làm bridge thoát.
+  Nạp xong bridge đọc lại MapKey/FrameId, ra khỏi AWAITING_MAP và gửi telemetry lại. Vì bridge không thoát, dịch vụ
+  không restart vì lý do này; `robot fleet status` hiện `awaiting_map`.
 - **Tự nạp cấu hình (05/12).** Bridge chỉ đọc `fleet-sync.env` và tệp khóa lúc khởi động, nên vòng giám sát so
   `mtime_ns` và kích thước của `fleet-sync.env`, tệp khóa và gói bản đồ. Đổi và đứng yên 2 giây: cấu hình mới hợp lệ
   thì dừng bridge rồi chạy lại ngay (không tính là lần restart lỗi, vẫn qua cổng NTP); không hợp lệ thì giữ bridge
