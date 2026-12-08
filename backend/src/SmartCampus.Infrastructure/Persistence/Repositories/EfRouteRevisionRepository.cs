@@ -53,12 +53,30 @@ public sealed class EfRouteRevisionRepository(ApplicationDbContext db) : IRouteR
     public async Task<IReadOnlyList<RoutePoiRevisionEvidence>> GetPoiEvidenceAsync(IReadOnlyCollection<Guid> revisionIds, CancellationToken ct)
     {
         if (revisionIds.Count == 0) return [];
-        var revisions = await db.PoiProposalRevisions.AsNoTracking().Include(r => r.MapVersion)
+        var revisions = await db.PoiProposalRevisions.AsNoTracking()
             .Where(r => revisionIds.Contains(r.Id)).ToArrayAsync(ct);
+        if (revisions.Length == 0) return [];
+        var proposalIds = revisions.Select(r => r.ProposalId).Distinct().ToArray();
+        var candidates = await db.PoiVerificationRecords.AsNoTracking()
+            .Where(v => proposalIds.Contains(v.ProposalRevision.ProposalId))
+            .Select(v => new
+            {
+                Record = v,
+                v.ProposalRevision.ProposalId,
+                v.ProposalRevision.RevisionNumber
+            })
+            .ToArrayAsync(ct);
         var result = new List<RoutePoiRevisionEvidence>(revisions.Length);
         foreach (var revision in revisions)
         {
-            var verification = await GetEffectivePoiVerificationAsync(revision.ProposalId, revision.NavigationFingerprint, ct);
+            var verification = candidates
+                .Where(c => c.ProposalId == revision.ProposalId &&
+                    c.Record.NavigationFingerprint.SequenceEqual(revision.NavigationFingerprint))
+                .OrderByDescending(c => c.RevisionNumber)
+                .ThenByDescending(c => c.Record.CheckedAt)
+                .ThenByDescending(c => c.Record.Id)
+                .Select(c => c.Record)
+                .FirstOrDefault();
             if (verification is not null) result.Add(new RoutePoiRevisionEvidence(revision, verification));
         }
         return result;
