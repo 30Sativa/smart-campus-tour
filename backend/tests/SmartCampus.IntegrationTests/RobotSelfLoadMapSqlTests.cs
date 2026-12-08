@@ -14,11 +14,12 @@ public sealed partial class RobotIntegritySqlTests
     public async Task RobotSelfLoadMap_Assign_Poll_ResultArrived_DeploymentCheckPass_AndRobotPackageAuth()
     {
         await using var h = await Harness.Create();
+        var map1 = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("pilot", "Pilot", Guid.NewGuid(), MapPackage("v1-load"))));
         var robot = await h.Robot(First);
 
-        // 1. Assign map v1 -> enqueues a PENDING LoadMap command.
+        // 1. Assign map1 -> enqueues a PENDING LoadMap command.
         await h.Send(new ChangePhysicalRobotMapAssignmentCommand(
-            robot.Id, h.TechnicalId, Guid.NewGuid(), Convert.ToBase64String(robot.RowVersion), h.PilotMap.Id));
+            robot.Id, h.TechnicalId, Guid.NewGuid(), Convert.ToBase64String(robot.RowVersion), map1.Id));
 
         Guid firstCmdId;
         await using (var db = h.Context())
@@ -27,13 +28,13 @@ public sealed partial class RobotIntegritySqlTests
             Assert.Equal(RobotCommandKinds.LoadMap, open.Kind);
             Assert.Equal(RobotCommandPurposes.LoadMap, open.Purpose);
             Assert.Null(open.TourId);
-            Assert.Equal(h.PilotMap.Id, open.MapVersionId);
+            Assert.Equal(map1.Id, open.MapVersionId);
             Assert.Equal(RobotCommandStates.Pending, open.State);
             firstCmdId = open.Id;
         }
 
         // 2. Reassign to a second map while LoadMap is still open -> old command CANCELLED, new command PENDING.
-        var map2 = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("pilot", "Pilot", Guid.NewGuid(), MapPackage("v2"))));
+        var map2 = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("pilot", "Pilot", Guid.NewGuid(), MapPackage("v2-load"))));
         robot = await h.Robot(First);
         await h.Send(new ChangePhysicalRobotMapAssignmentCommand(
             robot.Id, h.TechnicalId, Guid.NewGuid(), Convert.ToBase64String(robot.RowVersion), map2.Id));

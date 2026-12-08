@@ -497,7 +497,7 @@ public sealed class BusinessFlowIntegrationTests
         Assert.Equal("Physical test robot", listedRobot.GetProperty("displayName").GetString());
         Assert.Equal("UNCONFIRMED", listedRobot.GetProperty("connectionStatus").GetString());
         Assert.Null(listedRobot.GetProperty("firstAcceptedSyncAt").GetString());
-        Assert.Equal(new[] { "assignedAreaName", "assignedFrameId", "assignedMapKey", "assignedMapVersionId", "assignedVersionNumber", "connectionStatus", "credentialHint", "credentialIssuedAt", "credentialIssuedByName", "credentialIssuedByUserId", "credentialRevokedAt", "credentialRevokedByName", "credentialRevokedByUserId", "credentialStatus", "currentTourId", "currentTourName", "currentTourState", "deactivatedAt", "deactivationReason", "displayName", "firstAcceptedFrameId", "firstAcceptedMapKey", "firstAcceptedSyncAt", "id", "isDispatchEnabled", "lastRejectedReport", "lastSyncReceivedAt", "latestDeployedFrameId", "latestDeployedMapKey", "latestDeploymentPassed", "mapAssignedAt", "mapAssignedByName", "needsInspection", "readiness", "robotCode", "rowVersion" }, listedRobot.EnumerateObject().Select(property => property.Name).Order().ToArray());
+        Assert.Equal(new[] { "assignedAreaName", "assignedFrameId", "assignedMapKey", "assignedMapVersionId", "assignedVersionNumber", "connectionStatus", "credentialHint", "credentialIssuedAt", "credentialIssuedByName", "credentialIssuedByUserId", "credentialRevokedAt", "credentialRevokedByName", "credentialRevokedByUserId", "credentialStatus", "currentTourId", "currentTourName", "currentTourState", "deactivatedAt", "deactivationReason", "displayName", "firstAcceptedFrameId", "firstAcceptedMapKey", "firstAcceptedSyncAt", "id", "isDispatchEnabled", "lastRejectedReport", "lastSyncReceivedAt", "latestDeployedFrameId", "latestDeployedMapKey", "latestDeploymentPassed", "mapAssignedAt", "mapAssignedByName", "mapLoad", "needsInspection", "readiness", "robotCode", "rowVersion" }, listedRobot.EnumerateObject().Select(property => property.Name).Order().ToArray());
         Assert.Null(listedRobot.GetProperty("assignedMapKey").GetString());
         Assert.False(listedRobot.GetProperty("needsInspection").GetBoolean());
         Assert.Equal(JsonValueKind.Null, listedRobot.GetProperty("currentTourId").ValueKind);
@@ -600,6 +600,10 @@ public sealed class BusinessFlowIntegrationTests
             Assert.Equal("AWAITING_DATA", item.GetProperty("connectionStatus").GetString());
             Assert.False(item.GetProperty("readiness").GetProperty("reportingOnAssignedMap").GetBoolean());
         }
+        // ADR-0090: trigger reload-map (test assigned map via SQL directly), complete LoadMap, then send live telemetry.
+        using (var reload = await Json(host.Client, HttpMethod.Post, $"/api/technical/physical-robots/{robotId:D}/reload-map", technical, new { }))
+            Assert.Equal(HttpStatusCode.OK, reload.StatusCode);
+        await CompleteLoadMapAsync(host.Client, "mapgate-physical", robotCredential.Secret);
         // ADR-0066: a PASS needs live data on the assigned map; a simulated Fleet Sync client sends it.
         using (var sync = await FleetSync(host.Client, "mapgate-physical", robotCredential.Secret,
             map.GetProperty("mapKey").GetString()!, map.GetProperty("frameId").GetString()!))
@@ -607,7 +611,7 @@ public sealed class BusinessFlowIntegrationTests
 
         using var passingCheck = await Json(host.Client, HttpMethod.Post, $"/api/technical/map-versions/{mapId}/deployment-checks", technical,
             new { requestId = Guid.NewGuid(), robotCode = "mapgate-physical", packageSha256 = packageSha,
-                localizationPassed = true, displayPassed = true, evidenceNote = "SIMULATED BACKEND TEST; not a physical robot result." });
+                localizationPassed = true, evidenceNote = "SIMULATED BACKEND TEST; not a physical robot result." });
         Assert.Equal(HttpStatusCode.OK, passingCheck.StatusCode);
 
         object Draft(decimal x, string camera) => new { requestId = Guid.NewGuid(), draft = new { mapVersionId = mapId, name = "Library", purpose = "Entry",
@@ -793,9 +797,15 @@ public sealed class BusinessFlowIntegrationTests
         Assert.Equal(0, await database.CountRowsAsync("dbo.PoiProposalSubmissions"));
         Assert.Equal(auditsBeforeBlockedProposal, await database.CountRowsAsync("dbo.AuditLogs"));
 
+        // ADR-0090: robot self-loads the assigned map, then reports fresh telemetry on it before PASS.
+        await CompleteLoadMapAsync(host.Client, "flow_physical", robotCredential.Secret);
+        using (var syncAfterLoad = await FleetSync(host.Client, "flow_physical", robotCredential.Secret,
+            map.GetProperty("mapKey").GetString()!, map.GetProperty("frameId").GetString()!))
+            Assert.Equal(HttpStatusCode.OK, syncAfterLoad.StatusCode);
+
         using var deployment = await Json(host.Client, HttpMethod.Post, $"/api/technical/map-versions/{mapId}/deployment-checks", technicalToken,
             new { requestId = Guid.NewGuid(), robotCode = "flow_physical", packageSha256 = mapHash,
-                localizationPassed = true, displayPassed = true,
+                localizationPassed = true,
                 evidenceNote = "SIMULATED BACKEND TEST evidence; not a physical robot result." });
         Assert.Equal(HttpStatusCode.OK, deployment.StatusCode);
         Assert.True((await Body(deployment)).GetProperty("data").GetProperty("passed").GetBoolean());
@@ -1219,6 +1229,55 @@ public sealed class BusinessFlowIntegrationTests
         request.Headers.Add("X-Robot-Code", robotCode);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
         return client.SendAsync(request);
+    }
+
+    private static async Task CompleteLoadMapAsync(HttpClient client, string robotCode, string secret)
+    {
+        var streamId = Guid.NewGuid();
+        using var pollReq = new HttpRequestMessage(HttpMethod.Post, "/api/fleet/commands/v1/poll")
+        {
+            Content = JsonContent.Create(new { streamId })
+        };
+        pollReq.Headers.Add("X-Robot-Code", robotCode);
+        pollReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
+        using var pollRes = await client.SendAsync(pollReq);
+        Assert.Equal(HttpStatusCode.OK, pollRes.StatusCode);
+        var cmd = (await Body(pollRes)).GetProperty("data").GetProperty("command");
+        Assert.Equal("LoadMap", cmd.GetProperty("kind").GetString());
+        var commandId = cmd.GetProperty("commandId").GetGuid();
+        var mapVersionId = cmd.GetProperty("mapVersionId").GetGuid();
+
+        using var dlReq = new HttpRequestMessage(HttpMethod.Get, $"/api/maps/versions/{mapVersionId:D}/package");
+        dlReq.Headers.Add("X-Robot-Code", robotCode);
+        dlReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
+        using var dlRes = await client.SendAsync(dlReq);
+        Assert.Equal(HttpStatusCode.OK, dlRes.StatusCode);
+
+        using var resReq = new HttpRequestMessage(HttpMethod.Post, $"/api/fleet/commands/v1/{commandId:D}/results")
+        {
+            Content = JsonContent.Create(new
+            {
+                commandId,
+                legId = (Guid?)null,
+                streamId,
+                reportedAt = DateTimeOffset.UtcNow,
+                phase = "TERMINAL",
+                outcome = "ARRIVED",
+                reason = (string?)null,
+                payload = new
+                {
+                    mapVersionId,
+                    packageSha256 = cmd.GetProperty("packageSha256").GetString(),
+                    mapKey = cmd.GetProperty("mapKey").GetString(),
+                    frameId = cmd.GetProperty("frameId").GetString(),
+                    navUp = true
+                }
+            })
+        };
+        resReq.Headers.Add("X-Robot-Code", robotCode);
+        resReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
+        using var resRes = await client.SendAsync(resReq);
+        Assert.Equal(HttpStatusCode.OK, resRes.StatusCode);
     }
 
     private static async Task<string> Login(HttpClient client, string username)
