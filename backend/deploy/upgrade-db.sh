@@ -721,5 +721,6 @@ apply patches/upgrade-v1.23-to-v1.24-user-avatar.sql
 apply patches/upgrade-v1.24-to-v1.25-viewer-vote.sql
 apply patches/upgrade-v1.25-to-v1.26-operator-presence.sql
 apply patches/upgrade-v1.26-to-v1.27-technical-evidence-photos.sql
+apply patches/upgrade-v1.27-to-v1.28-robot-self-load-map.sql
 apply_runtime_grants
 exec /bin/bash /deployment/init-db.sh --check-only
