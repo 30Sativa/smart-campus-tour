@@ -137,7 +137,7 @@ describe('preparing a robot from a POI check and coming back', () => {
     expect(step3.getByText(setupText.configureHint)).toBeInTheDocument()
     expect(step3.getByText('Bản đồ')).toHaveTextContent('bước tiếp theo')
     expect(dialog.queryByRole('button', { name: 'Kiểm tra triển khai' })).not.toBeInTheDocument()
-    expect(step3.getByRole('status')).toHaveTextContent('Robot đang gửi dữ liệu theo test123-v1, bị từ chối vì đang gán tang-6-v1. Đổi MapKey/FrameId trên MiniPC.')
+    expect(step3.getAllByRole('status').map(node => node.textContent).join(' ')).toContain('Robot đang gửi dữ liệu theo test123-v1, bị từ chối vì đang gán tang-6-v1.')
     view.unmount()
 
     robots = [readyRobot]

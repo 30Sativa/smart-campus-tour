@@ -298,7 +298,7 @@ export const useImportPoiFiles = () => useTechnicalMutation(technicalApi.importP
 
 /** A check changes the robot's readiness as well as the map's, so both lists reload. */
 export const useRecordDeployment = () => useTechnicalMutation(technicalApi.recordDeployment, keys.maps, (input, check) => check?.passed
-  ? { title: `Đã ghi kiểm tra triển khai trên ${input.robotCode}: đạt`, detail: 'Định vị và hiển thị bản đồ đều đạt.' }
+  ? { title: `Đã ghi kiểm tra triển khai trên ${input.robotCode}: đạt`, detail: 'Robot đã sẵn sàng trên bản đồ này.' }
   : { tone: 'info', title: `Đã ghi kiểm tra triển khai trên ${input.robotCode}: không đạt`, detail: 'Robot chưa sẵn sàng trên bản đồ này cho tới khi kiểm tra lại đạt.' },
 [keys.physicalRobots])
 
@@ -344,8 +344,19 @@ export function useAssignRobotMap() {
   return useMutation({
     mutationFn: ({ id, ...input }: { id: string; requestId: string; expectedRowVersion: string; mapVersionId: string }) => technicalApi.assignRobotMap(id, input),
     onSuccess: async result => {
-      notify({ title: `Đã gán ${result.assignedMapKey} cho ${result.robotCode}`, detail: 'Cập nhật MapKey/FrameId trên MiniPC trước khi gửi Fleet Sync.' })
+      notify({ title: `Đã gán ${result.assignedMapKey} cho ${result.robotCode}`, detail: 'Robot sẽ tự tải gói bản đồ, kiểm checksum và nạp lại điều hướng.' })
       await Promise.all([client.invalidateQueries({ queryKey: keys.physicalRobots }), client.invalidateQueries({ queryKey: keys.maps })])
+    },
+  })
+}
+
+export function useReloadRobotMap() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id }: { id: string; robotCode: string }) => technicalApi.reloadRobotMap(id),
+    onSuccess: async (_result, input) => {
+      notify({ title: `Đã xếp lệnh nạp lại bản đồ cho ${input.robotCode}`, detail: 'Chờ robot tải gói và nạp lại điều hướng.' })
+      await client.invalidateQueries({ queryKey: keys.physicalRobots })
     },
   })
 }

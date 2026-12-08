@@ -316,7 +316,7 @@ public sealed class SchemaV11Tests
             new("pilot", "Pilot Area", Guid.NewGuid(), CreateMapPackage("-2, -2, 0"))));
         await RobotReadinessTestSupport.AssignAndReportAsync(services, "physical_1", map.Id, Guid.Parse(Id(1)));
         await sender.Send(new RecordMapDeploymentCommand(Guid.Parse(Id(1)), map.Id,
-            new(Guid.NewGuid(), "physical_1", map.PackageSha256, true, true, "Manual localization and display check.")));
+            new(Guid.NewGuid(), "physical_1", map.PackageSha256, true, "Manual localization and display check.")));
         var proposal = await sender.Send(new CreatePoiProposalCommand(Guid.Parse(Id(2)),
             new(Guid.NewGuid(), new(map.Id, "Library", "Entrance", null, -1.5m, -1.5m, 0m, "FRONT"), PoiTestNarration.Draft)));
         proposal = await sender.Send(new SubmitPoiProposalCommand(Guid.Parse(Id(2)), proposal.Id,
@@ -430,14 +430,14 @@ public sealed class SchemaV11Tests
             new("pilot", "Pilot Area", Guid.NewGuid(), CreateMapPackage(marker: "map B"))));
         await RobotReadinessTestSupport.AssignAndReportAsync(services, "physical_1", mapB.Id, Guid.Parse(Id(1)));
         await sender.Send(new RecordMapDeploymentCommand(Guid.Parse(Id(1)), mapB.Id,
-            new(Guid.NewGuid(), "physical_1", mapB.PackageSha256, true, true, "Manual check after deploying map B.")));
+            new(Guid.NewGuid(), "physical_1", mapB.PackageSha256, true, "Manual check after deploying map B.")));
         var mapMismatch = await Assert.ThrowsAsync<ConflictException>(() => sender.Send(new RecordRouteTestRunCommand(technicalStaffId, draft1.RouteId, draft1.RevisionId,
             new(Guid.NewGuid(), "physical_1", participatingStaffId, "FAIL", false, true, true,
                 "Map A was not deployed.", "Expected rejection while map B is current."))));
         Assert.Equal("ROBOT_MAP_NOT_ASSIGNED", mapMismatch.Code);
         await RobotReadinessTestSupport.AssignAndReportAsync(services, "physical_1", map.Id, Guid.Parse(Id(1)));
         await sender.Send(new RecordMapDeploymentCommand(Guid.Parse(Id(1)), map.Id,
-            new(Guid.NewGuid(), "physical_1", map.PackageSha256, true, true, "Manual check after restoring map A.")));
+            new(Guid.NewGuid(), "physical_1", map.PackageSha256, true, "Manual check after restoring map A.")));
 
         var failed = await sender.Send(new RecordRouteTestRunCommand(technicalStaffId, draft1.RouteId, draft1.RevisionId,
                 new(Guid.NewGuid(), "physical_1", participatingStaffId, "FAIL", false, true, true,
@@ -793,6 +793,8 @@ public sealed class SchemaV11Tests
         await db.ApplyFileAsync("upgrade-v1.25-to-v1.26-operator-presence.sql");
         await db.ApplyFileAsync("upgrade-v1.26-to-v1.27-technical-evidence-photos.sql");
         await db.ApplyFileAsync("upgrade-v1.26-to-v1.27-technical-evidence-photos.sql");
+        await db.ApplyFileAsync("upgrade-v1.27-to-v1.28-robot-self-load-map.sql");
+        await db.ApplyFileAsync("upgrade-v1.27-to-v1.28-robot-self-load-map.sql");
         await db.ApplyFileAsync("runtime-permissions.sql");
         await db.ApplyFileAsync("fleet-credential-provisioning-permissions.sql");
         await db.ExecuteAsync("ALTER ROLE campus_tour_app ADD MEMBER smartcampus_api;");
@@ -803,7 +805,7 @@ public sealed class SchemaV11Tests
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.tables WHERE name='RosterEmailChangeRequests';"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Pois') AND name='RowVersion';"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.RosterRows') AND name='ParticipationState';"));
-        Assert.Equal("1.27", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
+        Assert.Equal("1.28", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
         Assert.Equal(0, await db.ScalarAsync<int>("SELECT COUNT(*) FROM dbo.RouteRevisions WHERE ViewerChoosesNextStop=1;"));
         Assert.Equal(3, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.tables WHERE name IN ('TourStopVisits','TourStopVotes','TourStopLocks');"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Users') AND name='AvatarUrl' AND is_nullable=1;"));
@@ -1712,7 +1714,7 @@ public sealed class SchemaV11Tests
 
         await RobotReadinessTestSupport.AssignAndReportAsync(services, "physical_1", map.Id, Guid.Parse(Id(1)));
         var deployment = await sender.Send(new RecordMapDeploymentCommand(Guid.Parse(Id(1)), map.Id,
-            new(Guid.NewGuid(), "physical_1", map.PackageSha256, true, true, "Manual localization and display check.")));
+            new(Guid.NewGuid(), "physical_1", map.PackageSha256, true, "Manual localization and display check.")));
         Assert.True(deployment.Passed);
         var proposal = await sender.Send(new CreatePoiProposalCommand(Guid.Parse(Id(2)),
             new(Guid.NewGuid(), new(map.Id, "Library", "Entrance", null, 0.5m, 0.5m, 0m, "FRONT"), PoiTestNarration.Draft)));
@@ -2064,7 +2066,7 @@ public sealed class SchemaV11Tests
         public string ConnectionString => settings.ConnectionString;
         private bool created;
 
-        public static async Task<TestDatabase> CreateAsync(string snapshot = "snapshot-v1.27.sql")
+        public static async Task<TestDatabase> CreateAsync(string snapshot = "snapshot-v1.28.sql")
         {
             var db = new TestDatabase();
             try
@@ -2276,14 +2278,14 @@ public sealed class SchemaV11Tests
         await RobotReadinessTestSupport.AssignAndReportAsync(services, "physical_1", map.Id, Guid.Parse(Id(1)));
         await using var scope = services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<ISender>().Send(new RecordMapDeploymentCommand(Guid.Parse(Id(1)), map.Id,
-            new(Guid.NewGuid(), "physical_1", map.PackageSha256, true, true, "Manually recorded localization and display check.")));
+            new(Guid.NewGuid(), "physical_1", map.PackageSha256, true, "Manually recorded localization and display check.")));
     }
 
     private static async Task<MapDeploymentCheckView> RecordDeploymentAsync(IServiceProvider services, ISender sender, MapVersionView map)
     {
         await RobotReadinessTestSupport.AssignAndReportAsync(services, "physical_1", map.Id, Guid.Parse(Id(1)));
         return await sender.Send(new RecordMapDeploymentCommand(Guid.Parse(Id(1)), map.Id,
-            new(Guid.NewGuid(), "physical_1", map.PackageSha256, true, true, "Manually recorded localization and display check.")));
+            new(Guid.NewGuid(), "physical_1", map.PackageSha256, true, "Manually recorded localization and display check.")));
     }
 
     private static async Task<PoiProposalView> SendCreateAndSubmitProposalAsync(IServiceProvider services, Guid mapVersionId)

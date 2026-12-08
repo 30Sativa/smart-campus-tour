@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace SmartCampus.Domain.Entities;
@@ -82,6 +82,8 @@ public partial class Robot
     public virtual ICollection<PoiVerificationRecord> PoiVerificationRecords { get; set; } = new List<PoiVerificationRecord>();
 
     public virtual ICollection<RobotCommand> RobotCommands { get; set; } = new List<RobotCommand>();
+
+    public virtual RobotMapLoad? RobotMapLoad { get; set; }
 
     public virtual ICollection<RouteTestRun> RouteTestRuns { get; set; } = new List<RouteTestRun>();
 

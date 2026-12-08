@@ -4,6 +4,7 @@ using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.Routes;
+using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours.Commands.SweepRobotCommand;
 
@@ -37,7 +38,19 @@ public sealed class SweepRobotCommandCommandHandler(ITourManagementRepository re
     public async Task<bool> Handle(SweepRobotCommandCommand sweep, CancellationToken ct)
     {
         if (await repository.FindCommandAsync(sweep.CommandId, ct) is not { } known) return false;
-        if (await registrations.LockTourAsync(known.TourId, ct) is not { } tour) return false;
+        if (known.Kind == RobotCommandKinds.LoadMap)
+        {
+            if (await repository.LockCommandAsync(sweep.CommandId, ct) is not { } loadMap) return false;
+            var nowLoad = clock.GetUtcNow();
+            if (RobotCommandTimeouts.Decide(loadMap, null, nowLoad, settings) is not { } loadTimeout) return false;
+            if (loadTimeout.State == RobotCommandStates.Expired)
+                loadMap.Expire(nowLoad, loadTimeout.Reason);
+            else
+                loadMap.Finish(RobotCommandStates.Failed, nowLoad, loadTimeout.Reason);
+            await repository.RecordMapLoadFailureAsync(loadMap.RobotId, loadTimeout.Reason, nowLoad, ct);
+            return true;
+        }
+        if (known.TourId is not { } tourId || await registrations.LockTourAsync(tourId, ct) is not { } tour) return false;
         if (await repository.LockCommandAsync(sweep.CommandId, ct) is not { } command) return false;
 
         var now = clock.GetUtcNow();

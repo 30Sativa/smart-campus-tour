@@ -1,4 +1,5 @@
 using MediatR;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SmartCampus.Api.Common.Authentication;
@@ -50,10 +51,20 @@ public sealed class MapVersionsController(ISender sender) : ControllerBase
         Ok(BaseResponse.Ok(await sender.Send(new GetMapVersionQuery(id), ct), "Map version retrieved."));
 
     [HttpGet("maps/versions/{id:guid}/package")]
-    [Authorize(Roles = ApiRolePolicies.StaffAndTechnical)]
+    [Authorize(AuthenticationSchemes = $"{JwtBearerDefaults.AuthenticationScheme},{FleetRobotAuthentication.Scheme}")]
     public async Task<IActionResult> DownloadMap(Guid id, CancellationToken ct)
     {
-        var package = await sender.Send(new GetMapPackageQuery(id), ct);
+        string? requestingRobotCode = null;
+        if (HttpContext.Items.ContainsKey(FleetRobotAuthentication.RequestProofItemKey))
+        {
+            requestingRobotCode = HttpContext.GetRequiredRobotCode();
+        }
+        else if (!User.IsInRole(ApplicationRoles.Staff) && !User.IsInRole(ApplicationRoles.TechnicalStaff))
+        {
+            return Forbid();
+        }
+
+        var package = await sender.Send(new GetMapPackageQuery(id, requestingRobotCode), ct);
         Response.Headers.ETag = $"\"{package.Sha256}\"";
         return File(package.Bytes, "application/zip", package.FileName, enableRangeProcessing: false);
     }

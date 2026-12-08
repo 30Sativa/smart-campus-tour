@@ -1,0 +1,70 @@
+# ADR-0090: Robot self-loads its assigned map
+
+- **Status:** Accepted
+- **Date:** 2026-12-07
+- **Supersedes / updates:**
+  - Updates [ADR-0042](0042-m2-command-transport-and-start-readiness.md) (adds `Kind = LoadMap`, `Purpose`, nullable `TourId`/`LegId`/`LegKind` on `RobotCommands`).
+  - Updates [ADR-0049](0049-m2-3-robot-local-safety.md) §4 (replaces manual ZIP copy / hand-entered `MapKey`/`FrameId`/`SHA256` with robot self-download and checksum verification).
+  - Updates [ADR-0066](0066-robot-ready-on-map-one-rule.md) (adds machine checks for map self-load before PASS deployment check; removes manual `DisplayPassed` human tick).
+
+## Context
+
+Previously, assigning or changing a map for a physical robot required Technical Staff to:
+1. Assign the map on the web.
+2. Manually download the ZIP package and copy it to `~/.config/campustour/maps/` on the MiniPC.
+3. SSH into the MiniPC and run `robot map use ... --map-key ... --frame-id ... --sha256 ...`, then restart `robot nav`.
+4. Tick two human checkboxes (`LocalizationPassed` and `DisplayPassed`) in the deployment check form.
+
+Council feedback (07/12/2026) highlighted that this workflow was overly manual and CRUD-heavy. Assigning a map on the web should be sufficient: the robot should automatically download, verify, configure, reload navigation, and report back.
+
+## Decisions
+
+### 1. Reuse `dbo.RobotCommands` (no new command channel)
+
+- Schema **v1.28** (`upgrade-v1.27-to-v1.28-robot-self-load-map.sql`) extends `dbo.RobotCommands`:
+  - Add `Purpose VARCHAR(20) NOT NULL DEFAULT 'TOUR'` with CHECK `Purpose IN ('TOUR','LOAD_MAP','POI_CHECK','ROUTE_TEST','MAPPING')`.
+  - Allow `TourId`, `LegId`, `LegKind` to be `NULL` when `Purpose <> 'TOUR'`, enforced by `CK_RobotCommands_PurposeTour`:
+    `(Purpose = 'TOUR' AND TourId IS NOT NULL AND LegId IS NOT NULL AND LegKind IS NOT NULL) OR (Purpose <> 'TOUR' AND TourId IS NULL AND LegId IS NULL AND LegKind IS NULL)`.
+  - Add `Kind = 'LoadMap'` alongside `'GoTo'` and `'Cancel'`.
+  - Add `MapVersionId UNIQUEIDENTIFIER NULL` (FK `dbo.MapVersions`) and `PackageSha256 BINARY(32) NULL`.
+  - Replace `UX_RobotCommands_OneOpenGoTo` with `UX_RobotCommands_OneOpenPrimary` (`WHERE Kind <> 'Cancel' AND IsOpen = 1`), preserving the one-open-primary-command-per-robot invariant across `GoTo` and `LoadMap`.
+- **Enqueuing:**
+  - `PUT /api/technical/physical-robots/{id}/map-assignment` (when the assigned map changes) enqueues a `LoadMap` (`PENDING`) in the same transaction.
+  - `DELETE /api/technical/physical-robots/{id}/map-assignment` enqueues a `LoadMap` with `MapVersionId = NULL` (unload / stop nav, keep telemetry).
+  - Reassigning while a prior `LoadMap` is open marks the prior command `CANCELLED` (`SUPERSEDED`) before inserting the new one.
+  - `POST /api/technical/physical-robots/{id}/reload-map` cancels any open `LoadMap` and enqueues a new `LoadMap` for the robot's currently assigned map without mutating `Robots.RowVersion`.
+- **Polling & Sweeper:**
+  - `POST /api/fleet/commands/v1/poll` delivers an open `LoadMap` without requiring `FleetCommands:Enabled` or an already-accepted telemetry snapshot on the new map (so a fresh or reassigned robot whose Fleet Sync receives `MAP_CONTEXT_MISMATCH` can still bootstrap its map).
+  - `LoadMap` reuses `ARRIVED` as its terminal success outcome (with optional `payload: { mapVersionId, packageSha256, mapKey, frameId, navUp }`) and `FAILED` with reason codes `DOWNLOAD_FAILED | CHECKSUM_MISMATCH | NAV_START_FAILED | CONFIG_WRITE_FAILED | LOAD_TIMEOUT`. Reusing `ARRIVED` avoids introducing a second terminal-success state into `RobotCommands` CHECK constraints and validators.
+  - `RobotCommandSweeper` never treats `LoadMap` as a Tour leg: it never touches `Tours` or creates `NEEDS_ASSISTANCE`/`RobotDisconnected`. Past `LegResultTimeout`, a `PENDING` `LoadMap` closes as `EXPIRED` (`LOAD_TIMEOUT`) and a `DELIVERED`/`ACCEPTED` `LoadMap` closes as `FAILED` (`LOAD_TIMEOUT`), recording the failure on `RobotMapLoads`.
+
+### 2. Separate `dbo.RobotMapLoads` satellite table
+
+- Every web mutation on `Robots` verifies `ExpectedRowVersion` against `Robots.RowVersion`.
+- Storing robot-reported load state directly on `dbo.Robots` would bump `Robots.RowVersion` asynchronously when the robot reports `LoadMap` results and cause spurious `STALE_VERSION` conflicts for Technical Staff.
+- Following the `dbo.TourOperatorPresence` pattern (ADR-0073), we store `LoadedMapVersionId`, `LoadedPackageSha256`, `MapLoadedAt`, `LastMapLoadErrorCode`, `LastMapLoadErrorAt`, and `UpdatedAt` in a 1:1 satellite table `dbo.RobotMapLoads` (keyed by `RobotId`, column-limited `UPDATE`, no `DELETE`).
+- On `FAILED`/`REJECTED`/`LOAD_TIMEOUT`, `Loaded*` columns are preserved (the robot keeps its previous map) and `LastMapLoadError*` is updated.
+
+### 3. Robot-authenticated map package download
+
+- `GET /api/maps/versions/{id}/package` accepts both Staff/TechnicalStaff JWT (`Bearer`) and robot machine auth (`FleetRobot`: `Authorization: Bearer <credential>` + `X-Robot-Code`).
+- When called with `FleetRobot` auth, the handler verifies `robot.AssignedMapVersionId == id`; requesting any other map version returns `403 Forbidden`.
+
+### 4. Deployment check simplification (`DisplayPassed` compatibility)
+
+- `RecordMapDeploymentRequest` removes `DisplayPassed` and keeps only `LocalizationPassed` (the single human checkbox: "Robot định vị đúng vị trí trên bản đồ"), `EvidenceNote`, and optional `EvidencePhotoUrls`. Web sends the assigned map's `packageSha256` automatically.
+- The `DisplayPassed` column in `dbo.MapDeploymentChecks` is retained untouched (no destructive migration or impact on historical rows) and written as `true` for new checks.
+- Before recording `PASS`, the handler enforces machine checks with dedicated `409 Conflict` codes:
+  - `MAP_LOAD_PENDING` (an open `LoadMap` command exists)
+  - `MAP_LOAD_FAILED` (load failed after `MapAssignedAt` and map is not loaded)
+  - `MAP_NOT_LOADED` (`LoadedMapVersionId`, `LoadedPackageSha256`, or `MapLoadedAt >= MapAssignedAt` does not match the assigned map)
+  - Existing `ROBOT_CONNECTION_UNCONFIRMED` and `ROBOT_NOT_REPORTING` (fresh telemetry on the assigned map received at or after `MapLoadedAt`).
+
+### 5. Dispatch safety (ADR-0066 preserved)
+
+- Changing or clearing a map assignment still disables `IsDispatchEnabled` atomically. Completing a `LoadMap` never re-enables dispatch automatically.
+
+### 6. Robot & MiniPC setup
+
+- `setup_fleet_sync.py` asks only for identity (`FLEET_SYNC_URL`, `FLEET_ROBOT_CODE`, one-time credential); map variables are written automatically by `fleet_bridge` upon receiving `LoadMap`. Legacy `fleet-sync.env` files containing map lines remain compatible.
+- `sct-fleet.service` runs `fleet_bridge` even before a map is assigned (polling for `LoadMap` commands), downloads and verifies the ZIP to `~/.config/campustour/maps/<sha256>.zip`, extracts YAML+PGM into `robot_maps/`, updates `fleet-sync.env` and `runtime.env` (`MAP=`), restarts/stops `robot nav --fleet` via a controlled subprocess/service helper, and reports the result on `/api/fleet/commands/v1/{commandId}/results`.

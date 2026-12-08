@@ -43,6 +43,8 @@ public sealed class RecordMapDeploymentCommandHandler(
         var request = command.Request;
         var checksum = Convert.FromHexString(request.PackageSha256);
         var photos = TechnicalEvidencePhotos.Normalize(request.EvidencePhotoUrls, cloudinarySettings, command.ActorUserId);
+        // ADR-0090: DisplayPassed is no longer a human checkbox; keep DB column = true for new checks.
+        const bool displayPassed = true;
         // ADR-0078: photos join the hash only when sent, so a request without them hashes as it did before.
         var requestHash = photos.Count == 0
             ? RequestPayloadHash.Compute(new
@@ -51,7 +53,7 @@ public sealed class RecordMapDeploymentCommandHandler(
                 request.RobotCode,
                 PackageSha256 = request.PackageSha256.ToLowerInvariant(),
                 request.LocalizationPassed,
-                request.DisplayPassed,
+                DisplayPassed = displayPassed,
                 EvidenceNote = request.EvidenceNote.Trim()
             })
             : RequestPayloadHash.Compute(new
@@ -60,7 +62,7 @@ public sealed class RecordMapDeploymentCommandHandler(
                 request.RobotCode,
                 PackageSha256 = request.PackageSha256.ToLowerInvariant(),
                 request.LocalizationPassed,
-                request.DisplayPassed,
+                DisplayPassed = displayPassed,
                 EvidenceNote = request.EvidenceNote.Trim(),
                 EvidencePhotoUrls = photos
             });
@@ -90,20 +92,44 @@ public sealed class RecordMapDeploymentCommandHandler(
             throw new ConflictException(
                 $"{RobotMapReadiness.NotAssignedMessage(current)} Đổi bản đồ cho robot ở trang Robot trước khi ghi kiểm tra.",
                 RobotMapReadiness.MapNotAssignedCode);
-        var passed = request.LocalizationPassed && request.DisplayPassed;
+        var passed = request.LocalizationPassed;
         var connectionConfirmed = await repository.LockAndReadConnectionConfirmationAsync(robot.Id, cancellationToken);
         if (passed && !connectionConfirmed)
             throw new ConflictException(
-                "Robot chưa xác nhận kết nối. Hãy chạy bridge Fleet Sync bằng khóa hiện tại rồi thử ghi PASS lại.",
+                "Robot chưa xác nhận kết nối. Hãy chạy dịch vụ Fleet Sync trên MiniPC bằng khóa hiện tại rồi thử ghi PASS lại.",
                 RobotMapReadiness.ConnectionUnconfirmedCode);
-        // PASS needs live data sent on the assigned map since the assignment: Fleet Sync accepts only that map's key.
-        var snapshot = telemetryStore.GetLatest()
-            .FirstOrDefault(item => string.Equals(item.Robot.RobotCode, current.RobotCode, StringComparison.Ordinal));
-        if (passed && !RobotMapReadiness.IsReportingOnAssignedMap(current, snapshot, timeProvider.GetUtcNow(), fleetSyncSettings))
-            throw new ConflictException(
-                $"Robot {current.RobotCode} chưa gửi dữ liệu theo bản đồ {map.AreaKeyNavigation.DisplayName} · v{map.VersionNumber}. " +
-                $"Bật fleet_bridge với MapKey {map.MapKey}, FrameId {map.FrameId} rồi bấm Cập nhật trạng thái.",
-                RobotMapReadiness.NotReportingCode);
+
+        // ADR-0090: machine checks for PASS — no open LoadMap, loaded map & sha match assigned map after assignment,
+        // and fresh telemetry on that map after MapLoadedAt.
+        if (passed)
+        {
+            var openLoadMap = await repository.FindOpenLoadMapAsync(robot.Id, cancellationToken);
+            if (openLoadMap is not null)
+                throw new ConflictException(
+                    $"Robot {current.RobotCode} đang nạp bản đồ {map.AreaKeyNavigation.DisplayName} · v{map.VersionNumber}. Chờ robot nạp xong rồi ghi kiểm tra.",
+                    RobotMapReadiness.MapLoadPendingCode);
+
+            var mapLoad = await repository.ReadRobotMapLoadAsync(robot.Id, cancellationToken);
+            if (!RobotMapReadiness.MatchesAssignedMapLoad(current, mapLoad, map))
+            {
+                if (mapLoad?.LastMapLoadErrorCode is { } errorCode &&
+                    (current.MapAssignedAt is null || (mapLoad.LastMapLoadErrorAt is { } errAt && errAt >= current.MapAssignedAt.Value)))
+                    throw new ConflictException(
+                        $"Robot {current.RobotCode} nạp bản đồ thất bại ({errorCode}). Bấm Nạp lại trên trang Robot rồi thử lại.",
+                        RobotMapReadiness.MapLoadFailedCode);
+
+                throw new ConflictException(
+                    $"Robot {current.RobotCode} chưa nạp bản đồ {map.AreaKeyNavigation.DisplayName} · v{map.VersionNumber} sau lần gán gần nhất. Chờ robot tự nạp hoặc bấm Nạp lại.",
+                    RobotMapReadiness.MapNotLoadedCode);
+            }
+
+            var snapshot = telemetryStore.GetLatest()
+                .FirstOrDefault(item => string.Equals(item.Robot.RobotCode, current.RobotCode, StringComparison.Ordinal));
+            if (!RobotMapReadiness.IsReportingOnAssignedMap(current, snapshot, timeProvider.GetUtcNow(), fleetSyncSettings, mapLoad!.MapLoadedAt))
+                throw new ConflictException(
+                    $"Robot {current.RobotCode} chưa gửi dữ liệu theo bản đồ {map.AreaKeyNavigation.DisplayName} · v{map.VersionNumber} sau lúc nạp. Chờ MiniPC gửi telemetry rồi bấm Cập nhật trạng thái.",
+                    RobotMapReadiness.NotReportingCode);
+        }
         var latestDeployment = await repository.GetLatestDeploymentCheckForRobotAsync(robot.Id, cancellationToken);
         var now = timeProvider.GetUtcNow();
         if (latestDeployment is not null && now < latestDeployment.CheckedAt.AddMilliseconds(1))
@@ -115,7 +141,7 @@ public sealed class RecordMapDeploymentCommandHandler(
             RobotId = robot.Id,
             PackageSha256 = checksum,
             LocalizationPassed = request.LocalizationPassed,
-            DisplayPassed = request.DisplayPassed,
+            DisplayPassed = displayPassed,
             EvidenceNote = request.EvidenceNote.Trim(),
             EvidencePhotoUrlsJson = TechnicalEvidencePhotos.Write(photos),
             CheckedByUserId = command.ActorUserId,

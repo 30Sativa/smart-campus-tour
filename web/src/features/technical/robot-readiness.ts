@@ -52,8 +52,8 @@ export const poiReturnPath = (proposalId: string) => `/technical/pois?poi=${enco
 export const routeReturnPath = (revisionId: string) => `/technical/route-tests?route=${encodeURIComponent(revisionId)}`
 
 /** The sentence of the server's ROBOT_NOT_REPORTING refusal, shown before anyone tries. */
-export const notReportingText = (robotCode: string, map: Pick<MapVersion, 'areaName' | 'areaKey' | 'versionNumber' | 'mapKey' | 'frameId'>, duplicates: Set<string> = new Set()) =>
-  `Robot ${robotCode} chưa gửi dữ liệu theo bản đồ ${mapShortLabel(map, duplicates)}. Bật fleet_bridge với MapKey ${map.mapKey}, FrameId ${map.frameId} rồi bấm Cập nhật trạng thái.`
+export const notReportingText = (robotCode: string, map: Pick<MapVersion, 'areaName' | 'areaKey' | 'versionNumber'>, duplicates: Set<string> = new Set()) =>
+  `Robot ${robotCode} chưa gửi dữ liệu theo bản đồ ${mapShortLabel(map, duplicates)} sau lúc nạp. Chờ MiniPC gửi telemetry rồi bấm Cập nhật trạng thái.`
 
 /**
  * A work item's text. "Lệch cấu hình bản đồ" items name a robot, and the robot's readiness reason says exactly

@@ -79,6 +79,12 @@ public sealed class PhysicalRobotsController(ISender sender) : ControllerBase
         Ok(BaseResponse.Ok(await sender.Send(new ChangePhysicalRobotMapAssignmentCommand(id, User.GetRequiredUserId(),
             request.RequestId, request.ExpectedRowVersion, null), ct), "Robot map assignment cleared."));
 
+    [HttpPost("{id:guid}/reload-map")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    public async Task<ActionResult<BaseResponse<RobotMapReloadResult>>> ReloadRobotMap(
+        Guid id, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new ReloadPhysicalRobotMapCommand(id, User.GetRequiredUserId()), ct), "Robot map reload queued."));
+
     [HttpPost("{id:guid}/credential")]
     [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
     public Task<ActionResult<BaseResponse<RobotCredentialChangeResult>>> IssuePhysicalRobotCredential(

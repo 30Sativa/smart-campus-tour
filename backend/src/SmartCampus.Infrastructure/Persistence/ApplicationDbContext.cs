@@ -1,4 +1,4 @@
-﻿﻿using System;
+﻿using System;
 using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Domain.Entities;
@@ -49,6 +49,8 @@ public partial class ApplicationDbContext : DbContext
     public virtual DbSet<Robot> Robots { get; set; }
 
     public virtual DbSet<RobotCommand> RobotCommands { get; set; }
+
+    public virtual DbSet<RobotMapLoad> RobotMapLoads { get; set; }
 
     public virtual DbSet<RosterRow> RosterRows { get; set; }
 
@@ -781,9 +783,9 @@ public partial class ApplicationDbContext : DbContext
                 .IsUnique()
                 .HasFilter("([Kind]='Cancel' AND [IsOpen]=(1))");
 
-            entity.HasIndex(e => e.RobotId, "UX_RobotCommands_OneOpenGoTo")
+            entity.HasIndex(e => e.RobotId, "UX_RobotCommands_OneOpenPrimary")
                 .IsUnique()
-                .HasFilter("([Kind]='GoTo' AND [IsOpen]=(1))");
+                .HasFilter("([Kind]<>'Cancel' AND [IsOpen]=(1))");
 
             entity.Property(e => e.Id).ValueGeneratedNever();
             entity.Property(e => e.AcceptBy).HasPrecision(3);
@@ -802,6 +804,13 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.Outcome)
                 .HasMaxLength(20)
                 .IsUnicode(false);
+            entity.Property(e => e.PackageSha256)
+                .HasMaxLength(32)
+                .IsFixedLength();
+            entity.Property(e => e.Purpose)
+                .HasMaxLength(20)
+                .IsUnicode(false)
+                .HasDefaultValue("TOUR", "DF_RobotCommands_Purpose");
             entity.Property(e => e.ReasonCode).HasMaxLength(100);
             entity.Property(e => e.ResolutionNote).HasMaxLength(1000);
             entity.Property(e => e.ResolvedAt).HasPrecision(3);
@@ -818,6 +827,10 @@ public partial class ApplicationDbContext : DbContext
             entity.HasOne(d => d.IssuedByUser).WithMany(p => p.RobotCommandIssuedByUsers)
                 .HasForeignKey(d => d.IssuedByUserId)
                 .HasConstraintName("FK_RobotCommands_IssuedByUserId");
+
+            entity.HasOne(d => d.MapVersion).WithMany()
+                .HasForeignKey(d => d.MapVersionId)
+                .HasConstraintName("FK_RobotCommands_MapVersionId");
 
             entity.HasOne(d => d.ResolvedByUser).WithMany(p => p.RobotCommandResolvedByUsers)
                 .HasForeignKey(d => d.ResolvedByUserId)
@@ -838,8 +851,30 @@ public partial class ApplicationDbContext : DbContext
 
             entity.HasOne(d => d.Tour).WithMany(p => p.RobotCommands)
                 .HasForeignKey(d => d.TourId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_RobotCommands_TourId");
+        });
+
+        modelBuilder.Entity<RobotMapLoad>(entity =>
+        {
+            entity.HasKey(e => e.RobotId);
+
+            entity.Property(e => e.RobotId).ValueGeneratedNever();
+            entity.Property(e => e.LastMapLoadErrorAt).HasPrecision(3);
+            entity.Property(e => e.LastMapLoadErrorCode).HasMaxLength(100);
+            entity.Property(e => e.LoadedPackageSha256)
+                .HasMaxLength(32)
+                .IsFixedLength();
+            entity.Property(e => e.MapLoadedAt).HasPrecision(3);
+            entity.Property(e => e.UpdatedAt).HasPrecision(3);
+
+            entity.HasOne(d => d.LoadedMapVersion).WithMany()
+                .HasForeignKey(d => d.LoadedMapVersionId)
+                .HasConstraintName("FK_RobotMapLoads_LoadedMapVersionId");
+
+            entity.HasOne(d => d.Robot).WithOne(p => p.RobotMapLoad)
+                .HasForeignKey<RobotMapLoad>(d => d.RobotId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_RobotMapLoads_RobotId");
         });
 
         modelBuilder.Entity<RosterRow>(entity =>

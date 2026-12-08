@@ -240,7 +240,43 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
         await db.RobotCommands.AsNoTracking().Where(c => c.IsOpen).ToArrayAsync(ct);
 
     public Task<Guid?> FindOpenCommandTourAsync(Guid robotId, CancellationToken ct) =>
-        db.RobotCommands.AsNoTracking().Where(c => c.RobotId == robotId && c.IsOpen).Select(c => (Guid?)c.TourId).FirstOrDefaultAsync(ct);
+        db.RobotCommands.AsNoTracking().Where(c => c.RobotId == robotId && c.IsOpen && c.TourId != null).Select(c => c.TourId).FirstOrDefaultAsync(ct);
+
+    public Task<RobotCommand?> LockOpenLoadMapAsync(Guid robotId, CancellationToken ct) =>
+        db.RobotCommands.FromSqlInterpolated($"SELECT * FROM dbo.RobotCommands WITH (UPDLOCK, ROWLOCK) WHERE RobotId = {robotId} AND Kind = {RobotCommandKinds.LoadMap} AND IsOpen = 1").SingleOrDefaultAsync(ct);
+
+    public Task<RobotCommand?> FindOpenLoadMapAsync(Guid robotId, CancellationToken ct) =>
+        db.RobotCommands.AsNoTracking().SingleOrDefaultAsync(c => c.RobotId == robotId && c.Kind == RobotCommandKinds.LoadMap && c.IsOpen, ct);
+
+    public async Task RecordMapLoadSuccessAsync(Guid robotId, Guid? mapVersionId, byte[]? packageSha256, DateTimeOffset now, CancellationToken ct)
+    {
+        var row = await db.RobotMapLoads.SingleOrDefaultAsync(x => x.RobotId == robotId, ct);
+        if (row is null)
+        {
+            row = new RobotMapLoad { RobotId = robotId };
+            db.RobotMapLoads.Add(row);
+        }
+        row.LoadedMapVersionId = mapVersionId;
+        row.LoadedPackageSha256 = mapVersionId is null ? null : packageSha256;
+        row.MapLoadedAt = mapVersionId is null ? null : now;
+        row.LastMapLoadErrorCode = null;
+        row.LastMapLoadErrorAt = null;
+        row.UpdatedAt = now;
+    }
+
+    public async Task RecordMapLoadFailureAsync(Guid robotId, string reasonCode, DateTimeOffset now, CancellationToken ct)
+    {
+        var row = await db.RobotMapLoads.SingleOrDefaultAsync(x => x.RobotId == robotId, ct);
+        if (row is null)
+        {
+            row = new RobotMapLoad { RobotId = robotId };
+            db.RobotMapLoads.Add(row);
+        }
+        // Keep LoadedMapVersionId/LoadedPackageSha256/MapLoadedAt intact: robot keeps its previous map on failure.
+        row.LastMapLoadErrorCode = reasonCode;
+        row.LastMapLoadErrorAt = now;
+        row.UpdatedAt = now;
+    }
 
     public async Task<IReadOnlyList<Guid>> ListRunningTourIdsAsync(CancellationToken ct) =>
         await db.Tours.AsNoTracking().Where(t => t.State == TourRuntime.Running).Select(t => t.Id).ToArrayAsync(ct);

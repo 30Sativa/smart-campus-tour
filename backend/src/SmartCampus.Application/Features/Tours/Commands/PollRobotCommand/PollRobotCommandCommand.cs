@@ -38,11 +38,40 @@ public sealed class PollRobotCommandCommandHandler(ITourManagementRepository rep
     public async Task<RobotCommandPollResult> Handle(PollRobotCommandCommand poll, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
+        var robot = await revisions.FindPhysicalRobotAsync(poll.RobotCode, ct);
+
+        // ADR-0090: LoadMap commands must be deliverable even before the robot has a valid map or accepted telemetry
+        // on the new map (e.g., fresh MiniPC or after map reassignment where Fleet Sync rejects MAP_CONTEXT_MISMATCH),
+        // and do not require FleetCommands:Enabled (LoadMap is configuration, not tour movement).
+        if (robot is not null && await repository.FindOpenLoadMapAsync(robot.Id, ct) is not null)
+        {
+            var loadMap = await repository.LockOpenLoadMapAsync(robot.Id, ct);
+            if (loadMap is not null)
+            {
+                if (RobotCommandTimeouts.Decide(loadMap, null, now, settings) is { } loadTimeout)
+                {
+                    if (loadTimeout.State == RobotCommandStates.Expired)
+                        loadMap.Expire(now, loadTimeout.Reason);
+                    else
+                        loadMap.Finish(RobotCommandStates.Failed, now, loadTimeout.Reason);
+                    await repository.RecordMapLoadFailureAsync(loadMap.RobotId, loadTimeout.Reason, now, ct);
+                    return new(null);
+                }
+                if (loadMap.State == RobotCommandStates.Pending)
+                {
+                    loadMap.Deliver(poll.StreamId, now);
+                    return new(loadMap);
+                }
+                if (loadMap.DeliveredStreamId == poll.StreamId)
+                    return new(loadMap);
+                return new(null);
+            }
+        }
+
         var snapshot = RobotTelemetry.Latest(telemetry, poll.RobotCode);
         if (snapshot is null || snapshot.Report.StreamId != poll.StreamId || now - snapshot.ReceivedAt > settings.MaxTelemetryAge)
             throw new ConflictException("Stream này không phải stream telemetry hiện tại của robot.", "STREAM_NOT_CURRENT");
 
-        var robot = await revisions.FindPhysicalRobotAsync(poll.RobotCode, ct);
         if (robot is null || await repository.FindOpenCommandTourAsync(robot.Id, ct) is not { } tourId) return new(null);
         var tour = await registrations.LockTourAsync(tourId, ct) ?? throw new NotFoundException("Không tìm thấy Tour của lệnh.");
         if (await repository.LockOpenGoToAsync(tourId, ct) is not { } goTo) return new(null);

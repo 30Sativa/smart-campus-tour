@@ -1,6 +1,6 @@
 import { ApiError, apiErrorDetail } from '../../api/client'
 import { formatDateTime } from '../../components/ui/date-time'
-import type { PhysicalRobotConnectionStatus, RobotCredentialView } from './api/technical'
+import type { PhysicalRobotConnectionStatus, PhysicalRobotOption, RobotCredentialView } from './api/technical'
 
 export const connectionStatusLabel = (status: PhysicalRobotConnectionStatus) => ({
   UNCONFIRMED: 'Chưa xác nhận kết nối',
@@ -15,7 +15,7 @@ export const connectionStatusLabel = (status: PhysicalRobotConnectionStatus) => 
  * also covers a FrameId-only mismatch); this text is for a report that carries none.
  */
 export const wrongMapText = (report: { mapKey: string; message?: string | null }, assignedMapKey: string | null) =>
-  report.message?.trim() || `Robot đang gửi dữ liệu theo ${report.mapKey}, bị từ chối vì đang gán ${assignedMapKey ?? 'bản đồ khác'}. Đổi MapKey/FrameId trên MiniPC.`
+  report.message?.trim() || `Robot đang gửi dữ liệu theo ${report.mapKey}, bị từ chối vì đang gán ${assignedMapKey ?? 'bản đồ khác'}. Bấm Nạp lại để robot tự nạp bản đồ đang gán.`
 
 /** The robot line of the POI check and route test forms (round 3, W1). */
 export const robotFieldText = {
@@ -89,8 +89,8 @@ export const setupText = {
   mainLine: {
     key: 'Danh tính MiniPC: cấp khóa và chạy lệnh cài',
     map: 'Gán bản đồ cho robot',
-    connect: 'Chạy lệnh robot map use trên MiniPC và kết nối lần đầu',
-    minipc: 'Chạy lại lệnh robot map use theo bản đồ mới',
+    connect: 'Chờ robot tự nạp bản đồ và kết nối lần đầu',
+    minipc: 'Chờ robot tự nạp bản đồ mới',
     deploy: (mapText: string | null) => mapText ? `Kiểm tra triển khai trên ${mapText}` : 'Kiểm tra triển khai',
     release: 'Kiểm tra tại chỗ rồi trả robot',
   } as const,
@@ -105,15 +105,15 @@ export const setupText = {
   rotateKey: 'Cấp lại khóa và hiện lệnh cài',
   keyUnknown: 'Không tải được trạng thái khóa.',
   /** Step 2 after the script ran, when no map is assigned yet. */
-  identityDoneNoMap: 'Đã có danh tính. Tiếp theo: gán bản đồ ở bước 3 rồi chạy robot map use.',
+  identityDoneNoMap: 'Đã có danh tính. Tiếp theo: gán bản đồ ở bước 3 để robot tự tải và nạp.',
   noMapsAvailable: 'Chưa có bản đồ. Tải bản đồ lên ở trang Bản đồ, rồi quay lại đây để gán.',
   openMapsPage: 'Mở trang Bản đồ',
-  mapHint: 'Chọn khu vực và phiên bản bản đồ robot sẽ dùng.',
+  mapHint: 'Chọn khu vực và phiên bản bản đồ; robot sẽ tự tải gói, kiểm checksum và nạp lại.',
   // The web cannot know whether the key reached the MiniPC, only that one was issued.
-  connectHint: 'Robot đã có bản đồ được gán. Làm theo mục Bản đồ trên MiniPC bên dưới rồi bấm Cập nhật trạng thái.',
+  connectHint: 'Robot đã có bản đồ được gán và sẽ tự nạp khi dịch vụ Fleet chạy. Bấm Cập nhật trạng thái để kiểm tra.',
   /** CONFIGURE_MINIPC: the robot has connected before, but not on the map assigned since. */
-  configureHint: 'Robot đã từng kết nối nhưng chưa báo về theo bản đồ này. Chạy lệnh robot map use bên dưới trên MiniPC rồi bấm Cập nhật trạng thái.',
-  deployHint: 'Nạp đúng tệp bản đồ lên robot, kiểm tra định vị và hiển thị, rồi bấm Kiểm tra triển khai để ghi kết quả.',
+  configureHint: 'Robot đang chờ nạp hoặc chưa gửi telemetry theo bản đồ mới. Bấm Nạp lại nếu cần rồi bấm Cập nhật trạng thái.',
+  deployHint: 'Khi mọi mục máy đạt, kiểm tra vị trí robot trên bản đồ rồi bấm Kiểm tra triển khai để ghi kết quả.',
   /** A held robot is not a setup step: its release is in the Vận hành group. */
   held: 'Robot đang chờ kiểm tra tại chỗ, xem mục Vận hành.',
   /** READY on the server, but the robot's own report says it cannot drive a Tour yet (2.7). Display only. */
@@ -195,8 +195,8 @@ export const scriptText = {
   /** The probe needs fleet_bridge stopped; this install does not need it. */
   probe: 'Khi script hỏi chạy probe, chọn N.',
   /** After a first key the script says the map comes next; after a new key it waits for the connection. */
-  next: 'Script tự báo bước còn thiếu: cài lần đầu thì tiếp theo chạy lệnh robot map use ở bước 3 (Bản đồ).',
-  nextNoMap: 'Đã có danh tính. Tiếp theo: gán bản đồ ở bước 3 rồi chạy robot map use.',
+  next: 'Sau khi lưu danh tính, dịch vụ Fleet trên MiniPC sẽ tự tải và nạp bản đồ đã gán ở bước 3.',
+  nextNoMap: 'Đã có danh tính. Tiếp theo: gán bản đồ ở bước 3 để robot tự tải và nạp.',
   done: 'Đã nhập khóa vào MiniPC',
 }
 
@@ -305,13 +305,46 @@ function serverMessage(error: unknown): string | null {
  */
 const readinessRefusals: Record<string, string> = {
   ROBOT_MAP_NOT_ASSIGNED: 'Robot không đang gán bản đồ này. Đổi bản đồ cho robot ở trang Robot trước khi ghi kiểm tra triển khai.',
-  ROBOT_NOT_REPORTING: 'Robot chưa gửi dữ liệu theo bản đồ đang gán. Bật fleet_bridge với MapKey và FrameId của bản đồ này rồi bấm Cập nhật trạng thái.',
+  ROBOT_NOT_REPORTING: 'Robot chưa gửi dữ liệu theo bản đồ đang gán sau lúc nạp. Chờ MiniPC gửi telemetry rồi bấm Cập nhật trạng thái.',
+  MAP_NOT_LOADED: 'Robot chưa nạp bản đồ này sau lần gán gần nhất. Chờ robot tự nạp hoặc bấm Nạp lại.',
+  MAP_LOAD_PENDING: 'Robot đang nạp bản đồ. Chờ robot nạp xong rồi ghi kiểm tra triển khai.',
+  MAP_LOAD_FAILED: 'Robot nạp bản đồ thất bại. Bấm Nạp lại ở mục Bản đồ rồi thử lại.',
   MAP_NOT_DEPLOYED: 'Robot chưa sẵn sàng trên bản đồ của POI này. Mở thiết lập robot để xem lý do.',
   ROBOT_NOT_READY_FOR_ROUTE: 'Robot chưa sẵn sàng trên bản đồ của tuyến này. Mở thiết lập robot để xem lý do.',
-  ROBOT_CONNECTION_UNCONFIRMED: 'Robot này chưa xác nhận kết nối. Chạy bridge Fleet Sync bằng khóa hiện tại, bấm Cập nhật trạng thái rồi thử lại.',
+  ROBOT_CONNECTION_UNCONFIRMED: 'Robot này chưa xác nhận kết nối. Chạy dịch vụ Fleet Sync bằng khóa hiện tại, bấm Cập nhật trạng thái rồi thử lại.',
   MAP_NOT_CURRENTLY_DEPLOYED: 'Robot chưa sẵn sàng trên bản đồ và checksum của phiên bản tuyến này. Mở thiết lập robot để xem lý do.',
   ROBOT_DEPLOYMENT_CHECK_REQUIRED: 'Robot chưa có kiểm tra triển khai đạt trên bản đồ đang gán.',
   ROBOT_DEACTIVATED: 'Robot đã ngừng sử dụng.',
+}
+
+const mapLoadErrorLabels: Record<string, string> = {
+  DOWNLOAD_FAILED: 'Không tải được gói bản đồ',
+  CHECKSUM_MISMATCH: 'Checksum gói bản đồ không khớp',
+  NAV_START_FAILED: 'Không khởi động lại được Nav2',
+  CONFIG_WRITE_FAILED: 'Không ghi được cấu hình trên MiniPC',
+  LOAD_TIMEOUT: 'Quá thời gian chờ robot nạp bản đồ',
+}
+
+export function mapLoadErrorLabel(code: string | null | undefined): string {
+  if (!code) return 'Lỗi không xác định'
+  return mapLoadErrorLabels[code] ?? code
+}
+
+/**
+ * ADR-0090: human-readable map self-load status line for the Robot setup box:
+ * "Chưa gán bản đồ" -> "Đang nạp bản đồ vN" -> "Đã nạp vN lúc HH:mm" or "Nạp thất bại: <lý do>".
+ */
+export function mapLoadStatusText(robot: Pick<PhysicalRobotOption, 'assignedMapVersionId' | 'assignedVersionNumber' | 'mapLoad'>, formatTime: (iso: string) => string): string {
+  if (!robot.assignedMapVersionId) return 'Chưa gán bản đồ'
+  const version = robot.assignedVersionNumber != null ? `v${robot.assignedVersionNumber}` : 'bản đồ'
+  const load = robot.mapLoad
+  if (!load) return `Chưa nạp bản đồ ${version}`
+  if (load.state === 'LOADING') return `Đang nạp bản đồ ${version}`
+  if (load.state === 'LOADED') {
+    return load.mapLoadedAt ? `Đã nạp ${version} lúc ${formatTime(load.mapLoadedAt)}` : `Đã nạp ${version}`
+  }
+  if (load.state === 'FAILED') return `Nạp thất bại: ${mapLoadErrorLabel(load.lastErrorCode)}`
+  return `Chưa nạp bản đồ ${version}`
 }
 
 /** Vietnamese text for a readiness refusal, or null when the error is something else. */

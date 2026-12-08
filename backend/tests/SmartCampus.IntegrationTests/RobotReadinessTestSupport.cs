@@ -50,6 +50,28 @@ internal static class RobotReadinessTestSupport
             await reader.ReadAsync();
             mapKey = reader.GetString(0);
             frameId = reader.GetString(1);
+            await reader.DisposeAsync();
+
+            // ADR-0090: PASS deployment checks also require the robot to have self-loaded the map.
+            await using var load = new SqlCommand("""
+                DECLARE @robotId UNIQUEIDENTIFIER = (SELECT Id FROM dbo.Robots WHERE RobotCode = @code);
+                DECLARE @sha BINARY(32) = (SELECT PackageSha256 FROM dbo.MapVersions WHERE Id = @map);
+                IF OBJECT_ID(N'dbo.RobotMapLoads', N'U') IS NOT NULL AND @robotId IS NOT NULL
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM dbo.RobotMapLoads WHERE RobotId = @robotId)
+                        UPDATE dbo.RobotMapLoads
+                        SET LoadedMapVersionId = @map, LoadedPackageSha256 = @sha, MapLoadedAt = @at,
+                            LastMapLoadErrorCode = NULL, LastMapLoadErrorAt = NULL, UpdatedAt = @at
+                        WHERE RobotId = @robotId;
+                    ELSE
+                        INSERT dbo.RobotMapLoads (RobotId, LoadedMapVersionId, LoadedPackageSha256, MapLoadedAt, UpdatedAt)
+                        VALUES (@robotId, @map, @sha, @at, @at);
+                END;
+                """, connection);
+            load.Parameters.AddWithValue("@code", robotCode);
+            load.Parameters.AddWithValue("@map", mapVersionId);
+            load.Parameters.AddWithValue("@at", now.AddMilliseconds(-500));
+            await load.ExecuteNonQueryAsync();
         }
         await ReportAsync(services, robotCode, mapKey, frameId, now);
     }

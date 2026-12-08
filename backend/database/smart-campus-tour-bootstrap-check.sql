@@ -1,4 +1,4 @@
--- SQLCMD input: SchemaHash is the current v1.27 snapshot hash; prior hashes are used only for controlled upgrades.
+-- SQLCMD input: SchemaHash is the current v1.28 snapshot hash; prior hashes are used only for controlled upgrades.
 -- Upgrade paths preserve the original bootstrap hash and advance only CampusTourSchemaVersion.
 SET NOCOUNT ON;
 DECLARE @hash nvarchar(64) = (
@@ -13,6 +13,7 @@ DECLARE @v18 nvarchar(64) = N'$(SchemaHashV18)';
 DECLARE @v110 nvarchar(64) = N'$(SchemaHashV110)';
 DECLARE @v111 nvarchar(64) = N'$(SchemaHashV111)';
 DECLARE @v112 nvarchar(64) = N'$(SchemaHashV112)';
+DECLARE @v127 nvarchar(64) = N'$(SchemaHashV127)';
 DECLARE @v126 nvarchar(64) = N'$(SchemaHashV126)';
 DECLARE @v125 nvarchar(64) = N'$(SchemaHashV125)';
 DECLARE @v124 nvarchar(64) = N'$(SchemaHashV124)';
@@ -76,6 +77,7 @@ DECLARE @knownPriorHash bit = CASE WHEN @hash IN (
     @v115,
     @v116,
     @v117,
+    @v127,
     @v126,
     @v125,
     @v124,
@@ -153,7 +155,7 @@ DECLARE @v113ObjectsPresent bit = CASE WHEN @v112ObjectsPresent = 1 AND
     THEN 1 ELSE 0 END;
 
 DECLARE @v114ObjectsPresent bit = CASE WHEN @v113ObjectsPresent = 1 AND
-    EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.RobotCommands') AND name=N'UX_RobotCommands_OneOpenGoTo' AND is_unique=1 AND has_filter=1) AND
+    EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.RobotCommands') AND name IN (N'UX_RobotCommands_OneOpenGoTo', N'UX_RobotCommands_OneOpenPrimary') AND is_unique=1 AND has_filter=1) AND
     EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.RobotCommands') AND name=N'UX_RobotCommands_OneOpenCancelPerLeg' AND is_unique=1 AND has_filter=1) AND
     EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.RobotCommands') AND name=N'UX_RobotCommands_OneGoToPerLeg' AND is_unique=1 AND has_filter=1) AND
     EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotCommands') AND name=N'CK_RobotCommands_IsOpen' AND is_disabled=0 AND is_not_trusted=0) AND
@@ -301,8 +303,27 @@ DECLARE @v127ObjectsPresent bit = CASE WHEN @v126ObjectsPresent = 1 AND
         AND name=N'CK_RouteTestRuns_EvidencePhotoUrlsJson' AND is_disabled=0 AND is_not_trusted=0)
     THEN 1 ELSE 0 END;
 
-IF @schemaVersion = N'1.27' AND @v127ObjectsPresent = 1 AND (@hash = @current OR @knownPriorHash = 1)
+DECLARE @v128ObjectsPresent bit = CASE WHEN @v127ObjectsPresent = 1 AND
+    COL_LENGTH(N'dbo.RobotCommands', N'Purpose') IS NOT NULL AND
+    COL_LENGTH(N'dbo.RobotCommands', N'MapVersionId') IS NOT NULL AND
+    COL_LENGTH(N'dbo.RobotCommands', N'PackageSha256') IS NOT NULL AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotCommands')
+        AND name=N'CK_RobotCommands_PurposeTour' AND is_disabled=0 AND is_not_trusted=0) AND
+    EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.RobotCommands')
+        AND name=N'UX_RobotCommands_OneOpenPrimary' AND is_unique=1 AND has_filter=1) AND
+    OBJECT_ID(N'dbo.RobotMapLoads', N'U') IS NOT NULL AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotMapLoads')
+        AND name=N'CK_RobotMapLoads_Loaded' AND is_disabled=0 AND is_not_trusted=0) AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotMapLoads')
+        AND name=N'CK_RobotMapLoads_Error' AND is_disabled=0 AND is_not_trusted=0)
+    THEN 1 ELSE 0 END;
+
+IF @schemaVersion = N'1.28' AND @v128ObjectsPresent = 1 AND (@hash = @current OR @knownPriorHash = 1)
     SELECT 'READY';
+ELSE IF @schemaVersion = N'1.28'
+    THROW 51001, 'Database schema version marker is 1.28 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
+ELSE IF @schemaVersion = N'1.27' AND @v127ObjectsPresent = 1 AND (@hash = @v127 OR @knownPriorHash = 1)
+    SELECT 'UPGRADE_REQUIRED';
 ELSE IF @schemaVersion = N'1.27'
     THROW 51001, 'Database schema version marker is 1.27 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
 ELSE IF @schemaVersion = N'1.26' AND @v126ObjectsPresent = 1 AND (@hash = @v126 OR @knownPriorHash = 1)

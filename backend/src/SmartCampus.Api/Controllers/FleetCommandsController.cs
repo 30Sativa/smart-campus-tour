@@ -38,15 +38,22 @@ public sealed class FleetCommandsController(ISender sender) : ControllerBase
         if (request.CommandId != commandId)
             throw new ValidationException([new ValidationFailure("CommandId", "commandId must equal the path value.")]);
         // The pipeline commits before this returns, so the robot's acknowledgement always follows the stored result.
+        var mapLoad = request.Payload is { } p
+            ? new MapLoadResultPayload(p.MapVersionId, p.PackageSha256, p.MapKey, p.FrameId, p.NavUp)
+            : null;
         var ack = await sender.Send(new ReportCommandResultCommand(HttpContext.GetRequiredRobotCode(), commandId, request.LegId, request.StreamId, request.Phase,
-            request.Outcome, request.Reason, request.ReportedAt), ct);
+            request.Outcome, request.Reason, request.ReportedAt, mapLoad), ct);
         return Ok(BaseResponse.Ok(ack, ack.Duplicate ? "Result already recorded." : "Result recorded."));
     }
 
-    private static object Wire(RobotCommand command) => command.Kind == RobotCommandKinds.GoTo
-        ? new FleetGoToCommand(command.Id, command.Kind, command.LegId, command.MapKey!, command.FrameId!, (double)command.X!.Value,
-            (double)command.Y!.Value, (double)command.Yaw!.Value, command.RouteRevisionStopId, command.IssuedAt, command.AcceptBy!.Value)
-        : new FleetCancelCommand(command.Id, command.Kind, command.LegId, command.IssuedAt);
+    private static object Wire(RobotCommand command) => command.Kind switch
+    {
+        RobotCommandKinds.GoTo => new FleetGoToCommand(command.Id, command.Kind, command.LegId!.Value, command.MapKey!, command.FrameId!, (double)command.X!.Value,
+            (double)command.Y!.Value, (double)command.Yaw!.Value, command.RouteRevisionStopId, command.IssuedAt, command.AcceptBy!.Value),
+        RobotCommandKinds.LoadMap => new FleetLoadMapCommand(command.Id, command.Kind, command.MapVersionId, command.MapKey, command.FrameId,
+            command.PackageSha256 is { } sha ? Convert.ToHexStringLower(sha) : null, command.IssuedAt),
+        _ => new FleetCancelCommand(command.Id, command.Kind, command.LegId!.Value, command.IssuedAt)
+    };
 }
 
 public sealed record FleetCommandPollRequest(Guid StreamId);
@@ -54,4 +61,6 @@ public sealed record FleetCommandPollResponse(object? Command);
 public sealed record FleetGoToCommand(Guid CommandId, string Kind, Guid LegId, string MapKey, string FrameId, double X, double Y, double Yaw,
     Guid? StopId, DateTimeOffset IssuedAt, DateTimeOffset AcceptBy);
 public sealed record FleetCancelCommand(Guid CommandId, string Kind, Guid LegId, DateTimeOffset IssuedAt);
-public sealed record FleetCommandResultRequest(Guid CommandId, Guid LegId, Guid StreamId, DateTimeOffset ReportedAt, string Phase, string? Outcome, string? Reason);
+public sealed record FleetLoadMapCommand(Guid CommandId, string Kind, Guid? MapVersionId, string? MapKey, string? FrameId, string? PackageSha256, DateTimeOffset IssuedAt);
+public sealed record FleetMapLoadResultPayload(Guid? MapVersionId, string? PackageSha256, string? MapKey, string? FrameId, bool? NavUp);
+public sealed record FleetCommandResultRequest(Guid CommandId, Guid? LegId, Guid StreamId, DateTimeOffset ReportedAt, string Phase, string? Outcome, string? Reason, FleetMapLoadResultPayload? Payload = null);

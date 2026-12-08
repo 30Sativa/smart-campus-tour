@@ -40,6 +40,9 @@ public static class RobotMapReadiness
     public const string MapNotAssignedCode = "ROBOT_MAP_NOT_ASSIGNED";
     public const string DeploymentCheckRequiredCode = "ROBOT_DEPLOYMENT_CHECK_REQUIRED";
     public const string NotReportingCode = "ROBOT_NOT_REPORTING";
+    public const string MapNotLoadedCode = "MAP_NOT_LOADED";
+    public const string MapLoadPendingCode = "MAP_LOAD_PENDING";
+    public const string MapLoadFailedCode = "MAP_LOAD_FAILED";
 
     public const string Ready = "READY";
     public const string NotReady = "NOT_READY";
@@ -112,10 +115,21 @@ public static class RobotMapReadiness
     /// runs the assigned map.
     /// </summary>
     public static bool IsReportingOnAssignedMap(Robot robot, FleetTelemetrySnapshot? snapshot, DateTimeOffset now,
-        FleetSyncSettings settings) =>
+        FleetSyncSettings settings, DateTimeOffset? mapLoadedAt = null) =>
         FleetSyncFreshness.IsFresh(snapshot, now, settings) && robot.MapAssignedAt is { } assignedAt &&
         snapshot!.ReceivedAt >= assignedAt &&
+        (mapLoadedAt is null || snapshot.ReceivedAt >= mapLoadedAt.Value) &&
         (robot.AssignedMapVersion is null || string.Equals(snapshot.Report.MapKey, robot.AssignedMapVersion.MapKey, StringComparison.Ordinal));
+
+    /// <summary>ADR-0090: true when the robot self-loaded the currently assigned map with exact checksum after assignment.</summary>
+    public static bool MatchesAssignedMapLoad(Robot robot, RobotMapLoad? mapLoad, MapVersion? assignedMap = null)
+    {
+        var map = assignedMap ?? robot.AssignedMapVersion;
+        if (robot.AssignedMapVersionId is not { } assignedId || map is null || mapLoad is null) return false;
+        if (mapLoad.LoadedMapVersionId != assignedId || mapLoad.LoadedPackageSha256 is null || mapLoad.MapLoadedAt is null) return false;
+        if (robot.MapAssignedAt is { } assignedAt && mapLoad.MapLoadedAt.Value < assignedAt) return false;
+        return CryptographicOperations.FixedTimeEquals(mapLoad.LoadedPackageSha256, map.PackageSha256);
+    }
 
     /// <summary>The robot list's chip: not set up (no map or no confirmed connection), ready, or not ready.</summary>
     public static RobotReadinessView ToView(Robot robot, MapDeploymentCheck? latestDeployment, bool reportingOnAssignedMap)
