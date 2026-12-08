@@ -8,6 +8,10 @@ import { STUDENT_TOUR_ID, viewerTwinBallotHandlers, viewerTwinEndedHandlers, vie
  * asks the API (its own Tour only, never a robot command).
  */
 
+// Software WebGL on the two-worker CI runner makes every step here slow: the desktop runs load the scene more than
+// once and ran out of the 120 s default part-way through, at a different step each run. More time, same checks.
+test.describe.configure({ timeout: 360_000 })
+
 const glbRequests = (page: Page) => {
   const seen: string[] = []
   page.on('request', request => { if (/\.glb(\?|$)/.test(request.url())) seen.push(request.url()) })
