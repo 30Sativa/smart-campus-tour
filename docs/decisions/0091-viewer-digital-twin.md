@@ -56,6 +56,18 @@ next POI by tapping it there. Viewers still never command the robot.
 > in a separate group. The header switches the Student page between light and dark on the app-wide theme store, so
 > the choice carries over to the public pages. A phone keeps the bottom sheet and leaves out the rail and the strip.
 > No API, permission or ballot rule changes.
+>
+> **Update 08/12/2026 (owner): no journey column.** The owner asked to drop the left "Hành trình" column. The page has
+> two columns at every width from a tablet up: the Twin, and the panel, which now shows the stop count, progress,
+> time left and next stop at every width (the stop chips on the Twin and the "Lộ trình" tab still list the stops). The
+> "Hoạt động của bạn" counts move to small chips at the end of the "Dòng sự kiện" strip; under 1280 px the chips show
+> only the icon and the number. This replaces the left column of the viewer layout update above.
+>
+> **Update 08/12/2026 (owner): tabs on top of the panel.** The owner reported that picking another tab left almost no
+> room for its content. From a tablet up the panel's tabs now sit at its top. With "Thuyết minh" the current stop, the
+> progress and the ballot come first and scroll together with the narration; any other tab gets the whole panel under
+> the tabs, and while a ballot is open a "Xem phiếu bầu" bar there switches back to "Thuyết minh". The phone sheet and
+> its bottom tab bar are unchanged.
 
 ### 1. Two device levels
 
@@ -170,8 +182,8 @@ Accepted 08/12/2026 by the repository owner. Implemented 08/12/2026:
   The camera flies to the stop the vote decided, draws the next leg and returns to the robot after 3 s; the robot head's
   view cone is drawn when the head reports. The waiting room has a route preview and the end screen a journey replay.
   Each candidate carries its own "Bầu" button on the map, and the camera frames the robot and every candidate while a
-  ballot is open (vote-on-the-map update above). The journey and activity rail, the event strip, the three camera
-  views and the dark theme follow the viewer layout update above.
+  ballot is open (vote-on-the-map update above). The event strip with the activity chips, the three camera views and
+  the dark theme follow the viewer layout and no-journey-column updates above.
   Covered by `web/e2e/viewer-twin.e2e.ts` and unit tests.
 
 Not covered yet:
