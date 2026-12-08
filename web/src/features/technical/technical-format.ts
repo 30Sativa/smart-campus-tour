@@ -25,6 +25,29 @@ export const wrongMapText = (report: { mapKey: string; message?: string | null }
   return message || `Robot đang gửi dữ liệu theo ${report.mapKey}, bị từ chối vì đang gán ${assignedMapKey ?? 'bản đồ khác'}. ${selfLoadSentence}`
 }
 
+/**
+ * "Bản đồ đang báo về" in the connection details: the map of the newest report the robot sent. A report refused for
+ * the wrong map is never shown as the current map: the row then says there is no data on the assigned map and the
+ * warning names what was refused. An older server without latestReportMapKey vouches only for the assigned map.
+ */
+export const reportedMapText = (robot: Pick<PhysicalRobotOption, 'connectionStatus' | 'lastRejectedReport' | 'latestReportMapKey' |
+  'latestReportFrameId' | 'assignedMapKey' | 'assignedFrameId' | 'readiness'>): { value: string; known: boolean; warning: string | null } => {
+  const none = robot.assignedMapKey ? 'Chưa có dữ liệu theo bản đồ đang gán' : 'Chưa có dữ liệu'
+  if (robot.connectionStatus === 'WRONG_MAP' && robot.lastRejectedReport) {
+    return { value: none, known: false, warning: wrongMapText(robot.lastRejectedReport, robot.assignedMapKey) }
+  }
+  const vouched = robot.latestReportMapKey === undefined && robot.readiness?.reportingOnAssignedMap
+  const mapKey = vouched ? robot.assignedMapKey : robot.latestReportMapKey
+  const frameId = vouched ? robot.assignedFrameId : robot.latestReportFrameId
+  if (!mapKey) return { value: none, known: false, warning: null }
+  const value = frameId ? `${mapKey} · ${frameId}` : mapKey
+  const differs = Boolean(robot.assignedMapKey) &&
+    (mapKey !== robot.assignedMapKey || Boolean(frameId && robot.assignedFrameId && frameId !== robot.assignedFrameId))
+  return { value, known: true, warning: differs
+    ? `Lệch bản đồ đang gán ${robot.assignedMapKey}${robot.assignedFrameId ? ` · ${robot.assignedFrameId}` : ''}. ${selfLoadSentence}`
+    : null }
+}
+
 /** The robot line of the POI check and route test forms (round 3, W1). */
 export const robotFieldText = {
   assignedLine: (robotCode: string, at: string) => `Gán bản đồ: ${robotCode} · gán lúc ${at}`,
