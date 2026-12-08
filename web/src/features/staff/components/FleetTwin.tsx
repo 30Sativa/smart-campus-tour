@@ -9,9 +9,14 @@ import { twinFrameloop, useTwinVisibility } from '../../digital-twin/frameloop'
 import { robotModeLabel } from '../../digital-twin/fleet-analysis'
 import { twinIconButton } from '../../digital-twin/twin-classes'
 import { TWIN_CAMPUSES } from '../../digital-twin/campus-model'
+import { FPT_CAMERA_SPOTS } from '../../digital-twin/fpt-campus-decor'
+import { BETA_CAMERA_SPOTS } from '../../digital-twin/beta-decor'
+import { mapConfigFor } from '../../digital-twin/map-config'
 import { patrolPaths, patrolTwinRobots, useSimulatedPatrol } from '../../digital-twin/use-simulated-patrol'
 import { fptTwinRobots, useFptPatrol } from '../../digital-twin/use-fpt-patrol'
 import { fptRobotLabel } from '../../digital-twin/fpt-patrol'
+import { betaTwinRobots, useBetaPatrol } from '../../digital-twin/use-beta-patrol'
+import { betaRobotLabel } from '../../digital-twin/beta-patrol'
 import { useRobotTrails } from '../../digital-twin/trail'
 import { useFleetTelemetry } from '../operations/fleet-telemetry'
 import { LiveCamera } from '../operations/live/LiveCamera'
@@ -41,7 +46,19 @@ export function FleetTwin({ requestedRobot, perf = false }: { requestedRobot: st
   const snapshot = useFleetTelemetry()
   const now = useNow()
   const { tours } = useRunningTours()
-  const [campus, setCampus] = useState<CampusKey>('nvh-v3')
+  const [campus, setCampus] = useState<CampusKey>(() => {
+    if (!requestedRobot) return 'nvh-v3'
+    const asked = snapshot?.robots.find(item => item.id.toLowerCase() === requestedRobot.toLowerCase())
+    const key = asked ? mapConfigFor(asked.mapKey)?.scene.modelKey : undefined
+    return key && key !== 'legacy' ? key : 'nvh-v3'
+  })
+  const [matchedRequested, setMatchedRequested] = useState(false)
+  if (requestedRobot && !matchedRequested && snapshot?.robots.length) {
+    setMatchedRequested(true)
+    const asked = snapshot.robots.find(item => item.id.toLowerCase() === requestedRobot.toLowerCase())
+    const key = asked ? mapConfigFor(asked.mapKey)?.scene.modelKey : undefined
+    if (key && key !== 'legacy' && key !== campus) setCampus(key)
+  }
   const campusLabel = TWIN_CAMPUSES.find(item => item.key === campus)!.label
   const views = realRobotViews(snapshot?.robots ?? [], snapshot?.receivedAt ?? null, now, tours, campus)
   const everReported = views.some(view => view.robot.pose)
@@ -59,8 +76,10 @@ export function FleetTwin({ requestedRobot, perf = false }: { requestedRobot: st
   // Each model runs its own simulation; traffic and density views come from the NVH patrol only.
   const nvhSim = simOn && campus === 'nvh-v3'
   const fptSim = simOn && campus === 'fpt-hcm-f1'
+  const betaSim = simOn && campus === 'fpt-beta'
   const patrol = useSimulatedPatrol(nvhSim)
   const fptPatrol = useFptPatrol(fptSim)
+  const betaPatrol = useBetaPatrol(betaSim)
   const [viewWanted, setView] = useState<ViewKey>('scene')
   const view: ViewKey = nvhSim ? viewWanted : 'scene'
   const [overhead, setOverhead] = useState(false)
@@ -69,6 +88,8 @@ export function FleetTwin({ requestedRobot, perf = false }: { requestedRobot: st
   const [following, setFollowing] = useState(true)
   const [showTrails, setShowTrails] = useState(true)
   const [cameraOpen, setCameraOpen] = useState(false)
+  const [emptyDismissed, setEmptyDismissed] = useState(false)
+  const [activeSpot, setActiveSpot] = useState<string>('overview')
   useEffect(() => {
     if (!expanded) return
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setExpanded(false) }
@@ -92,15 +113,19 @@ export function FleetTwin({ requestedRobot, perf = false }: { requestedRobot: st
   const realList = realTwinRobots(views, selected?.robot.id ?? null, now)
   const real = useStable(realList, JSON.stringify(realList))
   const simulated = useMemo(() => (nvhSim ? patrolTwinRobots(patrol.state, { playing: patrol.playing, prefix: 'S', synthetic: true, livePose: patrol.livePose })
-    : fptSim ? fptTwinRobots(fptPatrol.state, { playing: fptPatrol.playing, livePose: fptPatrol.livePose }) : []),
-    [nvhSim, fptSim, patrol.state, patrol.playing, patrol.livePose, fptPatrol.state, fptPatrol.playing, fptPatrol.livePose])
+    : fptSim ? fptTwinRobots(fptPatrol.state, { playing: fptPatrol.playing, livePose: fptPatrol.livePose })
+      : betaSim ? betaTwinRobots(betaPatrol.state, { playing: betaPatrol.playing, livePose: betaPatrol.livePose }) : []),
+    [nvhSim, fptSim, betaSim, patrol.state, patrol.playing, patrol.livePose, fptPatrol.state, fptPatrol.playing, fptPatrol.livePose, betaPatrol.state, betaPatrol.playing, betaPatrol.livePose])
   // The simulation list and its controls, for whichever model is on screen.
   const sim = nvhSim
     ? { rows: patrol.state.robots.map((item, index) => ({ id: item.id, color: item.color, name: `S${index + 1}`,
         label: item.mode === 'observing' ? `Điểm ${item.observing! + 1} · quan sát ${Math.ceil(item.remaining)}s` : `${robotModeLabel(item).replace(/\bR(\d)\b/g, 'S$1')} → điểm ${item.target + 1}` })),
       playing: patrol.playing, setPlaying: patrol.setPlaying, reset: patrol.reset, seconds: patrol.state.seconds }
-    : { rows: fptPatrol.state.robots.map(item => ({ id: item.id, color: item.color, name: `S${item.number}`, label: fptRobotLabel(item) })),
-      playing: fptPatrol.playing, setPlaying: fptPatrol.setPlaying, reset: fptPatrol.reset, seconds: fptPatrol.state.seconds }
+    : betaSim
+      ? { rows: betaPatrol.state.robots.map(item => ({ id: item.id, color: item.color, name: `S${item.number}`, label: betaRobotLabel(item) })),
+        playing: betaPatrol.playing, setPlaying: betaPatrol.setPlaying, reset: betaPatrol.reset, seconds: betaPatrol.state.seconds }
+      : { rows: fptPatrol.state.robots.map(item => ({ id: item.id, color: item.color, name: `S${item.number}`, label: fptRobotLabel(item) })),
+        playing: fptPatrol.playing, setPlaying: fptPatrol.setPlaying, reset: fptPatrol.reset, seconds: fptPatrol.state.seconds }
   const robots = useMemo(() => [...real, ...simulated], [real, simulated])
   const paths = useMemo(() => (nvhSim ? patrolPaths(patrol.state) : []), [nvhSim, patrol.state])
   // Collected while the page is open, whether drawn or not, so switching the trail on shows the last minutes at once.
@@ -121,7 +146,7 @@ export function FleetTwin({ requestedRobot, perf = false }: { requestedRobot: st
       <div className="flex flex-wrap items-center gap-2 border-b border-[#e3eaf3] bg-[#fbfdff] px-3 py-2">
         <p className="min-w-0 text-sm font-bold text-[#0f172a]" data-testid="fleet-summary">{fleetSummary(views)}</p>
         <span className="flex-1" />
-        <Segmented label="Bản đồ 3D" value={campus} onChange={next => { setCampus(next); setFlownTo(null) }}
+        <Segmented label="Bản đồ 3D" value={campus} onChange={next => { setCampus(next); setFlownTo(null); setActiveSpot('overview') }}
           options={TWIN_CAMPUSES.map(item => ({ value: item.key, label: item.label }))} />
         <Segmented label="Kiểu xem" value={view} onChange={setView} options={VIEWS.map(item => {
           const needsSim = item.key !== 'scene'
@@ -145,6 +170,9 @@ export function FleetTwin({ requestedRobot, perf = false }: { requestedRobot: st
       {campus === 'fpt-hcm-f1' && <p role="note" className="border-b border-[#e3eaf3] bg-[#f8fbff] px-4 py-2 text-xs font-semibold text-[#40546f]">
         Mô hình ĐH FPT HCM tầng 1 dựng từ sơ đồ 2D: chỉ robot chạy bản đồ Tầng 1 khu 1 hiện trên đó, vị trí có thể lệch vài chục cm
       </p>}
+      {campus === 'fpt-beta' && <p role="note" className="border-b border-[#e3eaf3] bg-[#f8fbff] px-4 py-2 text-xs font-semibold text-[#40546f]">
+        Mô hình 3D Quán Cafe Beta dựng tỉ lệ 1:1 theo bản đồ LiDAR betea-v2 (11 bộ bàn ghế cafe & quầy thu ngân – pha chế): hiển thị chính xác vị trí robot thật đang chạy trong quán
+      </p>}
       {simOn && <p role="note" className="border-b border-[#f3d38b] bg-[#fff8e6] px-4 py-2 text-xs font-semibold text-[#8a5a06]">
         Đang hiện robot mô phỏng S1–S{simulated.length}: dữ liệu mô phỏng, không phải robot thật{view !== 'scene' ? ` · ${VIEWS.find(item => item.key === view)!.label} tính từ dữ liệu mô phỏng` : ''}
       </p>}
@@ -166,6 +194,20 @@ export function FleetTwin({ requestedRobot, perf = false }: { requestedRobot: st
             <dt>Texture</dt><dd>{perfSample?.textures ?? '–'}</dd>
             <dt>Vẽ</dt><dd>{frameloop}</dd>
           </dl>}
+          {(campus === 'fpt-hcm-f1' || campus === 'fpt-beta') && <nav aria-label={campus === 'fpt-beta' ? 'Góc nhìn 3D Quán Cafe Beta' : 'Góc nhìn tầng 1 ĐH FPT'} className="absolute top-3 left-1/2 z-10 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-full border border-white/25 bg-slate-900/80 px-2 py-1.5 shadow-lg backdrop-blur-md">
+            {(campus === 'fpt-beta' ? BETA_CAMERA_SPOTS : FPT_CAMERA_SPOTS).map(spot => (
+              <button key={spot.key} type="button" onClick={() => {
+                setActiveSpot(spot.key)
+                setFollowing(false)
+                if (overhead) setOverhead(false)
+                setEmptyDismissed(true)
+                setFocus(prev => ({ id: (prev?.id ?? 0) + 1, position: spot.target, cameraOffset: spot.cameraOffset }))
+              }}
+                className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition-colors ${activeSpot === spot.key ? 'bg-[#f26f21] text-white shadow-sm' : 'text-slate-100 hover:bg-white/15'}`}>
+                {spot.label}
+              </button>
+            ))}
+          </nav>}
           {progress && selected?.tour && <div role="status" aria-label="Tiến độ Tour" className="absolute bottom-3 left-3 z-10 w-[min(20rem,calc(100%-1.5rem))] rounded-xl bg-white/95 px-3 py-2.5 text-xs text-[#334155] shadow-lg">
             <p className="flex items-baseline gap-2"><b className="truncate text-[13px] text-[#0f172a]">{selected.tour.name}</b><span className="ml-auto shrink-0 font-mono text-[#64748b]">{selected.robot.id}</span></p>
             <p className="mt-0.5 truncate font-semibold">{progress.label}</p>
@@ -180,10 +222,15 @@ export function FleetTwin({ requestedRobot, perf = false }: { requestedRobot: st
             </div>
             <LiveCamera robotCode={selected.robot.id} />
           </div>}
-          {!everReported && !simOn && <div className="absolute inset-0 grid place-items-center bg-[#20313f]/80 p-4">
-            <div className="max-w-md rounded-xl bg-white">
-              <EmptyState variant="empty" title="Chưa có robot thật nào gửi vị trí" description="Robot hiện ở đây khi miniPC gửi vị trí lên hệ thống. Có thể bật mô phỏng để xem demo."
+          {!everReported && !simOn && !emptyDismissed && <div className="absolute inset-0 grid place-items-center bg-[#20313f]/80 p-4" onClick={event => { if (event.target === event.currentTarget) setEmptyDismissed(true) }}>
+            <div className="relative max-w-md rounded-xl bg-white shadow-xl">
+              <button type="button" aria-label="Đóng thông báo" title="Đóng thông báo" onClick={() => setEmptyDismissed(true)}
+                className="absolute top-2.5 right-2.5 grid size-8 place-items-center rounded-lg text-[#64748b] hover:bg-[#f1f5f9] hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]">
+                <X size={16} aria-hidden="true" />
+              </button>
+              <EmptyState variant="empty" title="Chưa có robot thật nào gửi vị trí" description="Robot hiện ở đây khi miniPC gửi vị trí lên hệ thống. Có thể bật mô phỏng để xem demo hoặc đóng thông báo này để xem bản đồ 3D."
                 action={<>
+                  <button type="button" className={buttonClass(locked ? 'primary' : 'secondary', 'sm')} onClick={() => setEmptyDismissed(true)}>Xem bản đồ 3D</button>
                   {!locked && <button type="button" className={buttonClass('primary', 'sm')} onClick={() => setSimWanted(true)}>Bật mô phỏng để xem demo</button>}
                   <Link to="/staff/robot" className={buttonClass('secondary', 'sm')}>Robot & thiết bị</Link>
                 </>} />

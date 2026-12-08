@@ -17,6 +17,7 @@ import { mergeFleetRoutes } from './fleet-paths'
 import { CampusLighting } from './CampusLighting'
 import { FptLighting } from './FptLighting'
 import { FptDecor } from './FptDecor'
+import { BetaDecor } from './BetaDecor'
 import { MOUSE, PCFShadowMap, TOUCH, Vector3 } from 'three'
 import type { TwinTool } from './TwinTools'
 import { SceneRuler } from './SceneRuler'
@@ -62,9 +63,9 @@ export type TwinPerfSample = { fps: number; calls: number; triangles: number; te
 
 /**
  * A request to fly the camera to a scene point; a new `id` repeats the flight to the same point. `distance` (metres from
- * the point) defaults to a close shot of one robot; a wider one frames several places at once.
+ * the point) defaults to a close shot of one robot; `cameraOffset` sets an explicit eye-level vantage point.
  */
-export type TwinFocus = { id: number; position: [number, number, number]; distance?: number }
+export type TwinFocus = { id: number; position: [number, number, number]; distance?: number; cameraOffset?: [number, number, number] }
 
 export type TwinRoute = {
   stops: RouteStop[]
@@ -171,6 +172,8 @@ const STOP_COLOR: Record<RouteStop['status'], string> = {
 const CAMPUS_VIEW_YAW = 0.12327
 /** FPT HCM tầng 1 is seen from the south (plan −y), its long side across the screen. */
 const FPT_VIEW_YAW = Math.PI / 2
+/** Quán Cafe Beta opens from the west glass entrance (the yellow-dot foyer) looking straight into the café. */
+const BETA_VIEW_YAW = 0.15
 
 const FOCUS_DISTANCE = 3
 const FOCUS_SECONDS = 0.9
@@ -189,7 +192,10 @@ function FocusCamera({ focus }: { focus?: TwinFocus | null }) {
     if (!focus || !controls) return
     const toTarget = new Vector3(...focus.position)
     const direction = camera.position.clone().sub(controls.target).normalize()
-    flight.current = { fromPosition: camera.position.clone(), fromTarget: controls.target.clone(), toPosition: toTarget.clone().addScaledVector(direction, focus.distance ?? FOCUS_DISTANCE), toTarget, t: 0 }
+    const toPosition = focus.cameraOffset
+      ? toTarget.clone().add(new Vector3(...focus.cameraOffset))
+      : toTarget.clone().addScaledVector(direction, focus.distance ?? FOCUS_DISTANCE)
+    flight.current = { fromPosition: camera.position.clone(), fromTarget: controls.target.clone(), toPosition, toTarget, t: 0 }
     invalidate()
   }, [focus, controls, camera, invalidate])
   useFrame((_, delta) => {
@@ -396,11 +402,12 @@ function AdaptiveResolution() {
 }
 
 export function TwinScene({ robots, route, selectedStopId, overhead, showLabels, modelKey, syntheticPatrol = false, patrolPaths = [], seconds = 0, onSelectRobot, heat = {}, viewMode = 'scene', sensors = false, showCameras = false, cameraPoint = 0, onSelectCamera, tool = 'select', focus, showRoute, frameloop = 'always', onPerf, follow, trails = [], onSelectStop, stopStates, voteColumns, stopVotes, onVoteStop, countdown, onFrameDelta, onCameraInteraction, projectPoint }: TwinSceneProps) {
-  // The fitted campus models (NVH tầng 6, FPT HCM tầng 1) share the dark stage, the baked sun shadow and the orbit range.
+  // The fitted campus models (NVH tầng 6, FPT HCM tầng 1, Quán Cafe Beta) share the dark stage, the baked sun shadow and the orbit range.
   const fpt = modelKey === 'fpt-hcm-f1'
-  const campusView = modelKey === 'nvh-v3' || fpt
-  const viewYaw = fpt ? FPT_VIEW_YAW : CAMPUS_VIEW_YAW
-  const lookY = fpt ? 0.1 : 0.6
+  const beta = modelKey === 'fpt-beta'
+  const campusView = modelKey === 'nvh-v3' || fpt || beta
+  const viewYaw = fpt ? FPT_VIEW_YAW : beta ? BETA_VIEW_YAW : CAMPUS_VIEW_YAW
+  const lookY = fpt || beta ? 0.1 : 0.6
   const viewX = (overhead ? -0.01 : -14) * Math.cos(viewYaw)
   const viewZ = (overhead ? 0.01 : 14) * Math.sin(viewYaw)
   return (
@@ -415,8 +422,12 @@ export function TwinScene({ robots, route, selectedStopId, overhead, showLabels,
         // The campus shadow map is baked once the model is loaded (StaticCampus), not every frame.
         if (gl) gl.shadowMap.autoUpdate = false
         if (!campusView) return
-        // NVH: keep the garden at the bottom. FPT: the 20-unit long side across the frame. Both leave room on narrow screens.
-        const distance = fpt ? Math.max(18, 32 * size.height / size.width) : Math.max(28, 30 * size.height / size.width + 4)
+        // NVH: keep the garden at the bottom. FPT/Beta: keep the whole parcel framed on desktop and narrow screens.
+        const distance = fpt
+          ? Math.max(18, 32 * size.height / size.width)
+          : beta
+            ? Math.max(20, 27 * size.height / size.width)
+            : Math.max(28, 30 * size.height / size.width + 4)
         const offset = overhead ? 0.01 : distance / 2
         camera.position.set(-offset * Math.cos(viewYaw), lookY + distance * (overhead ? 1 : Math.sqrt(3) / 2), offset * Math.sin(viewYaw))
         camera.lookAt(0, lookY, 0)
@@ -430,10 +441,11 @@ export function TwinScene({ robots, route, selectedStopId, overhead, showLabels,
       {onPerf && <PerfProbe onPerf={onPerf} />}
       {onFrameDelta && <FrameReporter onFrameDelta={onFrameDelta} />}
       <color attach="background" args={[campusView ? '#20313f' : '#edf2fa']} />
-      {modelKey === 'nvh-v3' ? <CampusLighting /> : fpt ? <FptLighting /> : <group><ambientLight intensity={1.5} /><directionalLight position={[5, 12, 6]} intensity={2} /></group>}
+      {modelKey === 'nvh-v3' ? <CampusLighting /> : (fpt || beta) ? <FptLighting /> : <group><ambientLight intensity={1.5} /><directionalLight position={[5, 12, 6]} intensity={2} /></group>}
       <Grid position={[0, -0.32, 0]} rotation={[0, campusView ? viewYaw : 0, 0]} args={[26, 26]} cellSize={1} cellColor={campusView ? '#2d4353' : '#dce9fb'} sectionSize={5} sectionColor={campusView ? '#415e72' : '#b8c9e0'} fadeDistance={38} />
       <SceneRuler enabled={tool === 'measure'}><StaticCampus modelKey={modelKey} /></SceneRuler>
       {fpt && <FptDecor />}
+      {beta && <BetaDecor />}
       {syntheticPatrol && <group>
         {showCameras && onSelectCamera && <PointCameras selected={cameraPoint} onSelect={onSelectCamera} />}
         {mergeFleetRoutes(patrolPaths).map(path => <FleetPathLine key={path.id} route={path} seconds={seconds} />)}
@@ -480,7 +492,7 @@ export function TwinScene({ robots, route, selectedStopId, overhead, showLabels,
           </Html>
         </RobotModel>
       ) })}
-      <OrbitControls makeDefault regress enabled={tool !== 'measure'} mouseButtons={{ LEFT: tool === 'pan' ? MOUSE.PAN : MOUSE.ROTATE, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN }} touches={{ ONE: tool === 'pan' ? TOUCH.PAN : TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN }} target={campusView ? [0, lookY, 0] : [0, 0, 0]} minDistance={campusView ? 1.5 : 6} maxDistance={campusView ? 80 : 32} maxPolarAngle={Math.PI / 2.1}
+      <OrbitControls makeDefault regress enabled={tool !== 'measure'} mouseButtons={{ LEFT: tool === 'pan' ? MOUSE.PAN : MOUSE.ROTATE, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN }} touches={{ ONE: tool === 'pan' ? TOUCH.PAN : TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN }} target={campusView ? [0, lookY, 0] : [0, 0, 0]} minDistance={(fpt || beta) ? 0.22 : campusView ? 1.5 : 6} maxDistance={campusView ? 80 : 32} maxPolarAngle={(fpt || beta) ? Math.PI / 2.04 : Math.PI / 2.1}
         onStart={onCameraInteraction ? () => onCameraInteraction(true) : undefined} onEnd={onCameraInteraction ? () => onCameraInteraction(false) : undefined} />
       <FocusCamera focus={focus} />
       <FollowCamera follow={follow} />

@@ -18,7 +18,7 @@
  */
 
 import { occupancyMapFor } from '../administration/pois/map/catalog'
-import { FPT_HCM_F1_FIT, NVH_V3_FIT, type CampusModelKey } from './campus-model'
+import { BETA_FIT, FPT_HCM_F1_FIT, NVH_V3_FIT, type CampusModelKey } from './campus-model'
 
 /** out = [a b; c d] · [x y] + [tx ty] */
 export type Affine2D = { a: number; b: number; c: number; d: number; tx: number; ty: number }
@@ -112,6 +112,29 @@ function fptF1Scene(fit: typeof KHU1_ON_FPT_F1): MapConfig['scene'] {
   }
 }
 
+/** ROS `map` metres per scene unit for Tòa Beta (`BETA_FIT`, fitted to 20 scene units). */
+const BETA_SCALE = 20 / BETA_FIT.width
+
+/**
+ * Tòa Beta (`betea-v2.zip`: `map_test_edit.yaml` + `map_test_edit.pgm`, 408×592 at 0.05 m,
+ * origin (−6.43, −15, 0), package SHA-256 a46c0545…0a1dd227). `fpt-beta-lobby.glb` is built
+ * directly 1:1 in this ROS `map` metre frame turned Y up (glTF x = ROS x, glTF z = −ROS y):
+ * median wall/column residual 0.00 m, 90% within 0.04 m, 96.5% within 0.20 m.
+ */
+const BETA_ON_MODEL = { theta: 0, scale: 1, x0: 0, y0: 0 }
+
+function betaScene(fit: typeof BETA_ON_MODEL = BETA_ON_MODEL): MapConfig['scene'] {
+  const k = BETA_SCALE * fit.scale
+  const cos = k * Math.cos(fit.theta), sin = k * Math.sin(fit.theta)
+  return {
+    transform: { a: cos, b: -sin, c: sin, d: cos, tx: BETA_SCALE * (fit.x0 - BETA_FIT.centerX), ty: BETA_SCALE * (fit.y0 + BETA_FIT.centerZ) },
+    calibrated: true,
+    modelKey: 'fpt-beta',
+    robotScale: BETA_SCALE,
+    groundY: 0,
+  }
+}
+
 /**
  * Legacy presentation map key, not an alias for the physical map2-v1 raster.
  * The scene transform is the
@@ -145,6 +168,33 @@ export const MAP_CONFIGS: Record<string, MapConfig> = {
   'tang-1-khu-1-v1': {
     mapKey: 'tang-1-khu-1-v1',
     scene: fptF1Scene(KHU1_ON_FPT_F1),
+    student2d: { transform: IDENTITY, calibrated: false },
+  },
+  // Tòa Beta live testing map (`betea-v2.zip`: `map_test_edit.yaml` + `map_test_edit.pgm`) and sibling area keys.
+  'betea-v2': {
+    mapKey: 'betea-v2',
+    grid: { resolution: 0.05, originX: -6.43, originY: -15, widthPx: 408, heightPx: 592 },
+    scene: betaScene(),
+    student2d: { transform: IDENTITY, calibrated: false },
+  },
+  'betea-v1': {
+    mapKey: 'betea-v1',
+    scene: betaScene(),
+    student2d: { transform: IDENTITY, calibrated: false },
+  },
+  'betea-v3': {
+    mapKey: 'betea-v3',
+    scene: betaScene(),
+    student2d: { transform: IDENTITY, calibrated: false },
+  },
+  'beta-v1': {
+    mapKey: 'beta-v1',
+    scene: betaScene(),
+    student2d: { transform: IDENTITY, calibrated: false },
+  },
+  'beta-v2': {
+    mapKey: 'beta-v2',
+    scene: betaScene(),
     student2d: { transform: IDENTITY, calibrated: false },
   },
   campus_v1: {
