@@ -97,10 +97,13 @@ class FleetBridgeNode(Node):
         frame_id = str(self.get_parameter('frame_id').value).strip() or 'map'
         map_load_enabled = bool(self.get_parameter('map_load_enabled').value)
         credential_path = os.environ.get('FLEET_ROBOT_CREDENTIAL_FILE', '').strip()
-        if not backend_url or not robot_code or not credential_path or (not map_key and not map_load_enabled):
+        if not backend_url or not robot_code or not credential_path:
             raise RuntimeError(
                 'Configure FLEET_SYNC_URL, FLEET_ROBOT_CODE, '
                 'and FLEET_ROBOT_CREDENTIAL_FILE before launch.')
+        # ADR-0090: without a map the bridge starts in AWAITING_MAP and polls for LoadMap, so it needs map loading.
+        if not map_key and not map_load_enabled:
+            raise RuntimeError('map_key is empty and map_load_enabled is false: nothing could ever load a map.')
         if self.get_clock().ros_time_is_active:
             raise RuntimeError('Fleet Bridge requires system time; use_sim_time must be false.')
 
@@ -495,7 +498,8 @@ class FleetBridgeNode(Node):
                 self.get_logger().info(
                     f'Map loaded ({new_map_key}, frame={new_frame_id or self._map_frame}); resuming Fleet Sync telemetry.')
             else:
-                self._worker.enter_awaiting_map('MAP_UNLOADED')
+                # No map now: the same AWAITING_MAP as a fresh MiniPC ("No map configured; ...").
+                self._worker.resume_with_map('', new_frame_id or self._map_frame)
                 self.get_logger().info('Map unloaded; Fleet Sync paused awaiting next LoadMap command.')
 
     def _on_worker_state(self, state: str, reason: str):

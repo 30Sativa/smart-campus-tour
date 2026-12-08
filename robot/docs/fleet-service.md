@@ -52,6 +52,14 @@ systemd --user (linger)          sct-fleet.service  ->  robot fleet --service   
   poll head/camera chạy như cũ. Poll bị từ chối `STREAM_NOT_CURRENT` khi chưa có `LoadMap` không làm bridge thoát.
   Nạp xong bridge đọc lại MapKey/FrameId, ra khỏi AWAITING_MAP và gửi telemetry lại. Vì bridge không thoát, dịch vụ
   không restart vì lý do này; `robot fleet status` hiện `awaiting_map`.
+- **Chưa có bản đồ (MiniPC mới, mục 10).** `fleet-sync.env` chỉ có 3 dòng danh tính (URL, RobotCode, tệp khóa) là đủ:
+  `FLEET_ROBOT_MAP_KEY`/`FLEET_ROBOT_FRAME_ID` không bắt buộc (có thì phải đủ cả hai), gói bản đồ cũng vậy. Launcher
+  không truyền `map_key`/`frame_id` cho bridge; bridge vào AWAITING_MAP ngay từ đầu, ghi
+  `No map configured; waiting for LoadMap command.`, không gửi telemetry, vẫn poll lệnh. Gán bản đồ trên web thì bridge
+  nhận `LoadMap`, nạp, ghi thêm bốn dòng map vào `fleet-sync.env`; `ConfigWatch` chạy lại bridge trên bản đồ đó và
+  telemetry bắt đầu. Unload bản đồ đưa bridge về đúng trạng thái này. `robot nav` từ chối khi `MAP=` rỗng, và
+  `robot nav --fleet` từ chối khi `fleet-sync.env` chưa có MapKey (Nav2 chỉ chạy trên bản đồ được gán), trừ lần
+  `robot nav-control restart` do LoadMap gọi (`SCT_NAV_FOR_LOAD_MAP=1`): lần đó chạy trước khi bridge ghi MapKey.
 - **Tự nạp cấu hình (05/12).** Bridge chỉ đọc `fleet-sync.env` và tệp khóa lúc khởi động, nên vòng giám sát so
   `mtime_ns` và kích thước của `fleet-sync.env`, tệp khóa và gói bản đồ. Đổi và đứng yên 2 giây: cấu hình mới hợp lệ
   thì dừng bridge rồi chạy lại ngay (không tính là lần restart lỗi, vẫn qua cổng NTP); không hợp lệ thì giữ bridge

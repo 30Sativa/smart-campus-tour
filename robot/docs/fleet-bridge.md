@@ -32,6 +32,11 @@ copied from the map version assigned to this robot in the Technical Staff web
 console, not inferred from a map filename. `frameId` defaults to the currently
 used global frame `map` and can be set with `FLEET_ROBOT_FRAME_ID`. It must
 equal the configured TF `map_frame`; the node stops at startup if they differ.
+Both are optional (ADR-0090): with neither, the launcher passes no `map_key`/`frame_id` parameter, the
+node keeps its defaults (`map_key` empty, `frame_id` `map`) and starts in AWAITING_MAP, logging
+`No map configured; waiting for LoadMap command.` It sends no Fleet Sync report, polls Fleet Commands
+for `LoadMap` (the backend delivers it before any telemetry), loads the map, then reports on it. This
+needs `map_load_enabled` (default true). Setting only one of the two is refused.
 Both values must exactly match the robot's current database assignment or the
 Backend rejects Fleet Sync reports.
 
@@ -261,12 +266,12 @@ FLEET_MAP_PACKAGE_SHA256=<SHA256-of-that-ZIP-from-Technical-web>
 `map_package_sha256`; without them the robot reports `MAP_EVIDENCE_MISSING` and never `motionReady`.
 A ZIP left from the previous map passes every other check, so it must change with the MapKey.
 
-The file has two halves, written by two commands the Technical web's MiniPC step fills in
-(`robot/README.md`, "Fleet Sync setup on the miniPC"): `setup_fleet_sync.py` writes the identity
-(`FLEET_SYNC_URL`, `FLEET_ROBOT_CODE`, `FLEET_ROBOT_CREDENTIAL_FILE` and the key file) once per MiniPC,
-and `robot map use <zip> --map-key … --frame-id … --sha256 …` writes the four map lines at first install
-and at every map change, after checking the ZIP against the web's SHA256. Each updates only its own
-lines, and the `sct-fleet` service reloads the file by itself.
+The file has two halves (`robot/README.md`, "Fleet Sync setup on the miniPC"): `setup_fleet_sync.py`
+writes the identity (`FLEET_SYNC_URL`, `FLEET_ROBOT_CODE`, `FLEET_ROBOT_CREDENTIAL_FILE` and the key
+file) once per MiniPC, and the four map lines are written by `fleet_bridge` itself when it receives
+`LoadMap` (ADR-0090; `robot map use <zip> --map-key … --frame-id … --sha256 …` remains the manual way).
+The identity alone is a complete file: the bridge starts on it and waits for the map. Each writer
+updates only its own lines, and the `sct-fleet` service reloads the file by itself.
 
 Store the token itself in the separate file referenced by
 `FLEET_ROBOT_CREDENTIAL_FILE`, with Linux mode `0600`. Neither file belongs in

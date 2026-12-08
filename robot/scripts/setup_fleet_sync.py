@@ -139,7 +139,7 @@ def update_env(path: Path, fields: dict[str, str]) -> None:
 
 
 def has_map(values: dict[str, str]) -> bool:
-    """The bridge cannot start without a MapKey and a FrameId (FLEET_ENV_KEYS in robot/scripts/robot)."""
+    """Whether fleet-sync.env names a map; without one the bridge waits for LoadMap (ADR-0090)."""
     return bool(values.get("FLEET_ROBOT_MAP_KEY") and values.get("FLEET_ROBOT_FRAME_ID"))
 
 
@@ -211,6 +211,15 @@ def wait_for_fleet(state_dir: Path, saved_at: dt.datetime, robot_code: str, slee
         if fresh and state == "connected":
             print(f"✓ Server đã nhận dữ liệu của {robot_code}. Quay lại web bấm Cập nhật trạng thái.")
             return 0
+        if fresh and state == "awaiting_map" and "No map configured" in line:
+            # Nothing is reported before a map, so the key is proven only once the LoadMap arrives.
+            print(f"✓ Dịch vụ sct-fleet đã chạy với {robot_code} và đang chờ lệnh nạp bản đồ. "
+                  "Gán bản đồ trên web (bước 3), robot tự nạp.")
+            return 0
+        if fresh and state == "awaiting_map":
+            # A MAP_CONTEXT_MISMATCH answer: the server accepted the key, the MiniPC's map is not the assigned one.
+            print(f"✓ Server đã nhận khóa của {robot_code}. MiniPC đang chờ lệnh nạp bản đồ được gán trên web.")
+            return 0
         if fresh and (state in ("fatal", "config_error", "retrying", "waiting_clock") or "401" in line or "403" in line):
             print(f"✗ Fleet Sync {state}: {line[-160:]}")
             print(f"  Gợi ý: {fleet_hint(state, line)}")
@@ -279,10 +288,10 @@ def main(argv: list[str] | None = None, input_fn: Callable[[str], str] = input,
         print("Could not save private Fleet Sync configuration; check filesystem permissions.", file=sys.stderr)
         return 1
     if not has_map(read_env(env_path)):
-        # ADR-0090: identity alone is enough; sct-fleet will self-load the assigned map from the web.
+        # ADR-0090: identity alone is enough; sct-fleet starts, waits for LoadMap and self-loads the assigned map.
         print("Đã lưu danh tính. Dịch vụ sct-fleet sẽ tự tải và nạp bản đồ sau khi bạn gán trên web.")
-        return 0
-    print(f"Saved the robot identity to {env_path}; the credential is stored separately and the map lines are unchanged.")
+    else:
+        print(f"Saved the robot identity to {env_path}; the credential is stored separately and the map lines are unchanged.")
     return report_fleet(home, environment, robot_code, saved_at, service_runner, sleep, clock)
 
 

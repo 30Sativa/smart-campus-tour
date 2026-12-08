@@ -559,7 +559,128 @@ class MapLoadExecutorTests(unittest.TestCase):
             self.assertIn('FLEET_ROBOT_MAP_KEY=betea-v2', paths.fleet_env_path.read_text(encoding='utf-8'))
 
 
+    def test_fresh_minipc_with_identity_only_waits_for_load_map_then_starts_telemetry(self):
+        """fleet-sync.env holds only the identity (as setup_fleet_sync.py writes it on a new MiniPC): the bridge
+        starts in AWAITING_MAP, sends no report, polls (refused STREAM_NOT_CURRENT until the web assigns a map),
+        receives LoadMap, loads it, and only then reports telemetry on that map."""
+        import threading
+        from fleet_bridge.lifecycle import spin_until_worker_fatal
+        from fleet_bridge.map_load import read_map_context_from_env
+        from fleet_bridge.worker import FleetSyncWorker, ReportState, WorkerConfig, awaiting_map_message
+
+        raw, sha = _make_map_zip()
+        cmd_id = str(uuid.uuid4())
+        lock = threading.Lock()
+        sent_maps: list[str] = []
+        sent_before_load: list[str] = []
+        polls: list[str] = []
+        posted: list[dict] = []
+        logs: list[str] = []
+        loaded = threading.Event()
+        reported = threading.Event()
+
+        class _SyncTransport:
+            def post(self, body: str) -> HttpResponse:
+                map_key = json.loads(body)['mapKey']
+                with lock:
+                    sent_maps.append(map_key)
+                    if not loaded.is_set():
+                        sent_before_load.append(map_key)
+                reported.set()
+                return HttpResponse(200, {'success': True, 'data': {'accepted': True, 'duplicate': False}}, None)
+
+        class _CmdTransport:
+            def poll(self, _body: str) -> HttpResponse:
+                with lock:
+                    polls.append('poll')
+                    # No map assigned on the web yet for the first polls.
+                    open_load_map = len(polls) >= 3 and not posted
+                if not open_load_map:
+                    return HttpResponse(409, {'errors': {'code': 'STREAM_NOT_CURRENT'}}, None)
+                return HttpResponse(200, {'data': {'command': {
+                    'commandId': cmd_id, 'kind': 'LoadMap', 'mapVersionId': str(uuid.uuid4()),
+                    'mapKey': 'betea-v2', 'frameId': 'map', 'packageSha256': sha,
+                    'issuedAt': '2026-12-08T08:24:30Z'}}}, None)
+
+            def post_result(self, _cid: str, body: str) -> HttpResponse:
+                with lock:
+                    posted.append(json.loads(body))
+                return HttpResponse(200, {'data': {'accepted': True, 'duplicate': False}}, None)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = self._paths(Path(tmp))
+            identity = ("export FLEET_SYNC_URL='https://api.example/api/fleet/v1/sync'\n"
+                        "export FLEET_ROBOT_CODE='amr_01'\n"
+                        f"export FLEET_ROBOT_CREDENTIAL_FILE='{tmp}/amr_01.credential'\n")
+            paths.fleet_env_path.write_text(identity, encoding='utf-8')
+            map_key, frame_id = read_map_context_from_env(paths.fleet_env_path)
+            self.assertEqual((map_key, frame_id), ('', 'map'))       # the node's defaults when the launcher passes none
+
+            report_state = ReportState(WorkerConfig(robot_code='amr_01', map_key=map_key, frame_id=frame_id,
+                                                    report_period_sec=0.05))
+            states: list[str] = []
+
+            def on_state(state: str, reason: str) -> None:            # what FleetBridgeNode._on_worker_state logs
+                if state == 'awaiting_map':
+                    states.append(awaiting_map_message(reason, report_state.assigned_map_hint))
+            sync_worker = FleetSyncWorker(report_state, _SyncTransport(), lambda: {'pose': None, 'status': 'UNKNOWN'},
+                                          on_state=on_state)
+            self.assertTrue(sync_worker.awaiting_map)
+            nav = _FakeNav(was_running=False)
+            holder: dict[str, CommandExecutor] = {}
+
+            def on_map_loaded(new_key: str, new_frame: str) -> None:   # what FleetBridgeNode._on_map_loaded does
+                loaded.set()
+                holder['executor'].update_map_context(new_key, new_frame)
+                sync_worker.resume_with_map(new_key, new_frame)
+
+            loader = MapLoadExecutor(_FakeDownloader(200, raw), nav, paths=paths, on_map_loaded=on_map_loaded)
+            executor = CommandExecutor(map_key, frame_id, _FakeNavigator(),
+                                       goto_guard=lambda: 'COMMANDS_DISABLED', map_loader=loader.execute)
+            holder['executor'] = executor
+            cmd_worker = FleetCommandWorker(CommandWorkerConfig(poll_period_sec=0.05, retry_max_sec=0.1), executor,
+                                            _CmdTransport(), lambda: report_state.stream_id, logs.append)
+            sync_worker.start()
+            cmd_worker.start()
+
+            class _Executor:
+                def spin_once(self, timeout_sec: float) -> None:
+                    reported.wait(timeout_sec)
+
+            deadline = threading.Event()
+            timer = threading.Timer(5.0, deadline.set)
+            timer.start()
+            try:
+                exit_code = spin_until_worker_fatal(
+                    _Executor(), sync_worker.fatal_event, lambda: not reported.is_set() and not deadline.is_set())
+            finally:
+                timer.cancel()
+                cmd_worker.stop()
+                sync_worker.stop()
+
+            self.assertTrue(reported.is_set(), f'telemetry never started: {logs} {states}')
+            self.assertEqual(exit_code, 0)
+            self.assertFalse(sync_worker.fatal_event.is_set())
+            self.assertEqual(states[0], 'No map configured; waiting for LoadMap command.')
+            self.assertEqual(sent_before_load, [])                    # no report at all before the map
+            self.assertEqual(set(sent_maps), {'betea-v2'})
+            self.assertGreaterEqual(len(polls), 3)
+            self.assertIn('Poll refused: STREAM_NOT_CURRENT.', logs)
+            self.assertEqual([p['phase'] for p in posted], ['ACCEPTED', 'TERMINAL'])
+            self.assertEqual(posted[1]['outcome'], 'ARRIVED')
+            text = paths.fleet_env_path.read_text(encoding='utf-8')
+            self.assertTrue(text.startswith(identity), text)          # identity lines kept as they were
+            self.assertIn('FLEET_ROBOT_MAP_KEY=betea-v2', text)
+            self.assertIn('FLEET_ROBOT_FRAME_ID=map', text)
+            self.assertIn(f'FLEET_MAP_PACKAGE_SHA256={sha}', text)
+
+
 class AwaitingMapMessageTests(unittest.TestCase):
+    def test_says_no_map_is_configured_when_the_minipc_has_none(self):
+        from fleet_bridge.worker import awaiting_map_message
+        self.assertEqual(awaiting_map_message('', None), 'No map configured; waiting for LoadMap command.')
+        self.assertEqual(awaiting_map_message('', 'betea-v2'), 'No map configured; waiting for LoadMap command.')
+
     def test_names_the_assigned_map_only_when_the_backend_sent_it(self):
         from fleet_bridge.http_client import HttpResponse as Response
         from fleet_bridge.worker import ReportState, WorkerConfig, awaiting_map_message

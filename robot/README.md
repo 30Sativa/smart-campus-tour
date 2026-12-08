@@ -386,7 +386,8 @@ the script names that robot first; a new key for the same RobotCode just replace
 ### Bản đồ (tự động từ web — ADR-0090)
 
 Assigning or changing a map on the Technical web is sufficient. No manual ZIP copy, `MapKey`/`FrameId` entry, or SSH
-restart is needed:
+restart is needed. This includes a new MiniPC whose `fleet-sync.env` holds only the identity: the bridge starts
+without a map, logs `No map configured; waiting for LoadMap command.` and sends no telemetry until the map is loaded.
 
 1. `sct-fleet.service` polls `POST /api/fleet/commands/v1/poll` and receives the `LoadMap` command.
 2. `fleet_bridge` downloads the assigned map ZIP from `GET /api/maps/versions/{id}/package` using the robot credential,

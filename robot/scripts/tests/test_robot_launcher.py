@@ -618,6 +618,77 @@ def test_fleet_settings_and_a_second_bridge_are_checked(world):
     assert r.returncode == 2 and 'already running' in r.stderr
 
 
+IDENTITY_ONLY = ('export FLEET_ROBOT_MAP_KEY=map2-key\n', 'export FLEET_ROBOT_FRAME_ID=map\n')
+
+
+def identity_only(env_file):
+    """fleet-sync.env as setup_fleet_sync.py leaves a new MiniPC: URL, RobotCode and the key file only."""
+    text = env_file.read_text()
+    for line in IDENTITY_ONLY:
+        text = text.replace(line, '')
+    env_file.write_text(text)
+    assert 'MAP_KEY' not in text and 'FRAME_ID' not in text and text.count('\n') == 3
+
+
+# ADR-0090 item 10: no map yet is not a configuration error; the bridge starts and waits for LoadMap.
+def test_fleet_runs_with_identity_only_and_passes_no_map_parameters(world):
+    identity_only(fleet_runtime(world))
+    fleet_profile(world)
+    argv = dry(world, 'fleet')['argv']
+    assert 'robot_code:=amr_01' in argv and 'backend_url:=https://example.test/api/fleet/v1/sync' in argv
+    assert not [x for x in argv if x.startswith(('map_key:=', 'frame_id:=', 'map_package'))], argv
+    argv = dry(world, 'fleet', '--service')['argv']
+    assert not [x for x in argv if x.startswith(('map_key:=', 'frame_id:='))], argv
+
+
+def test_fleet_refuses_a_map_key_without_a_frame_id_and_the_reverse(world):
+    env_file = fleet_runtime(world)
+    fleet_profile(world)
+    for line in IDENTITY_ONLY:
+        fleet_runtime(world)
+        env_file.write_text(env_file.read_text().replace(line, ''))
+        r = robot(world, 'fleet', '--dry-run')
+        assert r.returncode == 2 and 'set both FLEET_ROBOT_MAP_KEY and FLEET_ROBOT_FRAME_ID, or neither' in r.stderr
+
+
+def test_fleet_service_starts_with_identity_only_and_reloads_once_load_map_writes_the_map(world):
+    fleet_profile(world)
+    (world['tmp'] / 'bridge_line').write_text(
+        '[WARN] [1] [robot_01.fleet_bridge]: No map configured; waiting for LoadMap command.\n')
+    svc = start_service(world, env_file_edit=identity_only, SCT_FLEET_SETTLE='0.6')
+    try:
+        assert wait_until(lambda: len(bridge_runs(world)) == 1), service_status(world)
+        assert 'robot_code:=amr_01' in bridge_runs(world)[0]
+        assert 'map_key:=' not in bridge_runs(world)[0] and 'frame_id:=' not in bridge_runs(world)[0]
+        assert service_status(world)['mode'] == 'telemetry'
+        assert wait_until(lambda: (service_status(world).get('sync') or {}).get('state') == 'awaiting_map'), \
+            service_status(world)
+        assert 'No map configured' in service_status(world)['sync']['line']
+        # LoadMap: fleet_bridge appends the map lines (map_load.update_env_file, no export prefix) and the
+        # service reloads it on the new map; that bridge then reports telemetry.
+        (world['tmp'] / 'bridge_line').unlink()
+        env_file = world['tmp'] / 'fleet-sync.env'
+        env_file.write_text(env_file.read_text() + 'FLEET_ROBOT_MAP_KEY=betea-v2\nFLEET_ROBOT_FRAME_ID=map\n')
+        assert wait_until(lambda: len(bridge_runs(world)) == 2, timeout=10), service_status(world)
+        assert 'map_key:=betea-v2' in bridge_runs(world)[1] and 'frame_id:=map' in bridge_runs(world)[1]
+        assert wait_until(lambda: (service_status(world).get('sync') or {}).get('state') == 'connected')
+        assert service_status(world)['config_change'].startswith('restarted: config changed at ')
+    finally:
+        stop_service(svc)
+
+
+def test_nav_refuses_without_a_map(world):
+    identity_only(fleet_runtime(world))
+    fleet_profile(world)
+    r = robot(world, 'nav', '--fleet', '--dry-run')
+    assert r.returncode == 2 and 'no FLEET_ROBOT_MAP_KEY in' in r.stderr and 'LoadMap' in r.stderr, r.stderr
+    # nav-control restart during LoadMap runs before the bridge writes the MapKey: not refused.
+    assert dry(world, 'nav', '--fleet', extra_env={'SCT_NAV_FOR_LOAD_MAP': '1'})['argv'][-1] == 'require_motion_permit:=true'
+    fleet_profile(world, MAP='')
+    r = robot(world, 'nav', '--dry-run')
+    assert r.returncode == 2 and 'MAP is empty: this MiniPC has no map yet' in r.stderr, r.stderr
+
+
 def nav_holder(world, *nav_args):
     fake = world['tmp'] / 'sleeper.sh'
     fake.write_text('#!/bin/sh\nexec sleep 30\n')
@@ -907,8 +978,10 @@ exec sleep 60
 '''
 
 
-def start_service(w, **env):
-    fleet_runtime(w)
+def start_service(w, env_file_edit=None, **env):
+    env_file = fleet_runtime(w)
+    if env_file_edit:
+        env_file_edit(env_file)
     fake = w['tmp'] / 'fake_bridge.sh'
     fake.write_text(FAKE_BRIDGE)
     fake.chmod(0o755)

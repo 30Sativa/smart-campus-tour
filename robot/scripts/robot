@@ -523,8 +523,10 @@ def check_auto_pose_runtime(env, map_yaml):
                       '(robot/docs/auto-initial-pose.md), or run "robot nav --manual-pose"')
 
 
-FLEET_ENV_KEYS = ('FLEET_SYNC_URL', 'FLEET_ROBOT_CODE', 'FLEET_ROBOT_MAP_KEY', 'FLEET_ROBOT_FRAME_ID',
-                  'FLEET_ROBOT_CREDENTIAL_FILE')
+FLEET_ENV_KEYS = ('FLEET_SYNC_URL', 'FLEET_ROBOT_CODE', 'FLEET_ROBOT_CREDENTIAL_FILE')
+# Optional (ADR-0090): the map context, written by fleet_bridge on LoadMap. Without it the bridge starts in
+# AWAITING_MAP: no telemetry, polls for LoadMap, loads the assigned map and then reports.
+FLEET_CONTEXT_KEYS = ('FLEET_ROBOT_MAP_KEY', 'FLEET_ROBOT_FRAME_ID')
 # Optional: the MapVersion ZIP and its checksum (web: Quản lý bản đồ). Without them the robot
 # reports MAP_EVIDENCE_MISSING and never reports motionReady.
 FLEET_MAP_KEYS = ('FLEET_MAP_PACKAGE_PATH', 'FLEET_MAP_PACKAGE_SHA256')
@@ -533,6 +535,22 @@ FLEET_MAP_KEYS = ('FLEET_MAP_PACKAGE_PATH', 'FLEET_MAP_PACKAGE_SHA256')
 def share_file(env, pkg, *rel):
     prefix = package_prefix(env, pkg)
     return os.path.join(prefix, 'share', pkg, *rel) if prefix else None
+
+
+NO_MAP_YET = ('{what}: this MiniPC has no map yet. Assign a map to the robot on the web (Technical, Robot, step 3); '
+              'sct-fleet loads it by itself (LoadMap), then run robot nav again')
+
+
+def check_fleet_map(p):
+    """nav --fleet drives on the map the backend assigned: refuse while fleet-sync.env has none (ADR-0090)."""
+    if os.environ.get('SCT_NAV_FOR_LOAD_MAP') == '1':
+        return                   # nav-control restart during LoadMap: the MapKey is written right after
+    try:
+        values = read_fleet_env(p)
+    except Refused:
+        return                   # identity problems are the fleet service's to report, not this check's
+    if not values.get('FLEET_ROBOT_MAP_KEY'):
+        raise Refused(NO_MAP_YET.format(what=f'no FLEET_ROBOT_MAP_KEY in {p["FLEET_ENV_FILE"]}'))
 
 
 def check_fleet_runtime(env, commands):
@@ -556,7 +574,7 @@ def read_fleet_env(p):
     values = {}
     for raw in open(path, encoding='utf-8'):
         m = re.fullmatch(r'\s*(?:export\s+)?([A-Z_][A-Z0-9_]*)=(.*)', raw.rstrip('\n'))
-        if m and m.group(1) in FLEET_ENV_KEYS + FLEET_MAP_KEYS:
+        if m and m.group(1) in FLEET_ENV_KEYS + FLEET_CONTEXT_KEYS + FLEET_MAP_KEYS:
             v = m.group(2).strip()
             if len(v) >= 2 and v[0] == v[-1] and v[0] in '"\'':
                 v = v[1:-1]
@@ -566,6 +584,8 @@ def read_fleet_env(p):
         raise Refused(f'{path} lacks {", ".join(missing)}')
     if not os.path.isfile(os.path.expanduser(values['FLEET_ROBOT_CREDENTIAL_FILE'])):
         raise Refused('FLEET_ROBOT_CREDENTIAL_FILE does not point to a file')
+    if bool(values.get('FLEET_ROBOT_MAP_KEY')) != bool(values.get('FLEET_ROBOT_FRAME_ID')):
+        raise Refused(f'{path}: set both FLEET_ROBOT_MAP_KEY and FLEET_ROBOT_FRAME_ID, or neither (no map yet)')
     if bool(values.get('FLEET_MAP_PACKAGE_PATH')) != bool(values.get('FLEET_MAP_PACKAGE_SHA256')):
         raise Refused(f'{path}: set both FLEET_MAP_PACKAGE_PATH and FLEET_MAP_PACKAGE_SHA256, or neither')
     if values.get('FLEET_MAP_PACKAGE_PATH'):
@@ -876,6 +896,8 @@ def cmd_nav_control(p, action):
     with open(log_path, 'ab') as log_file:
         proc = subprocess.Popen(
             [sys.executable, os.path.abspath(__file__), 'nav', '--fleet'],
+            # LoadMap restarts nav on the new MAP= before it writes the MapKey to fleet-sync.env (map_load.py).
+            env=dict(os.environ, SCT_NAV_FOR_LOAD_MAP='1'),
             stdin=subprocess.DEVNULL,
             stdout=log_file,
             stderr=subprocess.STDOUT,
@@ -906,8 +928,11 @@ def fleet_argv(p, env, values, commands):
         raise Refused('package fleet_bridge not found in this runtime')
     argv = ['ros2', 'run', 'fleet_bridge', 'fleet_bridge', '--ros-args', '-r', f'__ns:=/{p["ROBOT_ID"]}',
             '--params-file', params, '-p', f'backend_url:={values["FLEET_SYNC_URL"]}',
-            '-p', f'robot_code:={values["FLEET_ROBOT_CODE"]}', '-p', f'map_key:={values["FLEET_ROBOT_MAP_KEY"]}',
-            '-p', f'frame_id:={values["FLEET_ROBOT_FRAME_ID"]}']
+            '-p', f'robot_code:={values["FLEET_ROBOT_CODE"]}']
+    if values.get('FLEET_ROBOT_MAP_KEY'):
+        argv += ['-p', f'map_key:={values["FLEET_ROBOT_MAP_KEY"]}', '-p', f'frame_id:={values["FLEET_ROBOT_FRAME_ID"]}']
+    # No map yet: no map_key/frame_id at all (an empty "-p map_key:=" is not a string), so the node keeps its
+    # defaults (map_key '', frame_id map) and waits for LoadMap.
     if fleet_head_wanted(p):
         argv += ['-p', 'head_enabled:=true']
     if commands:
@@ -937,6 +962,8 @@ def check_workflow(p, env, workflow, procs):
         raise Refused('robot processes already running (started outside robot?): ' +
                       ', '.join(f'{x["name"]}[{x["pid"]}]' for x in running))
     m, n = resolve_data(p)
+    if workflow == 'nav' and not p['MAP'].strip():
+        raise Refused(NO_MAP_YET.format(what='MAP is empty'))
     if workflow == 'nav':
         for what, path in (('map', m), ('NAV2_PARAMS', n), ('LOCALIZATION_PARAMS', resolve_localization(p, env))):
             if not path or not os.path.isfile(path):
@@ -1511,6 +1538,7 @@ def main(argv=None):
             check_workflow(p, env, a.cmd, procs)
             if fleet:
                 check_fleet_runtime(env, commands=False)
+                check_fleet_map(p)
             auto_pose = a.cmd == 'nav' and auto_pose_wanted(p, a)
             if auto_pose:
                 check_auto_pose_runtime(env, resolve_data(p)[0])
