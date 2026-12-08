@@ -1,0 +1,17 @@
+namespace SmartCampus.Application.Common.Abstractions.FleetSync;
+
+public sealed record FleetTelemetryReport(
+    string RobotId,
+    Guid StreamId,
+    long Seq,
+    DateTimeOffset ReportedAt,
+    string MapKey,
+    string FrameId,
+    FleetPose? Pose,
+    string Status,
+    Guid? LegId,
+    bool? Localized,
+    bool? MotionReady,
+    string? FaultCode,
+    double? BatteryPercent,
+    FleetPlannedPath? PlannedPath = null);

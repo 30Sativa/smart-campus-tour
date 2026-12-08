@@ -1,0 +1,56 @@
+using FluentValidation;
+using Microsoft.Extensions.Logging;
+using MediatR;
+using SmartCampus.Application.Common.Abstractions.FleetSync;
+using SmartCampus.Application.Common.Exceptions;
+
+namespace SmartCampus.Application.Features.FleetSync.Commands.SyncFleetTelemetry;
+
+public sealed class SyncFleetTelemetryHandler(
+    IFleetTelemetryStore store,
+    IFleetRobotConnectionConfirmationStore connectionConfirmationStore,
+    TimeProvider clock,
+    Microsoft.Extensions.Logging.ILogger<SyncFleetTelemetryHandler> logger) : IRequestHandler<SyncFleetTelemetry, SyncFleetTelemetryResult>
+{
+    public async Task<SyncFleetTelemetryResult> Handle(
+        SyncFleetTelemetry request,
+        CancellationToken cancellationToken)
+    {
+        if (request.Robot.AssignedMapKey is null || request.Robot.AssignedFrameId is null)
+            throw new ServiceUnavailableException("Robot map context is not configured.", "MAP_CONTEXT_UNCONFIGURED");
+        if (!string.Equals(request.Report.MapKey, request.Robot.AssignedMapKey, StringComparison.Ordinal) ||
+            !string.Equals(request.Report.FrameId, request.Robot.AssignedFrameId, StringComparison.Ordinal))
+        {
+            // The robot list shows WRONG_MAP from this instead of a silent DISCONNECTED (ADR-0066 round 3).
+            store.RecordRejected(request.Robot.RobotCode,
+                new FleetRejectedReport(request.Report.MapKey, request.Report.FrameId, clock.GetUtcNow()));
+            // The robot's own assignment, so its AWAITING_MAP log can name the map it waits for (ADR-0090).
+            throw new ConflictException("Telemetry map/frame context does not match robot configuration.", "MAP_CONTEXT_MISMATCH",
+                new Dictionary<string, string[]>
+                {
+                    ["assignedMapKey"] = [request.Robot.AssignedMapKey],
+                    ["assignedFrameId"] = [request.Robot.AssignedFrameId],
+                });
+        }
+
+        var now = clock.GetUtcNow();
+        var state = new FleetTelemetrySnapshot(request.Robot, request.Report, now);
+        var result = await store.ApplyAsync(state, cancellationToken);
+        if (result.Applied && !request.IsConnectionConfirmedForCredential)
+        {
+            try
+            {
+                await connectionConfirmationStore.TryRecordFirstAcceptedAsync(
+                    request.Robot.RobotCode, request.VerifiedCredentialHash,
+                    request.Report.MapKey, request.Report.FrameId, now, cancellationToken);
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(exception,
+                    "Accepted Fleet Sync report could not persist first connection confirmation for robot {RobotCode}; telemetry remains accepted.",
+                    request.Robot.RobotCode);
+            }
+        }
+        return new SyncFleetTelemetryResult(!result.Applied, now, result.Current);
+    }
+}

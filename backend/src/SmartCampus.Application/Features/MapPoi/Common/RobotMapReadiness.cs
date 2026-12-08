@@ -7,28 +7,6 @@ using SmartCampus.Domain.Entities;
 namespace SmartCampus.Application.Features.MapPoi;
 
 /// <summary>
-/// Ready, or the first condition that failed with its code and Vietnamese sentence. <see cref="Detail"/> is a smaller second
-/// sentence about the history behind it (the newest check was on another map or failed); writers' 409s use only
-/// <see cref="Message"/>.
-/// </summary>
-public sealed record RobotMapReadinessResult(string? Code, string? Message, string? Detail = null)
-{
-    public static readonly RobotMapReadinessResult Ready = new(null, null);
-
-    public bool IsReady => Code is null;
-}
-
-/// <summary>
-/// What a robot list row and a map's running robot show (ADR-0066). <see cref="NextStep"/> is the setup step to do next,
-/// for display only: it never changes <see cref="State"/>.
-/// </summary>
-public sealed record RobotReadinessView(
-    string State, string? ReasonCode, string? Reason, Guid? MapVersionId, string? MapLabel,
-    DateTimeOffset? DeploymentCheckedAt, bool ReportingOnAssignedMap, string? NextStep = null, string? Detail = null);
-
-public sealed record RunningRobotView(Guid Id, string RobotCode, string? DisplayName, RobotReadinessView Readiness);
-
-/// <summary>
 /// ADR-0066: the one rule for "this robot can be used on map version M". Every writer and reader that needs it asks here:
 /// POI verification and import, route test runs, Tour create, slots, the robot list, READY, Start and dispatch.
 /// The labels come from <see cref="Robot.AssignedMapVersion"/> and <see cref="MapDeploymentCheck.MapVersion"/> with their
@@ -192,22 +170,4 @@ public static class RobotMapReadiness
 
     private static string Time(DateTimeOffset at) =>
         at.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM HH:mm", CultureInfo.InvariantCulture);
-}
-
-/// <summary>The robot assigned to a map version, with its readiness; one area holds at most one robot.</summary>
-public static class MapRunningRobot
-{
-    public static RunningRobotView? ForMap(MapVersion map, IReadOnlyCollection<Robot> assignedRobots,
-        IReadOnlyCollection<MapDeploymentCheck> latestChecks, IReadOnlyList<FleetTelemetrySnapshot> telemetry,
-        DateTimeOffset now, FleetSyncSettings settings)
-    {
-        var robot = assignedRobots.Where(item => item.AssignedMapVersionId == map.Id)
-            .OrderBy(item => item.RobotCode, StringComparer.Ordinal).FirstOrDefault();
-        if (robot is null) return null;
-        var latest = latestChecks.Where(check => check.RobotId == robot.Id)
-            .OrderByDescending(check => check.CheckedAt).ThenByDescending(check => check.Id).FirstOrDefault();
-        var snapshot = telemetry.FirstOrDefault(item => string.Equals(item.Robot.RobotCode, robot.RobotCode, StringComparison.Ordinal));
-        return new(robot.Id, robot.RobotCode, robot.DisplayName, RobotMapReadiness.ToView(robot, latest,
-            RobotMapReadiness.IsReportingOnAssignedMap(robot, snapshot, now, settings)));
-    }
 }

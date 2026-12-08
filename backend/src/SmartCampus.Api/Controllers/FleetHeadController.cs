@@ -64,23 +64,3 @@ public sealed class FleetHeadController(ISender sender) : ControllerBase
         command.PanSteps, command.TiltSteps, command.PanDir, command.TiltDir, command.PanDeg, command.TiltDeg, command.TtlMs,
         command.SweepDeg);
 }
-
-public sealed record FleetHeadPollRequest(Guid? Epoch, long AfterSeq, int WaitMs, FleetHeadStateRequest? Head);
-
-public sealed record FleetHeadStateRequest(string State, bool Referenced, double? PanDeg, double? TiltDeg, DateTimeOffset? ObservedAt);
-
-public sealed record FleetHeadPollResponse(Guid Epoch, FleetHeadWireCommand[] Commands);
-
-/// <summary>Only the fields of the command's kind appear on the wire.</summary>
-public sealed record FleetHeadWireCommand(
-    long Seq,
-    string Kind,
-    DateTimeOffset IssuedAt,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PanSteps,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TiltSteps,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PanDir,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TiltDir,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? PanDeg,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TiltDeg,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TtlMs,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? SweepDeg);

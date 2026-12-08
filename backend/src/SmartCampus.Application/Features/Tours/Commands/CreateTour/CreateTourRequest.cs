@@ -1,0 +1,5 @@
+using SmartCampus.Application.Common.Abstractions.Messaging;
+
+namespace SmartCampus.Application.Features.Tours.Commands.CreateTour;
+
+public sealed record CreateTourRequest(Guid RequestId, CreateTourInput Configuration);

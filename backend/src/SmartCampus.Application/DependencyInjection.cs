@@ -12,7 +12,6 @@ using SmartCampus.Application.Features.StaffNotifications;
 using SmartCampus.Application.Features.StreamRelay;
 using SmartCampus.Application.Features.StudentQuestions;
 using SmartCampus.Application.Features.Tours;
-using SmartCampus.Application.Features.TourTalk;
 
 namespace SmartCampus.Application;
 
@@ -59,9 +58,8 @@ public static class DependencyInjection
         services.AddScoped<StreamEntitlement>();
         services.AddScoped<GuideVoiceEntitlement>();
 
-        // Single-instance in-memory rate/lockout/talk stores
+        // Single-instance in-memory rate/lockout guards
         services.AddSingleton<StudentQuestionGate>();
-        services.AddSingleton<TourTalkStore>();
         services.AddSingleton<InvitationCodeGuard>();
         services.AddSingleton<LoginAttemptGate>();
 

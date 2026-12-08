@@ -6,8 +6,6 @@ using SmartCampus.Infrastructure.Persistence.Repositories;
 
 namespace SmartCampus.Infrastructure.Integrations.FleetSync;
 
-public sealed record FleetRobotCredentialProvisionResult(string RobotCode, string Credential);
-
 /// <summary>One-shot operator tooling; never registered as a runtime API capability.</summary>
 public sealed class FleetRobotCredentialProvisioner
 {
