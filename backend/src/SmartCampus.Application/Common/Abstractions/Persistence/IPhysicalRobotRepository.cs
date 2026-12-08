@@ -21,7 +21,3 @@ public interface IPhysicalRobotRepository
     /// </summary>
     Task<bool> TryInsertRegisteredRobotAsync(Robot robot, AuditLog auditLog, CancellationToken cancellationToken);
 }
-
-/// <summary>What the shared robot rule needs to judge an upcoming Tour: its robot, revision and the revision's map with its area.</summary>
-public sealed record UpcomingTourTarget(Guid TourId, string TourName, DateTimeOffset ScheduledStartAt, Guid RobotId,
-    RouteRevision Revision, MapVersion Map);

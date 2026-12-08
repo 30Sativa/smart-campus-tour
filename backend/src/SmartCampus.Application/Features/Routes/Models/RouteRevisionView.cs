@@ -1,0 +1,29 @@
+using SmartCampus.Domain.Entities;
+using SmartCampus.Application.Common.Models;
+
+namespace SmartCampus.Application.Features.Routes;
+
+public sealed record RouteRevisionView(Guid RouteId, Guid RevisionId, int RevisionNumber, string Name,
+    string? Description, Guid MapVersionId, string MapKey, string MapPackageSha256,
+    decimal StartX, decimal StartY, decimal StartYaw, string EndMode, decimal? EndX, decimal? EndY,
+    decimal? EndYaw, string ConfigurationFingerprint, bool IsSubmitted, string VerificationStatus,
+    Guid? EffectiveTestRunId, string DurationStatus, int DwellDurationSeconds,
+    IReadOnlyList<RouteRevisionStopView> Stops, IReadOnlyList<RouteTestRunView> TestRuns,
+    IReadOnlyList<RouteRevisionSummaryView> RevisionHistory, IReadOnlyList<string> EligibilityIssues,
+    bool IsActive = true, string RowVersion = "",
+    // docs/lich-tour-theo-ca.md §4: kept apart from EligibilityIssues, which READY reads as stale POI evidence.
+    string ScheduleFit = "UNKNOWN", int? ExpectedDurationSeconds = null,
+    // ADR-0062: names of the stops whose POI is retired or discarded now. A new Tour is refused on such a revision.
+    IReadOnlyList<string>? RetiredPoiNames = null,
+    // ADR-0023 addendum: the other submitted saves the applied result also covers, and the Tours still to run on this save.
+    IReadOnlyList<RouteSharedResultRevisionView>? SharedResultRevisions = null,
+    IReadOnlyList<RouteScheduledTourView>? ScheduledTours = null,
+    // ADR-0065: a voting route; VerificationStatus may then be LEGS_INCOMPLETE. LegCoverage is null on a fixed route.
+    bool ViewerChoosesNextStop = false, RouteLegCoverageView? LegCoverage = null,
+    // Only GET /api/routes fills it: whether any active robot is ready for this revision on its map, by the rule Tour
+    // create applies (TourTarget.RobotBlockReason, ADR-0066). Null on every other view of a revision.
+    bool? HasReadyRobot = null,
+    // A stop saved before ADR-0060 has no approved narration (NarrationRevisionId NULL): no new Tour until resaved.
+    bool NarrationNotApproved = false,
+    // Who closed the route for new Tours, from the ROUTE_DEACTIVATED audit; null while open.
+    ActorStamp? DeactivatedBy = null);

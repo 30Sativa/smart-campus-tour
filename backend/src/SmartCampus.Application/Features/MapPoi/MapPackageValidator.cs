@@ -5,21 +5,6 @@ using FluentValidation.Results;
 
 namespace SmartCampus.Application.Features.MapPoi;
 
-public sealed record MapPackageMetadata(
-    string ImageFileName,
-    int ImageWidth,
-    int ImageHeight,
-    decimal Resolution,
-    decimal OriginX,
-    decimal OriginY,
-    decimal OriginYaw,
-    bool Negate,
-    decimal OccupiedThreshold,
-    decimal FreeThreshold,
-    string FrameId);
-
-public sealed record ValidatedMapPackage(MapPackageMetadata Metadata, byte[] Pixels, byte[] Sha256, string YamlFileName);
-
 /// <summary>Accepts the bounded ROS map-server format used in robot/robot_maps.</summary>
 public static class MapPackageValidator
 {

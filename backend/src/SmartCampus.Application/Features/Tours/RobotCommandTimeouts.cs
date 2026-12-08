@@ -5,9 +5,6 @@ using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours;
 
-/// <summary>What the clock or the telemetry stream says must happen to an open command; null for nothing yet.</summary>
-public sealed record RobotCommandTimeout(string State, string Reason);
-
 /// <summary>The sweeper rules of ADR-0042 §3, on server time. Poll applies the same stream rule.</summary>
 public static class RobotCommandTimeouts
 {

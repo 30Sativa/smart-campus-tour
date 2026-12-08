@@ -4,27 +4,6 @@ using System.Text;
 
 namespace SmartCampus.Application.Features.StreamRelay;
 
-public static class StreamTokenKinds
-{
-    /// <summary>A Student browser session (subject = BrowserSessions.Id).</summary>
-    public const string Student = "S";
-
-    /// <summary>A Staff user watching through a camera lease (subject = user id).</summary>
-    public const string Staff = "T";
-
-    /// <summary>ADR-0063: a Student browser session watching its Tour's fallback video (subject = BrowserSessions.Id).</summary>
-    public const string Fallback = "F";
-
-    /// <summary>ADR-0072: the Tour's Operator speaking on its guide voice path (subject = user id).</summary>
-    public const string VoicePublisher = "P";
-
-    /// <summary>ADR-0072: a Student browser session hearing its Tour's guide voice (subject = BrowserSessions.Id).</summary>
-    public const string VoiceListener = "L";
-}
-
-/// <summary>What a valid token says. <see cref="ExpiresAt"/> is checked by the caller, not by <see cref="StreamTokens.Read"/>.</summary>
-public sealed record StreamTokenClaims(string Kind, Guid Subject, string RobotCode, DateTimeOffset ExpiresAt);
-
 /// <summary>
 /// ADR-0055 relay token: <c>v1.kind.subject.robot.expires.signature</c>, HMAC-SHA256 with a key derived from
 /// <c>QuestRelay:Key</c>. Opaque to the browser; the backend checks it again on every relay connection.

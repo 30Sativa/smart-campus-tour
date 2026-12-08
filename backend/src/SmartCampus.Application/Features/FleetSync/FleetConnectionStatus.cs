@@ -3,9 +3,6 @@ using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.FleetSync;
 
-/// <summary>A refused report the robot list shows, with the sentence telling Technical Staff what to change.</summary>
-public sealed record FleetRejectedReportView(string MapKey, string FrameId, DateTimeOffset At, string Message);
-
 /// <summary>
 /// The robot list's connection column, shared by the robot list, the Technical dashboard and diagnostics. CONNECTED is
 /// <see cref="FleetSyncFreshness.IsFresh"/>. WRONG_MAP replaces CONNECTED/AWAITING_DATA/DISCONNECTED when the robot's

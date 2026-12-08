@@ -1,0 +1,49 @@
+using MediatR;
+using SmartCampus.Application.Common.Abstractions.FleetSync;
+using SmartCampus.Application.Common.Abstractions.Persistence;
+using SmartCampus.Application.Features.FleetSync;
+
+namespace SmartCampus.Application.Features.MapPoi;
+
+public sealed record PhysicalRobotStatus(
+    Guid Id,
+    string RobotCode,
+    string? DisplayName,
+    DateTimeOffset? FirstAcceptedSyncAt,
+    string? FirstAcceptedMapKey,
+    string? FirstAcceptedFrameId,
+    string ConnectionStatus,
+    DateTimeOffset? LastSyncReceivedAt,
+    string CredentialStatus,
+    DateTimeOffset? CredentialIssuedAt,
+    Guid? CredentialIssuedByUserId,
+    string? CredentialIssuedByName,
+    string? CredentialHint,
+    DateTimeOffset? CredentialRevokedAt,
+    Guid? CredentialRevokedByUserId,
+    string? CredentialRevokedByName,
+    string RowVersion,
+    Guid? AssignedMapVersionId,
+    string? AssignedAreaName,
+    int? AssignedVersionNumber,
+    string? AssignedMapKey,
+    string? AssignedFrameId,
+    DateTimeOffset? MapAssignedAt,
+    string? MapAssignedByName,
+    string? LatestDeployedMapKey,
+    string? LatestDeployedFrameId,
+    bool? LatestDeploymentPassed,
+    DateTimeOffset? DeactivatedAt,
+    string? DeactivationReason,
+    bool NeedsInspection,
+    Guid? CurrentTourId,
+    string? CurrentTourName,
+    string? CurrentTourState,
+    bool IsDispatchEnabled,
+    RobotReadinessView Readiness,
+    FleetRejectedReportView? LastRejectedReport = null,
+    RobotMapLoadStatusView? MapLoad = null,
+    // MapKey/FrameId of the newest ACCEPTED report (in-memory, received at LastSyncReceivedAt); null when none was
+    // accepted since the API started. A refused report is in LastRejectedReport instead, never here.
+    string? LatestReportMapKey = null,
+    string? LatestReportFrameId = null);

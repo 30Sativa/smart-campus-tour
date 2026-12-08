@@ -3,8 +3,6 @@ using Microsoft.AspNetCore.Mvc.Abstractions;
 
 namespace SmartCampus.Api.ApiDocumentation;
 
-internal sealed record ApiOperationDetails(string Tag, string Summary, string Description);
-
 /// <summary>Human-readable OpenAPI text kept next to the OpenAPI pipeline.</summary>
 internal static class ApiOperationDocumentation
 {

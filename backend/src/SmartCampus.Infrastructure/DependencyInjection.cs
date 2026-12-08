@@ -11,6 +11,7 @@ using SmartCampus.Application.Common.Abstractions.Monitoring;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Abstractions.RobotDiagnostics;
 using SmartCampus.Application.Common.Abstractions.Tours;
+using SmartCampus.Application.Common.Abstractions.TourTalk;
 using SmartCampus.Application.Features.FallbackVideo;
 using SmartCampus.Application.Features.FleetCamera;
 using SmartCampus.Application.Features.FleetHead;
@@ -33,6 +34,7 @@ using SmartCampus.Infrastructure.Integrations.FleetSync;
 using SmartCampus.Infrastructure.Integrations.Invitations;
 using SmartCampus.Infrastructure.Integrations.RobotDiagnostics;
 using SmartCampus.Infrastructure.Integrations.Tours;
+using SmartCampus.Infrastructure.Integrations.TourTalk;
 using SmartCampus.Infrastructure.Monitoring;
 using SmartCampus.Infrastructure.Persistence;
 using SmartCampus.Infrastructure.Persistence.Internal;
@@ -196,6 +198,7 @@ public static class DependencyInjection
             configuration.GetValue<int?>("FleetCamera:PollSeconds") ?? 5,
             configuration.GetValue<int?>("FleetCamera:RobotListeningWithinSeconds") ?? 20));
         services.AddSingleton<ICameraDemandStore, InMemoryCameraDemandStore>();
+        services.AddSingleton<ITourTalkStore, InMemoryTourTalkStore>();
 
         // ADR-0055: reading the public relay needs a backend token; unset QuestRelay hands out none.
         services.AddSingleton(new StreamRelaySettings(

@@ -55,14 +55,3 @@ public sealed class FleetCommandsController(ISender sender) : ControllerBase
         _ => new FleetCancelCommand(command.Id, command.Kind, command.LegId!.Value, command.IssuedAt)
     };
 }
-
-public sealed record FleetCommandPollRequest(Guid StreamId);
-public sealed record FleetCommandPollResponse(object? Command);
-public sealed record FleetGoToCommand(Guid CommandId, string Kind, Guid LegId, string MapKey, string FrameId, double X, double Y, double Yaw,
-    Guid? StopId, DateTimeOffset IssuedAt, DateTimeOffset AcceptBy);
-public sealed record FleetCancelCommand(Guid CommandId, string Kind, Guid LegId, DateTimeOffset IssuedAt);
-public sealed record FleetLoadMapCommand(Guid CommandId, string Kind, Guid? MapVersionId, string? MapKey, string? FrameId, string? PackageSha256, DateTimeOffset IssuedAt);
-/// <summary>ADR-0090 payload; NavUp is the first name of NavRunning, still read from robots that send only it.</summary>
-public sealed record FleetMapLoadResultPayload(Guid? MapVersionId, string? PackageSha256, string? MapKey, string? FrameId, bool? NavUp = null,
-    bool? NavRunning = null);
-public sealed record FleetCommandResultRequest(Guid CommandId, Guid? LegId, Guid StreamId, DateTimeOffset ReportedAt, string Phase, string? Outcome, string? Reason, FleetMapLoadResultPayload? Payload = null);

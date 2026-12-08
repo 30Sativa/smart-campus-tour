@@ -1,44 +1,5 @@
 namespace SmartCampus.Domain.Entities;
 
-/// <summary>Stored and wire values of <see cref="RobotCommand.Kind"/> (ADR-0042 §2).</summary>
-public static class RobotCommandKinds
-{
-    public const string GoTo = "GoTo";
-    public const string Cancel = "Cancel";
-    public const string LoadMap = "LoadMap";
-}
-
-/// <summary>Stored values of <see cref="RobotCommand.Purpose"/> (ADR-0090).</summary>
-public static class RobotCommandPurposes
-{
-    public const string Tour = "TOUR";
-    public const string LoadMap = "LOAD_MAP";
-    public const string PoiCheck = "POI_CHECK";
-    public const string RouteTest = "ROUTE_TEST";
-    public const string Mapping = "MAPPING";
-}
-
-/// <summary>Stored values of <see cref="RobotCommand.State"/> (ADR-0042 §3).</summary>
-public static class RobotCommandStates
-{
-    public const string Pending = "PENDING";
-    public const string Delivered = "DELIVERED";
-    public const string Accepted = "ACCEPTED";
-    public const string Arrived = "ARRIVED";
-    public const string Failed = "FAILED";
-    public const string Cancelled = "CANCELLED";
-    public const string Rejected = "REJECTED";
-    public const string Expired = "EXPIRED";
-    public const string Unknown = "UNKNOWN";
-    public const string Reconciled = "RECONCILED";
-}
-
-public static class RobotLegKinds
-{
-    public const string ToPoi = "TO_POI";
-    public const string ToEnd = "TO_END";
-}
-
 public partial class RobotCommand
 {
     public const string LegEndedReason = "LEG_ENDED";

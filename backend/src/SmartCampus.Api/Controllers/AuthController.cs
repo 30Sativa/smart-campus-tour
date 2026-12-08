@@ -115,7 +115,3 @@ public sealed class AuthController(ISender sender, IConfiguration configuration)
     private static AuthResponse ToResponse(AuthSessionResult session) =>
         new(session.AccessToken, session.UserId, session.Username, session.Role);
 }
-
-public sealed record LoginRequest(string Username, string Password);
-
-public sealed record AuthResponse(string AccessToken, Guid UserId, string Username, string Role);

@@ -46,8 +46,3 @@ public static class InvitationReissueRequests
     public static string Reason(AuditLog audit) =>
         JsonSerializer.Deserialize<JsonElement>(audit.DataJson!).GetProperty("reason").GetString()!;
 }
-
-public sealed record ReissueRequestView(string State, string Reason, DateTimeOffset RequestedAt, DateTimeOffset? DecidedAt,
-    string? RejectReason);
-/// <summary>A pending request with its invitation, roster row, registration and Tour loaded (read-only).</summary>
-public sealed record PendingReissueRequest(AuditLog Request, Invitation Invitation);

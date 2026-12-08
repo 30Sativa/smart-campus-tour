@@ -10,14 +10,3 @@ namespace SmartCampus.Application.Features.MapPoi;
 /// retiring changes none of them.
 /// </summary>
 public sealed record ListPoiScheduledToursQuery(Guid ProposalId) : IRequest<IReadOnlyList<RouteScheduledTourView>>;
-
-public sealed class ListPoiScheduledToursQueryHandler(IPoiProposalRepository proposalRepository)
-    : IRequestHandler<ListPoiScheduledToursQuery, IReadOnlyList<RouteScheduledTourView>>
-{
-    public async Task<IReadOnlyList<RouteScheduledTourView>> Handle(ListPoiScheduledToursQuery query, CancellationToken ct)
-    {
-        _ = await proposalRepository.FindProposalAsync(query.ProposalId, ct)
-            ?? throw new NotFoundException("POI proposal", query.ProposalId);
-        return await proposalRepository.ListScheduledToursUsingAsync(query.ProposalId, ct);
-    }
-}
