@@ -149,6 +149,8 @@ class FleetBridgeNode(Node):
         self._sample_timer = self.create_timer(sample_period_sec, self._sample_tf)
 
         report_state = ReportState(config)
+        self._report_state = report_state
+        self._worker = None
         self._commands = None
         self._command_worker = None
         commands_enabled = bool(self.get_parameter('commands_enabled').value)
@@ -176,7 +178,12 @@ class FleetBridgeNode(Node):
             if not map_load_enabled:
                 return None
             from .map_load import MapLoadExecutor, RobotScriptNavController
-            return MapLoadExecutor(cmd_transport, RobotScriptNavController(), on_log=self.get_logger().warning).execute
+            return MapLoadExecutor(
+                cmd_transport,
+                RobotScriptNavController(),
+                on_log=self.get_logger().warning,
+                on_map_loaded=self._on_map_loaded,
+            ).execute
 
         link_timeout_sec = float(self.get_parameter('motion_permit_link_timeout_sec').value)
         permit_period_sec = float(self.get_parameter('motion_permit_period_sec').value)
@@ -299,7 +306,7 @@ class FleetBridgeNode(Node):
             self.get_logger().info('Mini PC diagnostics report enabled.')
         self.get_logger().info(
             'Fleet Bridge started with commands enabled; do not run another goal sender on this robot.'
-            if self._command_worker is not None else
+            if commands_enabled else
             'Fleet Bridge started in telemetry-only mode; HTTPS runs on a background thread.')
 
     def create_subscription(self, *args, event_callbacks=None, **kwargs):
@@ -464,8 +471,8 @@ class FleetBridgeNode(Node):
         with self._observation_lock:
             pose = dict(self._pose) if self._pose is not None else None
         planned_path = self._planned_path.current() if self._planned_path is not None else None
-        # Without the command path there is no authoritative execution-state source or backend legId.
-        if self._commands is None:
+        # Without the full command+readiness path there is no authoritative execution-state source or backend legId.
+        if self._commands is None or self._readiness is None:
             return {'pose': pose, 'status': 'UNKNOWN', 'planned_path': planned_path}
         snapshot = {'pose': pose, 'planned_path': planned_path, **self._commands.snapshot()}
         readiness = self._readiness.view()
@@ -476,9 +483,26 @@ class FleetBridgeNode(Node):
                         fault_code=readiness.fault_code)
         return snapshot
 
+    def _on_map_loaded(self, new_map_key: str, new_frame_id: str) -> None:
+        if new_frame_id:
+            self._map_frame = new_frame_id
+        if self._commands is not None:
+            self._commands.update_map_context(new_map_key, new_frame_id or self._map_frame)
+        if self._worker is not None:
+            if new_map_key:
+                self._worker.resume_with_map(new_map_key, new_frame_id or self._map_frame)
+                self.get_logger().info(
+                    f'Map loaded ({new_map_key}, frame={new_frame_id or self._map_frame}); resuming Fleet Sync telemetry.')
+            else:
+                self._worker.enter_awaiting_map('MAP_UNLOADED')
+                self.get_logger().info('Map unloaded; Fleet Sync paused awaiting next LoadMap command.')
+
     def _on_worker_state(self, state: str, reason: str):
         if state == 'connected':
             self.get_logger().info(f'Fleet Sync acknowledged ({reason}).')
+        elif state == 'awaiting_map':
+            self.get_logger().warning(
+                f'Map on MiniPC ({reason}) differs from assigned map; waiting for LoadMap command.')
         elif state == 'retrying':
             self.get_logger().warning(
                 f'Fleet Sync retry/recovery scheduled ({reason}); one-report buffer only.')

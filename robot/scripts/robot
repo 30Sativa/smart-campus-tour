@@ -975,9 +975,9 @@ def check_teleop(p, env, procs):
 # when the wanted mode changes.
 FLEET_UNIT = 'sct-fleet.service'
 FLEET_STATUS = 'fleet-service.json'
-SYNC_LINES = (('Fleet Sync acknowledged', 'connected'), ('Fleet Sync retry/recovery', 'retrying'),
-              ('Fleet Sync paused', 'waiting_clock'), ('Fleet Sync stopped', 'fatal'),
-              ('configuration error', 'config_error'))
+SYNC_LINES = (('Fleet Sync acknowledged', 'connected'), ('waiting for LoadMap command', 'awaiting_map'),
+              ('Fleet Sync retry/recovery', 'retrying'), ('Fleet Sync paused', 'waiting_clock'),
+              ('Fleet Sync stopped', 'fatal'), ('configuration error', 'config_error'))
 
 
 def fleet_wanted_commands(p):

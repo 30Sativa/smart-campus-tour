@@ -225,6 +225,28 @@ def update_env_file(path: Path, updates: dict[str, str | None], private: bool = 
         raise MapLoadError('CONFIG_WRITE_FAILED', f'Could not write {path}: {error}') from None
 
 
+def read_map_context_from_env(path: Path, default_frame_id: str = 'map') -> tuple[str, str]:
+    """Read FLEET_ROBOT_MAP_KEY and FLEET_ROBOT_FRAME_ID from fleet-sync.env."""
+    map_key = ''
+    frame_id = default_frame_id
+    if not path.exists():
+        return map_key, frame_id
+    for raw in path.read_text(encoding='utf-8').splitlines():
+        stripped = raw.strip()
+        if not stripped or stripped.startswith('#') or '=' not in stripped:
+            continue
+        if stripped.startswith('export '):
+            stripped = stripped[len('export '):].strip()
+        key, val = stripped.split('=', 1)
+        key = key.strip()
+        val = val.strip().strip('"\'')
+        if key == 'FLEET_ROBOT_MAP_KEY':
+            map_key = val
+        elif key == 'FLEET_ROBOT_FRAME_ID' and val:
+            frame_id = val
+    return map_key, frame_id
+
+
 class MapLoadExecutor:
     """Executes one LoadMapCommand end-to-end and returns (outcome, reason, payload)."""
 
@@ -234,11 +256,13 @@ class MapLoadExecutor:
         nav_controller: NavController,
         paths: MapLoadPaths | None = None,
         on_log=None,
+        on_map_loaded=None,
     ):
         self._downloader = downloader
         self._nav = nav_controller
         self._paths = paths or MapLoadPaths.default()
         self._log = on_log or (lambda msg: None)
+        self._on_map_loaded = on_map_loaded
 
     def execute(self, command: LoadMapCommand) -> tuple[str, str | None, dict[str, object] | None]:
         try:
@@ -250,6 +274,8 @@ class MapLoadExecutor:
             return 'FAILED', error.code, None
 
     def _execute_unload(self) -> tuple[str, str | None, dict[str, object]]:
+        if not self._nav.stop_nav():
+            raise MapLoadError('NAV_START_FAILED', 'Could not stop Nav2 during map unload')
         update_env_file(
             self._paths.fleet_env_path,
             {
@@ -260,8 +286,9 @@ class MapLoadExecutor:
             },
             private=True,
         )
-        if not self._nav.stop_nav():
-            raise MapLoadError('NAV_START_FAILED', 'Could not stop Nav2 during map unload')
+        if self._on_map_loaded is not None:
+            map_key, frame_id = read_map_context_from_env(self._paths.fleet_env_path)
+            self._on_map_loaded(map_key, frame_id)
         return 'ARRIVED', None, {
             'mapVersionId': None,
             'packageSha256': None,
@@ -284,6 +311,8 @@ class MapLoadExecutor:
         )
         map_rel = extract_map_package(zip_path, self._paths.robot_maps_dir, command.map_key)
         update_env_file(self._paths.runtime_env_path, {'MAP': map_rel}, private=False)
+        if not self._nav.restart_nav():
+            raise MapLoadError('NAV_START_FAILED', 'Could not restart Nav2 with new map')
         update_env_file(
             self._paths.fleet_env_path,
             {
@@ -294,8 +323,9 @@ class MapLoadExecutor:
             },
             private=True,
         )
-        if not self._nav.restart_nav():
-            raise MapLoadError('NAV_START_FAILED', 'Could not restart Nav2 with new map')
+        if self._on_map_loaded is not None:
+            map_key, frame_id = read_map_context_from_env(self._paths.fleet_env_path, command.frame_id)
+            self._on_map_loaded(map_key or command.map_key, frame_id or command.frame_id)
 
         return 'ARRIVED', None, {
             'mapVersionId': command.map_version_id,

@@ -51,7 +51,7 @@ public sealed class FleetWrongMapConnectionTests
         var row = await ListAsync();
         Assert.Equal("WRONG_MAP", row.ConnectionStatus);
         Assert.Equal(new FleetRejectedReportView("test123-v1", "map", clock.GetUtcNow(),
-            "Robot đang gửi dữ liệu theo test123-v1, bị từ chối vì đang gán tang-6-v1. Đổi MapKey/FrameId trên MiniPC."),
+            "Robot đang chạy bản đồ test123-v1, chờ robot tự nạp tang-6-v1. Bấm Nạp lại nếu quá 10 phút."),
             row.LastRejectedReport);
         Assert.Equal("CONFIGURE_MINIPC", row.Readiness.NextStep);
     }
@@ -120,7 +120,7 @@ public sealed class FleetWrongMapConnectionTests
         Assign(newMap);
         await Assert.ThrowsAsync<ConflictException>(() => SendAsync(newMap, frameId: "odom"));
 
-        Assert.Equal("Robot đang gửi dữ liệu theo FrameId odom, bị từ chối vì đang gán tang-6-v1 với FrameId map. Đổi MapKey/FrameId trên MiniPC.",
+        Assert.Equal("Robot đang chạy bản đồ tang-6-v1 (FrameId odom), chờ robot tự nạp tang-6-v1 (FrameId map). Bấm Nạp lại nếu quá 10 phút.",
             (await ListAsync()).LastRejectedReport?.Message);
     }
 

@@ -1,6 +1,8 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.FleetSync.Commands.SyncFleetTelemetry;
 using SmartCampus.Application.Features.MapPoi;
 using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
 using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
@@ -87,5 +89,44 @@ public sealed partial class RobotIntegritySqlTests
             INSERT dbo.RobotCommands (Id, RobotId, Purpose, TourId, LegId, LegKind, Kind, State, IsOpen, IssuedAt)
             VALUES ('{Guid.NewGuid():D}', '{robot.Id:D}', 'TOUR', NULL, NULL, NULL, 'LoadMap', 'PENDING', 1, SYSDATETIMEOFFSET());
             """));
+    }
+
+    [SchemaV11Fact]
+    public async Task RobotSelfLoadMap_MismatchedTelemetryRejected_PollStillReturnsLoadMap()
+    {
+        await using var h = await Harness.Create();
+        var beteaV1 = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("betea", "Betea", Guid.NewGuid(), MapPackage("betea-1"))));
+        var beteaV2 = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("betea", "Betea", Guid.NewGuid(), MapPackage("betea-2"))));
+        Assert.Equal("betea-v2", beteaV2.MapKey);
+
+        var robot = await h.Robot(First);
+        await h.Send(new ChangePhysicalRobotMapAssignmentCommand(
+            robot.Id, h.TechnicalId, Guid.NewGuid(), Convert.ToBase64String(robot.RowVersion), beteaV2.Id));
+
+        // Telemetry sent with old map tang-1-khu-1-v1 is rejected with MAP_CONTEXT_MISMATCH.
+        var stream = Guid.NewGuid();
+        var identity = new SmartCampus.Application.Common.Abstractions.FleetSync.FleetRobotIdentity(
+            First, "PHYSICAL", null, false, beteaV2.MapKey, beteaV2.FrameId);
+        var report = new SmartCampus.Application.Common.Abstractions.FleetSync.FleetTelemetryReport(
+            First, stream, 1, DateTimeOffset.UtcNow, "tang-1-khu-1-v1", "map",
+            null, "UNKNOWN", null, null, null, null, null);
+        var rejected = await Assert.ThrowsAsync<ConflictException>(() => h.Send(new SyncFleetTelemetry(
+            identity, report, new byte[32], IsConnectionConfirmedForCredential: true)));
+        Assert.Equal("MAP_CONTEXT_MISMATCH", rejected.Code);
+
+        // Status message tells Technical Staff the robot is waiting to self-load instead of asking to edit MapKey/FrameId.
+        var statuses = await h.Send(new ListPhysicalRobotsQuery(false));
+        var status = Assert.Single(statuses, r => r.RobotCode == First);
+        Assert.Equal(FleetConnectionStatus.WrongMap, status.ConnectionStatus);
+        Assert.Equal(
+            "Robot đang chạy bản đồ tang-1-khu-1-v1, chờ robot tự nạp betea-v2. Bấm Nạp lại nếu quá 10 phút.",
+            status.LastRejectedReport?.Message);
+
+        // Poll still succeeds despite rejected telemetry and delivers LoadMap(betea-v2).
+        var polled = await h.Send(new PollRobotCommandCommand(First, stream));
+        Assert.NotNull(polled.Command);
+        Assert.Equal(RobotCommandKinds.LoadMap, polled.Command!.Kind);
+        Assert.Equal(beteaV2.Id, polled.Command.MapVersionId);
+        Assert.Equal("betea-v2", polled.Command.MapKey);
     }
 }

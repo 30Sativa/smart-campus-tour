@@ -39,8 +39,8 @@ public static class FleetConnectionStatus
         if (rejected.At < now - settings.SyncFreshness || rejected.At < assignedAt) return null;
         if (latest is not null && latest.ReceivedAt >= rejected.At) return null;
         var message = string.Equals(rejected.MapKey, assigned.MapKey, StringComparison.Ordinal)
-            ? $"Robot đang gửi dữ liệu theo FrameId {rejected.FrameId}, bị từ chối vì đang gán {assigned.MapKey} với FrameId {assigned.FrameId}. Đổi MapKey/FrameId trên MiniPC."
-            : $"Robot đang gửi dữ liệu theo {rejected.MapKey}, bị từ chối vì đang gán {assigned.MapKey}. Đổi MapKey/FrameId trên MiniPC.";
+            ? $"Robot đang chạy bản đồ {rejected.MapKey} (FrameId {rejected.FrameId}), chờ robot tự nạp {assigned.MapKey} (FrameId {assigned.FrameId}). Bấm Nạp lại nếu quá 10 phút."
+            : $"Robot đang chạy bản đồ {rejected.MapKey}, chờ robot tự nạp {assigned.MapKey}. Bấm Nạp lại nếu quá 10 phút.";
         return new(rejected.MapKey, rejected.FrameId, rejected.At, message);
     }
 }
