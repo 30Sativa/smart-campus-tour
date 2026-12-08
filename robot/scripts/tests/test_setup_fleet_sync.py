@@ -89,18 +89,32 @@ class SetupFleetSyncTests(unittest.TestCase):
     # Two questions only: RobotCode and the key. The URL is the default or --url; there is no probe.
     def test_first_install_asks_two_questions_and_saves_the_identity(self):
         system = FakeSystem(active=True)
-        result, out, err = self.run_main(["amr_05"], system)
+        line = "[WARN] [1] [robot_01.fleet_bridge]: No map configured; waiting for LoadMap command."
+        result, out, err = self.run_main(["amr_05"], system, self.status_after_save(state="awaiting_map", line=line))
 
         self.assertEqual(result, 0, err)
         self.assertEqual(self.prompts, ["RobotCode: ", "Robot credential (input hidden): "])
+        # Exactly the identity: the running service starts the bridge on it (ADR-0090, no map lines needed).
         values = self.env_values()
         self.assertEqual(set(values), {"FLEET_SYNC_URL", "FLEET_ROBOT_CODE", "FLEET_ROBOT_CREDENTIAL_FILE"})
         self.assertEqual(values["FLEET_SYNC_URL"], "https://api.fptcampustour.cloud/api/fleet/v1/sync")
         self.assertEqual(values["FLEET_ROBOT_CREDENTIAL_FILE"], str(self.home / ".config" / "campustour" / "amr_05.credential"))
         self.assertIn("Đã lưu danh tính. Dịch vụ sct-fleet sẽ tự tải và nạp bản đồ sau khi bạn gán trên web.", out)
-        # No MapKey yet, so no bridge can run: no waiting.
-        self.assertEqual(system.calls, [])
+        self.assertIn("✓ Dịch vụ sct-fleet đã chạy với amr_05 và đang chờ lệnh nạp bản đồ.", out)
         self.assertNotIn(TOKEN, out + err)
+
+    def test_a_map_mismatch_answer_proves_the_key(self):
+        self.with_map()
+        line = "Map on MiniPC (tang-1-v1) differs from assigned map (betea-v2); waiting for LoadMap command."
+        result, out, err = self.run_main(["amr_05"], FakeSystem(active=True),
+                                         self.status_after_save(state="awaiting_map", line=line))
+        self.assertEqual(result, 0, err)
+        self.assertIn("✓ Server đã nhận khóa của amr_05.", out)
+
+    def test_identity_only_with_a_stopped_service_names_it(self):
+        result, out, err = self.run_main(["amr_05"], FakeSystem(active=False))
+        self.assertEqual(result, 0, err)
+        self.assertIn("Dịch vụ sct-fleet chưa chạy: chạy robot fleet start rồi xem robot fleet status.", out)
 
     def test_url_flag_overrides_the_default_and_is_validated(self):
         result, _, err = self.run_main(["amr_05"], argv=["--url", "https://staging.example.test/api/fleet/v1/sync"])

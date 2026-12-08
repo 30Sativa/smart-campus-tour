@@ -366,7 +366,8 @@ class FleetSyncWorker:
         retry_attempt = 0
         while not self.stop_event.is_set() and not self.fatal_event.is_set():
             if not self._map_ready.is_set():
-                self._notify('awaiting_map', self.state.config.map_key or 'unassigned')
+                # An empty key: no map configured yet (fresh MiniPC or unloaded); nothing is reported until LoadMap.
+                self._notify('awaiting_map', self.state.config.map_key)
                 if self.wait(0.25):
                     return
                 if self._map_ready.is_set():
@@ -516,6 +517,8 @@ def _assigned_map_key(body: object) -> str | None:
 
 def awaiting_map_message(minipc_map_key: str, assigned_map_key: str | None) -> str:
     """The AWAITING_MAP log line; the assigned key only when the backend named it."""
+    if not minipc_map_key:
+        return 'No map configured; waiting for LoadMap command.'
     assigned = f' ({assigned_map_key})' if assigned_map_key else ''
     return f'Map on MiniPC ({minipc_map_key}) differs from assigned map{assigned}; waiting for LoadMap command.'
 
