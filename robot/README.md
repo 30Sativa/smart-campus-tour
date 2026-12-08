@@ -373,8 +373,15 @@ there is no image pull or Compose hardware profile.
 Once per MiniPC, and again only for a lost or leaked key or a new MiniPC. The key is shown once on the web:
 
 ```bash
-python3 ~/smart-campus-tour/robot/scripts/setup_fleet_sync.py
+robot fleet setup
 ```
+
+`robot fleet setup` runs `robot/scripts/setup_fleet_sync.py` from the installed launcher release
+(`~/.cache/sct-runtime/tools-<sha>/`), never from the `~/smart-campus-tour` checkout: that checkout is not pulled
+casually (the base `fleet_bridge` install links into it, `robot/docs/runtime-deploy.md`) and its copy can be older; on
+09/12/2026 it still asked for the Fleet Sync URL. A MiniPC without the launcher installs it first
+(`robot/docs/robot-launcher.md`, section 6). For debugging, the same script can be called directly from the release:
+`python3 ~/.cache/sct-runtime/tools-<sha>/robot/scripts/setup_fleet_sync.py`.
 
 It asks only `RobotCode` and `Robot credential` (hidden), writes the key file (0600) and updates only the three identity
 lines of `~/.config/campustour/fleet-sync.env` (any existing map lines remain compatible). The Fleet Sync URL is
