@@ -8,9 +8,9 @@ import { connectionStatusView, reading, sensorStatusView, sourceState, sourceSta
 import { readyButNotDriving } from './robot-readiness'
 import { ReadinessBadge } from './ReadinessBadge'
 import { setupText, wrongMapText } from './technical-format'
-import { ToneBadge } from './TechnicalUi'
-import { OverviewCard } from './TechnicalOverviewCharts'
-import { OVERVIEW_BAR, overviewBorderClass, overviewDotClass, overviewLinkClass, overviewTextClass } from './overview-palette'
+import { LiveDot, ToneBadge } from './TechnicalUi'
+import { OverviewCard, cardLinkClass } from './TechnicalOverviewCharts'
+import { OVERVIEW_BAR, overviewBorderClass, overviewDotClass, overviewTextClass } from './overview-palette'
 
 /**
  * The robots of the Technical overview, one card each: connection and readiness, the map, battery and Mini PC load.
@@ -34,30 +34,31 @@ function attentionOf(robot: TechnicalRobotSummary, readiness: PhysicalRobotOptio
 }
 
 /**
- * One ratio against 100%: a bar, its figure, and a word when it needs a look. A reading that is not current says
- * so instead; only battery keeps its last figure (grey, marked old), so an old CPU load never reads as now.
+ * One ratio against 100% on one line: the name, a thin bar, the figure, and a word when it needs a look. A reading
+ * that is not current says so instead; only battery keeps its last figure (grey, marked old), so an old CPU load
+ * never reads as now.
  */
 function Meter({ name, percent, state, alert, detail, staleFigure = false }: { name: string; percent: number | null; state: 'LIVE' | 'STALE' | 'UNAVAILABLE'; alert?: string; detail?: string; staleFigure?: boolean }) {
+  const row = 'grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-2.5 text-[12.5px]'
   if (state === 'UNAVAILABLE' || percent === null || (state === 'STALE' && !staleFigure)) {
     const text = state === 'LIVE' ? reading(null, '%') : sourceStateView[state].label
-    return <div className="text-xs text-[#64748b]"><span className="text-[#475569]">{name}</span> · <span>{text}</span></div>
+    return <div className={row}><span className="text-[#5b6b7f]">{name}</span><span aria-hidden="true" className="h-1.5 rounded-full bg-[#f1f5f9]" /><span className="text-[#5b6b7f]">{text}</span></div>
   }
   const stale = state === 'STALE'
   const value = Math.max(0, Math.min(100, percent))
   const fill = stale ? overviewDotClass.muted : alert ? overviewDotClass.warn : OVERVIEW_BAR
   return (
-    <div title={`${name}: ${value.toFixed(0)}%${stale ? ' (dữ liệu cũ)' : ''}`}>
-      <div className="flex items-baseline justify-between gap-2 text-xs">
-        <span className="truncate text-[#475569]">{name}{detail && <span className="text-[#64748b]"> · {detail}</span>}</span>
-        <span className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
-          {alert && !stale && <span className={`font-semibold ${overviewTextClass.warn}`}>{alert}</span>}
-          {stale && <span className="text-[#64748b]">cũ</span>}
-          <b className={`text-[13px] font-semibold tabular-nums ${stale ? 'text-[#64748b]' : 'text-[#0f172a]'}`}>{value.toFixed(0)}%</b>
-        </span>
-      </div>
-      <div aria-hidden="true" className="mt-1 h-2 overflow-hidden rounded-full bg-[#eef1f4]">
-        <span className={`block h-full rounded-full ${fill}`} style={{ width: `${value}%` }} />
-      </div>
+    <div className={row} title={`${name}: ${value.toFixed(0)}%${stale ? ' (dữ liệu cũ)' : ''}`}>
+      <span className="text-[#5b6b7f]">{name}</span>
+      <span aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-[#f1f5f9]">
+        <span className={`block h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none ${fill}`} style={{ width: `${value}%` }} />
+      </span>
+      <span className="flex items-baseline gap-1.5 whitespace-nowrap">
+        {alert && !stale && <span className={`font-semibold ${overviewTextClass.warn}`}>{alert}</span>}
+        {stale && <span className="text-[#5b6b7f]">cũ</span>}
+        {detail && <span className="text-[#5b6b7f]">{detail}</span>}
+        <b className={`font-semibold tabular-nums ${stale ? 'text-[#5b6b7f]' : 'text-[#0f172a]'}`}>{value.toFixed(0)}%</b>
+      </span>
     </div>
   )
 }
@@ -65,7 +66,7 @@ function Meter({ name, percent, state, alert, detail, staleFigure = false }: { n
 /** The map by name, its MapKey kept small for the MiniPC, and what is wrong with it in the server's words. */
 function MapFacts({ robot, readiness, label }: { robot: TechnicalRobotSummary; readiness: PhysicalRobotOption['readiness'] | undefined; label: string | null }) {
   return (
-    <div className="min-w-0 text-[12.5px] text-[#334155]">
+    <div className="min-w-0 text-[12.5px] text-[#2d3748]">
       {!robot.assignedMapKey ? <span>Chưa gán bản đồ</span>
         : label ? <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5"><span title={`MapKey ${robot.assignedMapKey}`}>{label}</span><span className="truncate font-mono text-[11px] text-[#94a3b8]">{robot.assignedMapKey}</span></p>
           : <span className="font-mono">{robot.assignedMapKey}</span>}
@@ -83,30 +84,31 @@ function RobotCard({ robot, readiness, mapLabel, readinessMapText }: { robot: Te
   const notes: ReactNode[] = []
   if (readyButNotDriving(readiness, robot)) notes.push(setupText.readyNotDriving)
   if (robot.connectionStatus === 'WRONG_MAP' && robot.lastRejectedReport) notes.push(wrongMapText(robot.lastRejectedReport, robot.assignedMapKey))
+  const live = robot.connectionStatus === 'CONNECTED' && robot.syncFresh
   return (
-    <li aria-label={`Robot ${robot.robotCode}`} className={`flex min-w-0 flex-col gap-3 rounded-xl border bg-white p-3.5 ${overviewBorderClass[attention ?? 'none']}`}>
+    <li aria-label={`Robot ${robot.robotCode}`} className={`grid min-w-0 content-start gap-2.5 rounded-[13px] border bg-white px-4 py-3.5 ${overviewBorderClass[attention ?? 'none']}`}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate text-[14px] font-semibold text-[#0f172a]">{robot.displayName ?? robot.robotCode}</p>
-          {robot.displayName && <p className="truncate font-mono text-[11.5px] text-[#64748b]">{robot.robotCode}</p>}
+          {robot.displayName && <p className="truncate font-mono text-[11.5px] text-[#5b6b7f]">{robot.robotCode}</p>}
         </div>
-        <ToneBadge tone={connection.tone}>{connection.label}</ToneBadge>
-      </div>
-      <div className="space-y-1">
         {readiness && <ReadinessBadge readiness={readiness} mapText={readinessMapText} />}
-        {notes.map((note, index) => <p key={index} className={`text-[11.5px] ${overviewTextClass.warn}`}>{note}</p>)}
-        <MapFacts robot={robot} readiness={readiness} label={mapLabel} />
       </div>
-      <div className="space-y-2.5">
+      <p className="flex min-w-0 items-center gap-2 text-[12.5px] text-[#2d3748]">
+        <LiveDot live={live} />
+        <span className={`font-semibold ${connection.tone === 'danger' ? 'text-[#b23e31]' : ''}`}>{connection.label}</span>
+      </p>
+      {notes.map((note, index) => <p key={index} className={`text-[11.5px] ${overviewTextClass.warn}`}>{note}</p>)}
+      <MapFacts robot={robot} readiness={readiness} label={mapLabel} />
+      <div className="grid gap-1.5">
         <Meter name="Pin" percent={robot.batteryPercent} state={sync} staleFigure alert={lowBattery(robot) ? 'Pin yếu' : undefined} />
         <Meter name="CPU" percent={robot.cpuPercent} state={diagnostics} alert={highCpu(robot) ? 'Tải cao' : undefined}
           detail={robot.cpuTemperatureCelsius !== null && diagnostics === 'LIVE' ? reading(robot.cpuTemperatureCelsius, ' °C') : undefined} />
-        {diagnostics === 'LIVE' && <p className="text-[11.5px] text-[#64748b]">LiDAR: {sensorStatusView(robot.lidarStatus).label} · IMU: {sensorStatusView(robot.imuStatus).label}</p>}
       </div>
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 border-t border-[#eef1f4] pt-2.5">
-        <span className="min-w-0 text-[11.5px] text-[#64748b]">{robot.lastSeenAt ? `Lần nhận cuối: ${formatDateTime(robot.lastSeenAt)}` : 'Chưa nhận dữ liệu'}</span>
-        <Link to={`/technical/monitoring?robot=${encodeURIComponent(robot.robotCode)}`} aria-label={`Giám sát ${robot.robotCode}`}
-          className={`inline-flex min-h-8 shrink-0 items-center gap-0.5 rounded-lg px-2 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb] ${overviewLinkClass}`}>
+      {diagnostics === 'LIVE' && <p className="text-[11.5px] text-[#5b6b7f]">LiDAR: {sensorStatusView(robot.lidarStatus).label} · IMU: {sensorStatusView(robot.imuStatus).label}</p>}
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 border-t border-[#f1f5f9] pt-2.5">
+        <span className="min-w-0 text-[11.5px] text-[#5b6b7f]">{robot.lastSeenAt ? `Lần nhận cuối: ${formatDateTime(robot.lastSeenAt)}` : 'Chưa nhận dữ liệu'}</span>
+        <Link to={`/technical/monitoring?robot=${encodeURIComponent(robot.robotCode)}`} aria-label={`Giám sát ${robot.robotCode}`} className={cardLinkClass}>
           Giám sát<ChevronRight size={14} aria-hidden="true" />
         </Link>
       </div>
@@ -134,9 +136,10 @@ export function RobotOverviewGrid({ robots, physical, mapLabelOf, readinessMapTe
   const attention = robots.filter(robot => attentionOf(robot, readinessOf(robot)) !== null).length
   return (
     <OverviewCard label="Robot và Mini PC" title={gridTitle(robots.length, attention)}
-      note={robots.length > 0 ? `Pin dưới ${LOW_BATTERY}% hoặc CPU trên ${HIGH_CPU}% được đánh dấu` : undefined}>
+      note={robots.length > 0 ? `Pin dưới ${LOW_BATTERY}% hoặc CPU trên ${HIGH_CPU}% được đánh dấu` : undefined}
+      action={robots.length > 0 ? <Link to="/technical/robots" className={cardLinkClass}>Xem tất cả robot</Link> : undefined}>
       {robots.length === 0 ? empty : (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3 p-4">
+        <ul className="grid gap-3 px-[18px] py-4 sm:grid-cols-2">
           {robots.map(robot => {
             const readiness = readinessOf(robot)
             return <RobotCard key={robot.id} robot={robot} readiness={readiness} mapLabel={mapLabelOf(robot.assignedMapKey)} readinessMapText={readiness ? readinessMapTextOf(readiness.mapVersionId) : null} />

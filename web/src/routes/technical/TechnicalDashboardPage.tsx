@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { Bot, ChevronRight, ListChecks, MapPinCheck, Wifi } from 'lucide-react'
-import { AutoRefreshToggle, LoadErrorPanel, LoadingPanel, PageHeader, RefreshButton, StatStrip, StatTile } from '../../components/ui/ConsolePrimitives'
+import { LoadErrorPanel, LoadingPanel, PageHeader, RefreshButton } from '../../components/ui/ConsolePrimitives'
 import { FleetBreakdown, HealthSummary, OverviewCard, WorkQueueChart } from '../../features/technical/TechnicalOverviewCharts'
 import { RobotOverviewGrid } from '../../features/technical/RobotOverviewGrid'
 import type { StatusTone } from '../../components/ui/status-tone'
 import { buttonClass } from '../../components/ui/ui-classes'
-import { Note, TechnicalPage, ToneBadge, ToneScaleProvider } from '../../features/technical/TechnicalUi'
-import { overviewLinkClass, overviewTextClass, overviewToneClass } from '../../features/technical/overview-palette'
+import { LiveRefreshToggle, Note, TechTile, TechTiles, TechnicalPage, ToneBadge, ToneScaleProvider } from '../../features/technical/TechnicalUi'
+import { overviewToneClass } from '../../features/technical/overview-palette'
 import { EmptyState } from '../../components/ui/EmptyState'
 import type { TechnicalActionItem, TechnicalKpiSummary } from '../../features/technical/api/diagnostics-api'
 import { errorText } from '../../features/technical/technical-format'
@@ -24,7 +24,7 @@ const severityLabel: Record<string, string> = { DANGER: 'Nghiêm trọng', WARNI
 const severityRank: Record<string, number> = { DANGER: 0, WARNING: 1 }
 const rankOf = (item: TechnicalActionItem) => severityRank[item.severity] ?? 2
 
-const quietLinkClass = `inline-flex min-h-8 shrink-0 items-center gap-0.5 rounded-lg px-2 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] ${overviewLinkClass}`
+const openLinkClass = 'inline-flex min-h-8 shrink-0 items-center gap-0.5 rounded-lg px-2 text-[13px] font-semibold text-[#285c7d] transition-colors duration-150 hover:bg-[#f1f8fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none'
 
 /** The four figures a Technical member opens the page for, each opening the page that acts on it. */
 function OverviewStats({ kpis, actionItems, robots }: { kpis: TechnicalKpiSummary; actionItems: TechnicalActionItem[]; robots: PhysicalRobotOption[] | undefined }) {
@@ -33,12 +33,12 @@ function OverviewStats({ kpis, actionItems, robots }: { kpis: TechnicalKpiSummar
   const routes = kpis.pendingRouteTestsCount + (kpis.routeRerunsCount ?? 0)
   const verification = kpis.pendingPoiVerificationsCount + routes
   return (
-    <StatStrip label="Số liệu chính" columns="sm:grid-cols-4">
-      <StatTile to="/technical/monitoring" icon={Wifi} label="Robot trực tuyến" value={`${kpis.connectedRobots}/${kpis.totalRobots}`} hint={kpis.totalRobots === 0 ? 'Chưa có robot' : kpis.totalRobots > kpis.connectedRobots ? `${kpis.totalRobots - kpis.connectedRobots} robot chưa trực tuyến` : 'Tất cả đang trực tuyến'} />
-      <StatTile to="/technical/robots" icon={Bot} label="Sẵn sàng chạy Tour" value={robots ? `${ready}/${robots.length}` : '-'} hint={!robots ? 'Đang tải' : robots.length === 0 ? 'Chưa có robot' : ready === robots.length ? 'Tất cả đã sẵn sàng' : `${robots.length - (ready ?? 0)} robot chưa sẵn sàng`} />
-      <StatTile icon={ListChecks} label="Việc cần xử lý" value={actionItems.length} tone={danger > 0 ? 'danger' : 'warn'} toneClassName={overviewTextClass[danger > 0 ? 'danger' : 'warn']} hint={danger > 0 ? `${danger} nghiêm trọng` : actionItems.length > 0 ? 'Không có việc nghiêm trọng' : 'Không có việc'} />
-      <StatTile to="/technical/pois" icon={MapPinCheck} label="Chờ kiểm chứng" value={verification} hint={`${kpis.pendingPoiVerificationsCount} POI, ${routes} tuyến chạy thử`} />
-    </StatStrip>
+    <TechTiles label="Số liệu chính">
+      <TechTile to="/technical/monitoring" icon={Wifi} label="Robot trực tuyến" value={`${kpis.connectedRobots}/${kpis.totalRobots}`} hint={kpis.totalRobots === 0 ? 'Chưa có robot' : kpis.totalRobots > kpis.connectedRobots ? `${kpis.totalRobots - kpis.connectedRobots} robot chưa trực tuyến` : 'Tất cả đang trực tuyến'} />
+      <TechTile to="/technical/robots" icon={Bot} label="Sẵn sàng chạy Tour" value={robots ? `${ready}/${robots.length}` : '-'} hint={!robots ? 'Đang tải' : robots.length === 0 ? 'Chưa có robot' : ready === robots.length ? 'Tất cả đã sẵn sàng' : `${robots.length - (ready ?? 0)} robot chưa sẵn sàng`} />
+      <TechTile icon={ListChecks} label="Việc cần xử lý" value={actionItems.length} tone={danger > 0 ? 'bad' : undefined} hint={danger > 0 ? `${danger} nghiêm trọng` : actionItems.length > 0 ? 'Không có việc nghiêm trọng' : 'Không có việc'} />
+      <TechTile to="/technical/pois" icon={MapPinCheck} label="Chờ kiểm chứng" value={verification} hint={`${kpis.pendingPoiVerificationsCount} POI, ${routes} tuyến chạy thử`} />
+    </TechTiles>
   )
 }
 
@@ -46,15 +46,15 @@ function ActionItemRow({ item, description }: { item: TechnicalActionItem; descr
   const to = technicalInternalLink(item.linkUrl)
   const label = severityLabel[item.severity]
   return (
-    <li className="flex items-center gap-3 px-4 py-2.5">
-      <div className="min-w-0 flex-1">
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-[18px] py-3.5 transition-colors duration-150 hover:bg-[#fafcfe] motion-reduce:transition-none">
+      <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-[13px] font-semibold text-[#0f172a]">{item.title}</span>
+          <span className="text-[13.5px] font-bold text-[#0f172a]">{item.title}</span>
           {label && <ToneBadge tone={severityTone[item.severity]}>{label}</ToneBadge>}
         </p>
-        <p className="mt-0.5 text-xs text-[#64748b]">{description}</p>
+        <p className="mt-0.5 text-[12.5px] text-[#5b6b7f]">{description}</p>
       </div>
-      {to && <Link to={to} className={quietLinkClass}>Mở<ChevronRight size={14} aria-hidden="true" /></Link>}
+      {to && <Link to={to} className={openLinkClass}>Mở<ChevronRight size={14} aria-hidden="true" /></Link>}
     </li>
   )
 }
@@ -80,8 +80,8 @@ export default function TechnicalDashboardPage() {
     <TechnicalPage><ToneScaleProvider value={overviewToneClass}>
       <PageHeader eyebrow="Giám sát" title="Tổng quan" description="Xem tình trạng robot và xử lý việc kỹ thuật đang chờ."
         action={<>
-          {data && <span className="text-xs text-[#64748b]">Cập nhật lúc {formatDateTime(data.collectedAt)}</span>}
-          <AutoRefreshToggle on={autoRefresh} onToggle={() => setAutoRefresh(value => !value)} seconds={REFRESH_MS / 1000} />
+          {data && <span className="text-[12.5px] text-[#5b6b7f]">Cập nhật lúc <span className="tabular-nums">{formatDateTime(data.collectedAt)}</span></span>}
+          <LiveRefreshToggle on={autoRefresh} onToggle={() => setAutoRefresh(value => !value)} seconds={REFRESH_MS / 1000} cycleKey={dashboard.dataUpdatedAt} />
           <RefreshButton refreshing={dashboard.isFetching} onClick={() => void dashboard.refetch()} />
         </>} />
 
@@ -107,14 +107,14 @@ export default function TechnicalDashboardPage() {
                 note={actionItems.length > 0 ? 'Việc nghiêm trọng xếp trước' : undefined}>
                 {actionItems.length === 0
                   ? <EmptyState variant="empty" title="Chưa có việc kỹ thuật cần xử lý" className="flex-1" />
-                  : <ul className="mt-1.5 divide-y divide-[#eef1f4] pb-1.5">{actionItems.map((item, index) => <ActionItemRow key={`${item.type}-${item.targetId ?? index}`} item={item} description={actionItemDescription(item, robots.data)} />)}</ul>}
+                  : <ul className="divide-y divide-[#f1f5f9]">{actionItems.map((item, index) => <ActionItemRow key={`${item.type}-${item.targetId ?? index}`} item={item} description={actionItemDescription(item, robots.data)} />)}</ul>}
               </OverviewCard>
               <WorkQueueChart kpis={kpis} />
               <FleetBreakdown kpis={kpis} robots={robots.data} />
             </div>
           </div>
 
-          <p className="px-1 text-xs text-[#64748b]">
+          <p className="px-1 text-xs text-[#5b6b7f]">
             Số liệu lấy từ máy chủ lúc {formatDateTime(data.collectedAt)}, {autoRefresh ? 'tự làm mới mỗi 15 giây' : 'tự làm mới đang tắt'}. Máy chủ chưa lưu lịch sử nên trang chỉ cho thấy hiện trạng, không có xu hướng.
           </p>
         </div>

@@ -70,8 +70,8 @@ describe('POI verification for a newcomer (round 7)', () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
     renderPage(<TechnicalPoisPage />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Cổng thư viện' }))
-    const detail = within(await screen.findByRole('dialog'))
+    // The detail sits beside the list, on the first POI until another is chosen.
+    const detail = within(await screen.findByRole('region', { name: 'Chi tiết POI' }))
     const pose = detail.getByText('x 10.25 m · y −8.73 m · hướng −69°')
     expect(pose).toHaveAttribute('title', 'yaw -1.2043 rad')
     fireEvent.click(detail.getByRole('button', { name: 'Sao chép pose' }))
@@ -130,8 +130,8 @@ describe('POI verification for a newcomer (round 7)', () => {
     ]
     renderPage(<TechnicalPoisPage />)
     fireEvent.click(await screen.findByRole('button', { name: /Đã đạt: 2/ }))
-    expect(within(screen.getByText('Từ file').closest('tr')!).getByText('Nhập từ file')).toBeInTheDocument()
-    expect(within(screen.getByText('Dữ liệu cũ').closest('tr')!).getByText('Không có thời điểm gửi (dữ liệu cũ)')).toBeInTheDocument()
+    expect(within(within(screen.getByRole('region', { name: 'Danh sách kiểm chứng POI' })).getByText('Từ file').closest('button')!).getByText('Nhập từ file')).toBeInTheDocument()
+    expect(within(within(screen.getByRole('region', { name: 'Danh sách kiểm chứng POI' })).getByText('Dữ liệu cũ').closest('button')!).getByText('Không có thời điểm gửi (dữ liệu cũ)')).toBeInTheDocument()
   })
 })
 
@@ -232,9 +232,8 @@ describe('Technical POI, round 7 follow-up (27/11 15:50)', () => {
 
   it('2 draws the POI detail and the check map view-only: no placing tools, no radians outside the details', async () => {
     renderPage(<TechnicalPoisPage />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Cổng thư viện' }))
-    const detailDialog = await screen.findByRole('dialog')
-    const figure = (await within(detailDialog).findByRole('group', { name: 'Bản đồ occupancy ROS' })).closest('figure')!
+    const detailPanel = await screen.findByRole('region', { name: 'Chi tiết POI' })
+    const figure = (await within(detailPanel).findByRole('group', { name: 'Bản đồ occupancy ROS' })).closest('figure')!
     const map = within(figure)
     expect(map.queryByRole('button', { name: 'Chọn vị trí' })).not.toBeInTheDocument()
     expect(map.queryByRole('button', { name: 'Chọn hướng' })).not.toBeInTheDocument()
@@ -244,7 +243,7 @@ describe('Technical POI, round 7 follow-up (27/11 15:50)', () => {
     expect(outsideDetails(figure)).not.toMatch(/\brad\b/)
     expect(within(map.getByTestId('pose-technical-details')).getByText('-1.204300 rad')).toBeInTheDocument()
 
-    fireEvent.click(within(detailDialog).getByRole('button', { name: 'Ghi kết quả' }))
+    fireEvent.click(within(detailPanel).getByRole('button', { name: 'Ghi kết quả' }))
     const check = await screen.findByRole('dialog', { name: 'Kiểm chứng Cổng thư viện' })
     const checkFigure = (await within(check).findByRole('group', { name: 'Bản đồ occupancy ROS' })).closest('figure')!
     expect(within(checkFigure).queryByRole('button', { name: 'Chọn vị trí' })).not.toBeInTheDocument()
