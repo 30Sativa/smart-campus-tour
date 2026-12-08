@@ -112,6 +112,7 @@ public static class DependencyInjection
         services.AddScoped<IInvitationRepository, EfInvitationRepository>();
         services.AddScoped<IStudentAccessRepository, EfStudentAccessRepository>();
         services.AddScoped<IStudentTourViewReader, EfStudentTourViewReader>();
+        services.AddScoped<IStudentRobotPositionReader, EfStudentRobotPositionReader>();
         services.AddScoped<ITourVoteRepository, EfTourVoteRepository>();
 
         services.AddScoped<ITourHeadControlReader, EfTourHeadControlReader>();

@@ -202,7 +202,7 @@ export function mapToStudentPose(config: MapConfig | null, pose: MapPose, aspect
  * Affine transform that maps `from` points onto `to` points: exact for three
  * points, least squares for more. Throws when the points are collinear.
  */
-export function fitAffine(pairs: Array<{ from: { x: number; y: number }; to: { x: number; y: number } }>): Affine2D {
+export function fitAffine(pairs: LandmarkPair[]): Affine2D {
   if (pairs.length < 3) throw new Error('fitAffine needs at least three landmark pairs')
   // Normal equations for [a b tx] and [c d ty] against rows [x y 1].
   const m = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
@@ -219,6 +219,19 @@ export function fitAffine(pairs: Array<{ from: { x: number; y: number }; to: { x
   const [a, b, tx] = solve3(m, rx)
   const [c, d, ty] = solve3(m, ry)
   return { a, b, c, d, tx, ty }
+}
+
+export type LandmarkPair = { from: { x: number; y: number }; to: { x: number; y: number } }
+
+/**
+ * ADR-0091: the Student 2D entry of a map from measured landmark pairs. `from` is a landmark in the robot `map`
+ * frame (metres, read in RViz with "Publish Point"), `to` is the same landmark on the Student drawing in percent
+ * (0-100 across, 0-100 down of its 1000x700 viewBox). Use at least three landmarks that form a triangle, spread over
+ * the area the robot drives. Run it once, then paste the printed `{ transform, calibrated: true }` into the map's
+ * `student2d` above; never type a transform that was not measured.
+ */
+export function calibrateStudent2d(pairs: LandmarkPair[]): MapConfig['student2d'] {
+  return { transform: fitAffine(pairs), calibrated: true }
 }
 
 function solve3(m: number[][], r: number[]): [number, number, number] {

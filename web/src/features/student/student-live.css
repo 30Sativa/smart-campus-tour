@@ -64,7 +64,7 @@
 .st button.st-metro__node:hover { transform: translateY(-2px); border-color: var(--st-green); }
 .st button.st-metro__node:active { transform: translateY(1px); }
 .st .st-metro__stops .is-done .st-metro__node { background: var(--st-success-bg); border-color: var(--st-green); color: var(--st-success); }
-.st .st-metro__stops .is-now .st-metro__node { border-color: var(--st-green); background: var(--st-green); color: var(--rep-primary-ink); box-shadow: 0 0 0 4px var(--st-paper), 0 0 0 6px var(--st-green); }
+.st .st-metro__stops .is-now .st-metro__node { border-color: var(--st-green); background: var(--st-green); color: var(--st-primary-ink); box-shadow: 0 0 0 4px var(--st-paper), 0 0 0 6px var(--st-green); }
 .st .st-metro__stops .is-next .st-metro__node { border-color: var(--st-green); border-style: dashed; color: var(--st-green); background: var(--st-selected); }
 .st .st-metro__stops .is-locked .st-metro__node { border-color: var(--st-warning); border-style: dashed; background: var(--st-warning-bg); color: var(--st-warning); }
 .st .st-metro__stops .is-skipped .st-metro__node { border-style: dashed; background: var(--st-sunk); }

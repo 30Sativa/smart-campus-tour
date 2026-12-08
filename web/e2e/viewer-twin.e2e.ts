@@ -1,0 +1,292 @@
+import { expect, test, type Page } from '@playwright/test'
+import { mockApi } from './support/mock-api'
+import { STUDENT_TOUR_ID, viewerTwinBallotHandlers, viewerTwinEndedHandlers, viewerTwinHandlers, viewerTwinWaitingHandlers } from './fixtures/student'
+
+/**
+ * ADR-0091: the Viewer's 3D Twin on the running Tour page. The scene itself is WebGL and is only looked at in the
+ * screenshots; these checks cover where the Twin sits, when its model is downloaded, the stop card and what the page
+ * asks the API (its own Tour only, never a robot command).
+ */
+
+const glbRequests = (page: Page) => {
+  const seen: string[] = []
+  page.on('request', request => { if (/\.glb(\?|$)/.test(request.url())) seen.push(request.url()) })
+  return seen
+}
+
+/** Everything the page asked the API is the Student's own Tour (or the anonymous auth probe); nothing writes to a robot. */
+function expectOnlyOwnTour(requests: string[]) {
+  const own = `/api/student/tours/${STUDENT_TOUR_ID}/`
+  for (const request of requests) {
+    const [method, path] = request.split(' ')
+    if (method === 'OPTIONS' || path.startsWith('/api/auth/') || path.startsWith('/hubs/')) continue
+    expect(path.startsWith(own), `${request} is outside this Tour`).toBe(true)
+    expect(path, `${request} looks like a robot command`).not.toMatch(/command|robot\/|dispatch|next|retry|hold/i)
+  }
+}
+
+/**
+ * Headless Chromium draws WebGL in software at one to four frames a second, which the slow-device guard (ADR-0091)
+ * rightly reads as too slow and swaps the Twin for the 2D map within seconds. The layout checks need the Twin to stay,
+ * so every animation frame here advances the page clock by 0.6 s: each frame then reads as an idle gap the guard does
+ * not count, and animations simply land sooner. The guard itself is covered by its unit tests.
+ */
+async function keepTwinOnSoftwareGl(page: Page) {
+  await page.addInitScript(() => {
+    let ahead = 0
+    const now = performance.now.bind(performance)
+    const frame = window.requestAnimationFrame.bind(window)
+    performance.now = () => now() + ahead
+    window.requestAnimationFrame = callback => frame(time => { ahead += 600; callback(time + ahead) })
+  })
+}
+
+async function waitForScene(page: Page, name = 'Bản đồ 3D', robot = true) {
+  const twin = page.getByRole('region', { name })
+  // Off screen the Twin draws no frame (frameloop 'never'), so bring it into view first.
+  await twin.scrollIntoViewIfNeeded()
+  await expect(twin.getByRole('img', { name: robot ? 'Bản đồ 3D với 3 điểm dừng, có robot dẫn tour' : 'Bản đồ 3D với 3 điểm dừng' })).toBeVisible()
+  await expect(twin.locator('canvas')).toBeVisible()
+  await expect(page.getByText('Đang tải bản đồ 3D…')).toHaveCount(0, { timeout: 60_000 })
+  // The campus model fades in and the camera flies to the robot: give the last frames time to land.
+  await page.waitForTimeout(2500)
+  return twin
+}
+
+test('desktop: the Twin is the main view and the robot camera floats in a lens tied to the robot', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  const api = await mockApi(page, null, viewerTwinHandlers)
+  const glb = glbRequests(page)
+  await keepTwinOnSoftwareGl(page)
+  await page.goto(`/tour/${STUDENT_TOUR_ID}`)
+  const twin = await waitForScene(page)
+  expect(glb.length).toBeGreaterThan(0)
+  await expect(twin.getByRole('toolbar', { name: 'Điều khiển góc nhìn bản đồ 3D' })).toBeVisible()
+  // The Twin is the map: no 2D map tab beside it.
+  await expect(page.getByRole('tab', { name: /Bản đồ 2D/ })).toHaveCount(0)
+  const lens = page.getByRole('region', { name: 'Video trực tiếp từ camera robot' })
+  await expect(lens).toBeVisible()
+  const stage = await twin.boundingBox()
+  const small = await lens.boundingBox()
+  expect(small!.width).toBeLessThan(stage!.width / 2)
+  // Once the scene has placed the robot, a dotted line runs from the lens to it.
+  await expect(page.locator('.st-tw__leader path')).toHaveAttribute('d', /^M/)
+  await page.screenshot({ path: 'e2e-results/viewer-twin-1366.png' })
+
+  // Swapping trades the two boxes in place: the same player and the same scene, so the stream does not reconnect.
+  await lens.locator('.st-video').evaluate(element => element.setAttribute('data-kept', 'yes'))
+  await page.getByRole('button', { name: 'Đổi chỗ video và bản đồ' }).click()
+  await expect(lens.locator('.st-video')).toHaveAttribute('data-kept', 'yes')
+  await expect(twin.locator('canvas')).toHaveCount(1)
+  expect((await lens.boundingBox())!.width).toBeGreaterThan(stage!.width * 0.9)
+  await expect(page.locator('.st-tw__leader path')).toHaveAttribute('d', '')
+  await page.waitForTimeout(800)
+  await page.screenshot({ path: 'e2e-results/viewer-twin-1366-swapped.png' })
+  await page.getByRole('button', { name: 'Đổi chỗ video và bản đồ' }).click()
+
+  // Folding the camera leaves one button to bring it back.
+  await page.getByRole('button', { name: 'Thu nhỏ video' }).click()
+  await expect(lens).toBeHidden()
+  await page.getByRole('button', { name: 'Hiện camera robot' }).click()
+  await expect(lens).toBeVisible()
+  await expect(lens.locator('.st-video')).toHaveAttribute('data-kept', 'yes')
+
+  // Turning 3D off brings back the video-first page with the 2D map tab; the choice is kept for this Tour.
+  await twin.getByRole('button', { name: 'Tắt bản đồ 3D' }).click()
+  await expect(page.getByRole('region', { name: 'Bản đồ 3D' })).toHaveCount(0)
+  await page.reload()
+  await page.getByRole('tab', { name: /Bản đồ 2D/ }).click()
+  await expect(page.getByRole('button', { name: 'Xem 3D' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Bản đồ 3D' })).toHaveCount(0)
+  expectOnlyOwnTour(api.requests)
+})
+
+test('viewer layout: the journey and activity left of the Twin, the event strip under it, light and dark', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  const api = await mockApi(page, null, viewerTwinBallotHandlers())
+  await keepTwinOnSoftwareGl(page)
+  await page.goto(`/tour/${STUDENT_TOUR_ID}`)
+  const twin = await waitForScene(page)
+  const rail = page.getByRole('complementary', { name: 'Hành trình và hoạt động của bạn' })
+  await expect(rail.getByRole('heading', { name: 'Hành trình' })).toBeVisible()
+  await expect(rail.getByRole('heading', { name: 'Hoạt động của bạn' })).toBeVisible()
+  expect((await rail.boundingBox())!.x + (await rail.boundingBox())!.width).toBeLessThanOrEqual((await twin.boundingBox())!.x)
+  const feed = page.getByRole('region', { name: 'Dòng sự kiện' })
+  await expect(feed.getByText('Bạn đã vào xem buổi tham quan')).toBeVisible()
+  await expect(feed.getByText('Đang mở bầu chọn điểm đến tiếp theo')).toBeVisible()
+  expect((await feed.boundingBox())!.y).toBeGreaterThan((await twin.boundingBox())!.y + 200)
+  await expect(twin.getByRole('button', { name: 'Theo robot' })).toBeVisible()
+  await page.screenshot({ path: 'e2e-results/viewer-layout-1366-light.png' })
+
+  // A vote cast on the map is told in the strip and counted in the activity card.
+  await twin.getByRole('button', { name: 'Bầu Khu thực hành' }).click()
+  await expect(feed.getByText('Bạn đã bầu cho Khu thực hành')).toBeVisible()
+  await expect(rail.getByText('lần bầu chọn').locator('..')).toContainText('1')
+
+  // The header switches to the dark theme, and the choice survives a reload.
+  await page.getByRole('button', { name: 'Chuyển sang giao diện tối' }).click()
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await page.reload()
+  await waitForScene(page)
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await expect(page.getByRole('button', { name: 'Chuyển sang giao diện sáng' })).toBeVisible()
+  await page.screenshot({ path: 'e2e-results/viewer-layout-1366-dark.png' })
+
+  // A phone keeps the Twin and the sheet: no journey column, no event strip.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('tab', { name: /Bản đồ 2D/ }).click()
+  await page.getByRole('button', { name: 'Xem 3D' }).click()
+  await waitForScene(page)
+  await expect(rail).toBeHidden()
+  await expect(feed).toBeHidden()
+  await page.screenshot({ path: 'e2e-results/viewer-layout-390-dark.png' })
+  expectOnlyOwnTour(api.requests)
+})
+
+test('phone: the 2D map first, and no 3D model is downloaded before "Xem 3D"', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const api = await mockApi(page, null, viewerTwinHandlers)
+  const glb = glbRequests(page)
+  await keepTwinOnSoftwareGl(page)
+  await page.goto(`/tour/${STUDENT_TOUR_ID}`)
+  await page.getByRole('tab', { name: /Bản đồ 2D/ }).click()
+  const open3d = page.getByRole('button', { name: 'Xem 3D' })
+  await expect(open3d).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Bản đồ 3D' })).toHaveCount(0)
+  await page.screenshot({ path: 'e2e-results/viewer-twin-390-2d.png' })
+  expect(glb).toEqual([])
+
+  // "Xem 3D" makes the Twin the whole screen, with the camera top right and the panel as a sheet along the bottom.
+  await open3d.click()
+  const twin = await waitForScene(page)
+  expect(glb.length).toBeGreaterThan(0)
+  const lens = page.getByRole('region', { name: 'Video trực tiếp từ camera robot' })
+  await expect(lens).toBeVisible()
+  const grab = page.getByRole('button', { name: 'Mở bảng thông tin' })
+  await expect(grab).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('tabpanel')).toBeHidden()
+  await page.screenshot({ path: 'e2e-results/viewer-twin-390-3d.png' })
+
+  // A tab opens the sheet over the Twin; the handle folds it back.
+  await page.getByRole('tab', { name: /Lộ trình/ }).click()
+  await expect(page.getByRole('tabpanel', { name: /Lộ trình/ })).toBeVisible()
+  await page.screenshot({ path: 'e2e-results/viewer-twin-390-sheet.png' })
+  await page.getByRole('button', { name: 'Thu gọn bảng thông tin' }).click()
+  await expect(page.getByRole('tabpanel', { name: /Lộ trình/ })).toBeHidden()
+
+  await twin.getByRole('button', { name: 'Tắt bản đồ 3D' }).click()
+  await page.getByRole('tab', { name: /Bản đồ 2D/ }).click()
+  await expect(page.getByRole('button', { name: 'Xem 3D' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  expectOnlyOwnTour(api.requests)
+})
+
+test('ballot: each candidate is voted for on the 3D map, the panel lists it above the tabs, and the phone sheet calls it', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  const api = await mockApi(page, null, viewerTwinBallotHandlers())
+  await keepTwinOnSoftwareGl(page)
+  await page.goto(`/tour/${STUDENT_TOUR_ID}`)
+  const twin = await waitForScene(page)
+  const panel = page.getByRole('region', { name: 'Thông tin buổi tham quan' })
+  const choice = panel.getByRole('button', { name: /Khu thực hành/ }).first()
+  await expect(choice).toBeVisible()
+  expect((await choice.boundingBox())!.y).toBeLessThan((await panel.getByRole('tablist').boundingBox())!.y)
+
+  // The camera draws back from the robot to show the candidate, and the candidate carries its own vote button.
+  await expect(twin.getByRole('button', { name: 'Theo robot' })).toHaveAttribute('aria-pressed', 'false')
+  const onMap = twin.getByRole('button', { name: 'Bầu Khu thực hành' })
+  await expect(onMap).toBeVisible()
+  await page.waitForTimeout(1200)
+  await page.screenshot({ path: 'e2e-results/viewer-twin-ballot-1366.png' })
+  await onMap.click()
+  await expect(twin.getByRole('button', { name: 'Đã bầu Khu thực hành' })).toHaveAttribute('aria-pressed', 'true')
+  expect(api.requests).toContain(`PUT /api/student/tours/${STUDENT_TOUR_ID}/vote`)
+  await expect(panel.getByText('Bạn đã bầu Khu thực hành.')).toBeVisible()
+  // The vote it holds stays at full strength and casts nothing a second time.
+  await twin.getByRole('button', { name: 'Đã bầu Khu thực hành' }).click()
+  expect(api.requests.filter(request => request.startsWith('PUT '))).toHaveLength(1)
+  await page.screenshot({ path: 'e2e-results/viewer-twin-ballot-1366-voted.png' })
+
+  // On a phone the sheet's peek has no room for the ballot: one call opens the sheet on it.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('tab', { name: /Bản đồ 2D/ }).click()
+  await page.getByRole('button', { name: 'Xem 3D' }).click()
+  await waitForScene(page)
+  await expect(page.getByRole('button', { name: 'Mở bảng thông tin' })).toHaveAttribute('aria-expanded', 'false')
+  await expect(choice).toBeHidden()
+  await page.screenshot({ path: 'e2e-results/viewer-twin-ballot-390-peek.png' })
+  // The vote is on the map itself, above the sheet's peek.
+  await expect(page.getByRole('button', { name: 'Đã bầu Khu thực hành' })).toBeVisible()
+  await page.getByRole('button', { name: /Mở phiếu bầu/ }).click()
+  await expect(choice).toBeVisible()
+  await page.screenshot({ path: 'e2e-results/viewer-twin-ballot-390.png' })
+  expectOnlyOwnTour(api.requests)
+})
+
+test('waiting room: the route preview stays folded, with no 3D download, until opened', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  const api = await mockApi(page, null, viewerTwinWaitingHandlers)
+  const glb = glbRequests(page)
+  await page.goto(`/tour/${STUDENT_TOUR_ID}`)
+  const preview = page.getByRole('region', { name: 'Xem trước tuyến' })
+  await expect(preview.getByRole('button', { name: 'Mở bản đồ 3D' })).toBeVisible()
+  expect(glb).toEqual([])
+  await preview.getByRole('button', { name: 'Mở bản đồ 3D' }).click()
+  const twin = await waitForScene(page, 'Xem trước tuyến', false)
+  expect(glb.length).toBeGreaterThan(0)
+  await expect(twin.getByRole('button', { name: 'Theo robot' })).toHaveCount(0)
+  await page.screenshot({ path: 'e2e-results/viewer-twin-waiting-1366.png' })
+  expectOnlyOwnTour(api.requests)
+})
+
+test('end screen: "Hành trình của bạn" replays the stops the Tour went through', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  const api = await mockApi(page, null, viewerTwinEndedHandlers)
+  await page.goto(`/tour/${STUDENT_TOUR_ID}`)
+  const journey = page.getByRole('region', { name: 'Hành trình của bạn' })
+  await journey.getByRole('button', { name: 'Mở bản đồ 3D' }).click()
+  const twin = await waitForScene(page, 'Hành trình của bạn', false)
+  await expect(twin.getByText('Bạn đã đi qua 3 điểm dừng.')).toBeVisible()
+  await twin.getByRole('button', { name: 'Xem lại hành trình' }).click()
+  await expect(twin.getByText('Điểm 1/3: Sảnh chính')).toBeVisible()
+  await page.clock.runFor(2000)
+  await expect(twin.getByText('Điểm 2/3: Thư viện')).toBeVisible()
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: 'e2e-results/viewer-twin-journey-1366.png' })
+  expectOnlyOwnTour(api.requests)
+})
+
+test('keyboard: the view controls and every stop are reachable without a mouse', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await mockApi(page, null, viewerTwinHandlers)
+  await keepTwinOnSoftwareGl(page)
+  await page.goto(`/tour/${STUDENT_TOUR_ID}`)
+  const twin = await waitForScene(page)
+
+  const follow = twin.getByRole('button', { name: 'Theo robot' })
+  await follow.focus()
+  await expect(follow).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Tab')
+  const wide = twin.getByRole('button', { name: 'Toàn cảnh' })
+  await expect(wide).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(wide).toHaveAttribute('aria-pressed', 'true')
+  await expect(follow).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await expect(twin.getByRole('button', { name: 'Hiện vệt đường đi' })).toBeFocused()
+
+  // The 3D stops are pointer targets; the list under the scene opens the same card.
+  const stops = twin.getByRole('list', { name: 'Các điểm dừng trên bản đồ 3D' })
+  await stops.getByRole('button', { name: 'Sảnh chính, xem thông tin điểm' }).focus()
+  await page.keyboard.press('Tab')
+  const library = stops.getByRole('button', { name: 'Thư viện, xem thông tin điểm' })
+  await expect(library).toBeFocused()
+  await page.keyboard.press('Enter')
+  const card = page.getByRole('dialog', { name: 'Thư viện' })
+  await expect(card).toBeVisible()
+  await expect(card).toBeFocused()
+  await page.screenshot({ path: 'e2e-results/viewer-twin-card-1366.png' })
+  await page.keyboard.press('Escape')
+  await expect(card).toHaveCount(0)
+})

@@ -70,3 +70,236 @@
 }
 @media (max-width: 599px) { .st .st-invitation-card { width: calc(100% - 32px); padding: 24px; margin-block: 24px; } }
 .st .st-entry-message .st-entry-home { display: inline-flex; align-items: center; min-height: 44px; color: var(--st-green); font-weight: 600; text-decoration: underline; }
+/* ADR-0091 Viewer Twin: the Tour's 3D map beside the video and its stop card, on the Student tokens (light and dark). */
+/* isolation: the toolbar and the 3D labels keep their z-index inside the Twin, under the page's sticky video and header. */
+.st .st-vt { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--st-line); border-radius: var(--st-radius); background: var(--st-paper); overflow: clip; isolation: isolate; }
+.st .st-vt__bar { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 4px 4px 4px 16px; border-bottom: 1px solid var(--st-line); }
+.st .st-vt[data-collapsed] .st-vt__bar { border-bottom: 0; }
+.st .st-vt__title { margin: 0; font-size: var(--st-font-sm); font-weight: 700; color: var(--st-ink); }
+.st .st-vt__spacer { flex: 1; }
+.st .st-vt .st-icon-btn:hover { background: var(--st-sunk); }
+.st .st-vt__body { position: relative; display: flex; flex-direction: column; }
+.st .st-vt__tools { position: absolute; top: 8px; right: 8px; z-index: 20; display: flex; gap: 4px; }
+.st .st-vt__tool { border: 1px solid var(--st-field-line); background: var(--st-paper); color: var(--st-secondary); }
+.st .st-vt__tool[aria-pressed='true'] { border-color: var(--st-primary); background: var(--st-selected); color: var(--st-primary); }
+.st .st-vt__tool:disabled { opacity: .5; }
+/* ADR-0091 viewer layout: the camera's views as one segmented pill, the active one filled. */
+.st .st-vt__views { position: absolute; top: 8px; left: 8px; z-index: 20; display: flex; gap: 2px; padding: 3px; border: 1px solid var(--st-line); border-radius: 999px; background: var(--st-paper); box-shadow: var(--st-button-shadow); }
+.st .st-vt__view { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border-radius: 999px; color: var(--st-secondary); font-size: var(--st-font-xs); font-weight: 600; white-space: nowrap; cursor: pointer; transition: background-color .15s, color .15s; }
+.st .st-vt__view:hover:not(:disabled, [aria-pressed='true']) { background: var(--st-sunk); color: var(--st-ink); }
+.st .st-vt__view[aria-pressed='true'] { background: var(--st-primary); color: var(--st-primary-ink); }
+.st .st-vt__view:disabled { opacity: .5; cursor: not-allowed; }
+.st .st-vt__view:focus-visible { outline: 2px solid var(--st-focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .st .st-vt__view { transition: none; } }
+.st .st-vt__stage { position: relative; height: clamp(280px, 42vh, 460px); background: var(--st-sunk); }
+.st .st-vt__canvas { position: absolute; inset: 0; }
+.st .st-vt__loading { display: flex; height: 100%; align-items: center; justify-content: center; gap: 8px; margin: 0; color: var(--st-secondary); font-size: var(--st-font-sm); }
+.st .st-vt__spin { animation: st-vt-spin 1s linear infinite; }
+@keyframes st-vt-spin { to { transform: rotate(360deg); } }
+.st .st-vt__overlay { position: absolute; inset: auto 12px 12px 12px; z-index: 15; margin: 0; padding: 10px 12px; border-radius: var(--st-radius); background: var(--st-warning-bg); color: var(--st-warning); font-size: var(--st-font-xs); line-height: 1.6; }
+.st .st-vt__notice, .st .st-vt__caption { margin: 0; padding: 12px 16px; color: var(--st-secondary); font-size: var(--st-font-xs); line-height: 1.6; }
+.st .st-vt__notice { background: var(--st-info-bg); color: var(--st-info); }
+.st .st-vt__legend { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 16px 10px; color: var(--st-secondary); font-size: var(--st-font-xs); }
+.st .st-vt__cone-swatch { width: 0; height: 0; border-top: 7px solid transparent; border-bottom: 7px solid transparent; border-left: 14px solid var(--st-primary); opacity: 0.45; }
+.st .st-vt__stops { display: flex; gap: 6px; margin: 0; padding: 10px 12px; overflow-x: auto; list-style: none; }
+.st .st-vt__stop { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 12px 4px 4px; border: 1px solid var(--st-line); border-radius: 999px; background: var(--st-paper); color: var(--st-ink); font-size: var(--st-font-xs); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.st .st-vt__stop:hover { background: var(--st-sunk); }
+.st .st-vt__stop[aria-pressed='true'] { border-color: var(--st-primary); background: var(--st-selected); color: var(--st-primary); }
+.st .st-vt__stop:focus-visible { outline: 2px solid var(--st-focus); outline-offset: 2px; }
+.st .st-vt__stop-order { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 999px; background: var(--st-sunk); font-variant-numeric: tabular-nums; }
+.st .st-vt-card { position: absolute; top: 60px; left: 12px; z-index: 25; display: grid; gap: 10px; width: min(320px, calc(100% - 24px)); max-height: calc(100% - 72px); overflow: auto; padding: 14px; border: 1px solid var(--st-line); border-radius: var(--st-radius); background: var(--st-paper); color: var(--st-ink); box-shadow: var(--st-shadow); }
+.st .st-vt-card:focus-visible { outline: 2px solid var(--st-focus); outline-offset: 2px; }
+.st .st-vt-card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.st .st-vt-card__head h3 { margin: 0; font-size: var(--st-font-md); line-height: 1.4; }
+.st .st-vt-card__head .st-icon-btn { flex: none; margin: -8px -8px 0 0; }
+.st .st-vt-card__state { margin: 2px 0 0; color: var(--st-secondary); font-size: var(--st-font-xs); font-weight: 600; }
+.st .st-vt-card__state[data-state='VOTABLE'], .st .st-vt-card__state[data-state='CURRENT'] { color: var(--st-primary); }
+.st .st-vt-card__state[data-state='LOCKED'] { color: var(--st-warning); }
+.st .st-vt-card__desc { margin: 0; color: var(--st-secondary); font-size: var(--st-font-xs); line-height: 1.7; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.st .st-vt-card__lock { margin: 0; padding: 8px 10px; border-radius: var(--st-radius); background: var(--st-warning-bg); color: var(--st-warning); font-size: var(--st-font-xs); }
+.st .st-vt-card__votes, .st .st-vt-card__note { margin: 0; color: var(--st-secondary); font-size: var(--st-font-xs); }
+.st .st-vt-card__votes { font-weight: 600; color: var(--st-ink); }
+.st .st-vm { display: flex; flex-direction: column; gap: 8px; }
+.st .st-vm__bar { display: flex; justify-content: flex-end; }
+.st .st-vm__open { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1px solid var(--st-primary); border-radius: var(--st-radius); background: var(--st-paper); color: var(--st-primary); font-size: var(--st-font-sm); font-weight: 600; cursor: pointer; }
+.st .st-vm__open:hover { background: var(--st-selected); }
+.st .st-vm__open:focus-visible { outline: 2px solid var(--st-focus); outline-offset: 2px; }
+/* ADR-0091 around the Tour: the route preview in the waiting room and the journey on the end screen span their column. */
+.st .st-e-main > .st-vt { margin-top: 16px; }
+.st .st-x-end > .st-vt { align-self: stretch; }
+.st .st-vm__open, .st .st-vt__replay { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1px solid var(--st-primary); border-radius: var(--st-radius); background: var(--st-paper); color: var(--st-primary); font-size: var(--st-font-sm); font-weight: 600; cursor: pointer; }
+.st .st-vt__replay:hover { background: var(--st-selected); }
+.st .st-vt__replay:focus-visible { outline: 2px solid var(--st-focus); outline-offset: 2px; }
+.st .st-vt__replay[aria-pressed='true'] { background: var(--st-primary); color: var(--st-primary-ink); }
+.st .st-vm__map { position: relative; }
+.st .st-vm__map .st-vt-card { top: 52px; }
+.st .st-map__poi { cursor: pointer; }
+.st .st-map__poi:focus { outline: none; }
+.st .st-map__poi:focus-visible > circle:not(.st-map__ping) { stroke: var(--st-focus); stroke-width: 5; }
+@media (max-width: 599px) {
+  .st .st-vt__stage { height: min(60vh, 420px); }
+  .st .st-vt-card, .st .st-vm__map .st-vt-card { inset: auto 8px 8px 8px; top: auto; width: auto; max-height: 70%; }
+}
+@media (prefers-reduced-motion: reduce) { .st .st-vt__spin { animation: none; } }
+/* ADR-0091 Twin-first (StudentLiveView `stage`): the 3D Twin fills the stage under the header, the robot camera floats
+   in a lens over its top corner with a dotted line to the robot, and the side panel holds the current stop, the ballot
+   and the tabs. The page stops scrolling: every part fits the window. Phone: the panel is a sheet over the Twin. */
+.st:has(.st-tw) { height: 100dvh; min-height: 0; overflow: clip; }
+.st:has(.st-tw) .st-main { display: flex; flex-direction: column; min-height: 0; }
+.st .st-tw { --lens-w: clamp(240px, 30%, 400px); --lens-gap: 16px; --lens-bar: 40px; flex: 1; min-height: 0; display: grid; gap: 12px; padding: 12px; background: var(--st-bg);
+  grid-template-columns: minmax(0,1fr) minmax(340px, 30%); grid-template-rows: minmax(0,1fr) auto; grid-template-areas: "stage panel" "feed panel"; }
+.st .st-tw__stage { grid-area: stage; position: relative; min-width: 0; min-height: 0; overflow: clip; border: 1px solid var(--st-line); border-radius: var(--st-card-radius); background: var(--st-sunk); isolation: isolate; }
+/* ADR-0091 viewer layout: the journey and the viewer's activity left of the Twin on a wide screen, the event strip under it. */
+.st .st-tw__rail { display: none; }
+.st .st-tw__card { padding: 16px; border: 1px solid var(--st-line); border-radius: var(--st-card-radius); background: var(--st-paper); }
+.st .st-tw__cardhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.st .st-tw__cardhead h2 { font-size: var(--st-font-sm); }
+.st .st-tw__percent { color: var(--st-primary); font-size: var(--st-font-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
+.st .st-tw__steps { display: grid; margin-top: 16px; }
+.st .st-tw__steps li { position: relative; display: grid; grid-template-columns: 24px minmax(0,1fr); gap: 10px; padding-bottom: 14px; }
+.st .st-tw__steps li::before { content: ''; position: absolute; left: 11px; top: 27px; bottom: 3px; width: 2px; border-radius: 1px; background: var(--st-line); }
+.st .st-tw__steps li.is-done::before { background: var(--st-success); }
+.st .st-tw__steps li:last-child { padding-bottom: 0; }
+.st .st-tw__steps li:last-child::before { display: none; }
+.st .st-tw__node { display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--st-field-line); border-radius: 50%; background: var(--st-paper); color: var(--st-secondary); font-size: 11px; font-weight: 700; }
+.st .st-tw__steps .is-done .st-tw__node { border-color: var(--st-success); background: var(--st-success); color: var(--st-paper); }
+.st .st-tw__steps .is-now .st-tw__node { border-color: var(--st-primary); background: var(--st-primary); color: var(--st-primary-ink); box-shadow: 0 0 0 4px var(--st-primary-soft); }
+.st .st-tw__steptext { min-width: 0; padding-top: 2px; }
+.st .st-tw__steptext b { display: block; font-size: var(--st-font-xs); font-weight: 600; line-height: 1.4; }
+.st .st-tw__steptext small { display: block; margin-top: 2px; color: var(--st-secondary); font-size: 12px; }
+.st .st-tw__steps .is-now b { color: var(--st-primary); }
+.st .st-tw__steps .is-done b { color: var(--st-secondary); font-weight: 500; }
+.st .st-tw__stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.st .st-tw__stats li { display: grid; justify-items: start; gap: 2px; padding: 10px; border-radius: var(--st-radius); background: var(--st-sunk); }
+.st .st-tw__stats svg { color: var(--st-primary); }
+.st .st-tw__stats b { font-size: var(--st-font-xl); line-height: 1.15; font-variant-numeric: tabular-nums; }
+.st .st-tw__stats span { color: var(--st-secondary); font-size: 12px; line-height: 1.3; }
+.st .st-tw__nudge { display: flex; align-items: flex-start; gap: 6px; margin-top: 12px; color: var(--st-secondary); font-size: 12px; line-height: 1.5; }
+.st .st-tw__nudge svg { margin-top: 2px; color: var(--st-green); }
+.st .st-tw__feed { grid-area: feed; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px 12px; border: 1px solid var(--st-line); border-radius: var(--st-card-radius); background: var(--st-paper); }
+.st .st-tw__feed h2 { flex: none; font-size: var(--st-font-xs); color: var(--st-secondary); }
+.st .st-tw__feed ol { display: flex; gap: 8px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+.st .st-tw__feed ol:empty::after { content: 'Chưa có sự kiện nào.'; color: var(--st-muted); font-size: 12px; }
+.st .st-tw__feed li { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border-radius: 999px; background: var(--st-sunk); font-size: 12px; white-space: nowrap; }
+.st .st-tw__feed li:first-child { background: var(--st-primary-soft); }
+.st .st-tw__feedicon { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--st-paper); color: var(--st-primary); }
+.st .st-tw__feed :is(.is-vote, .is-decided) .st-tw__feedicon { color: var(--st-success); }
+.st .st-tw__feed .is-ballot .st-tw__feedicon { color: var(--st-warning); }
+.st .st-tw__feedtext time { margin-right: 6px; color: var(--st-secondary); font-variant-numeric: tabular-nums; }
+@media (min-width: 1180px) {
+  .st .st-tw { grid-template-columns: 272px minmax(0,1fr) minmax(340px, 28%); grid-template-areas: "rail stage panel" "rail feed panel"; }
+  .st .st-tw__rail { grid-area: rail; display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: auto; }
+  .st .st-tw__rail > .st-tw__card:first-child { flex: 1 1 auto; min-height: 0; overflow: auto; }
+  /* The rail carries the journey; the panel keeps only what comes next. */
+  .st .st-tw__now :is(.st-x-rail__row, .st-tw__meter) { display: none; }
+}
+.st .st-tw__main { position: absolute; inset: 0; z-index: 0; }
+.st .st-tw__lens { position: absolute; z-index: 3; top: calc(var(--lens-gap) + var(--lens-bar)); left: var(--lens-gap); width: var(--lens-w); aspect-ratio: 16 / 9; overflow: clip; border: 3px solid var(--st-primary); border-top: 0; border-radius: 0 0 var(--st-radius) var(--st-radius); background: var(--st-stage); box-shadow: var(--st-shadow); }
+.st .st-tw__lensbar { position: absolute; z-index: 3; top: var(--lens-gap); left: var(--lens-gap); display: flex; align-items: center; gap: 2px; width: var(--lens-w); height: var(--lens-bar); padding: 0 3px 0 12px; border-radius: var(--st-radius) var(--st-radius) 0 0; background: var(--st-primary); color: var(--st-primary-ink); font-size: var(--st-font-xs); font-weight: 600; }
+.st .st-tw[data-swapped] .st-tw__lens, .st .st-tw[data-swapped] .st-tw__lensbar { left: auto; right: var(--lens-gap); }
+.st .st-tw[data-folded] .st-tw__lens { display: none; }
+.st .st-tw__lensname { display: inline-flex; flex: 1; align-items: center; gap: 8px; min-width: 0; }
+.st .st-tw__lensname::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--st-primary-ink); }
+.st .st-tw__lensbar .st-icon-btn { width: 34px; height: 34px; }
+.st .st-tw__lensbar .st-icon-btn:hover { background: rgb(255 255 255 / .16); }
+.st .st-tw__lensbar :focus-visible { outline-color: var(--st-primary-ink); outline-offset: -3px; }
+.st .st-tw__show { position: absolute; z-index: 3; top: var(--lens-gap); left: var(--lens-gap); display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 999px; background: var(--st-primary); color: var(--st-primary-ink); font-size: var(--st-font-sm); font-weight: 600; box-shadow: var(--st-shadow); }
+.st .st-tw__show:hover { background: var(--st-primary-hover); }
+.st .st-tw__leader { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.st .st-tw__leader path { fill: none; stroke: var(--st-primary); stroke-width: 2.5; stroke-dasharray: 1 6; stroke-linecap: round; }
+/* A light halo keeps the dots readable over the dark floor and the light roofs alike. */
+.st .st-tw__leader { filter: drop-shadow(0 0 1.5px rgb(255 255 255 / .95)); }
+.st .st-tw__leader circle { fill: var(--st-primary); }
+/* The video fills whichever box it is in; in the lens it keeps only what fits a small picture. */
+.st .st-tw__video .st-video { display: flex; flex-direction: column; height: 100%; }
+.st .st-tw__video .st-video > video { flex: 1; min-height: 0; height: 100%; aspect-ratio: auto; }
+.st .st-tw__main.st-tw__video .st-video > video { object-fit: contain; }
+.st .st-tw__lens .st-video__caption { display: none; }
+.st .st-tw__lens .st-video__top { inset: 8px 8px auto; }
+.st .st-tw__lens .st-video__overlay { inset: 40px 8px 46px; gap: 8px; padding: 8px; font-size: var(--st-font-xs); }
+/* The lens is too narrow for the replay label: the icon stays, the label is still its accessible name. */
+.st .st-tw__lens .st-video__bottom .st-ghost-btn { min-width: 36px; padding: 0 9px; }
+.st .st-tw__lens .st-video__bottom .st-ghost-btn > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.st .st-tw__lens .st-video__overlay p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.st .st-tw__lens .st-video__bottom { min-height: 40px; padding: 0 4px; }
+.st .st-tw__lens .st-video__bottom .st-icon-btn { width: 36px; height: 36px; }
+.st .st-tw__lens .st-video__notice { top: 40px; font-size: var(--st-font-xs); }
+/* The Twin on the stage: it fills the box; the views top right, the tools in a pill bottom right, the stops along the bottom. */
+.st .st-vt--stage { position: absolute; inset: 0; border: 0; border-radius: 0; background: var(--st-sunk); }
+.st .st-vt--stage .st-vt__body { position: absolute; inset: 0; }
+.st .st-vt--stage .st-vt__stage { position: absolute; inset: 0; height: auto; }
+.st .st-vt--stage .st-vt__views { top: 16px; left: auto; right: 16px; }
+.st .st-vt--stage .st-vt__tools { inset: auto 16px 16px auto; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--st-line); border-radius: 999px; background: var(--st-paper); box-shadow: var(--st-button-shadow); }
+.st .st-vt--stage .st-vt__tool { width: 40px; height: 40px; border-color: transparent; border-radius: 999px; background: transparent; }
+.st .st-vt--stage .st-vt__tool[aria-pressed='true'] { border-color: transparent; background: var(--st-selected); }
+.st .st-vt--stage .st-vt__stops { position: absolute; inset: auto 168px 16px 16px; z-index: 10; padding: 0; }
+.st .st-vt--stage .st-vt__stop { box-shadow: 0 3px 8px rgb(31 49 77 / .1); }
+.st .st-vt--stage .st-vt__caption { position: absolute; top: 66px; right: 16px; z-index: 10; max-width: calc(100% - var(--lens-w) - 48px); padding: 6px 14px; border: 1px solid var(--st-line); border-radius: 999px; background: var(--st-paper); }
+.st .st-vt--stage .st-vt__legend { position: absolute; left: 16px; bottom: 64px; z-index: 10; padding: 4px 12px; border-radius: 999px; background: var(--st-paper); }
+.st .st-vt--stage .st-vt-card { top: 66px; right: 16px; left: auto; }
+.st .st-vt--stage .st-vt__overlay { inset: auto 16px 72px 16px; }
+.st .st-tw__lens .st-vt__tools, .st .st-tw__lens .st-vt__stops, .st .st-tw__lens .st-vt__caption, .st .st-tw__lens .st-vt__legend, .st .st-tw__lens .st-vt-card, .st .st-tw__lens .st-vt__overlay { display: none; }
+/* The side panel: the stop and the journey, the ballot, then the tabs across the top of the open tab. */
+.st .st-tw__panel { grid-area: panel; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: clip; border: 1px solid var(--st-line); border-radius: var(--st-card-radius); background: var(--st-paper); }
+.st .st-tw__listen { justify-self: start; min-height: 36px; padding: 6px 12px; font-size: var(--st-font-xs); }
+.st .st-tw__listen svg { color: var(--st-primary); }
+.st .st-tw__grab { display: none; }
+.st .st-tw__now { flex: none; display: grid; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--st-line); }
+.st .st-tw__now .st-x-caption small { margin-bottom: 8px; }
+.st .st-tw__now .st-x-caption p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.st .st-tw__meter { display: block; height: 6px; border-radius: 3px; background: var(--st-sunk); overflow: clip; }
+.st .st-tw__meter i { display: block; height: 100%; border-radius: inherit; background: var(--st-primary); }
+.st .st-tw__vote-call { display: none; }
+.st .st-tw__vote { flex: none; max-height: 45%; overflow: auto; padding: 16px 20px 0; }
+.st .st-tw__vote:empty { display: none; }
+.st .st-tw__panel .st-e-tabs { --tab-h: 56px; flex: none; flex-direction: row; padding: 8px; border-right: 0; border-bottom: 1px solid var(--st-line); background: var(--st-paper); }
+.st .st-tw__panel .st-e-tabs__ind { inset: 8px auto 8px 8px; width: calc((100% - 16px - (var(--tabs) - 1) * 4px) / var(--tabs)); height: auto; background: var(--st-selected); box-shadow: none; transform: translateX(calc(var(--tab) * (100% + 4px))); }
+.st .st-tw__panel .st-e-tabs button { flex: 1; font-size: var(--st-font-xs); }
+.st .st-tw__panel .st-e-tabs button:not([aria-selected='true']):hover { background: var(--st-sunk); }
+.st .st-tw__panel .st-e-body { flex: 1; min-height: 0; }
+@media (max-width: 599px) {
+  /* Phone: the Twin fills the screen above the sheet's peek, the lens sits top right, the tabs along the bottom. */
+  .st .st-tw { --peek: 206px; --lens-w: 46%; --lens-gap: 10px; --lens-bar: 32px; position: relative; display: block; padding: 0; }
+  .st .st-tw__stage { position: absolute; inset: 0 0 calc(var(--peek) - 18px) 0; border: 0; border-radius: 0; }
+  /* The journey stays in the "Lộ trình" tab and the events are left out: a phone keeps the Twin and the sheet only. */
+  .st .st-tw__feed, .st .st-tw__listen { display: none; }
+  /* The ballot call adds a row to the peek; the Twin's stops and tools move up with it. */
+  .st .st-tw:has(.st-tw__vote-call) { --peek: 256px; }
+  .st .st-tw__lens, .st .st-tw__lensbar, .st .st-tw__show { left: auto; right: var(--lens-gap); }
+  .st .st-tw__lens { border-width: 0 2px 2px; }
+  .st .st-tw__lensbar { padding-left: 10px; }
+  .st .st-tw__lensbar .st-icon-btn { width: 30px; height: 30px; }
+  .st .st-tw__lens .st-video__bottom, .st .st-tw__lens .st-video__overlay p { display: none; }
+  .st .st-tw__lens .st-video__overlay { inset: 6px; }
+  .st .st-tw__lens .st-video__top { inset: 6px 6px auto; }
+  .st .st-tw__lens .st-badge { padding: 2px 8px; font-size: 11px; }
+  /* Beside the lens the views keep their icons; each label stays the button's accessible name. */
+  .st .st-vt--stage .st-vt__views { top: 10px; left: 10px; right: auto; }
+  .st .st-vt--stage .st-vt__view { justify-content: center; width: 36px; padding: 0; }
+  .st .st-vt--stage .st-vt__view > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .st .st-vt--stage .st-vt__tools { inset: auto 10px 28px auto; flex-direction: column; }
+  .st .st-vt--stage .st-vt__stops { inset: auto 64px 28px 10px; }
+  .st .st-vt--stage .st-vt__caption { top: 58px; left: 10px; right: auto; max-width: calc(100% - var(--lens-w) - 30px); font-size: 11px; }
+  .st .st-vt--stage .st-vt__legend { left: 10px; bottom: 76px; }
+  .st .st-vt--stage .st-vt-card { inset: auto 8px 28px 8px; width: auto; }
+  .st .st-vt--stage .st-vt__overlay { inset: auto 60px 76px 10px; }
+  .st .st-tw__panel { position: absolute; inset: auto 0 0 0; z-index: 5; max-height: calc(100% - 40px); padding-bottom: calc(68px + env(safe-area-inset-bottom)); border: 0; border-radius: 18px 18px 0 0; box-shadow: 0 -10px 30px -18px rgb(15 23 42 / .45); }
+  .st .st-tw[data-sheet='open'] .st-tw__panel { height: calc(100% - 40px); }
+  /* An open sheet covers the Twin; the camera lens would only peek out over its edge. */
+  .st .st-tw[data-sheet='open'] :is(.st-tw__lens, .st-tw__lensbar, .st-tw__show, .st-tw__leader) { visibility: hidden; }
+  .st .st-tw[data-sheet='peek'] .st-tw__vote, .st .st-tw[data-sheet='peek'] .st-tw__panel .st-e-body { display: none; }
+  .st .st-tw__grab { display: block; flex: none; width: 100%; height: 24px; }
+  .st .st-tw__grab span { display: block; width: 40px; height: 4px; margin: 8px auto 0; border-radius: 2px; background: var(--st-field-line); }
+  .st .st-tw__now { gap: 8px; padding: 0 16px 12px; border-bottom: 0; }
+  .st .st-tw__now .st-x-caption { display: grid; gap: 4px; }
+  .st .st-tw__now .st-x-caption small { margin: 0; }
+  .st .st-tw__now .st-x-caption h2 { display: block; font-size: var(--st-font-md); }
+  .st .st-tw__now .st-x-caption p { display: none; }
+  .st .st-tw__now .st-tw__meter { grid-area: stops; }
+  .st .st-tw__vote-call { display: flex; flex: none; border-top: 1px solid var(--st-line); }
+  .st .st-tw__vote { max-height: none; padding: 0 16px 12px; }
+  .st .st-tw__panel .st-e-tabs { position: fixed; z-index: 30; inset: auto 0 0 0; gap: 2px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-bottom: 0; border-top: 1px solid var(--st-line); box-shadow: 0 -8px 16px -14px rgb(15 23 42 / .5); }
+  .st .st-tw__panel .st-e-tabs__ind { inset: 6px auto calc(6px + env(safe-area-inset-bottom)) 8px; width: calc((100% - 16px - (var(--tabs) - 1) * 2px) / var(--tabs)); transform: translateX(calc(var(--tab) * (100% + 2px))); }
+  .st .st-tw__panel .st-e-tabs button { padding: 6px 2px; font-size: 11px; }
+  .st .st-tw__panel .st-e-body { padding: 16px; overflow: auto; }
+}

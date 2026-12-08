@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { CheckCircle2, School, XCircle } from 'lucide-react'
 import type { StudentSession, StudentTourSnapshot } from '../student-types'
 import { Confetti } from './Confetti'
@@ -11,9 +12,11 @@ interface StudentEndScreenProps {
   meta?: string
   /** A cancelled Tour that never ran: it was called off, not ended early. */
   neverStarted?: boolean
+  /** ADR-0091: the 3D replay of the stops the Tour went through; not shown for a Tour that never ran. */
+  journey?: ReactNode
 }
 
-export function StudentEndScreen({ session, snapshot, onLeave, name, meta, neverStarted = false }: StudentEndScreenProps) {
+export function StudentEndScreen({ session, snapshot, onLeave, name, meta, neverStarted = false, journey }: StudentEndScreenProps) {
   const isCancelled = snapshot.tourState === 'Cancelled' || snapshot.step === 'ended_cancelled'
   const calledOff = isCancelled && neverStarted
 
@@ -55,6 +58,8 @@ export function StudentEndScreen({ session, snapshot, onLeave, name, meta, never
           </ol>
         </>
       )}
+
+      {!calledOff && journey}
 
       {onLeave && (
         <button type="button" onClick={onLeave} className="st-btn">

@@ -11,9 +11,12 @@ namespace SmartCampus.Application.Features.StudentTour;
 /// <summary>
 /// <see cref="StopId"/>, <see cref="Progress"/> (VISITED, SKIPPED, CURRENT, NEXT, REMAINING) and <see cref="LockReason"/> are
 /// set only on a route where Viewers choose the next stop (ADR-0065); <see cref="StopId"/> is what a vote names.
+/// <see cref="Position"/> (ADR-0091) is the stop's pose in the map frame of <see cref="StudentTourView.MapKey"/>; null when
+/// unknown.
 /// </summary>
 public sealed record StudentTourStop(int Order, Guid PoiId, string Name, string? Description, string? NarrationText,
-    string? AudioUrl, int? NarrationSeconds, int DwellSeconds, Guid? StopId = null, string? Progress = null, string? LockReason = null);
+    string? AudioUrl, int? NarrationSeconds, int DwellSeconds, Guid? StopId = null, string? Progress = null, string? LockReason = null,
+    StudentTourPosition? Position = null);
 
 /// <summary>
 /// Progress of a RUNNING Tour, copied from its progress columns. <c>Step</c> is the Tour's CurrentStep and is null
@@ -29,10 +32,11 @@ public sealed record StudentTourProgress(string? Step, Guid? CurrentPoiId, Guid?
 /// <summary>
 /// <see cref="Ballot"/> is null when the route does not vote or no POI is current (ADR-0065). An open ballot is
 /// <c>Paused</c> while the Tour plays the fallback video (ADR-0075). <see cref="ServerTime"/> is the server clock when it
-/// answered, so the page can place <c>NarrationStartsAt</c> on its own clock.
+/// answered, so the page can place <c>NarrationStartsAt</c> on its own clock. <see cref="MapKey"/> (ADR-0091) is the map of
+/// the route revision the Tour runs, null when unknown.
 /// </summary>
 public sealed record StudentTourView(IReadOnlyList<StudentTourStop> Stops, StudentTourProgress? Progress, TourBallotView? Ballot = null,
-    DateTimeOffset? ServerTime = null);
+    DateTimeOffset? ServerTime = null, string? MapKey = null);
 
 /// <summary>Route and progress for the invited Student page (docs/architecture.md §3.2.3). Read-only.</summary>
 public sealed record GetStudentTourViewQuery(Guid TourId, string? SessionToken) : IQuery<StudentTourView>;
@@ -57,14 +61,15 @@ public sealed class GetStudentTourViewQueryHandler(IStudentAccessRepository acce
         var data = await reader.LoadAsync(query.TourId, ct) ?? throw Invalid();
         var stops = data.Stops
             .Select(s => new StudentTourStop(s.Order, s.PoiId, s.Name, s.Description, s.NarrationText,
-                SafeAudioUrl(s.AudioUrl) ?? SpokenNarrationUrl(s, speech.Enabled), s.NarrationSeconds, s.DwellSeconds))
+                SafeAudioUrl(s.AudioUrl) ?? SpokenNarrationUrl(s, speech.Enabled), s.NarrationSeconds, s.DwellSeconds,
+                Position: s.Position))
             .ToList();
         var progress = data.State == "RUNNING"
             ? new StudentTourProgress(data.CurrentStep, data.CurrentPoiId, data.LastArrivedPoiId,
                 data.OperationalStatus == "NEEDS_ASSISTANCE", data.IsHeld, TourVideoModes.Of(data.VideoEvent), data.VideoEventAt,
                 NarrationTiming.StartsAt(data.CurrentStep, data.ArrivedAt, timing))
             : null;
-        if (await votes.FindVotingRouteAsync(query.TourId, ct) is not { } route) return new StudentTourView(stops, progress, null, now);
+        if (await votes.FindVotingRouteAsync(query.TourId, ct) is not { } route) return new StudentTourView(stops, progress, null, now, data.MapKey);
 
         var state = await TourVoting.LoadAsync(votes, route.Tour, route.Revision, route.Stops, ct);
         var locks = TourVoting.Locks(state).ToDictionary(item => item.StopId, item => item.Reason);
@@ -76,7 +81,7 @@ public sealed class GetStudentTourViewQueryHandler(IStudentAccessRepository acce
         var row = await votes.FindVoterRowAsync(query.TourId, tokenHash, now, ct);
         var ballot = TourVoting.Ballot(state, now, row);
         if (ballot is { Open: true } && progress?.VideoMode == TourVideoModes.Fallback) ballot = ballot with { Paused = true };
-        return new StudentTourView(stops, progress, ballot, now);
+        return new StudentTourView(stops, progress, ballot, now, data.MapKey);
     }
 
     /// <summary>

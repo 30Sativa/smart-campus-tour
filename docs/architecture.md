@@ -2177,6 +2177,38 @@ allowed; no session/invitation/Tour → generic 401. No roster, invitation or
 account data. Implementation: `Features/StudentTour/GetStudentTourViewQuery.cs`,
 `EfStudentTourViewReader`, `Api/Controllers/StudentTourController.cs`.
 
+**Viewer robot position and Twin 3D — ADR-0091 (accepted 2026-12-08).** The backend
+part and the web Viewer Twin are implemented. Additive, nullable: `/view` gains
+`mapKey` (the map of the route revision the Tour runs, legacy Tours: the Route's
+`MapKey`) and `stops[].position { x, y, yaw }` (the revision stop's, legacy: the POI's
+stored pose), read in the same queries. Student
+`GET /api/student/tours/{tourId}/robot-position` (same Student session cookie and
+refusal as `/view`, `Cache-Control: no-store`) returns `{ x, y, yaw, headYaw?,
+stale, at, mapKey }` in the map frame for the robot assigned to that Tour only
+(`Tours.AssignedRobotId`), and only while the Tour is RUNNING and that robot has
+reported a pose; otherwise data is null (200). `yaw`/`headYaw` are radians,
+counter-clockwise; `headYaw` is the robot yaw plus the ADR-0045 head PAN angle
+(positive left), null unless the head channel is connected with a referenced PAN.
+`at` is the pose capture time; `mapKey` is the report's. `stale` follows
+`FleetSyncFreshness`; no robot code, address or technical status. One session query,
+one Tour/robot query and the in-memory telemetry store per call. Implementation:
+`Features/StudentTour/GetStudentRobotPositionQuery.cs`, `EfStudentRobotPositionReader`,
+`StudentTourController.RobotPosition`. The web polls it
+every 1–2 s while the tab is visible; map → 3D/2D calibration stays in
+`web/src/features/digital-twin/map-config.ts`. Viewers vote on the Twin through the
+existing ADR-0065 vote endpoint and never command the robot.
+Web: `web/src/features/student/viewer-twin/` reads only `/view`, `/robot-position`
+and the ADR-0065 ballot/vote of the Viewer's own Tour. A wide capable screen opens
+on the Twin as the page's main view, the robot camera in a corner lens (Twin-first, ADR-0091 update); a capable phone shows the 2D map with "Xem 3D"; any other
+device, or one too slow (under 24 FPS for 5 s), shows the 2D map. A stop opens the
+same card in 3D and 2D (vote, and "Hỏi AI" for individual invitations); while a ballot
+takes votes each candidate on the Twin also has its own "Bầu" button, on the same vote
+endpoint (ADR-0091 update, vote on the map). The waiting
+room offers a folded route preview and the end screen a folded journey replay of the
+visited stops, both with no robot. No map has a calibrated 2D drawing yet
+(`student2d.calibrated`), so the 2D map says its stops and robot cannot be drawn.
+Performance: `web/docs/digital-twin-performance.md` "Viewer".
+
 Anonymous GET /api/narration-audio/{narrationRevisionId} (ADR-0081) returns an
 APPROVED or SUPERSEDED narration revision's text read by the one configured
 server voice: `audio/mpeg` from the Azure Speech voice `AzureSpeech:Voice`
@@ -2197,8 +2229,8 @@ Live Staff review and owner Representative detail share real invitation support.
 SQL GUID /tour/{tourId} links use code/cookie entry and committed Tour state, then
 show the same waiting-room, live and end screens as the demo, filled only from
 join/session and /view (polled every 5 s while RUNNING, 30 s otherwise). The page
-shows no student identity, hides the 2D map (no pose feed yet) and says so when
-there is no livestream; a fallback video plays inline only when it is an
+shows no student identity, shows the robot position, 2D map and Twin 3D of
+ADR-0091 (see above) and says so when there is no livestream; a fallback video plays inline only when it is an
 https/same-site .mp4/.webm file, otherwise it is a link. Non-GUID fixtures retain
 the labelled demo. No simulated stream/AI/robot state
 is inserted into a SQL room. Tour preparation scheduling and text Q&A are now
