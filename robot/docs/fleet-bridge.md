@@ -169,11 +169,17 @@ Before sending any R1 traffic to EC2, all of these gates must be satisfied:
 
    If chrony is not installed, the gate checks systemd-timesyncd's
    `NTPSynchronized` status and latest `NTPMessage` through
-   `timedatectl show-timesync --all`. It applies the same offset, reference-age,
-   reference-ID and root-distance bounds and also requires a current server,
-   an accepted packet, and a synchronized NTP leap/mode/stratum. A systemd
-   version that does not expose the required message fields fails closed; the
-   `NTPSynchronized=yes` flag alone is not sufficient. The gate is read-only
+   `timedatectl show-timesync --all`. It applies the same offset, reference-ID
+   and root-distance bounds and also requires a current server, at least one
+   packet (`PacketCount` ≥ 1), and a synchronized NTP leap/mode/stratum.
+   `Ignored=yes` is not a failure: timesyncd sets it on a valid packet whose
+   sample it treats as a jitter spike and does not apply, while the clock stays
+   synchronized. The packet-age bound is two `PollIntervalMaxUSec` (default
+   34 min 8 s, so 4096 s; never below 30 minutes): timesyncd backs its poll off
+   to that maximum on a stable clock, and a 30-minute bound failed every poll
+   cycle between minute 30 and 34 (08/12/2026, `stale (1845s; maximum 1800s)`).
+   A systemd version that does not expose the required message fields fails
+   closed; the `NTPSynchronized=yes` flag alone is not sufficient. The gate is read-only
    and does not enable, reconfigure, or restart a time service.
 
    Do not start the bridge while NTP is unsynchronized or during a pending
