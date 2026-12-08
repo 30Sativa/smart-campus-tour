@@ -3,8 +3,6 @@ import { flushSync } from 'react-dom'
 import { Check, Eye } from 'lucide-react'
 import { toneClass, type StatusTone } from '../../components/ui/status-tone'
 import { buttonClass } from '../../components/ui/ui-classes'
-
-import { buttonClass, labelClass } from '../../components/ui/ui-classes'
 import { StatStrip } from '../../components/ui/ConsolePrimitives'
 import { revealPage, useSlidingMarker } from './technical-motion'
 
