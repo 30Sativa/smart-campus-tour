@@ -1560,12 +1560,17 @@ describe('Technical Staff API integration', () => {
       passAllRouteChecks()
       const order = within(screen.getByRole('group', { name: 'Thứ tự robot đã đi' }))
       expect(order.getByText('Đã đi 5/7 chặng. Còn thiếu 2 chặng: Phòng C → Phòng B, Phòng B → Điểm kết thúc')).toBeInTheDocument()
-      expect(order.getByLabelText('Thứ tự đã chọn')).toHaveTextContent('Bắt đầu → Sảnh A → …')
+      const picked = () => within(order.getByRole('list', { name: 'Thứ tự đã chọn' })).getAllByRole('listitem').map(item => item.textContent)
+      expect(picked()).toEqual(['Bắt đầu', '1Sảnh AĐiểm đầu, cố định', 'Còn 2 điểm chưa chọn'])
       expect(screen.getByText(/chọn đủ thứ tự robot đã đi/)).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Lưu kết quả' })).toBeDisabled()
-      fireEvent.click(order.getByRole('button', { name: 'Tiếp theo: Phòng C' }))
+      // Picked in the wrong order, then put right with the move buttons; the first POI cannot move.
       fireEvent.click(order.getByRole('button', { name: 'Tiếp theo: Phòng B' }))
-      expect(order.getByLabelText('Thứ tự đã chọn')).toHaveTextContent('Bắt đầu → Sảnh A → Phòng C → Phòng B → Kết thúc')
+      fireEvent.click(order.getByRole('button', { name: 'Tiếp theo: Phòng C' }))
+      expect(order.queryByRole('button', { name: /Đưa Sảnh A/ })).not.toBeInTheDocument()
+      expect(order.getByRole('button', { name: 'Đưa Phòng B lên' })).toBeDisabled()
+      fireEvent.click(order.getByRole('button', { name: 'Đưa Phòng C lên' }))
+      expect(picked()).toEqual(['Bắt đầu', '1Sảnh AĐiểm đầu, cố định', '2Phòng C', '3Phòng B', 'Kết thúc'])
       expect(order.queryByRole('button', { name: /Tiếp theo:/ })).not.toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Lưu kết quả' }))
       await waitFor(() => expect(testRunCalls()).toHaveLength(1))
@@ -1713,12 +1718,40 @@ describe('Technical Staff API integration', () => {
     renderPage(<TechnicalRouteTestsPage />)
     fireEvent.click(await screen.findByRole('button', { name: /Đã đạt: 2/ }))
     const rows = (await screen.findAllByRole('row')).slice(1)
-    expect(rows.map(row => within(row).getAllByRole('cell')[0].textContent)).toEqual([
+    // The route is the second column: its state comes first, as on the result view.
+    expect(rows.map(row => within(row).getAllByRole('cell')[1].textContent)).toEqual([
       expect.stringMatching(/^Tuyến thư viện/), expect.stringMatching(/^Tuyến cũ Đã ngừng sử dụng/),
     ])
     expect(within(rows[0]).queryByText('Đã ngừng sử dụng')).not.toBeInTheDocument()
     expect(rows[1]).toHaveClass('opacity-60')
     expect(within(rows[1]).getByRole('button', { name: 'Xem kết quả Tuyến cũ' })).toBeInTheDocument()
+  })
+
+  // The list says what each route still needs and who ran it last, and searches route and map names without marks.
+  it('says what each route needs, names its newest run, and searches by route or map name', async () => {
+    routeQueue = [routeFixture]
+    routeCatalog = [{ ...routeFixture, routeId: 'route-f', revisionId: 'rev-f', name: 'Tuyến hỏng', verificationStatus: 'FAIL', effectiveTestRunId: 'run-f',
+      testRuns: [{ id: 'run-f', routeRevisionId: 'rev-f', resultCode: 'FAIL', failureReason: 'Lệch ở sảnh.', checkedAt: '2026-11-20T02:40:00Z', checkedByName: 'Trần Minh' }] }]
+    renderPage(<TechnicalRouteTestsPage />)
+    const waiting = (await screen.findByRole('button', { name: 'Ghi kết quả Tuyến thư viện' })).closest('tr')!
+    expect(within(waiting).getByText('Cần một lần chạy đạt')).toBeInTheDocument()
+    expect(within(waiting).getByText('Chưa chạy lần nào trên đường đi này')).toBeInTheDocument()
+    expect(within(waiting).getByText('Chưa có')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Chờ chạy thử: 1' })).toHaveTextContent('1 tuyến chưa chạy lần nào')
+    expect(await screen.findByRole('button', { name: 'Không đạt: 1' })).toHaveTextContent('Gần nhất: Tuyến hỏng, 20/11 09:40')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Không đạt: 1' }))
+    const failed = (await screen.findByRole('button', { name: 'Xem kết quả Tuyến hỏng' })).closest('tr')!
+    expect(within(failed).getByText('Lần gần nhất không đạt: Lệch ở sảnh.')).toBeInTheDocument()
+    expect(within(failed).getByText('Trần Minh')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Chờ chạy thử: 1' }))
+    const search = screen.getByRole('searchbox', { name: 'Tìm tuyến hoặc bản đồ' })
+    fireEvent.change(search, { target: { value: 'thu vien' } })
+    expect(screen.getByRole('button', { name: 'Ghi kết quả Tuyến thư viện' })).toBeInTheDocument()
+    fireEvent.change(search, { target: { value: 'khu dong' } })
+    expect(screen.queryByRole('button', { name: 'Ghi kết quả Tuyến thư viện' })).not.toBeInTheDocument()
+    expect(screen.getByText('Không có tuyến khớp "khu dong"')).toBeInTheDocument()
   })
 
   // A4: a route Staff stopped using while it waited is not Technical's work; its record button is secondary.
