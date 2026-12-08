@@ -43,7 +43,11 @@ export interface AiChatPanelProps {
   maxLength?: number
   /** Shown instead of the greeting message until the first question: topic cards that ask a question. */
   welcome?: AiWelcome
+  /** A question written into the box for the viewer, not sent; a new `id` writes it again. */
+  prefill?: AiPrefill | null
 }
+
+export type AiPrefill = { id: number; text: string }
 
 /** Presentational chat panel shared by the demo Tour page and the invited live Tour page. */
 export function AiChatPanel({
@@ -57,8 +61,14 @@ export function AiChatPanel({
   shared = false,
   maxLength = 500,
   welcome,
+  prefill,
 }: AiChatPanelProps) {
   const [inputText, setInputText] = useState('')
+  const [prefilled, setPrefilled] = useState<number | undefined>(undefined)
+  if (prefill && prefill.id !== prefilled) {
+    setPrefilled(prefill.id)
+    setInputText(prefill.text.slice(0, maxLength))
+  }
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [isListening, setIsListening] = useState(false)
   const [speechError, setSpeechError] = useState<string | null>(null)
@@ -292,6 +302,7 @@ export function AiChatPanel({
         disabled={isListening}
         label="Câu hỏi cho Trợ lý AI"
         voice={allowVoice ? { listening: isListening, onToggle: toggleSpeechRecognition } : undefined}
+        focusKey={prefilled}
       />
     </div>
   )

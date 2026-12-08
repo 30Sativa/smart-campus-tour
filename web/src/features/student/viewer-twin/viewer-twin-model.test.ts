@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest'
+import { mapConfigFor } from '../../digital-twin/map-config'
+import type { TourBallot } from '../../tour-vote/vote'
+import type { ViewerRobotPosition } from '../invitation/student-tour-view'
+import type { PoiDetail } from '../student-types'
+import {
+  VIEWER_ROBOT_ID, ballotStopId, countdownFraction, framePoints, placedPois, stopStatesOf, viewerStopViews, viewerTwinRobot, viewerTwinRoute, voteColumnsOf,
+} from './viewer-twin-model'
+
+const scene = mapConfigFor('map2-v1')!.scene!
+const poi = (id: string, extra: Partial<PoiDetail> = {}): PoiDetail => ({ id, title: id.toUpperCase(), order: 1, description: '', mapPose: { x: 1, y: 2, yaw: 0 }, ...extra })
+const ballot: TourBallot = {
+  stopVisitId: 'v1', open: true, closesAt: null, myVote: 'sc', locked: [], decision: null, paused: false,
+  candidates: [{ stopId: 'sb', poiId: 'b', name: 'B', votes: 3 }, { stopId: 'sc', poiId: 'c', name: 'C', votes: 1 }],
+}
+const position: ViewerRobotPosition = { pose: { x: 1, y: 2, yaw: Math.PI / 2 }, headYaw: Math.PI, stale: false, at: '2026-12-08T03:00:00Z', mapKey: 'map2-v1' }
+
+describe('viewer twin model (ADR-0091)', () => {
+  it('names each stop from the server progress, the snapshot current/next and the ballot', () => {
+    const pois = [poi('a', { stopId: 'sa', progress: 'CURRENT' }), poi('b', { stopId: 'sb', progress: 'REMAINING' }), poi('c', { stopId: 'sc' }), poi('d', { progress: 'VISITED' })]
+    const views = viewerStopViews(pois, ballot, [], null, null)
+    expect(stopStatesOf(views)).toEqual({ a: 'CURRENT', b: 'VOTABLE', c: 'VOTABLE', d: 'VISITED' })
+    expect(views.c.mine).toBe(true)
+    expect(voteColumnsOf(views)).toEqual({ b: 3, c: 1 })
+    // A fixed-order Tour sends no progress: the snapshot's current and next POI stand in.
+    expect(stopStatesOf(viewerStopViews([poi('x'), poi('y'), poi('z')], null, [], 'x', 'y'))).toEqual({ x: 'CURRENT', y: 'NEXT', z: 'REMAINING' })
+  })
+
+  it('locks a stop from the page lock list and draws no vote column once the server decided', () => {
+    expect(viewerStopViews([poi('b', { stopId: 'sb' })], ballot, [{ stopId: 'sb', name: 'B', reason: 'Có lớp' }], null, null).b)
+      .toMatchObject({ state: 'LOCKED', lockReason: 'Có lớp' })
+    const decided = { ...ballot, open: false, decision: { stopId: 'sb', name: 'B', reason: 'VOTE', votes: 3 } }
+    const views = viewerStopViews([poi('b', { stopId: 'sb' }), poi('c', { stopId: 'sc' })], decided, [], null, null)
+    expect(voteColumnsOf(views)).toEqual({})
+    expect(views.b.state).toBe('NEXT')
+  })
+
+  it('places only POIs with a map pose and aims at the current POI, else the next, with no end flag', () => {
+    const pois = [poi('a', { mapPose: undefined }), poi('b'), poi('c')]
+    const placed = placedPois(pois)
+    expect(placed.map(item => item.id)).toEqual(['b', 'c'])
+    const route = viewerTwinRoute(placed, viewerStopViews(pois, null, [], null, 'c'), scene)
+    expect(route).toMatchObject({ targetIndex: 1, heading: 'poi', transform: scene.transform, groundY: scene.groundY })
+    expect(route.endPoint).toBeUndefined()
+    expect(route.stops.map(stop => [stop.id, stop.status])).toEqual([['b', 'Upcoming'], ['c', 'Upcoming']])
+    expect(viewerTwinRoute(placed, viewerStopViews(pois, null, [], null, null), scene).heading).toBe('none')
+    expect(route.legs).toBeUndefined()
+  })
+
+  it('draws the leg from the current stop to the next one once the next is known (ADR-0065)', () => {
+    const pois = [poi('a', { mapPose: { x: 0, y: 0, yaw: 0 } }), poi('b'), poi('c', { mapPose: { x: 4, y: 1, yaw: 0 } })]
+    const route = viewerTwinRoute(placedPois(pois), viewerStopViews(pois, null, [], 'a', 'c'), scene)
+    expect(route.legs).toEqual([{ from: { x: 0, y: 0, yaw: 0 }, to: { x: 4, y: 1, yaw: 0 }, kind: 'next' }])
+  })
+
+  it('finds the stop a vote is sent for', () => {
+    expect(ballotStopId(poi('b', { stopId: 'sb' }), null)).toBe('sb')
+    expect(ballotStopId(poi('c'), ballot)).toBe('sc')
+    expect(ballotStopId(poi('z'), ballot)).toBeNull()
+  })
+
+  it('measures the countdown against the current stop dwell', () => {
+    expect(countdownFraction(30, 60)).toBe(0.5)
+    expect(countdownFraction(90, 60)).toBe(1)
+    expect(countdownFraction(null, 60)).toBeNull()
+    expect(countdownFraction(30, 0)).toBeNull()
+    expect(countdownFraction(30, undefined)).toBeNull()
+  })
+
+  it('frames every point from their middle, never closer than the one-robot shot', () => {
+    expect(framePoints([])).toBeNull()
+    expect(framePoints([[1, 0, 1]])).toEqual({ position: [1, 0, 1], distance: 3 })
+    const wide = framePoints([[-4, 0, 0], [4, 0, 0], [0, 0, 3]])!
+    expect(wide.position).toEqual([0, 0, 1])
+    // The farthest point is about 4.12 m from the middle: 4.12 * 3.2 + 1.5.
+    expect(wide.distance).toBeCloseTo(Math.hypot(4, 1) * 3.2 + 1.5)
+    // A portrait phone stage draws back in step with how much narrower it is; a landscape one does not.
+    expect(framePoints([[-4, 0, 0], [4, 0, 0], [0, 0, 3]], 0.5)!.distance).toBeCloseTo(Math.hypot(4, 1) * 6.4 + 1.5)
+    expect(framePoints([[-4, 0, 0], [4, 0, 0], [0, 0, 3]], 1.8)!.distance).toBeCloseTo(wide.distance)
+  })
+
+  it('draws the robot only on the route map, with the head against the body', () => {
+    const robot = viewerTwinRobot(position, () => ({ x: 5, y: 6, yaw: 0 }), 'map2-v1', scene)!
+    expect(robot).toMatchObject({ id: VIEWER_ROBOT_ID, stale: false, active: true, scale: scene.robotScale })
+    expect(robot.headYaw).toBeCloseTo(Math.PI / 2)
+    expect(robot.showViewCone).toBe(true)
+    expect(robot.livePose?.()).toEqual({ x: 5, y: 6, yaw: 0 })
+    expect(viewerTwinRobot(position, () => null, 'map2-v2', scene)).toBeNull()
+    expect(viewerTwinRobot(null, () => null, 'map2-v1', scene)).toBeNull()
+  })
+
+  it('keeps a stale robot where it was last seen and a null head facing ahead', () => {
+    const robot = viewerTwinRobot({ ...position, stale: true, headYaw: null }, () => ({ x: 9, y: 9, yaw: 0 }), 'map2-v1', scene)!
+    expect(robot).toMatchObject({ stale: true, active: false, headYaw: 0, labelNote: 'vị trí cũ', showViewCone: false })
+    expect(viewerTwinRobot({ ...position, headYaw: null }, () => null, 'map2-v1', scene)?.showViewCone).toBe(false)
+    expect(robot.livePose).toBeUndefined()
+  })
+})
