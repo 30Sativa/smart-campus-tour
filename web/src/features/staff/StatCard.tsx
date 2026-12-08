@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { panelClass } from '../../components/ui/ConsolePrimitives'
+import { CountUp } from '../../components/ui/CountUp'
 
 const TONE = {
   sky: 'bg-sky-50 text-sky-700',
@@ -22,15 +23,15 @@ export function StatCard({ label, value, unit, note, icon: Icon, tone, warn = fa
   tone: keyof typeof TONE
   warn?: boolean
 }) {
-  return <div className={`${panelClass} flex min-w-0 items-center justify-between gap-3 px-5 py-4`}>
+  return <div className={`${panelClass} group/stat flex min-w-0 items-center justify-between gap-3 px-5 py-4`}>
     <div className="min-w-0">
       <dt className="text-[12.5px] font-semibold text-[#475569]">{label}</dt>
       <dd className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 text-[13px] text-[#64748b]">
-        <strong className={`text-[28px] leading-tight font-bold tracking-[-0.02em] tabular-nums ${warn ? 'text-[#8a5a06]' : 'text-[#0f172a]'}`}>{value}</strong>{unit}
+        <strong className={`text-[28px] leading-tight font-bold tracking-[-0.02em] tabular-nums ${warn ? 'text-[#8a5a06]' : 'text-[#0f172a]'}`}>{typeof value === 'number' ? <CountUp value={value} /> : value}</strong>{unit}
       </dd>
       {note && <dd className="mt-0.5 text-xs break-words text-[#64748b]">{note}</dd>}
     </div>
-    <span aria-hidden="true" className={`grid size-[45px] shrink-0 place-items-center rounded-xl ${TONE[tone]}`}><Icon size={21} /></span>
+    <span aria-hidden="true" className={`grid size-[45px] shrink-0 place-items-center rounded-xl transition-transform duration-200 group-hover/stat:-translate-y-0.5 motion-reduce:group-hover/stat:translate-y-0 ${TONE[tone]}`}><Icon size={21} /></span>
   </div>
 }
 

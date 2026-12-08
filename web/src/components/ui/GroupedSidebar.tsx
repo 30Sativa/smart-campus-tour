@@ -5,6 +5,7 @@ import type { LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import { useSidebarStore } from '../../stores/sidebar-store'
 import type { GroupedNavEntry } from './grouped-nav'
+import { useSlidingMarker } from './console-motion'
 
 type Badge = { value: number; label: string; tone?: 'info' | 'danger' }
 type Secondary = { to: string; label: string; icon: LucideIcon; current?: boolean }
@@ -58,11 +59,13 @@ export function GroupedSidebar({ id, label, navLabel, homePath, subtitle, entrie
   const rail = useSidebarStore((state) => state.collapsed)
   const toggleRail = useSidebarStore((state) => state.toggle)
   const setRail = useSidebarStore((state) => state.setCollapsed)
+  // `soft`: one card slides to the current page's row instead of each row lighting up on its own.
+  const { containerRef: rowsRef, markerRef: rowMarkerRef } = useSlidingMarker<HTMLDivElement>('pill', `${currentPath}:${rail}`, ':scope > a[aria-current="page"]')
 
   /** Fades on the rail (wide screens only: the phone drawer is always full). */
   const fade = `transition-opacity ${EASE} ${rail ? 'lg:pointer-events-none lg:opacity-0' : ''}`
   const row = soft
-    ? `relative flex min-h-[44px] items-center gap-3 rounded-[12px] px-2 text-[14px] whitespace-nowrap transition-[background-color,box-shadow,color] duration-200 ${focusRing}`
+    ? `group/row relative flex min-h-[44px] items-center gap-3 rounded-[12px] px-2 text-[14px] whitespace-nowrap transition-[background-color,box-shadow,color] duration-200 ${focusRing}`
     : `relative flex min-h-8 items-center gap-[11px] rounded-lg px-3 text-[13px] whitespace-nowrap transition-colors ${focusRing}`
   /** Width of the item column on the rail: the icon stays put while the sidebar folds. */
   const railWidth = soft ? 'lg:w-[46px]' : 'lg:w-10'
@@ -72,7 +75,7 @@ export function GroupedSidebar({ id, label, navLabel, homePath, subtitle, entrie
   const idleRow = soft ? 'font-medium text-[#334155] hover:bg-white/60 hover:text-[#0f172a]' : 'font-medium text-[#374151] hover:text-[#0f172a]'
   /** The page's icon: bare in `line`, on its own tile in `soft`. */
   const glyph = (Icon: LucideIcon, active: boolean) => soft
-    ? <span aria-hidden="true" className={`grid size-[30px] shrink-0 place-items-center rounded-xl transition-colors duration-200 ${active ? 'bg-white/90 text-[#5b7fbf]' : 'bg-white/60 text-[#64748b]'}`}><Icon size={15} strokeWidth={2.1} /></span>
+    ? <span aria-hidden="true" className={`grid size-[30px] shrink-0 place-items-center rounded-xl transition-[background-color,color,transform] duration-200 group-active/row:scale-[0.94] motion-reduce:group-active/row:scale-100 ${active ? 'bg-white/90 text-[#5b7fbf]' : 'bg-white/60 text-[#64748b]'}`}><Icon size={15} strokeWidth={2.1} /></span>
     : <Icon size={16} strokeWidth={1.9} aria-hidden="true" className={`shrink-0 ${active ? 'text-[#2d719e]' : 'text-[#9ca3af]'}`} />
 
   const pill = (badge?: Badge) => {
@@ -124,7 +127,8 @@ export function GroupedSidebar({ id, label, navLabel, homePath, subtitle, entrie
       <nav className={`w-[248px] flex-1 overflow-x-hidden overflow-y-auto ${navPad} pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`} aria-label={navLabel}>
         {highlight && <div className="mt-1">{highlight(rail)}</div>}
         {!hasHeadings && <p className={`mt-3 mb-1 ${heading} ${fade}`}>Trang</p>}
-        <div className={`space-y-0.5 transition-[width] ${EASE} ${rail ? railWidth : 'w-full'}`}>
+        <div ref={rowsRef} className={`relative space-y-0.5 transition-[width] ${EASE} ${rail ? railWidth : 'w-full'} ${soft ? '[&>a[aria-current=page]]:bg-transparent [&>a[aria-current=page]]:ring-0' : ''}`}>
+          {soft && <span ref={rowMarkerRef} aria-hidden="true" data-sidebar-marker className="pointer-events-none absolute top-0 left-0 rounded-[12px] bg-[#eef2f7]/90 opacity-0 ring-1 ring-white/70" />}
           {entries.map((entry, index) => {
             if (entry.kind === 'heading') {
               return (

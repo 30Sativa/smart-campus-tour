@@ -4,6 +4,8 @@ import { Link, useSearchParams } from 'react-router'
 import { LoadingPanel, PageHeader, SearchField, Segmented } from '../../components/ui/ConsolePrimitives'
 import { Drawer } from '../../components/ui/Drawer'
 import { buttonClass } from '../../components/ui/ui-classes'
+import { CountUp } from '../../components/ui/CountUp'
+import { useSwapIn } from '../../components/ui/console-motion'
 import { useTour, useTourCalendar, useTourShifts } from '../../features/administration/tours/hooks'
 import { TourListPanel } from '../../features/administration/tours/TourListPanel'
 import { campusDateKey, expectedEndAt, formatDate, formatExpectedDuration, formatTime } from '../../components/ui/date-time'
@@ -155,6 +157,9 @@ export default function SchedulePage() {
     options={[{ value: 'week', label: 'Tuần' }, { value: 'day', label: 'Ngày' }, { value: 'list', label: 'Danh sách' }]}
     onChange={value => set({ view: value === 'week' ? null : value, tour: null })} />
 
+  // Paging slides the new week or day in from the side it lies on; a view or filter change crossfades. Typing a search does not.
+  const bodyRef = useSwapIn<HTMLDivElement>(`${view}|${view === 'week' ? monday : day}|${robotFilter}|${stateFilter}|${showCancelled}`, view === 'week' ? monday : day)
+
   // All three views share this frame, so switching between them moves neither the toggle nor the top of the table.
   // The list is every Tour across time, not this week: it has no week to step through and keeps its own filters and paging.
   if (view === 'list') return (
@@ -206,7 +211,7 @@ export default function SchedulePage() {
 
         {failed && <div className="mt-4"><ErrorPanel error={new Error(tourError(failed))} onRetry={() => { if (tours.isError) void tours.refetch(); if (shifts.isError) void shifts.refetch() }} /></div>}
 
-        {!failed && <div className="mt-4 min-h-[26rem]">
+        {!failed && <div ref={bodyRef} className="mt-4 min-h-[26rem]">
           {tours.isPending || shifts.isPending ? <LoadingPanel />
             : view === 'day' ? <section aria-label={`Lịch tour ${heading}`}><DayShifts day={day} shifts={shiftsOf(day)} tours={shown} isOpen={item => isOpen(day, item)} onSelect={selectTour} /></section>
             : narrow ? <WeekList week={week} today={today} inDay={inDay} shiftsOf={shiftsOf} isOpen={isOpen} onSelect={selectTour} onDay={openDay} />
@@ -222,7 +227,7 @@ export default function SchedulePage() {
       </section>
 
       <footer className={`${card} mt-5 flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-sm`}>
-        <p className="font-bold text-[#2d3748]">{tours.isSuccess ? `${view === 'week' ? filtered.length : shown.length} Tour trong ${view === 'week' ? 'tuần' : 'ngày'} · ${robotCount} robot` : '-'}</p>
+        <p className="font-bold text-[#2d3748]">{tours.isSuccess ? <><CountUp value={view === 'week' ? filtered.length : shown.length} />{` Tour trong ${view === 'week' ? 'tuần' : 'ngày'} · ${robotCount} robot`}</> : '-'}</p>
         <p className="flex items-center gap-2 text-[13px] text-[#718096]"><Info size={15} aria-hidden="true" />Bấm vào một Tour để xem thông tin và khung giữ robot.</p>
       </footer>
 
@@ -304,7 +309,7 @@ function TourCard({ tour, outside = false, showRobot, onSelect }: { tour: TourSu
   const overdue = overdueStartLabel(tour, tour.reservation, now)
   return <button type="button" onClick={() => onSelect(tour.id)} aria-haspopup="dialog" title={tour.name}
     aria-label={`${tour.isShortNotice ? 'Tour nhanh: ' : outside ? 'Ngoài ca: ' : ''}${span(tour)} ${tour.name}, ${tourStateLabel(tour, now)}${robot ? `, robot ${robot}` : ''}`}
-    className={`block w-full rounded-lg border px-1.5 py-1 text-left transition-shadow hover:shadow-[0_6px_14px_-8px_rgba(15,23,42,0.35)] ${chipOf(tour, now)} ${focus}`}>
+    className={`block w-full rounded-lg border px-1.5 py-1 text-left transition-[box-shadow,transform] duration-150 hover:shadow-[0_6px_14px_-8px_rgba(15,23,42,0.35)] active:scale-[0.98] motion-reduce:active:scale-100 ${chipOf(tour, now)} ${focus}`}>
     <span className="flex flex-wrap items-center gap-x-1.5 text-[11px] tabular-nums opacity-80">{tour.isShortNotice && <QuickMark />}{formatTime(tour.scheduledStartAt)}{robot && <span className="font-mono whitespace-nowrap">{robot}</span>}</span>
     <span className={`line-clamp-2 text-xs font-semibold break-words ${struck(tour)}`}>{tour.name}</span>
     <span className="mt-1 inline-block rounded bg-white/70 px-1 text-[10.5px] font-semibold">{tourStateLabel(tour, now)}</span>

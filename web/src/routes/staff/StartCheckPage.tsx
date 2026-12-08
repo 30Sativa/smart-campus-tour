@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { LoadingPanel, PageHeader, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
 import { notify } from '../../components/ui/toast-store'
 import { buttonClass } from '../../components/ui/ui-classes'
+import { useGrowIn } from '../../components/ui/console-motion'
 import { formatDate, formatTime } from '../../components/ui/date-time'
 import { useRequestId } from '../../features/administration/tours/hooks'
 import type { TourStartChecks } from '../../features/administration/tours/types'
@@ -52,11 +53,13 @@ function CountRing({ passed, counted, color }: { passed: number; counted: number
   const radius = 26
   const length = 2 * Math.PI * radius
   const share = counted ? passed / counted : 0
+  // The ring draws round when it first appears.
+  const ringRef = useGrowIn<HTMLDivElement>(true)
   return (
-    <div className="relative size-[68px] shrink-0">
+    <div ref={ringRef} className="relative size-[68px] shrink-0">
       <svg viewBox="0 0 64 64" className="size-full -rotate-90" aria-hidden="true">
         <circle cx="32" cy="32" r={radius} fill="none" stroke="#eef2f7" strokeWidth="7" />
-        {share > 0 && <circle cx="32" cy="32" r={radius} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round" strokeDasharray={`${length * share} ${length}`} />}
+        {share > 0 && <circle data-arc cx="32" cy="32" r={radius} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round" strokeDasharray={`${length * share} ${length}`} />}
       </svg>
       <span className="sr-only">{passed}/{counted} đạt</span>
       <span className="absolute inset-0 grid place-items-center text-center leading-tight" aria-hidden="true">
