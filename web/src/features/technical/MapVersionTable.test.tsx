@@ -46,8 +46,8 @@ describe('MapVersionTable', () => {
     expect(row).toHaveTextContent('Phiên bản 1 · mới nhất')
     expect(row).toHaveTextContent('Tải lên 29/10/2026 10:00')
     expect(row).toHaveTextContent('amr_01 đang dùng')
-    // The pill says the robot's readiness only: the map it is on is the row itself.
-    expect(within(row).getByText('Sẵn sàng')).toBeInTheDocument()
+    // The pill says a robot is ready on this version; the map it is on is the row itself.
+    expect(within(row).getByText('Có robot sẵn sàng')).toBeInTheDocument()
     expect(within(row).queryByRole('button', { name: 'Ghi kết quả kiểm tra' })).not.toBeInTheDocument()
     // Every area names its key, so two areas called "Tầng 6" are never confused (ADR-0041).
     expect(within(area).getByText('tang-6')).toBeInTheDocument()

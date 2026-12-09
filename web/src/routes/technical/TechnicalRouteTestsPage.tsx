@@ -162,7 +162,7 @@ export default function TechnicalRouteTestsPage() {
                   const retired = route.isActive === false
                   const last = latestRunOnPath(route)
                   return <tr key={route.revisionId} className={`${rowClass} align-top max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-3 max-md:gap-y-1.5 max-md:px-3.5 max-md:py-3${retired ? ' opacity-60' : ''}`}>
-                  <td className={`${cellClass} max-md:order-2 max-md:col-span-2`}><ToneBadge tone={rowFilter === 'passed' ? 'ok' : rowFilter === 'failed' ? 'danger' : 'info'}>{revisionTone(true, route.verificationStatus).label}</ToneBadge></td>
+                  <td className={`${cellClass} max-md:order-2 max-md:col-span-2`}><ToneBadge tone={rowFilter === 'passed' ? 'ok' : rowFilter === 'failed' ? 'danger' : 'muted'}>{revisionTone(true, route.verificationStatus).label}</ToneBadge></td>
                   <td className={`${cellClass} max-md:order-1`}>
                     <p className="flex flex-wrap items-center gap-1.5"><span className="text-[14px] font-semibold text-[#0f172a]">{route.name}</span>{retired && <> <ToneBadge tone="muted">Đã ngừng sử dụng</ToneBadge></>}</p>
                     <p className="mt-0.5 text-[11.5px] text-[#64748b]">Phiên bản {route.revisionNumber} · {mapLabelOf(route.mapVersionId) ?? route.mapKey} · {route.viewerChoosesNextStop ? 'Viewer bầu chọn' : 'cố định'} {route.stops.length} điểm · dừng {formatMinutesSeconds(route.dwellDurationSeconds)}</p>

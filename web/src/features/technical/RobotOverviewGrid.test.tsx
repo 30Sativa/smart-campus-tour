@@ -31,7 +31,8 @@ describe('Technical overview robot cards', () => {
     const low = within(screen.getByRole('listitem', { name: 'Robot amr-low' }))
     expect(low.getByText('Pin yếu')).toBeInTheDocument()
     expect(low.getByText('Tải cao')).toBeInTheDocument()
-    expect(low.getByText('61 °C', { exact: false })).toBeInTheDocument()
+    // The temperature rides in the CPU line's tooltip, next to the load.
+    expect(low.getByTitle('CPU: 91%, 61 °C')).toBeInTheDocument()
 
     // An old report keeps its battery figure marked old with no alarm; an old CPU load is not printed at all.
     const stale = within(screen.getByRole('listitem', { name: 'Robot amr-stale' }))
@@ -42,9 +43,10 @@ describe('Technical overview robot cards', () => {
     expect(stale.queryByText('Pin yếu')).not.toBeInTheDocument()
     expect(stale.queryByText('Tải cao')).not.toBeInTheDocument()
     expect(stale.queryByText(/°C/)).not.toBeInTheDocument()
+    expect(stale.queryByTitle(/°C/)).not.toBeInTheDocument()
 
     const none = within(screen.getByRole('listitem', { name: 'Robot amr-none' }))
-    expect(none.getAllByText(/Chưa có dữ liệu/)).toHaveLength(2)
+    expect(none.getAllByText('Chưa có')).toHaveLength(2)
   })
 
   it('titles the grid with how many robots need a look, counting only current readings', () => {
@@ -79,10 +81,36 @@ describe('Technical overview robot cards', () => {
   it('keeps the card short: connection and map on one line, no sensor line and no last-seen footer', () => {
     grid([robot({ id: 'ok', robotCode: 'amr-ok' })], [physical('ok', 'READY')])
     const card = within(screen.getByRole('listitem', { name: 'Robot amr-ok' }))
-    expect(card.getByText('Trực tuyến').parentElement).toHaveTextContent('Trực tuyến·chưa gán bản đồ')
+    expect(card.getByText('Trực tuyến').parentElement).toHaveTextContent('Trực tuyến · chưa gán bản đồ')
     expect(card.getByText('Sẵn sàng')).toBeInTheDocument()
     expect(card.queryByText(/LiDAR/)).not.toBeInTheDocument()
     expect(card.queryByText(/Lần nhận cuối/)).not.toBeInTheDocument()
+  })
+
+  it('names the robot as the link to its monitoring, with the code under a display name', () => {
+    grid([robot({ id: 'ok', robotCode: 'amr-ok', displayName: 'Robot sảnh' })], [physical('ok', 'READY')])
+    const card = within(screen.getByRole('listitem', { name: 'Robot amr-ok' }))
+    const name = card.getByRole('link', { name: 'Giám sát amr-ok' })
+    expect(name).toHaveTextContent('Robot sảnh')
+    expect(name).toHaveAttribute('href', '/technical/monitoring?robot=amr-ok')
+    expect(card.getByText('amr-ok')).toBeInTheDocument()
+  })
+
+  it('draws the CPU line from the snapshots the page has seen, and starts over when the reading goes old', () => {
+    const view = (robots: TechnicalRobotSummary[], at: string) => (
+      <MemoryRouter><RobotOverviewGrid robots={robots} physical={undefined} mapLabelOf={() => null} collectedAt={at} empty={<p>Trống</p>} /></MemoryRouter>
+    )
+    const { rerender } = render(view([robot({ id: 'a', cpuPercent: 20 })], '2026-11-05T08:00:00Z'))
+    // One sample is not a line yet: the bar stands in.
+    expect(screen.queryByTestId('cpu-sparkline')).not.toBeInTheDocument()
+    rerender(view([robot({ id: 'a', cpuPercent: 45 })], '2026-11-05T08:00:10Z'))
+    expect(screen.getByTestId('cpu-sparkline')).toBeInTheDocument()
+    expect(screen.getByText('45%')).toBeInTheDocument()
+    // The same snapshot again adds nothing; an old reading drops the line and the figure.
+    rerender(view([robot({ id: 'a', diagnosticsFresh: false, cpuPercent: 45 })], '2026-11-05T08:00:20Z'))
+    expect(screen.queryByTestId('cpu-sparkline')).not.toBeInTheDocument()
+    rerender(view([robot({ id: 'a', cpuPercent: 30 })], '2026-11-05T08:00:30Z'))
+    expect(screen.queryByTestId('cpu-sparkline')).not.toBeInTheDocument()
   })
 
   it('shows the empty state in place of the grid when no robot is in use', () => {

@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ChevronRight, CircleAlert, CircleCheck, Info } from 'lucide-react'
-import { buttonClass } from '../../components/ui/ui-classes'
+import { ArrowRight, ChevronRight, CircleAlert, CircleCheck, Info } from 'lucide-react'
 import type { StatusTone } from '../../components/ui/status-tone'
 import type { TechnicalActionItem, TechnicalKpiSummary } from './api/diagnostics-api'
 import type { PhysicalRobotOption } from './api/technical'
@@ -9,7 +8,7 @@ import { connectionStatusView } from './diagnostics-status'
 import { actionItemDescription, readinessView } from './robot-readiness'
 import { technicalInternalLink } from './technical-nav'
 import { overviewDotClass, overviewSegmentClass } from './overview-palette'
-import { TechPanelHead, techPanelClass } from './TechnicalUi'
+import { TechPanelHead, techLineButtonClass, techPanelClass } from './TechnicalUi'
 
 /**
  * The Technical overview's charts. Every figure is read from the one Dashboard
@@ -149,6 +148,9 @@ export function WorkQueueChart({ kpis }: { kpis: TechnicalKpiSummary }) {
 }
 
 /** Calm and waiting read in the soft blue; only a fault turns the callout red. */
+/** The arrow on an "open" link slides 2px toward where it leads while the pointer is on it. */
+export const arrowNudge = 'transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0'
+
 const SUMMARY_TONE = {
   danger: { box: 'border-[#f5c8c2] bg-[#fff4f2]', icon: 'text-[#b23e31] ring-[#f5c8c2]', Icon: CircleAlert },
   warn: { box: 'border-[#d9e9f5] bg-[#f1f8fe]', icon: 'text-[#2d719e] ring-[#d9e9f5]', Icon: Info },
@@ -178,11 +180,11 @@ export function HealthSummary({ items, kpis, robots }: { items: TechnicalActionI
       <span aria-hidden="true" className={`hidden size-[34px] shrink-0 place-items-center rounded-[10px] bg-white ring-1 sm:grid ${icon}`}><Icon size={18} /></span>
       <div className="min-w-0 flex-1">
         <h2 className="text-[14.5px] leading-snug font-bold text-[#0f172a]">{title}</h2>
-        <p className="mt-0.5 text-[13px] text-[#2d3748]">{detail}</p>
+        <p className="mt-0.5 text-[13px] text-[#5b6b7f]">{detail}</p>
       </div>
       {to && (
-        <Link to={to} className={`${buttonClass('secondary')} shrink-0 self-start sm:self-auto`}>
-          {danger.length > 0 ? 'Xử lý ngay' : 'Mở việc đầu tiên'}<ChevronRight size={15} aria-hidden="true" />
+        <Link to={to} className={`${techLineButtonClass} group min-h-10 shrink-0 self-start rounded-xl px-4 text-[14px] sm:self-auto`}>
+          {danger.length > 0 ? 'Xử lý ngay' : 'Mở việc đầu tiên'}<ArrowRight size={14} strokeWidth={2.2} aria-hidden="true" className={arrowNudge} />
         </Link>
       )}
     </section>
