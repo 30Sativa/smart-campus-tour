@@ -58,9 +58,10 @@ public sealed partial class RobotIntegritySqlTests
         var now = DateTimeOffset.UtcNow;
 
         // 1. Robot A reports host identity via Fleet Sync
+        var firstStreamId = Guid.NewGuid();
         var syncFirst = await h.Send(new SyncFleetTelemetry(
             new FleetRobotIdentity(First, "PHYSICAL", first.DisplayName, false, h.PilotMap.MapKey, h.PilotMap.FrameId),
-            new FleetTelemetryReport(First, Guid.NewGuid(), 1, now, h.PilotMap.MapKey, h.PilotMap.FrameId,
+            new FleetTelemetryReport(First, firstStreamId, 1, now, h.PilotMap.MapKey, h.PilotMap.FrameId,
                 null, "IDLE", null, true, true, null, 95, null, "AABBCCDD11223344", "minipc-01"),
             first.CredentialHash!, IsConnectionConfirmedForCredential: true));
         Assert.False(syncFirst.Duplicate);
@@ -76,7 +77,7 @@ public sealed partial class RobotIntegritySqlTests
         var rowVersionAfterFirst = a1.RowVersion;
         await h.Send(new SyncFleetTelemetry(
             new FleetRobotIdentity(First, "PHYSICAL", first.DisplayName, false, h.PilotMap.MapKey, h.PilotMap.FrameId),
-            new FleetTelemetryReport(First, Guid.NewGuid(), 1, now.AddSeconds(1), h.PilotMap.MapKey, h.PilotMap.FrameId,
+            new FleetTelemetryReport(First, firstStreamId, 2, now.AddSeconds(1), h.PilotMap.MapKey, h.PilotMap.FrameId,
                 null, "IDLE", null, true, true, null, 95, null, "aabbccdd11223344", "minipc-01"),
             first.CredentialHash!, IsConnectionConfirmedForCredential: true));
         var list1b = await h.Send(new ListPhysicalRobotsQuery(false));
@@ -101,7 +102,7 @@ public sealed partial class RobotIntegritySqlTests
         // 3. Switching back: Robot A reports same hostId again -> A cleared, B marked moved to A
         await h.Send(new SyncFleetTelemetry(
             new FleetRobotIdentity(First, "PHYSICAL", first.DisplayName, false, h.PilotMap.MapKey, h.PilotMap.FrameId),
-            new FleetTelemetryReport(First, Guid.NewGuid(), 2, now, h.PilotMap.MapKey, h.PilotMap.FrameId,
+            new FleetTelemetryReport(First, Guid.NewGuid(), 1, now.AddSeconds(2), h.PilotMap.MapKey, h.PilotMap.FrameId,
                 null, "IDLE", null, true, true, null, 94, null, "aabbccdd11223344", "minipc-01"),
             first.CredentialHash!, IsConnectionConfirmedForCredential: true));
 

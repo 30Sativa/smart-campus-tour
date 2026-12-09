@@ -28,27 +28,6 @@ const PAGE_SIZE = 10
 /** Versions an area shows before "Hiện thêm"; the rest stay one press away and in the detail's history. */
 const FOLDED = 3
 
-/** File validity, the technical check and POI eligibility read as one answer: can this version be used yet? */
-function versionStatus(item: MapVersionItem): { tone: StatusTone; label: string; detail: string | null } {
-  if (item.map.validationStatus !== 'VALID') return { tone: 'danger', label: 'Tệp không hợp lệ', detail: item.preparationBlockReason }
-  if (item.technicalCheckStatus === 'PENDING') return { tone: 'warn', label: 'Chưa kiểm tra triển khai', detail: item.preparationBlockReason }
-  if (item.technicalCheckStatus === 'FAILED') return { tone: 'danger', label: 'Kiểm tra triển khai chưa đạt', detail: item.preparationBlockReason }
-  // History (ADR-0028): a robot passed here once. Whether a robot can use it now is its readiness, not this label.
-  return { tone: 'ok', label: mapCheckLabel('PASSED'), detail: item.canUseForPoiPreparation ? 'Dùng được để soạn POI' : item.preparationBlockReason }
-}
-
-/**
- * The one pill a version row carries, kept quiet: a broken file or failed check in red, the robot on it by its
- * readiness, an unchecked version in grey, and nothing for a version that passed and waits for no one.
- */
-function rowBadge(item: MapVersionItem): { tone: StatusTone; label: string } | null {
-  if (item.map.validationStatus !== 'VALID') return { tone: 'danger', label: 'Tệp không hợp lệ' }
-  if (item.runningRobot) return item.runningRobot.readiness.state === 'READY' ? { tone: 'ok', label: 'Có robot sẵn sàng' } : readinessView(item.runningRobot.readiness, '')
-  if (item.technicalCheckStatus === 'PENDING') return { tone: 'muted', label: 'Chưa kiểm tra triển khai' }
-  if (item.technicalCheckStatus === 'FAILED') return { tone: 'danger', label: 'Kiểm tra triển khai chưa đạt' }
-  return null
-}
-
 const robotLabel = (robot: Pick<MapRunningRobot, 'displayName' | 'robotCode'>) => robot.displayName || robot.robotCode
 
 /** Groups versions by area in the order the API first lists each area. */
