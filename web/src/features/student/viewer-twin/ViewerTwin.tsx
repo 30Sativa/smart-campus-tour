@@ -12,7 +12,7 @@ import type { ViewerRobotPosition } from '../invitation/student-tour-view'
 import type { PoiDetail } from '../student-types'
 import { StopCard } from './StopCard'
 import {
-  VIEWER_ROBOT_ID, ballotStopId, countdownFraction, framePoints, placedPois, twinCalibrated, stopStatesOf, viewerStopViews, viewerTwinRobot, viewerTwinRoute, voteColumnsOf,
+  VIEWER_ROBOT_ID, ballotStopId, countdownFraction, framePoints, placedPois, twinCalibrated, viewerModelKey, stopStatesOf, viewerStopViews, viewerTwinRobot, viewerTwinRoute, voteColumnsOf,
   type PlacedPoi,
 } from './viewer-twin-model'
 
@@ -247,6 +247,8 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, ballot, locked, shared, 
     : !position ? 'Robot chưa báo vị trí.'
       : !twinRobot ? 'Robot chưa báo vị trí trên bản đồ của tuyến này.'
         : position.stale ? 'Vị trí robot đã cũ, đang chờ cập nhật.' : null
+  // The model the Tour's map is fitted to; this stage only mounts for a calibrated map, so it always has one.
+  const modelKey = viewerModelKey(mapKey) ?? undefined
   const robotLabel = twinRobot ? ', có robot dẫn tour' : ''
   // Choosing a view again puts the camera back on it, so a viewer who dragged away has one way home.
   const chooseView = (next: TwinView) => {
@@ -285,7 +287,7 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, ballot, locked, shared, 
     <div ref={stage} className="st-vt__stage" data-frameloop={frameloop}>
       <div className="st-vt__canvas" role="img" aria-label={`Bản đồ 3D với ${placed.length} điểm dừng${robotLabel}`}>
         <Suspense fallback={<p className="st-vt__loading"><LoaderCircle size={16} className="st-vt__spin" aria-hidden="true" />Đang tải bản đồ 3D…</p>}>
-          <TwinScene modelKey="nvh-v3" robots={robots} route={route} showRoute selectedStopId={selectedId} overhead={overhead} showLabels
+          <TwinScene modelKey={modelKey} robots={robots} route={route} showRoute selectedStopId={selectedId} overhead={overhead} showLabels
             focus={focus} frameloop={frameloop} follow={follow} trails={showTrail ? trails : undefined}
             onSelectStop={setSelectedId} stopStates={stopStates} voteColumns={voteColumns} stopVotes={stopVotes} onVoteStop={voteStop} countdown={countdown} onFrameDelta={onFrameDelta} onCameraInteraction={setDragging} projectPoint={projectPoint} viewInset={inset} />
         </Suspense>
