@@ -80,41 +80,64 @@ public sealed class RecordPoiVerificationCommandHandler(
             revision.MapVersionId, revision.Name, revision.Purpose, revision.Description,
             revision.X, revision.Y, revision.Yaw, revision.CameraPreset));
         var now = timeProvider.GetUtcNow();
-        var result = new PoiVerificationRecord
+        PoiVerificationRecord result;
+        if (resultCode == "PASS")
         {
-            Id = Guid.NewGuid(),
-            ProposalRevisionId = revision.Id,
-            MapVersionId = revision.MapVersionId,
-            RobotId = robot.Id,
-            NavigationFingerprint = revision.NavigationFingerprint,
-            ResultCode = resultCode,
-            Reached = request.Reached,
-            Stopped = request.Stopped,
-            LocalizationPassed = request.LocalizationPassed,
-            CameraPresetConfirmed = request.CameraPresetConfirmed,
-            Reason = reason,
-            EvidenceNote = normalizedEvidence,
-            EvidencePhotoUrlsJson = TechnicalEvidencePhotos.Write(photos),
-            CheckedByUserId = command.ActorUserId,
-            RequestId = request.RequestId,
-            RequestHash = requestHash,
-            CheckedAt = now,
-            VerificationMethod = PoiVerificationMethods.ManualCheck,
-        };
-        verificationRepository.Add(result);
-        verificationRepository.AddAuditLog(new AuditLog
+            result = PoiRevisionPassRecorder.RecordPass(
+                verificationRepository,
+                revision,
+                robot,
+                command.ActorUserId,
+                request.RequestId,
+                requestHash,
+                PoiVerificationMethods.ManualCheck,
+                normalizedEvidence,
+                TechnicalEvidencePhotos.Write(photos),
+                request.Reached,
+                request.Stopped,
+                request.LocalizationPassed,
+                request.CameraPresetConfirmed,
+                now,
+                photos.Count);
+        }
+        else
         {
-            ActorUserId = command.ActorUserId,
-            RobotId = robot.Id,
-            Action = resultCode == "PASS" ? "POI_TECHNICAL_VERIFIED" : "POI_TECHNICAL_REJECTED",
-            EntityType = "PoiProposalRevision",
-            EntityId = revision.Id.ToString("D"),
-            ResultCode = resultCode,
-            DataJson = JsonSerializer.Serialize(new { revision.ProposalId, revision.RevisionNumber, revision.MapVersionId,
-                request.Reached, request.Stopped, request.LocalizationPassed, request.CameraPresetConfirmed,
-                evidencePhotoCount = photos.Count }),
-            OccurredAt = now
-        });
+            result = new PoiVerificationRecord
+            {
+                Id = Guid.NewGuid(),
+                ProposalRevisionId = revision.Id,
+                MapVersionId = revision.MapVersionId,
+                RobotId = robot.Id,
+                NavigationFingerprint = revision.NavigationFingerprint,
+                ResultCode = resultCode,
+                Reached = request.Reached,
+                Stopped = request.Stopped,
+                LocalizationPassed = request.LocalizationPassed,
+                CameraPresetConfirmed = request.CameraPresetConfirmed,
+                Reason = reason,
+                EvidenceNote = normalizedEvidence,
+                EvidencePhotoUrlsJson = TechnicalEvidencePhotos.Write(photos),
+                CheckedByUserId = command.ActorUserId,
+                RequestId = request.RequestId,
+                RequestHash = requestHash,
+                CheckedAt = now,
+                VerificationMethod = PoiVerificationMethods.ManualCheck,
+            };
+            verificationRepository.Add(result);
+            verificationRepository.AddAuditLog(new AuditLog
+            {
+                ActorUserId = command.ActorUserId,
+                RobotId = robot.Id,
+                Action = "POI_TECHNICAL_REJECTED",
+                EntityType = "PoiProposalRevision",
+                EntityId = revision.Id.ToString("D"),
+                ResultCode = resultCode,
+                DataJson = JsonSerializer.Serialize(new { revision.ProposalId, revision.RevisionNumber, revision.MapVersionId,
+                    request.Reached, request.Stopped, request.LocalizationPassed, request.CameraPresetConfirmed,
+                    evidencePhotoCount = photos.Count }),
+                OccurredAt = now
+            });
+        }
         return MapPoiReadModelMapper.ToVerificationView(result, revision, map.MapKey, robot.RobotCode);
     }
 }

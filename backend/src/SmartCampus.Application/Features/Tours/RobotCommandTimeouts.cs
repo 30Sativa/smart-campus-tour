@@ -12,6 +12,8 @@ public static class RobotCommandTimeouts
     public const string LoadTimeout = "LOAD_TIMEOUT";
     public const string StartTimeout = "START_TIMEOUT";
     public const string StopTimeout = "STOP_TIMEOUT";
+    public const string NavTimeout = "NAV_TIMEOUT";
+    public const string NavStopTimeout = "NAV_STOP_TIMEOUT";
 
     /// <param name="currentStream">The robot's current Fleet Sync stream; null when this process has no telemetry, which proves nothing.</param>
     public static RobotCommandTimeout? Decide(RobotCommand command, Guid? currentStream, DateTimeOffset now, FleetCommandSettings settings)
@@ -22,6 +24,17 @@ public static class RobotCommandTimeouts
         // from DeliveredAt it closes as FAILED with LOAD_TIMEOUT.
         // ADR-0092: StartMapping/StopMapping follow the same rule (START_TIMEOUT/STOP_TIMEOUT); an undelivered one is the
         // mapping sweeper's (ROBOT_LOST), never a stream rule.
+        if (RobotCommandKinds.IsNav(command.Kind))
+        {
+            var timeoutReason = command.Kind == RobotCommandKinds.StartNav ? NavTimeout : NavStopTimeout;
+            if (command.State == RobotCommandStates.Pending && now > command.IssuedAt + settings.NavCommandTimeout)
+                return new(RobotCommandStates.Expired, timeoutReason);
+            if (command.State is RobotCommandStates.Delivered or RobotCommandStates.Accepted &&
+                now > (command.DeliveredAt ?? command.IssuedAt) + settings.NavCommandTimeout)
+                return new(RobotCommandStates.Failed, timeoutReason);
+            return null;
+        }
+
         if (command.Kind == RobotCommandKinds.LoadMap || RobotCommandKinds.IsMapping(command.Kind))
         {
             if (command.State is RobotCommandStates.Delivered or RobotCommandStates.Accepted)

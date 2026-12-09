@@ -770,11 +770,91 @@ def test_nav_control_stop_signals_the_running_nav(world):
         r = robot(world, 'nav-control', 'stop')                         # 08/12: NameError on signal.SIGINT
         assert r.returncode == 0, r.stderr
         assert 'NameError' not in r.stderr
+        assert r.stdout.strip().splitlines()[-1] == 'NAV_STATE=off'
         assert holder.wait(10) == -signal.SIGINT and workflow_pid(world) is None
     finally:
         if holder.poll() is None:
             holder.kill()
             holder.wait(10)
+
+
+def test_nav_control_start_and_status(world):
+    fleet_runtime(world)
+    fleet_profile(world)
+    assert robot(world, 'nav-control', 'status').stdout.strip() == 'NAV_STATE=off'
+    fake, log = recording_exec(world, name='nav_exec.py')
+    env = {'SCT_ROBOT_TEST_EXEC': str(fake)}
+    pid = None
+    try:
+        r = robot(world, 'nav-control', 'start', extra_env=env)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert r.stdout.strip().splitlines()[-1] == 'NAV_STATE=up'
+        pid = workflow_pid(world)
+        assert pid is not None
+        assert robot(world, 'nav-control', 'status').stdout.strip() == 'NAV_STATE=up'
+        # Idempotent reuse
+        r2 = robot(world, 'nav-control', 'start', extra_env=env)
+        assert r2.returncode == 0 and r2.stdout.strip().splitlines()[-1] == 'NAV_STATE=up'
+        assert workflow_pid(world) == pid
+        # Stop returns NAV_STATE=off
+        r3 = robot(world, 'nav-control', 'stop')
+        assert r3.returncode == 0 and r3.stdout.strip().splitlines()[-1] == 'NAV_STATE=off'
+        assert robot(world, 'nav-control', 'status').stdout.strip() == 'NAV_STATE=off'
+        pid = None
+    finally:
+        if pid:
+            os.killpg(pid, signal.SIGKILL)
+
+
+def test_fleet_commands_pass_map_version_id_when_set(world):
+    env_file = fleet_runtime(world)
+    fleet_profile(world)
+    env_file.write_text(env_file.read_text() + 'FLEET_MAP_VERSION_ID=mv-1234\n')
+    argv = dry(world, 'fleet')['argv']
+    assert 'map_version_id:=mv-1234' in argv
+
+
+def test_fleet_service_defers_mode_flip_while_nav_transition_held_and_clears_expired_lock(world):
+    import fcntl
+    fleet_profile(world)
+    svc = start_service(world)
+    sleeper = world['tmp'] / 'sleeper.sh'
+    sleeper.write_text('#!/bin/sh\nexec sleep 30\n')
+    sleeper.chmod(0o755)
+    lock_path = world['state'] / 'nav-transition.lock'
+    fd = None
+    try:
+        assert wait_until(lambda: service_status(world).get('mode') == 'telemetry' and bridge_runs(world)), \
+            service_status(world)
+        # Hold a valid nav-transition.lock with future expiresAt
+        world['state'].mkdir(parents=True, exist_ok=True)
+        fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o644)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        now = time.time()
+        os.write(fd, json.dumps({'pid': os.getpid(), 'startedAt': now, 'expiresAt': now + 60.0}).encode())
+
+        nav = robot(world, 'nav', '--fleet', extra_env={'SCT_ROBOT_TEST_EXEC': str(sleeper)}, popen=True)
+        try:
+            assert wait_until(lambda: workflow_pid(world) == nav.pid)
+            time.sleep(1.5)
+            # Mode flip must be deferred while nav-transition.lock is valid
+            assert service_status(world)['mode'] == 'telemetry'
+            assert len(bridge_runs(world)) == 1
+
+            # Now overwrite lock with an expired expiresAt -> supervisor auto-deletes it and flips mode!
+            os.lseek(fd, 0, os.SEEK_SET)
+            os.ftruncate(fd, 0)
+            os.write(fd, json.dumps({'pid': os.getpid(), 'startedAt': now - 100.0, 'expiresAt': now - 10.0}).encode())
+            assert wait_until(lambda: service_status(world).get('mode') == 'commands' and len(bridge_runs(world)) >= 2), \
+                service_status(world)
+            assert not lock_path.exists()
+        finally:
+            nav.send_signal(signal.SIGTERM)
+            nav.wait(10)
+    finally:
+        if fd is not None:
+            os.close(fd)
+        stop_service(svc)
 
 
 def test_nav_control_restart_restarts_a_running_nav(world):

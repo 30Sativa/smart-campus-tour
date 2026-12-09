@@ -8,7 +8,7 @@ import { copyWithNotice } from '../../components/ui/clipboard'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import { LiveDot, SetupSteps, SlidingSwitch, TechPanelHead, TechnicalPage, ToneBadge, techGhostButtonClass, techLineButtonClass, techPanelClass, type SetupStep } from '../../features/technical/TechnicalUi'
 import { techTable } from '../../features/technical/tech-table'
-import { useActivateRobot, useAllMapVersions, useAllPhysicalRobots, useDeactivateRobot, useMapShortLabel, usePoiProposals, usePoiVerificationQueue, useRegisterPhysicalRobot, useReleaseRobotInspection, useReloadRobotMap, useRenamePhysicalRobot, useRobotAffectedTours, useRobotCredential, useRobotCredentialChange, useRouteTestQueue, useSetRobotDispatch, useSubmittedRoutes } from '../../features/technical/technical-hooks'
+import { useActivateRobot, useAllMapVersions, useAllPhysicalRobots, useDeactivateRobot, useMapShortLabel, usePoiProposals, usePoiVerificationQueue, useRegisterPhysicalRobot, useReleaseRobotInspection, useReloadRobotMap, useRenamePhysicalRobot, useRobotAffectedTours, useRobotCredential, useRobotCredentialChange, useRouteTestQueue, useSetRobotDispatch, useSetRobotNav, useSubmittedRoutes } from '../../features/technical/technical-hooks'
 import type { MapVersionItem, PhysicalRobotConnectionStatus, PhysicalRobotOption, PhysicalRobotRegistration, RobotCredentialSecret, RobotCredentialView, RobotReadinessNextStep } from '../../features/technical/api/technical'
 import { apiErrorCode, connectionStatusLabel, credentialStatusLine, credentialText, deploymentStepText, dispatchText, errorText, hostMovedText, isHostMoved, mapLoadStatusText, mapLoadTooSlow, mappingText, releaseInspectionError, reportedMapText, returnStripText, robotNameHint, robotRegistrationText, robotRenameErrorText, runningTourText, setupText, wrongMapText } from '../../features/technical/technical-format'
 import { mappingSessionPath, returnTarget, technicalReturnPath } from '../../features/technical/technical-nav'
@@ -554,10 +554,109 @@ function RobotSetupSteps({ robot, allRobots, keyStatus, credential, next, titled
     <SetupSteps title={setupText.mapTitle} steps={[mapStep, deployStep]} current={mapCurrent} currentTitled={titled && mapCurrent !== null}
       note={scanning && <Notice role="none" tone="info" action={<Link to={mappingSessionPath(scanning.id)} className={buttonClass('secondary', 'sm')}>{mappingText.openSession}</Link>}>
         {mappingText.robotScanning(scanning.areaName, formatTime(scanning.startedAt))}
-      </Notice>} />
+      </Notice>}
+      footer={<RobotNavControls robot={robot} />} />
     {confirmRotate && <ConfirmationDialog open tone="danger" withReason={false} title={`Cấp lại khóa của ${robot.robotCode}?`} description={credentialText.rotateWarning}
       confirmLabel="Cấp lại khóa" onConfirm={() => { setConfirmRotate(false); keyChange.rotate() }} onCancel={() => setConfirmRotate(false)} />}
   </>
+}
+
+const navGateReasons: Record<string, string> = {
+  NAV_NO_MAP: 'Robot chưa được gán bản đồ.',
+  NAV_MAPPING: 'Robot đang quét bản đồ, chưa bật dẫn đường được.',
+  NAV_BUSY: 'Robot đang bận, chưa bật dẫn đường được.',
+}
+
+const navErrorReason = (code: string | null | undefined, message: string | null | undefined) => {
+  const firstLine = message?.split(/\r?\n/).find(line => line.trim())?.trim()
+  if (firstLine) return firstLine
+  if (code && navGateReasons[code]) return navGateReasons[code]
+  return code || 'Lỗi không xác định'
+}
+
+function RobotNavControls({ robot }: { robot: PhysicalRobotOption }) {
+  const setNav = useSetRobotNav()
+  const [confirmStop, setConfirmStop] = useState(false)
+  const navStateKey = `${robot.id}:${robot.rowVersion}:${String(robot.navActive)}:${robot.openNavCommandKind ?? ''}`
+  const [nav409, setNav409] = useState<{ key: string; reason: string } | null>(null)
+  const active409 = nav409?.key === navStateKey ? nav409.reason : null
+
+  const hasNewerError = Boolean(robot.lastNavErrorCode) && (
+    !robot.navChangedAt
+    || !robot.lastNavErrorAt
+    || Date.parse(robot.lastNavErrorAt) >= Date.parse(robot.navChangedAt)
+  )
+  const errorLines = robot.lastNavErrorMessage?.trim().split(/\r?\n/) ?? []
+  const hasMultilineLog = errorLines.length > 1
+
+  let statusText = 'Tắt'
+  if (robot.openNavCommandKind === 'StartNav') statusText = 'Đang bật...'
+  else if (robot.openNavCommandKind === 'StopNav') statusText = 'Đang tắt...'
+  else if (robot.navActive) statusText = robot.navChangedAt ? `Đang chạy từ ${formatTime(robot.navChangedAt)}` : 'Đang chạy'
+  else if (hasNewerError) statusText = `Bật thất bại: ${navErrorReason(robot.lastNavErrorCode, robot.lastNavErrorMessage)}`
+
+  const gateBlocked = !robot.navActive && robot.navStartGate?.allowed === false
+  const gateReason = gateBlocked
+    ? (robot.navStartGate?.reasonCode ? (navGateReasons[robot.navStartGate.reasonCode] ?? robot.navStartGate.reasonCode) : 'Chưa bật dẫn đường được lúc này.')
+    : null
+  const disabledReason = active409 ?? gateReason
+  const busy = Boolean(robot.openNavCommandKind) || setNav.isPending
+
+  const startNav = () => {
+    setNav409(null)
+    setNav.mutate(
+      { id: robot.id, robotCode: robot.robotCode, active: true },
+      {
+        onError: error => {
+          const code = apiErrorCode(error)
+          if (code && navGateReasons[code]) setNav409({ key: navStateKey, reason: navGateReasons[code] })
+        },
+      },
+    )
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[13px] text-[#334155]">
+          <span className="font-medium text-[#0f172a]">Dẫn đường: </span>
+          <span className={hasNewerError && !robot.navActive && !robot.openNavCommandKind ? 'font-medium text-[#b23e31]' : undefined}>{statusText}</span>
+        </p>
+        {robot.navActive ? (
+          <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy} onClick={() => setConfirmStop(true)}>
+            Tắt dẫn đường
+          </button>
+        ) : (
+          <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy || Boolean(disabledReason)} onClick={startNav}>
+            Bật dẫn đường
+          </button>
+        )}
+      </div>
+      {disabledReason && <p className="text-xs text-[#64748b]">{disabledReason}</p>}
+      {hasNewerError && !robot.navActive && !robot.openNavCommandKind && hasMultilineLog && (
+        <details className="rounded-lg border border-[#f5c8c2] bg-[#fff4f2] px-2.5 py-1.5 text-xs text-[#b23e31]">
+          <summary className="cursor-pointer font-medium">Xem chi tiết lỗi</summary>
+          <pre className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap font-mono text-[11px] text-[#334155]">{robot.lastNavErrorMessage}</pre>
+        </details>
+      )}
+      {setNav.isError && !active409 && !confirmStop && <p role="alert" className="text-xs text-[#b23e31]">{errorText(setNav.error)}</p>}
+      {confirmStop && (
+        <ConfirmationDialog
+          open
+          tone="danger"
+          withReason={false}
+          title={`Tắt dẫn đường ${robot.robotCode}?`}
+          description="Robot sẽ dừng hệ thống dẫn đường trên bản đồ hiện tại. Khi cần chạy lại, bật dẫn đường lại tại đây."
+          confirmLabel="Tắt dẫn đường"
+          busy={setNav.isPending}
+          busyLabel="Đang gửi…"
+          error={setNav.isError ? errorText(setNav.error) : undefined}
+          onConfirm={() => setNav.mutate({ id: robot.id, robotCode: robot.robotCode, active: false }, { onSuccess: () => setConfirmStop(false) })}
+          onCancel={() => { setConfirmStop(false); setNav.reset() }}
+        />
+      )}
+    </div>
+  )
 }
 
 /**

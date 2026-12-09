@@ -33,7 +33,7 @@ let requests: Array<{ url: URL; init?: RequestInit }> = []
 const makePhysicalRobot = (overrides: Partial<PhysicalRobotOption> = {}): PhysicalRobotOption => ({
   id: 'robot-1', robotCode: 'amr-01', displayName: 'AMR 01', firstAcceptedSyncAt: '2026-10-27T10:00:00Z', firstAcceptedMapKey: 'library-v1', firstAcceptedFrameId: 'map',
   connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-10-27T10:01:00Z', rowVersion: 'AAAAAAAAAAA=', assignedMapVersionId: 'map-v1', assignedAreaName: 'Library', assignedVersionNumber: 1, assignedMapKey: 'library-v1', assignedFrameId: 'map', mapAssignedAt: '2026-10-27T10:00:00Z', mapAssignedByName: 'Technical', latestDeployedMapKey: 'library-v1', latestDeployedFrameId: 'map', latestDeploymentPassed: true,
-  needsInspection: false, currentTourId: null, currentTourName: null, currentTourState: null, isDispatchEnabled: false,
+  needsInspection: false, currentTourId: null, currentTourName: null, currentTourState: null, isDispatchEnabled: false, navActive: true,
   readiness: readyOnLibrary,
   ...overrides,
 })
@@ -86,16 +86,12 @@ const openDeployCheck = async () => {
 /** The confirm button of the release dialog; the Kiểm tra tại chỗ button carries the same words. */
 const releaseConfirm = () => within(screen.getByRole('dialog', { name: 'Trả amr-01 về sử dụng?' })).getByRole('button', { name: 'Trả robot' })
 const deploymentPosts = () => requests.filter(item => item.url.pathname.endsWith('/deployment-checks') && item.init?.method === 'POST')
-const POI_CHECKS = ['Robot tới đúng POI', 'Robot dừng đúng vị trí', 'Định vị đạt', 'Đầu camera làm đúng: Nhìn phía trước']
-const passAllPoiChecks = () => { for (const label of POI_CHECKS) fireEvent.click(screen.getByLabelText(label)) }
 const ROUTE_CHECKS = ['Robot đi đủ các điểm dừng', 'Robot dừng an toàn', 'Định vị đạt']
 const passAllRouteChecks = () => { for (const label of ROUTE_CHECKS) fireEvent.click(screen.getByLabelText(label)) }
-/** The read-only robot line of a POI check or route test: the robot is not chosen there. */
+/** The read-only robot line of a route test: the robot is not chosen there. */
 const readyRobotLine = (robotCode = 'amr-01') => screen.findByText((_, element) => element?.tagName === 'P' && (element.textContent ?? '').startsWith(`Robot: ${robotCode} · sẵn sàng trên Library · v1`))
-/** The result a POI or route form will save, worked out from its ticks and shown beside the save button. */
+/** The result a route form will save, worked out from its ticks and shown beside the save button. */
 const computedResult = () => within(screen.getByRole('dialog')).getByText(/^Kết quả:/)
-/** The side of a POI check's Đạt / Không đạt switch that is pressed, or null while nothing is ticked. */
-const poiResult = () => within(screen.getByRole('group', { name: 'Kết quả kiểm chứng' })).queryByRole('button', { pressed: true })?.textContent ?? null
 
 /** The current address, for links a page rewrites in place. */
 function LocationText() {
@@ -219,6 +215,49 @@ describe('Technical Staff API integration', () => {
         ? new Response(JSON.stringify({ success: false, message: 'Robot lookup unavailable.' }), { status: 503 })
         : response(physicalRobots)
       if (url.pathname === '/api/technical/poi-verifications') return response(poiQueue)
+      if (url.pathname.match(/\/api\/technical\/poi-revisions\/[^/]+\/check-runs$/) && init?.method !== 'POST') {
+        const revId = url.pathname.split('/')[4]
+        return response({
+          poiRevisionId: revId,
+          canStart: true,
+          blockerCode: null,
+          blockerMessage: null,
+          mapAreaName: 'Library',
+          mapVersionNumber: 1,
+          readyRobotId: 'robot-1',
+          readyRobotCode: 'amr-01',
+          readyRobotDisplayName: 'AMR 01',
+          runs: [],
+        })
+      }
+      if (url.pathname.match(/\/api\/technical\/poi-revisions\/[^/]+\/check-runs$/) && init?.method === 'POST') {
+        const revId = url.pathname.split('/')[4]
+        return response({
+          id: 'run-1',
+          poiRevisionId: revId,
+          proposalId: 'proposal-1',
+          mapVersionId: 'map-v1',
+          physicalRobotId: 'robot-1',
+          robotCode: 'amr-01',
+          robotDisplayName: 'AMR 01',
+          robotCommandId: 'cmd-1',
+          startedByUserId: 'tech-1',
+          startedAt: '2026-10-27T10:00:00Z',
+          status: 'Queued',
+          arrivedX: null,
+          arrivedY: null,
+          arrivedYawDeg: null,
+          distanceErrorM: null,
+          yawErrorDeg: null,
+          failureCode: null,
+          failureMessage: null,
+          cameraConfirmedAt: null,
+          cameraConfirmedByUserId: null,
+          cameraNote: null,
+          result: null,
+          finishedAt: null,
+        })
+      }
       if (url.pathname === '/api/technical/map-versions' && init?.method === 'POST') return response({ ...map, versionNumber: 2, mapKey: 'library-v2' })
       if (url.pathname === '/api/technical/map-versions/map-v1/deployment-checks' && init?.method === 'POST') {
         if (failDeploymentOnce) { failDeploymentOnce = false; return new Response(JSON.stringify({ success: false, message: 'Temporary server error.' }), { status: 503 }) }
@@ -1271,7 +1310,7 @@ describe('Technical Staff API integration', () => {
     expect(requests.some(item => item.url.pathname.endsWith('/display-name'))).toBe(false)
   })
 
-  it('records a POI check against its submitted revision and row version', async () => {
+  it('shows POI detail beside the list with PoiRobotCheckPanel and starts a robot check run', async () => {
     renderPage(<TechnicalPoisPage />)
     expect(await within(screen.getByRole('region', { name: 'Danh sách kiểm chứng POI' })).findByText('Library')).toBeInTheDocument()
     expect(screen.queryByText('Giới thiệu thư viện.')).not.toBeInTheDocument()
@@ -1286,20 +1325,15 @@ describe('Technical Staff API integration', () => {
     expect(detail.getByText('Staff viết và duyệt; không ảnh hưởng kết quả kiểm chứng.')).toBeInTheDocument()
     expect(detail.getByText('x 1 m · y 2 m · hướng 0°')).toBeInTheDocument()
     expect(detail.getByText('Nhìn phía trước')).toBeInTheDocument()
-    expect(detail.getByRole('form', { name: 'Kiểm chứng Library' })).toBeInTheDocument()
+    expect(detail.getByRole('region', { name: 'Kiểm chứng Library' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.queryByText('Nội dung thuyết minh, chỉ đọc')).not.toBeInTheDocument()
     expect(screen.queryByRole('textbox', { name: 'Nội dung thuyết minh' })).not.toBeInTheDocument()
-    // Not a picker any more: the robot ready on the POI's version is the one that records it.
-    expect(await readyRobotLine()).toHaveTextContent('(kiểm tra triển khai')
-    expect(detail.queryByRole('combobox')).not.toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Ghi chú bằng chứng'), { target: { value: 'Đã đi kiểm tra tại chỗ.' } })
-    passAllPoiChecks()
-    fireEvent.click(screen.getByRole('button', { name: 'Ghi kết quả' }))
-    await waitFor(() => expect(requests.some(item => item.url.pathname === '/api/technical/poi-proposals/proposal-1/revisions/1/verification')).toBe(true))
-    expect(requests.some(item => item.url.pathname === '/api/technical/poi-verifications')).toBe(true)
-    const call = requests.find(item => item.url.pathname.endsWith('/verification'))!
-    expect(JSON.parse(String(call.init?.body))).toMatchObject({ expectedRevisionNumber: 1, expectedRowVersion: proposal.rowVersion, resultCode: 'PASS', robotCode: 'amr-01' })
+
+    const startButton = await detail.findByRole('button', { name: 'Chạy tới điểm' })
+    expect(startButton).toBeEnabled()
+    fireEvent.click(startButton)
+    await waitFor(() => expect(requests.some(item => item.url.pathname === '/api/technical/poi-revisions/revision-1/check-runs' && item.init?.method === 'POST')).toBe(true))
   })
 
   it('lists POI waiting for verification newest submission first', async () => {
@@ -1316,194 +1350,6 @@ describe('Technical Staff API integration', () => {
     expect(screen.getByRole('button', { name: /^Cổng cũ/ })).toHaveAttribute('aria-current', 'true')
     expect(screen.getByRole('button', { name: /^Sảnh mới/ })).not.toHaveAttribute('aria-current')
     expect(within(screen.getByRole('region', { name: 'Chi tiết POI' })).getByRole('heading', { name: 'Cổng cũ' })).toBeInTheDocument()
-  })
-
-  const openPoiCheck = async () => {
-    renderPage(<TechnicalPoisPage />)
-    await screen.findByRole('form', { name: /^Kiểm chứng / })
-    await readyRobotLine()
-    fireEvent.change(screen.getByLabelText('Ghi chú bằng chứng'), { target: { value: 'Đã kiểm tra.' } })
-  }
-  const verificationCalls = () => requests.filter(item => item.url.pathname.endsWith('/verification'))
-
-  it('starts with nothing ticked as a neutral result with no reason asked, and names the head action', async () => {
-    await openPoiCheck()
-    expect(screen.queryByRole('group', { name: 'Kết quả' })).not.toBeInTheDocument()
-    // Neither side of the switch is pressed until a box is ticked or a side is chosen.
-    expect(poiResult()).toBeNull()
-    for (const label of POI_CHECKS) expect(screen.getByLabelText(label)).not.toBeChecked()
-    expect(screen.queryByLabelText('Localization đạt')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('Camera preset được xác nhận')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('Lý do không đạt')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Ghi kết quả' })).toBeDisabled()
-    expect(screen.getByText('Chưa lưu được: chọn kết quả hoặc tick các mục đã kiểm tra.')).toBeInTheDocument()
-    fireEvent.submit(document.getElementById('poi-verify-form')!)
-    expect(verificationCalls()).toHaveLength(0)
-  })
-
-  it('reads Không đạt and asks for a reason once a box was ticked and unticked again', async () => {
-    await openPoiCheck()
-    fireEvent.click(screen.getByLabelText('Robot tới đúng POI'))
-    expect(poiResult()).toBe('Không đạt')
-    fireEvent.click(screen.getByLabelText('Robot tới đúng POI'))
-    for (const label of POI_CHECKS) expect(screen.getByLabelText(label)).not.toBeChecked()
-    expect(poiResult()).toBe('Không đạt')
-    expect(screen.getByLabelText('Lý do không đạt')).toBeRequired()
-    expect(screen.getByText('Chưa lưu được: nhập lý do không đạt.')).toBeInTheDocument()
-  })
-
-  it('records a POI that passed nothing with one Không đạt click, no tick-and-untick', async () => {
-    await openPoiCheck()
-    expect(poiResult()).toBeNull()
-    expect(screen.getByRole('button', { name: 'Ghi kết quả' })).toBeDisabled()
-    fireEvent.click(screen.getByRole('button', { name: 'Không đạt' }))
-    for (const label of POI_CHECKS) expect(screen.getByLabelText(label)).not.toBeChecked()
-    expect(poiResult()).toBe('Không đạt')
-    expect(screen.getByLabelText('Lý do không đạt')).toHaveFocus()
-    expect(screen.getByRole('button', { name: 'Ghi kết quả' })).toBeDisabled()
-    fireEvent.change(screen.getByLabelText('Lý do không đạt'), { target: { value: 'Robot không tới được.' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Ghi kết quả' }))
-    await waitFor(() => expect(verificationCalls()).toHaveLength(1))
-    expect(JSON.parse(String(verificationCalls()[0].init?.body))).toMatchObject({ resultCode: 'FAIL', reached: false, stopped: false, localizationPassed: false, cameraPresetConfirmed: false, reason: 'Robot không tới được.', evidenceNote: 'Đã kiểm tra.' })
-  })
-
-  it('ticks every POI box with Đạt, then clears them all with Không đạt and asks for the reason', async () => {
-    await openPoiCheck()
-    fireEvent.click(screen.getByLabelText('Robot tới đúng POI'))
-    fireEvent.click(screen.getByRole('button', { name: 'Đạt' }))
-    for (const label of POI_CHECKS) expect(screen.getByLabelText(label)).toBeChecked()
-    expect(poiResult()).toBe('Đạt')
-    fireEvent.click(screen.getByRole('button', { name: 'Không đạt' }))
-    for (const label of POI_CHECKS) expect(screen.getByLabelText(label)).not.toBeChecked()
-    expect(poiResult()).toBe('Không đạt')
-    expect(screen.getByLabelText('Lý do không đạt')).toHaveFocus()
-  })
-
-  it('presses Không đạt once one POI box is ticked, and keeps that box when Không đạt is chosen', async () => {
-    await openPoiCheck()
-    fireEvent.click(screen.getByLabelText('Robot tới đúng POI'))
-    expect(poiResult()).toBe('Không đạt')
-    fireEvent.click(screen.getByRole('button', { name: 'Không đạt' }))
-    expect(screen.getByLabelText('Robot tới đúng POI')).toBeChecked()
-    expect(poiResult()).toBe('Không đạt')
-  })
-
-  it('reads Đạt once all four checks are ticked and saves PASS without a reason', async () => {
-    await openPoiCheck()
-    for (const label of POI_CHECKS.slice(0, 3)) fireEvent.click(screen.getByLabelText(label))
-    expect(poiResult()).toBe('Không đạt')
-    expect(screen.getByLabelText('Lý do không đạt')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByLabelText('Đầu camera làm đúng: Nhìn phía trước'))
-    expect(poiResult()).toBe('Đạt')
-    expect(screen.queryByLabelText('Lý do không đạt')).not.toBeInTheDocument()
-    expect(screen.queryByText(/Chưa lưu được/)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Ghi kết quả' })).toBeEnabled()
-    fireEvent.click(screen.getByRole('button', { name: 'Ghi kết quả' }))
-    await waitFor(() => expect(verificationCalls()).toHaveLength(1))
-    const body = JSON.parse(String(verificationCalls()[0].init?.body))
-    expect(body).toMatchObject({ resultCode: 'PASS', reached: true, stopped: true, localizationPassed: true, cameraPresetConfirmed: true })
-    expect(body.reason).toBeUndefined()
-  })
-
-  it('records Không đạt with the unticked observation false and a required reason', async () => {
-    await openPoiCheck()
-    passAllPoiChecks()
-    fireEvent.click(screen.getByLabelText('Robot dừng đúng vị trí'))
-    expect(poiResult()).toBe('Không đạt')
-    expect(screen.getByRole('button', { name: 'Ghi kết quả' })).toBeDisabled()
-    expect(screen.getByText('Chưa lưu được: nhập lý do không đạt.')).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Lý do không đạt'), { target: { value: 'Lệch vị trí.' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Ghi kết quả' }))
-    await waitFor(() => expect(verificationCalls()).toHaveLength(1))
-    expect(JSON.parse(String(verificationCalls()[0].init?.body))).toMatchObject({ resultCode: 'FAIL', reached: true, stopped: false, localizationPassed: true, cameraPresetConfirmed: true, reason: 'Lệch vị trí.' })
-  })
-
-  it('replaces the generic validation refusal with Vietnamese text', async () => {
-    verifyRefusal = { status: 400, body: { message: 'One or more validation errors occurred.', errors: {} } }
-    await openPoiCheck()
-    passAllPoiChecks()
-    fireEvent.click(screen.getByRole('button', { name: 'Ghi kết quả' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Đạt cần đủ cả bốn mục')
-    expect(screen.queryByText('One or more validation errors occurred.')).not.toBeInTheDocument()
-  })
-
-  it('shows field and conflict refusals beside the field they concern', async () => {
-    verifyRefusal = { status: 400, body: { message: 'One or more validation errors occurred.', errors: { 'Request.EvidenceNote': ['too long'] } } }
-    await openPoiCheck()
-    passAllPoiChecks()
-    fireEvent.click(screen.getByRole('button', { name: 'Ghi kết quả' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Nhập ghi chú bằng chứng')
-    expect(screen.getByLabelText('Ghi chú bằng chứng')).toHaveAttribute('aria-invalid', 'true')
-
-    // The readiness refusal carries the server's own Vietnamese sentence (one rule, one wording).
-    verifyRefusal = { status: 409, body: { message: 'Robot amr-01 đang gán Tầng 6 · tang-6 · phiên bản 1, không phải bản đồ này.', errors: { code: 'MAP_NOT_DEPLOYED', fields: null } } }
-    fireEvent.click(screen.getByRole('button', { name: 'Ghi kết quả' }))
-    await waitFor(() => expect(verificationCalls()).toHaveLength(2))
-    expect(await screen.findByText('Robot amr-01 đang gán Tầng 6 · tang-6 · phiên bản 1, không phải bản đồ này.')).toBeInTheDocument()
-  })
-
-  // Replaces the picker tests (requireReady): the server's readiness now picks the one robot, and the form says why
-  // there is none instead of linking to the map page, which no longer records deployment checks.
-  it('records with the one robot the server calls ready on the POI version, ignoring robots ready elsewhere', async () => {
-    physicalRobots = [
-      makePhysicalRobot({ id: 'robot-2', robotCode: 'amr-02', displayName: 'AMR 02', assignedMapVersionId: 'map-v2', readiness: { ...readyOnLibrary, mapVersionId: 'map-v2', mapLabel: 'Library · v2' } }),
-      makePhysicalRobot(),
-    ]
-    await openPoiCheck()
-    passAllPoiChecks()
-    fireEvent.click(screen.getByRole('button', { name: 'Ghi kết quả' }))
-    await waitFor(() => expect(verificationCalls()).toHaveLength(1))
-    expect(JSON.parse(String(verificationCalls()[0].init?.body)).robotCode).toBe('amr-01')
-  })
-
-  it('locks the POI check when no robot runs its map and offers to assign one', async () => {
-    physicalRobots = [makePhysicalRobot({ assignedMapVersionId: null, assignedMapKey: null, assignedFrameId: null, readiness: notSetUp('Robot amr-01 chưa được gán bản đồ.') })]
-    renderPage(<TechnicalPoisPage />)
-    await screen.findByRole('form', { name: /^Kiểm chứng / })
-    expect(await screen.findByText('Chưa có robot nào chạy bản đồ này.')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /trang Bản đồ/ })).not.toBeInTheDocument()
-    passAllPoiChecks()
-    expect(screen.getByRole('button', { name: 'Ghi kết quả' })).toBeDisabled()
-    expect(screen.getByText(/^Chưa lưu được: cần một robot sẵn sàng trên bản đồ này/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Gán bản đồ trong trang Robot' })).toHaveAttribute('href', `/technical/robots?returnTo=${encodeURIComponent('/technical/pois?poi=proposal-1')}`)
-    expect(screen.queryByRole('button', { name: 'Gán robot cho bản đồ này' })).not.toBeInTheDocument()
-  })
-
-  // Round 3 W1: the amr_01 case of 23/11. The robot holds the POI map but its MiniPC still sends the old map, so the
-  // form lists what is done for this map and offers the server's next step, with the way back to this POI.
-  it('lists the three steps for the POI map and opens the robot setup at the next step, for either result', async () => {
-    physicalRobots = [makePhysicalRobot({
-      connectionStatus: 'WRONG_MAP', lastRejectedReport: { mapKey: 'test123-v1', frameId: 'map', at: '2026-10-27T10:05:00Z', message: 'Robot đang chạy bản đồ test123-v1, chờ robot tự nạp library-v1. Bấm Nạp lại nếu quá 10 phút.' },
-      latestDeployedMapKey: 'betea-v1',
-      readiness: notReady('Robot amr-01 chưa kiểm tra triển khai trên Library · v1 (gán lúc 27/10 17:00).', { reportingOnAssignedMap: false, nextStep: 'CONFIGURE_MINIPC', detail: 'Lần kiểm tra triển khai mới nhất của robot amr-01 là trên Betea · betea · phiên bản 1.' }),
-    })]
-    renderPage(<TechnicalPoisPage />)
-    await screen.findByRole('form', { name: /^Kiểm chứng / })
-    const steps = within(await screen.findByRole('list', { name: 'Chuẩn bị amr-01' })).getAllByRole('listitem')
-    expect(steps).toHaveLength(3)
-    expect(steps[0]).toHaveTextContent(/^Xong: Gán bản đồ: amr-01 · gán lúc /)
-    expect(steps[1]).toHaveTextContent('Chưa xong: MiniPC báo về theo library-v1 (đang gửi test123-v1)')
-    expect(steps[2]).toHaveTextContent('Chưa xong: Kiểm tra triển khai')
-    // The Betea sentence is history, shown only in the setup dialog.
-    expect(screen.queryByText(/Betea/)).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Cấu hình MiniPC cho amr-01' })).toHaveAttribute('href', `/technical/robots?robot=robot-1&returnTo=${encodeURIComponent('/technical/pois?poi=proposal-1')}`)
-    fireEvent.change(screen.getByLabelText('Ghi chú bằng chứng'), { target: { value: 'Đã kiểm tra.' } })
-    fireEvent.click(screen.getByLabelText('Robot dừng đúng vị trí'))
-    fireEvent.change(screen.getByLabelText('Lý do không đạt'), { target: { value: 'Lệch vị trí.' } })
-    expect(screen.getByRole('button', { name: 'Ghi kết quả' })).toBeDisabled()
-    fireEvent.submit(document.getElementById('poi-verify-form')!)
-    expect(verificationCalls()).toHaveLength(0)
-  })
-
-  it('says what is missing when Không đạt cannot be saved yet', async () => {
-    await openPoiCheck()
-    fireEvent.click(screen.getByLabelText('Robot dừng đúng vị trí'))
-    expect(screen.getByRole('button', { name: 'Ghi kết quả' })).toBeDisabled()
-    expect(screen.getByText('Chưa lưu được: nhập lý do không đạt.')).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Lý do không đạt'), { target: { value: 'Lệch vị trí.' } })
-    expect(screen.queryByText(/Chưa lưu được/)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Ghi kết quả' })).toBeEnabled()
   })
 
   it('filters POIs by status and opens a passed result read-only with its history', async () => {
@@ -1804,17 +1650,10 @@ describe('Technical Staff API integration', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('takes the POI out of the waiting list with its check form once the saved revision leaves the queue', async () => {
+  it('shows Chạy tới điểm for a pending POI in the waiting list', async () => {
     poiQueue = [queueItem]
-    await openPoiCheck()
-    passAllPoiChecks()
-    poiQueue = []
-    poiProposals = [{ ...proposal, revision: { ...proposal.revision, navigationStatus: 'PASS' } }]
-    fireEvent.click(screen.getByRole('button', { name: 'Ghi kết quả' }))
-    await waitFor(() => expect(screen.queryByRole('form', { name: /^Kiểm chứng / })).not.toBeInTheDocument())
-    expect(await screen.findByRole('button', { name: /Đã đạt: 1/ })).toBeInTheDocument()
-    expect(screen.getByText('Chưa có POI chờ kiểm chứng')).toBeInTheDocument()
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    renderPage(<TechnicalPoisPage />)
+    expect(await screen.findByRole('button', { name: 'Chạy tới điểm' })).toBeInTheDocument()
   })
 
   it('keeps the route result neutral until a box is touched, then follows the ticks even when all are unticked', async () => {

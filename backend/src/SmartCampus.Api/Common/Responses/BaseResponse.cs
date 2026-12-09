@@ -30,4 +30,12 @@ public static class BaseResponse
         Message = message,
         Data = data
     };
+
+    public static BaseResponse<object?> Fail(string message, string code) => new()
+    {
+        Success = false,
+        Message = message,
+        Data = null,
+        Errors = new { code }
+    };
 }

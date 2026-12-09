@@ -24,6 +24,8 @@
     readiness_odometry_topic: wheel/odom
     map_package_path: ""
     map_package_sha256: ""
+    map_version_id: ""
+    nav_start_timeout_sec: 60.0
     map_server_name: map_server
     localized_max_tf_age_sec: 1.0
     localized_max_xy_variance: 0.09

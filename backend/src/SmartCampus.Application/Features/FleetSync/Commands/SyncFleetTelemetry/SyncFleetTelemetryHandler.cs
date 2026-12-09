@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.Extensions.Logging;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
+using SmartCampus.Application.Common.Abstractions.MapPoi;
 using SmartCampus.Application.Common.Exceptions;
 
 namespace SmartCampus.Application.Features.FleetSync.Commands.SyncFleetTelemetry;
@@ -11,7 +12,9 @@ public sealed class SyncFleetTelemetryHandler(
     IFleetRobotConnectionConfirmationStore connectionConfirmationStore,
     TimeProvider clock,
     Microsoft.Extensions.Logging.ILogger<SyncFleetTelemetryHandler> logger,
-    IFleetRobotHostTracker? hostTracker = null) : IRequestHandler<SyncFleetTelemetry, SyncFleetTelemetryResult>
+    IFleetRobotHostTracker? hostTracker = null,
+    IFleetRobotNavStateStore? navStateStore = null,
+    ITechnicalNavAndPoiCheckNotifier? navNotifier = null) : IRequestHandler<SyncFleetTelemetry, SyncFleetTelemetryResult>
 {
     public async Task<SyncFleetTelemetryResult> Handle(
         SyncFleetTelemetry request,
@@ -60,8 +63,32 @@ public sealed class SyncFleetTelemetryHandler(
             }
 
             await TryRecordHostAsync(request.Robot.RobotCode, request.Report.HostId, request.Report.Hostname, now, cancellationToken);
+            if (request.Report.NavActive is { } navActive)
+                await TrySyncNavActiveAsync(request.Robot.RobotCode, navActive, now, cancellationToken);
         }
         return new SyncFleetTelemetryResult(!result.Applied, now, result.Current);
+    }
+
+    private async Task TrySyncNavActiveAsync(
+        string robotCode,
+        bool navActive,
+        DateTimeOffset changedAt,
+        CancellationToken cancellationToken)
+    {
+        if (navStateStore is null)
+            return;
+
+        try
+        {
+            if (await navStateStore.TrySyncNavActiveAsync(robotCode, navActive, changedAt, cancellationToken) is { Changed: true, RobotId: var robotId })
+                navNotifier?.RobotNavUpdated(robotId, navActive, null);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception,
+                "Fleet Sync report could not persist navActive state for robot {RobotCode}; telemetry processing continues.",
+                robotCode);
+        }
     }
 
     private async Task TryRecordHostAsync(

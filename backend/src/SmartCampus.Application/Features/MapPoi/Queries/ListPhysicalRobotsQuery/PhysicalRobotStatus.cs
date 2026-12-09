@@ -5,6 +5,8 @@ using SmartCampus.Application.Features.FleetSync;
 
 namespace SmartCampus.Application.Features.MapPoi;
 
+public sealed record NavStartGateView(bool Allowed, string? ReasonCode);
+
 public sealed record PhysicalRobotStatus(
     Guid Id,
     string RobotCode,
@@ -58,4 +60,11 @@ public sealed record PhysicalRobotStatus(
     DateTimeOffset? HostMovedAt = null,
     // ADR-0092 start gate: newest command poll with the current key (in memory), and MappingStartRules' answer.
     DateTimeOffset? LastPollAt = null,
-    Mapping.MappingStartView? MappingStart = null);
+    Mapping.MappingStartView? MappingStart = null,
+    bool NavActive = false,
+    DateTimeOffset? NavChangedAt = null,
+    string? OpenNavCommandKind = null,
+    string? LastNavErrorCode = null,
+    string? LastNavErrorMessage = null,
+    DateTimeOffset? LastNavErrorAt = null,
+    NavStartGateView? NavStartGate = null);

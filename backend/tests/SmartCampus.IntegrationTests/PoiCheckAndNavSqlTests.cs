@@ -1,0 +1,245 @@
+using System.IO.Compression;
+using System.Text;
+using MediatR;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using SmartCampus.Application;
+using SmartCampus.Application.Common.Abstractions.FleetSync;
+using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.RobotCredentials;
+using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
+using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
+using SmartCampus.Domain.Entities;
+using SmartCampus.Infrastructure;
+
+namespace SmartCampus.IntegrationTests;
+
+[Trait("Category", "SqlIntegration")]
+public sealed class PoiCheckAndNavSqlTests
+{
+    private const string RobotCode = "amr_poicheck";
+
+    [SchemaV11Fact]
+    public async Task V132UpgradePatch_FromV131Snapshot_AppliesIdempotently_AndUpdatesVersion()
+    {
+        await using var db = await SchemaV11Tests.TestDatabase.CreateAsync("snapshot-v1.31.sql");
+        await db.ApplyFileAsync("upgrade-v1.31-to-v1.32-nav-and-poi-check.sql");
+        await db.ApplyFileAsync("upgrade-v1.31-to-v1.32-nav-and-poi-check.sql");
+
+        Assert.Equal("1.32", await db.ScalarAsync<string>(
+            "SELECT CONVERT(nvarchar(32), value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
+        Assert.NotNull(await db.ScalarAsync<int?>(
+            "SELECT OBJECT_ID(N'dbo.PoiCheckRuns', N'U');"));
+        Assert.NotNull(await db.ScalarAsync<int?>(
+            "SELECT COL_LENGTH(N'dbo.Robots', N'NavActive');"));
+    }
+
+    [SchemaV11Fact]
+    public async Task StartNav_ThenPoiCheckRun_ArrivedWithinTolerance_ThenCameraConfirm_RecordsPass()
+    {
+        await using var h = await Harness.Create();
+        await h.EnableNavAsync();
+
+        var run = await h.Send(new StartPoiCheckRunCommand(h.RevisionId, h.TechnicalId));
+        Assert.Equal(PoiCheckRunStatuses.Queued, run.Status);
+
+        h.PushHealthyTelemetry();
+        var polled = await h.Send(new PollRobotCommandCommand(RobotCode, h.StreamId));
+        Assert.NotNull(polled.Command);
+        Assert.Equal(RobotCommandKinds.GoTo, polled.Command!.Kind);
+        Assert.Null(polled.Command.LegId);
+
+        await h.Send(new ReportCommandResultCommand(RobotCode, polled.Command.Id, null, h.StreamId,
+            CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, h.Now,
+            ArrivedPose: new CommandArrivedPose(1.3, 2.0, 10.0, "map", h.MapVersionId)));
+
+        var arrived = await h.Send(new GetPoiCheckRunQuery(run.Id));
+        Assert.Equal(PoiCheckRunStatuses.Arrived, arrived.Status);
+        Assert.Null(arrived.Result);
+        Assert.NotNull(arrived.DistanceErrorM);
+        Assert.True(arrived.DistanceErrorM!.Value <= 0.5);
+        Assert.True(arrived.YawErrorDeg!.Value <= 20.0);
+
+        var confirmed = await h.Send(new ConfirmPoiCheckCameraCommand(run.Id, h.TechnicalId, true, "Camera OK"));
+        Assert.Equal(PoiCheckRunResults.Pass, confirmed.Result);
+
+        var method = await h.Database.ScalarAsync<string>(
+            $"SELECT VerificationMethod FROM dbo.PoiVerificationRecords WHERE ProposalRevisionId = '{h.RevisionId}';");
+        Assert.Equal(PoiVerificationMethods.RobotRun, method);
+    }
+
+    [SchemaV11Fact]
+    public async Task PoiCheckRun_OutOfTolerance_BecomesDeviatedFail()
+    {
+        await using var h = await Harness.Create();
+        await h.EnableNavAsync();
+
+        var run = await h.Send(new StartPoiCheckRunCommand(h.RevisionId, h.TechnicalId));
+        h.PushHealthyTelemetry();
+        var polled = await h.Send(new PollRobotCommandCommand(RobotCode, h.StreamId));
+        Assert.NotNull(polled.Command);
+
+        await h.Send(new ReportCommandResultCommand(RobotCode, polled.Command!.Id, null, h.StreamId,
+            CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, h.Now,
+            ArrivedPose: new CommandArrivedPose(1.6, 2.0, 0.0, "map", h.MapVersionId)));
+
+        var deviated = await h.Send(new GetPoiCheckRunQuery(run.Id));
+        Assert.Equal(PoiCheckRunStatuses.Deviated, deviated.Status);
+        Assert.Equal(PoiCheckRunResults.Fail, deviated.Result);
+        Assert.Equal(PoiArrivalEvaluator.PoseDeviationCode, deviated.FailureCode);
+    }
+
+    [SchemaV11Fact]
+    public async Task PoiCheckRun_MapMismatch_BecomesFailedWithMapMismatch()
+    {
+        await using var h = await Harness.Create();
+        await h.EnableNavAsync();
+
+        var run = await h.Send(new StartPoiCheckRunCommand(h.RevisionId, h.TechnicalId));
+        h.PushHealthyTelemetry();
+        var polled = await h.Send(new PollRobotCommandCommand(RobotCode, h.StreamId));
+        Assert.NotNull(polled.Command);
+
+        await h.Send(new ReportCommandResultCommand(RobotCode, polled.Command!.Id, null, h.StreamId,
+            CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, h.Now,
+            ArrivedPose: new CommandArrivedPose(1.0, 2.0, 0.0, "odom", h.MapVersionId)));
+
+        var failed = await h.Send(new GetPoiCheckRunQuery(run.Id));
+        Assert.Equal(PoiCheckRunStatuses.Failed, failed.Status);
+        Assert.Equal(PoiCheckRunResults.Fail, failed.Result);
+        Assert.Equal(PoiArrivalEvaluator.MapMismatchCode, failed.FailureCode);
+    }
+
+    private sealed class Harness : IAsyncDisposable
+    {
+        public SchemaV11Tests.TestDatabase Database { get; }
+        public ServiceProvider Services { get; }
+        public Guid TechnicalId { get; }
+        public Guid RobotId { get; }
+        public Guid MapVersionId { get; }
+        public Guid RevisionId { get; }
+        public Guid StreamId { get; } = Guid.NewGuid();
+        public DateTimeOffset Now { get; } = new(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
+
+        private readonly IFleetTelemetryStore telemetry;
+
+        private Harness(SchemaV11Tests.TestDatabase db, ServiceProvider services, Guid technicalId, Guid robotId, Guid mapVersionId, Guid revisionId)
+        {
+            Database = db;
+            Services = services;
+            TechnicalId = technicalId;
+            RobotId = robotId;
+            MapVersionId = mapVersionId;
+            RevisionId = revisionId;
+            telemetry = services.GetRequiredService<IFleetTelemetryStore>();
+        }
+
+        public static async Task<Harness> Create()
+        {
+            var db = await SchemaV11Tests.TestDatabase.CreateAsync();
+            var services = new ServiceCollection();
+            var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:DefaultConnection"] = db.ConnectionString,
+                ["FleetCommands:Enabled"] = "false"
+            }).Build();
+            services.AddLogging();
+            services.AddSingleton<TimeProvider>(new FixedClock(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero)));
+            services.AddApplication();
+            services.AddInfrastructure(config);
+            var provider = services.BuildServiceProvider();
+
+            var techId = Guid.NewGuid();
+            var staffId = Guid.NewGuid();
+            var robotId = Guid.NewGuid();
+            await db.ExecuteAsync($"""
+                INSERT INTO dbo.Users(Id, Username, NormalizedUsername, FullName, PasswordHash, IsActive, CreatedAt)
+                VALUES ('{techId}', 'tech', 'TECH', 'Tech', 0x01, 1, '2026-12-09T10:00:00Z'),
+                       ('{staffId}', 'staff', 'STAFF', 'Staff', 0x01, 1, '2026-12-09T10:00:00Z');
+                INSERT INTO dbo.UserRoles(UserId, Role) VALUES ('{techId}', 'TechnicalStaff'), ('{staffId}', 'Staff');
+                """);
+
+            using var scope = provider.CreateScope();
+            var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+            var reg = await sender.Send(new RegisterPhysicalRobotCommand(techId, new("AMR Check")));
+            var actualRobotId = reg.Id;
+            await db.ExecuteAsync($"UPDATE dbo.Robots SET RobotCode = '{RobotCode}' WHERE Id = '{actualRobotId}';");
+
+            var zipBytes = BuildMapZip();
+            var map = await sender.Send(new CreateMapVersionCommand(techId, new CreateMapVersionRequest("main", "Khu A", Guid.NewGuid(), zipBytes)));
+
+            var assignRobot = await sender.Send(new ListPhysicalRobotsQuery(true));
+            var rv = assignRobot.Single(r => r.Id == actualRobotId).RowVersion;
+            await sender.Send(new ChangePhysicalRobotMapAssignmentCommand(actualRobotId, techId, Guid.NewGuid(), rv, map.Id));
+            var loadPoll = await sender.Send(new PollRobotCommandCommand(RobotCode, Guid.NewGuid()));
+            if (loadPoll.Command is { Kind: RobotCommandKinds.LoadMap } lm)
+            {
+                await sender.Send(new ReportCommandResultCommand(RobotCode, lm.Id, null, lm.DeliveredStreamId!.Value,
+                    CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero)));
+            }
+
+            var poi = await sender.Send(new CreatePoiProposalCommand(staffId, new CreatePoiProposalRequest(
+                Guid.NewGuid(),
+                new PoiProposalDraft(map.Id, "Cổng chính", "Điểm đón", null, 1.0m, 2.0m, 0.0m, "FRONT"),
+                new PoiNarrationDraft("Chào mừng."))));
+            await sender.Send(new SubmitPoiProposalCommand(staffId, poi.Id, new SubmitPoiProposalRequest(
+                Guid.NewGuid(), poi.CurrentRevision, poi.RowVersion)));
+
+            return new Harness(db, provider, techId, actualRobotId, map.Id, poi.Revision.Id);
+        }
+
+        public async Task EnableNavAsync()
+        {
+            var nav = await Send(new SetRobotNavCommand(RobotId, TechnicalId, true));
+            var navStream = Guid.NewGuid();
+            var polled = await Send(new PollRobotCommandCommand(RobotCode, navStream));
+            Assert.NotNull(polled.Command);
+            Assert.Equal(nav.CommandId, polled.Command!.Id);
+            await Send(new ReportCommandResultCommand(RobotCode, nav.CommandId, null, navStream,
+                CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, Now,
+                new MapLoadResultPayload(null, null, null, null, null, NavActive: true)));
+        }
+
+        public void PushHealthyTelemetry()
+        {
+            var robot = new FleetRobotIdentity(RobotCode, "PHYSICAL", "AMR Check", false, "main_v1", "map");
+            var report = new FleetTelemetryReport(RobotCode, StreamId, 1, Now, "main_v1", "map",
+                new FleetPose(1.0, 2.0, 0.0, Now), "IDLE", null, true, true, null, 95.0, NavActive: true);
+            telemetry.ApplyAsync(new FleetTelemetrySnapshot(robot, report, Now), CancellationToken.None).GetAwaiter().GetResult();
+        }
+
+        public async Task<T> Send<T>(IRequest<T> request)
+        {
+            using var scope = Services.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<ISender>().Send(request);
+        }
+
+        private static byte[] BuildMapZip()
+        {
+            using var ms = new MemoryStream();
+            using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                var yaml = zip.CreateEntry("map.yaml");
+                using (var w = new StreamWriter(yaml.Open(), Encoding.UTF8))
+                    w.Write("image: map.pgm\nresolution: 0.05\norigin: [-1.0, -1.0, 0.0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n");
+                var pgm = zip.CreateEntry("map.pgm");
+                using var bw = new BinaryWriter(pgm.Open());
+                bw.Write(Encoding.ASCII.GetBytes("P5\n200 200\n255\n"));
+                bw.Write(new byte[200 * 200]);
+            }
+            return ms.ToArray();
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await Services.DisposeAsync();
+            await Database.DisposeAsync();
+        }
+
+        private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+        {
+            public override DateTimeOffset GetUtcNow() => now;
+        }
+    }
+}

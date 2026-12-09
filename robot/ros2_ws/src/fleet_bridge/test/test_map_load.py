@@ -152,10 +152,11 @@ class MapLoadExecutorTests(unittest.TestCase):
                 'packageSha256': sha,
                 'mapKey': 'campus-v2',
                 'frameId': 'map',
-                'navRunning': True,
-                'navUp': True,
+                'navRunning': False,
+                'navUp': False,
             })
-            self.assertEqual(nav.restarts, 1)
+            self.assertEqual(nav.restarts, 0)
+            self.assertEqual(nav.stops, 1)
             self.assertTrue((paths.maps_dir / f'{sha}.zip').is_file())
             self.assertTrue((paths.robot_maps_dir / 'campus-v2' / 'campus.yaml').is_file())
             self.assertTrue((paths.robot_maps_dir / 'campus-v2' / 'campus.pgm').is_file())
@@ -182,8 +183,9 @@ class MapLoadExecutorTests(unittest.TestCase):
             self.assertEqual((outcome, reason), ('ARRIVED', None))
             self.assertIs(payload['navRunning'], False)
             self.assertIs(payload['navUp'], False)
-            self.assertEqual(nav.restarts, 1)            # asked nav-control restart, which leaves nav off
-            self.assertEqual(infos, ['map betea-v2 installed; nav not running, start it with robot nav --fleet when ready.'])
+            self.assertEqual(nav.restarts, 0)
+            self.assertEqual(nav.stops, 1)
+            self.assertEqual(infos, ['map betea-v2 installed; nav not running, start it with StartNav when ready.'])
             self.assertEqual(loaded, [('betea-v2', 'map')])
             self.assertIn('MAP=betea-v2/campus.yaml', paths.runtime_env_path.read_text(encoding='utf-8'))
             self.assertIn('FLEET_ROBOT_MAP_KEY=betea-v2', paths.fleet_env_path.read_text(encoding='utf-8'))
@@ -221,6 +223,7 @@ class MapLoadExecutorTests(unittest.TestCase):
                 f'export FLEET_MAP_PACKAGE_PATH={zip_path}',
                 f'export FLEET_MAP_PACKAGE_SHA256={sha}',
                 'export FLEET_ROBOT_CREDENTIAL_FILE=/home/x/amr_01.credential',
+                f'FLEET_MAP_VERSION_ID={cmd.map_version_id}',
             ])
             self.assertEqual(paths.fleet_env_path.stat().st_mode & 0o777, 0o600)
             self.assertEqual(paths.runtime_env_path.stat().st_mode & 0o777, 0o644)
@@ -275,7 +278,7 @@ class MapLoadExecutorTests(unittest.TestCase):
             paths = self._paths(Path(tmp))
 
             # NAV_START_FAILED
-            outcome, reason, _ = MapLoadExecutor(_FakeDownloader(200, raw), _FakeNav(restart_ok=False), paths=paths).execute(cmd)
+            outcome, reason, _ = MapLoadExecutor(_FakeDownloader(200, raw), _FakeNav(stop_ok=False), paths=paths).execute(cmd)
             self.assertEqual((outcome, reason), ('FAILED', 'NAV_START_FAILED'))
 
             # CONFIG_WRITE_FAILED
@@ -343,7 +346,7 @@ class MapLoadExecutorTests(unittest.TestCase):
             self.assertIsNone(posted[0][1]['legId'])
             self.assertEqual(posted[1][1]['phase'], 'TERMINAL')
             self.assertEqual(posted[1][1]['outcome'], 'ARRIVED')
-            self.assertEqual(posted[1][1]['payload']['navRunning'], True)
+            self.assertEqual(posted[1][1]['payload']['navRunning'], False)
 
     def test_map_mismatch_enters_awaiting_map_keeps_polling_and_resumes_telemetry_after_load(self):
         import threading
@@ -555,7 +558,8 @@ class MapLoadExecutorTests(unittest.TestCase):
             self.assertEqual([p['phase'] for p in posted], ['ACCEPTED', 'TERMINAL'])
             self.assertEqual(posted[1]['outcome'], 'ARRIVED')
             self.assertIs(posted[1]['payload']['navRunning'], False)
-            self.assertEqual(nav.restarts, 1)
+            self.assertEqual(nav.restarts, 0)
+            self.assertEqual(nav.stops, 1)
             self.assertIn('FLEET_ROBOT_MAP_KEY=betea-v2', paths.fleet_env_path.read_text(encoding='utf-8'))
 
 

@@ -40,6 +40,8 @@ function buildMachineChecks(robot: PhysicalRobotOption, map: MapVersion): Machin
     ? 'Đang nhận telemetry theo bản đồ này sau lúc nạp.'
     : 'Chưa nhận telemetry mới theo bản đồ này sau lúc nạp.'
 
+  const navOk = Boolean(robot.navActive)
+
   return [
     {
       id: 'connection',
@@ -52,6 +54,12 @@ function buildMachineChecks(robot: PhysicalRobotOption, map: MapVersion): Machin
       label: 'Robot đã tự nạp đúng gói bản đồ',
       state: mapLoadState,
       reason: mapLoadReason,
+    },
+    {
+      id: 'nav-active',
+      label: 'Dẫn đường đang chạy',
+      state: navOk ? 'ok' : 'failed',
+      reason: navOk ? 'Dẫn đường đang chạy trên bản đồ này.' : 'Bật dẫn đường ở mục trên',
     },
     {
       id: 'telemetry',

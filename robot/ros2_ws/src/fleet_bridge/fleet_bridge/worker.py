@@ -113,6 +113,7 @@ class ReportState:
             planned_path,
             host_id=self.config.host_id if include_host_identity else None,
             hostname=self.config.hostname if include_host_identity else None,
+            nav_active=snapshot.get('nav_active'),
         )
         self.pending_body = serialize_report(report)
         self.pending_path_facts = (status, leg_id, planned_path)

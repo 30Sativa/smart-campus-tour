@@ -13,4 +13,4 @@ using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Api.Controllers;
 
-public sealed record FleetCancelCommand(Guid CommandId, string Kind, Guid LegId, DateTimeOffset IssuedAt);
+public sealed record FleetCancelCommand(Guid CommandId, string Kind, Guid? LegId, Guid? TargetCommandId, DateTimeOffset IssuedAt);

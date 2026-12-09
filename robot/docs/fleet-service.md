@@ -40,11 +40,9 @@ systemd --user (linger)          sct-fleet.service  ->  robot fleet --service   
   và `fleet-sync.env` (`FLEET_ROBOT_MAP_KEY`/`FLEET_ROBOT_FRAME_ID`/`FLEET_MAP_PACKAGE_*`, thay đúng dòng cũ kể cả dòng
   `export `, giữ quyền tệp), gọi `robot nav-control restart` (hoặc `stop` khi gỡ gán) ngay từ trong dịch vụ `sct-fleet`,
   rồi báo kết quả về `/results`. Sau đó `ConfigWatch` tự nạp lại `fleet_bridge` theo `fleet-sync.env` mới.
-  `restart` chỉ chạy lại nav nếu nav đang chạy (khóa workflow đang giữ `nav`): robot đang chỉ gửi telemetry (nav tắt,
-  ví dụ rút STM32) thì nạp bản đồ xong vẫn để nav tắt, in `NAV_STATE=off`, bridge ghi
-  `map <key> installed; nav not running, start it with robot nav --fleet when ready.` và kết quả `ARRIVED` có
-  `navRunning=false` (thêm `navUp` cùng giá trị cho backend cũ); lần `robot nav --fleet` sau dùng bản đồ mới. Nav đang
-  chạy thì dừng và chạy lại cả stack (map_server, AMCL, costmap đọc bản đồ lúc khởi động), `navRunning=true`.
+  `restart` chỉ dừng nav nếu đang chạy (hoặc `stop` khi gỡ gán) và **không tự bật lại nav** (`LoadMap` dừng nav đang chạy và để tắt, ADR-0094):
+  bridge ghi `map <key> installed; nav not running, start it from the web or with robot nav --fleet when ready.` và kết quả `ARRIVED` có
+  `navRunning=false` (`navUp=false`). Bridge và `fleet_service` **không bao giờ** tự khởi động nav khi boot, sau `LoadMap`, hay sau `StopMapping`.
 - **AWAITING_MAP.** Lệch bản đồ (`MAP_CONTEXT_MISMATCH`, mọi lần đổi bản đồ khi MiniPC còn bản đồ cũ) không làm bridge
   thoát: bridge ghi `Map on MiniPC (<key cũ>) differs from assigned map (<key mới>); waiting for LoadMap command.`
   (key mới lấy từ `errors.fields.assignedMapKey` của phản hồi 409; backend cũ không gửi thì bỏ phần trong ngoặc), dừng
@@ -75,6 +73,18 @@ systemd --user (linger)          sct-fleet.service  ->  robot fleet --service   
   mới (`LoadMap`) rồi mới chạy nav. Bridge khởi động lại giữa phiên không tự phục hồi: Technical Staff hủy (hoặc
   server xếp lại lệnh); `robot map` do bridge cũ chạy vẫn sống (process group riêng) và bị `StopMapping` kế tiếp dừng,
   còn `robot fleet stop|restart` (systemd dọn cả cgroup) thì dừng luôn nó.
+- **Bật/tắt nav từ web (`StartNav` / `StopNav`, ADR-0094) & `arrivedPose` (ADR-0095).**
+  - `robot nav-control start|stop|status`: `start` chạy `robot nav --fleet` trong process group riêng và chờ tối đa 60 s
+    để Nav2 lifecycle active, báo `TERMINAL ARRIVED` (`{ navActive: true }`) hoặc `FAILED` (`NAV_LAUNCH_FAILED` / `NAV_TIMEOUT`
+    kèm 20 dòng log cuối); `stop` gửi `SIGINT` cho process group và báo `ARRIVED` (`{ navActive: false }`); `status` kiểm tra
+    tiến trình thực tế.
+  - `nav-transition.lock`: trong khi `StartNav`/`StopNav` đang chạy, `fleet_bridge` giữ khóa `nav-transition.lock` để bộ giám sát
+    `fleet_service` không kill/restart `fleet_bridge` (khi đổi giữa chế độ telemetry và commands) trước khi kết quả `TERMINAL`
+    được gửi xong về `/results`. Khóa này có TTL tối đa cứng **90 s**: nếu quá hạn, bộ giám sát `fleet_service` tự động xóa khóa
+    để tránh việc khởi động nav bị treo làm kẹt `fleet_bridge`.
+  - `navActive`: trường telemetry trong Fleet Sync v1 phản ánh trạng thái thực của tiến trình launcher + Nav2 lifecycle active
+    (không bao giờ dùng cờ nhớ). `StartMapping` luôn đặt lại `navActive = false`.
+  - `arrivedPose`: mọi kết quả `GoTo` `TERMINAL ARRIVED` (ADR-0095) đều đính kèm `arrivedPose { x, y, yawDeg, frameId, mapVersionId }`.
   - *Lái khi quét:* ở terminal SSH riêng chạy `robot teleop` (= `ros2 run teleop_twist_keyboard
     teleop_twist_keyboard --ros-args -r cmd_vel:=/<ROBOT_ID>/cmd_vel_manual`, tốc độ giới hạn bởi `TELEOP_SPEED`/
     `TELEOP_TURN`); `robot stop` là phím dừng phần mềm, nút E-stop vẫn là dừng thật. Lái chậm, khép vòng.

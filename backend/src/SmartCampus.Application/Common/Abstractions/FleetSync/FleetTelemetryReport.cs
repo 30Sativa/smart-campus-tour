@@ -16,4 +16,5 @@ public sealed record FleetTelemetryReport(
     double? BatteryPercent,
     FleetPlannedPath? PlannedPath = null,
     string? HostId = null,
-    string? Hostname = null);
+    string? Hostname = null,
+    bool? NavActive = null);

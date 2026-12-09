@@ -533,7 +533,7 @@ FLEET_ENV_KEYS = ('FLEET_SYNC_URL', 'FLEET_ROBOT_CODE', 'FLEET_ROBOT_CREDENTIAL_
 FLEET_CONTEXT_KEYS = ('FLEET_ROBOT_MAP_KEY', 'FLEET_ROBOT_FRAME_ID')
 # Optional: the MapVersion ZIP and its checksum (web: Quản lý bản đồ). Without them the robot
 # reports MAP_EVIDENCE_MISSING and never reports motionReady.
-FLEET_MAP_KEYS = ('FLEET_MAP_PACKAGE_PATH', 'FLEET_MAP_PACKAGE_SHA256')
+FLEET_MAP_KEYS = ('FLEET_MAP_PACKAGE_PATH', 'FLEET_MAP_PACKAGE_SHA256', 'FLEET_MAP_VERSION_ID')
 
 
 def share_file(env, pkg, *rel):
@@ -890,21 +890,73 @@ def refuse_other_workflow(held, mine, command):
         raise Refused(f'workflow {held.get("workflow")} is running; refusing {command}')
 
 
+def _pid_alive(pid):
+    if not pid:
+        return False
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except OSError:
+        return False
+
+
 def cmd_nav_control(p, action):
-    """Stop or restart `robot nav --fleet` from inside sct-fleet.service (ADR-0090).
+    """Start, stop, restart, or check `robot nav --fleet` from inside sct-fleet.service.
 
     restart only restarts a running nav workflow: a robot that was telemetry-only stays that way (the new
     map is used by the next `robot nav`). The last line says which: NAV_STATE=up or NAV_STATE=off."""
     held = lock_info('workflow')
+    if action == 'status':
+        up = bool(held and held.get('workflow') == 'nav' and held.get('fleet') and _pid_alive(held.get('pid')))
+        print('NAV_STATE=up' if up else 'NAV_STATE=off', flush=True)
+        return 0
     refuse_other_workflow(held, 'nav', f'nav-control {action}')
     if action == 'restart' and not held:
         print('robot nav is not running: left off; the next robot nav uses the new map.')
         print('NAV_STATE=off', flush=True)
         return 0
+    if action == 'start':
+        if held:
+            if held.get('fleet'):
+                print(f'robot nav --fleet is already running (pid {held.get("pid")}): reused.')
+                print('NAV_STATE=up', flush=True)
+                return 0
+            raise Refused('robot nav is running without --fleet; stop it before nav-control start')
+        if not str(p.get('MAP', '')).strip() or not os.path.isfile(resolve_data(p)[0]):
+            raise Refused(NO_MAP_YET.format(what=f'no valid MAP in {PROFILE}'))
+        os.makedirs(STATE_DIR, exist_ok=True)
+        log_path = os.path.join(STATE_DIR, 'nav-control.log')
+        with open(log_path, 'ab') as log_file:
+            proc = subprocess.Popen(
+                [sys.executable, os.path.abspath(__file__), 'nav', '--fleet'],
+                stdin=subprocess.DEVNULL,
+                stdout=log_file,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        deadline = time.monotonic() + float(os.environ.get('SCT_NAV_CONTROL_WAIT', '10'))
+        while time.monotonic() < deadline:
+            info = lock_info('workflow')
+            if info and info.get('workflow') == 'nav':
+                print('NAV_STATE=up', flush=True)
+                return 0
+            if proc.poll() is not None:
+                raise Refused(f'robot nav --fleet exited early with code {proc.returncode}; see {log_path}')
+            time.sleep(0.25)
+        try:
+            os.killpg(proc.pid, signal.SIGINT)
+            proc.wait(10)
+        except (OSError, subprocess.TimeoutExpired):
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except OSError:
+                pass
+        raise Refused(f'robot nav --fleet did not take the workflow lock in time; stopped it, see {log_path}')
     if held and held.get('pid'):
         if not stop_workflow(held):
             raise Refused('could not stop running nav workflow before timeout')
     if action == 'stop':
+        print('NAV_STATE=off', flush=True)
         return 0
     os.makedirs(STATE_DIR, exist_ok=True)
     log_path = os.path.join(STATE_DIR, 'nav-self-load.log')
@@ -1008,6 +1060,8 @@ def fleet_argv(p, env, values, commands):
             '-p', f'robot_code:={values["FLEET_ROBOT_CODE"]}']
     if values.get('FLEET_ROBOT_MAP_KEY'):
         argv += ['-p', f'map_key:={values["FLEET_ROBOT_MAP_KEY"]}', '-p', f'frame_id:={values["FLEET_ROBOT_FRAME_ID"]}']
+    if values.get('FLEET_MAP_VERSION_ID'):
+        argv += ['-p', f'map_version_id:={values["FLEET_MAP_VERSION_ID"]}']
     # No map yet: no map_key/frame_id at all (an empty "-p map_key:=" is not a string), so the node keeps its
     # defaults (map_key '', frame_id map) and waits for LoadMap.
     if fleet_head_wanted(p):
@@ -1201,9 +1255,29 @@ def fleet_service(p, env):
                     want, why = False, f'commands refused: {exc}'
             mode = 'commands' if want else 'telemetry'
             if child is not None and child.poll() is None and mode != st['mode']:
-                stop_child(child, f'mode {st["mode"]} -> {mode} ({why})')
-                child.wait()
-                child, next_start, backoff = None, 0.0, bmin
+                tinfo = lock_info('nav-transition')
+                defer = False
+                if tinfo:
+                    max_sec = float(os.environ.get('SCT_NAV_TRANSITION_MAX_SEC', '90.0'))
+                    tpath = os.path.join(STATE_DIR, 'nav-transition.lock')
+                    expires_at = tinfo.get('expiresAt')
+                    if expires_at is None:
+                        try:
+                            expires_at = os.path.getmtime(tpath) + max_sec
+                        except OSError:
+                            expires_at = 0.0
+                    if time.time() > float(expires_at):
+                        note(f'WARNING: nav-transition.lock expired (> {max_sec:.0f}s); removing stale lock')
+                        try:
+                            os.unlink(tpath)
+                        except OSError:
+                            pass
+                    else:
+                        defer = True
+                if not defer:
+                    stop_child(child, f'mode {st["mode"]} -> {mode} ({why})')
+                    child.wait()
+                    child, next_start, backoff = None, 0.0, bmin
             if child is not None and child.poll() is not None:
                 code = child.returncode
                 ran = time.monotonic() - child_t0
@@ -1550,8 +1624,8 @@ def main(argv=None):
     fl.add_argument('--commands', action='store_true')
     fl.add_argument('--service', action='store_true', help=argparse.SUPPRESS)   # run by sct-fleet.service
     fl.add_argument('-f', '--follow', action='store_true', help='with logs: follow')
-    nc = sub.add_parser('nav-control', help='stop or restart robot nav --fleet (used by sct-fleet self-load map)')
-    nc.add_argument('action', choices=('stop', 'restart'))
+    nc = sub.add_parser('nav-control', help='start, stop, restart or check robot nav --fleet (used by sct-fleet)')
+    nc.add_argument('action', choices=('start', 'stop', 'restart', 'status'))
     mc = sub.add_parser('map-control', help='start or stop robot map in the background (sct-fleet: scan from the web)')
     mc.add_argument('action', choices=('start', 'stop'))
     sub.add_parser('reset-latch')

@@ -2065,7 +2065,7 @@ public sealed class SchemaV11Tests
         Assert.Equal(number, exception.Number);
     }
 
-    private sealed class TestDatabase : IAsyncDisposable
+    internal sealed class TestDatabase : IAsyncDisposable
     {
         private readonly string name = "CampusTourSchemaTest_" + Guid.NewGuid().ToString("N");
         private readonly SqlConnectionStringBuilder settings = new(
@@ -2074,7 +2074,7 @@ public sealed class SchemaV11Tests
         public string ConnectionString => settings.ConnectionString;
         private bool created;
 
-        public static async Task<TestDatabase> CreateAsync(string snapshot = "snapshot-v1.31.sql")
+        public static async Task<TestDatabase> CreateAsync(string snapshot = "snapshot-v1.32.sql")
         {
             var db = new TestDatabase();
             var watch = System.Diagnostics.Stopwatch.StartNew();
@@ -2262,7 +2262,7 @@ public sealed class SchemaV11Tests
         return stream.ToArray();
     }
 
-    private sealed class TestClock : TimeProvider
+    internal sealed class TestClock : TimeProvider
     {
         public DateTimeOffset? Fixed { get; set; }
         public override DateTimeOffset GetUtcNow() => Fixed ?? base.GetUtcNow();

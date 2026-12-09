@@ -59,6 +59,7 @@ const makeRobot = (mapLoad: RobotMapLoadStatus | null, overrides: Partial<Physic
   currentTourId: null,
   currentTourName: null,
   currentTourState: null,
+  navActive: true,
   isDispatchEnabled: false,
   readiness: {
     state: 'NOT_READY',
@@ -164,6 +165,37 @@ describe('Robot self-load map UI (ADR-0090)', () => {
     fireEvent.click(screen.getByLabelText('Robot đứng đúng vị trí trên bản đồ (đã đối chiếu tại chỗ)'))
     expect(screen.getByRole('button', { name: 'Ghi PASS' })).toBeDisabled()
     expect(screen.getByText('Chưa lưu được: tick ô đối chiếu vị trí tại chỗ.')).toBeInTheDocument()
+  })
+
+  it('requires Dẫn đường đang chạy and shows Bật dẫn đường ở mục trên when navActive is false', () => {
+    const loaded: RobotMapLoadStatus = {
+      state: 'LOADED',
+      loadedMapVersionId: 'map-v2',
+      loadedPackageSha256: 'ab'.repeat(32),
+      mapLoadedAt: '2026-12-07T02:04:00Z',
+      openCommandId: null,
+      openCommandState: null,
+      lastErrorCode: null,
+      lastErrorAt: null,
+      matchesAssignedMap: true,
+      reportingAfterLoad: true,
+    }
+    const { rerender } = renderForm(makeRobot(loaded, { navActive: false }))
+
+    expect(screen.getByText('Dẫn đường đang chạy')).toBeInTheDocument()
+    expect(screen.getByText('Bật dẫn đường ở mục trên')).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('Robot đứng đúng vị trí trên bản đồ (đã đối chiếu tại chỗ)'))
+    expect(screen.getByRole('button', { name: 'Ghi PASS' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Ghi FAIL' })).toBeEnabled()
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    rerender(
+      <QueryClientProvider client={client}>
+        <DeploymentCheckForm robot={makeRobot(loaded, { navActive: true })} map={map} onDone={vi.fn()} onCancel={vi.fn()} />
+      </QueryClientProvider>,
+    )
+    expect(screen.queryByText('Bật dẫn đường ở mục trên')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ghi PASS' })).toBeEnabled()
   })
 
   it('shows waiting spinner without red X while LoadMap is open, neutral idle when NOT_LOADED, red X only on FAILED, and green check when LOADED', () => {

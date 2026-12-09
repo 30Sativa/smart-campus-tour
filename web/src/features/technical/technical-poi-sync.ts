@@ -14,6 +14,10 @@ export const MAPPING_PREVIEW = 'MappingPreview'
 export const MAPPING_SESSION_UPDATED = 'MappingSessionUpdated'
 /** ADR-0092: a scan became a map version; payload `{ sessionId, mapVersionId }`, followed by MappingSessionUpdated. */
 export const MAPPING_COMPLETED = 'MappingCompleted'
+/** Sent when a robot's navigation state or StartNav/StopNav command updates. */
+export const ROBOT_NAV_UPDATED = 'RobotNavUpdated'
+/** Sent when a POI robot check run updates. */
+export const POI_CHECK_RUN_UPDATED = 'PoiCheckRunUpdated'
 const RESTART_MS = 5_000
 /** The preview image is re-read at most once a second per session, whatever the robot sends. */
 export const PREVIEW_MIN_INTERVAL_MS = 1_000
@@ -42,6 +46,19 @@ const MAPPING_KEYS = [
 
 /** A finished scan adds a map version. */
 const MAP_KEYS = [['technical', 'maps']] as const
+
+const ROBOT_NAV_KEYS = [
+  ['technical', 'physical-robots'],
+  ['technical', 'poi-check-runs'],
+  ['technical', 'dashboard'],
+] as const
+
+const POI_CHECK_RUN_KEYS = [
+  ['technical', 'poi-check-runs'],
+  ['technical', 'poi-proposals'],
+  ['technical', 'physical-robots'],
+  ['technical', 'dashboard'],
+] as const
 
 const sessionIdOf = (payload: unknown) =>
   typeof payload === 'object' && payload !== null && 'sessionId' in payload && typeof payload.sessionId === 'string' ? payload.sessionId : null
@@ -76,6 +93,8 @@ export function useTechnicalPoiSync() {
     const refreshRoutes = () => invalidate(ROUTE_KEYS)
     const refreshMapping = () => invalidate(MAPPING_KEYS)
     const refreshCompleted = () => invalidate([...MAPPING_KEYS, ...MAP_KEYS])
+    const refreshRobotNav = () => invalidate(ROBOT_NAV_KEYS)
+    const refreshPoiCheckRun = () => invalidate(POI_CHECK_RUN_KEYS)
     // Per session: when its image was last re-read, and the one trailing re-read waiting for the second to pass.
     const previewAt = new Map<string, number>()
     const previewTimers = new Map<string, number>()
@@ -91,7 +110,7 @@ export function useTechnicalPoiSync() {
       if (wait <= 0) reloadPreview(sessionId)
       else previewTimers.set(sessionId, window.setTimeout(() => reloadPreview(sessionId), wait))
     }
-    const refresh = () => invalidate([...POI_KEYS, ...ROUTE_KEYS, ...MAPPING_KEYS, ...MAP_KEYS, ['technical', 'mapping-preview']])
+    const refresh = () => invalidate([...POI_KEYS, ...ROUTE_KEYS, ...MAPPING_KEYS, ...MAP_KEYS, ['technical', 'mapping-preview'], ['technical', 'poi-check-runs']])
     const schedule = () => {
       window.clearTimeout(restart)
       if (!disposed) restart = window.setTimeout(start, RESTART_MS)
@@ -104,6 +123,8 @@ export function useTechnicalPoiSync() {
     connection.on(MAPPING_PREVIEW, refreshPreview)
     connection.on(MAPPING_SESSION_UPDATED, refreshMapping)
     connection.on(MAPPING_COMPLETED, refreshCompleted)
+    connection.on(ROBOT_NAV_UPDATED, refreshRobotNav)
+    connection.on(POI_CHECK_RUN_UPDATED, refreshPoiCheckRun)
     connection.onreconnected(refresh)
     connection.onclose(schedule)
     start()
@@ -116,6 +137,8 @@ export function useTechnicalPoiSync() {
       connection.off(MAPPING_PREVIEW, refreshPreview)
       connection.off(MAPPING_SESSION_UPDATED, refreshMapping)
       connection.off(MAPPING_COMPLETED, refreshCompleted)
+      connection.off(ROBOT_NAV_UPDATED, refreshRobotNav)
+      connection.off(POI_CHECK_RUN_UPDATED, refreshPoiCheckRun)
       void connection.stop()
     }
   }, [client, user])

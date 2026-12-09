@@ -12,7 +12,8 @@ public sealed class ListPhysicalRobotsQueryHandler(
     TimeProvider timeProvider,
     IMappingSessionRepository? mappingSessions = null,
     IRobotCommandPollTracker? polls = null,
-    Mapping.MappingSettings? mappingSettings = null)
+    Mapping.MappingSettings? mappingSettings = null,
+    IPoiCheckRunRepository? poiCheckRuns = null)
     : IRequestHandler<ListPhysicalRobotsQuery, IReadOnlyList<PhysicalRobotStatus>>
 {
     public async Task<IReadOnlyList<PhysicalRobotStatus>> Handle(ListPhysicalRobotsQuery query, CancellationToken ct)
@@ -22,14 +23,20 @@ public sealed class ListPhysicalRobotsQueryHandler(
             .ToDictionary(check => check.RobotId);
         var openLoadMapByRobot = (await repository.ListOpenLoadMapCommandsAsync(ct))
             .ToDictionary(command => command.RobotId);
+        var openNavByRobot = (await repository.ListOpenNavCommandsAsync(ct))
+            .ToDictionary(command => command.RobotId);
+        var openPoiCheckRobotIds = poiCheckRuns is null
+            ? new HashSet<Guid>()
+            : (await poiCheckRuns.ListOpenPoiCheckRunRobotIdsAsync(ct));
         var latestByRobot = telemetryStore.GetLatest()
             .ToDictionary(snapshot => snapshot.Robot.RobotCode, StringComparer.OrdinalIgnoreCase);
         var mappingByRobot = mappingSessions is null ? new Dictionary<Guid, Domain.Entities.MappingSession>()
             : (await mappingSessions.ListAsync(activeOnly: true, take: 100, ct)).ToDictionary(session => session.RobotId);
         var now = timeProvider.GetUtcNow();
-        var openByRobot = mappingSessions is null ? new Dictionary<Guid, bool>()
+        var openCommandsByRobot = mappingSessions is null ? new Dictionary<Guid, Domain.Entities.RobotCommand[]>()
             : (await mappingSessions.ListOpenPrimaryCommandsAsync(ct)).GroupBy(c => c.RobotId)
-                .ToDictionary(g => g.Key, g => g.Any(Mapping.MappingStartRules.Blocks));
+                .ToDictionary(g => g.Key, g => g.ToArray());
+        var openByRobot = openCommandsByRobot.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.Any(Mapping.MappingStartRules.Blocks));
         var reservedByRobot = mappingSessions is null ? new Dictionary<Guid, string>()
             : await mappingSessions.ListEffectiveReservationTourNamesAsync(now, ct);
         var startSettings = mappingSettings ?? new Mapping.MappingSettings();
@@ -52,6 +59,9 @@ public sealed class ListPhysicalRobotsQueryHandler(
             var mappingStart = Mapping.MappingStartView.From(Mapping.MappingStartRules.Check(new Mapping.MappingStartFacts(robot, lastPollAt, scan,
                 reservedByRobot.TryGetValue(robot.Id, out var reservedFor) ? reservedFor : null,
                 openByRobot.TryGetValue(robot.Id, out var blocking) && blocking), now, startSettings));
+            openNavByRobot.TryGetValue(robot.Id, out var openNav);
+            var hasOpenPrimary = openCommandsByRobot.TryGetValue(robot.Id, out var primaryCommands) && primaryCommands.Length > 0;
+            var navStartGate = BuildNavStartGate(robot, scan is not null, hasOpenPrimary || openPoiCheckRobotIds.Contains(robot.Id));
             return new PhysicalRobotStatus(robot.Id, robot.RobotCode, robot.DisplayName,
                 robot.FirstAcceptedSyncAt, robot.FirstAcceptedMapKey, robot.FirstAcceptedFrameId,
                 connectionStatus, latest?.ReceivedAt, credentialStatus,
@@ -84,8 +94,28 @@ public sealed class ListPhysicalRobotsQueryHandler(
                 movedTo?.DisplayName,
                 robot.HostMovedAt,
                 lastPollAt,
-                mappingStart);
+                mappingStart,
+                robot.NavActive,
+                robot.NavChangedAt,
+                openNav?.Kind,
+                robot.LastNavErrorCode,
+                robot.LastNavErrorMessage,
+                robot.LastNavErrorAt,
+                navStartGate);
         }).ToArray();
+    }
+
+    private static NavStartGateView BuildNavStartGate(Domain.Entities.Robot robot, bool isMapping, bool isCommandBusy)
+    {
+        if (robot.IsDeactivated)
+            return new NavStartGateView(false, "ROBOT_DEACTIVATED");
+        if (isMapping)
+            return new NavStartGateView(false, "NAV_MAPPING");
+        if (robot.AssignedMapVersionId is null || robot.RobotMapLoad?.LoadedMapVersionId != robot.AssignedMapVersionId)
+            return new NavStartGateView(false, "NAV_NO_MAP");
+        if (robot.CurrentTourId is not null || isCommandBusy)
+            return new NavStartGateView(false, "NAV_BUSY");
+        return new NavStartGateView(true, null);
     }
 
     private static RobotMapLoadStatusView BuildMapLoadView(

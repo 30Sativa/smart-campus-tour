@@ -687,6 +687,7 @@ public sealed class RobotMappingSessionTests
             nameof(IPhysicalRobotRepository.ListPhysicalRobotsAsync) => Task.FromResult<IReadOnlyList<Robot>>([robot]),
             nameof(IPhysicalRobotRepository.ListLatestDeploymentChecksAsync) => Task.FromResult<IReadOnlyList<MapDeploymentCheck>>([]),
             nameof(IPhysicalRobotRepository.ListOpenLoadMapCommandsAsync) => Task.FromResult<IReadOnlyList<RobotCommand>>([]),
+            nameof(IPhysicalRobotRepository.ListOpenNavCommandsAsync) => Task.FromResult<IReadOnlyList<RobotCommand>>([]),
             _ => throw new NotSupportedException(method.Name)
         };
         return repository;
