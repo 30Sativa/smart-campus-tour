@@ -117,7 +117,11 @@ While the Twin is open it is the main frame and the livestream floats in a corne
 that can swap with it or fold (ADR-0091 update 2026-12-08, Twin-first). During the live
 Tour the Twin fills the page and the header, lens, panel and event strip float over it
 (ADR-0091 update 2026-12-09, full-screen Twin); without the
-Twin the livestream video is the main frame. The page states:
+Twin the livestream video is the main frame. The waiting room's "Xem trước tuyến" and
+the end screen's "Hành trình của bạn" stay folded with no 3D download until opened;
+opened, the Twin fills the page the same way, with the countdown in the camera lens
+and the waiting-room tabs in a side panel, or the result card on the left (ADR-0091
+update 2026-12-09, waiting room and end screen). The page states:
 "Trải nghiệm đầy đủ trên màn hình từ 10 inch; điện thoại được hỗ trợ ở mức xem và
 bầu." (a limit, not a device ban).
 

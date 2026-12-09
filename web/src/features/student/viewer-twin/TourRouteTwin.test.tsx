@@ -5,8 +5,9 @@ import type { ReactNode } from 'react'
 import { mapConfigFor, mapToScenePose } from '../../digital-twin/map-config'
 import type { TwinSceneProps } from '../../digital-twin/TwinScene'
 import { StudentEndScreen } from '../components/StudentEndScreen'
+import { StudentWaitingRoom } from '../components/StudentWaitingRoom'
 import type { PoiDetail, StudentTourSnapshot } from '../student-types'
-import { TourRouteTwin } from './TourRouteTwin'
+import { ROUTE_TWIN_TOO_SLOW_TEXT, useTourRouteTwin } from './TourRouteTwin'
 import { REPLAY_STEP_MS } from './ViewerTwin'
 import type { TwinCapability } from './device-capability'
 
@@ -33,11 +34,17 @@ const scenePoint = (poi: PoiDetail) => {
 
 const wrap = (node: ReactNode) => render(<QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>)
 
+/** The hook as the invited page uses it: the folded card in place, or the opened map as the page's stage. */
+function TourRouteTwin({ pois: stops = pois, mapKey = 'map2-v1', kind }: { pois?: PoiDetail[]; mapKey?: string; kind: 'preview' | 'journey' }) {
+  const twin = useTourRouteTwin({ tourId: 't1', pois: stops, mapKey, kind })
+  return <>{twin.card}{twin.stage && <div data-testid="stage">{twin.stage({ top: 80, right: 400, bottom: 0, left: 0 })}</div>}</>
+}
+
 describe('TourRouteTwin (ADR-0091)', () => {
   afterEach(() => { scene = null; device.capability = 'full' })
 
   it('previews the route in the waiting room folded, with no robot until opened', async () => {
-    wrap(<TourRouteTwin tourId="t1" pois={pois} mapKey="map2-v1" kind="preview" />)
+    wrap(<TourRouteTwin kind="preview" />)
     expect(screen.getByRole('region', { name: 'Xem trước tuyến' })).toBeInTheDocument()
     expect(screen.queryByTestId('scene')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Mở bản đồ 3D' }))
@@ -46,20 +53,45 @@ describe('TourRouteTwin (ADR-0091)', () => {
     expect(screen.queryByRole('button', { name: 'Xem lại hành trình' })).not.toBeInTheDocument()
   })
 
+  it('opens as the page stage, centred on the free part, and folds back into its card', async () => {
+    wrap(<TourRouteTwin kind="preview" />)
+    expect(screen.queryByTestId('stage')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Mở bản đồ 3D' }))
+    const stage = await screen.findByTestId('stage')
+    await screen.findByTestId('scene')
+    expect(stage).toContainElement(screen.getByRole('region', { name: 'Xem trước tuyến' }))
+    expect(scene?.viewInset).toEqual({ top: 80, right: 400, bottom: 0, left: 0 })
+    fireEvent.click(screen.getByRole('button', { name: 'Thu gọn bản đồ 3D' }))
+    expect(screen.queryByTestId('stage')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('scene')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Mở bản đồ 3D' })).toBeInTheDocument()
+  })
+
+  it('gives the map up on a device too slow for it, until a reload', async () => {
+    wrap(<TourRouteTwin kind="journey" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Mở bản đồ 3D' }))
+    await screen.findByTestId('scene')
+    // Ten frames a second, well under the floor, for longer than the guard allows.
+    act(() => { for (let frame = 0; frame < 80; frame++) scene?.onFrameDelta?.(0.1) })
+    expect(screen.queryByTestId('stage')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(ROUTE_TWIN_TOO_SLOW_TEXT)
+    expect(screen.queryByRole('button', { name: 'Mở bản đồ 3D' })).not.toBeInTheDocument()
+  })
+
   it('is left out where there is nothing to draw', () => {
-    const { rerender } = wrap(<TourRouteTwin tourId="t1" pois={pois} mapKey="campus_v1" kind="journey" />)
+    const { rerender } = wrap(<TourRouteTwin mapKey="campus_v1" kind="journey" />)
     expect(screen.queryByRole('region')).not.toBeInTheDocument()
     rerender(<QueryClientProvider client={new QueryClient()}>
-      <TourRouteTwin tourId="t1" pois={pois.map(poi => ({ ...poi, progress: 'SKIPPED' as const }))} mapKey="map2-v1" kind="journey" />
+      <TourRouteTwin pois={pois.map(poi => ({ ...poi, progress: 'SKIPPED' as const }))} kind="journey" />
     </QueryClientProvider>)
     expect(screen.queryByRole('region')).not.toBeInTheDocument()
     device.capability = 'none'
-    rerender(<QueryClientProvider client={new QueryClient()}><TourRouteTwin tourId="t1" pois={pois} mapKey="map2-v1" kind="preview" /></QueryClientProvider>)
+    rerender(<QueryClientProvider client={new QueryClient()}><TourRouteTwin kind="preview" /></QueryClientProvider>)
     expect(screen.queryByRole('region')).not.toBeInTheDocument()
   })
 
   it('replays the stops the Tour went through, one after another, then stops', async () => {
-    wrap(<TourRouteTwin tourId="t1" pois={pois} mapKey="map2-v1" kind="journey" />)
+    wrap(<TourRouteTwin kind="journey" />)
     fireEvent.click(screen.getByRole('button', { name: 'Mở bản đồ 3D' }))
     await screen.findByTestId('scene')
     expect(screen.getByText('Bạn đã đi qua 2 điểm dừng.')).toBeInTheDocument()
@@ -77,7 +109,7 @@ describe('TourRouteTwin (ADR-0091)', () => {
   })
 
   it('holds the replay while the viewer drags the camera', async () => {
-    wrap(<TourRouteTwin tourId="t1" pois={pois} mapKey="map2-v1" kind="journey" />)
+    wrap(<TourRouteTwin kind="journey" />)
     fireEvent.click(screen.getByRole('button', { name: 'Mở bản đồ 3D' }))
     await screen.findByTestId('scene')
     vi.useFakeTimers()
@@ -101,5 +133,33 @@ describe('StudentEndScreen journey (ADR-0091)', () => {
     expect(screen.getByText('hành trình')).toBeInTheDocument()
     rerender(<StudentEndScreen snapshot={{ ...snapshot, tourState: 'Cancelled' }} neverStarted journey={<p>hành trình</p>} />)
     expect(screen.queryByText('hành trình')).not.toBeInTheDocument()
+  })
+
+  it('floats its card over the opened journey, which fills the page', () => {
+    const { container } = render(<StudentEndScreen snapshot={snapshot} stage={() => <p>bản đồ</p>} onLeave={() => {}} />)
+    const panel = screen.getByRole('region', { name: 'Kết quả buổi tham quan' })
+    expect(container.querySelector('.st-tw')).toHaveAttribute('data-side', 'left')
+    expect(container.querySelector('.st-tw__main')).toHaveTextContent('bản đồ')
+    expect(panel).toContainElement(screen.getByRole('heading', { name: 'Hoàn thành chuyến tham quan!' }))
+    expect(panel).toContainElement(screen.getByRole('button', { name: 'Rời phòng tham quan' }))
+  })
+})
+
+describe('StudentWaitingRoom with the route opened (ADR-0091)', () => {
+  const snapshot = { pois, tourState: 'Scheduled', step: 'waiting', schoolName: 'THPT A', scheduledAt: '2099-01-01T08:00:00Z' } as unknown as StudentTourSnapshot
+
+  it('puts the countdown in the camera lens and the tabs in a panel over the map', () => {
+    const { container } = render(<StudentWaitingRoom snapshot={snapshot} heading="Bạn đã vào phòng chờ" showMicCheck={false}
+      routePreview={<p>thẻ gập</p>} stage={() => <p>bản đồ</p>} />)
+    expect(container.querySelector('.st-tw__main')).toHaveTextContent('bản đồ')
+    expect(screen.queryByText('thẻ gập')).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Camera robot' })).toContainElement(screen.getByRole('timer'))
+    const panel = screen.getByRole('region', { name: 'Phòng chờ' })
+    expect(panel).toContainElement(screen.getByRole('heading', { name: 'Bạn đã vào phòng chờ' }))
+    expect(panel).toContainElement(screen.getByRole('tab', { name: 'Chuẩn bị' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Thu nhỏ khung camera' }))
+    expect(screen.getByRole('button', { name: 'Hiện camera robot' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Thu gọn bảng bên' }))
+    expect(container.querySelector('.st-tw')).toHaveAttribute('data-panel', 'rail')
   })
 })

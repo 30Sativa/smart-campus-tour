@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, Crosshair, Footprints, LoaderCircle, Map as MapIcon, Play, Scan, Square, Video, type LucideIcon } from 'lucide-react'
+import { ChevronDown, ChevronUp, Crosshair, Footprints, LoaderCircle, Map as MapIcon, Minimize2, Play, Scan, Square, Video, type LucideIcon } from 'lucide-react'
 import { mapConfigFor, mapToScenePose, type MapPose } from '../../digital-twin/map-config'
 import { twinFrameloop, useTwinVisibility } from '../../digital-twin/frameloop'
 import { useRobotTrails, type ScenePoint } from '../../digital-twin/trail'
@@ -278,7 +278,8 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, ballot, locked, shared, 
         {replayAt === null ? 'Xem lại hành trình' : 'Dừng xem lại'}
       </button>}
       {onClose && <button type="button" className="st-icon-btn st-vt__tool" aria-label={closeLabel} title={closeLabel} onClick={onClose}>
-        <Video size={18} aria-hidden="true" />
+        {/* Around the Tour the 3D map folds back into its card; on the live page it gives the stage back to the video. */}
+        {preview ? <Minimize2 size={18} aria-hidden="true" /> : <Video size={18} aria-hidden="true" />}
       </button>}
     </div>}
     <div ref={stage} className="st-vt__stage" data-frameloop={frameloop}>
