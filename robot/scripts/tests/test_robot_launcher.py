@@ -809,6 +809,16 @@ def recording_exec(w, name='map_exec.py', exit_code=None):
     return fake, log
 
 
+def process_alive(pid):
+    """True while pid runs. A zombie counts as gone: in a CI container PID 1 does not
+    reap the detached workflow after the launcher exits, so /proc/<pid> lingers."""
+    try:
+        with open(f'/proc/{pid}/stat') as f:
+            return f.read().rsplit(')', 1)[1].split()[0] != 'Z'
+    except (FileNotFoundError, ProcessLookupError, IndexError):
+        return False
+
+
 def test_map_control_starts_robot_map_in_its_own_group_reuses_it_and_stops_it(world):
     fake, log = recording_exec(world)
     env = {'SCT_ROBOT_TEST_EXEC': str(fake)}
@@ -834,10 +844,10 @@ def test_map_control_starts_robot_map_in_its_own_group_reuses_it_and_stops_it(wo
         assert r.returncode == 0, r.stdout + r.stderr
         assert r.stdout.strip().splitlines()[-1] == 'MAP_STATE=off' and workflow_pid(world) is None
         for _ in range(100):
-            if not os.path.exists(f'/proc/{pid}'):
+            if not process_alive(pid):
                 break
             time.sleep(0.05)
-        pid = None if not os.path.exists(f'/proc/{pid}') else pid
+        pid = pid if process_alive(pid) else None
         assert pid is None
     finally:
         if pid:
