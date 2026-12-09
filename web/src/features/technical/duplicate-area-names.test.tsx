@@ -95,16 +95,18 @@ describe('shared area names on Technical screens', () => {
     expect(dialog.getByLabelText('Tên khu vực')).toHaveAttribute('aria-invalid', 'false')
   })
 
-  it('names the area key in the robot chip when the area name is shared, and not otherwise', async () => {
+  it('names the area key in the robot map line when the area name is shared, and not otherwise', async () => {
     stubApi([robot({})])
     renderPage(<TechnicalRobotsPage />)
-    expect(await screen.findByText('Sẵn sàng · Tầng 6 · test123 · v1')).toBeInTheDocument()
+    expect(await screen.findByText('Tầng 6 · test123 · v1')).toBeInTheDocument()
+    // The chip stays short on one line; the map is the grey line under it.
+    expect(screen.getByText('Sẵn sàng', { selector: 'span.rounded-full' })).toBeInTheDocument()
   })
 
   it('keeps the server label when no other area has the name', async () => {
     areas = [{ areaKey: 'test123', displayName: 'Tầng 6 ' }]
     stubApi([robot({})])
     renderPage(<TechnicalRobotsPage />)
-    await waitFor(() => expect(screen.getByText(/^Sẵn sàng · /)).toHaveTextContent(/^Sẵn sàng · Tầng 6 · v1$/))
+    await waitFor(() => expect(screen.getByText(/^Tầng 6 · /)).toHaveTextContent(/^Tầng 6 · v1$/))
   })
 })

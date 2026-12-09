@@ -117,6 +117,25 @@ export function SlidingSwitch<T extends string>({ label, options, value, onChang
   )
 }
 
+/**
+ * Đạt / Không đạt as one switch over a result's boxes. `value` follows the boxes (null while nothing is ticked, so
+ * neither side is pressed); `onPass` ticks every box, `onFail` records a Không đạt, and the reason field that then
+ * appears (`reasonId`) takes focus.
+ */
+export function ResultSwitch({ label, value, onPass, onFail, reasonId }: { label: string; value: 'PASS' | 'FAIL' | null; onPass: () => void; onFail: () => void; reasonId: string }) {
+  const fail = () => {
+    flushSync(onFail)
+    document.getElementById(reasonId)?.focus()
+  }
+  const side = (pressed: boolean, bad: boolean) => `rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none ${pressed ? `bg-white shadow-[0_1px_2px_rgba(15,23,42,0.08)] ${bad ? 'text-[#b23e31]' : 'text-[#0f172a]'}` : 'text-[#5b6b7f] hover:text-[#0f172a]'}`
+  return (
+    <div role="group" aria-label={label} className="grid w-full grid-cols-2 gap-0.5 rounded-[10px] bg-[#eef2f6] p-[3px] sm:w-72">
+      <button type="button" aria-pressed={value === 'PASS'} onClick={onPass} className={side(value === 'PASS', false)}>Đạt</button>
+      <button type="button" aria-pressed={value === 'FAIL'} onClick={fail} className={side(value === 'FAIL', true)}>Không đạt</button>
+    </div>
+  )
+}
+
 const ToneScale = createContext<Record<StatusTone, string>>(toneClass)
 /** Lets one page draw its ToneBadges and Notes in a palette of its own; every other page keeps the shared scale. */
 export const ToneScaleProvider = ToneScale.Provider

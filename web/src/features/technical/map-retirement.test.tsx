@@ -84,10 +84,9 @@ describe('Map version retirement', () => {
   it('shows both the area name and its key on every row, so two "Tầng 6" areas stay apart', async () => {
     renderPage()
     await screen.findByRole('button', { name: 'Xem chi tiết Tầng 6 · tang-6 · v2' })
-    const rows = screen.getAllByRole('row').slice(1)
-    expect(rows.map(row => within(row).getAllByRole('cell')[0].textContent)).toEqual([
-      expect.stringMatching(/^Tầng 6 tang-6/), expect.stringMatching(/^Tầng 6 test123/),
-    ])
+    const areas = [...screen.getByRole('list', { name: 'Các khu vực' }).children] as HTMLElement[]
+    expect(areas.map(area => area.getAttribute('aria-label'))).toEqual(['Tầng 6 tang-6', 'Tầng 6 test123'])
+    expect(within(areas[0]).getByText('tang-6')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Ngừng sử dụng (1)' }))
     expect(screen.getByRole('region', { name: 'Phiên bản bản đồ ngừng sử dụng' })).toHaveTextContent(/Thư viện · v3/)
   })

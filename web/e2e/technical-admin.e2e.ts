@@ -12,10 +12,11 @@ test('technical: POI verification form starts with nothing ticked', async ({ pag
   await expect(page.getByRole('heading', { level: 1, name: 'POI' })).toBeVisible()
   await capturePage(page, 'technical', 'poi-queue', { title: 'POI', technical: true })
 
-  await page.getByRole('button', { name: 'Ghi kết quả' }).first().click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog).toBeVisible()
-  const boxes = dialog.getByRole('checkbox')
+  // The first POI's check sits in its detail beside the list.
+  const form = page.getByRole('form', { name: /^Kiểm chứng / })
+  await expect(form).toBeVisible()
+  await expect(form.getByRole('button', { name: 'Đạt', pressed: true })).toHaveCount(0)
+  const boxes = form.getByRole('checkbox')
   expect(await boxes.count(), 'POI form has its check boxes').toBeGreaterThan(0)
   for (const box of await boxes.all()) await expect(box, 'no check is ticked by default').not.toBeChecked()
   await capturePage(page, 'technical', 'poi-verify-form', { title: 'POI', technical: true })
@@ -35,7 +36,6 @@ test('technical: assigning a robot from the POI check opens the robot setup with
     ...technicalHandlers(),
   ])
   await page.goto('/technical/pois')
-  await page.getByRole('button', { name: 'Ghi kết quả' }).first().click()
   await page.getByRole('link', { name: 'Gán bản đồ trong trang Robot' }).click()
 
   // Round 3 W2: the robot page also carries the POI to come back to.
@@ -152,4 +152,21 @@ test('technical: overview charts summarise connection, readiness, queues and per
   await expect(page.getByRole('img', { name: 'Sẵn sàng: 1, Chưa sẵn sàng: 1, Chưa thiết lập: 1' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'POI chờ kiểm chứng: 5' })).toBeVisible()
   await capturePage(page, 'technical', 'overview-charts', { title: 'Tổng quan', technical: true })
+})
+
+test('technical: the robot list keeps each name on one line and the readiness chip short', async ({ page }) => {
+  const fleet = [
+    robots[0],
+    { ...robots[0], id: 'robot-3', robotCode: 'AMR-03', displayName: 'Robot vỏ xanh tầng trệt', assignedMapVersionId: null, assignedMapKey: null,
+      readiness: { ...robots[0].readiness, state: 'NOT_SET_UP' as const, reasonCode: 'ROBOT_MAP_NOT_ASSIGNED', reason: 'Robot AMR-03 chưa được gán bản đồ.', mapVersionId: null, mapLabel: null } },
+  ]
+  await mockApi(page, 'TechnicalStaff', [
+    { method: 'GET', path: /^\/api\/technical\/physical-robots(\?|$)/, reply: { json: ok(fleet) } },
+    ...technicalHandlers(),
+  ])
+  await page.goto('/technical/robots')
+  const row = page.getByRole('row').filter({ hasText: 'AMR-03' })
+  await expect(row).toBeVisible()
+  await expect(row.getByText('Chưa thiết lập', { exact: true })).toBeVisible()
+  await capturePage(page, 'technical', 'robots-list', { title: 'Robot', technical: true })
 })

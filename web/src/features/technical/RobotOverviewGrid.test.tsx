@@ -18,7 +18,7 @@ const physical = (id: string, state: RobotReadinessState) => ({
 }) as unknown as PhysicalRobotOption
 
 const grid = (robots: TechnicalRobotSummary[], fleet?: PhysicalRobotOption[]) => render(
-  <MemoryRouter><RobotOverviewGrid robots={robots} physical={fleet} mapLabelOf={() => null} readinessMapTextOf={() => null} empty={<p>Trống</p>} /></MemoryRouter>,
+  <MemoryRouter><RobotOverviewGrid robots={robots} physical={fleet} mapLabelOf={() => null} empty={<p>Trống</p>} /></MemoryRouter>,
 )
 
 describe('Technical overview robot cards', () => {
@@ -69,7 +69,20 @@ describe('Technical overview robot cards', () => {
     ], [physical('off', 'NOT_READY'), physical('held', 'READY'), physical('setup', 'NOT_SET_UP'), physical('ok', 'READY')])
     expect(screen.getByRole('heading', { name: '3 trên 4 robot cần chú ý' })).toBeInTheDocument()
     expect(within(screen.getByRole('listitem', { name: 'Robot amr-held' })).getByText('Chờ kiểm tra tại chỗ')).toBeInTheDocument()
-    expect(within(screen.getByRole('listitem', { name: 'Robot amr-setup' })).getByText('Chưa thiết lập')).toBeInTheDocument()
+    const setup = within(screen.getByRole('listitem', { name: 'Robot amr-setup' }))
+    expect(setup.getByText('Chưa thiết lập')).toBeInTheDocument()
+    // A robot not set up gets the way to its setup; a ready one does not.
+    expect(setup.getByRole('link', { name: 'Mở thiết lập' })).toHaveAttribute('href', '/technical/robots?robot=setup')
+    expect(within(screen.getByRole('listitem', { name: 'Robot amr-ok' })).queryByRole('link', { name: 'Mở thiết lập' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the card short: connection and map on one line, no sensor line and no last-seen footer', () => {
+    grid([robot({ id: 'ok', robotCode: 'amr-ok' })], [physical('ok', 'READY')])
+    const card = within(screen.getByRole('listitem', { name: 'Robot amr-ok' }))
+    expect(card.getByText('Trực tuyến').parentElement).toHaveTextContent('Trực tuyến·chưa gán bản đồ')
+    expect(card.getByText('Sẵn sàng')).toBeInTheDocument()
+    expect(card.queryByText(/LiDAR/)).not.toBeInTheDocument()
+    expect(card.queryByText(/Lần nhận cuối/)).not.toBeInTheDocument()
   })
 
   it('shows the empty state in place of the grid when no robot is in use', () => {

@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { ChevronRight } from 'lucide-react'
-import { formatDateTime } from '../../components/ui/date-time'
+import { buttonClass } from '../../components/ui/ui-classes'
 import type { TechnicalRobotSummary } from './api/diagnostics-api'
 import type { PhysicalRobotOption } from './api/technical'
-import { connectionStatusView, reading, sensorStatusView, sourceState, sourceStateView } from './diagnostics-status'
+import { connectionStatusView, reading, sourceState, sourceStateView } from './diagnostics-status'
 import { readyButNotDriving } from './robot-readiness'
 import { ReadinessBadge } from './ReadinessBadge'
 import { setupText, wrongMapText } from './technical-format'
@@ -13,7 +13,7 @@ import { OverviewCard, cardLinkClass } from './TechnicalOverviewCharts'
 import { OVERVIEW_BAR, overviewBorderClass, overviewDotClass, overviewTextClass } from './overview-palette'
 
 /**
- * The robots of the Technical overview, one card each: connection and readiness, the map, battery and Mini PC load.
+ * The robots of the Technical overview, one short card each: readiness, connection and map, battery and Mini PC load.
  * Every figure comes from the one Dashboard snapshot, so nothing is a trend, and only a current report is drawn in
  * colour or raises a flag.
  */
@@ -63,20 +63,24 @@ function Meter({ name, percent, state, alert, detail, staleFigure = false }: { n
   )
 }
 
-/** The map by name, its MapKey kept small for the MiniPC, and what is wrong with it in the server's words. */
-function MapFacts({ robot, readiness, label }: { robot: TechnicalRobotSummary; readiness: PhysicalRobotOption['readiness'] | undefined; label: string | null }) {
+/** The map by name, as one part of the connection line, with its MapKey kept small for the MiniPC. */
+function MapText({ robot, label }: { robot: TechnicalRobotSummary; label: string | null }) {
+  if (!robot.assignedMapKey) return <span className="text-[#5b6b7f]">chưa gán bản đồ</span>
+  if (!label) return <span className="truncate font-mono text-[11.5px]">{robot.assignedMapKey}</span>
   return (
-    <div className="min-w-0 text-[12.5px] text-[#2d3748]">
-      {!robot.assignedMapKey ? <span>Chưa gán bản đồ</span>
-        : label ? <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5"><span title={`MapKey ${robot.assignedMapKey}`}>{label}</span><span className="truncate font-mono text-[11px] text-[#94a3b8]">{robot.assignedMapKey}</span></p>
-          : <span className="font-mono">{robot.assignedMapKey}</span>}
-      {robot.contextMismatch && <p className={`mt-0.5 text-[11.5px] ${overviewTextClass.warn}`}>{readiness?.reason ?? 'Khác bản đồ kiểm tra triển khai gần nhất'}</p>}
-      {robot.needsInspection && <p className="mt-1"><ToneBadge tone="warn">Chờ kiểm tra tại chỗ</ToneBadge></p>}
-    </div>
+    <>
+      <span className="min-w-0 truncate" title={`MapKey ${robot.assignedMapKey}`}>{label}</span>
+      {/* The key shows only on a wide screen; the map name always keeps its room and the key stays in its tooltip. */}
+      <span className="hidden min-w-0 shrink-[100] truncate font-mono text-[11px] text-[#94a3b8] 2xl:inline">{robot.assignedMapKey}</span>
+    </>
   )
 }
 
-function RobotCard({ robot, readiness, mapLabel, readinessMapText }: { robot: TechnicalRobotSummary; readiness: PhysicalRobotOption['readiness'] | undefined; mapLabel: string | null; readinessMapText: string | null }) {
+/**
+ * One robot, kept short: name and readiness, one line for the connection and the map, the two meters, and only the
+ * warnings that apply. A robot the server calls not set up gets the way to its setup.
+ */
+function RobotCard({ robot, readiness, mapLabel }: { robot: TechnicalRobotSummary; readiness: PhysicalRobotOption['readiness'] | undefined; mapLabel: string | null }) {
   const connection = connectionStatusView(robot.connectionStatus)
   const sync = sourceState(robot.lastSeenAt !== null, robot.syncFresh)
   const diagnostics = sourceState(robot.hasDiagnostics, robot.diagnosticsFresh)
@@ -84,30 +88,34 @@ function RobotCard({ robot, readiness, mapLabel, readinessMapText }: { robot: Te
   const notes: ReactNode[] = []
   if (readyButNotDriving(readiness, robot)) notes.push(setupText.readyNotDriving)
   if (robot.connectionStatus === 'WRONG_MAP' && robot.lastRejectedReport) notes.push(wrongMapText(robot.lastRejectedReport, robot.assignedMapKey))
+  if (robot.contextMismatch) notes.push(readiness?.reason ?? 'Khác bản đồ kiểm tra triển khai gần nhất')
   const live = robot.connectionStatus === 'CONNECTED' && robot.syncFresh
   return (
     <li aria-label={`Robot ${robot.robotCode}`} className={`grid min-w-0 content-start gap-2.5 rounded-[13px] border bg-white px-4 py-3.5 ${overviewBorderClass[attention ?? 'none']}`}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="truncate text-[14px] font-semibold text-[#0f172a]">{robot.displayName ?? robot.robotCode}</p>
-          {robot.displayName && <p className="truncate font-mono text-[11.5px] text-[#5b6b7f]">{robot.robotCode}</p>}
-        </div>
-        {readiness && <ReadinessBadge readiness={readiness} mapText={readinessMapText} />}
+      <div className="flex items-center justify-between gap-2">
+        <p className="flex min-w-0 items-baseline gap-2">
+          <span className="truncate text-[14px] font-semibold text-[#0f172a]">{robot.displayName ?? robot.robotCode}</span>
+          {robot.displayName && <span className="shrink-0 font-mono text-[11.5px] text-[#5b6b7f]">{robot.robotCode}</span>}
+        </p>
+        {readiness && <span className="shrink-0"><ReadinessBadge readiness={readiness} mapText="" /></span>}
       </div>
-      <p className="flex min-w-0 items-center gap-2 text-[12.5px] text-[#2d3748]">
+      <p className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-[#2d3748]">
         <LiveDot live={live} />
-        <span className={`font-semibold ${connection.tone === 'danger' ? 'text-[#b23e31]' : ''}`}>{connection.label}</span>
+        <span className={`shrink-0 font-semibold ${connection.tone === 'danger' ? 'text-[#b23e31]' : ''}`}>{connection.label}</span>
+        <span aria-hidden="true" className="text-[#94a3b8]">·</span>
+        <MapText robot={robot} label={mapLabel} />
       </p>
       {notes.map((note, index) => <p key={index} className={`text-[11.5px] ${overviewTextClass.warn}`}>{note}</p>)}
-      <MapFacts robot={robot} readiness={readiness} label={mapLabel} />
+      {robot.needsInspection && <p><ToneBadge tone="warn">Chờ kiểm tra tại chỗ</ToneBadge></p>}
       <div className="grid gap-1.5">
         <Meter name="Pin" percent={robot.batteryPercent} state={sync} staleFigure alert={lowBattery(robot) ? 'Pin yếu' : undefined} />
         <Meter name="CPU" percent={robot.cpuPercent} state={diagnostics} alert={highCpu(robot) ? 'Tải cao' : undefined}
           detail={robot.cpuTemperatureCelsius !== null && diagnostics === 'LIVE' ? reading(robot.cpuTemperatureCelsius, ' °C') : undefined} />
       </div>
-      {diagnostics === 'LIVE' && <p className="text-[11.5px] text-[#5b6b7f]">LiDAR: {sensorStatusView(robot.lidarStatus).label} · IMU: {sensorStatusView(robot.imuStatus).label}</p>}
-      <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 border-t border-[#f1f5f9] pt-2.5">
-        <span className="min-w-0 text-[11.5px] text-[#5b6b7f]">{robot.lastSeenAt ? `Lần nhận cuối: ${formatDateTime(robot.lastSeenAt)}` : 'Chưa nhận dữ liệu'}</span>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {readiness?.state === 'NOT_SET_UP' && (
+          <Link to={`/technical/robots?robot=${encodeURIComponent(robot.id)}`} className={`${buttonClass('secondary', 'sm')} mr-auto`}>Mở thiết lập</Link>
+        )}
         <Link to={`/technical/monitoring?robot=${encodeURIComponent(robot.robotCode)}`} aria-label={`Giám sát ${robot.robotCode}`} className={cardLinkClass}>
           Giám sát<ChevronRight size={14} aria-hidden="true" />
         </Link>
@@ -125,11 +133,10 @@ function gridTitle(count: number, attention: number) {
  * Every robot in use, as cards in the server's order so a refresh never shuffles them under the pointer.
  * `physical` is the robot list, which carries the server readiness; it may still be loading.
  */
-export function RobotOverviewGrid({ robots, physical, mapLabelOf, readinessMapTextOf, empty }: {
+export function RobotOverviewGrid({ robots, physical, mapLabelOf, empty }: {
   robots: TechnicalRobotSummary[]
   physical: PhysicalRobotOption[] | undefined
   mapLabelOf: (mapKey: string | null) => string | null
-  readinessMapTextOf: (mapVersionId: string | null) => string | null
   empty?: ReactNode
 }) {
   const readinessOf = (robot: TechnicalRobotSummary) => physical?.find(item => item.id === robot.id)?.readiness
@@ -140,10 +147,7 @@ export function RobotOverviewGrid({ robots, physical, mapLabelOf, readinessMapTe
       action={robots.length > 0 ? <Link to="/technical/robots" className={cardLinkClass}>Xem tất cả robot</Link> : undefined}>
       {robots.length === 0 ? empty : (
         <ul className="grid gap-3 px-[18px] py-4 sm:grid-cols-2">
-          {robots.map(robot => {
-            const readiness = readinessOf(robot)
-            return <RobotCard key={robot.id} robot={robot} readiness={readiness} mapLabel={mapLabelOf(robot.assignedMapKey)} readinessMapText={readiness ? readinessMapTextOf(readiness.mapVersionId) : null} />
-          })}
+          {robots.map(robot => <RobotCard key={robot.id} robot={robot} readiness={readinessOf(robot)} mapLabel={mapLabelOf(robot.assignedMapKey)} />)}
         </ul>
       )}
     </OverviewCard>

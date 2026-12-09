@@ -17,7 +17,7 @@ import { useNow } from '../../features/staff/use-now'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { areaLabel, duplicateAreaNames, mapCheckLabel, mapShortLabel } from '../../features/technical/poi-labels'
 import { DeploymentCheckForm } from '../../features/technical/DeploymentCheckForm'
-import { ReadinessBadge, ReadinessSummary } from '../../features/technical/ReadinessBadge'
+import { ReadinessBadge } from '../../features/technical/ReadinessBadge'
 import { RobotCredentialPanel } from './RobotCredentialPanel'
 import { CopyValue, KeyLeaveDialog, MiniPcSetupScript, type MiniPcSetup } from '../../features/technical/MiniPcSetupScript'
 import { Notice } from '../../components/ui/Notice'
@@ -124,7 +124,7 @@ export default function TechnicalRobotsPage() {
             <thead className={techTable.head}><tr><th className={techTable.th}>Robot</th><th className={techTable.th}>Kết nối</th><th className={techTable.th}>Sẵn sàng</th><th className={`${techTable.th} text-right`}>Thao tác</th></tr></thead>
             <tbody className={techTable.body}>
               {visibleRobots?.map(robot => <tr key={robot.id} className={techTable.row}>
-                <td className={techTable.td}><span className={techTable.name}>{robot.displayName || '-'}</span><p className={`font-mono ${techTable.sub}`}>{robot.robotCode}</p>{isHeld(robot) && <p className="mt-1"><ToneBadge tone="warn">Chờ kiểm tra tại chỗ</ToneBadge></p>}{robot.isDispatchEnabled && <p className="mt-1">{isReady(robot) ? <ToneBadge tone="info">Đã cho phép điều phối</ToneBadge> : <ToneBadge tone="warn">Cho phép điều phối · chưa sẵn sàng</ToneBadge>}</p>}{isBusy(robot) && <p className="mt-1"><ToneBadge tone="info">{robot.currentTourName ? `Đang chạy Tour ${robot.currentTourName}` : 'Đang chạy Tour'}</ToneBadge></p>}{robot.activeMappingSession && <p className="mt-1"><Link to={mappingSessionPath(robot.activeMappingSession.id)} className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]"><ToneBadge tone="info">Đang quét bản đồ {robot.activeMappingSession.areaName}</ToneBadge></Link></p>}</td>
+                <td className={techTable.td}><span className={`${techTable.name} whitespace-nowrap`}>{robot.displayName || '-'}</span><p className={`font-mono whitespace-nowrap ${techTable.sub}`}>{robot.robotCode}</p>{isHeld(robot) && <p className="mt-1"><ToneBadge tone="warn">Chờ kiểm tra tại chỗ</ToneBadge></p>}{robot.isDispatchEnabled && <p className="mt-1">{isReady(robot) ? <ToneBadge tone="info">Đã cho phép điều phối</ToneBadge> : <ToneBadge tone="warn">Cho phép điều phối · chưa sẵn sàng</ToneBadge>}</p>}{isBusy(robot) && <p className="mt-1"><ToneBadge tone="info">{robot.currentTourName ? `Đang chạy Tour ${robot.currentTourName}` : 'Đang chạy Tour'}</ToneBadge></p>}{robot.activeMappingSession && <p className="mt-1"><Link to={mappingSessionPath(robot.activeMappingSession.id)} className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]"><ToneBadge tone="info">Đang quét bản đồ {robot.activeMappingSession.areaName}</ToneBadge></Link></p>}</td>
                 <td className={techTable.td}><ConnectionLine robot={robot} /><WrongMapLine robot={robot} /><p className={`mt-0.5 ${techTable.sub}`}>Dữ liệu gần nhất: {formatDateTime(robot.lastSyncReceivedAt)}</p></td>
                 <td className={techTable.td}>{robot.readiness ? <RobotReadinessCell robot={robot} mapText={mapLabelOf(robot.readiness.mapVersionId)} /> : <span className="text-[13px] text-[#5b6b7f]">-</span>}</td>
                 <td className={techTable.td}><div className="flex flex-wrap items-center gap-2 md:justify-end">
@@ -262,9 +262,24 @@ const mainLineOf = (next: NextStep, mapText: string | null): string | null =>
   next === null ? null : next === 'deploy' ? setupText.mainLine.deploy(mapText) : setupText.mainLine[next]
 
 /** The list's "Sẵn sàng" cell: the chip, the step to do when it is the key or the map, the server's reason under it. */
+/**
+ * The readiness column kept tidy: a short chip on one line, the map in grey, then the step to do and the server's
+ * reason in plain text. Amber is left to the chip, so a long reason does not paint the column; the full reason stays
+ * in the setup dialog.
+ */
 function RobotReadinessCell({ robot, mapText }: { robot: PhysicalRobotOption; mapText: string | null }) {
   const credential = useRobotCredential(robot.robotCode, !robot.deactivatedAt)
-  return <ReadinessSummary readiness={robot.readiness} mapText={mapText} mainLine={mainLineOf(nextStepOf(robot, keyStatusOf(credential)), mapText ?? robot.readiness?.mapLabel ?? null)} />
+  const readiness = robot.readiness
+  const map = mapText ?? readiness.mapLabel ?? null
+  const mainLine = mainLineOf(nextStepOf(robot, keyStatusOf(credential)), map)
+  return (
+    <div className="min-w-[180px] max-w-[260px]">
+      <ReadinessBadge readiness={readiness} mapText="" />
+      {map && <p className={`mt-0.5 truncate ${techTable.sub}`} title={map}>{map}</p>}
+      {mainLine && <p className="mt-1 text-[12.5px] font-semibold text-[#2d3748]">{mainLine}</p>}
+      {readiness.state !== 'READY' && readiness.reason && <p className={`mt-0.5 line-clamp-2 ${techTable.sub}`} title={readiness.reason}>{readiness.reason}</p>}
+    </div>
+  )
 }
 
 function RobotDetailModal({ robot, strip, refreshing, onRefresh, onAssignMap, onManageKey, onClose }: {

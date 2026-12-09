@@ -7,7 +7,6 @@ import { buttonClass } from '../../components/ui/ui-classes'
 import { usePagination } from '../../components/ui/use-pagination'
 import { useMapRaster } from '../administration/pois/map/use-map-raster'
 import { DetailFact, TechPanelHead, ToneBadge, ViewDetailButton, techPanelClass } from './TechnicalUi'
-import { techTable } from './tech-table'
 import type { MapAreaOption, MapRunningRobot, MapVersionItem } from './api/technical'
 import { mapCheckLabel } from './poi-labels'
 import { useMapLabel, useUploadEditedMapPackage } from './technical-hooks'
@@ -21,16 +20,14 @@ import { EmptyState } from '../../components/ui/EmptyState'
 type Actions = { onUpload: (area: MapAreaOption) => void; onRetire: (item: MapVersionItem) => void }
 
 /**
- * One area: its newest version leads the row; older versions stay reachable from the detail. An area holds at most
+ * One area and its versions, newest first. An area holds at most
  * one robot, so `running` is the robot assigned to any of its versions, from the server's `runningRobot`.
  */
 type AreaRow = { latest: MapVersionItem; versions: MapVersionItem[]; running: { robot: MapRunningRobot; versionNumber: number } | null }
 
-type SortField = 'area' | 'version' | 'uploaded' | 'file' | 'run'
-
 const PAGE_SIZE = 10
-const TONE_RANK: Partial<Record<StatusTone, number>> = { danger: 0, warn: 1, ok: 2 }
-const byName = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' })
+/** Versions an area shows before "Hiện thêm"; the rest stay one press away and in the detail's history. */
+const FOLDED = 3
 
 /** File validity, the technical check and POI eligibility read as one answer: can this version be used yet? */
 function versionStatus(item: MapVersionItem): { tone: StatusTone; label: string; detail: string | null } {
@@ -41,15 +38,19 @@ function versionStatus(item: MapVersionItem): { tone: StatusTone; label: string;
   return { tone: 'ok', label: mapCheckLabel('PASSED'), detail: item.canUseForPoiPreparation ? 'Dùng được để soạn POI' : item.preparationBlockReason }
 }
 
-/** The "Tệp bản đồ" column: did the uploaded package pass the server's file checks. */
-function fileStatus(item: MapVersionItem): { tone: StatusTone; label: string } {
-  return item.map.validationStatus === 'VALID' ? { tone: 'ok', label: 'Hợp lệ' } : { tone: 'danger', label: 'Không hợp lệ' }
+/**
+ * The one pill a version row carries, kept quiet: a broken file or failed check in red, the robot on it by its
+ * readiness, an unchecked version in grey, and nothing for a version that passed and waits for no one.
+ */
+function rowBadge(item: MapVersionItem): { tone: StatusTone; label: string } | null {
+  if (item.map.validationStatus !== 'VALID') return { tone: 'danger', label: 'Tệp không hợp lệ' }
+  if (item.runningRobot) return readinessView(item.runningRobot.readiness, '')
+  if (item.technicalCheckStatus === 'PENDING') return { tone: 'muted', label: 'Chưa kiểm tra triển khai' }
+  if (item.technicalCheckStatus === 'FAILED') return { tone: 'danger', label: 'Kiểm tra triển khai chưa đạt' }
+  return null
 }
 
 const robotLabel = (robot: Pick<MapRunningRobot, 'displayName' | 'robotCode'>) => robot.displayName || robot.robotCode
-
-/** "Robot đang chạy" sorts what needs attention first: a robot that is not ready, then a ready one, then none. */
-const runRank = (area: AreaRow) => area.running ? (TONE_RANK[readinessView(area.running.robot.readiness).tone] ?? 3) : 4
 
 /** Groups versions by area in the order the API first lists each area. */
 function groupByArea(items: MapVersionItem[]): AreaRow[] {
@@ -60,26 +61,6 @@ function groupByArea(items: MapVersionItem[]): AreaRow[] {
     const holding = versions.find(item => item.runningRobot)
     return { latest: versions[0], versions, running: holding?.runningRobot ? { robot: holding.runningRobot, versionNumber: holding.map.versionNumber } : null }
   })
-}
-
-/** Ascending order of each column; status starts with what needs attention. */
-const COMPARE: Record<SortField, (a: AreaRow, b: AreaRow) => number> = {
-  area: (a, b) => byName.compare(a.latest.map.areaName, b.latest.map.areaName) || byName.compare(a.latest.map.areaKey, b.latest.map.areaKey),
-  version: (a, b) => a.latest.map.versionNumber - b.latest.map.versionNumber,
-  uploaded: (a, b) => a.latest.map.uploadedAt.localeCompare(b.latest.map.uploadedAt),
-  file: (a, b) => (TONE_RANK[fileStatus(a.latest).tone] ?? 3) - (TONE_RANK[fileStatus(b.latest).tone] ?? 3),
-  run: (a, b) => runRank(a) - runRank(b) || byName.compare(a.running?.robot.robotCode ?? '￿', b.running?.robot.robotCode ?? '￿'),
-}
-
-function SortHeading({ field, label, sort, onSort, className = '' }: { field: SortField; label: string; sort: { field: SortField; descending: boolean } | null; onSort: (field: SortField) => void; className?: string }) {
-  const direction = sort?.field !== field ? 'none' : sort.descending ? 'descending' : 'ascending'
-  return (
-    <th scope="col" aria-sort={direction} className={`${techTable.th} ${className}`}>
-      <button type="button" aria-label={`Sắp xếp theo ${label}`} onClick={() => onSort(field)} className="inline-flex items-center gap-1.5 rounded-md text-left transition-colors duration-150 hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none">
-        {label}<span className="text-[#94a3b8]" aria-hidden="true">{direction === 'ascending' ? '↑' : direction === 'descending' ? '↓' : '↕'}</span>
-      </button>
-    </th>
-  )
 }
 
 /**
@@ -100,6 +81,13 @@ function EditedPackageUpload({ map, onSaved }: { map: MapVersionItem['map']; onS
     <button type="button" className={buttonClass('secondary', 'sm')} disabled={upload.isPending} onClick={() => { upload.reset(); input.current?.click() }}>{upload.isPending ? mappingText.edited.uploading : mappingText.edited.upload}</button>
     {errors && <span role="alert" className="mt-1 block text-xs text-[#b23e31]">{errors.package ?? errors.form ?? errors.areaKey ?? errors.areaName}</span>}
   </span>
+}
+
+/** Where a version came from with its date, in one phrase: "Tải lên …", "Robot quét · amr_01 · 05/12", "Chỉnh từ v2 · …". */
+function versionOrigin(map: MapVersionItem['map']) {
+  if (map.source === 'ROBOT_SCAN') return mapSourceLabel(map)
+  if (map.source === 'EDITED') return `${mapSourceLabel(map)} · ${formatDateTime(map.uploadedAt)}`
+  return `Tải lên ${formatDateTime(map.uploadedAt)}`
 }
 
 /** The uploaded raster itself, so the technician can see which floor plan this version is before loading it on a robot. */
@@ -192,12 +180,15 @@ function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onClose, on
   )
 }
 
-/** One line per area, led by its newest version: only what decides the next step. The rest opens from the eye. */
+/**
+ * Areas stacked one under another, each with its versions newest first on a short timeline: when and what state,
+ * one quiet pill, and the eye for everything else. A filter keeps the versions it counts; the newest stays named.
+ */
 export function MapVersionTable({ items, initialMapVersionId, filter, onClearFilter, onUpload, onRetire }: {
   items: MapVersionItem[]
   /** `?map=<version>` (the dashboard's "bản đồ chưa có robot" link): that version's detail opens first. */
   initialMapVersionId?: string | null
-  /** The figure in force on the page: an area stays when any of its versions passes. */
+  /** The figure in force on the page: an area stays when any of its versions passes, showing those versions. */
   filter?: (item: MapVersionItem) => boolean
   onClearFilter?: () => void
 } & Actions) {
@@ -207,50 +198,62 @@ export function MapVersionTable({ items, initialMapVersionId, filter, onClearFil
     const linked = initialMapVersionId ? items.find(item => item.map.id === initialMapVersionId) : undefined
     return linked ? { areaKey: linked.map.areaKey, itemId: linked.map.id } : null
   })
-  const [sort, setSort] = useState<{ field: SortField; descending: boolean } | null>(null)
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set())
   const term = search.trim().toLowerCase()
   const areas = groupByArea(items)
   const rows = areas.filter(({ latest: { map }, versions }) => (map.areaName.toLowerCase().includes(term) || map.areaKey.toLowerCase().includes(term)) && (!filter || versions.some(filter)))
-  const sorted = sort ? [...rows].sort((a, b) => (sort.descending ? -1 : 1) * COMPARE[sort.field](a, b)) : rows
-  const paged = usePagination(sorted, PAGE_SIZE, `${term}|${sort?.field}|${sort?.descending}|${filter ? rows.length : 'all'}`)
-  const toggleSort = (field: SortField) => setSort(sort?.field === field ? { field, descending: !sort.descending } : { field, descending: false })
+  const paged = usePagination(rows, PAGE_SIZE, `${term}|${filter ? rows.length : 'all'}`)
   const viewedArea = viewing && areas.find(area => area.latest.map.areaKey === viewing.areaKey)
+  const unfold = (areaKey: string) => setUnfolded(current => new Set(current).add(areaKey))
 
   return (
     <section className={techPanelClass} aria-label="Danh sách bản đồ theo khu vực">
-      <TechPanelHead title="Khu vực và phiên bản" description={`${rows.length} khu vực, phiên bản mới nhất đứng đầu mỗi dòng`}
+      <TechPanelHead title="Khu vực và phiên bản" description={`${rows.length} khu vực, phiên bản mới nhất ở trên cùng`}
         action={<SearchField value={search} onChange={setSearch} label="Tìm khu vực" placeholder="Tìm theo khu vực" className="w-full sm:w-56" />} />
       {rows.length === 0 ? <EmptyState variant="noMatch" title="Không có khu vực nào phù hợp" onClear={() => { setSearch(''); onClearFilter?.() }} /> : <>
-        <div className="overflow-x-auto">
-          {/* The table shares the row with the upload form, so the version and upload time fold under the area name until 2xl. */}
-          <table className={techTable.table}>
-            <thead className={`${techTable.head} max-md:hidden`}><tr><SortHeading field="area" label="Khu vực" sort={sort} onSort={toggleSort} /><SortHeading field="version" label="Phiên bản" sort={sort} onSort={toggleSort} className="hidden 2xl:table-cell" /><SortHeading field="uploaded" label="Tải lên lúc" sort={sort} onSort={toggleSort} className="hidden 2xl:table-cell" /><th scope="col" className={techTable.th}>Nguồn</th><SortHeading field="file" label="Tệp bản đồ" sort={sort} onSort={toggleSort} /><SortHeading field="run" label="Robot đang chạy" sort={sort} onSort={toggleSort} /><th scope="col" className={`${techTable.th} text-right`}>Thao tác</th></tr></thead>
-            <tbody className={techTable.body}>
-              {paged.rows.map(area => {
-                const { latest, versions } = area
-                const { map } = latest
-                const file = fileStatus(latest)
-                const { running } = area
-                return (
-                  <tr key={map.areaKey} className={techTable.row}>
-                    <td className={techTable.td}><span className={techTable.name}>{map.areaName}</span> <span className={`font-mono ${techTable.sub}`}>{map.areaKey}</span>
-                      <p className={`${techTable.sub} 2xl:hidden`}>Phiên bản {map.versionNumber}{versions.length > 1 ? ` (${versions.length - 1} bản cũ)` : ''} · {formatDateTime(map.uploadedAt)}</p></td>
-                    <td className={`${techTable.td} hidden 2xl:table-cell`}><span className="font-semibold tabular-nums">{map.versionNumber}</span>{versions.length > 1 && <p className={techTable.sub}>{versions.length - 1} bản cũ</p>}</td>
-                    <td className={`${techTable.td} hidden whitespace-nowrap text-[#5b6b7f] tabular-nums 2xl:table-cell`}>{formatDateTime(map.uploadedAt)}</td>
-                    <td className={`${techTable.td} text-[13px] text-[#334155]`}><span className="md:hidden text-[#64748b]">Nguồn: </span>{mapSourceLabel(map)}</td>
-                    <td className={techTable.td}><ToneBadge tone={file.tone}>{file.label}</ToneBadge></td>
-                    <td className={techTable.td}>{running
-                      ? <><span className="font-semibold text-[#0f172a]">{robotLabel(running.robot)}</span>{running.versionNumber !== map.versionNumber && <span className={techTable.sub}> · phiên bản {running.versionNumber}</span>}<p className="mt-0.5"><ReadinessBadge readiness={running.robot.readiness} /></p></>
-                      : <span className="text-[13px] text-[#5b6b7f]">Chưa có robot</span>}</td>
-                    <td className={techTable.td}><div className="flex items-center gap-2 md:justify-end">
-                      <ViewDetailButton label={`Xem chi tiết ${mapVersionLabel(map)}`} onClick={() => setViewing({ areaKey: map.areaKey, itemId: map.id })} />
-                    </div></td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+        <ul className="divide-y divide-[#f1f5f9]" aria-label="Các khu vực">
+          {paged.rows.map(area => {
+            const { map } = area.latest
+            const shown = filter ? area.versions.filter(filter) : area.versions
+            const open = unfolded.has(map.areaKey) || shown.length <= FOLDED + 1
+            const visible = open ? shown : shown.slice(0, FOLDED)
+            return (
+              <li key={map.areaKey} className="px-[18px] py-3.5" aria-label={`${map.areaName} ${map.areaKey}`}>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span className="text-sm font-semibold text-[#0f172a]">{map.areaName}</span>
+                  <span className="font-mono text-[11.5px] text-[#5b6b7f]">{map.areaKey}</span>
+                  <span className="ml-auto text-xs text-[#5b6b7f]">{area.versions.length} phiên bản</span>
+                </div>
+                <ol className="mt-2" aria-label={`Phiên bản của ${map.areaName}`}>
+                  {visible.map((item, index) => {
+                    const newest = item === area.latest
+                    const badge = rowBadge(item)
+                    const last = index === visible.length - 1
+                    return (
+                      <li key={item.map.id} className="relative grid grid-cols-[18px_minmax(0,1fr)_auto] items-start gap-x-2.5 py-[7px]">
+                        {!last && <span aria-hidden="true" className="absolute top-[26px] -bottom-[9px] left-2 w-0.5 bg-[#f1f5f9]" />}
+                        <span aria-hidden="true" className={`relative mt-0.5 size-[18px] rounded-full border-2 ${newest ? 'border-[#2d719e] bg-[#f1f8fe]' : 'border-[#e2e8f0] bg-white'}`} />
+                        <div className="min-w-0">
+                          <p className="text-[13.5px] font-semibold text-[#0f172a]">Phiên bản {item.map.versionNumber}{newest && <span className="text-xs font-medium text-[#5b6b7f]"> · mới nhất</span>}</p>
+                          <p className="text-xs text-[#5b6b7f]">
+                            <span className="tabular-nums">{versionOrigin(item.map)}</span>
+                            {item.runningRobot ? <> · <span className="font-semibold text-[#2d3748]">{robotLabel(item.runningRobot)}</span> đang dùng</>
+                              : item.canUseForPoiPreparation ? ' · Dùng được để soạn POI' : null}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {badge && <ToneBadge tone={badge.tone}>{badge.label}</ToneBadge>}
+                          <ViewDetailButton label={`Xem chi tiết ${mapVersionLabel(item.map)}`} onClick={() => setViewing({ areaKey: map.areaKey, itemId: item.map.id })} />
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ol>
+                {!open && <button type="button" className="mt-1 ml-7 rounded-md text-[12.5px] font-semibold text-[#285c7d] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]" onClick={() => unfold(map.areaKey)}>Hiện thêm {shown.length - FOLDED} phiên bản cũ</button>}
+              </li>
+            )
+          })}
+        </ul>
         <Pagination page={paged.page} pageCount={paged.pageCount} total={paged.total} pageSize={paged.pageSize} onPage={paged.setPage} label="Phân trang danh sách bản đồ" />
       </>}
       {viewedArea && viewing && <MapVersionDetail mapVersionLabel={mapVersionLabel} area={viewedArea} itemId={viewing.itemId} onSelect={itemId => setViewing({ ...viewing, itemId })} onClose={() => setViewing(null)} onUpload={onUpload} onRetire={onRetire} />}
