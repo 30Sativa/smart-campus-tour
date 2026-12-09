@@ -194,7 +194,8 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(screen.queryByRole('region', { name: mappingText.addMapTitle })).not.toBeInTheDocument()
 
       fireEvent.click(screen.getByRole('button', { name: mappingText.addMapTitle }))
-      expect(within(addMapDialog()!).getByRole('radio', { name: mappingText.sourceUpload })).toBeChecked()
+      // It opens on "+ Khu vực mới", so the tab defaults to scanning.
+      expect(within(addMapDialog()!).getByRole('radio', { name: mappingText.sourceScan })).toBeChecked()
       fireEvent.click(within(addMapDialog()!).getByRole('button', { name: 'Đóng' }))
       expect(addMapDialog()).not.toBeInTheDocument()
 
@@ -225,8 +226,10 @@ describe('ADR-0092 robot mapping on the web', () => {
     it('supports both sources in Thêm bản đồ, single area select with + Khu vực mới + code + version count, and upload enable/disable', async () => {
       mapVersions = [mapA, mapScanUnchecked, mapScanOldChecked]
       const panel = await openUploadPanel()
+      // A new area opens on the scan tab; press the .zip tab to upload one.
+      expect(panel.getByRole('radio', { name: mappingText.sourceScan })).toBeChecked()
+      fireEvent.click(panel.getByRole('radio', { name: mappingText.sourceUpload }))
       expect(panel.getByRole('radio', { name: mappingText.sourceUpload })).toBeChecked()
-      expect(panel.getByRole('radio', { name: mappingText.sourceScan })).not.toBeChecked()
       expect(panel.getByText(mappingText.areaHint)).toBeInTheDocument()
 
       const areaSelect = panel.getByLabelText('Khu vực')
@@ -265,6 +268,44 @@ describe('ADR-0092 robot mapping on the web', () => {
       const scanPanel = within(screen.getByRole('dialog', { name: mappingText.addMapTitle }))
       expect(scanPanel.getByRole('radio', { name: mappingText.sourceScan })).toBeChecked()
       expect(scanPanel.getByRole('button', { name: mappingText.start })).toBeInTheDocument()
+    })
+
+    it('asks for the area first and the source second', async () => {
+      const panel = await openUploadPanel()
+      const area = panel.getByLabelText('Khu vực')
+      const source = panel.getByRole('radio', { name: mappingText.sourceScan })
+      expect(area.compareDocumentPosition(source) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      // The tabs read [Quét bằng robot | Tải tệp .zip].
+      expect(panel.getAllByRole('radio', { name: /Quét bằng robot|Tải tệp \.zip/ }).map(radio => radio.closest('label')!.textContent)).toEqual([mappingText.sourceScan, mappingText.sourceUpload])
+    })
+
+    it('defaults the tab by area (new: scan, existing: .zip) with the matching note, until a tab is pressed', async () => {
+      mapVersions = [mapA]
+      const panel = await openUploadPanel()
+      await panel.findByRole('option', { name: /sanh-a/ })
+      expect(panel.getByRole('radio', { name: mappingText.sourceScan })).toBeChecked()
+
+      fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'sanh-a' } })
+      expect(panel.getByRole('radio', { name: mappingText.sourceUpload })).toBeChecked()
+      expect(panel.getByText(mappingText.uploadNoteExistingArea)).toBeInTheDocument()
+      expect(panel.getByText('Tải bản đã chỉnh sửa lên; thành phiên bản mới của khu vực này')).toBeInTheDocument()
+
+      fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: '__new__' } })
+      expect(panel.getByRole('radio', { name: mappingText.sourceScan })).toBeChecked()
+      expect(panel.queryByText(mappingText.uploadNoteNewArea)).not.toBeInTheDocument()
+
+      // Once the .zip tab is pressed, changing the area no longer moves it.
+      fireEvent.click(panel.getByRole('radio', { name: mappingText.sourceUpload }))
+      expect(panel.getByText('Nhập bản đồ có sẵn từ công cụ khác')).toBeInTheDocument()
+      fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'sanh-a' } })
+      fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: '__new__' } })
+      expect(panel.getByRole('radio', { name: mappingText.sourceUpload })).toBeChecked()
+      expect(panel.getByText(mappingText.uploadNoteNewArea)).toBeInTheDocument()
+
+      // And a pressed scan tab stays on an existing area.
+      fireEvent.click(panel.getByRole('radio', { name: mappingText.sourceScan }))
+      fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'sanh-a' } })
+      expect(panel.getByRole('radio', { name: mappingText.sourceScan })).toBeChecked()
     })
 
     it('lists active robots with short greyed reasons, supports inline Bỏ gán without closing the box, and starts scanning on an existing area', async () => {

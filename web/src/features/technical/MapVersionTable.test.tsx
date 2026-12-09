@@ -73,6 +73,29 @@ describe('MapVersionTable', () => {
     expect(onUpload).toHaveBeenCalledWith({ areaKey: 'a', displayName: 'A' })
   })
 
+  it('puts "Tải xuống .zip" on every version, whatever its source, and saves the package fetched by its id', async () => {
+    const saved: string[] = []
+    URL.createObjectURL = vi.fn(() => 'blob:map')
+    URL.revokeObjectURL = vi.fn()
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved.push(this.download) })
+    vi.mocked(fetch).mockImplementation(async input => String(input).includes('/package')
+      ? new Response(new Blob(['zip']), { status: 200, headers: { 'Content-Type': 'application/zip' } })
+      : new Response(JSON.stringify({ success: true, data: [] }), { status: 200 }))
+    const scanned = version('a', 'A', 3, { map: { ...version('a', 'A', 3).map, source: 'ROBOT_SCAN', scannedByRobotCode: 'amr_01' } } as Partial<MapVersionItem>)
+    show([scanned, version('a', 'A', 2), version('a', 'A', 1)])
+    const [newest, second, oldest] = versionRows(areaBlocks()[0])
+    expect(within(newest).getByRole('button', { name: 'Tải xuống .zip A · v3' })).toBeInTheDocument()
+    expect(within(second).getByRole('button', { name: 'Tải xuống .zip A · v2' })).toBeInTheDocument()
+    fireEvent.click(within(oldest).getByRole('button', { name: 'Tải xuống .zip A · v1' }))
+    await waitFor(() => expect(saved).toEqual(['a-v1.zip']))
+    const [input, init] = vi.mocked(fetch).mock.calls.find(([url]) => String(url).includes('/package'))!
+    expect(String(input)).toMatch(/\/api\/maps\/versions\/a-1\/package$/)
+    expect(init?.method ?? 'GET').toBe('GET')
+    // No review state: the pills stay "Chưa kiểm" / "Đã kiểm".
+    expect(within(newest).getByText('Chưa kiểm')).toBeInTheDocument()
+    click.mockRestore()
+  })
+
   it('says which robot runs the area, read-only, and links to that robot to change it', () => {
     show([version('a', 'A', 2, passed), version('a', 'A', 1, { ...passed, ...running({ id: 'robot-7', robotCode: 'amr_07', displayName: 'AMR 07', readiness: ready('A · v1') }) })])
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v2' }))
@@ -188,9 +211,11 @@ describe('MapVersionTable', () => {
     expect(newest).toHaveTextContent('Phiên bản 3 · mới nhất')
     expect(newest).toHaveTextContent('Chưa kiểm')
     expect(newest).not.toHaveTextContent('đang dùng')
-    expect(v2).toHaveTextContent(/^v2 · 29\/10 · chưa kiểm$/)
+    // The grey line itself; "Tải xuống .zip" sits beside it.
+    const line = (row: HTMLElement) => within(row).getByRole('button', { name: /^Xem chi tiết/ })
+    expect(line(v2)).toHaveTextContent(/^v2 · 29\/10 · chưa kiểm$/)
     // "<robot> đang dùng" only on the version a robot is assigned to, on the line of its check label.
-    expect(v1).toHaveTextContent(/^v1 · 29\/10 · đã kiểm · amr_01 · amr_01 đang dùng$/)
+    expect(line(v1)).toHaveTextContent(/^v1 · 29\/10 · đã kiểm · amr_01 · amr_01 đang dùng$/)
     expect(versionRows(test123)).toHaveLength(1)
     // A grey line opens that version's detail.
     fireEvent.click(within(v2).getByRole('button', { name: 'Xem chi tiết Tầng 6 · tang-6 · v2' }))

@@ -412,10 +412,15 @@ export function mapCheckStatus(
  */
 export const mappingText = {
   addMapTitle: 'Thêm bản đồ',
-  addMapDescription: 'Tải tệp .zip hoặc quét bằng robot; sau đó gán cho robot và kiểm triển khai.',
+  addMapDescription: 'Chọn khu vực, rồi quét bằng robot hoặc tải tệp .zip; sau đó gán cho robot và kiểm triển khai.',
   sourceUpload: 'Tải tệp .zip',
   sourceScan: 'Quét bằng robot',
   zipHint: 'Gồm 1 tệp .yaml và 1 tệp .pgm ở gốc ZIP',
+  /** Above the .zip field: what an upload means for a new area and for an existing one. */
+  uploadNoteNewArea: 'Nhập bản đồ có sẵn từ công cụ khác',
+  uploadNoteExistingArea: 'Tải bản đã chỉnh sửa lên; thành phiên bản mới của khu vực này',
+  /** On every version in the list: the stored package, as the server saved it. */
+  downloadZip: 'Tải xuống .zip',
   areaHint: 'Chỗ mới thì gõ tên; khu vực được tạo cùng lúc với bản đồ này. Chỗ đã có thì chọn tên; bản đồ này thành phiên bản mới của nó.',
   newAreaOption: '+ Khu vực mới',
   uploadAction: 'Tải lên',
