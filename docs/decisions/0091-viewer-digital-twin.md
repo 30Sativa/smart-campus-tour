@@ -91,6 +91,12 @@ next POI by tapping it there. Viewers still never command the robot.
 > slow-device guard applies here too: below 24 FPS for 5 s the map closes and a notice takes its place until a reload,
 > since these screens have no 2D map. A Tour cancelled before it started shows no map, as before.
 
+> **Update 09/12/2026 (owner): the 3D model of the Tour's map.** The owner asked for the Twin to show the model of the
+> map the Tour runs on, not always the NVH model. The live page, the waiting room and the end screen draw the model
+> the map is fitted to in `map-config.ts` (`scene.modelKey`): NVH for map2 and test123, FPT HCM floor 1 for
+> `tang-1-khu-1-v1`, the Beta café for the Betea and Beta maps. A map fitted to none of these campus models, or not
+> fitted at all, keeps the 2D map or the notice, as before. The robot, the stops and the camera use that map's own fit.
+
 ### 1. Two device levels
 
 | | Computer / screen ≥ 10 inch (`full`) | Phone |
@@ -206,7 +212,8 @@ Accepted 08/12/2026 by the repository owner. Implemented 08/12/2026:
   Each candidate carries its own "Bầu" button on the map, and the camera frames the robot and every candidate while a
   ballot is open (vote-on-the-map update above). The event strip with the activity chips, the three camera views and
   the dark theme follow the viewer layout and no-journey-column updates above. The live Tour page, the waiting room
-  and the end screen follow the full-screen Twin updates above (09/12/2026).
+  and the end screen follow the full-screen Twin updates above (09/12/2026). Each screen draws the 3D model of the
+  Tour's map (model-of-the-map update above).
   Covered by `web/e2e/viewer-twin.e2e.ts` and unit tests.
 
 Not covered yet:
