@@ -6,8 +6,9 @@ import { Modal } from '../../components/ui/Drawer'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import type { MapVersionItem, PhysicalRobotOption } from './api/technical'
 import { areaKeyFrom, areaLabel, duplicateAreaNames, sameAreaName } from './poi-labels'
-import { scanEligibility } from './robot-readiness'
-import { errorText, mappingText, mapUploadFieldErrors } from './technical-format'
+import { useNow } from '../staff/use-now'
+import { mappingStartBlock, pollAgo, robotConnection, scanEligibility } from './robot-readiness'
+import { apiErrorCode, errorText, isRobotStartGateCode, MAPPING_START_GATE_CODES, mappingStartBlockText, mappingText, mapUploadFieldErrors } from './technical-format'
 import { useClearRobotMap, useMapAreas, useMapShortLabel, usePhysicalRobots, useStartMappingSession, useUploadMap } from './technical-hooks'
 import { mappingSessionPath } from './technical-nav'
 
@@ -94,6 +95,15 @@ export function AddMapPanel({
   )
   const eligibleRobots = useMemo(() => listedRobots.filter(entry => entry.eligibility === 'eligible'), [listedRobots])
   const chosenRobot = eligibleRobots.find(entry => entry.robot.id === robotId)?.robot
+  // Poll ages tick between list refetches, so the connection lines and the offline gate re-read the clock every second.
+  const now = useNow(source === 'scan' ? 1000 : 60_000)
+  const startRefusal = start.isError ? apiErrorCode(start.error) : null
+  const gateRefusal = startRefusal && MAPPING_START_GATE_CODES.includes(startRefusal) ? startRefusal : null
+  const startBlock = chosenRobot ? mappingStartBlock(chosenRobot, now) : null
+  const startBlockCode = startBlock ?? gateRefusal
+  const startBlockText = startBlockCode
+    ? mappingStartBlockText(startBlockCode, chosenRobot?.lastPollAt ? pollAgo(chosenRobot.lastPollAt, now) : null)
+    : null
 
   const fieldChanged = () => {
     upload.reset()
@@ -117,7 +127,7 @@ export function AddMapPanel({
   const pending = source === 'upload' ? upload.isPending : start.isPending
   const canSubmit = source === 'upload'
     ? Boolean(packageFile) && areaReady && !upload.isPending
-    : Boolean(chosenRobot) && areaReady && !start.isPending
+    : Boolean(chosenRobot) && !startBlock && areaReady && !start.isPending
 
   const missing = source === 'upload'
     ? (!packageFile ? 'Chọn tệp bản đồ (.zip).' : !areaReady && !duplicateNewKey && !takenNameArea && !invalidNewKey ? (isNew ? 'Nhập tên khu vực.' : 'Chọn khu vực.') : null)
@@ -137,7 +147,14 @@ export function AddMapPanel({
     const input = isNew
       ? { requestId, robotId: chosenRobot.id, newArea: { areaKey: newKey, displayName: newName.trim() } }
       : { requestId, robotId: chosenRobot.id, areaKey: selectedExistingArea!.areaKey }
-    start.mutate(input, { onSuccess: session => { onClose(); navigate(mappingSessionPath(session.id)) } })
+    start.mutate(input, {
+      onSuccess: session => { onClose(); navigate(mappingSessionPath(session.id)) },
+      // The robot changed since the list was read (key, connection, map, Tour...): read it again so the list says why.
+      onError: error => {
+        const code = apiErrorCode(error)
+        if (code && isRobotStartGateCode(code)) void robots.refetch()
+      },
+    })
   }
 
   const segment = (active: boolean) =>
@@ -204,6 +221,7 @@ export function AddMapPanel({
                   {listedRobots.map(({ robot, eligibility }) => {
                     const eligible = eligibility === 'eligible'
                     const assignedLabel = eligibility === 'assigned' ? assignedMapText(robot) : null
+                    const connection = robotConnection(robot, now)
                     return (
                       <div
                         key={robot.id}
@@ -226,6 +244,9 @@ export function AddMapPanel({
                           <span className="min-w-0 flex-1">
                             <span className="font-semibold">{robot.displayName || robot.robotCode}</span>{' '}
                             <span className="font-mono text-xs">{robot.robotCode}</span>
+                            {connection && <span className={`ml-1.5 text-xs font-medium ${connection.online ? 'text-emerald-700' : 'text-amber-800'}`}>
+                              · {connection.online && connection.ago ? mappingText.connection.online(connection.ago) : mappingText.connection.offline}
+                            </span>}
                             {assignedLabel && <span className="block text-xs text-[#64748b]">Đang gán {assignedLabel}</span>}
                           </span>
                         </label>
@@ -344,13 +365,15 @@ export function AddMapPanel({
           {source === 'upload' && uploadErrors.form && (
             <p role="alert" className="rounded-lg bg-[#fff4f2] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{uploadErrors.form}</p>
           )}
-          {source === 'scan' && start.isError && (
+          {source === 'scan' && start.isError && !gateRefusal && (
             <p role="alert" className="rounded-lg bg-[#fff4f2] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(start.error)}</p>
           )}
 
           {/* Bước 3: Một nút hành động */}
           <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#f1f5f9] pt-3.5">
-            {missing && <p className="mr-auto text-xs text-[#5b6b7f]">{missing}</p>}
+            {source === 'scan' && startBlockText
+              ? <p role="alert" className="mr-auto text-xs font-semibold text-[#b23e31]">{startBlockText}</p>
+              : missing && <p className="mr-auto text-xs text-[#5b6b7f]">{missing}</p>}
             <button type="submit" className={buttonClass('primary')} disabled={!canSubmit}>
               {source === 'upload'
                 ? (pending ? mappingText.uploadingAction : mappingText.uploadAction)

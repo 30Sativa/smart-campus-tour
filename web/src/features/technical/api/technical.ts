@@ -143,6 +143,10 @@ export type PhysicalRobotOption = PhysicalRobotRegistration & {
   credentialStatus?: string
   /** ADR-0092: the scan this robot is running (RUNNING or SAVING), or null. */
   activeMappingSession?: ActiveMappingSession | null
+  /** Last poll the MiniPC made with the current key; null when none. Absent from an older server (no connection line, no gate). */
+  lastPollAt?: string | null
+  /** Whether the server would start a scan with this robot now, and why not. Absent from an older server. */
+  mappingStart?: { allowed: boolean; reasonCode: string | null }
   /** Last MiniPC host identity reported by this robot, and whether that MiniPC has since moved to another robot. */
   lastHostId?: string | null
   lastHostname?: string | null
