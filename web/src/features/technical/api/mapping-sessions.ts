@@ -24,8 +24,8 @@ export type MappingSessionView = {
   /** True once the robot reported the scan running and until the stop finished. */
   robotMapRunning: boolean
   rowVersion: string
-  /** The note typed when cancelling, when the server sends it (not in the 09/12 contract). */
-  cancelReason?: string | null
+  /** The note typed when cancelling (ADR-0092 contract: endNote). */
+  endNote: string | null
 }
 
 export type StartMappingSessionInput =

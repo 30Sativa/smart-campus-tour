@@ -30,7 +30,7 @@ const activeKey: RobotCredentialView = { robotCode: 'amr_05', status: 'ACTIVE', 
 const session = (overrides: Partial<MappingSessionView> = {}): MappingSessionView => ({
   id: 'scan-1', robotId: 'robot-5', robotCode: 'amr_05', robotDisplayName: 'Robot 5', areaKey: 'tang-6-thu', areaName: 'Tầng 6 thử', state: 'RUNNING', endReason: null,
   startedAt: new Date(Date.now() - 125_000).toISOString(), startedByUserId: 'tech-1', startedByName: 'Thành', endedAt: null, lastPreviewAt: '2026-12-09T03:01:02Z',
-  resultMapVersionId: null, resultVersionNumber: null, robotMapRunning: true, rowVersion: 'AAAA', ...overrides,
+  endNote: null, resultMapVersionId: null, resultVersionNumber: null, robotMapRunning: true, rowVersion: 'AAAA', ...overrides,
 })
 const mapA = { map: { id: 'map-a', areaKey: 'sanh-a', areaName: 'Sảnh A', versionNumber: 1, mapKey: 'sanh-a-v1', packageFileName: 'a.zip', packageSha256: 'a'.repeat(64), imageWidth: 10, imageHeight: 10, resolution: 0.05, frameId: 'map', validationStatus: 'VALID', uploadedAt: '2026-12-01T00:00:00Z' },
   runningRobot: null, latestDeployment: null, technicalCheckStatus: 'PASSED', canUseForPoiPreparation: true, preparationBlockReasonCode: null, preparationBlockReason: null, preparationEvidence: null, currentlyDeployedOn: [] }
@@ -54,7 +54,8 @@ function api(url: URL, init?: RequestInit): Response {
   if (method === 'POST' && url.pathname === '/api/technical/mapping-sessions') return startReply()
   if (method === 'POST' && url.pathname === `/api/technical/mapping-sessions/${current.id}/stop`) return stopReply()
   if (method === 'POST' && url.pathname === `/api/technical/mapping-sessions/${current.id}/cancel`) {
-    current = { ...current, state: 'CANCELLED', endReason: 'CANCELLED_BY_STAFF', endedAt: new Date().toISOString() }
+    const note = typeof init?.body === 'string' ? (JSON.parse(init.body) as { reason?: string }).reason ?? null : null
+    current = { ...current, state: 'CANCELLED', endReason: 'CANCELLED_BY_STAFF', endNote: note, endedAt: new Date().toISOString() }
     return ok(current)
   }
   if (url.pathname === `/api/technical/mapping-sessions/${current.id}/preview`) {
@@ -225,6 +226,8 @@ describe('ADR-0092 robot mapping on the web', () => {
       fireEvent.click(confirm.getByRole('button', { name: mappingText.cancel }))
       await waitFor(() => expect(posted).toEqual([{ path: '/api/technical/mapping-sessions/scan-1/cancel', body: { reason: 'Lái sai đường' } }]))
       expect(await screen.findByText(mappingText.cancelled)).toBeInTheDocument()
+      // The server echoes the typed note as endNote.
+      expect(screen.getByText('Lý do: Lái sai đường')).toBeInTheDocument()
     })
 
     it('shows a failed session\'s code and reason, and Thử lại opens a new scan on the same robot and area', async () => {

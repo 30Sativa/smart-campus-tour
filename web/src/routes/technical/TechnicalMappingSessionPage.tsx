@@ -101,7 +101,7 @@ function SessionPanel({ session }: { session: MappingSessionView }) {
         </Notice>}
         {session.state === 'CANCELLED' && <Notice role="status" tone="muted">
           <p className="font-semibold">{mappingText.cancelled}</p>
-          {session.cancelReason && <p className="mt-0.5">Lý do: {session.cancelReason}</p>}
+          {session.endNote && <p className="mt-0.5">Lý do: {session.endNote}</p>}
           <p className="mt-0.5">{mappingText.noVersion}</p>
         </Notice>}
         {session.state === 'FAILED' && <Notice role="alert" tone="danger" action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={retryNewSession}>{mappingText.retry}</button>}>
