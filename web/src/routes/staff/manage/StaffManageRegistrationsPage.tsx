@@ -1,6 +1,6 @@
 import { X } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { FilterChips, LoadErrorPanel, PageHeader, Pagination, SearchField } from '../../../components/ui/ConsolePrimitives'
+import { FilterChips, LoadErrorPanel, PageHeader, Pagination, SearchField, panelClass } from '../../../components/ui/ConsolePrimitives'
 import { DateInput } from '../../../components/ui/DateInput'
 import { EmptyState } from '../../../components/ui/EmptyState'
 import { buttonClass, inputClass, rowClass, tdClass, thClass } from '../../../components/ui/ui-classes'
@@ -12,12 +12,14 @@ import { ReviewStateBadge } from '../../../features/administration/registrations
 import { isRegistrationState, REGISTRATION_STATE_LABEL, REGISTRATION_STATES, type RegistrationState } from '../../../features/registrations/registration-state'
 import type { ReviewSummary } from '../../../features/administration/registrations/types'
 import { useReviewParam } from '../../../features/administration/use-review-param'
-import { cardClass } from '../../../features/administration/admin-visual'
 import { Waited } from '../../../features/administration/registrations/components/Waited'
 import { useNow } from '../../../features/staff/use-now'
 import { Notice } from '../../../components/ui/Notice'
 import { EmailChangeQueueRow, WorkKind } from '../../../features/administration/registrations/components/EmailChangeQueue'
 import { useEmailChangeQueue } from '../../../features/administration/registrations/use-email-change-queue'
+
+/** The demo's field label: 12px semibold above its input. */
+const fieldLabel = 'block text-xs font-semibold text-[#475569]'
 
 /** Only a submitted registration of a Tour not yet ended or cancelled still has a decision to make. */
 // A decision is left on a submitted registration, or on an approved one with rows added since (the same rows the "Chờ duyệt" queue keeps).
@@ -74,13 +76,13 @@ export default function StaffManageRegistrationsPage({ mode }: { mode: 'pending'
   return <AdminPage>
     <PageHeader eyebrow="Tour & đăng ký" title="Đăng ký đoàn"
       description="Mở một đăng ký để xét duyệt từng dòng lời mời." />
-    <section className={cardClass} aria-label="Danh sách đăng ký">
-      <div className="space-y-2.5 border-b border-[#eef1f4] px-3 py-2.5">
-        <div className="flex flex-wrap items-end gap-3">
-          <SearchField value={search} onChange={q => update({ q: q || null })} label="Tìm theo trường, đoàn, đại diện hoặc Tour" placeholder="Tìm trường, đoàn, đại diện, Tour…" className="w-full lg:max-w-sm" />
-          <label className="text-xs font-medium text-slate-600">Tour từ ngày<DateInput className={`${inputClass} mt-1 w-36`} value={from} onChange={value => update({ from: value || null })} /></label>
-          <label className="text-xs font-medium text-slate-600">Tour đến ngày<DateInput className={`${inputClass} mt-1 w-36`} value={to} onChange={value => update({ to: value || null })} /></label>
-          <label className="text-xs font-medium text-slate-600">Sắp xếp<select className={`${inputClass} mt-1`} value={sort} onChange={e => update({ sort: e.target.value })}>
+    <section className={panelClass} aria-label="Danh sách đăng ký">
+      <div className="flex flex-col gap-3 border-b border-[#eef1f4] p-3.5">
+        <div className="flex flex-wrap items-end gap-2.5">
+          <SearchField value={search} onChange={q => update({ q: q || null })} label="Tìm theo trường, đoàn, đại diện hoặc Tour" placeholder="Tìm trường, đoàn, đại diện, Tour…" className="w-full sm:min-w-60 sm:flex-1" />
+          <label className={`${fieldLabel} shrink-0`}><span className="mb-1 block">Tour từ ngày</span><DateInput className={`${inputClass} sm:w-40`} value={from} onChange={value => update({ from: value || null })} /></label>
+          <label className={`${fieldLabel} shrink-0`}><span className="mb-1 block">Tour đến ngày</span><DateInput className={`${inputClass} sm:w-40`} value={to} onChange={value => update({ to: value || null })} /></label>
+          <label className={`${fieldLabel} shrink-0`}><span className="mb-1 block">Sắp xếp</span><select className={`${inputClass} font-normal sm:w-auto`} value={sort} onChange={e => update({ sort: e.target.value })}>
             <option value="submittedAt">Gửi trước duyệt trước</option><option value="-submittedAt">Mới gửi trước</option><option value="-updatedAt">Mới cập nhật trước</option><option value="groupName">Tên đoàn</option>
           </select></label>
         </div>
@@ -91,11 +93,15 @@ export default function StaffManageRegistrationsPage({ mode }: { mode: 'pending'
               className="grid size-5 place-items-center rounded-full hover:bg-[#d9e9f5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]"><X size={12} aria-hidden="true" /></button>
           </span>
         </div>}
-        {/* One row: "Chờ duyệt" keeps its own address, the other states filter the full list. The API has no per-state totals; only "Chờ duyệt" repeats the sidebar's waiting count. */}
-        <FilterChips<RegistrationState | 'all'> label="Lọc trạng thái đăng ký" value={state ?? 'all'} onChange={value => value === 'SUBMITTED'
-          ? navigate(`/staff/manage/registrations/pending${sharedSearch}`)
-          : navigate(`/staff/manage/registrations${stateSearch(value === 'all' ? null : value)}`)}
-          options={[...REGISTRATION_STATES.map(key => ({ value: key, label: REGISTRATION_STATE_LABEL[key].label, count: key === 'SUBMITTED' && pendingCount !== null ? pendingCount + emailQueue.total : undefined })), { value: 'all', label: 'Tất cả' }]} />
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          {/* One row: "Chờ duyệt" keeps its own address, the other states filter the full list. The API has no per-state totals; only "Chờ duyệt" repeats the sidebar's waiting count. */}
+          <FilterChips<RegistrationState | 'all'> label="Lọc trạng thái đăng ký" value={state ?? 'all'} onChange={value => value === 'SUBMITTED'
+            ? navigate(`/staff/manage/registrations/pending${sharedSearch}`)
+            : navigate(`/staff/manage/registrations${stateSearch(value === 'all' ? null : value)}`)}
+            options={[...REGISTRATION_STATES.map(key => ({ value: key, label: REGISTRATION_STATE_LABEL[key].label, count: key === 'SUBMITTED' && pendingCount !== null ? pendingCount + emailQueue.total : undefined })), { value: 'all', label: 'Tất cả' }]} />
+          {/* Every time in the table is campus time; said once here instead of on its own line above the rows. */}
+          <p className="text-[12.5px] text-[#64748b]">Giờ Việt Nam (UTC+7)</p>
+        </div>
       </div>
       {invalidRange ? <div className="p-4"><Notice tone="warn">Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.</Notice></div>
         : query.isError ? <div className="p-4"><LoadErrorPanel title="Không thể tải danh sách đăng ký." onRetry={() => void query.refetch()} /></div>
@@ -103,15 +109,14 @@ export default function StaffManageRegistrationsPage({ mode }: { mode: 'pending'
           : filtering ? <EmptyState variant="noMatch" onClear={() => update({ q: null, from: null, to: null, tourId: null, state: null })} />
           : <EmptyState variant="empty" title={pending ? 'Chưa có đăng ký nào chờ duyệt.' : 'Chưa có đăng ký nào.'} />)
           : <>{pending && emailQueue.isError && <div className="px-4 pt-2.5"><Notice tone="danger" action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void emailQueue.refetch()}>Thử lại</button>}>Không tải được yêu cầu đổi email.</Notice></div>}
-          <p className="px-4 pt-2.5 text-xs text-muted">Giờ Việt Nam (UTC+7)</p>
           <div className="overflow-x-auto"><table className="w-full min-w-[700px] text-left" aria-label="Đăng ký từ đại diện">
-            <thead className="border-b border-[#e2e8f0]"><tr>{['Đoàn / Trường', 'Tour', 'Đại diện', 'Dòng lời mời', pending ? 'Đã chờ' : 'Trạng thái', ''].map((label, i) => <th key={i} scope="col" className={i === 5 ? `${thClass} sticky right-0` : thClass}>{label ? label : <span className="sr-only">Thao tác</span>}</th>)}</tr></thead>
-            <tbody className="divide-y divide-[#eef1f4]">{emailRows.map(item => <EmailChangeQueueRow key={item.request.id} item={item} onOpen={open} />)}{rows.map(reg => <tr key={reg.id} onClick={() => open(reg.id)} className={`${rowClass} cursor-pointer`}>
-              <td className={tdClass}><p className="font-semibold text-[#0f172a]">{reg.groupName}</p><p className="text-[11.5px] text-[#64748b]">{reg.schoolName}</p>{pending && <WorkKind kind={reg.state === 'APPROVED' ? 'rows' : 'registration'} />}</td>
-              <td className={tdClass}><p>{reg.tourName}</p><p className="text-[11.5px] text-[#64748b]">{reviewTime(reg.tourScheduledStartAt)}</p>{endedTourLabel(reg.tourState) && <span className="mt-1 inline-flex rounded-full border border-[#e2e8f0] bg-[#f1f5f9] px-2 py-px text-[11px] font-semibold whitespace-nowrap text-[#475569]">{endedTourLabel(reg.tourState)}</span>}{reg.state === 'SUBMITTED' && expiryLabel(pendingExpiresAt(reg.tourScheduledStartAt), now) && <p className="text-[11.5px] text-[#92400e]">{expiryLabel(pendingExpiresAt(reg.tourScheduledStartAt), now)}</p>}</td>
-              <td className={tdClass}>{reg.representativeName}</td><td className={`${tdClass} tabular-nums`}>{reg.rowCount}</td>
+            <thead><tr>{['Đoàn / Trường', 'Tour', 'Đại diện', 'Dòng lời mời', pending ? 'Đã chờ' : 'Trạng thái', ''].map((label, i) => <th key={i} scope="col" className={i === 5 ? `${thClass} sticky right-0` : thClass}>{label ? label : <span className="sr-only">Thao tác</span>}</th>)}</tr></thead>
+            <tbody className="[&>tr]:border-t [&>tr]:border-[#f1f5f9]">{emailRows.map(item => <EmailChangeQueueRow key={item.request.id} item={item} onOpen={open} />)}{rows.map(reg => <tr key={reg.id} onClick={() => open(reg.id)} className={`${rowClass} cursor-pointer`}>
+              <td className={tdClass}><p className="font-semibold text-[#1e293b]">{reg.groupName}</p><p className="text-[12.5px] text-[#64748b]">{reg.schoolName}</p>{pending && <WorkKind kind={reg.state === 'APPROVED' ? 'rows' : 'registration'} />}</td>
+              <td className={`${tdClass} text-[#334155]`}><p>{reg.tourName}</p><p className="text-[12.5px] text-[#64748b]">{reviewTime(reg.tourScheduledStartAt)}</p>{endedTourLabel(reg.tourState) && <span className="mt-1 inline-flex rounded-full border border-[#e2e8f0] bg-[#f1f5f9] px-2 py-px text-[11px] font-semibold whitespace-nowrap text-[#475569]">{endedTourLabel(reg.tourState)}</span>}{reg.state === 'SUBMITTED' && expiryLabel(pendingExpiresAt(reg.tourScheduledStartAt), now) && <p className="text-[12.5px] text-[#92400e]">{expiryLabel(pendingExpiresAt(reg.tourScheduledStartAt), now)}</p>}</td>
+              <td className={`${tdClass} text-[#334155]`}>{reg.representativeName}</td><td className={`${tdClass} text-[#334155] tabular-nums`}>{reg.rowCount}</td>
               <td className={tdClass}>{pending ? <Waited since={reg.submittedAt} /> : <ReviewStateBadge state={reg.state} pendingRows={reg.pendingRowCount} />}</td>
-              <td className={`${tdClass} sticky right-0 bg-white text-right`}><button type="button" onClick={(event) => { event.stopPropagation(); open(reg.id) }} className={buttonClass('secondary', 'sm')}>{awaitsReview(reg) ? 'Xem & duyệt' : 'Xem'}<span className="sr-only"> {reg.groupName}</span></button></td>
+              <td className={`${tdClass} sticky right-0 bg-white text-right`}><button type="button" onClick={(event) => { event.stopPropagation(); open(reg.id) }} className={buttonClass(awaitsReview(reg) ? 'secondary' : 'ghost', 'sm')}>{awaitsReview(reg) ? 'Xem & duyệt' : 'Xem'}<span className="sr-only"> {reg.groupName}</span></button></td>
             </tr>)}</tbody>
           </table></div></>}
       {query.data && !query.isError && !invalidRange && <Pagination page={page} pageCount={Math.max(1, query.data.pagination.totalPages)} total={total} pageSize={10}

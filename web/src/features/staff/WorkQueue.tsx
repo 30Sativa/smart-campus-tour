@@ -65,18 +65,18 @@ export function WorkQueue({ urgent }: { urgent: boolean }) {
     <section className={panelClass} aria-label="Hàng chờ chuẩn bị">
       <PanelHead title="Hàng chờ chuẩn bị"
         action={<button type="button" aria-expanded={open} onClick={() => setToggled(!open)} className={buttonClass('ghost', 'sm')}>
-          {open ? 'Ẩn hàng chờ' : 'Hiện hàng chờ'}<ChevronDown size={14} aria-hidden="true" className={`transition-transform duration-200 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
+          {open ? 'Ẩn hàng chờ' : 'Hiện hàng chờ'}<ChevronDown size={14} aria-hidden="true" className={`transition-transform duration-200 motion-reduce:transition-none ${open ? '' : '-rotate-90'}`} />
         </button>} />
       <div ref={bodyRef}>
       {!open ? <p key="folded" className="ui-fade-in px-3.5 py-3 text-[13px] text-[#475569]">
         {urgent && <span className="block font-semibold text-[#9d3428]">Đang có việc cần xử lý ngay ở trên. Hàng chờ tạm ẩn.</span>}
         {figure(pending)} đăng ký chờ duyệt · {figure(notReady)} Tour chưa chốt · {figure(poiWork)} POI cần hoàn thiện · {figure(reviewableEmails?.length ?? null)} yêu cầu đổi email · {figure(reviewableReissues?.length ?? null)} yêu cầu cấp mã mới
-      </p> : <div key="open" className="ui-fade-in px-5 pt-4 pb-5">
+      </p> : <div key="open" className="ui-fade-in px-3.5 pt-1.5 pb-4">
         <QueueSection icon={ClipboardCheck} tone="amber" title="Đăng ký chờ duyệt" total={pending} error={registrations.isError ? registrations.error : null} loading={registrations.isPending} onRetry={() => void registrations.refetch()}
           note="Gửi trước hiện trước. Mục tiêu xử lý trong 2 ngày làm việc; thời gian chờ tính theo ngày lịch."
           more={<Link to="/staff/manage/registrations/pending" className={buttonClass('ghost', 'sm')}>Mở hàng chờ</Link>}>
           {registrations.data?.data.map(reg => <li key={reg.id} className={queueItem}>
-            <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold text-[#0f172a]">{reg.groupName}</span><span className="block truncate text-xs text-[#64748b]">{reg.schoolName} · {reg.tourName}</span><span className="mt-1 block"><Waited since={reg.submittedAt} /></span></span>
+            <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-semibold text-[#1e293b]">{reg.groupName}</span><span className="block truncate text-xs text-[#64748b]">{reg.schoolName} · {reg.tourName}</span><span className="mt-1 block"><Waited since={reg.submittedAt} /></span></span>
             <button type="button" onClick={() => openReview(reg.id)} className={buttonClass('secondary', 'sm')}>Xem đăng ký<span className="sr-only"> {reg.groupName}</span></button>
           </li>)}
         </QueueSection>
@@ -85,30 +85,30 @@ export function WorkQueue({ urgent }: { urgent: boolean }) {
           note="Đại diện xin đổi email của dòng đã chấp nhận. Yêu cầu hết hạn 24 giờ trước giờ Tour." more={null}>
           {reviewableEmails?.map(item => <li key={item.id} className={queueItem}>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] font-semibold text-[#0f172a]">Dòng {item.rowNumber}: {item.currentEmail} sang {item.proposedEmail}</span>
+              <span className="block truncate text-[13.5px] font-semibold text-[#1e293b]">Dòng {item.rowNumber}: {item.currentEmail} sang {item.proposedEmail}</span>
               <span className="block truncate text-xs text-[#64748b]">Gửi lúc {reviewTime(item.createdAt)}{expiryLabel(item.expiresAt, now) ? ` · ${expiryLabel(item.expiresAt, now)}` : ''}</span>
             </span>
             <button type="button" onClick={() => openReview(item.registrationId)} className={buttonClass('secondary', 'sm')}>Xem yêu cầu <span className="sr-only">đổi email dòng {item.rowNumber}</span></button>
           </li>)}
         </QueueSection>
 
-        <QueueSection icon={KeyRound} tone="sky" title="Yêu cầu cấp mã mới chờ duyệt" total={reviewableReissues?.length ?? null} error={reissueRequests.isError ? reissueRequests.error : null} loading={reissueRequests.isPending} onRetry={() => void reissueRequests.refetch()}
+        <QueueSection icon={KeyRound} tone="indigo" title="Yêu cầu cấp mã mới chờ duyệt" total={reviewableReissues?.length ?? null} error={reissueRequests.isError ? reissueRequests.error : null} loading={reissueRequests.isPending} onRetry={() => void reissueRequests.refetch()}
           note="Đại diện xin cấp mã mới cho một người nhận. Duyệt bằng cấp mã mới, hoặc từ chối kèm lý do, trong danh sách lời mời của đăng ký." more={null}>
           {reviewableReissues?.map(item => <li key={item.requestId} className={queueItem}>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] font-semibold text-[#0f172a]">Dòng {item.rowNumber}: {item.displayName} · {REQUEST_REASONS[item.reason] ?? item.reason}</span>
+              <span className="block truncate text-[13.5px] font-semibold text-[#1e293b]">Dòng {item.rowNumber}: {item.displayName} · {REQUEST_REASONS[item.reason] ?? item.reason}</span>
               <span className="block truncate text-xs text-[#64748b]">{item.tourName} · {formatSlot(item.tourStartAt)} · Gửi lúc {reviewTime(item.requestedAt)}</span>
             </span>
             <button type="button" onClick={() => openReview(item.registrationId)} className={buttonClass('secondary', 'sm')}>Xem yêu cầu <span className="sr-only">cấp mã mới dòng {item.rowNumber}</span></button>
           </li>)}
         </QueueSection>
 
-        <QueueSection icon={CalendarClock} tone="indigo" title="Tour chưa chốt" total={notReady} error={scheduled.isError ? scheduled.error : null} loading={scheduled.isPending} onRetry={() => void scheduled.refetch()}
+        <QueueSection icon={CalendarClock} tone="emerald" title="Tour chưa chốt" total={notReady} error={scheduled.isError ? scheduled.error : null} loading={scheduled.isPending} onRetry={() => void scheduled.refetch()}
           note="Tour chưa chốt, cần chốt trước giờ bắt đầu."
           more={<Link to="/staff/schedule?view=list&state=SCHEDULED" className={buttonClass('ghost', 'sm')}>Tất cả</Link>}>
           {scheduled.data?.data.map(tour => <li key={tour.id} className={queueItem}>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] font-semibold text-[#0f172a]">{tour.name}</span>
+              <span className="block truncate text-[13.5px] font-semibold text-[#1e293b]">{tour.name}</span>
               <span className="block truncate text-xs text-[#64748b]">{formatSlot(tour.scheduledStartAt)} · {tour.registrationCount} đoàn</span>
               <ReadyVerdict blockers={tour.readyBlockers} />
             </span>
@@ -116,7 +116,7 @@ export function WorkQueue({ urgent }: { urgent: boolean }) {
           </li>)}
         </QueueSection>
 
-        <QueueSection icon={MapPin} tone="emerald" last title="POI cần hoàn thiện" total={poiWork} error={pois.isError ? pois.error : null} loading={pois.isPending} onRetry={() => void pois.refetch()}
+        <QueueSection icon={MapPin} tone="amber" last title="POI cần hoàn thiện" total={poiWork} error={pois.isError ? pois.error : null} loading={pois.isPending} onRetry={() => void pois.refetch()}
           note={poiWaiting ? `Chưa gửi kiểm và cần sửa, mọi bản đồ. ${poiWaiting} POI khác đang chờ kỹ thuật kiểm tra, Staff không cần làm gì.` : 'Chưa gửi kiểm và cần sửa, mọi bản đồ.'}
           more={<Link to="/staff/manage/pois" className={buttonClass('ghost', 'sm')}>Mở POI</Link>} />
       </div>}
@@ -137,12 +137,12 @@ function ReadyVerdict({ blockers }: { blockers?: TourBlocker[] | null }) {
   </span>
 }
 
-const queueItem = 'flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2'
+const queueItem = 'mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-xl border border-[#f1f5f9] bg-white px-2.5 py-[9px] transition-colors duration-150 hover:border-[#e2e8f0] motion-reduce:transition-none'
 const DOT_TONE = {
-  amber: 'bg-amber-50 text-amber-700',
-  sky: 'bg-sky-50 text-sky-700',
-  indigo: 'bg-indigo-50 text-indigo-700',
-  emerald: 'bg-emerald-50 text-emerald-700',
+  amber: 'bg-amber-100 text-amber-700',
+  sky: 'bg-sky-100 text-sky-700',
+  indigo: 'bg-indigo-100 text-indigo-700',
+  emerald: 'bg-emerald-100 text-emerald-700',
 } as const
 
 /** One kind of work, as a step of the queue's timeline: an icon that tells the kinds apart, then its items.
@@ -153,18 +153,18 @@ function QueueSection({ icon: Icon, tone, last = false, title, total, error, loa
   title: string; total: number | null; error: unknown; loading: boolean; onRetry: () => void; note: string; more: ReactNode; children?: ReactNode
 }) {
   return (
-    <div className={`relative grid grid-cols-[28px_minmax(0,1fr)] gap-3 ${last ? '' : 'pb-5'}`} role="group" aria-label={title}>
-      {!last && <span aria-hidden="true" className="absolute top-8 bottom-0 left-[13.5px] w-px bg-[#e2e8f0]" />}
-      <span aria-hidden="true" className={`grid size-7 place-items-center rounded-[10px] ${DOT_TONE[tone]}`}><Icon size={14} /></span>
+    <div className={`relative grid grid-cols-[36px_minmax(0,1fr)] gap-2.5 pt-2.5 ${last ? '' : 'pb-3'}`} role="group" aria-label={title}>
+      {!last && <span aria-hidden="true" className="absolute top-[54px] bottom-0 left-[17px] w-0.5 bg-[#eef2f6]" />}
+      <span aria-hidden="true" className={`grid size-9 place-items-center rounded-[11px] ${DOT_TONE[tone]}`}><Icon size={17} /></span>
       <div className="min-w-0">
-        <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
-          <h3 className="text-[13.5px] font-semibold text-[#0f172a]">{title} <span className="ml-1 rounded-full bg-[#f1f5f9] px-2 py-px text-xs tabular-nums text-[#334155]">{total ?? '-'}</span></h3>
+        <div className="flex min-h-9 flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-2 text-[13.5px] font-semibold text-[#1e293b]">{title} <span className="inline-grid h-5 min-w-[22px] place-items-center rounded-full bg-[#f1f5f9] px-1.5 text-[11.5px] font-bold tabular-nums text-[#475569]">{total ?? '-'}</span></h3>
           {more}
         </div>
         <p className="mt-0.5 text-xs text-[#64748b]">{note}</p>
         {error != null ? <div className="mt-2"><ErrorPanel error={error} onRetry={onRetry} /></div>
           : loading ? <div className="mt-2"><LoadingPanel /></div>
-          : children && total ? <ul className="mt-1 divide-y divide-[#f1f5f9]">{children}</ul>
+          : children && total ? <ul className="mt-1">{children}</ul>
           : children ? <p className="mt-2 text-xs text-[#64748b]">Không có mục nào.</p> : null}
       </div>
     </div>
