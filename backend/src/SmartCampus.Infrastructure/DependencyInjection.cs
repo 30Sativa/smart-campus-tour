@@ -28,7 +28,10 @@ using SmartCampus.Infrastructure.Authentication.Jwt;
 using SmartCampus.Infrastructure.Authentication.PasswordHashing;
 using SmartCampus.Infrastructure.Authentication.Seeding;
 using SmartCampus.Infrastructure.Authentication.UsernameNormalization;
+using SmartCampus.Application.Common.Abstractions.Mapping;
+using SmartCampus.Application.Features.Mapping;
 using SmartCampus.Infrastructure.Integrations.FleetCamera;
+using SmartCampus.Infrastructure.Integrations.Mapping;
 using SmartCampus.Infrastructure.Integrations.FleetHead;
 using SmartCampus.Infrastructure.Integrations.FleetSync;
 using SmartCampus.Infrastructure.Integrations.Invitations;
@@ -96,10 +99,13 @@ public static class DependencyInjection
         services.AddScoped<IPoiImportRepository, EfPoiImportRepository>();
 
         services.AddScoped<IPhysicalRobotRepository, EfPhysicalRobotRepository>();
-        services.AddScoped<IFleetRobotConnectionConfirmationStore, EfFleetRobotConnectionConfirmationStore>();
+        services.AddScoped<EfFleetRobotConnectionConfirmationStore>();
+        services.AddScoped<IFleetRobotConnectionConfirmationStore>(sp => sp.GetRequiredService<EfFleetRobotConnectionConfirmationStore>());
+        services.AddScoped<IFleetRobotPollConfirmationStore>(sp => sp.GetRequiredService<EfFleetRobotConnectionConfirmationStore>());
         services.AddScoped<IRobotMapAssignmentManager, EfRobotMapAssignmentManager>();
         services.AddScoped<IPhysicalRobotCredentialManager, EfPhysicalRobotCredentialManager>();
         services.AddScoped<IRobotLifecycleManager, EfRobotLifecycleManager>();
+        services.AddScoped<IMappingSessionRepository, EfMappingSessionRepository>();
 
         services.AddScoped<IRouteManagementRepository, EfRouteManagementRepository>();
         services.AddScoped<IRouteRevisionRepository, EfRouteRevisionRepository>();
@@ -177,6 +183,13 @@ public static class DependencyInjection
             configuration.GetValue<int?>("FleetCommands:LegResultTimeoutSeconds") ?? 600,
             configuration.GetValue<int?>("FleetCommands:SweepIntervalSeconds") ?? 5,
             configuration.GetValue<int?>("FleetCommands:StartEarlyLimitMinutes") ?? 10));
+
+        // ADR-0092: robot map scans. The newest preview frame per session stays in memory, like telemetry.
+        services.AddSingleton(new MappingSettings(
+            configuration.GetValue<int?>("Mapping:AbandonAfterMinutes") ?? 10,
+            configuration.GetValue<int?>("Mapping:PreviewMinimumGapMilliseconds") ?? 1000,
+            configuration.GetValue<int?>("Mapping:PreviewTouchSeconds") ?? 30));
+        services.AddSingleton<IMappingPreviewStore, InMemoryMappingPreviewStore>();
 
         // ADR-0045: Operator head control. In memory per API instance, like the telemetry store.
         services.AddSingleton(new FleetHeadSettings(

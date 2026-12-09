@@ -57,18 +57,10 @@ public sealed class CreateMapVersionCommandHandler(
         {
             throw new ConflictException("Mã khu vực này đã được dùng với tên khác. Chọn khu vực đã có hoặc dùng mã mới.", "MAP_AREA_NAME_CONFLICT");
         }
-        else if (await repository.FindVersionNumberByPackageAsync(areaKey, package.Sha256, cancellationToken) is { } duplicate)
-        {
-            throw new ConflictException($"Gói này đã được tải lên ở {area.DisplayName} · v{duplicate}.", "MAP_PACKAGE_DUPLICATE");
-        }
 
-        if (await repository.FindActiveVersionByPackageAsync(package.Sha256, excludeMapVersionId: null, cancellationToken) is { } activeElsewhere &&
-            !string.Equals(activeElsewhere.AreaKey, areaKey, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ConflictException(
-                $"Gói này đang được dùng ở {activeElsewhere.AreaDisplayName} · v{activeElsewhere.VersionNumber}. Ngừng sử dụng phiên bản đó trước nếu muốn tải lên ở khu vực khác.",
-                "MAP_PACKAGE_DUPLICATE");
-        }
+        // A new area has no versions yet; the active-elsewhere rule applies to it too (ADR-0040).
+        await MapVersionCreator.EnsureNotDuplicateAsync(repository, area ?? new MapArea { AreaKey = areaKey, DisplayName = areaName },
+            package.Sha256, cancellationToken);
 
         if (isNewArea)
         {
@@ -82,47 +74,9 @@ public sealed class CreateMapVersionCommandHandler(
             repository.Add(area);
         }
 
-        var version = await repository.GetNextMapVersionAsync(areaKey, cancellationToken);
-        var mapKey = $"{areaKey}-v{version}";
-        var now = timeProvider.GetUtcNow();
-        var metadata = package.Metadata;
-        var mapVersion = new MapVersion
-        {
-            Id = Guid.NewGuid(),
-            AreaKey = areaKey,
-            VersionNumber = version,
-            MapKey = mapKey,
-            PackageFileName = $"{mapKey}.zip",
-            PackageSha256 = package.Sha256,
-            RequestHash = requestHash,
-            PackageBytes = request.PackageBytes,
-            ImageFileName = metadata.ImageFileName,
-            ImageWidth = metadata.ImageWidth,
-            ImageHeight = metadata.ImageHeight,
-            Resolution = metadata.Resolution,
-            OriginX = metadata.OriginX,
-            OriginY = metadata.OriginY,
-            OriginYaw = metadata.OriginYaw,
-            Negate = metadata.Negate,
-            OccupiedThreshold = metadata.OccupiedThreshold,
-            FreeThreshold = metadata.FreeThreshold,
-            FrameId = metadata.FrameId,
-            ValidationStatus = "VALID",
-            UploadedByUserId = command.ActorUserId,
-            UploadRequestId = request.RequestId,
-            UploadedAt = now
-        };
-        repository.Add(mapVersion);
-        repository.AddAuditLog(new AuditLog
-        {
-            ActorUserId = command.ActorUserId,
-            Action = "MAP_VERSION_UPLOADED",
-            EntityType = "MapVersion",
-            EntityId = mapVersion.Id.ToString("D"),
-            ResultCode = "SUCCESS",
-            DataJson = JsonSerializer.Serialize(new { areaKey, version, mapVersion.MapKey, sha256 = Convert.ToHexString(package.Sha256).ToLowerInvariant() }),
-            OccurredAt = now
-        });
+        var mapVersion = await MapVersionCreator.CreateAsync(repository, area!, package, request.PackageBytes, requestHash,
+            command.ActorUserId, request.RequestId, timeProvider.GetUtcNow(), MapVersionOrigin.Upload, "MAP_VERSION_UPLOADED",
+            cancellationToken);
         return MapPoiReadModelMapper.ToMapView(mapVersion, areaName);
     }
 

@@ -1,0 +1,190 @@
+# ADR-0092: Technical Staff scan a map with the robot from the web
+
+- **Status:** Accepted (owner spec PROMPT-FIX robot-mapping-from-web, 09/12/2026)
+- **Date:** 2026-12-09
+- **Supersedes / updates:**
+  - Updates [ADR-0090](0090-robot-self-loads-assigned-map.md) (two more configuration kinds, `StartMapping`/`StopMapping`, on the same `RobotCommands` channel; `Purpose = 'MAPPING'`, already allowed by the v1.28 CHECK, is now used).
+  - Updates [ADR-0066](0066-robot-ready-on-map-one-rule.md) (a scanning robot is MAPPING: not ready and takes no map; "connection confirmed" no longer needs an accepted Fleet Sync report).
+  - Updates [ADR-0042](0042-m2-command-transport-and-start-readiness.md) (poll delivers the mapping kinds before the stream check, like LoadMap).
+
+## Context
+
+A new area's map was made on the MiniPC by hand: SSH in, run `robot map`, drive, run
+`map_saver_cli`, copy the files off, zip them, upload the ZIP on Maps. The owner asked that
+Technical Staff do it from the web: pick a robot that holds no map, start a scan, watch the map
+grow, press Kết thúc, and find the new version on Maps, ready to assign. Driving the robot during
+the scan stays manual (joystick/teleop on the robot side); the web does not drive it.
+
+Two gaps stood in the way:
+
+- **A robot without a map is never "connected".** `Robots.FirstAcceptedSyncAt` was set only by
+  the first accepted Fleet Sync report, and Fleet Sync refuses every report of a robot without an
+  assigned map (`MAP_CONTEXT_UNCONFIGURED`). A freshly set-up robot that holds no map could never
+  satisfy "connected with the current key", which a scan requires.
+- There was no way to bring a map from the robot to the backend other than a person uploading it.
+
+## Decisions
+
+### 1. Scan only with a robot that holds no map
+
+`POST /api/technical/mapping-sessions` starts a scan when the robot is active, connected with its
+current key (`CredentialHash` set and `FirstAcceptedSyncAt` set; a key change clears it), has
+`AssignedMapVersionId = NULL`, is not in a Tour (`CurrentTourId`), has no effective Tour hold
+(an unreleased `TourRobotReservations` row that has not ended), is not already scanning and has no
+open command. Otherwise 409: `ROBOT_MAP_ASSIGNED` ("Bỏ gán bản đồ cho robot trước khi quét."),
+`ROBOT_NOT_CONNECTED`, `ROBOT_DEACTIVATED`, `ROBOT_IN_TOUR`, `ROBOT_RESERVED`, `ROBOT_MAPPING`,
+`ROBOT_COMMAND_OPEN`; one session per area (`AREA_MAPPING`). The area is an existing one or a new
+one (`newArea`), created in the same transaction under the existing new-area name rules
+(`MAP_AREA_EXISTS`, `MAP_AREA_NAME_TAKEN`). The start is idempotent on `(actor, requestId)`.
+
+The robot holds no map, so it is never READY and never in a Tour while it scans: the existing
+readiness rule (ADR-0066) already refuses Tour create, Start and Mark READY for it
+(`MAP_NOT_ASSIGNED`). No second readiness rule was added.
+
+### 2. While a session is RUNNING or SAVING the robot is MAPPING
+
+"MAPPING" is derived from the robot's active session, not stored on `Robots`, so a scan never bumps
+`Robots.RowVersion` (ADR-0090 §2 reasoning) and needs no new `Robots` grant. While MAPPING:
+
+- `PUT …/physical-robots/{id}/map-assignment` with a map → 409 `ROBOT_MAPPING` (checked behind
+  the robot deployment lock the start also takes, so neither passes the other).
+- No LoadMap is queued (assignment refused; reload needs an assigned map) or delivered (poll skips
+  the LoadMap branch while a session is active).
+- The robot list carries `activeMappingSession {id, areaKey, areaName, state, startedAt}`.
+
+### 3. Map versions record where they came from
+
+Schema **v1.29** adds to `MapVersions`: `Source VARCHAR(20) NOT NULL DEFAULT 'UPLOAD'`
+(`UPLOAD | ROBOT_SCAN | EDITED`), `SourceMapVersionId` (FK, EDITED only), `ScannedByRobotId`
+(FK `Robots`), `ScanStartedAt`, `ScanEndedAt` (ROBOT_SCAN only), enforced by
+`CK_MapVersions_Source` and `CK_MapVersions_SourceDetail`. Every existing row becomes `UPLOAD`.
+A scanned version is "uploaded by" the Technical Staff who started the scan and is usable at once,
+like a manual upload; the package duplicate rules are unchanged.
+
+### 4. Tải bản chỉnh
+
+`POST /api/technical/map-versions/{id}/edited-package` (multipart `requestId`, `package`) stores an
+edited copy as the next version of the **same** area with `Source = EDITED` and
+`SourceMapVersionId = id`. Only a `ROBOT_SCAN` or `EDITED` version accepts it
+(409 `MAP_SOURCE_NOT_EDITABLE`); an uploaded map is replaced by uploading a new package as before.
+It has its own endpoint so the area always comes from the source version.
+
+### 5. Cancel and failure
+
+A session ends without a version when Technical Staff cancel it (`CANCELLED_BY_STAFF`, optional
+note ≤ 500), when the robot reports a failure, when its step times out, or when the sweeper gives
+up (decision 12). Every end is audited (`MAPPING_SESSION_CANCELLED` / `_FAILED`) with its reason.
+An undelivered StartMapping/StopMapping of the session is withdrawn; when "robot map" may be
+running, one discard StopMapping is queued (decision 7).
+
+### 6. `dbo.MappingSessions`
+
+One row per scan: `RobotId`, `AreaKey`, `StartedByUserId`, `RequestId`, `StartedAt`, `EndedAt`,
+`State (RUNNING | SAVING | COMPLETED | CANCELLED | FAILED)`, `EndReason`, `EndNote`,
+`ResultMapVersionId`, `StartCommandId`, `StopCommandId`, `LastPreviewAt`, `RowVersion`.
+Filtered unique indexes `UX_MappingSessions_ActiveRobot` and `UX_MappingSessions_ActiveArea`
+(`WHERE State IN ('RUNNING','SAVING')`) are the final guard for one session per robot and per
+area; `UQ_MappingSessions_StarterRequest` makes the start idempotent. Runtime may SELECT and INSERT
+and UPDATE only `State, EndedAt, EndReason, EndNote, ResultMapVersionId, StartCommandId,
+StopCommandId, LastPreviewAt` (the session and its StartMapping point at each other, so
+`StartCommandId` is linked right after the insert); nothing is deleted. Migration:
+`backend/database/patches/upgrade-v1.28-to-v1.29-robot-map-scan.sql`
+(`upgrade-db.sh --upgrade-to-v1.29`).
+
+### 7. Two command kinds on the existing channel
+
+`RobotCommands.Kind` widens to `VARCHAR(20)` and gains `StartMapping` and `StopMapping`, with
+`Purpose = 'MAPPING'`, a new nullable `MappingSessionId` (FK) and every target field NULL. They obey
+`UX_RobotCommands_OneOpenPrimary` (one open command per robot), so a start and a stop never
+overlap. StopMapping is "save first, stop after"; the same kind also discards: the wire's
+`discard` is true for every StopMapping that is not the session's `StopCommandId`, and the robot
+then stops without saving or uploading and answers `CANCELLED`. A delivered mapping command closes
+`FAILED` (`START_TIMEOUT` / `STOP_TIMEOUT`) past `FleetCommands:LegResultTimeoutSeconds` from
+`DeliveredAt`, like LoadMap; a pending one has no clock (the sweeper's decision 12 covers a robot
+that never polls). Results reuse LoadMap's rules (no `legId`, the receiving stream, repeats judged by
+state). Wire: `docs/contracts/fleet-commands/v1/README.md`.
+
+### 8. Technical Staff API
+
+Under `api/technical/mapping-sessions` (TechnicalStaff only): `POST` start, `POST {id}/stop`
+(Kết thúc: queues the save-first StopMapping, the session goes SAVING; refused with
+`MAPPING_NOT_STARTED` until the robot reported the scan running), `POST {id}/cancel {reason}`,
+`GET {id}`, `GET ?active=true` (otherwise the newest 20), `GET {id}/preview` (the newest PNG,
+`no-store`). On `/hubs/technical`: `MappingPreview {sessionId, capturedAt}` (coalesced to one per
+session per second), `MappingSessionUpdated {sessionId, state}`, `MappingCompleted {sessionId,
+mapVersionId}`, all sent after the commit; pages keep polling as the fallback. `MapVersionView`
+gains `source`, `sourceMapVersionId`, `sourceVersionNumber`, `scannedByRobotId`,
+`scannedByRobotCode`, `scanStartedAt`, `scanEndedAt`.
+
+### 9. Robot API: preview and package
+
+Robot scheme only:
+
+- `POST /api/fleet/mapping/v1/preview` JSON `{mappingSessionId, capturedAt, png}`: a PNG of at most
+  512 px per side and 200 KB, at most one kept per second (`accepted: false` otherwise). The newest
+  frame lives **in memory only** (like Fleet Sync telemetry); `LastPreviewAt` is written at most every
+  30 s. 400 `PREVIEW_INVALID`, 404 `MAPPING_SESSION_NOT_FOUND`, 409 `MAPPING_SESSION_NOT_RUNNING`.
+- `POST /api/fleet/maps/v1/packages` multipart `mappingSessionId`, `package`: for a SAVING session
+  of this robot the package goes through `MapPackageValidator` and becomes the next version of the
+  session's area (`ROBOT_SCAN`), completing the session. An exact retry answers the same version.
+  422 `MAP_PACKAGE_INVALID` fails the session (`PACKAGE_INVALID`), 409 `MAP_PACKAGE_DUPLICATE` fails
+  it too; 409 `MAPPING_SESSION_NOT_SAVING`. The refusal is answered after the FAILED state commits.
+
+### 10. StopMapping result
+
+StopMapping `ARRIVED` carries `{packageSha256, mapVersionId}`; when the package already arrived and
+the checksum differs, 409 `RESULT_CONFLICT`. Failure reasons: StopMapping `SAVE_FAILED |
+PACKAGE_INVALID | UPLOAD_FAILED | MAP_TOPIC_SILENT`, StartMapping `LAUNCH_FAILED |
+NAV_STOP_FAILED`. A failed step of the session fails the session with that reason.
+
+### 11. What a start withdraws
+
+An undelivered LoadMap (typically the unload queued by Bỏ gán) is cancelled with reason
+`MAPPING_STARTED`; any delivered command refuses the start (`ROBOT_COMMAND_OPEN`).
+
+### 12. Sweeper
+
+`FleetCommandSweeper` also ends sessions: a RUNNING session (or a SAVING one whose StopMapping is
+still undelivered) with no sign from the robot (start, preview, or the issue of its pending step)
+for `Mapping:AbandonAfterMinutes` (default 10) fails `ROBOT_LOST`; a SAVING session whose
+StopMapping ARRIVED but whose package did not come within `LegResultTimeout` fails
+`UPLOAD_MISSING`. A delivered step is left to its own timeout (decision 7).
+
+### 13. Connection confirmed by the command poll
+
+An authenticated `POST /api/fleet/commands/v1/poll` with the robot's **current** key sets
+`FirstAcceptedSyncAt` when it is NULL (`IFleetRobotPollConfirmationStore`, one conditional UPDATE in
+its own statement, before and outside the poll transaction, so a poll answered
+`STREAM_NOT_CURRENT` still confirms). `FirstAcceptedMapKey/FrameId` stay NULL until the first
+accepted Fleet Sync report, which now fills them while keeping the earlier time.
+`CK_Robots_FirstAcceptedSync_Complete` is relaxed in v1.29 to allow that state. This is the smallest
+change that lets a freshly set-up robot without a map satisfy "connected" (its connection column
+reads `AWAITING_DATA`); readiness still needs a report on the assigned map (ADR-0066), so nothing
+else becomes easier to pass. A key change still clears the confirmation.
+
+### 14. Robot side (robot branch)
+
+The bridge treats StartMapping/StopMapping like LoadMap: StartMapping stops nav if it runs, starts
+"robot map" (the existing SLAM launch) under a map-control lock, waits for `/<ns>/map`, answers;
+while MAPPING it sends no Fleet Sync pose, renders `/<ns>/map` (OccupancyGrid: unknown 127, free 255,
+occupied 0) to a grayscale PNG ≤ 512 px and posts it every 2 s. StopMapping saves with
+`map_saver_cli`, checks and zips the two files, uploads, stops "robot map", answers, and returns to
+AWAITING_MAP (never starts nav on its own). Details: `robot/docs/fleet-service.md`.
+
+## Consequences
+
+- One more Technical Staff workflow without SSH. Manual upload (`UPLOAD`) is unchanged.
+- The scan itself (driving, SLAM quality, saved files) is only verifiable on the robot; see the
+  hardware tests in the robot branch.
+- The preview frame is lost on an API restart until the robot's next frame (≤ 2 s while scanning).
+- A bridge restart mid-scan does not recover the session: Technical Staff cancel it or the sweeper
+  ends it (`ROBOT_LOST`), and the discard StopMapping is answered `CANCELLED` by a bridge that is not
+  scanning.
+- Not done: branch/F-14 and project YAML (still pending under ADR-0020); no frame transform.
+- Known side effect, not changed here: the connection marks `FirstAcceptedSyncAt` / `FirstAcceptedMapKey` /
+  `FirstAcceptedFrameId` are columns of `dbo.Robots`, so recording them (on the first accepted Fleet Sync, and now
+  also on the first poll by decision 13) bumps `Robots.RowVersion`. It happens once per issued key, but a dialog
+  opened before the MiniPC connects with a new key then saves with a stale `ExpectedRowVersion`
+  (`ROBOT_MAP_ASSIGNMENT_STALE`). The web reloads and asks for Lưu again. Proposed follow-up: move these marks to a
+  side table keyed by robot, as ADR-0090 §2 did for `RobotMapLoads`, so asynchronous robot reports never touch the
+  row that Technical Staff edit under optimistic concurrency.

@@ -1,5 +1,6 @@
 using MediatR;
 using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.Mapping.Commands;
 using SmartCampus.Application.Features.Tours.Commands.RecoverTourAfterRestart;
 using SmartCampus.Application.Features.Tours.Commands.SweepRobotCommand;
 
@@ -50,6 +51,24 @@ public sealed class FleetCommandSweeper(
             catch (Exception exception)
             {
                 logger.LogWarning("Fleet command sweep for {CommandId} failed ({ExceptionType}).", command, exception.GetType().FullName);
+            }
+        }
+
+        // ADR-0092 decision 12: mapping sessions whose robot went silent (ROBOT_LOST) or whose package never came.
+        IReadOnlyList<Guid> dueSessions;
+        await using (var scope = scopes.CreateAsyncScope())
+            dueSessions = await scope.ServiceProvider.GetRequiredService<ISender>().Send(new ListDueMappingSessionsQuery(), ct);
+        foreach (var session in dueSessions)
+        {
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<ISender>().Send(new SweepMappingSessionCommand(session), ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception exception)
+            {
+                logger.LogWarning("Mapping session sweep for {SessionId} failed ({ExceptionType}).", session, exception.GetType().FullName);
             }
         }
     }

@@ -46,4 +46,6 @@ public sealed record PhysicalRobotStatus(
     // MapKey/FrameId of the newest ACCEPTED report (in-memory, received at LastSyncReceivedAt); null when none was
     // accepted since the API started. A refused report is in LastRejectedReport instead, never here.
     string? LatestReportMapKey = null,
-    string? LatestReportFrameId = null);
+    string? LatestReportFrameId = null,
+    // ADR-0092: the robot's RUNNING/SAVING scan; while set the robot is MAPPING (not ready, takes no map).
+    Mapping.ActiveMappingSessionView? ActiveMappingSession = null);

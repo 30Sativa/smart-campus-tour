@@ -33,6 +33,8 @@ public partial class RobotCommand
 
     public byte[]? PackageSha256 { get; set; }
 
+    public Guid? MappingSessionId { get; set; }
+
     public string? MapKey { get; set; }
 
     public string? FrameId { get; set; }
@@ -72,6 +74,8 @@ public partial class RobotCommand
     public virtual User? IssuedByUser { get; set; }
 
     public virtual MapVersion? MapVersion { get; set; }
+
+    public virtual MappingSession? MappingSession { get; set; }
 
     public virtual User? ResolvedByUser { get; set; }
 

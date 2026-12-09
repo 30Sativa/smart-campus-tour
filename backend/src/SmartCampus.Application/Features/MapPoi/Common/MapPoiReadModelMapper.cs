@@ -12,7 +12,9 @@ internal static class MapPoiReadModelMapper
         map.Negate, map.OccupiedThreshold, map.FreeThreshold, map.FrameId,
         map.ValidationStatus, map.UploadedByUserId, map.UploadedAt,
         MapRetirement.StatusOf(map), map.RetiredAt, map.RetiredByUserId, map.RetiredByUser?.FullName, map.RetirementReason,
-        MapRetirement.RowVersionOf(map.RetiredAt));
+        MapRetirement.RowVersionOf(map.RetiredAt),
+        map.Source ?? MapVersionSources.Upload, map.SourceMapVersionId, map.SourceMapVersion?.VersionNumber,
+        map.ScannedByRobotId, map.ScannedByRobot?.RobotCode, map.ScanStartedAt, map.ScanEndedAt);
 
     public static MapDeploymentCheckView ToDeploymentView(MapDeploymentCheck check) => new(
         check.Id, check.MapVersionId, check.Robot.RobotCode,

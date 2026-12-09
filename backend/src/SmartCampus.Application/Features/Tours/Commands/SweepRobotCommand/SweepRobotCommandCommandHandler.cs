@@ -3,18 +3,30 @@ using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.Mapping;
 using SmartCampus.Application.Features.Routes;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours.Commands.SweepRobotCommand;
 
 public sealed class SweepRobotCommandCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations,
-    IRouteRevisionRepository revisions, IFleetTelemetryStore telemetry, FleetCommandSettings settings, TimeProvider clock)
+    IRouteRevisionRepository revisions, IFleetTelemetryStore telemetry, FleetCommandSettings settings, TimeProvider clock,
+    MappingSessionLifecycle? mapping = null)
     : IRequestHandler<SweepRobotCommandCommand, bool>
 {
     public async Task<bool> Handle(SweepRobotCommandCommand sweep, CancellationToken ct)
     {
         if (await repository.FindCommandAsync(sweep.CommandId, ct) is not { } known) return false;
+        if (RobotCommandKinds.IsMapping(known.Kind))
+        {
+            if (mapping is null) return false;
+            await mapping.LockRobotAsync(known.RobotId, ct);
+            if (await repository.LockCommandAsync(sweep.CommandId, ct) is not { } mappingCommand) return false;
+            var nowMapping = clock.GetUtcNow();
+            if (RobotCommandTimeouts.Decide(mappingCommand, null, nowMapping, settings) is null) return false;
+            await mapping.OnTimeoutAsync(mappingCommand, nowMapping, ct);
+            return true;
+        }
         if (known.Kind == RobotCommandKinds.LoadMap)
         {
             if (await repository.LockCommandAsync(sweep.CommandId, ct) is not { } loadMap) return false;
