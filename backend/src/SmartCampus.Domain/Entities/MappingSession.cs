@@ -32,6 +32,8 @@ public partial class MappingSession
 
     public DateTimeOffset? LastPreviewAt { get; set; }
 
+    public DateTimeOffset? FirstPreviewAt { get; set; }
+
     public byte[] RowVersion { get; set; } = null!;
 
     public virtual MapArea AreaKeyNavigation { get; set; } = null!;

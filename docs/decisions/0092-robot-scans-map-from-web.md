@@ -2,6 +2,7 @@
 
 - **Status:** Accepted (owner spec PROMPT-FIX robot-mapping-from-web, 09/12/2026)
 - **Date:** 2026-12-09
+- **Update 2026-12-09 (schema v1.31):** `MappingSessions.FirstPreviewAt` and `firstPreviewAt` on the session views (decisions 2, 6, 8, 9).
 - **Supersedes / updates:**
   - Updates [ADR-0090](0090-robot-self-loads-assigned-map.md) (two more configuration kinds, `StartMapping`/`StopMapping`, on the same `RobotCommands` channel; `Purpose = 'MAPPING'`, already allowed by the v1.28 CHECK, is now used).
   - Updates [ADR-0066](0066-robot-ready-on-map-one-rule.md) (a scanning robot is MAPPING: not ready and takes no map; "connection confirmed" no longer needs an accepted Fleet Sync report).
@@ -50,7 +51,7 @@ readiness rule (ADR-0066) already refuses Tour create, Start and Mark READY for 
   the robot deployment lock the start also takes, so neither passes the other).
 - No LoadMap is queued (assignment refused; reload needs an assigned map) or delivered (poll skips
   the LoadMap branch while a session is active).
-- The robot list carries `activeMappingSession {id, areaKey, areaName, state, startedAt}`.
+- The robot list carries `activeMappingSession {id, areaKey, areaName, state, startedAt, firstPreviewAt}`.
 
 ### 3. Map versions record where they came from
 
@@ -81,7 +82,7 @@ running, one discard StopMapping is queued (decision 7).
 
 One row per scan: `RobotId`, `AreaKey`, `StartedByUserId`, `RequestId`, `StartedAt`, `EndedAt`,
 `State (RUNNING | SAVING | COMPLETED | CANCELLED | FAILED)`, `EndReason`, `EndNote`,
-`ResultMapVersionId`, `StartCommandId`, `StopCommandId`, `LastPreviewAt`, `RowVersion`.
+`ResultMapVersionId`, `StartCommandId`, `StopCommandId`, `LastPreviewAt`, `FirstPreviewAt` (v1.31), `RowVersion`.
 Filtered unique indexes `UX_MappingSessions_ActiveRobot` and `UX_MappingSessions_ActiveArea`
 (`WHERE State IN ('RUNNING','SAVING')`) are the final guard for one session per robot and per
 area; `UQ_MappingSessions_StarterRequest` makes the start idempotent. Runtime may SELECT and INSERT
@@ -90,6 +91,13 @@ StopCommandId, LastPreviewAt` (the session and its StartMapping point at each ot
 `StartCommandId` is linked right after the insert); nothing is deleted. Migration:
 `backend/database/patches/upgrade-v1.28-to-v1.29-robot-map-scan.sql`
 (`upgrade-db.sh --upgrade-to-v1.29`).
+
+v1.31 (`backend/database/patches/upgrade-v1.30-to-v1.31-mapping-first-preview.sql`, `upgrade-db.sh
+--upgrade-to-v1.31`) adds nullable `FirstPreviewAt` with `CK_MappingSessions_FirstPreview`
+(`FirstPreviewAt IS NULL OR LastPreviewAt IS NOT NULL`) and a column `UPDATE (FirstPreviewAt)` grant. It
+is the server time of the first accepted preview frame, set in the same statement as the first
+`LastPreviewAt` and never changed. Sessions created before v1.31 keep NULL: the first frame time was never
+stored, and a session that already has `LastPreviewAt` is not stamped later (no backfill, no guess).
 
 ### 7. Two command kinds on the existing channel
 
@@ -110,7 +118,11 @@ Under `api/technical/mapping-sessions` (TechnicalStaff only): `POST` start, `POS
 (Kết thúc: queues the save-first StopMapping, the session goes SAVING; refused with
 `MAPPING_NOT_STARTED` until the robot reported the scan running), `POST {id}/cancel {reason}`,
 `GET {id}`, `GET ?active=true` (otherwise the newest 20), `GET {id}/preview` (the newest PNG,
-`no-store`). On `/hubs/technical`: `MappingPreview {sessionId, capturedAt}` (coalesced to one per
+`no-store`). `MappingSessionView`: `id, robotId, robotCode, robotDisplayName, areaKey, areaName, state,
+endReason, endNote, startedAt, startedByUserId, startedByName, endedAt, firstPreviewAt, lastPreviewAt,
+resultMapVersionId, resultVersionNumber, robotMapRunning, rowVersion` (timestamps ISO 8601 with offset;
+`firstPreviewAt` null until the first accepted preview frame, so a page can show "waiting for the robot"
+from `startedAt` and count the scan time from `firstPreviewAt`). On `/hubs/technical`: `MappingPreview {sessionId, capturedAt}` (coalesced to one per
 session per second), `MappingSessionUpdated {sessionId, state}`, `MappingCompleted {sessionId,
 mapVersionId}`, all sent after the commit; pages keep polling as the fallback. `MapVersionView`
 gains `source`, `sourceMapVersionId`, `sourceVersionNumber`, `scannedByRobotId`,
@@ -123,7 +135,7 @@ Robot scheme only:
 - `POST /api/fleet/mapping/v1/preview` JSON `{mappingSessionId, capturedAt, png}`: a PNG of at most
   512 px per side and 200 KB, at most one kept per second (`accepted: false` otherwise). The newest
   frame lives **in memory only** (like Fleet Sync telemetry); `LastPreviewAt` is written at most every
-  30 s. 400 `PREVIEW_INVALID`, 404 `MAPPING_SESSION_NOT_FOUND`, 409 `MAPPING_SESSION_NOT_RUNNING`.
+  30 s, and the first accepted frame also sets `FirstPreviewAt` (refused or too-fast frames do not count). 400 `PREVIEW_INVALID`, 404 `MAPPING_SESSION_NOT_FOUND`, 409 `MAPPING_SESSION_NOT_RUNNING`.
 - `POST /api/fleet/maps/v1/packages` multipart `mappingSessionId`, `package`: for a SAVING session
   of this robot the package goes through `MapPackageValidator` and becomes the next version of the
   session's area (`ROBOT_SCAN`), completing the session. An exact retry answers the same version.

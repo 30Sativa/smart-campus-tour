@@ -88,7 +88,11 @@ public sealed class EfMappingSessionRepository(ApplicationDbContext db) : IMappi
 
     public Task TouchPreviewAsync(Guid sessionId, DateTimeOffset at, CancellationToken ct) =>
         db.MappingSessions.Where(m => m.Id == sessionId && Active.Contains(m.State))
-            .ExecuteUpdateAsync(u => u.SetProperty(m => m.LastPreviewAt, at), ct);
+            .ExecuteUpdateAsync(u => u
+                // Only the first accepted frame (LastPreviewAt still NULL) stamps FirstPreviewAt; a session from before
+                // v1.31 that already had previews keeps NULL rather than a late, misleading time.
+                .SetProperty(m => m.FirstPreviewAt, m => m.LastPreviewAt == null ? at : m.FirstPreviewAt)
+                .SetProperty(m => m.LastPreviewAt, at), ct);
 
     public void Add(MappingSession session) => db.MappingSessions.Add(session);
 

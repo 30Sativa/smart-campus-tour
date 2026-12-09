@@ -36,7 +36,10 @@ public interface IMappingSessionRepository
     Task<IReadOnlyList<RobotCommand>> ListSessionCommandsAsync(Guid sessionId, CancellationToken ct);
     /// <summary>Writes pending changes inside the ambient transaction (a closed command frees the unique index before an insert).</summary>
     Task FlushAsync(CancellationToken ct);
-    /// <summary>Sets LastPreviewAt now, in its own statement, without loading the row.</summary>
+    /// <summary>
+    /// Sets LastPreviewAt now, in its own statement, without loading the row; the first call for a session (LastPreviewAt
+    /// still NULL) also sets FirstPreviewAt, which is never changed afterwards.
+    /// </summary>
     Task TouchPreviewAsync(Guid sessionId, DateTimeOffset at, CancellationToken ct);
     void Add(MappingSession session);
     void Add(RobotCommand command);

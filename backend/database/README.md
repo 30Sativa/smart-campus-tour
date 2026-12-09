@@ -1,5 +1,11 @@
 # CampusTour database snapshots
 
+## v1.31 Mapping first preview (ADR-0092 update)
+
+`backend/database/smart-campus-tour-schema-v1.31.sql` and `backend/database/patches/upgrade-v1.30-to-v1.31-mapping-first-preview.sql` add nullable `FirstPreviewAt DATETIMEOFFSET(3)` to `MappingSessions` with trusted `CK_MappingSessions_FirstPreview` (`FirstPreviewAt IS NULL OR LastPreviewAt IS NOT NULL`). The API sets it once, from the first accepted preview frame, in the same statement as the first `LastPreviewAt`. Data: no backfill; existing sessions keep NULL, including ones that already have `LastPreviewAt` (their first frame time was never stored). `upgrade-db.sh --upgrade-to-v1.31` applies it to v1.30 and chains it after the older patches.
+
+Runtime grants: `smart-campus-tour-runtime-permissions.sql` adds column `UPDATE (FirstPreviewAt)` on `dbo.MappingSessions`; no whole-table UPDATE or DELETE. The check-only gate refuses a runtime without it. The v1.30 snapshot and its patch stay immutable.
+
 ## v1.30 Robot host identity tracking
 
 `backend/database/smart-campus-tour-schema-v1.30.sql` and `backend/database/patches/upgrade-v1.29-to-v1.30-robot-host-identity.sql` add nullable `LastHostId NVARCHAR(32)`, `LastHostname NVARCHAR(128)`, `HostSeenAt DATETIMEOFFSET(3)`, `HostMovedToRobotId UNIQUEIDENTIFIER` (`FK_Robots_HostMovedToRobotId` referencing `dbo.Robots(Id)`), and `HostMovedAt DATETIMEOFFSET(3)` to `dbo.Robots`, with trusted `CK_Robots_HostMoved_Complete` (both moved columns set together with `HostMovedToRobotId <> Id`, or both NULL) and filtered non-unique index `IX_Robots_LastHostId`. The patch changes no existing row, is rerunnable (a v1.30 database is only verified), and refuses any other version (THROW 51300) or a 1.30 marker without the required structure (THROW 51301). The controlled upgrade uses `backend/deploy/upgrade-db.sh --upgrade-to-v1.30`; existing backups and deployment approval rules still apply.
