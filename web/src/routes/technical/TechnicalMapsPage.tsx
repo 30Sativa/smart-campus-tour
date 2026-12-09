@@ -18,9 +18,10 @@ import type { MapAreaOption, MapVersionItem } from '../../features/technical/api
 
 type MapFilter = 'all' | 'usable' | 'ready' | 'unchecked'
 
-/** What the page has open: the scan dialog (from the top, or a failed scan's "Thử lại") or one area's upload. */
+/** What the page has open: new-area scan, area rescan (from a row or a failed scan's "Thử lại"), or area upload. */
 type OpenDialog =
-  | { kind: 'scan'; areaKey?: string; robotId?: string }
+  | { kind: 'scan'; robotId?: string }
+  | { kind: 'rescan'; area: MapAreaOption; robotId?: string }
   | { kind: 'upload'; area: MapAreaOption }
 
 /** What each figure counts, per version; the table keeps an area when any of its versions is counted. */
@@ -34,16 +35,21 @@ const MAP_FILTER: Record<MapFilter, (item: MapVersionItem) => boolean> = {
 
 /**
  * Map versions: the scans still running, figures that filter the list, and the areas with their versions. Each button
- * does one thing: "Quét bằng robot" at the top makes a map (new area or existing one); "Tải phiên bản mới" on an area
- * uploads a .zip as that area's next version.
+ * does one thing: "Quét bằng robot" at the top creates a new area by scanning; each area row has "Quét lại" (robot
+ * only) and "Tải phiên bản mới" (.zip only), both creating the next version of that area.
  */
 export default function TechnicalMapsPage() {
   const maps = useAllMapVersions()
   const [searchParams] = useSearchParams()
-  // `?scan=1` (with `scanRobot`/`scanArea` from a failed scan's "Thử lại") opens the scan dialog.
-  const [dialog, setDialog] = useState<OpenDialog | null>(() => searchParams.get('scan')
-    ? { kind: 'scan', robotId: searchParams.get('scanRobot') ?? undefined, areaKey: searchParams.get('scanArea') ?? undefined }
-    : null)
+  // `?scan=1` (with `scanRobot`/`scanArea` from a failed scan's "Thử lại") opens the rescan dialog for that area.
+  const [dialog, setDialog] = useState<OpenDialog | null>(() => {
+    if (!searchParams.get('scan')) return null
+    const scanArea = searchParams.get('scanArea') ?? undefined
+    const robotId = searchParams.get('scanRobot') ?? undefined
+    return scanArea
+      ? { kind: 'rescan', area: { areaKey: scanArea, displayName: scanArea }, robotId }
+      : { kind: 'scan', robotId }
+  })
   const [retiring, setRetiring] = useState<MapVersionItem | null>(null)
   const [tab, setTab] = useState<'active' | 'retired'>('active')
   const [filter, setFilter] = useState<MapFilter>('all')
@@ -92,14 +98,23 @@ export default function TechnicalMapsPage() {
       : maps.error ? <section className={techPanelClass}><div role="alert" className="space-y-2 p-4 text-[13px] text-[#b23e31]"><p>{errorText(maps.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void maps.refetch()}>Tải lại danh sách bản đồ</button></div></section>
       : tab === 'retired' ? <RetiredMapList items={retired} />
       : items.length ? <MapVersionTable items={items} initialMapVersionId={searchParams.get('map')} filter={filter === 'all' ? undefined : MAP_FILTER[filter]} onClearFilter={() => setFilter('all')}
-        onUpload={area => setDialog({ kind: 'upload', area })} onRetire={setRetiring} />
+        onRescan={area => setDialog({ kind: 'rescan', area })} onUpload={area => setDialog({ kind: 'upload', area })} onRetire={setRetiring} />
       : <section className={techPanelClass}><EmptyState variant="empty" title={retired.length ? 'Không có bản đồ đang dùng' : 'Chưa có bản đồ'} description={retired.length ? 'Mọi phiên bản đã ngừng sử dụng. Mở lại ở tab Ngừng sử dụng hoặc thêm bản đồ mới.' : 'Bấm Quét bằng robot để dựng bản đồ cho một khu vực.'} /></section>}
 
       {dialog?.kind === 'scan' && (
         <ScanMapDialog
-          key={`${dialog.areaKey ?? ''}-${dialog.robotId ?? ''}`}
-          activeVersions={items}
-          initialAreaKey={dialog.areaKey}
+          key={`new-${dialog.robotId ?? ''}`}
+          initialRobotId={dialog.robotId}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'rescan' && (
+        <ScanMapDialog
+          key={`rescan-${dialog.area.areaKey}-${dialog.robotId ?? ''}`}
+          area={{
+            areaKey: dialog.area.areaKey,
+            displayName: items.find(item => item.map.areaKey === dialog.area.areaKey)?.map.areaName ?? dialog.area.displayName,
+          }}
           initialRobotId={dialog.robotId}
           onClose={() => setDialog(null)}
         />

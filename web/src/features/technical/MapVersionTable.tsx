@@ -17,7 +17,7 @@ import { formatDateTime, formatDayMonth } from '../../components/ui/date-time'
 import type { StatusTone } from '../../components/ui/status-tone'
 import { EmptyState } from '../../components/ui/EmptyState'
 
-type Actions = { onUpload: (area: MapAreaOption) => void; onRetire: (item: MapVersionItem) => void }
+type Actions = { onRescan?: (area: MapAreaOption) => void; onUpload: (area: MapAreaOption) => void; onRetire: (item: MapVersionItem) => void }
 
 /**
  * One area and its versions, newest first. An area holds at most
@@ -124,7 +124,7 @@ function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onAssign, o
   const passedChecks = [evidence, item.latestDeployment?.passed ? item.latestDeployment : null]
     .filter((check, index, all): check is NonNullable<typeof check> => Boolean(check) && all.findIndex(other => other?.id === check?.id) === index)
   return (
-    <Modal open size="lg" title={mapVersionLabel(map)} description={isLatest ? `${map.areaKey} · phiên bản mới nhất` : `${map.areaKey} · phiên bản cũ, mới nhất là phiên bản ${area.latest.map.versionNumber}`} onClose={onClose}
+    <Modal open size="lg" title={mapVersionLabel(map)} description={isLatest ? 'phiên bản mới nhất' : `phiên bản cũ, mới nhất là phiên bản ${area.latest.map.versionNumber}`} onClose={onClose}
       footer={<div className="flex flex-wrap justify-end gap-2">
         <button type="button" className={`${buttonClass('danger')} sm:mr-auto`} onClick={() => { onClose(); onRetire(item) }}>Ngừng sử dụng phiên bản này</button>
         <button type="button" className={buttonClass('secondary')} onClick={() => { onClose(); onUpload({ areaKey: map.areaKey, displayName: map.areaName }) }}>Tải phiên bản mới</button>
@@ -200,7 +200,7 @@ function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onAssign, o
  * (`areaStatus`). The newest version shows in full (source, check status, the robot running it, the eye); older ones
  * fold to one grey line each that opens the detail. A filter keeps the versions it counts.
  */
-export function MapVersionTable({ items, initialMapVersionId, filter, onClearFilter, onUpload, onRetire }: {
+export function MapVersionTable({ items, initialMapVersionId, filter, onClearFilter, onRescan, onUpload, onRetire }: {
   items: MapVersionItem[]
   /** `?map=<version>` (the dashboard's "bản đồ chưa có robot" link): that version's detail opens first. */
   initialMapVersionId?: string | null
@@ -244,9 +244,12 @@ export function MapVersionTable({ items, initialMapVersionId, filter, onClearFil
               <li key={map.areaKey} className="px-[18px] py-3.5" aria-label={`${map.areaName} ${map.areaKey}`}>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span className="text-sm font-bold text-[#0f172a]">{map.areaName}</span>
-                  <span className="font-mono text-[11.5px] text-[#5b6b7f]">{map.areaKey}</span>
                   <ToneBadge tone={header.tone}>{header.label}</ToneBadge>
                   <span className="ml-auto text-xs text-[#5b6b7f]">{area.versions.length} phiên bản</span>
+                  {onRescan && (
+                    <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`${mappingText.rescanTitle} cho ${map.areaName} ${map.areaKey}`}
+                      onClick={() => onRescan({ areaKey: map.areaKey, displayName: map.areaName })}>{mappingText.rescanTitle}</button>
+                  )}
                   <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`${mappingText.uploadVersionTitle} cho ${map.areaName} ${map.areaKey}`}
                     onClick={() => onUpload({ areaKey: map.areaKey, displayName: map.areaName })}>{mappingText.uploadVersionTitle}</button>
                 </div>

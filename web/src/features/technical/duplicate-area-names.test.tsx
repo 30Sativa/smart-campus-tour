@@ -85,7 +85,7 @@ describe('shared area names on Technical screens', () => {
     const panel = within(screen.getByRole('dialog', { name: 'Quét bằng robot' }))
     await waitFor(() => expect(panel.queryByText('Đang tải danh sách khu vực…')).not.toBeInTheDocument())
     fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: '  betea ' } })
-    expect(panel.getByRole('alert')).toHaveTextContent('Đã có khu vực tên Betea (betea). Chọn khu vực đó trong danh sách hoặc đặt tên khác.')
+    expect(panel.getByRole('alert')).toHaveTextContent('Đã có khu vực tên Betea (betea). Đặt tên khác hoặc dùng "Quét lại" ở khu vực đó.')
     expect(panel.getByLabelText('Tên khu vực')).toHaveAttribute('aria-invalid', 'true')
     // The key made from the taken name is that area's key too; one sentence says it, not two.
     expect(panel.getAllByRole('alert')).toHaveLength(1)

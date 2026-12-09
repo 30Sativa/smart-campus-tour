@@ -86,7 +86,7 @@ describe('Map version retirement', () => {
     await screen.findByRole('button', { name: 'Xem chi tiết Tầng 6 · tang-6 · v2' })
     const areas = [...screen.getByRole('list', { name: 'Các khu vực' }).children] as HTMLElement[]
     expect(areas.map(area => area.getAttribute('aria-label'))).toEqual(['Tầng 6 tang-6', 'Tầng 6 test123'])
-    expect(within(areas[0]).getByText('tang-6')).toBeInTheDocument()
+    expect(within(areas[0]).queryByText('tang-6')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Ngừng sử dụng (1)' }))
     expect(screen.getByRole('region', { name: 'Phiên bản bản đồ ngừng sử dụng' })).toHaveTextContent(/Thư viện · v3/)
   })

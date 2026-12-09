@@ -174,24 +174,26 @@ describe('ADR-0092 robot mapping on the web', () => {
     })
   })
 
-  describe('Bản đồ page: "Quét bằng robot", "Tải phiên bản mới" và thẻ số', () => {
+  describe('Bản đồ page: "Quét bằng robot", "Quét lại", "Tải phiên bản mới" và thẻ số', () => {
     const scanDialog = () => screen.queryByRole('dialog', { name: mappingText.scanTitle })
+    const rescanDialog = () => screen.queryByRole('dialog', { name: mappingText.rescanTitle })
     const openScan = async (path = '/technical/maps') => {
       renderAt(path)
       fireEvent.click(await screen.findByRole('button', { name: mappingText.scanWithRobot }))
       return within(screen.getByRole('dialog', { name: mappingText.scanTitle }))
     }
+    const openRescan = async (areaName = 'Sảnh A', areaKey = 'sanh-a') => {
+      renderAt('/technical/maps')
+      fireEvent.click(await screen.findByRole('button', { name: `Quét lại cho ${areaName} ${areaKey}` }))
+      return within(screen.getByRole('dialog', { name: mappingText.rescanTitle }))
+    }
     const polled = (ms = 2_000) => new Date(Date.now() - ms).toISOString()
     const live = (robot: PhysicalRobotOption, ms = 2_000): PhysicalRobotOption => ({ ...robot, lastPollAt: polled(ms), mappingStart: { allowed: true, reasonCode: null } })
     /** One robot's row in the picker: its radio, name, connection or reason, and "Bỏ gán" when it holds a map. */
     const robotRow = (panel: ReturnType<typeof within>, code: RegExp) => panel.getByRole('radio', { name: code }).closest('div') as HTMLElement
-    const chooseExisting = async (panel: ReturnType<typeof within>, areaKey = 'tang-6-thu') => {
-      await panel.findByRole('option', { name: new RegExp(areaKey) })
-      fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: areaKey } })
-    }
     const robotReads = () => vi.mocked(fetch).mock.calls.filter(([input, init]) => String(input).endsWith('/api/technical/physical-robots') && !init?.method).length
 
-    it('has only "Quét bằng robot" at the top: no "Thêm bản đồ" popup and no Nguồn tab, and Đóng closes it', async () => {
+    it('has only "Quét bằng robot" at the top: no "Thêm bản đồ" popup, no Nguồn tab, no area selectbox, and Đóng closes it', async () => {
       renderAt('/technical/maps')
       await screen.findByRole('region', { name: 'Danh sách bản đồ theo khu vực' })
       expect(screen.queryByRole('button', { name: 'Thêm bản đồ' })).not.toBeInTheDocument()
@@ -199,6 +201,7 @@ describe('ADR-0092 robot mapping on the web', () => {
       fireEvent.click(screen.getByRole('button', { name: mappingText.scanWithRobot }))
       const panel = within(scanDialog()!)
       expect(panel.queryByText('Nguồn')).not.toBeInTheDocument()
+      expect(panel.queryByRole('combobox')).not.toBeInTheDocument()
       expect(panel.queryByRole('radio', { name: 'Tải tệp .zip' })).not.toBeInTheDocument()
       expect(panel.queryByLabelText('Tệp bản đồ (.zip)')).not.toBeInTheDocument()
       expect(panel.getByText(mappingText.scanGuide)).toBeInTheDocument()
@@ -216,18 +219,17 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(figures.getByText('Gán cho robot rồi kiểm')).toBeInTheDocument()
     })
 
-    it('asks for an existing area or a new name whose key is generated, shown greyed and not editable, with the name and key checks', async () => {
+    it('header "Quét bằng robot" only creates a new area with auto-generated locked key and duplicate checks', async () => {
       mapVersions = [mapA, mapScanUnchecked, mapScanOldChecked]
       robots = [live(connected)]
       const panel = await openScan()
-      await panel.findByRole('option', { name: 'Sảnh A · sanh-a (1 phiên bản)' })
-      expect(panel.getByRole('option', { name: 'Tầng 6 thử · tang-6-thu (2 phiên bản)' })).toBeInTheDocument()
-      expect(panel.getByLabelText('Khu vực')).toHaveValue('__new__')
+      expect(panel.queryByRole('combobox')).not.toBeInTheDocument()
       const key = panel.getByLabelText('Mã khu vực')
       expect(key).toHaveAttribute('readonly')
       fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Khu Mới 1' } })
       expect(key).toHaveValue('khu-moi-1')
 
+      await waitFor(() => expect(panel.queryByText('Đang tải danh sách khu vực…')).not.toBeInTheDocument())
       fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: ' sảnh a ' } })
       expect(panel.getByRole('alert')).toHaveTextContent('Đã có khu vực tên Sảnh A (sanh-a).')
       fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Kho C.' } })
@@ -235,9 +237,7 @@ describe('ADR-0092 robot mapping on the web', () => {
       fireEvent.click(await panel.findByRole('radio', { name: /amr_05/ }))
       expect(panel.getByRole('button', { name: mappingText.start })).toBeDisabled()
 
-      fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'sanh-a' } })
-      expect(panel.queryByLabelText('Tên khu vực')).not.toBeInTheDocument()
-      expect(panel.queryByLabelText('Mã khu vực')).not.toBeInTheDocument()
+      fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Khu Mới 1' } })
       expect(panel.getByRole('button', { name: mappingText.start })).toBeEnabled()
     })
 
@@ -276,8 +276,7 @@ describe('ADR-0092 robot mapping on the web', () => {
       try {
         const lastPollAt = polled(5_000)
         robots = [{ ...live(connected), lastPollAt }]
-        const panel = await openScan()
-        await chooseExisting(panel)
+        const panel = await openRescan()
         fireEvent.click(await panel.findByRole('radio', { name: /amr_05/ }))
         expect(robotRow(panel, /amr_05/)).toHaveTextContent(/online [5-6] giây trước/)
         expect(panel.getByRole('button', { name: mappingText.start })).toBeEnabled()
@@ -303,8 +302,7 @@ describe('ADR-0092 robot mapping on the web', () => {
       ['SOMETHING_NEW', 'Chưa bắt đầu quét được với robot này. Mã lỗi: SOMETHING_NEW.'],
     ])('greys the robot for mappingStart %s with its #700 sentence beside the name', async (reasonCode, text) => {
       robots = [{ ...connected, lastPollAt: polled(2_000), mappingStart: { allowed: false, reasonCode } }]
-      const panel = await openScan()
-      await chooseExisting(panel)
+      const panel = await openRescan()
       const radio = await panel.findByRole('radio', { name: /amr_05/ })
       expect(radio).toBeDisabled()
       expect(robotRow(panel, /amr_05/)).toHaveTextContent(new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace('2 giây', '\\d giây')))
@@ -312,27 +310,30 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(posted).toEqual([])
     })
 
-    it('supports inline Bỏ gán without closing the box, and Bắt đầu on an existing area opens the scan screen', async () => {
+    it('supports inline Bỏ gán without closing the box, and "Quét lại" on an area asks only for the robot and opens the scan screen', async () => {
       robots = [live(assigned)]
-      const panel = await openScan()
+      const panel = await openRescan()
+      expect(panel.getByText('Sảnh A')).toBeInTheDocument()
+      expect(panel.queryByRole('combobox')).not.toBeInTheDocument()
+      expect(panel.queryByLabelText('Tên khu vực')).not.toBeInTheDocument()
+      expect(panel.queryByLabelText('Mã khu vực')).not.toBeInTheDocument()
       fireEvent.click(await panel.findByRole('button', { name: 'Bỏ gán amr_06' }))
       const confirm = within(await screen.findByRole('dialog', { name: 'Bỏ gán Sảnh A · v1 khỏi amr_06?' }))
       expect(confirm.getByText('Robot sẽ không nhận Tour cho tới khi gán và kiểm lại.')).toBeInTheDocument()
       fireEvent.click(confirm.getByRole('button', { name: mappingText.unassign }))
       await waitFor(() => expect(posted.some(item => item.method === 'DELETE' && item.path === '/api/technical/physical-robots/robot-6/map-assignment')).toBe(true))
-      expect(scanDialog()).toBeInTheDocument()
+      expect(rescanDialog()).toBeInTheDocument()
       await waitFor(() => expect(panel.getByRole('radio', { name: /amr_06/ })).toBeEnabled())
 
       expect(panel.getByRole('button', { name: mappingText.start })).toBeDisabled()
-      await chooseExisting(panel)
       fireEvent.click(panel.getByRole('radio', { name: /amr_06/ }))
       fireEvent.click(panel.getByRole('button', { name: mappingText.start }))
       await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/technical/maps/scans/scan-1'))
-      expect(scanDialog()).not.toBeInTheDocument()
+      expect(rescanDialog()).not.toBeInTheDocument()
       expect(posted.find(item => item.path === '/api/technical/mapping-sessions')).toEqual({
         method: 'POST',
         path: '/api/technical/mapping-sessions',
-        body: { requestId: expect.any(String), robotId: 'robot-6', areaKey: 'tang-6-thu' },
+        body: { requestId: expect.any(String), robotId: 'robot-6', areaKey: 'sanh-a' },
       })
     })
 
@@ -340,7 +341,7 @@ describe('ADR-0092 robot mapping on the web', () => {
       robots = [live(connected)]
       startReply = () => refused(409, 'ROBOT_MAP_ASSIGNED', 'Robot đang gán bản đồ.')
       const panel = await openScan()
-      await panel.findByRole('option', { name: /sanh-a/ })
+      await waitFor(() => expect(panel.queryByText('Đang tải danh sách khu vực…')).not.toBeInTheDocument())
       fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Tầng 7 thư viện' } })
       fireEvent.click(await panel.findByRole('radio', { name: /amr_05/ }))
       fireEvent.click(panel.getByRole('button', { name: mappingText.start }))
@@ -354,8 +355,7 @@ describe('ADR-0092 robot mapping on the web', () => {
     it('shows the same reason beside the button and reads the robots again when the start races a 409', async () => {
       robots = [live(connected)]
       startReply = () => refused(409, 'ROBOT_CREDENTIAL_NOT_CONFIRMED', 'MiniPC chưa xác nhận khóa.')
-      const panel = await openScan()
-      await chooseExisting(panel)
+      const panel = await openRescan()
       fireEvent.click(await panel.findByRole('radio', { name: /amr_05/ }))
       const before = robotReads()
       fireEvent.click(panel.getByRole('button', { name: mappingText.start }))
@@ -368,8 +368,7 @@ describe('ADR-0092 robot mapping on the web', () => {
     it('shows AREA_MAPPING (an area already being scanned) beside the button after the press, without reading the robots again', async () => {
       robots = [live(connected)]
       startReply = () => refused(409, 'AREA_MAPPING', 'Khu vực đang có phiên quét.')
-      const panel = await openScan()
-      await chooseExisting(panel)
+      const panel = await openRescan()
       fireEvent.click(await panel.findByRole('radio', { name: /amr_05/ }))
       const before = robotReads()
       fireEvent.click(panel.getByRole('button', { name: mappingText.start }))
@@ -381,8 +380,7 @@ describe('ADR-0092 robot mapping on the web', () => {
 
     it('keeps the old behaviour when the server sends neither lastPollAt nor mappingStart', async () => {
       robots = [connected, assigned]
-      const panel = await openScan()
-      await chooseExisting(panel)
+      const panel = await openRescan()
       fireEvent.click(await panel.findByRole('radio', { name: /amr_05/ }))
       expect(robotRow(panel, /amr_05/)).not.toHaveTextContent(/online|mất kết nối/)
       expect(panel.getByRole('button', { name: mappingText.start })).toBeEnabled()
@@ -392,11 +390,11 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(panel.getByRole('button', { name: 'Bỏ gán amr_06' })).toBeInTheDocument()
     })
 
-    it('opens the scan dialog prefilled from a failed scan\'s Thử lại link', async () => {
+    it('opens the rescan dialog prefilled from a failed scan\'s Thử lại link', async () => {
       robots = [live(connected)]
       renderAt('/technical/maps?scan=1&scanRobot=robot-5&scanArea=tang-6-thu')
-      const panel = within(await screen.findByRole('dialog', { name: mappingText.scanTitle }))
-      await waitFor(() => expect(panel.getByLabelText('Khu vực')).toHaveValue('tang-6-thu'))
+      const panel = within(await screen.findByRole('dialog', { name: mappingText.rescanTitle }))
+      expect(await panel.findByText('Tầng 6 thử')).toBeInTheDocument()
       expect(await panel.findByRole('radio', { name: /amr_05/ })).toBeChecked()
       expect(panel.getByRole('button', { name: mappingText.start })).toBeEnabled()
     })
@@ -412,7 +410,7 @@ describe('ADR-0092 robot mapping on the web', () => {
 
       it('asks only for the .zip, with the note, and saves it as that area\'s next version', async () => {
         const panel = await openUpload()
-        expect(panel.getByText('Sảnh A · sanh-a')).toBeInTheDocument()
+        expect(panel.getByText('Sảnh A')).toBeInTheDocument()
         expect(panel.getByText('Bản đã chỉnh sửa từ phiên bản trước; thành phiên bản mới của khu vực này')).toBeInTheDocument()
         expect(panel.queryByLabelText('Khu vực')).not.toBeInTheDocument()
         expect(panel.queryByLabelText('Tên khu vực')).not.toBeInTheDocument()
