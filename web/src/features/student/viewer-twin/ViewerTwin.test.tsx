@@ -61,6 +61,18 @@ describe('ViewerTwin (ADR-0091)', () => {
     expect(screen.queryByTestId('scene')).not.toBeInTheDocument()
   })
 
+  it('draws the 3D model of the Tour map, never a fixed one', async () => {
+    show()
+    await screen.findByTestId('scene')
+    expect(scene?.modelKey).toBe('nvh-v3')
+    const beta = mapConfigFor('betea-v2')!.scene!
+    show({ mapKey: 'betea-v2', robot: { position: { ...position, mapKey: 'betea-v2' }, samplePose: () => position.pose } })
+    await waitFor(() => expect(scene?.modelKey).toBe('fpt-beta'))
+    // The robot and the stops are placed with the Beta map's own fit, on its floor.
+    expect(scene?.robots[0]?.transform).toEqual(beta.transform)
+    expect(scene?.route?.transform).toEqual(beta.transform)
+  })
+
   it('draws the Tour robot, the stop states, the vote columns and the countdown', async () => {
     show()
     await screen.findByTestId('scene')
