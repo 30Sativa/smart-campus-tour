@@ -2077,6 +2077,7 @@ public sealed class SchemaV11Tests
         public static async Task<TestDatabase> CreateAsync(string snapshot = "snapshot-v1.31.sql")
         {
             var db = new TestDatabase();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 await using (var master = new SqlConnection(db.settings.ConnectionString))
@@ -2085,9 +2086,12 @@ public sealed class SchemaV11Tests
                     await SchemaV11Tests.ExecuteAsync(master, $"CREATE DATABASE [{db.name}];");
                     db.created = true;
                 }
+                var create = watch.Elapsed;
                 db.settings.InitialCatalog = db.name;
                 await db.ApplyFileAsync(snapshot);
+                var schema = watch.Elapsed - create;
                 await db.SeedAsync();
+                TestDatabaseTiming.Setup(nameof(TestDatabase), snapshot, create, schema, watch.Elapsed);
                 return db;
             }
             catch { await db.DisposeAsync(); throw; }
@@ -2232,12 +2236,14 @@ public sealed class SchemaV11Tests
         public async ValueTask DisposeAsync()
         {
             if (!created) return;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             // The name is generated internally, never read from the supplied connection string.
             var masterSettings = new SqlConnectionStringBuilder(settings.ConnectionString) { InitialCatalog = "master" };
             await using var master = new SqlConnection(masterSettings.ConnectionString);
             await master.OpenAsync();
             await SchemaV11Tests.ExecuteAsync(master, $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}];");
             created = false;
+            TestDatabaseTiming.Drop(nameof(TestDatabase), watch.Elapsed);
         }
     }
 

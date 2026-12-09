@@ -209,16 +209,12 @@ jobs:
         run: bash backend/scripts/verify
 
   # Category=SqlIntegration runs as three parallel jobs, each with its own SQL Server service.
-  # All IntegrationTests share one folder and one namespace (SmartCampus.IntegrationTests), so
-  # the shards split by the feature prefix of the test CLASS name (FullyQualifiedName~ on
-  # "SmartCampus.IntegrationTests.<Prefix>", which never matches a method name):
-  #   sql-1  Tour*                                          (Tour scheduling/runtime)
-  #   sql-2  Poi* Robot* Map* Route* Fleet* Deployment* Demo* (map/POI/robot/fleet)
-  #   sql-3  every other class (Invitation, Account, Auth, Registration, Schema, ...)
-  # sql-3 is the complement of sql-1 and sql-2, so a new test class always lands in exactly one
-  # shard (sql-3 unless its name starts with a prefix above): nothing is skipped or run twice.
+  # The split is backend/tests/sql-shards.json: test classes placed by their measured time (run
+  # 48306546844) so the three jobs take about as long; backend/scripts/sql-shards turns a shard
+  # name into a FullyQualifiedName filter. A class listed in no shard runs in the default shard
+  # (sql-3), so a new class always runs exactly once: nothing is skipped or run twice.
   # Each test creates its own GUID-named database, and each shard has its own server, so the
-  # shards share no database, port or directory.
+  # shards share no database, port or directory. sql-balance warns when they drift apart.
   verify-sql:
     name: Verify backend SQL integration tests (${{ matrix.shard }})
     needs: changes
@@ -230,13 +226,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - shard: sql-1
-            filter: "FullyQualifiedName~SmartCampus.IntegrationTests.Tour"
-          - shard: sql-2
-            filter: "(FullyQualifiedName~SmartCampus.IntegrationTests.Poi|FullyQualifiedName~SmartCampus.IntegrationTests.Robot|FullyQualifiedName~SmartCampus.IntegrationTests.Map|FullyQualifiedName~SmartCampus.IntegrationTests.Route|FullyQualifiedName~SmartCampus.IntegrationTests.Fleet|FullyQualifiedName~SmartCampus.IntegrationTests.Deployment|FullyQualifiedName~SmartCampus.IntegrationTests.Demo)&FullyQualifiedName!~SmartCampus.IntegrationTests.Tour"
-          - shard: sql-3
-            filter: "FullyQualifiedName!~SmartCampus.IntegrationTests.Tour&FullyQualifiedName!~SmartCampus.IntegrationTests.Poi&FullyQualifiedName!~SmartCampus.IntegrationTests.Robot&FullyQualifiedName!~SmartCampus.IntegrationTests.Map&FullyQualifiedName!~SmartCampus.IntegrationTests.Route&FullyQualifiedName!~SmartCampus.IntegrationTests.Fleet&FullyQualifiedName!~SmartCampus.IntegrationTests.Deployment&FullyQualifiedName!~SmartCampus.IntegrationTests.Demo"
+        # Must match the shard names in backend/tests/sql-shards.json.
+        shard: [sql-1, sql-2, sql-3]
     services:
       sqlserver:
         image: mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04
@@ -249,7 +240,7 @@ jobs:
     env:
       SMARTCAMPUS_REQUIRE_SQL_TESTS: "true"
       SMARTCAMPUS_VERIFY_STAGE: sql
-      SMARTCAMPUS_SQL_SHARD_FILTER: ${{ matrix.filter }}
+      SMARTCAMPUS_SQL_SHARD: ${{ matrix.shard }}
       SMARTCAMPUS_SCHEMA_TEST_CONNECTION: "Server=localhost,1433;Database=master;User ID=sa;Password=Aa1!CI-${{ github.run_id }}-Run-${{ github.run_attempt }};Encrypt=True;TrustServerCertificate=True;Connect Timeout=15"
     steps:
       - name: Checkout
@@ -299,6 +290,36 @@ jobs:
           path: ${{ runner.temp }}/backend-test-results
           if-no-files-found: warn
           retention-days: 7
+
+  # Advisory: compares the test wall of the three verify-sql jobs from their TRX files and prints a
+  # warning when they differ by more than 60 s, or when a class is missing from sql-shards.json.
+  sql-balance:
+    name: Check backend SQL shard balance
+    needs: verify-sql
+    if: ${{ !cancelled() && needs.verify-sql.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: backend
+      - name: Download SQL shard test results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: backend-test-results-sql-*-${{ github.run_id }}
+          path: ${{ runner.temp }}/sql-results
+      - name: Compare shard test wall
+        run: |
+          set -euo pipefail
+          mapfile -t trx < <(find "$RUNNER_TEMP/sql-results" -name sql.trx | sort)
+          if (( ${#trx[@]} == 0 )); then
+            echo "::warning::No verify-sql TRX files to compare."
+            exit 0
+          fi
+          python3 backend/scripts/sql-shards report "${trx[@]}"
 
   image-pr:
     name: Build and smoke-test backend PR images
@@ -492,8 +513,11 @@ jobs:
           [[ $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$API_IMAGE") == "$SOURCE_SHA" ]]
           [[ $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$DB_INIT_IMAGE") == "${{ steps.dbartifact.outputs.db_source }}" ]]
           [[ $(docker image inspect --format '{{index .Config.Labels "org.smartcampus.database.schema-version"}}' "$DB_INIT_IMAGE") == "$DATABASE_SCHEMA_VERSION" ]]
+      # Every push to main runs the upgrade path, also when the DB tool is the reused tag. A PR runs
+      # it only when DB tool inputs changed (backend/database/*.sql, patches/*.sql, init-db.sh,
+      # upgrade-db.sh, Dockerfile.db-init: see detect-ci-changes.sh); its SQL tests build each test
+      # database from the snapshot (snapshot-v1.31.sql) instead.
       - name: Test the published DB tool upgrade path on a disposable database
-        if: needs.changes.outputs.database_tool_changed == 'true'
         env:
           DB_INIT_IMAGE: ${{ steps.dbartifact.outputs.db_image }}
           SQLSERVER_IMAGE: ${{ steps.bases.outputs.sql }}
