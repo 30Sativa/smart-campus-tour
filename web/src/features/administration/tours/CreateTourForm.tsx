@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router'
 import { DateInput } from '../../../components/ui/DateInput'
 import { formatDate, formatDateTime, formatExpectedDuration, formatMinutesSeconds, formatTime } from '../../../components/ui/date-time'
 import { useAuthStore } from '../../../stores/auth-store'
+import { isTechnicalRole } from '../../../auth/roles'
 import { buttonClass } from '../../../components/ui/ui-classes'
 import { ActionBar } from '../../../components/ui/ConsolePrimitives'
 import { UnsavedChangesGuard } from '../UnsavedChangesGuard'
@@ -41,8 +42,14 @@ const routeBlockReason = (route: VersionedRoute) =>
 const retiredPoiReason = (route: VersionedRoute) =>
   route.retiredPoiNames?.length ? `có POI ngưng dùng: ${route.retiredPoiNames.join(', ')}` : null
 /** ADR-0066: the server refuses a Tour no robot on the route's map can run (TourTarget.RobotBlockReason). */
-const noReadyRobotReason = (route: VersionedRoute) => route.hasReadyRobot === false ? NO_READY_ROBOT_NOTE : null
-const pickBlockReason = (route: VersionedRoute) => retiredPoiReason(route) ?? noReadyRobotReason(route) ?? routeBlockReason(route)
+const noReadyRobotReason = (route: VersionedRoute, mapText: string | null) => {
+  if (route.hasReadyRobot !== false) return null
+  return mapText ? `trên ${mapText}; chưa có robot sẵn sàng ở bản đồ này` : `${NO_READY_ROBOT_NOTE} ở bản đồ này`
+}
+const pickBlockReason = (route: VersionedRoute, mapText: string | null) =>
+  retiredPoiReason(route) ?? noReadyRobotReason(route, mapText) ?? routeBlockReason(route)
+
+type BlockedRouteGroup = { reason: string; names: string[]; linkToRobots: boolean }
 
 /** A quick Tour holds its robot from now, so a robot another Tour holds over that hold cannot be chosen (create re-checks). */
 const robotPickable = (robot: TourRobotOption, quick: boolean) => robot.usable && !(quick && robot.heldByTourName)
@@ -94,15 +101,43 @@ export function CreateTourForm({ busy, error, onSubmit }: CreateTourFormProps) {
   const [capacity, setCapacity] = useState('20')
   const [quickReason, setQuickReason] = useState('')
   const routes = useTestedRoutes()
+  const maps = useMapVersions()
+  const userRole = useAuthStore(state => state.user?.role)
+  const robotPagePath = isTechnicalRole(userRole) ? '/technical/robots' : '/staff/robot'
+  const duplicateAreas = duplicateAreaNames((maps.data ?? []).map(item => ({ areaKey: item.map.areaKey, name: item.map.areaName })))
+  const routeMapLabel = (route: VersionedRoute): string | null => {
+    const found = maps.data?.find(item => item.map.id === route.mapVersionId)?.map
+    if (found) return mapLabel(found, duplicateAreas)
+    if (route.mapAreaName?.trim() && route.mapVersionNumber != null) return `${route.mapAreaName.trim()} · v${route.mapVersionNumber}`
+    if (route.mapAreaName?.trim()) return route.mapAreaName.trim()
+    return route.mapKey || null
+  }
+  const blockReasonOf = (route: VersionedRoute) => pickBlockReason(route, routeMapLabel(route))
   const linkedRouteId = params.get('route')
   const linkedRoute = linkedRouteId ? routes.data?.find(route => route.revisionId === linkedRouteId) : undefined
-  const linkedUsable = linkedRoute != null && pickBlockReason(linkedRoute) === null
+  const linkedUsable = linkedRoute != null && blockReasonOf(linkedRoute) === null
   const linkedRetired = linkedRoute != null && pickedRouteId === null ? linkedRoute.retiredPoiNames ?? [] : []
   // A picked route that a refresh blocks (a POI retired meanwhile) drops out, so the review never shows it as usable.
   const pickedRoute = pickedRouteId ? routes.data?.find(route => route.revisionId === pickedRouteId) : undefined
-  const routeRevisionId = pickedRouteId !== null ? (pickedRoute && pickBlockReason(pickedRoute) === null ? pickedRoute.revisionId : '')
+  const routeRevisionId = pickedRouteId !== null ? (pickedRoute && blockReasonOf(pickedRoute) === null ? pickedRoute.revisionId : '')
     : linkedUsable ? linkedRoute.revisionId : ''
-  const noRouteUsable = Boolean(routes.data?.length) && routes.data!.every(route => pickBlockReason(route) !== null)
+  const noRouteUsable = Boolean(routes.data?.length) && routes.data!.every(route => blockReasonOf(route) !== null)
+  const blockedGroups: BlockedRouteGroup[] = []
+  if (noRouteUsable && routes.data) {
+    const byReason = new Map<string, BlockedRouteGroup>()
+    for (const route of routes.data) {
+      const reason = blockReasonOf(route)
+      if (!reason) continue
+      const linkToRobots = !retiredPoiReason(route) && route.hasReadyRobot === false
+      const existing = byReason.get(reason)
+      if (existing) existing.names.push(route.name)
+      else {
+        const entry = { reason, names: [route.name], linkToRobots }
+        byReason.set(reason, entry)
+        blockedGroups.push(entry)
+      }
+    }
+  }
   const robotsLive = useTourRobots(routeRevisionId, quick)
   const operators = useTourOperators()
   const operatorUserId = pickedOperatorId ?? (signedIn && operators.data?.some(person => person.userId === signedIn) ? signedIn : '')
@@ -123,14 +158,13 @@ export function CreateTourForm({ busy, error, onSubmit }: CreateTourFormProps) {
   const firstDay = firstBookableDay(now, leadShifts)
   // B12: the server's preview of the quick Tour create would make now; the same for every robot of the route.
   const quickPreview = quick ? (robots.data?.find(robot => robot.robotCode === robotCode) ?? robots.data?.[0])?.quick : null
-  const maps = useMapVersions()
   const selected = routes.data?.find(route => route.revisionId === routeRevisionId)
   // ADR-0075 stage 2: the chosen route's stops, each taking the second the fallback recording reaches it.
   const markStops: MarkStop[] = selected?.stops.flatMap(stop => stop.id ? [{ id: stop.id, order: stop.stopOrder, name: stop.name }] : []) ?? []
   const marked = video.trim() && markStops.length > 0 ? marksOf(markDraft, markStops) : null
   const selectedMap = maps.data?.find(item => item.map.id === selected?.mapVersionId)?.map
-  const selectedArea = selectedMap?.areaName
-  const selectedMapLabel = selectedMap ? mapLabel(selectedMap, duplicateAreaNames((maps.data ?? []).map(item => ({ areaKey: item.map.areaKey, name: item.map.areaName })))) : null
+  const selectedArea = selectedMap?.areaName ?? selected?.mapAreaName ?? undefined
+  const selectedMapLabel = selectedMap ? mapLabel(selectedMap, duplicateAreas) : (selected ? routeMapLabel(selected) : null)
   const selectedRobot = robots.data?.find(robot => robot.robotCode === robotCode)
   const selectedPassedAt = selected && passedAt(selected)
   const day = slots.data?.days[0]
@@ -196,7 +230,7 @@ export function CreateTourForm({ busy, error, onSubmit }: CreateTourFormProps) {
         <option value="">Chọn tuyến</option>
         {/* docs/lich-tour-theo-ca.md §4: a route no shift can hold is shown but cannot be chosen. */}
         {routes.data?.map(route => {
-          const blocked = pickBlockReason(route)
+          const blocked = blockReasonOf(route)
           return <option key={route.revisionId} value={route.revisionId} disabled={blocked !== null}>{route.name} · {route.stops.length} điểm dừng{blocked ? ` (${blocked})` : ''}</option>
         })}
       </select>
@@ -210,10 +244,14 @@ export function CreateTourForm({ busy, error, onSubmit }: CreateTourFormProps) {
       </Notice>}
       {noRouteUsable && <Notice tone="warn">
         <p className="font-semibold">Chưa có tuyến nào dùng được để tạo Tour.</p>
-        <ul className="mt-1 list-disc pl-5" aria-label="Lý do từng tuyến">{routes.data!.map(route => {
-          const reason = pickBlockReason(route)
-          return <li key={route.revisionId}>{route.name}: {reason}.</li>
-        })}</ul>
+        <ul className="mt-1 list-disc pl-5" aria-label="Lý do từng tuyến">{blockedGroups.map(group => (
+          <li key={group.reason}>
+            {group.names.join(', ')}: {group.reason}.
+            {group.linkToRobots && (
+              <> <Link to={robotPagePath} className="font-semibold tour-create-link underline-offset-2 hover:underline">Mở trang Robot</Link></>
+            )}
+          </li>
+        ))}</ul>
       </Notice>}
       <div className="tour-create-pair"><label className="tour-create-field">Robot<select title="" required aria-label="Robot" className="tour-create-input" value={robotCode} disabled={!routeRevisionId || robots.isPending} onChange={e => setRobotCode(e.target.value)}>
         <option value="">Chọn robot vật lý</option>
