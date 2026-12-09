@@ -16,15 +16,17 @@ public sealed class GetMapVersionQueryHandler(IMapVersionRepository repository, 
             ?? throw new NotFoundException("Map version", query.Id);
         var eligibility = (await MapPreparationEligibility.LoadAsync(repository, map, ct)).WithRetirement(map);
         var currentDeployments = await repository.ListLatestDeploymentChecksForPhysicalRobotsAsync(ct);
+        var assignedRobots = await repository.ListAssignedPhysicalRobotsAsync(ct);
         return new(MapPoiReadModelMapper.ToMapView(map, map.AreaKeyNavigation.DisplayName),
             eligibility.LatestDeployment is null ? null : MapPoiReadModelMapper.ToDeploymentView(eligibility.LatestDeployment), eligibility.TechnicalCheckStatus,
             eligibility.CanUseForPoiPreparation, eligibility.BlockReasonCode, eligibility.BlockReason,
             eligibility.Evidence is null ? null : MapPoiReadModelMapper.ToDeploymentView(eligibility.Evidence),
             MapCurrentlyDeployedOn.ForMap(map, currentDeployments), settings.PoiClearanceMeters,
             routeRules.MinStops, routeRules.MinStopSeparationMeters,
-            MapRunningRobot.ForMap(map, await repository.ListAssignedPhysicalRobotsAsync(ct), currentDeployments,
+            MapRunningRobot.ForMap(map, assignedRobots, currentDeployments,
                 telemetryStore.GetLatest(), timeProvider.GetUtcNow(), fleetSyncSettings),
             routeRules.NarrationCharsPerSecond,
-            eligibility.LatestPassedDeployment is null ? null : MapPoiReadModelMapper.ToLatestPassedDeploymentView(eligibility.LatestPassedDeployment));
+            eligibility.LatestPassedDeployment is null ? null : MapPoiReadModelMapper.ToLatestPassedDeploymentView(eligibility.LatestPassedDeployment),
+            MapVersionListItem.AssignedTo(map.Id, assignedRobots));
     }
 }

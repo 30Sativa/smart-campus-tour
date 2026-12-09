@@ -424,6 +424,102 @@ public sealed class RobotMappingSessionTests
     }
 
     [Fact]
+    public async Task SessionView_CarriesTheLiveScanStatus_FromThePreviewAndThePollTracker()
+    {
+        var world = new World();
+        await world.StartAsync();
+        await world.RobotAnswersAsync(RobotCommandKinds.StartMapping, RobotCommandStates.Arrived);
+        var handler = new ReceiveMappingPreviewCommandHandler(world.Sessions, world.Previews, world.Events, new MappingSettings(), world.Clock);
+        var queries = new SmartCampus.Application.Features.Mapping.Queries.MappingSessionQueryHandlers(world.Sessions, world.Previews, world.Polls);
+        var grid = new MappingPreviewGrid(400, 300, 0.05, -10, -7.5, 1, 1200);
+
+        world.Clock.Now = T0.AddSeconds(3);
+        await handler.Handle(new(world.Robot.RobotCode, world.Session.Id, T0.AddSeconds(2), Png(400, 300), grid,
+            new MappingRobotPose(1.5, -2, 0.25)), CancellationToken.None);
+        var view = await queries.Handle(new SmartCampus.Application.Features.Mapping.Queries.GetMappingSessionQuery(world.Session.Id),
+            CancellationToken.None);
+
+        Assert.Equal(T0.AddSeconds(-2), view.LastPollAt);
+        Assert.Equal(T0.AddSeconds(3), view.LastPreviewAt);
+        Assert.Equal(1200, view.KnownCells);
+        Assert.Equal(0.05, view.Resolution);
+        Assert.Equal(T0.AddSeconds(3), view.LastMapChangeAt);
+        Assert.Equal(new MappingRobotPose(1.5, -2, 0.25), view.RobotPose);
+        Assert.Equal(new MappingPreviewImageView(400, 300, T0.AddSeconds(2), 400, 300, -10, -7.5, 1), view.PreviewImage);
+        Assert.Equal(RobotCommandStates.Arrived, view.StartCommand!.Status);
+        Assert.Null(view.StartCommand.FailureReason);
+        Assert.Equal(T0, view.StartCommand.UpdatedAt);
+        Assert.Null(view.StopCommand);
+
+        // The same number of known cells: the scan stands still since the last change; no TF: no pose.
+        world.Clock.Now = T0.AddSeconds(20);
+        await handler.Handle(new(world.Robot.RobotCode, world.Session.Id, T0.AddSeconds(19), Png(400, 300), grid, null), CancellationToken.None);
+        var still = (await queries.Handle(new SmartCampus.Application.Features.Mapping.Queries.ListMappingSessionsQuery(true),
+            CancellationToken.None)).Single();
+        Assert.Equal(T0.AddSeconds(3), still.LastMapChangeAt);
+        Assert.Null(still.RobotPose);
+
+        world.Clock.Now = T0.AddSeconds(30);
+        await handler.Handle(new(world.Robot.RobotCode, world.Session.Id, T0.AddSeconds(29), Png(400, 300), grid with { KnownCells = 1500 },
+            null), CancellationToken.None);
+        Assert.Equal(T0.AddSeconds(30), MappingSessionView.From(world.Session, world.Sessions.Commands, world.Previews.Get(world.Session.Id))
+            .LastMapChangeAt);
+    }
+
+    [Fact]
+    public async Task SessionView_FromAnOlderBridge_HasThePreviewButNoGridOrPose()
+    {
+        var world = new World();
+        await world.StartAsync();
+        await world.RobotAnswersAsync(RobotCommandKinds.StartMapping, RobotCommandStates.Arrived);
+        var handler = new ReceiveMappingPreviewCommandHandler(world.Sessions, world.Previews, world.Events, new MappingSettings(), world.Clock);
+
+        Assert.True((await handler.Handle(new(world.Robot.RobotCode, world.Session.Id, T0, Png(64, 64)), CancellationToken.None)).Accepted);
+        var view = MappingSessionView.From(world.Session, world.Sessions.Commands, world.Previews.Get(world.Session.Id));
+
+        Assert.Null(view.KnownCells);
+        Assert.Null(view.Resolution);
+        Assert.Null(view.LastMapChangeAt);
+        Assert.Null(view.RobotPose);
+        Assert.Equal(new MappingPreviewImageView(64, 64, T0, null, null, null, null, null), view.PreviewImage);
+        Assert.Null(view.LastPollAt);
+    }
+
+    [Theory]
+    [InlineData(0, 300, 0.05, 1, 10)]
+    [InlineData(400, 300, 0, 1, 10)]
+    [InlineData(400, 300, 0.05, 0, 10)]
+    [InlineData(400, 300, 0.05, 1, 120_001)]
+    public async Task Preview_RefusesInconsistentGridMetadata(int width, int height, double resolution, int cellsPerPixel, int knownCells)
+    {
+        var world = new World();
+        await world.StartAsync();
+        await world.RobotAnswersAsync(RobotCommandKinds.StartMapping, RobotCommandStates.Arrived);
+        var handler = new ReceiveMappingPreviewCommandHandler(world.Sessions, world.Previews, world.Events, new MappingSettings(), world.Clock);
+
+        var error = await Assert.ThrowsAsync<FluentValidation.ValidationException>(() => handler.Handle(new(world.Robot.RobotCode,
+            world.Session.Id, T0, Png(64, 64), new MappingPreviewGrid(width, height, resolution, 0, 0, cellsPerPixel, knownCells)),
+            CancellationToken.None));
+
+        Assert.Equal("PREVIEW_INVALID", Assert.Single(error.Errors).ErrorCode);
+        Assert.Null(world.Previews.Get(world.Session.Id));
+    }
+
+    [Fact]
+    public async Task SessionView_ReportsAFailedStartWithItsReason()
+    {
+        var world = new World();
+        await world.StartAsync();
+        world.Clock.Now = T0.AddSeconds(8);
+        await world.RobotAnswersAsync(RobotCommandKinds.StartMapping, RobotCommandStates.Failed, "LAUNCH_FAILED");
+
+        var view = MappingSessionView.From(world.Session, world.Sessions.Commands);
+
+        Assert.Equal(new MappingCommandStatusView(world.Session.StartCommandId!.Value, RobotCommandStates.Failed, "LAUNCH_FAILED", T0.AddSeconds(8)),
+            view.StartCommand);
+    }
+
+    [Fact]
     public async Task Poll_DeliversStartMapping_WithoutTelemetry_AndOnlyToTheStreamThatReceivedIt()
     {
         var world = new World();

@@ -1,4 +1,5 @@
 using MediatR;
+using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Mapping;
 using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
@@ -13,7 +14,8 @@ public sealed record ListMappingSessionsQuery(bool ActiveOnly, int Take = 20) : 
 
 public sealed record GetMappingPreviewQuery(Guid SessionId) : IQuery<MappingPreviewFrame>;
 
-public sealed class MappingSessionQueryHandlers(IMappingSessionRepository sessions, IMappingPreviewStore previews)
+public sealed class MappingSessionQueryHandlers(IMappingSessionRepository sessions, IMappingPreviewStore previews,
+    IRobotCommandPollTracker? polls = null)
     : IRequestHandler<GetMappingSessionQuery, MappingSessionView>,
       IRequestHandler<ListMappingSessionsQuery, IReadOnlyList<MappingSessionView>>,
       IRequestHandler<GetMappingPreviewQuery, MappingPreviewFrame>
@@ -22,14 +24,16 @@ public sealed class MappingSessionQueryHandlers(IMappingSessionRepository sessio
     {
         var session = await sessions.ReadAsync(query.SessionId, ct)
             ?? throw new NotFoundException("Không tìm thấy phiên quét.", "MAPPING_SESSION_NOT_FOUND");
-        return MappingSessionView.From(session, await sessions.ListSessionCommandsAsync(session.Id, ct), previews.Get(session.Id)?.ReceivedAt);
+        return MappingSessionView.From(session, await sessions.ListSessionCommandsAsync(session.Id, ct), previews.Get(session.Id),
+            polls?.LastPollAt(session.RobotId));
     }
 
     public async Task<IReadOnlyList<MappingSessionView>> Handle(ListMappingSessionsQuery query, CancellationToken ct)
     {
         var list = new List<MappingSessionView>();
         foreach (var session in await sessions.ListAsync(query.ActiveOnly, Math.Clamp(query.Take, 1, 100), ct))
-            list.Add(MappingSessionView.From(session, await sessions.ListSessionCommandsAsync(session.Id, ct), previews.Get(session.Id)?.ReceivedAt));
+            list.Add(MappingSessionView.From(session, await sessions.ListSessionCommandsAsync(session.Id, ct), previews.Get(session.Id),
+            polls?.LastPollAt(session.RobotId)));
         return list;
     }
 

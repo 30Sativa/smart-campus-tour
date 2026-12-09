@@ -74,10 +74,15 @@ public sealed class CreateMapVersionCommandHandler(
             repository.Add(area);
         }
 
+        // A package uploaded to an area that already has versions is an edit of its newest one ("Tải lên · chỉnh từ vN"):
+        // the highest VersionNumber, retired or not, which is the version the new one follows. Read under the area lock
+        // taken above, so two uploads at once each name the version they actually follow.
+        var latest = isNewArea ? null : await repository.FindLatestMapVersionAsync(area!.AreaKey, cancellationToken);
+        var origin = latest is null ? MapVersionOrigin.Upload : new MapVersionOrigin(MapVersionSources.Edited, SourceMapVersionId: latest.Id);
         var mapVersion = await MapVersionCreator.CreateAsync(repository, area!, package, request.PackageBytes, requestHash,
-            command.ActorUserId, request.RequestId, timeProvider.GetUtcNow(), MapVersionOrigin.Upload, "MAP_VERSION_UPLOADED",
+            command.ActorUserId, request.RequestId, timeProvider.GetUtcNow(), origin, "MAP_VERSION_UPLOADED",
             cancellationToken);
-        return MapPoiReadModelMapper.ToMapView(mapVersion, areaName);
+        return MapPoiReadModelMapper.ToMapView(mapVersion, areaName) with { SourceVersionNumber = latest?.VersionNumber };
     }
 
 
