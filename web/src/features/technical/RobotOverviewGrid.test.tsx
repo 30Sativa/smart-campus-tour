@@ -22,6 +22,21 @@ const grid = (robots: TechnicalRobotSummary[], fleet?: PhysicalRobotOption[]) =>
 )
 
 describe('Technical overview robot cards', () => {
+  // The screenshot case: amr-02 is the one online robot and came last from the server; it now opens the grid.
+  it('shows online robots first and keeps the server order inside each connection state', () => {
+    grid([
+      robot({ id: 'a', robotCode: 'amr-awaiting', connectionStatus: 'AWAITING_DATA', syncFresh: false }),
+      robot({ id: 'o', robotCode: 'amr-offline', connectionStatus: 'DISCONNECTED', syncFresh: false }),
+      robot({ id: 'u', robotCode: 'amr-unconfirmed', connectionStatus: 'UNCONFIRMED', syncFresh: false, lastSeenAt: null }),
+      robot({ id: 'c1', robotCode: 'amr-online-1' }),
+      robot({ id: 'w', robotCode: 'amr-wrong-map', connectionStatus: 'WRONG_MAP' }),
+      robot({ id: 'c2', robotCode: 'amr-online-2' }),
+    ])
+    expect(screen.getAllByRole('listitem').map(card => card.getAttribute('aria-label'))).toEqual([
+      'Robot amr-online-1', 'Robot amr-online-2', 'Robot amr-wrong-map', 'Robot amr-offline', 'Robot amr-awaiting', 'Robot amr-unconfirmed',
+    ])
+  })
+
   it('draws only current readings, marks stale ones and flags low battery and high CPU in words', () => {
     grid([
       robot({ id: 'low', robotCode: 'amr-low', batteryPercent: 12, cpuPercent: 91 }),

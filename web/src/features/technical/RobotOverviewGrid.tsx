@@ -9,6 +9,7 @@ import { setupText, wrongMapText } from './technical-format'
 import { LiveDot, ToneBadge, techGhostButtonClass, techLineButtonClass } from './TechnicalUi'
 import { OverviewCard } from './TechnicalOverviewCharts'
 import { OVERVIEW_BAR, overviewBorderClass, overviewDotClass, overviewTextClass } from './overview-palette'
+import { onlineRobotsFirst } from './robot-order'
 
 /**
  * The robots of the Technical overview, one short card each: readiness, connection and map, battery and Mini PC load.
@@ -154,7 +155,8 @@ function gridTitle(count: number, attention: number) {
 }
 
 /**
- * Every robot in use, as cards in the server's order so a refresh never shuffles them under the pointer.
+ * Every robot in use as cards, online robots first (`onlineRobotsFirst`, shared with the robot table); robots in the
+ * same connection state keep the server's order, so a refresh only moves a card when its connection changes.
  * `physical` is the robot list, which carries the server readiness; it may still be loading.
  */
 export function RobotOverviewGrid({ robots, physical, mapLabelOf, collectedAt = null, empty }: {
@@ -174,7 +176,7 @@ export function RobotOverviewGrid({ robots, physical, mapLabelOf, collectedAt = 
       action={robots.length > 0 ? <Link to="/technical/robots" className={techGhostButtonClass}>Xem tất cả robot</Link> : undefined}>
       {robots.length === 0 ? empty : (
         <ul className="grid gap-3 px-[18px] py-4 sm:grid-cols-2">
-          {robots.map(robot => <RobotCard key={robot.id} robot={robot} readiness={readinessOf(robot)} mapLabel={mapLabelOf(robot.assignedMapKey)} cpuSamples={cpuSamples[robot.id]} />)}
+          {onlineRobotsFirst(robots).map(robot => <RobotCard key={robot.id} robot={robot} readiness={readinessOf(robot)} mapLabel={mapLabelOf(robot.assignedMapKey)} cpuSamples={cpuSamples[robot.id]} />)}
         </ul>
       )}
     </OverviewCard>

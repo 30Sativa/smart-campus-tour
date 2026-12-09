@@ -523,6 +523,27 @@ describe('Technical Staff API integration', () => {
     expect(screen.queryByRole('button', { name: 'Làm mới' })).not.toBeInTheDocument()
   })
 
+  it('lists online robots first inside the chosen filter, keeping the server order within each state', async () => {
+    physicalRobots = [
+      makePhysicalRobot({ id: 'robot-1', robotCode: 'amr-01', displayName: 'AMR 01', connectionStatus: 'AWAITING_DATA' }),
+      makePhysicalRobot({ id: 'robot-3', robotCode: 'amr-03', displayName: 'AMR 03', connectionStatus: 'UNCONFIRMED' }),
+      makePhysicalRobot({ id: 'robot-7', robotCode: 'amr-07', displayName: 'AMR 07', connectionStatus: 'DISCONNECTED' }),
+      makePhysicalRobot({ id: 'robot-2', robotCode: 'amr-02', displayName: 'AMR 02', connectionStatus: 'CONNECTED' }),
+      makePhysicalRobot({ id: 'robot-9', robotCode: 'amr-09', displayName: 'AMR 09', connectionStatus: 'CONNECTED', deactivatedAt: '2026-11-01T00:00:00Z', deactivationReason: 'Hỏng động cơ' }),
+      makePhysicalRobot({ id: 'robot-5', robotCode: 'amr-05', displayName: 'AMR 05', connectionStatus: 'CONNECTED' }),
+    ]
+    renderPage(<TechnicalRobotsPage />)
+    const codes = () => screen.getAllByRole('row').slice(1).map(row => within(row).getByText(/^amr-\d+$/).textContent)
+    // The robot out of use stays out of the default list; sorting never brings it back.
+    expect(await screen.findByText('5 robot đang dùng')).toBeInTheDocument()
+    expect(codes()).toEqual(['amr-02', 'amr-05', 'amr-07', 'amr-01', 'amr-03'])
+    const filter = within(screen.getByRole('group', { name: 'Lọc robot' }))
+    fireEvent.click(filter.getByRole('button', { name: 'Tất cả' }))
+    expect(codes()).toEqual(['amr-02', 'amr-09', 'amr-05', 'amr-07', 'amr-01', 'amr-03'])
+    fireEvent.click(filter.getByRole('button', { name: 'Ngừng sử dụng' }))
+    expect(codes()).toEqual(['amr-09'])
+  })
+
   it('drops robot from the URL when the setup dialog a link opened closes', async () => {
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/technical/robots?robot=robot-1']}>
       <LocationText /><Routes><Route path="/technical/robots" element={<TechnicalRobotsPage />} /></Routes>

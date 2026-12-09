@@ -18,6 +18,7 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { areaLabel, duplicateAreaNames, mapCheckLabel, mapShortLabel } from '../../features/technical/poi-labels'
 import { DeploymentCheckForm } from '../../features/technical/DeploymentCheckForm'
 import { ReadinessBadge } from '../../features/technical/ReadinessBadge'
+import { onlineRobotsFirst } from '../../features/technical/robot-order'
 import { RobotCredentialPanel } from './RobotCredentialPanel'
 import { CopyValue, KeyLeaveDialog, MiniPcSetupScript, type MiniPcSetup } from '../../features/technical/MiniPcSetupScript'
 import { Notice } from '../../components/ui/Notice'
@@ -106,7 +107,8 @@ export default function TechnicalRobotsPage() {
   const showDetail = () => { clearLink(); setDialog(current => current && { view: 'detail', robotId: current.robotId }) }
   const closeDialog = () => { clearLink(); setReturnTo(null); setDialog(null) }
   const strip = selected && returnTo ? <ReturnStrip returnTo={returnTo} robot={selected} /> : undefined
-  const visibleRobots = robots.data?.filter(robot => filter === 'all' || Boolean(robot.deactivatedAt) === showDeactivated)
+  // Online robots first, sorted within what the filter kept; robots in the same connection state keep the server's order.
+  const visibleRobots = robots.data && onlineRobotsFirst(robots.data.filter(robot => filter === 'all' || Boolean(robot.deactivatedAt) === showDeactivated))
   const heldCount = robots.data?.filter(robot => !robot.deactivatedAt && isHeld(robot)).length ?? 0
 
   return (
