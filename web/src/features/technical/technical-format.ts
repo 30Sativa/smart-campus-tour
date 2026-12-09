@@ -303,6 +303,8 @@ export const dispatchText = {
 export const mapText = {
   usedByRobot: (name: string | null, code: string) => name ? `Robot đang dùng: ${name} (${code})` : `Robot đang dùng: ${code}`,
   openRobotSetup: 'Mở thiết lập robot',
+  /** Area title badge when no robot is assigned to any of its versions. */
+  noRobotForArea: 'Chưa có robot',
   noRobotUsingMap: 'Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ của robot.',
   openRobotsPage: 'Mở trang Robot',
   download: 'Tải tệp bản đồ (.zip)',
@@ -439,6 +441,7 @@ export const mappingText = {
   guide: 'Lái robot bằng teleop trên MiniPC. Web chỉ hiện bản đồ đang dựng. Bấm Kết thúc khi đã đi hết khu vực.',
   waitingStart: 'Đang chờ robot bắt đầu quét. Bản đồ đang dựng sẽ hiện khi robot gửi ảnh đầu tiên.',
   noPreview: 'Chưa có ảnh bản đồ đang dựng.',
+  noPreviewAfterMinute: 'Chưa nhận ảnh từ robot sau 1 phút. Kiểm dịch vụ Fleet trên MiniPC (robot fleet status) hoặc Hủy phiên.',
   previewAlt: (areaName: string) => `Bản đồ đang dựng của ${areaName}`,
   finish: 'Kết thúc',
   finishing: 'Đang gửi…',

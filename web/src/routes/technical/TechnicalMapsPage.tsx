@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Activity, Bot, CircleCheck, Layers, LoaderCircle, Radar } from 'lucide-react'
+import { Activity, Bot, CircleCheck, Layers, LoaderCircle, Plus, Radar } from 'lucide-react'
 import { PageHeader } from '../../components/ui/ConsolePrimitives'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { buttonClass } from '../../components/ui/ui-classes'
@@ -21,8 +21,6 @@ type AddMapTarget = {
   source: AddMapSource
   areaKey?: string
   robotId?: string
-  request: number
-  focus: boolean
 }
 
 /** What each figure counts, per version; the table keeps an area when any of its versions is counted. */
@@ -35,22 +33,16 @@ const MAP_FILTER: Record<MapFilter, (item: MapVersionItem) => boolean> = {
 }
 
 /**
- * Map versions: figures that filter the list, the areas and their versions, and the unified "Thêm bản đồ" panel
- * beside them (upload .zip or scan with a robot).
+ * Map versions: the scans still running, figures that filter the list, and the areas with their versions. Adding a
+ * map (upload .zip or scan with a robot) is a popup opened from the two buttons at the top or from an area.
  */
 export default function TechnicalMapsPage() {
   const maps = useAllMapVersions()
   const [searchParams] = useSearchParams()
   // `?scan=1` (with `scanRobot`/`scanArea` from a failed scan's "Thử lại") opens "Thêm bản đồ" on "Quét bằng robot".
-  const [addMapTarget, setAddMapTarget] = useState<AddMapTarget>(() => searchParams.get('scan')
-    ? {
-        source: 'scan',
-        robotId: searchParams.get('scanRobot') ?? undefined,
-        areaKey: searchParams.get('scanArea') ?? undefined,
-        request: 1,
-        focus: true,
-      }
-    : { source: 'upload', request: 0, focus: false })
+  const [addMap, setAddMap] = useState<AddMapTarget | null>(() => searchParams.get('scan')
+    ? { source: 'scan', robotId: searchParams.get('scanRobot') ?? undefined, areaKey: searchParams.get('scanArea') ?? undefined }
+    : null)
   const [retiring, setRetiring] = useState<MapVersionItem | null>(null)
   const [tab, setTab] = useState<'active' | 'retired'>('active')
   const [filter, setFilter] = useState<MapFilter>('all')
@@ -73,14 +65,16 @@ export default function TechnicalMapsPage() {
         title="Bản đồ"
         description="Thêm bản đồ bằng tệp .zip hoặc quét bằng robot, gán cho robot và kiểm tra triển khai trước khi dùng cho POI và Tour."
         action={
-          <button
-            type="button"
-            className={buttonClass('secondary')}
-            onClick={() => setAddMapTarget(current => ({ source: 'scan', request: current.request + 1, focus: true }))}
-          >
-            <Radar size={15} aria-hidden="true" />
-            {mappingText.scanWithRobot}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={buttonClass('secondary')} onClick={() => setAddMap({ source: 'scan' })}>
+              <Radar size={15} aria-hidden="true" />
+              {mappingText.scanWithRobot}
+            </button>
+            <button type="button" className={buttonClass('primary')} onClick={() => setAddMap({ source: 'upload' })}>
+              <Plus size={15} aria-hidden="true" />
+              {mappingText.addMapTitle}
+            </button>
+          </div>
         }
       />
       <ActiveScans />
@@ -99,24 +93,23 @@ export default function TechnicalMapsPage() {
       <SlidingSwitch className="mb-3" label="Lọc theo tình trạng sử dụng" value={tab} onChange={setTab}
         options={[{ value: 'active', label: 'Đang dùng' }, { value: 'retired', label: `Ngừng sử dụng${retired.length > 0 ? ` (${retired.length})` : ''}` }]} />
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-        {maps.isPending ? <section className={techPanelClass}><p className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#5b6b7f]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải…</p></section>
-          : maps.error ? <section className={techPanelClass}><div role="alert" className="space-y-2 p-4 text-[13px] text-[#b23e31]"><p>{errorText(maps.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void maps.refetch()}>Tải lại danh sách bản đồ</button></div></section>
-          : tab === 'retired' ? <RetiredMapList items={retired} />
-          : items.length ? <MapVersionTable items={items} initialMapVersionId={searchParams.get('map')} filter={filter === 'all' ? undefined : MAP_FILTER[filter]} onClearFilter={() => setFilter('all')}
-            onUpload={area => setAddMapTarget(current => ({ source: 'upload', areaKey: area.areaKey, request: current.request + 1, focus: true }))} onRetire={setRetiring} />
-          : <section className={techPanelClass}><EmptyState variant="empty" title={retired.length ? 'Không có bản đồ đang dùng' : 'Chưa có bản đồ'} description={retired.length ? 'Mọi phiên bản đã ngừng sử dụng. Mở lại ở tab Ngừng sử dụng hoặc thêm bản đồ mới.' : 'Tải tệp .zip hoặc quét bằng robot ở khung Thêm bản đồ.'} /></section>}
+      {maps.isPending ? <section className={techPanelClass}><p className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#5b6b7f]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải…</p></section>
+      : maps.error ? <section className={techPanelClass}><div role="alert" className="space-y-2 p-4 text-[13px] text-[#b23e31]"><p>{errorText(maps.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void maps.refetch()}>Tải lại danh sách bản đồ</button></div></section>
+      : tab === 'retired' ? <RetiredMapList items={retired} />
+      : items.length ? <MapVersionTable items={items} initialMapVersionId={searchParams.get('map')} filter={filter === 'all' ? undefined : MAP_FILTER[filter]} onClearFilter={() => setFilter('all')}
+        onUpload={area => setAddMap({ source: 'upload', areaKey: area.areaKey })} onRetire={setRetiring} />
+      : <section className={techPanelClass}><EmptyState variant="empty" title={retired.length ? 'Không có bản đồ đang dùng' : 'Chưa có bản đồ'} description={retired.length ? 'Mọi phiên bản đã ngừng sử dụng. Mở lại ở tab Ngừng sử dụng hoặc thêm bản đồ mới.' : 'Bấm Thêm bản đồ để tải tệp .zip, hoặc Quét bằng robot.'} /></section>}
 
+      {addMap && (
         <AddMapPanel
-          key={`${addMapTarget.source}-${addMapTarget.areaKey ?? 'new'}-${addMapTarget.robotId ?? ''}-${addMapTarget.request}`}
+          key={`${addMap.source}-${addMap.areaKey ?? ''}-${addMap.robotId ?? ''}`}
           activeVersions={items}
-          initialSource={addMapTarget.source}
-          initialAreaKey={addMapTarget.areaKey}
-          initialRobotId={addMapTarget.robotId}
-          focusOnMount={addMapTarget.focus}
-          onDone={() => setAddMapTarget(current => ({ source: 'upload', request: current.request, focus: false }))}
+          initialSource={addMap.source}
+          initialAreaKey={addMap.areaKey}
+          initialRobotId={addMap.robotId}
+          onClose={() => setAddMap(null)}
         />
-      </div>
+      )}
       {retiring && <RetireMapDialog key={retiring.map.id} map={retiring.map} onClose={() => setRetiring(null)} />}
     </TechnicalPage>
   )

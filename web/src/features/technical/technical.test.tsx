@@ -250,7 +250,8 @@ describe('Technical Staff API integration', () => {
     // Areas stack with their versions under them; the version row names the robot on it and its readiness.
     expect(screen.getByRole('region', { name: 'Danh sách bản đồ theo khu vực' })).toHaveTextContent('Khu vực và phiên bản')
     expect(screen.getByText(/AMR 01 đang dùng/)).toBeInTheDocument()
-    expect(screen.getByText('Đã kiểm · amr-01')).toBeInTheDocument()
+    // Once on the area title (the version in use) and once on that version's row.
+    expect(screen.getAllByText('Đã kiểm · amr-01')).toHaveLength(2)
     expect(screen.getByText('Dùng được để soạn POI')).toBeInTheDocument()
     expect(screen.getByText('Có robot sẵn sàng')).toBeInTheDocument()
     expect(screen.queryByText('Đủ điều kiện tạo POI')).not.toBeInTheDocument()
@@ -327,11 +328,12 @@ describe('Technical Staff API integration', () => {
     expect(screen.getByText('Không có khu vực nào phù hợp')).toBeInTheDocument()
   })
 
-  it('opens the upload form beside the list on the area whose detail asked for a new version', async () => {
+  it('opens the upload popup on the area whose detail asked for a new version', async () => {
     renderPage(<TechnicalMapsPage />)
     fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Library · v1' }))
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Library · v1' })).getByRole('button', { name: 'Tải phiên bản mới' }))
-    const form = within(screen.getByRole('region', { name: 'Thêm bản đồ' }))
+    expect(screen.queryByRole('dialog', { name: 'Library · v1' })).not.toBeInTheDocument()
+    const form = within(screen.getByRole('dialog', { name: 'Thêm bản đồ' }))
     expect(form.getByText('Phiên bản mới cho Library')).toBeInTheDocument()
     expect(form.getByLabelText('Tải tệp .zip')).toBeChecked()
     await waitFor(() => expect(form.getByLabelText('Khu vực')).toHaveValue('library'))
@@ -346,9 +348,11 @@ describe('Technical Staff API integration', () => {
 
   it('uploads a new map version into the selected existing area and reports the server version', async () => {
     renderPage(<TechnicalMapsPage />)
-    // The form sits beside the list, with no dialog to open first.
-    const panel = within(await screen.findByRole('region', { name: 'Thêm bản đồ' }))
+    // The form is a popup, closed until "Thêm bản đồ" at the top opens it.
+    await screen.findByText('Library')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm bản đồ' }))
+    const panel = within(screen.getByRole('dialog', { name: 'Thêm bản đồ' }))
     await panel.findByRole('option', { name: /Library · library/ })
     fireEvent.change(panel.getByLabelText('Mã khu vực'), { target: { value: 'library' } })
     expect(await panel.findByRole('alert')).toHaveTextContent('Mã khu vực đã tồn tại')
@@ -372,6 +376,7 @@ describe('Technical Staff API integration', () => {
     expect(form.get('areaName')).toBe('Library')
     expect(form.get('requestId')).toBeTruthy()
     expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Đã lưu Library · v2')
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Thêm bản đồ' })).not.toBeInTheDocument())
   })
 
   it('shows area lookup errors and retries the complete catalog', async () => {
@@ -379,7 +384,8 @@ describe('Technical Staff API integration', () => {
     renderPage(<TechnicalMapsPage />)
     // The version list asks for the areas too; wait for it so its lookup does not restart the one the form shows.
     await screen.findByText('Library')
-    const panel = within(await screen.findByRole('region', { name: 'Thêm bản đồ' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm bản đồ' }))
+    const panel = within(screen.getByRole('dialog', { name: 'Thêm bản đồ' }))
     expect(await panel.findByText('Area lookup unavailable.')).toBeInTheDocument()
     failMapAreaLookup = false
     fireEvent.click(panel.getByRole('button', { name: 'Tải lại danh sách khu vực' }))

@@ -81,7 +81,8 @@ describe('shared area names on Technical screens', () => {
   it('refuses a new area whose name another area has while it is typed, then accepts a new name', async () => {
     stubApi()
     renderPage(<TechnicalMapsPage />)
-    const panel = within(await screen.findByRole('region', { name: 'Thêm bản đồ' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Thêm bản đồ' }))
+    const panel = within(screen.getByRole('dialog', { name: 'Thêm bản đồ' }))
     await waitFor(() => expect(panel.queryByText('Đang tải danh sách khu vực…')).not.toBeInTheDocument())
     fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: '  betea ' } })
     expect(panel.getByRole('alert')).toHaveTextContent('Đã có khu vực tên Betea (betea). Chọn khu vực đó trong danh sách hoặc đặt tên khác.')
