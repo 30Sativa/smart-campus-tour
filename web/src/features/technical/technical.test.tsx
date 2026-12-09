@@ -356,10 +356,13 @@ describe('Technical Staff API integration', () => {
     await panel.findByRole('option', { name: /Library · library/ })
     fireEvent.change(panel.getByLabelText('Mã khu vực'), { target: { value: 'library' } })
     expect(await panel.findByRole('alert')).toHaveTextContent('Mã khu vực đã tồn tại')
-    expect(panel.getByRole('button', { name: 'Tải lên' })).toBeDisabled()
+    // A new area opens on the scan tab; the duplicate key keeps its button grey too.
+    expect(panel.getByRole('button', { name: 'Bắt đầu quét' })).toBeDisabled()
 
+    // An existing area moves the tab to .zip on its own.
     fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'library' } })
     expect(panel.getByLabelText('Khu vực')).toHaveValue('library')
+    expect(panel.getByLabelText('Tải tệp .zip')).toBeChecked()
     expect(panel.queryByLabelText('Mã khu vực')).not.toBeInTheDocument()
     expect(panel.queryByLabelText('Tên khu vực')).not.toBeInTheDocument()
     const fileInput = panel.getByLabelText('Tệp bản đồ (.zip)') as HTMLInputElement

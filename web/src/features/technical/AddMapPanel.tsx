@@ -23,6 +23,7 @@ const formatSize = (bytes: number) =>
 export type AddMapPanelProps = {
   /** Active (non-retired) map versions, used to count existing versions per area in the selector. */
   activeVersions: MapVersionItem[]
+  /** Opens on this tab and keeps it; without it the tab follows the area (new: scan, existing: upload). */
   initialSource?: AddMapSource
   initialAreaKey?: string
   initialRobotId?: string
@@ -31,13 +32,13 @@ export type AddMapPanelProps = {
 }
 
 /**
- * Unified "Thêm bản đồ" popup: 1) Nguồn ([Tải tệp .zip] | [Quét bằng robot]) with its source-specific input,
- * 2) Khu vực (single dropdown starting with "+ Khu vực mới" plus existing areas with code and version count),
- * 3) one action button ("Tải lên" or "Bắt đầu quét").
+ * Unified "Thêm bản đồ" popup: 1) Khu vực (single dropdown starting with "+ Khu vực mới" plus existing areas with
+ * code and version count), 2) Nguồn ([Quét bằng robot] | [Tải tệp .zip]) defaulting by area, with its input,
+ * 3) one action button ("Bắt đầu quét" or "Tải lên").
  */
 export function AddMapPanel({
   activeVersions,
-  initialSource = 'upload',
+  initialSource,
   initialAreaKey,
   initialRobotId,
   onClose,
@@ -50,10 +51,12 @@ export function AddMapPanel({
   const clearMap = useClearRobotMap()
   const mapLabelOf = useMapShortLabel()
 
-  const [source, setSource] = useState<AddMapSource>(initialSource)
-  const robots = usePhysicalRobots(source === 'scan')
-
   const [areaChoice, setAreaChoice] = useState<string>(initialAreaKey ?? NEW_AREA_VALUE)
+  // Until the tab is pressed (or the popup was opened for one source), it follows the area: a new area is scanned,
+  // an existing one gets an edited package as its next version.
+  const [pickedSource, setPickedSource] = useState<AddMapSource | null>(initialSource ?? null)
+  const source: AddMapSource = pickedSource ?? (areaChoice === NEW_AREA_VALUE ? 'scan' : 'upload')
+  const robots = usePhysicalRobots(source === 'scan')
   const [newName, setNewName] = useState('')
   const [newKey, setNewKey] = useState('')
   const [keyEdited, setKeyEdited] = useState(false)
@@ -64,9 +67,9 @@ export function AddMapPanel({
   const [unassigning, setUnassigning] = useState<PhysicalRobotOption | null>(null)
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
 
-  // The dialog focuses itself on open; move on to the chosen source so the keyboard starts where the eye does.
+  // The dialog focuses itself on open; move on to the first step so the keyboard starts where the eye does.
   useEffect(() => {
-    formRef.current?.querySelector<HTMLElement>('input[type=radio]:checked')?.focus({ preventScroll: true })
+    formRef.current?.querySelector<HTMLElement>('#add-map-area')?.focus({ preventScroll: true })
   }, [])
 
   const versionCountByArea = useMemo(() => {
@@ -111,8 +114,8 @@ export function AddMapPanel({
     setRequestId(crypto.randomUUID())
   }
   const switchSource = (next: AddMapSource) => {
+    setPickedSource(next)
     if (next === source) return
-    setSource(next)
     fieldChanged()
   }
   const pickFile = (file: File | null | undefined) => {
@@ -168,110 +171,7 @@ export function AddMapPanel({
     <>
       <Modal open size="lg" title={mappingText.addMapTitle} description={targetName ? `Phiên bản mới cho ${targetName}` : mappingText.addMapDescription} onClose={onClose}>
         <form ref={formRef} id="add-map-form" className="grid gap-4 pt-1" onSubmit={submit}>
-          {/* Bước 1: Nguồn */}
-          <fieldset>
-            <legend className={labelClass}>Nguồn</legend>
-            <div className="mt-1 flex gap-0.5 rounded-[10px] bg-[#eef2f6] p-[3px]">
-              <label className={segment(source === 'upload')}>
-                <input className="sr-only" type="radio" name="add-map-source" checked={source === 'upload'} onChange={() => switchSource('upload')} />
-                {mappingText.sourceUpload}
-              </label>
-              <label className={segment(source === 'scan')}>
-                <input className="sr-only" type="radio" name="add-map-source" checked={source === 'scan'} onChange={() => switchSource('scan')} />
-                {mappingText.sourceScan}
-              </label>
-            </div>
-          </fieldset>
-
-          {source === 'upload' ? (
-            <div>
-              <span className={labelClass} id="map-package-label">Tệp bản đồ (.zip)</span>
-              <label
-                htmlFor="map-package"
-                onDragOver={event => { event.preventDefault(); setDragging(true) }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={event => { event.preventDefault(); setDragging(false); pickFile(event.dataTransfer.files?.[0]) }}
-                className={`mt-1 grid cursor-pointer justify-items-center gap-1.5 rounded-[14px] border-[1.5px] border-dashed px-4 py-[22px] text-center transition-colors duration-150 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#5b9dc9] motion-reduce:transition-none ${dropTone}`}
-              >
-                <span className="grid size-10 place-items-center rounded-xl bg-white text-[#2d719e] ring-1 ring-[#d9e9f5]">
-                  {packageFile ? <FileArchive size={19} aria-hidden="true" /> : <Upload size={19} aria-hidden="true" />}
-                </span>
-                {packageFile
-                  ? <><span className="block max-w-full truncate text-[13.5px] font-semibold text-[#0f172a]">{packageFile.name}</span><span className="text-xs text-[#5b6b7f]">{formatSize(packageFile.size)} · bấm để chọn tệp khác</span></>
-                  : <><span className="text-[13.5px] font-semibold text-[#0f172a]">Kéo thả tệp .zip vào đây</span><span className="text-xs text-[#5b6b7f]">hoặc</span><span aria-hidden="true" className={buttonClass('secondary', 'sm')}>Chọn tệp bản đồ</span></>}
-                <input id="map-package" aria-labelledby="map-package-label" aria-describedby="map-package-help" aria-invalid={Boolean(uploadErrors.package)} className="sr-only" required type="file" accept=".zip,application/zip" onChange={event => pickFile(event.target.files?.[0])} />
-              </label>
-              {uploadErrors.package && <p role="alert" className="mt-1 text-xs text-[#b23e31]">{uploadErrors.package}</p>}
-              <p id="map-package-help" className="mt-1 text-xs text-[#5b6b7f]">{mappingText.zipHint}</p>
-            </div>
-          ) : (
-            <fieldset>
-              <legend className={labelClass}>Robot</legend>
-              <p className="text-xs text-[#5b6b7f]">{mappingText.robotHint}</p>
-              {robots.isPending ? (
-                <p role="status" className="mt-2 text-[13px] text-[#5b6b7f]">Đang tải danh sách robot…</p>
-              ) : robots.isError ? (
-                <div role="alert" className="mt-2 space-y-2 text-[13px] text-[#b23e31]">
-                  <p>{errorText(robots.error)}</p>
-                  <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void robots.refetch()}>Tải lại danh sách robot</button>
-                </div>
-              ) : (
-                <div className="mt-2 space-y-1.5">
-                  {!eligibleRobots.length && <p role="status" className="text-[13px] text-[#334155]">{mappingText.noEligibleRobot}</p>}
-                  {listedRobots.map(({ robot, eligibility }) => {
-                    const eligible = eligibility === 'eligible'
-                    const assignedLabel = eligibility === 'assigned' ? assignedMapText(robot) : null
-                    const connection = robotConnection(robot, now)
-                    return (
-                      <div
-                        key={robot.id}
-                        className={`flex min-h-10 items-center gap-2 rounded-lg border px-3 py-1.5 text-[13px] ${
-                          eligible
-                            ? (robotId === robot.id ? 'border-[#2563eb] bg-[#eff6ff] text-[#0f172a]' : 'border-[#e2e8f0] text-[#334155] hover:bg-[#fafcfe]')
-                            : 'border-[#e2e8f0] bg-[#f8fafc] text-[#64748b]'
-                        }`}
-                      >
-                        <label className={`flex min-w-0 flex-1 items-center gap-2.5 ${eligible ? 'cursor-pointer' : 'cursor-not-allowed'}`}>
-                          <input
-                            type="radio"
-                            name="scan-robot"
-                            value={robot.id}
-                            disabled={!eligible}
-                            checked={eligible && robotId === robot.id}
-                            className="size-4 shrink-0 accent-[#2563eb]"
-                            onChange={() => { setRobotId(robot.id); fieldChanged() }}
-                          />
-                          <span className="min-w-0 flex-1">
-                            <span className="font-semibold">{robot.displayName || robot.robotCode}</span>{' '}
-                            <span className="font-mono text-xs">{robot.robotCode}</span>
-                            {connection && <span className={`ml-1.5 text-xs font-medium ${connection.online ? 'text-emerald-700' : 'text-amber-800'}`}>
-                              · {connection.online && connection.ago ? mappingText.connection.online(connection.ago) : mappingText.connection.offline}
-                            </span>}
-                            {assignedLabel && <span className="block text-xs text-[#64748b]">Đang gán {assignedLabel}</span>}
-                          </span>
-                        </label>
-                        {eligibility === 'assigned' && (
-                          <button
-                            type="button"
-                            className={buttonClass('secondary', 'sm')}
-                            aria-label={`${mappingText.unassign} ${robot.robotCode}`}
-                            onClick={() => { clearMap.reset(); setUnassigning(robot) }}
-                          >
-                            {mappingText.unassign}
-                          </button>
-                        )}
-                        {eligibility === 'not_connected' && <span className="shrink-0 text-xs font-semibold text-[#64748b]">{mappingText.scanReason.not_connected}</span>}
-                        {eligibility === 'in_tour' && <span className="shrink-0 text-xs font-semibold text-[#64748b]">{mappingText.scanReason.in_tour}</span>}
-                        {eligibility === 'scanning' && <span className="shrink-0 text-xs font-semibold text-[#64748b]">{mappingText.scanReason.scanning}</span>}
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </fieldset>
-          )}
-
-          {/* Bước 2: Khu vực */}
+          {/* Bước 1: Khu vực */}
           <div>
             <label className={labelClass} htmlFor="add-map-area">Khu vực</label>
             <select
@@ -360,6 +260,110 @@ export function AddMapPanel({
                 </p>
               )}
             </div>
+          )}
+
+          {/* Bước 2: Nguồn, mặc định theo khu vực */}
+          <fieldset>
+            <legend className={labelClass}>Nguồn</legend>
+            <div className="mt-1 flex gap-0.5 rounded-[10px] bg-[#eef2f6] p-[3px]">
+              <label className={segment(source === 'scan')}>
+                <input className="sr-only" type="radio" name="add-map-source" checked={source === 'scan'} onChange={() => switchSource('scan')} />
+                {mappingText.sourceScan}
+              </label>
+              <label className={segment(source === 'upload')}>
+                <input className="sr-only" type="radio" name="add-map-source" checked={source === 'upload'} onChange={() => switchSource('upload')} />
+                {mappingText.sourceUpload}
+              </label>
+            </div>
+          </fieldset>
+
+          {source === 'upload' ? (
+            <div>
+              <p className="mb-2 text-xs text-[#334155]">{isNew ? mappingText.uploadNoteNewArea : mappingText.uploadNoteExistingArea}</p>
+              <span className={labelClass} id="map-package-label">Tệp bản đồ (.zip)</span>
+              <label
+                htmlFor="map-package"
+                onDragOver={event => { event.preventDefault(); setDragging(true) }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={event => { event.preventDefault(); setDragging(false); pickFile(event.dataTransfer.files?.[0]) }}
+                className={`mt-1 grid cursor-pointer justify-items-center gap-1.5 rounded-[14px] border-[1.5px] border-dashed px-4 py-[22px] text-center transition-colors duration-150 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#5b9dc9] motion-reduce:transition-none ${dropTone}`}
+              >
+                <span className="grid size-10 place-items-center rounded-xl bg-white text-[#2d719e] ring-1 ring-[#d9e9f5]">
+                  {packageFile ? <FileArchive size={19} aria-hidden="true" /> : <Upload size={19} aria-hidden="true" />}
+                </span>
+                {packageFile
+                  ? <><span className="block max-w-full truncate text-[13.5px] font-semibold text-[#0f172a]">{packageFile.name}</span><span className="text-xs text-[#5b6b7f]">{formatSize(packageFile.size)} · bấm để chọn tệp khác</span></>
+                  : <><span className="text-[13.5px] font-semibold text-[#0f172a]">Kéo thả tệp .zip vào đây</span><span className="text-xs text-[#5b6b7f]">hoặc</span><span aria-hidden="true" className={buttonClass('secondary', 'sm')}>Chọn tệp bản đồ</span></>}
+                <input id="map-package" aria-labelledby="map-package-label" aria-describedby="map-package-help" aria-invalid={Boolean(uploadErrors.package)} className="sr-only" required type="file" accept=".zip,application/zip" onChange={event => pickFile(event.target.files?.[0])} />
+              </label>
+              {uploadErrors.package && <p role="alert" className="mt-1 text-xs text-[#b23e31]">{uploadErrors.package}</p>}
+              <p id="map-package-help" className="mt-1 text-xs text-[#5b6b7f]">{mappingText.zipHint}</p>
+            </div>
+          ) : (
+            <fieldset>
+              <legend className={labelClass}>Robot</legend>
+              <p className="text-xs text-[#5b6b7f]">{mappingText.robotHint}</p>
+              {robots.isPending ? (
+                <p role="status" className="mt-2 text-[13px] text-[#5b6b7f]">Đang tải danh sách robot…</p>
+              ) : robots.isError ? (
+                <div role="alert" className="mt-2 space-y-2 text-[13px] text-[#b23e31]">
+                  <p>{errorText(robots.error)}</p>
+                  <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void robots.refetch()}>Tải lại danh sách robot</button>
+                </div>
+              ) : (
+                <div className="mt-2 space-y-1.5">
+                  {!eligibleRobots.length && <p role="status" className="text-[13px] text-[#334155]">{mappingText.noEligibleRobot}</p>}
+                  {listedRobots.map(({ robot, eligibility }) => {
+                    const eligible = eligibility === 'eligible'
+                    const assignedLabel = eligibility === 'assigned' ? assignedMapText(robot) : null
+                    const connection = robotConnection(robot, now)
+                    return (
+                      <div
+                        key={robot.id}
+                        className={`flex min-h-10 items-center gap-2 rounded-lg border px-3 py-1.5 text-[13px] ${
+                          eligible
+                            ? (robotId === robot.id ? 'border-[#2563eb] bg-[#eff6ff] text-[#0f172a]' : 'border-[#e2e8f0] text-[#334155] hover:bg-[#fafcfe]')
+                            : 'border-[#e2e8f0] bg-[#f8fafc] text-[#64748b]'
+                        }`}
+                      >
+                        <label className={`flex min-w-0 flex-1 items-center gap-2.5 ${eligible ? 'cursor-pointer' : 'cursor-not-allowed'}`}>
+                          <input
+                            type="radio"
+                            name="scan-robot"
+                            value={robot.id}
+                            disabled={!eligible}
+                            checked={eligible && robotId === robot.id}
+                            className="size-4 shrink-0 accent-[#2563eb]"
+                            onChange={() => { setRobotId(robot.id); fieldChanged() }}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="font-semibold">{robot.displayName || robot.robotCode}</span>{' '}
+                            <span className="font-mono text-xs">{robot.robotCode}</span>
+                            {connection && <span className={`ml-1.5 text-xs font-medium ${connection.online ? 'text-emerald-700' : 'text-amber-800'}`}>
+                              · {connection.online && connection.ago ? mappingText.connection.online(connection.ago) : mappingText.connection.offline}
+                            </span>}
+                            {assignedLabel && <span className="block text-xs text-[#64748b]">Đang gán {assignedLabel}</span>}
+                          </span>
+                        </label>
+                        {eligibility === 'assigned' && (
+                          <button
+                            type="button"
+                            className={buttonClass('secondary', 'sm')}
+                            aria-label={`${mappingText.unassign} ${robot.robotCode}`}
+                            onClick={() => { clearMap.reset(); setUnassigning(robot) }}
+                          >
+                            {mappingText.unassign}
+                          </button>
+                        )}
+                        {eligibility === 'not_connected' && <span className="shrink-0 text-xs font-semibold text-[#64748b]">{mappingText.scanReason.not_connected}</span>}
+                        {eligibility === 'in_tour' && <span className="shrink-0 text-xs font-semibold text-[#64748b]">{mappingText.scanReason.in_tour}</span>}
+                        {eligibility === 'scanning' && <span className="shrink-0 text-xs font-semibold text-[#64748b]">{mappingText.scanReason.scanning}</span>}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </fieldset>
           )}
 
           {source === 'upload' && uploadErrors.form && (

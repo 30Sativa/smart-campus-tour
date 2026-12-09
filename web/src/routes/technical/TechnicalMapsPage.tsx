@@ -18,7 +18,8 @@ import type { MapVersionItem } from '../../features/technical/api/technical'
 type MapFilter = 'all' | 'usable' | 'ready' | 'unchecked'
 
 type AddMapTarget = {
-  source: AddMapSource
+  /** Set only to force a tab (the scan shortcut, a failed scan's "Thử lại"); otherwise the tab follows the area. */
+  source?: AddMapSource
   areaKey?: string
   robotId?: string
 }
@@ -70,7 +71,7 @@ export default function TechnicalMapsPage() {
               <Radar size={15} aria-hidden="true" />
               {mappingText.scanWithRobot}
             </button>
-            <button type="button" className={buttonClass('primary')} onClick={() => setAddMap({ source: 'upload' })}>
+            <button type="button" className={buttonClass('primary')} onClick={() => setAddMap({})}>
               <Plus size={15} aria-hidden="true" />
               {mappingText.addMapTitle}
             </button>
@@ -97,12 +98,12 @@ export default function TechnicalMapsPage() {
       : maps.error ? <section className={techPanelClass}><div role="alert" className="space-y-2 p-4 text-[13px] text-[#b23e31]"><p>{errorText(maps.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void maps.refetch()}>Tải lại danh sách bản đồ</button></div></section>
       : tab === 'retired' ? <RetiredMapList items={retired} />
       : items.length ? <MapVersionTable items={items} initialMapVersionId={searchParams.get('map')} filter={filter === 'all' ? undefined : MAP_FILTER[filter]} onClearFilter={() => setFilter('all')}
-        onUpload={area => setAddMap({ source: 'upload', areaKey: area.areaKey })} onRetire={setRetiring} />
+        onUpload={area => setAddMap({ areaKey: area.areaKey })} onRetire={setRetiring} />
       : <section className={techPanelClass}><EmptyState variant="empty" title={retired.length ? 'Không có bản đồ đang dùng' : 'Chưa có bản đồ'} description={retired.length ? 'Mọi phiên bản đã ngừng sử dụng. Mở lại ở tab Ngừng sử dụng hoặc thêm bản đồ mới.' : 'Bấm Thêm bản đồ để tải tệp .zip, hoặc Quét bằng robot.'} /></section>}
 
       {addMap && (
         <AddMapPanel
-          key={`${addMap.source}-${addMap.areaKey ?? ''}-${addMap.robotId ?? ''}`}
+          key={`${addMap.source ?? ''}-${addMap.areaKey ?? ''}-${addMap.robotId ?? ''}`}
           activeVersions={items}
           initialSource={addMap.source}
           initialAreaKey={addMap.areaKey}

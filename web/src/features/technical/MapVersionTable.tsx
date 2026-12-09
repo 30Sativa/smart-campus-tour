@@ -213,6 +213,11 @@ export function MapVersionTable({ items, initialMapVersionId, filter, onClearFil
   const paged = usePagination(rows, PAGE_SIZE, `${term}|${filter ? rows.length : 'all'}`)
   const viewedArea = viewing && areas.find(area => area.latest.map.areaKey === viewing.areaKey)
   const unfold = (areaKey: string) => setUnfolded(current => new Set(current).add(areaKey))
+  // Every version, whatever its source: the stored package under the name the server sends with it.
+  const download = (item: MapVersionItem) => (
+    <MapPackageDownloadButton mapVersionId={item.map.id} fileName={item.map.packageFileName} label={mappingText.downloadZip}
+      ariaLabel={`${mappingText.downloadZip} ${mapVersionLabel(item.map)}`} className="inline-block" />
+  )
 
   return (
     <section className={techPanelClass} aria-label="Danh sách bản đồ theo khu vực">
@@ -240,11 +245,12 @@ export function MapVersionTable({ items, initialMapVersionId, filter, onClearFil
                     const openDetail = () => setViewing({ areaKey: map.areaKey, itemId: item.map.id })
                     if (item !== area.latest) {
                       return (
-                        <li key={item.map.id} className="py-0.5 pl-7">
+                        <li key={item.map.id} className="flex flex-wrap items-center gap-x-2 py-0.5 pl-7">
                           <button type="button" aria-label={detailLabel} onClick={openDetail}
                             className="rounded-md text-left text-xs text-[#64748b] tabular-nums underline-offset-2 transition-colors duration-150 hover:text-[#334155] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none">
                             {olderVersionLine(item)}
                           </button>
+                          {download(item)}
                         </li>
                       )
                     }
@@ -262,6 +268,7 @@ export function MapVersionTable({ items, initialMapVersionId, filter, onClearFil
                         <div className="flex flex-wrap items-center justify-end gap-2">
                           {item.runningRobot && <span className="text-xs font-semibold text-[#334155]">{robotLabel(item.runningRobot)} đang dùng</span>}
                           <ToneBadge tone={badge.tone}>{badge.label}</ToneBadge>
+                          {download(item)}
                           <ViewDetailButton label={detailLabel} onClick={openDetail} />
                         </div>
                       </li>

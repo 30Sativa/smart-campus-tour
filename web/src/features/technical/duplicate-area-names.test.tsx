@@ -89,7 +89,8 @@ describe('shared area names on Technical screens', () => {
     expect(panel.getByLabelText('Tên khu vực')).toHaveAttribute('aria-invalid', 'true')
     // The key made from the taken name is that area's key too; one sentence says it, not two.
     expect(panel.getAllByRole('alert')).toHaveLength(1)
-    expect(panel.getByRole('button', { name: 'Tải lên' })).toBeDisabled()
+    // A new area opens on the scan tab, whose button the taken name keeps grey.
+    expect(panel.getByRole('button', { name: 'Bắt đầu quét' })).toBeDisabled()
 
     fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Betea tầng 2' } })
     expect(panel.queryByRole('alert')).not.toBeInTheDocument()
