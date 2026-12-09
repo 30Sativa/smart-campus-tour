@@ -2,18 +2,17 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { Pagination, SearchField } from '../../components/ui/ConsolePrimitives'
 import { Modal } from '../../components/ui/Drawer'
-import type { StatusTone } from '../../components/ui/status-tone'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { usePagination } from '../../components/ui/use-pagination'
 import { useMapRaster } from '../administration/pois/map/use-map-raster'
 import { DetailFact, TechPanelHead, ToneBadge, ViewDetailButton, techPanelClass } from './TechnicalUi'
 import type { MapAreaOption, MapRunningRobot, MapVersionItem } from './api/technical'
-import { mapCheckLabel } from './poi-labels'
 import { useMapLabel, useUploadEditedMapPackage } from './technical-hooks'
-import { canUploadEdited, mapSourceLabel, mapText, mappingText, mapUploadFieldErrors } from './technical-format'
+import { canUploadEdited, mapCheckStatus, mapSourceLabel, mapText, mappingText, mapUploadFieldErrors, versionOrigin } from './technical-format'
 import { MapPackageDownloadButton } from './MapPackageDownloadButton'
 import { ReadinessBadge } from './ReadinessBadge'
-import { readinessView, robotSetupPath } from './robot-readiness'
+import { RobotMapAssignmentModal } from './RobotMapAssignmentModal'
+import { robotSetupPath } from './robot-readiness'
 import { formatDateTime } from '../../components/ui/date-time'
 import { EmptyState } from '../../components/ui/EmptyState'
 
@@ -44,7 +43,7 @@ function versionStatus(item: MapVersionItem): { tone: StatusTone; label: string;
  */
 function rowBadge(item: MapVersionItem): { tone: StatusTone; label: string } | null {
   if (item.map.validationStatus !== 'VALID') return { tone: 'danger', label: 'Tệp không hợp lệ' }
-  if (item.runningRobot) return readinessView(item.runningRobot.readiness, '')
+  if (item.runningRobot) return item.runningRobot.readiness.state === 'READY' ? { tone: 'ok', label: 'Có robot sẵn sàng' } : readinessView(item.runningRobot.readiness, '')
   if (item.technicalCheckStatus === 'PENDING') return { tone: 'muted', label: 'Chưa kiểm tra triển khai' }
   if (item.technicalCheckStatus === 'FAILED') return { tone: 'danger', label: 'Kiểm tra triển khai chưa đạt' }
   return null
@@ -67,7 +66,7 @@ function groupByArea(items: MapVersionItem[]): AreaRow[] {
  * "Tải bản chỉnh" (ADR-0092): a hand-edited package of a scanned (or already edited) version, saved as the next version
  * of the same area. Only offered where the server accepts it; an uploaded version is edited off the web and uploaded.
  */
-function EditedPackageUpload({ map, onSaved }: { map: MapVersionItem['map']; onSaved: (mapVersionId: string) => void }) {
+function EditedPackageUpload({ map, onSaved, className = 'inline-block' }: { map: MapVersionItem['map']; onSaved: (mapVersionId: string) => void; className?: string }) {
   const upload = useUploadEditedMapPackage()
   const input = useRef<HTMLInputElement>(null)
   const errors = upload.error ? mapUploadFieldErrors(upload.error) : null
@@ -75,19 +74,12 @@ function EditedPackageUpload({ map, onSaved }: { map: MapVersionItem['map']; onS
     if (!file || upload.isPending) return
     upload.mutate({ mapVersionId: map.id, requestId: crypto.randomUUID(), package: file }, { onSuccess: saved => onSaved(saved.id) })
   }
-  return <span className="mt-1.5 block">
+  return <span className={className}>
     <input ref={input} type="file" accept=".zip,application/zip" className="sr-only" tabIndex={-1} aria-label={`Chọn bản chỉnh của ${map.areaName} v${map.versionNumber}`}
       onChange={event => { pick(event.target.files?.[0]); event.target.value = '' }} />
     <button type="button" className={buttonClass('secondary', 'sm')} disabled={upload.isPending} onClick={() => { upload.reset(); input.current?.click() }}>{upload.isPending ? mappingText.edited.uploading : mappingText.edited.upload}</button>
     {errors && <span role="alert" className="mt-1 block text-xs text-[#b23e31]">{errors.package ?? errors.form ?? errors.areaKey ?? errors.areaName}</span>}
   </span>
-}
-
-/** Where a version came from with its date, in one phrase: "Tải lên …", "Robot quét · amr_01 · 05/12", "Chỉnh từ v2 · …". */
-function versionOrigin(map: MapVersionItem['map']) {
-  if (map.source === 'ROBOT_SCAN') return mapSourceLabel(map)
-  if (map.source === 'EDITED') return `${mapSourceLabel(map)} · ${formatDateTime(map.uploadedAt)}`
-  return `Tải lên ${formatDateTime(map.uploadedAt)}`
 }
 
 /** The uploaded raster itself, so the technician can see which floor plan this version is before loading it on a robot. */
@@ -102,11 +94,25 @@ function MapPreview({ mapVersionId, label }: { mapVersionId: string; label: stri
  * What the table leaves out, for one version of the area. The checksum is here so the file on the robot
  * can be compared with the one uploaded; the version list switches which version the dialog shows.
  */
-function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onClose, onUpload, onRetire }: { mapVersionLabel: (map: MapVersionItem['map']) => string; area: AreaRow; itemId: string; onSelect: (id: string) => void; onClose: () => void } & Actions) {
+function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onAssign, onClose, onUpload, onRetire }: {
+  mapVersionLabel: (map: MapVersionItem['map']) => string
+  area: AreaRow
+  itemId: string
+  onSelect: (id: string) => void
+  onAssign: (item: MapVersionItem) => void
+  onClose: () => void
+} & Actions) {
   const item = area.versions.find(version => version.map.id === itemId) ?? area.latest
   const { map, preparationEvidence: evidence, runningRobot } = item
-  const status = versionStatus(item)
+  const status = mapCheckStatus(item)
+  const statusDetail = map.validationStatus !== 'VALID'
+    ? item.preparationBlockReason
+    : status.checked
+      ? (item.canUseForPoiPreparation ? 'Dùng được để soạn POI' : item.preparationBlockReason)
+      : item.preparationBlockReason
   const isLatest = item === area.latest
+  const canAssignToCheck = !status.checked && map.validationStatus === 'VALID'
+  const editable = canUploadEdited(map)
   // History only: the checks that once passed on this version, whichever robot holds it now.
   const passedChecks = [evidence, item.latestDeployment?.passed ? item.latestDeployment : null]
     .filter((check, index, all): check is NonNullable<typeof check> => Boolean(check) && all.findIndex(other => other?.id === check?.id) === index)
@@ -117,17 +123,19 @@ function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onClose, on
         <button type="button" className={buttonClass('secondary')} onClick={() => { onClose(); onUpload({ areaKey: map.areaKey, displayName: map.areaName }) }}>Tải phiên bản mới</button>
       </div>}>
       <MapPreview mapVersionId={map.id} label={mapVersionLabel(map)} />
+      <div className="mt-3 flex flex-wrap items-start gap-2">
+        {canAssignToCheck && (
+          <button type="button" className={buttonClass('primary', 'sm')} onClick={() => onAssign(item)}>
+            {mappingText.assignToCheck}
+          </button>
+        )}
+        <MapPackageDownloadButton mapVersionId={map.id} fileName={map.packageFileName} label={mappingText.edited.download} className="inline-block" />
+        {editable && <EditedPackageUpload map={map} onSaved={onSelect} />}
+      </div>
+      {editable && <p className="mt-1.5 text-xs text-[#64748b]">{mappingText.edited.hint(map.areaName)}</p>}
       <dl className="mt-3 divide-y divide-[#f1f5f9]">
-        <DetailFact label="Trạng thái"><ToneBadge tone={status.tone}>{status.label}</ToneBadge>{status.detail && <span className="mt-1 block text-xs text-[#64748b]">{status.detail}</span>}</DetailFact>
-        <DetailFact label="Nguồn">{mapSourceLabel(map)}
-          {canUploadEdited(map) && <>
-            <span className="mt-1 block text-xs text-[#64748b]">{mappingText.edited.hint}</span>
-            <span className="flex flex-wrap items-start gap-2">
-              <MapPackageDownloadButton mapVersionId={map.id} fileName={map.packageFileName} label={mappingText.edited.download} />
-              <EditedPackageUpload map={map} onSaved={onSelect} />
-            </span>
-          </>}
-        </DetailFact>
+        <DetailFact label="Trạng thái"><ToneBadge tone={status.tone}>{status.label}</ToneBadge>{statusDetail && <span className="mt-1 block text-xs text-[#64748b]">{statusDetail}</span>}</DetailFact>
+        <DetailFact label="Nguồn">{mapSourceLabel(map)}</DetailFact>
         <DetailFact label="Kiểm tra triển khai gần nhất">{evidence ? formatDateTime(evidence.checkedAt) : 'Chưa có'}</DetailFact>
         <DetailFact label="Robot đang chạy">
           {runningRobot
@@ -148,9 +156,9 @@ function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onClose, on
             </>}
         </DetailFact>
         <DetailFact label="Đã từng kiểm tra đạt">{passedChecks.length
-          ? <span className="flex flex-col">{passedChecks.map(check => <span key={check.id}>{check.robotCode} · {formatDateTime(check.checkedAt)}</span>)}</span>
+          ? <span className="flex flex-col">{passedChecks.map(check => <span key={check.id ?? `${check.robotCode}-${check.checkedAt}`}>{check.robotCode} · {formatDateTime(check.checkedAt)}</span>)}</span>
           : 'Chưa có'}<span className="mt-1 block text-xs text-[#64748b]">Lịch sử, chỉ để tra cứu. Robot dùng được hay không xem ở Robot đang chạy.</span></DetailFact>
-        <DetailFact label="Tệp"><span className="break-all">{map.packageFileName}</span><MapPackageDownloadButton mapVersionId={map.id} fileName={map.packageFileName} /></DetailFact>
+        <DetailFact label="Tệp"><span className="break-all">{map.packageFileName}</span></DetailFact>
         <DetailFact label="Thông số bản đồ">{map.imageWidth}×{map.imageHeight} · {map.resolution} m/ô</DetailFact>
         <DetailFact label="Checksum tệp"><span className="font-mono text-xs break-all">{map.packageSha256}</span><span className="mt-1 block text-xs text-[#64748b]">{mapText.checksumHint}</span></DetailFact>
       </dl>
@@ -159,7 +167,7 @@ function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onClose, on
         <p className="text-xs text-[#64748b]">Phiên bản cũ được giữ lại vì POI và kết quả kiểm tra gắn với đúng tệp đã dùng.</p>
         <ul className="mt-2 divide-y divide-[#f1f5f9] rounded-xl border border-[#e2e8f0]">
           {area.versions.map(version => {
-            const versionState = versionStatus(version)
+            const versionState = mapCheckStatus(version)
             const current = version.map.id === map.id
             return (
               <li key={version.map.id} className={`flex items-center gap-3 px-3 py-2 text-[13px] ${current ? 'bg-[#eff6ff]' : ''}`}>
@@ -181,8 +189,8 @@ function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onClose, on
 }
 
 /**
- * Areas stacked one under another, each with its versions newest first on a short timeline: when and what state,
- * one quiet pill, and the eye for everything else. A filter keeps the versions it counts; the newest stays named.
+ * Areas stacked one under another, each with its versions newest first on a short timeline: source and check status
+ * ("Chưa kiểm" / "Đã kiểm · <robot>"), and the eye for everything else. A filter keeps the versions it counts.
  */
 export function MapVersionTable({ items, initialMapVersionId, filter, onClearFilter, onUpload, onRetire }: {
   items: MapVersionItem[]
@@ -198,6 +206,7 @@ export function MapVersionTable({ items, initialMapVersionId, filter, onClearFil
     const linked = initialMapVersionId ? items.find(item => item.map.id === initialMapVersionId) : undefined
     return linked ? { areaKey: linked.map.areaKey, itemId: linked.map.id } : null
   })
+  const [assigning, setAssigning] = useState<{ mapVersionId: string; initialRobotId?: string } | null>(null)
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set())
   const term = search.trim().toLowerCase()
   const areas = groupByArea(items)
@@ -220,14 +229,14 @@ export function MapVersionTable({ items, initialMapVersionId, filter, onClearFil
             return (
               <li key={map.areaKey} className="px-[18px] py-3.5" aria-label={`${map.areaName} ${map.areaKey}`}>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span className="text-sm font-semibold text-[#0f172a]">{map.areaName}</span>
+                  <span className="text-sm font-bold text-[#0f172a]">{map.areaName}</span>
                   <span className="font-mono text-[11.5px] text-[#5b6b7f]">{map.areaKey}</span>
                   <span className="ml-auto text-xs text-[#5b6b7f]">{area.versions.length} phiên bản</span>
                 </div>
                 <ol className="mt-2" aria-label={`Phiên bản của ${map.areaName}`}>
                   {visible.map((item, index) => {
                     const newest = item === area.latest
-                    const badge = rowBadge(item)
+                    const badge = mapCheckStatus(item)
                     const last = index === visible.length - 1
                     return (
                       <li key={item.map.id} className="relative grid grid-cols-[18px_minmax(0,1fr)_auto] items-start gap-x-2.5 py-[7px]">
@@ -237,12 +246,12 @@ export function MapVersionTable({ items, initialMapVersionId, filter, onClearFil
                           <p className="text-[13.5px] font-semibold text-[#0f172a]">Phiên bản {item.map.versionNumber}{newest && <span className="text-xs font-medium text-[#5b6b7f]"> · mới nhất</span>}</p>
                           <p className="text-xs text-[#5b6b7f]">
                             <span className="tabular-nums">{versionOrigin(item.map)}</span>
-                            {item.runningRobot ? <> · <span className="font-semibold text-[#2d3748]">{robotLabel(item.runningRobot)}</span> đang dùng</>
+                            {item.runningRobot ? <> · {robotLabel(item.runningRobot)} đang dùng</>
                               : item.canUseForPoiPreparation ? ' · Dùng được để soạn POI' : null}
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
-                          {badge && <ToneBadge tone={badge.tone}>{badge.label}</ToneBadge>}
+                          <ToneBadge tone={badge.tone}>{badge.label}</ToneBadge>
                           <ViewDetailButton label={`Xem chi tiết ${mapVersionLabel(item.map)}`} onClick={() => setViewing({ areaKey: map.areaKey, itemId: item.map.id })} />
                         </div>
                       </li>
@@ -256,7 +265,28 @@ export function MapVersionTable({ items, initialMapVersionId, filter, onClearFil
         </ul>
         <Pagination page={paged.page} pageCount={paged.pageCount} total={paged.total} pageSize={paged.pageSize} onPage={paged.setPage} label="Phân trang danh sách bản đồ" />
       </>}
-      {viewedArea && viewing && <MapVersionDetail mapVersionLabel={mapVersionLabel} area={viewedArea} itemId={viewing.itemId} onSelect={itemId => setViewing({ ...viewing, itemId })} onClose={() => setViewing(null)} onUpload={onUpload} onRetire={onRetire} />}
+      {viewedArea && viewing && (
+        <MapVersionDetail
+          mapVersionLabel={mapVersionLabel}
+          area={viewedArea}
+          itemId={viewing.itemId}
+          onSelect={itemId => setViewing({ ...viewing, itemId })}
+          onAssign={item => {
+            setViewing(null)
+            setAssigning({ mapVersionId: item.map.id, initialRobotId: item.runningRobot?.id ?? item.map.scannedByRobotId ?? undefined })
+          }}
+          onClose={() => setViewing(null)}
+          onUpload={onUpload}
+          onRetire={onRetire}
+        />
+      )}
+      {assigning && (
+        <RobotMapAssignmentModal
+          initialMapVersionId={assigning.mapVersionId}
+          initialRobotId={assigning.initialRobotId}
+          onClose={() => setAssigning(null)}
+        />
+      )}
     </section>
   )
 }

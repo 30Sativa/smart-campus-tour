@@ -11,7 +11,7 @@ import type { PhysicalRobotOption, RobotCredentialView } from './api/technical'
 import type { RobotDiagnosticsDetail, TechnicalActionItem, TechnicalDashboard, TechnicalRobotSummary } from './api/diagnostics-api'
 import { TechnicalBell } from './TechnicalBell'
 import { technicalApi } from './api/technical'
-import { connectionStatusLabel, credentialText, dispatchText, mapText, robotNameHint, scriptText, setupText } from './technical-format'
+import { connectionStatusLabel, credentialText, dispatchText, mapText, mappingText, robotNameHint, scriptText, setupText } from './technical-format'
 import { RobotCredentialPanel } from '../../routes/technical/RobotCredentialPanel'
 import { buttonClass } from '../../components/ui/ui-classes'
 
@@ -133,7 +133,8 @@ describe('round 7: the Technical area for someone new', () => {
       const row = (await screen.findByText('amr_09')).closest('tr')!
       expect(await within(row).findByText(setupText.mainLine.key)).toBeInTheDocument()
       expect(within(row).queryByText(setupText.mainLine.map)).not.toBeInTheDocument()
-      expect(within(row).getByText('Robot amr_09 chưa được gán bản đồ.')).toBeInTheDocument()
+      // The list keeps one chip and the step to do; the server's reason is the cell's tooltip.
+      expect(within(row).getByTestId('readiness-cell')).toHaveAttribute('title', 'Robot amr_09 chưa được gán bản đồ.')
 
       fireEvent.click(screen.getByRole('button', { name: 'Thiết lập amr_09' }))
       const block = await readinessBlock()
@@ -216,11 +217,13 @@ describe('round 7: the Technical area for someone new', () => {
       renderAt('/technical/robots')
       const row = (await screen.findByText('amr_09')).closest('tr')!
       const cell = within(row).getAllByRole('cell')[2]
-      await waitFor(() => expect([...cell.querySelectorAll('p.font-semibold')].map(line => line.textContent)).toEqual(title ? [title] : []))
-      // The server's reason is always the grey detail under the chip: amber stays with the chip, so the column reads calm.
-      if (robot.readiness?.reason) {
-        expect(within(cell).getByText(robot.readiness.reason)).toHaveClass('text-[#5b6b7f]')
-        expect(within(cell).getByText(robot.readiness.reason)).not.toHaveClass('text-amber-800')
+      await waitFor(() => expect(within(cell).queryAllByTestId('readiness-next').map(line => line.textContent)).toEqual(title ? [title] : []))
+      // The step is one grey line under the chip, as in the demo; the server's reason is the tooltip, so the column reads calm.
+      if (title) expect(within(cell).getByTestId('readiness-next')).toHaveClass('text-[#5b6b7f]')
+      const reasonText = robot.readiness?.state !== 'READY' ? robot.readiness?.reason : null
+      if (reasonText) {
+        expect(within(cell).getByTestId('readiness-cell')).toHaveAttribute('title', reasonText)
+        expect(within(cell).queryByText(reasonText)).not.toBeInTheDocument()
       }
     })
 
@@ -555,11 +558,11 @@ describe('round 7: the Technical area for someone new', () => {
       URL.revokeObjectURL = vi.fn()
       const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { created.push(this.download) })
       renderAt('/technical/maps')
-      expect(await screen.findByText('Tải lên hoặc quét bằng robot, và quản lý phiên bản bản đồ. Gán bản đồ cho robot và kiểm tra triển khai làm trong trang Robot.')).toBeInTheDocument()
+      expect(await screen.findByText('Thêm bản đồ bằng tệp .zip hoặc quét bằng robot, gán cho robot và kiểm tra triển khai trước khi dùng cho POI và Tour.')).toBeInTheDocument()
       fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Betea · v1' }))
       const detailDialog = within(await screen.findByRole('dialog', { name: 'Betea · v1' }))
       expect(detailDialog.getByText(mapText.checksumHint)).toBeInTheDocument()
-      fireEvent.click(detailDialog.getByRole('button', { name: mapText.download }))
+      fireEvent.click(detailDialog.getByRole('button', { name: mappingText.edited.download }))
       await waitFor(() => expect(created).toEqual(['betea-v1.zip']))
       expect(requested).toContain('GET /api/maps/versions/map-betea/package')
       click.mockRestore()
@@ -592,7 +595,8 @@ describe('round 7: the Technical area for someone new', () => {
       const list = within(await screen.findByRole('region', { name: 'Việc cần xử lý' }))
       expect(await list.findByText('amr_09 chưa sẵn sàng')).toBeInTheDocument()
       expect(list.getByText('Betea · v1 chưa có robot')).toBeInTheDocument()
-      expect(list.getByText('Cảnh báo')).toBeInTheDocument()
+      // A warning reads from its place in the list; only a serious item carries a chip.
+      expect(list.queryByText('Cảnh báo')).not.toBeInTheDocument()
 
       fireEvent.click(screen.getByRole('button', { name: 'Thông báo, 2 việc đang chờ' }))
       const bell = within(screen.getByRole('region', { name: 'Bảng thông báo' }))
@@ -608,7 +612,7 @@ describe('round 7: the Technical area for someone new', () => {
       const first = within((await table.findByText('amr_09')).closest('li')!)
       // The chip says the readiness only; the map sits once, on the connection line beside Trực tuyến.
       expect(await first.findByText('Sẵn sàng')).toBeInTheDocument()
-      expect(first.getByText('Trực tuyến').parentElement).toHaveTextContent(/^Trực tuyến·Betea · v1/)
+      expect(first.getByText('Trực tuyến').parentElement).toHaveTextContent(/^Trực tuyến · Betea · v1/)
       expect(first.getByText(setupText.readyNotDriving)).toBeInTheDocument()
       const second = within(table.getByText('amr_10').closest('li')!)
       expect(await second.findByText('Chưa sẵn sàng')).toBeInTheDocument()
@@ -655,8 +659,9 @@ describe('round 7: the Technical area for someone new', () => {
       const table = within(await screen.findByRole('region', { name: 'Robot và Mini PC' }))
       const first = within(table.getByText('amr_09').closest('li')!)
       const label = await first.findByText('Betea · betea · v1')
+      // As in the demo the card names the map only; the MapKey for the MiniPC is its tooltip.
       expect(label).toHaveAttribute('title', 'MapKey betea-v1')
-      expect(first.getByText('betea-v1')).toHaveClass('text-[11px]')
+      expect(first.queryByText('betea-v1')).not.toBeInTheDocument()
       expect(await within(table.getByText('amr_10').closest('li')!).findByText('Betea · betea-2 · v1')).toBeInTheDocument()
       // A key the map list does not know stays as it is.
       expect(within(table.getByText('amr_11').closest('li')!).getByText('unknown-v9')).toBeInTheDocument()

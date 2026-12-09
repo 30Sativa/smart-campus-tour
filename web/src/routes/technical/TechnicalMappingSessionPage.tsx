@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import { LoaderCircle } from 'lucide-react'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import { LoadErrorPanel, LoadingPanel, PageHeader } from '../../components/ui/ConsolePrimitives'
@@ -8,6 +9,7 @@ import { formatDateTime, formatMinutesSeconds, formatTime } from '../../componen
 import type { StatusTone } from '../../components/ui/status-tone'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { useNow } from '../../features/staff/use-now'
+import { RobotMapAssignmentModal } from '../../features/technical/RobotMapAssignmentModal'
 import { DetailFact, TechPanelHead, TechnicalPage, ToneBadge, techPanelClass } from '../../features/technical/TechnicalUi'
 import type { MappingSessionView } from '../../features/technical/api/mapping-sessions'
 import { apiErrorCode, errorText, mappingEndReasonText, mappingText } from '../../features/technical/technical-format'
@@ -69,9 +71,21 @@ function ScanPreview({ session }: { session: MappingSessionView }) {
 
 function SessionPanel({ session }: { session: MappingSessionView }) {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const stop = useStopMappingSession()
   const cancel = useCancelMappingSession()
   const [confirmCancel, setConfirmCancel] = useState(false)
+  const [assigning, setAssigning] = useState(false)
+  const invalidatedCompleted = useRef<string | null>(null)
+  useEffect(() => {
+    if (session.state !== 'COMPLETED' || invalidatedCompleted.current === session.id) return
+    invalidatedCompleted.current = session.id
+    void Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['technical', 'maps'] }),
+      queryClient.invalidateQueries({ queryKey: ['technical', 'map-areas'] }),
+      queryClient.invalidateQueries({ queryKey: ['technical', 'physical-robots'] }),
+    ])
+  }, [queryClient, session.id, session.state])
   const open = isOpenMappingSession(session)
   const now = useNow(open ? 1000 : 60_000)
   const elapsed = Math.max(0, ((session.endedAt ? Date.parse(session.endedAt) : now) - Date.parse(session.startedAt)) / 1000)
@@ -90,14 +104,20 @@ function SessionPanel({ session }: { session: MappingSessionView }) {
           {session.endedAt && <DetailFact label="Kết thúc">{formatDateTime(session.endedAt)}</DetailFact>}
         </dl>
 
-        {running && <Notice role="none" tone="info">{session.robotMapRunning ? mappingText.guide : mappingText.waitingStart}</Notice>}
+        {running && <Notice role="none" tone="info">
+          <p>{mappingText.guide}</p>
+          {!session.robotMapRunning && <p className="mt-1 text-xs">{mappingText.waitingStart}</p>}
+        </Notice>}
         {session.state === 'SAVING' && <Notice role="status" tone="info">
           <p className="flex items-center gap-1.5 font-semibold"><LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />{mappingText.saving}</p>
           <p className="mt-0.5">{mappingText.savingDetail}</p>
         </Notice>}
-        {session.state === 'COMPLETED' && <Notice role="status" tone="ok"
-          action={session.resultMapVersionId && <Link to={`/technical/maps?map=${encodeURIComponent(session.resultMapVersionId)}`} className={buttonClass('secondary', 'sm')}>{mappingText.openVersion}</Link>}>
+        {session.state === 'COMPLETED' && <Notice role="status" tone="ok">
           <p className="font-semibold">{mappingText.done(session.areaName, session.resultVersionNumber)}</p>
+          {session.resultMapVersionId && <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <button type="button" className={buttonClass('primary', 'sm')} onClick={() => setAssigning(true)}>{mappingText.assignToCheck}</button>
+            <Link to={`/technical/maps?map=${encodeURIComponent(session.resultMapVersionId)}`} className={buttonClass('secondary', 'sm')}>{mappingText.openVersion}</Link>
+          </div>}
         </Notice>}
         {session.state === 'CANCELLED' && <Notice role="status" tone="muted">
           <p className="font-semibold">{mappingText.cancelled}</p>
@@ -130,6 +150,14 @@ function SessionPanel({ session }: { session: MappingSessionView }) {
         busy={cancel.isPending} busyLabel="Đang hủy…" error={cancel.isError ? errorText(cancel.error) : undefined}
         onConfirm={reason => cancel.mutate({ id: session.id, reason }, { onSuccess: () => setConfirmCancel(false) })}
         onCancel={() => { setConfirmCancel(false); cancel.reset() }} />}
+      {assigning && session.resultMapVersionId && (
+        <RobotMapAssignmentModal
+          robotId={session.robotId}
+          fallbackRobotCode={session.robotCode}
+          initialMapVersionId={session.resultMapVersionId}
+          onClose={() => setAssigning(false)}
+        />
+      )}
     </section>
   )
 }
