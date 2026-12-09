@@ -414,14 +414,17 @@ class FleetBridgeNode(Node):
         grid = GridStore()
         # Volatile + reliable matches slam_toolbox (transient local) and map_server alike; only the newest is kept.
         self.create_subscription(
-            OccupancyGrid, topic, lambda msg: grid.update(msg.info.width, msg.info.height, msg.data),
+            OccupancyGrid, topic, lambda msg: grid.update(msg.info.width, msg.info.height, msg.data, msg.info.resolution,
+                                                          msg.info.origin.position.x, msg.info.origin.position.y),
             QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE))
         controller = MappingController(
             RobotScriptMappingLauncher(on_log=self.get_logger().warning), grid, cmd_transport,
             scan_dir=Path(scan_dir).expanduser() if scan_dir else default_scan_dir(),
             map_topic=full_topic, start_timeout_sec=start_timeout, save_timeout_sec=save_timeout,
             on_mapping=self._on_mapping, on_log=self.get_logger().warning, on_info=self.get_logger().info)
-        preview = MappingPreviewWorker(controller, grid, cmd_transport, preview_interval, self.get_logger().warning)
+        # The dot on the web's preview: the same map -> base TF the head uses, whatever its stamp's age (sim time).
+        preview = MappingPreviewWorker(controller, grid, cmd_transport, preview_interval, self.get_logger().warning,
+                                       pose_provider=self._latest_pose)
         return controller, preview
 
     def _on_mapping(self, active: bool) -> None:

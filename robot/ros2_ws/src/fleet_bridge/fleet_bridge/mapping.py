@@ -10,6 +10,7 @@ import base64
 import hashlib
 import http.client
 import json
+import math
 import os
 import re
 import struct
@@ -67,6 +68,9 @@ class GridFrame:
     data: object           # int8 sequence, row 0 = bottom of the map (nav_msgs/OccupancyGrid)
     received: float        # monotonic
     received_at: datetime  # wall clock, for capturedAt
+    resolution: float | None = None  # m per cell (msg.info.resolution); None when the publisher did not say
+    origin_x: float = 0.0            # map position of cell (0, 0)'s corner (msg.info.origin.position)
+    origin_y: float = 0.0
 
 
 class GridStore:
@@ -79,12 +83,14 @@ class GridStore:
         self._latest: GridFrame | None = None
         self._seq = 0
 
-    def update(self, width: int, height: int, data: object) -> None:
+    def update(self, width: int, height: int, data: object, resolution: float | None = None,
+               origin_x: float = 0.0, origin_y: float = 0.0) -> None:
         if width <= 0 or height <= 0 or len(data) != width * height:
             return
         with self._cond:
             self._seq += 1
-            self._latest = GridFrame(self._seq, int(width), int(height), data, self._monotonic(), self._wall_clock())
+            self._latest = GridFrame(self._seq, int(width), int(height), data, self._monotonic(), self._wall_clock(),
+                                     float(resolution) if resolution else None, float(origin_x), float(origin_y))
             self._cond.notify_all()
 
     def latest(self) -> GridFrame | None:
@@ -108,6 +114,20 @@ class GridStore:
 
 
 # ---- OccupancyGrid -> preview PNG -------------------------------------------------------------
+def preview_factor(width: int, height: int, max_side: int = PREVIEW_MAX_SIDE) -> int:
+    """Cells per preview pixel along each axis: the integer shrink that keeps the longest side <= max_side."""
+    return max(1, -(-max(width, height) // max_side))
+
+
+def known_cells(data: object) -> int:
+    """Cells the robot has seen: every OccupancyGrid value but -1 (unknown)."""
+    import numpy as np
+
+    buffer = isinstance(data, (bytes, bytearray, memoryview)) or hasattr(data, 'typecode')
+    grid = np.frombuffer(data, dtype=np.int8) if buffer else np.asarray(data, dtype=np.int8)
+    return int(np.count_nonzero(grid != -1))
+
+
 def preview_pixels(width: int, height: int, data: object, max_side: int = PREVIEW_MAX_SIDE):
     """Gray image rows (top row first) of an OccupancyGrid, shrunk by an integer factor to at most max_side.
 
@@ -123,7 +143,7 @@ def preview_pixels(width: int, height: int, data: object, max_side: int = PREVIE
     codes = np.zeros((height, width), dtype=np.uint8)                    # 0 unknown
     codes[(grid >= 0) & (grid <= FREE_MAX)] = 1                          # 1 free
     codes[(grid >= OCCUPIED_MIN) & (grid <= 100)] = 2                    # 2 occupied
-    factor = max(1, -(-max(width, height) // max_side))
+    factor = preview_factor(width, height, max_side)
     if factor > 1:
         out_h, out_w = -(-height // factor), -(-width // factor)
         padded = np.zeros((out_h * factor, out_w * factor), dtype=np.uint8)
@@ -485,8 +505,11 @@ class MappingPreviewWorker:
     """
 
     def __init__(self, controller: MappingController, grid: GridStore, transport: MappingPreviewSender,
-                 interval_sec: float = 2.0, on_log=None, stop_event: threading.Event | None = None, wait=None):
+                 interval_sec: float = 2.0, on_log=None, stop_event: threading.Event | None = None, wait=None,
+                 pose_provider: Callable[[], tuple[float, float, float] | None] | None = None):
         self.controller = controller
+        # The newest map -> base TF as (x, y, yaw); None when there is none, and the preview then goes without it.
+        self.pose_provider = pose_provider or (lambda: None)
         self.grid = grid
         self.transport = transport
         self.interval_sec = interval_sec
@@ -527,14 +550,24 @@ class MappingPreviewWorker:
         if frame is None or frame.seq == self._sent_seq:
             return False
         self._sent_seq = frame.seq
-        png = occupancy_to_png(frame.width, frame.height, frame.data)
+        max_side = PREVIEW_MAX_SIDE
+        png = occupancy_to_png(frame.width, frame.height, frame.data, max_side)
         if len(png) > PREVIEW_MAX_PNG_BYTES:
-            png = occupancy_to_png(frame.width, frame.height, frame.data, PREVIEW_MAX_SIDE // 2)
+            max_side = PREVIEW_MAX_SIDE // 2
+            png = occupancy_to_png(frame.width, frame.height, frame.data, max_side)
         if len(png) > PREVIEW_MAX_PNG_BYTES:
             self._note(f'Mapping preview frame dropped: PNG {len(png)} bytes.')
             return False
-        body = json.dumps({'mappingSessionId': session_id, 'capturedAt': utc_iso(frame.received_at),
-                           'png': base64.b64encode(png).decode('ascii')}, separators=(',', ':'))
+        payload: dict[str, object] = {'mappingSessionId': session_id, 'capturedAt': utc_iso(frame.received_at),
+                                      'png': base64.b64encode(png).decode('ascii')}
+        if frame.resolution is not None and math.isfinite(frame.resolution) and frame.resolution > 0:
+            payload['grid'] = {'width': frame.width, 'height': frame.height, 'resolution': frame.resolution,
+                               'originX': frame.origin_x, 'originY': frame.origin_y,
+                               'cellsPerPixel': preview_factor(frame.width, frame.height, max_side),
+                               'knownCells': known_cells(frame.data)}
+        if (pose := self._pose()) is not None:
+            payload['robotPose'] = pose
+        body = json.dumps(payload, separators=(',', ':'))
         try:
             response = self.transport.post_mapping_preview(body)
         except (TransportFailure, http.client.HTTPException, OSError, TimeoutError) as error:
@@ -550,6 +583,17 @@ class MappingPreviewWorker:
         else:
             self._note(f'Mapping preview frame refused: {code}.')
         return False
+
+    def _pose(self) -> dict[str, float] | None:
+        """The robot on the map for the web's dot; a missing or broken TF never costs the frame."""
+        try:
+            pose = self.pose_provider()
+        except Exception:  # noqa: BLE001 - the preview matters more than the dot
+            return None
+        if pose is None:
+            return None
+        x, y, yaw = (float(value) for value in pose)
+        return {'x': x, 'y': y, 'yaw': yaw} if all(math.isfinite(v) for v in (x, y, yaw)) else None
 
     def _note(self, message: str) -> None:
         if message != self._last_log:
