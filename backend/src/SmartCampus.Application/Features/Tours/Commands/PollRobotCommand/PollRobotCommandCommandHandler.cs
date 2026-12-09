@@ -5,6 +5,7 @@ using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.Mapping;
 using SmartCampus.Application.Features.Routes;
 using SmartCampus.Application.Features.Tours.Commands.SweepRobotCommand;
 using SmartCampus.Domain.Entities;
@@ -19,7 +20,8 @@ namespace SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
 /// delivery still run, so turning it off never strands a Cancel.
 /// </summary>
 public sealed class PollRobotCommandCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations,
-    IRouteRevisionRepository revisions, IFleetTelemetryStore telemetry, FleetCommandSettings settings, TimeProvider clock)
+    IRouteRevisionRepository revisions, IFleetTelemetryStore telemetry, FleetCommandSettings settings, TimeProvider clock,
+    MappingSessionLifecycle? mapping = null)
     : IRequestHandler<PollRobotCommandCommand, RobotCommandPollResult>
 {
     public async Task<RobotCommandPollResult> Handle(PollRobotCommandCommand poll, CancellationToken ct)
@@ -30,7 +32,27 @@ public sealed class PollRobotCommandCommandHandler(ITourManagementRepository rep
         // ADR-0090: LoadMap commands must be deliverable even before the robot has a valid map or accepted telemetry
         // on the new map (e.g., fresh MiniPC or after map reassignment where Fleet Sync rejects MAP_CONTEXT_MISMATCH),
         // and do not require FleetCommands:Enabled (LoadMap is configuration, not tour movement).
-        if (robot is not null && await repository.FindOpenLoadMapAsync(robot.Id, ct) is not null)
+        // ADR-0092: StartMapping/StopMapping are configuration like LoadMap: delivered before the stream check (a robot
+        // without a map has no accepted telemetry) and without FleetCommands:Enabled. One open command per robot.
+        if (robot is not null && mapping is not null && await mapping.HasOpenCommandAsync(robot.Id, ct))
+        {
+            await mapping.LockRobotAsync(robot.Id, ct);
+            if (await mapping.LockOpenCommandAsync(robot.Id, ct) is { } mappingCommand)
+            {
+                if (RobotCommandTimeouts.Decide(mappingCommand, null, now, settings) is not null)
+                {
+                    await mapping.OnTimeoutAsync(mappingCommand, now, ct);
+                    return new(null);
+                }
+                if (mappingCommand.State == RobotCommandStates.Pending) mappingCommand.Deliver(poll.StreamId, now);
+                else if (mappingCommand.DeliveredStreamId != poll.StreamId) return new(null);
+                return new(mappingCommand, await mapping.WireAsync(mappingCommand, ct));
+            }
+        }
+
+        // ADR-0092 decision 2: no LoadMap reaches a robot that is scanning.
+        if (robot is not null && await repository.FindOpenLoadMapAsync(robot.Id, ct) is not null &&
+            (mapping is null || await mapping.FindActiveForRobotAsync(robot.Id, ct) is null))
         {
             var loadMap = await repository.LockOpenLoadMapAsync(robot.Id, ct);
             if (loadMap is not null)

@@ -21,7 +21,7 @@ VALID_MANIFEST = {
     "api_image": "ghcr.io/30sativa/smart-campus-tour/backend@sha256:" + "b" * 64,
     "db_init_image": "ghcr.io/30sativa/smart-campus-tour/backend-db-init@sha256:" + "c" * 64,
     "db_init_source_sha": "9" * 40,
-    "database_schema_version": "1.28",
+    "database_schema_version": "1.29",
     "sdk_image": "mcr.microsoft.com/dotnet/sdk@sha256:" + "d" * 64,
     "runtime_image": "mcr.microsoft.com/dotnet/aspnet@sha256:" + "e" * 64,
     "sqlserver_image": "mcr.microsoft.com/mssql/server@sha256:" + "f" * 64,
@@ -48,7 +48,7 @@ class ReleaseManifestTests(unittest.TestCase):
             "api_image=" + VALID_MANIFEST["api_image"] + "\n" +
             "db_init_image=" + VALID_MANIFEST["db_init_image"] + "\n" +
             "db_init_source_sha=" + VALID_MANIFEST["db_init_source_sha"] + "\n" +
-            "database_schema_version=1.28\n" +
+            "database_schema_version=1.29\n" +
             "sqlserver_image=" + VALID_MANIFEST["sqlserver_image"] + "\n",
             output,
         )
@@ -78,7 +78,7 @@ class ReleaseManifestTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
 
     def test_unsupported_schema_is_rejected_without_outputs(self) -> None:
-        for version in ("1.27", "1.29", "", None, 1.28):
+        for version in ("1.28", "1.30", "", None, 1.29):
             with self.subTest(version=version):
                 manifest = dict(VALID_MANIFEST, database_schema_version=version)
                 result, output = self.validate(json.dumps(manifest))

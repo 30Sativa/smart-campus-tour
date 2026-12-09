@@ -74,14 +74,16 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
 
     public Task<MapVersion?> FindMapVersionAsync(Guid id, bool includePackage, CancellationToken cancellationToken)
     {
-        IQueryable<MapVersion> query = dbContext.MapVersions.Include(map => map.AreaKeyNavigation).Include(map => map.RetiredByUser);
+        IQueryable<MapVersion> query = dbContext.MapVersions.Include(map => map.AreaKeyNavigation).Include(map => map.RetiredByUser)
+            .Include(map => map.ScannedByRobot).Include(map => map.SourceMapVersion);
         if (!includePackage) query = query.AsNoTracking();
         return query.SingleOrDefaultAsync(map => map.Id == id, cancellationToken);
     }
 
     public async Task<IReadOnlyList<MapVersion>> ListMapVersionsAsync(string? areaKey, int take, bool includeRetired, CancellationToken cancellationToken)
     {
-        var query = dbContext.MapVersions.AsNoTracking().Include(map => map.AreaKeyNavigation).Include(map => map.RetiredByUser).AsQueryable();
+        var query = dbContext.MapVersions.AsNoTracking().Include(map => map.AreaKeyNavigation).Include(map => map.RetiredByUser)
+            .Include(map => map.ScannedByRobot).Include(map => map.SourceMapVersion).AsQueryable();
         // Pickers never offer a retired version (ADR-0041); Map Management asks for them explicitly.
         if (!includeRetired) query = query.Where(map => map.RetiredAt == null);
         if (areaKey is not null) query = query.Where(map => map.AreaKey == areaKey);

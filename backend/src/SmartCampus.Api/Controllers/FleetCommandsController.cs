@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.RateLimiting;
 using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.RateLimiting;
 using SmartCampus.Api.Common.Responses;
+using SmartCampus.Application.Features.FleetSync.Commands.ConfirmConnectionOnPoll;
+using SmartCampus.Application.Features.Mapping;
 using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
 using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
 using SmartCampus.Domain.Entities;
@@ -24,9 +26,13 @@ public sealed class FleetCommandsController(ISender sender) : ControllerBase
     [EnableRateLimiting(ApiRateLimitPolicies.FleetSync)]
     public async Task<ActionResult<BaseResponse<FleetCommandPollResponse>>> Poll([FromBody] FleetCommandPollRequest request, CancellationToken ct)
     {
+        var proof = HttpContext.GetRequiredProof();
+        // ADR-0092: a robot without a map is never accepted by Fleet Sync; its poll with the current key confirms it.
+        if (!proof.HasConfirmedConnection)
+            await sender.Send(new ConfirmFleetConnectionOnPoll(proof.Identity.RobotCode, proof.VerifiedCredentialHash), ct);
         var result = await sender.Send(new PollRobotCommandCommand(HttpContext.GetRequiredRobotCode(), request.StreamId), ct);
         return Ok(BaseResponse.Ok(
-            new FleetCommandPollResponse(result.Command is { } command ? Wire(command) : null),
+            new FleetCommandPollResponse(result.Command is { } command ? Wire(command, result.Mapping) : null),
             result.Command is null ? "No command." : "Current command."));
     }
 
@@ -46,8 +52,12 @@ public sealed class FleetCommandsController(ISender sender) : ControllerBase
         return Ok(BaseResponse.Ok(ack, ack.Duplicate ? "Result already recorded." : "Result recorded."));
     }
 
-    private static object Wire(RobotCommand command) => command.Kind switch
+    private static object Wire(RobotCommand command, MappingCommandWire? mapping) => command.Kind switch
     {
+        RobotCommandKinds.StartMapping => new FleetStartMappingCommand(command.Id, command.Kind, mapping!.MappingSessionId, mapping.AreaKey,
+            command.IssuedAt),
+        RobotCommandKinds.StopMapping => new FleetStopMappingCommand(command.Id, command.Kind, mapping!.MappingSessionId, mapping.AreaKey,
+            mapping.Discard, command.IssuedAt),
         RobotCommandKinds.GoTo => new FleetGoToCommand(command.Id, command.Kind, command.LegId!.Value, command.MapKey!, command.FrameId!, (double)command.X!.Value,
             (double)command.Y!.Value, (double)command.Yaw!.Value, command.RouteRevisionStopId, command.IssuedAt, command.AcceptBy!.Value),
         RobotCommandKinds.LoadMap => new FleetLoadMapCommand(command.Id, command.Kind, command.MapVersionId, command.MapKey, command.FrameId,

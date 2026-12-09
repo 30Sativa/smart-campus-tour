@@ -35,6 +35,9 @@ public static class FleetSyncExtensions
         services.AddSingleton<SmartCampus.Application.Features.MapPoi.IPoiQueueNotifier>(provider => provider.GetRequiredService<TechnicalQueueBroadcaster>());
         services.AddSingleton<SmartCampus.Application.Features.Routes.IRouteQueueNotifier>(provider => provider.GetRequiredService<TechnicalQueueBroadcaster>());
         services.AddHostedService(provider => provider.GetRequiredService<TechnicalQueueBroadcaster>());
+        services.AddSingleton<MappingSessionBroadcaster>();
+        services.AddSingleton<SmartCampus.Application.Common.Abstractions.Mapping.IMappingSessionNotifier>(provider => provider.GetRequiredService<MappingSessionBroadcaster>());
+        services.AddHostedService(provider => provider.GetRequiredService<MappingSessionBroadcaster>());
         services.AddAuthorization(options => options.AddPolicy(
             FleetOperationsAuthorization.StaffPolicy,
             policy => policy.RequireRole(ApplicationRoles.Staff)));

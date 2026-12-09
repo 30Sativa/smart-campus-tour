@@ -27,8 +27,9 @@ Request: [`poll-request.json`](poll-request.json).
 | `streamId` | UUID of the bridge's current Fleet Sync stream. Must equal the stream of the robot's latest accepted telemetry report, received by the server no more than `FleetCommands:MaxTelemetryAgeSeconds` ago (default 2, SRS §7; Fleet Sync `SyncFreshness` is not used), otherwise `409 STREAM_NOT_CURRENT` and nothing is delivered. |
 
 Response `data.command` is `null` ([`poll-response-empty.json`](poll-response-empty.json)),
-a GoTo ([`poll-response-goto.json`](poll-response-goto.json)) or a Cancel
-([`poll-response-cancel.json`](poll-response-cancel.json)).
+a GoTo ([`poll-response-goto.json`](poll-response-goto.json)), a Cancel
+([`poll-response-cancel.json`](poll-response-cancel.json)), a LoadMap (ADR-0090) or a
+StartMapping/StopMapping (below).
 
 | Field | Rule |
 |---|---|
@@ -87,6 +88,48 @@ of the standard envelope:
 Terminal results are kept by the bridge and retried until a `200` or a
 definitive `4xx`. An `ACCEPTED` or later `IDLE` report never replaces a
 terminal result.
+
+## StartMapping / StopMapping (ADR-0092)
+
+Technical Staff scan a map with a robot that holds no map
+([ADR-0092](../../../decisions/0092-robot-scans-map-from-web.md)). Like LoadMap,
+these are configuration, not movement: poll delivers them **before** the stream
+check (a robot without a map has no accepted telemetry) and whatever
+`FleetCommands:Enabled` says. The `streamId` of the poll is still recorded and the
+results must come from it. While a mapping command is open, no LoadMap is delivered.
+
+Poll `data.command` ([`poll-response-startmapping.json`](poll-response-startmapping.json),
+[`poll-response-stopmapping.json`](poll-response-stopmapping.json)):
+
+| Field | Rule |
+|---|---|
+| `kind` | `StartMapping` or `StopMapping`. |
+| `mappingSessionId` | UUID of the Technical Staff session; repeat it on the preview and the package upload. |
+| `areaKey` | Area being scanned (for the robot's log and package name; the backend decides the version). |
+| `discard` | StopMapping only. `true`: stop "robot map" without saving or uploading, answer `TERMINAL CANCELLED` (also when no scan runs). `false`: save, upload the package to `POST /api/fleet/maps/v1/packages`, then answer. |
+| `issuedAt` | UTC time the backend committed the command. |
+
+Results use the same endpoint and phases with `legId: null`. StartMapping
+`ARRIVED` means "robot map" runs and preview frames flow; `FAILED` reasons
+`LAUNCH_FAILED`, `NAV_STOP_FAILED`. StopMapping (`discard: false`) `ARRIVED`
+carries `payload: {packageSha256, mapVersionId}` of the package already uploaded
+([`result-terminal-stopmapping.json`](result-terminal-stopmapping.json)); when the
+package arrived first and `packageSha256` differs, `409 RESULT_CONFLICT`. Its
+`FAILED` reasons are `SAVE_FAILED`, `PACKAGE_INVALID`, `UPLOAD_FAILED`,
+`MAP_TOPIC_SILENT`. A delivered mapping command that gets no terminal answer
+within `FleetCommands:LegResultTimeoutSeconds` of its delivery closes `FAILED`
+`START_TIMEOUT` / `STOP_TIMEOUT` and the session fails with it.
+
+Scanning robot endpoints (same robot scheme):
+
+| Endpoint | Body | Answers |
+|---|---|---|
+| `POST /api/fleet/mapping/v1/preview` | JSON `{mappingSessionId, capturedAt, png}`; `png` is base64 of a PNG at most 512 px per side and 200 KB; at most one frame per second is kept | `{accepted}` (`false` = dropped, too soon); `400 PREVIEW_INVALID`, `404 MAPPING_SESSION_NOT_FOUND`, `409 MAPPING_SESSION_NOT_RUNNING` |
+| `POST /api/fleet/maps/v1/packages` | multipart `mappingSessionId`, `package` (the same zip a Technical Staff uploads) | `{mapVersionId, sha256, areaKey, versionNumber}`; `404 MAPPING_SESSION_NOT_FOUND`, `409 MAPPING_SESSION_NOT_SAVING`, `422 MAP_PACKAGE_INVALID` and `409 MAP_PACKAGE_DUPLICATE` (both fail the session), an exact retry answers the same version |
+
+An authenticated poll with the current key also confirms the robot's connection
+(`FirstAcceptedSyncAt`), so a robot that holds no map can be "connected" (ADR-0092
+decision 13).
 
 ## Not covered
 

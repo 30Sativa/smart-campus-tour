@@ -7,6 +7,8 @@
   - Updates [ADR-0049](0049-m2-3-robot-local-safety.md) §4 (replaces manual ZIP copy / hand-entered `MapKey`/`FrameId`/`SHA256` with robot self-download and checksum verification).
   - Updates [ADR-0066](0066-robot-ready-on-map-one-rule.md) (adds machine checks for map self-load before PASS deployment check; removes manual `DisplayPassed` human tick).
 
+> **Update (2026-12-09, [ADR-0092](0092-robot-scans-map-from-web.md)):** the same channel carries `StartMapping`/`StopMapping` (`Purpose = 'MAPPING'`, `RobotCommands.MappingSessionId`, `Kind` widened to `VARCHAR(20)` in v1.29). They are delivered before the stream check like LoadMap, time out the same way (`START_TIMEOUT`/`STOP_TIMEOUT`), and no LoadMap is delivered while the robot is scanning.
+
 ## Context
 
 Previously, assigning or changing a map for a physical robot required Technical Staff to:

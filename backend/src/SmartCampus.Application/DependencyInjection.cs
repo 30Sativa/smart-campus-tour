@@ -1,3 +1,5 @@
+using SmartCampus.Application.Common.Abstractions.Mapping;
+using SmartCampus.Application.Features.Mapping;
 using FluentValidation;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,6 +33,7 @@ public static class DependencyInjection
             config.AddOpenBehavior(typeof(StaffNoticeNotificationBehavior<,>));
             config.AddOpenBehavior(typeof(PoiQueueNotificationBehavior<,>));
             config.AddOpenBehavior(typeof(RouteQueueNotificationBehavior<,>));
+            config.AddOpenBehavior(typeof(MappingNotificationBehavior<,>));
             config.AddOpenBehavior(typeof(ValidationBehavior<,>));
             config.AddOpenBehavior(typeof(AccountTransactionBehavior<,>));
             config.AddOpenBehavior(typeof(PoiMutationTransactionBehavior<,>));
@@ -50,6 +53,10 @@ public static class DependencyInjection
         services.TryAddSingleton<IPoiQueueNotifier, NoPoiQueueNotifier>();
         // A route save, submission, stop/reopen or test run does the same for the route lists (RouteQueueUpdated).
         services.TryAddSingleton<IRouteQueueNotifier, NoRouteQueueNotifier>();
+        // ADR-0092: mapping preview/session events on /hubs/technical; Api replaces the default.
+        services.TryAddSingleton<IMappingSessionNotifier, NoMappingSessionNotifier>();
+        services.AddScoped<MappingEventQueue>();
+        services.AddScoped<MappingSessionLifecycle>();
 
         // Scoped use-case collaborators
         services.AddScoped<TourBallotSignalQueue>();

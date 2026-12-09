@@ -10,6 +10,8 @@ public static class RobotCommandTimeouts
 {
     public const string StreamChanged = "STREAM_CHANGED";
     public const string LoadTimeout = "LOAD_TIMEOUT";
+    public const string StartTimeout = "START_TIMEOUT";
+    public const string StopTimeout = "STOP_TIMEOUT";
 
     /// <param name="currentStream">The robot's current Fleet Sync stream; null when this process has no telemetry, which proves nothing.</param>
     public static RobotCommandTimeout? Decide(RobotCommand command, Guid? currentStream, DateTimeOffset now, FleetCommandSettings settings)
@@ -18,13 +20,20 @@ public static class RobotCommandTimeouts
         // A PENDING LoadMap waits for the robot without a clock: it may be assigned before the MiniPC ever connects, or
         // while it awaits its map; only a newer assignment cancels it. Once delivered, past LegResultTimeout counted
         // from DeliveredAt it closes as FAILED with LOAD_TIMEOUT.
-        if (command.Kind == RobotCommandKinds.LoadMap)
+        // ADR-0092: StartMapping/StopMapping follow the same rule (START_TIMEOUT/STOP_TIMEOUT); an undelivered one is the
+        // mapping sweeper's (ROBOT_LOST), never a stream rule.
+        if (command.Kind == RobotCommandKinds.LoadMap || RobotCommandKinds.IsMapping(command.Kind))
         {
             if (command.State is RobotCommandStates.Delivered or RobotCommandStates.Accepted)
             {
                 var startedAt = command.DeliveredAt ?? command.IssuedAt;
                 if (now > startedAt + settings.LegResultTimeout)
-                    return new(RobotCommandStates.Failed, LoadTimeout);
+                    return new(RobotCommandStates.Failed, command.Kind switch
+                    {
+                        RobotCommandKinds.StartMapping => StartTimeout,
+                        RobotCommandKinds.StopMapping => StopTimeout,
+                        _ => LoadTimeout
+                    });
             }
             return null;
         }

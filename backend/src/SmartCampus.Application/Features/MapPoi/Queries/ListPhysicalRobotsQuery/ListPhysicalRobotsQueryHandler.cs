@@ -9,7 +9,8 @@ public sealed class ListPhysicalRobotsQueryHandler(
     IPhysicalRobotRepository repository,
     IFleetTelemetryStore telemetryStore,
     FleetSyncSettings fleetSyncSettings,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    IMappingSessionRepository? mappingSessions = null)
     : IRequestHandler<ListPhysicalRobotsQuery, IReadOnlyList<PhysicalRobotStatus>>
 {
     public async Task<IReadOnlyList<PhysicalRobotStatus>> Handle(ListPhysicalRobotsQuery query, CancellationToken ct)
@@ -21,6 +22,8 @@ public sealed class ListPhysicalRobotsQueryHandler(
             .ToDictionary(command => command.RobotId);
         var latestByRobot = telemetryStore.GetLatest()
             .ToDictionary(snapshot => snapshot.Robot.RobotCode, StringComparer.OrdinalIgnoreCase);
+        var mappingByRobot = mappingSessions is null ? new Dictionary<Guid, Domain.Entities.MappingSession>()
+            : (await mappingSessions.ListAsync(activeOnly: true, take: 100, ct)).ToDictionary(session => session.RobotId);
         var now = timeProvider.GetUtcNow();
         return robots.Where(robot => query.IncludeDeactivated || !robot.IsDeactivated).Select(robot =>
         {
@@ -53,7 +56,10 @@ public sealed class ListPhysicalRobotsQueryHandler(
                 lastRejected,
                 mapLoad,
                 latest?.Report.MapKey,
-                latest?.Report.FrameId);
+                latest?.Report.FrameId,
+                mappingByRobot.TryGetValue(robot.Id, out var scan)
+                    ? new Mapping.ActiveMappingSessionView(scan.Id, scan.AreaKey, scan.AreaKeyNavigation.DisplayName, scan.State, scan.StartedAt)
+                    : null);
         }).ToArray();
     }
 
