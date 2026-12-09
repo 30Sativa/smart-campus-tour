@@ -236,6 +236,6 @@ describe('Robot MiniPC host identity on Robot page and Setup dialog', () => {
       hostMovedAt: '2026-12-09T07:35:00Z',
     }, [])).toBe('MiniPC này đã chuyển sang robot khác lúc 14:35')
 
-    expect(auditActionLabel('ROBOT_HOST_CHANGED')).toBe('Đổi MiniPC của robot')
+    expect(auditActionLabel('ROBOT_HOST_CHANGED')).toBe('Đổi máy điều khiển của robot')
   })
 })
