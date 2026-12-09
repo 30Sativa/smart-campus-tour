@@ -28,13 +28,26 @@ Two gaps stood in the way:
 
 ### 1. Scan only with a robot that holds no map
 
-`POST /api/technical/mapping-sessions` starts a scan when the robot is active, connected with its
-current key (`CredentialHash` set and `FirstAcceptedSyncAt` set; a key change clears it), has
-`AssignedMapVersionId = NULL`, is not in a Tour (`CurrentTourId`), has no effective Tour hold
-(an unreleased `TourRobotReservations` row that has not ended), is not already scanning and has no
-open command. Otherwise 409: `ROBOT_MAP_ASSIGNED` ("Bỏ gán bản đồ cho robot trước khi quét."),
-`ROBOT_NOT_CONNECTED`, `ROBOT_DEACTIVATED`, `ROBOT_IN_TOUR`, `ROBOT_RESERVED`, `ROBOT_MAPPING`,
-`ROBOT_COMMAND_OPEN`; one session per area (`AREA_MAPPING`). The area is an existing one or a new
+`POST /api/technical/mapping-sessions` starts a scan when the robot is active, has confirmed its
+current key (`CredentialHash` set and `FirstAcceptedSyncAt` set; a key change clears it), is online
+(it polled `POST /api/fleet/commands/v1/poll` with that key within `Mapping:OnlineWindowSeconds`,
+default 30), has `AssignedMapVersionId = NULL`, is not already scanning, is not in a Tour
+(`CurrentTourId`), has no effective Tour hold (an unreleased `TourRobotReservations` row that has not
+ended) and has no open command other than an undelivered LoadMap (decision 11). Otherwise 409 with
+the first unmet condition, in this order: `ROBOT_DEACTIVATED`, `ROBOT_CREDENTIAL_NOT_CONFIRMED`,
+`ROBOT_OFFLINE`, `ROBOT_MAP_ASSIGNED` ("Bỏ gán bản đồ cho robot trước khi quét."), `ROBOT_MAPPING`,
+`ROBOT_IN_TOUR`, `ROBOT_RESERVED`, `ROBOT_COMMAND_OPEN`; then one session per area (`AREA_MAPPING`).
+`ROBOT_CREDENTIAL_NOT_CONFIRMED` replaced the earlier `ROBOT_NOT_CONNECTED` (same meaning; only this
+repo's web used it).
+
+These robot conditions live in one function (`MappingStartRules`). The physical robot list returns
+its answer as `mappingStart {allowed, reasonCode}` (`reasonCode` is null when allowed, otherwise the
+409 code above), next to `lastPollAt`, so the web greys "Quét" and shows the reason for exactly the
+robots the server would refuse. `lastPollAt` is held in memory per API instance (like telemetry and
+preview frames), recorded only for a poll the FleetRobot scheme authenticated with the robot's current
+key. It is never written to `dbo.Robots`: a write per poll would bump `Robots.RowVersion` every
+second (false `STALE_VERSION` on map assignment) and add one SQL write per robot per second. After an
+API restart it is null, so robots read `ROBOT_OFFLINE` until their next poll, within seconds. The area is an existing one or a new
 one (`newArea`), created in the same transaction under the existing new-area name rules
 (`MAP_AREA_EXISTS`, `MAP_AREA_NAME_TAKEN`). The start is idempotent on `(actor, requestId)`.
 

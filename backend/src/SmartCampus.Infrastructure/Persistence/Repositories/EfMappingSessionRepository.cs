@@ -65,6 +65,15 @@ public sealed class EfMappingSessionRepository(ApplicationDbContext db) : IMappi
             .FromSqlInterpolated($"SELECT * FROM dbo.RobotCommands WITH (UPDLOCK, ROWLOCK) WHERE RobotId = {robotId} AND Kind <> {RobotCommandKinds.Cancel} AND IsOpen = 1")
             .ToArrayAsync(ct);
 
+    public async Task<IReadOnlyList<RobotCommand>> ListOpenPrimaryCommandsAsync(CancellationToken ct) =>
+        await db.RobotCommands.AsNoTracking().Where(c => c.IsOpen && c.Kind != RobotCommandKinds.Cancel).ToArrayAsync(ct);
+
+    public async Task<IReadOnlyDictionary<Guid, string>> ListEffectiveReservationTourNamesAsync(DateTimeOffset now, CancellationToken ct) =>
+        (await db.TourRobotReservations.AsNoTracking()
+            .Where(r => r.ReleasedAt == null && r.EndsAt > now)
+            .OrderBy(r => r.StartsAt).Select(r => new { r.RobotId, TourName = r.Tour.Name }).ToArrayAsync(ct))
+        .GroupBy(r => r.RobotId).ToDictionary(g => g.Key, g => g.First().TourName);
+
     public Task<bool> HasOpenMappingCommandAsync(Guid robotId, CancellationToken ct) =>
         db.RobotCommands.AsNoTracking().AnyAsync(c => c.RobotId == robotId && c.IsOpen &&
             (c.Kind == RobotCommandKinds.StartMapping || c.Kind == RobotCommandKinds.StopMapping), ct);

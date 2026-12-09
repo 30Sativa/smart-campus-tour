@@ -55,4 +55,7 @@ public sealed record PhysicalRobotStatus(
     Guid? HostMovedToRobotId = null,
     string? HostMovedToRobotCode = null,
     string? HostMovedToRobotDisplayName = null,
-    DateTimeOffset? HostMovedAt = null);
+    DateTimeOffset? HostMovedAt = null,
+    // ADR-0092 start gate: newest command poll with the current key (in memory), and MappingStartRules' answer.
+    DateTimeOffset? LastPollAt = null,
+    Mapping.MappingStartView? MappingStart = null);

@@ -29,6 +29,12 @@ public interface IMappingSessionRepository
     Task<IReadOnlyList<MappingSession>> ListAsync(bool activeOnly, int take, CancellationToken ct);
     /// <summary>Open non-Cancel commands of the robot, tracked with UPDLOCK (at most one by UX_RobotCommands_OneOpenPrimary).</summary>
     Task<IReadOnlyList<RobotCommand>> LockOpenPrimaryCommandsAsync(Guid robotId, CancellationToken ct);
+
+    /// <summary>Robot list (mappingStart): every robot's open non-Cancel commands, unlocked.</summary>
+    Task<IReadOnlyList<RobotCommand>> ListOpenPrimaryCommandsAsync(CancellationToken ct);
+
+    /// <summary>Robot list (mappingStart): per robot, the Tour of its earliest effective reservation at <paramref name="now"/>.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> ListEffectiveReservationTourNamesAsync(DateTimeOffset now, CancellationToken ct);
     /// <summary>Untracked probe: an open StartMapping/StopMapping exists for the robot.</summary>
     Task<bool> HasOpenMappingCommandAsync(Guid robotId, CancellationToken ct);
     Task<RobotCommand?> FindCommandAsync(Guid commandId, CancellationToken ct);

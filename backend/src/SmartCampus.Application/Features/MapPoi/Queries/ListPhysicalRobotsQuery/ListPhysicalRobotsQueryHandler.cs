@@ -10,7 +10,9 @@ public sealed class ListPhysicalRobotsQueryHandler(
     IFleetTelemetryStore telemetryStore,
     FleetSyncSettings fleetSyncSettings,
     TimeProvider timeProvider,
-    IMappingSessionRepository? mappingSessions = null)
+    IMappingSessionRepository? mappingSessions = null,
+    IRobotCommandPollTracker? polls = null,
+    Mapping.MappingSettings? mappingSettings = null)
     : IRequestHandler<ListPhysicalRobotsQuery, IReadOnlyList<PhysicalRobotStatus>>
 {
     public async Task<IReadOnlyList<PhysicalRobotStatus>> Handle(ListPhysicalRobotsQuery query, CancellationToken ct)
@@ -25,6 +27,12 @@ public sealed class ListPhysicalRobotsQueryHandler(
         var mappingByRobot = mappingSessions is null ? new Dictionary<Guid, Domain.Entities.MappingSession>()
             : (await mappingSessions.ListAsync(activeOnly: true, take: 100, ct)).ToDictionary(session => session.RobotId);
         var now = timeProvider.GetUtcNow();
+        var openByRobot = mappingSessions is null ? new Dictionary<Guid, bool>()
+            : (await mappingSessions.ListOpenPrimaryCommandsAsync(ct)).GroupBy(c => c.RobotId)
+                .ToDictionary(g => g.Key, g => g.Any(Mapping.MappingStartRules.Blocks));
+        var reservedByRobot = mappingSessions is null ? new Dictionary<Guid, string>()
+            : await mappingSessions.ListEffectiveReservationTourNamesAsync(now, ct);
+        var startSettings = mappingSettings ?? new Mapping.MappingSettings();
         var robotById = robots.ToDictionary(robot => robot.Id);
         return robots.Where(robot => query.IncludeDeactivated || !robot.IsDeactivated).Select(robot =>
         {
@@ -39,6 +47,11 @@ public sealed class ListPhysicalRobotsQueryHandler(
             var reportingOnAssigned = RobotMapReadiness.IsReportingOnAssignedMap(robot, latest, now, fleetSyncSettings);
             var movedTo = robot.HostMovedToRobot
                 ?? (robot.HostMovedToRobotId is { } movedId && robotById.TryGetValue(movedId, out var movedTarget) ? movedTarget : null);
+            mappingByRobot.TryGetValue(robot.Id, out var scan);
+            var lastPollAt = polls?.LastPollAt(robot.Id);
+            var mappingStart = Mapping.MappingStartView.From(Mapping.MappingStartRules.Check(new Mapping.MappingStartFacts(robot, lastPollAt, scan,
+                reservedByRobot.TryGetValue(robot.Id, out var reservedFor) ? reservedFor : null,
+                openByRobot.TryGetValue(robot.Id, out var blocking) && blocking), now, startSettings));
             return new PhysicalRobotStatus(robot.Id, robot.RobotCode, robot.DisplayName,
                 robot.FirstAcceptedSyncAt, robot.FirstAcceptedMapKey, robot.FirstAcceptedFrameId,
                 connectionStatus, latest?.ReceivedAt, credentialStatus,
@@ -60,7 +73,7 @@ public sealed class ListPhysicalRobotsQueryHandler(
                 mapLoad,
                 latest?.Report.MapKey,
                 latest?.Report.FrameId,
-                mappingByRobot.TryGetValue(robot.Id, out var scan)
+                scan is not null
                     ? new Mapping.ActiveMappingSessionView(scan.Id, scan.AreaKey, scan.AreaKeyNavigation.DisplayName, scan.State, scan.StartedAt, scan.FirstPreviewAt)
                     : null,
                 robot.LastHostId,
@@ -69,7 +82,9 @@ public sealed class ListPhysicalRobotsQueryHandler(
                 robot.HostMovedToRobotId,
                 movedTo?.RobotCode,
                 movedTo?.DisplayName,
-                robot.HostMovedAt);
+                robot.HostMovedAt,
+                lastPollAt,
+                mappingStart);
         }).ToArray();
     }
 

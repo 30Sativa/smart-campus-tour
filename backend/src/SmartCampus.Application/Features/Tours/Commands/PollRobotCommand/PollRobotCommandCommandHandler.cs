@@ -21,13 +21,15 @@ namespace SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
 /// </summary>
 public sealed class PollRobotCommandCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations,
     IRouteRevisionRepository revisions, IFleetTelemetryStore telemetry, FleetCommandSettings settings, TimeProvider clock,
-    MappingSessionLifecycle? mapping = null)
+    MappingSessionLifecycle? mapping = null, IRobotCommandPollTracker? polls = null)
     : IRequestHandler<PollRobotCommandCommand, RobotCommandPollResult>
 {
     public async Task<RobotCommandPollResult> Handle(PollRobotCommandCommand poll, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         var robot = await revisions.FindPhysicalRobotAsync(poll.RobotCode, ct);
+        // ADR-0092 start gate: the FleetRobot scheme has verified the robot's current key, so this poll proves it online.
+        if (robot is not null) polls?.Record(robot.Id, now);
 
         // ADR-0090: LoadMap commands must be deliverable even before the robot has a valid map or accepted telemetry
         // on the new map (e.g., fresh MiniPC or after map reassignment where Fleet Sync rejects MAP_CONTEXT_MISMATCH),

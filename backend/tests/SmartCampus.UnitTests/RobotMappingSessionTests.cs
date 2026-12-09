@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Reflection;
 using System.Text;
+using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Mapping;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
@@ -35,7 +36,9 @@ public sealed class RobotMappingSessionTests
     }
 
     [Theory]
-    [InlineData("not-connected", "ROBOT_NOT_CONNECTED")]
+    [InlineData("not-connected", "ROBOT_CREDENTIAL_NOT_CONFIRMED")]
+    [InlineData("never-polled", "ROBOT_OFFLINE")]
+    [InlineData("poll-stale", "ROBOT_OFFLINE")]
     [InlineData("in-tour", "ROBOT_IN_TOUR")]
     [InlineData("reserved", "ROBOT_RESERVED")]
     [InlineData("mapping", "ROBOT_MAPPING")]
@@ -47,6 +50,8 @@ public sealed class RobotMappingSessionTests
         switch (condition)
         {
             case "not-connected": world.Robot.FirstAcceptedSyncAt = null; break;
+            case "never-polled": world.Polls.Clear(); break;
+            case "poll-stale": world.Polls.Record(world.Robot.Id, T0.AddSeconds(-31)); break;
             case "in-tour": world.Robot.CurrentTourId = Guid.NewGuid(); break;
             case "reserved": world.Sessions.ReservedTourName = "Tour sáng"; break;
             case "mapping": world.Sessions.AddExisting(MappingSession.Start(world.Robot.Id, "tang-5", Guid.NewGuid(), Guid.NewGuid(), T0)); break;
@@ -62,6 +67,75 @@ public sealed class RobotMappingSessionTests
 
         Assert.Equal(code, error.Code);
         Assert.DoesNotContain(world.Sessions.Commands, c => RobotCommandKinds.IsMapping(c.Kind));
+    }
+
+    [Fact]
+    public async Task Start_ReportsTheFirstUnmetConditionInContractOrder()
+    {
+        var world = new World();
+        world.Robot.FirstAcceptedSyncAt = null;
+        world.Polls.Clear();
+        world.Robot.AssignedMapVersionId = Guid.NewGuid();
+        Assert.Equal("ROBOT_CREDENTIAL_NOT_CONFIRMED", (await Assert.ThrowsAsync<ConflictException>(() => world.StartAsync())).Code);
+
+        world.Robot.FirstAcceptedSyncAt = T0.AddMinutes(-5);
+        Assert.Equal("ROBOT_OFFLINE", (await Assert.ThrowsAsync<ConflictException>(() => world.StartAsync())).Code);
+
+        world.Polls.Record(world.Robot.Id, T0.AddSeconds(-30)); // exactly at the window edge still counts as online
+        Assert.Equal("ROBOT_MAP_ASSIGNED", (await Assert.ThrowsAsync<ConflictException>(() => world.StartAsync())).Code);
+    }
+
+    [Fact]
+    public void Rules_HonourTheConfiguredOnlineWindow()
+    {
+        var world = new World();
+        var facts = new MappingStartFacts(world.Robot, T0.AddSeconds(-40), null, null, false);
+
+        Assert.Equal("ROBOT_OFFLINE", MappingStartRules.Check(facts, T0, new MappingSettings())!.Code);
+        Assert.Null(MappingStartRules.Check(facts, T0, new MappingSettings(onlineWindowSeconds: 60)));
+        Assert.Throws<InvalidOperationException>(() => new MappingSettings(onlineWindowSeconds: 0));
+    }
+
+    [Fact]
+    public async Task RobotList_ShowsLastPollAndTheSameStartAnswerAsTheStart()
+    {
+        var world = new World();
+        var list = new ListPhysicalRobotsQueryHandler(OneRobot(world.Robot), new NoTelemetry(), new FleetSyncSettings(TimeSpan.FromSeconds(30),
+            TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5)), world.Clock,
+            world.Sessions, world.Polls, world.Settings);
+
+        var online = (await list.Handle(new ListPhysicalRobotsQuery(), CancellationToken.None)).Single();
+        Assert.Equal(T0.AddSeconds(-2), online.LastPollAt);
+        Assert.Equal(new MappingStartView(true, null), online.MappingStart);
+
+        world.Polls.Record(world.Robot.Id, T0.AddSeconds(-31));
+        var offline = (await list.Handle(new ListPhysicalRobotsQuery(), CancellationToken.None)).Single();
+        Assert.Equal(new MappingStartView(false, "ROBOT_OFFLINE"), offline.MappingStart);
+        Assert.Equal("ROBOT_OFFLINE", (await Assert.ThrowsAsync<ConflictException>(() => world.StartAsync())).Code);
+
+        world.Polls.Record(world.Robot.Id, T0);
+        world.Sessions.ReservedTourName = "Tour sáng";
+        var reserved = (await list.Handle(new ListPhysicalRobotsQuery(), CancellationToken.None)).Single();
+        Assert.Equal(new MappingStartView(false, "ROBOT_RESERVED"), reserved.MappingStart);
+
+        world.Sessions.ReservedTourName = null;
+        world.Sessions.Commands.Add(RobotCommand.LoadMap(world.Robot.Id, null, null, null, null, T0, null)); // undelivered: withdrawn
+        Assert.Equal(new MappingStartView(true, null), (await list.Handle(new ListPhysicalRobotsQuery(), CancellationToken.None)).Single().MappingStart);
+    }
+
+    [Fact]
+    public async Task Poll_RecordsTheRobotAsOnlineEvenWithoutAStream()
+    {
+        var world = new World();
+        world.Polls.Clear();
+        world.Clock.Now = T0.AddSeconds(7);
+
+        // An idle robot without a map has no telemetry stream, so its poll is refused; it still proves the robot online.
+        var refused = await Assert.ThrowsAsync<ConflictException>(() =>
+            world.PollHandler(null).Handle(new PollRobotCommandCommand("AMR-01", Guid.NewGuid()), CancellationToken.None));
+        Assert.Equal("STREAM_NOT_CURRENT", refused.Code);
+
+        Assert.Equal(T0.AddSeconds(7), world.Polls.LastPollAt(world.Robot.Id));
     }
 
     [Fact]
@@ -453,17 +527,20 @@ public sealed class RobotMappingSessionTests
         public readonly Previews Previews = new();
         public readonly MappingEventQueue Events = new();
         public readonly MappingSessionLifecycle Lifecycle;
+        public readonly MappingSettings Settings = new();
+        public readonly FakePolls Polls = new();
 
         public World()
         {
             Sessions = new FakeSessions(this);
             Lifecycle = new MappingSessionLifecycle(Sessions, Previews, Events);
+            Polls.Record(Robot.Id, T0.AddSeconds(-2)); // online: polled 2 s ago
         }
 
         public MappingSession Session => Sessions.Sessions.Single();
 
         public Task<MappingSessionView> StartAsync(Guid? requestId = null, string? areaKey = "tang-6", NewMappingArea? newArea = null) =>
-            new StartMappingSessionCommandHandler(Sessions, Maps.Proxy, Events, Clock)
+            new StartMappingSessionCommandHandler(Sessions, Maps.Proxy, Events, Settings, Polls, Clock)
                 .Handle(new(Actor, requestId ?? Guid.NewGuid(), Robot.Id, areaKey, newArea), CancellationToken.None);
 
         public async Task ScanUntilSavingAsync()
@@ -499,11 +576,32 @@ public sealed class RobotMappingSessionTests
             var registrations = DispatchProxy.Create<IRegistrationRepository, Dispatch>();
             ((Dispatch)(object)registrations).Handler = (method, _) => throw new NotSupportedException(method.Name);
             return new PollRobotCommandCommandHandler(tours, registrations, revisions, new NoTelemetry(), new FleetCommandSettings(), Clock,
-                Lifecycle);
+                Lifecycle, Polls);
         }
 
         public UploadScannedMapPackageCommandHandler UploadHandler() =>
             new(Sessions, Maps.Proxy, Lifecycle, Previews, Events, Clock);
+    }
+
+    private static IPhysicalRobotRepository OneRobot(Robot robot)
+    {
+        var repository = DispatchProxy.Create<IPhysicalRobotRepository, Dispatch>();
+        ((Dispatch)(object)repository).Handler = (method, _) => method.Name switch
+        {
+            nameof(IPhysicalRobotRepository.ListPhysicalRobotsAsync) => Task.FromResult<IReadOnlyList<Robot>>([robot]),
+            nameof(IPhysicalRobotRepository.ListLatestDeploymentChecksAsync) => Task.FromResult<IReadOnlyList<MapDeploymentCheck>>([]),
+            nameof(IPhysicalRobotRepository.ListOpenLoadMapCommandsAsync) => Task.FromResult<IReadOnlyList<RobotCommand>>([]),
+            _ => throw new NotSupportedException(method.Name)
+        };
+        return repository;
+    }
+
+    private sealed class FakePolls : IRobotCommandPollTracker
+    {
+        private readonly Dictionary<Guid, DateTimeOffset> polls = [];
+        public void Record(Guid robotId, DateTimeOffset polledAt) => polls[robotId] = polledAt;
+        public DateTimeOffset? LastPollAt(Guid robotId) => polls.TryGetValue(robotId, out var at) ? at : null;
+        public void Clear() => polls.Clear();
     }
 
     private sealed class FakeSessions(World world) : IMappingSessionRepository
@@ -540,6 +638,11 @@ public sealed class RobotMappingSessionTests
         }
         public Task<IReadOnlyList<MappingSession>> ListAsync(bool activeOnly, int take, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<MappingSession>>(Sessions.Where(s => !activeOnly || s.IsActive).Take(take).ToArray());
+        public Task<IReadOnlyList<RobotCommand>> ListOpenPrimaryCommandsAsync(CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<RobotCommand>>(Commands.Where(c => c.IsOpen && c.Kind != RobotCommandKinds.Cancel).ToArray());
+        public Task<IReadOnlyDictionary<Guid, string>> ListEffectiveReservationTourNamesAsync(DateTimeOffset now, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, string>>(ReservedTourName is null
+                ? new Dictionary<Guid, string>() : new Dictionary<Guid, string> { [world.Robot.Id] = ReservedTourName });
         public Task<IReadOnlyList<RobotCommand>> LockOpenPrimaryCommandsAsync(Guid robotId, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<RobotCommand>>(Commands.Where(c => c.RobotId == robotId && c.IsOpen && c.Kind != RobotCommandKinds.Cancel).ToArray());
         public Task<bool> HasOpenMappingCommandAsync(Guid robotId, CancellationToken ct) =>
