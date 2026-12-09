@@ -447,7 +447,8 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
             action={<button type="button" className={buttonClass('secondary', 'sm')} disabled={keyChange.pending || Boolean(runningLine)} onClick={() => setConfirmRotate(true)}><KeyRound size={13} aria-hidden="true" />{setupText.rotateKey}</button>}>
             {setupText.neverConnected}
           </Notice>}
-          <button type="button" className="text-xs font-semibold text-[#285c7d] underline-offset-2 hover:underline" onClick={onManageKey}>{setupText.lostKey}</button>
+          {/* Not connected yet: the one "Cấp lại khóa" above is the only way in, so the dialog link would be a second one. */}
+          {robot.firstAcceptedSyncAt && <button type="button" className="text-xs font-semibold text-[#285c7d] underline-offset-2 hover:underline" onClick={onManageKey}>{setupText.lostKey}</button>}
         </>}
       </div> }
 

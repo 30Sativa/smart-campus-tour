@@ -409,7 +409,10 @@ describe('round 7: the Technical area for someone new', () => {
       const step2 = within(current.getByRole('region', { name: 'Danh tính MiniPC' }))
       expect(step2.getByText(/Đang chờ MiniPC kết nối bằng khóa này\.$/)).toBeInTheDocument()
       expect(step2.getByText(setupText.neverConnected)).toBeInTheDocument()
-      const rotate = step2.getByRole('button', { name: setupText.rotateKey })
+      // One place to click (09/12): the single "Cấp lại khóa"; the key-dialog link is not offered beside it.
+      const rotate = step2.getByRole('button', { name: 'Cấp lại khóa' })
+      expect(step2.queryByRole('button', { name: setupText.lostKey })).not.toBeInTheDocument()
+      expect(step2.queryByRole('button', { name: /hiện lệnh cài/ })).not.toBeInTheDocument()
       expect(rotate).toHaveClass(...buttonClass('secondary', 'sm').split(' '))
 
       fireEvent.click(rotate)
