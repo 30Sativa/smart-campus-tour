@@ -83,6 +83,15 @@ edited copy as the next version of the **same** area with `Source = EDITED` and
 (409 `MAP_SOURCE_NOT_EDITABLE`); an uploaded map is replaced by uploading a new package as before.
 It has its own endpoint so the area always comes from the source version.
 
+Owner decision 2026-12-10: a package uploaded with `POST /api/technical/map-versions` to an area
+that already has versions is an edit of that area's newest version, so the card reads "Tải lên ·
+chỉnh từ vN" with no picker: `Source = EDITED`, `SourceMapVersionId` = the version with the highest
+`VersionNumber`, **retired or not** (the version the new one follows). It is read under the area
+lock the upload already holds, so two simultaneous uploads each name the version they follow. The
+first version of a new area stays `UPLOAD` with no source; versions stored before this decision keep
+their `UPLOAD`. The duplicate-package rules are unchanged. `MapVersionView` (also `map` inside a map
+version list item) carries `source`, `sourceMapVersionId`, `sourceVersionNumber`.
+
 ### 5. Cancel and failure
 
 A session ends without a version when Technical Staff cancel it (`CANCELLED_BY_STAFF`, optional

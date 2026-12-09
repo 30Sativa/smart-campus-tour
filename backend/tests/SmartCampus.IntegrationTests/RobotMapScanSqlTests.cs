@@ -128,6 +128,26 @@ public sealed partial class RobotIntegritySqlTests
     }
 
     [SchemaV11Fact]
+    public async Task UploadToAnExistingArea_IsAnEditOfItsNewestVersion_AndANewAreaHasNoSource()
+    {
+        await using var h = await Harness.Create();
+        // The harness uploaded pilot v1, pilot v2 and other v1 through POST technical/map-versions.
+        Assert.Equal((MapVersionSources.Upload, null), (h.PilotMap.Source, h.PilotMap.SourceMapVersionId));
+        Assert.Equal((MapVersionSources.Edited, h.PilotMap.Id, 1), (h.PilotMapV2.Source, h.PilotMapV2.SourceMapVersionId, h.PilotMapV2.SourceVersionNumber));
+        Assert.Equal((MapVersionSources.Upload, null), (h.OtherMap.Source, h.OtherMap.SourceMapVersionId));
+
+        var v3 = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("pilot", "Pilot", Guid.NewGuid(), MapPackage("pilot-3"))));
+        Assert.Equal((3, MapVersionSources.Edited, h.PilotMapV2.Id, 2), (v3.VersionNumber, v3.Source, v3.SourceMapVersionId, v3.SourceVersionNumber));
+        await using (var db = h.Context())
+        {
+            var stored = await db.MapVersions.AsNoTracking().SingleAsync(m => m.Id == v3.Id);
+            Assert.Equal((MapVersionSources.Edited, h.PilotMapV2.Id), (stored.Source, stored.SourceMapVersionId));
+        }
+        var listed = (await h.Send(new ListMapVersionsQuery("pilot", 10, false))).Single(item => item.Map.Id == v3.Id);
+        Assert.Equal((h.PilotMapV2.Id, 2), (listed.Map.SourceMapVersionId, listed.Map.SourceVersionNumber));
+    }
+
+    [SchemaV11Fact]
     public async Task RobotMapScan_CancelWhileScanning_QueuesADiscard_AndAFailedStartLeavesNoVersion()
     {
         await using var h = await Harness.Create();
