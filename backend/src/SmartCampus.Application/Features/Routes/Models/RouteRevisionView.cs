@@ -26,4 +26,7 @@ public sealed record RouteRevisionView(Guid RouteId, Guid RevisionId, int Revisi
     // A stop saved before ADR-0060 has no approved narration (NarrationRevisionId NULL): no new Tour until resaved.
     bool NarrationNotApproved = false,
     // Who closed the route for new Tours, from the ROUTE_DEACTIVATED audit; null while open.
-    ActorStamp? DeactivatedBy = null);
+    ActorStamp? DeactivatedBy = null,
+    // Area display name and map version number so Tour creation can name the blocked map without an extra map fetch.
+    string? MapAreaName = null,
+    int? MapVersionNumber = null);

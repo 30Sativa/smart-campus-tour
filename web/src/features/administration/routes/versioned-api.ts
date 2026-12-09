@@ -25,7 +25,10 @@ export type RouteSharedResultRevision = { revisionId: string; revisionNumber: nu
 export type RouteScheduleFit = 'UNKNOWN' | 'FITS' | 'OVER_RECOMMENDED' | 'TOO_LONG_FOR_SHIFT'
 export type VersionedRoute = {
   routeId: string; revisionId: string; revisionNumber: number; name: string; description: string | null
-  mapVersionId: string; mapKey: string; mapPackageSha256: string; startX: number; startY: number; startYaw: number
+  mapVersionId: string; mapKey: string; mapPackageSha256: string
+  /** Area display name and version number from the backend; an older server omits them. */
+  mapAreaName?: string | null; mapVersionNumber?: number | null
+  startX: number; startY: number; startYaw: number
   endMode: 'POSE' | 'LAST_POI'; endX: number | null; endY: number | null; endYaw: number | null
   configurationFingerprint: string; isSubmitted: boolean; verificationStatus: string; effectiveTestRunId: string | null
   durationStatus: string; dwellDurationSeconds: number; stops: Array<{ /** `RouteRevisionStops.Id`; an older server omits it. */ id?: string; poiRevisionId: string; sourcePoiVerificationRecordId: string; stopOrder: number; dwellSeconds: number; headSteps: Array<{ preset: 'FRONT' | 'LEFT' | 'RIGHT'; holdSeconds: number }>; name: string; x: number; y: number; yaw: number; cameraPreset: string

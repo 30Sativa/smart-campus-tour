@@ -48,7 +48,7 @@ public sealed class EfRouteRevisionRepository(ApplicationDbContext db) : IRouteR
     }
 
     public Task<MapVersion?> GetMapAsync(Guid mapVersionId, CancellationToken ct) =>
-        db.MapVersions.AsNoTracking().SingleOrDefaultAsync(m => m.Id == mapVersionId, ct);
+        db.MapVersions.AsNoTracking().Include(m => m.AreaKeyNavigation).SingleOrDefaultAsync(m => m.Id == mapVersionId, ct);
 
     public async Task<IReadOnlyList<RoutePoiRevisionEvidence>> GetPoiEvidenceAsync(IReadOnlyCollection<Guid> revisionIds, CancellationToken ct)
     {
