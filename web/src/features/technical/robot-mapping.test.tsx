@@ -175,10 +175,11 @@ describe('ADR-0092 robot mapping on the web', () => {
 
   describe('Bản đồ page: "Thêm bản đồ" và thẻ số', () => {
     const addMapDialog = () => screen.queryByRole('dialog', { name: mappingText.addMapTitle })
+    const scanDialog = () => screen.queryByRole('dialog', { name: mappingText.scanTitle })
     const openScanPanel = async () => {
       renderAt('/technical/maps')
       fireEvent.click(await screen.findByRole('button', { name: mappingText.scanWithRobot }))
-      return within(screen.getByRole('dialog', { name: mappingText.addMapTitle }))
+      return within(screen.getByRole('dialog', { name: mappingText.scanTitle }))
     }
     const openUploadPanel = async () => {
       renderAt('/technical/maps')
@@ -186,20 +187,39 @@ describe('ADR-0092 robot mapping on the web', () => {
       return within(screen.getByRole('dialog', { name: mappingText.addMapTitle }))
     }
 
-    it('keeps "Thêm bản đồ" closed until one of the two buttons at the top opens it, and Đóng closes it', async () => {
+    it('opens its own dialog from each button at the top: Thêm bản đồ only uploads, Quét bằng robot only scans, and Đóng closes each', async () => {
       mapVersions = [mapA]
+      robots = [connected]
       renderAt('/technical/maps')
       await screen.findByRole('region', { name: 'Danh sách bản đồ theo khu vực' })
       expect(addMapDialog()).not.toBeInTheDocument()
+      expect(scanDialog()).not.toBeInTheDocument()
       expect(screen.queryByRole('region', { name: mappingText.addMapTitle })).not.toBeInTheDocument()
 
       fireEvent.click(screen.getByRole('button', { name: mappingText.addMapTitle }))
-      expect(within(addMapDialog()!).getByRole('radio', { name: mappingText.sourceUpload })).toBeChecked()
-      fireEvent.click(within(addMapDialog()!).getByRole('button', { name: 'Đóng' }))
+      const upload = within(addMapDialog()!)
+      expect(scanDialog()).not.toBeInTheDocument()
+      expect(upload.getByLabelText('Tệp bản đồ (.zip)')).toBeInTheDocument()
+      expect(upload.getByLabelText('Khu vực')).toBeInTheDocument()
+      expect(upload.getByRole('button', { name: mappingText.uploadAction })).toBeInTheDocument()
+      expect(upload.queryByRole('radio')).not.toBeInTheDocument()
+      expect(upload.queryByText('Quét bằng robot')).not.toBeInTheDocument()
+      expect(upload.queryByRole('button', { name: mappingText.start })).not.toBeInTheDocument()
+      fireEvent.click(upload.getByRole('button', { name: 'Đóng' }))
       expect(addMapDialog()).not.toBeInTheDocument()
 
       fireEvent.click(screen.getByRole('button', { name: mappingText.scanWithRobot }))
-      expect(within(addMapDialog()!).getByRole('radio', { name: mappingText.sourceScan })).toBeChecked()
+      const scan = within(scanDialog()!)
+      expect(addMapDialog()).not.toBeInTheDocument()
+      expect(await scan.findByRole('radio', { name: /amr_05/ })).toBeEnabled()
+      expect(scan.getByLabelText('Khu vực')).toBeInTheDocument()
+      expect(scan.getByText(mappingText.scanGuide)).toBeInTheDocument()
+      expect(scan.getByRole('button', { name: mappingText.start })).toBeInTheDocument()
+      expect(scan.queryByLabelText('Tệp bản đồ (.zip)')).not.toBeInTheDocument()
+      expect(scan.queryByText('Tải tệp .zip')).not.toBeInTheDocument()
+      expect(scan.queryByRole('button', { name: mappingText.uploadAction })).not.toBeInTheDocument()
+      fireEvent.click(scan.getByRole('button', { name: 'Đóng' }))
+      expect(scanDialog()).not.toBeInTheDocument()
     })
 
     it('closes the popup once the upload is saved', async () => {
@@ -222,11 +242,9 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(figures.getByText('Gán cho robot rồi kiểm')).toBeInTheDocument()
     })
 
-    it('supports both sources in Thêm bản đồ, single area select with + Khu vực mới + code + version count, and upload enable/disable', async () => {
+    it('has a single area select in Thêm bản đồ with + Khu vực mới + code + version count, and upload enable/disable', async () => {
       mapVersions = [mapA, mapScanUnchecked, mapScanOldChecked]
       const panel = await openUploadPanel()
-      expect(panel.getByRole('radio', { name: mappingText.sourceUpload })).toBeChecked()
-      expect(panel.getByRole('radio', { name: mappingText.sourceScan })).not.toBeChecked()
       expect(panel.getByText(mappingText.areaHint)).toBeInTheDocument()
 
       const areaSelect = panel.getByLabelText('Khu vực')
@@ -259,12 +277,19 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(panel.queryByLabelText('Tên khu vực')).not.toBeInTheDocument()
       expect(panel.queryByLabelText('Mã khu vực')).not.toBeInTheDocument()
       expect(panel.getByRole('button', { name: mappingText.uploadAction })).toBeEnabled()
+    })
 
-      // The source switch inside the popup turns it into "Quét bằng robot".
-      fireEvent.click(panel.getByRole('radio', { name: mappingText.sourceScan }))
-      const scanPanel = within(screen.getByRole('dialog', { name: mappingText.addMapTitle }))
-      expect(scanPanel.getByRole('radio', { name: mappingText.sourceScan })).toBeChecked()
-      expect(scanPanel.getByRole('button', { name: mappingText.start })).toBeInTheDocument()
+    it('checks the area the same way in the scan dialog: + Khu vực mới with a generated key and the duplicate check', async () => {
+      mapVersions = [mapA]
+      const panel = await openScanPanel()
+      await panel.findByRole('option', { name: 'Sảnh A · sanh-a (1 phiên bản)' })
+      expect(panel.getByLabelText('Khu vực')).toHaveValue('__new__')
+      fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Khu Mới 1' } })
+      expect(panel.getByLabelText('Mã khu vực')).toHaveValue('khu-moi-1')
+      fireEvent.change(panel.getByLabelText('Mã khu vực'), { target: { value: 'sanh-a' } })
+      expect(panel.getByRole('alert')).toHaveTextContent(/Mã khu vực đã tồn tại/)
+      fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'sanh-a' } })
+      expect(panel.queryByLabelText('Mã khu vực')).not.toBeInTheDocument()
     })
 
     it('lists active robots with short greyed reasons, supports inline Bỏ gán without closing the box, and starts scanning on an existing area', async () => {
@@ -278,6 +303,7 @@ describe('ADR-0092 robot mapping on the web', () => {
 
       // Short reasons for ineligible robots.
       expect(panel.getByText('Đang gán Sảnh A · v1')).toBeInTheDocument()
+      expect(panel.getByText(/· Bỏ gán trước$/)).toBeInTheDocument()
       expect(panel.getByText(mappingText.scanReason.not_connected)).toBeInTheDocument()
       expect(panel.getByText(mappingText.scanReason.in_tour)).toBeInTheDocument()
       expect(panel.getByText(mappingText.scanReason.scanning)).toBeInTheDocument()
@@ -289,8 +315,8 @@ describe('ADR-0092 robot mapping on the web', () => {
       fireEvent.click(confirm.getByRole('button', { name: mappingText.unassign }))
 
       await waitFor(() => expect(posted.some(item => item.method === 'DELETE' && item.path === '/api/technical/physical-robots/robot-6/map-assignment')).toBe(true))
-      // Popup stayed open on scan source, and amr_06 is now enabled.
-      expect(addMapDialog()).toBeInTheDocument()
+      // The scan dialog stayed open, and amr_06 is now enabled.
+      expect(scanDialog()).toBeInTheDocument()
       await waitFor(() => expect(panel.getByRole('radio', { name: /amr_06/ })).toBeEnabled())
 
       expect(panel.getByRole('button', { name: mappingText.start })).toBeDisabled()
@@ -298,7 +324,7 @@ describe('ADR-0092 robot mapping on the web', () => {
       fireEvent.click(panel.getByRole('radio', { name: /amr_06/ }))
       fireEvent.click(panel.getByRole('button', { name: mappingText.start }))
       await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/technical/maps/scans/scan-1'))
-      expect(addMapDialog()).not.toBeInTheDocument()
+      expect(scanDialog()).not.toBeInTheDocument()
       expect(posted.find(item => item.path === '/api/technical/mapping-sessions')).toEqual({
         method: 'POST',
         path: '/api/technical/mapping-sessions',
@@ -318,7 +344,7 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(await panel.findByRole('alert')).toHaveTextContent('Bỏ gán bản đồ cho robot trước khi quét.')
       expect(posted[0].body).toEqual({ requestId: expect.any(String), robotId: 'robot-5', newArea: { areaKey: 'tang-7-thu-vien', displayName: 'Tầng 7 thư viện' } })
       expect(screen.getByTestId('location')).toHaveTextContent(/^\/technical\/maps$/)
-      expect(addMapDialog()).toBeInTheDocument()
+      expect(scanDialog()).toBeInTheDocument()
     })
 
     describe('connection beside each robot and the start gate', () => {
@@ -416,8 +442,8 @@ describe('ADR-0092 robot mapping on the web', () => {
 
     it('opens prefilled from a failed scan\'s Thử lại link', async () => {
       renderAt('/technical/maps?scan=1&scanRobot=robot-5&scanArea=tang-6-thu')
-      const panel = within(await screen.findByRole('dialog', { name: mappingText.addMapTitle }))
-      expect(panel.getByRole('radio', { name: mappingText.sourceScan })).toBeChecked()
+      const panel = within(await screen.findByRole('dialog', { name: mappingText.scanTitle }))
+      expect(screen.queryByRole('dialog', { name: mappingText.addMapTitle })).not.toBeInTheDocument()
       await waitFor(() => expect(panel.getByLabelText('Khu vực')).toHaveValue('tang-6-thu'))
       expect(await panel.findByRole('radio', { name: /amr_05/ })).toBeChecked()
       expect(panel.getByRole('button', { name: mappingText.start })).toBeEnabled()

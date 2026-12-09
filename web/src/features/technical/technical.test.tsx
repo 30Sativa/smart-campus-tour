@@ -335,7 +335,8 @@ describe('Technical Staff API integration', () => {
     expect(screen.queryByRole('dialog', { name: 'Library · v1' })).not.toBeInTheDocument()
     const form = within(screen.getByRole('dialog', { name: 'Thêm bản đồ' }))
     expect(form.getByText('Phiên bản mới cho Library')).toBeInTheDocument()
-    expect(form.getByLabelText('Tải tệp .zip')).toBeChecked()
+    expect(form.getByLabelText('Tệp bản đồ (.zip)')).toBeInTheDocument()
+    expect(form.queryByRole('radio')).not.toBeInTheDocument()
     await waitFor(() => expect(form.getByLabelText('Khu vực')).toHaveValue('library'))
   })
 

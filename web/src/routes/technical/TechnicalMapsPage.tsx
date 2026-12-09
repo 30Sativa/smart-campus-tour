@@ -4,7 +4,8 @@ import { Activity, Bot, CircleCheck, Layers, LoaderCircle, Plus, Radar } from 'l
 import { PageHeader } from '../../components/ui/ConsolePrimitives'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { buttonClass } from '../../components/ui/ui-classes'
-import { AddMapPanel, type AddMapSource } from '../../features/technical/AddMapPanel'
+import { AddMapPanel } from '../../features/technical/AddMapPanel'
+import { ScanMapDialog } from '../../features/technical/ScanMapDialog'
 import { MapVersionTable } from '../../features/technical/MapVersionTable'
 import { SlidingSwitch, TechPanelHead, TechTile, TechTiles, TechnicalPage, techPanelClass } from '../../features/technical/TechnicalUi'
 import { RetireMapDialog } from '../../features/technical/RetireMapDialog'
@@ -17,11 +18,10 @@ import type { MapVersionItem } from '../../features/technical/api/technical'
 
 type MapFilter = 'all' | 'usable' | 'ready' | 'unchecked'
 
-type AddMapTarget = {
-  source: AddMapSource
-  areaKey?: string
-  robotId?: string
-}
+/** Which dialog is open: "Thêm bản đồ" (upload) or "Quét bản đồ bằng robot", with what it opens on. */
+type OpenDialog =
+  | { kind: 'upload'; areaKey?: string }
+  | { kind: 'scan'; areaKey?: string; robotId?: string }
 
 /** What each figure counts, per version; the table keeps an area when any of its versions is counted. */
 const MAP_FILTER: Record<MapFilter, (item: MapVersionItem) => boolean> = {
@@ -34,14 +34,14 @@ const MAP_FILTER: Record<MapFilter, (item: MapVersionItem) => boolean> = {
 
 /**
  * Map versions: the scans still running, figures that filter the list, and the areas with their versions. Adding a
- * map (upload .zip or scan with a robot) is a popup opened from the two buttons at the top or from an area.
+ * map is a popup: "Thêm bản đồ" uploads a .zip (also from an area), "Quét bằng robot" opens the scan dialog.
  */
 export default function TechnicalMapsPage() {
   const maps = useAllMapVersions()
   const [searchParams] = useSearchParams()
-  // `?scan=1` (with `scanRobot`/`scanArea` from a failed scan's "Thử lại") opens "Thêm bản đồ" on "Quét bằng robot".
-  const [addMap, setAddMap] = useState<AddMapTarget | null>(() => searchParams.get('scan')
-    ? { source: 'scan', robotId: searchParams.get('scanRobot') ?? undefined, areaKey: searchParams.get('scanArea') ?? undefined }
+  // `?scan=1` (with `scanRobot`/`scanArea` from a failed scan's "Thử lại") opens the scan dialog.
+  const [dialog, setDialog] = useState<OpenDialog | null>(() => searchParams.get('scan')
+    ? { kind: 'scan', robotId: searchParams.get('scanRobot') ?? undefined, areaKey: searchParams.get('scanArea') ?? undefined }
     : null)
   const [retiring, setRetiring] = useState<MapVersionItem | null>(null)
   const [tab, setTab] = useState<'active' | 'retired'>('active')
@@ -66,11 +66,11 @@ export default function TechnicalMapsPage() {
         description="Thêm bản đồ bằng tệp .zip hoặc quét bằng robot, gán cho robot và kiểm tra triển khai trước khi dùng cho POI và Tour."
         action={
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={buttonClass('secondary')} onClick={() => setAddMap({ source: 'scan' })}>
+            <button type="button" className={buttonClass('secondary')} onClick={() => setDialog({ kind: 'scan' })}>
               <Radar size={15} aria-hidden="true" />
               {mappingText.scanWithRobot}
             </button>
-            <button type="button" className={buttonClass('primary')} onClick={() => setAddMap({ source: 'upload' })}>
+            <button type="button" className={buttonClass('primary')} onClick={() => setDialog({ kind: 'upload' })}>
               <Plus size={15} aria-hidden="true" />
               {mappingText.addMapTitle}
             </button>
@@ -97,17 +97,19 @@ export default function TechnicalMapsPage() {
       : maps.error ? <section className={techPanelClass}><div role="alert" className="space-y-2 p-4 text-[13px] text-[#b23e31]"><p>{errorText(maps.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void maps.refetch()}>Tải lại danh sách bản đồ</button></div></section>
       : tab === 'retired' ? <RetiredMapList items={retired} />
       : items.length ? <MapVersionTable items={items} initialMapVersionId={searchParams.get('map')} filter={filter === 'all' ? undefined : MAP_FILTER[filter]} onClearFilter={() => setFilter('all')}
-        onUpload={area => setAddMap({ source: 'upload', areaKey: area.areaKey })} onRetire={setRetiring} />
+        onUpload={area => setDialog({ kind: 'upload', areaKey: area.areaKey })} onRetire={setRetiring} />
       : <section className={techPanelClass}><EmptyState variant="empty" title={retired.length ? 'Không có bản đồ đang dùng' : 'Chưa có bản đồ'} description={retired.length ? 'Mọi phiên bản đã ngừng sử dụng. Mở lại ở tab Ngừng sử dụng hoặc thêm bản đồ mới.' : 'Bấm Thêm bản đồ để tải tệp .zip, hoặc Quét bằng robot.'} /></section>}
 
-      {addMap && (
-        <AddMapPanel
-          key={`${addMap.source}-${addMap.areaKey ?? ''}-${addMap.robotId ?? ''}`}
+      {dialog?.kind === 'upload' && (
+        <AddMapPanel key={dialog.areaKey ?? ''} activeVersions={items} initialAreaKey={dialog.areaKey} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === 'scan' && (
+        <ScanMapDialog
+          key={`${dialog.areaKey ?? ''}-${dialog.robotId ?? ''}`}
           activeVersions={items}
-          initialSource={addMap.source}
-          initialAreaKey={addMap.areaKey}
-          initialRobotId={addMap.robotId}
-          onClose={() => setAddMap(null)}
+          initialAreaKey={dialog.areaKey}
+          initialRobotId={dialog.robotId}
+          onClose={() => setDialog(null)}
         />
       )}
       {retiring && <RetireMapDialog key={retiring.map.id} map={retiring.map} onClose={() => setRetiring(null)} />}
