@@ -93,6 +93,8 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: Record<string, strin
     PHYSICAL_ROBOT_REGISTERED: 'Đăng ký robot', PHYSICAL_ROBOT_RENAMED: 'Đổi tên robot', ROBOT_DEACTIVATED: 'Ngừng dùng robot', ROBOT_ACTIVATED: 'Mở lại robot',
     ROBOT_MAP_ASSIGNED: 'Gán bản đồ cho robot', ROBOT_MAP_CLEARED: 'Gỡ bản đồ khỏi robot', ROBOT_MAP_RELOAD_REQUESTED: 'Yêu cầu robot nạp lại bản đồ',
     ROBOT_CREDENTIAL_ISSUED: 'Cấp khóa robot', ROBOT_CREDENTIAL_ROTATED: 'Cấp lại khóa robot', ROBOT_CREDENTIAL_REVOKED: 'Thu hồi khóa robot',
+    MAPPING_SESSION_STARTED: 'Bắt đầu quét bản đồ bằng robot', MAPPING_SESSION_STOP_REQUESTED: 'Yêu cầu robot dừng quét bản đồ',
+    MAPPING_SESSION_COMPLETED: 'Quét bản đồ xong', MAPPING_SESSION_FAILED: 'Quét bản đồ bị lỗi', MAPPING_SESSION_CANCELLED: 'Hủy quét bản đồ',
   } },
 ]
 

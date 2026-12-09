@@ -45,7 +45,29 @@ public partial class RobotCommand
         return command;
     }
 
-    /// <summary>Cancels a still-open LoadMap command when a newer map assignment or reload supersedes it.</summary>
+    /// <summary>ADR-0092: starts "robot map" for <paramref name="mappingSessionId"/>; no Tour, leg or target.</summary>
+    public static RobotCommand StartMapping(Guid robotId, Guid mappingSessionId, DateTimeOffset issuedAt, Guid? issuedByUserId) =>
+        Mapping(RobotCommandKinds.StartMapping, robotId, mappingSessionId, issuedAt, issuedByUserId);
+
+    /// <summary>
+    /// ADR-0092: save first, stop after. The same kind also discards a cancelled or failed session: the wire's discard flag
+    /// is true for every StopMapping that is not the session's <see cref="MappingSession.StopCommandId"/>.
+    /// </summary>
+    public static RobotCommand StopMapping(Guid robotId, Guid mappingSessionId, DateTimeOffset issuedAt, Guid? issuedByUserId) =>
+        Mapping(RobotCommandKinds.StopMapping, robotId, mappingSessionId, issuedAt, issuedByUserId);
+
+    private static RobotCommand Mapping(string kind, Guid robotId, Guid mappingSessionId, DateTimeOffset issuedAt, Guid? issuedByUserId)
+    {
+        var command = new RobotCommand
+        {
+            Id = Guid.NewGuid(), RobotId = robotId, Purpose = RobotCommandPurposes.Mapping, Kind = kind,
+            MappingSessionId = mappingSessionId, IssuedAt = issuedAt, IssuedByUserId = issuedByUserId
+        };
+        command.MoveTo(RobotCommandStates.Pending);
+        return command;
+    }
+
+    /// <summary>Cancels a still-open LoadMap (or an undelivered mapping command) that a newer request supersedes.</summary>
     public void CancelSuperseded(DateTimeOffset at, string reason = "SUPERSEDED")
     {
         CompletedAt = at;

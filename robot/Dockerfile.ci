@@ -1,0 +1,49 @@
+# syntax=docker/dockerfile:1
+#
+# CI-only image for .github/workflows/robot-verify.yml: ghcr.io/30sativa/robot-ci:humble.
+# It pre-installs what robot-verify used to install on every run (apt tools, pip
+# packages, rosdep update + rosdep install for robot/ros2_ws/src), so a run only
+# checks out the repo and executes robot/scripts/verify. Not a runtime image:
+# robot/Dockerfile stays the deployable image.
+#
+# Rebuilt and pushed by the robot-ci job in .github/workflows/docker-build-push.yml
+# when this file or any robot/ros2_ws/src/**/package.xml changes on main.
+# Build context: robot/ (same as robot/Dockerfile; robot/.dockerignore applies).
+ARG ROS_DISTRO=humble
+FROM ros:${ROS_DISTRO}-ros-base-jammy
+ARG ROS_DISTRO
+ARG DEBIAN_FRONTEND=noninteractive
+# Keep in sync with RUFF_VERSION in .github/workflows/robot-verify.yml.
+ARG RUFF_VERSION=0.14.14
+# Same keys as OPTIONAL_ROS_KEYS in robot-verify.yml and robot/Dockerfile: display/sim packages.
+ARG OPTIONAL_ROS_KEYS="gazebo_ros gazebo_ros2_control gazebo_msgs controller_manager diff_drive_controller joint_state_broadcaster joint_state_publisher_gui rviz2"
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+LABEL org.opencontainers.image.source="https://github.com/30Sativa/smart-campus-tour" \
+      org.opencontainers.image.description="CI image for robot/scripts/verify (ROS 2 Humble)"
+
+# git must exist before checkout so tier 1.5 (tracked build output) sees a real repository.
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends git jq python3-pip python3-colcon-common-extensions "ros-${ROS_DISTRO}-xacro" && \
+    rm -rf /var/lib/apt/lists/*
+
+# Same numpy pin as robot/Dockerfile.
+RUN python3 -m pip install --no-cache-dir "numpy==1.26.4" pyyaml pytest
+
+# ruff goes to its own prefix, NOT on PATH: robot/scripts/verify tier 1.2 must keep
+# reporting SKIPPED until the sources are lint-clean. The non-blocking lint step in
+# robot-verify.yml calls /opt/ruff/bin/ruff directly.
+RUN python3 -m pip install --no-cache-dir --prefix /opt/ruff "ruff==${RUFF_VERSION}" && \
+    /opt/ruff/bin/ruff --version
+
+# rosdep cache stays in the image so the workflow's "missing dependencies" step can
+# run rosdep check/install without another rosdep update when it is not needed.
+WORKDIR /tmp/rosdep_ws
+COPY --parents ros2_ws/src/**/package.xml ./
+RUN rosdep update --rosdistro "${ROS_DISTRO}" && \
+    apt-get update && \
+    rosdep install --from-paths ros2_ws/src --ignore-src \
+      --rosdistro "${ROS_DISTRO}" --skip-keys "${OPTIONAL_ROS_KEYS}" -r -y && \
+    rm -rf /var/lib/apt/lists/*
+WORKDIR /
+RUN rm -rf /tmp/rosdep_ws

@@ -350,6 +350,22 @@ On pull requests, the workflow builds the image only. On pushes to `main` or
 - `latest`
 - the short git SHA, for example `a1b2c3d`
 
+### Robot CI image (`ghcr.io/30sativa/robot-ci:humble`)
+
+`.github/workflows/robot-verify.yml` runs inside `ghcr.io/30sativa/robot-ci:humble`,
+built from `robot/Dockerfile.ci` (ROS base + git/jq/pip/colcon/xacro, numpy/pyyaml/pytest,
+ruff in `/opt/ruff` off PATH, and `rosdep install` for every `ros2_ws/src` package).
+The `robot-ci` job of `docker-build-push.yml` rebuilds it with the GHA cache when
+`robot/Dockerfile.ci`, `robot/.dockerignore`, that workflow or any
+`robot/ros2_ws/src/**/package.xml` changes; it pushes `humble` and `humble-<sha>`
+on `main` and on a manual run (PRs build without pushing). To rebuild by hand, run
+**Actions > Build and Push ROS2 Docker Image > Run workflow** on `main`.
+
+A PR that adds a dependency before the image is rebuilt still passes: robot-verify runs
+`rosdep check` and installs only the missing keys. If the image cannot be pulled at all,
+robot-verify falls back to `ros:humble-ros-base-jammy` and the old install steps (slow,
+with a warning).
+
 ## Required GitHub Secrets
 
 Set these secrets in the GitHub repository settings:
@@ -403,6 +419,28 @@ without a map, logs `No map configured; waiting for LoadMap command.` and sends 
 3. `fleet_bridge` invokes `robot nav-control restart` (or `stop` when unassigned) to restart `robot nav --fleet` with
    the new map, reports `ARRIVED` (or `FAILED` with reason code) to `/api/fleet/commands/v1/{commandId}/results`, and
    `sct-fleet` reloads `fleet_bridge` on the updated `fleet-sync.env`.
+
+### Quét bản đồ từ web (ADR-0092)
+
+A robot without an assigned map can build one from the Technical web
+(`docs/decisions/0092-robot-scans-map-from-web.md`). The team still drives it by hand; the web never drives the robot,
+there is no auto explore, and Nav2 is never started after a scan.
+
+1. `StartMapping` (polled like `LoadMap`, telemetry-only bridge): `fleet_bridge` runs `robot nav-control stop`, then
+   `robot map-control start`, which starts `robot map` (slam_toolbox) in its own process group (`MAP_STATE=up`). The
+   bridge reports `ARRIVED` once `/<ROBOT_ID>/map` publishes (≤ 60 s, `mapping_start_timeout_sec`), else `FAILED`
+   `LAUNCH_FAILED` / `NAV_STOP_FAILED`.
+2. While MAPPING the bridge sends no Fleet Sync pose and posts the newest map as a grayscale PNG (≤ 512 px) to
+   `POST /api/fleet/mapping/v1/preview` every 2 s (`mapping_preview_interval_sec`). Drive with `robot teleop`
+   (`teleop_twist_keyboard` remapped to `/<ROBOT_ID>/cmd_vel_manual`) in a second SSH terminal.
+3. `StopMapping`: save first, stop after. `map_saver_cli` writes `<areaKey>-<yyyymmdd-hhmm>.yaml/.pgm` to
+   `~/.config/campustour/scans/` (`mapping_scan_dir`), the bridge checks them, zips exactly those two files at the ZIP
+   root, uploads to `POST /api/fleet/maps/v1/packages`, stops `robot map` (`robot map-control stop`) and reports
+   `ARRIVED` with `packageSha256` and `mapVersionId`. A failure still stops `robot map` and keeps the files.
+   `discard: true` (cancel) stops `robot map` without saving or uploading (`CANCELLED`). The bridge then waits in
+   AWAITING_MAP for a map assignment. Scans are never deleted by the bridge: prune old ones by hand.
+
+Details: [docs/fleet-service.md](docs/fleet-service.md).
 
 ## STM32 Firmware Build Check
 

@@ -52,6 +52,13 @@ GRANT UPDATE (State, IsOpen, Outcome, DeliveredAt, DeliveredStreamId, AcceptedAt
 GRANT SELECT, INSERT ON OBJECT::dbo.RobotMapLoads TO campus_tour_app;
 GRANT UPDATE (LoadedMapVersionId, LoadedPackageSha256, MapLoadedAt, LastMapLoadErrorCode, LastMapLoadErrorAt, UpdatedAt)
     ON OBJECT::dbo.RobotMapLoads TO campus_tour_app;
+-- v1.29 (ADR-0092): a MappingSession keeps its robot, area, starter, request and start time from INSERT; runtime links its
+-- StartMapping command right after (the two rows point at each other, so the session row comes first), moves its state,
+-- closes it, links the StopMapping command and result map and stamps the last preview.
+-- Nothing is deleted. RobotCommands.MappingSessionId and the MapVersions source columns are insert-only (no new UPDATE).
+GRANT SELECT, INSERT ON OBJECT::dbo.MappingSessions TO campus_tour_app;
+GRANT UPDATE (State, EndedAt, EndReason, EndNote, ResultMapVersionId, StartCommandId, StopCommandId, LastPreviewAt)
+    ON OBJECT::dbo.MappingSessions TO campus_tour_app;
 -- v1.25 (ADR-0065): Viewers vote for the next POI. A stop visit, vote and lock keep their Tour, stop, voter, locker,
 -- times and reasons from INSERT; runtime closes a ballot and records its choice, changes a vote's choice (NULL when a
 -- lock clears it) and stamps an unlock. Nothing is deleted. RouteRevisions.ViewerChoosesNextStop and

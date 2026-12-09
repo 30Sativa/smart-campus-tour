@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import threading
 from datetime import datetime, timezone
+from pathlib import Path
 
 import rclpy
 from rclpy.duration import Duration
@@ -90,6 +91,13 @@ class FleetBridgeNode(Node):
         self.declare_parameter('planned_path_max_points', 50)
         self.declare_parameter('planned_path_resend_sec', 2.0)
         self.declare_parameter('planned_path_change_m', 0.1)
+        # ADR-0092 map scan from the web (StartMapping/StopMapping); needs map_load_enabled or commands_enabled.
+        self.declare_parameter('mapping_enabled', True)
+        self.declare_parameter('mapping_map_topic', 'map')
+        self.declare_parameter('mapping_start_timeout_sec', 60.0)
+        self.declare_parameter('mapping_preview_interval_sec', 2.0)
+        self.declare_parameter('mapping_save_timeout_sec', 30.0)
+        self.declare_parameter('mapping_scan_dir', '')
 
         backend_url = str(self.get_parameter('backend_url').value).strip()
         robot_code = str(self.get_parameter('robot_code').value).strip()
@@ -189,6 +197,16 @@ class FleetBridgeNode(Node):
                 on_info=self.get_logger().info,
             ).execute
 
+        self._mapping = None
+        self._preview_worker = None
+
+        def create_mapper(cmd_transport):
+            """(execute, is_active) of the scan, or None; also builds the map subscription and the preview sender."""
+            if not bool(self.get_parameter('mapping_enabled').value):
+                return None
+            self._mapping, self._preview_worker = self._create_mapping(cmd_transport)
+            return self._mapping.execute, self._mapping.is_active
+
         link_timeout_sec = float(self.get_parameter('motion_permit_link_timeout_sec').value)
         permit_period_sec = float(self.get_parameter('motion_permit_period_sec').value)
         if commands_enabled and min(link_timeout_sec, permit_period_sec) <= 0:
@@ -198,7 +216,7 @@ class FleetBridgeNode(Node):
             CommandWorkerConfig(float(self.get_parameter('command_poll_period_sec').value), retry_max_sec,
                                 link_timeout_sec),
             map_key, frame_id, lambda: report_state.stream_id, self.get_logger().warning, goto_guard,
-            map_loader=create_map_loader)
+            map_loader=create_map_loader, mapper_factory=create_mapper)
         if path is not None:
             self._commands, self._command_worker = path
             # Imported only here: the telemetry-only bridge publishes nothing.
@@ -219,6 +237,7 @@ class FleetBridgeNode(Node):
             from .command_worker import FleetCommandWorker
             cmd_transport = create_transport()
             loader = create_map_loader(cmd_transport)
+            mapping = create_mapper(cmd_transport)
 
             class _NoOpNavigator:
                 def send_goal(self, *_args, **_kwargs):
@@ -229,7 +248,8 @@ class FleetBridgeNode(Node):
 
             self._commands = CommandExecutor(
                 map_key, frame_id, _NoOpNavigator(), on_log=self.get_logger().warning,
-                goto_guard=lambda: 'COMMANDS_DISABLED', map_loader=loader)
+                goto_guard=lambda: 'COMMANDS_DISABLED', map_loader=loader,
+                mapper=mapping[0] if mapping else None, mapping_active=mapping[1] if mapping else None)
             self._command_worker = FleetCommandWorker(
                 CommandWorkerConfig(float(self.get_parameter('command_poll_period_sec').value), retry_max_sec, 0.0),
                 self._commands, cmd_transport, lambda: report_state.stream_id, self.get_logger().warning)
@@ -308,6 +328,8 @@ class FleetBridgeNode(Node):
         if self._diagnostics_worker is not None:
             self._diagnostics_worker.start()
             self.get_logger().info('Mini PC diagnostics report enabled.')
+        if self._preview_worker is not None:
+            self._preview_worker.start()
         self.get_logger().info(
             'Fleet Bridge started with commands enabled; do not run another goal sender on this robot.'
             if commands_enabled else
@@ -362,6 +384,46 @@ class FleetBridgeNode(Node):
         return MotionGateReset(self.create_client(Trigger, 'motion_inhibit_reset'), Trigger.Request, one_shot,
                                lambda: self._readiness.view().latch_resettable, on_log=self.get_logger().warning)
 
+    def _create_mapping(self, cmd_transport):
+        """ADR-0092: the OccupancyGrid subscription, the scan controller and its preview sender."""
+        # Imported only here: with mapping off the bridge subscribes to no map.
+        from nav_msgs.msg import OccupancyGrid
+        from rclpy.qos import QoSProfile, ReliabilityPolicy
+
+        from .mapping import (
+            GridStore,
+            MappingController,
+            MappingPreviewWorker,
+            RobotScriptMappingLauncher,
+            default_scan_dir,
+        )
+
+        start_timeout = float(self.get_parameter('mapping_start_timeout_sec').value)
+        preview_interval = float(self.get_parameter('mapping_preview_interval_sec').value)
+        save_timeout = float(self.get_parameter('mapping_save_timeout_sec').value)
+        if min(start_timeout, preview_interval, save_timeout) <= 0:
+            raise RuntimeError('mapping_*_sec parameters must be positive.')
+        topic = str(self.get_parameter('mapping_map_topic').value).strip() or 'map'
+        namespace = self.get_namespace().rstrip('/')
+        full_topic = topic if topic.startswith('/') else f'{namespace}/{topic}'
+        scan_dir = str(self.get_parameter('mapping_scan_dir').value).strip()
+        grid = GridStore()
+        # Volatile + reliable matches slam_toolbox (transient local) and map_server alike; only the newest is kept.
+        self.create_subscription(
+            OccupancyGrid, topic, lambda msg: grid.update(msg.info.width, msg.info.height, msg.data),
+            QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE))
+        controller = MappingController(
+            RobotScriptMappingLauncher(on_log=self.get_logger().warning), grid, cmd_transport,
+            scan_dir=Path(scan_dir).expanduser() if scan_dir else default_scan_dir(),
+            map_topic=full_topic, start_timeout_sec=start_timeout, save_timeout_sec=save_timeout,
+            on_mapping=self._on_mapping, on_log=self.get_logger().warning, on_info=self.get_logger().info)
+        preview = MappingPreviewWorker(controller, grid, cmd_transport, preview_interval, self.get_logger().warning)
+        return controller, preview
+
+    def _on_mapping(self, active: bool) -> None:
+        if self._worker is not None:
+            self._worker.set_mapping(active)
+
     def _create_diagnostics_worker(self, backend_url, robot_code, credential, request_timeout_sec,
                                    retry_max_sec):
         # Imported only here: the ROS message packages are needed only on this path.
@@ -405,6 +467,9 @@ class FleetBridgeNode(Node):
             report, self.get_logger().warning)
 
     def destroy_node(self):
+        preview_worker = getattr(self, '_preview_worker', None)
+        if preview_worker is not None:
+            preview_worker.stop(join_timeout_sec=self._request_timeout_sec + 1.0)
         diagnostics_worker = getattr(self, '_diagnostics_worker', None)
         if diagnostics_worker is not None:
             diagnostics_worker.stop(join_timeout_sec=self._request_timeout_sec + 1.0)
@@ -505,6 +570,8 @@ class FleetBridgeNode(Node):
     def _on_worker_state(self, state: str, reason: str):
         if state == 'connected':
             self.get_logger().info(f'Fleet Sync acknowledged ({reason}).')
+        elif state == 'mapping':
+            self.get_logger().info('Mapping in progress (robot map): Fleet Sync pose paused, preview only.')
         elif state == 'awaiting_map':
             self.get_logger().warning(awaiting_map_message(reason, self._report_state.assigned_map_hint))
         elif state == 'retrying':

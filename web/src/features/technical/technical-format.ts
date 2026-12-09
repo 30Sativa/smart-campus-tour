@@ -1,6 +1,7 @@
 import { ApiError, apiErrorDetail } from '../../api/client'
-import { formatDateTime } from '../../components/ui/date-time'
-import type { PhysicalRobotConnectionStatus, PhysicalRobotOption, RobotCredentialView } from './api/technical'
+import { formatDateTime, formatDayMonth } from '../../components/ui/date-time'
+import type { MapVersion, PhysicalRobotConnectionStatus, PhysicalRobotOption, RobotCredentialView } from './api/technical'
+import type { MappingSessionView } from './api/mapping-sessions'
 
 export const connectionStatusLabel = (status: PhysicalRobotConnectionStatus) => ({
   UNCONFIRMED: 'Chưa xác nhận kết nối',
@@ -119,13 +120,15 @@ export const runningTourText = {
  * The robot setup in words a new Technical Staff member can follow (round 7). The main line names the step to do,
  * whichever it is (01/12: a robot waiting for its connection had no title while one without a key had); the server's
  * `readiness.reason` stays underneath as the detail. `deploy` names the map, as the readiness chip does.
- * 05/12: identity and map are independent steps (1 Register, 2 MiniPC identity, 3 Map, 4 Deployment check). Issuing
- * a key no longer waits for a map, and steps 2 and 3 can be done in either order.
+ * 09/12 (ADR-0092): the setup is three steps (1 Register, 2 MiniPC identity, 3 Connection); the server confirms the
+ * connection on the robot's first poll with its current key, map or not. The map and the deployment check are a
+ * separate section, "Bản đồ của robot", since a robot may scan a map before it holds one.
  */
 export const setupText = {
   steps: {
     register: 'Đăng ký robot',
     identity: 'Danh tính MiniPC',
+    connect: 'Kết nối',
     map: 'Bản đồ',
     deploy: 'Kiểm tra triển khai',
   },
@@ -136,7 +139,17 @@ export const setupText = {
     minipc: 'Chờ robot tự nạp bản đồ mới',
     deploy: (mapText: string | null) => mapText ? `Kiểm tra triển khai trên ${mapText}` : 'Kiểm tra triển khai',
     release: 'Kiểm tra tại chỗ rồi trả robot',
+    scanning: 'Robot đang quét bản đồ',
   } as const,
+  /** The two boxes of the setup dialog. */
+  setupTitle: 'Thiết lập robot',
+  mapTitle: 'Bản đồ của robot',
+  /** Step 3 while it is the step to do: what makes it done. */
+  connectHintWaiting: 'Sau khi chạy robot fleet setup, dịch vụ Fleet trên MiniPC tự kết nối bằng khóa vừa cấp. Kết nối xong thì bước này tự đánh dấu.',
+  /** Step 3 before a key exists. */
+  connectNeedsKey: 'Cấp khóa ở bước 2 trước, rồi chạy robot fleet setup trên MiniPC.',
+  /** Step 2 once a key exists: the install is done on the MiniPC, the connection is step 3. */
+  identityIssued: 'Đã cấp khóa. MiniPC dùng khóa này để kết nối ở bước 3.',
   keyChecking: 'Đang kiểm tra khóa…',
   keyHint: 'Cấp khóa rồi chạy ngay lệnh cài trên MiniPC. Khóa chỉ hiện một lần, dán thẳng vào MiniPC, không cần lưu ở nơi khác.',
   issueKey: 'Cấp khóa và hiện lệnh cài',
@@ -153,10 +166,10 @@ export const setupText = {
   identityWaiting: (hint: string | null, issuedAt: string | null, issuedByName: string | null) =>
     `Khóa …${hint ?? '????'}${issuedAt ? ` đã cấp lúc ${issuedAt} bởi ${issuedByName ?? 'lệnh trên máy chủ'}` : ' đã cấp'}. Đang chờ MiniPC kết nối bằng khóa này.`,
   identityConnected: (hint: string | null, connectedAt: string) => `Khóa …${hint ?? '????'} · MiniPC đã kết nối bằng khóa này lúc ${connectedAt}.`,
-  /** Step 3 while step 2 is not done: the LoadMap waits (it does not expire) until the robot polls with the current key. */
+  /** The map step while step 3 is not done: the LoadMap waits (it does not expire) until the robot polls with the current key. */
   mapWaitsForKey: (mapText: string) => `Đã gán ${mapText}. Lệnh nạp sẽ được giao khi MiniPC kết nối bằng khóa hiện tại.`,
-  /** Step 2 after the script ran, when no map is assigned yet. */
-  identityDoneNoMap: 'Đã có danh tính. Tiếp theo: gán bản đồ ở bước 3 để robot tự tải và nạp.',
+  /** Step 3 done, when no map is assigned yet. */
+  identityDoneNoMap: 'Đã kết nối. Tiếp theo: gán bản đồ ở mục Bản đồ của robot, hoặc quét bản đồ bằng robot ở trang Bản đồ.',
   noMapsAvailable: 'Chưa có bản đồ. Tải bản đồ lên ở trang Bản đồ, rồi quay lại đây để gán.',
   openMapsPage: 'Mở trang Bản đồ',
   mapHint: 'Chọn khu vực và phiên bản bản đồ; robot sẽ tự tải gói, kiểm checksum và nạp lại.',
@@ -170,7 +183,7 @@ export const setupText = {
   held: 'Robot đang chờ kiểm tra tại chỗ, xem mục Vận hành.',
   /** READY on the server, but the robot's own report says it cannot drive a Tour yet (2.7). Display only. */
   readyNotDriving: 'Đã thiết lập xong. Robot đang báo chưa định vị, chưa chạy Tour được.',
-  deactivated: (at: string, reason?: string | null) => `Ngừng sử dụng từ ${at}. Lý do: ${reason}. Sau khi kích hoạt lại cần cấp khóa mới (bước 2) và gán lại bản đồ (bước 3).`,
+  deactivated: (at: string, reason?: string | null) => `Ngừng sử dụng từ ${at}. Lý do: ${reason}. Sau khi kích hoạt lại cần cấp khóa mới (bước 2) và gán lại bản đồ (mục Bản đồ của robot).`,
 }
 
 const mapsDir = '~/.config/campustour/maps'
@@ -231,7 +244,7 @@ export const scriptText = {
   labels: { robotCode: 'RobotCode', credential: 'Robot credential' },
   oneTime: 'Chỉ hiện một lần',
   hiddenInput: 'Ô nhập khóa trên MiniPC bị ẩn, dán xong bấm Enter.',
-  closing: 'Nhập xong là xong. Dịch vụ Fleet tự kết nối và nạp bản đồ ở bước 3.',
+  closing: 'Nhập xong là xong. Dịch vụ Fleet tự kết nối ở bước 3 và tự nạp bản đồ đã gán.',
   done: 'Đã nhập khóa vào MiniPC',
 }
 
@@ -272,13 +285,99 @@ export const dispatchText = {
 export const mapText = {
   usedByRobot: (name: string | null, code: string) => name ? `Robot đang dùng: ${name} (${code})` : `Robot đang dùng: ${code}`,
   openRobotSetup: 'Mở thiết lập robot',
-  noRobotUsingMap: 'Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ.',
+  noRobotUsingMap: 'Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ của robot.',
   openRobotsPage: 'Mở trang Robot',
   download: 'Tải tệp bản đồ (.zip)',
   downloading: 'Đang tải…',
   checksumHint: 'So với sha256sum của tệp ZIP này trên MiniPC.',
   noRobotYet: (count: number) => `${count} bản đồ chưa có robot`,
 }
+
+/**
+ * Where a map version came from (ADR-0092), for the "Nguồn" column: "Tải lên", "Robot quét · amr_05 · 09/12" or
+ * "Chỉnh từ v1". A version from an older server has no source and was uploaded.
+ */
+export function mapSourceLabel(map: Pick<MapVersion, 'source' | 'scannedByRobotCode' | 'scanEndedAt' | 'uploadedAt' | 'sourceVersionNumber'>): string {
+  if (map.source === 'ROBOT_SCAN') return ['Robot quét', map.scannedByRobotCode, formatDayMonth(map.scanEndedAt ?? map.uploadedAt)].filter(Boolean).join(' · ')
+  if (map.source === 'EDITED') return map.sourceVersionNumber ? `Chỉnh từ v${map.sourceVersionNumber}` : 'Bản chỉnh'
+  return 'Tải lên'
+}
+
+/** "Tải bản chỉnh" exists only on a version a robot scanned or one already edited from it; an uploaded one is edited off the web. */
+export const canUploadEdited = (map: Pick<MapVersion, 'source'>) => map.source === 'ROBOT_SCAN' || map.source === 'EDITED'
+
+/**
+ * Scanning a map with a robot (ADR-0092), in plain words: "quét bản đồ", "bản đồ đang dựng", never the ROS names.
+ * Error codes are printed with their reason (the brief asks for both) so a report to the robot team can quote them.
+ */
+export const mappingText = {
+  scanWithRobot: 'Quét bằng robot',
+  startTitle: 'Quét bản đồ bằng robot',
+  startDescription: 'Robot dựng bản đồ khi được lái quanh khu vực. Xong sẽ thành phiên bản mới của khu vực, dùng được ngay như tệp tải lên.',
+  newArea: 'Tạo khu vực mới',
+  start: 'Bắt đầu',
+  starting: 'Đang bắt đầu…',
+  noEligibleRobot: 'Chưa có robot nào quét được. Robot cần đang sử dụng, đã kết nối bằng khóa hiện tại, chưa gán bản đồ, không chạy Tour và không đang quét.',
+  unassignFirst: 'Bỏ gán trước',
+  robotHint: 'Chỉ robot đã kết nối, chưa gán bản đồ mới quét được.',
+  guide: 'Lái robot bằng teleop trên MiniPC; web chỉ hiện bản đồ.',
+  waitingStart: 'Đang chờ robot bắt đầu quét. Bản đồ đang dựng sẽ hiện khi robot gửi ảnh đầu tiên.',
+  noPreview: 'Chưa có ảnh bản đồ đang dựng.',
+  previewAlt: (areaName: string) => `Bản đồ đang dựng của ${areaName}`,
+  finish: 'Kết thúc',
+  finishing: 'Đang gửi…',
+  cancel: 'Hủy phiên quét',
+  cancelTitle: (areaName: string) => `Hủy phiên quét ${areaName}?`,
+  cancelDescription: 'Robot dừng quét và không lưu gì. Không tạo phiên bản bản đồ; robot trở về trạng thái đã kết nối, chưa gán bản đồ.',
+  cancelReasonLabel: 'Lý do hủy',
+  finishNeedsStart: 'Kết thúc được khi robot đã bắt đầu quét.',
+  saving: 'Đang lưu và tải lên',
+  savingDetail: 'Robot đang lưu bản đồ đang dựng thành gói và tải lên máy chủ.',
+  done: (areaName: string, versionNumber: number | null) => `Xong: ${areaName}${versionNumber ? ` · v${versionNumber}` : ''}`,
+  openVersion: 'Xem phiên bản',
+  cancelled: 'Đã hủy phiên quét',
+  failed: 'Phiên quét bị lỗi',
+  noVersion: 'Không tạo phiên bản bản đồ. Robot trở về trạng thái đã kết nối, chưa gán bản đồ.',
+  retry: 'Thử lại',
+  retryNewSession: 'Thử lại mở phiên quét mới với cùng robot và khu vực.',
+  retryStop: 'Robot vẫn đang quét: Thử lại gửi lệnh kết thúc lần nữa.',
+  stillRunning: 'Robot báo chương trình quét vẫn chạy. Nếu không bắt đầu lại được, kiểm tra trên MiniPC.',
+  codeLabel: 'Mã lỗi',
+  /** The Robot page's map section while the robot scans. */
+  robotScanning: (areaName: string, since: string) => `Đang quét khu vực ${areaName} từ ${since}`,
+  openSession: 'Mở phiên quét',
+  assignLocked: 'Robot đang quét bản đồ. Kết thúc hoặc hủy phiên quét rồi mới gán.',
+  activeSessions: 'Phiên quét đang chạy',
+  /** The dashboard's work list. */
+  actionRunning: (areaName: string) => `Đang quét bản đồ ${areaName}`,
+  actionSaving: (areaName: string) => `Đang lưu bản đồ quét ${areaName}`,
+  actionFailed: (areaName: string) => `Quét bản đồ ${areaName} bị lỗi`,
+  actionRobot: (robotCode: string, since: string) => `Robot ${robotCode}, bắt đầu lúc ${since}`,
+  stateLabel: { RUNNING: 'Đang quét', SAVING: 'Đang lưu và tải lên', COMPLETED: 'Xong', CANCELLED: 'Đã hủy', FAILED: 'Lỗi' } as Record<MappingSessionView['state'], string>,
+  edited: {
+    upload: 'Tải bản chỉnh',
+    uploading: 'Đang tải…',
+    download: 'Tải về',
+    hint: 'Tải về, chỉnh trên máy rồi tải bản chỉnh (.zip cùng định dạng). Bản chỉnh thành phiên bản kế tiếp của khu vực này.',
+  },
+}
+
+/** Why a session ended, by its code; an unknown code still prints with a generic reason. */
+const MAPPING_END_REASON: Record<string, string> = {
+  SAVE_FAILED: 'Robot không lưu được bản đồ đang dựng.',
+  PACKAGE_INVALID: 'Gói bản đồ robot tạo ra không hợp lệ.',
+  UPLOAD_FAILED: 'Robot không tải được gói bản đồ lên máy chủ.',
+  MAP_TOPIC_SILENT: 'Robot không còn nhận được bản đồ đang dựng nên không lưu được.',
+  LAUNCH_FAILED: 'Robot không khởi động được chế độ quét bản đồ.',
+  NAV_STOP_FAILED: 'Robot không tắt được điều hướng để bắt đầu quét.',
+  START_TIMEOUT: 'Robot không báo đã bắt đầu quét trong thời gian chờ.',
+  STOP_TIMEOUT: 'Robot không báo đã lưu xong trong thời gian chờ.',
+  ROBOT_LOST: 'Mất liên lạc với robot trong lúc quét.',
+  CANCELLED_BY_STAFF: 'Technical Staff đã hủy phiên quét.',
+  MAP_PACKAGE_DUPLICATE: 'Gói bản đồ trùng với một phiên bản đã có của khu vực này.',
+}
+export const mappingEndReasonText = (code: string | null | undefined) =>
+  (code && MAPPING_END_REASON[code]) || 'Phiên quét dừng vì một lỗi chưa rõ.'
 
 /** The Staff overview's Robot card (2.3): the server's readiness, said for someone who asks Technical to fix it. */
 export const staffReadinessText = {

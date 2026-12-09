@@ -10,4 +10,18 @@ public sealed record MapVersionView(
     decimal OccupiedThreshold, decimal FreeThreshold, string FrameId, string ValidationStatus,
     Guid UploadedByUserId, DateTimeOffset UploadedAt,
     string Status, DateTimeOffset? RetiredAt, Guid? RetiredByUserId, string? RetiredByName, string? RetirementReason,
-    string RowVersion);
+    string RowVersion,
+    // ADR-0092: UPLOAD | ROBOT_SCAN | EDITED; the scan robot and times only for ROBOT_SCAN, the source version only for EDITED.
+    string Source = MapVersionSources.Upload, Guid? SourceMapVersionId = null, int? SourceVersionNumber = null,
+    Guid? ScannedByRobotId = null, string? ScannedByRobotCode = null, DateTimeOffset? ScanStartedAt = null,
+    DateTimeOffset? ScanEndedAt = null);
+
+/// <summary>Stored values of MapVersions.Source (ADR-0092).</summary>
+public static class MapVersionSources
+{
+    public const string Upload = "UPLOAD";
+    public const string RobotScan = "ROBOT_SCAN";
+    public const string Edited = "EDITED";
+
+    public static bool AcceptsEditedPackage(string source) => source is RobotScan or Edited;
+}

@@ -52,6 +52,8 @@ public partial class ApplicationDbContext : DbContext
 
     public virtual DbSet<RobotMapLoad> RobotMapLoads { get; set; }
 
+    public virtual DbSet<MappingSession> MappingSessions { get; set; }
+
     public virtual DbSet<RosterRow> RosterRows { get; set; }
 
     public virtual DbSet<RosterEmailChangeRequest> RosterEmailChangeRequests { get; set; }
@@ -369,6 +371,20 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.ValidationStatus)
                 .HasMaxLength(20)
                 .IsUnicode(false);
+            entity.Property(e => e.Source)
+                .HasMaxLength(20)
+                .IsUnicode(false)
+                .HasDefaultValue("UPLOAD", "DF_MapVersions_Source");
+            entity.Property(e => e.ScanEndedAt).HasPrecision(3);
+            entity.Property(e => e.ScanStartedAt).HasPrecision(3);
+
+            entity.HasOne(d => d.ScannedByRobot).WithMany()
+                .HasForeignKey(d => d.ScannedByRobotId)
+                .HasConstraintName("FK_MapVersions_ScannedByRobotId");
+
+            entity.HasOne(d => d.SourceMapVersion).WithMany()
+                .HasForeignKey(d => d.SourceMapVersionId)
+                .HasConstraintName("FK_MapVersions_SourceMapVersionId");
 
             entity.HasOne(d => d.AreaKeyNavigation).WithMany(p => p.MapVersions)
                 .HasForeignKey(d => d.AreaKey)
@@ -795,7 +811,7 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.FrameId).HasMaxLength(100);
             entity.Property(e => e.IssuedAt).HasPrecision(3);
             entity.Property(e => e.Kind)
-                .HasMaxLength(10)
+                .HasMaxLength(20)
                 .IsUnicode(false);
             entity.Property(e => e.LegKind)
                 .HasMaxLength(10)
@@ -832,6 +848,10 @@ public partial class ApplicationDbContext : DbContext
                 .HasForeignKey(d => d.MapVersionId)
                 .HasConstraintName("FK_RobotCommands_MapVersionId");
 
+            entity.HasOne(d => d.MappingSession).WithMany()
+                .HasForeignKey(d => d.MappingSessionId)
+                .HasConstraintName("FK_RobotCommands_MappingSessionId");
+
             entity.HasOne(d => d.ResolvedByUser).WithMany(p => p.RobotCommandResolvedByUsers)
                 .HasForeignKey(d => d.ResolvedByUserId)
                 .HasConstraintName("FK_RobotCommands_ResolvedByUserId");
@@ -852,6 +872,64 @@ public partial class ApplicationDbContext : DbContext
             entity.HasOne(d => d.Tour).WithMany(p => p.RobotCommands)
                 .HasForeignKey(d => d.TourId)
                 .HasConstraintName("FK_RobotCommands_TourId");
+        });
+
+        modelBuilder.Entity<MappingSession>(entity =>
+        {
+            entity.HasIndex(e => new { e.StartedAt, e.Id }, "IX_MappingSessions_StartedAt").IsDescending(true, false);
+
+            entity.HasIndex(e => e.AreaKey, "UX_MappingSessions_ActiveArea")
+                .IsUnique()
+                .HasFilter("([State] IN ('RUNNING', 'SAVING'))");
+
+            entity.HasIndex(e => e.RobotId, "UX_MappingSessions_ActiveRobot")
+                .IsUnique()
+                .HasFilter("([State] IN ('RUNNING', 'SAVING'))");
+
+            entity.HasIndex(e => new { e.StartedByUserId, e.RequestId }, "UQ_MappingSessions_StarterRequest").IsUnique();
+
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.AreaKey).HasMaxLength(100);
+            entity.Property(e => e.EndNote).HasMaxLength(500);
+            entity.Property(e => e.EndReason)
+                .HasMaxLength(100)
+                .IsUnicode(false);
+            entity.Property(e => e.EndedAt).HasPrecision(3);
+            entity.Property(e => e.LastPreviewAt).HasPrecision(3);
+            entity.Property(e => e.RowVersion)
+                .IsRowVersion()
+                .IsConcurrencyToken();
+            entity.Property(e => e.StartedAt).HasPrecision(3);
+            entity.Property(e => e.State)
+                .HasMaxLength(20)
+                .IsUnicode(false);
+
+            entity.HasOne(d => d.AreaKeyNavigation).WithMany()
+                .HasForeignKey(d => d.AreaKey)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_MappingSessions_AreaKey");
+
+            entity.HasOne(d => d.ResultMapVersion).WithMany()
+                .HasForeignKey(d => d.ResultMapVersionId)
+                .HasConstraintName("FK_MappingSessions_ResultMapVersionId");
+
+            entity.HasOne(d => d.Robot).WithMany()
+                .HasForeignKey(d => d.RobotId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_MappingSessions_RobotId");
+
+            entity.HasOne(d => d.StartedByUser).WithMany()
+                .HasForeignKey(d => d.StartedByUserId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_MappingSessions_StartedByUserId");
+
+            entity.HasOne(d => d.StartCommand).WithMany()
+                .HasForeignKey(d => d.StartCommandId)
+                .HasConstraintName("FK_MappingSessions_StartCommandId");
+
+            entity.HasOne(d => d.StopCommand).WithMany()
+                .HasForeignKey(d => d.StopCommandId)
+                .HasConstraintName("FK_MappingSessions_StopCommandId");
         });
 
         modelBuilder.Entity<RobotMapLoad>(entity =>

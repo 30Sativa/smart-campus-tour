@@ -220,9 +220,11 @@ export type SetupStep = { label: string; done: boolean; hint: string; action?: R
  * wizard. Each step holds its own content and buttons, so a job has one place: the step to do (`current`, decided by
  * the caller) is open; a done step is one line that opens on "Xem / đổi"; a step not reached yet has no button.
  */
-export function SetupSteps({ title, steps, current, currentTitled = false }: { title: string; steps: SetupStep[]; current: number | null
+export function SetupSteps({ title, steps, current, currentTitled = false, note }: { title: string; steps: SetupStep[]; current: number | null
   /** A title above the list already names the step to do: its row keeps the name for screen readers only and starts with the hint. */
-  currentTitled?: boolean }) {
+  currentTitled?: boolean
+  /** One line between the title and the steps, about the whole list (e.g. the robot is scanning a map). */
+  note?: ReactNode }) {
   const [opened, setOpened] = useState<ReadonlySet<number>>(() => new Set())
   const uid = useId()
   const toggle = (index: number) => setOpened(previous => {
@@ -238,6 +240,7 @@ export function SetupSteps({ title, steps, current, currentTitled = false }: { t
         <h3 className="text-[13px] font-semibold text-[#0f172a]">{title}</h3>
         <span className={`text-xs font-semibold ${complete ? 'text-[#166534]' : 'text-[#64748b]'}`}>{complete ? `Đã thiết lập xong (${doneCount}/${steps.length})` : `${doneCount}/${steps.length} bước`}</span>
       </div>
+      {note && <div className="mt-2.5">{note}</div>}
       <ol className="mt-2.5 space-y-2">
         {steps.map((step, index) => {
           const isCurrent = index === current

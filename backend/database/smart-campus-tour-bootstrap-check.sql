@@ -1,4 +1,4 @@
--- SQLCMD input: SchemaHash is the current v1.28 snapshot hash; prior hashes are used only for controlled upgrades.
+-- SQLCMD input: SchemaHash is the current v1.29 snapshot hash; prior hashes are used only for controlled upgrades.
 -- Upgrade paths preserve the original bootstrap hash and advance only CampusTourSchemaVersion.
 SET NOCOUNT ON;
 DECLARE @hash nvarchar(64) = (
@@ -13,6 +13,7 @@ DECLARE @v18 nvarchar(64) = N'$(SchemaHashV18)';
 DECLARE @v110 nvarchar(64) = N'$(SchemaHashV110)';
 DECLARE @v111 nvarchar(64) = N'$(SchemaHashV111)';
 DECLARE @v112 nvarchar(64) = N'$(SchemaHashV112)';
+DECLARE @v128 nvarchar(64) = N'$(SchemaHashV128)';
 DECLARE @v127 nvarchar(64) = N'$(SchemaHashV127)';
 DECLARE @v126 nvarchar(64) = N'$(SchemaHashV126)';
 DECLARE @v125 nvarchar(64) = N'$(SchemaHashV125)';
@@ -77,6 +78,7 @@ DECLARE @knownPriorHash bit = CASE WHEN @hash IN (
     @v115,
     @v116,
     @v117,
+    @v128,
     @v127,
     @v126,
     @v125,
@@ -318,8 +320,39 @@ DECLARE @v128ObjectsPresent bit = CASE WHEN @v127ObjectsPresent = 1 AND
         AND name=N'CK_RobotMapLoads_Error' AND is_disabled=0 AND is_not_trusted=0)
     THEN 1 ELSE 0 END;
 
-IF @schemaVersion = N'1.28' AND @v128ObjectsPresent = 1 AND (@hash = @current OR @knownPriorHash = 1)
+DECLARE @v129ObjectsPresent bit = CASE WHEN @v128ObjectsPresent = 1 AND
+    COL_LENGTH(N'dbo.RobotCommands', N'MappingSessionId') IS NOT NULL AND
+    COL_LENGTH(N'dbo.RobotCommands', N'Kind') = 20 AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotCommands')
+        AND name=N'CK_RobotCommands_Kind' AND is_disabled=0 AND is_not_trusted=0 AND definition LIKE N'%StartMapping%') AND
+    EXISTS (SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'dbo.RobotCommands')
+        AND name=N'FK_RobotCommands_MappingSessionId' AND is_disabled=0 AND is_not_trusted=0) AND
+    OBJECT_ID(N'dbo.MappingSessions', N'U') IS NOT NULL AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.MappingSessions')
+        AND name=N'CK_MappingSessions_State' AND is_disabled=0 AND is_not_trusted=0) AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.MappingSessions')
+        AND name=N'CK_MappingSessions_End' AND is_disabled=0 AND is_not_trusted=0) AND
+    EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.MappingSessions')
+        AND name=N'UX_MappingSessions_ActiveRobot' AND is_unique=1 AND has_filter=1) AND
+    EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.MappingSessions')
+        AND name=N'UX_MappingSessions_ActiveArea' AND is_unique=1 AND has_filter=1) AND
+    COL_LENGTH(N'dbo.MapVersions', N'Source') IS NOT NULL AND
+    COL_LENGTH(N'dbo.MapVersions', N'SourceMapVersionId') IS NOT NULL AND
+    COL_LENGTH(N'dbo.MapVersions', N'ScannedByRobotId') IS NOT NULL AND
+    COL_LENGTH(N'dbo.MapVersions', N'ScanStartedAt') IS NOT NULL AND
+    COL_LENGTH(N'dbo.MapVersions', N'ScanEndedAt') IS NOT NULL AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.MapVersions')
+        AND name=N'CK_MapVersions_Source' AND is_disabled=0 AND is_not_trusted=0) AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.MapVersions')
+        AND name=N'CK_MapVersions_SourceDetail' AND is_disabled=0 AND is_not_trusted=0)
+    THEN 1 ELSE 0 END;
+
+IF @schemaVersion = N'1.29' AND @v129ObjectsPresent = 1 AND (@hash = @current OR @knownPriorHash = 1)
     SELECT 'READY';
+ELSE IF @schemaVersion = N'1.29'
+    THROW 51001, 'Database schema version marker is 1.29 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
+ELSE IF @schemaVersion = N'1.28' AND @v128ObjectsPresent = 1 AND (@hash = @v128 OR @knownPriorHash = 1)
+    SELECT 'UPGRADE_REQUIRED';
 ELSE IF @schemaVersion = N'1.28'
     THROW 51001, 'Database schema version marker is 1.28 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
 ELSE IF @schemaVersion = N'1.27' AND @v127ObjectsPresent = 1 AND (@hash = @v127 OR @knownPriorHash = 1)

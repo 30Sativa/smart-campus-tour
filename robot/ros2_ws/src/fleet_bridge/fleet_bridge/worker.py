@@ -323,6 +323,8 @@ class FleetSyncWorker:
         self._map_ready = threading.Event()
         if state.config.map_key:
             self._map_ready.set()
+        # ADR-0092: while the robot scans a map, no pose is sent: TF map is SLAM's frame, not an assigned map.
+        self._mapping = threading.Event()
 
     @property
     def awaiting_map(self) -> bool:
@@ -333,6 +335,13 @@ class FleetSyncWorker:
             self._map_ready.clear()
             old_key = self.state.config.map_key or reason
         self._notify('awaiting_map', old_key)
+
+    def set_mapping(self, active: bool) -> None:
+        """Pause (True) or resume (False) Fleet Sync for a scan; afterwards AWAITING_MAP unless a map is set."""
+        if active:
+            self._mapping.set()
+        else:
+            self._mapping.clear()
 
     def resume_with_map(self, map_key: str, frame_id: str) -> None:
         with self._map_lock:
@@ -365,6 +374,14 @@ class FleetSyncWorker:
         next_report_at = self.monotonic_clock()
         retry_attempt = 0
         while not self.stop_event.is_set() and not self.fatal_event.is_set():
+            if self._mapping.is_set():
+                self._notify('mapping', 'MAPPING')
+                if self.wait(0.25):
+                    return
+                if not self._mapping.is_set():
+                    retry_attempt = 0
+                    next_report_at = self.monotonic_clock()
+                continue
             if not self._map_ready.is_set():
                 # An empty key: no map configured yet (fresh MiniPC or unloaded); nothing is reported until LoadMap.
                 self._notify('awaiting_map', self.state.config.map_key)

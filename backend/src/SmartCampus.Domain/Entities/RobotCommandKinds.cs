@@ -1,9 +1,18 @@
 namespace SmartCampus.Domain.Entities;
 
-/// <summary>Stored and wire values of <see cref="RobotCommand.Kind"/> (ADR-0042 §2).</summary>
+/// <summary>Stored and wire values of <see cref="RobotCommand.Kind"/> (ADR-0042 §2, ADR-0090, ADR-0092).</summary>
 public static class RobotCommandKinds
 {
     public const string GoTo = "GoTo";
     public const string Cancel = "Cancel";
     public const string LoadMap = "LoadMap";
+    /// <summary>ADR-0092: start "robot map" for a mapping session.</summary>
+    public const string StartMapping = "StartMapping";
+    /// <summary>ADR-0092: save, package and upload the scan, then stop "robot map"; with discard, only stop.</summary>
+    public const string StopMapping = "StopMapping";
+
+    public static bool IsMapping(string kind) => kind is StartMapping or StopMapping;
+
+    /// <summary>Configuration commands (not Tour legs): delivered without a current telemetry stream, never UNKNOWN.</summary>
+    public static bool IsRobotConfiguration(string kind) => kind is LoadMap or StartMapping or StopMapping;
 }

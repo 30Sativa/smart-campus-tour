@@ -311,12 +311,12 @@ SmartCampus.Infrastructure/Integrations/TourTalk/InMemoryTourTalkStore.cs
 When reconciling repository documents against the current codebase, treat the authoritative source by layer:
 
 - **Business scope baseline**: Report 3 SRS v0.2 adopted via [`docs/decisions/0020-srs-v02-business-baseline-and-technical-staff.md`](../../docs/decisions/0020-srs-v02-business-baseline-and-technical-staff.md) and tracked in [`docs/requirements/srs-v02-backend-gap-register.md`](../../docs/requirements/srs-v02-backend-gap-register.md).
-- **Implemented SQL schema**: `backend/database/smart-campus-tour-schema-v1.28.sql` (and `backend/Dockerfile.db-init`), reflecting additive upgrades through ADR-0078 (`v1.27` technical evidence photos) and ADR-0090 (`v1.28` robot self-load map).
+- **Implemented SQL schema**: `backend/database/smart-campus-tour-schema-v1.29.sql` (and `backend/Dockerfile.db-init`), reflecting additive upgrades through ADR-0078 (`v1.27` technical evidence photos), ADR-0090 (`v1.28` robot self-load map) and ADR-0092 (`v1.29` robot map scan).
 - **Implemented cross-system & backend runtime**: source code plus accepted ADRs under `docs/decisions/` (including ADR-0042/0043/0049/0090 for Fleet Commands v1, Tour execution, and `LoadMap`).
 
 Known stale documentation references (intentionally left untouched in historical/root docs rather than silently rewritten):
 
-1. **`backend/AGENTS.md`**: still references `smart-campus-tour-schema-v1.1.sql` / `v1.2.sql` and describes `/hubs/fleet`, Fleet Commands, and Tour execution runtime as future work, whereas `v1.28` and those endpoints/hubs are implemented under accepted ADRs.
+1. **`backend/AGENTS.md`**: still references `smart-campus-tour-schema-v1.1.sql` / `v1.2.sql` and describes `/hubs/fleet`, Fleet Commands, and Tour execution runtime as future work, whereas `v1.29` and those endpoints/hubs are implemented under accepted ADRs.
 2. **`docs/architecture.md` (§5)**: still cites `smart-campus-tour-schema-v1.26.sql` as the current empty-database snapshot, lagging behind `v1.27` (ADR-0078) and `v1.28` (ADR-0090).
 3. **`docs/requirements/srs-v02-backend-gap-register.md`**: last refreshed `2026-11-11` and does not yet index `v1.26`–`v1.28` additions.
 

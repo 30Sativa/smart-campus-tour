@@ -14,6 +14,8 @@ startup file, an overlay or a symlink. See robot/docs/robot-launcher.md.
                                     backend, only beside a 'robot nav --fleet' session
   robot fleet setup [--url URL]     this MiniPC's robot identity (RobotCode + key from the web), with
                                     setup_fleet_sync.py of this same release
+  robot nav-control stop|restart    stop/restart 'robot nav --fleet' (sct-fleet LoadMap, ADR-0090)
+  robot map-control start|stop      start/stop 'robot map' in the background (sct-fleet scan from the web, ADR-0092)
   robot reset-latch                 clear the motion gate latch (a person decides it is safe)
   robot teleop                      keyboard teleop for the running workflow
   robot stop                        SOFTWARE stop key (not the hardware E-stop)
@@ -859,37 +861,48 @@ def cmd_map_use(p, package, map_key, frame_id, sha256, yaml_name, dry_run):
     return setup.wait_for_fleet(Path(STATE_DIR), saved_at, values['FLEET_ROBOT_CODE'],
                                 timeout=float(os.environ.get('SCT_FLEET_WAIT', setup.WAIT_SECONDS)))
 
+def stop_workflow(held):
+    """SIGINT, then SIGTERM, to the process group of the workflow holding the lock; True once the lock is free."""
+    pid = int(held['pid'])
+    for sig, wait_s in ((signal.SIGINT, 10.0), (signal.SIGTERM, 5.0)):
+        try:
+            os.killpg(pid, sig)
+        except OSError:
+            # Not a process-group leader (e.g. started from a shell without job control): signal the pid.
+            try:
+                os.kill(pid, sig)
+            except OSError:
+                break
+        deadline = time.monotonic() + wait_s
+        while time.monotonic() < deadline:
+            if not lock_info('workflow'):
+                break
+            time.sleep(0.25)
+        if not lock_info('workflow'):
+            break
+    return not lock_info('workflow')
+
+
+def refuse_other_workflow(held, mine, command):
+    """Refuse while a workflow other than `mine` holds the lock; WORKFLOW=<name> tells sct-fleet which one."""
+    if held and held.get('workflow') != mine:
+        print(f'WORKFLOW={held.get("workflow")}', flush=True)
+        raise Refused(f'workflow {held.get("workflow")} is running; refusing {command}')
+
+
 def cmd_nav_control(p, action):
     """Stop or restart `robot nav --fleet` from inside sct-fleet.service (ADR-0090).
 
     restart only restarts a running nav workflow: a robot that was telemetry-only stays that way (the new
     map is used by the next `robot nav`). The last line says which: NAV_STATE=up or NAV_STATE=off."""
     held = lock_info('workflow')
-    if held and held.get('workflow') != 'nav':
-        raise Refused(f'workflow {held.get("workflow")} is running; refusing nav-control {action}')
+    refuse_other_workflow(held, 'nav', f'nav-control {action}')
     if action == 'restart' and not held:
         print('robot nav is not running: left off; the next robot nav uses the new map.')
         print('NAV_STATE=off', flush=True)
         return 0
     if held and held.get('pid'):
-        pid = int(held['pid'])
-        for sig, wait_s in ((signal.SIGINT, 10.0), (signal.SIGTERM, 5.0)):
-            try:
-                os.killpg(pid, sig)
-            except OSError:
-                # Not a process-group leader (e.g. started from a shell without job control): signal the pid.
-                try:
-                    os.kill(pid, sig)
-                except OSError:
-                    break
-            deadline = time.monotonic() + wait_s
-            while time.monotonic() < deadline:
-                if not lock_info('workflow'):
-                    break
-                time.sleep(0.25)
-            if not lock_info('workflow'):
-                break
-        if lock_info('workflow'):
+        if not stop_workflow(held):
             raise Refused('could not stop running nav workflow before timeout')
     if action == 'stop':
         return 0
@@ -918,6 +931,53 @@ def cmd_nav_control(p, action):
         raise Refused(f'robot nav --fleet exited early with code {proc.returncode}; see {log_path}')
     print('NAV_STATE=up', flush=True)
     return 0
+
+
+def cmd_map_control(p, action):
+    """Start or stop `robot map` (BUILD MAP) from inside sct-fleet.service: the web scan (ADR-0092).
+
+    start runs `robot map` in its own process group and returns once it holds the workflow lock; a `robot map`
+    already running is reused. stop sends SIGINT to that group and waits for the lock to clear. Another workflow
+    is refused (WORKFLOW=<name>). The last line says the result: MAP_STATE=up or MAP_STATE=off."""
+    held = lock_info('workflow')
+    refuse_other_workflow(held, 'map', f'map-control {action}')
+    if action == 'stop':
+        if held and held.get('pid') and not stop_workflow(held):
+            raise Refused('could not stop running map workflow before timeout')
+        print('MAP_STATE=off', flush=True)
+        return 0
+    if held:
+        print(f'robot map is already running (pid {held.get("pid")}): reused.')
+        print('MAP_STATE=up', flush=True)
+        return 0
+    os.makedirs(STATE_DIR, exist_ok=True)
+    log_path = os.path.join(STATE_DIR, 'map-control.log')
+    with open(log_path, 'ab') as log_file:
+        proc = subprocess.Popen(
+            [sys.executable, os.path.abspath(__file__), 'map'],
+            stdin=subprocess.DEVNULL,
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    deadline = time.monotonic() + float(os.environ.get('SCT_MAP_CONTROL_WAIT', '10'))
+    while time.monotonic() < deadline:
+        info = lock_info('workflow')
+        if info and info.get('workflow') == 'map':
+            print('MAP_STATE=up', flush=True)
+            return 0
+        if proc.poll() is not None:
+            raise Refused(f'robot map exited early with code {proc.returncode}; see {log_path}')
+        time.sleep(0.25)
+    try:
+        os.killpg(proc.pid, signal.SIGINT)
+        proc.wait(10)
+    except (OSError, subprocess.TimeoutExpired):
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    raise Refused(f'robot map did not take the workflow lock in time; stopped it, see {log_path}')
 
 
 def cmd_fleet_setup(url, dry_run):
@@ -1031,7 +1091,8 @@ FLEET_STATUS = 'fleet-service.json'
 NTP_RETRY_SECONDS = 30
 SYNC_LINES = (('Fleet Sync acknowledged', 'connected'), ('waiting for LoadMap command', 'awaiting_map'),
               ('Fleet Sync retry/recovery', 'retrying'), ('Fleet Sync paused', 'waiting_clock'),
-              ('Fleet Sync stopped', 'fatal'), ('configuration error', 'config_error'))
+              ('Fleet Sync stopped', 'fatal'), ('configuration error', 'config_error'),
+              ('Mapping in progress', 'mapping'))
 
 
 def fleet_wanted_commands(p):
@@ -1491,6 +1552,8 @@ def main(argv=None):
     fl.add_argument('-f', '--follow', action='store_true', help='with logs: follow')
     nc = sub.add_parser('nav-control', help='stop or restart robot nav --fleet (used by sct-fleet self-load map)')
     nc.add_argument('action', choices=('stop', 'restart'))
+    mc = sub.add_parser('map-control', help='start or stop robot map in the background (sct-fleet: scan from the web)')
+    mc.add_argument('action', choices=('start', 'stop'))
     sub.add_parser('reset-latch')
     sub.add_parser('relocalize', help='redo the LiDAR initial pose (robot nav with auto pose, robot stationary)')
     sub.add_parser('viewer', help='bridge for RViz on the laptop (amr-rviz --r3)')
@@ -1673,6 +1736,8 @@ def main(argv=None):
             return run(argv, env, False, lock=('fleet', dict(commands=a.commands, pid=os.getpid())), extra_env=extra)
         if a.cmd == 'nav-control':
             return cmd_nav_control(p, a.action)
+        if a.cmd == 'map-control':
+            return cmd_map_control(p, a.action)
         if a.cmd == 'reset-latch':
             held = lock_info('workflow') or {}
             if not held.get('fleet'):

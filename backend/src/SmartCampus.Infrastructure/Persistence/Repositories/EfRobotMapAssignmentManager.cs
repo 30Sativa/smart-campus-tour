@@ -68,6 +68,11 @@ public sealed class EfRobotMapAssignmentManager(ApplicationDbContext db, TimePro
         var expected = RowVersionToken.Decode(expectedRowVersion);
         if (!robot.RowVersion.AsSpan().SequenceEqual(expected)) throw ConcurrencyConflict();
         RobotLifecycleRules.EnsureActive(robot);
+        // ADR-0092 decision 2: a scanning robot takes no map until its session ends (behind the same deployment lock the
+        // session start takes, so neither passes the other).
+        if (mapVersionId is not null && await db.MappingSessions.AsNoTracking()
+                .AnyAsync(m => m.RobotId == robot.Id && (m.State == "RUNNING" || m.State == "SAVING"), cancellationToken))
+            throw new ConflictException($"Robot {robot.RobotCode} đang quét bản đồ. Lưu hoặc hủy phiên quét trước khi gán bản đồ.", "ROBOT_MAPPING");
 
         MapVersion? target = null;
         if (mapVersionId is not null)
