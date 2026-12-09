@@ -31,15 +31,21 @@ const READINESS_PARTS = ['READY', 'NOT_READY', 'NOT_SET_UP'] as const
 
 /**
  * One card of the overview. `label` names what the card is about and never changes (it is the region's name);
- * `title` says what the figures mean right now, so the card reads as a finding rather than a heading.
+ * `title` says what the figures mean right now, so the card reads as a finding rather than a heading. A `bare` card
+ * draws no panel of its own, to share one with another card (`OverviewCardGroup`).
  */
-export function OverviewCard({ label, title, note, action, className = '', children }: { label: string; title: ReactNode; note?: ReactNode; action?: ReactNode; className?: string; children: ReactNode }) {
+export function OverviewCard({ label, title, note, action, className = '', bare = false, children }: { label: string; title: ReactNode; note?: ReactNode; action?: ReactNode; className?: string; bare?: boolean; children: ReactNode }) {
   return (
-    <section className={`${techPanelClass} flex flex-col ${className}`} aria-label={label}>
+    <section className={`${bare ? '' : techPanelClass} flex flex-col ${className}`} aria-label={label}>
       <TechPanelHead title={title} description={note} action={action} />
       {children}
     </section>
   )
+}
+
+/** One panel holding several `bare` cards one under another, so the overview rail stays short. */
+export function OverviewCardGroup({ children }: { children: ReactNode }) {
+  return <div className={`${techPanelClass} divide-y divide-[#f1f5f9]`}>{children}</div>
 }
 
 /** A quiet link in a card head: "Giám sát", "Xem tất cả robot". */
@@ -60,14 +66,14 @@ function SegmentedBar({ title, parts, summary }: { title: string; parts: Part[];
         <h3 className="text-[13px] font-semibold text-[#2d3748]">{title}</h3>
         <p className="text-[12.5px] text-[#5b6b7f]">{summary}</p>
       </div>
-      <div role="img" aria-label={parts.map(part => `${part.label}: ${part.count}`).join(', ')} className={`mt-2 flex h-6 gap-0.5 overflow-hidden rounded-lg ${TRACK}`}>
+      <div role="img" aria-label={parts.map(part => `${part.label}: ${part.count}`).join(', ')} className={`mt-1.5 flex h-5 gap-0.5 overflow-hidden rounded-md ${TRACK}`}>
         {parts.filter(part => part.count > 0).map(part => (
           <span key={part.key} title={`${part.label}: ${part.count}`} className={`grid min-w-0 place-items-center text-[11.5px] font-bold tabular-nums ${overviewSegmentClass[part.tone]}`} style={{ flexGrow: part.count, flexBasis: 0 }}>
             {part.count / total >= 0.12 ? part.count : ''}
           </span>
         ))}
       </div>
-      <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+      <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
         {parts.map(part => (
           <li key={part.key} className="flex items-center gap-1.5 text-[12.5px] text-[#2d3748]">
             <span aria-hidden="true" className={`size-2 shrink-0 rounded-sm ${overviewDotClass[part.tone]}`} />
@@ -81,20 +87,20 @@ function SegmentedBar({ title, parts, summary }: { title: string; parts: Part[];
 }
 
 /** How many robots are connected, and how many the server says may run a Tour on their map. */
-export function FleetBreakdown({ kpis, robots }: { kpis: TechnicalKpiSummary; robots: PhysicalRobotOption[] | undefined }) {
+export function FleetBreakdown({ kpis, robots, bare }: { kpis: TechnicalKpiSummary; robots: PhysicalRobotOption[] | undefined; bare?: boolean }) {
   const connection: Part[] = FLEET_PARTS.map(part => ({ key: part.status, ...connectionStatusView(part.status), count: kpis[part.count] ?? 0 }))
   const readiness: Part[] = READINESS_PARTS.map(state => {
     const view = readinessView({ state, mapLabel: null })
     return { key: state, label: view.label, tone: view.tone, count: robots?.filter(robot => robot.readiness.state === state).length ?? 0 }
   })
   return (
-    <OverviewCard label="Tình trạng robot" title={fleetTitle(kpis)} action={<Link to="/technical/monitoring" className={cardLinkClass}>Giám sát<ChevronRight size={14} aria-hidden="true" /></Link>}>
-      <div className="flex flex-1 flex-col gap-5 px-[18px] pt-3.5 pb-4">
+    <OverviewCard bare={bare} label="Tình trạng robot" title={fleetTitle(kpis)} action={<Link to="/technical/monitoring" className={cardLinkClass}>Giám sát<ChevronRight size={14} aria-hidden="true" /></Link>}>
+      <div className="flex flex-1 flex-col gap-3.5 px-[18px] pt-3 pb-3.5">
         <SegmentedBar title="Kết nối" parts={connection} summary={`Tổng ${kpis.totalRobots} robot`} />
         {robots
           ? <SegmentedBar title="Sẵn sàng chạy Tour" parts={readiness} summary={`Tổng ${robots.length} robot`} />
           : <p className="text-[12.5px] text-[#5b6b7f]">Đang tải mức sẵn sàng của robot…</p>}
-        <dl className="mt-auto flex flex-wrap gap-x-6 gap-y-1 border-t border-[#f1f5f9] pt-3 text-[12.5px] text-[#5b6b7f]">
+        <dl className="mt-auto flex flex-wrap gap-x-6 gap-y-1 border-t border-[#f1f5f9] pt-2.5 text-[12.5px] text-[#5b6b7f]">
           <div className="flex gap-1.5"><dt>Chờ kiểm tra tại chỗ</dt><dd className="font-semibold text-[#0f172a] tabular-nums">{kpis.heldForInspectionCount}</dd></div>
           <div className="flex gap-1.5"><dt>Bản đồ hợp lệ</dt><dd className="font-semibold text-[#0f172a] tabular-nums">{kpis.activeMapVersionsCount}</dd></div>
         </dl>
@@ -116,7 +122,7 @@ const QUEUE_FILL = ['bg-[#2d719e]', 'bg-[#5b9dc9]', 'bg-[#9cc3de]', 'bg-[#cbd5e1
  * The queues Technical works through, as one stacked bar (each queue its share of the whole) and a legend whose
  * every line opens the page that clears it. Order is fixed so a refresh never shuffles the lines under the pointer.
  */
-export function WorkQueueChart({ kpis }: { kpis: TechnicalKpiSummary }) {
+export function WorkQueueChart({ kpis, bare }: { kpis: TechnicalKpiSummary; bare?: boolean }) {
   const rows = [
     { key: 'poi', label: 'POI chờ kiểm chứng', count: kpis.pendingPoiVerificationsCount, to: '/technical/pois' },
     { key: 'route', label: 'Tuyến chờ chạy thử', count: kpis.pendingRouteTestsCount, to: '/technical/route-tests' },
@@ -126,16 +132,16 @@ export function WorkQueueChart({ kpis }: { kpis: TechnicalKpiSummary }) {
   const total = rows.reduce((sum, row) => sum + row.count, 0)
   const largest = rows.reduce((top, row) => row.count > top.count ? row : top, rows[0])
   return (
-    <OverviewCard label="Hàng chờ kỹ thuật" title={total === 0 ? 'Không còn việc trong hàng chờ' : `${total} việc trong hàng chờ`}
+    <OverviewCard bare={bare} label="Hàng chờ kỹ thuật" title={total === 0 ? 'Không còn việc trong hàng chờ' : `${total} việc trong hàng chờ`}
       note={total > 0 ? `Nhiều nhất: ${largest.label} (${largest.count})` : undefined}>
-      <div aria-hidden="true" className={`mx-[18px] mt-4 flex h-2.5 gap-0.5 overflow-hidden rounded-full ${TRACK}`}>
+      <div aria-hidden="true" className={`mx-[18px] mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full ${TRACK}`}>
         {rows.filter(row => row.count > 0).map(row => <span key={row.key} className={`h-full ${row.fill}`} style={{ flexGrow: row.count, flexBasis: 0 }} />)}
       </div>
-      <ul className="grid gap-0.5 px-2.5 pt-2.5 pb-3 sm:grid-cols-2">
+      <ul className="grid gap-0.5 px-2.5 pt-1.5 pb-2 sm:grid-cols-2">
         {rows.map(row => (
           <li key={row.key}>
             <Link to={row.to} aria-label={`${row.label}: ${row.count}`} title={`${row.label}: ${row.count}`}
-              className="flex items-center gap-2 rounded-lg px-2 py-2 text-[12.5px] text-[#2d3748] transition-colors duration-150 hover:bg-[#fafcfe] hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none">
+              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] text-[#2d3748] transition-colors duration-150 hover:bg-[#fafcfe] hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none">
               <span aria-hidden="true" className={`size-2 shrink-0 rounded-sm ${row.fill}`} />
               <span className="min-w-0 flex-1 truncate">{row.label}</span>
               <b className={`font-semibold tabular-nums ${row.count > 0 ? 'text-[#0f172a]' : 'text-[#94a3b8]'}`}>{row.count}</b>

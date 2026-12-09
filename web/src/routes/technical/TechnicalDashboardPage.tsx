@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { ArrowRight, Bot, ListChecks, MapPinCheck, Wifi } from 'lucide-react'
 import { LoadErrorPanel, LoadingPanel, PageHeader, RefreshButton } from '../../components/ui/ConsolePrimitives'
-import { FleetBreakdown, HealthSummary, OverviewCard, WorkQueueChart, arrowNudge } from '../../features/technical/TechnicalOverviewCharts'
+import { FleetBreakdown, HealthSummary, OverviewCard, OverviewCardGroup, WorkQueueChart, arrowNudge } from '../../features/technical/TechnicalOverviewCharts'
 import { RobotOverviewGrid } from '../../features/technical/RobotOverviewGrid'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { LiveRefreshToggle, Note, TechTile, TechTiles, TechnicalPage, ToneBadge, ToneScaleProvider } from '../../features/technical/TechnicalUi'
@@ -19,13 +19,15 @@ import type { PhysicalRobotOption } from '../../features/technical/api/technical
 import { technicalInternalLink } from '../../features/technical/technical-nav'
 
 const REFRESH_MS = 15_000
+/** Items of work the rail shows before "Xem thêm"; every serious item shows even past this, so none hides. */
+const WORK_SHOWN = 3
 
 const severityRankLabel = 'Nghiêm trọng'
 const severityRank: Record<string, number> = { DANGER: 0, WARNING: 1 }
 const rankOf = (item: TechnicalActionItem) => severityRank[item.severity] ?? 2
 
 const openLinkClass = 'inline-flex min-h-8 shrink-0 items-center gap-0.5 rounded-lg px-1 text-[13px] font-semibold text-[#285c7d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]'
-const rowClass = 'group relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-[18px] py-3.5 transition-colors duration-150 hover:bg-[#fafcfe] motion-reduce:transition-none'
+const rowClass = 'group relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-[18px] py-3 transition-colors duration-150 hover:bg-[#fafcfe] motion-reduce:transition-none'
 const openArrow = <ArrowRight size={14} strokeWidth={2.2} aria-hidden="true" className={arrowNudge} />
 
 /** The four figures a Technical member opens the page for, each opening the page that acts on it. */
@@ -102,6 +104,12 @@ export default function TechnicalDashboardPage() {
   const mapLabelByKey = useMapLabelByKey()
   const sessions = useMappingSessions(false, autoRefresh ? REFRESH_MS : false)
   const scans = scanWork(sessions.data, data ? Date.parse(data.collectedAt) : 0)
+  const [allWork, setAllWork] = useState(false)
+  const work = [
+    ...actionItems.map(item => <ActionItemRow key={`${item.type}-${item.targetId ?? ''}-${item.title}`} item={item} description={actionItemDescription(item, robots.data)} />),
+    ...scans.map(session => <ScanWorkRow key={session.id} session={session} />),
+  ]
+  const workShown = Math.max(WORK_SHOWN, actionItems.filter(item => item.severity === 'DANGER').length)
 
   return (
     <TechnicalPage><ToneScaleProvider value={overviewToneClass}>
@@ -132,15 +140,23 @@ export default function TechnicalDashboardPage() {
             <div className="space-y-4">
               <OverviewCard label="Việc cần xử lý" title={actionTitle(actionItems, scans.length)}
                 note={actionItems.length > 0 ? 'Việc nghiêm trọng xếp trước' : undefined}>
-                {actionItems.length + scans.length === 0
+                {work.length === 0
                   ? <EmptyState variant="empty" title="Chưa có việc kỹ thuật cần xử lý" className="flex-1" />
-                  : <ul className="divide-y divide-[#f1f5f9]">
-                    {actionItems.map((item, index) => <ActionItemRow key={`${item.type}-${item.targetId ?? index}`} item={item} description={actionItemDescription(item, robots.data)} />)}
-                    {scans.map(session => <ScanWorkRow key={session.id} session={session} />)}
-                  </ul>}
+                  : <>
+                    <ul className="divide-y divide-[#f1f5f9]">{allWork ? work : work.slice(0, workShown)}</ul>
+                    {work.length > workShown && (
+                      <button type="button" aria-expanded={allWork} onClick={() => setAllWork(value => !value)}
+                        className="border-t border-[#f1f5f9] px-[18px] py-2.5 text-left text-[13px] font-semibold text-[#285c7d] transition-colors duration-150 hover:bg-[#f1f8fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] focus-visible:ring-inset motion-reduce:transition-none">
+                        {allWork ? 'Thu gọn' : `Xem thêm ${work.length - workShown} việc`}
+                      </button>
+                    )}
+                  </>}
               </OverviewCard>
-              <WorkQueueChart kpis={kpis} />
-              <FleetBreakdown kpis={kpis} robots={robots.data} />
+              {/* The queues and the fleet split share one panel, so the rail ends near the robot cards. */}
+              <OverviewCardGroup>
+                <WorkQueueChart kpis={kpis} bare />
+                <FleetBreakdown kpis={kpis} robots={robots.data} bare />
+              </OverviewCardGroup>
             </div>
           </div>
 

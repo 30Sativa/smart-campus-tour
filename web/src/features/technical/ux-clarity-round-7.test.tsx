@@ -604,6 +604,44 @@ describe('round 7: the Technical area for someone new', () => {
       expect(bell.getByText('Chưa robot nào gán bản đồ này.')).toBeInTheDocument()
     })
 
+    const item = (n: number, severity: TechnicalActionItem['severity'] = 'WARNING'): TechnicalActionItem =>
+      ({ type: 'ROBOT_NOT_READY', severity, title: `Việc số ${n}`, description: `Mô tả ${n}`, targetId: `robot-${n}`, linkUrl: '/technical/robots' })
+
+    it('shows three items of work, then "Xem thêm" opens the rest and "Thu gọn" folds them back', async () => {
+      dashboard = dashboardOf([], [1, 2, 3, 4, 5].map(n => item(n)))
+      renderAt('/technical')
+      const list = within(await screen.findByRole('region', { name: 'Việc cần xử lý' }))
+      expect(await list.findByText('Việc số 3')).toBeInTheDocument()
+      expect(list.queryByText('Việc số 4')).not.toBeInTheDocument()
+
+      const more = list.getByRole('button', { name: 'Xem thêm 2 việc' })
+      expect(more).toHaveAttribute('aria-expanded', 'false')
+      fireEvent.click(more)
+      expect(list.getByText('Việc số 5')).toBeInTheDocument()
+      const fold = list.getByRole('button', { name: 'Thu gọn' })
+      expect(fold).toHaveAttribute('aria-expanded', 'true')
+      fireEvent.click(fold)
+      expect(list.queryByText('Việc số 4')).not.toBeInTheDocument()
+    })
+
+    it('never hides a serious item behind "Xem thêm", and has no button when everything fits', async () => {
+      dashboard = dashboardOf([], [item(1), item(2, 'DANGER'), item(3, 'DANGER'), item(4, 'DANGER'), item(5, 'DANGER')])
+      renderAt('/technical')
+      const list = within(await screen.findByRole('region', { name: 'Việc cần xử lý' }))
+      for (const n of [2, 3, 4, 5]) expect(await list.findByText(`Việc số ${n}`)).toBeInTheDocument()
+      expect(list.queryByText('Việc số 1')).not.toBeInTheDocument()
+      expect(list.getByRole('button', { name: 'Xem thêm 1 việc' })).toBeInTheDocument()
+    })
+
+    it('keeps the queue and the fleet split as their own named regions inside one panel', async () => {
+      dashboard = dashboardOf([summary()], [item(1), item(2)])
+      renderAt('/technical')
+      const queue = await screen.findByRole('region', { name: 'Hàng chờ kỹ thuật' })
+      const fleet = screen.getByRole('region', { name: 'Tình trạng robot' })
+      expect(queue.parentElement).toBe(fleet.parentElement)
+      expect(within(screen.getByRole('region', { name: 'Việc cần xử lý' })).queryByRole('button', { name: /Xem thêm/ })).not.toBeInTheDocument()
+    })
+
     it('2.2 puts the readiness chip on the card and the map beside Trực tuyến, and 2.7 says when a ready robot cannot drive yet', async () => {
       robots = [ready, { ...assigned, id: 'robot-2', robotCode: 'amr_10', displayName: 'Robot hai' }]
       dashboard = dashboardOf([summary({ localized: false }), summary({ id: 'robot-2', robotCode: 'amr_10', displayName: 'Robot hai' })])
