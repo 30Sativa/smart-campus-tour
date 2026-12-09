@@ -65,7 +65,9 @@ jobs:
     name: robot/scripts/verify (Humble)
     needs: image
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 20 min with the prebuilt image; the fallback path reinstalls apt + rosdep, which has
+    # taken over 16 min on its own, so it keeps the old 60 min limit.
+    timeout-minutes: ${{ needs.image.outputs.prebuilt == 'true' && 20 || 60 }}
     permissions:
       contents: read
       packages: read
