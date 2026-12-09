@@ -101,6 +101,20 @@ describe('Technical dashboard and Mini PC monitoring', () => {
     expect(requested).toContain('/api/technical/dashboard')
   })
 
+  it('lists the online robot first among the robot cards, whatever order the server sends', async () => {
+    dashboard = dashboardFixture([
+      robotSummary({ id: 'r-awaiting', robotCode: 'amr_01', displayName: 'Robot tham quan tầng 6', connectionStatus: 'AWAITING_DATA', syncFresh: false }),
+      robotSummary({ id: 'r-offline', robotCode: 'amr_07', displayName: 'Robot tham quan tầng 3', connectionStatus: 'DISCONNECTED', syncFresh: false }),
+      robotSummary({ id: 'r-unconfirmed', robotCode: 'amr_03', displayName: 'Robot tham quan tầng 4', connectionStatus: 'UNCONFIRMED', syncFresh: false, lastSeenAt: null }),
+      robotSummary({ id: 'r-online', robotCode: 'amr_02', displayName: 'Robot tham quan tầng 5' }),
+    ])
+    renderAt(<TechnicalDashboardPage />, '/technical/dashboard')
+    const region = within(await screen.findByRole('region', { name: 'Robot và Mini PC' }))
+    const cards = region.getAllByRole('listitem', { name: /^Robot amr_/ })
+    expect(cards.map(card => card.getAttribute('aria-label'))).toEqual(['Robot amr_02', 'Robot amr_07', 'Robot amr_01', 'Robot amr_03'])
+    expect(within(cards[0]).getByText('Trực tuyến')).toBeInTheDocument()
+  })
+
   it('never prints stale or missing Mini PC numbers as current', async () => {
     dashboard = dashboardFixture([
       robotSummary({ id: 'r-stale', robotCode: 'amr-stale', displayName: null, diagnosticsFresh: false, cpuPercent: 99 }),
