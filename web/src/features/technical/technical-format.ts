@@ -437,6 +437,8 @@ export const mappingText = {
     in_tour: 'Đang trong Tour',
     not_connected: 'Chưa kết nối',
   },
+  /** Beside each robot in the scan picker, from its last poll. "Trực tuyến", not "online": the console speaks Vietnamese. */
+  connection: { online: (ago: string) => `Trực tuyến ${ago}`, offline: 'Mất kết nối' },
   robotHint: 'Chọn robot đã kết nối bằng khóa hiện tại, chưa gán bản đồ, không trong Tour và không đang quét.',
   guide: 'Lái robot bằng teleop trên MiniPC. Web chỉ hiện bản đồ đang dựng. Bấm Kết thúc khi đã đi hết khu vực.',
   waitingStart: 'Đang chờ robot bắt đầu quét. Bản đồ đang dựng sẽ hiện khi robot gửi ảnh đầu tiên.',
@@ -486,6 +488,35 @@ export const mappingText = {
 }
 
 /** Why a session ended, by its code; an unknown code still prints with a generic reason. */
+/**
+ * Why a scan cannot start, by the server's code: the robot codes come in `mappingStart.reasonCode` (and as a 409 on
+ * start when the list was stale); AREA_MAPPING depends on the area, so it only comes as a 409.
+ */
+const MAPPING_START_BLOCK: Record<string, string> = {
+  ROBOT_DEACTIVATED: 'Robot đã ngừng dùng.',
+  ROBOT_CREDENTIAL_NOT_CONFIRMED: 'MiniPC chưa kết nối bằng khóa hiện tại. Chạy robot fleet setup trên MiniPC.',
+  ROBOT_MAP_ASSIGNED: 'Bỏ gán bản đồ cho robot trước khi quét.',
+  ROBOT_MAPPING: 'Robot đang quét khu vực khác.',
+  ROBOT_IN_TOUR: 'Robot đang hoặc sắp chạy Tour.',
+  ROBOT_RESERVED: 'Robot đang hoặc sắp chạy Tour.',
+  ROBOT_COMMAND_OPEN: 'Robot đang làm lệnh khác. Đợi lệnh đó xong rồi thử lại.',
+  AREA_MAPPING: 'Khu vực này đang có phiên quét khác. Chọn khu vực khác hoặc đợi phiên đó xong.',
+}
+
+/** 409 codes on start whose reason is shown beside "Bắt đầu quét" (ROBOT_OFFLINE has its own sentence). */
+export const MAPPING_START_GATE_CODES = ['ROBOT_OFFLINE', ...Object.keys(MAPPING_START_BLOCK)]
+
+/** Of those, the ones about the robot: the robot list is read again so its rows and gate catch up. */
+export const isRobotStartGateCode = (code: string) => code !== 'AREA_MAPPING' && MAPPING_START_GATE_CODES.includes(code)
+
+/** One sentence for the reason beside "Bắt đầu quét"; `lastPollAgo` fills the offline one, an unknown code is quoted. */
+export function mappingStartBlockText(code: string, lastPollAgo: string | null): string {
+  if (code === 'ROBOT_OFFLINE') {
+    return `Robot mất kết nối${lastPollAgo ? ` (lần cuối ${lastPollAgo})` : ''}. Kiểm robot fleet status trên MiniPC.`
+  }
+  return MAPPING_START_BLOCK[code] ?? `Chưa bắt đầu quét được với robot này.${code === 'UNKNOWN' ? '' : ` Mã lỗi: ${code}.`}`
+}
+
 const MAPPING_END_REASON: Record<string, string> = {
   SAVE_FAILED: 'Robot không lưu được bản đồ đang dựng.',
   PACKAGE_INVALID: 'Gói bản đồ robot tạo ra không hợp lệ.',

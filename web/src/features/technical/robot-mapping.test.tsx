@@ -321,6 +321,99 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(addMapDialog()).toBeInTheDocument()
     })
 
+    describe('connection beside each robot and the start gate', () => {
+      const choose = async (panel: ReturnType<typeof within>) => {
+        fireEvent.click(await panel.findByRole('radio', { name: /amr_05/ }))
+        await panel.findByRole('option', { name: /tang-6-thu/ })
+        fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'tang-6-thu' } })
+      }
+      const robotRow = (panel: ReturnType<typeof within>, code: RegExp) => panel.getByRole('radio', { name: code }).closest('label') as HTMLElement
+      afterEach(() => { vi.useRealTimers() })
+
+      it('shows "Trực tuyến N giây trước" or "Mất kết nối" from lastPollAt, ticking every second, and greys Bắt đầu once the poll is older than 30 s', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
+        const now = Date.now()
+        robots = [
+          { ...connected, lastPollAt: new Date(now - 5_000).toISOString(), mappingStart: { allowed: true, reasonCode: null } },
+          { ...connected, id: 'robot-2', robotCode: 'amr_02', displayName: 'Robot 2', lastPollAt: null, mappingStart: { allowed: false, reasonCode: 'ROBOT_OFFLINE' } },
+          { ...connected, id: 'robot-3', robotCode: 'amr_03', displayName: 'Robot 3', lastPollAt: new Date(now - 40_000).toISOString(), mappingStart: { allowed: true, reasonCode: null } },
+        ]
+        const panel = await openScanPanel()
+        await choose(panel)
+        expect(robotRow(panel, /amr_05/)).toHaveTextContent(/Trực tuyến [5-6] giây trước/)
+        expect(robotRow(panel, /amr_02/)).toHaveTextContent('Mất kết nối')
+        // Only the client clock says amr_03 is offline (the server still allowed it when the list was read).
+        expect(robotRow(panel, /amr_03/)).toHaveTextContent('Mất kết nối')
+        expect(panel.getByRole('button', { name: mappingText.start })).toBeEnabled()
+        expect(panel.queryByRole('alert')).not.toBeInTheDocument()
+
+        act(() => { vi.advanceTimersByTime(27_000) })
+        await waitFor(() => expect(robotRow(panel, /amr_05/)).toHaveTextContent('Mất kết nối'))
+        expect(panel.getByRole('button', { name: mappingText.start })).toBeDisabled()
+        expect(panel.getByRole('alert')).toHaveTextContent(/^Robot mất kết nối \(lần cuối 3\d giây trước\)\. Kiểm robot fleet status trên MiniPC\.$/)
+      })
+
+      it.each([
+        ['ROBOT_CREDENTIAL_NOT_CONFIRMED', 'MiniPC chưa kết nối bằng khóa hiện tại. Chạy robot fleet setup trên MiniPC.'],
+        ['ROBOT_OFFLINE', 'Robot mất kết nối (lần cuối 2 giây trước). Kiểm robot fleet status trên MiniPC.'],
+        ['ROBOT_MAP_ASSIGNED', 'Bỏ gán bản đồ cho robot trước khi quét.'],
+        ['ROBOT_DEACTIVATED', 'Robot đã ngừng dùng.'],
+        ['ROBOT_MAPPING', 'Robot đang quét khu vực khác.'],
+        ['ROBOT_IN_TOUR', 'Robot đang hoặc sắp chạy Tour.'],
+        ['ROBOT_RESERVED', 'Robot đang hoặc sắp chạy Tour.'],
+        ['ROBOT_COMMAND_OPEN', 'Robot đang làm lệnh khác. Đợi lệnh đó xong rồi thử lại.'],
+        ['SOMETHING_NEW', 'Chưa bắt đầu quét được với robot này. Mã lỗi: SOMETHING_NEW.'],
+      ])('greys Bắt đầu quét for mappingStart %s and says why beside it', async (reasonCode, text) => {
+        robots = [{ ...connected, lastPollAt: new Date(Date.now() - 2_000).toISOString(), mappingStart: { allowed: false, reasonCode } }]
+        const panel = await openScanPanel()
+        await choose(panel)
+        const start = panel.getByRole('button', { name: mappingText.start })
+        expect(start).toBeDisabled()
+        expect(within(start.parentElement!).getByRole('alert')).toHaveTextContent(new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace('2 giây', '\\d giây')}$`))
+        expect(posted).toEqual([])
+      })
+
+      it('shows the same reason beside the button and reads the robots again when the start races a 409', async () => {
+        robots = [{ ...connected, lastPollAt: new Date().toISOString(), mappingStart: { allowed: true, reasonCode: null } }]
+        startReply = () => refused(409, 'ROBOT_CREDENTIAL_NOT_CONFIRMED', 'MiniPC chưa xác nhận khóa.')
+        const panel = await openScanPanel()
+        await choose(panel)
+        const robotReads = () => vi.mocked(fetch).mock.calls.filter(([input, init]) => String(input).endsWith('/api/technical/physical-robots') && !init?.method).length
+        const before = robotReads()
+        fireEvent.click(panel.getByRole('button', { name: mappingText.start }))
+        const start = panel.getByRole('button', { name: mappingText.start })
+        expect(await within(start.parentElement!).findByRole('alert')).toHaveTextContent('MiniPC chưa kết nối bằng khóa hiện tại. Chạy robot fleet setup trên MiniPC.')
+        expect(panel.getAllByRole('alert')).toHaveLength(1)
+        await waitFor(() => expect(robotReads()).toBeGreaterThan(before))
+      })
+
+      it('shows AREA_MAPPING (an area already being scanned) beside the button after the press, without reading the robots again', async () => {
+        robots = [{ ...connected, lastPollAt: new Date().toISOString(), mappingStart: { allowed: true, reasonCode: null } }]
+        startReply = () => refused(409, 'AREA_MAPPING', 'Khu vực đang có phiên quét.')
+        const panel = await openScanPanel()
+        await choose(panel)
+        const robotReads = () => vi.mocked(fetch).mock.calls.filter(([input, init]) => String(input).endsWith('/api/technical/physical-robots') && !init?.method).length
+        const before = robotReads()
+        fireEvent.click(panel.getByRole('button', { name: mappingText.start }))
+        const start = panel.getByRole('button', { name: mappingText.start })
+        expect(await within(start.parentElement!).findByRole('alert')).toHaveTextContent('Khu vực này đang có phiên quét khác. Chọn khu vực khác hoặc đợi phiên đó xong.')
+        expect(panel.getAllByRole('alert')).toHaveLength(1)
+        expect(robotReads()).toBe(before)
+      })
+
+      it('keeps the old behaviour when the server sends neither lastPollAt nor mappingStart', async () => {
+        robots = [connected, assigned]
+        const panel = await openScanPanel()
+        await choose(panel)
+        expect(panel.queryByText(/Trực tuyến|Mất kết nối/)).not.toBeInTheDocument()
+        expect(panel.getByRole('button', { name: mappingText.start })).toBeEnabled()
+        expect(panel.queryByRole('alert')).not.toBeInTheDocument()
+        // A robot holding a map stays greyed with Bỏ gán, as before.
+        expect(panel.getByRole('radio', { name: /amr_06/ })).toBeDisabled()
+        expect(panel.getByRole('button', { name: 'Bỏ gán amr_06' })).toBeInTheDocument()
+      })
+    })
+
     it('opens prefilled from a failed scan\'s Thử lại link', async () => {
       renderAt('/technical/maps?scan=1&scanRobot=robot-5&scanArea=tang-6-thu')
       const panel = within(await screen.findByRole('dialog', { name: mappingText.addMapTitle }))
