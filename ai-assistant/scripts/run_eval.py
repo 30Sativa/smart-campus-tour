@@ -12,6 +12,10 @@ Options:
     --provider P        anthropic, gemini, openai_compat or fake (default: AI_PROVIDER from .env);
                         fake has no network and checks the pipeline only
     --replay FILE       re-grade recorded answers offline (no network)
+    --model M           model id for this run, instead of GEMINI_MODEL / ANTHROPIC_MODEL / OPENAI_MODEL in .env
+    --retrieval R       auto, full, bm25 or hybrid (default: AI_RETRIEVAL from .env, else auto, which is
+                        full while the pack fits AI_RAG_AUTO_THRESHOLD_CHARS); a run whose resolved mode
+                        is not "full" is labelled <model>+rag-<mode> and never replaces latest.json
 
 Writes evals/reports/<time>-<model>.md/.json. A full live run with gemini (the
 production provider) or anthropic also writes evals/recorded/latest.json, which
@@ -34,6 +38,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from campus_assistant import evaluation as ev  # noqa: E402
+from campus_assistant.api import build_retriever, resolve_retrieval  # noqa: E402
 from campus_assistant.config import ConfigError, Settings, load_dotenv  # noqa: E402
 from campus_assistant.content import ContentPack  # noqa: E402
 from campus_assistant.prompting import SYSTEM_PROMPT  # noqa: E402
@@ -71,15 +76,24 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--questions", type=Path, default=ROOT / "evals" / "questions.json")
     ap.add_argument("--out", type=Path, default=ROOT / "evals")
     ap.add_argument("--fresh", action="store_true", help="ignore answers saved by an interrupted run")
+    ap.add_argument("--retrieval", choices=["auto", "full", "bm25", "hybrid"])
+    ap.add_argument("--model")
     args = ap.parse_args(argv)
 
     env = load_dotenv(ROOT / ".env")
+    if args.retrieval:
+        env = {**env, "AI_RETRIEVAL": args.retrieval}
+    if args.model:  # only the active provider's model is used
+        env = {**env, "GEMINI_MODEL": args.model, "ANTHROPIC_MODEL": args.model, "OPENAI_MODEL": args.model}
     try:
         settings = Settings.from_env({**env, "AI_SERVICE_KEY": "x" * 16})
+        if settings.retrieval == "hybrid" and not settings.gemini_api_key:
+            raise ConfigError("AI_RETRIEVAL=hybrid cần GEMINI_API_KEY (embedding)")
     except ConfigError as exc:
         print(f"Lỗi cấu hình: {exc}")
         return 2
     pack = ContentPack.load(settings.content_dir)
+    mode = resolve_retrieval(settings, pack)  # auto -> full | hybrid | bm25
     provider_name = args.provider or settings.provider
 
     recorded_meta: dict = {}
@@ -89,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
         provider = ev.ReplayProvider(data["records"])
         model = f"replay:{recorded_meta.get('model', '?')}"
     elif provider_name == "fake":
-        provider, model = ContentEchoProvider(), "fake"
+        provider, model = ContentEchoProvider(), _label("fake", mode)
     else:
         if provider_name == "anthropic":
             if not settings.anthropic_api_key or not settings.anthropic_model:
@@ -116,6 +130,7 @@ def main(argv: list[str] | None = None) -> int:
                 settings.gemini_base_url,
                 thinking_level=settings.gemini_thinking_level,
             )
+        model = _label(model, mode)
         partial_path = args.out / "recorded" / f"partial-{_safe(model)}.json"
         saved: dict[str, str] = {}
         if partial_path.exists() and not args.fresh:
@@ -155,12 +170,18 @@ def main(argv: list[str] | None = None) -> int:
             if code in r.reason:
                 fatal.append(hint)
 
-    service = ev.eval_service(pack, provider)
+    retriever = build_retriever(settings, pack)
+    service = ev.eval_service(pack, provider, retriever)
     delay = args.delay if isinstance(provider, ev.RecordingProvider) else 0.0  # no network, no waiting
 
-    results = asyncio.run(
-        ev.run(selected, pack, service, delay_s=delay, progress=progress, stop=lambda: bool(fatal))
-    )
+    async def run_all() -> list[ev.ItemResult]:
+        # One event loop for the index build and the questions (the retriever holds an asyncio.Lock).
+        warm = getattr(retriever, "warm", None)
+        if warm is not None and retriever.mode == "hybrid" and not await warm():
+            print("CHÚ Ý: không tạo được chỉ mục embedding; chạy với BM25 thay thế.")
+        return await ev.run(selected, pack, service, delay_s=delay, progress=progress, stop=lambda: bool(fatal))
+
+    results = asyncio.run(run_all())
     if fatal:
         print(f"\nDỪNG: {fatal[0]}")
         return 1
@@ -175,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
         total_items=len(items),
         graded_items=len(results),
         created_at=now.strftime("%Y-%m-%d %H:%M"),
-        extra={"questionsHash": _questions_hash(args.questions)},
+        extra={"questionsHash": _questions_hash(args.questions), "retrieval": mode},
     )
     reports = args.out / "reports"
     reports.mkdir(parents=True, exist_ok=True)
@@ -188,7 +209,7 @@ def main(argv: list[str] | None = None) -> int:
         if provider_name not in RECORDED_PROVIDERS and not any(r.status == "error" for r in results):
             partial_path.unlink(missing_ok=True)
     full_live_run = isinstance(provider, ev.RecordingProvider) and not args.only and not args.limit
-    if provider_name in RECORDED_PROVIDERS and full_live_run:
+    if provider_name in RECORDED_PROVIDERS and full_live_run and mode == "full":
         recorded = args.out / "recorded"
         recorded.mkdir(parents=True, exist_ok=True)
         payload = {
@@ -203,6 +224,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\nKết quả: {s.get('pass', 0)} đạt, {s.get('fail', 0)} sai, {s.get('error', 0)} lỗi")
     print(f"Báo cáo: {reports / (stem + '.md')}")
     return 0 if results and s.get("error", 0) < len(results) else 1
+
+
+def _label(model: str, retrieval: str) -> str:
+    return model if retrieval == "full" else f"{model}+rag-{retrieval}"
 
 
 def _safe(name: str) -> str:

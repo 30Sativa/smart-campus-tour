@@ -44,6 +44,13 @@ class Settings:
     circuit_reset_s: float = 30.0
     answer_max_chars: int = 1200
     max_body_bytes: int = 64 * 1024
+    retrieval: str = "auto"
+    gemini_embed_model: str = "gemini-embedding-001"
+    embed_dimensions: int = 768
+    embed_timeout_s: float = 3.0
+    rag_top_k: int = 6
+    rag_budget_chars: int = 8000
+    rag_auto_threshold_chars: int = 24_000  # AI_RETRIEVAL=auto: full pack up to this size, RAG above
 
     def validate(self) -> Settings:
         if len(self.service_key) < 16:
@@ -61,6 +68,14 @@ class Settings:
             raise ConfigError(f"AI_CONTENT_DIR does not exist: {self.content_dir}")
         if not 0 < self.llm_attempt_timeout_s <= self.request_budget_s:
             raise ConfigError("LLM attempt timeout must be positive and within the request budget")
+        if self.retrieval not in ("auto", "full", "hybrid", "bm25"):
+            raise ConfigError("AI_RETRIEVAL must be 'auto', 'full', 'hybrid' or 'bm25'")
+        if self.retrieval == "hybrid" and (not self.gemini_api_key or not self.gemini_embed_model):
+            raise ConfigError("GEMINI_API_KEY and GEMINI_EMBED_MODEL are required when AI_RETRIEVAL=hybrid")
+        rag_ok = self.rag_top_k >= 1 and self.rag_budget_chars >= 1000 and self.rag_auto_threshold_chars >= 1000
+        if not rag_ok or not 0 < self.embed_timeout_s < self.request_budget_s:
+            raise ConfigError("AI_RAG_TOP_K >= 1, AI_RAG_BUDGET_CHARS and AI_RAG_AUTO_THRESHOLD_CHARS >= 1000, "
+                              "embed timeout within the budget")
         if self.max_concurrent_llm_calls < 1 or self.cache_max_entries < 0:
             raise ConfigError("concurrency must be >= 1 and cache size >= 0")
         return self
@@ -103,6 +118,13 @@ class Settings:
             cache_ttl_s=num("AI_CACHE_TTL_SECONDS", cls.cache_ttl_s),
             circuit_failure_threshold=num("AI_CIRCUIT_FAILURE_THRESHOLD", cls.circuit_failure_threshold, int),
             circuit_reset_s=num("AI_CIRCUIT_RESET_SECONDS", cls.circuit_reset_s),
+            retrieval=e.get("AI_RETRIEVAL", "").strip().lower() or cls.retrieval,
+            gemini_embed_model=e.get("GEMINI_EMBED_MODEL", "").strip() or cls.gemini_embed_model,
+            embed_dimensions=num("GEMINI_EMBED_DIMENSIONS", cls.embed_dimensions, int),
+            embed_timeout_s=num("AI_EMBED_TIMEOUT_SECONDS", cls.embed_timeout_s),
+            rag_top_k=num("AI_RAG_TOP_K", cls.rag_top_k, int),
+            rag_budget_chars=num("AI_RAG_BUDGET_CHARS", cls.rag_budget_chars, int),
+            rag_auto_threshold_chars=num("AI_RAG_AUTO_THRESHOLD_CHARS", cls.rag_auto_threshold_chars, int),
         )
 
 
