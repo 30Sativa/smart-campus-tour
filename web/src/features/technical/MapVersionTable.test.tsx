@@ -21,10 +21,11 @@ const running = (overrides: Partial<MapRunningRobot> = {}): { runningRobot: MapR
 // "Robot đang chạy" comes from the server's runningRobot (spec W3); currentlyDeployedOn is no longer read.
 const onRobot = running()
 const show = (items: MapVersionItem[]) => {
+  const onRescan = vi.fn()
   const onUpload = vi.fn()
   const onRetire = vi.fn()
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><MapVersionTable items={items} onUpload={onUpload} onRetire={onRetire} /></MemoryRouter></QueryClientProvider>)
-  return { onUpload, onRetire }
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><MapVersionTable items={items} onRescan={onRescan} onUpload={onUpload} onRetire={onRetire} /></MemoryRouter></QueryClientProvider>)
+  return { onRescan, onUpload, onRetire }
 }
 /** One block per area, in list order. */
 const areaBlocks = () => [...screen.getByRole('list', { name: 'Các khu vực' }).children] as HTMLElement[]
@@ -49,8 +50,7 @@ describe('MapVersionTable', () => {
     // The pill shows the deployment check status ("Đã kiểm · <robot>" or "Chưa kiểm").
     expect(within(row).getByText('Đã kiểm · amr_01')).toBeInTheDocument()
     expect(within(row).queryByRole('button', { name: 'Ghi kết quả kiểm tra' })).not.toBeInTheDocument()
-    // Every area names its key, so two areas called "Tầng 6" are never confused (ADR-0041).
-    expect(within(area).getByText('tang-6')).toBeInTheDocument()
+    expect(within(area).queryByText('tang-6')).not.toBeInTheDocument()
     expect(screen.queryByText('tang-6-v1.zip')).not.toBeInTheDocument()
   })
 
@@ -297,7 +297,7 @@ describe('MapVersionTable', () => {
     it('reads "Chưa có robot" when no robot is assigned to any version, whatever was checked', () => {
       show([version('a', 'A', 2, passed), version('a', 'A', 1)])
       const title = header(areaBlocks()[0])
-      expect(title).toHaveTextContent(/^AaChưa có robot2 phiên bảnTải phiên bản mới$/)
+      expect(title).toHaveTextContent(/^AChưa có robot2 phiên bảnQuét lạiTải phiên bản mới$/)
     })
 
     it('takes the newest assigned version when more than one robot holds a version of the area', () => {
@@ -306,8 +306,10 @@ describe('MapVersionTable', () => {
       expect(within(title).getByText('Đã gán · amr_02 · chưa kiểm')).toBeInTheDocument()
     })
 
-    it('puts "Tải phiên bản mới" on each area, opening the upload for that area only', () => {
-      const { onUpload } = show([version('a', 'A', 1), version('b', 'B', 1)])
+    it('puts "Quét lại" and "Tải phiên bản mới" on each area, opening rescan or upload for that area only', () => {
+      const { onRescan, onUpload } = show([version('a', 'A', 1), version('b', 'B', 1)])
+      fireEvent.click(within(header(areaBlocks()[0])).getByRole('button', { name: 'Quét lại cho A a' }))
+      expect(onRescan).toHaveBeenCalledWith({ areaKey: 'a', displayName: 'A' })
       fireEvent.click(within(header(areaBlocks()[1])).getByRole('button', { name: 'Tải phiên bản mới cho B b' }))
       expect(onUpload).toHaveBeenCalledWith({ areaKey: 'b', displayName: 'B' })
     })

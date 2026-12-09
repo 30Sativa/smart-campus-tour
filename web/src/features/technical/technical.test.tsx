@@ -335,7 +335,7 @@ describe('Technical Staff API integration', () => {
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Library · v1' })).getByRole('button', { name: 'Tải phiên bản mới' }))
     expect(screen.queryByRole('dialog', { name: 'Library · v1' })).not.toBeInTheDocument()
     const form = within(screen.getByRole('dialog', { name: 'Tải phiên bản mới' }))
-    expect(form.getByText('Library · library')).toBeInTheDocument()
+    expect(form.getByText('Library')).toBeInTheDocument()
     expect(form.getByLabelText('Tệp bản đồ (.zip)')).toBeInTheDocument()
     expect(form.queryByLabelText('Khu vực')).not.toBeInTheDocument()
   })
@@ -382,7 +382,9 @@ describe('Technical Staff API integration', () => {
     expect(await panel.findByText('Area lookup unavailable.')).toBeInTheDocument()
     failMapAreaLookup = false
     fireEvent.click(panel.getByRole('button', { name: 'Tải lại danh sách khu vực' }))
-    expect(await panel.findByRole('option', { name: /Library · library/ })).toBeInTheDocument()
+    await waitFor(() => expect(panel.queryByText('Area lookup unavailable.')).not.toBeInTheDocument())
+    fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Library' } })
+    expect(await panel.findByRole('alert')).toHaveTextContent('Đã có khu vực tên Library (library).')
   })
 
   // Replaces the "Khác bản đồ được gán" warning and the separate Đạt badge (U3): one chip, from the server.
