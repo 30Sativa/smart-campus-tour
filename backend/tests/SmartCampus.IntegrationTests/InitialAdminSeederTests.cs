@@ -416,6 +416,7 @@ public sealed class InitialAdminSeederTests
         public static async Task<EmptySchemaDatabase> CreateAsync(string snapshot = "snapshot-v1.31.sql", bool demo = false)
         {
             var database = new EmptySchemaDatabase(demo);
+            var watch = Stopwatch.StartNew();
             try
             {
                 await using (var master = new SqlConnection(database.settings.ConnectionString))
@@ -423,9 +424,11 @@ public sealed class InitialAdminSeederTests
                     await master.OpenAsync();
                     await ExecuteSqlAsync(master, $"CREATE DATABASE [{database.name}];");
                 }
+                var create = watch.Elapsed;
                 database.created = true;
                 database.settings.InitialCatalog = database.name;
                 await database.ApplySnapshotAsync(snapshot);
+                TestDatabaseTiming.Setup(nameof(EmptySchemaDatabase), snapshot, create, watch.Elapsed - create, watch.Elapsed);
                 return database;
             }
             catch
@@ -574,6 +577,7 @@ public sealed class InitialAdminSeederTests
             if (!created)
                 return;
 
+            var watch = Stopwatch.StartNew();
             var masterSettings = new SqlConnectionStringBuilder(ConnectionString)
             {
                 InitialCatalog = "master"
@@ -583,6 +587,7 @@ public sealed class InitialAdminSeederTests
             await ExecuteSqlAsync(master,
                 $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}];");
             created = false;
+            TestDatabaseTiming.Drop(nameof(EmptySchemaDatabase), watch.Elapsed);
         }
     }
 }

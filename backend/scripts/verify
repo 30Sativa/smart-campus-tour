@@ -52,6 +52,7 @@ run_scripts() {
   "$PYTHON" scripts/test-jq-programs.py
   "$PYTHON" scripts/test-release-manifest.py
   "$PYTHON" scripts/test-verify-test-results.py
+  "$PYTHON" scripts/test-sql-shards.py
 }
 
 if [[ "$STAGE" == scripts ]]; then
@@ -116,12 +117,53 @@ run_unit_tests() {
     --no-build --results-directory "$dotnet_results_dir/unit" --logger 'trx;LogFileName=unit.trx'
 }
 
-# SMARTCAMPUS_SQL_SHARD_FILTER (CI only, see backend-verify.yml) narrows the sql stage to one
-# of the parallel verify-sql jobs; the shards partition Category=SqlIntegration exactly.
+# SMARTCAMPUS_SQL_SHARD (CI only, see backend-verify.yml) narrows the sql stage to one of the
+# parallel verify-sql jobs. The split is tests/sql-shards.json; scripts/sql-shards turns it into
+# a filter, and a class listed nowhere runs in its default shard, so every test runs exactly once.
 sql_filter='Category=SqlIntegration'
-if [[ -n ${SMARTCAMPUS_SQL_SHARD_FILTER:-} ]]; then
-  sql_filter="Category=SqlIntegration&($SMARTCAMPUS_SQL_SHARD_FILTER)"
+if [[ -n ${SMARTCAMPUS_SQL_SHARD:-} ]]; then
+  sql_filter="Category=SqlIntegration&($("$PYTHON" scripts/sql-shards filter "$SMARTCAMPUS_SQL_SHARD"))"
 fi
+
+# Each SQL test builds and drops its own database; the test project writes how long that took
+# here, and the totals are printed when verify ends (pass or fail). dotnet.exe under WSL is skipped:
+# the Windows test host would need a Windows path.
+db_timing_file="$results_dir/test-db-timing.tsv"
+if [[ "$DOTNET" == dotnet ]]; then
+  export SMARTCAMPUS_TEST_DB_TIMING_FILE="$db_timing_file"
+fi
+print_db_timing() {
+  [[ -s "$db_timing_file" ]] || return 0
+  "$PYTHON" - "$db_timing_file" <<'PY' || true
+import os
+import statistics
+import sys
+
+setups, drops = [], []
+for line in open(sys.argv[1], encoding="utf-8"):
+    phase, factory, snapshot, create, schema, total = line.rstrip("\n").split("\t")
+    (setups if phase == "setup" else drops).append((factory, snapshot, create, schema, float(total)))
+
+def stats(values):
+    values = sorted(values)
+    return (f"n={len(values)} sum={sum(values) / 1000:.0f} s avg={statistics.mean(values):.0f} ms "
+            f"p50={values[len(values) // 2]:.0f} ms p95={values[int(len(values) * 0.95)]:.0f} ms max={values[-1]:.0f} ms")
+
+lines = ["Test database timing (CREATE DATABASE + snapshot script per test):"]
+if setups:
+    lines.append(f"  setup  {stats([s[4] for s in setups])}")
+    lines.append(f"    CREATE DATABASE {stats([float(s[2]) for s in setups])}")
+    lines.append(f"    snapshot script {stats([float(s[3]) for s in setups])}")
+if drops:
+    lines.append(f"  drop   {stats([d[4] for d in drops])}")
+print("\n".join(lines))
+summary = os.environ.get("GITHUB_STEP_SUMMARY")
+if summary:
+    with open(summary, "a", encoding="utf-8") as out:
+        out.write("```\n" + "\n".join(lines) + "\n```\n")
+PY
+}
+trap print_db_timing EXIT
 
 run_sql_tests() {
   "$DOTNET" test tests/SmartCampus.IntegrationTests/SmartCampus.IntegrationTests.csproj \
