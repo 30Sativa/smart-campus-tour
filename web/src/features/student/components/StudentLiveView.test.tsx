@@ -169,9 +169,11 @@ describe('Student live Twin-first layout', () => {
     // The guide tab carries no ballot mark: the ballot is already on show.
     expect(screen.getByRole('tab', { name: 'Hướng dẫn viên' })).toBeInTheDocument()
     expect(container.querySelector('.st-tw')).toHaveAttribute('data-sheet', 'peek')
+    // The ballot call opens the sheet half way, enough for the ballot, and goes once the sheet is open.
     fireEvent.click(screen.getByRole('button', { name: /Mở phiếu bầu/ }))
-    expect(container.querySelector('.st-tw')).toHaveAttribute('data-sheet', 'open')
+    expect(container.querySelector('.st-tw')).toHaveAttribute('data-sheet', 'half')
     expect(screen.getByRole('button', { name: 'Thu gọn bảng thông tin' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.queryByRole('button', { name: /Mở phiếu bầu/ })).not.toBeInTheDocument()
   })
 
   it('gives another tab the panel and offers a jump back to the open ballot', () => {
@@ -209,11 +211,64 @@ describe('Student live Twin-first layout', () => {
     expect(screen.getByRole('button', { name: 'Nghe thuyết minh' })).toBeInTheDocument()
   })
 
-  it('opens the phone sheet when a tab is picked', () => {
+  // Owner update 09/12/2026: the phone sheet has three heights, the stop only, half and all of the screen.
+  it('opens the phone sheet all the way for a conversation or the route and half way for the narration', () => {
     const { container } = render(<StudentLiveView snapshot={snapshot} stage={stage} />)
+    const root = container.querySelector('.st-tw')
     fireEvent.click(screen.getByRole('tab', { name: 'Lộ trình' }))
-    expect(container.querySelector('.st-tw')).toHaveAttribute('data-sheet', 'open')
+    expect(root).toHaveAttribute('data-sheet', 'full')
+    // Back on the narration a full sheet stays full; from the stop only it opens half way.
+    fireEvent.click(screen.getByRole('tab', { name: 'Thuyết minh' }))
+    expect(root).toHaveAttribute('data-sheet', 'full')
     fireEvent.click(screen.getByRole('button', { name: 'Thu gọn bảng thông tin' }))
-    expect(container.querySelector('.st-tw')).toHaveAttribute('data-sheet', 'peek')
+    expect(root).toHaveAttribute('data-sheet', 'peek')
+    fireEvent.click(screen.getByRole('tab', { name: 'Thuyết minh' }))
+    expect(root).toHaveAttribute('data-sheet', 'half')
+  })
+
+  it('moves the sheet between the stop only and half way with a tap on its handle', () => {
+    const { container } = render(<StudentLiveView snapshot={snapshot} stage={stage} />)
+    const root = container.querySelector('.st-tw')
+    fireEvent.click(screen.getByRole('button', { name: 'Mở bảng thông tin' }))
+    expect(root).toHaveAttribute('data-sheet', 'half')
+    fireEvent.click(screen.getByRole('button', { name: 'Thu gọn bảng thông tin' }))
+    expect(root).toHaveAttribute('data-sheet', 'peek')
+    expect(screen.getByRole('button', { name: 'Mở bảng thông tin' })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  // Owner update 09/12/2026: from a tablet up the side panel folds to a rail of tab icons, and a tab opens it again.
+  it('folds the side panel to a rail and opens it again from a tab', () => {
+    const { container } = render(<StudentLiveView snapshot={snapshot} stage={stage} />)
+    const root = container.querySelector('.st-tw')
+    expect(root).not.toHaveAttribute('data-panel')
+    fireEvent.click(screen.getByRole('button', { name: 'Thu gọn bảng bên' }))
+    expect(root).toHaveAttribute('data-panel', 'rail')
+    expect(screen.getByRole('button', { name: 'Mở rộng bảng bên' })).toHaveAttribute('aria-expanded', 'false')
+    // The tabs stay in the rail.
+    fireEvent.click(screen.getByRole('tab', { name: 'Hỏi AI' }))
+    expect(root).not.toHaveAttribute('data-panel')
+    expect(screen.getByRole('tab', { name: 'Hỏi AI' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('button', { name: 'Thu gọn bảng bên' })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('hands the Twin how far the floating parts cover it, and nothing once it is in the lens', () => {
+    // jsdom lays nothing out: a 1000x600 window with the panel along the right and the event strip along the bottom.
+    const boxes: Record<string, [number, number, number, number]> = {
+      'st-tw__stage': [0, 0, 1000, 600], 'st-tw__panel': [600, 84, 988, 588], 'st-tw__feed': [12, 540, 576, 588],
+    }
+    const layout = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const [left, top, right, bottom] = Object.entries(boxes).find(([name]) => this.classList.contains(name))?.[1] ?? [0, 0, 0, 0]
+      return { left, top, right, bottom, x: left, y: top, width: right - left, height: bottom - top, toJSON: () => ({}) } as DOMRect
+    })
+    try {
+      const insets: unknown[] = []
+      render(<StudentLiveView snapshot={snapshot} stage={(_onRobotScreen, inset) => { insets.push(inset); return <div>Twin</div> }} />)
+      expect(insets.at(-1)).toEqual({ top: 0, right: 400, bottom: 60, left: 0 })
+      // Swapped, the Twin is in the lens and nothing covers it.
+      fireEvent.click(screen.getByRole('button', { name: 'Đổi chỗ video và bản đồ' }))
+      expect(insets.at(-1)).toBeNull()
+    } finally {
+      layout.mockRestore()
+    }
   })
 })

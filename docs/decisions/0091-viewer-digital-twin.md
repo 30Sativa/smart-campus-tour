@@ -68,6 +68,18 @@ next POI by tapping it there. Viewers still never command the robot.
 > progress and the ballot come first and scroll together with the narration; any other tab gets the whole panel under
 > the tabs, and while a ballot is open a "Xem phiếu bầu" bar there switches back to "Thuyết minh". The phone sheet and
 > its bottom tab bar are unchanged.
+>
+> **Update 09/12/2026 (owner): full-screen Twin.** The owner approved a demo in which the Twin fills the whole live
+> Tour page and everything else floats over it. The page header, the corner lens, the panel and the "Dòng sự kiện"
+> strip are cards on top of the Twin, which no longer sits in a column of its own. The page measures how far those cards
+> cover each edge and the camera's view offset (`web/src/features/digital-twin/view-inset.ts`) slides the image so the
+> robot and the framed stops are drawn in the uncovered part; a view with several points is framed for the uncovered
+> part's shape. From a tablet up the panel folds to a 72 px rail of tab icons, and any tab opens it again. On a phone
+> the sheet has three heights (tabs only, about half the screen, almost the whole screen): the handle can be dragged or
+> tapped, "Thuyết minh" opens it half way and any other tab opens it fully; the event strip shows only the newest event
+> as a short toast above the sheet. The device rules above are unchanged: a phone still opens on the 2D map and loads
+> the 3D model only after "Xem 3D", and the slow-device guard still falls back to 2D. The waiting room and the end
+> screen keep their current layout.
 
 ### 1. Two device levels
 
@@ -183,7 +195,8 @@ Accepted 08/12/2026 by the repository owner. Implemented 08/12/2026:
   view cone is drawn when the head reports. The waiting room has a route preview and the end screen a journey replay.
   Each candidate carries its own "Bầu" button on the map, and the camera frames the robot and every candidate while a
   ballot is open (vote-on-the-map update above). The event strip with the activity chips, the three camera views and
-  the dark theme follow the viewer layout and no-journey-column updates above.
+  the dark theme follow the viewer layout and no-journey-column updates above. The live Tour page follows the
+  full-screen Twin update above (09/12/2026); the waiting room and the end screen do not yet.
   Covered by `web/e2e/viewer-twin.e2e.ts` and unit tests.
 
 Not covered yet:

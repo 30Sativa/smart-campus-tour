@@ -73,9 +73,27 @@ test('desktop: the Twin is the main view and the robot camera floats in a lens t
   const stage = await twin.boundingBox()
   const small = await lens.boundingBox()
   expect(small!.width).toBeLessThan(stage!.width / 2)
+  // Owner update 09/12/2026: the Twin fills the window; the header, the lens and the panel float over it.
+  expect(stage!.width).toBeGreaterThan(1300)
+  expect(stage!.height).toBeGreaterThan(700)
+  const header = await page.locator('.st-header__inner').boundingBox()
+  expect(small!.y).toBeGreaterThan(header!.y + header!.height)
   // Once the scene has placed the robot, a dotted line runs from the lens to it.
   await expect(page.locator('.st-tw__leader path')).toHaveAttribute('d', /^M/)
   await page.screenshot({ path: 'e2e-results/viewer-twin-1366.png' })
+
+  // The side panel folds to a rail of tab icons and a tab opens it again.
+  const panel = page.getByRole('region', { name: 'Thông tin buổi tham quan' })
+  const wide = (await panel.boundingBox())!.width
+  await page.getByRole('button', { name: 'Thu gọn bảng bên' }).click()
+  await expect.poll(async () => (await panel.boundingBox())!.width).toBeLessThan(100)
+  await expect(panel.getByRole('tab', { name: 'Lộ trình' })).toBeVisible()
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: 'e2e-results/viewer-twin-1366-rail.png' })
+  await panel.getByRole('tab', { name: 'Lộ trình' }).click()
+  await expect.poll(async () => (await panel.boundingBox())!.width).toBeGreaterThan(wide - 2)
+  await expect(panel.getByRole('tabpanel', { name: /Lộ trình/ })).toBeVisible()
+  await panel.getByRole('tab', { name: 'Thuyết minh' }).click()
 
   // Swapping trades the two boxes in place: the same player and the same scene, so the stream does not reconnect.
   await lens.locator('.st-video').evaluate(element => element.setAttribute('data-kept', 'yes'))
@@ -138,12 +156,13 @@ test('viewer layout: no journey column, the event strip and activity under the T
   await expect(page.getByRole('button', { name: 'Chuyển sang giao diện sáng' })).toBeVisible()
   await page.screenshot({ path: 'e2e-results/viewer-layout-1366-dark.png' })
 
-  // A phone keeps the Twin and the sheet: no event strip.
+  // A phone keeps the Twin and the sheet: the strip is a toast of the newest event only, without the activity chips.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('tab', { name: /Bản đồ 2D/ }).click()
   await page.getByRole('button', { name: 'Xem 3D' }).click()
   await waitForScene(page)
-  await expect(feed).toBeHidden()
+  await expect(mine).toBeHidden()
+  await expect(feed.locator('ol > li').nth(1)).toBeHidden()
   await page.screenshot({ path: 'e2e-results/viewer-layout-390-dark.png' })
   expectOnlyOwnTour(api.requests)
 })
@@ -161,7 +180,7 @@ test('phone: the 2D map first, and no 3D model is downloaded before "Xem 3D"', a
   await page.screenshot({ path: 'e2e-results/viewer-twin-390-2d.png' })
   expect(glb).toEqual([])
 
-  // "Xem 3D" makes the Twin the whole screen, with the camera top right and the panel as a sheet along the bottom.
+  // "Xem 3D" makes the Twin the whole screen, with the camera top left and the panel as a sheet along the bottom.
   await open3d.click()
   const twin = await waitForScene(page)
   expect(glb.length).toBeGreaterThan(0)
@@ -172,12 +191,28 @@ test('phone: the 2D map first, and no 3D model is downloaded before "Xem 3D"', a
   await expect(page.getByRole('tabpanel')).toBeHidden()
   await page.screenshot({ path: 'e2e-results/viewer-twin-390-3d.png' })
 
-  // A tab opens the sheet over the Twin; the handle folds it back.
+  // A tab opens the sheet all the way over the Twin; the handle folds it back.
+  const root = page.locator('.st-tw')
   await page.getByRole('tab', { name: /Lộ trình/ }).click()
+  await expect(root).toHaveAttribute('data-sheet', 'full')
   await expect(page.getByRole('tabpanel', { name: /Lộ trình/ })).toBeVisible()
   await page.screenshot({ path: 'e2e-results/viewer-twin-390-sheet.png' })
   await page.getByRole('button', { name: 'Thu gọn bảng thông tin' }).click()
   await expect(page.getByRole('tabpanel', { name: /Lộ trình/ })).toBeHidden()
+
+  // A tap on the handle opens half way; dragging it up lets go at the nearest height.
+  await grab.click()
+  await expect(root).toHaveAttribute('data-sheet', 'half')
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: 'e2e-results/viewer-twin-390-half.png' })
+  const handle = (await page.locator('.st-tw__grab').boundingBox())!
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(handle.x + handle.width / 2, 60, { steps: 8 })
+  await page.mouse.up()
+  await expect(root).toHaveAttribute('data-sheet', 'full')
+  await page.locator('.st-tw__grab').click()
+  await expect(root).toHaveAttribute('data-sheet', 'peek')
 
   await twin.getByRole('button', { name: 'Tắt bản đồ 3D' }).click()
   await page.getByRole('tab', { name: /Bản đồ 2D/ }).click()
