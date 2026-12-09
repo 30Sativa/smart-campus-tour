@@ -31,7 +31,12 @@ public sealed class ListVersionedRoutesHandler(IRouteRevisionRepository reposito
                 maps[revision.MapVersionId] = map = await repository.GetMapAsync(revision.MapVersionId, ct);
             var hasReadyRobot = map is not null && robots.Any(robot =>
                 Tours.TourTarget.RobotBlockReason(robot, latestChecks.GetValueOrDefault(robot.Id), map, revision) is null);
-            items.Add(view with { HasReadyRobot = hasReadyRobot });
+            items.Add(view with
+            {
+                HasReadyRobot = hasReadyRobot,
+                MapAreaName = view.MapAreaName ?? map?.AreaKeyNavigation?.DisplayName,
+                MapVersionNumber = view.MapVersionNumber ?? map?.VersionNumber
+            });
         }
         return new PagedResult<RouteRevisionView>(items, page.Page, page.PageSize, page.TotalItems);
     }

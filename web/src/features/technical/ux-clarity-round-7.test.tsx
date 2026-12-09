@@ -11,7 +11,7 @@ import type { PhysicalRobotOption, RobotCredentialView } from './api/technical'
 import type { RobotDiagnosticsDetail, TechnicalActionItem, TechnicalDashboard, TechnicalRobotSummary } from './api/diagnostics-api'
 import { TechnicalBell } from './TechnicalBell'
 import { technicalApi } from './api/technical'
-import { connectionStatusLabel, credentialText, dispatchText, mapText, robotNameHint, scriptText, setupText } from './technical-format'
+import { connectionStatusLabel, credentialText, dispatchText, mapText, mappingText, robotNameHint, scriptText, setupText } from './technical-format'
 import { RobotCredentialPanel } from '../../routes/technical/RobotCredentialPanel'
 import { buttonClass } from '../../components/ui/ui-classes'
 
@@ -558,11 +558,11 @@ describe('round 7: the Technical area for someone new', () => {
       URL.revokeObjectURL = vi.fn()
       const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { created.push(this.download) })
       renderAt('/technical/maps')
-      expect(await screen.findByText('Tải lên hoặc quét bằng robot, và quản lý phiên bản bản đồ. Gán bản đồ cho robot và kiểm tra triển khai làm trong trang Robot.')).toBeInTheDocument()
+      expect(await screen.findByText('Thêm bản đồ bằng tệp .zip hoặc quét bằng robot, gán cho robot và kiểm tra triển khai trước khi dùng cho POI và Tour.')).toBeInTheDocument()
       fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Betea · v1' }))
       const detailDialog = within(await screen.findByRole('dialog', { name: 'Betea · v1' }))
       expect(detailDialog.getByText(mapText.checksumHint)).toBeInTheDocument()
-      fireEvent.click(detailDialog.getByRole('button', { name: mapText.download }))
+      fireEvent.click(detailDialog.getByRole('button', { name: mappingText.edited.download }))
       await waitFor(() => expect(created).toEqual(['betea-v1.zip']))
       expect(requested).toContain('GET /api/maps/versions/map-betea/package')
       click.mockRestore()

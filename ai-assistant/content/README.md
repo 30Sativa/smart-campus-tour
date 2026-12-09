@@ -61,8 +61,16 @@ used:
 
 When the pack exceeds the budget, an item that does not fit is skipped and
 later, smaller items may still be added, so lower-priority content is dropped
-first. If that is no longer enough, keyword retrieval replaces steps 3–5
-(ADR-0016); not needed while the pack is small.
+first.
+
+With `AI_RETRIEVAL=bm25` or `hybrid` (ADR-0093), or with the default `auto`
+once the approved pack is larger than `AI_RAG_AUTO_THRESHOLD_CHARS` (24 000,
+the same budget; below it `auto` uses the order above), steps 1–2 stay and retrieval replaces steps 3–5: every approved file is
+split at its `##` headings into chunks of about 900 characters, and only the
+chunks closest to the question (BM25, plus embeddings in `hybrid`) are added,
+at most `AI_RAG_TOP_K` chunks within `AI_RAG_BUDGET_CHARS`. Write one topic
+per heading and repeat the subject in each section ("Robot dùng …" rather
+than "Nó dùng …"), because a chunk is read without the rest of its file.
 
 `contentVersion` = first 12 hex characters of SHA-256 over the approved files
 (sorted by path, path + body). It changes whenever approved content changes and

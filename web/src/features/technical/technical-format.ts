@@ -1,6 +1,10 @@
 import { ApiError, apiErrorDetail } from '../../api/client'
-import { formatDateTime, formatDayMonth } from '../../components/ui/date-time'
+import { formatDateTime, formatDayMonth, formatTime } from '../../components/ui/date-time'
 import type { MapVersion, PhysicalRobotConnectionStatus, PhysicalRobotOption, RobotCredentialView } from './api/technical'
+
+import { formatDateTime, formatDayMonth } from '../../components/ui/date-time'
+import type { StatusTone } from '../../components/ui/status-tone'
+import type { DeploymentCheck, MapVersion, MapVersionItem, PhysicalRobotConnectionStatus, PhysicalRobotOption, RobotCredentialView } from './api/technical'
 import type { MappingSessionView } from './api/mapping-sessions'
 
 export const connectionStatusLabel = (status: PhysicalRobotConnectionStatus) => ({
@@ -10,6 +14,22 @@ export const connectionStatusLabel = (status: PhysicalRobotConnectionStatus) => 
   AWAITING_DATA: 'Đã xác nhận · Chưa nhận dữ liệu',
   WRONG_MAP: 'Sai bản đồ',
 })[status]
+
+/** The MiniPC last seen on this robot is now reporting as another robot (and this robot is not currently connected). */
+export const isHostMoved = (robot: Pick<PhysicalRobotOption, 'connectionStatus' | 'hostMovedToRobotId' | 'hostMovedAt'>) =>
+  robot.connectionStatus !== 'CONNECTED' && Boolean(robot.hostMovedToRobotId && robot.hostMovedAt)
+
+/** Shown in place of "Mất kết nối" when the MiniPC moved to another robot identity. */
+export const hostMovedText = (
+  robot: Pick<PhysicalRobotOption, 'lastHostname' | 'lastHostId' | 'hostMovedToRobotId' | 'hostMovedToRobotCode' | 'hostMovedAt'>,
+  allRobots?: ReadonlyArray<Pick<PhysicalRobotOption, 'id' | 'robotCode'>>,
+) => {
+  const host = robot.lastHostname?.trim() || robot.lastHostId?.trim() || 'này'
+  const target = robot.hostMovedToRobotCode?.trim()
+    || allRobots?.find(other => other.id === robot.hostMovedToRobotId)?.robotCode
+    || 'robot khác'
+  return `MiniPC ${host} đã chuyển sang ${target} lúc ${formatTime(robot.hostMovedAt)}`
+}
 
 /** What an older server appended before ADR-0090: editing the map on the MiniPC by hand, which the robot now does itself. */
 const manualMiniPcEdit = /\s*Đổi MapKey\/FrameId trên MiniPC\.?/
@@ -166,6 +186,7 @@ export const setupText = {
   identityWaiting: (hint: string | null, issuedAt: string | null, issuedByName: string | null) =>
     `Khóa …${hint ?? '????'}${issuedAt ? ` đã cấp lúc ${issuedAt} bởi ${issuedByName ?? 'lệnh trên máy chủ'}` : ' đã cấp'}. Đang chờ MiniPC kết nối bằng khóa này.`,
   identityConnected: (hint: string | null, connectedAt: string) => `Khóa …${hint ?? '????'} · MiniPC đã kết nối bằng khóa này lúc ${connectedAt}.`,
+  identityRunningOnHost: (hint: string | null, hostname: string) => `Khóa …${hint ?? '????'} · đang chạy trên ${hostname}`,
   /** The map step while step 3 is not done: the LoadMap waits (it does not expire) until the robot polls with the current key. */
   mapWaitsForKey: (mapText: string) => `Đã gán ${mapText}. Lệnh nạp sẽ được giao khi MiniPC kết nối bằng khóa hiện tại.`,
   /** Step 3 done, when no map is assigned yet. */
@@ -306,21 +327,105 @@ export function mapSourceLabel(map: Pick<MapVersion, 'source' | 'scannedByRobotC
 /** "Tải bản chỉnh" exists only on a version a robot scanned or one already edited from it; an uploaded one is edited off the web. */
 export const canUploadEdited = (map: Pick<MapVersion, 'source'>) => map.source === 'ROBOT_SCAN' || map.source === 'EDITED'
 
+/** Where a version came from with its date, in one phrase: "Tải lên …", "Robot quét · amr_01 · 05/12", "Chỉnh từ v2 · …". */
+export function versionOrigin(map: Pick<MapVersion, 'source' | 'scannedByRobotCode' | 'scanEndedAt' | 'uploadedAt' | 'sourceVersionNumber'>): string {
+  if (map.source === 'ROBOT_SCAN') return mapSourceLabel(map)
+  if (map.source === 'EDITED') return `${mapSourceLabel(map)} · ${formatDateTime(map.uploadedAt)}`
+  return `Tải lên ${formatDateTime(map.uploadedAt)}`
+}
+
+export type MapCheckStatus = {
+  /** True when at least one PASS deployment check exists on this version. */
+  checked: boolean
+  /** Robot code of the latest PASS check, when known. */
+  robotCode: string | null
+  /** Table and detail badge: "Đã kiểm · <robot>" or "Chưa kiểm" (or "Tệp không hợp lệ" when invalid). */
+  label: string
+  /** Version picker suffix: "(đã kiểm · <robot>)" or "(chưa kiểm)". */
+  suffix: string
+  tone: StatusTone
+}
+
+function latestPassedCheck(item: Pick<MapVersionItem, 'technicalCheckStatus' | 'preparationEvidence' | 'latestDeployment'>): DeploymentCheck | null {
+  const candidates: DeploymentCheck[] = []
+  if (item.latestDeployment?.passed) candidates.push(item.latestDeployment)
+  if (item.preparationEvidence && (item.preparationEvidence.passed === true || (item.technicalCheckStatus === 'PASSED' && item.preparationEvidence.passed !== false))) {
+    candidates.push(item.preparationEvidence)
+  }
+  if (!candidates.length) return null
+  return candidates.sort((a, b) => Date.parse(b.checkedAt || '') - Date.parse(a.checkedAt || ''))[0]
+}
+
 /**
- * Scanning a map with a robot (ADR-0092), in plain words: "quét bản đồ", "bản đồ đang dựng", never the ROS names.
- * Error codes are printed with their reason (the brief asks for both) so a report to the robot team can quote them.
+ * Map version check status for the Maps table, detail dialog and robot assignment picker:
+ * "Chưa kiểm" when no PASS deployment check exists on this version, or "Đã kiểm · <robot>" for the latest PASS.
+ */
+export function mapCheckStatus(
+  item: Pick<MapVersionItem, 'map' | 'technicalCheckStatus' | 'preparationEvidence' | 'latestDeployment' | 'runningRobot' | 'currentlyDeployedOn'>,
+): MapCheckStatus {
+  if (item.map.validationStatus !== 'VALID') {
+    return { checked: false, robotCode: null, label: 'Tệp không hợp lệ', suffix: '(tệp không hợp lệ)', tone: 'danger' }
+  }
+  const pass = latestPassedCheck(item)
+  if (pass) {
+    const robotCode = pass.robotCode || null
+    return {
+      checked: true,
+      robotCode,
+      label: robotCode ? `Đã kiểm · ${robotCode}` : 'Đã kiểm',
+      suffix: robotCode ? `(đã kiểm · ${robotCode})` : '(đã kiểm)',
+      tone: 'ok',
+    }
+  }
+  if (item.technicalCheckStatus === 'PASSED') {
+    const fallbackRobot = (item.runningRobot?.readiness.state === 'READY' ? item.runningRobot.robotCode : null)
+      ?? item.currentlyDeployedOn?.[0]?.robotCode
+      ?? null
+    return {
+      checked: true,
+      robotCode: fallbackRobot,
+      label: fallbackRobot ? `Đã kiểm · ${fallbackRobot}` : 'Đã kiểm',
+      suffix: fallbackRobot ? `(đã kiểm · ${fallbackRobot})` : '(đã kiểm)',
+      tone: 'ok',
+    }
+  }
+  return { checked: false, robotCode: null, label: 'Chưa kiểm', suffix: '(chưa kiểm)', tone: 'muted' }
+}
+
+/**
+ * Adding a map (upload or robot scan) and scanning with a robot (ADR-0092), in plain words:
+ * "quét", "bản đồ đang dựng", "chưa kiểm", "đã kiểm" — never ROS names or approval/draft jargon.
+ * Error codes are printed with their reason so a report to the robot team can quote them.
  */
 export const mappingText = {
+  addMapTitle: 'Thêm bản đồ',
+  addMapDescription: 'Tải tệp .zip hoặc quét bằng robot; sau đó gán cho robot và kiểm triển khai.',
+  sourceUpload: 'Tải tệp .zip',
+  sourceScan: 'Quét bằng robot',
+  zipHint: 'Gồm 1 tệp .yaml và 1 tệp .pgm ở gốc ZIP',
+  areaHint: 'Chỗ mới thì gõ tên; khu vực được tạo cùng lúc với bản đồ này. Chỗ đã có thì chọn tên; bản đồ này thành phiên bản mới của nó.',
+  newAreaOption: '+ Khu vực mới',
+  uploadAction: 'Tải lên',
+  uploadingAction: 'Đang tải…',
   scanWithRobot: 'Quét bằng robot',
-  startTitle: 'Quét bản đồ bằng robot',
-  startDescription: 'Robot dựng bản đồ khi được lái quanh khu vực. Xong sẽ thành phiên bản mới của khu vực, dùng được ngay như tệp tải lên.',
-  newArea: 'Tạo khu vực mới',
-  start: 'Bắt đầu',
+  startTitle: 'Thêm bản đồ',
+  startDescription: 'Robot dựng bản đồ khi được lái quanh khu vực. Xong sẽ thành phiên bản mới của khu vực.',
+  newArea: '+ Khu vực mới',
+  start: 'Bắt đầu quét',
   starting: 'Đang bắt đầu…',
-  noEligibleRobot: 'Chưa có robot nào quét được. Robot cần đang sử dụng, đã kết nối bằng khóa hiện tại, chưa gán bản đồ, không chạy Tour và không đang quét.',
+  noEligibleRobot: 'Chưa có robot nào quét được. Robot cần đã kết nối bằng khóa hiện tại, chưa gán bản đồ, không trong Tour và không đang quét.',
+  unassign: 'Bỏ gán',
+  unassigning: 'Đang bỏ gán…',
+  unassignTitle: (mapLabel: string, robotCode: string) => `Bỏ gán ${mapLabel} khỏi ${robotCode}?`,
+  unassignDescription: 'Robot sẽ không nhận Tour cho tới khi gán và kiểm lại.',
   unassignFirst: 'Bỏ gán trước',
-  robotHint: 'Chỉ robot đã kết nối, chưa gán bản đồ mới quét được.',
-  guide: 'Lái robot bằng teleop trên MiniPC; web chỉ hiện bản đồ.',
+  scanReason: {
+    scanning: 'Đang quét',
+    in_tour: 'Đang trong Tour',
+    not_connected: 'Chưa kết nối',
+  },
+  robotHint: 'Chọn robot đã kết nối bằng khóa hiện tại, chưa gán bản đồ, không trong Tour và không đang quét.',
+  guide: 'Lái robot bằng teleop trên MiniPC. Web chỉ hiện bản đồ đang dựng. Bấm Kết thúc khi đã đi hết khu vực.',
   waitingStart: 'Đang chờ robot bắt đầu quét. Bản đồ đang dựng sẽ hiện khi robot gửi ảnh đầu tiên.',
   noPreview: 'Chưa có ảnh bản đồ đang dựng.',
   previewAlt: (areaName: string) => `Bản đồ đang dựng của ${areaName}`,
@@ -333,7 +438,8 @@ export const mappingText = {
   finishNeedsStart: 'Kết thúc được khi robot đã bắt đầu quét.',
   saving: 'Đang lưu và tải lên',
   savingDetail: 'Robot đang lưu bản đồ đang dựng thành gói và tải lên máy chủ.',
-  done: (areaName: string, versionNumber: number | null) => `Xong: ${areaName}${versionNumber ? ` · v${versionNumber}` : ''}`,
+  done: (areaName: string, versionNumber: number | null) => `Xong: ${areaName}${versionNumber ? ` · v${versionNumber}` : ''} (chưa kiểm)`,
+  assignToCheck: 'Gán cho robot để kiểm',
   openVersion: 'Xem phiên bản',
   cancelled: 'Đã hủy phiên quét',
   failed: 'Phiên quét bị lỗi',
@@ -358,7 +464,7 @@ export const mappingText = {
     upload: 'Tải bản chỉnh',
     uploading: 'Đang tải…',
     download: 'Tải về',
-    hint: 'Tải về, chỉnh trên máy rồi tải bản chỉnh (.zip cùng định dạng). Bản chỉnh thành phiên bản kế tiếp của khu vực này.',
+    hint: (areaName: string) => `Bản chỉnh sẽ thành phiên bản kế tiếp của ${areaName}.`,
   },
 }
 

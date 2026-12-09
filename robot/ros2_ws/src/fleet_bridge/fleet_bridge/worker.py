@@ -32,6 +32,8 @@ class WorkerConfig:
     # this long after it was sent, while the plan stays within planned_path_change_m of it.
     planned_path_resend_sec: float = 0.0
     planned_path_change_m: float = 0.1
+    host_id: str | None = None
+    hostname: str | None = None
 
 
 @dataclass(frozen=True)
@@ -69,6 +71,8 @@ class ReportState:
         self.pending_path_facts: tuple[str, str | None, dict | None] | None = None
         # The map the backend says is assigned, from the last MAP_CONTEXT_MISMATCH body (None if it named none).
         self.assigned_map_hint: str | None = None
+        # Sent on the first Fleet Sync after startup and kept on retries until one sync is accepted.
+        self._host_identity_acknowledged = False
 
     def update_map_context(self, map_key: str, frame_id: str) -> None:
         """Switch the active map/frame after LoadMap succeeds and drop any unsent report for the old map."""
@@ -92,6 +96,7 @@ class ReportState:
         planned_path = snapshot.get('planned_path')
         if not self.path_pacing.include(status, leg_id, planned_path, monotonic_now):
             planned_path = None
+        include_host_identity = not self._host_identity_acknowledged
         report = build_report(
             self.config.robot_code,
             self.stream_id,
@@ -106,6 +111,8 @@ class ReportState:
             snapshot.get('motion_ready'),
             snapshot.get('fault_code'),
             planned_path,
+            host_id=self.config.host_id if include_host_identity else None,
+            hostname=self.config.hostname if include_host_identity else None,
         )
         self.pending_body = serialize_report(report)
         self.pending_path_facts = (status, leg_id, planned_path)
@@ -126,6 +133,7 @@ class ReportState:
                     self._remember_timestamp(self.pending_reported_at)
                 if self.pending_path_facts is not None and self.pending_created_monotonic is not None:
                     self.path_pacing.acknowledged(*self.pending_path_facts, self.pending_created_monotonic)
+                self._host_identity_acknowledged = True
                 self._advance()
                 self.ordering_conflicts = 0
                 return Outcome('acknowledged', 'duplicate' if _duplicate(response.body) else 'accepted')

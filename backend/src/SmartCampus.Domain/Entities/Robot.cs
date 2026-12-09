@@ -45,6 +45,16 @@ public partial class Robot
 
     public string? DeactivationReason { get; set; }
 
+    public string? LastHostId { get; set; }
+
+    public string? LastHostname { get; set; }
+
+    public DateTimeOffset? HostSeenAt { get; set; }
+
+    public Guid? HostMovedToRobotId { get; set; }
+
+    public DateTimeOffset? HostMovedAt { get; set; }
+
     public bool IsDispatchEnabled { get; set; }
 
     public bool NeedsInspection { get; set; }
@@ -76,6 +86,8 @@ public partial class Robot
     public virtual MapArea? AssignedAreaKeyNavigation { get; set; }
 
     public virtual User? DeactivatedByUser { get; set; }
+
+    public virtual Robot? HostMovedToRobot { get; set; }
 
     public virtual ICollection<PoiImportReceipt> PoiImportReceipts { get; set; } = new List<PoiImportReceipt>();
 

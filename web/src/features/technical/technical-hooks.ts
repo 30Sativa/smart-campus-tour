@@ -251,8 +251,8 @@ export function useUploadMap() {
   const duplicates = useDuplicateAreaNames()
   return useTechnicalMutation(technicalApi.uploadMap, keys.maps, (input, map) => ({
     title: `Đã lưu ${map ? mapShortLabel(map, duplicates) : input.package.name}`,
-    detail: 'Upload chỉ lưu phiên bản trên hệ thống; chưa nạp map lên robot.',
-  }))
+    detail: 'Đã lưu phiên bản bản đồ (chưa kiểm). Gán cho robot và kiểm triển khai trước khi dùng.',
+  }), [['technical', 'map-areas']])
 }
 
 /** Nothing is deleted: the version leaves every picker and keeps its history (ADR-0041). */

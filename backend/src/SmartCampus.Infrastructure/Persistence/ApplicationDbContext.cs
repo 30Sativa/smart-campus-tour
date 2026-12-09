@@ -731,6 +731,12 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.AssignedAreaKey).HasMaxLength(100);
             entity.Property(e => e.DeactivatedAt).HasPrecision(3);
             entity.Property(e => e.DeactivationReason).HasMaxLength(500);
+            entity.Property(e => e.LastHostId).HasMaxLength(32);
+            entity.Property(e => e.LastHostname).HasMaxLength(128);
+            entity.Property(e => e.HostSeenAt).HasPrecision(3);
+            entity.Property(e => e.HostMovedAt).HasPrecision(3);
+            entity.HasIndex(e => e.LastHostId, "IX_Robots_LastHostId")
+                .HasFilter("([LastHostId] IS NOT NULL)");
 
             entity.HasIndex(e => e.CurrentTourId, "UX_Robots_CurrentTour")
                 .IsUnique()
@@ -775,6 +781,11 @@ public partial class ApplicationDbContext : DbContext
                 .HasForeignKey(d => d.DeactivatedByUserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_Robots_DeactivatedByUserId");
+
+            entity.HasOne(d => d.HostMovedToRobot).WithMany()
+                .HasForeignKey(d => d.HostMovedToRobotId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_Robots_HostMovedToRobotId");
 
             entity.HasOne(d => d.CurrentTour).WithOne(p => p.Robot)
                 .HasForeignKey<Robot>(d => d.CurrentTourId)

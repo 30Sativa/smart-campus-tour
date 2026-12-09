@@ -155,7 +155,7 @@ describe('Technical Staff API integration', () => {
         credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'abcd', issuedAt: '2026-10-29T10:00:00Z', rowVersion: 'BBBBBBBBBBB=' }
         return response({ secret: 'secret-value-once', hint: 'abcd', issuedAt: credentialStatus.issuedAt })
       }
-      if (url.pathname === '/api/maps/versions' && init?.method !== 'POST') return response([{ ...mapItem, technicalCheckStatus: mapCheckStatus, runningRobot }])
+      if (url.pathname === '/api/maps/versions' && init?.method !== 'POST') return response([{ ...mapItem, technicalCheckStatus: mapCheckStatus, preparationEvidence: mapCheckStatus === 'PASSED' ? mapItem.preparationEvidence : null, runningRobot }])
       if (url.pathname.match(/\/api\/technical\/physical-robots\/[^/]+\/map-assignment$/) && init?.method === 'PUT') {
         const robot = physicalRobots.find(item => item.id === url.pathname.split('/')[4])!
         const body = JSON.parse(String(init.body))
@@ -249,6 +249,9 @@ describe('Technical Staff API integration', () => {
     expect(await screen.findByText('Library')).toBeInTheDocument()
     // Areas stack with their versions under them; the version row names the robot on it and its readiness.
     expect(screen.getByRole('region', { name: 'Danh sách bản đồ theo khu vực' })).toHaveTextContent('Khu vực và phiên bản')
+    expect(screen.getByText('AMR 01')).toBeInTheDocument()
+    expect(screen.getByText('AMR 01').closest('p')).toHaveTextContent('AMR 01 đang dùng')
+    expect(screen.getByText('Đã kiểm · amr-01')).toBeInTheDocument()
     expect(screen.getByText(/AMR 01 đang dùng/)).toBeInTheDocument()
     expect(screen.getByText('Dùng được để soạn POI')).toBeInTheDocument()
     // The summary filter and the version row both say a robot is ready on the map, as in the demo.
@@ -305,7 +308,7 @@ describe('Technical Staff API integration', () => {
     expect(figures.getByRole('button', { name: 'Có robot sẵn sàng: 0' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết Library · v1' }))
     const detail = within(await screen.findByRole('dialog', { name: 'Library · v1' }))
-    expect(within(detail.getByText('Trạng thái').closest('div')!).getByText('Từng kiểm tra triển khai đạt')).toBeInTheDocument()
+    expect(within(detail.getByText('Trạng thái').closest('div')!).getByText('Đã kiểm · amr-01')).toBeInTheDocument()
     expect(screen.queryByText('Đã kiểm tra triển khai đạt')).not.toBeInTheDocument()
   })
 
@@ -319,7 +322,7 @@ describe('Technical Staff API integration', () => {
   it('filters the areas by the figure in force', async () => {
     renderPage(<TechnicalMapsPage />)
     const figures = within(await screen.findByRole('region', { name: 'Tình trạng bản đồ' }))
-    expect(figures.getByRole('button', { name: /^Phiên bản đã tải lên:/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(figures.getByRole('button', { name: /^Phiên bản:/ })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(figures.getByRole('button', { name: 'Có robot sẵn sàng: 1' }))
     expect(figures.getByRole('button', { name: 'Có robot sẵn sàng: 1' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByText('Library')).toBeInTheDocument()
@@ -332,10 +335,10 @@ describe('Technical Staff API integration', () => {
     renderPage(<TechnicalMapsPage />)
     fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Library · v1' }))
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Library · v1' })).getByRole('button', { name: 'Tải phiên bản mới' }))
-    const form = within(screen.getByRole('region', { name: 'Tải lên bản đồ mới' }))
+    const form = within(screen.getByRole('region', { name: 'Thêm bản đồ' }))
     expect(form.getByText('Phiên bản mới cho Library')).toBeInTheDocument()
-    expect(form.getByLabelText('Khu vực đã có')).toBeChecked()
-    await waitFor(() => expect(form.getByLabelText('Chọn khu vực')).toHaveValue('library'))
+    expect(form.getByLabelText('Tải tệp .zip')).toBeChecked()
+    await waitFor(() => expect(form.getByLabelText('Khu vực')).toHaveValue('library'))
   })
 
   it('links "Mở thiết lập robot" from the map detail straight to that robot setup dialog', async () => {
@@ -348,28 +351,24 @@ describe('Technical Staff API integration', () => {
   it('uploads a new map version into the selected existing area and reports the server version', async () => {
     renderPage(<TechnicalMapsPage />)
     // The form sits beside the list, with no dialog to open first.
-    expect(await screen.findByRole('region', { name: 'Tải lên bản đồ mới' })).toBeInTheDocument()
+    const panel = within(await screen.findByRole('region', { name: 'Thêm bản đồ' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByLabelText('Khu vực đã có'))
-    await screen.findByRole('option', { name: /Library · library/ })
-    fireEvent.click(screen.getByLabelText('Khu vực mới'))
-    fireEvent.change(screen.getByLabelText('Mã khu vực'), { target: { value: 'library' } })
-    expect(await screen.findByRole('alert')).toHaveTextContent('Chuyển sang “Khu vực đã có”')
-    expect(screen.getByRole('button', { name: 'Tải lên bản đồ' })).toBeDisabled()
+    await panel.findByRole('option', { name: /Library · library/ })
+    fireEvent.change(panel.getByLabelText('Mã khu vực'), { target: { value: 'library' } })
+    expect(await panel.findByRole('alert')).toHaveTextContent('Mã khu vực đã tồn tại')
+    expect(panel.getByRole('button', { name: 'Tải lên' })).toBeDisabled()
 
-    fireEvent.click(screen.getByLabelText('Khu vực đã có'))
-    await screen.findByRole('option', { name: /Library · library/ })
-    fireEvent.change(screen.getByLabelText('Chọn khu vực'), { target: { value: 'library' } })
-    expect(screen.getByLabelText('Chọn khu vực')).toHaveValue('library')
-    expect(screen.queryByLabelText('Mã khu vực')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('Tên khu vực')).not.toBeInTheDocument()
-    const fileInput = screen.getByLabelText('Tệp bản đồ (.zip)') as HTMLInputElement
+    fireEvent.change(panel.getByLabelText('Khu vực'), { target: { value: 'library' } })
+    expect(panel.getByLabelText('Khu vực')).toHaveValue('library')
+    expect(panel.queryByLabelText('Mã khu vực')).not.toBeInTheDocument()
+    expect(panel.queryByLabelText('Tên khu vực')).not.toBeInTheDocument()
+    const fileInput = panel.getByLabelText('Tệp bản đồ (.zip)') as HTMLInputElement
     const file = new File(['zip'], 'new-map.zip', { type: 'application/zip' })
     Object.defineProperty(fileInput, 'files', { configurable: true, value: [file] })
     fireEvent.change(fileInput)
-    const uploadButton = screen.getByRole('button', { name: 'Tải lên bản đồ' })
+    const uploadButton = panel.getByRole('button', { name: 'Tải lên' })
     expect(uploadButton).not.toBeDisabled()
-    fireEvent.submit(document.getElementById('map-upload-form')!)
+    fireEvent.submit(document.getElementById('add-map-form')!)
     await waitFor(() => expect(requests.some(item => item.url.pathname === '/api/technical/map-versions' && item.init?.method === 'POST')).toBe(true))
     const call = requests.find(item => item.url.pathname === '/api/technical/map-versions' && item.init?.method === 'POST')!
     const form = call.init?.body as FormData
@@ -384,12 +383,11 @@ describe('Technical Staff API integration', () => {
     renderPage(<TechnicalMapsPage />)
     // The version list asks for the areas too; wait for it so its lookup does not restart the one the form shows.
     await screen.findByText('Library')
-    await screen.findByRole('region', { name: 'Tải lên bản đồ mới' })
-    fireEvent.click(screen.getByLabelText('Khu vực đã có'))
-    expect(await screen.findByText('Area lookup unavailable.')).toBeInTheDocument()
+    const panel = within(await screen.findByRole('region', { name: 'Thêm bản đồ' }))
+    expect(await panel.findByText('Area lookup unavailable.')).toBeInTheDocument()
     failMapAreaLookup = false
-    fireEvent.click(screen.getByRole('button', { name: 'Tải lại danh sách khu vực' }))
-    expect(await screen.findByRole('option', { name: /Library · library/ })).toBeInTheDocument()
+    fireEvent.click(panel.getByRole('button', { name: 'Tải lại danh sách khu vực' }))
+    expect(await panel.findByRole('option', { name: /Library · library/ })).toBeInTheDocument()
   })
 
   // Replaces the "Khác bản đồ được gán" warning and the separate Đạt badge (U3): one chip, from the server.
@@ -718,7 +716,7 @@ describe('Technical Staff API integration', () => {
     await screen.findByRole('option', { name: 'Library' })
     fireEvent.change(await screen.findByLabelText('Khu vực'), { target: { value: 'library' } })
     // The newest version starts selected and reads as a version, not a MapKey.
-    expect(await screen.findByRole('option', { name: /^Phiên bản 1 \(mới nhất\) · tải lên .* · Chưa kiểm tra triển khai$/ })).toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: /^Phiên bản 1 \(mới nhất\) · Tải lên .* \(chưa kiểm\)$/ })).toBeInTheDocument()
     expect(screen.getByLabelText('Phiên bản bản đồ')).toHaveValue(map.id)
     expect(screen.getByText(/Sau khi lưu, robot sẽ tự tải gói bản đồ/)).toBeInTheDocument()
     expect(screen.getByText('library-v1', { selector: 'span' })).toBeInTheDocument()

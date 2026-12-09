@@ -111,6 +111,7 @@ internal static class RouteRevisionMapper
                 : Tours.TourSchedule.ScheduleFit(schedule, expected), expected, retiredPoiNames, shared,
             scheduledTours.Where(tour => tour.RouteRevisionId == revision.Id).ToArray(),
             revision.ViewerChoosesNextStop, applied.LegCoverage,
-            NarrationNotApproved: narrationNotApproved, DeactivatedBy: deactivatedBy);
+            NarrationNotApproved: narrationNotApproved, DeactivatedBy: deactivatedBy,
+            MapAreaName: map.AreaKeyNavigation?.DisplayName, MapVersionNumber: map.VersionNumber);
     }
 }

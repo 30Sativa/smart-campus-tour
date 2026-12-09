@@ -180,7 +180,8 @@ public sealed class SaveRouteRevisionHandler(IRouteRevisionRepository repo, IMap
                 Convert.ToHexString(map.PackageSha256).ToLowerInvariant(), Convert.ToHexString(fingerprint).ToLowerInvariant(), false,
                 applied.Status, applied.Effective?.Id, revision.CreatedAt, revision.ViewerChoosesNextStop, applied.LegCoverage)], [],
             ScheduleFit: Tours.TourSchedule.ScheduleFit(schedule, expected), ExpectedDurationSeconds: expected,
-            ViewerChoosesNextStop: revision.ViewerChoosesNextStop, LegCoverage: applied.LegCoverage);
+            ViewerChoosesNextStop: revision.ViewerChoosesNextStop, LegCoverage: applied.LegCoverage,
+            MapAreaName: map.AreaKeyNavigation?.DisplayName, MapVersionNumber: map.VersionNumber);
     }
 
     private async Task EnsurePoisUsableAsync(IReadOnlyCollection<Guid> poiRevisionIds, CancellationToken ct)

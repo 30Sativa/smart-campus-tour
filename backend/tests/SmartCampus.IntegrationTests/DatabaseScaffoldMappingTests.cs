@@ -156,6 +156,43 @@ public sealed class DatabaseScaffoldMappingTests
         AssertForeignKey<Tour, RouteRevisionStop>(context, nameof(Tour.LastArrivedRevisionStopId));
     }
 
+    [Fact]
+    public void Model_MapsRobotHostIdentityColumnsAndSelfForeignKey()
+    {
+        using var context = new ApplicationDbContext(Options);
+        var robot = context.Model.FindEntityType(typeof(Robot))!;
+
+        var lastHostId = robot.FindProperty(nameof(Robot.LastHostId))!;
+        Assert.Equal(typeof(string), lastHostId.ClrType);
+        Assert.True(lastHostId.IsNullable);
+        Assert.Equal(32, lastHostId.GetMaxLength());
+
+        var lastHostname = robot.FindProperty(nameof(Robot.LastHostname))!;
+        Assert.Equal(typeof(string), lastHostname.ClrType);
+        Assert.True(lastHostname.IsNullable);
+        Assert.Equal(128, lastHostname.GetMaxLength());
+
+        var hostSeenAt = robot.FindProperty(nameof(Robot.HostSeenAt))!;
+        Assert.Equal(typeof(DateTimeOffset?), hostSeenAt.ClrType);
+        Assert.True(hostSeenAt.IsNullable);
+
+        var hostMovedAt = robot.FindProperty(nameof(Robot.HostMovedAt))!;
+        Assert.Equal(typeof(DateTimeOffset?), hostMovedAt.ClrType);
+        Assert.True(hostMovedAt.IsNullable);
+
+        var hostMovedToRobotId = robot.FindProperty(nameof(Robot.HostMovedToRobotId))!;
+        Assert.Equal(typeof(Guid?), hostMovedToRobotId.ClrType);
+        Assert.True(hostMovedToRobotId.IsNullable);
+
+        var fk = Assert.Single(robot.GetForeignKeys(), key =>
+            key.PrincipalEntityType.ClrType == typeof(Robot)
+            && key.Properties.Select(p => p.Name).SequenceEqual(new[] { nameof(Robot.HostMovedToRobotId) }));
+        Assert.False(fk.IsUnique);
+
+        Assert.Contains(robot.GetIndexes(), index =>
+            !index.IsUnique && index.GetDatabaseName() == "IX_Robots_LastHostId" && index.GetFilter() is not null);
+    }
+
     private static void AssertForeignKey<TDependent, TPrincipal>(
         ApplicationDbContext context,
         string propertyName)
