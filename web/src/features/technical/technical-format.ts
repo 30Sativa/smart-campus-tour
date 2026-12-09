@@ -423,13 +423,13 @@ export function mapCheckStatus(
  * Error codes are printed with their reason so a report to the robot team can quote them.
  */
 export const mappingText = {
-  /** "Quét bằng robot" at the top of Bản đồ: the one way to make a map for an area, new or existing. */
+  /** "Quét bằng robot" at the top of Bản đồ: creates a new area by scanning with a robot. */
   scanWithRobot: 'Quét bằng robot',
   scanTitle: 'Quét bằng robot',
-  scanDescription: 'Robot dựng bản đồ khi được lái quanh khu vực. Xong sẽ thành phiên bản mới của khu vực.',
+  scanDescription: 'Robot dựng bản đồ cho khu vực mới khi được lái quanh khu vực.',
+  rescanTitle: 'Quét lại',
+  rescanNote: 'Robot dựng lại bản đồ; xong sẽ thành phiên bản mới của khu vực này.',
   scanGuide: 'Sau khi bắt đầu, lái robot bằng teleop trên MiniPC; trang sẽ hiện bản đồ đang dựng.',
-  newAreaOption: '+ Khu vực mới',
-  areaHint: 'Chọn khu vực đã có, hoặc gõ tên khu vực mới; mã khu vực tự sinh từ tên.',
   /** "Tải phiên bản mới" on an area: only the .zip, the area is the one pressed. */
   uploadVersionTitle: 'Tải phiên bản mới',
   uploadVersionNote: 'Bản đã chỉnh sửa từ phiên bản trước; thành phiên bản mới của khu vực này',

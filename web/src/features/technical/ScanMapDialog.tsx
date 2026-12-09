@@ -1,9 +1,9 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import { Modal } from '../../components/ui/Drawer'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
-import type { MapVersionItem, PhysicalRobotOption } from './api/technical'
+import type { MapAreaOption, PhysicalRobotOption } from './api/technical'
 import { areaKeyFrom, sameAreaName } from './poi-labels'
 import { useNow } from '../staff/use-now'
 import { pollAgo, scanRobotRow } from './robot-readiness'
@@ -11,31 +11,28 @@ import { apiErrorCode, errorText, isRobotStartGateCode, MAPPING_START_GATE_CODES
 import { useClearRobotMap, useMapAreas, useMapShortLabel, usePhysicalRobots, useStartMappingSession } from './technical-hooks'
 import { mappingSessionPath } from './technical-nav'
 
-const NEW_AREA = '__new__'
-
 export type ScanMapDialogProps = {
-  /** Active (non-retired) map versions, counting each area's versions when the area list leaves the count out. */
-  activeVersions: MapVersionItem[]
-  initialAreaKey?: string
+  /** Present when "Quét lại" is pressed on an existing area (robot picker only); omitted when creating a new area. */
+  area?: MapAreaOption
   initialRobotId?: string
   /** Closes the dialog: Đóng, Escape, or a scan that started (just before its screen opens). */
   onClose: () => void
 }
 
 /**
- * "Quét bằng robot" (ADR-0092): the area (existing, or a new name whose key is generated and shown, not typed) and a
- * robot that can scan now. Robots that cannot stay listed, greyed, with the reason beside the name. "Bắt đầu" opens
+ * "Quét bằng robot" (new area: name + auto-generated locked key + robot picker) or "Quét lại" on an existing area
+ * (robot picker only). Robots that cannot scan stay listed, greyed, with the reason beside the name. "Bắt đầu" opens
  * the scan screen; a refusal that raced the list shows its reason beside the button and reads the robots again.
  */
-export function ScanMapDialog({ activeVersions, initialAreaKey, initialRobotId, onClose }: ScanMapDialogProps) {
+export function ScanMapDialog({ area, initialRobotId, onClose }: ScanMapDialogProps) {
   const navigate = useNavigate()
+  const isNew = !area
   const areas = useMapAreas()
   const robots = usePhysicalRobots(true)
   const start = useStartMappingSession()
   const clearMap = useClearRobotMap()
   const mapLabelOf = useMapShortLabel()
 
-  const [areaChoice, setAreaChoice] = useState(initialAreaKey ?? NEW_AREA)
   const [newName, setNewName] = useState('')
   const [robotId, setRobotId] = useState(initialRobotId ?? '')
   const [unassigning, setUnassigning] = useState<PhysicalRobotOption | null>(null)
@@ -45,18 +42,13 @@ export function ScanMapDialog({ activeVersions, initialAreaKey, initialRobotId, 
     setRequestId(crypto.randomUUID())
   }
 
-  const versionCountByArea = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const item of activeVersions) counts.set(item.map.areaKey, (counts.get(item.map.areaKey) ?? 0) + 1)
-    return counts
-  }, [activeVersions])
-
-  const isNew = areaChoice === NEW_AREA
+  const resolvedAreaName = !isNew
+    ? (areas.data?.find(item => item.areaKey === area.areaKey)?.displayName ?? area.displayName)
+    : ''
   const newKey = areaKeyFrom(newName)
-  const existingArea = !isNew ? areas.data?.find(area => area.areaKey === areaChoice) : undefined
-  const takenNameArea = isNew && newName.trim() ? areas.data?.find(area => sameAreaName(area.displayName, newName)) : undefined
-  const takenKeyArea = isNew && newKey && !takenNameArea ? areas.data?.find(area => area.areaKey === newKey) : undefined
-  const areaReady = !areas.isPending && !areas.isError && (isNew ? Boolean(newName.trim() && newKey && !takenNameArea && !takenKeyArea) : Boolean(existingArea))
+  const takenNameArea = isNew && newName.trim() ? areas.data?.find(item => sameAreaName(item.displayName, newName)) : undefined
+  const takenKeyArea = isNew && newKey && !takenNameArea ? areas.data?.find(item => item.areaKey === newKey) : undefined
+  const areaReady = !isNew || (!areas.isPending && !areas.isError && Boolean(newName.trim() && newKey && !takenNameArea && !takenKeyArea))
 
   const assignedMapText = (robot: PhysicalRobotOption) =>
     mapLabelOf(robot.assignedMapVersionId)
@@ -75,8 +67,8 @@ export function ScanMapDialog({ activeVersions, initialAreaKey, initialRobotId, 
     : null
 
   const canSubmit = Boolean(chosenRobot) && areaReady && !start.isPending
-  const missing = !areaReady && !takenNameArea && !takenKeyArea
-    ? (isNew ? 'Nhập tên khu vực.' : 'Chọn khu vực.')
+  const missing = isNew && !areaReady && !takenNameArea && !takenKeyArea
+    ? 'Nhập tên khu vực.'
     : !chosenRobot ? 'Chọn robot đủ điều kiện để quét.' : null
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -84,7 +76,7 @@ export function ScanMapDialog({ activeVersions, initialAreaKey, initialRobotId, 
     if (!canSubmit || !chosenRobot) return
     const input = isNew
       ? { requestId, robotId: chosenRobot.id, newArea: { areaKey: newKey, displayName: newName.trim() } }
-      : { requestId, robotId: chosenRobot.id, areaKey: existingArea!.areaKey }
+      : { requestId, robotId: chosenRobot.id, areaKey: area.areaKey }
     start.mutate(input, {
       onSuccess: session => { onClose(); navigate(mappingSessionPath(session.id)) },
       // The robot changed since the list was read (key, connection, map, Tour...): read it again so its row says why.
@@ -97,30 +89,15 @@ export function ScanMapDialog({ activeVersions, initialAreaKey, initialRobotId, 
 
   return (
     <>
-      <Modal open size="lg" title={mappingText.scanTitle} description={mappingText.scanDescription} onClose={onClose}>
+      <Modal
+        open
+        size="lg"
+        title={isNew ? mappingText.scanTitle : mappingText.rescanTitle}
+        description={isNew ? mappingText.scanDescription : resolvedAreaName}
+        onClose={onClose}
+      >
         <form id="scan-map-form" className="grid gap-4 pt-1" onSubmit={submit}>
-          <div>
-            <label className={labelClass} htmlFor="scan-area">Khu vực</label>
-            <select title="" id="scan-area" className={`${inputClass} mt-1`} value={areaChoice} disabled={areas.isPending || areas.isError}
-              onChange={event => { setAreaChoice(event.target.value); setNewName(''); fieldChanged() }}>
-              <option value={NEW_AREA}>{mappingText.newAreaOption}</option>
-              {(areas.data ?? []).map(area => (
-                <option key={area.areaKey} value={area.areaKey}>
-                  {area.displayName} · {area.areaKey} ({area.activeVersionCount ?? versionCountByArea.get(area.areaKey) ?? 0} phiên bản)
-                </option>
-              ))}
-            </select>
-            <p className="mt-1 text-xs text-[#5b6b7f]">{mappingText.areaHint}</p>
-            {areas.isPending && <p role="status" className="mt-1 text-[13px] text-[#5b6b7f]">Đang tải danh sách khu vực…</p>}
-            {areas.isError && (
-              <div role="alert" className="mt-1.5 space-y-2 text-[13px] text-[#b23e31]">
-                <p>{errorText(areas.error)}</p>
-                <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void areas.refetch()}>Tải lại danh sách khu vực</button>
-              </div>
-            )}
-          </div>
-
-          {isNew && (
+          {isNew ? (
             <div className="grid gap-3 sm:grid-cols-[1.4fr_1fr]">
               <div>
                 <label className={labelClass} htmlFor="scan-area-name">Tên khu vực</label>
@@ -134,13 +111,22 @@ export function ScanMapDialog({ activeVersions, initialAreaKey, initialRobotId, 
                   className={`${inputClass} mt-1 cursor-default bg-[#f1f5f9] font-mono text-[#64748b]`} />
                 <p id="scan-area-key-help" className="mt-1 text-xs text-[#5b6b7f]">Tự sinh từ tên.</p>
               </div>
+              {areas.isPending && <p role="status" className="text-[13px] text-[#5b6b7f] sm:col-span-2">Đang tải danh sách khu vực…</p>}
+              {areas.isError && (
+                <div role="alert" className="space-y-2 text-[13px] text-[#b23e31] sm:col-span-2">
+                  <p>{errorText(areas.error)}</p>
+                  <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void areas.refetch()}>Tải lại danh sách khu vực</button>
+                </div>
+              )}
               {takenNameArea && <p role="alert" className="text-xs text-[#b23e31] sm:col-span-2">
-                Đã có khu vực tên {takenNameArea.displayName} ({takenNameArea.areaKey}). Chọn khu vực đó trong danh sách hoặc đặt tên khác.
+                Đã có khu vực tên {takenNameArea.displayName} ({takenNameArea.areaKey}). Đặt tên khác hoặc dùng "{mappingText.rescanTitle}" ở khu vực đó.
               </p>}
               {takenKeyArea && <p role="alert" className="text-xs text-[#b23e31] sm:col-span-2">
-                Mã {takenKeyArea.areaKey} đã thuộc khu vực {takenKeyArea.displayName}. Chọn khu vực đó trong danh sách hoặc đặt tên khác.
+                Mã {takenKeyArea.areaKey} đã thuộc khu vực {takenKeyArea.displayName}. Đặt tên khác hoặc dùng "{mappingText.rescanTitle}" ở khu vực đó.
               </p>}
             </div>
+          ) : (
+            <p className="text-[13px] text-[#334155]">{mappingText.rescanNote}</p>
           )}
 
           <fieldset>

@@ -36,7 +36,7 @@ export function UploadVersionDialog({ area, onClose }: { area: MapAreaOption; on
   const dropTone = errors.package ? 'border-[#f5c8c2] bg-[#fff4f2]' : dragging ? 'border-[#2d719e] bg-[#e3f0fa]' : 'border-[#b9cde0] bg-[#f1f8fe] hover:border-[#9cc3de]'
 
   return (
-    <Modal open size="md" title={mappingText.uploadVersionTitle} description={`${area.displayName} · ${area.areaKey}`} onClose={onClose}>
+    <Modal open size="md" title={mappingText.uploadVersionTitle} description={area.displayName} onClose={onClose}>
       <form id="upload-version-form" className="grid gap-4 pt-1" onSubmit={submit}>
         <p className="text-[13px] text-[#334155]">{mappingText.uploadVersionNote}</p>
         <div>
