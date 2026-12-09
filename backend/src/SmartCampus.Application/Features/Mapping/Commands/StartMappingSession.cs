@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FluentValidation;
 using MediatR;
+using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
@@ -31,20 +32,17 @@ public sealed class StartMappingSessionCommandValidator : AbstractValidator<Star
 }
 
 /// <summary>
-/// ADR-0092 decision 1: a robot scans only while it holds no map. It must be active, connected with its current key, free of
-/// Tours and holds, not already scanning, and without an open command; one session per area. Queues StartMapping.
+/// ADR-0092 decision 1: a robot scans only while it holds no map. The robot-side conditions are
+/// <see cref="MappingStartRules"/> (shared with the robot list's <c>mappingStart</c>); one session per area. Queues StartMapping.
 /// </summary>
 public sealed class StartMappingSessionCommandHandler(IMappingSessionRepository sessions, IMapVersionRepository maps,
-    MappingEventQueue events, TimeProvider clock) : IRequestHandler<StartMappingSessionCommand, MappingSessionView>
+    MappingEventQueue events, MappingSettings settings, IRobotCommandPollTracker polls, TimeProvider clock)
+    : IRequestHandler<StartMappingSessionCommand, MappingSessionView>
 {
-    public const string AssignedCode = "ROBOT_MAP_ASSIGNED";
-    public const string AssignedMessage = "Bỏ gán bản đồ cho robot trước khi quét.";
-    public const string RobotMappingCode = "ROBOT_MAPPING";
+    public const string AssignedCode = MappingStartRules.AssignedCode;
+    public const string AssignedMessage = MappingStartRules.AssignedMessage;
+    public const string RobotMappingCode = MappingStartRules.RobotMappingCode;
     public const string AreaMappingCode = "AREA_MAPPING";
-    public const string NotConnectedCode = "ROBOT_NOT_CONNECTED";
-    public const string InTourCode = "ROBOT_IN_TOUR";
-    public const string ReservedCode = "ROBOT_RESERVED";
-    public const string CommandOpenCode = "ROBOT_COMMAND_OPEN";
     public const string LoadMapSupersededReason = "MAPPING_STARTED";
 
     public async Task<MappingSessionView> Handle(StartMappingSessionCommand command, CancellationToken ct)
@@ -81,28 +79,17 @@ public sealed class StartMappingSessionCommandHandler(IMappingSessionRepository 
         await sessions.LockRobotAsync(command.RobotId, ct);
         var robot = await sessions.ReadPhysicalRobotAsync(command.RobotId, ct)
             ?? throw new NotFoundException("Không tìm thấy robot.", "ROBOT_NOT_FOUND");
-        RobotLifecycleRules.EnsureActive(robot);
-        if (await sessions.FindActiveForRobotAsync(robot.Id, ct) is { } running)
-            throw new ConflictException($"Robot {robot.RobotCode} đang quét khu vực {running.AreaKey}.", RobotMappingCode);
-        if (robot.AssignedMapVersionId is not null)
-            throw new ConflictException(AssignedMessage, AssignedCode);
-        if (robot.CredentialHash is null || robot.FirstAcceptedSyncAt is null)
-            throw new ConflictException($"Robot {robot.RobotCode} chưa kết nối bằng khóa hiện tại. Chạy robot fleet setup trên MiniPC rồi chờ robot kết nối.", NotConnectedCode);
-        if (robot.CurrentTourId is not null)
-            throw new ConflictException($"Robot {robot.RobotCode} đang được dùng cho một Tour.", InTourCode);
-        if (await sessions.FindEffectiveReservationTourNameAsync(robot.Id, now, ct) is { } reservedFor)
-            throw new ConflictException($"Robot {robot.RobotCode} đang được giữ cho Tour {reservedFor}.", ReservedCode);
+        var openCommands = await sessions.LockOpenPrimaryCommandsAsync(robot.Id, ct);
+        var facts = new MappingStartFacts(robot, polls.LastPollAt(robot.Id), await sessions.FindActiveForRobotAsync(robot.Id, ct),
+            await sessions.FindEffectiveReservationTourNameAsync(robot.Id, now, ct), openCommands.Any(MappingStartRules.Blocks));
+        if (MappingStartRules.Check(facts, now, settings) is { } block)
+            throw new ConflictException(block.Message, block.Code);
         if (await sessions.FindActiveForAreaAsync(areaKey, ct) is { } areaSession)
             throw new ConflictException($"Khu vực {area.DisplayName} đang được quét bởi robot khác.", AreaMappingCode,
                 blockers: [new ConflictBlocker("MAPPING_SESSION", areaSession.Id.ToString("D"))]);
-        foreach (var open in await sessions.LockOpenPrimaryCommandsAsync(robot.Id, ct))
-        {
-            // ADR-0092 decision 11: an undelivered LoadMap (typically the unload queued by Bỏ gán) is withdrawn.
-            if (open.Kind == RobotCommandKinds.LoadMap && open.State == RobotCommandStates.Pending)
-                open.CancelSuperseded(now, LoadMapSupersededReason);
-            else
-                throw new ConflictException($"Robot {robot.RobotCode} còn lệnh đang chạy; chờ robot báo xong rồi thử lại.", CommandOpenCode);
-        }
+        // ADR-0092 decision 11: an undelivered LoadMap (typically the unload queued by Bỏ gán) is withdrawn.
+        foreach (var open in openCommands.Where(open => !MappingStartRules.Blocks(open)))
+            open.CancelSuperseded(now, LoadMapSupersededReason);
 
         var session = MappingSession.Start(robot.Id, areaKey, command.ActorUserId, command.RequestId, now);
         sessions.Add(session);

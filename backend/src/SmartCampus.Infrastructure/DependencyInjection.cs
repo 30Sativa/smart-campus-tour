@@ -189,8 +189,10 @@ public static class DependencyInjection
         services.AddSingleton(new MappingSettings(
             configuration.GetValue<int?>("Mapping:AbandonAfterMinutes") ?? 10,
             configuration.GetValue<int?>("Mapping:PreviewMinimumGapMilliseconds") ?? 1000,
-            configuration.GetValue<int?>("Mapping:PreviewTouchSeconds") ?? 30));
+            configuration.GetValue<int?>("Mapping:PreviewTouchSeconds") ?? 30,
+            configuration.GetValue<int?>("Mapping:OnlineWindowSeconds") ?? 30));
         services.AddSingleton<IMappingPreviewStore, InMemoryMappingPreviewStore>();
+        services.AddSingleton<IRobotCommandPollTracker, InMemoryRobotCommandPollTracker>();
 
         // ADR-0045: Operator head control. In memory per API instance, like the telemetry store.
         services.AddSingleton(new FleetHeadSettings(

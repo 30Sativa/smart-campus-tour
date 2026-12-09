@@ -32,7 +32,7 @@ public sealed class StopMappingSessionCommandHandler(IMappingSessionRepository s
         if (!MappingSessionLifecycle.RobotMapRunning(session, commands))
             throw new ConflictException("Robot chưa báo đã bắt đầu quét. Chờ robot bắt đầu rồi bấm Kết thúc, hoặc Hủy phiên.", NotStartedCode);
         if ((await sessions.LockOpenPrimaryCommandsAsync(session.RobotId, ct)).Count > 0)
-            throw new ConflictException("Robot còn lệnh đang chạy; chờ robot báo xong rồi thử lại.", StartMappingSessionCommandHandler.CommandOpenCode);
+            throw new ConflictException("Robot còn lệnh đang chạy; chờ robot báo xong rồi thử lại.", MappingStartRules.CommandOpenCode);
 
         var now = clock.GetUtcNow();
         var stop = RobotCommand.StopMapping(session.RobotId, session.Id, now, command.ActorUserId);

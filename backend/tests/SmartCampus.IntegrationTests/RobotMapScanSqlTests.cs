@@ -32,12 +32,23 @@ public sealed partial class RobotIntegritySqlTests
         var second = await h.Robot(Second);
         var unconnected = await Assert.ThrowsAsync<ConflictException>(() => h.Send(new StartMappingSessionCommand(
             h.TechnicalId, Guid.NewGuid(), second.Id, null, new NewMappingArea("tang-9", "Tầng 9"))));
-        Assert.Equal("ROBOT_NOT_CONNECTED", unconnected.Code);
+        Assert.Equal("ROBOT_CREDENTIAL_NOT_CONFIRMED", unconnected.Code);
         Assert.False(await h.Send(new ConfirmFleetConnectionOnPoll(Second, new byte[32].Select((_, i) => (byte)(i + 1)).ToArray())));
         Assert.True(await h.Send(new ConfirmFleetConnectionOnPoll(Second, second.CredentialHash!)));
         second = await h.Robot(Second);
         Assert.NotNull(second.FirstAcceptedSyncAt);
         Assert.Null(second.FirstAcceptedMapKey);
+
+        // 2b. Confirmed but not polling: offline. An idle poll without telemetry is refused (no stream yet) yet still
+        // proves the robot online, because the FleetRobot scheme already verified its current key.
+        var offline = await Assert.ThrowsAsync<ConflictException>(() => h.Send(new StartMappingSessionCommand(
+            h.TechnicalId, Guid.NewGuid(), second.Id, null, new NewMappingArea("tang-9", "Tầng 9"))));
+        Assert.Equal("ROBOT_OFFLINE", offline.Code);
+        Assert.Equal("STREAM_NOT_CURRENT",
+            (await Assert.ThrowsAsync<ConflictException>(() => h.Send(new PollRobotCommandCommand(Second, Guid.NewGuid())))).Code);
+        var listed = (await h.Send(new ListPhysicalRobotsQuery(false))).Single(r => r.RobotCode == Second);
+        Assert.NotNull(listed.LastPollAt);
+        Assert.Equal(new MappingStartView(true, null), listed.MappingStart);
 
         // 3. Start: a session RUNNING and a StartMapping with Purpose MAPPING; the robot takes no map while it scans.
         var session = await h.Send(new StartMappingSessionCommand(h.TechnicalId, Guid.NewGuid(), second.Id, null,
