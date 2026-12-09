@@ -139,7 +139,7 @@ jobs:
         run: |
           ruff=/opt/ruff/bin/ruff
           if [[ ! -x "$ruff" || "$("$ruff" --version)" != "ruff ${RUFF_VERSION}" ]]; then
-            python3 -m pip install --no-cache-dir --prefix /tmp/ruff "ruff==${RUFF_VERSION}"
+            python3 -m pip install --no-cache-dir --target /tmp/ruff "ruff==${RUFF_VERSION}"
             ruff=/tmp/ruff/bin/ruff
           fi
           "$ruff" check ros2_ws/src --exclude third_party --exclude build --exclude install --exclude log --statistics

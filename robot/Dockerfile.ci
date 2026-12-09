@@ -32,8 +32,9 @@ RUN python3 -m pip install --no-cache-dir "numpy==1.26.4" pyyaml pytest
 
 # ruff goes to its own prefix, NOT on PATH: robot/scripts/verify tier 1.2 must keep
 # reporting SKIPPED until the sources are lint-clean. The non-blocking lint step in
-# robot-verify.yml calls /opt/ruff/bin/ruff directly.
-RUN python3 -m pip install --no-cache-dir --prefix /opt/ruff "ruff==${RUFF_VERSION}" && \
+# robot-verify.yml calls /opt/ruff/bin/ruff directly. --target, not --prefix: Ubuntu's pip
+# puts --prefix scripts under <prefix>/local/bin, so /opt/ruff/bin/ruff would not exist.
+RUN python3 -m pip install --no-cache-dir --target /opt/ruff "ruff==${RUFF_VERSION}" && \
     /opt/ruff/bin/ruff --version
 
 # rosdep cache stays in the image so the workflow's "missing dependencies" step can
