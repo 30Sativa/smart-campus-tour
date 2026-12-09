@@ -30,7 +30,19 @@ export type MapVersion = {
   retirementReason?: string | null
   /** Opaque version the retire call echoes back. */
   rowVersion?: string
+  /** ADR-0092: how the package came in. Absent from an older server, which only had uploads. */
+  source?: MapVersionSource
+  /** EDITED: the version this one was edited from, and its number. */
+  sourceMapVersionId?: string | null
+  sourceVersionNumber?: number | null
+  /** ROBOT_SCAN: the robot that scanned it and when. */
+  scannedByRobotId?: string | null
+  scannedByRobotCode?: string | null
+  scanStartedAt?: string | null
+  scanEndedAt?: string | null
 }
+
+export type MapVersionSource = 'UPLOAD' | 'ROBOT_SCAN' | 'EDITED'
 
 export type MapVersionStatus = 'ACTIVE' | 'RETIRED'
 
@@ -127,7 +139,12 @@ export type PhysicalRobotOption = PhysicalRobotRegistration & {
   lastRejectedReport?: RejectedFleetReport | null
   /** ADR-0090: robot self-load map state from RobotMapLoads + open LoadMap command. */
   mapLoad?: RobotMapLoadStatus | null
+  /** NOT_ISSUED, ACTIVE or REVOKED: the MiniPC key, as the key dialog reads it. Absent from older fixtures. */
+  credentialStatus?: string
+  /** ADR-0092: the scan this robot is running (RUNNING or SAVING), or null. */
+  activeMappingSession?: ActiveMappingSession | null
 }
+export type ActiveMappingSession = { id: string; areaKey: string; areaName: string; state: 'RUNNING' | 'SAVING'; startedAt: string }
 export type SetRobotDispatchInput = { id: string; requestId: string; expectedRowVersion: string; enabled: boolean; reason: string; evidenceRef?: string }
 export type SetRobotDispatchResult = { robotId: string; isDispatchEnabled: boolean }
 export type ReleaseRobotInspectionInput = { id: string; requestId: string; expectedRowVersion: string; reason: string }
@@ -346,6 +363,13 @@ export const technicalApi = {
     const query = new URLSearchParams()
     Object.entries(filter).forEach(([key, value]) => { if (value) query.set(key, String(value)) })
     return apiClient<Envelope<{ data: RobotCredentialAudit[]; page: number; pageSize: number; totalItems: number }>>(`/api/admin/audit-logs?${query}`).then(response => response.data!)
+  },
+  /** ADR-0092: a hand-edited package of a ROBOT_SCAN or EDITED version becomes the next version of the same area. */
+  uploadEditedMapPackage: ({ mapVersionId, requestId, package: file }: { mapVersionId: string; requestId: string; package: File }) => {
+    const formData = new FormData()
+    formData.set('requestId', requestId)
+    formData.set('package', file)
+    return apiClient<Envelope<MapVersion>>(`/api/technical/map-versions/${mapVersionId}/edited-package`, { method: 'POST', formData }).then(response => response.data!)
   },
   getMapPackage: (id: string) => apiClient<Blob>(`/api/maps/versions/${id}/package`, { responseType: 'blob' }),
   uploadMap: (input: { areaKey: string; areaName: string; requestId: string; package: File }) => {

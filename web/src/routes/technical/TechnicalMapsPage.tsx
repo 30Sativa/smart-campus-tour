@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router'
-import { Activity, Bot, CircleCheck, FileArchive, Layers, LoaderCircle, Upload } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router'
+import { Activity, Bot, CircleCheck, FileArchive, Layers, LoaderCircle, Radar, Upload } from 'lucide-react'
 import { PageHeader } from '../../components/ui/ConsolePrimitives'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import { MapVersionTable } from '../../features/technical/MapVersionTable'
 import { SlidingSwitch, TechPanelHead, TechTile, TechTiles, TechnicalPage, techPanelClass } from '../../features/technical/TechnicalUi'
-import { areaLabel, duplicateAreaNames, sameAreaName } from '../../features/technical/poi-labels'
+import { areaKeyFrom, areaLabel, duplicateAreaNames, sameAreaName } from '../../features/technical/poi-labels'
 import { RetireMapDialog } from '../../features/technical/RetireMapDialog'
-import { formatDateTime } from '../../components/ui/date-time'
+import { formatDateTime, formatTime } from '../../components/ui/date-time'
 import { prefersReducedMotion } from '../../features/technical/technical-motion'
-import { useAllMapVersions, useMapAreas, useMapLabel, useReopenMap, useUploadMap } from '../../features/technical/technical-hooks'
-import { errorText, mapText, mapUploadFieldErrors } from '../../features/technical/technical-format'
+import { useAllMapVersions, useMapAreas, useMapLabel, useMappingSessions, useReopenMap, useUploadMap } from '../../features/technical/technical-hooks'
+import { errorText, mapText, mappingText, mapUploadFieldErrors } from '../../features/technical/technical-format'
+import { MappingStartDialog } from '../../features/technical/MappingStartDialog'
+import { mappingSessionPath } from '../../features/technical/technical-nav'
+import { Notice } from '../../components/ui/Notice'
 import type { MapAreaOption, MapVersionItem } from '../../features/technical/api/technical'
 
 type MapFilter = 'all' | 'usable' | 'ready' | 'unchecked'
@@ -32,7 +35,14 @@ const MAP_FILTER: Record<MapFilter, (item: MapVersionItem) => boolean> = {
  */
 export default function TechnicalMapsPage() {
   const maps = useAllMapVersions()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
+  // `?scan=1` (with `scanRobot`/`scanArea` from a failed scan's "Thử lại") opens "Quét bằng robot" on that choice.
+  const [scanDialog, setScanDialog] = useState<{ robotId?: string; areaKey?: string } | null>(() => searchParams.get('scan')
+    ? { robotId: searchParams.get('scanRobot') ?? undefined, areaKey: searchParams.get('scanArea') ?? undefined } : null)
+  const closeScanDialog = () => {
+    setScanDialog(null)
+    if (searchParams.has('scan')) setSearchParams(current => { const next = new URLSearchParams(current); for (const key of ['scan', 'scanRobot', 'scanArea']) next.delete(key); return next }, { replace: true })
+  }
   // "Tải phiên bản mới" in a version's detail: the upload form opens on that area. `request` restarts it each time.
   const [uploadTarget, setUploadTarget] = useState<{ area: MapAreaOption | null; request: number }>({ area: null, request: 0 })
   const [retiring, setRetiring] = useState<MapVersionItem | null>(null)
@@ -55,8 +65,10 @@ export default function TechnicalMapsPage() {
       <PageHeader
         eyebrow="Chuẩn bị"
         title="Bản đồ"
-        description="Tải và quản lý phiên bản bản đồ. Gán bản đồ cho robot và kiểm tra triển khai làm trong trang Robot."
+        description="Tải lên hoặc quét bằng robot, và quản lý phiên bản bản đồ. Gán bản đồ cho robot và kiểm tra triển khai làm trong trang Robot."
+        action={<button type="button" className={buttonClass('secondary')} onClick={() => setScanDialog({})}><Radar size={15} aria-hidden="true" />{mappingText.scanWithRobot}</button>}
       />
+      <ActiveScans />
 
       {!maps.isPending && !maps.error && (
         <div className="mb-4">
@@ -84,11 +96,26 @@ export default function TechnicalMapsPage() {
           onDone={() => setUploadTarget(current => ({ area: null, request: current.request }))} />
       </div>
       {retiring && <RetireMapDialog key={retiring.map.id} map={retiring.map} onClose={() => setRetiring(null)} />}
+      {scanDialog && <MappingStartDialog initialRobotId={scanDialog.robotId} initialAreaKey={scanDialog.areaKey} onClose={closeScanDialog} />}
     </TechnicalPage>
   )
 }
 
 const isRetired = (item: MapVersionItem) => item.map.status === 'RETIRED'
+
+/** The scans still running, each one a link back to its screen; nothing when there are none. */
+function ActiveScans() {
+  const sessions = useMappingSessions(true)
+  if (!sessions.data?.length) return null
+  return (
+    <section aria-label={mappingText.activeSessions} className="mb-4 space-y-2">
+      {sessions.data.map(session => <Notice key={session.id} role="none" tone="info"
+        action={<Link to={mappingSessionPath(session.id)} className={buttonClass('secondary', 'sm')}>{mappingText.openSession}</Link>}>
+        {mappingText.stateLabel[session.state]}: {session.areaName} bằng {session.robotCode}, từ {formatTime(session.startedAt)}
+      </Notice>)}
+    </section>
+  )
+}
 
 /** One row per retired version, newest retirement first; history stays readable and "Mở lại" lifts only the stop. */
 function RetiredMapList({ items }: { items: MapVersionItem[] }) {
@@ -112,12 +139,6 @@ function RetiredMapList({ items }: { items: MapVersionItem[] }) {
       </ul>
     </section>
   )
-}
-
-/** Lower-case ASCII slug for the area key, derived from the Vietnamese area name. */
-function areaKeyFrom(name: string) {
-  return name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80)
 }
 
 const formatSize = (bytes: number) => bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
@@ -195,7 +216,7 @@ function UploadPanel({ initialArea, focusOnMount, onDone }: { initialArea: MapAr
             <input id="map-package" aria-labelledby="map-package-label" aria-describedby="map-package-help" aria-invalid={Boolean(uploadErrors.package)} className="sr-only" required type="file" accept=".zip,application/zip" onChange={event => pickFile(event.target.files?.[0])} />
           </label>
           {uploadErrors.package && <p role="alert" className="mt-1 text-xs text-[#b23e31]">{uploadErrors.package}</p>}
-          <p id="map-package-help" className="mt-1 text-xs text-[#5b6b7f]">Gồm 1 tệp .yaml và 1 tệp .pgm đặt ngay trong ZIP (không để trong thư mục con). Sau khi tải lên, sang trang Robot → Thiết lập → Bản đồ để gán cho robot.</p>
+          <p id="map-package-help" className="mt-1 text-xs text-[#5b6b7f]">Gồm 1 tệp .yaml và 1 tệp .pgm đặt ngay trong ZIP (không để trong thư mục con). Sau khi tải lên, sang trang Robot → Thiết lập → Bản đồ của robot để gán cho robot.</p>
         </div>
         {uploadErrors.form && <p role="alert" className="rounded-lg bg-[#fff4f2] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{uploadErrors.form}</p>}
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#f1f5f9] pt-3.5">

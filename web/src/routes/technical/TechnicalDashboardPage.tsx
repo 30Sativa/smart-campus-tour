@@ -10,9 +10,11 @@ import { LiveRefreshToggle, Note, TechTile, TechTiles, TechnicalPage, ToneBadge,
 import { overviewToneClass } from '../../features/technical/overview-palette'
 import { EmptyState } from '../../components/ui/EmptyState'
 import type { TechnicalActionItem, TechnicalKpiSummary } from '../../features/technical/api/diagnostics-api'
-import { errorText } from '../../features/technical/technical-format'
-import { formatDateTime } from '../../components/ui/date-time'
-import { useMapLabelByKey, useMapShortLabel, usePhysicalRobots, useTechnicalDashboard } from '../../features/technical/technical-hooks'
+import { errorText, mappingEndReasonText, mappingText } from '../../features/technical/technical-format'
+import { formatDateTime, formatTime } from '../../components/ui/date-time'
+import { useMapLabelByKey, useMapShortLabel, useMappingSessions, usePhysicalRobots, useTechnicalDashboard } from '../../features/technical/technical-hooks'
+import type { MappingSessionView } from '../../features/technical/api/mapping-sessions'
+import { mappingSessionPath } from '../../features/technical/technical-nav'
 import { actionItemDescription } from '../../features/technical/robot-readiness'
 import type { PhysicalRobotOption } from '../../features/technical/api/technical'
 import { technicalInternalLink } from '../../features/technical/technical-nav'
@@ -27,7 +29,8 @@ const rankOf = (item: TechnicalActionItem) => severityRank[item.severity] ?? 2
 const openLinkClass = 'inline-flex min-h-8 shrink-0 items-center gap-0.5 rounded-lg px-2 text-[13px] font-semibold text-[#285c7d] transition-colors duration-150 hover:bg-[#f1f8fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none'
 
 /** The four figures a Technical member opens the page for, each opening the page that acts on it. */
-function OverviewStats({ kpis, actionItems, robots }: { kpis: TechnicalKpiSummary; actionItems: TechnicalActionItem[]; robots: PhysicalRobotOption[] | undefined }) {
+function OverviewStats({ kpis, actionItems, scans, robots }: { kpis: TechnicalKpiSummary; actionItems: TechnicalActionItem[]; scans: MappingSessionView[]; robots: PhysicalRobotOption[] | undefined }) {
+  const work = actionItems.length + scans.length
   const ready = robots?.filter(robot => robot.readiness.state === 'READY').length
   const danger = actionItems.filter(item => item.severity === 'DANGER').length
   const routes = kpis.pendingRouteTestsCount + (kpis.routeRerunsCount ?? 0)
@@ -36,7 +39,7 @@ function OverviewStats({ kpis, actionItems, robots }: { kpis: TechnicalKpiSummar
     <TechTiles label="Số liệu chính">
       <TechTile to="/technical/monitoring" icon={Wifi} label="Robot trực tuyến" value={`${kpis.connectedRobots}/${kpis.totalRobots}`} hint={kpis.totalRobots === 0 ? 'Chưa có robot' : kpis.totalRobots > kpis.connectedRobots ? `${kpis.totalRobots - kpis.connectedRobots} robot chưa trực tuyến` : 'Tất cả đang trực tuyến'} />
       <TechTile to="/technical/robots" icon={Bot} label="Sẵn sàng chạy Tour" value={robots ? `${ready}/${robots.length}` : '-'} hint={!robots ? 'Đang tải' : robots.length === 0 ? 'Chưa có robot' : ready === robots.length ? 'Tất cả đã sẵn sàng' : `${robots.length - (ready ?? 0)} robot chưa sẵn sàng`} />
-      <TechTile icon={ListChecks} label="Việc cần xử lý" value={actionItems.length} tone={danger > 0 ? 'bad' : undefined} hint={danger > 0 ? `${danger} nghiêm trọng` : actionItems.length > 0 ? 'Không có việc nghiêm trọng' : 'Không có việc'} />
+      <TechTile icon={ListChecks} label="Việc cần xử lý" value={work} tone={danger > 0 ? 'bad' : undefined} hint={danger > 0 ? `${danger} nghiêm trọng` : work > 0 ? 'Không có việc nghiêm trọng' : 'Không có việc'} />
       <TechTile to="/technical/pois" icon={MapPinCheck} label="Chờ kiểm chứng" value={verification} hint={`${kpis.pendingPoiVerificationsCount} POI, ${routes} tuyến chạy thử`} />
     </TechTiles>
   )
@@ -59,10 +62,38 @@ function ActionItemRow({ item, description }: { item: TechnicalActionItem; descr
   )
 }
 
-function actionTitle(items: TechnicalActionItem[]) {
-  if (items.length === 0) return 'Không có việc nào đang chờ'
+function actionTitle(items: TechnicalActionItem[], extra: number) {
+  const total = items.length + extra
+  if (total === 0) return 'Không có việc nào đang chờ'
   const danger = items.filter(item => item.severity === 'DANGER').length
-  return danger > 0 ? `${items.length} việc, ${danger} nghiêm trọng` : `${items.length} việc đang chờ`
+  return danger > 0 ? `${total} việc, ${danger} nghiêm trọng` : `${total} việc đang chờ`
+}
+
+/** A failed scan stays on the list this long after it ended, so the person who ran it sees why. */
+const FAILED_SCAN_WINDOW_MS = 24 * 60 * 60 * 1000
+
+/** ADR-0092: scans running now and those that failed lately, newest first; the server's own items stay as sent. */
+function scanWork(sessions: MappingSessionView[] | undefined, now: number) {
+  return (sessions ?? []).filter(session => session.state === 'RUNNING' || session.state === 'SAVING'
+    || (session.state === 'FAILED' && session.endedAt !== null && now - Date.parse(session.endedAt) < FAILED_SCAN_WINDOW_MS))
+}
+
+function ScanWorkRow({ session }: { session: MappingSessionView }) {
+  const failed = session.state === 'FAILED'
+  return (
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-[18px] py-3.5 transition-colors duration-150 hover:bg-[#fafcfe] motion-reduce:transition-none">
+      <div className="min-w-0">
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-[13.5px] font-bold text-[#0f172a]">{failed ? mappingText.actionFailed(session.areaName) : session.state === 'SAVING' ? mappingText.actionSaving(session.areaName) : mappingText.actionRunning(session.areaName)}</span>
+          {failed && <ToneBadge tone="warn">{severityLabel.WARNING}</ToneBadge>}
+        </p>
+        <p className="mt-0.5 text-[12.5px] text-[#5b6b7f]">{failed
+          ? `${mappingText.codeLabel} ${session.endReason ?? '-'}: ${mappingEndReasonText(session.endReason)}`
+          : mappingText.actionRobot(session.robotCode, formatTime(session.startedAt))}</p>
+      </div>
+      <Link to={mappingSessionPath(session.id)} className={openLinkClass} aria-label={`Mở phiên quét ${session.areaName}`}>Mở<ChevronRight size={14} aria-hidden="true" /></Link>
+    </li>
+  )
 }
 
 export default function TechnicalDashboardPage() {
@@ -75,6 +106,8 @@ export default function TechnicalDashboardPage() {
   const robots = usePhysicalRobots()
   const mapLabelOf = useMapShortLabel()
   const mapLabelByKey = useMapLabelByKey()
+  const sessions = useMappingSessions(false, autoRefresh ? REFRESH_MS : false)
+  const scans = scanWork(sessions.data, data ? Date.parse(data.collectedAt) : 0)
 
   return (
     <TechnicalPage><ToneScaleProvider value={overviewToneClass}>
@@ -96,18 +129,21 @@ export default function TechnicalDashboardPage() {
           {/* What is wrong, the four figures, then each robot with the work beside it. */}
           {!dashboard.isError && <HealthSummary items={actionItems} kpis={kpis} robots={robots.data} />}
 
-          <OverviewStats kpis={kpis} actionItems={actionItems} robots={robots.data} />
+          <OverviewStats kpis={kpis} actionItems={actionItems} scans={scans} robots={robots.data} />
 
           {/* Robots first, as the page is about them; the rail beside them holds the work to do, the queues and the fleet split. */}
           <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
             <RobotOverviewGrid robots={data.robots} physical={robots.data} mapLabelOf={mapLabelByKey} readinessMapTextOf={mapLabelOf}
               empty={<EmptyState variant="empty" title="Chưa có robot đang sử dụng" action={<Link to="/technical/robots" className={buttonClass('secondary', 'sm')}>Đăng ký robot</Link>} />} />
             <div className="space-y-4">
-              <OverviewCard label="Việc cần xử lý" title={actionTitle(actionItems)}
+              <OverviewCard label="Việc cần xử lý" title={actionTitle(actionItems, scans.length)}
                 note={actionItems.length > 0 ? 'Việc nghiêm trọng xếp trước' : undefined}>
-                {actionItems.length === 0
+                {actionItems.length + scans.length === 0
                   ? <EmptyState variant="empty" title="Chưa có việc kỹ thuật cần xử lý" className="flex-1" />
-                  : <ul className="divide-y divide-[#f1f5f9]">{actionItems.map((item, index) => <ActionItemRow key={`${item.type}-${item.targetId ?? index}`} item={item} description={actionItemDescription(item, robots.data)} />)}</ul>}
+                  : <ul className="divide-y divide-[#f1f5f9]">
+                    {actionItems.map((item, index) => <ActionItemRow key={`${item.type}-${item.targetId ?? index}`} item={item} description={actionItemDescription(item, robots.data)} />)}
+                    {scans.map(session => <ScanWorkRow key={session.id} session={session} />)}
+                  </ul>}
               </OverviewCard>
               <WorkQueueChart kpis={kpis} />
               <FleetBreakdown kpis={kpis} robots={robots.data} />

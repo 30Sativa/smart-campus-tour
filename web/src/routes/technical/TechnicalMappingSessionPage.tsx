@@ -1,0 +1,135 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { LoaderCircle } from 'lucide-react'
+import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
+import { LoadErrorPanel, LoadingPanel, PageHeader } from '../../components/ui/ConsolePrimitives'
+import { Notice } from '../../components/ui/Notice'
+import { formatDateTime, formatMinutesSeconds, formatTime } from '../../components/ui/date-time'
+import type { StatusTone } from '../../components/ui/status-tone'
+import { buttonClass } from '../../components/ui/ui-classes'
+import { useNow } from '../../features/staff/use-now'
+import { DetailFact, TechPanelHead, TechnicalPage, ToneBadge, techPanelClass } from '../../features/technical/TechnicalUi'
+import type { MappingSessionView } from '../../features/technical/api/mapping-sessions'
+import { apiErrorCode, errorText, mappingEndReasonText, mappingText } from '../../features/technical/technical-format'
+import { isOpenMappingSession, useCancelMappingSession, useMappingPreview, useMappingSession, useStopMappingSession } from '../../features/technical/technical-hooks'
+import { mappingStartPath } from '../../features/technical/technical-nav'
+
+const stateTone: Record<MappingSessionView['state'], StatusTone> = { RUNNING: 'info', SAVING: 'info', COMPLETED: 'ok', CANCELLED: 'muted', FAILED: 'danger' }
+
+/**
+ * One robot scan (ADR-0092), read from the server on every load so a reload lands back here: the map being built,
+ * the time spent, and Kết thúc or Hủy. The robot is driven on the MiniPC; this page never moves it.
+ */
+export default function TechnicalMappingSessionPage() {
+  const { sessionId = '' } = useParams()
+  const session = useMappingSession(sessionId)
+  const data = session.data
+  return (
+    <TechnicalPage>
+      <PageHeader eyebrow="Chuẩn bị" title={data ? `Quét bản đồ ${data.areaName}` : 'Quét bản đồ'} back={{ to: '/technical/maps', label: 'Bản đồ' }}
+        badge={data && <ToneBadge tone={stateTone[data.state]}>{mappingText.stateLabel[data.state]}</ToneBadge>}
+        description={data ? `Robot ${data.robotDisplayName ? `${data.robotDisplayName} (${data.robotCode})` : data.robotCode} quét khu vực ${data.areaName}.` : undefined} />
+      {session.isPending ? <LoadingPanel label="Đang tải phiên quét…" />
+        : session.isError && !data ? <LoadErrorPanel title={errorText(session.error)} onRetry={() => void session.refetch()} />
+          : data && <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+            <ScanPreview session={data} />
+            <SessionPanel session={data} />
+          </div>}
+    </TechnicalPage>
+  )
+}
+
+/**
+ * The newest frame, fetched with the signed-in client as a blob. The object URL is made and revoked by the effect that
+ * puts it on the image, so a new frame (hub event or polled session) frees the old one and nothing leaks on leave.
+ */
+function ScanPreview({ session }: { session: MappingSessionView }) {
+  const preview = useMappingPreview(session)
+  const image = useRef<HTMLImageElement>(null)
+  const blob = preview.data ?? null
+  useEffect(() => {
+    if (!blob || !image.current) return
+    const url = URL.createObjectURL(blob)
+    image.current.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [blob])
+  const waiting = session.state === 'RUNNING' && !session.robotMapRunning
+  return (
+    <section className={techPanelClass} aria-label="Bản đồ đang dựng">
+      <TechPanelHead title="Bản đồ đang dựng" description={session.lastPreviewAt ? `Ảnh mới nhất lúc ${formatTime(session.lastPreviewAt)}` : undefined} />
+      <div className="px-[18px] pb-4">
+        {blob
+          ? <img ref={image} alt={mappingText.previewAlt(session.areaName)} className="mx-auto block h-auto max-h-[520px] w-auto max-w-full rounded-xl border border-[#e2e8f0] bg-[#eef2f6]" style={{ imageRendering: 'pixelated' }} />
+          : preview.isError ? <div role="alert" className="flex flex-col items-center gap-2 rounded-xl bg-[#fff6f4] px-4 py-8 text-center text-[13px] text-[#b23e18]"><p>{errorText(preview.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void preview.refetch()}>Tải lại ảnh</button></div>
+            : <p role="status" className="flex h-64 items-center justify-center rounded-xl bg-[#f1f5f9] px-4 text-center text-[13px] text-[#64748b]">{preview.isPending ? 'Đang tải ảnh…' : waiting ? mappingText.waitingStart : mappingText.noPreview}</p>}
+      </div>
+    </section>
+  )
+}
+
+function SessionPanel({ session }: { session: MappingSessionView }) {
+  const navigate = useNavigate()
+  const stop = useStopMappingSession()
+  const cancel = useCancelMappingSession()
+  const [confirmCancel, setConfirmCancel] = useState(false)
+  const open = isOpenMappingSession(session)
+  const now = useNow(open ? 1000 : 60_000)
+  const elapsed = Math.max(0, ((session.endedAt ? Date.parse(session.endedAt) : now) - Date.parse(session.startedAt)) / 1000)
+  const running = session.state === 'RUNNING'
+  const stopCode = stop.isError ? apiErrorCode(stop.error) : null
+  const retryNewSession = () => navigate(mappingStartPath({ robotId: session.robotId, areaKey: session.areaKey }))
+  return (
+    <section className={techPanelClass} aria-label="Phiên quét">
+      <TechPanelHead title="Phiên quét" />
+      <div className="space-y-3 px-[18px] pb-4">
+        <dl className="divide-y divide-[#f1f5f9]">
+          <DetailFact label="Robot">{session.robotDisplayName ? `${session.robotDisplayName} (${session.robotCode})` : session.robotCode}</DetailFact>
+          <DetailFact label="Khu vực">{session.areaName} <span className="font-mono text-xs text-[#64748b]">{session.areaKey}</span></DetailFact>
+          <DetailFact label="Thời gian đã quét"><span className="tabular-nums">{formatMinutesSeconds(elapsed)}</span></DetailFact>
+          <DetailFact label="Bắt đầu">{formatDateTime(session.startedAt)}{session.startedByName ? ` bởi ${session.startedByName}` : ''}</DetailFact>
+          {session.endedAt && <DetailFact label="Kết thúc">{formatDateTime(session.endedAt)}</DetailFact>}
+        </dl>
+
+        {running && <Notice role="none" tone="info">{session.robotMapRunning ? mappingText.guide : mappingText.waitingStart}</Notice>}
+        {session.state === 'SAVING' && <Notice role="status" tone="info">
+          <p className="flex items-center gap-1.5 font-semibold"><LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />{mappingText.saving}</p>
+          <p className="mt-0.5">{mappingText.savingDetail}</p>
+        </Notice>}
+        {session.state === 'COMPLETED' && <Notice role="status" tone="ok"
+          action={session.resultMapVersionId && <Link to={`/technical/maps?map=${encodeURIComponent(session.resultMapVersionId)}`} className={buttonClass('secondary', 'sm')}>{mappingText.openVersion}</Link>}>
+          <p className="font-semibold">{mappingText.done(session.areaName, session.resultVersionNumber)}</p>
+        </Notice>}
+        {session.state === 'CANCELLED' && <Notice role="status" tone="muted">
+          <p className="font-semibold">{mappingText.cancelled}</p>
+          {session.endNote && <p className="mt-0.5">Lý do: {session.endNote}</p>}
+          <p className="mt-0.5">{mappingText.noVersion}</p>
+        </Notice>}
+        {session.state === 'FAILED' && <Notice role="alert" tone="danger" action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={retryNewSession}>{mappingText.retry}</button>}>
+          <p className="font-semibold">{mappingText.failed}</p>
+          <p className="mt-0.5">{mappingText.codeLabel}: <span className="font-mono">{session.endReason ?? '-'}</span>. {mappingEndReasonText(session.endReason)}</p>
+          <p className="mt-0.5">{mappingText.noVersion}</p>
+          {session.robotMapRunning && <p className="mt-0.5">{mappingText.stillRunning}</p>}
+          <p className="mt-0.5 text-xs">{mappingText.retryNewSession}</p>
+        </Notice>}
+        {running && stop.isError && <Notice role="alert" tone="danger"
+          action={<button type="button" className={buttonClass('secondary', 'sm')} disabled={stop.isPending} onClick={() => stop.mutate(session.id)}>{mappingText.retry}</button>}>
+          {stopCode && <p>{mappingText.codeLabel}: <span className="font-mono">{stopCode}</span></p>}
+          <p>{errorText(stop.error)}</p>
+          {session.robotMapRunning && <p className="mt-0.5 text-xs">{mappingText.retryStop}</p>}
+        </Notice>}
+
+        {open && <div className="flex flex-wrap items-center gap-2 border-t border-[#f1f5f9] pt-3">
+          {running && <button type="button" className={buttonClass('primary')} disabled={!session.robotMapRunning || stop.isPending} aria-describedby={session.robotMapRunning ? undefined : 'scan-finish-hint'}
+            onClick={() => { stop.reset(); stop.mutate(session.id) }}>{stop.isPending ? mappingText.finishing : mappingText.finish}</button>}
+          <button type="button" className={buttonClass('danger')} disabled={cancel.isPending} onClick={() => setConfirmCancel(true)}>{mappingText.cancel}</button>
+          {running && !session.robotMapRunning && <p id="scan-finish-hint" className="w-full text-xs text-[#64748b]">{mappingText.finishNeedsStart}</p>}
+        </div>}
+      </div>
+      {confirmCancel && <ConfirmationDialog open tone="danger" requireReason reasonLabel={mappingText.cancelReasonLabel} reasonPlaceholder="Ví dụ: lái sai đường, quét lại từ đầu."
+        title={mappingText.cancelTitle(session.areaName)} description={mappingText.cancelDescription} confirmLabel={mappingText.cancel}
+        busy={cancel.isPending} busyLabel="Đang hủy…" error={cancel.isError ? errorText(cancel.error) : undefined}
+        onConfirm={reason => cancel.mutate({ id: session.id, reason }, { onSuccess: () => setConfirmCancel(false) })}
+        onCancel={() => { setConfirmCancel(false); cancel.reset() }} />}
+    </section>
+  )
+}
