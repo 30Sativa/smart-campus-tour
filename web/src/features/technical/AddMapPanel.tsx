@@ -290,7 +290,7 @@ export function AddMapPanel({
             >
               <option value={NEW_AREA_VALUE}>{mappingText.newAreaOption}</option>
               {(areas.data ?? []).map(area => {
-                const count = versionCountByArea.get(area.areaKey) ?? 0
+                const count = area.activeVersionCount ?? versionCountByArea.get(area.areaKey) ?? 0
                 return (
                   <option key={area.areaKey} value={area.areaKey}>
                     {area.displayName} · {area.areaKey} ({count} phiên bản)

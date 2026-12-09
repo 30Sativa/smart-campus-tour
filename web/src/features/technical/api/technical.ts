@@ -58,7 +58,7 @@ export type MapRetirementImpact = {
 
 export type RobotAffectedTour = { tourId: string; name: string; scheduledStartAt: string; state: string }
 export type RobotLifecycleResult = { id: string; robotCode: string; deactivatedAt: string | null; deactivationReason: string | null; rowVersion: string; affectedTours: RobotAffectedTour[] }
-export type MapAreaOption = { areaKey: string; displayName: string }
+export type MapAreaOption = { areaKey: string; displayName: string; activeVersionCount?: number }
 export type PhysicalRobotRegistration = { id: string; robotCode: string; displayName: string | null }
 /** ADR-0085: only the name changes; the code stays as the server allocated it. */
 export type RobotRenameResult = { id: string; robotCode: string; displayName: string; rowVersion: string }
@@ -185,9 +185,16 @@ export type DeploymentCheck = {
   evidencePhotoUrls?: string[]
 }
 
+export type LatestPassedDeployment = {
+  robotCode: string
+  recordedAt: string
+  packageSha256: string
+}
+
 export type MapVersionItem = {
   map: MapVersion
   latestDeployment: DeploymentCheck | null
+  latestPassedDeployment?: LatestPassedDeployment | null
   technicalCheckStatus: 'PENDING' | 'FAILED' | 'PASSED'
   canUseForPoiPreparation: boolean
   preparationBlockReasonCode: string | null

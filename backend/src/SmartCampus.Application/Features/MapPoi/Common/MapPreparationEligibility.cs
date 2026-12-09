@@ -10,7 +10,8 @@ public sealed record MapPreparationEligibility(
     string? BlockReasonCode,
     string? BlockReason,
     MapDeploymentCheck? Evidence,
-    MapDeploymentCheck? LatestDeployment)
+    MapDeploymentCheck? LatestDeployment,
+    MapDeploymentCheck? LatestPassedDeployment = null)
 {
     public static MapPreparationEligibility Calculate(MapVersion map, IReadOnlyCollection<MapDeploymentCheck> checks)
     {
@@ -23,6 +24,13 @@ public sealed record MapPreparationEligibility(
             .ToArray();
         var latestDeployment = versionChecks.OrderByDescending(check => check.CheckedAt)
             .ThenByDescending(check => check.Id).FirstOrDefault();
+        // LatestPassedDeployment captures the newest PASS on this version independent of any later FAIL checks.
+        var latestPassedDeployment = versionChecks
+            .Where(check => check.Robot.SourceType == "PHYSICAL" &&
+                CryptographicOperations.FixedTimeEquals(check.PackageSha256, map.PackageSha256) &&
+                check.LocalizationPassed && check.DisplayPassed)
+            .OrderByDescending(check => check.CheckedAt).ThenByDescending(check => check.Id)
+            .FirstOrDefault();
         var eligible = latestByRobot
             .Where(check => check.Robot.SourceType == "PHYSICAL" &&
                 CryptographicOperations.FixedTimeEquals(check.PackageSha256, map.PackageSha256) &&
@@ -30,13 +38,13 @@ public sealed record MapPreparationEligibility(
             .OrderByDescending(check => check.CheckedAt).ThenByDescending(check => check.Id)
             .FirstOrDefault();
         if (eligible is not null)
-            return new("PASSED", true, null, null, eligible, latestDeployment);
+            return new("PASSED", true, null, null, eligible, latestDeployment, latestPassedDeployment);
 
         var evidence = latestByRobot.OrderByDescending(check => check.CheckedAt)
             .ThenByDescending(check => check.Id).FirstOrDefault();
         return evidence is null
-            ? new("PENDING", false, "TECHNICAL_CHECK_PENDING", "Chưa có kết quả kiểm tra kỹ thuật cho phiên bản bản đồ này.", null, null)
-            : new("FAILED", false, "TECHNICAL_CHECK_NOT_PASSED", "Không có robot nào có kết quả kiểm tra kỹ thuật mới nhất đạt cho phiên bản bản đồ này.", evidence, latestDeployment);
+            ? new("PENDING", false, "TECHNICAL_CHECK_PENDING", "Chưa có kết quả kiểm tra kỹ thuật cho phiên bản bản đồ này.", null, null, null)
+            : new("FAILED", false, "TECHNICAL_CHECK_NOT_PASSED", "Không có robot nào có kết quả kiểm tra kỹ thuật mới nhất đạt cho phiên bản bản đồ này.", evidence, latestDeployment, latestPassedDeployment);
     }
 
     public static async Task<MapPreparationEligibility> LoadAsync(

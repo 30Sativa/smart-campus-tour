@@ -324,5 +324,23 @@ describe('MapVersionTable', () => {
       expect(calls[0].body.get('package')).toBe(file)
       expect(calls[0].body.get('requestId')).toEqual(expect.any(String))
     })
+
+    it('uses latestPassedDeployment for "Đã kiểm · robot" even after a later FAIL, and shows "Chưa kiểm" when null', () => {
+      const passThenFail = version('c', 'C', 2, {
+        technicalCheckStatus: 'FAILED',
+        canUseForPoiPreparation: false,
+        latestDeployment: { id: 'fail-2', mapVersionId: 'c-2', robotCode: 'amr_02', packageSha256: 'a'.repeat(64), localizationPassed: false, displayPassed: false, passed: false, evidenceNote: 'Fail', checkedAt: '2026-12-09T09:00:00Z' },
+        latestPassedDeployment: { robotCode: 'amr_01', recordedAt: '2026-12-08T09:00:00Z', packageSha256: 'a'.repeat(64) },
+      })
+      const neverPassed = version('c', 'C', 1, {
+        latestPassedDeployment: null,
+        latestDeployment: null,
+      })
+      show([passThenFail, neverPassed])
+      const [area] = areaBlocks()
+      const [row2, row1] = versionRows(area)
+      expect(within(row2).getByText('Đã kiểm · amr_01')).toBeInTheDocument()
+      expect(within(row1).getByText('Chưa kiểm')).toBeInTheDocument()
+    })
   })
 })

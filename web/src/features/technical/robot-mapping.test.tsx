@@ -87,7 +87,11 @@ function api(url: URL, init?: RequestInit): Response {
     case `/api/technical/mapping-sessions/${current.id}`: return ok(current)
     case '/api/technical/mapping-sessions': return ok(url.searchParams.get('active') ? sessions.filter(item => item.state === 'RUNNING' || item.state === 'SAVING') : sessions)
     case '/api/technical/physical-robots': return ok(robots)
-    case '/api/technical/map-areas': return ok([{ areaKey: 'sanh-a', displayName: 'Sảnh A' }, { areaKey: 'tang-6-thu', displayName: 'Tầng 6 thử' }])
+    case '/api/technical/map-areas': return ok([
+      { areaKey: 'sanh-a', displayName: 'Sảnh A', activeVersionCount: 1 },
+      { areaKey: 'tang-6-thu', displayName: 'Tầng 6 thử', activeVersionCount: 2 },
+      { areaKey: 'kho-c', displayName: 'Kho C', activeVersionCount: 4 },
+    ])
     case '/api/maps/versions': return ok(mapVersions)
     case '/api/robots/amr_05/credential': return ok(activeKey)
     case '/api/technical/dashboard': return ok(dashboard)
@@ -195,6 +199,7 @@ describe('ADR-0092 robot mapping on the web', () => {
       await panel.findByRole('option', { name: 'Sảnh A · sanh-a (1 phiên bản)' })
       expect(panel.getByRole('option', { name: '+ Khu vực mới' })).toBeInTheDocument()
       expect(panel.getByRole('option', { name: 'Tầng 6 thử · tang-6-thu (2 phiên bản)' })).toBeInTheDocument()
+      expect(panel.getByRole('option', { name: 'Kho C · kho-c (4 phiên bản)' })).toBeInTheDocument()
       expect(areaSelect).toHaveValue('__new__')
 
       // Selecting "+ Khu vực mới" shows Tên & Mã, auto-generates editable Mã with duplicate check.

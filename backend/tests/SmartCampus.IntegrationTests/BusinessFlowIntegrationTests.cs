@@ -487,6 +487,7 @@ public sealed class BusinessFlowIntegrationTests
         Assert.Equal(61, areas.Length);
         var storedArea = Assert.Single(areas, area => area.GetProperty("areaKey").GetString() == "catalog-main");
         Assert.Equal("Catalog Main", storedArea.GetProperty("displayName").GetString());
+        Assert.Equal(2, storedArea.GetProperty("activeVersionCount").GetInt32());
 
         using var robotResponse = await Get(host.Client, "/api/technical/physical-robots", technical);
         Assert.Equal(HttpStatusCode.OK, robotResponse.StatusCode);

@@ -356,12 +356,26 @@ function latestPassedCheck(item: Pick<MapVersionItem, 'technicalCheckStatus' | '
 /**
  * Map version check status for the Maps table, detail dialog and robot assignment picker:
  * "Chưa kiểm" when no PASS deployment check exists on this version, or "Đã kiểm · <robot>" for the latest PASS.
+ * Uses `latestPassedDeployment` directly when supplied by the API; falls back to legacy fields only for fixtures that omit it.
  */
 export function mapCheckStatus(
-  item: Pick<MapVersionItem, 'map' | 'technicalCheckStatus' | 'preparationEvidence' | 'latestDeployment' | 'runningRobot' | 'currentlyDeployedOn'>,
+  item: Pick<MapVersionItem, 'map' | 'technicalCheckStatus' | 'preparationEvidence' | 'latestDeployment' | 'latestPassedDeployment' | 'runningRobot' | 'currentlyDeployedOn'>,
 ): MapCheckStatus {
   if (item.map.validationStatus !== 'VALID') {
     return { checked: false, robotCode: null, label: 'Tệp không hợp lệ', suffix: '(tệp không hợp lệ)', tone: 'danger' }
+  }
+  if (item.latestPassedDeployment !== undefined) {
+    if (!item.latestPassedDeployment) {
+      return { checked: false, robotCode: null, label: 'Chưa kiểm', suffix: '(chưa kiểm)', tone: 'muted' }
+    }
+    const robotCode = item.latestPassedDeployment.robotCode || null
+    return {
+      checked: true,
+      robotCode,
+      label: robotCode ? `Đã kiểm · ${robotCode}` : 'Đã kiểm',
+      suffix: robotCode ? `(đã kiểm · ${robotCode})` : '(đã kiểm)',
+      tone: 'ok',
+    }
   }
   const pass = latestPassedCheck(item)
   if (pass) {
