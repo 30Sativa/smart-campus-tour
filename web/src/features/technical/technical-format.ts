@@ -316,6 +316,16 @@ export function errorText(error: unknown) {
   return error instanceof Error ? error.message : 'Không lưu được. Thử lại.'
 }
 
+/** A robot map assignment refused because the robot row changed since the dialog loaded it. */
+export const isStaleRobotMapAssignment = (error: unknown) =>
+  ['ROBOT_MAP_ASSIGNMENT_STALE', 'STALE_VERSION'].includes(apiErrorCode(error) ?? '')
+
+export const robotMapReloadedText = {
+  reloaded: 'Dữ liệu robot vừa thay đổi, đã tải lại. Bấm Lưu lần nữa.',
+  deactivated: 'Dữ liệu robot vừa thay đổi, đã tải lại: robot đã ngừng sử dụng nên không gán bản đồ được.',
+  versionGone: 'Dữ liệu robot vừa thay đổi, đã tải lại: phiên bản đã chọn không còn dùng được (có thể đã ngừng sử dụng). Chọn phiên bản khác rồi bấm Lưu.',
+}
+
 /** The `errors.code` of a refused request, when the backend sent one. */
 export function apiErrorCode(error: unknown): string | null {
   if (!(error instanceof ApiError) || !error.body) return null
