@@ -77,3 +77,33 @@ database is not needed until the corpus reaches tens of thousands of chunks.
   under the same data terms as ADR-0016.
 - No vector database, no new Python dependency, no change to the backend or the web.
 - Not done: a reranker (cross-encoder or LLM rerank) and an approved-answer matcher; both can reuse this retriever.
+
+## Implementation update 2026-12-09 (phase 3: retrieval quality)
+
+Added in `ai-assistant/` only; no public interface, backend or web change, and the default `auto` still sends the full
+pack today (12 520 of 24 000 characters), so production answers change only through the prompt rule below.
+
+- **Adjacent chunks are merged.** Retrieved chunks of the same file whose positions touch (`Chunk.seq`) are joined
+  into one context item, in file order, with the `[title › heading]` label written once per heading. A fact that
+  spans a chunk boundary reaches the model as one passage, and the source name is not repeated.
+- **Relevance threshold (`AI_RAG_MIN_SIMILARITY`, hybrid only, default 0 = off).** Dense candidates below the cosine
+  threshold are dropped. When BM25 finds no matching word either, the context is empty and the existing `no_content`
+  path answers without an LLM call. Measured with live `gemini-embedding-001` on the 84 gradable questions: the top
+  cosine of in-scope questions starts at 0.607, while out-of-scope questions range from 0.525 to 0.703. The two
+  groups overlap, so no value separates them; a threshold below 0.607 would only catch the most remote questions
+  (e.g. football results). The default stays off, and out-of-scope detection stays with the prompt (rule 2).
+- **Vector cache (`AI_EMBED_CACHE_DIR`, default off).** Document vectors are written to
+  `vectors-<sha256(model, dimensions, chunk texts)>.json`, so a restart with the same content and model does not
+  embed the pack again. Any content, chunking or model change is a new key; an unreadable file is embedded again; a
+  read-only directory is ignored. Off by default because the container has no writable volume for it.
+- **Prompt rule 2** now says explicitly to set `outOfScope` when the context mentions the topic but not the asked
+  detail (`out_of_scope-11`, "Ký túc xá giá bao nhiêu?", where RAG retrieved a chunk that mentions dormitories).
+  Live re-run with gemini-3.5-flash-lite after this phase: `full` 82/84 (was 81), `hybrid` 81/84 (was 80), and
+  `out_of_scope-11` now passes in `hybrid`. Remaining failures: `site-01` and `injection-07` (failing in every mode
+  before and after, so not caused by retrieval) and, in `hybrid`, `admission-02`, whose answer is correct ("với 20
+  điểm thì bạn chưa đậu") but misses the grader's keyword list. The `full` run replaced `evals/recorded/latest.json`.
+- **Not done, with reasons.** Boosting the *next* POI: `PoiSnapshot` (`docs/architecture.md` §7.1) carries only the
+  current POI, so it needs a contract and backend change; the current POI's file is already pinned. LLM rewriting of
+  follow-up questions: the measured follow-up questions already pass 5/5 with the previous-question rule (decision 6),
+  so an extra LLM call per question is not justified yet. A reranker or vector database stays deferred until the pack
+  passes about 300 chunks or BM25/hybrid recall@4 drops below 90% (today 26 chunks, 100%).

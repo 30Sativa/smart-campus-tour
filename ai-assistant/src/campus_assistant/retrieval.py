@@ -14,17 +14,27 @@ Two strategies share one interface:
 Embedding failures never fail a question: the retriever answers with BM25
 only and tries to build the vector index again after a cool-down. Neither
 logs nor errors contain question text.
+
+Quality steps (ADR-0093 phase 3): dense candidates below a minimum cosine
+similarity are dropped, so a question with no related chunk gets no context
+(and the service answers "no information" without an LLM call); neighbouring
+chunks of one file are merged back into one context block; document vectors
+can be cached on disk, keyed by the embedding model and the chunk texts.
 """
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import math
+import os
 import re
 import time
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 from .content import ContentDoc, ContentPack, ContextItem
@@ -91,16 +101,18 @@ class Chunk:
     doc: ContentDoc
     heading: str
     text: str
+    seq: int = 0  # position within its file, for merging neighbours
 
     @property
     def source(self) -> str:
         return self.doc.title
 
-    def context_text(self) -> str:
+    def label(self) -> str:
         label = f"Điểm tham quan: {self.doc.title}" if self.doc.kind == "poi" else self.doc.title
-        if self.heading:
-            label += f" › {self.heading}"
-        return f"[{label}]\n{self.text}"
+        return f"{label} › {self.heading}" if self.heading else label
+
+    def context_text(self) -> str:
+        return f"[{self.label()}]\n{self.text}"
 
     def search_text(self) -> str:
         return f"{self.doc.title}\n{self.heading}\n{self.text}"
@@ -125,13 +137,40 @@ def chunk_doc(doc: ContentDoc, target: int = CHUNK_TARGET_CHARS) -> list[Chunk]:
         size = 0
         for p in paragraphs:
             if current and size + len(p) > target:
-                chunks.append(Chunk(doc, heading, "\n\n".join(current)))
+                chunks.append(Chunk(doc, heading, "\n\n".join(current), len(chunks)))
                 current, size = [], 0
             current.append(p)
             size += len(p) + 2
         if current:
-            chunks.append(Chunk(doc, heading, "\n\n".join(current)))
+            chunks.append(Chunk(doc, heading, "\n\n".join(current), len(chunks)))
     return chunks
+
+
+def merge_adjacent(chunks: Sequence[Chunk]) -> list[ContextItem]:
+    """One context block per run of neighbouring chunks of the same file, in reading order.
+
+    Blocks keep the rank order of their best chunk; a heading is repeated only where it changes, so a
+    section split in two reads as one passage again.
+    """
+    runs: list[list[Chunk]] = []
+    for chunk in chunks:
+        joined = [r for r in runs if r[0].doc is chunk.doc and any(abs(c.seq - chunk.seq) == 1 for c in r)]
+        if not joined:
+            runs.append([chunk])
+            continue
+        first = joined[0]
+        first.append(chunk)
+        for other in joined[1:]:  # seq 1 and 3 were apart until 2 arrived
+            first += other
+        runs = [r for r in runs if not any(r is o for o in joined[1:])]
+    items = []
+    for run in runs:
+        run.sort(key=lambda c: c.seq)
+        parts = [run[0].context_text()]
+        for prev, cur in zip(run, run[1:], strict=False):
+            parts.append(cur.context_text() if cur.heading != prev.heading else cur.text)
+        items.append(ContextItem(run[0].source, "\n\n".join(parts)))
+    return items
 
 
 class Bm25:
@@ -239,6 +278,8 @@ class HybridRetriever:
         index_timeout_s: float = 20.0,
         index_retry_s: float = 60.0,
         clock: Callable[[], float] = time.monotonic,
+        min_similarity: float = 0.0,
+        cache_dir: Path | None = None,
     ) -> None:
         self.pack = pack
         self.embedder = embedder
@@ -248,6 +289,8 @@ class HybridRetriever:
         self.query_timeout_s = query_timeout_s
         self.index_timeout_s = index_timeout_s
         self.index_retry_s = index_retry_s
+        self.min_similarity = min_similarity
+        self.cache_dir = cache_dir
         self._clock = clock
         self.chunks = [c for d in pack.docs for c in chunk_doc(d)]
         self._bm25 = Bm25([tokenize(c.search_text()) for c in self.chunks])
@@ -272,20 +315,57 @@ class HybridRetriever:
         async with self._lock:
             if self._vectors is not None:
                 return True
-            try:
-                vectors = await self.embedder.embed(
-                    [c.search_text() for c in self.chunks], "document", self.index_timeout_s
-                ) if self.chunks else []
-                if len(vectors) != len(self.chunks):
-                    raise EmbeddingError("count_mismatch")
-            except (EmbeddingError, TimeoutError):
-                self._index_failed_at = self._clock()
-                return False
+            texts = [c.search_text() for c in self.chunks]
+            vectors = self._read_cache(texts)
+            if vectors is None:
+                try:
+                    vectors = await self.embedder.embed(texts, "document", self.index_timeout_s) if texts else []
+                    if len(vectors) != len(self.chunks):
+                        raise EmbeddingError("count_mismatch")
+                except (EmbeddingError, TimeoutError):
+                    self._index_failed_at = self._clock()
+                    return False
+                self._write_cache(texts, vectors)
             self._vectors = vectors
             self._index_failed_at = None
             return True
 
+    def _cache_path(self, texts: list[str]) -> Path | None:
+        """One file per (embedding model, dimensions, chunk texts); any content or chunking change is a new key."""
+        if self.cache_dir is None or self.embedder is None:
+            return None
+        h = hashlib.sha256()
+        for part in (getattr(self.embedder, "model", self.embedder.name),
+                     str(getattr(self.embedder, "dimensions", "")), *texts):
+            h.update(part.encode("utf-8"))
+            h.update(b"\0")
+        return self.cache_dir / f"vectors-{h.hexdigest()[:24]}.json"
+
+    def _read_cache(self, texts: list[str]) -> list[list[float]] | None:
+        path = self._cache_path(texts)
+        if path is None or not path.is_file():
+            return None
+        try:
+            vectors = json.loads(path.read_text(encoding="utf-8"))["vectors"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return None  # unreadable cache: embed again
+        ok = isinstance(vectors, list) and len(vectors) == len(texts) and all(isinstance(v, list) for v in vectors)
+        return vectors if ok else None
+
+    def _write_cache(self, texts: list[str], vectors: list[list[float]]) -> None:
+        path = self._cache_path(texts)
+        if path is None:
+            return
+        try:  # best effort: a read-only disk only costs a new embedding call at the next start
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"vectors": vectors}), encoding="utf-8")
+            os.replace(tmp, path)
+        except OSError:
+            pass
+
     async def _dense_ranking(self, query: str) -> list[int] | None:
+        """Chunk indices by cosine similarity, without those below ``min_similarity``; None on failure."""
         if not await self._ensure_index() or self.embedder is None or self._vectors is None:
             return None
         try:
@@ -293,7 +373,8 @@ class HybridRetriever:
         except (EmbeddingError, TimeoutError, ValueError):
             return None
         sims = [cosine(qv, v) for v in self._vectors]
-        return sorted(range(len(sims)), key=lambda i: -sims[i])[:CANDIDATES]
+        ranked = sorted(range(len(sims)), key=lambda i: -sims[i])[:CANDIDATES]
+        return [i for i in ranked if sims[i] >= self.min_similarity]
 
     async def select(self, poi: PoiSnapshot | None, question: str, recent_turns: list[Turn]) -> list[ContextItem]:
         pinned = pinned_items(self.pack, poi)
@@ -316,19 +397,17 @@ class HybridRetriever:
             self.last_path = "hybrid"
         order = rrf([lexical, dense]) if dense is not None else lexical
 
-        selected = list(pinned)
+        picked: list[Chunk] = []
         used = sum(len(i.text) for i in pinned)
-        taken = 0
         for idx in order:
-            if taken >= self.top_k:
+            if len(picked) >= self.top_k:
                 break
             chunk = self.chunks[idx]
             if current is not None and chunk.doc.kind == "poi" and chunk.doc.poi_id == current:
                 continue  # already pinned in full
-            text = chunk.context_text()
-            if selected and used + len(text) > self.budget:
+            size = len(chunk.context_text())
+            if (pinned or picked) and used + size > self.budget:
                 continue
-            selected.append(ContextItem(chunk.source, text))
-            used += len(text)
-            taken += 1
-        return selected
+            picked.append(chunk)
+            used += size
+        return pinned + merge_adjacent(picked)

@@ -69,6 +69,8 @@ def build_retriever(settings: Settings, pack: ContentPack) -> Retriever:
         top_k=settings.rag_top_k,
         budget=settings.rag_budget_chars,
         query_timeout_s=settings.embed_timeout_s,
+        min_similarity=settings.rag_min_similarity,
+        cache_dir=settings.embed_cache_dir,
     )
 
 

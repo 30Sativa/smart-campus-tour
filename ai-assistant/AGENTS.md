@@ -91,7 +91,8 @@ settings listed in §7.1. Retrieval (ADR-0093): `AI_RETRIEVAL`
 (`auto` default: full pack up to `AI_RAG_AUTO_THRESHOLD_CHARS`, 24 000, then
 hybrid, or bm25 without a Gemini key; `full`, `bm25`, `hybrid`),
 `GEMINI_EMBED_MODEL`, `AI_RAG_TOP_K`, `AI_RAG_BUDGET_CHARS`,
-`AI_EMBED_TIMEOUT_SECONDS`. Local `.env` is untracked.
+`AI_EMBED_TIMEOUT_SECONDS`, `AI_RAG_MIN_SIMILARITY` (hybrid, default 0 = off),
+`AI_EMBED_CACHE_DIR` (hybrid vector cache, default off). Local `.env` is untracked.
 
 Local run (inside `ai-assistant/`, after the one-time setup in
 `scripts/verify`): copy `.env.example` to `.env`, set `AI_SERVICE_KEY` and
