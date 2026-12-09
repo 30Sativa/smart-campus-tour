@@ -62,8 +62,9 @@ systemd --user (linger)          sct-fleet.service  ->  robot fleet --service   
   nav không dừng). Trạng thái MAPPING: không gửi Fleet Sync pose (frame `map` lúc này là của SLAM, không phải bản đồ
   gán), `robot fleet status` hiện `mapping`; mỗi `mapping_preview_interval_sec` (2 s) bản tin OccupancyGrid mới nhất
   thành PNG xám (unknown 127, free 255, occupied 0; thu nhỏ theo khối, ô có vật cản thắng ô trống, ô trống thắng ô chưa
-  biết, cạnh dài ≤ 512 px; lật dọc cho giống `.pgm`) gửi `POST /api/fleet/mapping/v1/preview`; không lưu khung nào ra
-  đĩa. Poll lệnh, head/camera và chẩn đoán chạy như cũ. Nhóm lái robot bằng teleop (dưới đây), web không lái robot.
+  biết, cạnh dài ≤ 512 px; lật dọc cho giống `.pgm`) gửi `POST /api/fleet/mapping/v1/preview`, kèm `grid` (kích thước,
+  `resolution`, `origin`, `cellsPerPixel`, `knownCells` = số ô ≠ -1) và `robotPose {x, y, yaw}` từ TF map → base mới
+  nhất (thiếu TF thì bỏ `robotPose`, khung vẫn gửi); không lưu khung nào ra đĩa. Poll lệnh, head/camera và chẩn đoán chạy như cũ. Nhóm lái robot bằng teleop (dưới đây), web không lái robot.
   `StopMapping`: **lưu trước, dừng sau**: `ros2 run nav2_map_server map_saver_cli -f <scans>/<areaKey>-<yyyymmdd-hhmm>
   --ros-args -r map:=/<ROBOT_ID>/map` (tối đa `mapping_save_timeout_sec` 30 s), kiểm `.yaml` + `.pgm` (yaml trỏ đúng
   tên pgm, ảnh > 0 px), nén đúng 2 tệp ở gốc ZIP, tính SHA-256, `POST /api/fleet/maps/v1/packages`, rồi
