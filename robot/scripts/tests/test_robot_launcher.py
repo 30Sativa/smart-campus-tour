@@ -797,6 +797,85 @@ def test_nav_control_restart_restarts_a_running_nav(world):
             os.killpg(new_pid, signal.SIGKILL)                          # started in its own session
 
 
+# ---- map-control (ADR-0092 scan from the web: sct-fleet starts and stops robot map) -------------
+def recording_exec(w, name='map_exec.py', exit_code=None):
+    """Fake ros2 launch: writes its argv, then sleeps (or exits with exit_code)."""
+    log = w['tmp'] / f'{name}.json'
+    fake = w['tmp'] / name
+    body = f'json.dump(sys.argv[1:], open("{log}", "w"))\n' + (f'sys.exit({exit_code})\n' if exit_code is not None
+                                                               else 'time.sleep(30)\n')
+    fake.write_text('#!/usr/bin/env python3\nimport json, sys, time\n' + body)
+    fake.chmod(0o755)
+    return fake, log
+
+
+def test_map_control_starts_robot_map_in_its_own_group_reuses_it_and_stops_it(world):
+    fake, log = recording_exec(world)
+    env = {'SCT_ROBOT_TEST_EXEC': str(fake)}
+    pid = None
+    try:
+        r = robot(world, 'map-control', 'start', extra_env=env)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert r.stdout.strip().splitlines()[-1] == 'MAP_STATE=up'
+        pid = workflow_pid(world)
+        assert pid and os.getpgid(pid) == pid                           # its own process group: killpg reaches all
+        assert '"workflow": "map"' in robot(world, 'status').stdout
+        for _ in range(100):
+            if log.exists() and log.read_text():
+                break
+            time.sleep(0.05)
+        assert json.loads(log.read_text())[:4] == ['ros2', 'launch', 'robot_control', 'manual_mapping.launch.py']
+        r = robot(world, 'map-control', 'start', extra_env=env)       # a bridge restarted mid-scan: reused
+        assert r.returncode == 0 and 'reused' in r.stdout and r.stdout.strip().endswith('MAP_STATE=up')
+        assert workflow_pid(world) == pid
+        r = robot(world, 'nav-control', 'stop')                         # nav is not running: map is
+        assert r.returncode == 2 and 'WORKFLOW=map' in r.stdout and 'refusing nav-control stop' in r.stderr
+        r = robot(world, 'map-control', 'stop')
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert r.stdout.strip().splitlines()[-1] == 'MAP_STATE=off' and workflow_pid(world) is None
+        for _ in range(100):
+            if not os.path.exists(f'/proc/{pid}'):
+                break
+            time.sleep(0.05)
+        pid = None if not os.path.exists(f'/proc/{pid}') else pid
+        assert pid is None
+    finally:
+        if pid:
+            os.killpg(pid, signal.SIGKILL)
+
+
+def test_map_control_stop_with_nothing_running_is_fine(world):
+    r = robot(world, 'map-control', 'stop')
+    assert r.returncode == 0 and r.stdout.strip() == 'MAP_STATE=off', r.stdout + r.stderr
+
+
+def test_map_control_refuses_another_workflow(world):
+    fleet_runtime(world)
+    fleet_profile(world)
+    holder = nav_holder(world)
+    try:
+        for action in ('start', 'stop'):
+            r = robot(world, 'map-control', action)
+            assert r.returncode == 2 and 'WORKFLOW=nav' in r.stdout, r.stdout + r.stderr
+            assert f'refusing map-control {action}' in r.stderr
+        assert workflow_pid(world) == holder.pid                        # nav left alone
+    finally:
+        holder.send_signal(signal.SIGTERM)
+        holder.wait(10)
+
+
+def test_map_control_start_reports_a_robot_map_that_is_refused(world):
+    # robot map refuses before it takes the lock (robot nodes started outside robot): map-control says so.
+    # A launch that dies after taking the lock is caught by fleet_bridge, which waits for the map topic.
+    fake, log = recording_exec(world)
+    fake_process(world, 4242, '/usr/bin/python3 /x/install/stm32_bridge/lib/stm32_bridge/stm32_bridge_node --ros-args')
+    r = robot(world, 'map-control', 'start', extra_env={'SCT_ROBOT_TEST_EXEC': str(fake)})
+    assert r.returncode == 2 and 'exited early with code 2' in r.stderr and 'MAP_STATE' not in r.stdout, \
+        r.stdout + r.stderr
+    assert 'stm32_bridge_node[4242]' in (world['state'] / 'map-control.log').read_text()
+    assert workflow_pid(world) is None and not log.exists()
+
+
 def test_viewer_runs_the_debug_bridge_with_the_foxglove_env(world):
     fleet_runtime(world)
     fox = world['tmp'] / 'fox.sh'

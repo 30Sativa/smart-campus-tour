@@ -48,10 +48,39 @@ systemd --user (linger)          sct-fleet.service  ->  robot fleet --service   
 - **AWAITING_MAP.** Lệch bản đồ (`MAP_CONTEXT_MISMATCH`, mọi lần đổi bản đồ khi MiniPC còn bản đồ cũ) không làm bridge
   thoát: bridge ghi `Map on MiniPC (<key cũ>) differs from assigned map (<key mới>); waiting for LoadMap command.`
   (key mới lấy từ `errors.fields.assignedMapKey` của phản hồi 409; backend cũ không gửi thì bỏ phần trong ngoặc), dừng
-  gửi telemetry, vẫn hỏi lệnh mỗi 0,5 giây ở chế độ telemetry-only (chỉ `LoadMap`; GoTo vẫn cần `robot nav --fleet`),
+  gửi telemetry, vẫn hỏi lệnh mỗi 0,5 giây ở chế độ telemetry-only (`LoadMap`, `StartMapping`, `StopMapping`; GoTo vẫn cần `robot nav --fleet`),
   poll head/camera chạy như cũ. Poll bị từ chối `STREAM_NOT_CURRENT` khi chưa có `LoadMap` không làm bridge thoát.
   Nạp xong bridge đọc lại MapKey/FrameId, ra khỏi AWAITING_MAP và gửi telemetry lại. Vì bridge không thoát, dịch vụ
   không restart vì lý do này; `robot fleet status` hiện `awaiting_map`.
+- **Quét bản đồ từ web (ADR-0092, `docs/decisions/0092-robot-scans-map-from-web.md`).** Robot chưa gán bản đồ
+  (đang AWAITING_MAP) nhận `StartMapping` / `StopMapping` qua cùng vòng poll telemetry-only như `LoadMap` (GoTo vẫn
+  chỉ khi `robot nav --fleet`). `StartMapping`: bridge gọi `robot nav-control stop` (nav đang chạy thì dừng và chờ
+  thoát), rồi `robot map-control start`: launcher chạy `robot map` (BUILD MAP, slam_toolbox) trong process group riêng,
+  log ở `~/.local/state/sct-robot/map-control.log`, in `MAP_STATE=up` khi `robot map` giữ khóa workflow (`robot map`
+  đang chạy sẵn thì dùng lại). Bridge chờ `/<ROBOT_ID>/map` có bản tin trong `mapping_start_timeout_sec` (60 s, tính từ
+  lúc nhận lệnh) rồi báo `ARRIVED`; không có thì dừng `robot map` và báo `FAILED LAUNCH_FAILED` (`NAV_STOP_FAILED` khi
+  nav không dừng). Trạng thái MAPPING: không gửi Fleet Sync pose (frame `map` lúc này là của SLAM, không phải bản đồ
+  gán), `robot fleet status` hiện `mapping`; mỗi `mapping_preview_interval_sec` (2 s) bản tin OccupancyGrid mới nhất
+  thành PNG xám (unknown 127, free 255, occupied 0; thu nhỏ theo khối, ô có vật cản thắng ô trống, ô trống thắng ô chưa
+  biết, cạnh dài ≤ 512 px; lật dọc cho giống `.pgm`) gửi `POST /api/fleet/mapping/v1/preview`; không lưu khung nào ra
+  đĩa. Poll lệnh, head/camera và chẩn đoán chạy như cũ. Nhóm lái robot bằng teleop (dưới đây), web không lái robot.
+  `StopMapping`: **lưu trước, dừng sau**: `ros2 run nav2_map_server map_saver_cli -f <scans>/<areaKey>-<yyyymmdd-hhmm>
+  --ros-args -r map:=/<ROBOT_ID>/map` (tối đa `mapping_save_timeout_sec` 30 s), kiểm `.yaml` + `.pgm` (yaml trỏ đúng
+  tên pgm, ảnh > 0 px), nén đúng 2 tệp ở gốc ZIP, tính SHA-256, `POST /api/fleet/maps/v1/packages`, rồi
+  `robot map-control stop` (SIGINT cho process group, chờ khóa workflow nhả) và báo `ARRIVED` kèm
+  `packageSha256`/`mapVersionId`. Lỗi ở bước nào vẫn dừng `robot map`, báo `FAILED` (`MAP_TOPIC_SILENT`, `SAVE_FAILED`,
+  `PACKAGE_INVALID`, `UPLOAD_FAILED`) và giữ tệp để nhóm xem. Hủy trên web = `StopMapping` với `discard: true`: dừng
+  `robot map`, không lưu, không tải, báo `CANCELLED`. Quét xong bridge về AWAITING_MAP và **không tự bật nav**: gán bản đồ
+  mới (`LoadMap`) rồi mới chạy nav. Bridge khởi động lại giữa phiên không tự phục hồi: Technical Staff hủy (hoặc
+  server xếp lại lệnh); `robot map` do bridge cũ chạy vẫn sống (process group riêng) và bị `StopMapping` kế tiếp dừng,
+  còn `robot fleet stop|restart` (systemd dọn cả cgroup) thì dừng luôn nó.
+  - *Lái khi quét:* ở terminal SSH riêng chạy `robot teleop` (= `ros2 run teleop_twist_keyboard
+    teleop_twist_keyboard --ros-args -r cmd_vel:=/<ROBOT_ID>/cmd_vel_manual`, tốc độ giới hạn bởi `TELEOP_SPEED`/
+    `TELEOP_TURN`); `robot stop` là phím dừng phần mềm, nút E-stop vẫn là dừng thật. Lái chậm, khép vòng.
+  - *Thư mục quét:* `mapping_scan_dir` (mặc định `~/.config/campustour/scans/`, cạnh `maps/` của LoadMap); mỗi lần
+    quét để lại `<areaKey>-<yyyymmdd-hhmm>.yaml`, `.pgm`, `.zip` (trùng phút thì thêm `-2`, `-3`). Bridge không tự xóa:
+    dọn tay các lần quét cũ đã tải lên, ví dụ `find ~/.config/campustour/scans -type f -mtime +30 -delete`
+    (giữ lại lần quét lỗi đến khi nhóm xem xong).
 - **Chưa có bản đồ (MiniPC mới, mục 10).** `fleet-sync.env` chỉ có 3 dòng danh tính (URL, RobotCode, tệp khóa) là đủ:
   `FLEET_ROBOT_MAP_KEY`/`FLEET_ROBOT_FRAME_ID` không bắt buộc (có thì phải đủ cả hai), gói bản đồ cũng vậy. Launcher
   không truyền `map_key`/`frame_id` cho bridge; bridge vào AWAITING_MAP ngay từ đầu, ghi

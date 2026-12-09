@@ -55,6 +55,29 @@ class LoadMapCommand:
 
 
 @dataclass(frozen=True)
+class StartMappingCommand:
+    """ADR-0092: stop nav if it runs, start `robot map` and report once the SLAM map publishes."""
+
+    command_id: str
+    mapping_session_id: str
+    area_key: str
+
+
+@dataclass(frozen=True)
+class StopMappingCommand:
+    """ADR-0092: save, package and upload the scan, then stop `robot map`; discard stops it without saving."""
+
+    command_id: str
+    mapping_session_id: str
+    area_key: str
+    discard: bool
+
+
+MappingCommand = StartMappingCommand | StopMappingCommand
+AnyCommand = GoToCommand | CancelCommand | LoadMapCommand | StartMappingCommand | StopMappingCommand
+
+
+@dataclass(frozen=True)
 class CommandResult:
     """The exact bytes are kept: a retry must repeat them for the backend to see a duplicate."""
 
@@ -87,7 +110,7 @@ def parse_timestamp(value: object) -> datetime:
     return datetime.fromisoformat(f'{match.group(1)}.{fraction}{offset}')
 
 
-def parse_poll_response(body: object) -> GoToCommand | CancelCommand | LoadMapCommand | None:
+def parse_poll_response(body: object) -> AnyCommand | None:
     """Raise ValueError for a body that does not follow the contract; such a command is never run."""
     if not isinstance(body, dict) or not isinstance(body.get('data'), dict) or 'command' not in body['data']:
         raise ValueError('poll response has no data.command')
@@ -113,11 +136,22 @@ def parse_poll_response(body: object) -> GoToCommand | CancelCommand | LoadMapCo
         if not isinstance(package_sha256, str) or not re.fullmatch(r'[0-9a-fA-F]{64}', package_sha256):
             raise ValueError('LoadMap needs 64-hex packageSha256')
         return LoadMapCommand(command_id, parsed_map_id, map_key, frame_id, package_sha256.lower())
+    if kind in ('StartMapping', 'StopMapping'):
+        session_id = _uuid(command.get('mappingSessionId'))
+        area_key = command.get('areaKey')
+        if not isinstance(area_key, str) or not area_key.strip() or len(area_key) > 100 or not area_key.isprintable():
+            raise ValueError(f'{kind} needs a printable areaKey of 1..100 characters')
+        if kind == 'StartMapping':
+            return StartMappingCommand(command_id, session_id, area_key)
+        discard = command.get('discard', False)
+        if not isinstance(discard, bool):
+            raise ValueError('StopMapping discard must be a boolean')
+        return StopMappingCommand(command_id, session_id, area_key, discard)
     leg_id = _uuid(command.get('legId'))
     if kind == 'Cancel':
         return CancelCommand(command_id, leg_id)
     if kind != 'GoTo':
-        raise ValueError('command kind is not GoTo, Cancel or LoadMap')
+        raise ValueError('command kind is not GoTo, Cancel, LoadMap, StartMapping or StopMapping')
     map_key, frame_id = command.get('mapKey'), command.get('frameId')
     if not isinstance(map_key, str) or not map_key or not isinstance(frame_id, str) or not frame_id:
         raise ValueError('GoTo needs mapKey and frameId')
@@ -162,10 +196,18 @@ class _ActiveLeg:
 class CommandExecutor:
     def __init__(self, map_key: str, frame_id: str, navigator: Navigator, wall_clock=None, on_log=None,
                  max_results: int = MAX_RESULTS, goto_guard: Callable[[], str | None] | None = None,
-                 map_loader: Callable[[LoadMapCommand], tuple[str, str | None, dict[str, object] | None]] | None = None):
+                 map_loader: Callable[[LoadMapCommand], tuple[str, str | None, dict[str, object] | None]] | None = None,
+                 mapper: Callable[[MappingCommand], tuple[str, str | None, dict[str, object] | None]] | None = None,
+                 mapping_active: Callable[[], bool] | None = None,
+                 run_async: Callable[[Callable[[], None]], None] | None = None):
         # Returns the reason a GoTo must be refused right now, or None (ADR-0049, Decision 3).
         self._goto_guard = goto_guard or (lambda: None)
         self._map_loader = map_loader
+        # ADR-0092: a scan runs on its own thread so polling and results go on meanwhile.
+        self._mapper = mapper
+        self._mapping_active = mapping_active or (lambda: False)
+        self._run_async = run_async or _start_thread
+        self._mapping_command: MappingCommand | None = None
         self._map_key = map_key
         self._frame_id = frame_id
         self._navigator = navigator
@@ -207,7 +249,7 @@ class CommandExecutor:
             self._log(f'Leg {active.command.leg_id} interrupted locally: {reason}')
             self._navigator.cancel()
 
-    def handle(self, command: GoToCommand | CancelCommand | LoadMapCommand, stream_id: str) -> None:
+    def handle(self, command: AnyCommand, stream_id: str) -> None:
         with self._lock:
             if command.command_id in self._seen:
                 return
@@ -216,11 +258,42 @@ class CommandExecutor:
                 self._handle_cancel(command, stream_id)
             elif isinstance(command, LoadMapCommand):
                 self._handle_load_map(command, stream_id)
+            elif isinstance(command, (StartMappingCommand, StopMappingCommand)):
+                self._handle_mapping(command, stream_id)
             else:
                 self._handle_goto(command, stream_id)
 
+    def _mapping_busy(self) -> bool:
+        return self._mapping_command is not None or self._mapping_active()
+
+    def _handle_mapping(self, command: MappingCommand, stream_id: str) -> None:
+        if self._active is not None or self._mapping_command is not None or len(self._results) >= self._max_results:
+            self._add(build_result(command.command_id, None, stream_id, self._now(), 'REJECTED', None, 'BUSY'))
+            return
+        if self._mapper is None:
+            self._add(build_result(command.command_id, None, stream_id, self._now(), 'REJECTED', None,
+                                   'MAPPING_UNSUPPORTED'))
+            return
+        self._add(build_result(command.command_id, None, stream_id, self._now(), 'ACCEPTED'))
+        self._mapping_command = command
+        mapper = self._mapper
+
+        def work() -> None:
+            try:
+                outcome, reason, payload = mapper(command)
+            except Exception as error:  # the TERMINAL must still reach the backend
+                self._log(f'{type(command).__name__} {command.command_id} crashed: {type(error).__name__}: {error}')
+                outcome, reason, payload = 'FAILED', (
+                    'LAUNCH_FAILED' if isinstance(command, StartMappingCommand) else 'SAVE_FAILED'), None
+            with self._lock:
+                self._mapping_command = None
+                self._add(build_result(command.command_id, None, stream_id, self._now(), 'TERMINAL', outcome, reason,
+                                       payload))
+
+        self._run_async(work)
+
     def _handle_load_map(self, command: LoadMapCommand, stream_id: str) -> None:
-        if self._active is not None or len(self._results) >= self._max_results:
+        if self._active is not None or self._mapping_busy() or len(self._results) >= self._max_results:
             self._add(build_result(command.command_id, None, stream_id, self._now(), 'REJECTED', None, 'BUSY'))
             return
         if self._map_loader is None:
@@ -249,6 +322,8 @@ class CommandExecutor:
             self._reject(command, stream_id, 'EXPIRED')
         elif command.map_key != self._map_key or command.frame_id != self._frame_id:
             self._reject(command, stream_id, 'MAP_MISMATCH')
+        elif self._mapping_busy():
+            self._reject(command, stream_id, 'MAPPING')
         elif self._active is not None or len(self._results) >= self._max_results:
             # A full buffer means the backend has not heard earlier results: taking more work would risk losing them.
             self._reject(command, stream_id, 'BUSY')
@@ -316,6 +391,10 @@ class CommandExecutor:
         self._seen[command_id] = None
         while len(self._seen) > MAX_REMEMBERED_COMMANDS:
             self._seen.popitem(last=False)
+
+
+def _start_thread(work: Callable[[], None]) -> None:
+    threading.Thread(target=work, name='fleet-mapping-command', daemon=True).start()
 
 
 def _uuid(value: object) -> str:
