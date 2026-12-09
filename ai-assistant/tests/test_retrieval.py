@@ -1,6 +1,8 @@
 import json
+import tempfile
 import unittest
 import uuid
+from pathlib import Path
 
 from campus_assistant import evaluation as ev
 from campus_assistant.api import build_retriever, resolve_retrieval
@@ -19,6 +21,7 @@ from campus_assistant.retrieval import (
     HybridRetriever,
     chunk_doc,
     expand_query,
+    merge_adjacent,
     rrf,
     tokenize,
 )
@@ -42,7 +45,8 @@ class FakeEmbedder:
     name = "fake-embed"
     KEYWORDS = ("robot", "hoc phi", "thu vien", "lab", "tien")
 
-    def __init__(self, fail: bool = False, fail_query: bool = False) -> None:
+    def __init__(self, fail: bool = False, fail_query: bool = False, name: str = "fake-embed") -> None:
+        self.name = name
         self.fail = fail
         self.fail_query = fail_query
         self.calls: list[tuple[str, int]] = []
@@ -86,6 +90,25 @@ class TokenizeChunkTest(unittest.TestCase):
         self.assertEqual(max(range(3), key=lambda i: scores[i]), 1)
         self.assertEqual(scores[0], 0)
         self.assertEqual(rrf([[2, 0, 1], [0, 2]]), [0, 2, 1])
+
+
+    def test_merge_adjacent_joins_neighbours_of_one_file_only(self) -> None:
+        body = "## Phần dài\n" + "\n\n".join(f"Đoạn {i} " + "x" * 400 for i in range(5))
+        with TempContent({"campus/dai.md": doc("dai", body, title="Dài"), "campus/ve-robot.md": ROBOT}) as root:
+            docs = {d.title: d for d in ContentPack.load(root).docs}
+        long_chunks, robot = chunk_doc(docs["Dài"]), chunk_doc(docs["Về robot"])
+        self.assertEqual([c.seq for c in long_chunks], [0, 1, 2])
+        # 0 and 2 arrive apart, then 1 joins them into one run, read in file order with the heading once.
+        (item,) = merge_adjacent([long_chunks[0], long_chunks[2], long_chunks[1]])
+        self.assertEqual(item.source, "Dài")
+        self.assertTrue(item.text.startswith("[Dài › Phần dài]\n"))
+        self.assertEqual(item.text.count("[Dài"), 1)
+        self.assertLess(item.text.index("Đoạn 0"), item.text.index("Đoạn 4"))
+        self.assertEqual(len(merge_adjacent([long_chunks[0], long_chunks[2]])), 2)  # not neighbours
+        (both,) = merge_adjacent(robot)  # different headings keep their own label
+        self.assertIn("[Về robot › Cảm biến]", both.text)
+        self.assertIn("[Về robot › Ai điều khiển]", both.text)
+        self.assertEqual(len(merge_adjacent([long_chunks[1], robot[0]])), 2)  # seq 1 and 0, but another file
 
 
 class HybridRetrieverTest(unittest.IsolatedAsyncioTestCase):
@@ -168,6 +191,45 @@ class HybridRetrieverTest(unittest.IsolatedAsyncioTestCase):
         items = await r.select(None, "robot", [])
         self.assertEqual(([i.source for i in items], r.last_path), (["Về robot"], "bm25_fallback"))
 
+    async def test_min_similarity_drops_weak_dense_candidates(self) -> None:
+        loose = HybridRetriever(self.pack, FakeEmbedder(), top_k=2)
+        self.assertNotEqual(await loose.select(None, "xin chao", []), [])  # 0 = every dense candidate counts
+        strict = HybridRetriever(self.pack, FakeEmbedder(), top_k=2, min_similarity=0.5)
+        self.assertEqual(await strict.select(None, "xin chao", []), [])  # no word or meaning matches
+        self.assertEqual(strict.last_path, "hybrid")
+        items = await strict.select(None, "tien", [])  # a strong dense match survives the threshold
+        self.assertEqual([i.source for i in items], ["Học phí"])
+
+    async def test_vector_cache_reuses_document_vectors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp) / "vectors"
+            first = FakeEmbedder()
+            self.assertTrue(await HybridRetriever(self.pack, first, cache_dir=cache).warm())
+            self.assertEqual(first.calls, [("document", len(HybridRetriever(self.pack).chunks))])
+            (path,) = cache.glob("vectors-*.json")
+
+            second = FakeEmbedder()
+            r = HybridRetriever(self.pack, second, top_k=1, cache_dir=cache)
+            self.assertTrue(await r.warm())
+            self.assertEqual(second.calls, [])  # read from the file, no embedding call
+            self.assertEqual([i.source for i in await r.select(None, "tien", [])], ["Học phí"])
+            self.assertEqual(second.calls, [("query", 1)])
+
+            path.write_text("{not json", encoding="utf-8")
+            corrupt = FakeEmbedder()
+            self.assertTrue(await HybridRetriever(self.pack, corrupt, cache_dir=cache).warm())
+            self.assertEqual([t for t, _ in corrupt.calls], ["document"])  # embedded again and rewritten
+            self.assertEqual(len(json.loads(path.read_text(encoding="utf-8"))["vectors"]), len(r.chunks))
+
+            other = FakeEmbedder(name="other-model")
+            self.assertTrue(await HybridRetriever(self.pack, other, cache_dir=cache).warm())
+            self.assertEqual([t for t, _ in other.calls], ["document"])  # another model is another key
+            self.assertEqual(len(list(cache.glob("vectors-*.json"))), 2)
+
+            blocked = Path(tmp) / "a-file"
+            blocked.write_text("x", encoding="utf-8")
+            self.assertTrue(await HybridRetriever(self.pack, FakeEmbedder(), cache_dir=blocked).warm())  # ignored
+
 
 class RetrievalMetricsTest(unittest.IsolatedAsyncioTestCase):
     """scripts/eval_retrieval.py: recall@k and MRR from each question's needsContent."""
@@ -230,6 +292,15 @@ class ServiceWiringTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Phòng lab", provider.calls[0][1])  # only the retrieved chunk
 
 
+    async def test_no_relevant_chunk_answers_without_the_llm(self) -> None:
+        with TempContent(FILES) as root:
+            pack = ContentPack.load(root)
+        svc, provider = self.service(pack, HybridRetriever(pack, FakeEmbedder(), min_similarity=0.5))
+        outcome = await svc.answer(AnswerRequest(request_id=uuid.uuid4(), question="Xin chào"))
+        self.assertEqual((outcome.path, outcome.response.out_of_scope), ("no_content", True))
+        self.assertEqual(provider.calls, [])
+
+
 class ConfigAndEmbedderTest(unittest.IsolatedAsyncioTestCase):
     def test_retrieval_settings(self) -> None:
         base = {"AI_SERVICE_KEY": SERVICE_KEY, "AI_PROVIDER": "fake"}
@@ -243,6 +314,20 @@ class ConfigAndEmbedderTest(unittest.IsolatedAsyncioTestCase):
         s = Settings.from_env({**base, "AI_RETRIEVAL": "hybrid", "GEMINI_API_KEY": "secret-k"}).validate()
         self.assertEqual(s.gemini_embed_model, "gemini-embedding-001")
         self.assertNotIn("secret-k", repr(s))
+
+    def test_threshold_and_cache_settings(self) -> None:
+        base = {"AI_SERVICE_KEY": SERVICE_KEY, "AI_PROVIDER": "fake", "AI_RETRIEVAL": "hybrid", "GEMINI_API_KEY": "k"}
+        s = Settings.from_env(base).validate()
+        self.assertEqual((s.rag_min_similarity, s.embed_cache_dir), (0.0, None))  # both off by default
+        env = {**base, "AI_RAG_MIN_SIMILARITY": "0.6", "AI_EMBED_CACHE_DIR": "/var/cache/ai"}
+        s = Settings.from_env(env).validate()
+        self.assertEqual((s.rag_min_similarity, s.embed_cache_dir), (0.6, Path("/var/cache/ai")))
+        self.assertIsNone(Settings.from_env({**base, "AI_EMBED_CACHE_DIR": "  "}).validate().embed_cache_dir)
+        for bad in ("1.0", "-0.1"):
+            with self.subTest(bad=bad), self.assertRaises(ConfigError):
+                Settings.from_env({**base, "AI_RAG_MIN_SIMILARITY": bad}).validate()
+        r = build_retriever(s, ContentPack.load(REPO_AI / "content"))
+        self.assertEqual((r.min_similarity, r.cache_dir), (0.6, Path("/var/cache/ai")))
 
     def test_build_retriever_per_mode(self) -> None:
         pack = ContentPack.load(REPO_AI / "content")

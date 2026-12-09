@@ -51,6 +51,8 @@ class Settings:
     rag_top_k: int = 6
     rag_budget_chars: int = 8000
     rag_auto_threshold_chars: int = 24_000  # AI_RETRIEVAL=auto: full pack up to this size, RAG above
+    rag_min_similarity: float = 0.0  # hybrid: dense candidates below this cosine are dropped (0 = keep all)
+    embed_cache_dir: Path | None = None  # hybrid: document vectors cached here across restarts (None = off)
 
     def validate(self) -> Settings:
         if len(self.service_key) < 16:
@@ -76,6 +78,8 @@ class Settings:
         if not rag_ok or not 0 < self.embed_timeout_s < self.request_budget_s:
             raise ConfigError("AI_RAG_TOP_K >= 1, AI_RAG_BUDGET_CHARS and AI_RAG_AUTO_THRESHOLD_CHARS >= 1000, "
                               "embed timeout within the budget")
+        if not 0.0 <= self.rag_min_similarity < 1.0:
+            raise ConfigError("AI_RAG_MIN_SIMILARITY must be in [0, 1)")
         if self.max_concurrent_llm_calls < 1 or self.cache_max_entries < 0:
             raise ConfigError("concurrency must be >= 1 and cache size >= 0")
         return self
@@ -94,6 +98,7 @@ class Settings:
                 raise ConfigError(f"{name} must be a number") from exc
 
         content = e.get("AI_CONTENT_DIR", "").strip()
+        embed_cache = e.get("AI_EMBED_CACHE_DIR", "").strip()
         return cls(
             service_key=e.get("AI_SERVICE_KEY", "").strip(),
             provider=e.get("AI_PROVIDER", "gemini").strip().lower() or "gemini",
@@ -125,6 +130,8 @@ class Settings:
             rag_top_k=num("AI_RAG_TOP_K", cls.rag_top_k, int),
             rag_budget_chars=num("AI_RAG_BUDGET_CHARS", cls.rag_budget_chars, int),
             rag_auto_threshold_chars=num("AI_RAG_AUTO_THRESHOLD_CHARS", cls.rag_auto_threshold_chars, int),
+            rag_min_similarity=num("AI_RAG_MIN_SIMILARITY", cls.rag_min_similarity),
+            embed_cache_dir=Path(embed_cache) if embed_cache else None,
         )
 
 
