@@ -110,8 +110,68 @@ jobs:
             echo 'missing=true' >> "$GITHUB_OUTPUT"
           fi
 
+  # Verification runs as three parallel jobs (they used to be one serial job of ~14 min).
+  # Each runs one SMARTCAMPUS_VERIFY_STAGE of backend/scripts/verify; together they run
+  # exactly the same checks and tests as the unset (all) stage used locally.
+  # Job id stays `verify`: backend/scripts/test-ci-deployed-base.py reads the workflow up to it.
   verify:
-    name: Verify backend
+    name: Verify backend build and unit tests
+    needs: changes
+    if: needs.changes.outputs.backend_changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      # Strict mode: no unit/integration test may skip. SqlIntegration is excluded by
+      # filter here and runs in verify-sql; this job has no SQL Server.
+      SMARTCAMPUS_REQUIRE_SQL_TESTS: "true"
+      SMARTCAMPUS_VERIFY_STAGE: unit
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10 with NuGet cache
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: backend/global.json
+          cache: true
+          cache-dependency-path: backend/**/packages.lock.json
+
+      - name: Build (-warnaserror) and run UnitTests + IntegrationTests (Category!=SqlIntegration)
+        env:
+          SMARTCAMPUS_TEST_RESULTS_DIR: ${{ runner.temp }}/backend-test-results
+        run: bash backend/scripts/verify
+
+      - name: Upload backend test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results-unit-${{ github.run_id }}
+          path: ${{ runner.temp }}/backend-test-results
+          if-no-files-found: warn
+          retention-days: 7
+
+  verify-scripts:
+    name: Verify backend deploy/CI scripts
+    needs: changes
+    if: needs.changes.outputs.backend_changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # bash -n plus the python/bash deploy-script tests; no .NET and no SQL Server.
+      - name: Run backend script verification
+        env:
+          SMARTCAMPUS_VERIFY_STAGE: scripts
+        run: bash backend/scripts/verify
+
+  verify-sql:
+    name: Verify backend SQL integration tests
     needs: changes
     if: needs.changes.outputs.backend_changed == 'true'
     runs-on: ubuntu-24.04
@@ -129,11 +189,21 @@ jobs:
           - 1433:1433
     env:
       SMARTCAMPUS_REQUIRE_SQL_TESTS: "true"
+      SMARTCAMPUS_VERIFY_STAGE: sql
       SMARTCAMPUS_SCHEMA_TEST_CONNECTION: "Server=localhost,1433;Database=master;User ID=sa;Password=Aa1!CI-${{ github.run_id }}-Run-${{ github.run_attempt }};Encrypt=True;TrustServerCertificate=True;Connect Timeout=15"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Set up .NET 10 with NuGet cache
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: backend/global.json
+          cache: true
+          cache-dependency-path: backend/**/packages.lock.json
+
+      # Measured on main (5 runs, 09/12/2026): 0-1 s, because the container boots during
+      # "Initialize containers". Well under 60 s, so the CU27 Developer image is kept.
       - name: Wait for SQL Server readiness
         env:
           SQLSERVER_CONTAINER_ID: ${{ job.services.sqlserver.id }}
@@ -142,7 +212,7 @@ jobs:
           for attempt in $(seq 1 40); do
             if docker exec "$SQLSERVER_CONTAINER_ID" /bin/bash -c \
               'export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"; /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -l 5 -Q "SELECT 1" -o /dev/null'; then
-              echo "SQL Server answered SELECT 1."
+              echo "SQL Server answered SELECT 1 after $SECONDS s."
               exit 0
             fi
             state=$(docker inspect --format '{{.State.Status}}' "$SQLSERVER_CONTAINER_ID" 2>/dev/null || true)
@@ -154,14 +224,7 @@ jobs:
           docker logs --tail 120 "$SQLSERVER_CONTAINER_ID" || true
           exit 1
 
-      - name: Set up .NET 10 with NuGet cache
-        uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: backend/global.json
-          cache: true
-          cache-dependency-path: backend/**/packages.lock.json
-
-      - name: Run backend verification
+      - name: Build (-warnaserror) and run IntegrationTests (Category=SqlIntegration)
         env:
           SMARTCAMPUS_TEST_RESULTS_DIR: ${{ runner.temp }}/backend-test-results
         run: bash backend/scripts/verify
@@ -170,7 +233,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: backend-test-results-${{ github.run_id }}
+          name: backend-test-results-sql-${{ github.run_id }}
           path: ${{ runner.temp }}/backend-test-results
           if-no-files-found: warn
           retention-days: 7
@@ -404,7 +467,7 @@ jobs:
   release-manifest:
     name: Finalize verified backend release manifest
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.release_needed == 'true'
-    needs: [changes, verify, image-main]
+    needs: [changes, verify, verify-scripts, verify-sql, image-main]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
