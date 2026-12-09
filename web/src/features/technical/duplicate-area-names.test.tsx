@@ -81,18 +81,18 @@ describe('shared area names on Technical screens', () => {
   it('refuses a new area whose name another area has while it is typed, then accepts a new name', async () => {
     stubApi()
     renderPage(<TechnicalMapsPage />)
-    const dialog = within(await screen.findByRole('region', { name: 'Tải lên bản đồ mới' }))
-    await waitFor(() => expect(dialog.queryByText('Đang tải danh sách khu vực…')).not.toBeInTheDocument())
-    fireEvent.change(dialog.getByLabelText('Tên khu vực'), { target: { value: '  betea ' } })
-    expect(dialog.getByRole('alert')).toHaveTextContent('Đã có khu vực tên Betea (betea). Chọn Khu vực đã có hoặc đặt tên khác.')
-    expect(dialog.getByLabelText('Tên khu vực')).toHaveAttribute('aria-invalid', 'true')
+    const panel = within(await screen.findByRole('region', { name: 'Thêm bản đồ' }))
+    await waitFor(() => expect(panel.queryByText('Đang tải danh sách khu vực…')).not.toBeInTheDocument())
+    fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: '  betea ' } })
+    expect(panel.getByRole('alert')).toHaveTextContent('Đã có khu vực tên Betea (betea). Chọn khu vực đó trong danh sách hoặc đặt tên khác.')
+    expect(panel.getByLabelText('Tên khu vực')).toHaveAttribute('aria-invalid', 'true')
     // The key made from the taken name is that area's key too; one sentence says it, not two.
-    expect(dialog.getAllByRole('alert')).toHaveLength(1)
-    expect(screen.getByRole('button', { name: 'Tải lên bản đồ' })).toBeDisabled()
+    expect(panel.getAllByRole('alert')).toHaveLength(1)
+    expect(panel.getByRole('button', { name: 'Tải lên' })).toBeDisabled()
 
-    fireEvent.change(dialog.getByLabelText('Tên khu vực'), { target: { value: 'Betea tầng 2' } })
-    expect(dialog.queryByRole('alert')).not.toBeInTheDocument()
-    expect(dialog.getByLabelText('Tên khu vực')).toHaveAttribute('aria-invalid', 'false')
+    fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Betea tầng 2' } })
+    expect(panel.queryByRole('alert')).not.toBeInTheDocument()
+    expect(panel.getByLabelText('Tên khu vực')).toHaveAttribute('aria-invalid', 'false')
   })
 
   it('names the area key in the robot map line when the area name is shared, and not otherwise', async () => {
