@@ -46,8 +46,8 @@ describe('MapVersionTable', () => {
     expect(row).toHaveTextContent('Phiên bản 1 · mới nhất')
     expect(row).toHaveTextContent('Tải lên 29/10/2026 10:00')
     expect(row).toHaveTextContent('amr_01 đang dùng')
-    // The pill says the robot's readiness only: the map it is on is the row itself.
-    expect(within(row).getByText('Sẵn sàng')).toBeInTheDocument()
+    // The pill shows the deployment check status ("Đã kiểm · <robot>" or "Chưa kiểm").
+    expect(within(row).getByText('Đã kiểm · amr_01')).toBeInTheDocument()
     expect(within(row).queryByRole('button', { name: 'Ghi kết quả kiểm tra' })).not.toBeInTheDocument()
     // Every area names its key, so two areas called "Tầng 6" are never confused (ADR-0041).
     expect(within(area).getByText('tang-6')).toBeInTheDocument()
@@ -74,7 +74,7 @@ describe('MapVersionTable', () => {
   })
 
   it('says which robot runs the area, read-only, and links to that robot to change it', () => {
-    show([version('a', 'A', 2, passed), version('a', 'A', 1, running({ id: 'robot-7', robotCode: 'amr_07', displayName: 'AMR 07', readiness: ready('A · v1') }))])
+    show([version('a', 'A', 2, passed), version('a', 'A', 1, { ...passed, ...running({ id: 'robot-7', robotCode: 'amr_07', displayName: 'AMR 07', readiness: ready('A · v1') }) })])
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v2' }))
     const newest = screen.getByRole('dialog', { name: 'A · v2' })
     expect(newest).toHaveTextContent('AMR 07 đang chạy phiên bản 1.')
@@ -129,10 +129,29 @@ describe('MapVersionTable', () => {
     raster.state = { map: null, error: null, retry: vi.fn() }
   })
 
-  it('gives each version one quiet pill: red for a broken file or failed check, grey while unchecked, none once passed', () => {
-    show([version('a', 'A', 3), version('b', 'B', 2, { technicalCheckStatus: 'FAILED' }), version('c', 'C', 1, { map: { ...version('c', 'C', 1).map, validationStatus: 'INVALID' } as MapVersionItem['map'] }), version('d', 'D', 1, passed)])
+  it('computes check status pill from deployment check data: Chưa kiểm when no PASS (including FAIL-only), Đã kiểm · <robot> for latest PASS, and Tệp không hợp lệ for invalid files', () => {
+    const multiplePasses: Partial<MapVersionItem> = {
+      technicalCheckStatus: 'PASSED',
+      canUseForPoiPreparation: true,
+      preparationBlockReasonCode: null,
+      preparationBlockReason: null,
+      preparationEvidence: { id: 'chk-1', mapVersionId: 'e-1', robotCode: 'amr_01', packageSha256: 'a'.repeat(64), localizationPassed: true, displayPassed: true, passed: true, evidenceNote: 'OK', checkedAt: '2026-10-30T08:14:00Z' },
+      latestDeployment: { id: 'chk-2', mapVersionId: 'e-1', robotCode: 'amr_05', packageSha256: 'a'.repeat(64), localizationPassed: true, displayPassed: true, passed: true, evidenceNote: 'OK', checkedAt: '2026-12-09T09:00:00Z' },
+    }
+    const failOnly: Partial<MapVersionItem> = {
+      technicalCheckStatus: 'FAILED',
+      latestDeployment: { id: 'chk-fail', mapVersionId: 'b-2', robotCode: 'amr_02', packageSha256: 'a'.repeat(64), localizationPassed: false, displayPassed: false, passed: false, evidenceNote: 'Drift', checkedAt: '2026-12-08T09:00:00Z' },
+      preparationEvidence: null,
+    }
+    show([
+      version('a', 'A', 3),
+      version('b', 'B', 2, failOnly),
+      version('c', 'C', 1, { map: { ...version('c', 'C', 1).map, validationStatus: 'INVALID' } as MapVersionItem['map'] }),
+      version('d', 'D', 1, passed),
+      version('e', 'E', 1, multiplePasses),
+    ])
     const pill = (area: HTMLElement) => versionRows(area)[0].querySelector('span.rounded-full.whitespace-nowrap')?.textContent ?? null
-    expect(areaBlocks().map(pill)).toEqual(['Chưa kiểm tra triển khai', 'Kiểm tra triển khai chưa đạt', 'Tệp không hợp lệ', null])
+    expect(areaBlocks().map(pill)).toEqual(['Chưa kiểm', 'Chưa kiểm', 'Tệp không hợp lệ', 'Đã kiểm · amr_01', 'Đã kiểm · amr_05'])
     expect(versionRows(areaBlocks()[3])[0]).toHaveTextContent('Dùng được để soạn POI')
   })
 
@@ -224,22 +243,66 @@ describe('MapVersionTable', () => {
       expect(within(history).getAllByRole('listitem').map(item => item.textContent)).toEqual([expect.stringContaining('Chỉnh từ v1'), expect.stringContaining('Robot quét · amr_05 · 09/12')])
     })
 
-    it('offers Tải về and Tải bản chỉnh on a scanned or edited version, and not on an uploaded one', () => {
+    it('offers Tải về on all versions and Tải bản chỉnh (with next-version hint) only on scanned or edited versions, not on uploaded ones', () => {
       show([withSource(version('b', 'B', 2), edited), withSource(version('b', 'B', 1), scanned), withSource(version('a', 'A', 1), { source: 'UPLOAD' })])
       fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết B · v2' }))
       let detail = within(screen.getByRole('dialog', { name: 'B · v2' }))
       expect(detail.getByRole('button', { name: 'Tải về' })).toBeInTheDocument()
       expect(detail.getByRole('button', { name: 'Tải bản chỉnh' })).toBeInTheDocument()
+      expect(detail.getByText('Bản chỉnh sẽ thành phiên bản kế tiếp của B.')).toBeInTheDocument()
       fireEvent.click(detail.getByRole('button', { name: 'Xem phiên bản 1' }))
       detail = within(screen.getByRole('dialog', { name: 'B · v1' }))
+      expect(detail.getByRole('button', { name: 'Tải về' })).toBeInTheDocument()
       expect(detail.getByRole('button', { name: 'Tải bản chỉnh' })).toBeInTheDocument()
+      expect(detail.getByText('Bản chỉnh sẽ thành phiên bản kế tiếp của B.')).toBeInTheDocument()
       fireEvent.click(detail.getByRole('button', { name: 'Đóng' }))
       fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v1' }))
       detail = within(screen.getByRole('dialog', { name: 'A · v1' }))
       expect(detail.queryByRole('button', { name: 'Tải bản chỉnh' })).not.toBeInTheDocument()
-      expect(detail.queryByRole('button', { name: 'Tải về' })).not.toBeInTheDocument()
-      // The uploaded package still downloads from the Tệp row, as before.
-      expect(detail.getByRole('button', { name: 'Tải tệp bản đồ (.zip)' })).toBeInTheDocument()
+      expect(detail.queryByText(/Bản chỉnh sẽ thành phiên bản kế tiếp/)).not.toBeInTheDocument()
+      expect(detail.getByRole('button', { name: 'Tải về' })).toBeInTheDocument()
+    })
+
+    it('offers "Gán cho robot để kiểm" and "Tải về" on an unchecked valid version, opening the assignment modal preselected with that version and policy note', async () => {
+      const uncheckedScanned = withSource(version('b', 'B', 2), { ...scanned, scannedByRobotId: 'robot-5', mapKey: 'b-v2' })
+      const checkedPrev = withSource(version('b', 'B', 1, passed), { source: 'UPLOAD', mapKey: 'b-v1' })
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input), 'http://localhost')
+        if (url.pathname === '/api/technical/physical-robots') {
+          return new Response(JSON.stringify({
+            success: true,
+            data: [{
+              id: 'robot-5', robotCode: 'amr_05', displayName: 'Robot 5', firstAcceptedSyncAt: '2026-12-09T01:00:00Z',
+              firstAcceptedMapKey: null, firstAcceptedFrameId: null, connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-12-09T02:00:00Z',
+              rowVersion: 'AAAA', credentialStatus: 'ACTIVE', assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null,
+              assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null, latestDeployedMapKey: null,
+              latestDeployedFrameId: null, latestDeploymentPassed: null, needsInspection: false, currentTourId: null, currentTourName: null,
+              currentTourState: null, isDispatchEnabled: false, activeMappingSession: null,
+            }],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (url.pathname === '/api/technical/map-areas') {
+          return new Response(JSON.stringify({ success: true, data: [{ areaKey: 'b', displayName: 'B' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (url.pathname === '/api/maps/versions') {
+          return new Response(JSON.stringify({ success: true, data: [uncheckedScanned, checkedPrev] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return new Response(JSON.stringify({ success: true, data: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }))
+
+      show([uncheckedScanned, checkedPrev])
+      fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết B · v2' }))
+      const detail = within(screen.getByRole('dialog', { name: 'B · v2' }))
+      expect(detail.getByRole('button', { name: 'Tải về' })).toBeInTheDocument()
+      const assignBtn = detail.getByRole('button', { name: 'Gán cho robot để kiểm' })
+      expect(assignBtn).toBeInTheDocument()
+
+      fireEvent.click(assignBtn)
+      const modal = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_05' }))
+      expect(modal.getByText(/Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này\./)).toBeInTheDocument()
+      await waitFor(() => expect(modal.getByLabelText('Phiên bản bản đồ')).toHaveValue('b-2'))
+      expect(modal.getByRole('option', { name: /Phiên bản 2 \(mới nhất\) .* \(chưa kiểm\)/ })).toBeInTheDocument()
+      expect(modal.getByRole('option', { name: /Phiên bản 1 .* \(đã kiểm · amr_01\)/ })).toBeInTheDocument()
     })
 
     it('sends the chosen edited package to the version\'s edited-package endpoint and opens the new version', async () => {

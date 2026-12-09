@@ -1,9 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
+import { useAuthStore } from '../../stores/auth-store'
 import { DeploymentCheckForm } from './DeploymentCheckForm'
 import { deploymentFormText, mapLoadStatusText } from './technical-format'
-import type { MapVersion, PhysicalRobotOption, RobotMapLoadStatus } from './api/technical'
+import type { MapVersion, PhysicalRobotOption, RobotCredentialView, RobotMapLoadStatus } from './api/technical'
 
 const map: MapVersion = {
   id: 'map-v2',
@@ -162,4 +165,199 @@ describe('Robot self-load map UI (ADR-0090)', () => {
     expect(screen.getByRole('button', { name: 'Ghi PASS' })).toBeDisabled()
     expect(screen.getByText('Chưa lưu được: tick ô đối chiếu vị trí tại chỗ.')).toBeInTheDocument()
   })
+
+  it('shows waiting spinner without red X while LoadMap is open, neutral idle when NOT_LOADED, red X only on FAILED, and green check when LOADED', () => {
+    const mapLoadedRow = () => within(screen.getByText('Robot đã tự nạp đúng gói bản đồ').closest('li')!)
+    const { rerender } = renderForm(makeRobot({
+      state: 'LOADING',
+      loadedMapVersionId: null,
+      loadedPackageSha256: null,
+      mapLoadedAt: null,
+      openCommandId: 'cmd-1',
+      openCommandState: 'DELIVERED',
+      lastErrorCode: null,
+      lastErrorAt: null,
+      matchesAssignedMap: false,
+      reportingAfterLoad: false,
+    }))
+
+    expect(mapLoadedRow().getByLabelText('Đang tải và nạp')).toBeInTheDocument()
+    expect(mapLoadedRow().getByText('Đang tải và nạp…')).toBeInTheDocument()
+    expect(mapLoadedRow().queryByLabelText('Chưa đạt')).not.toBeInTheDocument()
+
+    // Even if an openCommandId lingers with another state, open LoadMap still renders the waiting state, not red X.
+    rerender(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <DeploymentCheckForm
+          robot={makeRobot({
+            state: 'NOT_LOADED',
+            loadedMapVersionId: null,
+            loadedPackageSha256: null,
+            mapLoadedAt: null,
+            openCommandId: 'cmd-2',
+            openCommandState: 'PENDING',
+            lastErrorCode: null,
+            lastErrorAt: null,
+            matchesAssignedMap: false,
+            reportingAfterLoad: false,
+          })}
+          map={map}
+          onDone={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      </QueryClientProvider>,
+    )
+    expect(mapLoadedRow().getByLabelText('Đang tải và nạp')).toBeInTheDocument()
+    expect(mapLoadedRow().getByText('Đang tải và nạp…')).toBeInTheDocument()
+    expect(mapLoadedRow().queryByLabelText('Chưa đạt')).not.toBeInTheDocument()
+
+    // NOT_LOADED with no open command shows neutral idle state, still without red X.
+    rerender(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <DeploymentCheckForm
+          robot={makeRobot({
+            state: 'NOT_LOADED',
+            loadedMapVersionId: null,
+            loadedPackageSha256: null,
+            mapLoadedAt: null,
+            openCommandId: null,
+            openCommandState: null,
+            lastErrorCode: null,
+            lastErrorAt: null,
+            matchesAssignedMap: false,
+            reportingAfterLoad: false,
+          })}
+          map={map}
+          onDone={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      </QueryClientProvider>,
+    )
+    expect(mapLoadedRow().getByLabelText('Chưa nạp')).toBeInTheDocument()
+    expect(mapLoadedRow().queryByLabelText('Chưa đạt')).not.toBeInTheDocument()
+
+    // Red X appears ONLY when LoadMap FAILED, with reason.
+    rerender(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <DeploymentCheckForm
+          robot={makeRobot({
+            state: 'FAILED',
+            loadedMapVersionId: null,
+            loadedPackageSha256: null,
+            mapLoadedAt: null,
+            openCommandId: null,
+            openCommandState: null,
+            lastErrorCode: 'CHECKSUM_MISMATCH',
+            lastErrorAt: '2026-12-07T02:04:00Z',
+            matchesAssignedMap: false,
+            reportingAfterLoad: false,
+          })}
+          map={map}
+          onDone={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      </QueryClientProvider>,
+    )
+    expect(mapLoadedRow().getByLabelText('Chưa đạt')).toBeInTheDocument()
+    expect(mapLoadedRow().getByText('Nạp thất bại: Checksum gói bản đồ không khớp.')).toBeInTheDocument()
+
+    // LOADED on the matching assigned map renders green Check with checksum.
+    rerender(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <DeploymentCheckForm
+          robot={makeRobot({
+            state: 'LOADED',
+            loadedMapVersionId: 'map-v2',
+            loadedPackageSha256: 'ab'.repeat(32),
+            mapLoadedAt: '2026-12-07T02:04:00Z',
+            openCommandId: null,
+            openCommandState: null,
+            lastErrorCode: null,
+            lastErrorAt: null,
+            matchesAssignedMap: true,
+            reportingAfterLoad: true,
+          })}
+          map={map}
+          onDone={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      </QueryClientProvider>,
+    )
+    expect(mapLoadedRow().getByLabelText('Đạt')).toBeInTheDocument()
+    expect(mapLoadedRow().getByText(/Đã nạp đúng gói \(checksum abababab…abab\)\./)).toBeInTheDocument()
+  })
+})
+
+describe('Robot self-load map 5s polling fallback in setup dialog', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    useAuthStore.getState().logout()
+  })
+
+  it('updates DeploymentCheckForm from waiting spinner to green check automatically via 5s poll', async () => {
+    const mapItem = {
+      map, runningRobot: null, latestDeployment: null, technicalCheckStatus: 'PENDING',
+      canUseForPoiPreparation: false, preparationBlockReasonCode: null, preparationBlockReason: null,
+      preparationEvidence: null, currentlyDeployedOn: [],
+    }
+    const credential: RobotCredentialView = {
+      robotCode: 'amr_01', status: 'ACTIVE', issuedAt: '2026-12-07T00:50:00Z', issuedByUserId: 'tech-1', issuedByName: 'Tech',
+      hint: 'ab12', revokedAt: null, revokedByUserId: null, revokedByName: null, rowVersion: 'AAAAAAAAAAA=', history: [],
+    }
+    let currentRobot = makeRobot({
+      state: 'LOADING',
+      loadedMapVersionId: null,
+      loadedPackageSha256: null,
+      mapLoadedAt: null,
+      openCommandId: 'cmd-1',
+      openCommandState: 'DELIVERED',
+      lastErrorCode: null,
+      lastErrorAt: null,
+      matchesAssignedMap: false,
+      reportingAfterLoad: false,
+    })
+
+    useAuthStore.getState().setAuth('token', { userId: 'tech-1', username: 'tech', role: 'TechnicalStaff' })
+    const ok = (data: unknown) => new Response(JSON.stringify({ success: true, message: 'OK', data, errors: null }), {
+      status: 200, headers: { 'Content-Type': 'application/json' },
+    })
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/maps/versions') return ok([mapItem])
+      if (url.pathname === '/api/technical/physical-robots') return ok([currentRobot])
+      if (url.pathname === '/api/robots/amr_01/credential') return ok(credential)
+      return ok([])
+    }))
+
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/technical/robots?robot=robot-1']}>
+          <Routes><Route path="/technical/robots" element={<TechnicalRobotsPage />} /></Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'AMR 01' }))
+    fireEvent.click(await dialog.findByRole('button', { name: 'Kiểm tra triển khai' }))
+    const mapLoadedRow = () => within(dialog.getByText('Robot đã tự nạp đúng gói bản đồ').closest('li')!)
+    expect(mapLoadedRow().getByLabelText('Đang tải và nạp')).toBeInTheDocument()
+    expect(mapLoadedRow().getByText('Đang tải và nạp…')).toBeInTheDocument()
+    expect(mapLoadedRow().queryByLabelText('Chưa đạt')).not.toBeInTheDocument()
+
+    currentRobot = makeRobot({
+      state: 'LOADED',
+      loadedMapVersionId: 'map-v2',
+      loadedPackageSha256: 'ab'.repeat(32),
+      mapLoadedAt: '2026-12-07T02:04:00Z',
+      openCommandId: null,
+      openCommandState: null,
+      lastErrorCode: null,
+      lastErrorAt: null,
+      matchesAssignedMap: true,
+      reportingAfterLoad: true,
+    })
+
+    expect(await mapLoadedRow().findByLabelText('Đạt', undefined, { timeout: 7000 })).toBeInTheDocument()
+    expect(mapLoadedRow().getByText(/Đã nạp đúng gói/)).toBeInTheDocument()
+  }, 10_000)
 })

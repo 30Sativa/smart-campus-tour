@@ -1,0 +1,403 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useNavigate } from 'react-router'
+import { FileArchive, Upload } from 'lucide-react'
+import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
+import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
+import type { MapVersionItem, PhysicalRobotOption } from './api/technical'
+import { areaKeyFrom, areaLabel, duplicateAreaNames, sameAreaName } from './poi-labels'
+import { scanEligibility } from './robot-readiness'
+import { errorText, mappingText, mapUploadFieldErrors } from './technical-format'
+import { useClearRobotMap, useMapAreas, useMapShortLabel, usePhysicalRobots, useStartMappingSession, useUploadMap } from './technical-hooks'
+import { prefersReducedMotion } from './technical-motion'
+import { mappingSessionPath } from './technical-nav'
+import { TechPanelHead, techPanelClass } from './TechnicalUi'
+
+export type AddMapSource = 'upload' | 'scan'
+
+export const NEW_AREA_VALUE = '__new__'
+const AREA_KEY_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/
+
+const formatSize = (bytes: number) =>
+  bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
+
+export type AddMapPanelProps = {
+  /** Active (non-retired) map versions, used to count existing versions per area in the selector. */
+  activeVersions: MapVersionItem[]
+  initialSource?: AddMapSource
+  initialAreaKey?: string
+  initialRobotId?: string
+  focusOnMount?: boolean
+  onDone?: () => void
+}
+
+/**
+ * Unified "Thêm bản đồ" box: 1) Nguồn ([Tải tệp .zip] | [Quét bằng robot]) with its source-specific input,
+ * 2) Khu vực (single dropdown starting with "+ Khu vực mới" plus existing areas with code and version count),
+ * 3) one action button ("Tải lên" or "Bắt đầu quét").
+ */
+export function AddMapPanel({
+  activeVersions,
+  initialSource = 'upload',
+  initialAreaKey,
+  initialRobotId,
+  focusOnMount = false,
+  onDone,
+}: AddMapPanelProps) {
+  const navigate = useNavigate()
+  const panelRef = useRef<HTMLElement>(null)
+  const areas = useMapAreas()
+  const upload = useUploadMap()
+  const start = useStartMappingSession()
+  const clearMap = useClearRobotMap()
+  const mapLabelOf = useMapShortLabel()
+
+  const [source, setSource] = useState<AddMapSource>(initialSource)
+  const robots = usePhysicalRobots(source === 'scan')
+
+  const [areaChoice, setAreaChoice] = useState<string>(initialAreaKey ?? NEW_AREA_VALUE)
+  const [newName, setNewName] = useState('')
+  const [newKey, setNewKey] = useState('')
+  const [keyEdited, setKeyEdited] = useState(false)
+
+  const [packageFile, setPackageFile] = useState<File | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const [robotId, setRobotId] = useState(initialRobotId ?? '')
+  const [unassigning, setUnassigning] = useState<PhysicalRobotOption | null>(null)
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID())
+
+  useEffect(() => {
+    if (!focusOnMount || !panelRef.current) return
+    panelRef.current.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
+    panelRef.current.querySelector<HTMLElement>('input[type=radio]:checked, select, input:not([type=radio])')?.focus({ preventScroll: true })
+  }, [focusOnMount])
+
+  const versionCountByArea = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const item of activeVersions) counts.set(item.map.areaKey, (counts.get(item.map.areaKey) ?? 0) + 1)
+    return counts
+  }, [activeVersions])
+
+  const isNew = areaChoice === NEW_AREA_VALUE
+  const uploadErrors = upload.error ? mapUploadFieldErrors(upload.error) : {}
+  const selectedExistingArea = !isNew ? areas.data?.find(area => area.areaKey === areaChoice) : undefined
+  const takenNameArea = isNew && newName.trim() ? areas.data?.find(area => sameAreaName(area.displayName, newName)) : undefined
+  const matchingKeyArea = isNew && newKey ? areas.data?.find(area => area.areaKey === newKey) : undefined
+  const duplicateNewKey = isNew && Boolean(matchingKeyArea)
+  const invalidNewKey = isNew && Boolean(newKey) && !AREA_KEY_PATTERN.test(newKey)
+
+  const areaReady = !areas.isPending && !areas.isError && (isNew
+    ? Boolean(newName.trim() && newKey && !invalidNewKey && !duplicateNewKey && !takenNameArea)
+    : Boolean(selectedExistingArea))
+
+  const listedRobots = useMemo(
+    () => (robots.data ?? [])
+      .map(robot => ({ robot, eligibility: scanEligibility(robot) }))
+      .filter((entry): entry is { robot: PhysicalRobotOption; eligibility: NonNullable<ReturnType<typeof scanEligibility>> } => entry.eligibility !== null),
+    [robots.data],
+  )
+  const eligibleRobots = useMemo(() => listedRobots.filter(entry => entry.eligibility === 'eligible'), [listedRobots])
+  const chosenRobot = eligibleRobots.find(entry => entry.robot.id === robotId)?.robot
+
+  const fieldChanged = () => {
+    upload.reset()
+    start.reset()
+    setRequestId(crypto.randomUUID())
+  }
+  const switchSource = (next: AddMapSource) => {
+    if (next === source) return
+    setSource(next)
+    fieldChanged()
+  }
+  const pickFile = (file: File | null | undefined) => {
+    setPackageFile(file ?? null)
+    fieldChanged()
+  }
+
+  const assignedMapText = (robot: PhysicalRobotOption) =>
+    mapLabelOf(robot.assignedMapVersionId)
+    ?? (robot.assignedAreaName && robot.assignedVersionNumber != null ? `${robot.assignedAreaName} · v${robot.assignedVersionNumber}` : robot.assignedMapKey ?? 'bản đồ hiện tại')
+
+  const pending = source === 'upload' ? upload.isPending : start.isPending
+  const canSubmit = source === 'upload'
+    ? Boolean(packageFile) && areaReady && !upload.isPending
+    : Boolean(chosenRobot) && areaReady && !start.isPending
+
+  const missing = source === 'upload'
+    ? (!packageFile ? 'Chọn tệp bản đồ (.zip).' : !areaReady && !duplicateNewKey && !takenNameArea && !invalidNewKey ? (isNew ? 'Nhập tên khu vực.' : 'Chọn khu vực.') : null)
+    : (!chosenRobot ? 'Chọn robot đủ điều kiện để quét.' : !areaReady && !duplicateNewKey && !takenNameArea && !invalidNewKey ? (isNew ? 'Nhập tên khu vực.' : 'Chọn khu vực.') : null)
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!canSubmit) return
+    if (source === 'upload') {
+      if (!packageFile) return
+      const areaKey = isNew ? newKey : selectedExistingArea!.areaKey
+      const areaName = isNew ? newName.trim() : selectedExistingArea!.displayName
+      upload.mutate({ areaKey, areaName, requestId, package: packageFile }, {
+        onSuccess: () => {
+          setPackageFile(null)
+          setAreaChoice(NEW_AREA_VALUE)
+          setNewName('')
+          setNewKey('')
+          setKeyEdited(false)
+          setRequestId(crypto.randomUUID())
+          upload.reset()
+          onDone?.()
+        },
+      })
+      return
+    }
+    if (!chosenRobot) return
+    const input = isNew
+      ? { requestId, robotId: chosenRobot.id, newArea: { areaKey: newKey, displayName: newName.trim() } }
+      : { requestId, robotId: chosenRobot.id, areaKey: selectedExistingArea!.areaKey }
+    start.mutate(input, { onSuccess: session => navigate(mappingSessionPath(session.id)) })
+  }
+
+  const segment = (active: boolean) =>
+    `flex-1 cursor-pointer rounded-lg px-3 py-[5px] text-center text-[13px] font-semibold transition-colors duration-150 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#5b9dc9] motion-reduce:transition-none ${active ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]' : 'text-[#5b6b7f] hover:text-[#0f172a]'}`
+  const dropTone = uploadErrors.package ? 'border-[#f5c8c2] bg-[#fff4f2]' : dragging ? 'border-[#2d719e] bg-[#e3f0fa]' : 'border-[#b9cde0] bg-[#f1f8fe] hover:border-[#9cc3de]'
+  const targetName = initialAreaKey && selectedExistingArea
+    ? areaLabel(selectedExistingArea.displayName, selectedExistingArea.areaKey, duplicateAreaNames((areas.data ?? []).map(area => ({ areaKey: area.areaKey, name: area.displayName }))))
+    : null
+
+  return (
+    <>
+      <section ref={panelRef} className={`${techPanelClass} scroll-mt-4`} aria-label={mappingText.addMapTitle}>
+        <TechPanelHead
+          title={mappingText.addMapTitle}
+          description={targetName ? `Phiên bản mới cho ${targetName}` : mappingText.addMapDescription}
+        />
+        <form id="add-map-form" className="grid gap-4 px-[18px] py-4" onSubmit={submit}>
+          {/* Bước 1: Nguồn */}
+          <fieldset>
+            <legend className={labelClass}>Nguồn</legend>
+            <div className="mt-1 flex gap-0.5 rounded-[10px] bg-[#eef2f6] p-[3px]">
+              <label className={segment(source === 'upload')}>
+                <input className="sr-only" type="radio" name="add-map-source" checked={source === 'upload'} onChange={() => switchSource('upload')} />
+                {mappingText.sourceUpload}
+              </label>
+              <label className={segment(source === 'scan')}>
+                <input className="sr-only" type="radio" name="add-map-source" checked={source === 'scan'} onChange={() => switchSource('scan')} />
+                {mappingText.sourceScan}
+              </label>
+            </div>
+          </fieldset>
+
+          {source === 'upload' ? (
+            <div>
+              <span className={labelClass} id="map-package-label">Tệp bản đồ (.zip)</span>
+              <label
+                htmlFor="map-package"
+                onDragOver={event => { event.preventDefault(); setDragging(true) }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={event => { event.preventDefault(); setDragging(false); pickFile(event.dataTransfer.files?.[0]) }}
+                className={`mt-1 grid cursor-pointer justify-items-center gap-1.5 rounded-[14px] border-[1.5px] border-dashed px-4 py-[22px] text-center transition-colors duration-150 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#5b9dc9] motion-reduce:transition-none ${dropTone}`}
+              >
+                <span className="grid size-10 place-items-center rounded-xl bg-white text-[#2d719e] ring-1 ring-[#d9e9f5]">
+                  {packageFile ? <FileArchive size={19} aria-hidden="true" /> : <Upload size={19} aria-hidden="true" />}
+                </span>
+                {packageFile
+                  ? <><span className="block max-w-full truncate text-[13.5px] font-semibold text-[#0f172a]">{packageFile.name}</span><span className="text-xs text-[#5b6b7f]">{formatSize(packageFile.size)} · bấm để chọn tệp khác</span></>
+                  : <><span className="text-[13.5px] font-semibold text-[#0f172a]">Kéo thả tệp .zip vào đây</span><span className="text-xs text-[#5b6b7f]">hoặc</span><span aria-hidden="true" className={buttonClass('secondary', 'sm')}>Chọn tệp bản đồ</span></>}
+                <input id="map-package" aria-labelledby="map-package-label" aria-describedby="map-package-help" aria-invalid={Boolean(uploadErrors.package)} className="sr-only" required type="file" accept=".zip,application/zip" onChange={event => pickFile(event.target.files?.[0])} />
+              </label>
+              {uploadErrors.package && <p role="alert" className="mt-1 text-xs text-[#b23e31]">{uploadErrors.package}</p>}
+              <p id="map-package-help" className="mt-1 text-xs text-[#5b6b7f]">{mappingText.zipHint}</p>
+            </div>
+          ) : (
+            <fieldset>
+              <legend className={labelClass}>Robot</legend>
+              <p className="text-xs text-[#5b6b7f]">{mappingText.robotHint}</p>
+              {robots.isPending ? (
+                <p role="status" className="mt-2 text-[13px] text-[#5b6b7f]">Đang tải danh sách robot…</p>
+              ) : robots.isError ? (
+                <div role="alert" className="mt-2 space-y-2 text-[13px] text-[#b23e31]">
+                  <p>{errorText(robots.error)}</p>
+                  <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void robots.refetch()}>Tải lại danh sách robot</button>
+                </div>
+              ) : (
+                <div className="mt-2 space-y-1.5">
+                  {!eligibleRobots.length && <p role="status" className="text-[13px] text-[#334155]">{mappingText.noEligibleRobot}</p>}
+                  {listedRobots.map(({ robot, eligibility }) => {
+                    const eligible = eligibility === 'eligible'
+                    const assignedLabel = eligibility === 'assigned' ? assignedMapText(robot) : null
+                    return (
+                      <div
+                        key={robot.id}
+                        className={`flex min-h-10 items-center gap-2 rounded-lg border px-3 py-1.5 text-[13px] ${
+                          eligible
+                            ? (robotId === robot.id ? 'border-[#2563eb] bg-[#eff6ff] text-[#0f172a]' : 'border-[#e2e8f0] text-[#334155] hover:bg-[#fafcfe]')
+                            : 'border-[#e2e8f0] bg-[#f8fafc] text-[#64748b]'
+                        }`}
+                      >
+                        <label className={`flex min-w-0 flex-1 items-center gap-2.5 ${eligible ? 'cursor-pointer' : 'cursor-not-allowed'}`}>
+                          <input
+                            type="radio"
+                            name="scan-robot"
+                            value={robot.id}
+                            disabled={!eligible}
+                            checked={eligible && robotId === robot.id}
+                            className="size-4 shrink-0 accent-[#2563eb]"
+                            onChange={() => { setRobotId(robot.id); fieldChanged() }}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="font-semibold">{robot.displayName || robot.robotCode}</span>{' '}
+                            <span className="font-mono text-xs">{robot.robotCode}</span>
+                            {assignedLabel && <span className="block text-xs text-[#64748b]">Đang gán {assignedLabel}</span>}
+                          </span>
+                        </label>
+                        {eligibility === 'assigned' && (
+                          <button
+                            type="button"
+                            className={buttonClass('secondary', 'sm')}
+                            aria-label={`${mappingText.unassign} ${robot.robotCode}`}
+                            onClick={() => { clearMap.reset(); setUnassigning(robot) }}
+                          >
+                            {mappingText.unassign}
+                          </button>
+                        )}
+                        {eligibility === 'not_connected' && <span className="shrink-0 text-xs font-semibold text-[#64748b]">{mappingText.scanReason.not_connected}</span>}
+                        {eligibility === 'in_tour' && <span className="shrink-0 text-xs font-semibold text-[#64748b]">{mappingText.scanReason.in_tour}</span>}
+                        {eligibility === 'scanning' && <span className="shrink-0 text-xs font-semibold text-[#64748b]">{mappingText.scanReason.scanning}</span>}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </fieldset>
+          )}
+
+          {/* Bước 2: Khu vực */}
+          <div>
+            <label className={labelClass} htmlFor="add-map-area">Khu vực</label>
+            <select
+              title=""
+              id="add-map-area"
+              className={`${inputClass} mt-1`}
+              value={areaChoice}
+              disabled={areas.isPending || areas.isError}
+              onChange={event => {
+                const next = event.target.value
+                setAreaChoice(next)
+                if (next !== NEW_AREA_VALUE) {
+                  setNewName('')
+                  setNewKey('')
+                  setKeyEdited(false)
+                }
+                fieldChanged()
+              }}
+            >
+              <option value={NEW_AREA_VALUE}>{mappingText.newAreaOption}</option>
+              {(areas.data ?? []).map(area => {
+                const count = versionCountByArea.get(area.areaKey) ?? 0
+                return (
+                  <option key={area.areaKey} value={area.areaKey}>
+                    {area.displayName} · {area.areaKey} ({count} phiên bản)
+                  </option>
+                )
+              })}
+            </select>
+            <p className="mt-1 text-xs text-[#5b6b7f]">{mappingText.areaHint}</p>
+            {areas.isPending && <p role="status" className="mt-1 text-[13px] text-[#5b6b7f]">Đang tải danh sách khu vực…</p>}
+            {areas.isError && (
+              <div role="alert" className="mt-1.5 space-y-2 text-[13px] text-[#b23e31]">
+                <p>{errorText(areas.error)}</p>
+                <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void areas.refetch()}>Tải lại danh sách khu vực</button>
+              </div>
+            )}
+          </div>
+
+          {isNew && (
+            <div className="grid gap-3 sm:grid-cols-[1.4fr_1fr]">
+              <div>
+                <label className={labelClass} htmlFor="map-area-name">Tên khu vực</label>
+                <input
+                  id="map-area-name"
+                  aria-invalid={Boolean(uploadErrors.areaName) || Boolean(takenNameArea)}
+                  className={`${inputClass} mt-1`}
+                  required
+                  maxLength={150}
+                  value={newName}
+                  onChange={event => {
+                    const value = event.target.value
+                    setNewName(value)
+                    if (!keyEdited) setNewKey(areaKeyFrom(value))
+                    fieldChanged()
+                  }}
+                  placeholder="Thư viện tầng 1"
+                />
+                {takenNameArea ? (
+                  <p role="alert" className="mt-1 text-xs text-[#b23e31]">
+                    Đã có khu vực tên {takenNameArea.displayName} ({takenNameArea.areaKey}). Chọn khu vực đó trong danh sách hoặc đặt tên khác.
+                  </p>
+                ) : uploadErrors.areaName && <p role="alert" className="mt-1 text-xs text-[#b23e31]">{uploadErrors.areaName}</p>}
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="map-area-key">Mã khu vực</label>
+                <input
+                  id="map-area-key"
+                  aria-describedby="map-area-key-help"
+                  aria-invalid={Boolean(uploadErrors.areaKey) || duplicateNewKey || invalidNewKey}
+                  className={`${inputClass} mt-1 font-mono`}
+                  required
+                  maxLength={80}
+                  pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                  value={newKey}
+                  onChange={event => { setNewKey(event.target.value); setKeyEdited(true); fieldChanged() }}
+                  placeholder="thu-vien-tang-1"
+                />
+                <p id="map-area-key-help" className="mt-1 text-xs text-[#5b6b7f]">Tự sinh từ tên, có thể sửa.</p>
+              </div>
+              {uploadErrors.areaKey && <p role="alert" className="text-xs text-[#b23e31] sm:col-span-2">{uploadErrors.areaKey}</p>}
+              {invalidNewKey && <p role="alert" className="text-xs text-[#b23e31] sm:col-span-2">Mã khu vực chỉ gồm chữ thường không dấu, số và dấu gạch nối.</p>}
+              {duplicateNewKey && matchingKeyArea !== takenNameArea && (
+                <p role="alert" className="text-xs text-[#b23e31] sm:col-span-2">
+                  Mã khu vực đã tồn tại ({matchingKeyArea?.displayName} · {matchingKeyArea?.areaKey}). Chọn khu vực đó trong danh sách hoặc sửa mã.
+                </p>
+              )}
+            </div>
+          )}
+
+          {source === 'upload' && uploadErrors.form && (
+            <p role="alert" className="rounded-lg bg-[#fff4f2] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{uploadErrors.form}</p>
+          )}
+          {source === 'scan' && start.isError && (
+            <p role="alert" className="rounded-lg bg-[#fff4f2] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(start.error)}</p>
+          )}
+
+          {/* Bước 3: Một nút hành động */}
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#f1f5f9] pt-3.5">
+            {missing && <p className="mr-auto text-xs text-[#5b6b7f]">{missing}</p>}
+            <button type="submit" className={buttonClass('primary')} disabled={!canSubmit}>
+              {source === 'upload'
+                ? (pending ? mappingText.uploadingAction : mappingText.uploadAction)
+                : (pending ? mappingText.starting : mappingText.start)}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      {unassigning && (
+        <ConfirmationDialog
+          open
+          tone="danger"
+          withReason={false}
+          title={mappingText.unassignTitle(assignedMapText(unassigning), unassigning.robotCode)}
+          description={mappingText.unassignDescription}
+          confirmLabel={mappingText.unassign}
+          busy={clearMap.isPending}
+          busyLabel={mappingText.unassigning}
+          error={clearMap.isError ? errorText(clearMap.error) : undefined}
+          onConfirm={() => {
+            clearMap.mutate(
+              { id: unassigning.id, requestId: crypto.randomUUID(), expectedRowVersion: unassigning.rowVersion },
+              { onSuccess: () => setUnassigning(null) },
+            )
+          }}
+          onCancel={() => { setUnassigning(null); clearMap.reset() }}
+        />
+      )}
+    </>
+  )
+}

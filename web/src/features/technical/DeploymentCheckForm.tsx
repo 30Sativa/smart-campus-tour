@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Check, X } from 'lucide-react'
+import { Check, Clock, LoaderCircle, X } from 'lucide-react'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import { CheckRow, SaveBlockedHint } from './TechnicalUi'
 import type { MapVersion, PhysicalRobotOption } from './api/technical'
@@ -11,18 +11,29 @@ import { mapShortLabel } from './poi-labels'
 
 const shortSha = (sha: string) => (sha.length > 16 ? `${sha.slice(0, 8)}…${sha.slice(-4)}` : sha)
 
-type MachineCheck = { id: string; label: string; ok: boolean; reason: string }
+type MachineCheckState = 'ok' | 'loading' | 'idle' | 'failed'
+type MachineCheck = { id: string; label: string; state: MachineCheckState; reason: string }
 
 function buildMachineChecks(robot: PhysicalRobotOption, map: MapVersion): MachineCheck[] {
   const connectionOk = Boolean(robot.firstAcceptedSyncAt)
   const load = robot.mapLoad
-  const mapLoadedOk = load ? load.state === 'LOADED' && load.matchesAssignedMap : robot.readiness?.reportingOnAssignedMap === true
-  const mapLoadReason = !load
-    ? (mapLoadedOk ? 'Robot đã báo về trên bản đồ này.' : 'Robot chưa nạp bản đồ này.')
-    : load.state === 'LOADING' ? 'Robot đang tải và nạp bản đồ.'
-    : load.state === 'FAILED' ? `Nạp thất bại: ${mapLoadErrorLabel(load.lastErrorCode)}.`
-    : mapLoadedOk ? `Đã nạp đúng gói (checksum ${shortSha(map.packageSha256)}).`
-    : 'Robot chưa nạp đúng gói bản đồ sau lần gán gần nhất.'
+  const hasOpenLoadMap = Boolean(load && (load.state === 'LOADING' || load.openCommandId))
+  const mapLoadedOk = !hasOpenLoadMap && (load ? load.state === 'LOADED' && load.matchesAssignedMap : robot.readiness?.reportingOnAssignedMap === true)
+  let mapLoadState: MachineCheckState
+  let mapLoadReason: string
+  if (mapLoadedOk) {
+    mapLoadState = 'ok'
+    mapLoadReason = !load ? 'Robot đã báo về trên bản đồ này.' : `Đã nạp đúng gói (checksum ${shortSha(map.packageSha256)}).`
+  } else if (hasOpenLoadMap) {
+    mapLoadState = 'loading'
+    mapLoadReason = 'Đang tải và nạp…'
+  } else if (load?.state === 'FAILED') {
+    mapLoadState = 'failed'
+    mapLoadReason = `Nạp thất bại: ${mapLoadErrorLabel(load.lastErrorCode)}.`
+  } else {
+    mapLoadState = 'idle'
+    mapLoadReason = !load ? 'Robot chưa nạp bản đồ này.' : 'Robot chưa nạp đúng gói bản đồ sau lần gán gần nhất.'
+  }
 
   const telemetryOk = load ? load.reportingAfterLoad : robot.readiness?.reportingOnAssignedMap === true
   const telemetryReason = telemetryOk
@@ -33,22 +44,36 @@ function buildMachineChecks(robot: PhysicalRobotOption, map: MapVersion): Machin
     {
       id: 'connection',
       label: 'Kết nối MiniPC đã xác nhận',
-      ok: connectionOk,
+      state: connectionOk ? 'ok' : 'failed',
       reason: connectionOk ? 'Robot đã xác nhận kết nối với hệ thống.' : 'Robot chưa xác nhận kết nối lần nào.',
     },
     {
       id: 'map-loaded',
       label: 'Robot đã tự nạp đúng gói bản đồ',
-      ok: mapLoadedOk,
+      state: mapLoadState,
       reason: mapLoadReason,
     },
     {
       id: 'telemetry',
       label: 'Telemetry trên bản đồ mới sau lúc nạp',
-      ok: telemetryOk,
+      state: telemetryOk ? 'ok' : 'failed',
       reason: telemetryReason,
     },
   ]
+}
+
+const machineCheckIcon = (state: MachineCheckState) => {
+  if (state === 'ok') return <Check size={15} className="mt-0.5 shrink-0 text-[#166534]" aria-label="Đạt" />
+  if (state === 'loading') return <LoaderCircle size={15} className="mt-0.5 shrink-0 animate-spin text-[#2d719e] motion-reduce:animate-none" aria-label="Đang tải và nạp" />
+  if (state === 'idle') return <Clock size={15} className="mt-0.5 shrink-0 text-[#64748b]" aria-label="Chưa nạp" />
+  return <X size={15} className="mt-0.5 shrink-0 text-[#b23e31]" aria-label="Chưa đạt" />
+}
+
+const machineCheckTitleClass: Record<MachineCheckState, string> = {
+  ok: 'text-[#0f172a]',
+  loading: 'text-[#0f172a]',
+  idle: 'text-[#334155]',
+  failed: 'text-[#b23e31]',
 }
 
 /**
@@ -67,7 +92,7 @@ export function DeploymentCheckForm({ robot, map, onDone, onCancel }: { robot: P
   const photos = useEvidencePhotos(() => { deployment.reset(); setRequestId(crypto.randomUUID()) })
 
   const machineChecks = buildMachineChecks(robot, map)
-  const allMachineChecksPassed = machineChecks.every(item => item.ok)
+  const allMachineChecksPassed = machineChecks.every(item => item.state === 'ok')
 
   const missingToSave = failing
     ? [!failReason.trim() && 'ghi lý do FAIL', photos.uploading && 'chờ tải ảnh xong']
@@ -99,11 +124,9 @@ export function DeploymentCheckForm({ robot, map, onDone, onCancel }: { robot: P
       <ul aria-label="Kiểm tra tự động từ robot" className="space-y-1.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-2.5 text-[13px]">
         {machineChecks.map(item => (
           <li key={item.id} className="flex items-start gap-2">
-            {item.ok
-              ? <Check size={15} className="mt-0.5 shrink-0 text-[#166534]" aria-label="Đạt" />
-              : <X size={15} className="mt-0.5 shrink-0 text-[#b23e31]" aria-label="Chưa đạt" />}
+            {machineCheckIcon(item.state)}
             <div>
-              <p className={`font-medium ${item.ok ? 'text-[#0f172a]' : 'text-[#b23e31]'}`}>{item.label}</p>
+              <p className={`font-medium ${machineCheckTitleClass[item.state]}`}>{item.label}</p>
               <p className="text-xs text-[#64748b]">{item.reason}</p>
             </div>
           </li>
