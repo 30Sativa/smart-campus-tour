@@ -124,7 +124,7 @@ Scanning robot endpoints (same robot scheme):
 
 | Endpoint | Body | Answers |
 |---|---|---|
-| `POST /api/fleet/mapping/v1/preview` | JSON `{mappingSessionId, capturedAt, png}`; `png` is base64 of a PNG at most 512 px per side and 200 KB; at most one frame per second is kept | `{accepted}` (`false` = dropped, too soon); `400 PREVIEW_INVALID`, `404 MAPPING_SESSION_NOT_FOUND`, `409 MAPPING_SESSION_NOT_RUNNING` |
+| `POST /api/fleet/mapping/v1/preview` | JSON `{mappingSessionId, capturedAt, png, grid?, robotPose?}`; `png` is base64 of a PNG at most 512 px per side and 200 KB; at most one frame per second is kept. Optional `grid {width, height, resolution, originX, originY, cellsPerPixel, knownCells}` describes the OccupancyGrid the PNG was drawn from (`knownCells` = cells ≠ -1; grid cell (cx, cy) is PNG pixel (cx / cellsPerPixel, height − cy / cellsPerPixel)); optional `robotPose {x, y, yaw}` is the map → base TF in metres/radians, left out when there is no TF. Older bridges send neither | `{accepted}` (`false` = dropped, too soon); `400 PREVIEW_INVALID`, `404 MAPPING_SESSION_NOT_FOUND`, `409 MAPPING_SESSION_NOT_RUNNING` |
 | `POST /api/fleet/maps/v1/packages` | multipart `mappingSessionId`, `package` (the same zip a Technical Staff uploads) | `{mapVersionId, sha256, areaKey, versionNumber}`; `404 MAPPING_SESSION_NOT_FOUND`, `409 MAPPING_SESSION_NOT_SAVING`, `422 MAP_PACKAGE_INVALID` and `409 MAP_PACKAGE_DUPLICATE` (both fail the session), an exact retry answers the same version |
 
 An authenticated poll with the current key also confirms the robot's connection

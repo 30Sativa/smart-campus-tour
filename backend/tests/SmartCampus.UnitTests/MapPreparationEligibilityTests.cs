@@ -203,6 +203,8 @@ public sealed class MapPreparationEligibilityTests
         Assert.Equal("FAILED", listed.TechnicalCheckStatus);
         Assert.False(listed.LatestDeployment?.Passed);
         Assert.Equal("amr_01", listed.LatestPassedDeployment?.RobotCode);
+        Assert.Equal(pass.RobotId, listed.LatestPassedDeployment?.RobotId);
+        Assert.Empty(listed.AssignedRobots!);
         Assert.Equal(pass.CheckedAt, listed.LatestPassedDeployment?.RecordedAt);
         Assert.Equal(Convert.ToHexString(Checksum).ToLowerInvariant(), listed.LatestPassedDeployment?.PackageSha256);
 
@@ -220,6 +222,19 @@ public sealed class MapPreparationEligibilityTests
     {
         public Func<MethodInfo, object?[], object?> Handler { get; set; } = (_, _) => null;
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => Handler(targetMethod!, args ?? []);
+    }
+
+    [Fact]
+    public void AssignedRobots_lists_the_robots_assigned_to_this_version_in_code_order()
+    {
+        var other = Guid.NewGuid();
+        Robot Assigned(string code, Guid? map) => new() { Id = Guid.NewGuid(), RobotCode = code, SourceType = "PHYSICAL", AssignedMapVersionId = map };
+        var amr5 = Assigned("amr_05", Version.Id);
+        var amr2 = Assigned("amr_02", Version.Id);
+
+        var assigned = MapVersionListItem.AssignedTo(Version.Id, [amr5, Assigned("amr_03", other), amr2, Assigned("amr_04", null)]);
+
+        Assert.Equal([new AssignedRobotView(amr2.Id, "amr_02"), new AssignedRobotView(amr5.Id, "amr_05")], assigned);
     }
 
     private static MapDeploymentCheck Check(string code, string source, bool passed, int at) => new()

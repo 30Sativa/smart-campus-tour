@@ -1,9 +1,11 @@
 using Microsoft.EntityFrameworkCore;
+using SmartCampus.Application.Common.Abstractions.Mapping;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetSync.Commands.ConfirmConnectionOnPoll;
 using SmartCampus.Application.Features.MapPoi;
 using SmartCampus.Application.Features.Mapping;
 using SmartCampus.Application.Features.Mapping.Commands;
+using SmartCampus.Application.Features.Mapping.Queries;
 using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
 using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
 using SmartCampus.Domain.Entities;
@@ -70,9 +72,24 @@ public sealed partial class RobotIntegritySqlTests
         await h.Send(new ReportCommandResultCommand(Second, start.Command.Id, null, stream, CommandResultPhases.Terminal,
             RobotCommandStates.Arrived, null, DateTimeOffset.UtcNow));
 
+        // 4b. A preview frame with the grid and the pose: the session view shows the live scan status.
+        var grid = new MappingPreviewGrid(400, 300, 0.05, -10, -7.5, 1, 1200);
+        Assert.True((await h.Send(new ReceiveMappingPreviewCommand(Second, session.Id, DateTimeOffset.UtcNow, PngHeaderOnly(400, 300), grid,
+            new MappingRobotPose(1.5, -2, 0.25)))).Accepted);
+        var live = await h.Send(new GetMappingSessionQuery(session.Id));
+        Assert.Equal(RobotCommandStates.Arrived, live.StartCommand?.Status);
+        Assert.Null(live.StopCommand);
+        Assert.NotNull(live.LastPollAt);
+        Assert.Equal(1200, live.KnownCells);
+        Assert.Equal(0.05, live.Resolution);
+        Assert.NotNull(live.LastMapChangeAt);
+        Assert.Equal(new MappingRobotPose(1.5, -2, 0.25), live.RobotPose);
+        Assert.Equal(1, live.PreviewImage?.CellsPerPixel);
+
         // 5. Kết thúc: SAVING, the robot gets the save-first StopMapping, uploads the package, then reports ARRIVED.
         var saving = await h.Send(new StopMappingSessionCommand(h.TechnicalId, session.Id));
         Assert.Equal(MappingSessionStates.Saving, saving.State);
+        Assert.Equal(RobotCommandStates.Pending, saving.StopCommand?.Status);
         var stop = await h.Send(new PollRobotCommandCommand(Second, stream));
         Assert.Equal(RobotCommandKinds.StopMapping, stop.Command!.Kind);
         Assert.False(stop.Mapping!.Discard);
@@ -141,5 +158,15 @@ public sealed partial class RobotIntegritySqlTests
         Assert.Equal("LAUNCH_FAILED", failed.EndReason);
         Assert.Null(failed.ResultMapVersionId);
         Assert.False(await db.MapVersions.AnyAsync(m => m.Source == "ROBOT_SCAN"));
+    }
+
+    /// <summary>The PNG signature and IHDR the preview check reads; the frame is never decoded.</summary>
+    private static byte[] PngHeaderOnly(int width, int height)
+    {
+        var png = new byte[33];
+        new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R' }.CopyTo(png, 0);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(16), width);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(20), height);
+        return png;
     }
 }

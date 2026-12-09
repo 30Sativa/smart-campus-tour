@@ -135,7 +135,18 @@ Under `api/technical/mapping-sessions` (TechnicalStaff only): `POST` start, `POS
 endReason, endNote, startedAt, startedByUserId, startedByName, endedAt, firstPreviewAt, lastPreviewAt,
 resultMapVersionId, resultVersionNumber, robotMapRunning, rowVersion` (timestamps ISO 8601 with offset;
 `firstPreviewAt` null until the first accepted preview frame, so a page can show "waiting for the robot"
-from `startedAt` and count the scan time from `firstPreviewAt`). On `/hubs/technical`: `MappingPreview {sessionId, capturedAt}` (coalesced to one per
+from `startedAt` and count the scan time from `firstPreviewAt`). Live status, all null when unknown:
+`startCommand` / `stopCommand` `{id, status, failureReason, updatedAt}` (`status` is `RobotCommands.State`:
+PENDING, DELIVERED, ACCEPTED, ARRIVED = success, FAILED, CANCELLED, REJECTED, EXPIRED, UNKNOWN, RECONCILED;
+`failureReason` its `ReasonCode`; `updatedAt` its newest timestamp), `lastPollAt` (the robot's newest
+command poll, ADR-0092 start gate), and from the newest preview frame `knownCells`, `resolution` (m per
+cell; area m² = knownCells × resolution²), `lastMapChangeAt` (when `knownCells` last changed: the scan
+stands still after it), `robotPose {x, y, yaw}` (map frame, radians) and `previewImage {width, height,
+capturedAt, gridWidth, gridHeight, originX, originY, cellsPerPixel}`: map point (x, y) is PNG pixel
+((x − originX) / resolution / cellsPerPixel, height − (y − originY) / resolution / cellsPerPixel). These
+live fields are held in memory with the frame, not in `dbo.MappingSessions` (no schema change): they
+describe a running scan whose preview is already memory-only, and an API restart loses them until the
+robot's next frame, seconds later. On `/hubs/technical`: `MappingPreview {sessionId, capturedAt}` (coalesced to one per
 session per second), `MappingSessionUpdated {sessionId, state}`, `MappingCompleted {sessionId,
 mapVersionId}`, all sent after the commit; pages keep polling as the fallback. `MapVersionView`
 gains `source`, `sourceMapVersionId`, `sourceVersionNumber`, `scannedByRobotId`,
@@ -145,7 +156,10 @@ gains `source`, `sourceMapVersionId`, `sourceVersionNumber`, `scannedByRobotId`,
 
 Robot scheme only:
 
-- `POST /api/fleet/mapping/v1/preview` JSON `{mappingSessionId, capturedAt, png}`: a PNG of at most
+- `POST /api/fleet/mapping/v1/preview` JSON `{mappingSessionId, capturedAt, png, grid?, robotPose?}`
+  (`grid {width, height, resolution, originX, originY, cellsPerPixel, knownCells}` and `robotPose
+  {x, y, yaw}` optional; robotPose is left out without a TF, older bridges send neither, and the backend
+  does not count cells from the PNG because a shrunk PNG pixel covers several cells): a PNG of at most
   512 px per side and 200 KB, at most one kept per second (`accepted: false` otherwise). The newest
   frame lives **in memory only** (like Fleet Sync telemetry); `LastPreviewAt` is written at most every
   30 s, and the first accepted frame also sets `FirstPreviewAt` (refused or too-fast frames do not count). 400 `PREVIEW_INVALID`, 404 `MAPPING_SESSION_NOT_FOUND`, 409 `MAPPING_SESSION_NOT_RUNNING`.
@@ -192,7 +206,8 @@ else becomes easier to pass. A key change still clears the confirmation.
 The bridge treats StartMapping/StopMapping like LoadMap: StartMapping stops nav if it runs, starts
 "robot map" (the existing SLAM launch) under a map-control lock, waits for `/<ns>/map`, answers;
 while MAPPING it sends no Fleet Sync pose, renders `/<ns>/map` (OccupancyGrid: unknown 127, free 255,
-occupied 0) to a grayscale PNG ≤ 512 px and posts it every 2 s. StopMapping saves with
+occupied 0) to a grayscale PNG ≤ 512 px and posts it every 2 s, with the grid geometry, the count of
+known cells and the newest map → base TF pose (left out when there is none). StopMapping saves with
 `map_saver_cli`, checks and zips the two files, uploads, stops "robot map", answers, and returns to
 AWAITING_MAP (never starts nav on its own). Details: `robot/docs/fleet-service.md`.
 

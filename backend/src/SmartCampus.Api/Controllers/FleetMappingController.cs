@@ -8,6 +8,7 @@ using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.RateLimiting;
 using SmartCampus.Api.Common.Requests;
 using SmartCampus.Api.Common.Responses;
+using SmartCampus.Application.Common.Abstractions.Mapping;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.MapPoi;
 using SmartCampus.Application.Features.Mapping;
@@ -15,7 +16,14 @@ using SmartCampus.Application.Features.Mapping.Commands;
 
 namespace SmartCampus.Api.Controllers;
 
-public sealed record FleetMappingPreviewRequest(Guid MappingSessionId, DateTimeOffset CapturedAt, string Png);
+/// <summary>ADR-0092 preview frame; <c>grid</c> and <c>robotPose</c> are optional (older bridges send only the PNG).</summary>
+public sealed record FleetMappingPreviewRequest(Guid MappingSessionId, DateTimeOffset CapturedAt, string Png,
+    FleetMappingPreviewGrid? Grid = null, FleetMappingRobotPose? RobotPose = null);
+
+public sealed record FleetMappingPreviewGrid(int Width, int Height, double Resolution, double OriginX, double OriginY, int CellsPerPixel,
+    int KnownCells);
+
+public sealed record FleetMappingRobotPose(double X, double Y, double Yaw);
 
 /// <summary>ADR-0092: what a scanning robot sends: the live preview and the saved package. Robot scheme only.</summary>
 [ApiController]
@@ -35,8 +43,12 @@ public sealed class FleetMappingController(ISender sender) : ControllerBase
         {
             throw new ValidationException([new ValidationFailure("png", "png must be base64.") { ErrorCode = MappingErrorCodes.PreviewInvalid }]);
         }
+        var grid = request.Grid is { } g
+            ? new MappingPreviewGrid(g.Width, g.Height, g.Resolution, g.OriginX, g.OriginY, g.CellsPerPixel, g.KnownCells)
+            : null;
+        var pose = request.RobotPose is { } p ? new MappingRobotPose(p.X, p.Y, p.Yaw) : null;
         var ack = await sender.Send(new ReceiveMappingPreviewCommand(HttpContext.GetRequiredRobotCode(), request.MappingSessionId,
-            request.CapturedAt, png), ct);
+            request.CapturedAt, png, grid, pose), ct);
         return Ok(BaseResponse.Ok(ack, ack.Accepted ? "Preview accepted." : "Preview dropped (too soon)."));
     }
 
