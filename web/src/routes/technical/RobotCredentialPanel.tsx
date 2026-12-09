@@ -10,7 +10,7 @@ import { KeyLeaveDialog, MiniPcSetupScript } from '../../features/technical/Mini
 
 /**
  * For a lost key, a new MiniPC or a key that may have leaked; a first key is issued in the setup's Danh tính MiniPC step.
- * `step` names where this sits in the robot setup (for example "Bước 2/4"), so the dialog does not feel like a detour.
+ * `step` names where this sits in the robot setup (for example "Bước 2/3"), so the dialog does not feel like a detour.
  * `runningTour` is the Tour the robot is running: a new key is refused until it ends, revoking stays possible (round 5).
  */
 export function RobotCredentialPanel({ robotCode, step, runningTour, onClose }: {

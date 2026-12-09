@@ -8,7 +8,7 @@ import { useTechnicalPoiSync } from './technical-poi-sync'
 vi.mock('../../api/signalr', () => ({ createHubConnection: vi.fn() }))
 
 let client: QueryClient
-let events: Map<string, () => void>
+let events: Map<string, (payload?: unknown) => void>
 let reconnected: () => void
 let closed: () => void
 let connection: {
@@ -94,6 +94,57 @@ describe('Technical POI updates', () => {
     view.unmount()
     await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
     expect(connection.start).toHaveBeenCalledTimes(2)
+  })
+
+  describe('ADR-0092 mapping events', () => {
+    const stale = (key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated
+    const connect = async () => {
+      const view = renderSync()
+      await act(async () => { await Promise.resolve() })
+      return view
+    }
+
+    it('re-reads the session, the robots, the areas and the dashboard on MappingSessionUpdated, and the maps too on MappingCompleted', async () => {
+      const sessionKeys = [['technical', 'mapping-sessions', 'detail', 's1'], ['technical', 'mapping-sessions', 'list', 'active'], ['technical', 'physical-robots', 'all'], ['technical', 'map-areas'], ['technical', 'dashboard']]
+      const maps = ['technical', 'maps', 'all']
+      const view = await connect()
+      for (const key of [...sessionKeys, maps]) client.setQueryData(key, { seeded: true })
+      act(() => events.get('MappingSessionUpdated')!({ sessionId: 's1', state: 'SAVING' }))
+      expect(sessionKeys.every(stale)).toBe(true)
+      expect(stale(maps)).toBe(false)
+      for (const key of [...sessionKeys, maps]) client.setQueryData(key, { seeded: true })
+      act(() => events.get('MappingCompleted')!({ sessionId: 's1', mapVersionId: 'm1' }))
+      expect([...sessionKeys, maps].every(stale)).toBe(true)
+      view.unmount()
+      expect(events.has('MappingSessionUpdated')).toBe(false)
+      expect(events.has('MappingCompleted')).toBe(false)
+      expect(events.has('MappingPreview')).toBe(false)
+    })
+
+    it('re-reads a session\'s preview at most once a second, keeping the last frame of a burst', async () => {
+      vi.useFakeTimers()
+      const preview = ['technical', 'mapping-preview', 's1', '2026-12-09T03:01:00Z']
+      const other = ['technical', 'mapping-preview', 's2', '']
+      const view = await connect()
+      client.setQueryData(preview, 'frame-0')
+      client.setQueryData(other, 'frame-0')
+      act(() => events.get('MappingPreview')!({ sessionId: 's1', capturedAt: 'a' }))
+      expect(stale(preview)).toBe(true)
+      expect(stale(other)).toBe(false)
+      client.setQueryData(preview, 'frame-1')
+      act(() => { events.get('MappingPreview')!({ sessionId: 's1', capturedAt: 'b' }); events.get('MappingPreview')!({ sessionId: 's1', capturedAt: 'c' }) })
+      expect(stale(preview)).toBe(false)
+      await act(async () => { await vi.advanceTimersByTimeAsync(999) })
+      expect(stale(preview)).toBe(false)
+      await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+      expect(stale(preview)).toBe(true)
+      // A payload without a session id changes nothing.
+      client.setQueryData(preview, 'frame-2')
+      await act(async () => { await vi.advanceTimersByTimeAsync(2_000) })
+      act(() => events.get('MappingPreview')!({}))
+      expect(stale(preview)).toBe(false)
+      view.unmount()
+    })
   })
 
   it('does not connect without a signed-in user', () => {

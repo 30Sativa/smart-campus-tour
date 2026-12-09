@@ -65,3 +65,14 @@ export function actionItemDescription(item: { type: string; targetId: string | n
 }
 
 export const hasMapMismatch = (items: Array<{ type: string }> | undefined) => Boolean(items?.some(item => item.type === 'MAP_MISMATCH'))
+
+/**
+ * Who may scan (ADR-0092 rules), only to shape the list: in use, connected with its current key, no map, no Tour and
+ * no scan. A robot holding a map is listed greyed with "Bỏ gán trước"; any other robot is left out. The server checks
+ * again and its refusal is shown in the form.
+ */
+export function scanEligibility(robot: PhysicalRobotOption): 'eligible' | 'assigned' | null {
+  if (robot.deactivatedAt || robot.activeMappingSession || robot.currentTourId) return null
+  if (robot.assignedMapVersionId) return 'assigned'
+  return robot.credentialStatus === 'ACTIVE' && robot.firstAcceptedSyncAt ? 'eligible' : null
+}

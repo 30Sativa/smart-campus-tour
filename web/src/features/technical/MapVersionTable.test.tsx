@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MapVersionTable } from './MapVersionTable'
@@ -35,7 +35,7 @@ describe('MapVersionTable', () => {
 
   it('keeps each row to what decides the next step and hides the file facts', () => {
     show([version('tang-6', 'Tầng 6', 1, { ...passed, ...onRobot })])
-    expect(screen.getAllByRole('columnheader').map(header => header.textContent)).toEqual(['Khu vực↕', 'Phiên bản↕', 'Tải lên lúc↕', 'Tệp bản đồ↕', 'Robot đang chạy↕', 'Thao tác'])
+    expect(screen.getAllByRole('columnheader').map(header => header.textContent)).toEqual(['Khu vực↕', 'Phiên bản↕', 'Tải lên lúc↕', 'Nguồn', 'Tệp bản đồ↕', 'Robot đang chạy↕', 'Thao tác'])
     const row = dataRows()[0]
     expect(row).toHaveTextContent('Tầng 6')
     expect(row).toHaveTextContent('Hợp lệ')
@@ -58,7 +58,7 @@ describe('MapVersionTable', () => {
     // One-way rule: Maps never assigns robots or records deployment checks.
     expect(within(detail).queryByRole('button', { name: 'Ghi kết quả kiểm tra' })).not.toBeInTheDocument()
     expect(within(detail).queryByRole('button', { name: 'Gán cho robot…' })).not.toBeInTheDocument()
-    expect(detail).toHaveTextContent('Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ.')
+    expect(detail).toHaveTextContent('Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ của robot.')
     expect(within(detail).getByRole('link', { name: 'Mở trang Robot' })).toHaveAttribute('href', '/technical/robots')
     fireEvent.click(screen.getByRole('button', { name: 'Xem phiên bản 1' }))
     expect(screen.getByRole('dialog', { name: 'A · v1' })).toHaveTextContent('phiên bản cũ, mới nhất là phiên bản 2')
@@ -71,7 +71,7 @@ describe('MapVersionTable', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v2' }))
     const newest = screen.getByRole('dialog', { name: 'A · v2' })
     expect(newest).toHaveTextContent('AMR 07 đang chạy phiên bản 1.')
-    expect(newest).toHaveTextContent('Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ.')
+    expect(newest).toHaveTextContent('Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ của robot.')
     expect(within(newest).getByRole('link', { name: 'Mở trang Robot' })).toHaveAttribute('href', '/technical/robots')
     fireEvent.click(screen.getByRole('button', { name: 'Xem phiên bản 1' }))
     const detail = screen.getByRole('dialog', { name: 'A · v1' })
@@ -85,7 +85,7 @@ describe('MapVersionTable', () => {
     show([version('a', 'A', 1, passed)])
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v1' }))
     const detail = screen.getByRole('dialog', { name: 'A · v1' })
-    expect(detail).toHaveTextContent('Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ.')
+    expect(detail).toHaveTextContent('Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ của robot.')
     expect(detail).toHaveTextContent(/Đã từng kiểm tra đạtamr_01 · /)
   })
 
@@ -103,7 +103,7 @@ describe('MapVersionTable', () => {
     show([version('a', 'A', 1)])
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v1' }))
     const detail = screen.getByRole('dialog', { name: 'A · v1' })
-    expect(detail).toHaveTextContent('Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ.')
+    expect(detail).toHaveTextContent('Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ của robot.')
     expect(within(detail).getByRole('link', { name: 'Mở trang Robot' })).toHaveAttribute('href', '/technical/robots')
   })
 
@@ -124,9 +124,9 @@ describe('MapVersionTable', () => {
 
   it('splits the file check from the run on a robot', () => {
     show([version('a', 'A', 3), version('b', 'B', 2, { technicalCheckStatus: 'FAILED' }), version('c', 'C', 1, { map: { ...version('c', 'C', 1).map, validationStatus: 'INVALID' } as MapVersionItem['map'] })])
-    expect(dataRows().map(row => within(row).getAllByRole('cell')[3].textContent)).toEqual(['Hợp lệ', 'Hợp lệ', 'Không hợp lệ'])
+    expect(dataRows().map(row => within(row).getAllByRole('cell')[4].textContent)).toEqual(['Hợp lệ', 'Hợp lệ', 'Không hợp lệ'])
     // A failed check is the version's status, not a robot: the robot column only names the robot running it.
-    expect(dataRows().map(row => within(row).getAllByRole('cell')[4].textContent)).toEqual(['Chưa có robot', 'Chưa có robot', 'Chưa có robot'])
+    expect(dataRows().map(row => within(row).getAllByRole('cell')[5].textContent)).toEqual(['Chưa có robot', 'Chưa có robot', 'Chưa có robot'])
   })
 
   it('finds an area by name or key', () => {
@@ -185,11 +185,11 @@ describe('MapVersionTable', () => {
     expect(dataRows()).toHaveLength(2)
     const [tang6, test123] = dataRows()
     expect(within(tang6).getAllByRole('cell')[1]).toHaveTextContent('32 bản cũ')
-    expect(within(tang6).getAllByRole('cell')[3]).toHaveTextContent('Hợp lệ')
+    expect(within(tang6).getAllByRole('cell')[4]).toHaveTextContent('Hợp lệ')
     // Two areas share the display name; each row shows its key beside it.
     expect(within(tang6).getAllByRole('cell')[0]).toHaveTextContent(/^Tầng 6 tang-6/)
     expect(within(test123).getAllByRole('cell')[0]).toHaveTextContent(/^Tầng 6 test123/)
-    expect(within(tang6).getAllByRole('cell')[4]).toHaveTextContent('amr_01 · phiên bản 1')
+    expect(within(tang6).getAllByRole('cell')[5]).toHaveTextContent('amr_01 · phiên bản 1')
     expect(within(test123).getAllByRole('cell')[1]).toHaveTextContent(/^1$/)
     fireEvent.click(within(tang6).getByRole('button', { name: 'Xem chi tiết Tầng 6 · tang-6 · v3' }))
     const history = within(screen.getByRole('dialog', { name: 'Tầng 6 · tang-6 · v3' })).getByRole('region', { name: 'Lịch sử phiên bản' })
@@ -205,8 +205,60 @@ describe('MapVersionTable', () => {
   it('names the robot running the map by name with its readiness, and says Chưa có robot when none does', () => {
     show([version('a', 'A', 1, { ...passed, ...running({ displayName: 'AMR 01', readiness: ready('A · v1') }) }), version('b', 'B', 1, { ...passed, currentlyDeployedOn: [{ robotCode: 'amr_09', checkedAt: '2026-10-30T08:14:00Z' }] })])
     const [ran, notYet] = dataRows()
-    expect(within(ran).getAllByRole('cell')[4]).toHaveTextContent(/^AMR 01Sẵn sàng · A · v1$/)
+    expect(within(ran).getAllByRole('cell')[5]).toHaveTextContent(/^AMR 01Sẵn sàng · A · v1$/)
     // currentlyDeployedOn ("last check passed here") no longer means running here.
-    expect(within(notYet).getAllByRole('cell')[4]).toHaveTextContent(/^Chưa có robot$/)
+    expect(within(notYet).getAllByRole('cell')[5]).toHaveTextContent(/^Chưa có robot$/)
+  })
+
+  describe('ADR-0092: where a version came from', () => {
+    const withSource = (item: MapVersionItem, source: Partial<MapVersionItem['map']>) => ({ ...item, map: { ...item.map, ...source } }) as MapVersionItem
+    const scanned = { source: 'ROBOT_SCAN', scannedByRobotCode: 'amr_05', scanEndedAt: '2026-12-09T03:40:00Z' } as const
+    const edited = { source: 'EDITED', sourceMapVersionId: 'c-1', sourceVersionNumber: 1 } as const
+
+    it('prints the source of each area\'s newest version in the Nguồn column, and of every version in the history', () => {
+      show([withSource(version('a', 'A', 1), { source: 'UPLOAD' }), withSource(version('b', 'B', 1), scanned), withSource(version('c', 'C', 2), edited), withSource(version('c', 'C', 1), scanned), version('d', 'D', 1)])
+      expect(dataRows().map(row => within(row).getAllByRole('cell')[3].textContent)).toEqual(['Nguồn: Tải lên', 'Nguồn: Robot quét · amr_05 · 09/12', 'Nguồn: Chỉnh từ v1', 'Nguồn: Tải lên'])
+      fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết C · v2' }))
+      const history = within(screen.getByRole('dialog', { name: 'C · v2' })).getByRole('region', { name: 'Lịch sử phiên bản' })
+      expect(within(history).getAllByRole('listitem').map(item => item.textContent)).toEqual([expect.stringContaining('Chỉnh từ v1'), expect.stringContaining('Robot quét · amr_05 · 09/12')])
+    })
+
+    it('offers Tải về and Tải bản chỉnh on a scanned or edited version, and not on an uploaded one', () => {
+      show([withSource(version('b', 'B', 2), edited), withSource(version('b', 'B', 1), scanned), withSource(version('a', 'A', 1), { source: 'UPLOAD' })])
+      fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết B · v2' }))
+      let detail = within(screen.getByRole('dialog', { name: 'B · v2' }))
+      expect(detail.getByRole('button', { name: 'Tải về' })).toBeInTheDocument()
+      expect(detail.getByRole('button', { name: 'Tải bản chỉnh' })).toBeInTheDocument()
+      fireEvent.click(detail.getByRole('button', { name: 'Xem phiên bản 1' }))
+      detail = within(screen.getByRole('dialog', { name: 'B · v1' }))
+      expect(detail.getByRole('button', { name: 'Tải bản chỉnh' })).toBeInTheDocument()
+      fireEvent.click(detail.getByRole('button', { name: 'Đóng' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v1' }))
+      detail = within(screen.getByRole('dialog', { name: 'A · v1' }))
+      expect(detail.queryByRole('button', { name: 'Tải bản chỉnh' })).not.toBeInTheDocument()
+      expect(detail.queryByRole('button', { name: 'Tải về' })).not.toBeInTheDocument()
+      // The uploaded package still downloads from the Tệp row, as before.
+      expect(detail.getByRole('button', { name: 'Tải tệp bản đồ (.zip)' })).toBeInTheDocument()
+    })
+
+    it('sends the chosen edited package to the version\'s edited-package endpoint and opens the new version', async () => {
+      const calls: Array<{ url: string; body: FormData }> = []
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url.endsWith('/edited-package')) {
+          calls.push({ url, body: init?.body as FormData })
+          return new Response(JSON.stringify({ success: true, data: { ...version('b', 'B', 3).map, source: 'EDITED', sourceVersionNumber: 2 } }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return new Response(JSON.stringify({ success: true, data: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }))
+      show([withSource(version('b', 'B', 2), scanned)])
+      fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết B · v2' }))
+      const file = new File(['zip'], 'b-edited.zip', { type: 'application/zip' })
+      fireEvent.change(screen.getByLabelText('Chọn bản chỉnh của B v2'), { target: { files: [file] } })
+      await waitFor(() => expect(calls).toHaveLength(1))
+      expect(calls[0].url).toContain('/api/technical/map-versions/b-2/edited-package')
+      expect(calls[0].body.get('package')).toBe(file)
+      expect(calls[0].body.get('requestId')).toEqual(expect.any(String))
+    })
   })
 })

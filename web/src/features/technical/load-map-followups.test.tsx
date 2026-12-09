@@ -82,44 +82,45 @@ describe('08/12 load-map follow-ups: step 2 by the current key, step 3 by the co
     renderAt('/technical/robots?robot=robot-7')
     const step2 = await setupStep('Danh tính MiniPC')
     expect(step2.getByText('Chưa cấp khóa. Bấm Cấp khóa, rồi chạy robot fleet setup trên MiniPC.')).toBeInTheDocument()
-    expect((await checklist()).getByText('1/4 bước')).toBeInTheDocument()
+    expect((await checklist()).getByText('1/3 bước')).toBeInTheDocument()
   })
 
-  it('a key issued but never used: step 2 waits for the MiniPC, with the refresh, and is not counted done', async () => {
+  it('a key issued but never used: step 3 waits for the MiniPC, with the refresh, and is not counted done', async () => {
     robots = [unconfirmed]
     renderAt('/technical/robots?robot=robot-7')
     const dialog = await setupDialog()
     const current = within(await dialog.findByRole('listitem', { current: 'step' }))
-    const step2 = within(current.getByRole('region', { name: 'Danh tính MiniPC' }))
-    expect(step2.getByRole('status')).toHaveTextContent('Khóa …HoMc đã cấp lúc 16:06 bởi Thành. Đang chờ MiniPC kết nối bằng khóa này.')
-    expect(step2.getByRole('button', { name: 'Cập nhật trạng thái' })).toBeInTheDocument()
-    expect(step2.queryByText(/kết nối bằng khóa này lúc/)).not.toBeInTheDocument()
-    expect((await checklist()).getByText('1/4 bước')).toBeInTheDocument()
+    const step3 = within(current.getByRole('region', { name: 'Kết nối' }))
+    expect(step3.getByRole('status')).toHaveTextContent('Khóa …HoMc đã cấp lúc 16:06 bởi Thành. Đang chờ MiniPC kết nối bằng khóa này.')
+    expect(step3.getByRole('button', { name: 'Cập nhật trạng thái' })).toBeInTheDocument()
+    expect(step3.queryByText(/kết nối bằng khóa này lúc/)).not.toBeInTheDocument()
+    // Step 2 (the key) is done; step 3 (the connection) is not.
+    expect((await checklist()).getByText('2/3 bước')).toBeInTheDocument()
     expect(dialog.getByText('Chờ MiniPC kết nối bằng khóa hiện tại')).toBeInTheDocument()
-    // Step 3: the map is assigned; its LoadMap waits for that connection, no red "no data" line.
-    const step3 = await setupStep('Bản đồ')
-    expect(step3.getByText('Đã gán Betea · v2. Lệnh nạp sẽ được giao khi MiniPC kết nối bằng khóa hiện tại.')).toBeInTheDocument()
-    expect(step3.queryByText(/Chưa nhận dữ liệu theo bản đồ này/)).not.toBeInTheDocument()
+    // The map section: the map is assigned; its LoadMap waits for that connection, no red "no data" line.
+    const mapStep = await setupStep('Bản đồ')
+    expect(mapStep.getByText('Đã gán Betea · v2. Lệnh nạp sẽ được giao khi MiniPC kết nối bằng khóa hiện tại.')).toBeInTheDocument()
+    expect(mapStep.queryByText(/Chưa nhận dữ liệu theo bản đồ này/)).not.toBeInTheDocument()
   })
 
-  it('connected with the current key: step 2 is ticked with the time and counted; step 3 shows the delivered load', async () => {
+  it('connected with the current key: step 3 is ticked with the time and counted; the map section shows the delivered load', async () => {
     robots = [{ ...connected, mapLoad: { ...connected.mapLoad!, openCommandState: 'DELIVERED', openCommandDeliveredAt: new Date(Date.now() - 60_000).toISOString() } }]
     renderAt('/technical/robots?robot=robot-7')
-    const step2 = await setupStep('Danh tính MiniPC')
-    expect(step2.getByText('Khóa …HoMc · MiniPC đã kết nối bằng khóa này lúc 08/12/2026 16:12.')).toBeInTheDocument()
-    expect((await checklist()).getByText('2/4 bước')).toBeInTheDocument()
-    const step3 = await setupStep('Bản đồ')
-    expect(step3.getByText(/^Đang nạp bản đồ v2 \(giao lúc \d\d:\d\d\)$/)).toBeInTheDocument()
+    const step3 = await setupStep('Kết nối')
+    expect(step3.getByText('Khóa …HoMc · MiniPC đã kết nối bằng khóa này lúc 08/12/2026 16:12.')).toBeInTheDocument()
+    expect((await checklist()).getByText('Đã thiết lập xong (3/3)')).toBeInTheDocument()
+    const mapStep = await setupStep('Bản đồ')
+    expect(mapStep.getByText(/^Đang nạp bản đồ v2 \(giao lúc \d\d:\d\d\)$/)).toBeInTheDocument()
   })
 
-  it('updates step 2 by itself when the MiniPC connects while the setup is open', async () => {
+  it('updates step 3 by itself when the MiniPC connects while the setup is open', async () => {
     robots = [unconfirmed]
     renderAt('/technical/robots?robot=robot-7')
-    const step2 = await setupStep('Danh tính MiniPC')
-    expect(step2.getByText(/Đang chờ MiniPC kết nối bằng khóa này\./)).toBeInTheDocument()
+    const step3 = await setupStep('Kết nối')
+    expect(step3.getByText(/Đang chờ MiniPC kết nối bằng khóa này\./)).toBeInTheDocument()
     const before = robotListCalls
     robots = [connected]
-    expect(await step2.findByText(/MiniPC đã kết nối bằng khóa này lúc/, undefined, { timeout: 7000 })).toBeInTheDocument()
+    expect(await step3.findByText(/MiniPC đã kết nối bằng khóa này lúc/, undefined, { timeout: 7000 })).toBeInTheDocument()
     expect(robotListCalls).toBeGreaterThan(before)
   }, 10_000)
 

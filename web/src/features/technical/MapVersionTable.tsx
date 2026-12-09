@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { Pagination, SearchField } from '../../components/ui/ConsolePrimitives'
 import { Modal } from '../../components/ui/Drawer'
@@ -10,8 +10,8 @@ import { DetailFact, TechPanelHead, ToneBadge, ViewDetailButton, techPanelClass 
 import { techTable } from './tech-table'
 import type { MapAreaOption, MapRunningRobot, MapVersionItem } from './api/technical'
 import { mapCheckLabel } from './poi-labels'
-import { useMapLabel } from './technical-hooks'
-import { mapText } from './technical-format'
+import { useMapLabel, useUploadEditedMapPackage } from './technical-hooks'
+import { canUploadEdited, mapSourceLabel, mapText, mappingText, mapUploadFieldErrors } from './technical-format'
 import { MapPackageDownloadButton } from './MapPackageDownloadButton'
 import { ReadinessBadge } from './ReadinessBadge'
 import { readinessView, robotSetupPath } from './robot-readiness'
@@ -82,6 +82,26 @@ function SortHeading({ field, label, sort, onSort, className = '' }: { field: So
   )
 }
 
+/**
+ * "Tải bản chỉnh" (ADR-0092): a hand-edited package of a scanned (or already edited) version, saved as the next version
+ * of the same area. Only offered where the server accepts it; an uploaded version is edited off the web and uploaded.
+ */
+function EditedPackageUpload({ map, onSaved }: { map: MapVersionItem['map']; onSaved: (mapVersionId: string) => void }) {
+  const upload = useUploadEditedMapPackage()
+  const input = useRef<HTMLInputElement>(null)
+  const errors = upload.error ? mapUploadFieldErrors(upload.error) : null
+  const pick = (file: File | undefined) => {
+    if (!file || upload.isPending) return
+    upload.mutate({ mapVersionId: map.id, requestId: crypto.randomUUID(), package: file }, { onSuccess: saved => onSaved(saved.id) })
+  }
+  return <span className="mt-1.5 block">
+    <input ref={input} type="file" accept=".zip,application/zip" className="sr-only" tabIndex={-1} aria-label={`Chọn bản chỉnh của ${map.areaName} v${map.versionNumber}`}
+      onChange={event => { pick(event.target.files?.[0]); event.target.value = '' }} />
+    <button type="button" className={buttonClass('secondary', 'sm')} disabled={upload.isPending} onClick={() => { upload.reset(); input.current?.click() }}>{upload.isPending ? mappingText.edited.uploading : mappingText.edited.upload}</button>
+    {errors && <span role="alert" className="mt-1 block text-xs text-[#b23e31]">{errors.package ?? errors.form ?? errors.areaKey ?? errors.areaName}</span>}
+  </span>
+}
+
 /** The uploaded raster itself, so the technician can see which floor plan this version is before loading it on a robot. */
 function MapPreview({ mapVersionId, label }: { mapVersionId: string; label: string }) {
   const { map, error, retry } = useMapRaster(mapVersionId)
@@ -111,6 +131,15 @@ function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onClose, on
       <MapPreview mapVersionId={map.id} label={mapVersionLabel(map)} />
       <dl className="mt-3 divide-y divide-[#f1f5f9]">
         <DetailFact label="Trạng thái"><ToneBadge tone={status.tone}>{status.label}</ToneBadge>{status.detail && <span className="mt-1 block text-xs text-[#64748b]">{status.detail}</span>}</DetailFact>
+        <DetailFact label="Nguồn">{mapSourceLabel(map)}
+          {canUploadEdited(map) && <>
+            <span className="mt-1 block text-xs text-[#64748b]">{mappingText.edited.hint}</span>
+            <span className="flex flex-wrap items-start gap-2">
+              <MapPackageDownloadButton mapVersionId={map.id} fileName={map.packageFileName} label={mappingText.edited.download} />
+              <EditedPackageUpload map={map} onSaved={onSelect} />
+            </span>
+          </>}
+        </DetailFact>
         <DetailFact label="Kiểm tra triển khai gần nhất">{evidence ? formatDateTime(evidence.checkedAt) : 'Chưa có'}</DetailFact>
         <DetailFact label="Robot đang chạy">
           {runningRobot
@@ -148,6 +177,7 @@ function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onClose, on
               <li key={version.map.id} className={`flex items-center gap-3 px-3 py-2 text-[13px] ${current ? 'bg-[#eff6ff]' : ''}`}>
                 <span className="w-24 font-semibold text-[#0f172a]">Phiên bản {version.map.versionNumber}</span>
                 <span className="text-[#64748b]">{formatDateTime(version.map.uploadedAt)}</span>
+                <span className="text-xs text-[#475569]">{mapSourceLabel(version.map)}</span>
                 <ToneBadge tone={versionState.tone}>{versionState.label}</ToneBadge>
                 {version.runningRobot && <span className="text-xs text-[#334155]">{robotLabel(version.runningRobot)}</span>}
                 <span className="ml-auto">{current
@@ -194,7 +224,7 @@ export function MapVersionTable({ items, initialMapVersionId, filter, onClearFil
         <div className="overflow-x-auto">
           {/* The table shares the row with the upload form, so the version and upload time fold under the area name until 2xl. */}
           <table className={techTable.table}>
-            <thead className={`${techTable.head} max-md:hidden`}><tr><SortHeading field="area" label="Khu vực" sort={sort} onSort={toggleSort} /><SortHeading field="version" label="Phiên bản" sort={sort} onSort={toggleSort} className="hidden 2xl:table-cell" /><SortHeading field="uploaded" label="Tải lên lúc" sort={sort} onSort={toggleSort} className="hidden 2xl:table-cell" /><SortHeading field="file" label="Tệp bản đồ" sort={sort} onSort={toggleSort} /><SortHeading field="run" label="Robot đang chạy" sort={sort} onSort={toggleSort} /><th scope="col" className={`${techTable.th} text-right`}>Thao tác</th></tr></thead>
+            <thead className={`${techTable.head} max-md:hidden`}><tr><SortHeading field="area" label="Khu vực" sort={sort} onSort={toggleSort} /><SortHeading field="version" label="Phiên bản" sort={sort} onSort={toggleSort} className="hidden 2xl:table-cell" /><SortHeading field="uploaded" label="Tải lên lúc" sort={sort} onSort={toggleSort} className="hidden 2xl:table-cell" /><th scope="col" className={techTable.th}>Nguồn</th><SortHeading field="file" label="Tệp bản đồ" sort={sort} onSort={toggleSort} /><SortHeading field="run" label="Robot đang chạy" sort={sort} onSort={toggleSort} /><th scope="col" className={`${techTable.th} text-right`}>Thao tác</th></tr></thead>
             <tbody className={techTable.body}>
               {paged.rows.map(area => {
                 const { latest, versions } = area
@@ -207,6 +237,7 @@ export function MapVersionTable({ items, initialMapVersionId, filter, onClearFil
                       <p className={`${techTable.sub} 2xl:hidden`}>Phiên bản {map.versionNumber}{versions.length > 1 ? ` (${versions.length - 1} bản cũ)` : ''} · {formatDateTime(map.uploadedAt)}</p></td>
                     <td className={`${techTable.td} hidden 2xl:table-cell`}><span className="font-semibold tabular-nums">{map.versionNumber}</span>{versions.length > 1 && <p className={techTable.sub}>{versions.length - 1} bản cũ</p>}</td>
                     <td className={`${techTable.td} hidden whitespace-nowrap text-[#5b6b7f] tabular-nums 2xl:table-cell`}>{formatDateTime(map.uploadedAt)}</td>
+                    <td className={`${techTable.td} text-[13px] text-[#334155]`}><span className="md:hidden text-[#64748b]">Nguồn: </span>{mapSourceLabel(map)}</td>
                     <td className={techTable.td}><ToneBadge tone={file.tone}>{file.label}</ToneBadge></td>
                     <td className={techTable.td}>{running
                       ? <><span className="font-semibold text-[#0f172a]">{robotLabel(running.robot)}</span>{running.versionNumber !== map.versionNumber && <span className={techTable.sub}> · phiên bản {running.versionNumber}</span>}<p className="mt-0.5"><ReadinessBadge readiness={running.robot.readiness} /></p></>
