@@ -13,7 +13,8 @@ import { MapPackageDownloadButton } from './MapPackageDownloadButton'
 import { ReadinessBadge } from './ReadinessBadge'
 import { RobotMapAssignmentModal } from './RobotMapAssignmentModal'
 import { robotSetupPath } from './robot-readiness'
-import { formatDateTime } from '../../components/ui/date-time'
+import { formatDateTime, formatDayMonth } from '../../components/ui/date-time'
+import type { StatusTone } from '../../components/ui/status-tone'
 import { EmptyState } from '../../components/ui/EmptyState'
 
 type Actions = { onUpload: (area: MapAreaOption) => void; onRetire: (item: MapVersionItem) => void }
@@ -29,6 +30,24 @@ const PAGE_SIZE = 10
 const FOLDED = 3
 
 const robotLabel = (robot: Pick<MapRunningRobot, 'displayName' | 'robotCode'>) => robot.displayName || robot.robotCode
+
+/**
+ * The area's header badge, for the version in use: the one a robot is assigned to (the newest such version if there
+ * were ever more than one). Its check label ("Đã kiểm · <robot>" / "Chưa kiểm") when there is one, else "Chưa có robot".
+ */
+function areaStatus(versions: MapVersionItem[]): { label: string; tone: StatusTone } {
+  const inUse = [...versions].sort((a, b) => b.map.versionNumber - a.map.versionNumber).find(item => item.runningRobot)
+  if (!inUse) return { label: mapText.noRobotForArea, tone: 'warn' }
+  const { label, tone } = mapCheckStatus(inUse)
+  return { label, tone }
+}
+
+/** An older version on one grey line: "v1 · 23/11 · đã kiểm · amr_02", plus who runs it when a robot does. */
+function olderVersionLine(item: MapVersionItem) {
+  const status = item.map.status === 'RETIRED' ? 'ngừng dùng' : mapCheckStatus(item).label.toLocaleLowerCase('vi')
+  const running = item.runningRobot ? ` · ${robotLabel(item.runningRobot)} đang dùng` : ''
+  return `v${item.map.versionNumber} · ${formatDayMonth(item.map.uploadedAt)} · ${status}${running}`
+}
 
 /** Groups versions by area in the order the API first lists each area. */
 function groupByArea(items: MapVersionItem[]): AreaRow[] {
@@ -168,8 +187,9 @@ function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onAssign, o
 }
 
 /**
- * Areas stacked one under another, each with its versions newest first on a short timeline: source and check status
- * ("Chưa kiểm" / "Đã kiểm · <robot>"), and the eye for everything else. A filter keeps the versions it counts.
+ * Areas stacked one under another. Each card's title carries the name, the code and the badge of the version in use
+ * (`areaStatus`). The newest version shows in full (source, check status, the robot running it, the eye); older ones
+ * fold to one grey line each that opens the detail. A filter keeps the versions it counts.
  */
 export function MapVersionTable({ items, initialMapVersionId, filter, onClearFilter, onUpload, onRetire }: {
   items: MapVersionItem[]
@@ -205,33 +225,44 @@ export function MapVersionTable({ items, initialMapVersionId, filter, onClearFil
             const shown = filter ? area.versions.filter(filter) : area.versions
             const open = unfolded.has(map.areaKey) || shown.length <= FOLDED + 1
             const visible = open ? shown : shown.slice(0, FOLDED)
+            const header = areaStatus(area.versions)
             return (
               <li key={map.areaKey} className="px-[18px] py-3.5" aria-label={`${map.areaName} ${map.areaKey}`}>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span className="text-sm font-bold text-[#0f172a]">{map.areaName}</span>
                   <span className="font-mono text-[11.5px] text-[#5b6b7f]">{map.areaKey}</span>
+                  <ToneBadge tone={header.tone}>{header.label}</ToneBadge>
                   <span className="ml-auto text-xs text-[#5b6b7f]">{area.versions.length} phiên bản</span>
                 </div>
                 <ol className="mt-2" aria-label={`Phiên bản của ${map.areaName}`}>
-                  {visible.map((item, index) => {
-                    const newest = item === area.latest
+                  {visible.map(item => {
+                    const detailLabel = `Xem chi tiết ${mapVersionLabel(item.map)}`
+                    const openDetail = () => setViewing({ areaKey: map.areaKey, itemId: item.map.id })
+                    if (item !== area.latest) {
+                      return (
+                        <li key={item.map.id} className="py-0.5 pl-7">
+                          <button type="button" aria-label={detailLabel} onClick={openDetail}
+                            className="rounded-md text-left text-xs text-[#64748b] tabular-nums underline-offset-2 transition-colors duration-150 hover:text-[#334155] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none">
+                            {olderVersionLine(item)}
+                          </button>
+                        </li>
+                      )
+                    }
                     const badge = mapCheckStatus(item)
-                    const last = index === visible.length - 1
                     return (
-                      <li key={item.map.id} className="relative grid grid-cols-[18px_minmax(0,1fr)_auto] items-start gap-x-2.5 py-[7px]">
-                        {!last && <span aria-hidden="true" className="absolute top-[26px] -bottom-[9px] left-2 w-0.5 bg-[#f1f5f9]" />}
-                        <span aria-hidden="true" className={`relative mt-0.5 size-[18px] rounded-full border-2 ${newest ? 'border-[#2d719e] bg-[#f1f8fe]' : 'border-[#e2e8f0] bg-white'}`} />
+                      <li key={item.map.id} className="grid grid-cols-[18px_minmax(0,1fr)_auto] items-start gap-x-2.5 py-[7px]">
+                        <span aria-hidden="true" className="mt-0.5 size-[18px] rounded-full border-2 border-[#2d719e] bg-[#f1f8fe]" />
                         <div className="min-w-0">
-                          <p className="text-[13.5px] font-semibold text-[#0f172a]">Phiên bản {item.map.versionNumber}{newest && <span className="text-xs font-medium text-[#5b6b7f]"> · mới nhất</span>}</p>
+                          <p className="text-[13.5px] font-semibold text-[#0f172a]">Phiên bản {item.map.versionNumber}<span className="text-xs font-medium text-[#5b6b7f]"> · mới nhất</span></p>
                           <p className="text-xs text-[#5b6b7f]">
                             <span className="tabular-nums">{versionOrigin(item.map)}</span>
-                            {item.runningRobot ? <> · {robotLabel(item.runningRobot)} đang dùng</>
-                              : item.canUseForPoiPreparation ? ' · Dùng được để soạn POI' : null}
+                            {!item.runningRobot && item.canUseForPoiPreparation ? ' · Dùng được để soạn POI' : null}
                           </p>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          {item.runningRobot && <span className="text-xs font-semibold text-[#334155]">{robotLabel(item.runningRobot)} đang dùng</span>}
                           <ToneBadge tone={badge.tone}>{badge.label}</ToneBadge>
-                          <ViewDetailButton label={`Xem chi tiết ${mapVersionLabel(item.map)}`} onClick={() => setViewing({ areaKey: map.areaKey, itemId: item.map.id })} />
+                          <ViewDetailButton label={detailLabel} onClick={openDetail} />
                         </div>
                       </li>
                     )

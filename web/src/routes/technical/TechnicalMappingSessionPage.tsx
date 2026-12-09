@@ -16,6 +16,9 @@ import { apiErrorCode, errorText, mappingEndReasonText, mappingText } from '../.
 import { isOpenMappingSession, useCancelMappingSession, useMappingPreview, useMappingSession, useStopMappingSession } from '../../features/technical/technical-hooks'
 import { mappingStartPath } from '../../features/technical/technical-nav'
 
+/** How long a running scan may go without a first picture before the page points at the robot side. */
+const NO_PREVIEW_WARN_MS = 60_000
+
 const stateTone: Record<MappingSessionView['state'], StatusTone> = { RUNNING: 'info', SAVING: 'info', COMPLETED: 'ok', CANCELLED: 'muted', FAILED: 'danger' }
 
 /**
@@ -55,7 +58,11 @@ function ScanPreview({ session }: { session: MappingSessionView }) {
     image.current.src = url
     return () => URL.revokeObjectURL(url)
   }, [blob])
-  const waiting = session.state === 'RUNNING' && !session.robotMapRunning
+  const running = session.state === 'RUNNING'
+  const now = useNow(running && !blob ? 1000 : 60_000)
+  const waiting = running && !session.robotMapRunning
+  // A running scan with no picture a minute after it started: the robot side is likely down, so say where to look.
+  const noImageTooLong = running && !blob && !preview.isPending && now - Date.parse(session.startedAt) > NO_PREVIEW_WARN_MS
   return (
     <section className={techPanelClass} aria-label="Bản đồ đang dựng">
       <TechPanelHead title="Bản đồ đang dựng" description={session.lastPreviewAt ? `Ảnh mới nhất lúc ${formatTime(session.lastPreviewAt)}` : undefined} />
@@ -63,7 +70,8 @@ function ScanPreview({ session }: { session: MappingSessionView }) {
         {blob
           ? <img ref={image} alt={mappingText.previewAlt(session.areaName)} className="mx-auto block h-auto max-h-[520px] w-auto max-w-full rounded-xl border border-[#e2e8f0] bg-[#eef2f6]" style={{ imageRendering: 'pixelated' }} />
           : preview.isError ? <div role="alert" className="flex flex-col items-center gap-2 rounded-xl bg-[#fff6f4] px-4 py-8 text-center text-[13px] text-[#b23e18]"><p>{errorText(preview.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void preview.refetch()}>Tải lại ảnh</button></div>
-            : <p role="status" className="flex h-64 items-center justify-center rounded-xl bg-[#f1f5f9] px-4 text-center text-[13px] text-[#64748b]">{preview.isPending ? 'Đang tải ảnh…' : waiting ? mappingText.waitingStart : mappingText.noPreview}</p>}
+            : noImageTooLong ? <Notice tone="warn">{mappingText.noPreviewAfterMinute}</Notice>
+              : <p role="status" className="flex h-64 items-center justify-center rounded-xl bg-[#f1f5f9] px-4 text-center text-[13px] text-[#64748b]">{preview.isPending ? 'Đang tải ảnh…' : waiting ? mappingText.waitingStart : mappingText.noPreview}</p>}
       </div>
     </section>
   )
@@ -104,10 +112,7 @@ function SessionPanel({ session }: { session: MappingSessionView }) {
           {session.endedAt && <DetailFact label="Kết thúc">{formatDateTime(session.endedAt)}</DetailFact>}
         </dl>
 
-        {running && <Notice role="none" tone="info">
-          <p>{mappingText.guide}</p>
-          {!session.robotMapRunning && <p className="mt-1 text-xs">{mappingText.waitingStart}</p>}
-        </Notice>}
+        {running && <Notice role="none" tone="info">{mappingText.guide}</Notice>}
         {session.state === 'SAVING' && <Notice role="status" tone="info">
           <p className="flex items-center gap-1.5 font-semibold"><LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />{mappingText.saving}</p>
           <p className="mt-0.5">{mappingText.savingDetail}</p>

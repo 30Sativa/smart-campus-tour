@@ -2,15 +2,14 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { FileArchive, Upload } from 'lucide-react'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
+import { Modal } from '../../components/ui/Drawer'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import type { MapVersionItem, PhysicalRobotOption } from './api/technical'
 import { areaKeyFrom, areaLabel, duplicateAreaNames, sameAreaName } from './poi-labels'
 import { scanEligibility } from './robot-readiness'
 import { errorText, mappingText, mapUploadFieldErrors } from './technical-format'
 import { useClearRobotMap, useMapAreas, useMapShortLabel, usePhysicalRobots, useStartMappingSession, useUploadMap } from './technical-hooks'
-import { prefersReducedMotion } from './technical-motion'
 import { mappingSessionPath } from './technical-nav'
-import { TechPanelHead, techPanelClass } from './TechnicalUi'
 
 export type AddMapSource = 'upload' | 'scan'
 
@@ -26,12 +25,12 @@ export type AddMapPanelProps = {
   initialSource?: AddMapSource
   initialAreaKey?: string
   initialRobotId?: string
-  focusOnMount?: boolean
-  onDone?: () => void
+  /** Closes the popup: Đóng, Escape, a finished upload, or a scan that started (just before its screen opens). */
+  onClose: () => void
 }
 
 /**
- * Unified "Thêm bản đồ" box: 1) Nguồn ([Tải tệp .zip] | [Quét bằng robot]) with its source-specific input,
+ * Unified "Thêm bản đồ" popup: 1) Nguồn ([Tải tệp .zip] | [Quét bằng robot]) with its source-specific input,
  * 2) Khu vực (single dropdown starting with "+ Khu vực mới" plus existing areas with code and version count),
  * 3) one action button ("Tải lên" or "Bắt đầu quét").
  */
@@ -40,11 +39,10 @@ export function AddMapPanel({
   initialSource = 'upload',
   initialAreaKey,
   initialRobotId,
-  focusOnMount = false,
-  onDone,
+  onClose,
 }: AddMapPanelProps) {
   const navigate = useNavigate()
-  const panelRef = useRef<HTMLElement>(null)
+  const formRef = useRef<HTMLFormElement>(null)
   const areas = useMapAreas()
   const upload = useUploadMap()
   const start = useStartMappingSession()
@@ -65,11 +63,10 @@ export function AddMapPanel({
   const [unassigning, setUnassigning] = useState<PhysicalRobotOption | null>(null)
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
 
+  // The dialog focuses itself on open; move on to the chosen source so the keyboard starts where the eye does.
   useEffect(() => {
-    if (!focusOnMount || !panelRef.current) return
-    panelRef.current.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
-    panelRef.current.querySelector<HTMLElement>('input[type=radio]:checked, select, input:not([type=radio])')?.focus({ preventScroll: true })
-  }, [focusOnMount])
+    formRef.current?.querySelector<HTMLElement>('input[type=radio]:checked')?.focus({ preventScroll: true })
+  }, [])
 
   const versionCountByArea = useMemo(() => {
     const counts = new Map<string, number>()
@@ -133,25 +130,14 @@ export function AddMapPanel({
       if (!packageFile) return
       const areaKey = isNew ? newKey : selectedExistingArea!.areaKey
       const areaName = isNew ? newName.trim() : selectedExistingArea!.displayName
-      upload.mutate({ areaKey, areaName, requestId, package: packageFile }, {
-        onSuccess: () => {
-          setPackageFile(null)
-          setAreaChoice(NEW_AREA_VALUE)
-          setNewName('')
-          setNewKey('')
-          setKeyEdited(false)
-          setRequestId(crypto.randomUUID())
-          upload.reset()
-          onDone?.()
-        },
-      })
+      upload.mutate({ areaKey, areaName, requestId, package: packageFile }, { onSuccess: () => onClose() })
       return
     }
     if (!chosenRobot) return
     const input = isNew
       ? { requestId, robotId: chosenRobot.id, newArea: { areaKey: newKey, displayName: newName.trim() } }
       : { requestId, robotId: chosenRobot.id, areaKey: selectedExistingArea!.areaKey }
-    start.mutate(input, { onSuccess: session => navigate(mappingSessionPath(session.id)) })
+    start.mutate(input, { onSuccess: session => { onClose(); navigate(mappingSessionPath(session.id)) } })
   }
 
   const segment = (active: boolean) =>
@@ -163,12 +149,8 @@ export function AddMapPanel({
 
   return (
     <>
-      <section ref={panelRef} className={`${techPanelClass} scroll-mt-4`} aria-label={mappingText.addMapTitle}>
-        <TechPanelHead
-          title={mappingText.addMapTitle}
-          description={targetName ? `Phiên bản mới cho ${targetName}` : mappingText.addMapDescription}
-        />
-        <form id="add-map-form" className="grid gap-4 px-[18px] py-4" onSubmit={submit}>
+      <Modal open size="lg" title={mappingText.addMapTitle} description={targetName ? `Phiên bản mới cho ${targetName}` : mappingText.addMapDescription} onClose={onClose}>
+        <form ref={formRef} id="add-map-form" className="grid gap-4 pt-1" onSubmit={submit}>
           {/* Bước 1: Nguồn */}
           <fieldset>
             <legend className={labelClass}>Nguồn</legend>
@@ -376,7 +358,7 @@ export function AddMapPanel({
             </button>
           </div>
         </form>
-      </section>
+      </Modal>
 
       {unassigning && (
         <ConfirmationDialog
