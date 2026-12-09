@@ -39,6 +39,9 @@ RUN python3 -m pip install --no-cache-dir --target /opt/ruff "ruff==${RUFF_VERSI
 
 # rosdep cache stays in the image so the workflow's "missing dependencies" step can
 # run rosdep check/install without another rosdep update when it is not needed.
+# ROS_HOME puts that cache outside $HOME: GitHub runs the container with
+# HOME=/github/home, where a cache under /root/.ros would not be found.
+ENV ROS_HOME=/opt/ros-home
 WORKDIR /tmp/rosdep_ws
 COPY --parents ros2_ws/src/**/package.xml ./
 RUN rosdep update --rosdistro "${ROS_DISTRO}" && \
