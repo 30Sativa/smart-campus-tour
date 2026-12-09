@@ -6,7 +6,7 @@ import { connectionStatusView, reading, sourceState, sourceStateView } from './d
 import { readyButNotDriving } from './robot-readiness'
 import { ReadinessBadge } from './ReadinessBadge'
 import { setupText, wrongMapText } from './technical-format'
-import { LiveDot, ToneBadge, techGhostButtonClass, techLineButtonClass } from './TechnicalUi'
+import { LiveDot, ToneBadge, techGhostButtonClass } from './TechnicalUi'
 import { OverviewCard } from './TechnicalOverviewCharts'
 import { OVERVIEW_BAR, overviewBorderClass, overviewDotClass, overviewTextClass } from './overview-palette'
 import { onlineRobotsFirst } from './robot-order'
@@ -72,7 +72,7 @@ function Sparkline({ values }: { values: number[] }) {
  * (grey, marked old), so an old CPU load never reads as now.
  */
 function Meter({ name, percent, state, alert, title, samples, staleFigure = false }: { name: string; percent: number | null; state: 'LIVE' | 'STALE' | 'UNAVAILABLE'; alert?: string; title?: string; samples?: number[]; staleFigure?: boolean }) {
-  const row = 'grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-2.5 text-[12.5px] text-[#5b6b7f]'
+  const row = 'grid grid-cols-[30px_minmax(0,1fr)_auto] items-center gap-2 text-[12.5px] text-[#5b6b7f]'
   if (state === 'UNAVAILABLE' || percent === null || (state === 'STALE' && !staleFigure)) {
     const text = state === 'STALE' ? sourceStateView.STALE.label : 'Chưa có'
     return <div className={row}><span>{name}</span><span aria-hidden="true" className="h-1.5 rounded-full bg-[#f1f5f9]" /><span className="min-w-[38px] text-right font-medium">{text}</span></div>
@@ -105,8 +105,8 @@ function mapTextOf(robot: TechnicalRobotSummary, label: string | null) {
 
 /**
  * One robot, kept short: the name (which opens its monitoring) with its code under it and the readiness chip, one
- * line for the connection and the map, the two meters, and only the warnings that apply. A robot the server calls
- * not set up gets the way to its setup.
+ * line for the connection and the map, the two meters on one row, and only the warnings that apply. A robot the
+ * server calls not set up gets a small link to its setup at the end of the connection line.
  */
 function RobotCard({ robot, readiness, mapLabel, cpuSamples }: { robot: TechnicalRobotSummary; readiness: PhysicalRobotOption['readiness'] | undefined; mapLabel: string | null; cpuSamples: number[] | undefined }) {
   const connection = connectionStatusView(robot.connectionStatus)
@@ -120,7 +120,7 @@ function RobotCard({ robot, readiness, mapLabel, cpuSamples }: { robot: Technica
   const danger = connection.tone === 'danger'
   const temperature = robot.cpuTemperatureCelsius !== null && diagnostics === 'LIVE' ? `, ${reading(robot.cpuTemperatureCelsius, ' °C')}` : ''
   return (
-    <li aria-label={`Robot ${robot.robotCode}`} className={`grid min-w-0 content-start gap-2.5 rounded-[13px] border bg-white px-4 py-3.5 ${danger ? overviewBorderClass.danger : overviewBorderClass.none}`}>
+    <li aria-label={`Robot ${robot.robotCode}`} className={`@container grid min-w-0 content-start gap-2 rounded-[13px] border bg-white px-4 py-3 ${danger ? overviewBorderClass.danger : overviewBorderClass.none}`}>
       <div className="flex items-start gap-2">
         <div className="min-w-0">
           <Link to={`/technical/monitoring?robot=${encodeURIComponent(robot.robotCode)}`} aria-label={`Giám sát ${robot.robotCode}`}
@@ -136,15 +136,19 @@ function RobotCard({ robot, readiness, mapLabel, cpuSamples }: { robot: Technica
         <span className="min-w-0 truncate">
           <span className={danger ? 'font-semibold text-[#b23e31]' : ''}>{connection.label}</span> · <span title={robot.assignedMapKey ? `MapKey ${robot.assignedMapKey}` : undefined}>{mapTextOf(robot, mapLabel)}</span>
         </span>
+        {readiness?.state === 'NOT_SET_UP' && (
+          <Link to={`/technical/robots?robot=${encodeURIComponent(robot.id)}`}
+            className="ml-auto shrink-0 rounded text-[12.5px] font-semibold text-[#285c7d] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]">Mở thiết lập</Link>
+        )}
       </p>
       {notes.map((note, index) => <p key={index} className={`text-[11.5px] ${overviewTextClass.warn}`}>{note}</p>)}
       {robot.needsInspection && <p><ToneBadge tone="warn">Chờ kiểm tra tại chỗ</ToneBadge></p>}
-      <Meter name="Pin" percent={robot.batteryPercent} state={sync} staleFigure alert={lowBattery(robot) ? 'Pin yếu' : undefined} />
-      <Meter name="CPU" percent={robot.cpuPercent} state={diagnostics} alert={highCpu(robot) ? 'Tải cao' : undefined} samples={cpuSamples}
-        title={robot.cpuPercent !== null ? `CPU: ${Math.max(0, Math.min(100, robot.cpuPercent)).toFixed(0)}%${temperature}` : undefined} />
-      {readiness?.state === 'NOT_SET_UP' && (
-        <Link to={`/technical/robots?robot=${encodeURIComponent(robot.id)}`} className={techLineButtonClass}>Mở thiết lập</Link>
-      )}
+      {/* Side by side once the card is wide enough, so a card stays about half its old height. */}
+      <div className="grid gap-x-5 gap-y-1.5 @min-[360px]:grid-cols-2">
+        <Meter name="Pin" percent={robot.batteryPercent} state={sync} staleFigure alert={lowBattery(robot) ? 'Pin yếu' : undefined} />
+        <Meter name="CPU" percent={robot.cpuPercent} state={diagnostics} alert={highCpu(robot) ? 'Tải cao' : undefined} samples={cpuSamples}
+          title={robot.cpuPercent !== null ? `CPU: ${Math.max(0, Math.min(100, robot.cpuPercent)).toFixed(0)}%${temperature}` : undefined} />
+      </div>
     </li>
   )
 }
