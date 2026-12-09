@@ -48,15 +48,15 @@ jobs:
       - name: Check that ghcr.io/30sativa/robot-ci:humble is pullable
         id: resolve
         env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CI_IMAGE: ghcr.io/30sativa/robot-ci:humble
         run: |
-          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin > /dev/null 2>&1 || true
+          # Anonymous check on purpose: the verify job pulls the container without credentials
+          # (GitHub rejects an empty credentials block), so only a public package counts.
           if docker manifest inspect "$CI_IMAGE" > /dev/null 2>&1; then
             echo "image=$CI_IMAGE" >> "$GITHUB_OUTPUT"
             echo 'prebuilt=true' >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::$CI_IMAGE is not pullable; using ros:humble-ros-base-jammy and installing tools in this run (slow path). Run docker-build-push.yml (workflow_dispatch) to publish it."
+            echo "::warning::$CI_IMAGE is not publicly pullable; using ros:humble-ros-base-jammy and installing tools in this run (slow path). Run docker-build-push.yml (workflow_dispatch) to publish it and make the package public."
             echo 'image=ros:humble-ros-base-jammy' >> "$GITHUB_OUTPUT"
             echo 'prebuilt=false' >> "$GITHUB_OUTPUT"
           fi
@@ -70,12 +70,10 @@ jobs:
       contents: read
       packages: read
     container:
+      # Pulled anonymously: ghcr.io/30sativa/robot-ci must be a public package (the image job
+      # falls back to ros:humble-ros-base-jammy otherwise). An empty `credentials:` value is
+      # rejected by GitHub ("Unexpected value ''"), so there is no conditional login here.
       image: ${{ needs.image.outputs.image }}
-      # GHCR login only for the prebuilt image; empty credentials skip the registry login,
-      # so the Docker Hub fallback image is pulled anonymously as before.
-      credentials:
-        username: ${{ needs.image.outputs.prebuilt == 'true' && github.actor || '' }}
-        password: ${{ needs.image.outputs.prebuilt == 'true' && secrets.GITHUB_TOKEN || '' }}
     defaults:
       run:
         shell: bash

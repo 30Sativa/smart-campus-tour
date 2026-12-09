@@ -1,4 +1,3 @@
-# CI timing probe for feature/claude/ci-faster; do not merge.
 from glob import glob
 import os
 
