@@ -78,8 +78,18 @@ next POI by tapping it there. Viewers still never command the robot.
 > the sheet has three heights (tabs only, about half the screen, almost the whole screen): the handle can be dragged or
 > tapped, "Thuyết minh" opens it half way and any other tab opens it fully; the event strip shows only the newest event
 > as a short toast above the sheet. The device rules above are unchanged: a phone still opens on the 2D map and loads
-> the 3D model only after "Xem 3D", and the slow-device guard still falls back to 2D. The waiting room and the end
-> screen keep their current layout.
+> the 3D model only after "Xem 3D", and the slow-device guard still falls back to 2D.
+>
+> **Update 09/12/2026 (owner): full-screen Twin in the waiting room and on the end screen.** The owner asked for the
+> same layout around the Tour. The route preview ("Xem trước tuyến") and the journey ("Hành trình của bạn") still start
+> folded and download no 3D model until opened, on every device. Opened, the Twin fills the window like the live page:
+> the header floats as a card along the top and the covered edges are measured into the view offset. In the waiting
+> room the camera lens at the top left holds the countdown where the robot's picture will appear, and the welcome, the
+> stops ahead and the tabs float in a panel on the right that folds to its rail (a sheet along the bottom on a phone).
+> On the end screen the result card floats on the left, where its text starts, with the replay on the Twin beside it;
+> on a phone it is a sheet opened half way. "Thu gọn bản đồ 3D" folds the map and brings back the page as it was. The
+> slow-device guard applies here too: below 24 FPS for 5 s the map closes and a notice takes its place until a reload,
+> since these screens have no 2D map. A Tour cancelled before it started shows no map, as before.
 
 ### 1. Two device levels
 
@@ -195,8 +205,8 @@ Accepted 08/12/2026 by the repository owner. Implemented 08/12/2026:
   view cone is drawn when the head reports. The waiting room has a route preview and the end screen a journey replay.
   Each candidate carries its own "Bầu" button on the map, and the camera frames the robot and every candidate while a
   ballot is open (vote-on-the-map update above). The event strip with the activity chips, the three camera views and
-  the dark theme follow the viewer layout and no-journey-column updates above. The live Tour page follows the
-  full-screen Twin update above (09/12/2026); the waiting room and the end screen do not yet.
+  the dark theme follow the viewer layout and no-journey-column updates above. The live Tour page, the waiting room
+  and the end screen follow the full-screen Twin updates above (09/12/2026).
   Covered by `web/e2e/viewer-twin.e2e.ts` and unit tests.
 
 Not covered yet:

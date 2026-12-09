@@ -323,3 +323,42 @@
   6%, 92% { opacity: 1; transform: none; }
   100% { opacity: 0; visibility: hidden; }
 }
+/* ADR-0091 full screen around the Tour (TwinRoomLayout, owner update 09/12/2026): the opened route preview in the waiting
+   room and the journey on the end screen float the page over the Twin as the live page does. No event strip runs along
+   the bottom, so the Twin's controls sit on the bottom edge. The waiting room's countdown takes the camera lens and its
+   welcome heads the "Chuẩn bị" tab; the end screen's card floats on the left, where its text starts. */
+.st .st-tw--room { --over-feed: var(--gap); }
+.st .st-vt-slow { margin-top: 16px; border-radius: var(--st-radius); }
+.st .st-x-end > .st-vt-slow { align-self: stretch; }
+.st .st-tw__lens .st-x-poster { height: 100%; aspect-ratio: auto; }
+.st .st-tw__lens .st-x-poster__in { gap: 4px; padding: 8px 12px; }
+.st .st-tw__lens .st-x-ring__c b { font-size: clamp(28px, 3vw, 40px); }
+.st .st-tw__lens .st-x-poster__in > p { font-size: var(--st-font-xs); }
+.st .st-tw__body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; gap: 16px; padding: 24px; }
+.st .st-tw__body .st-x-display { font-size: var(--st-font-xl); }
+.st .st-tw__body .st-x-lead { font-size: var(--st-font-sm); line-height: 1.7; }
+.st .st-tw__body .st-x-stats { padding-block: 12px; }
+.st .st-tw__body .st-x-recap { padding: 4px 16px; box-shadow: none; }
+.st .st-tw__body .st-x-recap li { min-height: 52px; padding-block: 8px; }
+.st .st-tw__body .st-btn { align-self: stretch; justify-content: center; }
+@media (min-width: 600px) {
+  /* "Chuẩn bị" scrolls as one with the welcome above it, as "Thuyết minh" does on the live page. */
+  .st .st-tw--room .st-tw__panel[data-tab='prep'] { overflow-y: auto; scrollbar-width: thin; }
+  .st .st-tw--room .st-tw__panel[data-tab='prep'] > * { flex: none; }
+  .st .st-tw--room .st-tw__panel[data-tab='prep'] .st-tw__head { position: sticky; top: 0; z-index: 2; }
+  .st .st-tw--room .st-tw__panel[data-tab='prep'] .st-tw__now { display: grid; }
+  .st .st-tw--room .st-tw__panel[data-tab='prep'] .st-e-body { overflow: visible; }
+  .st .st-tw--room[data-side='left'] { --free-r: var(--gap); --free-l: calc(var(--panel-w) + var(--gap) * 2); }
+  .st .st-tw--room[data-side='left'] .st-tw__panel { left: var(--gap); right: auto; }
+  .st .st-tw--room[data-side='left'] .st-vt--stage :is(.st-vt__views, .st-vt__stops, .st-vt__overlay) { left: var(--free-l); }
+  .st .st-tw--room[data-side='left'] .st-vt--stage .st-vt__caption { max-width: calc(100% - var(--free-l) - var(--gap) * 2); }
+}
+@media (max-width: 599px) {
+  .st .st-tw__lens .st-x-poster__in > p { display: none; }
+  .st .st-tw__lens .st-x-ring__c { font-size: 10px; }
+  .st .st-tw__lens .st-x-ring__c b { font-size: 22px; }
+  /* A sheet with no tabs pinned under it ends at the screen's edge. */
+  .st .st-tw--room .st-tw__panel:not(:has(.st-tw__head)) { padding-bottom: env(safe-area-inset-bottom); }
+  .st .st-tw__body { padding: 4px 16px 16px; }
+  .st .st-tw[data-sheet='peek'] .st-tw__body { display: none; }
+}
