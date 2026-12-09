@@ -86,12 +86,15 @@ test('desktop: the Twin is the main view and the robot camera floats in a lens t
   const panel = page.getByRole('region', { name: 'Thông tin buổi tham quan' })
   const wide = (await panel.boundingBox())!.width
   await page.getByRole('button', { name: 'Thu gọn bảng bên' }).click()
-  await expect.poll(async () => (await panel.boundingBox())!.width).toBeLessThan(100)
+  // The click lands at once; the width follows a CSS transition, whose frames a busy software-GL runner can starve.
+  await expect(page.locator('.st-tw')).toHaveAttribute('data-panel', 'rail')
+  await expect.poll(async () => (await panel.boundingBox())!.width, { timeout: 30_000 }).toBeLessThan(100)
   await expect(panel.getByRole('tab', { name: 'Lộ trình' })).toBeVisible()
   await page.waitForTimeout(600)
   await page.screenshot({ path: 'e2e-results/viewer-twin-1366-rail.png' })
   await panel.getByRole('tab', { name: 'Lộ trình' }).click()
-  await expect.poll(async () => (await panel.boundingBox())!.width).toBeGreaterThan(wide - 2)
+  await expect(page.locator('.st-tw')).not.toHaveAttribute('data-panel', 'rail')
+  await expect.poll(async () => (await panel.boundingBox())!.width, { timeout: 30_000 }).toBeGreaterThan(wide - 2)
   await expect(panel.getByRole('tabpanel', { name: /Lộ trình/ })).toBeVisible()
   await panel.getByRole('tab', { name: 'Thuyết minh' }).click()
 
