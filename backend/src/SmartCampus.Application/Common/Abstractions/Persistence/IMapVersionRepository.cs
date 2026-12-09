@@ -7,6 +7,7 @@ namespace SmartCampus.Application.Common.Abstractions.Persistence;
 public interface IMapVersionRepository
 {
     Task<IReadOnlyList<MapArea>> ListMapAreasAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<MapAreaOption>> ListMapAreaOptionsAsync(CancellationToken cancellationToken);
     Task<MapArea?> LockAreaAsync(string areaKey, CancellationToken cancellationToken);
     /// <summary>Serializes creating new areas, taken after the area key lock, so two cannot claim one name (ADR-0066).</summary>
     Task LockNewAreaNamesAsync(CancellationToken cancellationToken);

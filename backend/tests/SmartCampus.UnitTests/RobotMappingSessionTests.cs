@@ -558,6 +558,9 @@ public sealed class RobotMappingSessionTests
             nameof(IMapVersionRepository.LockAreaAsync) => Task.FromResult(Areas.SingleOrDefault(a => a.AreaKey == (string)args[0]!)),
             nameof(IMapVersionRepository.LockNewAreaNamesAsync) => Task.CompletedTask,
             nameof(IMapVersionRepository.ListMapAreasAsync) => Task.FromResult<IReadOnlyList<MapArea>>(Areas.ToArray()),
+            nameof(IMapVersionRepository.ListMapAreaOptionsAsync) => Task.FromResult<IReadOnlyList<MapAreaOption>>(Areas
+                .Select(a => new MapAreaOption(a.AreaKey, a.DisplayName, Versions.Count(v => v.AreaKey == a.AreaKey && v.RetiredAt is null)))
+                .ToArray()),
             nameof(IMapVersionRepository.FindVersionNumberByPackageAsync) => Task.FromResult(Versions
                 .Where(v => v.AreaKey == (string)args[0]! && v.PackageSha256.SequenceEqual((byte[])args[1]!)).Select(v => (int?)v.VersionNumber).SingleOrDefault()),
             nameof(IMapVersionRepository.FindActiveVersionByPackageAsync) => Task.FromResult<ActiveMapPackageMatch?>(null),

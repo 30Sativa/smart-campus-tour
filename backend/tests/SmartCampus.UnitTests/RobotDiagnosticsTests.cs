@@ -493,6 +493,7 @@ public sealed class RobotDiagnosticsTests
     {
         public Task<IReadOnlyList<MapVersion>> ListMapVersionsAsync(string? areaKey, int take, bool includeRetired, CancellationToken cancellationToken) => Task.FromResult(versions);
         public Task<IReadOnlyList<MapArea>> ListMapAreasAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MapArea>>([]);
+        public Task<IReadOnlyList<MapAreaOption>> ListMapAreaOptionsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MapAreaOption>>([]);
         public Task<MapArea?> LockAreaAsync(string areaKey, CancellationToken cancellationToken) => Task.FromResult<MapArea?>(null);
         public Task<MapArea?> GetAreaAsync(string areaKey, CancellationToken cancellationToken) => Task.FromResult<MapArea?>(null);
         public Task<MapVersion?> FindMapUploadRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken) => Task.FromResult<MapVersion?>(null);

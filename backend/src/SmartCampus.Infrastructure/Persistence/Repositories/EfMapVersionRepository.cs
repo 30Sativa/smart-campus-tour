@@ -13,6 +13,15 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
             .OrderBy(area => area.DisplayName).ThenBy(area => area.AreaKey)
             .ToArrayAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<MapAreaOption>> ListMapAreaOptionsAsync(CancellationToken cancellationToken) =>
+        await dbContext.MapAreas.AsNoTracking()
+            .OrderBy(area => area.DisplayName).ThenBy(area => area.AreaKey)
+            .Select(area => new MapAreaOption(
+                area.AreaKey,
+                area.DisplayName,
+                area.MapVersions.Count(version => version.RetiredAt == null)))
+            .ToArrayAsync(cancellationToken);
+
     public Task LockNewAreaNamesAsync(CancellationToken cancellationToken) =>
         SqlAppLock.AcquireAsync(
             dbContext,

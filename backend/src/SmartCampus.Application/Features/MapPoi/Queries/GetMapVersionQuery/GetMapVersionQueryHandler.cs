@@ -24,6 +24,7 @@ public sealed class GetMapVersionQueryHandler(IMapVersionRepository repository, 
             routeRules.MinStops, routeRules.MinStopSeparationMeters,
             MapRunningRobot.ForMap(map, await repository.ListAssignedPhysicalRobotsAsync(ct), currentDeployments,
                 telemetryStore.GetLatest(), timeProvider.GetUtcNow(), fleetSyncSettings),
-            routeRules.NarrationCharsPerSecond);
+            routeRules.NarrationCharsPerSecond,
+            eligibility.LatestPassedDeployment is null ? null : MapPoiReadModelMapper.ToLatestPassedDeploymentView(eligibility.LatestPassedDeployment));
     }
 }
