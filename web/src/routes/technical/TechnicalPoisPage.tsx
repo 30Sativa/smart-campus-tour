@@ -11,7 +11,7 @@ import { ReadyRobotField } from '../../features/technical/ReadyRobotField'
 import { EvidencePhotoField, EvidencePhotoList } from '../../features/technical/EvidencePhotos'
 import { useEvidencePhotos } from '../../features/technical/use-evidence-photos'
 import { poiReturnPath, robotForMap } from '../../features/technical/robot-readiness'
-import { CheckListHead, CheckRow, ComputedResult, FilterStrip, NoneChecked, SaveBlockedHint, TechPanelHead, TechTile, TechnicalPage, ToneBadge, techPanelClass } from '../../features/technical/TechnicalUi'
+import { CheckRow, FilterStrip, ResultSwitch, SaveBlockedHint, TechPanelHead, TechTile, TechnicalPage, ToneBadge, techPanelClass } from '../../features/technical/TechnicalUi'
 import { prefersReducedMotion } from '../../features/technical/technical-motion'
 import { narrationStatus, poiObservationLabels, poiPoseCopyText, poiPoseText, poiVerifyText, verificationMethodLabel } from '../../features/technical/poi-labels'
 import { PoiPosePicker } from '../../features/administration/pois/map/PoiPosePicker'
@@ -48,19 +48,19 @@ function toRows(queue: PoiVerificationQueueItem[], proposals: PoiProposal[]): Po
 
 /**
  * POI verification in two columns: the list the figure strip filters, and the
- * chosen POI beside it with its map and facts. Recording a check opens a dialog
- * bound to the exact revision and row version it was opened on, and a recorded
- * result opens read-only.
+ * chosen POI beside it with its map, its facts and, while it waits, the form that
+ * records its check, bound to the exact revision and row version it shows. A
+ * recorded result opens read-only.
  */
 export default function TechnicalPoisPage() {
   const proposals = usePoiVerificationQueue()
   const allProposals = usePoiProposals()
-  // Holds the row itself: saving moves it between lists, and the dialog must not unmount mid-save.
+  // The recorded result open read-only; held as the row itself so a refetch does not close it.
   const [selected, setSelected] = useState<PoiRow | null>(null)
   // The POI shown beside the list; the first one in the list while none is chosen or the chosen one left it.
   const [activeId, setActiveId] = useState<string | null>(null)
   const detailRef = useRef<HTMLElement>(null)
-  // `?poi=<proposalId>` is where the robot page sends someone back to: it reopens that POI's check or its result.
+  // `?poi=<proposalId>` is where the robot page sends someone back to: it shows that POI's check, or opens its result.
   const [searchParams, setSearchParams] = useSearchParams()
   const [linkedPoi, setLinkedPoi] = useState(() => searchParams.get('poi'))
   useEffect(() => {
@@ -78,11 +78,11 @@ export default function TechnicalPoisPage() {
   }
   const [filter, setFilter] = useState<PoiFilter>('pending')
   const rows = useMemo(() => toRows(proposals.data ?? [], allProposals.data ?? []), [proposals.data, allProposals.data])
-  // Opened once both lists are in, then held like any other selection so a save does not unmount it.
+  // Shown once both lists are in, then held like any other selection.
   if (linkedPoi && proposals.isSuccess && !allProposals.isPending) {
     const row = rows.find(item => item.proposalId === linkedPoi)
     setLinkedPoi(null)
-    if (row) { setSelected(row); setFilter(row.filter); setActiveId(row.proposalId) }
+    if (row) { setFilter(row.filter); setActiveId(row.proposalId); if (!row.recordable) setSelected(row) }
   }
   // Newest submission first; a revision without a submit time goes last.
   const visible = rows.filter(row => row.filter === filter)
@@ -106,8 +106,8 @@ export default function TechnicalPoisPage() {
         <div className="mb-4">
           <FilterStrip label="Lọc POI theo trạng thái kiểm chứng" selected={filter} columns="sm:grid-cols-3">
             <TechTile icon={Clock3} label="Chờ kiểm chứng" value={count('pending')} hint="Staff đã gửi, cần kiểm tại robot" onClick={() => setFilter('pending')} pressed={filter === 'pending'} />
-            <TechTile icon={CircleX} label={poiVerifyText.failWaitingStaff} value={recordedCount('retry')} hint="Staff sửa rồi gửi lại" onClick={() => setFilter('retry')} pressed={filter === 'retry'} />
             <TechTile icon={CircleCheck} label="Đã đạt" value={recordedCount('passed')} hint="Staff dùng được trong tuyến" onClick={() => setFilter('passed')} pressed={filter === 'passed'} />
+            <TechTile icon={CircleX} label={poiVerifyText.failWaitingStaff} value={recordedCount('retry')} hint="Staff sửa rồi gửi lại" onClick={() => setFilter('retry')} pressed={filter === 'retry'} />
           </FilterStrip>
         </div>
       )}
@@ -135,10 +135,9 @@ export default function TechnicalPoisPage() {
             ) : <EmptyState variant="empty" title={filterText[filter].empty} />}
         </section>
 
-        {active && <PoiDetail ref={detailRef} row={active} mapName={mapName(active.revision.mapKey)} noReadyRobot={noReadyRobot(active)} onOpen={() => setSelected(active)} />}
+        {active && <PoiDetail ref={detailRef} row={active} mapName={mapName(active.revision.mapKey)} noReadyRobot={noReadyRobot(active)} onOpenResult={() => setSelected(active)} />}
       </div>
 
-      {selected?.recordable && <VerifyModal key={selected.proposalId} proposal={selected} mapName={mapName(selected.revision.mapKey)} onClose={() => setSelected(null)} />}
       {selected && !selected.recordable && <PoiResultModal key={selected.proposalId} proposalId={selected.proposalId} revision={selected.revision} mapName={mapName(selected.revision.mapKey)} onClose={() => setSelected(null)} />}
     </TechnicalPage>
   )
@@ -163,14 +162,14 @@ function Fact({ label, wide, children }: { label: string; wide?: boolean; childr
   return <div className={wide ? 'col-span-2' : 'min-w-0'}><dt className="text-[11.5px] text-[#5b6b7f]">{label}</dt><dd className="mt-0.5 text-[13px] text-[#0f172a]">{children}</dd></div>
 }
 
-/** The chosen POI beside the list: where the robot must stop, which way the camera looks, and what to record. */
-function PoiDetail({ ref, row, mapName, noReadyRobot, onOpen }: { ref: Ref<HTMLElement>; row: PoiRow; mapName: string; noReadyRobot: boolean; onOpen: () => void }) {
+/** The chosen POI beside the list: where the robot must stop, which way the camera looks, and the form that records it. */
+function PoiDetail({ ref, row, mapName, noReadyRobot, onOpenResult }: { ref: Ref<HTMLElement>; row: PoiRow; mapName: string; noReadyRobot: boolean; onOpenResult: () => void }) {
   const { revision } = row
   const narration = narrationStatus(row.narration)
   return (
     <section ref={ref} className={`${techPanelClass} scroll-mt-4`} aria-label="Chi tiết POI">
       <TechPanelHead title={revision.name} description={`${mapName} · Phiên bản POI ${revision.revisionNumber}`}
-        action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={onOpen}>{row.recordable ? 'Ghi kết quả' : 'Xem kết quả'}</button>} />
+        action={row.recordable ? undefined : <button type="button" className={buttonClass('secondary', 'sm')} onClick={onOpenResult}>Xem kết quả</button>} />
       <div className="grid md:grid-cols-[minmax(0,1.35fr)_minmax(210px,1fr)]">
         <div className="min-w-0 px-[18px] pb-4 md:pr-0"><PoiPoseMap revision={revision} caption="Hướng nhìn của đầu camera VR" /></div>
         <dl className="grid grid-cols-2 content-start gap-x-4 gap-y-3 px-[18px] py-4">
@@ -182,11 +181,13 @@ function PoiDetail({ ref, row, mapName, noReadyRobot, onOpen }: { ref: Ref<HTMLE
           <Fact label="Thuyết minh" wide><ToneBadge tone={narration.tone}>{narration.label}</ToneBadge><p className="mt-0.5 text-[11.5px] text-[#5b6b7f]">Staff viết và duyệt; không ảnh hưởng kết quả kiểm chứng.</p></Fact>
         </dl>
       </div>
+      {row.recordable && <PoiVerifyForm key={`${row.proposalId}:${row.revision.revisionNumber}`} proposal={row} />}
     </section>
   )
 }
 
-function VerifyModal({ proposal, mapName, onClose }: { proposal: PoiVerificationQueueItem; mapName: string; onClose: () => void }) {
+/** Records the chosen POI's check under its detail, bound to the revision and row version on screen. */
+function PoiVerifyForm({ proposal }: { proposal: PoiVerificationQueueItem }) {
   const verify = useVerifyPoi()
   const robots = usePhysicalRobots()
   const maps = useMapVersions()
@@ -216,13 +217,17 @@ function VerifyModal({ proposal, mapName, onClose }: { proposal: PoiVerification
   const photos = useEvidencePhotos(() => verify.reset())
   const missingToSave = [
     !robotCode && 'cần một robot sẵn sàng trên bản đồ này',
-    pending && 'tick các mục đã kiểm tra',
+    pending && 'chọn kết quả hoặc tick các mục đã kiểm tra',
     !pending && resultCode === 'FAIL' && !reason.trim() && 'nhập lý do không đạt',
     !evidence.trim() && 'nhập ghi chú bằng chứng',
     photos.uploading && 'chờ tải ảnh xong',
   ].filter((item): item is string => Boolean(item))
   const errors = verify.error ? poiVerifyErrors(verify.error) : {}
   const changed = () => { if (verify.error) verify.reset() }
+  const touch = () => { setTouched(true); changed() }
+  // Đạt ticks all four; Không đạt from all ticked clears them, otherwise keeps the boxes as they are.
+  const choosePass = () => { for (const check of checks) check.set(true); touch() }
+  const chooseFail = () => { if (resultCode === 'PASS') for (const check of checks) check.set(false); touch() }
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -240,31 +245,33 @@ function VerifyModal({ proposal, mapName, onClose }: { proposal: PoiVerification
       reason: resultCode === 'FAIL' ? reason : undefined,
       evidenceNote: evidence,
       evidencePhotoUrls: photos.photos,
-    }, { onSuccess: onClose })
+    })
   }
 
   return (
-    <Modal open size="lg" title={`Kiểm chứng ${revision.name}`} description={`${mapName}, phiên bản POI ${revision.revisionNumber}, đầu camera ${headPresetLabel(revision.cameraPreset)}. Đạt khi cả bốn kiểm tra đều đạt.`} onClose={onClose}
-      footer={<div className="flex flex-wrap items-center justify-end gap-2"><SaveBlockedHint id="poi-verify-missing" missing={missingToSave} /><ComputedResult passed={resultCode === 'PASS'} pending={pending} /><button type="button" className={buttonClass('secondary')} onClick={onClose}>Đóng</button><button type="submit" form="poi-verify-form" className={buttonClass('primary')} aria-describedby={missingToSave.length ? 'poi-verify-missing' : undefined} disabled={verify.isPending || missingToSave.length > 0}>{verify.isPending ? 'Đang lưu…' : 'Lưu kết quả'}</button></div>}>
-      <form id="poi-verify-form" className="space-y-3.5" onSubmit={submit}>
-        <div className="text-[13px] text-[#334155]"><PoiPose revision={revision} /></div>
-        <PoiPoseMap revision={revision} />
-        <div>
-          <ReadyRobotField robots={robots} mapVersionId={revision.mapVersionId} map={maps.data?.find(item => item.map.id === revision.mapVersionId)?.map} subject="POI" returnTo={poiReturnPath(proposal.proposalId)} />
-          {errors.robotCode && <p role="alert" className="mt-1 text-xs text-[#b23e18]">{errors.robotCode}</p>}
+    <form id="poi-verify-form" aria-label={`Kiểm chứng ${revision.name}`} className="space-y-3.5 border-t border-[#f1f5f9] px-[18px] py-4" onSubmit={submit}>
+      <div>
+        <ReadyRobotField robots={robots} mapVersionId={revision.mapVersionId} map={maps.data?.find(item => item.map.id === revision.mapVersionId)?.map} subject="POI" returnTo={poiReturnPath(proposal.proposalId)} />
+        {errors.robotCode && <p role="alert" className="mt-1 text-xs text-[#b23e18]">{errors.robotCode}</p>}
+      </div>
+      <div className="space-y-2">
+        <p className={labelClass}>Kết quả kiểm chứng</p>
+        <ResultSwitch label="Kết quả kiểm chứng" value={pending ? null : resultCode} onPass={choosePass} onFail={chooseFail} reasonId="verify-reason" />
+        <p className="text-xs text-[#5b6b7f]">Đạt khi cả bốn mục dưới đây đều đạt. Bỏ tick mục chưa đạt thì kết quả là Không đạt.</p>
+        <div className="grid gap-1.5 sm:grid-cols-2">
+          {checks.map(check => <CheckRow key={check.label} checked={check.checked} onChange={value => { check.set(value); touch() }}>{check.label}</CheckRow>)}
         </div>
-        <div className="space-y-2">
-          <CheckListHead checks={checks} onChange={() => { setTouched(true); changed() }} />
-          {checks.map(check => <CheckRow key={check.label} checked={check.checked} onChange={value => { check.set(value); setTouched(true); changed() }}>{check.label}</CheckRow>)}
-          {pending && <NoneChecked reasonId="verify-reason" onNone={() => { setTouched(true); changed() }} />}
-        </div>
-        {!pending && resultCode === 'FAIL' && <div><label className={labelClass} htmlFor="verify-reason">Lý do không đạt</label><p className="mt-0.5 text-xs text-[#64748b]">{poiVerifyText.failReasonHint}</p><input id="verify-reason" aria-invalid={Boolean(errors.reason)} className={`${inputClass} mt-1`} required maxLength={1000} value={reason} onChange={(event) => { setReason(event.target.value); changed() }} />{errors.reason && <p role="alert" className="mt-1 text-xs text-[#b23e18]">{errors.reason}</p>}</div>}
-        <div><label className={labelClass} htmlFor="verify-evidence">Ghi chú bằng chứng</label><textarea id="verify-evidence" rows={3} aria-invalid={Boolean(errors.evidenceNote)} className={`${inputClass} mt-1`} required maxLength={2000} value={evidence} onChange={(event) => { setEvidence(event.target.value); changed() }} />{errors.evidenceNote && <p role="alert" className="mt-1 text-xs text-[#b23e18]">{errors.evidenceNote}</p>}</div>
-        <EvidencePhotoField id="verify-photos" state={photos} />
-        {errors.form && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errors.form}</p>}
-        <Notice role="none">Bản ghi gắn với phiên bản POI {revision.revisionNumber}. Nếu Staff sửa POI trong lúc bạn kiểm tra, máy chủ sẽ từ chối và bạn cần mở lại.</Notice>
-      </form>
-    </Modal>
+      </div>
+      {!pending && resultCode === 'FAIL' && <div><label className={labelClass} htmlFor="verify-reason">Lý do không đạt</label><p className="mt-0.5 text-xs text-[#5b6b7f]">{poiVerifyText.failReasonHint}</p><input id="verify-reason" aria-invalid={Boolean(errors.reason)} className={`${inputClass} mt-1`} required maxLength={1000} placeholder="Ví dụ: robot không tới được vị trí, vướng cửa kính." value={reason} onChange={(event) => { setReason(event.target.value); changed() }} />{errors.reason && <p role="alert" className="mt-1 text-xs text-[#b23e18]">{errors.reason}</p>}</div>}
+      <div><label className={labelClass} htmlFor="verify-evidence">Ghi chú bằng chứng</label><textarea id="verify-evidence" rows={3} aria-invalid={Boolean(errors.evidenceNote)} className={`${inputClass} mt-1`} required maxLength={2000} placeholder="Ví dụ: đã cho robot tới điểm, định vị lệch dưới 10 cm." value={evidence} onChange={(event) => { setEvidence(event.target.value); changed() }} />{errors.evidenceNote && <p role="alert" className="mt-1 text-xs text-[#b23e18]">{errors.evidenceNote}</p>}</div>
+      <EvidencePhotoField id="verify-photos" state={photos} />
+      {errors.form && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errors.form}</p>}
+      <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+        <p className="mr-auto text-xs text-[#5b6b7f]">Gắn với phiên bản POI {revision.revisionNumber}. Staff sửa POI trong lúc kiểm thì máy chủ từ chối, cần ghi lại.</p>
+        <SaveBlockedHint id="poi-verify-missing" missing={missingToSave} />
+        <button type="submit" className={buttonClass('primary')} aria-describedby={missingToSave.length ? 'poi-verify-missing' : undefined} disabled={verify.isPending || verify.isSuccess || missingToSave.length > 0}>{verify.isPending ? 'Đang ghi…' : verify.isSuccess ? 'Đã ghi' : 'Ghi kết quả'}</button>
+      </div>
+    </form>
   )
 }
 

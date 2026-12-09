@@ -104,7 +104,7 @@ describe('preparing a robot from a POI check and coming back', () => {
   it('names the robot running the other area of the same name when none runs the POI map', async () => {
     robots = [baseRobot]
     renderAt('/technical/pois')
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả' }))
+    await screen.findByRole('form', { name: /^Kiểm chứng / })
     expect(await screen.findByText('amr_01 đang chạy Tầng 6 · test123 · v1, khác bản đồ của POI này (Tầng 6 · tang-6 · v1).')).toBeInTheDocument()
     expect(screen.getByText('Robot sẽ rời bản đồ đang chạy, Tour trên bản đồ đó không chạy được với robot này, điều phối tự tắt.')).toBeInTheDocument()
     expect(screen.getByText('Nếu POI đặt nhầm bản đồ, nhờ Staff xoá POI và tạo lại trên bản đồ robot đang chạy.')).toBeInTheDocument()
@@ -113,7 +113,7 @@ describe('preparing a robot from a POI check and coming back', () => {
   it('links directly to the suggested robot map assignment with returnTo, without a picker dialog', async () => {
     robots = [baseRobot]
     renderAt('/technical/pois')
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả' }))
+    await screen.findByRole('form', { name: /^Kiểm chứng / })
     const link = await screen.findByRole('link', { name: 'Gán bản đồ trong trang Robot' })
     expect(link).toHaveAttribute('href', `/technical/robots?robot=robot-1&map=map-tang6&returnTo=${poiBack}`)
     fireEvent.click(link)
@@ -145,7 +145,7 @@ describe('preparing a robot from a POI check and coming back', () => {
     const back = await screen.findByRole('link', { name: 'Robot đã sẵn sàng · Quay lại kiểm chứng POI test' })
     fireEvent.click(back)
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/technical\/pois$/)
-    const form = within(await screen.findByRole('dialog', { name: 'Kiểm chứng test' }))
+    const form = within(await screen.findByRole('form', { name: 'Kiểm chứng test' }))
     expect(await form.findByText(/sẵn sàng trên Tầng 6 · tang-6 · v1/)).toBeInTheDocument()
   })
 

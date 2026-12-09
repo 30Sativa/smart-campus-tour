@@ -12,7 +12,7 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import type { TechnicalActionItem, TechnicalKpiSummary } from '../../features/technical/api/diagnostics-api'
 import { errorText } from '../../features/technical/technical-format'
 import { formatDateTime } from '../../components/ui/date-time'
-import { useMapLabelByKey, useMapShortLabel, usePhysicalRobots, useTechnicalDashboard } from '../../features/technical/technical-hooks'
+import { useMapLabelByKey, usePhysicalRobots, useTechnicalDashboard } from '../../features/technical/technical-hooks'
 import { actionItemDescription } from '../../features/technical/robot-readiness'
 import type { PhysicalRobotOption } from '../../features/technical/api/technical'
 import { technicalInternalLink } from '../../features/technical/technical-nav'
@@ -46,15 +46,13 @@ function ActionItemRow({ item, description }: { item: TechnicalActionItem; descr
   const to = technicalInternalLink(item.linkUrl)
   const label = severityLabel[item.severity]
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-[18px] py-3.5 transition-colors duration-150 hover:bg-[#fafcfe] motion-reduce:transition-none">
+    <li className={`relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-[18px] py-3 transition-colors duration-150 motion-reduce:transition-none ${to ? 'hover:bg-[#f7fafd]' : ''}`}>
       <div className="min-w-0">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-[13.5px] font-bold text-[#0f172a]">{item.title}</span>
-          {label && <ToneBadge tone={severityTone[item.severity]}>{label}</ToneBadge>}
-        </p>
-        <p className="mt-0.5 text-[12.5px] text-[#5b6b7f]">{description}</p>
+        <p className="text-[13.5px] font-semibold text-[#0f172a]">{item.title}</p>
+        <p className="mt-0.5 line-clamp-2 text-[12.5px] text-[#5b6b7f]">{description}</p>
+        {label && <p className="mt-1"><ToneBadge tone={severityTone[item.severity]}>{label}</ToneBadge></p>}
       </div>
-      {to && <Link to={to} className={openLinkClass}>Mở<ChevronRight size={14} aria-hidden="true" /></Link>}
+      {to && <Link to={to} className={`${openLinkClass} after:absolute after:inset-0 after:content-['']`}>Mở<ChevronRight size={14} aria-hidden="true" /></Link>}
     </li>
   )
 }
@@ -73,7 +71,6 @@ export default function TechnicalDashboardPage() {
   const actionItems = data ? [...data.actionItems].sort((a, b) => rankOf(a) - rankOf(b)) : []
   // Read always: every robot card carries its readiness chip (2.2), and map mismatches take their reason from it.
   const robots = usePhysicalRobots()
-  const mapLabelOf = useMapShortLabel()
   const mapLabelByKey = useMapLabelByKey()
 
   return (
@@ -100,7 +97,7 @@ export default function TechnicalDashboardPage() {
 
           {/* Robots first, as the page is about them; the rail beside them holds the work to do, the queues and the fleet split. */}
           <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
-            <RobotOverviewGrid robots={data.robots} physical={robots.data} mapLabelOf={mapLabelByKey} readinessMapTextOf={mapLabelOf}
+            <RobotOverviewGrid robots={data.robots} physical={robots.data} mapLabelOf={mapLabelByKey}
               empty={<EmptyState variant="empty" title="Chưa có robot đang sử dụng" action={<Link to="/technical/robots" className={buttonClass('secondary', 'sm')}>Đăng ký robot</Link>} />} />
             <div className="space-y-4">
               <OverviewCard label="Việc cần xử lý" title={actionTitle(actionItems)}

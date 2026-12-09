@@ -77,7 +77,7 @@ describe('the way back says ready only on the map of the POI or route', () => {
   it('from the POI form to the map dialog: ready on Betea is not ready for a POI on tang-6', async () => {
     robots = [readyOnBetea]
     renderAt('/technical/pois')
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả' }))
+    await screen.findByRole('form', { name: /^Kiểm chứng / })
     const link = await screen.findByRole('link', { name: 'Gán bản đồ trong trang Robot' })
     expect(link).toHaveAttribute('href', `/technical/robots?returnTo=${poiBack}`)
     fireEvent.click(link)

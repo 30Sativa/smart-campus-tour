@@ -201,8 +201,11 @@ describe('round 7: the Technical area for someone new', () => {
       const row = (await screen.findByText('amr_09')).closest('tr')!
       const cell = within(row).getAllByRole('cell')[2]
       await waitFor(() => expect([...cell.querySelectorAll('p.font-semibold')].map(line => line.textContent)).toEqual(title ? [title] : []))
-      // With a title the server's reason is the grey detail, never the red main line.
-      if (robot.readiness?.reason) expect(within(cell).getByText(robot.readiness.reason)).toHaveClass(title ? 'text-[#64748b]' : 'text-amber-800')
+      // The server's reason is always the grey detail under the chip: amber stays with the chip, so the column reads calm.
+      if (robot.readiness?.reason) {
+        expect(within(cell).getByText(robot.readiness.reason)).toHaveClass('text-[#5b6b7f]')
+        expect(within(cell).getByText(robot.readiness.reason)).not.toHaveClass('text-amber-800')
+      }
     })
 
     it('titles the step to do once in the setup dialog: the open step starts with its instruction', async () => {
@@ -575,14 +578,15 @@ describe('round 7: the Technical area for someone new', () => {
       expect(bell.getByText('Chưa robot nào gán bản đồ này.')).toBeInTheDocument()
     })
 
-    it('2.2 puts the readiness chip beside Trực tuyến, and 2.7 says when a ready robot cannot drive yet', async () => {
+    it('2.2 puts the readiness chip on the card and the map beside Trực tuyến, and 2.7 says when a ready robot cannot drive yet', async () => {
       robots = [ready, { ...assigned, id: 'robot-2', robotCode: 'amr_10', displayName: 'Robot hai' }]
       dashboard = dashboardOf([summary({ localized: false }), summary({ id: 'robot-2', robotCode: 'amr_10', displayName: 'Robot hai' })])
       renderAt('/technical')
       const table = within(await screen.findByRole('region', { name: 'Robot và Mini PC' }))
       const first = within((await table.findByText('amr_09')).closest('li')!)
-      expect(await first.findByText('Sẵn sàng · Betea · v1')).toBeInTheDocument()
-      expect(first.getByText('Trực tuyến')).toBeInTheDocument()
+      // The chip says the readiness only; the map sits once, on the connection line beside Trực tuyến.
+      expect(await first.findByText('Sẵn sàng')).toBeInTheDocument()
+      expect(first.getByText('Trực tuyến').parentElement).toHaveTextContent(/^Trực tuyến·Betea · v1/)
       expect(first.getByText(setupText.readyNotDriving)).toBeInTheDocument()
       const second = within(table.getByText('amr_10').closest('li')!)
       expect(await second.findByText('Chưa sẵn sàng')).toBeInTheDocument()
