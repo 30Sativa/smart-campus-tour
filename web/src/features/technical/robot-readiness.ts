@@ -1,6 +1,7 @@
-import { formatRelative } from '../../components/ui/date-time'
+import { formatRelative, formatTime } from '../../components/ui/date-time'
 import type { StatusTone } from '../../components/ui/status-tone'
 import type { MapVersion, PhysicalRobotOption, RobotReadiness } from './api/technical'
+import { mappingStartBlockText, mappingText } from './technical-format'
 import { mapShortLabel } from './poi-labels'
 import { technicalReturnPath } from './technical-nav'
 
@@ -67,22 +68,6 @@ export function actionItemDescription(item: { type: string; targetId: string | n
 
 export const hasMapMismatch = (items: Array<{ type: string }> | undefined) => Boolean(items?.some(item => item.type === 'MAP_MISMATCH'))
 
-export type ScanRobotEligibility = 'eligible' | 'assigned' | 'scanning' | 'in_tour' | 'not_connected'
-
-/**
- * Who may scan (ADR-0092 rules), only to shape the list: in use, connected with its current key, no map, no Tour and
- * no scan. Active robots that cannot scan stay listed greyed with a short reason; a connected robot holding a map
- * offers "Bỏ gán" inline so it becomes selectable without closing the box. The server checks again on submit.
- */
-export function scanEligibility(robot: PhysicalRobotOption): ScanRobotEligibility | null {
-  if (robot.deactivatedAt) return null
-  if (robot.activeMappingSession) return 'scanning'
-  if (robot.currentTourId) return 'in_tour'
-  if (robot.credentialStatus !== 'ACTIVE' || !robot.firstAcceptedSyncAt) return 'not_connected'
-  if (robot.assignedMapVersionId) return 'assigned'
-  return 'eligible'
-}
-
 /** A robot whose last poll is older than this cannot start a scan (the server's ROBOT_OFFLINE rule). */
 export const ROBOT_OFFLINE_AFTER_MS = 30_000
 
@@ -93,23 +78,34 @@ export function pollAgo(lastPollAt: string, now: number): string {
 }
 
 /**
- * The connection beside a robot's name in the scan picker, from `lastPollAt`: online with its age, or offline when
- * there is no poll or it is older than 30 s. Null when the server does not send `lastPollAt` (nothing is shown).
+ * One robot in the scan picker: selectable with its connection ("online N giây trước", when the server sends
+ * `lastPollAt`), or greyed with the reason beside its name. `assigned` rows also offer "Bỏ gán".
  */
-export function robotConnection(robot: Pick<PhysicalRobotOption, 'lastPollAt'>, now: number): { online: boolean; ago: string | null } | null {
-  if (robot.lastPollAt === undefined) return null
-  if (!robot.lastPollAt) return { online: false, ago: null }
-  return { online: now - Date.parse(robot.lastPollAt) <= ROBOT_OFFLINE_AFTER_MS, ago: pollAgo(robot.lastPollAt, now) }
-}
+export type ScanRobotRow =
+  | { selectable: true; online: string | null }
+  | { selectable: false; reason: string; assigned: boolean }
 
 /**
- * Why "Bắt đầu quét" stays grey for this robot, as a server code, or null when nothing blocks it. The server's
- * `mappingStart` is the source; the 30 s offline rule is also judged here, because the poll ages between refetches.
- * Neither field from an older server: nothing is blocked here and the server still checks on submit.
+ * Who may scan (ADR-0092), only to shape the list; the server checks again on submit. Order: what the robot is busy
+ * with, its key, the map it holds, its connection (the 30 s rule, re-judged every second because poll ages move between
+ * refetches), then any other refusal the server already gave in `mappingStart`. A deactivated robot is not listed.
+ * Without `lastPollAt`/`mappingStart` (older server) a robot is not greyed for its connection.
  */
-export function mappingStartBlock(robot: Pick<PhysicalRobotOption, 'lastPollAt' | 'mappingStart'>, now: number): string | null {
-  if (robot.mappingStart && !robot.mappingStart.allowed) return robot.mappingStart.reasonCode ?? 'UNKNOWN'
-  const connection = robotConnection(robot, now)
-  if (connection && !connection.online) return 'ROBOT_OFFLINE'
-  return null
+export function scanRobotRow(robot: PhysicalRobotOption, now: number, assignedMapLabel: () => string): ScanRobotRow | null {
+  if (robot.deactivatedAt) return null
+  const greyed = (reason: string, assigned = false): ScanRobotRow => ({ selectable: false, reason, assigned })
+  if (robot.activeMappingSession) return greyed(mappingText.scanReason.scanning)
+  if (robot.currentTourId) return greyed(mappingText.scanReason.in_tour)
+  if (robot.credentialStatus !== undefined && robot.credentialStatus !== 'ACTIVE') return greyed(mappingText.scanReason.no_key)
+  if (robot.credentialStatus !== 'ACTIVE' || !robot.firstAcceptedSyncAt) return greyed(mappingStartBlockText('ROBOT_CREDENTIAL_NOT_CONFIRMED', null))
+  if (robot.assignedMapVersionId) return greyed(mappingText.scanReason.assigned(assignedMapLabel()), true)
+  if (robot.lastPollAt !== undefined) {
+    if (!robot.lastPollAt) return greyed(mappingText.scanReason.offline(null))
+    if (now - Date.parse(robot.lastPollAt) > ROBOT_OFFLINE_AFTER_MS) return greyed(mappingText.scanReason.offline(formatTime(robot.lastPollAt)))
+  }
+  if (robot.mappingStart && !robot.mappingStart.allowed) {
+    const code = robot.mappingStart.reasonCode ?? 'UNKNOWN'
+    return greyed(mappingStartBlockText(code, robot.lastPollAt ? pollAgo(robot.lastPollAt, now) : null), code === 'ROBOT_MAP_ASSIGNED')
+  }
+  return { selectable: true, online: robot.lastPollAt ? pollAgo(robot.lastPollAt, now) : null }
 }

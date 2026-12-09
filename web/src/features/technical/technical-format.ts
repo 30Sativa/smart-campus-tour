@@ -305,6 +305,8 @@ export const mapText = {
   openRobotSetup: 'Mở thiết lập robot',
   /** Area title badge when no robot is assigned to any of its versions. */
   noRobotForArea: 'Chưa có robot',
+  /** An area's header once a robot holds one of its versions. */
+  areaAssigned: (robotCode: string, checked: boolean) => `Đã gán · ${robotCode} · ${checked ? 'đã kiểm' : 'chưa kiểm'}`,
   noRobotUsingMap: 'Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ của robot.',
   openRobotsPage: 'Mở trang Robot',
   download: 'Tải tệp bản đồ (.zip)',
@@ -319,14 +321,24 @@ export const mapText = {
  */
 export function mapSourceLabel(map: Pick<MapVersion, 'source' | 'scannedByRobotCode' | 'scanEndedAt' | 'uploadedAt' | 'sourceVersionNumber'>): string {
   if (map.source === 'ROBOT_SCAN') return ['Robot quét', map.scannedByRobotCode, formatDayMonth(map.scanEndedAt ?? map.uploadedAt)].filter(Boolean).join(' · ')
-  if (map.source === 'EDITED') return map.sourceVersionNumber ? `Chỉnh từ v${map.sourceVersionNumber}` : 'Bản chỉnh'
+  if (map.source === 'EDITED') return mapSourceKind(map)
+  return 'Tải lên'
+}
+
+/**
+ * The source alone, as the version list shows it: "Robot quét" or "Tải lên". An edited package came in as an upload,
+ * so it reads "Tải lên · chỉnh từ vN" when the version it was edited from is known. No source (older server): an upload.
+ */
+export function mapSourceKind(map: Pick<MapVersion, 'source' | 'sourceVersionNumber'>): string {
+  if (map.source === 'ROBOT_SCAN') return 'Robot quét'
+  if (map.source === 'EDITED' && map.sourceVersionNumber) return `Tải lên · chỉnh từ v${map.sourceVersionNumber}`
   return 'Tải lên'
 }
 
 /** "Tải bản chỉnh" exists only on a version a robot scanned or one already edited from it; an uploaded one is edited off the web. */
 export const canUploadEdited = (map: Pick<MapVersion, 'source'>) => map.source === 'ROBOT_SCAN' || map.source === 'EDITED'
 
-/** Where a version came from with its date, in one phrase: "Tải lên …", "Robot quét · amr_01 · 05/12", "Chỉnh từ v2 · …". */
+/** Where a version came from with its date, in one phrase: "Tải lên …", "Robot quét · amr_01 · 05/12", "Tải lên · chỉnh từ v2 · …". */
 export function versionOrigin(map: Pick<MapVersion, 'source' | 'scannedByRobotCode' | 'scanEndedAt' | 'uploadedAt' | 'sourceVersionNumber'>): string {
   if (map.source === 'ROBOT_SCAN') return mapSourceLabel(map)
   if (map.source === 'EDITED') return `${mapSourceLabel(map)} · ${formatDateTime(map.uploadedAt)}`
@@ -411,40 +423,39 @@ export function mapCheckStatus(
  * Error codes are printed with their reason so a report to the robot team can quote them.
  */
 export const mappingText = {
-  addMapTitle: 'Thêm bản đồ',
-  addMapDescription: 'Chọn khu vực, rồi quét bằng robot hoặc tải tệp .zip; sau đó gán cho robot và kiểm triển khai.',
-  sourceUpload: 'Tải tệp .zip',
-  sourceScan: 'Quét bằng robot',
-  zipHint: 'Gồm 1 tệp .yaml và 1 tệp .pgm ở gốc ZIP',
-  /** Above the .zip field: what an upload means for a new area and for an existing one. */
-  uploadNoteNewArea: 'Nhập bản đồ có sẵn từ công cụ khác',
-  uploadNoteExistingArea: 'Tải bản đã chỉnh sửa lên; thành phiên bản mới của khu vực này',
-  /** On every version in the list: the stored package, as the server saved it. */
-  downloadZip: 'Tải xuống .zip',
-  areaHint: 'Chỗ mới thì gõ tên; khu vực được tạo cùng lúc với bản đồ này. Chỗ đã có thì chọn tên; bản đồ này thành phiên bản mới của nó.',
+  /** "Quét bằng robot" at the top of Bản đồ: the one way to make a map for an area, new or existing. */
+  scanWithRobot: 'Quét bằng robot',
+  scanTitle: 'Quét bằng robot',
+  scanDescription: 'Robot dựng bản đồ khi được lái quanh khu vực. Xong sẽ thành phiên bản mới của khu vực.',
+  scanGuide: 'Sau khi bắt đầu, lái robot bằng teleop trên MiniPC; trang sẽ hiện bản đồ đang dựng.',
   newAreaOption: '+ Khu vực mới',
+  areaHint: 'Chọn khu vực đã có, hoặc gõ tên khu vực mới; mã khu vực tự sinh từ tên.',
+  /** "Tải phiên bản mới" on an area: only the .zip, the area is the one pressed. */
+  uploadVersionTitle: 'Tải phiên bản mới',
+  uploadVersionNote: 'Bản đã chỉnh sửa từ phiên bản trước; thành phiên bản mới của khu vực này',
+  zipHint: 'Gồm 1 tệp .yaml và 1 tệp .pgm ở gốc ZIP',
   uploadAction: 'Tải lên',
   uploadingAction: 'Đang tải…',
-  scanWithRobot: 'Quét bằng robot',
-  startTitle: 'Thêm bản đồ',
-  startDescription: 'Robot dựng bản đồ khi được lái quanh khu vực. Xong sẽ thành phiên bản mới của khu vực.',
-  newArea: '+ Khu vực mới',
-  start: 'Bắt đầu quét',
+  /** On every version in the list: the stored package, as the server saved it. */
+  downloadZip: 'Tải xuống .zip',
+  start: 'Bắt đầu',
   starting: 'Đang bắt đầu…',
   noEligibleRobot: 'Chưa có robot nào quét được. Robot cần đã kết nối bằng khóa hiện tại, chưa gán bản đồ, không trong Tour và không đang quét.',
   unassign: 'Bỏ gán',
   unassigning: 'Đang bỏ gán…',
   unassignTitle: (mapLabel: string, robotCode: string) => `Bỏ gán ${mapLabel} khỏi ${robotCode}?`,
   unassignDescription: 'Robot sẽ không nhận Tour cho tới khi gán và kiểm lại.',
-  unassignFirst: 'Bỏ gán trước',
+  /** Beside a greyed robot's name in the scan picker; the other refusals use the server's sentence (MAPPING_START_BLOCK). */
   scanReason: {
-    scanning: 'Đang quét',
-    in_tour: 'Đang trong Tour',
-    not_connected: 'Chưa kết nối',
+    scanning: 'đang quét',
+    in_tour: 'đang trong Tour',
+    no_key: 'chưa cấp khóa',
+    assigned: (mapLabel: string) => `đang gán bản đồ ${mapLabel}`,
+    offline: (since: string | null) => since ? `mất kết nối từ ${since}` : 'mất kết nối',
   },
-  /** Beside each robot in the scan picker, from its last poll. "Trực tuyến", not "online": the console speaks Vietnamese. */
-  connection: { online: (ago: string) => `Trực tuyến ${ago}`, offline: 'Mất kết nối' },
-  robotHint: 'Chọn robot đã kết nối bằng khóa hiện tại, chưa gán bản đồ, không trong Tour và không đang quét.',
+  /** Beside a robot that can scan, from its last poll. The owner asked for "online" here. */
+  online: (ago: string) => `online ${ago}`,
+  robotHint: 'Chọn robot đã xác nhận khóa, online trong 30 giây qua và chưa gán bản đồ.',
   guide: 'Lái robot bằng teleop trên MiniPC. Web chỉ hiện bản đồ đang dựng. Bấm Kết thúc khi đã đi hết khu vực.',
   waitingStart: 'Đang chờ robot bắt đầu quét. Bản đồ đang dựng sẽ hiện khi robot gửi ảnh đầu tiên.',
   noPreview: 'Chưa có ảnh bản đồ đang dựng.',
@@ -537,6 +548,8 @@ const MAPPING_END_REASON: Record<string, string> = {
 }
 export const mappingEndReasonText = (code: string | null | undefined) =>
   (code && MAPPING_END_REASON[code]) || 'Phiên quét dừng vì một lỗi chưa rõ.'
+/** Why the robot refused a scan command (its ReasonCode), for the status line: the sentence when known, else the code. */
+export const mappingCommandFailureText = (code: string) => MAPPING_END_REASON[code] ?? `Lỗi chưa rõ (mã ${code}).`
 
 /** The Staff overview's Robot card (2.3): the server's readiness, said for someone who asks Technical to fix it. */
 export const staffReadinessText = {

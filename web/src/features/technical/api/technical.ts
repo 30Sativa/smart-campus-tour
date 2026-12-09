@@ -191,8 +191,11 @@ export type DeploymentCheck = {
 
 export type LatestPassedDeployment = {
   robotCode: string
+  /** When the check passed. */
   recordedAt: string
   packageSha256: string
+  /** Newer servers also name the robot by id. */
+  robotId?: string
 }
 
 export type MapVersionItem = {
@@ -208,6 +211,8 @@ export type MapVersionItem = {
   currentlyDeployedOn: Array<{ robotCode: string; checkedAt: string }>
   /** The robot assigned to this version, with its readiness, or null. */
   runningRobot: MapRunningRobot | null
+  /** Active robots whose assigned map is this version; the area header reads it. Absent from an older server. */
+  assignedRobots?: Array<{ robotId: string; robotCode: string }>
   poiClearanceMeters: number
   // Route rules sent with the map, like the clearance, so the form never hard-codes them (docs/lich-tour-theo-ca.md §2).
   routeMinStops: number
