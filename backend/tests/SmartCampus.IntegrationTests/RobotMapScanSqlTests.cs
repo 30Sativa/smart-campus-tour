@@ -17,8 +17,9 @@ public sealed partial class RobotIntegritySqlTests
     public async Task RobotMapScan_FromConnectionToRobotScanVersion_AndTheEditedCopy()
     {
         await using var h = await Harness.Create();
-        // 1. A robot that holds a map does not scan.
+        // 1. A robot that holds a map does not scan (it is online, so the map is the reason).
         var first = await h.Robot(First);
+        await h.Polled(First);
         var assigned = await Assert.ThrowsAsync<ConflictException>(() => h.Send(new StartMappingSessionCommand(
             h.TechnicalId, Guid.NewGuid(), first.Id, "pilot", null)));
         Assert.Equal("ROBOT_MAP_ASSIGNED", assigned.Code);
@@ -115,6 +116,7 @@ public sealed partial class RobotIntegritySqlTests
         await using var h = await Harness.Create();
         await h.Database.ExecuteAsync($"UPDATE dbo.Robots SET AssignedMapVersionId = NULL, AssignedAreaKey = NULL, MapAssignedAt = NULL, MapAssignedByUserId = NULL WHERE RobotCode = '{Second}';");
         var second = await h.Robot(Second);
+        await h.Polled(Second);
         var session = await h.Send(new StartMappingSessionCommand(h.TechnicalId, Guid.NewGuid(), second.Id, "other", null));
         var stream = Guid.NewGuid();
         var start = await h.Send(new PollRobotCommandCommand(Second, stream));
