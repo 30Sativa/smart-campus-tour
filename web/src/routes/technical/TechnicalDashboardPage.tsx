@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { ArrowRight, Bot, ListChecks, MapPinCheck, Wifi } from 'lucide-react'
 import { LoadErrorPanel, LoadingPanel, PageHeader, RefreshButton } from '../../components/ui/ConsolePrimitives'
-import { FleetBreakdown, HealthSummary, OverviewCard, OverviewCardGroup, WorkQueueChart, arrowNudge } from '../../features/technical/TechnicalOverviewCharts'
+import { FleetBreakdown, HealthSummary, OverviewCard, WorkQueueChart, arrowNudge } from '../../features/technical/TechnicalOverviewCharts'
 import { RobotOverviewGrid } from '../../features/technical/RobotOverviewGrid'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { LiveRefreshToggle, Note, TechTile, TechTiles, TechnicalPage, ToneBadge, ToneScaleProvider } from '../../features/technical/TechnicalUi'
@@ -133,11 +133,15 @@ export default function TechnicalDashboardPage() {
 
           <OverviewStats kpis={kpis} actionItems={actionItems} scans={scans} robots={robots.data} />
 
-          {/* Robots first, as the page is about them; the rail beside them holds the work to do, the queues and the fleet split. */}
+          {/* Robots first, as the page is about them, with the fleet split under them; the rail beside them holds the
+              work to do and the queues, so both columns end at about the same height. */}
           <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
-            <RobotOverviewGrid robots={data.robots} physical={robots.data} mapLabelOf={mapLabelByKey} collectedAt={data.collectedAt}
-              empty={<EmptyState variant="empty" title="Chưa có robot đang sử dụng" action={<Link to="/technical/robots" className={buttonClass('secondary', 'sm')}>Đăng ký robot</Link>} />} />
-            <div className="space-y-4">
+            <div className="min-w-0 space-y-4">
+              <RobotOverviewGrid robots={data.robots} physical={robots.data} mapLabelOf={mapLabelByKey} collectedAt={data.collectedAt}
+                empty={<EmptyState variant="empty" title="Chưa có robot đang sử dụng" action={<Link to="/technical/robots" className={buttonClass('secondary', 'sm')}>Đăng ký robot</Link>} />} />
+              <FleetBreakdown kpis={kpis} robots={robots.data} />
+            </div>
+            <div className="min-w-0 space-y-4">
               <OverviewCard label="Việc cần xử lý" title={actionTitle(actionItems, scans.length)}
                 note={actionItems.length > 0 ? 'Việc nghiêm trọng xếp trước' : undefined}>
                 {work.length === 0
@@ -152,11 +156,7 @@ export default function TechnicalDashboardPage() {
                     )}
                   </>}
               </OverviewCard>
-              {/* The queues and the fleet split share one panel, so the rail ends near the robot cards. */}
-              <OverviewCardGroup>
-                <WorkQueueChart kpis={kpis} bare />
-                <FleetBreakdown kpis={kpis} robots={robots.data} bare />
-              </OverviewCardGroup>
+              <WorkQueueChart kpis={kpis} />
             </div>
           </div>
 
