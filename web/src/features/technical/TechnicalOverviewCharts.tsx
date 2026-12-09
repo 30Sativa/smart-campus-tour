@@ -31,21 +31,15 @@ const READINESS_PARTS = ['READY', 'NOT_READY', 'NOT_SET_UP'] as const
 
 /**
  * One card of the overview. `label` names what the card is about and never changes (it is the region's name);
- * `title` says what the figures mean right now, so the card reads as a finding rather than a heading. A `bare` card
- * draws no panel of its own, to share one with another card (`OverviewCardGroup`).
+ * `title` says what the figures mean right now, so the card reads as a finding rather than a heading.
  */
-export function OverviewCard({ label, title, note, action, className = '', bare = false, children }: { label: string; title: ReactNode; note?: ReactNode; action?: ReactNode; className?: string; bare?: boolean; children: ReactNode }) {
+export function OverviewCard({ label, title, note, action, className = '', children }: { label: string; title: ReactNode; note?: ReactNode; action?: ReactNode; className?: string; children: ReactNode }) {
   return (
-    <section className={`${bare ? '' : techPanelClass} flex flex-col ${className}`} aria-label={label}>
+    <section className={`${techPanelClass} flex flex-col ${className}`} aria-label={label}>
       <TechPanelHead title={title} description={note} action={action} />
       {children}
     </section>
   )
-}
-
-/** One panel holding several `bare` cards one under another, so the overview rail stays short. */
-export function OverviewCardGroup({ children }: { children: ReactNode }) {
-  return <div className={`${techPanelClass} divide-y divide-[#f1f5f9]`}>{children}</div>
 }
 
 /** A quiet link in a card head: "Giám sát", "Xem tất cả robot". */
@@ -87,19 +81,22 @@ function SegmentedBar({ title, parts, summary }: { title: string; parts: Part[];
 }
 
 /** How many robots are connected, and how many the server says may run a Tour on their map. */
-export function FleetBreakdown({ kpis, robots, bare }: { kpis: TechnicalKpiSummary; robots: PhysicalRobotOption[] | undefined; bare?: boolean }) {
+export function FleetBreakdown({ kpis, robots }: { kpis: TechnicalKpiSummary; robots: PhysicalRobotOption[] | undefined }) {
   const connection: Part[] = FLEET_PARTS.map(part => ({ key: part.status, ...connectionStatusView(part.status), count: kpis[part.count] ?? 0 }))
   const readiness: Part[] = READINESS_PARTS.map(state => {
     const view = readinessView({ state, mapLabel: null })
     return { key: state, label: view.label, tone: view.tone, count: robots?.filter(robot => robot.readiness.state === state).length ?? 0 }
   })
   return (
-    <OverviewCard bare={bare} label="Tình trạng robot" title={fleetTitle(kpis)} action={<Link to="/technical/monitoring" className={cardLinkClass}>Giám sát<ChevronRight size={14} aria-hidden="true" /></Link>}>
-      <div className="flex flex-1 flex-col gap-3.5 px-[18px] pt-3 pb-3.5">
-        <SegmentedBar title="Kết nối" parts={connection} summary={`Tổng ${kpis.totalRobots} robot`} />
-        {robots
-          ? <SegmentedBar title="Sẵn sàng chạy Tour" parts={readiness} summary={`Tổng ${robots.length} robot`} />
-          : <p className="text-[12.5px] text-[#5b6b7f]">Đang tải mức sẵn sàng của robot…</p>}
+    <OverviewCard label="Tình trạng robot" title={fleetTitle(kpis)} action={<Link to="/technical/monitoring" className={cardLinkClass}>Giám sát<ChevronRight size={14} aria-hidden="true" /></Link>}>
+      {/* The two splits sit side by side once the card is wide enough, as it is under the robot cards. */}
+      <div className="@container flex flex-1 flex-col gap-3.5 px-[18px] pt-3 pb-3.5">
+        <div className="grid gap-x-8 gap-y-3.5 @min-[520px]:grid-cols-2">
+          <SegmentedBar title="Kết nối" parts={connection} summary={`Tổng ${kpis.totalRobots} robot`} />
+          {robots
+            ? <SegmentedBar title="Sẵn sàng chạy Tour" parts={readiness} summary={`Tổng ${robots.length} robot`} />
+            : <p className="text-[12.5px] text-[#5b6b7f]">Đang tải mức sẵn sàng của robot…</p>}
+        </div>
         <dl className="mt-auto flex flex-wrap gap-x-6 gap-y-1 border-t border-[#f1f5f9] pt-2.5 text-[12.5px] text-[#5b6b7f]">
           <div className="flex gap-1.5"><dt>Chờ kiểm tra tại chỗ</dt><dd className="font-semibold text-[#0f172a] tabular-nums">{kpis.heldForInspectionCount}</dd></div>
           <div className="flex gap-1.5"><dt>Bản đồ hợp lệ</dt><dd className="font-semibold text-[#0f172a] tabular-nums">{kpis.activeMapVersionsCount}</dd></div>
@@ -122,7 +119,7 @@ const QUEUE_FILL = ['bg-[#2d719e]', 'bg-[#5b9dc9]', 'bg-[#9cc3de]', 'bg-[#cbd5e1
  * The queues Technical works through, as one stacked bar (each queue its share of the whole) and a legend whose
  * every line opens the page that clears it. Order is fixed so a refresh never shuffles the lines under the pointer.
  */
-export function WorkQueueChart({ kpis, bare }: { kpis: TechnicalKpiSummary; bare?: boolean }) {
+export function WorkQueueChart({ kpis }: { kpis: TechnicalKpiSummary }) {
   const rows = [
     { key: 'poi', label: 'POI chờ kiểm chứng', count: kpis.pendingPoiVerificationsCount, to: '/technical/pois' },
     { key: 'route', label: 'Tuyến chờ chạy thử', count: kpis.pendingRouteTestsCount, to: '/technical/route-tests' },
@@ -132,7 +129,7 @@ export function WorkQueueChart({ kpis, bare }: { kpis: TechnicalKpiSummary; bare
   const total = rows.reduce((sum, row) => sum + row.count, 0)
   const largest = rows.reduce((top, row) => row.count > top.count ? row : top, rows[0])
   return (
-    <OverviewCard bare={bare} label="Hàng chờ kỹ thuật" title={total === 0 ? 'Không còn việc trong hàng chờ' : `${total} việc trong hàng chờ`}
+    <OverviewCard label="Hàng chờ kỹ thuật" title={total === 0 ? 'Không còn việc trong hàng chờ' : `${total} việc trong hàng chờ`}
       note={total > 0 ? `Nhiều nhất: ${largest.label} (${largest.count})` : undefined}>
       <div aria-hidden="true" className={`mx-[18px] mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full ${TRACK}`}>
         {rows.filter(row => row.count > 0).map(row => <span key={row.key} className={`h-full ${row.fill}`} style={{ flexGrow: row.count, flexBasis: 0 }} />)}

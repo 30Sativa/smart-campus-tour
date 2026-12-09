@@ -633,12 +633,13 @@ describe('round 7: the Technical area for someone new', () => {
       expect(list.getByRole('button', { name: 'Xem thêm 1 việc' })).toBeInTheDocument()
     })
 
-    it('keeps the queue and the fleet split as their own named regions inside one panel', async () => {
+    it('puts the fleet split under the robot cards and the queue under the work, so the two columns end level', async () => {
       dashboard = dashboardOf([summary()], [item(1), item(2)])
       renderAt('/technical')
       const queue = await screen.findByRole('region', { name: 'Hàng chờ kỹ thuật' })
       const fleet = screen.getByRole('region', { name: 'Tình trạng robot' })
-      expect(queue.parentElement).toBe(fleet.parentElement)
+      expect(fleet.parentElement).toBe(screen.getByRole('region', { name: 'Robot và Mini PC' }).parentElement)
+      expect(queue.parentElement).toBe(screen.getByRole('region', { name: 'Việc cần xử lý' }).parentElement)
       expect(within(screen.getByRole('region', { name: 'Việc cần xử lý' })).queryByRole('button', { name: /Xem thêm/ })).not.toBeInTheDocument()
     })
 

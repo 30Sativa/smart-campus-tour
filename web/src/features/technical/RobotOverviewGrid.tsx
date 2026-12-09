@@ -143,8 +143,8 @@ function RobotCard({ robot, readiness, mapLabel, cpuSamples }: { robot: Technica
       </p>
       {notes.map((note, index) => <p key={index} className={`text-[11.5px] ${overviewTextClass.warn}`}>{note}</p>)}
       {robot.needsInspection && <p><ToneBadge tone="warn">Chờ kiểm tra tại chỗ</ToneBadge></p>}
-      {/* Side by side once the card is wide enough, so a card stays about half its old height. */}
-      <div className="grid gap-x-5 gap-y-1.5 @min-[360px]:grid-cols-2">
+      {/* Side by side once the card is wide enough (a 1366px screen and up), so a card stays one row shorter. */}
+      <div className="grid gap-x-4 gap-y-1.5 @min-[280px]:grid-cols-2">
         <Meter name="Pin" percent={robot.batteryPercent} state={sync} staleFigure alert={lowBattery(robot) ? 'Pin yếu' : undefined} />
         <Meter name="CPU" percent={robot.cpuPercent} state={diagnostics} alert={highCpu(robot) ? 'Tải cao' : undefined} samples={cpuSamples}
           title={robot.cpuPercent !== null ? `CPU: ${Math.max(0, Math.min(100, robot.cpuPercent)).toFixed(0)}%${temperature}` : undefined} />
