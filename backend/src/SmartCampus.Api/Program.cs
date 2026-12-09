@@ -1,4 +1,3 @@
-// CI timing probe for feature/claude/ci-faster; do not merge.
 using SmartCampus.Api.ApiDocumentation;
 using SmartCampus.Api.Composition;
 using SmartCampus.Api.ExceptionHandling;
