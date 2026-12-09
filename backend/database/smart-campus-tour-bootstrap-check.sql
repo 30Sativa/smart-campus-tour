@@ -1,4 +1,4 @@
--- SQLCMD input: SchemaHash is the current v1.29 snapshot hash; prior hashes are used only for controlled upgrades.
+-- SQLCMD input: SchemaHash is the current v1.30 snapshot hash; prior hashes are used only for controlled upgrades.
 -- Upgrade paths preserve the original bootstrap hash and advance only CampusTourSchemaVersion.
 SET NOCOUNT ON;
 DECLARE @hash nvarchar(64) = (
@@ -13,6 +13,7 @@ DECLARE @v18 nvarchar(64) = N'$(SchemaHashV18)';
 DECLARE @v110 nvarchar(64) = N'$(SchemaHashV110)';
 DECLARE @v111 nvarchar(64) = N'$(SchemaHashV111)';
 DECLARE @v112 nvarchar(64) = N'$(SchemaHashV112)';
+DECLARE @v129 nvarchar(64) = N'$(SchemaHashV129)';
 DECLARE @v128 nvarchar(64) = N'$(SchemaHashV128)';
 DECLARE @v127 nvarchar(64) = N'$(SchemaHashV127)';
 DECLARE @v126 nvarchar(64) = N'$(SchemaHashV126)';
@@ -78,6 +79,7 @@ DECLARE @knownPriorHash bit = CASE WHEN @hash IN (
     @v115,
     @v116,
     @v117,
+    @v129,
     @v128,
     @v127,
     @v126,
@@ -347,8 +349,26 @@ DECLARE @v129ObjectsPresent bit = CASE WHEN @v128ObjectsPresent = 1 AND
         AND name=N'CK_MapVersions_SourceDetail' AND is_disabled=0 AND is_not_trusted=0)
     THEN 1 ELSE 0 END;
 
-IF @schemaVersion = N'1.29' AND @v129ObjectsPresent = 1 AND (@hash = @current OR @knownPriorHash = 1)
+DECLARE @v130ObjectsPresent bit = CASE WHEN @v129ObjectsPresent = 1 AND
+    COL_LENGTH(N'dbo.Robots', N'LastHostId') IS NOT NULL AND
+    COL_LENGTH(N'dbo.Robots', N'LastHostname') IS NOT NULL AND
+    COL_LENGTH(N'dbo.Robots', N'HostSeenAt') IS NOT NULL AND
+    COL_LENGTH(N'dbo.Robots', N'HostMovedToRobotId') IS NOT NULL AND
+    COL_LENGTH(N'dbo.Robots', N'HostMovedAt') IS NOT NULL AND
+    EXISTS (SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'dbo.Robots')
+        AND name=N'FK_Robots_HostMovedToRobotId' AND is_disabled=0 AND is_not_trusted=0) AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.Robots')
+        AND name=N'CK_Robots_HostMoved_Complete' AND is_disabled=0 AND is_not_trusted=0) AND
+    EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.Robots')
+        AND name=N'IX_Robots_LastHostId' AND has_filter=1)
+    THEN 1 ELSE 0 END;
+
+IF @schemaVersion = N'1.30' AND @v130ObjectsPresent = 1 AND (@hash = @current OR @knownPriorHash = 1)
     SELECT 'READY';
+ELSE IF @schemaVersion = N'1.30'
+    THROW 51001, 'Database schema version marker is 1.30 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
+ELSE IF @schemaVersion = N'1.29' AND @v129ObjectsPresent = 1 AND (@hash = @v129 OR @knownPriorHash = 1)
+    SELECT 'UPGRADE_REQUIRED';
 ELSE IF @schemaVersion = N'1.29'
     THROW 51001, 'Database schema version marker is 1.29 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
 ELSE IF @schemaVersion = N'1.28' AND @v128ObjectsPresent = 1 AND (@hash = @v128 OR @knownPriorHash = 1)

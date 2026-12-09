@@ -99,6 +99,7 @@ public static class DependencyInjection
         services.AddScoped<IPoiImportRepository, EfPoiImportRepository>();
 
         services.AddScoped<IPhysicalRobotRepository, EfPhysicalRobotRepository>();
+        services.AddScoped<IRobotHostRepository, EfRobotHostRepository>();
         services.AddScoped<EfFleetRobotConnectionConfirmationStore>();
         services.AddScoped<IFleetRobotConnectionConfirmationStore>(sp => sp.GetRequiredService<EfFleetRobotConnectionConfirmationStore>());
         services.AddScoped<IFleetRobotPollConfirmationStore>(sp => sp.GetRequiredService<EfFleetRobotConnectionConfirmationStore>());

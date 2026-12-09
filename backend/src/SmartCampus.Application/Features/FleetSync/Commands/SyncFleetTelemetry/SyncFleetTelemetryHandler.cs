@@ -10,20 +10,26 @@ public sealed class SyncFleetTelemetryHandler(
     IFleetTelemetryStore store,
     IFleetRobotConnectionConfirmationStore connectionConfirmationStore,
     TimeProvider clock,
-    Microsoft.Extensions.Logging.ILogger<SyncFleetTelemetryHandler> logger) : IRequestHandler<SyncFleetTelemetry, SyncFleetTelemetryResult>
+    Microsoft.Extensions.Logging.ILogger<SyncFleetTelemetryHandler> logger,
+    IFleetRobotHostTracker? hostTracker = null) : IRequestHandler<SyncFleetTelemetry, SyncFleetTelemetryResult>
 {
     public async Task<SyncFleetTelemetryResult> Handle(
         SyncFleetTelemetry request,
         CancellationToken cancellationToken)
     {
+        var now = clock.GetUtcNow();
         if (request.Robot.AssignedMapKey is null || request.Robot.AssignedFrameId is null)
+        {
+            await TryRecordHostAsync(request.Robot.RobotCode, request.Report.HostId, request.Report.Hostname, now, cancellationToken);
             throw new ServiceUnavailableException("Robot map context is not configured.", "MAP_CONTEXT_UNCONFIGURED");
+        }
         if (!string.Equals(request.Report.MapKey, request.Robot.AssignedMapKey, StringComparison.Ordinal) ||
             !string.Equals(request.Report.FrameId, request.Robot.AssignedFrameId, StringComparison.Ordinal))
         {
             // The robot list shows WRONG_MAP from this instead of a silent DISCONNECTED (ADR-0066 round 3).
             store.RecordRejected(request.Robot.RobotCode,
-                new FleetRejectedReport(request.Report.MapKey, request.Report.FrameId, clock.GetUtcNow()));
+                new FleetRejectedReport(request.Report.MapKey, request.Report.FrameId, now));
+            await TryRecordHostAsync(request.Robot.RobotCode, request.Report.HostId, request.Report.Hostname, now, cancellationToken);
             // The robot's own assignment, so its AWAITING_MAP log can name the map it waits for (ADR-0090).
             throw new ConflictException("Telemetry map/frame context does not match robot configuration.", "MAP_CONTEXT_MISMATCH",
                 new Dictionary<string, string[]>
@@ -33,24 +39,51 @@ public sealed class SyncFleetTelemetryHandler(
                 });
         }
 
-        var now = clock.GetUtcNow();
         var state = new FleetTelemetrySnapshot(request.Robot, request.Report, now);
         var result = await store.ApplyAsync(state, cancellationToken);
-        if (result.Applied && !request.IsConnectionConfirmedForCredential)
+        if (result.Applied)
         {
-            try
+            if (!request.IsConnectionConfirmedForCredential)
             {
-                await connectionConfirmationStore.TryRecordFirstAcceptedAsync(
-                    request.Robot.RobotCode, request.VerifiedCredentialHash,
-                    request.Report.MapKey, request.Report.FrameId, now, cancellationToken);
+                try
+                {
+                    await connectionConfirmationStore.TryRecordFirstAcceptedAsync(
+                        request.Robot.RobotCode, request.VerifiedCredentialHash,
+                        request.Report.MapKey, request.Report.FrameId, now, cancellationToken);
+                }
+                catch (Exception exception)
+                {
+                    logger.LogError(exception,
+                        "Accepted Fleet Sync report could not persist first connection confirmation for robot {RobotCode}; telemetry remains accepted.",
+                        request.Robot.RobotCode);
+                }
             }
-            catch (Exception exception)
-            {
-                logger.LogError(exception,
-                    "Accepted Fleet Sync report could not persist first connection confirmation for robot {RobotCode}; telemetry remains accepted.",
-                    request.Robot.RobotCode);
-            }
+
+            await TryRecordHostAsync(request.Robot.RobotCode, request.Report.HostId, request.Report.Hostname, now, cancellationToken);
         }
         return new SyncFleetTelemetryResult(!result.Applied, now, result.Current);
+    }
+
+    private async Task TryRecordHostAsync(
+        string robotCode,
+        string? hostId,
+        string? hostname,
+        DateTimeOffset seenAt,
+        CancellationToken cancellationToken)
+    {
+        if (hostTracker is null || !NormalizedRobotHostIdentity.Normalize(hostId, hostname).HasAny)
+            return;
+
+        try
+        {
+            await hostTracker.RecordHostSeenAsync(
+                robotCode, hostId, hostname, seenAt, IFleetRobotHostTracker.SourceFleetSync, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception,
+                "Fleet Sync report could not persist host identity for robot {RobotCode}; telemetry processing continues.",
+                robotCode);
+        }
     }
 }

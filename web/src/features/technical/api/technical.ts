@@ -143,6 +143,14 @@ export type PhysicalRobotOption = PhysicalRobotRegistration & {
   credentialStatus?: string
   /** ADR-0092: the scan this robot is running (RUNNING or SAVING), or null. */
   activeMappingSession?: ActiveMappingSession | null
+  /** Last MiniPC host identity reported by this robot, and whether that MiniPC has since moved to another robot. */
+  lastHostId?: string | null
+  lastHostname?: string | null
+  hostSeenAt?: string | null
+  hostMovedToRobotId?: string | null
+  hostMovedToRobotCode?: string | null
+  hostMovedToRobotDisplayName?: string | null
+  hostMovedAt?: string | null
 }
 export type ActiveMappingSession = { id: string; areaKey: string; areaName: string; state: 'RUNNING' | 'SAVING'; startedAt: string }
 export type SetRobotDispatchInput = { id: string; requestId: string; expectedRowVersion: string; enabled: boolean; reason: string; evidenceRef?: string }

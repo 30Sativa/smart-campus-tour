@@ -22,6 +22,7 @@ from tf2_ros import (
 
 from .command_worker import CommandWorkerConfig, create_command_path
 from .credentials import read_credential
+from .host_identity import read_host_identity
 from .http_client import FleetCommandsHttpClient, FleetSyncHttpClient, commands_url_from_sync_url
 from .lifecycle import spin_until_worker_fatal
 from .protocol import pose_from_transform
@@ -134,6 +135,7 @@ class FleetBridgeNode(Node):
             raise RuntimeError('Fleet Bridge timing parameters must be positive.')
 
         credential = read_credential(credential_path)
+        self._host_identity = read_host_identity()
         transport = FleetSyncHttpClient(backend_url, robot_code, credential, request_timeout_sec)
         config = WorkerConfig(
             robot_code=robot_code,
@@ -146,6 +148,8 @@ class FleetBridgeNode(Node):
             retry_max_sec=retry_max_sec,
             planned_path_resend_sec=float(self.get_parameter('planned_path_resend_sec').value),
             planned_path_change_m=float(self.get_parameter('planned_path_change_m').value),
+            host_id=self._host_identity.host_id,
+            hostname=self._host_identity.hostname,
         )
 
         self._observation_lock = threading.Lock()
@@ -459,7 +463,8 @@ class FleetBridgeNode(Node):
             # the Fast DDS Discovery Server, so the report lists no nodes rather than guessing.
             ros2 = {'middlewareStatus': 'OK', 'nodes': [], 'tfValid': tf_valid, 'nav2State': 'UNKNOWN'}
             return build_diagnostics_report(robot_code, datetime.now(timezone.utc), collector.collect(), ros2,
-                                            observer.sensors())
+                                            observer.sensors(), host_id=self._host_identity.host_id,
+                                            hostname=self._host_identity.hostname)
 
         return FleetDiagnosticsWorker(
             DiagnosticsWorkerConfig(report_period_sec=period, retry_max_sec=max(period, min(retry_max_sec, 60.0))),

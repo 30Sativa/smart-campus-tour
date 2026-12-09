@@ -41,4 +41,11 @@ public sealed record TechnicalRobotSummaryDto(
     string? LidarStatus,
     string? ImuStatus,
     bool IsDispatchEnabled,
-    FleetRejectedReportView? LastRejectedReport = null);
+    FleetRejectedReportView? LastRejectedReport = null,
+    string? LastHostId = null,
+    string? LastHostname = null,
+    DateTimeOffset? HostSeenAt = null,
+    Guid? HostMovedToRobotId = null,
+    string? HostMovedToRobotCode = null,
+    string? HostMovedToRobotDisplayName = null,
+    DateTimeOffset? HostMovedAt = null);

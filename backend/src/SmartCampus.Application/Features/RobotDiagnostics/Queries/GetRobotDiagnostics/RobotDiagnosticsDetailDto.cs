@@ -36,4 +36,11 @@ public sealed record RobotDiagnosticsDetailDto(
     Ros2SystemReport? Ros2,
     SensorHealthReport? Sensors,
     bool IsDispatchEnabled,
-    FleetRejectedReportView? LastRejectedReport = null);
+    FleetRejectedReportView? LastRejectedReport = null,
+    string? LastHostId = null,
+    string? LastHostname = null,
+    DateTimeOffset? HostSeenAt = null,
+    Guid? HostMovedToRobotId = null,
+    string? HostMovedToRobotCode = null,
+    string? HostMovedToRobotDisplayName = null,
+    DateTimeOffset? HostMovedAt = null);
