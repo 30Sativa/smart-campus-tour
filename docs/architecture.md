@@ -3021,7 +3021,11 @@ capacity.
 #### Answer rules (enforced in `ai-assistant`)
 
 - Answers use only the POI snapshot and the approved content pack in
-  `ai-assistant/content/`. Missing information yields `outOfScope: true` with
+  `ai-assistant/content/`. By default (`AI_RETRIEVAL=auto`, proposed ADR-0093)
+  the whole pack is in the prompt while it is at most 24 000 characters; above
+  that, or with `AI_RETRIEVAL=bm25|hybrid`, only the retrieved chunks of
+  approved files are, and hybrid retrieval also sends the question to the
+  Gemini embeddings endpoint. The request/response contract is the same in every mode. Missing information yields `outOfScope: true` with
   a polite "not available" answer and 1–2 suggested in-scope questions.
 - No invented numbers, links, names or schedules; links not present in the
   content are removed.
