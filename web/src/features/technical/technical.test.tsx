@@ -249,11 +249,11 @@ describe('Technical Staff API integration', () => {
     expect(await screen.findByText('Library')).toBeInTheDocument()
     // Areas stack with their versions under them; the version row names the robot on it and its readiness.
     expect(screen.getByRole('region', { name: 'Danh sách bản đồ theo khu vực' })).toHaveTextContent('Khu vực và phiên bản')
-    expect(screen.getByText('AMR 01')).toBeInTheDocument()
-    expect(screen.getByText('AMR 01').closest('p')).toHaveTextContent('AMR 01 đang dùng')
-    expect(screen.getByText('Sẵn sàng')).toBeInTheDocument()
+    expect(screen.getByText(/AMR 01 đang dùng/)).toBeInTheDocument()
     expect(screen.getByText('Dùng được để soạn POI')).toBeInTheDocument()
-    expect(screen.getByText('Có robot sẵn sàng')).toBeInTheDocument()
+    // The summary filter and the version row both say a robot is ready on the map, as in the demo.
+    expect(screen.getAllByText('Có robot sẵn sàng')).toHaveLength(2)
+    expect(screen.getByText('Có robot sẵn sàng', { selector: 'span.rounded-full' })).toBeInTheDocument()
     expect(screen.queryByText('Đủ điều kiện tạo POI')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Ghi kết quả kiểm tra' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết Library · v1' }))
@@ -403,12 +403,14 @@ describe('Technical Staff API integration', () => {
     expect(await screen.findByRole('columnheader', { name: 'Sẵn sàng' })).toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: 'Bản đồ' })).not.toBeInTheDocument()
     expect(screen.getByText('Chưa sẵn sàng')).toBeInTheDocument()
-    expect(screen.getByText('Lần kiểm tra triển khai mới nhất của robot amr-01 là trên Betea · v1.')).toBeInTheDocument()
-    // Both assigned robots name their map in grey under a short chip; the ready one's chip says Sẵn sàng alone.
-    expect(screen.getAllByText('Library · v1')).toHaveLength(2)
-    expect(within(screen.getByText('amr-02').closest('tr')!).getByText('Sẵn sàng', { selector: 'span.rounded-full' })).toBeInTheDocument()
+    const cellOf = (code: string) => within(screen.getByText(code).closest('tr')!).getByTestId('readiness-cell')
+    expect(cellOf('amr-01')).toHaveAttribute('title', 'Lần kiểm tra triển khai mới nhất của robot amr-01 là trên Betea · v1.')
+    // One chip per robot, as in the demo: the ready one carries its map; a reason is the tooltip, not a second line.
+    expect(within(cellOf('amr-02')).getByText('Sẵn sàng · Library · v1', { selector: 'span.rounded-full' })).toBeInTheDocument()
+    expect(cellOf('amr-02')).not.toHaveAttribute('title')
     expect(screen.getByText('Chưa thiết lập')).toBeInTheDocument()
-    expect(screen.getByText('Robot amr-03 chưa được gán bản đồ.')).toBeInTheDocument()
+    expect(cellOf('amr-03')).toHaveAttribute('title', 'Robot amr-03 chưa được gán bản đồ.')
+    expect(screen.queryByText('Robot amr-03 chưa được gán bản đồ.')).not.toBeInTheDocument()
     expect(screen.queryByText('Khác bản đồ được gán')).not.toBeInTheDocument()
     expect(screen.queryByText('Đạt')).not.toBeInTheDocument()
     expect(screen.queryByText('Chưa đạt')).not.toBeInTheDocument()
@@ -503,6 +505,24 @@ describe('Technical Staff API integration', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/technical\/robots\?keep=1$/)
   })
 
+  it('lists robots in use, out of use, or all of them, marking the ones out of use in the full list', async () => {
+    physicalRobots = [
+      makePhysicalRobot(),
+      makePhysicalRobot({ id: 'robot-2', robotCode: 'amr-02', displayName: 'AMR 02', deactivatedAt: '2026-11-01T00:00:00Z', deactivationReason: 'Hỏng động cơ' }),
+    ]
+    renderPage(<TechnicalRobotsPage />)
+    expect(await screen.findByText('1 robot đang dùng')).toBeInTheDocument()
+    expect(screen.queryByText('amr-02')).not.toBeInTheDocument()
+    const filter = within(screen.getByRole('group', { name: 'Lọc robot' }))
+    fireEvent.click(filter.getByRole('button', { name: 'Tất cả' }))
+    expect(screen.getByText('2 robot trong hệ thống')).toBeInTheDocument()
+    expect(within(screen.getByText('amr-02').closest('tr')!).getByText('Ngừng sử dụng')).toBeInTheDocument()
+    expect(within(screen.getByText('amr-01').closest('tr')!).queryByText('Ngừng sử dụng')).not.toBeInTheDocument()
+    // The actions column keeps its name for screen readers only, as in the demo; no separate refresh button.
+    expect(screen.getByRole('columnheader', { name: 'Thao tác' }).querySelector('.sr-only')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Làm mới' })).not.toBeInTheDocument()
+  })
+
   it('drops robot from the URL when the setup dialog a link opened closes', async () => {
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/technical/robots?robot=robot-1']}>
       <LocationText /><Routes><Route path="/technical/robots" element={<TechnicalRobotsPage />} /></Routes>
@@ -514,8 +534,7 @@ describe('Technical Staff API integration', () => {
 
   it('shows Sẵn sàng with the map when the server says the robot is ready', async () => {
     renderPage(<TechnicalRobotsPage />)
-    expect(await screen.findByText('Library · v1')).toBeInTheDocument()
-    expect(screen.getByText('Sẵn sàng', { selector: 'span.rounded-full' })).toBeInTheDocument()
+    expect(await screen.findByText('Sẵn sàng · Library · v1', { selector: 'span.rounded-full' })).toBeInTheDocument()
   })
 
   it('shows the unassigned state and no mismatch notice when the assignment matches', async () => {
@@ -802,7 +821,7 @@ describe('Technical Staff API integration', () => {
     affectedTours = [{ tourId: 'tour-1', name: 'Tour sáng', scheduledStartAt: '2026-11-20T02:00:00Z', state: 'SCHEDULED' }]
     renderPage(<TechnicalRobotsPage />)
     await openRobotDetail()
-    fireEvent.click(await screen.findByRole('button', { name: 'Ngừng sử dụng' }))
+    fireEvent.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: 'Ngừng sử dụng' }))
 
     expect(await screen.findByText('Các Tour sau đang giữ robot này:')).toBeInTheDocument()
     const confirm = screen.getAllByRole('button', { name: 'Ngừng sử dụng' }).at(-1)!
@@ -816,7 +835,9 @@ describe('Technical Staff API integration', () => {
     expect(await screen.findByRole('button', { name: 'Kích hoạt lại' })).toBeInTheDocument()
     fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Đóng' }).at(-1)!)
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Thiết lập amr-01' })).not.toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: 'Ngừng sử dụng (1)' }))
+    const filter = within(screen.getByRole('group', { name: 'Lọc robot' }))
+    fireEvent.click(filter.getByRole('button', { name: 'Ngừng sử dụng' }))
+    expect(screen.getByText('1 robot ngừng sử dụng')).toBeInTheDocument()
     await openRobotDetail()
     fireEvent.click(await screen.findByRole('button', { name: 'Kích hoạt lại' }))
     await waitFor(() => expect(requests.some(item => item.url.pathname.endsWith('/activate'))).toBe(true))

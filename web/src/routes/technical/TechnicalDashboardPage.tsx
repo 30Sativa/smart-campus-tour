@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { Bot, ChevronRight, ListChecks, MapPinCheck, Wifi } from 'lucide-react'
+import { ArrowRight, Bot, ListChecks, MapPinCheck, Wifi } from 'lucide-react'
 import { LoadErrorPanel, LoadingPanel, PageHeader, RefreshButton } from '../../components/ui/ConsolePrimitives'
-import { FleetBreakdown, HealthSummary, OverviewCard, WorkQueueChart } from '../../features/technical/TechnicalOverviewCharts'
+import { FleetBreakdown, HealthSummary, OverviewCard, WorkQueueChart, arrowNudge } from '../../features/technical/TechnicalOverviewCharts'
 import { RobotOverviewGrid } from '../../features/technical/RobotOverviewGrid'
-import type { StatusTone } from '../../components/ui/status-tone'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { LiveRefreshToggle, Note, TechTile, TechTiles, TechnicalPage, ToneBadge, ToneScaleProvider } from '../../features/technical/TechnicalUi'
 import { overviewToneClass } from '../../features/technical/overview-palette'
@@ -21,12 +20,13 @@ import { technicalInternalLink } from '../../features/technical/technical-nav'
 
 const REFRESH_MS = 15_000
 
-const severityTone: Record<string, StatusTone> = { DANGER: 'danger', WARNING: 'warn', INFO: 'info' }
-const severityLabel: Record<string, string> = { DANGER: 'Nghiêm trọng', WARNING: 'Cảnh báo' }
+const severityRankLabel = 'Nghiêm trọng'
 const severityRank: Record<string, number> = { DANGER: 0, WARNING: 1 }
 const rankOf = (item: TechnicalActionItem) => severityRank[item.severity] ?? 2
 
-const openLinkClass = 'inline-flex min-h-8 shrink-0 items-center gap-0.5 rounded-lg px-2 text-[13px] font-semibold text-[#285c7d] transition-colors duration-150 hover:bg-[#f1f8fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none'
+const openLinkClass = 'inline-flex min-h-8 shrink-0 items-center gap-0.5 rounded-lg px-1 text-[13px] font-semibold text-[#285c7d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]'
+const rowClass = 'group relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-[18px] py-3.5 transition-colors duration-150 hover:bg-[#fafcfe] motion-reduce:transition-none'
+const openArrow = <ArrowRight size={14} strokeWidth={2.2} aria-hidden="true" className={arrowNudge} />
 
 /** The four figures a Technical member opens the page for, each opening the page that acts on it. */
 function OverviewStats({ kpis, actionItems, scans, robots }: { kpis: TechnicalKpiSummary; actionItems: TechnicalActionItem[]; scans: MappingSessionView[]; robots: PhysicalRobotOption[] | undefined }) {
@@ -45,17 +45,17 @@ function OverviewStats({ kpis, actionItems, scans, robots }: { kpis: TechnicalKp
   )
 }
 
+/** One item of work: what it is and why, the whole row opening it. Only a serious one carries a chip, in red. */
 function ActionItemRow({ item, description }: { item: TechnicalActionItem; description: string }) {
   const to = technicalInternalLink(item.linkUrl)
-  const label = severityLabel[item.severity]
   return (
-    <li className={`relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-[18px] py-3 transition-colors duration-150 motion-reduce:transition-none ${to ? 'hover:bg-[#f7fafd]' : ''}`}>
+    <li className={rowClass}>
       <div className="min-w-0">
         <p className="text-[13.5px] font-semibold text-[#0f172a]">{item.title}</p>
         <p className="mt-0.5 line-clamp-2 text-[12.5px] text-[#5b6b7f]">{description}</p>
-        {label && <p className="mt-1"><ToneBadge tone={severityTone[item.severity]}>{label}</ToneBadge></p>}
+        {item.severity === 'DANGER' && <p className="mt-1"><ToneBadge tone="danger">{severityRankLabel}</ToneBadge></p>}
       </div>
-      {to && <Link to={to} className={`${openLinkClass} after:absolute after:inset-0 after:content-['']`}>Mở<ChevronRight size={14} aria-hidden="true" /></Link>}
+      {to && <Link to={to} className={`${openLinkClass} after:absolute after:inset-0 after:content-['']`}>Mở{openArrow}</Link>}
     </li>
   )
 }
@@ -79,17 +79,14 @@ function scanWork(sessions: MappingSessionView[] | undefined, now: number) {
 function ScanWorkRow({ session }: { session: MappingSessionView }) {
   const failed = session.state === 'FAILED'
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-[18px] py-3.5 transition-colors duration-150 hover:bg-[#fafcfe] motion-reduce:transition-none">
+    <li className={rowClass}>
       <div className="min-w-0">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-[13.5px] font-bold text-[#0f172a]">{failed ? mappingText.actionFailed(session.areaName) : session.state === 'SAVING' ? mappingText.actionSaving(session.areaName) : mappingText.actionRunning(session.areaName)}</span>
-          {failed && <ToneBadge tone="warn">{severityLabel.WARNING}</ToneBadge>}
-        </p>
+        <p className="text-[13.5px] font-semibold text-[#0f172a]">{failed ? mappingText.actionFailed(session.areaName) : session.state === 'SAVING' ? mappingText.actionSaving(session.areaName) : mappingText.actionRunning(session.areaName)}</p>
         <p className="mt-0.5 text-[12.5px] text-[#5b6b7f]">{failed
           ? `${mappingText.codeLabel} ${session.endReason ?? '-'}: ${mappingEndReasonText(session.endReason)}`
           : mappingText.actionRobot(session.robotCode, formatTime(session.startedAt))}</p>
       </div>
-      <Link to={mappingSessionPath(session.id)} className={openLinkClass} aria-label={`Mở phiên quét ${session.areaName}`}>Mở<ChevronRight size={14} aria-hidden="true" /></Link>
+      <Link to={mappingSessionPath(session.id)} className={`${openLinkClass} after:absolute after:inset-0 after:content-['']`} aria-label={`Mở phiên quét ${session.areaName}`}>Mở{openArrow}</Link>
     </li>
   )
 }
@@ -130,7 +127,7 @@ export default function TechnicalDashboardPage() {
 
           {/* Robots first, as the page is about them; the rail beside them holds the work to do, the queues and the fleet split. */}
           <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
-            <RobotOverviewGrid robots={data.robots} physical={robots.data} mapLabelOf={mapLabelByKey}
+            <RobotOverviewGrid robots={data.robots} physical={robots.data} mapLabelOf={mapLabelByKey} collectedAt={data.collectedAt}
               empty={<EmptyState variant="empty" title="Chưa có robot đang sử dụng" action={<Link to="/technical/robots" className={buttonClass('secondary', 'sm')}>Đăng ký robot</Link>} />} />
             <div className="space-y-4">
               <OverviewCard label="Việc cần xử lý" title={actionTitle(actionItems, scans.length)}

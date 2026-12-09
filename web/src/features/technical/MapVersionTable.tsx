@@ -44,7 +44,7 @@ function versionStatus(item: MapVersionItem): { tone: StatusTone; label: string;
  */
 function rowBadge(item: MapVersionItem): { tone: StatusTone; label: string } | null {
   if (item.map.validationStatus !== 'VALID') return { tone: 'danger', label: 'Tệp không hợp lệ' }
-  if (item.runningRobot) return readinessView(item.runningRobot.readiness, '')
+  if (item.runningRobot) return item.runningRobot.readiness.state === 'READY' ? { tone: 'ok', label: 'Có robot sẵn sàng' } : readinessView(item.runningRobot.readiness, '')
   if (item.technicalCheckStatus === 'PENDING') return { tone: 'muted', label: 'Chưa kiểm tra triển khai' }
   if (item.technicalCheckStatus === 'FAILED') return { tone: 'danger', label: 'Kiểm tra triển khai chưa đạt' }
   return null
@@ -220,7 +220,7 @@ export function MapVersionTable({ items, initialMapVersionId, filter, onClearFil
             return (
               <li key={map.areaKey} className="px-[18px] py-3.5" aria-label={`${map.areaName} ${map.areaKey}`}>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span className="text-sm font-semibold text-[#0f172a]">{map.areaName}</span>
+                  <span className="text-sm font-bold text-[#0f172a]">{map.areaName}</span>
                   <span className="font-mono text-[11.5px] text-[#5b6b7f]">{map.areaKey}</span>
                   <span className="ml-auto text-xs text-[#5b6b7f]">{area.versions.length} phiên bản</span>
                 </div>
@@ -237,7 +237,7 @@ export function MapVersionTable({ items, initialMapVersionId, filter, onClearFil
                           <p className="text-[13.5px] font-semibold text-[#0f172a]">Phiên bản {item.map.versionNumber}{newest && <span className="text-xs font-medium text-[#5b6b7f]"> · mới nhất</span>}</p>
                           <p className="text-xs text-[#5b6b7f]">
                             <span className="tabular-nums">{versionOrigin(item.map)}</span>
-                            {item.runningRobot ? <> · <span className="font-semibold text-[#2d3748]">{robotLabel(item.runningRobot)}</span> đang dùng</>
+                            {item.runningRobot ? <> · {robotLabel(item.runningRobot)} đang dùng</>
                               : item.canUseForPoiPreparation ? ' · Dùng được để soạn POI' : null}
                           </p>
                         </div>
