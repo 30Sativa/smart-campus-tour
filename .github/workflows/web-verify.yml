@@ -19,12 +19,23 @@ on:
       - "docs/decisions/**"
       - ".github/workflows/web-verify.yml"
 
+concurrency:
+  group: web-verify-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # Two parallel jobs; together they run exactly what `bash web/scripts/verify` runs locally.
   verify:
-    name: Verify web
+    name: Verify web (${{ matrix.stage }})
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # check: npm ci, maps:check, typecheck, lint, build. test: npm ci, vitest.
+        stage: [check, test]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -34,5 +45,7 @@ jobs:
           node-version: 24.15.0
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: Run web verification
+      - name: Run web verification (${{ matrix.stage }})
+        env:
+          WEB_VERIFY_STAGE: ${{ matrix.stage }}
         run: bash web/scripts/verify

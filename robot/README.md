@@ -350,6 +350,22 @@ On pull requests, the workflow builds the image only. On pushes to `main` or
 - `latest`
 - the short git SHA, for example `a1b2c3d`
 
+### Robot CI image (`ghcr.io/30sativa/robot-ci:humble`)
+
+`.github/workflows/robot-verify.yml` runs inside `ghcr.io/30sativa/robot-ci:humble`,
+built from `robot/Dockerfile.ci` (ROS base + git/jq/pip/colcon/xacro, numpy/pyyaml/pytest,
+ruff in `/opt/ruff` off PATH, and `rosdep install` for every `ros2_ws/src` package).
+The `robot-ci` job of `docker-build-push.yml` rebuilds it with the GHA cache when
+`robot/Dockerfile.ci`, `robot/.dockerignore`, that workflow or any
+`robot/ros2_ws/src/**/package.xml` changes; it pushes `humble` and `humble-<sha>`
+on `main` and on a manual run (PRs build without pushing). To rebuild by hand, run
+**Actions > Build and Push ROS2 Docker Image > Run workflow** on `main`.
+
+A PR that adds a dependency before the image is rebuilt still passes: robot-verify runs
+`rosdep check` and installs only the missing keys. If the image cannot be pulled at all,
+robot-verify falls back to `ros:humble-ros-base-jammy` and the old install steps (slow,
+with a warning).
+
 ## Required GitHub Secrets
 
 Set these secrets in the GitHub repository settings:
