@@ -77,3 +77,15 @@
     # without the carry-over needs: deploy the backend first.
     planned_path_resend_sec: 2.0
     planned_path_change_m: 0.1
+    # ADR-0092 map scan from the web (robot/docs/fleet-service.md). StartMapping stops nav (robot nav-control stop),
+    # starts robot map (robot map-control start) and reports once `mapping_map_topic` publishes, within
+    # mapping_start_timeout_sec (Mapping:StartTimeoutSec). While scanning no Fleet Sync pose is sent; the newest map
+    # goes to the web as a gray PNG every mapping_preview_interval_sec (Mapping:PreviewIntervalSec). StopMapping saves
+    # with map_saver_cli (mapping_save_timeout_sec) into mapping_scan_dir ("" = ~/.config/campustour/scans), uploads
+    # the ZIP and stops robot map. The files stay there: clean old scans by hand. Needs map_load_enabled or commands.
+    mapping_enabled: true
+    mapping_map_topic: map
+    mapping_start_timeout_sec: 60.0
+    mapping_preview_interval_sec: 2.0
+    mapping_save_timeout_sec: 30.0
+    mapping_scan_dir: ""

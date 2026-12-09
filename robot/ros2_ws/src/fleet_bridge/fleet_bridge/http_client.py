@@ -230,6 +230,45 @@ class FleetCommandsHttpClient(FleetSyncHttpClient):
         except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as error:
             raise TransportFailure(type(error).__name__) from None
 
+    def post_mapping_preview(self, body: str) -> HttpResponse:
+        """POST api/fleet/mapping/v1/preview: one JSON frame of the scan preview (ADR-0092)."""
+        return self._post(f'{_backend_root(self.url)}/api/fleet/mapping/v1/preview', body)
+
+    def upload_map_package(self, mapping_session_id: str, filename: str, data: bytes) -> HttpResponse:
+        """POST api/fleet/maps/v1/packages as multipart/form-data: mappingSessionId + package (ADR-0092)."""
+        target = f'{_backend_root(self.url)}/api/fleet/maps/v1/packages'
+        boundary = uuid.uuid4().hex
+        safe_name = ''.join(c if c.isalnum() or c in '._-' else '_' for c in filename) or 'scan.zip'
+        body = b''.join([
+            f'--{boundary}\r\nContent-Disposition: form-data; name="mappingSessionId"\r\n\r\n'
+            f'{uuid.UUID(mapping_session_id)}\r\n'.encode('ascii'),
+            f'--{boundary}\r\nContent-Disposition: form-data; name="package"; filename="{safe_name}"\r\n'
+            'Content-Type: application/zip\r\n\r\n'.encode('ascii'),
+            data,
+            f'\r\n--{boundary}--\r\n'.encode('ascii'),
+        ])
+        headers = dict(self._headers(None), **{'Content-Type': f'multipart/form-data; boundary={boundary}'})
+        request = urllib.request.Request(target, data=body, headers=headers, method='POST')
+        handlers: list[urllib.request.BaseHandler] = [NoRedirect()]
+        if self._tls is not None:
+            handlers.append(urllib.request.HTTPSHandler(context=self._tls))
+        opener = urllib.request.build_opener(*handlers)
+        try:
+            # The backend validates the whole package before it answers: a longer timeout than a report's.
+            with opener.open(request, timeout=max(self.timeout_sec, 60.0)) as response:
+                return self._read_response(response.status, response.headers, response)
+        except urllib.error.HTTPError as error:
+            return self._read_response(error.code, error.headers, error)
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as error:
+            raise TransportFailure(type(error).__name__) from None
+
+
+def _backend_root(commands_url: str) -> str:
+    suffix = '/api/fleet/commands/v1'
+    if not commands_url.endswith(suffix):
+        raise ValueError('commands_url does not end with /api/fleet/commands/v1')
+    return commands_url[:-len(suffix)]
+
 
 def maps_url_from_commands_url(commands_url: str) -> str:
     suffix = '/api/fleet/commands/v1'
