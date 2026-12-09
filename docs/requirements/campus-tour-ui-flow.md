@@ -114,7 +114,9 @@ one outside the route or end the Tour.
 
 **Viewer screen with the Twin 3D (ADR-0091, accepted 2026-12-08, implemented).**
 While the Twin is open it is the main frame and the livestream floats in a corner lens
-that can swap with it or fold (ADR-0091 update 2026-12-08, Twin-first); without the
+that can swap with it or fold (ADR-0091 update 2026-12-08, Twin-first). During the live
+Tour the Twin fills the page and the header, lens, panel and event strip float over it
+(ADR-0091 update 2026-12-09, full-screen Twin); without the
 Twin the livestream video is the main frame. The page states:
 "Trải nghiệm đầy đủ trên màn hình từ 10 inch; điện thoại được hỗ trợ ở mức xem và
 bầu." (a limit, not a device ban).

@@ -141,16 +141,23 @@
   .st .st-vt-card, .st .st-vm__map .st-vt-card { inset: auto 8px 8px 8px; top: auto; width: auto; max-height: 70%; }
 }
 @media (prefers-reduced-motion: reduce) { .st .st-vt__spin { animation: none; } }
-/* ADR-0091 Twin-first (StudentLiveView `stage`): the 3D Twin fills the stage under the header, the robot camera floats
-   in a lens over its top corner with a dotted line to the robot, and the side panel holds the current stop, the ballot
-   and the tabs. The page stops scrolling: every part fits the window. Phone: the panel is a sheet over the Twin. */
-.st:has(.st-tw) { height: 100dvh; min-height: 0; overflow: clip; }
-.st:has(.st-tw) .st-main { display: flex; flex-direction: column; min-height: 0; }
-.st .st-tw { --lens-w: clamp(240px, 30%, 400px); --lens-gap: 16px; --lens-bar: 40px; flex: 1; min-height: 0; display: grid; gap: 12px; padding: 12px; background: var(--st-bg);
-  grid-template-columns: minmax(0,1fr) minmax(340px, 30%); grid-template-rows: minmax(0,1fr) auto; grid-template-areas: "stage panel" "feed panel"; }
-.st .st-tw__stage { grid-area: stage; position: relative; min-width: 0; min-height: 0; overflow: clip; border: 1px solid var(--st-line); border-radius: var(--st-card-radius); background: var(--st-sunk); isolation: isolate; }
-/* ADR-0091 viewer layout: the event strip under the Twin, with the viewer's own counts at its end. */
-.st .st-tw__feed { grid-area: feed; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px 12px; border: 1px solid var(--st-line); border-radius: var(--st-card-radius); background: var(--st-paper); }
+/* ADR-0091 Twin-first, full screen (StudentLiveView `stage`, owner update 09/12/2026): the 3D Twin fills the window and
+   everything else floats over it as cards: the header along the top, the robot camera in a lens under it with a dotted
+   line to the robot, the side panel on the right (folds to a rail of tab icons) and the event strip along the bottom.
+   The Twin centres its view on the part those leave free (TwinScene `viewInset`). The page does not scroll.
+   Phone: the panel is a sheet with three heights and the event strip shows only its newest event, for a moment. */
+.st:has(.st-tw) { position: relative; height: 100dvh; min-height: 0; overflow: clip; }
+.st:has(.st-tw) .st-main { position: relative; display: flex; flex-direction: column; min-height: 0; }
+.st:has(.st-tw) .st-header { position: absolute; inset: 12px 12px auto; z-index: 40; display: grid; gap: 8px; border: 0; background: transparent; pointer-events: none; }
+.st:has(.st-tw) .st-header__inner { width: auto; min-height: 60px; margin: 0; padding: 6px 8px 6px 14px; border: 1px solid var(--st-line); border-radius: var(--st-card-radius); background: var(--st-paper); box-shadow: var(--st-shadow); pointer-events: auto; }
+.st:has(.st-tw) .st-offline-banner { padding: 10px 16px; border: 1px solid currentColor; border-radius: var(--st-radius); box-shadow: var(--st-shadow); pointer-events: auto; }
+/* A refused view (e.g. the Tour moved on) floats under the header instead of pushing the Twin down. */
+.st:has(.st-tw) .st-main > .st-view-error { position: absolute; z-index: 30; top: 88px; left: 12px; right: 12px; width: auto; margin: 0; }
+.st .st-tw { --head: 84px; --gap: 12px; --panel-w: clamp(340px, 28vw, 400px); --lens-w: clamp(240px, 26vw, 360px); --lens-gap: 12px; --lens-bar: 40px;
+  position: relative; flex: 1; min-height: 0; background: var(--st-sunk); }
+.st .st-tw__stage { position: absolute; inset: 0; overflow: clip; background: var(--st-sunk); isolation: isolate; }
+/* ADR-0091 viewer layout: the event strip along the bottom, with the viewer's own counts at its end. */
+.st .st-tw__feed { position: absolute; z-index: 4; left: var(--gap); right: calc(var(--panel-w) + var(--gap) * 2); bottom: var(--gap); display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px 12px; border: 1px solid var(--st-line); border-radius: var(--st-card-radius); background: var(--st-paper); box-shadow: var(--st-shadow); transition: right var(--st-duration) var(--st-ease); }
 .st .st-tw__feed h2 { flex: none; font-size: var(--st-font-xs); color: var(--st-secondary); }
 .st .st-tw__feed ol { display: flex; gap: 8px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
 .st .st-tw__feed ol:empty::after { content: 'Chưa có sự kiện nào.'; color: var(--st-muted); font-size: 12px; }
@@ -166,16 +173,15 @@
 @media (max-width: 1279px) { .st .st-tw__mine span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 .st .st-tw__feedtext time { margin-right: 6px; color: var(--st-secondary); font-variant-numeric: tabular-nums; }
 .st .st-tw__main { position: absolute; inset: 0; z-index: 0; }
-.st .st-tw__lens { position: absolute; z-index: 3; top: calc(var(--lens-gap) + var(--lens-bar)); left: var(--lens-gap); width: var(--lens-w); aspect-ratio: 16 / 9; overflow: clip; border: 3px solid var(--st-primary); border-top: 0; border-radius: 0 0 var(--st-radius) var(--st-radius); background: var(--st-stage); box-shadow: var(--st-shadow); }
-.st .st-tw__lensbar { position: absolute; z-index: 3; top: var(--lens-gap); left: var(--lens-gap); display: flex; align-items: center; gap: 2px; width: var(--lens-w); height: var(--lens-bar); padding: 0 3px 0 12px; border-radius: var(--st-radius) var(--st-radius) 0 0; background: var(--st-primary); color: var(--st-primary-ink); font-size: var(--st-font-xs); font-weight: 600; }
-.st .st-tw[data-swapped] .st-tw__lens, .st .st-tw[data-swapped] .st-tw__lensbar { left: auto; right: var(--lens-gap); }
+.st .st-tw__lens { position: absolute; z-index: 3; top: calc(var(--head) + var(--lens-bar)); left: var(--lens-gap); width: var(--lens-w); aspect-ratio: 16 / 9; overflow: clip; border: 3px solid var(--st-primary); border-top: 0; border-radius: 0 0 var(--st-radius) var(--st-radius); background: var(--st-stage); box-shadow: var(--st-shadow); }
+.st .st-tw__lensbar { position: absolute; z-index: 3; top: var(--head); left: var(--lens-gap); display: flex; align-items: center; gap: 2px; width: var(--lens-w); height: var(--lens-bar); padding: 0 3px 0 12px; border-radius: var(--st-radius) var(--st-radius) 0 0; background: var(--st-primary); color: var(--st-primary-ink); font-size: var(--st-font-xs); font-weight: 600; }
 .st .st-tw[data-folded] .st-tw__lens { display: none; }
 .st .st-tw__lensname { display: inline-flex; flex: 1; align-items: center; gap: 8px; min-width: 0; }
 .st .st-tw__lensname::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--st-primary-ink); }
 .st .st-tw__lensbar .st-icon-btn { width: 34px; height: 34px; }
 .st .st-tw__lensbar .st-icon-btn:hover { background: rgb(255 255 255 / .16); }
 .st .st-tw__lensbar :focus-visible { outline-color: var(--st-primary-ink); outline-offset: -3px; }
-.st .st-tw__show { position: absolute; z-index: 3; top: var(--lens-gap); left: var(--lens-gap); display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 999px; background: var(--st-primary); color: var(--st-primary-ink); font-size: var(--st-font-sm); font-weight: 600; box-shadow: var(--st-shadow); }
+.st .st-tw__show { position: absolute; z-index: 3; top: var(--head); left: var(--lens-gap); display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 999px; background: var(--st-primary); color: var(--st-primary-ink); font-size: var(--st-font-sm); font-weight: 600; box-shadow: var(--st-shadow); }
 .st .st-tw__show:hover { background: var(--st-primary-hover); }
 .st .st-tw__leader { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .st .st-tw__leader path { fill: none; stroke: var(--st-primary); stroke-width: 2.5; stroke-dasharray: 1 6; stroke-linecap: round; }
@@ -196,23 +202,28 @@
 .st .st-tw__lens .st-video__bottom { min-height: 40px; padding: 0 4px; }
 .st .st-tw__lens .st-video__bottom .st-icon-btn { width: 36px; height: 36px; }
 .st .st-tw__lens .st-video__notice { top: 40px; font-size: var(--st-font-xs); }
-/* The Twin on the stage: it fills the box; the views top right, the tools in a pill bottom right, the stops along the bottom. */
+/* The Twin on the stage fills the window. Its views and tools sit above the event strip, the stops above them; what
+   belongs to the top right keeps clear of the panel. */
+.st .st-tw { --free-r: calc(var(--panel-w) + var(--gap) * 2); --over-feed: 74px; }
 .st .st-vt--stage { position: absolute; inset: 0; border: 0; border-radius: 0; background: var(--st-sunk); }
 .st .st-vt--stage .st-vt__body { position: absolute; inset: 0; }
 .st .st-vt--stage .st-vt__stage { position: absolute; inset: 0; height: auto; }
-.st .st-vt--stage .st-vt__views { top: 16px; left: auto; right: 16px; }
-.st .st-vt--stage .st-vt__tools { inset: auto 16px 16px auto; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--st-line); border-radius: 999px; background: var(--st-paper); box-shadow: var(--st-button-shadow); }
+.st .st-vt--stage .st-vt__views { inset: auto auto var(--over-feed) var(--gap); box-shadow: var(--st-shadow); }
+.st .st-vt--stage .st-vt__tools { inset: auto var(--free-r) var(--over-feed) auto; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--st-line); border-radius: 999px; background: var(--st-paper); box-shadow: var(--st-shadow); transition: right var(--st-duration) var(--st-ease); }
 .st .st-vt--stage .st-vt__tool { width: 40px; height: 40px; border-color: transparent; border-radius: 999px; background: transparent; }
 .st .st-vt--stage .st-vt__tool[aria-pressed='true'] { border-color: transparent; background: var(--st-selected); }
-.st .st-vt--stage .st-vt__stops { position: absolute; inset: auto 168px 16px 16px; z-index: 10; padding: 0; }
+.st .st-vt--stage .st-vt__stops { position: absolute; inset: auto var(--free-r) calc(var(--over-feed) + 56px) var(--gap); z-index: 10; padding: 0; }
 .st .st-vt--stage .st-vt__stop { box-shadow: 0 3px 8px rgb(31 49 77 / .1); }
-.st .st-vt--stage .st-vt__caption { position: absolute; top: 66px; right: 16px; z-index: 10; max-width: calc(100% - var(--lens-w) - 48px); padding: 6px 14px; border: 1px solid var(--st-line); border-radius: 999px; background: var(--st-paper); }
-.st .st-vt--stage .st-vt__legend { position: absolute; left: 16px; bottom: 64px; z-index: 10; padding: 4px 12px; border-radius: 999px; background: var(--st-paper); }
-.st .st-vt--stage .st-vt-card { top: 66px; right: 16px; left: auto; }
-.st .st-vt--stage .st-vt__overlay { inset: auto 16px 72px 16px; }
+.st .st-vt--stage .st-vt__caption { position: absolute; top: var(--head); right: var(--free-r); z-index: 10; max-width: calc(100% - var(--lens-w) - var(--free-r) - 36px); padding: 6px 14px; border: 1px solid var(--st-line); border-radius: 999px; background: var(--st-paper); box-shadow: var(--st-button-shadow); }
+.st .st-vt--stage .st-vt__legend { position: absolute; top: calc(var(--head) + 44px); right: var(--free-r); z-index: 10; padding: 4px 12px; border-radius: 999px; background: var(--st-paper); }
+.st .st-vt--stage .st-vt-card { top: var(--head); right: var(--free-r); left: auto; }
+.st .st-vt--stage .st-vt__overlay { inset: auto var(--free-r) calc(var(--over-feed) + 112px) var(--gap); }
 .st .st-tw__lens .st-vt__tools, .st .st-tw__lens .st-vt__stops, .st .st-tw__lens .st-vt__caption, .st .st-tw__lens .st-vt__legend, .st .st-tw__lens .st-vt-card, .st .st-tw__lens .st-vt__overlay { display: none; }
+.st .st-tw__lens .st-vt__views { inset: 8px auto auto 8px; }
 /* The side panel: the tabs on top; with "Thuyết minh" the stop, the journey and the ballot scroll with the narration. */
-.st .st-tw__panel { grid-area: panel; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: clip; border: 1px solid var(--st-line); border-radius: var(--st-card-radius); background: var(--st-paper); }
+.st .st-tw__panel { position: absolute; z-index: 5; top: var(--head); right: var(--gap); bottom: var(--gap); width: var(--panel-w); display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: clip; border: 1px solid var(--st-line); border-radius: var(--st-card-radius); background: var(--st-paper); box-shadow: var(--st-shadow); transition: width var(--st-duration) var(--st-ease); }
+.st .st-tw__head { flex: none; display: flex; align-items: center; border-bottom: 1px solid var(--st-line); background: var(--st-paper); }
+.st .st-tw__fold { flex: none; width: 40px; height: 40px; margin-right: 6px; color: var(--st-secondary); }
 .st .st-tw__listen { justify-self: start; min-height: 36px; padding: 6px 12px; font-size: var(--st-font-xs); }
 .st .st-tw__listen svg { color: var(--st-primary); }
 .st .st-tw__grab { display: none; }
@@ -224,7 +235,7 @@
 .st .st-tw__vote-call { display: none; }
 .st .st-tw__vote { flex: none; max-height: 45%; overflow: auto; padding: 16px 20px 0; }
 .st .st-tw__vote:empty { display: none; }
-.st .st-tw__panel .st-e-tabs { --tab-h: 56px; flex: none; flex-direction: row; padding: 8px; border-right: 0; border-bottom: 1px solid var(--st-line); background: var(--st-paper); }
+.st .st-tw__panel .st-e-tabs { --tab-h: 56px; flex: 1; min-width: 0; flex-direction: row; padding: 8px; border-right: 0; background: var(--st-paper); }
 .st .st-tw__panel .st-e-tabs__ind { inset: 8px auto 8px 8px; width: calc((100% - 16px - (var(--tabs) - 1) * 4px) / var(--tabs)); height: auto; background: var(--st-selected); box-shadow: none; transform: translateX(calc(var(--tab) * (100% + 4px))); }
 .st .st-tw__panel .st-e-tabs button { flex: 1; font-size: var(--st-font-xs); }
 .st .st-tw__panel .st-e-tabs button:not([aria-selected='true']):hover { background: var(--st-sunk); }
@@ -233,22 +244,29 @@
 @media (min-width: 600px) {
   .st .st-tw__panel[data-tab='stream'] { overflow-y: auto; scrollbar-width: thin; }
   .st .st-tw__panel[data-tab='stream'] > * { flex: none; }
-  .st .st-tw__panel[data-tab='stream'] .st-e-tabs { position: sticky; top: 0; z-index: 2; }
+  .st .st-tw__panel[data-tab='stream'] .st-tw__head { position: sticky; top: 0; z-index: 2; }
   .st .st-tw__panel[data-tab='stream'] .st-tw__vote { max-height: none; overflow: visible; }
   .st .st-tw__panel[data-tab='stream'] .st-e-body { overflow: visible; }
   /* Another tab gets the whole panel; an open ballot leaves one line that leads back to it. */
   .st .st-tw__panel:not([data-tab='stream']) :is(.st-tw__now, .st-tw__vote) { display: none; }
   .st .st-tw__vote-jump { display: flex; flex: none; width: auto; margin: 12px 16px 0; border: 0; border-radius: var(--st-radius); }
+  /* Folded, the panel is a rail of tab icons: a tab opens it again, each label stays the tab's accessible name. */
+  .st .st-tw[data-panel='rail'] { --panel-w: 72px; }
+  .st .st-tw[data-panel='rail'] .st-tw__panel { overflow: clip; }
+  .st .st-tw[data-panel='rail'] .st-tw__head { flex-direction: column-reverse; align-items: stretch; border-bottom: 0; }
+  .st .st-tw[data-panel='rail'] .st-tw__fold { align-self: center; margin: 8px 0 0; }
+  .st .st-tw[data-panel='rail'] .st-tw__panel .st-e-tabs { flex-direction: column; flex: none; }
+  .st .st-tw[data-panel='rail'] .st-tw__panel .st-e-tabs__ind { inset: 8px 8px auto 8px; width: auto; height: var(--tab-h); transform: translateY(calc(var(--tab) * (var(--tab-h) + 4px))); }
+  .st .st-tw[data-panel='rail'] .st-tw__panel .st-e-tabs button { flex: none; }
+  .st .st-tw[data-panel='rail'] .st-tw__panel .st-e-tabs button > span:not([class]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .st .st-tw[data-panel='rail'] .st-tw__panel > :not(.st-tw__head, .st-tw__grab) { display: none; }
 }
 @media (max-width: 599px) {
-  /* Phone: the Twin fills the screen above the sheet's peek, the lens sits top right, the tabs along the bottom. */
-  .st .st-tw { --peek: 206px; --lens-w: 46%; --lens-gap: 10px; --lens-bar: 32px; position: relative; display: block; padding: 0; }
-  .st .st-tw__stage { position: absolute; inset: 0 0 calc(var(--peek) - 18px) 0; border: 0; border-radius: 0; }
-  /* The journey stays in the "Lộ trình" tab and the events are left out: a phone keeps the Twin and the sheet only. */
-  .st .st-tw__feed, .st .st-tw__listen { display: none; }
-  /* The ballot call adds a row to the peek; the Twin's stops and tools move up with it. */
-  .st .st-tw:has(.st-tw__vote-call) { --peek: 256px; }
-  .st .st-tw__lens, .st .st-tw__lensbar, .st .st-tw__show { left: auto; right: var(--lens-gap); }
+  /* Phone: the Twin fills the screen behind the sheet; the lens sits top left, the views and tools down the right. */
+  .st:has(.st-tw) .st-header { inset: 10px 10px auto; }
+  .st:has(.st-tw) .st-header__inner { min-height: 56px; padding: 6px 6px 6px 10px; }
+  .st:has(.st-tw) .st-main > .st-view-error { top: 76px; left: 10px; right: 10px; }
+  .st .st-tw { --head: 76px; --gap: 10px; --lens-w: 52%; --lens-gap: 10px; --lens-bar: 32px; --sheet-h: 210px; --over-sheet: calc(var(--sheet-h) + 10px); }
   .st .st-tw__lens { border-width: 0 2px 2px; }
   .st .st-tw__lensbar { padding-left: 10px; }
   .st .st-tw__lensbar .st-icon-btn { width: 30px; height: 30px; }
@@ -256,33 +274,52 @@
   .st .st-tw__lens .st-video__overlay { inset: 6px; }
   .st .st-tw__lens .st-video__top { inset: 6px 6px auto; }
   .st .st-tw__lens .st-badge { padding: 2px 8px; font-size: 11px; }
-  /* Beside the lens the views keep their icons; each label stays the button's accessible name. */
-  .st .st-vt--stage .st-vt__views { top: 10px; left: 10px; right: auto; }
-  .st .st-vt--stage .st-vt__view { justify-content: center; width: 36px; padding: 0; }
+  .st .st-tw[data-swapped] .st-tw__lens { aspect-ratio: 4 / 3; }
+  /* The views and the tools are columns of icons; each label stays the button's accessible name. */
+  .st .st-vt--stage .st-vt__views { inset: var(--head) var(--gap) auto auto; flex-direction: column; border-radius: 22px; }
+  .st .st-vt--stage .st-vt__view { justify-content: center; width: 40px; height: 40px; padding: 0; }
   .st .st-vt--stage .st-vt__view > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .st .st-vt--stage .st-vt__tools { inset: auto 10px 28px auto; flex-direction: column; }
-  .st .st-vt--stage .st-vt__stops { inset: auto 64px 28px 10px; }
-  .st .st-vt--stage .st-vt__caption { top: 58px; left: 10px; right: auto; max-width: calc(100% - var(--lens-w) - 30px); font-size: 11px; }
-  .st .st-vt--stage .st-vt__legend { left: 10px; bottom: 76px; }
-  .st .st-vt--stage .st-vt-card { inset: auto 8px 28px 8px; width: auto; }
-  .st .st-vt--stage .st-vt__overlay { inset: auto 60px 76px 10px; }
-  .st .st-tw__panel { position: absolute; inset: auto 0 0 0; z-index: 5; max-height: calc(100% - 40px); padding-bottom: calc(68px + env(safe-area-inset-bottom)); border: 0; border-radius: 18px 18px 0 0; box-shadow: 0 -10px 30px -18px rgb(15 23 42 / .45); }
-  .st .st-tw[data-sheet='open'] .st-tw__panel { height: calc(100% - 40px); }
-  /* An open sheet covers the Twin; the camera lens would only peek out over its edge. */
-  .st .st-tw[data-sheet='open'] :is(.st-tw__lens, .st-tw__lensbar, .st-tw__show, .st-tw__leader) { visibility: hidden; }
-  .st .st-tw[data-sheet='peek'] .st-tw__vote, .st .st-tw[data-sheet='peek'] .st-tw__panel .st-e-body { display: none; }
-  .st .st-tw__grab { display: block; flex: none; width: 100%; height: 24px; }
-  .st .st-tw__grab span { display: block; width: 40px; height: 4px; margin: 8px auto 0; border-radius: 2px; background: var(--st-field-line); }
+  .st .st-vt--stage .st-vt__tools { inset: calc(var(--head) + 140px) var(--gap) auto auto; flex-direction: column; border-radius: 22px; }
+  .st .st-vt--stage .st-vt__stops { inset: auto var(--gap) var(--over-sheet) var(--gap); }
+  .st .st-vt--stage .st-vt__caption { inset: auto auto calc(var(--over-sheet) + 96px) var(--gap); max-width: calc(100% - 80px); font-size: 11px; }
+  .st .st-vt--stage .st-vt__legend { inset: auto auto calc(var(--over-sheet) + 50px) var(--gap); }
+  .st .st-vt--stage .st-vt-card { inset: auto var(--gap) var(--over-sheet) var(--gap); width: auto; }
+  .st .st-vt--stage .st-vt__overlay { inset: auto 64px calc(var(--over-sheet) + 50px) var(--gap); }
+  /* The sheet: the stop and the tabs only, half the screen, or all of it under a strip of the Twin. The handle drags it. */
+  .st .st-tw__panel { inset: auto 0 0 0; width: auto; height: auto; max-height: calc(100% - var(--head)); padding-bottom: calc(68px + env(safe-area-inset-bottom)); border: 0; border-radius: 18px 18px 0 0; box-shadow: 0 -10px 30px -18px rgb(15 23 42 / .45); interpolate-size: allow-keywords; transition: height var(--st-duration) var(--st-ease); }
+  .st .st-tw[data-sheet='half'] .st-tw__panel { height: 55%; }
+  .st .st-tw[data-sheet='full'] .st-tw__panel { height: calc(100% - var(--head)); }
+  .st .st-tw[data-dragging] .st-tw__panel { transition: none; }
+  /* A full sheet covers the Twin; the camera lens would only peek out over its edge. */
+  .st .st-tw[data-sheet='full'] :is(.st-tw__lens, .st-tw__lensbar, .st-tw__show, .st-tw__leader, .st-tw__feed) { visibility: hidden; }
+  .st .st-tw[data-sheet='peek']:not([data-dragging]) :is(.st-tw__vote, .st-tw__panel .st-e-body) { display: none; }
+  .st .st-tw__grab { display: block; flex: none; width: 100%; height: 28px; touch-action: none; cursor: grab; }
+  .st .st-tw[data-dragging] .st-tw__grab { cursor: grabbing; }
+  .st .st-tw__grab span { display: block; width: 40px; height: 4px; margin: 10px auto 0; border-radius: 2px; background: var(--st-field-line); }
+  .st .st-tw__head { border-bottom: 0; }
+  .st .st-tw__fold, .st .st-tw__listen { display: none; }
   .st .st-tw__now { gap: 8px; padding: 0 16px 12px; border-bottom: 0; }
   .st .st-tw__now .st-x-caption { display: grid; gap: 4px; }
   .st .st-tw__now .st-x-caption small { margin: 0; }
   .st .st-tw__now .st-x-caption h2 { display: block; font-size: var(--st-font-md); }
   .st .st-tw__now .st-x-caption p { display: none; }
-  .st .st-tw__now .st-tw__meter { grid-area: stops; }
   .st .st-tw__vote-call { display: flex; flex: none; border-top: 1px solid var(--st-line); }
   .st .st-tw__vote { max-height: none; padding: 0 16px 12px; }
-  .st .st-tw__panel .st-e-tabs { position: fixed; z-index: 30; inset: auto 0 0 0; gap: 2px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-bottom: 0; border-top: 1px solid var(--st-line); box-shadow: 0 -8px 16px -14px rgb(15 23 42 / .5); }
+  .st .st-tw__panel .st-e-tabs { position: fixed; z-index: 30; inset: auto 0 0 0; gap: 2px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--st-line); box-shadow: 0 -8px 16px -14px rgb(15 23 42 / .5); }
   .st .st-tw__panel .st-e-tabs__ind { inset: 6px auto calc(6px + env(safe-area-inset-bottom)) 8px; width: calc((100% - 16px - (var(--tabs) - 1) * 2px) / var(--tabs)); transform: translateX(calc(var(--tab) * (100% + 2px))); }
   .st .st-tw__panel .st-e-tabs button { padding: 6px 2px; font-size: 11px; }
   .st .st-tw__panel .st-e-body { padding: 16px; overflow: auto; }
+  /* The event strip is a toast above the sheet: only the newest event, shown for a moment when it arrives. */
+  .st .st-tw__feed { inset: auto auto calc(var(--over-sheet) + 48px) 50%; z-index: 6; display: block; width: max-content; max-width: calc(100% - 24px); padding: 0; border: 0; background: none; box-shadow: none; transform: translateX(-50%); pointer-events: none; }
+  .st .st-tw__feed h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .st .st-tw__feed .st-tw__mine { display: none; }
+  .st .st-tw__feed ol { overflow: visible; }
+  .st .st-tw__feed ol:empty::after { content: none; }
+  .st .st-tw__feed li { display: none; }
+  .st .st-tw__feed li:first-child { display: inline-flex; max-width: 100%; padding: 6px 14px 6px 6px; border: 1px solid var(--st-line); background: var(--st-paper); box-shadow: var(--st-shadow); white-space: normal; animation: st-tw-toast 3600ms var(--st-ease) forwards; }
+}
+@keyframes st-tw-toast {
+  0% { opacity: 0; transform: translateY(8px); }
+  6%, 92% { opacity: 1; transform: none; }
+  100% { opacity: 0; visibility: hidden; }
 }

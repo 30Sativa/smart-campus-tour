@@ -18,7 +18,8 @@ import { CampusLighting } from './CampusLighting'
 import { FptLighting } from './FptLighting'
 import { FptDecor } from './FptDecor'
 import { BetaDecor } from './BetaDecor'
-import { MOUSE, PCFShadowMap, TOUCH, Vector3 } from 'three'
+import { MOUSE, PCFShadowMap, PerspectiveCamera, TOUCH, Vector3 } from 'three'
+import { viewInsetShift, type TwinViewInset } from './view-inset'
 import type { TwinTool } from './TwinTools'
 import { SceneRuler } from './SceneRuler'
 import { PATROL_MODEL_SCALE } from './patrol-demo'
@@ -150,6 +151,12 @@ export type TwinSceneProps = {
    * object stable: a new one starts over.
    */
   projectPoint?: TwinProjectPoint | null
+  /**
+   * ADR-0091 (Viewer full-screen Twin): how far the page's floating parts cover each edge of the canvas, in CSS pixels.
+   * The image slides (camera view offset) so the scene's centre sits in the middle of the uncovered part; the canvas
+   * still fills the stage behind them. Keep the object stable: a new one eases to the new shift.
+   */
+  viewInset?: TwinViewInset | null
 }
 
 export type TwinScreenPoint = { x: number; y: number }
@@ -289,6 +296,47 @@ function PointProjector({ project }: { project: TwinProjectPoint }) {
   return null
 }
 
+const VIEW_INSET_EASE = 12
+
+/**
+ * Slides the image by `viewInsetShift` with `setViewOffset`, eased over about a quarter second (at once under reduced
+ * motion), so a panel opening or closing moves the view instead of jumping it. Drawn points (labels, `PointProjector`)
+ * and picking follow the same projection, so nothing else needs to know.
+ */
+function ViewInset({ inset }: { inset?: TwinViewInset | null }) {
+  const camera = useThree(state => state.camera)
+  const width = useThree(state => state.size.width)
+  const height = useThree(state => state.size.height)
+  const invalidate = useThree(state => state.invalidate)
+  const current = useRef<[number, number]>([0, 0])
+  const goal = useRef<[number, number]>([0, 0])
+  const apply = useCallback((x: number, y: number) => {
+    if (!(camera instanceof PerspectiveCamera)) return
+    current.current = [x, y]
+    if (x === 0 && y === 0) camera.clearViewOffset()
+    else camera.setViewOffset(width, height, x, y, width, height)
+  }, [camera, width, height])
+  useEffect(() => {
+    goal.current = inset ? viewInsetShift(width, height, inset) : [0, 0]
+    const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    // A resized canvas needs the offset again at its new size; reduced motion takes the new shift at once.
+    if (reduce) apply(...goal.current)
+    else apply(...current.current)
+    invalidate()
+  }, [inset, width, height, apply, invalidate])
+  useEffect(() => () => { if (camera instanceof PerspectiveCamera) camera.clearViewOffset() }, [camera])
+  useFrame((_, delta) => {
+    const [x, y] = current.current, [gx, gy] = goal.current
+    if (x === gx && y === gy) return
+    const k = 1 - Math.exp(-delta * VIEW_INSET_EASE)
+    const nx = Math.abs(gx - x) < 0.5 ? gx : x + (gx - x) * k
+    const ny = Math.abs(gy - y) < 0.5 ? gy : y + (gy - y) * k
+    apply(nx, ny)
+    invalidate()
+  })
+  return null
+}
+
 /** Feeds the `?perf=1` overlay: frames actually drawn and `renderer.info` of the last one. */
 function PerfProbe({ onPerf }: { onPerf: (sample: TwinPerfSample) => void }) {
   const gl = useThree(state => state.gl)
@@ -401,7 +449,7 @@ function AdaptiveResolution() {
   return <PerformanceMonitor bounds={() => [45, 58]} onDecline={() => setDpr(DPR_MIN)} onIncline={() => setDpr(DPR_MAX)} />
 }
 
-export function TwinScene({ robots, route, selectedStopId, overhead, showLabels, modelKey, syntheticPatrol = false, patrolPaths = [], seconds = 0, onSelectRobot, heat = {}, viewMode = 'scene', sensors = false, showCameras = false, cameraPoint = 0, onSelectCamera, tool = 'select', focus, showRoute, frameloop = 'always', onPerf, follow, trails = [], onSelectStop, stopStates, voteColumns, stopVotes, onVoteStop, countdown, onFrameDelta, onCameraInteraction, projectPoint }: TwinSceneProps) {
+export function TwinScene({ robots, route, selectedStopId, overhead, showLabels, modelKey, syntheticPatrol = false, patrolPaths = [], seconds = 0, onSelectRobot, heat = {}, viewMode = 'scene', sensors = false, showCameras = false, cameraPoint = 0, onSelectCamera, tool = 'select', focus, showRoute, frameloop = 'always', onPerf, follow, trails = [], onSelectStop, stopStates, voteColumns, stopVotes, onVoteStop, countdown, onFrameDelta, onCameraInteraction, projectPoint, viewInset }: TwinSceneProps) {
   // The fitted campus models (NVH tầng 6, FPT HCM tầng 1, Quán Cafe Beta) share the dark stage, the baked sun shadow and the orbit range.
   const fpt = modelKey === 'fpt-hcm-f1'
   const beta = modelKey === 'fpt-beta'
@@ -496,6 +544,7 @@ export function TwinScene({ robots, route, selectedStopId, overhead, showLabels,
         onStart={onCameraInteraction ? () => onCameraInteraction(true) : undefined} onEnd={onCameraInteraction ? () => onCameraInteraction(false) : undefined} />
       <FocusCamera focus={focus} />
       <FollowCamera follow={follow} />
+      {viewInset !== undefined && <ViewInset inset={viewInset} />}
       {projectPoint && <PointProjector project={projectPoint} />}
     </Canvas>
   )

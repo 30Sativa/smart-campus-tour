@@ -306,7 +306,7 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
         showMap={showMap}
         map={<ViewerTwinPanel slot="map" {...twinPanel} />}
         twin={<ViewerTwinPanel slot="notice" {...twinPanel} />}
-        stage={twinFirst ? onRobotScreen => <ViewerTwinPanel slot="stage" {...twinPanel} onRobotScreen={onRobotScreen} /> : undefined}
+        stage={twinFirst ? (onRobotScreen, inset) => <ViewerTwinPanel slot="stage" {...twinPanel} onRobotScreen={onRobotScreen} viewInset={inset} /> : undefined}
         vote={twinFirst ? ballotBox : undefined}
         ballot={ballot}
         polledAt={view.dataUpdatedAt}
