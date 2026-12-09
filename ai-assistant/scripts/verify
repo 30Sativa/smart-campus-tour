@@ -5,7 +5,8 @@
 #   python -m venv .venv
 #   .venv/bin/pip install -e ".[dev]"          (Windows Git Bash: .venv/Scripts/pip ...)
 #
-# Steps: content checker tests -> content/eval checks -> lint (ruff) -> service unit tests.
+# Steps: content checker tests -> content/eval checks -> lint (ruff) -> service unit tests
+#        -> retrieval recall on the evaluation set (offline BM25).
 # Lint runs when ruff is installed; REQUIRE_LINT=1 (set in CI) makes a missing ruff a failure.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -53,5 +54,9 @@ fi
 echo "== service unit tests"
 SEP="$("$PY" -c 'import os; print(os.pathsep)')"
 PYTHONPATH="src${SEP}tests" "$PY" -m unittest discover -s tests -t tests
+
+# Offline, deterministic: BM25 must find the needed files of the evaluation set (ADR-0093).
+echo "== retrieval recall (BM25, needsContent)"
+"$PY" scripts/eval_retrieval.py --retrieval bm25 --min-recall 0.9 --at 4
 
 echo "PASS: ai-assistant"

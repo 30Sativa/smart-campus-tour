@@ -80,7 +80,7 @@ describe('Technical POI file import', () => {
     await screen.findByRole('option', { name: /amr-02/ })
     fireEvent.change(screen.getByLabelText('Phiên bản bản đồ'), { target: { value: 'map-v1' } })
     const badge = await screen.findByText('Từng kiểm tra triển khai đạt · chưa có robot sẵn sàng')
-    expect(badge.className).toMatch(/f6f9fd/)
+    expect(badge.className).toMatch(/f6f8fb/)
     expect(screen.getByLabelText('Robot đã ghi pose')).toHaveValue('')
   })
 

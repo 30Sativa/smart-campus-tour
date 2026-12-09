@@ -10,7 +10,7 @@ export function TechnicalPage({ children }: { children: ReactNode }) {
   const contentRef = useRef<HTMLDivElement>(null)
   // Once per mount: the page settles in reading order, later data does not replay it.
   useLayoutEffect(() => contentRef.current ? revealPage(contentRef.current, window.location.pathname) : undefined, [])
-  return <div className="min-h-full bg-transparent px-4 py-4 sm:px-6 lg:px-8 lg:py-6"><div ref={contentRef} className="mx-auto w-full max-w-[1440px]">{children}</div></div>
+  return <TechChips.Provider value={true}><div className="min-h-full bg-transparent px-4 py-4 sm:px-6 lg:px-8 lg:py-6"><div ref={contentRef} className="mx-auto w-full max-w-[1440px]">{children}</div></div></TechChips.Provider>
 }
 
 /**
@@ -18,6 +18,11 @@ export function TechnicalPage({ children }: { children: ReactNode }) {
  * what the panel holds now, and a row of figures in one panel. Technical pages only; the shared console
  * primitives stay as they are for Staff and Admin.
  */
+/** The demo's quiet buttons: a white one with a blue hairline, and a borderless one for a link in a panel head. */
+const techButtonBase = 'inline-flex min-h-8 items-center justify-center gap-1.5 rounded-[9px] border px-3 text-[13px] font-semibold whitespace-nowrap text-[#285c7d] transition-[background-color,border-color,transform] duration-150 active:scale-[.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none motion-reduce:active:scale-100'
+export const techLineButtonClass = `${techButtonBase} border-[#d9e9f5] bg-white hover:border-[#a8cde6] hover:bg-[#f1f8fe]`
+export const techGhostButtonClass = `${techButtonBase} border-transparent bg-transparent hover:bg-[#f1f8fe]`
+
 export const techPanelClass = 'min-w-0 overflow-hidden rounded-[15px] bg-white shadow-[0_3.5px_5.5px_rgba(0,0,0,0.04)]'
 
 export function TechPanelHead({ title, description, action, titleId }: { title: ReactNode; description?: ReactNode; action?: ReactNode; titleId?: string }) {
@@ -140,8 +145,28 @@ const ToneScale = createContext<Record<StatusTone, string>>(toneClass)
 /** Lets one page draw its ToneBadges and Notes in a palette of its own; every other page keeps the shared scale. */
 export const ToneScaleProvider = ToneScale.Provider
 
+/**
+ * The Technical console's chip: a pale pill with a small dot, blue for what is in order, slate for everything that
+ * waits and the one red for a fault, so a page of chips stays calm and the words carry the state.
+ */
+const techChipToneClass: Record<StatusTone, string> = {
+  ok: 'border-[#d9e9f5] bg-[#f1f8fe] text-[#285c7d]',
+  info: 'border-[#d9e9f5] bg-[#f1f8fe] text-[#285c7d]',
+  warn: 'border-[#e2e8f0] bg-[#f6f8fb] text-[#475569]',
+  danger: 'border-[#f5c8c2] bg-[#fff4f2] text-[#b23e31]',
+  muted: 'border-[#e2e8f0] bg-[#f6f8fb] text-[#475569]',
+}
+const TechChips = createContext(false)
+
 export function ToneBadge({ tone, children }: { tone: StatusTone; children: ReactNode }) {
   const scale = useContext(ToneScale)
+  if (useContext(TechChips)) {
+    return (
+      <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-px text-[12px] font-semibold whitespace-nowrap ${techChipToneClass[tone]}`}>
+        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current opacity-70" />{children}
+      </span>
+    )
+  }
   return <span className={`inline-flex items-center rounded-full border px-2 py-px text-[11px] font-bold whitespace-nowrap ${scale[tone]}`}>{children}</span>
 }
 
