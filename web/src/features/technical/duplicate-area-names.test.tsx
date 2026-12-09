@@ -81,16 +81,15 @@ describe('shared area names on Technical screens', () => {
   it('refuses a new area whose name another area has while it is typed, then accepts a new name', async () => {
     stubApi()
     renderPage(<TechnicalMapsPage />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Thêm bản đồ' }))
-    const panel = within(screen.getByRole('dialog', { name: 'Thêm bản đồ' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Quét bằng robot' }))
+    const panel = within(screen.getByRole('dialog', { name: 'Quét bằng robot' }))
     await waitFor(() => expect(panel.queryByText('Đang tải danh sách khu vực…')).not.toBeInTheDocument())
     fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: '  betea ' } })
     expect(panel.getByRole('alert')).toHaveTextContent('Đã có khu vực tên Betea (betea). Chọn khu vực đó trong danh sách hoặc đặt tên khác.')
     expect(panel.getByLabelText('Tên khu vực')).toHaveAttribute('aria-invalid', 'true')
     // The key made from the taken name is that area's key too; one sentence says it, not two.
     expect(panel.getAllByRole('alert')).toHaveLength(1)
-    // A new area opens on the scan tab, whose button the taken name keeps grey.
-    expect(panel.getByRole('button', { name: 'Bắt đầu quét' })).toBeDisabled()
+    expect(panel.getByRole('button', { name: 'Bắt đầu' })).toBeDisabled()
 
     fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Betea tầng 2' } })
     expect(panel.queryByRole('alert')).not.toBeInTheDocument()

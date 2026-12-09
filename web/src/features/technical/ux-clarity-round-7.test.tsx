@@ -558,7 +558,7 @@ describe('round 7: the Technical area for someone new', () => {
       URL.revokeObjectURL = vi.fn()
       const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { created.push(this.download) })
       renderAt('/technical/maps')
-      expect(await screen.findByText('Thêm bản đồ bằng tệp .zip hoặc quét bằng robot, gán cho robot và kiểm tra triển khai trước khi dùng cho POI và Tour.')).toBeInTheDocument()
+      expect(await screen.findByText('Quét bản đồ bằng robot, gán cho robot và kiểm tra triển khai trước khi dùng cho POI và Tour.')).toBeInTheDocument()
       fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Betea · v1' }))
       const detailDialog = within(await screen.findByRole('dialog', { name: 'Betea · v1' }))
       expect(detailDialog.getByText(mapText.checksumHint)).toBeInTheDocument()

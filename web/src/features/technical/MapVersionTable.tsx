@@ -8,7 +8,7 @@ import { useMapRaster } from '../administration/pois/map/use-map-raster'
 import { DetailFact, TechPanelHead, ToneBadge, ViewDetailButton, techPanelClass } from './TechnicalUi'
 import type { MapAreaOption, MapRunningRobot, MapVersionItem } from './api/technical'
 import { useMapLabel, useUploadEditedMapPackage } from './technical-hooks'
-import { canUploadEdited, mapCheckStatus, mapSourceLabel, mapText, mappingText, mapUploadFieldErrors, versionOrigin } from './technical-format'
+import { canUploadEdited, mapCheckStatus, mapSourceKind, mapSourceLabel, mapText, mappingText, mapUploadFieldErrors, versionOrigin } from './technical-format'
 import { MapPackageDownloadButton } from './MapPackageDownloadButton'
 import { ReadinessBadge } from './ReadinessBadge'
 import { RobotMapAssignmentModal } from './RobotMapAssignmentModal'
@@ -31,22 +31,31 @@ const FOLDED = 3
 
 const robotLabel = (robot: Pick<MapRunningRobot, 'displayName' | 'robotCode'>) => robot.displayName || robot.robotCode
 
+/** The robot assigned to a version: the server's `assignedRobots` (first one), or `runningRobot` from an older server. */
+const assignedRobotOf = (item: MapVersionItem) =>
+  item.assignedRobots !== undefined ? item.assignedRobots[0] ?? null : item.runningRobot
+
 /**
- * The area's header badge, for the version in use: the one a robot is assigned to (the newest such version if there
- * were ever more than one). Its check label ("Đã kiểm · <robot>" / "Chưa kiểm") when there is one, else "Chưa có robot".
+ * The area's header badge, from the robot assigned to one of its versions (the newest such version if there were ever
+ * more than one): "Chưa có robot", or "Đã gán · <robot> · chưa kiểm / đã kiểm". Checked means the version's latest
+ * passed deployment check (`latestPassedDeployment`, or the older fields on an older server) is that robot's.
  */
 function areaStatus(versions: MapVersionItem[]): { label: string; tone: StatusTone } {
-  const inUse = [...versions].sort((a, b) => b.map.versionNumber - a.map.versionNumber).find(item => item.runningRobot)
-  if (!inUse) return { label: mapText.noRobotForArea, tone: 'warn' }
-  const { label, tone } = mapCheckStatus(inUse)
-  return { label, tone }
+  const inUse = [...versions].sort((a, b) => b.map.versionNumber - a.map.versionNumber).find(item => assignedRobotOf(item))
+  const robot = inUse && assignedRobotOf(inUse)
+  if (!inUse || !robot) return { label: mapText.noRobotForArea, tone: 'warn' }
+  const status = mapCheckStatus(inUse)
+  const checked = status.checked && (status.robotCode === null || status.robotCode === robot.robotCode)
+  return checked
+    ? { label: mapText.areaAssigned(robot.robotCode, true), tone: 'ok' }
+    : { label: mapText.areaAssigned(robot.robotCode, false), tone: 'warn' }
 }
 
-/** An older version on one grey line: "v1 · 23/11 · đã kiểm · amr_02", plus who runs it when a robot does. */
+/** An older version on one grey line: "v1 · 23/11 · Robot quét · đã kiểm · amr_02", plus who runs it when a robot does. */
 function olderVersionLine(item: MapVersionItem) {
   const status = item.map.status === 'RETIRED' ? 'ngừng dùng' : mapCheckStatus(item).label.toLocaleLowerCase('vi')
   const running = item.runningRobot ? ` · ${robotLabel(item.runningRobot)} đang dùng` : ''
-  return `v${item.map.versionNumber} · ${formatDayMonth(item.map.uploadedAt)} · ${status}${running}`
+  return `v${item.map.versionNumber} · ${formatDayMonth(item.map.uploadedAt)} · ${mapSourceKind(item.map)} · ${status}${running}`
 }
 
 /** Groups versions by area in the order the API first lists each area. */
@@ -238,6 +247,8 @@ export function MapVersionTable({ items, initialMapVersionId, filter, onClearFil
                   <span className="font-mono text-[11.5px] text-[#5b6b7f]">{map.areaKey}</span>
                   <ToneBadge tone={header.tone}>{header.label}</ToneBadge>
                   <span className="ml-auto text-xs text-[#5b6b7f]">{area.versions.length} phiên bản</span>
+                  <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`${mappingText.uploadVersionTitle} cho ${map.areaName} ${map.areaKey}`}
+                    onClick={() => onUpload({ areaKey: map.areaKey, displayName: map.areaName })}>{mappingText.uploadVersionTitle}</button>
                 </div>
                 <ol className="mt-2" aria-label={`Phiên bản của ${map.areaName}`}>
                   {visible.map(item => {
