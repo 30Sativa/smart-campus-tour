@@ -4,7 +4,7 @@
 # WEB_VERIFY_STAGE picks one part for the parallel CI jobs in
 # .github/workflows/web-verify.yml; unset (all) runs everything as before.
 #   check  npm ci, maps:check, typecheck, lint, build
-#   test   npm ci, vitest (dot reporter)
+#   test   npm ci, vitest (dot reporter); WEB_VERIFY_SHARD=i/n runs only that vitest shard
 #   all    npm ci, maps:check, typecheck, lint, test, build (original order)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -21,7 +21,7 @@ case "$STAGE" in
     ;;
   test)
     npm ci
-    npm run test -- --reporter=dot
+    npm run test -- --reporter=dot ${WEB_VERIFY_SHARD:+--shard="$WEB_VERIFY_SHARD"}
     ;;
   all)
     npm ci

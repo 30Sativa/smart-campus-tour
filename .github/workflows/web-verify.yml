@@ -24,9 +24,13 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Two parallel jobs; together they run exactly what `bash web/scripts/verify` runs locally.
+  # Four parallel jobs; together they run exactly what `bash web/scripts/verify` runs locally.
+  # check: npm ci, maps:check, typecheck, lint, build.
+  # test 1/3..3/3: npm ci + `vitest run --shard=i/3 --reporter=dot`. Vitest shards by test
+  # FILE, so the three shards together run every test file exactly once; new files are
+  # assigned automatically.
   verify:
-    name: Verify web (${{ matrix.stage }})
+    name: Verify web (${{ matrix.stage }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -34,8 +38,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # check: npm ci, maps:check, typecheck, lint, build. test: npm ci, vitest.
-        stage: [check, test]
+        include:
+          - stage: check
+          - stage: test
+            shard: 1/3
+          - stage: test
+            shard: 2/3
+          - stage: test
+            shard: 3/3
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -45,7 +55,8 @@ jobs:
           node-version: 24.15.0
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: Run web verification (${{ matrix.stage }})
+      - name: Run web verification (${{ matrix.stage }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
         env:
           WEB_VERIFY_STAGE: ${{ matrix.stage }}
+          WEB_VERIFY_SHARD: ${{ matrix.shard }}
         run: bash web/scripts/verify

@@ -116,9 +116,16 @@ run_unit_tests() {
     --no-build --results-directory "$dotnet_results_dir/unit" --logger 'trx;LogFileName=unit.trx'
 }
 
+# SMARTCAMPUS_SQL_SHARD_FILTER (CI only, see backend-verify.yml) narrows the sql stage to one
+# of the parallel verify-sql jobs; the shards partition Category=SqlIntegration exactly.
+sql_filter='Category=SqlIntegration'
+if [[ -n ${SMARTCAMPUS_SQL_SHARD_FILTER:-} ]]; then
+  sql_filter="Category=SqlIntegration&($SMARTCAMPUS_SQL_SHARD_FILTER)"
+fi
+
 run_sql_tests() {
   "$DOTNET" test tests/SmartCampus.IntegrationTests/SmartCampus.IntegrationTests.csproj \
-    --no-build --filter 'Category=SqlIntegration' \
+    --no-build --filter "$sql_filter" \
     --results-directory "$dotnet_results_dir/sql" --logger 'trx;LogFileName=sql.trx'
 }
 

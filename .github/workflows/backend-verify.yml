@@ -152,8 +152,10 @@ jobs:
           cache: true
           cache-dependency-path: backend/**/packages.lock.json
 
-      # Measured on main (5 runs, 09/12/2026): 0-1 s, because the container boots during
-      # "Initialize containers". Well under 60 s, so the CU27 Developer image is kept.
+      # Measured on main: 0-1 s (5 runs of the old single job, then runs 48274543986,
+      # 48286382866 and 48288729973 of the split jobs, 09/12/2026), because the container
+      # boots during "Initialize containers". Well under 60 s, so the CU27 Developer image
+      # and this docker exec sqlcmd poll are kept.
       - name: Wait for SQL Server readiness
         env:
           SQLSERVER_CONTAINER_ID: ${{ job.services.sqlserver.id }}
@@ -206,14 +208,35 @@ jobs:
           SMARTCAMPUS_VERIFY_STAGE: scripts
         run: bash backend/scripts/verify
 
+  # Category=SqlIntegration runs as three parallel jobs, each with its own SQL Server service.
+  # All IntegrationTests share one folder and one namespace (SmartCampus.IntegrationTests), so
+  # the shards split by the feature prefix of the test CLASS name (FullyQualifiedName~ on
+  # "SmartCampus.IntegrationTests.<Prefix>", which never matches a method name):
+  #   sql-1  Tour*                                          (Tour scheduling/runtime)
+  #   sql-2  Poi* Robot* Map* Route* Fleet* Deployment* Demo* (map/POI/robot/fleet)
+  #   sql-3  every other class (Invitation, Account, Auth, Registration, Schema, ...)
+  # sql-3 is the complement of sql-1 and sql-2, so a new test class always lands in exactly one
+  # shard (sql-3 unless its name starts with a prefix above): nothing is skipped or run twice.
+  # Each test creates its own GUID-named database, and each shard has its own server, so the
+  # shards share no database, port or directory.
   verify-sql:
-    name: Verify backend SQL integration tests
+    name: Verify backend SQL integration tests (${{ matrix.shard }})
     needs: changes
     if: needs.changes.outputs.backend_changed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: sql-1
+            filter: "FullyQualifiedName~SmartCampus.IntegrationTests.Tour"
+          - shard: sql-2
+            filter: "(FullyQualifiedName~SmartCampus.IntegrationTests.Poi|FullyQualifiedName~SmartCampus.IntegrationTests.Robot|FullyQualifiedName~SmartCampus.IntegrationTests.Map|FullyQualifiedName~SmartCampus.IntegrationTests.Route|FullyQualifiedName~SmartCampus.IntegrationTests.Fleet|FullyQualifiedName~SmartCampus.IntegrationTests.Deployment|FullyQualifiedName~SmartCampus.IntegrationTests.Demo)&FullyQualifiedName!~SmartCampus.IntegrationTests.Tour"
+          - shard: sql-3
+            filter: "FullyQualifiedName!~SmartCampus.IntegrationTests.Tour&FullyQualifiedName!~SmartCampus.IntegrationTests.Poi&FullyQualifiedName!~SmartCampus.IntegrationTests.Robot&FullyQualifiedName!~SmartCampus.IntegrationTests.Map&FullyQualifiedName!~SmartCampus.IntegrationTests.Route&FullyQualifiedName!~SmartCampus.IntegrationTests.Fleet&FullyQualifiedName!~SmartCampus.IntegrationTests.Deployment&FullyQualifiedName!~SmartCampus.IntegrationTests.Demo"
     services:
       sqlserver:
         image: mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04
@@ -226,6 +249,7 @@ jobs:
     env:
       SMARTCAMPUS_REQUIRE_SQL_TESTS: "true"
       SMARTCAMPUS_VERIFY_STAGE: sql
+      SMARTCAMPUS_SQL_SHARD_FILTER: ${{ matrix.filter }}
       SMARTCAMPUS_SCHEMA_TEST_CONNECTION: "Server=localhost,1433;Database=master;User ID=sa;Password=Aa1!CI-${{ github.run_id }}-Run-${{ github.run_attempt }};Encrypt=True;TrustServerCertificate=True;Connect Timeout=15"
     steps:
       - name: Checkout
@@ -238,8 +262,10 @@ jobs:
           cache: true
           cache-dependency-path: backend/**/packages.lock.json
 
-      # Measured on main (5 runs, 09/12/2026): 0-1 s, because the container boots during
-      # "Initialize containers". Well under 60 s, so the CU27 Developer image is kept.
+      # Measured on main: 0-1 s (5 runs of the old single job, then runs 48274543986,
+      # 48286382866 and 48288729973 of the split jobs, 09/12/2026), because the container
+      # boots during "Initialize containers". Well under 60 s, so the CU27 Developer image
+      # and this docker exec sqlcmd poll are kept.
       - name: Wait for SQL Server readiness
         env:
           SQLSERVER_CONTAINER_ID: ${{ job.services.sqlserver.id }}
@@ -260,7 +286,7 @@ jobs:
           docker logs --tail 120 "$SQLSERVER_CONTAINER_ID" || true
           exit 1
 
-      - name: Build (-warnaserror) and run IntegrationTests (Category=SqlIntegration)
+      - name: Build (-warnaserror) and run IntegrationTests (Category=SqlIntegration, ${{ matrix.shard }})
         env:
           SMARTCAMPUS_TEST_RESULTS_DIR: ${{ runner.temp }}/backend-test-results
         run: bash backend/scripts/verify
@@ -269,7 +295,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: backend-test-results-sql-${{ github.run_id }}
+          name: backend-test-results-${{ matrix.shard }}-${{ github.run_id }}
           path: ${{ runner.temp }}/backend-test-results
           if-no-files-found: warn
           retention-days: 7
