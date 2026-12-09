@@ -61,7 +61,7 @@ public sealed class ListPhysicalRobotsQueryHandler(
                 latest?.Report.MapKey,
                 latest?.Report.FrameId,
                 mappingByRobot.TryGetValue(robot.Id, out var scan)
-                    ? new Mapping.ActiveMappingSessionView(scan.Id, scan.AreaKey, scan.AreaKeyNavigation.DisplayName, scan.State, scan.StartedAt)
+                    ? new Mapping.ActiveMappingSessionView(scan.Id, scan.AreaKey, scan.AreaKeyNavigation.DisplayName, scan.State, scan.StartedAt, scan.FirstPreviewAt)
                     : null,
                 robot.LastHostId,
                 robot.LastHostname,

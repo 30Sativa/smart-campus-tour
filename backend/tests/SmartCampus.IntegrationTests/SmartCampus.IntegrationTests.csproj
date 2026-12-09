@@ -59,6 +59,8 @@
     <None Include="..\..\database\patches\upgrade-v1.28-to-v1.29-robot-map-scan.sql" Link="Schema\upgrade-v1.28-to-v1.29-robot-map-scan.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\smart-campus-tour-schema-v1.30.sql" Link="Schema\snapshot-v1.30.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\patches\upgrade-v1.29-to-v1.30-robot-host-identity.sql" Link="Schema\upgrade-v1.29-to-v1.30-robot-host-identity.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.31.sql" Link="Schema\snapshot-v1.31.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.30-to-v1.31-mapping-first-preview.sql" Link="Schema\upgrade-v1.30-to-v1.31-mapping-first-preview.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\smart-campus-tour-schema-v1.25.sql" Link="Schema\snapshot-v1.25.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\patches\upgrade-v1.2-to-v1.3-route-revisions.sql" Link="Schema\upgrade-v1.2-to-v1.3-route-revisions.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\patches\upgrade-v1.3-to-v1.4-row-registration.sql" Link="Schema\upgrade-v1.3-to-v1.4-row-registration.sql" CopyToOutputDirectory="PreserveNewest" />

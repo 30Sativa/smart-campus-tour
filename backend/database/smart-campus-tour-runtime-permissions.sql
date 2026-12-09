@@ -61,6 +61,8 @@ GRANT UPDATE (LoadedMapVersionId, LoadedPackageSha256, MapLoadedAt, LastMapLoadE
 GRANT SELECT, INSERT ON OBJECT::dbo.MappingSessions TO campus_tour_app;
 GRANT UPDATE (State, EndedAt, EndReason, EndNote, ResultMapVersionId, StartCommandId, StopCommandId, LastPreviewAt)
     ON OBJECT::dbo.MappingSessions TO campus_tour_app;
+-- v1.31: the first accepted preview frame stamps FirstPreviewAt once, in the same statement as LastPreviewAt.
+GRANT UPDATE (FirstPreviewAt) ON OBJECT::dbo.MappingSessions TO campus_tour_app;
 -- v1.25 (ADR-0065): Viewers vote for the next POI. A stop visit, vote and lock keep their Tour, stop, voter, locker,
 -- times and reasons from INSERT; runtime closes a ballot and records its choice, changes a vote's choice (NULL when a
 -- lock clears it) and stamps an unlock. Nothing is deleted. RouteRevisions.ViewerChoosesNextStop and

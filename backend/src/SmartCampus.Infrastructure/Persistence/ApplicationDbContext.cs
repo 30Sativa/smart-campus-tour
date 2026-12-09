@@ -906,6 +906,7 @@ public partial class ApplicationDbContext : DbContext
                 .HasMaxLength(100)
                 .IsUnicode(false);
             entity.Property(e => e.EndedAt).HasPrecision(3);
+            entity.Property(e => e.FirstPreviewAt).HasPrecision(3);
             entity.Property(e => e.LastPreviewAt).HasPrecision(3);
             entity.Property(e => e.RowVersion)
                 .IsRowVersion()

@@ -320,6 +320,36 @@ public sealed class RobotMappingSessionTests
     }
 
     [Fact]
+    public async Task Preview_FirstAcceptedFrame_StampsFirstPreviewAtOnce()
+    {
+        var world = new World();
+        await world.StartAsync();
+        await world.RobotAnswersAsync(RobotCommandKinds.StartMapping, RobotCommandStates.Arrived);
+        var handler = new ReceiveMappingPreviewCommandHandler(world.Sessions, world.Previews, world.Events, new MappingSettings(), world.Clock);
+        Assert.Null(MappingSessionView.From(world.Session, world.Sessions.Commands, null).FirstPreviewAt);
+
+        // A refused frame does not count.
+        world.Clock.Now = T0.AddSeconds(4);
+        await Assert.ThrowsAsync<FluentValidation.ValidationException>(() =>
+            handler.Handle(new(world.Robot.RobotCode, world.Session.Id, T0, Png(513, 10)), CancellationToken.None));
+        Assert.Null(world.Session.FirstPreviewAt);
+
+        world.Clock.Now = T0.AddSeconds(5);
+        Assert.True((await handler.Handle(new(world.Robot.RobotCode, world.Session.Id, T0, Png(64, 64)), CancellationToken.None)).Accepted);
+        Assert.Equal(T0.AddSeconds(5), world.Session.FirstPreviewAt);
+
+        // Dropped as too fast, then a later frame that rewrites LastPreviewAt: FirstPreviewAt stays.
+        world.Clock.Now = T0.AddSeconds(5.5);
+        Assert.False((await handler.Handle(new(world.Robot.RobotCode, world.Session.Id, T0, Png(64, 64)), CancellationToken.None)).Accepted);
+        world.Clock.Now = T0.AddSeconds(40);
+        Assert.True((await handler.Handle(new(world.Robot.RobotCode, world.Session.Id, T0, Png(64, 64)), CancellationToken.None)).Accepted);
+        Assert.Equal(T0.AddSeconds(40), world.Session.LastPreviewAt);
+        var view = MappingSessionView.From(world.Session, world.Sessions.Commands, null);
+        Assert.Equal(T0.AddSeconds(5), view.FirstPreviewAt);
+        Assert.Equal(T0.AddSeconds(40), view.LastPreviewAt);
+    }
+
+    [Fact]
     public async Task Poll_DeliversStartMapping_WithoutTelemetry_AndOnlyToTheStreamThatReceivedIt()
     {
         var world = new World();
@@ -525,7 +555,9 @@ public sealed class RobotMappingSessionTests
         }
         public Task TouchPreviewAsync(Guid sessionId, DateTimeOffset at, CancellationToken ct)
         {
-            Sessions.Single(s => s.Id == sessionId).LastPreviewAt = at;
+            var session = Sessions.Single(s => s.Id == sessionId);
+            if (session.LastPreviewAt is null) session.FirstPreviewAt = at; // as the EF ExecuteUpdate
+            session.LastPreviewAt = at;
             return Task.CompletedTask;
         }
         public void Add(MappingSession session)
