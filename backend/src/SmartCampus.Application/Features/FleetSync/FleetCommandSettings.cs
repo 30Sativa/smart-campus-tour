@@ -11,7 +11,7 @@ public sealed class FleetCommandSettings
 {
     public FleetCommandSettings(bool enabled = false, int maxTelemetryAgeSeconds = 2, int startLateLimitMinutes = 15,
         int acceptWindowSeconds = 30, int legResultTimeoutSeconds = 600, int sweepIntervalSeconds = 5,
-        int startEarlyLimitMinutes = 10, double arrivalToleranceMeters = 0.5, double arrivalToleranceDegrees = 20.0,
+        int startEarlyLimitMinutes = 10, double arrivalToleranceMeters = 0.5, double arrivalToleranceDegrees = 180.0,
         int navCommandTimeoutSeconds = 90)
     {
         // ADR-0050: an early Start must stay inside the robot hold, which opens one buffer before the Tour start.

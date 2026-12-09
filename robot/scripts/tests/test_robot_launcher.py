@@ -41,7 +41,7 @@ def world(tmp_path):
     (root / 'robot_maps' / 'map2.yaml').write_text('image: map_fix.pgm\n')
     cfg = root / 'ros2_ws' / 'src' / 'robot_control' / 'config'
     cfg.mkdir(parents=True)
-    (cfg / 'nav2_params_v2.yaml').write_text('{}\n')
+    (cfg / 'nav2_params_v4.yaml').write_text('{}\n')
     loc = root / 'ros2_ws' / 'src' / 'robot_navigation' / 'config'
     loc.mkdir(parents=True)
     (loc / 'localization_params_v2.yaml').write_text('{}\n')
@@ -126,7 +126,7 @@ def test_map_and_nav_dry_runs(world):
     nav = dry(world, 'nav')['argv']
     assert nav[:4] == ['ros2', 'launch', 'robot_navigation', 'navigation.launch.py']
     assert f'map:={world["root"]}/robot_maps/map2.yaml' in nav
-    assert f'nav2_params_file:={world["root"]}/ros2_ws/src/robot_control/config/nav2_params_v2.yaml' in nav
+    assert f'nav2_params_file:={world["root"]}/ros2_ws/src/robot_control/config/nav2_params_v4.yaml' in nav
     assert 'enable_camera:=false' in nav and 'rviz:=false' in nav
     # AMCL V2 from the profile default (the launch file's own default is V1), the copy installed in the overlay:
     # the source checkout may be another commit (main without the recovery_alpha 0/0 fix)

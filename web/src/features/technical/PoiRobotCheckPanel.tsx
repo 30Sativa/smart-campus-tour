@@ -67,11 +67,13 @@ function BlockerNotice({
   message,
   data,
   proposalId,
+  mapVersionId,
 }: {
   code: string | null
   message: string | null
   data: Pick<PoiRevisionCheckRunsView, 'mapAreaName' | 'mapVersionNumber' | 'readyRobotId'>
   proposalId: string
+  mapVersionId: string
 }) {
   const returnTo = poiReturnPath(proposalId)
   const mapInfo = data.mapAreaName && data.mapVersionNumber != null
@@ -79,8 +81,8 @@ function BlockerNotice({
     : data.mapAreaName
   const text = blockerText(code, message, data.mapAreaName, data.mapVersionNumber)
   const showRobotLink = code === 'NAV_OFF' || code === 'NO_READY_ROBOT'
-  const robotHref = code === 'NAV_OFF' && data.readyRobotId
-    ? robotSetupPath(data.readyRobotId, undefined, returnTo)
+  const robotHref = data.readyRobotId
+    ? robotSetupPath(data.readyRobotId, code === 'NO_READY_ROBOT' ? mapVersionId : undefined, returnTo)
     : robotsReturnPath(returnTo)
 
   return (
@@ -176,6 +178,7 @@ export function PoiRobotCheckPanel({ proposal }: { proposal: PoiVerificationQueu
                   message={effectiveBlockerMessage}
                   data={data}
                   proposalId={proposal.proposalId}
+                  mapVersionId={revision.mapVersionId}
                 />
               )}
               {startRun.isError && !is409StartError && (

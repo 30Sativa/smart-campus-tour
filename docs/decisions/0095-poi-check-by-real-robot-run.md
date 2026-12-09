@@ -73,11 +73,21 @@ With web-controlled navigation ([ADR-0094](0094-navigation-start-stop-from-web.m
 
 - **Server acceptance tolerances:**
   - `ArrivalToleranceMeters = 0.5` m
-  - `ArrivalToleranceDegrees = 20`°
-- **Robot Nav2 overlay tolerances:**
-  - `xy_goal_tolerance: 0.30` m
-  - `yaw_goal_tolerance: 0.26` rad (~14.9°)
-- **Rationale:** The robot's Nav2 goal checker is intentionally stricter than the server's acceptance threshold so that the robot never reports `ARRIVED` to the backend only to have the backend reject the arrival as `Deviated`.
+  - `ArrivalToleranceDegrees = 180`° (body heading check is relaxed to match V4 where the robot stops without spinning in place; `YawErrorDeg` is still computed and stored for reference, and the camera pan/angle is verified in the subsequent camera confirmation step)
+- **Robot Nav2 V4 tolerances (active default in `robot/scripts/robot`):**
+  - `xy_goal_tolerance: 0.25` m (`latched_xy_tolerance: 0.35` m, both `< 0.5` m server tolerance)
+  - `yaw_goal_tolerance: 3.15` rad (head camera aims ±170° instead of spinning the 0.80 × 0.56 m body on the spot)
+- **Rationale:** `nav2_params_v4.yaml` (`sha256sum`: `758df3384721ce3e8005413ef7d3a4d5a5a2a15f3e462f0be6fa23447b4ff905`) is frozen from real-robot field runs. Its XY tolerance (`0.25` m / `0.35` m latched) is stricter than the server (`0.5` m), and setting `ArrivalToleranceDegrees = 180`° prevents false `Deviated` rejections when V4 intentionally stops at its arrival heading.
+
+## nav2_params v4
+
+`nav2_params_v4.yaml` (from `robot/docs/nav2-baseline-v4.md`) keeps V3's behaviour trees and `failure_tolerance: 0.3` s, and changes five parameters from V3:
+
+1. `velocity_smoother.ros__parameters.max_accel`: `[0.50, 0.0, 0.50]` → `[0.35, 0.0, 0.50]` m/s² — gentler linear acceleration on start; linear braking (`max_decel[0] = -0.50`) stays unchanged.
+2. `velocity_smoother.ros__parameters.max_decel`: `[-0.50, 0.0, -1.20]` → `[-0.50, 0.0, -0.80]` rad/s² — gentler angular deceleration.
+3. `planner_server.ros__parameters.GridBased.tolerance`: `0.25` → `0.50` m — when a person stands on the POI cell, the planner finds a path to the nearest free cell (~0.55 m out) instead of failing 2 m away.
+4. `controller_server.ros__parameters.goal_checker.xy_goal_tolerance`: `0.15` → `0.25` m (with `latched_xy_tolerance: 0.35` m) — matches real-robot stopping accuracy without unnecessary retries.
+5. `controller_server.ros__parameters.goal_checker.yaw_goal_tolerance`: `0.30` → `3.15` rad — skips in-place body rotation at the POI (which triggered collision-ahead aborts near people or glass) because the pan-tilt head (`±170°`) aims the camera at the POI from any arrival heading.
 
 ### 6. Map mismatch check (`MAP_MISMATCH`)
 

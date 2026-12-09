@@ -45,16 +45,16 @@ public sealed class PoiCheckAndNavTests
     }
 
     [Fact]
-    public void PoiArrivalEvaluator_ToleranceBoundaries_Uses05MetersAnd20Degrees()
+    public void PoiArrivalEvaluator_ToleranceBoundaries_Uses05MetersAnd180DegreesDefault_AndRespectsCustomYawLimit()
     {
         var mapId = Guid.NewGuid();
-        // Exact boundary: 0.5m and 20.0 deg
+        // Default settings (0.5m, 180 deg): any heading within 0.5m is accepted and YawErrorDeg is recorded.
         var atBoundary = PoiArrivalEvaluator.Evaluate(mapId, 1.0, 2.0, 0.0,
-            1.5, 2.0, 20.0, "map", mapId, DefaultSettings);
+            1.5, 2.0, 175.0, "map", mapId, DefaultSettings);
         Assert.True(atBoundary.IsMapMatch);
         Assert.True(atBoundary.IsWithinTolerance);
         Assert.Equal(0.5, atBoundary.DistanceErrorM!.Value, 6);
-        Assert.Equal(20.0, atBoundary.YawErrorDeg!.Value, 6);
+        Assert.Equal(175.0, atBoundary.YawErrorDeg!.Value, 6);
 
         // Just beyond distance boundary: 0.501m
         var overDist = PoiArrivalEvaluator.Evaluate(mapId, 1.0, 2.0, 0.0,
@@ -63,9 +63,10 @@ public sealed class PoiCheckAndNavTests
         Assert.False(overDist.IsWithinTolerance);
         Assert.Equal(PoiArrivalEvaluator.PoseDeviationCode, overDist.FailureCode);
 
-        // Just beyond yaw boundary: 20.1 deg
+        // Strict custom yaw tolerance (20 deg) rejects 20.1 deg
+        var strictYaw = new FleetCommandSettings(arrivalToleranceMeters: 0.5, arrivalToleranceDegrees: 20.0);
         var overYaw = PoiArrivalEvaluator.Evaluate(mapId, 1.0, 2.0, 0.0,
-            1.0, 2.0, 20.1, "map", mapId, DefaultSettings);
+            1.0, 2.0, 20.1, "map", mapId, strictYaw);
         Assert.True(overYaw.IsMapMatch);
         Assert.False(overYaw.IsWithinTolerance);
         Assert.Equal(PoiArrivalEvaluator.PoseDeviationCode, overYaw.FailureCode);

@@ -742,8 +742,9 @@ Technical Staff camera confirmation (`POST .../camera`, allowed only when
 `Arrived`), which reuses the POI `PASS` transition with
 `VerificationMethod = 'ROBOT_RUN'` (or marks `FAIL`/`CAMERA_REJECTED`).
 Acceptance tolerances are `ArrivalToleranceMeters = 0.5` m /
-`ArrivalToleranceDegrees = 20`° on the server against `xy_goal_tolerance: 0.30` m /
-`yaw_goal_tolerance: 0.26` rad (~14.9°) in the robot Nav2 overlay.
+`ArrivalToleranceDegrees = 180`° on the server against Nav2 Baseline V4
+(`xy_goal_tolerance: 0.25` m, `latched_xy_tolerance: 0.35` m,
+`yaw_goal_tolerance: 3.15` rad; head camera aims ±170°).
 
 Under ADR-0051 (schema v1.20), Staff `POST /api/staff/poi-proposals/{id}/discard`
 soft-discards a proposal that never had a PASS on any revision; it leaves the

@@ -130,8 +130,8 @@ controller_server:
     # released if the robot is ever > latched_xy_tolerance from the goal.
     goal_checker:
       plugin: "robot_nav_plugins::LatchedGoalChecker"
-      xy_goal_tolerance: 0.30
-      yaw_goal_tolerance: 0.26
+      xy_goal_tolerance: 0.15
+      yaw_goal_tolerance: 0.30
       stateful: true
       latched_xy_tolerance: 0.35
       relatch_distance: 0.10

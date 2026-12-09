@@ -24,6 +24,7 @@ public sealed class PoiCheckAndNavSqlTests
     public async Task V132UpgradePatch_FromV131Snapshot_AppliesIdempotently_AndUpdatesVersion()
     {
         await using var db = await SchemaV11Tests.TestDatabase.CreateAsync("snapshot-v1.31.sql");
+        await db.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.31';");
         await db.ApplyFileAsync("upgrade-v1.31-to-v1.32-nav-and-poi-check.sql");
         await db.ApplyFileAsync("upgrade-v1.31-to-v1.32-nav-and-poi-check.sql");
 
@@ -221,8 +222,8 @@ public sealed class PoiCheckAndNavSqlTests
             using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
             {
                 var yaml = zip.CreateEntry("map.yaml");
-                using (var w = new StreamWriter(yaml.Open(), Encoding.UTF8))
-                    w.Write("image: map.pgm\nresolution: 0.05\norigin: [-1.0, -1.0, 0.0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n");
+                using (var w = new StreamWriter(yaml.Open(), new UTF8Encoding(false)))
+                    w.Write("image: map.pgm\nmode: trinary\nresolution: 0.05\norigin: [-1.0, -1.0, 0.0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n");
                 var pgm = zip.CreateEntry("map.pgm");
                 using var bw = new BinaryWriter(pgm.Open());
                 bw.Write(Encoding.ASCII.GetBytes("P5\n200 200\n255\n"));

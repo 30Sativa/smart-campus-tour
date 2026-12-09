@@ -66,6 +66,7 @@ public sealed class FleetCommandsController(ISender sender) : ControllerBase
             (double)command.Y!.Value, (double)command.Yaw!.Value, command.RouteRevisionStopId, command.IssuedAt, command.AcceptBy!.Value),
         RobotCommandKinds.LoadMap => new FleetLoadMapCommand(command.Id, command.Kind, command.MapVersionId, command.MapKey, command.FrameId,
             command.PackageSha256 is { } sha ? Convert.ToHexStringLower(sha) : null, command.IssuedAt),
-        _ => new FleetCancelCommand(command.Id, command.Kind, command.LegId, command.TargetCommandId, command.IssuedAt)
+        _ => new FleetCancelCommand(command.Id, command.Kind, command.LegId,
+            command.Purpose == RobotCommandPurposes.Tour ? null : command.TargetCommandId, command.IssuedAt)
     };
 }

@@ -123,6 +123,11 @@ if [[ "$mode" == --check-only ]]; then
        OR HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'HostSeenAt',N'COLUMN') <> 1
        OR HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'HostMovedToRobotId',N'COLUMN') <> 1
        OR HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'HostMovedAt',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'NavActive',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'NavChangedAt',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'LastNavErrorCode',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'LastNavErrorMessage',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'LastNavErrorAt',N'COLUMN') <> 1
        OR HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'RobotCode',N'COLUMN') = 1
        OR HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE') = 1
        OR HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'DELETE') = 1
@@ -188,9 +193,22 @@ if [[ "$mode" == --check-only ]]; then
            COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'LastHostname','ColumnId'),
            COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'HostSeenAt','ColumnId'),
            COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'HostMovedToRobotId','ColumnId'),
-           COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'HostMovedAt','ColumnId')))
+           COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'HostMovedAt','ColumnId'),
+           COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'NavActive','ColumnId'),
+           COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'NavChangedAt','ColumnId'),
+           COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'LastNavErrorCode','ColumnId'),
+           COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'LastNavErrorMessage','ColumnId'),
+           COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'LastNavErrorAt','ColumnId')))
        THROW 51005, 'Runtime Robot grants are incomplete or too broad; update runtime grants through the controlled v1.27 upgrade/regrant before API deployment.', 1;
     EXECUTE AS USER=N'smartcampus_api';
+    IF HAS_PERMS_BY_NAME(N'dbo.PoiCheckRuns',N'OBJECT',N'SELECT') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.PoiCheckRuns',N'OBJECT',N'INSERT') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.PoiCheckRuns',N'OBJECT',N'UPDATE',N'Status',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.PoiCheckRuns',N'OBJECT',N'UPDATE',N'Result',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.PoiCheckRuns',N'OBJECT',N'UPDATE',N'FinishedAt',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.PoiCheckRuns',N'OBJECT',N'UPDATE') = 1
+       OR HAS_PERMS_BY_NAME(N'dbo.PoiCheckRuns',N'OBJECT',N'DELETE') = 1
+       THROW 51005, 'Runtime PoiCheckRuns grants are incomplete or too broad; update runtime grants through the controlled v1.32 upgrade/regrant before API deployment.', 1;
     IF HAS_PERMS_BY_NAME(N'dbo.RobotCommands',N'OBJECT',N'SELECT') <> 1
        OR HAS_PERMS_BY_NAME(N'dbo.RobotCommands',N'OBJECT',N'INSERT') <> 1
        OR HAS_PERMS_BY_NAME(N'dbo.RobotCommands',N'OBJECT',N'UPDATE',N'State',N'COLUMN') <> 1

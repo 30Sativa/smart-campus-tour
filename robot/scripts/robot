@@ -61,7 +61,7 @@ TELEOP_LIMITS = {'TELEOP_SPEED': 0.30, 'TELEOP_TURN': 1.00}        # m/s, rad/s 
 PROFILE_KEYS = {
     'SCT_ROBOT_ROOT': None, 'SCT_OVERLAY': '', 'ROBOT_ID': None,
     'LIDAR_YAW': None, 'LIDAR_YAW_EVIDENCE': '', 'LIDAR_YAW_CANDIDATE': '', 'LIDAR_YAW_PREVIOUS': '',
-    'MAP': 'map2.yaml', 'NAV2_PARAMS': 'nav2_params_v2.yaml', 'MAP_MAX_WHEEL_SPEED_MM_S': '250.0',
+    'MAP': 'map2.yaml', 'NAV2_PARAMS': 'nav2_params_v4.yaml', 'MAP_MAX_WHEEL_SPEED_MM_S': '250.0',
     # nav: AMCL params (robot/docs/localization-v2.md). V2 = denser filter updates; the launch file's own
     # default stays V1 (localization_params.yaml), so "robot nav" passes this one explicitly.
     'LOCALIZATION_PARAMS': 'localization_params_v2.yaml',
