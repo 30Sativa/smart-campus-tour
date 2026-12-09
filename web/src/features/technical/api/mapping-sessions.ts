@@ -19,6 +19,11 @@ export type MappingSessionView = {
   startedByName: string | null
   endedAt: string | null
   lastPreviewAt: string | null
+  /**
+   * When the robot sent the first picture of this scan; "Thời gian đã quét" counts from it. Optional so the page works
+   * before the server sends it: missing reads as null (still waiting for the robot), never guessed from lastPreviewAt.
+   */
+  firstPreviewAt?: string | null
   resultMapVersionId: string | null
   resultVersionNumber: number | null
   /** True once the robot reported the scan running and until the stop finished. */

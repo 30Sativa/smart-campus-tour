@@ -441,7 +441,10 @@ export const mappingText = {
   guide: 'Lái robot bằng teleop trên MiniPC. Web chỉ hiện bản đồ đang dựng. Bấm Kết thúc khi đã đi hết khu vực.',
   waitingStart: 'Đang chờ robot bắt đầu quét. Bản đồ đang dựng sẽ hiện khi robot gửi ảnh đầu tiên.',
   noPreview: 'Chưa có ảnh bản đồ đang dựng.',
-  noPreviewAfterMinute: 'Chưa nhận ảnh từ robot sau 1 phút. Kiểm dịch vụ Fleet trên MiniPC (robot fleet status) hoặc Hủy phiên.',
+  waitingForRobot: 'Đang chờ robot',
+  scanTime: 'Thời gian đã quét',
+  /** Shown under "Đang chờ robot" once a minute passed with no picture; the command is printed as code. */
+  noPreviewAfterMinute: { before: 'Chưa nhận ảnh từ robot sau 1 phút. Kiểm', command: 'robot fleet status', after: 'trên MiniPC hoặc Hủy phiên.' },
   previewAlt: (areaName: string) => `Bản đồ đang dựng của ${areaName}`,
   finish: 'Kết thúc',
   finishing: 'Đang gửi…',

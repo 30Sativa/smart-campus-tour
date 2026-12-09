@@ -29,7 +29,7 @@ const activeKey: RobotCredentialView = { robotCode: 'amr_05', status: 'ACTIVE', 
   hint: 'ab12', revokedAt: null, revokedByUserId: null, revokedByName: null, rowVersion: 'AAAAAAAAAAA=', history: [] }
 const session = (overrides: Partial<MappingSessionView> = {}): MappingSessionView => ({
   id: 'scan-1', robotId: 'robot-5', robotCode: 'amr_05', robotDisplayName: 'Robot 5', areaKey: 'tang-6-thu', areaName: 'Tầng 6 thử', state: 'RUNNING', endReason: null,
-  startedAt: new Date(Date.now() - 125_000).toISOString(), startedByUserId: 'tech-1', startedByName: 'Thành', endedAt: null, lastPreviewAt: '2026-12-09T03:01:02Z',
+  startedAt: new Date(Date.now() - 125_000).toISOString(), startedByUserId: 'tech-1', startedByName: 'Thành', endedAt: null, lastPreviewAt: '2026-12-09T03:01:02Z', firstPreviewAt: new Date(Date.now() - 125_000).toISOString(),
   endNote: null, resultMapVersionId: null, resultVersionNumber: null, robotMapRunning: true, rowVersion: 'AAAA', ...overrides,
 })
 const mapA = { map: { id: 'map-a', areaKey: 'sanh-a', areaName: 'Sảnh A', versionNumber: 1, mapKey: 'sanh-a-v1', packageFileName: 'a.zip', packageSha256: 'a'.repeat(64), imageWidth: 10, imageHeight: 10, resolution: 0.05, frameId: 'map', validationStatus: 'VALID', uploadedAt: '2026-12-01T00:00:00Z' },
@@ -355,32 +355,59 @@ describe('ADR-0092 robot mapping on the web', () => {
       await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalled())
     }, 10_000)
 
-    it('waits for the robot before Kết thúc can be pressed, saying so once (not again in the guide)', async () => {
+    const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
+    const sessionPanel = () => within(screen.getByRole('region', { name: 'Phiên quét' }))
+    /** The value printed beside a fact label in the session panel. */
+    const fact = (label: string) => sessionPanel().getByText(label).nextElementSibling as HTMLElement
+
+    it('counts "Đang chờ robot" from the start before the first picture, without a warning under a minute', async () => {
       previewMissing = true
-      current = session({ robotMapRunning: false, lastPreviewAt: null, startedAt: new Date(Date.now() - 20_000).toISOString() })
+      current = session({ robotMapRunning: false, lastPreviewAt: null, firstPreviewAt: null, startedAt: ago(20_000) })
       renderAt('/technical/maps/scans/scan-1')
       expect(await screen.findByRole('button', { name: mappingText.finish })).toBeDisabled()
       expect(screen.getByText(mappingText.finishNeedsStart)).toBeInTheDocument()
       expect(screen.getByText(mappingText.guide)).toBeInTheDocument()
+      const waited = fact(mappingText.waitingForRobot)
+      expect(waited).toHaveTextContent(/^2\d giây$/)
+      expect(waited.firstElementChild).not.toHaveClass('text-amber-800')
+      expect(sessionPanel().queryByText(mappingText.scanTime)).not.toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      // The picture area says it is waiting; the guide does not repeat it.
       expect(await screen.findAllByText(mappingText.waitingStart)).toHaveLength(1)
-      expect(within(screen.getByRole('region', { name: 'Phiên quét' })).queryByText(mappingText.waitingStart)).not.toBeInTheDocument()
-      expect(screen.queryByText(mappingText.noPreviewAfterMinute)).not.toBeInTheDocument()
+      expect(sessionPanel().queryByText(mappingText.waitingStart)).not.toBeInTheDocument()
     })
 
-    it('points at the robot side when no picture arrived a minute after the scan started', async () => {
+    it('turns the wait to the warning colour after a minute, with the one hint naming robot fleet status as code', async () => {
       previewMissing = true
-      current = session({ robotMapRunning: false, lastPreviewAt: null, startedAt: new Date(Date.now() - 61_000).toISOString() })
+      current = session({ robotMapRunning: true, lastPreviewAt: null, firstPreviewAt: null, startedAt: ago(61_000) })
       renderAt('/technical/maps/scans/scan-1')
-      expect(await screen.findByRole('alert')).toHaveTextContent('Chưa nhận ảnh từ robot sau 1 phút. Kiểm dịch vụ Fleet trên MiniPC (robot fleet status) hoặc Hủy phiên.')
-      expect(screen.queryByText(mappingText.waitingStart)).not.toBeInTheDocument()
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent('Chưa nhận ảnh từ robot sau 1 phút. Kiểm robot fleet status trên MiniPC hoặc Hủy phiên.')
+      expect(within(alert).getByText('robot fleet status').tagName).toBe('CODE')
+      expect(screen.getAllByRole('alert')).toHaveLength(1)
+      const waited = fact(mappingText.waitingForRobot)
+      expect(waited).toHaveTextContent(/^1 phút( \d+ giây)?/)
+      expect(waited.firstElementChild).toHaveClass('text-amber-800')
     })
 
-    it('shows the picture and no waiting line once the robot sends one, however long the scan has run', async () => {
-      current = session({ robotMapRunning: true, startedAt: new Date(Date.now() - 300_000).toISOString() })
+    it('counts "Thời gian đã quét" from the first picture and shows no waiting line once it came', async () => {
+      current = session({ robotMapRunning: true, startedAt: ago(300_000), firstPreviewAt: ago(90_000) })
       renderAt('/technical/maps/scans/scan-1')
       expect(await screen.findByRole('img', { name: mappingText.previewAlt('Tầng 6 thử') })).toBeInTheDocument()
+      expect(fact(mappingText.scanTime)).toHaveTextContent(/^1 phút 3\d giây$/)
+      expect(sessionPanel().queryByText(mappingText.waitingForRobot)).not.toBeInTheDocument()
       expect(screen.queryByText(mappingText.waitingStart)).not.toBeInTheDocument()
-      expect(screen.queryByText(mappingText.noPreviewAfterMinute)).not.toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('reads a session without firstPreviewAt (server not updated yet) as still waiting, even with a lastPreviewAt', async () => {
+      const { firstPreviewAt: _omitted, ...legacy } = session({ startedAt: ago(30_000) })
+      void _omitted
+      current = legacy
+      renderAt('/technical/maps/scans/scan-1')
+      expect(await screen.findByText(mappingText.waitingForRobot)).toBeInTheDocument()
+      expect(fact(mappingText.waitingForRobot)).toHaveTextContent(/^3\d giây$/)
+      expect(sessionPanel().queryByText(mappingText.scanTime)).not.toBeInTheDocument()
     })
 
     it('Kết thúc sends stop, shows saving, then shows Xong + (chưa kiểm) with Gán cho robot để kiểm and Xem phiên bản', async () => {
