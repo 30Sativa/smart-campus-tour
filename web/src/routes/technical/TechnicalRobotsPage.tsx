@@ -8,9 +8,9 @@ import { copyWithNotice } from '../../components/ui/clipboard'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import { LiveDot, SetupSteps, SlidingSwitch, TechPanelHead, TechnicalPage, ToneBadge, techPanelClass, type SetupStep } from '../../features/technical/TechnicalUi'
 import { techTable } from '../../features/technical/tech-table'
-import { useActivateRobot, useAllMapVersions, useAllPhysicalRobots, useAssignRobotMap, useClearRobotMap, useDeactivateRobot, useMapAreas, useMapShortLabel, useMapVersions, usePoiProposals, usePoiVerificationQueue, useRegisterPhysicalRobot, useReleaseRobotInspection, useReloadRobotMap, useRenamePhysicalRobot, useRobotAffectedTours, useRobotCredential, useRobotCredentialChange, useRouteTestQueue, useSetRobotDispatch, useSubmittedRoutes } from '../../features/technical/technical-hooks'
+import { useActivateRobot, useAllMapVersions, useAllPhysicalRobots, useAssignRobotMap, useClearRobotMap, useDeactivateRobot, useMapAreas, useMapShortLabel, useMapVersions, usePoiProposals, usePoiVerificationQueue, useRegisterPhysicalRobot, useRefetchRobotMapData, useReleaseRobotInspection, useReloadRobotMap, useRenamePhysicalRobot, useRobotAffectedTours, useRobotCredential, useRobotCredentialChange, useRouteTestQueue, useSetRobotDispatch, useSubmittedRoutes } from '../../features/technical/technical-hooks'
 import type { MapVersionItem, PhysicalRobotConnectionStatus, PhysicalRobotOption, PhysicalRobotRegistration, RobotAffectedTour, RobotCredentialSecret, RobotCredentialView, RobotReadinessNextStep } from '../../features/technical/api/technical'
-import { apiErrorCode, connectionStatusLabel, credentialStatusLine, credentialText, deploymentStepText, dispatchText, errorText, mapLoadStatusText, mapLoadTooSlow, releaseInspectionError, reportedMapText, returnStripText, robotNameHint, robotRegistrationText, robotRenameErrorText, runningTourText, setupText, wrongMapText } from '../../features/technical/technical-format'
+import { apiErrorCode, isStaleRobotMapAssignment, robotMapReloadedText, connectionStatusLabel, credentialStatusLine, credentialText, deploymentStepText, dispatchText, errorText, mapLoadStatusText, mapLoadTooSlow, releaseInspectionError, reportedMapText, returnStripText, robotNameHint, robotRegistrationText, robotRenameErrorText, runningTourText, setupText, wrongMapText } from '../../features/technical/technical-format'
 import { returnTarget, technicalReturnPath } from '../../features/technical/technical-nav'
 import { formatDateTime, formatTime } from '../../components/ui/date-time'
 import { useNow } from '../../features/staff/use-now'
@@ -447,7 +447,8 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
             action={<button type="button" className={buttonClass('secondary', 'sm')} disabled={keyChange.pending || Boolean(runningLine)} onClick={() => setConfirmRotate(true)}><KeyRound size={13} aria-hidden="true" />{setupText.rotateKey}</button>}>
             {setupText.neverConnected}
           </Notice>}
-          <button type="button" className="text-xs font-semibold text-[#285c7d] underline-offset-2 hover:underline" onClick={onManageKey}>{setupText.lostKey}</button>
+          {/* Not connected yet: the one "Cấp lại khóa" above is the only way in, so the dialog link would be a second one. */}
+          {robot.firstAcceptedSyncAt && <button type="button" className="text-xs font-semibold text-[#285c7d] underline-offset-2 hover:underline" onClick={onManageKey}>{setupText.lostKey}</button>}
         </>}
       </div> }
 
@@ -682,28 +683,47 @@ function RobotMapAssignmentModal({ robot, strip, otherRobots, initialMapVersionI
   const close = () => { if (!assign.isPending && !clear.isPending && !confirming) onClose() }
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (selected && !runningLine && !assign.isPending && !clear.isPending) setConfirming('assign')
+    if (selected && !runningLine && !reloadBlocks && !assign.isPending && !clear.isPending) setConfirming('assign')
   }
+  const refetchRobotMapData = useRefetchRobotMapData()
+  // A stale refusal is not the user's mistake (the robot row moved while the dialog was open): re-read, keep the choice,
+  // and let them press Lưu again with the new row version. Nothing is re-sent on their behalf.
+  const [reloaded, setReloaded] = useState(false)
+  const [reloading, setReloading] = useState(false)
+  const onSaveError = (error: unknown, reset: () => void) => {
+    if (!isStaleRobotMapAssignment(error)) return
+    reset()
+    setReloading(true)
+    void refetchRobotMapData().finally(() => { setReloading(false); setReloaded(true) })
+  }
+  const reloadedLine = !reloaded ? null
+    : robot.deactivatedAt ? robotMapReloadedText.deactivated
+    : mapVersionId && maps.data && !selected ? robotMapReloadedText.versionGone
+    : robotMapReloadedText.reloaded
+  // After a reload that invalidated the choice, Lưu stays off until the user picks again.
+  const reloadBlocks = Boolean(reloadedLine) && reloadedLine !== robotMapReloadedText.reloaded
   const confirm = () => {
     const input = { id: robot.id, requestId: crypto.randomUUID(), expectedRowVersion: robot.rowVersion }
-    if (confirming === 'assign') assign.mutate({ ...input, mapVersionId }, { onSuccess: onClose })
-    else clear.mutate(input, { onSuccess: onClose })
+    setReloaded(false)
+    if (confirming === 'assign') assign.mutate({ ...input, mapVersionId }, { onSuccess: onClose, onError: error => onSaveError(error, assign.reset) })
+    else clear.mutate(input, { onSuccess: onClose, onError: error => onSaveError(error, clear.reset) })
     setConfirming(null)
   }
-  return <><Modal open onClose={close} title={`Bản đồ của ${robot.robotCode}`} description={`${SETUP_STEP.map} trong thiết lập robot. Chọn khu vực và phiên bản bản đồ robot sẽ dùng. Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này.`} footer={<div className="flex flex-wrap items-center justify-between gap-2"><div>{robot.assignedMapVersionId && <button type="button" className={buttonClass('danger')} onClick={() => setConfirming('clear')} disabled={Boolean(runningLine) || clear.isPending || assign.isPending}>{clear.isPending ? 'Đang gỡ…' : 'Gỡ gán bản đồ'}</button>}</div><div className="ml-auto flex flex-wrap gap-2"><button type="button" className={buttonClass('secondary')} onClick={close}>Đóng</button><button type="submit" form="robot-map-assignment-form" className={buttonClass('primary')} disabled={!mapVersionId || Boolean(runningLine) || assign.isPending || clear.isPending}>{assign.isPending ? 'Đang lưu…' : 'Lưu bản đồ'}</button></div></div>}>
+  return <><Modal open onClose={close} title={`Bản đồ của ${robot.robotCode}`} description={`${SETUP_STEP.map} trong thiết lập robot. Chọn khu vực và phiên bản bản đồ robot sẽ dùng. Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này.`} footer={<div className="flex flex-wrap items-center justify-between gap-2"><div>{robot.assignedMapVersionId && <button type="button" className={buttonClass('danger')} onClick={() => setConfirming('clear')} disabled={Boolean(runningLine) || clear.isPending || assign.isPending}>{clear.isPending ? 'Đang gỡ…' : 'Gỡ gán bản đồ'}</button>}</div><div className="ml-auto flex flex-wrap gap-2"><button type="button" className={buttonClass('secondary')} onClick={close}>Đóng</button><button type="submit" form="robot-map-assignment-form" className={buttonClass('primary')} disabled={!mapVersionId || Boolean(runningLine) || assign.isPending || clear.isPending || reloading || reloadBlocks}>{assign.isPending ? 'Đang lưu…' : reloading ? 'Đang tải lại…' : 'Lưu bản đồ'}</button></div></div>}>
     {strip}
     <form id="robot-map-assignment-form" className="space-y-3.5" onSubmit={submit}>
       <RunningTourLine text={runningLine} />
-      <div><label className={labelClass} htmlFor="robot-map-area">Khu vực</label><select title="" id="robot-map-area" className={`${inputClass} mt-1`} value={areaKey} onChange={event => chooseArea(event.target.value)}><option value="">Chọn khu vực</option>{(areas.data ?? []).map(area => {
+      <div><label className={labelClass} htmlFor="robot-map-area">Khu vực</label><select title="" id="robot-map-area" className={`${inputClass} mt-1`} value={areaKey} onChange={event => { setReloaded(false); chooseArea(event.target.value) }}><option value="">Chọn khu vực</option>{(areas.data ?? []).map(area => {
         const holder = holderOf(area.areaKey)
         return <option key={area.areaKey} value={area.areaKey} disabled={Boolean(holder)}>{areaLabel(area.displayName, area.areaKey, duplicateAreas)}{holder ? ` (robot ${holder.robotCode} đang dùng)` : ''}</option>
       })}</select>{areaKey && <p className="mt-1 text-xs text-[#64748b]">Mã khu vực: <span className="font-mono">{areaKey}</span></p>}</div>
-      <div><label className={labelClass} htmlFor="robot-map-version">Phiên bản bản đồ</label><select title="" id="robot-map-version" className={`${inputClass} mt-1`} value={mapVersionId} onChange={event => setMapVersionId(event.target.value)} disabled={!areaKey}><option value="">Chọn phiên bản</option>{areaMaps.map((item, index) => <option key={item.map.id} value={item.map.id}>
+      <div><label className={labelClass} htmlFor="robot-map-version">Phiên bản bản đồ</label><select title="" id="robot-map-version" className={`${inputClass} mt-1`} value={mapVersionId} onChange={event => { setReloaded(false); setMapVersionId(event.target.value) }} disabled={!areaKey}><option value="">Chọn phiên bản</option>{areaMaps.map((item, index) => <option key={item.map.id} value={item.map.id}>
         Phiên bản {item.map.versionNumber}{index === 0 ? ' (mới nhất)' : ''} · tải lên {formatDateTime(item.map.uploadedAt)} · {mapCheckLabel(item.technicalCheckStatus)}{item.map.id === robot.assignedMapVersionId ? ' · đang gán' : ''}
       </option>)}</select></div>
       {selected
         ? <div className="rounded-lg bg-[#eff6ff] p-3 text-sm"><p>Sau khi lưu, robot sẽ tự tải gói bản đồ, kiểm checksum và khởi động lại điều hướng.</p><p className="mt-1">MapKey <span className="font-mono font-semibold">{selected.map.mapKey}</span> · FrameId <span className="font-mono font-semibold">{selected.map.frameId}</span></p></div>
         : <p className="rounded-lg bg-[#eff6ff] p-3 text-sm">Chọn khu vực và phiên bản bản đồ để gán cho robot.</p>}
+      {reloadedLine && <Notice tone={reloadedLine === robotMapReloadedText.reloaded ? 'info' : 'warn'}>{reloadedLine}</Notice>}
       {(maps.isError || areas.isError || assign.isError || clear.isError) && <p role="alert" className="text-sm text-[#b23e31]">{errorText(assign.error ?? clear.error ?? maps.error ?? areas.error)}</p>}
     </form>
   </Modal>

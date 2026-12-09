@@ -141,11 +141,12 @@ export const setupText = {
   keyHint: 'Cấp khóa rồi chạy ngay lệnh cài trên MiniPC. Khóa chỉ hiện một lần, dán thẳng vào MiniPC, không cần lưu ở nơi khác.',
   issueKey: 'Cấp khóa và hiện lệnh cài',
   issuingKey: 'Đang cấp khóa…',
-  /** The way to the key dialog, small, under the MiniPC identity step once a key is in use. */
+  /** The way to the key dialog, small, under the MiniPC identity step once the MiniPC has connected. */
   lostKey: 'Mất khóa hoặc thay MiniPC?',
   /** A key but no connection yet: the key may never have reached the MiniPC, and it is shown only once. */
   neverConnected: 'Robot chưa kết nối lần nào. Nếu MiniPC chưa được nhập khóa, hoặc bạn không còn giữ khóa, hãy cấp lại khóa để lấy lệnh cài.',
-  rotateKey: 'Cấp lại khóa và hiện lệnh cài',
+  /** Step 2 before the first connection: the only button there; it confirms, rotates, then shows the install command. */
+  rotateKey: 'Cấp lại khóa',
   keyUnknown: 'Không tải được trạng thái khóa.',
   /** Step 2 (08/12): done only once the MiniPC connected with the CURRENT key (BR-23c); a new key starts it over. */
   identityNoKey: 'Chưa cấp khóa. Bấm Cấp khóa, rồi chạy robot fleet setup trên MiniPC.',
@@ -313,6 +314,16 @@ export function errorText(error: unknown) {
     } catch { /* Non-JSON responses use the transport error below. */ }
   }
   return error instanceof Error ? error.message : 'Không lưu được. Thử lại.'
+}
+
+/** A robot map assignment refused because the robot row changed since the dialog loaded it. */
+export const isStaleRobotMapAssignment = (error: unknown) =>
+  ['ROBOT_MAP_ASSIGNMENT_STALE', 'STALE_VERSION'].includes(apiErrorCode(error) ?? '')
+
+export const robotMapReloadedText = {
+  reloaded: 'Dữ liệu robot vừa thay đổi, đã tải lại. Bấm Lưu lần nữa.',
+  deactivated: 'Dữ liệu robot vừa thay đổi, đã tải lại: robot đã ngừng sử dụng nên không gán bản đồ được.',
+  versionGone: 'Dữ liệu robot vừa thay đổi, đã tải lại: phiên bản đã chọn không còn dùng được (có thể đã ngừng sử dụng). Chọn phiên bản khác rồi bấm Lưu.',
 }
 
 /** The `errors.code` of a refused request, when the backend sent one. */

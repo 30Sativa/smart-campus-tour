@@ -350,6 +350,18 @@ export function useAssignRobotMap() {
   })
 }
 
+/**
+ * After a map assignment was refused as stale (the robot row changed while the dialog was open, e.g. the MiniPC connected
+ * with a new key): re-read the robots and maps so the dialog holds the new row version. It never re-sends the save.
+ */
+export function useRefetchRobotMapData() {
+  const client = useQueryClient()
+  return () => Promise.all([
+    client.refetchQueries({ queryKey: keys.physicalRobots }),
+    client.refetchQueries({ queryKey: keys.maps }),
+  ])
+}
+
 export function useReloadRobotMap() {
   const client = useQueryClient()
   return useMutation({

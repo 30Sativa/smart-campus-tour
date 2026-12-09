@@ -550,7 +550,7 @@ describe('Technical Staff API integration', () => {
       // Key active, no map: step 3 (Bản đồ) shows the assign button.
       [{ assignedMapVersionId: null, readiness: notSetUp('Robot amr-01 chưa được gán bản đồ.') }, 'ACTIVE', 'Bản đồ', ['Gán bản đồ'], ['Gán bản đồ']],
       // 08/12: key active, map assigned, MiniPC not yet connected with this key: step 2 (Danh tính MiniPC) waits for it.
-      [{ firstAcceptedSyncAt: null, connectionStatus: 'UNCONFIRMED', readiness: { ...notSetUp('Robot amr-01 chưa xác nhận kết nối.'), mapVersionId: 'map-v1', nextStep: 'CONFIRM_CONNECTION' } }, 'ACTIVE', 'Danh tính MiniPC', ['Cập nhật trạng thái', 'Cấp lại khóa và hiện lệnh cài', 'Mất khóa hoặc thay MiniPC?'], []],
+      [{ firstAcceptedSyncAt: null, connectionStatus: 'UNCONFIRMED', readiness: { ...notSetUp('Robot amr-01 chưa xác nhận kết nối.'), mapVersionId: 'map-v1', nextStep: 'CONFIRM_CONNECTION' } }, 'ACTIVE', 'Danh tính MiniPC', ['Cập nhật trạng thái', 'Cấp lại khóa'], []],
       // Round 3 W3: the server's nextStep; no Kiểm tra triển khai before the robot reports on its map.
       [{ readiness: notReady('Robot amr-01 chưa kiểm tra triển khai trên Library · v1.', { reportingOnAssignedMap: false, nextStep: 'CONFIGURE_MINIPC' }) }, 'ACTIVE', 'Bản đồ', ['Sao chép MapKey', 'Sao chép FrameId', 'Đổi bản đồ', 'Nạp lại', 'Cập nhật trạng thái'], []],
       [{ latestDeploymentPassed: null, readiness: notReady('Robot amr-01 chưa có kiểm tra triển khai đạt trên bản đồ đang gán.') }, 'ACTIVE', DEPLOY_STEP, ['Kiểm tra triển khai'], ['Kiểm tra triển khai']],
@@ -683,6 +683,76 @@ describe('Technical Staff API integration', () => {
     expect(within(screen.getByRole('region', { name: 'Bản đồ' })).getByText('library-v1')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Bản đồ' })).toHaveTextContent(/Gán lúc /)
     await waitFor(() => expect(requests.filter(item => item.url.pathname === '/api/technical/physical-robots' && item.init?.method !== 'POST').length).toBeGreaterThan(1))
+  })
+
+  it('reloads the robot after a stale map save, keeps the choice and sends the new row version on the next Lưu', async () => {
+    credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'ab12' }
+    physicalRobots = [makePhysicalRobot({ assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null, readiness: notSetUp('Robot amr-01 chưa được gán bản đồ.') })]
+    // As the server when the MiniPC connected with a new key while the dialog was open: the row moved, the save is refused.
+    const base = vi.mocked(fetch).getMockImplementation()!
+    let refused = false
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (!refused && url.pathname.endsWith('/map-assignment') && init?.method === 'PUT') {
+        refused = true
+        requests.push({ url, init })
+        physicalRobots = physicalRobots.map(robot => ({ ...robot, rowVersion: 'DDDDDDDDDDD=' }))
+        return new Response(JSON.stringify({ success: false, message: 'Robot or assignment changed since it was loaded. Refresh and try again.', errors: { code: 'ROBOT_MAP_ASSIGNMENT_STALE' } }), { status: 409, headers: { 'Content-Type': 'application/json' } })
+      }
+      return base(input, init)
+    })
+    renderPage(<TechnicalRobotsPage />)
+    await openRobotDetail()
+    fireEvent.click(await screen.findByRole('button', { name: 'Gán bản đồ' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr-01' }))
+    await dialog.findByRole('option', { name: 'Library' })
+    fireEvent.change(dialog.getByLabelText('Khu vực'), { target: { value: 'library' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Lưu bản đồ' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Gán bản đồ cho amr-01?' })).getByRole('button', { name: 'Gán bản đồ' }))
+
+    expect(await dialog.findByText('Dữ liệu robot vừa thay đổi, đã tải lại. Bấm Lưu lần nữa.')).toBeInTheDocument()
+    const robotReads = () => requests.filter(item => item.url.pathname === '/api/technical/physical-robots' && item.init?.method !== 'POST').length
+    const readsAfterRefusal = robotReads()
+    expect(readsAfterRefusal).toBeGreaterThan(1)
+    expect(dialog.getByLabelText('Khu vực')).toHaveValue('library')
+    expect(dialog.getByLabelText('Phiên bản bản đồ')).toHaveValue(map.id)
+    expect(dialog.queryByText(/Robot or assignment changed/)).not.toBeInTheDocument()
+    // Nothing is re-sent on the user's behalf.
+    expect(requests.filter(item => item.url.pathname.endsWith('/map-assignment')).length).toBe(1)
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Lưu bản đồ' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Gán bản đồ cho amr-01?' })).getByRole('button', { name: 'Gán bản đồ' }))
+    await waitFor(() => expect(requests.filter(item => item.url.pathname.endsWith('/map-assignment')).length).toBe(2))
+    const second = requests.filter(item => item.url.pathname.endsWith('/map-assignment'))[1]
+    expect(JSON.parse(String(second.init?.body))).toMatchObject({ mapVersionId: map.id, expectedRowVersion: 'DDDDDDDDDDD=' })
+  })
+
+  it('says why a stale map save cannot be repeated when the chosen version is gone after the reload', async () => {
+    credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'ab12' }
+    physicalRobots = [makePhysicalRobot({ assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null, readiness: notSetUp('Robot amr-01 chưa được gán bản đồ.') })]
+    const base = vi.mocked(fetch).getMockImplementation()!
+    let refused = false
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (refused && url.pathname === '/api/maps/versions') return response([]) // the version was retired meanwhile
+      if (!refused && url.pathname.endsWith('/map-assignment') && init?.method === 'PUT') {
+        refused = true
+        return new Response(JSON.stringify({ success: false, message: '', errors: { code: 'STALE_VERSION' } }), { status: 409, headers: { 'Content-Type': 'application/json' } })
+      }
+      return base(input, init)
+    })
+    renderPage(<TechnicalRobotsPage />)
+    await openRobotDetail()
+    fireEvent.click(await screen.findByRole('button', { name: 'Gán bản đồ' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr-01' }))
+    await dialog.findByRole('option', { name: 'Library' })
+    fireEvent.change(dialog.getByLabelText('Khu vực'), { target: { value: 'library' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Lưu bản đồ' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Gán bản đồ cho amr-01?' })).getByRole('button', { name: 'Gán bản đồ' }))
+
+    expect(await dialog.findByText(/phiên bản đã chọn không còn dùng được/)).toBeInTheDocument()
+    expect(dialog.queryByText('Dữ liệu robot vừa thay đổi, đã tải lại. Bấm Lưu lần nữa.')).not.toBeInTheDocument()
+    expect(dialog.getByRole('button', { name: 'Lưu bản đồ' })).toBeDisabled()
   })
 
   it('names the robot already holding an area and does not offer that area', async () => {
