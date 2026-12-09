@@ -48,4 +48,11 @@ public sealed record PhysicalRobotStatus(
     string? LatestReportMapKey = null,
     string? LatestReportFrameId = null,
     // ADR-0092: the robot's RUNNING/SAVING scan; while set the robot is MAPPING (not ready, takes no map).
-    Mapping.ActiveMappingSessionView? ActiveMappingSession = null);
+    Mapping.ActiveMappingSessionView? ActiveMappingSession = null,
+    string? LastHostId = null,
+    string? LastHostname = null,
+    DateTimeOffset? HostSeenAt = null,
+    Guid? HostMovedToRobotId = null,
+    string? HostMovedToRobotCode = null,
+    string? HostMovedToRobotDisplayName = null,
+    DateTimeOffset? HostMovedAt = null);

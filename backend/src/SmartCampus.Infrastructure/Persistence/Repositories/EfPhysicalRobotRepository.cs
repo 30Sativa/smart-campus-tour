@@ -18,6 +18,7 @@ public sealed class EfPhysicalRobotRepository(ApplicationDbContext dbContext) : 
             .Include(robot => robot.MapAssignedByUser)
             .Include(robot => robot.CurrentTour)
             .Include(robot => robot.RobotMapLoad)
+            .Include(robot => robot.HostMovedToRobot)
             .OrderBy(robot => robot.DisplayName).ThenBy(robot => robot.RobotCode)
             .ToArrayAsync(cancellationToken);
 

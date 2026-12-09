@@ -45,6 +45,8 @@ GRANT UPDATE (CredentialHash, CredentialIssuedAt, CredentialIssuedByUserId, Cred
     CurrentTourId, LastAssignedAt, NeedsInspection, IsDispatchEnabled) ON OBJECT::dbo.Robots TO campus_tour_app;
 -- ADR-0085: Technical Staff rename a robot at any time. RobotCode is the Fleet Sync identity and stays write-once.
 GRANT UPDATE (DisplayName) ON OBJECT::dbo.Robots TO campus_tour_app;
+-- v1.30: track the MiniPC host identity reported via Fleet Sync / diagnostics and host-moved indicators.
+GRANT UPDATE (LastHostId, LastHostname, HostSeenAt, HostMovedToRobotId, HostMovedAt) ON OBJECT::dbo.Robots TO campus_tour_app;
 GRANT SELECT, INSERT ON OBJECT::dbo.RobotCommands TO campus_tour_app;
 GRANT UPDATE (State, IsOpen, Outcome, DeliveredAt, DeliveredStreamId, AcceptedAt, CompletedAt, ReasonCode,
     ResolvedByUserId, ResolvedAt, ResolutionNote) ON OBJECT::dbo.RobotCommands TO campus_tour_app;

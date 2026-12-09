@@ -25,12 +25,15 @@ public sealed record FleetSyncRequest(
     bool? MotionReady,
     string? FaultCode,
     double? BatteryPercent,
-    FleetPlannedPathRequest? PlannedPath = null)
+    FleetPlannedPathRequest? PlannedPath = null,
+    string? HostId = null,
+    string? Hostname = null)
 {
     public FleetTelemetryReport ToReport() => new(
         RobotId, StreamId, Seq, ReportedAt, MapKey, FrameId,
         Pose is null ? null : new FleetPose(Pose.X, Pose.Y, Pose.Yaw, Pose.CapturedAt),
         Status, LegId, Localized, MotionReady, FaultCode, BatteryPercent,
         PlannedPath is null ? null : new FleetPlannedPath(PlannedPath.CapturedAt,
-            PlannedPath.Points?.Select(point => new FleetPathPoint(point.X, point.Y)).ToArray() ?? []));
+            PlannedPath.Points?.Select(point => new FleetPathPoint(point.X, point.Y)).ToArray() ?? []),
+        HostId, Hostname);
 }

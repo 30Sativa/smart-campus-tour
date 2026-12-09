@@ -14,4 +14,6 @@ public sealed record FleetTelemetryReport(
     bool? MotionReady,
     string? FaultCode,
     double? BatteryPercent,
-    FleetPlannedPath? PlannedPath = null);
+    FleetPlannedPath? PlannedPath = null,
+    string? HostId = null,
+    string? Hostname = null);

@@ -10,7 +10,7 @@ import { LiveDot, SetupSteps, SlidingSwitch, TechPanelHead, TechnicalPage, ToneB
 import { techTable } from '../../features/technical/tech-table'
 import { useActivateRobot, useAllMapVersions, useAllPhysicalRobots, useAssignRobotMap, useClearRobotMap, useDeactivateRobot, useMapAreas, useMapShortLabel, useMapVersions, usePoiProposals, usePoiVerificationQueue, useRegisterPhysicalRobot, useRefetchRobotMapData, useReleaseRobotInspection, useReloadRobotMap, useRenamePhysicalRobot, useRobotAffectedTours, useRobotCredential, useRobotCredentialChange, useRouteTestQueue, useSetRobotDispatch, useSubmittedRoutes } from '../../features/technical/technical-hooks'
 import type { MapVersionItem, PhysicalRobotConnectionStatus, PhysicalRobotOption, PhysicalRobotRegistration, RobotAffectedTour, RobotCredentialSecret, RobotCredentialView, RobotReadinessNextStep } from '../../features/technical/api/technical'
-import { apiErrorCode, isStaleRobotMapAssignment, robotMapReloadedText, connectionStatusLabel, credentialStatusLine, credentialText, deploymentStepText, dispatchText, errorText, mapLoadStatusText, mapLoadTooSlow, mappingText, releaseInspectionError, reportedMapText, returnStripText, robotNameHint, robotRegistrationText, robotRenameErrorText, runningTourText, setupText, wrongMapText } from '../../features/technical/technical-format'
+import { apiErrorCode, isHostMoved, isStaleRobotMapAssignment, hostMovedText, robotMapReloadedText, connectionStatusLabel, credentialStatusLine, credentialText, deploymentStepText, dispatchText, errorText, mapLoadStatusText, mapLoadTooSlow, mappingText, releaseInspectionError, reportedMapText, returnStripText, robotNameHint, robotRegistrationText, robotRenameErrorText, runningTourText, setupText, wrongMapText } from '../../features/technical/technical-format'
 import { mappingSessionPath, returnTarget, technicalReturnPath } from '../../features/technical/technical-nav'
 import { formatDateTime, formatTime } from '../../components/ui/date-time'
 import { useNow } from '../../features/staff/use-now'
@@ -31,8 +31,11 @@ function ConnectionBadge({ robot }: { robot: PhysicalRobotOption }) {
   return <ToneBadge tone={connectionTone[status]}>{connectionStatusLabel(status)}</ToneBadge>
 }
 
-/** The connection in the list: a breathing dot while the robot reports, the state in words, red only when lost. */
-function ConnectionLine({ robot }: { robot: PhysicalRobotOption }) {
+/** The connection in the list: a breathing dot while the robot reports, the state in words, red only when lost (calm when the MiniPC moved). */
+function ConnectionLine({ robot, allRobots }: { robot: PhysicalRobotOption; allRobots?: PhysicalRobotOption[] }) {
+  if (isHostMoved(robot)) {
+    return <span className="flex items-center gap-2 font-semibold text-[#475569]"><LiveDot live={false} />{hostMovedText(robot, allRobots)}</span>
+  }
   const status = robot.connectionStatus in connectionTone ? robot.connectionStatus : 'UNCONFIRMED'
   return <span className={`flex items-center gap-2 font-semibold ${connectionTone[status] === 'danger' ? 'text-[#b23e31]' : 'text-[#2d3748]'}`}><LiveDot live={status === 'CONNECTED'} />{connectionStatusLabel(status)}</span>
 }
@@ -125,7 +128,7 @@ export default function TechnicalRobotsPage() {
             <tbody className={techTable.body}>
               {visibleRobots?.map(robot => <tr key={robot.id} className={techTable.row}>
                 <td className={techTable.td}><span className={`${techTable.name} whitespace-nowrap`}>{robot.displayName || '-'}</span><p className={`font-mono whitespace-nowrap ${techTable.sub}`}>{robot.robotCode}</p>{isHeld(robot) && <p className="mt-1"><ToneBadge tone="warn">Chờ kiểm tra tại chỗ</ToneBadge></p>}{robot.isDispatchEnabled && <p className="mt-1">{isReady(robot) ? <ToneBadge tone="info">Đã cho phép điều phối</ToneBadge> : <ToneBadge tone="warn">Cho phép điều phối · chưa sẵn sàng</ToneBadge>}</p>}{isBusy(robot) && <p className="mt-1"><ToneBadge tone="info">{robot.currentTourName ? `Đang chạy Tour ${robot.currentTourName}` : 'Đang chạy Tour'}</ToneBadge></p>}{robot.activeMappingSession && <p className="mt-1"><Link to={mappingSessionPath(robot.activeMappingSession.id)} className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]"><ToneBadge tone="info">Đang quét bản đồ {robot.activeMappingSession.areaName}</ToneBadge></Link></p>}</td>
-                <td className={techTable.td}><ConnectionLine robot={robot} /><WrongMapLine robot={robot} /><p className={`mt-0.5 ${techTable.sub}`}>Dữ liệu gần nhất: {formatDateTime(robot.lastSyncReceivedAt)}</p></td>
+                <td className={techTable.td}><ConnectionLine robot={robot} allRobots={robots.data} />{!robot.hostMovedToRobotId && robot.lastHostname?.trim() && <p className={`mt-0.5 ${techTable.sub}`}>MiniPC: {robot.lastHostname.trim()}</p>}<WrongMapLine robot={robot} /><p className={`mt-0.5 ${techTable.sub}`}>Dữ liệu gần nhất: {formatDateTime(robot.lastSyncReceivedAt)}</p></td>
                 <td className={techTable.td}>{robot.readiness ? <RobotReadinessCell robot={robot} mapText={mapLabelOf(robot.readiness.mapVersionId)} /> : <span className="text-[13px] text-[#5b6b7f]">-</span>}</td>
                 <td className={techTable.td}><div className="flex flex-wrap items-center gap-2 md:justify-end">
                   <Link to={`/technical/monitoring?robot=${encodeURIComponent(robot.robotCode)}`} aria-label={`Giám sát ${robot.robotCode}`} className={buttonClass('secondary', 'sm')}>Giám sát</Link>
@@ -140,7 +143,7 @@ export default function TechnicalRobotsPage() {
       </section>
       <RegisterRobotModal open={registering} onClose={() => setRegistering(false)}
         onOpenSetup={robotId => { setRegistering(false); setShowDeactivated(false); setDialog({ view: 'detail', robotId }) }} />
-      {selected && dialog?.view === 'detail' && <RobotDetailModal robot={selected} strip={strip} refreshing={robots.isFetching} onRefresh={() => void robots.refetch()} onAssignMap={() => setDialog({ view: 'map', robotId: selected.id })} onManageKey={() => setDialog({ view: 'credential', robotId: selected.id })} onClose={closeDialog} />}
+      {selected && dialog?.view === 'detail' && <RobotDetailModal robot={selected} allRobots={robots.data} strip={strip} refreshing={robots.isFetching} onRefresh={() => void robots.refetch()} onAssignMap={() => setDialog({ view: 'map', robotId: selected.id })} onManageKey={() => setDialog({ view: 'credential', robotId: selected.id })} onClose={closeDialog} />}
       {selected && dialog?.view === 'credential' && <RobotCredentialPanel robotCode={selected.robotCode} step={SETUP_STEP.identity} runningTour={runsTour(selected) ? { name: selected.currentTourName } : null} onClose={showDetail} />}
       {selected && dialog?.view === 'map' && <RobotMapAssignmentModal robot={selected} strip={strip} otherRobots={robots.data ?? []} initialMapVersionId={dialog.mapVersionId} onClose={showDetail} />}
     </TechnicalPage>
@@ -282,8 +285,8 @@ function RobotReadinessCell({ robot, mapText }: { robot: PhysicalRobotOption; ma
   )
 }
 
-function RobotDetailModal({ robot, strip, refreshing, onRefresh, onAssignMap, onManageKey, onClose }: {
-  robot: PhysicalRobotOption; strip?: ReactNode; refreshing: boolean; onRefresh: () => void; onAssignMap: () => void; onManageKey: () => void; onClose: () => void
+function RobotDetailModal({ robot, allRobots, strip, refreshing, onRefresh, onAssignMap, onManageKey, onClose }: {
+  robot: PhysicalRobotOption; allRobots?: PhysicalRobotOption[]; strip?: ReactNode; refreshing: boolean; onRefresh: () => void; onAssignMap: () => void; onManageKey: () => void; onClose: () => void
 }) {
   const credential = useRobotCredential(robot.robotCode, !robot.deactivatedAt)
   const keyChange = useRobotCredentialChange(robot.robotCode)
@@ -318,7 +321,7 @@ function RobotDetailModal({ robot, strip, refreshing, onRefresh, onAssignMap, on
             {robot.readiness.state !== 'READY' && robot.readiness.detail && <p className="mt-0.5 text-xs text-[#64748b]">{robot.readiness.detail}</p>}</div>}
           {isHeld(robot) && <p className="text-[13px] font-semibold text-amber-800">{setupText.held}</p>}
         </section>}
-        {!robot.deactivatedAt && <RobotSetupSteps robot={robot} keyStatus={key} credential={credential.data} next={next} titled={Boolean(mainLine)} refreshing={refreshing} onRefresh={onRefresh}
+        {!robot.deactivatedAt && <RobotSetupSteps robot={robot} allRobots={allRobots} keyStatus={key} credential={credential.data} next={next} titled={Boolean(mainLine)} refreshing={refreshing} onRefresh={onRefresh}
           onAssignMap={() => guard(onAssignMap)} onManageKey={() => guard(onManageKey)}
           keyChange={{ secret: keyChange.secret, pending: keyChange.pending, error: keyChange.error,
             issue: () => { if (credential.data) void keyChange.change('issue', credential.data) },
@@ -398,8 +401,8 @@ type KeyChange = { secret: RobotCredentialSecret | null; pending: boolean; error
  * on screen the Identity step stays open whatever the server says, so the key is never folded away. Done steps open on
  * demand to change or check again.
  */
-function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshing, onRefresh, onAssignMap, onManageKey, keyChange }: {
-  robot: PhysicalRobotOption; keyStatus: KeyStatus; credential?: RobotCredentialView; next: NextStep
+function RobotSetupSteps({ robot, allRobots, keyStatus, credential, next, titled, refreshing, onRefresh, onAssignMap, onManageKey, keyChange }: {
+  robot: PhysicalRobotOption; allRobots?: PhysicalRobotOption[]; keyStatus: KeyStatus; credential?: RobotCredentialView; next: NextStep
   /** The top of the dialog already titles the step to do, so the open step starts with its instruction instead. */
   titled: boolean; refreshing: boolean
   onRefresh: () => void; onAssignMap: () => void; onManageKey: () => void; keyChange: KeyChange
@@ -449,6 +452,11 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
   // the CURRENT key (BR-23c): the server clears the first connection whenever a key is issued, rotated or revoked.
   const identityDone = miniPc === 'installed' && keyStatus === 'active'
   const connectDone = identityDone && Boolean(robot.firstAcceptedSyncAt)
+  const hostMoved = isHostMoved(robot)
+  const hostRunningLine = connectDone && credential?.status === 'ACTIVE' && robot.lastHostname?.trim() && !robot.hostMovedToRobotId
+    ? setupText.identityRunningOnHost(credential.hint, robot.lastHostname.trim())
+    : null
+  const identityLine = hostRunningLine ?? (credential ? credentialStatusLine(credential) : null)
   const connectedLine = connectDone && setupText.identityConnected(credential?.hint ?? null, formatDateTime(robot.firstAcceptedSyncAt))
   const waitingLine = miniPc === 'installed' && !connectDone && credential?.status === 'ACTIVE' &&
     setupText.identityWaiting(credential.hint, credential.issuedAt ? formatTime(credential.issuedAt) : null, credential.issuedByName)
@@ -457,14 +465,15 @@ function RobotSetupSteps({ robot, keyStatus, credential, next, titled, refreshin
     ? { label: setupText.steps.identity, done: false, pending: true, hint: setupText.keyChecking }
     : { label: setupText.steps.identity, done: identityDone, canOpenEarly: true,
       hint: miniPc === 'issue' ? setupText.identityNoKey : miniPc === 'install' ? setupText.keyHint : '',
-      summary: identityDone && credential ? credentialStatusLine(credential) : undefined,
+      summary: identityDone && identityLine ? identityLine : undefined,
       content: <div className="space-y-2 text-[13px]">
         {miniPc === 'issue' && <button type="button" className={setupKind(IDENTITY_STEP)} disabled={keyChange.pending || Boolean(runningLine)} onClick={keyChange.issue}><KeyRound size={13} aria-hidden="true" />{keyChange.pending ? setupText.issuingKey : setupText.issueKey}</button>}
         {miniPc === 'install' && secret && <MiniPcSetupScript robotCode={robot.robotCode} secret={secret.secret} onDone={keyChange.clear} />}
         {(miniPc === 'issue' || miniPc === 'installed') && keyChange.error && <p role="alert" className="text-[#b23e31]">{keyChange.error}</p>}
         {miniPc === 'installed' && <>
-          <p className="text-[#334155]">{credential ? credentialStatusLine(credential) : setupText.keyUnknown}</p>
-          {identityDone && <p className="text-xs text-[#64748b]">{setupText.identityIssued}</p>}
+          <p className="text-[#334155]">{identityLine ?? setupText.keyUnknown}</p>
+          {hostMoved && <p className="text-xs text-[#475569]">{hostMovedText(robot, allRobots)}</p>}
+          {identityDone && !hostMoved && <p className="text-xs text-[#64748b]">{setupText.identityIssued}</p>}
           {/* Not connected yet: the one "Cấp lại khóa" in step 3 is the only way in, so the dialog link would be a second one. */}
           {robot.firstAcceptedSyncAt && <button type="button" className="text-xs font-semibold text-[#285c7d] underline-offset-2 hover:underline" onClick={onManageKey}>{setupText.lostKey}</button>}
         </>}

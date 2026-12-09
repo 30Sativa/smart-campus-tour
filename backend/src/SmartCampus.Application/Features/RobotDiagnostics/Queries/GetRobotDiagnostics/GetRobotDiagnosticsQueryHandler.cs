@@ -43,6 +43,9 @@ public sealed class GetRobotDiagnosticsQueryHandler(
         var diagnosticsFresh = diagnosticsSnapshot is not null &&
             diagnosticsSnapshot.ReceivedAt >= now - TimeSpan.FromSeconds(60);
 
+        var movedTo = robot.HostMovedToRobot
+            ?? (robot.HostMovedToRobotId is { } movedId ? robots.FirstOrDefault(r => r.Id == movedId) : null);
+
         return new RobotDiagnosticsDetailDto(
             robot.RobotCode,
             robot.DisplayName,
@@ -71,6 +74,13 @@ public sealed class GetRobotDiagnosticsQueryHandler(
             diagnosticsSnapshot?.Ros2,
             diagnosticsSnapshot?.Sensors,
             robot.IsDispatchEnabled,
-            lastRejected);
+            lastRejected,
+            robot.LastHostId,
+            robot.LastHostname,
+            robot.HostSeenAt,
+            robot.HostMovedToRobotId,
+            movedTo?.RobotCode,
+            movedTo?.DisplayName,
+            robot.HostMovedAt);
     }
 }

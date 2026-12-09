@@ -25,6 +25,7 @@ public sealed class ListPhysicalRobotsQueryHandler(
         var mappingByRobot = mappingSessions is null ? new Dictionary<Guid, Domain.Entities.MappingSession>()
             : (await mappingSessions.ListAsync(activeOnly: true, take: 100, ct)).ToDictionary(session => session.RobotId);
         var now = timeProvider.GetUtcNow();
+        var robotById = robots.ToDictionary(robot => robot.Id);
         return robots.Where(robot => query.IncludeDeactivated || !robot.IsDeactivated).Select(robot =>
         {
             latestByRobot.TryGetValue(robot.RobotCode, out var latest);
@@ -36,6 +37,8 @@ public sealed class ListPhysicalRobotsQueryHandler(
             var credentialStatus = robot.CredentialStatus;
             var mapLoad = BuildMapLoadView(robot, openLoadMap, latest, now, fleetSyncSettings);
             var reportingOnAssigned = RobotMapReadiness.IsReportingOnAssignedMap(robot, latest, now, fleetSyncSettings);
+            var movedTo = robot.HostMovedToRobot
+                ?? (robot.HostMovedToRobotId is { } movedId && robotById.TryGetValue(movedId, out var movedTarget) ? movedTarget : null);
             return new PhysicalRobotStatus(robot.Id, robot.RobotCode, robot.DisplayName,
                 robot.FirstAcceptedSyncAt, robot.FirstAcceptedMapKey, robot.FirstAcceptedFrameId,
                 connectionStatus, latest?.ReceivedAt, credentialStatus,
@@ -59,7 +62,14 @@ public sealed class ListPhysicalRobotsQueryHandler(
                 latest?.Report.FrameId,
                 mappingByRobot.TryGetValue(robot.Id, out var scan)
                     ? new Mapping.ActiveMappingSessionView(scan.Id, scan.AreaKey, scan.AreaKeyNavigation.DisplayName, scan.State, scan.StartedAt)
-                    : null);
+                    : null,
+                robot.LastHostId,
+                robot.LastHostname,
+                robot.HostSeenAt,
+                robot.HostMovedToRobotId,
+                movedTo?.RobotCode,
+                movedTo?.DisplayName,
+                robot.HostMovedAt);
         }).ToArray();
     }
 

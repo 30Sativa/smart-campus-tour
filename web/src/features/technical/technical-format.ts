@@ -1,5 +1,5 @@
 import { ApiError, apiErrorDetail } from '../../api/client'
-import { formatDateTime, formatDayMonth } from '../../components/ui/date-time'
+import { formatDateTime, formatDayMonth, formatTime } from '../../components/ui/date-time'
 import type { MapVersion, PhysicalRobotConnectionStatus, PhysicalRobotOption, RobotCredentialView } from './api/technical'
 import type { MappingSessionView } from './api/mapping-sessions'
 
@@ -10,6 +10,22 @@ export const connectionStatusLabel = (status: PhysicalRobotConnectionStatus) => 
   AWAITING_DATA: 'Đã xác nhận · Chưa nhận dữ liệu',
   WRONG_MAP: 'Sai bản đồ',
 })[status]
+
+/** The MiniPC last seen on this robot is now reporting as another robot (and this robot is not currently connected). */
+export const isHostMoved = (robot: Pick<PhysicalRobotOption, 'connectionStatus' | 'hostMovedToRobotId' | 'hostMovedAt'>) =>
+  robot.connectionStatus !== 'CONNECTED' && Boolean(robot.hostMovedToRobotId && robot.hostMovedAt)
+
+/** Shown in place of "Mất kết nối" when the MiniPC moved to another robot identity. */
+export const hostMovedText = (
+  robot: Pick<PhysicalRobotOption, 'lastHostname' | 'lastHostId' | 'hostMovedToRobotId' | 'hostMovedToRobotCode' | 'hostMovedAt'>,
+  allRobots?: ReadonlyArray<Pick<PhysicalRobotOption, 'id' | 'robotCode'>>,
+) => {
+  const host = robot.lastHostname?.trim() || robot.lastHostId?.trim() || 'này'
+  const target = robot.hostMovedToRobotCode?.trim()
+    || allRobots?.find(other => other.id === robot.hostMovedToRobotId)?.robotCode
+    || 'robot khác'
+  return `MiniPC ${host} đã chuyển sang ${target} lúc ${formatTime(robot.hostMovedAt)}`
+}
 
 /** What an older server appended before ADR-0090: editing the map on the MiniPC by hand, which the robot now does itself. */
 const manualMiniPcEdit = /\s*Đổi MapKey\/FrameId trên MiniPC\.?/
@@ -166,6 +182,7 @@ export const setupText = {
   identityWaiting: (hint: string | null, issuedAt: string | null, issuedByName: string | null) =>
     `Khóa …${hint ?? '????'}${issuedAt ? ` đã cấp lúc ${issuedAt} bởi ${issuedByName ?? 'lệnh trên máy chủ'}` : ' đã cấp'}. Đang chờ MiniPC kết nối bằng khóa này.`,
   identityConnected: (hint: string | null, connectedAt: string) => `Khóa …${hint ?? '????'} · MiniPC đã kết nối bằng khóa này lúc ${connectedAt}.`,
+  identityRunningOnHost: (hint: string | null, hostname: string) => `Khóa …${hint ?? '????'} · đang chạy trên ${hostname}`,
   /** The map step while step 3 is not done: the LoadMap waits (it does not expire) until the robot polls with the current key. */
   mapWaitsForKey: (mapText: string) => `Đã gán ${mapText}. Lệnh nạp sẽ được giao khi MiniPC kết nối bằng khóa hiện tại.`,
   /** Step 3 done, when no map is assigned yet. */

@@ -10,4 +10,6 @@ public sealed record RobotDiagnosticsReport(
     DateTimeOffset ReportedAt,
     MiniPcResourcesReport? MiniPc,
     Ros2SystemReport? Ros2,
-    SensorHealthReport? Sensors);
+    SensorHealthReport? Sensors,
+    string? HostId = null,
+    string? Hostname = null);

@@ -1,4 +1,6 @@
+using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Mapping;
+using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.Mapping;
 using FluentValidation;
 using MediatR;
@@ -59,6 +61,7 @@ public static class DependencyInjection
         services.AddScoped<MappingSessionLifecycle>();
 
         // Scoped use-case collaborators
+        services.AddScoped<IFleetRobotHostTracker, FleetRobotHostTracker>();
         services.AddScoped<TourBallotSignalQueue>();
         services.AddScoped<InvitationIssuer>();
         services.AddScoped<TourStartPreflight>();

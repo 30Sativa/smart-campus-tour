@@ -61,6 +61,7 @@ public sealed class GetTechnicalDashboardQueryHandler(
         int unconfirmedCount = 0;
         int wrongMapCount = 0;
         int heldCount = 0;
+        var robotById = robots.ToDictionary(r => r.Id);
 
         foreach (var robot in robots.Where(r => !r.IsDeactivated))
         {
@@ -150,6 +151,8 @@ public sealed class GetTechnicalDashboardQueryHandler(
 
             var syncFresh = telemetry is not null && telemetry.ReceivedAt >= now - fleetSyncSettings.SyncFreshness;
             var diagFresh = diagnostics is not null && diagnostics.ReceivedAt >= now - TimeSpan.FromSeconds(60);
+            var movedTo = robot.HostMovedToRobot
+                ?? (robot.HostMovedToRobotId is { } movedId && robotById.TryGetValue(movedId, out var movedTarget) ? movedTarget : null);
 
             robotSummaries.Add(new TechnicalRobotSummaryDto(
                 robot.Id,
@@ -179,7 +182,14 @@ public sealed class GetTechnicalDashboardQueryHandler(
                 diagnostics?.Sensors?.Lidar?.Status,
                 diagnostics?.Sensors?.Imu?.Status,
                 robot.IsDispatchEnabled,
-                lastRejected));
+                lastRejected,
+                robot.LastHostId,
+                robot.LastHostname,
+                robot.HostSeenAt,
+                robot.HostMovedToRobotId,
+                movedTo?.RobotCode,
+                movedTo?.DisplayName,
+                robot.HostMovedAt));
         }
 
         actionItems.AddRange(tourItems);
