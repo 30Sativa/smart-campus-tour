@@ -111,6 +111,7 @@ jobs:
           fi
 
   # Verification runs as three parallel jobs (they used to be one serial job of ~14 min).
+  # verify and verify-sql each start their own disposable SQL Server service.
   # Each runs one SMARTCAMPUS_VERIFY_STAGE of backend/scripts/verify; together they run
   # exactly the same checks and tests as the unset (all) stage used locally.
   # Job id stays `verify`: backend/scripts/test-ci-deployed-base.py reads the workflow up to it.
@@ -122,11 +123,24 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    # This job also needs SQL Server: 76 IntegrationTests use [SchemaV12Fact]..[SchemaV17Fact],
+    # which need SMARTCAMPUS_SCHEMA_TEST_CONNECTION but carry no Category=SqlIntegration trait,
+    # so `Category!=SqlIntegration` selects them. Without SQL they would skip and fail the
+    # strict result check. (Same environment as the old single job.)
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_PID: Developer
+          MSSQL_SA_PASSWORD: "Aa1!CI-${{ github.run_id }}-Run-${{ github.run_attempt }}"
+        ports:
+          - 1433:1433
     env:
-      # Strict mode: no unit/integration test may skip. SqlIntegration is excluded by
-      # filter here and runs in verify-sql; this job has no SQL Server.
+      # Strict mode: no unit/integration test may skip. Category=SqlIntegration runs in verify-sql.
       SMARTCAMPUS_REQUIRE_SQL_TESTS: "true"
       SMARTCAMPUS_VERIFY_STAGE: unit
+      SMARTCAMPUS_SCHEMA_TEST_CONNECTION: "Server=localhost,1433;Database=master;User ID=sa;Password=Aa1!CI-${{ github.run_id }}-Run-${{ github.run_attempt }};Encrypt=True;TrustServerCertificate=True;Connect Timeout=15"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -137,6 +151,28 @@ jobs:
           global-json-file: backend/global.json
           cache: true
           cache-dependency-path: backend/**/packages.lock.json
+
+      # Measured on main (5 runs, 09/12/2026): 0-1 s, because the container boots during
+      # "Initialize containers". Well under 60 s, so the CU27 Developer image is kept.
+      - name: Wait for SQL Server readiness
+        env:
+          SQLSERVER_CONTAINER_ID: ${{ job.services.sqlserver.id }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 40); do
+            if docker exec "$SQLSERVER_CONTAINER_ID" /bin/bash -c \
+              'export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"; /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -l 5 -Q "SELECT 1" -o /dev/null'; then
+              echo "SQL Server answered SELECT 1 after $SECONDS s."
+              exit 0
+            fi
+            state=$(docker inspect --format '{{.State.Status}}' "$SQLSERVER_CONTAINER_ID" 2>/dev/null || true)
+            [[ "$state" == running ]] || break
+            sleep 3
+          done
+          echo "SQL Server failed readiness: expected SELECT 1 within 120 seconds." >&2
+          docker inspect --format 'container={{.State.Status}} exit={{.State.ExitCode}}' "$SQLSERVER_CONTAINER_ID" || true
+          docker logs --tail 120 "$SQLSERVER_CONTAINER_ID" || true
+          exit 1
 
       - name: Build (-warnaserror) and run UnitTests + IntegrationTests (Category!=SqlIntegration)
         env:
