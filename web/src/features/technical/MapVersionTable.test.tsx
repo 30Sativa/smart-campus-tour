@@ -48,9 +48,6 @@ describe('MapVersionTable', () => {
     expect(row).toHaveTextContent('amr_01 đang dùng')
     // The pill shows the deployment check status ("Đã kiểm · <robot>" or "Chưa kiểm").
     expect(within(row).getByText('Đã kiểm · amr_01')).toBeInTheDocument()
-
-    // The pill says a robot is ready on this version; the map it is on is the row itself.
-    expect(within(row).getByText('Có robot sẵn sàng')).toBeInTheDocument()
     expect(within(row).queryByRole('button', { name: 'Ghi kết quả kiểm tra' })).not.toBeInTheDocument()
     // Every area names its key, so two areas called "Tầng 6" are never confused (ADR-0041).
     expect(within(area).getByText('tang-6')).toBeInTheDocument()

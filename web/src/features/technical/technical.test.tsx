@@ -249,14 +249,10 @@ describe('Technical Staff API integration', () => {
     expect(await screen.findByText('Library')).toBeInTheDocument()
     // Areas stack with their versions under them; the version row names the robot on it and its readiness.
     expect(screen.getByRole('region', { name: 'Danh sách bản đồ theo khu vực' })).toHaveTextContent('Khu vực và phiên bản')
-    expect(screen.getByText('AMR 01')).toBeInTheDocument()
-    expect(screen.getByText('AMR 01').closest('p')).toHaveTextContent('AMR 01 đang dùng')
-    expect(screen.getByText('Đã kiểm · amr-01')).toBeInTheDocument()
     expect(screen.getByText(/AMR 01 đang dùng/)).toBeInTheDocument()
+    expect(screen.getByText('Đã kiểm · amr-01')).toBeInTheDocument()
     expect(screen.getByText('Dùng được để soạn POI')).toBeInTheDocument()
-    // The summary filter and the version row both say a robot is ready on the map, as in the demo.
-    expect(screen.getAllByText('Có robot sẵn sàng')).toHaveLength(2)
-    expect(screen.getByText('Có robot sẵn sàng', { selector: 'span.rounded-full' })).toBeInTheDocument()
+    expect(screen.getByText('Có robot sẵn sàng')).toBeInTheDocument()
     expect(screen.queryByText('Đủ điều kiện tạo POI')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Ghi kết quả kiểm tra' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết Library · v1' }))

@@ -1,8 +1,5 @@
 import { ApiError, apiErrorDetail } from '../../api/client'
 import { formatDateTime, formatDayMonth, formatTime } from '../../components/ui/date-time'
-import type { MapVersion, PhysicalRobotConnectionStatus, PhysicalRobotOption, RobotCredentialView } from './api/technical'
-
-import { formatDateTime, formatDayMonth } from '../../components/ui/date-time'
 import type { StatusTone } from '../../components/ui/status-tone'
 import type { DeploymentCheck, MapVersion, MapVersionItem, PhysicalRobotConnectionStatus, PhysicalRobotOption, RobotCredentialView } from './api/technical'
 import type { MappingSessionView } from './api/mapping-sessions'
