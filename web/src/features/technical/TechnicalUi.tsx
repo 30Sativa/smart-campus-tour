@@ -245,11 +245,13 @@ export type SetupStep = { label: string; done: boolean; hint: string; action?: R
  * wizard. Each step holds its own content and buttons, so a job has one place: the step to do (`current`, decided by
  * the caller) is open; a done step is one line that opens on "Xem / đổi"; a step not reached yet has no button.
  */
-export function SetupSteps({ title, steps, current, currentTitled = false, note }: { title: string; steps: SetupStep[]; current: number | null
+export function SetupSteps({ title, steps, current, currentTitled = false, note, footer }: { title: string; steps: SetupStep[]; current: number | null
   /** A title above the list already names the step to do: its row keeps the name for screen readers only and starts with the hint. */
   currentTitled?: boolean
   /** One line between the title and the steps, about the whole list (e.g. the robot is scanning a map). */
-  note?: ReactNode }) {
+  note?: ReactNode
+  /** Optional footer below the steps inside the section (e.g. robot navigation controls). */
+  footer?: ReactNode }) {
   const [opened, setOpened] = useState<ReadonlySet<number>>(() => new Set())
   const uid = useId()
   const toggle = (index: number) => setOpened(previous => {
@@ -297,6 +299,7 @@ export function SetupSteps({ title, steps, current, currentTitled = false, note 
           )
         })}
       </ol>
+      {footer && <div className="mt-3 border-t border-[#f1f5f9] pt-3">{footer}</div>}
     </section>
   )
 }

@@ -42,6 +42,8 @@ public partial class ApplicationDbContext : DbContext
 
     public virtual DbSet<PoiNarrationRevision> PoiNarrationRevisions { get; set; }
 
+    public virtual DbSet<PoiCheckRun> PoiCheckRuns { get; set; }
+
     public virtual DbSet<PoiVerificationRecord> PoiVerificationRecords { get; set; }
 
     public virtual DbSet<RefreshToken> RefreshTokens { get; set; }
@@ -735,6 +737,10 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.LastHostname).HasMaxLength(128);
             entity.Property(e => e.HostSeenAt).HasPrecision(3);
             entity.Property(e => e.HostMovedAt).HasPrecision(3);
+            entity.Property(e => e.NavChangedAt).HasPrecision(3);
+            entity.Property(e => e.LastNavErrorCode).HasMaxLength(100);
+            entity.Property(e => e.LastNavErrorMessage).HasMaxLength(2000);
+            entity.Property(e => e.LastNavErrorAt).HasPrecision(3);
             entity.HasIndex(e => e.LastHostId, "IX_Robots_LastHostId")
                 .HasFilter("([LastHostId] IS NOT NULL)");
 
@@ -802,13 +808,17 @@ public partial class ApplicationDbContext : DbContext
 
             entity.HasIndex(e => new { e.TourId, e.IssuedAt }, "IX_RobotCommands_Tour");
 
-            entity.HasIndex(e => e.LegId, "UX_RobotCommands_OneGoToPerLeg")
+            entity.HasIndex(e => new { e.TourId, e.LegId }, "UX_RobotCommands_OneGoToPerLeg")
                 .IsUnique()
-                .HasFilter("([Kind]='GoTo')");
+                .HasFilter("([Kind]='GoTo' AND [Purpose]='TOUR')");
 
-            entity.HasIndex(e => e.LegId, "UX_RobotCommands_OneOpenCancelPerLeg")
+            entity.HasIndex(e => new { e.TourId, e.LegId }, "UX_RobotCommands_OneOpenCancelPerLeg")
                 .IsUnique()
-                .HasFilter("([Kind]='Cancel' AND [IsOpen]=(1))");
+                .HasFilter("([Kind]='Cancel' AND [Purpose]='TOUR' AND [IsOpen]=(1))");
+
+            entity.HasIndex(e => e.TargetCommandId, "UX_RobotCommands_OneOpenCancelPerTarget")
+                .IsUnique()
+                .HasFilter("([Kind]='Cancel' AND [IsOpen]=(1) AND [TargetCommandId] IS NOT NULL)");
 
             entity.HasIndex(e => e.RobotId, "UX_RobotCommands_OneOpenPrimary")
                 .IsUnique()
@@ -1594,6 +1604,70 @@ public partial class ApplicationDbContext : DbContext
                 .HasForeignKey(d => d.UserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_UserRoles_UserId");
+        });
+
+        modelBuilder.Entity<PoiCheckRun>(entity =>
+        {
+            entity.ToTable("PoiCheckRuns");
+
+            entity.HasIndex(e => new { e.PoiRevisionId, e.StartedAt }, "IX_PoiCheckRuns_PoiRevision_StartedAt")
+                .IsDescending(false, true);
+
+            entity.HasIndex(e => e.RobotCommandId, "UX_PoiCheckRuns_RobotCommand")
+                .IsUnique();
+
+            entity.HasIndex(e => e.PhysicalRobotId, "UX_PoiCheckRuns_OneOpenPerRobot")
+                .IsUnique()
+                .HasFilter("([Status] IN ('Queued', 'Running'))");
+
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.StartedAt).HasPrecision(3);
+            entity.Property(e => e.Status)
+                .HasMaxLength(20)
+                .IsUnicode(false);
+            entity.Property(e => e.FailureCode).HasMaxLength(100);
+            entity.Property(e => e.FailureMessage).HasMaxLength(1000);
+            entity.Property(e => e.CameraConfirmedAt).HasPrecision(3);
+            entity.Property(e => e.CameraNote).HasMaxLength(1000);
+            entity.Property(e => e.Result)
+                .HasMaxLength(10)
+                .IsUnicode(false);
+            entity.Property(e => e.FinishedAt).HasPrecision(3);
+
+            entity.HasOne(d => d.PoiRevision).WithMany()
+                .HasForeignKey(d => d.PoiRevisionId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_PoiCheckRuns_PoiRevisionId");
+
+            entity.HasOne(d => d.Proposal).WithMany()
+                .HasForeignKey(d => d.ProposalId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_PoiCheckRuns_ProposalId");
+
+            entity.HasOne(d => d.MapVersion).WithMany()
+                .HasForeignKey(d => d.MapVersionId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_PoiCheckRuns_MapVersionId");
+
+            entity.HasOne(d => d.PhysicalRobot).WithMany(p => p.PoiCheckRuns)
+                .HasForeignKey(d => d.PhysicalRobotId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_PoiCheckRuns_PhysicalRobotId");
+
+            entity.HasOne(d => d.RobotCommand).WithOne()
+                .HasForeignKey<PoiCheckRun>(d => d.RobotCommandId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_PoiCheckRuns_RobotCommandId");
+
+            entity.HasOne(d => d.StartedByUser).WithMany()
+                .HasForeignKey(d => d.StartedByUserId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_PoiCheckRuns_StartedByUserId");
+
+            entity.HasOne(d => d.CameraConfirmedByUser).WithMany()
+                .HasForeignKey(d => d.CameraConfirmedByUserId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_PoiCheckRuns_CameraConfirmedByUserId");
         });
 
         OnModelCreatingPartial(modelBuilder);

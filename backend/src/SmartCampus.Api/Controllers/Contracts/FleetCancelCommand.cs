@@ -1,16 +1,10 @@
-using FluentValidation;
-using FluentValidation.Results;
-using MediatR;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
-using SmartCampus.Api.Common.Authentication;
-using SmartCampus.Api.Common.RateLimiting;
-using SmartCampus.Api.Common.Responses;
-using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
-using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
-using SmartCampus.Domain.Entities;
+using System.Text.Json.Serialization;
 
 namespace SmartCampus.Api.Controllers;
 
-public sealed record FleetCancelCommand(Guid CommandId, string Kind, Guid LegId, DateTimeOffset IssuedAt);
+public sealed record FleetCancelCommand(
+    Guid CommandId,
+    string Kind,
+    Guid? LegId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? TargetCommandId,
+    DateTimeOffset IssuedAt);

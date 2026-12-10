@@ -55,6 +55,16 @@ public partial class Robot
 
     public DateTimeOffset? HostMovedAt { get; set; }
 
+    public bool NavActive { get; set; }
+
+    public DateTimeOffset? NavChangedAt { get; set; }
+
+    public string? LastNavErrorCode { get; set; }
+
+    public string? LastNavErrorMessage { get; set; }
+
+    public DateTimeOffset? LastNavErrorAt { get; set; }
+
     public bool IsDispatchEnabled { get; set; }
 
     public bool NeedsInspection { get; set; }
@@ -90,6 +100,8 @@ public partial class Robot
     public virtual Robot? HostMovedToRobot { get; set; }
 
     public virtual ICollection<PoiImportReceipt> PoiImportReceipts { get; set; } = new List<PoiImportReceipt>();
+
+    public virtual ICollection<PoiCheckRun> PoiCheckRuns { get; set; } = new List<PoiCheckRun>();
 
     public virtual ICollection<PoiVerificationRecord> PoiVerificationRecords { get; set; } = new List<PoiVerificationRecord>();
 

@@ -27,6 +27,11 @@ public sealed class EfPhysicalRobotRepository(ApplicationDbContext dbContext) : 
             .Where(command => command.Kind == RobotCommandKinds.LoadMap && command.IsOpen)
             .ToArrayAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<RobotCommand>> ListOpenNavCommandsAsync(CancellationToken cancellationToken) =>
+        await dbContext.RobotCommands.AsNoTracking()
+            .Where(command => command.Purpose == RobotCommandPurposes.Nav && command.IsOpen)
+            .ToArrayAsync(cancellationToken);
+
     public async Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksAsync(CancellationToken cancellationToken) =>
         await LatestPhysicalRobotDeploymentChecks.Query(dbContext).ToArrayAsync(cancellationToken);
 

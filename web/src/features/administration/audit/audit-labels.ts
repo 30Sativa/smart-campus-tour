@@ -84,6 +84,11 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: Record<string, strin
     POI_PROPOSAL_CREATED: 'Tạo đề xuất POI', POI_PROPOSAL_REVISION_CREATED: 'Tạo phiên bản POI', POI_PROPOSAL_SUBMITTED: 'Gửi kiểm chứng POI',
     POI_PROPOSAL_DISCARDED: 'Bỏ đề xuất POI', POI_PROPOSAL_RETIRED: 'Ngưng dùng POI', POI_PROPOSAL_REACTIVATED: 'Dùng lại POI', POI_PROPOSAL_RESUBMITTED_SAME_POSE: 'Gửi kiểm lại POI cùng vị trí', POI_TECHNICAL_VERIFIED: 'Kiểm chứng POI đạt', POI_TECHNICAL_REJECTED: 'Kiểm chứng POI không đạt',
     POI_POSE_IMPORT_COMPLETED: 'Nhập POI từ file', POI_POSE_CAPTURE_VERIFIED: 'Ghi nhận vị trí trực tiếp trên robot',
+    POI_CHECK_RUN_STARTED: 'Bắt đầu chạy robot kiểm chứng POI', POI_CHECK_RUN_RUNNING: 'Robot đang di chuyển tới POI',
+    POI_CHECK_RUN_ARRIVED: 'Robot đã tới điểm POI', POI_CHECK_RUN_DEVIATED: 'Robot tới POI lệch quá ngưỡng',
+    POI_CHECK_RUN_FAILED: 'Chạy robot kiểm chứng POI thất bại', POI_CHECK_RUN_TIMED_OUT: 'Quá giờ chạy robot kiểm chứng POI',
+    POI_CHECK_RUN_CANCELLED: 'Hủy lượt kiểm chứng POI', POI_CHECK_RUN_CAMERA_CONFIRMED: 'Xác nhận hình ảnh camera POI đạt',
+    POI_CHECK_RUN_CAMERA_REJECTED: 'Xác nhận hình ảnh camera POI không đạt',
     POI_NARRATION_DRAFT_CREATED: 'Viết bản thuyết minh đang soạn', POI_NARRATION_DRAFT_EDITED: 'Sửa bản thuyết minh đang soạn',
     POI_NARRATION_APPROVED: 'Duyệt thuyết minh', POI_NARRATION_DISCARDED: 'Bỏ bản thuyết minh đang soạn',
   } },
@@ -97,6 +102,7 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: Record<string, strin
     ROBOT_HOST_CHANGED: 'Đổi máy điều khiển của robot',
     ROBOT_MAP_ASSIGNED: 'Gán bản đồ cho robot', ROBOT_MAP_CLEARED: 'Gỡ bản đồ khỏi robot', ROBOT_MAP_RELOAD_REQUESTED: 'Yêu cầu robot nạp lại bản đồ',
     ROBOT_CREDENTIAL_ISSUED: 'Cấp khóa robot', ROBOT_CREDENTIAL_ROTATED: 'Cấp lại khóa robot', ROBOT_CREDENTIAL_REVOKED: 'Thu hồi khóa robot',
+    ROBOT_NAV_START_REQUESTED: 'Yêu cầu bật dẫn đường robot', ROBOT_NAV_STOP_REQUESTED: 'Yêu cầu tắt dẫn đường robot',
   } },
 ]
 
@@ -107,6 +113,7 @@ const ACTION_LABELS: Record<string, string> = Object.assign({}, ...AUDIT_ACTION_
 const ENTITY_LABELS: Record<string, string> = {
   User: 'Tài khoản', Tour: 'Tour', GroupRegistration: 'Đăng ký đoàn', RosterRow: 'Dòng danh sách', RosterEmailChangeRequest: 'Yêu cầu đổi email',
   Invitation: 'Lời mời', Route: 'Tuyến', RouteRevision: 'Phiên bản tuyến', Poi: 'POI', PoiProposal: 'POI', PoiProposalRevision: 'Phiên bản POI', PoiNarrationRevision: 'Thuyết minh POI',
+  PoiCheckRun: 'Lượt kiểm chứng POI',
   MapVersion: 'Bản đồ', Robot: 'Robot', PoiImport: 'Nhập POI', TourScheduleBlock: 'Khoá lịch',
 }
 const RESULT_LABELS: Record<string, { label: string; tone: 'ok' | 'warn' | 'danger' | 'muted' }> = {

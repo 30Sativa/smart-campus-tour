@@ -1,9 +1,11 @@
 using System.Globalization;
 using System.Text.Json;
 using MediatR;
+using SmartCampus.Application.Common.Abstractions.MapPoi;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.MapPoi;
 using SmartCampus.Application.Features.Mapping;
 using SmartCampus.Application.Features.Routes;
 using SmartCampus.Domain.Entities;
@@ -16,7 +18,9 @@ namespace SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
 /// Accepted whatever <c>FleetCommands:Enabled</c> says: what the robot reports it did is never refused.
 /// </summary>
 public sealed class ReportCommandResultCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations,
-    IRouteRevisionRepository revisions, TimeProvider clock, ITourVoteRepository votes, MappingSessionLifecycle? mapping = null)
+    IRouteRevisionRepository revisions, TimeProvider clock, ITourVoteRepository votes, MappingSessionLifecycle? mapping = null,
+    IPoiCheckRunRepository? poiCheckRuns = null, FleetCommandSettings? settings = null,
+    ITechnicalNavAndPoiCheckNotifier? navNotifier = null)
     : IRequestHandler<ReportCommandResultCommand, CommandResultAck>
 {
     public async Task<CommandResultAck> Handle(ReportCommandResultCommand result, CancellationToken ct)
@@ -28,6 +32,10 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
             return await HandleLoadMapAsync(result, ct);
         if (RobotCommandKinds.IsMapping(known.Kind))
             return await HandleMappingAsync(known.RobotId, result, ct);
+        if (RobotCommandKinds.IsNav(known.Kind))
+            return await HandleNavAsync(known.RobotId, result, ct);
+        if (known.Purpose == RobotCommandPurposes.PoiCheck)
+            return await HandlePoiCheckAsync(known.RobotId, result, ct);
 
         var tour = await registrations.LockTourAsync(known.TourId!.Value, ct) ?? throw new NotFoundException("Không tìm thấy Tour của lệnh.");
         var command = await repository.LockCommandAsync(result.CommandId, ct) ?? throw new NotFoundException("Không tìm thấy lệnh của robot này.", "COMMAND_NOT_FOUND");
@@ -96,6 +104,190 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
                 throw NotAllowed();
         }
         await mapping.OnResultAsync(command, result.MapLoad?.PackageSha256, now, ct);
+        return new(true, false, command.State);
+    }
+
+    private async Task<CommandResultAck> HandleNavAsync(Guid robotId, ReportCommandResultCommand result, CancellationToken ct)
+    {
+        if (poiCheckRuns is null) throw NotAllowed();
+        var robot = await poiCheckRuns.LockPhysicalRobotAsync(robotId, ct)
+            ?? throw new NotFoundException("Physical robot", robotId);
+        var command = await repository.LockCommandAsync(result.CommandId, ct)
+            ?? throw new NotFoundException("Không tìm thấy lệnh của robot này.", "COMMAND_NOT_FOUND");
+        if (CheckConfigurationResult(command, result) is { } repeat) return repeat;
+
+        var now = clock.GetUtcNow();
+        switch (result.Phase, command.State)
+        {
+            case (CommandResultPhases.Accepted, RobotCommandStates.Delivered):
+                command.Accept(now);
+                return new(true, false, command.State);
+            case (CommandResultPhases.Rejected, RobotCommandStates.Delivered):
+                command.Reject(now, result.Reason);
+                robot.LastNavErrorCode = result.Reason ?? "REJECTED";
+                robot.LastNavErrorMessage = result.MapLoad?.LogTail;
+                robot.LastNavErrorAt = now;
+                navNotifier?.RobotNavUpdated(robot.Id, robot.NavActive, null);
+                return new(true, false, command.State);
+            case (CommandResultPhases.Terminal, RobotCommandStates.Delivered or RobotCommandStates.Accepted):
+                command.Finish(result.Outcome!, now, result.Reason);
+                if (result.Outcome == RobotCommandStates.Arrived)
+                {
+                    robot.NavActive = result.MapLoad?.NavActive ?? (command.Kind == RobotCommandKinds.StartNav);
+                    robot.NavChangedAt = now;
+                    robot.LastNavErrorCode = null;
+                    robot.LastNavErrorMessage = null;
+                    robot.LastNavErrorAt = null;
+                }
+                else
+                {
+                    if (result.MapLoad?.NavActive is { } navActive)
+                    {
+                        robot.NavActive = navActive;
+                        robot.NavChangedAt = now;
+                    }
+                    robot.LastNavErrorCode = result.Reason ?? (command.Kind == RobotCommandKinds.StartNav ? "NAV_START_FAILED" : "NAV_STOP_FAILED");
+                    robot.LastNavErrorMessage = result.MapLoad?.LogTail;
+                    robot.LastNavErrorAt = now;
+                }
+                navNotifier?.RobotNavUpdated(robot.Id, robot.NavActive, null);
+                return new(true, false, command.State);
+            default:
+                throw NotAllowed();
+        }
+    }
+
+    private async Task<CommandResultAck> HandlePoiCheckAsync(Guid robotId, ReportCommandResultCommand result, CancellationToken ct)
+    {
+        if (poiCheckRuns is null) throw NotAllowed();
+        await poiCheckRuns.LockPhysicalRobotAsync(robotId, ct);
+        var command = await repository.LockCommandAsync(result.CommandId, ct)
+            ?? throw new NotFoundException("Không tìm thấy lệnh của robot này.", "COMMAND_NOT_FOUND");
+        if (CheckConfigurationResult(command, result) is { } repeat) return repeat;
+
+        var now = clock.GetUtcNow();
+        if (command.Kind == RobotCommandKinds.Cancel)
+        {
+            if (result.Phase == CommandResultPhases.Accepted && command.State == RobotCommandStates.Delivered)
+                command.CloseCancel(now);
+            else if (result.Phase == CommandResultPhases.Rejected && command.State == RobotCommandStates.Delivered)
+                command.Reject(now, result.Reason);
+            else if (command.IsOpen)
+                command.CloseCancel(now);
+            return new(true, false, command.State);
+        }
+
+        if (!command.IsOpen && result.Phase == CommandResultPhases.Terminal)
+            return new(true, true, command.State);
+
+        var wasUnknown = command.State == RobotCommandStates.Unknown;
+        Transition(command, result, now);
+
+        if (command.Kind != RobotCommandKinds.GoTo || wasUnknown)
+            return new(true, false, command.State);
+
+        var run = await poiCheckRuns.LockByCommandIdAsync(command.Id, ct);
+        if (!command.IsOpen && await poiCheckRuns.LockOpenPoiCheckCancelAsync(command.Id, ct) is { } cancel)
+            cancel.CloseCancel(now);
+
+        if (run is null || !PoiCheckRunStatuses.IsOpen(run.Status))
+            return new(true, false, command.State);
+
+        if (command.State == RobotCommandStates.Rejected)
+        {
+            run.Status = PoiCheckRunStatuses.Failed;
+            run.Result = PoiCheckRunResults.Fail;
+            run.FailureCode = result.Reason ?? "REJECTED";
+            run.FailureMessage = "Robot từ chối lệnh kiểm tra POI.";
+            run.FinishedAt = now;
+            poiCheckRuns.AddAuditLog(new AuditLog
+            {
+                RobotId = run.PhysicalRobotId,
+                Action = "POI_CHECK_RUN_FAILED",
+                EntityType = "PoiCheckRun",
+                EntityId = run.Id.ToString("D"),
+                ResultCode = run.FailureCode,
+                OccurredAt = now
+            });
+            navNotifier?.PoiCheckRunUpdated(run.Id, run.PoiRevisionId, run.ProposalId, run.Status, run.Result);
+        }
+        else if (command.State == RobotCommandStates.Arrived)
+        {
+            var eval = PoiArrivalEvaluator.Evaluate(
+                run.MapVersionId,
+                (double)command.X!.Value,
+                (double)command.Y!.Value,
+                (double)command.Yaw!.Value,
+                result.ArrivedPose?.X,
+                result.ArrivedPose?.Y,
+                result.ArrivedPose?.YawDeg,
+                result.ArrivedPose?.FrameId,
+                result.ArrivedPose?.MapVersionId,
+                settings ?? new FleetCommandSettings());
+
+            run.ArrivedX = result.ArrivedPose?.X;
+            run.ArrivedY = result.ArrivedPose?.Y;
+            run.ArrivedYawDeg = result.ArrivedPose?.YawDeg;
+            run.DistanceErrorM = eval.DistanceErrorM;
+            run.YawErrorDeg = eval.YawErrorDeg;
+
+            if (eval.IsWithinTolerance)
+            {
+                run.Status = PoiCheckRunStatuses.Arrived;
+            }
+            else if (!eval.IsMapMatch)
+            {
+                run.Status = PoiCheckRunStatuses.Failed;
+                run.Result = PoiCheckRunResults.Fail;
+                run.FailureCode = eval.FailureCode;
+                run.FailureMessage = eval.FailureMessage;
+                run.FinishedAt = now;
+            }
+            else
+            {
+                run.Status = PoiCheckRunStatuses.Deviated;
+                run.Result = PoiCheckRunResults.Fail;
+                run.FailureCode = eval.FailureCode;
+                run.FailureMessage = eval.FailureMessage;
+                run.FinishedAt = now;
+            }
+            poiCheckRuns.AddAuditLog(new AuditLog
+            {
+                RobotId = run.PhysicalRobotId,
+                Action = run.Status switch
+                {
+                    PoiCheckRunStatuses.Arrived => "POI_CHECK_RUN_ARRIVED",
+                    PoiCheckRunStatuses.Deviated => "POI_CHECK_RUN_DEVIATED",
+                    _ => "POI_CHECK_RUN_FAILED"
+                },
+                EntityType = "PoiCheckRun",
+                EntityId = run.Id.ToString("D"),
+                ResultCode = run.FailureCode ?? run.Status,
+                OccurredAt = now
+            });
+            navNotifier?.PoiCheckRunUpdated(run.Id, run.PoiRevisionId, run.ProposalId, run.Status, run.Result);
+        }
+        else if (command.State is RobotCommandStates.Failed or RobotCommandStates.Cancelled)
+        {
+            run.Status = command.State == RobotCommandStates.Cancelled ? PoiCheckRunStatuses.Cancelled : PoiCheckRunStatuses.Failed;
+            run.Result = PoiCheckRunResults.Fail;
+            run.FailureCode = result.Reason ?? (command.State == RobotCommandStates.Cancelled ? "CANCELLED" : "NAVIGATION_FAILED");
+            run.FailureMessage = command.State == RobotCommandStates.Cancelled
+                ? "Lệnh kiểm tra POI đã bị hủy."
+                : "Robot điều hướng tới POI thất bại.";
+            run.FinishedAt = now;
+            poiCheckRuns.AddAuditLog(new AuditLog
+            {
+                RobotId = run.PhysicalRobotId,
+                Action = run.Status == PoiCheckRunStatuses.Cancelled ? "POI_CHECK_RUN_CANCELLED" : "POI_CHECK_RUN_FAILED",
+                EntityType = "PoiCheckRun",
+                EntityId = run.Id.ToString("D"),
+                ResultCode = run.FailureCode,
+                OccurredAt = now
+            });
+            navNotifier?.PoiCheckRunUpdated(run.Id, run.PoiRevisionId, run.ProposalId, run.Status, run.Result);
+        }
+
         return new(true, false, command.State);
     }
 

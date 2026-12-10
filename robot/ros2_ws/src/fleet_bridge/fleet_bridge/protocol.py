@@ -104,6 +104,7 @@ def build_report(
     planned_path: dict[str, object] | None = None,
     host_id: str | None = None,
     hostname: str | None = None,
+    nav_active: bool | None = None,
 ) -> dict[str, object]:
     if not ROBOT_CODE_PATTERN.fullmatch(robot_code):
         raise ValueError('robot code is not valid for Fleet Sync v1')
@@ -143,6 +144,8 @@ def build_report(
         report['hostId'] = host_id
     if hostname:
         report['hostname'] = hostname
+    if nav_active is not None:
+        report['navActive'] = nav_active
     return report
 
 
