@@ -65,7 +65,7 @@ case "$bootstrap_hash" in
 esac
 
 if [[ "$schema_version" == 1.32 ]]; then
-  [[ "$bootstrap_hash" == "$v131_hash" || "$recognized_snapshot" == true ]] || {
+  [[ "$bootstrap_hash" == "$v132_hash" || "$recognized_snapshot" == true ]] || {
     echo 'Schema version marker reports 1.32 but the snapshot marker is unknown or absent; refusing to complete grants.' >&2
     exit 1
   }
@@ -883,5 +883,6 @@ apply patches/upgrade-v1.27-to-v1.28-robot-self-load-map.sql
 apply patches/upgrade-v1.28-to-v1.29-robot-map-scan.sql
 apply patches/upgrade-v1.29-to-v1.30-robot-host-identity.sql
 apply patches/upgrade-v1.30-to-v1.31-mapping-first-preview.sql
+apply patches/upgrade-v1.31-to-v1.32-nav-and-poi-check.sql
 apply_runtime_grants
 exec /bin/bash /deployment/init-db.sh --check-only

@@ -32,7 +32,7 @@ public sealed class PoiCheckAndNavSqlTests
             "SELECT CONVERT(nvarchar(32), value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
         Assert.NotNull(await db.ScalarAsync<int?>(
             "SELECT OBJECT_ID(N'dbo.PoiCheckRuns', N'U');"));
-        Assert.NotNull(await db.ScalarAsync<int?>(
+        Assert.NotNull(await db.ScalarAsync<short?>(
             "SELECT COL_LENGTH(N'dbo.Robots', N'NavActive');"));
     }
 
@@ -119,19 +119,21 @@ public sealed class PoiCheckAndNavSqlTests
         public Guid TechnicalId { get; }
         public Guid RobotId { get; }
         public Guid MapVersionId { get; }
+        public string MapKey { get; }
         public Guid RevisionId { get; }
         public Guid StreamId { get; } = Guid.NewGuid();
         public DateTimeOffset Now { get; } = new(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
 
         private readonly IFleetTelemetryStore telemetry;
 
-        private Harness(SchemaV11Tests.TestDatabase db, ServiceProvider services, Guid technicalId, Guid robotId, Guid mapVersionId, Guid revisionId)
+        private Harness(SchemaV11Tests.TestDatabase db, ServiceProvider services, Guid technicalId, Guid robotId, Guid mapVersionId, string mapKey, Guid revisionId)
         {
             Database = db;
             Services = services;
             TechnicalId = technicalId;
             RobotId = robotId;
             MapVersionId = mapVersionId;
+            MapKey = mapKey;
             RevisionId = revisionId;
             telemetry = services.GetRequiredService<IFleetTelemetryStore>();
         }
@@ -161,33 +163,37 @@ public sealed class PoiCheckAndNavSqlTests
                 INSERT INTO dbo.UserRoles(UserId, Role) VALUES ('{techId}', 'TechnicalStaff'), ('{staffId}', 'Staff');
                 """);
 
-            using var scope = provider.CreateScope();
-            var sender = scope.ServiceProvider.GetRequiredService<ISender>();
-            var reg = await sender.Send(new RegisterPhysicalRobotCommand(techId, new("AMR Check")));
+            async Task<T> SendInScope<T>(IRequest<T> request)
+            {
+                using var scope = provider.CreateScope();
+                return await scope.ServiceProvider.GetRequiredService<ISender>().Send(request);
+            }
+
+            var reg = await SendInScope(new RegisterPhysicalRobotCommand(techId, new("AMR Check")));
             var actualRobotId = reg.Id;
             await db.ExecuteAsync($"UPDATE dbo.Robots SET RobotCode = '{RobotCode}' WHERE Id = '{actualRobotId}';");
 
             var zipBytes = BuildMapZip();
-            var map = await sender.Send(new CreateMapVersionCommand(techId, new CreateMapVersionRequest("main", "Khu A", Guid.NewGuid(), zipBytes)));
+            var map = await SendInScope(new CreateMapVersionCommand(techId, new CreateMapVersionRequest("main", "Khu A", Guid.NewGuid(), zipBytes)));
 
-            var assignRobot = await sender.Send(new ListPhysicalRobotsQuery(true));
+            var assignRobot = await SendInScope(new ListPhysicalRobotsQuery(true));
             var rv = assignRobot.Single(r => r.Id == actualRobotId).RowVersion;
-            await sender.Send(new ChangePhysicalRobotMapAssignmentCommand(actualRobotId, techId, Guid.NewGuid(), rv, map.Id));
-            var loadPoll = await sender.Send(new PollRobotCommandCommand(RobotCode, Guid.NewGuid()));
-            if (loadPoll.Command is { Kind: RobotCommandKinds.LoadMap } lm)
-            {
-                await sender.Send(new ReportCommandResultCommand(RobotCode, lm.Id, null, lm.DeliveredStreamId!.Value,
-                    CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero)));
-            }
+            await SendInScope(new ChangePhysicalRobotMapAssignmentCommand(actualRobotId, techId, Guid.NewGuid(), rv, map.Id));
+            var loadStream = Guid.NewGuid();
+            var loadPoll = await SendInScope(new PollRobotCommandCommand(RobotCode, loadStream));
+            Assert.NotNull(loadPoll.Command);
+            Assert.Equal(RobotCommandKinds.LoadMap, loadPoll.Command!.Kind);
+            await SendInScope(new ReportCommandResultCommand(RobotCode, loadPoll.Command.Id, null, loadStream,
+                CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero)));
 
-            var poi = await sender.Send(new CreatePoiProposalCommand(staffId, new CreatePoiProposalRequest(
+            var poi = await SendInScope(new CreatePoiProposalCommand(staffId, new CreatePoiProposalRequest(
                 Guid.NewGuid(),
                 new PoiProposalDraft(map.Id, "Cổng chính", "Điểm đón", null, 1.0m, 2.0m, 0.0m, "FRONT"),
                 new PoiNarrationDraft("Chào mừng."))));
-            await sender.Send(new SubmitPoiProposalCommand(staffId, poi.Id, new SubmitPoiProposalRequest(
+            await SendInScope(new SubmitPoiProposalCommand(staffId, poi.Id, new SubmitPoiProposalRequest(
                 Guid.NewGuid(), poi.CurrentRevision, poi.RowVersion)));
 
-            return new Harness(db, provider, techId, actualRobotId, map.Id, poi.Revision.Id);
+            return new Harness(db, provider, techId, actualRobotId, map.Id, map.MapKey, poi.Revision.Id);
         }
 
         public async Task EnableNavAsync()
@@ -204,8 +210,8 @@ public sealed class PoiCheckAndNavSqlTests
 
         public void PushHealthyTelemetry()
         {
-            var robot = new FleetRobotIdentity(RobotCode, "PHYSICAL", "AMR Check", false, "main_v1", "map");
-            var report = new FleetTelemetryReport(RobotCode, StreamId, 1, Now, "main_v1", "map",
+            var robot = new FleetRobotIdentity(RobotCode, "PHYSICAL", "AMR Check", false, MapKey, "map");
+            var report = new FleetTelemetryReport(RobotCode, StreamId, 1, Now, MapKey, "map",
                 new FleetPose(1.0, 2.0, 0.0, Now), "IDLE", null, true, true, null, 95.0, NavActive: true);
             telemetry.ApplyAsync(new FleetTelemetrySnapshot(robot, report, Now), CancellationToken.None).GetAwaiter().GetResult();
         }
