@@ -265,318 +265,324 @@ public sealed class TourManagementEndpointTests
         Assert.False(tour.GetProperty("register").GetProperty("allowed").GetBoolean());
     }
 
-    [SchemaV11Fact]
-    public async Task VersionedAvailabilityEndpoints_LeaveLegacyRoutesAlone()
+    // xUnit runs the tests of one class one after another, so this half lives in a nested class to run
+    // beside the first half (each half ~105 s in run 48306546844). Nothing else changes; the shards in
+    // backend/tests/sql-shards.json list it as its own entry.
+    public sealed class SecondHalf
     {
-        await using var f = await Fixture.Create();
-        var token = new string('A', 64);
-        foreach (var action in new[] { "deactivate", "activate" })
-            await f.Send(HttpMethod.Post, $"/api/staff/routes/{f.Route.Id}/{action}", new RouteAvailabilityRequest(Guid.NewGuid(), token), HttpStatusCode.NotFound);
-        await f.Send(HttpMethod.Get, $"/api/staff/routes/{f.Route.Id}/scheduled-tours", expected: HttpStatusCode.NotFound);
-        await using var db = f.Context();
-        var route = await db.Routes.SingleAsync(r => r.Id == f.Route.Id);
-        Assert.True(route.IsActive);
-        Assert.Null(route.UpdatedAt);
-        Assert.Equal(0, await db.AuditLogs.CountAsync(a => a.EntityType == "Route"));
-    }
-
-    [SchemaV11Fact]
-    public async Task CancellationAuditFailure_RollsBackTourInvitationsSessionsAndReceipt()
-    {
-        await using var f = await Fixture.Create();
-        var id = await f.CreateTour();
-        var registration = await f.Submit(id);
-        await f.ApproveAndJoin(id, registration);
-        var pendingInput = RepresentativeEndpointTests.Input(await f.Send(HttpMethod.Get, $"/api/representative/tours/{id}", token: f.Representative), "Pending group", "pending@example.test");
-        await f.Database.InsertUserAsync(true, username: "tour.pending.rep", roles: ["SCHOOL_REPRESENTATIVE"]);
-        var pendingRepresentative = await RepresentativeEndpointTests.LoginAsync(f.Client, "tour.pending.rep");
-        var pending = (await f.Send(HttpMethod.Post, $"/api/representative/tours/{id}/registrations", pendingInput, token: pendingRepresentative, key: Guid.NewGuid())).GetProperty("id").GetGuid();
-        var version = (await f.Detail(id)).Tour.RowVersion;
-        var cancel = new CancelTourRequest(Guid.NewGuid(), version, "Audit failure");
-        await f.Database.ExecuteAsync("ALTER TABLE dbo.AuditLogs ADD CONSTRAINT CK_TestTourCancel CHECK (Action <> 'TOUR_CANCELLED');");
-        await f.Send(HttpMethod.Post, $"/api/staff/manage/tours/{id}/cancel", cancel, HttpStatusCode.InternalServerError);
-        Assert.Equal(version, (await f.Detail(id)).Tour.RowVersion);
-        await using (var db = f.Context())
+        [SchemaV11Fact]
+        public async Task VersionedAvailabilityEndpoints_LeaveLegacyRoutesAlone()
         {
-            Assert.All(await db.Invitations.ToArrayAsync(), i => Assert.Null(i.RevokedAt));
-            Assert.All(await db.BrowserSessions.ToArrayAsync(), s => Assert.Null(s.EndedAt));
-            Assert.Empty(await db.AuditLogs.Where(a => a.Action == "TOUR_INVITATION_REVOKED").ToArrayAsync());
-            Assert.Equal("SUBMITTED", (await db.GroupRegistrations.SingleAsync(r => r.Id == pending)).State);
+            await using var f = await Fixture.Create();
+            var token = new string('A', 64);
+            foreach (var action in new[] { "deactivate", "activate" })
+                await f.Send(HttpMethod.Post, $"/api/staff/routes/{f.Route.Id}/{action}", new RouteAvailabilityRequest(Guid.NewGuid(), token), HttpStatusCode.NotFound);
+            await f.Send(HttpMethod.Get, $"/api/staff/routes/{f.Route.Id}/scheduled-tours", expected: HttpStatusCode.NotFound);
+            await using var db = f.Context();
+            var route = await db.Routes.SingleAsync(r => r.Id == f.Route.Id);
+            Assert.True(route.IsActive);
+            Assert.Null(route.UpdatedAt);
+            Assert.Equal(0, await db.AuditLogs.CountAsync(a => a.EntityType == "Route"));
         }
-        await f.Database.ExecuteAsync("ALTER TABLE dbo.AuditLogs DROP CONSTRAINT CK_TestTourCancel;");
-        await f.Send(HttpMethod.Post, $"/api/staff/manage/tours/{id}/cancel", cancel);
-        await using (var db = f.Context())
+
+        [SchemaV11Fact]
+        public async Task CancellationAuditFailure_RollsBackTourInvitationsSessionsAndReceipt()
         {
-            Assert.Equal("CANCELLED", (await db.GroupRegistrations.SingleAsync(r => r.Id == pending)).State);
-            Assert.Equal("APPROVED", (await db.GroupRegistrations.SingleAsync(r => r.Id == registration)).State);
-        }
-        Assert.Empty((await f.Send(HttpMethod.Get, "/api/staff/manage/registrations?state=SUBMITTED")).EnumerateArray());
-    }
-
-    [SchemaV11Fact]
-    public async Task CancelRacingSubmission_UsesTheSameTourLock_AndCreatesNoOrphanRegistration()
-    {
-        await using var f = await Fixture.Create();
-        var id = await f.CreateTour();
-        var detail = await f.Detail(id);
-        var input = await f.RegistrationInput(id);
-        var results = await Task.WhenAll(
-            f.SendStatus(HttpMethod.Post, $"/api/staff/manage/tours/{id}/cancel", new CancelTourRequest(Guid.NewGuid(), detail.Tour.RowVersion, "Race")),
-            f.SendStatus(HttpMethod.Post, $"/api/representative/tours/{id}/registrations", input, f.Representative, Guid.NewGuid()));
-        Assert.Equal(HttpStatusCode.OK, results[0]);
-        Assert.Contains(results[1], new[] { HttpStatusCode.OK, HttpStatusCode.Conflict });
-        Assert.Equal("CANCELLED", (await f.Detail(id)).Tour.State);
-        await using var db = f.Context();
-        Assert.All(await db.GroupRegistrations.ToArrayAsync(), r => { Assert.Equal(id, r.TourId); Assert.Equal("CANCELLED", r.State); });
-        Assert.Empty(await db.Invitations.ToArrayAsync());
-    }
-
-    [SchemaV11Fact]
-    public async Task CreateBlockerDoesNotWriteSuccessReceiptOrTour()
-    {
-        await using var f = await Fixture.Create();
-        var request = f.CreateRequest();
-        await f.Send(HttpMethod.Post, "/api/staff/manage/tours", request, HttpStatusCode.NotFound);
-        await using (var db = f.Context()) Assert.Empty(await db.Tours.ToArrayAsync());
-        await using (var db = f.Context()) Assert.Empty(await db.AuditLogs.Where(a => a.Action == "TOUR_CREATED").ToArrayAsync());
-    }
-
-    [SchemaV11Fact]
-    public async Task ScheduleChangeRacingRegistration_HasExactlyOneWinner()
-    {
-        await using var f = await Fixture.Create();
-        var id = await f.CreateTour();
-        var detail = await f.Detail(id);
-        var input = await f.RegistrationInput(id);
-        var changed = f.Input() with { ScheduledStartAt = f.Input().ScheduledStartAt.AddDays(1) };
-        var results = await Task.WhenAll(
-            f.SendStatus(HttpMethod.Put, $"/api/staff/manage/tours/{id}", new UpdateTourRequest(Guid.NewGuid(), detail.Tour.RowVersion, null, changed)),
-            f.SendStatus(HttpMethod.Post, $"/api/representative/tours/{id}/registrations", input, f.Representative, Guid.NewGuid()));
-        Assert.Equal(HttpStatusCode.Conflict, results[0]);
-        Assert.Equal(HttpStatusCode.OK, results[1]);
-        await using var db = f.Context();
-        Assert.Single(await db.GroupRegistrations.ToArrayAsync());
-        Assert.Equal(f.Input().ScheduledStartAt, (await f.Detail(id)).Tour.ScheduledStartAt);
-    }
-
-    [SchemaV11Fact]
-    public async Task ReadyCancellationRetainsPreparedBranchConfiguration()
-    {
-        await using var f = await Fixture.Create();
-        var id = await f.CreateTour();
-        var branch = await f.NewRoute();
-        var variantId = Guid.NewGuid();
-        await f.Database.ExecuteAsync($"""
-            INSERT dbo.RouteVariants (Id, BaseRouteId, BranchPointRouteStopId, VariantRouteId, VariantBranchStopId, Name, IsActive, CreatedAt)
-            VALUES ('{variantId}', '{f.Route.Id}', '{f.Route.Stops[0].Id}', '{branch.Id}', '{branch.Stops[0].Id}', N'Test branch', 1, SYSDATETIMEOFFSET());
-            INSERT dbo.TourAllowedBranches (Id, TourId, RouteVariantId, IsEnabled, CreatedAt)
-            VALUES ('{Guid.NewGuid()}', '{id}', '{variantId}', 1, SYSDATETIMEOFFSET());
-            UPDATE dbo.Tours SET State='READY' WHERE Id='{id}';
-            """);
-        var detail = await f.Detail(id);
-        Assert.True(detail.Usage.HasAllowedBranches);
-        Assert.True(detail.Permissions.CanCancel);
-        Assert.False(detail.Permissions.CanChangeScheduleAndRoute);
-        await f.Send(HttpMethod.Post, $"/api/staff/manage/tours/{id}/cancel", new CancelTourRequest(Guid.NewGuid(), detail.Tour.RowVersion, "Before Start"));
-        await using var db = f.Context();
-        Assert.Single(await db.TourAllowedBranches.ToArrayAsync());
-        Assert.Single(await db.RouteVariants.ToArrayAsync());
-        Assert.Empty(await db.Robots.ToArrayAsync());
-    }
-
-    [SchemaV11Fact]
-    public async Task ReadyAndReopen_AreStaffOnly()
-    {
-        await using var f = await Fixture.Create();
-        var id = await f.CreateTour();
-        var version = (await f.Detail(id)).Tour.RowVersion;
-        foreach (var token in new string?[] { null, f.SystemAdmin, f.Representative, f.Technical })
-        {
-            var expected = token is null ? HttpStatusCode.Unauthorized : HttpStatusCode.Forbidden;
-            foreach (var (path, body) in new (string, object)[]
+            await using var f = await Fixture.Create();
+            var id = await f.CreateTour();
+            var registration = await f.Submit(id);
+            await f.ApproveAndJoin(id, registration);
+            var pendingInput = RepresentativeEndpointTests.Input(await f.Send(HttpMethod.Get, $"/api/representative/tours/{id}", token: f.Representative), "Pending group", "pending@example.test");
+            await f.Database.InsertUserAsync(true, username: "tour.pending.rep", roles: ["SCHOOL_REPRESENTATIVE"]);
+            var pendingRepresentative = await RepresentativeEndpointTests.LoginAsync(f.Client, "tour.pending.rep");
+            var pending = (await f.Send(HttpMethod.Post, $"/api/representative/tours/{id}/registrations", pendingInput, token: pendingRepresentative, key: Guid.NewGuid())).GetProperty("id").GetGuid();
+            var version = (await f.Detail(id)).Tour.RowVersion;
+            var cancel = new CancelTourRequest(Guid.NewGuid(), version, "Audit failure");
+            await f.Database.ExecuteAsync("ALTER TABLE dbo.AuditLogs ADD CONSTRAINT CK_TestTourCancel CHECK (Action <> 'TOUR_CANCELLED');");
+            await f.Send(HttpMethod.Post, $"/api/staff/manage/tours/{id}/cancel", cancel, HttpStatusCode.InternalServerError);
+            Assert.Equal(version, (await f.Detail(id)).Tour.RowVersion);
+            await using (var db = f.Context())
             {
-                ($"/api/staff/manage/tours/{id}/ready", new MarkTourReadyRequest(Guid.NewGuid(), version)),
-                ($"/api/staff/manage/tours/{id}/reopen", new ReopenTourRequest(Guid.NewGuid(), version, "Sửa danh sách"))
-            })
-            {
-                using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body) };
-                if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-                using var response = await f.Client.SendAsync(request);
-                Assert.Equal(expected, response.StatusCode);
+                Assert.All(await db.Invitations.ToArrayAsync(), i => Assert.Null(i.RevokedAt));
+                Assert.All(await db.BrowserSessions.ToArrayAsync(), s => Assert.Null(s.EndedAt));
+                Assert.Empty(await db.AuditLogs.Where(a => a.Action == "TOUR_INVITATION_REVOKED").ToArrayAsync());
+                Assert.Equal("SUBMITTED", (await db.GroupRegistrations.SingleAsync(r => r.Id == pending)).State);
             }
-        }
-        await using var db = f.Context();
-        Assert.Equal("SCHEDULED", (await db.Tours.SingleAsync()).State);
-        Assert.Empty(await db.TourEvents.ToArrayAsync());
-    }
-
-    [SchemaV11Fact]
-    public async Task StartChecksAndStart_OverHttp_StaffOnly_OperatorOnly_AndWriteNothing()
-    {
-        await using var f = await Fixture.Create();
-        var id = await f.CreateTour();
-        var version = (await f.Detail(id)).Tour.RowVersion;
-        var start = new { requestId = Guid.NewGuid(), expectedRowVersion = version,
-            confirmation = new { robotPlaced = true, areaClear = true, attendantPresent = true, previewChecked = true } };
-        foreach (var token in new string?[] { null, f.SystemAdmin, f.Representative, f.Technical })
-        {
-            var expected = token is null ? HttpStatusCode.Unauthorized : HttpStatusCode.Forbidden;
-            using var read = new HttpRequestMessage(HttpMethod.Get, $"/api/staff/manage/tours/{id}/start-checks");
-            using var write = new HttpRequestMessage(HttpMethod.Post, $"/api/staff/manage/tours/{id}/start") { Content = JsonContent.Create(start) };
-            foreach (var request in new[] { read, write })
+            await f.Database.ExecuteAsync("ALTER TABLE dbo.AuditLogs DROP CONSTRAINT CK_TestTourCancel;");
+            await f.Send(HttpMethod.Post, $"/api/staff/manage/tours/{id}/cancel", cancel);
+            await using (var db = f.Context())
             {
-                if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-                using var response = await f.Client.SendAsync(request);
-                Assert.Equal(expected, response.StatusCode);
+                Assert.Equal("CANCELLED", (await db.GroupRegistrations.SingleAsync(r => r.Id == pending)).State);
+                Assert.Equal("APPROVED", (await db.GroupRegistrations.SingleAsync(r => r.Id == registration)).State);
             }
+            Assert.Empty((await f.Send(HttpMethod.Get, "/api/staff/manage/registrations?state=SUBMITTED")).EnumerateArray());
         }
 
-        // A legacy Tour has no Operator: any Staff may read the checklist, nobody may Start.
-        var checks = await f.Send(HttpMethod.Get, $"/api/staff/manage/tours/{id}/start-checks");
-        Assert.False(checks.GetProperty("canStart").GetBoolean());
-        var list = checks.GetProperty("checks").EnumerateArray().ToArray();
-        Assert.All(list, c => Assert.False(string.IsNullOrWhiteSpace(c.GetProperty("detail").GetString())));
-        Assert.False(list.Single(c => c.GetProperty("id").GetString() == "callerIsOperator").GetProperty("passed").GetBoolean());
-        Assert.DoesNotContain(list, c => c.GetProperty("source").GetString() == "OPERATOR_CONFIRMATION");
-        var blockedBy = checks.GetProperty("blockedBy").EnumerateArray().Select(b => b.GetString()).ToArray();
-        // Nobody was accepted for it either (ADR-0054).
-        Assert.Equal(["tourReady", "callerIsOperator", "reservationActive", "revisionStillSchedulable", "hasAcceptedRows", "operatorConsoleConnected",
-            "commandTransportEnabled"], blockedBy.Where(b => b != "withinStartWindow"));
-        await f.Send(HttpMethod.Post, $"/api/staff/manage/tours/{id}/start", start, HttpStatusCode.Forbidden);
-        await f.Send(HttpMethod.Get, $"/api/staff/manage/tours/{Guid.NewGuid()}/start-checks", expected: HttpStatusCode.NotFound);
-
-        await using var db = f.Context();
-        var tour = await db.Tours.SingleAsync();
-        Assert.Equal(("SCHEDULED", (DateTimeOffset?)null, (Guid?)null), (tour.State, tour.StartedAt, tour.AssignedRobotId));
-        Assert.Empty(await db.TourEvents.ToArrayAsync());
-    }
-
-    [SchemaV11Fact]
-    public async Task RecoveryActions_AreStaffOnly_AndReleaseIsTechnicalStaffOnly()
-    {
-        await using var f = await Fixture.Create();
-        var id = await f.CreateTour();
-        var version = (await f.Detail(id)).Tour.RowVersion;
-        var staffActions = new (string Path, object Body)[]
+        [SchemaV11Fact]
+        public async Task CancelRacingSubmission_UsesTheSameTourLock_AndCreatesNoOrphanRegistration()
         {
-            ($"/api/staff/manage/tours/{id}/end-early", new { requestId = Guid.NewGuid(), expectedRowVersion = version, reason = "Mưa lớn" }),
-            ($"/api/staff/manage/tours/{id}/retry-leg", new { requestId = Guid.NewGuid(), expectedRowVersion = version }),
-            ($"/api/staff/manage/tours/{id}/continue-after-restart", new { requestId = Guid.NewGuid(), expectedRowVersion = version }),
-            ($"/api/staff/manage/tours/{id}/commands/{Guid.NewGuid()}/reconcile", new { requestId = Guid.NewGuid(), reason = "Đã xem" })
-        };
-        foreach (var token in new[] { f.SystemAdmin, f.Representative, f.Technical })
+            await using var f = await Fixture.Create();
+            var id = await f.CreateTour();
+            var detail = await f.Detail(id);
+            var input = await f.RegistrationInput(id);
+            var results = await Task.WhenAll(
+                f.SendStatus(HttpMethod.Post, $"/api/staff/manage/tours/{id}/cancel", new CancelTourRequest(Guid.NewGuid(), detail.Tour.RowVersion, "Race")),
+                f.SendStatus(HttpMethod.Post, $"/api/representative/tours/{id}/registrations", input, f.Representative, Guid.NewGuid()));
+            Assert.Equal(HttpStatusCode.OK, results[0]);
+            Assert.Contains(results[1], new[] { HttpStatusCode.OK, HttpStatusCode.Conflict });
+            Assert.Equal("CANCELLED", (await f.Detail(id)).Tour.State);
+            await using var db = f.Context();
+            Assert.All(await db.GroupRegistrations.ToArrayAsync(), r => { Assert.Equal(id, r.TourId); Assert.Equal("CANCELLED", r.State); });
+            Assert.Empty(await db.Invitations.ToArrayAsync());
+        }
+
+        [SchemaV11Fact]
+        public async Task CreateBlockerDoesNotWriteSuccessReceiptOrTour()
+        {
+            await using var f = await Fixture.Create();
+            var request = f.CreateRequest();
+            await f.Send(HttpMethod.Post, "/api/staff/manage/tours", request, HttpStatusCode.NotFound);
+            await using (var db = f.Context()) Assert.Empty(await db.Tours.ToArrayAsync());
+            await using (var db = f.Context()) Assert.Empty(await db.AuditLogs.Where(a => a.Action == "TOUR_CREATED").ToArrayAsync());
+        }
+
+        [SchemaV11Fact]
+        public async Task ScheduleChangeRacingRegistration_HasExactlyOneWinner()
+        {
+            await using var f = await Fixture.Create();
+            var id = await f.CreateTour();
+            var detail = await f.Detail(id);
+            var input = await f.RegistrationInput(id);
+            var changed = f.Input() with { ScheduledStartAt = f.Input().ScheduledStartAt.AddDays(1) };
+            var results = await Task.WhenAll(
+                f.SendStatus(HttpMethod.Put, $"/api/staff/manage/tours/{id}", new UpdateTourRequest(Guid.NewGuid(), detail.Tour.RowVersion, null, changed)),
+                f.SendStatus(HttpMethod.Post, $"/api/representative/tours/{id}/registrations", input, f.Representative, Guid.NewGuid()));
+            Assert.Equal(HttpStatusCode.Conflict, results[0]);
+            Assert.Equal(HttpStatusCode.OK, results[1]);
+            await using var db = f.Context();
+            Assert.Single(await db.GroupRegistrations.ToArrayAsync());
+            Assert.Equal(f.Input().ScheduledStartAt, (await f.Detail(id)).Tour.ScheduledStartAt);
+        }
+
+        [SchemaV11Fact]
+        public async Task ReadyCancellationRetainsPreparedBranchConfiguration()
+        {
+            await using var f = await Fixture.Create();
+            var id = await f.CreateTour();
+            var branch = await f.NewRoute();
+            var variantId = Guid.NewGuid();
+            await f.Database.ExecuteAsync($"""
+                INSERT dbo.RouteVariants (Id, BaseRouteId, BranchPointRouteStopId, VariantRouteId, VariantBranchStopId, Name, IsActive, CreatedAt)
+                VALUES ('{variantId}', '{f.Route.Id}', '{f.Route.Stops[0].Id}', '{branch.Id}', '{branch.Stops[0].Id}', N'Test branch', 1, SYSDATETIMEOFFSET());
+                INSERT dbo.TourAllowedBranches (Id, TourId, RouteVariantId, IsEnabled, CreatedAt)
+                VALUES ('{Guid.NewGuid()}', '{id}', '{variantId}', 1, SYSDATETIMEOFFSET());
+                UPDATE dbo.Tours SET State='READY' WHERE Id='{id}';
+                """);
+            var detail = await f.Detail(id);
+            Assert.True(detail.Usage.HasAllowedBranches);
+            Assert.True(detail.Permissions.CanCancel);
+            Assert.False(detail.Permissions.CanChangeScheduleAndRoute);
+            await f.Send(HttpMethod.Post, $"/api/staff/manage/tours/{id}/cancel", new CancelTourRequest(Guid.NewGuid(), detail.Tour.RowVersion, "Before Start"));
+            await using var db = f.Context();
+            Assert.Single(await db.TourAllowedBranches.ToArrayAsync());
+            Assert.Single(await db.RouteVariants.ToArrayAsync());
+            Assert.Empty(await db.Robots.ToArrayAsync());
+        }
+
+        [SchemaV11Fact]
+        public async Task ReadyAndReopen_AreStaffOnly()
+        {
+            await using var f = await Fixture.Create();
+            var id = await f.CreateTour();
+            var version = (await f.Detail(id)).Tour.RowVersion;
+            foreach (var token in new string?[] { null, f.SystemAdmin, f.Representative, f.Technical })
+            {
+                var expected = token is null ? HttpStatusCode.Unauthorized : HttpStatusCode.Forbidden;
+                foreach (var (path, body) in new (string, object)[]
+                {
+                    ($"/api/staff/manage/tours/{id}/ready", new MarkTourReadyRequest(Guid.NewGuid(), version)),
+                    ($"/api/staff/manage/tours/{id}/reopen", new ReopenTourRequest(Guid.NewGuid(), version, "Sửa danh sách"))
+                })
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body) };
+                    if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                    using var response = await f.Client.SendAsync(request);
+                    Assert.Equal(expected, response.StatusCode);
+                }
+            }
+            await using var db = f.Context();
+            Assert.Equal("SCHEDULED", (await db.Tours.SingleAsync()).State);
+            Assert.Empty(await db.TourEvents.ToArrayAsync());
+        }
+
+        [SchemaV11Fact]
+        public async Task StartChecksAndStart_OverHttp_StaffOnly_OperatorOnly_AndWriteNothing()
+        {
+            await using var f = await Fixture.Create();
+            var id = await f.CreateTour();
+            var version = (await f.Detail(id)).Tour.RowVersion;
+            var start = new { requestId = Guid.NewGuid(), expectedRowVersion = version,
+                confirmation = new { robotPlaced = true, areaClear = true, attendantPresent = true, previewChecked = true } };
+            foreach (var token in new string?[] { null, f.SystemAdmin, f.Representative, f.Technical })
+            {
+                var expected = token is null ? HttpStatusCode.Unauthorized : HttpStatusCode.Forbidden;
+                using var read = new HttpRequestMessage(HttpMethod.Get, $"/api/staff/manage/tours/{id}/start-checks");
+                using var write = new HttpRequestMessage(HttpMethod.Post, $"/api/staff/manage/tours/{id}/start") { Content = JsonContent.Create(start) };
+                foreach (var request in new[] { read, write })
+                {
+                    if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                    using var response = await f.Client.SendAsync(request);
+                    Assert.Equal(expected, response.StatusCode);
+                }
+            }
+
+            // A legacy Tour has no Operator: any Staff may read the checklist, nobody may Start.
+            var checks = await f.Send(HttpMethod.Get, $"/api/staff/manage/tours/{id}/start-checks");
+            Assert.False(checks.GetProperty("canStart").GetBoolean());
+            var list = checks.GetProperty("checks").EnumerateArray().ToArray();
+            Assert.All(list, c => Assert.False(string.IsNullOrWhiteSpace(c.GetProperty("detail").GetString())));
+            Assert.False(list.Single(c => c.GetProperty("id").GetString() == "callerIsOperator").GetProperty("passed").GetBoolean());
+            Assert.DoesNotContain(list, c => c.GetProperty("source").GetString() == "OPERATOR_CONFIRMATION");
+            var blockedBy = checks.GetProperty("blockedBy").EnumerateArray().Select(b => b.GetString()).ToArray();
+            // Nobody was accepted for it either (ADR-0054).
+            Assert.Equal(["tourReady", "callerIsOperator", "reservationActive", "revisionStillSchedulable", "hasAcceptedRows", "operatorConsoleConnected",
+                "commandTransportEnabled"], blockedBy.Where(b => b != "withinStartWindow"));
+            await f.Send(HttpMethod.Post, $"/api/staff/manage/tours/{id}/start", start, HttpStatusCode.Forbidden);
+            await f.Send(HttpMethod.Get, $"/api/staff/manage/tours/{Guid.NewGuid()}/start-checks", expected: HttpStatusCode.NotFound);
+
+            await using var db = f.Context();
+            var tour = await db.Tours.SingleAsync();
+            Assert.Equal(("SCHEDULED", (DateTimeOffset?)null, (Guid?)null), (tour.State, tour.StartedAt, tour.AssignedRobotId));
+            Assert.Empty(await db.TourEvents.ToArrayAsync());
+        }
+
+        [SchemaV11Fact]
+        public async Task RecoveryActions_AreStaffOnly_AndReleaseIsTechnicalStaffOnly()
+        {
+            await using var f = await Fixture.Create();
+            var id = await f.CreateTour();
+            var version = (await f.Detail(id)).Tour.RowVersion;
+            var staffActions = new (string Path, object Body)[]
+            {
+                ($"/api/staff/manage/tours/{id}/end-early", new { requestId = Guid.NewGuid(), expectedRowVersion = version, reason = "Mưa lớn" }),
+                ($"/api/staff/manage/tours/{id}/retry-leg", new { requestId = Guid.NewGuid(), expectedRowVersion = version }),
+                ($"/api/staff/manage/tours/{id}/continue-after-restart", new { requestId = Guid.NewGuid(), expectedRowVersion = version }),
+                ($"/api/staff/manage/tours/{id}/commands/{Guid.NewGuid()}/reconcile", new { requestId = Guid.NewGuid(), reason = "Đã xem" })
+            };
+            foreach (var token in new[] { f.SystemAdmin, f.Representative, f.Technical })
+                foreach (var (path, body) in staffActions)
+                    Assert.Equal(HttpStatusCode.Forbidden, await f.SendStatus(HttpMethod.Post, path, body, token));
+            // Backup End Early accepts missing legacy presence, but still refuses a Tour that is not RUNNING.
+            // The other recovery controls remain Operator-only.
             foreach (var (path, body) in staffActions)
-                Assert.Equal(HttpStatusCode.Forbidden, await f.SendStatus(HttpMethod.Post, path, body, token));
-        // Backup End Early accepts missing legacy presence, but still refuses a Tour that is not RUNNING.
-        // The other recovery controls remain Operator-only.
-        foreach (var (path, body) in staffActions)
-        {
-            if (path.EndsWith("/end-early", StringComparison.Ordinal))
             {
-                var refused = await f.SendBody(HttpMethod.Post, path, body, HttpStatusCode.Conflict);
-                Assert.Equal("TOUR_STATE_INVALID", refused.GetProperty("errors").GetProperty("code").GetString());
+                if (path.EndsWith("/end-early", StringComparison.Ordinal))
+                {
+                    var refused = await f.SendBody(HttpMethod.Post, path, body, HttpStatusCode.Conflict);
+                    Assert.Equal("TOUR_STATE_INVALID", refused.GetProperty("errors").GetProperty("code").GetString());
+                }
+                else Assert.Equal(HttpStatusCode.Forbidden, await f.SendStatus(HttpMethod.Post, path, body));
             }
-            else Assert.Equal(HttpStatusCode.Forbidden, await f.SendStatus(HttpMethod.Post, path, body));
+
+            var release = new { requestId = Guid.NewGuid(), expectedRowVersion = version, reason = "Đã kiểm tra" };
+            var robot = $"/api/technical/physical-robots/{Guid.NewGuid()}/release-inspection";
+            Assert.Equal(HttpStatusCode.Forbidden, await f.SendStatus(HttpMethod.Post, robot, release));
+            Assert.Equal(HttpStatusCode.NotFound, await f.SendStatus(HttpMethod.Post, robot, release, f.Technical));
+
+            var dispatch = $"/api/technical/physical-robots/{Guid.NewGuid()}/dispatch";
+            var turnOn = new { requestId = Guid.NewGuid(), expectedRowVersion = version, enabled = true, reason = "GATE A đạt", evidenceRef = "robot/docs/gate-a.md" };
+            foreach (var token in new[] { f.SystemAdmin, f.Representative })
+                Assert.Equal(HttpStatusCode.Forbidden, await f.SendStatus(HttpMethod.Post, dispatch, turnOn, token));
+            Assert.Equal(HttpStatusCode.Forbidden, await f.SendStatus(HttpMethod.Post, dispatch, turnOn));
+            Assert.Equal(HttpStatusCode.NotFound, await f.SendStatus(HttpMethod.Post, dispatch, turnOn, f.Technical));
+            var noEvidence = new { requestId = Guid.NewGuid(), expectedRowVersion = version, enabled = true, reason = "GATE A đạt" };
+            Assert.Equal(HttpStatusCode.BadRequest, await f.SendStatus(HttpMethod.Post, dispatch, noEvidence, f.Technical));
         }
 
-        var release = new { requestId = Guid.NewGuid(), expectedRowVersion = version, reason = "Đã kiểm tra" };
-        var robot = $"/api/technical/physical-robots/{Guid.NewGuid()}/release-inspection";
-        Assert.Equal(HttpStatusCode.Forbidden, await f.SendStatus(HttpMethod.Post, robot, release));
-        Assert.Equal(HttpStatusCode.NotFound, await f.SendStatus(HttpMethod.Post, robot, release, f.Technical));
-
-        var dispatch = $"/api/technical/physical-robots/{Guid.NewGuid()}/dispatch";
-        var turnOn = new { requestId = Guid.NewGuid(), expectedRowVersion = version, enabled = true, reason = "GATE A đạt", evidenceRef = "robot/docs/gate-a.md" };
-        foreach (var token in new[] { f.SystemAdmin, f.Representative })
-            Assert.Equal(HttpStatusCode.Forbidden, await f.SendStatus(HttpMethod.Post, dispatch, turnOn, token));
-        Assert.Equal(HttpStatusCode.Forbidden, await f.SendStatus(HttpMethod.Post, dispatch, turnOn));
-        Assert.Equal(HttpStatusCode.NotFound, await f.SendStatus(HttpMethod.Post, dispatch, turnOn, f.Technical));
-        var noEvidence = new { requestId = Guid.NewGuid(), expectedRowVersion = version, enabled = true, reason = "GATE A đạt" };
-        Assert.Equal(HttpStatusCode.BadRequest, await f.SendStatus(HttpMethod.Post, dispatch, noEvidence, f.Technical));
-    }
-
-    [SchemaV11Fact]
-    public async Task LegacyTour_IsRefusedReady_WithOnlyItsRootCause_AndDetailShowsTheSameList()
-    {
-        await using var f = await Fixture.Create();
-        var id = await f.CreateTour();
-        var detail = await f.Detail(id);
-        Assert.False(detail.Permissions.CanMarkReady);
-        Assert.False(detail.Permissions.CanReopen);
-        // Operator, revision, reservation and robot all need the exact revision, so they are not reported.
-        Assert.Equal(["ROUTE_VERSION_REQUIRED", "NO_ACCEPTED_ROWS"], detail.Permissions.ReadyBlockers!.Select(b => b.Code));
-        Assert.All(detail.Permissions.ReadyBlockers!, b => Assert.False(string.IsNullOrWhiteSpace(b.Message)));
-
-        // An independent check still reports next to the root cause.
-        await f.Submit(id);
-        detail = await f.Detail(id);
-        var expected = new[] { "ROUTE_VERSION_REQUIRED", "PENDING_DECISIONS" };
-        Assert.Equal(expected, detail.Permissions.ReadyBlockers!.Select(b => b.Code));
-        var body = await f.SendBody(HttpMethod.Post, $"/api/staff/manage/tours/{id}/ready",
-            new MarkTourReadyRequest(Guid.NewGuid(), detail.Tour.RowVersion), HttpStatusCode.Conflict);
-        var errors = body.GetProperty("errors");
-        Assert.Equal("READY_PRECONDITION_FAILED", errors.GetProperty("code").GetString());
-        Assert.Equal(expected, errors.GetProperty("blockers").EnumerateArray().Select(b => b.GetProperty("code").GetString()));
-        await using var db = f.Context();
-        Assert.Equal("SCHEDULED", (await db.Tours.SingleAsync()).State);
-        Assert.Empty(await db.TourEvents.ToArrayAsync());
-        Assert.Empty(await db.AuditLogs.Where(a => a.Action == "TOUR_READY").ToArrayAsync());
-    }
-
-    [SchemaV11Fact]
-    public async Task ReadyLocksRosterReviewAndMetadataWriters_AndReopenUnlocksThem()
-    {
-        await using var f = await Fixture.Create();
-        var id = await f.CreateTour();
-        var registration = await f.Submit(id);
-        await f.Database.ExecuteAsync($"UPDATE dbo.Tours SET State='READY' WHERE Id='{id}';");
-
-        var review = await f.Send(HttpMethod.Get, $"/api/staff/manage/registrations/{registration}");
-        var row = review.GetProperty("roster")[0];
-        object Accept() => new
+        [SchemaV11Fact]
+        public async Task LegacyTour_IsRefusedReady_WithOnlyItsRootCause_AndDetailShowsTheSameList()
         {
-            requestId = Guid.NewGuid(), expectedRegistrationRowVersion = review.GetProperty("rowVersion").GetString(),
-            expectedTourRowVersion = review.GetProperty("tourRowVersion").GetString(), expectedRowVersion = row.GetProperty("rowVersion").GetString()
-        };
-        var rowPath = $"/api/staff/manage/registrations/{registration}/rows/{row.GetProperty("id").GetGuid()}/accept";
-        Assert.Equal("TOUR_LOCKED", (await f.SendBody(HttpMethod.Post, rowPath, Accept(), HttpStatusCode.Conflict)).GetProperty("errors").GetProperty("code").GetString());
-        var cancel = new { expectedRowVersion = review.GetProperty("rowVersion").GetString(), expectedTourRowVersion = review.GetProperty("tourRowVersion").GetString() };
-        Assert.Equal("TOUR_LOCKED", (await f.SendBody(HttpMethod.Post, $"/api/representative/registrations/{registration}/cancel", cancel,
-            HttpStatusCode.Conflict, token: f.Representative)).GetProperty("errors").GetProperty("code").GetString());
-        var detail = await f.Detail(id);
-        Assert.False(detail.Permissions.CanEditMetadata);
-        Assert.True(detail.Permissions.CanReopen);
-        Assert.Contains(detail.Permissions.ReadyBlockers!, b => b.Code == "TOUR_STATE_INVALID");
-        await f.Send(HttpMethod.Put, $"/api/staff/manage/tours/{id}",
-            new UpdateTourRequest(Guid.NewGuid(), detail.Tour.RowVersion, null, f.Input() with { Name = "Locked" }), HttpStatusCode.Conflict);
+            await using var f = await Fixture.Create();
+            var id = await f.CreateTour();
+            var detail = await f.Detail(id);
+            Assert.False(detail.Permissions.CanMarkReady);
+            Assert.False(detail.Permissions.CanReopen);
+            // Operator, revision, reservation and robot all need the exact revision, so they are not reported.
+            Assert.Equal(["ROUTE_VERSION_REQUIRED", "NO_ACCEPTED_ROWS"], detail.Permissions.ReadyBlockers!.Select(b => b.Code));
+            Assert.All(detail.Permissions.ReadyBlockers!, b => Assert.False(string.IsNullOrWhiteSpace(b.Message)));
 
-        await f.Send(HttpMethod.Post, $"/api/staff/manage/tours/{id}/reopen",
-            new ReopenTourRequest(Guid.NewGuid(), detail.Tour.RowVersion, " "), HttpStatusCode.BadRequest);
-        var reopen = new ReopenTourRequest(Guid.NewGuid(), detail.Tour.RowVersion, "  Cần duyệt thêm dòng  ");
-        await f.Send(HttpMethod.Post, $"/api/staff/manage/tours/{id}/reopen", reopen);
-        await f.Send(HttpMethod.Post, $"/api/staff/manage/tours/{id}/reopen", reopen);
-        detail = await f.Detail(id);
-        Assert.Equal("SCHEDULED", detail.Tour.State);
-        // Reopen is not operational use: the Tour stays editable and cancellable.
-        Assert.True(detail.Permissions.CanEditMetadata);
-        Assert.True(detail.Permissions.CanCancel);
-        Assert.False(detail.Permissions.CanReopen);
-        Assert.Equal("TOUR_STATE_INVALID", (await f.SendBody(HttpMethod.Post, $"/api/staff/manage/tours/{id}/reopen",
-            reopen with { RequestId = Guid.NewGuid(), ExpectedRowVersion = detail.Tour.RowVersion }, HttpStatusCode.Conflict))
-            .GetProperty("errors").GetProperty("code").GetString());
-
-        await using (var db = f.Context())
-        {
-            var reopened = await db.TourEvents.SingleAsync();
-            Assert.Equal(("TOUR_REOPENED", "Cần duyệt thêm dòng"), (reopened.EventType, reopened.ReasonNote));
-            Assert.Equal(f.AdminId, reopened.ActorUserId);
-            Assert.Single(await db.AuditLogs.Where(a => a.Action == "TOUR_REOPENED").ToArrayAsync());
-            var stored = await db.GroupRegistrations.SingleAsync();
-            Assert.Equal("SUBMITTED", stored.State);
-            Assert.Equal(review.GetProperty("rowVersion").GetString(), Convert.ToBase64String(stored.RowVersion));
+            // An independent check still reports next to the root cause.
+            await f.Submit(id);
+            detail = await f.Detail(id);
+            var expected = new[] { "ROUTE_VERSION_REQUIRED", "PENDING_DECISIONS" };
+            Assert.Equal(expected, detail.Permissions.ReadyBlockers!.Select(b => b.Code));
+            var body = await f.SendBody(HttpMethod.Post, $"/api/staff/manage/tours/{id}/ready",
+                new MarkTourReadyRequest(Guid.NewGuid(), detail.Tour.RowVersion), HttpStatusCode.Conflict);
+            var errors = body.GetProperty("errors");
+            Assert.Equal("READY_PRECONDITION_FAILED", errors.GetProperty("code").GetString());
+            Assert.Equal(expected, errors.GetProperty("blockers").EnumerateArray().Select(b => b.GetProperty("code").GetString()));
+            await using var db = f.Context();
+            Assert.Equal("SCHEDULED", (await db.Tours.SingleAsync()).State);
+            Assert.Empty(await db.TourEvents.ToArrayAsync());
+            Assert.Empty(await db.AuditLogs.Where(a => a.Action == "TOUR_READY").ToArrayAsync());
         }
-        review = await f.Send(HttpMethod.Get, $"/api/staff/manage/registrations/{registration}");
-        row = review.GetProperty("roster")[0];
-        await f.Send(HttpMethod.Post, rowPath, Accept());
+
+        [SchemaV11Fact]
+        public async Task ReadyLocksRosterReviewAndMetadataWriters_AndReopenUnlocksThem()
+        {
+            await using var f = await Fixture.Create();
+            var id = await f.CreateTour();
+            var registration = await f.Submit(id);
+            await f.Database.ExecuteAsync($"UPDATE dbo.Tours SET State='READY' WHERE Id='{id}';");
+
+            var review = await f.Send(HttpMethod.Get, $"/api/staff/manage/registrations/{registration}");
+            var row = review.GetProperty("roster")[0];
+            object Accept() => new
+            {
+                requestId = Guid.NewGuid(), expectedRegistrationRowVersion = review.GetProperty("rowVersion").GetString(),
+                expectedTourRowVersion = review.GetProperty("tourRowVersion").GetString(), expectedRowVersion = row.GetProperty("rowVersion").GetString()
+            };
+            var rowPath = $"/api/staff/manage/registrations/{registration}/rows/{row.GetProperty("id").GetGuid()}/accept";
+            Assert.Equal("TOUR_LOCKED", (await f.SendBody(HttpMethod.Post, rowPath, Accept(), HttpStatusCode.Conflict)).GetProperty("errors").GetProperty("code").GetString());
+            var cancel = new { expectedRowVersion = review.GetProperty("rowVersion").GetString(), expectedTourRowVersion = review.GetProperty("tourRowVersion").GetString() };
+            Assert.Equal("TOUR_LOCKED", (await f.SendBody(HttpMethod.Post, $"/api/representative/registrations/{registration}/cancel", cancel,
+                HttpStatusCode.Conflict, token: f.Representative)).GetProperty("errors").GetProperty("code").GetString());
+            var detail = await f.Detail(id);
+            Assert.False(detail.Permissions.CanEditMetadata);
+            Assert.True(detail.Permissions.CanReopen);
+            Assert.Contains(detail.Permissions.ReadyBlockers!, b => b.Code == "TOUR_STATE_INVALID");
+            await f.Send(HttpMethod.Put, $"/api/staff/manage/tours/{id}",
+                new UpdateTourRequest(Guid.NewGuid(), detail.Tour.RowVersion, null, f.Input() with { Name = "Locked" }), HttpStatusCode.Conflict);
+
+            await f.Send(HttpMethod.Post, $"/api/staff/manage/tours/{id}/reopen",
+                new ReopenTourRequest(Guid.NewGuid(), detail.Tour.RowVersion, " "), HttpStatusCode.BadRequest);
+            var reopen = new ReopenTourRequest(Guid.NewGuid(), detail.Tour.RowVersion, "  Cần duyệt thêm dòng  ");
+            await f.Send(HttpMethod.Post, $"/api/staff/manage/tours/{id}/reopen", reopen);
+            await f.Send(HttpMethod.Post, $"/api/staff/manage/tours/{id}/reopen", reopen);
+            detail = await f.Detail(id);
+            Assert.Equal("SCHEDULED", detail.Tour.State);
+            // Reopen is not operational use: the Tour stays editable and cancellable.
+            Assert.True(detail.Permissions.CanEditMetadata);
+            Assert.True(detail.Permissions.CanCancel);
+            Assert.False(detail.Permissions.CanReopen);
+            Assert.Equal("TOUR_STATE_INVALID", (await f.SendBody(HttpMethod.Post, $"/api/staff/manage/tours/{id}/reopen",
+                reopen with { RequestId = Guid.NewGuid(), ExpectedRowVersion = detail.Tour.RowVersion }, HttpStatusCode.Conflict))
+                .GetProperty("errors").GetProperty("code").GetString());
+
+            await using (var db = f.Context())
+            {
+                var reopened = await db.TourEvents.SingleAsync();
+                Assert.Equal(("TOUR_REOPENED", "Cần duyệt thêm dòng"), (reopened.EventType, reopened.ReasonNote));
+                Assert.Equal(f.AdminId, reopened.ActorUserId);
+                Assert.Single(await db.AuditLogs.Where(a => a.Action == "TOUR_REOPENED").ToArrayAsync());
+                var stored = await db.GroupRegistrations.SingleAsync();
+                Assert.Equal("SUBMITTED", stored.State);
+                Assert.Equal(review.GetProperty("rowVersion").GetString(), Convert.ToBase64String(stored.RowVersion));
+            }
+            review = await f.Send(HttpMethod.Get, $"/api/staff/manage/registrations/{registration}");
+            row = review.GetProperty("roster")[0];
+            await f.Send(HttpMethod.Post, rowPath, Accept());
+        }
     }
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { notify, type ToastInput } from '../../components/ui/toast-store'
 import { versionedRoutesApi } from '../administration/routes/versioned-api'
 import { tourKeys } from '../administration/tours/hooks'
 import { technicalApi, type MapVersionItem, type RobotCredentialSecret, type RobotCredentialView, type ReleaseRobotInspectionInput, type RouteTestRunInput, type SetRobotDispatchInput } from './api/technical'
 import { diagnosticsApi } from './api/diagnostics-api'
+import { mappingSessionsApi, type MappingSessionView } from './api/mapping-sessions'
 import { duplicateAreaNames, mapShortLabel } from './poi-labels'
 import { errorText } from './technical-format'
 
@@ -12,6 +13,7 @@ const keys = {
   maps: ['technical', 'maps'] as const,
   physicalRobots: ['technical', 'physical-robots'] as const,
   poiProposals: ['technical', 'poi-proposals'] as const,
+  poiCheckRuns: ['technical', 'poi-check-runs'] as const,
   routeTests: ['technical', 'route-tests'] as const,
 }
 
@@ -90,8 +92,8 @@ export function usePhysicalRobots(enabled = true) {
 }
 
 /** The robot page only; every picker uses usePhysicalRobots, which leaves deactivated robots out. */
-export function useAllPhysicalRobots() {
-  return useQuery({ queryKey: [...keys.physicalRobots, 'all'], queryFn: technicalApi.listAllPhysicalRobots })
+export function useAllPhysicalRobots(refetchInterval: number | false = false) {
+  return useQuery({ queryKey: [...keys.physicalRobots, 'all'], queryFn: technicalApi.listAllPhysicalRobots, refetchInterval })
 }
 
 /** The robot's MiniPC key status; the key panel invalidates this same key after issue, rotate or revoke. */
@@ -157,6 +159,14 @@ export function usePoiVerificationQueue() {
 
 export function usePoiHistory(proposalId: string) {
   return useQuery({ queryKey: [...keys.poiProposals, 'history', proposalId], queryFn: () => technicalApi.getPoiHistory(proposalId) })
+}
+
+export function usePoiCheckRuns(poiRevisionId: string | undefined) {
+  return useQuery({
+    queryKey: [...keys.poiCheckRuns, poiRevisionId ?? ''],
+    queryFn: () => technicalApi.listPoiCheckRuns(poiRevisionId!),
+    enabled: Boolean(poiRevisionId),
+  })
 }
 
 /** Every narration version of one POI, newest first (ADR-0060). */
@@ -250,8 +260,8 @@ export function useUploadMap() {
   const duplicates = useDuplicateAreaNames()
   return useTechnicalMutation(technicalApi.uploadMap, keys.maps, (input, map) => ({
     title: `Đã lưu ${map ? mapShortLabel(map, duplicates) : input.package.name}`,
-    detail: 'Upload chỉ lưu phiên bản trên hệ thống; chưa nạp map lên robot.',
-  }))
+    detail: 'Đã lưu phiên bản bản đồ (chưa kiểm). Gán cho robot và kiểm triển khai trước khi dùng.',
+  }), [['technical', 'map-areas']])
 }
 
 /** Nothing is deleted: the version leaves every picker and keeps its history (ADR-0041). */
@@ -350,6 +360,18 @@ export function useAssignRobotMap() {
   })
 }
 
+/**
+ * After a map assignment was refused as stale (the robot row changed while the dialog was open, e.g. the MiniPC connected
+ * with a new key): re-read the robots and maps so the dialog holds the new row version. It never re-sends the save.
+ */
+export function useRefetchRobotMapData() {
+  const client = useQueryClient()
+  return () => Promise.all([
+    client.refetchQueries({ queryKey: keys.physicalRobots }),
+    client.refetchQueries({ queryKey: keys.maps }),
+  ])
+}
+
 export function useReloadRobotMap() {
   const client = useQueryClient()
   return useMutation({
@@ -376,6 +398,81 @@ export const useVerifyPoi = () => useTechnicalMutation(technicalApi.verifyPoi, k
   ? { title: 'Đã ghi POI đạt', detail: `Kiểm chứng cùng robot ${input.robotCode}, gắn với phiên bản POI ${input.revisionNumber}.` }
   : { tone: 'info', title: 'Đã ghi POI không đạt', detail: 'Staff cần chỉnh POI rồi gửi lại để kiểm chứng.' })
 
+export function useSetRobotNav() {
+  const client = useQueryClient()
+  const refresh = () => Promise.all([
+    client.invalidateQueries({ queryKey: keys.physicalRobots }),
+    client.invalidateQueries({ queryKey: keys.poiCheckRuns }),
+    client.invalidateQueries({ queryKey: ['technical', 'dashboard'] }),
+  ])
+  return useMutation({
+    mutationFn: ({ id, active }: { id: string; robotCode: string; active: boolean }) => technicalApi.setRobotNav(id, active),
+    onSuccess: (_result, input) => {
+      notify(input.active
+        ? { title: `Đã gửi lệnh bật dẫn đường cho ${input.robotCode}` }
+        : { tone: 'info', title: `Đã gửi lệnh tắt dẫn đường cho ${input.robotCode}` })
+      return refresh()
+    },
+    onError: () => refresh(),
+  })
+}
+
+export function useStartPoiCheckRun(poiRevisionId: string) {
+  const client = useQueryClient()
+  const refresh = () => Promise.all([
+    client.invalidateQueries({ queryKey: [...keys.poiCheckRuns, poiRevisionId] }),
+    client.invalidateQueries({ queryKey: keys.physicalRobots }),
+    client.invalidateQueries({ queryKey: ['technical', 'dashboard'] }),
+  ])
+  return useMutation({
+    mutationFn: () => technicalApi.startPoiCheckRun(poiRevisionId),
+    onSuccess: () => {
+      notify({ title: 'Đã gửi lệnh chạy tới điểm', detail: 'Theo dõi trạng thái robot ngay tại đây.' })
+      return refresh()
+    },
+    onError: () => refresh(),
+  })
+}
+
+export function useConfirmPoiCheckRunCamera(poiRevisionId: string) {
+  const client = useQueryClient()
+  const refresh = () => Promise.all([
+    client.invalidateQueries({ queryKey: [...keys.poiCheckRuns, poiRevisionId] }),
+    client.invalidateQueries({ queryKey: keys.poiProposals }),
+    ...poiDetailKeys.map(queryKey => client.invalidateQueries({ queryKey })),
+    client.invalidateQueries({ queryKey: keys.physicalRobots }),
+    client.invalidateQueries({ queryKey: ['technical', 'dashboard'] }),
+  ])
+  return useMutation({
+    mutationFn: ({ runId, confirmed, note }: { runId: string; confirmed: boolean; note: string | null }) =>
+      technicalApi.confirmPoiCheckRunCamera(runId, { confirmed, note }),
+    onSuccess: (_result, input) => {
+      notify(input.confirmed
+        ? { title: 'Đã xác nhận POI đạt' }
+        : { tone: 'info', title: 'Đã ghi nhận POI không đạt' })
+      return refresh()
+    },
+    onError: () => refresh(),
+  })
+}
+
+export function useCancelPoiCheckRun(poiRevisionId: string) {
+  const client = useQueryClient()
+  const refresh = () => Promise.all([
+    client.invalidateQueries({ queryKey: [...keys.poiCheckRuns, poiRevisionId] }),
+    client.invalidateQueries({ queryKey: keys.physicalRobots }),
+    client.invalidateQueries({ queryKey: ['technical', 'dashboard'] }),
+  ])
+  return useMutation({
+    mutationFn: (runId: string) => technicalApi.cancelPoiCheckRun(runId),
+    onSuccess: () => {
+      notify({ tone: 'info', title: 'Đã hủy lần chạy kiểm chứng' })
+      return refresh()
+    },
+    onError: () => refresh(),
+  })
+}
+
 /**
  * Fleet overview and one robot's diagnostics. Both read the backend's latest in-memory snapshots, so they
  * poll; freshness is judged by the server (`syncFresh`, `diagnosticsFresh`), never by the browser clock.
@@ -386,4 +483,84 @@ export function useTechnicalDashboard(refetchInterval: number | false) {
 
 export function useRobotDiagnostics(robotCode: string, refetchInterval: number | false) {
   return useQuery({ queryKey: ['technical', 'robot-diagnostics', robotCode], queryFn: () => diagnosticsApi.getRobotDiagnostics(robotCode), enabled: Boolean(robotCode), refetchInterval })
+}
+
+/** Every mapping-session query starts with `all`; the technical hub invalidates it on MappingSessionUpdated. */
+export const mappingKeys = {
+  all: ['technical', 'mapping-sessions'] as const,
+  detail: (id: string) => ['technical', 'mapping-sessions', 'detail', id] as const,
+  list: (active: boolean) => ['technical', 'mapping-sessions', 'list', active ? 'active' : 'recent'] as const,
+  /** The hub's MappingPreview invalidates this prefix (at most once a second). */
+  preview: (id: string) => ['technical', 'mapping-preview', id] as const,
+}
+
+/** RUNNING or SAVING: the robot still holds the session, so its screen keeps polling. */
+export const isOpenMappingSession = (session: Pick<MappingSessionView, 'state'>) => session.state === 'RUNNING' || session.state === 'SAVING'
+/** The hub may miss a change; an open session is also re-read on this period. */
+export const MAPPING_SESSION_POLL_MS = 3000
+
+export function useMappingSession(id: string) {
+  return useQuery({
+    queryKey: mappingKeys.detail(id),
+    queryFn: () => mappingSessionsApi.get(id),
+    enabled: Boolean(id),
+    refetchInterval: query => query.state.data && isOpenMappingSession(query.state.data) ? MAPPING_SESSION_POLL_MS : false,
+  })
+}
+
+/** `active`: the open sessions only; otherwise the newest 20 of any state. */
+export function useMappingSessions(active: boolean, refetchInterval: number | false = false) {
+  return useQuery({ queryKey: mappingKeys.list(active), queryFn: () => mappingSessionsApi.list(active), refetchInterval })
+}
+
+/**
+ * The newest frame of the map being built. The session's `lastPreviewAt` is part of the key, so the polled session
+ * also brings a new frame when the hub is down; gcTime 0 drops each old frame once a newer one is shown.
+ */
+export function useMappingPreview(session: Pick<MappingSessionView, 'id' | 'lastPreviewAt'> | undefined) {
+  return useQuery({
+    queryKey: [...mappingKeys.preview(session?.id ?? ''), session?.lastPreviewAt ?? ''],
+    queryFn: () => mappingSessionsApi.preview(session!.id),
+    enabled: Boolean(session),
+    gcTime: 0,
+    placeholderData: keepPreviousData,
+  })
+}
+
+function useMappingMutation<T>(run: (input: T) => Promise<MappingSessionView>, done: (session: MappingSessionView) => ToastInput) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: run,
+    onSuccess: session => {
+      client.setQueryData(mappingKeys.detail(session.id), session)
+      notify(done(session))
+      return Promise.all([mappingKeys.all, keys.physicalRobots, ['technical', 'map-areas'], ['technical', 'dashboard']]
+        .map(queryKey => client.invalidateQueries({ queryKey })))
+    },
+  })
+}
+
+export const useStartMappingSession = () => useMappingMutation(mappingSessionsApi.start, session => ({
+  title: `Đã bắt đầu quét ${session.areaName}`,
+  detail: `Lệnh đã xếp cho ${session.robotCode}. Lái robot bằng teleop trên MiniPC khi bản đồ bắt đầu hiện.`,
+}))
+
+export const useStopMappingSession = () => useMappingMutation(mappingSessionsApi.stop, session => ({
+  title: `Đã gửi lệnh kết thúc quét ${session.areaName}`,
+  detail: 'Robot lưu bản đồ rồi tải lên. Trang tự cập nhật khi xong.',
+}))
+
+export const useCancelMappingSession = () => useMappingMutation(mappingSessionsApi.cancel, session => ({
+  tone: 'info',
+  title: `Đã hủy phiên quét ${session.areaName}`,
+  detail: 'Không tạo phiên bản bản đồ. Robot trở về trạng thái đã kết nối, chưa gán bản đồ.',
+}))
+
+/** ADR-0092: the edited package becomes the next version of the same area. */
+export function useUploadEditedMapPackage() {
+  const duplicates = useDuplicateAreaNames()
+  return useTechnicalMutation(technicalApi.uploadEditedMapPackage, keys.maps, (_input, map) => ({
+    title: `Đã lưu ${mapShortLabel(map, duplicates)}`,
+    detail: 'Bản chỉnh thành phiên bản mới của cùng khu vực; chưa nạp lên robot.',
+  }))
 }

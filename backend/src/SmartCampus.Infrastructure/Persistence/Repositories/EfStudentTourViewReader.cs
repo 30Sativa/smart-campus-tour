@@ -26,6 +26,8 @@ public sealed class EfStudentTourViewReader(ApplicationDbContext context) : IStu
                     : t.CurrentRouteStopId != null ? t.CurrentRouteStop!.PoiId : null,
                 LastArrivedPoiId = t.LastArrivedRevisionStopId != null ? (Guid?)t.LastArrivedRevisionStop!.PoiProposalRevisionId
                     : t.LastArrivedRouteStopId != null ? t.LastArrivedRouteStop!.PoiId : null,
+                // ADR-0091: the map the stop poses are in, read in the same query.
+                MapKey = t.RouteRevisionId != null ? t.RouteRevision!.MapVersion.MapKey : t.ActiveRoute.MapKey,
             })
             .SingleOrDefaultAsync(ct);
         if (tour is null) return null;
@@ -35,19 +37,20 @@ public sealed class EfStudentTourViewReader(ApplicationDbContext context) : IStu
                 .Where(s => s.RouteRevisionId == revisionId)
                 .OrderBy(s => s.StopOrder)
                 .Select(s => new StudentTourStopData(s.StopOrder, s.PoiProposalRevisionId, s.Name, null, s.NarrationText,
-                    null, null, s.DwellSeconds, s.NarrationRevisionId))
+                    null, null, s.DwellSeconds, s.NarrationRevisionId, new StudentTourPosition(s.X, s.Y, s.Yaw)))
                 .ToListAsync(ct)
             : await context.RouteStops.AsNoTracking()
                 .Where(s => s.RouteId == tour.ActiveRouteId)
                 .OrderBy(s => s.StopOrder)
                 .Select(s => new StudentTourStopData(s.StopOrder, s.PoiId, s.Poi.Name, s.Poi.Description, s.Poi.NarrationText,
-                    s.Poi.AudioUrl, s.Poi.NarrationSeconds, s.DwellSeconds))
+                    s.Poi.AudioUrl, s.Poi.NarrationSeconds, s.DwellSeconds, null,
+                    new StudentTourPosition(s.Poi.X, s.Poi.Y, s.Poi.Yaw)))
                 .ToListAsync(ct);
         var video = await TourVideoModeReads.Switches(context, tourId).AsNoTracking().OrderByDescending(e => e.Id)
             .Select(e => new { e.EventType, e.OccurredAt }).FirstOrDefaultAsync(ct);
         var arrivedAt = await TourArrivalReads.ArrivedAtAsync(context, tourId, tour.CurrentStopVisitId, ct);
         return new StudentTourViewData(tour.State, tour.CurrentStep, tour.OperationalStatus, tour.IsHeld,
-            tour.CurrentPoiId, tour.LastArrivedPoiId, stops, video?.EventType, video?.OccurredAt, arrivedAt);
+            tour.CurrentPoiId, tour.LastArrivedPoiId, stops, video?.EventType, video?.OccurredAt, arrivedAt, tour.MapKey);
     }
 
     /// <summary>

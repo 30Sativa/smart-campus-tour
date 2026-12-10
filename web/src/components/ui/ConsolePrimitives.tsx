@@ -5,6 +5,7 @@ import type { LucideIcon } from 'lucide-react'
 import { buttonClass, inputClass } from './ui-classes'
 import { usePageTitle } from './use-page-title'
 import { dotClass } from './status-tone'
+import { useSlidingMarker } from './console-motion'
 
 
 
@@ -406,6 +407,7 @@ export function AutoRefreshToggle({ on, onToggle, seconds }: { on: boolean; onTo
 /**
  * Two to four views of the same content, one shown at a time: Tuần / Ngày /
  * Danh sách, or the tabs of a drawer. Not a filter (that is `FilterChips`).
+ * One white pill slides to the view shown, so the eye follows the change.
  */
 export function Segmented<T extends string>({ options, value, onChange, label, className = '' }: {
   options: Array<{ value: T; label: ReactNode; disabled?: boolean; title?: string }>
@@ -414,8 +416,10 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
   label: string
   className?: string
 }) {
+  const { containerRef, markerRef } = useSlidingMarker<HTMLDivElement>('pill', value)
   return (
-    <div role="group" aria-label={label} className={`inline-flex max-w-full flex-wrap gap-0.5 rounded-[10px] bg-[#eef2f6] p-[3px] ${className}`}>
+    <div ref={containerRef} role="group" aria-label={label} className={`relative inline-flex max-w-full flex-wrap gap-0.5 rounded-[10px] bg-[#eef2f6] p-[3px] ${className}`}>
+      <span ref={markerRef} aria-hidden="true" data-segmented-marker className="pointer-events-none absolute top-0 left-0 rounded-lg bg-white opacity-0 shadow-[0_1px_2px_rgba(15,23,42,0.08)]" />
       {options.map(option => {
         const selected = option.value === value
         return (
@@ -426,7 +430,7 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
             disabled={option.disabled}
             title={option.title}
             onClick={() => onChange(option.value)}
-            className={`min-h-8 rounded-lg px-3 py-1 text-[13px] font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none ${selected ? 'bg-white text-[#285c7d] shadow-[0_1px_2px_rgba(15,23,42,0.08)]' : 'text-[#475569] enabled:hover:text-[#0f172a]'}`}
+            className={`relative min-h-8 rounded-lg px-3 py-1 text-[13px] font-semibold whitespace-nowrap transition-[color,transform] duration-150 enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:enabled:active:scale-100 ${selected ? 'text-[#285c7d]' : 'text-[#475569] enabled:hover:text-[#0f172a]'}`}
           >
             {option.label}
           </button>

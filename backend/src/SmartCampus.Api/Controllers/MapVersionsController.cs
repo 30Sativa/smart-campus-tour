@@ -34,6 +34,24 @@ public sealed class MapVersionsController(ISender sender) : ControllerBase
         return Ok(BaseResponse.Ok(result, "Map package validated and versioned."));
     }
 
+    /// <summary>ADR-0092 decision 4: an edited copy of a ROBOT_SCAN/EDITED version becomes the next version of its area.</summary>
+    [HttpPost("technical/map-versions/{id:guid}/edited-package")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    [RequestSizeLimit(MapPackageValidator.MaxPackageBytes + 1024 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MapPackageValidator.MaxPackageBytes + 1024 * 1024)]
+    public async Task<ActionResult<BaseResponse<MapVersionView>>> UploadEditedMap(
+        Guid id, [FromForm] Guid requestId, [FromForm] IFormFile package, CancellationToken ct)
+    {
+        var packageBytes = await FormFileReader.ReadBoundedBytesAsync(
+            package,
+            MapPackageValidator.MaxPackageBytes,
+            $"Package must be between 1 and {MapPackageValidator.MaxPackageBytes} bytes.",
+            "Gói bản đồ tải lên vượt kích thước khai báo hoặc kích thước cho phép.",
+            ct);
+        var result = await sender.Send(new UploadEditedMapPackageCommand(User.GetRequiredUserId(), id, requestId, packageBytes), ct);
+        return Ok(BaseResponse.Ok(result, "Edited map package validated and versioned."));
+    }
+
     [HttpGet("technical/map-areas")]
     [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
     public async Task<ActionResult<BaseResponse<IReadOnlyList<MapAreaOption>>>> ListMapAreas(CancellationToken ct) =>

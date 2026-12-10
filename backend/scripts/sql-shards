@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Splits Category=SqlIntegration into the parallel verify-sql jobs (backend-verify.yml).
+
+backend/tests/sql-shards.json is the only place the split lives. Each shard lists test classes
+(the part of FullyQualifiedName after "SmartCampus.IntegrationTests.", nested classes as
+"Outer+Inner") with the seconds their tests took in the measured run. A class listed nowhere
+runs in "defaultShard", so a new class always runs exactly once; `report` then names it.
+
+  sql-shards filter <shard>          vstest filter for that shard (verify ANDs it with the category)
+  sql-shards report <trx>...         test wall per shard; ::warning:: when they differ by > 60 s
+  sql-shards rebalance <trx>...      re-split from measured TRX files and rewrite the JSON
+
+The same seconds order the test classes longest-first inside a job
+(tests/SmartCampus.IntegrationTests/LongestFirstCollectionOrderer.cs).
+"""
+import json
+import sys
+import xml.etree.ElementTree as ET
+from datetime import datetime
+from pathlib import Path
+
+SHARDS_FILE = Path(__file__).resolve().parent.parent / "tests" / "sql-shards.json"
+PREFIX = "SmartCampus.IntegrationTests."
+TRX = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
+MAX_SPREAD_SECONDS = 60
+
+
+def load():
+    return json.loads(SHARDS_FILE.read_text(encoding="utf-8"))
+
+
+def term(key, negate=False):
+    # The trailing dot stops "Foo" from also selecting "FooBar" or the nested "Foo+Inner".
+    return f"FullyQualifiedName{'!~' if negate else '~'}{PREFIX}{key}."
+
+
+def shard_filter(config, shard):
+    shards = config["shards"]
+    if shard not in shards:
+        raise SystemExit(f"unknown shard '{shard}' (have {', '.join(shards)})")
+    own = [term(key) for key in shards[shard]]
+    if shard == config["defaultShard"]:
+        everything = [key for listed in shards.values() for key in listed]
+        own.append("(" + "&".join(term(key, negate=True) for key in everything) + ")")
+    return "|".join(own)
+
+
+def seconds(value):
+    hours, minutes, rest = value.split(":")
+    return int(hours) * 3600 + int(minutes) * 60 + float(rest)
+
+
+def timestamp(value):
+    # TRX writes 7 fractional digits, which datetime does not parse.
+    head, _, tail = value.partition(".")
+    zone = tail[max(tail.find("+"), tail.find("-")):] if ("+" in tail or "-" in tail) else ""
+    return datetime.fromisoformat(f"{head}.{tail[:6]}{zone}" if tail else value)
+
+
+def read_trx(path):
+    root = ET.parse(path).getroot()
+    classes = {test.get("id"): test.find("t:TestMethod", TRX).get("className")
+               for test in root.iterfind(".//t:UnitTest", TRX)}
+    per_class = {}
+    for result in root.iterfind(".//t:UnitTestResult", TRX):
+        key = classes[result.get("testId")].removeprefix(PREFIX)
+        per_class[key] = per_class.get(key, 0.0) + seconds(result.get("duration", "0:0:0"))
+    times = root.find("t:Times", TRX)
+    wall = (timestamp(times.get("finish")) - timestamp(times.get("start"))).total_seconds()
+    return wall, per_class
+
+
+def makespan(durations, workers):
+    """Longest-first list scheduling on `workers` threads, as the orderer makes xUnit run them."""
+    finish = [0.0] * workers
+    for duration in sorted(durations, reverse=True):
+        finish[finish.index(min(finish))] += duration
+    return max(finish)
+
+
+def split(per_class, names, workers):
+    """Greedy longest-first placement, then single moves and swaps while the worst shard improves."""
+    shards = {name: {} for name in names}
+
+    def cost(state):
+        spans = sorted(makespan(list(c.values()), workers) for c in state.values())
+        return spans[-1], spans[-1] - spans[0]
+
+    for key, duration in sorted(per_class.items(), key=lambda kv: -kv[1]):
+        target = min(names, key=lambda n: (makespan([*shards[n].values(), duration], workers), sum(shards[n].values())))
+        shards[target][key] = duration
+    best = cost(shards)
+    improved = True
+    while improved:
+        improved = False
+        for a in names:
+            for b in names:
+                if a == b:
+                    continue
+                for key in list(shards[a]):
+                    moves = [(key, None)] + [(key, other) for other in list(shards[b])]
+                    for move, swap in moves:
+                        shards[b][move] = shards[a].pop(move)
+                        if swap:
+                            shards[a][swap] = shards[b].pop(swap)
+                        candidate = cost(shards)
+                        if candidate < best:
+                            best, improved = candidate, True
+                            break
+                        if swap:
+                            shards[b][swap] = shards[a].pop(swap)
+                        shards[a][move] = shards[b].pop(move)
+                    if improved:
+                        break
+                if improved:
+                    break
+            if improved:
+                break
+    return shards
+
+
+def report(config, paths):
+    walls, unknown = {}, []
+    listed = {key for keys in config["shards"].values() for key in keys}
+    for path in paths:
+        wall, per_class = read_trx(path)
+        walls[path] = wall
+        unknown += [key for key in per_class if key not in listed]
+        print(f"{path}: {len(per_class)} classes, test wall {wall:.0f} s, test time {sum(per_class.values()):.0f} s")
+    if unknown:
+        print(f"::warning::SQL test classes not in backend/tests/sql-shards.json (ran in {config['defaultShard']}): "
+              + ", ".join(sorted(unknown)))
+    if len(walls) > 1:
+        spread = max(walls.values()) - min(walls.values())
+        if spread > MAX_SPREAD_SECONDS:
+            print(f"::warning::verify-sql shards differ by {spread:.0f} s of test wall (> {MAX_SPREAD_SECONDS} s). "
+                  "Rebalance: backend/scripts/sql-shards rebalance <the sql.trx of each shard>")
+        else:
+            print(f"verify-sql shards differ by {spread:.0f} s of test wall (<= {MAX_SPREAD_SECONDS} s)")
+
+
+def rebalance(config, paths):
+    per_class = {}
+    for path in paths:
+        for key, duration in read_trx(path)[1].items():
+            per_class[key] = per_class.get(key, 0.0) + duration
+    names = list(config["shards"])
+    shards = split(per_class, names, config["parallelism"])
+    config["shards"] = {name: {key: round(value, 1) for key, value in sorted(shards[name].items(), key=lambda kv: -kv[1])}
+                        for name in names}
+    SHARDS_FILE.write_text(json.dumps(config, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    for name in names:
+        values = list(shards[name].values())
+        print(f"{name}: {len(values)} classes, {sum(values):.0f} s test time, "
+              f"~{makespan(values, config['parallelism']):.0f} s on {config['parallelism']} threads")
+
+
+def main(argv):
+    if len(argv) >= 2 and argv[0] == "filter":
+        print(shard_filter(load(), argv[1]))
+    elif len(argv) >= 2 and argv[0] in ("report", "rebalance"):
+        (report if argv[0] == "report" else rebalance)(load(), argv[1:])
+    else:
+        print(__doc__, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

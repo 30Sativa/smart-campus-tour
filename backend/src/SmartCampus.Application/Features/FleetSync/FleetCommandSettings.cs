@@ -11,7 +11,8 @@ public sealed class FleetCommandSettings
 {
     public FleetCommandSettings(bool enabled = false, int maxTelemetryAgeSeconds = 2, int startLateLimitMinutes = 15,
         int acceptWindowSeconds = 30, int legResultTimeoutSeconds = 600, int sweepIntervalSeconds = 5,
-        int startEarlyLimitMinutes = 10)
+        int startEarlyLimitMinutes = 10, double arrivalToleranceMeters = 0.5, double arrivalToleranceDegrees = 180.0,
+        int navCommandTimeoutSeconds = 90)
     {
         // ADR-0050: an early Start must stay inside the robot hold, which opens one buffer before the Tour start.
         if (startEarlyLimitMinutes < 0 || TimeSpan.FromMinutes(startEarlyLimitMinutes) > Tours.TourSchedule.ReservationBuffer)
@@ -30,6 +31,12 @@ public sealed class FleetCommandSettings
             throw new InvalidOperationException("FleetCommands:LegResultTimeoutSeconds must be positive.");
         if (sweepIntervalSeconds <= 0)
             throw new InvalidOperationException("FleetCommands:SweepIntervalSeconds must be positive.");
+        if (arrivalToleranceMeters <= 0)
+            throw new InvalidOperationException("FleetCommands:ArrivalToleranceMeters must be positive.");
+        if (arrivalToleranceDegrees <= 0 || arrivalToleranceDegrees > 180)
+            throw new InvalidOperationException("FleetCommands:ArrivalToleranceDegrees must be between 0 and 180.");
+        if (navCommandTimeoutSeconds <= 0)
+            throw new InvalidOperationException("FleetCommands:NavCommandTimeoutSeconds must be positive.");
         Enabled = enabled;
         MaxTelemetryAge = TimeSpan.FromSeconds(maxTelemetryAgeSeconds);
         StartLateLimit = TimeSpan.FromMinutes(startLateLimitMinutes);
@@ -37,6 +44,9 @@ public sealed class FleetCommandSettings
         AcceptWindow = TimeSpan.FromSeconds(acceptWindowSeconds);
         LegResultTimeout = TimeSpan.FromSeconds(legResultTimeoutSeconds);
         SweepInterval = TimeSpan.FromSeconds(sweepIntervalSeconds);
+        ArrivalToleranceMeters = arrivalToleranceMeters;
+        ArrivalToleranceDegrees = arrivalToleranceDegrees;
+        NavCommandTimeout = TimeSpan.FromSeconds(navCommandTimeoutSeconds);
     }
 
     public bool Enabled { get; }
@@ -51,4 +61,7 @@ public sealed class FleetCommandSettings
     /// <summary>An accepted GoTo with no terminal result after this is UNKNOWN. Initial value, not measured yet.</summary>
     public TimeSpan LegResultTimeout { get; }
     public TimeSpan SweepInterval { get; }
+    public double ArrivalToleranceMeters { get; }
+    public double ArrivalToleranceDegrees { get; }
+    public TimeSpan NavCommandTimeout { get; }
 }

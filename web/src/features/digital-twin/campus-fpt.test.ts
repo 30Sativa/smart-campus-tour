@@ -5,11 +5,14 @@ import { Box3, Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'th
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { FPT_HCM_F1_FIT, TWIN_CAMPUSES, prepareCampusModel } from './campus-model'
 import { MAP_CONFIGS, mapToScenePose } from './map-config'
-import { FPT_SCALE, planToScene } from './fpt-plan'
+import { FPT_COURT, FPT_POND, FPT_SCALE, planToScene } from './fpt-plan'
+import { FPT_ASSET_NAMES, FPT_CAMERA_SPOTS, FPT_DECOR_META, FPT_TREES, buildFptAssetPlan, patrolRingClearance, pointInPolygon } from './fpt-campus-decor'
+import layout from './fpt-campus-layout.json'
 import { TwinScene } from './TwinScene'
 import { Children, isValidElement, type ReactElement, type ReactNode } from 'react'
 
 const ASSET = 'public/models/fpt-hcm/fpt-hcm-tang1.glb'
+const ASSET_KIT = 'public/models/fpt-hcm/fpt-tang1-assets.glb'
 
 async function loadAsset() {
   const bytes = readFileSync(ASSET)
@@ -19,6 +22,13 @@ async function loadAsset() {
   const gltf = await new GLTFLoader().parseAsync(data, '')
   gltf.scene.updateMatrixWorld(true)
   return { size: bytes.length, scene: gltf.scene }
+}
+
+function gltfJson(path: string) {
+  const bytes = readFileSync(path)
+  expect(bytes.toString('utf8', 0, 4)).toBe('glTF')
+  expect(bytes.readUInt32LE(8)).toBe(bytes.length)
+  return { size: bytes.length, json: JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12))) }
 }
 
 function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
@@ -60,7 +70,7 @@ describe('ĐH FPT HCM tầng 1 campus model', () => {
   })
 
   it('is offered in the map picker with the Tầng 1 khu 1 robot map calibrated to it', () => {
-    expect(TWIN_CAMPUSES.map(item => item.key)).toEqual(['nvh-v3', 'fpt-hcm-f1'])
+    expect(TWIN_CAMPUSES.map(item => item.key)).toEqual(['nvh-v3', 'fpt-hcm-f1', 'fpt-beta'])
     expect(Object.values(MAP_CONFIGS).filter(config => config.scene.modelKey === 'fpt-hcm-f1').map(config => config.mapKey)).toEqual(['tang-1-khu-1-v1'])
     const scene = MAP_CONFIGS['tang-1-khu-1-v1'].scene
     expect(scene).toMatchObject({ calibrated: true, robotScale: FPT_SCALE, groundY: 0 })
@@ -96,5 +106,67 @@ describe('ĐH FPT HCM tầng 1 campus model', () => {
         }
       }
     }
+  })
+
+  it('packs 41 real meshopt 3D campus assets under 1.5 MB and places them clear of robot corridors', () => {
+    const kit = gltfJson(ASSET_KIT)
+    expect(kit.size).toBeLessThan(1.5 * 1024 * 1024)
+    expect(kit.json.extensionsUsed).toEqual(expect.arrayContaining(['EXT_meshopt_compression', 'EXT_texture_webp']))
+    expect(FPT_ASSET_NAMES).toHaveLength(41)
+    expect(FPT_CAMERA_SPOTS.length).toBeGreaterThanOrEqual(6)
+    const nodeNames = new Set((kit.json.nodes as { name?: string; mesh?: number }[]).filter(n => n.mesh !== undefined).map(n => n.name))
+    for (const name of FPT_ASSET_NAMES) {
+      expect(nodeNames.has(name), `missing ${name}`).toBe(true)
+    }
+
+    const plan = buildFptAssetPlan()
+    // 100+ 3D tropical trees + royal palms, none inside the lotus pond or on the patrol ring
+    expect(FPT_TREES.length).toBeGreaterThanOrEqual(90)
+    expect(plan.palmTrunks.length).toBeGreaterThanOrEqual(10)
+    for (const tree of FPT_TREES) {
+      expect(pointInPolygon(tree.x, tree.y, FPT_POND)).toBe(false)
+      expect(patrolRingClearance(tree.x, tree.y)).toBeGreaterThan(2.0)
+    }
+
+    // Lotus pads & multi-petal lotus flowers sit strictly inside FPT_POND, with bamboo guardrail
+    expect(plan.assets.asset_lotus_pad.length).toBeGreaterThanOrEqual(150)
+    expect(plan.assets.asset_lotus_flower.length).toBeGreaterThanOrEqual(40)
+    expect(plan.bambooParts.length).toBeGreaterThan(80)
+    for (const pad of plan.assets.asset_lotus_pad) {
+      expect(pointInPolygon(pad.p[0], pad.p[1], FPT_POND)).toBe(true)
+    }
+
+    // Courtyard CC0 furniture, parasols, pergolas, 7-Eleven kiosk, coffee cart, benches, VTN planter boxes & shrubs
+    expect(plan.assets.asset_outdoor_table_chair_set_01.length).toBeGreaterThanOrEqual(14)
+    expect(plan.assets.asset_fpt_parasol_cream.length + plan.assets.asset_fpt_parasol_orange.length).toBe(plan.assets.asset_outdoor_table_chair_set_01.length)
+    expect(plan.assets.asset_fpt_pergola.length).toBe(4)
+    expect(plan.assets.asset_fpt_7eleven_kiosk.length).toBe(1)
+    expect(plan.assets.asset_wooden_bookshelf_worn.length).toBeGreaterThanOrEqual(10)
+    expect(plan.assets.asset_wooden_picnic_table.length).toBeGreaterThanOrEqual(10)
+    expect(plan.assets.asset_CoffeeCart_01.length).toBeGreaterThanOrEqual(2)
+    expect(plan.assets.asset_planter_box_01.length).toBeGreaterThanOrEqual(60)
+    expect(plan.assets.asset_shrub_02.length + plan.assets.asset_calathea_orbifolia_01.length).toBeGreaterThanOrEqual(60)
+    expect(pointInPolygon(FPT_DECOR_META.statue[0], FPT_DECOR_META.statue[1], FPT_COURT)).toBe(true)
+
+    // Lobbies (Trống Đồng Hy Cương, FPT reception counter, lounge sofas, co-working tables) clear of patrol ring
+    expect(plan.assets.asset_trong_dong.length).toBe(1)
+    expect(plan.assets.asset_fpt_reception.length).toBeGreaterThanOrEqual(1)
+    expect(plan.assets.asset_Sofa_01.length).toBeGreaterThanOrEqual(3)
+    expect(patrolRingClearance(FPT_DECOR_META.drum[0], FPT_DECOR_META.drum[1])).toBeGreaterThan(2.1)
+    expect(patrolRingClearance(FPT_DECOR_META.reception[0], FPT_DECOR_META.reception[1])).toBeGreaterThan(2.3)
+    for (const [lx, ly] of layout.lobbyCoworkTables) {
+      expect(patrolRingClearance(lx, ly)).toBeGreaterThan(2.3)
+    }
+
+    // All 38 Floor 1 rooms furnished with real CC0 classroom desks, chairs, laptops, TVs, dining & meeting tables
+    expect(plan.assets.asset_SchoolDesk_01.length).toBeGreaterThan(350)
+    expect(plan.assets.asset_SchoolChair_01.length).toBeGreaterThan(550)
+    expect(plan.assets.asset_metal_office_desk.length).toBeGreaterThan(70)
+    expect(plan.assets.asset_classic_laptop.length).toBeGreaterThan(120)
+    expect(plan.assets.asset_Television_01.length).toBeGreaterThanOrEqual(25)
+    expect(plan.assets.asset_gallinera_chair.length).toBeGreaterThan(220)
+    expect(plan.assets.asset_ArmChair_01.length).toBeGreaterThanOrEqual(6)
+    expect(plan.assets.asset_wooden_stool_01.length).toBeGreaterThanOrEqual(10)
+    expect(plan.people.length).toBeGreaterThanOrEqual(15)
   })
 })

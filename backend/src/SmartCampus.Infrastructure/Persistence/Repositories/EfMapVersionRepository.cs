@@ -13,6 +13,15 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
             .OrderBy(area => area.DisplayName).ThenBy(area => area.AreaKey)
             .ToArrayAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<MapAreaOption>> ListMapAreaOptionsAsync(CancellationToken cancellationToken) =>
+        await dbContext.MapAreas.AsNoTracking()
+            .OrderBy(area => area.DisplayName).ThenBy(area => area.AreaKey)
+            .Select(area => new MapAreaOption(
+                area.AreaKey,
+                area.DisplayName,
+                area.MapVersions.Count(version => version.RetiredAt == null)))
+            .ToArrayAsync(cancellationToken);
+
     public Task LockNewAreaNamesAsync(CancellationToken cancellationToken) =>
         SqlAppLock.AcquireAsync(
             dbContext,
@@ -65,6 +74,10 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
             .FirstOrDefaultAsync(cancellationToken);
     }
 
+    public Task<MapVersion?> FindLatestMapVersionAsync(string areaKey, CancellationToken cancellationToken) =>
+        dbContext.MapVersions.AsNoTracking().Where(map => map.AreaKey == areaKey)
+            .OrderByDescending(map => map.VersionNumber).FirstOrDefaultAsync(cancellationToken);
+
     public async Task<int> GetNextMapVersionAsync(string areaKey, CancellationToken cancellationToken)
     {
         var current = await dbContext.MapVersions.Where(map => map.AreaKey == areaKey)
@@ -74,14 +87,16 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
 
     public Task<MapVersion?> FindMapVersionAsync(Guid id, bool includePackage, CancellationToken cancellationToken)
     {
-        IQueryable<MapVersion> query = dbContext.MapVersions.Include(map => map.AreaKeyNavigation).Include(map => map.RetiredByUser);
+        IQueryable<MapVersion> query = dbContext.MapVersions.Include(map => map.AreaKeyNavigation).Include(map => map.RetiredByUser)
+            .Include(map => map.ScannedByRobot).Include(map => map.SourceMapVersion);
         if (!includePackage) query = query.AsNoTracking();
         return query.SingleOrDefaultAsync(map => map.Id == id, cancellationToken);
     }
 
     public async Task<IReadOnlyList<MapVersion>> ListMapVersionsAsync(string? areaKey, int take, bool includeRetired, CancellationToken cancellationToken)
     {
-        var query = dbContext.MapVersions.AsNoTracking().Include(map => map.AreaKeyNavigation).Include(map => map.RetiredByUser).AsQueryable();
+        var query = dbContext.MapVersions.AsNoTracking().Include(map => map.AreaKeyNavigation).Include(map => map.RetiredByUser)
+            .Include(map => map.ScannedByRobot).Include(map => map.SourceMapVersion).AsQueryable();
         // Pickers never offer a retired version (ADR-0041); Map Management asks for them explicitly.
         if (!includeRetired) query = query.Where(map => map.RetiredAt == null);
         if (areaKey is not null) query = query.Where(map => map.AreaKey == areaKey);

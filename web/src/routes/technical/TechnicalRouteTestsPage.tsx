@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import { ChevronLeft, CircleCheck, CircleX, Clock3, LoaderCircle } from 'lucide-react'
-import { PageHeader, PanelHead, Segmented, StatStrip, StatTile, panelClass } from '../../components/ui/ConsolePrimitives'
+import { ArrowDown, ArrowUp, ChevronLeft, CircleCheck, CircleX, Clock3, LoaderCircle, X } from 'lucide-react'
+import { PageHeader, PanelHead, SearchField, Segmented, StatTile, panelClass } from '../../components/ui/ConsolePrimitives'
 import { Modal } from '../../components/ui/Drawer'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { buttonClass, inputClass, labelClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
-import { RERUN_NEEDED, RESULT_KEPT, expectedDurationText, failedCheckNames, hasScheduledToursOnPath, legCoverageText, legText, missingLegsText, resultSource, revisionLabel, revisionTone, routeChangeText, routeChanges, runOnPath, runResultTag, runRuleNote, sharedResultLine } from '../../features/administration/routes/route-messages'
+import { RERUN_NEEDED, RESULT_KEPT, appliedFail, expectedDurationText, failedCheckNames, hasScheduledToursOnPath, legCoverageText, legText, missingLegsText, resultSource, revisionLabel, revisionTone, routeChangeText, routeChanges, runOnPath, runResultTag, runRuleNote, sharedResultLine } from '../../features/administration/routes/route-messages'
 import { campusShortStamp } from '../../features/administration/tours/tour-calendar'
 import type { RouteTestRun, VersionedRoute } from '../../features/administration/routes/versioned-api'
 import { ReadyRobotField } from '../../features/technical/ReadyRobotField'
@@ -13,7 +13,7 @@ import { robotForMap, routeReturnPath } from '../../features/technical/robot-rea
 import { RouteRerunSection } from '../../features/technical/RouteRerunSection'
 import { EvidencePhotoField, EvidencePhotoList } from '../../features/technical/EvidencePhotos'
 import { useEvidencePhotos } from '../../features/technical/use-evidence-photos'
-import { CheckListHead, CheckRow, ComputedResult, NoneChecked, SaveBlockedHint, TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
+import { CheckListHead, CheckRow, ComputedResult, FilterStrip, NoneChecked, SaveBlockedHint, TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
 import { errorText, routeTestErrors } from '../../features/technical/technical-format'
 import { formatDateTime, formatMinutesSeconds } from '../../components/ui/date-time'
 import { useMapShortLabel, useMapVersions, usePhysicalRobots, usePreviousRevision, useRecordRouteTest, useRouteRevision, useRouteTestParticipants, useRouteTestQueue, useSubmittedRoutes } from '../../features/technical/technical-hooks'
@@ -40,6 +40,60 @@ function toRows(queue: VersionedRoute[], routes: VersionedRoute[]): RouteRow[] {
   ]
 }
 
+/** A table cell that is a plain block of a card below md. */
+const cellClass = `${tdClass} max-md:block max-md:p-0`
+
+/** Search folds case and Vietnamese marks, so "thu vien" finds "Thư viện". */
+const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
+
+/** The newest run that counts for this revision's path; a run on another path says nothing about this one. */
+function latestRunOnPath(route: VersionedRoute) {
+  return [...(route.testRuns ?? [])].filter(run => runOnPath(route, run)).sort((a, b) => b.checkedAt.localeCompare(a.checkedAt))[0]
+}
+
+/** The one line under each figure: what the routes behind it have in common. */
+function tileHints(rows: RouteRow[]) {
+  const of = (value: RouteFilter) => rows.filter(row => row.filter === value).map(row => row.route)
+  const neverRun = of('pending').filter(route => !latestRunOnPath(route)).length
+  const passed = of('passed')
+  const inUse = passed.filter(route => route.isActive !== false).length
+  const lastFail = of('failed').map(route => ({ route, run: latestRunOnPath(route) }))
+    .sort((a, b) => (b.run?.checkedAt ?? '').localeCompare(a.run?.checkedAt ?? ''))[0]
+  return {
+    pending: of('pending').length ? `${neverRun} tuyến chưa chạy lần nào` : 'Không có tuyến đang chờ',
+    passed: passed.length ? `${inUse} tuyến tạo Tour được` : 'Chưa có tuyến đạt',
+    failed: lastFail ? `Gần nhất: ${lastFail.route.name}${lastFail.run ? `, ${campusShortStamp(lastFail.run.checkedAt)}` : ''}` : 'Không có tuyến không đạt',
+  }
+}
+
+/** "Để tuyến đạt": what this revision still needs, and why, from the data the server sends. */
+function RouteNeed({ route, filter, hasRun }: { route: VersionedRoute; filter: RouteFilter; hasRun: boolean }) {
+  const lead = 'text-[13px] font-semibold text-[#0f172a]'
+  const why = 'mt-0.5 max-w-md text-[11.5px] text-[#64748b]'
+  if (filter === 'passed') {
+    const source = resultSource(route)
+    return <>
+      <p className={lead}>{route.isActive === false ? 'Đã đạt, tuyến đã ngừng sử dụng' : 'Đã đạt, tạo Tour được'}</p>
+      {source && <p className={why}>Giữ kết quả từ {revisionLabel(source, true)}</p>}
+      {route.legCoverage && <p className={why}>{legCoverageText(route.legCoverage)}</p>}
+    </>
+  }
+  if (filter === 'failed') {
+    const reason = appliedFail(route)?.failureReason
+    return <>
+      <p className={lead}>Cần một lần chạy đạt</p>
+      {reason && <p className={`${why} text-[#b23e31]`}>Lần gần nhất không đạt: {reason}</p>}
+    </>
+  }
+  const missing = missingLegsText(route.legCoverage)
+  return <>
+    {route.legCoverage ? <p className={lead}>{legCoverageText(route.legCoverage)}</p> : <p className={lead}>{route.viewerChoosesNextStop ? 'Cần đi đủ mọi chặng' : 'Cần một lần chạy đạt'}</p>}
+    {missing && <p className={why}>{missing}</p>}
+    {!route.legCoverage && !hasRun && <p className={why}>Chưa chạy lần nào trên đường đi này</p>}
+    {route.isActive === false && <p className={why}>Staff đã ngừng dùng tuyến này, không cần chạy thử trừ khi Staff mở lại.</p>}
+  </>
+}
+
 /**
  * Whole-route verification: the figure strip filters one table; a run is recorded
  * against the exact submitted revision, and a recorded run opens read-only.
@@ -49,6 +103,7 @@ export default function TechnicalRouteTestsPage() {
   const mapLabelOf = useMapShortLabel()
   const routes = useSubmittedRoutes()
   const [filter, setFilter] = useState<RouteFilter>('pending')
+  const [search, setSearch] = useState('')
   // Both hold the route itself: saving moves it between lists, and neither view may unmount mid-save.
   const [recording, setRecording] = useState<VersionedRoute | null>(null)
   const [viewing, setViewing] = useState<VersionedRoute | null>(null)
@@ -66,10 +121,13 @@ export default function TechnicalRouteTestsPage() {
     setLinkedRoute(null)
     if (row) (row.filter === 'pending' ? setRecording : setViewing)(row.route)
   }
+  const needle = fold(search.trim())
   // A route Staff stopped using stays listed with its result, below the routes still in use.
-  const visible = rows.filter(row => row.filter === filter).sort((a, b) => Number(a.route.isActive === false) - Number(b.route.isActive === false))
+  const inFilter = rows.filter(row => row.filter === filter).sort((a, b) => Number(a.route.isActive === false) - Number(b.route.isActive === false))
+  const visible = needle ? inFilter.filter(({ route }) => fold(`${route.name} ${mapLabelOf(route.mapVersionId) ?? route.mapKey}`).includes(needle)) : inFilter
   const count = (value: RouteFilter) => rows.filter(row => row.filter === value).length
   const recordedCount = (value: RouteFilter) => routes.isPending ? '…' : routes.isError ? '-' : count(value)
+  const hints = tileHints(rows)
 
   return (
     <TechnicalPage>
@@ -78,11 +136,11 @@ export default function TechnicalRouteTestsPage() {
       {viewing ? <RouteResultView key={viewing.revisionId} route={viewing} onBack={() => setViewing(null)} onRecord={() => setRecording(viewing)} /> : <>
       {!queue.isPending && !queue.error && (
         <div className="mb-3">
-          <StatStrip label="Lọc tuyến theo kết quả chạy thử" columns="sm:grid-cols-3">
-            <StatTile icon={Clock3} label="Chờ chạy thử" value={count('pending')} tone="warn" onClick={() => setFilter('pending')} pressed={filter === 'pending'} />
-            <StatTile icon={CircleCheck} label="Đã đạt" value={recordedCount('passed')} onClick={() => setFilter('passed')} pressed={filter === 'passed'} />
-            <StatTile icon={CircleX} label="Không đạt" value={recordedCount('failed')} tone="danger" onClick={() => setFilter('failed')} pressed={filter === 'failed'} />
-          </StatStrip>
+          <FilterStrip label="Lọc tuyến theo kết quả chạy thử" selected={filter} columns="sm:grid-cols-3">
+            <StatTile icon={Clock3} label="Chờ chạy thử" value={count('pending')} hint={hints.pending} tone="warn" onClick={() => setFilter('pending')} pressed={filter === 'pending'} />
+            <StatTile icon={CircleCheck} label="Đã đạt" value={recordedCount('passed')} hint={routes.isSuccess ? hints.passed : undefined} onClick={() => setFilter('passed')} pressed={filter === 'passed'} />
+            <StatTile icon={CircleX} label="Không đạt" value={recordedCount('failed')} hint={routes.isSuccess ? hints.failed : undefined} tone="danger" onClick={() => setFilter('failed')} pressed={filter === 'failed'} />
+          </FilterStrip>
           {/* Đã đạt and Không đạt count the catalog, so its failure is shown under the figures whatever the filter. */}
           {routes.isError && <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl border border-[#f5c8c2] bg-[#fff4f2] p-3 text-[13px] text-[#b23e31]"><p>Chưa tải được số tuyến đã đạt và không đạt.</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void routes.refetch()}>Tải lại</button></div>}
         </div>
@@ -91,31 +149,38 @@ export default function TechnicalRouteTestsPage() {
       <RouteRerunSection onRecord={setRecording} />
 
       <section className={panelClass} aria-label="Danh sách kiểm chứng tuyến">
-        <PanelHead title={filterText[filter].title} />
-        {queue.isPending ? <p className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#64748b]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải…</p> : queue.error ? <div role="alert" className="space-y-2 p-4 text-[13px] text-[#b23e31]"><p>{errorText(queue.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void queue.refetch()}>Tải lại danh sách chờ</button></div> : (
+        <PanelHead title={filterText[filter].title} description={queue.isSuccess ? `${visible.length} tuyến${needle ? ` khớp "${search.trim()}"` : ''}` : undefined}
+          action={<SearchField className="w-full sm:w-64" value={search} onChange={setSearch} label="Tìm tuyến hoặc bản đồ" placeholder="Tìm tuyến hoặc bản đồ" />} />
+        {queue.isPending ? <p className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#64748b]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải…</p> : queue.error ? <div role="alert" className="space-y-2 p-4 text-[13px] text-[#b23e31]"><p>{errorText(queue.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void queue.refetch()}>Tải lại danh sách chờ</button></div> : <>
           <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left">
-              <thead className="border-b border-[#e2e8f0]"><tr><th className={thClass}>Tuyến</th><th className={thClass}>Bản đồ</th><th className={thClass}>Điểm dừng</th><th className={thClass}>Trạng thái</th><th className={thClass}><span className="sr-only">Thao tác</span></th></tr></thead>
-              <tbody className="divide-y divide-[#eef1f4]">
+            {/* Below md each row becomes a card: the route and its action first, then its state, need and newest run. */}
+            <table className="w-full text-left max-md:block md:min-w-[860px]">
+              <thead className="border-b border-[#e2e8f0] max-md:hidden"><tr><th className={`${thClass} w-[170px]`}>Trạng thái</th><th className={thClass}>Tuyến</th><th className={thClass}>Để tuyến đạt</th><th className={`${thClass} w-[150px]`}>Lần chạy gần nhất</th><th className={`${thClass} w-[130px]`}><span className="sr-only">Thao tác</span></th></tr></thead>
+              <tbody className="divide-y divide-[#eef1f4] max-md:block">
                 {visible.map(({ route, filter: rowFilter }) => {
-                  const source = resultSource(route)
                   const shared = sharedResultLine(route)
                   const retired = route.isActive === false
-                  return <tr key={route.revisionId} className={`${rowClass}${retired ? ' opacity-60' : ''}`}>
-                  <td className={tdClass}><span className="font-semibold text-[#0f172a]">{route.name}</span>{retired && <> <ToneBadge tone="muted">Đã ngừng sử dụng</ToneBadge></>}<p className="text-[11.5px] text-[#64748b]">Phiên bản {route.revisionNumber}</p>{shared && <p className="mt-0.5 max-w-md text-[11.5px] text-[#8a5a06]">{shared}</p>}{retired && rowFilter === 'pending' && <p className="mt-0.5 max-w-md text-[11.5px] text-[#64748b]">Staff đã ngừng dùng tuyến này, không cần chạy thử trừ khi Staff mở lại.</p>}</td>
-                  <td className={`${tdClass} text-xs`}>{mapLabelOf(route.mapVersionId) ?? route.mapKey}</td>
-                  <td className={`${tdClass} text-xs text-[#64748b]`}>{route.stops.length} điểm · dừng {formatMinutesSeconds(route.dwellDurationSeconds)}</td>
-                  <td className={tdClass}><ToneBadge tone={rowFilter === 'passed' ? 'ok' : rowFilter === 'failed' ? 'danger' : 'warn'}>{revisionTone(true, route.verificationStatus).label}</ToneBadge>{source && <p className="mt-1 text-[11.5px] text-[#64748b]">Giữ kết quả từ {revisionLabel(source, true)}</p>}{route.legCoverage && <p className="mt-1 text-[11.5px] text-[#64748b]">{legCoverageText(route.legCoverage)}</p>}</td>
-                  <td className={`${tdClass} text-right`}>{rowFilter === 'pending'
+                  const last = latestRunOnPath(route)
+                  return <tr key={route.revisionId} className={`${rowClass} align-top max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-3 max-md:gap-y-1.5 max-md:px-3.5 max-md:py-3${retired ? ' opacity-60' : ''}`}>
+                  <td className={`${cellClass} max-md:order-2 max-md:col-span-2`}><ToneBadge tone={rowFilter === 'passed' ? 'ok' : rowFilter === 'failed' ? 'danger' : 'muted'}>{revisionTone(true, route.verificationStatus).label}</ToneBadge></td>
+                  <td className={`${cellClass} max-md:order-1`}>
+                    <p className="flex flex-wrap items-center gap-1.5"><span className="text-[14px] font-semibold text-[#0f172a]">{route.name}</span>{retired && <> <ToneBadge tone="muted">Đã ngừng sử dụng</ToneBadge></>}</p>
+                    <p className="mt-0.5 text-[11.5px] text-[#64748b]">Phiên bản {route.revisionNumber} · {mapLabelOf(route.mapVersionId) ?? route.mapKey} · {route.viewerChoosesNextStop ? 'Viewer bầu chọn' : 'cố định'} {route.stops.length} điểm · dừng {formatMinutesSeconds(route.dwellDurationSeconds)}</p>
+                    {shared && <p className="mt-0.5 max-w-md text-[11.5px] text-[#8a5a06]">{shared}</p>}
+                  </td>
+                  <td className={`${cellClass} max-md:order-3 max-md:col-span-2`}><RouteNeed route={route} filter={rowFilter} hasRun={Boolean(last)} /></td>
+                  <td className={`${cellClass} text-[13px] text-[#0f172a] max-md:order-4 max-md:col-span-2 max-md:text-[12px]`}><span className="text-[#64748b] md:hidden">Lần chạy gần nhất: </span>{last ? <>{campusShortStamp(last.checkedAt)}<small className="block text-[11.5px] text-[#64748b] max-md:ml-1 max-md:inline">{last.checkedByName ?? last.participatingStaffName ?? last.robotCode}</small></> : <span className="text-[#64748b]">Chưa có</span>}</td>
+                  <td className={`${cellClass} text-right max-md:order-1 max-md:self-start`}>{rowFilter === 'pending'
                     ? <button type="button" className={buttonClass(retired ? 'secondary' : 'primary', 'sm')} aria-label={`Ghi kết quả ${route.name}`} onClick={() => setRecording(route)}>Ghi kết quả</button>
                     : <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`Xem kết quả ${route.name}`} onClick={() => setViewing(route)}>Xem kết quả</button>}</td>
                 </tr>
                 })}
-                {!visible.length && <tr><td colSpan={5}><EmptyState variant="empty" title={filterText[filter].empty} /></td></tr>}
+                {!visible.length && <tr className="max-md:block"><td colSpan={5} className="max-md:block"><EmptyState variant="empty" title={needle && inFilter.length ? `Không có tuyến khớp "${search.trim()}"` : filterText[filter].empty} /></td></tr>}
               </tbody>
             </table>
           </div>
-        )}
+          <p className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-[#eef1f4] px-3.5 py-2 text-[11.5px] text-[#64748b]"><span>Tuyến đang dùng xếp trước, tuyến đã ngừng sử dụng xếp cuối.</span><span>Kết quả do người kiểm tra nhập sau khi chạy thử.</span></p>
+        </>}
       </section>
 
       <div className="mt-3 grid gap-3 md:grid-cols-2">
@@ -388,20 +453,45 @@ function OtherRevisionLine({ save, samePath }: { save?: { revisionNumber: number
 }
 
 /**
- * ADR-0065: the order the robot drove on a route where Viewers choose the next stop. The first POI is fixed; each
- * button adds the POI the robot went to next. The legs still to cover come from the server.
+ * ADR-0065: the order the robot drove on a route where Viewers choose the next stop, as a numbered list from Bắt đầu to
+ * Kết thúc. The first POI is fixed; each button adds the POI the robot went to next, and a POI picked in the wrong
+ * place moves up or down. Nothing is filled in ahead: the order is what was driven, so it is picked, not assumed.
+ * The legs still to cover come from the server.
  */
 function DrivenOrderStep({ route, stops, known, driven, onChange }: {
   route: VersionedRoute; stops: VersionedRoute['stops']; known: boolean; driven: string[]; onChange: (value: string[]) => void
 }) {
   const missing = missingLegsText(route.legCoverage)
   const remaining = stops.filter(stop => stop.id && !driven.includes(stop.id))
-  return <fieldset className="space-y-2 rounded-lg border border-[#e2e8f0] p-3">
+  const nameOf = (id: string) => stops.find(stop => stop.id === id)?.name ?? 'POI'
+  const move = (index: number, by: -1 | 1) => {
+    const next = [...driven]
+    ;[next[index], next[index + by]] = [next[index + by], next[index]]
+    onChange(next)
+  }
+  const marker = 'grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold tabular-nums'
+  const iconButton = `${buttonClass('ghost', 'sm')} !min-h-7 !px-1.5 disabled:opacity-35`
+  const end = 'flex items-center gap-2.5 bg-[#f8fafc] px-3 py-2 text-[12.5px] text-[#64748b]'
+  return <fieldset className="space-y-2.5 rounded-lg border border-[#e2e8f0] p-3">
     <legend className="px-1 text-[13px] font-semibold text-[#0f172a]">Thứ tự robot đã đi</legend>
-    <p className="text-xs text-[#64748b]">Tuyến này cho Viewer chọn điểm tiếp theo. POI đầu là điểm cố định; bấm các POI theo đúng thứ tự robot đã tới trong lần chạy này.</p>
+    <p className="text-xs text-[#64748b]">Tuyến này cho Viewer chọn điểm tiếp theo. POI đầu là điểm cố định; bấm các POI theo đúng thứ tự robot đã tới trong lần chạy này, bấm nhầm thì đổi chỗ bằng nút lên, xuống.</p>
     {route.legCoverage && <p className="text-xs text-[#334155]">{legCoverageText(route.legCoverage)}{missing ? '. ' + missing : '.'}</p>}
     {!known ? <p role="alert" className="text-xs text-[#b23e18]">Máy chủ chưa trả mã điểm dừng nên chưa ghi được thứ tự. Tải lại trang rồi thử lại.</p> : <>
-      <p aria-label="Thứ tự đã chọn" className="text-[13px] font-medium text-[#0f172a]">{drivenText(route, driven).replace(/ → Kết thúc$/, remaining.length ? ' → …' : ' → Kết thúc')}</p>
+      <ol aria-label="Thứ tự đã chọn" className="divide-y divide-[#eef1f4] overflow-hidden rounded-lg border border-[#e2e8f0]">
+        <li className={end}><span className={`${marker} border border-[#e2e8f0] bg-white`} aria-hidden="true" />Bắt đầu</li>
+        {driven.map((id, index) => <li key={id} className="flex items-center gap-2.5 px-3 py-1.5 text-[13px] text-[#0f172a]">
+          <span className={`${marker} bg-[#f1f8fe] text-[#285c7d]`}>{index + 1}</span>
+          <span className="min-w-0 flex-1 font-medium">{nameOf(id)}</span>
+          {index === 0 ? <small className="text-[11.5px] text-[#64748b]">Điểm đầu, cố định</small> : <span className="flex items-center gap-0.5">
+            <button type="button" className={iconButton} aria-label={`Đưa ${nameOf(id)} lên`} disabled={index === 1} onClick={() => move(index, -1)}><ArrowUp size={14} aria-hidden="true" /></button>
+            <button type="button" className={iconButton} aria-label={`Đưa ${nameOf(id)} xuống`} disabled={index === driven.length - 1} onClick={() => move(index, 1)}><ArrowDown size={14} aria-hidden="true" /></button>
+            <button type="button" className={iconButton} aria-label={`Bỏ ${nameOf(id)}`} onClick={() => onChange(driven.filter(item => item !== id))}><X size={14} aria-hidden="true" /></button>
+          </span>}
+        </li>)}
+        {remaining.length
+          ? <li className={end}><span className={`${marker} border border-dashed border-[#cbd5e1]`} aria-hidden="true" />Còn {remaining.length} điểm chưa chọn</li>
+          : <li className={end}><span className={`${marker} border border-[#e2e8f0] bg-white`} aria-hidden="true" />Kết thúc</li>}
+      </ol>
       <div className="flex flex-wrap items-center gap-2">
         {remaining.map(stop => <button key={stop.id} type="button" className={buttonClass('secondary', 'sm')} onClick={() => onChange([...driven, stop.id!])}>Tiếp theo: {stop.name}</button>)}
         {driven.length > 1 && <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => onChange(driven.slice(0, 1))}>Chọn lại</button>}

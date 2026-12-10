@@ -14,8 +14,9 @@ import yaml
 
 from robot_navigation.pose_bootstrap_config import (ConfigError, default_config_path, load_config, map_key,
                                                     read_saved_pose, saved_pose_path, write_saved_pose)
-from robot_navigation.pose_bootstrap_core import (LikelihoodField, Pose2D, SearchConfig, beams_in_base,
-                                                  decide, locate)
+from robot_navigation.pose_bootstrap_core import (LikelihoodField, Pose2D, SearchCancelled, SearchConfig,
+                                                  SearchFailed, beams_in_base, decide, locate,
+                                                  locate_in_process)
 
 SRC = Path(__file__).resolve().parents[2]
 REPO_MAPS = SRC.parents[1] / 'robot_maps'
@@ -305,3 +306,61 @@ def test_a_saved_pose_next_to_a_look_alike_does_not_win_over_the_true_pose():
     res = locate(f, [scan_points(g, truth, noise=0.01)], [('saved', saved)], cfg, use_global=True)
     assert not (res.status == 'VERIFIED' and not close(res.pose, truth, xy=0.3, yaw_deg=5)), res
     assert res.status == 'VERIFIED' and close(res.pose, truth, xy=0.15, yaw_deg=3), res
+
+
+# ---------------------------------------------------------------- search in a child process
+def test_the_search_in_a_child_process_gives_the_same_answer(room_field):
+    g, f = room_field
+    truth = Pose2D(8.3, 2.4, -2.0)
+    pts = [scan_points(g, truth, noise=0.01)]
+    cands = [('START', Pose2D(1.5, 1.5, 0.0))]
+    direct = locate(f, pts, cands, CFG, use_global=True)
+    res = locate_in_process(g.astype(np.int8), RES, 0.0, 0.0, pts, cands, CFG, True, timeout=120.0)
+    assert res.status == direct.status == 'VERIFIED' and close(res.pose, truth), res
+    assert (res.pose, res.score, res.source, res.tried) == (direct.pose, direct.score, direct.source, direct.tried)
+
+
+def test_an_overrun_or_a_manual_pose_stops_the_search_process(room_field):
+    import multiprocessing
+    g, _ = room_field
+    pts = [scan_points(g, Pose2D(8.3, 2.4, -2.0))]
+    with pytest.raises(SearchFailed, match='longer than') as e:
+        locate_in_process(g, RES, 0.0, 0.0, pts, [], CFG, True, timeout=0.0)
+    assert type(e.value) is SearchFailed
+    with pytest.raises(SearchCancelled):
+        locate_in_process(g, RES, 0.0, 0.0, pts, [], CFG, True, timeout=120.0, cancelled=lambda: True)
+    assert not multiprocessing.active_children()
+
+
+def test_an_error_inside_the_search_process_is_reported_not_hung():
+    with pytest.raises(SearchFailed, match='Error'):
+        locate_in_process(None, RES, 0.0, 0.0, [], [], CFG, True, timeout=120.0)
+
+
+def test_tf_is_subscribed_only_during_an_attempt(monkeypatch):
+    """/tf (~55 Hz on the robot) cost Python time all the time; only base <- laser is needed."""
+    import random
+    rclpy = pytest.importorskip('rclpy')
+    from rclpy.parameter import Parameter
+    from robot_navigation.pose_bootstrap import PoseBootstrap
+    for var in ('ROS_DISCOVERY_SERVER', 'ROS_SUPER_CLIENT', 'ROS_STATIC_PEERS',
+                'FASTRTPS_DEFAULT_PROFILES_FILE', 'FASTDDS_DEFAULT_PROFILES_FILE'):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv('ROS_LOCALHOST_ONLY', '1')
+    ctx = rclpy.Context()
+    rclpy.init(context=ctx, domain_id=random.randint(150, 230))
+    node = PoseBootstrap(context=ctx, parameter_overrides=[
+        Parameter('map_yaml', value=str(REPO_MAPS / 'map2.yaml')), Parameter('run_on_start', value=False)])
+    try:
+        assert node.disabled is None, node.disabled
+
+        def topics():
+            return sorted(s.topic_name for s in node.subscriptions)
+        assert '/tf_static' in topics() and '/tf' not in topics()
+        node.sensors_on()
+        assert {'/tf', '/scan', '/odom'} <= set(topics()), topics()
+        node.sensors_off()
+        assert '/tf' not in topics() and '/tf_static' in topics()
+    finally:
+        node.destroy_node()
+        rclpy.shutdown(context=ctx)

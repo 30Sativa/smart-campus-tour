@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { usePageTitle } from '../../../components/ui/use-page-title'
-import { LogOut } from 'lucide-react'
+import { LogOut, Moon, Sun } from 'lucide-react'
+import { useThemeStore } from '../../../stores/theme-store'
 import type { StudentSession } from '../student-types'
 
 interface StudentHeaderProps {
@@ -36,7 +37,15 @@ export function StudentHeader({
   notice,
 }: StudentHeaderProps) {
   usePageTitle(tourName)
-  // No theme switch here: a Student follows one Representative-matched light palette (the switch was removed).
+  const theme = useThemeStore((s) => s.theme)
+  const toggleTheme = useThemeStore((s) => s.toggleTheme)
+  // The app-wide theme store, so the choice carries over from the public pages and back.
+  const themeLabel = theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'
+  const themeButton = (
+    <button type="button" className="st-icon-btn st-theme" onClick={toggleTheme} aria-label={themeLabel} title={themeLabel}>
+      {theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+    </button>
+  )
   const leaveButton = onLeave && (
     <button type="button" onClick={onLeave} disabled={leaveDisabled} aria-label={leaveLabel} title="Rời buổi tham quan" className="st-leave">
       <LogOut size={16} aria-hidden="true" />
@@ -68,11 +77,13 @@ export function StudentHeader({
               </p>
             </div>
             <div className="st-avatar" aria-hidden="true">{session.studentName.trim().charAt(0)}</div>
+            {themeButton}
             {leaveButton}
           </div>
         ) : (
           <div className="st-user">
             <div className="st-portal">{portalLabel}</div>
+            {themeButton}
             {leaveButton}
           </div>
         )}

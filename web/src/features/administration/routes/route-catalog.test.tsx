@@ -60,6 +60,27 @@ describe('Metro route catalog', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(vi.mocked(fetch).mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(true)
   })
+
+  it('keys each card by its route, keeps the metro line, and moves the markers to the chosen usage and figure', async () => {
+    const { container } = show()
+    await screen.findByRole('link', { name: 'Tuyến a' })
+    const cardIds = () => Array.from(container.querySelectorAll<HTMLElement>('[data-catalog-card]'), card => card.dataset.catalogCard)
+    expect(cardIds()).toEqual(expect.arrayContaining(['a', 'b', 'c', 'd']))
+    expect(screen.getAllByRole('group', { name: /Các điểm dừng của/ })).toHaveLength(4)
+
+    const usage = screen.getByRole('group', { name: 'Lọc theo tình trạng sử dụng' })
+    const pill = usage.querySelector<HTMLElement>('span[aria-hidden="true"]')
+    expect(pill?.style.visibility).toBe('inherit')
+    expect(within(usage).getByRole('button', { name: /Đang sử dụng/ })).toHaveAttribute('aria-pressed', 'true')
+
+    const strip = screen.getByRole('region', { name: 'Tổng hợp tuyến' }).parentElement as HTMLElement
+    const bar = strip.querySelector<HTMLElement>(':scope > span[aria-hidden="true"]')
+    expect(bar?.style.visibility).toBe('inherit')
+    fireEvent.click(screen.getByRole('button', { name: 'Cần xử lý: 2' }))
+    expect(screen.getByRole('button', { name: 'Cần xử lý: 2' })).toHaveAttribute('aria-pressed', 'true')
+    expect(cardIds().sort()).toEqual(['c', 'd'])
+    expect(bar?.style.visibility).toBe('inherit')
+  })
 })
 
 describe('Catalog readiness presentation', () => {

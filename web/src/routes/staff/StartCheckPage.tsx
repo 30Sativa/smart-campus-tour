@@ -1,8 +1,9 @@
-import { ChevronDown, CircleCheck, Play, TriangleAlert, WifiOff } from 'lucide-react'
+import { Check, ChevronDown, CircleCheck, Play, TriangleAlert, WifiOff } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { LoadingPanel, PageHeader, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
 import { notify } from '../../components/ui/toast-store'
 import { buttonClass } from '../../components/ui/ui-classes'
+import { useGrowIn } from '../../components/ui/console-motion'
 import { formatDate, formatTime } from '../../components/ui/date-time'
 import { useRequestId } from '../../features/administration/tours/hooks'
 import type { TourStartChecks } from '../../features/administration/tours/types'
@@ -52,17 +53,19 @@ function CountRing({ passed, counted, color }: { passed: number; counted: number
   const radius = 26
   const length = 2 * Math.PI * radius
   const share = counted ? passed / counted : 0
+  // The ring draws round when it first appears.
+  const ringRef = useGrowIn<HTMLDivElement>(true)
   return (
-    <div className="relative size-[68px] shrink-0">
+    <div ref={ringRef} className="relative size-[68px] shrink-0">
       <svg viewBox="0 0 64 64" className="size-full -rotate-90" aria-hidden="true">
         <circle cx="32" cy="32" r={radius} fill="none" stroke="#eef2f7" strokeWidth="7" />
-        {share > 0 && <circle cx="32" cy="32" r={radius} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round" strokeDasharray={`${length * share} ${length}`} />}
+        {share > 0 && <circle data-arc cx="32" cy="32" r={radius} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round" strokeDasharray={`${length * share} ${length}`} />}
       </svg>
       <span className="sr-only">{passed}/{counted} đạt</span>
       <span className="absolute inset-0 grid place-items-center text-center leading-tight" aria-hidden="true">
         <span>
-          <span className="block text-[13px] font-bold text-[#0f172a] tabular-nums">{passed}/{counted}</span>
-          <span className="block text-[10px] font-semibold text-muted">đạt</span>
+          <span className="block text-base font-bold text-[#0f172a] tabular-nums">{passed}/{counted}</span>
+          <span className="block text-[10.5px] font-semibold text-muted">đạt</span>
         </span>
       </span>
     </div>
@@ -98,7 +101,7 @@ export default function StartCheckPage() {
     <TourStepper detail={detail} page="start" />
     <PageHeader eyebrow={summary.name} title="Kiểm tra trước khi mở Tour"
       description={`${slotText(summary.scheduledStartAt)} · ${detail.routeRevision?.name ?? summary.routeName} · robot ${reservation?.robotCode ?? 'chưa giữ'} · người vận hành ${operator?.fullName ?? 'chưa giao'}`}
-      action={<TourStateBadge tour={summary} />} />
+      badge={<TourStateBadge tour={summary} />} />
   </>
 
   if (!ready) {
@@ -153,46 +156,50 @@ export default function StartCheckPage() {
               {stale && <p role="alert" className="flex items-start gap-2 rounded-xl border border-[#f1dcb0] bg-[#fffaf0] px-4 py-3 text-[13px] leading-5 font-semibold text-[#7d5310]">
                 <WifiOff size={16} className="mt-0.5 shrink-0" aria-hidden="true" />Không cập nhật được điều kiện từ máy chủ. Kết quả dưới đây có thể đã cũ, nên Mở Tour tạm khóa.</p>}
               <section className={panelClass} aria-label="Kết luận">
+                <PanelHead title="Kết luận" />
                 {verdict && (() => {
                   const style = VERDICT_STYLE[verdict.tone]
                   return <div className="flex items-center gap-4 p-4" role="status">
                     <CountRing passed={counts.passed} counted={counts.counted} color={style.ring} />
                     <div className="min-w-0 flex-1">
-                      <span className={`mb-1 inline-flex items-center gap-1.5 rounded-full border py-0.5 pr-2.5 pl-2 text-xs font-bold ${style.tag}`}>
+                      <span className={`inline-flex items-center gap-1.5 rounded-full border py-0.5 pr-2.5 pl-2 text-[11.5px] font-bold ${style.tag}`}>
                         <style.icon size={14} className="shrink-0" aria-hidden="true" />{verdictTag(verdict.tone, counts)}
                       </span>
-                      <p className="text-[15px] font-bold text-[#0f172a]">{verdict.title}</p>
-                      <p className="text-[13px] leading-5 text-muted">{verdict.note}</p>
+                      <p className="mt-1.5 text-[17px] font-bold text-[#0f172a]">{verdict.title}</p>
+                      <p className="mt-0.5 text-[13px] leading-5 text-muted">{verdict.note}</p>
                     </div>
                   </div>
                 })()}
-                {!result.canStart && <div className="border-t border-[#f1f5f9] px-4 pt-3 pb-4">
-                  <h2 className="mb-2 text-xs font-semibold text-muted">Cần xử lý</h2>
-                  <BlockerList checks={result.checks} blockedBy={blockedBy} opensAt={opensAt} now={now} />
-                </div>}
+              </section>
+              <section className={panelClass} aria-label="Cần xử lý">
+                <PanelHead title="Cần xử lý" />
+                {result.canStart
+                  ? <p className="flex items-center justify-center gap-2 px-4 py-6 text-[13.5px] font-semibold text-[#236344]"><Check size={16} strokeWidth={2.6} aria-hidden="true" />Không còn mục nào cần xử lý.</p>
+                  : <div className="px-4 pt-3 pb-2"><BlockerList checks={result.checks} blockedBy={blockedBy} opensAt={opensAt} now={now} /></div>}
               </section>
             </>}
         </div>
 
         <aside className="space-y-4 xl:sticky xl:top-4">
           <section className={panelClass} aria-label="Mở Tour">
-            <PanelHead title="Mở Tour" description="Khách vào xem, camera và đầu quay hoạt động. Robot chỉ chạy khi bạn bấm Khởi hành." />
+            <PanelHead title="Mở Tour" />
             <div className="p-4">
+              <p className="mb-3 text-[12.5px] leading-5 text-muted">Khách vào xem, camera và đầu quay hoạt động. Robot chỉ chạy khi bạn bấm Khởi hành.</p>
               <button type="button" disabled={!canOpen || notOperator || open.isPending} onClick={openTour} className={`${buttonClass('primary', 'lg')} w-full`} aria-describedby={reason ? 'open-reason' : undefined}>
                 <Play size={18} aria-hidden="true" />{open.isPending ? 'Đang mở…' : 'Mở Tour'}
               </button>
-              {reason && <p id="open-reason" className="mt-2 text-xs leading-5 text-[#7d5310]">{reason}</p>}
-              {refusal && <p role="alert" className="mt-2 text-xs leading-5 font-semibold text-[#9d3428]">{refusal.message}</p>}
+              {reason && <p className="mt-2.5 flex items-start gap-1.5 text-[13px] leading-5 text-[#7d5310]"><TriangleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" /><span id="open-reason">{reason}</span></p>}
+              {refusal && <p role="alert" className="mt-2 text-[13px] leading-5 font-semibold text-[#9d3428]">{refusal.message}</p>}
             </div>
           </section>
           {/* Folded by default: the verdict and "Cần xử lý" answer the question; the full list is for looking closer. */}
           {result && <details className={`${panelClass} group/all`} aria-label="Toàn bộ điều kiện">
-            <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb] [&::-webkit-details-marker]:hidden">
-              <span className="flex-1 text-[14px] font-semibold text-[#0f172a]">Toàn bộ điều kiện</span>
-              <span className="text-xs font-semibold tabular-nums text-muted">{checkCountText(counts)}</span>
-              <ChevronDown size={16} aria-hidden="true" className="text-muted transition-transform duration-150 group-open/all:rotate-180 motion-reduce:transition-none" />
+            <summary className="flex cursor-pointer list-none items-center gap-2.5 px-4 py-3.5 transition-colors duration-150 hover:bg-[#f8fafc] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2563eb] [&::-webkit-details-marker]:hidden">
+              <ChevronDown size={16} aria-hidden="true" className="shrink-0 -rotate-90 text-muted transition-transform duration-200 group-open/all:rotate-0 motion-reduce:transition-none" />
+              <span className="text-sm font-semibold text-[#1e293b]">Toàn bộ điều kiện</span>
+              <span className="ml-auto text-xs font-semibold tabular-nums text-muted">{checkCountText(counts)}</span>
             </summary>
-            <div className="border-t border-[#f1f5f9] px-3 py-1.5"><CheckGroups checks={result.checks} blockedBy={blockedBy} now={now} /></div>
+            <CheckGroups checks={result.checks} blockedBy={blockedBy} now={now} />
           </details>}
           <section className={panelClass} aria-label="Tuyến của Tour">
             <PanelHead title="Tuyến" description={`${summary.registrationCount} đoàn đăng ký · ${summary.invitationCount} lời mời`} />

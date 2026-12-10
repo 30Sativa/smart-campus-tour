@@ -53,6 +53,22 @@ it('shows truthful email status and keeps the request ID when retrying an uncert
   await waitFor(() => expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Đã lưu thao tác'))
 })
 
+it('lays a Staff invitation row out by the panel width, keeping room for the name and email beside the buttons', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => response(initial)))
+  mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" />)
+  const email = await screen.findByText('room@example.test')
+  const row = email.closest('article')!
+  // The panel sits in the review drawer, far narrower than the window: a window breakpoint once put the row side by
+  // side there and squeezed the name and email to one letter per line.
+  expect(row.parentElement).toHaveClass('@container')
+  expect(row.className).toContain('@3xl:flex-row')
+  expect(row.className).not.toMatch(/(^|\s)lg:flex-row/)
+  expect(email.parentElement).toHaveClass('min-w-0', 'flex-1')
+  const buttons = within(row).getByRole('button', { name: 'Gửi lại email cho Phòng A' }).parentElement!
+  expect(buttons).not.toHaveClass('shrink-0')
+  expect(buttons.className).toContain('@3xl:max-w-[50%]')
+})
+
 it('confirms that reissue closes old sessions and never restores the code after email failure', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => response(initial)))
   mount(<InvitationPanel registrationId="group" rowVersion="AAAAAAAAAAE=" tourRowVersion="AAAAAAAAAAI=" />)

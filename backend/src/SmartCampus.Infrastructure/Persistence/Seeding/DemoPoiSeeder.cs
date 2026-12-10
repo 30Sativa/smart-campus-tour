@@ -4,8 +4,6 @@ using SmartCampus.Infrastructure.Persistence.Internal;
 
 namespace SmartCampus.Infrastructure.Persistence.Seeding;
 
-public sealed record DemoPoiSeedResult(int Created, int Skipped);
-
 public sealed class DemoPoiSeeder(ApplicationDbContext dbContext)
 {
     public const string DatabaseName = "SmartCampusTourPoiDemo";

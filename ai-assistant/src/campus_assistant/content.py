@@ -87,6 +87,15 @@ class ContentPack:
             h.update(b"\0")
         return h.hexdigest()[:12]
 
+    @property
+    def chars(self) -> int:
+        """Size of the approved pack, counted like scripts/check_content.py (bodies without comments)."""
+        return sum(len(d.body) for d in self.docs)
+
+    def poi_doc(self, poi_id: str) -> ContentDoc | None:
+        """The approved pois/ file for this POI id, if any."""
+        return self._pois.get(poi_id.lower())
+
     def select(self, poi: PoiSnapshot | None) -> list[ContextItem]:
         """Context in priority order, dropping lowest-priority items over budget."""
         items: list[ContextItem] = []

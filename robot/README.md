@@ -350,6 +350,22 @@ On pull requests, the workflow builds the image only. On pushes to `main` or
 - `latest`
 - the short git SHA, for example `a1b2c3d`
 
+### Robot CI image (`ghcr.io/30sativa/robot-ci:humble`)
+
+`.github/workflows/robot-verify.yml` runs inside `ghcr.io/30sativa/robot-ci:humble`,
+built from `robot/Dockerfile.ci` (ROS base + git/jq/pip/colcon/xacro, numpy/pyyaml/pytest,
+ruff in `/opt/ruff` off PATH, and `rosdep install` for every `ros2_ws/src` package).
+The `robot-ci` job of `docker-build-push.yml` rebuilds it with the GHA cache when
+`robot/Dockerfile.ci`, `robot/.dockerignore`, that workflow or any
+`robot/ros2_ws/src/**/package.xml` changes; it pushes `humble` and `humble-<sha>`
+on `main` and on a manual run (PRs build without pushing). To rebuild by hand, run
+**Actions > Build and Push ROS2 Docker Image > Run workflow** on `main`.
+
+A PR that adds a dependency before the image is rebuilt still passes: robot-verify runs
+`rosdep check` and installs only the missing keys. If the image cannot be pulled at all,
+robot-verify falls back to `ros:humble-ros-base-jammy` and the old install steps (slow,
+with a warning).
+
 ## Required GitHub Secrets
 
 Set these secrets in the GitHub repository settings:
@@ -373,25 +389,61 @@ there is no image pull or Compose hardware profile.
 Once per MiniPC, and again only for a lost or leaked key or a new MiniPC. The key is shown once on the web:
 
 ```bash
-python3 ~/smart-campus-tour/robot/scripts/setup_fleet_sync.py
+robot fleet setup
 ```
 
-It asks only `Fleet Sync URL`, `RobotCode` and `Robot credential` (hidden), writes the key file (0600) and updates only
-the three identity lines of `~/.config/campustour/fleet-sync.env` (any existing map lines remain compatible).
-`OVERWRITE` is asked only for another RobotCode or when a key file would be replaced.
+`robot fleet setup` runs `robot/scripts/setup_fleet_sync.py` from the installed launcher release
+(`~/.cache/sct-runtime/tools-<sha>/`), never from the `~/smart-campus-tour` checkout: that checkout is not pulled
+casually (the base `fleet_bridge` install links into it, `robot/docs/runtime-deploy.md`) and its copy can be older; on
+09/12/2026 it still asked for the Fleet Sync URL. A MiniPC without the launcher installs it first
+(`robot/docs/robot-launcher.md`, section 6). For debugging, the same script can be called directly from the release:
+`python3 ~/.cache/sct-runtime/tools-<sha>/robot/scripts/setup_fleet_sync.py`.
+
+It asks only `RobotCode` and `Robot credential` (hidden), writes the key file (0600) and updates only the three identity
+lines of `~/.config/campustour/fleet-sync.env` (any existing map lines remain compatible). The Fleet Sync URL is
+`https://api.fptcampustour.cloud/api/fleet/v1/sync`; another server is given with `--url <Fleet Sync URL>`. There is no
+probe question: the `sct-fleet` service connects by itself, and on a robot that already has a map the script waits up to
+45 s and prints the result. `Type OVERWRITE` is asked only when the MiniPC already carries another robot's identity, and
+the script names that robot first; a new key for the same RobotCode just replaces the old one.
 
 ### Bản đồ (tự động từ web — ADR-0090)
 
 Assigning or changing a map on the Technical web is sufficient. No manual ZIP copy, `MapKey`/`FrameId` entry, or SSH
-restart is needed:
+restart is needed. This includes a new MiniPC whose `fleet-sync.env` holds only the identity: the bridge starts
+without a map, logs `No map configured; waiting for LoadMap command.` and sends no telemetry until the map is loaded.
 
 1. `sct-fleet.service` polls `POST /api/fleet/commands/v1/poll` and receives the `LoadMap` command.
 2. `fleet_bridge` downloads the assigned map ZIP from `GET /api/maps/versions/{id}/package` using the robot credential,
    verifies its SHA-256, saves it to `~/.config/campustour/maps/<sha256>.zip`, extracts YAML+PGM into `robot_maps/`,
    and updates `FLEET_ROBOT_MAP_KEY` / `FLEET_ROBOT_FRAME_ID` in `fleet-sync.env` and `MAP=` in `runtime.env`.
-3. `fleet_bridge` invokes `robot nav-control restart` (or `stop` when unassigned) to restart `robot nav --fleet` with
-   the new map, reports `ARRIVED` (or `FAILED` with reason code) to `/api/fleet/commands/v1/{commandId}/results`, and
-   `sct-fleet` reloads `fleet_bridge` on the updated `fleet-sync.env`.
+3. `fleet_bridge` stops any running navigation (`LoadMap` never auto-restarts nav under ADR-0094), reports `ARRIVED`
+   (or `FAILED` with reason code) to `/api/fleet/commands/v1/{commandId}/results`, and `sct-fleet` reloads
+   `fleet_bridge` on the updated `fleet-sync.env`.
+4. **Updated deployment workflow (ADR-0094):** **gán -> nạp -> Bật dẫn đường -> đặt vị trí trong RViz -> kiểm triển khai**
+   (Technical Staff start navigation from the web via `StartNav` when ready, set the initial pose in RViz, and then
+   run the deployment check; the UI checks "Dẫn đường đang chạy").
+
+### Quét bản đồ từ web (ADR-0092)
+
+A robot without an assigned map can build one from the Technical web
+(`docs/decisions/0092-robot-scans-map-from-web.md`). The team still drives it by hand; the web never drives the robot,
+there is no auto explore, and Nav2 is never started after a scan.
+
+1. `StartMapping` (polled like `LoadMap`, telemetry-only bridge): `fleet_bridge` runs `robot nav-control stop`, then
+   `robot map-control start`, which starts `robot map` (slam_toolbox) in its own process group (`MAP_STATE=up`). The
+   bridge reports `ARRIVED` once `/<ROBOT_ID>/map` publishes (≤ 60 s, `mapping_start_timeout_sec`), else `FAILED`
+   `LAUNCH_FAILED` / `NAV_STOP_FAILED`.
+2. While MAPPING the bridge sends no Fleet Sync pose and posts the newest map as a grayscale PNG (≤ 512 px) to
+   `POST /api/fleet/mapping/v1/preview` every 2 s (`mapping_preview_interval_sec`). Drive with `robot teleop`
+   (`teleop_twist_keyboard` remapped to `/<ROBOT_ID>/cmd_vel_manual`) in a second SSH terminal.
+3. `StopMapping`: save first, stop after. `map_saver_cli` writes `<areaKey>-<yyyymmdd-hhmm>.yaml/.pgm` to
+   `~/.config/campustour/scans/` (`mapping_scan_dir`), the bridge checks them, zips exactly those two files at the ZIP
+   root, uploads to `POST /api/fleet/maps/v1/packages`, stops `robot map` (`robot map-control stop`) and reports
+   `ARRIVED` with `packageSha256` and `mapVersionId`. A failure still stops `robot map` and keeps the files.
+   `discard: true` (cancel) stops `robot map` without saving or uploading (`CANCELLED`). The bridge then waits in
+   AWAITING_MAP for a map assignment. Scans are never deleted by the bridge: prune old ones by hand.
+
+Details: [docs/fleet-service.md](docs/fleet-service.md).
 
 ## STM32 Firmware Build Check
 

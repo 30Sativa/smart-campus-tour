@@ -15,8 +15,11 @@
 # time_to_collision / time_before_collision. Nothing is cancelled: Nav2 keeps its
 # goal, and the command passes unchanged again as soon as the point is gone.
 # Motion away from the point, and turning on the spot (the corner sweep, radius
-# 0.56 m padded, never reaches a sonar point, which is at least 0.67 m out), are
-# not affected.
+# 0.56 m padded, never reaches a sonar point, which is at least 0.64 m out), are
+# not affected. On a forward arc the footprint sonar_memory publishes also reaches
+# corner_reach out of the INNER front corner, the only corner that moves towards
+# what its sonar sees, so the robot stops while that object is still outside the
+# 0.2 m blind zone (sonar_memory_core.reach_side).
 #
 # What it does NOT do: it is not 360 deg protection (sonar-perception.md section 3).
 # Sonar is not in any costmap: no planning around sonar-only objects, and no
@@ -61,28 +64,11 @@
       max_points: 2
       visualize: true
       polygon_pub_topic: sonar_guard/approach_polygon
-    observation_sources: ["sonar1", "sonar2", "sonar3", "sonar4", "memory"]
-    # Range source: the LIVE echo, an arc of points at the measured range across
-    # field_of_view (from the message); NaN / +-Inf / out of [min, max] = no points.
-    sonar1:
-      type: range
-      topic: ultrasonic/sonar1/range
-      obstacles_angle: 0.0175
-    sonar2:
-      type: range
-      topic: ultrasonic/sonar2/range
-      obstacles_angle: 0.0175
-    sonar3:
-      type: range
-      topic: ultrasonic/sonar3/range
-      obstacles_angle: 0.0175
-    sonar4:
-      type: range
-      topic: ultrasonic/sonar4/range
-      obstacles_angle: 0.0175
-    # sonar_memory: near echoes kept in the odom frame until a sonar sees through them,
-    # so an object that enters an SR04T's 0.20 m blind zone (reported as "no echo") is
-    # still there for the approach check. Points are published at z = 0.10.
+    # One source: sonar_memory's cloud of sonar-only points (echoes under the floor band that the
+    # LiDAR does not explain) and held blind-zone arcs. The four Range topics are not read
+    # directly any more: the tilted sonars always hear the floor, and an echo the LiDAR also sees
+    # is a wall or a person that Nav2 already plans around (robot/docs/sonar-perception.md).
+    observation_sources: ["memory"]
     memory:
       type: pointcloud
       topic: sonar_guard/memory

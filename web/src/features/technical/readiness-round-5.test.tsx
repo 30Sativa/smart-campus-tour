@@ -81,15 +81,17 @@ describe('round 5: a check before the assignment, and a robot running a Tour', (
     expect(step.queryByText(/^Lần trước: Đạt 23\/11\/2026 13:25$/)).not.toBeInTheDocument()
   })
 
-  it('says the same without a time when the server no longer counts that check, and step 4 stays to do', async () => {
+  it('says the same without a time when the server no longer counts that check, and the check stays to do', async () => {
     robots = [amr01]
     renderAt('/technical/robots?robot=robot-1')
     const dialog = await setupDialog()
 
     expect((await setupStep(DEPLOY_STEP)).getByText('Lần trước: Đạt, trước lần gán 26/11/2026 14:31. Cần kiểm lại.')).toBeInTheDocument()
-    const checklist = within(dialog.getByRole('region', { name: 'Thiết lập robot' }))
-    expect(checklist.getByText(DEPLOY_STEP)).toHaveTextContent('bước tiếp theo')
-    expect(checklist.getByText('3/4 bước')).toBeInTheDocument()
+    // The setup (3 steps) is done; the deployment check is the next step, in the map section.
+    expect(within(dialog.getByRole('region', { name: 'Thiết lập robot' })).getByText('Đã thiết lập xong (3/3)')).toBeInTheDocument()
+    const mapSection = within(dialog.getByRole('region', { name: 'Bản đồ của robot' }))
+    expect(mapSection.getByText(DEPLOY_STEP)).toHaveTextContent('bước tiếp theo')
+    expect(mapSection.getByText('1/2 bước')).toBeInTheDocument()
   })
 
   it('keeps the plain line for a check after the assignment', async () => {

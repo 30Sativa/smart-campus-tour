@@ -795,6 +795,16 @@ public sealed class SchemaV11Tests
         await db.ApplyFileAsync("upgrade-v1.26-to-v1.27-technical-evidence-photos.sql");
         await db.ApplyFileAsync("upgrade-v1.27-to-v1.28-robot-self-load-map.sql");
         await db.ApplyFileAsync("upgrade-v1.27-to-v1.28-robot-self-load-map.sql");
+        await db.ApplyFileAsync("upgrade-v1.28-to-v1.29-robot-map-scan.sql");
+        await db.ApplyFileAsync("upgrade-v1.28-to-v1.29-robot-map-scan.sql");
+        await db.ApplyFileAsync("upgrade-v1.29-to-v1.30-robot-host-identity.sql");
+        await db.ApplyFileAsync("upgrade-v1.29-to-v1.30-robot-host-identity.sql");
+        await db.ApplyFileAsync("upgrade-v1.30-to-v1.31-mapping-first-preview.sql");
+        await db.ApplyFileAsync("upgrade-v1.30-to-v1.31-mapping-first-preview.sql");
+        await db.ApplyFileAsync("upgrade-v1.31-to-v1.32-nav-and-poi-check.sql");
+        await db.ApplyFileAsync("upgrade-v1.31-to-v1.32-nav-and-poi-check.sql");
+        await db.ApplyFileAsync("upgrade-v1.32-to-v1.33-bridge-version.sql");
+        await db.ApplyFileAsync("upgrade-v1.32-to-v1.33-bridge-version.sql");
         await db.ApplyFileAsync("runtime-permissions.sql");
         await db.ApplyFileAsync("fleet-credential-provisioning-permissions.sql");
         await db.ExecuteAsync("ALTER ROLE campus_tour_app ADD MEMBER smartcampus_api;");
@@ -805,7 +815,13 @@ public sealed class SchemaV11Tests
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.tables WHERE name='RosterEmailChangeRequests';"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Pois') AND name='RowVersion';"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.RosterRows') AND name='ParticipationState';"));
-        Assert.Equal("1.28", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
+        Assert.Equal("1.33", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
+        Assert.Equal(3, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Robots') AND name IN ('BridgeCommit','BridgeBuild','BridgeSeenAt') AND is_nullable=1;"));
+        Assert.Equal(0, await db.ScalarAsync<int>("SELECT COUNT(*) FROM dbo.Robots WHERE BridgeCommit IS NOT NULL OR BridgeBuild IS NOT NULL OR BridgeSeenAt IS NOT NULL;"));
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.tables WHERE name='PoiCheckRuns';"));
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Robots') AND name='NavActive' AND is_nullable=0;"));
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.MappingSessions') AND name='FirstPreviewAt' AND is_nullable=1;"));
+        Assert.Equal(5, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Robots') AND name IN ('LastHostId','LastHostname','HostSeenAt','HostMovedToRobotId','HostMovedAt') AND is_nullable=1;"));
         Assert.Equal(0, await db.ScalarAsync<int>("SELECT COUNT(*) FROM dbo.RouteRevisions WHERE ViewerChoosesNextStop=1;"));
         Assert.Equal(3, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.tables WHERE name IN ('TourStopVisits','TourStopVotes','TourStopLocks');"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Users') AND name='AvatarUrl' AND is_nullable=1;"));
@@ -2057,7 +2073,7 @@ public sealed class SchemaV11Tests
         Assert.Equal(number, exception.Number);
     }
 
-    private sealed class TestDatabase : IAsyncDisposable
+    internal sealed class TestDatabase : IAsyncDisposable
     {
         private readonly string name = "CampusTourSchemaTest_" + Guid.NewGuid().ToString("N");
         private readonly SqlConnectionStringBuilder settings = new(
@@ -2066,9 +2082,10 @@ public sealed class SchemaV11Tests
         public string ConnectionString => settings.ConnectionString;
         private bool created;
 
-        public static async Task<TestDatabase> CreateAsync(string snapshot = "snapshot-v1.28.sql")
+        public static async Task<TestDatabase> CreateAsync(string snapshot = "snapshot-v1.33.sql")
         {
             var db = new TestDatabase();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 await using (var master = new SqlConnection(db.settings.ConnectionString))
@@ -2077,9 +2094,12 @@ public sealed class SchemaV11Tests
                     await SchemaV11Tests.ExecuteAsync(master, $"CREATE DATABASE [{db.name}];");
                     db.created = true;
                 }
+                var create = watch.Elapsed;
                 db.settings.InitialCatalog = db.name;
                 await db.ApplyFileAsync(snapshot);
+                var schema = watch.Elapsed - create;
                 await db.SeedAsync();
+                TestDatabaseTiming.Setup(nameof(TestDatabase), snapshot, create, schema, watch.Elapsed);
                 return db;
             }
             catch { await db.DisposeAsync(); throw; }
@@ -2224,12 +2244,14 @@ public sealed class SchemaV11Tests
         public async ValueTask DisposeAsync()
         {
             if (!created) return;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             // The name is generated internally, never read from the supplied connection string.
             var masterSettings = new SqlConnectionStringBuilder(settings.ConnectionString) { InitialCatalog = "master" };
             await using var master = new SqlConnection(masterSettings.ConnectionString);
             await master.OpenAsync();
             await SchemaV11Tests.ExecuteAsync(master, $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}];");
             created = false;
+            TestDatabaseTiming.Drop(nameof(TestDatabase), watch.Elapsed);
         }
     }
 
@@ -2248,7 +2270,7 @@ public sealed class SchemaV11Tests
         return stream.ToArray();
     }
 
-    private sealed class TestClock : TimeProvider
+    internal sealed class TestClock : TimeProvider
     {
         public DateTimeOffset? Fixed { get; set; }
         public override DateTimeOffset GetUtcNow() => Fixed ?? base.GetUtcNow();

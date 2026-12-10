@@ -414,6 +414,14 @@ public sealed partial class RobotIntegritySqlTests
             return await scope.ServiceProvider.GetRequiredService<ISender>().Send(request);
         }
 
+        /// <summary>
+        /// ADR-0092 start gate: the robot has just polled Fleet Commands with its current key. Recorded straight into the
+        /// in-memory tracker, so no command is delivered as a side effect; RobotMapScan covers the real poll path.
+        /// </summary>
+        public async Task Polled(string code) =>
+            provider.GetRequiredService<IRobotCommandPollTracker>().Record((await Robot(code)).Id,
+                provider.GetRequiredService<TimeProvider>().GetUtcNow());
+
         public async Task<Robot> Robot(string code)
         {
             await using var db = Context();

@@ -1,7 +1,7 @@
 # Fleet Commands v1 (backend)
 
 The wire format is [`docs/contracts/fleet-commands/v1/`](../../docs/contracts/fleet-commands/v1/README.md).
-This page records backend behavior. Decisions: ADR-0042, ADR-0043.
+This page records backend behavior. Decisions: ADR-0042, ADR-0043, ADR-0090, ADR-0092.
 
 | Endpoint | Purpose |
 |---|---|
@@ -34,6 +34,13 @@ failure only while the flag is true; while it is false a failure is logged and t
   `motionReady = true`, `status = IDLE`, and the command's `mapKey` and `frameId`. Start and Next checked up to one
   accept window earlier. Otherwise poll returns no command and the sweeper applies `AcceptBy` as usual. A Cancel is not
   subject to this check.
+
+- Configuration commands come first and skip the stream check: an open StartMapping/StopMapping (ADR-0092), then an
+  open LoadMap (ADR-0090; not while the robot has a RUNNING/SAVING mapping session). The poll's `streamId` is recorded
+  and the results must come from it. A delivered one past `LegResultTimeout` closes FAILED (`LOAD_TIMEOUT`,
+  `START_TIMEOUT`, `STOP_TIMEOUT`); a mapping timeout fails its session.
+- Before the poll itself, a robot whose connection is not confirmed for its current key gets `FirstAcceptedSyncAt`
+  set by a separate statement (ADR-0092 decision 13), so a robot without a map can be connected.
 
 ## Results
 
