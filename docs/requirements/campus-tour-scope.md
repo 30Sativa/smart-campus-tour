@@ -18,7 +18,9 @@ A physical tour requires an assigned Operator and a separate safety attendant.
 The pilot has at least 3 POIs and 2 real navigation legs; prerecorded video is
 labelled fallback and does not prove physical navigation or avatar acceptance.
 Web is a five-role PWA. Vietnamese is the project language. No Viewer robot
-driving, arbitrary map navigation, admissions CRM or routine recording. The only
+driving, arbitrary map navigation, admissions CRM or routine recording (ADR-0080,
+proposed, would let the Operator deliberately record the camera as a fallback
+video). The only
 Viewer vote is the choice of the next POI on a voting route (§7, ADR-0065).
 
 ## 2. Roles and authorization (FR-01–05, BR-01/08/16/17)
@@ -49,8 +51,9 @@ slice; current business APIs still have the old ownership shown in the gap regis
 Technical Staff creates maps outside the web, uploads immutable versions with
 source/checksum/metadata, manually deploys the exact version to the robot and
 records localization/display evidence. Upload is not robot deployment.
-Technical Staff registers the physical robot identity by `RobotCode` and name
-before selecting it for a map check. Registration creates an unassigned
+Technical Staff registers the physical robot identity by name before selecting
+it for a map check; the server allocates its `RobotCode` (`amr_NN`, ADR-0085),
+which is then copied to the MiniPC and never changes. The name can be changed later. Registration creates an unassigned
 identity only; credential issue/rotation/revocation is managed separately in
 the Technical Staff web console under [ADR-0030](../decisions/0030-robot-credential-lifecycle.md),
 while the map context is assigned to a valid uploaded map version in the Technical Staff web console under [ADR-0032](../decisions/0032-robot-map-context-assignment.md). Registration
@@ -83,7 +86,7 @@ and frame/unit conversion remain pending template-owner validation.
 Technical Staff physically verifies each POI, including one camera preset per
 POI revision (FR-49). Staff composes route revisions from same-map POI revisions,
 ordered stops, approved content and dwell. A revision may set "Cho Viewer chọn
-điểm tiếp theo" (ADR-0065): then it has 3–4 POIs, the first POI is fixed, every
+điểm tiếp theo" (ADR-0065): then it has at least 3 POIs, up to the same 100-stop limit as a fixed route (owner update 02/12/2026 to ADR-0065), the first POI is fixed, every
 dwell is at least 30 s and the end returns to the start pose. Every new save ends
 at the last POI or at a pose equal to the start ("Quay về điểm bắt đầu"); a
 custom end pose elsewhere is no longer accepted, while revisions already saved

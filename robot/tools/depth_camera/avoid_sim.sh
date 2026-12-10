@@ -33,7 +33,9 @@ set +u; source /opt/ros/humble/setup.bash; source "$HOME/smart-campus-tour/robot
 python3 - "$mode" "$SRC" "$R" "${AVOID_FT:-}" <<'EOF' || exit 2
 import importlib.util, sys, yaml
 mode, src, out, ft = sys.argv[1:]
-spec = importlib.util.spec_from_file_location('nav', f'{src}/robot_navigation/launch/navigation.launch.py')
+import os
+# CAMERA_LAUNCH=<file>: camera_params() of another navigation.launch.py (e.g. the robot's runtime overlay)
+spec = importlib.util.spec_from_file_location('nav', os.environ.get('CAMERA_LAUNCH') or f'{src}/robot_navigation/launch/navigation.launch.py')
 nav = importlib.util.module_from_spec(spec); spec.loader.exec_module(nav)
 data = yaml.safe_load(open(f'{src}/robot_control/config/nav2_params_v2.yaml'))
 if mode == 'new':
@@ -46,7 +48,7 @@ if ft:
 yaml.safe_dump(params, open(f'{out}/params.yaml', 'w'), sort_keys=False, width=100000)
 EOF
 export DEPTHSIM_BOX="2.85,0.18,3.15,0.48,0.15" DEPTHSIM_OUT=$R/depthsim.json
-export NAVSIM_PARAMS=$R/params.yaml NAVSIM_NOISE=0,0 NAVSIM_SEED=1 NAVSIM_OUT=$R/bot.npy NAVSIM_START="-0.49,-0.41,-5"
+export NAVSIM_PARAMS=$R/params.yaml NAVSIM_NOISE=0,0 NAVSIM_SEED=${NAVSIM_SEED:-1} NAVSIM_OUT=$R/bot.npy NAVSIM_START="-0.49,-0.41,-5"
 if [ "$scene" = blocked ]; then
   export NAVSIM_OBST="3.0,1.13,0.35;3.0,-0.47,0.35;4.65,0.33,0.10" DEPTHSIM_POSTS="3.0,1.13,0.35;3.0,-0.47,0.35;4.65,0.33,0.10"
   export DEPTHSIM_REMOVE_AFTER=${AVOID_REMOVE_AFTER:-10}   # 0: the box stays
@@ -56,7 +58,7 @@ fi
 setsid nice -n 5 python3 "$SIM/fakebot2.py" >> "$R/nav.log" 2>&1 & F=$!
 setsid python3 "$S/depthsim.py" >> "$R/nav.log" 2>&1 & D=$!
 DF=; grep -q points_unexplained "$R/params.yaml" && {
-  setsid python3 -m robot_navigation.depth_lidar_filter --ros-args -r __ns:=/robot_01 >> "$R/nav.log" 2>&1 & DF=$!; }
+  setsid python3 -m robot_navigation.depth_lidar_filter --ros-args -r __ns:=/robot_01 -p fov_left_deg:=29.0 -p fov_right_deg:=27.0 ${DEPTH_FILTER_ARGS:-} >> "$R/nav.log" 2>&1 & DF=$!; }
 sleep 2
 setsid ros2 launch "$SIM/sim.launch.py" >> "$R/nav.log" 2>&1 & L=$!
 timeout 240 python3 "$SIM/goals.py" "$R/goals.json" "6.0,0.75,0.14" >> "$R/nav.log" 2>&1

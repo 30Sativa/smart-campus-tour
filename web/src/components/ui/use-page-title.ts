@@ -17,10 +17,11 @@ export const documentTitleFor = (title: string) => `${title} · ${APP_NAME}`
 
 type PageTitleState = {
   /** Mounted titles in mount order; the last one is the page in front. */
-  entries: Array<{ key: symbol; title: string }>
+  entries: Array<{ key: symbol; title: string; seq: number }>
 }
 
 const usePageTitleStore = create<PageTitleState>(() => ({ entries: [] }))
+let nextSeq = 0
 
 /** The title of the page in front, or null before any page has set one. */
 export function useCurrentPageTitle(): string | null {
@@ -33,11 +34,16 @@ export function usePageTitle(title: string) {
     if (!trimmed) return
     const key = Symbol(trimmed)
     const previous = document.title
-    usePageTitleStore.setState((state) => ({ entries: [...state.entries, { key, title: trimmed }] }))
+    usePageTitleStore.setState((state) => ({ entries: [...state.entries, { key, title: trimmed, seq: ++nextSeq }] }))
     document.title = documentTitleFor(trimmed)
     return () => {
       usePageTitleStore.setState((state) => ({ entries: state.entries.filter((entry) => entry.key !== key) }))
       document.title = previous
     }
   }, [title])
+}
+
+/** The page in front with its mount order (`seq` grows with every page that mounts), for the route announcer. */
+export function useFrontPageEntry(): { title: string; seq: number } | undefined {
+  return usePageTitleStore((state) => state.entries.at(-1))
 }

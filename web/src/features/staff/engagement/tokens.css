@@ -1,0 +1,23 @@
+/* Feature-owned colors for the engagement dashboard and its Tour detail views. */
+:root {
+  --eg-paper: #ffffff;
+  --eg-ground: #f8fafc;
+  --eg-ink: #171b24;
+  --eg-title: #173b59;
+  --eg-body: #334155;
+  --eg-muted: #5b6b7f;
+  --eg-rule: #e3e7ed;
+  --eg-rule-soft: #edf1f5;
+  --eg-well: #f1f5f9;
+  --eg-accent: #1677a0;
+  --eg-accent-soft: #edf5fc;
+  --eg-series: #259bd3;
+  --eg-positive: #299975;
+  --eg-reference: #94a3b8;
+  --eg-warn: #8a5a00;
+  --eg-focus: #2d719e;
+  --eg-font: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
+  --eg-radius: 12px;
+  --eg-duration: 150ms;
+}
+html:has(#engagement-workspace), body:has(#engagement-workspace) { overflow-x: clip; }

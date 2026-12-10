@@ -322,6 +322,23 @@ describe('route table', () => {
       expect(router.state.location.pathname).toBe('/staff/manage/tours/tour-03')
     })
 
+    it('opens the narration rehearsal instead of a POI form with that id', async () => {
+      signIn('Staff')
+      // The shell reads a paged count, the rehearsal a plain list: an empty page satisfies both.
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+        success: true, data: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })))
+      const router = renderAt('/staff/manage/pois/thu-thuyet-minh')
+      await settled(router, '/staff/manage/pois/thu-thuyet-minh')
+      expect(await screen.findByRole('heading', { name: 'Chạy thử thuyết minh', level: 1 }, { timeout: 10_000 })).toBeInTheDocument()
+    })
+
+    it('keeps the narration rehearsal away from a representative', async () => {
+      signIn('Representative')
+      const router = renderAt('/staff/manage/pois/thu-thuyet-minh')
+      await settled(router, '/dai-dien')
+    })
+
     it('keeps a mistyped admin path inside administration', async () => {
       signIn('Admin')
       const router = renderAt('/admin/khong-co')

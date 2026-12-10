@@ -50,3 +50,37 @@ ADR-0011 limits student data to registration, access and Tour statistics, and fo
 - Two exact-sequence SQL tests now expect `STOP_ARRIVED` after each POI arrival's `LEG_TERMINAL`.
 - Numbers are only as precise as heartbeats: a viewer who closes the tab is placed at their last heartbeat.
 - If the group later needs per-person engagement, that needs its own decision under ADR-0011 first.
+
+## Update 2026-11-28
+
+### Status
+
+**Proposed – out of V1 scope (Phiếu v1.12).**
+
+### Notes
+
+This scope classification follows the owner's docs-sync instruction; it does not change the original proposal's
+date, requester or recorded design. Main `1b586a70` contains the implementation described above.
+This docs-only update neither removes nor disables its endpoints, UI or relay behavior; shipped-scope alignment
+is [change #472](https://github.com/30Sativa/smart-campus-tour/issues/472).
+It is not accepted V1 behavior and is not evidence of a successful device/relay/physical test.
+
+## Update 2026-11-30
+
+### Status
+
+**Proposed – in V1 scope as workflow WF-E (Phiếu v1.14).** This replaces the 2026-11-28 classification
+"out of V1 scope (Phiếu v1.12)". Owner acceptance of the ADR itself is still not recorded, so it stays Proposed.
+
+### Notes
+
+- **Basis:** Phiếu v1.14 (documents updated 29/11/2026) adds the engagement report to V1 as the fifth workflow, WF-E,
+  at the advisor's request and by the group's decision of 29/11/2026.
+- **Aggregates only, unchanged:** the report holds counts per invitation type, per POI and per period. It contains no
+  question or answer text and no student identity (no name, email, class, row id, session or token), as decision 1
+  and 2 above already require.
+- **Retention:** ADR-0077 erases the rows' personal fields 30 days after the Tour and keeps every id, state and the
+  row → invitation → session chain this report reads, so its numbers do not change
+  (`PersonalDataRetentionSqlTests` compares the report before and after).
+- The 2026-11-28 note pointing at [#472](https://github.com/30Sativa/smart-campus-tour/issues/472) for scope alignment is
+  resolved for this ADR by v1.14; the issue itself is left for the owner to update or close.

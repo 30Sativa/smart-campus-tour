@@ -1,5 +1,5 @@
-import { AlertCircle, Headset, Send, Users } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { AlertCircle, Headset, Pin, Send, Users } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { TalkAudioButton } from '../../tour-talk/TalkAudioButton'
 import { TALK_MAX_TEXT, talkErrorText } from '../../tour-talk/talk-types'
 import { loadStudentTalkAudio, type StudentTalk } from '../talk/student-talk'
@@ -14,6 +14,11 @@ type Props = {
   shared?: boolean
   /** In the waiting room: the guide may greet the group before the start. */
   waiting?: boolean
+  /**
+   * ADR-0065: the ballot for the next POI, pinned above the conversation like a pinned message, so it stays in view
+   * while the messages scroll.
+   */
+  vote?: ReactNode
 }
 
 /**
@@ -21,22 +26,40 @@ type Props = {
  * replies. A reply reaches only the Staff, never the other Viewers. New voice clips play by themselves when the
  * browser allows it.
  */
-export function StudentTalkPanel({ tourId, talk, shared = false, waiting = false }: Props) {
+export function StudentTalkPanel({ tourId, talk, shared = false, waiting = false, vote }: Props) {
   const [text, setText] = useState('')
   const end = useRef<HTMLDivElement>(null)
   const { feed, messages, send } = talk
   const open = feed.data?.open ?? false
   const last = messages.at(-1)?.seq ?? 0
 
-  useEffect(() => {
+  // Show the newest message; the ballot is pinned above the conversation, so it needs no scrolling.
+  const reveal = useCallback(() => {
     const viewport = end.current?.parentElement
     viewport?.scrollTo?.({ top: viewport.scrollHeight })
-  }, [last])
+  }, [])
+
+  useEffect(reveal, [reveal, last])
+
+  // The panel sits in a tab that stays mounted while hidden; scroll again the moment it is shown.
+  useEffect(() => {
+    const viewport = end.current?.parentElement
+    if (!viewport || typeof ResizeObserver === 'undefined') return
+    let shown = viewport.clientHeight > 0
+    const observer = new ResizeObserver(() => {
+      const now = viewport.clientHeight > 0
+      if (now && !shown) reveal()
+      shown = now
+    })
+    observer.observe(viewport)
+    return () => observer.disconnect()
+  }, [reveal])
 
   const submit = (value: string) => {
     const trimmed = value.trim()
     if (!trimmed || send.isPending) return
-    send.mutate(trimmed, { onSuccess: () => setText('') })
+    // The field stays open while sending; clear it only if it still holds what was sent, not what was typed since.
+    send.mutate(trimmed, { onSuccess: () => setText(current => current.trim() === trimmed ? '' : current) })
   }
 
   return (
@@ -54,6 +77,11 @@ export function StudentTalkPanel({ tourId, talk, shared = false, waiting = false
           </p>
         </div>
       </div>
+
+      {vote && <div className="st-talk__pinned" role="group" aria-label="Tin đã ghim">
+        <span className="st-talk__pin"><Pin size={12} aria-hidden="true" />Đã ghim</span>
+        {vote}
+      </div>}
 
       <div className="st-ai__msgs" aria-live="polite" aria-label="Tin nhắn với hướng dẫn viên">
         {feed.isPending && <p className="st-talk__empty">Đang tải…</p>}
@@ -85,7 +113,7 @@ export function StudentTalkPanel({ tourId, talk, shared = false, waiting = false
         </div>
         <form className="st-ai__input" onSubmit={event => { event.preventDefault(); submit(text) }}>
           <input type="text" value={text} maxLength={TALK_MAX_TEXT} onChange={event => setText(event.target.value)}
-            placeholder="Trả lời hướng dẫn viên…" aria-label="Trả lời hướng dẫn viên" disabled={send.isPending} />
+            placeholder="Trả lời hướng dẫn viên…" aria-label="Trả lời hướng dẫn viên" />
           <button type="submit" className="st-round st-round--send" disabled={!text.trim() || send.isPending} aria-label="Gửi trả lời">
             <Send size={16} aria-hidden="true" />
           </button>

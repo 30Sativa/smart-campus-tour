@@ -28,7 +28,7 @@ export function HoopDrop({ onFile, inputRef, accept, inputLabel, validating, has
     <p className="rep-hint">{validating ?? 'Hoặc chọn tệp .xlsx hoặc .csv từ máy tính. Nội dung chỉ được dùng sau khi bạn xác nhận.'}</p>
     <input id={inputId} ref={inputRef} hidden type="file" accept={accept} aria-label={inputLabel} disabled={Boolean(validating)}
       onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) onFile(file) }} />
-    <button type="button" className={repButton(hasList ? 'secondary' : 'dark')} disabled={Boolean(validating)} onClick={() => inputRef.current?.click()}>
+    <button type="button" className={repButton(hasList ? 'secondary' : 'primary')} disabled={Boolean(validating)} onClick={() => inputRef.current?.click()}>
       {validating ? 'Đang kiểm tra...' : 'Chọn tệp'}
     </button>
     {validating && <p className="rep-hint" role="status">Đang kiểm tra định dạng và từng dòng trong tệp.</p>}

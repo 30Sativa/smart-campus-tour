@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using System.Buffers.Binary;
 using SmartCampus.Application.Features.Registrations;
 

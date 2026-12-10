@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Abstractions.RobotDiagnostics;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Persistence;
@@ -282,6 +283,144 @@ public sealed class RobotDiagnosticsTests
     }
 
     [Fact]
+    public async Task GetTechnicalDashboard_RobotWithAMapButNotReady_IsOneWarningWithItsReadinessSentence()
+    {
+        var notChecked = AssignedRobot("amr_01", TestMap);
+        var ready = AssignedRobot("amr_02", Betea);
+        var noMap = new Robot { Id = Guid.NewGuid(), RobotCode = "amr_03", FirstAcceptedSyncAt = Now.AddDays(-1), RowVersion = [3] };
+        var deactivated = AssignedRobot("amr_04", TestMap);
+        deactivated.DeactivatedAt = Now.AddHours(-1);
+
+        var result = await Dashboard(new TestRobotRepository([notChecked, ready, noMap, deactivated], [PassingCheck(ready, Betea)]), new TestSender());
+
+        var item = Assert.Single(result.ActionItems, item => item.Type == "ROBOT_NOT_READY");
+        Assert.Equal(("WARNING", "Robot amr_01 chưa sẵn sàng trên bản đồ được gán",
+                "Robot amr_01 chưa kiểm tra triển khai trên Tầng 6 · test123 · phiên bản 1 (gán lúc 04/11 15:00).",
+                notChecked.Id.ToString(), $"/technical/robots?robot={notChecked.Id}"),
+            (item.Severity, item.Title, item.Description, item.TargetId, item.LinkUrl));
+        Assert.Equal(RobotMapReadiness.EvaluateOnAssignedMap(notChecked, null).Message, item.Description);
+    }
+
+    [Fact]
+    public async Task GetTechnicalDashboard_RobotNotReady_IsNotRepeatedWhenItsTourOrMapMismatchItemSaysSo()
+    {
+        var withTour = AssignedRobot("amr_01", TestMap);
+        var mismatched = AssignedRobot("amr_02", TestMap);
+        var onTest = new RouteRevision { Id = Guid.NewGuid(), MapVersionId = TestMap.Id, MapPackageSha256 = TestMap.PackageSha256 };
+        var repo = new TestRobotRepository([withTour, mismatched], [PassingCheck(mismatched, Betea)],
+            [new UpcomingTourTarget(Guid.NewGuid(), "Tham quan", Now.AddDays(1), withTour.Id, onTest, TestMap)]);
+
+        var result = await Dashboard(repo, new TestSender());
+
+        Assert.Equal(withTour.Id.ToString(), Assert.Single(result.ActionItems, item => item.Type == "TOUR_ROBOT_NOT_READY").TargetId);
+        Assert.Equal(mismatched.Id.ToString(), Assert.Single(result.ActionItems, item => item.Type == "MAP_MISMATCH").TargetId);
+        Assert.DoesNotContain(result.ActionItems, item => item.Type == "ROBOT_NOT_READY");
+    }
+
+    [Fact]
+    public async Task GetTechnicalDashboard_ActiveMapWithWaitingPoisOrRoutesAndNoRobot_IsOneInfoPerMap()
+    {
+        // Betea waits for two POIs and a route test with no robot (amr_02 holding it is deactivated); Tầng 6 has amr_01.
+        var robot = AssignedRobot("amr_01", TestMap);
+        var deactivated = AssignedRobot("amr_02", Betea);
+        deactivated.DeactivatedAt = Now.AddHours(-1);
+        var idle = Map("idle", "Kho", [3, 3]);
+        var sender = new TestSender(pois: [PoiItem(Betea.Id), PoiItem(Betea.Id), PoiItem(TestMap.Id)], routes: [RouteItem(Betea.Id), RouteItem(TestMap.Id)]);
+
+        var result = await Dashboard(new TestRobotRepository([robot, deactivated], [PassingCheck(robot, TestMap)]), sender, [TestMap, Betea, idle]);
+
+        var item = Assert.Single(result.ActionItems, item => item.Type == "MAP_WITHOUT_ROBOT");
+        Assert.Equal(("INFO", "Bản đồ Betea · betea · phiên bản 1 chưa có robot",
+                "Betea · betea · phiên bản 1: 3 POI/tuyến đang chờ nhưng chưa robot nào gán bản đồ này.",
+                Betea.Id.ToString(), $"/technical/maps?map={Betea.Id}"),
+            (item.Severity, item.Title, item.Description, item.TargetId, item.LinkUrl));
+    }
+
+    [Fact]
+    public async Task GetTechnicalDashboard_PoiOnlyOnMapWithoutRobot_IsNotAlsoAPoiQueueItem()
+    {
+        // Betea has no robot: its one POI is said by MAP_WITHOUT_ROBOT only; the KPI still counts it.
+        var robot = AssignedRobot("amr_01", TestMap);
+        var sender = new TestSender(pois: [PoiItem(Betea.Id)], routes: []);
+
+        var result = await Dashboard(new TestRobotRepository([robot], [PassingCheck(robot, TestMap)]), sender, [TestMap, Betea]);
+
+        Assert.Single(result.ActionItems, item => item.Type == "MAP_WITHOUT_ROBOT");
+        Assert.DoesNotContain(result.ActionItems, item => item.Type == "POI_QUEUE");
+        Assert.Equal(1, result.Kpis.PendingPoiVerificationsCount);
+    }
+
+    [Fact]
+    public async Task GetTechnicalDashboard_PoiQueue_CountsOnlyWhatCanBeCheckedNow_AndPointsAtTheMapItem()
+    {
+        var robot = AssignedRobot("amr_01", TestMap);
+        var sender = new TestSender(pois: [PoiItem(TestMap.Id), PoiItem(TestMap.Id), PoiItem(Betea.Id)], routes: []);
+
+        var result = await Dashboard(new TestRobotRepository([robot], [PassingCheck(robot, TestMap)]), sender, [TestMap, Betea]);
+
+        var item = Assert.Single(result.ActionItems, item => item.Type == "POI_QUEUE");
+        Assert.Equal("2 POI đang chờ kiểm chứng kỹ thuật", item.Title);
+        Assert.Equal("2 POI có thể kiểm ngay; 1 POI khác đang chờ robot (xem mục bản đồ chưa có robot).", item.Description);
+        Assert.Single(result.ActionItems, item => item.Type == "MAP_WITHOUT_ROBOT");
+        Assert.Equal(3, result.Kpis.PendingPoiVerificationsCount);
+    }
+
+    [Fact]
+    public async Task GetTechnicalDashboard_PoiQueue_OnlyCheckableKeepsItsUsualDescription()
+    {
+        var robot = AssignedRobot("amr_01", TestMap);
+        var sender = new TestSender(pois: [PoiItem(TestMap.Id)], routes: []);
+
+        var result = await Dashboard(new TestRobotRepository([robot], [PassingCheck(robot, TestMap)]), sender, [TestMap, Betea]);
+
+        var item = Assert.Single(result.ActionItems, item => item.Type == "POI_QUEUE");
+        Assert.Equal(("1 POI đang chờ kiểm chứng kỹ thuật", "Có đề xuất POI mới từ nhân viên vận hành đang chờ đo đạc và kiểm tra."), (item.Title, item.Description));
+        Assert.DoesNotContain(result.ActionItems, item => item.Type == "MAP_WITHOUT_ROBOT");
+    }
+
+    [Fact]
+    public async Task GetTechnicalDashboard_RouteOnlyOnMapWithoutRobot_IsNotAlsoARouteQueueItem()
+    {
+        var robot = AssignedRobot("amr_01", TestMap);
+        var sender = new TestSender(pois: [], routes: [RouteItem(Betea.Id)]);
+
+        var result = await Dashboard(new TestRobotRepository([robot], [PassingCheck(robot, TestMap)]), sender, [TestMap, Betea]);
+
+        Assert.Single(result.ActionItems, item => item.Type == "MAP_WITHOUT_ROBOT");
+        Assert.DoesNotContain(result.ActionItems, item => item.Type == "ROUTE_QUEUE");
+        Assert.Equal(1, result.Kpis.PendingRouteTestsCount);
+    }
+
+    [Fact]
+    public async Task GetTechnicalDashboard_RouteQueue_CountsOnlyWhatCanBeRunNow()
+    {
+        var robot = AssignedRobot("amr_01", TestMap);
+        var sender = new TestSender(pois: [], routes: [RouteItem(TestMap.Id), RouteItem(Betea.Id), RouteItem(Betea.Id)]);
+
+        var result = await Dashboard(new TestRobotRepository([robot], [PassingCheck(robot, TestMap)]), sender, [TestMap, Betea]);
+
+        var item = Assert.Single(result.ActionItems, item => item.Type == "ROUTE_QUEUE");
+        Assert.Equal(("1 tuyến đang chờ chạy thử", "1 tuyến có thể chạy thử ngay; 2 tuyến khác đang chờ robot (xem mục bản đồ chưa có robot)."), (item.Title, item.Description));
+        Assert.Equal(3, result.Kpis.PendingRouteTestsCount);
+    }
+
+    [Fact]
+    public async Task GetTechnicalDashboard_RouteStaffStoppedUsing_IsNotPendingWork_NorAMapWithoutRobot()
+    {
+        // Spec 30/11/2026 A4: the queue still lists it (last, labelled), but the dashboard neither counts nor reports it.
+        var robot = AssignedRobot("amr_01", TestMap);
+        var sender = new TestSender(pois: [], routes: [RouteItem(TestMap.Id), RouteItem(TestMap.Id) with { IsActive = false },
+            RouteItem(Betea.Id) with { IsActive = false }]);
+
+        var result = await Dashboard(new TestRobotRepository([robot], [PassingCheck(robot, TestMap)]), sender, [TestMap, Betea]);
+
+        Assert.Equal(1, result.Kpis.PendingRouteTestsCount);
+        var item = Assert.Single(result.ActionItems, item => item.Type == "ROUTE_QUEUE");
+        Assert.Equal("1 tuyến đang chờ chạy thử", item.Title);
+        Assert.DoesNotContain(result.ActionItems, item => item.Type == "MAP_WITHOUT_ROBOT");
+    }
+
+    [Fact]
     public void BackendText_NoLongerSaysGiảiPhóng()
     {
         var src = Path.Combine(FindBackend(), "src");
@@ -314,9 +453,16 @@ public sealed class RobotDiagnosticsTests
         LocalizationPassed = true, DisplayPassed = true, CheckedAt = Now.AddHours(-2)
     };
 
-    private static Task<TechnicalDashboardDto> Dashboard(TestRobotRepository repo, TestSender sender) =>
-        new GetTechnicalDashboardQueryHandler(repo, new TestMapRepository([]), new TestTelemetryStore([]), new TestDiagnosticsStore(),
+    private static Task<TechnicalDashboardDto> Dashboard(TestRobotRepository repo, TestSender sender, IReadOnlyList<MapVersion>? maps = null) =>
+        new GetTechnicalDashboardQueryHandler(repo, new TestMapRepository(maps ?? []), new TestTelemetryStore([]), new TestDiagnosticsStore(),
             sender, Settings, new FixedTimeProvider(Now)).Handle(new GetTechnicalDashboardQuery(), CancellationToken.None);
+
+    private static PoiVerificationQueueItem PoiItem(Guid mapVersionId) => new(Guid.NewGuid(), 1, "AQ==",
+        new PoiRevisionView(Guid.NewGuid(), 1, mapVersionId, "map", "POI", "STOP", null, 0, 0, 0, "FRONT", "00", Guid.NewGuid(), Now,
+            true, Now, "PENDING", null));
+
+    private static RouteRevisionView RouteItem(Guid mapVersionId) => new(Guid.NewGuid(), Guid.NewGuid(), 1, "Tuyến", null, mapVersionId,
+        "map", "00", 0, 0, 0, "RETURN_TO_START", null, null, null, "00", true, "NOT_TESTED", null, "UNKNOWN", 0, [], [], [], []);
 
     private static string FindBackend()
     {
@@ -331,32 +477,39 @@ public sealed class RobotDiagnosticsTests
     {
         public (DateTimeOffset From, DateTimeOffset To)? UpcomingWindow { get; private set; }
         public Task<IReadOnlyList<Robot>> ListPhysicalRobotsAsync(CancellationToken cancellationToken) => Task.FromResult(robots);
+        public Task<IReadOnlyList<RobotCommand>> ListOpenLoadMapCommandsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<RobotCommand>>([]);
         public Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksAsync(CancellationToken cancellationToken) => Task.FromResult(deploymentChecks);
         public Task<IReadOnlyList<UpcomingTourTarget>> ListUpcomingTourTargetsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
         {
             UpcomingWindow = (from, to);
             return Task.FromResult(upcomingTours ?? []);
         }
-        public Task<bool> RobotCodeExistsAsync(string robotCode, CancellationToken cancellationToken) => Task.FromResult(false);
-        public void Add(Robot robot) => throw new NotSupportedException();
-        public void AddAuditLog(AuditLog auditLog) => throw new NotSupportedException();
+        public Task<IReadOnlyList<string>> ListRobotCodesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> TryInsertRegisteredRobotAsync(Robot robot, AuditLog auditLog, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class TestMapRepository(IReadOnlyList<MapVersion> versions) : IMapVersionRepository
     {
         public Task<IReadOnlyList<MapVersion>> ListMapVersionsAsync(string? areaKey, int take, bool includeRetired, CancellationToken cancellationToken) => Task.FromResult(versions);
         public Task<IReadOnlyList<MapArea>> ListMapAreasAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MapArea>>([]);
+        public Task<IReadOnlyList<MapAreaOption>> ListMapAreaOptionsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MapAreaOption>>([]);
         public Task<MapArea?> LockAreaAsync(string areaKey, CancellationToken cancellationToken) => Task.FromResult<MapArea?>(null);
         public Task<MapArea?> GetAreaAsync(string areaKey, CancellationToken cancellationToken) => Task.FromResult<MapArea?>(null);
         public Task<MapVersion?> FindMapUploadRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken) => Task.FromResult<MapVersion?>(null);
         public Task<int> GetNextMapVersionAsync(string areaKey, CancellationToken cancellationToken) => Task.FromResult(1);
+        public Task<MapVersion?> FindLatestMapVersionAsync(string areaKey, CancellationToken cancellationToken) =>
+            Task.FromResult(versions.Where(v => v.AreaKey == areaKey).MaxBy(v => v.VersionNumber));
         public Task<int?> FindVersionNumberByPackageAsync(string areaKey, byte[] packageSha256, CancellationToken cancellationToken) => Task.FromResult<int?>(null);
+        public Task<ActiveMapPackageMatch?> FindActiveVersionByPackageAsync(byte[] packageSha256, Guid? excludeMapVersionId, CancellationToken cancellationToken) => Task.FromResult<ActiveMapPackageMatch?>(null);
         public Task<MapVersion?> FindMapVersionAsync(Guid id, bool includePackage, CancellationToken cancellationToken) => Task.FromResult<MapVersion?>(null);
         public Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksForPhysicalRobotsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MapDeploymentCheck>>([]);
         public Task<MapDeploymentCheck?> FindDeploymentRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken) => Task.FromResult<MapDeploymentCheck?>(null);
         public Task<Robot?> FindPhysicalRobotAsync(string robotCode, CancellationToken cancellationToken) => Task.FromResult<Robot?>(null);
         public Task<IReadOnlyList<Robot>> ListAssignedPhysicalRobotsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Robot>>([]);
         public Task<Robot?> ReadRobotForReadinessAsync(Guid robotId, CancellationToken cancellationToken) => Task.FromResult<Robot?>(null);
+        public Task<RobotMapLoad?> ReadRobotMapLoadAsync(Guid robotId, CancellationToken cancellationToken) => Task.FromResult<RobotMapLoad?>(null);
+        public Task<RobotCommand?> FindOpenLoadMapAsync(Guid robotId, CancellationToken cancellationToken) => Task.FromResult<RobotCommand?>(null);
         public Task LockNewAreaNamesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public Task LockRobotDeploymentStateAsync(Guid robotId, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<bool> LockAndReadConnectionConfirmationAsync(Guid robotId, CancellationToken cancellationToken) => Task.FromResult(true);
@@ -401,20 +554,24 @@ public sealed class RobotDiagnosticsTests
         public IReadOnlyList<RobotDiagnosticsSnapshot> GetAll() => store.Values.ToArray();
     }
 
-    /// <summary>Each queue holds <paramref name="queued"/> rows; the dashboard only counts them.</summary>
-    private sealed class TestSender(int queued = 0) : ISender
+    /// <summary>
+    /// Each queue holds <paramref name="queued"/> rows on a map no test lists, unless <paramref name="pois"/> or
+    /// <paramref name="routes"/> give the verification and route-test queues; the rerun queue is only counted.
+    /// </summary>
+    private sealed class TestSender(int queued = 0, IReadOnlyList<PoiVerificationQueueItem>? pois = null,
+        IReadOnlyList<RouteRevisionView>? routes = null) : ISender
     {
-        private List<T> Rows<T>() => Enumerable.Repeat(default(T)!, queued).ToList();
+        private List<T> Rows<T>(Func<T> row) => Enumerable.Range(0, queued).Select(_ => row()).ToList();
 
         public Task<TResponse> Send<TResponse>(IRequest<TResponse> request, CancellationToken cancellationToken = default)
         {
             if (request is ListPoiVerificationQueueQuery)
-                return Task.FromResult((TResponse)(object)Rows<PoiVerificationQueueItem>());
+                return Task.FromResult((TResponse)(object)(pois ?? Rows(() => PoiItem(Guid.NewGuid()))));
             if (request is ListRouteRerunQueueQuery)
-                return Task.FromResult((TResponse)(object)Rows<RouteRevisionView>());
+                return Task.FromResult((TResponse)(object)Rows(() => RouteItem(Guid.NewGuid())));
 
             if (request is ListRouteRevisionQueueQuery)
-                return Task.FromResult((TResponse)(object)Rows<RouteRevisionView>());
+                return Task.FromResult((TResponse)(object)(routes ?? Rows(() => RouteItem(Guid.NewGuid()))));
 
             throw new NotSupportedException($"Unhandled request {request.GetType().Name}");
         }

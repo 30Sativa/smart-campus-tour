@@ -1,22 +1,20 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
-  Activity,
   Layers,
-  RefreshCw,
-  ShieldAlert,
 } from 'lucide-react'
 import { KpiRow, KpiTile } from '../../components/ui/Charts'
 import { formatDuration } from '../../components/ui/date-time'
-import { PageHeader, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
-import { buttonClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
-import { AdminErrorPanel, AdminPage, SkeletonRows } from '../../features/administration/AdminUi'
+import { AutoRefreshToggle, LoadErrorPanel, PageHeader, RefreshButton, panelClass, PanelHead } from '../../components/ui/ConsolePrimitives'
+import { rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
+import { AdminPage, SkeletonRows } from '../../features/administration/AdminUi'
 import {
   getInfrastructureHealth,
   type InfrastructureHealth,
 } from '../../features/administration/infrastructure/infrastructure-api'
 import { ToneBadge } from '../../features/technical/TechnicalUi'
 import { stamp } from '../../features/technical/technical-format'
+import { Notice } from '../../components/ui/Notice'
 
 function formatBytes(bytes: number | null | undefined, decimals = 1): string {
   if (bytes === null || bytes === undefined || isNaN(bytes) || bytes === 0) return '0 B'
@@ -27,13 +25,15 @@ function formatBytes(bytes: number | null | undefined, decimals = 1): string {
 }
 
 
+const REFRESH_MS = 15_000
+
 export default function AdminInfrastructurePage() {
   const [autoRefresh, setAutoRefresh] = useState(true)
 
   const healthQuery = useQuery<InfrastructureHealth>({
     queryKey: ['admin', 'infrastructure-health'],
     queryFn: getInfrastructureHealth,
-    refetchInterval: autoRefresh ? 15_000 : false,
+    refetchInterval: autoRefresh ? REFRESH_MS : false,
   })
 
   const data = healthQuery.data
@@ -48,28 +48,9 @@ export default function AdminInfrastructurePage() {
         description="Theo dõi tài nguyên phần cứng máy chủ AWS EC2, tiến trình API ASP.NET Core, cơ sở dữ liệu SQL Server và hệ thống Docker."
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className={buttonClass(autoRefresh ? 'primary' : 'secondary', 'sm')}
-              onClick={() => setAutoRefresh((v) => !v)}
-              title={autoRefresh ? 'Tự động làm mới mỗi 15 giây' : 'Tự động làm mới đang tắt'}
-            >
-              <Activity size={14} aria-hidden="true" />
-              {autoRefresh ? 'Tự làm mới (15s)' : 'Tự làm mới: Tắt'}
-            </button>
-            <button
-              type="button"
-              className={buttonClass('secondary', 'sm')}
-              disabled={healthQuery.isFetching}
-              onClick={() => void healthQuery.refetch()}
-            >
-              <RefreshCw
-                size={14}
-                className={healthQuery.isFetching ? 'animate-spin' : ''}
-                aria-hidden="true"
-              />
-              {healthQuery.isFetching ? 'Đang tải…' : 'Làm mới ngay'}
-            </button>
+            {data && <span className="text-xs text-[#64748b]">Cập nhật lúc {stamp(data.collectedAt)}</span>}
+            <AutoRefreshToggle on={autoRefresh} onToggle={() => setAutoRefresh((v) => !v)} seconds={REFRESH_MS / 1000} />
+            <RefreshButton refreshing={healthQuery.isFetching} onClick={() => void healthQuery.refetch()} />
           </div>
         }
       />
@@ -79,7 +60,7 @@ export default function AdminInfrastructurePage() {
           <SkeletonRows rows={8} label="Đang tải dữ liệu hạ tầng máy chủ…" />
         </section>
       ) : healthQuery.isError && !data ? (
-        <AdminErrorPanel
+        <LoadErrorPanel
           title="Không thể kết nối đến API giám sát hạ tầng"
           description="Máy chủ backend có thể đang khởi động lại hoặc không phản hồi. Kiểm tra lại kết nối mạng."
           onRetry={() => void healthQuery.refetch()}
@@ -87,16 +68,10 @@ export default function AdminInfrastructurePage() {
       ) : !data ? null : (
         <div className="space-y-4">
           {healthQuery.isError && (
-            <div
-              role="alert"
-              className="flex items-center gap-3 rounded-xl border border-[#fde68a] bg-[#fffbeb] p-4 text-[13px] text-[#92400e]"
-            >
-              <ShieldAlert size={20} className="shrink-0" aria-hidden="true" />
-              <p>
-                Không cập nhật được số liệu mới. Các số bên dưới là lần đo thành công gần nhất lúc{' '}
-                <strong>{stamp(data.collectedAt)}</strong>, không phải trạng thái hiện tại.
-              </p>
-            </div>
+            <Notice tone="warn">
+              Không cập nhật được số liệu mới. Các số bên dưới là lần đo thành công gần nhất lúc{' '}
+              <strong>{stamp(data.collectedAt)}</strong>, không phải trạng thái hiện tại.
+            </Notice>
           )}
           {/* KPI Headline Tiles */}
           <KpiRow label="Tổng quan hạ tầng">
@@ -138,16 +113,10 @@ export default function AdminInfrastructurePage() {
 
           {/* Database Alert if degraded */}
           {!data.database.canConnect && (
-            <div
-              role="alert"
-              className="flex items-center gap-3 rounded-xl border border-[#f5c8c2] bg-[#fff4f2] p-4 text-[13px] text-[#9d3428]"
-            >
-              <ShieldAlert size={20} className="shrink-0 text-[#b23e31]" aria-hidden="true" />
-              <div>
-                <p className="font-bold">Cảnh báo: Cơ sở dữ liệu SQL Server không thể truy cập!</p>
-                <p className="mt-0.5 text-xs text-[#b23e31]">{data.database.error ?? 'Không thể kết nối đến máy chủ SQL.'}</p>
-              </div>
-            </div>
+            <Notice tone="danger">
+              <p className="font-bold">Không truy cập được cơ sở dữ liệu SQL Server.</p>
+              <p className="mt-0.5 text-xs">{data.database.error ?? 'Không thể kết nối đến máy chủ SQL.'}</p>
+            </Notice>
           )}
 
           {/* Grid Layout: Host System & Runtime */}

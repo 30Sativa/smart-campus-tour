@@ -3,8 +3,10 @@
 The `fleet_bridge` ROS 2 Humble package sends telemetry to the Backend Fleet
 Sync v1 endpoint. It observes TF only; execution status remains `UNKNOWN`
 because R1 has no authoritative execution-state source or backend leg ID. It
-does not create a navigation ActionClient, subscribe to Nav2 action status,
-publish velocity, or accept a Backend command. The response's empty
+does not create a navigation ActionClient, publish velocity, or accept a
+Backend command. Since ADR-0082 it reads Nav2's `plan` topic and the
+`navigate_to_pose` goal status only to report the planned path of the active
+goal; it never sends or cancels a goal. The response's empty
 `commands` array is not consumed as an instruction channel. The opt-in Fleet Commands
 v1 receiver is described in `robot/ros2_ws/src/fleet_bridge/README.md`.
 
@@ -22,6 +24,7 @@ and the wire contract in
 | `motionReady` | `null`; R1 does not have an approved robot-local safety/readiness signal. |
 | `faultCode` | `null`; no structured fleet fault source is wired into this contract. |
 | `batteryPercent` | `null`; the MiniPC status snapshot records that battery telemetry is not available. |
+| `plannedPath` | Latest Nav2 `plan` (`nav_msgs/Path`) while a `navigate_to_pose` goal is ACCEPTED, EXECUTING or CANCELING ([ADR-0082](../../docs/decisions/0082-fleet-sync-planned-path.md)); omitted otherwise. A plan in another frame than `map_frame` or with a non-finite point is dropped. Thinned to points at least `planned_path_min_spacing_m` apart and at most `planned_path_max_points` (both ends kept), rounded to millimetres. `capturedAt` is the bridge wall clock when the plan arrived. Left out while the backend holds a path the plan still follows on the same NAVIGATING leg, until `planned_path_resend_sec` (2.0) after it was sent; `0` sends it every report. Display only; it gates nothing. |
 | connectivity | Not included as a robot claim. The Backend derives `syncFresh` from receipt of accepted reports. The bridge logs connection/retry transitions without logging its bearer token or request headers. |
 
 `mapKey` is deployment configuration supplied by `FLEET_ROBOT_MAP_KEY`; it is
@@ -29,6 +32,11 @@ copied from the map version assigned to this robot in the Technical Staff web
 console, not inferred from a map filename. `frameId` defaults to the currently
 used global frame `map` and can be set with `FLEET_ROBOT_FRAME_ID`. It must
 equal the configured TF `map_frame`; the node stops at startup if they differ.
+Both are optional (ADR-0090): with neither, the launcher passes no `map_key`/`frame_id` parameter, the
+node keeps its defaults (`map_key` empty, `frame_id` `map`) and starts in AWAITING_MAP, logging
+`No map configured; waiting for LoadMap command.` It sends no Fleet Sync report, polls Fleet Commands
+for `LoadMap` (the backend delivers it before any telemetry), loads the map, then reports on it. This
+needs `map_load_enabled` (default true). Setting only one of the two is refused.
 Both values must exactly match the robot's current database assignment or the
 Backend rejects Fleet Sync reports.
 
@@ -166,11 +174,17 @@ Before sending any R1 traffic to EC2, all of these gates must be satisfied:
 
    If chrony is not installed, the gate checks systemd-timesyncd's
    `NTPSynchronized` status and latest `NTPMessage` through
-   `timedatectl show-timesync --all`. It applies the same offset, reference-age,
-   reference-ID and root-distance bounds and also requires a current server,
-   an accepted packet, and a synchronized NTP leap/mode/stratum. A systemd
-   version that does not expose the required message fields fails closed; the
-   `NTPSynchronized=yes` flag alone is not sufficient. The gate is read-only
+   `timedatectl show-timesync --all`. It applies the same offset, reference-ID
+   and root-distance bounds and also requires a current server, at least one
+   packet (`PacketCount` ≥ 1), and a synchronized NTP leap/mode/stratum.
+   `Ignored=yes` is not a failure: timesyncd sets it on a valid packet whose
+   sample it treats as a jitter spike and does not apply, while the clock stays
+   synchronized. The packet-age bound is two `PollIntervalMaxUSec` (default
+   34 min 8 s, so 4096 s; never below 30 minutes): timesyncd backs its poll off
+   to that maximum on a stable clock, and a 30-minute bound failed every poll
+   cycle between minute 30 and 34 (08/12/2026, `stale (1845s; maximum 1800s)`).
+   A systemd version that does not expose the required message fields fails
+   closed; the `NTPSynchronized=yes` flag alone is not sufficient. The gate is read-only
    and does not enable, reconfigure, or restart a time service.
 
    Do not start the bridge while NTP is unsynchronized or during a pending
@@ -244,7 +258,20 @@ FLEET_ROBOT_CODE=<provisioned-RobotCode>
 FLEET_ROBOT_MAP_KEY=<MapKey-copied-from-Technical-web>
 FLEET_ROBOT_FRAME_ID=<FrameId-copied-from-Technical-web>
 FLEET_ROBOT_CREDENTIAL_FILE=<absolute-private-file-path>
+FLEET_MAP_PACKAGE_PATH=<absolute-path-of-the-assigned-map-ZIP>
+FLEET_MAP_PACKAGE_SHA256=<SHA256-of-that-ZIP-from-Technical-web>
 ```
+
+`robot fleet --commands` passes the last two to the bridge as `map_package_path` and
+`map_package_sha256`; without them the robot reports `MAP_EVIDENCE_MISSING` and never `motionReady`.
+A ZIP left from the previous map passes every other check, so it must change with the MapKey.
+
+The file has two halves (`robot/README.md`, "Fleet Sync setup on the miniPC"): `robot fleet setup`
+(`setup_fleet_sync.py` of the installed launcher release) writes the identity (`FLEET_SYNC_URL`, `FLEET_ROBOT_CODE`, `FLEET_ROBOT_CREDENTIAL_FILE` and the key
+file) once per MiniPC, and the four map lines are written by `fleet_bridge` itself when it receives
+`LoadMap` (ADR-0090; `robot map use <zip> --map-key … --frame-id … --sha256 …` remains the manual way).
+The identity alone is a complete file: the bridge starts on it and waits for the map. Each writer
+updates only its own lines, and the `sct-fleet` service reloads the file by itself.
 
 Store the token itself in the separate file referenced by
 `FLEET_ROBOT_CREDENTIAL_FILE`, with Linux mode `0600`. Neither file belongs in
@@ -254,9 +281,10 @@ as a null/old pose, and unknown localization/battery/motion readiness must
 remain null. Do not send a navigation goal or velocity command as part of this
 test.
 
-Setup order: register the physical RobotCode, issue its Fleet Sync credential,
-assign the uploaded map version in the Technical Staff web console, copy its
-MapKey/FrameId into the MiniPC environment file, then run the probe. After the
+Setup order: register the physical RobotCode, assign the uploaded map version
+in the Technical Staff web console, then in its MiniPC step issue the Fleet Sync
+credential and run `robot fleet setup` right away with the values the web lists
+(the key is shown once); the map then loads by itself (ADR-0090). After the
 Backend release that stores assignments in SQL, remove old
 `FleetSync__RobotContexts__*` entries from `/etc/campustour/api.env`.
 

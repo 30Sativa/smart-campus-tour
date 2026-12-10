@@ -1,0 +1,136 @@
+name: AI Assistant Deploy
+
+# Builds the ai-assistant image and starts it on the backend EC2 host next to the API
+# (ai-assistant/deploy/README.md). Only a successful main push of AI Assistant Verify,
+# or a manual run on main, reaches the production environment credentials.
+# AI Assistant Verify also runs for docs/architecture.md and docs/decisions/** changes, so an
+# automatic run deploys only when the ai-assistant/ tree differs from the image last deployed
+# (tag :production) and no newer main commit changed ai-assistant/ again. A manual run always deploys.
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [AI Assistant Verify]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: ai-assistant-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build image and deploy ai-assistant over SSH
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RELEASE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+      IMAGE_REPO: ghcr.io/30sativa/smart-campus-tour/ai-assistant
+      TREE_LABEL: org.smartcampus.ai-assistant.tree
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Skip unchanged or superseded automatic releases
+        id: gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          ai_tree() {
+            local root
+            root=$(gh api "repos/$GITHUB_REPOSITORY/commits/$1" --jq '.commit.tree.sha')
+            gh api "repos/$GITHUB_REPOSITORY/git/trees/$root" --jq '.tree[] | select(.path == "ai-assistant") | .sha'
+          }
+          release_tree=$(ai_tree "$RELEASE_SHA")
+          [[ "$release_tree" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No ai-assistant/ tree at $RELEASE_SHA."; exit 1; }
+          echo "tree=$release_tree" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            latest_main=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+            if [[ "$(ai_tree "$latest_main")" != "$release_tree" ]]; then
+              echo "Skipping superseded release $RELEASE_SHA; main $latest_main has a newer ai-assistant/ that deploys on its own." | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "deploy=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            # A missing or unreadable :production tag means unknown, so deploy.
+            deployed_tree=$(docker buildx imagetools inspect "$IMAGE_REPO:production" --format '{{json .Image}}' 2>/dev/null |
+              jq -r --arg label "$TREE_LABEL" '(.config // .["linux/amd64"].config // {}).Labels[$label] // empty' || true)
+            if [[ "$deployed_tree" == "$release_tree" ]]; then
+              echo "Skipping $RELEASE_SHA; ai-assistant/ is unchanged since the deployed image (tree $release_tree)." | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "deploy=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout the verified revision
+        if: steps.gate.outputs.deploy == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        if: steps.gate.outputs.deploy == 'true'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and publish image
+        if: steps.gate.outputs.deploy == 'true'
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ./ai-assistant
+          file: ./ai-assistant/Dockerfile
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGE_REPO }}:${{ env.RELEASE_SHA }}
+          labels: ${{ env.TREE_LABEL }}=${{ steps.gate.outputs.tree }}
+
+      # deploy-host.sh already waits for the container health check and for the API
+      # container to reach http://ai-assistant:8090/health; no host port is public.
+      - name: Deploy the image digest over pinned SSH
+        if: steps.gate.outputs.deploy == 'true'
+        env:
+          IMAGE: ghcr.io/30sativa/smart-campus-tour/ai-assistant@${{ steps.build.outputs.digest }}
+          DEPLOY_SSH_HOST: ${{ vars.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_PORT: ${{ vars.DEPLOY_SSH_PORT }}
+          DEPLOY_SSH_USER: ${{ vars.DEPLOY_SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export DEPLOY_SSH_KEY_FILE="$RUNNER_TEMP/deploy-key"
+          export DEPLOY_SSH_KNOWN_HOSTS_FILE="$RUNNER_TEMP/deploy-known-hosts"
+          trap 'rm -f -- "$DEPLOY_SSH_KEY_FILE" "$DEPLOY_SSH_KNOWN_HOSTS_FILE"' EXIT
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$DEPLOY_SSH_KEY_FILE"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$DEPLOY_SSH_KNOWN_HOSTS_FILE"
+          unset SSH_PRIVATE_KEY SSH_KNOWN_HOSTS
+          bash ai-assistant/deploy/ssh-deploy.sh "$IMAGE"
+          echo "Deployed $IMAGE for $RELEASE_SHA." >> "$GITHUB_STEP_SUMMARY"
+
+      # Only after a successful deploy, so a failed one is retried by the next run.
+      - name: Record the deployed image as :production
+        if: steps.gate.outputs.deploy == 'true'
+        env:
+          IMAGE: ${{ env.IMAGE_REPO }}@${{ steps.build.outputs.digest }}
+        shell: bash
+        run: docker buildx imagetools create --tag "$IMAGE_REPO:production" "$IMAGE"

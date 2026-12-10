@@ -1,18 +1,28 @@
 import { useState } from 'react'
 import type { DragEvent } from 'react'
-import { FileUp, LoaderCircle } from 'lucide-react'
+import { FileUp } from 'lucide-react'
 import { Link } from 'react-router'
-import { PageHeader, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
+import { LoadingPanel, PageHeader, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { buttonClass, inputClass, labelClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
 import { RobotPicker } from '../../features/technical/RobotPicker'
-import { Note, TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
-import { mapCheckLabel, mapVersionLabel, narrationStatus, poiImportActionLabel, verificationMethodLabel } from '../../features/technical/poi-labels'
+import { TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
+import { mapCheckLabel, narrationStatus, poiImportActionLabel, poiImportText, verificationMethodLabel } from '../../features/technical/poi-labels'
 import { errorText } from '../../features/technical/technical-format'
 import { robotForMap } from '../../features/technical/robot-readiness'
-import { useImportPoiFiles, useMapVersions, usePhysicalRobots, usePoiProposals, usePreviewPoiImport } from '../../features/technical/technical-hooks'
+import { useImportPoiFiles, useMapLabel, useMapVersions, usePhysicalRobots, usePoiProposals, usePreviewPoiImport } from '../../features/technical/technical-hooks'
 import type { MapVersionItem, PoiImportResult, PoiProposal } from '../../features/technical/api/technical'
+import { Notice } from '../../components/ui/Notice'
 
 const mapCheckTone = (status: string) => status === 'PASSED' ? 'ok' : status === 'FAILED' ? 'danger' : 'warn'
+/**
+ * A check that once passed is history: with no robot ready on the version now, nothing imported can be marked Đạt,
+ * so the badge says so and loses its green.
+ */
+function mapCheckBadge(status: string, noReadyRobot: boolean): { tone: 'ok' | 'danger' | 'warn' | 'muted'; label: string } {
+  if (status === 'PASSED' && noReadyRobot) return { tone: 'muted', label: `${mapCheckLabel(status)} · ${poiImportText.noReadyRobotOnMap}` }
+  return { tone: mapCheckTone(status), label: mapCheckLabel(status) }
+}
 const verifiedLabel = (verified: boolean | null) => verified === null ? '-' : verified ? verificationMethodLabel.POSE_CAPTURE : 'Chờ kiểm chứng'
 
 /**
@@ -21,6 +31,7 @@ const verifiedLabel = (verified: boolean | null) => verified === null ? '-' : ve
  */
 export default function TechnicalPoiFileImportPage() {
   const maps = useMapVersions()
+  const mapLabel = useMapLabel()
   const robots = usePhysicalRobots()
   const preview = usePreviewPoiImport()
   const importFiles = useImportPoiFiles()
@@ -31,6 +42,11 @@ export default function TechnicalPoiFileImportPage() {
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
   const [imported, setImported] = useState<PoiImportResult | null>(null)
   const selectedMap = maps.data?.find(item => item.map.id === mapVersionId)
+  // ADR-0066 robotReadiness, said before any file is chosen: the server would import such files to the queue.
+  const readyRobot = robots.isSuccess && selectedMap ? robotForMap(robots.data, selectedMap.map.id).ready : undefined
+  const noReadyRobot = robots.isSuccess && Boolean(selectedMap) && !readyRobot
+  const robotNotReady = Boolean(robotCode && selectedMap && robots.isSuccess && readyRobot?.robotCode !== robotCode)
+  const checkBadge = selectedMap ? mapCheckBadge(selectedMap.technicalCheckStatus, noReadyRobot) : null
 
   // Any change makes this a different import, so it must not reuse a retry key or an old verdict.
   const changed = () => {
@@ -74,13 +90,14 @@ export default function TechnicalPoiFileImportPage() {
             <label className={labelClass} htmlFor="import-map">Phiên bản bản đồ</label>
             <select title="" id="import-map" className={`${inputClass} mt-1`} required value={mapVersionId} disabled={maps.isPending || maps.isError} onChange={event => chooseMap(event.target.value)}>
               <option value="">Chọn phiên bản</option>
-              {maps.data?.map(item => <option key={item.map.id} value={item.map.id}>{mapVersionLabel(item.map)}</option>)}
+              {maps.data?.map(item => <option key={item.map.id} value={item.map.id}>{mapLabel(item.map)}</option>)}
             </select>
             {maps.isError && <p role="alert" className="mt-1 text-sm text-[#b23e18]">{errorText(maps.error)}</p>}
-            {selectedMap && <p className="mt-1.5"><ToneBadge tone={mapCheckTone(selectedMap.technicalCheckStatus)}>{mapCheckLabel(selectedMap.technicalCheckStatus)}</ToneBadge></p>}
+            {checkBadge && <p className="mt-1.5"><ToneBadge tone={checkBadge.tone}>{checkBadge.label}</ToneBadge></p>}
           </div>
           <div>
             <RobotPicker id="import-robot" label="Robot đã ghi pose" mapVersionId={selectedMap?.map.id} value={robotCode} onChange={value => { setRobotCode(value); changed() }} robots={robots} emptyText="Chưa có robot vật lý được đăng ký." />
+            {robotNotReady && <p role="status" className="mt-1.5 text-[12.5px] text-[#8a5a06]">{poiImportText.robotNotReady}</p>}
           </div>
         </div>
 
@@ -98,7 +115,7 @@ export default function TechnicalPoiFileImportPage() {
         {preview.isError && <p role="alert" className="text-sm text-[#b23e18]">{errorText(preview.error)}</p>}
       </section>
 
-      {preview.isPending && <p className="mt-3 flex items-center justify-center gap-2 py-6 text-[13px] font-semibold text-[#64748b]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e]" aria-hidden="true" />Đang kiểm tra tệp…</p>}
+      {preview.isPending && <div className="mt-3"><LoadingPanel label="Đang kiểm tra tệp…" /></div>}
 
       {preview.data && (
         <section className={`${panelClass} mt-3`} aria-label="Xem trước nhập POI">
@@ -125,10 +142,10 @@ export default function TechnicalPoiFileImportPage() {
               <label className={labelClass} htmlFor="import-evidence">Ghi chú bằng chứng</label>
               <textarea id="import-evidence" rows={3} className={`${inputClass} mt-1`} required maxLength={1700} value={evidenceNote} onChange={event => { setEvidenceNote(event.target.value); importFiles.reset() }} />
             </div>
-            {preview.data.robotReadiness && !preview.data.robotReadiness.ready && <Note tone="warn">{preview.data.robotReadiness.message ? `${preview.data.robotReadiness.message} ` : ''}Các tệp sẽ vào hàng chờ kiểm chứng, không được ghi Đạt.</Note>}
-            <Note>Tệp ghi verified: true được lưu là "{verificationMethodLabel.POSE_CAPTURE}", không ghi nhận robot đã tự chạy tới điểm. Tệp verified: false vào hàng chờ kiểm chứng.</Note>
+            {preview.data.robotReadiness && !preview.data.robotReadiness.ready && <Notice role="none" tone="warn">{preview.data.robotReadiness.message ? `${preview.data.robotReadiness.message} ` : ''}Các tệp sẽ vào hàng chờ kiểm chứng, không được ghi Đạt.</Notice>}
+            <Notice role="none">Tệp ghi verified: true được lưu là "{verificationMethodLabel.POSE_CAPTURE}", không ghi nhận robot đã tự chạy tới điểm. Tệp verified: false vào hàng chờ kiểm chứng.</Notice>
             {importFiles.isError && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(importFiles.error)}</p>}
-            <div className="flex justify-end"><button type="button" className={buttonClass('primary')} disabled={!canImport} onClick={runImport}>{importFiles.isPending ? 'Đang nhập…' : 'Nhập'}</button></div>
+            <div className="flex justify-end"><button type="button" className={buttonClass('primary')} disabled={!canImport} onClick={runImport}>{importFiles.isPending ? 'Đang nhập…' : `Nhập ${preview.data.files.length} điểm`}</button></div>
           </div>
         </section>
       )}
@@ -176,17 +193,18 @@ const importedStatus = (proposal: PoiProposal): { tone: 'ok' | 'warn' | 'danger'
 /** Every POI that came from a robot pose file, so Technical can see what each import left behind. */
 function ImportedPoiList({ maps }: { maps: MapVersionItem[] }) {
   const proposals = usePoiProposals()
+  const mapLabel = useMapLabel()
   const imported = (proposals.data ?? []).filter(proposal => proposal.sourcePoiId)
   const mapName = (id: string, fallback: string) => {
     const found = maps.find(item => item.map.id === id)?.map
-    return found ? mapVersionLabel(found) : fallback
+    return found ? mapLabel(found) : fallback
   }
   return (
     <section className={`${panelClass} mt-3`} aria-label="POI đã nhập từ file">
       <PanelHead title="POI đã nhập từ file" description="Mỗi mã POI là một điểm trong khu vực bản đồ. Nhập lại cùng mã sẽ thêm phiên bản mới cho điểm đó." />
-      {proposals.isPending ? <p role="status" className="px-4 py-6 text-center text-[13px] text-[#64748b]">Đang tải…</p>
+      {proposals.isPending ? <p role="status" aria-busy="true" className="px-4 py-6 text-center text-[13px] text-[#64748b]">Đang tải POI đã nhập…</p>
         : proposals.isError ? <div role="alert" className="space-y-2 p-4 text-[13px] text-[#b23e31]"><p>{errorText(proposals.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void proposals.refetch()}>Tải lại</button></div>
-        : !imported.length ? <p className="px-4 py-6 text-center text-[13px] text-[#64748b]">Chưa có POI nào được nhập từ file.</p>
+        : !imported.length ? <EmptyState variant="empty" title="Chưa có POI nào được nhập từ file." />
         : <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left">
             <thead className="border-b border-[#e2e8f0]"><tr><th className={thClass}>Mã POI</th><th className={thClass}>Tên</th><th className={thClass}>Bản đồ</th><th className={thClass}>Kiểm chứng</th><th className={thClass}>Thuyết minh</th></tr></thead>

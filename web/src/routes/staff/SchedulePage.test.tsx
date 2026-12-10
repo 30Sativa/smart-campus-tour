@@ -140,13 +140,23 @@ describe('Staff Tour calendar', () => {
     show()
     const table = await screen.findByRole('table')
     expect(within(table).getAllByRole('columnheader')).toHaveLength(8)
-    expect(screen.getByRole('heading', { name: '05 - 11/01/2099' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Tuần 05/01 - 11/01/2099' })).toBeInTheDocument()
     const morning = within(table).getByRole('rowheader', { name: /Ca sáng/ })
     expect(morning).toHaveTextContent('Ca sáng · 08:00-10:00')
     expect(morning).toHaveTextContent('Tour bắt đầu 08:15')
     expect(within(table).getAllByText('Ca sáng')).toHaveLength(1)
     expect(within(table).getByRole('rowheader', { name: /Ca chiều 1/ })).toHaveTextContent('Ca chiều 1 · 13:00-15:00')
     expect(urls.find(item => item.pathname === '/api/staff/manage/tours/shifts')!.searchParams.get('to')).toBe('2099-01-11')
+  })
+
+  it('keeps "Hôm nay" readable on today but inert, and brings another week back to today', async () => {
+    show()
+    const back = await screen.findByRole('button', { name: 'Hôm nay' })
+    expect(back).toHaveAttribute('aria-disabled', 'false')
+    fireEvent.click(back)
+    await waitFor(() => expect(screen.getByTestId('location')).not.toHaveTextContent('date='))
+    expect(screen.getByRole('button', { name: 'Hôm nay' })).toHaveAttribute('aria-disabled', 'true')
+    expect(within(screen.getByRole('list', { name: 'Chú thích trạng thái' })).getByText('Ca đã khoá')).toBeInTheDocument()
   })
 
   it('offers a create button only on a free shift', async () => {
@@ -217,7 +227,7 @@ describe('Staff Tour calendar', () => {
     fireEvent.click(screen.getByRole('button', { name: /Tour sáng thật/ }))
     const drawer = await screen.findByRole('dialog', { name: 'Buổi đang chọn' })
     expect(within(drawer).getByRole('link', { name: 'Xem chi tiết Tour' })).toHaveAttribute('href', '/staff/manage/tours/tour-1')
-    expect(within(drawer).getByRole('link', { name: 'Xem đăng ký' })).toHaveAttribute('href', '/staff/manage/registrations')
+    expect(within(drawer).getByRole('link', { name: 'Xem đăng ký' })).toHaveAttribute('href', '/staff/manage/registrations?tourId=tour-1')
     expect(within(drawer).getByText('08:45 - 09:37')).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent('tour=tour-1')
 

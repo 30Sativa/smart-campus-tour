@@ -1,33 +1,5 @@
 namespace SmartCampus.Domain.Entities;
 
-/// <summary>Stored and wire values of <see cref="RobotCommand.Kind"/> (ADR-0042 §2).</summary>
-public static class RobotCommandKinds
-{
-    public const string GoTo = "GoTo";
-    public const string Cancel = "Cancel";
-}
-
-/// <summary>Stored values of <see cref="RobotCommand.State"/> (ADR-0042 §3).</summary>
-public static class RobotCommandStates
-{
-    public const string Pending = "PENDING";
-    public const string Delivered = "DELIVERED";
-    public const string Accepted = "ACCEPTED";
-    public const string Arrived = "ARRIVED";
-    public const string Failed = "FAILED";
-    public const string Cancelled = "CANCELLED";
-    public const string Rejected = "REJECTED";
-    public const string Expired = "EXPIRED";
-    public const string Unknown = "UNKNOWN";
-    public const string Reconciled = "RECONCILED";
-}
-
-public static class RobotLegKinds
-{
-    public const string ToPoi = "TO_POI";
-    public const string ToEnd = "TO_END";
-}
-
 public partial class RobotCommand
 {
     public const string LegEndedReason = "LEG_ENDED";
@@ -37,7 +9,7 @@ public partial class RobotCommand
     {
         var command = new RobotCommand
         {
-            Id = Guid.NewGuid(), RobotId = robotId, TourId = tourId, LegId = legId, LegKind = legKind, Kind = RobotCommandKinds.GoTo,
+            Id = Guid.NewGuid(), RobotId = robotId, Purpose = RobotCommandPurposes.Tour, TourId = tourId, LegId = legId, LegKind = legKind, Kind = RobotCommandKinds.GoTo,
             RouteRevisionStopId = stopId, MapKey = mapKey, FrameId = frameId, X = x, Y = y, Yaw = yaw,
             IssuedAt = issuedAt, AcceptBy = acceptBy, IssuedByUserId = issuedByUserId
         };
@@ -50,11 +22,98 @@ public partial class RobotCommand
     {
         var command = new RobotCommand
         {
-            Id = Guid.NewGuid(), RobotId = goTo.RobotId, TourId = goTo.TourId, LegId = goTo.LegId, LegKind = goTo.LegKind,
+            Id = Guid.NewGuid(), RobotId = goTo.RobotId, Purpose = RobotCommandPurposes.Tour, TourId = goTo.TourId, LegId = goTo.LegId, LegKind = goTo.LegKind,
             Kind = RobotCommandKinds.Cancel, TargetCommandId = goTo.Id, IssuedAt = issuedAt, IssuedByUserId = issuedByUserId
         };
         command.MoveTo(RobotCommandStates.Pending);
         return command;
+    }
+
+    /// <summary>
+    /// ADR-0090: tells a robot to self-load its assigned map package (or unload and stop nav when <paramref name="mapVersionId"/> is null).
+    /// </summary>
+    public static RobotCommand LoadMap(Guid robotId, Guid? mapVersionId, string? mapKey, string? frameId,
+        byte[]? packageSha256, DateTimeOffset issuedAt, Guid? issuedByUserId)
+    {
+        var command = new RobotCommand
+        {
+            Id = Guid.NewGuid(), RobotId = robotId, Purpose = RobotCommandPurposes.LoadMap,
+            Kind = RobotCommandKinds.LoadMap, MapVersionId = mapVersionId, MapKey = mapKey,
+            FrameId = frameId, PackageSha256 = packageSha256, IssuedAt = issuedAt, IssuedByUserId = issuedByUserId
+        };
+        command.MoveTo(RobotCommandStates.Pending);
+        return command;
+    }
+
+    /// <summary>ADR-0092: starts "robot map" for <paramref name="mappingSessionId"/>; no Tour, leg or target.</summary>
+    public static RobotCommand StartMapping(Guid robotId, Guid mappingSessionId, DateTimeOffset issuedAt, Guid? issuedByUserId) =>
+        Mapping(RobotCommandKinds.StartMapping, robotId, mappingSessionId, issuedAt, issuedByUserId);
+
+    /// <summary>
+    /// ADR-0092: save first, stop after. The same kind also discards a cancelled or failed session: the wire's discard flag
+    /// is true for every StopMapping that is not the session's <see cref="MappingSession.StopCommandId"/>.
+    /// </summary>
+    public static RobotCommand StopMapping(Guid robotId, Guid mappingSessionId, DateTimeOffset issuedAt, Guid? issuedByUserId) =>
+        Mapping(RobotCommandKinds.StopMapping, robotId, mappingSessionId, issuedAt, issuedByUserId);
+
+    private static RobotCommand Mapping(string kind, Guid robotId, Guid mappingSessionId, DateTimeOffset issuedAt, Guid? issuedByUserId)
+    {
+        var command = new RobotCommand
+        {
+            Id = Guid.NewGuid(), RobotId = robotId, Purpose = RobotCommandPurposes.Mapping, Kind = kind,
+            MappingSessionId = mappingSessionId, IssuedAt = issuedAt, IssuedByUserId = issuedByUserId
+        };
+        command.MoveTo(RobotCommandStates.Pending);
+        return command;
+    }
+
+    public static RobotCommand StartNav(Guid robotId, DateTimeOffset issuedAt, Guid? issuedByUserId) =>
+        Nav(RobotCommandKinds.StartNav, robotId, issuedAt, issuedByUserId);
+
+    public static RobotCommand StopNav(Guid robotId, DateTimeOffset issuedAt, Guid? issuedByUserId) =>
+        Nav(RobotCommandKinds.StopNav, robotId, issuedAt, issuedByUserId);
+
+    private static RobotCommand Nav(string kind, Guid robotId, DateTimeOffset issuedAt, Guid? issuedByUserId)
+    {
+        var command = new RobotCommand
+        {
+            Id = Guid.NewGuid(), RobotId = robotId, Purpose = RobotCommandPurposes.Nav, Kind = kind,
+            IssuedAt = issuedAt, IssuedByUserId = issuedByUserId
+        };
+        command.MoveTo(RobotCommandStates.Pending);
+        return command;
+    }
+
+    public static RobotCommand PoiCheckGoTo(Guid robotId, string mapKey, string frameId, decimal x, decimal y, decimal yaw,
+        DateTimeOffset issuedAt, DateTimeOffset acceptBy, Guid? issuedByUserId)
+    {
+        var command = new RobotCommand
+        {
+            Id = Guid.NewGuid(), RobotId = robotId, Purpose = RobotCommandPurposes.PoiCheck, Kind = RobotCommandKinds.GoTo,
+            MapKey = mapKey, FrameId = frameId, X = x, Y = y, Yaw = yaw,
+            IssuedAt = issuedAt, AcceptBy = acceptBy, IssuedByUserId = issuedByUserId
+        };
+        command.MoveTo(RobotCommandStates.Pending);
+        return command;
+    }
+
+    public static RobotCommand CancelOfPoiCheck(RobotCommand goTo, DateTimeOffset issuedAt, Guid? issuedByUserId)
+    {
+        var command = new RobotCommand
+        {
+            Id = Guid.NewGuid(), RobotId = goTo.RobotId, Purpose = RobotCommandPurposes.PoiCheck,
+            Kind = RobotCommandKinds.Cancel, TargetCommandId = goTo.Id, IssuedAt = issuedAt, IssuedByUserId = issuedByUserId
+        };
+        command.MoveTo(RobotCommandStates.Pending);
+        return command;
+    }
+
+    /// <summary>Cancels a still-open LoadMap (or an undelivered mapping command) that a newer request supersedes.</summary>
+    public void CancelSuperseded(DateTimeOffset at, string reason = "SUPERSEDED")
+    {
+        CompletedAt = at;
+        ReasonCode = reason;
+        MoveTo(RobotCommandStates.Cancelled);
     }
 
     public void Deliver(Guid streamId, DateTimeOffset at)
