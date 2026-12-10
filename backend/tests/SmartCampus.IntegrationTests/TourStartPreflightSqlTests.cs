@@ -56,6 +56,17 @@ public sealed class TourStartPreflightSqlTests
     }
 
     [SchemaV11Fact]
+    public async Task ARouteWithoutApprovedNarration_DoesNotBlockStartingAReadyTour()
+    {
+        // A route saved before ADR-0060 takes no new Tour; a READY Tour on it still starts as before.
+        await using var w = await World.Create();
+        await w.H.Database.ExecuteAsync($"UPDATE dbo.RouteRevisionStops SET NarrationRevisionId = NULL WHERE RouteRevisionId = '{w.H.Route.RevisionId}';");
+        var checks = await w.Checks();
+        Assert.Equal([Transport], checks.BlockedBy);
+        Assert.Equal("COMMAND_TRANSPORT_DISABLED", (await w.StartRefused()).Code);
+    }
+
+    [SchemaV11Fact]
     public async Task ALegacyNewestCheckOnAnotherMap_BlocksStart_WithTheReadinessReason()
     {
         await using var w = await World.Create();

@@ -7,9 +7,9 @@ import type { VersionedRoute } from './versioned-api'
 /**
  * While the result in effect is Không đạt: why, which checks failed, the robot, who went with it, who recorded it and
  * when, like the POI fail banner. A FAIL recorded on another save with the same path says which save it came from.
- * `nextStep` says what to do in words, so the page keeps one "Sửa tuyến" button (its header).
+ * `nextStep` says what to do in words, one line each, so the page keeps one "Sửa tuyến" button (its header).
  */
-export function RouteFailBanner({ route, action, nextStep }: { route: VersionedRoute; action?: ReactNode; nextStep?: string }) {
+export function RouteFailBanner({ route, action, nextStep }: { route: VersionedRoute; action?: ReactNode; nextStep?: string | string[] }) {
   const run = appliedFail(route)
   if (!run) return null
   const failed = failedCheckNames(run)
@@ -27,7 +27,7 @@ export function RouteFailBanner({ route, action, nextStep }: { route: VersionedR
         </div>}
         <p className="text-xs text-[#a4473d]">Robot {run.robotCode}{people && ` · ${people}`} · ghi lúc {campusShortStamp(run.checkedAt)}</p>
         {source && <p className="text-xs text-[#a4473d]">Lần chạy này ghi trên {revisionLabel(source, true)}, cùng đường đi nên áp dụng cho bản này.</p>}
-        {nextStep && <p className="font-medium">{nextStep}</p>}
+        {[nextStep ?? []].flat().map(line => <p key={line} className="font-medium">{line}</p>)}
       </div>
       {action}
     </div>

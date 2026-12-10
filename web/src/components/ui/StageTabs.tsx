@@ -22,12 +22,12 @@ export function StageTabs<K extends string>({ stages, value, onChange, label }: 
               aria-pressed={selected}
               onClick={() => onChange(stage.key)}
               style={{ ['--c' as string]: stage.color }}
-              className={`inline-flex h-[34px] items-center gap-[7px] rounded-lg px-[11px] text-[13px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] ${selected ? 'bg-[color-mix(in_srgb,var(--c)_10%,#fff)] font-semibold text-[#0f172a] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--c)_35%,transparent)]' : 'font-medium text-[#4b5563] hover:bg-[#f6f7f9] hover:text-[#0f172a]'}`}
+              className={`inline-flex h-[34px] items-center gap-[7px] rounded-lg px-[11px] text-[13px] transition-[background-color,color,box-shadow,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] ${selected ? 'bg-[color-mix(in_srgb,var(--c)_10%,#fff)] font-semibold text-[#0f172a] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--c)_35%,transparent)]' : 'font-medium text-[#4b5563] hover:bg-[#f6f7f9] hover:text-[#0f172a]'}`}
             >
               <span aria-hidden="true" className="size-2 rounded-full bg-[var(--c)]" />
               {stage.label}
               {stage.count != null && (
-                <span className={`grid h-[19px] min-w-5 place-items-center rounded-full px-1.5 text-[11.5px] font-bold tabular-nums ${selected ? 'bg-[var(--c)] text-white' : 'bg-[#f3f4f6] text-[#6b7280]'}`}>{stage.count}</span>
+                <span className={`grid h-[19px] min-w-5 place-items-center rounded-full px-1.5 text-[11.5px] font-bold tabular-nums ${selected ? 'ui-pop bg-[var(--c)] text-white' : 'bg-[#f3f4f6] text-[#6b7280]'}`}>{stage.count}</span>
               )}
             </button>
           </span>

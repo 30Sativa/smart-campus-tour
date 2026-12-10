@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mẫu bố cục Purity: Tổng quan và Phân tích tương tác (Staff)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<!--
+  Static layout mockup only. Layout ideas from Purity UI Dashboard (KPI row on top,
+  15px cards with a light lift, a 2 column grid for chart + list, a table block,
+  airy 24px gaps). Every colour, font and radius below is the web's current token:
+  softConsoleGround / softConsoleMain / softConsoleHeader (components/ui/ui-classes.ts),
+  the soft GroupedSidebar, PanelHead, FilterChips, buttonClass, thClass, the
+  engagement tokens (features/staff/engagement/tokens.css). No Purity teal, no gradient.
+  The sidebar and header are drawn exactly as today and do not change.
+  Switch screens with the pill at the bottom right or #overview, #engagement-a, #engagement-b.
+  All figures are sample data.
+-->
+<style>
+  :root {
+    --ink: #0f172a; --body: #334155; --muted: #5b6b7f; --muted-2: #64748b;
+    --rule: #e2e8f0; --rule-soft: #eef1f4; --well: #f1f5f9; --ground-th: #f8fafc;
+    --accent: #2d719e; --accent-soft: #edf5fc; --series: #2563eb; --reference: #94a3b8;
+    --sky-700: #0369a1; --sky-800: #075985; --sky-200: #bae6fd; --sky-400: #38bdf8; --sky-50: #f0f9ff;
+    --card-shadow: 0 3.5px 5.5px rgba(0,0,0,0.04);
+    --gap: 24px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: "Be Vietnam Pro", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: #2d3748; -webkit-font-smoothing: antialiased;
+    background-color: #f4f7fb;
+    background-image:
+      radial-gradient(38rem 30rem at -6% -8%, rgba(96,165,250,0.30), transparent 70%),
+      radial-gradient(30rem 26rem at 8% 105%, rgba(147,197,253,0.32), transparent 70%),
+      radial-gradient(40rem 30rem at 100% 0%, rgba(191,219,254,0.35), transparent 70%);
+    background-attachment: fixed;
+  }
+  svg.i { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+  a { color: inherit; text-decoration: none; }
+  .tab-num { font-variant-numeric: tabular-nums; }
+
+  /* ── Shell: unchanged soft sidebar + frosted header ───────────────────── */
+  .app { display: flex; min-height: 100vh; }
+  .sidebar { position: sticky; top: 0; height: 100vh; width: 248px; flex-shrink: 0; display: flex; flex-direction: column;
+    border-right: 1px solid rgba(255,255,255,0.7); background: rgba(255,255,255,0.55); backdrop-filter: blur(40px) saturate(1.5); }
+  .brand { position: relative; height: 56px; display: flex; align-items: center; padding: 0 15px; }
+  .brand-logo { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1px #e5e7eb, 0 6px 14px -8px rgba(17,24,39,0.35); }
+  .brand-logo img { width: 25px; height: 25px; object-fit: contain; }
+  .brand-text { margin-left: 12px; }
+  .brand-text b { display: block; font-size: 14px; font-weight: 700; letter-spacing: -0.03em; color: var(--ink); }
+  .brand-text span { display: block; font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; color: var(--muted); }
+  .brand-fold { position: absolute; left: 204px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; display: grid; place-items: center; color: #9ca3af; font-size: 17px; }
+  .brand-rule { margin: 0 15px 8px; height: 1px; width: 218px; background: linear-gradient(90deg, rgba(224,225,226,0) 0%, #e0e1e2 50%, rgba(224,225,226,0.16) 100%); }
+  .nav { flex: 1; overflow-y: auto; padding: 0 11px 16px; scrollbar-width: none; }
+  .nav h6 { margin: 0; padding: 12px 8px 6px; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted-2); }
+  .nav-row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 8px; border-radius: 12px; font-size: 14px; font-weight: 500; color: #334155; white-space: nowrap; margin-bottom: 2px; }
+  .nav-row:hover { background: rgba(255,255,255,0.6); color: var(--ink); }
+  .nav-row .g { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 12px; background: rgba(255,255,255,0.6); color: var(--muted-2); font-size: 15px; }
+  .nav-row.on { background: rgba(238,242,247,0.9); font-weight: 600; color: #1e293b; box-shadow: 0 0 0 1px rgba(255,255,255,0.7); }
+  .nav-row.on .g { background: rgba(255,255,255,0.9); color: #5b7fbf; }
+  .nav-badge { margin-left: auto; display: grid; place-items: center; height: 18px; min-width: 20px; padding: 0 6px; border-radius: 6px; font-size: 11px; font-weight: 700; color: #fff; background: var(--accent); }
+  .nav-foot { padding: 8px 11px 16px; }
+  .nav-foot .nav-row { background: rgba(238,242,247,0.9); font-weight: 600; color: #1e293b; box-shadow: 0 0 0 1px rgba(255,255,255,0.7); }
+  .nav-foot .g { background: rgba(255,255,255,0.9); color: #5b7fbf; }
+
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .topbar { position: sticky; top: 0; z-index: 5; padding: 12px 32px 0; }
+  .topbar-card { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 0 16px; border-radius: 15px; border: 1px solid rgba(255,255,255,0.8); background: rgba(255,255,255,0.75); box-shadow: 0 7px 23px rgba(0,0,0,0.05); backdrop-filter: blur(24px); }
+  .crumbs { flex: 1; font-size: 13px; color: var(--muted-2); }
+  .crumbs b { color: #2d3748; font-weight: 600; }
+  .crumbs i { font-style: normal; margin: 0 6px; color: #cbd5e1; }
+  .live-pill { display: inline-flex; align-items: center; gap: 8px; padding: 2px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: #ecfdf3; color: #15803d; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; }
+  .bell { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: #334155; font-size: 18px; }
+  .account { display: flex; align-items: center; gap: 10px; margin-left: 4px; padding-left: 8px; border-left: 1px solid var(--rule); }
+  .avatar { width: 32px; height: 32px; border-radius: 12px; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff; background: #5b7fbf; }
+  .account b { display: block; font-size: 13px; color: var(--ink); line-height: 1.2; }
+  .account span { display: block; font-size: 11px; color: var(--muted); line-height: 1.2; }
+
+  .page { padding: 24px 32px 48px; }
+  .screen { display: none; max-width: 1440px; margin: 0 auto; }
+  .screen.on { display: block; }
+
+  /* ── Page header (PageHeader) ──────────────────────────────────────────── */
+  .ph { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: var(--gap); flex-wrap: wrap; }
+  .ph .eyebrow { margin: 0; font-size: 12px; font-weight: 600; color: var(--accent); }
+  .ph h1 { margin: 4px 0 0; font-size: 28px; line-height: 1.2; font-weight: 700; letter-spacing: -0.025em; color: var(--ink); }
+  .ph .desc { margin: 8px 0 0; font-size: 14px; color: var(--muted-2); max-width: 42rem; }
+  .ph-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 12px; font: 600 14px/1 inherit; font-family: inherit; white-space: nowrap; cursor: pointer; border: 0; }
+  .btn.sm { min-height: 32px; padding: 0 12px; border-radius: 8px; font-size: 13px; gap: 6px; }
+  .btn.primary { background: var(--accent); color: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+  .btn.secondary { background: #fff; color: #285c7d; border: 1px solid #d9e9f5; }
+  .btn.ghost { background: transparent; color: #2d78a9; }
+  .btn.toggle { background: #fff; color: #285c7d; border: 1px solid #d9e9f5; }
+
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--rule); background: #fff; font-size: 12px; font-weight: 600; color: #475569; white-space: nowrap; }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* ── Purity layout pieces, in our tokens ───────────────────────────────── */
+  .card { min-width: 0; border-radius: 15px; background: #fff; box-shadow: var(--card-shadow); overflow: hidden; }
+  .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 20px 24px 0; flex-wrap: wrap; }
+  .card-head h2 { margin: 0; font-size: 16px; font-weight: 600; color: var(--ink); }
+  .card-head p { margin: 4px 0 0; font-size: 12.5px; color: var(--muted-2); }
+  .card-body { padding: 16px 24px 24px; }
+  .card-foot { border-top: 1px solid var(--rule-soft); padding: 10px 24px; font-size: 12px; color: var(--muted-2); }
+  .icon-tile { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: var(--well); color: var(--muted-2); font-size: 19px; flex-shrink: 0; }
+
+  .grid-2 { display: grid; gap: var(--gap); grid-template-columns: minmax(0,1.65fr) minmax(0,1fr); align-items: start; margin-bottom: var(--gap); }
+  .grid-2.stretch { align-items: stretch; }
+  .grid-2.side { grid-template-columns: minmax(0,1fr) 340px; }
+  .stack { display: grid; gap: var(--gap); min-width: 0; align-content: start; }
+
+  /* KPI row (Purity "Today's money" cards) */
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: var(--gap); margin-bottom: var(--gap); }
+  .kpi { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px; }
+  .kpi dt { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+  .kpi dd { margin: 0; }
+  .kpi .val { margin-top: 6px; display: flex; align-items: baseline; gap: 6px; font-size: 13px; color: var(--muted-2); }
+  .kpi .val strong { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .kpi .hint { margin-top: 2px; font-size: 12px; color: var(--muted-2); }
+  .kpi .tile { display: grid; place-items: center; width: 45px; height: 45px; border-radius: 12px; font-size: 21px; flex-shrink: 0; }
+  .t-sky { background: #f0f9ff; color: #0369a1; } .t-emerald { background: #ecfdf5; color: #047857; }
+  .t-indigo { background: #eef2ff; color: #4338ca; } .t-amber { background: #fffbeb; color: #b45309; }
+
+  .status { display: flex; align-items: flex-start; gap: 10px; margin-bottom: var(--gap); padding: 12px 16px; border-radius: 12px; border: 1px solid var(--rule); background: #fff; font-size: 13.5px; color: #475569; line-height: 1.55; }
+  .status svg { margin-top: 3px; font-size: 16px; }
+
+  /* Next Tour hero (route diagram) */
+  .hero { padding: 22px 24px; display: grid; gap: 20px; }
+  .hero-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .hero-tag { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--sky-800); }
+  .hero-tag span { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: #e0f2fe; font-size: 16px; }
+  .hero h3 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+  .hero .when { margin: 6px 0 0; display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: #475569; }
+  .stops { display: flex; justify-content: space-between; padding: 4px 4px 0; }
+  .stop { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: #475569; text-align: center; }
+  .stop::after { content: ""; position: absolute; top: 14px; left: 50%; width: 100%; height: 1px; background: #7dd3fc; z-index: 0; }
+  .stop:last-child::after { display: none; }
+  .stop b { position: relative; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 1.5px solid #7dd3fc; color: var(--sky-800); font-size: 12px; }
+
+  /* Robot list */
+  .rows { list-style: none; margin: 0; padding: 0; }
+  .rows li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--well); font-size: 13px; }
+  .rows li:first-child { border-top: 0; }
+  .rows li { flex-wrap: wrap; }
+  .rows .name { flex: 1 1 150px; min-width: 0; }
+  .rows .name b { display: block; color: var(--ink); font-weight: 600; }
+  .rows .name span { display: block; font: 11px ui-monospace, monospace; color: var(--muted-2); }
+  .badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; border: 1px solid transparent; white-space: nowrap; }
+  .b-ok { background: #ecfdf3; color: #15803d; border-color: #bbf7d0; }
+  .b-warn { background: #fffbeb; color: #8a5a06; border-color: #fde68a; }
+  .b-info { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+  .b-muted { background: #f1f5f9; color: #475569; border-color: #e2e8f0; }
+  .b-done { background: #f1f5f9; color: #334155; border-color: #e2e8f0; }
+
+  /* 7 day bars */
+  .bars { position: relative; padding-left: 32px; margin-top: 18px; }
+  .bars-grid { position: absolute; inset: 0 0 auto 0; height: 144px; display: grid; grid-template-rows: repeat(3, 1fr); border-bottom: 1px solid var(--rule); pointer-events: none; }
+  .bars-grid div { position: relative; margin-left: 32px; border-top: 1px dashed var(--rule); }
+  .bars-grid span { position: absolute; right: 100%; top: 0; transform: translateY(-50%); padding-right: 12px; font-size: 12px; color: var(--muted-2); }
+  .bars ol { position: relative; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .bars li { text-align: center; }
+  .bars .col { height: 144px; display: flex; align-items: flex-end; justify-content: center; }
+  .bars .bar { position: relative; width: 60%; max-width: 40px; border-radius: 6px 6px 0 0; background: var(--sky-200); }
+  .bars .bar.today { background: var(--sky-700); }
+  .bars .bar em { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); padding-bottom: 4px; font-style: normal; font-size: 12px; font-weight: 600; color: #334155; }
+  .bars time { display: block; margin-top: 12px; font-size: 12px; color: var(--muted-2); }
+  .bars li.t time, .bars li.t small { color: var(--sky-800); font-weight: 600; }
+  .bars small { display: block; margin-top: 2px; font-size: 12px; }
+
+  /* Donut */
+  .donut-wrap { display: flex; align-items: center; gap: 24px; }
+  .donut { position: relative; width: 144px; height: 144px; flex-shrink: 0; }
+  .donut svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .donut .mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .donut .mid strong { font-size: 30px; font-weight: 600; color: var(--ink); }
+  .donut .mid span { font-size: 12px; color: var(--muted-2); }
+  .legend { flex: 1; margin: 0; display: grid; gap: 12px; font-size: 13.5px; color: #475569; }
+  .legend div { display: flex; justify-content: space-between; gap: 12px; }
+  .legend dt { display: flex; align-items: center; gap: 8px; }
+  .legend dt i { width: 10px; height: 10px; border-radius: 50%; }
+  .legend dd { margin: 0; font-weight: 600; color: var(--ink); }
+
+  /* Data table block (Purity "Projects") */
+  .table-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 24px; border-bottom: 1px solid var(--rule-soft); }
+  table { width: 100%; border-collapse: collapse; text-align: left; }
+  th { background: var(--ground-th); padding: 11px 12px; font-size: 12px; font-weight: 600; color: #475569; white-space: nowrap; }
+  th:first-child, td:first-child { padding-left: 20px; }
+  td:nth-child(2) { min-width: 170px; }
+  th:last-child, td:last-child { padding-right: 20px; }
+  td { padding: 12px; font-size: 13px; color: var(--body); border-top: 1px solid var(--well); vertical-align: middle; }
+  td .t-name { display: block; font-weight: 600; color: var(--ink); }
+  td .t-sub { display: block; font-size: 12px; color: #475569; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .muted { color: var(--muted); }
+  .pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; border-top: 1px solid var(--rule-soft); font-size: 12px; color: var(--muted-2); }
+  .pager .pgs { display: flex; gap: 4px; }
+  .pager .pg { display: grid; place-items: center; min-width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--rule); background: #fff; font-weight: 600; color: #475569; }
+  .pager .pg.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .search { display: flex; align-items: center; gap: 8px; min-height: 36px; width: 280px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 10px; background: #fff; font-size: 13px; color: var(--muted); }
+
+  /* Timeline list (Purity "Orders overview") */
+  .timeline { list-style: none; margin: 0; padding: 4px 24px 20px; }
+  .timeline > li { position: relative; display: grid; grid-template-columns: 28px minmax(0,1fr); gap: 12px; padding-bottom: 18px; }
+  .timeline > li::before { content: ""; position: absolute; left: 13.5px; top: 30px; bottom: 0; width: 1px; background: var(--rule); }
+  .timeline > li:last-child { padding-bottom: 0; }
+  .timeline > li:last-child::before { display: none; }
+  .tl-dot { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 10px; font-size: 14px; }
+  .tl-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .tl-title h3 { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--ink); }
+  .count { margin-left: 4px; padding: 1px 8px; border-radius: 999px; background: var(--well); font-size: 12px; font-weight: 600; color: #334155; }
+  .tl-note { margin: 2px 0 0; font-size: 12px; color: var(--muted-2); }
+  .tl-items { list-style: none; margin: 6px 0 0; padding: 0; }
+  .tl-items li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--well); }
+  .tl-items li:first-child { border-top: 0; }
+  .tl-items .grow { min-width: 0; flex: 1; }
+  .tl-items .grow b { display: block; font-size: 13px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tl-items .grow > span:not(.waited) { display: block; font-size: 12px; color: var(--muted-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ok-text { color: #15803d; font-weight: 600; font-size: 12px; }
+  .warn-text { color: #8a5a06; font-weight: 600; font-size: 12px; }
+  .waited { font-size: 11.5px; font-weight: 600; color: #8a5a06; background: #fffbeb; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+
+  /* Engagement pieces */
+  .hbar { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,3fr) auto; align-items: center; gap: 12px; font-size: 12.5px; margin-bottom: 11px; }
+  .hbar .n { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; color: var(--body); }
+  .hbar .track { height: 8px; border-radius: 999px; background: var(--well); overflow: hidden; }
+  .hbar .track i { display: block; height: 100%; border-radius: 999px; background: var(--series); }
+  .hbar b { min-width: 20px; text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .fig-cap { display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 12px; color: var(--muted); }
+  .split { display: flex; height: 10px; border-radius: 3px; overflow: hidden; background: var(--well); }
+  .mini-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--well); }
+  .mini-stats dt { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  .mini-stats dt i { width: 10px; height: 10px; border-radius: 3px; }
+  .mini-stats dd { margin: 6px 0 0; font-size: 18px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .mini-stats dd small { font-size: 12px; font-weight: 500; color: var(--muted-2); }
+  .sig { display: inline-block; padding: 2px 6px; border-radius: 6px; border: 1px solid; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+  .s-info { border-color: #cfe0ee; background: #f2f8fc; color: #235b80; }
+  .s-warn { border-color: #f3d9a8; background: #fff8eb; color: #8a5a00; }
+  .s-good { border-color: #bfe3d2; background: #effaf4; color: #1f6b49; }
+  .privacy { display: flex; align-items: center; gap: 8px; margin: -8px 0 var(--gap); font-size: 12px; color: var(--muted); }
+  .privacy u { text-decoration: none; border-bottom: 1px dotted var(--muted); cursor: pointer; }
+  .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--well); }
+  .seg span { padding: 6px 12px; border-radius: 9px; font-size: 12.5px; font-weight: 600; color: #475569; white-space: nowrap; }
+  .seg span.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(15,23,42,0.08); }
+  .tabs-top { margin-bottom: var(--gap); }
+
+  /* Preview switcher (not part of the design) */
+  .switch { position: fixed; right: 16px; bottom: 16px; z-index: 50; display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: #0f172a; box-shadow: 0 8px 24px rgba(15,23,42,0.25); }
+  .switch a { padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #cbd5e1; }
+  .switch a.on { background: #fff; color: #0f172a; }
+  .note-tag { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 6px; background: #fef3c7; color: #92400e; font-size: 11px; font-weight: 700; vertical-align: middle; letter-spacing: 0; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-dash" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4M8 21h8M10 7.8v4.4l3.8-2.2z"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><path d="M8 2v4M16 2v4"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></symbol>
+  <symbol id="i-clipcheck" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></symbol>
+  <symbol id="i-cliplist" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M18 8c0 3.6-3.9 7.4-5.4 8.8a1 1 0 0 1-1.2 0C9.9 15.4 6 11.6 6 8a6 6 0 0 1 12 0"/><circle cx="12" cy="8" r="2"/><path d="M8.7 14H5a1 1 0 0 0-.9.7l-2 6A1 1 0 0 0 3 22h18a1 1 0 0 0 .9-1.3l-2-6a1 1 0 0 0-.9-.7h-3.7"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16M18 17V9M13 17V5M8 17v-3"/></symbol>
+  <symbol id="i-bars" viewBox="0 0 24 24"><path d="M12 20V10M18 20V4M6 20v-4"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="m16 17 5-5-5-5M21 12H9M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/></symbol>
+  <symbol id="i-chevl" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-chevd" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M10.3 21a2 2 0 0 0 3.4 0M3.3 15.3A1 1 0 0 0 4 17h16a1 1 0 0 0 .7-1.7C19.4 14 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.4 6-2.7 7.3"/></symbol>
+  <symbol id="i-radio" viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5M19.1 4.9C23 8.8 23 15.1 19.1 19"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="i-ask" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.1 12.3a1 1 0 0 1 0-.7 10.8 10.8 0 0 1 19.8 0 1 1 0 0 1 0 .7 10.8 10.8 0 0 1-19.8 0"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol>
+</svg>
+
+<div class="app">
+  <!-- Sidebar: the current soft GroupedSidebar, unchanged -->
+  <aside class="sidebar" aria-label="Khu vực vận hành">
+    <div class="brand">
+      <span class="brand-logo"><img src="../public/images/logo.png" alt="" /></span>
+      <span class="brand-text"><b>CampusTour</b><span>DT-AMR · Vận hành</span></span>
+      <span class="brand-fold"><svg class="i"><use href="#i-chevl"/></svg></span>
+    </div>
+    <div class="brand-rule"></div>
+    <nav class="nav">
+      <h6>Vận hành</h6>
+      <a class="nav-row" data-nav="overview" href="#overview"><span class="g"><svg class="i"><use href="#i-dash"/></svg></span>Tổng quan</a>
+      <a class="nav-row"><span class="g"><svg class="i"><use href="#i-monitor"/></svg></span>Điều hành trực tiếp</a>
+      <a class="nav-row"><span class="g"><svg class="i"><use href="#i-box"/></svg></span>Digital Twin</a>
+      <a class="nav-row"><span class="g"><svg class="i"><use href="#i-bot"/></svg></span>Robot &amp; thiết bị</a>
+      <h6>Tour &amp; đăng ký</h6>
+      <a class="nav-row"><span class="g"><svg class="i"><use href="#i-cal"/></svg></span>Lịch Tour</a>
+      <a class="nav-row"><span class="g"><svg class="i"><use href="#i-clipcheck"/></svg></span>Đăng ký đoàn<span class="nav-badge">3</span></a>
+      <h6>Nội dung tham quan</h6>
+      <a class="nav-row"><span class="g"><svg class="i"><use href="#i-pin"/></svg></span>Quản lý POI</a>
+      <a class="nav-row"><span class="g"><svg class="i"><use href="#i-route"/></svg></span>Danh mục tuyến</a>
+      <h6>Lịch sử</h6>
+      <a class="nav-row"><span class="g"><svg class="i"><use href="#i-history"/></svg></span>Lịch sử Tour</a>
+      <a class="nav-row" data-nav="engagement" href="#engagement-a"><span class="g"><svg class="i"><use href="#i-chart"/></svg></span>Phân tích tương tác</a>
+    </nav>
+    <div class="nav-foot"><a class="nav-row"><span class="g"><svg class="i"><use href="#i-logout"/></svg></span>Đăng xuất</a></div>
+  </aside>
+
+  <div class="main">
+    <!-- Header: the current frosted ConsoleHeader, unchanged -->
+    <header class="topbar"><div class="topbar-card">
+      <nav class="crumbs" id="crumbs"><span>Vận hành</span><i>/</i><b>Tổng quan</b></nav>
+      <span class="live-pill"><span class="dot"></span>Cập nhật trực tiếp: đã kết nối</span>
+      <span class="bell"><svg class="i"><use href="#i-bell"/></svg></span>
+      <span class="account"><span class="avatar">NV</span><span><b>Nguyễn Văn An</b><span>Nhân viên</span></span><svg class="i" style="color:#9ca3af;font-size:14px"><use href="#i-chevd"/></svg></span>
+    </div></header>
+
+    <main class="page">
+
+<!-- ═════════════════════ 1. TỔNG QUAN ═════════════════════ -->
+<section class="screen" data-screen="overview">
+  <header class="ph">
+    <div>
+      <p class="eyebrow">Không gian làm việc</p>
+      <h1>Tổng quan</h1>
+      <p class="desc">Lịch trình, vận hành và công việc cần bạn hôm nay.</p>
+    </div>
+    <div class="ph-actions">
+      <span class="chip" style="min-height:40px;padding:0 14px;border-radius:12px;font-size:13px;color:#334155"><svg class="i" style="color:var(--sky-800);font-size:16px;margin-right:8px"><use href="#i-cal"/></svg>Thứ Tư, 02/12/2026</span>
+      <button class="btn toggle"><svg class="i"><use href="#i-user"/></svg>Chỉ Tour tôi vận hành</button>
+      <a class="btn secondary"><svg class="i"><use href="#i-cal"/></svg>Xem lịch</a>
+      <a class="btn primary"><svg class="i"><use href="#i-plus"/></svg>Tạo Tour</a>
+    </div>
+  </header>
+
+  <!-- Row 1: KPI cards (Purity top row). Hidden while an alert is shown, as today. -->
+  <dl class="kpis" aria-label="Tóm tắt hôm nay">
+    <div class="card kpi"><div><dt>Tour hôm nay</dt><dd class="val"><strong>4</strong>Tour</dd><dd class="hint">Theo lịch trong ngày</dd></div><span class="tile t-sky"><svg class="i"><use href="#i-cal"/></svg></span></div>
+    <div class="card kpi"><div><dt>Đang diễn ra hôm nay</dt><dd class="val"><strong>0</strong>Tour</dd><dd class="hint">Đang được vận hành</dd></div><span class="tile t-emerald"><svg class="i"><use href="#i-radio"/></svg></span></div>
+    <div class="card kpi"><div><dt>Đã chốt hôm nay</dt><dd class="val"><strong>2</strong>Tour</dd><dd class="hint">Đã chốt để chuẩn bị mở</dd></div><span class="tile t-indigo"><svg class="i"><use href="#i-check"/></svg></span></div>
+    <div class="card kpi"><div><dt>Đăng ký chờ duyệt</dt><dd class="val"><strong>3</strong>đoàn</dd><dd class="hint">Hàng chờ của tất cả Tour</dd></div><span class="tile t-amber"><svg class="i"><use href="#i-cliplist"/></svg></span></div>
+  </dl>
+
+  <p class="status" role="status"><svg class="i"><use href="#i-radio"/></svg><span>Không có Tour nào đang chạy. Tour kế tiếp hôm nay: Tham quan Khoa Công nghệ thông tin lúc 09:30. Dữ liệu Tour đọc lúc 08:42, tự cập nhật.</span></p>
+
+  <!-- Row 2: next / running Tour (wide) + Robot (narrow) -->
+  <div class="grid-2 stretch">
+    <section class="card" aria-label="Tuyến Tour dự kiến" style="display:flex;flex-direction:column">
+      <div class="hero" style="flex:1">
+        <div class="hero-top">
+          <div>
+            <p class="hero-tag"><span><svg class="i"><use href="#i-route"/></svg></span>Tour kế tiếp</p>
+            <h3>Tham quan Khoa Công nghệ thông tin</h3>
+            <p class="when"><svg class="i"><use href="#i-clock"/></svg>02/12/2026 09:30</p>
+          </div>
+          <a class="btn secondary sm">Xem chi tiết Tour</a>
+        </div>
+        <ol class="stops" style="list-style:none;margin:0">
+          <li class="stop"><b>1</b>Cổng chính</li>
+          <li class="stop"><b>2</b>Thư viện</li>
+          <li class="stop"><b>3</b>Phòng thí nghiệm Robot</li>
+          <li class="stop"><b>4</b>Hội trường A</li>
+          <li class="stop"><b>5</b>Vườn sáng tạo</li>
+        </ol>
+      </div>
+      <p class="card-foot" style="margin:0">Thứ tự điểm dừng dự kiến của Tour.</p>
+    </section>
+
+    <section class="card" aria-label="Robot">
+      <div class="card-head"><div><h2>Robot</h2><p>Sẵn sàng theo máy chủ, kèm báo cáo của robot</p></div><a class="btn ghost sm">Robot &amp; thiết bị</a></div>
+      <div class="card-body" style="padding-top:8px">
+        <ul class="rows">
+          <li><span class="name"><b>Robot hướng dẫn 01</b><span>AMR-01</span></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><span class="badge b-ok">Sẵn sàng · campus-v3</span><span class="badge b-ok">Đang báo cáo</span></span></li>
+          <li><span class="name"><b>Robot hướng dẫn 02</b><span>AMR-02</span></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><span class="badge b-warn">Chưa sẵn sàng</span><span class="badge b-warn">Báo cáo cũ</span></span></li>
+        </ul>
+      </div>
+    </section>
+  </div>
+
+  <!-- Row 3: charts, as today but in the Purity 2 column rhythm -->
+  <div class="grid-2 stretch">
+    <section class="card" aria-label="Lịch Tour 7 ngày">
+      <div class="card-head"><div><h2>Lịch Tour 7 ngày</h2><p>02/12 đến 08/12/2026 · 17 Tour theo ngày bắt đầu</p></div><span class="icon-tile"><svg class="i"><use href="#i-bars"/></svg></span></div>
+      <div class="card-body">
+        <div class="bars">
+          <div class="bars-grid"><div><span>6</span></div><div><span>4</span></div><div><span>2</span></div></div>
+          <ol>
+            <li class="t"><div class="col"><span class="bar today" style="height:66.6%"><em>4</em></span></div><time>02/12</time><small>Hôm nay</small></li>
+            <li><div class="col"><span class="bar" style="height:33.3%"><em>2</em></span></div><time>03/12</time></li>
+            <li><div class="col"><span class="bar" style="height:50%"><em>3</em></span></div><time>04/12</time></li>
+            <li><div class="col"></div><time>05/12</time></li>
+            <li><div class="col"><span class="bar" style="height:16.6%"><em>1</em></span></div><time>06/12</time></li>
+            <li><div class="col"><span class="bar" style="height:83.3%"><em>5</em></span></div><time>07/12</time></li>
+            <li><div class="col"><span class="bar" style="height:33.3%"><em>2</em></span></div><time>08/12</time></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+    <section class="card" aria-label="Trạng thái hôm nay">
+      <div class="card-head"><div><h2>Trạng thái hôm nay</h2><p>Phân bố Tour trong ngày</p></div></div>
+      <div class="card-body" style="padding-top:22px">
+        <div class="donut-wrap">
+          <div class="donut">
+            <svg viewBox="0 0 160 160"><circle cx="80" cy="80" r="66" fill="none" stroke="#f1f5f9" stroke-width="16"/>
+              <circle cx="80" cy="80" r="66" fill="none" stroke="#38bdf8" stroke-width="16" pathLength="100" stroke-dasharray="50 50" stroke-dashoffset="0"/>
+              <circle cx="80" cy="80" r="66" fill="none" stroke="#94a3b8" stroke-width="16" pathLength="100" stroke-dasharray="25 75" stroke-dashoffset="-50"/>
+              <circle cx="80" cy="80" r="66" fill="none" stroke="#e2e8f0" stroke-width="16" pathLength="100" stroke-dasharray="25 75" stroke-dashoffset="-75"/></svg>
+            <div class="mid"><strong>4</strong><span>Tour hôm nay</span></div>
+          </div>
+          <dl class="legend">
+            <div><dt><i style="background:#0369a1"></i>Đang diễn ra</dt><dd>0</dd></div>
+            <div><dt><i style="background:#38bdf8"></i>Đã chốt</dt><dd>2</dd></div>
+            <div><dt><i style="background:#94a3b8"></i>Chưa chốt</dt><dd>1</dd></div>
+            <div><dt><i style="background:#e2e8f0"></i>Đã xong / hủy</dt><dd>1</dd></div>
+          </dl>
+        </div>
+      </div>
+      <p class="card-foot" style="margin:0">Theo lịch bắt đầu của Tour hôm nay.</p>
+    </section>
+  </div>
+
+  <!-- Row 4: data tables (wide) + preparation queue as a timeline (fixed 340px rail) -->
+  <div class="grid-2 side">
+    <div class="stack">
+      <section class="card" aria-label="Tour hôm nay">
+        <div class="card-head" style="padding-bottom:14px;border-bottom:1px solid var(--rule-soft)"><div><h2>Hôm nay, 02/12/2026</h2><p>Mỗi Tour kèm báo cáo robot và bước tiếp theo</p></div>
+          <div class="chips"><span class="chip on">Tất cả (4)</span><span class="chip">Chưa chốt (1)</span><span class="chip">Đã chốt (2)</span><span class="chip">Đang diễn ra (0)</span><span class="chip">Đã xong / hủy (1)</span></div></div>
+        <table>
+          <thead><tr><th>Giờ</th><th>Tour</th><th>Robot</th><th>Đoàn</th><th>Trạng thái</th><th style="text-align:right">Bước tiếp theo</th></tr></thead>
+          <tbody>
+            <tr><td class="num"><b>07:30</b></td><td><span class="t-name">Giới thiệu ngành Kỹ thuật</span><span class="t-sub">Tuyến Kỹ thuật A</span><span class="t-sub">Bạn vận hành</span></td><td><span style="font-size:12px;font-weight:500">AMR-01</span></td><td class="num">3 đoàn</td><td><span class="badge b-done">Đã kết thúc</span></td><td style="text-align:right"><a class="btn secondary sm">Xem Tour</a></td></tr>
+            <tr><td class="num"><b>09:30</b></td><td><span class="t-name">Tham quan Khoa Công nghệ thông tin</span><span class="t-sub">Tuyến CNTT tiêu chuẩn</span><span class="t-sub">Bạn vận hành</span></td><td><span style="display:grid;gap:4px;justify-items:start"><span style="font-size:12px;font-weight:500">AMR-01</span><span class="badge b-ok">Đang báo cáo</span></span></td><td class="num">4 đoàn</td><td><span class="badge b-info">Đã chốt</span></td><td style="text-align:right"><a class="btn primary sm">Mở Tour</a></td></tr>
+            <tr><td class="num"><b>14:00</b></td><td><span class="t-name">Khám phá Thư viện và Hội trường</span><span class="t-sub">Tuyến Thư viện</span><span class="t-sub">Trần Thị Bình vận hành</span></td><td><span style="display:grid;gap:4px;justify-items:start"><span style="font-size:12px;font-weight:500">AMR-02</span><span class="badge b-warn">Báo cáo cũ</span></span></td><td class="num">2 đoàn</td><td><span class="badge b-info">Đã chốt</span></td><td style="text-align:right"><a class="btn primary sm">Mở Tour</a></td></tr>
+            <tr><td class="num"><b>16:00</b></td><td><span class="t-name">Tour buổi chiều cho phụ huynh</span><span class="t-sub">Tuyến Khuôn viên ngắn</span><span class="t-sub">Chưa phân công</span></td><td class="muted">-</td><td class="num">1 đoàn</td><td><span class="badge b-muted">Đang nhận đăng ký</span></td><td style="text-align:right"><a class="btn secondary sm">Chuẩn bị và chốt</a></td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="card" aria-label="Tour sắp tới">
+        <div class="card-head" style="padding-bottom:14px"><div><h2>Sắp tới</h2><p>Tour chưa kết thúc trong 7 ngày tới.</p></div><a class="btn ghost sm">Xem lịch</a></div>
+        <table>
+          <thead><tr><th>Ngày giờ</th><th>Tour</th><th>Robot</th><th>Đoàn</th><th>Trạng thái</th><th style="text-align:right">Bước tiếp theo</th></tr></thead>
+          <tbody>
+            <tr><td class="num"><span class="muted" style="font-size:12px">03/12</span> <b>09:00</b></td><td><span class="t-name">Ngày hội hướng nghiệp</span><span class="t-sub">Tuyến CNTT tiêu chuẩn</span></td><td style="font-size:12px;white-space:nowrap">AMR-01</td><td class="num">5 đoàn</td><td><span class="badge b-info">Đã chốt</span></td><td style="text-align:right"><a class="btn primary sm">Mở Tour</a></td></tr>
+            <tr><td class="num"><span class="muted" style="font-size:12px">04/12</span> <b>13:30</b></td><td><span class="t-name">Tham quan phòng thí nghiệm</span><span class="t-sub">Tuyến Kỹ thuật A</span></td><td style="font-size:12px;white-space:nowrap">AMR-02</td><td class="num">2 đoàn</td><td><span class="badge b-muted">Đang nhận đăng ký</span></td><td style="text-align:right"><a class="btn secondary sm">Chuẩn bị và chốt</a></td></tr>
+            <tr><td class="num"><span class="muted" style="font-size:12px">07/12</span> <b>08:30</b></td><td><span class="t-name">Tour cuối tuần cho học sinh lớp 12</span><span class="t-sub">Tuyến Khuôn viên ngắn</span></td><td class="muted">-</td><td class="num">6 đoàn</td><td><span class="badge b-muted">Đang nhận đăng ký</span></td><td style="text-align:right"><a class="btn secondary sm">Chuẩn bị và chốt</a></td></tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+
+    <section class="card" aria-label="Hàng chờ chuẩn bị">
+      <div class="card-head" style="padding-bottom:14px"><div><h2>Hàng chờ chuẩn bị</h2><p>Việc chờ Staff, hạn gần nhất trước</p></div><button class="btn ghost sm">Thu gọn<svg class="i"><use href="#i-chevd"/></svg></button></div>
+      <ol class="timeline">
+        <li><span class="tl-dot t-amber"><svg class="i"><use href="#i-clipcheck"/></svg></span><div>
+          <div class="tl-title"><h3>Đăng ký chờ duyệt <span class="count">3</span></h3><a class="btn ghost sm">Mở hàng chờ</a></div>
+          <p class="tl-note">Gửi trước hiện trước. Mục tiêu xử lý trong 2 ngày làm việc.</p>
+          <ul class="tl-items">
+            <li><span class="grow"><b>Lớp 12A1</b><span>THPT Lê Quý Đôn · Ngày hội hướng nghiệp</span><span class="waited" style="display:inline-block;margin-top:3px">Chờ 2 ngày</span></span><a class="btn secondary sm">Xem &amp; duyệt</a></li>
+            <li><span class="grow"><b>CLB Tin học</b><span>THPT Nguyễn Du · Tham quan phòng thí nghiệm</span><span class="waited" style="display:inline-block;margin-top:3px">Chờ 1 ngày</span></span><a class="btn secondary sm">Xem &amp; duyệt</a></li>
+            <li><span class="grow"><b>Lớp 11 chuyên Toán</b><span>THPT Chu Văn An · Tour cuối tuần</span></span><a class="btn secondary sm">Xem &amp; duyệt</a></li>
+          </ul></div></li>
+        <li><span class="tl-dot t-sky"><svg class="i"><use href="#i-mail"/></svg></span><div>
+          <div class="tl-title"><h3>Yêu cầu đổi email chờ duyệt <span class="count">1</span></h3></div>
+          <p class="tl-note">Yêu cầu hết hạn 24 giờ trước giờ Tour.</p>
+          <ul class="tl-items"><li><span class="grow"><b>Dòng 4: hs.a@... sang hs.b@...</b><span>Gửi lúc 01/12 15:20 · còn 22 giờ</span></span><a class="btn secondary sm">Xem &amp; duyệt</a></li></ul></div></li>
+        <li><span class="tl-dot t-indigo"><svg class="i"><use href="#i-cal"/></svg></span><div>
+          <div class="tl-title"><h3>Tour chưa chốt <span class="count">3</span></h3><a class="btn ghost sm">Tất cả</a></div>
+          <p class="tl-note">Tour chưa chốt, cần chốt trước giờ bắt đầu.</p>
+          <ul class="tl-items">
+            <li><span class="grow"><b>Tour buổi chiều cho phụ huynh</b><span>02/12 16:00 · 1 đoàn</span><span class="warn-text">Chưa gán robot (và 1 điều kiện khác)</span></span><a class="btn secondary sm">Chuẩn bị và chốt</a></li>
+            <li><span class="grow"><b>Tham quan phòng thí nghiệm</b><span>04/12 13:30 · 2 đoàn</span><span class="ok-text">Đủ điều kiện chốt.</span></span><a class="btn secondary sm">Chuẩn bị và chốt</a></li>
+          </ul></div></li>
+        <li><span class="tl-dot t-emerald"><svg class="i"><use href="#i-pin"/></svg></span><div>
+          <div class="tl-title"><h3>POI cần hoàn thiện <span class="count">2</span></h3><a class="btn ghost sm">Mở POI</a></div>
+          <p class="tl-note">Chưa gửi kiểm và cần sửa, mọi bản đồ. 1 POI khác đang chờ kỹ thuật kiểm tra.</p></div></li>
+      </ol>
+    </section>
+  </div>
+</section>
+
+<!-- ═════════════════════ 2A. PHÂN TÍCH: một trang dashboard (đề xuất) ═════════════════════ -->
+<section class="screen" data-screen="engagement-a">
+  <header class="ph">
+    <div><p class="eyebrow">Lịch sử</p><h1>Phân tích tương tác <span class="note-tag">Phương án A</span></h1>
+      <p class="desc">Theo dõi mức độ tham gia và tìm điểm cần cải thiện cho các Tour tiếp theo.</p></div>
+    <div class="chips" role="group" aria-label="Khoảng thời gian"><span class="chip">7 ngày</span><span class="chip on">30 ngày</span><span class="chip">90 ngày</span><span class="chip">12 tháng</span></div>
+  </header>
+  <p class="privacy"><svg class="i"><use href="#i-lock"/></svg><u>Quyền riêng tư và phạm vi số liệu</u></p>
+
+  <dl class="kpis" aria-label="Tổng hợp tương tác">
+    <div class="card kpi"><div><dt>Buổi đã kết thúc</dt><dd class="val"><strong>12</strong></dd><dd class="hint">trong khoảng đã chọn</dd></div><span class="tile t-sky"><svg class="i"><use href="#i-check"/></svg></span></div>
+    <div class="card kpi"><div><dt>Tỷ lệ vào xem</dt><dd class="val"><strong>84%</strong></dd><dd class="hint">dòng mời đã mở Tour</dd></div><span class="tile t-emerald"><svg class="i"><use href="#i-eye"/></svg></span></div>
+    <div class="card kpi"><div><dt>Câu hỏi AI mỗi buổi</dt><dd class="val"><strong>7,5</strong></dd><dd class="hint">90 câu, 14 ở phòng chờ</dd></div><span class="tile t-indigo"><svg class="i"><use href="#i-ask"/></svg></span></div>
+    <div class="card kpi"><div><dt>Rời giữa buổi</dt><dd class="val"><strong>9</strong></dd><dd class="hint">lượt rời khi Tour đang chạy</dd></div><span class="tile t-amber"><svg class="i"><use href="#i-logout"/></svg></span></div>
+  </dl>
+
+  <!-- Row 2: comparison chart (wide) + suggestions as a timeline (narrow): both read per POI -->
+  <div class="grid-2 stretch">
+    <section class="card" aria-label="Biểu đồ tương tác theo điểm dừng">
+      <div class="card-head"><div><h2>Tương tác theo điểm dừng</h2><p>So sánh số lượt, từ cao đến thấp.</p></div>
+        <div class="chips"><span class="chip on">Câu hỏi</span><span class="chip">Được bầu</span><span class="chip">Rời buổi</span></div></div>
+      <div class="card-body" style="padding-top:20px">
+        <div class="fig-cap"><span>6/8 POI</span><span>Câu hỏi (lượt)</span></div>
+        <div class="hbar"><span class="n">Phòng thí nghiệm Robot</span><span class="track"><i style="width:100%"></i></span><b>24</b></div>
+        <div class="hbar"><span class="n">Thư viện</span><span class="track"><i style="width:75%"></i></span><b>18</b></div>
+        <div class="hbar"><span class="n">Hội trường A</span><span class="track"><i style="width:58%"></i></span><b>14</b></div>
+        <div class="hbar"><span class="n">Vườn sáng tạo</span><span class="track"><i style="width:42%"></i></span><b>10</b></div>
+        <div class="hbar"><span class="n">Cổng chính</span><span class="track"><i style="width:25%"></i></span><b>6</b></div>
+        <div class="hbar"><span class="n">Nhà ăn sinh viên</span><span class="track"><i style="width:17%"></i></span><b>4</b></div>
+        <button class="btn ghost sm" style="width:100%;margin-top:4px">Xem tất cả 8 điểm</button>
+      </div>
+    </section>
+    <section class="card" aria-label="Gợi ý cải thiện tuyến">
+      <div class="card-head" style="padding-bottom:14px"><div><h2>Gợi ý cải thiện tuyến</h2><p>Ưu tiên xem lại trước Tour tiếp theo.</p></div><span class="icon-tile"><svg class="i"><use href="#i-bulb"/></svg></span></div>
+      <ol class="timeline">
+        <li><span class="tl-dot t-sky"><svg class="i"><use href="#i-ask"/></svg></span><div><div class="tl-title"><h3>Phòng thí nghiệm Robot</h3></div><p style="margin:4px 0"><span class="sig s-info">Được hỏi nhiều nhất</span></p><p class="tl-note">Người xem còn nhiều thắc mắc ở đây: bổ sung thuyết minh hoặc tăng thời gian dừng.</p></div></li>
+        <li><span class="tl-dot t-amber"><svg class="i"><use href="#i-clock"/></svg></span><div><div class="tl-title"><h3>Phòng thí nghiệm Robot</h3></div><p style="margin:4px 0"><span class="sig s-warn">Dừng lâu hơn kế hoạch</span></p><p class="tl-note">Thời gian dừng thực tế vượt kế hoạch: cập nhật thời gian dừng của tuyến cho sát thực tế.</p></div></li>
+        <li><span class="tl-dot t-emerald"><svg class="i"><use href="#i-check"/></svg></span><div><div class="tl-title"><h3>Thư viện</h3></div><p style="margin:4px 0"><span class="sig s-good">Được bầu nhiều nhất</span></p><p class="tl-note">Người xem muốn đến điểm này: cân nhắc đưa nó lên sớm hơn trong tuyến.</p></div></li>
+        <li><span class="tl-dot t-amber"><svg class="i"><use href="#i-logout"/></svg></span><div><div class="tl-title"><h3>Nhà ăn sinh viên</h3></div><p style="margin:4px 0"><span class="sig s-warn">Nhiều người rời nhất</span></p><p class="tl-note">Nhiều người rời buổi tại điểm này: xem lại nội dung hoặc rút ngắn thời gian dừng.</p></div></li>
+      </ol>
+      <div style="border-top:1px solid var(--rule-soft);padding:8px 14px"><button class="btn ghost sm" style="width:100%">Xem tất cả 6 gợi ý</button></div>
+    </section>
+  </div>
+
+  <!-- Row 3: who took part (wide) + AI question split (narrow, Purity "Active users" with mini stats) -->
+  <div class="grid-2 stretch">
+    <section class="card" aria-label="Ai tham gia tương tác">
+      <div class="card-head" style="padding-bottom:14px"><div><h2>Ai tham gia tương tác</h2><p>Theo loại lời mời. Phòng xem chung được tính là một dòng mời.</p></div><span class="icon-tile"><svg class="i"><use href="#i-users"/></svg></span></div>
+      <table>
+        <thead><tr><th>Loại lời mời</th><th>Được mời</th><th>Đã vào xem</th><th>Đã bầu chọn</th><th>Câu hỏi AI</th></tr></thead>
+        <tbody>
+          <tr><td><span class="t-name">Lời mời cá nhân</span></td><td class="num">120</td><td class="num">101 <span class="muted">(84%)</span></td><td class="num">64</td><td class="num">82</td></tr>
+          <tr><td><span class="t-name">Phòng xem chung</span></td><td class="num">8</td><td class="num">7 <span class="muted">(88%)</span></td><td class="num">6</td><td class="num">8</td></tr>
+        </tbody>
+      </table>
+      <p class="card-foot" style="margin:0">Số liệu tổng hợp, không gắn với tên người xem.</p>
+    </section>
+    <section class="card" aria-label="Phân bố câu hỏi AI">
+      <div class="card-head"><div><h2>Phân bố câu hỏi AI</h2><p>Câu hỏi ở phòng chờ và khi Tour diễn ra.</p></div><span class="icon-tile"><svg class="i"><use href="#i-ask"/></svg></span></div>
+      <div class="card-body" style="padding-top:22px">
+        <div class="fig-cap"><span><b style="font-size:24px;color:var(--ink)">90</b> câu hỏi</span><span>Phân theo giai đoạn</span></div>
+        <div class="split"><span style="width:84.4%;background:var(--series)"></span><span style="width:15.6%;background:var(--reference)"></span></div>
+        <dl class="mini-stats">
+          <div><dt><i style="background:var(--series)"></i>Trong Tour</dt><dd>76</dd></div>
+          <div><dt><i style="background:var(--reference)"></i>Phòng chờ</dt><dd>14</dd></div>
+          <div><dt>Tại điểm dừng</dt><dd>61 <small>câu</small></dd></div>
+          <div><dt>Ngoài phạm vi</dt><dd>5 <small>câu</small></dd></div>
+        </dl>
+      </div>
+    </section>
+  </div>
+
+  <!-- Row 4: one full-width table block with in-card tabs (Purity "Tables") -->
+    <section class="card" aria-label="Số liệu chi tiết">
+      <div class="card-head" style="padding-bottom:14px"><div><h2>Số liệu chi tiết</h2><p>Sắp xếp theo số câu hỏi mỗi lượt đến. Thời gian dừng là trung bình thực tế so với kế hoạch.</p></div></div>
+      <div class="table-tools" style="border-top:1px solid var(--rule-soft)">
+        <span class="seg"><span class="on">Theo POI (8)</span><span>Theo buổi (12)</span></span>
+        <span class="search"><svg class="i"><use href="#i-search"/></svg>Tìm điểm tham quan…</span>
+      </div>
+      <table>
+        <thead><tr><th>POI</th><th>Lượt đến</th><th>Câu hỏi</th><th>Hỏi/lượt</th><th>Dừng thực tế</th><th>Được bầu</th><th>Rời buổi</th><th>Nhận xét</th></tr></thead>
+        <tbody>
+          <tr><td><span class="t-name">Phòng thí nghiệm Robot</span></td><td class="num">12</td><td class="num">24</td><td class="num">2,0</td><td class="num">4:40 <span class="muted">/ 4:00</span></td><td class="num">9</td><td class="num">0</td><td><span class="sig s-info">Được hỏi nhiều nhất</span> <span class="sig s-warn">Dừng lâu hơn kế hoạch</span></td></tr>
+          <tr><td><span class="t-name">Thư viện</span></td><td class="num">12</td><td class="num">18</td><td class="num">1,5</td><td class="num">3:05 <span class="muted">/ 3:00</span></td><td class="num">11</td><td class="num">1</td><td><span class="sig s-good">Được bầu nhiều nhất</span></td></tr>
+          <tr><td><span class="t-name">Hội trường A</span></td><td class="num">11 <span class="muted">(bỏ qua 1)</span></td><td class="num">14</td><td class="num">1,3</td><td class="num">2:50 <span class="muted">/ 3:00</span></td><td class="num">4</td><td class="num">2</td><td class="muted">-</td></tr>
+          <tr><td><span class="t-name">Vườn sáng tạo</span></td><td class="num">10</td><td class="num">10</td><td class="num">1,0</td><td class="num">1:20 <span class="muted">/ 3:00</span></td><td class="num">3</td><td class="num">1</td><td><span class="sig s-info">Rời sớm hơn kế hoạch</span></td></tr>
+          <tr><td><span class="t-name">Cổng chính</span></td><td class="num">12</td><td class="num">6</td><td class="num">0,5</td><td class="num">2:00 <span class="muted">/ 2:00</span></td><td class="num">2</td><td class="num">0</td><td class="muted">-</td></tr>
+          <tr><td><span class="t-name">Nhà ăn sinh viên</span></td><td class="num">8 <span class="muted">(bỏ qua 4)</span></td><td class="num">4</td><td class="num">0,5</td><td class="num">2:10 <span class="muted">/ 2:30</span></td><td class="num">0</td><td class="num">5</td><td><span class="sig s-warn">Nhiều người rời nhất</span> <span class="sig s-warn">Bị bỏ qua</span></td></tr>
+        </tbody>
+      </table>
+      <div class="pager"><span>8 POI, 6 dòng mỗi trang</span><span class="pgs"><span class="pg on">1</span><span class="pg">2</span></span></div>
+    </section>
+
+</section>
+
+<!-- ═════════════════════ 2B. PHÂN TÍCH: giữ tab xem trên đầu ═════════════════════ -->
+<section class="screen" data-screen="engagement-b">
+  <header class="ph">
+    <div><p class="eyebrow">Lịch sử</p><h1>Phân tích tương tác <span class="note-tag">Phương án B</span></h1>
+      <p class="desc">Theo dõi mức độ tham gia và tìm điểm cần cải thiện cho các Tour tiếp theo.</p></div>
+    <div class="chips" role="group" aria-label="Khoảng thời gian"><span class="chip">7 ngày</span><span class="chip on">30 ngày</span><span class="chip">90 ngày</span><span class="chip">12 tháng</span></div>
+  </header>
+  <p class="privacy"><svg class="i"><use href="#i-lock"/></svg><u>Quyền riêng tư và phạm vi số liệu</u></p>
+
+  <dl class="kpis" aria-label="Tổng hợp tương tác">
+    <div class="card kpi"><div><dt>Buổi đã kết thúc</dt><dd class="val"><strong>12</strong></dd><dd class="hint">trong khoảng đã chọn</dd></div><span class="tile t-sky"><svg class="i"><use href="#i-check"/></svg></span></div>
+    <div class="card kpi"><div><dt>Tỷ lệ vào xem</dt><dd class="val"><strong>84%</strong></dd><dd class="hint">dòng mời đã mở Tour</dd></div><span class="tile t-emerald"><svg class="i"><use href="#i-eye"/></svg></span></div>
+    <div class="card kpi"><div><dt>Câu hỏi AI mỗi buổi</dt><dd class="val"><strong>7,5</strong></dd><dd class="hint">90 câu, 14 ở phòng chờ</dd></div><span class="tile t-indigo"><svg class="i"><use href="#i-ask"/></svg></span></div>
+    <div class="card kpi"><div><dt>Rời giữa buổi</dt><dd class="val"><strong>9</strong></dd><dd class="hint">lượt rời khi Tour đang chạy</dd></div><span class="tile t-amber"><svg class="i"><use href="#i-logout"/></svg></span></div>
+  </dl>
+
+  <div class="tabs-top"><span class="seg"><span class="on">Tổng quan</span><span>Theo POI (8)</span><span>Theo buổi (12)</span><span>Người xem</span></span></div>
+
+  <div class="grid-2">
+    <section class="card" aria-label="Biểu đồ tương tác theo điểm dừng">
+      <div class="card-head"><div><h2>Tương tác theo điểm dừng</h2><p>So sánh số lượt, từ cao đến thấp.</p></div>
+        <div class="chips"><span class="chip on">Câu hỏi</span><span class="chip">Được bầu</span><span class="chip">Rời buổi</span></div></div>
+      <div class="card-body" style="padding-top:20px">
+        <div class="fig-cap"><span>6/8 POI</span><span>Câu hỏi (lượt)</span></div>
+        <div class="hbar"><span class="n">Phòng thí nghiệm Robot</span><span class="track"><i style="width:100%"></i></span><b>24</b></div>
+        <div class="hbar"><span class="n">Thư viện</span><span class="track"><i style="width:75%"></i></span><b>18</b></div>
+        <div class="hbar"><span class="n">Hội trường A</span><span class="track"><i style="width:58%"></i></span><b>14</b></div>
+        <div class="hbar"><span class="n">Vườn sáng tạo</span><span class="track"><i style="width:42%"></i></span><b>10</b></div>
+        <div class="hbar"><span class="n">Cổng chính</span><span class="track"><i style="width:25%"></i></span><b>6</b></div>
+        <div class="hbar"><span class="n">Nhà ăn sinh viên</span><span class="track"><i style="width:17%"></i></span><b>4</b></div>
+        <button class="btn ghost sm" style="width:100%;margin-top:4px">Xem tất cả 8 điểm</button>
+      </div>
+    </section>
+    <div class="stack">
+      <section class="card" aria-label="Phân bố câu hỏi AI">
+        <div class="card-head"><div><h2>Phân bố câu hỏi AI</h2><p>Câu hỏi ở phòng chờ và khi Tour diễn ra.</p></div></div>
+        <div class="card-body" style="padding-top:18px">
+          <div class="fig-cap"><span>90 câu hỏi</span><span>Phân theo giai đoạn</span></div>
+          <div class="split"><span style="width:84.4%;background:var(--series)"></span><span style="width:15.6%;background:var(--reference)"></span></div>
+          <dl class="mini-stats" style="grid-template-columns:repeat(4,1fr);gap:8px">
+            <div><dt>Trong Tour</dt><dd>76</dd></div><div><dt>Phòng chờ</dt><dd>14</dd></div>
+            <div><dt>Tại điểm dừng</dt><dd>61</dd></div><div><dt>Ngoài phạm vi</dt><dd>5</dd></div>
+          </dl>
+        </div>
+      </section>
+      <section class="card" aria-label="Gợi ý cải thiện tuyến">
+        <div class="card-head" style="padding-bottom:10px"><div><h2>Gợi ý cải thiện tuyến</h2><p>Ưu tiên xem lại trước Tour tiếp theo.</p></div></div>
+        <ol class="timeline">
+          <li><span class="tl-dot t-sky"><svg class="i"><use href="#i-ask"/></svg></span><div><div class="tl-title"><h3>Phòng thí nghiệm Robot</h3><span class="sig s-info">Được hỏi nhiều nhất</span></div></div></li>
+          <li><span class="tl-dot t-amber"><svg class="i"><use href="#i-clock"/></svg></span><div><div class="tl-title"><h3>Phòng thí nghiệm Robot</h3><span class="sig s-warn">Dừng lâu hơn kế hoạch</span></div></div></li>
+          <li><span class="tl-dot t-emerald"><svg class="i"><use href="#i-check"/></svg></span><div><div class="tl-title"><h3>Thư viện</h3><span class="sig s-good">Được bầu nhiều nhất</span></div></div></li>
+          <li><span class="tl-dot t-amber"><svg class="i"><use href="#i-logout"/></svg></span><div><div class="tl-title"><h3>Nhà ăn sinh viên</h3><span class="sig s-warn">Nhiều người rời nhất</span></div></div></li>
+        </ol>
+        <div style="border-top:1px solid var(--rule-soft);padding:8px 14px"><button class="btn ghost sm" style="width:100%">Xem tất cả 6 gợi ý</button></div>
+      </section>
+    </div>
+  </div>
+</section>
+
+    </main>
+  </div>
+</div>
+
+<nav class="switch" aria-label="Chọn màn hình mẫu">
+  <a href="#overview" data-go="overview">1. Tổng quan</a>
+  <a href="#engagement-a" data-go="engagement-a">2A. Phân tích</a>
+  <a href="#engagement-b" data-go="engagement-b">2B. Phân tích</a>
+</nav>
+
+<script>
+  const CRUMB = { overview: ['Vận hành', 'Tổng quan'], 'engagement-a': ['Lịch sử', 'Phân tích tương tác'], 'engagement-b': ['Lịch sử', 'Phân tích tương tác'] }
+  function show() {
+    const id = CRUMB[location.hash.slice(1)] ? location.hash.slice(1) : 'overview'
+    document.querySelectorAll('.screen').forEach(s => s.classList.toggle("on", s.dataset.screen === id))
+    document.querySelectorAll('.switch a').forEach(a => a.classList.toggle('on', a.dataset.go === id))
+    document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', id.startsWith(a.dataset.nav)))
+    document.getElementById('crumbs').innerHTML = `<span>${CRUMB[id][0]}</span><i>/</i><span>${CRUMB[id][1]}</span>`.replace(/<span>([^<]*)<\/span>$/, '<b>$1</b>')
+    window.scrollTo(0, 0)
+  }
+  window.addEventListener('hashchange', show)
+  show()
+</script>
+</body>
+</html>

@@ -7,12 +7,10 @@ The robot itself decides when it is at a POI. It reads the POI list, with each P
   - a goal succeeds near a POI    -> do that POI's preset (FRONT, LEFT, RIGHT, ANGLE:pan,tilt, SWEEP[:deg]);
                                      NONE leaves the head alone.
 
-A preset's PAN is measured from the robot's front as it stands on the POI's yaw. Nav2 V4 accepts the goal at any
-yaw since 2/12/2026 (turning on the spot to the POI's yaw was refused near people and glass, and the goal aborted),
-so for FRONT, LEFT, RIGHT and ANGLE the PAN is corrected by (POI yaw - robot yaw), up to `max_yaw_correction_deg`
-(180 = always), wrapped to -180..180 and held within the head's +-170 deg: the camera looks where Staff set it, at
-most 10 deg short when that lies in the head's dead zone behind it. A sweep starts from the current PAN and is not
-corrected.
+A preset's PAN is measured from the robot's front as it stands on the POI's yaw. Nav2 accepts the goal up to
+`yaw_goal_tolerance` (0.30 rad, about 17 degrees) away from that yaw, so for FRONT, LEFT, RIGHT and ANGLE the PAN is
+corrected by (POI yaw - robot yaw), up to `max_yaw_correction_deg`, and the camera looks where Staff set it. A sweep
+starts from the current PAN and is not corrected.
 
 It works for every goal sender (Fleet Commands, RViz, bus_manager), so it does not depend on the backend dispatching
 the Tour. The backend only answers which POIs exist and whether automatic motion is on (`autoMotion`: Fleet Head
@@ -27,10 +25,12 @@ import threading
 from dataclasses import dataclass
 from typing import Optional, Protocol
 
-# Must match robot firmware head_core.h and backend PoiCameraPresets.
-PAN_LIMIT_DEG = 170.0
+# Backend PoiCameraPresets accepts PAN up to 170; the robot reaches only firmware HEAD_PAN_LIMIT_CDEG (160 since
+# 03/12/2026, 14 deg from the stop), so a stored PAN beyond it is clamped to 160 instead of dropping the preset.
+PRESET_PAN_MAX_DEG = 170.0
+PAN_LIMIT_DEG = 160.0
 TILT_LIMIT_DEG = 18.0
-MIN_SWEEP_DEG, MAX_SWEEP_DEG = 10, 170
+MIN_SWEEP_DEG, MAX_SWEEP_DEG = 10, 170     # stm32_bridge holds each side of a sweep at its 160 limit
 
 # action_msgs/msg/GoalStatus
 STATUS_EXECUTING = 2
@@ -93,7 +93,7 @@ def preset_action(preset: object) -> Optional[HeadAction]:
     match = _ANGLE.match(text)
     if match:
         pan, tilt = float(match.group(1)), float(match.group(2))
-        if abs(pan) <= PAN_LIMIT_DEG and abs(tilt) <= TILT_LIMIT_DEG:
+        if abs(pan) <= PRESET_PAN_MAX_DEG and abs(tilt) <= TILT_LIMIT_DEG:
             return HeadAction('angle', pan, tilt)
         return None
     match = _SWEEP.match(text)
@@ -156,11 +156,11 @@ def nearest_poi(pois: tuple[PoiTarget, ...], x: float, y: float, radius_m: float
 class PoiHeadDirector:
     """Turns Nav2 goal events into head commands. Thread-safe: status arrives on the executor, the list on a worker."""
 
-    def __init__(self, actuator: PoiHeadActuator, radius_m: float, on_log=None, max_yaw_correction_deg: float = 180.0):
+    def __init__(self, actuator: PoiHeadActuator, radius_m: float, on_log=None, max_yaw_correction_deg: float = 30.0):
         if radius_m <= 0:
             raise ValueError('radius_m must be positive')
-        if not 0.0 <= max_yaw_correction_deg <= 180.0:
-            raise ValueError('max_yaw_correction_deg must be 0..180 (0 turns the correction off)')
+        if not 0.0 <= max_yaw_correction_deg <= 90.0:
+            raise ValueError('max_yaw_correction_deg must be 0..90 (0 turns the correction off)')
         self._actuator = actuator
         self._radius_m = radius_m
         self._max_yaw_correction_deg = max_yaw_correction_deg
@@ -244,7 +244,16 @@ class PoiHeadDirector:
         what = f'at {poi.name}: {poi.preset}'
         if action.kind == 'angle':
             action, what = self._corrected(action, what, poi, pose[2] if len(pose) > 2 else None)
+            action, what = self._within_reach(action, what)
         return self._run(action, what)
+
+    @staticmethod
+    def _within_reach(action: HeadAction, what: str):
+        if abs(action.pan_deg) <= PAN_LIMIT_DEG:
+            return action, what
+        pan = PAN_LIMIT_DEG if action.pan_deg > 0 else -PAN_LIMIT_DEG
+        return (HeadAction('angle', pan, action.tilt_deg),
+                f'{what}, PAN held at {pan:g} (the robot turns at most {PAN_LIMIT_DEG:g} deg, short of the stop)')
 
     def _corrected(self, action: HeadAction, what: str, poi: PoiTarget, robot_yaw: Optional[float]):
         error = yaw_correction_deg(poi.yaw, robot_yaw)
@@ -254,10 +263,7 @@ class PoiHeadDirector:
             self._on_log(f'POI head: at {poi.name} the robot is {error:.0f} deg off the POI yaw, more than '
                          f'{self._max_yaw_correction_deg:.0f}; PAN not corrected.')
             return action, what
-        pan = action.pan_deg + error
-        if not -180.0 < pan <= 180.0:   # the same direction the short way round
-            pan = math.degrees(math.atan2(math.sin(math.radians(pan)), math.cos(math.radians(pan))))
-        pan = max(-PAN_LIMIT_DEG, min(PAN_LIMIT_DEG, round(pan, 1)))
+        pan = max(-PRESET_PAN_MAX_DEG, min(PRESET_PAN_MAX_DEG, round(action.pan_deg + error, 1)))
         return HeadAction('angle', pan, action.tilt_deg), f'{what}, PAN {pan:g} after a {error:+.0f} deg yaw correction'
 
     def _run(self, action: HeadAction, what: str) -> str:

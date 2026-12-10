@@ -380,6 +380,9 @@ public sealed partial class RobotIntegritySqlTests
             settings["Tours:Shifts:0:Code"] = "S1"; settings["Tours:Shifts:0:Name"] = "Ca sáng";
             settings["Tours:Shifts:0:Start"] = "08:00"; settings["Tours:Shifts:0:End"] = "10:00";
             settings["Tours:Shifts:1:Code"] = "S2"; settings["Tours:Shifts:1:Name"] = "Ca chiều 1"; settings["Tours:Shifts:1:Start"] = "13:00"; settings["Tours:Shifts:1:End"] = "15:00";
+            // ADR-0078: evidence photos are accepted only with Cloudinary configured.
+            settings["Cloudinary:CloudName"] = EvidenceCloud; settings["Cloudinary:ApiKey"] = "123456789012345";
+            settings["Cloudinary:ApiSecret"] = "integration-cloudinary-secret";
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
             var services = new ServiceCollection();
             services.AddLogging();
@@ -411,6 +414,14 @@ public sealed partial class RobotIntegritySqlTests
             return await scope.ServiceProvider.GetRequiredService<ISender>().Send(request);
         }
 
+        /// <summary>
+        /// ADR-0092 start gate: the robot has just polled Fleet Commands with its current key. Recorded straight into the
+        /// in-memory tracker, so no command is delivered as a side effect; RobotMapScan covers the real poll path.
+        /// </summary>
+        public async Task Polled(string code) =>
+            provider.GetRequiredService<IRobotCommandPollTracker>().Record((await Robot(code)).Id,
+                provider.GetRequiredService<TimeProvider>().GetUtcNow());
+
         public async Task<Robot> Robot(string code)
         {
             await using var db = Context();
@@ -433,7 +444,7 @@ public sealed partial class RobotIntegritySqlTests
         public async Task RecordDeployment(MapVersionView map, string robot, bool passed)
         {
             await RobotReadinessTestSupport.AssignAndReportAsync(provider, database.ConnectionString, robot, map.Id, technicalId);
-            await Send(new RecordMapDeploymentCommand(technicalId, map.Id, new(Guid.NewGuid(), robot, map.PackageSha256, passed, true, "Kiểm tra triển khai.")));
+            await Send(new RecordMapDeploymentCommand(technicalId, map.Id, new(Guid.NewGuid(), robot, map.PackageSha256, passed, "Kiểm tra triển khai.")));
         }
 
         public async Task<RouteRevisionView> TestedRoute()
@@ -442,10 +453,10 @@ public sealed partial class RobotIntegritySqlTests
             var stops = new List<RouteRevisionStopInput>();
             foreach (var (name, x) in new[] { ("Thư viện", 1.5m), ("Phòng lab", 2.5m) })
             {
-                var proposal = await Send(new CreatePoiProposalCommand(staffId, new(Guid.NewGuid(), new(pilotMap.Id, name, "Tham quan", null, x, 1.5m, 0m, "FRONT"))));
+                var proposal = await Send(new CreatePoiProposalCommand(staffId, new(Guid.NewGuid(), new(pilotMap.Id, name, "Tham quan", null, x, 1.5m, 0m, "FRONT"), PoiTestNarration.Draft)));
                 var submitted = await Send(new SubmitPoiProposalCommand(staffId, proposal.Id, new(Guid.NewGuid(), 1, proposal.RowVersion)));
                 await Send(new RecordPoiVerificationCommand(technicalId, proposal.Id, 1, new(Guid.NewGuid(), 1, submitted.RowVersion, First, "PASS", true, true, true, true, null, "Kiểm tra tại chỗ.")));
-                await NarrationSeed.ApproveAsync(Send, staffId, technicalId, proposal.Id);
+                await NarrationSeed.ApproveAsync(Send, staffId, technicalId, proposal);
                 stops.Add(new(proposal.Revision.Id, 30, [new("FRONT", 30)]));
             }
             var route = await Send(new SaveRouteRevisionCommand(staffId, null, new(Guid.NewGuid(), 0, "Tuyến robot", null, pilotMap.Id, 2.5m, 2.5m, 0m, "LAST_POI", null, null, null,

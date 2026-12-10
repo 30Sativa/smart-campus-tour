@@ -14,7 +14,7 @@ export function useRepTours(parameters: ListParameters = {}) {
 export function useRepTour(id: string) {
   const owner = useAuthStore(s => s.user?.userId)
   return useQuery({ ...repReadQueryOptions, queryKey: [...repQueryKeys.owner(owner ?? ''), 'tour', id],
-    queryFn: ({ signal }) => api.tour(id, signal), enabled: Boolean(owner && id) })
+    queryFn: ({ signal }) => api.tour(id, signal), enabled: Boolean(owner && id), refetchInterval: 15000 })
 }
 export function useRepRegistrations(parameters: ListParameters = {}) {
   const owner = useAuthStore(s => s.user?.userId)

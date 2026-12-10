@@ -131,7 +131,7 @@ public sealed class GlobalExceptionHandlerTests
     {
         var lastSeen = new DateTimeOffset(2026, 11, 27, 3, 0, 0, TimeSpan.Zero);
         var refusal = Assert.Throws<ConflictException>(() =>
-            TourOperatorPresencePolicy.EnsureBackupAllowed(lastSeen, lastSeen.AddSeconds(299), 5));
+            TourOperatorPresencePolicy.EnsureBackupAllowed(lastSeen, lastSeen, lastSeen.AddSeconds(299), 5));
         var context = CreateHttpContext();
         var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
 

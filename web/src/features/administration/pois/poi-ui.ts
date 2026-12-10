@@ -6,7 +6,7 @@ export const poiThemeClass = [
   '[--poi-paper:#ffffff]', '[--poi-ground:#eef3f8]', '[--poi-rule:#dce5ee]',
   '[--poi-ink:#0f172a]', '[--poi-text:#334155]', '[--poi-muted:#5b6b7f]',
   '[--poi-accent:#2d719e]', '[--poi-accent-ink:#1f557a]', '[--poi-soft:#edf3fb]',
-  '[--poi-focus:#2563eb]', '[--poi-control:#7b8ca0]', '[--poi-danger:#b42318]',
+  '[--poi-focus:#5b9dc9]', '[--poi-control:#7b8ca0]', '[--poi-danger:#b42318]',
   '[--poi-warn:#7d5310]', '[--poi-warn-soft:#fffaf0]', '[--poi-warn-rule:#f1dcb0]',
   '[--poi-success:#166534]', '[--poi-danger-soft:#fbeeec]', '[--poi-danger-rule:#f1c9c3]',
   '[--poi-obstacle:#111111]', '[--poi-unknown:#9aa5b1]', '[--poi-landmark:#173b5f]', '[--poi-grid:#eef2f6]',

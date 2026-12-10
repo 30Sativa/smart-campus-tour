@@ -52,7 +52,8 @@ export default function RepTourDetailPage() {
             </div>
               : noRegistration ? <div className="rep-stack">
                 <p className="rep-hint">Bạn chưa đăng ký buổi tham quan này.</p>
-                <GatedAction gate={tour.register} label="Đăng ký đoàn" kind="primary" to={`/dai-dien/buoi/${tour.id}/dang-ky`} />
+                {/* On a phone the open action stays pinned to the bottom of the screen instead of after the whole Tour. */}
+                <div className={tour.register.allowed ? 'rep-mobile-cta' : undefined}><GatedAction gate={tour.register} label="Đăng ký đoàn" kind="primary" to={`/dai-dien/buoi/${tour.id}/dang-ky`} /></div>
               </div>
                 : <ErrorState title="Chưa xác định được đăng ký" message="Không thể xác nhận đăng ký hiện có. Tải lại trước khi tiếp tục." onRetry={() => void registrations.refetch()} />}
         <p className="rep-hint">Mỗi đại diện có một đăng ký cho mỗi buổi, tối đa 10 điểm xem. Cá nhân dùng email riêng; điểm xem chung dùng email người phụ trách.</p>

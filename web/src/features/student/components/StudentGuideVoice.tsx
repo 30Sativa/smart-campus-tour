@@ -1,4 +1,4 @@
-import { Mic, Volume2 } from 'lucide-react'
+import { Volume2 } from 'lucide-react'
 import type { GuideVoice } from '../../tour-talk/guide-voice'
 
 /**
@@ -12,6 +12,7 @@ export function StudentGuideVoice({ voice }: { voice: GuideVoice }) {
     </button>
   }
   return <p className="st-guide-voice" role="status" hidden={!voice.speaking}>
-    {voice.speaking && <><Mic size={15} aria-hidden="true" /><span>Hướng dẫn viên đang nói</span></>}
+    {/* A still dot, not a blinking icon: the pill can stay up for minutes and endless motion pulls the eye off the video. */}
+    {voice.speaking && <><span className="st-guide-voice__dot" aria-hidden="true" /><span>Hướng dẫn viên đang nói</span></>}
   </p>
 }

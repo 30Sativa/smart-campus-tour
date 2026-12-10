@@ -47,6 +47,8 @@ export function RegistrationWorkspace({ registrationId, children }: { registrati
     <RepPageHeader title="Đăng ký của tôi" description="Theo dõi kết quả từng dòng, lời mời và yêu cầu đổi email." action={<Link to="/dai-dien/buoi" className={repButton('primary')}>Chọn buổi tham quan</Link>} />
     <div className={`rep-workspace ${selected && !chooser ? 'rep-workspace--selected' : 'rep-workspace--chooser'}`}>
       <aside className="rep-workspace-list" aria-label="Danh sách đăng ký">
+        {/* On a wide screen this stays in view and scrolls inside itself, so the list never makes the page longer than the selected registration. */}
+        <div className="rep-workspace-list-inner">
         <div className="rep-workspace-filters rep-stack">
           <div className="rep-chips" role="group" aria-label="Nhóm đăng ký">{REGISTRATION_GROUPS.map(g => <button key={g.slug} type="button" aria-pressed={g === group} onClick={() => filter('nhom', g.slug)}>{g.label}</button>)}</div>
           <form role="search" onSubmit={event => { event.preventDefault(); filter('search', search.trim()) }}>
@@ -62,6 +64,7 @@ export function RegistrationWorkspace({ registrationId, children }: { registrati
           </Link>)}</div>
           <Pagination page={page} pageCount={query.data.pagination.totalPages} total={query.data.pagination.totalItems} pageSize={query.data.pagination.pageSize} label="Trang đăng ký" onPage={value => { const next = new URLSearchParams(params); next.set('page', String(value)); setParams(next) }} />
         </>}
+        </div>
       </aside>
       <div className="rep-workspace-main">
         {selected && <button type="button" className={`${repButton('secondary')} rep-mobile-chooser`} onClick={showChooser}>Chọn đăng ký khác</button>}

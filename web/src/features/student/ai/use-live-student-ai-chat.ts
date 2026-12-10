@@ -71,6 +71,7 @@ export function useLiveStudentAiChat(tourId: string) {
           text: result.answer,
           timestamp: 'Vừa xong',
           poiName: result.poi?.name,
+          outOfScope: result.outOfScope,
         }
         return prev.flatMap(message => message.id === studentMessageId
           ? [{ ...message, status: 'sent' as const }, answer]

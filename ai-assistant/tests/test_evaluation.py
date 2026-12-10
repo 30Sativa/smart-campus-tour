@@ -168,7 +168,7 @@ class RecordedReplayTest(unittest.TestCase):
     def test_latest_recording_still_passes(self) -> None:
         path = REPO_AI / "evals" / "recorded" / "latest.json"
         if not path.exists():
-            self.skipTest("no live recording yet (run scripts/run_eval.py with Gemini)")
+            self.skipTest("no live recording yet (run scripts/run_eval.py with anthropic or gemini)")
         data = json.loads(path.read_text(encoding="utf-8"))
         meta = data["meta"]
         pack = ContentPack.load(REPO_AI / "content")

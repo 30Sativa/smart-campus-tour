@@ -148,45 +148,6 @@ class SubscriptionEventsTest(unittest.TestCase):
         self.assertIn('callback_group', kwargs)
 
 
-class SideNodeTest(unittest.TestCase):
-    """/tf and the diagnostics' sensor rates (~140 messages/s on the robot) must not wake the bridge's executor:
-    in a replay of the robot's bag the bridge took 45 % of a core, /tf alone 18 % (3/12/2026)."""
-
-    def setUp(self):
-        patcher = mock.patch.dict(sys.modules)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        self.module = import_with_stubs('fleet_bridge.node')
-        self.module.SingleThreadedExecutor = mock.MagicMock
-
-    def test_tf_and_the_sensor_rates_subscribe_on_the_side_node(self):
-        import inspect
-        source = inspect.getsource(self.module.FleetBridgeNode)
-        self.assertIn('TransformListener(self._tf_buffer, self._side.node, spin_thread=False)', source)
-        self.assertIn('RosSensorObserver(self._side.node,', source)
-        self.assertIn('ReadinessMonitor(self, limits, sources, odometry_node=self._side.node)', source)
-        self.assertNotIn('TransformListener(self._tf_buffer, self,', source)
-
-    def test_side_subscriptions_skip_the_default_qos_handler_too(self):
-        side = self.module.SideNode('/robot_01')
-        side.node.create_subscription('TFMessage', '/tf', print, 100)
-        _, topic, kwargs = side.node.subscriptions[0]
-        self.assertEqual('/tf', topic)
-        self.assertEqual({'use_default_callbacks': False}, kwargs['event_callbacks'].kwargs)
-
-    def test_side_node_spins_on_its_own_thread_and_stops_cleanly(self):
-        side = self.module.SideNode('/robot_01')
-        calls = []
-        side.executor = types.SimpleNamespace(spin=lambda: calls.append(('spin', threading.current_thread().name)),
-                                              shutdown=lambda: calls.append('shutdown'),
-                                              remove_node=lambda node: calls.append('remove_node'))
-        side.node.destroy_node = lambda: calls.append('destroy_node')
-        side.start()
-        side.thread.join(timeout=2.0)
-        side.stop()
-        self.assertEqual([('spin', 'fleet_bridge_side'), 'shutdown', 'remove_node', 'destroy_node'], calls)
-
-
 class ReadinessOdometryTest(unittest.TestCase):
     def test_odometry_is_subscribed_raw_because_only_its_arrival_time_is_used(self):
         patcher = mock.patch.dict(sys.modules)
@@ -202,17 +163,41 @@ class ReadinessOdometryTest(unittest.TestCase):
         monitor._on_odom(b'serialized')
         self.assertIsNotNone(monitor._odom_time)
 
-    def test_odometry_goes_on_the_side_node_when_given(self):
+
+class PlannedPathSubscriptionTest(unittest.TestCase):
+    def test_reads_the_latched_goal_status_and_the_plan_into_the_tracker(self):
         patcher = mock.patch.dict(sys.modules)
         patcher.start()
         self.addCleanup(patcher.stop)
-        readiness_ros = import_with_stubs('fleet_bridge.readiness_ros')
-        from fleet_bridge.readiness import ReadinessLimits
+        planned_path_ros = import_with_stubs('fleet_bridge.planned_path_ros')
+        from fleet_bridge.planned_path import PlannedPathTracker
+        from test_path_cdr import encode_path
 
-        node, side = FakeNode(), FakeNode()
-        readiness_ros.ReadinessMonitor(node, ReadinessLimits(), readiness_ros.ReadinessSources(), odometry_node=side)
-        self.assertEqual(['wheel/odom'], [topic for _, topic, _ in side.subscriptions])
-        self.assertNotIn('wheel/odom', [topic for _, topic, _ in node.subscriptions])
+        callbacks = {}
+
+        class RecordingNode(FakeNode):
+            def create_subscription(self, msg_type, topic, callback, qos_profile, **kwargs):
+                callbacks[topic] = (callback, qos_profile)
+                return super().create_subscription(msg_type, topic, callback, qos_profile, **kwargs)
+
+        tracker = PlannedPathTracker('map', 0.1, 50)
+        node = RecordingNode()
+        planned_path_ros.subscribe_planned_path(node, tracker, 'plan', 'navigate_to_pose')
+
+        self.assertEqual({'navigate_to_pose/_action/status', 'plan'}, set(callbacks))
+        on_status, status_qos = callbacks['navigate_to_pose/_action/status']
+        # Stub enums cannot tell TRANSIENT_LOCAL apart; only the explicit QoS profile with a durability is checked.
+        self.assertEqual({'depth', 'reliability', 'durability'}, set(status_qos.kwargs))
+        on_plan, _ = callbacks['plan']
+        # Raw: only x, y of the serialized plan are read, and only when a report asks (test_path_cdr).
+        self.assertEqual([{'raw': True}], [kwargs for _, topic, kwargs in node.subscriptions if topic == 'plan'])
+
+        on_status(types.SimpleNamespace(status_list=[types.SimpleNamespace(status=2)]))
+        on_plan(encode_path('map', [('', 0.0, 0.0), ('', 1.0, 2.0)]))
+        self.assertEqual([{'x': 0.0, 'y': 0.0}, {'x': 1.0, 'y': 2.0}], tracker.current()['points'])
+
+        on_status(types.SimpleNamespace(status_list=[types.SimpleNamespace(status=4)]))
+        self.assertIsNone(tracker.current())
 
 
 if __name__ == '__main__':

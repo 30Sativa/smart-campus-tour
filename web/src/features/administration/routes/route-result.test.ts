@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appliedFail, dwellText, failedCheckNames, legCoverageText, missingLegsText, passedAt, resultSource, revisionLabel, revisionTone, routeChangeText, routeChanges, runOnPath, runResultTag, runRuleNote, saveResultText, sharedResultLine, staffRouteStatus, type RoutePathShape } from './route-messages'
+import { appliedFail, dwellText, failedCheckNames, legCoverageText, missingLegsText, passedAt, resultSource, routeIssue, revisionLabel, revisionTone, routeChangeText, routeChanges, runOnPath, runResultTag, runRuleNote, saveResultText, sharedResultLine, staffRouteStatus, type RoutePathShape } from './route-messages'
 import type { RouteTestRun, VersionedRoute } from './versioned-api'
 
 const run = (over: Partial<RouteTestRun>): RouteTestRun => ({
@@ -32,7 +32,7 @@ describe('applied route result (ADR-0023 addendum)', () => {
     expect(revisionTone(true, 'PASS').label).toBe('Chạy thử đạt')
     expect(revisionTone(true, 'NOT_TESTED').label).toBe('Chưa chạy thử')
     expect(revisionTone(false, 'NOT_TESTED').label).toBe('Chưa gửi kiểm chứng')
-    expect(staffRouteStatus({ isSubmitted: false, verificationStatus: 'NOT_TESTED' }).label).toBe('Chưa gửi kiểm chứng')
+    expect(staffRouteStatus({ isSubmitted: false, verificationStatus: 'NOT_TESTED' }).label).toBe('Chưa gửi chạy thử')
   })
 })
 
@@ -68,7 +68,7 @@ describe('what a save means for its run (B1)', () => {
     expect(saveResultText({ isSubmitted: true, verificationStatus: 'PASS' })).toMatch(/giữ kết quả chạy thử đạt/)
     expect(saveResultText({ isSubmitted: true, verificationStatus: 'FAIL' })).toMatch(/không đạt\. Nếu lỗi do đường đi thì sửa rồi gửi lại; nếu không, nhờ Kỹ thuật chạy lại\.$/)
     expect(saveResultText({ isSubmitted: true, verificationStatus: 'NOT_TESTED' })).toMatch(/cần Kỹ thuật chạy thử lại/)
-    expect(saveResultText({ isSubmitted: false, verificationStatus: 'PASS' })).toMatch(/^Chưa gửi kiểm chứng/)
+    expect(saveResultText({ isSubmitted: false, verificationStatus: 'PASS' })).toMatch(/^Chưa gửi chạy thử/)
   })
 
   it('prints dwell totals in minutes and seconds', () => {
@@ -167,5 +167,21 @@ describe('round 7: route test words for a newcomer', () => {
   it('4.3 words the run rule as the server applies it', () => {
     expect(runRuleNote(false)).toMatch(/Lần chạy mới nhất trên đường đi này là kết quả hiện tại/)
     expect(runRuleNote(true)).toMatch(/cộng dồn các chặng đã đi, tuyến đạt khi đủ mọi chặng/)
+  })
+})
+
+// C2: a refused route save speaks to Staff, without map/frame/pose words.
+describe('routeIssue', () => {
+  it.each([
+    ['MAP_REQUIRED', 'Chưa chọn bản đồ.'],
+    ['START_POSE_INVALID', 'Điểm bắt đầu chưa hợp lệ. Chọn lại trên bản đồ.'],
+    ['END_POSE_REQUIRED', 'Chưa chọn điểm kết thúc.'],
+    ['END_MODE_INVALID', 'Cách kết thúc tuyến chưa hợp lệ. Chọn lại ở bước 3.'],
+    ['POI_MAP_MISMATCH', 'Có điểm dừng thuộc bản đồ khác. Chỉ chọn POI trên bản đồ của tuyến.'],
+    ['POI_POSE_INVALID', 'Có POI có vị trí hoặc hướng không hợp lệ. Mở POI đó để kiểm tra.'],
+    ['POI_INACTIVE', 'Có POI đã ngưng dùng. Bỏ POI đó khỏi tuyến hoặc dùng lại POI.'],
+  ])('words %s', (code, text) => {
+    expect(routeIssue(code)).toBe(text)
+    expect(routeIssue(code)).not.toMatch(/\b(map|frame|pose|yaw)\b/i)
   })
 })

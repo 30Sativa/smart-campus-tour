@@ -3,10 +3,10 @@ import { panelClass } from '../../../components/ui/ConsolePrimitives'
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { notify } from '../../../components/ui/toast-store'
 import { buttonClass } from '../../../components/ui/ui-classes'
-import { Notice } from '../AdminUi'
 import { newRequestId, useRefreshTourNarration, useTourNarration } from './hooks'
 import { narrationError } from './tour-messages'
 import type { TourDetails } from './types'
+import { Notice } from '../../../components/ui/Notice'
 
 /**
  * ADR-0067. A Tour says the narration snapshotted when its route revision was saved (ADR-0060). Before Start, when a
@@ -41,7 +41,7 @@ export function TourNarrationPanel({ detail }: { detail: TourDetails }) {
     {status.isError && <Notice tone="danger">{narrationError(status.error)}</Notice>}
     {data && newer.length === 0 && <p className="text-sm text-muted">Tour đang dùng lời thuyết minh đã duyệt mới nhất của mọi điểm dừng.</p>}
     {data && newer.length > 0 && <>
-      <Notice tone="warn" action={data.canRefresh ? <button type="button" className={buttonClass('primary', 'sm')}
+      <Notice tone="warn" action={data.canRefresh ? <button type="button" className={buttonClass('secondary', 'sm')}
         onClick={() => { refresh.reset(); setConfirming(true) }}>Cập nhật lời thuyết minh mới</button> : undefined}>
         {newer.length} điểm dừng có lời thuyết minh mới đã duyệt mà Tour chưa dùng: {newer.map(stop => stop.name).join(', ')}.
         {' '}{data.canRefresh ? 'Học sinh và nhân vật trong kính vẫn nghe lời cũ cho tới khi bạn cập nhật.' : data.blockedReason}

@@ -24,6 +24,8 @@
     readiness_odometry_topic: wheel/odom
     map_package_path: ""
     map_package_sha256: ""
+    map_version_id: ""
+    nav_start_timeout_sec: 60.0
     map_server_name: map_server
     localized_max_tf_age_sec: 1.0
     localized_max_xy_variance: 0.09
@@ -46,10 +48,11 @@
     head_poi_radius_m: 0.6
     head_poi_refresh_sec: 5.0
     head_poi_nav_action: navigate_to_pose
-    # Nav2 V4 stops at the POI at any yaw (2/12/2026); the PAN of FRONT/LEFT/RIGHT/ANGLE is corrected by that error
-    # up to this many degrees (180 = always; wrapped, within the head's +-170), so the camera looks where Staff set it.
-    # 0 turns it off.
-    head_poi_max_yaw_correction_deg: 180.0
+    # Nav2 stops within yaw_goal_tolerance (0.30 rad, ~17 deg) of the POI yaw. Above 0, the PAN of
+    # FRONT/LEFT/RIGHT/ANGLE is corrected by that error up to this many degrees (the camera keeps the map direction).
+    # 0 (02/12/2026, owner's choice): no correction, the head turns exactly the set angle from the robot's front,
+    # however far the robot stopped off the POI yaw.
+    head_poi_max_yaw_correction_deg: 0.0
     # Mini PC diagnostics report: CPU, RAM, disk, CPU temperature, sensor topic rates and the stm32_bridge
     # IMU diagnostic, sent to POST /api/fleet/v1/diagnostics. Observation only; never affects Fleet Sync.
     # Topics resolve inside robot_namespace; set one to "" for a sensor this robot does not have.
@@ -62,3 +65,29 @@
     diagnostics_odometry_topic: wheel/odom
     diagnostics_imu_topic: imu/data
     diagnostics_depth_topic: camera/depth/points
+    # ADR-0082: Nav2's planned path (topic `plan`) of the active navigate_to_pose goal goes with each Fleet Sync
+    # report, thinned to points at least min_spacing apart and at most max_points (2..100), so the Staff live map
+    # draws the route the robot will take. Read-only; resolves inside robot_namespace.
+    planned_path_enabled: true
+    planned_path_topic: plan
+    planned_path_nav_action: navigate_to_pose
+    planned_path_min_spacing_m: 0.1
+    planned_path_max_points: 50
+    # A report leaves out a plan that still follows the last path sent (within change_m, same goal end, same
+    # leg) until resend_sec after that path was sent; the backend keeps showing the path it holds. Keep
+    # resend_sec well under the backend's 5 s path freshness. 0 sends the path with every report, as a backend
+    # without the carry-over needs: deploy the backend first.
+    planned_path_resend_sec: 2.0
+    planned_path_change_m: 0.1
+    # ADR-0092 map scan from the web (robot/docs/fleet-service.md). StartMapping stops nav (robot nav-control stop),
+    # starts robot map (robot map-control start) and reports once `mapping_map_topic` publishes, within
+    # mapping_start_timeout_sec (Mapping:StartTimeoutSec). While scanning no Fleet Sync pose is sent; the newest map
+    # goes to the web as a gray PNG every mapping_preview_interval_sec (Mapping:PreviewIntervalSec). StopMapping saves
+    # with map_saver_cli (mapping_save_timeout_sec) into mapping_scan_dir ("" = ~/.config/campustour/scans), uploads
+    # the ZIP and stops robot map. The files stay there: clean old scans by hand. Needs map_load_enabled or commands.
+    mapping_enabled: true
+    mapping_map_topic: map
+    mapping_start_timeout_sec: 60.0
+    mapping_preview_interval_sec: 2.0
+    mapping_save_timeout_sec: 30.0
+    mapping_scan_dir: ""

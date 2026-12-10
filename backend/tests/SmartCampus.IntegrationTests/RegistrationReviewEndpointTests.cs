@@ -126,6 +126,17 @@ public sealed class RegistrationReviewEndpointTests
         var remaining = await f.SendAsync(HttpMethod.Get, "/api/staff/manage/registrations?state=SUBMITTED", token: staff);
         Assert.Equal(submitted, Assert.Single(remaining.Data.EnumerateArray()).GetProperty("id").GetGuid());
         Assert.Equal(1, remaining.Body.GetProperty("pagination").GetProperty("totalItems").GetInt32());
+
+        // Spec 30/11/2026 E1: nothing is left to decide on a cancelled or completed Tour, so the queue drops it; "all" keeps it.
+        foreach (var ended in new[] { "CANCELLED", "COMPLETED" })
+        {
+            await using (var db = f.Context())
+                await db.Tours.ExecuteUpdateAsync(set => set.SetProperty(t => t.State, ended));
+            var queue = await f.SendAsync(HttpMethod.Get, "/api/staff/manage/registrations?state=SUBMITTED", token: staff);
+            Assert.Empty(queue.Data.EnumerateArray());
+            var all = await f.SendAsync(HttpMethod.Get, "/api/staff/manage/registrations", token: staff);
+            Assert.Contains(all.Data.EnumerateArray(), item => item.GetProperty("id").GetGuid() == submitted);
+        }
     }
 
     [SchemaV11Fact]
