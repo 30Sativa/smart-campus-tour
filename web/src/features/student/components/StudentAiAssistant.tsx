@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   AlertCircle,
   Bot,
@@ -26,7 +26,7 @@ type SpeechRecognitionLike = {
   onend: () => void
 }
 
-export type AiTopic = { icon: string; label: string; question: string }
+export type AiTopic = { icon: ReactNode; label: string; question: string }
 export type AiWelcome = { title: string; intro: string; topics: AiTopic[] }
 
 export interface AiChatPanelProps {

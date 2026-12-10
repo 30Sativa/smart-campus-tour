@@ -1055,7 +1055,7 @@ html[data-theme-wave]::view-transition-new(root) {
 .lp3-dl__ring:nth-child(3) { animation-delay: 1.6s; }
 .lp3-dl__robot { position: relative; width: 104px; height: 130px; filter: drop-shadow(0 18px 24px rgba(0, 0, 0, .45)); animation: lp3-dl-bob 2.4s ease-in-out infinite; }
 .lp3-dl__visor { transform-box: fill-box; animation: lp3-dl-visor 1.8s ease-in-out infinite; }
-.lp3-dl__scan { position: absolute; top: 18px; left: 34px; right: 34px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, #8ff0ff, transparent); box-shadow: 0 0 14px #5fd8f0; opacity: 0; animation: lp3-dl-scan 2.6s ease-in-out infinite; }
+.lp3-dl__scan { position: absolute; top: 18px; left: 34px; right: 34px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, #8ff0ff, transparent); opacity: 0; animation: lp3-dl-scan 2.6s ease-in-out infinite; }
 .lp3-dl__kicker { margin: 0; color: rgba(238, 244, 246, .6); font-size: .66rem; font-weight: 800; letter-spacing: .2em; text-transform: uppercase; }
 .lp3-dl__title { margin: 0; font-size: clamp(1.15rem, 2.4vw, 1.55rem); font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .lp3-dl__bar { position: relative; width: min(320px, 72vw); height: 4px; overflow: hidden; border-radius: 999px; background: rgba(255, 255, 255, .1); }
