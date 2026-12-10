@@ -2225,7 +2225,11 @@ on the Twin as the page's main view, the robot camera in a corner lens (Twin-fir
 device, or one too slow (under 24 FPS for 5 s), shows the 2D map. A stop opens the
 same card in 3D and 2D (vote, and "Hỏi AI" for individual invitations); while a ballot
 takes votes each candidate on the Twin also has its own "Bầu" button, on the same vote
-endpoint (ADR-0091 update, vote on the map). The waiting
+endpoint (ADR-0091 update, vote on the map). Where the Twin can open a "Xem 3D" /
+"Xem nhẹ" switch sits above the picture; in "Xem nhẹ" the ballot lies over the video
+with a link to the map, the page never changes mode when a ballot opens, the browser
+tab reads "(Đang bầu)" while votes are taken, and a device the guard switched to 2D
+can "Thử lại 3D" (ADR-0091 update 2026-12-10; web only, no API change). The waiting
 room offers a folded route preview and the end screen a folded journey replay of the
 visited stops, both with no robot. No map has a calibrated 2D drawing yet
 (`student2d.calibrated`), so the 2D map says its stops and robot cannot be drawn.

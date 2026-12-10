@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { PoiDetail, StudentTourSnapshot } from '../student-types'
 import { ViewerTwinPanel } from './ViewerTwinPanel'
@@ -19,9 +19,9 @@ const pois: PoiDetail[] = [
 const snapshot = { pois, currentPoi: pois[0], nextPoi: undefined, robotPose: null, mapKey: 'map2-v1' } as unknown as StudentTourSnapshot
 const robot = { position: null, samplePose: () => null }
 const mode = (over: Partial<ViewerTwinMode>): ViewerTwinMode =>
-  ({ capability: 'full', placement: 'stage', open: true, setOpen: vi.fn(), tooSlow: false, onFrameDelta: vi.fn(), ...over })
+  ({ capability: 'full', placement: 'stage', open: true, setOpen: vi.fn(), tooSlow: false, retry: vi.fn(), onFrameDelta: vi.fn(), ...over })
 
-function show(slot: 'stage' | 'map' | 'notice', twinMode: ViewerTwinMode, onAskAi?: (poi: PoiDetail) => void) {
+function show(slot: 'stage' | 'map' | 'notice' | 'switch', twinMode: ViewerTwinMode, onAskAi?: (poi: PoiDetail) => void) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(<QueryClientProvider client={client}>
     <ViewerTwinPanel slot={slot} mode={twinMode} tourId="t1" snapshot={snapshot} robot={robot} ballot={null} locked={[]} shared={false} onAskAi={onAskAi} />
@@ -50,9 +50,25 @@ describe('ViewerTwinPanel (ADR-0091)', () => {
     expect(twinMode.setOpen).toHaveBeenCalledWith(false)
   })
 
-  it('says under the video that the Twin was switched off once the device proved too slow', () => {
-    show('notice', mode({ placement: 'none', tooSlow: true }))
+  it('says under the video that the Twin was switched off once the device proved too slow, and offers 3D again', () => {
+    const twinMode = mode({ placement: 'none', tooSlow: true })
+    show('notice', twinMode)
     expect(screen.getByRole('status')).toHaveTextContent(TWIN_TOO_SLOW_TEXT)
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại 3D' }))
+    expect(twinMode.retry).toHaveBeenCalledOnce()
+  })
+
+  it('switches between "Xem 3D" and "Xem nhẹ" only where the Twin can go', () => {
+    const twinMode = mode({ open: false })
+    const { unmount } = show('switch', twinMode)
+    const group = screen.getByRole('group', { name: 'Chế độ xem' })
+    expect(within(group).getByRole('button', { name: 'Xem nhẹ' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(group).getByRole('button', { name: 'Xem 3D' })).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(within(group).getByRole('button', { name: 'Xem 3D' }))
+    expect(twinMode.setOpen).toHaveBeenCalledWith(true)
+    unmount()
+    const { container } = show('switch', mode({ placement: 'none', tooSlow: true }))
+    expect(container).toBeEmptyDOMElement()
   })
 
   it('says nothing under the video while the Twin is fine', () => {
