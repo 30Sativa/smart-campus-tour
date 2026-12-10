@@ -101,7 +101,9 @@ public sealed class PoiProposalsController(ISender sender) : ControllerBase
 
     [HttpPost("technical/poi-proposals/{id:guid}/revisions/{revisionNumber:int}/verification")]
     [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
-    public async Task<ActionResult<BaseResponse<PoiVerificationView>>> RecordVerification(
-        Guid id, int revisionNumber, [FromBody] VerifyPoiProposalRequest request, CancellationToken ct) =>
-        Ok(BaseResponse.Ok(await sender.Send(new RecordPoiVerificationCommand(User.GetRequiredUserId(), id, revisionNumber, request), ct), "POI technical result recorded."));
+    public ActionResult<BaseResponse<object?>> RecordVerification(
+        Guid id, int revisionNumber, [FromBody] VerifyPoiProposalRequest request) =>
+        StatusCode(StatusCodes.Status410Gone, BaseResponse.Fail(
+            "Đã bỏ kiểm chứng POI bằng tick tay. Hãy chạy robot tới điểm và xác nhận hình ảnh camera.",
+            "MANUAL_POI_VERIFICATION_RETIRED"));
 }

@@ -48,6 +48,18 @@ describe('useFpsGuard', () => {
     expect(result.current.tooSlow).toBe(true)
     expect(result.current.onFrameDelta).toBe(report)
   })
+
+  it('starts counting afresh after "Thử lại 3D" and can trip again', () => {
+    const { result } = renderHook(() => useFpsGuard())
+    act(() => { for (let i = 0; i < 15 * 6; i += 1) result.current.onFrameDelta(1 / 15) })
+    act(() => result.current.reset())
+    expect(result.current.tooSlow).toBe(false)
+    // Three slow seconds after the reset are not enough on their own: the earlier run was forgotten.
+    act(() => { for (let i = 0; i < 15 * 3; i += 1) result.current.onFrameDelta(1 / 15) })
+    expect(result.current.tooSlow).toBe(false)
+    act(() => { for (let i = 0; i < 15 * 3; i += 1) result.current.onFrameDelta(1 / 15) })
+    expect(result.current.tooSlow).toBe(true)
+  })
 })
 
 describe('useTwinPreference', () => {

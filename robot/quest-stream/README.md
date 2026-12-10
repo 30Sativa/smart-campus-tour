@@ -435,8 +435,8 @@ Khi đang tắt, `/status` có `"state": "paused"`, `"reason": "CAMERA_OFF: IDLE
 `QUEST_CONTROL_FAILSAFE=on` (mặc định) giữ camera chạy để Tour không mất hình.
 
 NUC dùng chính danh tính robot của Fleet Sync (`~/.config/campustour/fleet-sync.env` do
-`robot/scripts/setup_fleet_sync.py` tạo). Chưa có file đó: chạy script này một lần với credential lấy từ trang
-Kỹ thuật, hoặc đặt `QUEST_ROBOT_CODE` + `QUEST_ROBOT_CREDENTIAL_FILE`.
+`robot fleet setup` tạo). Chưa có file đó: chạy `robot fleet setup` một lần với credential lấy từ trang
+Kỹ thuật (chưa có launcher thì cài trước, `robot/docs/robot-launcher.md`), hoặc đặt `QUEST_ROBOT_CODE` + `QUEST_ROBOT_CREDENTIAL_FILE`.
 
 ```bash
 sed -i '/^QUEST_CONTROL_URL=/d' quest-stream.env && echo 'QUEST_CONTROL_URL=auto' >> quest-stream.env

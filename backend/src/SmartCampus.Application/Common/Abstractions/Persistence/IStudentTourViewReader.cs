@@ -20,20 +20,3 @@ public interface IStudentTourViewReader
     /// <summary>ADR-0081: the text of a narration revision that is APPROVED or SUPERSEDED; null for a draft or none.</summary>
     Task<string?> FindApprovedNarrationTextAsync(Guid narrationRevisionId, CancellationToken ct);
 }
-
-/// <param name="NarrationRevisionId">ADR-0081: the approved narration revision a versioned route stop snapshotted; null on a legacy route.</param>
-/// <summary>A stop's pose in the map frame of the route the Tour runs (ADR-0091).</summary>
-public sealed record StudentTourPosition(decimal X, decimal Y, decimal Yaw);
-
-/// <param name="Position">The stop's stored pose; null when the reader does not know it.</param>
-public sealed record StudentTourStopData(int Order, Guid PoiId, string Name, string? Description, string? NarrationText,
-    string? AudioUrl, int? NarrationSeconds, int DwellSeconds, Guid? NarrationRevisionId = null,
-    StudentTourPosition? Position = null);
-
-/// <param name="VideoEvent">ADR-0075: the Tour's newest video switch event type and time; null while it never switched.</param>
-/// <param name="ArrivedAt">When the robot reached the stop of the current visit; null when none is recorded.</param>
-/// <param name="MapKey">ADR-0091: map key of the route (revision) the Tour runs; null when unknown.</param>
-public sealed record StudentTourViewData(string State, string? CurrentStep, string? OperationalStatus, bool IsHeld,
-    Guid? CurrentPoiId, Guid? LastArrivedPoiId, IReadOnlyList<StudentTourStopData> Stops,
-    string? VideoEvent = null, DateTimeOffset? VideoEventAt = null, DateTimeOffset? ArrivedAt = null,
-    string? MapKey = null);

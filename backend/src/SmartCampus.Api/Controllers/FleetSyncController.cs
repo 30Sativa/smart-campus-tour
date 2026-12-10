@@ -36,39 +36,3 @@ public sealed class FleetSyncController(
             result.Duplicate ? "Telemetry already reconciled." : "Telemetry reconciled."));
     }
 }
-
-public sealed record FleetSyncRequest(
-    string RobotId,
-    Guid StreamId,
-    long Seq,
-    DateTimeOffset ReportedAt,
-    string MapKey,
-    string FrameId,
-    FleetPoseRequest? Pose,
-    string Status,
-    Guid? LegId,
-    bool? Localized,
-    bool? MotionReady,
-    string? FaultCode,
-    double? BatteryPercent,
-    FleetPlannedPathRequest? PlannedPath = null)
-{
-    public FleetTelemetryReport ToReport() => new(
-        RobotId, StreamId, Seq, ReportedAt, MapKey, FrameId,
-        Pose is null ? null : new FleetPose(Pose.X, Pose.Y, Pose.Yaw, Pose.CapturedAt),
-        Status, LegId, Localized, MotionReady, FaultCode, BatteryPercent,
-        PlannedPath is null ? null : new FleetPlannedPath(PlannedPath.CapturedAt,
-            PlannedPath.Points?.Select(point => new FleetPathPoint(point.X, point.Y)).ToArray() ?? []));
-}
-
-public sealed record FleetPoseRequest(double X, double Y, double Yaw, DateTimeOffset CapturedAt);
-
-public sealed record FleetPlannedPathRequest(DateTimeOffset CapturedAt, IReadOnlyList<FleetPathPointRequest>? Points);
-
-public sealed record FleetPathPointRequest(double X, double Y);
-
-public sealed record FleetSyncResponse(
-    bool Accepted,
-    bool Duplicate,
-    DateTimeOffset ReceivedAt,
-    IReadOnlyList<object> Commands);

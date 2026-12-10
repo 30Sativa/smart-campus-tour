@@ -90,6 +90,8 @@ def run_launch_probe(robot_id):
                 filters = [entry for entry in nodes if entry[0] == 'robot_navigation'
                            and entry[1].node_executable == 'depth_lidar_filter']
                 assert len(filters) == (1 if enabled == 'true' else 0)
+                # the filter comes back if it dies (else camera mode is silently blind to low things)
+                assert all(getattr(entry[1], '_ExecuteLocal__respawn', None) is True for entry in filters)
                 if enabled == 'true':
                     [camera] = cameras
                     assert camera[2]['publish_tf'] is True

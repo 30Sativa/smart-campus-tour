@@ -612,7 +612,10 @@ coalesced or lost, so Tour screens keep polling as the fallback.
 The Technical shell owns one `/hubs/technical` connection
 (`features/technical/technical-poi-sync.ts`): `PoiQueueUpdated` invalidates the Technical POI and
 dashboard queries, `RouteQueueUpdated` the route-test and dashboard queries (the bell); both carry
-nothing, and everything is re-read after a (re)connect.
+nothing, and everything is re-read after a (re)connect. Robot mapping (ADR-0092) adds `MappingSessionUpdated`
+(re-read mapping sessions, robots, areas, dashboard), `MappingCompleted` (the same plus map versions) and
+`MappingPreview` (re-read that session's preview image, at most once a second); the scan screen
+`/technical/maps/scans/:sessionId` also polls an open session every 3 s.
 
 ---
 

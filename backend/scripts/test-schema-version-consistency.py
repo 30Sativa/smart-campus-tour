@@ -34,6 +34,9 @@ COPIES = (
     ("backend/deploy/init-db.sh", r":r /database/smart-campus-tour-schema-v(\d+\.\d+)\.sql"),
     (".github/workflows/backend-verify.yml", r'^  DATABASE_SCHEMA_VERSION: "(\d+\.\d+)"$'),
     (".github/workflows/backend-db-schema-upgrade.yml", r"verified v(\d+\.\d+) database tool"),
+    # The deployment smoke test reads the snapshot hash from ARG VERSION, but its structure check lists the newest
+    # schema objects by hand: a bump must revisit that list (v1.30/v1.31 once left it on v1.29 and broke main).
+    ("backend/scripts/test-deployment", r"THROW 51001, 'Expected v(\d+\.\d+) "),
 )
 
 # Literal versions must not creep back into the workflow next to the variable.

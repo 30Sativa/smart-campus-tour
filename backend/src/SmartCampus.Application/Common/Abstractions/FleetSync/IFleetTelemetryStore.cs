@@ -13,10 +13,3 @@ public interface IFleetTelemetryStore
 
     FleetRejectedReport? GetLatestRejected(string robotCode);
 }
-
-/// <summary>A report Fleet Sync refused because its map/frame is not the robot's assigned map; <c>At</c> is when it arrived.</summary>
-public sealed record FleetRejectedReport(string MapKey, string FrameId, DateTimeOffset At);
-
-public sealed record FleetTelemetryApplyResult(
-    bool Applied,
-    FleetTelemetrySnapshot Current);

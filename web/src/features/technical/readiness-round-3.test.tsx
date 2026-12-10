@@ -46,6 +46,18 @@ const ok = (data: unknown) => new Response(JSON.stringify({ success: true, messa
 let robots: PhysicalRobotOption[] = []
 
 function api(url: URL) {
+  if (url.pathname.match(/\/api\/technical\/poi-revisions\/[^/]+\/check-runs$/)) {
+    const ready = robots.find(r => r.readiness?.state === 'READY' && r.readiness.mapVersionId === 'map-tang6')
+    return ok(ready
+      ? {
+          poiRevisionId: 'revision-1', canStart: true, blockerCode: null, blockerMessage: null,
+          mapAreaName: 'Tầng 6', mapVersionNumber: 1, readyRobotId: ready.id, readyRobotCode: ready.robotCode, readyRobotDisplayName: ready.displayName, runs: [],
+        }
+      : {
+          poiRevisionId: 'revision-1', canStart: false, blockerCode: 'NO_READY_ROBOT', blockerMessage: null,
+          mapAreaName: 'Tầng 6', mapVersionNumber: 1, readyRobotId: null, readyRobotCode: null, readyRobotDisplayName: null, runs: [],
+        })
+  }
   switch (url.pathname) {
     case '/api/maps/versions': return ok([mapItem(tang6), mapItem(test123)])
     case '/api/technical/map-areas': return ok([{ areaKey: 'tang-6', displayName: 'Tầng 6' }, { areaKey: 'test123', displayName: 'Tầng 6' }])
@@ -101,24 +113,15 @@ describe('preparing a robot from a POI check and coming back', () => {
     useAuthStore.getState().logout()
   })
 
-  it('names the robot running the other area of the same name when none runs the POI map', async () => {
+  it('shows map name and version with link to Robot page when no robot is ready for the POI map', async () => {
     robots = [baseRobot]
     renderAt('/technical/pois')
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả' }))
-    expect(await screen.findByText('amr_01 đang chạy Tầng 6 · test123 · v1, khác bản đồ của POI này (Tầng 6 · tang-6 · v1).')).toBeInTheDocument()
-    expect(screen.getByText('Robot sẽ rời bản đồ đang chạy, Tour trên bản đồ đó không chạy được với robot này, điều phối tự tắt.')).toBeInTheDocument()
-    expect(screen.getByText('Nếu POI đặt nhầm bản đồ, nhờ Staff xoá POI và tạo lại trên bản đồ robot đang chạy.')).toBeInTheDocument()
-  })
-
-  it('links directly to the suggested robot map assignment with returnTo, without a picker dialog', async () => {
-    robots = [baseRobot]
-    renderAt('/technical/pois')
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả' }))
-    const link = await screen.findByRole('link', { name: 'Gán bản đồ trong trang Robot' })
-    expect(link).toHaveAttribute('href', `/technical/robots?robot=robot-1&map=map-tang6&returnTo=${poiBack}`)
+    await screen.findByRole('region', { name: /^Kiểm chứng / })
+    expect(await screen.findByText(/Chưa có robot sẵn sàng trên Tầng 6 · v1/)).toBeInTheDocument()
+    const link = await screen.findByRole('link', { name: 'Mở trang Robot' })
+    expect(link).toHaveAttribute('href', `/technical/robots?returnTo=${poiBack}`)
     fireEvent.click(link)
-    expect(screen.getByTestId('location')).toHaveTextContent(`/technical/robots?robot=robot-1&map=map-tang6&returnTo=${poiBack}`)
-    expect(within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_01' })).getByRole('note', { name: 'Quay lại' })).toHaveTextContent('Đang chuẩn bị robot để kiểm chứng POI test · Quay lại POI')
+    expect(screen.getByTestId('location')).toHaveTextContent(`/technical/robots?returnTo=${poiBack}`)
   })
 
   it('shows the way back on the robot setup, and the main button once the robot is ready reopens the POI check', async () => {
@@ -145,8 +148,8 @@ describe('preparing a robot from a POI check and coming back', () => {
     const back = await screen.findByRole('link', { name: 'Robot đã sẵn sàng · Quay lại kiểm chứng POI test' })
     fireEvent.click(back)
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/technical\/pois$/)
-    const form = within(await screen.findByRole('dialog', { name: 'Kiểm chứng test' }))
-    expect(await form.findByText(/sẵn sàng trên Tầng 6 · tang-6 · v1/)).toBeInTheDocument()
+    const panel = within(await screen.findByRole('region', { name: 'Kiểm chứng test' }))
+    expect(await panel.findByText(/amr_01/)).toBeInTheDocument()
   })
 
   it('never tells anyone to edit MapKey/FrameId on the MiniPC, even with an older server sentence (ADR-0090)', async () => {

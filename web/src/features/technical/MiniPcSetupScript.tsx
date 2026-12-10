@@ -1,9 +1,8 @@
 import { Copy } from 'lucide-react'
-import { API_BASE_URL } from '../../api/client'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import { copyWithNotice } from '../../components/ui/clipboard'
 import { buttonClass } from '../../components/ui/ui-classes'
-import { credentialText, fleetSyncUrl, scriptText } from './technical-format'
+import { credentialText, scriptText } from './technical-format'
 
 /** What the MiniPC needs about the robot's assigned map; the package fields are null until the map list loads. */
 export type MiniPcSetup = { mapKey: string; frameId: string; mapVersionId: string; packageFileName: string | null; packageSha256: string | null }
@@ -26,39 +25,27 @@ export function CommandLine({ command, copyLabel }: { command: string; copyLabel
 }
 
 /**
- * The one-time key and how to install it (05/12): the identity half only, the install command and the three answers in
+ * The one-time key and how to install it (08/12): the identity half only, the install command and the two answers in
  * the order the script asks. Used by the setup's MiniPC step right after a key is issued, and by the key dialog after a
  * new key. The only main button says the key is on the MiniPC; its owner then drops the key from the screen.
  */
-export function MiniPcSetupScript({ robotCode, secret, hasMap = true, onDone }: { robotCode: string; secret: string; hasMap?: boolean; onDone: () => void }) {
-  const fleet = fleetSyncUrl(API_BASE_URL)
-  const urlNote = !fleet.known ? scriptText.unknownUrl : fleet.isDefault ? scriptText.keepDefault : null
-  const rows: Array<{ label: string; value: string; note?: string | null }> = [
-    { label: scriptText.labels.url, value: fleet.url, note: urlNote },
-    { label: scriptText.labels.robotCode, value: robotCode },
-  ]
+export function MiniPcSetupScript({ robotCode, secret, onDone }: { robotCode: string; secret: string; onDone: () => void }) {
   return (
     <section aria-label={scriptText.title} className="space-y-2.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[13px] text-[#334155] [overflow-wrap:anywhere]">
       <h4 className="font-semibold text-[#0f172a]">{scriptText.title}</h4>
       <CommandLine command={scriptText.command} copyLabel={scriptText.copyCommand} />
-      <p>{scriptText.lead}</p>
       <ol aria-label="Giá trị cho script" className="list-decimal space-y-1.5 pl-5">
-        {rows.map(row => <li key={row.label}>
-          <p className="font-mono text-xs text-[#64748b]">{row.label}</p>
-          <CopyValue label={row.label} value={row.value} />
-          {row.note && <p className="text-xs text-[#64748b]">{row.note}</p>}
-        </li>)}
+        <li>
+          <p className="font-mono text-xs text-[#64748b]">{scriptText.labels.robotCode}</p>
+          <CopyValue label={scriptText.labels.robotCode} value={robotCode} />
+        </li>
         <li className="rounded-md border border-amber-300 bg-amber-50 p-2 text-amber-950">
           <p className="flex flex-wrap items-center gap-2"><span className="font-mono text-xs">{scriptText.labels.credential}</span><span className="rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-semibold">{scriptText.oneTime}</span></p>
           <CopyValue label={scriptText.labels.credential} value={secret} secret />
           <p className="text-xs">{scriptText.hiddenInput}</p>
         </li>
       </ol>
-      <ul className="list-disc space-y-0.5 pl-5 text-xs">
-        <li>{scriptText.overwrite}</li>
-        <li>{scriptText.probe}</li>
-        <li>{hasMap ? scriptText.next : scriptText.nextNoMap}</li>
-      </ul>
+      <p>{scriptText.closing}</p>
       <div className="flex justify-end"><button type="button" className={buttonClass('primary', 'sm')} onClick={onDone}>{scriptText.done}</button></div>
     </section>
   )

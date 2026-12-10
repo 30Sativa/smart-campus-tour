@@ -16,7 +16,7 @@ Use the SRS screen IDs exactly; components need not be separate routes.
 | SCR-PUBLIC | Public | Entry information; no registration or invitation/session authority from URL |
 | SCR-ADMIN | Admin | Manage accounts, configuration and administrative audit; one supported role/account. The "Lịch vận hành" page closes a day or one shift with a reason, and reopens it (`docs/lich-tour-theo-ca.md`) |
 | SCR-TECH-MAP | Technical Staff | Upload, view, download and retire immutable map versions by area. No robot assignment or deployment check happens on this screen; it shows which robot (if any) uses each version and links to SCR-TECH-ROBOT for setup and map assignment. |
-| SCR-TECH-ROBOT | Technical Staff | Technical Staff nhập tên; server cấp RobotCode dạng `amr_NN`. Tên sửa được, RobotCode cố định (ADR-0085). Sole screen to assign a map version to a robot and record manual deployment/localization checks (a new PASS requires first accepted Fleet Sync under its current credential and live reporting on the assigned map; FAIL remains available before confirmation). Setup follows 4 steps: 1 Register robot, 2 MiniPC identity (issue credential and run `setup_fleet_sync.py`; does not require a map), 3 Map (assign version on web and run `robot map use` on MiniPC), 4 Deployment check. Steps 2 and 3 can be done in either order (suggested 2 then 3, neither blocks the other). Show persisted first accepted connection context separately from the latest in-memory sync. |
+| SCR-TECH-ROBOT | Technical Staff | Technical Staff nhập tên; server cấp RobotCode dạng `amr_NN`. Tên sửa được, RobotCode cố định (ADR-0085). Sole screen to assign a map version to a robot and record manual deployment/localization checks (a new PASS requires first accepted Fleet Sync under its current credential and live reporting on the assigned map; FAIL remains available before confirmation). Setup follows 4 steps: 1 Register robot, 2 MiniPC identity (issue credential and run `robot fleet setup`; does not require a map), 3 Map (assign version on web and run `robot map use` on MiniPC), 4 Deployment check. Steps 2 and 3 can be done in either order (suggested 2 then 3, neither blocks the other). Show persisted first accepted connection context separately from the latest in-memory sync. |
 | SCR-TECH-POI | Technical Staff | Import robot pose-capture files (ADR-0038); verify exact POI/route revisions; project YAML templates/frame mapping pending. A test run of a voting route (ADR-0065) first records the stop order actually driven (it starts with the first POI and names every POI once); the route view shows how many required legs are covered and lists the missing legs ("Điểm bắt đầu"/"Điểm kết thúc" for the start and end) until PASS runs cover them all, and shows `LEGS_INCOMPLETE` meanwhile. Filter POIs by pending, recheck and passed; a recorded result opens read-only with its history and offers no second result or withdrawal. A rejected revision shows it is waiting for Staff |
 | SCR-STAFF-CONTENT | Staff | Propose POIs, compose route revisions, approve Q&A/narration/fallback; no technical confirmation. Narration (ADR-0060): any Staff writes a POI draft, another Staff than its last editor approves it ("Duyệt bởi … lúc …"); a POI created with the form is saved with its first narration draft, written in the form's "Thuyết minh" tab, and that only draft cannot be discarded (ADR-0079; pose-file imports exempt); route authoring accepts only POIs with approved narration (409 `POI_NARRATION_NOT_APPROVED`). Backend done, screens pending. Route authoring offers only maps with current technical evidence and at least one passed POI (ADR-0033); stop order is explicit and the saved revision states its next step. The route form has the flag "Cho Viewer chọn điểm tiếp theo" (ADR-0065: 3–100 POIs, following the route stop limit (owner update 02/12/2026), first POI fixed, dwell ≥30 s) and offers only two end choices, "Dừng tại điểm dừng cuối" and "Quay về điểm bắt đầu"; "Về một vị trí riêng" is no longer offered for a new save, a flagged route must return to the start, and each 409 (`ROUTE_END_POSE_NOT_START`, `ROUTE_VOTE_STOP_COUNT`, `ROUTE_VOTE_DWELL_TOO_SHORT`, `ROUTE_VOTE_END_MUST_RETURN`) shows its Vietnamese message |
 | SCR-STAFF-TOUR | Staff | Create a Tour from a tested route revision, one physical robot and one Operator, then chọn ngày rồi chọn một ca còn trống, and review the duration, robot hold and registration close before saving (ADR-0034, ADR-0035, `docs/lich-tour-theo-ca.md`); a locked shift shows why, and a clash at save refreshes the shifts. Time, route and robot change only by cancelling and recreating |
@@ -34,7 +34,7 @@ artifacts, not a new research workspace.
 ## 2. Preparation and tour lifecycle
 
 Prepare independently: register the physical robot identity and provision its
-MiniPC identity (`setup_fleet_sync.py`) in SCR-TECH-ROBOT without waiting for a
+MiniPC identity (`robot fleet setup`) in SCR-TECH-ROBOT without waiting for a
 map, and create/upload the immutable map version in SCR-TECH-MAP → assign the
 map version to the robot in SCR-TECH-ROBOT (one-way: Maps never assigns robots)
 and run `robot map use` on the MiniPC → send a valid
@@ -114,8 +114,14 @@ one outside the route or end the Tour.
 
 **Viewer screen with the Twin 3D (ADR-0091, accepted 2026-12-08, implemented).**
 While the Twin is open it is the main frame and the livestream floats in a corner lens
-that can swap with it or fold (ADR-0091 update 2026-12-08, Twin-first); without the
-Twin the livestream video is the main frame. The page states:
+that can swap with it or fold (ADR-0091 update 2026-12-08, Twin-first). During the live
+Tour the Twin fills the page and the header, lens, panel and event strip float over it
+(ADR-0091 update 2026-12-09, full-screen Twin); without the
+Twin the livestream video is the main frame. The waiting room's "Xem trước tuyến" and
+the end screen's "Hành trình của bạn" stay folded with no 3D download until opened;
+opened, the Twin fills the page the same way, with the countdown in the camera lens
+and the waiting-room tabs in a side panel, or the result card on the left (ADR-0091
+update 2026-12-09, waiting room and end screen). The page states:
 "Trải nghiệm đầy đủ trên màn hình từ 10 inch; điện thoại được hỗ trợ ở mức xem và
 bầu." (a limit, not a device ban).
 

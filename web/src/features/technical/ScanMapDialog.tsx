@@ -1,0 +1,213 @@
+import { useState, type FormEvent } from 'react'
+import { useNavigate } from 'react-router'
+import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
+import { Modal } from '../../components/ui/Drawer'
+import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
+import type { MapAreaOption, PhysicalRobotOption } from './api/technical'
+import { areaKeyFrom, sameAreaName } from './poi-labels'
+import { useNow } from '../staff/use-now'
+import { pollAgo, scanRobotRow } from './robot-readiness'
+import { apiErrorCode, errorText, isRobotStartGateCode, MAPPING_START_GATE_CODES, mappingStartBlockText, mappingText } from './technical-format'
+import { useClearRobotMap, useMapAreas, useMapShortLabel, usePhysicalRobots, useStartMappingSession } from './technical-hooks'
+import { mappingSessionPath } from './technical-nav'
+
+export type ScanMapDialogProps = {
+  /** Present when "Quét lại" is pressed on an existing area (robot picker only); omitted when creating a new area. */
+  area?: MapAreaOption
+  initialRobotId?: string
+  /** Closes the dialog: Đóng, Escape, or a scan that started (just before its screen opens). */
+  onClose: () => void
+}
+
+/**
+ * "Quét bằng robot" (new area: name + auto-generated locked key + robot picker) or "Quét lại" on an existing area
+ * (robot picker only). Robots that cannot scan stay listed, greyed, with the reason beside the name. "Bắt đầu" opens
+ * the scan screen; a refusal that raced the list shows its reason beside the button and reads the robots again.
+ */
+export function ScanMapDialog({ area, initialRobotId, onClose }: ScanMapDialogProps) {
+  const navigate = useNavigate()
+  const isNew = !area
+  const areas = useMapAreas()
+  const robots = usePhysicalRobots(true)
+  const start = useStartMappingSession()
+  const clearMap = useClearRobotMap()
+  const mapLabelOf = useMapShortLabel()
+
+  const [newName, setNewName] = useState('')
+  const [robotId, setRobotId] = useState(initialRobotId ?? '')
+  const [unassigning, setUnassigning] = useState<PhysicalRobotOption | null>(null)
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID())
+  const fieldChanged = () => {
+    start.reset()
+    setRequestId(crypto.randomUUID())
+  }
+
+  const resolvedAreaName = !isNew
+    ? (areas.data?.find(item => item.areaKey === area.areaKey)?.displayName ?? area.displayName)
+    : ''
+  const newKey = areaKeyFrom(newName)
+  const takenNameArea = isNew && newName.trim() ? areas.data?.find(item => sameAreaName(item.displayName, newName)) : undefined
+  const takenKeyArea = isNew && newKey && !takenNameArea ? areas.data?.find(item => item.areaKey === newKey) : undefined
+  const areaReady = !isNew || (!areas.isPending && !areas.isError && Boolean(newName.trim() && newKey && !takenNameArea && !takenKeyArea))
+
+  const assignedMapText = (robot: PhysicalRobotOption) =>
+    mapLabelOf(robot.assignedMapVersionId)
+    ?? (robot.assignedAreaName && robot.assignedVersionNumber != null ? `${robot.assignedAreaName} · v${robot.assignedVersionNumber}` : robot.assignedMapKey ?? 'hiện tại')
+
+  // Poll ages move between list refetches, so the rows re-read the clock every second.
+  const now = useNow(1000)
+  const rows = (robots.data ?? [])
+    .map(robot => ({ robot, row: scanRobotRow(robot, now, () => assignedMapText(robot)) }))
+    .filter((entry): entry is { robot: PhysicalRobotOption; row: NonNullable<ReturnType<typeof scanRobotRow>> } => entry.row !== null)
+  const chosenRobot = rows.find(entry => entry.robot.id === robotId && entry.row.selectable)?.robot
+  const startRefusal = start.isError ? apiErrorCode(start.error) : null
+  const gateRefusal = startRefusal && MAPPING_START_GATE_CODES.includes(startRefusal) ? startRefusal : null
+  const refusalText = gateRefusal
+    ? mappingStartBlockText(gateRefusal, chosenRobot?.lastPollAt ? pollAgo(chosenRobot.lastPollAt, now) : null)
+    : null
+
+  const canSubmit = Boolean(chosenRobot) && areaReady && !start.isPending
+  const missing = isNew && !areaReady && !takenNameArea && !takenKeyArea
+    ? 'Nhập tên khu vực.'
+    : !chosenRobot ? 'Chọn robot đủ điều kiện để quét.' : null
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!canSubmit || !chosenRobot) return
+    const input = isNew
+      ? { requestId, robotId: chosenRobot.id, newArea: { areaKey: newKey, displayName: newName.trim() } }
+      : { requestId, robotId: chosenRobot.id, areaKey: area.areaKey }
+    start.mutate(input, {
+      onSuccess: session => { onClose(); navigate(mappingSessionPath(session.id)) },
+      // The robot changed since the list was read (key, connection, map, Tour...): read it again so its row says why.
+      onError: error => {
+        const code = apiErrorCode(error)
+        if (code && isRobotStartGateCode(code)) void robots.refetch()
+      },
+    })
+  }
+
+  return (
+    <>
+      <Modal
+        open
+        size="lg"
+        title={isNew ? mappingText.scanTitle : mappingText.rescanTitle}
+        description={isNew ? mappingText.scanDescription : resolvedAreaName}
+        onClose={onClose}
+      >
+        <form id="scan-map-form" className="grid gap-4 pt-1" onSubmit={submit}>
+          {isNew ? (
+            <div className="grid gap-3 sm:grid-cols-[1.4fr_1fr]">
+              <div>
+                <label className={labelClass} htmlFor="scan-area-name">Tên khu vực</label>
+                <input id="scan-area-name" className={`${inputClass} mt-1`} required maxLength={150} value={newName} placeholder="Thư viện tầng 1"
+                  aria-invalid={Boolean(takenNameArea || takenKeyArea)} onChange={event => { setNewName(event.target.value); fieldChanged() }} />
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="scan-area-key">Mã khu vực</label>
+                {/* Generated from the name and never typed, so it is shown greyed rather than offered as a field to edit. */}
+                <input id="scan-area-key" readOnly tabIndex={-1} aria-describedby="scan-area-key-help" value={newKey} placeholder="tự sinh từ tên"
+                  className={`${inputClass} mt-1 cursor-default bg-[#f1f5f9] font-mono text-[#64748b]`} />
+                <p id="scan-area-key-help" className="mt-1 text-xs text-[#5b6b7f]">Tự sinh từ tên.</p>
+              </div>
+              {areas.isPending && <p role="status" className="text-[13px] text-[#5b6b7f] sm:col-span-2">Đang tải danh sách khu vực…</p>}
+              {areas.isError && (
+                <div role="alert" className="space-y-2 text-[13px] text-[#b23e31] sm:col-span-2">
+                  <p>{errorText(areas.error)}</p>
+                  <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void areas.refetch()}>Tải lại danh sách khu vực</button>
+                </div>
+              )}
+              {takenNameArea && <p role="alert" className="text-xs text-[#b23e31] sm:col-span-2">
+                Đã có khu vực tên {takenNameArea.displayName} ({takenNameArea.areaKey}). Đặt tên khác hoặc dùng "{mappingText.rescanTitle}" ở khu vực đó.
+              </p>}
+              {takenKeyArea && <p role="alert" className="text-xs text-[#b23e31] sm:col-span-2">
+                Mã {takenKeyArea.areaKey} đã thuộc khu vực {takenKeyArea.displayName}. Đặt tên khác hoặc dùng "{mappingText.rescanTitle}" ở khu vực đó.
+              </p>}
+            </div>
+          ) : (
+            <p className="text-[13px] text-[#334155]">{mappingText.rescanNote}</p>
+          )}
+
+          <fieldset>
+            <legend className={labelClass}>Robot</legend>
+            <p className="text-xs text-[#5b6b7f]">{mappingText.robotHint}</p>
+            {robots.isPending ? (
+              <p role="status" className="mt-2 text-[13px] text-[#5b6b7f]">Đang tải danh sách robot…</p>
+            ) : robots.isError ? (
+              <div role="alert" className="mt-2 space-y-2 text-[13px] text-[#b23e31]">
+                <p>{errorText(robots.error)}</p>
+                <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void robots.refetch()}>Tải lại danh sách robot</button>
+              </div>
+            ) : (
+              <div className="mt-2 space-y-1.5">
+                {!rows.some(entry => entry.row.selectable) && <p role="status" className="text-[13px] text-[#334155]">{mappingText.noEligibleRobot}</p>}
+                {rows.map(({ robot, row }) => (
+                  <div key={robot.id} className={`flex min-h-10 items-center gap-2 rounded-lg border px-3 py-1.5 text-[13px] ${
+                    row.selectable
+                      ? (robotId === robot.id ? 'border-[#2563eb] bg-[#eff6ff] text-[#0f172a]' : 'border-[#e2e8f0] text-[#334155] hover:bg-[#fafcfe]')
+                      : 'border-[#e2e8f0] bg-[#f8fafc] text-[#64748b]'
+                  }`}>
+                    <label className={`flex min-w-0 flex-1 items-center gap-2.5 ${row.selectable ? 'cursor-pointer' : 'cursor-not-allowed'}`}>
+                      <input type="radio" name="scan-robot" value={robot.id} disabled={!row.selectable} checked={row.selectable && robotId === robot.id}
+                        className="size-4 shrink-0 accent-[#2563eb]" onChange={() => { setRobotId(robot.id); fieldChanged() }} />
+                      <span className="min-w-0 flex-1">
+                        <span className="font-semibold">{robot.displayName || robot.robotCode}</span>{' '}
+                        <span className="font-mono text-xs">{robot.robotCode}</span>
+                        {row.selectable
+                          ? row.online && <span className="ml-1.5 text-xs font-medium text-emerald-700">· {mappingText.online(row.online)}</span>
+                          : <span className="ml-1.5 text-xs font-medium text-[#64748b]">· {row.reason}</span>}
+                      </span>
+                    </label>
+                    {!row.selectable && row.assigned && (
+                      <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`${mappingText.unassign} ${robot.robotCode}`}
+                        onClick={() => { clearMap.reset(); setUnassigning(robot) }}>
+                        {mappingText.unassign}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </fieldset>
+
+          <p className="rounded-lg bg-[#f1f8fe] px-3 py-2 text-[13px] text-[#334155]">{mappingText.scanGuide}</p>
+
+          {start.isError && !gateRefusal && (
+            <p role="alert" className="rounded-lg bg-[#fff4f2] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(start.error)}</p>
+          )}
+
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#f1f5f9] pt-3.5">
+            {refusalText
+              ? <p role="alert" className="mr-auto text-xs font-semibold text-[#b23e31]">{refusalText}</p>
+              : missing && <p className="mr-auto text-xs text-[#5b6b7f]">{missing}</p>}
+            <button type="submit" className={buttonClass('primary')} disabled={!canSubmit}>
+              {start.isPending ? mappingText.starting : mappingText.start}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {unassigning && (
+        <ConfirmationDialog
+          open
+          tone="danger"
+          withReason={false}
+          title={mappingText.unassignTitle(assignedMapText(unassigning), unassigning.robotCode)}
+          description={mappingText.unassignDescription}
+          confirmLabel={mappingText.unassign}
+          busy={clearMap.isPending}
+          busyLabel={mappingText.unassigning}
+          error={clearMap.isError ? errorText(clearMap.error) : undefined}
+          onConfirm={() => {
+            clearMap.mutate(
+              { id: unassigning.id, requestId: crypto.randomUUID(), expectedRowVersion: unassigning.rowVersion },
+              { onSuccess: () => setUnassigning(null) },
+            )
+          }}
+          onCancel={() => { setUnassigning(null); clearMap.reset() }}
+        />
+      )}
+    </>
+  )
+}

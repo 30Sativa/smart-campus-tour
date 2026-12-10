@@ -5,14 +5,15 @@ using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours;
 
-/// <summary>What the clock or the telemetry stream says must happen to an open command; null for nothing yet.</summary>
-public sealed record RobotCommandTimeout(string State, string Reason);
-
 /// <summary>The sweeper rules of ADR-0042 §3, on server time. Poll applies the same stream rule.</summary>
 public static class RobotCommandTimeouts
 {
     public const string StreamChanged = "STREAM_CHANGED";
     public const string LoadTimeout = "LOAD_TIMEOUT";
+    public const string StartTimeout = "START_TIMEOUT";
+    public const string StopTimeout = "STOP_TIMEOUT";
+    public const string NavTimeout = "NAV_TIMEOUT";
+    public const string NavStopTimeout = "NAV_STOP_TIMEOUT";
 
     /// <param name="currentStream">The robot's current Fleet Sync stream; null when this process has no telemetry, which proves nothing.</param>
     public static RobotCommandTimeout? Decide(RobotCommand command, Guid? currentStream, DateTimeOffset now, FleetCommandSettings settings)
@@ -21,13 +22,31 @@ public static class RobotCommandTimeouts
         // A PENDING LoadMap waits for the robot without a clock: it may be assigned before the MiniPC ever connects, or
         // while it awaits its map; only a newer assignment cancels it. Once delivered, past LegResultTimeout counted
         // from DeliveredAt it closes as FAILED with LOAD_TIMEOUT.
-        if (command.Kind == RobotCommandKinds.LoadMap)
+        // ADR-0092: StartMapping/StopMapping follow the same rule (START_TIMEOUT/STOP_TIMEOUT); an undelivered one is the
+        // mapping sweeper's (ROBOT_LOST), never a stream rule.
+        if (RobotCommandKinds.IsNav(command.Kind))
+        {
+            var timeoutReason = command.Kind == RobotCommandKinds.StartNav ? NavTimeout : NavStopTimeout;
+            if (command.State == RobotCommandStates.Pending && now > command.IssuedAt + settings.NavCommandTimeout)
+                return new(RobotCommandStates.Expired, timeoutReason);
+            if (command.State is RobotCommandStates.Delivered or RobotCommandStates.Accepted &&
+                now > (command.DeliveredAt ?? command.IssuedAt) + settings.NavCommandTimeout)
+                return new(RobotCommandStates.Failed, timeoutReason);
+            return null;
+        }
+
+        if (command.Kind == RobotCommandKinds.LoadMap || RobotCommandKinds.IsMapping(command.Kind))
         {
             if (command.State is RobotCommandStates.Delivered or RobotCommandStates.Accepted)
             {
                 var startedAt = command.DeliveredAt ?? command.IssuedAt;
                 if (now > startedAt + settings.LegResultTimeout)
-                    return new(RobotCommandStates.Failed, LoadTimeout);
+                    return new(RobotCommandStates.Failed, command.Kind switch
+                    {
+                        RobotCommandKinds.StartMapping => StartTimeout,
+                        RobotCommandKinds.StopMapping => StopTimeout,
+                        _ => LoadTimeout
+                    });
             }
             return null;
         }

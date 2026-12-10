@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeftRight, ArrowRight, Captions, Check, Clock3, Compass, Flag, Headset, ListOrdered, MapPin, MessageSquare, Minimize2, Route, Video, Volume2, Vote } from 'lucide-react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { ArrowLeftRight, ArrowRight, Captions, Check, Clock3, Compass, Flag, Headset, ListOrdered, MapPin, MessageSquare, Minimize2, PanelRightClose, PanelRightOpen, Route, Video, Volume2, Vote } from 'lucide-react'
 import type { TourBallot } from '../../tour-vote/vote'
 import { useTourFeed } from '../student-feed'
 import { TwinFeed } from './StudentTwinRail'
 import type { TwinScreenPoint } from '../../digital-twin/TwinScene'
+import type { TwinViewInset } from '../../digital-twin/view-inset'
 import type { PoiDetail, StudentSession, StudentTourSnapshot } from '../student-types'
 import { getStudentStatusDisplay } from '../student-status'
 import { journeyProgress, poiMinutes, poiProgress, poiStatusText, stopPosition } from '../student-route'
@@ -38,12 +39,20 @@ interface StudentLiveViewProps {
   /** ADR-0091: under the video and the journey, a note about the 3D Twin (e.g. it was turned off as too slow). */
   twin?: ReactNode
   /**
-   * ADR-0091 Twin-first: the 3D Twin as the page's main view, given where to report the robot on screen. The video then
-   * floats in a corner, the map tab is left out (the Twin is the map) and `vote` sits above the tabs.
+   * ADR-0091 Twin-first: the 3D Twin as the page's main view, given where to report the robot on screen and how far the
+   * page's floating parts cover it. The video then floats in a corner, the map tab is left out (the Twin is the map)
+   * and `vote` sits above the tabs.
    */
-  stage?: (onRobotScreen: (point: TwinScreenPoint | null) => void) => ReactNode
+  stage?: TwinStageRender
   /** Twin-first: the next-stop ballot, shown above the tabs instead of inside the guide chat. */
   vote?: ReactNode
+  /**
+   * ADR-0091 "Xem nhẹ" (update 2026-12-10): the next-stop ballot laid over the bottom of the video, so a viewer votes
+   * without leaving the picture; on a phone it sits under the video instead.
+   */
+  stageVote?: ReactNode
+  /** ADR-0091: "Xem 3D" / "Xem nhẹ", above the video or in the Twin's current-stop card. */
+  modeSwitch?: ReactNode
   /** Twin-first: the polled ballot, for the "Dòng sự kiện" strip and the viewer's vote count. */
   ballot?: TourBallot | null
   /** When the view and ballot above were polled (ms since epoch); 0 holds the event strip until the first answer. */
@@ -64,6 +73,8 @@ interface StudentLiveViewProps {
   guideVoice?: ReactNode
 }
 
+type TwinStageRender = (onRobotScreen: (point: TwinScreenPoint | null) => void, inset: TwinViewInset | null) => ReactNode
+
 const TABS: StudentPanelTab<StudentLiveTab>[] = [
   { key: 'stream', label: 'Thuyết minh', Icon: Captions },
   { key: 'map', label: 'Bản đồ 2D', Icon: Compass },
@@ -77,7 +88,7 @@ const TABS: StudentPanelTab<StudentLiveTab>[] = [
  * holds the content tabs down its left edge; on phones the picture and that card stay at the top while the tabs sit
  * along the bottom of the screen. Every tab stays mounted so the AI conversation survives a tab switch.
  */
-export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOpen = false, showMap = true, map, twin, stage, vote, ballot = null, polledAt, questions, idleTitle, narrationIdleText, video, quest, fallback, guideVoice }: StudentLiveViewProps) {
+export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOpen = false, showMap = true, map, twin, stage, vote, stageVote, modeSwitch, ballot = null, polledAt, questions, idleTitle, narrationIdleText, video, quest, fallback, guideVoice }: StudentLiveViewProps) {
   const twinFirst = stage !== undefined
   const mapTab = showMap && !twinFirst
   const tabs = TABS.filter((t) => (mapTab || t.key !== 'map') && (talk !== undefined || t.key !== 'talk'))
@@ -110,8 +121,8 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
     {statusDisplay.description && <p>{statusDisplay.description}</p>}
   </div>
 
-  const panelTabs = (onPick?: () => void) => <StudentPanelTabs idBase={baseId} label="Nội dung buổi tham quan" selected={tab}
-    onSelect={(key) => { setTab(key); onPick?.() }}
+  const panelTabs = (onPick?: (key: StudentLiveTab) => void) => <StudentPanelTabs idBase={baseId} label="Nội dung buổi tham quan" selected={tab}
+    onSelect={(key) => { setTab(key); onPick?.(key) }}
     tabs={tabs.map((t) => t.key !== 'talk' || tab === 'talk' ? t : { ...t, badge: <>
       {talkVoteOpen && !twinFirst && <span className="st-talk__vote">
         <Vote size={12} aria-hidden="true" /><span className="sr-only">, đang mở bầu chọn</span>
@@ -198,6 +209,7 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
       feed={<TwinFeed events={feed.events}
         activity={pois.length > 0 ? { seen: journeyProgress(pois, snapshot).seen, votes: feed.votedBallots, questions } : undefined} />}
       now={<div className={`st-tw__now st-tone-${tone}`}>
+        {modeSwitch && <div className="st-x-modebar">{modeSwitch}</div>}
         {caption}
         {snapshot.narration && <button type="button" className="st-chip-btn st-tw__listen" onClick={voice.replay}>
           <Volume2 size={16} aria-hidden="true" />{voice.speaking ? 'Đang đọc thuyết minh' : 'Nghe thuyết minh'}
@@ -210,8 +222,10 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
     <div className="st-ctn st-live-view st-e st-x-live">
       <div className="st-e-grid">
         <div className="st-e-main">
+          {modeSwitch && <div className="st-x-modebar">{modeSwitch}</div>}
           <div className={`st-x-stage st-tone-${tone}${moving ? ' is-moving' : ''}`}>
             {player}
+            {stageVote && <div className="st-x-vote">{stageVote}</div>}
           </div>
           {/* One card under the picture: the current stop on the left, the journey and the next stop on the right. */}
           <div className={`st-x-now st-tone-${tone}`}>
@@ -235,28 +249,44 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
 }
 
 /** Renders the Twin given where to report the robot; a component so the callback is handed down, not called in render. */
-function TwinStage({ render, onRobotScreen }: {
-  render: (onRobotScreen: (point: TwinScreenPoint | null) => void) => ReactNode
+function TwinStage({ render, onRobotScreen, inset }: {
+  render: TwinStageRender
   onRobotScreen: (point: TwinScreenPoint | null) => void
+  inset: TwinViewInset | null
 }) {
-  return render(onRobotScreen)
+  return render(onRobotScreen, inset)
 }
 
+/** The phone sheet's three heights: the stop and the tabs only, half the screen, or all of it under a strip of map. */
+type TwinSheet = 'peek' | 'half' | 'full'
+const PHONE = '(max-width: 599px)'
+/** A press on the sheet's handle moved this far is a drag, not a tap. */
+const DRAG_PX = 6
+const HALF_SHARE = 0.55
+/** On a phone the sheet is never taken as covering more than this share of the Twin: a full sheet does not push the view off. */
+const SHEET_COVER_MAX = 0.6
+
+const sameInset = (a: TwinViewInset | null, b: TwinViewInset) =>
+  a !== null && a.top === b.top && a.right === b.right && a.bottom === b.bottom && a.left === b.left
+
 /**
- * ADR-0091 Twin-first: the 3D Twin fills the stage and the robot's camera floats in a lens over its top corner, tied to
- * the robot by a dotted line. The lens swaps with the Twin or folds to a button. Both views stay mounted in place and
- * only trade class names, so swapping never reconnects the live stream or reloads the 3D scene. The side panel holds
- * the tabs, then the current stop and the ballot with "Thuyết minh"; on a phone it is a sheet over the bottom of the Twin.
+ * ADR-0091 Twin-first, full screen (owner update 09/12/2026): the 3D Twin fills the window and everything else floats
+ * over it: the header as a card along the top, the robot's camera in a lens under it tied to the robot by a dotted
+ * line, the side panel on the right (it folds to a rail of tab icons) and the event strip along the bottom. The Twin is
+ * told how far those cover it and centres its view on the part left free. The lens swaps with the Twin or folds to a
+ * button; both views stay mounted in place and only trade class names, so swapping never reconnects the live stream or
+ * reloads the 3D scene. On a phone the panel is a sheet with three heights, dragged or tapped by its handle, and the
+ * event strip shows only its newest event, for a moment, above the sheet.
  */
 function TwinFirstLayout({ stage, player, now, feed, vote, voteOpen, tabs, panels, tab, onShowVote, tone, moving }: {
-  stage: (onRobotScreen: (point: TwinScreenPoint | null) => void) => ReactNode
+  stage: TwinStageRender
   player: ReactNode
   now: ReactNode
-  /** Under the Twin from a tablet up: "Dòng sự kiện" and the viewer's activity. */
+  /** Along the bottom of the Twin from a tablet up: "Dòng sự kiện" and the viewer's activity. */
   feed: ReactNode
   vote?: ReactNode
   voteOpen: boolean
-  tabs: (onPick: () => void) => ReactNode
+  tabs: (onPick: (key: StudentLiveTab) => void) => ReactNode
   panels: ReactNode
   /** The open tab: from a tablet up the stop and the ballot show with "Thuyết minh" only, so another tab gets the panel. */
   tab: StudentLiveTab
@@ -267,13 +297,25 @@ function TwinFirstLayout({ stage, player, now, feed, vote, voteOpen, tabs, panel
 }) {
   const [swapped, setSwapped] = useState(false)
   const [folded, setFolded] = useState(false)
-  const [sheetOpen, setSheetOpen] = useState(false)
+  const [panelFolded, setPanelFolded] = useState(false)
+  const [sheet, setSheet] = useState<TwinSheet>('peek')
+  const [dragging, setDragging] = useState(false)
+  const [inset, setInset] = useState<TwinViewInset | null>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLElement>(null)
   const videoRef = useRef<HTMLElement>(null)
   const lineRef = useRef<SVGPathElement>(null)
   const dotRef = useRef<SVGCircleElement>(null)
   const robotAt = useRef<TwinScreenPoint | null>(null)
   const lensShown = useRef(true)
+  const swappedNow = useRef(false)
+  const sheetNow = useRef<TwinSheet>('peek')
+  const peekHeight = useRef(0)
+  /** Where the header card ends (--head): a full sheet stops there, so the header and the handle stay in reach. */
+  const headTop = useRef(0)
+  const drag = useRef<{ id: number; startY: number; startHeight: number; moved: boolean } | null>(null)
+  const dragEnded = useRef(false)
 
   // The line is drawn straight into the SVG: the robot's screen point changes on every rendered frame while it moves.
   const draw = useCallback(() => {
@@ -298,23 +340,120 @@ function TwinFirstLayout({ stage, player, now, feed, vote, voteOpen, tabs, panel
     dot.setAttribute('r', '4')
   }, [])
   const onRobotScreen = useCallback((point: TwinScreenPoint | null) => { robotAt.current = point; draw() }, [draw])
+
+  // How far the floating parts cover the Twin, read from where they are drawn: the header card, the panel or sheet,
+  // the event strip and, on a phone, the lens. The Twin in the lens (swapped) is covered by nothing.
+  const measure = useCallback(() => {
+    const box = stageRef.current, root = rootRef.current, panel = panelRef.current
+    if (!box || !root) return
+    const area = box.getBoundingClientRect()
+    const shown = (element: Element | null | undefined) => {
+      const rect = element?.getBoundingClientRect()
+      return rect && rect.width > 0 && rect.height > 0 ? rect : null
+    }
+    const panelBox = shown(panel)
+    const phone = typeof window.matchMedia === 'function' && window.matchMedia(PHONE).matches
+    // The header card grows with the offline banner: what floats under it follows (--head); the phone's event toast
+    // sits just above the sheet (--sheet-h).
+    const header = shown(root.closest('.st')?.querySelector('.st-header'))
+    const headerBottom = header ? Math.max(0, header.bottom - area.top) : 0
+    if (header) {
+      headTop.current = Math.round(headerBottom) + (phone ? 10 : 12)
+      root.style.setProperty('--head', `${headTop.current}px`)
+    }
+    if (panelBox) root.style.setProperty('--sheet-h', `${Math.round(panelBox.height)}px`)
+    if (swappedNow.current || area.width === 0 || area.height === 0) {
+      setInset(value => value === null ? value : null)
+      return
+    }
+    let top = headerBottom
+    let right = 0, bottom = 0
+    if (phone) {
+      const lens = lensShown.current ? shown(videoRef.current) : null
+      if (lens) top = Math.max(top, lens.bottom - area.top)
+      // The stop chips ride just above the sheet, so the free part ends at their top.
+      const chips = shown(root.querySelector('.st-vt__stops'))
+      const floor = Math.min(panelBox?.top ?? area.bottom, chips?.top ?? area.bottom)
+      bottom = Math.min(area.height * SHEET_COVER_MAX, area.bottom - floor)
+      if (panelBox && sheetNow.current === 'peek' && !drag.current?.moved) peekHeight.current = panelBox.height
+    } else {
+      if (panelBox) right = area.right - panelBox.left
+      const strip = shown(root.querySelector('.st-tw__feed'))
+      if (strip) bottom = area.bottom - strip.top
+    }
+    const next = { top: Math.max(0, Math.round(top)), right: Math.max(0, Math.round(right)), bottom: Math.max(0, Math.round(bottom)), left: 0 }
+    setInset(value => sameInset(value, next) ? value : next)
+  }, [])
+
   useLayoutEffect(() => {
     lensShown.current = !swapped && !folded
+    swappedNow.current = swapped
+    sheetNow.current = sheet
     draw()
-  }, [swapped, folded, draw])
+    measure()
+  }, [swapped, folded, sheet, panelFolded, draw, measure])
   useEffect(() => {
-    const box = stageRef.current
-    if (!box || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(draw)
+    const box = stageRef.current, root = rootRef.current
+    if (!box || !root || typeof ResizeObserver === 'undefined') return
+    const update = () => { draw(); measure() }
+    const observer = new ResizeObserver(update)
     observer.observe(box)
+    if (panelRef.current) observer.observe(panelRef.current)
+    const strip = root.querySelector('.st-tw__feed')
+    if (strip) observer.observe(strip)
+    const header = root.closest('.st')?.querySelector('.st-header')
+    if (header) observer.observe(header)
     return () => observer.disconnect()
-  }, [draw])
+  }, [draw, measure])
+
+  const pickTab = (key: StudentLiveTab) => {
+    setPanelFolded(false)
+    // A phone opens the sheet: half for the narration, all of it for a conversation or the route.
+    setSheet(value => key === 'stream' ? (value === 'full' ? 'full' : 'half') : 'full')
+  }
+
+  // The handle follows the finger and lets go at the nearest height; a tap moves between the stop only and half.
+  const onGrabDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const panel = panelRef.current
+    if (!panel || (event.pointerType === 'mouse' && event.button !== 0)) return
+    drag.current = { id: event.pointerId, startY: event.clientY, startHeight: panel.getBoundingClientRect().height, moved: false }
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+  }
+  const onGrabMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const current = drag.current, panel = panelRef.current, root = rootRef.current
+    if (!current || current.id !== event.pointerId || !panel || !root) return
+    const delta = current.startY - event.clientY
+    if (!current.moved && Math.abs(delta) < DRAG_PX) return
+    if (!current.moved) { current.moved = true; setDragging(true) }
+    const max = root.clientHeight - headTop.current
+    const min = Math.min(peekHeight.current || current.startHeight, current.startHeight)
+    panel.style.height = `${Math.round(Math.min(max, Math.max(min, current.startHeight + delta)))}px`
+  }
+  const onGrabUp = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const current = drag.current, panel = panelRef.current, root = rootRef.current
+    if (!current || current.id !== event.pointerId) return
+    drag.current = null
+    if (!current.moved || !panel || !root) return
+    dragEnded.current = true
+    const height = panel.getBoundingClientRect().height
+    const stops: [TwinSheet, number][] = [['peek', peekHeight.current], ['half', root.clientHeight * HALF_SHARE], ['full', root.clientHeight - headTop.current]]
+    const nearest = stops.reduce((best, item) => Math.abs(item[1] - height) < Math.abs(best[1] - height) ? item : best)[0]
+    panel.style.height = ''
+    setDragging(false)
+    setSheet(nearest)
+  }
+  const onGrabClick = () => {
+    // The click that ends a drag is not a tap.
+    if (dragEnded.current) { dragEnded.current = false; return }
+    setSheet(value => value === 'peek' ? 'half' : 'peek')
+  }
 
   return (
-    <div className="st-tw" data-swapped={swapped || undefined} data-folded={folded || undefined} data-sheet={sheetOpen ? 'open' : 'peek'}>
+    <div ref={rootRef} className="st-tw" data-swapped={swapped || undefined} data-folded={folded || undefined} data-sheet={sheet}
+      data-panel={panelFolded ? 'rail' : undefined} data-dragging={dragging || undefined}>
       <div ref={stageRef} className="st-tw__stage">
         <div className={swapped ? 'st-tw__lens st-tw__twin' : 'st-tw__main st-tw__twin'}>
-          <TwinStage render={stage} onRobotScreen={onRobotScreen} />
+          <TwinStage render={stage} onRobotScreen={onRobotScreen} inset={inset} />
         </div>
         <svg className="st-tw__leader" aria-hidden="true">
           <path ref={lineRef} />
@@ -341,18 +480,26 @@ function TwinFirstLayout({ stage, player, now, feed, vote, voteOpen, tabs, panel
       </div>
       {feed}
 
-      <section className="st-tw__panel" aria-label="Thông tin buổi tham quan" data-tab={tab}>
-        <button type="button" className="st-tw__grab" aria-expanded={sheetOpen}
-          aria-label={sheetOpen ? 'Thu gọn bảng thông tin' : 'Mở bảng thông tin'} onClick={() => setSheetOpen(value => !value)}>
+      <section ref={panelRef} className="st-tw__panel" aria-label="Thông tin buổi tham quan" data-tab={tab}>
+        <button type="button" className="st-tw__grab" aria-expanded={sheet !== 'peek'}
+          aria-label={sheet !== 'peek' ? 'Thu gọn bảng thông tin' : 'Mở bảng thông tin'}
+          onClick={onGrabClick} onPointerDown={onGrabDown} onPointerMove={onGrabMove} onPointerUp={onGrabUp} onPointerCancel={onGrabUp}>
           <span aria-hidden="true" />
         </button>
         {/* The tabs head the panel from a tablet up, so a picked tab opens right under them; a phone pins them to the bottom. */}
-        {tabs(() => setSheetOpen(true))}
+        <div className="st-tw__head">
+          {tabs(pickTab)}
+          <button type="button" className="st-icon-btn st-tw__fold" aria-expanded={!panelFolded}
+            aria-label={panelFolded ? 'Mở rộng bảng bên' : 'Thu gọn bảng bên'} title={panelFolded ? 'Mở rộng bảng bên' : 'Thu gọn bảng bên'}
+            onClick={() => setPanelFolded(value => !value)}>
+            {panelFolded ? <PanelRightOpen size={18} aria-hidden="true" /> : <PanelRightClose size={18} aria-hidden="true" />}
+          </button>
+        </div>
         {now}
-        {voteOpen && !sheetOpen && <button type="button" className="st-e-vote-call st-tw__vote-call" onClick={() => setSheetOpen(true)}>
+        {voteOpen && sheet === 'peek' && <button type="button" className="st-e-vote-call st-tw__vote-call" onClick={() => setSheet('half')}>
           <Vote size={16} aria-hidden="true" /><span>Đang mở bầu chọn điểm đến. Mở phiếu bầu</span><ArrowRight size={16} aria-hidden="true" />
         </button>}
-        {voteOpen && tab !== 'stream' && <button type="button" className="st-e-vote-call st-tw__vote-jump" onClick={onShowVote}>
+        {voteOpen && tab !== 'stream' && <button type="button" className="st-e-vote-call st-tw__vote-jump" onClick={() => { setPanelFolded(false); onShowVote() }}>
           <Vote size={16} aria-hidden="true" /><span>Đang mở bầu chọn điểm đến. Xem phiếu bầu</span><ArrowRight size={16} aria-hidden="true" />
         </button>}
         {vote && <div className="st-tw__vote">{vote}</div>}
