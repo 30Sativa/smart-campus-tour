@@ -2,9 +2,11 @@
 # AGENTS.md — `ai-assistant/`
 
 > **STATUS: text Q&A implemented.** `/v1/answer` service, backend endpoint
-> (`docs/architecture.md` §7.1) and the live web panel exist. Not yet done: nothing
-> writes Tour progress yet, so the POI snapshot stays `null` in practice;
-> STT/TTS, load test and container image.
+> (`docs/architecture.md` §7.1) and the live web panel exist. The backend sends the
+> POI snapshot once the robot reports arrival at a stop (Fleet Commands results,
+> ADR-0042); physical dispatch stays off until M2.3, so on the real robot it is
+> still `null`. Container image and EC2 deploy: `deploy/README.md`. Not yet done:
+> STT/TTS and load test.
 
 Student private Q&A service for CampusTour DT-AMR (Work Package 4). V1 uses one
 project language; multilingual and per-tour language selection are out of scope.
@@ -27,7 +29,7 @@ Each student's Q&A stays private. A “Điểm xem chung” uses one shared
 screen/session, so any answer shown there is shared with that room; it is not a
 count or identity for the students watching. The assistant must never control
 robot movement. Text Q&A meets this target; the backend snapshots the POI from
-the Tour's progress columns, which nothing writes yet.
+the Tour's progress columns, written when the robot reports arrival at a stop.
 
 It does not own person detection, obstacle avoidance, navigation goals, speed
 limits or any other movement decision. Those belong to `robot/`. In
@@ -46,11 +48,16 @@ the HTTP contract is `docs/architecture.md` §7.1.
   **uvicorn** (ADR-0016 addendum). Outbound HTTP uses the standard library.
 - LLM provider: **Google Gemini API** (Flash-tier model) behind a provider
   adapter interface. Model ID and key come from configuration only. One
-  provider in V1, no secondary provider.
+  provider active at a time (`AI_PROVIDER`); the alternatives are an
+  OpenAI-compatible gateway and Anthropic Claude (`AI_PROVIDER=anthropic`,
+  `ANTHROPIC_API_KEY`, default model `claude-haiku-5-5`, official `anthropic`
+  SDK — the one outbound call not made with the standard library; see the
+  ADR-0016 implementation update of 2026-11-26).
 - Tests and checks: standard-library **unittest**, **ruff**; an offline
   replay of the last live evaluation run (`evals/recorded/latest.json`). Tests
   never call the real provider.
-- Packaging: container image on server/cloud, private network only.
+- Packaging: container image (`Dockerfile`) on the backend EC2 host, private
+  Docker network only; deploy steps in `deploy/README.md`.
 
 Layout:
 
@@ -62,13 +69,16 @@ ai-assistant/
 │   ├── api.py          Starlette app: /v1/answer, /health, service-key check, safe logs
 │   ├── service.py      orchestration: guard -> cache -> context -> LLM -> parse -> sanitize
 │   ├── content.py      content-pack loader, contentVersion, context selection
+│   ├── retrieval.py    full pack, or chunked BM25 / hybrid RAG (ADR-0093; api.resolve_retrieval picks)
 │   ├── prompting.py    system prompt and prompt assembly
 │   ├── guards.py       normalization, robot-command refusal, answer sanitizing
 │   ├── cache.py        bounded TTL answer cache
 │   ├── resilience.py   circuit breaker, non-queuing concurrency limit
 │   ├── config.py       settings from environment
 │   ├── models.py       request/response schemas
-│   └── providers/      provider protocol, Gemini adapter, fake providers
+│   └── providers/      provider protocol, Gemini adapter and embedder, fake providers
+├── Dockerfile          production image (content pack baked in)
+├── deploy/             EC2 Compose project, host/SSH deploy scripts, env template
 ├── content/            approved Markdown content pack (campus/, pois/); rules in content/README.md
 ├── evals/              questions.json; recorded/latest.json (last live run); reports/ (untracked)
 ├── tests/
@@ -77,7 +87,12 @@ ai-assistant/
 
 Configuration (environment variables, values never committed):
 `AI_SERVICE_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, plus the budget/limit
-settings listed in §7.1. Local `.env` is untracked.
+settings listed in §7.1. Retrieval (ADR-0093): `AI_RETRIEVAL`
+(`auto` default: full pack up to `AI_RAG_AUTO_THRESHOLD_CHARS`, 24 000, then
+hybrid, or bm25 without a Gemini key; `full`, `bm25`, `hybrid`),
+`GEMINI_EMBED_MODEL`, `AI_RAG_TOP_K`, `AI_RAG_BUDGET_CHARS`,
+`AI_EMBED_TIMEOUT_SECONDS`, `AI_RAG_MIN_SIMILARITY` (hybrid, default 0 = off),
+`AI_EMBED_CACHE_DIR` (hybrid vector cache, default off). Local `.env` is untracked.
 
 Local run (inside `ai-assistant/`, after the one-time setup in
 `scripts/verify`): copy `.env.example` to `.env`, set `AI_SERVICE_KEY` and
@@ -132,16 +147,23 @@ Checks, in order:
   in CI).
 - `tests/` — service unit tests with fake providers and a fake clock; no
   network.
+- `scripts/eval_retrieval.py --retrieval bm25 --min-recall 0.9 --at 4` —
+  offline retrieval check (ADR-0093): for every evaluation question with
+  `needsContent`, the needed approved files must be in the BM25 top 4 for at
+  least 90% of questions. Prints recall@k, MRR, the average context size and
+  the misses. `--retrieval hybrid` measures with live Gemini embeddings.
 
 Content rules and the context-selection order are in `content/README.md`.
 
 Quality evaluation (step 3 of the plan): `scripts/run_eval.py` runs every
 gradable question in `evals/questions.json` through the real pipeline with
-Gemini (needs `.env`), grades it by keywords and writes
+the provider in `.env` (`AI_PROVIDER`; production uses `gemini`), grades it by keywords and writes
 `evals/reports/<time>-<model>.md` (untracked). A full live run also writes
 `evals/recorded/latest.json`; `tests/test_evaluation.py` replays it offline in
 `scripts/verify`, and fails if an answer that passed when recorded now fails
 (it guards the code path; prompt changes need a new live run).
+`--retrieval bm25|hybrid` compares RAG with the full pack; those runs are
+labelled `<model>+rag-<mode>` and never replace `latest.json`.
 
 ---
 

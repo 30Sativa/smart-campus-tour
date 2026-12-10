@@ -14,6 +14,8 @@ the mean over beams, 0..1. A pose is accepted when
 from __future__ import annotations
 
 import math
+import multiprocessing
+import time
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -261,3 +263,62 @@ def locate(field_, scans, candidates: list[tuple[str, Pose2D]], cfg: SearchConfi
                 res.source = name
                 break
     return res
+
+
+# ---------------------------------------------------------------- search in a child process
+class SearchFailed(Exception):
+    """The child process timed out, crashed or raised; the text says which."""
+
+
+class SearchCancelled(SearchFailed):
+    """cancelled() turned true while the search ran (a manual pose arrived)."""
+
+
+def _locate_child(conn, grid, resolution, origin_x, origin_y, scans, candidates, cfg, use_global):
+    try:
+        field_ = LikelihoodField(grid, resolution, origin_x, origin_y, cfg)
+        conn.send(('ok', locate(field_, scans, candidates, cfg, use_global)))
+    except Exception as e:      # the parent raises it as SearchFailed
+        conn.send(('error', f'{type(e).__name__}: {e}'))
+    finally:
+        conn.close()
+
+
+def locate_in_process(grid, resolution: float, origin_x: float, origin_y: float, scans, candidates,
+                      cfg: SearchConfig, use_global: bool, timeout: float,
+                      cancelled=lambda: False, poll: float = 0.1) -> Result:
+    """LikelihoodField + locate() in a child process; returns its Result or raises SearchFailed.
+
+    In the node's own process the search shares the GIL with the rclpy executor threads: on the khu1
+    map (416 m2 search box, MiniPC 5/12/2026) locate took 6.4 s alone, 48.6 s next to one busy Python
+    thread and 100.5 s next to three, and on the robot it had not finished after 170 s. 'spawn', not
+    'fork': the caller is a multi-threaded rclpy process."""
+    ctx = multiprocessing.get_context('spawn')
+    rx, tx = ctx.Pipe(duplex=False)
+    proc = ctx.Process(target=_locate_child, name='pose-bootstrap-search', daemon=True,
+                       args=(tx, grid, resolution, origin_x, origin_y, scans, candidates, cfg, use_global))
+    proc.start()
+    tx.close()
+    end = time.monotonic() + timeout
+    try:
+        while True:
+            if rx.poll(poll):
+                try:
+                    kind, value = rx.recv()
+                except EOFError:
+                    raise SearchFailed(f'search process exited without a result (code {proc.exitcode})') from None
+                if kind == 'ok':
+                    return value
+                raise SearchFailed(value)
+            if cancelled():
+                raise SearchCancelled('cancelled')
+            if time.monotonic() > end:
+                raise SearchFailed(f'search took longer than {timeout:.0f} s')
+    finally:
+        rx.close()
+        if proc.is_alive():
+            proc.terminate()
+        proc.join(2.0)
+        if proc.is_alive():
+            proc.kill()
+            proc.join()

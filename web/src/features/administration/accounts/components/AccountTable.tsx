@@ -39,7 +39,7 @@ function SortHeading({ field, label, sort, onSort }: {
   const direction = sortDirection(sort, field)
   return (
     <th scope="col" aria-sort={direction} className={thClass}>
-      <button type="button" aria-label={`Sắp xếp theo ${label}`} onClick={() => onSort(field)} className="inline-flex items-center gap-1.5 rounded-md text-left hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]">
+      <button type="button" aria-label={`Sắp xếp theo ${label}`} onClick={() => onSort(field)} className="inline-flex items-center gap-1.5 rounded-md text-left hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]">
         {label}<span className="text-[#94a3b8]" aria-hidden="true">{direction === 'ascending' ? '↑' : direction === 'descending' ? '↓' : '↕'}</span>
       </button>
     </th>
@@ -63,7 +63,8 @@ function AccountAction({ account, onAction, onEdit }: { account: AccountListItem
       <button
         type="button"
         onClick={() => onAction(account, action)}
-        className={buttonClass(account.isActive ? 'danger' : 'secondary', 'sm')}
+        // Secondary on every row: the danger tone belongs to the confirmation it opens, not to a list of rows.
+        className={buttonClass('secondary', 'sm')}
         aria-label={`${account.isActive ? 'Vô hiệu hóa' : 'Kích hoạt lại'} ${account.username}`}
       >
         {account.isActive ? 'Vô hiệu hóa' : 'Kích hoạt lại'}

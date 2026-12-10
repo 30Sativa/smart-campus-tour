@@ -37,13 +37,18 @@ backend/
 │   ├── verify
 │   └── scaffold-db
 ├── src/
-│   ├── SmartCampus.Domain/          Entities/, Exceptions/
-│   ├── SmartCampus.Application/     Common/, Features/{Accounts,Auth,FleetSync,Invitations,Pois,
-│   │                               Registrations,RegistrationReview,Representative,Routes,Simulation,StudentQuestions,StudentTour,Tours}/
-│   ├── SmartCampus.Infrastructure/  Authentication/, Integrations/{FleetSync,Invitations}/,
-│   │                               Persistence/{Repositories,Seeding}/
-│   └── SmartCampus.Api/             Common/, Controllers/, Hubs/, FleetRobotProvisionCommand.cs, ExceptionHandling/,
-│                                    Invitations/, Properties/, Program.cs, appsettings.json
+│   ├── SmartCampus.Domain/          Entities/ (+ *.Behavior.cs partials), Exceptions/
+│   ├── SmartCampus.Application/     Common/{Abstractions,Authentication,Behaviors,Exceptions,Models}/,
+│   │                                Features/{Accounts,AuditLogs,Auth,FleetCamera,FleetHead,FleetSync,
+│   │                                Infrastructure,Invitations,MapPoi,Profile,Registrations,RegistrationReview,
+│   │                                Representative,RobotCredentials,RobotDiagnostics,RosterEmailCorrection,
+│   │                                Routes,Simulation,StaffNotifications,StreamRelay,StudentQuestions,
+│   │                                StudentTour,Tours}/
+│   ├── SmartCampus.Infrastructure/  Authentication/, Integrations/{Assistant,FleetCamera,FleetHead,FleetSync,
+│   │                                Invitations,RobotDiagnostics,Tours}/, Monitoring/,
+│   │                                Persistence/{Extensions,Internal,Repositories,Seeding}/
+│   └── SmartCampus.Api/             ApiDocumentation/, BackgroundServices/, Cli/, Common/, Composition/,
+│                                    Controllers/, ExceptionHandling/, Hubs/, Properties/, Program.cs, appsettings.json
 └── tests/
     ├── SmartCampus.UnitTests/
     ├── SmartCampus.IntegrationTests/
@@ -82,6 +87,8 @@ scheduling/READY, frontend, or physical robot execution. Keep v1.1 snapshot
 immutable; v1.2 changes are Database First and require its additive patch or
 fresh snapshot followed by reviewed scaffolding. Never apply on shared/prod
 without the normal backup and database approval process.
+
+See `backend/docs/ARCHITECTURE.md` for the full refactored architecture, dependency rules, and feature placement guide.
 
 Compile-time dependencies: `Domain` has no project references; `Application`
 references `Domain`; `Infrastructure` references `Application` and `Domain`;

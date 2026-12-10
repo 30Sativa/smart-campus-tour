@@ -1,11 +1,38 @@
 #!/usr/bin/env bash
 # Verification for web/. Exit 0 = PASS, non-zero = FAIL.
+#
+# WEB_VERIFY_STAGE picks one part for the parallel CI jobs in
+# .github/workflows/web-verify.yml; unset (all) runs everything as before.
+#   check  npm ci, maps:check, typecheck, lint, build
+#   test   npm ci, vitest (dot reporter); WEB_VERIFY_SHARD=i/n runs only that vitest shard
+#   all    npm ci, maps:check, typecheck, lint, test, build (original order)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-npm ci
-npm run maps:check
-npm run typecheck
-npm run lint
-npm run test
-npm run build
+STAGE=${WEB_VERIFY_STAGE:-all}
+
+case "$STAGE" in
+  check)
+    npm ci
+    npm run maps:check
+    npm run typecheck
+    npm run lint
+    npm run build
+    ;;
+  test)
+    npm ci
+    npm run test -- --reporter=dot ${WEB_VERIFY_SHARD:+--shard="$WEB_VERIFY_SHARD"}
+    ;;
+  all)
+    npm ci
+    npm run maps:check
+    npm run typecheck
+    npm run lint
+    npm run test
+    npm run build
+    ;;
+  *)
+    echo "FAIL: WEB_VERIFY_STAGE must be check, test or all (got '$STAGE')." >&2
+    exit 1
+    ;;
+esac

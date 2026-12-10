@@ -1,14 +1,15 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Pagination, SearchField } from '../../../components/ui/ConsolePrimitives'
+import { LoadErrorPanel, Pagination, SearchField, Segmented } from '../../../components/ui/ConsolePrimitives'
 import { inputClass, rowClass, tdClass, thClass } from '../../../components/ui/ui-classes'
 import { CapacityBar } from '../../../components/ui/Charts'
-import { AdminErrorPanel, EmptyState, SkeletonRows } from '../AdminUi'
+import { SkeletonRows } from '../AdminUi'
 import { formatSlot } from '../admin-format'
 import { useDebouncedValue } from '../use-debounced-value'
 import { useTours } from './hooks'
 import { TOUR_STATE_FILTER_LABEL, TOUR_STATE_LABEL, tourError, tourStateLabel } from './tour-messages'
 import type { TourPhase, TourState } from './types'
+import { EmptyState } from '../../../components/ui/EmptyState'
 
 const PAGE_SIZE = 20
 const STATE_TONE: Record<TourState, string> = {
@@ -48,10 +49,7 @@ export function TourListPanel() {
   return <>
     <section aria-label="Danh sách Tour">
       <div className="flex min-h-10 flex-wrap items-center gap-2">
-        <div role="group" aria-label="Nhóm Tour" className="inline-flex flex-wrap gap-0.5 rounded-[10px] bg-[#eef2f6] p-[3px]">
-          {TABS.map(item => <button key={item.phase} type="button" aria-pressed={tab?.phase === item.phase} onClick={() => pickTab(item.phase)}
-            className={`min-h-8 rounded-lg px-2.5 py-1 text-xs font-semibold ${tab?.phase === item.phase ? 'bg-white text-[#173b59] shadow-[0_1px_2px_rgba(15,23,42,0.08)]' : 'text-[#475569]'}`}>{item.label}</button>)}
-        </div>
+        <Segmented label="Nhóm Tour" value={tab?.phase} options={TABS.map(item => ({ value: item.phase, label: item.label }))} onChange={pickTab} />
         <label className="flex items-center gap-2 whitespace-nowrap text-sm">Trạng thái<select aria-label="Trạng thái Tour" className={inputClass} value={everything ? 'ALL' : state} onChange={e => update('state', e.target.value)}>
           <option value="">Theo nhóm đang chọn</option>
           <option value="ALL">Tất cả</option>
@@ -61,8 +59,8 @@ export function TourListPanel() {
       </div>
       {/* Same place and least height as the calendar under it, so changing view does not move the table. */}
       <div className="mt-4 min-h-[26rem]"><div className="overflow-hidden rounded-xl border border-[#e2e8f0]">
-      {tours.isError ? <AdminErrorPanel title={tourError(tours.error)} onRetry={() => void tours.refetch()} /> : tours.isPending ? <SkeletonRows rows={4} label="Đang tải danh sách Tour" /> : tours.data.data.length === 0 ?
-        <EmptyState title="Chưa có Tour phù hợp" description="Tạo Tour mới từ một tuyến khả dụng hoặc đổi bộ lọc." /> :
+      {tours.isError ? <LoadErrorPanel title={tourError(tours.error)} onRetry={() => void tours.refetch()} /> : tours.isPending ? <SkeletonRows rows={4} label="Đang tải danh sách Tour" /> : tours.data.data.length === 0 ?
+        <EmptyState variant="empty" title="Chưa có Tour phù hợp" description="Tạo Tour mới từ một tuyến khả dụng hoặc đổi bộ lọc." /> :
         <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left" aria-label="Danh sách Tour">
           <thead className="border-b border-[#e2e8f0]"><tr>{['Tour', 'Thời gian', 'Tuyến', 'Đoàn đăng ký', 'Đã gửi thư mời', 'Trạng thái'].map(label => <th key={label} scope="col" className={thClass}>{label}</th>)}</tr></thead>
           <tbody className="divide-y divide-[#eef1f4]">{tours.data.data.map(tour => <tr key={tour.id} className={rowClass}>

@@ -58,6 +58,17 @@ const RS = ''
 export async function mockApi(page: Page, role: AccountRole | null, handlers: Handler[], options: MockOptions = {}): Promise<MockApi> {
   const log: MockApi = { unhandled: [], requests: [] }
   await page.clock.install({ time: NOW })
+  // The Student page reads narration aloud, and on Windows the browser voice reaches the speakers even headless.
+  // Zero volume keeps the speech events (and so the page's state) as they are, just silent.
+  await page.addInitScript(() => {
+    const speech = window.speechSynthesis
+    if (speech) {
+      const speak = speech.speak.bind(speech)
+      speech.speak = (utterance: SpeechSynthesisUtterance) => { utterance.volume = 0; speak(utterance) }
+    }
+    const play = HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) { this.muted = true; return play.call(this) }
+  })
   const auth: Handler[] = [
     {
       method: 'POST', path: '/api/auth/refresh',

@@ -113,7 +113,7 @@ Behavior in failure cases:
 | ACK timeout | DELIVERED → UNKNOWN; robot may have started. Block new GoTo; Operator reconciles. |
 | Unknown result | UNKNOWN keeps the open-GoTo slot (blocks the robot). A late valid TERMINAL resolves it; otherwise RECONCILED by the Operator, robot stays held with `NeedsInspection = 1` until on-site release **[§3.2 End Early row]**. |
 | Robot loses connection | Tour `NEEDS_ASSISTANCE` (`RobotDisconnected`). Commands are not changed by staleness alone. The robot stops locally within ≤3 s **[SRS §7; physical evidence M2.3]** and reports a local interruption as `FAILED` with its own reason, never `CANCELLED` **[§6]**. Reconnect on the same stream resumes polling and result retry; nothing resumes motion. |
-| Backend restart | On startup: every RUNNING Tour → `NEEDS_ASSISTANCE` (`BackendRestarted`); PENDING commands → EXPIRED; DELIVERED/ACCEPTED/UNKNOWN unchanged (late results still accepted). Dwell timers are not restored; nothing continues automatically **[§3.2]**. |
+| Backend restart | On startup: every RUNNING Tour → `NEEDS_ASSISTANCE` (`BackendRestarted`); PENDING commands → EXPIRED; DELIVERED/ACCEPTED/UNKNOWN unchanged (late results still accepted). Dwell timers are not restored; nothing continues automatically **[§3.2]**. *(Amended by ADR-0087, proposed: the Operator may Continue from a stored ARRIVED or from the start, or Retry a leg that ended otherwise; still nothing without a press.)* |
 | Fleet Bridge restart | New `streamId`. On its first poll, DELIVERED/ACCEPTED → UNKNOWN. The bridge must not re-execute anything from before restart; orphan Nav2 goals are a robot-local safety concern **[§6]**. |
 
 ### 4. Storage (implemented in M2.2)

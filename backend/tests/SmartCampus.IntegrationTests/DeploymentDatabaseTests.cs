@@ -1,3 +1,4 @@
+using SmartCampus.Infrastructure.Persistence.Repositories;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -67,6 +68,11 @@ public sealed class DeploymentDatabaseTests
                 Assert.Equal(1, await reassign.ExecuteNonQueryAsync());
             await using (var credentialUpdate = new SqlCommand("UPDATE dbo.Robots SET CredentialHash=0x0102 WHERE RobotCode=N'robot_registered_sql';", connection))
                 Assert.Equal(1, await credentialUpdate.ExecuteNonQueryAsync());
+            // ADR-0085: the display name can be renamed; the robot code is written once.
+            await using (var rename = new SqlCommand("UPDATE dbo.Robots SET DisplayName=N'Betea' WHERE RobotCode=N'robot_registered_sql';", connection))
+                Assert.Equal(1, await rename.ExecuteNonQueryAsync());
+            await using (var recode = new SqlCommand("UPDATE dbo.Robots SET RobotCode=N'amr_99' WHERE RobotCode=N'robot_registered_sql';", connection))
+                Assert.Equal(230, (await Assert.ThrowsAsync<SqlException>(() => recode.ExecuteNonQueryAsync())).Number);
         }
         finally
         {
@@ -315,7 +321,30 @@ public sealed class DeploymentDatabaseTests
     public async Task Bootstrap_AcceptsVerifiedV125SnapshotAndMarker()
     {
         Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.25.sql", "1.25"));
-        Assert.Equal("READY", await RunCurrentGuardAsync("snapshot-v1.26.sql", "1.26"));
+        Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.26.sql", "1.26"));
+        Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.27.sql", "1.27"));
+        Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.28.sql", "1.28"));
+        Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.29.sql", "1.29"));
+        Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.30.sql", "1.30"));
+        Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.32.sql", "1.32"));
+        Assert.Equal("READY", await RunCurrentGuardAsync("snapshot-v1.33.sql", "1.33"));
+    }
+
+    [SchemaV11Fact]
+    public async Task Bootstrap_RefusesAV127MarkerWithoutTheTrustedEvidenceColumns()
+    {
+        foreach (var sql in new[]
+        {
+            "ALTER TABLE dbo.MapDeploymentChecks DROP CONSTRAINT CK_MapDeploymentChecks_EvidencePhotoUrlsJson;",
+            "ALTER TABLE dbo.PoiVerificationRecords NOCHECK CONSTRAINT CK_PoiVerificationRecords_EvidencePhotoUrlsJson;",
+            "ALTER TABLE dbo.RouteTestRuns DROP CONSTRAINT CK_RouteTestRuns_EvidencePhotoUrlsJson; ALTER TABLE dbo.RouteTestRuns DROP COLUMN EvidencePhotoUrlsJson;",
+        })
+        {
+            var error = await Assert.ThrowsAsync<SqlException>(() => RunCurrentGuardAsync("snapshot-v1.27.sql", "1.27", sql));
+            Assert.Equal(51001, error.Number);
+        }
+        var marker = await Assert.ThrowsAsync<SqlException>(() => RunCurrentGuardAsync("snapshot-v1.26.sql", "1.27"));
+        Assert.Equal(51001, marker.Number);
     }
 
     [SchemaV11Fact]
@@ -555,7 +584,14 @@ public sealed class DeploymentDatabaseTests
             .Replace("$(SchemaHashV123)", await SnapshotHashAsync("snapshot-v1.23.sql"))
             .Replace("$(SchemaHashV124)", await SnapshotHashAsync("snapshot-v1.24.sql"))
             .Replace("$(SchemaHashV125)", await SnapshotHashAsync("snapshot-v1.25.sql"))
-            .Replace("$(SchemaHash)", await SnapshotHashAsync("snapshot-v1.26.sql"));
+            .Replace("$(SchemaHashV126)", await SnapshotHashAsync("snapshot-v1.26.sql"))
+            .Replace("$(SchemaHashV127)", await SnapshotHashAsync("snapshot-v1.27.sql"))
+            .Replace("$(SchemaHashV128)", await SnapshotHashAsync("snapshot-v1.28.sql"))
+            .Replace("$(SchemaHashV129)", await SnapshotHashAsync("snapshot-v1.29.sql"))
+            .Replace("$(SchemaHashV130)", await SnapshotHashAsync("snapshot-v1.30.sql"))
+            .Replace("$(SchemaHashV131)", await SnapshotHashAsync("snapshot-v1.31.sql"))
+            .Replace("$(SchemaHashV132)", await SnapshotHashAsync("snapshot-v1.32.sql"))
+            .Replace("$(SchemaHash)", await SnapshotHashAsync("snapshot-v1.33.sql"));
         await using var command = new SqlCommand(guard, connection);
         return await command.ExecuteScalarAsync();
     }
@@ -634,6 +670,28 @@ public sealed class DeploymentDatabaseTests
     {
         await using var database = await DatabaseWithReviewedGrantsAsync();
         await database.ExecuteAsync("REVOKE UPDATE (CurrentTourId) ON OBJECT::dbo.Robots FROM campus_tour_app;");
+
+        var error = await Assert.ThrowsAsync<SqlException>(() => RunCheckOnlyGrantsAsync(database));
+
+        Assert.Equal(51005, error.Number);
+    }
+
+    [SchemaV17Fact]
+    public async Task CheckOnly_RefusesRuntimeThatCannotRenameARobot()
+    {
+        await using var database = await DatabaseWithReviewedGrantsAsync();
+        await database.ExecuteAsync("REVOKE UPDATE (DisplayName) ON OBJECT::dbo.Robots FROM campus_tour_app;");
+
+        var error = await Assert.ThrowsAsync<SqlException>(() => RunCheckOnlyGrantsAsync(database));
+
+        Assert.Equal(51005, error.Number);
+    }
+
+    [SchemaV17Fact]
+    public async Task CheckOnly_RefusesRuntimeThatCanRewriteARobotCode()
+    {
+        await using var database = await DatabaseWithReviewedGrantsAsync();
+        await database.ExecuteAsync("GRANT UPDATE (RobotCode) ON OBJECT::dbo.Robots TO campus_tour_app;");
 
         var error = await Assert.ThrowsAsync<SqlException>(() => RunCheckOnlyGrantsAsync(database));
 

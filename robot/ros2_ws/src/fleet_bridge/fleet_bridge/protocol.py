@@ -101,6 +101,12 @@ def build_report(
     localized: bool | None = None,
     motion_ready: bool | None = None,
     fault_code: str | None = None,
+    planned_path: dict[str, object] | None = None,
+    host_id: str | None = None,
+    hostname: str | None = None,
+    nav_active: bool | None = None,
+    bridge_commit: str | None = None,
+    bridge_build: int | None = None,
 ) -> dict[str, object]:
     if not ROBOT_CODE_PATTERN.fullmatch(robot_code):
         raise ValueError('robot code is not valid for Fleet Sync v1')
@@ -117,7 +123,7 @@ def build_report(
     if status in {'NAVIGATING', 'ARRIVED', 'FAILED'} and not leg_id:
         raise ValueError('legId is required for leg-specific execution statuses')
 
-    return {
+    report = {
         'robotId': robot_code,
         'streamId': canonical_stream,
         'seq': seq,
@@ -132,6 +138,22 @@ def build_report(
         'faultCode': fault_code,
         'batteryPercent': None,
     }
+    # Optional (ADR-0082): sent only when there is a path, so a report without one is exactly the v1 fixture.
+    if planned_path is not None:
+        report['plannedPath'] = planned_path
+    # Optional: sent on the first accepted Fleet Sync after startup to identify the physical Mini PC.
+    if host_id:
+        report['hostId'] = host_id
+    if hostname:
+        report['hostname'] = hostname
+    if nav_active is not None:
+        report['navActive'] = nav_active
+    # Optional (ADR-0096): the runtime commit and build, sent with the host identity until a report is accepted.
+    if bridge_commit:
+        report['bridgeCommit'] = bridge_commit
+        if bridge_build is not None:
+            report['bridgeBuild'] = bridge_build
+    return report
 
 
 def serialize_report(report: dict[str, object]) -> str:
