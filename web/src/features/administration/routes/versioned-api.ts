@@ -12,6 +12,10 @@ export type RouteTestRun = {
   checkedByName?: string | null; participatingStaffName?: string | null
   /** ADR-0065: the revision stop ids in the order driven, on a route where Viewers choose the next stop. */
   traversedStopIds?: string[] | null
+  /** The driven steps named from the run's own revision; an older server omits it. */
+  traversedStops?: Array<{ stopId: string; stopOrder: number; name: string; poiRevisionId: string }> | null
+  /** ADR-0078: the photos saved with the run; an older server omits them. */
+  evidencePhotoUrls?: string[] | null
 }
 /** ADR-0065: one directed leg a voting route still has to drive in a PASS run. Null ids are the start and the end. */
 export type RouteMissingLeg = { fromStopId: string | null; fromName: string; toStopId: string | null; toName: string }
@@ -21,12 +25,19 @@ export type RouteSharedResultRevision = { revisionId: string; revisionNumber: nu
 export type RouteScheduleFit = 'UNKNOWN' | 'FITS' | 'OVER_RECOMMENDED' | 'TOO_LONG_FOR_SHIFT'
 export type VersionedRoute = {
   routeId: string; revisionId: string; revisionNumber: number; name: string; description: string | null
-  mapVersionId: string; mapKey: string; mapPackageSha256: string; startX: number; startY: number; startYaw: number
+  mapVersionId: string; mapKey: string; mapPackageSha256: string
+  /** Area display name and version number from the backend; an older server omits them. */
+  mapAreaName?: string | null; mapVersionNumber?: number | null
+  startX: number; startY: number; startYaw: number
   endMode: 'POSE' | 'LAST_POI'; endX: number | null; endY: number | null; endYaw: number | null
   configurationFingerprint: string; isSubmitted: boolean; verificationStatus: string; effectiveTestRunId: string | null
   durationStatus: string; dwellDurationSeconds: number; stops: Array<{ /** `RouteRevisionStops.Id`; an older server omits it. */ id?: string; poiRevisionId: string; sourcePoiVerificationRecordId: string; stopOrder: number; dwellSeconds: number; headSteps: Array<{ preset: 'FRONT' | 'LEFT' | 'RIGHT'; holdSeconds: number }>; name: string; x: number; y: number; yaw: number; cameraPreset: string
     /** ADR-0061: the POI the stop's revision belongs to; an older server omits it. */
-    poiProposalId?: string | null }>
+    poiProposalId?: string | null
+    /** ADR-0060: the approved narration saved with this revision, read by its Tours; null when the POI had none. */
+    narrationText?: string | null
+    /** ADR-0060: the POI's approved narration version when it is newer than the one saved here; an older server omits it. */
+    newerNarrationRevisionNumber?: number | null }>
   /** Open for new Tours. Off does not affect Tours already scheduled. */
   isActive: boolean
   /** Opaque concurrency token for deactivate/activate. */
@@ -35,6 +46,8 @@ export type VersionedRoute = {
   scheduleFit?: RouteScheduleFit; expectedDurationSeconds?: number | null
   /** ADR-0062: stops whose POI is retired or discarded now; no new Tour on this revision. An older server omits it. */
   retiredPoiNames?: string[]
+  /** ADR-0066: a robot on this route's map is ready to run a Tour now. Only `false` blocks; an older server omits it. */
+  hasReadyRobot?: boolean
   /** Other submitted saves with this path, and the Tours still to run on this save. An older server omits them. */
   sharedResultRevisions?: RouteSharedResultRevision[]; scheduledTours?: RouteScheduledTour[]
   /** ADR-0065: Viewers vote for the next POI; the order after the first POI is not fixed. An older server omits it. */

@@ -29,7 +29,7 @@ function renderPage() {
 
 async function pickEverything() {
   renderPage()
-  await screen.findByRole('option', { name: 'Tầng 6 · floor6 · phiên bản 2' })
+  await screen.findByRole('option', { name: 'Tầng 6 · v2' })
   fireEvent.change(screen.getByLabelText('Phiên bản bản đồ'), { target: { value: 'map-v1' } })
   await screen.findByRole('option', { name: /amr-01/ })
   fireEvent.change(screen.getByLabelText('Robot đã ghi pose'), { target: { value: 'amr-01' } })
@@ -63,23 +63,42 @@ describe('Technical POI file import', () => {
   // Round 2 W3: a passed check is history (ADR-0028), not proof a robot can use the map now.
   it('reads the chosen map\'s passed check as Từng kiểm tra triển khai đạt', async () => {
     renderPage()
-    await screen.findByRole('option', { name: 'Tầng 6 · floor6 · phiên bản 2' })
+    await screen.findByRole('option', { name: 'Tầng 6 · v2' })
     fireEvent.change(screen.getByLabelText('Phiên bản bản đồ'), { target: { value: 'map-v1' } })
     expect(await screen.findByText('Từng kiểm tra triển khai đạt')).toBeInTheDocument()
     expect(screen.queryByText('Đã kiểm tra triển khai đạt')).not.toBeInTheDocument()
   })
 
+  it('says a passed map has no ready robot now, without the green, when no robot is ready on it (3.6)', async () => {
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
+      const path = new URL(String(input), 'http://test.local').pathname
+      if (path === '/api/maps/versions') return envelope([{ map, technicalCheckStatus: 'PASSED', canUseForPoiPreparation: true, currentlyDeployedOn: [] }])
+      if (path === '/api/technical/physical-robots') return envelope([otherRobot])
+      return envelope(null, 404)
+    })
+    renderPage()
+    await screen.findByRole('option', { name: /amr-02/ })
+    fireEvent.change(screen.getByLabelText('Phiên bản bản đồ'), { target: { value: 'map-v1' } })
+    const badge = await screen.findByText('Từng kiểm tra triển khai đạt · chưa có robot sẵn sàng')
+    expect(badge.className).toMatch(/f6f8fb/)
+    expect(screen.getByLabelText('Robot đã ghi pose')).toHaveValue('')
+  })
+
   it('chooses the robot ready on the chosen version, and warns before import when another robot is chosen', async () => {
     renderPage()
-    await screen.findByRole('option', { name: 'Tầng 6 · floor6 · phiên bản 2' })
+    await screen.findByRole('option', { name: 'Tầng 6 · v2' })
     await waitFor(() => expect(requests.some(item => item.path === '/api/technical/physical-robots')).toBe(true))
     await screen.findByRole('option', { name: /amr-01/ })
     fireEvent.change(screen.getByLabelText('Phiên bản bản đồ'), { target: { value: 'map-v1' } })
     expect(screen.getByLabelText('Robot đã ghi pose')).toHaveValue('amr-01')
-    expect(screen.getByRole('option', { name: /amr-01 .* · sẵn sàng trên bản đồ này$/ })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: /amr-02 .* · chưa sẵn sàng trên bản đồ này$/ })).toBeInTheDocument()
+    // Round 7 (3.6): the connection status left the option; readiness on the chosen map is what matters here.
+    expect(screen.getByRole('option', { name: 'AMR 01 · amr-01 · sẵn sàng trên bản đồ này' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'AMR 02 · amr-02 · chưa sẵn sàng trên bản đồ này' })).toBeInTheDocument()
+    expect(screen.queryByText(/Robot chưa sẵn sàng trên bản đồ này/)).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Robot đã ghi pose'), { target: { value: 'amr-02' } })
+    // Said at once, before any file is chosen (ADR-0066 robotReadiness).
+    expect(screen.getByText('Robot chưa sẵn sàng trên bản đồ này: POI vẫn nhập được nhưng không được ghi Đạt, sẽ vào hàng chờ kiểm chứng.')).toBeInTheDocument()
     previewReadiness = { ready: false, code: 'ROBOT_MAP_NOT_ASSIGNED', message: 'Robot amr-02 đang gán Betea · betea · phiên bản 1, không phải bản đồ này.' }
     const input = document.getElementById('import-files') as HTMLInputElement
     fireEvent.change(input, { target: { files: [new File(['id: POI_02'], 'poi_02.yaml')] } })
@@ -93,10 +112,10 @@ describe('Technical POI file import', () => {
 
     expect(await screen.findByText('POI_02')).toBeInTheDocument()
     expect(screen.getByText('Tạo POI mới')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Nhập' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Nhập 1 điểm' })).toBeDisabled()
 
     fireEvent.change(screen.getByLabelText('Ghi chú bằng chứng'), { target: { value: 'Ghi tại Tầng 6.' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Nhập' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập 1 điểm' }))
 
     const result = within(await screen.findByRole('region', { name: 'Kết quả nhập POI' }))
     expect(result.getByText('POI_02')).toBeInTheDocument()
@@ -119,7 +138,7 @@ describe('Technical POI file import', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xem trước' }))
     await screen.findByText('POI_02')
     fireEvent.change(screen.getByLabelText('Ghi chú bằng chứng'), { target: { value: 'Ghi tại Tầng 6.' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Nhập' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập 1 điểm' }))
     const result = within(await screen.findByRole('region', { name: 'Kết quả nhập POI' }))
     expect(result.getByText('Chờ kiểm chứng')).toBeInTheDocument()
     expect(result.getByText(/1 POI chờ kiểm chứng nằm ở trang Kiểm chứng POI/)).toBeInTheDocument()
@@ -138,7 +157,7 @@ describe('Technical POI file import', () => {
     const rows = await list.findAllByRole('row')
     expect(rows).toHaveLength(3)
     expect(rows[1]).toHaveTextContent('POI_02')
-    expect(rows[1]).toHaveTextContent('Tầng 6 · floor6 · phiên bản 2')
+    expect(rows[1]).toHaveTextContent('Tầng 6 · v2')
     expect(rows[1]).toHaveTextContent('Chờ kiểm chứng')
     expect(rows[1]).toHaveTextContent('Chưa có')
     expect(rows[2]).toHaveTextContent('Đạt · Ghi pose trực tiếp trên robot')
@@ -153,7 +172,7 @@ describe('Technical POI file import', () => {
 
     expect(await screen.findByText(badFile.errorMessage)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Ghi chú bằng chứng'), { target: { value: 'Ghi chú' } })
-    expect(screen.getByRole('button', { name: 'Nhập' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Nhập 2 điểm' })).toBeDisabled()
   })
 
   it('refreshes the preview when the server refuses the import', async () => {
@@ -163,7 +182,7 @@ describe('Technical POI file import', () => {
     await screen.findByText('POI_02')
     previewFiles = [badFile]
     fireEvent.change(screen.getByLabelText('Ghi chú bằng chứng'), { target: { value: 'Ghi chú' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Nhập' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập 1 điểm' }))
 
     expect(await screen.findByText(badFile.errorMessage)).toBeInTheDocument()
     await waitFor(() => expect(requests.filter(item => item.path === '/api/technical/poi-imports/preview')).toHaveLength(2))
@@ -199,6 +218,6 @@ describe('Technical POI file import', () => {
     fireEvent.change(document.getElementById('import-files') as HTMLInputElement, { target: { files: [new File(['x'], 'other.yaml')] } })
 
     expect(screen.queryByText('POI_02')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Nhập' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Nhập \d+ điểm$/ })).not.toBeInTheDocument()
   })
 })

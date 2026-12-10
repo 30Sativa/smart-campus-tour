@@ -1,7 +1,7 @@
 # ADR-0060: POI narration as its own versioned content, approved by a second Staff
 
 Date: 2026-11-15
-Status: accepted by the owner (task brief 15/11/2026); implemented in backend, web in a later PR
+Status: accepted by the owner (task brief 15/11/2026); implemented in backend, web in a later PR. Partially superseded by ADR-0079
 Partially supersedes: ADR-0031 (where narration is stored and when it is required)
 
 ## Context

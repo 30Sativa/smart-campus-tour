@@ -39,9 +39,25 @@ permission to execute it.
   `robot nav --fleet` runs; NTP gate, restart policy, offline end-to-end evidence, install steps.
 - [Nav2 Baseline V3](nav2-baseline-v3.md) — V2 + BT timeout 200 ms + cancel guards so an
   orphan goal never drives alongside a recovery Spin (offline proof, hardware acceptance).
+- [Nav2 Baseline V4](nav2-baseline-v4.md) — V3 + the robot waits 5 s for a way instead of cycling
+  recoveries, gentler starts, planner tolerance for a person on the POI, and mode_manager/bridge at
+  50 Hz so no smoother step is skipped (robot 30/11 evidence, sim over 3 seeds, acceptance).
+- [Demo acceptance](acceptance-demo.md) — one procedure for the demo candidate: PCB V2, localization,
+  command chain, camera, people, tour, sonar.
 - [Depth camera](depth-camera.md) — Astra Pro depth in the local costmap beside the LiDAR
   (`robot nav --camera`, off by default): CAD mount, lean driver, measured cost, offline costmap
-  check, why it does not stop the robot for a low obstacle ahead, hardware test plan.
+  check, why it does not stop the robot for a low obstacle ahead, hardware test plan; camera mode
+  also in the global costmap with recoveries that keep the robot's surroundings (ADR-0068).
+- [Sonar perception](sonar-perception.md) — why the SR04T costmap layer failed goals (root cause),
+  the opt-in `sonar_mode` speed guard (Nav2 collision_monitor + blind-zone memory, ADR-0069),
+  what the four corner sonars can and cannot see, offline scenarios, hardware acceptance.
+- [Sonar FB status proposal](sonar-fb-status-proposal.md) — **proposal, not implemented**: FB
+  fields 33–40 (per-sonar result code + measurement counter), REP-117 values in `stm32_bridge`,
+  direct "too close" in `sonar_memory`; first a hardware test of what the SR04T outputs at 0.05–0.25 m.
+- [Sonar T0 check](sonar-t0-check.md) — measure the four SR04T on the robot before any sonar
+  change: read-only FB capture (`sonar_watch.py`), steps T0.0–T0.10, what needs external
+  equipment, and which result decides memory, FB status, TX buffer and compatibility.
+- [Perception + navigation](perception-navigation.md) — LiDAR, depth and sonar as one AMR: measured coverage, weak points, layered proposal, rollout and integration tests (25/11/2026)
 - [Runtime deploy and rollback](runtime-deploy.md) — how the MiniPC runtime
   differs from source today, staging an immutable overlay from one commit, and
   rolling back by sourcing the previous overlay.

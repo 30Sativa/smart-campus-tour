@@ -17,5 +17,5 @@ export const REASON_GUIDE: Record<string, string> = {
   HeadFailure: 'Kiểm tra cơ cấu đầu xoay, rồi Thử lại FRONT (mã lệnh mới). Chặng kế chỉ được gửi sau khi FRONT hoàn tất.',
   StreamUnavailable: 'Chặng hiện tại vẫn chạy; robot sẽ đứng giữ khi tới POI. Sửa nguồn hình, rồi Chạy lại POI để bắt đầu lượt quan sát mới.',
   CommandUnknown: 'Đối chiếu trạng thái robot trước khi thử lại; không gửi lại lệnh mù.',
-  BackendRestarted: 'Không tự tiếp tục sau khi backend khởi động lại. Kiểm tra robot tại chỗ rồi Kết thúc sớm.',
+  BackendRestarted: 'Không tự tiếp tục sau khi backend khởi động lại. Xem kết quả lệnh của chặng: robot đã tới nơi thì Tiếp tục, đã dừng thì Thử lại chặng; lệnh chưa rõ kết quả thì Đối soát hoặc Kết thúc sớm.',
 }

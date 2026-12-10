@@ -30,6 +30,46 @@ public sealed class EfInvitationRepository(ApplicationDbContext context) : IInvi
     public Task<AuditLog?> LatestSendAsync(Guid invitationId, CancellationToken ct) =>
         context.AuditLogs.AsNoTracking().Where(a => a.EntityId == invitationId.ToString("D") && a.Action == InvitationAudit.Requested)
             .OrderByDescending(a => a.Id).FirstOrDefaultAsync(ct);
+    public Task<AuditLog?> LatestReissueAuditAsync(Guid invitationId, CancellationToken ct) =>
+        context.AuditLogs.AsNoTracking().Where(a => a.EntityType == "Invitation" && a.EntityId == invitationId.ToString("D") &&
+                (a.Action == InvitationReissueRequests.Requested || a.Action == InvitationReissueRequests.Decided))
+            .OrderByDescending(a => a.Id).FirstOrDefaultAsync(ct);
+    public async Task<IReadOnlyList<PendingReissueRequest>> PendingReissueRequestsAsync(CancellationToken ct)
+    {
+        var requests = await context.AuditLogs.AsNoTracking().Where(a => a.EntityType == "Invitation" &&
+                a.Action == InvitationReissueRequests.Requested && !context.AuditLogs.Any(newer =>
+                    newer.EntityType == a.EntityType && newer.EntityId == a.EntityId && newer.Id > a.Id &&
+                    (newer.Action == InvitationReissueRequests.Requested || newer.Action == InvitationReissueRequests.Decided)))
+            .OrderBy(a => a.Id).ToArrayAsync(ct);
+        var ids = requests.Select(a => Guid.Parse(a.EntityId)).ToArray();
+        var invitations = await context.Invitations.AsNoTracking().Include(i => i.RosterRow).ThenInclude(r => r.Registration)
+            .ThenInclude(g => g.Tour).Where(i => ids.Contains(i.Id) && i.RosterRow.IsActive).ToDictionaryAsync(i => i.Id, ct);
+        return requests.Where(a => invitations.ContainsKey(Guid.Parse(a.EntityId)))
+            .Select(a => new PendingReissueRequest(a, invitations[Guid.Parse(a.EntityId)]))
+            .Where(p => InvitationReissueRequests.IsPending(p.Request, p.Invitation)).ToArray();
+    }
+    public async Task<IReadOnlyList<DateTimeOffset>> ResendTimesAsync(Guid invitationId, Guid actor, DateTimeOffset since, CancellationToken ct) =>
+        await context.AuditLogs.AsNoTracking().Where(a => a.EntityType == "Invitation" && a.EntityId == invitationId.ToString("D") &&
+                a.Action == InvitationResendRequests.Resend && a.ActorUserId == actor && a.OccurredAt > since)
+            .Select(a => a.OccurredAt).ToArrayAsync(ct);
+    public Task<AuditLog?> LatestResendRequestAuditAsync(Guid invitationId, CancellationToken ct) =>
+        context.AuditLogs.AsNoTracking().Where(a => a.EntityType == "Invitation" && a.EntityId == invitationId.ToString("D") &&
+                (a.Action == InvitationResendRequests.Requested || a.Action == InvitationResendRequests.Decided))
+            .OrderByDescending(a => a.Id).FirstOrDefaultAsync(ct);
+    public async Task<IReadOnlyList<PendingResendRequest>> PendingResendRequestsAsync(CancellationToken ct)
+    {
+        var requests = await context.AuditLogs.AsNoTracking().Where(a => a.EntityType == "Invitation" &&
+                a.Action == InvitationResendRequests.Requested && !context.AuditLogs.Any(newer =>
+                    newer.EntityType == a.EntityType && newer.EntityId == a.EntityId && newer.Id > a.Id &&
+                    (newer.Action == InvitationResendRequests.Requested || newer.Action == InvitationResendRequests.Decided)))
+            .OrderBy(a => a.Id).ToArrayAsync(ct);
+        var ids = requests.Select(a => Guid.Parse(a.EntityId)).ToArray();
+        var invitations = await context.Invitations.AsNoTracking().Include(i => i.RosterRow).ThenInclude(r => r.Registration)
+            .ThenInclude(g => g.Tour).Where(i => ids.Contains(i.Id) && i.RosterRow.IsActive).ToDictionaryAsync(i => i.Id, ct);
+        return requests.Where(a => invitations.ContainsKey(Guid.Parse(a.EntityId)))
+            .Select(a => new PendingResendRequest(a, invitations[Guid.Parse(a.EntityId)]))
+            .Where(p => InvitationResendRequests.IsPending(p.Request, p.Invitation)).ToArray();
+    }
     public Task<bool> HasResultAsync(Guid attemptId, CancellationToken ct) =>
         context.AuditLogs.AnyAsync(a => a.CorrelationId == attemptId && a.Action == InvitationAudit.Result, ct);
     public Task<bool> HasStartedAsync(Guid attemptId, CancellationToken ct) =>
@@ -59,6 +99,19 @@ public sealed class EfInvitationRepository(ApplicationDbContext context) : IInvi
                 context.AuditLogs.Any(start => start.CorrelationId == a.CorrelationId && start.Action == TourCancelNoticeAudit.Started && start.OccurredAt < staleBefore)))
             .OrderBy(a => a.Id).Take(20).Select(a => new EmailWorkItem(a.CorrelationId!.Value,
                 context.AuditLogs.Any(start => start.CorrelationId == a.CorrelationId && start.Action == TourCancelNoticeAudit.Started))).ToArrayAsync(ct);
+    public Task<AuditLog?> GetRevokeNoticeAsync(Guid attemptId, CancellationToken ct) =>
+        context.AuditLogs.AsNoTracking().SingleOrDefaultAsync(a => a.CorrelationId == attemptId && a.Action == InvitationRevokeNotice.Requested, ct);
+    public Task<bool> HasRevokeNoticeStartedAsync(Guid attemptId, CancellationToken ct) =>
+        context.AuditLogs.AnyAsync(a => a.CorrelationId == attemptId && a.Action == InvitationRevokeNotice.Started, ct);
+    public Task<bool> HasRevokeNoticeResultAsync(Guid attemptId, CancellationToken ct) =>
+        context.AuditLogs.AnyAsync(a => a.CorrelationId == attemptId && a.Action == InvitationRevokeNotice.Result, ct);
+    public async Task<IReadOnlyList<EmailWorkItem>> PendingRevokeNoticesAsync(DateTimeOffset staleBefore, CancellationToken ct) =>
+        await context.AuditLogs.AsNoTracking().Where(a => a.Action == InvitationRevokeNotice.Requested &&
+            !context.AuditLogs.Any(result => result.CorrelationId == a.CorrelationId && result.Action == InvitationRevokeNotice.Result) &&
+            (!context.AuditLogs.Any(start => start.CorrelationId == a.CorrelationId && start.Action == InvitationRevokeNotice.Started) ||
+                context.AuditLogs.Any(start => start.CorrelationId == a.CorrelationId && start.Action == InvitationRevokeNotice.Started && start.OccurredAt < staleBefore)))
+            .OrderBy(a => a.Id).Take(20).Select(a => new EmailWorkItem(a.CorrelationId!.Value,
+                context.AuditLogs.Any(start => start.CorrelationId == a.CorrelationId && start.Action == InvitationRevokeNotice.Started))).ToArrayAsync(ct);
     public Task<AuditLog?> GetRosterExpiryNoticeAsync(Guid attemptId, CancellationToken ct) =>
         context.AuditLogs.AsNoTracking().SingleOrDefaultAsync(a => a.CorrelationId == attemptId && a.Action == RosterExpiryNoticeAudit.Requested, ct);
     public Task<bool> HasRosterExpiryNoticeStartedAsync(Guid attemptId, CancellationToken ct) =>
@@ -101,6 +154,15 @@ public sealed class EfInvitationRepository(ApplicationDbContext context) : IInvi
                 !context.AuditLogs.Any(newer => newer.EntityType == a.EntityType && newer.Action == a.Action &&
                     newer.CorrelationId == a.CorrelationId && newer.Id > a.Id)))
             .OrderBy(a => a.Id).ToArrayAsync(ct);
+        // ADR-0086: reissue requests and decisions are few per invitation; all of them, so the read names the latest.
+        var reissue = await context.AuditLogs.AsNoTracking().Where(a => a.EntityType == "Invitation" && ids.Contains(a.EntityId) &&
+            (a.Action == InvitationReissueRequests.Requested || a.Action == InvitationReissueRequests.Decided)).ToArrayAsync(ct);
+        // ADR-0089: resend requests and answers, and the owner's own resends (at most a few a day each), for the limit.
+        var representative = registration.RepresentativeUserId;
+        var resend = await context.AuditLogs.AsNoTracking().Where(a => a.EntityType == "Invitation" && ids.Contains(a.EntityId) &&
+            (a.Action == InvitationResendRequests.Requested || a.Action == InvitationResendRequests.Decided ||
+                a.Action == InvitationResendRequests.Resend && a.ActorUserId == representative)).ToArrayAsync(ct);
+        audits = audits.Concat(reissue).Concat(resend).OrderBy(a => a.Id).ToArray();
         // One aggregate row per invitation instead of hydrating closed-session history. Sessions are never deleted
         // and reissue keeps the Invitation row, so MIN(CreatedAt) is the first entry across reissues. LastSeenAt only
         // moves forward and sessions are sequential (UX_BrowserSessions_OneOpen), so MAX is the latest session's.

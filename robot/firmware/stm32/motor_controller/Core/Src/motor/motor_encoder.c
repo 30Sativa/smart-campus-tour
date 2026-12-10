@@ -1,16 +1,34 @@
 #include "motor/motor_encoder.h"
 
 #include "main.h"
+#include "board.h"
 
 /* MotorEncoder_Tick chay trong SysTick: giu ngan ke ca o build -O0. */
 #pragma GCC optimize("O2")
 
 #define ENC_LEFT_TIM        TIM3   /* PB4 = CH1 (A), PB5 = CH2 (B) */
-#define ENC_RIGHT_TIM       TIM8   /* PC6 = CH1 (A), PB8 = CH2 (B) */
 #define ENC_LEFT_A_PIN      4U     /* GPIOB */
 #define ENC_LEFT_B_PIN      5U     /* GPIOB */
-#define ENC_RIGHT_A_PIN     6U     /* GPIOC */
-#define ENC_RIGHT_B_PIN     8U     /* GPIOB, cung la BOOT0 */
+#if BOARD_PCB_V2
+/* PCB V2: encoder phai roi khoi PB8 (BOOT0) sang TIM1 PA8/PA9 (board.h). */
+#define ENC_RIGHT_TIM       TIM1   /* PA8 = CH1 (A), PA9 = CH2 (B) */
+#define ENC_RIGHT_A_PORT    GPIOA
+#define ENC_RIGHT_A_PIN     8U
+#define ENC_RIGHT_A_AF      GPIO_AF6_TIM1
+#define ENC_RIGHT_B_PORT    GPIOA
+#define ENC_RIGHT_B_PIN     9U
+#define ENC_RIGHT_B_AF      GPIO_AF6_TIM1
+#define ENC_RIGHT_TIM_CLK_ENABLE()  __HAL_RCC_TIM1_CLK_ENABLE()
+#else
+#define ENC_RIGHT_TIM       TIM8   /* PC6 = CH1 (A), PB8 = CH2 (B) */
+#define ENC_RIGHT_A_PORT    GPIOC
+#define ENC_RIGHT_A_PIN     6U
+#define ENC_RIGHT_A_AF      GPIO_AF4_TIM8
+#define ENC_RIGHT_B_PORT    GPIOB
+#define ENC_RIGHT_B_PIN     8U     /* cung la BOOT0 */
+#define ENC_RIGHT_B_AF      GPIO_AF10_TIM8
+#define ENC_RIGHT_TIM_CLK_ENABLE()  __HAL_RCC_TIM8_CLK_ENABLE()
+#endif
 #define ENC_RX_EN_PIN       9U     /* GPIOB -> G cua AM26LV32E */
 
 static volatile uint8_t encoder_hw_ready = 0U;
@@ -66,6 +84,7 @@ void MotorEncoder_Init(void)
 	encoder_hw_ready = 0U;
 	MotorEncoderCore_Init(1U);
 
+	__HAL_RCC_GPIOA_CLK_ENABLE();
 	__HAL_RCC_GPIOB_CLK_ENABLE();
 	__HAL_RCC_GPIOC_CLK_ENABLE();
 
@@ -80,14 +99,14 @@ void MotorEncoder_Init(void)
 	/* 2. Timer o che do input truoc, roi moi giao chan cho AF: chan khong
 	 *    bao gio bi timer lai ra. */
 	__HAL_RCC_TIM3_CLK_ENABLE();
-	__HAL_RCC_TIM8_CLK_ENABLE();
+	ENC_RIGHT_TIM_CLK_ENABLE();
 	MotorEncoder_ConfigTimer(ENC_LEFT_TIM);
 	MotorEncoder_ConfigTimer(ENC_RIGHT_TIM);
 
 	MotorEncoder_ConfigInput(GPIOB, ENC_LEFT_A_PIN, GPIO_AF2_TIM3);
 	MotorEncoder_ConfigInput(GPIOB, ENC_LEFT_B_PIN, GPIO_AF2_TIM3);
-	MotorEncoder_ConfigInput(GPIOC, ENC_RIGHT_A_PIN, GPIO_AF4_TIM8);
-	MotorEncoder_ConfigInput(GPIOB, ENC_RIGHT_B_PIN, GPIO_AF10_TIM8);
+	MotorEncoder_ConfigInput(ENC_RIGHT_A_PORT, ENC_RIGHT_A_PIN, ENC_RIGHT_A_AF);
+	MotorEncoder_ConfigInput(ENC_RIGHT_B_PORT, ENC_RIGHT_B_PIN, ENC_RIGHT_B_AF);
 
 #if MOTOR_ENCODER_RX_ON_AT_BOOT
 	/* 3. Bat receiver, cho ngo ra va bo loc on dinh, roi xoa moi canh vua
@@ -127,7 +146,8 @@ void MotorEncoder_Tick(void)
 	uint32_t sr_left;
 	uint32_t sr_right;
 	uint32_t idr_b;
-	uint32_t idr_c;
+	uint32_t idr_right_a;
+	uint32_t idr_right_b;
 	uint16_t cnt_left;
 	uint16_t cnt_right;
 
@@ -150,14 +170,15 @@ void MotorEncoder_Tick(void)
 	{
 		ENC_RIGHT_TIM->SR = ~TIM_SR_TERRF;
 	}
-	/* IDR van phan anh muc chan o che do AF. Chi doc, khong ghi GPIOC. */
+	/* IDR van phan anh muc chan o che do AF. Chi doc, khong ghi GPIO. */
 	idr_b = GPIOB->IDR;
-	idr_c = GPIOC->IDR;
+	idr_right_a = ENC_RIGHT_A_PORT->IDR;
+	idr_right_b = ENC_RIGHT_B_PORT->IDR;
 
 	MotorEncoderCore_Sample(0U, cnt_left, (uint8_t)((sr_left & TIM_SR_TERRF) != 0U),
 	                        (uint8_t)((idr_b >> ENC_LEFT_A_PIN) & 1U),
 	                        (uint8_t)((idr_b >> ENC_LEFT_B_PIN) & 1U));
 	MotorEncoderCore_Sample(1U, cnt_right, (uint8_t)((sr_right & TIM_SR_TERRF) != 0U),
-	                        (uint8_t)((idr_c >> ENC_RIGHT_A_PIN) & 1U),
-	                        (uint8_t)((idr_b >> ENC_RIGHT_B_PIN) & 1U));
+	                        (uint8_t)((idr_right_a >> ENC_RIGHT_A_PIN) & 1U),
+	                        (uint8_t)((idr_right_b >> ENC_RIGHT_B_PIN) & 1U));
 }

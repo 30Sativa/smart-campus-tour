@@ -4,21 +4,6 @@ using System.Text;
 
 namespace SmartCampus.Application.Features.StreamRelay;
 
-public static class StreamTokenKinds
-{
-    /// <summary>A Student browser session (subject = BrowserSessions.Id).</summary>
-    public const string Student = "S";
-
-    /// <summary>A Staff user watching through a camera lease (subject = user id).</summary>
-    public const string Staff = "T";
-
-    /// <summary>ADR-0063: a Student browser session watching its Tour's fallback video (subject = BrowserSessions.Id).</summary>
-    public const string Fallback = "F";
-}
-
-/// <summary>What a valid token says. <see cref="ExpiresAt"/> is checked by the caller, not by <see cref="StreamTokens.Read"/>.</summary>
-public sealed record StreamTokenClaims(string Kind, Guid Subject, string RobotCode, DateTimeOffset ExpiresAt);
-
 /// <summary>
 /// ADR-0055 relay token: <c>v1.kind.subject.robot.expires.signature</c>, HMAC-SHA256 with a key derived from
 /// <c>QuestRelay:Key</c>. Opaque to the browser; the backend checks it again on every relay connection.
@@ -46,7 +31,8 @@ public static class StreamTokens
         var signature = FromBase64Url(parts[5]);
         if (signature is null || !CryptographicOperations.FixedTimeEquals(signature, Sign(settings, body)))
             return null;
-        if (parts[1] is not (StreamTokenKinds.Student or StreamTokenKinds.Staff or StreamTokenKinds.Fallback)
+        if (parts[1] is not (StreamTokenKinds.Student or StreamTokenKinds.Staff or StreamTokenKinds.Fallback
+                or StreamTokenKinds.VoicePublisher or StreamTokenKinds.VoiceListener)
             || !Guid.TryParseExact(parts[2], "N", out var subject)
             || FromBase64Url(parts[3]) is not { } robot
             || !long.TryParse(parts[4], NumberStyles.None, CultureInfo.InvariantCulture, out var expires))

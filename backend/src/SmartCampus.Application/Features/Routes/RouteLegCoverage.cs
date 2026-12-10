@@ -1,21 +1,6 @@
 namespace SmartCampus.Application.Features.Routes;
 
 /// <summary>
-/// One leg of a voting route, by <c>StopOrder</c>: <c>From</c> null is the start, <c>To</c> null is the end (ADR-0065).
-/// </summary>
-public sealed record RouteLeg(int? From, int? To);
-
-/// <summary>One recorded run on the path, oldest first; <c>Order</c> is the StopOrders driven, null when unknown.</summary>
-public sealed record RouteCoverageRun(Guid Id, string ResultCode, IReadOnlyList<int>? Order);
-
-/// <summary>
-/// The applied result of a voting route. <c>EffectiveRunId</c> is the newest run behind <c>Status</c>: the newest FAIL,
-/// the newest PASS that the coverage rests on, or null before any run.
-/// </summary>
-public sealed record RouteCoverageResult(string Status, Guid? EffectiveRunId, IReadOnlyList<RouteLeg> Required,
-    IReadOnlyList<RouteLeg> Missing);
-
-/// <summary>
 /// ADR-0065 test-run coverage of a route whose Viewers vote for the next POI. The first POI is fixed, the others come in
 /// any order, then the robot returns to the end. Each leg a Tour might drive must have been driven in a PASS run.
 /// </summary>

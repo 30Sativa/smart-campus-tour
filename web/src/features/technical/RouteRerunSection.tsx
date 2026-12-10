@@ -19,7 +19,7 @@ export function RouteRerunSection({ onRecord }: { onRecord: (route: VersionedRou
             <td className={tdClass}><span className="font-semibold text-[#0f172a]">{route.name}</span><p className="text-[11.5px] text-[#64748b]">Phiên bản {route.revisionNumber}</p></td>
             <td className={`${tdClass} font-mono text-xs`}>{route.mapKey}</td>
             <td className={`${tdClass} text-xs text-[#64748b]`}>{route.stops.length} điểm</td>
-            <td className={`${tdClass} text-right`}><button type="button" className={buttonClass('primary', 'sm')} aria-label={`Ghi lần chạy mới ${route.name}`} onClick={() => onRecord(route)}>Ghi lần chạy mới</button></td>
+            <td className={`${tdClass} text-right`}><button type="button" className={buttonClass('secondary', 'sm')} aria-label={`Ghi lần chạy mới ${route.name}`} onClick={() => onRecord(route)}>Ghi lần chạy mới</button></td>
           </tr>)}
         </tbody>
       </table>
