@@ -58,7 +58,16 @@ export type MapRetirementImpact = {
 
 export type RobotAffectedTour = { tourId: string; name: string; scheduledStartAt: string; state: string }
 export type RobotLifecycleResult = { id: string; robotCode: string; deactivatedAt: string | null; deactivationReason: string | null; rowVersion: string; affectedTours: RobotAffectedTour[] }
-export type MapAreaOption = { areaKey: string; displayName: string; activeVersionCount?: number }
+export type MapAreaOption = {
+  areaKey: string
+  displayName: string
+  activeVersionCount?: number
+  /** Nothing refers to the area yet, so "Xóa khu vực" is offered; the delete itself counts again (ADR-0097). */
+  canDelete?: boolean
+}
+export type MapAreaRetirementResult = { areaKey: string; displayName: string; retiredVersionCount: number }
+export type MapAreaRestoreResult = { areaKey: string; displayName: string; restoredVersion: MapVersion | null }
+export type MapAreaDeleteResult = { areaKey: string; displayName: string; deletedVersionCount: number; deletedMappingSessionCount: number }
 export type PhysicalRobotRegistration = { id: string; robotCode: string; displayName: string | null }
 /** ADR-0085: only the name changes; the code stays as the server allocated it. */
 export type RobotRenameResult = { id: string; robotCode: string; displayName: string; rowVersion: string }
@@ -416,6 +425,15 @@ export const technicalApi = {
   reopenMap: (map: MapVersion) =>
     apiClient<Envelope<MapVersion>>(`/api/technical/map-versions/${map.id}/reopen`, { method: 'POST', json: { expectedRowVersion: map.rowVersion ?? null } }).then(response => response.data!),
   listMapAreas: () => apiClient<Envelope<MapAreaOption[]>>('/api/technical/map-areas').then(response => response.data ?? []),
+  /** ADR-0097: retires every version of the area still in use, or 409 AREA_IN_USE naming the robots and Tours. */
+  retireMapArea: (area: MapAreaOption) =>
+    apiClient<Envelope<MapAreaRetirementResult>>(`/api/technical/map-areas/${encodeURIComponent(area.areaKey)}/retire`, { method: 'PUT', json: {} }).then(response => response.data!),
+  /** Reopens the area's newest retired version; the others are reopened one by one. */
+  restoreMapArea: (area: MapAreaOption) =>
+    apiClient<Envelope<MapAreaRestoreResult>>(`/api/technical/map-areas/${encodeURIComponent(area.areaKey)}/restore`, { method: 'PUT' }).then(response => response.data!),
+  /** Only an area nothing refers to; otherwise 409 AREA_HAS_DATA with what refers to it. */
+  deleteMapArea: (area: MapAreaOption) =>
+    apiClient<Envelope<MapAreaDeleteResult>>(`/api/technical/map-areas/${encodeURIComponent(area.areaKey)}`, { method: 'DELETE' }).then(response => response.data!),
   listPhysicalRobots: () => apiClient<Envelope<PhysicalRobotOption[]>>('/api/technical/physical-robots').then(response => response.data ?? []),
   listAllPhysicalRobots: () => apiClient<Envelope<PhysicalRobotOption[]>>('/api/technical/physical-robots?includeDeactivated=true').then(response => response.data ?? []),
   listRobotAffectedTours: (id: string, mapVersionId?: string) =>

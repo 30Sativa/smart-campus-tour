@@ -74,7 +74,7 @@ describe('Map version retirement', () => {
     expect(screen.queryByText('Thư viện')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Ngừng sử dụng (1)' }))
-    const retired = screen.getByRole('region', { name: 'Phiên bản bản đồ ngừng sử dụng' })
+    const retired = screen.getByRole('region', { name: 'Khu vực ngừng sử dụng' })
     expect(retired).toHaveTextContent('Thư viện')
         expect(retired).toHaveTextContent('Thư viện · v3')
     expect(retired).toHaveTextContent('Kỹ thuật A')
@@ -88,7 +88,7 @@ describe('Map version retirement', () => {
     expect(areas.map(area => area.getAttribute('aria-label'))).toEqual(['Tầng 6 tang-6', 'Tầng 6 test123'])
     expect(within(areas[0]).queryByText('tang-6')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Ngừng sử dụng (1)' }))
-    expect(screen.getByRole('region', { name: 'Phiên bản bản đồ ngừng sử dụng' })).toHaveTextContent(/Thư viện · v3/)
+    expect(screen.getByRole('region', { name: 'Khu vực ngừng sử dụng' })).toHaveTextContent(/Thư viện · v3/)
   })
 
   it('needs a reason, lists the routes on the version, and posts the reason with the version it saw', async () => {

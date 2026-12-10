@@ -1,7 +1,8 @@
 -- Business permissions for the implemented backend use cases; apply after the log role script.
 -- Fleet Sync may stamp one accepted connection per credential rotation; branch writers remain deferred.
 -- v1.14 (ADR-0042/0043): Tour runtime claims and releases robots and records command progress; a command's robot,
--- Tour, leg, kind and target are written once at INSERT and never updated, and commands are never deleted.
+-- Tour, leg, kind and target are written once at INSERT and never updated, and commands are never deleted (ADR-0097
+-- excepts only the scan commands of a finished session in an area being deleted).
 GRANT SELECT, INSERT, UPDATE, DELETE ON OBJECT::dbo.Users TO campus_tour_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON OBJECT::dbo.UserRoles TO campus_tour_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON OBJECT::dbo.RefreshTokens TO campus_tour_app;
@@ -27,7 +28,8 @@ GRANT UPDATE (RemovedAt, RemovedByUserId) ON OBJECT::dbo.TourScheduleBlocks TO c
 GRANT UPDATE (DiscardedAt, DiscardedByUserId) ON OBJECT::dbo.PoiProposals TO campus_tour_app;
 -- v1.23 (ADR-0062): Staff retire or reactivate a POI by stamping or clearing RetiredAt/RetiredByUserId; never deleted.
 GRANT UPDATE (RetiredAt, RetiredByUserId) ON OBJECT::dbo.PoiProposals TO campus_tour_app;
--- v1.21 (ADR-0041): Technical Staff retire or reopen a map version by stamping or clearing three columns; never deleted.
+-- v1.21 (ADR-0041): Technical Staff retire or reopen a map version by stamping or clearing three columns; deleted only with
+-- its whole area when nothing refers to it (ADR-0097).
 GRANT UPDATE (RetiredAt, RetiredByUserId, RetirementReason) ON OBJECT::dbo.MapVersions TO campus_tour_app;
 -- v1.22 (ADR-0060): Staff write POI narration drafts in place and approve or discard them by state; never deleted.
 -- The proposal, number, author and creation time are written once at INSERT. Request receipts are append-only.
@@ -64,12 +66,20 @@ GRANT UPDATE (LoadedMapVersionId, LoadedPackageSha256, MapLoadedAt, LastMapLoadE
 -- v1.29 (ADR-0092): a MappingSession keeps its robot, area, starter, request and start time from INSERT; runtime links its
 -- StartMapping command right after (the two rows point at each other, so the session row comes first), moves its state,
 -- closes it, links the StopMapping command and result map and stamps the last preview.
--- Nothing is deleted. RobotCommands.MappingSessionId and the MapVersions source columns are insert-only (no new UPDATE).
+-- Nothing is deleted except by an area delete (ADR-0097, below). RobotCommands.MappingSessionId and the MapVersions source
+-- columns are insert-only (no new UPDATE).
 GRANT SELECT, INSERT ON OBJECT::dbo.MappingSessions TO campus_tour_app;
 GRANT UPDATE (State, EndedAt, EndReason, EndNote, ResultMapVersionId, StartCommandId, StopCommandId, LastPreviewAt)
     ON OBJECT::dbo.MappingSessions TO campus_tour_app;
 -- v1.31: the first accepted preview frame stamps FirstPreviewAt once, in the same statement as LastPreviewAt.
 GRANT UPDATE (FirstPreviewAt) ON OBJECT::dbo.MappingSessions TO campus_tour_app;
+-- ADR-0097: Technical Staff delete a map area nothing refers to. The handler counts every reference under the area and
+-- map-preparation locks first; it deletes only the area, its versions (package bytes are columns) and its finished scan
+-- sessions with their StartMapping/StopMapping commands. Every other RobotCommand stays insert-only and is never deleted.
+GRANT DELETE ON OBJECT::dbo.MapAreas TO campus_tour_app;
+GRANT DELETE ON OBJECT::dbo.MapVersions TO campus_tour_app;
+GRANT DELETE ON OBJECT::dbo.MappingSessions TO campus_tour_app;
+GRANT DELETE ON OBJECT::dbo.RobotCommands TO campus_tour_app;
 -- v1.25 (ADR-0065): Viewers vote for the next POI. A stop visit, vote and lock keep their Tour, stop, voter, locker,
 -- times and reasons from INSERT; runtime closes a ballot and records its choice, changes a vote's choice (NULL when a
 -- lock clears it) and stamps an unlock. Nothing is deleted. RouteRevisions.ViewerChoosesNextStop and

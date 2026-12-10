@@ -507,7 +507,7 @@ if grep -q 'upgrade-v1.12-to-v1.13' "$scratch/v114.log"; then fail 'v1.13 databa
     HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'CurrentTourId',N'COLUMN'),
     HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'NeedsInspection',N'COLUMN'),
     HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'IsDispatchEnabled',N'COLUMN'));
-  REVERT;") == 1100111 ]] || fail 'Runtime robot command grants are not least privilege.'
+  REVERT;") == 1101111 ]] || fail 'Runtime robot command grants are not least privilege (DELETE only for an area delete, ADR-0097).'
 upgrade > "$scratch/v114-rerun.log" 2>&1 || { cat "$scratch/v114-rerun.log" >&2; fail 'v1.25 regrant rerun failed.'; }
 grep -q 'completing runtime and credential-provisioning grants only, no DDL or backfill' "$scratch/v114-rerun.log" || fail 'v1.25 database did not use the regrant path.'
 
@@ -674,7 +674,7 @@ grep -q 'Applying additive database patch: patches/upgrade-v1.21-to-v1.22-poi-na
     HAS_PERMS_BY_NAME(N'dbo.MapVersions',N'OBJECT',N'UPDATE',N'RetirementReason',N'COLUMN'),
     HAS_PERMS_BY_NAME(N'dbo.MapVersions',N'OBJECT',N'UPDATE',N'PackageSha256',N'COLUMN'),
     HAS_PERMS_BY_NAME(N'dbo.MapVersions',N'OBJECT',N'DELETE'));
-  REVERT;") == 1100 ]] || fail 'Runtime map version grants are not least privilege.'
+  REVERT;") == 1101 ]] || fail 'Runtime map version grants are not least privilege (DELETE only for an area delete, ADR-0097).'
 retirement_check_id=$(query "SELECT OBJECT_ID(N'dbo.CK_MapVersions_Retirement_Complete');")
 upgrade > "$scratch/v121-rerun.log" 2>&1 || { cat "$scratch/v121-rerun.log" >&2; fail 'v1.25 regrant failed.'; }
 grep -q 'completing runtime and credential-provisioning grants only, no DDL or backfill' "$scratch/v121-rerun.log" || fail 'v1.25 database did not use the regrant path.'
@@ -1088,8 +1088,8 @@ grep -q 'Applying additive database patch: patches/upgrade-v1.32-to-v1.33-bridge
     HAS_PERMS_BY_NAME(N'dbo.MappingSessions',N'OBJECT',N'UPDATE',N'StartCommandId',N'COLUMN'),
     COALESCE(HAS_PERMS_BY_NAME(N'dbo.MappingSessions',N'OBJECT',N'UPDATE'),0),
     COALESCE(HAS_PERMS_BY_NAME(N'dbo.MappingSessions',N'OBJECT',N'DELETE'),0),
-    COALESCE(HAS_PERMS_BY_NAME(N'dbo.RobotCommands',N'OBJECT',N'UPDATE',N'MappingSessionId',N'COLUMN'),0)); REVERT;") == 11111000 ]] ||
-  fail 'Runtime MappingSessions grants are not column-limited SELECT/INSERT/UPDATE without DELETE, or MappingSessionId is updatable.'
+    COALESCE(HAS_PERMS_BY_NAME(N'dbo.RobotCommands',N'OBJECT',N'UPDATE',N'MappingSessionId',N'COLUMN'),0)); REVERT;") == 11111010 ]] ||
+  fail 'Runtime MappingSessions grants are not column-limited SELECT/INSERT/UPDATE with DELETE only for an area delete, or MappingSessionId is updatable.'
 query "REVOKE UPDATE (LastPreviewAt) ON OBJECT::dbo.MappingSessions FROM campus_tour_app;" >/dev/null
 if check_only > "$scratch/v129-grants.log" 2>&1; then fail 'Read-only gate accepted missing MappingSessions UPDATE (LastPreviewAt).'; fi
 grep -q 'Runtime mapping session grants are incomplete or too broad' "$scratch/v129-grants.log" || { cat "$scratch/v129-grants.log" >&2; fail 'Missing MappingSessions grant was not refused clearly.'; }
@@ -1197,8 +1197,8 @@ grep -q 'Applying additive database patch: patches/upgrade-v1.32-to-v1.33-bridge
     COALESCE(HAS_PERMS_BY_NAME(N'dbo.MappingSessions',N'OBJECT',N'UPDATE',N'FirstPreviewAt',N'COLUMN'),0),
     COALESCE(HAS_PERMS_BY_NAME(N'dbo.MappingSessions',N'OBJECT',N'UPDATE',N'LastPreviewAt',N'COLUMN'),0),
     COALESCE(HAS_PERMS_BY_NAME(N'dbo.MappingSessions',N'OBJECT',N'UPDATE'),0),
-    COALESCE(HAS_PERMS_BY_NAME(N'dbo.MappingSessions',N'OBJECT',N'DELETE'),0)); REVERT;") == 1100 ]] ||
-  fail 'Runtime MappingSessions.FirstPreviewAt grant is not column-limited UPDATE without table UPDATE or DELETE.'
+    COALESCE(HAS_PERMS_BY_NAME(N'dbo.MappingSessions',N'OBJECT',N'DELETE'),0)); REVERT;") == 1101 ]] ||
+  fail 'Runtime MappingSessions.FirstPreviewAt grant is not column-limited UPDATE without table UPDATE (DELETE only for an area delete).'
 query "REVOKE UPDATE (FirstPreviewAt) ON OBJECT::dbo.MappingSessions FROM campus_tour_app;" >/dev/null
 if check_only > "$scratch/v131-grants.log" 2>&1; then fail 'Read-only gate accepted missing MappingSessions UPDATE (FirstPreviewAt).'; fi
 grep -q 'Runtime mapping session grants are incomplete or too broad' "$scratch/v131-grants.log" || { cat "$scratch/v131-grants.log" >&2; fail 'Missing FirstPreviewAt grant was not refused clearly.'; }
