@@ -101,6 +101,7 @@ public static class DependencyInjection
 
         services.AddScoped<IPhysicalRobotRepository, EfPhysicalRobotRepository>();
         services.AddScoped<IPoiCheckRunRepository, EfPoiCheckRunRepository>();
+        services.AddScoped<IRouteRobotTestRepository, EfRouteRobotTestRepository>();
         services.AddScoped<IRobotHostRepository, EfRobotHostRepository>();
         services.AddScoped<IRobotBridgeVersionRecorder, EfRobotBridgeVersionRecorder>();
         services.AddScoped<EfFleetRobotConnectionConfirmationStore>();
@@ -188,7 +189,7 @@ public static class DependencyInjection
             configuration.GetValue<int?>("FleetCommands:LegResultTimeoutSeconds") ?? 600,
             configuration.GetValue<int?>("FleetCommands:SweepIntervalSeconds") ?? 5,
             configuration.GetValue<int?>("FleetCommands:StartEarlyLimitMinutes") ?? 10,
-            configuration.GetValue<double?>("FleetCommands:ArrivalToleranceMeters") ?? 0.5,
+            configuration.GetValue<double?>("FleetCommands:ArrivalToleranceMeters") ?? 0.7,
             configuration.GetValue<double?>("FleetCommands:ArrivalToleranceDegrees") ?? 180.0,
             configuration.GetValue<int?>("FleetCommands:NavCommandTimeoutSeconds") ?? 90));
         // ADR-0096: the oldest bridge runtime this server needs; unset means nothing is flagged as outdated.

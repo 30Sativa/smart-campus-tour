@@ -24,7 +24,8 @@ namespace SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
 public sealed class PollRobotCommandCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations,
     IRouteRevisionRepository revisions, IFleetTelemetryStore telemetry, FleetCommandSettings settings, TimeProvider clock,
     MappingSessionLifecycle? mapping = null, IRobotCommandPollTracker? polls = null,
-    IPoiCheckRunRepository? poiCheckRuns = null, ITechnicalNavAndPoiCheckNotifier? navNotifier = null)
+    IPoiCheckRunRepository? poiCheckRuns = null, ITechnicalNavAndPoiCheckNotifier? navNotifier = null,
+    RouteRobotTestProgress? routeTests = null)
     : IRequestHandler<PollRobotCommandCommand, RobotCommandPollResult>
 {
     public async Task<RobotCommandPollResult> Handle(PollRobotCommandCommand poll, CancellationToken ct)
@@ -213,6 +214,11 @@ public sealed class PollRobotCommandCommandHandler(ITourManagementRepository rep
                 }
             }
         }
+
+        // ADR-0098: ROUTE_TEST GoTo & Cancel follow the POI_CHECK rules above (no Tour, no FleetCommands:Enabled).
+        if (robot is not null && routeTests is not null &&
+            await routeTests.PollAsync(robot, snapshot.Report, poll.StreamId, now, RobotStillReady, ct) is { } routeTestCommand)
+            return new(routeTestCommand);
 
         if (robot is null || await repository.FindOpenCommandTourAsync(robot.Id, ct) is not { } tourId) return new(null);
         var tour = await registrations.LockTourAsync(tourId, ct) ?? throw new NotFoundException("Không tìm thấy Tour của lệnh.");

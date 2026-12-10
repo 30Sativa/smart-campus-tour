@@ -105,7 +105,7 @@ public sealed class PoiCheckAndNavSqlTests
 
         await h.Send(new ReportCommandResultCommand(RobotCode, polled.Command!.Id, null, h.StreamId,
             CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, h.Now,
-            ArrivedPose: new CommandArrivedPose(1.6, 2.0, 0.0, "map", h.MapVersionId)));
+            ArrivedPose: new CommandArrivedPose(1.8, 2.0, 0.0, "map", h.MapVersionId))); // 0.8 m > 0.7 m (ADR-0098)
 
         var deviated = await h.Send(new GetPoiCheckRunQuery(run.Id));
         Assert.Equal(PoiCheckRunStatuses.Deviated, deviated.Status);

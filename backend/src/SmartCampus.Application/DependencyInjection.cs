@@ -59,6 +59,9 @@ public static class DependencyInjection
         services.TryAddSingleton<IMappingSessionNotifier, NoMappingSessionNotifier>();
         services.AddScoped<MappingEventQueue>();
         services.AddScoped<MappingSessionLifecycle>();
+        // ADR-0098: route test runs by the robot and the cumulative leg evidence; the Fleet command handlers ask them.
+        services.AddScoped<RouteRobotTestProgress>();
+        services.AddScoped<RobotLegEvidenceRecorder>();
 
         // Scoped use-case collaborators
         services.AddScoped<IFleetRobotHostTracker, FleetRobotHostTracker>();

@@ -88,9 +88,16 @@ public sealed class RouteRevisionsController(ISender sender) : ControllerBase
         Ok(new BaseResponse<IReadOnlyList<RouteTestParticipantView>> { Success = true, Message = "Route test participants retrieved.",
             Data = await sender.Send(new ListRouteTestParticipantsQuery(), ct) });
 
+    /// <summary>
+    /// ADR-0098: the manual PASS/FAIL record is retired; the robot drives the route instead
+    /// (<c>POST /api/technical/route-revisions/{id}/test-runs</c>). Recorded runs stay readable. The body is not read.
+    /// </summary>
     [HttpPost("technical/routes/{routeId:guid}/revisions/{revisionId:guid}/test-runs")]
     [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
-    public async Task<IActionResult> RecordRun(Guid routeId, Guid revisionId, [FromBody] RouteRunRequest request, CancellationToken ct) =>
-        Ok(new BaseResponse<RouteRevisionView> { Success = true, Message = "Manual route test evidence recorded.",
-            Data = await sender.Send(new RecordRouteTestRunCommand(User.GetRequiredUserId(), routeId, revisionId, request), ct) });
+    public ActionResult<BaseResponse<object?>> RecordRun(Guid routeId, Guid revisionId) =>
+        StatusCode(StatusCodes.Status410Gone, BaseResponse.Fail(
+            "Đã bỏ ghi kết quả chạy thử tuyến bằng tay. Hãy cho robot chạy thử tuyến; máy sẽ đo việc tới từng điểm.",
+            ManualRouteTestRetiredCode));
+
+    public const string ManualRouteTestRetiredCode = "ROUTE_TEST_MANUAL_RETIRED";
 }
