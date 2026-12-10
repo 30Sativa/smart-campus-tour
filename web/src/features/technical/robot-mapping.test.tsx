@@ -193,9 +193,14 @@ describe('ADR-0092 robot mapping on the web', () => {
       fireEvent.click(await screen.findByRole('button', { name: mappingText.scanWithRobot }))
       return within(screen.getByRole('dialog', { name: mappingText.scanTitle }))
     }
+    /** Opens an area row's "..." menu and presses one of its entries. */
+    const fromMenu = async (areaName: string, areaKey: string, entry: string) => {
+      fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^Thao tác khác cho ${areaName}( · ${areaKey})? · v\\d+$`) }))
+      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: entry }))
+    }
     const openRescan = async (areaName = 'Sảnh A', areaKey = 'sanh-a') => {
       renderAt('/technical/maps')
-      fireEvent.click(await screen.findByRole('button', { name: `Quét lại cho ${areaName} ${areaKey}` }))
+      await fromMenu(areaName, areaKey, 'Quét lại')
       return within(screen.getByRole('dialog', { name: mappingText.rescanTitle }))
     }
     const polled = (ms = 2_000) => new Date(Date.now() - ms).toISOString()
@@ -221,13 +226,12 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(screen.queryByRole('dialog', { name: 'Thêm bản đồ' })).not.toBeInTheDocument()
     })
 
-    it('shows KPI tiles "Phiên bản" (counting scans too) and "Chưa từng kiểm tra triển khai" with hint "Gán cho robot rồi kiểm"', async () => {
+    it('shows the filter chips "Tất cả phiên bản" (counting scans too) and "Chưa kiểm"', async () => {
       mapVersions = [mapA, mapScanUnchecked]
       renderAt('/technical/maps')
-      const figures = within(await screen.findByRole('region', { name: 'Tình trạng bản đồ' }))
-      expect(figures.getByRole('button', { name: 'Phiên bản: 2' })).toBeInTheDocument()
-      expect(figures.getByRole('button', { name: 'Chưa từng kiểm tra triển khai: 1' })).toBeInTheDocument()
-      expect(figures.getByText('Gán cho robot rồi kiểm')).toBeInTheDocument()
+      const figures = within(await screen.findByRole('group', { name: 'Tình trạng bản đồ' }))
+      expect(figures.getByRole('button', { name: 'Tất cả phiên bản: 2' })).toBeInTheDocument()
+      expect(figures.getByRole('button', { name: 'Chưa kiểm: 1' })).toBeInTheDocument()
     })
 
     it('header "Quét bằng robot" only creates a new area with auto-generated locked key and duplicate checks', async () => {
@@ -451,7 +455,7 @@ describe('ADR-0092 robot mapping on the web', () => {
     describe('"Tải phiên bản mới" on an area', () => {
       const openUpload = async () => {
         renderAt('/technical/maps')
-        fireEvent.click(await screen.findByRole('button', { name: 'Tải phiên bản mới cho Sảnh A sanh-a' }))
+        await fromMenu('Sảnh A', 'sanh-a', 'Tải phiên bản mới')
         return within(screen.getByRole('dialog', { name: mappingText.uploadVersionTitle }))
       }
       const pick = (panel: ReturnType<typeof within>) =>

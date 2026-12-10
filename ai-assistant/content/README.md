@@ -93,3 +93,25 @@ text; `--no-llm` copies it). Drafts carry `[ĐIỀN]` lines and go through the
 review workflow above like any other file. A VERSIONED route snapshots the POI
 revision id, so after a POI edit and a new route revision, export again and
 move the reviewed text to the new `poiId`.
+
+## Drafting from the school website
+
+`scripts/draft_from_web.py --id <slug> --title "<topic>" <URL> [<URL> ...]`
+(or `--urls-file links.txt`) reads only the given pages of the school's
+official website (no link is followed, a redirect to another site is refused,
+robots.txt is respected, at most 10 pages) and asks Gemini for short facts on
+the topic. For each fact the model must copy the exact sentence of the page
+that supports it; a fact whose quote is not found in that page's text, or that
+contains an email or phone number, is dropped and logged. Each kept fact is
+written as `- fact <!-- nguồn: URL | "quote" -->`: the reviewer sees the source,
+the assistant never does (comments are stripped). Questions the pages do not
+answer become `[ĐIỀN]` lines.
+
+- New file: `--kind campus` (default, optional `--priority`) or
+  `--kind poi --poi-id <POI GUID>`.
+- Existing draft: `--append` adds only facts it does not already state;
+  `--overwrite` replaces it. Approved files are never changed.
+- The output is always `status: draft`. The quote check proves the page says
+  it, not that it is current or that the page is official: the reviewer opens
+  every link and follows the review workflow above. Pages built entirely with
+  JavaScript return no text and are skipped.

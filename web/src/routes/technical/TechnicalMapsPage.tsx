@@ -1,17 +1,17 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Activity, Bot, CircleCheck, Layers, LoaderCircle, Radar } from 'lucide-react'
+import { LoaderCircle, Radar } from 'lucide-react'
 import { PageHeader } from '../../components/ui/ConsolePrimitives'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { ScanMapDialog } from '../../features/technical/ScanMapDialog'
 import { UploadVersionDialog } from '../../features/technical/UploadVersionDialog'
 import { MapVersionTable } from '../../features/technical/MapVersionTable'
-import { SlidingSwitch, TechPanelHead, TechTile, TechTiles, TechnicalPage, techPanelClass } from '../../features/technical/TechnicalUi'
+import { SlidingSwitch, TechPanelHead, TechnicalPage, techPanelClass } from '../../features/technical/TechnicalUi'
 import { RetireMapDialog } from '../../features/technical/RetireMapDialog'
 import { formatDateTime, formatTime } from '../../components/ui/date-time'
 import { useAllMapVersions, useMapLabel, useMappingSessions, useReopenMap } from '../../features/technical/technical-hooks'
-import { errorText, mapText, mappingText } from '../../features/technical/technical-format'
+import { errorText, mappingText } from '../../features/technical/technical-format'
 import { mappingSessionPath } from '../../features/technical/technical-nav'
 import { Notice } from '../../components/ui/Notice'
 import type { MapAreaOption, MapVersionItem } from '../../features/technical/api/technical'
@@ -34,9 +34,9 @@ const MAP_FILTER: Record<MapFilter, (item: MapVersionItem) => boolean> = {
 }
 
 /**
- * Map versions: the scans still running, figures that filter the list, and the areas with their versions. Each button
- * does one thing: "Quét bằng robot" at the top creates a new area by scanning; each area row has "Quét lại" (robot
- * only) and "Tải phiên bản mới" (.zip only), both creating the next version of that area.
+ * Map versions: the scans still running, figure chips that filter the list, and one row per area. "Quét bằng robot" at
+ * the top creates a new area by scanning; each area row shows its one next step and keeps "Quét lại" (robot only) and
+ * "Tải phiên bản mới" (.zip only), both creating the next version of that area, in its "..." menu.
  */
 export default function TechnicalMapsPage() {
   const maps = useAllMapVersions()
@@ -61,7 +61,6 @@ export default function TechnicalMapsPage() {
   const usableWithoutRobot = usable.filter(item => !item.runningRobot).length
   const ready = items.filter(MAP_FILTER.ready).length
   const unchecked = items.filter(MAP_FILTER.unchecked).length
-  const areaCount = new Set(items.map(item => item.map.areaKey)).size
   const pick = (next: MapFilter) => { setFilter(next); setTab('active') }
   const pressed = (value: MapFilter) => tab === 'active' && filter === value
 
@@ -80,19 +79,21 @@ export default function TechnicalMapsPage() {
       />
       <ActiveScans />
 
-      {!maps.isPending && !maps.error && (
-        <div className="mb-4">
-          <TechTiles label="Tình trạng bản đồ" selected={tab === 'active' ? filter : undefined}>
-            <TechTile icon={Layers} label="Phiên bản" value={items.length} hint={areaCount ? `${areaCount} khu vực` : undefined} pressed={pressed('all')} onClick={() => pick('all')} />
-            <TechTile icon={CircleCheck} label="Dùng được để soạn POI" value={usable.length} hint={usableWithoutRobot ? mapText.noRobotYet(usableWithoutRobot) : undefined} pressed={pressed('usable')} onClick={() => pick('usable')} />
-            <TechTile icon={Bot} label="Có robot sẵn sàng" value={ready} pressed={pressed('ready')} onClick={() => pick('ready')} />
-            <TechTile icon={Activity} label="Chưa từng kiểm tra triển khai" value={unchecked} hint={unchecked ? 'Gán cho robot rồi kiểm' : undefined} pressed={pressed('unchecked')} onClick={() => pick('unchecked')} />
-          </TechTiles>
-        </div>
-      )}
-
-      <SlidingSwitch className="mb-3" label="Lọc theo tình trạng sử dụng" value={tab} onChange={setTab}
-        options={[{ value: 'active', label: 'Đang dùng' }, { value: 'retired', label: `Ngừng sử dụng${retired.length > 0 ? ` (${retired.length})` : ''}` }]} />
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        {!maps.isPending && !maps.error ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+            <div role="group" aria-label="Tình trạng bản đồ" className="flex flex-wrap gap-1.5">
+              <FilterChip label="Tất cả phiên bản" value={items.length} pressed={pressed('all')} onClick={() => pick('all')} />
+              <FilterChip label="Dùng được để soạn POI" value={usable.length} pressed={pressed('usable')} onClick={() => pick('usable')} />
+              <FilterChip label="Có robot sẵn sàng" value={ready} pressed={pressed('ready')} onClick={() => pick('ready')} />
+              <FilterChip label="Chưa kiểm" value={unchecked} pressed={pressed('unchecked')} onClick={() => pick('unchecked')} />
+            </div>
+            {usableWithoutRobot > 0 && <span className="text-xs text-[#5b6b7f]">{usableWithoutRobot} bản đồ dùng được nhưng chưa có robot</span>}
+          </div>
+        ) : <span />}
+        <SlidingSwitch label="Lọc theo tình trạng sử dụng" value={tab} onChange={setTab}
+          options={[{ value: 'active', label: 'Đang dùng' }, { value: 'retired', label: `Ngừng sử dụng${retired.length > 0 ? ` (${retired.length})` : ''}` }]} />
+      </div>
 
       {maps.isPending ? <section className={techPanelClass}><p className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#5b6b7f]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải…</p></section>
       : maps.error ? <section className={techPanelClass}><div role="alert" className="space-y-2 p-4 text-[13px] text-[#b23e31]"><p>{errorText(maps.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void maps.refetch()}>Tải lại danh sách bản đồ</button></div></section>
@@ -126,6 +127,17 @@ export default function TechnicalMapsPage() {
 }
 
 const isRetired = (item: MapVersionItem) => item.map.status === 'RETIRED'
+
+/** One figure that filters the list: "Dùng được để soạn POI 3", pressed while it is the filter in force. */
+function FilterChip({ label, value, pressed, onClick }: { label: string; value: number; pressed: boolean; onClick: () => void }) {
+  return (
+    <button type="button" aria-pressed={pressed} aria-label={`${label}: ${value}`} onClick={onClick}
+      className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold transition-[color,background-color,border-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] active:scale-[0.97] motion-reduce:transition-none ${pressed ? 'border-[#2d719e] bg-[#e6f1f9] text-[#173b59]' : 'border-[#e2e8f0] bg-white text-[#334155] hover:border-[#cbd5e1] hover:bg-[#f8fafc]'}`}>
+      {label}
+      <b className={`tabular-nums ${pressed ? 'text-[#2d719e]' : value === 0 ? 'text-[#8392a5]' : 'text-[#0f172a]'}`}>{value}</b>
+    </button>
+  )
+}
 
 /** The scans still running, each one a link back to its screen; nothing when there are none. */
 function ActiveScans() {
