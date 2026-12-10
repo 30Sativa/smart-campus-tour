@@ -49,6 +49,8 @@ public partial class RouteTestRun
 
     public string? EvidencePhotoUrlsJson { get; set; }
 
+    public string? VerificationMethod { get; set; }
+
     public virtual User CheckedByUser { get; set; } = null!;
 
     public virtual MapDeploymentCheck MapDeploymentCheck { get; set; } = null!;
@@ -56,6 +58,8 @@ public partial class RouteTestRun
     public virtual User ParticipatingStaffUser { get; set; } = null!;
 
     public virtual Robot Robot { get; set; } = null!;
+
+    public virtual ICollection<RouteRobotTestRun> RouteRobotTestRuns { get; set; } = new List<RouteRobotTestRun>();
 
     public virtual ICollection<TourRobotReservation> TourRobotReservations { get; set; } = new List<TourRobotReservation>();
 

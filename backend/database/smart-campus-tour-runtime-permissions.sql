@@ -56,6 +56,17 @@ GRANT UPDATE (BridgeCommit, BridgeBuild, BridgeSeenAt) ON OBJECT::dbo.Robots TO 
 GRANT SELECT, INSERT ON OBJECT::dbo.PoiCheckRuns TO campus_tour_app;
 GRANT UPDATE (Status, ArrivedX, ArrivedY, ArrivedYawDeg, DistanceErrorM, YawErrorDeg, FailureCode, FailureMessage,
     CameraConfirmedAt, CameraConfirmedByUserId, CameraNote, Result, FinishedAt) ON OBJECT::dbo.PoiCheckRuns TO campus_tour_app;
+-- v1.34 (ADR-0095 POI check photo): the on-site photo URL is stored with the confirmation (column-limited UPDATE).
+GRANT UPDATE (PhotoRef) ON OBJECT::dbo.PoiCheckRuns TO campus_tour_app;
+-- v1.34 (ADR-0098 route test by robot): runs and legs move through their lifecycle by column-limited UPDATE; leg evidence
+-- and RouteTestRuns.VerificationMethod are insert-only. Nothing here is deleted.
+GRANT SELECT, INSERT ON OBJECT::dbo.RouteRobotTestRuns TO campus_tour_app;
+GRANT UPDATE (Status, CurrentLegIndex, FailureCode, FailureMessage, FinishedAt, RouteTestRunId)
+    ON OBJECT::dbo.RouteRobotTestRuns TO campus_tour_app;
+GRANT SELECT, INSERT ON OBJECT::dbo.RouteRobotTestLegs TO campus_tour_app;
+GRANT UPDATE (RobotCommandId, Status, ArrivedX, ArrivedY, DistanceErrorM, StartedAt, FinishedAt)
+    ON OBJECT::dbo.RouteRobotTestLegs TO campus_tour_app;
+GRANT SELECT, INSERT ON OBJECT::dbo.RobotLegEvidence TO campus_tour_app;
 GRANT SELECT, INSERT ON OBJECT::dbo.RobotCommands TO campus_tour_app;
 GRANT UPDATE (State, IsOpen, Outcome, DeliveredAt, DeliveredStreamId, AcceptedAt, CompletedAt, ReasonCode,
     ResolvedByUserId, ResolvedAt, ResolutionNote) ON OBJECT::dbo.RobotCommands TO campus_tour_app;

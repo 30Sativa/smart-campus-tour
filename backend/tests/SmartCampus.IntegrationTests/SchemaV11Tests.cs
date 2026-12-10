@@ -805,6 +805,8 @@ public sealed class SchemaV11Tests
         await db.ApplyFileAsync("upgrade-v1.31-to-v1.32-nav-and-poi-check.sql");
         await db.ApplyFileAsync("upgrade-v1.32-to-v1.33-bridge-version.sql");
         await db.ApplyFileAsync("upgrade-v1.32-to-v1.33-bridge-version.sql");
+        await db.ApplyFileAsync("upgrade-v1.33-to-v1.34-route-robot-test.sql");
+        await db.ApplyFileAsync("upgrade-v1.33-to-v1.34-route-robot-test.sql");
         await db.ApplyFileAsync("runtime-permissions.sql");
         await db.ApplyFileAsync("fleet-credential-provisioning-permissions.sql");
         await db.ExecuteAsync("ALTER ROLE campus_tour_app ADD MEMBER smartcampus_api;");
@@ -815,7 +817,12 @@ public sealed class SchemaV11Tests
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.tables WHERE name='RosterEmailChangeRequests';"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Pois') AND name='RowVersion';"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.RosterRows') AND name='ParticipationState';"));
-        Assert.Equal("1.33", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
+        Assert.Equal("1.34", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.PoiCheckRuns') AND name='PhotoRef' AND is_nullable=1;"));
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.RouteTestRuns') AND name='VerificationMethod' AND is_nullable=1;"));
+        Assert.Equal(0, await db.ScalarAsync<int>("SELECT COUNT(*) FROM dbo.RouteTestRuns WHERE VerificationMethod IS NOT NULL;"));
+        Assert.Equal(3, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.tables WHERE name IN ('RouteRobotTestRuns','RouteRobotTestLegs','RobotLegEvidence');"));
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.check_constraints WHERE name=N'CK_RobotCommands_Target' AND definition LIKE N'%ROUTE_TEST%' AND is_not_trusted=0;"));
         Assert.Equal(3, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Robots') AND name IN ('BridgeCommit','BridgeBuild','BridgeSeenAt') AND is_nullable=1;"));
         Assert.Equal(0, await db.ScalarAsync<int>("SELECT COUNT(*) FROM dbo.Robots WHERE BridgeCommit IS NOT NULL OR BridgeBuild IS NOT NULL OR BridgeSeenAt IS NOT NULL;"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.tables WHERE name='PoiCheckRuns';"));
@@ -1409,6 +1416,126 @@ public sealed class SchemaV11Tests
         await db.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.27';");
         var error = await Assert.ThrowsAsync<SqlException>(() => db.ApplyFileAsync("upgrade-v1.26-to-v1.27-technical-evidence-photos.sql"));
         Assert.Equal(51271, error.Number);
+    }
+
+    [SchemaV17Fact]
+    public async Task RouteRobotTestUpgrade_MatchesTheSnapshot_ChangesNoRow_AndReruns()
+    {
+        await using var db = await TestDatabase.CreateAsync("snapshot-v1.33.sql");
+        await db.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.33';");
+        const string bootstrapHash = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff";
+        await db.ExecuteAsync($"EXEC sys.sp_addextendedproperty @name=N'CampusTourBootstrapHash', @value=N'{bootstrapHash}';");
+        const string robots = "SELECT CONCAT(COUNT_BIG(*),':',CHECKSUM_AGG(BINARY_CHECKSUM(*))) FROM dbo.Robots;";
+        var robotsBefore = await db.ScalarAsync<string>(robots);
+
+        await db.ApplyFileAsync("upgrade-v1.33-to-v1.34-route-robot-test.sql");
+        await db.ApplyFileAsync("upgrade-v1.33-to-v1.34-route-robot-test.sql");
+
+        Assert.Equal("1.34", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
+        Assert.Equal(bootstrapHash, await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(64),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourBootstrapHash';"));
+        Assert.Equal(robotsBefore, await db.ScalarAsync<string>(robots));
+        await using var snapshot = await TestDatabase.CreateAsync();
+        const string tables = "('PoiCheckRuns','RouteTestRuns','RouteRobotTestRuns','RouteRobotTestLegs','RobotLegEvidence')";
+        var shapes = new[]
+        {
+            // Column order matters: a database upgraded by the patch must scaffold exactly like the snapshot.
+            $"SELECT STRING_AGG(CONCAT(OBJECT_NAME(object_id),'.',name,':',column_id,':',TYPE_NAME(system_type_id),':',max_length,':',precision,':',scale,':',is_nullable), N',') WITHIN GROUP (ORDER BY OBJECT_NAME(object_id), column_id) FROM sys.columns WHERE OBJECT_NAME(object_id) IN {tables};",
+            $"SELECT STRING_AGG(CONCAT(name,':',definition,':',is_not_trusted,':',is_disabled), N',') WITHIN GROUP (ORDER BY name) FROM sys.check_constraints WHERE OBJECT_NAME(parent_object_id) IN {tables} OR name=N'CK_RobotCommands_Target';",
+            $"SELECT STRING_AGG(CONCAT(fk.name,':',OBJECT_NAME(fk.referenced_object_id),':',fk.is_not_trusted,':',COL_NAME(fkc.parent_object_id,fkc.parent_column_id)), N',') WITHIN GROUP (ORDER BY fk.name) FROM sys.foreign_keys fk JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id=fk.object_id WHERE OBJECT_NAME(fk.parent_object_id) IN {tables};",
+            $"SELECT STRING_AGG(CONCAT(i.name,':',i.is_unique,':',i.is_unique_constraint,':',i.is_primary_key,':',COALESCE(i.filter_definition,''),':',k.keys), N',') WITHIN GROUP (ORDER BY i.name) FROM sys.indexes i JOIN (SELECT ic.object_id, ic.index_id, STRING_AGG(CONCAT(COL_NAME(ic.object_id,ic.column_id),CASE WHEN ic.is_descending_key=1 THEN ' DESC' ELSE '' END),'+') WITHIN GROUP (ORDER BY ic.key_ordinal) AS keys FROM sys.index_columns ic GROUP BY ic.object_id, ic.index_id) k ON k.object_id=i.object_id AND k.index_id=i.index_id WHERE OBJECT_NAME(i.object_id) IN ('RouteRobotTestRuns','RouteRobotTestLegs','RobotLegEvidence');",
+        };
+        foreach (var shape in shapes)
+            Assert.Equal(await snapshot.ScalarAsync<string>(shape), await db.ScalarAsync<string>(shape));
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.PoiCheckRuns') AND name='PhotoRef' AND is_nullable=1 AND max_length=1000;"));
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.RouteTestRuns') AND name='VerificationMethod' AND is_nullable=1 AND max_length=20 AND TYPE_NAME(system_type_id)='varchar';"));
+        Assert.Equal(2, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.indexes WHERE name IN (N'UX_RouteRobotTestRuns_OpenRobot',N'UX_RouteRobotTestLegs_RobotCommand') AND is_unique=1 AND has_filter=1;"));
+    }
+
+    [SchemaV17Fact]
+    public async Task RouteRobotTestUpgrade_RefusesAnyOtherVersion()
+    {
+        await using var db = await TestDatabase.CreateAsync("snapshot-v1.32.sql");
+        await db.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.32';");
+        var error = await Assert.ThrowsAsync<SqlException>(() => db.ApplyFileAsync("upgrade-v1.33-to-v1.34-route-robot-test.sql"));
+        Assert.Equal(51340, error.Number);
+        Assert.Equal(0, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.tables WHERE name IN ('RouteRobotTestRuns','RouteRobotTestLegs','RobotLegEvidence');"));
+        Assert.Equal(0, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.PoiCheckRuns') AND name='PhotoRef';"));
+    }
+
+    [SchemaV17Fact]
+    public async Task RouteRobotTestUpgrade_RefusesAV134MarkerWithoutTheRouteRobotTestTables()
+    {
+        await using var db = await TestDatabase.CreateAsync("snapshot-v1.33.sql");
+        await db.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.34';");
+        var error = await Assert.ThrowsAsync<SqlException>(() => db.ApplyFileAsync("upgrade-v1.33-to-v1.34-route-robot-test.sql"));
+        Assert.Equal(51341, error.Number);
+    }
+
+    [SchemaV17Fact]
+    public async Task RouteRobotTestSchema_EnforcesStatuses_OneOpenRunPerRobot_OneLegPerIndex_AndOneEvidenceSource()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        // Constraint checks only: foreign keys are disabled for these synthetic rows, CHECKs and unique indexes stay on.
+        await db.ExecuteAsync("""
+            ALTER TABLE dbo.RouteRobotTestRuns NOCHECK CONSTRAINT FK_RouteRobotTestRuns_RouteRevisionId, FK_RouteRobotTestRuns_MapVersionId, FK_RouteRobotTestRuns_RouteTestRunId;
+            ALTER TABLE dbo.RouteRobotTestLegs NOCHECK CONSTRAINT FK_RouteRobotTestLegs_RobotCommandId;
+            ALTER TABLE dbo.RobotLegEvidence NOCHECK CONSTRAINT FK_RobotLegEvidence_MapVersionId, FK_RobotLegEvidence_TourId, FK_RobotLegEvidence_RobotCommandId;
+            ALTER TABLE dbo.PoiCheckRuns NOCHECK CONSTRAINT ALL; ALTER TABLE dbo.PoiCheckRuns WITH CHECK CHECK CONSTRAINT CK_PoiCheckRuns_Status, CK_PoiCheckRuns_Result, CK_PoiCheckRuns_PhotoRef;
+            ALTER TABLE dbo.RouteTestRuns NOCHECK CONSTRAINT ALL; ALTER TABLE dbo.RouteTestRuns WITH CHECK CHECK CONSTRAINT CK_RouteTestRuns_VerificationMethod;
+            """);
+        // Seeded users Id(1..2) and robots Id(81..82) satisfy the remaining foreign keys.
+        string Run(string id, string robot, string status = "'Queued'", string leg = "0") =>
+            $"INSERT dbo.RouteRobotTestRuns(Id,RouteRevisionId,MapVersionId,RobotId,StartedByUserId,StartedAt,Status,CurrentLegIndex) VALUES('{id}','{Id(200)}','{Id(201)}','{robot}','{Id(1)}',SYSDATETIMEOFFSET(),{status},{leg});";
+        await db.ExecuteAsync(Run(Id(210), Id(81)));
+        await db.ExpectErrorAsync(2601, Run(Id(211), Id(81), "'Running'"));
+        await db.ExpectErrorAsync(547, Run(Id(212), Id(82), "'Arrived'"));
+        await db.ExpectErrorAsync(547, Run(Id(213), Id(82), leg: "-1"));
+        await db.ExecuteAsync(Run(Id(214), Id(81), "'Passed'"));
+        await db.ExecuteAsync($"UPDATE dbo.RouteRobotTestRuns SET Status='Cancelled', FinishedAt=SYSDATETIMEOFFSET() WHERE Id='{Id(210)}';");
+        await db.ExecuteAsync(Run(Id(215), Id(81), "'Running'"));
+
+        string Leg(string id, int index, string status = "'Pending'", string command = "NULL") =>
+            $"INSERT dbo.RouteRobotTestLegs(Id,RunId,LegIndex,FromNode,ToNode,TargetX,TargetY,TargetYaw,RobotCommandId,Status) VALUES('{id}','{Id(215)}',{index},N'CURRENT',N'S',1.5,2.25,0.5,{command},{status});";
+        await db.ExecuteAsync(Leg(Id(220), 0, command: $"'{Id(230)}'"));
+        await db.ExecuteAsync(Leg(Id(221), 1));
+        await db.ExecuteAsync(Leg(Id(222), 2));
+        await db.ExpectErrorAsync(2627, Leg(Id(223), 1));
+        await db.ExpectErrorAsync(2601, Leg(Id(224), 3, command: $"'{Id(230)}'"));
+        await db.ExpectErrorAsync(547, Leg(Id(225), 4, "'TimedOut'"));
+        await db.ExpectErrorAsync(547, Leg(Id(226), -1));
+        await db.ExpectErrorAsync(547, Leg(Id(227), 5).Replace(Id(215), Id(299)));
+
+        string Evidence(string id, string command, string tour, string run) =>
+            $"INSERT dbo.RobotLegEvidence(Id,MapVersionId,FromNode,ToNode,TourId,RouteRobotTestRunId,RobotCommandId,ArrivedAt,DistanceErrorM,[Within]) VALUES('{id}','{Id(201)}',N'S',N'{Id(240)}',{tour},{run},'{command}',SYSDATETIMEOFFSET(),0.12,1);";
+        await db.ExecuteAsync(Evidence(Id(250), Id(230), "NULL", $"'{Id(215)}'"));
+        await db.ExpectErrorAsync(2627, Evidence(Id(251), Id(230), "NULL", $"'{Id(215)}'"));
+        await db.ExpectErrorAsync(547, Evidence(Id(252), Id(231), "NULL", "NULL"));
+        await db.ExpectErrorAsync(547, Evidence(Id(253), Id(232), $"'{Id(260)}'", $"'{Id(215)}'"));
+        await db.ExecuteAsync(Evidence(Id(254), Id(233), $"'{Id(260)}'", "NULL"));
+
+        string PoiCheck(string id, string photo) =>
+            $"INSERT dbo.PoiCheckRuns(Id,PoiRevisionId,ProposalId,MapVersionId,PhysicalRobotId,RobotCommandId,StartedByUserId,StartedAt,Status,PhotoRef) VALUES('{id}','{Id(270)}','{Id(271)}','{Id(201)}','{Id(82)}','{id}','{Id(1)}',SYSDATETIMEOFFSET(),'Arrived',{photo});";
+        await db.ExecuteAsync(PoiCheck(Id(280), "N'https://res.cloudinary.com/demo/image/upload/poi.jpg'"));
+        await db.ExecuteAsync(PoiCheck(Id(281), "NULL"));
+        await db.ExpectErrorAsync(547, PoiCheck(Id(282), "N'http://example.invalid/poi.jpg'"));
+
+        string TestRun(string id, string method) =>
+            $"INSERT dbo.RouteTestRuns(Id,RouteRevisionId,NavigationFingerprint,MapVersionId,MapDeploymentCheckId,MapPackageSha256,RobotId,CheckedByUserId,ParticipatingStaffUserId,ResultCode,AllStopsReached,SafelyStopped,LocalizationPassed,MeasuredDurationSeconds,EvidenceNote,RequestId,RequestHash,CheckedAt,VerificationMethod) VALUES('{id}','{Id(200)}',0x00,'{Id(201)}','{Id(3)}',0x00,'{Id(81)}','{Id(1)}','{Id(2)}','PASS',1,1,1,60,N'ok',NEWID(),0x00,SYSDATETIMEOFFSET(),{method});";
+        await db.ExecuteAsync(TestRun(Id(290), "'ROBOT_RUN'"));
+        await db.ExecuteAsync(TestRun(Id(291), "NULL"));
+        await db.ExpectErrorAsync(547, TestRun(Id(292), "'MANUAL'"));
+    }
+
+    [SchemaV17Fact]
+    public async Task RobotCommandsTarget_AcceptsRouteTestGoToAndCancel_WithThePoiCheckShape()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        string GoTo(string id, string robot, string mapKey = "N'pilot'", string stop = "NULL") =>
+            $"INSERT dbo.RobotCommands(Id,RobotId,Purpose,Kind,State,IsOpen,RouteRevisionStopId,MapKey,FrameId,X,Y,Yaw,IssuedAt,AcceptBy) VALUES('{id}','{robot}','ROUTE_TEST','GoTo','PENDING',1,{stop},{mapKey},N'map',1.0,2.0,0.5,SYSDATETIMEOFFSET(),DATEADD(second,30,SYSDATETIMEOFFSET()));";
+        await db.ExecuteAsync(GoTo(Id(300), Id(81)));
+        await db.ExecuteAsync($"INSERT dbo.RobotCommands(Id,RobotId,Purpose,Kind,TargetCommandId,State,IsOpen,IssuedAt) VALUES('{Id(301)}','{Id(81)}','ROUTE_TEST','Cancel','{Id(300)}','PENDING',1,SYSDATETIMEOFFSET());");
+        await db.ExpectErrorAsync(547, GoTo(Id(302), Id(82), mapKey: "NULL"));
+        await db.ExpectErrorAsync(547, $"INSERT dbo.RobotCommands(Id,RobotId,Purpose,Kind,State,IsOpen,IssuedAt) VALUES('{Id(303)}','{Id(82)}','ROUTE_TEST','LoadMap','PENDING',1,SYSDATETIMEOFFSET());");
     }
 
     [SchemaV17Fact]
@@ -2082,7 +2209,7 @@ public sealed class SchemaV11Tests
         public string ConnectionString => settings.ConnectionString;
         private bool created;
 
-        public static async Task<TestDatabase> CreateAsync(string snapshot = "snapshot-v1.33.sql")
+        public static async Task<TestDatabase> CreateAsync(string snapshot = "snapshot-v1.34.sql")
         {
             var db = new TestDatabase();
             var watch = System.Diagnostics.Stopwatch.StartNew();
