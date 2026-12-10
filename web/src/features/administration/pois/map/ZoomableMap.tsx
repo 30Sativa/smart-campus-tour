@@ -6,6 +6,8 @@ import { screenToImage, type ImagePoint } from './occupancy-grid'
 type PanDrag = { pointerId: number; start: ImagePoint; matrix: DOMMatrix; view: FittedView }
 /** Two fingers on the map: their distance and midpoint when the second one landed, and the view at that moment. */
 type Pinch = { distance: number; focus: ImagePoint; view: FittedView }
+/** An image point on the map box, in CSS pixels from its top-left corner, with the box size; `visible` is false once it is panned away. */
+export type MapPlacement = { x: number; y: number; width: number; height: number; visible: boolean }
 
 const fingerDistance = (points: Iterable<{ x: number; y: number }>) => {
   const [a, b] = [...points]
@@ -20,7 +22,7 @@ const zoomButton = 'grid size-8.5 place-items-center rounded-lg text-[#475569] t
  * A map raster that can be zoomed and dragged, with whatever the page draws on top of it. It opens on `fitted`
  * and follows it until someone zooms or drags. Remount it with a `key` when the raster changes.
  */
-export function ZoomableMap({ map, fitted, className, role, label, reveal, children }: {
+export function ZoomableMap({ map, fitted, className, role, label, reveal, children, overlay }: {
   map: { width: number; height: number; imageUrl: string }
   fitted: FittedView
   /** Sizes the map, e.g. its height. */
@@ -31,6 +33,8 @@ export function ZoomableMap({ map, fitted, className, role, label, reveal, child
   reveal?: ImagePoint
   /** Draws the markers; sized with the view's `unit` so they stay the same size at every zoom. */
   children: (view: FittedView) => ReactNode
+  /** HTML laid over the map, e.g. a card beside a marker; `place` follows the zoom and drag. */
+  overlay?: (place: (point: ImagePoint) => MapPlacement) => ReactNode
 }) {
   const [moved, setMoved] = useState<FittedView | null>(null)
   const [revealed, setRevealed] = useState(reveal)
@@ -39,6 +43,7 @@ export function ZoomableMap({ map, fitted, className, role, label, reveal, child
   const fingers = useRef(new Map<number, { x: number; y: number }>())
   const pinch = useRef<Pinch | null>(null)
   const svgRef = useRef<SVGSVGElement>(null)
+  const [box, setBox] = useState({ width: 0, height: 0 })
   const view = moved ?? fitted
 
   if (reveal?.u !== revealed?.u || reveal?.v !== revealed?.v) {
@@ -60,6 +65,25 @@ export function ZoomableMap({ map, fitted, className, role, label, reveal, child
     svg.addEventListener('wheel', onWheel, { passive: false })
     return () => svg.removeEventListener('wheel', onWheel)
   }, [map, fitted])
+
+  // The overlay needs the box in pixels; only a page that draws one pays for the observer.
+  const hasOverlay = Boolean(overlay)
+  useEffect(() => {
+    const svg = svgRef.current
+    if (!svg || !hasOverlay || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(([entry]) => { if (entry) setBox({ width: entry.contentRect.width, height: entry.contentRect.height }) })
+    observer.observe(svg)
+    return () => observer.disconnect()
+  }, [hasOverlay])
+  // The SVG keeps its aspect ratio and centres the view (xMidYMid meet), so one scale maps image units to pixels.
+  const scale = Math.min(box.width / view.width, box.height / view.height) || 0
+  // Once the box is measured a marker pixel is a screen pixel, so a wide map does not blow the markers up.
+  const drawn = scale ? { ...view, unit: 1 / scale } : view
+  const place = (point: ImagePoint): MapPlacement => {
+    const x = (box.width - view.width * scale) / 2 + (point.u - view.x) * scale
+    const y = (box.height - view.height * scale) / 2 + (point.v - view.y) * scale
+    return { x, y, width: box.width, height: box.height, visible: x >= 0 && x <= box.width && y >= 0 && y <= box.height }
+  }
 
   const pointerDown = (event: PointerEvent<SVGSVGElement>) => {
     if (event.pointerType !== 'mouse') fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
@@ -112,8 +136,9 @@ export function ZoomableMap({ map, fitted, className, role, label, reveal, child
         onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={finishPan} onPointerCancel={finishPan} onLostPointerCapture={finishPan}
       >
         <image href={map.imageUrl} x={0} y={0} width={map.width} height={map.height} style={{ imageRendering: 'pixelated' }} opacity={0.9} />
-        {children(view)}
+        {children(drawn)}
       </svg>
+      {overlay?.(place)}
       <div className="absolute top-2 right-2 flex flex-col gap-0.5 rounded-xl border border-[#e2e8f0] bg-white p-1 shadow-xs">
         <button type="button" aria-label="Phóng to" title="Phóng to" disabled={!canStep(STEP)} onClick={() => step(STEP)} className={zoomButton}><Plus size={16} aria-hidden="true" /></button>
         <button type="button" aria-label="Thu nhỏ" title="Thu nhỏ" disabled={!canStep(1 / STEP)} onClick={() => step(1 / STEP)} className={zoomButton}><Minus size={16} aria-hidden="true" /></button>

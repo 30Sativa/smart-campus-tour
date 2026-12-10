@@ -24,7 +24,8 @@ backend_changed=false release_needed=false database_tool_changed=false cache_tes
 while IFS= read -r path; do
   [[ -n "$path" ]] || continue
   case "$path" in
-    backend/*|scripts/verify|scripts/verify.*|docs/architecture.md|docs/requirements/*|docs/decisions/*|.github/workflows/backend-*.yml)
+    # docs/contracts/: IntegrationTests copy the Fleet Sync/Commands/Head contract fixtures from there.
+    backend/*|scripts/verify|scripts/verify.*|docs/architecture.md|docs/requirements/*|docs/decisions/*|docs/contracts/*|.github/workflows/backend-*.yml)
       backend_changed=true ;;
   esac
   case "$path" in

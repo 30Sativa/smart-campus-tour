@@ -4,8 +4,8 @@ namespace SmartCampus.Application.Features.FleetHead.Commands.SendHeadCommand;
 
 /// <summary>
 /// docs/contracts/fleet-head/v1: only the fields of the kind may be set. STEP and JOG treat a missing axis as 0; ANGLE
-/// needs both. ANGLE uses the firmware soft limits (head_core.h HEAD_PAN_LIMIT_CDEG 17000, HEAD_TILT_LIMIT_CDEG 1800):
-/// a wider angle would be queued and then refused by the firmware without the Operator ever seeing why.
+/// needs both. ANGLE keeps the old firmware soft limits (pan 170, tilt 18). Since 03/12/2026 the firmware turns PAN
+/// at most 160 and holds a wider angle at 160 instead of refusing it (head_core.h HEAD_PAN_LIMIT_CDEG 16000).
 /// </summary>
 public sealed class SendHeadCommandValidator : AbstractValidator<SendHeadCommand>
 {

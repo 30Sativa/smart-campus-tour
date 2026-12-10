@@ -41,7 +41,7 @@ Response: [`poll-response-commands.json`](poll-response-commands.json), or
 | `commands` | In increasing `seq`. Only commands newer than `afterSeq` (same epoch) and not older than `FleetHead:MaxCommandAgeMs` (default 1000). Never more than the server keeps (32 per robot). |
 | `seq` | Integer, increasing per robot within an epoch. Execute each `seq` at most once; ignore `seq ≤` the last executed. |
 | `kind` | `STEP`, `JOG`, `STOP`, `ANGLE`, `SWEEP`, `HOME` (added 14/11/2026). |
-| `sweepDeg` | `SWEEP` only, optional: degrees per side, integer 10..170. Absent = the robot's default (135°). |
+| `sweepDeg` | `SWEEP` only, optional: degrees per side, integer 10..170. Absent = the robot's default (135°). The robot holds each side at its ±160° PAN limit (03/12/2026). |
 | `issuedAt` | Server time the Operator's request was accepted (UTC). Informational; the robot does not compare clocks. |
 | `panSteps`, `tiltSteps` | `STEP` only: full motor steps, −20..20, at least one non-zero → ROS `head/step`. |
 | `panDir`, `tiltDir` | `JOG` only: −1, 0 or 1 → ROS `head/jog`. `0,0` releases. |
@@ -77,7 +77,7 @@ Same robot scheme and `FleetHead` rate-limit policy. No body. Response: [`pois-r
 | `tourId`, `mapVersionId` | Informational, nullable. |
 | `mode` | `AUTO` or `MANUAL`: the running Tour's head mode, else `FleetHead:DefaultMode`. |
 | `autoMotion` | `FleetHead:Enabled` and `mode == AUTO`. When false the robot never turns the head by itself. |
-| `pois[]` | `id`, `name`, `x`, `y`, `yaw` (map frame of that map version, metres / radians) and `cameraPreset`, canonical: `FRONT`, `LEFT`, `RIGHT`, `NONE`, `SWEEP`, `SWEEP:<10..170>`, `ANGLE:<pan ±170>,<tilt ±18>` (an older unknown value is sent as `NONE`). |
+| `pois[]` | `id`, `name`, `x`, `y`, `yaw` (map frame of that map version, metres / radians) and `cameraPreset`, canonical: `FRONT`, `LEFT`, `RIGHT`, `NONE`, `SWEEP`, `SWEEP:<10..170>`, `ANGLE:<pan ±170>,<tilt ±18>` (an older unknown value is sent as `NONE`). The robot turns PAN at most ±160° and holds a wider stored pan there (03/12/2026). |
 
 Robot rules (`fleet_bridge`, `head_poi_auto`, with `head_enabled`):
 
@@ -121,6 +121,7 @@ under `ttlMs`); release = `JOG` with `0,0` (or `STOP`).
 | 404 | | Unknown Tour. |
 | 409 | `HEAD_CONTROL_DISABLED` | `FleetHead:Enabled` is false. |
 | 409 | `TOUR_STATE_INVALID` | Tour is not RUNNING or has no assigned robot (`HOME`: not READY with a held robot either). |
+| 409 | `HEAD_ROBOT_MOVING` | RUNNING Tour whose step is not `OBSERVING` (the robot is not standing at a POI). Only `STOP` and a `JOG` release (both directions 0) pass; `HOME` also at `INITIALIZING` (added 26/11/2026, ADR-0045 addendum 5). Checked before the connection. |
 | 409 | `HEAD_ROBOT_NOT_CONNECTED` | The robot has not polled within `FleetHead:RobotConnectedWithinMs`. |
 | 429 | `RATE_LIMITED` | `FleetHead` policy. |
 

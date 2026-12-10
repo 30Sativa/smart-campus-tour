@@ -24,6 +24,7 @@ public sealed class FleetRobotAuthenticator(ApplicationDbContext dbContext) : IF
                 candidate.NeedsInspection,
                 candidate.CredentialHash,
                 candidate.FirstAcceptedSyncAt,
+                candidate.FirstAcceptedMapKey,
                 AssignedMapKey = candidate.AssignedMapVersion == null ? null : candidate.AssignedMapVersion.MapKey,
                 AssignedFrameId = candidate.AssignedMapVersion == null ? null : candidate.AssignedMapVersion.FrameId
             })
@@ -37,6 +38,8 @@ public sealed class FleetRobotAuthenticator(ApplicationDbContext dbContext) : IF
             new FleetRobotIdentity(robot.RobotCode, robot.SourceType, robot.DisplayName, robot.NeedsInspection,
                 robot.AssignedMapKey, robot.AssignedFrameId),
             hash.ToArray(),
+            // The first accepted report still records its map after a poll confirmed the connection (ADR-0092).
+            robot.FirstAcceptedSyncAt is not null && robot.FirstAcceptedMapKey is not null,
             robot.FirstAcceptedSyncAt is not null);
     }
 }

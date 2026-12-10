@@ -7,28 +7,6 @@ using SmartCampus.Domain.Entities;
 namespace SmartCampus.Application.Features.MapPoi;
 
 /// <summary>
-/// Ready, or the first condition that failed with its code and Vietnamese sentence. <see cref="Detail"/> is a smaller second
-/// sentence about the history behind it (the newest check was on another map or failed); writers' 409s use only
-/// <see cref="Message"/>.
-/// </summary>
-public sealed record RobotMapReadinessResult(string? Code, string? Message, string? Detail = null)
-{
-    public static readonly RobotMapReadinessResult Ready = new(null, null);
-
-    public bool IsReady => Code is null;
-}
-
-/// <summary>
-/// What a robot list row and a map's running robot show (ADR-0066). <see cref="NextStep"/> is the setup step to do next,
-/// for display only: it never changes <see cref="State"/>.
-/// </summary>
-public sealed record RobotReadinessView(
-    string State, string? ReasonCode, string? Reason, Guid? MapVersionId, string? MapLabel,
-    DateTimeOffset? DeploymentCheckedAt, bool ReportingOnAssignedMap, string? NextStep = null, string? Detail = null);
-
-public sealed record RunningRobotView(Guid Id, string RobotCode, string? DisplayName, RobotReadinessView Readiness);
-
-/// <summary>
 /// ADR-0066: the one rule for "this robot can be used on map version M". Every writer and reader that needs it asks here:
 /// POI verification and import, route test runs, Tour create, slots, the robot list, READY, Start and dispatch.
 /// The labels come from <see cref="Robot.AssignedMapVersion"/> and <see cref="MapDeploymentCheck.MapVersion"/> with their
@@ -40,6 +18,9 @@ public static class RobotMapReadiness
     public const string MapNotAssignedCode = "ROBOT_MAP_NOT_ASSIGNED";
     public const string DeploymentCheckRequiredCode = "ROBOT_DEPLOYMENT_CHECK_REQUIRED";
     public const string NotReportingCode = "ROBOT_NOT_REPORTING";
+    public const string MapNotLoadedCode = "MAP_NOT_LOADED";
+    public const string MapLoadPendingCode = "MAP_LOAD_PENDING";
+    public const string MapLoadFailedCode = "MAP_LOAD_FAILED";
 
     public const string Ready = "READY";
     public const string NotReady = "NOT_READY";
@@ -52,7 +33,7 @@ public static class RobotMapReadiness
 
     /// <summary>
     /// In this order: not deactivated, connection confirmed, assigned exactly to M, and the robot's newest deployment check
-    /// across every map is a pass on M with M's package checksum.
+    /// across every map is a pass on M, recorded after the current assignment, with M's package checksum.
     /// </summary>
     public static RobotMapReadinessResult Evaluate(Robot robot, MapDeploymentCheck? latestDeployment, MapVersion map)
     {
@@ -71,6 +52,11 @@ public static class RobotMapReadiness
         if (!latestDeployment.LocalizationPassed || !latestDeployment.DisplayPassed)
             return new(DeploymentCheckRequiredCode, NoPassMessage(robot, map),
                 $"Lần kiểm tra triển khai mới nhất của robot {robot.RobotCode} không đạt ({Time(latestDeployment.CheckedAt)}).");
+        // Round 5: a pass recorded before the current assignment proves nothing about the MiniPC after the map changed and
+        // changed back. Legacy rows without an assignment time keep the old rule.
+        if (IsBeforeAssignment(robot, latestDeployment))
+            return new(DeploymentCheckRequiredCode, NoPassMessage(robot, map),
+                $"Lần kiểm tra đạt gần nhất trên {MapLabel(robot, map)} lúc {Time(latestDeployment.CheckedAt)} có trước lần gán lúc {Time(robot.MapAssignedAt!.Value)}, cần kiểm lại.");
         if (!CryptographicOperations.FixedTimeEquals(latestDeployment.PackageSha256, map.PackageSha256))
             return new(DeploymentCheckRequiredCode, NoPassMessage(robot, map));
         return RobotMapReadinessResult.Ready;
@@ -107,10 +93,21 @@ public static class RobotMapReadiness
     /// runs the assigned map.
     /// </summary>
     public static bool IsReportingOnAssignedMap(Robot robot, FleetTelemetrySnapshot? snapshot, DateTimeOffset now,
-        FleetSyncSettings settings) =>
+        FleetSyncSettings settings, DateTimeOffset? mapLoadedAt = null) =>
         FleetSyncFreshness.IsFresh(snapshot, now, settings) && robot.MapAssignedAt is { } assignedAt &&
         snapshot!.ReceivedAt >= assignedAt &&
+        (mapLoadedAt is null || snapshot.ReceivedAt >= mapLoadedAt.Value) &&
         (robot.AssignedMapVersion is null || string.Equals(snapshot.Report.MapKey, robot.AssignedMapVersion.MapKey, StringComparison.Ordinal));
+
+    /// <summary>ADR-0090: true when the robot self-loaded the currently assigned map with exact checksum after assignment.</summary>
+    public static bool MatchesAssignedMapLoad(Robot robot, RobotMapLoad? mapLoad, MapVersion? assignedMap = null)
+    {
+        var map = assignedMap ?? robot.AssignedMapVersion;
+        if (robot.AssignedMapVersionId is not { } assignedId || map is null || mapLoad is null) return false;
+        if (mapLoad.LoadedMapVersionId != assignedId || mapLoad.LoadedPackageSha256 is null || mapLoad.MapLoadedAt is null) return false;
+        if (robot.MapAssignedAt is { } assignedAt && mapLoad.MapLoadedAt.Value < assignedAt) return false;
+        return CryptographicOperations.FixedTimeEquals(mapLoad.LoadedPackageSha256, map.PackageSha256);
+    }
 
     /// <summary>The robot list's chip: not set up (no map or no confirmed connection), ready, or not ready.</summary>
     public static RobotReadinessView ToView(Robot robot, MapDeploymentCheck? latestDeployment, bool reportingOnAssignedMap)
@@ -122,7 +119,8 @@ public static class RobotMapReadiness
         var assigned = robot.AssignedMapVersion;
         return new(state, result.Code, result.Message, robot.AssignedMapVersionId,
             assigned is null ? null : ShortLabel(assigned),
-            latestDeployment is not null && latestDeployment.MapVersionId == robot.AssignedMapVersionId ? latestDeployment.CheckedAt : null,
+            latestDeployment is not null && latestDeployment.MapVersionId == robot.AssignedMapVersionId &&
+                !IsBeforeAssignment(robot, latestDeployment) ? latestDeployment.CheckedAt : null,
             reportingOnAssignedMap, NextStep(robot, result, reportingOnAssignedMap), result.Detail);
     }
 
@@ -157,30 +155,19 @@ public static class RobotMapReadiness
     /// The robot's loaded assigned map (with its area name) is preferred, so every path names M the same way.
     private static string NoPassMessage(Robot robot, MapVersion map)
     {
-        var label = Label(robot.AssignedMapVersion is { AreaKeyNavigation: not null } held && held.Id == map.Id ? held : map, map.Id);
+        var label = MapLabel(robot, map);
         return robot.MapAssignedAt is { } assignedAt
             ? $"Robot {robot.RobotCode} chưa kiểm tra triển khai trên {label} (gán lúc {Time(assignedAt)})."
             : $"Robot {robot.RobotCode} chưa kiểm tra triển khai trên {label}.";
     }
 
+    private static string MapLabel(Robot robot, MapVersion map) =>
+        Label(robot.AssignedMapVersion is { AreaKeyNavigation: not null } held && held.Id == map.Id ? held : map, map.Id);
+
+    /// <summary>ADR-0066 round 5: the check was recorded before the robot's current assignment, so it no longer counts.</summary>
+    private static bool IsBeforeAssignment(Robot robot, MapDeploymentCheck check) =>
+        robot.MapAssignedAt is { } assignedAt && check.CheckedAt < assignedAt;
+
     private static string Time(DateTimeOffset at) =>
         at.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM HH:mm", CultureInfo.InvariantCulture);
-}
-
-/// <summary>The robot assigned to a map version, with its readiness; one area holds at most one robot.</summary>
-public static class MapRunningRobot
-{
-    public static RunningRobotView? ForMap(MapVersion map, IReadOnlyCollection<Robot> assignedRobots,
-        IReadOnlyCollection<MapDeploymentCheck> latestChecks, IReadOnlyList<FleetTelemetrySnapshot> telemetry,
-        DateTimeOffset now, FleetSyncSettings settings)
-    {
-        var robot = assignedRobots.Where(item => item.AssignedMapVersionId == map.Id)
-            .OrderBy(item => item.RobotCode, StringComparer.Ordinal).FirstOrDefault();
-        if (robot is null) return null;
-        var latest = latestChecks.Where(check => check.RobotId == robot.Id)
-            .OrderByDescending(check => check.CheckedAt).ThenByDescending(check => check.Id).FirstOrDefault();
-        var snapshot = telemetry.FirstOrDefault(item => string.Equals(item.Robot.RobotCode, robot.RobotCode, StringComparison.Ordinal));
-        return new(robot.Id, robot.RobotCode, robot.DisplayName, RobotMapReadiness.ToView(robot, latest,
-            RobotMapReadiness.IsReportingOnAssignedMap(robot, snapshot, now, settings)));
-    }
 }
