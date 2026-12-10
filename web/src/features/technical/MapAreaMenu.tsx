@@ -6,8 +6,8 @@ import { MoreHorizontal, type LucideIcon } from 'lucide-react'
 /** One entry of the menu, or a hairline between two groups of entries. */
 export type MapAreaMenuEntry = { label: string; hint?: string; icon: LucideIcon; disabled?: boolean; title?: string; onSelect: () => void } | 'separator'
 
-/** Tall enough for a header and six entries; the menu opens upward when that much room is missing below the button. */
-const MENU_HEIGHT = 330
+/** Tall enough for a header and eight entries; the menu opens upward when that much room is missing below the button. */
+const MENU_HEIGHT = 410
 
 type Place = { right: number; top?: number; bottom?: number; up: boolean }
 

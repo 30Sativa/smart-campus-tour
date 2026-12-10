@@ -57,6 +57,26 @@ public sealed class MapVersionsController(ISender sender) : ControllerBase
     public async Task<ActionResult<BaseResponse<IReadOnlyList<MapAreaOption>>>> ListMapAreas(CancellationToken ct) =>
         Ok(BaseResponse.Ok(await sender.Send(new ListMapAreasQuery(), ct), "Map areas retrieved."));
 
+    /// <summary>"Ngừng sử dụng khu vực": retires every version of the area still in use, or 409 AREA_IN_USE.</summary>
+    [HttpPut("technical/map-areas/{id}/retire")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    public async Task<ActionResult<BaseResponse<MapAreaRetirementResult>>> RetireMapArea(
+        string id, [FromBody] RetireMapAreaRequest? request, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new RetireMapAreaCommand(User.GetRequiredUserId(), id, request ?? new(null)), ct),
+            "Map area retired; its history is kept."));
+
+    /// <summary>"Khôi phục" an area: reopens its newest retired version.</summary>
+    [HttpPut("technical/map-areas/{id}/restore")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    public async Task<ActionResult<BaseResponse<MapAreaRestoreResult>>> RestoreMapArea(string id, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new RestoreMapAreaCommand(User.GetRequiredUserId(), id), ct), "Map area restored."));
+
+    /// <summary>"Xóa khu vực": only an area nothing refers to, else 409 AREA_HAS_DATA.</summary>
+    [HttpDelete("technical/map-areas/{id}")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    public async Task<ActionResult<BaseResponse<MapAreaDeleteResult>>> DeleteMapArea(string id, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new DeleteMapAreaCommand(User.GetRequiredUserId(), id), ct), "Map area deleted."));
+
     [HttpGet("maps/versions")]
     [Authorize(Roles = ApiRolePolicies.StaffAndTechnical)]
     public async Task<ActionResult<BaseResponse<IReadOnlyList<MapVersionListItem>>>> ListMaps(

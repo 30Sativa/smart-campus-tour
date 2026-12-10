@@ -910,6 +910,18 @@ robot list, READY, the Start preflight and enabling dispatch all use it:
   `MAP_NOT_DEPLOYED` file error). A preview or result file's `verified` is what is,
   or will be, recorded.
 
+Under ADR-0097 (no schema change), TechnicalStaff act on a whole area (`{id}` is
+the area key): `PUT /api/technical/map-areas/{id}/retire` (optional `{ reason }`)
+retires every active version as ADR-0041 does, or answers 409 `AREA_IN_USE` with
+`errors.blockers` (`ROBOT` codes, `TOUR` names) while an active robot holds one or
+a SCHEDULED/READY/RUNNING Tour runs on one; `PUT /api/technical/map-areas/{id}/restore`
+reopens the newest retired version; `DELETE /api/technical/map-areas/{id}` deletes the
+area, its versions with their packages and its finished scan sessions (with their
+`MAPPING` commands) only when SQL counts find no assignment ever, deployment check, POI,
+route, Tour, running scan or other-area reference, else 409 `AREA_HAS_DATA` with one
+blocker per kind. `GET /api/technical/map-areas` adds `canDelete` from the same counts.
+Audits: `MAP_AREA_RETIRED`, `MAP_AREA_RESTORED`, `MAP_AREA_DELETED`.
+
 Under ADR-0041 (schema v1.21), TechnicalStaff retire a map version instead of
 deleting it: `POST /api/technical/map-versions/{id}/retire` with
 `{ reason, expectedRowVersion }` and `POST /api/technical/map-versions/{id}/reopen`

@@ -1,7 +1,7 @@
 // Lucian UX/UI Prompt #044 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#044
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
-import { Ban, Download, Eye, Radar, Upload } from 'lucide-react'
+import { Ban, Download, Eye, Radar, Trash2, Upload } from 'lucide-react'
 import { Pagination, SearchField } from '../../components/ui/ConsolePrimitives'
 import { Modal } from '../../components/ui/Drawer'
 import { buttonClass } from '../../components/ui/ui-classes'
@@ -9,6 +9,9 @@ import { usePagination } from '../../components/ui/use-pagination'
 import { useMapRaster } from '../administration/pois/map/use-map-raster'
 import { DetailFact, TechPanelHead, ToneBadge, techPanelClass } from './TechnicalUi'
 import type { MapAreaOption, MapRunningRobot, MapVersionItem } from './api/technical'
+import { useDuplicateAreaNames, useMapAreas, useMapLabel, useUploadEditedMapPackage } from './technical-hooks'
+import { canUploadEdited, mapCheckStatus, mapSourceKind, mapSourceLabel, mapText, mappingText, mapUploadFieldErrors, versionOrigin } from './technical-format'
+
 import { useDuplicateAreaNames, useMapLabel } from './technical-hooks'
 import { mapCheckStatus, mapSourceKind, mapSourceLabel, mapText, mappingText, versionOrigin } from './technical-format'
 import { MapPackageDownloadButton } from './MapPackageDownloadButton'
@@ -22,7 +25,17 @@ import { formatDateTime, formatDayMonth } from '../../components/ui/date-time'
 import type { StatusTone } from '../../components/ui/status-tone'
 import { EmptyState } from '../../components/ui/EmptyState'
 
-type Actions = { onRescan?: (area: MapAreaOption) => void; onUpload: (area: MapAreaOption) => void; onRetire: (item: MapVersionItem) => void }
+type Actions = {
+  onRescan?: (area: MapAreaOption) => void
+  onUpload: (area: MapAreaOption) => void
+  onRetire: (item: MapVersionItem) => void
+  /** ADR-0097: "Ngừng sử dụng khu vực" and "Xóa khu vực"; `title` is the area as the row prints it. */
+  onRetireArea?: (area: MapAreaOption, title: string) => void
+  onDeleteArea?: (area: MapAreaOption, title: string) => void
+}
+
+/** The area as the server lists it (with `canDelete`), or the name a version carries while that list loads. */
+type AreaInfo = { option: MapAreaOption; loaded: boolean }
 
 /**
  * One area and its versions, newest first. An area holds at most
@@ -107,9 +120,11 @@ export function MapPreview({ mapVersionId, label, maxHeightClassName = 'max-h-[4
  * What the table leaves out, for one version of the area. The checksum is here so the file on the robot
  * can be compared with the one uploaded; the version list switches which version the dialog shows.
  */
-function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onAssign, onClose, onUpload, onRetire }: {
+function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, onSelect, onAssign, onClose, onUpload, onRetire, onRetireArea, onDeleteArea }: {
   mapVersionLabel: (map: MapVersionItem['map']) => string
   area: AreaRow
+  areaInfo: AreaInfo
+  areaTitle: string
   itemId: string
   onSelect: (id: string) => void
   onAssign: (item: MapVersionItem) => void
@@ -194,7 +209,30 @@ function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onAssign, o
           })}
         </ul>
       </section>}
+      {(onRetireArea || onDeleteArea) && <AreaActions info={areaInfo} title={areaTitle} onClose={onClose} onRetireArea={onRetireArea} onDeleteArea={onDeleteArea} />}
     </Modal>
+  )
+}
+
+/**
+ * ADR-0097, at the foot of the area's detail: stop the whole area, and delete it only while the server says nothing
+ * refers to it (`canDelete`). An area that has data says so instead of offering the delete.
+ */
+function AreaActions({ info, title, onClose, onRetireArea, onDeleteArea }: {
+  info: AreaInfo
+  title: string
+  onClose: () => void
+} & Pick<Actions, 'onRetireArea' | 'onDeleteArea'>) {
+  return (
+    <section className="mt-4 rounded-xl border border-[#e2e8f0] p-3" aria-label="Thao tác với khu vực">
+      <h3 className="text-[13px] font-semibold text-[#334155]">Khu vực {title}</h3>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {onRetireArea && <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => { onClose(); onRetireArea(info.option, title) }}>Ngừng sử dụng khu vực</button>}
+        {onDeleteArea && info.loaded && (info.option.canDelete
+          ? <button type="button" className={buttonClass('danger', 'sm')} onClick={() => { onClose(); onDeleteArea(info.option, title) }}>Xóa khu vực</button>
+          : <span className="text-xs text-[#64748b]">Khu vực đã có dữ liệu, chỉ ngừng sử dụng được</span>)}
+      </div>
+    </section>
   )
 }
 
@@ -244,8 +282,9 @@ function OlderVersions({ areaName, versions, label, onOpen }: { areaName: string
  * next step, and "..." for everything else (detail, download, rescan, upload, stop using). Older versions fold under
  * the name. With a filter on, the row shows the newest version the filter counts.
  */
-function MapAreaRow({ area, shown, title, label, filtered, onOpen, onAssign, onRescan, onUpload, onRetire }: {
+function MapAreaRow({ area, areaInfo, shown, title, label, filtered, onOpen, onAssign, onRescan, onUpload, onRetire, onRetireArea, onDeleteArea }: {
   area: AreaRow
+  areaInfo: AreaInfo
   shown: MapVersionItem[]
   title: string
   label: (map: MapVersionItem['map']) => string
@@ -294,6 +333,8 @@ function MapAreaRow({ area, shown, title, label, filtered, onOpen, onAssign, onR
             { label: mappingText.uploadVersionTitle, hint: '.zip', icon: Upload, onSelect: () => onUpload(areaOption) },
             'separator',
             { label: 'Ngừng sử dụng', hint: `v${map.versionNumber}`, icon: Ban, onSelect: () => onRetire(primary) },
+            ...(onRetireArea ? [{ label: 'Ngừng sử dụng khu vực', hint: 'mọi phiên bản', icon: Ban, onSelect: () => onRetireArea(areaInfo.option, title) }] : []),
+            ...(onDeleteArea && areaInfo.option.canDelete ? [{ label: 'Xóa khu vực', icon: Trash2, onSelect: () => onDeleteArea(areaInfo.option, title) }] : []),
           ]} />
       </div>
     </li>
@@ -311,7 +352,7 @@ function NextAction({ next, item, label, onAssign, onUpload }: { next: Exclude<N
  * The areas, one row each under a column header (Khu vực, Trạng thái, Việc tiếp theo). A filter keeps an area when any
  * of its versions passes and shows those versions.
  */
-export function MapVersionTable({ items, initialMapVersionId, filter, onClearFilter, onRescan, onUpload, onRetire }: {
+export function MapVersionTable({ items, initialMapVersionId, filter, onClearFilter, onRescan, onUpload, onRetire, onRetireArea, onDeleteArea }: {
   items: MapVersionItem[]
   /** `?map=<version>` (the dashboard's "bản đồ chưa có robot" link): that version's detail opens first. */
   initialMapVersionId?: string | null
@@ -332,6 +373,11 @@ export function MapVersionTable({ items, initialMapVersionId, filter, onClearFil
   const rows = areas.filter(({ latest: { map }, versions }) => (map.areaName.toLowerCase().includes(term) || map.areaKey.toLowerCase().includes(term)) && (!filter || versions.some(filter)))
   const paged = usePagination(rows, PAGE_SIZE, `${term}|${filter ? rows.length : 'all'}`)
   const viewedArea = viewing && areas.find(area => area.latest.map.areaKey === viewing.areaKey)
+  const areaOptions = useMapAreas()
+  const areaInfo = ({ map }: MapVersionItem): AreaInfo => {
+    const option = areaOptions.data?.find(area => area.areaKey === map.areaKey)
+    return { option: option ?? { areaKey: map.areaKey, displayName: map.areaName }, loaded: Boolean(option) }
+  }
   const assign = (item: MapVersionItem) => setAssigning({ mapVersionId: item.map.id, initialRobotId: item.runningRobot?.id ?? item.map.scannedByRobotId ?? undefined })
 
   return (
@@ -346,10 +392,10 @@ export function MapVersionTable({ items, initialMapVersionId, filter, onClearFil
           {paged.rows.map(area => {
             const { map } = area.latest
             return (
-              <MapAreaRow key={map.areaKey} area={area} shown={filter ? area.versions.filter(filter) : area.versions}
+              <MapAreaRow key={map.areaKey} area={area} areaInfo={areaInfo(area.latest)} shown={filter ? area.versions.filter(filter) : area.versions}
                 title={areaLabel(map.areaName, map.areaKey, duplicates)} label={mapVersionLabel} filtered={Boolean(filter)}
                 onOpen={item => setViewing({ areaKey: map.areaKey, itemId: item.map.id })} onAssign={assign}
-                onRescan={onRescan} onUpload={onUpload} onRetire={onRetire} />
+                onRescan={onRescan} onUpload={onUpload} onRetire={onRetire} onRetireArea={onRetireArea} onDeleteArea={onDeleteArea} />
             )
           })}
         </ul>
@@ -359,12 +405,16 @@ export function MapVersionTable({ items, initialMapVersionId, filter, onClearFil
         <MapVersionDetail
           mapVersionLabel={mapVersionLabel}
           area={viewedArea}
+          areaInfo={areaInfo(viewedArea.latest)}
+          areaTitle={areaLabel(viewedArea.latest.map.areaName, viewedArea.latest.map.areaKey, duplicates)}
           itemId={viewing.itemId}
           onSelect={itemId => setViewing({ ...viewing, itemId })}
           onAssign={item => { setViewing(null); assign(item) }}
           onClose={() => setViewing(null)}
           onUpload={onUpload}
           onRetire={onRetire}
+          onRetireArea={onRetireArea}
+          onDeleteArea={onDeleteArea}
         />
       )}
       {assigning && (

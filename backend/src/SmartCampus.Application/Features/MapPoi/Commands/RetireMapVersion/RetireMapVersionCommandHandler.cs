@@ -43,19 +43,9 @@ public sealed class RetireMapVersionCommandHandler(IMapVersionRepository reposit
                 MapRetirementCodes.UpcomingTours,
                 blockers: impact.UpcomingTours.Select(tour => new ConflictBlocker("TOUR", tour.Name)).ToArray());
 
-        var now = timeProvider.GetUtcNow();
         var reason = command.Request.Reason.Trim();
-        await repository.SetMapVersionRetirementAsync(command.MapVersionId, now, command.ActorUserId, reason, cancellationToken);
-        repository.AddAuditLog(new AuditLog
-        {
-            ActorUserId = command.ActorUserId,
-            Action = MapRetirementCodes.RetiredAudit,
-            EntityType = "MapVersion",
-            EntityId = command.MapVersionId.ToString("D"),
-            ResultCode = "RETIRED",
-            DataJson = JsonSerializer.Serialize(new { reason, routes = impact.Routes.Select(route => route.RouteId) }),
-            OccurredAt = now
-        });
+        await MapRetirement.ApplyRetireAsync(repository, command.MapVersionId, command.ActorUserId, reason, timeProvider.GetUtcNow(),
+            new { reason, routes = impact.Routes.Select(route => route.RouteId) }, cancellationToken);
         return await MapRetirementView.LoadAsync(repository, command.MapVersionId, cancellationToken);
     }
 }

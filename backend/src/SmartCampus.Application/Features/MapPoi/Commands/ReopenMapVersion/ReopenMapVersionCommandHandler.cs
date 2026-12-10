@@ -23,25 +23,8 @@ public sealed class ReopenMapVersionCommandHandler(IMapVersionRepository reposit
             !string.Equals(MapRetirement.RowVersionOf(retiredAt), expected, StringComparison.Ordinal))
             throw new ConflictException("Phiên bản bản đồ vừa được người khác thay đổi. Tải lại rồi thử lại.", MapRetirementCodes.Stale);
 
-        var map = await repository.FindMapVersionAsync(command.MapVersionId, includePackage: false, cancellationToken)
-            ?? throw new NotFoundException("Map version", command.MapVersionId);
-        if (await repository.FindActiveVersionByPackageAsync(map.PackageSha256, command.MapVersionId, cancellationToken) is { } active)
-            throw new ConflictException(
-                $"Không thể mở lại vì gói này đang được dùng ở {active.AreaDisplayName} · v{active.VersionNumber}. Ngừng sử dụng phiên bản đó trước.",
-                "MAP_PACKAGE_DUPLICATE");
-
-        var now = timeProvider.GetUtcNow();
-        await repository.SetMapVersionRetirementAsync(command.MapVersionId, null, null, null, cancellationToken);
-        repository.AddAuditLog(new AuditLog
-        {
-            ActorUserId = command.ActorUserId,
-            Action = MapRetirementCodes.ReopenedAudit,
-            EntityType = "MapVersion",
-            EntityId = command.MapVersionId.ToString("D"),
-            ResultCode = "REOPENED",
-            DataJson = JsonSerializer.Serialize(new { retiredAt }),
-            OccurredAt = now
-        });
+        await MapRetirement.ApplyReopenAsync(repository, command.MapVersionId, command.ActorUserId, retiredAt,
+            timeProvider.GetUtcNow(), cancellationToken);
         return await MapRetirementView.LoadAsync(repository, command.MapVersionId, cancellationToken);
     }
 }

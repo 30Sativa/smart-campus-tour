@@ -151,7 +151,9 @@ if [[ "$mode" == --check-only ]]; then
        OR HAS_PERMS_BY_NAME(N'dbo.MapVersions',N'OBJECT',N'UPDATE',N'PackageSha256',N'COLUMN') = 1
        OR HAS_PERMS_BY_NAME(N'dbo.MapVersions',N'OBJECT',N'UPDATE',N'Source',N'COLUMN') = 1
        OR HAS_PERMS_BY_NAME(N'dbo.MapVersions',N'OBJECT',N'UPDATE',N'ScannedByRobotId',N'COLUMN') = 1
-       OR HAS_PERMS_BY_NAME(N'dbo.MapVersions',N'OBJECT',N'DELETE') = 1
+       OR HAS_PERMS_BY_NAME(N'dbo.MapVersions',N'OBJECT',N'DELETE') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.MapAreas',N'OBJECT',N'DELETE') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.MapAreas',N'OBJECT',N'UPDATE') = 1
        THROW 51005, 'Runtime map version grants are incomplete or too broad; update runtime grants through the controlled v1.27 upgrade/regrant before API deployment.', 1;
     IF HAS_PERMS_BY_NAME(N'dbo.PoiNarrationRevisions',N'OBJECT',N'SELECT') <> 1
        OR HAS_PERMS_BY_NAME(N'dbo.PoiNarrationRevisions',N'OBJECT',N'INSERT') <> 1
@@ -226,7 +228,7 @@ if [[ "$mode" == --check-only ]]; then
        OR HAS_PERMS_BY_NAME(N'dbo.RobotCommands',N'OBJECT',N'UPDATE',N'X',N'COLUMN') = 1
        OR HAS_PERMS_BY_NAME(N'dbo.RobotCommands',N'OBJECT',N'UPDATE',N'RobotId',N'COLUMN') = 1
        OR HAS_PERMS_BY_NAME(N'dbo.RobotCommands',N'OBJECT',N'UPDATE',N'MappingSessionId',N'COLUMN') = 1
-       OR HAS_PERMS_BY_NAME(N'dbo.RobotCommands',N'OBJECT',N'DELETE') = 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RobotCommands',N'OBJECT',N'DELETE') <> 1
        THROW 51005, 'Runtime robot command grants are incomplete or too broad; update runtime grants through the controlled v1.29 upgrade/regrant before API deployment.', 1;
     IF HAS_PERMS_BY_NAME(N'dbo.RobotMapLoads',N'OBJECT',N'SELECT') <> 1
        OR HAS_PERMS_BY_NAME(N'dbo.RobotMapLoads',N'OBJECT',N'INSERT') <> 1
@@ -253,7 +255,7 @@ if [[ "$mode" == --check-only ]]; then
        OR HAS_PERMS_BY_NAME(N'dbo.MappingSessions',N'OBJECT',N'UPDATE') = 1
        OR HAS_PERMS_BY_NAME(N'dbo.MappingSessions',N'OBJECT',N'UPDATE',N'RobotId',N'COLUMN') = 1
        OR HAS_PERMS_BY_NAME(N'dbo.MappingSessions',N'OBJECT',N'UPDATE',N'AreaKey',N'COLUMN') = 1
-       OR HAS_PERMS_BY_NAME(N'dbo.MappingSessions',N'OBJECT',N'DELETE') = 1
+       OR HAS_PERMS_BY_NAME(N'dbo.MappingSessions',N'OBJECT',N'DELETE') <> 1
        THROW 51005, 'Runtime mapping session grants are incomplete or too broad; update runtime grants through the controlled v1.31 upgrade/regrant before API deployment.', 1;
     IF HAS_PERMS_BY_NAME(N'dbo.PoiCheckRuns',N'OBJECT',N'SELECT') <> 1
        OR HAS_PERMS_BY_NAME(N'dbo.PoiCheckRuns',N'OBJECT',N'INSERT') <> 1
