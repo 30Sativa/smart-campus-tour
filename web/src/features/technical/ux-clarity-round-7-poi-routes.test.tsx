@@ -90,13 +90,16 @@ describe('POI verification for a newcomer (round 7)', () => {
     expect(pose).toHaveAttribute('title', 'yaw -1.2043 rad')
     fireEvent.click(detail.getByRole('button', { name: 'Sao chép pose' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('10.25 -8.73 -1.2043'))
-    expect(await detail.findByRole('group', { name: 'Bản đồ occupancy ROS' })).toBeInTheDocument()
+    // The POI is drawn once, as a pin on the map above the detail; the detail and the check form draw no map of their own.
+    const stage = within(screen.getByRole('region', { name: 'Bản đồ POI' }))
+    expect(await stage.findByRole('button', { name: '1. Cổng thư viện, Chờ kiểm chứng' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getAllByRole('group', { name: /^Bản đồ/ })).toHaveLength(1)
+    expect(detail.queryByRole('group')).not.toBeInTheDocument()
     // Round 7 follow-up: the map is view-only; it no longer explains how to place a pose.
-    expect(detail.queryByText('Vị trí đã khóa, chỉ xem và di chuyển bản đồ.')).not.toBeInTheDocument()
-    // The check form sits under the same pose and map, so it repeats neither.
+    expect(screen.queryByText('Vị trí đã khóa, chỉ xem và di chuyển bản đồ.')).not.toBeInTheDocument()
+    // The check form sits under the same pose, so it does not repeat it.
     const check = within(detail.getByRole('region', { name: 'Kiểm chứng Cổng thư viện' }))
     expect(check.queryByText('x 10.25 m · y −8.73 m · hướng −69°')).not.toBeInTheDocument()
-    expect(detail.getAllByRole('group', { name: 'Bản đồ occupancy ROS' })).toHaveLength(1)
   })
 
   it('3.2 says no robot is ready on the POI map and still shows the check, with Chạy tới điểm locked', async () => {
@@ -238,21 +241,21 @@ describe('Technical POI, round 7 follow-up (27/11 15:50)', () => {
     expect(document.body.textContent).not.toContain('đổi vị trí, hướng, camera hoặc bản đồ rồi gửi lại')
   })
 
-  it('2 draws the POI detail and the check map view-only: no placing tools, no radians outside the details', async () => {
+  it('2 draws the POI map view-only: no placing tools, no radians on the map', async () => {
     renderPage(<TechnicalPoisPage />)
-    const detailPanel = await screen.findByRole('region', { name: 'Chi tiết POI' })
-    const figure = (await within(detailPanel).findByRole('group', { name: 'Bản đồ occupancy ROS' })).closest('figure')!
-    const map = within(figure)
+    const stage = await screen.findByRole('region', { name: 'Bản đồ POI' })
+    const map = within(stage)
+    expect(await map.findByRole('group', { name: 'Bản đồ với 1 POI' })).toBeInTheDocument()
     expect(map.queryByRole('button', { name: 'Chọn vị trí' })).not.toBeInTheDocument()
     expect(map.queryByRole('button', { name: 'Chọn hướng' })).not.toBeInTheDocument()
     expect(map.queryByRole('group', { name: 'Chế độ thao tác bản đồ' })).not.toBeInTheDocument()
-    for (const name of ['Phóng to', 'Thu nhỏ', 'Vừa bản đồ', 'Đưa POI vào giữa']) expect(map.getByRole('button', { name })).toBeInTheDocument()
-    expect(map.getByText('Đen: vật cản')).toBeInTheDocument()
-    expect(outsideDetails(figure)).not.toMatch(/\brad\b/)
-    expect(within(map.getByTestId('pose-technical-details')).getByText('-1.204300 rad')).toBeInTheDocument()
+    for (const name of ['Phóng to', 'Thu nhỏ', 'Về khung ban đầu']) expect(map.getByRole('button', { name })).toBeInTheDocument()
+    expect(outsideDetails(stage)).not.toMatch(/\brad\b/)
+    // Radians stay in the pose title of the detail, where the robot value is copied from.
+    expect(within(screen.getByRole('region', { name: 'Chi tiết POI' })).getByTitle('yaw -1.2043 rad')).toBeInTheDocument()
 
     // The check form under it draws no second map.
-    expect(within(within(detailPanel).getByRole('region', { name: 'Kiểm chứng Cổng thư viện' })).queryByRole('group', { name: 'Bản đồ occupancy ROS' })).not.toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Kiểm chứng Cổng thư viện' })).queryByRole('group')).not.toBeInTheDocument()
   })
 
   it('2 keeps every tool on the Staff POI form picker', () => {
