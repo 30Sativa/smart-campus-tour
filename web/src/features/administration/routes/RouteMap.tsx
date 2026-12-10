@@ -1,6 +1,7 @@
 import { buttonClass } from '../../../components/ui/ui-classes'
 import { fitView, type FittedView } from '../pois/map/fit-view'
 import { rosToImage, type RosPoint } from '../pois/map/occupancy-grid'
+import { ROBOT_LENGTH } from '../pois/map/robot-footprint'
 import { useMapRaster } from '../pois/map/use-map-raster'
 import { ZoomableMap } from '../pois/map/ZoomableMap'
 
@@ -45,6 +46,10 @@ export function RouteMap({ mapVersionId, stops, start, end, candidates = [], onT
   const draw = (view: FittedView) => {
     // This frame is about half the POI map's height, so markers get a larger unit to read the same size.
     const u = view.unit * 1.7
+    // A point is as wide as the robot standing there, so it reads against the corridor at its real size. Zoomed
+    // far out the robot is a speck, so a point keeps a size that can still be seen and pressed.
+    const r = Math.max(ROBOT_LENGTH / 2 / map.resolution, 5 * u)
+    const edge = Math.min(2 * u, r * 0.18)
     const pin = (point: RouteMapPoint, label: string, fill: string, chosen: boolean) => {
       const { u: x, v: y } = at(point)
       const select = onToggle ? () => onToggle(point.id) : undefined
@@ -53,20 +58,20 @@ export function RouteMap({ mapVersionId, stops, start, end, candidates = [], onT
         onKeyDown={select ? event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select() } } : undefined}
         className={select ? 'cursor-pointer focus:outline-none' : undefined}>
         <title>{point.name}</title>
-        <circle cx={x} cy={y} r={11 * u} fill={fill} stroke="#fff" strokeWidth={2.5 * u} />
-        {label && <text x={x} y={y + 4.5 * u} textAnchor="middle" fontSize={12.5 * u} fontWeight={700} fill="#fff">{label}</text>}
+        <circle cx={x} cy={y} r={r} fill={fill} stroke="#fff" strokeWidth={edge} />
+        {label && <text x={x} y={y + r * 0.4} textAnchor="middle" fontSize={r * 1.15} fontWeight={700} fill="#fff">{label}</text>}
       </g>
     }
     // Start and end carry a drawn symbol, never a letter: a letter reads as a POI of that name (WF-A test, POI "B").
     const flag = (point: RosPoint, text: 'Điểm bắt đầu' | 'Điểm kết thúc', fill: string) => {
       const { u: x, v: y } = at(point)
       return <g aria-label={text}>
-        <rect x={x - 9 * u} y={y - 9 * u} width={18 * u} height={18 * u} rx={4 * u} fill={fill} stroke="#fff" strokeWidth={2.5 * u} />
-        <g transform={`translate(${x - 9 * u} ${y - 9 * u}) scale(${u})`}><MarkerGlyph kind={text === 'Điểm bắt đầu' ? 'start' : 'end'} /></g>
+        <rect x={x - r} y={y - r} width={2 * r} height={2 * r} rx={r * 0.44} fill={fill} stroke="#fff" strokeWidth={edge} />
+        <g transform={`translate(${x - r} ${y - r}) scale(${r / 9})`}><MarkerGlyph kind={text === 'Điểm bắt đầu' ? 'start' : 'end'} /></g>
       </g>
     }
     return <>
-      {path.length > 1 && <polyline points={path.map(point => `${point.u},${point.v}`).join(' ')} fill="none" stroke={STOP} strokeOpacity={0.55} strokeWidth={2.5 * u} strokeDasharray={`${6 * u} ${4 * u}`} strokeLinejoin="round" />}
+      {path.length > 1 && <polyline points={path.map(point => `${point.u},${point.v}`).join(' ')} fill="none" stroke={STOP} strokeOpacity={0.55} strokeWidth={Math.min(2.5 * u, r * 0.3)} strokeDasharray={`${6 * u} ${4 * u}`} strokeLinejoin="round" />}
       {candidates.map(point => pin(point, '', CANDIDATE, false))}
       {start && flag(start, 'Điểm bắt đầu', START)}
       {endFlag && flag(endFlag, 'Điểm kết thúc', END)}

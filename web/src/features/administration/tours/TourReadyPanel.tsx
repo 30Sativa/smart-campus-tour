@@ -61,7 +61,7 @@ const refusalText = (error: unknown) => {
 }
 
 /**
- * READY ("Chốt Tour") and Reopen for one Tour, exactly as the server permits
+ * The Tour page's next step, and its one filled button: READY ("Chốt Tour") and Reopen for one Tour, exactly as the server permits
  * them (ADR-0042): the button follows `permissions`, and every failing READY
  * condition is listed in the server's words. READY locks registrations and
  * configuration; it does not take the robot, start the Tour or send a command.
@@ -117,6 +117,7 @@ export function TourReadyPanel({ detail }: { detail: TourDetails }) {
       {tour.state === 'SCHEDULED' ? <>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
+            <p className="text-xs font-semibold text-[#2d719e]">Bước tiếp theo</p>
             <h2 className="text-[15px] font-semibold text-[#0f172a]">Chốt Tour</h2>
             <p className="mt-1 max-w-2xl text-[13px] leading-5 text-[#64748b]">Chốt khóa đăng ký và cấu hình để chuẩn bị bắt đầu.</p>
           </div>
@@ -130,13 +131,14 @@ export function TourReadyPanel({ detail }: { detail: TourDetails }) {
               <ul className="mt-2 space-y-1.5" aria-label="Điều kiện chốt chưa đạt">{blockers.map(blocker => <li key={blocker.code} className="flex items-start gap-2 text-[13px] text-[#334155]">
                 <span className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full bg-[#fef2f2] text-[#dc2626]"><X size={10} strokeWidth={3} aria-hidden="true" /></span>
                 {/* The server does not say whether rows or email requests remain, so this opens every registration of the Tour, not the pending queue. */}
-                <span>{blocker.message}{(blocker.code === 'PENDING_DECISIONS' || blocker.code === 'NO_ACCEPTED_ROWS') && <> <Link to={`/staff/manage/registrations?tourId=${tour.id}`} className="font-semibold text-[#2563eb] underline-offset-2 hover:underline">Xem đăng ký của Tour</Link></>}</span>
+                <span>{blocker.message}{(blocker.code === 'PENDING_DECISIONS' || blocker.code === 'NO_ACCEPTED_ROWS') && <> <Link to={`/staff/manage/registrations?tourId=${tour.id}`} className="font-semibold text-[#2d719e] underline-offset-2 hover:underline">Xem đăng ký của Tour</Link></>}</span>
               </li>)}</ul>
             </>
             : <p className="text-[13px] font-semibold text-[#15803d]">Tour đủ điều kiện chốt.</p>}
         </div>
       </> : <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
+          <p className="text-xs font-semibold text-[#2d719e]">Bước tiếp theo</p>
           <h2 className="text-[15px] font-semibold text-[#0f172a]">Tour đã chốt</h2>
           <p className="mt-1 max-w-2xl text-[13px] leading-5 text-[#64748b]">Mở Tour để khách vào xem và camera hoạt động. Robot chỉ chạy khi người vận hành bấm Khởi hành ở màn hình điều hành.</p>
           {openGate && !openGate.allowed && (() => {

@@ -1,0 +1,634 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
+import TechnicalMapsPage from '../../routes/technical/TechnicalMapsPage'
+import TechnicalMappingSessionPage from '../../routes/technical/TechnicalMappingSessionPage'
+import TechnicalDashboardPage from '../../routes/technical/TechnicalDashboardPage'
+import { useAuthStore } from '../../stores/auth-store'
+import type { PhysicalRobotOption, RobotCredentialView } from './api/technical'
+import type { MappingSessionView } from './api/mapping-sessions'
+import type { TechnicalDashboard } from './api/diagnostics-api'
+import { mappingText, setupText } from './technical-format'
+import { formatTime } from '../../components/ui/date-time'
+
+// ADR-0092 (09/12): scanning an area with a robot from the web.
+const connected: PhysicalRobotOption = {
+  id: 'robot-5', robotCode: 'amr_05', displayName: 'Robot 5', firstAcceptedSyncAt: '2026-12-09T01:00:00Z', firstAcceptedMapKey: null, firstAcceptedFrameId: null,
+  connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-12-09T02:00:00Z', rowVersion: 'AAAAAAAAAAA=', credentialStatus: 'ACTIVE',
+  assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null,
+  latestDeployedMapKey: null, latestDeployedFrameId: null, latestDeploymentPassed: null,
+  needsInspection: false, currentTourId: null, currentTourName: null, currentTourState: null, isDispatchEnabled: false, activeMappingSession: null,
+  readiness: { state: 'NOT_SET_UP', reasonCode: 'ROBOT_MAP_NOT_ASSIGNED', reason: 'Robot amr_05 chưa được gán bản đồ.', detail: null, nextStep: 'ASSIGN_MAP', mapVersionId: null, mapLabel: null, deploymentCheckedAt: null, reportingOnAssignedMap: false },
+}
+const assigned: PhysicalRobotOption = { ...connected, id: 'robot-6', robotCode: 'amr_06', displayName: 'Robot 6', assignedMapVersionId: 'map-a', assignedAreaName: 'Sảnh A', assignedVersionNumber: 1, assignedMapKey: 'sanh-a-v1', assignedFrameId: 'map' }
+const neverConnected: PhysicalRobotOption = { ...connected, id: 'robot-7', robotCode: 'amr_07', displayName: 'Robot 7', firstAcceptedSyncAt: null }
+const inTour: PhysicalRobotOption = { ...connected, id: 'robot-8', robotCode: 'amr_08', displayName: 'Robot 8', currentTourId: 'tour-1', currentTourName: 'Tour 1', currentTourState: 'RUNNING' }
+const scanning: PhysicalRobotOption = { ...connected, activeMappingSession: { id: 'scan-1', areaKey: 'tang-6-thu', areaName: 'Tầng 6 thử', state: 'RUNNING', startedAt: '2026-12-09T03:00:00Z' } }
+const activeKey: RobotCredentialView = { robotCode: 'amr_05', status: 'ACTIVE', issuedAt: '2026-12-09T00:50:00Z', issuedByUserId: 'tech-1', issuedByName: 'Thành',
+  hint: 'ab12', revokedAt: null, revokedByUserId: null, revokedByName: null, rowVersion: 'AAAAAAAAAAA=', history: [] }
+const session = (overrides: Partial<MappingSessionView> = {}): MappingSessionView => ({
+  id: 'scan-1', robotId: 'robot-5', robotCode: 'amr_05', robotDisplayName: 'Robot 5', areaKey: 'tang-6-thu', areaName: 'Tầng 6 thử', state: 'RUNNING', endReason: null,
+  startedAt: new Date(Date.now() - 125_000).toISOString(), startedByUserId: 'tech-1', startedByName: 'Thành', endedAt: null, lastPreviewAt: '2026-12-09T03:01:02Z', firstPreviewAt: new Date(Date.now() - 125_000).toISOString(),
+  endNote: null, resultMapVersionId: null, resultVersionNumber: null, robotMapRunning: true, rowVersion: 'AAAA', ...overrides,
+})
+const mapA = { map: { id: 'map-a', areaKey: 'sanh-a', areaName: 'Sảnh A', versionNumber: 1, mapKey: 'sanh-a-v1', packageFileName: 'a.zip', packageSha256: 'a'.repeat(64), imageWidth: 10, imageHeight: 10, resolution: 0.05, frameId: 'map', validationStatus: 'VALID', uploadedAt: '2026-12-01T00:00:00Z' },
+  runningRobot: null, latestDeployment: null, technicalCheckStatus: 'PASSED', canUseForPoiPreparation: true, preparationBlockReasonCode: null, preparationBlockReason: null,
+  preparationEvidence: { id: 'chk-a', mapVersionId: 'map-a', robotCode: 'amr_01', passed: true, checkedAt: '2026-12-02T00:00:00Z' }, currentlyDeployedOn: [] }
+const mapScanUnchecked = { map: { id: 'map-new', areaKey: 'tang-6-thu', areaName: 'Tầng 6 thử', versionNumber: 2, mapKey: 'tang-6-thu-v2', packageFileName: 'tang-6-v2.zip', packageSha256: 'b'.repeat(64), imageWidth: 10, imageHeight: 10, resolution: 0.05, frameId: 'map', validationStatus: 'VALID', uploadedAt: '2026-12-09T03:05:00Z', source: 'ROBOT_SCAN', scannedByRobotId: 'robot-5', scannedByRobotCode: 'amr_05', scanEndedAt: '2026-12-09T03:05:00Z' },
+  runningRobot: null, latestDeployment: null, technicalCheckStatus: 'PENDING', canUseForPoiPreparation: false, preparationBlockReasonCode: 'NO_CHECK', preparationBlockReason: 'Chưa có kết quả kiểm tra triển khai.',
+  preparationEvidence: null, currentlyDeployedOn: [] }
+const mapScanOldChecked = { map: { id: 'map-old', areaKey: 'tang-6-thu', areaName: 'Tầng 6 thử', versionNumber: 1, mapKey: 'tang-6-thu-v1', packageFileName: 'tang-6-v1.zip', packageSha256: 'c'.repeat(64), imageWidth: 10, imageHeight: 10, resolution: 0.05, frameId: 'map', validationStatus: 'VALID', uploadedAt: '2026-12-01T00:00:00Z', source: 'UPLOAD' },
+  runningRobot: null, latestDeployment: null, technicalCheckStatus: 'PASSED', canUseForPoiPreparation: true, preparationBlockReasonCode: null, preparationBlockReason: null,
+  preparationEvidence: { id: 'chk-old', mapVersionId: 'map-old', robotCode: 'amr_03', passed: true, checkedAt: '2026-12-02T00:00:00Z' }, currentlyDeployedOn: [] }
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+const ok = (data: unknown) => json({ success: true, message: 'OK', data, errors: null })
+const refused = (status: number, code: string, message: string) => json({ success: false, message, data: null, errors: { code } }, status)
+
+let robots: PhysicalRobotOption[] = []
+let mapVersions: unknown[] = [mapA]
+let current: MappingSessionView = session()
+let sessions: MappingSessionView[] = []
+let posted: Array<{ method: string; path: string; body: unknown }> = []
+let startReply: () => Response = () => ok(current)
+let stopReply: () => Response = () => { current = { ...current, state: 'SAVING' }; return ok(current) }
+let uploadReply: () => Response = () => ok(mapScanUnchecked.map)
+let previewCalls = 0
+let previewMissing = false
+let dashboard: TechnicalDashboard
+
+function api(url: URL, init?: RequestInit): Response {
+  const method = init?.method ?? 'GET'
+  if (method === 'POST' || method === 'DELETE' || method === 'PUT') {
+    posted.push({ method, path: url.pathname, body: typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body })
+  }
+  if (method === 'POST' && url.pathname === '/api/technical/mapping-sessions') return startReply()
+  if (method === 'POST' && url.pathname === `/api/technical/mapping-sessions/${current.id}/stop`) return stopReply()
+  if (method === 'POST' && url.pathname === `/api/technical/mapping-sessions/${current.id}/cancel`) {
+    const note = typeof init?.body === 'string' ? (JSON.parse(init.body) as { reason?: string }).reason ?? null : null
+    current = { ...current, state: 'CANCELLED', endReason: 'CANCELLED_BY_STAFF', endNote: note, endedAt: new Date().toISOString() }
+    return ok(current)
+  }
+  if (method === 'DELETE' && url.pathname.endsWith('/map-assignment')) {
+    const id = url.pathname.split('/')[4]
+    const target = robots.find(item => item.id === id)
+    robots = robots.map(item => item.id === id
+      ? { ...item, assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, rowVersion: 'BBBBBBBBBBB=' }
+      : item)
+    return ok(robots.find(item => item.id === id) ?? target)
+  }
+  if (method === 'POST' && url.pathname === '/api/technical/map-versions') return uploadReply()
+  if (url.pathname === `/api/technical/mapping-sessions/${current.id}/preview`) {
+    previewCalls += 1
+    if (previewMissing) return refused(404, 'NO_PREVIEW', 'Chưa có ảnh.')
+    return new Response(new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }), { status: 200, headers: { 'Content-Type': 'image/png' } })
+  }
+  switch (url.pathname) {
+    case `/api/technical/mapping-sessions/${current.id}`: return ok(current)
+    case '/api/technical/mapping-sessions': return ok(url.searchParams.get('active') ? sessions.filter(item => item.state === 'RUNNING' || item.state === 'SAVING') : sessions)
+    case '/api/technical/physical-robots': return ok(robots)
+    case '/api/technical/map-areas': return ok([
+      { areaKey: 'sanh-a', displayName: 'Sảnh A', activeVersionCount: 1 },
+      { areaKey: 'tang-6-thu', displayName: 'Tầng 6 thử', activeVersionCount: 2 },
+      { areaKey: 'kho-c', displayName: 'Kho C', activeVersionCount: 4 },
+    ])
+    case '/api/maps/versions': return ok(mapVersions)
+    case '/api/robots/amr_05/credential': return ok(activeKey)
+    case '/api/technical/dashboard': return ok(dashboard)
+    default: return ok([])
+  }
+}
+
+function Location() { return <p data-testid="location">{useLocation().pathname}{useLocation().search}</p> }
+
+function renderAt(path: string) {
+  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><MemoryRouter initialEntries={[path]}>
+    <Location />
+    <Routes>
+      <Route path="/technical/robots" element={<TechnicalRobotsPage />} />
+      <Route path="/technical/maps" element={<TechnicalMapsPage />} />
+      <Route path="/technical/maps/scans/:sessionId" element={<TechnicalMappingSessionPage />} />
+      <Route path="/technical/dashboard" element={<TechnicalDashboardPage />} />
+    </Routes>
+  </MemoryRouter></QueryClientProvider>)
+}
+
+describe('ADR-0092 robot mapping on the web', () => {
+  beforeEach(() => {
+    robots = [connected]
+    mapVersions = [mapA]
+    current = session()
+    sessions = []
+    posted = []
+    previewCalls = 0
+    previewMissing = false
+    startReply = () => ok(current)
+    uploadReply = () => ok(mapScanUnchecked.map)
+    stopReply = () => { current = { ...current, state: 'SAVING' }; return ok(current) }
+    URL.createObjectURL = vi.fn(() => `blob:preview-${previewCalls}`)
+    URL.revokeObjectURL = vi.fn()
+    useAuthStore.getState().setAuth('token', { userId: 'tech-1', username: 'tech', role: 'TechnicalStaff' })
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => api(new URL(String(input), 'http://localhost'), init)))
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    useAuthStore.getState().logout()
+  })
+
+  describe('Robot page: "Bản đồ của robot"', () => {
+    it('says the robot is scanning, links to the session, and locks the map assignment with the reason', async () => {
+      robots = [scanning]
+      renderAt('/technical/robots?robot=robot-5')
+      const dialog = within(await screen.findByRole('dialog', { name: 'Robot 5' }))
+      const section = within(dialog.getByRole('region', { name: setupText.mapTitle }))
+      expect(await section.findByText(/^Đang quét khu vực Tầng 6 thử từ \d\d:\d\d$/)).toBeInTheDocument()
+      expect(section.getByRole('link', { name: mappingText.openSession })).toHaveAttribute('href', '/technical/maps/scans/scan-1')
+      const assign = await within(section.getByRole('region', { name: 'Bản đồ' })).findByRole('button', { name: 'Gán bản đồ' })
+      expect(assign).toBeDisabled()
+      expect(section.getByText(mappingText.assignLocked)).toBeInTheDocument()
+      // The setup itself is finished: connected without a map.
+      expect(within(dialog.getByRole('region', { name: setupText.setupTitle })).getByText('Đã thiết lập xong (3/3)')).toBeInTheDocument()
+      expect(dialog.getByRole('region', { name: 'Trạng thái sẵn sàng' })).toHaveTextContent(setupText.mainLine.scanning)
+    })
+
+    it('marks a scanning robot in the list', async () => {
+      robots = [scanning]
+      renderAt('/technical/robots')
+      expect(await screen.findByRole('link', { name: 'Đang quét bản đồ Tầng 6 thử' })).toHaveAttribute('href', '/technical/maps/scans/scan-1')
+    })
+
+    it('keeps the policy sentence and shows (chưa kiểm) / (đã kiểm · <robot>) in the robot map assignment modal', async () => {
+      mapVersions = [mapScanUnchecked, mapScanOldChecked]
+      robots = [connected]
+      renderAt('/technical/robots?robot=robot-5')
+      const dialog = within(await screen.findByRole('dialog', { name: 'Robot 5' }))
+      fireEvent.click(await within(dialog.getByRole('region', { name: 'Bản đồ' })).findByRole('button', { name: 'Gán bản đồ' }))
+      const assignModal = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_05' }))
+      expect(assignModal.getByText(/Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này\./)).toBeInTheDocument()
+      await assignModal.findByRole('option', { name: 'Tầng 6 thử' })
+      fireEvent.change(assignModal.getByLabelText('Khu vực'), { target: { value: 'tang-6-thu' } })
+      expect(assignModal.getByRole('option', { name: /Phiên bản 2 \(mới nhất\) .* \(chưa kiểm\)/ })).toBeInTheDocument()
+      expect(assignModal.getByRole('option', { name: /Phiên bản 1 .* \(đã kiểm · amr_03\)/ })).toBeInTheDocument()
+    })
+  })
+
+  describe('Bản đồ page: "Quét bằng robot", "Quét lại", "Tải phiên bản mới" và thẻ số', () => {
+    const scanDialog = () => screen.queryByRole('dialog', { name: mappingText.scanTitle })
+    const rescanDialog = () => screen.queryByRole('dialog', { name: mappingText.rescanTitle })
+    const openScan = async (path = '/technical/maps') => {
+      renderAt(path)
+      fireEvent.click(await screen.findByRole('button', { name: mappingText.scanWithRobot }))
+      return within(screen.getByRole('dialog', { name: mappingText.scanTitle }))
+    }
+    const openRescan = async (areaName = 'Sảnh A', areaKey = 'sanh-a') => {
+      renderAt('/technical/maps')
+      fireEvent.click(await screen.findByRole('button', { name: `Quét lại cho ${areaName} ${areaKey}` }))
+      return within(screen.getByRole('dialog', { name: mappingText.rescanTitle }))
+    }
+    const polled = (ms = 2_000) => new Date(Date.now() - ms).toISOString()
+    const live = (robot: PhysicalRobotOption, ms = 2_000): PhysicalRobotOption => ({ ...robot, lastPollAt: polled(ms), mappingStart: { allowed: true, reasonCode: null } })
+    /** One robot's row in the picker: its radio, name, connection or reason, and "Bỏ gán" when it holds a map. */
+    const robotRow = (panel: ReturnType<typeof within>, code: RegExp) => panel.getByRole('radio', { name: code }).closest('div') as HTMLElement
+    const robotReads = () => vi.mocked(fetch).mock.calls.filter(([input, init]) => String(input).endsWith('/api/technical/physical-robots') && !init?.method).length
+
+    it('has only "Quét bằng robot" at the top: no "Thêm bản đồ" popup, no Nguồn tab, no area selectbox, and Đóng closes it', async () => {
+      renderAt('/technical/maps')
+      await screen.findByRole('region', { name: 'Danh sách bản đồ theo khu vực' })
+      expect(screen.queryByRole('button', { name: 'Thêm bản đồ' })).not.toBeInTheDocument()
+      expect(scanDialog()).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: mappingText.scanWithRobot }))
+      const panel = within(scanDialog()!)
+      expect(panel.queryByText('Nguồn')).not.toBeInTheDocument()
+      expect(panel.queryByRole('combobox')).not.toBeInTheDocument()
+      expect(panel.queryByRole('radio', { name: 'Tải tệp .zip' })).not.toBeInTheDocument()
+      expect(panel.queryByLabelText('Tệp bản đồ (.zip)')).not.toBeInTheDocument()
+      expect(panel.getByText(mappingText.scanGuide)).toBeInTheDocument()
+      fireEvent.click(panel.getByRole('button', { name: 'Đóng' }))
+      expect(scanDialog()).not.toBeInTheDocument()
+      expect(screen.queryByRole('dialog', { name: 'Thêm bản đồ' })).not.toBeInTheDocument()
+    })
+
+    it('shows KPI tiles "Phiên bản" (counting scans too) and "Chưa từng kiểm tra triển khai" with hint "Gán cho robot rồi kiểm"', async () => {
+      mapVersions = [mapA, mapScanUnchecked]
+      renderAt('/technical/maps')
+      const figures = within(await screen.findByRole('region', { name: 'Tình trạng bản đồ' }))
+      expect(figures.getByRole('button', { name: 'Phiên bản: 2' })).toBeInTheDocument()
+      expect(figures.getByRole('button', { name: 'Chưa từng kiểm tra triển khai: 1' })).toBeInTheDocument()
+      expect(figures.getByText('Gán cho robot rồi kiểm')).toBeInTheDocument()
+    })
+
+    it('header "Quét bằng robot" only creates a new area with auto-generated locked key and duplicate checks', async () => {
+      mapVersions = [mapA, mapScanUnchecked, mapScanOldChecked]
+      robots = [live(connected)]
+      const panel = await openScan()
+      expect(panel.queryByRole('combobox')).not.toBeInTheDocument()
+      const key = panel.getByLabelText('Mã khu vực')
+      expect(key).toHaveAttribute('readonly')
+      fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Khu Mới 1' } })
+      expect(key).toHaveValue('khu-moi-1')
+
+      await waitFor(() => expect(panel.queryByText('Đang tải danh sách khu vực…')).not.toBeInTheDocument())
+      fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: ' sảnh a ' } })
+      expect(panel.getByRole('alert')).toHaveTextContent('Đã có khu vực tên Sảnh A (sanh-a).')
+      fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Kho C.' } })
+      expect(panel.getByRole('alert')).toHaveTextContent('Mã kho-c đã thuộc khu vực Kho C.')
+      fireEvent.click(await panel.findByRole('radio', { name: /amr_05/ }))
+      expect(panel.getByRole('button', { name: mappingText.start })).toBeDisabled()
+
+      fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Khu Mới 1' } })
+      expect(panel.getByRole('button', { name: mappingText.start })).toBeEnabled()
+    })
+
+    it('lists every active robot: the ones that can scan with "online N giây trước", the others greyed with the reason beside the name', async () => {
+      const offlineSince = polled(120_000)
+      robots = [
+        live(connected),
+        live({ ...connected, id: 'robot-2', robotCode: 'amr_02', displayName: 'Robot 2', credentialStatus: 'NOT_ISSUED', firstAcceptedSyncAt: null }),
+        live(neverConnected),
+        { ...live(connected), id: 'robot-3', robotCode: 'amr_03', displayName: 'Robot 3', lastPollAt: offlineSince },
+        live(assigned),
+        live(inTour),
+        live({ ...scanning, id: 'robot-9', robotCode: 'amr_09', displayName: 'Robot 9' }),
+      ]
+      const panel = await openScan()
+      expect(await panel.findByRole('radio', { name: /amr_05/ })).toBeEnabled()
+      expect(robotRow(panel, /amr_05/)).toHaveTextContent(/online [2-3] giây trước/)
+      const greyed: Array<[RegExp, string]> = [
+        [/amr_02/, 'chưa cấp khóa'],
+        [/amr_07/, 'MiniPC chưa kết nối bằng khóa hiện tại. Chạy robot fleet setup trên MiniPC.'],
+        [/amr_03/, `mất kết nối từ ${formatTime(offlineSince)}`],
+        [/amr_06/, 'đang gán bản đồ Sảnh A · v1'],
+        [/amr_08/, 'đang trong Tour'],
+        [/amr_09/, 'đang quét'],
+      ]
+      for (const [code, reason] of greyed) {
+        expect(panel.getByRole('radio', { name: code })).toBeDisabled()
+        expect(robotRow(panel, code)).toHaveTextContent(reason)
+        expect(robotRow(panel, code)).not.toHaveTextContent('online')
+      }
+      expect(within(robotRow(panel, /amr_06/)).getByRole('button', { name: 'Bỏ gán amr_06' })).toBeInTheDocument()
+    })
+
+    it('greys a robot once its last poll is older than 30 s, saying since when, re-reading the clock every second', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        const lastPollAt = polled(5_000)
+        robots = [{ ...live(connected), lastPollAt }]
+        const panel = await openRescan()
+        fireEvent.click(await panel.findByRole('radio', { name: /amr_05/ }))
+        expect(robotRow(panel, /amr_05/)).toHaveTextContent(/online [5-6] giây trước/)
+        expect(panel.getByRole('button', { name: mappingText.start })).toBeEnabled()
+
+        act(() => { vi.advanceTimersByTime(27_000) })
+        await waitFor(() => expect(robotRow(panel, /amr_05/)).toHaveTextContent(`mất kết nối từ ${formatTime(lastPollAt)}`))
+        expect(panel.getByRole('radio', { name: /amr_05/ })).toBeDisabled()
+        expect(panel.getByRole('button', { name: mappingText.start })).toBeDisabled()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it.each([
+      ['ROBOT_CREDENTIAL_NOT_CONFIRMED', 'MiniPC chưa kết nối bằng khóa hiện tại. Chạy robot fleet setup trên MiniPC.'],
+      ['ROBOT_OFFLINE', 'Robot mất kết nối (lần cuối 2 giây trước). Kiểm robot fleet status trên MiniPC.'],
+      ['ROBOT_MAP_ASSIGNED', 'Bỏ gán bản đồ cho robot trước khi quét.'],
+      ['ROBOT_DEACTIVATED', 'Robot đã ngừng dùng.'],
+      ['ROBOT_MAPPING', 'Robot đang quét khu vực khác.'],
+      ['ROBOT_IN_TOUR', 'Robot đang hoặc sắp chạy Tour.'],
+      ['ROBOT_RESERVED', 'Robot đang hoặc sắp chạy Tour.'],
+      ['ROBOT_COMMAND_OPEN', 'Robot đang làm lệnh khác. Đợi lệnh đó xong rồi thử lại.'],
+      ['SOMETHING_NEW', 'Chưa bắt đầu quét được với robot này. Mã lỗi: SOMETHING_NEW.'],
+    ])('greys the robot for mappingStart %s with its #700 sentence beside the name', async (reasonCode, text) => {
+      robots = [{ ...connected, lastPollAt: polled(2_000), mappingStart: { allowed: false, reasonCode } }]
+      const panel = await openRescan()
+      const radio = await panel.findByRole('radio', { name: /amr_05/ })
+      expect(radio).toBeDisabled()
+      expect(robotRow(panel, /amr_05/)).toHaveTextContent(new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace('2 giây', '\\d giây')))
+      expect(panel.getByRole('button', { name: mappingText.start })).toBeDisabled()
+      expect(posted).toEqual([])
+    })
+
+    it('supports inline Bỏ gán without closing the box, and "Quét lại" on an area asks only for the robot and opens the scan screen', async () => {
+      robots = [live(assigned)]
+      const panel = await openRescan()
+      expect(panel.getByText('Sảnh A')).toBeInTheDocument()
+      expect(panel.queryByRole('combobox')).not.toBeInTheDocument()
+      expect(panel.queryByLabelText('Tên khu vực')).not.toBeInTheDocument()
+      expect(panel.queryByLabelText('Mã khu vực')).not.toBeInTheDocument()
+      fireEvent.click(await panel.findByRole('button', { name: 'Bỏ gán amr_06' }))
+      const confirm = within(await screen.findByRole('dialog', { name: 'Bỏ gán Sảnh A · v1 khỏi amr_06?' }))
+      expect(confirm.getByText('Robot sẽ không nhận Tour cho tới khi gán và kiểm lại.')).toBeInTheDocument()
+      fireEvent.click(confirm.getByRole('button', { name: mappingText.unassign }))
+      await waitFor(() => expect(posted.some(item => item.method === 'DELETE' && item.path === '/api/technical/physical-robots/robot-6/map-assignment')).toBe(true))
+      expect(rescanDialog()).toBeInTheDocument()
+      await waitFor(() => expect(panel.getByRole('radio', { name: /amr_06/ })).toBeEnabled())
+
+      expect(panel.getByRole('button', { name: mappingText.start })).toBeDisabled()
+      fireEvent.click(panel.getByRole('radio', { name: /amr_06/ }))
+      fireEvent.click(panel.getByRole('button', { name: mappingText.start }))
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/technical/maps/scans/scan-1'))
+      expect(rescanDialog()).not.toBeInTheDocument()
+      expect(posted.find(item => item.path === '/api/technical/mapping-sessions')).toEqual({
+        method: 'POST',
+        path: '/api/technical/mapping-sessions',
+        body: { requestId: expect.any(String), robotId: 'robot-6', areaKey: 'sanh-a' },
+      })
+    })
+
+    it('starts a new area with the generated key, and keeps a 409 beside the button inside the box', async () => {
+      robots = [live(connected)]
+      startReply = () => refused(409, 'ROBOT_MAP_ASSIGNED', 'Robot đang gán bản đồ.')
+      const panel = await openScan()
+      await waitFor(() => expect(panel.queryByText('Đang tải danh sách khu vực…')).not.toBeInTheDocument())
+      fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Tầng 7 thư viện' } })
+      fireEvent.click(await panel.findByRole('radio', { name: /amr_05/ }))
+      fireEvent.click(panel.getByRole('button', { name: mappingText.start }))
+      const start = panel.getByRole('button', { name: mappingText.start })
+      expect(await within(start.parentElement!).findByRole('alert')).toHaveTextContent('Bỏ gán bản đồ cho robot trước khi quét.')
+      expect(posted[0].body).toEqual({ requestId: expect.any(String), robotId: 'robot-5', newArea: { areaKey: 'tang-7-thu-vien', displayName: 'Tầng 7 thư viện' } })
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/technical\/maps$/)
+      expect(scanDialog()).toBeInTheDocument()
+    })
+
+    it('shows the same reason beside the button and reads the robots again when the start races a 409', async () => {
+      robots = [live(connected)]
+      startReply = () => refused(409, 'ROBOT_CREDENTIAL_NOT_CONFIRMED', 'MiniPC chưa xác nhận khóa.')
+      const panel = await openRescan()
+      fireEvent.click(await panel.findByRole('radio', { name: /amr_05/ }))
+      const before = robotReads()
+      fireEvent.click(panel.getByRole('button', { name: mappingText.start }))
+      const start = panel.getByRole('button', { name: mappingText.start })
+      expect(await within(start.parentElement!).findByRole('alert')).toHaveTextContent('MiniPC chưa kết nối bằng khóa hiện tại. Chạy robot fleet setup trên MiniPC.')
+      expect(panel.getAllByRole('alert')).toHaveLength(1)
+      await waitFor(() => expect(robotReads()).toBeGreaterThan(before))
+    })
+
+    it('shows AREA_MAPPING (an area already being scanned) beside the button after the press, without reading the robots again', async () => {
+      robots = [live(connected)]
+      startReply = () => refused(409, 'AREA_MAPPING', 'Khu vực đang có phiên quét.')
+      const panel = await openRescan()
+      fireEvent.click(await panel.findByRole('radio', { name: /amr_05/ }))
+      const before = robotReads()
+      fireEvent.click(panel.getByRole('button', { name: mappingText.start }))
+      const start = panel.getByRole('button', { name: mappingText.start })
+      expect(await within(start.parentElement!).findByRole('alert')).toHaveTextContent('Khu vực này đang có phiên quét khác. Chọn khu vực khác hoặc đợi phiên đó xong.')
+      expect(panel.getAllByRole('alert')).toHaveLength(1)
+      expect(robotReads()).toBe(before)
+    })
+
+    it('keeps the old behaviour when the server sends neither lastPollAt nor mappingStart', async () => {
+      robots = [connected, assigned]
+      const panel = await openRescan()
+      fireEvent.click(await panel.findByRole('radio', { name: /amr_05/ }))
+      expect(robotRow(panel, /amr_05/)).not.toHaveTextContent(/online|mất kết nối/)
+      expect(panel.getByRole('button', { name: mappingText.start })).toBeEnabled()
+      expect(panel.queryByRole('alert')).not.toBeInTheDocument()
+      // A robot holding a map stays greyed with Bỏ gán, as before.
+      expect(panel.getByRole('radio', { name: /amr_06/ })).toBeDisabled()
+      expect(panel.getByRole('button', { name: 'Bỏ gán amr_06' })).toBeInTheDocument()
+    })
+
+    it('opens the rescan dialog prefilled from a failed scan\'s Thử lại link', async () => {
+      robots = [live(connected)]
+      renderAt('/technical/maps?scan=1&scanRobot=robot-5&scanArea=tang-6-thu')
+      const panel = within(await screen.findByRole('dialog', { name: mappingText.rescanTitle }))
+      expect(await panel.findByText('Tầng 6 thử')).toBeInTheDocument()
+      expect(await panel.findByRole('radio', { name: /amr_05/ })).toBeChecked()
+      expect(panel.getByRole('button', { name: mappingText.start })).toBeEnabled()
+    })
+
+    describe('"Tải phiên bản mới" on an area', () => {
+      const openUpload = async () => {
+        renderAt('/technical/maps')
+        fireEvent.click(await screen.findByRole('button', { name: 'Tải phiên bản mới cho Sảnh A sanh-a' }))
+        return within(screen.getByRole('dialog', { name: mappingText.uploadVersionTitle }))
+      }
+      const pick = (panel: ReturnType<typeof within>) =>
+        fireEvent.change(panel.getByLabelText('Tệp bản đồ (.zip)'), { target: { files: [new File(['zip'], 'map.zip', { type: 'application/zip' })] } })
+
+      it('asks only for the .zip, with the note, and saves it as that area\'s next version', async () => {
+        const panel = await openUpload()
+        expect(panel.getByText('Sảnh A')).toBeInTheDocument()
+        expect(panel.getByText('Bản đã chỉnh sửa từ phiên bản trước; thành phiên bản mới của khu vực này')).toBeInTheDocument()
+        expect(panel.queryByLabelText('Khu vực')).not.toBeInTheDocument()
+        expect(panel.queryByLabelText('Tên khu vực')).not.toBeInTheDocument()
+        expect(panel.queryByRole('radio')).not.toBeInTheDocument()
+        expect(panel.getByRole('button', { name: mappingText.uploadAction })).toBeDisabled()
+        pick(panel)
+        expect(panel.getByRole('button', { name: mappingText.uploadAction })).toBeEnabled()
+        fireEvent.submit(document.getElementById('upload-version-form')!)
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: mappingText.uploadVersionTitle })).not.toBeInTheDocument())
+        const call = posted.find(item => item.path === '/api/technical/map-versions')!
+        const form = call.body as FormData
+        expect(form.get('areaKey')).toBe('sanh-a')
+        expect(form.get('areaName')).toBe('Sảnh A')
+      })
+
+      it('keeps the server\'s sentence for a package another area already has, under the file, without closing', async () => {
+        uploadReply = () => refused(409, 'MAP_PACKAGE_DUPLICATE', 'Gói này trùng checksum với Kho C · v2.')
+        const panel = await openUpload()
+        pick(panel)
+        expect(panel.getByRole('button', { name: mappingText.uploadAction })).toBeEnabled()
+        fireEvent.submit(document.getElementById('upload-version-form')!)
+        expect(await panel.findByRole('alert')).toHaveTextContent('Gói này trùng checksum với Kho C · v2.')
+        expect(screen.getByRole('dialog', { name: mappingText.uploadVersionTitle })).toBeInTheDocument()
+      })
+    })
+
+    it('lists the scans still running with a link back to each', async () => {
+      sessions = [session(), session({ id: 'scan-0', state: 'FAILED', endReason: 'SAVE_FAILED', endedAt: '2026-12-09T02:00:00Z' })]
+      renderAt('/technical/maps')
+      const active = within(await screen.findByRole('region', { name: mappingText.activeSessions }))
+      expect(active.getAllByRole('link', { name: mappingText.openSession }).map(link => link.getAttribute('href'))).toEqual(['/technical/maps/scans/scan-1'])
+    })
+  })
+
+  describe('the session screen', () => {
+    it('shows the map being built through the signed-in client, the time spent, the robot, the area and the exact guide', async () => {
+      renderAt('/technical/maps/scans/scan-1')
+      const image = await screen.findByRole('img', { name: mappingText.previewAlt('Tầng 6 thử') })
+      await waitFor(() => expect(image.getAttribute('src')).toMatch(/^blob:preview-/))
+      expect(previewCalls).toBe(1)
+      const panel = within(screen.getByRole('region', { name: 'Phiên quét' }))
+      expect(panel.getByText('Robot 5 (amr_05)')).toBeInTheDocument()
+      expect(panel.getByText(/^2 phút \d+ giây$/)).toBeInTheDocument()
+      expect(panel.getByText('Lái robot bằng teleop trên MiniPC. Web chỉ hiện bản đồ đang dựng. Bấm Kết thúc khi đã đi hết khu vực.')).toBeInTheDocument()
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Quét bản đồ Tầng 6 thử')
+      // A new frame (the polled session names it) is fetched again and the old object URL is freed.
+      current = session({ lastPreviewAt: '2026-12-09T03:01:05Z' })
+      await waitFor(() => expect(previewCalls).toBe(2), { timeout: 5000 })
+      await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalled())
+    }, 10_000)
+
+    const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
+    const sessionPanel = () => within(screen.getByRole('region', { name: 'Phiên quét' }))
+    /** The value printed beside a fact label in the session panel. */
+    const fact = (label: string) => sessionPanel().getByText(label).nextElementSibling as HTMLElement
+
+    it('counts "Đang chờ robot" from the start before the first picture, without a warning under a minute', async () => {
+      previewMissing = true
+      current = session({ robotMapRunning: false, lastPreviewAt: null, firstPreviewAt: null, startedAt: ago(20_000) })
+      renderAt('/technical/maps/scans/scan-1')
+      expect(await screen.findByRole('button', { name: mappingText.finish })).toBeDisabled()
+      expect(screen.getByText(mappingText.finishNeedsStart)).toBeInTheDocument()
+      expect(screen.getByText(mappingText.guide)).toBeInTheDocument()
+      const waited = fact(mappingText.waitingForRobot)
+      expect(waited).toHaveTextContent(/^2\d giây$/)
+      // An old DTO with none of the new fields still gets a status line, the earlier way (never an empty line).
+      expect(fact('Trạng thái')).toHaveTextContent(/^Đang chờ robot \(2\d giây\)$/)
+      expect(waited.firstElementChild).not.toHaveClass('text-amber-800')
+      expect(sessionPanel().queryByText(mappingText.scanTime)).not.toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      // The picture area says it is waiting; the guide does not repeat it.
+      expect(await screen.findAllByText(mappingText.waitingStart)).toHaveLength(1)
+      expect(sessionPanel().queryByText(mappingText.waitingStart)).not.toBeInTheDocument()
+    })
+
+    it('turns the wait to the warning colour after a minute, with the one hint naming robot fleet status as code', async () => {
+      previewMissing = true
+      current = session({ robotMapRunning: true, lastPreviewAt: null, firstPreviewAt: null, startedAt: ago(61_000) })
+      renderAt('/technical/maps/scans/scan-1')
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent('Chưa nhận ảnh từ robot sau 1 phút. Kiểm robot fleet status trên MiniPC hoặc Hủy phiên.')
+      expect(within(alert).getByText('robot fleet status').tagName).toBe('CODE')
+      expect(screen.getAllByRole('alert')).toHaveLength(1)
+      const waited = fact(mappingText.waitingForRobot)
+      expect(waited).toHaveTextContent(/^1 phút( \d+ giây)?/)
+      expect(waited.firstElementChild).toHaveClass('text-amber-800')
+    })
+
+    it('counts "Thời gian đã quét" from the first picture and shows no waiting line once it came', async () => {
+      current = session({ robotMapRunning: true, startedAt: ago(300_000), firstPreviewAt: ago(90_000) })
+      renderAt('/technical/maps/scans/scan-1')
+      expect(await screen.findByRole('img', { name: mappingText.previewAlt('Tầng 6 thử') })).toBeInTheDocument()
+      expect(fact(mappingText.scanTime)).toHaveTextContent(/^1 phút 3\d giây$/)
+      expect(sessionPanel().queryByText(mappingText.waitingForRobot)).not.toBeInTheDocument()
+      expect(screen.queryByText(mappingText.waitingStart)).not.toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('reads a session without firstPreviewAt (server not updated yet) as still waiting, even with a lastPreviewAt', async () => {
+      const { firstPreviewAt: _omitted, ...legacy } = session({ startedAt: ago(30_000) })
+      void _omitted
+      current = legacy
+      renderAt('/technical/maps/scans/scan-1')
+      expect(await screen.findByText(mappingText.waitingForRobot)).toBeInTheDocument()
+      expect(fact(mappingText.waitingForRobot)).toHaveTextContent(/^3\d giây$/)
+      expect(sessionPanel().queryByText(mappingText.scanTime)).not.toBeInTheDocument()
+    })
+
+    it('replaces the wait warning with one status line: "Chờ MiniPC nhận lệnh (N giây)", turning to a warning with the command after 60 s', async () => {
+      previewMissing = true
+      current = session({ robotMapRunning: false, lastPreviewAt: null, firstPreviewAt: null, startedAt: ago(75_000), lastPollAt: ago(2_000),
+        startCommand: { status: 'PENDING', failureReason: null, updatedAt: ago(75_000) }, stopCommand: null })
+      renderAt('/technical/maps/scans/scan-1')
+      const status = await waitFor(() => fact('Trạng thái'))
+      expect(status).toHaveTextContent(/^Chờ MiniPC nhận lệnh \(7\d giây\)/)
+      const alert = within(status).getByRole('alert')
+      expect(alert).toHaveTextContent('Kiểm robot fleet status trên MiniPC.')
+      expect(within(alert).getByText('robot fleet status').tagName).toBe('CODE')
+      // One hint only: the older "after a minute" box stays away when the status line speaks.
+      expect(screen.getAllByRole('alert')).toHaveLength(1)
+      expect(fact(mappingText.waitingForRobot)).toHaveTextContent(/^1 phút 1\d giây$/)
+    })
+
+    it('reads "Đang quét · ảnh mới … · đã quét X m²" and draws the robot on the picture from robotPose', async () => {
+      current = session({ startedAt: ago(300_000), firstPreviewAt: ago(90_000), lastPreviewAt: ago(3_000), lastMapChangeAt: ago(2_000), lastPollAt: ago(1_000),
+        startCommand: { status: 'ACCEPTED', failureReason: null, updatedAt: ago(290_000) }, stopCommand: null, knownCells: 40_000, resolution: 0.05,
+        robotPose: { x: 1, y: 1, yaw: Math.PI / 2 }, previewImage: { width: 100, height: 50, capturedAt: ago(3_000), gridWidth: 100, gridHeight: 50, originX: 0, originY: 0, cellsPerPixel: 1 } })
+      renderAt('/technical/maps/scans/scan-1')
+      const status = await waitFor(() => fact('Trạng thái'))
+      expect(status).toHaveTextContent(/^Đang quét · ảnh mới [3-4] giây trước · đã quét 100 m²$/)
+      expect(fact(mappingText.scanTime)).toHaveTextContent(/^1 phút 3\d giây$/)
+      const marker = await screen.findByTestId('robot-pose')
+      expect(marker).toHaveStyle({ left: '20%', top: '60%' })
+      expect(marker.querySelector('g')).toHaveAttribute('transform', 'rotate(-90)')
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('Kết thúc sends stop, shows saving, then shows Xong + (chưa kiểm) with Gán cho robot để kiểm and Xem phiên bản', async () => {
+      mapVersions = [mapScanUnchecked, mapScanOldChecked]
+      renderAt('/technical/maps/scans/scan-1')
+      fireEvent.click(await screen.findByRole('button', { name: mappingText.finish }))
+      // The badge and the line under the facts both say it.
+      expect(await screen.findAllByText(mappingText.saving)).toHaveLength(2)
+      expect(posted.map(item => item.path)).toEqual(['/api/technical/mapping-sessions/scan-1/stop'])
+      current = session({ state: 'COMPLETED', endedAt: new Date().toISOString(), resultMapVersionId: 'map-new', resultVersionNumber: 2, robotMapRunning: false })
+      expect(await screen.findByText('Xong: Tầng 6 thử · v2 (chưa kiểm)', undefined, { timeout: 5000 })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: mappingText.openVersion })).toHaveAttribute('href', '/technical/maps?map=map-new')
+      expect(screen.queryByRole('button', { name: mappingText.finish })).not.toBeInTheDocument()
+
+      // Clicking "Gán cho robot để kiểm" opens the robot's assignment modal with the new version preselected.
+      fireEvent.click(screen.getByRole('button', { name: mappingText.assignToCheck }))
+      const modal = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_05' }))
+      expect(modal.getByText(/Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này\./)).toBeInTheDocument()
+      await waitFor(() => expect(modal.getByLabelText('Phiên bản bản đồ')).toHaveValue('map-new'))
+      expect(modal.getByRole('option', { name: /Phiên bản 2 \(mới nhất\) .* \(chưa kiểm\)/ })).toBeInTheDocument()
+      expect(modal.getByRole('option', { name: /Phiên bản 1 .* \(đã kiểm · amr_03\)/ })).toBeInTheDocument()
+    }, 10_000)
+
+    it('Hủy asks first, with a reason, then sends the cancel', async () => {
+      renderAt('/technical/maps/scans/scan-1')
+      fireEvent.click(await screen.findByRole('button', { name: mappingText.cancel }))
+      const confirm = within(screen.getByRole('dialog', { name: mappingText.cancelTitle('Tầng 6 thử') }))
+      expect(confirm.getByRole('button', { name: 'Quay lại' })).toBeInTheDocument()
+      expect(posted).toEqual([])
+      fireEvent.change(confirm.getByRole('textbox'), { target: { value: 'Lái sai đường' } })
+      fireEvent.click(confirm.getByRole('button', { name: mappingText.cancel }))
+      await waitFor(() => expect(posted).toEqual([{ method: 'POST', path: '/api/technical/mapping-sessions/scan-1/cancel', body: { reason: 'Lái sai đường' } }]))
+      expect(await screen.findByText(mappingText.cancelled)).toBeInTheDocument()
+      // The server echoes the typed note as endNote.
+      expect(screen.getByText('Lý do: Lái sai đường')).toBeInTheDocument()
+    })
+
+    it('shows a failed session\'s code and reason, and Thử lại opens a new scan on the same robot and area', async () => {
+      current = session({ state: 'FAILED', endReason: 'UPLOAD_FAILED', endedAt: new Date().toISOString(), robotMapRunning: false })
+      renderAt('/technical/maps/scans/scan-1')
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent('Mã lỗi: UPLOAD_FAILED. Robot không tải được gói bản đồ lên máy chủ.')
+      expect(alert).toHaveTextContent(mappingText.noVersion)
+      fireEvent.click(within(alert).getByRole('button', { name: mappingText.retry }))
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/technical/maps?scan=1&scanRobot=robot-5&scanArea=tang-6-thu'))
+    })
+
+    it('shows a refused stop with its code, and Thử lại sends the stop again while the robot still scans', async () => {
+      stopReply = () => refused(409, 'MAPPING_NOT_STARTED', 'Robot chưa bắt đầu quét.')
+      renderAt('/technical/maps/scans/scan-1')
+      fireEvent.click(await screen.findByRole('button', { name: mappingText.finish }))
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent('Mã lỗi: MAPPING_NOT_STARTED')
+      expect(alert).toHaveTextContent('Robot chưa bắt đầu quét.')
+      stopReply = () => ok({ ...current, state: 'SAVING' })
+      await act(async () => { fireEvent.click(within(alert).getByRole('button', { name: mappingText.retry })) })
+      await waitFor(() => expect(posted.filter(item => item.path.endsWith('/stop'))).toHaveLength(2))
+    })
+  })
+
+  describe('Tổng quan: Việc cần xử lý', () => {
+    beforeEach(() => {
+      dashboard = { collectedAt: new Date().toISOString(), actionItems: [], robots: [],
+        kpis: { totalRobots: 1, connectedRobots: 1, awaitingDataRobots: 0, disconnectedRobots: 0, unconfirmedRobots: 0, heldForInspectionCount: 0, pendingPoiVerificationsCount: 0, pendingRouteTestsCount: 0, activeMapVersionsCount: 1 } }
+    })
+
+    it('adds a running scan and one that failed lately, each opening its session; an old failure and a finished one stay out', async () => {
+      sessions = [
+        session(),
+        session({ id: 'scan-2', areaName: 'Sảnh B', state: 'FAILED', endReason: 'ROBOT_LOST', endedAt: new Date(Date.now() - 3_600_000).toISOString() }),
+        session({ id: 'scan-3', areaName: 'Cũ', state: 'FAILED', endReason: 'SAVE_FAILED', endedAt: new Date(Date.now() - 3 * 86_400_000).toISOString() }),
+        session({ id: 'scan-4', areaName: 'Xong', state: 'COMPLETED', endedAt: new Date().toISOString() }),
+      ]
+      renderAt('/technical/dashboard')
+      const running = await screen.findByText('Đang quét bản đồ Tầng 6 thử')
+      const row = within(running.closest('li')!)
+      expect(row.getByText(/^Robot amr_05, bắt đầu lúc \d\d:\d\d$/)).toBeInTheDocument()
+      expect(row.getByRole('link', { name: 'Mở phiên quét Tầng 6 thử' })).toHaveAttribute('href', '/technical/maps/scans/scan-1')
+      const failed = within(screen.getByText('Quét bản đồ Sảnh B bị lỗi').closest('li')!)
+      expect(failed.getByText('Mã lỗi ROBOT_LOST: Mất liên lạc với robot trong lúc quét.')).toBeInTheDocument()
+      expect(screen.queryByText(/Quét bản đồ Cũ/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Xong/)).not.toBeInTheDocument()
+      expect(screen.getByText('2 việc đang chờ')).toBeInTheDocument()
+    })
+  })
+})

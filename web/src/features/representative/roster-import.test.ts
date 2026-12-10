@@ -92,6 +92,15 @@ describe('roster import (flow review §4.2)', () => {
     const big = 'LoaiDong,HoTen,Email\n' + Array.from({ length: ROSTER_MAX_ROWS + 1 }, (_, i) => `CA_NHAN,HS ${i},hs${i}@example.com`).join('\n')
     expect(rowsToRoster('c.csv', parseCsv(big)).ok).toBe(false)
   })
+  it('refuses a header that maps two columns to one field instead of reading the first', () => {
+    const aliased = rowsToRoster('a.csv', parseCsv('LoaiDong,HoTen,Email,Name\nCA_NHAN,An,an@example.com,Binh'))
+    expect(aliased.ok).toBe(false)
+    if (!aliased.ok) expect(aliased.issues).toEqual([{ row: 1, column: 'HoTen', message: 'Cột HoTen bị trùng.' }])
+    const twoClasses = rowsToRoster('b.csv', parseCsv('LoaiDong,HoTen,Email,Lop,Lớp học\nCA_NHAN,An,an@example.com,10A1,11B2'))
+    expect(twoClasses.ok).toBe(false)
+    if (!twoClasses.ok) expect(twoClasses.issues).toEqual([{ row: 1, column: 'Lop', message: 'Cột Lop bị trùng.' }])
+    expect(rowsToRoster('c.csv', parseCsv('LoaiDong,Họ và tên,Email,Lớp\nCA_NHAN,An,an@example.com,10A1')).ok).toBe(true)
+  })
   it('accepts exactly 10 viewing points and refuses the 11th (SRS v1.9)', () => {
     const rows = (n: number) => 'LoaiDong,HoTen,Email\n' + Array.from({ length: n }, (_, i) => `${i % 2 ? 'DIEM_XEM_CHUNG' : 'CA_NHAN'},HS ${i},hs${i}@example.com`).join('\n')
     expect(ROSTER_MAX_ROWS).toBe(10)

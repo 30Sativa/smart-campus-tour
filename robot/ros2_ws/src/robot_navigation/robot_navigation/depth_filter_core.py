@@ -67,6 +67,21 @@ def unexplained(points_base: np.ndarray, grid: np.ndarray, res: float, half: flo
     return keep
 
 
+
+def agreement(points_base: np.ndarray, scan_xy: np.ndarray, z_lidar: float, band: float = 0.03, tol: float = 0.05,
+              max_range: float = 3.5, res: float = 0.02):
+    """(share, n): of the depth points within band of the LiDAR plane's height z_lidar and max_range of the base,
+    the share within tol of a LiDAR return. Both sensors see the same walls there: a well mounted camera gives a
+    high share, one turned 8 deg off (the robot, 26/11/2026) almost none. n is how many points were compared."""
+    if not len(points_base) or not len(scan_xy):
+        return float('nan'), 0
+    sel = (np.abs(points_base[:, 2] - z_lidar) <= band) & (np.hypot(points_base[:, 0], points_base[:, 1]) <= max_range)
+    n = int(sel.sum())
+    if n == 0:
+        return float('nan'), 0
+    grid = lidar_grid(scan_xy, res, tol, max_range + tol)
+    return float(1.0 - unexplained(points_base[sel], grid, res, max_range + tol).mean()), n
+
 def scan_points(lidar: Transform, angle_min: float, increment: float, ranges: Sequence[float],
                 range_min: float = 0.05) -> np.ndarray:
     """LiDAR returns as Nx2 in the base frame."""

@@ -31,6 +31,10 @@ done
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 sha=$(git -C "$repo" rev-parse --verify "$ref^{commit}") || { echo "unknown ref $ref" >&2; exit 2; }
 short=${sha:0:10}
+# ADR-0096: commits since the baseline tag (only grows along main); fleet_bridge reports it so the backend can
+# tell an outdated bridge without git. Empty when the tag is missing or not an ancestor (a side branch).
+baseline=robot-baseline-20261102
+build=$(git -C "$repo" merge-base --is-ancestor "$baseline" "$sha" 2>/dev/null && git -C "$repo" rev-list --count "$baseline..$sha" || true)
 if [[ $tools_only = 1 ]]; then dest=${dest:-$HOME/.cache/sct-runtime/tools-$short}; else dest=${dest:-$HOME/.cache/sct-runtime/$short}; fi
 [[ -e "$dest" ]] && { echo "REFUSED: $dest exists; overlays are never rebuilt in place" >&2; exit 2; }
 [[ -f /opt/ros/humble/setup.bash ]] || { echo "ROS 2 Humble is not installed" >&2; exit 1; }
@@ -40,6 +44,7 @@ git -C "$repo" archive "$sha" robot/scripts robot/tools robot/config | tar -x -C
 if [[ $tools_only = 1 ]]; then
   {
     echo "ref: $ref"; echo "commit: $sha"; echo "describe: $(git -C "$repo" describe --tags --always "$sha")"
+    [[ -n "$build" ]] && echo "build: $build"
     echo "built: $(date -Iseconds) on $(hostname)"; echo "kind: tools only (robot/scripts, robot/tools, robot/config)"
   } > "$dest/PROVENANCE"
   chmod -R a-w "$dest/robot"
@@ -63,6 +68,7 @@ select=()
   echo "ref: $ref"
   echo "commit: $sha"
   echo "describe: $(git -C "$repo" describe --tags --always "$sha")"
+  [[ -n "$build" ]] && echo "build: $build"
   echo "built: $(date -Iseconds) on $(hostname)"
   echo "packages: $(ls "$dest/install" | grep -v -E '\.(bash|sh|zsh|ps1|py)$|COLCON_IGNORE' | tr '\n' ' ')"
 } > "$dest/PROVENANCE"

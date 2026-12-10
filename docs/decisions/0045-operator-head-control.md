@@ -154,3 +154,18 @@ arrived.
 
 The robot's automatic POI moves (FRONT at departure, the preset on arrival) are unchanged. Behaviour on the robot is
 READY FOR HARDWARE TEST.
+
+## Addendum 03/12/2026 (6): PAN stops at 160°
+
+Owner's decision after sweeps of 170° hit the stop and lost steps: the PAN soft limit is ±160° (14° short of the
+stop at 174°, room for HOME error, the 4:1 gearbox backlash and a little slip), and a wider angle is held at the
+limit instead of being refused.
+
+1. Firmware `HEAD_PAN_LIMIT_CDEG` 17000 -> 16000. An absolute angle beyond a soft limit (PAN or TILT) but within
+   ±180° (`HEAD_ANGLE_MAX_CDEG`) is clamped to the limit; only beyond ±180° is it `ERR,head_limit`.
+2. `stm32_bridge` `head_sweep_pan_limit_deg` 160: each side of a sweep stops at 160° and still returns to its start.
+3. `fleet_bridge` accepts stored presets up to ±170 (the backend's range, so none is dropped) and turns at most ±160,
+   logging `PAN held at 160`.
+4. The web POI form offers PAN and sweep up to 160. The backend keeps accepting 170 so existing presets stay valid.
+
+Behaviour on the robot is READY FOR HARDWARE TEST.

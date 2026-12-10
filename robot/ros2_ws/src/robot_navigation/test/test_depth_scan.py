@@ -5,7 +5,8 @@ import numpy as np
 import pytest
 
 from robot_navigation.depth_scan_core import (
-    blind_bins, chain, dilate, edge_trim, is_level, low_scan, quat_matrix, staying, widen)
+    AttachedMarks, BlindWatch, chain, dilate, edge_trim, is_level, low_scan, no_data_share, quat_matrix,
+    ray_ends, release_ranges, staying, widen)
 
 # camera_link on the robot: 0.394 m ahead, 0.273 m above the floor, level (tf_static 26/11/2026)
 CAM = (np.eye(3), np.array([0.394, 0.0, 0.273]))
@@ -147,35 +148,119 @@ def test_only_a_low_thing_that_stays_put_for_the_hold_counts_as_staying():
     assert staying(np.zeros((0, 2)), 200.0, [], 1.0).shape == (0,)
 
 
-N_BINS = int(math.ceil((LEFT - RIGHT) / INC - 1e-9))
+def test_no_data_share_counts_only_the_centre():
+    inc = math.radians(0.5)
+    angles = math.radians(-27.0) + inc * np.arange(112)
+    ranges = np.where(np.abs(angles) > math.radians(20.0), np.nan, 1.5)    # empty edges (IR shadow)
+    assert no_data_share(ranges, angles[0], inc, math.radians(20.0)) == 0.0
+    ranges[np.abs(angles) <= math.radians(10.0)] = np.nan
+    assert 0.45 < no_data_share(ranges, angles[0], inc, math.radians(20.0)) < 0.55
+    assert no_data_share(np.full(112, np.nan), angles[0], inc, math.radians(20.0)) == 1.0
 
 
-def test_a_low_thing_that_slid_into_the_blind_zone_blanks_the_bins_through_it():
-    mem = {}
-    face = np.array([[0.394 + 0.80, y] for y in np.arange(-0.10, 0.101, 0.02)])   # marked 0.80 m out
-    m = blind_bins(mem, face, 1.0, (0.0, 0.0, 0.0), CAM, RIGHT, INC, N_BINS)
-    assert not m.any() and len(mem) > 0                     # still seen: the scan clears and marks as usual
-    # the robot drives 0.3 m on: the face is 0.50 m from the camera, which no longer sees it
-    m = blind_bins(mem, np.zeros((0, 2)), 1.5, (0.30, 0.0, 0.0), CAM, RIGHT, INC, N_BINS)
-    centre = bin_of(0.0)
-    assert m[centre] and m[bin_of(8.0)] and m[bin_of(-8.0)]
-    assert not m[bin_of(20.0)] and not m[bin_of(-20.0)]    # only the bins through it
-    # it stays blanked while the robot waits there (no time limit inside the blind zone)
-    assert blind_bins(mem, np.zeros((0, 2)), 100.0, (0.30, 0.0, 0.0), CAM, RIGHT, INC, N_BINS)[centre]
+def _feed(w, t0, t1, no_data, rate=10.0):
+    t = t0
+    while t < t1:
+        w.cloud(t, no_data)
+        w.update(t)
+        t += 1.0 / rate
 
 
-def test_a_spot_the_camera_sees_again_without_the_thing_is_forgotten():
-    mem = {}
-    blind_bins(mem, np.array([[0.394 + 0.80, 0.0]]), 1.0, (0.0, 0.0, 0.0), CAM, RIGHT, INC, N_BINS)
-    # a low thing rolled on: the camera still sees the spot (0.80 m) and nothing is marked there
-    m = blind_bins(mem, np.zeros((0, 2)), 1.1, (0.0, 0.0, 0.0), CAM, RIGHT, INC, N_BINS)
-    assert not m.any() and mem == {}
+def test_blind_watch_decides_from_the_start_and_recovers_only_after_good_clouds():
+    w = BlindWatch(0.0)
+    assert w.update(0.5) is None                       # undecided
+    _feed(w, 0.0, 2.1, 0.2)
+    assert w.update(2.1) is False                      # 2 s of a centre with data: seeing
+    # the camera stalls: blind after 1 s without a cloud
+    assert w.update(2.9) is False and w.update(3.3) is True
+    # clouds again, but sees only after 2 s of them
+    _feed(w, 5.0, 6.5, 0.2)
+    assert w.update(6.5) is True
+    _feed(w, 6.5, 7.2, 0.2)
+    assert w.update(7.2) is False
 
 
-def test_a_remembered_spot_out_of_the_field_is_kept_a_while_then_forgotten():
-    mem = {}
-    blind_bins(mem, np.array([[0.394 + 0.80, 0.0]]), 1.0, (0.0, 0.0, 0.0), CAM, RIGHT, INC, N_BINS)
-    turned = (0.0, 0.0, math.radians(90))                   # the robot turned away
-    assert not blind_bins(mem, np.zeros((0, 2)), 5.0, turned, CAM, RIGHT, INC, N_BINS).any() and len(mem) == 1
-    blind_bins(mem, np.zeros((0, 2)), 40.0, turned, CAM, RIGHT, INC, N_BINS)
-    assert mem == {}
+def test_blind_watch_a_dark_view_is_blind_and_short_gaps_are_not():
+    w = BlindWatch(0.0)
+    _feed(w, 0.0, 3.0, 0.2)
+    _feed(w, 3.0, 3.8, 1.0)                            # 0.8 s all NaN: not yet
+    assert w.update(3.8) is False
+    _feed(w, 3.8, 4.4, 1.0)                            # past 1 s: blind (covered lens, box under 0.6 m)
+    assert w.update(4.4) is True
+    w2 = BlindWatch(0.0)
+    assert w2.update(1.5) is True                      # no camera at all from the start
+    w3 = BlindWatch(0.0)
+    _feed(w3, 0.0, 3.0, 0.28)                          # the worst of the robot bag 26/11: seeing
+    assert w3.update(3.0) is False
+
+
+
+# a person 1 m ahead: legs seen by the LiDAR around (1.25, 0), shoes 0.3 m in front of them (robot 1/12/2026)
+LEGS = np.array([[1.25, -0.12], [1.25, 0.12], [1.27, -0.10], [1.27, 0.10]])
+SHOES = np.array([[0.95, -0.10], [0.95, 0.10], [0.97, -0.05]])
+
+
+def test_shoes_beside_legs_are_released_once_the_person_has_gone():
+    m = AttachedMarks(radius=0.45, release=1.0)
+    m.mark(0.0, SHOES, LEGS)
+    assert len(m.cells) == 3
+    # the person stands there: nothing is released
+    for t in (0.5, 1.0, 5.0):
+        assert len(m.update(t, LEGS)) == 0
+    # they walk off: the LiDAR sees nothing near the shoes; released 1 s after they were last near
+    assert len(m.update(5.5, np.zeros((0, 2)))) == 0
+    out = m.update(6.1, np.zeros((0, 2)))
+    assert len(out) == 3 and np.allclose(sorted(out[:, 0]), [0.925, 0.925, 0.975], atol=0.03)
+    assert not m.cells
+
+
+def test_a_low_thing_beside_a_wall_or_a_post_is_never_released():
+    m = AttachedMarks()
+    post = np.array([[2.0, 0.5]])
+    m.mark(0.0, np.array([[1.8, 0.5]]), post)
+    for t in range(1, 30):
+        assert len(m.update(float(t), post)) == 0
+    assert len(m.cells) == 1
+
+
+def test_a_low_thing_on_its_own_is_never_tracked():
+    m = AttachedMarks()
+    m.mark(0.0, np.array([[1.0, 0.0]]), np.array([[3.0, 0.0]]))   # nothing the LiDAR sees within 0.45 m
+    assert not m.cells and len(m.update(10.0, np.zeros((0, 2)))) == 0
+
+
+def test_tracked_cells_far_behind_the_robot_are_forgotten_not_released():
+    m = AttachedMarks(keep_within=4.0)
+    m.mark(0.0, SHOES, LEGS)
+    assert len(m.update(9.0, np.zeros((0, 2)), robot_xy=(6.0, 0.0))) == 0 and not m.cells
+
+
+def test_release_rays_reach_past_the_cell_on_every_beam_within_the_pad():
+    n, inc = 720, math.radians(0.5)
+    r = release_ranges(np.array([[0.53, 0.0]]), -math.pi, inc, n, pad=0.10, beyond=0.12)
+    hit = np.nonzero(np.isfinite(r))[0]
+    angles = -math.pi + hit * inc
+    # +-atan(0.10 / 0.53) = +-10.7 deg around straight ahead, each ray 0.65 m long
+    assert math.degrees(angles.min()) == pytest.approx(-10.7, abs=0.6)
+    assert math.degrees(angles.max()) == pytest.approx(10.7, abs=0.6)
+    assert np.allclose(r[hit], 0.65)
+    # two points in one beam: the ray reaches past the farther; beams behind wrap round
+    r = release_ranges(np.array([[0.5, 0.0], [1.0, 0.0], [-0.5, 0.0]]), -math.pi, inc, n, pad=0.0, beyond=0.1)
+    assert np.nanmax(r) == pytest.approx(1.1) and np.isfinite(r[0])
+    assert np.isnan(release_ranges(np.zeros((0, 2)), -math.pi, inc, n, 0.1, 0.1)).all()
+
+
+def test_release_rays_go_as_the_cloud_of_their_ends():
+    """What Nav2 would project the release scan to: one point per beam with a ray, at its range, z 0; none when
+    nothing is released (an empty cloud, so the last clearing observation stops clearing)."""
+    n, inc = 720, math.radians(0.5)
+    r = release_ranges(np.array([[0.53, 0.0], [0.0, -0.8]]), -math.pi, inc, n, pad=0.10, beyond=0.12)
+    ends = ray_ends(r, -math.pi, inc)
+    hit = np.flatnonzero(np.isfinite(r))
+    assert ends.shape == (len(hit), 3) and len(hit) > 0 and np.all(ends[:, 2] == 0.0)
+    assert np.allclose(np.hypot(ends[:, 0], ends[:, 1]), r[hit])
+    assert np.allclose(np.arctan2(ends[:, 1], ends[:, 0]), np.angle(np.exp(1j * (-math.pi + hit * inc))))
+    # the ray past the point straight ahead ends 0.65 m out on the x axis; the one to the right 0.92 m out on -y
+    assert np.min(np.hypot(ends[:, 0] - 0.65, ends[:, 1])) < 1e-6
+    assert np.min(np.hypot(ends[:, 0], ends[:, 1] + 0.92)) < 1e-6
+    assert ray_ends(np.full(n, np.nan), -math.pi, inc).shape == (0, 3)

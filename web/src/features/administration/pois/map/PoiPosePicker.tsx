@@ -6,6 +6,7 @@ import '../poi-form.css'
 import { poiThemeClass } from '../poi-ui'
 import { loadMapImage, type MapRaster } from './load-map-image'
 import { isTouchScreen } from './touch-screen'
+import { nearestTooClose, poiTooCloseMessage } from './poi-separation'
 import {
   cellAtPose, clearanceMessage, headingFromPoints, imageToRos, poseClearance, quantizePosition, quantizeYaw,
   rosToImage, sampleCell, screenToImage, yawDegrees, type ImagePoint, type RosPoint,
@@ -34,6 +35,15 @@ type Props = {
   /** Points already on the route, drawn numbered, each with `landmarkRadiusMeters` around it. */
   landmarks?: Array<{ x: number; y: number; label: string; name: string }>
   landmarkRadiusMeters?: number
+  /** What the numbered points are, for the legend; the route form's stops by default. */
+  landmarkLegend?: string
+  /** Prints each point's name beside its number, e.g. the POIs already on the map while placing a new one. */
+  landmarkNames?: boolean
+  /**
+   * ADR-0084, the POI form: a click inside another point's `landmarkRadiusMeters` circle is refused instead of placed.
+   * Route screens leave it off; their circles only mark the spacing between consecutive stops.
+   */
+  blockInsideLandmarks?: boolean
   /**
    * Read-only display (Technical POI detail and check): no mode toolbar, no placing hints, no cell warnings, and the
    * coordinates, yaw in radians and resolution folded into "Chi tiết kỹ thuật", since the page prints the pose above.
@@ -70,7 +80,7 @@ function zoomView(map: OccupancyMap, current: Viewport, factor: number, focus?: 
   return { u: focus.u - (focus.u - current.u) * width / current.width, v: focus.v - (focus.v - current.v) * height / current.height, width, height }
 }
 
-export function PoiPosePicker({ map, pose, mode, onModeChange, onPoseChange, clearanceMeters, placing, landmarks = [], landmarkRadiusMeters, layout = 'default', viewOnly = false, editable: editableProp }: Props) {
+export function PoiPosePicker({ map, pose, mode, onModeChange, onPoseChange, clearanceMeters, placing, landmarks = [], landmarkRadiusMeters, landmarkLegend = 'điểm dừng', landmarkNames = false, blockInsideLandmarks = false, layout = 'default', viewOnly = false, editable: editableProp }: Props) {
   const editable = editableProp && !viewOnly
   const staff = placing != null
   /** Coordinates and radians go into the folded details: Staff route screens and the read-only view. */
@@ -160,6 +170,11 @@ export function PoiPosePicker({ map, pose, mode, onModeChange, onPoseChange, cle
       const next = quantizePosition(rawPosition)
       if (!cellAtPose(map, rawPosition) || !cellAtPose(map, next)) {
         setInteractionError('Chọn một điểm bên trong bản đồ.')
+        return
+      }
+      const near = blockInsideLandmarks ? nearestTooClose(landmarks, next.x, next.y, landmarkRadiusMeters) : null
+      if (near) {
+        setInteractionError(poiTooCloseMessage(near.point.name, near.meters, landmarkRadiusMeters!))
         return
       }
       onPoseChange({ ...next, yaw: null })
@@ -261,6 +276,8 @@ export function PoiPosePicker({ map, pose, mode, onModeChange, onPoseChange, cle
                 {landmarkRadiusMeters != null && <circle cx={at.u} cy={at.v} r={landmarkRadiusMeters / map.resolution} fill="var(--poi-landmark-soft)" stroke="var(--poi-landmark)" strokeOpacity={0.6} strokeWidth={1.25} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />}
                 <circle cx={at.u} cy={at.v} r={markerRadius * 2.2} fill="var(--poi-landmark)" stroke="var(--poi-paper)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
                 <text x={at.u} y={at.v + markerRadius * 0.85} textAnchor="middle" fontSize={markerRadius * 2.4} fontWeight={700} fill="var(--poi-paper)">{point.label}</text>
+                {landmarkNames && <text x={at.u + markerRadius * 3} y={at.v + markerRadius * 0.75} fontSize={markerRadius * 2.1} fontWeight={600} fill="var(--poi-landmark)"
+                  stroke="var(--poi-paper)" strokeWidth={markerRadius * 0.7} strokeLinejoin="round" paintOrder="stroke">{point.name}</text>}
               </g>
             })}
             {ghost && <g pointerEvents="none" opacity={0.55}>
@@ -306,7 +323,7 @@ export function PoiPosePicker({ map, pose, mode, onModeChange, onPoseChange, cle
           <span className="inline-flex items-center gap-1.5"><i className="size-3 rounded-[3px] bg-[var(--poi-obstacle)]" aria-hidden="true" />Đen: vật cản</span>
           <span className="inline-flex items-center gap-1.5"><i className="size-3 rounded-[3px] bg-[var(--poi-unknown)]" aria-hidden="true" />Xám: chưa biết</span>
           {clearanceMeters != null && <span className="inline-flex items-center gap-1.5"><i className="size-3 rounded-full border border-dashed border-[var(--poi-focus)] bg-[var(--poi-focus)]/10" aria-hidden="true" />Vòng tròn: khoảng trống quanh robot</span>}
-          {landmarks.length > 0 && <span className="inline-flex items-center gap-1.5"><i className="size-3 rounded-full bg-[var(--poi-landmark)]" aria-hidden="true" />Số: điểm dừng{landmarkRadiusMeters != null ? `, vòng nét đứt: cách tối thiểu ${landmarkRadiusMeters.toLocaleString('vi-VN')} m` : ''}</span>}
+          {landmarks.length > 0 && <span className="inline-flex items-center gap-1.5"><i className="size-3 rounded-full bg-[var(--poi-landmark)]" aria-hidden="true" />Số: {landmarkLegend}{landmarkRadiusMeters != null ? `, vòng nét đứt: cách tối thiểu ${landmarkRadiusMeters.toLocaleString('vi-VN')} m` : ''}</span>}
           {!folded && <span>Yaw 0 = +X, chiều dương quay về +Y</span>}
         </div>
         {folded && <>

@@ -51,6 +51,15 @@ function renderAt(path: string) {
 }
 
 const setupDialog = async () => within(await screen.findByRole('dialog', { name: 'Robot tham quan' }))
+const DEPLOY_STEP = 'Kiểm tra triển khai'
+/** One step of the setup list, opened ("Xem / đổi" on a done step), once the key status has loaded. */
+const setupStep = async (name: string) => {
+  const step = (await setupDialog()).getByRole('region', { name })
+  await waitFor(() => expect(screen.queryByText('Đang kiểm tra khóa…')).not.toBeInTheDocument())
+  const open = within(step).queryByRole('button', { name: 'Xem / đổi' })
+  if (open) fireEvent.click(open)
+  return within(step)
+}
 const runningLine = 'Robot đang chạy Tour Tour sáng. Kết thúc Tour rồi mới đổi.'
 
 describe('round 5: a check before the assignment, and a robot running a Tour', () => {
@@ -66,40 +75,70 @@ describe('round 5: a check before the assignment, and a robot running a Tour', (
   it('says the pass from before the assignment needs redoing, with its time when the server sends it', async () => {
     robots = [{ ...amr01, readiness: { ...amr01.readiness, deploymentCheckedAt: '2026-11-23T06:25:00Z' } }]
     renderAt('/technical/robots?robot=robot-1')
-    const step = within((await setupDialog()).getByRole('region', { name: 'Kiểm tra tại robot' }))
+    const step = await setupStep(DEPLOY_STEP)
 
     expect(step.getByText('Lần trước: Đạt 23/11/2026 13:25, trước lần gán 26/11/2026 14:31. Cần kiểm lại.')).toBeInTheDocument()
     expect(step.queryByText(/^Lần trước: Đạt 23\/11\/2026 13:25$/)).not.toBeInTheDocument()
   })
 
-  it('says the same without a time when the server no longer counts that check, and step 5 stays to do', async () => {
+  it('says the same without a time when the server no longer counts that check, and the check stays to do', async () => {
     robots = [amr01]
     renderAt('/technical/robots?robot=robot-1')
     const dialog = await setupDialog()
 
-    expect(within(dialog.getByRole('region', { name: 'Kiểm tra tại robot' })).getByText('Lần trước: Đạt, trước lần gán 26/11/2026 14:31. Cần kiểm lại.')).toBeInTheDocument()
-    const checklist = within(dialog.getByRole('region', { name: 'Thiết lập robot' }))
-    expect(checklist.getByText('Kiểm tra triển khai đạt trên bản đồ được gán')).toHaveTextContent('bước tiếp theo')
-    expect(checklist.getByText('4/5 bước')).toBeInTheDocument()
+    expect((await setupStep(DEPLOY_STEP)).getByText('Lần trước: Đạt, trước lần gán 26/11/2026 14:31. Cần kiểm lại.')).toBeInTheDocument()
+    // The setup (3 steps) is done; the deployment check is the next step, in the map section.
+    expect(within(dialog.getByRole('region', { name: 'Thiết lập robot' })).getByText('Đã thiết lập xong (3/3)')).toBeInTheDocument()
+    const mapSection = within(dialog.getByRole('region', { name: 'Bản đồ của robot' }))
+    expect(mapSection.getByText(DEPLOY_STEP)).toHaveTextContent('bước tiếp theo')
+    expect(mapSection.getByText('1/2 bước')).toBeInTheDocument()
   })
 
   it('keeps the plain line for a check after the assignment', async () => {
     robots = [readyAmr01]
     renderAt('/technical/robots?robot=robot-1')
-    const step = within((await setupDialog()).getByRole('region', { name: 'Kiểm tra tại robot' }))
+    const step = await setupStep(DEPLOY_STEP)
 
     expect(step.getByText('Lần trước: Đạt 27/11/2026 08:00')).toBeInTheDocument()
     expect(step.queryByText(/Cần kiểm lại/)).not.toBeInTheDocument()
   })
 
-  it('names the first connection map as such', async () => {
-    robots = [readyAmr01]
-    renderAt('/technical/robots?robot=robot-1')
-    const connection = within((await setupDialog()).getByRole('region', { name: 'Kết nối' }))
+  // 08/12: the map row is the newest report, not the first connection (kept in the database and audit only).
+  it('shows the map the robot reports now, not the first connection map', async () => {
+    robots = [{ ...readyAmr01, latestReportMapKey: 'betea-v1', latestReportFrameId: 'map' }]
+    const view = renderAt('/technical/robots?robot=robot-1')
+    let connection = await setupStep('Bản đồ')
+    const details = connection.getByText('Chi tiết kết nối').closest('details')!
+    expect(details.open).toBe(false)
+    expect(connection.getByText('Trạng thái')).toBeInTheDocument()
+    expect(connection.getByText('Nhận dữ liệu gần nhất')).toBeInTheDocument()
+    expect(connection.getByText('Kết nối từ')).toBeInTheDocument()
+    expect(connection.getByText('Bản đồ đang báo về')).toBeInTheDocument()
+    expect(connection.getByText('betea-v1 · map')).toBeInTheDocument()
+    expect(connection.queryByText('Xác nhận đầu tiên')).not.toBeInTheDocument()
+    expect(connection.queryByText('Map / frame lần kết nối đầu')).not.toBeInTheDocument()
+    expect(connection.queryByText('test123-v1 · map')).not.toBeInTheDocument()
+    expect(connection.queryByText(/Lệch bản đồ đang gán/)).not.toBeInTheDocument()
+    view.unmount()
 
-    expect(connection.getByText('Map / frame lần kết nối đầu')).toBeInTheDocument()
+    // An accepted report on another map than the one assigned: warned on that row, the box opens by itself.
+    robots = [{ ...readyAmr01, latestReportMapKey: 'test123-v1', latestReportFrameId: 'map' }]
+    const second = renderAt('/technical/robots?robot=robot-1')
+    connection = await setupStep('Bản đồ')
+    expect(connection.getByText('Chi tiết kết nối').closest('details')!.open).toBe(true)
     expect(connection.getByText('test123-v1 · map')).toBeInTheDocument()
-    expect(connection.queryByText('Map / frame xác nhận')).not.toBeInTheDocument()
+    expect(connection.getByText(/^Lệch bản đồ đang gán betea-v1 · map\. Robot tự tải và nạp bản đồ đang gán/)).toBeInTheDocument()
+    second.unmount()
+
+    // Refused for the wrong map and nothing accepted: no map is claimed as current; the refusal is the warning.
+    robots = [{ ...readyAmr01, connectionStatus: 'WRONG_MAP', latestReportMapKey: null, latestReportFrameId: null,
+      lastRejectedReport: { mapKey: 'test123-v1', frameId: 'map', at: '2026-12-08T08:24:03Z', message: 'Robot đang chạy bản đồ test123-v1, chờ robot tự nạp betea-v1. Bấm Nạp lại nếu quá 10 phút.' } }]
+    renderAt('/technical/robots?robot=robot-1')
+    connection = await setupStep('Bản đồ')
+    expect(connection.getByText('Chi tiết kết nối').closest('details')!.open).toBe(true)
+    expect(connection.getByText('Chưa có dữ liệu theo bản đồ đang gán')).toBeInTheDocument()
+    expect(connection.getByText('Robot đang chạy bản đồ test123-v1, chờ robot tự nạp betea-v1. Bấm Nạp lại nếu quá 10 phút.')).toBeInTheDocument()
+    expect(connection.queryByText('test123-v1 · map')).not.toBeInTheDocument()
   })
 
   it('locks changing the map and deactivating while the robot runs a Tour, but not stopping dispatch', async () => {
@@ -107,7 +146,7 @@ describe('round 5: a check before the assignment, and a robot running a Tour', (
     renderAt('/technical/robots?robot=robot-1')
     const dialog = await setupDialog()
 
-    const mapStep = within(dialog.getByRole('region', { name: 'Chọn bản đồ' }))
+    const mapStep = await setupStep('Bản đồ')
     expect(mapStep.getByRole('button', { name: 'Đổi bản đồ' })).toBeDisabled()
     expect(mapStep.getByText(runningLine)).toBeInTheDocument()
     const lifecycle = within(dialog.getByRole('region', { name: 'Trạng thái sử dụng' }))
@@ -129,10 +168,10 @@ describe('round 5: a check before the assignment, and a robot running a Tour', (
   it('locks a new key but keeps revoking, and warns that revoking cuts the Tour off', async () => {
     robots = [running]
     renderAt('/technical/robots?robot=robot-1')
-    fireEvent.click((await setupDialog()).getByRole('button', { name: 'Quản lý khóa' }))
+    fireEvent.click((await setupStep('Danh tính MiniPC')).getByRole('button', { name: 'Mất khóa hoặc thay MiniPC?' }))
     const panel = within(await screen.findByRole('dialog', { name: 'Khóa kết nối MiniPC · amr_01' }))
 
-    expect(await panel.findByRole('button', { name: 'Cấp lại' })).toBeDisabled()
+    expect(await panel.findByRole('button', { name: 'Cấp lại khóa' })).toBeDisabled()
     expect(panel.getByText(runningLine)).toBeInTheDocument()
     fireEvent.click(panel.getByRole('button', { name: 'Thu hồi' }))
     const confirm = await screen.findByRole('dialog', { name: 'Thu hồi khóa của amr_01?' })
@@ -163,13 +202,13 @@ describe('round 5: a check before the assignment, and a robot running a Tour', (
     const dialog = await setupDialog()
     const expectLock = (button: HTMLElement) => locked ? expect(button).toBeDisabled() : expect(button).toBeEnabled()
 
-    expectLock(within(dialog.getByRole('region', { name: 'Chọn bản đồ' })).getByRole('button', { name: 'Đổi bản đồ' }))
+    expectLock((await setupStep('Bản đồ')).getByRole('button', { name: 'Đổi bản đồ' }))
     expectLock(within(dialog.getByRole('region', { name: 'Trạng thái sử dụng' })).getByRole('button', { name: 'Ngừng sử dụng' }))
     expect(within(dialog.getByRole('region', { name: 'Điều phối Tour' })).getByRole('button', { name: 'Tắt điều phối' })).toBeEnabled()
     expect(dialog.queryAllByText(runningLine)).toHaveLength(locked ? 2 : 0)
-    fireEvent.click(dialog.getByRole('button', { name: 'Quản lý khóa' }))
+    fireEvent.click((await setupStep('Danh tính MiniPC')).getByRole('button', { name: 'Mất khóa hoặc thay MiniPC?' }))
     const panel = within(await screen.findByRole('dialog', { name: 'Khóa kết nối MiniPC · amr_01' }))
-    expectLock(await panel.findByRole('button', { name: 'Cấp lại' }))
+    expectLock(await panel.findByRole('button', { name: 'Cấp lại khóa' }))
     expect(panel.getByRole('button', { name: 'Thu hồi' })).toBeEnabled()
     expect(panel.queryByText(runningLine) !== null).toBe(locked)
     view.unmount()

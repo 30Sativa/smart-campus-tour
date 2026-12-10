@@ -151,43 +151,146 @@ def staying(xy_odom: np.ndarray, stamp: float, history: list, hold: float, cell:
     return np.isin(keys, np.concatenate(old))
 
 
-def blind_bins(memory: dict, marked_odom: np.ndarray, stamp: float, pose, scan: Transform, angle_min: float,
-               increment: float, n_bins: int, blind_depth: float = 0.62, range_max: float = 3.0,
-               cell: float = 0.05, unseen_s: float = 30.0) -> np.ndarray:
-    """Mask of the scan bins that must not clear: they look through a spot where a low thing was marked and
-    which the camera cannot see any more (closer than blind_depth along its axis). Nav2 starts a clearing ray
-    a whole number of cells out, up to ~0.1 m short of raytrace_min_range: a thin low box that slid into the
-    blind zone in front of a wall lost its mark to the rays to that wall and the robot crept 0.16 m towards it
-    (stop_sim 28/11/2026). Such a bin claims nothing, like a bin without depth data.
+def no_data_share(ranges: np.ndarray, angle_min: float, increment: float, half: float) -> float:
+    """Share of the scan_low bins within +-half of straight ahead (rad) where the camera returned nothing
+    (NaN). 1.0 for an empty scan."""
+    angles = angle_min + increment * np.arange(len(ranges))
+    centre = np.abs(angles) <= half
+    return float(np.isnan(np.asarray(ranges)[centre]).mean()) if centre.any() else 1.0
 
-    memory {(ix, iy): stamp last marked} (odom, `cell` squares) is the caller's; marked_odom (N x 2) are this
-    frame's marked low points in odom, pose the robot's (x, y, yaw) there, scan the scan frame in the base
-    frame. A remembered spot the camera can see again (in the field, blind_depth..range_max) and that is not
-    marked now is forgotten; one out of the field is forgotten after unseen_s."""
-    for k in map(tuple, np.unique(np.floor(np.asarray(marked_odom).reshape(-1, 2) / cell).astype(int), axis=0)):
-        memory[k] = stamp
-    mask = np.zeros(n_bins, bool)
-    if not memory:
-        return mask
-    keys = np.array(list(memory.keys()))
-    seen = np.array(list(memory.values()))
-    xy = (keys + 0.5) * cell - np.array(pose[:2])
-    c, s = math.cos(pose[2]), math.sin(pose[2])
-    base = np.column_stack([c * xy[:, 0] + s * xy[:, 1], -s * xy[:, 0] + c * xy[:, 1], np.zeros(len(xy))])
-    R, t = scan
-    local = (base - t) @ R
-    r = np.hypot(local[:, 0], local[:, 1])
-    a = np.arctan2(local[:, 1], local[:, 0])
-    in_field = (local[:, 0] > 0) & (a >= angle_min) & (a < angle_min + n_bins * increment)
-    blind = in_field & (local[:, 0] < blind_depth)
-    now = seen == stamp
-    forget = (in_field & ~blind & (r <= range_max) & ~now) | (~in_field & (stamp - seen > unseen_s)) | (r > range_max + 1.0)
-    for k in map(tuple, keys[forget]):
-        del memory[k]
-    if blind.any():
-        half = np.arctan2(cell * 0.71, np.maximum(r[blind], cell))       # the cell's angular half-width
-        lo = np.floor((a[blind] - half - angle_min) / increment).astype(int)
-        hi = np.floor((a[blind] + half - angle_min) / increment).astype(int)
-        for i, j in zip(np.clip(lo, 0, n_bins - 1), np.clip(hi, 0, n_bins - 1)):
-            mask[i:j + 1] = True
-    return mask
+
+class BlindWatch:
+    """Is the camera blind (degraded mode)? Pure, tested.
+
+    Blind: no cloud whose centre had data (no_data_share < share) for longer than `after` s, from the start
+    too: no clouds, a covered or dazzled camera, a box closer than the Astra's 0.6 m minimum filling the view.
+    Seeing again: such clouds without a gap for `recover` s. Undecided (None) until one of the two holds.
+    On the robot bag 26/11/2026 (1825 clouds, a person walking across) the centre +-20 deg was at most 28 %
+    without data; 25/11/2026 17:57, when the camera saw nothing within 4 m, it was 100 %."""
+
+    def __init__(self, start: float, after: float = 1.0, recover: float = 2.0, share: float = 0.8):
+        self.after, self.recover, self.share = after, recover, share
+        self.last_good = start
+        self.good_since = None
+        self.blind = None
+
+    def cloud(self, now: float, no_data: float) -> None:
+        if no_data < self.share:
+            if self.good_since is None or now - self.last_good > self.after:
+                self.good_since = now
+            self.last_good = now
+        else:
+            self.good_since = None
+
+    def update(self, now: float):
+        """The state now; it changes only here."""
+        if now - self.last_good > self.after:
+            self.good_since = None
+            self.blind = True
+        elif self.good_since is not None and now - self.good_since >= self.recover:
+            self.blind = False
+        return self.blind
+
+
+
+class AttachedMarks:
+    """Marks that came with something the LiDAR sees, released to be cleared once it has gone. Pure, tested.
+
+    A person standing in front of the robot: the LiDAR plane (0.47 m) sees their legs, the camera also their
+    shoes, 0.25-0.40 m from the nearest LiDAR return (robot 1/12/2026), and marks them. When the person goes, the
+    marks the camera can no longer see (nearer than its 0.6 m) stay, and the robot stood still for minutes.
+    Each marked cell within `radius` of a LiDAR return is kept here with the last time that was so; once no LiDAR
+    return has been within `radius` for `release` s it is released and forgotten. A low thing beside a wall, a post
+    or a table leg never loses its neighbour and is never released. Only marks within `track_within` of the robot
+    are tracked (farther ones the camera's own scan clears), and tracked cells farther than `keep_within` are
+    forgotten. Marks and LiDAR returns are taken per `cell`, so the cost stays small (a filter that took 3 times
+    longer marked boxes late, sim 2/12/2026)."""
+
+    def __init__(self, radius: float = 0.45, release: float = 1.0, cell: float = 0.05,
+                 track_within: float = 1.5, keep_within: float = 2.0):
+        self.radius, self.release, self.cell = radius, release, cell
+        self.track_within, self.keep_within = track_within, keep_within
+        self.cells = {}                                   # key -> [x, y, last time a LiDAR return was near]
+
+    def _cells(self, xy: np.ndarray):
+        """(keys, centres) of the distinct cells of the points."""
+        ij = np.floor(np.asarray(xy, float).reshape(-1, 2) / self.cell).astype(np.int64)
+        keys, first = np.unique(ij[:, 0] * 1_000_003 + ij[:, 1], return_index=True)
+        return keys, (ij[first] + 0.5) * self.cell
+
+    def _near(self, xy: np.ndarray, lidar_xy: np.ndarray) -> np.ndarray:
+        out = np.zeros(len(xy), bool)
+        if not len(xy) or not len(lidar_xy):
+            return out
+        lo, hi = xy.min(0) - self.radius, xy.max(0) + self.radius
+        lidar_xy = lidar_xy[((lidar_xy >= lo) & (lidar_xy <= hi)).all(1)]
+        if not len(lidar_xy):
+            return out
+        _, lidar_xy = self._cells(lidar_xy)
+        r2 = self.radius ** 2
+        for i in range(0, len(xy), 128):
+            d2 = ((xy[i:i + 128, None, :] - lidar_xy[None, :, :]) ** 2).sum(-1)
+            out[i:i + 128] = (d2 <= r2).any(1)
+        return out
+
+    def mark(self, now: float, marked_xy: np.ndarray, lidar_xy: np.ndarray, robot_xy=None) -> None:
+        """The points one cloud marked (odom, Nx2) and the LiDAR returns (odom, Mx2) around its stamp."""
+        if not len(marked_xy):
+            return
+        keys, xy = self._cells(marked_xy)
+        if robot_xy is not None:
+            close = np.hypot(*(xy - np.asarray(robot_xy, float)).T) <= self.track_within
+            keys, xy = keys[close], xy[close]
+        for k, p, near in zip(keys.tolist(), xy, self._near(xy, np.asarray(lidar_xy, float).reshape(-1, 2))):
+            if near:
+                self.cells[k] = [float(p[0]), float(p[1]), now]
+
+    def update(self, now: float, lidar_xy: np.ndarray, robot_xy=None) -> np.ndarray:
+        """One scan's LiDAR returns (odom, Mx2): the cells released now (odom, Nx2)."""
+        if not self.cells:
+            return np.zeros((0, 2))
+        keys = list(self.cells)
+        xy = np.array([self.cells[k][:2] for k in keys])
+        near = self._near(xy, np.asarray(lidar_xy, float).reshape(-1, 2))
+        far = (np.hypot(*(xy - np.asarray(robot_xy, float)).T) > self.keep_within if robot_xy is not None
+               else np.zeros(len(keys), bool))
+        out = []
+        for k, p, n, f in zip(keys, xy, near, far):
+            if f:
+                del self.cells[k]
+            elif n:
+                self.cells[k][2] = now
+            elif now - self.cells[k][2] >= self.release:
+                out.append(p)
+                del self.cells[k]
+        return np.array(out, float).reshape(-1, 2)
+
+
+def release_ranges(points_xy: np.ndarray, angle_min: float, increment: float, n: int, pad: float,
+                   beyond: float) -> np.ndarray:
+    """Ranges (NaN = no ray) of a LaserScan whose rays clear the cells around `points_xy` (the scan's own frame):
+    every beam within `pad` m to either side of a point reaches `beyond` m past it (the farthest point when a beam
+    has several). Nav2 clears a ray's cells but not the one it ends in."""
+    out = np.full(n, np.nan)
+    for x, y in np.asarray(points_xy, float).reshape(-1, 2):
+        r = math.hypot(x, y)
+        if r < 1e-3:
+            continue
+        half = math.atan2(pad, r)
+        lo = int(math.floor((math.atan2(y, x) - half - angle_min) / increment))
+        hi = int(math.ceil((math.atan2(y, x) + half - angle_min) / increment))
+        for i in range(lo, hi + 1):
+            j = i % n
+            out[j] = r + beyond if np.isnan(out[j]) else max(out[j], r + beyond)
+    return out
+
+
+def ray_ends(ranges: np.ndarray, angle_min: float, increment: float) -> np.ndarray:
+    """The end points (N x 3, z 0, the scan's own frame) of a scan's beams that have a ray (a finite range): the
+    cloud Nav2 would project the scan to. The release rays go to the costmap as this cloud, not as a scan: a layer
+    projects all its LaserScan sources with one laser projector it does not lock, the TF thread and the executor
+    run two of them at once, and two scan geometries in a layer corrupted the planner's heap (sim 2/12/2026)."""
+    r = np.asarray(ranges, float)
+    i = np.flatnonzero(np.isfinite(r))
+    a = angle_min + i * increment
+    return np.stack([r[i] * np.cos(a), r[i] * np.sin(a), np.zeros(len(i))], axis=1)

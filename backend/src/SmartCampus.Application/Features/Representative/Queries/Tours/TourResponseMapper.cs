@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Features.Registrations;
 
 namespace SmartCampus.Application.Features.Representative.Queries.Tours;

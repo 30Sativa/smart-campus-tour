@@ -76,7 +76,7 @@ public sealed class MapRetirementSqlTests
 
         await Refused(() => h.Assign(First, h.PilotMap.Id));
         await Refused(() => h.RecordDeployment(h.PilotMap, First, passed: true));
-        await Refused(() => h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(), h.Draft(h.PilotMap.Id, "Cổng mới")))));
+        await Refused(() => h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(), h.Draft(h.PilotMap.Id, "Cổng mới"), PoiTestNarration.Draft))));
         await Refused(() => h.Send(new CreatePoiRevisionCommand(h.StaffId, proposal.Id,
             new(Guid.NewGuid(), proposal.CurrentRevision, proposal.RowVersion, h.Draft(h.PilotMap.Id, "Thư viện mới")))));
         await Refused(() => h.Send(new PreviewPoiImportQuery(new(h.PilotMap.Id, First, [new("a.yaml", [1])]))));
@@ -112,7 +112,7 @@ public sealed class MapRetirementSqlTests
     public async Task Retire_IsRefused_WhileASubmittedPoiWaitsForTechnical()
     {
         await using var h = await Harness.Create();
-        var proposal = await h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(), h.Draft(h.PilotMap.Id, "Hội trường"))));
+        var proposal = await h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(), h.Draft(h.PilotMap.Id, "Hội trường"), PoiTestNarration.Draft)));
         await h.Send(new SubmitPoiProposalCommand(h.StaffId, proposal.Id, new(Guid.NewGuid(), 1, proposal.RowVersion)));
 
         var error = await Assert.ThrowsAsync<ConflictException>(() => h.Retire(h.PilotMap.Id, "Cũ"));
@@ -189,7 +189,7 @@ public sealed class MapRetirementSqlTests
         await using (var db = h.Context())
             Assert.Equal(1, await db.AuditLogs.CountAsync(entry => entry.Action == "MAP_VERSION_REOPENED"));
         Assert.Contains(await h.Send(new ListMapVersionsQuery(null, 50)), item => item.Map.Id == h.PilotMap.Id);
-        await h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(), h.Draft(h.PilotMap.Id, "Cổng mới"))));
+        await h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(), h.Draft(h.PilotMap.Id, "Cổng mới"), PoiTestNarration.Draft)));
         await h.RecordDeployment(h.PilotMap, First, passed: true);
         Assert.NotEqual(Guid.Empty, await h.CreateTour(route, First));
         await h.Assign(First, null);
@@ -339,7 +339,7 @@ public sealed class MapRetirementSqlTests
         public async Task RecordDeployment(MapVersionView map, string robot, bool passed)
         {
             await RobotReadinessTestSupport.AssignAndReportAsync(provider, database.ConnectionString, robot, map.Id, technicalId);
-            await Send(new RecordMapDeploymentCommand(technicalId, map.Id, new(Guid.NewGuid(), robot, map.PackageSha256, passed, true, "Kiểm tra triển khai.")));
+            await Send(new RecordMapDeploymentCommand(technicalId, map.Id, new(Guid.NewGuid(), robot, map.PackageSha256, passed, "Kiểm tra triển khai.")));
         }
 
         private async Task<List<RouteRevisionStopInput>> PassedStops()
@@ -348,10 +348,10 @@ public sealed class MapRetirementSqlTests
             var stops = new List<RouteRevisionStopInput>();
             foreach (var (name, x) in new[] { ("Thư viện", 1.5m), ("Phòng lab", 2.5m) })
             {
-                var proposal = await Send(new CreatePoiProposalCommand(staffId, new(Guid.NewGuid(), new(pilotMap.Id, name, "Tham quan", null, x, 1.5m, 0m, "FRONT"))));
+                var proposal = await Send(new CreatePoiProposalCommand(staffId, new(Guid.NewGuid(), new(pilotMap.Id, name, "Tham quan", null, x, 1.5m, 0m, "FRONT"), PoiTestNarration.Draft)));
                 var submitted = await Send(new SubmitPoiProposalCommand(staffId, proposal.Id, new(Guid.NewGuid(), 1, proposal.RowVersion)));
                 await Send(new RecordPoiVerificationCommand(technicalId, proposal.Id, 1, new(Guid.NewGuid(), 1, submitted.RowVersion, First, "PASS", true, true, true, true, null, "Kiểm tra tại chỗ.")));
-                await NarrationSeed.ApproveAsync(Send, staffId, technicalId, proposal.Id);
+                await NarrationSeed.ApproveAsync(Send, staffId, technicalId, proposal);
                 stops.Add(new(proposal.Revision.Id, 30, [new("FRONT", 30)]));
             }
             return stops;

@@ -31,12 +31,12 @@ file này tồn tại.
 | `ALM,<seq>` | Trả một dòng `ALM,...` mô tả chi tiết ALM của hai driver HBS57H (xem mục khung `ALM`). Không blocking, không dừng động cơ, không refresh motor watchdog. Để người đọc khi hàn mạch/chẩn đoán; bridge không gửi lệnh này |
 | `ENC,<seq>` | Trả một dòng `ENC,...` mô tả encoder hai motor (xem mục khung `ENC`). Không blocking, không dừng động cơ, không refresh motor watchdog, không đổi count. Để người đọc khi lắp mạch/hiệu chuẩn; bridge không gửi lệnh này |
 | `ENC,<seq>,ON` / `ENC,<seq>,OFF` | Bật / tắt receiver AM26LV32E (PB9), rồi trả dòng `ENC,...`. Chỉ để thử mạch; khi tắt, count đứng yên và `enc_state=1`. Khi boot firmware tự bật (`MOTOR_ENCODER_RX_ON_AT_BOOT`) |
-| `HEAD,<seq>,HOME` | Đầu quay: bật driver, mỗi trục quay chậm (20°/s) về phía **vật cản cơ khí**, đứng yên 200 ms, coi như đang ở cạnh vật cản, rồi chạy về 0°. PAN: quay **phải** 190° tới cạnh vật cản ở 174° phải, rồi quay trái 174° về 0° (chỉ đúng khi đầu đang trong khoảng 174° phải – 16° trái). TILT: cúi **xuống** tối đa 27° (20°/s) tới vật cản ở cúi 20°, rồi ngửa 20° về thẳng (chỉ đúng khi đầu đang ngửa không quá 7°). Giới hạn mềm PAN ±170°, TILT ±18°. `stm32_bridge` tự gửi lệnh này khi STM32 vừa khởi động. Mất khoảng 13 s. Bị từ chối khi đang chạy |
+| `HEAD,<seq>,HOME` | Đầu quay: bật driver, mỗi trục quay chậm (20°/s) về phía **vật cản cơ khí**, đứng yên 200 ms, coi như đang ở cạnh vật cản, rồi chạy về 0°. PAN: quay **phải** 190° tới cạnh vật cản ở 174° phải, rồi quay trái 174° về 0° (chỉ đúng khi đầu đang trong khoảng 174° phải – 16° trái). TILT: cúi **xuống** tối đa 27° (20°/s) tới vật cản ở cúi 20°, rồi ngửa 22,5° (20° + 2,5° độ rơ hộp số, từ 02/12/2026) về thẳng (chỉ đúng khi đầu đang ngửa không quá 4,5°). Giới hạn mềm PAN ±160° (03/12/2026), TILT ±18°. `stm32_bridge` tự gửi lệnh này khi STM32 vừa khởi động. Mất khoảng 13 s. Bị từ chối khi đang chạy |
 | `HEAD,<seq>,STOP` | Đầu quay giảm tốc về 0 rồi đứng, giữ driver bật và giữ mốc. Nếu đang HOME thì hủy HOME và mất mốc (`head_state=4`) |
 | `HEAD,<seq>,ZERO` | Lấy vị trí hiện tại làm mốc 0/0 (người vận hành tự cân đầu về FRONT), bật driver. Cách dự phòng khi không HOME được. Bị từ chối khi đang chạy/HOME |
-| `HEAD,<seq>,STEP,<n_pan>,<n_tilt>` | **Nhấn nút một lần**: quay tương đối `n` bước đủ của motor (số nguyên có dấu). Tại trục ra: 1 bước PAN = 0,45° (hộp số 4:1), 1 bước TILT = 0,1125° (hộp số 16:1, từ 24/11/2026). Firmware nhân với `HEAD_MICROSTEP` (hiện 4) nên số bước trên dây không đổi khi đổi vi bước. Cộng dồn vào đích hiện tại, dừng ở giới hạn mềm thay vì báo lỗi |
+| `HEAD,<seq>,STEP,<n_pan>,<n_tilt>` | **Nhấn nút một lần**: quay tương đối `n` bước đủ của motor (số nguyên có dấu). Tại trục ra: 1 bước PAN = 0,45° (hộp số 4:1), 1 bước TILT = 0,1125° (hộp số 16:1, từ 24/11/2026). Firmware nhân với vi bước của trục đó (`HEAD_PAN_MICROSTEP` 16 từ 02/12/2026, `HEAD_TILT_MICROSTEP` 16 từ 01/12/2026) nên số bước trên dây không đổi khi đổi vi bước. Cộng dồn vào đích hiện tại, dừng ở giới hạn mềm thay vì báo lỗi |
 | `HEAD,<seq>,JOG,<d_pan>,<d_tilt>` | **Giữ nút**: `d` ∈ {-1, 0, 1}. Trục có `d≠0` quay liên tục (30°/s) về phía giới hạn; `d=0` giảm tốc dừng. **Host phải gửi lại ít nhất mỗi 300 ms** (nên 100 ms); im lặng quá hạn thì firmware tự giảm tốc dừng (deadman). Nhả nút: gửi `JOG,0,0` |
-| `HEAD,<seq>,<pan_cdeg>,<tilt_cdeg>` | Đầu quay tới góc tuyệt đối tính từ mốc ZERO, số nguyên centi-độ. PAN dương = quay trái, TILT dương = ngửa lên. Góc làm tròn tới vi bước (PAN 0,15°, TILT 0,09° với DRV8825 vi bước 1/4). Firmware tự chạy profile hình thang; gửi lệnh mới giữa chừng thì đổi đích (giảm tốc trước nếu phải đổi chiều) |
+| `HEAD,<seq>,<pan_cdeg>,<tilt_cdeg>` | Đầu quay tới góc tuyệt đối tính từ mốc ZERO, số nguyên centi-độ. PAN dương = quay trái, TILT dương = ngửa lên. Góc làm tròn tới vi bước (PAN 0,028°, TILT 0,007°, cả hai 1/16). TILT chạy tối đa khoảng 28°/s (trần 4000 xung/s). Firmware tự chạy profile hình thang; gửi lệnh mới giữa chừng thì đổi đích (giảm tốc trước nếu phải đổi chiều) |
 | `HEAD,<seq>,OFF` | Tắt hai driver PAN/TILT (nEN cao). Motor thả trôi nên **mất mốc**: phải `ZERO` lại trước lệnh góc tiếp theo |
 | `CONTACTOR,<seq>,ON` | Bật MOSFET contactor: PA10 mức cao. Không refresh motor watchdog |
 | `CONTACTOR,<seq>,OFF` | Tắt MOSFET contactor: PA10 mức thấp. Khi boot contactor **bật** (PA10 cao, `CONTACTOR_ON_AT_BOOT`, từ 05/11/2026). Không refresh motor watchdog |
@@ -48,7 +48,7 @@ chối trả một dòng riêng, và `head_seq` trong FB **không** đổi:
 | Dòng lỗi | Nguyên nhân |
 |---|---|
 | `ERR,head_not_zeroed` | Lệnh góc/STEP/JOG khi chưa có mốc (từ lúc boot, sau `OFF`, hoặc HOME bị `HEAD,<seq>,STOP` giữa chừng) |
-| `ERR,head_limit` | Góc tuyệt đối vượt giới hạn `HEAD_PAN_LIMIT_CDEG` / `HEAD_TILT_LIMIT_CDEG` |
+| `ERR,head_limit` | Góc tuyệt đối ngoài ±180° (`HEAD_ANGLE_MAX_CDEG`). Từ 03/12/2026, góc vượt giới hạn mềm `HEAD_PAN_LIMIT_CDEG` / `HEAD_TILT_LIMIT_CDEG` nhưng trong ±180° **không** lỗi nữa: firmware kẹp về giới hạn và quay tới đó |
 | `ERR,head_busy` | Lệnh bất kỳ trong lúc HOME, hoặc `ZERO`/`HOME` khi đầu quay đang chạy |
 
 Ba lỗi này **không** đổi trường `status` của FB, vì trường đó mô tả bánh xe.
@@ -94,12 +94,12 @@ FB,<seq>,<left_count>,<right_count>,<dt_ms>,<status>,
 | 17, 18 | `imu_rearm`, `imu_reset_seen` | Bộ đếm IMU tích lũy từ lúc boot |
 | 19 | `head_seq` | Seq lệnh HEAD cuối được chấp nhận; 0 khi chưa nhận lệnh |
 | 20, 21 | `pan_cdeg`, `tilt_cdeg` | Góc tính từ số xung STEP, đơn vị 0,01°, không phải encoder |
-| 22 | `head_state` | 0 OFF, 1 IDLE, 2 MOVING, 3 HOMING, 4 NO_REF |
+| 22 | `head_state` | 0 OFF, 1 IDLE, 2 MOVING, 3 HOMING, 4 NO_REF. Sau khi TILT đi xuống, firmware cúi thêm 2,5° rồi đi lên lại (`HEAD_TILT_APPROACH_CDEG`, 03/12/2026); MOVING kéo dài tới khi xong đoạn đó |
 | 23 | `contactor` | 0 OFF, 1 ON: trạng thái lệnh GPIO PA10, không phải tiếp điểm |
 | 24, 25 | `alm_left`, `alm_right` | ALM driver HBS57H bánh trái (PC10) / phải (PC11) sau lọc: 0 DISABLED (build `MOTOR_ALARM_ENABLE=0`), 1 UNKNOWN (vừa boot, chưa đủ mẫu), 2 OK, 3 ALARM, 4 NO_SIGNAL (chân thả nổi: chưa hàn 10k/1k hoặc đứt dây phía STM32; dây phía driver tuột thì vẫn là OK) |
 | 26, 27 | `alm_left_trips`, `alm_right_trips` | Số lần vào ALARM từ lúc MCU boot, uint32. Host thấy được cả lỗi ngắn nằm giữa hai khung; giảm về 0 = MCU vừa reset |
 | 28 | `enc_state` | Encoder motor: 0 DISABLED (build `MOTOR_ENCODER_ENABLE=0`), 1 RX_OFF (timer chạy, receiver tắt), 2 RX_ON |
-| 29, 30 | `enc_left`, `enc_right` | Count encoder thật x4 (TIM3 trái, TIM8 phải), int32 có dấu, tự tràn, về 0 khi MCU boot. Chiều theo dây nối. Đo 20/11/2026: trái −2,5, phải +2,5 count/STEP (`encoder-bench-2026-11-20.md`), so với `left_count/right_count` (cùng khung; count encoder là mẫu SysTick 1 kHz gần nhất, trễ tối đa 1 ms, không cộng dồn vì cả hai đều tích luỹ) để ra count/STEP và dấu |
+| 29, 30 | `enc_left`, `enc_right` | Count encoder thật x4 (TIM3 trái, TIM1 phải trên PCB V2 / TIM8 trên PCB đầu), int32 có dấu, tự tràn, về 0 khi MCU boot. Chiều theo dây nối. Đo 20/11/2026: trái −2,5, phải +2,5 count/STEP (`encoder-bench-2026-11-20.md`), so với `left_count/right_count` (cùng khung; count encoder là mẫu SysTick 1 kHz gần nhất, trễ tối đa 1 ms, không cộng dồn vì cả hai đều tích luỹ) để ra count/STEP và dấu |
 | 31, 32 | `enc_left_terr`, `enc_right_terr` | Số ms có lỗi chuyển trạng thái (TERRF: A và B đổi cùng lúc), uint32 từ lúc boot. Tín hiệu sạch thì đứng yên |
 
 `yaw_valid` nói *có dữ liệu mới*, `yaw_acc` nói *dữ liệu đáng tin tới đâu*.

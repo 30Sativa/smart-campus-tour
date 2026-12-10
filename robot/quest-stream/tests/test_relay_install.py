@@ -12,6 +12,7 @@ import stat
 import subprocess
 import tempfile
 import textwrap
+import time
 import unittest
 from pathlib import Path
 
@@ -138,7 +139,8 @@ class ReaperTests(unittest.TestCase):
 
 @unittest.skipUnless(HAVE_TOOLS, "bash and jq are needed")
 class FallbackPublisherTests(unittest.TestCase):
-    """The stub curl plays the backend's fallback-source; the stub ffmpeg records what it would publish."""
+    """The stub curl plays the backend's fallback-source and fallback-position; the stub ffmpeg records what it would
+    publish (each run's arguments on one line of ffmpeg.runs)."""
 
     PATH_NAME = "fallback-0123456789abcdef0123456789abcdef"
     SIGNED = ("https://res.cloudinary.com/demo/video/authenticated/s--abcdefgh--/"
@@ -154,20 +156,45 @@ class FallbackPublisherTests(unittest.TestCase):
         curl.write_text(textwrap.dedent(f"""\
             #!/usr/bin/env bash
             echo "$*" >> {self.dir}/curl.log
-            [ -f {self.dir}/answer ] || exit 22
-            cat {self.dir}/answer
+            case "$*" in
+              *fallback-position*) [ -f {self.dir}/position ] || exit 22; cat {self.dir}/position ;;
+              *) [ -f {self.dir}/answer ] || exit 22; cat {self.dir}/answer ;;
+            esac
             """))
         ffmpeg = bin_dir / "ffmpeg"
-        ffmpeg.write_text(f"#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" > {self.dir}/ffmpeg.args\n")
+        # Exits at once unless the test made a "linger" file: then it plays until the publisher stops it.
+        ffmpeg.write_text(textwrap.dedent(f"""\
+            #!/usr/bin/env bash
+            printf '%s\\n' "$@" > {self.dir}/ffmpeg.args
+            echo "$*" >> {self.dir}/ffmpeg.runs
+            [ -f {self.dir}/linger ] || exit 0
+            trap 'kill $! 2>/dev/null; echo stopped >> {self.dir}/ffmpeg.runs; exit 0' TERM
+            sleep 30 & wait
+            """))
         for tool in (curl, ffmpeg):
             tool.chmod(tool.stat().st_mode | stat.S_IEXEC)
 
-    def publish(self, answer=None, path=PATH_NAME):
+    def env(self, path=PATH_NAME):
+        return {**os.environ, "PATH": f"{self.dir / 'bin'}:{os.environ['PATH']}", "API_URL": "https://api.example.test",
+                "RELAY_KEY": "relaykey123", "MTX_PATH": path, "RTSP_PORT": "8554", "FALLBACK_POLL_SECONDS": "0.1"}
+
+    def publish(self, answer=None, path=PATH_NAME, position=None):
         if answer is not None:
             (self.dir / "answer").write_text(answer)
-        env = {**os.environ, "PATH": f"{self.dir / 'bin'}:{os.environ['PATH']}", "API_URL": "https://api.example.test",
-               "RELAY_KEY": "relaykey123", "MTX_PATH": path, "RTSP_PORT": "8554"}
-        return subprocess.run(["bash", str(self.dir / "fallback")], env=env, capture_output=True, text=True)
+        if position is not None:
+            (self.dir / "position").write_text(position)
+        return subprocess.run(["bash", str(self.dir / "fallback")], env=self.env(path), capture_output=True, text=True)
+
+    def runs(self):
+        runs = self.dir / "ffmpeg.runs"
+        return runs.read_text().splitlines() if runs.exists() else []
+
+    def wait_for(self, condition, what):
+        deadline = time.monotonic() + 10
+        while not condition():
+            if time.monotonic() > deadline:
+                self.fail("timed out waiting for " + what)
+            time.sleep(0.05)
 
     def ffmpeg_args(self):
         args = self.dir / "ffmpeg.args"
@@ -200,6 +227,108 @@ class FallbackPublisherTests(unittest.TestCase):
         result = self.publish(self.SIGNED, path="quest")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.dir / "curl.log").exists())
+
+    # --- ADR-0075 stage 2: play from the POI the Operator chose and jump at each new choice ----------------------------
+
+    def test_starts_at_the_mark_the_backend_gives_and_asks_with_the_same_path_and_key(self):
+        result = self.publish(self.SIGNED, position="start 95")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("https://api.example.test/api/internal/stream-relay/fallback-position?key=relaykey123",
+                      (self.dir / "curl.log").read_text())
+        args = self.ffmpeg_args()
+        self.assertEqual(args[args.index("-ss") + 1], "95")
+        self.assertLess(args.index("-ss"), args.index("-i"))
+
+    def test_plays_from_the_beginning_without_a_mark_an_older_backend_or_an_odd_answer(self):
+        for position in (None, "start -", "start 9; rm -rf /", "../x 5"):
+            with self.subTest(position=position):
+                (self.dir / "position").unlink(missing_ok=True)
+                result = self.publish(self.SIGNED, position=position)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn("-ss", self.ffmpeg_args())
+
+    def test_restarts_at_the_chosen_mark_only_when_the_operator_chooses_again(self):
+        choice_1, choice_2, choice_3 = "0" * 31 + "1", "0" * 31 + "2", "0" * 31 + "3"
+        (self.dir / "answer").write_text(self.SIGNED)
+        (self.dir / "position").write_text("start -")
+        (self.dir / "linger").write_text("")
+        publisher = subprocess.Popen(["bash", str(self.dir / "fallback")], env=self.env(), stdout=subprocess.PIPE,
+                                     stderr=subprocess.PIPE, text=True)
+        try:
+            self.wait_for(lambda: len(self.runs()) == 1, "the first run")
+            self.assertNotIn("-ss", self.runs()[0])
+            # The Operator chose a POI: ffmpeg is stopped and started again at its mark.
+            (self.dir / "position").write_text(f"{choice_1} 95")
+            self.wait_for(lambda: len(self.runs()) == 3, "the jump")
+            self.assertEqual(self.runs()[1], "stopped")
+            self.assertIn("-ss 95 -i " + self.SIGNED, self.runs()[2])
+            # The same answer again (no new choice): it keeps playing.
+            time.sleep(0.4)
+            self.assertEqual(len(self.runs()), 3)
+            # The same POI chosen again is a new choice: it replays from the mark.
+            (self.dir / "position").write_text(f"{choice_2} 95")
+            self.wait_for(lambda: len(self.runs()) == 5, "the replay")
+            self.assertIn("-ss 95 -i " + self.SIGNED, self.runs()[4])
+            # A POI that lost its mark keeps the video playing.
+            (self.dir / "position").write_text(f"{choice_3} -")
+            time.sleep(0.4)
+            self.assertEqual(len(self.runs()), 5)
+        finally:
+            publisher.terminate()
+            _, stderr = publisher.communicate(timeout=10)
+        # MediaMTX stopping the publisher stops ffmpeg with it.
+        self.assertEqual(publisher.returncode, 0, stderr)
+        self.assertEqual(self.runs()[-1], "stopped")
+
+
+@unittest.skipUnless(shutil.which("bash") is not None, "bash is needed")
+class DynamicIpWatchTests(unittest.TestCase):
+    """DYNAMIC_IP=1 on a home line: follow DOMAIN's IP (kept current by DDNS) in webrtcAdditionalHosts."""
+
+    CONFIG = "webrtcIPsFromInterfaces: no\nwebrtcAdditionalHosts: [203.0.113.7]\n\npaths:\n"
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        (self.dir / "watch").write_text(run("--print-ip-watch"), newline="\n")
+        (self.dir / "mediamtx.yml").write_text(self.CONFIG, newline="\n")
+        stub = self.dir / "bin" / "getent"
+        stub.parent.mkdir()
+        # Answers like `getent ahostsv4`, with whatever the test put in dns.txt (nothing = no answer).
+        stub.write_text(textwrap.dedent(f"""\
+            #!/usr/bin/env bash
+            [ -s {self.dir.as_posix()}/dns.txt ] || exit 2
+            ip=$(cat {self.dir.as_posix()}/dns.txt)
+            printf '%s STREAM stream.example.test\\n%s DGRAM\\n' "$ip" "$ip"
+            """), newline="\n")
+        stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
+
+    def watch(self, dns):
+        (self.dir / "dns.txt").write_text(dns)
+        env = {**os.environ, "PATH": f"{(self.dir / 'bin').as_posix()}:{os.environ['PATH']}",
+               "CONFIG": (self.dir / "mediamtx.yml").as_posix(),
+               "RESTART_CMD": f"touch {(self.dir / 'restarted').as_posix()}"}
+        subprocess.run(["bash", (self.dir / "watch").as_posix(), "stream.example.test"], check=True, env=env,
+                       capture_output=True, text=True)
+        return (self.dir / "mediamtx.yml").read_text(), (self.dir / "restarted").exists()
+
+    def test_a_new_ip_is_announced_and_the_relay_restarted(self):
+        config, restarted = self.watch("198.51.100.20")
+        self.assertIn("webrtcAdditionalHosts: [198.51.100.20]\n", config)
+        self.assertEqual(config.replace("198.51.100.20", "203.0.113.7"), self.CONFIG)  # nothing else touched
+        self.assertTrue(restarted)
+
+    def test_the_same_ip_leaves_the_relay_running(self):
+        config, restarted = self.watch("203.0.113.7")
+        self.assertEqual(config, self.CONFIG)
+        self.assertFalse(restarted)
+
+    def test_dns_that_does_not_answer_changes_nothing(self):
+        # A DNS outage must not black out a running Tour.
+        for answer in ("", "not-an-ip"):
+            config, restarted = self.watch(answer)
+            self.assertEqual(config, self.CONFIG)
+            self.assertFalse(restarted)
 
 
 if __name__ == "__main__":

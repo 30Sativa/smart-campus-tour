@@ -1,0 +1,265 @@
+using System.IO.Compression;
+using System.Text;
+using MediatR;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using SmartCampus.Application;
+using SmartCampus.Application.Common.Abstractions.FleetSync;
+using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.RobotCredentials;
+using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
+using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
+using SmartCampus.Domain.Entities;
+using SmartCampus.Infrastructure;
+
+namespace SmartCampus.IntegrationTests;
+
+[Trait("Category", "SqlIntegration")]
+public sealed class PoiCheckAndNavSqlTests
+{
+    private const string RobotCode = "amr_poicheck";
+
+    [SchemaV11Fact]
+    public async Task V132UpgradePatch_FromV131Snapshot_AppliesIdempotently_AndUpdatesVersion()
+    {
+        await using var db = await SchemaV11Tests.TestDatabase.CreateAsync("snapshot-v1.31.sql");
+        await db.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.31';");
+        await db.ApplyFileAsync("upgrade-v1.31-to-v1.32-nav-and-poi-check.sql");
+        await db.ApplyFileAsync("upgrade-v1.31-to-v1.32-nav-and-poi-check.sql");
+
+        Assert.Equal("1.32", await db.ScalarAsync<string>(
+            "SELECT CONVERT(nvarchar(32), value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
+        Assert.NotNull(await db.ScalarAsync<int?>(
+            "SELECT OBJECT_ID(N'dbo.PoiCheckRuns', N'U');"));
+        Assert.NotNull(await db.ScalarAsync<short?>(
+            "SELECT COL_LENGTH(N'dbo.Robots', N'NavActive');"));
+    }
+
+    [SchemaV11Fact]
+    public async Task StartNav_ThenPoiCheckRun_ArrivedWithinTolerance_ThenCameraConfirm_RecordsPass()
+    {
+        await using var h = await Harness.Create();
+        await h.EnableNavAsync();
+
+        var run = await h.Send(new StartPoiCheckRunCommand(h.RevisionId, h.TechnicalId));
+        Assert.Equal(PoiCheckRunStatuses.Queued, run.Status);
+
+        h.PushHealthyTelemetry();
+        var polled = await h.Send(new PollRobotCommandCommand(RobotCode, h.StreamId));
+        Assert.NotNull(polled.Command);
+        Assert.Equal(RobotCommandKinds.GoTo, polled.Command!.Kind);
+        Assert.Null(polled.Command.LegId);
+
+        await h.Send(new ReportCommandResultCommand(RobotCode, polled.Command.Id, null, h.StreamId,
+            CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, h.Now,
+            ArrivedPose: new CommandArrivedPose(1.3, 2.0, 10.0, "map", h.MapVersionId)));
+
+        var arrived = await h.Send(new GetPoiCheckRunQuery(run.Id));
+        Assert.Equal(PoiCheckRunStatuses.Arrived, arrived.Status);
+        Assert.Null(arrived.Result);
+        Assert.NotNull(arrived.DistanceErrorM);
+        Assert.True(arrived.DistanceErrorM!.Value <= 0.5);
+        Assert.True(arrived.YawErrorDeg!.Value <= 20.0);
+
+        var confirmed = await h.Send(new ConfirmPoiCheckCameraCommand(run.Id, h.TechnicalId, true, "Camera OK"));
+        Assert.Equal(PoiCheckRunResults.Pass, confirmed.Result);
+
+        var method = await h.Database.ScalarAsync<string>(
+            $"SELECT VerificationMethod FROM dbo.PoiVerificationRecords WHERE ProposalRevisionId = '{h.RevisionId}';");
+        Assert.Equal(PoiVerificationMethods.RobotRun, method);
+    }
+
+    [SchemaV11Fact]
+    public async Task PoiCheckRun_OutOfTolerance_BecomesDeviatedFail()
+    {
+        await using var h = await Harness.Create();
+        await h.EnableNavAsync();
+
+        var run = await h.Send(new StartPoiCheckRunCommand(h.RevisionId, h.TechnicalId));
+        h.PushHealthyTelemetry();
+        var polled = await h.Send(new PollRobotCommandCommand(RobotCode, h.StreamId));
+        Assert.NotNull(polled.Command);
+
+        await h.Send(new ReportCommandResultCommand(RobotCode, polled.Command!.Id, null, h.StreamId,
+            CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, h.Now,
+            ArrivedPose: new CommandArrivedPose(1.6, 2.0, 0.0, "map", h.MapVersionId)));
+
+        var deviated = await h.Send(new GetPoiCheckRunQuery(run.Id));
+        Assert.Equal(PoiCheckRunStatuses.Deviated, deviated.Status);
+        Assert.Equal(PoiCheckRunResults.Fail, deviated.Result);
+        Assert.Equal(PoiArrivalEvaluator.PoseDeviationCode, deviated.FailureCode);
+    }
+
+    [SchemaV11Fact]
+    public async Task PoiCheckRun_MapMismatch_BecomesFailedWithMapMismatch()
+    {
+        await using var h = await Harness.Create();
+        await h.EnableNavAsync();
+
+        var run = await h.Send(new StartPoiCheckRunCommand(h.RevisionId, h.TechnicalId));
+        h.PushHealthyTelemetry();
+        var polled = await h.Send(new PollRobotCommandCommand(RobotCode, h.StreamId));
+        Assert.NotNull(polled.Command);
+
+        await h.Send(new ReportCommandResultCommand(RobotCode, polled.Command!.Id, null, h.StreamId,
+            CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, h.Now,
+            ArrivedPose: new CommandArrivedPose(1.0, 2.0, 0.0, "odom", h.MapVersionId)));
+
+        var failed = await h.Send(new GetPoiCheckRunQuery(run.Id));
+        Assert.Equal(PoiCheckRunStatuses.Failed, failed.Status);
+        Assert.Equal(PoiCheckRunResults.Fail, failed.Result);
+        Assert.Equal(PoiArrivalEvaluator.MapMismatchCode, failed.FailureCode);
+    }
+
+    private sealed class Harness : IAsyncDisposable
+    {
+        public SchemaV11Tests.TestDatabase Database { get; }
+        public ServiceProvider Services { get; }
+        public Guid TechnicalId { get; }
+        public Guid RobotId { get; }
+        public Guid MapVersionId { get; }
+        public string MapKey { get; }
+        public Guid RevisionId { get; }
+        public Guid StreamId { get; } = Guid.NewGuid();
+        public DateTimeOffset Now { get; } = new(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
+
+        private readonly IFleetTelemetryStore telemetry;
+
+        private Harness(SchemaV11Tests.TestDatabase db, ServiceProvider services, Guid technicalId, Guid robotId, Guid mapVersionId, string mapKey, Guid revisionId)
+        {
+            Database = db;
+            Services = services;
+            TechnicalId = technicalId;
+            RobotId = robotId;
+            MapVersionId = mapVersionId;
+            MapKey = mapKey;
+            RevisionId = revisionId;
+            telemetry = services.GetRequiredService<IFleetTelemetryStore>();
+        }
+
+        public static async Task<Harness> Create()
+        {
+            var db = await SchemaV11Tests.TestDatabase.CreateAsync();
+            var services = new ServiceCollection();
+            var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:DefaultConnection"] = db.ConnectionString,
+                ["FleetCommands:Enabled"] = "false"
+            }).Build();
+            services.AddLogging();
+            services.AddApplication();
+            services.AddInfrastructure(config);
+            // After AddInfrastructure, which registers TimeProvider.System: the last registration wins. With the system clock
+            // the telemetry received at Now is days old (> MaxTelemetryAge) and every GoTo poll refuses it as STREAM_NOT_CURRENT.
+            services.AddSingleton<TimeProvider>(new FixedClock(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero)));
+            var provider = services.BuildServiceProvider();
+
+            var techId = Guid.NewGuid();
+            var staffId = Guid.NewGuid();
+            var robotId = Guid.NewGuid();
+            await db.ExecuteAsync($"""
+                INSERT INTO dbo.Users(Id, Username, NormalizedUsername, FullName, PasswordHash, IsActive, CreatedAt)
+                VALUES ('{techId}', 'tech', 'TECH', 'Tech', 0x01, 1, '2026-12-09T10:00:00Z'),
+                       ('{staffId}', 'staff', 'STAFF', 'Staff', 0x01, 1, '2026-12-09T10:00:00Z');
+                INSERT INTO dbo.UserRoles(UserId, Role) VALUES ('{techId}', 'TechnicalStaff'), ('{staffId}', 'Staff');
+                """);
+
+            async Task<T> SendInScope<T>(IRequest<T> request)
+            {
+                using var scope = provider.CreateScope();
+                return await scope.ServiceProvider.GetRequiredService<ISender>().Send(request);
+            }
+
+            var reg = await SendInScope(new RegisterPhysicalRobotCommand(techId, new("AMR Check")));
+            var actualRobotId = reg.Id;
+            await db.ExecuteAsync($"UPDATE dbo.Robots SET RobotCode = '{RobotCode}' WHERE Id = '{actualRobotId}';");
+
+            var zipBytes = BuildMapZip();
+            var map = await SendInScope(new CreateMapVersionCommand(techId, new CreateMapVersionRequest("main", "Khu A", Guid.NewGuid(), zipBytes)));
+
+            var assignRobot = await SendInScope(new ListPhysicalRobotsQuery(true));
+            var rv = assignRobot.Single(r => r.Id == actualRobotId).RowVersion;
+            await SendInScope(new ChangePhysicalRobotMapAssignmentCommand(actualRobotId, techId, Guid.NewGuid(), rv, map.Id));
+            var loadStream = Guid.NewGuid();
+            var loadPoll = await SendInScope(new PollRobotCommandCommand(RobotCode, loadStream));
+            Assert.NotNull(loadPoll.Command);
+            Assert.Equal(RobotCommandKinds.LoadMap, loadPoll.Command!.Kind);
+            await SendInScope(new ReportCommandResultCommand(RobotCode, loadPoll.Command.Id, null, loadStream,
+                CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero)));
+
+            // A POI is only prepared on a map version with a passing deployment check (MapPreparationEligibility).
+            // Written in SQL as TourReadySqlTests does: a PASS through the command needs a live report after MapLoadedAt.
+            await db.ExecuteAsync($"""
+                INSERT dbo.MapDeploymentChecks(Id, MapVersionId, RobotId, PackageSha256, LocalizationPassed, DisplayPassed, EvidenceNote,
+                    CheckedByUserId, RequestId, RequestHash, CheckedAt)
+                SELECT NEWID(), map.Id, robot.Id, map.PackageSha256, 1, 1, N'Kiểm tra triển khai.', '{techId}', NEWID(),
+                    HASHBYTES('SHA2_256', N'deployment-check'), '{provider.GetRequiredService<TimeProvider>().GetUtcNow():O}'
+                FROM dbo.MapVersions map CROSS JOIN dbo.Robots robot WHERE map.Id = '{map.Id}' AND robot.Id = '{actualRobotId}';
+                """);
+
+            var poi = await SendInScope(new CreatePoiProposalCommand(staffId, new CreatePoiProposalRequest(
+                Guid.NewGuid(),
+                new PoiProposalDraft(map.Id, "Cổng chính", "Điểm đón", null, 1.0m, 2.0m, 0.0m, "FRONT"),
+                new PoiNarrationDraft("Chào mừng."))));
+            await SendInScope(new SubmitPoiProposalCommand(staffId, poi.Id, new SubmitPoiProposalRequest(
+                Guid.NewGuid(), poi.CurrentRevision, poi.RowVersion)));
+
+            return new Harness(db, provider, techId, actualRobotId, map.Id, map.MapKey, poi.Revision.Id);
+        }
+
+        public async Task EnableNavAsync()
+        {
+            var nav = await Send(new SetRobotNavCommand(RobotId, TechnicalId, true));
+            var navStream = Guid.NewGuid();
+            var polled = await Send(new PollRobotCommandCommand(RobotCode, navStream));
+            Assert.NotNull(polled.Command);
+            Assert.Equal(nav.CommandId, polled.Command!.Id);
+            await Send(new ReportCommandResultCommand(RobotCode, nav.CommandId, null, navStream,
+                CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, Now,
+                new MapLoadResultPayload(null, null, null, null, null, NavActive: true)));
+        }
+
+        public void PushHealthyTelemetry()
+        {
+            var robot = new FleetRobotIdentity(RobotCode, "PHYSICAL", "AMR Check", false, MapKey, "map");
+            var report = new FleetTelemetryReport(RobotCode, StreamId, 1, Now, MapKey, "map",
+                new FleetPose(1.0, 2.0, 0.0, Now), "IDLE", null, true, true, null, 95.0, NavActive: true);
+            telemetry.ApplyAsync(new FleetTelemetrySnapshot(robot, report, Now), CancellationToken.None).GetAwaiter().GetResult();
+        }
+
+        public async Task<T> Send<T>(IRequest<T> request)
+        {
+            using var scope = Services.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<ISender>().Send(request);
+        }
+
+        private static byte[] BuildMapZip()
+        {
+            using var ms = new MemoryStream();
+            using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                var yaml = zip.CreateEntry("map.yaml");
+                using (var w = new StreamWriter(yaml.Open(), new UTF8Encoding(false)))
+                    w.Write("image: map.pgm\nmode: trinary\nresolution: 0.05\norigin: [-1.0, -1.0, 0.0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n");
+                var pgm = zip.CreateEntry("map.pgm");
+                using var bw = new BinaryWriter(pgm.Open());
+                bw.Write(Encoding.ASCII.GetBytes("P5\n200 200\n255\n"));
+                // 254 = free (negate 0): an all-zero image is every cell occupied, which POI validation refuses.
+                bw.Write(Enumerable.Repeat((byte)254, 200 * 200).ToArray());
+            }
+            return ms.ToArray();
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await Services.DisposeAsync();
+            await Database.DisposeAsync();
+        }
+
+        private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+        {
+            public override DateTimeOffset GetUtcNow() => now;
+        }
+    }
+}
