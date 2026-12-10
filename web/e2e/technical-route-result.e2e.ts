@@ -59,6 +59,8 @@ test('technical: the route list and the driven order read at a glance', async ({
     ...technicalHandlers(),
   ])
   await page.goto('/technical/route-tests')
+  // The page opens on the passed routes; the waiting ones are one click away.
+  await page.getByRole('button', { name: /^Chờ chạy thử:/ }).click()
   const list = page.getByRole('region', { name: 'Danh sách kiểm chứng tuyến' })
   await expect(list.getByText('Đã đi 5/7 chặng')).toBeVisible()
   await expect(list.getByText('Lê Hoàng Kỹ')).toBeVisible()
