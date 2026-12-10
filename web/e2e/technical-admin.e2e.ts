@@ -175,9 +175,9 @@ test('technical: map management splits in-use and retired versions, and retiring
   await capturePage(page, 'technical', 'map-retire-blocked', { title: 'Bản đồ', technical: true })
   await dialog.getByRole('button', { name: 'Quay lại' }).click()
 
-  // ADR-0097: an area with data offers only "Ngừng sử dụng khu vực"; an unused one also offers a typed-key delete.
+  // ADR-0097: an area a robot holds names that robot instead of offering the delete; an unused one offers a typed-key delete.
   await page.getByRole('button', { name: 'Xem chi tiết Campus Hồ Chí Minh · v2' }).click()
-  await expect(page.getByRole('region', { name: 'Thao tác với khu vực' })).toContainText('Khu vực đã có dữ liệu, chỉ ngừng sử dụng được')
+  await expect(page.getByRole('region', { name: 'Thao tác với khu vực' })).toContainText('Hiện có robot Robot số 1 đang gán bản đồ, nên chưa thể ngừng sử dụng hoặc xóa khu vực.')
   await capturePage(page, 'technical', 'map-area-has-data', { title: 'Bản đồ', technical: true })
   await page.getByRole('button', { name: 'Đóng' }).click()
   await page.getByRole('button', { name: 'Xem chi tiết Tầng 6 · toa-b-tang-6 · v1' }).click()
