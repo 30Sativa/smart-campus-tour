@@ -286,7 +286,8 @@ export function PoiRobotCheckPanel({ proposal }: { proposal: PoiVerificationQueu
 
               {latestRun.status === 'Deviated' && (
                 <p className="text-[13px] font-medium text-[#b23e31]">
-                  Lệch quá ngưỡng · {formatMeters(latestRun.distanceErrorM)} m · {formatDeg(latestRun.yawErrorDeg)}°
+                  {latestRun.failureMessage ||
+                    `Lệch ${formatMeters(latestRun.distanceErrorM)} m / ${formatDeg(latestRun.yawErrorDeg)}°`}
                 </p>
               )}
 
