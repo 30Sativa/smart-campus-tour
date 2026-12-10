@@ -380,6 +380,7 @@ public sealed class RobotSelfLoadMapTests
         public Task<MapArea?> GetAreaAsync(string areaKey, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<MapVersion?> FindMapUploadRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<int> GetNextMapVersionAsync(string areaKey, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<MapVersion?> FindLatestMapVersionAsync(string areaKey, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<int?> FindVersionNumberByPackageAsync(string areaKey, byte[] packageSha256, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<ActiveMapPackageMatch?> FindActiveVersionByPackageAsync(byte[] packageSha256, Guid? excludeMapVersionId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<MapVersion>> ListMapVersionsAsync(string? areaKey, int take, bool includeRetired, CancellationToken cancellationToken) => throw new NotSupportedException();

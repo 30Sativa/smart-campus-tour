@@ -10,9 +10,13 @@ public static class RobotCommandKinds
     public const string StartMapping = "StartMapping";
     /// <summary>ADR-0092: save, package and upload the scan, then stop "robot map"; with discard, only stop.</summary>
     public const string StopMapping = "StopMapping";
+    public const string StartNav = "StartNav";
+    public const string StopNav = "StopNav";
 
     public static bool IsMapping(string kind) => kind is StartMapping or StopMapping;
 
+    public static bool IsNav(string kind) => kind is StartNav or StopNav;
+
     /// <summary>Configuration commands (not Tour legs): delivered without a current telemetry stream, never UNKNOWN.</summary>
-    public static bool IsRobotConfiguration(string kind) => kind is LoadMap or StartMapping or StopMapping;
+    public static bool IsRobotConfiguration(string kind) => kind is LoadMap or StartMapping or StopMapping or StartNav or StopNav;
 }

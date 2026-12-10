@@ -34,6 +34,12 @@ const route = { routeId: 'route-1', revisionId: 'rev-1', revisionNumber: 1, name
 const ok = (data: unknown) => new Response(JSON.stringify({ success: true, message: 'OK', data, errors: null }), { status: 200, headers: { 'Content-Type': 'application/json' } })
 
 function api(url: URL) {
+  if (url.pathname.match(/\/api\/technical\/poi-revisions\/[^/]+\/check-runs$/)) {
+    return ok({
+      poiRevisionId: 'rev-1', canStart: false, blockerCode: 'NO_READY_ROBOT', blockerMessage: null,
+      mapAreaName: 'Tầng 6', mapVersionNumber: 1, readyRobotId: null, readyRobotCode: null, readyRobotDisplayName: null, runs: [],
+    })
+  }
   switch (url.pathname) {
     case '/api/maps/versions': return ok([
       { map, runningRobot: null, latestDeployment: null, technicalCheckStatus: 'PENDING', canUseForPoiPreparation: false, preparationBlockReasonCode: null, preparationBlockReason: null, preparationEvidence: null, currentlyDeployedOn: [] },
@@ -85,24 +91,25 @@ describe('assigning a robot from a POI check or route test form', () => {
     useAuthStore.getState().logout()
   })
 
-  it('links from the POI check to the Robot page with returnTo when no robot is suggested', async () => {
+  it('links from the POI check to the Robot page with returnTo when no robot is ready', async () => {
     renderAt('/technical/pois')
-    await screen.findByRole('form', { name: /^Kiểm chứng / })
-    const link = await screen.findByRole('link', { name: 'Gán bản đồ trong trang Robot' })
+    await screen.findByRole('region', { name: /^Kiểm chứng / })
+    const link = await screen.findByRole('link', { name: 'Mở trang Robot' })
     expect(link).toHaveAttribute('href', `/technical/robots?returnTo=${encodeURIComponent('/technical/pois?poi=proposal-1')}`)
     expect(screen.queryByRole('button', { name: 'Gán robot cho bản đồ này' })).not.toBeInTheDocument()
     fireEvent.click(link)
     expect(screen.getByTestId('location')).toHaveTextContent(`/technical/robots?returnTo=${encodeURIComponent('/technical/pois?poi=proposal-1')}`)
   })
 
-  it('links from the POI check straight to the suggested robot map dialog when one runs another map of the same area name', async () => {
+  it('shows map name and version with link to Robot page when another robot runs a different map', async () => {
     currentRobots = [elsewhereRobot]
     renderAt('/technical/pois')
-    await screen.findByRole('form', { name: /^Kiểm chứng / })
-    const link = await screen.findByRole('link', { name: 'Gán bản đồ trong trang Robot' })
-    expect(link).toHaveAttribute('href', `/technical/robots?robot=robot-1&map=map-v1&returnTo=${encodeURIComponent('/technical/pois?poi=proposal-1')}`)
+    await screen.findByRole('region', { name: /^Kiểm chứng / })
+    expect(await screen.findByText(/Chưa có robot sẵn sàng trên Tầng 6 · v1/)).toBeInTheDocument()
+    const link = await screen.findByRole('link', { name: 'Mở trang Robot' })
+    expect(link).toHaveAttribute('href', `/technical/robots?returnTo=${encodeURIComponent('/technical/pois?poi=proposal-1')}`)
     fireEvent.click(link)
-    await expectAssignmentOpen()
+    expect(screen.getByTestId('location')).toHaveTextContent(`/technical/robots?returnTo=${encodeURIComponent('/technical/pois?poi=proposal-1')}`)
   })
 
   it('links from the route test form to the Robot page with returnTo (and robot/map when suggested)', async () => {

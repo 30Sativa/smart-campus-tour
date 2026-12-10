@@ -13,5 +13,5 @@ using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Api.Controllers;
 
-public sealed record FleetGoToCommand(Guid CommandId, string Kind, Guid LegId, string MapKey, string FrameId, double X, double Y, double Yaw,
+public sealed record FleetGoToCommand(Guid CommandId, string Kind, Guid? LegId, string MapKey, string FrameId, double X, double Y, double Yaw,
     Guid? StopId, DateTimeOffset IssuedAt, DateTimeOffset AcceptBy);

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import threading
 from datetime import datetime, timezone
@@ -22,6 +23,7 @@ from tf2_ros import (
 
 from .command_worker import CommandWorkerConfig, create_command_path
 from .credentials import read_credential
+from .bridge_version import read_bridge_version
 from .host_identity import read_host_identity
 from .http_client import FleetCommandsHttpClient, FleetSyncHttpClient, commands_url_from_sync_url
 from .lifecycle import spin_until_worker_fatal
@@ -56,6 +58,8 @@ class FleetBridgeNode(Node):
         self.declare_parameter('readiness_odometry_topic', 'wheel/odom')
         self.declare_parameter('map_package_path', '')
         self.declare_parameter('map_package_sha256', '')
+        self.declare_parameter('map_version_id', '')
+        self.declare_parameter('nav_start_timeout_sec', 60.0)
         self.declare_parameter('map_server_name', 'map_server')
         self.declare_parameter('localized_max_tf_age_sec', 1.0)
         self.declare_parameter('localized_max_xy_variance', 0.09)
@@ -136,6 +140,9 @@ class FleetBridgeNode(Node):
 
         credential = read_credential(credential_path)
         self._host_identity = read_host_identity()
+        bridge_version = read_bridge_version()
+        self.get_logger().info(f'Bridge runtime commit {bridge_version.commit or "unknown (no PROVENANCE)"}, '
+                               f'build {bridge_version.build if bridge_version.build is not None else "unknown"}.')
         transport = FleetSyncHttpClient(backend_url, robot_code, credential, request_timeout_sec)
         config = WorkerConfig(
             robot_code=robot_code,
@@ -150,6 +157,8 @@ class FleetBridgeNode(Node):
             planned_path_change_m=float(self.get_parameter('planned_path_change_m').value),
             host_id=self._host_identity.host_id,
             hostname=self._host_identity.hostname,
+            bridge_commit=bridge_version.commit,
+            bridge_build=bridge_version.build,
         )
 
         self._observation_lock = threading.Lock()
@@ -158,10 +167,39 @@ class FleetBridgeNode(Node):
         self._pose_stale = True
         self._pose_reason = 'tf_not_sampled'
         self._last_logged_pose_reason = None
+        self._amcl_pose = None
+        self._bt_active = False
+        self._amcl_active = False
+        self._nav_active = False
+        self._map_version_id = str(self.get_parameter('map_version_id').value).strip() or None
+        nav_start_timeout_sec = float(self.get_parameter('nav_start_timeout_sec').value)
+        if nav_start_timeout_sec <= 0:
+            raise RuntimeError('nav_start_timeout_sec must be positive.')
 
         self._tf_buffer = Buffer()
         self._tf_listener = TransformListener(self._tf_buffer, self, spin_thread=False)
         self._sample_timer = self.create_timer(sample_period_sec, self._sample_tf)
+
+        from geometry_msgs.msg import PoseWithCovarianceStamped
+        from lifecycle_msgs.srv import GetState
+        from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+
+        from .nav_control import NavLifecycleController, RobotScriptNavLauncher
+
+        latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                             durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.create_subscription(PoseWithCovarianceStamped, 'amcl_pose', self._on_amcl_pose, latched)
+        self._nav_launcher = RobotScriptNavLauncher(on_log=self.get_logger().warning)
+        self._bt_state_client = self.create_client(GetState, 'bt_navigator/get_state')
+        self._amcl_state_client = self.create_client(GetState, 'amcl/get_state')
+        self._nav_lifecycle_timer = self.create_timer(1.0, self._poll_nav_lifecycle)
+        self._nav_controller = NavLifecycleController(
+            self._nav_launcher,
+            self._lifecycle_active,
+            nav_start_timeout_sec=nav_start_timeout_sec,
+            on_log=self.get_logger().warning,
+            on_info=self.get_logger().info,
+        )
 
         report_state = ReportState(config)
         self._report_state = report_state
@@ -220,7 +258,12 @@ class FleetBridgeNode(Node):
             CommandWorkerConfig(float(self.get_parameter('command_poll_period_sec').value), retry_max_sec,
                                 link_timeout_sec),
             map_key, frame_id, lambda: report_state.stream_id, self.get_logger().warning, goto_guard,
-            map_loader=create_map_loader, mapper_factory=create_mapper)
+            map_loader=create_map_loader, mapper_factory=create_mapper,
+            nav_controller=self._nav_controller.execute,
+            nav_transition_acquire=self._nav_launcher.acquire_transition_lock,
+            nav_transition_release=self._nav_launcher.release_transition_lock,
+            arrived_pose_provider=self._arrived_pose,
+            map_version_id=self._map_version_id)
         if path is not None:
             self._commands, self._command_worker = path
             # Imported only here: the telemetry-only bridge publishes nothing.
@@ -253,7 +296,12 @@ class FleetBridgeNode(Node):
             self._commands = CommandExecutor(
                 map_key, frame_id, _NoOpNavigator(), on_log=self.get_logger().warning,
                 goto_guard=lambda: 'COMMANDS_DISABLED', map_loader=loader,
-                mapper=mapping[0] if mapping else None, mapping_active=mapping[1] if mapping else None)
+                mapper=mapping[0] if mapping else None, mapping_active=mapping[1] if mapping else None,
+                nav_controller=self._nav_controller.execute,
+                nav_transition_acquire=self._nav_launcher.acquire_transition_lock,
+                nav_transition_release=self._nav_launcher.release_transition_lock,
+                arrived_pose_provider=self._arrived_pose,
+                map_version_id=self._map_version_id)
             self._command_worker = FleetCommandWorker(
                 CommandWorkerConfig(float(self.get_parameter('command_poll_period_sec').value), retry_max_sec, 0.0),
                 self._commands, cmd_transport, lambda: report_state.stream_id, self.get_logger().warning)
@@ -414,14 +462,17 @@ class FleetBridgeNode(Node):
         grid = GridStore()
         # Volatile + reliable matches slam_toolbox (transient local) and map_server alike; only the newest is kept.
         self.create_subscription(
-            OccupancyGrid, topic, lambda msg: grid.update(msg.info.width, msg.info.height, msg.data),
+            OccupancyGrid, topic, lambda msg: grid.update(msg.info.width, msg.info.height, msg.data, msg.info.resolution,
+                                                          msg.info.origin.position.x, msg.info.origin.position.y),
             QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE))
         controller = MappingController(
             RobotScriptMappingLauncher(on_log=self.get_logger().warning), grid, cmd_transport,
             scan_dir=Path(scan_dir).expanduser() if scan_dir else default_scan_dir(),
             map_topic=full_topic, start_timeout_sec=start_timeout, save_timeout_sec=save_timeout,
             on_mapping=self._on_mapping, on_log=self.get_logger().warning, on_info=self.get_logger().info)
-        preview = MappingPreviewWorker(controller, grid, cmd_transport, preview_interval, self.get_logger().warning)
+        # The dot on the web's preview: the same map -> base TF the head uses, whatever its stamp's age (sim time).
+        preview = MappingPreviewWorker(controller, grid, cmd_transport, preview_interval, self.get_logger().warning,
+                                       pose_provider=self._latest_pose)
         return controller, preview
 
     def _on_mapping(self, active: bool) -> None:
@@ -490,6 +541,9 @@ class FleetBridgeNode(Node):
         worker = getattr(self, '_worker', None)
         if worker is not None:
             worker.stop(join_timeout_sec=self._request_timeout_sec + 1.0)
+        nav_launcher = getattr(self, '_nav_launcher', None)
+        if nav_launcher is not None:
+            nav_launcher.release_transition_lock()
         return super().destroy_node()
 
     def _sample_tf(self):
@@ -541,14 +595,90 @@ class FleetBridgeNode(Node):
                 return None
             return float(self._pose['x']), float(self._pose['y']), float(self._pose['yaw'])
 
+    def _on_amcl_pose(self, msg) -> None:
+        pos = msg.pose.pose.position
+        rot = msg.pose.pose.orientation
+        x, y = float(pos.x), float(pos.y)
+        qx, qy, qz, qw = float(rot.x), float(rot.y), float(rot.z), float(rot.w)
+        if not all(math.isfinite(v) for v in (x, y, qx, qy, qz, qw)):
+            return
+        norm = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+        if norm < 1e-12:
+            return
+        qx, qy, qz, qw = qx / norm, qy / norm, qz / norm, qw / norm
+        yaw = math.atan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy * qy + qz * qz))
+        frame_id = str(msg.header.frame_id or self._map_frame)
+        with self._observation_lock:
+            self._amcl_pose = (x, y, math.degrees(yaw), frame_id)
+
+    def _arrived_pose(self) -> dict[str, object] | None:
+        with self._observation_lock:
+            if self._amcl_pose is not None:
+                x, y, yaw_deg, frame_id = self._amcl_pose
+            elif self._pose is not None:
+                x = float(self._pose['x'])
+                y = float(self._pose['y'])
+                yaw_deg = math.degrees(float(self._pose['yaw']))
+                frame_id = self._map_frame
+            else:
+                return None
+        map_version_id = self._commands.map_version_id if self._commands is not None else self._map_version_id
+        return {
+            'x': x,
+            'y': y,
+            'yawDeg': yaw_deg,
+            'frameId': frame_id,
+            'mapVersionId': map_version_id,
+        }
+
+    def _poll_nav_lifecycle(self) -> None:
+        from lifecycle_msgs.msg import State
+        from lifecycle_msgs.srv import GetState
+
+        alive = self._nav_launcher.nav_process_alive()
+        if not alive:
+            with self._observation_lock:
+                self._bt_active = False
+                self._amcl_active = False
+                self._nav_active = False
+            return
+
+        def query(client, attr: str) -> None:
+            if not client.service_is_ready():
+                with self._observation_lock:
+                    setattr(self, attr, False)
+                    self._nav_active = bool(self._bt_active and self._amcl_active)
+                return
+
+            def done(future) -> None:
+                active = False
+                try:
+                    active = future.result().current_state.id == State.PRIMARY_STATE_ACTIVE
+                except Exception:  # noqa: BLE001
+                    active = False
+                with self._observation_lock:
+                    setattr(self, attr, active)
+                    self._nav_active = bool(self._nav_launcher.nav_process_alive()
+                                            and self._bt_active and self._amcl_active)
+
+            client.call_async(GetState.Request()).add_done_callback(done)
+
+        query(self._bt_state_client, '_bt_active')
+        query(self._amcl_state_client, '_amcl_active')
+
+    def _lifecycle_active(self) -> bool:
+        with self._observation_lock:
+            return self._bt_active and self._amcl_active
+
     def _snapshot(self) -> dict[str, object]:
         with self._observation_lock:
             pose = dict(self._pose) if self._pose is not None else None
+            nav_active = self._nav_active
         planned_path = self._planned_path.current() if self._planned_path is not None else None
         # Without the full command+readiness path there is no authoritative execution-state source or backend legId.
         if self._commands is None or self._readiness is None:
-            return {'pose': pose, 'status': 'UNKNOWN', 'planned_path': planned_path}
-        snapshot = {'pose': pose, 'planned_path': planned_path, **self._commands.snapshot()}
+            return {'pose': pose, 'status': 'UNKNOWN', 'planned_path': planned_path, 'nav_active': nav_active}
+        snapshot = {'pose': pose, 'planned_path': planned_path, 'nav_active': nav_active, **self._commands.snapshot()}
         readiness = self._readiness.view()
         # A goal nobody here owns may be moving the robot, so this bridge cannot claim to be idle.
         if snapshot['status'] == 'IDLE' and readiness.unowned_goal is not None:

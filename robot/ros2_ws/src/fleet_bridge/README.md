@@ -148,6 +148,18 @@ polled in that round still meets the rules above (`BUSY` while a leg runs or the
 full). The round counts as healthy only when both the results and the poll succeeded;
 otherwise the next round backs off.
 
+A polled command the bridge cannot parse (a kind it does not know because this bridge is older than the
+backend, or a malformed field) is never dropped silently: if its `commandId` is a UUID the bridge queues
+`TERMINAL FAILED BAD_COMMAND` (`legId: null`, current `streamId`) like any other result, logs the kind and the
+reason, and remembers the id so a redelivery is not reported twice. Without a readable `commandId` it can only
+log `Poll response ignored`. Fix: update the bridge runtime, then start again.
+
+**Runtime version (ADR-0096).** At start the bridge reads `PROVENANCE` at the root of the overlay it was installed
+into (`robot/scripts/stage-runtime` writes it; `build:` from now on, else the count in `describe`), logs
+`Bridge runtime commit <sha>, build <n>` and sends `bridgeCommit`/`bridgeBuild` with the host identity until a
+report is accepted. Run from a source checkout it reports neither. The Technical robot page shows "Bridge <commit>"
+and warns when it is older than `FleetCommands:MinBridgeBuild`.
+
 **Operating rule:** while `commands_enabled` is true, do not run `route_test.py` or send
 goals from RViz. One goal sender per robot (`docs/architecture.md` §3.5). `route_test.py`
 refuses to run, and any other goal trips the checks below.

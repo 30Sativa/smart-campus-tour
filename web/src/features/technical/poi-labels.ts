@@ -43,7 +43,11 @@ export function poiCheckBadge(proposal: Pick<PoiProposal, 'revision' | 'retiredA
   return { label: VERIFICATION[state].label, tone: 'muted' }
 }
 
-export const verificationMethodLabel: Record<string, string> = { POSE_CAPTURE: 'Ghi pose trực tiếp trên robot', MANUAL_CHECK: 'Kiểm tra thủ công' }
+export const verificationMethodLabel: Record<string, string> = {
+  POSE_CAPTURE: 'Ghi pose trực tiếp trên robot',
+  MANUAL_CHECK: 'Kiểm tra thủ công',
+  ROBOT_RUN: 'Robot chạy kiểm chứng',
+}
 
 export const poiImportActionLabel: Record<string, string> = { CREATE: 'Tạo POI mới', NEW_REVISION: 'Thêm phiên bản', NO_CHANGE: 'Không thay đổi' }
 

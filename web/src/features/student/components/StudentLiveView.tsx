@@ -46,6 +46,13 @@ interface StudentLiveViewProps {
   stage?: TwinStageRender
   /** Twin-first: the next-stop ballot, shown above the tabs instead of inside the guide chat. */
   vote?: ReactNode
+  /**
+   * ADR-0091 "Xem nhẹ" (update 2026-12-10): the next-stop ballot laid over the bottom of the video, so a viewer votes
+   * without leaving the picture; on a phone it sits under the video instead.
+   */
+  stageVote?: ReactNode
+  /** ADR-0091: "Xem 3D" / "Xem nhẹ", above the video or in the Twin's current-stop card. */
+  modeSwitch?: ReactNode
   /** Twin-first: the polled ballot, for the "Dòng sự kiện" strip and the viewer's vote count. */
   ballot?: TourBallot | null
   /** When the view and ballot above were polled (ms since epoch); 0 holds the event strip until the first answer. */
@@ -81,7 +88,7 @@ const TABS: StudentPanelTab<StudentLiveTab>[] = [
  * holds the content tabs down its left edge; on phones the picture and that card stay at the top while the tabs sit
  * along the bottom of the screen. Every tab stays mounted so the AI conversation survives a tab switch.
  */
-export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOpen = false, showMap = true, map, twin, stage, vote, ballot = null, polledAt, questions, idleTitle, narrationIdleText, video, quest, fallback, guideVoice }: StudentLiveViewProps) {
+export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOpen = false, showMap = true, map, twin, stage, vote, stageVote, modeSwitch, ballot = null, polledAt, questions, idleTitle, narrationIdleText, video, quest, fallback, guideVoice }: StudentLiveViewProps) {
   const twinFirst = stage !== undefined
   const mapTab = showMap && !twinFirst
   const tabs = TABS.filter((t) => (mapTab || t.key !== 'map') && (talk !== undefined || t.key !== 'talk'))
@@ -202,6 +209,7 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
       feed={<TwinFeed events={feed.events}
         activity={pois.length > 0 ? { seen: journeyProgress(pois, snapshot).seen, votes: feed.votedBallots, questions } : undefined} />}
       now={<div className={`st-tw__now st-tone-${tone}`}>
+        {modeSwitch && <div className="st-x-modebar">{modeSwitch}</div>}
         {caption}
         {snapshot.narration && <button type="button" className="st-chip-btn st-tw__listen" onClick={voice.replay}>
           <Volume2 size={16} aria-hidden="true" />{voice.speaking ? 'Đang đọc thuyết minh' : 'Nghe thuyết minh'}
@@ -214,8 +222,10 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
     <div className="st-ctn st-live-view st-e st-x-live">
       <div className="st-e-grid">
         <div className="st-e-main">
+          {modeSwitch && <div className="st-x-modebar">{modeSwitch}</div>}
           <div className={`st-x-stage st-tone-${tone}${moving ? ' is-moving' : ''}`}>
             {player}
+            {stageVote && <div className="st-x-vote">{stageVote}</div>}
           </div>
           {/* One card under the picture: the current stop on the left, the journey and the next stop on the right. */}
           <div className={`st-x-now st-tone-${tone}`}>

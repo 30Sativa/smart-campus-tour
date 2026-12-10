@@ -67,6 +67,47 @@ public partial class RobotCommand
         return command;
     }
 
+    public static RobotCommand StartNav(Guid robotId, DateTimeOffset issuedAt, Guid? issuedByUserId) =>
+        Nav(RobotCommandKinds.StartNav, robotId, issuedAt, issuedByUserId);
+
+    public static RobotCommand StopNav(Guid robotId, DateTimeOffset issuedAt, Guid? issuedByUserId) =>
+        Nav(RobotCommandKinds.StopNav, robotId, issuedAt, issuedByUserId);
+
+    private static RobotCommand Nav(string kind, Guid robotId, DateTimeOffset issuedAt, Guid? issuedByUserId)
+    {
+        var command = new RobotCommand
+        {
+            Id = Guid.NewGuid(), RobotId = robotId, Purpose = RobotCommandPurposes.Nav, Kind = kind,
+            IssuedAt = issuedAt, IssuedByUserId = issuedByUserId
+        };
+        command.MoveTo(RobotCommandStates.Pending);
+        return command;
+    }
+
+    public static RobotCommand PoiCheckGoTo(Guid robotId, string mapKey, string frameId, decimal x, decimal y, decimal yaw,
+        DateTimeOffset issuedAt, DateTimeOffset acceptBy, Guid? issuedByUserId)
+    {
+        var command = new RobotCommand
+        {
+            Id = Guid.NewGuid(), RobotId = robotId, Purpose = RobotCommandPurposes.PoiCheck, Kind = RobotCommandKinds.GoTo,
+            MapKey = mapKey, FrameId = frameId, X = x, Y = y, Yaw = yaw,
+            IssuedAt = issuedAt, AcceptBy = acceptBy, IssuedByUserId = issuedByUserId
+        };
+        command.MoveTo(RobotCommandStates.Pending);
+        return command;
+    }
+
+    public static RobotCommand CancelOfPoiCheck(RobotCommand goTo, DateTimeOffset issuedAt, Guid? issuedByUserId)
+    {
+        var command = new RobotCommand
+        {
+            Id = Guid.NewGuid(), RobotId = goTo.RobotId, Purpose = RobotCommandPurposes.PoiCheck,
+            Kind = RobotCommandKinds.Cancel, TargetCommandId = goTo.Id, IssuedAt = issuedAt, IssuedByUserId = issuedByUserId
+        };
+        command.MoveTo(RobotCommandStates.Pending);
+        return command;
+    }
+
     /// <summary>Cancels a still-open LoadMap (or an undelivered mapping command) that a newer request supersedes.</summary>
     public void CancelSuperseded(DateTimeOffset at, string reason = "SUPERSEDED")
     {

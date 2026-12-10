@@ -110,6 +110,14 @@ def test_topic_parameters_are_relative():
         assert offender is None, (config_file, offender.group(0))
 
 
+def test_slam_map_stays_in_the_robot_namespace():
+    """slam_toolbox's map_name defaults to the absolute "/map"; the mapping workflow publishes <ns>/map like Nav2."""
+    import yaml
+    params = yaml.safe_load(_read('robot_control/config/slam_toolbox_online_async.yaml'))
+    params = params['/**/slam_toolbox']['ros__parameters']
+    assert params['map_name'] == 'map'
+
+
 def test_no_config_hardcodes_a_robot_id():
     config_files = (
         'robot_control/config/frontier_explorer.yaml',

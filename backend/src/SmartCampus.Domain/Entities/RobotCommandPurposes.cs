@@ -8,4 +8,5 @@ public static class RobotCommandPurposes
     public const string PoiCheck = "POI_CHECK";
     public const string RouteTest = "ROUTE_TEST";
     public const string Mapping = "MAPPING";
+    public const string Nav = "NAV";
 }

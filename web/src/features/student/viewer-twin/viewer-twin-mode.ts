@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import { useFpsGuard, useTwinCapability, useTwinPreference, type TwinCapability } from './device-capability'
 import { twinCalibrated } from './viewer-twin-model'
 
@@ -24,16 +25,19 @@ export type ViewerTwinMode = {
    */
   open: boolean
   setOpen: (open: boolean) => void
-  /** The guard tripped on this page: the Twin stays off until a reload. */
+  /** The guard tripped on this page: the Twin stays off until a reload or "Thử lại 3D". */
   tooSlow: boolean
+  /** "Thử lại 3D" after the guard tripped: counts frames afresh and opens the Twin again. */
+  retry: () => void
   onFrameDelta: (seconds: number) => void
 }
 
 export function useViewerTwinMode(tourId: string, mapKey: string | null | undefined): ViewerTwinMode {
   const capability = useTwinCapability()
   const [preference, setOpen] = useTwinPreference(tourId)
-  const { tooSlow, onFrameDelta } = useFpsGuard()
+  const { tooSlow, onFrameDelta, reset } = useFpsGuard()
   const placement = twinPlacement(capability, twinCalibrated(mapKey), tooSlow)
   const open = placement === 'stage' && (capability === 'full' ? preference !== false : preference === true)
-  return { capability, placement, open, setOpen, tooSlow, onFrameDelta }
+  const retry = useCallback(() => { reset(); setOpen(true) }, [reset, setOpen])
+  return { capability, placement, open, setOpen, tooSlow, retry, onFrameDelta }
 }

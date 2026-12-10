@@ -39,7 +39,9 @@ from fleet_bridge.mapping import (
     MappingPreviewWorker,
     RobotScriptMappingLauncher,
     check_saved_map,
+    known_cells,
     occupancy_to_png,
+    preview_factor,
     scan_prefix,
 )
 from fleet_bridge.worker import FleetSyncWorker, ReportState, WorkerConfig
@@ -544,6 +546,64 @@ class PreviewWorkerTests(ControllerCase):
             def post_mapping_preview(self, body):
                 raise TransportFailure('URLError')
         self.assertFalse(self.worker(controller, Down()).run_once())
+
+    def test_the_grid_geometry_and_known_cells_go_with_the_frame(self):
+        controller = self.started()
+        transport = FakePreviewTransport()
+        self.grid.update(4, 3, [-1, 0, 100, 0] * 3, resolution=0.05, origin_x=-10.0, origin_y=-7.5)
+        self.assertTrue(self.worker(controller, transport).run_once())
+        self.assertEqual({'width': 4, 'height': 3, 'resolution': 0.05, 'originX': -10.0, 'originY': -7.5,
+                          'cellsPerPixel': 1, 'knownCells': 9}, transport.bodies[-1]['grid'])
+
+    def test_cells_per_pixel_follows_the_shrink_actually_used(self):
+        controller = self.started()
+        transport = FakePreviewTransport()
+        width, height = 2000, 900
+        self.grid.update(width, height, bytes(width * height), resolution=0.05)
+        self.assertTrue(self.worker(controller, transport).run_once())
+        body = transport.bodies[-1]
+        w, h, _ = decode_png(base64.b64decode(body['png']))
+        self.assertEqual((500, 225), (w, h))
+        self.assertEqual(4, body['grid']['cellsPerPixel'])
+        self.assertEqual(width * height, body['grid']['knownCells'])
+
+    def test_a_publisher_without_resolution_sends_no_grid(self):
+        controller = self.started()
+        transport = FakePreviewTransport()
+        self.assertTrue(self.worker(controller, transport).run_once())
+        self.assertNotIn('grid', transport.bodies[-1])
+
+    def test_the_robot_pose_goes_with_the_frame_and_is_left_out_without_a_tf(self):
+        controller = self.started()
+        transport = FakePreviewTransport()
+        poses = [(1.5, -2.0, 0.25), None]
+        worker = MappingPreviewWorker(controller, self.grid, transport, 2.0, pose_provider=lambda: poses.pop(0))
+        self.assertTrue(worker.run_once())
+        self.assertEqual({'x': 1.5, 'y': -2.0, 'yaw': 0.25}, transport.bodies[-1]['robotPose'])
+        self.publish()
+        self.assertTrue(worker.run_once())
+        self.assertNotIn('robotPose', transport.bodies[-1])
+
+    def test_a_broken_pose_never_costs_the_frame(self):
+        controller = self.started()
+        transport = FakePreviewTransport()
+
+        def broken():
+            raise RuntimeError('tf buffer gone')
+        self.assertTrue(MappingPreviewWorker(controller, self.grid, transport, 2.0, pose_provider=broken).run_once())
+        self.publish()
+        nan = MappingPreviewWorker(controller, self.grid, transport, 2.0, pose_provider=lambda: (float('nan'), 0.0, 0.0))
+        self.assertTrue(nan.run_once())
+        self.assertTrue(all('robotPose' not in body for body in transport.bodies))
+        self.assertEqual(2, len(transport.bodies))
+
+
+class KnownCellsTests(unittest.TestCase):
+    def test_counts_every_cell_but_unknown(self):
+        self.assertEqual(3, known_cells(array.array('b', [-1, 0, 50, 100, -1])))
+        self.assertEqual(0, known_cells(bytes([255, 255])))                     # -1 as raw int8 bytes
+        self.assertEqual(4, preview_factor(2000, 900))
+        self.assertEqual(1, preview_factor(4, 3))
 
 
 class FleetSyncPausedWhileMappingTests(unittest.TestCase):

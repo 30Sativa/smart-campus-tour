@@ -147,6 +147,32 @@ describe('Technical POI updates', () => {
     })
   })
 
+  it('re-reads robots, poi-check-runs, and dashboard on RobotNavUpdated, and also poi-proposals on PoiCheckRunUpdated', async () => {
+    const view = renderSync()
+    await waitFor(() => expect(connection.start).toHaveBeenCalledOnce())
+    await act(async () => { await Promise.resolve() })
+
+    const navKeys = [
+      ['technical', 'physical-robots', 'all'],
+      ['technical', 'poi-check-runs', 'rev-1'],
+      ['technical', 'dashboard'],
+    ]
+    const poiProposalsKey = ['technical', 'poi-proposals']
+    for (const key of [...navKeys, poiProposalsKey]) client.setQueryData(key, { seeded: true })
+
+    act(() => events.get('RobotNavUpdated')!())
+    expect(navKeys.every(stale)).toBe(true)
+    expect(stale(poiProposalsKey)).toBe(false)
+
+    for (const key of [...navKeys, poiProposalsKey]) client.setQueryData(key, { seeded: true })
+    act(() => events.get('PoiCheckRunUpdated')!())
+    expect([...navKeys, poiProposalsKey].every(stale)).toBe(true)
+
+    view.unmount()
+    expect(events.has('RobotNavUpdated')).toBe(false)
+    expect(events.has('PoiCheckRunUpdated')).toBe(false)
+  })
+
   it('does not connect without a signed-in user', () => {
     useAuthStore.getState().logout()
     renderSync()

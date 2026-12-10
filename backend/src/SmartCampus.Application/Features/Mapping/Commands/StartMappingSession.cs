@@ -36,7 +36,9 @@ public sealed class StartMappingSessionCommandValidator : AbstractValidator<Star
 /// <see cref="MappingStartRules"/> (shared with the robot list's <c>mappingStart</c>); one session per area. Queues StartMapping.
 /// </summary>
 public sealed class StartMappingSessionCommandHandler(IMappingSessionRepository sessions, IMapVersionRepository maps,
-    MappingEventQueue events, MappingSettings settings, IRobotCommandPollTracker polls, TimeProvider clock)
+    MappingEventQueue events, MappingSettings settings, IRobotCommandPollTracker polls, TimeProvider clock,
+    IPoiCheckRunRepository? poiCheckRuns = null,
+    Common.Abstractions.MapPoi.ITechnicalNavAndPoiCheckNotifier? navNotifier = null)
     : IRequestHandler<StartMappingSessionCommand, MappingSessionView>
 {
     public const string AssignedCode = MappingStartRules.AssignedCode;
@@ -90,6 +92,17 @@ public sealed class StartMappingSessionCommandHandler(IMappingSessionRepository 
         // ADR-0092 decision 11: an undelivered LoadMap (typically the unload queued by Bỏ gán) is withdrawn.
         foreach (var open in openCommands.Where(open => !MappingStartRules.Blocks(open)))
             open.CancelSuperseded(now, LoadMapSupersededReason);
+
+        if (robot.NavActive && poiCheckRuns is not null)
+        {
+            var lockedRobot = await poiCheckRuns.LockPhysicalRobotAsync(robot.Id, ct);
+            if (lockedRobot is not null && lockedRobot.NavActive)
+            {
+                lockedRobot.NavActive = false;
+                lockedRobot.NavChangedAt = now;
+                navNotifier?.RobotNavUpdated(lockedRobot.Id, false, null);
+            }
+        }
 
         var session = MappingSession.Start(robot.Id, areaKey, command.ActorUserId, command.RequestId, now);
         sessions.Add(session);

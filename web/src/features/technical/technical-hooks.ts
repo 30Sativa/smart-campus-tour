@@ -13,6 +13,7 @@ const keys = {
   maps: ['technical', 'maps'] as const,
   physicalRobots: ['technical', 'physical-robots'] as const,
   poiProposals: ['technical', 'poi-proposals'] as const,
+  poiCheckRuns: ['technical', 'poi-check-runs'] as const,
   routeTests: ['technical', 'route-tests'] as const,
 }
 
@@ -158,6 +159,14 @@ export function usePoiVerificationQueue() {
 
 export function usePoiHistory(proposalId: string) {
   return useQuery({ queryKey: [...keys.poiProposals, 'history', proposalId], queryFn: () => technicalApi.getPoiHistory(proposalId) })
+}
+
+export function usePoiCheckRuns(poiRevisionId: string | undefined) {
+  return useQuery({
+    queryKey: [...keys.poiCheckRuns, poiRevisionId ?? ''],
+    queryFn: () => technicalApi.listPoiCheckRuns(poiRevisionId!),
+    enabled: Boolean(poiRevisionId),
+  })
 }
 
 /** Every narration version of one POI, newest first (ADR-0060). */
@@ -388,6 +397,81 @@ export function useClearRobotMap() {
 export const useVerifyPoi = () => useTechnicalMutation(technicalApi.verifyPoi, keys.poiProposals, (input) => input.resultCode === 'PASS'
   ? { title: 'Đã ghi POI đạt', detail: `Kiểm chứng cùng robot ${input.robotCode}, gắn với phiên bản POI ${input.revisionNumber}.` }
   : { tone: 'info', title: 'Đã ghi POI không đạt', detail: 'Staff cần chỉnh POI rồi gửi lại để kiểm chứng.' })
+
+export function useSetRobotNav() {
+  const client = useQueryClient()
+  const refresh = () => Promise.all([
+    client.invalidateQueries({ queryKey: keys.physicalRobots }),
+    client.invalidateQueries({ queryKey: keys.poiCheckRuns }),
+    client.invalidateQueries({ queryKey: ['technical', 'dashboard'] }),
+  ])
+  return useMutation({
+    mutationFn: ({ id, active }: { id: string; robotCode: string; active: boolean }) => technicalApi.setRobotNav(id, active),
+    onSuccess: (_result, input) => {
+      notify(input.active
+        ? { title: `Đã gửi lệnh bật dẫn đường cho ${input.robotCode}` }
+        : { tone: 'info', title: `Đã gửi lệnh tắt dẫn đường cho ${input.robotCode}` })
+      return refresh()
+    },
+    onError: () => refresh(),
+  })
+}
+
+export function useStartPoiCheckRun(poiRevisionId: string) {
+  const client = useQueryClient()
+  const refresh = () => Promise.all([
+    client.invalidateQueries({ queryKey: [...keys.poiCheckRuns, poiRevisionId] }),
+    client.invalidateQueries({ queryKey: keys.physicalRobots }),
+    client.invalidateQueries({ queryKey: ['technical', 'dashboard'] }),
+  ])
+  return useMutation({
+    mutationFn: () => technicalApi.startPoiCheckRun(poiRevisionId),
+    onSuccess: () => {
+      notify({ title: 'Đã gửi lệnh chạy tới điểm', detail: 'Theo dõi trạng thái robot ngay tại đây.' })
+      return refresh()
+    },
+    onError: () => refresh(),
+  })
+}
+
+export function useConfirmPoiCheckRunCamera(poiRevisionId: string) {
+  const client = useQueryClient()
+  const refresh = () => Promise.all([
+    client.invalidateQueries({ queryKey: [...keys.poiCheckRuns, poiRevisionId] }),
+    client.invalidateQueries({ queryKey: keys.poiProposals }),
+    ...poiDetailKeys.map(queryKey => client.invalidateQueries({ queryKey })),
+    client.invalidateQueries({ queryKey: keys.physicalRobots }),
+    client.invalidateQueries({ queryKey: ['technical', 'dashboard'] }),
+  ])
+  return useMutation({
+    mutationFn: ({ runId, confirmed, note }: { runId: string; confirmed: boolean; note: string | null }) =>
+      technicalApi.confirmPoiCheckRunCamera(runId, { confirmed, note }),
+    onSuccess: (_result, input) => {
+      notify(input.confirmed
+        ? { title: 'Đã xác nhận POI đạt' }
+        : { tone: 'info', title: 'Đã ghi nhận POI không đạt' })
+      return refresh()
+    },
+    onError: () => refresh(),
+  })
+}
+
+export function useCancelPoiCheckRun(poiRevisionId: string) {
+  const client = useQueryClient()
+  const refresh = () => Promise.all([
+    client.invalidateQueries({ queryKey: [...keys.poiCheckRuns, poiRevisionId] }),
+    client.invalidateQueries({ queryKey: keys.physicalRobots }),
+    client.invalidateQueries({ queryKey: ['technical', 'dashboard'] }),
+  ])
+  return useMutation({
+    mutationFn: (runId: string) => technicalApi.cancelPoiCheckRun(runId),
+    onSuccess: () => {
+      notify({ tone: 'info', title: 'Đã hủy lần chạy kiểm chứng' })
+      return refresh()
+    },
+    onError: () => refresh(),
+  })
+}
 
 /**
  * Fleet overview and one robot's diagnostics. Both read the backend's latest in-memory snapshots, so they

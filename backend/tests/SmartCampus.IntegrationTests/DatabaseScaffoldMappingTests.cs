@@ -28,7 +28,7 @@ public sealed class DatabaseScaffoldMappingTests
                 "AuditLogs", "BranchRequests", "BrowserSessions", "GroupRegistrations",
                 "Invitations", "MapAreas", "MapDeploymentChecks", "MappingSessions", "MapVersions", "PoiImportReceipts", "PoiNarrationRequestReceipts",
                 "PoiNarrationRevisions", "PoiProposalRevisions",
-                "PoiProposalSubmissions", "PoiProposals", "PoiVerificationRecords", "Pois", "RefreshTokens",
+                "PoiCheckRuns", "PoiProposalSubmissions", "PoiProposals", "PoiVerificationRecords", "Pois", "RefreshTokens",
                 "RobotCommands", "RobotMapLoads", "Robots", "RosterEmailChangeRequests", "RosterRows", "Routes", "RouteRevisions", "RouteRevisionStops",
                 "RouteRevisionSubmissions", "RouteTestRuns", "RouteStops", "RouteVariants", "TourAllowedBranches",
                 "TourEvents", "TourOperatorPresence", "TourRobotReservations", "TourScheduleBlocks", "TourStopLocks", "TourStopVisits", "TourStopVotes", "Tours", "UserRoles", "Users"
@@ -151,7 +151,7 @@ public sealed class DatabaseScaffoldMappingTests
         Assert.Equal("decimal(10,4)", commands.FindProperty(nameof(RobotCommand.X))!.GetColumnType().Replace(" ", ""));
         Assert.Equal("decimal(9,6)", commands.FindProperty(nameof(RobotCommand.Yaw))!.GetColumnType().Replace(" ", ""));
         Assert.True(commands.FindProperty(nameof(RobotCommand.X))!.IsNullable);
-        Assert.Equal(3, commands.GetIndexes().Count(index => index.IsUnique && index.GetFilter() is not null));
+        Assert.Equal(4, commands.GetIndexes().Count(index => index.IsUnique && index.GetFilter() is not null));
         AssertForeignKey<Tour, RouteRevisionStop>(context, nameof(Tour.CurrentRevisionStopId));
         AssertForeignKey<Tour, RouteRevisionStop>(context, nameof(Tour.LastArrivedRevisionStopId));
     }

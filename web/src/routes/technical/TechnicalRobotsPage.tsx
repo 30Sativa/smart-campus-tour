@@ -8,9 +8,9 @@ import { copyWithNotice } from '../../components/ui/clipboard'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import { LiveDot, SetupSteps, SlidingSwitch, TechPanelHead, TechnicalPage, ToneBadge, techGhostButtonClass, techLineButtonClass, techPanelClass, type SetupStep } from '../../features/technical/TechnicalUi'
 import { techTable } from '../../features/technical/tech-table'
-import { useActivateRobot, useAllMapVersions, useAllPhysicalRobots, useDeactivateRobot, useMapShortLabel, usePoiProposals, usePoiVerificationQueue, useRegisterPhysicalRobot, useReleaseRobotInspection, useReloadRobotMap, useRenamePhysicalRobot, useRobotAffectedTours, useRobotCredential, useRobotCredentialChange, useRouteTestQueue, useSetRobotDispatch, useSubmittedRoutes } from '../../features/technical/technical-hooks'
+import { useActivateRobot, useAllMapVersions, useAllPhysicalRobots, useDeactivateRobot, useMapShortLabel, usePoiProposals, usePoiVerificationQueue, useRegisterPhysicalRobot, useReleaseRobotInspection, useReloadRobotMap, useRenamePhysicalRobot, useRobotAffectedTours, useRobotCredential, useRobotCredentialChange, useRouteTestQueue, useSetRobotDispatch, useSetRobotNav, useSubmittedRoutes } from '../../features/technical/technical-hooks'
 import type { MapVersionItem, PhysicalRobotConnectionStatus, PhysicalRobotOption, PhysicalRobotRegistration, RobotCredentialSecret, RobotCredentialView, RobotReadinessNextStep } from '../../features/technical/api/technical'
-import { apiErrorCode, connectionStatusLabel, credentialStatusLine, credentialText, deploymentStepText, dispatchText, errorText, hostMovedText, isHostMoved, mapLoadStatusText, mapLoadTooSlow, mappingText, releaseInspectionError, reportedMapText, returnStripText, robotNameHint, robotRegistrationText, robotRenameErrorText, runningTourText, setupText, wrongMapText } from '../../features/technical/technical-format'
+import { apiErrorCode, bridgeVersionLine, connectionStatusLabel, credentialStatusLine, credentialText, deploymentStepText, dispatchText, errorText, hostMovedText, isHostMoved, mapLoadStatusText, mapLoadTooSlow, mappingText, releaseInspectionError, reportedMapText, returnStripText, robotNameHint, robotRegistrationText, robotRenameErrorText, runningTourText, setupText, wrongMapText } from '../../features/technical/technical-format'
 import { mappingSessionPath, returnTarget, technicalReturnPath } from '../../features/technical/technical-nav'
 import { formatDateTime, formatTime } from '../../components/ui/date-time'
 import { useNow } from '../../features/staff/use-now'
@@ -43,6 +43,17 @@ function ConnectionLine({ robot, allRobots }: { robot: PhysicalRobotOption; allR
 }
 
 /** WRONG_MAP: the robot is not silent, its reports name another map; said instead of "Mất kết nối". */
+/** ADR-0096: which bridge the robot runs; the warning stands out because an outdated bridge silently ignores new commands. */
+function BridgeLine({ robot }: { robot: PhysicalRobotOption }) {
+  const line = bridgeVersionLine(robot.bridge)
+  if (!line) return null
+  return <>
+    <p className={`mt-0.5 font-mono ${techTable.sub}`}>{line.text}</p>
+    {line.warning && <p role="status" className="mt-0.5 text-[11.5px] font-medium text-amber-800">{line.warning} Cập nhật bridge trên MiniPC.</p>}
+    {line.note && <p className={`mt-0.5 ${techTable.sub}`}>{line.note}</p>}
+  </>
+}
+
 function WrongMapLine({ robot, className }: { robot: PhysicalRobotOption; className?: string }) {
   if (robot.connectionStatus !== 'WRONG_MAP' || !robot.lastRejectedReport) return null
   return <p className={className ?? 'mt-0.5 text-[11.5px] text-amber-800'}>{wrongMapText(robot.lastRejectedReport, robot.assignedMapKey)}</p>
@@ -131,7 +142,7 @@ export default function TechnicalRobotsPage() {
             <tbody className={techTable.body}>
               {visibleRobots?.map(robot => <tr key={robot.id} className={techTable.row}>
                 <td className={techTable.td}><span className={`${techTable.name} whitespace-nowrap`}>{robot.displayName || '-'}</span><p className={`font-mono whitespace-nowrap ${techTable.sub}`}>{robot.robotCode}</p>{filter === 'all' && robot.deactivatedAt && <p className="mt-1"><ToneBadge tone="muted">Ngừng sử dụng</ToneBadge></p>}{isHeld(robot) && <p className="mt-1"><ToneBadge tone="warn">Chờ kiểm tra tại chỗ</ToneBadge></p>}{robot.isDispatchEnabled && <p className="mt-1">{isReady(robot) ? <ToneBadge tone="info">Đã cho phép điều phối</ToneBadge> : <ToneBadge tone="warn">Cho phép điều phối · chưa sẵn sàng</ToneBadge>}</p>}{isBusy(robot) && <p className="mt-1"><ToneBadge tone="info">{robot.currentTourName ? `Đang chạy Tour ${robot.currentTourName}` : 'Đang chạy Tour'}</ToneBadge></p>}{robot.activeMappingSession && <p className="mt-1"><Link to={mappingSessionPath(robot.activeMappingSession.id)} className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]"><ToneBadge tone="info">Đang quét bản đồ {robot.activeMappingSession.areaName}</ToneBadge></Link></p>}</td>
-                <td className={techTable.td}><ConnectionLine robot={robot} allRobots={robots.data} />{!robot.hostMovedToRobotId && robot.lastHostname?.trim() && <p className={`mt-0.5 ${techTable.sub}`}>MiniPC: {robot.lastHostname.trim()}</p>}<WrongMapLine robot={robot} /><p className={`mt-0.5 ${techTable.sub}`}>{robot.lastSyncReceivedAt ? `Dữ liệu gần nhất lúc ${formatDateTime(robot.lastSyncReceivedAt)}` : 'Chưa nhận dữ liệu'}</p></td>
+                <td className={techTable.td}><ConnectionLine robot={robot} allRobots={robots.data} />{!robot.hostMovedToRobotId && robot.lastHostname?.trim() && <p className={`mt-0.5 ${techTable.sub}`}>MiniPC: {robot.lastHostname.trim()}</p>}<BridgeLine robot={robot} /><WrongMapLine robot={robot} /><p className={`mt-0.5 ${techTable.sub}`}>{robot.lastSyncReceivedAt ? `Dữ liệu gần nhất lúc ${formatDateTime(robot.lastSyncReceivedAt)}` : 'Chưa nhận dữ liệu'}</p></td>
                 <td className={techTable.td}>{robot.readiness ? <RobotReadinessCell robot={robot} mapText={mapLabelOf(robot.readiness.mapVersionId)} /> : <span className="text-[13px] text-[#5b6b7f]">-</span>}</td>
                 <td className={techTable.td}><div className="flex flex-wrap items-center gap-1 md:justify-end md:whitespace-nowrap">
                   <Link to={`/technical/monitoring?robot=${encodeURIComponent(robot.robotCode)}`} aria-label={`Giám sát ${robot.robotCode}`} className={techGhostButtonClass}>Giám sát</Link>
@@ -474,6 +485,7 @@ function RobotSetupSteps({ robot, allRobots, keyStatus, credential, next, titled
         {miniPc === 'installed' && <>
           <p className="text-[#334155]">{identityLine ?? setupText.keyUnknown}</p>
           {hostMoved && <p className="text-xs text-[#475569]">{hostMovedText(robot, allRobots)}</p>}
+          <BridgeLine robot={robot} />
           {identityDone && !hostMoved && <p className="text-xs text-[#64748b]">{setupText.identityIssued}</p>}
           {/* Not connected yet: the one "Cấp lại khóa" in step 3 is the only way in, so the dialog link would be a second one. */}
           {robot.firstAcceptedSyncAt && <button type="button" className="text-xs font-semibold text-[#285c7d] underline-offset-2 hover:underline" onClick={onManageKey}>{setupText.lostKey}</button>}
@@ -554,10 +566,109 @@ function RobotSetupSteps({ robot, allRobots, keyStatus, credential, next, titled
     <SetupSteps title={setupText.mapTitle} steps={[mapStep, deployStep]} current={mapCurrent} currentTitled={titled && mapCurrent !== null}
       note={scanning && <Notice role="none" tone="info" action={<Link to={mappingSessionPath(scanning.id)} className={buttonClass('secondary', 'sm')}>{mappingText.openSession}</Link>}>
         {mappingText.robotScanning(scanning.areaName, formatTime(scanning.startedAt))}
-      </Notice>} />
+      </Notice>}
+      footer={<RobotNavControls robot={robot} />} />
     {confirmRotate && <ConfirmationDialog open tone="danger" withReason={false} title={`Cấp lại khóa của ${robot.robotCode}?`} description={credentialText.rotateWarning}
       confirmLabel="Cấp lại khóa" onConfirm={() => { setConfirmRotate(false); keyChange.rotate() }} onCancel={() => setConfirmRotate(false)} />}
   </>
+}
+
+const navGateReasons: Record<string, string> = {
+  NAV_NO_MAP: 'Robot chưa được gán bản đồ.',
+  NAV_MAPPING: 'Robot đang quét bản đồ, chưa bật dẫn đường được.',
+  NAV_BUSY: 'Robot đang bận, chưa bật dẫn đường được.',
+}
+
+const navErrorReason = (code: string | null | undefined, message: string | null | undefined) => {
+  const firstLine = message?.split(/\r?\n/).find(line => line.trim())?.trim()
+  if (firstLine) return firstLine
+  if (code && navGateReasons[code]) return navGateReasons[code]
+  return code || 'Lỗi không xác định'
+}
+
+function RobotNavControls({ robot }: { robot: PhysicalRobotOption }) {
+  const setNav = useSetRobotNav()
+  const [confirmStop, setConfirmStop] = useState(false)
+  const navStateKey = `${robot.id}:${robot.rowVersion}:${String(robot.navActive)}:${robot.openNavCommandKind ?? ''}`
+  const [nav409, setNav409] = useState<{ key: string; reason: string } | null>(null)
+  const active409 = nav409?.key === navStateKey ? nav409.reason : null
+
+  const hasNewerError = Boolean(robot.lastNavErrorCode) && (
+    !robot.navChangedAt
+    || !robot.lastNavErrorAt
+    || Date.parse(robot.lastNavErrorAt) >= Date.parse(robot.navChangedAt)
+  )
+  const errorLines = robot.lastNavErrorMessage?.trim().split(/\r?\n/) ?? []
+  const hasMultilineLog = errorLines.length > 1
+
+  let statusText = 'Tắt'
+  if (robot.openNavCommandKind === 'StartNav') statusText = 'Đang bật...'
+  else if (robot.openNavCommandKind === 'StopNav') statusText = 'Đang tắt...'
+  else if (robot.navActive) statusText = robot.navChangedAt ? `Đang chạy từ ${formatTime(robot.navChangedAt)}` : 'Đang chạy'
+  else if (hasNewerError) statusText = `Bật thất bại: ${navErrorReason(robot.lastNavErrorCode, robot.lastNavErrorMessage)}`
+
+  const gateBlocked = !robot.navActive && robot.navStartGate?.allowed === false
+  const gateReason = gateBlocked
+    ? (robot.navStartGate?.reasonCode ? (navGateReasons[robot.navStartGate.reasonCode] ?? robot.navStartGate.reasonCode) : 'Chưa bật dẫn đường được lúc này.')
+    : null
+  const disabledReason = active409 ?? gateReason
+  const busy = Boolean(robot.openNavCommandKind) || setNav.isPending
+
+  const startNav = () => {
+    setNav409(null)
+    setNav.mutate(
+      { id: robot.id, robotCode: robot.robotCode, active: true },
+      {
+        onError: error => {
+          const code = apiErrorCode(error)
+          if (code && navGateReasons[code]) setNav409({ key: navStateKey, reason: navGateReasons[code] })
+        },
+      },
+    )
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[13px] text-[#334155]">
+          <span className="font-medium text-[#0f172a]">Dẫn đường: </span>
+          <span className={hasNewerError && !robot.navActive && !robot.openNavCommandKind ? 'font-medium text-[#b23e31]' : undefined}>{statusText}</span>
+        </p>
+        {robot.navActive ? (
+          <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy} onClick={() => setConfirmStop(true)}>
+            Tắt dẫn đường
+          </button>
+        ) : (
+          <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy || Boolean(disabledReason)} onClick={startNav}>
+            Bật dẫn đường
+          </button>
+        )}
+      </div>
+      {disabledReason && <p className="text-xs text-[#64748b]">{disabledReason}</p>}
+      {hasNewerError && !robot.navActive && !robot.openNavCommandKind && hasMultilineLog && (
+        <details className="rounded-lg border border-[#f5c8c2] bg-[#fff4f2] px-2.5 py-1.5 text-xs text-[#b23e31]">
+          <summary className="cursor-pointer font-medium">Xem chi tiết lỗi</summary>
+          <pre className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap font-mono text-[11px] text-[#334155]">{robot.lastNavErrorMessage}</pre>
+        </details>
+      )}
+      {setNav.isError && !active409 && !confirmStop && <p role="alert" className="text-xs text-[#b23e31]">{errorText(setNav.error)}</p>}
+      {confirmStop && (
+        <ConfirmationDialog
+          open
+          tone="danger"
+          withReason={false}
+          title={`Tắt dẫn đường ${robot.robotCode}?`}
+          description="Robot sẽ dừng hệ thống dẫn đường trên bản đồ hiện tại. Khi cần chạy lại, bật dẫn đường lại tại đây."
+          confirmLabel="Tắt dẫn đường"
+          busy={setNav.isPending}
+          busyLabel="Đang gửi…"
+          error={setNav.isError ? errorText(setNav.error) : undefined}
+          onConfirm={() => setNav.mutate({ id: robot.id, robotCode: robot.robotCode, active: false }, { onSuccess: () => setConfirmStop(false) })}
+          onCancel={() => { setConfirmStop(false); setNav.reset() }}
+        />
+      )}
+    </div>
+  )
 }
 
 /**

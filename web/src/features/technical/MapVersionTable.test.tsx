@@ -21,10 +21,11 @@ const running = (overrides: Partial<MapRunningRobot> = {}): { runningRobot: MapR
 // "Robot đang chạy" comes from the server's runningRobot (spec W3); currentlyDeployedOn is no longer read.
 const onRobot = running()
 const show = (items: MapVersionItem[]) => {
+  const onRescan = vi.fn()
   const onUpload = vi.fn()
   const onRetire = vi.fn()
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><MapVersionTable items={items} onUpload={onUpload} onRetire={onRetire} /></MemoryRouter></QueryClientProvider>)
-  return { onUpload, onRetire }
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><MapVersionTable items={items} onRescan={onRescan} onUpload={onUpload} onRetire={onRetire} /></MemoryRouter></QueryClientProvider>)
+  return { onRescan, onUpload, onRetire }
 }
 /** One block per area, in list order. */
 const areaBlocks = () => [...screen.getByRole('list', { name: 'Các khu vực' }).children] as HTMLElement[]
@@ -49,8 +50,7 @@ describe('MapVersionTable', () => {
     // The pill shows the deployment check status ("Đã kiểm · <robot>" or "Chưa kiểm").
     expect(within(row).getByText('Đã kiểm · amr_01')).toBeInTheDocument()
     expect(within(row).queryByRole('button', { name: 'Ghi kết quả kiểm tra' })).not.toBeInTheDocument()
-    // Every area names its key, so two areas called "Tầng 6" are never confused (ADR-0041).
-    expect(within(area).getByText('tang-6')).toBeInTheDocument()
+    expect(within(area).queryByText('tang-6')).not.toBeInTheDocument()
     expect(screen.queryByText('tang-6-v1.zip')).not.toBeInTheDocument()
   })
 
@@ -71,6 +71,29 @@ describe('MapVersionTable', () => {
     expect(screen.getByRole('dialog', { name: 'A · v1' })).toHaveTextContent('phiên bản cũ, mới nhất là phiên bản 2')
     fireEvent.click(screen.getByRole('button', { name: 'Tải phiên bản mới' }))
     expect(onUpload).toHaveBeenCalledWith({ areaKey: 'a', displayName: 'A' })
+  })
+
+  it('puts "Tải xuống .zip" on every version, whatever its source, and saves the package fetched by its id', async () => {
+    const saved: string[] = []
+    URL.createObjectURL = vi.fn(() => 'blob:map')
+    URL.revokeObjectURL = vi.fn()
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved.push(this.download) })
+    vi.mocked(fetch).mockImplementation(async input => String(input).includes('/package')
+      ? new Response(new Blob(['zip']), { status: 200, headers: { 'Content-Type': 'application/zip' } })
+      : new Response(JSON.stringify({ success: true, data: [] }), { status: 200 }))
+    const scanned = version('a', 'A', 3, { map: { ...version('a', 'A', 3).map, source: 'ROBOT_SCAN', scannedByRobotCode: 'amr_01' } } as Partial<MapVersionItem>)
+    show([scanned, version('a', 'A', 2), version('a', 'A', 1)])
+    const [newest, second, oldest] = versionRows(areaBlocks()[0])
+    expect(within(newest).getByRole('button', { name: 'Tải xuống .zip A · v3' })).toBeInTheDocument()
+    expect(within(second).getByRole('button', { name: 'Tải xuống .zip A · v2' })).toBeInTheDocument()
+    fireEvent.click(within(oldest).getByRole('button', { name: 'Tải xuống .zip A · v1' }))
+    await waitFor(() => expect(saved).toEqual(['a-v1.zip']))
+    const [input, init] = vi.mocked(fetch).mock.calls.find(([url]) => String(url).includes('/package'))!
+    expect(String(input)).toMatch(/\/api\/maps\/versions\/a-1\/package$/)
+    expect(init?.method ?? 'GET').toBe('GET')
+    // No review state: the pills stay "Chưa kiểm" / "Đã kiểm".
+    expect(within(newest).getByText('Chưa kiểm')).toBeInTheDocument()
+    click.mockRestore()
   })
 
   it('says which robot runs the area, read-only, and links to that robot to change it', () => {
@@ -188,9 +211,11 @@ describe('MapVersionTable', () => {
     expect(newest).toHaveTextContent('Phiên bản 3 · mới nhất')
     expect(newest).toHaveTextContent('Chưa kiểm')
     expect(newest).not.toHaveTextContent('đang dùng')
-    expect(v2).toHaveTextContent(/^v2 · 29\/10 · chưa kiểm$/)
+    // The grey line itself; "Tải xuống .zip" sits beside it.
+    const line = (row: HTMLElement) => within(row).getByRole('button', { name: /^Xem chi tiết/ })
+    expect(line(v2)).toHaveTextContent(/^v2 · 29\/10 · Tải lên · chưa kiểm$/)
     // "<robot> đang dùng" only on the version a robot is assigned to, on the line of its check label.
-    expect(v1).toHaveTextContent(/^v1 · 29\/10 · đã kiểm · amr_01 · amr_01 đang dùng$/)
+    expect(line(v1)).toHaveTextContent(/^v1 · 29\/10 · Tải lên · đã kiểm · amr_01 · amr_01 đang dùng$/)
     expect(versionRows(test123)).toHaveLength(1)
     // A grey line opens that version's detail.
     fireEvent.click(within(v2).getByRole('button', { name: 'Xem chi tiết Tầng 6 · tang-6 · v2' }))
@@ -238,28 +263,55 @@ describe('MapVersionTable', () => {
   describe('the area title badge, from the version in use', () => {
     const header = (area: HTMLElement) => area.firstElementChild as HTMLElement
 
-    it('reads "Đã kiểm · <robot>" when the assigned version passed, even if it is not the newest', () => {
+    it('reads "Đã gán · <robot> · đã kiểm" when the assigned robot passed on that version, even if it is not the newest', () => {
       show([version('a', 'A', 2), version('a', 'A', 1, { ...passed, ...onRobot })])
-      expect(within(header(areaBlocks()[0])).getByText('Đã kiểm · amr_01')).toBeInTheDocument()
+      expect(within(header(areaBlocks()[0])).getByText('Đã gán · amr_01 · đã kiểm')).toBeInTheDocument()
     })
 
-    it('reads "Chưa kiểm" when the assigned version has no passed check', () => {
+    it('reads "Đã gán · <robot> · chưa kiểm" when the assigned version has no passed check', () => {
       show([version('a', 'A', 2, onRobot), version('a', 'A', 1, passed)])
       const title = header(areaBlocks()[0])
-      expect(within(title).getByText('Chưa kiểm')).toBeInTheDocument()
-      expect(within(title).queryByText(/Đã kiểm/)).not.toBeInTheDocument()
+      expect(within(title).getByText('Đã gán · amr_01 · chưa kiểm')).toBeInTheDocument()
+      expect(within(title).queryByText(/đã kiểm/)).not.toBeInTheDocument()
+    })
+
+    it('reads "chưa kiểm" when only another robot passed on the assigned version (latestPassedDeployment)', () => {
+      show([version('a', 'A', 1, { ...onRobot, latestPassedDeployment: { robotId: 'robot-9', robotCode: 'amr_09', recordedAt: '2026-12-08T09:00:00Z', packageSha256: 'a'.repeat(64) } })])
+      expect(within(header(areaBlocks()[0])).getByText('Đã gán · amr_01 · chưa kiểm')).toBeInTheDocument()
+    })
+
+    it('names the robot from assignedRobots (not runningRobot) and checks it against latestPassedDeployment', () => {
+      const pass = { robotId: 'robot-5', robotCode: 'amr_05', recordedAt: '2026-12-08T09:00:00Z', packageSha256: 'a'.repeat(64) }
+      show([
+        version('a', 'A', 1, { ...onRobot, assignedRobots: [{ robotId: 'robot-5', robotCode: 'amr_05' }], latestPassedDeployment: pass }),
+        version('b', 'B', 1, { assignedRobots: [{ robotId: 'robot-6', robotCode: 'amr_06' }], latestPassedDeployment: null }),
+        // runningRobot alone no longer means assigned once the server sends assignedRobots.
+        version('c', 'C', 1, { ...onRobot, assignedRobots: [], latestPassedDeployment: null }),
+      ])
+      const [a, b, c] = areaBlocks().map(header)
+      expect(within(a).getByText('Đã gán · amr_05 · đã kiểm')).toBeInTheDocument()
+      expect(within(b).getByText('Đã gán · amr_06 · chưa kiểm')).toBeInTheDocument()
+      expect(within(c).getByText('Chưa có robot')).toBeInTheDocument()
     })
 
     it('reads "Chưa có robot" when no robot is assigned to any version, whatever was checked', () => {
       show([version('a', 'A', 2, passed), version('a', 'A', 1)])
       const title = header(areaBlocks()[0])
-      expect(title).toHaveTextContent(/^AaChưa có robot2 phiên bản$/)
+      expect(title).toHaveTextContent(/^AChưa có robot2 phiên bảnQuét lạiTải phiên bản mới$/)
     })
 
     it('takes the newest assigned version when more than one robot holds a version of the area', () => {
       show([version('a', 'A', 3), version('a', 'A', 2, running({ id: 'robot-2', robotCode: 'amr_02' })), version('a', 'A', 1, { ...passed, ...onRobot })])
       const title = header(areaBlocks()[0])
-      expect(within(title).getByText('Chưa kiểm')).toBeInTheDocument()
+      expect(within(title).getByText('Đã gán · amr_02 · chưa kiểm')).toBeInTheDocument()
+    })
+
+    it('puts "Quét lại" and "Tải phiên bản mới" on each area, opening rescan or upload for that area only', () => {
+      const { onRescan, onUpload } = show([version('a', 'A', 1), version('b', 'B', 1)])
+      fireEvent.click(within(header(areaBlocks()[0])).getByRole('button', { name: 'Quét lại cho A a' }))
+      expect(onRescan).toHaveBeenCalledWith({ areaKey: 'a', displayName: 'A' })
+      fireEvent.click(within(header(areaBlocks()[1])).getByRole('button', { name: 'Tải phiên bản mới cho B b' }))
+      expect(onUpload).toHaveBeenCalledWith({ areaKey: 'b', displayName: 'B' })
     })
   })
 
@@ -273,11 +325,11 @@ describe('MapVersionTable', () => {
       const origins = areaBlocks().map(area => versionRows(area).map(row => row.textContent ?? ''))
       expect(origins[0][0]).toContain('Tải lên')
       expect(origins[1][0]).toContain('Robot quét · amr_05 · 09/12')
-      expect(origins[2][0]).toContain('Chỉnh từ v1')
+      expect(origins[2][0]).toContain('Tải lên · chỉnh từ v1')
       expect(origins[3][0]).toContain('Tải lên')
       fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết C · v2' }))
       const history = within(screen.getByRole('dialog', { name: 'C · v2' })).getByRole('region', { name: 'Lịch sử phiên bản' })
-      expect(within(history).getAllByRole('listitem').map(item => item.textContent)).toEqual([expect.stringContaining('Chỉnh từ v1'), expect.stringContaining('Robot quét · amr_05 · 09/12')])
+      expect(within(history).getAllByRole('listitem').map(item => item.textContent)).toEqual([expect.stringContaining('Tải lên · chỉnh từ v1'), expect.stringContaining('Robot quét · amr_05 · 09/12')])
     })
 
     it('offers Tải về on all versions and Tải bản chỉnh (with next-version hint) only on scanned or edited versions, not on uploaded ones', () => {
@@ -377,7 +429,7 @@ describe('MapVersionTable', () => {
       const [area] = areaBlocks()
       const [row2, row1] = versionRows(area)
       expect(within(row2).getByText('Đã kiểm · amr_01')).toBeInTheDocument()
-      expect(row1).toHaveTextContent('v1 · 29/10 · chưa kiểm')
+      expect(row1).toHaveTextContent('v1 · 29/10 · Tải lên · chưa kiểm')
     })
   })
 })

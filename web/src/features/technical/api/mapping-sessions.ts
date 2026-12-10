@@ -24,6 +24,23 @@ export type MappingSessionView = {
    * before the server sends it: missing reads as null (still waiting for the robot), never guessed from lastPreviewAt.
    */
   firstPreviewAt?: string | null
+  /**
+   * ADR-0092 status line (all optional so the page works before the server sends them; a missing field keeps the older
+   * page). The robot commands that start and stop the scan, with the server's command state.
+   */
+  startCommand?: MappingCommandView | null
+  stopCommand?: MappingCommandView | null
+  /** Last poll the MiniPC made; older than 30 s reads as lost. */
+  lastPollAt?: string | null
+  /** Known (free or occupied) cells in the newest picture, and the metres per cell: area = knownCells × resolution². */
+  knownCells?: number | null
+  resolution?: number | null
+  /** When the picture last changed; a running scan with no change for 30 s means the robot stands still. */
+  lastMapChangeAt?: string | null
+  /** The robot in the map frame (metres; yaw in radians, counter-clockwise from the map x axis). */
+  robotPose?: { x: number; y: number; yaw: number } | null
+  /** The newest picture: its pixel size and where its grid sits in the map frame (grid fields null from an older robot). */
+  previewImage?: MappingPreviewImage | null
   resultMapVersionId: string | null
   resultVersionNumber: number | null
   /** True once the robot reported the scan running and until the stop finished. */
@@ -31,6 +48,21 @@ export type MappingSessionView = {
   rowVersion: string
   /** The note typed when cancelling (ADR-0092 contract: endNote). */
   endNote: string | null
+}
+
+/** A robot command as a scan shows it: the server's command state (PENDING, DELIVERED, ACCEPTED, FAILED...) and why it failed. */
+export type MappingCommandView = { id?: string; status: string; failureReason: string | null; updatedAt: string | null }
+
+export type MappingPreviewImage = {
+  width: number
+  height: number
+  capturedAt: string | null
+  gridWidth: number | null
+  gridHeight: number | null
+  originX: number | null
+  originY: number | null
+  /** Map cells per picture pixel (the robot may shrink a large grid). */
+  cellsPerPixel: number | null
 }
 
 export type StartMappingSessionInput =

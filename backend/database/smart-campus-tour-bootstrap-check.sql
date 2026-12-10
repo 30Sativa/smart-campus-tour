@@ -13,6 +13,8 @@ DECLARE @v18 nvarchar(64) = N'$(SchemaHashV18)';
 DECLARE @v110 nvarchar(64) = N'$(SchemaHashV110)';
 DECLARE @v111 nvarchar(64) = N'$(SchemaHashV111)';
 DECLARE @v112 nvarchar(64) = N'$(SchemaHashV112)';
+DECLARE @v132 nvarchar(64) = N'$(SchemaHashV132)';
+DECLARE @v131 nvarchar(64) = N'$(SchemaHashV131)';
 DECLARE @v130 nvarchar(64) = N'$(SchemaHashV130)';
 DECLARE @v129 nvarchar(64) = N'$(SchemaHashV129)';
 DECLARE @v128 nvarchar(64) = N'$(SchemaHashV128)';
@@ -80,6 +82,8 @@ DECLARE @knownPriorHash bit = CASE WHEN @hash IN (
     @v115,
     @v116,
     @v117,
+    @v132,
+    @v131,
     @v130,
     @v129,
     @v128,
@@ -371,8 +375,35 @@ DECLARE @v131ObjectsPresent bit = CASE WHEN @v130ObjectsPresent = 1 AND
         AND name=N'CK_MappingSessions_FirstPreview' AND is_disabled=0 AND is_not_trusted=0)
     THEN 1 ELSE 0 END;
 
-IF @schemaVersion = N'1.31' AND @v131ObjectsPresent = 1 AND (@hash = @current OR @knownPriorHash = 1)
+DECLARE @v132ObjectsPresent bit = CASE WHEN @v131ObjectsPresent = 1 AND
+    COL_LENGTH(N'dbo.Robots', N'NavActive') IS NOT NULL AND
+    COL_LENGTH(N'dbo.Robots', N'NavChangedAt') IS NOT NULL AND
+    COL_LENGTH(N'dbo.Robots', N'LastNavErrorCode') IS NOT NULL AND
+    COL_LENGTH(N'dbo.Robots', N'LastNavErrorMessage') IS NOT NULL AND
+    COL_LENGTH(N'dbo.Robots', N'LastNavErrorAt') IS NOT NULL AND
+    OBJECT_ID(N'dbo.PoiCheckRuns', N'U') IS NOT NULL AND
+    EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.RobotCommands')
+        AND name=N'UX_RobotCommands_OneOpenCancelPerTarget' AND has_filter=1 AND is_unique=1)
+    THEN 1 ELSE 0 END;
+
+DECLARE @v133ObjectsPresent bit = CASE WHEN @v132ObjectsPresent = 1 AND
+    COL_LENGTH(N'dbo.Robots', N'BridgeCommit') IS NOT NULL AND
+    COL_LENGTH(N'dbo.Robots', N'BridgeBuild') IS NOT NULL AND
+    COL_LENGTH(N'dbo.Robots', N'BridgeSeenAt') IS NOT NULL AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.Robots')
+        AND name=N'CK_Robots_BridgeVersion' AND is_disabled=0 AND is_not_trusted=0)
+    THEN 1 ELSE 0 END;
+
+IF @schemaVersion = N'1.33' AND @v133ObjectsPresent = 1 AND (@hash = @current OR @knownPriorHash = 1)
     SELECT 'READY';
+ELSE IF @schemaVersion = N'1.33'
+    THROW 51001, 'Database schema version marker is 1.33 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
+ELSE IF @schemaVersion = N'1.32' AND @v132ObjectsPresent = 1 AND (@hash = @v132 OR @knownPriorHash = 1)
+    SELECT 'UPGRADE_REQUIRED';
+ELSE IF @schemaVersion = N'1.32'
+    THROW 51001, 'Database schema version marker is 1.32 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
+ELSE IF @schemaVersion = N'1.31' AND @v131ObjectsPresent = 1 AND (@hash = @v131 OR @knownPriorHash = 1)
+    SELECT 'UPGRADE_REQUIRED';
 ELSE IF @schemaVersion = N'1.31'
     THROW 51001, 'Database schema version marker is 1.31 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
 ELSE IF @schemaVersion = N'1.30' AND @v130ObjectsPresent = 1 AND (@hash = @v130 OR @knownPriorHash = 1)

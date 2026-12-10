@@ -731,6 +731,21 @@ in [`backend/docs/map-poi-versioning.md`](../backend/docs/map-poi-versioning.md)
 The new endpoints do not grant Admin access. Existing legacy POI rows are not
 migrated or deleted; only their old HTTP catalog interface has been retired.
 
+Under [ADR-0095](decisions/0095-poi-check-by-real-robot-run.md) (schema v1.32),
+the manual POI verification tick endpoint (`POST /api/technical/poi-proposals/{id}/revisions/{revisionNumber}/verification`)
+is retired with `410 Gone` (`MANUAL_POI_VERIFICATION_RETIRED`), while historical
+`dbo.PoiVerificationRecords` rows are preserved. Pending POI revisions are now
+verified by dispatching a real robot `GoTo` run (`dbo.PoiCheckRuns`,
+`GET`/`POST /api/technical/poi-revisions/{id}/check-runs`,
+`GET /api/technical/poi-check-runs/{id}`, `POST .../cancel`) followed by
+Technical Staff camera confirmation (`POST .../camera`, allowed only when
+`Arrived`), which reuses the POI `PASS` transition with
+`VerificationMethod = 'ROBOT_RUN'` (or marks `FAIL`/`CAMERA_REJECTED`).
+Acceptance tolerances are `ArrivalToleranceMeters = 0.5` m /
+`ArrivalToleranceDegrees = 180`° on the server against Nav2 Baseline V4
+(`xy_goal_tolerance: 0.25` m, `latched_xy_tolerance: 0.35` m,
+`yaw_goal_tolerance: 3.15` rad; head camera aims ±170°).
+
 Under ADR-0051 (schema v1.20), Staff `POST /api/staff/poi-proposals/{id}/discard`
 soft-discards a proposal that never had a PASS on any revision; it leaves the
 Staff list and verification queue but no row is deleted. Proposal views add
@@ -1127,9 +1142,11 @@ Gazebo -> gazebo_preview_bridge -> /api/simulation/pose
 | Boundary | Clients and purpose |
 |---|---|
 | `/api/fleet/v1/sync` | Robot-originated HTTPS telemetry report; `commands: []` is deliberately telemetry-only, while movement and `LoadMap` use Fleet Commands v1. |
-| `/api/fleet/commands/v1/poll`, `/results` | Robot-polled HTTPS command queue (`GoTo`, `Cancel`, `LoadMap`, `StartMapping`, `StopMapping`; ADR-0042, ADR-0090, ADR-0092). `LoadMap` is delivered without requiring `FleetCommands:Enabled` or fresh telemetry on the new map.  `StartMapping`/`StopMapping` follow the same rule. A poll with the current key also confirms the connection of a robot that holds no map (ADR-0092). |
+| `/api/fleet/commands/v1/poll`, `/results` | Robot-polled HTTPS command queue (`GoTo`, `Cancel`, `LoadMap`, `StartMapping`, `StopMapping`, `StartNav`, `StopNav`; ADR-0042, ADR-0090, ADR-0092, ADR-0094). `LoadMap`, `StartMapping`/`StopMapping`, and `StartNav`/`StopNav` are delivered without requiring `FleetCommands:Enabled` or fresh telemetry on the new map. A poll with the current key also confirms the connection of a robot that holds no map (ADR-0092). `Cancel` carries `targetCommandId` when `legId` is null (`POI_CHECK`), and all `GoTo` `ARRIVED` results attach `arrivedPose` (ADR-0095). |
+| `/api/technical/physical-robots/{id}/nav` | ADR-0094: Technical Staff `PUT`/`POST` `{ active: bool }` to enqueue `StartNav`/`StopNav` (`409 NAV_NO_MAP`, `NAV_MAPPING`, `NAV_BUSY`). |
+| `/api/technical/poi-revisions/{id}/check-runs`, `/api/technical/poi-check-runs/{id}` | ADR-0095: Technical Staff list/start (`409 POI_NOT_PENDING`, `NO_READY_ROBOT`, `NAV_OFF`, `ROBOT_BUSY`), inspect, cancel, and camera-confirm (`.../camera`) real-robot POI verification runs (`dbo.PoiCheckRuns`). |
 | `/api/fleet/mapping/v1/preview`, `/api/fleet/maps/v1/packages` | ADR-0092: a scanning robot posts the live map preview (PNG ≤ 512 px, ≤ 200 KB, ≤ 1/s kept, in memory) and uploads the saved package, which becomes a `ROBOT_SCAN` version of the session's area. Robot scheme only. |
-| `/api/technical/mapping-sessions` | ADR-0092: Technical Staff start (`POST`), Kết thúc (`{id}/stop`), Hủy (`{id}/cancel`), read (`{id}`, `?active=true`) and preview (`{id}/preview`) a robot scan; `/hubs/technical` sends `MappingPreview`, `MappingSessionUpdated`, `MappingCompleted`. `POST /api/technical/map-versions/{id}/edited-package` stores an edited copy of a `ROBOT_SCAN`/`EDITED` version as `EDITED`. The physical robot list gains `activeMappingSession`, `lastPollAt` (newest authenticated command poll, in memory) and `mappingStart {allowed, reasonCode}` (the same rule the start applies; start 409s include `ROBOT_CREDENTIAL_NOT_CONFIRMED` and `ROBOT_OFFLINE`, `Mapping:OnlineWindowSeconds` = 30); map assignment answers 409 `ROBOT_MAPPING` while the robot scans. Session views carry `firstPreviewAt` (first accepted preview frame, schema v1.31; null before it and for older sessions). |
+| `/api/technical/mapping-sessions` | ADR-0092: Technical Staff start (`POST`), Kết thúc (`{id}/stop`), Hủy (`{id}/cancel`), read (`{id}`, `?active=true`) and preview (`{id}/preview`) a robot scan; `/hubs/technical` sends `MappingPreview`, `MappingSessionUpdated`, `MappingCompleted`. `POST /api/technical/map-versions/{id}/edited-package` stores an edited copy of a `ROBOT_SCAN`/`EDITED` version as `EDITED`. The physical robot list gains `activeMappingSession`, `lastPollAt` (newest authenticated command poll, in memory) and `mappingStart {allowed, reasonCode}` (the same rule the start applies; start 409s include `ROBOT_CREDENTIAL_NOT_CONFIRMED` and `ROBOT_OFFLINE`, `Mapping:OnlineWindowSeconds` = 30); map assignment answers 409 `ROBOT_MAPPING` while the robot scans. Session views carry `firstPreviewAt` (first accepted preview frame, schema v1.31; null before it and for older sessions) and the live status `startCommand`, `stopCommand`, `lastPollAt`, `knownCells`, `resolution`, `lastMapChangeAt`, `robotPose`, `previewImage` (in memory, ADR-0092 §8); the robot's preview may carry `grid` and `robotPose`. Map version items gain `assignedRobots [{robotId, robotCode}]` and `latestPassedDeployment.robotId`. |
 | `/api/maps/versions/{id}/package` | Map package ZIP download for Staff/TechnicalStaff JWT or `FleetRobot` machine auth (robot may download only its currently assigned map version; other versions return `403`, ADR-0090). |
 | `/api/technical/physical-robots/{id}/reload-map` | TechnicalStaff-only action to enqueue a fresh `LoadMap` command for the robot's assigned map (ADR-0090). |
 | `/api/fleet/v1/diagnostics` | Authenticated robot hardware/ROS diagnostics report; separate from sync and does not carry commands. |
@@ -1151,6 +1168,10 @@ Operations Hub and thin SignalR projection adapter belong in Api, without an
 Infrastructure-to-Api reference. Application stays independent of SignalR and
 ROS types. The implemented bridge posts telemetry, polls Fleet Commands v1 and translates commands to ROS; it owns no
 booking, scheduling, assignment, or tour state machine.
+A polled command it cannot parse (unknown kind or malformed field) is answered `TERMINAL FAILED BAD_COMMAND` when
+its `commandId` is readable, never dropped silently (docs/contracts/fleet-commands/v1/README.md).
+Fleet Sync also carries the bridge's runtime `bridgeCommit`/`bridgeBuild` (optional, ADR-0096), stored on `dbo.Robots`
+(v1.33) and compared with `FleetCommands:MinBridgeBuild` for the robot page's "Bridge <commit>" and outdated warning.
 
 The following GoTo/Cancel and result shapes are reserved for M2. They are not
 Fleet Sync v1 DTOs or implemented endpoints. `?` denotes an
@@ -1159,7 +1180,7 @@ are documented in [`docs/contracts/fleet-sync/v1/`](contracts/fleet-sync/v1/).
 
 ```text
 GoTo { legId, mapKey, frameId, x, y, yaw, stopId? }
-Cancel { legId }
+Cancel { legId?, targetCommandId? }
 
 ReportState {
   robotId, streamId, seq, reportedAt,
@@ -1205,7 +1226,7 @@ Request fields, response/error examples and shared fixtures are in
 [`docs/contracts/fleet-sync/v1/`](contracts/fleet-sync/v1/). Reports carry
 `streamId`, browser-safe increasing `seq`, UTC `reportedAt`, configured
 `mapKey`/`frameId`, nullable pose and its distinct `capturedAt`, execution
-status, nullable localization, nullable motion readiness, and observed fault
+status, nullable localization, nullable motion readiness, nullable `navActive` (ADR-0094: derived from real launcher process and Nav2 lifecycle active), and observed fault
 or battery data, and optionally the Nav2 planned path of the current goal
 (`plannedPath`, ADR-0082; an omitted path keeps the last one while the stream stays
 NAVIGATING on the same leg). Payloads are validated against the configured robot context.
@@ -1269,7 +1290,7 @@ seats when saving. The Staff-only authorization of `/hubs/operations` is unchang
 remain separate. Neither a new sync nor a pose sample implies localization or
 motion readiness. No command is emitted by v1.
 
-Since 06/12/2026 `/hubs/technical` is a separate TechnicalStaff-role JWT hub with two events, both without payload. `PoiQueueUpdated` follows any committed POI proposal command, whoever sent it: Staff create, submit, revise, resubmit with the same pose, discard, retire and reactivate, and Technical pose-file import and verification. It is a hint to re-read the Technical POI lists, a POI's detail and history, and the Technical dashboard, coalesced to at most one send per second and possibly lost; the Technical shell re-reads after connecting and reconnecting, and the pages still read on navigation. `RouteQueueUpdated` follows any committed route revision save, submission, stop or reopen by Staff and any Technical route test run; it is the same kind of hint for the route-test queues, lists and details and the dashboard (the Technical bell), coalesced the same way. The hub exposes no POI or route data, fleet telemetry or command methods; the HTTP API remains authoritative.
+Since 06/12/2026 `/hubs/technical` is a separate TechnicalStaff-role JWT hub with two events, both without payload. `PoiQueueUpdated` follows any committed POI proposal command, whoever sent it: Staff create, submit, revise, resubmit with the same pose, discard, retire and reactivate, and Technical pose-file import and verification. It is a hint to re-read the Technical POI lists, a POI's detail and history, and the Technical dashboard, coalesced to at most one send per second and possibly lost; the Technical shell re-reads after connecting and reconnecting, and the pages still read on navigation. `RouteQueueUpdated` follows any committed route revision save, submission, stop or reopen by Staff and any Technical route test run; it is the same kind of hint for the route-test queues, lists and details and the dashboard (the Technical bell), coalesced the same way. The hub exposes no POI or route data, fleet telemetry or command methods; the HTTP API remains authoritative. Under ADR-0094 and ADR-0095, `/hubs/technical` also emits `RobotNavUpdated` (when `NavActive` or nav error state changes) and `PoiCheckRunUpdated` (when a `PoiCheckRun` is created or transitions state).
 
 #### 3.1.3 Fleet and infrastructure diagnostics (implemented monitoring slice)
 
@@ -2208,7 +2229,11 @@ on the Twin as the page's main view, the robot camera in a corner lens (Twin-fir
 device, or one too slow (under 24 FPS for 5 s), shows the 2D map. A stop opens the
 same card in 3D and 2D (vote, and "Hỏi AI" for individual invitations); while a ballot
 takes votes each candidate on the Twin also has its own "Bầu" button, on the same vote
-endpoint (ADR-0091 update, vote on the map). The waiting
+endpoint (ADR-0091 update, vote on the map). Where the Twin can open a "Xem 3D" /
+"Xem nhẹ" switch sits above the picture; in "Xem nhẹ" the ballot lies over the video
+with a link to the map, the page never changes mode when a ballot opens, the browser
+tab reads "(Đang bầu)" while votes are taken, and a device the guard switched to 2D
+can "Thử lại 3D" (ADR-0091 update 2026-12-10; web only, no API change). The waiting
 room offers a folded route preview and the end screen a folded journey replay of the
 visited stops, both with no robot. No map has a calibrated 2D drawing yet
 (`student2d.calibrated`), so the 2D map says its stops and robot cannot be drawn.
@@ -2456,6 +2481,10 @@ routing design.
 command contract (`docs/contracts/fleet-commands/v1/`), a persisted command
 lifecycle and the `RobotCommands` table. It refines this section: results correlate
 by `commandId`, and a leg's terminal outcome is reported on its GoTo command.
+For non-tour `GoTo` commands with `LegId IS NULL` (such as `POI_CHECK`, ADR-0095),
+`Cancel` carries `targetCommandId` (the `RobotCommandId` of the `GoTo`), and all
+`GoTo` `ARRIVED` results attach `arrivedPose` (`x`, `y`, `yawDeg`, `frameId`,
+`mapVersionId`).
 
 Fleet Sync v1 implements telemetry state reporting as described in §3.1.2.
 The per-leg result/command rules below are retained for M2 design; no
@@ -2601,7 +2630,14 @@ Tour and a dispatchable robot; a Cancel is always delivered, so a robot that los
 can still be told to stop. `FleetCommands:Enabled = false` gates movement only (M2.2-f):
 poll still checks the stream, applies the timeouts and delivers an open Cancel, but hands
 out no GoTo; results are always recorded. Neither endpoint answers 503
-`COMMAND_TRANSPORT_DISABLED` any more. Backend notes and error codes are in
+`COMMAND_TRANSPORT_DISABLED` any more. `LoadMap`, `StartMapping`/`StopMapping`,
+and `StartNav`/`StopNav` are delivered before the stream/`FleetCommands:Enabled`
+checks (ADR-0090, ADR-0092, ADR-0094). A delivered `POI_CHECK` `GoTo` that
+exceeds `FleetCommands:LegResultTimeout` transitions its `PoiCheckRuns` row to
+`TimedOut` (`Result = 'FAIL'`) and enqueues a `Cancel` with `TargetCommandId`
+(ADR-0095; `UX_RobotCommands_OneOpenPrimary` stays on `RobotId WHERE Kind <> 'Cancel' AND IsOpen = 1`,
+`UX_RobotCommands_OneGoToPerLeg` / `UX_RobotCommands_OneOpenCancelPerLeg` are keyed on `(TourId, LegId)`
+filtered by `Purpose = 'TOUR'`, and `UX_RobotCommands_OneOpenCancelPerTarget` guards open `Cancel` per `TargetCommandId`). Backend notes and error codes are in
 `backend/docs/fleet-commands.md`.
 
 ### 3.7 Fleet authentication and compatibility status

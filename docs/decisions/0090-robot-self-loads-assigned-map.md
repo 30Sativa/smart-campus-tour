@@ -8,6 +8,8 @@
   - Updates [ADR-0066](0066-robot-ready-on-map-one-rule.md) (adds machine checks for map self-load before PASS deployment check; removes manual `DisplayPassed` human tick).
 
 > **Update (2026-12-09, [ADR-0092](0092-robot-scans-map-from-web.md)):** the same channel carries `StartMapping`/`StopMapping` (`Purpose = 'MAPPING'`, `RobotCommands.MappingSessionId`, `Kind` widened to `VARCHAR(20)` in v1.29). They are delivered before the stream check like LoadMap, time out the same way (`START_TIMEOUT`/`STOP_TIMEOUT`), and no LoadMap is delivered while the robot is scanning.
+>
+> **Update (2026-12-09, [ADR-0094](0094-navigation-start-stop-from-web.md)):** `LoadMap` now stops any running navigation and **never** auto-restarts it. The Technical Staff workflow is: **gán -> nạp -> Bật dẫn đường -> đặt vị trí trong RViz -> kiểm triển khai** (the Deployment Check UI shows the machine check "Dẫn đường đang chạy" and hints "Bật dẫn đường ở mục trên" when navigation is off).
 
 ## Context
 

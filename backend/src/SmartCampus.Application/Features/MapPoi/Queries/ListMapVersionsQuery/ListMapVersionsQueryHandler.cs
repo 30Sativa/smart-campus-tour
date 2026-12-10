@@ -30,7 +30,8 @@ public sealed class ListMapVersionsQueryHandler(IMapVersionRepository repository
                 routeRules.MinStops, routeRules.MinStopSeparationMeters,
                 MapRunningRobot.ForMap(map, assignedRobots, currentDeployments, telemetry, now, fleetSyncSettings),
                 routeRules.NarrationCharsPerSecond,
-                eligibility.LatestPassedDeployment is null ? null : MapPoiReadModelMapper.ToLatestPassedDeploymentView(eligibility.LatestPassedDeployment)));
+                eligibility.LatestPassedDeployment is null ? null : MapPoiReadModelMapper.ToLatestPassedDeploymentView(eligibility.LatestPassedDeployment),
+                MapVersionListItem.AssignedTo(map.Id, assignedRobots)));
         }
         return result;
     }

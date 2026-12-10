@@ -75,6 +75,17 @@ describe('Student live workspace navigation', () => {
     expect(screen.queryByRole('region', { name: 'Hành trình' })).not.toBeInTheDocument()
   })
 
+  it('lays the ballot over the picture in "Xem nhẹ" and puts the mode switch above it (ADR-0091)', () => {
+    render(<StudentLiveView snapshot={snapshot} showMap={false} stageVote={<section aria-label="Bầu chọn điểm tiếp theo" />}
+      modeSwitch={<div role="group" aria-label="Chế độ xem" />} />)
+    const vote = screen.getByRole('region', { name: 'Bầu chọn điểm tiếp theo' })
+    const stage = screen.getByText('Hình ảnh buổi tham quan').closest('.st-x-stage')
+    expect(stage).not.toBeNull()
+    expect(vote.closest('.st-x-vote')?.parentElement).toBe(stage)
+    const modes = screen.getByRole('group', { name: 'Chế độ xem' })
+    expect(modes.compareDocumentPosition(stage!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('marks the guide tab while a ballot is open there and another tab is shown', () => {
     render(<StudentLiveView snapshot={snapshot} showMap={false} talk={<p>Kênh hướng dẫn viên</p>} talkVoteOpen />)
     expect(screen.getByRole('tab', { name: 'Hướng dẫn viên, đang mở bầu chọn' })).toBeInTheDocument()

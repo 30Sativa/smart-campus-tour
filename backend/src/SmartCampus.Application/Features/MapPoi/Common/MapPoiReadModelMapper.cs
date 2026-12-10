@@ -23,7 +23,7 @@ internal static class MapPoiReadModelMapper
         check.EvidenceNote, check.CheckedByUserId, check.CheckedAt, TechnicalEvidencePhotos.Read(check.EvidencePhotoUrlsJson));
 
     public static LatestPassedDeploymentView ToLatestPassedDeploymentView(MapDeploymentCheck check) => new(
-        check.Robot.RobotCode, check.CheckedAt, Convert.ToHexString(check.PackageSha256).ToLowerInvariant());
+        check.Robot.RobotCode, check.CheckedAt, Convert.ToHexString(check.PackageSha256).ToLowerInvariant(), check.RobotId);
 
     public static PoiVerificationView ToVerificationView(PoiVerificationRecord record) => new(
         record.Id, record.ProposalRevision.ProposalId, record.ProposalRevisionId,

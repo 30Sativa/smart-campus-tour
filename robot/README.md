@@ -416,9 +416,12 @@ without a map, logs `No map configured; waiting for LoadMap command.` and sends 
 2. `fleet_bridge` downloads the assigned map ZIP from `GET /api/maps/versions/{id}/package` using the robot credential,
    verifies its SHA-256, saves it to `~/.config/campustour/maps/<sha256>.zip`, extracts YAML+PGM into `robot_maps/`,
    and updates `FLEET_ROBOT_MAP_KEY` / `FLEET_ROBOT_FRAME_ID` in `fleet-sync.env` and `MAP=` in `runtime.env`.
-3. `fleet_bridge` invokes `robot nav-control restart` (or `stop` when unassigned) to restart `robot nav --fleet` with
-   the new map, reports `ARRIVED` (or `FAILED` with reason code) to `/api/fleet/commands/v1/{commandId}/results`, and
-   `sct-fleet` reloads `fleet_bridge` on the updated `fleet-sync.env`.
+3. `fleet_bridge` stops any running navigation (`LoadMap` never auto-restarts nav under ADR-0094), reports `ARRIVED`
+   (or `FAILED` with reason code) to `/api/fleet/commands/v1/{commandId}/results`, and `sct-fleet` reloads
+   `fleet_bridge` on the updated `fleet-sync.env`.
+4. **Updated deployment workflow (ADR-0094):** **gán -> nạp -> Bật dẫn đường -> đặt vị trí trong RViz -> kiểm triển khai**
+   (Technical Staff start navigation from the web via `StartNav` when ready, set the initial pose in RViz, and then
+   run the deployment check; the UI checks "Dẫn đường đang chạy").
 
 ### Quét bản đồ từ web (ADR-0092)
 

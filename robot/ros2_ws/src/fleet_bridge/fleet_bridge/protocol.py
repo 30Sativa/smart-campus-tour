@@ -104,6 +104,9 @@ def build_report(
     planned_path: dict[str, object] | None = None,
     host_id: str | None = None,
     hostname: str | None = None,
+    nav_active: bool | None = None,
+    bridge_commit: str | None = None,
+    bridge_build: int | None = None,
 ) -> dict[str, object]:
     if not ROBOT_CODE_PATTERN.fullmatch(robot_code):
         raise ValueError('robot code is not valid for Fleet Sync v1')
@@ -143,6 +146,13 @@ def build_report(
         report['hostId'] = host_id
     if hostname:
         report['hostname'] = hostname
+    if nav_active is not None:
+        report['navActive'] = nav_active
+    # Optional (ADR-0096): the runtime commit and build, sent with the host identity until a report is accepted.
+    if bridge_commit:
+        report['bridgeCommit'] = bridge_commit
+        if bridge_build is not None:
+            report['bridgeBuild'] = bridge_build
     return report
 
 

@@ -1,10 +1,12 @@
 using FluentValidation;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
+using SmartCampus.Application.Common.Abstractions.MapPoi;
 using SmartCampus.Application.Common.Abstractions.Messaging;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.MapPoi;
 using SmartCampus.Application.Features.Mapping;
 using SmartCampus.Application.Features.Routes;
 using SmartCampus.Application.Features.Tours.Commands.SweepRobotCommand;
@@ -21,7 +23,8 @@ namespace SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
 /// </summary>
 public sealed class PollRobotCommandCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations,
     IRouteRevisionRepository revisions, IFleetTelemetryStore telemetry, FleetCommandSettings settings, TimeProvider clock,
-    MappingSessionLifecycle? mapping = null, IRobotCommandPollTracker? polls = null)
+    MappingSessionLifecycle? mapping = null, IRobotCommandPollTracker? polls = null,
+    IPoiCheckRunRepository? poiCheckRuns = null, ITechnicalNavAndPoiCheckNotifier? navNotifier = null)
     : IRequestHandler<PollRobotCommandCommand, RobotCommandPollResult>
 {
     public async Task<RobotCommandPollResult> Handle(PollRobotCommandCommand poll, CancellationToken ct)
@@ -79,9 +82,137 @@ public sealed class PollRobotCommandCommandHandler(ITourManagementRepository rep
             }
         }
 
+        // StartNav/StopNav are delivered before the stream check (Nav2 may not be running yet).
+        if (robot is not null && poiCheckRuns is not null && await poiCheckRuns.FindOpenNavCommandAsync(robot.Id, ct) is not null)
+        {
+            var lockedRobot = await poiCheckRuns.LockPhysicalRobotAsync(robot.Id, ct);
+            var navCommand = await poiCheckRuns.LockOpenNavCommandAsync(robot.Id, ct);
+            if (navCommand is not null)
+            {
+                if (RobotCommandTimeouts.Decide(navCommand, null, now, settings) is { } navTimeout)
+                {
+                    if (navTimeout.State == RobotCommandStates.Expired)
+                        navCommand.Expire(now, navTimeout.Reason);
+                    else
+                        navCommand.Finish(RobotCommandStates.Failed, now, navTimeout.Reason);
+                    if (lockedRobot is not null)
+                    {
+                        lockedRobot.LastNavErrorCode = navTimeout.Reason;
+                        lockedRobot.LastNavErrorMessage = "Quá thời gian chờ phản hồi lệnh Nav2.";
+                        lockedRobot.LastNavErrorAt = now;
+                        navNotifier?.RobotNavUpdated(lockedRobot.Id, lockedRobot.NavActive, null);
+                    }
+                    return new(null);
+                }
+                if (navCommand.State == RobotCommandStates.Pending)
+                {
+                    navCommand.Deliver(poll.StreamId, now);
+                    return new(navCommand);
+                }
+                if (navCommand.DeliveredStreamId == poll.StreamId)
+                    return new(navCommand);
+                return new(null);
+            }
+        }
+
         var snapshot = RobotTelemetry.Latest(telemetry, poll.RobotCode);
         if (snapshot is null || snapshot.Report.StreamId != poll.StreamId || now - snapshot.ReceivedAt > settings.MaxTelemetryAge)
             throw new ConflictException("Stream này không phải stream telemetry hiện tại của robot.", "STREAM_NOT_CURRENT");
+
+        // POI_CHECK GoTo & Cancel run regardless of Tour's FleetCommands:Enabled.
+        if (robot is not null && poiCheckRuns is not null)
+        {
+            if (await poiCheckRuns.FindOpenPoiCheckCancelForRobotAsync(robot.Id, ct) is not null)
+            {
+                var standaloneCancel = await poiCheckRuns.LockOpenPoiCheckCancelForRobotAsync(robot.Id, ct);
+                if (standaloneCancel is not null)
+                {
+                    if (RobotCommandTimeouts.Decide(standaloneCancel, poll.StreamId, now, settings) is { } cancelTimeout)
+                        standaloneCancel.MarkUnknown(now, cancelTimeout.Reason);
+                    if (standaloneCancel.IsOpen)
+                    {
+                        if (standaloneCancel.State == RobotCommandStates.Pending)
+                            standaloneCancel.Deliver(poll.StreamId, now);
+                        return new(standaloneCancel);
+                    }
+                }
+            }
+
+            if (await poiCheckRuns.FindOpenPoiCheckGoToAsync(robot.Id, ct) is not null)
+            {
+                var poiGoTo = await poiCheckRuns.LockOpenPoiCheckGoToAsync(robot.Id, ct);
+                if (poiGoTo is not null)
+                {
+                    var poiCancel = await poiCheckRuns.LockOpenPoiCheckCancelAsync(poiGoTo.Id, ct);
+                    var run = await poiCheckRuns.LockByCommandIdAsync(poiGoTo.Id, ct);
+
+                    if (RobotCommandTimeouts.Decide(poiGoTo, poll.StreamId, now, settings) is { } goToTimeout)
+                    {
+                        if (goToTimeout.State == RobotCommandStates.Expired)
+                            poiGoTo.Expire(now, goToTimeout.Reason);
+                        else
+                        {
+                            poiGoTo.Finish(RobotCommandStates.Failed, now, goToTimeout.Reason);
+                            if (poiCancel is null)
+                            {
+                                poiCancel = RobotCommand.CancelOfPoiCheck(poiGoTo, now, null);
+                                poiCheckRuns.Add(poiCancel);
+                            }
+                        }
+                        if (run is not null && PoiCheckRunStatuses.IsOpen(run.Status))
+                        {
+                            run.Status = PoiCheckRunStatuses.TimedOut;
+                            run.Result = PoiCheckRunResults.Fail;
+                            run.FailureCode = goToTimeout.Reason;
+                            run.FailureMessage = "Quá thời gian thực hiện lệnh kiểm tra POI.";
+                            run.FinishedAt = now;
+                            poiCheckRuns.AddAuditLog(new AuditLog
+                            {
+                                RobotId = run.PhysicalRobotId,
+                                Action = "POI_CHECK_RUN_TIMED_OUT",
+                                EntityType = "PoiCheckRun",
+                                EntityId = run.Id.ToString("D"),
+                                ResultCode = goToTimeout.Reason,
+                                OccurredAt = now
+                            });
+                            navNotifier?.PoiCheckRunUpdated(run.Id, run.PoiRevisionId, run.ProposalId, run.Status, run.Result);
+                        }
+                    }
+                    if (poiCancel is not null && RobotCommandTimeouts.Decide(poiCancel, poll.StreamId, now, settings) is { } cancelTimeout)
+                        poiCancel.MarkUnknown(now, cancelTimeout.Reason);
+
+                    if (poiCancel is { IsOpen: true })
+                    {
+                        if (poiCancel.State == RobotCommandStates.Pending)
+                            poiCancel.Deliver(poll.StreamId, now);
+                        return new(poiCancel);
+                    }
+                    if (!poiGoTo.IsOpen || poiGoTo.State == RobotCommandStates.Unknown)
+                        return new(null);
+                    if (poiGoTo.State == RobotCommandStates.Pending && !(robot.NavActive && RobotStillReady(snapshot.Report, poiGoTo)))
+                        return new(null);
+                    if (poiGoTo.State == RobotCommandStates.Pending)
+                    {
+                        poiGoTo.Deliver(poll.StreamId, now);
+                        if (run is not null && run.Status == PoiCheckRunStatuses.Queued)
+                        {
+                            run.Status = PoiCheckRunStatuses.Running;
+                            poiCheckRuns.AddAuditLog(new AuditLog
+                            {
+                                RobotId = run.PhysicalRobotId,
+                                Action = "POI_CHECK_RUN_RUNNING",
+                                EntityType = "PoiCheckRun",
+                                EntityId = run.Id.ToString("D"),
+                                ResultCode = "DELIVERED",
+                                OccurredAt = now
+                            });
+                            navNotifier?.PoiCheckRunUpdated(run.Id, run.PoiRevisionId, run.ProposalId, run.Status, run.Result);
+                        }
+                    }
+                    return new(poiGoTo);
+                }
+            }
+        }
 
         if (robot is null || await repository.FindOpenCommandTourAsync(robot.Id, ct) is not { } tourId) return new(null);
         var tour = await registrations.LockTourAsync(tourId, ct) ?? throw new NotFoundException("Không tìm thấy Tour của lệnh.");

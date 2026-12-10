@@ -1,25 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { FormEvent, ReactNode, Ref } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { CircleCheck, CircleX, Clock3, Copy, FileUp, LoaderCircle } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import { PageHeader } from '../../components/ui/ConsolePrimitives'
 import { Modal } from '../../components/ui/Drawer'
 import { copyWithNotice } from '../../components/ui/clipboard'
 import { EmptyState } from '../../components/ui/EmptyState'
-import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
-import { ReadyRobotField } from '../../features/technical/ReadyRobotField'
-import { EvidencePhotoField, EvidencePhotoList } from '../../features/technical/EvidencePhotos'
-import { useEvidencePhotos } from '../../features/technical/use-evidence-photos'
-import { poiReturnPath, robotForMap } from '../../features/technical/robot-readiness'
-import { CheckRow, FilterStrip, ResultSwitch, SaveBlockedHint, TechPanelHead, TechTile, TechnicalPage, ToneBadge, techPanelClass } from '../../features/technical/TechnicalUi'
+import { buttonClass } from '../../components/ui/ui-classes'
+import { EvidencePhotoList } from '../../features/technical/EvidencePhotos'
+import { PoiRobotCheckPanel } from '../../features/technical/PoiRobotCheckPanel'
+import { robotForMap } from '../../features/technical/robot-readiness'
+import { FilterStrip, TechPanelHead, TechTile, TechnicalPage, ToneBadge, techPanelClass } from '../../features/technical/TechnicalUi'
 import { prefersReducedMotion } from '../../features/technical/technical-motion'
-import { narrationStatus, poiObservationLabels, poiPoseCopyText, poiPoseText, poiVerifyText, verificationMethodLabel } from '../../features/technical/poi-labels'
+import { narrationStatus, poiPoseCopyText, poiPoseText, poiVerifyText, verificationMethodLabel } from '../../features/technical/poi-labels'
 import { PoiPosePicker } from '../../features/administration/pois/map/PoiPosePicker'
 import { useMapRaster } from '../../features/administration/pois/map/use-map-raster'
 import { headPresetLabel } from '../../features/technical/head-camera-preset'
-import { errorText, poiVerifyErrors } from '../../features/technical/technical-format'
+import { errorText } from '../../features/technical/technical-format'
 import { formatDateTime } from '../../components/ui/date-time'
-import { useMapLabel, useMapVersions, usePhysicalRobots, usePoiHistory, usePoiProposals, usePoiVerificationQueue, useVerifyPoi } from '../../features/technical/technical-hooks'
+import { useMapLabel, useMapVersions, usePhysicalRobots, usePoiHistory, usePoiProposals, usePoiVerificationQueue } from '../../features/technical/technical-hooks'
 import type { PoiNarrationSummary, PoiProposal, PoiRevision, PoiVerificationQueueItem } from '../../features/technical/api/technical'
 import { Notice } from '../../components/ui/Notice'
 
@@ -181,97 +180,8 @@ function PoiDetail({ ref, row, mapName, noReadyRobot, onOpenResult }: { ref: Ref
           <Fact label="Thuyết minh" wide><ToneBadge tone={narration.tone}>{narration.label}</ToneBadge><p className="mt-0.5 text-[11.5px] text-[#5b6b7f]">Staff viết và duyệt; không ảnh hưởng kết quả kiểm chứng.</p></Fact>
         </dl>
       </div>
-      {row.recordable && <PoiVerifyForm key={`${row.proposalId}:${row.revision.revisionNumber}`} proposal={row} />}
+      {row.recordable && <PoiRobotCheckPanel key={`${row.proposalId}:${row.revision.revisionNumber}`} proposal={row} />}
     </section>
-  )
-}
-
-/** Records the chosen POI's check under its detail, bound to the revision and row version on screen. */
-function PoiVerifyForm({ proposal }: { proposal: PoiVerificationQueueItem }) {
-  const verify = useVerifyPoi()
-  const robots = usePhysicalRobots()
-  const maps = useMapVersions()
-  const [evidence, setEvidence] = useState('')
-  const [reason, setReason] = useState('')
-  // Nothing is ticked up front: every observation is one the checker made on purpose.
-  const [reached, setReached] = useState(false)
-  const [stopped, setStopped] = useState(false)
-  const [localized, setLocalized] = useState(false)
-  const [cameraConfirmed, setCameraConfirmed] = useState(false)
-  // Until a box is ticked or unticked, the result is neither Đạt nor Không đạt and no reason is asked.
-  const [touched, setTouched] = useState(false)
-  const { revision } = proposal
-
-  const [reachedLabel, stoppedLabel, localizedLabel, cameraLabel] = poiObservationLabels(revision.cameraPreset)
-  const checks = [
-    { label: reachedLabel, checked: reached, set: setReached },
-    { label: stoppedLabel, checked: stopped, set: setStopped },
-    { label: localizedLabel, checked: localized, set: setLocalized },
-    { label: cameraLabel, checked: cameraConfirmed, set: setCameraConfirmed },
-  ]
-  // The result follows the ticks: all four ticked is Đạt, any left unticked is Không đạt and needs a reason.
-  const resultCode: 'PASS' | 'FAIL' = checks.every(check => check.checked) ? 'PASS' : 'FAIL'
-  const pending = !touched && checks.every(check => !check.checked)
-  // Not chosen: the one robot the server calls ready on this exact version records the result (MAP_NOT_DEPLOYED otherwise).
-  const robotCode = robotForMap(robots.data, revision.mapVersionId).ready?.robotCode ?? ''
-  const photos = useEvidencePhotos(() => verify.reset())
-  const missingToSave = [
-    !robotCode && 'cần một robot sẵn sàng trên bản đồ này',
-    pending && 'chọn kết quả hoặc tick các mục đã kiểm tra',
-    !pending && resultCode === 'FAIL' && !reason.trim() && 'nhập lý do không đạt',
-    !evidence.trim() && 'nhập ghi chú bằng chứng',
-    photos.uploading && 'chờ tải ảnh xong',
-  ].filter((item): item is string => Boolean(item))
-  const errors = verify.error ? poiVerifyErrors(verify.error) : {}
-  const changed = () => { if (verify.error) verify.reset() }
-  const touch = () => { setTouched(true); changed() }
-  // Đạt ticks all four; Không đạt from all ticked clears them, otherwise keeps the boxes as they are.
-  const choosePass = () => { for (const check of checks) check.set(true); touch() }
-  const chooseFail = () => { if (resultCode === 'PASS') for (const check of checks) check.set(false); touch() }
-
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (missingToSave.length) return
-    verify.mutate({
-      proposalId: proposal.proposalId,
-      revisionNumber: revision.revisionNumber,
-      expectedRowVersion: proposal.rowVersion,
-      robotCode,
-      resultCode,
-      reached,
-      stopped,
-      localizationPassed: localized,
-      cameraPresetConfirmed: cameraConfirmed,
-      reason: resultCode === 'FAIL' ? reason : undefined,
-      evidenceNote: evidence,
-      evidencePhotoUrls: photos.photos,
-    })
-  }
-
-  return (
-    <form id="poi-verify-form" aria-label={`Kiểm chứng ${revision.name}`} className="space-y-3.5 border-t border-[#f1f5f9] px-[18px] py-4" onSubmit={submit}>
-      <div>
-        <ReadyRobotField robots={robots} mapVersionId={revision.mapVersionId} map={maps.data?.find(item => item.map.id === revision.mapVersionId)?.map} subject="POI" returnTo={poiReturnPath(proposal.proposalId)} />
-        {errors.robotCode && <p role="alert" className="mt-1 text-xs text-[#b23e18]">{errors.robotCode}</p>}
-      </div>
-      <div className="space-y-2">
-        <p className={labelClass}>Kết quả kiểm chứng</p>
-        <ResultSwitch label="Kết quả kiểm chứng" value={pending ? null : resultCode} onPass={choosePass} onFail={chooseFail} reasonId="verify-reason" />
-        <p className="text-xs text-[#5b6b7f]">Đạt khi cả bốn mục dưới đây đều đạt. Bỏ tick mục chưa đạt thì kết quả là Không đạt.</p>
-        <div className="grid gap-1.5 sm:grid-cols-2">
-          {checks.map(check => <CheckRow key={check.label} checked={check.checked} onChange={value => { check.set(value); touch() }}>{check.label}</CheckRow>)}
-        </div>
-      </div>
-      {!pending && resultCode === 'FAIL' && <div><label className={labelClass} htmlFor="verify-reason">Lý do không đạt</label><p className="mt-0.5 text-xs text-[#5b6b7f]">{poiVerifyText.failReasonHint}</p><input id="verify-reason" aria-invalid={Boolean(errors.reason)} className={`${inputClass} mt-1`} required maxLength={1000} placeholder="Ví dụ: robot không tới được vị trí, vướng cửa kính." value={reason} onChange={(event) => { setReason(event.target.value); changed() }} />{errors.reason && <p role="alert" className="mt-1 text-xs text-[#b23e18]">{errors.reason}</p>}</div>}
-      <div><label className={labelClass} htmlFor="verify-evidence">Ghi chú bằng chứng</label><textarea id="verify-evidence" rows={3} aria-invalid={Boolean(errors.evidenceNote)} className={`${inputClass} mt-1`} required maxLength={2000} placeholder="Ví dụ: đã cho robot tới điểm, định vị lệch dưới 10 cm." value={evidence} onChange={(event) => { setEvidence(event.target.value); changed() }} />{errors.evidenceNote && <p role="alert" className="mt-1 text-xs text-[#b23e18]">{errors.evidenceNote}</p>}</div>
-      <EvidencePhotoField id="verify-photos" state={photos} />
-      {errors.form && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errors.form}</p>}
-      <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
-        <p className="mr-auto text-xs text-[#5b6b7f]">Gắn với phiên bản POI {revision.revisionNumber}. Staff sửa POI trong lúc kiểm thì máy chủ từ chối, cần ghi lại.</p>
-        <SaveBlockedHint id="poi-verify-missing" missing={missingToSave} />
-        <button type="submit" className={buttonClass('primary')} aria-describedby={missingToSave.length ? 'poi-verify-missing' : undefined} disabled={verify.isPending || verify.isSuccess || missingToSave.length > 0}>{verify.isPending ? 'Đang ghi…' : verify.isSuccess ? 'Đã ghi' : 'Ghi kết quả'}</button>
-      </div>
-    </form>
   )
 }
 
@@ -299,7 +209,9 @@ function PoiResultModal({ proposalId, revision, mapName, onClose }: { proposalId
               <p className="mt-1.5 text-xs text-[#64748b]">Robot <span className="font-mono">{record.robotCode}</span> · {formatDateTime(record.checkedAt)}</p>
               {record.verificationMethod === 'POSE_CAPTURE'
                 ? <p className="mt-2 text-xs">Pose được ghi từ robot khi đang ở đúng điểm. Không có quan sát tới nơi, dừng, localization hay camera.{record.sourceFileSha256 && <span className="mt-0.5 block break-all font-mono text-[11px] text-[#64748b]">SHA-256 {record.sourceFileSha256}</span>}</p>
-                : <ul className="mt-2 grid gap-x-3 gap-y-0.5 text-xs sm:grid-cols-2">{observations(record).map(item => <li key={item.label}>{item.passed ? 'Đạt' : 'Chưa đạt'}: {item.label}</li>)}</ul>}
+                : record.verificationMethod === 'ROBOT_RUN'
+                  ? <p className="mt-2 text-xs">Kiểm chứng bằng robot tự chạy tới điểm.</p>
+                  : <ul className="mt-2 grid gap-x-3 gap-y-0.5 text-xs sm:grid-cols-2">{observations(record).map(item => <li key={item.label}>{item.passed ? 'Đạt' : 'Chưa đạt'}: {item.label}</li>)}</ul>}
               {record.reason && <p className="mt-2"><span className="font-medium">Lý do:</span> {record.reason}</p>}
               <p className="mt-2 whitespace-pre-wrap"><span className="font-medium">Bằng chứng:</span> {record.evidenceNote}</p>
               <EvidencePhotoList urls={record.evidencePhotoUrls} />

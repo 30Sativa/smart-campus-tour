@@ -16,4 +16,8 @@ public sealed record FleetTelemetryReport(
     double? BatteryPercent,
     FleetPlannedPath? PlannedPath = null,
     string? HostId = null,
-    string? Hostname = null);
+    string? Hostname = null,
+    bool? NavActive = null,
+    // ADR-0096: the fleet_bridge runtime's short commit and its build (commits since robot-baseline-20261102).
+    string? BridgeCommit = null,
+    int? BridgeBuild = null);
