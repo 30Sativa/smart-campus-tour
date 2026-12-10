@@ -465,15 +465,24 @@ class FleetSyncWorkerStateTests(unittest.TestCase):
             (409, 'SEQUENCE_REUSED'),
             (409, 'STREAM_START_REQUIRED'),
             (409, 'STALE_STREAM'),
-            (409, 'MAP_CONTEXT_MISMATCH'),
             (413, 'PAYLOAD_TOO_LARGE'),
-            (503, 'MAP_CONTEXT_UNCONFIGURED'),
         ]
         for status, code in cases:
             with self.subTest(status=status, code=code):
                 state = make_state()
                 state.prepare({'pose': None, 'status': 'UNKNOWN'}, NOW, 0.0)
                 self.assertEqual('fatal', state.handle_response(error(status, code), 0.1).action)
+                self.assertEqual(1, state.next_seq)
+
+    def test_map_context_mismatch_and_unconfigured_enter_awaiting_map_instead_of_fatal(self):
+        for status, code in [(409, 'MAP_CONTEXT_MISMATCH'), (503, 'MAP_CONTEXT_UNCONFIGURED')]:
+            with self.subTest(status=status, code=code):
+                state = make_state()
+                state.prepare({'pose': None, 'status': 'UNKNOWN'}, NOW, 0.0)
+                outcome = state.handle_response(error(status, code), 0.1)
+                self.assertEqual('awaiting_map', outcome.action)
+                self.assertEqual(code, outcome.reason)
+                self.assertIsNone(state.pending_body)
                 self.assertEqual(1, state.next_seq)
 
     def test_rate_limit_is_known_non_storage_and_retries_same_body(self):

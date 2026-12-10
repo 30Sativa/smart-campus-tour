@@ -42,11 +42,33 @@ public sealed class PoiNarrationValidationTests
         Assert.Equal(3, discard.Errors.Count);
     }
 
+    // ADR-0079 replaces "a POI proposal is valid without narration" (ADR-0060): the form's POI carries its first draft.
+    private static CreatePoiProposalCommand Create(PoiNarrationDraft? narration) => new(Guid.NewGuid(), new CreatePoiProposalRequest(
+        Guid.NewGuid(), new PoiProposalDraft(Guid.NewGuid(), "Library", "Entrance", null, 1m, 2m, 0m, "FRONT"), narration));
+
     [Fact]
-    public void A_poi_proposal_is_valid_without_narration()
+    public void A_poi_proposal_with_narration_is_valid() =>
+        Assert.True(new CreatePoiProposalCommandValidator().Validate(Create(PoiTestNarration.Draft)).IsValid);
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void A_poi_proposal_without_narration_is_refused_with_its_code(string? text)
     {
-        var draft = new PoiProposalDraft(Guid.NewGuid(), "Library", "Entrance", null, 1m, 2m, 0m, "FRONT");
-        Assert.True(new CreatePoiProposalCommandValidator().Validate(
-            new CreatePoiProposalCommand(Guid.NewGuid(), new CreatePoiProposalRequest(Guid.NewGuid(), draft))).IsValid);
+        var result = new CreatePoiProposalCommandValidator().Validate(Create(text is null ? null : new(text)));
+        var failure = Assert.Single(result.Errors);
+        Assert.Equal(MapPoiErrorCodes.NarrationRequired, failure.ErrorCode);
+        Assert.Equal("Cần viết thuyết minh để tạo POI.", failure.ErrorMessage);
+    }
+
+    [Fact]
+    public void A_poi_proposal_narration_follows_the_draft_text_rules()
+    {
+        Assert.True(new CreatePoiProposalCommandValidator().Validate(Create(new(new string('a', 4000)))).IsValid);
+        var tooLong = new CreatePoiProposalCommandValidator().Validate(Create(new(new string('a', 4001))));
+        Assert.Equal("Nội dung thuyết minh là bắt buộc và không quá 4000 ký tự.", Assert.Single(tooLong.Errors).ErrorMessage);
+        // The fallback video is ignored here as on the draft command.
+        Assert.True(new CreatePoiProposalCommandValidator().Validate(Create(new("Nội dung.", "http://not-https.test"))).IsValid);
     }
 }

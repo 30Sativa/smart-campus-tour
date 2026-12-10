@@ -3,6 +3,9 @@
     initial_mode: manual
     manual_timeout: 0.5
     nav_timeout: 0.5
+    # Commands go out as they arrive; the timer repeats the current one, zeroes it on a timeout and keeps
+    # the gates (docs/nav2-baseline-v4.md). Resampling on a timer doubled steps at 20 Hz (robot 30/11/2026)
+    # and cost too much CPU at 50 Hz (2/12/2026).
     output_rate_hz: 20.0
     manual_priority_in_explore: true
     cancel_nav2_on_manual: true

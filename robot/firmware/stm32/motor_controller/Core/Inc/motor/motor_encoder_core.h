@@ -7,7 +7,7 @@
  * tren host (tests/test_motor_encoder_core.c). Phan timer/GPIO va nhip lay
  * mau nam o motor_encoder.c.
  *
- * Timer phan cung (TIM3 trai, TIM8 phai, encoder mode x4) dem tung canh A/B;
+ * Timer phan cung (TIM3 trai, TIM1 phai tren PCB V2 / TIM8 tren PCB dau, encoder mode x4) dem tung canh A/B;
  * CPU khong xu ly tung xung. SysTick 1 kHz doc CNT 16-bit va cong don thanh
  * bo dem 32-bit o day (16 bit tran sau 32768 count, toi da ~30k count/s o
  * toc do tran -> doc moi 1 ms con du xa).
@@ -16,7 +16,7 @@
  * odometry van tinh tu so xung STEP. Chieu dem, so count/vong va count/STEP
  * CHUA duoc hieu chuan tren robot (docs/ENCODER_HBS57H.md). */
 
-/* = 0: khong dong vao TIM3/TIM8, PB4/PB5/PC6/PB8/PB9 (giu nhu sau reset,
+/* = 0: khong dong vao TIM3 va timer encoder phai (board.h), PB4/PB5, chan encoder phai, PB9 (giu nhu sau reset,
  *      receiver tat nho tro keo xuong 10k o PB9), FB bao DISABLED. */
 #ifndef MOTOR_ENCODER_ENABLE
 #define MOTOR_ENCODER_ENABLE 1
@@ -41,7 +41,7 @@
 #define MOTOR_ENCODER_SPEED_WINDOW_MS 100U
 #endif
 
-#define MOTOR_ENCODER_CHANNELS 2U   /* 0 = banh trai (M1, TIM3), 1 = banh phai (M2, TIM8) */
+#define MOTOR_ENCODER_CHANNELS 2U   /* 0 = banh trai (M1, TIM3), 1 = banh phai (M2, TIM1 / TIM8) */
 
 /* Ma trang thai, gui nguyen so trong FB. Khong doi gia tri da phat hanh. */
 typedef enum

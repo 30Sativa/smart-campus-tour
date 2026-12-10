@@ -268,9 +268,16 @@ def _float(value: Optional[str]) -> Optional[float]:
 
 
 def build_diagnostics_report(robot_code: str, reported_at: datetime, mini_pc: Optional[dict],
-                             ros2: Optional[dict], sensors: Optional[dict]) -> dict:
-    return {'robotId': robot_code, 'reportedAt': utc_iso(reported_at), 'miniPc': mini_pc,
-            'ros2': ros2, 'sensors': sensors}
+                             ros2: Optional[dict], sensors: Optional[dict],
+                             host_id: Optional[str] = None,
+                             hostname: Optional[str] = None) -> dict:
+    report = {'robotId': robot_code, 'reportedAt': utc_iso(reported_at), 'miniPc': mini_pc,
+              'ros2': ros2, 'sensors': sensors}
+    if host_id:
+        report['hostId'] = host_id
+    if hostname:
+        report['hostname'] = hostname
+    return report
 
 
 # ------------------------------------------------------------------ HTTPS loop

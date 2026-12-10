@@ -7,6 +7,7 @@ FFmpeg RTSP listener standing in for MediaMTX; it needs ffmpeg with libx264
 and is skipped when ffmpeg is missing.
 """
 
+import errno
 import importlib.util
 import json
 import os
@@ -22,6 +23,7 @@ import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -203,6 +205,125 @@ class ScrcpyCaptureTests(unittest.TestCase):
             (Path(tmp) / "scrcpy-server.version").write_text("3.3.1\n")
             self.assertEqual(server.scrcpy_server_version(cfg(scrcpy_server=jar)), "3.3.1")
             self.assertEqual(server.scrcpy_server_version(cfg(scrcpy_server=jar, scrcpy_version="v3.2")), "3.2")
+
+
+def copy_cfg(**kw) -> server.Config:
+    """The Quest encodes the final picture, as on the robot (quest-stream.env of 25/11/2026)."""
+    values = dict(capture="scrcpy", encoder="copy", crop_keep=0.88, scrcpy_angle=20, bitrate="1M",
+                  keyframe_interval=0.5)
+    values.update(kw)
+    return cfg(**values)
+
+
+class PassthroughTests(unittest.TestCase):
+    """QUEST_ENCODER=copy: scrcpy makes the stream on the Quest, FFmpeg on the NUC only repackages it."""
+
+    EYE = "2064:2208:0:0"  # the left eye of the Quest 3 display (4128x2208)
+    PUBLISH = ["-progress", "pipe:1", "-stats_period", "0.5", "-f", "rtsp", "-rtsp_transport", "tcp",
+               "rtsp://127.0.0.1:8554/quest"]
+
+    def arg(self, cmd, flag):
+        return cmd[cmd.index(flag) + 1]
+
+    def test_copy_needs_scrcpy_a_readable_bitrate_and_no_decoder_options(self):
+        for bad in (
+            {"capture": "screenrecord"}, {"bitrate": "fast"}, {"vf_override": "null"}, {"hwdec": "vaapi"},
+            {"scrcpy_codec_options": "profile=1; reboot"},
+        ):
+            with self.assertRaises(SystemExit, msg=str(bad)):
+                copy_cfg(**bad)
+        self.assertEqual(copy_cfg().encoder, "copy")
+
+    def test_bitrate_is_read_like_ffmpeg(self):
+        self.assertEqual(server.parse_bitrate("1M"), 1_000_000)
+        self.assertEqual(server.parse_bitrate("1200k"), 1_200_000)
+        self.assertEqual(server.parse_bitrate("2.5M"), 2_500_000)
+        self.assertEqual(server.parse_bitrate("1000000"), 1_000_000)
+        self.assertIsNone(server.parse_bitrate("1Mbit"))
+
+    def test_ffmpeg_only_repackages(self):
+        cmd = server.build_ffmpeg_command(copy_cfg())
+        self.assertEqual(self.arg(cmd, "-c:v"), "copy")
+        self.assertEqual(self.arg(cmd, "-bsf:v"), "dump_extra=freq=keyframe")  # SPS/PPS for late viewers
+        for decoder_or_encoder in ("-vf", "-b:v", "-g", "-profile:v", "libx264", "-hwaccel"):
+            self.assertNotIn(decoder_or_encoder, cmd)
+        self.assertEqual(self.arg(cmd, "-f"), "h264")  # input: the raw stream on stdin
+        self.assertEqual(cmd[-9:], self.PUBLISH)  # progress (STREAM_STARTED) and RTSP as before
+
+    def test_the_encoding_commands_are_unchanged(self):
+        cmd = server.build_ffmpeg_command(cfg(capture="scrcpy"))
+        self.assertEqual(self.arg(cmd, "-c:v"), "libx264")
+        self.assertNotIn("-bsf:v", cmd)
+        self.assertEqual(cmd[-9:], self.PUBLISH)
+
+    def test_window_is_the_filters_16x9_window_on_the_display(self):
+        # 0.88 of 2064 = 1816, rounded down to whole 16x9 steps; centred on the eye.
+        self.assertEqual(server.window_crop(self.EYE, copy_cfg()), "1808:1017:128:596")
+        w, h, x, y = (int(v) for v in server.window_crop(self.EYE, copy_cfg(crop_keep=0.8)).split(":"))
+        self.assertEqual((w * 720, h * 1280), (h * 1280, w * 720))  # exactly 16:9: max_size=1280 gives 1280x720
+        self.assertEqual(h * 1280 // w, 720)
+        self.assertAlmostEqual(x + w / 2, 1032, delta=0.5)  # centred on the eye
+        self.assertAlmostEqual(y + h / 2, 1104, delta=0.5)
+        self.assertEqual(server.window_crop("2064:2208:2064:0", copy_cfg()), "1808:1017:2192:596")  # right eye
+
+    def test_window_offset_follows_the_turned_picture(self):
+        # Without a turn the shift is the filter's: a fraction of the eye's width/height.
+        flat = server.window_crop(self.EYE, copy_cfg(scrcpy_angle=0, crop_offset_x=0.05))
+        self.assertEqual(flat, f"1808:1017:{128 + round(0.05 * 2064)}:596")
+        # Turned 90 degrees clockwise, "right" in the picture is "up" on the display.
+        turned = server.window_crop(self.EYE, copy_cfg(scrcpy_angle=90, crop_offset_x=0.05))
+        self.assertEqual(turned, f"1808:1017:128:{round(1104 - 0.05 * 2064 - 1017 / 2)}")
+        # Never outside the eye (scrcpy refuses a crop outside the display).
+        far = server.window_crop(self.EYE, copy_cfg(scrcpy_angle=0, crop_offset_x=0.4, crop_offset_y=-0.4))
+        self.assertEqual(far, "1808:1017:256:0")
+
+    def test_the_quest_encodes_what_viewers_get(self):
+        cmd = server.build_scrcpy_server_command(copy_cfg(), "S", "0abc1234", "1808:1017:128:596", "5.0.1")
+        shell = cmd[4].split()
+        for arg in ("video_codec=h264", "video_bit_rate=1000000", "max_fps=30", "max_size=1280",
+                    "crop=1808:1017:128:596", "angle=20", "raw_stream=true",
+                    "video_codec_options=profile:int=1,i-frame-interval:float=0.5,frame-rate:float=30"):
+            self.assertIn(arg, shell)
+
+    def test_extra_codec_options_come_last_and_win(self):
+        cmd = server.build_scrcpy_server_command(
+            copy_cfg(scrcpy_codec_options="bitrate-mode:int=2,profile:int=65536"), "S", "0abc1234", "8:8:0:0", "5.0.1")
+        self.assertIn("video_codec_options=profile:int=1,i-frame-interval:float=0.5,frame-rate:float=30,"
+                      "bitrate-mode:int=2,profile:int=65536", cmd[4].split())
+        fps20 = server.build_scrcpy_server_command(copy_cfg(scrcpy_max_fps=20), "S", "0abc1234", "8:8:0:0", "5.0.1")
+        self.assertIn("frame-rate:float=20", fps20[4].split()[-1].split(","))  # the rate the Quest really sends
+
+    def test_encoding_on_the_nuc_keeps_the_quest_settings(self):
+        shell = server.build_scrcpy_server_command(cfg(capture="scrcpy"), "S", "0abc1234", self.EYE, "5.0.1")[4].split()
+        self.assertIn("video_bit_rate=20000000", shell)
+        self.assertIn("max_size=1600", shell)
+        self.assertFalse([a for a in shell if a.startswith("video_codec_options=")])
+
+
+def nal_types(data: bytes):
+    """Annex-B H.264 -> NAL unit types in order (7 SPS, 8 PPS, 5 IDR, 1 other slice)."""
+    types, i = [], data.find(b"\x00\x00\x01")
+    while 0 <= i < len(data) - 3:
+        types.append(data[i + 3] & 0x1F)
+        i = data.find(b"\x00\x00\x01", i + 3)
+    return types
+
+
+def keep_first_parameter_sets(data: bytes) -> bytes:
+    """Drop every SPS/PPS after the first ones: what an Android encoder (the Quest) sends."""
+    starts, i = [], data.find(b"\x00\x00\x01")
+    while i >= 0:
+        starts.append(i)
+        i = data.find(b"\x00\x00\x01", i + 3)
+    starts.append(len(data))
+    out, seen = [], set()
+    for a, b in zip(starts, starts[1:]):
+        t = data[a + 3] & 0x1F
+        if t in (7, 8) and t in seen:
+            continue
+        seen.add(t)
+        out.append(b"\x00" + data[a:b])
+    return b"".join(out)
 
 
 class BatteryParsingTests(unittest.TestCase):
@@ -397,8 +518,9 @@ class FakeMediaMTX:
     drops the ones that send nothing and hands the publisher to a fresh FFmpeg.
     """
 
-    def __init__(self, port: int, out: Path):
+    def __init__(self, port: int, out: Path, fmt: str = "mpegts"):
         self.out = out
+        self.fmt = fmt  # mpegts adds SPS/PPS before keyframes itself; h264 keeps what was sent
         self.procs = []
         self.sock = socket.socket()
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -423,7 +545,7 @@ class FakeMediaMTX:
             inner = free_port()
             proc = subprocess.Popen(
                 ["ffmpeg", "-v", "error", "-y", "-rtsp_flags", "listen", "-timeout", "60",
-                 "-i", f"rtsp://127.0.0.1:{inner}/quest", "-c", "copy", "-f", "mpegts", str(self.out)],
+                 "-i", f"rtsp://127.0.0.1:{inner}/quest", "-c", "copy", "-f", self.fmt, str(self.out)],
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
             self.procs.append(proc)
@@ -474,6 +596,48 @@ class FakeMediaMTX:
                     proc.wait(timeout=10)
                 except subprocess.TimeoutExpired:
                     proc.kill()
+
+
+@unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg not installed")
+class PassthroughWithRealFfmpeg(unittest.TestCase):
+    """The copy command really publishes over RTSP, reports frames and repeats SPS/PPS (small, light picture)."""
+
+    def test_repackages_and_repeats_the_parameter_sets(self):
+        source = subprocess.run(
+            ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30", "-t", "3",
+             "-c:v", "libx264", "-preset", "ultrafast", "-profile:v", "baseline", "-g", "15", "-bf", "0",
+             "-f", "h264", "-"], capture_output=True, timeout=30,
+        ).stdout
+        quest = keep_first_parameter_sets(source)
+        self.assertEqual([nal_types(quest).count(t) for t in (7, 8, 5)], [1, 1, 6])  # 6 keyframes, SPS once
+
+        with tempfile.TemporaryDirectory() as tmp:
+            port, out = free_port(), Path(tmp) / "received.h264"
+            mtx = FakeMediaMTX(port, out, fmt="h264")
+            ffmpeg = subprocess.Popen(
+                server.build_ffmpeg_command(copy_cfg(publish_url=f"rtsp://127.0.0.1:{port}/quest")),
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+            try:
+                frames = [quest[i:i + 2048] for i in range(0, len(quest), 2048)]
+                for chunk in frames:  # about real time, like the Quest
+                    ffmpeg.stdin.write(chunk)
+                    time.sleep(3.0 / len(frames))
+                progress, errors = ffmpeg.communicate(timeout=30)  # closes stdin: end of the stream
+            finally:
+                if ffmpeg.poll() is None:
+                    ffmpeg.kill()
+                time.sleep(1)
+                mtx.stop()
+            self.assertEqual(ffmpeg.returncode, 0, errors.decode())
+            reported = [int(line.split(b"=")[1]) for line in progress.splitlines() if line.startswith(b"frame=")]
+            received = nal_types(out.read_bytes())
+            # -fflags nobuffer drops what FFmpeg read while probing, the Quest's only SPS/PPS included:
+            # without dump_extra nothing after it would carry them.
+            self.assertGreaterEqual(received.count(5), 2)
+            self.assertEqual(received.count(7), received.count(5))  # SPS before every keyframe
+            self.assertEqual(received.count(8), received.count(5))
+            self.assertEqual(reported[-1], received.count(1) + received.count(5))  # STREAM_STARTED needs frame > 0
 
 
 @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg not installed")
@@ -672,8 +836,8 @@ class CameraDemandTests(unittest.TestCase):
         setup = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(setup)
         home = Path(self.tmp.name)
-        env_path, credential_path = setup.save_configuration(
-            home, "https://api.example/api/fleet/v1/sync", "amr_01", "campus-map2", "map", "secret")
+        env_path, credential_path = setup.save_identity(home, "https://api.example/api/fleet/v1/sync", "amr_01", "secret")
+        setup.update_env(env_path, {"FLEET_ROBOT_MAP_KEY": "campus-map2", "FLEET_ROBOT_FRAME_ID": "map"})
         self.assertIn("export FLEET_SYNC_URL=", env_path.read_text())
         url, code, cred = server.resolve_control_settings("auto", "", "", server.read_env_file(env_path))
         self.assertEqual(url, "https://api.example/api/fleet/camera/v1/poll")
@@ -794,6 +958,102 @@ class CameraDemandTests(unittest.TestCase):
         finally:
             sup.stop()
             sup.join(timeout=5)
+
+
+class SupervisorLocalFailureTests(unittest.TestCase):
+    """A session that raises on the NUC (disk full on 02/12/2026) must not kill the supervisor thread:
+    /status says why and the stream comes back by itself once the cause is fixed."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.patches = [
+            mock.patch.object(server, "list_devices", return_value=[("2G0Y", "device", {"model": "Quest_3"})]),
+            mock.patch.object(server, "mediamtx_reachable", return_value=(True, "")),
+            mock.patch.object(server.Supervisor, "_model", return_value="Quest 3"),
+        ]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.tmp.cleanup()
+
+    def run_supervisor(self, start_ffmpeg, until, status=None):
+        status = status if status is not None else server.Status()
+        sup = server.Supervisor(cfg(log_dir=Path(self.tmp.name) / "logs"), status)
+        sup.LOCAL_BACKOFF_MIN = sup.LOCAL_BACKOFF_MAX = 0.05
+        sup._start_ffmpeg = start_ffmpeg
+        sup.start()
+        try:
+            deadline = time.time() + 5
+            while not until(status) and time.time() < deadline:
+                time.sleep(0.02)
+            self.assertTrue(sup.is_alive(), "the supervisor thread died")
+            with status.lock:
+                seen = (status.state, status.reason)  # before stop() turns it into "stopped"
+        finally:
+            sup.stop()
+            sup.join(timeout=5)
+        return seen
+
+    def test_disk_full_is_reported_and_retried_until_space_is_back(self):
+        seen = []  # /status at the start of each attempt, then what the failure left there
+        status = server.Status()
+
+        def start_ffmpeg(run_id):
+            seen.append(("start", status.state, status.reason))
+            if len(seen) <= 3:
+                raise OSError(errno.ENOSPC, "No space left on device")
+            raise _Recovered()  # space is back: the session got past the log file
+
+        with self.assertLogs(server.log, "ERROR") as logs:
+            self.run_supervisor(start_ffmpeg, lambda s: len(seen) >= 4, status)
+        attempts = [s for s in seen if s[0] == "start"]
+        self.assertGreaterEqual(len(attempts), 4)
+        # Each retry starts from a fresh QUEST_CONNECTED, after /status said DISK_FULL in between.
+        self.assertEqual(attempts[1][1:], ("connecting", "QUEST_CONNECTED"))
+        disk_full = [line for line in logs.output if "DISK_FULL" in line]
+        self.assertEqual(len(disk_full), 1, logs.output)  # logged once, not once per retry
+        self.assertIn("no space left on device", disk_full[0])
+        self.assertEqual(server.stream_summary("error"), "lost")  # what the Staff page shows
+
+    def test_disk_full_shows_on_status(self):
+        def start_ffmpeg(run_id):
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        with self.assertLogs(server.log, "ERROR"):
+            state, reason = self.run_supervisor(start_ffmpeg, lambda s: s.state == "error")
+        self.assertEqual(state, "error")
+        self.assertTrue(reason.startswith("DISK_FULL: no space left on device"), reason)
+
+    def test_an_unexpected_error_is_reported_not_swallowed(self):
+        def start_ffmpeg(run_id):
+            raise RuntimeError("boom")
+
+        with self.assertLogs(server.log, "ERROR"):
+            state, reason = self.run_supervisor(start_ffmpeg, lambda s: s.state == "error")
+        self.assertEqual(state, "error")
+        self.assertEqual(reason, "LOCAL_ERROR: RuntimeError: boom")
+
+    def test_ffmpeg_log_is_closed_when_it_cannot_be_written(self):
+        sup = server.Supervisor(cfg(log_dir=Path(self.tmp.name)), server.Status())
+        opened = []
+        real_open = open
+
+        def failing_open(*args, **kwargs):
+            f = real_open(*args, **kwargs)
+            opened.append(f)
+            f.flush = mock.Mock(side_effect=OSError(errno.ENOSPC, "No space left on device"))
+            return f
+
+        with mock.patch("builtins.open", failing_open), self.assertRaises(OSError):
+            sup._start_ffmpeg("run")
+        self.assertTrue(opened and opened[0].closed)
+
+
+class _Recovered(Exception):
+    """Stands in for 'the session ran': ends the attempt without needing adb or FFmpeg."""
 
 
 class ScreenParsingTests(unittest.TestCase):

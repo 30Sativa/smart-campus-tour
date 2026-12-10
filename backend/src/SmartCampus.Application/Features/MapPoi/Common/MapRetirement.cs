@@ -13,7 +13,7 @@ public static class MapRetirement
     public const string RetiredCode = "MAP_VERSION_RETIRED";
     public const string RetiredMessage = "Phiên bản bản đồ đã ngừng sử dụng nên không dùng được cho mục mới. Kỹ thuật có thể mở lại.";
 
-    public static string StatusOf(MapVersion map) => map.RetiredAt is null ? Active : Retired;
+    public static string StatusOf(MapVersion map) => map.IsRetired ? Retired : Active;
 
     /// <summary>
     /// MapVersions has no SQL rowversion, so the retirement state is the version a client echoes back. Only these three

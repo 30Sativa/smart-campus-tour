@@ -7,11 +7,24 @@ namespace SmartCampus.Application.Common.Abstractions.Persistence;
 public interface ITourManagementRepository
 {
     Task<IAsyncDisposable> BeginReadAsync(Guid id, CancellationToken ct);
+    /// <summary>The Tour's TOUR_READY and TOUR_REOPENED events with an actor, oldest first.</summary>
+    Task<IReadOnlyList<TourLifecycleStamp>> ListLifecycleStampsAsync(Guid tourId, CancellationToken ct);
     /// <summary>Serializes an actor/request pair using a transaction-owned application lock; call before the Tour root lock.</summary>
     Task LockRequestAsync(Guid actor, Guid requestId, CancellationToken ct);
     Task<AuditLog?> FindRequestAsync(Guid actor, Guid requestId, CancellationToken ct);
     Task<PagedResult<TourSummary>> ListAsync(TourListRequest request, CancellationToken ct);
     Task<Tour?> FindAsync(Guid id, CancellationToken ct);
+    /// <summary>Explicit short transaction: Tour root first; only the RUNNING Tour's Operator, throttled to 10s.</summary>
+    Task RecordOperatorContactAsync(Guid tourId, Guid actor, DateTimeOffset now, CancellationToken ct);
+    /// <summary>Caller holds the shared Tour root; does not update Tours or its RowVersion.</summary>
+    Task SetOperatorLastSeenAsync(Guid tourId, DateTimeOffset now, CancellationToken ct);
+    Task<DateTimeOffset?> GetOperatorLastSeenAsync(Guid tourId, CancellationToken ct);
+    Task<IReadOnlyList<Guid>> GetEndedEarlyNoticeRegistrationIdsAsync(Guid tourId, CancellationToken ct);
+    Task<TourEndedEarlyView?> GetEndedEarlyAsync(Guid tourId, CancellationToken ct);
+    /// <summary>ADR-0075: the Tour's video mode from its newest video switch event; LIVE when it never switched.</summary>
+    Task<TourVideoModeView> GetVideoModeAsync(Guid tourId, CancellationToken ct);
+    /// <summary>ADR-0075 stage 2: the newest fallback video marks of the Tour, with the video they were set for; null for none.</summary>
+    Task<FallbackVideoMarksData?> GetFallbackVideoMarksAsync(Guid tourId, CancellationToken ct);
     Task<TourSummary?> GetSummaryAsync(Guid id, CancellationToken ct);
     Task<TourUsage> GetUsageAsync(Guid id, CancellationToken ct);
     /// <summary>Tracked registrations without roster history; caller must hold the shared Tour root lock.</summary>
@@ -64,6 +77,14 @@ public interface ITourManagementRepository
     Task<IReadOnlyList<RobotCommand>> ListOpenCommandsAsync(CancellationToken ct);
     /// <summary>The Tour of the robot's open command, unlocked, so a poll knows which root lock to take first.</summary>
     Task<Guid?> FindOpenCommandTourAsync(Guid robotId, CancellationToken ct);
+    /// <summary>Tracked under an update lock; finds the robot's open LoadMap command (ADR-0090).</summary>
+    Task<RobotCommand?> LockOpenLoadMapAsync(Guid robotId, CancellationToken ct);
+    /// <summary>Unlocked read of the robot's open LoadMap command (ADR-0090).</summary>
+    Task<RobotCommand?> FindOpenLoadMapAsync(Guid robotId, CancellationToken ct);
+    /// <summary>Records successful LoadMap completion on RobotMapLoads without changing Robots.RowVersion (ADR-0090).</summary>
+    Task RecordMapLoadSuccessAsync(Guid robotId, Guid? mapVersionId, byte[]? packageSha256, DateTimeOffset now, CancellationToken ct);
+    /// <summary>Records LoadMap failure on RobotMapLoads while keeping previously loaded map intact (ADR-0090).</summary>
+    Task RecordMapLoadFailureAsync(Guid robotId, string reasonCode, DateTimeOffset now, CancellationToken ct);
     Task<IReadOnlyList<Guid>> ListRunningTourIdsAsync(CancellationToken ct);
     /// <summary>
     /// SCHEDULED/READY Tours whose robot hold ended by now (ADR-0047), unlocked candidates oldest first: the active

@@ -38,6 +38,34 @@ public sealed class AccountSecurityTests
         gate.Enter("USER");
     }
 
+    [Fact]
+    public void AccountBudget_FullTable_StillAdmitsANewRealAccount()
+    {
+        // QA 02/12 (MED-3): ~10 000 junk usernames inside one minute must not lock every real account out.
+        var clock = new Clock();
+        var gate = new LoginAttemptGate(clock);
+        for (var i = 0; i < LoginAttemptGate.MaximumAccounts; i++) gate.Enter($"junk-{i}");
+
+        gate.Enter("REAL.USER");
+        for (var i = 1; i < LoginAttemptGate.AttemptsPerMinute; i++) gate.Enter("REAL.USER");
+        Assert.Throws<TooManyRequestsException>(() => gate.Enter("REAL.USER"));
+    }
+
+    [Fact]
+    public void AccountBudget_FullTable_EvictsOnlyTheOldestWindow()
+    {
+        var clock = new Clock();
+        var gate = new LoginAttemptGate(clock);
+        for (var i = 0; i < LoginAttemptGate.AttemptsPerMinute; i++) gate.Enter("OLDEST");
+        clock.Now = clock.Now.AddSeconds(1);
+        for (var i = 0; i < LoginAttemptGate.AttemptsPerMinute; i++) gate.Enter("VICTIM");
+        for (var i = 0; i < LoginAttemptGate.MaximumAccounts - 2; i++) gate.Enter($"junk-{i}");
+
+        gate.Enter("NEWCOMER"); // full: the OLDEST window goes, not VICTIM's
+        Assert.Throws<TooManyRequestsException>(() => gate.Enter("VICTIM"));
+        gate.Enter("OLDEST");
+    }
+
     private sealed class Clock : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;

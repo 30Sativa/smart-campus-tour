@@ -1,0 +1,12 @@
+       Server: 185.125.190.58 (ntp.ubuntu.com)
+Poll interval: 34min 8s (min: 32s; max 34min 8s)
+         Leap: normal
+      Version: 4
+      Stratum: 2
+    Reference: DA45F1D0
+    Precision: 1us (-25)
+Root distance: 1.669ms (max: 5s)
+       Offset: +5.977ms
+        Delay: 207.651ms
+       Jitter: 3.239ms
+ Packet count: 24

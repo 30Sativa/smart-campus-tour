@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ChevronLeft, ChevronRight, LoaderCircle, Search, X } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ChevronLeft, ChevronRight, LoaderCircle, RefreshCw, RotateCcw, Search, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { buttonClass, inputClass } from './ui-classes'
 import { usePageTitle } from './use-page-title'
+import { dotClass } from './status-tone'
+import { useSlidingMarker } from './console-motion'
 
 
 
@@ -16,30 +18,44 @@ export const panelClass =
 /**
  * The page's own heading, kept to a few lines so the work starts high on the
  * screen: a short context line, the title, one supporting sentence, and the
- * page's actions on the right. `scale` is kept for callers; both read the same.
- * The title also names the browser tab and the shell header (`usePageTitle`).
+ * page's actions on the right. Every console page opens with it, so the title
+ * sits at the same size and place wherever an operator goes.
+ *
+ * `eyebrow` names the sidebar group the page belongs to (the breadcrumb's
+ * first crumb); a page of one Tour may name that Tour instead. `back` is the
+ * one way back to the list a page was opened from, drawn above the eyebrow,
+ * the same link the Tour pages' stepper draws.
  */
 export function PageHeader({
   eyebrow,
   title,
   description,
   action,
+  back,
+  badge,
 }: {
   eyebrow: string
   title: string
-  description: string
+  description?: ReactNode
   action?: ReactNode
-  scale?: 'default' | 'console'
+  back?: { to: string; label: string }
+  /** A status pill printed beside the title. */
+  badge?: ReactNode
 }) {
   usePageTitle(title)
   return (
-    <header className="mb-6 flex flex-col justify-between gap-4 xl:flex-row xl:items-end">
-      <div className="min-w-0">
-        <p className="truncate text-xs font-semibold text-[#2d719e]">{eyebrow}</p>
-        <h1 className="mt-1 text-2xl leading-tight font-bold tracking-[-0.025em] text-[#0f172a] sm:text-[28px]">{title}</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#64748b]">{description}</p>
+    <header className="mb-6">
+      {back && <Link to={back.to} className={`${buttonClass('ghost', 'sm')} group mb-2 -ml-2`}><ArrowLeft size={15} aria-hidden="true" className="transition-transform duration-150 group-hover:-translate-x-0.5 motion-reduce:transition-none" />{back.label}</Link>}
+      <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-end">
+        <div className="min-w-0">
+          <p className="truncate text-xs font-semibold text-[#2d719e]">{eyebrow}</p>
+          <h1 className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xl leading-tight font-bold tracking-[-0.025em] text-[#0f172a] sm:text-[28px]">
+            {badge ? <><span className="min-w-0 break-words">{title}</span>{badge}</> : title}
+          </h1>
+          {description && <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#64748b]">{description}</p>}
+        </div>
+        {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
       </div>
-      {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
     </header>
   )
 }
@@ -52,7 +68,7 @@ export function LoadingPanel({ label = 'Đang tải dữ liệu vận hành…' 
       className={`${panelClass} flex min-h-40 items-center justify-center gap-2.5 p-6 text-[13px] font-semibold text-[#64748b]`}
       aria-busy="true"
     >
-      <LoaderCircle className="animate-spin text-[#2d719e]" size={18} />
+      <LoaderCircle className="animate-spin text-[#2d719e] motion-reduce:animate-none" size={18} aria-hidden="true" />
       {label}
     </div>
   )
@@ -90,9 +106,9 @@ export function FilterChips<T extends string>({
           type="button"
           onClick={() => onChange(option.value)}
           aria-pressed={value === option.value}
-          className={`inline-flex min-h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-[background-color,color,border-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] ${
+          className={`inline-flex min-h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.96] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] ${
             value === option.value
-              ? 'border-[#d6e4f8] bg-[#edf3fb] text-[#4a6fa5]'
+              ? 'border-[#d9e9f5] bg-[#f1f8fe] text-[#285c7d]'
               : 'border-[#e2e8f0] bg-white text-[#475569] hover:border-[#cbd5e1] hover:text-[#2d3748]'
           }`}
         >
@@ -100,7 +116,7 @@ export function FilterChips<T extends string>({
           {option.count != null && (
             <span
               className={`text-[11px] font-semibold tabular-nums ${
-                value === option.value ? 'text-[#4a6fa5]/75' : 'text-muted'
+                value === option.value ? 'text-[#285c7d]/75' : 'text-muted'
               }`}
             >
               {option.count}
@@ -148,7 +164,7 @@ export function SummaryTile({
   )
 
   const shape =
-    'flex items-center gap-3 rounded-xl border bg-white px-3.5 py-2.5 text-left transition-colors duration-200'
+    'flex items-center gap-3 rounded-xl border bg-white px-3.5 py-2.5 text-left transition-[background-color,border-color,transform] duration-200'
 
   if (!onSelect) return <div className={`${shape} border-[#e2e8f0]`}>{body}</div>
 
@@ -157,7 +173,7 @@ export function SummaryTile({
       type="button"
       onClick={onSelect}
       aria-pressed={selected}
-      className={`${shape} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563eb] ${
+      className={`${shape} active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563eb] ${
         selected
           ? 'border-[#2d719e] bg-[#f1f8fe] ring-1 ring-[#2d719e]'
           : 'border-[#e2e8f0] hover:border-[#cbd5e1] hover:bg-[#f8fafc]'
@@ -234,21 +250,24 @@ const STAT_TONE = { info: 'text-[#2563eb]', danger: 'text-[#b23e31]', warn: 'tex
  * card per number: the eye reads across one row, and the page keeps its cards
  * for content. `tone` only colours the figure when it asks for work (>0).
  */
-export function StatTile({ to, onClick, pressed, icon: Icon, label, value, hint, tone }: { to?: string; onClick?: () => void; pressed?: boolean; icon: LucideIcon; label: string; value: ReactNode; hint?: string; tone?: keyof typeof STAT_TONE }) {
+export function StatTile({ to, onClick, pressed, icon: Icon, label, value, hint, tone, toneClassName }: { to?: string; onClick?: () => void; pressed?: boolean; icon: LucideIcon; label: string; value: ReactNode; hint?: string; tone?: keyof typeof STAT_TONE
+  /** The text colour of an active tone, for a page with a palette of its own; the shared one otherwise. */
+  toneClassName?: string }) {
   const active = tone && typeof value === 'number' && value > 0
+  const toneText = tone ? toneClassName ?? STAT_TONE[tone] : ''
+  // "Đã đạt: 8": label and figure sit in separate blocks, so the name is given whole rather than left to the reader.
+  const name = typeof value === 'string' || typeof value === 'number' ? `${label}: ${value}` : undefined
   const body = (
     <>
-      <span className={`flex items-center gap-1.5 text-[11.5px] ${active ? STAT_TONE[tone] : 'text-[#64748b]'}`}><Icon size={13} aria-hidden="true" />{label}</span>
-      <span className={`block text-xl leading-tight font-bold tracking-[-0.01em] tabular-nums transition-colors duration-300 ${active ? STAT_TONE[tone] : 'text-[#0f172a]'}`}>{value}</span>
+      <span className={`flex items-center gap-1.5 text-[11.5px] ${active ? toneText : 'text-[#64748b]'}`}><Icon size={13} aria-hidden="true" />{label}</span>
+      <span className={`block text-xl leading-tight font-bold tracking-[-0.01em] tabular-nums transition-colors duration-300 ${active ? toneText : 'text-[#0f172a]'}`}><span key={name} className="ui-value-in inline-block">{value}</span></span>
       {hint && <span className="block truncate text-[11.5px] text-muted">{hint}</span>}
     </>
   )
   const shape = 'block min-w-0 bg-white px-3.5 py-2.5'
-  // "Đã đạt: 8": label and figure sit in separate blocks, so the name is given whole rather than left to the reader.
-  const name = typeof value === 'string' || typeof value === 'number' ? `${label}: ${value}` : undefined
-  if (onClick) return <button type="button" onClick={onClick} aria-pressed={pressed} aria-label={name} className={`${shape} w-full cursor-pointer text-left transition-[background-color,box-shadow] duration-150 hover:bg-[#fafcfe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#5b9dc9] ${pressed ? 'shadow-[inset_0_-2px_0_#2d719e]' : ''}`}>{body}</button>
+  if (onClick) return <button type="button" onClick={onClick} aria-pressed={pressed} aria-label={name} className={`${shape} w-full cursor-pointer text-left transition-[background-color,box-shadow] duration-150 hover:bg-[#fafcfe] active:bg-[#f1f8fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#5b9dc9] ${pressed ? 'shadow-[inset_0_-2px_0_#2d719e]' : ''}`}>{body}</button>
   if (!to) return <div className={shape}>{body}</div>
-  return <Link to={to} aria-label={name} className={`${shape} transition-colors duration-150 hover:bg-[#fafcfe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#5b9dc9]`}>{body}</Link>
+  return <Link to={to} aria-label={name} className={`${shape} transition-colors duration-150 hover:bg-[#fafcfe] active:bg-[#f1f8fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#5b9dc9]`}>{body}</Link>
 }
 
 
@@ -319,10 +338,117 @@ export function Pagination({ page, pageCount, total, pageSize, onPage, label }: 
       <div className="flex items-center gap-1">
         <button type="button" onClick={() => onPage(page - 1)} disabled={page <= 1} className={buttonClass('ghost', 'sm')} aria-label="Trang trước"><ChevronLeft size={16} aria-hidden="true" /></button>
         {pageWindow(page, pageCount).map((n, i) => n == null ? <span key={`gap-${i}`} className="px-1 text-[13px] text-[#94a3b8]" aria-hidden="true">…</span> : (
-          <button key={n} type="button" onClick={() => onPage(n)} aria-current={n === page ? 'page' : undefined} className={`grid size-7 place-items-center rounded-[7px] border text-xs font-medium tabular-nums transition-colors ${n === page ? 'border-[#d6e4f8] bg-[#edf3fb] font-semibold text-[#4a6fa5]' : 'border-[#e2e8f0] bg-white text-[#475569] hover:bg-[#f1f5f9]'}`}>{n}</button>
+          <button key={n} type="button" onClick={() => onPage(n)} aria-current={n === page ? 'page' : undefined} className={`grid size-7 place-items-center rounded-[7px] border text-xs font-medium tabular-nums transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.92] motion-reduce:active:scale-100 ${n === page ? 'border-[#d9e9f5] bg-[#f1f8fe] font-semibold text-[#285c7d]' : 'border-[#e2e8f0] bg-white text-[#475569] hover:bg-[#f1f5f9]'}`}>{n}</button>
         ))}
         <button type="button" onClick={() => onPage(page + 1)} disabled={page >= pageCount} className={buttonClass('ghost', 'sm')} aria-label="Trang sau"><ChevronRight size={16} aria-hidden="true" /></button>
       </div>
     </nav>
+  )
+}
+
+/**
+ * A load that failed, with the one way out. `title` says what could not be
+ * loaded; the description defaults to the usual connection advice. Pass
+ * `description={null}` when retrying cannot help (no permission, signed out).
+ */
+export function LoadErrorPanel({ title, description = 'Kiểm tra kết nối với máy chủ rồi thử lại.', onRetry, className = '' }: {
+  title: string
+  description?: string | null
+  onRetry?: () => void
+  className?: string
+}) {
+  return (
+    <div className={`${panelClass} flex min-h-52 flex-col items-center justify-center gap-3 p-8 text-center ${className}`} role="alert">
+      <AlertCircle className="text-[#bd473a]" size={24} aria-hidden="true" />
+      <p className="max-w-md text-[15px] font-semibold text-[#1e293b]">{title}</p>
+      {description && <p className="max-w-md text-sm text-[#64748b]">{description}</p>}
+      {onRetry && (
+        <button type="button" onClick={onRetry} className={buttonClass('secondary', 'sm')}>
+          <RotateCcw size={15} aria-hidden="true" />Thử lại
+        </button>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The one way to reload what a screen shows: a small secondary button whose
+ * icon turns while the request runs. `label` names something narrower than the
+ * whole screen, e.g. "Cập nhật trạng thái" for a robot list inside a form.
+ */
+export function RefreshButton({ onClick, refreshing, disabled = false, label = 'Làm mới', busyLabel = 'Đang làm mới…' }: {
+  onClick: () => void
+  refreshing: boolean
+  disabled?: boolean
+  label?: string
+  busyLabel?: string
+}) {
+  return (
+    <button type="button" className={buttonClass('secondary', 'sm')} disabled={disabled || refreshing} onClick={onClick}>
+      <RefreshCw size={14} className={refreshing ? 'animate-spin motion-reduce:animate-none' : undefined} aria-hidden="true" />
+      {refreshing ? busyLabel : label}
+    </button>
+  )
+}
+
+/**
+ * Turns a screen's polling on and off. Only screens watched over time use it;
+ * a screen read carefully (history, analysis, audit) has just `RefreshButton`.
+ */
+export function AutoRefreshToggle({ on, onToggle, seconds }: { on: boolean; onToggle: () => void; seconds: number }) {
+  return (
+    <button type="button" aria-pressed={on} className={buttonClass('secondary', 'sm')} onClick={onToggle}>
+      <span aria-hidden="true" className={`size-1.5 rounded-full ${on ? dotClass.ok : dotClass.muted}`} />
+      {on ? `Tự làm mới ${seconds} giây` : 'Tự làm mới: Tắt'}
+    </button>
+  )
+}
+
+/**
+ * Two to four views of the same content, one shown at a time: Tuần / Ngày /
+ * Danh sách, or the tabs of a drawer. Not a filter (that is `FilterChips`).
+ * One white pill slides to the view shown, so the eye follows the change.
+ */
+export function Segmented<T extends string>({ options, value, onChange, label, className = '' }: {
+  options: Array<{ value: T; label: ReactNode; disabled?: boolean; title?: string }>
+  value: T | null | undefined
+  onChange: (value: T) => void
+  label: string
+  className?: string
+}) {
+  const { containerRef, markerRef } = useSlidingMarker<HTMLDivElement>('pill', value)
+  return (
+    <div ref={containerRef} role="group" aria-label={label} className={`relative inline-flex max-w-full flex-wrap gap-0.5 rounded-[10px] bg-[#eef2f6] p-[3px] ${className}`}>
+      <span ref={markerRef} aria-hidden="true" data-segmented-marker className="pointer-events-none absolute top-0 left-0 rounded-lg bg-white opacity-0 shadow-[0_1px_2px_rgba(15,23,42,0.08)]" />
+      {options.map(option => {
+        const selected = option.value === value
+        return (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={selected}
+            disabled={option.disabled}
+            title={option.title}
+            onClick={() => onChange(option.value)}
+            className={`relative min-h-8 rounded-lg px-3 py-1 text-[13px] font-semibold whitespace-nowrap transition-[color,transform] duration-150 enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:enabled:active:scale-100 ${selected ? 'text-[#285c7d]' : 'text-[#475569] enabled:hover:text-[#0f172a]'}`}
+          >
+            {option.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/**
+ * The save row of a form longer than one screen: it stays at the bottom of the
+ * viewport, so the way to save never scrolls away. Secondary actions first,
+ * the one filled button last.
+ */
+export function ActionBar({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={`sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t border-[#e2e8f0] bg-white px-4 py-3 ${className}`}>
+      {children}
+    </div>
   )
 }

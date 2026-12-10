@@ -4,30 +4,34 @@
  * from there (`cloudinaryImages` in vite.config.ts). Each file gets the public ID
  * `smartcampus/images/<path without extension>`; a file Cloudinary already holds with the same content is skipped.
  *
- * Credentials come only from the shell, never from a file in the repo or a VITE_* variable:
+ * Credentials come only from the shell or the build environment, never from a file in the repo or a VITE_* variable:
  *   CLOUDINARY_URL=cloudinary://<api_key>:<api_secret>@<cloud_name>   (Console → Settings → API Keys)
  *
  * Usage: npm run images:upload [-- --dry-run]
+ *
+ * `--build-step` is how Vercel runs it before every build (`npm run vercel-build`): it uploads only when the build
+ * will serve the pictures from Cloudinary, and fails the build rather than ship a picture Cloudinary does not hold.
  */
 import { createHash } from 'node:crypto'
 import { openAsBlob, readdirSync, readFileSync } from 'node:fs'
 import { extname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { buildUploadPlan, parseCloudinaryUrl } from './cloudinary-account.mjs'
 
 const ROOT = fileURLToPath(new URL('../public/images/', import.meta.url))
 const PREFIX = 'smartcampus/images/'
 const MAX_BYTES = 10 * 1024 * 1024 // Free plan image limit
 const dryRun = process.argv.includes('--dry-run')
+const buildStep = process.argv.includes('--build-step')
 
 function credentials() {
-  const raw = process.env.CLOUDINARY_URL
-  if (!raw) throw new Error('Set CLOUDINARY_URL=cloudinary://<api_key>:<api_secret>@<cloud_name> in this shell first.')
-  const url = new URL(raw)
-  const apiKey = decodeURIComponent(url.username)
-  const apiSecret = decodeURIComponent(url.password)
-  const cloudName = url.hostname
-  if (url.protocol !== 'cloudinary:' || !apiKey || !apiSecret || !cloudName) throw new Error('CLOUDINARY_URL is not cloudinary://<api_key>:<api_secret>@<cloud_name>.')
-  return { apiKey, apiSecret, cloudName }
+  if (!buildStep) return parseCloudinaryUrl(process.env.CLOUDINARY_URL)
+  const plan = buildUploadPlan(process.env)
+  if (!plan.upload) {
+    console.log(`Skipping the picture upload: ${plan.reason}`)
+    process.exit(0)
+  }
+  return plan.account
 }
 
 function listFiles(dir) {

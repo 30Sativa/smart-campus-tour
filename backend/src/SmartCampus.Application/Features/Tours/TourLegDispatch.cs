@@ -5,13 +5,6 @@ using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours;
 
-/// <summary>Where a leg goes; <see cref="Stop"/> is null for the end pose.</summary>
-internal sealed record TourLegTarget(RouteRevisionStop? Stop, decimal X, decimal Y, decimal Yaw)
-{
-    public static TourLegTarget To(RouteRevisionStop stop) => new(stop, stop.X, stop.Y, stop.Yaw);
-    public static TourLegTarget End(RouteRevision revision) => new(null, revision.EndX!.Value, revision.EndY!.Value, revision.EndYaw!.Value);
-}
-
 /// <summary>
 /// Starts a new leg of a running Tour: one new LegId, one PENDING GoTo and its event, all committed with the caller's
 /// transaction. Nothing is sent; the robot pulls the command (ADR-0042). Start and Next share this.
@@ -47,6 +40,12 @@ internal static class TourLegDispatch
         var next = stops.Where(stop => stop.StopOrder > order).MinBy(stop => stop.StopOrder);
         return next is not null ? TourLegTarget.To(next) : revision.EndMode == "POSE" ? TourLegTarget.End(revision) : null;
     }
+
+    /// <summary>The POI the robot would go to next when skipping while stopped; null when that is the end pose or nothing is left.</summary>
+    public static RouteRevisionStop? SkippedStop(Tour tour, RouteRevision revision, IReadOnlyList<RouteRevisionStop> stops) =>
+        tour.CanAdvance
+            ? NextTarget(tour, revision, stops)?.Stop
+            : tour.CurrentRevisionStopId is { } stopId ? stops.Single(stop => stop.Id == stopId) : null;
 
     /// <summary>A normal end releases the robot and ends its hold in the same transaction (ADR-0043 D13).</summary>
     public static async Task CompleteAsync(ITourManagementRepository repository, Tour tour, Guid robotId, Guid? actor,

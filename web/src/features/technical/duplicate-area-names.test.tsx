@@ -6,7 +6,7 @@ import TechnicalMapsPage from '../../routes/technical/TechnicalMapsPage'
 import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
 import { useAuthStore } from '../../stores/auth-store'
 import type { PhysicalRobotOption } from './api/technical'
-import { areaLabel, duplicateAreaNames, mapShortLabel, sameAreaName } from './poi-labels'
+import { areaLabel, duplicateAreaNames, mapLabel, mapShortLabel, mapVersionLabel, sameAreaName } from './poi-labels'
 import { ApiError } from '../../api/client'
 import { mapUploadFieldErrors } from './technical-format'
 
@@ -24,6 +24,13 @@ describe('area names', () => {
     expect(mapShortLabel({ areaName: 'Tầng 6', areaKey: 'test123', versionNumber: 1 }, duplicates)).toBe('Tầng 6 · test123 · v1')
     expect(mapShortLabel({ areaName: 'Betea', areaKey: 'betea', versionNumber: 2 }, duplicates)).toBe('Betea · v2')
     expect(areaLabel('Betea', 'betea', duplicates)).toBe('Betea')
+  })
+
+  it('names a map version one way everywhere: "{area} · v{n}", the key only for a shared name (round 7, 2.6)', () => {
+    const duplicates = duplicateAreaNames(TWO_TANG_6.map(area => ({ areaKey: area.areaKey, name: area.displayName })))
+    expect(mapLabel({ areaName: 'Betea', areaKey: 'betea', versionNumber: 1 })).toBe('Betea · v1')
+    expect(mapVersionLabel({ areaName: 'Betea', areaKey: 'betea', versionNumber: 1 }, duplicates)).toBe('Betea · v1')
+    expect(mapLabel({ areaName: 'Tầng 6', areaKey: 'tang-6', versionNumber: 3 }, duplicates)).toBe('Tầng 6 · tang-6 · v3')
   })
 
   it("puts the server's MAP_AREA_NAME_TAKEN sentence beside the area name", () => {
@@ -50,7 +57,9 @@ const robot = (overrides: Partial<PhysicalRobotOption>): PhysicalRobotOption => 
 
 let areas = TWO_TANG_6
 function stubApi(robots: PhysicalRobotOption[] = []) {
+  // A map version belongs to an area of the list, so the versions follow it.
   const maps = [itemOf(mapOf('map-tang-6', 'tang-6', 'Tầng 6')), itemOf(mapOf('map-test123', 'test123', 'Tầng 6 ')), itemOf(mapOf('map-betea', 'betea', 'Betea'))]
+    .filter(item => areas.some(area => area.areaKey === item.map.areaKey))
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), 'http://localhost')
     if (url.pathname === '/api/technical/map-areas') return envelope(areas)
@@ -72,31 +81,32 @@ describe('shared area names on Technical screens', () => {
   it('refuses a new area whose name another area has while it is typed, then accepts a new name', async () => {
     stubApi()
     renderPage(<TechnicalMapsPage />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Tải lên bản đồ mới' }))
-    const dialog = within(await screen.findByRole('dialog'))
-    await waitFor(() => expect(dialog.queryByText('Đang tải danh sách khu vực…')).not.toBeInTheDocument())
-    fireEvent.change(dialog.getByLabelText('Tên khu vực'), { target: { value: '  betea ' } })
-    expect(dialog.getByRole('alert')).toHaveTextContent('Đã có khu vực tên Betea (betea). Chọn Khu vực đã có hoặc đặt tên khác.')
-    expect(dialog.getByLabelText('Tên khu vực')).toHaveAttribute('aria-invalid', 'true')
+    fireEvent.click(await screen.findByRole('button', { name: 'Quét bằng robot' }))
+    const panel = within(screen.getByRole('dialog', { name: 'Quét bằng robot' }))
+    await waitFor(() => expect(panel.queryByText('Đang tải danh sách khu vực…')).not.toBeInTheDocument())
+    fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: '  betea ' } })
+    expect(panel.getByRole('alert')).toHaveTextContent('Đã có khu vực tên Betea (betea). Đặt tên khác hoặc dùng "Quét lại" ở khu vực đó.')
+    expect(panel.getByLabelText('Tên khu vực')).toHaveAttribute('aria-invalid', 'true')
     // The key made from the taken name is that area's key too; one sentence says it, not two.
-    expect(dialog.getAllByRole('alert')).toHaveLength(1)
-    expect(screen.getByRole('button', { name: 'Tải lên bản đồ' })).toBeDisabled()
+    expect(panel.getAllByRole('alert')).toHaveLength(1)
+    expect(panel.getByRole('button', { name: 'Bắt đầu' })).toBeDisabled()
 
-    fireEvent.change(dialog.getByLabelText('Tên khu vực'), { target: { value: 'Betea tầng 2' } })
-    expect(dialog.queryByRole('alert')).not.toBeInTheDocument()
-    expect(dialog.getByLabelText('Tên khu vực')).toHaveAttribute('aria-invalid', 'false')
+    fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Betea tầng 2' } })
+    expect(panel.queryByRole('alert')).not.toBeInTheDocument()
+    expect(panel.getByLabelText('Tên khu vực')).toHaveAttribute('aria-invalid', 'false')
   })
 
-  it('names the area key in the robot chip when the area name is shared, and not otherwise', async () => {
+  it('names the area key in the robot map line when the area name is shared, and not otherwise', async () => {
     stubApi([robot({})])
     renderPage(<TechnicalRobotsPage />)
-    expect(await screen.findByText('Sẵn sàng · Tầng 6 · test123 · v1')).toBeInTheDocument()
+    // One chip on one line, the map in it, as in the demo.
+    expect(await screen.findByText('Sẵn sàng · Tầng 6 · test123 · v1', { selector: 'span.rounded-full' })).toBeInTheDocument()
   })
 
   it('keeps the server label when no other area has the name', async () => {
     areas = [{ areaKey: 'test123', displayName: 'Tầng 6 ' }]
     stubApi([robot({})])
     renderPage(<TechnicalRobotsPage />)
-    await waitFor(() => expect(screen.getByText(/^Sẵn sàng · /)).toHaveTextContent(/^Sẵn sàng · Tầng 6 · v1$/))
+    await waitFor(() => expect(screen.getByText(/^Sẵn sàng · Tầng 6 · /)).toHaveTextContent(/^Sẵn sàng · Tầng 6 · v1$/))
   })
 })
