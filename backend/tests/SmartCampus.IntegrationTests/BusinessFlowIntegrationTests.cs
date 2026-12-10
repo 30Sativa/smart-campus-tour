@@ -1298,7 +1298,7 @@ public sealed class BusinessFlowIntegrationTests
         double x, double y, double yawDeg)
     {
         using var startRun = await Json(client, HttpMethod.Post, $"/api/technical/poi-revisions/{poiRevisionId:D}/check-runs", technicalToken, new { });
-        Assert.Equal(HttpStatusCode.OK, startRun.StatusCode);
+        Assert.True(startRun.StatusCode == HttpStatusCode.OK, $"{startRun.StatusCode}: {await startRun.Content.ReadAsStringAsync()}");
         var runId = (await Body(startRun)).GetProperty("data").GetProperty("id").GetGuid();
 
         var streamId = Guid.NewGuid();
@@ -1361,7 +1361,7 @@ public sealed class BusinessFlowIntegrationTests
         string robotCode, string secret, string mapKey, string frameId, Guid mapVersionId)
     {
         using var startRun = await Json(client, HttpMethod.Post, $"/api/technical/route-revisions/{routeRevisionId:D}/test-runs", technicalToken, new { });
-        Assert.Equal(HttpStatusCode.OK, startRun.StatusCode);
+        Assert.True(startRun.StatusCode == HttpStatusCode.OK, $"{startRun.StatusCode}: {await startRun.Content.ReadAsStringAsync()}");
         var started = (await Body(startRun)).GetProperty("data");
         var runId = started.GetProperty("id").GetGuid();
         var legCount = started.GetProperty("legCount").GetInt32();
