@@ -142,7 +142,8 @@ public sealed class MapAreaLifecycleSqlTests
         }
     }
 
-    private static byte[] MapPackage(string marker)
+    // Uploads must carry the area stamp a system download adds (PACKAGE_NOT_FROM_SYSTEM otherwise).
+    private static byte[] MapPackage(string areaKey, string marker)
     {
         var pgm = $"P2\n# {marker}\n4 4\n255\n254 254 254 254\n254 254 254 254\n254 254 254 254\n254 254 254 254\n";
         const string yaml = "image: map.pgm\nmode: trinary\nresolution: 1\norigin: [0, 0, 0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n";
@@ -153,7 +154,7 @@ public sealed class MapAreaLifecycleSqlTests
                 using var entry = archive.CreateEntry(name).Open();
                 entry.Write(Encoding.ASCII.GetBytes(text));
             }
-        return stream.ToArray();
+        return MapPackageStamp.Stamp(stream.ToArray(), areaKey, 1);
     }
 
     private sealed class Harness(InitialAdminSeederTests.EmptySchemaDatabase database, ServiceProvider provider, Guid technicalId,

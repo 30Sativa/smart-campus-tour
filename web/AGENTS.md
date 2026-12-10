@@ -268,8 +268,7 @@ The operations console has no business fixtures: the Staff simulation and its
 mock push channel were removed on 2026-11-04 when the console moved to the real
 Tour API and `/hubs/operations` (`web/docs/staff-operations.md`). There is no
 toggle: `VITE_USE_MOCK_API` and every `USE_MOCK_API ? mock : http` ternary were
-removed on 2026-09-18; do not restore a dead switch. The local Digital Twin
-workbench (`/staff/digital-twin`) keeps its own labelled demo motion.
+removed on 2026-09-18; do not restore a dead switch.
 
 This is a **data source, not a fallback**. Mock data must never be served in
 response to a failed request, and no screen may branch on where its rows came
@@ -639,7 +638,7 @@ No SQL connection or production credentials are needed. Cookie acceptance
 across deployed FE/BE sites still requires real HTTPS/browser verification.
 
 Tests run in jsdom. Do not try to assert on WebGL/Canvas output there — the R3F
-setup is checked by rendering `/staff/digital-twin` in a browser.
+setup is checked by opening a Tour's map on `/staff/live/<tourId>` in a browser.
 
 ---
 

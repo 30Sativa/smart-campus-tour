@@ -18,7 +18,6 @@ export type NavPagePair = {
 export const NAV_PAGE_PAIRS: NavPagePair[] = [
   { area: 'staff', path: '/staff', file: 'staff/OverviewPage.tsx', heading: 'PageHeader' },
   { area: 'staff', path: '/staff/live', file: 'staff/LiveOperationsPage.tsx', heading: 'PageHeader' },
-  { area: 'staff', path: '/staff/digital-twin', file: 'staff/DigitalTwinPage.tsx', heading: 'PageHeader' },
   { area: 'staff', path: '/staff/robot', file: 'staff/RobotPage.tsx', heading: 'PageHeader' },
   { area: 'staff', path: '/staff/engagement', file: 'staff/EngagementPage.tsx', heading: 'PageHeader' },
   { area: 'staff', path: '/staff/schedule', file: 'staff/SchedulePage.tsx', heading: 'PageHeader' },

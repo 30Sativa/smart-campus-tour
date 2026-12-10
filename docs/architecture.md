@@ -2266,7 +2266,7 @@ device, or one too slow (under 24 FPS for 5 s), shows the 2D map. A stop opens t
 same card in 3D and 2D (vote, and "Hỏi AI" for individual invitations); while a ballot
 takes votes each candidate on the Twin also has its own "Bầu" button, on the same vote
 endpoint (ADR-0091 update, vote on the map). Where the Twin can open a "Xem 3D" /
-"Xem nhẹ" switch sits above the picture; in "Xem nhẹ" the ballot lies over the video
+"Xem nhẹ" switch sits with the camera (above the picture in "Xem nhẹ"); in "Xem nhẹ" the ballot lies over the video
 with a link to the map, the page never changes mode when a ballot opens, the browser
 tab reads "(Đang bầu)" while votes are taken, and a device the guard switched to 2D
 can "Thử lại 3D" (ADR-0091 update 2026-12-10; web only, no API change). The waiting
@@ -2717,9 +2717,11 @@ a valid robot-local stop budget.
 
 ## 4. Web-based 3D Operational Digital Twin
 
-The current `web/` project has a React Three Fiber demo canvas and a staff
-Digital Twin page; the canvas is not yet connected to a campus model or live
-robot poses. The **planned** UI will load the campus model, render robot
+The current `web/` project has a React Three Fiber demo canvas. The separate
+Staff Digital Twin page (`/staff/digital-twin`) was removed on 2026-12-10; its
+address now redirects to the live console `/staff/live`, whose Tour map shows
+the 3D scene, and the Viewer keeps its own Twin; the canvas is not yet connected
+to a campus model or live robot poses. The **planned** UI will load the campus model, render robot
 models, and visualize backend fleet state: robot identity, pose/heading,
 connection and operational state, active tour/leg, fault/health, and battery
 only when that telemetry is actually available. Physical, Gazebo, and

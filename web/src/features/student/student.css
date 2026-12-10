@@ -136,7 +136,7 @@ html.dark .st .st-brand__mark { filter: brightness(0) invert(1); }
 .st .st-ai__topics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; margin-top: 10px; }
 .st .st-ai__topic { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; row-gap: 2px; align-items: center; align-content: start; min-height: 64px; padding: 10px 12px; border: 1px solid var(--st-line); border-radius: var(--st-radius); background: var(--st-paper); text-align: left; transition: border-color var(--st-duration-short) var(--st-ease), background-color var(--st-duration-short) var(--st-ease); }
 .st .st-ai__topic:hover:not(:disabled) { border-color: var(--st-green); background: var(--st-selected); }
-.st .st-ai__topic-icon { font-size: 1.125rem; line-height: 1; }
+.st .st-ai__topic-icon { display: inline-grid; place-items: center; line-height: 1; }
 .st .st-ai__topic-label { font-size: var(--st-font-sm); font-weight: 600; color: var(--st-ink); }
 .st .st-ai__topic-q { grid-column: 1 / -1; min-width: 0; color: var(--st-secondary); font-size: var(--st-font-xs); line-height: 1.5; }
 @media (max-width: 359px) { .st .st-ai__topics { grid-template-columns: 1fr; } }
