@@ -150,8 +150,8 @@ public sealed class PoiCheckAndNavSqlTests
             services.AddLogging();
             services.AddApplication();
             services.AddInfrastructure(config);
-            // After AddInfrastructure, which registers TimeProvider.System: the last registration wins, and with the real
-            // clock the telemetry pushed at Now went stale once the wall clock passed it (STREAM_NOT_CURRENT).
+            // After AddInfrastructure, which registers TimeProvider.System: the last registration wins. With the system clock
+            // the telemetry received at Now is days old (> MaxTelemetryAge) and every GoTo poll refuses it as STREAM_NOT_CURRENT.
             services.AddSingleton<TimeProvider>(new FixedClock(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero)));
             var provider = services.BuildServiceProvider();
 
