@@ -28,7 +28,7 @@ jobs:
     outputs:
       backend_changed: ${{ steps.detect.outputs.backend_changed }}
       release_needed: ${{ steps.detect.outputs.release_needed }}
-      database_tool_changed: ${{ steps.dbtag.outputs.missing == 'true' && 'true' || steps.detect.outputs.database_tool_changed }}
+      database_tool_changed: ${{ steps.dbtag.outputs.rebuild == 'true' && 'true' || steps.detect.outputs.database_tool_changed }}
       cache_test_needed: ${{ steps.detect.outputs.cache_test_needed }}
     steps:
       - name: Checkout comparison history
@@ -89,8 +89,11 @@ jobs:
           else
             bash backend/scripts/detect-ci-changes.sh "$BASE_SHA" "$HEAD_SHA"
           fi
-      # The versioned tag is promoted only after a full main gate; if that never happened,
-      # unchanged commits have nothing to reuse and must rebuild and re-test the DB tool.
+      # The versioned tag is promoted only after a full main gate. If that never happened, or the
+      # main run that changed a DB tool input failed a gate (so the tag still holds an older DB
+      # tool), commits whose own diff does not touch DB tool inputs must not reuse it: they
+      # rebuild and re-test the DB tool. check-db-tool-tag.sh compares the tag's
+      # org.opencontainers.image.revision label with HEAD over the detect-ci-changes.sh list.
       - name: Log in to GitHub Container Registry for the versioned DB tool
         if: steps.detect.outputs.backend_changed == 'true' && steps.detect.outputs.database_tool_changed != 'true'
         uses: docker/login-action@v3
@@ -98,17 +101,16 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Rebuild the DB tool when its versioned tag was never promoted
+      - name: Rebuild the DB tool when its versioned tag is missing or stale
         id: dbtag
         if: steps.detect.outputs.backend_changed == 'true' && steps.detect.outputs.database_tool_changed != 'true'
         shell: bash
+        env:
+          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: |
-          if docker manifest inspect ghcr.io/30sativa/smart-campus-tour/backend-db-init:schema-v${DATABASE_SCHEMA_VERSION} > /dev/null; then
-            echo 'missing=false' >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::backend-db-init:schema-v${DATABASE_SCHEMA_VERSION} is not published; treating the DB tool as changed."
-            echo 'missing=true' >> "$GITHUB_OUTPUT"
-          fi
+          set -euo pipefail
+          bash backend/scripts/check-db-tool-tag.sh \
+            "ghcr.io/30sativa/smart-campus-tour/backend-db-init:schema-v${DATABASE_SCHEMA_VERSION}" "$HEAD_SHA"
 
   # Verification runs as three parallel jobs (they used to be one serial job of ~14 min).
   # verify and verify-sql each start their own disposable SQL Server service.
