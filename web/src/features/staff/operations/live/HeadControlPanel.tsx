@@ -148,7 +148,7 @@ export function HeadControlPanel({ tourId, isOperator, operatorName, step }: {
           <label className={`flex items-center justify-between gap-3 rounded-lg border border-[#e2e8f0] px-3 py-2 text-[13px] ${locked ? 'text-muted' : 'text-[#0f172a]'}`}>
             <span className="min-w-0"><span className="block font-semibold">Đầu camera tự quay tại điểm dừng</span>
               <span className="block text-xs text-muted">{current ? (auto ? 'Đang bật' : 'Đang tắt, chỉ xoay bằng nút') : 'Chưa đọc được chế độ'}</span></span>
-            <input type="checkbox" role="switch" className="size-4 shrink-0 accent-[#2563eb]" checked={auto} aria-checked={auto}
+            <input type="checkbox" role="switch" className="relative h-[22px] w-10 shrink-0 cursor-pointer appearance-none rounded-full bg-[#cbd5e1] transition-colors duration-200 before:absolute before:top-0.5 before:left-0.5 before:size-[18px] before:rounded-full before:bg-white before:shadow-sm before:transition-transform before:duration-200 checked:bg-[#2563eb] checked:before:translate-x-[18px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none motion-reduce:before:transition-none" checked={auto} aria-checked={auto}
               disabled={locked || !current || mode.isPending} onChange={event => mode.mutate(event.target.checked ? 'AUTO' : 'MANUAL', {
                 onSuccess: () => setMessage(null), onError: error => setMessage(headRefusal(error).message),
               })} />

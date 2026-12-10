@@ -29,7 +29,7 @@ export function buttonClass(kind: ButtonKind = 'secondary', size: 'sm' | 'md' | 
 
 /** Text input, select and textarea. `aria-invalid` turns it red; no separate error variant. */
 export const inputClass =
-  'w-full min-h-10 rounded-xl border border-[#d9e9f5] bg-white px-3 py-2 text-sm text-[#0f172a] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-[#64748b] hover:border-[#a8cde6] focus:border-[#5b9dc9] focus:ring-2 focus:ring-[#5b9dc9]/15 disabled:bg-[#f4f9fd] disabled:text-[#94a3b8] aria-[invalid=true]:border-[#dc2626] aria-[invalid=true]:ring-[#dc2626]/15'
+  'w-full min-h-10 rounded-xl border border-[#d9e9f5] bg-white px-3 py-2 text-sm text-[#0f172a] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-[#64748b] hover:border-[#a8cde6] focus:border-[#2d719e] focus:ring-[3px] focus:ring-[#2d719e]/25 disabled:bg-[#f4f9fd] disabled:text-[#94a3b8] aria-[invalid=true]:border-[#dc2626] aria-[invalid=true]:ring-[#dc2626]/15'
 
 
 

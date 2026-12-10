@@ -58,10 +58,38 @@ class SanitizeTest(unittest.TestCase):
         self.assertNotIn("evil", out)
         self.assertIn("https://truong.edu.vn/tuyen-sinh", out)
 
+    def test_official_site_link_is_shortened_to_host(self) -> None:
+        out = sanitize_answer(
+            "Bạn xem điều kiện ở https://daihoc.fpt.edu.vn/hoc-bong/. Hạn nộp ghi trên trang đó.", "", 500
+        )
+        self.assertEqual(out, "Bạn xem điều kiện ở daihoc.fpt.edu.vn. Hạn nộp ghi trên trang đó.")
+        self.assertEqual(sanitize_answer("Trang www.daihoc.fpt.edu.vn/tuyen-sinh", "", 500), "Trang daihoc.fpt.edu.vn")
+
+    def test_lookalike_hosts_are_removed(self) -> None:
+        for url in (
+            "https://daihoc.fpt.edu.vn.evil.example/x",
+            "https://daihoc.fpt.edu.vn@evil.example/x",
+            "https://fake-daihoc.fpt.edu.vn/x",
+        ):
+            with self.subTest(url=url):
+                out = sanitize_answer(f"Xem {url} nhé", "", 500)
+                self.assertNotIn("evil", out)
+                self.assertNotIn("fpt.edu.vn", out)
+
     def test_truncates_at_sentence_boundary(self) -> None:
         text = "Câu một khá dài để thử. Câu hai cũng dài để thử nữa. Câu ba sẽ bị cắt bỏ hoàn toàn khỏi đây."
         out = sanitize_answer(text, "", 60)
         self.assertEqual(out, "Câu một khá dài để thử. Câu hai cũng dài để thử nữa.")
+
+    def test_keeps_paragraphs_and_list_lines(self) -> None:
+        text = "Trường có 3 khối ngành:  \r\n\r\n\r\n- **CNTT**\n*  Kinh tế\n• Ngôn ngữ\x00\n\n## Học phí\nTùy  ngành."
+        out = sanitize_answer(text, "", 500)
+        self.assertEqual(out, "Trường có 3 khối ngành:\n\n• CNTT\n• Kinh tế\n• Ngôn ngữ\n\nHọc phí\nTùy ngành.")
+
+    def test_truncates_at_list_line_break(self) -> None:
+        text = "Các ngành:\n• Kỹ thuật phần mềm\n• Trí tuệ nhân tạo\n• An toàn thông tin và nhiều ngành khác nữa"
+        out = sanitize_answer(text, "", 60)
+        self.assertEqual(out, "Các ngành:\n• Kỹ thuật phần mềm\n• Trí tuệ nhân tạo")
 
     def test_truncates_without_sentence_end(self) -> None:
         out = sanitize_answer("a " * 100, "", 21)

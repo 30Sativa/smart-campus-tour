@@ -114,6 +114,7 @@ describe('opening a Tour on the real Tour API', () => {
     const asked = vi.mocked(fetch).mock.calls.map(([input]) => new URL(String(input), 'http://localhost')).find(url => url.pathname.endsWith('/start-checks'))
     expect(asked?.searchParams.get('holdAtStart')).toBe('true')
     expect(screen.getByText(/Robot chưa di chuyển khi mở Tour/)).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Kết luận' })).getByText('Đủ điều kiện')).toBeInTheDocument()
   })
 
   it('shows the viewers still missing for an early Start as a warning that does not lock Mở Tour (ADR-0057)', async () => {
@@ -524,10 +525,27 @@ describe('demo flow on the live console', () => {
     expect(await screen.findByRole('button', { name: /Đi tới Phòng lab/ })).toBeEnabled()
     const auto = screen.getByRole('switch', { name: /Tự đi tiếp khi hết giờ dừng/ })
     expect(auto).not.toBeChecked()
+    // Turning it on lets the robot leave stops by itself, so it waits for a confirmation; nothing is sent before it.
     fireEvent.click(auto)
+    expect(within(screen.getByRole('dialog')).getByText(/robot sẽ tự đi tới điểm tiếp theo/)).toBeInTheDocument()
+    expect(writes.some(write => write.path.endsWith('/auto-advance'))).toBe(false)
+    confirm('Bật tự đi tiếp')
+    await waitFor(() => expect(writes.some(write => write.path === '/api/staff/manage/tours/tour-1/auto-advance')).toBe(true))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: /Bỏ qua Phòng lab/ }))
     confirm('Bỏ qua')
     await waitFor(() => expect(writes.some(write => write.path === '/api/staff/manage/tours/tour-1/skip')).toBe(true))
+  })
+
+  it('turns the automatic departure off at once, without a confirmation', async () => {
+    tour = demo({ currentStep: 'OBSERVING', lastArrivedRevisionStopId: 'rrs-1', autoAdvance: { enabled: true, blockedReason: null },
+      dwellDeadlineAt: new Date(Date.now() + 65_000).toISOString(), command: { id: 'cmd-1', kind: 'GoTo', state: 'ARRIVED', outcome: 'ARRIVED', reasonCode: null } }, { next: allow })
+    renderAt('/staff/live/tour-1', '/staff/live/:tourId', <LiveOperationsPage />)
+    const auto = await screen.findByRole('switch', { name: /Tự đi tiếp khi hết giờ dừng/ })
+    expect(auto).toBeChecked()
+    fireEvent.click(auto)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(writes).toContainEqual(expect.objectContaining({ path: '/api/staff/manage/tours/tour-1/auto-advance', body: { enabled: false } })))
   })
 
   it('says why the automatic departure did not leave this stop', async () => {
@@ -559,6 +577,52 @@ describe('demo flow on the live console', () => {
     expect(within(panel).getByText(/Bản ghi hành trình \(không phải trực tiếp\)/)).toBeInTheDocument()
     expect(within(panel).getByText(/bởi Lan Staff .*: Kính mất hình/)).toBeInTheDocument()
     expect(within(panel).getByRole('button', { name: 'Chuyển về trực tiếp' })).toBeEnabled()
+  })
+
+  // ADR-0075 stage 2: in the recording the Operator chooses the POI it plays from; the robot does not move it.
+  const MARKED_STOPS = [{ ...STOP, id: 'rrs-2', stopOrder: 2, name: 'Sảnh' }, { ...STOP, id: 'rrs-1', stopOrder: 1, name: 'Thư viện' },
+    { ...STOP, id: 'rrs-3', stopOrder: 3, name: 'Phòng lab' }]
+  const inRecording = (selectedRevisionStopId: string | null): TourDetails => ({
+    ...demo({}, {}),
+    routeRevision: { ...REVISION, stops: MARKED_STOPS } as unknown as TourDetails['routeRevision'],
+    fallbackVideoMarks: [{ revisionStopId: 'rrs-1', startSeconds: 4 }, { revisionStopId: 'rrs-2', startSeconds: 95 }],
+    video: { mode: 'FALLBACK', since: '2026-11-04T02:10:00Z', actorName: 'Lan Staff', reason: 'Kính mất hình', hasFallbackVideo: true, selectedRevisionStopId },
+  })
+
+  it('lets the Operator choose the POI the recording plays from, only among the marked POIs', async () => {
+    tour = inRecording(null)
+    renderAt('/staff/live/tour-1', '/staff/live/:tourId', <LiveOperationsPage />)
+    const picker = await screen.findByRole('group', { name: 'Chọn điểm phát bản ghi' })
+    expect(within(picker).getByText('Bản ghi đang phát từ đầu.')).toBeInTheDocument()
+    const choices = within(picker).getAllByRole('button')
+    expect(choices.map(button => button.textContent)).toEqual(['1. Thư viện · 0:04', '2. Sảnh · 1:35'])
+    expect(choices.every(button => button.getAttribute('aria-pressed') === 'false')).toBe(true)
+    fireEvent.click(within(picker).getByRole('button', { name: /Sảnh/ }))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toEqual({ path: '/api/staff/manage/tours/tour-1/fallback-video/poi', body: { revisionStopId: 'rrs-2' } })
+  })
+
+  it('marks the POI the Operator chose for the recording', async () => {
+    tour = inRecording('rrs-2')
+    renderAt('/staff/live/tour-1', '/staff/live/:tourId', <LiveOperationsPage />)
+    const picker = await screen.findByRole('group', { name: 'Chọn điểm phát bản ghi' })
+    expect(within(picker).getByText('Bản ghi đang phát từ: 2. Sảnh')).toBeInTheDocument()
+    expect(within(picker).getByRole('button', { name: /Sảnh/ })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('tells others which POI is playing, and the Operator when no POI has a mark', async () => {
+    useAuthStore.getState().setAuth('test-token', { userId: 'staff-2', username: 'minh', role: 'Staff' })
+    tour = inRecording('rrs-1')
+    const { unmount } = renderAt('/staff/live/tour-1', '/staff/live/:tourId', <LiveOperationsPage />)
+    const panel = await screen.findByRole('group', { name: 'Video cho Viewer' })
+    expect(within(panel).getByText('Bản ghi đang phát từ: 1. Thư viện')).toBeInTheDocument()
+    expect(within(panel).queryByRole('button')).toBeNull()
+    unmount()
+    useAuthStore.getState().setAuth('test-token', { userId: 'staff-1', username: 'lan', role: 'Staff' })
+    tour = { ...inRecording(null), fallbackVideoMarks: [] }
+    renderAt('/staff/live/tour-1', '/staff/live/:tourId', <LiveOperationsPage />)
+    expect(await screen.findByText(/chưa có mốc thời gian cho điểm nào/)).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Chọn điểm phát bản ghi' })).toBeNull()
   })
 
   it('keeps the switch off while the Tour has no fallback video', async () => {

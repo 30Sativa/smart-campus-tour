@@ -1,7 +1,10 @@
 """robot launcher, offline. A fake robot root (.env on domain 77), fake installs and a fake
 /proc; real ROS processes are never started and nothing joins domain 30.
 --dry-run and status only build the environment (bash + source-minipc) and read files."""
+import datetime as dt
+import hashlib
 import json
+import zipfile
 import shutil
 from pathlib import Path
 import os
@@ -38,7 +41,10 @@ def world(tmp_path):
     (root / 'robot_maps' / 'map2.yaml').write_text('image: map_fix.pgm\n')
     cfg = root / 'ros2_ws' / 'src' / 'robot_control' / 'config'
     cfg.mkdir(parents=True)
-    (cfg / 'nav2_params_v2.yaml').write_text('{}\n')
+    (cfg / 'nav2_params_v4.yaml').write_text('{}\n')
+    loc = root / 'ros2_ws' / 'src' / 'robot_navigation' / 'config'
+    loc.mkdir(parents=True)
+    (loc / 'localization_params_v2.yaml').write_text('{}\n')
     (root / '.env').write_text('ROS_DOMAIN_ID=77\nRMW_IMPLEMENTATION=rmw_fastrtps_cpp\n'
                                'ROS_DISCOVERY_SERVER=127.0.0.1:11811\nROS_LOCALHOST_ONLY=1\n')
     base = fake_prefix(root / 'ros2_ws' / 'install' / 'base', ['stm32_bridge', 'robot_control', 'robot_description',
@@ -46,6 +52,10 @@ def world(tmp_path):
     write_setup(root / 'ros2_ws' / 'install', base)
     overlay = tmp_path / 'overlay' / 'install'
     write_setup(overlay, fake_prefix(overlay / 'nav', ['robot_control', 'robot_navigation', 'robot_nav_plugins']))
+    for prefix in (base, overlay / 'nav'):                  # AMCL params as installed with robot_navigation
+        share = prefix / 'share' / 'robot_navigation' / 'config'
+        share.mkdir(parents=True)
+        (share / 'localization_params_v2.yaml').write_text('{}\n')
     proc = tmp_path / 'proc'
     proc.mkdir()
     w = dict(tmp=tmp_path, root=root, overlay=overlay, proc=proc, profile=tmp_path / 'runtime.env',
@@ -116,8 +126,38 @@ def test_map_and_nav_dry_runs(world):
     nav = dry(world, 'nav')['argv']
     assert nav[:4] == ['ros2', 'launch', 'robot_navigation', 'navigation.launch.py']
     assert f'map:={world["root"]}/robot_maps/map2.yaml' in nav
-    assert f'nav2_params_file:={world["root"]}/ros2_ws/src/robot_control/config/nav2_params_v2.yaml' in nav
+    assert f'nav2_params_file:={world["root"]}/ros2_ws/src/robot_control/config/nav2_params_v4.yaml' in nav
     assert 'enable_camera:=false' in nav and 'rviz:=false' in nav
+    # AMCL V2 from the profile default (the launch file's own default is V1), the copy installed in the overlay:
+    # the source checkout may be another commit (main without the recovery_alpha 0/0 fix)
+    assert (f'localization_params_file:={world["overlay"]}/nav/share/robot_navigation/config/'
+            'localization_params_v2.yaml') in nav
+    assert not any('ros2_ws/src/robot_navigation' in a for a in nav)
+
+
+def test_the_profile_picks_the_localization_params(world):
+    ev = validated(world)
+    v1 = world['overlay'] / 'nav' / 'share' / 'robot_navigation' / 'config' / 'localization_params.yaml'
+    v1.write_text('{}\n')
+    profile(world, LIDAR_YAW='3.1241', LIDAR_YAW_EVIDENCE=ev, LOCALIZATION_PARAMS='localization_params.yaml')
+    assert f'localization_params_file:={v1}' in dry(world, 'nav')['argv']
+    profile(world, LIDAR_YAW='3.1241', LIDAR_YAW_EVIDENCE=ev, LOCALIZATION_PARAMS=str(v1))       # absolute path
+    assert f'localization_params_file:={v1}' in dry(world, 'nav')['argv']
+    assert not any('localization_params_file' in a for a in dry(world, 'map')['argv'])        # nav only
+    profile(world, LIDAR_YAW='3.1241', LIDAR_YAW_EVIDENCE=ev, SCT_OVERLAY='')                  # no overlay
+    base = world['root'] / 'ros2_ws' / 'install' / 'base' / 'share' / 'robot_navigation' / 'config'
+    assert f'localization {base}/localization_params_v2.yaml' in robot(world, 'status').stdout
+
+
+def test_nav_refuses_a_missing_localization_params_file(world):
+    ev = validated(world)
+    profile(world, LIDAR_YAW='3.1241', LIDAR_YAW_EVIDENCE=ev, LOCALIZATION_PARAMS='localization_params_v9.yaml')
+    r = robot(world, 'nav', '--dry-run')
+    assert r.returncode == 2 and 'LOCALIZATION_PARAMS not found' in r.stderr
+    # in the source checkout only, not installed in the runtime that runs AMCL: still refused
+    (world['root'] / 'ros2_ws' / 'src' / 'robot_navigation' / 'config' / 'localization_params_v9.yaml').write_text('{}\n')
+    r = robot(world, 'nav', '--dry-run')
+    assert r.returncode == 2 and 'LOCALIZATION_PARAMS not found' in r.stderr
 
 
 def test_nav_needs_the_goal_checker_plugin(world):
@@ -578,6 +618,77 @@ def test_fleet_settings_and_a_second_bridge_are_checked(world):
     assert r.returncode == 2 and 'already running' in r.stderr
 
 
+IDENTITY_ONLY = ('export FLEET_ROBOT_MAP_KEY=map2-key\n', 'export FLEET_ROBOT_FRAME_ID=map\n')
+
+
+def identity_only(env_file):
+    """fleet-sync.env as setup_fleet_sync.py leaves a new MiniPC: URL, RobotCode and the key file only."""
+    text = env_file.read_text()
+    for line in IDENTITY_ONLY:
+        text = text.replace(line, '')
+    env_file.write_text(text)
+    assert 'MAP_KEY' not in text and 'FRAME_ID' not in text and text.count('\n') == 3
+
+
+# ADR-0090 item 10: no map yet is not a configuration error; the bridge starts and waits for LoadMap.
+def test_fleet_runs_with_identity_only_and_passes_no_map_parameters(world):
+    identity_only(fleet_runtime(world))
+    fleet_profile(world)
+    argv = dry(world, 'fleet')['argv']
+    assert 'robot_code:=amr_01' in argv and 'backend_url:=https://example.test/api/fleet/v1/sync' in argv
+    assert not [x for x in argv if x.startswith(('map_key:=', 'frame_id:=', 'map_package'))], argv
+    argv = dry(world, 'fleet', '--service')['argv']
+    assert not [x for x in argv if x.startswith(('map_key:=', 'frame_id:='))], argv
+
+
+def test_fleet_refuses_a_map_key_without_a_frame_id_and_the_reverse(world):
+    env_file = fleet_runtime(world)
+    fleet_profile(world)
+    for line in IDENTITY_ONLY:
+        fleet_runtime(world)
+        env_file.write_text(env_file.read_text().replace(line, ''))
+        r = robot(world, 'fleet', '--dry-run')
+        assert r.returncode == 2 and 'set both FLEET_ROBOT_MAP_KEY and FLEET_ROBOT_FRAME_ID, or neither' in r.stderr
+
+
+def test_fleet_service_starts_with_identity_only_and_reloads_once_load_map_writes_the_map(world):
+    fleet_profile(world)
+    (world['tmp'] / 'bridge_line').write_text(
+        '[WARN] [1] [robot_01.fleet_bridge]: No map configured; waiting for LoadMap command.\n')
+    svc = start_service(world, env_file_edit=identity_only, SCT_FLEET_SETTLE='0.6')
+    try:
+        assert wait_until(lambda: len(bridge_runs(world)) == 1), service_status(world)
+        assert 'robot_code:=amr_01' in bridge_runs(world)[0]
+        assert 'map_key:=' not in bridge_runs(world)[0] and 'frame_id:=' not in bridge_runs(world)[0]
+        assert service_status(world)['mode'] == 'telemetry'
+        assert wait_until(lambda: (service_status(world).get('sync') or {}).get('state') == 'awaiting_map'), \
+            service_status(world)
+        assert 'No map configured' in service_status(world)['sync']['line']
+        # LoadMap: fleet_bridge appends the map lines (map_load.update_env_file, no export prefix) and the
+        # service reloads it on the new map; that bridge then reports telemetry.
+        (world['tmp'] / 'bridge_line').unlink()
+        env_file = world['tmp'] / 'fleet-sync.env'
+        env_file.write_text(env_file.read_text() + 'FLEET_ROBOT_MAP_KEY=betea-v2\nFLEET_ROBOT_FRAME_ID=map\n')
+        assert wait_until(lambda: len(bridge_runs(world)) == 2, timeout=10), service_status(world)
+        assert 'map_key:=betea-v2' in bridge_runs(world)[1] and 'frame_id:=map' in bridge_runs(world)[1]
+        assert wait_until(lambda: (service_status(world).get('sync') or {}).get('state') == 'connected')
+        assert service_status(world)['config_change'].startswith('restarted: config changed at ')
+    finally:
+        stop_service(svc)
+
+
+def test_nav_refuses_without_a_map(world):
+    identity_only(fleet_runtime(world))
+    fleet_profile(world)
+    r = robot(world, 'nav', '--fleet', '--dry-run')
+    assert r.returncode == 2 and 'no FLEET_ROBOT_MAP_KEY in' in r.stderr and 'LoadMap' in r.stderr, r.stderr
+    # nav-control restart during LoadMap runs before the bridge writes the MapKey: not refused.
+    assert dry(world, 'nav', '--fleet', extra_env={'SCT_NAV_FOR_LOAD_MAP': '1'})['argv'][-1] == 'require_motion_permit:=true'
+    fleet_profile(world, MAP='')
+    r = robot(world, 'nav', '--dry-run')
+    assert r.returncode == 2 and 'MAP is empty: this MiniPC has no map yet' in r.stderr, r.stderr
+
+
 def nav_holder(world, *nav_args):
     fake = world['tmp'] / 'sleeper.sh'
     fake.write_text('#!/bin/sh\nexec sleep 30\n')
@@ -622,6 +733,237 @@ def test_fleet_commands_pass_the_map_package_or_note_it_is_missing(world):
     finally:
         holder.send_signal(signal.SIGTERM)
         holder.wait(10)
+
+
+# ---- nav-control (ADR-0090 self-load map: restart nav only if it was running) -------------
+def workflow_pid(w):
+    import fcntl
+    try:
+        fd = os.open(w['state'] / 'workflow.lock', os.O_RDONLY)
+    except FileNotFoundError:
+        return None
+    try:
+        fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        return None                                                     # free: nobody holds it
+    except BlockingIOError:
+        return json.loads(os.read(fd, 65536) or b'{}').get('pid')
+    finally:
+        os.close(fd)
+
+
+def test_nav_control_restart_leaves_nav_off_when_it_was_not_running(world):
+    fleet_runtime(world)
+    fleet_profile(world)
+    r = robot(world, 'nav-control', 'restart', extra_env={'SCT_ROBOT_TEST_EXEC': str(world['tmp'] / 'never.sh')})
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip().splitlines()[-1] == 'NAV_STATE=off' and 'not running' in r.stdout
+    assert workflow_pid(world) is None and not (world['state'] / 'nav-self-load.log').exists()
+    assert robot(world, 'nav-control', 'stop').returncode == 0                       # nothing to stop: still fine
+
+
+def test_nav_control_stop_signals_the_running_nav(world):
+    fleet_runtime(world)
+    fleet_profile(world)
+    holder = nav_holder(world, '--fleet')
+    try:
+        assert workflow_pid(world) == holder.pid
+        r = robot(world, 'nav-control', 'stop')                         # 08/12: NameError on signal.SIGINT
+        assert r.returncode == 0, r.stderr
+        assert 'NameError' not in r.stderr
+        assert r.stdout.strip().splitlines()[-1] == 'NAV_STATE=off'
+        assert holder.wait(10) == -signal.SIGINT and workflow_pid(world) is None
+    finally:
+        if holder.poll() is None:
+            holder.kill()
+            holder.wait(10)
+
+
+def test_nav_control_start_and_status(world):
+    fleet_runtime(world)
+    fleet_profile(world)
+    assert robot(world, 'nav-control', 'status').stdout.strip() == 'NAV_STATE=off'
+    fake, log = recording_exec(world, name='nav_exec.py')
+    env = {'SCT_ROBOT_TEST_EXEC': str(fake)}
+    pid = None
+    try:
+        r = robot(world, 'nav-control', 'start', extra_env=env)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert r.stdout.strip().splitlines()[-1] == 'NAV_STATE=up'
+        pid = workflow_pid(world)
+        assert pid is not None
+        assert robot(world, 'nav-control', 'status').stdout.strip() == 'NAV_STATE=up'
+        # Idempotent reuse
+        r2 = robot(world, 'nav-control', 'start', extra_env=env)
+        assert r2.returncode == 0 and r2.stdout.strip().splitlines()[-1] == 'NAV_STATE=up'
+        assert workflow_pid(world) == pid
+        # Stop returns NAV_STATE=off
+        r3 = robot(world, 'nav-control', 'stop')
+        assert r3.returncode == 0 and r3.stdout.strip().splitlines()[-1] == 'NAV_STATE=off'
+        assert robot(world, 'nav-control', 'status').stdout.strip() == 'NAV_STATE=off'
+        pid = None
+    finally:
+        if pid:
+            os.killpg(pid, signal.SIGKILL)
+
+
+def test_fleet_commands_pass_map_version_id_when_set(world):
+    env_file = fleet_runtime(world)
+    fleet_profile(world)
+    env_file.write_text(env_file.read_text() + 'FLEET_MAP_VERSION_ID=mv-1234\n')
+    argv = dry(world, 'fleet')['argv']
+    assert 'map_version_id:=mv-1234' in argv
+
+
+def test_fleet_service_defers_mode_flip_while_nav_transition_held_and_clears_expired_lock(world):
+    import fcntl
+    fleet_profile(world)
+    svc = start_service(world)
+    sleeper = world['tmp'] / 'sleeper.sh'
+    sleeper.write_text('#!/bin/sh\nexec sleep 30\n')
+    sleeper.chmod(0o755)
+    lock_path = world['state'] / 'nav-transition.lock'
+    fd = None
+    try:
+        assert wait_until(lambda: service_status(world).get('mode') == 'telemetry' and bridge_runs(world)), \
+            service_status(world)
+        # Hold a valid nav-transition.lock with future expiresAt
+        world['state'].mkdir(parents=True, exist_ok=True)
+        fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o644)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        now = time.time()
+        os.write(fd, json.dumps({'pid': os.getpid(), 'startedAt': now, 'expiresAt': now + 60.0}).encode())
+
+        nav = robot(world, 'nav', '--fleet', extra_env={'SCT_ROBOT_TEST_EXEC': str(sleeper)}, popen=True)
+        try:
+            assert wait_until(lambda: workflow_pid(world) == nav.pid)
+            time.sleep(1.5)
+            # Mode flip must be deferred while nav-transition.lock is valid
+            assert service_status(world)['mode'] == 'telemetry'
+            assert len(bridge_runs(world)) == 1
+
+            # Now overwrite lock with an expired expiresAt -> supervisor auto-deletes it and flips mode!
+            os.lseek(fd, 0, os.SEEK_SET)
+            os.ftruncate(fd, 0)
+            os.write(fd, json.dumps({'pid': os.getpid(), 'startedAt': now - 100.0, 'expiresAt': now - 10.0}).encode())
+            assert wait_until(lambda: service_status(world).get('mode') == 'commands' and len(bridge_runs(world)) >= 2), \
+                service_status(world)
+            assert not lock_path.exists()
+        finally:
+            nav.send_signal(signal.SIGTERM)
+            nav.wait(10)
+    finally:
+        if fd is not None:
+            os.close(fd)
+        stop_service(svc)
+
+
+def test_nav_control_restart_restarts_a_running_nav(world):
+    fleet_runtime(world)
+    fleet_profile(world)
+    holder = nav_holder(world, '--fleet')
+    new_pid = None
+    try:
+        r = robot(world, 'nav-control', 'restart', extra_env={'SCT_ROBOT_TEST_EXEC': str(world['tmp'] / 'sleeper.sh')})
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert r.stdout.strip().splitlines()[-1] == 'NAV_STATE=up'
+        assert holder.wait(10) == -signal.SIGINT
+        new_pid = workflow_pid(world)
+        assert new_pid and new_pid != holder.pid
+    finally:
+        if holder.poll() is None:
+            holder.kill()
+            holder.wait(10)
+        if new_pid:
+            os.killpg(new_pid, signal.SIGKILL)                          # started in its own session
+
+
+# ---- map-control (ADR-0092 scan from the web: sct-fleet starts and stops robot map) -------------
+def recording_exec(w, name='map_exec.py', exit_code=None):
+    """Fake ros2 launch: writes its argv, then sleeps (or exits with exit_code)."""
+    log = w['tmp'] / f'{name}.json'
+    fake = w['tmp'] / name
+    body = f'json.dump(sys.argv[1:], open("{log}", "w"))\n' + (f'sys.exit({exit_code})\n' if exit_code is not None
+                                                               else 'time.sleep(30)\n')
+    fake.write_text('#!/usr/bin/env python3\nimport json, sys, time\n' + body)
+    fake.chmod(0o755)
+    return fake, log
+
+
+def process_alive(pid):
+    """True while pid runs. A zombie counts as gone: in a CI container PID 1 does not
+    reap the detached workflow after the launcher exits, so /proc/<pid> lingers."""
+    try:
+        with open(f'/proc/{pid}/stat') as f:
+            return f.read().rsplit(')', 1)[1].split()[0] != 'Z'
+    except (FileNotFoundError, ProcessLookupError, IndexError):
+        return False
+
+
+def test_map_control_starts_robot_map_in_its_own_group_reuses_it_and_stops_it(world):
+    fake, log = recording_exec(world)
+    env = {'SCT_ROBOT_TEST_EXEC': str(fake)}
+    pid = None
+    try:
+        r = robot(world, 'map-control', 'start', extra_env=env)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert r.stdout.strip().splitlines()[-1] == 'MAP_STATE=up'
+        pid = workflow_pid(world)
+        assert pid and os.getpgid(pid) == pid                           # its own process group: killpg reaches all
+        assert '"workflow": "map"' in robot(world, 'status').stdout
+        for _ in range(100):
+            if log.exists() and log.read_text():
+                break
+            time.sleep(0.05)
+        assert json.loads(log.read_text())[:4] == ['ros2', 'launch', 'robot_control', 'manual_mapping.launch.py']
+        r = robot(world, 'map-control', 'start', extra_env=env)       # a bridge restarted mid-scan: reused
+        assert r.returncode == 0 and 'reused' in r.stdout and r.stdout.strip().endswith('MAP_STATE=up')
+        assert workflow_pid(world) == pid
+        r = robot(world, 'nav-control', 'stop')                         # nav is not running: map is
+        assert r.returncode == 2 and 'WORKFLOW=map' in r.stdout and 'refusing nav-control stop' in r.stderr
+        r = robot(world, 'map-control', 'stop')
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert r.stdout.strip().splitlines()[-1] == 'MAP_STATE=off' and workflow_pid(world) is None
+        for _ in range(100):
+            if not process_alive(pid):
+                break
+            time.sleep(0.05)
+        pid = pid if process_alive(pid) else None
+        assert pid is None
+    finally:
+        if pid:
+            os.killpg(pid, signal.SIGKILL)
+
+
+def test_map_control_stop_with_nothing_running_is_fine(world):
+    r = robot(world, 'map-control', 'stop')
+    assert r.returncode == 0 and r.stdout.strip() == 'MAP_STATE=off', r.stdout + r.stderr
+
+
+def test_map_control_refuses_another_workflow(world):
+    fleet_runtime(world)
+    fleet_profile(world)
+    holder = nav_holder(world)
+    try:
+        for action in ('start', 'stop'):
+            r = robot(world, 'map-control', action)
+            assert r.returncode == 2 and 'WORKFLOW=nav' in r.stdout, r.stdout + r.stderr
+            assert f'refusing map-control {action}' in r.stderr
+        assert workflow_pid(world) == holder.pid                        # nav left alone
+    finally:
+        holder.send_signal(signal.SIGTERM)
+        holder.wait(10)
+
+
+def test_map_control_start_reports_a_robot_map_that_is_refused(world):
+    # robot map refuses before it takes the lock (robot nodes started outside robot): map-control says so.
+    # A launch that dies after taking the lock is caught by fleet_bridge, which waits for the map topic.
+    fake, log = recording_exec(world)
+    fake_process(world, 4242, '/usr/bin/python3 /x/install/stm32_bridge/lib/stm32_bridge/stm32_bridge_node --ros-args')
+    r = robot(world, 'map-control', 'start', extra_env={'SCT_ROBOT_TEST_EXEC': str(fake)})
+    assert r.returncode == 2 and 'exited early with code 2' in r.stderr and 'MAP_STATE' not in r.stdout, \
+        r.stdout + r.stderr
+    assert 'stm32_bridge_node[4242]' in (world['state'] / 'map-control.log').read_text()
+    assert workflow_pid(world) is None and not log.exists()
 
 
 def test_viewer_runs_the_debug_bridge_with_the_foxglove_env(world):
@@ -733,6 +1075,17 @@ def test_camera_is_opt_in_per_run_or_profile(world):
     assert not any(x.startswith('enable_camera') for x in dry(world, 'map', extra_env=usb)['argv'])   # nav only
 
 
+def test_a_measured_camera_yaw_reaches_the_camera_launch_only(world):
+    usb = camera_runtime(world)
+    assert not any(x.startswith('camera_yaw') for x in dry(world, 'nav', '--camera', extra_env=usb)['argv'])
+    profile(world, CAMERA_YAW='0.150')
+    assert 'camera_yaw:=0.150' in dry(world, 'nav', '--camera', extra_env=usb)['argv']
+    assert not any(x.startswith('camera_yaw') for x in dry(world, 'nav', extra_env=usb)['argv'])   # no camera
+    profile(world, CAMERA_YAW='8.25')                              # degrees by mistake
+    r = robot(world, 'nav', '--camera', '--dry-run', extra_env=usb)
+    assert r.returncode == 2 and 'CAMERA_YAW' in r.stderr
+
+
 @pytest.mark.parametrize('broken, why', [(dict(usb=False), 'no Astra depth device'),
                                          (dict(lean=False), 'predates the 14/11 camera settings'),
                                          (dict(driver=False), 'astra_camera')])
@@ -788,14 +1141,16 @@ def test_sonar_on_an_old_runtime_shadow_falls_back_enforce_refuses(world):
 FAKE_BRIDGE = '''#!/bin/sh
 d=$(dirname "$0")
 echo "$@" >> "$d/bridge_args"
-echo "[INFO] [1] [robot_01.fleet_bridge]: Fleet Sync acknowledged (accepted)."
+if [ -f "$d/bridge_line" ]; then cat "$d/bridge_line"; else echo "[INFO] [1] [robot_01.fleet_bridge]: Fleet Sync acknowledged (accepted)."; fi
 [ -f "$d/bridge_exit" ] && exit "$(cat "$d/bridge_exit")"
 exec sleep 60
 '''
 
 
-def start_service(w, **env):
-    fleet_runtime(w)
+def start_service(w, env_file_edit=None, **env):
+    env_file = fleet_runtime(w)
+    if env_file_edit:
+        env_file_edit(env_file)
     fake = w['tmp'] / 'fake_bridge.sh'
     fake.write_text(FAKE_BRIDGE)
     fake.chmod(0o755)
@@ -875,24 +1230,32 @@ def test_fleet_service_takes_commands_only_while_nav_fleet_runs(world):
     sleeper.write_text('#!/bin/sh\nexec sleep 30\n')
     sleeper.chmod(0o755)
     try:
-        assert wait_until(lambda: service_status(world).get('mode') == 'telemetry')
+        # The supervisor records the mode right after spawning the bridge; the fake appends its argv to
+        # bridge_args a moment later, so each check waits for that run to appear before reading it.
+        assert wait_until(lambda: service_status(world).get('mode') == 'telemetry' and bridge_runs(world)), \
+            service_status(world)
+        assert len(bridge_runs(world)) == 1
         plain = robot(world, 'nav', extra_env={'SCT_ROBOT_TEST_EXEC': str(sleeper)}, popen=True)
-        time.sleep(1.5)
+        assert wait_until(lambda: workflow_pid(world) == plain.pid), workflow_pid(world)
+        time.sleep(1.5)                                         # several supervisor polls with plain nav holding
         assert service_status(world)['mode'] == 'telemetry'      # plain nav: route tests stay possible
+        assert len(bridge_runs(world)) == 1                      # ... and the bridge was not restarted
         plain.send_signal(signal.SIGTERM); plain.wait(10)
         time.sleep(1.1)                    # session directories are named to the second
         nav = robot(world, 'nav', '--fleet', extra_env={'SCT_ROBOT_TEST_EXEC': str(sleeper)}, popen=True)
         try:
-            if not wait_until(lambda: service_status(world).get('mode') == 'commands'):
+            if not wait_until(lambda: service_status(world).get('mode') == 'commands' and len(bridge_runs(world)) >= 2):
                 nav.send_signal(signal.SIGTERM)
-                pytest.fail(f'{service_status(world)}\nnav: {nav.communicate(timeout=10)}')
-            assert 'commands_enabled:=true' in bridge_runs(world)[-1]
+                pytest.fail(f'{service_status(world)}\n{bridge_runs(world)}\nnav: {nav.communicate(timeout=10)}')
+            assert 'commands_enabled:=true' in bridge_runs(world)[1]
             out = nav.stdout.readline() + nav.stdout.readline()
             assert 'fleet service: switches fleet_bridge to commands' in out, out
         finally:
             nav.send_signal(signal.SIGTERM); nav.wait(10)
-        assert wait_until(lambda: service_status(world).get('mode') == 'telemetry'), service_status(world)
-        assert 'commands_enabled:=true' not in bridge_runs(world)[-1]
+        assert wait_until(lambda: service_status(world).get('mode') == 'telemetry' and len(bridge_runs(world)) >= 3), \
+            (service_status(world), bridge_runs(world))
+        assert 'commands_enabled:=true' not in bridge_runs(world)[2]
+        assert len(bridge_runs(world)) == 3
     finally:
         stop_service(svc)
 
@@ -906,7 +1269,9 @@ def test_fleet_service_policy_off_never_takes_commands(world):
     try:
         nav = robot(world, 'nav', '--fleet', extra_env={'SCT_ROBOT_TEST_EXEC': str(sleeper)}, popen=True)
         try:
-            time.sleep(2)
+            assert wait_until(lambda: workflow_pid(world) == nav.pid and bridge_runs(world)), \
+                (workflow_pid(world), service_status(world))
+            time.sleep(2)                                       # several supervisor polls with nav --fleet holding
             assert service_status(world)['mode'] == 'telemetry'
             assert all('commands_enabled:=true' not in a for a in bridge_runs(world))
         finally:
@@ -927,10 +1292,120 @@ def test_fleet_service_restarts_a_bridge_that_exits(world):
         stop_service(svc)
 
 
+def test_fleet_service_keeps_a_bridge_awaiting_its_map_without_restarting_it(world):
+    # 08/12: the old bridge exited on MAP_CONTEXT_MISMATCH and the service restarted it with backoff, so it never
+    # polled LoadMap. Now it stays up in AWAITING_MAP; the service shows that state and leaves it alone.
+    fleet_profile(world)
+    (world['tmp'] / 'bridge_line').write_text(
+        '[WARN] [1] [robot_01.fleet_bridge]: Map on MiniPC (tang-1-khu-1-v1) differs from assigned map (betea-v2); '
+        'waiting for LoadMap command.\n'
+        '[WARN] [1] [robot_01.fleet_bridge]: Poll refused: STREAM_NOT_CURRENT.\n')
+    svc = start_service(world)
+    try:
+        assert wait_until(lambda: service_status(world).get('sync', {}).get('state') == 'awaiting_map'), \
+            (world['tmp'] / 'service.log').read_text()
+        time.sleep(2.5)                                                 # several supervisor polls and backoff windows
+        st = service_status(world)
+        assert st['restarts'] == 0 and st['last_exit'] is None and len(bridge_runs(world)) == 1, st
+        assert st['sync']['state'] == 'awaiting_map' and 'differs from assigned map (betea-v2)' in st['sync']['line']
+        assert st['child_pid'] and st['mode'] == 'telemetry'
+    finally:
+        stop_service(svc)
+
+
+def edit_env(w, old, new):
+    env_file = w['tmp'] / 'fleet-sync.env'
+    env_file.write_text(env_file.read_text().replace(old, new))
+
+
+# 05/12 (amr_05): an edited fleet-sync.env was ignored until "robot fleet restart"; the service reloads it now.
+def test_fleet_service_restarts_the_bridge_once_when_the_config_changes(world):
+    fleet_profile(world)
+    svc = start_service(world, SCT_FLEET_SETTLE='0.6')
+    try:
+        assert wait_until(lambda: len(bridge_runs(world)) == 1), service_status(world)
+        edit_env(world, 'map2-key', 'tang-1-v1')
+        assert wait_until(lambda: len(bridge_runs(world)) == 2), service_status(world)
+        time.sleep(2)
+        assert len(bridge_runs(world)) == 2
+        assert 'map_key:=tang-1-v1' in bridge_runs(world)[-1]
+        st = service_status(world)
+        assert st['restarts'] == 0 and st['config_change'].startswith('restarted: config changed at ')
+        assert 'config       restarted: config changed at' in robot(world, 'fleet', 'status').stdout
+    finally:
+        stop_service(svc)
+
+
+def test_fleet_service_keeps_the_running_bridge_when_the_new_config_is_invalid(world):
+    fleet_profile(world)
+    svc = start_service(world, SCT_FLEET_SETTLE='0.6')
+    try:
+        assert wait_until(lambda: len(bridge_runs(world)) == 1), service_status(world)
+        pid = service_status(world)['child_pid']
+        edit_env(world, 'export FLEET_ROBOT_MAP_KEY=map2-key\n', '')
+        assert wait_until(lambda: 'cấu hình mới không hợp lệ' in (service_status(world).get('why') or '')), service_status(world)
+        st = service_status(world)
+        assert 'FLEET_ROBOT_MAP_KEY' in st['why'] and st['why'].endswith('vẫn chạy cấu hình cũ')
+        assert st['child_pid'] == pid and len(bridge_runs(world)) == 1
+        os.kill(pid, 0)                       # still alive
+    finally:
+        stop_service(svc)
+
+
+def test_fleet_service_retries_at_once_when_the_config_changes_during_backoff(world):
+    fleet_profile(world)
+    (world['tmp'] / 'bridge_exit').write_text('2')            # configuration error: waits BACKOFF_MAX
+    svc = start_service(world, SCT_FLEET_SETTLE='0.6', SCT_FLEET_BACKOFF_MAX='60')
+    try:
+        assert wait_until(lambda: service_status(world).get('last_exit') == 2), service_status(world)
+        time.sleep(1.5)
+        assert len(bridge_runs(world)) == 1      # waiting out the 60 s backoff
+        (world['tmp'] / 'bridge_exit').unlink()
+        edit_env(world, 'map2-key', 'tang-1-v1')
+        assert wait_until(lambda: len(bridge_runs(world)) == 2, timeout=10), service_status(world)
+        assert service_status(world)['config_change'].startswith('retried: config changed at ')
+    finally:
+        stop_service(svc)
+
+
+def test_fleet_service_waits_until_a_half_written_config_settles(world):
+    fleet_profile(world)
+    svc = start_service(world, SCT_FLEET_SETTLE='3')
+    try:
+        assert wait_until(lambda: len(bridge_runs(world)) == 1), service_status(world)
+        cred = world['tmp'] / 'amr_01.credential'
+        end = time.time() + 4
+        while time.time() < end:              # still being written: the stamp changes every half second
+            cred.write_text(cred.read_text() + 'x')
+            time.sleep(0.5)
+        assert len(bridge_runs(world)) == 1
+        assert wait_until(lambda: len(bridge_runs(world)) == 2, timeout=10), service_status(world)
+    finally:
+        stop_service(svc)
+
+
+def test_foreground_fleet_only_warns_when_the_config_changes(world):
+    fleet_runtime(world)
+    fleet_profile(world)
+    sleeper = world['tmp'] / 'sleeper.sh'
+    sleeper.write_text('#!/bin/sh\nexec sleep 30\n')
+    sleeper.chmod(0o755)
+    proc = robot(world, 'fleet', extra_env={'SCT_ROBOT_TEST_EXEC': str(sleeper), 'SCT_FLEET_SETTLE': '0.5'}, popen=True)
+    try:
+        time.sleep(1.5)
+        edit_env(world, 'map2-key', 'tang-1-v1')
+        time.sleep(3)
+        assert proc.poll() is None            # not restarted or stopped: only told
+    finally:
+        proc.send_signal(signal.SIGTERM)
+        out, err = proc.communicate(timeout=10)
+    assert 'robot fleet: cấu hình đổi, dừng và chạy lại robot fleet' in err
+
+
 def test_fleet_service_waits_for_ntp_and_for_a_foreign_bridge(world, tmp_path):
     fleet_profile(world)
     flag = tmp_path / 'ntp_ok'
-    svc = start_service(world, SCT_FLEET_TIME_GATE=f'test -f {flag}')
+    svc = start_service(world, SCT_FLEET_TIME_GATE=f'test -f {flag}', SCT_FLEET_NTP_RETRY='1')
     try:
         assert wait_until(lambda: 'waiting for NTP' in (service_status(world).get('why') or ''))
         assert bridge_runs(world) == []
@@ -942,6 +1417,50 @@ def test_fleet_service_waits_for_ntp_and_for_a_foreign_bridge(world, tmp_path):
         assert wait_until(lambda: len(bridge_runs(world)) == 1, timeout=20), service_status(world)
     finally:
         stop_service(svc)
+
+
+def ntp_gate(tmp_path):
+    """A time gate that records each call and fails until the flag file exists."""
+    gate, calls, flag = tmp_path / 'ntp_gate.sh', tmp_path / 'ntp_calls', tmp_path / 'ntp_ok'
+    gate.write_text(f'#!/bin/sh\ndate +%s.%N >> {calls}\n[ -f {flag} ] && exit 0\n'
+                    'echo "FAIL: time synchronization reference is stale (1845s; maximum 1800s)." >&2\nexit 1\n')
+    gate.chmod(0o755)
+    return gate, calls, flag
+
+
+def test_fleet_service_rechecks_a_failed_ntp_gate_periodically_without_a_config_change(world, tmp_path):
+    fleet_profile(world)
+    gate, calls, flag = ntp_gate(tmp_path)
+    svc = start_service(world, SCT_FLEET_TIME_GATE=str(gate), SCT_FLEET_NTP_RETRY='1.5')
+    try:
+        assert wait_until(lambda: calls.exists() and len(calls.read_text().split()) >= 3, timeout=15)
+        stamps = [float(x) for x in calls.read_text().split()]
+        assert all(b - a >= 1.4 for a, b in zip(stamps, stamps[1:])), stamps   # spaced by the retry, not the 0.2 s poll
+        assert bridge_runs(world) == []
+        assert 'config_change' not in service_status(world)                   # no edit was needed to retry
+        flag.write_text('')
+        assert wait_until(lambda: len(bridge_runs(world)) == 1, timeout=10), service_status(world)
+    finally:
+        stop_service(svc)
+    log = (world['tmp'] / 'service.log').read_text()
+    # One line per reason, not one per check, and one when it clears.
+    assert log.count('waiting for NTP: FAIL: time synchronization reference is stale') == 1, log
+    assert 'checking again every 2 s' in log
+    assert 'NTP check passed' in log
+
+
+def test_fleet_service_retries_a_failed_ntp_gate_after_30_seconds_by_default(world, tmp_path):
+    fleet_profile(world)
+    gate, calls, _ = ntp_gate(tmp_path)
+    svc = start_service(world, SCT_FLEET_TIME_GATE=str(gate))
+    try:
+        assert wait_until(lambda: (service_status(world).get('ntp') or {}).get('ok') is False)
+        time.sleep(0.6)
+        assert 25 <= service_status(world)['next_start_in'] <= 30, service_status(world)
+        assert len(calls.read_text().split()) == 1
+    finally:
+        stop_service(svc)
+    assert 'checking again every 30 s' in (world['tmp'] / 'service.log').read_text()
 
 
 def test_fleet_service_actions_map_to_the_user_unit(world):
@@ -986,3 +1505,193 @@ def test_fleet_service_stops_a_leftover_bridge_of_its_own(world):
         stop_service(svc)
         if leftover.poll() is None:
             leftover.kill()
+
+
+# ---- robot map use: the map half of the MiniPC setup ---------------------------------------
+MAP_FILES = (('tang-1-v1.yaml', 'image: tang-1-v1.pgm\nresolution: 0.05\n'), ('tang-1-v1.pgm', 'P5 1 1 255\n\0'))
+
+
+def map_world(w, identity=True):
+    cfg = w['tmp'] / 'campustour'
+    cfg.mkdir(exist_ok=True)
+    env = cfg / 'fleet-sync.env'
+    text = ''
+    if identity:
+        cred = cfg / 'amr_05.credential'
+        cred.write_text('SECRET-CREDENTIAL\n')
+        text = (f"export FLEET_SYNC_URL='https://api.example.test/api/fleet/v1/sync'\nexport FLEET_ROBOT_CODE='amr_05'\n"
+                f"export FLEET_ROBOT_CREDENTIAL_FILE='{cred}'\n")
+    env.write_text("# set up on 05/12\n" + text + "export FLEET_ROBOT_MAP_KEY='betea-v1'\nexport FLEET_ROBOT_FRAME_ID='map'\n")
+    profile(w, FLEET_ENV_FILE=env, MAP='map2.yaml')
+    return env
+
+
+def map_zip(w, files=MAP_FILES, name='tang-1-v1.zip'):
+    path = w['tmp'] / 'Downloads' / name
+    path.parent.mkdir(exist_ok=True)
+    with zipfile.ZipFile(path, 'w') as zf:
+        for member, text in files:
+            zf.writestr(member, text)
+    return path, hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def fake_systemctl(w, active):
+    fake = w['tmp'] / 'bin'
+    fake.mkdir(exist_ok=True)
+    (fake / 'systemctl').write_text(f'#!/bin/sh\necho {"active" if active else "inactive"}\n')
+    (fake / 'systemctl').chmod(0o755)
+    return {'PATH': f'{fake}:{os.environ["PATH"]}'}
+
+
+def map_use(w, package, sha, *extra, active=False, extra_env=None):
+    return robot(w, 'map', 'use', str(package), '--map-key', 'tang-1-v1', '--frame-id', 'map', '--sha256', sha, *extra,
+                 extra_env={**fake_systemctl(w, active), **(extra_env or {})})
+
+
+def map_snapshot(w, env):
+    return (env.read_text(), w['profile'].read_text(), sorted(p.name for p in (w['root'] / 'robot_maps').iterdir()),
+            (env.parent / 'maps').exists())
+
+
+def test_map_use_unpacks_points_map_and_writes_the_four_lines(world):
+    fleet_runtime(world)
+    env = map_world(world)
+    package, sha = map_zip(world)
+    r = map_use(world, package, sha.upper())
+    assert r.returncode == 0, r.stderr
+    print(r.stdout)
+    assert (world['root'] / 'robot_maps' / 'tang-1-v1' / 'tang-1-v1.yaml').is_file()
+    assert (world['root'] / 'robot_maps' / 'tang-1-v1' / 'tang-1-v1.pgm').is_file()
+    prof = world['profile'].read_text()
+    assert 'MAP=tang-1-v1/tang-1-v1.yaml\n' in prof and 'MAP=map2.yaml' not in prof and 'ROBOT_ID=robot_01\n' in prof
+    kept = env.parent / 'maps' / 'tang-1-v1.zip'
+    assert kept.read_bytes() == package.read_bytes()
+    text = env.read_text()
+    assert text.startswith('# set up on 05/12\n')
+    assert "export FLEET_ROBOT_CODE='amr_05'" in text and 'FLEET_SYNC_URL=' in text
+    assert text.count('FLEET_ROBOT_MAP_KEY=') == 1 and "export FLEET_ROBOT_MAP_KEY='tang-1-v1'" in text
+    assert "export FLEET_ROBOT_FRAME_ID='map'" in text
+    assert f"export FLEET_MAP_PACKAGE_PATH='{kept}'" in text
+    assert f"export FLEET_MAP_PACKAGE_SHA256='{sha}'" in text            # lowercase
+    assert os.stat(env).st_mode & 0o777 == 0o600
+    assert f'✓ SHA256 khớp: {sha}' in r.stdout
+    assert 'Dịch vụ sct-fleet chưa chạy: chạy robot fleet start' in r.stdout
+    assert 'SECRET-CREDENTIAL' not in r.stdout + r.stderr
+    # The launcher reads it back as before.
+    assert dry(world, 'fleet')['argv'].count('map_key:=tang-1-v1') == 1
+
+
+def test_map_use_changes_nothing_when_the_sha256_differs(world):
+    env = map_world(world)
+    package, sha = map_zip(world)
+    before = map_snapshot(world, env)
+    r = map_use(world, package, 'b' * 64)
+    assert r.returncode == 2
+    assert f'SHA256 của tệp là {sha} nhưng web ghi {"b" * 64}: có thể tải nhầm bản đồ.' in r.stderr
+    assert map_snapshot(world, env) == before
+
+
+def test_map_use_asks_which_yaml_when_the_package_has_several(world):
+    env = map_world(world)
+    package, sha = map_zip(world, files=MAP_FILES + (('other.yaml', 'image: tang-1-v1.pgm\n'),))
+    before = map_snapshot(world, env)
+    r = map_use(world, package, sha)
+    assert r.returncode == 2 and 'has 2 map .yaml files (other.yaml, tang-1-v1.yaml)' in r.stderr and '--yaml' in r.stderr
+    assert map_snapshot(world, env) == before
+    r = map_use(world, package, sha, '--yaml', 'other.yaml')
+    assert r.returncode == 0, r.stderr
+    assert 'MAP=tang-1-v1/other.yaml\n' in world['profile'].read_text()
+
+
+def test_map_use_without_an_identity_still_sets_the_map(world):
+    env = map_world(world, identity=False)
+    package, sha = map_zip(world)
+    r = map_use(world, package, sha)
+    assert r.returncode == 0, r.stderr
+    assert "export FLEET_ROBOT_MAP_KEY='tang-1-v1'" in env.read_text()
+    assert 'Chưa có danh tính robot: chạy robot fleet setup với khóa từ web.' in r.stdout
+
+
+def test_map_use_leaves_nothing_half_done_when_a_step_fails(world):
+    env = map_world(world)
+    package, sha = map_zip(world)
+    # A ZIP whose checksum is what the web says but whose content is damaged: unpacking fails.
+    data = bytearray(package.read_bytes())
+    data[40] ^= 0xFF
+    package.write_bytes(bytes(data))
+    sha = hashlib.sha256(bytes(data)).hexdigest()
+    before = map_snapshot(world, env)
+    r = map_use(world, package, sha)
+    assert r.returncode == 2 and 'could not unpack' in r.stderr, r.stderr
+    assert map_snapshot(world, env) == before
+    assert not [p for p in (world['root'] / 'robot_maps').iterdir() if p.name.startswith('.')]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason='root writes into a read-only folder')
+def test_map_use_undoes_the_earlier_steps_when_a_later_one_fails(world):
+    env = map_world(world)
+    package, sha = map_zip(world)
+    folder = world['tmp'] / 'profile'
+    folder.mkdir()
+    prof = folder / 'runtime.env'
+    prof.write_text(world['profile'].read_text())
+    before = (env.read_text(), prof.read_text(), sorted(p.name for p in (world['root'] / 'robot_maps').iterdir()))
+    folder.chmod(0o500)                       # MAP= cannot be written: step 5 of 6 fails
+    try:
+        r = map_use(world, package, sha, extra_env={'SCT_ROBOT_PROFILE': str(prof)})
+    finally:
+        folder.chmod(0o700)
+    assert r.returncode == 2 and 'could not apply the map, nothing was changed' in r.stderr, r.stderr
+    assert (env.read_text(), prof.read_text(), sorted(p.name for p in (world['root'] / 'robot_maps').iterdir())) == before
+    assert not (env.parent / 'maps' / 'tang-1-v1.zip').exists()
+
+
+def test_map_use_waits_for_the_service_to_report(world):
+    map_world(world)
+    package, sha = map_zip(world)
+    world['state'].mkdir(exist_ok=True)
+    at = (dt.datetime.now() + dt.timedelta(seconds=5)).isoformat(timespec='seconds')
+    (world['state'] / 'fleet-service.json').write_text(json.dumps(dict(why='telemetry', sync=dict(
+        state='connected', line='Fleet Sync acknowledged (accepted).', at=at))))
+    r = map_use(world, package, sha, active=True, extra_env={'SCT_FLEET_WAIT': '3'})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert 'Đã lưu. Dịch vụ sct-fleet sẽ tự nạp cấu hình mới' in r.stdout
+    assert '✓ Server đã nhận dữ liệu của amr_05. Quay lại web bấm Cập nhật trạng thái.' in r.stdout
+
+
+# 09/12: the web's "python3 ~/smart-campus-tour/robot/scripts/setup_fleet_sync.py" ran the checkout's older copy on the
+# MiniPC; "robot fleet setup" runs the copy of the launcher's own release.
+FAKE_SETUP = '''import sys
+print("release setup argv=" + repr(sys.argv[1:]))
+print("stdin=" + sys.stdin.readline().strip())
+sys.exit(7)
+'''
+
+
+def test_fleet_setup_runs_the_script_of_its_own_release_with_args_stdin_and_exit_code(tmp_path):
+    release = tmp_path / 'tools-abc123' / 'robot' / 'scripts'
+    release.mkdir(parents=True)
+    shutil.copy(ROBOT, release / 'robot')
+    (release / 'setup_fleet_sync.py').write_text(FAKE_SETUP)
+    link = tmp_path / 'bin' / 'robot'                      # as ~/.local/bin/robot points into the release
+    link.parent.mkdir()
+    link.symlink_to(release / 'robot')
+    env = dict(os.environ, SCT_ROBOT_PROFILE=str(tmp_path / 'no-profile.env'))   # a new MiniPC may have none
+    r = subprocess.run([sys.executable, str(link), 'fleet', 'setup', '--url', 'https://staging.example.test/api/fleet/v1/sync'],
+                       input='amr_05\n', capture_output=True, text=True, env=env, timeout=30)
+    assert r.returncode == 7, r.stdout + r.stderr
+    assert "release setup argv=['--url', 'https://staging.example.test/api/fleet/v1/sync']" in r.stdout
+    assert 'stdin=amr_05' in r.stdout
+    r = subprocess.run([sys.executable, str(link), 'fleet', 'setup'], input='\n', capture_output=True, text=True,
+                       env=env, timeout=30)
+    assert r.returncode == 7 and 'release setup argv=[]' in r.stdout, r.stdout + r.stderr
+    out = subprocess.run([sys.executable, str(link), 'fleet', 'setup', '--dry-run'], capture_output=True, text=True,
+                         env=env, timeout=30)
+    assert json.loads(out.stdout)['argv'][1] == str(release / 'setup_fleet_sync.py')
+
+
+def test_fleet_setup_is_in_the_help_and_url_needs_setup(world):
+    assert 'robot fleet setup [--url URL]' in robot(world, '--help').stdout
+    assert 'setup' in robot(world, 'fleet', '--help').stdout
+    r = robot(world, 'fleet', 'status', '--url', 'https://x.test/sync')
+    assert r.returncode == 2 and '--url goes with "robot fleet setup"' in r.stderr

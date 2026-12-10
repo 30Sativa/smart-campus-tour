@@ -27,6 +27,7 @@ using SmartCampus.Application.Features.Representative.Queries.GetRepresentativeR
 using SmartCampus.Application.Features.RosterEmailCorrection.Commands;
 using SmartCampus.Application.Features.RosterEmailCorrection.Queries;
 using SmartCampus.Application.Features.RosterEmailCorrection;
+using SmartCampus.Application.Features.Representative.Queries.Notifications;
 
 namespace SmartCampus.Api.Controllers;
 
@@ -46,6 +47,11 @@ public sealed class RepresentativeController(ISender sender) : ControllerBase
     public async Task<ActionResult<PagedResponse<RegistrationListItem>>> Registrations([FromQuery] CollectionQueryParameters p,
         [FromQuery] Guid? tourId, [FromQuery] string? state, [FromQuery] string? group, CancellationToken ct) =>
         Ok(Page(await sender.Send(new GetRepresentativeRegistrationsQuery(User.GetRequiredUserId(), ListRequest(p, tourId, state, group)), ct)));
+    /// <summary>The Representative's bell: Staff decisions on their own invitations and email-change requests.</summary>
+    [HttpGet("notifications")]
+    public async Task<ActionResult<BaseResponse<IReadOnlyList<RepresentativeNotification>>>> Notifications([FromQuery] int size = 30,
+        CancellationToken ct = default) =>
+        Ok(Success(await sender.Send(new ListRepresentativeNotificationsQuery(User.GetRequiredUserId(), size), ct)));
     [HttpGet("registrations/{id:guid}")]
     public async Task<ActionResult<BaseResponse<RegistrationDetails>>> Registration(Guid id, CancellationToken ct) =>
         Ok(Success(await sender.Send(new GetRepresentativeRegistrationQuery(id, User.GetRequiredUserId()), ct)));

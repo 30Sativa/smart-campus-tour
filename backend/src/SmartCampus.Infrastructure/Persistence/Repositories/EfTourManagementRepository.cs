@@ -1,4 +1,4 @@
-﻿using System.Linq.Expressions;
+using System.Linq.Expressions;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.Persistence;
@@ -8,11 +8,21 @@ using SmartCampus.Application.Features.Routes;
 using SmartCampus.Application.Features.TourEngagement;
 using SmartCampus.Application.Features.Tours;
 using SmartCampus.Domain.Entities;
+using SmartCampus.Infrastructure.Persistence.Extensions;
+using SmartCampus.Infrastructure.Persistence.Internal;
 
 namespace SmartCampus.Infrastructure.Persistence.Repositories;
 
 public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourManagementRepository
 {
+    public async Task<IReadOnlyList<TourLifecycleStamp>> ListLifecycleStampsAsync(Guid tourId, CancellationToken ct) =>
+        (await db.TourEvents.AsNoTracking()
+            .Where(e => e.TourId == tourId && e.ActorUserId != null &&
+                        (e.EventType == TourLifecycleEvents.Ready || e.EventType == TourLifecycleEvents.Reopened))
+            .Join(db.Users.AsNoTracking(), e => e.ActorUserId, u => (Guid?)u.Id, (e, u) => new { e.Id, e.EventType, e.OccurredAt, UserId = u.Id, u.FullName })
+            .OrderBy(e => e.OccurredAt).ThenBy(e => e.Id).ToArrayAsync(ct))
+        .Select(e => new TourLifecycleStamp(e.EventType, new ActorStamp(e.UserId, e.FullName, e.OccurredAt))).ToArray();
+
     public async Task<IAsyncDisposable> BeginReadAsync(Guid id, CancellationToken ct) =>
         await RegistrationReadSnapshot.ForTourAsync(db, id, ct);
 
@@ -31,18 +41,11 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
         t.OperatorUser == null ? null : new RouteTestParticipantView(t.OperatorUser.Id, t.OperatorUser.FullName, t.OperatorUser.Username),
         null, t.Capacity,
         t.GroupRegistrations.SelectMany(r => r.RosterRows).Count(row => row.IsActive && (row.ParticipationState == RosterParticipationStates.Pending || row.ParticipationState == RosterParticipationStates.Accepted)),
-        t.IsShortNotice ? t.ScheduledStartAt : t.ScheduledStartAt.AddHours(-TourSchedule.RegistrationCloseHours), t.IsShortNotice);
+        t.IsShortNotice ? t.ScheduledStartAt : t.ScheduledStartAt.AddHours(-TourSchedule.RegistrationCloseHours), t.IsShortNotice,
+        null, null, t.StartedAt, t.EndedAt, t.EndReason);
 
-    public Task LockRequestAsync(Guid actor, Guid requestId, CancellationToken ct)
-    {
-        var resource = $"tour-management:{actor:D}:{requestId:D}";
-        return db.Database.ExecuteSqlInterpolatedAsync($"""
-            DECLARE @result int;
-            EXEC @result = sys.sp_getapplock @Resource={resource}, @LockMode='Exclusive',
-                @LockOwner='Transaction', @LockTimeout=10000;
-            IF @result < 0 THROW 51021, 'Tour request lock unavailable.', 1;
-            """, ct);
-    }
+    public Task LockRequestAsync(Guid actor, Guid requestId, CancellationToken ct) =>
+        SqlAppLock.AcquireAsync(db, $"tour-management:{actor:D}:{requestId:D}", 51021, "Tour request lock unavailable.", ct);
 
     public Task<AuditLog?> FindRequestAsync(Guid actor, Guid requestId, CancellationToken ct) =>
         db.AuditLogs.AsNoTracking().SingleOrDefaultAsync(a => a.ActorUserId == actor && a.CorrelationId == requestId &&
@@ -60,7 +63,8 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
             var search = request.Search.Trim();
-            query = query.Where(t => t.Name.Contains(search) || (t.Description != null && t.Description.Contains(search)) || t.Route.Name.Contains(search));
+            query = query.Where(t => t.Name.Contains(search) || (t.Description != null && t.Description.Contains(search))
+                || t.Route.Name.Contains(search) || (t.RouteRevision != null && t.RouteRevision.Name.Contains(search)));
         }
         if (request.State is not null) query = query.Where(t => t.State == request.State);
         query = request.Phase switch
@@ -75,7 +79,6 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
             query = query.Where(t => t.RobotCommands.Any(c => c.Kind == RobotCommandKinds.GoTo && c.State == RobotCommandStates.Unknown));
         if (request.From.HasValue) query = query.Where(t => t.ScheduledStartAt >= request.From.Value);
         if (request.To.HasValue) query = query.Where(t => t.ScheduledStartAt <= request.To.Value);
-        var count = await query.LongCountAsync(ct);
         var ordered = request.Sort switch
         {
             "name" => query.OrderBy(t => t.Name),
@@ -85,8 +88,7 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
             "-createdAt" => query.OrderByDescending(t => t.CreatedAt),
             _ => query.OrderBy(t => t.ScheduledStartAt)
         };
-        return new(await ordered.ThenBy(t => t.Id).Skip((request.Page - 1) * request.Size).Take(request.Size).Select(Summary).ToArrayAsync(ct),
-            request.Page, request.Size, count);
+        return await ordered.ThenBy(t => t.Id).Select(Summary).ToPagedResultAsync(request.Page, request.Size, ct);
     }
 
     public async Task RecordOperatorContactAsync(Guid tourId, Guid actor, DateTimeOffset now, CancellationToken ct)
@@ -139,7 +141,13 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
             .Select(e => new { e.EventType, e.OccurredAt, ActorName = e.ActorUser == null ? null : e.ActorUser.FullName, e.ReasonNote })
             .FirstOrDefaultAsync(ct);
         var hasVideo = await db.Tours.AsNoTracking().AnyAsync(t => t.Id == tourId && t.FallbackVideoUrl != null, ct);
-        return new(TourVideoModes.Of(last?.EventType), last?.OccurredAt, last?.ActorName, last?.ReasonNote, hasVideo);
+        var mode = TourVideoModes.Of(last?.EventType);
+        // ADR-0075 stage 2: the POI chosen since the newest switch; a switch starts the recording over.
+        var selection = mode != TourVideoModes.Fallback ? null : await TourVideoModeReads.SwitchesAndSelections(db, tourId)
+            .OrderByDescending(e => e.Id).Select(e => new { e.EventType, e.DataJson }).FirstOrDefaultAsync(ct);
+        var chosen = selection?.EventType == TourLifecycleEvents.FallbackVideoPoiSelected
+            ? TourFallbackVideoPoi.Parse(selection.DataJson)?.RevisionStopId : null;
+        return new(mode, last?.OccurredAt, last?.ActorName, last?.ReasonNote, hasVideo, chosen);
     }
 
     public async Task<FallbackVideoMarksData?> GetFallbackVideoMarksAsync(Guid tourId, CancellationToken ct) =>
@@ -167,16 +175,8 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
     public async Task<IReadOnlyList<GroupRegistration>> LoadCancellationRegistrationsAsync(Guid id, CancellationToken ct) =>
         await db.GroupRegistrations.Where(r => r.TourId == id).OrderBy(r => r.Id).ToArrayAsync(ct);
 
-    public Task LockRobotReservationsAsync(Guid robotId, CancellationToken ct)
-    {
-        var resource = $"tour-robot-reservation:{robotId:D}";
-        return db.Database.ExecuteSqlInterpolatedAsync($"""
-            DECLARE @result int;
-            EXEC @result = sys.sp_getapplock @Resource={resource}, @LockMode='Exclusive',
-                @LockOwner='Transaction', @LockTimeout=10000;
-            IF @result < 0 THROW 51103, 'Robot reservation lock unavailable.', 1;
-            """, ct);
-    }
+    public Task LockRobotReservationsAsync(Guid robotId, CancellationToken ct) =>
+        SqlAppLock.AcquireAsync(db, $"tour-robot-reservation:{robotId:D}", 51103, "Robot reservation lock unavailable.", ct);
 
     public async Task<IReadOnlyList<TourReservationHold>> GetActiveReservationsAsync(Guid robotId, DateTimeOffset startsAt, DateTimeOffset endsAt, CancellationToken ct) =>
         await db.TourRobotReservations.AsNoTracking().Where(r => r.RobotId == robotId && r.ReleasedAt == null &&
@@ -240,7 +240,43 @@ public sealed class EfTourManagementRepository(ApplicationDbContext db) : ITourM
         await db.RobotCommands.AsNoTracking().Where(c => c.IsOpen).ToArrayAsync(ct);
 
     public Task<Guid?> FindOpenCommandTourAsync(Guid robotId, CancellationToken ct) =>
-        db.RobotCommands.AsNoTracking().Where(c => c.RobotId == robotId && c.IsOpen).Select(c => (Guid?)c.TourId).FirstOrDefaultAsync(ct);
+        db.RobotCommands.AsNoTracking().Where(c => c.RobotId == robotId && c.IsOpen && c.TourId != null).Select(c => c.TourId).FirstOrDefaultAsync(ct);
+
+    public Task<RobotCommand?> LockOpenLoadMapAsync(Guid robotId, CancellationToken ct) =>
+        db.RobotCommands.FromSqlInterpolated($"SELECT * FROM dbo.RobotCommands WITH (UPDLOCK, ROWLOCK) WHERE RobotId = {robotId} AND Kind = {RobotCommandKinds.LoadMap} AND IsOpen = 1").SingleOrDefaultAsync(ct);
+
+    public Task<RobotCommand?> FindOpenLoadMapAsync(Guid robotId, CancellationToken ct) =>
+        db.RobotCommands.AsNoTracking().SingleOrDefaultAsync(c => c.RobotId == robotId && c.Kind == RobotCommandKinds.LoadMap && c.IsOpen, ct);
+
+    public async Task RecordMapLoadSuccessAsync(Guid robotId, Guid? mapVersionId, byte[]? packageSha256, DateTimeOffset now, CancellationToken ct)
+    {
+        var row = await db.RobotMapLoads.SingleOrDefaultAsync(x => x.RobotId == robotId, ct);
+        if (row is null)
+        {
+            row = new RobotMapLoad { RobotId = robotId };
+            db.RobotMapLoads.Add(row);
+        }
+        row.LoadedMapVersionId = mapVersionId;
+        row.LoadedPackageSha256 = mapVersionId is null ? null : packageSha256;
+        row.MapLoadedAt = mapVersionId is null ? null : now;
+        row.LastMapLoadErrorCode = null;
+        row.LastMapLoadErrorAt = null;
+        row.UpdatedAt = now;
+    }
+
+    public async Task RecordMapLoadFailureAsync(Guid robotId, string reasonCode, DateTimeOffset now, CancellationToken ct)
+    {
+        var row = await db.RobotMapLoads.SingleOrDefaultAsync(x => x.RobotId == robotId, ct);
+        if (row is null)
+        {
+            row = new RobotMapLoad { RobotId = robotId };
+            db.RobotMapLoads.Add(row);
+        }
+        // Keep LoadedMapVersionId/LoadedPackageSha256/MapLoadedAt intact: robot keeps its previous map on failure.
+        row.LastMapLoadErrorCode = reasonCode;
+        row.LastMapLoadErrorAt = now;
+        row.UpdatedAt = now;
+    }
 
     public async Task<IReadOnlyList<Guid>> ListRunningTourIdsAsync(CancellationToken ct) =>
         await db.Tours.AsNoTracking().Where(t => t.State == TourRuntime.Running).Select(t => t.Id).ToArrayAsync(ct);

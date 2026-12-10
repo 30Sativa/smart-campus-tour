@@ -1,16 +1,11 @@
 using System.Text.Json;
 using FluentValidation;
 using FluentValidation.Results;
+using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.Routes;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours;
-
-/// <summary>ADR-0075 stage 2: the second of the fallback video at which the recording reaches one POI of the Tour's route.</summary>
-public sealed record FallbackVideoMark(Guid RevisionStopId, int StartSeconds);
-
-/// <summary>The marks as stored: they belong to the one fallback video they were set for.</summary>
-public sealed record FallbackVideoMarksData(string VideoUrl, IReadOnlyList<FallbackVideoMark> Marks);
 
 /// <summary>
 /// ADR-0075 stage 2: Staff set, with the fallback video, where in it each POI starts. The marks are a
@@ -54,22 +49,4 @@ public static class TourFallbackVideoMarks
         TourId = tourId, EventType = TourLifecycleEvents.FallbackVideoMarksSet, OccurredAt = now, ActorUserId = actor,
         DataJson = JsonSerializer.Serialize(new FallbackVideoMarksData(videoUrl, marks), Json)
     };
-}
-
-/// <summary>The rules a request's marks follow before the route is read.</summary>
-public sealed class FallbackVideoMarksValidator : AbstractValidator<IReadOnlyList<FallbackVideoMark>>
-{
-    public FallbackVideoMarksValidator()
-    {
-        RuleFor(marks => marks.Count).LessThanOrEqualTo(TourFallbackVideoMarks.MaxMarks)
-            .WithMessage($"Tối đa {TourFallbackVideoMarks.MaxMarks} mốc thời gian.");
-        RuleFor(marks => marks).Must(marks => marks.Select(m => m.RevisionStopId).Distinct().Count() == marks.Count)
-            .WithMessage("Mỗi điểm dừng chỉ có một mốc thời gian.");
-        RuleForEach(marks => marks).ChildRules(mark =>
-        {
-            mark.RuleFor(m => m.RevisionStopId).NotEmpty();
-            mark.RuleFor(m => m.StartSeconds).InclusiveBetween(0, TourFallbackVideoMarks.MaxSeconds)
-                .WithMessage("Mốc thời gian phải nằm trong video.");
-        });
-    }
 }

@@ -1,35 +1,5 @@
 namespace SmartCampus.Application.Features.Tours;
 
-/// <summary>Why a POI was chosen as the next stop of a voting route (ADR-0065 rule 6).</summary>
-public static class NextStopReasons
-{
-    public const string Vote = "VOTE";
-    public const string TieDefault = "TIE_DEFAULT";
-    public const string NoVotes = "NO_VOTES";
-    public const string LockedFallback = "LOCKED_FALLBACK";
-    public const string SingleCandidate = "SINGLE_CANDIDATE";
-}
-
-public enum NextStopOutcome
-{
-    /// <summary><see cref="NextStopChoice.WinnerStopId"/> is the next POI.</summary>
-    Chosen,
-    /// <summary>POIs remain but every one is locked: the robot waits (ADR-0065 rule 8).</summary>
-    AllRemainingLocked,
-    /// <summary>Every POI was visited or skipped: the next target is the end.</summary>
-    End
-}
-
-/// <summary>A route stop as the chooser sees it.</summary>
-public sealed record NextStopOption(Guid StopId, int StopOrder);
-
-/// <summary>Votes for one candidate.</summary>
-public sealed record NextStopCount(Guid StopId, int Votes);
-
-/// <summary><see cref="Counts"/> lists every candidate in StopOrder, with zero for those nobody voted for.</summary>
-public sealed record NextStopChoice(NextStopOutcome Outcome, Guid? WinnerStopId, string? Reason, int WinnerVotes,
-    IReadOnlyList<NextStopCount> Counts);
-
 /// <summary>
 /// The fixed server rules of ADR-0065 (rules 2, 3, 6 and 8), with no I/O. Candidates are the stops neither visited
 /// (arrived or skipped) nor locked. One candidate wins outright; otherwise the most votes win, and a tie, including no

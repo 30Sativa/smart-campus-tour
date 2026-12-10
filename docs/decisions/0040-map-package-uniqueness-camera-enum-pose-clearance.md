@@ -14,7 +14,9 @@ Three inputs were looser than the system needs. The same package could be upload
 1. A package whose SHA-256 equals an existing version in the same `AreaKey` returns 409 `MAP_PACKAGE_DUPLICATE`, "Gói này đã được tải lên ở <tên khu vực> · v<N>."
 2. `UX_MapVersions_Area_PackageSha256` on `(AreaKey, PackageSha256)` is the final guard. The area lock serializes uploads, so the application check normally answers first.
 3. A retry with the same `requestId` still returns the original version, because that check runs first.
-4. The same package in a different area stays allowed. An area is a place, and two places can share a file.
+4. *(Amended 2026-12-04 — active cross-area uniqueness at the application layer)* Originally, the same package in a different area stayed allowed. That rule is superseded for **active** (`RetiredAt == null`) versions at the application layer only (keeping `UX_MapVersions_Area_PackageSha256` and the SQL schema unchanged so immutable retired history and existing data stay intact):
+   - `CreateMapVersionCommandHandler` rejects an upload to another area (new or existing) with 409 `MAP_PACKAGE_DUPLICATE` if any active `MapVersion` in another area holds the same `PackageSha256`, naming the active area and version. Once that other version is retired (`RetiredAt != null`), uploading the same package to a different area is allowed.
+   - `ReopenMapVersionCommandHandler` rejects reopening a retired `MapVersion` with 409 `MAP_PACKAGE_DUPLICATE` if another active `MapVersion` currently holds the same `PackageSha256`, naming the active area and version. Once the other active version is retired, reopening succeeds.
 5. The upgrade stops with a message listing each area, its versions and the SHA-256 if duplicates exist. It deletes and rewrites nothing, because versions are immutable evidence that other rows reference. Choosing which version stays is a reviewed data change.
 
 ### Camera preset enum

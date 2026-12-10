@@ -30,7 +30,7 @@ except ImportError:
 
 STEPS_PER_MM = 26.184875     # stm32_bridge steps_per_meter / 1000
 CAP_MM_S = 250
-SEND_PERIOD = 0.05           # 20 Hz, same as stm32_bridge send_rate_hz
+SEND_PERIOD = 0.05           # 20 Hz (stm32_bridge sent at 20 Hz until 12/2026, now 50 Hz)
 
 
 def bridge_running():

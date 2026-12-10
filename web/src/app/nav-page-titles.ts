@@ -20,12 +20,12 @@ export const NAV_PAGE_PAIRS: NavPagePair[] = [
   { area: 'staff', path: '/staff/live', file: 'staff/LiveOperationsPage.tsx', heading: 'PageHeader' },
   { area: 'staff', path: '/staff/digital-twin', file: 'staff/DigitalTwinPage.tsx', heading: 'PageHeader' },
   { area: 'staff', path: '/staff/robot', file: 'staff/RobotPage.tsx', heading: 'PageHeader' },
+  { area: 'staff', path: '/staff/engagement', file: 'staff/EngagementPage.tsx', heading: 'PageHeader' },
   { area: 'staff', path: '/staff/schedule', file: 'staff/SchedulePage.tsx', heading: 'PageHeader' },
   { area: 'staff', path: '/staff/manage/registrations/pending', file: 'staff/manage/StaffManageRegistrationsPage.tsx', heading: 'PageHeader' },
   { area: 'staff', path: '/staff/manage/pois', file: 'staff/manage/StaffManagePoisPage.tsx', heading: 'PageHeader' },
   { area: 'staff', path: '/staff/manage/routes', file: 'staff/manage/StaffManageRouteCatalogPage.tsx', heading: 'PageHeader' },
   { area: 'staff', path: '/staff/history', file: 'staff/TourHistoryPage.tsx', heading: 'PageHeader' },
-  { area: 'staff', path: '/staff/engagement', file: 'staff/EngagementPage.tsx', heading: 'PageHeader' },
 
   { area: 'admin', path: '/admin/accounts', file: 'admin/AdminAccountsPage.tsx', heading: 'PageHeader' },
   { area: 'admin', path: '/admin/roles', file: 'admin/RolesPage.tsx', heading: 'PageHeader' },

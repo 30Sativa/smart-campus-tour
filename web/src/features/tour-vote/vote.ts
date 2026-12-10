@@ -22,6 +22,11 @@ export type TourBallot = {
   myVote: string | null
   locked: BallotLockedStop[]
   decision: BallotDecision | null
+  /**
+   * Student view only (ADR-0075 update 2026-12-02): the ballot is open, but Viewers may not vote while the Tour plays the
+   * fallback video. Votes cast before still count.
+   */
+  paused: boolean
 }
 /** What the Operator's Next leads to: a POI, or the end. */
 export type NextTarget = { kind: 'POI' | 'END'; stopId: string | null; name: string }
@@ -55,6 +60,7 @@ export function readBallot(raw: unknown): TourBallot | null {
     decision: decision && text(decision.stopId)
       ? { stopId: text(decision.stopId), name: text(decision.name) || 'POI', reason: text(decision.reason), votes: count(decision.votes) }
       : null,
+    paused: value.paused === true,
   }
 }
 
@@ -95,14 +101,66 @@ export function leadingCandidate(ballot: TourBallot, leadingStopId?: string | nu
   return ballot.candidates.find(candidate => candidate.stopId === leadingStopId) ?? null
 }
 
-/** A refused vote in the Viewer's words (409 VOTE_CLOSED / VOTE_CANDIDATE_INVALID). */
+/**
+ * One line about a candidate: the first sentence of its stop's description, so two choices can be told apart at a
+ * glance (ADR-0091 update 2026-12-10). The stop is matched by revision stop id, else by POI id; '' when none says more.
+ */
+export function candidateSummary(candidate: BallotCandidate, stops: { id: string; stopId?: string | null; description: string }[]): string {
+  const stop = stops.find(item => (item.stopId && item.stopId === candidate.stopId) || item.id === candidate.poiId)
+  const text = stop?.description.trim() ?? ''
+  return text.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? text
+}
+
+/** Why a Viewer cannot vote while the fallback video plays (ADR-0075). */
+export const VOTE_PAUSED_TEXT = 'Đang phát bản ghi hành trình nên tạm dừng bầu chọn. Bạn bầu lại được khi hình trực tiếp trở lại.'
+
+/** A refused vote in the Viewer's words (409 VOTE_CLOSED / VOTE_PAUSED / VOTE_CANDIDATE_INVALID). */
 export function voteRefusal(error: unknown): string {
   if (error instanceof ApiError) {
     let code: unknown
     try { code = (JSON.parse(error.body) as { errors?: { code?: unknown } }).errors?.code } catch { code = undefined }
     if (code === 'VOTE_CLOSED') return 'Đã hết giờ bầu chọn ở điểm này, phiếu vừa gửi không được tính.'
+    if (code === 'VOTE_PAUSED') return VOTE_PAUSED_TEXT
     if (code === 'VOTE_CANDIDATE_INVALID') return 'Điểm này không còn trong danh sách bầu, có thể vừa tạm khóa. Hãy chọn điểm khác.'
     if (error.status === 401) return 'Phiên xem đã kết thúc nên chưa bầu được.'
   }
   return 'Chưa gửi được phiếu. Kiểm tra kết nối rồi thử lại.'
+}
+
+/**
+ * ADR-0091: how one route stop looks in the Viewer Twin and its stop card, by priority
+ * CURRENT > LOCKED > VOTABLE > NEXT > VISITED > SKIPPED > REMAINING. Taken from the server's progress, lock list and
+ * ballot only, never from `StopOrder`. A stop no ballot can reach (ADR-0065 covers every leg) is simply REMAINING.
+ */
+export type StopTwinState = 'CURRENT' | 'LOCKED' | 'VOTABLE' | 'NEXT' | 'VISITED' | 'SKIPPED' | 'REMAINING'
+export type StopTwinView = { state: StopTwinState; votes: number | null; mine: boolean; lockReason: string | null }
+/** The stop as the snapshot carries it (`PoiDetail` fits): `id` is the POI, `stopId` the revision stop on voting Tours. */
+export type TwinStopInput = { id: string; stopId?: string | null; progress?: StopProgress | null; lockReason?: string | null }
+
+export function stopTwinState(stop: TwinStopInput, ballot: TourBallot | null, locked: BallotLockedStop[]): StopTwinView {
+  const key = stop.stopId || stop.id
+  const done = stop.progress === 'VISITED' || stop.progress === 'SKIPPED'
+  const lock = locked.find(item => item.stopId === key)
+  const lockReason = lock ? lock.reason || null : !done && stop.lockReason ? stop.lockReason : null
+  const candidate = ballot?.candidates.find(item => item.stopId === key || (!stop.stopId && item.poiId === stop.id)) ?? null
+  const mine = Boolean(candidate && ballot?.myVote === candidate.stopId)
+  const view = (state: StopTwinState): StopTwinView => ({ state, votes: candidate ? candidate.votes : null, mine, lockReason })
+  if (stop.progress === 'CURRENT') return view('CURRENT')
+  if (lock || lockReason) return view('LOCKED')
+  if (candidate && !ballot?.decision) return view('VOTABLE')
+  if (stop.progress === 'NEXT' || (ballot?.decision && ballot.decision.stopId === key)) return view('NEXT')
+  if (stop.progress === 'VISITED') return view('VISITED')
+  if (stop.progress === 'SKIPPED') return view('SKIPPED')
+  return view('REMAINING')
+}
+
+/** Where the ballot stands at `now`: none, taking votes, paused by the fallback video, past its deadline, or decided. */
+export type BallotPhase = 'NONE' | 'OPEN' | 'PAUSED' | 'CLOSING' | 'DECIDED'
+
+export function ballotPhase(ballot: TourBallot | null, now: number): BallotPhase {
+  if (!ballot) return 'NONE'
+  if (ballot.decision) return 'DECIDED'
+  if (ballot.paused) return 'PAUSED'
+  const left = secondsLeft(ballot.closesAt, now)
+  return ballot.open && (left === null || left > 0) ? 'OPEN' : 'CLOSING'
 }

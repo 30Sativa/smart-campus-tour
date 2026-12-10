@@ -16,12 +16,7 @@ public interface IStudentTourViewReader
     /// Q&amp;A snapshot (§7.1). Null in every other step, including while navigating towards the stop.
     /// </summary>
     Task<AssistantPoi?> FindCurrentPoiAsync(Guid tourId, CancellationToken ct);
+
+    /// <summary>ADR-0081: the text of a narration revision that is APPROVED or SUPERSEDED; null for a draft or none.</summary>
+    Task<string?> FindApprovedNarrationTextAsync(Guid narrationRevisionId, CancellationToken ct);
 }
-
-public sealed record StudentTourStopData(int Order, Guid PoiId, string Name, string? Description, string? NarrationText,
-    string? AudioUrl, int? NarrationSeconds, int DwellSeconds);
-
-/// <param name="VideoEvent">ADR-0075: the Tour's newest video switch event type and time; null while it never switched.</param>
-public sealed record StudentTourViewData(string State, string? CurrentStep, string? OperationalStatus, bool IsHeld,
-    Guid? CurrentPoiId, Guid? LastArrivedPoiId, IReadOnlyList<StudentTourStopData> Stops,
-    string? VideoEvent = null, DateTimeOffset? VideoEventAt = null);

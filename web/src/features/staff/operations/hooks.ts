@@ -59,7 +59,7 @@ const RUNNING_QUERY: TourListQuery = { phase: 'RUNNING', sort: 'scheduledStartAt
 export type RunningSituation = Pick<TourExecutionSummary, 'operationalStatus' | 'assistanceReason' | 'currentStep' | 'commandState'>
 export type RunningTour = { tour: TourSummary; execution: RunningSituation | null }
 
-function situationOf(detail: TourDetails): RunningSituation | null {
+export function situationOf(detail: TourDetails): RunningSituation | null {
   const execution = detail.execution
   return execution ? { operationalStatus: execution.operationalStatus, assistanceReason: execution.assistanceReason,
     currentStep: execution.currentStep, commandState: execution.command?.state ?? null } : null
@@ -160,6 +160,15 @@ export function useSetVideoMode() {
   })
 }
 
+/** ADR-0075 stage 2: choose the POI the fallback recording plays from. */
+export function useSelectFallbackVideoPoi() {
+  const onSettled = useRefreshTours()
+  return useMutation({
+    mutationFn: ({ id, revisionStopId }: { id: string; revisionStopId: string }) => toursApi.selectFallbackVideoPoi(id, revisionStopId),
+    onSettled,
+  })
+}
+
 /** ADR-0065: lock (`locked: true`) or unlock a POI of a voting Tour. */
 export function useStopLock() {
   const onSettled = useRefreshTours()
@@ -174,6 +183,15 @@ export function useRetryLeg() {
   const onSettled = useRefreshTours()
   return useMutation({
     mutationFn: ({ id, requestId, rowVersion }: TourWrite) => toursApi.retryLeg(id, { requestId, expectedRowVersion: rowVersion }),
+    onSettled,
+  })
+}
+
+/** ADR-0087: after a backend restart, take the Tour back from where the robot reported it stands. */
+export function useContinueAfterRestart() {
+  const onSettled = useRefreshTours()
+  return useMutation({
+    mutationFn: ({ id, requestId, rowVersion }: TourWrite) => toursApi.continueAfterRestart(id, { requestId, expectedRowVersion: rowVersion }),
     onSettled,
   })
 }

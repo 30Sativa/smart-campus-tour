@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Abstractions.Persistence;
 using System.Reflection;
 using SmartCampus.Application.Features.Routes;
 using SmartCampus.Domain.Entities;
