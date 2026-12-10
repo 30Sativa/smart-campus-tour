@@ -540,6 +540,7 @@ const MAPPING_END_REASON: Record<string, string> = {
   MAP_TOPIC_SILENT: 'Robot không còn nhận được bản đồ đang dựng nên không lưu được.',
   LAUNCH_FAILED: 'Robot không khởi động được chế độ quét bản đồ.',
   NAV_STOP_FAILED: 'Robot không tắt được điều hướng để bắt đầu quét.',
+  BAD_COMMAND: 'Lệnh không hợp lệ: bridge trên MiniPC không đọc được lệnh quét (thường do bridge cũ hơn máy chủ). Cập nhật bridge trên MiniPC rồi bắt đầu lại.',
   START_TIMEOUT: 'Robot không báo đã bắt đầu quét trong thời gian chờ.',
   STOP_TIMEOUT: 'Robot không báo đã lưu xong trong thời gian chờ.',
   ROBOT_LOST: 'Mất liên lạc với robot trong lúc quét.',

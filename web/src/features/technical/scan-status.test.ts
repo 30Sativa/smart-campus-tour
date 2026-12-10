@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { formatTime } from '../../components/ui/date-time'
 import type { MappingSessionView } from './api/mapping-sessions'
 import { poseOnPreview, scanStatusLine } from './scan-status'
+import { mappingEndReasonText } from './technical-format'
 
 const NOW = Date.parse('2026-12-10T03:00:00Z')
 const ago = (ms: number) => new Date(NOW - ms).toISOString()
@@ -78,6 +79,14 @@ describe('scan status line', () => {
     expect(line({ startCommand: command('EXPIRED', 'START_TIMEOUT') })?.text).toBe('Không bật được chế độ quét: Robot không báo đã bắt đầu quét trong thời gian chờ.')
     expect(line({ startCommand: command('FAILED', 'WEIRD_THING') })?.text).toBe('Không bật được chế độ quét: Lỗi chưa rõ (mã WEIRD_THING).')
     expect(line({ startCommand: command('CANCELLED') })?.kind).toBe('start_failed')
+  })
+
+  it('says a command the bridge could not read is invalid, and to update the bridge', () => {
+    expect(line({ startCommand: command('FAILED', 'BAD_COMMAND') })).toMatchObject({
+      kind: 'start_failed', tone: 'danger', text: 'Không bật được chế độ quét: lệnh không hợp lệ',
+      hint: { before: 'Cập nhật bridge trên MiniPC rồi bắt đầu lại.' },
+    })
+    expect(mappingEndReasonText('BAD_COMMAND')).toContain('Cập nhật bridge trên MiniPC rồi bắt đầu lại.')
   })
 
   it('says it is saving while the stop runs or the session is saving', () => {

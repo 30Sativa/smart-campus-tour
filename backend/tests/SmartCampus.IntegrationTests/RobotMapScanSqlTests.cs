@@ -148,6 +148,33 @@ public sealed partial class RobotIntegritySqlTests
     }
 
     [SchemaV11Fact]
+    public async Task RobotMapScan_ABridgeThatCannotParseStartMapping_FailsTheSessionWithBadCommand()
+    {
+        await using var h = await Harness.Create();
+        await h.Database.ExecuteAsync($"UPDATE dbo.Robots SET AssignedMapVersionId = NULL, AssignedAreaKey = NULL, MapAssignedAt = NULL, MapAssignedByUserId = NULL WHERE RobotCode = '{Second}';");
+        var second = await h.Robot(Second);
+        await h.Polled(Second);
+        var session = await h.Send(new StartMappingSessionCommand(h.TechnicalId, Guid.NewGuid(), second.Id, "other", null));
+        var stream = Guid.NewGuid();
+        var start = await h.Send(new PollRobotCommandCommand(Second, stream));
+        Assert.Equal(RobotCommandKinds.StartMapping, start.Command!.Kind);
+
+        // DELIVERED, never ACCEPTED: the terminal failure is taken directly, and a repeat is a duplicate.
+        var ack = await h.Send(new ReportCommandResultCommand(Second, start.Command.Id, null, stream, CommandResultPhases.Terminal,
+            RobotCommandStates.Failed, MappingEndReasons.BadCommand, DateTimeOffset.UtcNow));
+        Assert.Equal((true, false, RobotCommandStates.Failed), (ack.Accepted, ack.Duplicate, ack.CommandState));
+        var repeat = await h.Send(new ReportCommandResultCommand(Second, start.Command.Id, null, stream, CommandResultPhases.Terminal,
+            RobotCommandStates.Failed, MappingEndReasons.BadCommand, DateTimeOffset.UtcNow));
+        Assert.True(repeat.Duplicate);
+
+        var failed = await h.Send(new GetMappingSessionQuery(session.Id));
+        Assert.Equal((MappingSessionStates.Failed, "BAD_COMMAND"), (failed.State, failed.EndReason));
+        Assert.Equal((RobotCommandStates.Failed, "BAD_COMMAND"), (failed.StartCommand?.Status, failed.StartCommand?.FailureReason));
+        await using var db = h.Context();
+        Assert.False(await db.RobotCommands.AnyAsync(c => c.RobotId == second.Id && c.IsOpen));
+    }
+
+    [SchemaV11Fact]
     public async Task RobotMapScan_CancelWhileScanning_QueuesADiscard_AndAFailedStartLeavesNoVersion()
     {
         await using var h = await Harness.Create();

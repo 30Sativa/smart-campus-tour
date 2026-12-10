@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from .commands import CommandExecutor, LoadMapCommand, parse_poll_response
+from .commands import CommandExecutor, LoadMapCommand, parse_poll_response, readable_command
 from .http_client import HttpResponse, TransportFailure
 
 
@@ -110,8 +110,15 @@ class FleetCommandWorker:
         try:
             command = parse_poll_response(response.body)
         except ValueError as error:
-            self._note(f'Poll response ignored: {error}.')
-            return False
+            command_id, kind = readable_command(response.body)
+            if command_id is None:
+                # Nothing to answer: without a commandId no result can reach the backend.
+                self._note(f'Poll response ignored: {error}.')
+                return False
+            # An unknown kind (bridge older than the backend) or a bad field: fail it visibly, never silently.
+            self.executor.report_bad_command(command_id, kind, stream_id, str(error))
+            self._last_poll_success = self.monotonic()
+            return True
         self._last_poll_success = self.monotonic()
         if command is not None:
             self.executor.handle(command, stream_id)
