@@ -736,9 +736,11 @@ public sealed class BusinessFlowIntegrationTests
         await database.InsertUserAsync(true, username: "flow.admin", roles: ["ADMIN"]);
         var robotId = Guid.NewGuid();
         var robotCredential = FleetRobotCredentialHash.Create();
+        // Not waiting for inspection: a robot held after a Tour (NeedsInspection) may not run a POI check or a route test
+        // (ADR-0098 ROBOT_HELD_FOR_TOUR), and this flow drives both.
         await database.ExecuteAsync($"""
             INSERT dbo.Robots(Id, RobotCode, SourceType, CredentialHash, IsDispatchEnabled, NeedsInspection, CreatedAt)
-            VALUES ('{robotId:D}', N'flow_physical', 'PHYSICAL', 0x{Convert.ToHexString(robotCredential.Hash)}, 0, 1, SYSDATETIMEOFFSET());
+            VALUES ('{robotId:D}', N'flow_physical', 'PHYSICAL', 0x{Convert.ToHexString(robotCredential.Hash)}, 0, 0, SYSDATETIMEOFFSET());
             """);
         await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(database.ConnectionString, EvidenceCloudinary);
 
