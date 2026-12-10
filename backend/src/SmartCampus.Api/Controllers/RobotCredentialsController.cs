@@ -10,11 +10,6 @@ using SmartCampus.Application.Features.RobotCredentials;
 
 namespace SmartCampus.Api.Controllers;
 
-public sealed record RobotCredentialSecretResponse(string Secret, string Hint, DateTimeOffset IssuedAt);
-public sealed record RobotCredentialRevocationResponse(string RobotCode, string Status, string? Hint);
-public sealed record StaffRobotConnectionStatus(
-    Guid Id, string RobotCode, string? DisplayName, string ConnectionStatus, DateTimeOffset? LastSyncReceivedAt);
-
 [ApiController]
 [Route("api")]
 public sealed class RobotCredentialsController(ISender sender) : ControllerBase

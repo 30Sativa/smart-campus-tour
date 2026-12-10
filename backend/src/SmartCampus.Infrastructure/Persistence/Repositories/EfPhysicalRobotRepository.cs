@@ -17,7 +17,19 @@ public sealed class EfPhysicalRobotRepository(ApplicationDbContext dbContext) : 
             .Include(robot => robot.AssignedMapVersion).ThenInclude(map => map!.AreaKeyNavigation)
             .Include(robot => robot.MapAssignedByUser)
             .Include(robot => robot.CurrentTour)
+            .Include(robot => robot.RobotMapLoad)
+            .Include(robot => robot.HostMovedToRobot)
             .OrderBy(robot => robot.DisplayName).ThenBy(robot => robot.RobotCode)
+            .ToArrayAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<RobotCommand>> ListOpenLoadMapCommandsAsync(CancellationToken cancellationToken) =>
+        await dbContext.RobotCommands.AsNoTracking()
+            .Where(command => command.Kind == RobotCommandKinds.LoadMap && command.IsOpen)
+            .ToArrayAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<RobotCommand>> ListOpenNavCommandsAsync(CancellationToken cancellationToken) =>
+        await dbContext.RobotCommands.AsNoTracking()
+            .Where(command => command.Purpose == RobotCommandPurposes.Nav && command.IsOpen)
             .ToArrayAsync(cancellationToken);
 
     public async Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksAsync(CancellationToken cancellationToken) =>

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Info, TriangleAlert } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { LoadErrorPanel, PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
@@ -115,14 +116,37 @@ export default function StaffManageRouteDetailsPage() {
   const viewedSave = value.revisionHistory.find(revision => revision.revisionId === value.revisionId)
   const status = staffRouteStatus(value)
   return <AdminPage>
-    <PageHeader eyebrow="Nội dung tham quan" back={{ to: '/staff/manage/routes', label: 'Danh mục tuyến' }} title={value.name} description={statusLine(value, retiredPoi)} action={<div className="flex max-w-xl flex-col items-end gap-1.5"><div className="flex flex-wrap justify-end gap-2"><Link className={buttonClass('secondary')} to={`/staff/manage/routes/${value.routeId}/edit`}>Sửa tuyến</Link>{isCurrentRevision && <UpdateRouteMapButton route={value} />}{!value.isSubmitted && isCurrentRevision && <button className={buttonClass('primary')} disabled={!canSubmit} onClick={() => void submitMutation.mutateAsync(value).catch(() => undefined)}>{submitMutation.isPending ? 'Đang gửi…' : 'Gửi chạy thử'}</button>}</div><p className="text-right text-xs text-[#64748b]">Lưu sẽ tạo bản mới; Tour đã tạo vẫn dùng bản cũ.</p><details className="text-right text-xs text-[#64748b]"><summary className="cursor-pointer">Khi nào phải chạy thử lại?</summary><div className="mt-1 space-y-1 text-left"><p><b>{RERUN_NEEDED.lead}</b>{RERUN_NEEDED.rest}</p><p><b>{RESULT_KEPT.lead}</b>{RESULT_KEPT.rest}</p></div></details></div>} />
+    <PageHeader eyebrow="Nội dung tham quan" back={{ to: '/staff/manage/routes', label: 'Danh mục tuyến' }} title={value.name} description={statusLine(value, retiredPoi)} action={<>
+      <Link className={buttonClass('secondary')} to={`/staff/manage/routes/${value.routeId}/edit`}>Sửa tuyến</Link>
+      {!value.isSubmitted && isCurrentRevision && <button className={buttonClass('primary')} disabled={!canSubmit} onClick={() => void submitMutation.mutateAsync(value).catch(() => undefined)}>{submitMutation.isPending ? 'Đang gửi…' : 'Gửi chạy thử'}</button>}
+    </>} />
+    <section className={`${panelClass} mb-4 min-w-0 p-4`} aria-label="Thông tin cập nhật tuyến">
+      <div className="flex items-start gap-3">
+        <Info size={18} className="mt-0.5 shrink-0 text-[#2d719e]" aria-hidden="true" />
+        <div className="min-w-0 text-[13px] leading-5">
+          <p className="font-medium text-[#334155]">Lưu sẽ tạo bản mới; Tour đã tạo vẫn dùng bản cũ.</p>
+          <details className="mt-2 text-[#64748b]">
+            <summary className="cursor-pointer font-medium text-[#2d719e] focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2">Khi nào phải chạy thử lại?</summary>
+            <div className="mt-2 space-y-2 text-[#475569]"><p><b>{RERUN_NEEDED.lead}</b>{RERUN_NEEDED.rest}</p><p><b>{RESULT_KEPT.lead}</b>{RESULT_KEPT.rest}</p></div>
+          </details>
+        </div>
+      </div>
+      {isCurrentRevision && <div className="mt-4 border-t border-[#f1f5f9] pt-4"><UpdateRouteMapButton route={value} /></div>}
+    </section>
     <div className="mb-4 space-y-2">
       {!isCurrentRevision && <Notice tone="warn">{viewedSave ? `Đây là ${revisionLabel(viewedSave, true)}, chỉ xem được.` : `Đây là phiên bản ${value.revisionNumber}, chỉ xem được.`}</Notice>}
       {/* One "Sửa tuyến" button, in the header: the banner and the notice below only say what to do. */}
       <RouteFailBanner route={value} nextStep={isCurrentRevision ? FAIL_NEXT_STEPS : undefined} />
       {isCurrentRevision && <NewerPoiRevisionNotice route={value} />}
       {retiredPoi && <Notice tone="warn">
-        Tuyến có POI đã ngưng dùng: {value.retiredPoiNames!.join(', ')}. Không tạo được Tour mới trên phiên bản này; Tour đã tạo vẫn chạy như cũ. Bấm Sửa tuyến ở đầu trang để lưu phiên bản mới không có POI này, hoặc dùng lại POI.
+        <div className="flex items-start gap-3">
+          <TriangleAlert size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <div className="min-w-0 break-words">
+            <p className="font-semibold">Chưa thể tạo Tour mới</p>
+            <p className="mt-1">Tuyến có POI đã ngưng dùng: {value.retiredPoiNames!.join(', ')}. Không tạo được Tour mới trên phiên bản này; Tour đã tạo vẫn chạy như cũ.</p>
+            <p className="mt-2">Bấm <span className="font-semibold">Sửa tuyến</span> ở đầu trang để lưu phiên bản mới không có POI này, hoặc dùng lại POI.</p>
+          </div>
+        </div>
       </Notice>}
       {notice && <div role={submitMutation.isSuccess ? 'status' : undefined}><Notice role="none" tone={notice.tone}><div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 flex-1">{notice.text}</p>

@@ -180,7 +180,7 @@ public sealed class FleetCommandsHttpTests
         await using (var db = b.W.H.Context())
             goTo = await db.RobotCommands.AsNoTracking().SingleAsync();
         var goToPath = $"/api/fleet/commands/v1/{goTo.Id}/results";
-        var accepted = await b.Post(goToPath, b.ResultBody(goTo.Id, goTo.LegId, "result-accepted.json"));
+        var accepted = await b.Post(goToPath, b.ResultBody(goTo.Id, goTo.LegId!.Value, "result-accepted.json"));
         Assert.Equal((HttpStatusCode.OK, (true, false, "ACCEPTED")), (accepted.Status, Ack(accepted.Body)));
 
         await b.W.H.Send(new EndTourEarlyCommand(b.W.H.TourId, b.W.H.OperatorId, new(Guid.NewGuid(), await b.W.H.Version(), "Mưa lớn")));
@@ -192,7 +192,7 @@ public sealed class FleetCommandsHttpTests
 
         var cancelPath = $"/api/fleet/commands/v1/{command.GetProperty("commandId").GetGuid()}/results";
         Assert.Equal((true, false, "ACCEPTED"), Ack((await b.Post(cancelPath, b.ResultBody(command, "result-accepted.json"))).Body));
-        var terminal = b.ResultBody(goTo.Id, goTo.LegId, "result-terminal-arrived.json");
+        var terminal = b.ResultBody(goTo.Id, goTo.LegId!.Value, "result-terminal-arrived.json");
         terminal["outcome"] = "CANCELLED";
         Assert.Equal((true, false, "CANCELLED"), Ack((await b.Post(goToPath, terminal)).Body));
         await using (var db = b.W.H.Context())

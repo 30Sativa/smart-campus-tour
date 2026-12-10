@@ -25,7 +25,7 @@ public sealed partial class RobotIntegritySqlTests
         await RobotReadinessTestSupport.AssignAndReportAsync(h.Services, h.Database.ConnectionString, First, h.PilotMap.Id, h.TechnicalId);
         var photos = new[] { EvidencePhoto(h.TechnicalId), EvidencePhoto(h.TechnicalId) };
         RecordMapDeploymentRequest Request(Guid requestId, IReadOnlyList<string>? sent) =>
-            new(requestId, First, h.PilotMap.PackageSha256, true, true, "Ảnh màn hình định vị.", sent);
+            new(requestId, First, h.PilotMap.PackageSha256, true, "Ảnh màn hình định vị.", sent);
 
         var requestId = Guid.NewGuid();
         var saved = await h.Send(new RecordMapDeploymentCommand(h.TechnicalId, h.PilotMap.Id, Request(requestId, photos)));

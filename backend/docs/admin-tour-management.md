@@ -48,6 +48,9 @@ scoped to the authenticated Staff, so retry under the same account.
    routeId = activeRouteId, no assigned robot or running step. Representative
    `GET /api/representative/tours` and `/tours/{id}` now read it without changes
    to their existing registration flow. Creating a Tour is not READY or Start.
+   While a RUNNING Tour is OBSERVING a stop with a narration file, GET Tour also returns
+   `narration {poiId, audioUrl, startsAt, serverTime}` for the Operator's recorder (ADR-0080
+   amendment); it is null otherwise.
 
 ## Update, cancel and retries
 

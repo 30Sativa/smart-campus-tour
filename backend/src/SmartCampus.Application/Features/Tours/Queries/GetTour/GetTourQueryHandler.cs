@@ -1,10 +1,12 @@
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Abstractions.Tours;
+using SmartCampus.Application.Common.Abstractions.Speech;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.Routes;
+using SmartCampus.Application.Features.StudentTour;
 using SmartCampus.Application.Features.Tours.Commands.ContinueTourAfterRestart;
 using SmartCampus.Application.Features.Tours.Commands.SkipTourStop;
 using SmartCampus.Domain.Entities;
@@ -23,7 +25,10 @@ public sealed class GetTourQueryHandler(
     ITourAutoAdvanceStore autoAdvance,
     FleetCommandSettings fleet,
     TimeProvider clock,
-    ITourVoteRepository votes) : IRequestHandler<GetTourQuery, TourDetails>
+    ITourVoteRepository votes,
+    IStudentTourViewReader tourView,
+    INarrationSpeech speech,
+    NarrationTimingSettings? timing = null) : IRequestHandler<GetTourQuery, TourDetails>
 {
     public async Task<TourDetails> Handle(GetTourQuery query, CancellationToken ct)
     {
@@ -35,6 +40,9 @@ public sealed class GetTourQueryHandler(
             ? lastSeen : null;
         var endedEarly = await repository.GetEndedEarlyAsync(tour.Id, ct);
         var video = tour.State == TourRuntime.Running ? await repository.GetVideoModeAsync(tour.Id, ct) : null;
+        var narration = tour.State == TourRuntime.Running && tour.CurrentStep == TourRuntime.Observing
+            ? TourNarrationNow.For(await tourView.LoadAsync(tour.Id, ct), speech.Enabled, timing ?? new NarrationTimingSettings(), clock.GetUtcNow())
+            : null;
         var marks = TourFallbackVideoMarks.For(await repository.GetFallbackVideoMarksAsync(tour.Id, ct), tour.FallbackVideoUrl);
         var summary = TourAutoCancel.WithDeadlines(
             await repository.GetSummaryAsync(query.Id, ct) ?? throw new NotFoundException("Không tìm thấy Tour."), fleet.StartLateLimit);
@@ -83,7 +91,7 @@ public sealed class GetTourQueryHandler(
             var viewers = ballot is null ? null : await repository.GetViewerPresenceAsync(tour.Id, clock.GetUtcNow(), ct);
             return new(summary, null, null, tour.FallbackVideoUrl, tour.StartedAt, tour.EndedAt, tour.EndReason,
                 usage, permissions, revision, target.Operator, target.Reservation, execution, actions, ballot, leading, next, progress, retry,
-                viewers, lastSeen, disconnected, settings.OperatorDisconnectEndEarlyMinutes, endedEarly, video, marks, readyBy, reopenedBy);
+                viewers, lastSeen, disconnected, settings.OperatorDisconnectEndEarlyMinutes, endedEarly, video, marks, readyBy, reopenedBy, narration);
         }
 
         var route = await ReadRouteAsync(tour.RouteId, ct);
@@ -91,7 +99,7 @@ public sealed class GetTourQueryHandler(
         return new(summary, route, active, tour.FallbackVideoUrl, tour.StartedAt, tour.EndedAt, tour.EndReason,
             usage, permissions, null, null, null, execution, actions, OperatorLastSeenAt: lastSeen,
             OperatorDisconnectedSince: disconnected, OperatorDisconnectEndEarlyMinutes: settings.OperatorDisconnectEndEarlyMinutes,
-            EndedEarlyByBackupStaff: endedEarly, Video: video, FallbackVideoMarks: marks, ReadyBy: readyBy, LastReopenedBy: reopenedBy);
+            EndedEarlyByBackupStaff: endedEarly, Video: video, FallbackVideoMarks: marks, ReadyBy: readyBy, LastReopenedBy: reopenedBy, Narration: narration);
     }
 
     /// <summary>

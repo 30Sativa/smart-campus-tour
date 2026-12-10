@@ -24,6 +24,12 @@ the official `anthropic` Python SDK (with its own retries off) — a new runtime
 dependency, chosen over hand-written HTTP so request shape and error types
 follow the vendor SDK. This changes no contract in §7.1 and no ADR-0020 target.
 
+Implementation update, 2026-12-06 (owner request): production switches back to
+the Gemini adapter (`AI_PROVIDER=gemini`, a Google AI Studio key, default
+template model `gemini-3.5-flash-lite`; `gemini-3.5-flash` timed out from the EC2 host) because the Anthropic account ran out of
+credit. Configuration only: no code, contract or dependency change; the
+Anthropic and OpenAI-compatible adapters remain selectable.
+
 ## Context
 
 `ai-assistant/` was a skeleton with no runtime, provider or contract. The
@@ -54,6 +60,9 @@ content is small.
   pack fits the prompt budget, the whole relevant pack is placed in the prompt
   with the current POI first; no vector database or embeddings. Keyword/BM25
   retrieval is added only when the pack exceeds that budget.
+  *(Amended by proposed [ADR-0093](0093-assistant-hybrid-retrieval.md), 2026-12-09: BM25 or hybrid
+  BM25 + embedding retrieval is available behind `AI_RETRIEVAL`; the default `auto` keeps the full pack while it
+  fits the 24 000-character budget and switches to retrieval above it.)*
 - Quality is measured by an evaluation set of real-style questions
   (in-scope, out-of-scope, follow-up, robot-command, prompt-injection,
   unaccented/slang). An offline run with recorded responses is part of

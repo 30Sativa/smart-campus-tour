@@ -94,6 +94,23 @@ public sealed class RouteStopSeparationTests
         Assert.IsNotType<NotImplementedException>(error);
     }
 
+    // ADR-0076 addendum (05/12/2026): the save refuses a stop shorter than its approved narration's estimate. The stub
+    // narration "Thuyết minh." has 12 characters and every stop dwells 30 s.
+    [Theory]
+    [InlineData(0.3, true)]  // 40 s of narration in a 30 s stop
+    [InlineData(0.4, false)] // exactly 30 s is enough
+    public async Task A_stop_shorter_than_its_narration_estimate_is_refused_at_save(double charsPerSecond, bool refused)
+    {
+        var handler = new SaveRouteRevisionHandler(RouteRepository(), MapRepository(), new MapPoiSettings(null),
+            new RouteRuleSettings(null, null, (decimal)charsPerSecond), TourShiftsFixture.Settings, TimeProvider.System);
+        var error = await Record.ExceptionAsync(() => handler.Handle(new SaveRouteRevisionCommand(Guid.NewGuid(), null, Draft(0m, 0m, Library, Lab)), default));
+        Assert.IsNotType<NotImplementedException>(error);
+        var conflict = error as ConflictException;
+        Assert.Equal(refused, conflict?.Code == "DWELL_SHORTER_THAN_NARRATION");
+        if (refused)
+            Assert.Equal("Điểm dừng \"Thư viện\" dừng 30 giây, ngắn hơn thời lượng thuyết minh ước lượng 40 giây. Tăng thời gian dừng hoặc rút gọn thuyết minh của POI này.", conflict!.Message);
+    }
+
     private static RouteRevisionDraftInput Draft(decimal startX, decimal startY, params RoutePoiRevisionEvidence[] stops) =>
         new(Guid.NewGuid(), 0, "Tuyến thử", null, Map.Id, startX, startY, 0m, "LAST_POI", null, null, null,
             stops.Select(s => new RouteRevisionStopInput(s.Revision.Id, 30, [new("FRONT", 30)])).ToArray());

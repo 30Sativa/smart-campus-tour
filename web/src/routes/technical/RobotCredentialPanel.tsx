@@ -6,16 +6,15 @@ import { Modal } from '../../components/ui/Drawer'
 import { credentialStatusLine, credentialText, errorText, runningTourText } from '../../features/technical/technical-format'
 import { formatDateTime } from '../../components/ui/date-time'
 import { useRobotCredential, useRobotCredentialChange } from '../../features/technical/technical-hooks'
-import { KeyLeaveDialog, MiniPcSetupScript, type MiniPcSetup } from '../../features/technical/MiniPcSetupScript'
+import { KeyLeaveDialog, MiniPcSetupScript } from '../../features/technical/MiniPcSetupScript'
 
 /**
- * For a lost key, a new MiniPC or a key that may have leaked; a first key is issued in the setup's MiniPC step.
- * `step` names where this sits in the robot setup (for example "Bước 3/4"), so the dialog does not feel like a detour.
- * `setup` is the assigned map: without one there is no MapKey to install with, so no key is issued here.
+ * For a lost key, a new MiniPC or a key that may have leaked; a first key is issued in the setup's Danh tính MiniPC step.
+ * `step` names where this sits in the robot setup (for example "Bước 2/3"), so the dialog does not feel like a detour.
  * `runningTour` is the Tour the robot is running: a new key is refused until it ends, revoking stays possible (round 5).
  */
-export function RobotCredentialPanel({ robotCode, setup, step, runningTour, onClose }: {
-  robotCode: string; setup: MiniPcSetup | null; step?: string; runningTour?: { name: string | null } | null; onClose: () => void
+export function RobotCredentialPanel({ robotCode, step, runningTour, onClose }: {
+  robotCode: string; step?: string; runningTour?: { name: string | null } | null; onClose: () => void
 }) {
   const credential = useRobotCredential(robotCode)
   const keyChange = useRobotCredentialChange(robotCode)
@@ -42,9 +41,9 @@ export function RobotCredentialPanel({ robotCode, setup, step, runningTour, onCl
       {keyChange.error && <p role="alert" className="text-sm text-[#b23e31]">{keyChange.error}</p>}
       {/* A new key on screen: only how to install it and the one button that clears it. */}
       {secret ? <MiniPcSetupScript robotCode={robotCode} secret={secret.secret} onDone={done} /> : <>
-        {!setup ? <p className="text-[13px] text-[#475569]">{credentialText.needsMap}</p>
-          : active ? <button type="button" disabled={keyChange.pending || Boolean(runningTour)} className={buttonClass('secondary')} onClick={() => setConfirming('rotate')}><RotateCcw size={15} aria-hidden="true" />{credentialText.rotate}</button>
-            : <button type="button" disabled={keyChange.pending} className={buttonClass('primary')} onClick={() => change('issue')}><KeyRound size={15} aria-hidden="true" />{credentialText.issue}</button>}
+        {active
+          ? <button type="button" disabled={keyChange.pending || Boolean(runningTour)} className={buttonClass('secondary')} onClick={() => setConfirming('rotate')}><RotateCcw size={15} aria-hidden="true" />{credentialText.rotate}</button>
+          : <button type="button" disabled={keyChange.pending} className={buttonClass('primary')} onClick={() => change('issue')}><KeyRound size={15} aria-hidden="true" />{credentialText.issue}</button>}
         {active && runningTour && <p role="status" className="text-[13px] text-amber-800">{runningTourText.blocked(runningTour.name)}</p>}
         {active && <p className="text-xs text-amber-800">{credentialText.changeWarning}</p>}
         {/* Revoking is destructive, so it sits last and apart from Cấp lại khóa. */}

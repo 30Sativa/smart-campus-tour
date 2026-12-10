@@ -167,6 +167,36 @@ describe('Staff versioned POI workflow', () => {
     expect(screen.queryByText(/^Gần điểm/)).not.toBeInTheDocument()
   })
 
+  it('does not warn that a POI just created is near itself while it is still being sent', async () => {
+    mapItem = { ...eligibleMap, routeMinStopSeparationMeters: 1 }
+    let releaseSubmit!: () => void
+    const held = new Promise<void>(resolve => { releaseSubmit = resolve })
+    const base = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new NativeURL(String(input), 'http://localhost')
+      // Once created, the list holds the new POI while the page is still on /new.
+      if (url.pathname === '/api/staff/poi-proposals' && init?.method === 'POST') listed = [proposal]
+      if (url.pathname.endsWith('/submit')) await held
+      return base(input, init)
+    }))
+    renderAt('/staff/manage/pois/new')
+    fireEvent.change(await screen.findByLabelText('Bản đồ'), { target: { value: 'map-v1' } })
+    const svg = await screen.findByRole('group', { name: 'Bản đồ occupancy ROS' }) as unknown as SVGSVGElement
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn vị trí' }))
+    fireEvent.pointerDown(svg, pointerAt(svg, 0.5, 0.5))
+    fireEvent.pointerDown(svg, pointerAt(svg, 1.5, 0.5))
+    fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: 'Library entry' } })
+    fireEvent.change(screen.getByLabelText('Mục đích'), { target: { value: 'Entrance' } })
+    writeNarration()
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu và gửi kiểm chứng' }))
+    await waitFor(() => expect(requests.filter(r => r.url.pathname === '/api/staff/poi-proposals' && !r.init?.method).length).toBeGreaterThan(1))
+    await screen.findByLabelText('1. Library entry').catch(() => null)
+    expect(screen.queryByText(/^Gần điểm/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Lưu sẽ tạo phiên bản mới, chưa gửi kiểm.')).not.toBeInTheDocument()
+    releaseSubmit()
+    await waitFor(() => expect(requests.some(r => r.url.pathname.endsWith('/submit'))).toBe(true))
+  })
+
   it('keeps the full selected map label available when its displayed name is shortened', async () => {
     const areaName = 'Khuôn viên chính Trường Đại học Công nghệ Thành phố Hồ Chí Minh'
     const mapKey = 'campus-main-v1-khu-vuc-thu-vien-va-phong-nghien-cuu'

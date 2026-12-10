@@ -28,8 +28,9 @@ public sealed class EfRepresentativeNotificationReader(ApplicationDbContext db) 
             .Select(audit => new
             {
                 audit.Id, audit.OccurredAt, audit.Action, audit.ResultCode, audit.EntityType, audit.EntityId,
-                // Only a rejected new-code request carries a fixed reason code worth showing; no other DataJson is read.
-                Data = audit.Action == RepresentativeNotificationActions.ReissueRequestDecided && audit.ResultCode == "REJECTED" ? audit.DataJson : null,
+                // Only a rejected request (new code or resend) carries a fixed reason code worth showing; no other DataJson is read.
+                Data = (audit.Action == RepresentativeNotificationActions.ReissueRequestDecided ||
+                    audit.Action == RepresentativeNotificationActions.ResendRequestDecided) && audit.ResultCode == "REJECTED" ? audit.DataJson : null,
             })
             .ToListAsync(ct);
 

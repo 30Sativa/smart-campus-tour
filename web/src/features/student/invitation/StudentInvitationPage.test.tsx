@@ -8,6 +8,7 @@ import { QueryProvider } from '../../../app/providers/query-provider'
 import StudentTourPage from '../../../routes/student/StudentTourPage'
 import { useAuthStore } from '../../../stores/auth-store'
 import { useStudentStore } from '../student-store'
+import { IDENTITY, MAP_CONFIGS } from '../../digital-twin/map-config'
 
 // These invitation cases exercise a Tour without a configured livestream.
 vi.mock('../../quest-stream/quest-stream-config', async importOriginal => ({
@@ -125,6 +126,31 @@ it.each([
   expect(screen.getByLabelText('Mã truy cập')).toHaveValue('ABCDE-FGHIJ-KLMNO-PQRST')
   expect(fetch.mock.calls.some(([url]) => url.includes('/api/auth/'))).toBe(false)
   expect(useAuthStore.getState().accessToken).toBe('account-token')
+})
+
+function tooManyResponse(code: string, message: string) {
+  return new Response(JSON.stringify({ success: false, message, data: null, errors: { code } }), { status: 429 })
+}
+
+it('shows the lock length from the server when the wrong-code lock answers 429 INVITATION_CODE_LOCKED', async () => {
+  const locked = 'Bạn đã nhập sai mã quá nhiều lần. Vui lòng thử lại sau khoảng 15 phút.'
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/join')
+    ? tooManyResponse('INVITATION_CODE_LOCKED', locked) : response(null, 401)))
+  mount()
+  await screen.findByLabelText('Mã truy cập')
+  submitCode()
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent(locked)
+  expect(alert).not.toHaveTextContent('Đợi một phút')
+})
+
+it('keeps the one-minute sentence for the per-IP limiter (429 RATE_LIMITED)', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/join')
+    ? tooManyResponse('RATE_LIMITED', 'Bạn đã thử quá nhiều lần. Đợi một phút rồi thử lại.') : response(null, 401)))
+  mount()
+  await screen.findByLabelText('Mã truy cập')
+  submitCode()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Bạn đã thử quá nhiều lần. Đợi một phút rồi thử lại.')
 })
 
 it.each([401, 403, 409])('removes cached room access when a session heartbeat returns %s', async status => {
@@ -668,10 +694,17 @@ describe('the vote for the next POI (ADR-0065)', () => {
   })
   type Init = RequestInit & { method?: string }
   afterEach(() => useStudentStore.getState().setActiveTab('stream'))
-  // The ballot is pinned above the guide conversation, so it is read from the "Hướng dẫn viên" tab.
+  // ADR-0091 (update 2026-12-10): in "Xem nhẹ" the ballot lies over the video; the guide tab keeps the locked POIs.
+  const onVideo = async () => {
+    const regions = await screen.findAllByRole('region', { name: 'Bầu chọn điểm tiếp theo' })
+    const box = regions.find(region => region.closest('.st-x-vote'))
+    expect(box).toBeDefined()
+    return within(box!)
+  }
   const openGuide = async () => {
     fireEvent.click(await screen.findByRole('tab', { name: /^Hướng dẫn viên/ }))
-    return within(await screen.findByRole('region', { name: 'Bầu chọn điểm tiếp theo' }))
+    const guide = within(await screen.findByRole('tabpanel', { name: 'Hướng dẫn viên' }))
+    return within(await guide.findByRole('region', { name: 'Bầu chọn điểm tiếp theo' }))
   }
   const serve = (current: unknown, vote: (body: unknown) => Response) => vi.stubGlobal('fetch', vi.fn(async (url: string, init?: Init) =>
     url.endsWith('/vote') && init?.method === 'PUT' ? vote(JSON.parse(String(init.body)))
@@ -680,11 +713,10 @@ describe('the vote for the next POI (ADR-0065)', () => {
   it('shows the candidates, live counts, the time left and the vote kept from before a reload, and changes it', async () => {
     serve(ballot(), () => response(ballot({ myVote: 'sb', candidates: [{ stopId: 'sb', poiId: 'pb', name: 'Phòng B', votes: 2 }, { stopId: 'sc', poiId: 'pc', name: 'Phòng C', votes: 1 }] })))
     mount()
-    expect(await screen.findByRole('tab', { name: 'Hướng dẫn viên, đang mở bầu chọn' })).toBeInTheDocument()
-    const box = await openGuide()
-    const guide = within(screen.getByRole('tabpanel', { name: 'Hướng dẫn viên' }))
-    expect(guide.getByRole('group', { name: 'Tin đã ghim' })).toContainElement(screen.getByRole('region', { name: 'Bầu chọn điểm tiếp theo' }))
-    expect(guide.getByLabelText('Tin nhắn với hướng dẫn viên')).not.toContainElement(screen.getByRole('region', { name: 'Bầu chọn điểm tiếp theo' }))
+    const box = await onVideo()
+    // Voting happens where the viewer already looks: the guide tab is not marked, the browser tab is.
+    expect(screen.getByRole('tab', { name: 'Hướng dẫn viên' })).toBeInTheDocument()
+    expect(document.title).toMatch(/^\(Đang bầu\) /)
     expect(box.getByRole('timer')).toHaveTextContent(/Còn 0:2\d để bầu/)
     const c = box.getByRole('button', { name: /Phòng C/ })
     expect(c).toHaveAttribute('aria-pressed', 'true')
@@ -706,7 +738,7 @@ describe('the vote for the next POI (ADR-0065)', () => {
   ])('says why a vote was refused (%s)', async (code, text) => {
     serve(ballot(), () => new Response(JSON.stringify({ success: false, data: null, errors: { code } }), { status: 409 }))
     mount()
-    const box = await openGuide()
+    const box = await onVideo()
     fireEvent.click(box.getByRole('button', { name: /Phòng B/ }))
     expect(await box.findByText(text)).toBeInTheDocument()
   })
@@ -718,15 +750,20 @@ describe('the vote for the next POI (ADR-0065)', () => {
   ])('says the decision once the ballot closed', async (decision, title, note) => {
     serve(ballot({ open: false, decision }), () => response(null))
     mount()
-    const box = await openGuide()
+    const box = await onVideo()
     expect(box.getByText(title)).toBeInTheDocument()
     if (note) expect(box.getByText(note)).toBeInTheDocument()
-    expect(box.queryByRole('button')).not.toBeInTheDocument()
+    // Only the fold that clears the picture remains; nothing takes a vote.
+    expect(box.getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Thu gọn phiếu bầu'])
+    expect(document.title).not.toMatch(/Đang bầu/)
   })
 
   it('names a locked POI and its reason, in the ballot and on the route', async () => {
     serve(ballot({ candidates: [{ stopId: 'sb', poiId: 'pb', name: 'Phòng B', votes: 0 }], locked: [{ stopId: 'sc', name: 'Phòng C', reason: 'Đang có lớp học' }] }), () => response(null))
     mount()
+    const video = await onVideo()
+    expect(video.getByRole('button', { name: /Phòng B/ })).toBeInTheDocument()
+    expect(video.queryByRole('button', { name: /Phòng C/ })).not.toBeInTheDocument()
     const box = await openGuide()
     expect(box.getByText('Tạm khóa Phòng C. Lý do: Đang có lớp học')).toBeInTheDocument()
     expect(box.queryByRole('button', { name: /Phòng C/ })).not.toBeInTheDocument()
@@ -750,5 +787,40 @@ describe('the vote for the next POI (ADR-0065)', () => {
     expect(screen.queryByRole('tab', { name: /đang mở bầu chọn/ })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: /^Hướng dẫn viên/ }))
     expect(screen.queryByRole('region', { name: 'Bầu chọn điểm tiếp theo' })).not.toBeInTheDocument()
+  })
+})
+
+describe('the stops on the map (ADR-0091)', () => {
+  const running = { ...info, tourState: 'RUNNING' }
+  // A map whose 2D drawing was measured, so the stops have a spot on it; no real map has one yet.
+  beforeEach(() => {
+    MAP_CONFIGS['test-measured'] = { mapKey: 'test-measured', scene: { transform: IDENTITY, calibrated: true },
+      student2d: { transform: { a: 10, b: 0, c: 0, d: -10, tx: 50, ty: 50 }, calibrated: true } }
+  })
+  afterEach(() => { delete MAP_CONFIGS['test-measured']; useStudentStore.getState().setActiveTab('stream') })
+  const placed = { mapKey: 'test-measured', progress: { step: 'OBSERVING', currentPoiId: 'p1', lastArrivedPoiId: 'p1', needsAssistance: false, isHeld: false },
+    stops: view.stops.map((stop, index) => ({ ...stop, position: { x: index * 2, y: 1, yaw: 0 } })) }
+  const serve = (session: unknown) => vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/view') ? response(placed) : response(session)))
+
+  it('opens a stop from the 2D map and writes an AI question about it without sending it', async () => {
+    serve(running)
+    mount()
+    fireEvent.click(await screen.findByRole('tab', { name: /Bản đồ 2D/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'AI Lab, xem thông tin điểm' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'AI Lab' })).getByRole('button', { name: 'Hỏi AI về điểm này' }))
+    expect(screen.getByRole('tab', { name: /Hỏi AI/ })).toHaveAttribute('aria-selected', 'true')
+    const box = screen.getByRole('textbox', { name: 'Câu hỏi cho Trợ lý AI' })
+    expect(box).toHaveValue('Giới thiệu cho mình về AI Lab')
+    await waitFor(() => expect(box).toHaveFocus())
+    expect(fetchCalls().some(url => url.endsWith('/questions'))).toBe(false)
+  })
+
+  it('offers no private AI question on a shared viewing screen', async () => {
+    serve({ ...running, rowType: 'SHARED_VIEWING' })
+    mount()
+    fireEvent.click(await screen.findByRole('tab', { name: /Bản đồ 2D/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'AI Lab, xem thông tin điểm' }))
+    expect(screen.getByRole('dialog', { name: 'AI Lab' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Hỏi AI về điểm này' })).not.toBeInTheDocument()
   })
 })

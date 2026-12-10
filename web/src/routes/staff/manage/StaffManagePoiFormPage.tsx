@@ -106,7 +106,8 @@ export default function StaffManagePoiFormPage() {
   // A save clears the override, so the form then shows the revision the server just returned.
   const draft = draftOverride ?? (current ? asDraft(current) : empty)
   const baseline = current ? asDraft(current) : empty
-  const changed = !samePayload(draft, baseline) || (!poiId && Boolean(narrationText.trim()))
+  // The first narration is sent with the POI, so once the POI is saved it is no longer a pending change.
+  const changed = !samePayload(draft, baseline) || (!current && Boolean(narrationText.trim()))
   const navigationChanged = Boolean(current) && navigationKey(draft) !== navigationKey(baseline)
   const passed = current?.revision.navigationStatus === 'PASS'
   // The server refuses a new revision of a submitted one that is still waiting for its check (CreatePoiRevisionCommand,
@@ -272,7 +273,8 @@ export default function StaffManagePoiFormPage() {
   // place a second one on the same spot. A retired POI no longer takes new routes, so it is left out.
   const existing = (proposals.data ?? []).filter(p => p.revision.mapVersionId === draft.mapVersionId)
     .map((p, index) => ({ p, label: String(index + 1) }))
-    .filter(({ p }) => p.id !== poiId && !p.retiredAt)
+    // A POI just created is still on /new while it is being sent, so its own id comes from the saved result.
+    .filter(({ p }) => p.id !== (current?.id ?? poiId) && !p.retiredAt)
     .map(({ p, label }) => ({ x: p.revision.x, y: p.revision.y, label, name: p.revision.name }))
   // The server's rule for two stops in a row: closer than this, the two POIs can never follow each other.
   const separation = selectedItem?.routeMinStopSeparationMeters
@@ -356,9 +358,21 @@ export default function StaffManagePoiFormPage() {
     {current && failed && <PoiFailBanner record={failRecord} onFix={openPosition}
       cameraPreset={history.data?.revisions.find(item => item.id === failRecord?.proposalRevisionId)?.cameraPreset ?? current.revision.cameraPreset} />}
     {current && <div role="tablist" aria-label="Phần của POI" className="mb-4 flex flex-wrap gap-1.5 border-b border-[var(--poi-rule)]">
-      {TABS.map(([key, title]) => <button key={key} type="button" role="tab" id={`poi-tab-${key}`} aria-selected={tab === key} aria-controls={`poi-panel-${key}`}
-        onClick={() => setSearchParams(params => { const next = new URLSearchParams(params); next.set('tab', key); return next })}
-        className={`-mb-px rounded-t-lg border-b-2 px-3.5 py-2 text-sm font-semibold transition-colors active:bg-[var(--poi-soft)] disabled:opacity-50 motion-reduce:transition-none ${focus} ${tab === key ? 'border-[var(--poi-focus)] text-[var(--poi-visor)]' : 'border-transparent text-[var(--poi-muted)] hover:text-[var(--poi-visor)]'}`}>{title}</button>)}
+      {TABS.map(([key, title]) => {
+        // A narration draft needs a second Staff to approve it, so the tab carries a red dot until someone does.
+        const pendingNarration = key === 'thuyet-minh' && Boolean(current.narration?.draft) && !current.retiredAt && !current.discardedAt
+        return <button key={key} type="button" role="tab" id={`poi-tab-${key}`} aria-selected={tab === key} aria-controls={`poi-panel-${key}`}
+          aria-describedby={pendingNarration ? 'poi-tab-narration-pending' : undefined}
+          onClick={() => setSearchParams(params => { const next = new URLSearchParams(params); next.set('tab', key); return next })}
+          className={`relative -mb-px rounded-t-lg border-b-2 px-3.5 py-2 text-sm font-semibold transition-colors active:bg-[var(--poi-soft)] disabled:opacity-50 motion-reduce:transition-none ${focus} ${tab === key ? 'border-[var(--poi-focus)] text-[var(--poi-visor)]' : 'border-transparent text-[var(--poi-muted)] hover:text-[var(--poi-visor)]'}`}>
+          {title}
+          {pendingNarration && <>
+            <span aria-hidden="true" data-testid="narration-pending-dot" className="absolute right-1 top-1.5 size-2 rounded-full bg-[#dc2626] ring-2 ring-white" />
+            {/* Hidden so the tab's name stays "Thuyết minh"; aria-describedby still reads it out. */}
+            <span id="poi-tab-narration-pending" hidden>Có bản thuyết minh chờ duyệt</span>
+          </>}
+        </button>
+      })}
     </div>}
 
     {/* Every panel stays mounted and only the chosen one shows, so switching tabs keeps what is being typed. */}

@@ -3,13 +3,14 @@ import { apiClient } from '../../api/client'
 import type { ApiResponse } from '../../api/contracts/shared'
 import { useAuthStore } from '../../stores/auth-store'
 import { REJECT_REASONS } from '../registrations/invitations/reissue-request'
-import type { ReissueRejectReason } from '../registrations/invitations/api'
+import { RESEND_REJECT_REASONS } from '../registrations/invitations/resend-request'
+import type { ReissueRejectReason, ResendRejectReason } from '../registrations/invitations/api'
 import type { RepNotice } from './rep-notices'
 
 /**
  * One Staff decision on the Representative's own invitations or email-change
  * requests (`GET /api/representative/notifications`, docs/architecture.md).
- * `reason` is a fixed code, only on a rejected new-code request.
+ * `reason` is a fixed code, only on a rejected new-code or resend request.
  */
 export type RepStaffNotification = {
   id: number
@@ -54,6 +55,13 @@ export function toRepStaffNotice(n: RepStaffNotification): RepNotice | null {
       if (n.resultCode === 'REJECTED')
         return { ...base, tone: 'bad', title: 'Yêu cầu cấp mã mới bị từ chối',
           detail: `${who}: ${REJECT_REASONS[n.reason as ReissueRejectReason] ?? 'Lý do khác'}. Mã hiện tại vẫn dùng được; bạn có thể gửi yêu cầu khác.` }
+      return null
+    case 'INVITATION_RESEND_REQUEST_DECIDED':
+      if (n.resultCode === 'ACCEPTED')
+        return { ...base, tone: 'ok', title: 'Staff đã gửi lại email lời mời', detail: `${who}: email với mã hiện tại đã được gửi lại tới email đã duyệt.` }
+      if (n.resultCode === 'REJECTED')
+        return { ...base, tone: 'bad', title: 'Yêu cầu gửi lại bị từ chối',
+          detail: `${who}: ${RESEND_REJECT_REASONS[n.reason as ResendRejectReason] ?? 'Lý do khác'}. Mã hiện tại vẫn dùng được.` }
       return null
     case 'INVITATION_REISSUE':
       return { ...base, tone: 'info', title: 'Staff đã cấp mã mời mới', detail: `${who}: mã cũ đã ngừng hiệu lực, mã mới được gửi tới email đã duyệt.` }

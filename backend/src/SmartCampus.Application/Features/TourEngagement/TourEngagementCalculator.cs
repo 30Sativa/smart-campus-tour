@@ -12,8 +12,6 @@ public static class TourEngagementCalculator
     /// <summary>A viewer who comes back within the reconnect window has not left; the same window ends a heartbeat.</summary>
     public static readonly TimeSpan ReconnectWindow = TimeSpan.FromMinutes(2);
 
-    private static readonly TimeSpan CampusOffset = TimeSpan.FromHours(7);
-
     public static readonly IReadOnlyList<string> RowTypes = ["INDIVIDUAL", "SHARED_VIEWING"];
 
     private sealed record Visit(Guid Id, Guid StopId, DateTimeOffset ArrivedAt, DateTimeOffset? LeftAt, bool Measured);
@@ -81,7 +79,7 @@ public static class TourEngagementCalculator
                 dwellDiff, ballotOpened, eligibleAsVoteCandidate);
         }).ToList();
 
-        stops = WithSignals(stops, joined);
+        stops = TourEngagementMetrics.WithSignals(stops, joined);
 
         var visitedStops = stops.Count(s => s.Outcome == EngagementStopOutcomes.Visited);
         var skippedStops = stops.Count(s => s.Outcome == EngagementStopOutcomes.Skipped);
@@ -92,10 +90,10 @@ public static class TourEngagementCalculator
         double? joinRate = accepted == 0 ? null : Math.Round((double)joined / accepted, 3);
         double? votingParticipationRate = ballotsOpened == 0 || joined == 0 ? null : Math.Round((double)votedRows / joined, 3);
         var outcomeKind = ClassifyOutcome(tour.State, tour.StartedAt);
-        var timeline = BuildTimeline(tour, stops);
+        var timeline = TourEngagementTimelineBuilder.BuildTimeline(tour, stops);
 
         return new TourEngagementView(tour.Id, tour.Name, tour.State, tour.ScheduledStartAt, tour.StartedAt, tour.EndedAt, tour.RouteName,
-            Audience([tour], countedVotes), Totals(questions), left.Count, stops,
+            TourEngagementMetrics.Audience([tour], countedVotes), TourEngagementMetrics.Totals(questions), left.Count, stops,
             tour.RouteId, tour.RouteRevisionId, outcomeKind, tour.EndReason, isVotingTour, tour.PlannedDurationSeconds, actualDuration,
             visitedStops, skippedStops, notReachedStops, routeCompletionRate, joinRate, votingParticipationRate, ballotsOpened, timeline);
     }
@@ -164,7 +162,7 @@ public static class TourEngagementCalculator
                     items.Sum(stop => stop.VotesReceived), viewersLeft, [],
                     notReached, skipRate, avgDiff, voteEligibleTours, joinedInVisitedTours, dropOffRate, latestRouteId, distinctRoutes.Count);
             }).ToList();
-        pois = WithSignals(pois)
+        pois = TourEngagementMetrics.WithSignals(pois)
             .OrderByDescending(poi => poi.QuestionsPerVisit ?? -1)
             .ThenByDescending(poi => poi.Visits)
             .ThenBy(poi => poi.Name, StringComparer.Ordinal)
@@ -179,15 +177,15 @@ public static class TourEngagementCalculator
                 view.Audience.Sum(a => a.VotedRows), view.ViewerChoosesNextStop);
         }).ToList();
 
-        var audience = AggregateAudience(built.Select(item => item.View.Audience).ToList());
-        var trends = BuildTrends(built.Select(item => item.View).ToList(), from, to);
+        var audience = TourEngagementMetrics.AggregateAudience(built.Select(item => item.View.Audience).ToList());
+        var trends = TourEngagementTimelineBuilder.BuildTrends(built.Select(item => item.View).ToList(), from, to);
         var routes = (periodRoutes ?? [])
             .Select(r => new EngagementRouteOptionView(r.RouteId, r.Name))
             .OrderBy(r => r.Name, StringComparer.Ordinal)
             .ToList();
 
         return new EngagementOverviewView(from, to, tours.Count, accepted == 0 ? null : Math.Round((double)joined / accepted, 3),
-            tours.Count == 0 ? null : Math.Round((double)questions.Count / tours.Count, 2), audience, Totals(questions), pois, rows,
+            tours.Count == 0 ? null : Math.Round((double)questions.Count / tours.Count, 2), audience, TourEngagementMetrics.Totals(questions), pois, rows,
             truncated, completedCount, endedEarlyCount, cancelledBeforeStartCount, totalScheduledCount, completionRate,
             executedCompletionRate, votingTours.Count, votingParticipationRate, overallAvgDwell, overallAvgPlannedDwell, trends, routes);
     }
@@ -279,238 +277,5 @@ public static class TourEngagementCalculator
         }
 
         return result;
-    }
-
-    private static List<AudienceSegmentView> Audience(IReadOnlyList<EngagementTourData> tours, IReadOnlyList<EngagementVoteData> countedVotes)
-    {
-        var rows = tours.SelectMany(tour => tour.Rows).ToList();
-        var voters = countedVotes.Where(v => v.ChosenStopId is not null).Select(v => v.RowId).ToHashSet();
-        var questions = tours.SelectMany(tour => tour.Events).Where(e => e.Type == TourEngagementEvents.QuestionAsked).ToList();
-        return RowTypes.Concat(rows.Select(row => row.RowType)).Distinct()
-            .Select(type => new AudienceSegmentView(type,
-                rows.Count(row => row.RowType == type), rows.Count(row => row.RowType == type && row.Joined),
-                rows.Count(row => row.RowType == type && voters.Contains(row.RowId)),
-                questions.Count(q => q.RowType == type)))
-            .ToList();
-    }
-
-    private static List<AudienceSegmentView> AggregateAudience(IReadOnlyList<IReadOnlyList<AudienceSegmentView>> perTour)
-    {
-        var all = perTour.SelectMany(list => list).ToList();
-        return RowTypes.Concat(all.Select(item => item.RowType)).Distinct()
-            .Select(type => new AudienceSegmentView(type,
-                all.Where(a => a.RowType == type).Sum(a => a.AcceptedRows),
-                all.Where(a => a.RowType == type).Sum(a => a.JoinedRows),
-                all.Where(a => a.RowType == type).Sum(a => a.VotedRows),
-                all.Where(a => a.RowType == type).Sum(a => a.Questions)))
-            .ToList();
-    }
-
-    private static QuestionTotalsView Totals(IReadOnlyList<EngagementEventData> questions) => new(questions.Count,
-        questions.Count(q => q.Phase == TourEngagementEvents.PhaseWaitingRoom),
-        questions.Count(q => q.Phase != TourEngagementEvents.PhaseWaitingRoom),
-        questions.Count(q => q.StopVisitId is not null), questions.Count(q => q.OutOfScope));
-
-    private static bool OverDwell(int? actual, int? planned) => actual is { } a && planned is { } p && a >= p * 1.5 && a >= p + 60;
-    private static bool ShortDwell(int? actual, int? planned) => actual is { } a && planned is { } p && p > 0 && a < p * 0.5;
-
-    private static List<StopEngagementView> WithSignals(List<StopEngagementView> stops, int joined)
-    {
-        var mostQuestions = stops.Max(stop => (int?)stop.Questions) ?? 0;
-        var mostLeft = stops.Max(stop => (int?)stop.ViewersLeft) ?? 0;
-        var mostVoted = stops.Max(stop => (int?)stop.VotesReceived) ?? 0;
-        return stops.Select(stop =>
-        {
-            var signals = new List<string>();
-            if (stop.Outcome == EngagementStopOutcomes.Visited && mostQuestions >= 2 && stop.Questions == mostQuestions)
-                signals.Add(EngagementSignals.MostQuestions);
-            if (stop.Outcome == EngagementStopOutcomes.Visited && mostLeft >= 2 && stop.ViewersLeft == mostLeft && joined > 0 && stop.ViewersLeft * 5 >= joined)
-                signals.Add(EngagementSignals.MostLeft);
-            if (mostVoted >= 2 && stop.VotesReceived == mostVoted)
-                signals.Add(EngagementSignals.MostVoted);
-            if (OverDwell(stop.ActualDwellSeconds, stop.PlannedDwellSeconds))
-                signals.Add(EngagementSignals.OverDwell);
-            if (ShortDwell(stop.ActualDwellSeconds, stop.PlannedDwellSeconds))
-                signals.Add(EngagementSignals.ShortDwell);
-            if (stop.Outcome == EngagementStopOutcomes.Skipped)
-                signals.Add(EngagementSignals.Skipped);
-            return stop with { Signals = signals };
-        }).ToList();
-    }
-
-    private static List<PoiEngagementView> WithSignals(List<PoiEngagementView> pois)
-    {
-        var asked = pois.Where(poi => poi.Visits > 0 && poi.Questions >= 2 && poi.QuestionsPerVisit is not null).ToList();
-        var mostPerVisit = asked.Count == 0 ? -1 : asked.Max(poi => poi.QuestionsPerVisit!.Value);
-        // FR-71: MOST_LEFT requires at least 2 departures AND at least 1/5 (20%) of joined viewers across visited tours.
-        var eligibleLeft = pois.Where(poi => poi.Visits > 0 && poi.ViewersLeft >= 2 && poi.JoinedInVisitedTours > 0 && poi.ViewersLeft * 5 >= poi.JoinedInVisitedTours).ToList();
-        var mostLeft = eligibleLeft.Count == 0 ? 0 : eligibleLeft.Max(poi => poi.ViewersLeft);
-        var mostVoted = pois.Max(poi => (int?)poi.VotesReceived) ?? 0;
-        return pois.Select(poi =>
-        {
-            var signals = new List<string>();
-            if (poi.Visits > 0 && poi.Questions >= 2 && poi.QuestionsPerVisit == mostPerVisit)
-                signals.Add(EngagementSignals.MostQuestions);
-            if (mostLeft >= 2 && poi.ViewersLeft == mostLeft && poi.JoinedInVisitedTours > 0 && poi.ViewersLeft * 5 >= poi.JoinedInVisitedTours)
-                signals.Add(EngagementSignals.MostLeft);
-            if (mostVoted >= 2 && poi.VotesReceived == mostVoted)
-                signals.Add(EngagementSignals.MostVoted);
-            if (OverDwell(poi.AverageDwellSeconds, poi.AveragePlannedDwellSeconds))
-                signals.Add(EngagementSignals.OverDwell);
-            if (ShortDwell(poi.AverageDwellSeconds, poi.AveragePlannedDwellSeconds))
-                signals.Add(EngagementSignals.ShortDwell);
-            if (poi.Skips > 0 && poi.Skips * 2 >= poi.Tours)
-                signals.Add(EngagementSignals.Skipped);
-            if (poi.Visits >= 2 && poi.Questions == 0)
-                signals.Add(EngagementSignals.NoQuestions);
-            return poi with { Signals = signals };
-        }).ToList();
-    }
-
-    /// <summary>
-    /// Builds a factual timeline strictly from persisted TourEvents and TourStopVisits.
-    /// Never synthesizes events that were not recorded, and never exposes viewer PII or question text.
-    /// </summary>
-    private static List<TourTimelineEventView> BuildTimeline(EngagementTourData tour, IReadOnlyList<StopEngagementView> stops)
-    {
-        var stopById = stops.ToDictionary(s => s.StopId, s => s.Name);
-        var stopByOrder = stops.ToDictionary(s => s.PlannedOrder, s => s.Name);
-        var visitById = tour.Visits.GroupBy(v => v.StopVisitId).ToDictionary(g => g.Key, g => g.First());
-
-        string? ResolveStop(Guid? stopId, int? stopOrder, Guid? visitId)
-        {
-            if (stopId is { } sid && stopById.TryGetValue(sid, out var byId)) return byId;
-            if (visitId is { } vid && visitById.TryGetValue(vid, out var visit) && stopById.TryGetValue(visit.StopId, out var byVisit)) return byVisit;
-            if (stopOrder is { } ord && stopByOrder.TryGetValue(ord, out var byOrder)) return byOrder;
-            return null;
-        }
-
-        var items = new List<(DateTimeOffset At, int TieBreaker, TourTimelineEventView Event)>();
-        var index = 0;
-        var arrivedVisitIds = new HashSet<Guid>();
-
-        foreach (var e in tour.Events)
-        {
-            index++;
-            switch (e.Type)
-            {
-                case TourLifecycleEvents.Started:
-                    items.Add((e.At, index, new(e.Type, TimelineCategories.Lifecycle, e.At, ReasonCode: e.ReasonCode, Note: e.ReasonNote)));
-                    break;
-                case TourLifecycleEvents.Departed:
-                    items.Add((e.At, index, new(e.Type, TimelineCategories.Lifecycle, e.At)));
-                    break;
-                case TourLifecycleEvents.StopArrived:
-                {
-                    var name = ResolveStop(e.StopId, e.StopOrder, e.StopVisitId);
-                    if (e.StopVisitId is { } vid) arrivedVisitIds.Add(vid);
-                    items.Add((e.At, index, new(e.Type, TimelineCategories.Stop, e.At, StopName: name)));
-                    if (e.StopVisitId is { } visitId && visitById.TryGetValue(visitId, out var vr) && vr.BallotClosesAt is not null)
-                        items.Add((e.At, index + 10_000, new("BALLOT_OPENED", TimelineCategories.Voting, e.At, StopName: name)));
-                    break;
-                }
-                case TourLifecycleEvents.NextStopChosen:
-                {
-                    var winner = ResolveStop(e.WinnerStopId, e.StopOrder, null);
-                    items.Add((e.At, index, new(e.Type, TimelineCategories.Voting, e.At, StopName: winner, ReasonCode: e.ReasonCode, Votes: e.WinnerVotes)));
-                    break;
-                }
-                case TourLifecycleEvents.StopSkipped:
-                    items.Add((e.At, index, new(e.Type, TimelineCategories.Stop, e.At, StopName: ResolveStop(e.StopId, e.StopOrder, e.StopVisitId), Note: e.ReasonNote)));
-                    break;
-                case TourLifecycleEvents.StopLocked:
-                case TourLifecycleEvents.StopUnlocked:
-                    items.Add((e.At, index, new(e.Type, TimelineCategories.Voting, e.At, StopName: ResolveStop(e.StopId, e.StopOrder, e.StopVisitId), Note: e.ReasonNote)));
-                    break;
-                case TourLifecycleEvents.Paused:
-                    items.Add((e.At, index, new(e.Type, TimelineCategories.Incident, e.At, Note: e.ReasonNote)));
-                    break;
-                case TourLifecycleEvents.VideoFallbackStarted:
-                    items.Add((e.At, index, new(e.Type, TimelineCategories.Incident, e.At, Note: e.ReasonNote)));
-                    break;
-                case TourLifecycleEvents.VideoLiveRestored:
-                    items.Add((e.At, index, new(e.Type, TimelineCategories.Recovery, e.At, Note: e.ReasonNote)));
-                    break;
-                case TourLifecycleEvents.LegRejected:
-                case TourLifecycleEvents.CommandExpired:
-                case TourLifecycleEvents.CommandUnknown:
-                case TourLifecycleEvents.BackendRestarted:
-                    items.Add((e.At, index, new(e.Type, TimelineCategories.Incident, e.At, StopName: ResolveStop(e.StopId, e.StopOrder, e.StopVisitId), ReasonCode: e.ReasonCode, Note: e.ReasonNote)));
-                    break;
-                case TourLifecycleEvents.LegTerminal when e.CommandOutcome is "FAILED" or "ABORTED" or "CANCELLED":
-                    items.Add((e.At, index, new("LEG_FAILED", TimelineCategories.Incident, e.At, StopName: ResolveStop(e.StopId, e.StopOrder, e.StopVisitId), ReasonCode: e.CommandOutcome, Note: e.ReasonNote)));
-                    break;
-                case TourLifecycleEvents.LegRetried:
-                case TourLifecycleEvents.CommandReconciled:
-                    items.Add((e.At, index, new(e.Type, TimelineCategories.Recovery, e.At, StopName: ResolveStop(e.StopId, e.StopOrder, e.StopVisitId), Note: e.ReasonNote)));
-                    break;
-                case TourLifecycleEvents.Completed:
-                    items.Add((e.At, index, new(e.Type, TimelineCategories.Lifecycle, e.At)));
-                    break;
-                case TourLifecycleEvents.EndedEarly:
-                    items.Add((e.At, index, new(e.Type, TimelineCategories.Incident, e.At, ReasonCode: e.ReasonCode, Note: e.ReasonNote ?? tour.EndReason)));
-                    break;
-            }
-        }
-
-        // Older voting Tours recorded before STOP_ARRIVED still have TourStopVisits rows.
-        foreach (var v in tour.Visits.Where(v => v.Outcome == TourStopVisitOutcomes.Arrived && !arrivedVisitIds.Contains(v.StopVisitId)))
-        {
-            index++;
-            var name = stopById.TryGetValue(v.StopId, out var n) ? n : null;
-            items.Add((v.At, index, new(TourLifecycleEvents.StopArrived, TimelineCategories.Stop, v.At, StopName: name)));
-            if (v.BallotClosesAt is not null)
-                items.Add((v.At, index + 10_000, new("BALLOT_OPENED", TimelineCategories.Voting, v.At, StopName: name)));
-        }
-
-        return items.OrderBy(i => i.At).ThenBy(i => i.TieBreaker).Select(i => i.Event).ToList();
-    }
-
-    private static List<EngagementTrendPointView> BuildTrends(IReadOnlyList<TourEngagementView> views, DateTimeOffset from, DateTimeOffset to)
-    {
-        var withStart = views.Where(v => v.StartedAt is not null).ToList();
-        if (withStart.Count == 0) return [];
-        var spanDays = (to - from).TotalDays;
-
-        (DateTimeOffset BucketStart, string Label) BucketOf(DateTimeOffset at)
-        {
-            var local = at.ToOffset(CampusOffset);
-            if (spanDays <= 35)
-            {
-                var day = new DateTimeOffset(local.Year, local.Month, local.Day, 0, 0, 0, CampusOffset);
-                return (day, $"{local.Day:00}/{local.Month:00}");
-            }
-            if (spanDays <= 120)
-            {
-                var diff = ((int)local.DayOfWeek + 6) % 7; // Monday = 0
-                var monday = local.Date.AddDays(-diff);
-                var weekStart = new DateTimeOffset(monday.Year, monday.Month, monday.Day, 0, 0, 0, CampusOffset);
-                return (weekStart, $"Tuần {monday.Day:00}/{monday.Month:00}");
-            }
-            var monthStart = new DateTimeOffset(local.Year, local.Month, 1, 0, 0, 0, CampusOffset);
-            return (monthStart, $"{local.Month:00}/{local.Year}");
-        }
-
-        return withStart
-            .GroupBy(v => BucketOf(v.StartedAt!.Value))
-            .OrderBy(g => g.Key.BucketStart)
-            .Select(g =>
-            {
-                var groupTours = g.ToList();
-                var accepted = groupTours.Sum(t => t.Audience.Sum(a => a.AcceptedRows));
-                var joined = groupTours.Sum(t => t.Audience.Sum(a => a.JoinedRows));
-                var qCount = groupTours.Sum(t => t.Questions.Total);
-                var leftCount = groupTours.Sum(t => t.ViewersLeftDuringTour);
-                return new EngagementTrendPointView(
-                    g.Key.BucketStart, g.Key.Label, groupTours.Count,
-                    groupTours.Count(t => t.OutcomeKind == EngagementTourOutcomes.Completed),
-                    groupTours.Count(t => t.OutcomeKind == EngagementTourOutcomes.EndedEarly),
-                    accepted, joined,
-                    accepted == 0 ? null : Math.Round((double)joined / accepted, 3),
-                    qCount,
-                    Math.Round((double)qCount / groupTours.Count, 2),
-                    leftCount);
-            })
-            .ToList();
     }
 }

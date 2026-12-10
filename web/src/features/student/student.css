@@ -13,6 +13,8 @@
 .st .st-header__inner { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 72px; }
 .st .st-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .st .st-brand__mark { width: 28px; height: 28px; object-fit: contain; flex: none; }
+/* The dark logo turns white on the dark theme, as on the public pages. */
+html.dark .st .st-brand__mark { filter: brightness(0) invert(1); }
 .st .st-brand__copy { min-width: 0; }
 .st .st-brand__top { display: flex; align-items: center; gap: 12px; }
 .st .st-brand__name { font-size: var(--st-font-lg); font-weight: 700; }
@@ -25,6 +27,9 @@
 .st .st-portal { display: inline-flex; align-items: center; gap: 8px; color: var(--st-secondary); font-size: var(--st-font-xs); }
 .st .st-leave, .st .st-chip-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 16px; border: 1px solid var(--st-field-line); border-radius: var(--st-radius); color: var(--st-ink); font-size: var(--st-font-sm); font-weight: 600; }
 .st .st-leave:hover, .st .st-chip-btn:hover:not(:disabled) { background: var(--st-sunk); }
+/* The theme switch: a bordered square beside "Rời buổi xem", so it reads as a control of the page. */
+.st .st-theme { border: 1px solid var(--st-field-line); color: var(--st-secondary); }
+.st .st-theme:hover { background: var(--st-sunk); color: var(--st-ink); }
 .st .st-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 12px 20px; border: 1px solid var(--st-primary); border-radius: var(--st-radius); color: var(--st-primary-ink); background: var(--st-primary); font-size: var(--st-font-sm); font-weight: 600; text-decoration: none; box-shadow: var(--st-button-shadow); transition: transform var(--st-duration) var(--st-ease); }
 .st .st-btn:hover:not(:disabled) { transform: translateY(-2px); }
 .st .st-btn:active:not(:disabled) { transform: translateY(1px) scale(.98); }

@@ -1,9 +1,11 @@
-import { CalendarDays, Clock3, LifeBuoy, MonitorPlay, Plus, Radio, Route } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { ArrowRight, Bot, CalendarDays, Clock3, LifeBuoy, Plus, Radio, Route } from 'lucide-react'
 import { Link } from 'react-router'
 import { FilterChips, LoadingPanel, PageHeader, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { usePageTitle } from '../../components/ui/use-page-title'
-import { campusDateKey, formatDate, formatDateTime, formatTime } from '../../components/ui/date-time'
+import { dotClass, toneClass, type StatusTone } from '../../components/ui/status-tone'
+import { campusDateKey, expectedEndAt, formatDate, formatTime } from '../../components/ui/date-time'
 import { ReviewDrawer } from '../../features/administration/registrations/components/ReviewDrawer'
 import { usePendingReviewCount } from '../../features/administration/registrations/hooks'
 import { useReviewParam } from '../../features/administration/use-review-param'
@@ -17,7 +19,6 @@ import { TodayTours, UpcomingTours } from '../../features/staff/operations/DayTo
 import { OverviewCharts, TodaySummary } from '../../features/staff/operations/OverviewCharts'
 import { OverviewRoute } from '../../features/staff/operations/OverviewRoute'
 import { STEP_LABEL, assistanceInfo, commandStateInfo } from '../../features/staff/operations/operation-labels'
-import { ToneBadge } from '../../features/staff/operations/OperationParts'
 import { noTourToday, operatorLabel, useMineFilter } from '../../features/staff/operations/mine'
 import type { TourSummary } from '../../features/administration/tours/types'
 import { usePhysicalRobots } from '../../features/technical/technical-hooks'
@@ -27,12 +28,37 @@ const CONNECTION_TEXT = { connecting: 'Đang kết nối cập nhật trực ti�
 
 type Read = { isRefetchError: boolean; dataUpdatedAt: number }
 const waitingToStart = (tour: TourSummary) => tour.state === 'READY' || tour.state === 'SCHEDULED'
-const routePanel = 'flex min-w-0 flex-col overflow-hidden rounded-2xl border border-sky-200 bg-linear-to-br from-sky-50 via-white to-white shadow-xs'
+const routePanel = 'flex min-w-0 flex-col overflow-hidden rounded-2xl border border-sky-200 bg-linear-to-b from-sky-50 to-white to-[58%] shadow-xs'
 // The route sits in the left column beside the robots: its heading and button on one line, the stops below.
-const routeItem = 'grid min-w-0 gap-5 p-5 sm:p-6'
+const routeItem = 'grid min-w-0 gap-5 px-5 py-[18px]'
 const routeHead = 'flex flex-wrap items-start justify-between gap-3'
+const routeEyebrow = 'inline-flex items-center gap-2 text-xs font-bold text-sky-700'
+const routeTitle = 'mt-1.5 break-words text-xl font-bold tracking-[-0.015em] text-[#0f172a]'
+const routeMeta = 'mt-1 text-[13.5px] tabular-nums text-[#475569]'
+const ROUTE_NOTE = 'Thứ tự điểm dừng dự kiến của Tour.'
 // Every two-column row of the page shares one split, so the columns line up down the page.
-const twoColumns = 'grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]'
+const twoColumns = 'grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]'
+
+/** A status pill on the shared tone scale, with the leading dot where the reading is a live state. */
+function Badge({ tone, dot = false, children }: { tone: StatusTone; dot?: boolean; children: ReactNode }) {
+  return <span className={`inline-flex items-center gap-[5px] rounded-full border px-2.5 py-0.5 text-[11px] leading-normal font-bold whitespace-nowrap ${toneClass[tone]}`}>
+    {dot && <span aria-hidden="true" className={`size-1.5 rounded-full ${dotClass[tone]}`} />}{children}
+  </span>
+}
+
+/**
+ * The Tour's one meta line: "09:00-10:30 · robot amr_01 · 2 đoàn · 12 lời mời". The end is printed only when the
+ * robot hold says how long the Tour takes; no length is ever assumed. The robot code is its own element, in mono.
+ */
+function TourMeta({ tour, dated = false, extra }: { tour: TourSummary; dated?: boolean; extra?: string | null }) {
+  const hold = tour.reservation
+  const seconds = (hold?.expectedDurationSeconds ?? hold?.measuredDurationSeconds) || null
+  const time = seconds ? `${formatTime(tour.scheduledStartAt)}-${formatTime(expectedEndAt(tour.scheduledStartAt, seconds))}` : formatTime(tour.scheduledStartAt)
+  const parts: ReactNode[] = [dated ? `${formatDate(tour.scheduledStartAt, { weekday: 'short' })} ${time}` : time,
+    hold?.robotCode && <>robot <span className="font-mono text-[12.5px]">{hold.robotCode}</span></>,
+    `${tour.registrationCount} đoàn`, `${tour.invitationCount} lời mời`, extra].filter(Boolean)
+  return <p className={routeMeta}>{parts.map((part, index) => <span key={index}>{index > 0 && ' · '}{part}</span>)}</p>
+}
 
 /**
  * When the Tour data on this page was last read, and whether it may be out of
@@ -56,7 +82,7 @@ function freshness(reads: Read[], now: number): { text: string; stale: boolean }
 function StatusLine({ parts, warn }: { parts: Array<string | null | false | undefined>; warn: boolean }) {
   const text = parts.filter(Boolean).join(' ')
   if (!text) return null
-  return <p role="status" className={`flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm leading-relaxed ${warn ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-slate-200 bg-white text-slate-600'}`}><Radio size={16} className="mt-0.5 shrink-0" aria-hidden="true" /><span>{text}</span></p>
+  return <p role="status" className={`mt-3.5 flex items-start gap-2 text-[13px] leading-relaxed ${warn ? 'text-amber-800' : 'text-[#475569]'}`}><Radio size={16} className={`mt-0.5 shrink-0 ${warn ? 'text-amber-700' : 'text-[#2d719e]'}`} aria-hidden="true" /><span>{text}</span></p>
 }
 
 /**
@@ -116,15 +142,18 @@ export default function OverviewPage() {
           <Link to="/staff/manage/tours/new" className={buttonClass('primary')}><Plus size={16} aria-hidden="true" />Tạo Tour</Link>
         </>} />
 
-      <section aria-label="Bây giờ" className="mb-4 grid min-w-0 gap-4 xl:mb-6 xl:gap-6">
-        {assistance.map(detail => {
-          const reason = assistanceInfo(detail.execution?.assistanceReason)
-          return <Alert key={detail.tour.id} title={`${detail.tour.name} cần hỗ trợ: ${reason.label}`} hint={withOperator(reason.hint, detail.tour)} to={`/staff/live/${detail.tour.id}`} action="Mở điều hành" />
-        })}
-        {ended.tours.map(tour => <Alert key={tour.id} title={`${tour.name}: ${RECONCILE_HEADLINE}`} hint={withOperator(RECONCILE_HINT, tour)} to={`/staff/live/${tour.id}`} action="Mở để đối soát" />)}
+      <section aria-labelledby="staff-overview-now" className="mb-4 min-w-0">
+        <h2 id="staff-overview-now" className="mb-2.5 text-[13px] font-semibold text-[#475569]">Bây giờ</h2>
+        {urgent && <div className="mb-3 grid gap-3">
+          {assistance.map(detail => {
+            const reason = assistanceInfo(detail.execution?.assistanceReason)
+            return <Alert key={detail.tour.id} title={`${detail.tour.name} cần hỗ trợ: ${reason.label}`} hint={withOperator(reason.hint, detail.tour)} to={`/staff/live/${detail.tour.id}`} action="Mở điều hành" />
+          })}
+          {ended.tours.map(tour => <Alert key={tour.id} title={`${tour.name}: ${RECONCILE_HEADLINE}`} hint={withOperator(RECONCILE_HINT, tour)} to={`/staff/live/${tour.id}`} action="Mở để đối soát" />)}
+        </div>}
         {!urgent && <TodaySummary day={tours} keep={keep} pendingReviews={pendingReviews} />}
         <StatusLine parts={status} warn={Boolean(fresh?.stale) || connection !== 'connected'} />
-        <div className={twoColumns}>
+        <div className={`mt-4 ${twoColumns}`}>
           {idle
             ? <PlannedTour tour={planned} now={now} loading={tours.isPending || upcoming.isPending} failed={tours.isError || upcoming.isError} />
             : <RunningTours running={running} shown={shownRunning} who={who} now={now} />}
@@ -133,8 +162,8 @@ export default function OverviewPage() {
       </section>
 
       <OverviewCharts today={today} day={tours} upcoming={upcoming} keep={keep} />
-      <div className={`mt-6 items-start ${twoColumns}`}>
-        <div className="grid min-w-0 gap-6">
+      <div className={`mt-4 items-start ${twoColumns}`}>
+        <div className="grid min-w-0 gap-4">
           {noneToday ? <UpcomingTours upcoming={upcoming} /> : <TodayTours />}
           {!noneToday && <UpcomingTours upcoming={upcoming} />}
         </div>
@@ -152,7 +181,7 @@ function Alert({ title, hint, to, action }: { title: string; hint: string; to: s
   </div>
 }
 
-/** The running Tours with their step and command. */
+/** The running Tours, each with its meta line, live badges and route progress. */
 function RunningTours({ running, shown, who, now }: {
   running: ReturnType<typeof useRunningTours>
   shown: ReturnType<typeof useRunningTours>['tours']
@@ -165,61 +194,62 @@ function RunningTours({ running, shown, who, now }: {
   return <section className={routePanel} aria-label="Tour đang chạy">
     <ul className="flex-1 divide-y divide-sky-200">{shown.map(detail => {
       const command = detail.execution?.commandState
+      const operator = who(detail.tour)
       return <li key={detail.tour.id} className={routeItem}>
         <div className={routeHead}>
           <div className="min-w-0">
-            <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-sky-800"><span className="grid size-8 place-items-center rounded-lg bg-sky-100"><MonitorPlay size={16} aria-hidden="true" /></span>Đang diễn ra</p>
-            <h2 className="break-words text-lg font-semibold tracking-tight text-slate-900">{detail.tour.name}</h2>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {detail.execution?.operationalStatus === 'NEEDS_ASSISTANCE' && <ToneBadge tone="danger">Cần hỗ trợ</ToneBadge>}
-              {detail.execution?.currentStep && <ToneBadge tone="info">{STEP_LABEL[detail.execution.currentStep] ?? 'Bước khác'}</ToneBadge>}
-              {command && <ToneBadge tone={commandStateInfo(command).tone}>Lệnh: {commandStateInfo(command).label}</ToneBadge>}
-              {detail.tour.reservation?.robotCode && <ToneBadge tone="muted">{detail.tour.reservation.robotCode}</ToneBadge>}
-            </div>
-            {who(detail.tour) && <p className="mt-1 text-xs text-slate-600">{who(detail.tour)}</p>}
+            <p className={routeEyebrow}>
+              <span aria-hidden="true" className="relative flex size-2">
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-green-500 opacity-60 motion-reduce:animate-none" />
+                <span className="relative inline-flex size-2 rounded-full bg-green-500" />
+              </span>
+              Đang diễn ra
+            </p>
+            <h2 className={routeTitle}>{detail.tour.name}</h2>
+            <TourMeta tour={detail.tour} extra={operator} />
+            {(detail.execution?.operationalStatus === 'NEEDS_ASSISTANCE' || detail.execution?.currentStep || command) && <div className="mt-2 flex flex-wrap gap-1.5">
+              {detail.execution?.operationalStatus === 'NEEDS_ASSISTANCE' && <Badge tone="danger" dot>Cần hỗ trợ</Badge>}
+              {detail.execution?.currentStep && <Badge tone="info" dot>{STEP_LABEL[detail.execution.currentStep] ?? 'Bước khác'}</Badge>}
+              {command && <Badge tone={commandStateInfo(command).tone}>Lệnh: {commandStateInfo(command).label}</Badge>}
+            </div>}
           </div>
-          <Link to={`/staff/live/${detail.tour.id}`} className={buttonClass('secondary', 'sm')}>Mở điều hành</Link>
+          <Link to={`/staff/live/${detail.tour.id}`} className={`${buttonClass('secondary', 'sm')} shrink-0`}><ArrowRight size={14} aria-hidden="true" />Xem chi tiết Tour</Link>
         </div>
-        <OverviewRoute tourId={detail.tour.id} now={now} />
+        <OverviewRoute tourId={detail.tour.id} now={now} note={ROUTE_NOTE} />
       </li>
     })}</ul>
-    <p className="border-t border-sky-200 px-4 py-2 text-xs text-slate-600 sm:px-5">Sơ đồ thể hiện thứ tự điểm dừng và tiến độ Tour theo báo cáo của máy chủ.</p>
   </section>
 }
 
 function PlannedTour({ tour, now, loading, failed }: { tour?: TourSummary; now: number; loading: boolean; failed: boolean }) {
   return <section className={routePanel} aria-label="Tuyến Tour dự kiến">
-    {tour ? <>
-      <div className={`flex-1 ${routeItem}`}>
-        <div className={routeHead}>
-          <div className="min-w-0">
-            <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-sky-800"><span className="grid size-8 place-items-center rounded-lg bg-sky-100"><Route size={16} aria-hidden="true" /></span>Tour kế tiếp</p>
-            <h2 className="break-words text-lg font-semibold tracking-tight text-slate-900">{tour.name}</h2>
-            <p className="mt-2 flex items-center gap-2 text-sm text-slate-600"><Clock3 size={15} aria-hidden="true" />{formatDateTime(tour.scheduledStartAt)}</p>
-          </div>
-          <Link to={`/staff/manage/tours/${tour.id}`} className={buttonClass('secondary', 'sm')}>Xem chi tiết Tour</Link>
+    {tour ? <div className={`flex-1 ${routeItem}`}>
+      <div className={routeHead}>
+        <div className="min-w-0">
+          <p className={routeEyebrow}><Clock3 size={14} aria-hidden="true" />Tour kế tiếp</p>
+          <h2 className={routeTitle}>{tour.name}</h2>
+          <TourMeta tour={tour} dated />
         </div>
-        <OverviewRoute tourId={tour.id} now={now} planned />
+        <Link to={`/staff/manage/tours/${tour.id}`} className={`${buttonClass('secondary', 'sm')} shrink-0`}><ArrowRight size={14} aria-hidden="true" />Xem chi tiết Tour</Link>
       </div>
-      <p className="border-t border-sky-200 px-4 py-2 text-xs text-slate-600 sm:px-5">Thứ tự điểm dừng dự kiến của Tour.</p>
-    </> : <>
-      <div className={`${routeHead} p-5 pb-0 sm:p-6 sm:pb-0`}>
-        <div className="flex min-w-0 items-start gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-sky-200 bg-white text-sky-700"><Route size={20} aria-hidden="true" /></span>
-          <div className="min-w-0"><h2 className="text-base font-semibold text-slate-900">Sơ đồ tuyến</h2>
-          <p className="mt-1 text-sm text-slate-600">{loading ? 'Đang tải lịch Tour…'
+      <OverviewRoute tourId={tour.id} now={now} planned note={ROUTE_NOTE} />
+    </div> : <div className={`flex flex-1 flex-col ${routeItem}`}>
+      <div className={routeHead}>
+        <div className="min-w-0">
+          <p className={routeEyebrow}><Route size={14} aria-hidden="true" />Tour kế tiếp</p>
+          <h2 className={routeTitle}>Sơ đồ tuyến</h2>
+          <p className={routeMeta}>{loading ? 'Đang tải lịch Tour…'
             : failed ? 'Không tải được lịch Tour để hiển thị sơ đồ.' : 'Sơ đồ sẽ hiển thị khi có Tour trong lịch sắp tới.'}</p>
-          </div>
         </div>
-        <Link to="/staff/schedule" className={buttonClass('secondary', 'sm')}>Xem lịch Tour</Link>
+        <Link to="/staff/schedule" className={`${buttonClass('secondary', 'sm')} shrink-0`}><ArrowRight size={14} aria-hidden="true" />Xem lịch Tour</Link>
       </div>
-      {!loading && !failed && <div className="flex flex-1 flex-col items-center justify-center px-6 pt-4 pb-6 text-center">
+      {!loading && !failed && <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-[#cfe8f7] px-6 py-5 text-center">
         <RouteMapArt />
-        <p className="mt-4 text-base font-semibold text-slate-900">Chưa có Tour trong lịch sắp tới</p>
-        <p className="mt-1 text-sm text-slate-600">Xem lịch Tour hoặc tạo Tour mới.</p>
+        <p className="mt-3 text-[15px] font-semibold text-[#1e293b]">Chưa có Tour trong lịch sắp tới</p>
+        <p className="mt-1 text-[13px] text-[#64748b]">Xem lịch Tour hoặc tạo Tour mới.</p>
         <Link to="/staff/manage/tours/new" className={`${buttonClass('primary', 'sm')} mt-4`}><Plus size={15} aria-hidden="true" />Tạo Tour</Link>
       </div>}
-    </>}
+    </div>}
   </section>
 }
 
@@ -254,16 +284,15 @@ function RobotReports() {
     ? physical.data.map(robot => ({ code: robot.robotCode, name: robot.displayName || robot.robotCode, readiness: robot.readiness, report: fleet?.robots.find(item => item.id === robot.robotCode) }))
     : (fleet?.robots ?? []).map(robot => ({ code: robot.id, name: robot.name, readiness: undefined, report: robot }))
   return <section className={`${panelClass} min-w-0`} aria-label="Robot">
-    <PanelHead title="Robot" action={<Link to="/staff/robot" className={buttonClass('ghost', 'sm')}>Robot & thiết bị</Link>} />
-    <div className="space-y-2 px-5 py-3">
-      {!rows.length ? <p className="text-sm text-[#64748b]">{!fleet ? 'Chưa nhận được báo cáo nào.' : 'Chưa có robot nào gửi báo cáo tới máy chủ.'}</p>
-        : <ul className="divide-y divide-[#f1f5f9]">{rows.map(robot => <li key={robot.code} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2.5 text-[13px]">
-          <span className="min-w-0 flex-[1_1_150px]"><span className="block font-semibold text-[#0f172a]">{robot.name}</span><span className="block font-mono text-[11px] text-[#64748b]">{robot.code}</span></span>
-          <span className="flex flex-wrap gap-1.5">
-            {robot.readiness && <ToneBadge tone={robot.readiness.state === 'READY' ? 'ok' : 'warn'}>{robot.readiness.state === 'READY' ? staffReadinessText.ready(robot.readiness.mapLabel) : staffReadinessText.notReady}</ToneBadge>}
-            {robot.report && <ToneBadge tone={robot.report.syncFresh ? 'ok' : 'warn'}>{robot.report.syncFresh ? 'Đang báo cáo' : 'Báo cáo cũ'}</ToneBadge>}
-          </span>
-        </li>)}</ul>}
-    </div>
+    <PanelHead title="Robot" action={<Link to="/staff/robot" className={`${buttonClass('ghost', 'sm')} shrink-0`}><ArrowRight size={14} aria-hidden="true" />Robot & thiết bị</Link>} />
+    {!rows.length ? <p className="px-3.5 py-3 text-sm text-[#64748b]">{!fleet ? 'Chưa nhận được báo cáo nào.' : 'Chưa có robot nào gửi báo cáo tới máy chủ.'}</p>
+      : <ul className="divide-y divide-[#f1f5f9]">{rows.map(robot => <li key={robot.code} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-3">
+        <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-[#f1f5f9] text-[#475569]"><Bot size={18} /></span>
+        <span className="min-w-0 flex-[1_1_120px]"><span className="block text-sm font-semibold text-[#0f172a]">{robot.name}</span><span className="block font-mono text-[12.5px] text-[#64748b]">{robot.code}</span></span>
+        <span className="ml-auto flex flex-wrap justify-end gap-1.5">
+          {robot.readiness && <Badge tone={robot.readiness.state === 'READY' ? 'ok' : 'warn'} dot>{robot.readiness.state === 'READY' ? staffReadinessText.ready(robot.readiness.mapLabel) : staffReadinessText.notReady}</Badge>}
+          {robot.report && <Badge tone={robot.report.syncFresh ? 'ok' : 'warn'} dot>{robot.report.syncFresh ? 'Đang báo cáo' : 'Báo cáo cũ'}</Badge>}
+        </span>
+      </li>)}</ul>}
   </section>
 }

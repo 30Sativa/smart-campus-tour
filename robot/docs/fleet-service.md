@@ -34,11 +34,85 @@ systemd --user (linger)          sct-fleet.service  ->  robot fleet --service   
 
 - **Tận dụng launcher.** Môi trường ROS, profile, `fleet-sync.env`, gói bản đồ, credential, khóa
   chống chạy trùng và quét tiến trình đều dùng lại; không có cách cấu hình thứ hai.
+- **Tự tải và nạp bản đồ (ADR-0090).** Khi Technical Staff gán hoặc đổi bản đồ trên web, backend xếp lệnh `LoadMap`.
+  `fleet_bridge` nhận `LoadMap` qua `POST /api/fleet/commands/v1/poll`, tự tải gói ZIP qua `GET /api/maps/versions/{id}/package`,
+  kiểm SHA-256, lưu vào `~/.config/campustour/maps/<sha256>.zip`, giải nén vào `robot_maps/`, cập nhật `runtime.env` (`MAP=`)
+  và `fleet-sync.env` (`FLEET_ROBOT_MAP_KEY`/`FLEET_ROBOT_FRAME_ID`/`FLEET_MAP_PACKAGE_*`, thay đúng dòng cũ kể cả dòng
+  `export `, giữ quyền tệp), gọi `robot nav-control restart` (hoặc `stop` khi gỡ gán) ngay từ trong dịch vụ `sct-fleet`,
+  rồi báo kết quả về `/results`. Sau đó `ConfigWatch` tự nạp lại `fleet_bridge` theo `fleet-sync.env` mới.
+  `restart` chỉ dừng nav nếu đang chạy (hoặc `stop` khi gỡ gán) và **không tự bật lại nav** (`LoadMap` dừng nav đang chạy và để tắt, ADR-0094):
+  bridge ghi `map <key> installed; nav not running, start it from the web or with robot nav --fleet when ready.` và kết quả `ARRIVED` có
+  `navRunning=false` (`navUp=false`). Bridge và `fleet_service` **không bao giờ** tự khởi động nav khi boot, sau `LoadMap`, hay sau `StopMapping`.
+- **AWAITING_MAP.** Lệch bản đồ (`MAP_CONTEXT_MISMATCH`, mọi lần đổi bản đồ khi MiniPC còn bản đồ cũ) không làm bridge
+  thoát: bridge ghi `Map on MiniPC (<key cũ>) differs from assigned map (<key mới>); waiting for LoadMap command.`
+  (key mới lấy từ `errors.fields.assignedMapKey` của phản hồi 409; backend cũ không gửi thì bỏ phần trong ngoặc), dừng
+  gửi telemetry, vẫn hỏi lệnh mỗi 0,5 giây ở chế độ telemetry-only (`LoadMap`, `StartMapping`, `StopMapping`; GoTo vẫn cần `robot nav --fleet`),
+  poll head/camera chạy như cũ. Poll bị từ chối `STREAM_NOT_CURRENT` khi chưa có `LoadMap` không làm bridge thoát.
+  Nạp xong bridge đọc lại MapKey/FrameId, ra khỏi AWAITING_MAP và gửi telemetry lại. Vì bridge không thoát, dịch vụ
+  không restart vì lý do này; `robot fleet status` hiện `awaiting_map`.
+- **Quét bản đồ từ web (ADR-0092, `docs/decisions/0092-robot-scans-map-from-web.md`).** Robot chưa gán bản đồ
+  (đang AWAITING_MAP) nhận `StartMapping` / `StopMapping` qua cùng vòng poll telemetry-only như `LoadMap` (GoTo vẫn
+  chỉ khi `robot nav --fleet`). `StartMapping`: bridge gọi `robot nav-control stop` (nav đang chạy thì dừng và chờ
+  thoát), rồi `robot map-control start`: launcher chạy `robot map` (BUILD MAP, slam_toolbox) trong process group riêng,
+  log ở `~/.local/state/sct-robot/map-control.log`, in `MAP_STATE=up` khi `robot map` giữ khóa workflow (`robot map`
+  đang chạy sẵn thì dùng lại). Bridge chờ `/<ROBOT_ID>/map` có bản tin trong `mapping_start_timeout_sec` (60 s, tính từ
+  lúc nhận lệnh) rồi báo `ARRIVED`; không có thì dừng `robot map` và báo `FAILED LAUNCH_FAILED` (`NAV_STOP_FAILED` khi
+  nav không dừng). Trạng thái MAPPING: không gửi Fleet Sync pose (frame `map` lúc này là của SLAM, không phải bản đồ
+  gán), `robot fleet status` hiện `mapping`; mỗi `mapping_preview_interval_sec` (2 s) bản tin OccupancyGrid mới nhất
+  thành PNG xám (unknown 127, free 255, occupied 0; thu nhỏ theo khối, ô có vật cản thắng ô trống, ô trống thắng ô chưa
+  biết, cạnh dài ≤ 512 px; lật dọc cho giống `.pgm`) gửi `POST /api/fleet/mapping/v1/preview`, kèm `grid` (kích thước,
+  `resolution`, `origin`, `cellsPerPixel`, `knownCells` = số ô ≠ -1) và `robotPose {x, y, yaw}` từ TF map → base mới
+  nhất (thiếu TF thì bỏ `robotPose`, khung vẫn gửi); không lưu khung nào ra đĩa. Poll lệnh, head/camera và chẩn đoán chạy như cũ. Nhóm lái robot bằng teleop (dưới đây), web không lái robot.
+  `StopMapping`: **lưu trước, dừng sau**: `ros2 run nav2_map_server map_saver_cli -f <scans>/<areaKey>-<yyyymmdd-hhmm>
+  --ros-args -r map:=/<ROBOT_ID>/map` (tối đa `mapping_save_timeout_sec` 30 s), kiểm `.yaml` + `.pgm` (yaml trỏ đúng
+  tên pgm, ảnh > 0 px), nén đúng 2 tệp ở gốc ZIP, tính SHA-256, `POST /api/fleet/maps/v1/packages`, rồi
+  `robot map-control stop` (SIGINT cho process group, chờ khóa workflow nhả) và báo `ARRIVED` kèm
+  `packageSha256`/`mapVersionId`. Lỗi ở bước nào vẫn dừng `robot map`, báo `FAILED` (`MAP_TOPIC_SILENT`, `SAVE_FAILED`,
+  `PACKAGE_INVALID`, `UPLOAD_FAILED`) và giữ tệp để nhóm xem. Hủy trên web = `StopMapping` với `discard: true`: dừng
+  `robot map`, không lưu, không tải, báo `CANCELLED`. Quét xong bridge về AWAITING_MAP và **không tự bật nav**: gán bản đồ
+  mới (`LoadMap`) rồi mới chạy nav. Bridge khởi động lại giữa phiên không tự phục hồi: Technical Staff hủy (hoặc
+  server xếp lại lệnh); `robot map` do bridge cũ chạy vẫn sống (process group riêng) và bị `StopMapping` kế tiếp dừng,
+  còn `robot fleet stop|restart` (systemd dọn cả cgroup) thì dừng luôn nó.
+- **Bật/tắt nav từ web (`StartNav` / `StopNav`, ADR-0094) & `arrivedPose` (ADR-0095).**
+  - `robot nav-control start|stop|status`: `start` chạy `robot nav --fleet` trong process group riêng và chờ tối đa 60 s
+    để Nav2 lifecycle active, báo `TERMINAL ARRIVED` (`{ navActive: true }`) hoặc `FAILED` (`NAV_LAUNCH_FAILED` / `NAV_TIMEOUT`
+    kèm 20 dòng log cuối); `stop` gửi `SIGINT` cho process group và báo `ARRIVED` (`{ navActive: false }`); `status` kiểm tra
+    tiến trình thực tế.
+  - `nav-transition.lock`: trong khi `StartNav`/`StopNav` đang chạy, `fleet_bridge` giữ khóa `nav-transition.lock` để bộ giám sát
+    `fleet_service` không kill/restart `fleet_bridge` (khi đổi giữa chế độ telemetry và commands) trước khi kết quả `TERMINAL`
+    được gửi xong về `/results`. Khóa này có TTL tối đa cứng **90 s**: nếu quá hạn, bộ giám sát `fleet_service` tự động xóa khóa
+    để tránh việc khởi động nav bị treo làm kẹt `fleet_bridge`.
+  - `navActive`: trường telemetry trong Fleet Sync v1 phản ánh trạng thái thực của tiến trình launcher + Nav2 lifecycle active
+    (không bao giờ dùng cờ nhớ). `StartMapping` luôn đặt lại `navActive = false`.
+  - `arrivedPose`: mọi kết quả `GoTo` `TERMINAL ARRIVED` (ADR-0095) đều đính kèm `arrivedPose { x, y, yawDeg, frameId, mapVersionId }`.
+  - *Lái khi quét:* ở terminal SSH riêng chạy `robot teleop` (= `ros2 run teleop_twist_keyboard
+    teleop_twist_keyboard --ros-args -r cmd_vel:=/<ROBOT_ID>/cmd_vel_manual`, tốc độ giới hạn bởi `TELEOP_SPEED`/
+    `TELEOP_TURN`); `robot stop` là phím dừng phần mềm, nút E-stop vẫn là dừng thật. Lái chậm, khép vòng.
+  - *Thư mục quét:* `mapping_scan_dir` (mặc định `~/.config/campustour/scans/`, cạnh `maps/` của LoadMap); mỗi lần
+    quét để lại `<areaKey>-<yyyymmdd-hhmm>.yaml`, `.pgm`, `.zip` (trùng phút thì thêm `-2`, `-3`). Bridge không tự xóa:
+    dọn tay các lần quét cũ đã tải lên, ví dụ `find ~/.config/campustour/scans -type f -mtime +30 -delete`
+    (giữ lại lần quét lỗi đến khi nhóm xem xong).
+- **Chưa có bản đồ (MiniPC mới, mục 10).** `fleet-sync.env` chỉ có 3 dòng danh tính (URL, RobotCode, tệp khóa) là đủ:
+  `FLEET_ROBOT_MAP_KEY`/`FLEET_ROBOT_FRAME_ID` không bắt buộc (có thì phải đủ cả hai), gói bản đồ cũng vậy. Launcher
+  không truyền `map_key`/`frame_id` cho bridge; bridge vào AWAITING_MAP ngay từ đầu, ghi
+  `No map configured; waiting for LoadMap command.`, không gửi telemetry, vẫn poll lệnh. Gán bản đồ trên web thì bridge
+  nhận `LoadMap`, nạp, ghi thêm bốn dòng map vào `fleet-sync.env`; `ConfigWatch` chạy lại bridge trên bản đồ đó và
+  telemetry bắt đầu. Unload bản đồ đưa bridge về đúng trạng thái này. `robot nav` từ chối khi `MAP=` rỗng, và
+  `robot nav --fleet` từ chối khi `fleet-sync.env` chưa có MapKey (Nav2 chỉ chạy trên bản đồ được gán), trừ lần
+  `robot nav-control restart` do LoadMap gọi (`SCT_NAV_FOR_LOAD_MAP=1`): lần đó chạy trước khi bridge ghi MapKey.
 - **Tự nạp cấu hình (05/12).** Bridge chỉ đọc `fleet-sync.env` và tệp khóa lúc khởi động, nên vòng giám sát so
   `mtime_ns` và kích thước của `fleet-sync.env`, tệp khóa và gói bản đồ. Đổi và đứng yên 2 giây: cấu hình mới hợp lệ
   thì dừng bridge rồi chạy lại ngay (không tính là lần restart lỗi, vẫn qua cổng NTP); không hợp lệ thì giữ bridge
   cũ và ghi lý do; đang chờ backoff thì thử lại ngay. `fleet-service.json` ghi `config_change`.
-  `setup_fleet_sync.py` chờ tối đa 45 giây dòng Fleet Sync mới trong file đó và in kết quả.
+  `robot fleet setup` (chạy `setup_fleet_sync.py` của release launcher đã cài; chỉ hỏi RobotCode và khóa; URL mặc định, đổi bằng `--url`; không probe) chờ tối đa 45 giây
+  dòng Fleet Sync mới trong file đó và in kết quả. Dịch vụ không chạy thì script chỉ nhắc `robot fleet start`.
+- **Đợi NTP.** Trước mỗi lần chạy bridge, bộ giám sát chạy `check_fleet_time_sync.py`. FAIL thì không chạy bridge,
+  ghi `waiting for NTP: <lý do>` vào `fleet-service.json` (`why`, `ntp`) và journal (một dòng mỗi khi lý do đổi,
+  `NTP check passed` khi qua), rồi **tự kiểm lại sau 30 giây** (`SCT_FLEET_NTP_RETRY`), không cần đổi cấu hình.
+  Sự cố 08/12/2026: cổng cũ từ chối đồng hồ đã đồng bộ (gói timesyncd quá 1800 s khi poll ở mức tối đa 34 phút 8 giây,
+  và gói `Ignored=yes`); bộ giám sát lúc đó kiểm lại mỗi 15 giây và chỉ qua khi gói NTP kế tiếp tới. Cổng nay coi là
+  đạt khi `NTPSynchronized=yes`, có ít nhất một gói, offset ≤ 2 s, root distance ≤ 1 s, bất kể `Ignored`; tuổi gói được
+  tới hai lần `PollIntervalMaxUSec` (`robot/docs/fleet-bridge.md`).
 - **Online ≠ nhận lệnh.** Chế độ commands bật **đúng lúc cổng an toàn ADR-0049 có mặt**
   (`robot nav --fleet`) và tắt khi phiên đó kết thúc. `robot nav` thường, `robot manual`,
   `robot map`, `run_route.sh` thì bridge chỉ gửi telemetry, nên không có hai bên cùng gửi goal.
@@ -77,7 +151,9 @@ và journal của unit. Trạng thái máy đọc được: `~/.local/state/sct-
 **Unit** (`robot/scripts/tests/test_robot_launcher.py`, bridge giả): chạy telemetry, chặn bridge
 thứ hai và `robot fleet` tay, commands chỉ khi `nav --fleet` (không khi `nav` thường), chính
 sách `off`, chạy lại khi bridge thoát, đợi NTP, đợi bridge lạ, dừng bridge sót của chính dịch
-vụ, lệnh `start/stop/logs`, đọc `commands_enabled` từ `-p`, nội dung unit file.
+vụ, lệnh `start/stop/logs`, đọc `commands_enabled` từ `-p`, nội dung unit file, kiểm lại NTP định kỳ (mặc định 30 s)
+khi không có thay đổi cấu hình. `test_check_fleet_time_sync.py` dùng mẫu `timedatectl` thật của MiniPC
+(`robot/scripts/tests/fixtures/timesyncd-2026-12-08/`, gói `Ignored=yes`).
 
 **Đầu-cuối offline** (`robot/tools/fleet_service/offline_e2e.py`): bộ giám sát thật +
 `fleet_bridge` thật của runtime + backend giả trên loopback; domain 89, discovery server giả,

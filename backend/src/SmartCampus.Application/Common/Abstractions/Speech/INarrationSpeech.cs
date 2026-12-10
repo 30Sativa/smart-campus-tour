@@ -9,9 +9,12 @@ public interface INarrationSpeech
 {
     bool Enabled { get; }
 
+    /// <summary>The media type of every file this voice returns: MP3 for Azure, WAV for Gemini (ADR-0088).</summary>
+    string MediaType => "audio/mpeg";
+
     /// <summary>
-    /// MP3 audio of <paramref name="text"/>. The same text gives the same file, so an implementation may cache it.
-    /// Throws <c>ServiceUnavailableException</c> when the provider cannot speak it now.
+    /// Audio of <paramref name="text"/> in <see cref="MediaType"/>. The same text gives the same file, so an
+    /// implementation may cache it. Throws <c>ServiceUnavailableException</c> when the provider cannot speak it now.
     /// </summary>
     Task<byte[]> SynthesizeAsync(string text, CancellationToken ct);
 }

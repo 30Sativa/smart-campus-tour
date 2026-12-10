@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Bot, ChevronDown, TriangleAlert, VideoOff } from 'lucide-react'
+import { Bot, Check, ChevronDown, Flag, TriangleAlert, VideoOff } from 'lucide-react'
 import { PanelHead } from '../../../components/ui/ConsolePrimitives'
 import { QuestLiveVideo } from '../../quest-stream/QuestLiveVideo'
 import type { QuestSource } from '../../quest-stream/stream-access'
@@ -184,19 +184,21 @@ export function RobotTelemetryPanel({ robotCode }: { robotCode: string | null | 
 }
 
 const TILE_TONE: Partial<Record<StatusTone, string>> = {
-  warn: 'border-[#f6e7c2] bg-[#fffcf3]',
-  danger: 'border-[#f8d9d4] bg-[#fff7f6]',
+  warn: 'bg-[#fffcf3]',
+  danger: 'bg-[#fff7f6]',
 }
-/** One reading of the compact robot card: its label, a tone dot and the value. */
+/** One reading of the compact robot card: its label, a tone dot and the value, as one cell of a hairline grid. */
 function StatusTile({ label, value, tone }: { label: string; value: ReactNode; tone?: StatusTone }) {
-  return <div className={`min-w-0 rounded-xl border px-2.5 py-2 ${(tone && TILE_TONE[tone]) ?? 'border-[#edf2f7] bg-[#f8fafc]'}`}>
-    <dt className="text-[11.5px] text-[#64748b]">{label}</dt>
-    <dd className="mt-0.5 flex items-start gap-1.5 text-[13px] leading-[1.3] font-semibold text-[#0f172a]">
+  return <div className={`min-w-0 px-3.5 py-2.5 ${(tone && TILE_TONE[tone]) ?? 'bg-white'}`}>
+    <dt className="text-xs text-muted">{label}</dt>
+    <dd className="mt-0.5 flex items-start gap-1.5 text-sm leading-[1.35] font-semibold text-[#1e293b]">
       {tone && <span className={`mt-[5px] size-2 shrink-0 rounded-full ${dotClass[tone]}`} aria-hidden="true" />}
       <span className="min-w-0 break-words">{value}</span>
     </dd>
   </div>
 }
+/** The tiles sit in one framed grid whose 1px gaps draw the hairlines between them. */
+const TILE_GRID = 'grid gap-px overflow-hidden rounded-xl border border-[#eef1f4] bg-[#eef1f4]'
 /** A tile's label already names the reading, so an unreported one is just "Chưa báo". */
 const tileFlag = (value: boolean | null, yes: string, no: string) => (value === null ? 'Chưa báo' : value ? yes : no)
 const flagTone = (value: boolean | null): StatusTone => (value === null ? 'muted' : value ? 'ok' : 'warn')
@@ -231,7 +233,7 @@ export function RobotStatusCard({ robotCode }: { robotCode: string | null | unde
       {!robotCode ? <p className="text-[13px] text-[#64748b]">Tour chưa giữ robot nào.</p>
         : !robot ? <>
           <p className="text-[13px] text-[#64748b]">Robot <span className="font-mono">{robotCode}</span> chưa gửi báo cáo nào tới máy chủ.</p>
-          <dl><StatusTile label="Kính Quest" value={quest.text} tone={quest.tone} /></dl>
+          <dl className={TILE_GRID}><StatusTile label="Kính Quest" value={quest.text} tone={quest.tone} /></dl>
           <dl><HeadsetRow robotCode={robotCode} controlsOnly /></dl>
         </>
         : <>
@@ -249,7 +251,7 @@ export function RobotStatusCard({ robotCode }: { robotCode: string | null | unde
               {robot.needsCheck && <p className={robot.faultCode ? 'mt-0.5' : 'font-semibold'}>Robot đang chờ kiểm tra tại chỗ.</p>}
             </div>
           </div>}
-          <dl className="grid grid-cols-2 gap-2">
+          <dl className={`${TILE_GRID} grid-cols-2`}>
             <StatusTile label="Thực thi" value={EXECUTION_STATUS[robot.executionStatus] ?? 'Trạng thái khác'}
               tone={robot.executionStatus === 'IDLE' ? 'ok' : robot.executionStatus === 'NAVIGATING' ? 'info' : 'muted'} />
             <StatusTile label="Định vị" value={tileFlag(robot.localized, 'Đã định vị', 'Chưa định vị')} tone={flagTone(robot.localized)} />
@@ -286,7 +288,7 @@ function HudPill({ tone, children }: { tone?: StatusTone; children: ReactNode })
 const hudFlag = (value: boolean | null, yes: string, no: string, unreported: string) => (value === null ? unreported : value ? yes : no)
 
 /**
- * The Mở Tour page's "Camera & robot" card (phương án J): the robot's camera with its latest report drawn on the
+ * The Mở Tour page's "Camera và robot" card (phương án J): the robot's camera with its latest report drawn on the
  * picture, like a dashcam. Top: where it is and any fault it reports; bottom: the six readings as pills. Below sm the
  * picture is too small to carry them, so the readings drop under it as tiles. Under the picture stay the head and
  * headset buttons (`actions`) and, folded, the source, exact report age and position. The overlay is inside the video
@@ -342,7 +344,7 @@ export function CameraRobotCard({ robotCode, cameraSource, offlineHint, noCamera
   const label = robot ? `${robot.name} · ${robot.id}` : robotCode
 
   return <>
-    <PanelHead title="Camera & robot" action={chip} />
+    <PanelHead title="Camera và robot" action={chip} />
     <div className="space-y-3 p-3">
       {link && <p role="status" className="rounded-lg bg-[#fffaf0] px-3 py-2 text-xs font-semibold text-[#7d5310]">{link}</p>}
       {!robotCode && <p className="px-1 text-[13px] text-[#64748b]">Tour chưa giữ robot nào.</p>}
@@ -356,7 +358,7 @@ export function CameraRobotCard({ robotCode, cameraSource, offlineHint, noCamera
       {/* Below sm the fault and the pills would cover the picture: they sit under it instead. */}
       {fault && <p className="flex items-start gap-2 rounded-xl border border-[#f5c8c2] bg-[#fff1ef] px-3 py-2 text-[12.5px] leading-[1.45] font-semibold text-[#9d3428] sm:hidden">
         <TriangleAlert size={15} className="mt-px shrink-0" aria-hidden="true" />{fault}</p>}
-      {robotCode && <dl className="grid grid-cols-2 gap-2 sm:hidden">
+      {robotCode && <dl className={`${TILE_GRID} grid-cols-2 sm:hidden`}>
         {readings.map(item => <StatusTile key={item.label} label={item.label} value={item.text} tone={item.tone} />)}
       </dl>}
       {(actions || robotCode) && <div className="flex flex-wrap items-start gap-x-4 gap-y-2 px-1">
@@ -403,6 +405,10 @@ function stopMark(detail: TourDetails, stopId: string | undefined): StopMark | n
   return sameId(stopId, execution.lastArrivedRevisionStopId) ? { label: 'Đã tới', tone: 'muted' } : null
 }
 
+/** One stop row: a short line joins its number to the row above. */
+const STOP_ROW = "relative flex items-center gap-3 py-2 text-[13.5px] before:absolute before:-top-2 before:left-[11px] before:h-4 before:w-0.5 before:bg-[#e2e8f0] before:content-[''] first:before:hidden"
+const STOP_DOT = 'relative z-[1] grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold tabular-nums'
+
 /** The revision's stops in order, marked from the Tour's execution stop ids while it runs. */
 export function RouteStopList({ detail }: { detail: TourDetails }) {
   const revision = detail.routeRevision
@@ -412,24 +418,30 @@ export function RouteStopList({ detail }: { detail: TourDetails }) {
   const marked = returning || marks.some(Boolean)
   return (
     <div>
-      <ol className="divide-y divide-[#f1f5f9]">
+      <ol>
         {revision.stops.map((stop, index) => {
           const mark = marks[index]
-          return <li key={`${stop.stopOrder}-${stop.poiRevisionId}`} aria-current={mark?.tone === 'info' || mark?.tone === 'ok' ? 'step' : undefined}
-            className="flex items-baseline justify-between gap-3 py-2 text-[13px]">
-            <span className="min-w-0 font-semibold text-[#0f172a]">{stop.stopOrder}. {stop.name}{revision.viewerChoosesNextStop && stop.stopOrder === 1 && <span className="ml-1.5 text-xs font-normal text-muted">(điểm cố định)</span>}</span>
-            <span className="flex shrink-0 items-baseline gap-2">
+          const current = mark?.tone === 'info' || mark?.tone === 'ok'
+          const done = mark?.label === 'Đã tới'
+          return <li key={`${stop.stopOrder}-${stop.poiRevisionId}`} aria-current={current ? 'step' : undefined}
+            className={`${STOP_ROW} ${current ? 'font-semibold text-[#0f172a]' : 'text-[#334155]'}`}>
+            <span aria-hidden="true" className={`${STOP_DOT} ${done ? 'bg-[#ecfdf3] text-[#15803d]' : current ? 'bg-[#2563eb] text-white shadow-[0_0_0_4px_rgba(37,99,235,0.14)]' : 'bg-[#f1f5f9] text-[#475569]'}`}>
+              {done ? <Check size={13} strokeWidth={3} /> : stop.stopOrder}
+            </span>
+            <span className="min-w-0 flex-1"><span className="sr-only">{stop.stopOrder}. </span>{stop.name}{revision.viewerChoosesNextStop && stop.stopOrder === 1 && <span className="ml-1.5 text-xs font-normal text-muted">(điểm cố định)</span>}</span>
+            <span className="flex shrink-0 items-center gap-2">
               {mark && <ToneBadge tone={mark.tone}>{mark.label}</ToneBadge>}
-              <span className="text-xs text-[#64748b]">dừng {stop.dwellSeconds} giây</span>
+              <span className="text-xs font-normal text-muted tabular-nums">dừng {stop.dwellSeconds} giây</span>
             </span>
           </li>
         })}
-        <li aria-current={returning ? 'step' : undefined} className="flex items-baseline justify-between gap-3 py-2 text-[13px] text-[#64748b]">
-          <span>{revision.endMode === 'POSE' ? 'Về điểm kết thúc của tuyến' : 'Kết thúc tại điểm dừng cuối'}</span>
+        <li aria-current={returning ? 'step' : undefined} className={`${STOP_ROW} ${returning ? 'font-semibold text-[#0f172a]' : 'text-muted'}`}>
+          <span aria-hidden="true" className={`${STOP_DOT} ${returning ? 'bg-[#2563eb] text-white shadow-[0_0_0_4px_rgba(37,99,235,0.14)]' : 'bg-[#f1f5f9] text-[#64748b]'}`}><Flag size={12} strokeWidth={2.4} /></span>
+          <span className="min-w-0 flex-1">{revision.endMode === 'POSE' ? 'Về điểm kết thúc của tuyến' : 'Kết thúc tại điểm dừng cuối'}</span>
           {returning && <ToneBadge tone="info">Robot đang tới</ToneBadge>}
         </li>
       </ol>
-      {revision.viewerChoosesNextStop && <p className="mt-2 text-[11.5px] leading-5 text-muted">Học sinh bầu điểm tiếp theo ở mỗi POI; số thứ tự chỉ dùng khi hòa phiếu.</p>}
+      {revision.viewerChoosesNextStop && <p className="mt-1 text-[11.5px] leading-5 text-muted">Học sinh bầu điểm tiếp theo ở mỗi POI; số thứ tự chỉ dùng khi hòa phiếu.</p>}
       {marked && <p className="mt-2 text-[11.5px] leading-5 text-muted">Đánh dấu theo trạng thái Tour trên máy chủ, không phải vị trí robot tự báo.</p>}
     </div>
   )

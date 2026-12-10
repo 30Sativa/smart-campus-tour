@@ -25,6 +25,6 @@ describe('Robot & thiết bị', () => {
       { id: '1', robotCode: 'amr_01', displayName: 'AMR 01', connectionStatus: 'WRONG_MAP', lastSyncReceivedAt: '2026-11-15T02:00:00Z' },
     ] }), { status: 200 })))
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><RobotPage /></MemoryRouter></QueryClientProvider>)
-    expect(await screen.findByText('Sai bản đồ')).toHaveClass('text-amber-800')
+    expect(await screen.findByText('Sai bản đồ')).toHaveClass('text-[#8a5a06]')
   })
 })

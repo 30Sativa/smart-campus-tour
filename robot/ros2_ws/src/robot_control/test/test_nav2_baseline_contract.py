@@ -715,6 +715,14 @@ def test_sim_still_seeds_amcl_at_the_spawn_origin():
     assert "'set_initial_pose': 'true'" in sim
 
 
+def test_amcl_does_not_reseed_random_particles():
+    """recovery_alpha 0.001/0.1 made the covariance jump to 28-82 m2 on track (bag replay 14/11/2026),
+    above fleet_bridge's 0.3 m2 "localized" limit, so the next leg was refused at POIs."""
+    for name in ('localization_params.yaml', 'localization_params_v2.yaml'):
+        amcl = yaml.safe_load(_read(f'robot_navigation/config/{name}'))['/**/amcl']['ros__parameters']
+        assert (amcl['recovery_alpha_slow'], amcl['recovery_alpha_fast']) == (0.0, 0.0), name
+
+
 def test_amcl_frames_match_the_rest_of_the_stack():
     amcl = yaml.safe_load(
         _read('robot_navigation/config/localization_params.yaml'))[

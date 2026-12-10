@@ -281,5 +281,55 @@ class FallbackPublisherTests(unittest.TestCase):
         self.assertEqual(self.runs()[-1], "stopped")
 
 
+@unittest.skipUnless(shutil.which("bash") is not None, "bash is needed")
+class DynamicIpWatchTests(unittest.TestCase):
+    """DYNAMIC_IP=1 on a home line: follow DOMAIN's IP (kept current by DDNS) in webrtcAdditionalHosts."""
+
+    CONFIG = "webrtcIPsFromInterfaces: no\nwebrtcAdditionalHosts: [203.0.113.7]\n\npaths:\n"
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        (self.dir / "watch").write_text(run("--print-ip-watch"), newline="\n")
+        (self.dir / "mediamtx.yml").write_text(self.CONFIG, newline="\n")
+        stub = self.dir / "bin" / "getent"
+        stub.parent.mkdir()
+        # Answers like `getent ahostsv4`, with whatever the test put in dns.txt (nothing = no answer).
+        stub.write_text(textwrap.dedent(f"""\
+            #!/usr/bin/env bash
+            [ -s {self.dir.as_posix()}/dns.txt ] || exit 2
+            ip=$(cat {self.dir.as_posix()}/dns.txt)
+            printf '%s STREAM stream.example.test\\n%s DGRAM\\n' "$ip" "$ip"
+            """), newline="\n")
+        stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
+
+    def watch(self, dns):
+        (self.dir / "dns.txt").write_text(dns)
+        env = {**os.environ, "PATH": f"{(self.dir / 'bin').as_posix()}:{os.environ['PATH']}",
+               "CONFIG": (self.dir / "mediamtx.yml").as_posix(),
+               "RESTART_CMD": f"touch {(self.dir / 'restarted').as_posix()}"}
+        subprocess.run(["bash", (self.dir / "watch").as_posix(), "stream.example.test"], check=True, env=env,
+                       capture_output=True, text=True)
+        return (self.dir / "mediamtx.yml").read_text(), (self.dir / "restarted").exists()
+
+    def test_a_new_ip_is_announced_and_the_relay_restarted(self):
+        config, restarted = self.watch("198.51.100.20")
+        self.assertIn("webrtcAdditionalHosts: [198.51.100.20]\n", config)
+        self.assertEqual(config.replace("198.51.100.20", "203.0.113.7"), self.CONFIG)  # nothing else touched
+        self.assertTrue(restarted)
+
+    def test_the_same_ip_leaves_the_relay_running(self):
+        config, restarted = self.watch("203.0.113.7")
+        self.assertEqual(config, self.CONFIG)
+        self.assertFalse(restarted)
+
+    def test_dns_that_does_not_answer_changes_nothing(self):
+        # A DNS outage must not black out a running Tour.
+        for answer in ("", "not-an-ip"):
+            config, restarted = self.watch(answer)
+            self.assertEqual(config, self.CONFIG)
+            self.assertFalse(restarted)
+
+
 if __name__ == "__main__":
     unittest.main()

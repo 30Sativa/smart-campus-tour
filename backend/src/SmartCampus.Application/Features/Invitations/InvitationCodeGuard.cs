@@ -2,8 +2,6 @@ using SmartCampus.Application.Common.Exceptions;
 
 namespace SmartCampus.Application.Features.Invitations;
 
-public sealed record InvitationCodeGuardSettings(int MaxFailures = 5, int WindowMinutes = 10, int LockMinutes = 15);
-
 /// <summary>
 /// FR-45, section 7.3 decision 10: wrong attempts per (access code, source IP). In memory on the single API instance, so a
 /// restart forgets it (ADR-0048). Keeps a hash of the code only.
