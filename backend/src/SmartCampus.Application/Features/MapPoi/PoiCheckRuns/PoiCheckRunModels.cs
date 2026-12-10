@@ -25,7 +25,9 @@ public sealed record PoiCheckRunView(
     Guid? CameraConfirmedByUserId,
     string? CameraNote,
     string? Result,
-    DateTimeOffset? FinishedAt);
+    DateTimeOffset? FinishedAt,
+    string? StartedByName = null,
+    string? PhotoRef = null);
 
 public sealed record PoiRevisionCheckRunsView(
     Guid PoiRevisionId,
@@ -67,6 +69,28 @@ public static class PoiCheckRunMapper
             run.CameraConfirmedByUserId,
             run.CameraNote,
             run.Result,
-            run.FinishedAt);
+            run.FinishedAt,
+            StartedByName(run),
+            run.PhotoRef);
     }
+
+    // The starter is also the one who confirms on site, so the page names them while the robot drives.
+    // Null when the user row was not loaded (a just-started run is read back through the list).
+    private static string? StartedByName(PoiCheckRun run) =>
+        run.StartedByUser is { } user
+            ? string.IsNullOrWhiteSpace(user.FullName) ? user.Username : user.FullName
+            : null;
+}
+
+/// <summary>ADR-0095, update 2026-12-10: the codes of the on-site confirmation.</summary>
+public static class PoiCheckRunCodes
+{
+    /// <summary>403: only the Technical Staff member who pressed "Chạy tới điểm" confirms the run.</summary>
+    public const string StarterOnly = "STARTER_ONLY";
+
+    /// <summary>400: a PASS needs one on-site photo uploaded through the ADR-0078 evidence-photo upload.</summary>
+    public const string PhotoRequired = "PHOTO_REQUIRED";
+
+    /// <summary>The run's FailureCode when the starter answers "Không đạt" on site (replaces CAMERA_REJECTED for new rows).</summary>
+    public const string OnSiteRejected = "ON_SITE_REJECTED";
 }

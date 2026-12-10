@@ -60,12 +60,14 @@ public sealed class EfPoiCheckRunRepository(ApplicationDbContext db) : IPoiCheck
     public Task<PoiCheckRun?> FindByIdAsync(Guid runId, CancellationToken ct) =>
         db.PoiCheckRuns.AsNoTracking()
             .Include(r => r.PhysicalRobot)
+            .Include(r => r.StartedByUser)
             .SingleOrDefaultAsync(r => r.Id == runId, ct);
 
     public Task<PoiCheckRun?> LockByIdAsync(Guid runId, CancellationToken ct) =>
         db.PoiCheckRuns
             .FromSqlInterpolated($"SELECT * FROM dbo.PoiCheckRuns WITH (UPDLOCK, ROWLOCK) WHERE Id = {runId}")
             .Include(r => r.PhysicalRobot)
+            .Include(r => r.StartedByUser)
             .SingleOrDefaultAsync(ct);
 
     public Task<PoiCheckRun?> LockByCommandIdAsync(Guid commandId, CancellationToken ct) =>
@@ -78,6 +80,7 @@ public sealed class EfPoiCheckRunRepository(ApplicationDbContext db) : IPoiCheck
         await db.PoiCheckRuns.AsNoTracking()
             .Where(r => r.PoiRevisionId == poiRevisionId)
             .Include(r => r.PhysicalRobot)
+            .Include(r => r.StartedByUser)
             .OrderByDescending(r => r.StartedAt)
             .ToArrayAsync(ct);
 
