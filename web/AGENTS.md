@@ -45,9 +45,10 @@ shared rules; this file only covers what is specific to `web/`.
   - `/staff/manage/*`: Tour preparation, owned by Staff (ADR-0020, routes ADR-0025): legacy pre-execution Tour management, per-row registration review, versioned POI proposals and Route revisions. POI screens use `/api/staff/poi-proposals`; Route authoring uses `/api/staff/routes` and `/api/routes`, selecting only PASS POI revisions for the exact map version whose POI has an approved narration (ADR-0060; narration is written and approved by a second Staff under `/api/staff/poi-proposals/{id}/narrations`). New Tours are created from a tested Route revision with a robot and Operator on a free fixed shift judged by `/api/staff/manage/tours/slots` (ADR-0034, ADR-0035, `docs/lich-tour-theo-ca.md`); legacy Tours keep their projection. READY/Reopen use `/ready` and `/reopen` and follow `permissions.canMarkReady/canReopen/readyBlockers` (ADR-0042). Replaced `/api/admin/*` aliases and old POI/Route authoring operations are retired (ADR-0027). Page components live in `routes/staff/manage/StaffManage*Page.tsx`; legacy feature folders remain pending a focused module move. Screen map: `web/docs/admin-tours.md`.
   - `/technical/*`: Technical Staff (`TechnicalStaff` role) only. Map version
     listing/upload, deployment evidence and submitted POI verification use the
-    existing `/api/technical/*` and `/api/maps/*` contracts. Whole-route manual test records use
-    `/api/technical/route-verifications/*` and the test-run endpoint; they are
-    human-entered evidence, not proof of a physical run or READY. Robot pose files import
+    existing `/api/technical/*` and `/api/maps/*` contracts. A route is tested by the robot
+    driving its default order once (`/api/technical/route-revisions/{id}/test-runs`, ADR-0098); the old
+    human-entered test records stay readable but the manual record endpoint is retired (410). The POI check
+    by robot is confirmed on site by the person who started it, with one photo (ADR-0095). Robot pose files import
     through `/api/technical/poi-imports` (ADR-0038); project YAML templates remain pending.
     `/technical` opens the read-only Dashboard (`/api/technical/dashboard`); Robot and Mini PC
     monitoring (`/technical/monitoring?robot=<code>`) reads `/api/technical/robots/{code}/diagnostics`.
@@ -612,7 +613,8 @@ coalesced or lost, so Tour screens keep polling as the fallback.
 The Technical shell owns one `/hubs/technical` connection
 (`features/technical/technical-poi-sync.ts`): `PoiQueueUpdated` invalidates the Technical POI and
 dashboard queries, `RouteQueueUpdated` the route-test and dashboard queries (the bell); both carry
-nothing, and everything is re-read after a (re)connect. Robot mapping (ADR-0092) adds `MappingSessionUpdated`
+nothing, and everything is re-read after a (re)connect. `RouteTestRunUpdated` (ADR-0098) re-reads the robot route
+test runs, route tests, robots and dashboard. Robot mapping (ADR-0092) adds `MappingSessionUpdated`
 (re-read mapping sessions, robots, areas, dashboard), `MappingCompleted` (the same plus map versions) and
 `MappingPreview` (re-read that session's preview image, at most once a second); the scan screen
 `/technical/maps/scans/:sessionId` also polls an open session every 3 s.
