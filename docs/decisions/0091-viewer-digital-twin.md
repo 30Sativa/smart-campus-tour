@@ -96,6 +96,18 @@ next POI by tapping it there. Viewers still never command the robot.
 > the map is fitted to in `map-config.ts` (`scene.modelKey`): NVH for map2 and test123, FPT HCM floor 1 for
 > `tang-1-khu-1-v1`, the Beta café for the Betea and Beta maps. A map fitted to none of these campus models, or not
 > fitted at all, keeps the 2D map or the notice, as before. The robot, the stops and the camera use that map's own fit.
+>
+> **Update 10/12/2026 (owner): vote in the mode the viewer is in.** The owner asked for a switch between the stream and
+> the 3D map, and for the vote not to pull the viewer to another view. Where the Twin can open, a "Xem 3D" / "Xem nhẹ"
+> switch sits above the picture and the choice is kept per Tour as before. In "Xem nhẹ" the ballot lies over the bottom
+> of the video: each candidate shows the first sentence of its stop, a bar runs down with the clock, and the card folds
+> to one line to clear the picture. It offers "Xem trên bản đồ 3D" only where the Twin can open and the slow-device
+> guard has not tripped; opening it keeps the vote already cast. In 3D the ballot stays beside the map with the camera
+> flight and the "Bầu" buttons above. The page never switches mode by itself when a ballot opens. While the fallback
+> video plays the card says the vote is paused, as in ADR-0075. A shared room gets larger choices and "Phòng đã bầu".
+> While votes are taken the browser tab reads "(Đang bầu) ...". A device the guard switched to 2D gets "Thử lại 3D",
+> which clears the guard and opens the Twin again. In "Xem nhẹ" the guide tab keeps only the locked POIs. No API or
+> schema change; the waiting room does not open the Twin by default because of this update.
 
 ### 1. Two device levels
 
@@ -213,7 +225,8 @@ Accepted 08/12/2026 by the repository owner. Implemented 08/12/2026:
   ballot is open (vote-on-the-map update above). The event strip with the activity chips, the three camera views and
   the dark theme follow the viewer layout and no-journey-column updates above. The live Tour page, the waiting room
   and the end screen follow the full-screen Twin updates above (09/12/2026). Each screen draws the 3D model of the
-  Tour's map (model-of-the-map update above).
+  Tour's map (model-of-the-map update above). The mode switch, the ballot over the video, "Thử lại 3D" and the
+  "(Đang bầu)" tab title follow the vote-in-the-mode update above (10/12/2026).
   Covered by `web/e2e/viewer-twin.e2e.ts` and unit tests.
 
 Not covered yet:

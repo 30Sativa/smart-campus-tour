@@ -152,8 +152,10 @@ test('desktop: the Twin is the main view and the robot camera floats in a lens t
   await twin.getByRole('button', { name: 'Tắt bản đồ 3D' }).click()
   await expect(page.getByRole('region', { name: 'Bản đồ 3D' })).toHaveCount(0)
   await page.reload()
+  // ADR-0091 update 2026-12-10: the mode switch above the picture keeps "Xem nhẹ" too.
+  await expect(page.getByRole('group', { name: 'Chế độ xem' }).getByRole('button', { name: 'Xem nhẹ' })).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('tab', { name: /Bản đồ 2D/ }).click()
-  await expect(page.getByRole('button', { name: 'Xem 3D' })).toBeVisible()
+  await expect(page.getByLabel('Bản đồ 2D').getByRole('button', { name: 'Xem 3D' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Bản đồ 3D' })).toHaveCount(0)
   expectOnlyOwnTour(api.requests)
 })
@@ -194,7 +196,7 @@ test('viewer layout: no journey column, the event strip and activity under the T
   // A phone keeps the Twin and the sheet: the strip is a toast of the newest event only, without the activity chips.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('tab', { name: /Bản đồ 2D/ }).click()
-  await page.getByRole('button', { name: 'Xem 3D' }).click()
+  await page.getByLabel('Bản đồ 2D').getByRole('button', { name: 'Xem 3D' }).click()
   await waitForScene(page)
   await expect(mine).toBeHidden()
   await expect(feed.locator('ol > li').nth(1)).toBeHidden()
@@ -209,7 +211,7 @@ test('phone: the 2D map first, and no 3D model is downloaded before "Xem 3D"', a
   await keepTwinOnSoftwareGl(page)
   await page.goto(`/tour/${STUDENT_TOUR_ID}`)
   await page.getByRole('tab', { name: /Bản đồ 2D/ }).click()
-  const open3d = page.getByRole('button', { name: 'Xem 3D' })
+  const open3d = page.getByLabel('Bản đồ 2D').getByRole('button', { name: 'Xem 3D' })
   await expect(open3d).toBeVisible()
   await expect(page.getByRole('region', { name: 'Bản đồ 3D' })).toHaveCount(0)
   await page.screenshot({ path: 'e2e-results/viewer-twin-390-2d.png' })
@@ -251,7 +253,7 @@ test('phone: the 2D map first, and no 3D model is downloaded before "Xem 3D"', a
 
   await twin.getByRole('button', { name: 'Tắt bản đồ 3D' }).click()
   await page.getByRole('tab', { name: /Bản đồ 2D/ }).click()
-  await expect(page.getByRole('button', { name: 'Xem 3D' })).toBeVisible()
+  await expect(page.getByLabel('Bản đồ 2D').getByRole('button', { name: 'Xem 3D' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   expectOnlyOwnTour(api.requests)
 })
@@ -291,7 +293,7 @@ test('ballot: each candidate is voted for on the 3D map, the panel lists it unde
   // On a phone the sheet's peek has no room for the ballot: one call opens the sheet on it.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('tab', { name: /Bản đồ 2D/ }).click()
-  await page.getByRole('button', { name: 'Xem 3D' }).click()
+  await page.getByLabel('Bản đồ 2D').getByRole('button', { name: 'Xem 3D' }).click()
   await waitForScene(page)
   await expect(page.getByRole('button', { name: 'Mở bảng thông tin' })).toHaveAttribute('aria-expanded', 'false')
   await expect(choice).toBeHidden()
