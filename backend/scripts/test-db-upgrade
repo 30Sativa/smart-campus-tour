@@ -1250,8 +1250,9 @@ grep -q 'Applying additive database patch: patches/upgrade-v1.32-to-v1.33-bridge
     COALESCE(HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'DELETE'),0),
     COALESCE(HAS_PERMS_BY_NAME(N'dbo.PoiCheckRuns',N'OBJECT',N'SELECT'),0),
     COALESCE(HAS_PERMS_BY_NAME(N'dbo.PoiCheckRuns',N'OBJECT',N'INSERT'),0),
+    COALESCE(HAS_PERMS_BY_NAME(N'dbo.PoiCheckRuns',N'OBJECT',N'UPDATE',N'Status',N'COLUMN'),0),
     COALESCE(HAS_PERMS_BY_NAME(N'dbo.PoiCheckRuns',N'OBJECT',N'UPDATE'),0),
-    COALESCE(HAS_PERMS_BY_NAME(N'dbo.PoiCheckRuns',N'OBJECT',N'DELETE'),0)); REVERT;") == 11111001110 ]] ||
+    COALESCE(HAS_PERMS_BY_NAME(N'dbo.PoiCheckRuns',N'OBJECT',N'DELETE'),0)); REVERT;") == 111110011100 ]] ||
   fail 'Runtime v1.32 Robots nav or PoiCheckRuns grants are not least-privilege.'
 query "REVOKE UPDATE (NavActive) ON OBJECT::dbo.Robots FROM campus_tour_app;" >/dev/null
 if check_only > "$scratch/v132-grants.log" 2>&1; then fail 'Read-only gate accepted missing Robots UPDATE (NavActive).'; fi
