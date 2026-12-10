@@ -24,9 +24,3 @@ public interface ITourVoteRepository
     void Add(TourStopVote vote);
     void Add(TourStopLock stopLock);
 }
-
-public sealed record TourVotingRoute(Tour Tour, RouteRevision Revision, IReadOnlyList<RouteRevisionStop> Stops);
-
-/// <summary><see cref="CountedRowIds"/>: the roster rows among <see cref="Votes"/> still active, accepted and unrevoked.</summary>
-public sealed record TourVotingRecords(IReadOnlyList<TourStopVisit> Visits, IReadOnlyList<TourStopLock> ActiveLocks,
-    IReadOnlyList<TourStopVote> Votes, IReadOnlySet<Guid> CountedRowIds);

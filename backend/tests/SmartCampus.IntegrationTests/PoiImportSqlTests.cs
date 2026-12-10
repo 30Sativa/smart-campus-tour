@@ -122,7 +122,7 @@ public sealed partial class PoiImportSqlTests
         await using var h = await Harness.Create();
         using var stream = new MemoryStream();
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
-            foreach (var file in new[] { File("a.yaml", "POI_A"), File("b.yaml", "POI_B", verified: false) })
+            foreach (var file in new[] { File("a.yaml", "POI_A"), File("b.yaml", "POI_B", y: 2.5m, verified: false) })
             {
                 using var entry = archive.CreateEntry(file.FileName).Open();
                 entry.Write(file.Content);
@@ -220,7 +220,7 @@ public sealed partial class PoiImportSqlTests
     {
         await using var h = await Harness.Create();
         var proposalId = (await h.Import([File("a.yaml", "POI_A", verified: false)])).CreatedProposalIds[0];
-        var kept = (await h.Import([File("b.yaml", "POI_B", verified: false)])).CreatedProposalIds[0];
+        var kept = (await h.Import([File("b.yaml", "POI_B", y: 2.5m, verified: false)])).CreatedProposalIds[0];
         var before = await h.Send(new GetPoiProposalQuery(proposalId));
         Assert.True(before.CanDiscard);
 
@@ -286,7 +286,7 @@ public sealed partial class PoiImportSqlTests
         await h.RecordDeployment(passed: true, robot: "amr_backup");
         await h.RecordDeployment(passed: false);
 
-        var preview = await h.Preview(File("a.yaml", "POI_A", verified: false), File("b.yaml", "POI_B"));
+        var preview = await h.Preview(File("a.yaml", "POI_A", verified: false), File("b.yaml", "POI_B", y: 2.5m));
 
         Assert.Equal(PoiImportActions.Create, preview.Files[0].Action);
         // ADR-0066: a verified file with a robot not ready on the map no longer fails; it waits in the verification queue.
@@ -438,11 +438,11 @@ public sealed partial class PoiImportSqlTests
         await using var h = await Harness.Create();
 
         var created = await Assert.ThrowsAsync<ValidationException>(() => h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(),
-            new(h.MapId, "Sát tường", "Giới thiệu", null, 1.1m, 0.5m, 0m, "FRONT")))));
+            new(h.MapId, "Sát tường", "Giới thiệu", null, 1.1m, 0.5m, 0m, "FRONT"), PoiTestNarration.Draft))));
         AssertClearanceFailure(created);
 
         var proposal = await h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(),
-            new(h.MapId, "Thoáng", "Giới thiệu", null, 2.5m, 2.5m, 0m, "front"))));
+            new(h.MapId, "Thoáng", "Giới thiệu", null, 2.5m, 2.5m, 0m, "front"), PoiTestNarration.Draft)));
         Assert.Equal("FRONT", proposal.Revision.CameraPreset);
         var moved = await Assert.ThrowsAsync<ValidationException>(() => h.Send(new CreatePoiRevisionCommand(h.StaffId, proposal.Id,
             new(Guid.NewGuid(), 1, proposal.RowVersion, new(h.MapId, "Thoáng", "Giới thiệu", null, 1.1m, 0.5m, 0m, "FRONT")))));
@@ -501,7 +501,7 @@ public sealed partial class PoiImportSqlTests
     }
 
     [SchemaV11Fact]
-    public async Task MapPackage_IsRefusedTwiceInOneArea_AllowedInAnother_AndReplayReturnsTheOriginal()
+    public async Task MapPackage_IsRefusedTwiceInOneArea_RefusedWhileActiveElsewhere_AllowedAfterRetire_AndReplayReturnsTheOriginal()
     {
         await using var h = await Harness.Create();
         var requestId = Guid.NewGuid();
@@ -518,9 +518,30 @@ public sealed partial class PoiImportSqlTests
         Assert.Equal(second.Id, replay.Id);
         Assert.Equal(2, replay.VersionNumber);
 
+        // Rule #4 (active cross-area uniqueness): uploading the same package to another area while active is refused.
+        var crossAreaActive = await Assert.ThrowsAsync<ConflictException>(() => h.UploadMap("khac", "Khu khác", Marked("v2"), Guid.NewGuid()));
+        Assert.Equal("MAP_PACKAGE_DUPLICATE", crossAreaActive.Code);
+        Assert.Contains("Pilot", crossAreaActive.Message);
+        Assert.Contains("v2", crossAreaActive.Message);
+
+        // Retiring the active version in Pilot allows uploading the same package to Khu khác.
+        var retiredPilot = await h.Send(new RetireMapVersionCommand(h.TechnicalId, second.Id, new("Ngừng dùng ở Pilot", second.RowVersion)));
         var elsewhere = await h.UploadMap("khac", "Khu khác", Marked("v2"), Guid.NewGuid());
         Assert.Equal(1, elsewhere.VersionNumber);
         Assert.Equal(second.PackageSha256, elsewhere.PackageSha256);
+
+        // Reopening Pilot v2 while Khu khác v1 is active is refused.
+        var reopenBlocked = await Assert.ThrowsAsync<ConflictException>(() =>
+            h.Send(new ReopenMapVersionCommand(h.TechnicalId, second.Id, new(retiredPilot.RowVersion))));
+        Assert.Equal("MAP_PACKAGE_DUPLICATE", reopenBlocked.Code);
+        Assert.Contains("Khu khác", reopenBlocked.Message);
+        Assert.Contains("v1", reopenBlocked.Message);
+
+        // Retiring Khu khác v1 allows reopening Pilot v2.
+        await h.Send(new RetireMapVersionCommand(h.TechnicalId, elsewhere.Id, new("Ngừng dùng ở Khu khác", elsewhere.RowVersion)));
+        var reopenedPilot = await h.Send(new ReopenMapVersionCommand(h.TechnicalId, second.Id, new(retiredPilot.RowVersion)));
+        Assert.Equal("ACTIVE", reopenedPilot.Status);
+
         await using var db = h.Context();
         Assert.Equal(3, await db.MapVersions.CountAsync());
     }
@@ -544,7 +565,7 @@ public sealed partial class PoiImportSqlTests
     {
         await using var h = await Harness.Create();
         var created = await h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(),
-            new(h.MapId, "Test_1", "Giới thiệu", null, Number(x), Number(y), Number(yaw), camera))));
+            new(h.MapId, "Test_1", "Giới thiệu", null, Number(x), Number(y), Number(yaw), camera), PoiTestNarration.Draft)));
         var submitted = await h.Send(new SubmitPoiProposalCommand(h.StaffId, created.Id, new(Guid.NewGuid(), 1, created.RowVersion)));
         await h.Send(new RecordPoiVerificationCommand(h.TechnicalId, created.Id, 1, new(Guid.NewGuid(), 1, submitted.RowVersion, Robot,
             "PASS", true, true, true, true, null, "Kiểm tra tại chỗ.")));
@@ -593,7 +614,9 @@ public sealed partial class PoiImportSqlTests
         decimal x = 1.5m, decimal y = 1.5m, string? quaternion = null, bool verified = true) =>
         new(fileName, Encoding.UTF8.GetBytes(
             $"# recorded on the robot\nid: {id}\nname: {name}\nmap_yaml: {mapYaml}\nframe_id: {frame}\n" +
-            $"pose: {{ x: {x}, y: {y}, yaw: 0.0{(quaternion is null ? "" : $", quaternion: {quaternion}")} }}\nverified: {(verified ? "true" : "false")}\n"));
+            // Invariant: a comma decimal separator (e.g. vi-VN) would turn "x: 1,5" into a second YAML key.
+            string.Create(CultureInfo.InvariantCulture,
+                $"pose: {{ x: {x}, y: {y}, yaw: 0.0{(quaternion is null ? "" : $", quaternion: {quaternion}")} }}\nverified: {(verified ? "true" : "false")}\n")));
 
     private static byte[] MapPackage(string? marker = null)
     {
@@ -622,6 +645,7 @@ public sealed partial class PoiImportSqlTests
         public InitialAdminSeederTests.EmptySchemaDatabase Database => database;
         public Guid TechnicalId => technicalId;
         public Guid StaffId => staffId;
+        public Guid ReviewerId => reviewerId;
         public Guid MapId => map.Id;
         public ApplicationDbContext Context() => new(new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlServer(database.ConnectionString).Options);
 
@@ -700,7 +724,7 @@ public sealed partial class PoiImportSqlTests
         public async Task RecordDeployment(bool passed, string robot = Robot)
         {
             await RobotReadinessTestSupport.AssignAndReportAsync(provider, database.ConnectionString, robot, MapId, technicalId);
-            await Send(new RecordMapDeploymentCommand(technicalId, MapId, new(Guid.NewGuid(), robot, map.PackageSha256, passed, true, "Kiểm tra triển khai.")));
+            await Send(new RecordMapDeploymentCommand(technicalId, MapId, new(Guid.NewGuid(), robot, map.PackageSha256, passed, "Kiểm tra triển khai.")));
         }
 
         /// <summary>
@@ -720,9 +744,11 @@ public sealed partial class PoiImportSqlTests
 
         private const string StaffPurpose = "Giới thiệu điểm tham quan";
 
+        /// <summary>Edits the POI's current draft in place when it has one (a POI made with the form, ADR-0079).</summary>
         public async Task<PoiNarrationRevisionView> ApproveNarration(Guid proposalId, string narration)
         {
-            var draft = await Send(new SavePoiNarrationDraftCommand(staffId, proposalId, new(Guid.NewGuid(), null, narration, null)));
+            var current = (await Send(new GetPoiProposalQuery(proposalId))).Narration?.Draft?.RowVersion;
+            var draft = await Send(new SavePoiNarrationDraftCommand(staffId, proposalId, new(Guid.NewGuid(), current, narration, null)));
             return await Send(new ApprovePoiNarrationCommand(reviewerId, proposalId, draft.RevisionNumber, new(Guid.NewGuid(), draft.RowVersion)));
         }
 

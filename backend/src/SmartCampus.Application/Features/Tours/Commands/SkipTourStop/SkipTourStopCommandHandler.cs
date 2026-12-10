@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
@@ -112,15 +113,12 @@ public sealed class SkipTourStopCommandHandler(ITourManagementRepository reposit
     }
 
     /// <summary>The robot is stopped and the Operator could otherwise go on: Next, or Retry/Resume of the stopped leg.</summary>
-    internal static bool CanSkip(Tour tour, RobotCommand? previous) =>
-        tour.CanAdvance || RetryTourLegCommandHandler.CanRetry(tour, previous);
+    internal static bool CanSkip(Tour tour, RobotCommand? previous) => tour.CanSkipStop(previous);
 
     /// <summary>
     /// The POI the robot would go to next: from the start or a POI, the next one; after a stopped leg, that leg's target.
     /// Null when that is the end pose, or nothing is left.
     /// </summary>
     internal static RouteRevisionStop? SkippedStop(Tour tour, RouteRevision revision, IReadOnlyList<RouteRevisionStop> stops) =>
-        tour.CanAdvance
-            ? TourLegDispatch.NextTarget(tour, revision, stops)?.Stop
-            : tour.CurrentRevisionStopId is { } stopId ? stops.Single(stop => stop.Id == stopId) : null;
+        TourLegDispatch.SkippedStop(tour, revision, stops);
 }

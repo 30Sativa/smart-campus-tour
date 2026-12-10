@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trang người xem Tour · 3 mẫu bố cục</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Token lấy nguyên từ web/src/features/representative/tokens.css và student/tokens.css: giữ bảng màu, chỉ đổi bố cục. */
+:root{
+  --bg:#f4f7fb;--surface:#fff;--sunk:#f8fafc;--sunk2:#eef2f7;
+  --ink:#0f172a;--ink2:#52667c;--ink3:#94a3b8;--line:#e4ebf2;--line2:#d9e9f5;
+  --accent:#edf3fb;--accent-ink:#4a6fa5;--primary:#2d719e;--primary-h:#245e84;
+  --ok:#1f7a55;--ok-bg:#effbf5;--warn:#8a5a06;--warn-bg:#fff8e6;--bad:#b23e31;--bad-bg:#fff1ef;
+  --stage:#102d31;--stage-ink:#edf6ef;--stage-2:#c0d3c9;--stage-ctl:rgb(237 246 239/.14);
+  --r:12px;--r-sm:8px;--r-card:15px;--shadow:0 3.5px 5.5px rgb(0 0 0/.04)
+}
+*{box-sizing:border-box}html,body{margin:0}
+body{font-family:"Be Vietnam Pro",ui-sans-serif,system-ui,sans-serif;font-size:14px;line-height:1.55;color:var(--ink);background:#dfe5ec;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ul,ol,figure{margin:0}ul,ol{padding:0;list-style:none}button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+.num{font-variant-numeric:tabular-nums}
+.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.i-sm{width:13px;height:13px}.i-lg{width:19px;height:19px}
+
+/* Thanh chọn: chỉ có trong bản xem trước */
+.picker{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 18px;background:#0f172a;color:#e2e8f0;font-size:13px}
+.picker .row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.picker b{color:#fff;margin-right:4px}
+.picker button{border:1px solid #334155;background:#1e293b;color:#cbd5e1;border-radius:8px;padding:5px 12px;font-weight:600}
+.picker button[aria-pressed=true]{background:#fff;color:#0f172a;border-color:#fff}
+.about{background:#1e293b;color:#cbd5e1;font-size:13px;padding:12px 18px;line-height:1.6}
+.about h2{color:#fff;font-size:15px;margin-bottom:4px}
+.about .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:8px}
+.about .cols b{display:block;color:#fff;margin-bottom:2px}
+.about ul{list-style:disc;padding-left:18px}
+.stage{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start;padding:24px}
+.frame{position:relative;flex:none;overflow:hidden;background:var(--bg);box-shadow:0 20px 50px -24px rgba(15,23,42,.45)}
+.frame.desk{width:1366px;height:900px;border-radius:10px}
+.frame.phone{width:375px;height:812px;border-radius:30px;border:8px solid #0f172a;box-sizing:content-box}
+.cap{width:100%;font-size:12px;font-weight:600;color:#475569;margin-bottom:-18px}
+
+/* Phần chung của app */
+.app{display:flex;flex-direction:column;height:100%}
+.hdr{flex:none;display:flex;align-items:center;gap:12px;height:64px;padding:0 24px;background:var(--surface);border-bottom:1px solid var(--line)}
+.hdr .logo{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:var(--accent);color:var(--primary)}
+.hdr .brand{display:grid;min-width:0}
+.hdr .brand b{font-size:17px;display:flex;align-items:center;gap:8px}
+.hdr .brand small{color:var(--ink2);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.live{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;background:var(--ok-bg);color:var(--ok);font-size:11.5px;font-weight:600}
+.live::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+.hdr .sp{flex:1}
+.hdr .who{color:var(--ink2);font-size:12px}
+.icbtn{width:40px;height:40px;display:grid;place-items:center;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink2)}
+.btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-weight:600;font-size:13.5px}
+.btn.pri{background:var(--primary);border-color:var(--primary);color:#fff}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--shadow)}
+.eyebrow{font-size:11.5px;color:var(--ink2);font-weight:500}
+.tag{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--sunk2);color:var(--ink2);font-size:11.5px;font-weight:500}
+.tag.pri{background:var(--accent);color:var(--primary)}
+
+/* Video */
+.video{position:relative;background:#0b1f22 url('../public/images/student-campus.png') center/cover;overflow:hidden}
+.video::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgb(9 28 31/.35),transparent 30%,transparent 62%,rgb(9 28 31/.7))}
+.video .chips{position:absolute;z-index:1;top:14px;left:14px;display:flex;gap:6px;flex-wrap:wrap}
+.vchip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:8px;background:rgb(9 28 31/.8);color:var(--stage-ink);font-size:12px;font-weight:500}
+.vchip.rec::before{content:'';width:7px;height:7px;border-radius:50%;background:#ef4444}
+.video .sub{position:absolute;z-index:1;left:50%;bottom:16px;transform:translateX(-50%);max-width:86%;padding:4px 10px;background:rgb(0 0 0/.72);color:#fff;font-size:15px;text-align:center;border-radius:4px;line-height:1.5}
+.video .guide{position:absolute;z-index:1;top:14px;right:14px}
+.ctl{display:flex;align-items:center;gap:6px;padding:8px 10px;background:var(--stage);color:var(--stage-ink)}
+.ctl button{display:inline-flex;align-items:center;gap:8px;height:36px;min-width:36px;justify-content:center;padding:0 8px;border-radius:8px;font-size:13.5px}
+.ctl .sp{flex:1}
+
+/* Thanh tiến độ phân đoạn (như JourneyRail hiện tại) */
+.segs{display:flex;gap:4px;align-items:center}
+.segs i{flex:1;height:6px;border-radius:3px;background:var(--line2)}
+.segs i.done{background:var(--primary)}
+.segs i.now{background:linear-gradient(90deg,var(--primary) 50%,var(--line2) 50%);box-shadow:0 0 0 2px var(--surface),0 0 0 3px var(--primary)}
+.segs .fin{flex:0 0 16px;color:var(--ink2);display:grid;place-items:center}
+
+/* Chat */
+.msgs{display:flex;flex-direction:column;gap:10px}
+.bubble{max-width:86%;padding:9px 12px;border-radius:12px;font-size:13.5px;line-height:1.55}
+.bubble.staff{background:var(--sunk2);border-top-left-radius:4px}
+.bubble.staff small{display:block;color:var(--ink2);font-size:11.5px;font-weight:600;margin-bottom:2px}
+.bubble.me{align-self:flex-end;background:var(--primary);color:#fff;border-top-right-radius:4px}
+.bubble.ai{background:var(--accent);border-top-left-radius:4px}
+.bubble.ai small{display:flex;align-items:center;gap:5px;color:var(--primary);font-size:11.5px;font-weight:600;margin-bottom:2px}
+.quick{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--ink2)}
+.quick span{padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink)}
+.compose{display:flex;gap:8px;align-items:center}
+.compose .field{flex:1;height:44px;display:flex;align-items:center;padding:0 12px;border:1px solid var(--line2);border-radius:10px;background:var(--surface);color:var(--ink3);font-size:13.5px}
+.compose .send{width:44px;height:44px;display:grid;place-items:center;border-radius:10px;background:var(--accent);color:var(--primary)}
+.priv{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:var(--ok-bg);color:var(--ok);font-size:11px;font-weight:600}
+
+/* Phiếu bầu (ADR-0065), giữ trong cuộc trò chuyện */
+.vote{display:grid;gap:9px;padding:13px;border:1px solid var(--line2);border-left:3px solid var(--primary);border-radius:var(--r);background:var(--surface)}
+.vote .h{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.vote h3{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600}
+.vote h3 .i{color:var(--primary)}
+.vote .clock{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:var(--sunk2);color:var(--ink2);font-size:11.5px}
+.vote .hint{font-size:12px;color:var(--ink2)}
+.vote .opt{display:flex;align-items:center;gap:10px;min-height:48px;padding:9px 12px;border:1px solid var(--line2);border-radius:10px;font-size:13.5px;font-weight:600;position:relative;overflow:hidden}
+.vote .opt .bar{position:absolute;inset:0 auto 0 0;background:var(--accent);z-index:0}
+.vote .opt > *:not(.bar){position:relative;z-index:1}
+.vote .opt .n{margin-left:auto;color:var(--ink2);font-size:12px;font-weight:500}
+
+/* Danh sách lộ trình dọc */
+.tl{display:grid}
+.tl li{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;padding-bottom:18px}
+.tl li::before{content:'';position:absolute;left:13px;top:30px;bottom:4px;width:1px;background:var(--line2)}
+.tl li:last-child{padding-bottom:0}.tl li:last-child::before{display:none}
+.tl .n{width:28px;height:28px;display:grid;place-items:center;border-radius:8px;border:1px solid var(--line2);background:var(--surface);color:var(--ink2);font-size:12px;font-weight:600}
+.tl li.done .n{background:var(--ok-bg);border-color:var(--ok-bg);color:var(--ok)}
+.tl li.now .n{background:var(--primary);border-color:var(--primary);color:#fff}
+.tl b{display:block;font-size:13.5px;font-weight:600;line-height:1.5}
+.tl small{display:block;color:var(--ink2);font-size:12px}
+.tl li.done b{color:var(--ink2);font-weight:500}
+
+/* ===== A: Sân khấu ===== */
+.A .main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:20px;padding:20px 24px}
+.A .left{display:flex;flex-direction:column;gap:16px;min-height:0}
+.A .player{flex:1;min-height:0;display:flex;flex-direction:column;border-radius:var(--r-card);overflow:hidden;box-shadow:var(--shadow)}
+.A .player .video{flex:1;min-height:0}
+.A .nowcard{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:center;padding:16px 20px}
+.A .nowcard h2{font-size:21px;margin:4px 0 2px}
+.A .nowcard p{color:var(--ink2);font-size:13px}
+.A .nowcard .prog{display:grid;gap:8px}
+.A .nowcard .prog .t{display:flex;justify-content:space-between;font-size:12px;color:var(--ink2)}
+.A .nowcard .prog .t b{color:var(--primary);font-size:13px}
+.A .nowcard .nx{font-size:12.5px;color:var(--ink2);display:flex;align-items:center;gap:6px}
+.A .nowcard .nx b{color:var(--ink);font-weight:600}
+.A .side{display:grid;grid-template-columns:76px minmax(0,1fr);min-height:0;overflow:hidden}
+.A .rail{display:flex;flex-direction:column;gap:4px;padding:10px 8px;border-right:1px solid var(--line);background:var(--sunk)}
+.A .rail button{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 2px;border-radius:10px;color:var(--ink2);font-size:11px;font-weight:500;text-align:center;line-height:1.25}
+.A .rail button[aria-selected=true]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+.A .rail .dot{position:absolute;top:6px;right:10px;width:16px;height:16px;border-radius:50%;background:var(--primary);color:#fff;display:grid;place-items:center}
+.A .rail .gate{opacity:.55}
+.A .pane{display:flex;flex-direction:column;min-height:0}
+.A .pane .ph{padding:16px 18px 12px;border-bottom:1px solid var(--line)}
+.A .pane .ph h3{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}
+.A .pane .ph p{font-size:12px;color:var(--ink2);margin-top:2px}
+.A .pane .body{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:12px;padding:14px 18px}
+.A .pane .foot{display:grid;gap:10px;padding:12px 18px 16px;border-top:1px solid var(--line)}
+/* điện thoại */
+.A.ph .hdr{height:56px;padding:0 12px}
+.A.ph .phone-strip{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--surface);border-bottom:1px solid var(--line)}
+.A.ph .phone-strip .w{flex:1;min-width:0}
+.A.ph .phone-strip .t{display:flex;align-items:baseline;gap:6px;font-size:13px}
+.A.ph .phone-strip .t b{font-size:14.5px}
+.A.ph .phone-strip .t .pc{margin-left:auto;color:var(--primary);font-weight:700;font-size:12.5px}
+.A.ph .phone-strip .segs{margin-top:7px}
+.A.ph .video{aspect-ratio:16/9}
+.A.ph .video .sub{font-size:13px;bottom:10px}
+.A.ph .ctl{padding:4px 6px}
+.A.ph .content{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--surface)}
+.A.ph .content .body{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:10px;padding:12px 14px;justify-content:flex-end}
+.A.ph .content .foot{padding:8px 14px 10px;display:grid;gap:8px;border-top:1px solid var(--line)}
+.A.ph .tabbar{flex:none;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--surface);padding:4px 6px 8px}
+.A.ph .tabbar button{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 0;color:var(--ink2);font-size:10.5px;font-weight:500;border-radius:10px}
+.A.ph .tabbar button[aria-selected=true]{color:var(--primary);font-weight:700;background:var(--accent)}
+.A.ph .tabbar .dot{position:absolute;top:3px;right:18px;width:15px;height:15px;border-radius:50%;background:var(--primary);color:#fff;display:grid;place-items:center}
+
+/* ===== B: Ba cột hành trình ===== */
+.B .main{flex:1;min-height:0;display:grid;grid-template-columns:300px minmax(0,1fr) 380px;gap:18px;padding:20px 24px}
+.B .col{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.B .route .top{padding:16px 18px 14px;border-bottom:1px solid var(--line);display:grid;gap:10px}
+.B .route .top .r{display:flex;align-items:center;justify-content:space-between}
+.B .route .top h3{font-size:15px;font-weight:600}
+.B .seg{display:inline-flex;padding:3px;border-radius:9px;background:var(--sunk2);font-size:12px}
+.B .seg span{padding:4px 10px;border-radius:7px;color:var(--ink2);font-weight:500}
+.B .seg span.on{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgb(0 0 0/.06)}
+.B .route .meta{display:flex;justify-content:space-between;font-size:12px;color:var(--ink2)}
+.B .route .meta b{color:var(--primary)}
+.B .route .tl{padding:16px 18px;overflow:hidden}
+.B .tl li.now .narr{margin-top:8px;padding:10px 12px;border-radius:10px;background:var(--accent);font-size:12.5px;line-height:1.6;color:var(--ink)}
+.B .tl li.now .narr .r{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:11.5px;color:var(--primary);font-weight:600}
+.B .tl li.now .narr button{display:inline-flex;align-items:center;gap:6px;margin-top:8px;height:32px;padding:0 10px;border-radius:8px;background:var(--surface);border:1px solid var(--line2);font-size:12.5px;font-weight:600}
+.B .center{gap:14px;overflow:visible}
+.B .center .player{flex:1;min-height:0;display:flex;flex-direction:column;border-radius:var(--r-card);overflow:hidden;box-shadow:var(--shadow)}
+.B .center .player{flex:none}
+.B .center .video{flex:none;aspect-ratio:16/9}
+.B .center .cap{margin:0}
+.B .stopcard{flex:1;min-height:0;padding:16px 20px;display:flex;flex-direction:column;gap:10px}
+.B .stopcard .r{display:flex;align-items:center;gap:10px}
+.B .stopcard .txt{font-size:15px;line-height:1.7}
+.B .stopcard .acts{display:flex;align-items:center;gap:12px;margin-top:auto;padding-top:12px;border-top:1px solid var(--line)}
+.B .stopcard h2{font-size:19px}
+.B .stopcard p{font-size:12.5px;color:var(--ink2)}
+.B .stopcard .sp{flex:1}
+.B .chat .top{padding:12px 14px;border-bottom:1px solid var(--line);display:grid;gap:10px}
+.B .chat .seg{display:flex}.B .chat .seg span{flex:1;text-align:center;padding:7px 6px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:12.5px}
+.B .chat .pin{padding:12px 14px 0}
+.B .chat .body{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;padding:12px 14px}
+.B .chat .foot{display:grid;gap:10px;padding:10px 14px 14px;border-top:1px solid var(--line)}
+/* điện thoại */
+.B.ph .hdr{height:56px;padding:0 12px}
+.B.ph .scroll{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:12px;padding:12px}
+.B.ph .scroll > *{flex:none}
+.B.ph .player{border-radius:14px;overflow:hidden}
+.B.ph .video{aspect-ratio:16/9}
+.B.ph .video .sub{font-size:13px;bottom:10px}
+.B.ph .ctl{padding:4px 6px}
+.B.ph .jr{padding:12px 14px;display:grid;gap:8px}
+.B.ph .jr .r{display:flex;align-items:baseline;gap:6px;font-size:12.5px;color:var(--ink2)}
+.B.ph .jr .r b{color:var(--ink);font-size:14.5px}
+.B.ph .jr .r .pc{margin-left:auto;color:var(--primary);font-weight:700}
+.B.ph .jr .more{display:flex;align-items:center;justify-content:space-between;padding-top:8px;border-top:1px solid var(--line);font-size:12.5px;font-weight:600;color:var(--primary)}
+.B.ph .narr{padding:12px 14px;display:grid;gap:6px;font-size:13px}
+.B.ph .narr .r{display:flex;align-items:center;justify-content:space-between}
+.B.ph .chat .top{padding:10px 12px;border-bottom:1px solid var(--line)}
+.B.ph .chat .body{padding:12px;display:grid;gap:10px}
+
+/* ===== C: Một luồng ===== */
+.C .main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;padding:20px 24px 0;max-width:1240px;width:100%;margin:0 auto}
+.C .feedcol{display:flex;flex-direction:column;min-height:0}
+.C .player{border-radius:var(--r-card);overflow:hidden;box-shadow:var(--shadow);flex:none}
+.C .video{aspect-ratio:16/5.6}
+.C .feedhead{display:flex;align-items:center;justify-content:space-between;padding:16px 4px 10px}
+.C .feedhead h3{font-size:15px;font-weight:600}
+.C .feed{flex:1;min-height:0;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 48px);mask-image:linear-gradient(transparent,#000 48px);display:flex;flex-direction:column;gap:10px;padding-bottom:12px}
+.C .ev{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;align-items:start}
+.C .ev .ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--sunk2);color:var(--ink2)}
+.C .ev.stop .ic{background:var(--accent);color:var(--primary)}
+.C .ev .box{padding:10px 14px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+.C .ev .box small{display:block;font-size:11.5px;color:var(--ink2);font-weight:500;margin-bottom:2px}
+.C .ev .box b{font-size:14px}
+.C .ev .box p{font-size:13px;color:var(--ink);line-height:1.6;margin-top:4px}
+.C .ev.old .box{background:transparent}
+.C .ev.old .box p{color:var(--ink2)}
+.C .ev.me{grid-template-columns:minmax(0,1fr)}
+.C .ev.me .bubble{justify-self:end}
+.C .ev .acts{display:flex;gap:8px;margin-top:8px}
+.C .ev .acts button{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--line2);font-size:12.5px;font-weight:600;background:var(--surface)}
+.C .composer{flex:none;display:grid;gap:8px;padding:12px 0 18px;border-top:1px solid var(--line);background:var(--bg)}
+.C .aside{display:flex;flex-direction:column;gap:14px;min-height:0;padding-bottom:20px}
+.C .mini{padding:14px 16px;display:grid;gap:10px}
+.C .mini .r{display:flex;justify-content:space-between;align-items:center}
+.C .mini h3{font-size:14px;font-weight:600}
+.C .mini .chipsrow{display:flex;flex-wrap:wrap;gap:6px}
+.C .mini .st{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:8px;background:var(--sunk2);font-size:12px;color:var(--ink2)}
+.C .mini .st.done{background:var(--ok-bg);color:var(--ok)}
+.C .mini .st.now{background:var(--primary);color:#fff;font-weight:600}
+.C .aiwrap{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.C .aiwrap .top{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+.C .aiwrap .top h3{display:flex;align-items:center;gap:8px;font-size:14px}
+.C .aiwrap .top p{font-size:12px;color:var(--ink2);margin-top:2px}
+.C .aiwrap .body{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;padding:12px 16px}
+.C .aiwrap .foot{padding:10px 16px 14px;border-top:1px solid var(--line)}
+/* điện thoại */
+.C.ph .hdr{height:56px;padding:0 12px}
+.C.ph .video{aspect-ratio:16/9}
+.C.ph .video .sub{font-size:13px;bottom:10px}
+.C.ph .ctl{padding:4px 6px}
+.C.ph .strip{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--surface);border-bottom:1px solid var(--line);overflow:hidden;white-space:nowrap}
+.C.ph .strip .st{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:8px;background:var(--sunk2);font-size:11.5px;color:var(--ink2)}
+.C.ph .strip .st.done{background:var(--ok-bg);color:var(--ok)}
+.C.ph .strip .st.now{background:var(--primary);color:#fff;font-weight:600}
+.C.ph .feed{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;padding:12px}
+.C.ph .ev{grid-template-columns:28px minmax(0,1fr);gap:8px}
+.C.ph .ev .ic{width:28px;height:28px;border-radius:8px}
+.C.ph .composer{padding:8px 12px 12px;background:var(--surface)}
+.C.ph .fab{position:absolute;z-index:4;right:16px;bottom:128px;display:inline-flex;align-items:center;gap:8px;height:46px;padding:0 16px;border-radius:999px;background:var(--primary);color:#fff;font-weight:600;font-size:13.5px;box-shadow:0 10px 24px -8px rgb(45 113 158/.7)}
+.C.ph .sheet{position:absolute;z-index:6;inset:auto 0 0 0;height:62%;background:var(--surface);border-radius:20px 20px 0 0;box-shadow:0 -18px 40px -20px rgba(15,23,42,.5);display:flex;flex-direction:column}
+.C.ph .scrim{position:absolute;z-index:5;inset:0;background:rgb(15 23 42/.35)}
+.C.ph .sheet .grab{width:40px;height:4px;border-radius:2px;background:var(--line2);margin:8px auto 4px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="captions" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></symbol>
+  <symbol id="msg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="headset" viewBox="0 0 24 24"><path d="M3 11h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5Zm0 0a9 9 0 1 1 18 0m0 0v5a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3Z"/><path d="M21 16v2a4 4 0 0 1-4 4h-5"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M10 12h11M10 18h11M10 6h11M4 10h2M4 6h1v4M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></symbol>
+  <symbol id="compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z"/></symbol>
+  <symbol id="vote" viewBox="0 0 24 24"><path d="m9 12 2 2 4-4"/><path d="M5 7c0-1.1.9-2 2-2h10a2 2 0 0 1 2 2v12H5V7Z"/><path d="M22 19H2"/></symbol>
+  <symbol id="vol" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></symbol>
+  <symbol id="replay" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="max" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></symbol>
+  <symbol id="flag" viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="out" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+  <symbol id="bot" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4M8 16h.01M16 16h.01"/></symbol>
+  <symbol id="route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+</svg>
+
+<div class="picker">
+  <div class="row"><b>Mẫu</b>
+    <button data-o="a">A · Sân khấu</button><button data-o="b">B · Ba cột hành trình</button><button data-o="c">C · Một luồng diễn biến</button>
+  </div>
+  <div class="row"><b>Khung</b>
+    <button data-v="both">Cả hai</button><button data-v="desk">Desktop 1366</button><button data-v="phone">Điện thoại 375</button>
+  </div>
+</div>
+<div class="about" id="about"></div>
+<div class="stage" id="stage"></div>
+
+<script>
+const ic = (id, cls = '') => `<svg class="i ${cls}"><use href="#${id}"/></svg>`
+// Dữ liệu mẫu: cùng loại dữ liệu trang thật đang có (fixture e2e student + phiếu bầu ADR-0065, trò chuyện ADR-0070).
+const T = {
+  tour: 'Tham quan Thư viện và Khu thực hành',
+  stops: [
+    { n: 1, name: 'Sảnh chính', st: 'done', note: 'Đã tham quan', narr: 'Chào mừng các bạn tới sảnh chính của campus.' },
+    { n: 2, name: 'Thư viện', st: 'now', note: 'Bạn đang ở đây', narr: 'Thư viện mở cửa từ 7 giờ sáng tới 9 giờ tối, có khu tự học yên tĩnh.' },
+    { n: 3, name: 'Khu thực hành', st: 'later', note: 'Sắp tới, khoảng 2 phút' },
+    { n: 4, name: 'Nhà thi đấu', st: 'later', note: 'Sắp tới, khoảng 2 phút' },
+  ],
+}
+const header = (phone) => `<header class="hdr">
+  <span class="logo">${ic('bot')}</span>
+  <span class="brand"><b>CampusTour <span class="live">Trực tiếp</span></b><small>${T.tour}</small></span>
+  <span class="sp"></span>
+  <button class="icbtn" aria-label="Nền tối">${ic('moon')}</button>
+  ${phone ? `<button class="icbtn" aria-label="Rời buổi xem">${ic('out')}</button>` : `<span class="who">Phiên lời mời cá nhân</span><button class="btn">${ic('out')}Rời buổi xem</button>`}
+</header>`
+const video = (opts = {}) => `<div class="video">
+  <div class="chips"><span class="vchip rec">Trực tiếp</span>${opts.stopChip === false ? '' : '<span class="vchip">Điểm 2 / 4</span>'}</div>
+  ${opts.guide ? `<div class="guide"><span class="vchip">${ic('headset','i-sm')}Hướng dẫn viên đang nói</span></div>` : ''}
+  <div class="sub">${T.stops[1].narr}</div>
+</div>
+<div class="ctl"><button aria-label="Tắt tiếng">${ic('vol')}</button><button aria-label="Tắt phụ đề">${ic('captions')}</button><button>${ic('replay')}${opts.short ? 'Nghe lại' : 'Nghe lại thuyết minh'}</button><span class="sp"></span><button aria-label="Toàn màn hình">${ic('max')}</button></div>`
+const segs = () => `<div class="segs" aria-hidden="true"><i class="done"></i><i class="now"></i><i></i><i></i><span class="fin">${ic('flag','i-sm')}</span></div>`
+const ballot = (bars = true) => `<div class="vote">
+  <div class="h"><h3>${ic('vote')}Chọn điểm tiếp theo</h3><span class="clock num">${ic('clock','i-sm')}Còn 0:59 để bầu</span></div>
+  <p class="hint">Mỗi lời mời có một phiếu. Bạn đổi được phiếu tới khi hết giờ.</p>
+  <div class="opt">${bars ? '<span class="bar" style="width:66%"></span>' : ''}<span>Khu thực hành</span><span class="n num">4 phiếu</span></div>
+  <div class="opt">${bars ? '<span class="bar" style="width:33%"></span>' : ''}<span>Nhà thi đấu</span><span class="n num">2 phiếu</span></div>
+</div>`
+const staffMsg = `<div class="bubble staff"><small>Anh Minh · Hướng dẫn viên</small>Chào cả nhóm, robot đang ở thư viện nhé. Các bạn bầu điểm tiếp theo giúp anh.</div>`
+const myMsg = `<div class="bubble me">Thư viện mở tới mấy giờ ạ?</div>`
+const quick = `<div class="quick">Trả lời nhanh: <span>Dạ, em nghe rõ ạ</span><span>Em muốn hỏi thêm về điểm này</span></div>`
+const compose = (ph = 'Trả lời hướng dẫn viên…', mic = false) => `<div class="compose"><span class="field">${ph}</span>${mic ? `<span class="send" style="background:var(--sunk2);color:var(--ink2)">${ic('mic')}</span>` : ''}<span class="send">${ic('send')}</span></div>`
+const aiQ = `<div class="bubble me">Robot dùng cảm biến gì?</div>`
+const aiA = `<div class="bubble ai"><small>${ic('bot','i-sm')}Trợ lý AI · Thư viện</small>Robot dùng cảm biến LiDAR để đo khoảng cách và một camera để quay hình buổi tham quan.</div>`
+const timeline = (narr) => `<ol class="tl">${T.stops.map(s => `<li class="${s.st}"><span class="n">${s.st === 'done' ? ic('check','i-sm') : s.n}</span><span><b>${s.name}</b><small>${s.note}</small>${s.st === 'now' && narr ? narr : ''}</span></li>`).join('')}
+  <li class="later"><span class="n">${ic('flag','i-sm')}</span><span><b>Về điểm kết thúc</b><small>Cảm ơn và chia tay</small></span></li></ol>`
+
+/* ---------- A: Sân khấu ---------- */
+function aDesk() {
+  const tabs = [['captions','Thuyết minh'],['msg','Hỏi AI'],['headset','Hướng dẫn viên',true],['list','Lộ trình'],['compass','Bản đồ 2D','gate']]
+  return `<div class="app A">${header()}
+  <div class="main">
+    <div class="left">
+      <div class="player">${video({ guide: true })}</div>
+      <div class="card nowcard">
+        <div>
+          <span class="tag pri">${ic('pin','i-sm')}Đang giới thiệu Thư viện</span>
+          <h2>Thư viện</h2>
+          <p>Đang phát thuyết minh thông tin điểm đến.</p>
+        </div>
+        <div class="prog">
+          <div class="t"><span>Điểm <b class="num" style="color:var(--ink)">2</b> / 4</span><span><b class="num">30%</b> · còn 6 phút</span></div>
+          ${segs()}
+          <div class="nx">${ic('arrow','i-sm')}Kế tiếp <b>Chưa chốt, theo bầu chọn</b></div>
+        </div>
+      </div>
+    </div>
+    <aside class="card side">
+      <nav class="rail" aria-label="Nội dung">${tabs.map(([i, l, x]) => `<button ${l === 'Hướng dẫn viên' ? 'aria-selected="true"' : ''} class="${x === 'gate' ? 'gate' : ''}">${ic(i,'i-lg')}${l}</button>`).join('')}</nav>
+      <div class="pane">
+        <div class="ph"><h3>${ic('headset')}Trò chuyện với hướng dẫn viên</h3><p>Hướng dẫn viên nói với cả đoàn; tin bạn trả lời chỉ hướng dẫn viên đọc được.</p></div>
+        <div class="body"><div class="msgs">${staffMsg}${myMsg}</div>${ballot()}</div>
+        <div class="foot">${quick}${compose()}</div>
+      </div>
+    </aside>
+  </div></div>`
+}
+function aPhone() {
+  return `<div class="app A ph">${header(true)}
+    <div>${video({ short: true, stopChip: false })}</div>
+    <div class="phone-strip"><div class="w"><div class="t"><span class="num">2/4</span><b>Thư viện</b><span class="pc num">30%</span></div>${segs()}</div></div>
+    <div class="content">
+      <div class="body"><div class="msgs">${staffMsg}</div>${ballot()}</div>
+      <div class="foot">${compose()}</div>
+    </div>
+    <nav class="tabbar">
+      <button>${ic('captions','i-lg')}Thuyết minh</button>
+      <button>${ic('msg','i-lg')}Hỏi AI</button>
+      <button aria-selected="true">${ic('headset','i-lg')}Hướng dẫn viên</button>
+      <button>${ic('list','i-lg')}Lộ trình</button>
+    </nav>
+  </div>`
+}
+
+/* ---------- B: Ba cột hành trình ---------- */
+const bNarr = `<div class="narr"><div class="r"><span>${ic('vol','i-sm')} Đang phát thuyết minh</span></div>${T.stops[1].narr}<br><button>${ic('replay','i-sm')}Nghe lại</button></div>`
+function bDesk() {
+  return `<div class="app B">${header()}
+  <div class="main">
+    <section class="card col route">
+      <div class="top">
+        <div class="r"><h3>Lộ trình</h3><span class="seg"><span class="on">Danh sách</span><span>Bản đồ 2D</span></span></div>
+        <div class="meta"><span>Điểm 2 / 4</span><span><b class="num">30%</b> · còn 6 phút</span></div>
+        ${segs()}
+      </div>
+      ${timeline()}
+    </section>
+    <section class="col center">
+      <div class="player">${video({ guide: true })}</div>
+      <div class="card stopcard">
+        <div class="r"><span class="tag pri">${ic('pin','i-sm')}Đang giới thiệu Thư viện</span><span class="sp"></span><span class="eyebrow" style="color:var(--primary);display:flex;align-items:center;gap:5px">${ic('vol','i-sm')}Đang phát thuyết minh</span></div>
+        <p class="txt">${T.stops[1].narr}</p>
+        <div class="acts"><button class="btn">${ic('replay','i-sm')}Nghe lại</button><span class="sp"></span><span style="font-size:12.5px;color:var(--ink2);display:flex;align-items:center;gap:6px">${ic('arrow','i-sm')}Kế tiếp <b style="color:var(--ink)">Chưa chốt, theo bầu chọn</b></span></div>
+      </div>
+    </section>
+    <section class="card col chat">
+      <div class="top"><span class="seg"><span class="on">${ic('headset','i-sm')}Hướng dẫn viên</span><span>${ic('msg','i-sm')}Trợ lý AI <span class="priv">Riêng tư 1-1</span></span></span></div>
+      <div class="pin">${ballot()}</div>
+      <div class="body"><div class="msgs">${staffMsg}${myMsg}</div></div>
+      <div class="foot">${quick}${compose()}</div>
+    </section>
+  </div></div>`
+}
+function bPhone() {
+  return `<div class="app B ph">${header(true)}
+    <div class="scroll">
+      <div class="player">${video({ short: true })}</div>
+      <div class="card jr">
+        <div class="r"><span class="num">2/4</span><b>Thư viện</b><span class="pc num">30%</span></div>
+        ${segs()}
+        <div class="more"><span>Xem cả lộ trình (4 điểm)</span>${ic('down')}</div>
+      </div>
+      <div class="card narr"><div class="r"><span class="eyebrow">Thuyết minh điểm dừng</span><span class="eyebrow" style="color:var(--primary)">Đang phát</span></div>${T.stops[1].narr}</div>
+      <div class="card chat">
+        <div class="top"><span class="seg" style="display:flex"><span class="on" style="flex:1;text-align:center">Hướng dẫn viên</span><span style="flex:1;text-align:center">Trợ lý AI</span></span></div>
+        <div class="body">${ballot()}</div>
+      </div>
+    </div>
+  </div>`
+}
+
+/* ---------- C: Một luồng diễn biến ---------- */
+const evStopOld = `<div class="ev stop old"><span class="ic">${ic('check')}</span><div class="box"><small>Điểm 1 · Đã tham quan</small><b>Sảnh chính</b><p>${T.stops[0].narr}</p></div></div>`
+const evStaff = `<div class="ev"><span class="ic">${ic('headset')}</span>${staffMsg.replace('bubble staff','bubble staff" style="max-width:100%')}</div>`
+const evStopNow = (acts = true) => `<div class="ev stop"><span class="ic">${ic('pin')}</span><div class="box" style="border-color:var(--line2)"><small style="color:var(--primary)">Điểm 2 · Đang giới thiệu</small><b>Thư viện</b><p>${T.stops[1].narr}</p>${acts ? `<div class="acts"><button>${ic('replay','i-sm')}Nghe lại</button></div>` : ''}</div></div>`
+const evVote = `<div class="ev"><span class="ic">${ic('vote')}</span>${ballot()}</div>`
+const evMe = `<div class="ev me">${myMsg}</div>`
+function cDesk() {
+  return `<div class="app C">${header()}
+  <div class="main">
+    <div class="feedcol">
+      <div class="player">${video({ guide: true })}</div>
+      <div class="feedhead"><h3>Diễn biến buổi tham quan</h3><span class="eyebrow">Thuyết minh và tin của hướng dẫn viên theo thứ tự</span></div>
+      <div class="feed" style="justify-content:flex-end">${evStopOld}${evStaff}${evStopNow()}${evVote}${evMe}</div>
+      <div class="composer">${compose()}</div>
+    </div>
+    <aside class="aside">
+      <div class="card mini">
+        <div class="r"><h3>Lộ trình</h3><span class="eyebrow"><b class="num" style="color:var(--primary)">30%</b> · còn 6 phút</span></div>
+        ${segs()}
+        <div class="chipsrow">${T.stops.map(s => `<span class="st ${s.st}">${s.st === 'done' ? ic('check','i-sm') : s.n + '.'} ${s.name}</span>`).join('')}<span class="st">${ic('flag','i-sm')} Về điểm kết thúc</span></div>
+        <span class="eyebrow" style="display:flex;align-items:center;gap:6px">${ic('compass','i-sm')}Bản đồ 2D hiện ở đây khi có vị trí robot</span>
+      </div>
+      <div class="card aiwrap">
+        <div class="top"><h3>${ic('msg')}Hỏi Trợ lý AI <span class="priv">Riêng tư 1-1</span></h3><p>Chỉ bạn thấy câu hỏi và câu trả lời.</p></div>
+        <div class="body"><div class="msgs">${aiQ}${aiA}</div></div>
+        <div class="foot">${compose('Đặt câu hỏi cho Trợ lý AI…', true)}</div>
+      </div>
+    </aside>
+  </div></div>`
+}
+function cPhone(sheet) {
+  return `<div class="app C ph">${header(true)}
+    <div>${video({ short: true })}</div>
+    <div class="strip">${T.stops.map(s => `<span class="st ${s.st}">${s.st === 'done' ? ic('check','i-sm') : s.n + '.'} ${s.name}</span>`).join('')}</div>
+    <div class="feed">${evStaff}${evStopNow(false)}${evVote}</div>
+    <div class="composer">${compose()}</div>
+    ${sheet ? `<div class="scrim"></div><div class="sheet"><span class="grab"></span>
+      <div style="display:flex;align-items:center;gap:8px;padding:6px 16px 10px;border-bottom:1px solid var(--line)"><b style="font-size:15px">Hỏi Trợ lý AI</b><span class="priv">Riêng tư 1-1</span><span style="flex:1"></span>${ic('x')}</div>
+      <div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;padding:12px 16px"><div class="msgs">${aiQ}${aiA}</div></div>
+      <div style="padding:10px 16px 14px;border-top:1px solid var(--line)">${compose('Đặt câu hỏi cho Trợ lý AI…', true)}</div></div>`
+      : `<button class="fab">${ic('msg')}Hỏi AI</button>`}
+  </div>`
+}
+
+const OPTS = {
+  a: { title: 'A · Sân khấu: video lớn, mọi thứ khác trong một thanh bên', desk: aDesk, phone: [aPhone],
+    idea: 'Video chiếm phần lớn màn hình. Thanh hành trình và thẻ "đang xem" gộp làm một thẻ dưới video. Bên phải là một thanh bên có cột biểu tượng dọc (Thuyết minh, Hỏi AI, Hướng dẫn viên, Lộ trình, Bản đồ 2D khi có vị trí robot). Trên điện thoại giống ứng dụng: video ở trên, nội dung ở giữa, thanh tab dưới cùng trong tầm ngón cái, cả màn hình không cuộn trang.',
+    pros: ['Gần bố cục hiện tại nhất, ít rủi ro khi sửa code và test', 'Màn chiếu ở phòng xem chung có video to nhất', 'Điện thoại: khung chat và phiếu bầu luôn trong tầm tay, không phải cuộn xuống 650px như bây giờ', 'Bỏ được 2 lần lặp tên điểm dừng'],
+    cons: ['Vẫn chỉ xem được một tab một lúc: đang chat thì không thấy lộ trình', 'Thanh tab dưới cùng trên điện thoại là một mẫu mới cho trang này', 'Màn hình nhỏ ngang (dưới 700px cao) phần chat khá chật'] },
+  b: { title: 'B · Ba cột: lộ trình bên trái, video giữa, trò chuyện bên phải', desk: bDesk, phone: [bPhone],
+    idea: 'Không còn tab trên desktop: lộ trình luôn hiện ở cột trái; giữa là video và thẻ thuyết minh của điểm đang xem (thay cho tab Thuyết minh); cột phải là trò chuyện, chuyển giữa Hướng dẫn viên và Trợ lý AI riêng tư; phiếu bầu ghim ở đầu cuộc trò chuyện với hướng dẫn viên. Trên điện thoại là một trang cuộn dài, các khối xếp theo thứ tự đọc.',
+    pros: ['Thấy cùng lúc: đang ở đâu, nghe gì, ai đang nói', 'Thuyết minh nằm ngay dưới video, chữ to dễ đọc trên màn chiếu, không lặp ở tab khác', 'Phiếu bầu ghim trên cùng nên không bị tin nhắn đẩy trôi', 'Bản đồ 2D có chỗ tự nhiên (nút Danh sách / Bản đồ 2D)'],
+    cons: ['Video nhỏ nhất trong ba mẫu (khoảng 640px rộng ở 1366)', 'Màn 1280px trở xuống phải gập cột trái, cần thêm một bố cục trung gian', 'Điện thoại phải cuộn trang dài, khung chat lại nằm xa video', 'Thay đổi nhiều nhất so với code hiện tại'] },
+  c: { title: 'C · Một luồng diễn biến: thuyết minh, tin hướng dẫn viên và phiếu bầu theo thời gian', desk: cDesk, phone: [cPhone, () => cPhone(true)],
+    idea: 'Dưới video là một dòng diễn biến duy nhất: mỗi điểm dừng đến là một thẻ thuyết minh, xen với tin của hướng dẫn viên, phiếu bầu và trả lời của bạn, như một cuộc trò chuyện. Trợ lý AI riêng tư tách sang thanh bên (desktop) hoặc nút nổi mở tấm trượt từ dưới lên (điện thoại), để không lẫn với tin chung của đoàn.',
+    pros: ['Dễ hiểu nhất với người xem lần đầu: chỉ cần đọc từ trên xuống', 'Xem lại được thuyết minh của các điểm đã qua', 'Hỏi AI riêng tách bạch hẳn với kênh chung của đoàn', 'Điện thoại: video, diễn biến và ô trả lời vừa một màn hình'],
+    cons: ['Thuyết minh và tin nhắn nằm chung một luồng, cần xếp thứ tự ở phía web (dữ liệu hiện chưa có giờ tới từng điểm)', 'Tin hướng dẫn viên nhiều thì thẻ thuyết minh bị đẩy lên trên', 'Lộ trình chỉ còn dạng thu gọn, không có trạng thái chi tiết từng điểm', 'Nút nổi Hỏi AI che một phần nội dung'] },
+}
+
+const params = new URLSearchParams(location.search)
+let o = params.get('o') || 'a', v = params.get('v') || 'both'
+function render() {
+  const opt = OPTS[o]
+  document.querySelectorAll('[data-o]').forEach(b => b.setAttribute('aria-pressed', b.dataset.o === o))
+  document.querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v))
+  document.getElementById('about').innerHTML = `<h2>${opt.title}</h2><p>${opt.idea}</p>
+    <div class="cols"><div><b>Ưu điểm</b><ul>${opt.pros.map(x => `<li>${x}</li>`).join('')}</ul></div>
+    <div><b>Nhược điểm</b><ul>${opt.cons.map(x => `<li>${x}</li>`).join('')}</ul></div>
+    <div><b>Giữ nguyên trong mọi mẫu</b><ul><li>Dữ liệu, API, quyền riêng tư của điểm xem chung</li><li>Phiếu bầu nằm trong trò chuyện với hướng dẫn viên</li><li>Bản đồ 2D chỉ hiện khi có vị trí robot</li><li>Bảng màu, phông chữ hiện tại</li></ul></div></div>`
+  const parts = []
+  if (v !== 'phone') parts.push(`<p class="cap">Desktop 1366 × 900</p><div class="frame desk" id="f-desk">${opt.desk()}</div>`)
+  if (v !== 'desk') opt.phone.forEach((p, i) => parts.push(`${i === 0 ? '<p class="cap">Điện thoại 375 × 812</p>' : ''}<div class="frame phone" id="f-phone-${i}">${p()}</div>`))
+  document.getElementById('stage').innerHTML = parts.join('')
+  history.replaceState(null, '', `?o=${o}&v=${v}`)
+}
+document.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { o = b.dataset.o; render() })
+document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { v = b.dataset.v; render() })
+render()
+</script>
+</body>
+</html>

@@ -14,7 +14,8 @@
     "e2e": "playwright test",
     "preview": "vite preview",
     "model:optimize": "node scripts/optimize-twin-model.mjs",
-    "images:upload": "node scripts/upload-images-to-cloudinary.mjs"
+    "images:upload": "node scripts/upload-images-to-cloudinary.mjs",
+    "vercel-build": "node scripts/upload-images-to-cloudinary.mjs --build-step && npm run build"
   },
   "dependencies": {
     "@microsoft/signalr": "^10.0.11",

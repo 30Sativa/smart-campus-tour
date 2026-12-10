@@ -10,7 +10,12 @@
   (every 0.25 m or 0.2 rad): e <- a*e + N(0, s).
 - Logs everything to $NAVSIM_OUT (npz) every 2 s.
 Env: NAVSIM_START "x,y,yaw_deg", NAVSIM_NOISE "s_xy,s_yaw_deg", NAVSIM_SEED, NAVSIM_OUT,
-NAVSIM_AR (error autocorrelation, see below), NAVSIM_OBST "x,y,r;..." (round obstacles NOT in the Nav2 map, only seen by the scan: replanning tests).
+NAVSIM_AR (error autocorrelation, see below), NAVSIM_MAP (map yaml, default map2), NAVSIM_OBST "x,y,r;..." (round obstacles NOT in the Nav2 map, only seen by the scan: replanning tests).
+NAVSIM_BRIDGE_HZ (default off): stm32_bridge's send timer. The model then forwards only the newest command at that
+rate, as the bridge does (STOP after 0.5 s without one), followed by NAVSIM_BRIDGE_DELAY (default 0.075 s) instead of
+the 0.09 s. The robot's 30/11/2026 bag gave ~0.1 s (50 ms resolution) from mode_manager's /cmd_vel to the encoders,
+with the bridge at 20 Hz: 0.075 s is that minus the timer's mean wait, an assumption, not a separate measurement.
+The logged nav v w are then what the bridge sends.
 (derived from the 2026-10-16 navsim fakebot; obstacle/AR/range_max options added 2026-10-22.)
 """
 import math, os, collections, numpy as np, yaml
@@ -56,7 +61,7 @@ class FakeBot(Node):
         self.err = np.zeros(3)
         self.since = [0.0, 0.0]
         self.out = os.environ['NAVSIM_OUT']
-        mp = os.path.expanduser('~/smart-campus-tour/robot/robot_maps/map2.yaml')
+        mp = os.environ.get('NAVSIM_MAP') or os.path.expanduser('~/smart-campus-tour/robot/robot_maps/map2.yaml')
         meta = yaml.safe_load(open(mp))
         from PIL import Image
         img = np.array(Image.open(os.path.join(os.path.dirname(mp), meta['image'])).convert('L'), dtype=float)
@@ -75,6 +80,9 @@ class FakeBot(Node):
         self.applied = (0.0, 0.0, 1.0)
         self.ctrl = (0.0, 0.0)
         self.nav = (0.0, 0.0)
+        self.bridge_hz = float(os.environ.get('NAVSIM_BRIDGE_HZ') or 0.0)
+        self.bridge_delay = float(os.environ.get('NAVSIM_BRIDGE_DELAY') or 0.075)
+        self.newest = None
         self.log = []
         self.tf = self.create_publisher(TFMessage, '/tf', 50)
         st = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE)
@@ -90,6 +98,8 @@ class FakeBot(Node):
         self.create_timer(0.1, self.do_scan)
         self.create_timer(0.05, self.pub_map_odom)
         self.create_timer(2.0, self.dump)
+        if self.bridge_hz > 0:
+            self.create_timer(1.0 / self.bridge_hz, self.bridge_send)
 
     def now(self):
         return self.get_clock().now().nanoseconds * 1e-9
@@ -104,8 +114,20 @@ class FakeBot(Node):
         return m
 
     def on_nav(self, m):
+        if self.bridge_hz > 0:
+            self.newest = (m.linear.x, m.angular.z, self.now())
+            return
         self.nav = (m.linear.x, m.angular.z)
         self.queue.append((self.now() + DELAY, m.linear.x, m.angular.z))
+
+    def bridge_send(self):
+        t = self.now()
+        if self.newest is None or t - self.newest[2] > TIMEOUT:
+            v, w = 0.0, 0.0
+        else:
+            v, w = self.newest[:2]
+        self.nav = (v, w)
+        self.queue.append((t + self.bridge_delay, v, w))
 
     def on_ctrl(self, m):
         self.ctrl = (m.linear.x, m.angular.z)

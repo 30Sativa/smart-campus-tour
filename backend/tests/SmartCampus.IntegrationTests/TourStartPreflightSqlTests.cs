@@ -56,6 +56,17 @@ public sealed class TourStartPreflightSqlTests
     }
 
     [SchemaV11Fact]
+    public async Task ARouteWithoutApprovedNarration_DoesNotBlockStartingAReadyTour()
+    {
+        // A route saved before ADR-0060 takes no new Tour; a READY Tour on it still starts as before.
+        await using var w = await World.Create();
+        await w.H.Database.ExecuteAsync($"UPDATE dbo.RouteRevisionStops SET NarrationRevisionId = NULL WHERE RouteRevisionId = '{w.H.Route.RevisionId}';");
+        var checks = await w.Checks();
+        Assert.Equal([Transport], checks.BlockedBy);
+        Assert.Equal("COMMAND_TRANSPORT_DISABLED", (await w.StartRefused()).Code);
+    }
+
+    [SchemaV11Fact]
     public async Task ALegacyNewestCheckOnAnotherMap_BlocksStart_WithTheReadinessReason()
     {
         await using var w = await World.Create();
@@ -360,16 +371,19 @@ public sealed class TourStartPreflightSqlTests
         public MutableClock Clock => clock;
         public FakeConsole Console => console;
         public Guid OtherTourId { get; private set; }
+        // ADR-0066 round 5: a PASS counts only after the current assignment, so the fixture's check stays after it.
         public string AssignMapSql => $"""
             UPDATE robot SET AssignedMapVersionId = map.Id, AssignedAreaKey = map.AreaKey,
-                MapAssignedAt = SYSDATETIMEOFFSET(), MapAssignedByUserId = '{harness.TechnicalId}'
+                MapAssignedAt = COALESCE(DATEADD(SECOND, -1, (SELECT MIN(c.CheckedAt) FROM dbo.MapDeploymentChecks c WHERE c.RobotId = robot.Id)),
+                    SYSDATETIMEOFFSET()),
+                MapAssignedByUserId = '{harness.TechnicalId}'
             FROM dbo.Robots robot CROSS JOIN dbo.RouteRevisions revision JOIN dbo.MapVersions map ON map.Id = revision.MapVersionId
             WHERE revision.Id = '{harness.Route.RevisionId}';
             """;
         private string mapKey = null!;
         private string frameId = null!;
 
-        public static async Task<World> Create(bool report = true, bool enabled = false, bool twoStopsToEndPose = false)
+        public static async Task<World> Create(bool report = true, bool enabled = false, bool twoStopsToEndPose = false, Action<IServiceCollection>? configure = null)
         {
             var clock = new MutableClock();
             var console = new FakeConsole();
@@ -378,6 +392,7 @@ public sealed class TourStartPreflightSqlTests
                 services.AddSingleton<TimeProvider>(clock);
                 services.AddSingleton<IOperatorConsolePresence>(console);
                 services.AddSingleton(new FleetCommandSettings(enabled));
+                configure?.Invoke(services);
             }, twoStopsToEndPose);
             var world = new World(harness, clock, console);
             // Created now, before the clock moves to the start: Tour create requires its lead time.

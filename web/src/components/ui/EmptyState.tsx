@@ -30,8 +30,8 @@ export function EmptyState(props: EmptyStateProps) {
     : null
 
   return (
-    <div role="status" className={`flex flex-col items-center justify-center gap-2 px-6 py-10 text-center ${props.className ?? ''}`}>
-      <span className="grid size-10 place-items-center rounded-full bg-[#f1f5f9] text-muted" aria-hidden="true">
+    <div role="status" className={`ui-fade-in flex flex-col items-center justify-center gap-2 px-6 py-10 text-center ${props.className ?? ''}`}>
+      <span className="ui-pop grid size-10 place-items-center rounded-full bg-[#f1f5f9] text-muted" aria-hidden="true">
         <Icon size={18} strokeWidth={2} />
       </span>
       <p className="text-sm font-semibold text-[#0f172a]">{title}</p>

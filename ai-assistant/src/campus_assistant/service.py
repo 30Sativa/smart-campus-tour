@@ -16,6 +16,7 @@ from .models import AnswerRequest, AnswerResponse, LlmAnswer
 from .prompting import SYSTEM_PROMPT, build_user_prompt
 from .providers import LlmProvider, ProviderBadResponse, ProviderTimeout, ProviderUnavailable
 from .resilience import CircuitBreaker, ConcurrencyLimit
+from .retrieval import FullPackRetriever, Retriever
 
 
 class AssistantUnavailable(Exception):
@@ -36,6 +37,7 @@ class Outcome:
     response: AnswerResponse
     path: str  # guard | cache | no_content | llm | fallback
     attempts: int = 0
+    retrieval: str = ""  # full | hybrid | bm25 | bm25_fallback; empty when no context was built
 
 
 @dataclass(frozen=True)
@@ -56,8 +58,10 @@ class AnswerService:
         limit: ConcurrencyLimit,
         budget: Budget | None = None,
         clock: Callable[[], float] = time.monotonic,
+        retriever: Retriever | None = None,
     ) -> None:
         self.pack = pack
+        self.retriever = retriever or FullPackRetriever(pack)
         self.provider = provider
         self.cache = cache
         self.breaker = breaker
@@ -78,9 +82,10 @@ class AnswerService:
         if key is not None and (hit := self.cache.get(key)) is not None:
             return Outcome(hit, "cache")
 
-        context = self.pack.select(req.poi)
+        context = await self.retriever.select(req.poi, req.question, req.recent_turns)
+        retrieval = getattr(self.retriever, "last_path", self.retriever.mode)
         if not context:
-            return Outcome(self._response(NO_CONTENT_ANSWER, True, []), "no_content")
+            return Outcome(self._response(NO_CONTENT_ANSWER, True, []), "no_content", retrieval=retrieval)
 
         if not self.breaker.allow():
             raise AssistantUnavailable("circuit_open")
@@ -97,15 +102,15 @@ class AnswerService:
         try:
             parsed = LlmAnswer.model_validate_json(raw)
         except ValidationError:
-            return Outcome(self._response(FALLBACK_ANSWER, False, []), "fallback", attempts)
+            return Outcome(self._response(FALLBACK_ANSWER, False, []), "fallback", attempts, retrieval)
         text = sanitize_answer(parsed.answer, allowed_text, self.budget.answer_max_chars)
         if not text:
-            return Outcome(self._response(FALLBACK_ANSWER, False, []), "fallback", attempts)
+            return Outcome(self._response(FALLBACK_ANSWER, False, []), "fallback", attempts, retrieval)
         sources = [s for s in dict.fromkeys(parsed.usedSources) if s in known_sources]
         response = self._response(text, parsed.outOfScope, sources)
         if key is not None:
             self.cache.put(key, response)
-        return Outcome(response, "llm", attempts)
+        return Outcome(response, "llm", attempts, retrieval)
 
     async def _call(self, user_prompt: str) -> tuple[str, int]:
         deadline = self._clock() + self.budget.request_s

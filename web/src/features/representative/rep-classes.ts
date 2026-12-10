@@ -1,6 +1,6 @@
 /** Class recipes of the representative area, kept out of component files (fast refresh). */
 
-export type RepButtonKind = 'primary' | 'dark' | 'secondary' | 'danger' | 'ghost' | 'media'
+export type RepButtonKind = 'primary' | 'secondary' | 'danger' | 'ghost' | 'media'
 
 /** Pill buttons in the public Home's style; colours come from representative.css tokens. */
 export function repButton(kind: RepButtonKind = 'secondary', size: 'sm' | 'md' | 'lg' = 'md', block = false) {
