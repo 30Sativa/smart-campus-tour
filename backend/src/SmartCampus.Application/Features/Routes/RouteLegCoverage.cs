@@ -2,7 +2,7 @@ namespace SmartCampus.Application.Features.Routes;
 
 /// <summary>
 /// ADR-0065 test-run coverage of a route whose Viewers vote for the next POI. The first POI is fixed, the others come in
-/// any order, then the robot returns to the end. Each leg a Tour might drive must have been driven in a PASS run.
+/// any order. One PASS run that names a valid order (every POI once, first POI first) passes the route.
 /// </summary>
 public static class RouteLegCoverage
 {
@@ -12,22 +12,12 @@ public static class RouteLegCoverage
     public const string LegsIncomplete = "LEGS_INCOMPLETE";
 
     /// <summary>
-    /// start → first POI; first POI → each other POI; every directed pair among the other POIs; each POI other than the
-    /// first → end. 7 legs for 3 POIs, 13 for 4.
+    /// One full run: start → each POI → end, stopCount + 1 legs. A voting route is no longer tested pair by pair (n(n-1)+1
+    /// legs, 91 for 10 POIs): one PASS run that visits every POI is enough, the Nav2 path between two POIs being the
+    /// robot's own planning. This list is what the web shows as the run to drive.
     /// </summary>
-    public static IReadOnlyList<RouteLeg> RequiredLegs(int stopCount)
-    {
-        if (stopCount < 1) return [];
-        var legs = new List<RouteLeg> { new(null, 1) };
-        for (var to = 2; to <= stopCount; to++) legs.Add(new(1, to));
-        for (var from = 2; from <= stopCount; from++)
-            for (var to = 2; to <= stopCount; to++)
-                if (from != to) legs.Add(new(from, to));
-        for (var from = 2; from <= stopCount; from++) legs.Add(new(from, null));
-        // One POI: nothing to choose, the robot goes start → POI → end.
-        if (stopCount == 1) legs.Add(new(1, null));
-        return legs;
-    }
+    public static IReadOnlyList<RouteLeg> RequiredLegs(int stopCount) =>
+        LegsOf(Enumerable.Range(1, Math.Max(stopCount, 0)).ToArray());
 
     /// <summary>The legs one run drove: start → each stop in the driven order → end.</summary>
     public static IReadOnlyList<RouteLeg> LegsOf(IReadOnlyList<int> order)
@@ -66,16 +56,16 @@ public static class RouteLegCoverage
         var lastFail = -1;
         for (var index = 0; index < runsOldestFirst.Count; index++)
             if (runsOldestFirst[index].ResultCode == Fail) lastFail = index;
-        var covered = new HashSet<RouteLeg>();
         Guid? effective = null;
+        var complete = false;
         for (var index = lastFail + 1; index < runsOldestFirst.Count; index++)
         {
             var run = runsOldestFirst[index];
             if (run.ResultCode != Pass) continue;
             effective = run.Id;
-            if (run.Order is { } order && OrderProblem(stopCount, order) is null) covered.UnionWith(LegsOf(order));
+            // One PASS run with a valid order (every POI once, first POI first) is the whole test.
+            if (run.Order is { } order && OrderProblem(stopCount, order) is null) complete = true;
         }
-        var missing = required.Where(leg => !covered.Contains(leg)).ToArray();
-        return new(missing.Length == 0 ? Pass : LegsIncomplete, effective, required, missing);
+        return new(complete ? Pass : LegsIncomplete, effective, required, complete ? Array.Empty<RouteLeg>() : required);
     }
 }

@@ -48,7 +48,7 @@ public sealed class RouteTestRunTraversedStopsTests
         var reloaded = await new GetRouteRevisionHandler(repository, schedule).Handle(new(route.Id, revision.Id, true), default);
         Assert.Equal(driven, Assert.Single(reloaded.TestRuns).TraversedStopIds);
         Assert.Equal(count + 1, reloaded.LegCoverage!.CoveredCount);
-        Assert.Equal("LEGS_INCOMPLETE", reloaded.VerificationStatus);
+        Assert.Equal("PASS", reloaded.VerificationStatus);
     }
 
     [Theory]

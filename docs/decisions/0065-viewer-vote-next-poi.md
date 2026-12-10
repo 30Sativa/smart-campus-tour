@@ -232,3 +232,11 @@ tapping a POI there, then pressing "Bầu điểm này" on its card. It uses thi
 unchanged; the Twin and the ballot buttons read one shared ballot source. The leg-coverage rule is kept as is: a voting
 route stays `LEGS_INCOMPLETE` until PASS runs cover every permitted leg, so every remaining POI of a running voting Tour
 is reachable and the Twin has no "Chưa tới được" state.
+
+## Addendum 2026-12-10: one run is enough
+
+Covering every permitted leg (n(n-1)+1 legs, 91 for 10 POIs, hundreds of runs in practice) is withdrawn. A voting route
+passes when one PASS run since the newest FAIL records a valid driven order (first POI first, every POI once). The path
+between two POIs is Nav2's own planning, not something to prove pair by pair. `RequiredLegs(n)` is now the n+1 legs of one
+run, `legCoverage` keeps its shape, and `LEGS_INCOMPLETE` now only means "no PASS run with a valid order yet". The sentences
+above that require full leg coverage are superseded.
