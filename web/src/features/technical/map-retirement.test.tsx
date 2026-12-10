@@ -159,4 +159,45 @@ describe('Map version retirement', () => {
     expect(await screen.findByRole('button', { name: 'Xem chi tiết Tầng 6 · v1' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Xem chi tiết Tầng 6 · tang-6 · v2' })).not.toBeInTheDocument()
   })
+
+  it('unassigns a blocking robot inline inside RetireMapDialog and unlocks retirement without leaving /technical/maps', async () => {
+    const robot7 = {
+      id: 'robot-7', robotCode: 'amr_07', displayName: 'Robot 7', firstAcceptedSyncAt: '2026-12-09T01:00:00Z',
+      firstAcceptedMapKey: null, firstAcceptedFrameId: null, connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-12-09T02:00:00Z',
+      rowVersion: 'AAAA', credentialStatus: 'ACTIVE', assignedMapVersionId: 'tang-6-2', assignedAreaName: 'Tầng 6', assignedVersionNumber: 2,
+      assignedMapKey: 'tang-6-v2', assignedFrameId: 'map', mapAssignedAt: null, mapAssignedByName: null, latestDeployedMapKey: null,
+      latestDeployedFrameId: null, latestDeploymentPassed: null, needsInspection: false, currentTourId: null, currentTourName: null,
+      currentTourState: null, isDispatchEnabled: false, activeMappingSession: null,
+    }
+    impact = { ...impact, assignedRobots: [{ robotId: 'robot-7', robotCode: 'amr_07' }] }
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost')
+      requests.push({ url, init })
+      if (url.pathname === '/api/maps/versions') return envelope(maps)
+      if (url.pathname.endsWith('/retirement-impact')) return envelope(impact)
+      if (url.pathname === '/api/technical/physical-robots') return envelope([robot7])
+      if (url.pathname === '/api/technical/physical-robots/robot-7/affected-tours') return envelope([])
+      if (url.pathname === '/api/technical/physical-robots/robot-7/map-assignment' && init?.method === 'DELETE') {
+        impact = { ...impact, assignedRobots: [] }
+        return envelope({ ...robot7, assignedMapVersionId: null })
+      }
+      if (url.pathname.endsWith('/retire') && init?.method === 'POST') return retireResponse()
+      return envelope(null)
+    }))
+
+    renderPage()
+    const dialog = await openRetireDialog('Tầng 6 · tang-6 · v2')
+    const unassignBtn = await within(dialog).findByRole('button', { name: 'Gỡ gán amr_07' })
+    expect(within(dialog).getByRole('button', { name: 'Ngừng sử dụng' })).toBeDisabled()
+    fireEvent.click(unassignBtn)
+
+    const confirm = within(await screen.findByRole('dialog', { name: 'Gỡ bản đồ khỏi amr_07?' }))
+    await waitFor(() => expect(confirm.getByRole('button', { name: 'Gỡ gán' })).toBeEnabled())
+    fireEvent.click(confirm.getByRole('button', { name: 'Gỡ gán' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Gỡ bản đồ khỏi amr_07?' })).not.toBeInTheDocument())
+    expect(useToastStore.getState().toasts[0]?.title).toBe('Đã gỡ gán bản đồ khỏi amr_07')
+    await waitFor(() => expect(within(dialog).queryByRole('alert', { name: 'Chưa ngừng được' })).not.toBeInTheDocument())
+    expect(within(dialog).getByLabelText('Lý do ngừng sử dụng (bắt buộc)')).toBeEnabled()
+  })
 })

@@ -7,12 +7,9 @@ import { formatDateTime } from '../../components/ui/date-time'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import type { PhysicalRobotOption, RobotAffectedTour } from './api/technical'
 import { areaLabel, duplicateAreaNames, mapShortLabel } from './poi-labels'
-import { errorText, isStaleRobotMapAssignment, mapCheckStatus, mappingText, robotMapReloadedText, runningTourText, versionOrigin } from './technical-format'
+import { errorText, isStaleRobotMapAssignment, mapCheckStatus, robotMapReloadedText, versionOrigin } from './technical-format'
+import { mapBlockedLine } from './robot-readiness'
 import { useAssignRobotMap, useClearRobotMap, useMapAreas, useMapVersions, usePhysicalRobots, useRefetchRobotMapData, useRobotAffectedTours } from './technical-hooks'
-
-const runsTour = (robot: PhysicalRobotOption) => robot.currentTourState === 'RUNNING'
-const runningTourLine = (robot: PhysicalRobotOption) => runsTour(robot) ? runningTourText.blocked(robot.currentTourName) : null
-const mapBlockedLine = (robot: PhysicalRobotOption) => runningTourLine(robot) ?? (robot.activeMappingSession ? mappingText.assignLocked : null)
 
 export const ASSIGNMENT_POLICY_NOTE =
   'Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này.'
