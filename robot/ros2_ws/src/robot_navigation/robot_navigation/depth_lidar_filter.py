@@ -354,6 +354,15 @@ class DepthLidarFilter(Node):
             self.get_logger().warn(f'no LiDAR scan for {now - self.last_scan:.0f} s: every depth point is marked '
                                    '(people too)', throttle_duration_sec=10.0)
 
+    def _watch(self):
+        now = time.monotonic()
+        if self.last_cloud is not None and now - self.last_cloud > 2.0:
+            self.get_logger().warn(f'no depth cloud for {now - self.last_cloud:.0f} s: camera mode marks and clears '
+                                   'nothing new, low things the LiDAR misses are not seen', throttle_duration_sec=10.0)
+        if self.last_scan is not None and now - self.last_scan > 2.0:
+            self.get_logger().warn(f'no LiDAR scan for {now - self.last_scan:.0f} s: every depth point is marked '
+                                   '(people too)', throttle_duration_sec=10.0)
+
     def _report(self):
         total = self.passed + self.dropped
         if total or self.scans:
