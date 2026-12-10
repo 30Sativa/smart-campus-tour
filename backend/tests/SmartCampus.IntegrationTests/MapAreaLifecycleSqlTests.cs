@@ -188,7 +188,7 @@ public sealed class MapAreaLifecycleSqlTests
             {
                 await using var scope = provider.CreateAsyncScope();
                 return await scope.ServiceProvider.GetRequiredService<ISender>().Send(
-                    new CreateMapVersionCommand(technical.Id, new("pilot", "Tầng 6", Guid.NewGuid(), MapPackage(marker))));
+                    new CreateMapVersionCommand(technical.Id, new("pilot", "Tầng 6", Guid.NewGuid(), MapPackageStamp.Stamp(MapPackage(marker), "pilot", 1))));
             }
             var pilot = await Upload("a");
             var pilotV2 = await Upload("b");
@@ -207,7 +207,7 @@ public sealed class MapAreaLifecycleSqlTests
         }
 
         public Task<MapVersionView> Upload(string areaKey, string areaName, string marker) =>
-            Send(new CreateMapVersionCommand(technicalId, new(areaKey, areaName, Guid.NewGuid(), MapPackage(marker))));
+            Send(new CreateMapVersionCommand(technicalId, new(areaKey, areaName, Guid.NewGuid(), MapPackageStamp.Stamp(MapPackage(marker), areaKey, 1))));
 
         public async Task<RobotMapAssignmentView> Assign(string code, Guid? mapVersionId)
         {

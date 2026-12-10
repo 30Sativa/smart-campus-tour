@@ -147,4 +147,29 @@ describe('Map area retire and delete', () => {
     await waitFor(() => expect(requests.some(request => request.url.pathname === '/api/technical/map-areas/thu-vien/restore')).toBe(true))
     expect(requests.find(request => request.url.pathname === '/api/technical/map-areas/thu-vien/restore')?.init?.method).toBe('PUT')
   })
+
+  it('blocks retiring an area upfront when a robot is assigned and explains it in both detail and dialog', async () => {
+    maps = [
+      item(mapVersion('kho', 'Kho', 1)),
+      {
+        ...item(mapVersion('tang-6', 'Tầng 6', 2)),
+        runningRobot: { id: 'robot-7', robotCode: 'amr_07', displayName: 'Robot tham quan 2', readiness: { state: 'READY', reason: null, checks: [] } } as unknown as MapVersionItem['runningRobot'],
+        assignedRobots: [{ robotId: 'robot-7', robotCode: 'amr_07' }],
+      },
+      item(mapVersion('tang-6', 'Tầng 6', 1)),
+    ]
+    renderPage()
+    const tang6 = await openDetail('Tầng 6 · v2')
+    const tang6Actions = within(tang6).getByRole('region', { name: 'Thao tác với khu vực' })
+    expect(await within(tang6Actions).findByText('Hiện có robot Robot tham quan 2 đang gán bản đồ, nên chưa thể ngừng sử dụng hoặc xóa khu vực.')).toBeInTheDocument()
+    expect(within(tang6Actions).queryByRole('button', { name: 'Xóa khu vực' })).not.toBeInTheDocument()
+
+    fireEvent.click(within(tang6).getByRole('button', { name: 'Ngừng sử dụng khu vực' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Ngừng sử dụng khu vực Tầng 6?' })
+    const alert = within(dialog).getByRole('alert', { name: 'Chưa ngừng được' })
+    expect(alert).toHaveTextContent('Hiện có robot đang gán phiên bản của khu vực này, nên không thể ngừng sử dụng hoặc xóa khu vực.')
+    expect(within(alert).getByRole('link', { name: 'Robot tham quan 2 (amr_07)' })).toHaveAttribute('href', '/technical/robots?robot=robot-7')
+    expect(within(dialog).getByRole('button', { name: 'Ngừng sử dụng khu vực' })).toBeDisabled()
+    expect(requests.some(request => request.url.pathname.endsWith('/retire'))).toBe(false)
+  })
 })
