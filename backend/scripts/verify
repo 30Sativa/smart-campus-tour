@@ -33,11 +33,12 @@ fi
 run_scripts() {
   bash -n deploy/init-db.sh deploy/upgrade-db.sh deploy/upgrade-db-schema-ec2.sh scripts/test-schema-upgrade-if-needed.sh deploy/deploy-ec2.sh deploy/install-host-tools.sh deploy/backup-sqlserver.sh deploy/check-ec2.sh \
     deploy/stack-start.sh deploy/refresh-certificate.sh scripts/test-deployment scripts/test-deploy-ec2.sh \
-    scripts/test-backup-upload-failure.sh scripts/test-certificate-reconciliation.sh scripts/test-operation-locks.sh scripts/test-db-upgrade
+    scripts/test-backup-upload-failure.sh scripts/test-certificate-reconciliation.sh scripts/test-operation-locks.sh scripts/test-db-upgrade scripts/check-db-tool-tag.sh
   bash -n deploy/prepare-release.sh deploy/ssh-deploy.sh deploy/receive-release.sh
   bash -n scripts/resolve-base-images scripts/test-docker-build-cache
   "$PYTHON" scripts/test-base-image-resolution.py
   "$PYTHON" scripts/test-ci-scope.py
+  "$PYTHON" scripts/test-db-tool-tag.py
   "$PYTHON" scripts/test-schema-version-consistency.py
   "$PYTHON" scripts/test-ci-deployed-base.py
   "$PYTHON" scripts/test-db-tool-files.py
