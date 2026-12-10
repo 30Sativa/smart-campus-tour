@@ -1,6 +1,6 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { Check, Eye, type LucideIcon } from 'lucide-react'
+import { Check, ChevronDown, Eye, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import { toneClass, type StatusTone } from '../../components/ui/status-tone'
 import { buttonClass } from '../../components/ui/ui-classes'
@@ -174,6 +174,25 @@ export function ToneBadge({ tone, children }: { tone: StatusTone; children: Reac
 export function ViewDetailButton({ label, onClick }: { label: string; onClick: () => void }) {
   return <button type="button" title="Xem chi tiết" aria-label={label} onClick={onClick} className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#e2e8f0] text-[#475569] transition-colors hover:bg-[#f1f5f9] hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]"><Eye size={15} aria-hidden="true" /></button>
 }
+
+/**
+ * "Chi tiết" under a short card or row: opens the long text in place, the chevron turning as it opens. `controls` is
+ * the id of the part it opens, drawn only while open; `extra` is a short word beside it (how many notes wait inside),
+ * so a folded warning still shows. It sits above a row's whole-row link (`relative z-10`).
+ */
+export function DetailsToggle({ open, onToggle, controls, extra }: { open: boolean; onToggle: () => void; controls: string; extra?: ReactNode }) {
+  return (
+    <button type="button" aria-expanded={open} aria-controls={controls} onClick={onToggle}
+      className="relative z-10 -mx-1 inline-flex min-h-7 items-center gap-1 rounded-md px-1 text-[12.5px] font-semibold text-[#285c7d] transition-colors duration-150 hover:bg-[#f1f8fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none">
+      Chi tiết
+      <ChevronDown size={14} strokeWidth={2.2} aria-hidden="true" className={`transition-transform duration-200 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
+      {extra}
+    </button>
+  )
+}
+
+/** The part a `DetailsToggle` opens: it fades in, and stays still for a reader who asks for less motion. */
+export const detailsRevealClass = 'transition-[opacity,translate] duration-200 ease-out starting:-translate-y-1 starting:opacity-0 motion-reduce:transition-none'
 
 /** One labelled line of a detail dialog; wrap several in a divided `dl`. */
 export function DetailFact({ label, children }: { label: string; children: ReactNode }) {

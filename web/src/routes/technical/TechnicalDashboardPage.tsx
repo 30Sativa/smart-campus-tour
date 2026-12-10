@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Link } from 'react-router'
 import { ArrowRight, Bot, ListChecks, MapPinCheck, Wifi } from 'lucide-react'
 import { LoadErrorPanel, LoadingPanel, PageHeader, RefreshButton } from '../../components/ui/ConsolePrimitives'
 import { FleetBreakdown, HealthSummary, OverviewCard, WorkQueueChart, arrowNudge } from '../../features/technical/TechnicalOverviewCharts'
 import { RobotOverviewGrid } from '../../features/technical/RobotOverviewGrid'
 import { buttonClass } from '../../components/ui/ui-classes'
-import { LiveRefreshToggle, Note, TechTile, TechTiles, TechnicalPage, ToneBadge, ToneScaleProvider } from '../../features/technical/TechnicalUi'
+import { DetailsToggle, LiveRefreshToggle, Note, TechTile, TechTiles, TechnicalPage, ToneBadge, ToneScaleProvider, detailsRevealClass } from '../../features/technical/TechnicalUi'
 import { overviewToneClass } from '../../features/technical/overview-palette'
 import { EmptyState } from '../../components/ui/EmptyState'
 import type { TechnicalActionItem, TechnicalKpiSummary } from '../../features/technical/api/diagnostics-api'
@@ -47,15 +47,32 @@ function OverviewStats({ kpis, actionItems, scans, robots }: { kpis: TechnicalKp
   )
 }
 
-/** One item of work: what it is and why, the whole row opening it. Only a serious one carries a chip, in red. */
+/** A work item's text up to this length reads in one line under its title; a longer one waits behind "Chi tiết". */
+const DESCRIPTION_INLINE_MAX = 60
+
+/**
+ * One item of work: what it is, the whole row opening it. A short why stays under the title; a long one (a deployment
+ * check message, a reason a robot is not ready) opens with "Chi tiết", so the rail reads as a list of titles. Only a
+ * serious item carries a chip, in red.
+ */
 function ActionItemRow({ item, description }: { item: TechnicalActionItem; description: string }) {
   const to = technicalInternalLink(item.linkUrl)
+  const [open, setOpen] = useState(false)
+  const detailsId = useId()
+  const folded = description.trim().length > DESCRIPTION_INLINE_MAX
+  const danger = item.severity === 'DANGER'
   return (
     <li className={rowClass}>
       <div className="min-w-0">
         <p className="text-[13.5px] font-semibold text-[#0f172a]">{item.title}</p>
-        <p className="mt-0.5 line-clamp-2 text-[12.5px] text-[#5b6b7f]">{description}</p>
-        {item.severity === 'DANGER' && <p className="mt-1"><ToneBadge tone="danger">{severityRankLabel}</ToneBadge></p>}
+        {!folded && description && <p className="mt-0.5 text-[12.5px] text-[#5b6b7f]">{description}</p>}
+        {(danger || folded) && (
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+            {danger && <ToneBadge tone="danger">{severityRankLabel}</ToneBadge>}
+            {folded && <DetailsToggle open={open} onToggle={() => setOpen(value => !value)} controls={detailsId} />}
+          </div>
+        )}
+        {folded && open && <p id={detailsId} className={`mt-1 text-[12.5px] text-[#5b6b7f] ${detailsRevealClass}`}>{description}</p>}
       </div>
       {to && <Link to={to} className={`${openLinkClass} after:absolute after:inset-0 after:content-['']`}>Mở{openArrow}</Link>}
     </li>
