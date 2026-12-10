@@ -44,8 +44,9 @@ it does not change check eligibility or prove that the robot loaded the map file
 Robot registration and map preparation may start independently. For a new area,
 use this order as an operator guide, not an API prerequisite:
 
-1. Register the PHYSICAL identity with RobotCode and display name, and create
-   the map with robot tools. Registration does not require the robot online.
+1. Register the PHYSICAL identity with a display name (the server allocates the
+   RobotCode `amr_NN`, ADR-0085; copy it to the MiniPC as `FLEET_ROBOT_CODE`),
+   and create the map with robot tools. Registration does not require the robot online.
 2. Upload the immutable map version and obtain its `mapKey` and `frameId`.
 3. The responsible technical/deployment operator issues the credential and
    assigns the uploaded map version in the web console, then configures the

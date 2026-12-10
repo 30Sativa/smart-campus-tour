@@ -4,7 +4,8 @@
 params, synthetic depth cloud (12 cm box, optional wall behind it) in the driver's optical frame, an
 empty LiDAR scan, and a model of the rest of the chain:
 
-  RPP (Humble isCollisionImminent: footprint outline lethal within min(v*T, carrot 0.8 m))
+  RPP (Humble isCollisionImminent: footprint outline lethal within min(v*T, carrot = the params'
+       FollowPath.lookahead_dist, 0.8 m in V3))
   controller_server 10 Hz, publishes zero while a collision is reported (failure_tolerance)
   velocity_smoother +-0.5 m/s^2, then a pure actuation delay (--delay, bridge + STM32 + motors)
   the Astra returns nothing with a depth (along its axis) under 0.6 m
@@ -17,14 +18,21 @@ robot" (navigation.launch.py CAMERA_LOCAL_CLEAR_KEEP_M) instead. Isolated: ROS_D
 localhost only, nice.
 
   stop_sim.py [--T 1.0 4.0] [--delay 0.15] [--appear none 0.5 0.65 0.8 1.0] [--clears 8]
-              [--clear entire|except] [--keep 2.2]
+              [--clear entire|except] [--keep 2.2] [--filter node|core]
+
+--filter node (default): the real depth_lidar_filter node of this checkout makes the camera-mode layers' marks
+and low scan from the cloud, an empty LiDAR scan and odometry; core: the scan computed here (before 28/11).
 """
 import argparse, json, math, os, signal, struct, subprocess, sys, tempfile, time
+
+import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PARAMS = os.path.join(HERE, '..', '..', 'ros2_ws', 'src', 'robot_control', 'config', 'nav2_params_v3.yaml')
 BZ, CAM = 0.2068, (0.394, 0.0, 0.066)
 FP = [(0.4011, 0.28145), (-0.4011, 0.28145), (-0.4011, -0.28135), (0.4011, -0.28135)]
+sys.path.insert(0, os.path.join(HERE, '..', '..', 'ros2_ws', 'src', 'robot_navigation'))
+from robot_navigation.depth_scan_core import low_scan  # noqa: E402
 BOX_X = 2.6                                   # world x of the box's near face; the robot starts at x = 0
 
 
@@ -44,6 +52,7 @@ def main():
     ap.add_argument('--clear', choices=('entire', 'except'), default='entire')
     ap.add_argument('--keep', type=float, default=2.2, help='--clear except: side of the kept square, m')
     ap.add_argument('--params', default=PARAMS)
+    ap.add_argument('--filter', choices=('node', 'core'), default='node')
     ap.add_argument('--child', action='store_true', help=argparse.SUPPRESS)
     a = ap.parse_args()
     if not a.child:
@@ -61,23 +70,38 @@ def run(a):
     from nav_msgs.msg import OccupancyGrid
     from nav2_msgs.srv import ClearCostmapExceptRegion, ClearEntireCostmap
     from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+    from nav_msgs.msg import Odometry
     from sensor_msgs.msg import LaserScan, PointCloud2, PointField
     from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
-    local = yaml.safe_load(open(a.params).read().replace('$(var robot_ns)', ''))['local_costmap']['local_costmap']['ros__parameters']
+    params = yaml.safe_load(open(a.params).read().replace('$(var robot_ns)', ''))
+    local = params['local_costmap']['local_costmap']['ros__parameters']
+    carrot = params['controller_server']['ros__parameters']['FollowPath']['lookahead_dist']
     # the real controller reads the costmap at its update rate; the model reads the published grid
     local['publish_frequency'] = local['update_frequency']
     tmp = tempfile.mkdtemp(prefix='stop_sim_'); pf = os.path.join(tmp, 'p.yaml')
     yaml.safe_dump({'/**': {'ros__parameters': local}}, open(pf, 'w'))
     node = subprocess.Popen(['ros2', 'run', 'nav2_costmap_2d', 'nav2_costmap_2d', '--ros-args', '--params-file', pf],
                             stdout=open(os.path.join(tmp, 'costmap.log'), 'w'), stderr=subprocess.STDOUT, start_new_session=True)
+    procs = [node]
+    if a.filter == 'node':
+        env = dict(os.environ, PYTHONPATH=os.path.join(HERE, '..', '..', 'ros2_ws', 'src', 'robot_navigation') + ':' +
+                   os.environ.get('PYTHONPATH', ''))
+        extra = os.environ.get("STOPSIM_FILTER_ARGS", "").split()          # e.g. "-p tol:=0.08"
+        procs.append(subprocess.Popen([sys.executable, '-m', 'robot_navigation.depth_lidar_filter'] +
+                                      (['--ros-args', *extra] if extra else []), env=env,
+                                      stdout=open(os.path.join(tmp, 'filter.log'), 'w'), stderr=subprocess.STDOUT,
+                                      start_new_session=True))
     rclpy.init(); n = rclpy.create_node('depth_stop_sim')
     S = dict(x=0.0, g=None, box=False, gstamp=0.0)
     def on_grid(m): S['g'] = m; S['gstamp'] = time.time()
     n.create_subscription(OccupancyGrid, '/costmap/costmap', on_grid,
                           QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE))
     sp = n.create_publisher(LaserScan, '/scan', 10); cp = n.create_publisher(PointCloud2, '/camera/depth/points', 10)
-    # camera mode marks from depth_lidar_filter's output; the scan here is empty, so it is the same cloud
+    # camera mode marks from depth_lidar_filter's cloud (the LiDAR scan here is empty, so the same cloud) and
+    # clears along its low scan (same core, computed here)
     cpu = n.create_publisher(PointCloud2, '/camera/depth/points_unexplained', 10)
+    lsp = n.create_publisher(LaserScan, '/camera/depth/scan_low', 10)
+    op = n.create_publisher(Odometry, '/odom', 20)
     tfb, stb = TransformBroadcaster(n), StaticTransformBroadcaster(n)
     def tf(p, c, xyz, q=(0.0, 0.0, 0.0, 1.0)):
         t = TransformStamped(); t.header.stamp = n.get_clock().now().to_msg(); t.header.frame_id, t.child_frame_id = p, c
@@ -89,11 +113,18 @@ def run(a):
     grid = lambda x0, x1, y0, y1, z0, z1, s=0.02: [(x0 + i * s, y0 + j * s, z0 + k * s) for i in range(int(round((x1 - x0) / s)) + 1)
                                                     for j in range(int(round((y1 - y0) / s)) + 1) for k in range(int(round((z1 - z0) / s)) + 1)]
     box = grid(BOX_X, BOX_X + 0.04, -0.10, 0.10, 0.0, 0.12)
-    wall = grid(BOX_X + 2.5, BOX_X + 2.5, -1.0, 1.0, 0.30, 1.0, 0.05) if a.wall == 'yes' else []
-    last_cloud = [0.0]
+    # STOPSIM_WALL="<m behind the box>,<grid step>": a nearer, denser wall whose rays cross the box's cell
+    wd, ws = (float(v) for v in os.environ.get('STOPSIM_WALL', '2.5,0.05').split(','))
+    wall = grid(BOX_X + wd, BOX_X + wd, -1.0, 1.0, 0.30, 1.0, ws) if a.wall == 'yes' else []
+    last_cloud, last_odom = [0.0], [0.0]
     def publish():
         tfb.sendTransform(tf('odom', 'base_footprint', (S['x'], 0, 0)))
         now = time.time()
+        if now - last_odom[0] >= 0.033:          # the EKF's ~30 Hz
+            last_odom[0] = now
+            o = Odometry(); o.header.stamp = n.get_clock().now().to_msg(); o.header.frame_id = 'odom'
+            o.child_frame_id = 'base_footprint'; o.pose.pose.position.x = S['x']; o.pose.pose.orientation.w = 1.0
+            op.publish(o)
         if now - last_cloud[0] < 0.058:          # ~17 Hz, the measured rate
             return
         last_cloud[0] = now
@@ -107,7 +138,16 @@ def run(a):
         c = PointCloud2(); c.header.stamp = s.header.stamp; c.header.frame_id = 'camera_depth_optical_frame'
         c.height, c.width = 1, len(pts); c.fields = [PointField(name=k, offset=4 * i, datatype=7, count=1) for i, k in enumerate('xyz')]
         c.point_step, c.row_step, c.is_dense = 12, 12 * len(pts), True
-        c.data = b''.join(struct.pack('<fff', -(y - o[1]), -(z - o[2]), x - o[0]) for x, y, z in pts); cp.publish(c); cpu.publish(c)
+        c.data = b''.join(struct.pack('<fff', -(y - o[1]), -(z - o[2]), x - o[0]) for x, y, z in pts); cp.publish(c)
+        if a.filter == 'node':
+            return
+        cpu.publish(c)
+        base = np.array([(x - S['x'], y, z) for x, y, z in pts], float).reshape(-1, 3)
+        r = low_scan(base, (np.eye(3), np.array([CAM[0], 0.0, BZ + CAM[2]])), 0.08, 1.2, -math.radians(29), math.radians(29), math.radians(0.5), 3.0)
+        ls = LaserScan(); ls.header.stamp = s.header.stamp; ls.header.frame_id = 'camera_link'
+        ls.angle_min, ls.angle_increment = -math.radians(29), math.radians(0.5)
+        ls.angle_max = ls.angle_min + (len(r) - 1) * ls.angle_increment; ls.range_min, ls.range_max = 0.0, 3.0
+        ls.ranges = [float(v) for v in r]; lsp.publish(ls)
     def lethal_outline(x):
         g = S['g']
         if g is None: return False
@@ -124,7 +164,7 @@ def run(a):
         pt = 0.05 / v; i, d = 1, 0.0
         while i * pt < T:
             i += 1; d += pt * v
-            if d > 0.8: break
+            if d > carrot: break
             if lethal_outline(S['x'] + d): return True
         return False
     def box_marked():
@@ -177,7 +217,7 @@ def run(a):
                         if gap <= 0.0: hit = True; break
                         if detect and v_act == 0.0 and v_s == 0.0: break
                         spin(dt); t += dt
-                    res = dict(T=T, delay=delay, appear=appear, wall=a.wall, clear=a.clear, hit=hit,
+                    res = dict(T=T, carrot=carrot, delay=delay, appear=appear, wall=a.wall, clear=a.clear, hit=hit,
                                detected_at_gap=round(detect[1], 3) if detect else None,
                                stopped_gap=None if hit else round(BOX_X - (S['x'] + 0.4011), 3),
                                camera_box_m=None if hit else round(BOX_X - (S['x'] + CAM[0]), 3))
@@ -197,7 +237,11 @@ def run(a):
                         res['still_blocked'] = imminent(T)
                     results.append(res); print(json.dumps(res), flush=True)
     finally:
-        os.killpg(node.pid, signal.SIGINT); node.wait(10); n.destroy_node(); rclpy.shutdown()
+        for p in procs:
+            os.killpg(p.pid, signal.SIGINT)
+        for p in procs:
+            p.wait(10)
+        n.destroy_node(); rclpy.shutdown()
     return 0
 
 

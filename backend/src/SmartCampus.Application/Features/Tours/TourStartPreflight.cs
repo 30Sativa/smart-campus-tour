@@ -8,19 +8,6 @@ using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours;
 
-/// <summary>The four on-site confirmations of the Start request body; a missing value is not a confirmation.</summary>
-public sealed record TourStartConfirmation(bool? RobotPlaced, bool? AreaClear, bool? AttendantPresent, bool? PreviewChecked);
-
-/// <summary>
-/// <see cref="CanStart"/> is true only when every returned check passed. <see cref="OpensAt"/> is the first instant Start
-/// is accepted (ScheduledStartAt − StartEarlyLimit, ADR-0050; creation for a quick Tour, ADR-0053); null on movement
-/// checks during a Tour.
-/// </summary>
-public sealed record TourStartChecks(IReadOnlyList<ConflictCheck> Checks, bool CanStart, IReadOnlyList<string> BlockedBy)
-{
-    public DateTimeOffset? OpensAt { get; init; }
-}
-
 /// <summary>
 /// The Start conditions table of architecture §3.2 (ADR-0042), one check per row, read from real data: DB, the
 /// in-memory Fleet Sync store, configuration and console presence. Fail-closed: a value that is missing or has no

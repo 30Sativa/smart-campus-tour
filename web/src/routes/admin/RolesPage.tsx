@@ -1,5 +1,6 @@
-import { Check, Layers, Minus, ShieldCheck, Users } from 'lucide-react'
-import { CellIcon, PageHeader, PanelHead, SummaryTile, panelClass } from '../../components/ui/ConsolePrimitives'
+import { Check, Minus, ShieldCheck } from 'lucide-react'
+import { CellIcon, PageHeader, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
+import { thClass } from '../../components/ui/ui-classes'
 import { AdminPage } from '../../features/administration/AdminUi'
 import { ALL_ROLES, AREAS, roleRow } from '../../auth/access'
 import { STAFF_NAV } from '../../features/staff/staff-nav'
@@ -51,14 +52,6 @@ function AccessCell({ allowed }: { allowed: boolean }) {
 export default function RolesPage() {
   const rows = ALL_ROLES.map((role) => roleRow(role))
 
-  /**
-   * How many of the role/area pairs are open. Counted from the same rows the
-   * table renders, so the tile and the matrix can never disagree — and like the
-   * matrix, it is whatever `allows()` currently returns, not a figure kept
-   * anywhere by hand.
-   */
-  const grants = rows.reduce((total, row) => total + row.areas.filter((area) => area.allowed).length, 0)
-
   return (
     <AdminPage>
         <PageHeader
@@ -67,21 +60,7 @@ export default function RolesPage() {
           description="Xem vai trò nào được vào khu vực nào."
         />
 
-        {/* The three figures this page is about, read off the same source the
-            table below reads. Nothing here is a filter, so the tiles are plain
-            readouts rather than controls. */}
-        <section className="grid gap-3 sm:grid-cols-3" aria-label="Tổng quan phân quyền">
-          <SummaryTile icon={Users} label="Vai trò" value={rows.length} hint="Mỗi tài khoản có một vai trò" />
-          <SummaryTile icon={Layers} label="Khu vực" value={AREAS.length} hint="Mỗi khu vực chỉ mở cho vai trò được phép" />
-          <SummaryTile
-            icon={ShieldCheck}
-            label="Cặp vai trò / khu vực được phép"
-            value={grants}
-            hint={`Trên tổng số ${rows.length * AREAS.length} cặp`}
-          />
-        </section>
-
-        <section className={`${panelClass} mt-3`} aria-label="Ma trận quyền truy cập">
+        <section className={panelClass} aria-label="Ma trận quyền truy cập">
           <PanelHead
             title="Ma trận truy cập"
             description="Chỉ đọc. Bảng cho biết vai trò nào được vào khu vực nào; quyền làm từng việc do máy chủ kiểm tra riêng."
@@ -92,11 +71,11 @@ export default function RolesPage() {
               grid on a phone is a scrollbar with a table behind it. */}
           <div className="hidden overflow-x-auto lg:block">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-[#e2e8f0] bg-[#f8fafc] text-[11.5px] font-medium text-[#64748b]">
+              <thead className="border-b border-[#e2e8f0] bg-[#f8fafc]">
                 <tr>
-                  <th scope="col" className="px-3.5 py-[7px]">Vai trò</th>
+                  <th scope="col" className={thClass}>Vai trò</th>
                   {AREAS.map((area) => (
-                    <th key={area.id} scope="col" className="px-3 py-[7px]">{area.label}</th>
+                    <th key={area.id} scope="col" className={thClass}>{area.label}</th>
                   ))}
                 </tr>
               </thead>

@@ -73,34 +73,79 @@ def _check_map(context, *args, **kwargs):
 #
 # 1. RPP checks for a collision min(v * T, carrot 0.8 m) ahead; with the V2/V3 T = 1.0 s that is
 #    0.2 m at 0.2 m/s, inside the depth camera's 0.6 m blind zone, so a low obstacle seen only by
-#    the camera is lost before RPP reacts. T = 4.0 s reaches the 0.8 m carrot: the robot stops
-#    ~0.7 m away, where the camera still sees the obstacle.
+#    the camera is lost before RPP reacts. T = 4.0 s reaches the 0.8 m carrot at 0.2 m/s: the robot
+#    stops ~0.7 m away, where the camera still sees the obstacle. But near obstacles cost scaling
+#    slows RPP to its regulated_linear_scaling_min_speed 0.1 m/s, where 4 s checks only 0.4 m: the
+#    robot crept up to a person until the knees the LiDAR sees were 0.4 m off, the shoes 0.32 m
+#    (sim 30/11, person_front; the old runtime, which marked shoes, stopped 0.52 m off). T = 6.0 s
+#    checks 0.6 m there: 0.43 m to the shoes, a person walked behind 0.52 -> 0.63 m, with goal
+#    times, door clearance, low things and moving on unchanged. 8.0 s (the whole carrot at 0.1 m/s)
+#    added nothing and passed an oncoming crowd closer (robot/docs/depth-camera.md section 6.8).
+CAMERA_RPP_TIME_TO_COLLISION = 6.0
 CAMERA_NAV2_REWRITES = {
-    'controller_server.ros__parameters.FollowPath.max_allowed_time_to_collision_up_to_carrot': 4.0,
+    'controller_server.ros__parameters.FollowPath.max_allowed_time_to_collision_up_to_carrot':
+        CAMERA_RPP_TIME_TO_COLLISION,
 }
 # 2. The planner sees what the camera sees (ADR-0068): the local depth layer is copied into the
 #    global costmap, so a low box the LiDAR misses gets a path around it when there is room, and
 #    the robot stops and waits only when there is none. The copy marks up to 2.0 m (local: 3.0 m):
 #    depth noise grows with range^2 and a global mark does not move out of a rolling window.
 CAMERA_GLOBAL_DEPTH_MAX_RANGE = 2.0
-#    Both depth layers also start clearing 0.65 m from the camera instead of 0.60 m. With both at
-#    0.60, a low box that slides into 0.55-0.60 m is no longer marked (the Astra returns nothing
-#    under 0.6 m), yet the rays to the wall behind it still cross its cell at the 0.6 m edge and
-#    erase it (stop_sim.py: a box appearing 0.65 m ahead, robot crept 0.22 m into it). One 5 cm
-#    cell of margin keeps it; at the usual ~0.7 m stop a removed box is still cleared by the rays.
-CAMERA_DEPTH_RAYTRACE_MIN_RANGE = 0.65
-# 4. The depth layers mark only what the LiDAR does not explain (depth_lidar_filter): a person's
-#    legs or a wall are the LiDAR's, which clears its own layer once they are gone, while the depth
-#    layer kept its marks of them for good (robot, 25/11/2026: marks nothing saw any more kept the
-#    robot recovering). They also clear against the floor (floor_clearing, the raw cloud, marking
-#    off, no height cut): the depth layer used to clear only against something taller than 8 cm
-#    behind a mark, so in an open or glass room nothing ever cleared it.
+#    The depth layers mark from 0.60 m, where the Astra starts seeing, and clear only from 0.65 m.
+#    What is nearer is kept: the camera no longer sees it, and the robot must not forget a low box it
+#    is stopped at (decision 3, robot 25/11/2026). Nav2 starts a ray a whole number of 5 cm cells out
+#    (0.65 m = 13 cells, 0.70 m = 14), rounded, so the margin is one cell. Two cells would keep even a
+#    box that appears 0.6 m ahead with a wall behind it (stop_sim 27/11/2026), but RPP stops 0.61-0.73 m
+#    from what blocks it, inside that margin: a person or a low thing that then went away would stay
+#    marked and the robot would never move on (sim 27/11: person_front and low_cross aborted). With one
+#    cell they move on; the box that appears inside 0.65 m keeps the risk camera mode already had.
+CAMERA_DEPTH_MARK_MIN_RANGE = 0.60
+CAMERA_DEPTH_CLEAR_MIN_RANGE = 0.65
+# 4. The depth layers mark only what the LiDAR does not explain and clear along a scan of the depth cloud
+#    (depth_lidar_filter, both). A person's legs or a wall are the LiDAR's, which clears its own layer
+#    once they are gone. The depth layer used to clear only along rays to points 0.08-1.2 m high, and the
+#    Astra returns nothing from a glossy floor: a passer-by's feet stayed in the costmap and the robot
+#    kept recovering in front of them (robot 25 and 26/11/2026; robot/docs/depth-camera.md 6.6). Per
+#    0.5 deg bin the scan reaches the nearest low depth point, else the farthest point the camera
+#    returned there at any height (up to 3 m), else nothing: a bin without depth data clears nothing. A
+#    ray stops at the nearest low thing in its bin, so the cloud itself no longer clears: its rays to a
+#    wall above and behind a box crossed the box's cell.
 CAMERA_DEPTH_MARKING_TOPIC = '$(var robot_ns)/camera/depth/points_unexplained'
-CAMERA_FLOOR_CLEARING = {
-    'topic': '$(var robot_ns)/camera/depth/points', 'data_type': 'PointCloud2',
-    'marking': False, 'clearing': True, 'min_obstacle_height': -0.30, 'max_obstacle_height': 1.20,
-    'raytrace_min_range': CAMERA_DEPTH_RAYTRACE_MIN_RANGE, 'raytrace_max_range': 3.0,
-    'expected_update_rate': 0.0, 'inf_is_valid': False}
+#    The global copy also marks the low things that stay put for 1 s widened by 0.20 m (the footprint's circumscribed minus its
+#    inscribed radius; depth_scan_core.widen): Smac 2D keeps a path's centre only the inscribed radius from a
+#    mark, so in a 1.6 m corridor it planned round a low box through a gap the 0.80 x 0.56 m robot could not
+#    take, and RPP stopped it 0.5 m from the box, in the camera's blind zone, where the robot cannot see the box
+#    go (sim 28/11/2026). Moving things are left to RPP's stop and wait (planned round, a rolling one led the
+#    robot across its way). The local layer, which RPP checks the footprint against, keeps the 5 cm margin.
+CAMERA_DEPTH_WIDE_TOPIC = '$(var robot_ns)/camera/depth/points_unexplained_wide'
+#    The wide marks are a layer of their own (depth_wide_layer), cleared by the same scan from 0.60 m. Nav2 Humble
+#    starts each ray at a truncated whole number of cells from the camera's cell: from 0.65 m (13 cells) a few
+#    cells 0.66-0.74 m out are on no ray at all while the robot stands still, from 0.60 m (12) none beyond
+#    0.62 m, and the wide marks start at 0.70 m. A wide mark in such a cell outlived the box it was drawn for and
+#    the planner found no path until the goal aborted (sim 29/11/2026, low_late_removed). The depth layer itself
+#    keeps clearing from 0.65 m: clearing it from 0.60 m let the planner find a way round the box right after RPP
+#    stopped, and RPP crept the robot into the blind zone.
+CAMERA_WIDE_CLEAR_MIN_RANGE = 0.60
+CAMERA_LOW_SCAN = {
+    'topic': '$(var robot_ns)/camera/depth/scan_low', 'data_type': 'LaserScan',
+    'marking': False, 'clearing': True, 'inf_is_valid': True,
+    'min_obstacle_height': -1.0, 'max_obstacle_height': 2.0,
+    'raytrace_min_range': CAMERA_DEPTH_CLEAR_MIN_RANGE, 'raytrace_max_range': 3.0,
+    'expected_update_rate': 0.0}
+#    A person standing close leaves shoe marks the camera can no longer see once nearer than 0.6 m, and the robot
+#    stood still for minutes after they had gone (robot 1/12/2026). depth_lidar_filter clears a mark that came with
+#    something the LiDAR sees, once that has gone, along rays from the camera, sent as the clouds of their ends; the
+#    depth layers take them from 0 m. The wide layer gets a fan as wide as its marks. A low thing beside a wall, a post
+#    or a table leg keeps its neighbour and its marks. Clouds, not scans: a layer projects all its LaserScan sources
+#    with one laser projector it does not lock, the TF thread and the executor run two at once, and the low scan
+#    beside a second scan geometry corrupted the planner's heap (sim 2/12/2026); a layer keeps one LaserScan.
+CAMERA_RELEASE_CLOUD = {
+    'topic': '$(var robot_ns)/camera/depth/points_release', 'data_type': 'PointCloud2',
+    'marking': False, 'clearing': True,
+    'min_obstacle_height': -1.0, 'max_obstacle_height': 2.0,
+    'raytrace_min_range': 0.0, 'raytrace_max_range': 4.0,
+    'expected_update_rate': 0.0}
+CAMERA_RELEASE_WIDE_TOPIC = '$(var robot_ns)/camera/depth/points_release_wide'
 # 3. The BT recoveries clear costmaps entirely, which also forgets a low box only the camera marked.
 #    Once the box is inside the camera's 0.6 m blind zone nothing marks it again and the robot
 #    drives into it (robot, 25/11/2026). In camera mode the trees clear only OUTSIDE a square
@@ -117,21 +162,26 @@ _CLEAR_ENTIRE = re.compile(r'<ClearEntireCostmap(\s+name="[^"]*")?\s+'
 #    the sonars see, and can leave the robot facing a wall that RPP's 0.8 m camera-mode horizon then
 #    refuses to arc away from: offline 26/11, a person blocking the corridor walked away and the robot,
 #    spun towards the wall, aborted. Waiting faces the obstacle, so the camera sees it go.
+#    Every recovery Wait lasts CAMERA_RECOVERY_WAIT_S (3 s; the trees' own Wait is 5 s): after a person blocking the
+#    way steps aside the robot replans, and goes round or on, sooner. 3 s still covers the LiDAR losing them (~1 s)
+#    and the release of their shoe marks (1 s after that, depth_lidar_filter attach_release).
 _SPIN = re.compile(r'<Spin\b[^>]*/>')
-CAMERA_RECOVERY_WAIT = '<Wait wait_duration="5"/>'
+_WAIT = re.compile(r'<Wait\s+wait_duration="[^"]*"\s*/>')
+CAMERA_RECOVERY_WAIT_S = 3
+CAMERA_RECOVERY_WAIT = f'<Wait wait_duration="{CAMERA_RECOVERY_WAIT_S}"/>'
 _PKG_SHARE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _LOCAL_DEPTH = 'local_costmap.local_costmap.ros__parameters.depth_obstacle_layer'
 _GLOBAL = 'global_costmap.global_costmap.ros__parameters'
 
 
 def camera_tree(xml):
-    """(tree, n): the BT with each 'clear entirely' turned into 'clear except the square' and each
-    recovery Spin into a Wait; n counts the clears."""
+    """(tree, n): the BT with each 'clear entirely' turned into 'clear except the square', each recovery
+    Spin into a Wait and every Wait CAMERA_RECOVERY_WAIT_S long; n counts the clears."""
     tree, n = _CLEAR_ENTIRE.subn(
         lambda m: f'<ClearCostmapExceptRegion{m.group(1) or ""} '
                   f'service_name="{m.group(2)}_costmap/clear_except_{m.group(3)}_costmap" '
                   f'reset_distance="{CAMERA_CLEAR_KEEP_M}"/>', xml)
-    return _SPIN.sub(CAMERA_RECOVERY_WAIT, tree), n
+    return _SPIN.sub(CAMERA_RECOVERY_WAIT, _WAIT.sub(CAMERA_RECOVERY_WAIT, tree)), n
 
 
 def _yaml_get(data, path):
@@ -150,23 +200,40 @@ def camera_params(data, folder):
     if isinstance(depth, dict):
         sources = str(depth.get('observation_sources', '')).split()
         for source in sources:
-            if isinstance(depth.get(source), dict) and 'raytrace_min_range' in depth[source]:
-                depth[source]['raytrace_min_range'] = max(depth[source]['raytrace_min_range'],
-                                                          CAMERA_DEPTH_RAYTRACE_MIN_RANGE)
             if isinstance(depth.get(source), dict) and depth[source].get('marking', True):
+                depth[source]['obstacle_min_range'] = max(depth[source].get('obstacle_min_range', 0.0),
+                                                          CAMERA_DEPTH_MARK_MIN_RANGE)
+                depth[source]['clearing'] = False
                 depth[source]['topic'] = CAMERA_DEPTH_MARKING_TOPIC
-        if 'floor_clearing' not in sources:
-            depth['observation_sources'] = ' '.join(sources + ['floor_clearing'])
-            depth['floor_clearing'] = dict(CAMERA_FLOOR_CLEARING)
+        if 'low_scan' not in sources:
+            depth['observation_sources'] = ' '.join(sources + ['low_scan'])
+            depth['low_scan'] = dict(CAMERA_LOW_SCAN)
+        if 'release' not in depth['observation_sources'].split():
+            depth['observation_sources'] = depth['observation_sources'] + ' release'
+            depth['release'] = dict(CAMERA_RELEASE_CLOUD)
     if isinstance(depth, dict) and isinstance(glob, dict) and isinstance(glob.get('plugins'), list):
         if 'depth_obstacle_layer' not in glob['plugins']:
             plugins = glob['plugins']
             at = plugins.index('inflation_layer') if 'inflation_layer' in plugins else len(plugins)
-            glob['plugins'] = plugins[:at] + ['depth_obstacle_layer'] + plugins[at:]
+            glob['plugins'] = plugins[:at] + ['depth_obstacle_layer', 'depth_wide_layer'] + plugins[at:]
             glob['depth_obstacle_layer'] = copy.deepcopy(depth)
-            for source in glob['depth_obstacle_layer']['observation_sources'].split():
-                if glob['depth_obstacle_layer'][source].get('marking', True):
-                    glob['depth_obstacle_layer'][source]['obstacle_max_range'] = CAMERA_GLOBAL_DEPTH_MAX_RANGE
+            layer = glob['depth_obstacle_layer']
+            sources = layer['observation_sources'].split()
+            wide = {k: copy.deepcopy(v) for k, v in layer.items() if k not in sources}
+            wide_sources = []
+            for source in sources:
+                if layer[source].get('marking', True):
+                    layer[source]['obstacle_max_range'] = CAMERA_GLOBAL_DEPTH_MAX_RANGE
+                    wide[f'{source}_wide'] = dict(layer[source], topic=CAMERA_DEPTH_WIDE_TOPIC)
+                    wide_sources.append(f'{source}_wide')
+                elif source == 'release':
+                    wide[source] = dict(layer[source], topic=CAMERA_RELEASE_WIDE_TOPIC)
+                    wide_sources.append(source)
+                else:
+                    wide[source] = dict(layer[source], raytrace_min_range=CAMERA_WIDE_CLEAR_MIN_RANGE)
+                    wide_sources.append(source)
+            wide['observation_sources'] = ' '.join(wide_sources)
+            glob['depth_wide_layer'] = wide
     else:
         notes.append('no local depth_obstacle_layer or global costmap plugins: the planner does not see depth')
     for path in CAMERA_BT_KEYS:
@@ -207,11 +274,14 @@ def _nav2_params_for_mode(context, nav2_params_file, enable_camera):
         # no line folding: nav2_bringup substitutes $(var ...) in the text before parsing it
         yaml.safe_dump(params, f, sort_keys=False, width=100000)
     return TextSubstitution(text=out), [LogInfo(msg=(
-        '[navigation] camera mode: RPP max_allowed_time_to_collision_up_to_carrot 4.0; depth also in the '
-        f'global costmap (to {CAMERA_GLOBAL_DEPTH_MAX_RANGE} m), depth clears from {CAMERA_DEPTH_RAYTRACE_MIN_RANGE} m '
-        'and against the floor, marks only what the LiDAR does not see; '
-        f'BT clears keep a {CAMERA_CLEAR_KEEP_M} m '
-        f'square around the robot: {folder} (depth-camera.md)'))] + \
+        f'[navigation] camera mode: RPP max_allowed_time_to_collision_up_to_carrot {CAMERA_RPP_TIME_TO_COLLISION}; '
+        'depth also in the '
+        f'global costmap (to {CAMERA_GLOBAL_DEPTH_MAX_RANGE} m), depth marks from {CAMERA_DEPTH_MARK_MIN_RANGE} m and clears '
+        f'from {CAMERA_DEPTH_CLEAR_MIN_RANGE} m, '
+        'marks what the LiDAR does not see (the planner 0.20 m wider) and clears along the low scan '
+        '(depth_lidar_filter); '
+        f'BT clears keep a {CAMERA_CLEAR_KEEP_M} m square around the robot, recoveries wait: {folder} '
+        '(depth-camera.md)'))] + \
         [LogInfo(msg=f'[navigation] camera mode: {note}') for note in notes]
 
 
@@ -264,6 +334,8 @@ def generate_launch_description():
     wheel_radius = LaunchConfiguration('wheel_radius')
     odom_linear_scale = LaunchConfiguration('odom_linear_scale')
     enable_camera = LaunchConfiguration('enable_camera')
+    sonar_mode = LaunchConfiguration('sonar_mode')
+    sonar_enforced = IfCondition(PythonExpression(["'", sonar_mode, "' == 'enforce'"]))
     rviz = LaunchConfiguration('rviz')
     auto_initial_pose = LaunchConfiguration('auto_initial_pose')
     pose_bootstrap_config = LaunchConfiguration('pose_bootstrap_config')
@@ -312,6 +384,11 @@ def generate_launch_description():
         FindPackageShare('robot_control'),
         'launch',
         'lidar.launch.py',
+    ])
+    sonar_guard_launch = PathJoinSubstitution([
+        FindPackageShare('robot_navigation'),
+        'launch',
+        'sonar_guard.launch.py',
     ])
 
     return LaunchDescription([
@@ -385,6 +462,30 @@ def generate_launch_description():
                                           'local costmap. Enable only after the '
                                           'camera mount has been calibrated.'),
         DeclareLaunchArgument(
+            'sonar_mode', default_value='off',
+            description='Four SR04T as a near-field speed guard (Nav2 collision_monitor, '
+                        'no costmap): off = the baseline, unchanged; shadow = runs and logs '
+                        'on cmd_vel_sonar_shadow without touching motion; enforce = '
+                        'cmd_vel_ctrl -> collision_monitor -> velocity_smoother. '
+                        'robot/docs/sonar-perception.md.'),
+        DeclareLaunchArgument(
+            'sonar_guard_max_range', default_value='6.0',
+            description='stm32_bridge sonar_max_range when sonar_mode is not off: valid '
+                        'echoes up to the firmware limit (6 m) are published so that '
+                        'sonar_memory can see through, and clear, old near echoes. With '
+                        'sonar_mode off the bridge keeps its own 2.0 m default.'),
+        DeclareLaunchArgument(
+            'sonar_guard_publish_mode', default_value='on_change',
+            description='stm32_bridge sonar_publish_mode when sonar_mode is not off: '
+                        'on_change publishes a sonar only when its reading changes, plus '
+                        'a 0.2 s heartbeat (~7x fewer Range messages for the guard '
+                        'nodes); every_frame = as with sonar_mode off. With sonar_mode '
+                        'off the bridge keeps every_frame.'),
+        DeclareLaunchArgument(
+            'sonar_footprint_padding', default_value='0.05',
+            description='Stand-off (m) the sonar guard keeps between the footprint and '
+                        'a sonar point.'),
+        DeclareLaunchArgument(
             'auto_initial_pose', default_value='false',
             description='Run pose_bootstrap: set AMCL\'s initial pose from the LiDAR scan '
                         '(saved pose / map homes, checked against the scan; nothing is published '
@@ -412,7 +513,13 @@ def generate_launch_description():
         DeclareLaunchArgument('camera_roll', default_value='0.0'),
         DeclareLaunchArgument('camera_pitch', default_value='0.0',
                               description='Radians, nose-down positive. The camera is mounted level.'),
-        DeclareLaunchArgument('camera_yaw', default_value='0.0'),
+        # Measured, not CAD: on the robot's 26/11/2026 bag the depth points in the LiDAR plane
+        # missed the LiDAR returns by 0.21 m (median) as mounted; turning the camera 8.25 deg to
+        # the left made them meet within 1 cm (robot/tools/depth_camera/mount_check.py, the
+        # LiDAR's own yaw agreed with the drive direction within 2 deg). Re-measure after any
+        # change to the mount: robot/docs/depth-camera.md section 6.6.
+        DeclareLaunchArgument('camera_yaw', default_value='0.144',
+                              description='Radians, left positive (measured 26/11/2026).'),
         DeclareLaunchArgument('camera_depth_width', default_value='160'),
         DeclareLaunchArgument('camera_depth_height', default_value='120'),
         DeclareLaunchArgument(
@@ -450,6 +557,12 @@ def generate_launch_description():
                 'wheel_base': wheel_base,
                 'wheel_radius': wheel_radius,
                 'odom_linear_scale': odom_linear_scale,
+                'sonar_max_range': PythonExpression([
+                    "'2.0' if '", sonar_mode, "' == 'off' else '",
+                    LaunchConfiguration('sonar_guard_max_range'), "'"]),
+                'sonar_publish_mode': PythonExpression([
+                    "'every_frame' if '", sonar_mode, "' == 'off' else '",
+                    LaunchConfiguration('sonar_guard_publish_mode'), "'"]),
                 'require_motion_permit': LaunchConfiguration('require_motion_permit'),
                 'require_stm32_link': LaunchConfiguration('require_stm32_link'),
             }.items(),
@@ -498,10 +611,13 @@ def generate_launch_description():
                     'rviz': 'false',
                 }.items(),
             ),
-            # The depth points the LiDAR does not explain, for the camera-mode depth layers
-            # (camera_params; robot/docs/depth-camera.md section 6.5).
+            # What the camera-mode depth layers mark (the depth points the LiDAR does not explain) and
+            # the scan they clear along (camera_params; robot/docs/depth-camera.md section 6.6). Restarted
+            # if it dies: without it the depth layers neither mark nor clear, and camera mode is blind to
+            # low things without any error elsewhere. The camera driver itself is not (ADR-0001: optional).
             Node(package='robot_navigation', executable='depth_lidar_filter', name='depth_lidar_filter',
-                 namespace=robot_id, output='screen', parameters=[{'use_sim_time': use_sim_time}]),
+                 namespace=robot_id, output='screen', parameters=[{'use_sim_time': use_sim_time}],
+                 respawn=True, respawn_delay=2.0),
         ]),
 
         # 3) Localization on the saved map (replaces slam_toolbox).
@@ -579,6 +695,12 @@ def generate_launch_description():
             SetRemap(src='/tf', dst='/tf'),
             SetRemap(src='/tf_static', dst='/tf_static'),
 
+            # sonar_mode:=enforce only: the smoother reads collision_monitor's output
+            # instead of cmd_vel_ctrl (sonar_guard.launch.py). A node-name-scoped
+            # rule, placed first so it wins over the one below for this node only;
+            # controller_server and behavior_server still publish cmd_vel_ctrl.
+            SetRemap(src='velocity_smoother:cmd_vel', dst='cmd_vel_sonar',
+                     condition=sonar_enforced),
             SetRemap(src='cmd_vel', dst='cmd_vel_ctrl'),
             SetRemap(src='cmd_vel_smoothed', dst='cmd_vel_nav'),
 
@@ -596,6 +718,21 @@ def generate_launch_description():
             # In camera mode Nav2 gets the camera_params() copy of the params file.
             OpaqueFunction(function=_nav2, args=[nav2_launch, robot_id, use_sim_time,
                                                  nav2_params_file, enable_camera]),
+        ]),
+
+        # 4b) Optional sonar guard between the controller and the smoother (off by
+        #     default). Off launches nothing and leaves the chain above untouched.
+        GroupAction(scoped=True, actions=[
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(sonar_guard_launch),
+                launch_arguments={
+                    'robot_id': robot_id,
+                    'use_sim_time': use_sim_time,
+                    'sonar_mode': sonar_mode,
+                    'nav2_params_file': nav2_params_file,
+                    'sonar_footprint_padding': LaunchConfiguration('sonar_footprint_padding'),
+                }.items(),
+            ),
         ]),
 
         # 5) Optional: initial pose from the LiDAR instead of RViz (off by default).

@@ -27,5 +27,3 @@ public interface IStudentAccessRepository
     /// </summary>
     Task<StudentQuestionAccess?> FindQuestionAccessAsync(Guid tourId, byte[] tokenHash, DateTimeOffset now, CancellationToken ct);
 }
-
-public sealed record StudentQuestionAccess(Guid SessionId, string TourState, string RowType);

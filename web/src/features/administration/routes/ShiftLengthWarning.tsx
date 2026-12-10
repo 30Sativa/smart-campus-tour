@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { campusDateKey } from '../../../components/ui/date-time'
-import { Notice } from '../AdminUi'
 import { useTourShifts } from '../tours/hooks'
 import { shiftLengthWarningText, shortestShiftTooShort } from './shift-length'
+import { Notice } from '../../../components/ui/Notice'
 
 /** Says, before anyone tries to create a Tour, which shift this route is too long for. Nothing while loading or when it fits. */
 export function ShiftLengthWarning({ expectedSeconds }: { expectedSeconds: number | null | undefined }) {

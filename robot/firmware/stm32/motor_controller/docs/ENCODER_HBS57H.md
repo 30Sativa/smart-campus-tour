@@ -19,8 +19,8 @@ robot hay tắt contactor.**
 |---|---|---|---|
 | 1 / 2 (1A− / 1A+) | EA− / EA+ motor trái | 3 (1Y) → 470 Ω → **PB4** | TIM3_CH1, AF2 |
 | 7 / 6 (2A− / 2A+) | EB− / EB+ motor trái | 5 (2Y) → 470 Ω → **PB5** | TIM3_CH2, AF2 |
-| 9 / 10 (3A− / 3A+) | EA− / EA+ motor phải | 11 (3Y) → 470 Ω → **PC6** | TIM8_CH1, AF4 |
-| 15 / 14 (4A− / 4A+) | EB− / EB+ motor phải | 13 (4Y) → 470 Ω → **PB8-BOOT0** | TIM8_CH2, AF10 |
+| 9 / 10 (3A− / 3A+) | EA− / EA+ motor phải | 11 (3Y) → 470 Ω → **PA8** (PCB V2; PCB đầu: PC6) | TIM1_CH1, AF6 (PCB đầu: TIM8_CH1, AF4) |
+| 15 / 14 (4A− / 4A+) | EB− / EB+ motor phải | 13 (4Y) → 470 Ω → **PA9** (PCB V2; PCB đầu: PB8-BOOT0) | TIM1_CH2, AF6 (PCB đầu: TIM8_CH2, AF10) |
 | 4 (G) | **PB9**, 10 kΩ kéo xuống GND | GPIO OUT | — |
 | 12 (/G) | 3V3 (không tích cực) | — | — |
 | 16 / 8 | 3V3 / GND STM32 | — | — |

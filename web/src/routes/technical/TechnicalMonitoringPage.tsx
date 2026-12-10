@@ -1,17 +1,21 @@
 import { useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import { Activity, LoaderCircle, RefreshCw } from 'lucide-react'
-import { PageHeader, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
-import { buttonClass, inputClass, labelClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
-import { DetailFact, Note, TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
+import { AutoRefreshToggle, LoadErrorPanel, LoadingPanel, PageHeader, PanelHead, panelClass, RefreshButton } from '../../components/ui/ConsolePrimitives'
+import { EmptyState } from '../../components/ui/EmptyState'
+import { inputClass, labelClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
+import { DetailFact, TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
 import type { RobotDiagnosticsDetail, SensorStatus } from '../../features/technical/api/diagnostics-api'
 import {
   connectionStatusView, flagLabel, formatBytes, middlewareStatusView, nav2StateLabel, nodeStatusView,
   mostRecentRobot, reading, sensorStatusView, sourceState, sourceStateView, type SourceState,
 } from '../../features/technical/diagnostics-status'
-import { errorText } from '../../features/technical/technical-format'
+import { deploymentStepText, errorText, setupText } from '../../features/technical/technical-format'
 import { formatDateTime } from '../../components/ui/date-time'
-import { useRobotDiagnostics, useTechnicalDashboard } from '../../features/technical/technical-hooks'
+import { useMapLabelByKey, useMapShortLabel, usePhysicalRobots, useRobotDiagnostics, useTechnicalDashboard } from '../../features/technical/technical-hooks'
+import { ReadinessBadge } from '../../features/technical/ReadinessBadge'
+import { readyButNotDriving } from '../../features/technical/robot-readiness'
+import type { PhysicalRobotOption } from '../../features/technical/api/technical'
+import { Notice } from '../../components/ui/Notice'
 
 const REFRESH_MS = 15_000
 
@@ -19,15 +23,19 @@ function SourceBadge({ state }: { state: SourceState }) {
   return <ToneBadge tone={sourceStateView[state].tone}>{sourceStateView[state].label}</ToneBadge>
 }
 
-/** A panel fed by one report section. Without a report the panel says so instead of printing empty numbers. */
+/**
+ * A panel fed by one report section. Without a report the panel says so instead of printing empty numbers, and an
+ * old report prints no numbers at all: a faded value still reads as the robot's state now (web/AGENTS.md section 1).
+ */
 function ReportPanel({ title, description, state, missing, children }: { title: string; description: string; state: SourceState; missing: string | null; children: ReactNode }) {
   return (
     <section className={panelClass} aria-label={title}>
       <PanelHead title={title} description={description} action={state === 'UNAVAILABLE' ? undefined : <SourceBadge state={state} />} />
-      <div className={`px-4 py-2 ${state === 'STALE' ? 'opacity-75' : ''}`}>
+      <div className="px-4 py-2">
         {state === 'UNAVAILABLE' ? <p className="py-3 text-[13px] text-[#64748b]">Chưa có dữ liệu</p>
-          : missing ? <p className="py-3 text-[13px] text-[#64748b]">{missing}</p>
-            : <dl className="divide-y divide-[#f1f5f9]">{children}</dl>}
+          : state === 'STALE' ? <p className="py-3 text-[13px] text-[#64748b]">Không hiển thị số liệu vì báo cáo đã cũ. Số mới sẽ hiện khi Mini PC gửi lại báo cáo.</p>
+            : missing ? <p className="py-3 text-[13px] text-[#64748b]">{missing}</p>
+              : <dl className="divide-y divide-[#f1f5f9]">{children}</dl>}
       </div>
     </section>
   )
@@ -46,7 +54,40 @@ function SensorFact({ label, sensor }: { label: string; sensor: SensorStatus }) 
   )
 }
 
+/**
+ * "Sẵn sàng" and "Kiểm tra triển khai" read the server's readiness from the robot list (2.1): a passed check from
+ * before the current assignment no longer counts, so it is said as a check to redo, never in green.
+ */
+function ReadinessFacts({ detail, robot }: { detail: RobotDiagnosticsDetail; robot: PhysicalRobotOption | undefined }) {
+  const mapLabelOf = useMapShortLabel()
+  const labelOfKey = useMapLabelByKey()
+  const readiness = robot?.readiness
+  // The checked map by its area and version; the key only while it cannot be found. FrameId only when it differs.
+  const deployedLabel = labelOfKey(detail.latestDeployedMapKey)
+  const deployedFrameDiffers = detail.latestDeployedFrameId !== null && detail.latestDeployedFrameId !== detail.assignedFrameId
+  const passedOnAssigned = detail.latestDeploymentPassed === true && detail.latestDeployedMapKey !== null && detail.latestDeployedMapKey === detail.assignedMapKey
+  const beforeAssignment = Boolean(readiness && !readiness.deploymentCheckedAt && passedOnAssigned && robot?.mapAssignedAt)
+  return <>
+    <DetailFact label="Sẵn sàng">{readiness
+      ? <><ReadinessBadge readiness={readiness} mapText={mapLabelOf(readiness.mapVersionId)} />
+        {readiness.state !== 'READY' && readiness.reason && <p className="mt-0.5 text-[12.5px] text-amber-800">{readiness.reason}</p>}
+        {readyButNotDriving(readiness, detail) && <p className="mt-0.5 text-[12.5px] text-amber-800">{setupText.readyNotDriving}</p>}</>
+      : '-'}</DetailFact>
+    <DetailFact label="Bản đồ được gán">{detail.assignedMapKey
+      ? <><span>{mapLabelOf(robot?.assignedMapVersionId) ?? (detail.assignedAreaName ? `${detail.assignedAreaName} · v${detail.assignedVersionNumber}` : detail.assignedMapKey)}</span>
+        <p className="font-mono text-[11.5px] text-[#64748b]">MapKey {detail.assignedMapKey} · FrameId {detail.assignedFrameId}</p></>
+      : 'Chưa gán'}</DetailFact>
+    <DetailFact label="Kiểm tra triển khai">{detail.latestDeployedMapKey
+      ? <span className="flex flex-wrap items-center gap-2"><span className="text-[12.5px]" title={`MapKey ${detail.latestDeployedMapKey}`}>{deployedLabel ?? <span className="font-mono">{detail.latestDeployedMapKey}</span>}{deployedFrameDiffers && <span className="font-mono"> · FrameId {detail.latestDeployedFrameId}</span>}</span>
+        {beforeAssignment ? <span className="text-[12.5px] font-semibold text-amber-800">{deploymentStepText.monitoringBeforeAssignment(formatDateTime(robot!.mapAssignedAt))}</span>
+          : detail.latestDeploymentPassed !== null && <ToneBadge tone={detail.latestDeploymentPassed ? 'ok' : 'danger'}>{detail.latestDeploymentPassed ? 'Đạt' : 'Chưa đạt'}</ToneBadge>}</span>
+      : 'Chưa ghi nhận'}</DetailFact>
+  </>
+}
+
 function RobotDiagnosticsView({ detail }: { detail: RobotDiagnosticsDetail }) {
+  const robots = usePhysicalRobots()
+  const robot = robots.data?.find(item => item.robotCode === detail.robotCode)
   const connection = connectionStatusView(detail.connectionStatus)
   const telemetry = sourceState(detail.lastSeenAt !== null, detail.telemetryFresh)
   const diagnostics = sourceState(detail.lastDiagnosticsReceivedAt !== null, detail.diagnosticsFresh)
@@ -57,9 +98,9 @@ function RobotDiagnosticsView({ detail }: { detail: RobotDiagnosticsDetail }) {
 
   return (
     <div className="space-y-4">
-      {diagnostics === 'UNAVAILABLE' && <Note tone="info">Kiểm tra bộ thu thập chẩn đoán trên Mini PC của robot này đã chạy và gửi báo cáo chưa.</Note>}
-      {diagnostics === 'STALE' && <Note tone="warn">Báo cáo chẩn đoán gần nhất lúc <strong>{formatDateTime(detail.lastDiagnosticsReceivedAt)}</strong> đã quá 60 giây. Số liệu Mini PC, ROS 2 và cảm biến bên dưới là giá trị cuối cùng, không phải trạng thái hiện tại.</Note>}
-      {telemetry === 'STALE' && <Note tone="warn">Fleet Sync không còn cập nhật từ lúc <strong>{formatDateTime(detail.lastSeenAt)}</strong>. Pin, vị trí và trạng thái định vị là giá trị cuối cùng.</Note>}
+      {diagnostics === 'UNAVAILABLE' && <Notice role="none" tone="info">Kiểm tra bộ thu thập chẩn đoán trên Mini PC của robot này đã chạy và gửi báo cáo chưa.</Notice>}
+      {diagnostics === 'STALE' && <Notice role="none" tone="warn">Báo cáo chẩn đoán gần nhất lúc <strong>{formatDateTime(detail.lastDiagnosticsReceivedAt)}</strong> đã quá 60 giây, nên số liệu Mini PC, cảm biến và ROS 2 được ẩn cho tới khi có báo cáo mới. Kiểm tra robot còn bật và còn kết nối mạng.</Notice>}
+      {telemetry === 'STALE' && <Notice role="none" tone="warn">Fleet Sync không còn cập nhật từ lúc <strong>{formatDateTime(detail.lastSeenAt)}</strong>. Pin, vị trí và trạng thái định vị là giá trị cuối cùng.</Notice>}
 
       <section className={panelClass} aria-label="Kết nối và vận hành">
         <PanelHead title="Kết nối và vận hành" description="Từ Fleet Sync và hồ sơ robot trên backend." action={<ToneBadge tone={connection.tone}>{connection.label}</ToneBadge>} />
@@ -71,8 +112,7 @@ function RobotDiagnosticsView({ detail }: { detail: RobotDiagnosticsDetail }) {
           <DetailFact label="Sẵn sàng di chuyển">{telemetry === 'UNAVAILABLE' ? '-' : flagLabel(detail.motionReady, 'Sẵn sàng', 'Chưa sẵn sàng')}</DetailFact>
           <DetailFact label="Vị trí">{detail.pose ? <span className="font-mono text-[12.5px]">x {detail.pose.x.toFixed(2)} · y {detail.pose.y.toFixed(2)} · yaw {detail.pose.yaw.toFixed(2)} (lúc {formatDateTime(detail.pose.capturedAt)})</span> : '-'}</DetailFact>
           <DetailFact label="Mã lỗi robot">{detail.faultCode ? <span className="font-mono text-[12.5px]">{detail.faultCode}</span> : '-'}</DetailFact>
-          <DetailFact label="Bản đồ được gán">{detail.assignedMapKey ? <span className="font-mono text-[12.5px]">{detail.assignedMapKey} · {detail.assignedFrameId}{detail.assignedAreaName ? ` (${detail.assignedAreaName}, v${detail.assignedVersionNumber})` : ''}</span> : 'Chưa gán'}</DetailFact>
-          <DetailFact label="Kiểm tra triển khai">{detail.latestDeployedMapKey ? <span className="flex flex-wrap items-center gap-2"><span className="font-mono text-[12.5px]">{detail.latestDeployedMapKey} · {detail.latestDeployedFrameId}</span>{detail.latestDeploymentPassed !== null && <ToneBadge tone={detail.latestDeploymentPassed ? 'ok' : 'danger'}>{detail.latestDeploymentPassed ? 'Đạt' : 'Chưa đạt'}</ToneBadge>}</span> : 'Chưa ghi nhận'}</DetailFact>
+          <ReadinessFacts detail={detail} robot={robot} />
           <DetailFact label="Tour hiện tại">{detail.currentTourName ?? '-'}{detail.needsInspection && <span className="ml-2"><ToneBadge tone="warn">Chờ kiểm tra tại chỗ</ToneBadge></span>}</DetailFact>
         </dl>
       </section>
@@ -137,12 +177,8 @@ export default function TechnicalMonitoringPage() {
     <TechnicalPage>
       <PageHeader eyebrow="Giám sát" title="Giám sát robot và Mini PC" description="Chọn robot để xem kết nối, tài nguyên Mini PC, cảm biến và ROS 2."
         action={<>
-          <button type="button" aria-pressed={autoRefresh} className={buttonClass(autoRefresh ? 'primary' : 'secondary', 'sm')} onClick={() => setAutoRefresh(value => !value)}>
-            <Activity size={14} aria-hidden="true" />{autoRefresh ? 'Tự làm mới (15s)' : 'Tự làm mới: Tắt'}
-          </button>
-          <button type="button" className={buttonClass('secondary', 'sm')} disabled={!robotCode || detail.isFetching} onClick={() => void detail.refetch()}>
-            <RefreshCw size={14} className={detail.isFetching ? 'animate-spin' : ''} aria-hidden="true" />{detail.isFetching ? 'Đang tải…' : 'Làm mới ngay'}
-          </button>
+          <AutoRefreshToggle on={autoRefresh} onToggle={() => setAutoRefresh(value => !value)} seconds={REFRESH_MS / 1000} />
+          <RefreshButton refreshing={detail.isFetching} disabled={!robotCode} onClick={() => void detail.refetch()} />
         </>} />
 
       <div className="mb-4 max-w-md">
@@ -156,18 +192,15 @@ export default function TechnicalMonitoringPage() {
       </div>
 
       {!robotCode ? (
-        robots.isPending ? <p role="status" className="text-[13px] text-[#64748b]">Đang tải danh sách robot…</p>
-          : <p className="text-[13px] text-[#64748b]">Chưa có robot đang sử dụng để giám sát.</p>
+        robots.isPending ? <LoadingPanel label="Đang tải danh sách robot…" />
+          : <div className={panelClass}><EmptyState variant="empty" title="Chưa có robot đang sử dụng để giám sát." description="Robot đang sử dụng sẽ hiện trong danh sách Robot ở trên." /></div>
       ) : detail.isPending ? (
-        <p role="status" aria-busy="true" className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#64748b]"><LoaderCircle size={16} className="animate-spin text-[#2d719e]" aria-hidden="true" />Đang tải chẩn đoán robot…</p>
+        <LoadingPanel label="Đang tải chẩn đoán robot…" />
       ) : detail.isError && !detail.data ? (
-        <div role="alert" className={`${panelClass} space-y-2 p-4 text-[13px] text-[#b23e31]`}>
-          <p>{errorText(detail.error)}</p>
-          <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void detail.refetch()}>Tải lại</button>
-        </div>
+        <LoadErrorPanel title={errorText(detail.error)} description={null} onRetry={() => void detail.refetch()} />
       ) : detail.data ? (
         <>
-          {detail.isError && <div role="alert" className="mb-4"><Note tone="warn">Không tải được số liệu mới. Trang đang hiện lần tải thành công gần nhất, không phải trạng thái hiện tại.</Note></div>}
+          {detail.isError && <div role="alert" className="mb-4"><Notice role="none" tone="warn">Không tải được số liệu mới. Trang đang hiện lần tải thành công gần nhất, không phải trạng thái hiện tại.</Notice></div>}
           <RobotDiagnosticsView detail={detail.data} />
         </>
       ) : null}

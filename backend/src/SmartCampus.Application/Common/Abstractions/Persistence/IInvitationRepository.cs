@@ -15,6 +15,16 @@ public interface IInvitationRepository
     void AddAudit(AuditLog audit);
     Task<AuditLog?> FindRequestAsync(Guid requestId, CancellationToken ct);
     Task<AuditLog?> LatestSendAsync(Guid invitationId, CancellationToken ct);
+    /// <summary>ADR-0086: the newest reissue request or decision row of the invitation.</summary>
+    Task<AuditLog?> LatestReissueAuditAsync(Guid invitationId, CancellationToken ct);
+    /// <summary>ADR-0086: every invitation whose newest request/decision row is a request, with its row, registration and Tour.</summary>
+    Task<IReadOnlyList<PendingReissueRequest>> PendingReissueRequestsAsync(CancellationToken ct);
+    /// <summary>ADR-0089: when <paramref name="actor"/> resent the invitation since <paramref name="since"/>.</summary>
+    Task<IReadOnlyList<DateTimeOffset>> ResendTimesAsync(Guid invitationId, Guid actor, DateTimeOffset since, CancellationToken ct);
+    /// <summary>ADR-0089: the newest resend request or answer row of the invitation.</summary>
+    Task<AuditLog?> LatestResendRequestAuditAsync(Guid invitationId, CancellationToken ct);
+    /// <summary>ADR-0089: every invitation whose newest resend request/answer row is a request, with its row, registration and Tour.</summary>
+    Task<IReadOnlyList<PendingResendRequest>> PendingResendRequestsAsync(CancellationToken ct);
     Task<bool> HasResultAsync(Guid attemptId, CancellationToken ct);
     Task<bool> HasStartedAsync(Guid attemptId, CancellationToken ct);
     Task<AuditLog?> GetAttemptAsync(Guid attemptId, CancellationToken ct);
@@ -23,6 +33,10 @@ public interface IInvitationRepository
     Task<bool> HasTourCancelNoticeStartedAsync(Guid attemptId, CancellationToken ct);
     Task<bool> HasTourCancelNoticeResultAsync(Guid attemptId, CancellationToken ct);
     Task<IReadOnlyList<EmailWorkItem>> PendingTourCancelNoticesAsync(DateTimeOffset staleBefore, CancellationToken ct);
+    Task<AuditLog?> GetRevokeNoticeAsync(Guid attemptId, CancellationToken ct);
+    Task<bool> HasRevokeNoticeStartedAsync(Guid attemptId, CancellationToken ct);
+    Task<bool> HasRevokeNoticeResultAsync(Guid attemptId, CancellationToken ct);
+    Task<IReadOnlyList<EmailWorkItem>> PendingRevokeNoticesAsync(DateTimeOffset staleBefore, CancellationToken ct);
     Task<AuditLog?> GetRosterExpiryNoticeAsync(Guid attemptId, CancellationToken ct);
     Task<bool> HasRosterExpiryNoticeStartedAsync(Guid attemptId, CancellationToken ct);
     Task<bool> HasRosterExpiryNoticeResultAsync(Guid attemptId, CancellationToken ct);

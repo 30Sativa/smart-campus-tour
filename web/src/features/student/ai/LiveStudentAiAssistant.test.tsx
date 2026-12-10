@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { LiveStudentAiAssistant } from '../components/LiveStudentAiAssistant'
 import { StudentInvitationPage } from '../invitation/StudentInvitationPage'
@@ -13,8 +13,8 @@ const tourId = '11111111-1111-1111-1111-111111111111'
 
 type Sent = { url: string; options: RequestInit; body: { questionId: string; text: string; recentTurns: { question: string; answer: string }[] } }
 
-function answer(text: string, questionId = 'q', poi: { id: string; name: string } | null = null) {
-  return new Response(JSON.stringify({ success: true, data: { questionId, answer: text, outOfScope: false, poi, answeredAt: '2026-10-13T08:00:00Z' } }), { status: 200 })
+function answer(text: string, questionId = 'q', poi: { id: string; name: string } | null = null, outOfScope = false) {
+  return new Response(JSON.stringify({ success: true, data: { questionId, answer: text, outOfScope, poi, answeredAt: '2026-10-13T08:00:00Z' } }), { status: 200 })
 }
 function failure(status: number, code?: string) {
   return new Response(JSON.stringify({ success: false, message: 'x', data: null, errors: code ? { code } : null }), { status })
@@ -55,7 +55,8 @@ it('asks with the Student cookie only, then sends earlier turns with follow-up q
 
   ask('Nó dùng cảm biến gì?')
   expect(await screen.findByText('Robot dùng LiDAR.')).toBeVisible()
-  expect(screen.getByText('Trả lời về: AI Lab')).toBeVisible()
+  expect(screen.getByText('AI Lab').closest('.st-msg__tag')).toHaveTextContent('Trả lời về: AI Lab')
+  expect(screen.getByTitle('Đang gắn ngữ cảnh: Chuyến tham quan')).toBeVisible()
   expect(sent[1].body.recentTurns).toEqual([{ question: 'Robot này là loại gì?', answer: 'Robot là AMR.' }])
   expect(sent[1].body.questionId).not.toBe(sent[0].body.questionId)
 })
@@ -124,11 +125,13 @@ it('labels the shared-screen session and hides voice input on the live page', ()
   expect(screen.queryByRole('button', { name: /Micro/ })).not.toBeInTheDocument()
 })
 
-it('shows the assistant on the invited page only while the Tour is RUNNING', async () => {
-  const info = { tourId, tourName: 'Tour được mời', scheduledStartAt: '2026-10-20T02:00:00Z',
-    invitationExpiresAt: '2026-10-21T02:00:00Z', rowType: 'INDIVIDUAL', hasFallbackVideo: false }
-  for (const [tourState, visible] of [['SCHEDULED', false], ['RUNNING', true]] as const) {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, data: { ...info, tourState } }), { status: 200 })))
+it('shows the assistant while the Tour is RUNNING, and in the waiting room only from 15 minutes before the start', async () => {
+  const info = { tourId, tourName: 'Tour được mời', invitationExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    rowType: 'INDIVIDUAL', hasFallbackVideo: false }
+  const startIn = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString()
+  for (const [tourState, scheduledStartAt, visible] of [['SCHEDULED', startIn(120), false], ['READY', startIn(10), true],
+    ['RUNNING', startIn(-5), true]] as const) {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, data: { ...info, tourState, scheduledStartAt } }), { status: 200 })))
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const view = render(<QueryClientProvider client={client}><StudentInvitationPage tourId={tourId} /></QueryClientProvider>)
     await screen.findByText('Tour được mời')
@@ -163,4 +166,77 @@ it('maps backend errors to student-facing messages', () => {
   expect(describeAskError(new ApiError(400, '')).retryable).toBe(false)
   expect(describeAskError(new ApiError(409, '{"errors":{"code":"QUESTION_ID_REUSED"}}')).retryable).toBe(false)
   expect(describeAskError(new TypeError('Failed to fetch')).text).toMatch(/Kiểm tra mạng/)
+})
+
+it('opens with topic cards, then shows the greeting and suggestions not yet asked', async () => {
+  const sent = stubFetch(answer('Học phí tùy ngành.'))
+  render(<LiveStudentAiAssistant tourId={tourId} poiName="AI Lab" />)
+
+  const topics = screen.getByRole('group', { name: 'Chủ đề gợi ý' })
+  expect(within(topics).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual([
+    'Điểm đang xem: AI Lab có gì đặc biệt?', 'Ngành học: Trường có những ngành nào?',
+    'Học phí: Học phí năm 2026 bao nhiêu?', 'Robot: Robot dẫn đường hoạt động thế nào?',
+  ])
+  expect(screen.queryByRole('group', { name: 'Câu hỏi gợi ý' })).not.toBeInTheDocument()
+
+  fireEvent.click(within(topics).getByRole('button', { name: /^Học phí:/ }))
+  expect(await screen.findByText('Học phí tùy ngành.')).toBeVisible()
+  expect(sent[0].body.text).toBe('Học phí năm 2026 bao nhiêu?')
+  expect(screen.queryByRole('group', { name: 'Chủ đề gợi ý' })).not.toBeInTheDocument()
+  expect(screen.getByText(/Chào bạn!/)).toBeVisible()
+  const suggestions = within(screen.getByRole('group', { name: 'Câu hỏi gợi ý' })).getAllByRole('button')
+  expect(suggestions.map(b => b.textContent)).toEqual([
+    'AI Lab có gì đặc biệt?', 'Robot dùng cảm biến gì?', 'Chuyến tham quan kéo dài bao lâu?',
+    'Điểm chuẩn năm 2026 là bao nhiêu?',
+  ])
+})
+
+it('suggests 2026 admission questions in the waiting room', () => {
+  render(<LiveStudentAiAssistant tourId={tourId} waiting poiName="AI Lab" />)
+  expect(screen.queryByRole('button', { name: /^Điểm đang xem/ })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Ngành học: Trường có những ngành nào?' })).toBeVisible()
+})
+
+it('renders answer paragraphs, list lines and bold figures as text', async () => {
+  stubFetch(answer('Học phí K22 tại TP.HCM:\n\n• Kỹ thuật: 32.600.000 đồng/kỳ\n• Ngôn ngữ: 21.000.000 đồng/kỳ\n\nKhu vực 1 tăng 5% mỗi năm. <b>x</b>'))
+  const view = render(<LiveStudentAiAssistant tourId={tourId} />)
+  ask('Học phí bao nhiêu?')
+  const list = await screen.findByRole('list')
+  expect(within(list).getAllByRole('listitem').map(li => li.textContent)).toEqual([
+    'Kỹ thuật: 32.600.000 đồng/kỳ', 'Ngôn ngữ: 21.000.000 đồng/kỳ',
+  ])
+  const answerText = Array.from(view.container.querySelectorAll('.st-answer')).at(-1)!
+  expect(Array.from(answerText.querySelectorAll('strong')).map(b => b.textContent)).toEqual([
+    '32.600.000 đồng', '21.000.000 đồng', '5%',
+  ])
+  expect(answerText.querySelectorAll('p')).toHaveLength(2)
+  expect(answerText.querySelector('b')).toBeNull()
+  expect(screen.getByText(/<b>x<\/b>/)).toBeVisible()
+})
+
+it('marks an out-of-scope answer and suggests questions under it', async () => {
+  stubFetch(answer('Mình chưa có thông tin đó.', 'q', null, true))
+  const view = render(<LiveStudentAiAssistant tourId={tourId} />)
+  ask('Căng tin bán món gì?')
+  expect(await screen.findByText('Mình chưa có thông tin đó.')).toBeVisible()
+  expect(view.container.querySelector('.st-bubble--oos')).toHaveTextContent('Mình chưa có thông tin đó.')
+  expect(screen.getByText('Ngoài phạm vi thông tin')).toBeVisible()
+  expect(within(screen.getByRole('group', { name: 'Bạn có thể hỏi' })).getAllByRole('button')).toHaveLength(3)
+  expect(screen.queryByRole('group', { name: 'Câu hỏi gợi ý' })).not.toBeInTheDocument()
+})
+
+it('copies an answer and confirms it', async () => {
+  const writeText = vi.fn(async () => undefined)
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+  try {
+    stubFetch(answer('Robot là AMR.'))
+    render(<LiveStudentAiAssistant tourId={tourId} />)
+    ask('Robot là gì?')
+    await screen.findByText('Robot là AMR.')
+    fireEvent.click(screen.getByRole('button', { name: 'Chép câu trả lời' }))
+    expect(writeText).toHaveBeenCalledWith('Robot là AMR.')
+    expect(await screen.findByRole('button', { name: 'Đã chép câu trả lời' })).toBeVisible()
+  } finally {
+    Reflect.deleteProperty(navigator, 'clipboard')
+  }
 })

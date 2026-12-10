@@ -41,3 +41,24 @@ export const POI_PROGRESS_LABEL: Record<PoiProgress, string> = {
   now: 'Đang xem',
   later: 'Sắp tới',
 }
+
+/**
+ * The journey in numbers: each stop's state, the stop being shown or heading for ("2 / 4"), the share of the journey
+ * done (the finish counts as one more leg, a stop being shown as half of its leg) and the dwell minutes still ahead.
+ */
+export function journeyProgress(pois: PoiDetail[], snapshot: Pick<StudentTourSnapshot, 'step' | 'currentPoi' | 'nextPoi'>) {
+  const legs = pois.length + 1
+  const states = pois.map((poi) => poiProgress(poi, snapshot))
+  const done = states.filter((state) => state === 'done').length
+  const returning = snapshot.step === 'returning'
+  const share = returning ? (legs - 0.5) / legs : (done + (states.includes('now') ? 0.5 : 0)) / legs
+  const at = snapshot.currentPoi ?? snapshot.nextPoi
+  return {
+    states,
+    // Stops the robot stood at: a SKIPPED stop counts as done for the progress, but nobody saw it.
+    seen: states.filter((state, index) => state === 'now' || (state === 'done' && pois[index].progress !== 'SKIPPED')).length,
+    percent: Math.round(Math.min(1, share) * 100),
+    minutes: pois.filter((_, index) => states[index] !== 'done').reduce((sum, poi) => sum + (poiMinutes(poi) ?? 0), 0),
+    position: returning ? pois.length : at ? stopPosition(at, pois) : 0,
+  }
+}

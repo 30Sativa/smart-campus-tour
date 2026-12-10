@@ -34,8 +34,9 @@ Chi tiết từng phần: `depth-camera.md` (mục 6.4), `sonar-perception.md` (
 | 5 | Sonar góc không bảo vệ được đường đi phía trước, và vật trong vùng chết làm sonar báo "sàn trống" | Bag 11:06 (đâm hộp), 11:16 (hộp cách 0.14 m, sonar báo sàn), hình học | [đã chứng minh], [giới hạn vật lý] |
 | 6 | Hai thiết kế sonar guard cũ đều giả định sonar nhìn ngang. Nhánh `sonar-guard` (ngưỡng chậm 0.70 m) sẽ cho xe chạy chậm **79–88 %** lệnh trên sàn này | Chạy lại `sonar_guard_core` trên bag 25/11 | [đã chứng minh] |
 | 7 | V2: BT chờ dịch vụ 20 ms, nên lệnh xoá costmap toàn cục báo "timed out" dù vẫn chạy | Log sim 25/11; `nav2-baseline-v3.md` | [đã chứng minh], V3 đã sửa (chưa nghiệm thu robot) |
-| 8 | Recovery Spin 90° quay camera đi chỗ khác, góc xe quét qua vùng mù hai bên. Khi quay lại, robot gần vật hơn | Chuỗi log 11:28; sim cũ có 2 spin trước khi nhích | [giả thuyết có dấu hiệu] |
-| 9 | Vết cũ không ai xoá: người đi sát hông (ngoài góc nhìn), vật được dọn khi không có gì phía sau cho tia chạm (kính, khoảng trống), nhiễu sàn ở xa trong global costmap | 14/11: 448 ô vết cũ; cơ chế ObstacleLayer | [giả thuyết], phải đo trên robot. Bản sửa #1 làm vết gần **ở lâu hơn** |
+| 8 | Recovery Spin 90° quay camera đi chỗ khác, góc xe quét qua vùng mù hai bên. Khi quay lại, robot gần vật hơn | Chuỗi log 11:28; sim cũ có 2 spin trước khi nhích; sim 26/11: quay vào tường rồi không quay ra được | [đã chứng minh trong sim] → **đã sửa**: Wait 5 s (mục 4, ADR-0068 quyết định 6) |
+| 9 | Vết cũ không ai xoá: chân người đi qua (sàn bóng không trả về, nên không có tia xoá), người đi sát hông (ngoài góc nhìn), vật được dọn khi không có gì phía sau cho tia chạm (kính, khoảng trống) | Robot 25/11 17:57, 26/11 17:14 và 17:18: goal ABORTED trước vết không ai thấy; bag 26/11 16:14 | [đã chứng minh] → **đã sửa phần người** (lọc theo LiDAR, scan xoá theo dữ liệu quan sát được; `depth-camera.md` 6.5–6.7). Còn lại: chỗ camera không có dữ liệu thì không xoá |
+| 9b | Camera lệch yaw +8.25° so với TF: vết depth lệch 14 cm ở 1 m, bộ lọc LiDAR không khớp được người | `mount_check.py` trên bag 26/11: median 0.21 m → 0.01 m sau khi bù | [đã chứng minh] → **đã sửa**: `camera_yaw` 0.144 rad (đo), khóa profile `CAMERA_YAW` |
 | 10 | Máy tải cao làm BT hết thời gian chờ, robot từ chối đi | 14/11 15:22 (load 26). Hôm nay load 3–9 trên 4 nhân; `fleet_bridge` 21 %, `stm32_bridge` 20 % | [đã chứng minh] ngày 14/11 |
 
 ## 3. Kiến trúc đề xuất: mỗi lớp một việc
@@ -90,6 +91,28 @@ Muốn bịt cả hai đường mất vết thì cần đủ hai thay đổi: BT
 từ 0.65 m. Chi tiết ở `depth-camera.md` mục 6.4. Mô hình sim đã sửa ngày 25/11 để cắt 0.6 m theo
 độ sâu như Astra (trước đó lạc quan).
 
+**28/11: thiết kế cuối** (`depth-camera.md` mục 6.5–6.7, ADR-0068 quyết định 4–7). Bốn thay đổi trên được giữ,
+thêm:
+5. `depth_lidar_filter`: lớp depth chỉ đánh dấu cái LiDAR không thấy (ngưỡng 0.15 m quanh vệt LiDAR 0.4 s),
+   nở 5 cm sang ngang và ra sau.
+6. Lớp depth chỉ xoá theo `scan_low`, tức theo chỗ camera thật sự có dữ liệu. Bin không có dữ liệu thì không
+   xoá gì.
+7. Planner thấy vật thấp nằm yên ≥ 1 s rộng thêm 0.20 m, nên không vạch đường lách mà thân chữ nhật không đi
+   nổi.
+8. Recovery Wait 5 s thay Spin.
+9. `camera_yaw` 0.144 rad (đo được, camera lệch +8.25°).
+
+Phân tách theo vai trò:
+- local costmap và RPP (phản ứng tức thời) nhận mọi vết thấp, kể cả vật đang di chuyển;
+- global costmap và planner (lập đường) nhận thêm vết rộng, nhưng chỉ của vật nằm yên;
+- cái LiDAR thấy (người, tường) thì lớp LiDAR lo và tự xoá.
+
+Sim vòng kín 28–29/11 (`depth-camera.md` mục 6.7), PASS / SAFE-STOP / FAIL: LiDAR-only 8/0/9, chế độ camera
+đang trên xe 34/3/3, **thiết kế cuối 66/0/0** (3 seed, 5 seed cho 3 ca khó), dưới tải 13/3/0. Bag thật người đi ngang: 0 ô kẹt
+trong làn (runtime trên xe: 4). Còn lại: kẹt (không chạm) khi máy bận và vật rời đi đúng lúc robot dừng sát, và vật
+xuất hiện trong khoảng 0.6 m. Camera lệch góc như hiện nay thì thiết kế cuối hỏng nặng (8/11/1): phải hiệu chỉnh
+trước.
+
 ## 5. Thứ tự triển khai và tiêu chí nghiệm thu
 
 Mỗi bước một thay đổi, có bag, so với lượt trước. Không bước nào cần sửa firmware.
@@ -120,7 +143,8 @@ Mỗi bước một thay đổi, có bag, so với lượt trước. Không bư�
 
 ## 7. Những gì chưa biết
 
-- Tỉ lệ dừng oan trên tuyến thật khi depth vào global costmap (nhiễu sàn 1–2 m, người đi ngang).
+- Tỉ lệ dừng oan trên tuyến thật khi depth vào global costmap (nhiễu sàn 1–2 m). Người đi ngang nay do
+  LiDAR lo (sim mục 6.7); trên xe cần kiểm lại (nghiệm thu bước 1c, 3).
 - Vùng giữ 2.2 m có làm robot chờ hay ABORTED oan vì vết cũ sát hông không.
 - Dọn hộp trong phòng kính có xoá được vết không (cần vật phía sau cho tia depth chạm vào).
 - Trễ dừng thật của chuỗi camera → costmap → RPP → STM32 trên robot.

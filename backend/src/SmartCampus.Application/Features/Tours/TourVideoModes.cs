@@ -1,0 +1,18 @@
+namespace SmartCampus.Application.Features.Tours;
+
+/// <summary>
+/// ADR-0075: what Viewers of a RUNNING Tour watch, set only by its Operator. The mode is the newest
+/// <see cref="TourLifecycleEvents.VideoFallbackStarted"/> / <see cref="TourLifecycleEvents.VideoLiveRestored"/> event;
+/// a Tour with neither is <see cref="Live"/>.
+/// </summary>
+public static class TourVideoModes
+{
+    public const string Live = "LIVE";
+    public const string Fallback = "FALLBACK";
+
+    public const string InvalidCode = "VIDEO_MODE_INVALID";
+
+    /// <summary>The mode an event of the video history sets; <see cref="Live"/> for none.</summary>
+    public static string Of(string? eventType) =>
+        eventType == TourLifecycleEvents.VideoFallbackStarted ? Fallback : Live;
+}
