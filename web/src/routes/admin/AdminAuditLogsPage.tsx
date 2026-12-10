@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { PageHeader, Pagination, panelClass } from '../../components/ui/ConsolePrimitives'
+import { LoadErrorPanel, PageHeader, Pagination, panelClass } from '../../components/ui/ConsolePrimitives'
 import { DateInput } from '../../components/ui/DateInput'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { formatDateTime } from '../../components/ui/date-time'
-import { buttonClass, inputClass, labelClass, rowClass } from '../../components/ui/ui-classes'
-import { AdminErrorPanel, AdminPage, SkeletonRows } from '../../features/administration/AdminUi'
+import { buttonClass, inputClass, labelClass, rowClass, thClass } from '../../components/ui/ui-classes'
+import { AdminPage, SkeletonRows } from '../../features/administration/AdminUi'
 import { AUDIT_PAGE_SIZE, listAuditLogs, type AuditLogEntry } from '../../features/administration/audit/audit-api'
 import { AUDIT_ACTION_GROUPS, auditActionLabel, auditActorLabel, auditEntityLabel, auditResult, auditTargetLabel } from '../../features/administration/audit/audit-labels'
 import { useDebouncedValue } from '../../features/administration/use-debounced-value'
@@ -41,11 +41,11 @@ export default function AdminAuditLogsPage() {
         <button type="button" className={buttonClass('secondary')} disabled={!filtered} onClick={() => change(blankFilters)}>Xóa lọc</button>
       </div>
       {logs.isPending ? <SkeletonRows rows={6} label="Đang tải nhật ký" />
-        : logs.isError ? <div className="p-4"><AdminErrorPanel title={errorText(logs.error)} onRetry={() => void logs.refetch()} /></div>
+        : logs.isError ? <div className="p-4"><LoadErrorPanel title={errorText(logs.error)} onRetry={() => void logs.refetch()} /></div>
         : !logs.data.data.length ? (filtered ? <EmptyState variant="noMatch" onClear={() => change(blankFilters)} /> : <EmptyState variant="empty" title="Chưa có nhật ký" />)
         : <>
           <table className="block w-full text-left md:table">
-            <thead className="hidden border-b border-[#e2e8f0] md:table-header-group"><tr>{COLUMNS.map(title => <th key={title} className="bg-[#f8fafc] px-4 py-3 text-xs font-semibold text-[#475569]">{title}</th>)}</tr></thead>
+            <thead className="hidden border-b border-[#e2e8f0] md:table-header-group"><tr>{COLUMNS.map(title => <th key={title} className={thClass}>{title}</th>)}</tr></thead>
             <tbody className="block divide-y divide-[#eef1f4] md:table-row-group">{logs.data.data.map(entry => <AuditRow key={entry.id} entry={entry} />)}</tbody>
           </table>
           <Pagination page={page} pageCount={logs.data.pagination.totalPages} total={logs.data.pagination.totalItems} pageSize={AUDIT_PAGE_SIZE} onPage={setPage} label="Phân trang nhật ký" />

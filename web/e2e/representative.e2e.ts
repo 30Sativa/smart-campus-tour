@@ -36,11 +36,15 @@ test('representative: 3-step registration with Excel import', async ({ page }) =
   await capturePage(page, 'rep', 'register-step2', { title: 'Đăng ký tham quan' })
   await page.getByRole('button', { name: 'Tiếp tục' }).click()
 
-  // Step 3: review, consent, send.
-  await expect(page.getByRole('checkbox')).toBeVisible()
+  // Step 3: review, then send opens the personal-data rules; agreeing in the popup sends (#594).
+  await expect(page.getByRole('button', { name: 'Gửi đăng ký' })).toBeVisible()
   await capturePage(page, 'rep', 'register-step3', { title: 'Đăng ký tham quan' })
-  await page.getByRole('checkbox').check()
   await page.getByRole('button', { name: 'Gửi đăng ký' }).click()
+  const consent = page.getByRole('dialog', { name: 'Quy định về cung cấp thông tin cá nhân' })
+  await expect(consent).toBeVisible()
+  await expect(consent.getByRole('button', { name: 'Đồng ý và gửi đăng ký' })).toBeDisabled()
+  await consent.getByRole('checkbox').check()
+  await consent.getByRole('button', { name: 'Đồng ý và gửi đăng ký' }).click()
   await expect.poll(() => api.requests.filter((line) => line === `POST /api/representative/tours/${OPEN_TOUR_ID}/registrations`).length).toBe(1)
 })
 

@@ -3,7 +3,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using SmartCampus.Api.Invitations;
+using SmartCampus.Api.BackgroundServices;
 using SmartCampus.Application;
 using SmartCampus.Application.Common.Abstractions.Invitations;
 using SmartCampus.Application.Features.Tours;

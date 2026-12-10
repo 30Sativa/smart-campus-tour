@@ -2,32 +2,17 @@ using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Features.Tours;
 using SmartCampus.Domain.Entities;
+using SmartCampus.Infrastructure.Persistence.Internal;
 
 namespace SmartCampus.Infrastructure.Persistence.Repositories;
 
 public sealed class EfScheduleBlockRepository(ApplicationDbContext db) : IScheduleBlockRepository
 {
-    public Task LockDateAsync(DateOnly date, CancellationToken ct)
-    {
-        var resource = $"tour-schedule-date:{date:yyyy-MM-dd}";
-        return db.Database.ExecuteSqlInterpolatedAsync($"""
-            DECLARE @result int;
-            EXEC @result = sys.sp_getapplock @Resource={resource}, @LockMode='Exclusive',
-                @LockOwner='Transaction', @LockTimeout=10000;
-            IF @result < 0 THROW 51163, 'Schedule date lock unavailable.', 1;
-            """, ct);
-    }
+    public Task LockDateAsync(DateOnly date, CancellationToken ct) =>
+        SqlAppLock.AcquireAsync(db, $"tour-schedule-date:{date:yyyy-MM-dd}", 51163, "Schedule date lock unavailable.", ct);
 
-    public Task LockRequestAsync(Guid actor, Guid requestId, CancellationToken ct)
-    {
-        var resource = $"tour-schedule-block:{actor:D}:{requestId:D}";
-        return db.Database.ExecuteSqlInterpolatedAsync($"""
-            DECLARE @result int;
-            EXEC @result = sys.sp_getapplock @Resource={resource}, @LockMode='Exclusive',
-                @LockOwner='Transaction', @LockTimeout=10000;
-            IF @result < 0 THROW 51164, 'Schedule block request lock unavailable.', 1;
-            """, ct);
-    }
+    public Task LockRequestAsync(Guid actor, Guid requestId, CancellationToken ct) =>
+        SqlAppLock.AcquireAsync(db, $"tour-schedule-block:{actor:D}:{requestId:D}", 51164, "Schedule block request lock unavailable.", ct);
 
     public Task<AuditLog?> FindRequestAsync(Guid actor, Guid requestId, CancellationToken ct) =>
         db.AuditLogs.AsNoTracking().SingleOrDefaultAsync(a => a.ActorUserId == actor && a.CorrelationId == requestId &&

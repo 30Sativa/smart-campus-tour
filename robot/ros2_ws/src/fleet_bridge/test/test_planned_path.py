@@ -1,12 +1,15 @@
 import json
 import math
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from unittest import mock
 
 from fleet_bridge.http_client import HttpResponse
+from fleet_bridge.path_cdr import decode_path_xy
 from fleet_bridge.planned_path import PlannedPathPacing, PlannedPathTracker, follows_path, thin_path
 from fleet_bridge.protocol import build_report, serialize_report
 from fleet_bridge.worker import ReportState, WorkerConfig
+from test_path_cdr import FIXTURE, FIXTURE_POINTS, encode_path
 
 NOW = datetime(2026, 12, 2, 8, 0, 0, tzinfo=timezone.utc)
 STREAM_ID = '90eb5a67-dfea-48b0-aea1-ef3ed6d98695'
@@ -108,6 +111,48 @@ class PlannedPathTrackerTests(unittest.TestCase):
         path.on_plan('map', [(0.123456, -1.98765), (1.0, 1.0)])
 
         self.assertEqual({'x': 0.123, 'y': -1.988}, path.current()['points'][0])
+
+    def test_a_serialized_plan_is_reported_like_a_decoded_one(self):
+        received = [NOW, NOW + timedelta(seconds=3)]
+        path = PlannedPathTracker('map', 0.1, 50, wall_clock=lambda: received.pop(0))
+        path.on_plan_raw(FIXTURE)
+        self.assertIsNone(path.current())  # no goal yet; the plan is kept for when it starts
+
+        path.on_goal_status([EXECUTING])
+        current = path.current()
+
+        # capturedAt is when the plan arrived, not when a report read it.
+        self.assertEqual('2026-12-02T08:00:00.000000Z', current['capturedAt'])
+        self.assertEqual([{'x': round(x, 3), 'y': round(y, 3)} for x, y in FIXTURE_POINTS], current['points'])
+        self.assertEqual(current, path.current())
+
+    def test_replans_between_two_reads_are_never_decoded(self):
+        path = tracker()
+        path.on_goal_status([EXECUTING])
+        with mock.patch('fleet_bridge.planned_path.decode_path_xy', wraps=decode_path_xy) as decode:
+            for end in (1.0, 2.0, 3.0):
+                path.on_plan_raw(encode_path('map', [('', 0.0, 0.0), ('', end, 0.0)]))
+            self.assertEqual({'x': 3.0, 'y': 0.0}, path.current()['points'][-1])
+            path.current()
+        self.assertEqual(1, decode.call_count)
+
+    def test_an_unreadable_or_foreign_serialized_plan_clears_the_path(self):
+        path = tracker()
+        path.on_goal_status([EXECUTING])
+        for raw in (FIXTURE[:-3], encode_path('odom', [('', 0.0, 0.0), ('', 1.0, 0.0)])):
+            with self.subTest(size=len(raw)):
+                path.on_plan_raw(FIXTURE)
+                self.assertIsNotNone(path.current())
+                path.on_plan_raw(raw)
+                self.assertIsNone(path.current())
+
+    def test_a_serialized_plan_of_an_ended_goal_is_dropped(self):
+        path = tracker()
+        path.on_goal_status([EXECUTING])
+        path.on_plan_raw(FIXTURE)
+        path.on_goal_status([SUCCEEDED])
+        path.on_goal_status([ACCEPTED])
+        self.assertIsNone(path.current())
 
     def test_rejects_limits_the_backend_would_refuse(self):
         with self.assertRaises(ValueError):

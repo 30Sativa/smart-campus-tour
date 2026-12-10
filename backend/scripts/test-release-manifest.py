@@ -21,7 +21,7 @@ VALID_MANIFEST = {
     "api_image": "ghcr.io/30sativa/smart-campus-tour/backend@sha256:" + "b" * 64,
     "db_init_image": "ghcr.io/30sativa/smart-campus-tour/backend-db-init@sha256:" + "c" * 64,
     "db_init_source_sha": "9" * 40,
-    "database_schema_version": "1.26",
+    "database_schema_version": "1.33",
     "sdk_image": "mcr.microsoft.com/dotnet/sdk@sha256:" + "d" * 64,
     "runtime_image": "mcr.microsoft.com/dotnet/aspnet@sha256:" + "e" * 64,
     "sqlserver_image": "mcr.microsoft.com/mssql/server@sha256:" + "f" * 64,
@@ -48,7 +48,7 @@ class ReleaseManifestTests(unittest.TestCase):
             "api_image=" + VALID_MANIFEST["api_image"] + "\n" +
             "db_init_image=" + VALID_MANIFEST["db_init_image"] + "\n" +
             "db_init_source_sha=" + VALID_MANIFEST["db_init_source_sha"] + "\n" +
-            "database_schema_version=1.26\n" +
+            "database_schema_version=1.33\n" +
             "sqlserver_image=" + VALID_MANIFEST["sqlserver_image"] + "\n",
             output,
         )
@@ -58,7 +58,13 @@ class ReleaseManifestTests(unittest.TestCase):
         workflow = (repo / ".github/workflows/backend-verify.yml").read_text(encoding="utf-8")
         versions = re.findall(r'echo "database_schema_version=([^"\n]+)"', workflow)
         self.assertEqual(1, len(versions))
-        manifest = dict(VALID_MANIFEST, database_schema_version=versions[0])
+        version = versions[0]
+        # The workflow echoes its single workflow-level env value; resolve it to what the job emits.
+        if version == "$DATABASE_SCHEMA_VERSION":
+            declared = re.findall(r'^  DATABASE_SCHEMA_VERSION: "([^"\n]+)"$', workflow, re.MULTILINE)
+            self.assertEqual(1, len(declared))
+            version = declared[0]
+        manifest = dict(VALID_MANIFEST, database_schema_version=version)
         result, output = self.validate(json.dumps(manifest))
         self.assertEqual(0, result.returncode, result.stderr)
         values = dict(line.split("=", 1) for line in output.splitlines())
@@ -72,7 +78,7 @@ class ReleaseManifestTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
 
     def test_unsupported_schema_is_rejected_without_outputs(self) -> None:
-        for version in ("1.25", "1.27", "", None, 1.26):
+        for version in ("1.32", "1.34", "", None, 1.33):
             with self.subTest(version=version):
                 manifest = dict(VALID_MANIFEST, database_schema_version=version)
                 result, output = self.validate(json.dumps(manifest))

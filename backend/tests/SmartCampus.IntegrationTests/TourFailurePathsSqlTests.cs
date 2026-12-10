@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.Tours;
+using SmartCampus.Application.Features.Tours.Commands.ContinueTourAfterRestart;
 using SmartCampus.Application.Features.Tours.Commands.EndTourEarly;
 using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
 using SmartCampus.Application.Features.Tours.Commands.ReconcileRobotCommand;
@@ -8,6 +9,7 @@ using SmartCampus.Application.Features.Tours.Commands.RecoverTourAfterRestart;
 using SmartCampus.Application.Features.Tours.Commands.ReleaseRobotInspection;
 using SmartCampus.Application.Features.Tours.Commands.RetryTourLeg;
 using SmartCampus.Application.Features.Tours.Commands.SweepRobotCommand;
+using SmartCampus.Application.Features.Tours.Queries.GetTour;
 using SmartCampus.Domain.Entities;
 using static SmartCampus.IntegrationTests.TourHappyPathSqlTests;
 using World = SmartCampus.IntegrationTests.TourStartPreflightSqlTests.World;
@@ -397,9 +399,57 @@ public sealed class TourFailurePathsSqlTests
         Assert.Equal(("RUNNING", "NEEDS_ASSISTANCE", "BackendRestarted"), (tour.State, tour.OperationalStatus, tour.AssistanceReason));
         var command = await db.RobotCommands.AsNoTracking().SingleAsync();
         Assert.Equal((goTo.Id, "EXPIRED", "BACKEND_RESTARTED"), (command.Id, command.State, command.ReasonCode));
-        // Resuming after a restart is a separate decision: an EXPIRED leg does not make it retryable.
+        // ADR-0087: nothing moved by itself; the withdrawn GoTo never reached the robot, so the Operator retries it as a new
+        // leg. Continue is refused: the robot did not arrive.
         await w.Report();
-        Assert.Equal("TOUR_RETRY_NOT_ALLOWED", (await Assert.ThrowsAsync<ConflictException>(() => Retry(w))).Code);
+        Assert.Equal(ContinueTourAfterRestartCommandHandler.NotAllowedCode,
+            (await Assert.ThrowsAsync<ConflictException>(() => Continue(w))).Code);
+        Assert.True((await w.H.Send(new GetTourQuery(w.H.TourId, w.H.OperatorId))).AllowedActions!.RetryLeg.Allowed);
+        await Retry(w);
+        var retried = await Current(w);
+        Assert.Equal(("PENDING", true), (retried.State, retried.IsOpen));
+        Assert.NotEqual(goTo.LegId, retried.LegId);
+        Assert.Equal(("NORMAL", (string?)null), ((await w.H.Detail()).Execution!.OperationalStatus, (await w.H.Detail()).Execution!.AssistanceReason));
+    }
+
+    /// <summary>
+    /// The incident of 05/12/2026: the backend restarted while the robot drove a delivered leg, the robot still reached the
+    /// POI and reported it. The Operator continues from that result; no command is created (ADR-0087).
+    /// </summary>
+    [SchemaV11Fact]
+    public async Task Restart_ThenALateArrival_TheOperatorContinuesAtThePoi_WithoutANewCommand()
+    {
+        await using var w = await World.Create(enabled: true);
+        await Start(w);
+        var goTo = await Delivered(w);
+        await Result(w, goTo, "ACCEPTED");
+        await w.H.Send(new RecoverTourAfterRestartCommand(w.H.TourId));
+        var waiting = await w.H.Send(new GetTourQuery(w.H.TourId, w.H.OperatorId));
+        Assert.Equal(ContinueTourAfterRestartCommandHandler.NotAllowedCode, waiting.AllowedActions!.ContinueAfterRestart!.BlockedBy.Single());
+
+        await Result(w, goTo, "TERMINAL", "ARRIVED");
+        var arrived = await w.H.Send(new GetTourQuery(w.H.TourId, w.H.OperatorId));
+        Assert.Equal(("NEEDS_ASSISTANCE", "NAVIGATING", "ARRIVED"),
+            (arrived.Execution!.OperationalStatus, arrived.Execution.CurrentStep, arrived.Execution.Command!.State));
+        Assert.True(arrived.AllowedActions!.ContinueAfterRestart!.Allowed);
+        Assert.False(arrived.AllowedActions.RetryLeg.Allowed);
+        // Only the Operator.
+        await Assert.ThrowsAsync<ForbiddenException>(async () => await w.H.Send(new ContinueTourAfterRestartCommand(w.H.TourId, w.H.StaffId,
+            new(Guid.NewGuid(), await w.H.Version()))));
+
+        await Continue(w);
+        var detail = await w.H.Detail();
+        Assert.Equal(("NORMAL", (string?)null, "OBSERVING", goTo.RouteRevisionStopId),
+            (detail.Execution!.OperationalStatus, detail.Execution.AssistanceReason, detail.Execution.CurrentStep, detail.Execution.LastArrivedRevisionStopId));
+        Assert.NotNull(detail.Execution.DwellDeadlineAt);
+        await using var db = w.H.Context();
+        Assert.Single(await db.RobotCommands.AsNoTracking().ToArrayAsync());
+        var continued = await db.TourEvents.AsNoTracking().SingleAsync(e => e.EventType == TourLifecycleEvents.ContinuedAfterRestart);
+        Assert.Equal(((Guid?)goTo.Id, "ARRIVED", (Guid?)w.H.OperatorId), (continued.CommandId, continued.ReasonCode, continued.ActorUserId));
+        Assert.Single(await db.TourEvents.AsNoTracking().Where(e => e.EventType == TourLifecycleEvents.StopArrived).ToArrayAsync());
+        // Moving on is a separate press with its own checks.
+        await w.Report();
+        Assert.True((await w.H.Send(new GetTourQuery(w.H.TourId, w.H.OperatorId))).AllowedActions!.Next.Allowed);
     }
 
     [SchemaV11Fact]
@@ -460,6 +510,7 @@ public sealed class TourFailurePathsSqlTests
 
     private static async Task EndEarly(World w) => await w.H.Send(new EndTourEarlyCommand(w.H.TourId, w.H.OperatorId, new(Guid.NewGuid(), await w.H.Version(), "Mưa lớn")));
     private static async Task Retry(World w) => await w.H.Send(new RetryTourLegCommand(w.H.TourId, w.H.OperatorId, new(Guid.NewGuid(), await w.H.Version())));
+    private static async Task Continue(World w) => await w.H.Send(new ContinueTourAfterRestartCommand(w.H.TourId, w.H.OperatorId, new(Guid.NewGuid(), await w.H.Version())));
     private static Task Reconcile(World w, Guid command) => w.H.Send(new ReconcileRobotCommandCommand(w.H.TourId, command, w.H.OperatorId, new(Guid.NewGuid(), "Đã xem tại chỗ")));
 
     private static async Task<Guid> RobotId(World w)

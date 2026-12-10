@@ -5,12 +5,13 @@ using SmartCampus.Application.Features.Accounts.Queries.GetAccounts;
 using SmartCampus.Application.Features.Accounts.Queries.GetAccounts.Dtos;
 using SmartCampus.Application.Features.Registrations;
 using SmartCampus.Domain.Entities;
+using SmartCampus.Infrastructure.Persistence.Extensions;
 
 namespace SmartCampus.Infrastructure.Persistence.Repositories;
 
 public sealed class EfAccountRepository(ApplicationDbContext dbContext) : IAccountRepository
 {
-    public async Task<PagedResult<AccountListEntry>> ListAccountsAsync(
+    public Task<PagedResult<AccountListEntry>> ListAccountsAsync(
         string? search,
         AccountSort sort,
         int page,
@@ -24,12 +25,7 @@ public sealed class EfAccountRepository(ApplicationDbContext dbContext) : IAccou
                 user.Username.Contains(search) || user.FullName.Contains(search));
         }
 
-        var orderedUsers = ApplySort(users, sort);
-        var totalItems = await orderedUsers.LongCountAsync(cancellationToken);
-        var offset = (int)Math.Min((long)(page - 1) * pageSize, int.MaxValue);
-        var items = await orderedUsers
-            .Skip(offset)
-            .Take(pageSize)
+        return ApplySort(users, sort)
             .Select(user => new AccountListEntry(
                 user.Id,
                 user.Username,
@@ -42,9 +38,7 @@ public sealed class EfAccountRepository(ApplicationDbContext dbContext) : IAccou
                 user.IsActive,
                 user.CreatedAt,
                 user.UpdatedAt))
-            .ToArrayAsync(cancellationToken);
-
-        return new PagedResult<AccountListEntry>(items, page, pageSize, totalItems);
+            .ToPagedResultAsync(page, pageSize, cancellationToken);
     }
 
     public Task<bool> NormalizedUsernameExistsAsync(

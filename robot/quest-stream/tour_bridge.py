@@ -5,20 +5,30 @@ step, visit id, the stop it is at or driving to, and that stop's approved narrat
 reads). ``TourBridge`` turns those answers into events the headset app long-polls:
 
     GET  /quest/events?after=<seq>&wait=<s>
-         -> {"seq": 12, "state": "observing", "current_stop": "<id>", "target_stop": "",
+         -> {"seq": 12, "state": "observing", "current_stop": "<id>", "target_stop": "", "now": 1764756000.25,
              "events": [{"seq": 12, "type": "arrived", "stop_id": "<id>", "name": "Thư viện",
-                         "narration": "...", "target_stop": "", "target_name": ""}]}
+                         "narration": "...", "target_stop": "", "target_name": "",
+                         "narration_starts_at": 1764756006.0,
+                         "narration_audio_url": "https://<backend>/api/narration-audio/<id>"}]}
     POST /quest/narration  {"stop_id": "<id>", "state": "started|finished"}   (logged only)
 
 Types: ``arrived`` (a new visit, OBSERVING and not held: the MC presents the stop), ``departed`` (NAVIGATING
 towards a new stop, or returning to the end: the MC asks everyone to follow), ``cancelled`` (the Tour is no longer
 running: the MC stops talking). Stdlib only, like server.py.
+
+Narration clock (docs/architecture.md): ``narration_starts_at`` is when the Student page starts the same narration,
+in this NUC's epoch seconds (server.py converts the backend's time with the poll's ``serverTime``), or null when the
+backend does not know it. ``now`` is this NUC's time when the answer is sent, so the headset can convert it to its own
+clock. ``narration_audio_url`` is the server's HoaiMy file the page plays (empty without the server voice); the
+headset times its subtitles from that file's length so they follow the voice.
 """
 
 from __future__ import annotations
 
 import collections
+import datetime
 import hmac
+import re
 import json
 import logging
 import ssl
@@ -37,6 +47,25 @@ END_STOP = "end"
 END_NAME = "điểm kết thúc"
 MAX_WAIT = 55.0
 
+_FRACTION = re.compile(r"\.(\d+)")
+
+
+def parse_server_time(text) -> Optional[float]:
+    """Epoch seconds of a backend ISO-8601 time ("2026-12-03T10:00:00.1234567+00:00" or "...Z"), or None.
+
+    .NET writes one to seven fractional digits, while Python 3.10's ``fromisoformat`` takes only three or six; a time
+    without an offset is not trusted, because the NUC and the server may sit in different zones."""
+    if not isinstance(text, str) or not text:
+        return None
+    cleaned = _FRACTION.sub(lambda m: "." + m.group(1)[:6].ljust(6, "0"), text.strip(), count=1)
+    if cleaned.endswith(("Z", "z")):
+        cleaned = cleaned[:-1] + "+00:00"
+    try:
+        moment = datetime.datetime.fromisoformat(cleaned)
+    except ValueError:
+        return None
+    return moment.timestamp() if moment.tzinfo is not None else None
+
 
 class TourBridge:
     """Keeps the last few Tour events and wakes long-polling headsets when a new one arrives."""
@@ -44,6 +73,7 @@ class TourBridge:
     def __init__(self, clock: Callable[[], float] = time.time, keep: int = 50):
         self._cond = threading.Condition()
         # Starts from the clock so a restarted NUC never reuses a sequence number the headset has already seen.
+        self._clock = clock
         self._seq = int(clock() * 1000)
         self._events: collections.deque = collections.deque(maxlen=keep)
         self._state = "idle"
@@ -80,6 +110,9 @@ class TourBridge:
             narration = str(tour.get("narrationText") or "")
             visit = str(tour.get("visitId") or "")
             held = bool(tour.get("isHeld"))
+            starts_at = tour.get("narrationStartsAtEpoch")
+            starts_at = float(starts_at) if isinstance(starts_at, (int, float)) else None
+            audio_url = str(tour.get("narrationAudioUrl") or "")
 
             if step == "OBSERVING" and stop_id:
                 self._current, self._target, self._departed_to = stop_id, "", None
@@ -88,7 +121,8 @@ class TourBridge:
                 elif visit and visit != self._announced_visit:
                     self._announced_visit = visit
                     self._state = "observing"
-                    self._emit("arrived", stop_id=stop_id, name=name, narration=narration)
+                    self._emit("arrived", stop_id=stop_id, name=name, narration=narration,
+                               narration_starts_at=starts_at, narration_audio_url=audio_url)
                     log.info("TOUR_BRIDGE arrived at %s (%s), narration %d chars", name or stop_id, stop_id,
                              len(narration))
                 else:
@@ -128,6 +162,7 @@ class TourBridge:
                 "state": self._state,
                 "current_stop": self._current,
                 "target_stop": self._target,
+                "now": round(self._clock(), 3),
                 "events": self._events_after(after) if after >= 0 else [],
             }
 
@@ -142,10 +177,14 @@ class TourBridge:
         return [dict(e) for e in self._events if e["seq"] > after]
 
     def _emit(self, kind: str, stop_id: str = "", name: str = "", narration: str = "", target_stop: str = "",
-              target_name: str = "") -> None:
+              target_name: str = "", narration_starts_at: Optional[float] = None,
+              narration_audio_url: str = "") -> None:
         self._seq += 1
         self._events.append({"seq": self._seq, "type": kind, "stop_id": stop_id, "name": name,
-                             "narration": narration, "target_stop": target_stop, "target_name": target_name})
+                             "narration": narration, "target_stop": target_stop, "target_name": target_name,
+                             "narration_starts_at": (round(narration_starts_at, 3)
+                                                     if narration_starts_at is not None else None),
+                             "narration_audio_url": narration_audio_url})
 
     def _reset(self) -> None:
         self._state, self._current, self._target = "idle", "", ""

@@ -45,8 +45,9 @@ export function HeadHomeButton({ tourId, isOperator, operatorName, step, compact
     },
   })
 
+  // Always secondary: on the start page the one filled button is Mở Tour, and in the live head panel it sits beside the arrows.
   return <div className="space-y-2">
-    <button type="button" className={`${buttonClass(compact ? 'secondary' : 'primary', 'sm')} w-full`} disabled={Boolean(lock) || busy}
+    <button type="button" className={`${buttonClass('secondary', 'sm')} w-full`} disabled={Boolean(lock) || busy}
       onClick={home} aria-describedby={compact && lock ? undefined : `head-home-${tourId}`}>
       <LocateFixed size={16} aria-hidden="true" />{line.homing ? 'Đang canh chỉnh…' : 'Tự canh chỉnh đầu camera'}
     </button>

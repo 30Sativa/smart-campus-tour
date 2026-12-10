@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using MediatR;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
@@ -40,13 +41,13 @@ public sealed class EndTourEarlyCommandHandler(ITourManagementRepository reposit
         var byBackupStaff = tour.OperatorUserId != command.Actor;
         // Read after locking the Tour: the heartbeat writer owns the same root before touching presence.
         var lastSeen = await repository.GetOperatorLastSeenAsync(tour.Id, ct);
-        if (byBackupStaff) TourOperatorPresencePolicy.EnsureBackupAllowed(lastSeen, now, settings.OperatorDisconnectEndEarlyMinutes);
+        if (byBackupStaff) TourOperatorPresencePolicy.EnsureBackupAllowed(lastSeen, tour.StartedAt, now, settings.OperatorDisconnectEndEarlyMinutes);
         RowVersionToken.EnsureCurrent(tour.RowVersion, command.Request.ExpectedRowVersion);
 
         var robotId = tour.AssignedRobotId!.Value;
         var goTo = await repository.LockOpenGoToAsync(tour.Id, ct);
         if (goTo is not null)
-            StopLeg(tour, goTo, command.Actor, reason, now);
+            await StopLegAsync(tour, goTo, command.Actor, reason, now, ct);
         // ADR-0065 rule 4: an open ballot closes; nothing is chosen since the robot does not go on.
         await TourVoting.CloseOpenBallotAsync(repository, votes, revisions, tour, decide: false, command.Actor, now, ct);
         tour.EndEarly(reason, now);
@@ -75,14 +76,20 @@ public sealed class EndTourEarlyCommandHandler(ITourManagementRepository reposit
         return new(tour.Id);
     }
 
-    private void StopLeg(Tour tour, RobotCommand goTo, Guid actor, string reason, DateTimeOffset now)
+    private async Task StopLegAsync(Tour tour, RobotCommand goTo, Guid actor, string reason, DateTimeOffset now, CancellationToken ct)
     {
         // An UNKNOWN GoTo may or may not be running. It stays UNKNOWN for Reconcile, but a Cancel is still queued as a best
         // effort for whichever stream polls next; delivering or acknowledging it does not prove the robot stopped.
         var withdrawn = goTo.State == RobotCommandStates.Pending;
-        var cancel = withdrawn ? null : RobotCommand.CancelOf(goTo, now, actor);
+        // A Pause the robot has not answered yet already holds the leg's one open Cancel: that request stands for the end too.
+        // Its late result no longer pauses anything, since the Tour is no longer running.
+        var cancel = withdrawn ? null : await repository.LockOpenCancelAsync(goTo.Id, ct);
         if (withdrawn) goTo.Expire(now, "WITHDRAWN");
-        else repository.Add(cancel!);
+        else if (cancel is null)
+        {
+            cancel = RobotCommand.CancelOf(goTo, now, actor);
+            repository.Add(cancel);
+        }
         repository.AddEvent(new TourEvent
         {
             TourId = tour.Id, EventType = withdrawn ? TourLifecycleEvents.LegWithdrawn : TourLifecycleEvents.LegCancelRequested,

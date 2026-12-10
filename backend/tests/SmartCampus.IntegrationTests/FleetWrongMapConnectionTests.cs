@@ -46,12 +46,16 @@ public sealed class FleetWrongMapConnectionTests
         clock.Advance(TimeSpan.FromMinutes(1));
         Assign(newMap);
         clock.Advance(TimeSpan.FromSeconds(1));
-        await Assert.ThrowsAsync<ConflictException>(() => SendAsync(oldMap));
+        var refusal = await Assert.ThrowsAsync<ConflictException>(() => SendAsync(oldMap));
+        // The robot's AWAITING_MAP log names the map it waits for from these (ADR-0090).
+        Assert.Equal("MAP_CONTEXT_MISMATCH", refusal.Code);
+        Assert.Equal(["tang-6-v1"], refusal.FieldErrors!["assignedMapKey"]);
+        Assert.Equal(["map"], refusal.FieldErrors!["assignedFrameId"]);
 
         var row = await ListAsync();
         Assert.Equal("WRONG_MAP", row.ConnectionStatus);
         Assert.Equal(new FleetRejectedReportView("test123-v1", "map", clock.GetUtcNow(),
-            "Robot đang gửi dữ liệu theo test123-v1, bị từ chối vì đang gán tang-6-v1. Đổi MapKey/FrameId trên MiniPC."),
+            "Robot đang chạy bản đồ test123-v1, chờ robot tự nạp tang-6-v1. Bấm Nạp lại nếu quá 10 phút."),
             row.LastRejectedReport);
         Assert.Equal("CONFIGURE_MINIPC", row.Readiness.NextStep);
     }
@@ -120,7 +124,7 @@ public sealed class FleetWrongMapConnectionTests
         Assign(newMap);
         await Assert.ThrowsAsync<ConflictException>(() => SendAsync(newMap, frameId: "odom"));
 
-        Assert.Equal("Robot đang gửi dữ liệu theo FrameId odom, bị từ chối vì đang gán tang-6-v1 với FrameId map. Đổi MapKey/FrameId trên MiniPC.",
+        Assert.Equal("Robot đang chạy bản đồ tang-6-v1 (FrameId odom), chờ robot tự nạp tang-6-v1 (FrameId map). Bấm Nạp lại nếu quá 10 phút.",
             (await ListAsync()).LastRejectedReport?.Message);
     }
 
@@ -169,12 +173,14 @@ public sealed class FleetWrongMapConnectionTests
     {
         public Task<IReadOnlyList<Robot>> ListPhysicalRobotsAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Robot>>([robot]);
+        public Task<IReadOnlyList<RobotCommand>> ListOpenLoadMapCommandsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<RobotCommand>>([]);
         public Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<MapDeploymentCheck>>([]);
         public Task<IReadOnlyList<UpcomingTourTarget>> ListUpcomingTourTargetsAsync(DateTimeOffset from, DateTimeOffset to,
             CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<UpcomingTourTarget>>([]);
-        public Task<bool> RobotCodeExistsAsync(string robotCode, CancellationToken cancellationToken) => Task.FromResult(false);
-        public void Add(Robot robot) => throw new NotSupportedException();
-        public void AddAuditLog(AuditLog auditLog) => throw new NotSupportedException();
+        public Task<IReadOnlyList<string>> ListRobotCodesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> TryInsertRegisteredRobotAsync(Robot robot, AuditLog auditLog, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 }

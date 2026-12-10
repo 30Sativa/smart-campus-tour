@@ -21,4 +21,10 @@ public interface IStreamEntitlementReader
 
     /// <summary>ADR-0063: the stored fallback video reference of a RUNNING Tour, or null.</summary>
     Task<string?> RunningTourFallbackVideoAsync(Guid tourId, CancellationToken ct);
+
+    /// <summary>
+    /// ADR-0075 stage 2: the POI the Operator chose for a RUNNING Tour's fallback video, with the newest marks; null when
+    /// the Tour is not RUNNING or has no fallback video.
+    /// </summary>
+    Task<FallbackVideoSelection?> RunningTourFallbackSelectionAsync(Guid tourId, CancellationToken ct);
 }
