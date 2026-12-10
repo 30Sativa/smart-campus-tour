@@ -89,8 +89,9 @@ async function waitForScene(page: Page, name = 'Bản đồ 3D', robot = true) {
   return twin
 }
 
-test('desktop: the Twin is the main view and the robot camera floats in a lens tied to the robot', async ({ page }) => {
-  await page.setViewportSize({ width: 1366, height: 768 })
+// Under 1200px (a tablet on its side) the page floats over the Twin; from 1200px it is a console (next test).
+test('tablet landscape: the Twin is the main view and the robot camera floats in a lens tied to the robot', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 768 })
   const api = await mockApi(page, null, viewerTwinHandlers)
   const glb = glbRequests(page)
   await keepTwinOnSoftwareGl(page)
@@ -106,13 +107,14 @@ test('desktop: the Twin is the main view and the robot camera floats in a lens t
   const small = await lens.boundingBox()
   expect(small!.width).toBeLessThan(stage!.width / 2)
   // Owner update 09/12/2026: the Twin fills the window; the header, the lens and the panel float over it.
-  expect(stage!.width).toBeGreaterThan(1300)
+  expect(stage!.width).toBeGreaterThan(1050)
   expect(stage!.height).toBeGreaterThan(700)
+  await expect(page.locator('.st-tw')).not.toHaveAttribute('data-layout', 'console')
   const header = await page.locator('.st-header__inner').boundingBox()
   expect(small!.y).toBeGreaterThan(header!.y + header!.height)
   // Once the scene has placed the robot, a dotted line runs from the lens to it.
   await expect(page.locator('.st-tw__leader path')).toHaveAttribute('d', /^M/)
-  await page.screenshot({ path: 'e2e-results/viewer-twin-1366.png' })
+  await page.screenshot({ path: 'e2e-results/viewer-twin-1100.png' })
 
   // The side panel folds to a rail of tab icons and a tab opens it again.
   const panel = page.getByRole('region', { name: 'Thông tin buổi tham quan' })
@@ -123,7 +125,7 @@ test('desktop: the Twin is the main view and the robot camera floats in a lens t
   await expect.poll(async () => (await panel.boundingBox())!.width, { timeout: 30_000 }).toBeLessThan(100)
   await expect(panel.getByRole('tab', { name: 'Lộ trình' })).toBeVisible()
   await page.waitForTimeout(600)
-  await page.screenshot({ path: 'e2e-results/viewer-twin-1366-rail.png' })
+  await page.screenshot({ path: 'e2e-results/viewer-twin-1100-rail.png' })
   await panel.getByRole('tab', { name: 'Lộ trình' }).click()
   await expect(page.locator('.st-tw')).not.toHaveAttribute('data-panel', 'rail')
   await expect.poll(async () => (await panel.boundingBox())!.width, { timeout: 30_000 }).toBeGreaterThan(wide - 2)
@@ -138,7 +140,7 @@ test('desktop: the Twin is the main view and the robot camera floats in a lens t
   expect((await lens.boundingBox())!.width).toBeGreaterThan(stage!.width * 0.9)
   await expect(page.locator('.st-tw__leader path')).toHaveAttribute('d', '')
   await page.waitForTimeout(800)
-  await page.screenshot({ path: 'e2e-results/viewer-twin-1366-swapped.png' })
+  await page.screenshot({ path: 'e2e-results/viewer-twin-1100-swapped.png' })
   await page.getByRole('button', { name: 'Đổi chỗ video và bản đồ' }).click()
 
   // Folding the camera leaves one button to bring it back.
@@ -160,24 +162,43 @@ test('desktop: the Twin is the main view and the robot camera floats in a lens t
   expectOnlyOwnTour(api.requests)
 })
 
-test('viewer layout: no journey column, the event strip and activity under the Twin, light and dark', async ({ page }) => {
+test('console: from 1200px the stop, the route and the event log on the left, the Twin in the middle, the camera and the tabs on the right, light and dark', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   const api = await mockApi(page, null, viewerTwinBallotHandlers())
   await keepTwinOnSoftwareGl(page)
   await page.goto(`/tour/${STUDENT_TOUR_ID}`)
   const twin = await waitForScene(page)
-  // The Twin starts at the page's left edge: there is no journey column; the panel shows the progress.
-  await expect(page.getByRole('complementary')).toHaveCount(0)
-  expect((await twin.boundingBox())!.x).toBeLessThan(40)
-  await expect(page.getByRole('region', { name: 'Thông tin buổi tham quan' }).getByRole('progressbar', { name: 'Tiến độ hành trình' })).toBeVisible()
-  const feed = page.getByRole('region', { name: 'Dòng sự kiện' })
+  await expect(page.locator('.st-tw')).toHaveAttribute('data-layout', 'console')
+  // Owner update 10/12/2026: nothing floats over the Twin; it has the middle column to itself.
+  const side = page.getByRole('complementary', { name: 'Hành trình buổi tham quan' })
+  const panel = page.getByRole('region', { name: 'Thông tin buổi tham quan' })
+  const lens = page.getByRole('region', { name: 'Video trực tiếp từ camera robot' })
+  const [sideBox, twinBox, panelBox, lensBox] = await Promise.all([side, twin, panel, lens].map(async l => (await l.boundingBox())!))
+  expect(twinBox.x).toBeGreaterThanOrEqual(sideBox.x + sideBox.width)
+  expect(panelBox.x).toBeGreaterThanOrEqual(twinBox.x + twinBox.width)
+  expect(lensBox.x).toBeGreaterThanOrEqual(twinBox.x + twinBox.width)
+  expect(lensBox.y + lensBox.height).toBeLessThanOrEqual(panelBox.y)
+  expect(twinBox.width).toBeGreaterThan(600)
+  await expect(page.locator('.st-tw__leader')).toBeHidden()
+  await expect(side.getByRole('progressbar', { name: 'Tiến độ hành trình' })).toBeVisible()
+  await expect(side.getByRole('region', { name: 'Lộ trình' }).getByText('Bạn đang ở đây')).toBeVisible()
+  await expect(panel.getByRole('tab', { name: 'Lộ trình' })).toHaveCount(0)
+  const feed = side.getByRole('region', { name: 'Dòng sự kiện' })
   const mine = feed.getByRole('list', { name: 'Hoạt động của bạn' })
   await expect(mine).toBeVisible()
   await expect(feed.getByText('Bạn đã vào xem buổi tham quan')).toBeVisible()
   await expect(feed.getByText('Đang mở bầu chọn điểm đến tiếp theo')).toBeVisible()
-  expect((await feed.boundingBox())!.y).toBeGreaterThan((await twin.boundingBox())!.y + 200)
   await expect(twin.getByRole('button', { name: 'Theo robot' })).toBeVisible()
   await page.screenshot({ path: 'e2e-results/viewer-layout-1366-light.png' })
+
+  // Swapping still trades the two boxes in place: the video takes the middle, the Twin the camera card.
+  await lens.locator('.st-video').evaluate(element => element.setAttribute('data-kept', 'yes'))
+  await page.getByRole('button', { name: 'Đổi chỗ video và bản đồ' }).click()
+  await expect(lens.locator('.st-video')).toHaveAttribute('data-kept', 'yes')
+  await expect(twin.locator('canvas')).toHaveCount(1)
+  await expect.poll(async () => (await lens.boundingBox())!.width).toBeGreaterThan(600)
+  await page.getByRole('button', { name: 'Đổi chỗ video và bản đồ' }).click()
+  await expect.poll(async () => (await twin.boundingBox())!.width).toBeGreaterThan(600)
 
   // A vote cast on the map is told in the strip and counted in the activity chips.
   await twin.getByRole('button', { name: 'Bầu Khu thực hành' }).click()
@@ -198,8 +219,12 @@ test('viewer layout: no journey column, the event strip and activity under the T
   await page.getByRole('tab', { name: /Bản đồ 2D/ }).click()
   await page.getByLabel('Bản đồ 2D').getByRole('button', { name: 'Xem 3D' }).click()
   await waitForScene(page)
-  await expect(mine).toBeHidden()
-  await expect(feed.locator('ol > li').nth(1)).toBeHidden()
+  // Below 1200px the left column is gone and the strip floats over the Twin again (its toast fades after 3.6 s).
+  await expect(side).toHaveCount(0)
+  const strip = page.getByRole('region', { name: 'Dòng sự kiện' })
+  await expect(strip.locator('ol > li')).not.toHaveCount(0)
+  await expect(strip.getByRole('list', { name: 'Hoạt động của bạn' })).toBeHidden()
+  await expect(strip.locator('ol > li').nth(1)).toBeHidden()
   await page.screenshot({ path: 'e2e-results/viewer-layout-390-dark.png' })
   expectOnlyOwnTour(api.requests)
 })
