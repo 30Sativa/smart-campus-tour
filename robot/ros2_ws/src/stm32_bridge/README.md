@@ -283,8 +283,8 @@ ros2 run tf2_tools view_frames
 | `max_wheel_speed_mm_s` | `250.0` | Peak wheel speed limit for pair scaling, mm/s |
 | `send_rate_hz` | `20.0` | Periodic serial read rate and repeat of the current command (keepalive); a new `/cmd_vel` is sent as it arrives (`docs/nav2-baseline-v4.md`) |
 | `cmd_timeout` | `0.5` | Send STOP after this many seconds without `/cmd_vel` |
-| `invert_left` | `true` | Flip left **command** sign only (does not affect odometry) |
-| `invert_right` | `true` | Flip right **command** sign only (does not affect odometry) |
+| `invert_left` | `false` | Flip left **command** sign only (does not affect odometry) |
+| `invert_right` | `false` | Flip right **command** sign only (does not affect odometry) |
 | `odom_invert_left` | `false` | Flip left feedback count sign for **odometry only** |
 | `odom_invert_right` | `false` | Flip right feedback count sign for **odometry only** |
 | `speed_scale` | `1.0` | Scale wheel commands before invert and pair scaling |

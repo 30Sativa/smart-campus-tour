@@ -307,6 +307,13 @@ clear được trong nón camera, nên vật đã bị dọn đi trong lúc robo
 khác sẽ còn nguyên vết cho tới khi robot quay lại nhìn. Phải test thật —
 acceptance test D bên dưới.
 
+Chế độ camera (`robot nav --camera`, ADR-0068) thêm node `depth_lidar_filter`:
+lớp depth chỉ đánh dấu điểm depth **không** nằm cách ≤ 8 cm chỗ LiDAR vừa thấy
+vật (0.4 s gần nhất, khung odom), nên vết người, tường, cột chỉ nằm ở lớp LiDAR
+và được LiDAR tự xoá. Nguồn `floor_clearing` (chỉ xoá, dùng cả điểm sàn) xoá vết
+khi camera thấy sàn phía sau, từ 0.65 m. Recovery Spin thành Wait 5 s.
+`robot/docs/depth-camera.md` mục 6.5.
+
 ### Sonar — giới hạn, đọc kỹ trước khi tin
 
 Thiết kế hiện tại, số liệu vùng phủ và quy trình nghiệm thu: `robot/docs/sonar-perception.md`.

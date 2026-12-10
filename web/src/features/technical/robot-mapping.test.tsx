@@ -456,10 +456,18 @@ describe('ADR-0092 robot mapping on the web', () => {
       await waitFor(() => expect(image.getAttribute('src')).toMatch(/^blob:preview-/))
       expect(previewCalls).toBe(1)
       const panel = within(screen.getByRole('region', { name: 'Phiên quét' }))
-      expect(panel.getByText('Robot 5 (amr_05)')).toBeInTheDocument()
       expect(panel.getByText(/^2 phút \d+ giây$/)).toBeInTheDocument()
-      expect(panel.getByText('Lái robot bằng teleop trên MiniPC. Web chỉ hiện bản đồ đang dựng. Bấm Kết thúc khi đã đi hết khu vực.')).toBeInTheDocument()
-      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Quét bản đồ Tầng 6 thử')
+      expect(panel.getByText('Lái robot bằng teleop trên MiniPC. Bấm Kết thúc khi đã đi hết khu vực.')).toBeInTheDocument()
+      // The picture's time is printed only beside a picture.
+      expect(panel.getByText(mappingText.lastPreview(formatTime('2026-12-09T03:01:02Z')))).toBeInTheDocument()
+      const title = screen.getByRole('heading', { level: 1 })
+      expect(title).toHaveTextContent('Quét bản đồ Tầng 6 thử')
+      // Robot, area and who started it, each named once under the title (no "Robot Robot 5").
+      const header = title.closest('header') as HTMLElement
+      expect(header.querySelector('[data-meta="Robot"]')).toHaveTextContent(/^Robot 5amr_05$/)
+      expect(header.querySelector('[data-meta="Khu vực"]')).toHaveTextContent(/^Khu vực Tầng 6 thửtang-6-thu$/)
+      expect(header.querySelector('[data-meta="Bắt đầu"]')).toHaveTextContent(/ bởi Thành$/)
+      expect(header).not.toHaveTextContent(/Robot Robot/)
       // A new frame (the polled session names it) is fetched again and the old object URL is freed.
       current = session({ lastPreviewAt: '2026-12-09T03:01:05Z' })
       await waitFor(() => expect(previewCalls).toBe(2), { timeout: 5000 })
@@ -482,12 +490,14 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(waited).toHaveTextContent(/^2\d giây$/)
       // An old DTO with none of the new fields still gets a status line, the earlier way (never an empty line).
       expect(fact('Trạng thái')).toHaveTextContent(/^Đang chờ robot \(2\d giây\)$/)
-      expect(waited.firstElementChild).not.toHaveClass('text-amber-800')
+      expect(waited).not.toHaveClass('text-amber-800')
       expect(sessionPanel().queryByText(mappingText.scanTime)).not.toBeInTheDocument()
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-      // The picture area says it is waiting; the guide does not repeat it.
-      expect(await screen.findAllByText(mappingText.waitingStart)).toHaveLength(1)
-      expect(sessionPanel().queryByText(mappingText.waitingStart)).not.toBeInTheDocument()
+      // The picture area is a short note saying it waits for the first picture, with no picture time beside it.
+      expect(await screen.findAllByText(mappingText.waitingFirstImage)).toHaveLength(1)
+      expect(screen.getByText(mappingText.waitingFirstImageDetail)).toBeInTheDocument()
+      expect(screen.queryByRole('img', { name: mappingText.previewAlt('Tầng 6 thử') })).not.toBeInTheDocument()
+      expect(screen.queryByText(/Ảnh mới nhất lúc/)).not.toBeInTheDocument()
     })
 
     it('turns the wait to the warning colour after a minute, with the one hint naming robot fleet status as code', async () => {
@@ -500,7 +510,7 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(screen.getAllByRole('alert')).toHaveLength(1)
       const waited = fact(mappingText.waitingForRobot)
       expect(waited).toHaveTextContent(/^1 phút( \d+ giây)?/)
-      expect(waited.firstElementChild).toHaveClass('text-amber-800')
+      expect(waited).toHaveClass('text-amber-800')
     })
 
     it('counts "Thời gian đã quét" from the first picture and shows no waiting line once it came', async () => {
@@ -509,7 +519,7 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(await screen.findByRole('img', { name: mappingText.previewAlt('Tầng 6 thử') })).toBeInTheDocument()
       expect(fact(mappingText.scanTime)).toHaveTextContent(/^1 phút 3\d giây$/)
       expect(sessionPanel().queryByText(mappingText.waitingForRobot)).not.toBeInTheDocument()
-      expect(screen.queryByText(mappingText.waitingStart)).not.toBeInTheDocument()
+      expect(screen.queryByText(mappingText.waitingFirstImage)).not.toBeInTheDocument()
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
 
@@ -552,16 +562,25 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
 
-    it('Kết thúc sends stop, shows saving, then shows Xong + (chưa kiểm) with Gán cho robot để kiểm and Xem phiên bản', async () => {
+    it('Kết thúc sends stop, shows saving, then shows the new version (chưa kiểm) with Gán cho robot để kiểm and Xem phiên bản', async () => {
       mapVersions = [mapScanUnchecked, mapScanOldChecked]
       renderAt('/technical/maps/scans/scan-1')
       fireEvent.click(await screen.findByRole('button', { name: mappingText.finish }))
-      // The badge and the line under the facts both say it.
+      // The badge and the label over the dimmed map both say it; the bar under the map says what the robot does.
       expect(await screen.findAllByText(mappingText.saving)).toHaveLength(2)
+      expect(screen.getByText(mappingText.savingDetail)).toBeInTheDocument()
+      expect(screen.queryByTestId('robot-pose')).not.toBeInTheDocument()
       expect(posted.map(item => item.path)).toEqual(['/api/technical/mapping-sessions/scan-1/stop'])
       current = session({ state: 'COMPLETED', endedAt: new Date().toISOString(), resultMapVersionId: 'map-new', resultVersionNumber: 2, robotMapRunning: false })
-      expect(await screen.findByText('Xong: Tầng 6 thử · v2 (chưa kiểm)', undefined, { timeout: 5000 })).toBeInTheDocument()
-      expect(screen.getByRole('link', { name: mappingText.openVersion })).toHaveAttribute('href', '/technical/maps?map=map-new')
+      const result = within(await screen.findByRole('region', { name: 'Kết quả phiên quét' }, { timeout: 5000 }))
+      expect(result.getByRole('heading', { level: 2 })).toHaveTextContent('Đã tạo phiên bản v2 cho Tầng 6 thử')
+      expect(result.getByText(mappingText.doneNext)).toBeInTheDocument()
+      expect(result.getByText(mappingText.versionFact).nextElementSibling).toHaveTextContent('v2 · chưa kiểm')
+      expect(result.getByRole('link', { name: 'Xem phiên bản v2' })).toHaveAttribute('href', '/technical/maps?map=map-new')
+      // The live picture is gone once the scan ended; the page says why instead of showing an empty box.
+      expect(screen.queryByRole('region', { name: 'Phiên quét' })).not.toBeInTheDocument()
+      expect(screen.getByText(mappingText.noImageAfterEnd)).toBeInTheDocument()
+      expect(screen.queryByText(/Ảnh mới nhất lúc/)).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: mappingText.finish })).not.toBeInTheDocument()
 
       // Clicking "Gán cho robot để kiểm" opens the robot's assignment modal with the new version preselected.
@@ -582,18 +601,30 @@ describe('ADR-0092 robot mapping on the web', () => {
       fireEvent.change(confirm.getByRole('textbox'), { target: { value: 'Lái sai đường' } })
       fireEvent.click(confirm.getByRole('button', { name: mappingText.cancel }))
       await waitFor(() => expect(posted).toEqual([{ method: 'POST', path: '/api/technical/mapping-sessions/scan-1/cancel', body: { reason: 'Lái sai đường' } }]))
-      expect(await screen.findByText(mappingText.cancelled)).toBeInTheDocument()
+      const result = within(await screen.findByRole('region', { name: 'Kết quả phiên quét' }))
+      expect(result.getByRole('heading', { level: 2 })).toHaveTextContent(mappingText.cancelled)
       // The server echoes the typed note as endNote.
-      expect(screen.getByText('Lý do: Lái sai đường')).toBeInTheDocument()
+      expect(result.getByText(/^Lý do: “Lái sai đường”\./)).toHaveTextContent(mappingText.noVersion)
+      expect(result.getByText(mappingText.versionFact).nextElementSibling).toHaveTextContent(mappingText.versionNone)
+      expect(result.getByRole('link', { name: mappingText.backToMaps })).toHaveAttribute('href', '/technical/maps')
+      // Quét lại opens a new scan with the same robot and area.
+      fireEvent.click(result.getByRole('button', { name: 'Quét lại khu vực Tầng 6 thử' }))
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/technical/maps?scan=1&scanRobot=robot-5&scanArea=tang-6-thu'))
     })
 
-    it('shows a failed session\'s code and reason, and Thử lại opens a new scan on the same robot and area', async () => {
+    it('shows a failed session\'s code and reason, and Quét lại opens a new scan on the same robot and area', async () => {
       current = session({ state: 'FAILED', endReason: 'UPLOAD_FAILED', endedAt: new Date().toISOString(), robotMapRunning: false })
       renderAt('/technical/maps/scans/scan-1')
       const alert = await screen.findByRole('alert')
-      expect(alert).toHaveTextContent('Mã lỗi: UPLOAD_FAILED. Robot không tải được gói bản đồ lên máy chủ.')
+      expect(within(alert).getByRole('heading', { level: 2 })).toHaveTextContent(mappingText.failed)
+      expect(alert).toHaveTextContent('Robot không tải được gói bản đồ lên máy chủ.')
       expect(alert).toHaveTextContent(mappingText.noVersion)
-      fireEvent.click(within(alert).getByRole('button', { name: mappingText.retry }))
+      expect(alert).toHaveTextContent('Mã lỗi: UPLOAD_FAILED')
+      expect(within(alert).getByText('UPLOAD_FAILED')).toHaveClass('font-mono')
+      // A finished session never asks for its picture (the server dropped it) and prints no picture time.
+      expect(previewCalls).toBe(0)
+      expect(screen.queryByText(/Ảnh mới nhất lúc/)).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Quét lại khu vực Tầng 6 thử' }))
       await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/technical/maps?scan=1&scanRobot=robot-5&scanArea=tang-6-thu'))
     })
 

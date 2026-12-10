@@ -39,6 +39,8 @@ Một POI chỉ có nghĩa trên đúng map và frame ghi trong file. POI produc
    ```bash
    ros2 run nav2_map_server map_saver_cli -f ~/amr_logs/runs/<phiên>/map_<tên> --ros-args -r map:=/robot_01/map
    ```
+   SLAM phát map lên `/<robot_id>/map` (`manual_mapping.launch.py` đặt `map_name: map`). Runtime cũ
+   hơn bản sửa này phát lên `/map`: khi đó bỏ `-r map:=/robot_01/map`.
 2. Chỉ đưa vào repo khi đã chạy NAV2 trên map đó và đạt tiêu chí.
    - Dùng **tên mới** (`map3.yaml` + `map3.pgm`). Không ghi đè `map2*` hay `map_fix.pgm`.
    - Ghi POI lại trên map mới; POI của map2 không dùng được trên map khác.
