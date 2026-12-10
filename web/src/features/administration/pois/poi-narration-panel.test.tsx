@@ -222,6 +222,24 @@ describe('POI narration section (ADR-0060)', () => {
     expect(screen.getByText(/^Phiên bản 2 · Bản đang soạn · sửa cuối Lan lúc/)).toBeInTheDocument()
   })
 
+  it('marks the Thuyết minh tab with a red dot while a draft waits for approval', async () => {
+    versions = [approvedVersion, version({ revisionNumber: 2, rowVersion: 'rv-2' })]
+    renderPage('/staff/manage/pois/proposal-1')
+    const tab = (await screen.findByRole('tablist', { name: 'Phần của POI' })).querySelector('#poi-tab-thuyet-minh') as HTMLElement
+    expect(tab).toHaveAccessibleName('Thuyết minh')
+    expect(tab).toHaveAccessibleDescription('Có bản thuyết minh chờ duyệt')
+    expect(within(tab).getByTestId('narration-pending-dot')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Lịch sử' })).not.toHaveAccessibleDescription()
+  })
+
+  it('shows no red dot on the Thuyết minh tab when nothing waits for approval', async () => {
+    versions = [approvedVersion]
+    renderPage('/staff/manage/pois/proposal-1')
+    const tab = await screen.findByRole('tab', { name: 'Thuyết minh' })
+    expect(within(tab).queryByTestId('narration-pending-dot')).not.toBeInTheDocument()
+    expect(tab).not.toHaveAccessibleDescription()
+  })
+
   it('shows the self-approval refusal in Vietnamese and reloads the narration', async () => {
     versions = [version({ rowVersion: 'rv-1' })]
     writeResponse = () => refused('NARRATION_SELF_APPROVAL_FORBIDDEN')

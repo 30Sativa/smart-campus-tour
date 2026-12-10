@@ -1,4 +1,4 @@
-﻿using SmartCampus.Application.Common.Models;
+using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Features.Tours;
 using SmartCampus.Domain.Entities;
 
@@ -77,6 +77,14 @@ public interface ITourManagementRepository
     Task<IReadOnlyList<RobotCommand>> ListOpenCommandsAsync(CancellationToken ct);
     /// <summary>The Tour of the robot's open command, unlocked, so a poll knows which root lock to take first.</summary>
     Task<Guid?> FindOpenCommandTourAsync(Guid robotId, CancellationToken ct);
+    /// <summary>Tracked under an update lock; finds the robot's open LoadMap command (ADR-0090).</summary>
+    Task<RobotCommand?> LockOpenLoadMapAsync(Guid robotId, CancellationToken ct);
+    /// <summary>Unlocked read of the robot's open LoadMap command (ADR-0090).</summary>
+    Task<RobotCommand?> FindOpenLoadMapAsync(Guid robotId, CancellationToken ct);
+    /// <summary>Records successful LoadMap completion on RobotMapLoads without changing Robots.RowVersion (ADR-0090).</summary>
+    Task RecordMapLoadSuccessAsync(Guid robotId, Guid? mapVersionId, byte[]? packageSha256, DateTimeOffset now, CancellationToken ct);
+    /// <summary>Records LoadMap failure on RobotMapLoads while keeping previously loaded map intact (ADR-0090).</summary>
+    Task RecordMapLoadFailureAsync(Guid robotId, string reasonCode, DateTimeOffset now, CancellationToken ct);
     Task<IReadOnlyList<Guid>> ListRunningTourIdsAsync(CancellationToken ct);
     /// <summary>
     /// SCHEDULED/READY Tours whose robot hold ended by now (ADR-0047), unlocked candidates oldest first: the active

@@ -1,4 +1,5 @@
 using MediatR;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SmartCampus.Api.Common.Authentication;
@@ -33,6 +34,24 @@ public sealed class MapVersionsController(ISender sender) : ControllerBase
         return Ok(BaseResponse.Ok(result, "Map package validated and versioned."));
     }
 
+    /// <summary>ADR-0092 decision 4: an edited copy of a ROBOT_SCAN/EDITED version becomes the next version of its area.</summary>
+    [HttpPost("technical/map-versions/{id:guid}/edited-package")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    [RequestSizeLimit(MapPackageValidator.MaxPackageBytes + 1024 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MapPackageValidator.MaxPackageBytes + 1024 * 1024)]
+    public async Task<ActionResult<BaseResponse<MapVersionView>>> UploadEditedMap(
+        Guid id, [FromForm] Guid requestId, [FromForm] IFormFile package, CancellationToken ct)
+    {
+        var packageBytes = await FormFileReader.ReadBoundedBytesAsync(
+            package,
+            MapPackageValidator.MaxPackageBytes,
+            $"Package must be between 1 and {MapPackageValidator.MaxPackageBytes} bytes.",
+            "Gói bản đồ tải lên vượt kích thước khai báo hoặc kích thước cho phép.",
+            ct);
+        var result = await sender.Send(new UploadEditedMapPackageCommand(User.GetRequiredUserId(), id, requestId, packageBytes), ct);
+        return Ok(BaseResponse.Ok(result, "Edited map package validated and versioned."));
+    }
+
     [HttpGet("technical/map-areas")]
     [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
     public async Task<ActionResult<BaseResponse<IReadOnlyList<MapAreaOption>>>> ListMapAreas(CancellationToken ct) =>
@@ -50,10 +69,20 @@ public sealed class MapVersionsController(ISender sender) : ControllerBase
         Ok(BaseResponse.Ok(await sender.Send(new GetMapVersionQuery(id), ct), "Map version retrieved."));
 
     [HttpGet("maps/versions/{id:guid}/package")]
-    [Authorize(Roles = ApiRolePolicies.StaffAndTechnical)]
+    [Authorize(AuthenticationSchemes = $"{JwtBearerDefaults.AuthenticationScheme},{FleetRobotAuthentication.Scheme}")]
     public async Task<IActionResult> DownloadMap(Guid id, CancellationToken ct)
     {
-        var package = await sender.Send(new GetMapPackageQuery(id), ct);
+        string? requestingRobotCode = null;
+        if (HttpContext.Items.ContainsKey(FleetRobotAuthentication.RequestProofItemKey))
+        {
+            requestingRobotCode = HttpContext.GetRequiredRobotCode();
+        }
+        else if (!User.IsInRole(ApplicationRoles.Staff) && !User.IsInRole(ApplicationRoles.TechnicalStaff))
+        {
+            return Forbid();
+        }
+
+        var package = await sender.Send(new GetMapPackageQuery(id, requestingRobotCode), ct);
         Response.Headers.ETag = $"\"{package.Sha256}\"";
         return File(package.Bytes, "application/zip", package.FileName, enableRangeProcessing: false);
     }

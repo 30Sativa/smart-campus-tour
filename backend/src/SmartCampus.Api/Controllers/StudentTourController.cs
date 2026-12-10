@@ -22,6 +22,16 @@ public sealed class StudentTourController(ISender sender, IConfiguration configu
         return Ok(new BaseResponse<StudentTourView> { Success = true, Message = "OK", Data = view });
     }
 
+    /// <summary>ADR-0091: the Tour's robot position for the Viewer Twin; null data unless the Tour is RUNNING with a pose.</summary>
+    [HttpGet("robot-position")]
+    public async Task<ActionResult<BaseResponse<StudentRobotPosition?>>> RobotPosition(Guid tourId, CancellationToken ct)
+    {
+        StudentSessionCookie.EnsureAllowedOrigin(Request, configuration);
+        var position = await sender.Send(new GetStudentRobotPositionQuery(tourId, Request.Cookies[StudentSessionCookie.Name(tourId)]), ct);
+        Response.Headers.CacheControl = "no-store";
+        return Ok(new BaseResponse<StudentRobotPosition?> { Success = true, Message = "OK", Data = position });
+    }
+
     public sealed record VoteRequest(Guid StopVisitId, Guid StopId);
 
     /// <summary>ADR-0065: the Viewer's vote for the next POI, one per roster row per ballot; returns the ballot.</summary>

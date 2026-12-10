@@ -9,8 +9,9 @@ import DigitalTwinPage from './DigitalTwinPage'
 // WebGL is checked in a browser; here the scene only says what it was given.
 type SceneRobot = { id: string; name: string; synthetic?: boolean; stale: boolean; labelNote?: string; focused: boolean }
 vi.mock('../../features/digital-twin/TwinScene', () => ({
-  default: ({ robots, focus, route, follow, trails }: { robots: SceneRobot[]; focus?: { position: number[] } | null; route?: { stops: { name: string }[]; targetIndex: number | null } | null; follow?: { id: string } | null; trails?: unknown[] }) =>
+  default: ({ modelKey, robots, focus, route, follow, trails }: { modelKey?: string; robots: SceneRobot[]; focus?: { position: number[] } | null; route?: { stops: { name: string }[]; targetIndex: number | null } | null; follow?: { id: string } | null; trails?: unknown[] }) =>
     <div data-testid="scene">
+      <span data-testid="scene-model">{modelKey}</span>
       <span data-testid="scene-follow">{follow ? follow.id : 'none'}</span>
       <span data-testid="scene-trails">{trails ? 'trails' : 'no trails'}</span>
       <span data-testid="scene-robots">{robots.map(robot => `${robot.name}${robot.synthetic ? '(sim)' : ''}${robot.stale ? `[${robot.labelNote}]` : ''}${robot.focused ? '*' : ''}`).join(',')}</span>
@@ -108,6 +109,14 @@ describe('Digital Twin page', () => {
     expect(await screen.findByTestId('scene-robots')).toHaveTextContent('S1(sim)')
   })
 
+  it('lets Staff dismiss the no-pose notice to inspect the 3D campus map freely even while a Tour runs', () => {
+    running = [RUNNING]
+    renderAt('/staff/digital-twin', [robot({ pose: null, poseAgeSeconds: null })])
+    expect(screen.getByText('Chưa có robot thật nào gửi vị trí')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Xem bản đồ 3D' }))
+    expect(screen.queryByText('Chưa có robot thật nào gửi vị trí')).not.toBeInTheDocument()
+  })
+
   it('locks the simulation off while a Tour is RUNNING, and draws that robot’s route', async () => {
     running = [RUNNING]
     renderAt('/staff/digital-twin?robot=amr_02', [robot(), robot({ id: 'amr_02', executionStatus: 'NAVIGATING' })])
@@ -161,6 +170,57 @@ describe('Digital Twin page', () => {
     renderAt('/staff/digital-twin', [robot({ poseAgeSeconds: 125 })])
     expect(await screen.findByTestId('scene-robots')).toHaveTextContent('amr_01[dữ liệu cũ, 2 phút trước]')
     expect(screen.getByTestId('fleet-summary')).toHaveTextContent('1 robot thật · amr_01 dữ liệu cũ')
+  })
+
+  it('draws a robot on the Tầng 1 khu 1 map on ĐH FPT HCM tầng 1 only', async () => {
+    renderAt('/staff/digital-twin', [robot({ id: 'amr_05', name: 'AMR 05', mapKey: 'tang-1-khu-1-v1', pose: { x: 40, y: 10, yaw: 0, capturedAt: new Date().toISOString() } })])
+    // NVH tầng 6 opens first; this map is not fitted to it.
+    expect(await screen.findByTestId('scene-model')).toHaveTextContent('nvh-v3')
+    expect(screen.getByTestId('scene-robots')).toBeEmptyDOMElement()
+    fireEvent.click(screen.getByRole('button', { name: 'ĐH FPT HCM tầng 1' }))
+    expect(await screen.findByTestId('scene-robots')).toHaveTextContent(/^amr_05\*$/)
+    expect(screen.getByTestId('scene-focus')).toHaveTextContent('focus')
+    expect(screen.getByRole('note')).toHaveTextContent('chỉ robot chạy bản đồ Tầng 1 khu 1 hiện trên đó')
+    const card = screen.getByRole('listitem', { name: 'Robot amr_05' })
+    expect(within(card).getByRole('button', { name: 'Bay tới' })).toBeEnabled()
+  })
+
+  it('switches the 3D map to ĐH FPT HCM tầng 1, where a map2 robot is not drawn', async () => {
+    renderAt('/staff/digital-twin', [robot()])
+    expect(await screen.findByTestId('scene-robots')).toHaveTextContent(/^amr_01\*$/)
+    expect(screen.getByTestId('scene-model')).toHaveTextContent('nvh-v3')
+    fireEvent.click(screen.getByRole('button', { name: 'ĐH FPT HCM tầng 1' }))
+    expect(await screen.findByTestId('scene-model')).toHaveTextContent('fpt-hcm-f1')
+    // map2-v2 is fitted to NVH tầng 6 only: the robot stays listed but is not drawn.
+    expect(screen.getByTestId('scene-robots')).toBeEmptyDOMElement()
+    expect(screen.getByRole('note')).toHaveTextContent('chỉ robot chạy bản đồ Tầng 1 khu 1 hiện trên đó')
+    const card = screen.getByRole('listitem', { name: 'Robot amr_01' })
+    expect(within(card).getByText('Bản đồ này chưa hiệu chỉnh với mô hình ĐH FPT HCM tầng 1.')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Bay tới' })).toBeDisabled()
+    // FPT has its own simulation: three robots round the corridor loop; traffic and density stay NVH's.
+    fireEvent.click(simSwitch())
+    expect(await screen.findByTestId('scene-robots')).toHaveTextContent(/^S1\(sim\),S2\(sim\),S3\(sim\)$/)
+    expect(screen.getByText('Mô phỏng (3)')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Giao thông' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'NVH tầng 6' }))
+    expect(await screen.findByTestId('scene-robots')).toHaveTextContent('amr_01*,S1(sim),S2(sim),S3(sim),S4(sim),S5(sim),S6(sim)')
+  })
+
+  it('draws a robot on betea-v2 on the Quán Cafe Beta 3D map and jumps there when ?robot= requests it', async () => {
+    renderAt('/staff/digital-twin', [robot({ id: 'amr_beta', name: 'AMR Beta', mapKey: 'betea-v2', pose: { x: 2.2, y: 0.4, yaw: 0.1, capturedAt: new Date().toISOString() } })])
+    expect(await screen.findByTestId('scene-model')).toHaveTextContent('nvh-v3')
+    expect(screen.getByTestId('scene-robots')).toBeEmptyDOMElement()
+    fireEvent.click(screen.getByRole('button', { name: 'Quán Cafe Beta' }))
+    expect(await screen.findByTestId('scene-model')).toHaveTextContent('fpt-beta')
+    expect(await screen.findByTestId('scene-robots')).toHaveTextContent(/^amr_beta\*$/)
+    expect(screen.getByRole('note')).toHaveTextContent('Mô hình 3D Quán Cafe Beta dựng tỉ lệ 1:1 theo bản đồ LiDAR betea-v2')
+    fireEvent.click(simSwitch())
+    expect(await screen.findByTestId('scene-robots')).toHaveTextContent('amr_beta*,S1(sim),S2(sim)')
+
+    cleanup()
+    renderAt('/staff/digital-twin?robot=amr_beta', [robot({ id: 'amr_beta', name: 'AMR Beta', mapKey: 'betea-v2', pose: { x: 0, y: 0.2, yaw: 0, capturedAt: new Date().toISOString() } })])
+    expect(await screen.findByTestId('scene-model')).toHaveTextContent('fpt-beta')
+    expect(await screen.findByTestId('scene-robots')).toHaveTextContent(/^amr_beta\*$/)
   })
 
   it('shows the renderer numbers only with ?perf=1', () => {

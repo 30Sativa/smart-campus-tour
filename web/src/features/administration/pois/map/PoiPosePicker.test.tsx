@@ -66,6 +66,31 @@ describe('POI pose picker', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Điểm quá sát vật cản (cần trống bán kính 0,30 m).')
   })
 
+  it('on the POI form, refuses a position inside the circle of another POI and places one outside it (ADR-0084)', async () => {
+    const onPose = vi.fn()
+    const landmarks = [{ x: 0.5, y: 0, label: '1', name: 'Sảnh' }]
+    const { rerender } = render(<PoiPosePicker map={map} pose={{ x: null, y: null, yaw: null }} mode="position" editable onModeChange={() => {}} onPoseChange={onPose}
+      landmarks={landmarks} landmarkRadiusMeters={1} blockInsideLandmarks />)
+    const svg = await screen.findByRole('group', { name: 'Bản đồ occupancy ROS' }) as unknown as SVGSVGElement
+    fireEvent.pointerDown(svg, pointerAt(svg, 20, 10))
+    expect(onPose).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('Điểm quá gần POI "Sảnh" (cách 0,50 m). Các POI trên cùng bản đồ phải cách nhau ít nhất 1,00 m.')
+
+    rerender(<PoiPosePicker map={map} pose={{ x: null, y: null, yaw: null }} mode="position" editable onModeChange={() => {}} onPoseChange={onPose}
+      landmarks={landmarks} landmarkRadiusMeters={0.5} blockInsideLandmarks />)
+    fireEvent.pointerDown(svg, pointerAt(svg, 20, 10))
+    expect(onPose).toHaveBeenLastCalledWith({ x: 0, y: 0, yaw: null })
+  })
+
+  it('on a route screen, the stop circles do not block a click', async () => {
+    const onPose = vi.fn()
+    render(<PoiPosePicker map={map} pose={{ x: null, y: null, yaw: null }} mode="position" editable onModeChange={() => {}} onPoseChange={onPose}
+      placing="điểm bắt đầu" landmarks={[{ x: 0.5, y: 0, label: '1', name: 'Sảnh' }]} landmarkRadiusMeters={1} />)
+    const svg = await screen.findByRole('group', { name: 'Bản đồ occupancy ROS' }) as unknown as SVGSVGElement
+    fireEvent.pointerDown(svg, pointerAt(svg, 20, 10))
+    expect(onPose).toHaveBeenLastCalledWith({ x: 0, y: 0, yaw: null })
+  })
+
   it('on a Staff route screen, draws the stops with their spacing, prompts for what it places and folds the radians away', async () => {
     render(<PoiPosePicker map={map} pose={{ x: 0, y: 0, yaw: Math.PI / 2 }} mode="position" editable onModeChange={() => {}} onPoseChange={() => {}}
       placing="điểm kết thúc" landmarks={[{ x: 1, y: 0, label: '1', name: 'Sảnh' }]} landmarkRadiusMeters={1.5} />)

@@ -1051,7 +1051,7 @@
           "FleetCommands"
         ],
         "summary": "[Robot] Báo kết quả lệnh",
-        "description": "Body `{commandId, legId, streamId, reportedAt, phase, outcome, reason}`; `commandId` must equal the path (400). Answered only after the state change and its TourEvent commit: `data` is `{accepted, duplicate, commandState}`. An exact repeat returns `duplicate: true` with no effect. 404 `COMMAND_NOT_FOUND` for an unknown command or another robot's; 409 `RESULT_CONFLICT`, `RESULT_STREAM_MISMATCH`, `RESULT_PHASE_NOT_ALLOWED`. Recorded also while commands are off. Shares the FleetSync rate limit.",
+        "description": "Body `{commandId, legId, streamId, reportedAt, phase, outcome, reason}`, plus for LoadMap an optional `payload` `{mapVersionId, packageSha256, mapKey, frameId, navRunning}` (`navUp`, its first name, still accepted; ADR-0090); `commandId` must equal the path (400). Answered only after the state change and its TourEvent commit: `data` is `{accepted, duplicate, commandState}`. An exact repeat returns `duplicate: true` with no effect. 404 `COMMAND_NOT_FOUND` for an unknown command or another robot's; 409 `RESULT_CONFLICT`, `RESULT_STREAM_MISMATCH`, `RESULT_PHASE_NOT_ALLOWED`. Recorded also while commands are off. Shares the FleetSync rate limit.",
         "parameters": [
           {
             "name": "commandId",
@@ -1246,7 +1246,7 @@
           "Robot — Fleet Sync (telemetry only)"
         ],
         "summary": "[Robot] Gửi telemetry lên Fleet Sync",
-        "description": "Accepts an authenticated robot telemetry report over the dedicated robot credential scheme, not a user JWT. `StreamId` and `Seq` support duplicate reconciliation; `ReportedAt`, map/frame, pose, status and health fields carry telemetry. This endpoint is telemetry-only and returns no movement commands. Invalid reports return 400; invalid robot credentials return 401; rate limiting may return 429.",
+        "description": "Accepts an authenticated robot telemetry report over the dedicated robot credential scheme, not a user JWT. `StreamId` and `Seq` support duplicate reconciliation; `ReportedAt`, map/frame, pose, status and health fields carry telemetry. This endpoint is telemetry-only and returns no movement commands. Invalid reports return 400; invalid robot credentials return 401; a report on another map or frame than the robot's assignment returns 409 `MAP_CONTEXT_MISMATCH` with that assignment in `errors.fields.assignedMapKey`/`assignedFrameId` (the robot then waits for its LoadMap, ADR-0090); rate limiting may return 429.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2287,7 +2287,7 @@
           "Technical Staff — Maps"
         ],
         "summary": "[Technical Staff/Admin/Staff] Liệt kê robot vật lý",
-        "description": "Returns safe credential metadata, the inspection hold (`needsInspection`, `currentTourId`, `currentTourName`, `currentTourState`; ADR-0043 D13), first-accepted connection confirmation, current in-memory sync freshness, the database-assigned valid MapVersion and latest cross-map deployment check. Admin and Staff are read-only; only TechnicalStaff may change map assignment. No credential hash, secret, or unrelated settings are returned. Each robot carries `readiness` (`state` READY, NOT_READY or NOT_SET_UP, `reasonCode`, `reason`, `mapVersionId`, `mapLabel`, `deploymentCheckedAt`, `reportingOnAssignedMap`), the single rule of ADR-0066. Map checks remain manual observations. Errors: 400 for invalid input; 401 without a valid JWT; 403 when the JWT role is not allowed; 404 when a referenced record does not exist; 409 when the requested state or concurrency version conflicts. Only statuses applicable to the operation are returned.",
+        "description": "Returns safe credential metadata, the inspection hold (`needsInspection`, `currentTourId`, `currentTourName`, `currentTourState`; ADR-0043 D13), first-accepted connection confirmation, current in-memory sync freshness, `mapLoad.openCommandDeliveredAt` (when the open LoadMap reached the robot, null while it waits for the robot's poll), `latestReportMapKey`/`latestReportFrameId` (MapKey/FrameId of the newest accepted telemetry report, received at `lastSyncReceivedAt`; null when none was accepted since the API started; a report refused for the wrong map is only in `lastRejectedReport`), the database-assigned valid MapVersion and latest cross-map deployment check. Admin and Staff are read-only; only TechnicalStaff may change map assignment. No credential hash, secret, or unrelated settings are returned. Each robot carries `readiness` (`state` READY, NOT_READY or NOT_SET_UP, `reasonCode`, `reason`, `mapVersionId`, `mapLabel`, `deploymentCheckedAt`, `reportingOnAssignedMap`), the single rule of ADR-0066. Map checks remain manual observations. Errors: 400 for invalid input; 401 without a valid JWT; 403 when the JWT role is not allowed; 404 when a referenced record does not exist; 409 when the requested state or concurrency version conflicts. Only statuses applicable to the operation are returned.",
         "parameters": [
           {
             "name": "includeDeactivated",
@@ -2331,7 +2331,7 @@
           "Technical Staff — Maps"
         ],
         "summary": "[Technical Staff] Đăng ký danh tính robot vật lý",
-        "description": "Registers only a robot identity. Body: `displayName` (required, trimmed, at most 150 characters). The server allocates `robotCode` as `amr_NN` (ADR-0083): one more than the highest number among existing codes like `amr_01`/`amr-04` (case-insensitive, every source type and retired robots included, so a number is never reused), at least two digits (`amr_05`, `amr_100`). The client does not send a code; a `robotCode` sent by an older client is ignored. The response returns the allocated code for installing on the MiniPC. It sets `SourceType=PHYSICAL`, creates an unassigned, dispatch-disabled Robot row with a null credential hash, and appends a `PHYSICAL_ROBOT_REGISTERED` audit (with the code in `dataJson`) in the same save. Two registrations at once that compute the same code are settled by the unique constraint: the loser recomputes, up to 3 attempts, then returns 409 `ROBOT_CODE_CONFLICT`. Only TechnicalStaff may call this API. It does not provision a credential, connect to ROS2, mark the robot online/ready, or authorize dispatch. After issuing a credential, assign an uploaded map version to provide Fleet Sync context. Errors: 400 for invalid input; 401 without a valid JWT; 403 when the JWT role is not allowed; 404 when a referenced record does not exist; 409 when the requested state or concurrency version conflicts. Only statuses applicable to the operation are returned.",
+        "description": "Registers only a robot identity. Body: `displayName` (required, trimmed, at most 150 characters). The server allocates `robotCode` as `amr_NN` (ADR-0085): one more than the highest number among existing codes like `amr_01`/`amr-04` (case-insensitive, every source type and retired robots included, so a number is never reused), at least two digits (`amr_05`, `amr_100`). The client does not send a code; a `robotCode` sent by an older client is ignored. The response returns the allocated code for installing on the MiniPC. It sets `SourceType=PHYSICAL`, creates an unassigned, dispatch-disabled Robot row with a null credential hash, and appends a `PHYSICAL_ROBOT_REGISTERED` audit (with the code in `dataJson`) in the same save. Two registrations at once that compute the same code are settled by the unique constraint: the loser recomputes, up to 3 attempts, then returns 409 `ROBOT_CODE_CONFLICT`. Only TechnicalStaff may call this API. It does not provision a credential, connect to ROS2, mark the robot online/ready, or authorize dispatch. After issuing a credential, assign an uploaded map version to provide Fleet Sync context. Errors: 400 for invalid input; 401 without a valid JWT; 403 when the JWT role is not allowed; 404 when a referenced record does not exist; 409 when the requested state or concurrency version conflicts. Only statuses applicable to the operation are returned.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2710,7 +2710,7 @@
           "Technical Staff — Maps"
         ],
         "summary": "[Technical Staff] Đổi tên robot",
-        "description": "Changes only the display name of a PHYSICAL robot (ADR-0083); `robotCode` never changes. Body `{requestId, expectedRowVersion, displayName}`; displayName follows the registration rules (required, trimmed, at most 150). Allowed in any state, including a running Tour, out of use or held for inspection: the name does not affect dispatch, readiness or Fleet Sync. A name equal to the current one writes nothing and returns success. Otherwise audited as `PHYSICAL_ROBOT_RENAMED` with the old and new name in the same transaction. Returns `{id, robotCode, displayName, rowVersion}`. A stale `expectedRowVersion` returns 409 `ROBOT_CONCURRENCY_CONFLICT`; a repeat with the same `requestId` replays, and one used for another robot operation returns 409 `ROBOT_LIFECYCLE_REPLAYED`. A missing or non-PHYSICAL robot returns 404. Errors: 400 for invalid input; 401 without a valid JWT; 403 when the JWT role is not allowed; 404 when a referenced record does not exist; 409 when the requested state or concurrency version conflicts. Only statuses applicable to the operation are returned.",
+        "description": "Changes only the display name of a PHYSICAL robot (ADR-0085); `robotCode` never changes. Body `{requestId, expectedRowVersion, displayName}`; displayName follows the registration rules (required, trimmed, at most 150). Allowed in any state, including a running Tour, out of use or held for inspection: the name does not affect dispatch, readiness or Fleet Sync. A name equal to the current one writes nothing and returns success. Otherwise audited as `PHYSICAL_ROBOT_RENAMED` with the old and new name in the same transaction. Returns `{id, robotCode, displayName, rowVersion}`. A stale `expectedRowVersion` returns 409 `ROBOT_CONCURRENCY_CONFLICT`; a repeat with the same `requestId` replays, and one used for another robot operation returns 409 `ROBOT_LIFECYCLE_REPLAYED`. A missing or non-PHYSICAL robot returns 404. Errors: 400 for invalid input; 401 without a valid JWT; 403 when the JWT role is not allowed; 404 when a referenced record does not exist; 409 when the requested state or concurrency version conflicts. Only statuses applicable to the operation are returned.",
         "parameters": [
           {
             "name": "id",
@@ -15595,6 +15595,18 @@
               {
                 "$ref": "#/components/schemas/FleetRejectedReportView"
               }
+            ]
+          },
+          "latestReportMapKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "latestReportFrameId": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }

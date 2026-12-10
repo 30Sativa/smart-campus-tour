@@ -125,5 +125,13 @@ class FleetSyncProtocolTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'legId'):
             build_report('robot_01', STREAM_ID, 1, NOW, 'map-a', 'map', None, 'NAVIGATING')
 
+    def test_nav_active_omitted_by_default_and_included_when_provided(self):
+        r_default = build_report('robot_01', STREAM_ID, 1, NOW, 'map-a', 'map', None, 'IDLE')
+        self.assertNotIn('navActive', r_default)
+        r_true = build_report('robot_01', STREAM_ID, 1, NOW, 'map-a', 'map', None, 'IDLE', nav_active=True)
+        self.assertIs(r_true['navActive'], True)
+        r_false = build_report('robot_01', STREAM_ID, 1, NOW, 'map-a', 'map', None, 'IDLE', nav_active=False)
+        self.assertIs(r_false['navActive'], False)
+
 if __name__ == '__main__':
     unittest.main()

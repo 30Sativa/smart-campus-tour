@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useAuthStore } from '../../stores/auth-store'
 import { campusDay } from '../administration/tours/tour-calendar'
 import { formatRelative } from '../../components/ui/date-time'
-import { BellBody, BellList, BellMarkRead, BellMessage, BellRow, BellSection, NotificationBell } from '../../components/ui/NotificationBell'
+import { BellBody, BellList, BellMessage, BellNoticeActions, BellRow, BellSection, NotificationBell } from '../../components/ui/NotificationBell'
 import { useNow } from './use-now'
 import { useDayTours, useRunningTours, useToursNeedingReconcile } from './operations/hooks'
 import { buildAttention } from './operations/attention'
@@ -30,8 +30,9 @@ export function StaffBell() {
 
   const owner = useAuthStore((state) => state.user?.userId) ?? ''
   const notifications = useStaffNotifications()
-  const notices = toStaffNotices(notifications.data ?? [])
-  const { readIds, markRead } = useReadNotices(owner)
+  const { readIds, clearedIds, markRead, clear } = useReadNotices(owner)
+  const allNotices = toStaffNotices(notifications.data ?? [])
+  const notices = allNotices.filter((notice) => !clearedIds.has(notice.id))
   const unread = notices.filter((notice) => !readIds.has(notice.id))
   const now = useNow(60_000)
   const registrations = useRegistrationAttention(now)
@@ -44,6 +45,9 @@ export function StaffBell() {
     setNewOnOpen(new Set(unread.map((notice) => notice.id)))
     markRead(unread.map((notice) => notice.id))
   }
+
+  // Still marked new until the panel closes, so not yet offered for clearing.
+  const read = notices.filter((notice) => readIds.has(notice.id) && !newOnOpen.has(notice.id))
 
   const count = items.length + regItems.length + unread.length
   const parts = [items.length ? `${items.length} việc cần chú ý` : '', regItems.length ? `${regItems.length} việc về đăng ký đoàn` : '', urgent + regUrgent ? `${urgent + regUrgent} cần xử lý ngay` : '', unread.length ? `${unread.length} thông báo chưa đọc` : ''].filter(Boolean)
@@ -83,7 +87,8 @@ export function StaffBell() {
           )}
         </BellSection>
 
-        <BellSection title="Từ Kỹ thuật" action={unread.length > 0 ? <BellMarkRead count={unread.length} onClick={() => markRead(unread.map((notice) => notice.id))} /> : undefined}>
+        <BellSection title="Từ Kỹ thuật" action={<BellNoticeActions unread={unread.length} read={read.length}
+          onMarkRead={() => markRead(unread.map((notice) => notice.id))} onClearRead={() => clear(read.map((notice) => notice.id))} />}>
           {notices.length > 0 ? (
             <BellList>
               {notices.map((notice) => (
@@ -95,6 +100,8 @@ export function StaffBell() {
             <BellMessage kind="error">Không đọc được thông báo. Bảng này sẽ tự thử lại.</BellMessage>
           ) : notifications.isPending ? (
             <BellMessage kind="loading">Đang tải...</BellMessage>
+          ) : allNotices.length > 0 ? (
+            <BellMessage kind="clear">Đã xóa hết thông báo đã đọc.</BellMessage>
           ) : (
             <BellMessage kind="empty">Chưa có kết quả duyệt nào từ Kỹ thuật.</BellMessage>
           )}

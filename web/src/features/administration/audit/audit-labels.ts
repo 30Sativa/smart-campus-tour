@@ -30,6 +30,7 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: Record<string, strin
   } },
   { label: 'Vận hành Tour', actions: {
     TOUR_STARTED: 'Bắt đầu Tour', TOUR_NEXT: 'Sang điểm dừng tiếp theo', TOUR_LEG_RETRIED: 'Thử lại chặng di chuyển',
+    TOUR_CONTINUED_AFTER_RESTART: 'Tiếp tục Tour sau khi máy chủ khởi động lại',
     TOUR_PAUSE: 'Tạm dừng chặng di chuyển', TOUR_SKIP: 'Bỏ qua điểm dừng',
     COMMAND_RECONCILED: 'Đóng lệnh robot chưa rõ kết quả', TOUR_ENDED_EARLY: 'Kết thúc Tour sớm', TOUR_COMPLETED: 'Hoàn thành Tour',
     ROBOT_DISPATCH_CHANGED: 'Cho phép hoặc dừng điều phối robot', ROBOT_INSPECTION_RELEASED: 'Trả robot sau kiểm tra tại chỗ',
@@ -64,6 +65,8 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: Record<string, strin
     ROSTER_EXPIRY_NOTICE_SENT: 'Đã gửi email hết hạn', ROSTER_EXPIRY_NOTICE_FAILED: 'Gửi email hết hạn thất bại',
     INVITATION_REVOKE_NOTICE_REQUESTED: 'Xếp hàng email thu hồi mã', INVITATION_REVOKE_NOTICE_STARTED: 'Bắt đầu gửi email thu hồi mã',
     INVITATION_REVOKE_NOTICE_RESULT: 'Kết quả gửi email thu hồi mã',
+    INVITATION_REISSUE_REQUESTED: 'Đại diện yêu cầu cấp mã mới', INVITATION_REISSUE_REQUEST_DECIDED: 'Staff xử lý yêu cầu cấp mã mới',
+    INVITATION_RESEND_REQUESTED: 'Đại diện nhờ Staff gửi lại email', INVITATION_RESEND_REQUEST_DECIDED: 'Xử lý yêu cầu gửi lại email',
   } },
   { label: 'Tuyến', actions: {
     ROUTE_CREATED: 'Tạo tuyến', ROUTE_UPDATED: 'Sửa tuyến', ROUTE_DELETED: 'Xóa tuyến',
@@ -81,15 +84,25 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: Record<string, strin
     POI_PROPOSAL_CREATED: 'Tạo đề xuất POI', POI_PROPOSAL_REVISION_CREATED: 'Tạo phiên bản POI', POI_PROPOSAL_SUBMITTED: 'Gửi kiểm chứng POI',
     POI_PROPOSAL_DISCARDED: 'Bỏ đề xuất POI', POI_PROPOSAL_RETIRED: 'Ngưng dùng POI', POI_PROPOSAL_REACTIVATED: 'Dùng lại POI', POI_PROPOSAL_RESUBMITTED_SAME_POSE: 'Gửi kiểm lại POI cùng vị trí', POI_TECHNICAL_VERIFIED: 'Kiểm chứng POI đạt', POI_TECHNICAL_REJECTED: 'Kiểm chứng POI không đạt',
     POI_POSE_IMPORT_COMPLETED: 'Nhập POI từ file', POI_POSE_CAPTURE_VERIFIED: 'Ghi nhận vị trí trực tiếp trên robot',
+    POI_CHECK_RUN_STARTED: 'Bắt đầu chạy robot kiểm chứng POI', POI_CHECK_RUN_RUNNING: 'Robot đang di chuyển tới POI',
+    POI_CHECK_RUN_ARRIVED: 'Robot đã tới điểm POI', POI_CHECK_RUN_DEVIATED: 'Robot tới POI lệch quá ngưỡng',
+    POI_CHECK_RUN_FAILED: 'Chạy robot kiểm chứng POI thất bại', POI_CHECK_RUN_TIMED_OUT: 'Quá giờ chạy robot kiểm chứng POI',
+    POI_CHECK_RUN_CANCELLED: 'Hủy lượt kiểm chứng POI', POI_CHECK_RUN_CAMERA_CONFIRMED: 'Xác nhận hình ảnh camera POI đạt',
+    POI_CHECK_RUN_CAMERA_REJECTED: 'Xác nhận hình ảnh camera POI không đạt',
     POI_NARRATION_DRAFT_CREATED: 'Viết bản thuyết minh đang soạn', POI_NARRATION_DRAFT_EDITED: 'Sửa bản thuyết minh đang soạn',
     POI_NARRATION_APPROVED: 'Duyệt thuyết minh', POI_NARRATION_DISCARDED: 'Bỏ bản thuyết minh đang soạn',
   } },
   { label: 'Bản đồ và robot', actions: {
     MAP_VERSION_UPLOADED: 'Tải lên bản đồ', MAP_DEPLOYMENT_CHECK_RECORDED: 'Kiểm tra triển khai bản đồ',
     MAP_VERSION_RETIRED: 'Ngừng sử dụng phiên bản bản đồ', MAP_VERSION_REOPENED: 'Mở lại phiên bản bản đồ',
+    MAP_VERSION_SCANNED: 'Tạo phiên bản bản đồ từ robot quét', MAP_VERSION_EDITED_UPLOADED: 'Tải lên bản đồ đã chỉnh',
+    MAPPING_SESSION_STARTED: 'Bắt đầu quét bản đồ', MAPPING_SESSION_STOP_REQUESTED: 'Kết thúc quét bản đồ',
+    MAPPING_SESSION_COMPLETED: 'Quét bản đồ xong', MAPPING_SESSION_CANCELLED: 'Hủy quét bản đồ', MAPPING_SESSION_FAILED: 'Quét bản đồ lỗi',
     PHYSICAL_ROBOT_REGISTERED: 'Đăng ký robot', PHYSICAL_ROBOT_RENAMED: 'Đổi tên robot', ROBOT_DEACTIVATED: 'Ngừng dùng robot', ROBOT_ACTIVATED: 'Mở lại robot',
-    ROBOT_MAP_ASSIGNED: 'Gán bản đồ cho robot', ROBOT_MAP_CLEARED: 'Gỡ bản đồ khỏi robot',
+    ROBOT_HOST_CHANGED: 'Đổi máy điều khiển của robot',
+    ROBOT_MAP_ASSIGNED: 'Gán bản đồ cho robot', ROBOT_MAP_CLEARED: 'Gỡ bản đồ khỏi robot', ROBOT_MAP_RELOAD_REQUESTED: 'Yêu cầu robot nạp lại bản đồ',
     ROBOT_CREDENTIAL_ISSUED: 'Cấp khóa robot', ROBOT_CREDENTIAL_ROTATED: 'Cấp lại khóa robot', ROBOT_CREDENTIAL_REVOKED: 'Thu hồi khóa robot',
+    ROBOT_NAV_START_REQUESTED: 'Yêu cầu bật dẫn đường robot', ROBOT_NAV_STOP_REQUESTED: 'Yêu cầu tắt dẫn đường robot',
   } },
 ]
 
@@ -100,6 +113,7 @@ const ACTION_LABELS: Record<string, string> = Object.assign({}, ...AUDIT_ACTION_
 const ENTITY_LABELS: Record<string, string> = {
   User: 'Tài khoản', Tour: 'Tour', GroupRegistration: 'Đăng ký đoàn', RosterRow: 'Dòng danh sách', RosterEmailChangeRequest: 'Yêu cầu đổi email',
   Invitation: 'Lời mời', Route: 'Tuyến', RouteRevision: 'Phiên bản tuyến', Poi: 'POI', PoiProposal: 'POI', PoiProposalRevision: 'Phiên bản POI', PoiNarrationRevision: 'Thuyết minh POI',
+  PoiCheckRun: 'Lượt kiểm chứng POI',
   MapVersion: 'Bản đồ', Robot: 'Robot', PoiImport: 'Nhập POI', TourScheduleBlock: 'Khoá lịch',
 }
 const RESULT_LABELS: Record<string, { label: string; tone: 'ok' | 'warn' | 'danger' | 'muted' }> = {

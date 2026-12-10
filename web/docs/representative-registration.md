@@ -17,6 +17,15 @@ their registration deadline. Every value comes from the existing owned
 registration and Tour queries; a pending review is counted, never as a task.
 Phones stack the columns. The registration list and detail share a
 workspace; selection, filters, pagination and detail tab survive in the URL.
+
+The bell (`features/representative/RepBell.tsx`) merges registration news with
+Staff decisions from `GET /api/representative/notifications` (polled every 20 s,
+`rep-staff-notices.ts`): new-code request approved or rejected (with the listed
+reason), code reissued or revoked by Staff, email change accepted or rejected. Each
+links to the registration. "Đánh dấu đã đọc" and "Xóa đã đọc" are kept per account
+on this browser (`rep-notices-read:<userId>` and `:cleared`); an action the screen
+does not know is left out.
+
 Phone layouts offer a registration chooser and labelled table values. Account
 contact values come from owned records. Contact, account and password forms
 have separate profile tabs; self-service account APIs retain their existing behavior.
@@ -59,6 +68,10 @@ the former create-success banner and does not claim approval or email delivery.
   with the old address remaining current until Staff approves the request.
   The request contains no unsupported reason field.
 - Owner-scoped invitation support uses the existing capabilities and API.
+  The Representative may resend the current code, or ask Staff for a new one
+  ("Yêu cầu cấp mã mới", reason picked from a fixed list, ADR-0086); the row
+  shows the request's state (pending, approved, rejected with Staff's reason).
+  Only Staff revoke or reissue (ADR-0083).
   Provider acceptance is not proof of delivery. Submission itself issues no
   shared group code or personal access code.
 - Mutations preserve request IDs and version snapshots across uncertain

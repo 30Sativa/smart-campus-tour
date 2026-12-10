@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ReviewSummary, StaffEmailChange } from '../../administration/registrations/types'
+import type { PendingReissueRequest, PendingResendRequest } from '../../registrations/invitations/api'
 import { buildRegistrationAttention } from './registration-attention'
 
 const HOUR = 3_600_000
@@ -53,5 +54,44 @@ describe('buildRegistrationAttention', () => {
   it('orders the work: closing reviews, then email changes, then waiting registrations', () => {
     const ids = buildRegistrationAttention({ pendingTotal: 1, newest: reg(), emailChanges: [change()], closing: [reg()], now }).map(item => item.id)
     expect(ids).toEqual(['registrations-closing', 'email-changes', 'registrations-pending'])
+  })
+})
+
+describe('new-code requests (ADR-0086)', () => {
+  const ask = (over: Partial<PendingReissueRequest> = {}): PendingReissueRequest => ({
+    requestId: 'q1', registrationId: 'r7', invitationId: 'i1', rowNumber: 3, displayName: 'Phòng A', reason: 'CODE_LEAKED',
+    requestedAt: at(-HOUR), tourName: 'Tour sáng', tourStartAt: at(30 * HOUR), canReview: true, ...over,
+  })
+
+  it('counts requests and opens the one whose Tour starts first', () => {
+    const later = ask({ requestId: 'q2', registrationId: 'r-late', tourStartAt: at(50 * HOUR) })
+    const [item] = buildRegistrationAttention({ ...none, reissueRequests: [later, ask()] })
+    expect(item).toMatchObject({ id: 'reissue-requests', tone: 'warn', headline: '2 yêu cầu cấp mã mới chờ duyệt', to: '/staff/manage/registrations/pending?review=r7' })
+    expect(item.detail).toContain('dòng 3 (Phòng A), Mã bị lộ')
+  })
+
+  it('turns urgent when the Tour starts within three hours, and stays quiet with none', () => {
+    const [urgent] = buildRegistrationAttention({ ...none, reissueRequests: [ask({ tourStartAt: at(2 * HOUR) })] })
+    expect(urgent).toMatchObject({ tone: 'danger', headline: 'Một yêu cầu cấp mã mới chờ duyệt' })
+    expect(buildRegistrationAttention({ ...none, reissueRequests: [] })).toEqual([])
+  })
+})
+
+describe('resend requests (ADR-0089)', () => {
+  const ask = (over: Partial<PendingResendRequest> = {}): PendingResendRequest => ({
+    requestId: 'q1', registrationId: 'r8', invitationId: 'i1', rowNumber: 4, displayName: 'Nguyễn An',
+    requestedAt: at(-HOUR), tourName: 'Tour sáng', tourStartAt: at(30 * HOUR), canReview: true, ...over,
+  })
+
+  it('counts requests, opens the one whose Tour starts first, and turns urgent within three hours', () => {
+    const later = ask({ requestId: 'q2', registrationId: 'r-late', tourStartAt: at(50 * HOUR) })
+    const [item] = buildRegistrationAttention({ ...none, resendRequests: [later, ask()] })
+    expect(item).toMatchObject({ id: 'resend-requests', tone: 'warn', subject: 'Gửi lại email',
+      headline: '2 yêu cầu gửi lại email lời mời', to: '/staff/manage/registrations/pending?review=r8' })
+    expect(item.detail).toContain('dòng 4 (Nguyễn An)')
+    expect(item.detail).toContain('Đại diện đã tự gửi lại 3 lần trong 24 giờ.')
+    const [urgent] = buildRegistrationAttention({ ...none, resendRequests: [ask({ tourStartAt: at(2 * HOUR) })] })
+    expect(urgent).toMatchObject({ tone: 'danger', headline: 'Một yêu cầu gửi lại email lời mời' })
+    expect(buildRegistrationAttention({ ...none, resendRequests: [] })).toEqual([])
   })
 })

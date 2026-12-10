@@ -20,13 +20,12 @@ internal static class ApiIntegrationsExtensions
         services.AddHttpClient<IAiAssistantClient, HttpAiAssistantClient>(client =>
             client.Timeout = TimeSpan.FromSeconds(20));
 
-        // ADR-0081 narration audio: opt-in via AzureSpeech:Region and AzureSpeech:Key, validated at startup.
-        var azureSpeech = new AzureSpeechConfiguration(configuration);
-        services.AddSingleton<INarrationSpeech>(provider =>
-            new AzureNarrationSpeech(
-                new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }),
-                azureSpeech,
-                provider.GetRequiredService<ILogger<AzureNarrationSpeech>>()));
+        // ADR-0081 narration audio: opt-in via AzureSpeech:Region and AzureSpeech:Key, or (ADR-0088) via
+        // GeminiSpeech:Key, validated at startup. At most one provider: two voices would split the Viewers again.
+        var narrationSpeech = new NarrationSpeechChoice(configuration);
+        services.AddSingleton<INarrationSpeech>(provider => narrationSpeech.Create(
+            new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }),
+            provider.GetRequiredService<ILoggerFactory>()));
 
         if (!includeWorkersAndEmail)
             return services;

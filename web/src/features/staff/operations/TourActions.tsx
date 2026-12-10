@@ -5,7 +5,7 @@ import { notify } from '../../../components/ui/toast-store'
 import { buttonClass } from '../../../components/ui/ui-classes'
 import type { StartConfirmation, TourActionAvailability, TourDetails } from '../../administration/tours/types'
 import { formatMark } from '../../administration/tours/fallback-video-marks'
-import { useEndTourEarly, useIntentRequestIds, useNextStop, usePauseLeg, useReconcileCommand, useRetryLeg, useSelectFallbackVideoPoi, useSetAutoAdvance, useSetVideoMode, useSkipStop } from './hooks'
+import { useContinueAfterRestart, useEndTourEarly, useIntentRequestIds, useNextStop, usePauseLeg, useReconcileCommand, useRetryLeg, useSelectFallbackVideoPoi, useSetAutoAdvance, useSetVideoMode, useSkipStop } from './hooks'
 import { checkInfo } from './operation-labels'
 import { ALL_REMAINING_LOCKED_TEXT, operationRefusal } from './operation-errors'
 import { CONFIRMATIONS, NO_CONFIRMATION, isConfirmed } from './onsite-confirmations'
@@ -85,6 +85,7 @@ export function ConsoleActionButton({ action, detail, frozen, lead = true }: { a
   const pause = usePauseLeg()
   const skip = useSkipStop()
   const reconcile = useReconcileCommand()
+  const resume = useContinueAfterRestart()
   const gate = actionGate(detail, action)
   const targets = tourTargets(detail)
   const paused = detail.execution?.operationalStatus === 'PAUSED'
@@ -146,6 +147,21 @@ export function ConsoleActionButton({ action, detail, frozen, lead = true }: { a
       mutation={retry}
       submit={() => retry.mutateAsync({ id: tour.id, requestId: requestId(`retry:${tour.id}:${tour.rowVersion}`), rowVersion: tour.rowVersion })
         .then(() => notify({ title: paused ? 'Đã cho robot tiếp tục' : 'Đã cho robot đi lại', detail: 'Theo dõi robot trên camera và bản đồ.' }))} />
+  }
+
+  if (action === 'continueAfterRestart') {
+    // ADR-0087: no command and no movement; what the robot does next is a separate press (Next, Retry, Skip, departure).
+    const step = detail.execution?.currentStep
+    const completes = detail.execution?.currentLegKind === 'TO_END' && step === 'RETURNING_TO_END'
+    return <GatedAction id="continue-after-restart" label="Tiếp tục từ trạng thái robot" icon={<Play size={18} aria-hidden="true" />} gate={gate} frozen={frozen} variant={forward}
+      hint={completes ? 'Tour hoàn thành và robot được trả; robot không di chuyển.' : 'Máy chủ không gửi lệnh nào; robot đứng yên cho tới khi bạn bấm bước tiếp theo.'}
+      dialog={{ title: 'Tiếp tục Tour từ trạng thái robot?', confirmLabel: 'Tiếp tục', busyLabel: 'Đang gửi…',
+        description: step === 'INITIALIZING' ? 'Tour quay lại bước chuẩn bị khởi hành. Khởi hành vẫn cần 4 xác nhận tại chỗ.'
+          : completes ? 'Robot đã báo tới điểm kết thúc. Xác nhận tại chỗ robot đang đứng ở đó; Tour hoàn thành và robot được trả.'
+          : `Robot đã báo tới ${targets.current ?? 'đích của chặng'}. Xác nhận tại chỗ robot đang đứng ở đó; điểm tham quan được mở và robot chờ bạn bấm Đi tiếp.` }}
+      mutation={resume}
+      submit={() => resume.mutateAsync({ id: tour.id, requestId: requestId(`continue:${tour.id}:${tour.rowVersion}`), rowVersion: tour.rowVersion })
+        .then(() => notify({ title: completes ? 'Tour đã hoàn thành' : 'Đã tiếp tục Tour', detail: 'Robot không di chuyển cho tới bước tiếp theo.' }))} />
   }
 
   const command = detail.execution?.command
@@ -218,15 +234,15 @@ export function AutoAdvanceToggle({ detail, disabled }: { detail: TourDetails; d
   const blocked = auto.blockedReason?.split(',').map(id => checkInfo(id)).filter(info => info.group !== 'other').map(info => info.label).join(' · ')
   const save = (enabled: boolean) => set.mutateAsync({ id: detail.tour.id, enabled })
     .then(() => notify({ title: enabled ? 'Đã bật tự đi tiếp' : 'Đã tắt tự đi tiếp' }))
-  return <div className="rounded-xl border border-[#e2e8f0] px-3 py-2.5">
+  return <div>
     <label className="flex cursor-pointer items-center justify-between gap-3">
       <span className="min-w-0">
-        <span className="block text-[13px] font-semibold text-[#0f172a]">Tự đi tiếp khi hết giờ dừng</span>
+        <span className="block text-[13px] font-semibold text-[#1e293b]">Tự đi tiếp khi hết giờ dừng</span>
         <span className="block text-[11.5px] text-muted">Mặc định tắt. Robot chỉ tự đi khi mọi điều kiện di chuyển đạt; nếu không, nó đứng yên chờ bạn.</span>
         {set.isPending && <span role="status" className="mt-0.5 block text-[11.5px] font-semibold text-[#245e84]">Đang lưu…</span>}
       </span>
       {/* Turning it on lets the robot leave stops without a press, so it is confirmed first; turning it off (the safe side) is immediate. */}
-      <input type="checkbox" role="switch" checked={auto.enabled} disabled={disabled || set.isPending || confirming} className="size-5 shrink-0 accent-[#2563eb]"
+      <input type="checkbox" role="switch" checked={auto.enabled} disabled={disabled || set.isPending || confirming} className="relative h-[22px] w-10 shrink-0 cursor-pointer appearance-none rounded-full bg-[#cbd5e1] transition-colors duration-200 before:absolute before:top-0.5 before:left-0.5 before:size-[18px] before:rounded-full before:bg-white before:shadow-sm before:transition-transform before:duration-200 checked:bg-[#2563eb] checked:before:translate-x-[18px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none motion-reduce:before:transition-none"
         onChange={event => {
           set.reset()
           if (event.target.checked) setConfirming(true)

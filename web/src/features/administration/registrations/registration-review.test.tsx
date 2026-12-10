@@ -519,6 +519,18 @@ describe('Staff registration review boundary', () => {
       expect(order).toEqual(['Mới: latest@example.com', 'Mới: old@example.com'])
     })
 
+    it('opens newest first when no sort is chosen, and asks the server for that order', async () => {
+      approved()
+      emailChanges = [emailChange({ id: 'old', rowNumber: 1, proposedEmail: 'old@example.com', createdAt: '2026-10-09T01:00:00Z' }),
+        emailChange({ id: 'new', rowNumber: 2, proposedEmail: 'latest@example.com', createdAt: '2026-10-09T05:00:00Z' })]
+      renderAt('/staff/manage/registrations/pending')
+      const table = await screen.findByRole('table', { name: 'Đăng ký từ đại diện' })
+      expect(screen.getByRole('combobox', { name: 'Sắp xếp' })).toHaveDisplayValue('Mới gửi trước')
+      await waitFor(() => expect(requests.filter(u => u.pathname === '/api/staff/manage/registrations').at(-1)!.searchParams.get('sort')).toBe('-submittedAt'))
+      await within(table).findAllByText('Đổi email')
+      expect(within(table).getAllByText(/^Mới: /).map(node => node.textContent)).toEqual(['Mới: latest@example.com', 'Mới: old@example.com'])
+    })
+
     it('keeps the search on: an email change of another group stays hidden', async () => {
       approved(); emailChanges = [emailChange()]
       renderAt('/staff/manage/registrations/pending?q=khong-co')

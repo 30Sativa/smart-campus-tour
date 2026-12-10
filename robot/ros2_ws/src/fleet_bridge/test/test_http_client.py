@@ -8,9 +8,11 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import ClassVar
+from unittest import mock
 
 from fleet_bridge.credentials import read_credential
 from fleet_bridge.http_client import (
+    IDLE_RECONNECT_SEC,
     FleetSyncHttpClient,
     TransportFailure,
     validate_url,
@@ -149,6 +151,112 @@ class FleetSyncHttpClientTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'group or other'):
                     read_credential(str(credential_file))
 
+
+
+class KeepAliveBackend(BaseHTTPRequestHandler):
+    """HTTP/1.1 keeps the connection open; `ports` tells requests on one connection from those on new ones."""
+
+    protocol_version = 'HTTP/1.1'
+    ports: ClassVar[list] = []
+    response_bytes: ClassVar[bytes] = b'{"success":true}'
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers['Content-Length']))
+        self.__class__.ports.append(self.client_address[1])
+        body = self.__class__.response_bytes
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format, *args):
+        pass
+
+
+class QuietServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        pass  # a connection the test drops on purpose is not a failure
+
+
+class KeepAliveTests(unittest.TestCase):
+    def setUp(self):
+        KeepAliveBackend.ports = []
+        KeepAliveBackend.response_bytes = b'{"success":true}'
+        self.server = QuietServer(('127.0.0.1', 0), KeepAliveBackend)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.url = f'http://127.0.0.1:{self.server.server_port}/api/fleet/v1/sync'
+        self.now = [0.0]
+        self.client = FleetSyncHttpClient(self.url, 'robot_01', 'credential-secret', clock=lambda: self.now[0])
+
+    def tearDown(self):
+        self.client.close()
+        self.server.shutdown()
+        self.thread.join(timeout=2)
+        self.server.server_close()
+
+    def post(self):
+        response = self.client.post('{"robotId":"robot_01"}')
+        self.assertEqual({'success': True}, response.body)
+
+    def test_requests_reuse_one_connection(self):
+        for _ in range(3):
+            self.post()
+            self.now[0] += 2.0
+        self.assertEqual(3, len(KeepAliveBackend.ports))
+        self.assertEqual(1, len(set(KeepAliveBackend.ports)))
+
+    def test_a_connection_idle_too_long_is_reopened_before_use(self):
+        self.post()
+        self.now[0] += IDLE_RECONNECT_SEC + 1
+        self.post()
+        self.assertEqual(2, len(set(KeepAliveBackend.ports)))
+
+    def test_a_connection_the_server_closed_is_replaced_without_a_failure(self):
+        self.post()
+        # The server drops the idle connection; the client only learns it when it sends the next request.
+        self.client._local.connection.sock.shutdown(2)
+        self.post()
+        self.assertEqual(2, len(set(KeepAliveBackend.ports)))
+
+    def test_an_oversized_body_is_not_left_on_the_connection(self):
+        KeepAliveBackend.response_bytes = b'x' * (2 * 16 * 1024)
+        self.assertIsNone(self.client.post('{}').body)
+        KeepAliveBackend.response_bytes = b'{"success":true}'
+        self.post()
+        self.assertEqual(2, len(set(KeepAliveBackend.ports)))
+
+    def test_each_thread_has_its_own_connection(self):
+        self.post()
+
+        def from_another_thread():
+            self.post()
+            self.client.close()
+
+        other = threading.Thread(target=from_another_thread)
+        other.start()
+        other.join(timeout=5)
+        self.post()
+        self.assertEqual(3, len(KeepAliveBackend.ports))
+        self.assertEqual(KeepAliveBackend.ports[0], KeepAliveBackend.ports[2])
+        self.assertNotEqual(KeepAliveBackend.ports[0], KeepAliveBackend.ports[1])
+
+    def test_a_request_never_leaves_the_configured_backend(self):
+        with self.assertRaises(ValueError):
+            self.client._post('http://127.0.0.1:1/api/fleet/v1/sync', '{}')
+
+    def test_one_tls_context_serves_every_request(self):
+        with mock.patch('fleet_bridge.http_client.verified_tls_context', wraps=verified_tls_context) as context:
+            client = FleetSyncHttpClient('https://backend.example/api/fleet/v1/sync', 'robot_01', 'secret')
+        self.assertEqual(1, context.call_count)
+        connection, reused = client._connection()
+        self.assertFalse(reused)
+        self.assertIs(client._tls, connection._context)
+        self.assertEqual(ssl.CERT_REQUIRED, connection._context.verify_mode)
+        client.close()
 
 if __name__ == '__main__':
     unittest.main()

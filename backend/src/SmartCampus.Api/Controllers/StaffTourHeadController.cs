@@ -46,11 +46,3 @@ public sealed class StaffTourHeadController(ISender sender) : ControllerBase
             await sender.Send(new GetTourHeadStatusQuery(id), ct),
             "Head status retrieved."));
 }
-
-/// <summary>Body of PUT /api/staff/manage/tours/{id}/head-mode: <c>AUTO</c> or <c>MANUAL</c>.</summary>
-public sealed record StaffHeadModeRequest(string Mode);
-
-/// <summary>Body of POST /api/staff/manage/tours/{id}/head-commands; only the fields of <see cref="Kind"/> may be set.</summary>
-public sealed record StaffHeadCommandRequest(
-    string Kind, int? PanSteps, int? TiltSteps, int? PanDir, int? TiltDir,
-    double? PanDeg, double? TiltDeg, int? SweepDeg = null);

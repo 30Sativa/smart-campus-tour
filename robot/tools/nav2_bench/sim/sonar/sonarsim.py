@@ -22,7 +22,7 @@ the map frame).
   NAVSIM_SONAR_FLOOR "lo:median:hi,..." per sonar (or "none"): every measurement without a closer
   echo returns a floor echo drawn from that triangle, and an object closer than 0.20 m (the blind
   zone) also returns the floor echo, as the 25/11 bag showed (box 0.14 m away, s2 read 0.72 m).
-  NAVSIM_SONAR_DEAD "4" (comma list): sonars that never return a valid echo (s4 is broken).
+  NAVSIM_SONAR_DEAD "4" (comma list): sonars that never return a valid echo (s4 before PCB V2).
 - Faults: NAVSIM_SONAR_SPURIOUS (probability that a measurement is a random valid
   0.25-0.80 m echo), NAVSIM_SONAR_SILENT_AT (seconds after goal start; the "bridge"
   stops publishing sonar), NAVSIM_SONAR_OFF=1 (no sonar at all).

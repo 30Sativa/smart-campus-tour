@@ -21,11 +21,13 @@ type Props = {
   answering?: boolean
   maxLength?: number
   voice?: { listening: boolean; onToggle: () => void }
+  /** Each new value moves focus into the box, caret at the end (a question filled in for the viewer). */
+  focusKey?: number
 }
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
-export function AiPromptBox({ value, onChange, onSubmit, label, placeholder, disabled, answering = false, maxLength, voice }: Props) {
+export function AiPromptBox({ value, onChange, onSubmit, label, placeholder, disabled, answering = false, maxLength, voice, focusKey }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const area = useRef<HTMLTextAreaElement>(null)
@@ -61,6 +63,13 @@ export function AiPromptBox({ value, onChange, onSubmit, label, placeholder, dis
     if (can && !ready.current && !answering) bump(.86)
     ready.current = can
   }, [value, answering])
+
+  useEffect(() => {
+    const ta = area.current
+    if (focusKey === undefined || !ta) return
+    ta.focus()
+    ta.setSelectionRange(ta.value.length, ta.value.length)
+  }, [focusKey])
 
   useEffect(() => {
     if (wasAnswering.current && !answering) bump(.9)

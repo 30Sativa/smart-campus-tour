@@ -534,7 +534,7 @@ describe('Staff versioned Route workflow', () => {
     expect(screen.getByRole('button', { name: /Bước 3/ })).toHaveAttribute('aria-current', 'step')
   })
 
-  it('shows the estimated narration length of each stop and warns while its dwell is shorter (ADR-0076)', async () => {
+  it('shows the estimated narration length of each stop and blocks the route while its dwell is shorter (ADR-0076 addendum)', async () => {
     // 301 characters at the default 10 characters per second: 31 seconds, longer than the default 30-second dwell.
     extraProposals = [{ ...proposals[1], id: 'p-long', revision: { ...proposals[1].revision, id: 'poi-rev-long', name: 'Long narration POI', x: 12.6 },
       narration: { ...approvedNarration, approved: { ...approvedNarration.approved, narrationCharacters: 301 } } }]
@@ -550,10 +550,12 @@ describe('Staff versioned Route workflow', () => {
     expect(screen.getByText(/Thuyết minh ước lượng 31 giây, dài hơn thời gian dừng 30 giây/)).toHaveAttribute('role', 'alert')
     // A POI whose summary carries no length (no text to read) gets no estimate and no warning.
     expect(screen.getAllByText(/Thuyết minh ước lượng/)).toHaveLength(1)
-    // A warning, not a block: Staff may still go on, the READY check is the gate.
-    expect(screen.getByRole('button', { name: /^Tiếp/ })).toBeEnabled()
+    // ADR-0076 addendum: the server refuses this save, so the step cannot go on and says how long the stop must be.
+    expect(screen.getByRole('button', { name: /^Tiếp/ })).toBeDisabled()
+    expect(screen.getByText(/tăng thời gian dừng của Long narration POI lên ít nhất 31 giây/)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Thời gian dừng Long narration POI (giây)'), { target: { value: '31' } })
     expect(screen.getByText('Thuyết minh ước lượng 31 giây.')).not.toHaveAttribute('role')
+    expect(screen.getByRole('button', { name: /^Tiếp/ })).toBeEnabled()
   })
 
   it('starts a ticked stop long enough for its approved narration and keeps a saved dwell as it is (ADR-0076 addendum)', async () => {
@@ -601,6 +603,10 @@ describe('Staff versioned Route workflow', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Bước 2/ }))
     expect(await screen.findByLabelText('Thời gian dừng Verified entrance (giây)')).toHaveValue(30)
     expect(screen.getByText(/Thuyết minh ước lượng 45 giây, dài hơn thời gian dừng 30 giây/)).toHaveAttribute('role', 'alert')
+    // The kept dwell is shown as it is, but the edit cannot be saved until it covers the narration.
+    fireEvent.click(screen.getByRole('button', { name: /Bước 4/ }))
+    expect(await screen.findByRole('button', { name: 'Lưu nháp' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Lưu và gửi chạy thử' })).toBeDisabled()
   })
 
   // D2: the review step estimates as the server will (dwell plus travel at its speed), not from dwell alone.
@@ -896,7 +902,7 @@ describe('Staff versioned Route workflow', () => {
   // F1: the route page lists what keeps the run and what needs a new one, matching routeChanges.
   it('says on the route page which edits keep the run result', async () => {
     renderAt('/staff/manage/routes/route-1')
-    // C3: one line under the buttons; when a new run is needed is folded, in the Technical page's words.
+    // The update panel keeps the revision note visible and the rerun explanation folded.
     expect(await screen.findByText('Lưu sẽ tạo bản mới; Tour đã tạo vẫn dùng bản cũ.')).toBeInTheDocument()
     const details = screen.getByText('Khi nào phải chạy thử lại?').closest('details')!
     expect(details).not.toHaveAttribute('open')
@@ -989,7 +995,8 @@ describe('Staff versioned Route workflow', () => {
     // A3: a path fault is edited; a robot fault is rerun by Technical on this save.
     expect(within(banner).getByText('Lỗi do đường đi (điểm dừng, thứ tự, điểm bắt đầu): bấm Sửa tuyến ở đầu trang rồi gửi chạy thử lại.')).toBeInTheDocument()
     expect(within(banner).getByText('Lỗi do robot: không cần sửa tuyến. Kỹ thuật sửa robot rồi ghi lần chạy mới trên bản này.')).toBeInTheDocument()
-    expect(screen.getByText(/Tuyến có POI đã ngưng dùng: Verified hall\..*Bấm Sửa tuyến ở đầu trang để lưu phiên bản mới không có POI này, hoặc dùng lại POI\./)).toBeInTheDocument()
+    const retiredNotice = screen.getByText(/^Tuyến có POI đã ngưng dùng: Verified hall\./).closest('[role="alert"]')!
+    expect(retiredNotice).toHaveTextContent('Bấm Sửa tuyến ở đầu trang để lưu phiên bản mới không có POI này, hoặc dùng lại POI.')
     expect(screen.getAllByRole('link', { name: 'Sửa tuyến' })).toHaveLength(1)
     expect(screen.getByRole('link', { name: 'Sửa tuyến' })).toHaveAttribute('href', '/staff/manage/routes/route-1/edit')
     // B6: the run is in the change history under its save.

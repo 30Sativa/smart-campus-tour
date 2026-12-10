@@ -6,12 +6,6 @@ using SmartCampus.Infrastructure.Persistence;
 
 namespace SmartCampus.Infrastructure.Authentication.Seeding;
 
-public enum InitialAdminSeedResult
-{
-    Created,
-    Skipped
-}
-
 public sealed class InitialAdminSeeder(
     ApplicationDbContext dbContext,
     IPasswordHasher passwordHasher,

@@ -17,9 +17,7 @@ def subscribe_planned_path(node, tracker: PlannedPathTracker, plan_topic: str, n
     def on_status(msg) -> None:
         tracker.on_goal_status(int(item.status) for item in msg.status_list)
 
-    def on_plan(msg) -> None:
-        tracker.on_plan(msg.header.frame_id,
-                        [(float(stamped.pose.position.x), float(stamped.pose.position.y)) for stamped in msg.poses])
-
     node.create_subscription(GoalStatusArray, f'{nav_action}/_action/status', on_status, latched)
-    node.create_subscription(Path, plan_topic, on_plan, 1)
+    # Raw: rclpy would build a Python PoseStamped per pose of every replan; the tracker reads only x, y, and only
+    # when a report asks for the path (see path_cdr).
+    node.create_subscription(Path, plan_topic, tracker.on_plan_raw, 1, raw=True)

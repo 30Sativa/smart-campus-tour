@@ -8,26 +8,3 @@ public sealed record LogoutCommand(string? RefreshToken) : ICommand<Unit>, IAcco
 {
     public bool RequiresAccountTransaction => !string.IsNullOrWhiteSpace(RefreshToken);
 }
-
-public sealed class LogoutCommandHandler(
-    IAuthRepository authRepository,
-    IAuthTokenService authTokenService,
-    TimeProvider timeProvider)
-    : IRequestHandler<LogoutCommand, Unit>
-{
-    public async Task<Unit> Handle(
-        LogoutCommand request,
-        CancellationToken cancellationToken)
-    {
-        if (!string.IsNullOrWhiteSpace(request.RefreshToken))
-        {
-            var storedToken = await authRepository.FindRefreshTokenByHashAsync(
-                authTokenService.HashRefreshToken(request.RefreshToken),
-                cancellationToken);
-            if (storedToken is not null && storedToken.RevokedAt is null)
-                storedToken.RevokedAt = timeProvider.GetUtcNow();
-        }
-
-        return Unit.Value;
-    }
-}
