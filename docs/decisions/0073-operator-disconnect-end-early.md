@@ -73,3 +73,19 @@ The Phiếu rule is retained and [change #470](https://github.com/30Sativa/smart
 The quoted web sentence describes the existing button's availability gate. In current
 `web/src/routes/staff/LiveOperationsPage.tsx`, rendering also requires `running && isOperator`;
 `allowedActions.endEarly=true` alone does not reveal a button to backup Staff. This docs update does not change web.
+
+## Update 2026-11-29
+
+Owner-authorized task, closes [#470](https://github.com/30Sativa/smart-campus-tour/issues/470) for missing presence.
+
+`TourOperatorPresencePolicy` no longer allows backup Staff immediately when a RUNNING Tour has no
+`TourOperatorPresence` row or a null `LastSeenAt`. The Operator then counts as disconnected since `Tour.StartedAt`:
+another Staff member may End Early only when `now − StartedAt ≥ Tours:OperatorDisconnectEndEarlyMinutes`; earlier,
+End Early and `allowedActions.endEarly` refuse with `OPERATOR_STILL_CONNECTED`. With neither timestamp, backup End
+Early is refused. The refusal keeps the existing shape: `operatorLastSeenAt` is an empty list (StartedAt is not an
+observed contact) and `allowedAt` is `StartedAt + interval`. Read models still expose `disconnectedSince = null` and
+the audit's `operatorLastSeenAt = null` in this case, so no disconnect observation is synthesized. Lock order,
+Operator access, Admin refusal, robot-stop actions, idempotency and the COMPLETED/`TOUR_STATE_INVALID` check are unchanged.
+
+Not changed by this update: `Tours:OperatorDisconnectEndEarlyMinutes` still accepts any positive value, including
+below five; deployment keeps the default 5.

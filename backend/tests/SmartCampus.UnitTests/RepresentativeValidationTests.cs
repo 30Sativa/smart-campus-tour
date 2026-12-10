@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Features.Representative;
 using SmartCampus.Application.Features.Registrations;
 using SmartCampus.Application.Features.Representative.Queries.GetRepresentativeTours;

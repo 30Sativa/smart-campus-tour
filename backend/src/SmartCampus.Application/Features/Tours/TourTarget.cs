@@ -28,9 +28,11 @@ internal static class TourTarget
     }
 
     public const string RouteHasRetiredPoiCode = "ROUTE_HAS_RETIRED_POI";
+    public const string RouteNarrationNotApprovedCode = "ROUTE_NARRATION_NOT_APPROVED";
 
     /// <summary>
-    /// ADR-0062: a new Tour (regular or quick) never starts on a route revision with a retired or discarded POI. The
+    /// ADR-0062: a new Tour (regular or quick) never starts on a route revision with a retired or discarded POI, or with
+    /// a stop that has no approved narration (saved before ADR-0060). The
     /// stop POIs are row-locked as retire and discard lock them, after the Route lock and before the map lock (the order
     /// SaveRouteRevision uses), and read again under that lock. READY and Start do not ask: a Tour already created keeps
     /// its route, and its page warns instead.
@@ -49,6 +51,10 @@ internal static class TourTarget
             throw new ConflictException(
                 $"Tuyến có POI đã ngưng dùng: {string.Join(", ", names)}. Lưu phiên bản tuyến mới không có POI này, hoặc dùng lại POI.",
                 RouteHasRetiredPoiCode);
+        // A stop saved before ADR-0060 carries narration nobody approved; saving the route again pins approved narration.
+        if (stops.Any(stop => stop.NarrationRevisionId is null))
+            throw new ConflictException("Tuyến này được lưu trước khi có bước duyệt thuyết minh. Lưu lại tuyến để dùng thuyết minh đã duyệt.",
+                RouteNarrationNotApprovedCode);
     }
 
     /// <summary>

@@ -1,7 +1,7 @@
 """Mo hinh dau quay PAN/TILT gia lap cho Gazebo (head_sim). Khong ROS, khong serial: test duoc bang pytest.
 
 CHI DUNG TRONG MO PHONG. Bat chuoc nhung gi firmware head_core.h + stm32_bridge head/* lam ma mot phan mem
-ben ngoai thay duoc: gioi han mem PAN +/-170, TILT +/-18; vat can PAN 174 ben phai, TILT 20 cui; HOME tim vat
+ben ngoai thay duoc: gioi han mem PAN +/-160 (lenh goc vuot thi kep ve gioi han), TILT +/-18; vat can PAN 174 ben phai, TILT 20 cui; HOME tim vat
 can roi ve 0; toc do 60 do/s (goc), 30 do/s (giu nut, quet), 20 do/s (tim vat can); 1 buoc du PAN 0.45 do
 (hop so 4:1), TILT 0.1125 do (hop so 16:1). Khong mo phong mat buoc, gia toc hay luc giu.
 """
@@ -16,7 +16,8 @@ STATE_OFF, STATE_IDLE, STATE_MOVING, STATE_HOMING, STATE_NO_REF = 0, 1, 2, 3, 4
 STATE_NAMES = {STATE_OFF: 'OFF', STATE_IDLE: 'IDLE', STATE_MOVING: 'MOVING', STATE_HOMING: 'HOMING',
                STATE_NO_REF: 'NO_REFERENCE'}
 
-PAN_LIMIT_DEG = 170.0
+PAN_LIMIT_DEG = 160.0
+ANGLE_MAX_DEG = 180.0          # firmware HEAD_ANGLE_MAX_CDEG: ngoai +/-180 moi tu choi
 TILT_LIMIT_DEG = 18.0
 PAN_STOP_DEG = -174.0          # vat can PAN ben phai
 TILT_STOP_DEG = -20.0          # vat can TILT phia cui
@@ -64,10 +65,10 @@ class HeadSimModel:
             return False, 'rejected:head_not_zeroed'
         if self._homing:
             return False, 'rejected:head_busy'
-        if abs(pan) > PAN_LIMIT_DEG or abs(tilt) > TILT_LIMIT_DEG:
+        if abs(pan) > ANGLE_MAX_DEG or abs(tilt) > ANGLE_MAX_DEG:
             return False, 'rejected:head_limit'
         self._accept()
-        self._go([(pan, tilt, ANGLE_DPS)])
+        self._go([(self._clamp_pan(pan), self._clamp_tilt(tilt), ANGLE_DPS)])
         return True, 'moving'
 
     def step(self, pan_steps: int, tilt_steps: int) -> tuple[bool, str]:

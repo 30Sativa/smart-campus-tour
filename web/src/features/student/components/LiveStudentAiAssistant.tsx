@@ -1,11 +1,35 @@
-import { AiChatPanel } from './StudentAiAssistant'
+import { AiChatPanel, type AiPrefill, type AiTopic, type AiWelcome } from './StudentAiAssistant'
 import { useLiveStudentAiChat } from '../ai/use-live-student-ai-chat'
 import { MAX_QUESTION_LENGTH } from '../ai/student-ai-api'
 
-/** Questions the approved content pack can answer (ai-assistant/content/campus). */
-const SUGGESTIONS = ['Robot dùng cảm biến gì?', 'Chuyến tham quan kéo dài bao lâu?', 'Câu hỏi của mình có riêng tư không?']
-/** While waiting there is no stop yet: questions about the school, from the same content pack. */
-const WAITING_SUGGESTIONS = ['Trường có những ngành nào?', 'OJT là gì?', 'Robot dẫn đường hoạt động thế nào?']
+// Every question below is one the approved content pack answers (ai-assistant/content/campus).
+const ADMISSION_2026 = ['Học phí năm 2026 bao nhiêu?', 'Điểm chuẩn năm 2026 là bao nhiêu?', 'Trường có học bổng gì?']
+/** While waiting there is no stop yet: admission and school questions. */
+const WAITING_SUGGESTIONS = [...ADMISSION_2026, 'OJT là gì?']
+const TOUR_SUGGESTIONS = ['Robot dùng cảm biến gì?', 'Chuyến tham quan kéo dài bao lâu?']
+
+const TOPICS: AiTopic[] = [
+  { icon: '🎓', label: 'Ngành học', question: 'Trường có những ngành nào?' },
+  { icon: '💰', label: 'Học phí', question: 'Học phí năm 2026 bao nhiêu?' },
+  { icon: '🤖', label: 'Robot', question: 'Robot dẫn đường hoạt động thế nào?' },
+  { icon: '🏫', label: 'Đời sống', question: 'Đời sống sinh viên ở trường thế nào?' },
+]
+
+/** Suggestions for the moment: the stop the robot is at first, then the tour and 2026 admission. */
+function aiSuggestions(waiting: boolean, poiName?: string): string[] {
+  if (waiting) return WAITING_SUGGESTIONS
+  return [...(poiName ? [`${poiName} có gì đặc biệt?`] : []), ...TOUR_SUGGESTIONS, ...ADMISSION_2026.slice(0, 2)]
+}
+
+function aiWelcome(poiName?: string): AiWelcome {
+  return {
+    title: 'Chào bạn! Mình là trợ lý AI của chuyến tham quan.',
+    intro: 'Hỏi mình về ngành học, tuyển sinh 2026, đời sống sinh viên, robot dẫn đường hoặc điểm đang xem. Chọn một chủ đề để bắt đầu:',
+    topics: poiName
+      ? [{ icon: '📍', label: 'Điểm đang xem', question: `${poiName} có gì đặc biệt?` }, ...TOPICS.slice(0, 3)]
+      : TOPICS,
+  }
+}
 
 export type LiveStudentAiChat = ReturnType<typeof useLiveStudentAiChat>
 
@@ -18,6 +42,8 @@ type Props = {
   chat?: LiveStudentAiChat
   /** In the waiting room: school questions are suggested and the label says there is no stop yet. */
   waiting?: boolean
+  /** ADR-0091: "Hỏi AI" on a stop writes a question into the box; the viewer sends it. */
+  prefill?: AiPrefill | null
 }
 
 /**
@@ -34,7 +60,7 @@ function OwnChat(props: Props) {
   return <ChatView {...props} chat={chat} />
 }
 
-function ChatView({ shared = false, poiName, chat, waiting = false }: Props & { chat: LiveStudentAiChat }) {
+function ChatView({ shared = false, poiName, chat, waiting = false, prefill }: Props & { chat: LiveStudentAiChat }) {
   const { messages, isTyping, askAi, retry } = chat
   return (
     <AiChatPanel
@@ -42,10 +68,12 @@ function ChatView({ shared = false, poiName, chat, waiting = false }: Props & { 
       isTyping={isTyping}
       askAi={askAi}
       retry={retry}
-      contextLabel={waiting ? 'Thông tin về trường và chuyến tham quan' : poiName ? `Điểm ${poiName} và thông tin chung` : 'Thông tin chung của chuyến tham quan'}
-      suggestions={waiting ? WAITING_SUGGESTIONS : SUGGESTIONS}
+      contextLabel={waiting ? 'Trường và chuyến tham quan' : poiName || 'Chuyến tham quan'}
+      suggestions={aiSuggestions(waiting, poiName)}
+      welcome={aiWelcome(waiting ? undefined : poiName)}
       shared={shared}
       maxLength={MAX_QUESTION_LENGTH}
+      prefill={prefill}
     />
   )
 }

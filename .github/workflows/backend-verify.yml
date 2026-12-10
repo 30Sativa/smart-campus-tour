@@ -11,6 +11,12 @@ concurrency:
   group: backend-verify-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# The only workflow copy of the supported database schema version. It must equal
+# ARG VERSION in backend/Dockerfile.db-init; backend/scripts/test-schema-version-consistency.py
+# fails PR verification when any copy drifts.
+env:
+  DATABASE_SCHEMA_VERSION: "1.33"
+
 jobs:
   changes:
     name: Detect backend changes
@@ -97,21 +103,30 @@ jobs:
         if: steps.detect.outputs.backend_changed == 'true' && steps.detect.outputs.database_tool_changed != 'true'
         shell: bash
         run: |
-          if docker manifest inspect ghcr.io/30sativa/smart-campus-tour/backend-db-init:schema-v1.26 > /dev/null; then
+          if docker manifest inspect ghcr.io/30sativa/smart-campus-tour/backend-db-init:schema-v${DATABASE_SCHEMA_VERSION} > /dev/null; then
             echo 'missing=false' >> "$GITHUB_OUTPUT"
           else
-            echo '::notice::backend-db-init:schema-v1.26 is not published; treating the DB tool as changed.'
+            echo "::notice::backend-db-init:schema-v${DATABASE_SCHEMA_VERSION} is not published; treating the DB tool as changed."
             echo 'missing=true' >> "$GITHUB_OUTPUT"
           fi
 
+  # Verification runs as three parallel jobs (they used to be one serial job of ~14 min).
+  # verify and verify-sql each start their own disposable SQL Server service.
+  # Each runs one SMARTCAMPUS_VERIFY_STAGE of backend/scripts/verify; together they run
+  # exactly the same checks and tests as the unset (all) stage used locally.
+  # Job id stays `verify`: backend/scripts/test-ci-deployed-base.py reads the workflow up to it.
   verify:
-    name: Verify backend
+    name: Verify backend build and unit tests
     needs: changes
     if: needs.changes.outputs.backend_changed == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     permissions:
       contents: read
+    # This job also needs SQL Server: 76 IntegrationTests use [SchemaV12Fact]..[SchemaV17Fact],
+    # which need SMARTCAMPUS_SCHEMA_TEST_CONNECTION but carry no Category=SqlIntegration trait,
+    # so `Category!=SqlIntegration` selects them. Without SQL they would skip and fail the
+    # strict result check. (Same environment as the old single job.)
     services:
       sqlserver:
         image: mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04
@@ -122,12 +137,25 @@ jobs:
         ports:
           - 1433:1433
     env:
+      # Strict mode: no unit/integration test may skip. Category=SqlIntegration runs in verify-sql.
       SMARTCAMPUS_REQUIRE_SQL_TESTS: "true"
+      SMARTCAMPUS_VERIFY_STAGE: unit
       SMARTCAMPUS_SCHEMA_TEST_CONNECTION: "Server=localhost,1433;Database=master;User ID=sa;Password=Aa1!CI-${{ github.run_id }}-Run-${{ github.run_attempt }};Encrypt=True;TrustServerCertificate=True;Connect Timeout=15"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Set up .NET 10 with NuGet cache
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: backend/global.json
+          cache: true
+          cache-dependency-path: backend/**/packages.lock.json
+
+      # Measured on main: 0-1 s (5 runs of the old single job, then runs 48274543986,
+      # 48286382866 and 48288729973 of the split jobs, 09/12/2026), because the container
+      # boots during "Initialize containers". Well under 60 s, so the CU27 Developer image
+      # and this docker exec sqlcmd poll are kept.
       - name: Wait for SQL Server readiness
         env:
           SQLSERVER_CONTAINER_ID: ${{ job.services.sqlserver.id }}
@@ -136,7 +164,7 @@ jobs:
           for attempt in $(seq 1 40); do
             if docker exec "$SQLSERVER_CONTAINER_ID" /bin/bash -c \
               'export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"; /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -l 5 -Q "SELECT 1" -o /dev/null'; then
-              echo "SQL Server answered SELECT 1."
+              echo "SQL Server answered SELECT 1 after $SECONDS s."
               exit 0
             fi
             state=$(docker inspect --format '{{.State.Status}}' "$SQLSERVER_CONTAINER_ID" 2>/dev/null || true)
@@ -148,14 +176,7 @@ jobs:
           docker logs --tail 120 "$SQLSERVER_CONTAINER_ID" || true
           exit 1
 
-      - name: Set up .NET 10 with NuGet cache
-        uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: backend/global.json
-          cache: true
-          cache-dependency-path: backend/**/packages.lock.json
-
-      - name: Run backend verification
+      - name: Build (-warnaserror) and run UnitTests + IntegrationTests (Category!=SqlIntegration)
         env:
           SMARTCAMPUS_TEST_RESULTS_DIR: ${{ runner.temp }}/backend-test-results
         run: bash backend/scripts/verify
@@ -164,10 +185,141 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: backend-test-results-${{ github.run_id }}
+          name: backend-test-results-unit-${{ github.run_id }}
           path: ${{ runner.temp }}/backend-test-results
           if-no-files-found: warn
           retention-days: 7
+
+  verify-scripts:
+    name: Verify backend deploy/CI scripts
+    needs: changes
+    if: needs.changes.outputs.backend_changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # bash -n plus the python/bash deploy-script tests; no .NET and no SQL Server.
+      - name: Run backend script verification
+        env:
+          SMARTCAMPUS_VERIFY_STAGE: scripts
+        run: bash backend/scripts/verify
+
+  # Category=SqlIntegration runs as three parallel jobs, each with its own SQL Server service.
+  # The split is backend/tests/sql-shards.json: test classes placed by their measured time (run
+  # 48306546844) so the three jobs take about as long; backend/scripts/sql-shards turns a shard
+  # name into a FullyQualifiedName filter. A class listed in no shard runs in the default shard
+  # (sql-3), so a new class always runs exactly once: nothing is skipped or run twice.
+  # Each test creates its own GUID-named database, and each shard has its own server, so the
+  # shards share no database, port or directory. sql-balance warns when they drift apart.
+  verify-sql:
+    name: Verify backend SQL integration tests (${{ matrix.shard }})
+    needs: changes
+    if: needs.changes.outputs.backend_changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # Must match the shard names in backend/tests/sql-shards.json.
+        shard: [sql-1, sql-2, sql-3]
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_PID: Developer
+          MSSQL_SA_PASSWORD: "Aa1!CI-${{ github.run_id }}-Run-${{ github.run_attempt }}"
+        ports:
+          - 1433:1433
+    env:
+      SMARTCAMPUS_REQUIRE_SQL_TESTS: "true"
+      SMARTCAMPUS_VERIFY_STAGE: sql
+      SMARTCAMPUS_SQL_SHARD: ${{ matrix.shard }}
+      SMARTCAMPUS_SCHEMA_TEST_CONNECTION: "Server=localhost,1433;Database=master;User ID=sa;Password=Aa1!CI-${{ github.run_id }}-Run-${{ github.run_attempt }};Encrypt=True;TrustServerCertificate=True;Connect Timeout=15"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10 with NuGet cache
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: backend/global.json
+          cache: true
+          cache-dependency-path: backend/**/packages.lock.json
+
+      # Measured on main: 0-1 s (5 runs of the old single job, then runs 48274543986,
+      # 48286382866 and 48288729973 of the split jobs, 09/12/2026), because the container
+      # boots during "Initialize containers". Well under 60 s, so the CU27 Developer image
+      # and this docker exec sqlcmd poll are kept.
+      - name: Wait for SQL Server readiness
+        env:
+          SQLSERVER_CONTAINER_ID: ${{ job.services.sqlserver.id }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 40); do
+            if docker exec "$SQLSERVER_CONTAINER_ID" /bin/bash -c \
+              'export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"; /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -l 5 -Q "SELECT 1" -o /dev/null'; then
+              echo "SQL Server answered SELECT 1 after $SECONDS s."
+              exit 0
+            fi
+            state=$(docker inspect --format '{{.State.Status}}' "$SQLSERVER_CONTAINER_ID" 2>/dev/null || true)
+            [[ "$state" == running ]] || break
+            sleep 3
+          done
+          echo "SQL Server failed readiness: expected SELECT 1 within 120 seconds." >&2
+          docker inspect --format 'container={{.State.Status}} exit={{.State.ExitCode}}' "$SQLSERVER_CONTAINER_ID" || true
+          docker logs --tail 120 "$SQLSERVER_CONTAINER_ID" || true
+          exit 1
+
+      - name: Build (-warnaserror) and run IntegrationTests (Category=SqlIntegration, ${{ matrix.shard }})
+        env:
+          SMARTCAMPUS_TEST_RESULTS_DIR: ${{ runner.temp }}/backend-test-results
+        run: bash backend/scripts/verify
+
+      - name: Upload backend test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results-${{ matrix.shard }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/backend-test-results
+          if-no-files-found: warn
+          retention-days: 7
+
+  # Advisory: compares the test wall of the three verify-sql jobs from their TRX files and prints a
+  # warning when they differ by more than 60 s, or when a class is missing from sql-shards.json.
+  sql-balance:
+    name: Check backend SQL shard balance
+    needs: verify-sql
+    if: ${{ !cancelled() && needs.verify-sql.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: backend
+      - name: Download SQL shard test results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: backend-test-results-sql-*-${{ github.run_id }}
+          path: ${{ runner.temp }}/sql-results
+      - name: Compare shard test wall
+        run: |
+          set -euo pipefail
+          mapfile -t trx < <(find "$RUNNER_TEMP/sql-results" -name sql.trx | sort)
+          if (( ${#trx[@]} == 0 )); then
+            echo "::warning::No verify-sql TRX files to compare."
+            exit 0
+          fi
+          python3 backend/scripts/sql-shards report "${trx[@]}"
 
   image-pr:
     name: Build and smoke-test backend PR images
@@ -227,7 +379,7 @@ jobs:
           build-args: |
             SQLSERVER_IMAGE=${{ steps.bases.outputs.sql }}
             VCS_REF=${{ github.sha }}
-            VERSION=1.26
+            VERSION=${{ env.DATABASE_SCHEMA_VERSION }}
             BUILD_DATE=${{ github.event.pull_request.updated_at }}
           cache-from: type=gha,scope=backend-db-init
           cache-to: type=gha,mode=max,scope=backend-db-init
@@ -240,11 +392,11 @@ jobs:
         run: bash backend/scripts/test-db-upgrade
       - name: Reuse the last verified DB tool when its inputs are unchanged
         if: needs.changes.outputs.database_tool_changed != 'true'
-        run: docker pull ghcr.io/30sativa/smart-campus-tour/backend-db-init:schema-v1.26
+        run: docker pull ghcr.io/30sativa/smart-campus-tour/backend-db-init:schema-v${DATABASE_SCHEMA_VERSION}
       - name: Smoke-test PR API with exact candidate and database tool images
         env:
           BACKEND_IMAGE: campustour-backend:pr-${{ github.event.pull_request.number }}
-          DB_INIT_IMAGE: ${{ needs.changes.outputs.database_tool_changed == 'true' && format('campustour-db-init:pr-{0}', github.event.pull_request.number) || 'ghcr.io/30sativa/smart-campus-tour/backend-db-init:schema-v1.26' }}
+          DB_INIT_IMAGE: ${{ needs.changes.outputs.database_tool_changed == 'true' && format('campustour-db-init:pr-{0}', github.event.pull_request.number) || format('ghcr.io/30sativa/smart-campus-tour/backend-db-init:schema-v{0}', env.DATABASE_SCHEMA_VERSION) }}
           SQLSERVER_IMAGE: ${{ steps.bases.outputs.sql }}
           DEPLOYMENT_TEST_BUILD_IMAGES: "false"
         run: bash backend/scripts/test-deployment
@@ -319,7 +471,7 @@ jobs:
           build-args: |
             SQLSERVER_IMAGE=${{ steps.bases.outputs.sql }}
             VCS_REF=${{ github.sha }}
-            VERSION=1.26
+            VERSION=${{ env.DATABASE_SCHEMA_VERSION }}
             BUILD_DATE=${{ github.event.head_commit.timestamp }}
           cache-from: type=gha,scope=backend-db-init
           cache-to: type=gha,mode=max,scope=backend-db-init
@@ -339,7 +491,7 @@ jobs:
             db_image="ghcr.io/30sativa/smart-campus-tour/backend-db-init@$NEW_DB_DIGEST"
             db_source="$SOURCE_SHA"
           else
-            db_tag=ghcr.io/30sativa/smart-campus-tour/backend-db-init:schema-v1.26
+            db_tag=ghcr.io/30sativa/smart-campus-tour/backend-db-init:schema-v$DATABASE_SCHEMA_VERSION
             docker pull "$db_tag"
             db_image=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$db_tag" | grep -E '^ghcr\.io/30sativa/smart-campus-tour/backend-db-init@sha256:[0-9a-f]{64}$' | head -n1)
             db_source=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$db_tag")
@@ -347,7 +499,7 @@ jobs:
           docker pull "$db_image"
           tool_revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$db_image")
           schema_version=$(docker image inspect --format '{{index .Config.Labels "org.smartcampus.database.schema-version"}}' "$db_image")
-          [[ "$tool_revision" == "$db_source" && "$schema_version" == 1.26 ]]
+          [[ "$tool_revision" == "$db_source" && "$schema_version" == "$DATABASE_SCHEMA_VERSION" ]]
           echo "db_image=$db_image" >> "$GITHUB_OUTPUT"
           echo "db_source=$db_source" >> "$GITHUB_OUTPUT"
       - name: Pull and validate exact API and DB tool artifacts
@@ -360,9 +512,12 @@ jobs:
           docker pull "$API_IMAGE"
           [[ $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$API_IMAGE") == "$SOURCE_SHA" ]]
           [[ $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$DB_INIT_IMAGE") == "${{ steps.dbartifact.outputs.db_source }}" ]]
-          [[ $(docker image inspect --format '{{index .Config.Labels "org.smartcampus.database.schema-version"}}' "$DB_INIT_IMAGE") == 1.26 ]]
+          [[ $(docker image inspect --format '{{index .Config.Labels "org.smartcampus.database.schema-version"}}' "$DB_INIT_IMAGE") == "$DATABASE_SCHEMA_VERSION" ]]
+      # Every push to main runs the upgrade path, also when the DB tool is the reused tag. A PR runs
+      # it only when DB tool inputs changed (backend/database/*.sql, patches/*.sql, init-db.sh,
+      # upgrade-db.sh, Dockerfile.db-init: see detect-ci-changes.sh); its SQL tests build each test
+      # database from the snapshot (snapshot-v1.31.sql) instead.
       - name: Test the published DB tool upgrade path on a disposable database
-        if: needs.changes.outputs.database_tool_changed == 'true'
         env:
           DB_INIT_IMAGE: ${{ steps.dbartifact.outputs.db_image }}
           SQLSERVER_IMAGE: ${{ steps.bases.outputs.sql }}
@@ -389,7 +544,7 @@ jobs:
             echo "api_image=$API_IMAGE"
             echo "db_init_image=$DB_INIT_IMAGE"
             echo "db_init_source_sha=$DB_SOURCE_SHA"
-            echo "database_schema_version=1.26"
+            echo "database_schema_version=$DATABASE_SCHEMA_VERSION"
             echo "sdk_image=$SDK_IMAGE"
             echo "runtime_image=$RUNTIME_IMAGE"
             echo "sqlserver_image=$SQLSERVER_IMAGE"
@@ -398,7 +553,7 @@ jobs:
   release-manifest:
     name: Finalize verified backend release manifest
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.release_needed == 'true'
-    needs: [changes, verify, image-main]
+    needs: [changes, verify, verify-scripts, verify-sql, image-main]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -418,7 +573,7 @@ jobs:
         if: needs.changes.outputs.database_tool_changed == 'true'
         env:
           DB_IMAGE: ${{ needs.image-main.outputs.db_init_image }}
-        run: docker buildx imagetools create --tag ghcr.io/30sativa/smart-campus-tour/backend-db-init:schema-v1.26 "$DB_IMAGE"
+        run: docker buildx imagetools create --tag ghcr.io/30sativa/smart-campus-tour/backend-db-init:schema-v${DATABASE_SCHEMA_VERSION} "$DB_IMAGE"
       - name: Write immutable release manifest
         env:
           SOURCE_SHA: ${{ github.sha }}

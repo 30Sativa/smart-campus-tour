@@ -110,6 +110,8 @@ owning unit; they do not become requirements.
    [architecture.md](architecture.md) and the related decision record.
 5. Then inspect the current code, SQL schema, and tests. If target and current
    state differ, preserve the distinction and report the implementation gap.
+6. Before pushing, run only the checks for what you changed, as listed in
+   [CONTRIBUTING.md](CONTRIBUTING.md#trước-khi-push); CI runs the full suites.
 
 ## 6. Dated technical reviews
 

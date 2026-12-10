@@ -1,9 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Search } from 'lucide-react'
-import type { RosterRow } from './roster'
+import { foldRosterText, type RosterRow } from './roster'
 import { inputClass } from '../../components/ui/ui-classes'
 
-const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
+const fold = foldRosterText
 
 /**
  * The roster as a table: source row, type, display name, email and optional class (Review 1).

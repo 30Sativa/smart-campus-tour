@@ -55,6 +55,19 @@ the resend renews `capturedAt` well inside the backend's 5 s path freshness. Wha
 acknowledged reports; a new stream or a skipped uncertain report sends the path again. `planned_path_resend_sec: 0`
 sends it with every report, which a backend without the carry-over needs: deploy the backend first.
 
+## Map scan from the web (on by default, ADR-0092)
+
+`mapping_enabled: true` (with the LoadMap poll or the command path) handles `StartMapping` and `StopMapping` and
+subscribes to `mapping_map_topic` (`map`, OccupancyGrid, reliable, depth 1) in the namespace. The scan runs on its own
+thread, so polling and results go on. StartMapping runs `robot nav-control stop` and `robot map-control start`, and is
+`ARRIVED` once the map publishes within `mapping_start_timeout_sec` (60). While MAPPING no Fleet Sync report is sent
+and the newest map goes to `POST /api/fleet/mapping/v1/preview` every `mapping_preview_interval_sec` (2) as a gray PNG
+(unknown 127, free 255, occupied 0, block-shrunk to <= 512 px with occupied over free over unknown, flipped to `.pgm`
+orientation; numpy + zlib, no image library). StopMapping runs `map_saver_cli` into `mapping_scan_dir`
+(`~/.config/campustour/scans`), checks and zips the two files, uploads `POST /api/fleet/maps/v1/packages`, then runs
+`robot map-control stop`; `discard: true` only stops robot map. Code: `mapping.py` (rclpy-free, `test/test_mapping.py`).
+Operations: `robot/docs/fleet-service.md`.
+
 ## Head receiver (off by default, ADR-0045)
 
 `head_enabled: true` adds a Fleet Head v1 long-poll loop (`docs/contracts/fleet-head/v1/`): the Operator's head
@@ -87,9 +100,12 @@ goal sender (RViz, bus_manager, Fleet Commands):
 3. A goal that starts `EXECUTING` -> `head/set` 0/0 (front). A goal that `SUCCEEDED` with the latest TF pose
    `map -> base_footprint` within `head_poi_radius_m` (0.6 m) of a POI -> that POI's preset
    (`head/set` angle, or `head/sweep`); `NONE` does nothing. Nothing happens while `autoMotion` is false.
-   Nav2 accepts the goal up to `yaw_goal_tolerance` (0.30 rad) off the POI yaw, so the PAN of `FRONT`, `LEFT`,
-   `RIGHT` and `ANGLE` is corrected by (POI yaw - robot yaw), up to `head_poi_max_yaw_correction_deg` (30; 0 = off),
-   and stays within ±170°. A sweep is not corrected.
+   The head turns exactly the preset angle from the robot's front: `head_poi_max_yaw_correction_deg` is 0 since
+   02/12/2026 (owner's choice), so the ~17° Nav2 may leave between the robot and the POI yaw
+   (`yaw_goal_tolerance` 0.30 rad) is not corrected. Above 0, the PAN of `FRONT`, `LEFT`, `RIGHT` and `ANGLE` is
+   corrected by (POI yaw - robot yaw) up to that many degrees. A sweep is never corrected.
+   The robot turns PAN at most ±160° (firmware `HEAD_PAN_LIMIT_CDEG`, 03/12/2026): a preset stored up to the
+   backend's ±170 is held at ±160 and logged (`PAN held at 160`), never dropped.
 
 Code: `poi_head.py` (pure logic, `test/test_poi_head.py`), `head_worker.PoiListWorker`.
 
@@ -131,6 +147,18 @@ failed, so a result the backend cannot take yet never keeps a Cancel from arrivi
 polled in that round still meets the rules above (`BUSY` while a leg runs or the buffer is
 full). The round counts as healthy only when both the results and the poll succeeded;
 otherwise the next round backs off.
+
+A polled command the bridge cannot parse (a kind it does not know because this bridge is older than the
+backend, or a malformed field) is never dropped silently: if its `commandId` is a UUID the bridge queues
+`TERMINAL FAILED BAD_COMMAND` (`legId: null`, current `streamId`) like any other result, logs the kind and the
+reason, and remembers the id so a redelivery is not reported twice. Without a readable `commandId` it can only
+log `Poll response ignored`. Fix: update the bridge runtime, then start again.
+
+**Runtime version (ADR-0096).** At start the bridge reads `PROVENANCE` at the root of the overlay it was installed
+into (`robot/scripts/stage-runtime` writes it; `build:` from now on, else the count in `describe`), logs
+`Bridge runtime commit <sha>, build <n>` and sends `bridgeCommit`/`bridgeBuild` with the host identity until a
+report is accepted. Run from a source checkout it reports neither. The Technical robot page shows "Bridge <commit>"
+and warns when it is older than `FleetCommands:MinBridgeBuild`.
 
 **Operating rule:** while `commands_enabled` is true, do not run `route_test.py` or send
 goals from RViz. One goal sender per robot (`docs/architecture.md` §3.5). `route_test.py`

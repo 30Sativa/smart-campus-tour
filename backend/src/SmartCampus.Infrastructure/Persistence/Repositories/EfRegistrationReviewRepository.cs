@@ -22,9 +22,11 @@ public sealed class EfRegistrationReviewRepository(ApplicationDbContext context)
         var query = context.GroupRegistrations.AsNoTracking();
         if (request.TourId is not null) query = query.Where(r => r.TourId == request.TourId);
         // The review queue is SUBMITTED work plus APPROVED groups with newly added PENDING rows; CANCELLED/REJECTED never re-enter it.
+        // A cancelled or completed Tour leaves nothing to decide, so its registrations leave the queue (spec 30/11/2026 E1).
         if (request.State == RegistrationStates.Submitted)
-            query = query.Where(r => r.State == RegistrationStates.Submitted || (r.State == RegistrationStates.Approved &&
-                r.RosterRows.Any(row => row.IsActive && row.ParticipationState == RosterParticipationStates.Pending)));
+            query = query.Where(r => r.Tour.State != "CANCELLED" && r.Tour.State != "COMPLETED" &&
+                (r.State == RegistrationStates.Submitted || (r.State == RegistrationStates.Approved &&
+                    r.RosterRows.Any(row => row.IsActive && row.ParticipationState == RosterParticipationStates.Pending))));
         else if (request.State is not null) query = query.Where(r => r.State == request.State);
         if (request.From is not null) query = query.Where(r => r.Tour.ScheduledStartAt >= request.From);
         if (request.To is not null) query = query.Where(r => r.Tour.ScheduledStartAt < request.To);

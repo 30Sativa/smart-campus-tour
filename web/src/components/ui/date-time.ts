@@ -56,6 +56,12 @@ export function formatDate(value: DateValue, options: { weekday?: 'short' | 'lon
   return day
 }
 
+/** "13/11", day and month only, for a short label beside a name. */
+export function formatDayMonth(value: DateValue): string {
+  const p = campusParts(value)
+  return p ? `${p.day}/${p.month}` : EMPTY
+}
+
 /** "14:30", 24-hour. */
 export function formatTime(value: DateValue): string {
   const p = campusParts(value)

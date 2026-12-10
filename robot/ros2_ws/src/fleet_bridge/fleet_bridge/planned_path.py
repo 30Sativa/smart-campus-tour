@@ -7,6 +7,7 @@ import threading
 from collections.abc import Callable, Iterable, Sequence
 from datetime import datetime, timezone
 
+from .path_cdr import decode_path_xy
 from .protocol import utc_iso
 
 # action_msgs/GoalStatus: ACCEPTED, EXECUTING, CANCELING. The rest are terminal or unknown.
@@ -47,6 +48,9 @@ class PlannedPathTracker:
     Nav2 publishes `plan` on every (re)plan and never clears it, so the goal status decides when it stops counting:
     the path is dropped when no goal is active any more. A plan that arrives just before its goal's status is kept
     and reported once the status says the goal is active.
+
+    `on_plan_raw` only keeps the serialized plan and when it arrived; it is read when a report asks for it, so the
+    replans Nav2 publishes between two reports are never decoded.
     """
 
     def __init__(self, frame_id: str, min_spacing_m: float, max_points: int,
@@ -60,29 +64,53 @@ class PlannedPathTracker:
         self._lock = threading.Lock()
         self._active = False
         self._path: dict[str, object] | None = None
+        # The latest serialized plan not read yet, with its arrival time.
+        self._raw_plan: tuple[bytes, datetime] | None = None
 
     def on_goal_status(self, statuses: Iterable[int]) -> None:
         active = any(int(status) in ACTIVE_GOAL_STATUSES for status in statuses)
         with self._lock:
             if self._active and not active:
                 self._path = None
+                self._raw_plan = None
             self._active = active
 
     def on_plan(self, frame_id: str, points: Sequence[tuple[float, float]]) -> None:
         # capturedAt is when the bridge received the plan, on its own wall clock: Gazebo stamps plans in sim time.
-        thinned = thin_path(points, self._min_spacing_m, self._max_points) if frame_id == self._frame_id else None
-        path = None if thinned is None else {
-            'capturedAt': utc_iso(self._wall_clock()),
-            'points': [{'x': round(x, 3), 'y': round(y, 3)} for x, y in thinned],
-        }
+        path = self._build(frame_id, points, self._wall_clock())
         with self._lock:
             self._path = path
+            self._raw_plan = None
+
+    def on_plan_raw(self, raw: bytes) -> None:
+        """A serialized nav_msgs/Path, kept as it is until `current` needs it."""
+        received = self._wall_clock()
+        with self._lock:
+            self._raw_plan = (bytes(raw), received)
 
     def current(self) -> dict[str, object] | None:
         with self._lock:
-            if not self._active or self._path is None:
+            if not self._active:
+                return None
+            if self._raw_plan is not None:
+                raw, received = self._raw_plan
+                self._raw_plan = None
+                try:
+                    frame_id, points = decode_path_xy(raw)
+                except ValueError:
+                    frame_id, points = '', []  # an unreadable plan clears the path, like a bad coordinate
+                self._path = self._build(frame_id, points, received)
+            if self._path is None:
                 return None
             return {'capturedAt': self._path['capturedAt'], 'points': [dict(p) for p in self._path['points']]}
+
+    def _build(self, frame_id: str, points: Sequence[tuple[float, float]],
+               received: datetime) -> dict[str, object] | None:
+        thinned = thin_path(points, self._min_spacing_m, self._max_points) if frame_id == self._frame_id else None
+        return None if thinned is None else {
+            'capturedAt': utc_iso(received),
+            'points': [{'x': round(x, 3), 'y': round(y, 3)} for x, y in thinned],
+        }
 
 
 def follows_path(held: Sequence[dict], current: Sequence[dict], tolerance_m: float) -> bool:

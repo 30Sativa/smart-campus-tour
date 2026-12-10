@@ -3,14 +3,6 @@ using SmartCampus.Application.Common.Exceptions;
 
 namespace SmartCampus.Application.Features.FleetSync;
 
-public enum FleetTelemetryTransition
-{
-    FirstReport,
-    NewSequence,
-    Duplicate,
-    NewStream
-}
-
 /// <summary>Pure ordering rules for the transient fleet projection.</summary>
 public static class FleetTelemetryOrderingPolicy
 {

@@ -23,6 +23,7 @@ class FakePeerConnection extends EventTarget {
   }
   addTransceiver(kind: string, init?: RTCRtpTransceiverInit) {
     this.transceivers.push({ kind, init })
+    return { receiver: {} } // like the real API, which always hands back the transceiver
   }
   async createOffer() {
     return { type: 'offer' as const, sdp: 'v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n' }
@@ -195,6 +196,25 @@ describe('QuestLiveVideo (WebRTC / WHEP)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục xem' }))
     await negotiated(1)
     expect(posts()).toHaveLength(2)
+  })
+
+  it('hands out the playing video while the picture is live, and null when paused or gone (ADR-0080)', async () => {
+    const onLiveVideo = vi.fn()
+    const { container, unmount } = render(<QuestLiveVideo source={{ whepUrl: WHEP_URL }} onLiveVideo={onLiveVideo} />)
+    await negotiated(0)
+    expect(onLiveVideo).toHaveBeenLastCalledWith(null)
+    const video = container.querySelector('video')!
+    act(() => { video.dispatchEvent(new Event('playing')) })
+    expect(onLiveVideo).toHaveBeenLastCalledWith(video)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tạm dừng hình' }))
+    expect(onLiveVideo).toHaveBeenLastCalledWith(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục xem' }))
+    await negotiated(1)
+    act(() => { video.dispatchEvent(new Event('playing')) })
+    expect(onLiveVideo).toHaveBeenLastCalledWith(video)
+    unmount()
+    expect(onLiveVideo).toHaveBeenLastCalledWith(null)
   })
 
   it('stops pulling the stream while the tab is hidden', async () => {

@@ -13,6 +13,15 @@ SPEC.loader.exec_module(time_gate)
 
 
 NOW = 1_800_000_000.0
+# Real `timedatectl` output from the MiniPC (LC_ALL=C TZ=UTC), 08/12/2026: the last packet
+# is Ignored=yes (a jitter spike timesyncd did not apply) although the clock is synchronized.
+FIXTURE = Path(__file__).resolve().parent / 'fixtures' / 'timesyncd-2026-12-08'
+FIXTURE_PACKET = dt.datetime(2026, 12, 8, 14, 39, 24, tzinfo=dt.timezone.utc).timestamp()
+
+
+def minipc_outputs():
+    return tuple((FIXTURE / name).read_text() for name in
+                 ('ntp-synchronized.txt', 'timesync-status.txt', 'show-timesync.txt'))
 
 
 def chrony_csv(**overrides):
@@ -142,12 +151,49 @@ class FleetTimeSyncGateTests(unittest.TestCase):
     def test_timesyncd_rejects_bad_root_distance_offset_packet_and_server(self):
         high_distance = timesyncd_outputs(root_delay='2s', root_dispersion='0.01s')
         high_offset = timesyncd_outputs(offset='+2.1s')
-        ignored = timesyncd_outputs(ignored='yes')
         no_packet = timesyncd_outputs(packet_count=0)
         no_server = timesyncd_outputs(server_address='')
-        for outputs in (high_distance, high_offset, ignored, no_packet, no_server):
+        for outputs in (high_distance, high_offset, no_packet, no_server):
             with self.subTest(outputs=outputs[2]):
                 self.assertFalse(time_gate.check_timesyncd(*outputs, now_epoch=NOW)[0])
+
+    def test_timesyncd_accepts_an_ignored_packet_while_synchronized(self):
+        ok, message = time_gate.check_timesyncd(*timesyncd_outputs(ignored='yes'), now_epoch=NOW)
+        self.assertTrue(ok, message)
+
+    def test_timesyncd_rejects_no_packet_or_unsynchronized_even_when_otherwise_valid(self):
+        ok, message = time_gate.check_timesyncd(*timesyncd_outputs(packet_count=0), now_epoch=NOW)
+        self.assertFalse(ok)
+        self.assertIn('no NTP packet', message)
+        ok, message = time_gate.check_timesyncd(
+            'no', *timesyncd_outputs(ignored='yes')[1:], now_epoch=NOW)
+        self.assertFalse(ok)
+        self.assertIn('not NTP synchronized', message)
+
+    def test_real_minipc_sample_with_ignored_packet_passes(self):
+        ok, message = time_gate.check_timesyncd(*minipc_outputs(), now_epoch=FIXTURE_PACKET + 1475)
+        self.assertTrue(ok, message)
+        self.assertIn('absolute offset 0.006s', message)
+        self.assertIn('root distance 0.002s', message)
+
+    def test_real_minipc_sample_is_not_stale_within_the_max_poll_interval(self):
+        # 15:20 local on 08/12: 1845 s after the last packet, poll interval at its 34min 8s maximum.
+        for age in (1845, 2048, 2100, 4096):
+            with self.subTest(age=age):
+                ok, message = time_gate.check_timesyncd(*minipc_outputs(), now_epoch=FIXTURE_PACKET + age)
+                self.assertTrue(ok, message)
+        ok, message = time_gate.check_timesyncd(*minipc_outputs(), now_epoch=FIXTURE_PACKET + 4100)
+        self.assertFalse(ok)
+        self.assertIn('stale (4100s; maximum 4096s)', message)
+
+    def test_timesyncd_age_bound_follows_poll_interval_max(self):
+        self.assertEqual(4096, time_gate.timesyncd_max_reference_age({'PollIntervalMaxUSec': '34min 8s'}))
+        self.assertEqual(7200, time_gate.timesyncd_max_reference_age({'PollIntervalMaxUSec': '1h'}))
+        # A short maximum never tightens the bound below the chrony 30 min rule.
+        self.assertEqual(1800, time_gate.timesyncd_max_reference_age({'PollIntervalMaxUSec': '64s'}))
+        for missing in ({}, {'PollIntervalMaxUSec': ''}, {'PollIntervalMaxUSec': 'soon'}):
+            with self.subTest(props=missing):
+                self.assertEqual(4096, time_gate.timesyncd_max_reference_age(missing))
 
     def test_timesyncd_rejects_unparseable_or_unsynchronized_properties(self):
         valid = timesyncd_outputs()
