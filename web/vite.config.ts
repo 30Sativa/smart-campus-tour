@@ -73,9 +73,14 @@ const PUBLIC_IMAGE = /(["'`(\s,])\/images\//g
  * lightest format (AVIF/WebP) at automatic quality; the extension stays as the fallback format. The files must be
  * uploaded first with `npm run images:upload`, which gives each the public ID `smartcampus/images/<path without
  * extension>`. Unset (dev server, tests, CI) keeps the local files. Videos stay in `public/videos/`: the `<source>`
- * codecs strings in IntroVideo.tsx must match those exact files.
+ * codecs strings in IntroVideo.tsx must match those exact files. A production build without it still succeeds, with a
+ * warning: Tour covers (`src/api/tour-cover.ts`) read the same variable, so no uploaded cover would show.
  */
-function cloudinaryImages(): Plugin {
+export const MISSING_CLOUDINARY_WARNING = 'VITE_CLOUDINARY_CLOUD_NAME is not set for this production build: Tour cover images ' +
+  'uploaded by Staff will not be shown (every Tour keeps its sample picture) and public/images is served from this site. ' +
+  'Set it in the Vercel project environment.'
+
+export function cloudinaryImages(): Plugin {
   let base = ''
   const rewrite = (code: string) => code.replace(PUBLIC_IMAGE, `$1${base}`)
   return {
@@ -83,8 +88,10 @@ function cloudinaryImages(): Plugin {
     apply: 'build',
     enforce: 'pre',
     configResolved(config) {
-      const cloudName = config.env.VITE_CLOUDINARY_CLOUD_NAME
+      const cloudName = config.env.VITE_CLOUDINARY_CLOUD_NAME?.trim()
       base = cloudName ? `https://res.cloudinary.com/${cloudName}/image/upload/f_auto,q_auto/smartcampus/images/` : ''
+      // A warning only: a local or CI production build without Cloudinary is still a valid build.
+      if (!cloudName && config.isProduction) config.logger.warn(MISSING_CLOUDINARY_WARNING)
     },
     transform(code, id) {
       if (!base || !/[\\/]src[\\/].*\.(tsx?|css)($|\?)/.test(id) || !code.includes('/images/')) return null

@@ -2,7 +2,7 @@ import { usePageTitle } from '../../components/ui/use-page-title'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import Lenis from '@studio-freight/lenis'
 import { ArrowRight, Bot, MapPin, MessageCircle, Radio, Route, Video } from 'lucide-react'
-import { SiteNav } from '../../features/landing/sections/SiteNav'
+import { SITE_MAIN_ID, SiteNav } from '../../features/landing/sections/SiteNav'
 import { Hero } from '../../features/landing/sections/Hero'
 import { CtaBand } from '../../features/landing/sections/CtaBand'
 import { SiteFooter } from '../../features/landing/sections/SiteFooter'
@@ -60,6 +60,8 @@ export default function PublicHomePage() {
     }
     const onAnchorClick = (event: MouseEvent) => {
       const anchor = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[href^="#"]')
+      // The skip link moves focus itself, and focus brings <main> into view.
+      if (anchor?.hasAttribute('data-skip-link')) return
       const href = anchor?.getAttribute('href')
       if (!href || href === '#') return
       const target = root.querySelector<HTMLElement>(href)
@@ -226,7 +228,7 @@ export default function PublicHomePage() {
   return (
     <div className="lp lp3" ref={rootRef} id="top">
       <SiteNav onLockScroll={handleLockScroll} />
-      <main>
+      <main id={SITE_MAIN_ID} tabIndex={-1} className="lp-main">
         <Hero />
         <section className="lp3-journey lp3-section" id="quy-trinh">
           <div className="lp3-container">

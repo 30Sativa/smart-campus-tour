@@ -99,7 +99,7 @@ class HeadInterface:
         # (buoc du qua hop so 4:1 = 0.45 do; HEAD_PAN_LIMIT_CDEG = 17000). sweep_speed_dps chi de tinh timeout.
         node.declare_parameter('head_sweep_deg', 135.0)
         node.declare_parameter('head_sweep_pan_deg_per_step', 0.45)
-        node.declare_parameter('head_sweep_pan_limit_deg', 170.0)
+        node.declare_parameter('head_sweep_pan_limit_deg', 160.0)
         node.declare_parameter('head_sweep_speed_dps', 30.0)
         self._move_timeout = float(node.get_parameter('head_move_timeout').value)
         self._home_timeout = float(node.get_parameter('head_home_timeout').value)

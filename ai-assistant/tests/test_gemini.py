@@ -54,6 +54,11 @@ class GeminiTest(unittest.TestCase):
         body = GeminiProvider(KEY, "m", thinking_level="").build_body("s", "u")
         self.assertNotIn("thinkingConfig", body["generationConfig"])
 
+    def test_custom_response_schema(self) -> None:
+        schema = {"type": "OBJECT", "properties": {"body": {"type": "STRING"}}}
+        body = GeminiProvider(KEY, "m", response_schema=schema).build_body("s", "u")
+        self.assertEqual(body["generationConfig"]["responseSchema"], schema)
+
     def test_models_prefix_is_accepted(self) -> None:
         t = RecordingTransport(body=ok_body("{}"))
         run(GeminiProvider(KEY, " models/gemini-flash-test ", transport=t))

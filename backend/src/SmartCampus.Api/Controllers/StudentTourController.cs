@@ -1,5 +1,6 @@
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Common.Responses;
 using SmartCampus.Application.Features.StreamRelay;
 using SmartCampus.Application.Features.StudentTour;
@@ -19,6 +20,16 @@ public sealed class StudentTourController(ISender sender, IConfiguration configu
         var view = await sender.Send(new GetStudentTourViewQuery(tourId, Request.Cookies[StudentSessionCookie.Name(tourId)]), ct);
         Response.Headers.CacheControl = "no-store";
         return Ok(new BaseResponse<StudentTourView> { Success = true, Message = "OK", Data = view });
+    }
+
+    /// <summary>ADR-0091: the Tour's robot position for the Viewer Twin; null data unless the Tour is RUNNING with a pose.</summary>
+    [HttpGet("robot-position")]
+    public async Task<ActionResult<BaseResponse<StudentRobotPosition?>>> RobotPosition(Guid tourId, CancellationToken ct)
+    {
+        StudentSessionCookie.EnsureAllowedOrigin(Request, configuration);
+        var position = await sender.Send(new GetStudentRobotPositionQuery(tourId, Request.Cookies[StudentSessionCookie.Name(tourId)]), ct);
+        Response.Headers.CacheControl = "no-store";
+        return Ok(new BaseResponse<StudentRobotPosition?> { Success = true, Message = "OK", Data = position });
     }
 
     public sealed record VoteRequest(Guid StopVisitId, Guid StopId);

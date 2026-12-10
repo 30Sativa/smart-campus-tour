@@ -3,6 +3,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using SmartCampus.Api.Common.RateLimiting;
 using SmartCampus.Application.Features.StreamRelay;
 
 namespace SmartCampus.Api.Controllers;
@@ -15,7 +16,7 @@ namespace SmartCampus.Api.Controllers;
 [ApiController]
 [AllowAnonymous]
 [Route("api/internal/stream-relay")]
-[EnableRateLimiting(StreamRelayRateLimit.Policy)]
+[EnableRateLimiting(ApiRateLimitPolicies.StreamRelay)]
 public sealed class StreamRelayController(ISender sender) : ControllerBase
 {
     [HttpPost("auth")]
@@ -44,6 +45,20 @@ public sealed class StreamRelayController(ISender sender) : ControllerBase
         return Content(source.Url!, "text/plain");
     }
 
+    /// <summary>
+    /// ADR-0075 stage 2: the same publisher asks where to play from, at start and every few seconds. 200 with one plain-text
+    /// line <c>&lt;segment&gt; &lt;seconds|-&gt;</c>; 403 when the Tour is not RUNNING with a fallback video, 401 for a wrong key.
+    /// </summary>
+    [HttpGet("fallback-position")]
+    public async Task<IActionResult> FallbackPosition([FromQuery] string? key, [FromQuery] string? path, CancellationToken ct)
+    {
+        var position = await sender.Send(new GetFallbackVideoPositionQuery(key, path), ct);
+        if (position.Decision != RelayDecision.Allow)
+            return Answer(position.Decision);
+        Response.Headers.CacheControl = "no-store";
+        return Content(position.Line, "text/plain");
+    }
+
     private IActionResult Answer(RelayDecision decision)
     {
         Response.Headers.CacheControl = "no-store";
@@ -54,26 +69,4 @@ public sealed class StreamRelayController(ISender sender) : ControllerBase
             _ => Unauthorized(),
         };
     }
-}
-
-/// <summary>The body MediaMTX sends to <c>authHTTPAddress</c>; unknown fields are ignored.</summary>
-public sealed record MediaMtxAuthRequest(
-    [property: JsonPropertyName("user")] string? User,
-    [property: JsonPropertyName("password")] string? Password,
-    [property: JsonPropertyName("token")] string? Token,
-    [property: JsonPropertyName("ip")] string? Ip,
-    [property: JsonPropertyName("action")] string? Action,
-    [property: JsonPropertyName("path")] string? Path,
-    [property: JsonPropertyName("protocol")] string? Protocol,
-    [property: JsonPropertyName("id")] string? Id,
-    [property: JsonPropertyName("query")] string? Query);
-
-/// <summary>One open WebRTC session as the reaper read it from the MediaMTX API.</summary>
-public sealed record RelaySessionRecheck(
-    [property: JsonPropertyName("path")] string? Path,
-    [property: JsonPropertyName("query")] string? Query);
-
-public static class StreamRelayRateLimit
-{
-    public const string Policy = "StreamRelay";
 }

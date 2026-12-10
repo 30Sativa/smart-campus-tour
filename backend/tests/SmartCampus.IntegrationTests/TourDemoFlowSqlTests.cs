@@ -96,8 +96,8 @@ public sealed class TourDemoFlowSqlTests
         Assert.Equal("COMPLETED", (await after.Tours.AsNoTracking().SingleAsync(t => t.Id == w.H.TourId)).State);
         Assert.Null((await after.Robots.AsNoTracking().SingleAsync()).CurrentTourId);
         Assert.Equal((3, 0), (await after.RobotCommands.CountAsync(), await after.RobotCommands.CountAsync(c => c.IsOpen)));
-        Assert.Equal(["TOUR_READY", "TOUR_STARTED", "TOUR_DEPARTED", "LEG_DISPATCH_REQUESTED", "LEG_ACCEPTED", "LEG_TERMINAL", "VISIT_CLOSED",
-                "LEG_DISPATCH_REQUESTED", "LEG_ACCEPTED", "LEG_TERMINAL", "VISIT_CLOSED", "LEG_DISPATCH_REQUESTED", "LEG_ACCEPTED", "LEG_TERMINAL",
+        Assert.Equal(["TOUR_READY", "TOUR_STARTED", "TOUR_DEPARTED", "LEG_DISPATCH_REQUESTED", "LEG_ACCEPTED", "LEG_TERMINAL", "STOP_ARRIVED", "VISIT_CLOSED",
+                "LEG_DISPATCH_REQUESTED", "LEG_ACCEPTED", "LEG_TERMINAL", "STOP_ARRIVED", "VISIT_CLOSED", "LEG_DISPATCH_REQUESTED", "LEG_ACCEPTED", "LEG_TERMINAL",
                 "TOUR_COMPLETED"],
             await after.TourEvents.AsNoTracking().Where(e => e.TourId == w.H.TourId).OrderBy(e => e.Id).Select(e => e.EventType).ToArrayAsync());
     }
@@ -197,6 +197,41 @@ public sealed class TourDemoFlowSqlTests
         Assert.Equal("CANCELLED", (await db.Tours.AsNoTracking().SingleAsync(t => t.Id == w.H.TourId)).State);
         var robot = await db.Robots.AsNoTracking().SingleAsync();
         Assert.Equal(((Guid?)null, false), (robot.CurrentTourId, robot.NeedsInspection));
+    }
+
+    [SchemaV11Fact]
+    public async Task EndingWhileAPauseWaitsForTheSilentRobot_ReusesItsOpenCancel()
+    {
+        await using var w = await World.Create(enabled: true);
+        await OpenAndDepart(w);
+        var goTo = await Delivered(w);
+        await Result(w, goTo, "ACCEPTED");
+        await Pause(w);
+        Guid pauseCancel;
+        await using (var db = w.H.Context())
+            pauseCancel = (await db.RobotCommands.AsNoTracking().SingleAsync(c => c.Kind == RobotCommandKinds.Cancel && c.IsOpen)).Id;
+
+        // The robot never answered the pause: ending the Tour is exactly the emergency it must still allow.
+        await w.H.Send(new EndTourEarlyCommand(w.H.TourId, w.H.OperatorId, new(Guid.NewGuid(), await w.H.Version(), "Robot không phản hồi")));
+
+        await using (var db = w.H.Context())
+        {
+            Assert.Equal("CANCELLED", (await db.Tours.AsNoTracking().SingleAsync(t => t.Id == w.H.TourId)).State);
+            var cancels = await db.RobotCommands.AsNoTracking().Where(c => c.Kind == RobotCommandKinds.Cancel).ToArrayAsync();
+            Assert.Equal((pauseCancel, true), (Assert.Single(cancels).Id, cancels[0].IsOpen));
+            var requested = await db.TourEvents.AsNoTracking().SingleAsync(e => e.EventType == TourLifecycleEvents.LegCancelRequested);
+            Assert.Equal((Guid?)pauseCancel, requested.CommandId);
+            Assert.True((await db.Robots.AsNoTracking().SingleAsync()).NeedsInspection);
+        }
+
+        // The late answer closes the Cancel and is recorded, but pauses nothing on the ended Tour.
+        await Result(w, goTo, "TERMINAL", "CANCELLED");
+        await using (var db = w.H.Context())
+        {
+            Assert.Equal(0, await db.RobotCommands.CountAsync(c => c.IsOpen));
+            Assert.Equal("CANCELLED", (await db.Tours.AsNoTracking().SingleAsync(t => t.Id == w.H.TourId)).State);
+            Assert.False(await db.TourEvents.AnyAsync(e => e.EventType == TourLifecycleEvents.Paused));
+        }
     }
 
     [SchemaV11Fact]

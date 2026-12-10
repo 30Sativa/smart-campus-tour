@@ -322,6 +322,11 @@ backend binding; never use them as fallback after a failed HTTP request.
     than one surface reuses `.auth-input` and `.auth-submit` and those values
     must be declared once.
   - `auth/auth.css` styles the form controls. Its root carries `.lp`.
+  - `features/landing/lucian-ux.css` holds the ported Lucian UX/UI elements
+    (MIT, keep each element's license line): `AccessCodeField` (#406),
+    `AiPromptBox` (#452), `NotFoundCompass` (#089).
+    Their `--ux-*` tokens are mapped to `--lp-*` (public, light and dark) or
+    `--st-*` (Student page, light and dark), so they only render inside `.lp`.
   - The rule this exception exists under: a *visitor-facing* surface may extend
     this layer; anything else may not. **Admin and staff screens stay on Tailwind
     utilities — do not grow a CSS file for them.**
@@ -350,10 +355,19 @@ backend binding; never use them as fallback after a failed HTTP request.
   - Neutral shared UI lives in `components/ui/`: `ConsolePrimitives.tsx`
     (`panelClass`, `PageHeader`, `PanelHead`, `SectionHeading`, `StatStrip`/
     `StatTile`, `SearchField`, `Pagination`, `SummaryTile`, `CellIcon`,
-    `LoadingPanel`, `PageSkeleton`, `Field`, `FilterChips`), `ui-classes.ts`,
+    `LoadingPanel`, `PageSkeleton`, `Field`, `FilterChips`, `LoadErrorPanel`
+    (a load that failed: what, how to fix, "Thử lại"), `RefreshButton` (the one
+    "Làm mới" style; a narrower label such as "Cập nhật trạng thái" is fine),
+    `AutoRefreshToggle`, `Segmented` (two to four views of one content, not a
+    filter) and `ActionBar` (the sticky save row of a long form)),
+    `Notice.tsx` (one line inside a panel or dialog on the `status-tone`
+    scale; warn/danger announce as `alert`, pass `role="none"` for a rule that
+    should not be announced), `ui-classes.ts`,
     `use-pagination.ts`, `ConsoleSidebar.tsx`, `use-mobile-nav.ts`, and
-    `ConfirmationDialog.tsx`. Also `date-time.ts` (every printed date/time, in
-    Asia/Ho_Chi_Minh), `DateInput.tsx` (dd/mm/yyyy field, native `yyyy-mm-dd`
+    `ConfirmationDialog.tsx` (its dismiss button reads "Quay lại"). A dialog's
+    dismiss button never says "Hủy": "Hủy Tour" and "Hủy đăng ký" are real
+    actions, so it reads "Quay lại" or "Đóng". Also `date-time.ts` (every printed date/time, in
+    Asia/Ho_Chi_Minh), `DateInput.tsx` (dd/mm/yyyy field that also opens the month calendar in `DateCalendar.tsx`, native `yyyy-mm-dd`
     value), `EmptyState.tsx` (`empty`/`noMatch`), `use-page-title.ts` (tab
     title, and `useCurrentPageTitle()` for a shell's header line; `PageHeader`
     calls it) and the `text-muted` class in `index.css` (4.5:1 on the console
@@ -594,6 +608,14 @@ in-memory JWT as `accessTokenFactory` and a restart 5 s after a close.
 invalidates the Tour queries (and once more after a reconnect). It may be
 coalesced or lost, so Tour screens keep polling as the fallback.
 `AssistanceRequired` remains a planned backend event.
+
+The Technical shell owns one `/hubs/technical` connection
+(`features/technical/technical-poi-sync.ts`): `PoiQueueUpdated` invalidates the Technical POI and
+dashboard queries, `RouteQueueUpdated` the route-test and dashboard queries (the bell); both carry
+nothing, and everything is re-read after a (re)connect. Robot mapping (ADR-0092) adds `MappingSessionUpdated`
+(re-read mapping sessions, robots, areas, dashboard), `MappingCompleted` (the same plus map versions) and
+`MappingPreview` (re-read that session's preview image, at most once a second); the scan screen
+`/technical/maps/scans/:sessionId` also polls an open session every 3 s.
 
 ---
 
