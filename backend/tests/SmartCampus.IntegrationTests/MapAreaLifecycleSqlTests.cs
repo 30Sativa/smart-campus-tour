@@ -142,7 +142,8 @@ public sealed class MapAreaLifecycleSqlTests
         }
     }
 
-    private static byte[] MapPackage(string marker)
+    // Uploads must carry the area stamp a system download adds (PACKAGE_NOT_FROM_SYSTEM otherwise).
+    private static byte[] MapPackage(string areaKey, string marker)
     {
         var pgm = $"P2\n# {marker}\n4 4\n255\n254 254 254 254\n254 254 254 254\n254 254 254 254\n254 254 254 254\n";
         const string yaml = "image: map.pgm\nmode: trinary\nresolution: 1\norigin: [0, 0, 0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n";
@@ -153,7 +154,7 @@ public sealed class MapAreaLifecycleSqlTests
                 using var entry = archive.CreateEntry(name).Open();
                 entry.Write(Encoding.ASCII.GetBytes(text));
             }
-        return stream.ToArray();
+        return MapPackageStamp.Stamp(stream.ToArray(), areaKey, 1);
     }
 
     private sealed class Harness(InitialAdminSeederTests.EmptySchemaDatabase database, ServiceProvider provider, Guid technicalId,
@@ -188,7 +189,7 @@ public sealed class MapAreaLifecycleSqlTests
             {
                 await using var scope = provider.CreateAsyncScope();
                 return await scope.ServiceProvider.GetRequiredService<ISender>().Send(
-                    new CreateMapVersionCommand(technical.Id, new("pilot", "Tầng 6", Guid.NewGuid(), MapPackage(marker))));
+                    new CreateMapVersionCommand(technical.Id, new("pilot", "Tầng 6", Guid.NewGuid(), MapPackage("pilot", marker))));
             }
             var pilot = await Upload("a");
             var pilotV2 = await Upload("b");
@@ -207,7 +208,7 @@ public sealed class MapAreaLifecycleSqlTests
         }
 
         public Task<MapVersionView> Upload(string areaKey, string areaName, string marker) =>
-            Send(new CreateMapVersionCommand(technicalId, new(areaKey, areaName, Guid.NewGuid(), MapPackage(marker))));
+            Send(new CreateMapVersionCommand(technicalId, new(areaKey, areaName, Guid.NewGuid(), MapPackage(areaKey, marker))));
 
         public async Task<RobotMapAssignmentView> Assign(string code, Guid? mapVersionId)
         {
