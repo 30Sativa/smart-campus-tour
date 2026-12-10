@@ -55,7 +55,7 @@ describe('route test stat tiles after an expired access token', () => {
     renderPage(new QueryClient({ defaultOptions: { queries: { retry: false } } }))
     expect(await screen.findByRole('button', { name: 'Đã đạt: -' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Không đạt: -' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Chờ chạy thử/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Đã đạt: -' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('alert')).toHaveTextContent('Chưa tải được số tuyến đã đạt và không đạt.')
 
     catalogFails = false

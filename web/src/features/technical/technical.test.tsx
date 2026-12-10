@@ -1482,6 +1482,7 @@ describe('Technical Staff API integration', () => {
   const openRouteTest = async () => {
     routeQueue = [routeFixture]
     renderPage(<TechnicalRouteTestsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả Tuyến thư viện' }))
     await readyRobotLine()
     await screen.findByRole('option', { name: 'Lan Staff · lan' })
@@ -1489,6 +1490,29 @@ describe('Technical Staff API integration', () => {
     fireEvent.change(screen.getByLabelText('Ghi chú bằng chứng'), { target: { value: 'Đã chạy thử.' } })
   }
   const testRunCalls = () => requests.filter(item => item.url.pathname.endsWith('/test-runs'))
+
+  it('opens on the passed routes and marks Chờ chạy thử with a red dot while a route in use waits for a run', async () => {
+    routeQueue = [routeFixture]
+    routeCatalog = [{ ...routeFixture, routeId: 'route-ok', revisionId: 'rev-ok', name: 'Tuyến đã chạy', verificationStatus: 'PASS' }]
+    renderPage(<TechnicalRouteTestsPage />)
+    expect(await screen.findByRole('button', { name: 'Đã đạt: 1' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('Tuyến đã đạt')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Xem kết quả Tuyến đã chạy' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ghi kết quả Tuyến thư viện' })).not.toBeInTheDocument()
+    const pending = screen.getByRole('button', { name: 'Chờ chạy thử: 1' })
+    expect(pending).toHaveAttribute('aria-pressed', 'false')
+    expect(within(pending).getByTestId('stat-dot')).toBeInTheDocument()
+    expect(within(screen.getByRole('button', { name: 'Đã đạt: 1' })).queryByTestId('stat-dot')).not.toBeInTheDocument()
+    fireEvent.click(pending)
+    expect(await screen.findByRole('button', { name: 'Ghi kết quả Tuyến thư viện' })).toBeInTheDocument()
+  })
+
+  it('raises no dot for a route Staff stopped using, which needs no run', async () => {
+    routeQueue = [{ ...routeFixture, isActive: false }]
+    renderPage(<TechnicalRouteTestsPage />)
+    const pending = await screen.findByRole('button', { name: 'Chờ chạy thử: 1' })
+    expect(within(pending).queryByTestId('stat-dot')).not.toBeInTheDocument()
+  })
 
   // Round 2 W5: the clickable figures had no name of their own; a screen reader read only "button".
   it('names each clickable figure with its label and number on the route test and POI pages', async () => {
@@ -1509,6 +1533,7 @@ describe('Technical Staff API integration', () => {
 
   it('states that a route record is human evidence and shows no result without a queue item', async () => {
     renderPage(<TechnicalRouteTestsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
     expect(screen.getByText('Ghi kết quả chạy thử toàn tuyến cho đúng phiên bản Staff đã gửi. Kết quả do người kiểm tra nhập, hệ thống không tự xác minh robot đã chạy. Tuyến đạt thì Staff dùng được để tạo Tour.')).toBeInTheDocument()
     expect(await screen.findByText('Chưa có tuyến chờ chạy thử')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Ghi kết quả/ })).not.toBeInTheDocument()
@@ -1556,6 +1581,7 @@ describe('Technical Staff API integration', () => {
     it('lists the route as not covering every leg yet, with the legs driven', async () => {
       routeQueue = [votingRoute]
       renderPage(<TechnicalRouteTestsPage />)
+      fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
       expect(await screen.findByText('Chạy thử chưa đủ chặng')).toBeInTheDocument()
       expect(screen.getByText('Đã đi 5/7 chặng')).toBeInTheDocument()
     })
@@ -1563,6 +1589,7 @@ describe('Technical Staff API integration', () => {
     it('starts with the route order, lets the driven order be corrected, and sends it with the run', async () => {
       routeQueue = [votingRoute]
       renderPage(<TechnicalRouteTestsPage />)
+      fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
       fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả Tuyến thư viện' }))
       await readyRobotLine()
       await screen.findByRole('option', { name: 'Lan Staff · lan' })
@@ -1601,6 +1628,7 @@ describe('Technical Staff API integration', () => {
     routeQueue = [{ ...routeFixture, sharedResultRevisions: [{ revisionId: 'rev-0', revisionNumber: 1, createdAt: '2026-11-16T05:23:00Z',
       scheduledTours: [{ id: 't1', name: 'TEST WF-A Tour thường', scheduledStartAt: '2026-11-20T04:15:00Z', state: 'SCHEDULED' }] }] }]
     renderPage(<TechnicalRouteTestsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
     expect(await screen.findByText('Kết quả này áp dụng cho cả: phiên bản 1 (16/11 12:23) · 1 Tour đã lên lịch: TEST WF-A Tour thường · 20/11 11:15')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Ghi kết quả Tuyến thư viện' }))
     const dialog = await screen.findByRole('dialog')
@@ -1625,6 +1653,7 @@ describe('Technical Staff API integration', () => {
       sharedResultRevisions: [{ revisionId: 'rev-0', revisionNumber: 1, createdAt: '2026-11-16T05:23:00Z', scheduledTours: [] }] }]
     routeCatalog = routeQueue
     renderPage(<TechnicalRouteTestsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
     expect(await screen.findByText('Chưa có tuyến chờ chạy thử')).toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: /Đã đạt: 1/ }))
     expect(await screen.findByText('Giữ kết quả từ phiên bản 1 (16/11 12:23)')).toBeInTheDocument()
@@ -1737,6 +1766,7 @@ describe('Technical Staff API integration', () => {
     routeCatalog = [{ ...routeFixture, routeId: 'route-f', revisionId: 'rev-f', name: 'Tuyến hỏng', verificationStatus: 'FAIL', effectiveTestRunId: 'run-f',
       testRuns: [{ id: 'run-f', routeRevisionId: 'rev-f', resultCode: 'FAIL', failureReason: 'Lệch ở sảnh.', checkedAt: '2026-11-20T02:40:00Z', checkedByName: 'Trần Minh' }] }]
     renderPage(<TechnicalRouteTestsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
     const waiting = (await screen.findByRole('button', { name: 'Ghi kết quả Tuyến thư viện' })).closest('tr')!
     expect(within(waiting).getByText('Cần một lần chạy đạt')).toBeInTheDocument()
     expect(within(waiting).getByText('Chưa chạy lần nào trên đường đi này')).toBeInTheDocument()
@@ -1765,6 +1795,7 @@ describe('Technical Staff API integration', () => {
       { ...routeFixture, isActive: true },
     ]
     renderPage(<TechnicalRouteTestsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
     expect(await screen.findByRole('button', { name: 'Ghi kết quả Tuyến cũ' })).toHaveClass(buttonClass('secondary', 'sm'))
     expect(screen.getByRole('button', { name: 'Ghi kết quả Tuyến thư viện' })).toHaveClass(buttonClass('primary', 'sm'))
     const rows = screen.getAllByRole('row').slice(1)

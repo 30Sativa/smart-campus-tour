@@ -114,6 +114,7 @@ describe('assigning a robot from a POI check or route test form', () => {
 
   it('links from the route test form to the Robot page with returnTo (and robot/map when suggested)', async () => {
     renderAt('/technical/route-tests')
+    fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả Tuyến tầng 6' }))
     const link = await screen.findByRole('link', { name: 'Gán bản đồ trong trang Robot' })
     expect(link).toHaveAttribute('href', `/technical/robots?returnTo=${encodeURIComponent('/technical/route-tests?route=rev-1')}`)
@@ -123,6 +124,7 @@ describe('assigning a robot from a POI check or route test form', () => {
   it('links from the route test form straight to the suggested robot map dialog', async () => {
     currentRobots = [elsewhereRobot]
     renderAt('/technical/route-tests')
+    fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả Tuyến tầng 6' }))
     const link = await screen.findByRole('link', { name: 'Gán bản đồ trong trang Robot' })
     expect(link).toHaveAttribute('href', `/technical/robots?robot=robot-1&map=map-v1&returnTo=${encodeURIComponent('/technical/route-tests?route=rev-1')}`)

@@ -102,7 +102,8 @@ export default function TechnicalRouteTestsPage() {
   const queue = useRouteTestQueue()
   const mapLabelOf = useMapShortLabel()
   const routes = useSubmittedRoutes()
-  const [filter, setFilter] = useState<RouteFilter>('pending')
+  // The page opens on the routes that passed; routes still to run are flagged by a red dot on their figure.
+  const [filter, setFilter] = useState<RouteFilter>('passed')
   const [search, setSearch] = useState('')
   // Both hold the route itself: saving moves it between lists, and neither view may unmount mid-save.
   const [recording, setRecording] = useState<VersionedRoute | null>(null)
@@ -128,6 +129,8 @@ export default function TechnicalRouteTestsPage() {
   const count = (value: RouteFilter) => rows.filter(row => row.filter === value).length
   const recordedCount = (value: RouteFilter) => routes.isPending ? '…' : routes.isError ? '-' : count(value)
   const hints = tileHints(rows)
+  // A route Staff stopped using needs no run, so it raises no dot.
+  const needsRun = rows.some(row => row.filter === 'pending' && row.route.isActive !== false)
 
   return (
     <TechnicalPage>
@@ -137,7 +140,7 @@ export default function TechnicalRouteTestsPage() {
       {!queue.isPending && !queue.error && (
         <div className="mb-3">
           <FilterStrip label="Lọc tuyến theo kết quả chạy thử" selected={filter} columns="sm:grid-cols-3">
-            <StatTile icon={Clock3} label="Chờ chạy thử" value={count('pending')} hint={hints.pending} tone="warn" onClick={() => setFilter('pending')} pressed={filter === 'pending'} />
+            <StatTile icon={Clock3} label="Chờ chạy thử" value={count('pending')} hint={hints.pending} tone="warn" dot={needsRun} onClick={() => setFilter('pending')} pressed={filter === 'pending'} />
             <StatTile icon={CircleCheck} label="Đã đạt" value={recordedCount('passed')} hint={routes.isSuccess ? hints.passed : undefined} onClick={() => setFilter('passed')} pressed={filter === 'passed'} />
             <StatTile icon={CircleX} label="Không đạt" value={recordedCount('failed')} hint={routes.isSuccess ? hints.failed : undefined} tone="danger" onClick={() => setFilter('failed')} pressed={filter === 'failed'} />
           </FilterStrip>
