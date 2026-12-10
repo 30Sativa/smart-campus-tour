@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using SmartCampus.Api.ExceptionHandling;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.Tours;
 using SmartCampus.Domain.Exceptions;
 
 namespace SmartCampus.IntegrationTests;
@@ -32,6 +34,50 @@ public sealed class GlobalExceptionHandlerTests
 
         using var response = await ReadResponseAsync(context);
         Assert.False(response.RootElement.GetProperty("success").GetBoolean());
+    }
+
+    [Theory]
+    [InlineData(MapPoiErrorCodes.CameraPresetInvalid, PoiCameraPresets.InvalidMessage)]
+    [InlineData(MapPoiErrorCodes.PoseClearanceInsufficient, "Điểm quá sát vật cản (cần trống bán kính 0,30 m).")]
+    public async Task TryHandleAsync_MapPoiInputFailure_Returns422WithItsOwnMessageAndCode(string code, string message)
+    {
+        var context = CreateHttpContext();
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+
+        await handler.TryHandleAsync(context,
+            new ValidationException([new ValidationFailure("position", message) { ErrorCode = code }]), CancellationToken.None);
+
+        Assert.Equal(StatusCodes.Status422UnprocessableEntity, context.Response.StatusCode);
+        using var response = await ReadResponseAsync(context);
+        Assert.Equal(message, response.RootElement.GetProperty("message").GetString());
+        Assert.Equal(code, response.RootElement.GetProperty("errors").GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task TryHandleAsync_ValidationExceptionWithoutFieldFailures_PutsItsMessageInDetail()
+    {
+        var context = CreateHttpContext();
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+        const string message = "Tọa độ POI vượt độ chính xác cho phép (X, Y 4 số lẻ; hướng 6 số lẻ radian).";
+
+        await handler.TryHandleAsync(context, new ValidationException(message), CancellationToken.None);
+
+        Assert.Equal(StatusCodes.Status400BadRequest, context.Response.StatusCode);
+        using var response = await ReadResponseAsync(context);
+        Assert.Equal(message, response.RootElement.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task TryHandleAsync_ValidationExceptionWithFieldFailures_HasNoDetail()
+    {
+        var context = CreateHttpContext();
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+
+        await handler.TryHandleAsync(context, new ValidationException([new ValidationFailure("Page", "Page must be at least 1.")]),
+            CancellationToken.None);
+
+        using var response = await ReadResponseAsync(context);
+        Assert.False(response.RootElement.TryGetProperty("detail", out _));
     }
 
     [Fact]
@@ -78,6 +124,69 @@ public sealed class GlobalExceptionHandlerTests
         Assert.Equal("EMAIL_RESERVED", errors.GetProperty("code").GetString());
         Assert.Equal("Email đã được đăng ký trong Tour này.",
             errors.GetProperty("fields").GetProperty("Roster[0].Email")[0].GetString());
+    }
+
+    [Fact]
+    public async Task TryHandleAsync_OperatorReconnect_ReturnsTimestampsDirectlyUnderErrors()
+    {
+        var lastSeen = new DateTimeOffset(2026, 11, 27, 3, 0, 0, TimeSpan.Zero);
+        var refusal = Assert.Throws<ConflictException>(() =>
+            TourOperatorPresencePolicy.EnsureBackupAllowed(lastSeen, lastSeen, lastSeen.AddSeconds(299), 5));
+        var context = CreateHttpContext();
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+
+        await handler.TryHandleAsync(context, refusal, CancellationToken.None);
+
+        Assert.Equal(StatusCodes.Status409Conflict, context.Response.StatusCode);
+        using var response = await ReadResponseAsync(context);
+        Assert.Equal(refusal.Message, response.RootElement.GetProperty("message").GetString());
+        var errors = response.RootElement.GetProperty("errors");
+        Assert.Equal("OPERATOR_STILL_CONNECTED", errors.GetProperty("code").GetString());
+        Assert.Equal(lastSeen, errors.GetProperty("operatorLastSeenAt")[0].GetDateTimeOffset());
+        Assert.Equal(lastSeen.AddMinutes(5), errors.GetProperty("allowedAt")[0].GetDateTimeOffset());
+        Assert.False(errors.TryGetProperty("fields", out _));
+    }
+
+    [Fact]
+    public async Task TryHandleAsync_ChecklistConflict_ReturnsEveryBlocker()
+    {
+        var context = CreateHttpContext();
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+
+        await handler.TryHandleAsync(context, new ConflictException("Tour chưa đủ điều kiện READY.", "READY_PRECONDITION_FAILED",
+            blockers: [new("OPERATOR_REQUIRED", "Người vận hành phải là Staff."), new("START_TIME_PASSED", "Đã qua giờ.")]),
+            CancellationToken.None);
+
+        Assert.Equal(StatusCodes.Status409Conflict, context.Response.StatusCode);
+        using var response = await ReadResponseAsync(context);
+        var errors = response.RootElement.GetProperty("errors");
+        Assert.Equal("READY_PRECONDITION_FAILED", errors.GetProperty("code").GetString());
+        var blockers = errors.GetProperty("blockers").EnumerateArray().ToArray();
+        Assert.Equal(["OPERATOR_REQUIRED", "START_TIME_PASSED"], blockers.Select(b => b.GetProperty("code").GetString()));
+        Assert.Equal("Đã qua giờ.", blockers[1].GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task TryHandleAsync_StartChecklistConflict_ReturnsChecksAndRootCauses()
+    {
+        var context = CreateHttpContext();
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+
+        await handler.TryHandleAsync(context, new ConflictException("Tour chưa đủ điều kiện Start.", "START_PRECONDITION_FAILED",
+            checks: [new("reservationActive", false, "DB", "Tour chưa giữ robot."),
+                new("telemetryFresh", false, "TELEMETRY", "Chưa kiểm tra vì reservationActive chưa đạt."),
+                new("tourReady", true, "DB", "Tour đang READY.")],
+            blockedBy: ["reservationActive"]), CancellationToken.None);
+
+        Assert.Equal(StatusCodes.Status409Conflict, context.Response.StatusCode);
+        using var response = await ReadResponseAsync(context);
+        var errors = response.RootElement.GetProperty("errors");
+        Assert.Equal("START_PRECONDITION_FAILED", errors.GetProperty("code").GetString());
+        var checks = errors.GetProperty("checks").EnumerateArray().ToArray();
+        Assert.Equal(["reservationActive", "telemetryFresh", "tourReady"], checks.Select(c => c.GetProperty("id").GetString()));
+        Assert.Equal(("TELEMETRY", false), (checks[1].GetProperty("source").GetString(), checks[1].GetProperty("passed").GetBoolean()));
+        Assert.Equal("Tour đang READY.", checks[2].GetProperty("detail").GetString());
+        Assert.Equal(["reservationActive"], errors.GetProperty("blockedBy").EnumerateArray().Select(id => id.GetString()));
     }
 
     [Fact]
@@ -129,6 +238,22 @@ public sealed class GlobalExceptionHandlerTests
             "An unexpected error occurred.",
             response.RootElement.GetProperty("message").GetString());
         Assert.DoesNotContain("Sensitive database detail.", json);
+    }
+
+    [Fact]
+    public async Task UnexpectedLogs_KeepCorrelationWithoutExceptionMessagesOrPrivateData()
+    {
+        var context = CreateHttpContext();
+        context.TraceIdentifier = "synthetic-trace-id";
+        var logger = new RecordingLogger<GlobalExceptionHandler>();
+        await new GlobalExceptionHandler(logger).TryHandleAsync(context,
+            new InvalidOperationException("private question; viewer@example.test; secret-token"), default);
+        var entry = Assert.Single(logger.Entries);
+        Assert.Contains(nameof(InvalidOperationException), entry);
+        Assert.DoesNotContain("private question", entry);
+        Assert.DoesNotContain("viewer@example.test", entry);
+        Assert.DoesNotContain("secret-token", entry);
+        Assert.Contains("SQL error", entry);
     }
 
     public static TheoryData<Exception, HttpStatusCode> ExpectedErrorMappings => new()

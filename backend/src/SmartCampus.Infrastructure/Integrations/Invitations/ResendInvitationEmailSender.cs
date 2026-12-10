@@ -14,11 +14,36 @@ public sealed class ResendInvitationEmailSender(HttpClient client, InvitationCon
         var code = codes.Reveal(email.InvitationId, email.AccessVersion, email.ProtectedCode);
         var link = configuration.PublicBaseUrl + "/tour/" + email.TourId;
         var (html, text) = InvitationEmailTemplate.Render(email, code, link, configuration.SupportEmail);
+        return await PostAsync("campus-tour/" + email.AttemptId.ToString("D"), email.Recipient, InvitationEmailTemplate.Subject(email), html, text, ct);
+    }
+
+    public async Task<EmailSendResult> SendTourCancelledAsync(TourCancelEmail email, CancellationToken ct)
+    {
+        var (html, text) = email.EndedEarly ? TourEndedEarlyEmailTemplate.Render(email) : TourCancelEmailTemplate.Render(email, configuration.SupportEmail);
+        return await PostAsync($"campus-tour/tour-cancel/{email.AttemptId:D}/{email.RegistrationId:D}", email.Recipient,
+            email.EndedEarly ? TourEndedEarlyEmailTemplate.Subject(email) : TourCancelEmailTemplate.Subject(email), html, text, ct);
+    }
+
+    public async Task<EmailSendResult> SendInvitationRevokedAsync(InvitationRevokedEmail email, CancellationToken ct)
+    {
+        var (html, text) = InvitationRevokedEmailTemplate.Render(email, configuration.SupportEmail);
+        return await PostAsync($"campus-tour/invitation-revoked/{email.AttemptId:D}", email.Recipient,
+            InvitationRevokedEmailTemplate.Subject(email), html, text, ct);
+    }
+
+    public async Task<EmailSendResult> SendRosterExpiredAsync(RosterExpiredEmail email, CancellationToken ct)
+    {
+        var (html, text) = RosterExpiredEmailTemplate.Render(email, configuration.SupportEmail);
+        return await PostAsync($"campus-tour/roster-expiry/{email.AttemptId:D}/{email.RegistrationId:D}", email.Recipient,
+            RosterExpiredEmailTemplate.Subject(email), html, text, ct);
+    }
+
+    private async Task<EmailSendResult> PostAsync(string idempotencyKey, string recipient, string subject, string html, string text, CancellationToken ct)
+    {
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.resend.com/emails");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", configuration.ApiKey);
-        request.Headers.Add("Idempotency-Key", "campus-tour/" + email.AttemptId.ToString("D"));
-        request.Content = JsonContent.Create(new { from = configuration.From, to = new[] { email.Recipient },
-            subject = "Lời mời tham gia CampusTour", html, text });
+        request.Headers.Add("Idempotency-Key", idempotencyKey);
+        request.Content = JsonContent.Create(new { from = configuration.From, to = new[] { recipient }, subject, html, text });
         try
         {
             using var response = await client.SendAsync(request, ct);

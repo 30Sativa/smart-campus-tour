@@ -1,4 +1,19 @@
-# fleet-management-system
+# CampusTour DT-AMR — robot
+
+For a new contributor, read [robot/AGENTS.md](AGENTS.md), then the
+[robot documentation index](docs/README.md) and its
+[current status and handoff page](docs/project-status.md). The status page
+distinguishes code, offline tests, hardware tests, readiness and deployment;
+its machine observations are dated snapshots.
+
+**Current state (2026-11-11):** the real robot runs the
+[2026-11-02 baseline](docs/robot-baseline-2026-11-02.md) (Nav2 V2 +
+`lidar_yaw:=-3.0695`). DDS isolation S3 is deployed (2026-10-19). How the three
+workflows MANUAL, BUILD MAP and NAV2 are built and run:
+[docs/workflows.md](docs/workflows.md). What may run on the robot now:
+[docs/test-readiness-2026-11-10.md](docs/test-readiness-2026-11-10.md). How the
+MiniPC runtime differs from source and how to deploy a commit:
+[docs/runtime-deploy.md](docs/runtime-deploy.md).
 
 ## Architecture
 
@@ -13,10 +28,11 @@ ROS 2 packages under `robot/ros2_ws/src/`:
 | `robot_control` | mode manager (cmd_vel mux), manual / manual-mapping / auto-explore launches, Nav2 + SLAM configs, frontier explorer |
 | `robot_description` | URDF/xacro robot model, Gazebo + display launches |
 | `robot_navigation` | localization (map_server + AMCL) and navigation on a saved map |
-| `robot_nav_plugins` | Nav2 plugins (C++): `LatchedGoalChecker`, used only by the opt-in `nav2_params_smooth.yaml` |
+| `robot_nav_plugins` | Nav2 plugins (C++): `LatchedGoalChecker`, used by `nav2_params_v2.yaml` (Nav2 V2, the real-robot baseline: [docs/robot-baseline-2026-11-02.md](docs/robot-baseline-2026-11-02.md)) |
 | `orbbec_bringup` | Astra Pro depth camera bringup + mount TF + Phase 2 depth diagnostics |
 | `robot_perception` | Phase 4 person perception -> Nav2 speed limit |
 | `gazebo_preview_bridge` | Development-only Gazebo telemetry -> local backend `SimulationPreview` |
+| `fleet_bridge` | R1 telemetry-only TF observation -> Backend Fleet Sync v1 over HTTPS; execution status stays UNKNOWN |
 | `bus_manager` | `go_to_stop` action: drive to named bus stops via Nav2 |
 | `bus_interfaces` | action/msg definitions for the bus system |
 | `simulation` | Gazebo worlds/models for testing without hardware |
@@ -74,19 +90,22 @@ Astra Pro -> /camera/depth/points    -> local costmap ONLY (3D obstacles)
 Astra Pro -> RGB                     -> Phase 4 person detection
 ```
 
-## Build phases
+## Historical build phases
 
-The robot software was brought up in four phases; each has a design doc under
-`docs/` with run steps, close-out criteria, and an error table:
+The original bring-up was recorded in four phase documents under `docs/`.
+These describe phase-specific evidence, not necessarily the current runtime
+configuration. In particular, Phase 3 is historical; use
+[`docs/nav2-baseline-v2.md`](docs/nav2-baseline-v2.md) for the current Nav2
+development baseline (V1, frozen for rollback: [`docs/nav2-baseline-v1.md`](docs/nav2-baseline-v1.md)) and [`docs/project-status.md`](docs/project-status.md) for deployment
+evidence:
 
 1. **Phase 1 — Camera** (`docs/phase1-camera.md`): Astra Pro streaming
    RGB/Depth/CameraInfo/TF reliably into RViz2.
 2. **Phase 2 — 3D perception** (`docs/phase2-perception.md`): depth ->
    PointCloud2, with quantitative checks (depth accuracy, TF, ground-plane
    tilt, ground noise) via `orbbec_bringup depth_check`.
-3. **Phase 3 — Nav2** (`docs/phase3-nav2.md`): Astra point cloud feeds the
-   local costmap for obstacle avoidance; verified with
-   `orbbec_bringup costmap_contrib`.
+3. **Phase 3 — Nav2** (`docs/phase3-nav2.md`): historical Astra point-cloud
+   local-costmap experiment. It does not define the current V1 deployment.
 4. **Phase 4 — person perception** (`docs/phase4-ai.md`): RGB person detection
    (YOLO / OpenVINO on the mini PC) -> Nav2 speed limit. This is navigation
    perception, not the WP4 AI tour-guide assistant in `ai-assistant/`.
@@ -99,11 +118,23 @@ Gazebo simulation; it is not used to start the physical robot. See
 [`docs/native-runtime.md`](docs/native-runtime.md).
 
 1. Provision the host with `robot/scripts/install-native`.
-2. Run the optional Astra host setup, then `robot/scripts/build-native`.
+2. Run the optional Astra host setup, then `robot/scripts/build-native` (a
+   symlink install that follows its checkout, for development). To run a
+   reviewed commit on the robot, stage an immutable overlay with
+   `robot/scripts/stage-runtime <ref>` instead
+   ([docs/runtime-deploy.md](docs/runtime-deploy.md)).
 3. Source `robot/scripts/source-minipc` in every runtime terminal.
-4. Bring up base/odom, LiDAR, localization and LiDAR-only Nav2 in layers.
+4. Bring up base/odom, LiDAR, localization and LiDAR-only Nav2 in layers, with
+   `robot/tools/preflight/preflight.py` before anything moves
+   ([docs/workflows.md](docs/workflows.md)).
 5. Add Astra and person perception only after the baseline is stable.
 6. Flash STM32 manually with ST-Link when required.
+
+The R1 `fleet_bridge` package is an additional telemetry-only node; it does
+not start or modify Nav2. Follow [the Fleet Bridge guide](docs/fleet-bridge.md)
+for Backend deployment gates, the Python HTTPS preflight and a later authorized
+stationary test. Do not send EC2 traffic until the proxy and rate-limit gates
+are met.
 
 ## Docker Compose Environments
 
@@ -119,14 +150,30 @@ remains the separate Gazebo → SimulationPreview integration path.
 Both profiles have no USB device mappings. Never launch the physical stack from
 the debug container.
 
-### Networking giữa native miniPC và development laptop
+### DDS networking between the native miniPC and laptop
 
-Both machines use the same `ROS_DOMAIN_ID` and `RMW_IMPLEMENTATION` from their
-`.env` file. The miniPC may run a Fast DDS Discovery Server at
-`127.0.0.1:11811`; a laptop inspector points to that server. Set the variables
-before launching every node. If graph introspection looks incomplete, follow
-[`docs/network-ros-discovery.md`](docs/network-ros-discovery.md) and query a
-known topic before restarting processes.
+The documented miniPC snapshot still has the original Discovery Server and
+`ROS_LOCALHOST_ONLY=0`; the DDS graph is **not isolated** and has no
+authentication. A remote DDS reader previously caused `/scan` stalls during
+Wi-Fi disruption. Do not leave a laptop DDS subscriber connected while the
+robot is moving. Query known data on the robot itself when debugging.
+
+R3 keeps laptop RViz in a separate local DDS graph and reaches the robot only
+through SSH-forwarded loopback ports. On the current laptop, run
+`amr-rviz --r3` to opt in. Bare `amr-rviz` still uses the legacy direct-DDS
+script for rollback and pre-isolation use; do not change that default until
+the R3 gates have been accepted. The wrapper is present on the current laptop
+but comes from the post-`main` R3 commits (integration branch
+`feature/claude/r3-hardening`). Until that branch merges, a fresh checkout of GitHub `main` does
+not contain the wrapper.
+
+After S2, direct-DDS laptop inspection and the old `remote_rviz` relay will no
+longer work; use the SSH viewer or SSH into the robot for CLI inspection. The
+older Docker/Discovery Server instructions below are retained as legacy
+procedures for a pre-isolation setup or a reviewed rollback. They are not the
+R3 procedure. See [`docs/dds-isolation.md`](docs/dds-isolation.md), the
+[dated readiness report](docs/r3-dds-readiness-2026-10-17.md), and
+[`docs/network-ros-discovery.md`](docs/network-ros-discovery.md).
 
 ### Chạy trên laptop Ubuntu 22.04 (debug + RViz2)
 
@@ -223,6 +270,10 @@ Run the bridge from inside the container:
 ros2 launch stm32_bridge stm32_bridge.launch.py port:=/dev/ttyACM0 baudrate:=115200
 ```
 
+The commands below show the launch files in a container. On the physical
+robot always pass `robot_id:=robot_01` and the current `lidar_yaw:=<rad>` and
+follow [docs/workflows.md](docs/workflows.md).
+
 Run the real-robot manual stack:
 
 ```bash
@@ -299,6 +350,22 @@ On pull requests, the workflow builds the image only. On pushes to `main` or
 - `latest`
 - the short git SHA, for example `a1b2c3d`
 
+### Robot CI image (`ghcr.io/30sativa/robot-ci:humble`)
+
+`.github/workflows/robot-verify.yml` runs inside `ghcr.io/30sativa/robot-ci:humble`,
+built from `robot/Dockerfile.ci` (ROS base + git/jq/pip/colcon/xacro, numpy/pyyaml/pytest,
+ruff in `/opt/ruff` off PATH, and `rosdep install` for every `ros2_ws/src` package).
+The `robot-ci` job of `docker-build-push.yml` rebuilds it with the GHA cache when
+`robot/Dockerfile.ci`, `robot/.dockerignore`, that workflow or any
+`robot/ros2_ws/src/**/package.xml` changes; it pushes `humble` and `humble-<sha>`
+on `main` and on a manual run (PRs build without pushing). To rebuild by hand, run
+**Actions > Build and Push ROS2 Docker Image > Run workflow** on `main`.
+
+A PR that adds a dependency before the image is rebuilt still passes: robot-verify runs
+`rosdep check` and installs only the missing keys. If the image cannot be pulled at all,
+robot-verify falls back to `ros:humble-ros-base-jammy` and the old install steps (slow,
+with a warning).
+
 ## Required GitHub Secrets
 
 Set these secrets in the GitHub repository settings:
@@ -314,6 +381,69 @@ secrets into this repository.
 The miniPC uses `robot/.env.minipc.example` for ROS domain, DDS and device names,
 but runs native launch files. Follow [`docs/native-runtime.md`](docs/native-runtime.md);
 there is no image pull or Compose hardware profile.
+
+## Fleet Sync setup on the miniPC
+
+### Danh tính (một lần)
+
+Once per MiniPC, and again only for a lost or leaked key or a new MiniPC. The key is shown once on the web:
+
+```bash
+robot fleet setup
+```
+
+`robot fleet setup` runs `robot/scripts/setup_fleet_sync.py` from the installed launcher release
+(`~/.cache/sct-runtime/tools-<sha>/`), never from the `~/smart-campus-tour` checkout: that checkout is not pulled
+casually (the base `fleet_bridge` install links into it, `robot/docs/runtime-deploy.md`) and its copy can be older; on
+09/12/2026 it still asked for the Fleet Sync URL. A MiniPC without the launcher installs it first
+(`robot/docs/robot-launcher.md`, section 6). For debugging, the same script can be called directly from the release:
+`python3 ~/.cache/sct-runtime/tools-<sha>/robot/scripts/setup_fleet_sync.py`.
+
+It asks only `RobotCode` and `Robot credential` (hidden), writes the key file (0600) and updates only the three identity
+lines of `~/.config/campustour/fleet-sync.env` (any existing map lines remain compatible). The Fleet Sync URL is
+`https://api.fptcampustour.cloud/api/fleet/v1/sync`; another server is given with `--url <Fleet Sync URL>`. There is no
+probe question: the `sct-fleet` service connects by itself, and on a robot that already has a map the script waits up to
+45 s and prints the result. `Type OVERWRITE` is asked only when the MiniPC already carries another robot's identity, and
+the script names that robot first; a new key for the same RobotCode just replaces the old one.
+
+### Bản đồ (tự động từ web — ADR-0090)
+
+Assigning or changing a map on the Technical web is sufficient. No manual ZIP copy, `MapKey`/`FrameId` entry, or SSH
+restart is needed. This includes a new MiniPC whose `fleet-sync.env` holds only the identity: the bridge starts
+without a map, logs `No map configured; waiting for LoadMap command.` and sends no telemetry until the map is loaded.
+
+1. `sct-fleet.service` polls `POST /api/fleet/commands/v1/poll` and receives the `LoadMap` command.
+2. `fleet_bridge` downloads the assigned map ZIP from `GET /api/maps/versions/{id}/package` using the robot credential,
+   verifies its SHA-256, saves it to `~/.config/campustour/maps/<sha256>.zip`, extracts YAML+PGM into `robot_maps/`,
+   and updates `FLEET_ROBOT_MAP_KEY` / `FLEET_ROBOT_FRAME_ID` in `fleet-sync.env` and `MAP=` in `runtime.env`.
+3. `fleet_bridge` stops any running navigation (`LoadMap` never auto-restarts nav under ADR-0094), reports `ARRIVED`
+   (or `FAILED` with reason code) to `/api/fleet/commands/v1/{commandId}/results`, and `sct-fleet` reloads
+   `fleet_bridge` on the updated `fleet-sync.env`.
+4. **Updated deployment workflow (ADR-0094):** **gán -> nạp -> Bật dẫn đường -> đặt vị trí trong RViz -> kiểm triển khai**
+   (Technical Staff start navigation from the web via `StartNav` when ready, set the initial pose in RViz, and then
+   run the deployment check; the UI checks "Dẫn đường đang chạy").
+
+### Quét bản đồ từ web (ADR-0092)
+
+A robot without an assigned map can build one from the Technical web
+(`docs/decisions/0092-robot-scans-map-from-web.md`). The team still drives it by hand; the web never drives the robot,
+there is no auto explore, and Nav2 is never started after a scan.
+
+1. `StartMapping` (polled like `LoadMap`, telemetry-only bridge): `fleet_bridge` runs `robot nav-control stop`, then
+   `robot map-control start`, which starts `robot map` (slam_toolbox) in its own process group (`MAP_STATE=up`). The
+   bridge reports `ARRIVED` once `/<ROBOT_ID>/map` publishes (≤ 60 s, `mapping_start_timeout_sec`), else `FAILED`
+   `LAUNCH_FAILED` / `NAV_STOP_FAILED`.
+2. While MAPPING the bridge sends no Fleet Sync pose and posts the newest map as a grayscale PNG (≤ 512 px) to
+   `POST /api/fleet/mapping/v1/preview` every 2 s (`mapping_preview_interval_sec`). Drive with `robot teleop`
+   (`teleop_twist_keyboard` remapped to `/<ROBOT_ID>/cmd_vel_manual`) in a second SSH terminal.
+3. `StopMapping`: save first, stop after. `map_saver_cli` writes `<areaKey>-<yyyymmdd-hhmm>.yaml/.pgm` to
+   `~/.config/campustour/scans/` (`mapping_scan_dir`), the bridge checks them, zips exactly those two files at the ZIP
+   root, uploads to `POST /api/fleet/maps/v1/packages`, stops `robot map` (`robot map-control stop`) and reports
+   `ARRIVED` with `packageSha256` and `mapVersionId`. A failure still stops `robot map` and keeps the files.
+   `discard: true` (cancel) stops `robot map` without saving or uploading (`CANCELLED`). The bridge then waits in
+   AWAITING_MAP for a map assignment. Scans are never deleted by the bridge: prune old ones by hand.
+
+Details: [docs/fleet-service.md](docs/fleet-service.md).
 
 ## STM32 Firmware Build Check
 

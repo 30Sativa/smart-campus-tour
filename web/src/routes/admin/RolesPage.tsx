@@ -1,19 +1,19 @@
-import { Check, Layers, Minus, ShieldCheck, Users } from 'lucide-react'
-import { CellIcon, PageHeader, PanelHead, SummaryTile, panelClass } from '../../components/ui/ConsolePrimitives'
+import { Check, Minus, ShieldCheck } from 'lucide-react'
+import { CellIcon, PageHeader, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
+import { thClass } from '../../components/ui/ui-classes'
 import { AdminPage } from '../../features/administration/AdminUi'
 import { ALL_ROLES, AREAS, roleRow } from '../../auth/access'
 import { STAFF_NAV } from '../../features/staff/staff-nav'
-import { VISITOR_NAV, VISITOR_SECONDARY_NAV } from '../../features/visitor/visitor-content'
+import { REP_NAV } from '../../features/representative/rep-nav'
+import { TECHNICAL_NAV } from '../../features/technical/technical-nav'
 import { ADMIN_NAV } from '../../features/administration/admin-nav'
 
 const AREA_PAGES: Record<string, string[]> = {
-  public: ['Trang giới thiệu', 'Đăng nhập', 'Đăng ký'],
-  // The visitor app is an English surface, so its own nav labels are English.
-  // They are listed as the area ships them rather than translated here, which
-  // would put a second name on every page.
-  visitor: [...VISITOR_NAV, ...VISITOR_SECONDARY_NAV].map((item) => item.label),
+  public: ['Trang giới thiệu', 'Đăng nhập', 'Trang xem tour (link mời)'],
   staff: STAFF_NAV.map((item) => item.label),
-  admin: ADMIN_NAV.map((item) => item.label),
+  admin: ADMIN_NAV.filter((item) => item.path.startsWith('/admin')).map((item) => item.label),
+  representative: REP_NAV.map((item) => item.label),
+  technical: TECHNICAL_NAV.map((item) => item.label),
 }
 
 /**
@@ -52,40 +52,18 @@ function AccessCell({ allowed }: { allowed: boolean }) {
 export default function RolesPage() {
   const rows = ALL_ROLES.map((role) => roleRow(role))
 
-  /**
-   * How many of the role/area pairs are open. Counted from the same rows the
-   * table renders, so the tile and the matrix can never disagree — and like the
-   * matrix, it is whatever `allows()` currently returns, not a figure kept
-   * anywhere by hand.
-   */
-  const grants = rows.reduce((total, row) => total + row.areas.filter((area) => area.allowed).length, 0)
-
   return (
     <AdminPage>
         <PageHeader
-          eyebrow="Tham khảo"
+          eyebrow="Quản trị"
           title="Vai trò & quyền"
-          description="Vai trò nào vào được khu vực nào. Bảng này đọc trực tiếp từ quy tắc mà route guard đang áp dụng, nên luôn khớp với hành vi thật của ứng dụng."
+          description="Xem vai trò nào được vào khu vực nào."
         />
 
-        {/* The three figures this page is about, read off the same source the
-            table below reads. Nothing here is a filter, so the tiles are plain
-            readouts rather than controls. */}
-        <section className="grid gap-3 sm:grid-cols-3" aria-label="Tổng quan phân quyền">
-          <SummaryTile icon={Users} label="Vai trò" value={rows.length} hint="Chuẩn hóa từ claim của access token" />
-          <SummaryTile icon={Layers} label="Khu vực" value={AREAS.length} hint="Mỗi khu vực có một route guard riêng" />
-          <SummaryTile
-            icon={ShieldCheck}
-            label="Cặp vai trò / khu vực được phép"
-            value={grants}
-            hint={`Trên tổng số ${rows.length * AREAS.length} cặp`}
-          />
-        </section>
-
-        <section className={`${panelClass} mt-5`} aria-label="Ma trận quyền truy cập">
+        <section className={panelClass} aria-label="Ma trận quyền truy cập">
           <PanelHead
             title="Ma trận truy cập"
-            description="Chỉ đọc. Việc cấp hoặc thu hồi vai trò được thực hiện ở máy chủ, giao diện chưa có chức năng chỉnh sửa."
+            description="Chỉ đọc. Bảng cho biết vai trò nào được vào khu vực nào; quyền làm từng việc do máy chủ kiểm tra riêng."
           />
 
           {/* Desktop: a matrix, because the whole point is comparing rows against
@@ -93,28 +71,27 @@ export default function RolesPage() {
               grid on a phone is a scrollbar with a table behind it. */}
           <div className="hidden overflow-x-auto lg:block">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-[#f1f5f9] bg-[#f8fafc] text-xs font-medium text-[#64748b]">
+              <thead className="border-b border-[#e2e8f0] bg-[#f8fafc]">
                 <tr>
-                  <th scope="col" className="px-5 py-4">Vai trò</th>
+                  <th scope="col" className={thClass}>Vai trò</th>
                   {AREAS.map((area) => (
-                    <th key={area.id} scope="col" className="px-4 py-4">{area.label}</th>
+                    <th key={area.id} scope="col" className={thClass}>{area.label}</th>
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#f1f5f9]">
                 {rows.map((row) => (
                   <tr key={row.role} className="transition-colors hover:bg-[#f8fbff]">
-                    <th scope="row" className="px-5 py-4 text-left align-top">
+                    <th scope="row" className="px-3.5 py-2 text-left align-top">
                       <div className="flex items-center gap-3">
                         <CellIcon icon={ShieldCheck} />
                         <span className="min-w-0">
-                          <span className="block font-bold text-[#334155]">{row.label}</span>
-                          <code className="mt-0.5 block font-mono text-[11px] font-normal text-[#94a3b8]">{row.role}</code>
+                          <span className="block font-semibold text-[#0f172a]">{row.label}</span>
                         </span>
                       </div>
                     </th>
                     {row.areas.map((cell) => (
-                      <td key={cell.id} className="px-4 py-4 align-middle">
+                      <td key={cell.id} className="px-3 py-2 align-middle">
                         <AccessCell allowed={cell.allowed} />
                       </td>
                     ))}
@@ -126,12 +103,11 @@ export default function RolesPage() {
 
           <ul className="divide-y divide-[#f1f5f9] lg:hidden">
             {rows.map((row) => (
-              <li key={row.role} className="p-4">
+              <li key={row.role} className="px-3.5 py-3">
                 <div className="flex items-center gap-3">
                   <CellIcon icon={ShieldCheck} />
                   <span className="min-w-0">
-                    <span className="block font-bold text-[#334155]">{row.label}</span>
-                    <code className="mt-0.5 block font-mono text-[11px] text-[#94a3b8]">{row.role}</code>
+                    <span className="block font-semibold text-[#0f172a]">{row.label}</span>
                   </span>
                 </div>
                 <dl className="mt-3 space-y-2">
@@ -151,22 +127,18 @@ export default function RolesPage() {
           </ul>
         </section>
 
-        <section className={`${panelClass} mt-5`} aria-label="Nội dung từng khu vực">
-          <PanelHead
-            title="Mỗi khu vực gồm những gì"
-            description="Danh sách lấy từ chính cấu hình điều hướng của từng khu vực."
-          />
-          <div className="grid divide-y divide-[#f1f5f9] md:grid-cols-2 md:divide-x md:divide-[#f1f5f9] lg:grid-cols-4 lg:divide-y-0">
-            {AREAS.filter((area) => area.id !== 'visitor').map((area) => (
-              <div key={area.id} className="p-5">
+        <section className={`${panelClass} mt-3`} aria-label="Nội dung từng khu vực">
+          <PanelHead title="Mỗi khu vực gồm những gì" />
+          <div className="grid divide-y divide-[#f1f5f9] md:grid-cols-2 md:divide-x md:divide-[#f1f5f9] lg:grid-cols-3 lg:divide-y-0">
+            {AREAS.map((area) => (
+              <div key={area.id} className="px-3.5 py-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-bold text-[#1e293b]">{area.label}</h3>
-                  <code className="rounded bg-[#f1f5f9] px-1.5 py-0.5 font-mono text-[11px] text-[#2563eb]">{area.path}</code>
+                  <h3 className="text-[13px] font-semibold text-[#0f172a]">{area.label}</h3>
                 </div>
                 <p className="mt-1.5 text-xs leading-5 text-[#64748b]">{area.purpose}</p>
-                <ul className="mt-3 space-y-1.5">
+                <ul className="mt-2 space-y-1">
                   {(AREA_PAGES[area.id] ?? []).map((page) => (
-                    <li key={page} className="flex items-start gap-2 text-sm text-[#64748b]">
+                    <li key={page} className="flex items-start gap-2 text-[13px] text-[#475569]">
                       <span aria-hidden="true" className="mt-2 size-1 shrink-0 rounded-full bg-[#5b91ed]" />
                       {page}
                     </li>

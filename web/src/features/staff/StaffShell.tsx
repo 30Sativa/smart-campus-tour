@@ -1,161 +1,153 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronDown, ChevronRight, Radio, ShieldAlert, X } from 'lucide-react'
-import { Link, Outlet, useLocation } from 'react-router'
+import { useEffect } from 'react'
+import { MonitorPlay } from 'lucide-react'
+import { Link, useLocation } from 'react-router'
 import { useAuthStore } from '../../stores/auth-store'
 import { useLogout } from '../../auth/use-logout'
-import { isAdminRole, roleLabel } from '../../auth/roles'
+import { roleLabel } from '../../auth/roles'
+import { useMyAvatarUrl } from '../account/hooks'
+import { usePendingReviewCount } from '../administration/registrations/hooks'
 import { LiveDot } from './StaffUi'
-import { PageSkeleton } from '../../components/ui/ConsolePrimitives'
-import { useMobileNav } from '../../components/ui/use-mobile-nav'
-import { DevDataBadge, MobileNavToggle } from '../../components/ui/ConsoleSidebar'
+import { RouteView } from '../../components/ui/RouteView'
+import { CONSOLE_MAIN_ID, SkipLink } from '../../components/ui/SkipLink'
+import { softConsoleGround, softConsoleMain } from '../../components/ui/ui-classes'
+import { useConsoleDrawer } from '../../components/ui/use-mobile-nav'
+import { useCurrentPageTitle } from '../../components/ui/use-page-title'
+import { MobileNavScrim } from '../../components/ui/ConsoleSidebar'
+import { ConsoleAccountMenu, ConsoleHeader } from '../../components/ui/ConsoleHeader'
+import { consoleCrumbs } from '../../components/ui/console-crumbs'
 import { GroupedSidebar } from '../../components/ui/GroupedSidebar'
-import { ADMIN_LINK_ICON, STAFF_NAV, STAFF_NAV_ENTRIES, activeNavPath } from './staff-nav'
-import { useStaffRealtimeSync, useTours, type AssistanceNotice } from './staff-hooks'
+import { REGISTRATIONS_NAV_PATH, STAFF_NAV, STAFF_NAV_ENTRIES, STAFF_NAV_SECTIONS, activeNavPath } from './staff-nav'
 import { StaffBell } from './StaffBell'
-import { REASON_SHORT } from './reason'
+import { useFleetConnection, useFleetTelemetrySync } from './operations/fleet-telemetry'
+import { useRunningTours, type RunningTour } from './operations/hooks'
+import { STEP_LABEL } from './operations/operation-labels'
+import { isTourOrigin, originNavPath, tourPageId, useTourOriginStore } from './operations/tour-origin'
 
-const TOAST_MS = 9_000
-
+/**
+ * The state of this browser's live connection to the server (the
+ * `/hubs/operations` socket). It says nothing about whether any robot is
+ * connected, which the Robot page reports, nor how fresh the Tour data is: Tours
+ * are polled separately and each page says when they were last read.
+ */
 const CONNECTION_LABEL = {
-  connecting: 'Đang kết nối',
-  connected: 'Thời gian thực',
-  reconnecting: 'Đang kết nối lại',
-  disconnected: 'Mất kết nối',
+  connecting: 'Cập nhật trực tiếp: đang kết nối',
+  connected: 'Cập nhật trực tiếp: đã kết nối',
+  reconnecting: 'Cập nhật trực tiếp: đang kết nối lại',
+  disconnected: 'Cập nhật trực tiếp: mất kết nối',
 } as const
 
 /**
- * The operations shell: the shared grouped sidebar (logo, folding groups,
- * the assistance badge on "Điều hành trực tiếp"), and a quiet header with the
- * realtime state, the bell (everything that needs attention) and the account.
+ * The operations shell: the shared grouped sidebar (logo, sections, the
+ * assistance badge on "Điều hành trực tiếp") and the shared console header with
+ * the live-connection status, the bell (everything that needs attention) and the
+ * account. Operations is the one area with a live connection, so only it shows one.
  */
 export default function StaffShell() {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [toast, setToast] = useState<AssistanceNotice | null>(null)
-  const menuButtonRef = useRef<HTMLButtonElement>(null)
-  const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const drawer = useConsoleDrawer()
   const location = useLocation()
   const user = useAuthStore((state) => state.user)
+  const avatarUrl = useMyAvatarUrl(!!user)
   const handleLogout = useLogout()
-  const closeMenu = useCallback(() => setMenuOpen(false), [])
-  const navRef = useMobileNav(menuOpen, closeMenu)
-  const showAdminLink = isAdminRole(user?.role)
+  const pageTitle = useCurrentPageTitle()
 
-  // The shell owns the one realtime subscription for the whole area.
-  const connection = useStaffRealtimeSync(setToast)
-  const today = useTours()
-  const assistCount = today.data?.filter((tour) => tour.operationalStatus === 'NeedsAssistance').length ?? 0
+  // The shell owns the one telemetry hub subscription for the whole area.
+  useFleetTelemetrySync()
+  const connection = useFleetConnection((state) => state.state)
+  const runningTours = useRunningTours().tours
+  const needsHelp = runningTours.filter((detail) => detail.execution?.operationalStatus === 'NEEDS_ASSISTANCE')
+  const assistCount = needsHelp.length
+  const running = needsHelp[0] ?? runningTours[0]
 
-  const currentPath = activeNavPath(location.pathname)
-  const title = location.pathname.startsWith('/staff/digital-twin') ? 'Simulator robot' : STAFF_NAV.find(({ path }) => path === currentPath)?.label ?? 'Vận hành tour'
-  useEffect(() => {
-    if (!menuOpen) return
-    const menuButton = menuButtonRef.current
-    closeButtonRef.current?.focus()
-    return () => menuButton?.focus()
-  }, [menuOpen])
-
-  useEffect(() => {
-    if (!toast) return
-    const id = window.setTimeout(() => setToast(null), TOAST_MS)
-    return () => window.clearTimeout(id)
-  }, [toast])
+  // A Tour page belongs to the list it was opened from (see tour-origin.ts).
+  const onTourPage = tourPageId(location.pathname) !== null
+  const origin = useTourOriginStore((state) => state.origin)
+  const remember = useTourOriginStore((state) => state.remember)
+  const here = `${location.pathname}${location.search}`
+  const canBeOrigin = isTourOrigin(location.pathname)
+  useEffect(() => { if (canBeOrigin) remember(here) }, [canBeOrigin, here, remember])
+  const currentPath = onTourPage ? originNavPath(origin) : activeNavPath(location.pathname)
+  // The running Tour and the robot channel stay in view on every page: the same
+  // person prepares Tours while one runs, and must not lose sight of it.
+  // The badge links to the live SQL queue, so it counts that queue, never the simulated registrations.
+  const pendingCount = usePendingReviewCount() ?? 0
+  const onProfile = location.pathname.startsWith('/staff/profile')
+  const entry = onProfile ? null : STAFF_NAV.find(({ path }) => path === currentPath)?.label ?? null
+  const section = onProfile ? 'Tài khoản' : STAFF_NAV_SECTIONS.find(({ items }) => items.some(({ path }) => path === currentPath))?.label ?? 'Vận hành'
+  // Until a lazy page has set its own title, the shell names it from the address.
+  const fallback = onTourPage ? 'Chi tiết Tour' : onProfile ? 'Hồ sơ của tôi' : location.pathname.startsWith('/staff/digital-twin') ? 'Digital Twin' : null
+  const crumbs = consoleCrumbs({ section, entry, page: pageTitle ?? fallback })
 
   return (
-    <div className="flex min-h-[100dvh] bg-[#f6f7f9] text-[#173b59]">
-      <MobileNavToggle open={menuOpen} controls="staff-navigation" label="Mở điều hướng vận hành" closeLabel="Đóng điều hướng vận hành" onOpen={() => setMenuOpen(true)} onClose={closeMenu} buttonRef={menuButtonRef} />
+    <div className={`flex h-[100dvh] overflow-hidden ${softConsoleGround}`}>
+      <SkipLink />
+      <MobileNavScrim open={drawer.open} label="Đóng điều hướng vận hành" onClose={drawer.close} />
 
       <GroupedSidebar
         id="staff-navigation"
+        look="soft"
         label="Khu vực vận hành"
         navLabel="Điều hướng vận hành"
         homePath="/staff"
         subtitle="DT-AMR · Vận hành"
         entries={STAFF_NAV_ENTRIES}
         currentPath={currentPath}
-        badges={{ '/staff/live': { value: assistCount, label: `${assistCount} buổi cần hỗ trợ`, tone: 'danger' } }}
-        // Only an Admin sees a way across, and only because that account
-        // genuinely has the other area. An operator is not shown a door it cannot open.
-        secondary={showAdminLink ? [{ to: '/admin', label: 'Khu vực quản trị', icon: ADMIN_LINK_ICON }] : undefined}
-        onNavigate={closeMenu}
+        badges={{
+          '/staff/live': { value: assistCount, label: `${assistCount} Tour cần hỗ trợ`, tone: 'danger' },
+          [REGISTRATIONS_NAV_PATH]: { value: pendingCount, label: `${pendingCount} đoàn chờ duyệt`, tone: 'info' },
+        }}
+        onNavigate={drawer.close}
         onLogout={handleLogout}
-        open={menuOpen}
-        panelRef={navRef}
-        closeRef={closeButtonRef}
+        open={drawer.open}
+        panelRef={drawer.panelRef}
+        closeRef={drawer.closeButtonRef}
+        highlight={running ? (rail) => <RunningCard detail={running} rail={rail} onNavigate={drawer.close} /> : undefined}
       />
 
-      <div className="relative flex min-h-[100dvh] min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="sticky top-0 z-20 shrink-0 bg-[#f6f7f9]/85 px-4 backdrop-blur-md sm:px-6 lg:px-9">
-          <div className="flex h-[62px] items-center gap-3 border-b border-[#e5e7eb]">
-            <p className="min-w-0 truncate text-[12.5px] font-medium text-[#9ca3af]">CampusTour <span className="mx-1.5 text-[#d1d5db]">/</span> <span className="text-[#6b7280]">{title}</span></p>
-            <span
-              role="status"
-              className={`hidden shrink-0 items-center gap-2 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold sm:inline-flex ${
-                connection === 'connected' ? 'bg-[#ecfdf3] text-[#15803d]' : connection === 'disconnected' ? 'bg-[#fef2f2] text-[#dc2626]' : 'bg-[#fffbeb] text-[#b45309]'
-              }`}
-            >
-              <LiveDot tone={connection === 'connected' ? 'ok' : connection === 'disconnected' ? 'danger' : 'warn'} />
-              {CONNECTION_LABEL[connection]}
-            </span>
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <ConsoleHeader crumbs={crumbs} menuOpen={drawer.open} menuControls="staff-navigation" menuLabel="Mở điều hướng vận hành" onMenu={drawer.openDrawer} menuButtonRef={drawer.menuButtonRef}>
+          {/* Visible at every width: below md it folds to its dot, and the label stays for screen readers. */}
+          <span
+            role="status"
+            title={CONNECTION_LABEL[connection]}
+            className={`inline-flex shrink-0 items-center gap-2 rounded-full p-1.5 text-[11.5px] font-semibold md:px-2.5 md:py-0.5 ${
+              connection === 'connected' ? 'bg-[#ecfdf3] text-[#15803d]' : connection === 'disconnected' ? 'bg-[#fef2f2] text-[#dc2626]' : 'bg-[#fffbeb] text-[#b45309]'
+            }`}
+          >
+            <LiveDot tone={connection === 'connected' ? 'ok' : connection === 'disconnected' ? 'danger' : 'warn'} />
+            <span className="sr-only md:not-sr-only">{CONNECTION_LABEL[connection]}</span>
+          </span>
+          <StaffBell />
+          <ConsoleAccountMenu avatarUrl={avatarUrl} name={user?.username || 'Nhân viên vận hành'} role={roleLabel(user?.role)} profilePath="/staff/profile" profileCurrent={onProfile} onLogout={handleLogout} onNavigate={drawer.close} />
+        </ConsoleHeader>
 
-            <div className="ml-auto flex min-w-0 items-center gap-1.5">
-              <StaffBell />
-              {/* The signed-in account, top right. Sign-out stays in the sidebar. */}
-              <div role="group" className="ml-1 flex min-w-0 items-center gap-2.5 border-l border-[#e5e7eb] pl-3.5" aria-label="Tài khoản đang đăng nhập">
-                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#2d719e] text-white"><Radio size={15} aria-hidden="true" /></span>
-                <div className="hidden min-w-0 sm:block">
-                  <p className="max-w-40 truncate text-[13px] leading-tight font-semibold text-[#0f172a]">{user?.username || 'Nhân viên vận hành'}</p>
-                  <p className="max-w-40 truncate text-[11px] leading-tight text-[#9ca3af]">{roleLabel(user?.role)}</p>
-                </div>
-                <ChevronDown size={14} aria-hidden="true" className="hidden shrink-0 text-[#9ca3af] sm:block" />
-              </div>
-            </div>
-          </div>
-        </header>
-
-        <DevDataBadge>dữ liệu mẫu · mô phỏng thời gian thực</DevDataBadge>
-
-        <main className="flex-1 overflow-x-hidden overflow-y-auto pb-20 lg:pb-0">
-          <Suspense fallback={<PageSkeleton />}>
-            <Outlet />
-          </Suspense>
+        {/* Every panel on a console page becomes a soft card, and every primary button the one console blue. */}
+        <main id={CONSOLE_MAIN_ID} tabIndex={-1} className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto focus:outline-none ${softConsoleMain}`}>
+          <RouteView />
         </main>
-
-        {toast && <AssistanceToast notice={toast} onClose={() => setToast(null)} />}
       </div>
     </div>
   )
 }
 
-function AssistanceToast({ notice, onClose }: { notice: AssistanceNotice; onClose: () => void }) {
+/**
+ * The Tour running now, kept in view under the logo: one click to its live
+ * console. Red when it needs assistance. On the rail it shrinks to its icon.
+ */
+function RunningCard({ detail, rail, onNavigate }: { detail: RunningTour; rail: boolean; onNavigate: () => void }) {
+  const assist = detail.execution?.operationalStatus === 'NEEDS_ASSISTANCE'
+  const step = detail.execution?.currentStep ? STEP_LABEL[detail.execution.currentStep] ?? 'Đang chạy' : 'Đang chạy'
   return (
-    <div
-      role="alert"
-      className="fixed right-5 bottom-20 z-40 w-[min(380px,calc(100vw-2.5rem))] rounded-xl border border-l-4 border-[#fca5a5] border-l-[#dc2626] bg-white p-4 shadow-xl transition-[opacity,transform] duration-300 motion-reduce:transition-none ease-out starting:translate-y-3 starting:opacity-0 lg:bottom-5"
-    >
-      <div className="flex items-start gap-3">
-        <ShieldAlert size={20} className="mt-0.5 shrink-0 text-[#dc2626]" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-extrabold text-[#0f172a]">
-            {notice.tourCode} cần hỗ trợ · {REASON_SHORT[notice.reason] ?? notice.reason}
-          </p>
-          {notice.detail && <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#64748b]">{notice.detail}</p>}
-          <Link
-            to={`/staff/live/${notice.tourId}`}
-            onClick={onClose}
-            className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-[#2563eb] hover:underline"
-          >
-            Mở điều hành trực tiếp<ChevronRight size={13} aria-hidden="true" />
-          </Link>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Đóng thông báo"
-          className="grid size-7 shrink-0 place-items-center rounded-lg text-[#94a3b8] hover:bg-[#f1f5f9] hover:text-[#0f172a]"
-        >
-          <X size={15} />
-        </button>
-      </div>
-    </div>
+    <Link to={`/staff/live/${detail.tour.id}`} onClick={onNavigate} title={rail ? `Đang chạy ${detail.tour.name}` : undefined}
+      aria-label={`Đang chạy ${detail.tour.name}${assist ? ', cần hỗ trợ' : ''}. Mở điều hành trực tiếp`}
+      className={`mb-1 flex min-h-12 items-center gap-2.5 rounded-[15px] px-3 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] focus-visible:ring-offset-2 ${assist ? 'bg-[#fdecea] text-[#b23e31] ring-1 ring-[#f5c8c2] hover:bg-[#fbe0dc]' : 'bg-[#eef2f7] text-[#1e293b] hover:bg-[#e5eaf1]'} ${rail ? 'lg:justify-center lg:px-0' : ''}`}>
+      {rail ? <MonitorPlay size={17} aria-hidden="true" className="hidden shrink-0 lg:block" /> : null}
+      <span className={`${rail ? 'lg:hidden' : ''} flex min-w-0 items-center gap-2.5`}>
+        <LiveDot tone={assist ? 'warn' : 'ok'} />
+        <span className="min-w-0">
+          <span className="block truncate text-[12.5px] font-semibold">{detail.tour.name}{assist ? ', cần hỗ trợ' : ''}</span>
+          <span className="block truncate text-[11px] opacity-75">{step}</span>
+        </span>
+      </span>
+    </Link>
   )
 }

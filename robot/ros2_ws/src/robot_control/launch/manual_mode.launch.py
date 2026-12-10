@@ -1,10 +1,23 @@
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription
+from launch.actions import (DeclareLaunchArgument, GroupAction,
+                            IncludeLaunchDescription, OpaqueFunction)
 from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.logging import get_logger
 from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
+
+
+def _warn_if_lidar_yaw_defaulted(context):
+    # Runs before DeclareLaunchArgument('lidar_yaw'), so the key exists only when
+    # the command line or a parent launch passed it.
+    if 'lidar_yaw' not in context.launch_configurations:
+        get_logger('robot_calibration').warning(
+            'lidar_yaw not given: using the launch default -0.2225 rad, the LiDAR '
+            'mount before 2026-10-20. Pass lidar_yaw:=<rad> for the current mount; '
+            'the preflight TF check fails when it does not match.')
+    return []
 
 
 def generate_launch_description():
@@ -13,6 +26,9 @@ def generate_launch_description():
     baudrate = LaunchConfiguration('baudrate')
     wheel_base = LaunchConfiguration('wheel_base')
     wheel_radius = LaunchConfiguration('wheel_radius')
+    odom_linear_scale = LaunchConfiguration('odom_linear_scale')
+    sonar_max_range = LaunchConfiguration('sonar_max_range')
+    sonar_publish_mode = LaunchConfiguration('sonar_publish_mode')
     max_wheel_speed_mm_s = LaunchConfiguration('max_wheel_speed_mm_s')
     speed_scale = LaunchConfiguration('speed_scale')
     invert_left = LaunchConfiguration('invert_left')
@@ -61,6 +77,7 @@ def generate_launch_description():
     ])
 
     return LaunchDescription([
+        OpaqueFunction(function=_warn_if_lidar_yaw_defaulted),
         DeclareLaunchArgument(
             'robot_id', default_value='',
             description='ROS namespace for this robot. Use robot_01 for the '
@@ -75,8 +92,20 @@ def generate_launch_description():
                                           'physical/CAD separation is 0.4325 m.'),
         DeclareLaunchArgument('wheel_radius', default_value='0.09725',
                               description='Real wheel radius for odometry.'),
+        DeclareLaunchArgument('odom_linear_scale', default_value='1.0',
+                              description='Odometry-only translation scale '
+                                          '(Localization V2); 1.0 = unchanged.'),
         DeclareLaunchArgument('max_wheel_speed_mm_s', default_value='250.0',
                               description='Peak wheel speed safety limit.'),
+        DeclareLaunchArgument('sonar_max_range', default_value='2.0',
+                              description='stm32_bridge: longest sonar echo published as a '
+                                          'range (NaN beyond). navigation.launch.py raises it '
+                                          'with sonar_mode (robot/docs/sonar-perception.md).'),
+        DeclareLaunchArgument('sonar_publish_mode', default_value='every_frame',
+                              description='stm32_bridge: every_frame (each FB frame, ~40 Hz) or '
+                                          'on_change (a new reading + 0.2 s heartbeat). '
+                                          'navigation.launch.py picks on_change with '
+                                          'sonar_mode (robot/docs/sonar-perception.md).'),
         DeclareLaunchArgument(
             'speed_scale', default_value='1.0',
             description='Real-robot command scale; 1.0 applies no hidden scaling.'),
@@ -100,6 +129,14 @@ def generate_launch_description():
                               description='manual or explore.'),
         DeclareLaunchArgument('use_sim_time', default_value='false',
                               description='Use simulation clock.'),
+        DeclareLaunchArgument(
+            'require_motion_permit', default_value='false',
+            description='ADR-0049 motion gate. Must be true whenever '
+                        'fleet_bridge has commands_enabled: true.'),
+        DeclareLaunchArgument(
+            'require_stm32_link', default_value='true',
+            description='Latch the Nav2 branch when the STM32 link is lost '
+                        'while Nav2 is driving, until that goal has ended.'),
         # Measured 2026-10-15: in the straight corridor the walls appear
         # rotated 12.5-13.3 deg in the scan while wheel odometry and the
         # LiDAR wall distances show the robot driving parallel to them (4
@@ -139,6 +176,9 @@ def generate_launch_description():
                     'baudrate': baudrate,
                     'wheel_base': wheel_base,
                     'wheel_radius': wheel_radius,
+                    'odom_linear_scale': odom_linear_scale,
+                    'sonar_max_range': sonar_max_range,
+                    'sonar_publish_mode': sonar_publish_mode,
                     'max_wheel_speed_mm_s': max_wheel_speed_mm_s,
                     'speed_scale': speed_scale,
                     'invert_left': invert_left,
@@ -188,6 +228,12 @@ def generate_launch_description():
                     'initial_mode': initial_mode,
                     'manual_timeout': 0.5,
                     'nav_timeout': 0.5,
+                    'require_motion_permit': ParameterValue(
+                        LaunchConfiguration('require_motion_permit'),
+                        value_type=bool),
+                    'require_stm32_link': ParameterValue(
+                        LaunchConfiguration('require_stm32_link'),
+                        value_type=bool),
                 },
             ],
         ),

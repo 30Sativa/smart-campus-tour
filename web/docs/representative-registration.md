@@ -6,42 +6,92 @@ The schema is v1.1, unchanged by this feature.
 
 ## Implemented
 
-- SCHEDULED Tour catalog/detail and owned registrations, with server pagination.
-- Multiple groups per Representative/Tour; required group name.
-- Create SUBMITTED, edit SUBMITTED, resubmit REJECTED/CANCELLED using the same ID,
-  cancel SUBMITTED/REJECTED, all while SCHEDULED. Read owned records in any state.
-- XLSX/CSV import of LoaiDong, HoTen, Email, optional Lop. CA_NHAN maps to
-  INDIVIDUAL; DIEM_XEM_CHUNG maps to SHARED_VIEWING. Source row numbers survive.
-  Shared-only groups and duplicate display names are supported. Duplicate emails
-  are rejected. Invalid files leave the accepted roster untouched.
-- Durable create retry, SQL ownership, Tour-first email reservation and optimistic
-  concurrency. Background refresh never changes the version attached to a draft.
-- Conflicts have stable API codes: stale versions require an explicit reload;
-  `EMAIL_RESERVED` returns only the incoming `Roster[i].Email` fields, so the
-  draft remains intact without exposing another group's data.
+The Representative workspace uses a compact three-destination header: overview,
+Tour catalog and owned registrations. Since 30/11/2026 the overview is an
+agenda: "Cần bạn xử lý" lists refusals the Representative can still fix and
+approved visits starting within a day (review expiry and closed Tours are never
+offered), "Lịch tham quan của trường" lists open registrations still ahead or
+running with recently ended ones below, and a side column holds the next visit
+with a three-step progress track (sent, review, visit day) plus open Tours with
+their registration deadline. Every value comes from the existing owned
+registration and Tour queries; a pending review is counted, never as a task.
+Phones stack the columns. The registration list and detail share a
+workspace; selection, filters, pagination and detail tab survive in the URL.
 
-Effective email reservation is an application policy: active rows in SUBMITTED
-and APPROVED reserve an email per Tour. REJECTED/CANCELLED release it; resubmit
-rechecks. Admin review uses the same normalization; future email corrections must also use it
-and parent lock. The 2 MB / 1000-row limits are technical import limits; preview also bounds
-XML expansion (8 MB per part), source rows (10002) and columns (256). The API
-limits JSON to 4 MB. Tour timestamps display in Vietnam time (UTC+7).
+The bell (`features/representative/RepBell.tsx`) merges registration news with
+Staff decisions from `GET /api/representative/notifications` (polled every 20 s,
+`rep-staff-notices.ts`): new-code request approved or rejected (with the listed
+reason), code reissued or revoked by Staff, email change accepted or rejected. Each
+links to the registration. "Đánh dấu đã đọc" and "Xóa đã đọc" are kept per account
+on this browser (`rep-notices-read:<userId>` and `:cleared`); an action the screen
+does not know is left out.
 
-APPROVED or any registration with invitation history is read-only in this
-roster slice. Approved roster/email changes remain deferred; invitation support
-is implemented separately under ADR-0015. Submission itself issues no access code.
-Admin review is implemented in the separate live registration pages; see
-`web/docs/admin-registration-review.md`. See backend/docs/invitations-resend.md
-for real invitation/email setup; branch requests and runtime
-remain separate slices. Existing Admin Tour/Staff/Student mocks do not see or
-review SQL registrations.
+Phone layouts offer a registration chooser and labelled table values. Account
+contact values come from owned records. Contact, account and password forms
+have separate profile tabs; self-service account APIs retain their existing behavior.
 
-The live area has no mock fallback, mock profile, group-code sharing or
-name-matching entry instructions. The unused legacy group-code invitation panel was removed. Historical contracts and simulations under
-`web/src/api/contracts/` and `web/src/mocks/` remain for their other consumers.
-The previous Representative screen tests and two-column import expectations
-were replaced with HTTP-contract and Review 1 import tests because the old
-assumptions are no longer valid. Legacy simulation tests remain legacy evidence.
+The catalog can switch between cards and a list without losing search or pagination.
+Registration forms keep the three steps and Tour context together. Route/tab
+entries, button states and dialogs use short motion with a reduced-motion fallback.
+Successful create/update/resubmit responses open one centred result popup;
+dismissal consumes its navigation state. Failed and uncertain responses stay in
+the form and never show success. This user-requested registration popup replaces
+the former create-success banner and does not claim approval or email delivery.
+
+- One registration per Representative/Tour. Opening a Tour checks existing
+  ownership before offering a new registration; failed lookups block creation.
+- Three steps: school/contact, invitation rows, then review and consent.
+  Sending from the review step opens the personal-data rules popup
+  (`PrivacyConsentDialog`: legal references, including the personal-data
+  provisions of Luật Tiếp cận thông tin 01/2026/QH16, data collected, purpose, the
+  (`PrivacyConsentDialog`: legal references, data collected, purpose, the
+  Representative's commitment to student/parent consent and accurate data,
+  data-subject rights, retention). The send button inside the popup stays
+  disabled until the Representative ticks "đã đọc và đồng ý"; the rules can also
+  be opened ahead from the review step. Editing the draft clears the agreement.
+  The agreement is browser-only for that send and is not stored by the backend.
+  The wording is a draft reference text that still needs review by someone with
+  legal expertise and the project owner's approval before release.
+  XLSX/CSV requires LoaiDong, HoTen and Email; Lop is optional. CA_NHAN maps to
+  INDIVIDUAL and DIEM_XEM_CHUNG maps to SHARED_VIEWING. Maximum 10 viewing
+  points and 2 MB per file. Viewing points are not a student attendance count.
+- Imports require explicit acceptance. Invalid files preserve the accepted
+  roster. Existing row IDs survive matching normalized emails; replacements
+  show additions/removals and their access impact before submission.
+- A 48-hour cutoff gates new registrations and additional rows. Existing
+  updates, removals, cancellation and resubmission follow server capabilities.
+  Missing identity/version data prevents unsafe editing.
+- Detail separates per-row PENDING/ACCEPTED/REJECTED/REMOVED decisions,
+  invitation access, email-service results and email-change review. Aggregate
+  APPROVED means some rows were approved; it never implies every row passed.
+- Accepted-row email corrections use the existing owner-scoped request API,
+  with the old address remaining current until Staff approves the request.
+  The request contains no unsupported reason field.
+- Owner-scoped invitation support uses the existing capabilities and API.
+  The Representative may resend the current code, or ask Staff for a new one
+  ("Yêu cầu cấp mã mới", reason picked from a fixed list, ADR-0086); the row
+  shows the request's state (pending, approved, rejected with Staff's reason).
+  Only Staff revoke or reissue (ADR-0083).
+  Provider acceptance is not proof of delivery. Submission itself issues no
+  shared group code or personal access code.
+- Mutations preserve request IDs and version snapshots across uncertain
+  retries. Conflicts require explicit reload; polling never silently replaces
+  the version attached to a draft. Definitive validation responses allow a
+  corrected email request without losing its error or consent.
+- Staff Tour changes now trigger a payload-free `TourUpdated` hint through the
+  Representative-only `/hubs/representative-tours` connection. The shell
+  refreshes its Tour catalog/detail queries on the hint and after reconnecting;
+  both queries also poll every 15 seconds if the signal is missed. Registration
+  forms display the latest seats and update file-preview/capacity errors without
+  replacing the contact draft, accepted roster or original mutation versions.
+
+All runtime data comes from the real API. There is no sample-data fallback,
+mock account or simulated successful email delivery. Cache entries are scoped
+to the signed-in owner and removed when the account changes. Timestamps display
+in Vietnam time (UTC+7). Backend contracts and permissions remain authoritative.
+
+See `web/docs/admin-registration-review.md` for Staff review and
+`backend/docs/invitations-resend.md` for invitation/email configuration.
 
 ## Isolated manual end-to-end run
 
@@ -66,14 +116,14 @@ and a JWT signing key through environment/User Secrets.
 6. Sign in as the first Representative, open the Tour, download the new template,
    replace its example rows, upload and explicitly confirm it, then submit.
    Reload detail/My Registrations; the same ID and roster must persist.
-7. Register another group with different emails in that Tour. Edit the original,
+7. Reopen the same Tour and confirm it leads to the existing registration. Edit it,
    cancel it and re-register through its detail link. Each change persists.
 8. Sign in as the second Representative. Lists must contain only their groups;
    opening the first account's registration must fail with 404.
 
-9. Sign in as Admin and open `/admin/registrations/pending`; inspect the SQL
+9. Sign in as Staff and open `/staff/manage/registrations/pending`; inspect the SQL
    roster, reject with a reason, then confirm Representative can resubmit.
-   Approve the resubmission and confirm Representative sees APPROVED/read-only.
+   Approve selected rows and confirm Representative sees their individual results.
    When invitation support is enabled, approval issues/queues private codes
    and emails; otherwise review continues without issuance.
 

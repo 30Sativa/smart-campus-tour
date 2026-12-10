@@ -15,6 +15,7 @@ def generate_launch_description():
     baudrate = LaunchConfiguration('baudrate')
     wheel_base = LaunchConfiguration('wheel_base')
     wheel_radius = LaunchConfiguration('wheel_radius')
+    odom_linear_scale = LaunchConfiguration('odom_linear_scale')
     steps_per_rev = LaunchConfiguration('steps_per_rev')
     microstep = LaunchConfiguration('microstep')
     gear_ratio = LaunchConfiguration('gear_ratio')
@@ -43,15 +44,84 @@ def generate_launch_description():
     sonar_min_range = LaunchConfiguration('sonar_min_range')
     sonar_max_range = LaunchConfiguration('sonar_max_range')
     sonar_field_of_view = LaunchConfiguration('sonar_field_of_view')
+    sonar_publish_mode = LaunchConfiguration('sonar_publish_mode')
+    sonar_heartbeat_period = LaunchConfiguration('sonar_heartbeat_period')
     feedback_timeout = LaunchConfiguration('feedback_timeout')
+    feedback_recovery_time = LaunchConfiguration('feedback_recovery_time')
+    serial_write_stall_timeout = LaunchConfiguration('serial_write_stall_timeout')
+    ekf_toggle_service = LaunchConfiguration('ekf_toggle_service')
     feedback_counts_are_cumulative = LaunchConfiguration(
         'feedback_counts_are_cumulative')
     feedback_rate_warn_hz = LaunchConfiguration('feedback_rate_warn_hz')
     reset_odom_on_start = LaunchConfiguration('reset_odom_on_start')
     odom_covariance_diagonal = LaunchConfiguration('odom_covariance_diagonal')
     twist_covariance_diagonal = LaunchConfiguration('twist_covariance_diagonal')
+    enable_head = LaunchConfiguration('enable_head')
+    enable_contactor = LaunchConfiguration('enable_contactor')
+    enable_motor_alarm = LaunchConfiguration('enable_motor_alarm')
+    enable_motor_encoder = LaunchConfiguration('enable_motor_encoder')
+    encoder_counts_per_step_left = LaunchConfiguration('encoder_counts_per_step_left')
+    encoder_counts_per_step_right = LaunchConfiguration('encoder_counts_per_step_right')
+    encoder_sign_left = LaunchConfiguration('encoder_sign_left')
+    encoder_sign_right = LaunchConfiguration('encoder_sign_right')
+    head_auto_home = LaunchConfiguration('head_auto_home')
+    head_park_on_shutdown = LaunchConfiguration('head_park_on_shutdown')
+    contactor_on_at_startup = LaunchConfiguration('contactor_on_at_startup')
 
     return LaunchDescription([
+        DeclareLaunchArgument(
+            'enable_head', default_value='true',
+            description='PAN/TILT head interface (head/set, head/jog, head/step, '
+                        'head/state, head/stop|off|zero). Needs rebuilt '
+                        'bus_interfaces and firmware with 24-field FB; see '
+                        'HEAD_CONTROL.md.'),
+        DeclareLaunchArgument(
+            'enable_contactor', default_value='true',
+            description='contactor/set and contactor/state (STM32 PA10). '
+                        'Independent of enable_head.'),
+        DeclareLaunchArgument(
+            'enable_motor_alarm', default_value='true',
+            description='Log + /diagnostics for the two HBS57H ALM inputs '
+                        '(FB fields 24-27). Monitoring only: never stops the '
+                        'wheels. Older firmware is detected and ignored.'),
+        DeclareLaunchArgument(
+            'enable_motor_encoder', default_value='true',
+            description='Compare the real motor encoders (FB fields 28-32) with '
+                        'the STEP counts: log, /diagnostics motor_encoder, '
+                        'wheel/encoder_raw. Monitoring only: odometry stays on '
+                        'STEP counts, wheels are never stopped. Older firmware '
+                        'is detected and ignored.'),
+        DeclareLaunchArgument(
+            'encoder_counts_per_step_left', default_value='2.5',
+            description='Measured left encoder counts per STEP pulse '
+                        '(0 = uncalibrated: only the no-motion check runs). '
+                        '2.5 measured 2026-11-20, robot/docs/encoder-bench-2026-11-20.md.'),
+        DeclareLaunchArgument(
+            'encoder_counts_per_step_right', default_value='2.5',
+            description='Measured right encoder counts per STEP pulse (0 = uncalibrated). '
+                        '2.5 measured 2026-11-20.'),
+        DeclareLaunchArgument(
+            'encoder_sign_left', default_value='-1',
+            description='+1/-1: left encoder count sign for a positive firmware '
+                        'STEP count (0 = unknown, direction check off). '
+                        '-1 measured 2026-11-20.'),
+        DeclareLaunchArgument(
+            'encoder_sign_right', default_value='1',
+            description='+1/-1: right encoder count sign (0 = unknown). '
+                        '+1 measured 2026-11-20.'),
+        DeclareLaunchArgument(
+            'head_auto_home', default_value='true',
+            description='HOME the PAN/TILT head automatically after the STM32 '
+                        'boots (PAN right to the stop, TILT down to the stop, '
+                        'then both back to 0).'),
+        DeclareLaunchArgument(
+            'head_park_on_shutdown', default_value='true',
+            description='Move the head to 0/0 when the bridge shuts down so the '
+                        'next HOME starts near the front.'),
+        DeclareLaunchArgument(
+            'contactor_on_at_startup', default_value='true',
+            description='Switch the contactor ON once at bridge startup if the '
+                        'first feedback frame reports it OFF.'),
         DeclareLaunchArgument(
             'robot_id', default_value='',
             description='ROS namespace for this robot. Empty preserves the '
@@ -75,6 +145,12 @@ def generate_launch_description():
             default_value='0.09725',
             description='Wheel radius in meters, used for odometry.'),
         DeclareLaunchArgument(
+            'odom_linear_scale',
+            default_value='1.0',
+            description='Odometry-only translation scale (Localization V2). '
+                        '1.0 = unchanged. Does not affect rotation, commands '
+                        'or joint_states.'),
+        DeclareLaunchArgument(
             'steps_per_rev',
             default_value='200.0',
             description='Motor full steps per revolution, used for odometry.'),
@@ -89,7 +165,9 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'max_steps_per_sec',
             default_value='12000.0',
-            description='Expected maximum step rate for feedback jump warnings.'),
+            description='Firmware STEP rate clamp. A count delta the firmware '
+                        'could not have issued at this rate is treated as an '
+                        'MCU reboot, so do not set it below the real clamp.'),
         DeclareLaunchArgument(
             'max_wheel_speed_mm_s',
             default_value='250.0',
@@ -98,7 +176,9 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'send_rate_hz',
             default_value='20.0',
-            description='How often to send commands to the STM32.'),
+            description='How often the bridge reads feedback and repeats the current command to the '
+                        'STM32 (keepalive). A new /cmd_vel is sent as it arrives '
+                        '(robot/docs/nav2-baseline-v4.md).'),
         DeclareLaunchArgument(
             'cmd_timeout',
             default_value='0.5',
@@ -193,9 +273,40 @@ def generate_launch_description():
             default_value='0.52',
             description='SR04T field of view in radians.'),
         DeclareLaunchArgument(
+            'sonar_publish_mode',
+            default_value='every_frame',
+            description='every_frame = each sonar Range with every FB frame '
+                        '(~40 Hz). on_change = only when its (mm, valid) '
+                        'changes, plus a heartbeat every '
+                        'sonar_heartbeat_period; navigation.launch.py uses it '
+                        'with the sonar guard (robot/docs/sonar-perception.md).'),
+        DeclareLaunchArgument(
+            'sonar_heartbeat_period',
+            default_value='0.2',
+            description='on_change only: an unchanged sonar reading is '
+                        'published again on the first FB frame this many '
+                        'seconds after the last one, (0, 0.5]. Keeps it well '
+                        'inside collision_monitor source_timeout (1.0 s).'),
+        DeclareLaunchArgument(
             'feedback_timeout',
+            default_value='0.4',
+            description='Hold the wheels (STOP only) if no STM32 feedback '
+                        'is received for this many seconds.'),
+        DeclareLaunchArgument(
+            'feedback_recovery_time',
+            default_value='0.5',
+            description='After a fault, feedback must stay steady this long '
+                        'before wheel commands are sent again.'),
+        DeclareLaunchArgument(
+            'serial_write_stall_timeout',
             default_value='1.0',
-            description='Warn if no STM32 feedback is received for this many seconds.'),
+            description='Close and reopen the port if the kernel refuses '
+                        'serial output for this many seconds.'),
+        DeclareLaunchArgument(
+            'ekf_toggle_service',
+            default_value='toggle',
+            description='robot_localization service that pauses the EKF while '
+                        'feedback is missing. Empty disables the pause.'),
         DeclareLaunchArgument(
             'feedback_counts_are_cumulative',
             default_value='true',
@@ -228,6 +339,7 @@ def generate_launch_description():
                 'baudrate': ParameterValue(baudrate, value_type=int),
                 'wheel_base': ParameterValue(wheel_base, value_type=float),
                 'wheel_radius': ParameterValue(wheel_radius, value_type=float),
+                'odom_linear_scale': ParameterValue(odom_linear_scale, value_type=float),
                 'steps_per_rev': ParameterValue(steps_per_rev, value_type=float),
                 'microstep': ParameterValue(microstep, value_type=float),
                 'gear_ratio': ParameterValue(gear_ratio, value_type=float),
@@ -264,8 +376,18 @@ def generate_launch_description():
                     sonar_max_range, value_type=float),
                 'sonar_field_of_view': ParameterValue(
                     sonar_field_of_view, value_type=float),
+                'sonar_publish_mode': ParameterValue(
+                    sonar_publish_mode, value_type=str),
+                'sonar_heartbeat_period': ParameterValue(
+                    sonar_heartbeat_period, value_type=float),
                 'feedback_timeout': ParameterValue(
                     feedback_timeout, value_type=float),
+                'feedback_recovery_time': ParameterValue(
+                    feedback_recovery_time, value_type=float),
+                'serial_write_stall_timeout': ParameterValue(
+                    serial_write_stall_timeout, value_type=float),
+                'ekf_toggle_service': ParameterValue(
+                    ekf_toggle_service, value_type=str),
                 'feedback_counts_are_cumulative': ParameterValue(
                     feedback_counts_are_cumulative, value_type=bool),
                 'feedback_rate_warn_hz': ParameterValue(
@@ -274,6 +396,24 @@ def generate_launch_description():
                     reset_odom_on_start, value_type=bool),
                 'odom_covariance_diagonal': odom_covariance_diagonal,
                 'twist_covariance_diagonal': twist_covariance_diagonal,
+                'enable_head': ParameterValue(enable_head, value_type=bool),
+                'enable_contactor': ParameterValue(
+                    enable_contactor, value_type=bool),
+                'enable_motor_alarm': ParameterValue(
+                    enable_motor_alarm, value_type=bool),
+                'enable_motor_encoder': ParameterValue(
+                    enable_motor_encoder, value_type=bool),
+                'encoder_counts_per_step_left': ParameterValue(
+                    encoder_counts_per_step_left, value_type=float),
+                'encoder_counts_per_step_right': ParameterValue(
+                    encoder_counts_per_step_right, value_type=float),
+                'encoder_sign_left': ParameterValue(encoder_sign_left, value_type=int),
+                'encoder_sign_right': ParameterValue(encoder_sign_right, value_type=int),
+                'head_auto_home': ParameterValue(head_auto_home, value_type=bool),
+                'head_park_on_shutdown': ParameterValue(
+                    head_park_on_shutdown, value_type=bool),
+                'contactor_on_at_startup': ParameterValue(
+                    contactor_on_at_startup, value_type=bool),
             }],
         ),
     ])

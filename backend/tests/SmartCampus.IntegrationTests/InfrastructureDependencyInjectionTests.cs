@@ -1,6 +1,10 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using SmartCampus.Application.Common.Abstractions.FleetSync;
+using SmartCampus.Application.Common.Abstractions.Monitoring;
 using SmartCampus.Application.Common.Abstractions.Persistence;
+using SmartCampus.Application.Common.Abstractions.RobotDiagnostics;
+using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Infrastructure;
 using SmartCampus.Infrastructure.Persistence;
 
@@ -42,5 +46,69 @@ public sealed class InfrastructureDependencyInjectionTests
             services.AddInfrastructure(configuration));
 
         Assert.Contains("DefaultConnection", exception.Message);
+    }
+
+    [Fact]
+    public void AddInfrastructure_ReadsFleetCommandsEnabled_OnlyWhenConfigured()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:DefaultConnection"] = "Server=localhost,1433;Database=SmartCampusTests;Trusted_Connection=True;",
+                ["FleetCommands:Enabled"] = "true"
+            })
+            .Build();
+
+        using var provider = new ServiceCollection().AddInfrastructure(configuration).BuildServiceProvider();
+
+        Assert.True(provider.GetRequiredService<FleetCommandSettings>().Enabled);
+    }
+
+    [Fact]
+    public void AddInfrastructure_FleetCommandsDefaults_KeepTransportOff_WithAdr0042Limits()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:DefaultConnection"] = "Server=localhost,1433;Database=SmartCampusTests;Trusted_Connection=True;"
+            })
+            .Build();
+        using var provider = new ServiceCollection().AddInfrastructure(configuration).BuildServiceProvider();
+
+        var settings = provider.GetRequiredService<FleetCommandSettings>();
+        Assert.False(settings.Enabled);
+        Assert.Equal(TimeSpan.FromSeconds(2), settings.MaxTelemetryAge);
+        Assert.Equal(TimeSpan.FromMinutes(15), settings.StartLateLimit);
+        Assert.Equal(TimeSpan.FromMinutes(10), settings.StartEarlyLimit); // ADR-0050
+        Assert.Equal(TimeSpan.FromSeconds(30), settings.AcceptWindow);
+        // No per-user console tracking yet: presence is unknown, never connected.
+        Assert.Null(provider.GetRequiredService<IOperatorConsolePresence>().IsConnected(Guid.NewGuid()));
+
+        // Verification of monitoring and diagnostics DI registrations
+        using var scope = provider.CreateScope();
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IInfrastructureMetricsCollector>());
+        Assert.NotNull(provider.GetRequiredService<IRobotDiagnosticsStore>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IDatabaseHealthChecker>());
+        Assert.NotNull(provider.GetRequiredService<IDatabaseErrorClassifier>());
+        Assert.NotNull(provider.GetRequiredService<FleetSyncSettings>());
+    }
+
+    [Theory]
+    [InlineData(null, 30)]   // Unset: quick Tours wait the default 30 minutes (ADR-0053).
+    [InlineData("60", 60)]
+    public void AddInfrastructure_ReadsTheShortNoticeOption(string? configured, int minutes)
+    {
+        var values = new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:DefaultConnection"] = "Server=localhost,1433;Database=SmartCampusTests;Trusted_Connection=True;",
+            ["Tours:Shifts:0:Code"] = "S1", ["Tours:Shifts:0:Name"] = "Ca sáng",
+            ["Tours:Shifts:0:Start"] = "08:00", ["Tours:Shifts:0:End"] = "10:00",
+            ["Tours:ShortNoticeMinLeadMinutes"] = configured
+        };
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        using var provider = new ServiceCollection().AddInfrastructure(configuration).BuildServiceProvider();
+
+        var settings = provider.GetRequiredService<SmartCampus.Application.Features.Tours.TourScheduleSettings>();
+        Assert.Equal(TimeSpan.FromMinutes(minutes), settings.ShortNoticeMinLead);
     }
 }

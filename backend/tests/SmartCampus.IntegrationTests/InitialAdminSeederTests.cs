@@ -15,9 +15,20 @@ namespace SmartCampus.IntegrationTests;
 public sealed class InitialAdminSeederTests
 {
     private const string Username = "system.admin";
-    private const string Password = "integration-test-password";
+    internal const string Password = "integration-test-password";
     private const string FullName = "System Administrator";
     internal const string TestJwtSigningKey = "integration-test-jwt-signing-key-32-bytes-minimum";
+
+    [SchemaV11Fact]
+    public async Task SeedPasswordPolicy_RejectsNewWeakCredentials_WithoutChangingExistingAdminOnRerun()
+    {
+        await using var database = await EmptySchemaDatabase.CreateAsync();
+        await Assert.ThrowsAsync<ArgumentException>(() => database.SeedAsync(Username, "short", FullName));
+        Assert.Equal(0, await database.CountRowsAsync("dbo.Users"));
+        Assert.Equal(InitialAdminSeedResult.Created, await database.SeedAsync(Username, Password, FullName));
+        Assert.Equal(InitialAdminSeedResult.Skipped, await database.SeedAsync(Username, "short", FullName));
+        Assert.True(new IdentityPasswordHasher().Verify(Password, (await database.GetOnlyUserAsync()).PasswordHash));
+    }
 
     [Theory]
     [InlineData(" system.admin")]
@@ -402,9 +413,10 @@ public sealed class InitialAdminSeederTests
 
         public string ConnectionString => settings.ConnectionString;
 
-        public static async Task<EmptySchemaDatabase> CreateAsync(string snapshot = "snapshot.sql", bool demo = false)
+        public static async Task<EmptySchemaDatabase> CreateAsync(string snapshot = "snapshot-v1.33.sql", bool demo = false)
         {
             var database = new EmptySchemaDatabase(demo);
+            var watch = Stopwatch.StartNew();
             try
             {
                 await using (var master = new SqlConnection(database.settings.ConnectionString))
@@ -412,9 +424,11 @@ public sealed class InitialAdminSeederTests
                     await master.OpenAsync();
                     await ExecuteSqlAsync(master, $"CREATE DATABASE [{database.name}];");
                 }
+                var create = watch.Elapsed;
                 database.created = true;
                 database.settings.InitialCatalog = database.name;
                 await database.ApplySnapshotAsync(snapshot);
+                TestDatabaseTiming.Setup(nameof(EmptySchemaDatabase), snapshot, create, watch.Elapsed - create, watch.Elapsed);
                 return database;
             }
             catch
@@ -456,7 +470,11 @@ public sealed class InitialAdminSeederTests
                 IsActive = isActive,
                 CreatedAt = DateTimeOffset.UtcNow
             };
-            context.Users.Add(user);
+            // v1.0 Users columns only, so the helper also works on older snapshots (no AvatarUrl before v1.24).
+            await context.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO dbo.Users (Id, Username, NormalizedUsername, PasswordHash, FullName, IsActive, CreatedAt)
+                VALUES ({user.Id}, {user.Username}, {user.NormalizedUsername}, {user.PasswordHash}, {user.FullName}, {user.IsActive}, {user.CreatedAt});
+                """);
             foreach (var role in roles ?? (addAdminRole ? ["ADMIN"] : []))
                 context.UserRoles.Add(new UserRole { UserId = user.Id, Role = role });
             await context.SaveChangesAsync();
@@ -466,7 +484,14 @@ public sealed class InitialAdminSeederTests
         public async Task<User> GetOnlyUserAsync()
         {
             await using var context = CreateContext();
-            return await context.Users.SingleAsync();
+            return await context.Users
+                .Select(user => new User
+                {
+                    Id = user.Id, Username = user.Username, NormalizedUsername = user.NormalizedUsername,
+                    PasswordHash = user.PasswordHash, FullName = user.FullName, IsActive = user.IsActive,
+                    CreatedAt = user.CreatedAt, UpdatedAt = user.UpdatedAt
+                })
+                .SingleAsync();
         }
 
         public async Task<string> GetOnlyRoleAsync(Guid userId)
@@ -552,6 +577,7 @@ public sealed class InitialAdminSeederTests
             if (!created)
                 return;
 
+            var watch = Stopwatch.StartNew();
             var masterSettings = new SqlConnectionStringBuilder(ConnectionString)
             {
                 InitialCatalog = "master"
@@ -561,6 +587,7 @@ public sealed class InitialAdminSeederTests
             await ExecuteSqlAsync(master,
                 $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}];");
             created = false;
+            TestDatabaseTiming.Drop(nameof(EmptySchemaDatabase), watch.Elapsed);
         }
     }
 }

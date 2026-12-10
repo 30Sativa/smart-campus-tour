@@ -10,6 +10,8 @@ public interface IStudentAccessRepository
 {
     Task<Guid?> FindInvitationIdAsync(Guid tourId, byte[] codeHash, CancellationToken ct);
     Task<Guid?> FindSessionInvitationIdAsync(Guid tourId, byte[] tokenHash, CancellationToken ct);
+    Task<Guid?> FindDeviceInvitationIdAsync(Guid tourId, byte[] deviceTokenHash, CancellationToken ct);
+    /// <summary>Loads the tracked invitation/access context with open sessions only, after the caller locks its Tour.</summary>
     Task<Invitation?> LoadAsync(Guid invitationId, CancellationToken ct);
     /// <summary>
     /// Closes idle sessions before inserting a replacement, satisfying the open-session unique index.
@@ -25,5 +27,3 @@ public interface IStudentAccessRepository
     /// </summary>
     Task<StudentQuestionAccess?> FindQuestionAccessAsync(Guid tourId, byte[] tokenHash, DateTimeOffset now, CancellationToken ct);
 }
-
-public sealed record StudentQuestionAccess(Guid SessionId, string TourState, string RowType);

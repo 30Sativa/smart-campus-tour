@@ -59,7 +59,11 @@ LAUNCH_ARGS = [
     ('uvc_flip', 'false', 'Flip the RGB image.'),
     ('connection_delay', '100', 'Milliseconds to wait after opening the device.'),
     ('publish_tf', 'true', 'Publish the camera-internal TF tree.'),
-    ('tf_publish_rate', '10.0', 'Rate for the camera-internal TF tree.'),
+    # 0 = the driver sends camera_link -> depth/color/optical frames once on /tf_static
+    # (ob_camera_node.cpp). A rate > 0 re-sends them on /tf from a thread, and a cloud
+    # stamped just after the last sample is dropped by the costmap's message filter
+    # (5 drops per nav session on 14/11) and blinks in RViz. The mount is rigid.
+    ('tf_publish_rate', '0.0', 'Hz for the camera-internal TF on /tf; 0 = once on /tf_static.'),
     ('color_info_url', '',
      'file:// URL of the RGB intrinsics produced by camera_calibration.  Until '
      'this is set, color/camera_info carries the factory guess, not a '
@@ -125,7 +129,9 @@ def _launch_setup(context, *args, **kwargs):
         'depth_registration': _as_bool(val('depth_registration')),
         'color_depth_synchronization': _as_bool(val('color_depth_synchronization')),
 
-        'use_uvc_camera': True,
+        # The RGB half is a separate UVC device; opening it when color is off still decoded
+        # 640x480@30 MJPEG and doubled the driver's CPU (23 % -> 12 % of a J5005 core, 14/11).
+        'use_uvc_camera': _as_bool(val('enable_color')),
         'uvc_vendor_id': _as_int(val('uvc_vendor_id')),
         'uvc_product_id': _as_int(val('uvc_product_id')),
         'uvc_camera_format': val('uvc_camera_format'),
@@ -137,7 +143,7 @@ def _launch_setup(context, *args, **kwargs):
         'enable_publish_extrinsic': False,
         'enable_d2c_viewer': False,
 
-        'oni_log_level': 'verbose',
+        'oni_log_level': 'warning',
         'oni_log_to_console': False,
         'oni_log_to_file': False,
     }

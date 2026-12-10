@@ -1,12 +1,23 @@
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, GroupAction,
-                            IncludeLaunchDescription)
+                            IncludeLaunchDescription, OpaqueFunction)
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.logging import get_logger
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node, PushRosNamespace
-from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
+
+
+def _warn_if_lidar_yaw_defaulted(context):
+    # Runs before DeclareLaunchArgument('lidar_yaw'), so the key exists only when
+    # the command line or a parent launch passed it.
+    if 'lidar_yaw' not in context.launch_configurations:
+        get_logger('robot_calibration').warning(
+            'lidar_yaw not given: using the launch default -0.2225 rad, the LiDAR '
+            'mount before 2026-10-20. Pass lidar_yaw:=<rad> for the current mount; '
+            'the preflight TF check fails when it does not match.')
+    return []
 
 
 def generate_launch_description():
@@ -42,13 +53,14 @@ def generate_launch_description():
         'config',
         'slam_toolbox_online_async.yaml',
     ])
-    scan_filter_params = PathJoinSubstitution([
+    lidar_launch = PathJoinSubstitution([
         FindPackageShare('robot_control'),
-        'config',
-        'scan_range_filter.yaml',
+        'launch',
+        'lidar.launch.py',
     ])
 
     return LaunchDescription([
+        OpaqueFunction(function=_warn_if_lidar_yaw_defaulted),
         DeclareLaunchArgument(
             'robot_id', default_value='',
             description='ROS namespace for this robot.'),
@@ -80,6 +92,20 @@ def generate_launch_description():
                         'headless robot does not hang; run RViz on your dev '
                         'machine, or pass rviz:=true when you have a screen.'),
 
+        # Real-robot calibration: same names and defaults as manual_mode.launch.py
+        # and navigation.launch.py, forwarded explicitly so a mapping run gets the
+        # same TF and odometry as navigation (test_workflow_launch_contract.py).
+        DeclareLaunchArgument('lidar_yaw', default_value='-0.2225',
+                              description='base_link->lidar_link yaw (rad) for the '
+                                          'current mount; the default is the mount '
+                                          'before 2026-10-20.'),
+        DeclareLaunchArgument('wheel_base', default_value='0.4714',
+                              description='Effective wheel separation (m).'),
+        DeclareLaunchArgument('wheel_radius', default_value='0.09725',
+                              description='Wheel radius (m).'),
+        DeclareLaunchArgument('odom_linear_scale', default_value='1.0',
+                              description='Distance-only odometry scale.'),
+
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(manual_launch),
             launch_arguments={
@@ -90,48 +116,25 @@ def generate_launch_description():
                 'use_sim_time': use_sim_time,
                 'speed_scale': '1.0',
                 'max_wheel_speed_mm_s': max_wheel_speed_mm_s,
+                'lidar_yaw': LaunchConfiguration('lidar_yaw'),
+                'wheel_base': LaunchConfiguration('wheel_base'),
+                'wheel_radius': LaunchConfiguration('wheel_radius'),
+                'odom_linear_scale': LaunchConfiguration('odom_linear_scale'),
             }.items(),
         ),
 
-        # RPLiDAR publishes the RAW scan onto /scan_raw. The range filter below
-        # reads /scan_raw, drops every point closer than the vehicle body
-        # radius, and republishes the clean scan onto /scan. SLAM and both
-        # costmaps still read /scan, so nothing downstream needs to change.
-        Node(
-            package='rplidar_ros',
-            executable='rplidar_node',
-            name='rplidar_node',
-            namespace=robot_id,
-            output='screen',
+        # LiDAR chain (lidar.launch.py): /scan_raw -> body range filter -> /scan.
+        # SLAM and both costmaps read /scan.
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(lidar_launch),
             condition=IfCondition(enable_lidar),
-            parameters=[{
-                'channel_type': 'serial',
-                'serial_port': lidar_serial_port,
-                'serial_baudrate': ParameterValue(
-                    lidar_serial_baudrate, value_type=int),
-                'frame_id': lidar_frame,
-                'inverted': False,
-                'angle_compensate': True,
+            launch_arguments={
+                'robot_id': robot_id,
+                'lidar_serial_port': lidar_serial_port,
+                'lidar_serial_baudrate': lidar_serial_baudrate,
+                'lidar_frame': lidar_frame,
                 'scan_mode': scan_mode,
-            }],
-            remappings=[('scan', 'scan_raw')],
-        ),
-
-        # Range filter: removes LiDAR returns that hit the robot's own body
-        # (everything closer than lower_threshold in scan_range_filter.yaml).
-        # /scan_raw -> filter -> /scan. Needs: sudo apt install ros-humble-laser-filters
-        Node(
-            package='laser_filters',
-            executable='scan_to_scan_filter_chain',
-            name='scan_range_filter',
-            namespace=robot_id,
-            output='screen',
-            condition=IfCondition(enable_lidar),
-            parameters=[scan_filter_params],
-            remappings=[
-                ('scan', 'scan_raw'),
-                ('scan_filtered', 'scan'),
-            ],
+            }.items(),
         ),
 
         GroupAction([

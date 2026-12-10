@@ -1,14 +1,27 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import {
   AlertTriangle,
+  ArrowRight,
   Bot,
   CheckCircle2,
   Clock,
+  Flag,
+  Headset,
+  ListChecks,
+  ListOrdered,
+  MessageSquare,
   Mic,
+  Route,
   Volume2,
   VolumeX,
 } from 'lucide-react'
 import type { StudentSession, StudentTourSnapshot } from '../student-types'
+import { useStudentStore, type StudentWaitTab } from '../student-store'
+import { StudentPanelTabs, type StudentPanelTab } from './StudentPanelTabs'
+import { studentPanel } from './student-panel'
+import { TwinRoomLayout, type TwinRoomStage } from './TwinRoomLayout'
+import '../student.css'
+import '../student-live.css'
 
 interface StudentWaitingRoomProps {
   /** Demo session; the invited page has no student identity and passes the texts below instead. */
@@ -19,14 +32,49 @@ interface StudentWaitingRoomProps {
   meta?: string
   /** The microphone check only matters where voice questions exist (the demo). */
   showMicCheck?: boolean
-  /** Extra content under the welcome card, e.g. a fallback video link. */
+  /** Extra content in the "Chuẩn bị" tab, under the introduction. */
   children?: ReactNode
+  /** The "Hỏi AI" tab: the AI chat of the invited page, open from 15 minutes before the start. */
+  assistant?: ReactNode
+  /** ADR-0070: the "Hướng dẫn viên" tab, talk with the guide. Without it the tab is not shown. */
+  talk?: ReactNode
+  /** Guide messages not yet looked at, shown on the tab. */
+  talkUnread?: number
+  /** The guide's live voice status, shown over the picture as on the live page. */
+  guideVoice?: ReactNode
+  /** ADR-0091: the 3D preview of the route, under the welcome, while folded. */
+  routePreview?: ReactNode
+  /**
+   * ADR-0091 full-screen Twin (owner update 09/12/2026): the opened route preview fills the window, the countdown floats
+   * in the camera lens and the tabs in a panel on the right.
+   */
+  stage?: TwinRoomStage
 }
 
-export function StudentWaitingRoom({ session, snapshot, heading, intro, meta, showMicCheck = true, children }: StudentWaitingRoomProps) {
+/**
+ * Layout "Sân khấu", the same frame as the live Tour: where the picture will play, a waiting screen with the
+ * countdown; under it the welcome and the stops ahead; beside it one panel whose tabs hold the speaker check, the
+ * guide, the AI and the route. On a phone the countdown stays at the top and the tabs sit along the bottom.
+ */
+export function StudentWaitingRoom({ session, snapshot, heading, intro, meta, showMicCheck = true, children, assistant, talk, talkUnread = 0, guideVoice, routePreview, stage }: StudentWaitingRoomProps) {
   const [isPlayingTestAudio, setIsPlayingTestAudio] = useState(false)
   const [audioTested, setAudioTested] = useState(false)
   const [micStatus, setMicStatus] = useState<'idle' | 'testing' | 'granted' | 'denied'>('idle')
+  const stops = [...snapshot.pois].sort((a, b) => a.order - b.order)
+  const storedTab = useStudentStore((s) => s.waitTab)
+  const setTab = useStudentStore((s) => s.setWaitTab)
+  const baseId = useId()
+  const tabs: StudentPanelTab<StudentWaitTab>[] = [
+    { key: 'prep', label: 'Chuẩn bị', Icon: ListChecks },
+    ...(talk !== undefined ? [{ key: 'talk' as const, label: 'Hướng dẫn viên', Icon: Headset }] : []),
+    ...(assistant !== undefined ? [{ key: 'ai' as const, label: 'Hỏi AI', Icon: MessageSquare }] : []),
+    ...(stops.length > 0 ? [{ key: 'route' as const, label: 'Lộ trình', Icon: ListOrdered }] : []),
+  ]
+  const tab = tabs.some((t) => t.key === storedTab) ? storedTab : tabs[0].key
+  const panel = (key: StudentWaitTab) => studentPanel(baseId, key, tab)
+  const shownTabs = tabs.map((t) => t.key === 'talk' && talkUnread > 0 && tab !== 'talk'
+    ? { ...t, badge: <span className="st-talk__dot">{talkUnread > 9 ? '9+' : talkUnread}<span className="sr-only"> tin mới</span></span> }
+    : t)
 
   // Thử nghiệm âm thanh (kích hoạt tương tác người dùng để vượt qua rào cản chặn autoplay)
   const handleTestAudio = () => {
@@ -71,90 +119,144 @@ export function StudentWaitingRoom({ session, snapshot, heading, intro, meta, sh
 
   const isRosterUpdating = snapshot.step === 'roster_updating'
 
-  const stops = [...snapshot.pois].sort((a, b) => a.order - b.order)
-
-  return (
-    <div className="st-ctn st-x-wait">
-      {/* Banner nếu Admin/Đại diện đang cập nhật danh sách (UC-06) */}
-      {isRosterUpdating && (
-        <div className="st-alert st-alert--warn">
-          <AlertTriangle size={18} />
-          <div>
-            <b>Danh sách đang được cập nhật; giữ phòng chờ</b>
-            <span>
-              Đại diện trường đang điều chỉnh danh sách đoàn. Trình duyệt của bạn sẽ tiếp tục giữ phòng chờ và tự động cập nhật khi ban quản trị hoàn tất duyệt lại.
-            </span>
-          </div>
-        </div>
-      )}
-
-      <div className="st-x-wait__grid">
-        <section className="st-x-card st-x-count">
-          <Countdown scheduledAt={snapshot.scheduledAt} />
-          <svg className="st-x-bot" width="56" height="56" viewBox="0 0 64 64" aria-hidden="true">
-            <rect x="12" y="22" width="40" height="28" rx="10" fill="currentColor" />
-            <rect x="18" y="29" width="28" height="12" rx="6" fill="#13261d" />
-            <circle cx="26" cy="35" r="2.6" fill="#d6f18d" /><circle cx="38" cy="35" r="2.6" fill="#d6f18d" />
-            <path d="M32 22v-8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-            <circle cx="32" cy="11" r="4" fill="#f4b860" />
-          </svg>
-          <span className="st-pill-status"><i />Đang chờ bắt đầu</span>
-          <h3>{heading ?? `Xin chào, ${session?.studentName ?? 'bạn'}!`}</h3>
-          <p>
-            {intro ?? `Bạn đã được xác nhận vào phòng chờ của đoàn ${session?.groupCode ?? ''}. Khi người điều hành nhấn bắt đầu, màn hình sẽ tự chuyển sang hình trực tiếp từ robot.`}
-          </p>
-          <p className="st-x-meta"><Clock size={14} /><span>{meta ?? `${snapshot.schoolName} • Giờ dự kiến ${snapshot.scheduledAt}`}</span></p>
-          {children}
-        </section>
-
-        <div className="st-x-wait__side">
-          <div className="st-x-checks">
-            <div className={audioTested ? 'st-x-check is-ok' : 'st-x-check'}>
-              <span className="st-x-check__ic">{audioTested ? <CheckCircle2 size={20} /> : <Volume2 size={20} />}</span>
-              <span className="st-x-check__tx">
-                <b>Kiểm tra Loa / Âm thanh</b>
-                <span>Để nghe rõ thuyết minh tại các điểm dừng</span>
-              </span>
-              <span className={isPlayingTestAudio ? 'st-x-wave' : 'st-x-wave is-idle'} aria-hidden="true"><i /><i /><i /><i /><i /></span>
-              <button type="button" onClick={handleTestAudio} disabled={isPlayingTestAudio} className="st-chip-btn">
-                {isPlayingTestAudio ? 'Đang phát...' : audioTested ? (
-                  <><CheckCircle2 size={14} className="st-ok" /><span>Âm thanh sẵn sàng</span></>
-                ) : (
-                  <><VolumeX size={14} /><span>Bấm để nghe thử âm thanh</span></>
-                )}
-              </button>
-            </div>
-
-            {showMicCheck && <div className={micStatus === 'granted' ? 'st-x-check is-ok' : 'st-x-check'}>
-              <span className="st-x-check__ic">{micStatus === 'granted' ? <CheckCircle2 size={20} /> : <Mic size={20} />}</span>
-              <span className="st-x-check__tx">
-                <b>Kiểm tra Micro (Tùy chọn)</b>
-                <span>{micStatus === 'denied' ? 'Chưa cấp quyền mic, vẫn có thể gõ chữ' : 'Dùng nếu bạn muốn hỏi Trợ lý AI bằng giọng nói'}</span>
-              </span>
-              <button type="button" onClick={handleTestMic} disabled={micStatus === 'testing'} className="st-chip-btn">
-                {micStatus === 'testing' ? 'Đang kiểm tra...' : micStatus === 'granted' ? 'Micro sẵn sàng' : 'Kiểm tra'}
-              </button>
-            </div>}
-          </div>
-
-          {stops.length > 0 && <h4 className="st-x-sec">Xem trước {String(stops.length).padStart(2, '0')} điểm dừng</h4>}
-          {stops.length > 0 && <ol className="st-x-preview">
-            {stops.map((poi) => (
-              <li key={poi.id}>
-                {poi.imageUrl ? <img src={poi.imageUrl} alt="" loading="lazy" /> : <span className="st-x-preview__n" aria-hidden="true">{poi.order}</span>}
-                <span className="st-x-preview__cap"><b>{String(poi.order).padStart(2, '0')}</b>{poi.title}</span>
-              </li>
-            ))}
-          </ol>}
-        </div>
+  const rosterAlert = isRosterUpdating && (
+    <div className="st-alert st-alert--warn">
+      <AlertTriangle size={18} />
+      <div>
+        <b>Danh sách đang được cập nhật; giữ phòng chờ</b>
+        <span>
+          Đại diện trường đang điều chỉnh danh sách đoàn. Trình duyệt của bạn sẽ tiếp tục giữ phòng chờ và tự động cập nhật khi ban quản trị hoàn tất duyệt lại.
+        </span>
       </div>
+    </div>
+  )
 
+  const caption = <div className="st-x-caption">
+    <small><Clock size={14} aria-hidden="true" />Phòng chờ</small>
+    <h2>{heading ?? `Xin chào, ${session?.studentName ?? 'bạn'}!`}</h2>
+    <p>{meta ?? `${snapshot.schoolName}, Giờ dự kiến ${snapshot.scheduledAt}`}</p>
+  </div>
+
+  const rail = stops.length > 0 && <section className="st-x-rail" aria-label="Lộ trình sắp tới">
+    <div className="st-x-rail__row">
+      <span className="st-x-rail__count"><Route size={16} aria-hidden="true" /><b>{stops.length}</b> điểm dừng</span>
+      <span className="st-x-rail__meta">Chưa xuất phát</span>
+    </div>
+    <ol className="st-x-rail__stops">
+      {stops.map((poi) => (
+        <li key={poi.id} className="is-later" title={poi.title}><span className="sr-only">{poi.order}. {poi.title}</span></li>
+      ))}
+      <li className="is-later" title="Về điểm cuối"><span className="sr-only">Về điểm cuối</span><Flag size={10} aria-hidden="true" /></li>
+    </ol>
+    <p className="st-x-rail__then"><ArrowRight size={14} aria-hidden="true" /><small>Điểm đầu</small><b>{stops[0].title}</b></p>
+  </section>
+
+  const panelTabs = (onPick?: (key: StudentWaitTab) => void) => <StudentPanelTabs idBase={baseId} label="Nội dung phòng chờ" tabs={shownTabs} selected={tab}
+    onSelect={(key) => { setTab(key); onPick?.(key) }} />
+
+  const panels = <>
+    <div {...panel('prep')}>
+      <p className="st-x-wait__intro">
+        {intro ?? `Bạn đã được xác nhận vào phòng chờ của đoàn ${session?.groupCode ?? ''}. Khi người điều hành nhấn bắt đầu, màn hình sẽ tự chuyển sang hình trực tiếp từ robot.`}
+      </p>
+      {children}
+      <div className="st-x-checks">
+        <div className={audioTested ? 'st-x-check is-ok' : 'st-x-check'}>
+          <span className="st-x-check__ic">{audioTested ? <CheckCircle2 size={20} /> : <Volume2 size={20} />}</span>
+          <span className="st-x-check__tx">
+            <b>Kiểm tra Loa / Âm thanh</b>
+            <span>Để nghe rõ thuyết minh tại các điểm dừng</span>
+          </span>
+          <span className={isPlayingTestAudio ? 'st-x-wave' : 'st-x-wave is-idle'} aria-hidden="true"><i /><i /><i /><i /><i /></span>
+          <button type="button" onClick={handleTestAudio} disabled={isPlayingTestAudio} className="st-chip-btn">
+            {isPlayingTestAudio ? 'Đang phát...' : audioTested ? (
+              <><CheckCircle2 size={14} className="st-ok" /><span>Âm thanh sẵn sàng</span></>
+            ) : (
+              <><VolumeX size={14} /><span>Nghe thử âm thanh</span></>
+            )}
+          </button>
+        </div>
+
+        {showMicCheck && <div className={micStatus === 'granted' ? 'st-x-check is-ok' : 'st-x-check'}>
+          <span className="st-x-check__ic">{micStatus === 'granted' ? <CheckCircle2 size={20} /> : <Mic size={20} />}</span>
+          <span className="st-x-check__tx">
+            <b>Kiểm tra Micro (Tùy chọn)</b>
+            <span>{micStatus === 'denied' ? 'Chưa cấp quyền mic, vẫn có thể gõ chữ' : 'Dùng nếu bạn muốn hỏi Trợ lý AI bằng giọng nói'}</span>
+          </span>
+          <button type="button" onClick={handleTestMic} disabled={micStatus === 'testing'} className="st-chip-btn">
+            {micStatus === 'testing' ? 'Đang kiểm tra...' : micStatus === 'granted' ? 'Micro sẵn sàng' : 'Kiểm tra'}
+          </button>
+        </div>}
+      </div>
       <p className="st-foot-note">
         <Bot size={16} />
         <span>
           Hãy giữ mở trang này. Khi buổi tham quan bắt đầu, hệ thống sẽ tự động đưa bạn vào chuyến tham quan trực tiếp.
         </span>
       </p>
+    </div>
+
+    {talk !== undefined && <div {...panel('talk')}>{talk}</div>}
+
+    {assistant !== undefined && <div {...panel('ai')}>{assistant}</div>}
+
+    {stops.length > 0 && <div {...panel('route')}>
+      <h4 className="st-x-sec">Xem trước {String(stops.length).padStart(2, '0')} điểm dừng</h4>
+      <ol className="st-x-preview">
+        {stops.map((poi) => (
+          <li key={poi.id}>
+            {poi.imageUrl ? <img src={poi.imageUrl} alt="" loading="lazy" /> : <span className="st-x-preview__n" aria-hidden="true">{poi.order}</span>}
+            <span className="st-x-preview__cap"><b>{String(poi.order).padStart(2, '0')}</b>{poi.title}</span>
+          </li>
+        ))}
+      </ol>
+    </div>}
+  </>
+
+  if (stage) {
+    // The welcome and the stops ahead head the panel with "Chuẩn bị"; another tab gets the whole panel.
+    return <TwinRoomLayout stage={stage} label="Phòng chờ" className="st-x-wait" tab={tab}
+      tabs={onPick => panelTabs(key => onPick(key === tabs[0].key))}
+      lens={<div className="st-x-poster">
+        {guideVoice}
+        <div className="st-x-poster__in">
+          <Countdown scheduledAt={snapshot.scheduledAt} />
+          <p>Hình trực tiếp từ robot sẽ hiện ở đây.</p>
+        </div>
+      </div>}
+      now={<div className="st-tw__now">{rosterAlert}{caption}{rail}</div>}>
+      {panels}
+    </TwinRoomLayout>
+  }
+
+  return (
+    <div className="st-ctn st-live-view st-e st-x-live st-x-wait">
+      {/* Banner nếu Admin/Đại diện đang cập nhật danh sách (UC-06) */}
+      {rosterAlert}
+
+      <div className="st-e-grid">
+        <div className="st-e-main">
+          {/* Where the robot's picture will play: a still of the campus with the countdown until then. */}
+          <div className="st-x-stage st-x-poster">
+            {guideVoice}
+            <div className="st-x-poster__in">
+              <span className="st-pill-status"><Clock size={14} aria-hidden="true" />Đang chờ bắt đầu</span>
+              <Countdown scheduledAt={snapshot.scheduledAt} />
+              <p>Hình trực tiếp từ robot sẽ hiện tại khung này khi buổi tham quan bắt đầu.</p>
+            </div>
+          </div>
+          <div className="st-x-now">
+            {caption}
+            {rail}
+          </div>
+          {routePreview}
+        </div>
+
+        <section className="st-e-panel" aria-label="Phòng chờ">
+          {panelTabs()}
+          {panels}
+        </section>
+      </div>
     </div>
   )
 }
@@ -171,9 +273,7 @@ function scheduledTime(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-const RING_WINDOW_MS = 60 * 60 * 1000
-
-/** Count-down ring to the scheduled start; the ring empties over the last hour. */
+/** Countdown to the scheduled start, the large figure of the waiting screen. */
 function Countdown({ scheduledAt }: { scheduledAt: string }) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -183,20 +283,18 @@ function Countdown({ scheduledAt }: { scheduledAt: string }) {
   const target = scheduledTime(scheduledAt)
   const left = target == null ? null : Math.max(0, target - now)
   const pad = (n: number) => String(n).padStart(2, '0')
+  // Four days read better as days and hours than as "105:05:57".
+  const days = left != null && left >= 86_400_000
   const label = left == null ? scheduledAt
     : left === 0 ? 'Sắp bắt đầu'
+    : days ? `Còn ${Math.floor(left / 86_400_000)} ngày ${Math.floor((left % 86_400_000) / 3_600_000)} giờ`
     : left >= 3_600_000 ? `${Math.floor(left / 3_600_000)}:${pad(Math.floor((left % 3_600_000) / 60_000))}:${pad(Math.floor((left % 60_000) / 1000))}`
     : `${pad(Math.floor(left / 60_000))}:${pad(Math.floor((left % 60_000) / 1000))}`
-  const fill = left == null ? 1 : 1 - Math.min(1, left / RING_WINDOW_MS)
   return (
-    <div className="st-x-ring" role="timer" aria-label={left == null ? `Giờ dự kiến ${scheduledAt}` : `Còn ${label} tới giờ bắt đầu`}>
-      <svg viewBox="0 0 100 100" aria-hidden="true">
-        <circle cx="50" cy="50" r="44" className="st-x-ring__track" />
-        <circle cx="50" cy="50" r="44" className="st-x-ring__arc" pathLength={100} strokeDasharray="100" strokeDashoffset={100 - fill * 100} />
-      </svg>
+    <div className="st-x-ring" role="timer" aria-label={left == null ? `Giờ dự kiến ${scheduledAt}` : days ? `${label} tới giờ bắt đầu` : `Còn ${label} tới giờ bắt đầu`}>
       <span className="st-x-ring__c">
         <b>{label}</b>
-        <span>{left == null ? 'Giờ dự kiến' : left === 0 ? 'Chờ Staff bắt đầu' : 'Bắt đầu sau'}</span>
+        <span>{left == null ? 'Giờ dự kiến' : left === 0 ? 'Sắp bắt đầu' : days ? 'Tới giờ bắt đầu' : 'Bắt đầu sau'}</span>
       </span>
     </div>
   )

@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from 'react'
-import { Bot, LogOut, Menu, X } from 'lucide-react'
+import { Bot, LogOut, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import type { NavSection } from './nav-types'
@@ -60,16 +60,16 @@ export function ConsoleSidebar({
           <span className="grid size-9 place-items-center rounded-xl bg-[#ccecff] text-[#26638c]"><Bot size={19} aria-hidden="true" /></span>
           <span className="min-w-0">
             <span className="block truncate text-sm font-bold tracking-[-0.04em] text-[#173b59]">CampusTour</span>
-            <span className="block text-[10px] font-semibold tracking-[0.06em] text-[#879faf]">{areaName}</span>
+            <span className="block text-[10.5px] font-semibold tracking-[0.06em] text-[#557489]">{areaName}</span>
           </span>
         </Link>
-        <button ref={closeRef} type="button" onClick={onNavigate} className="grid size-9 place-items-center rounded-xl text-[#94a3b8] transition-colors hover:bg-[#f1f5f9] lg:hidden" aria-label="Đóng menu"><X size={19} /></button>
+        <button ref={closeRef} type="button" onClick={onNavigate} className="grid size-9 place-items-center rounded-xl text-[#64748b] transition-colors hover:bg-[#f1f5f9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2d719e] lg:hidden" aria-label="Đóng menu"><X size={19} /></button>
       </div>
 
       <nav className="flex-1 overflow-y-auto px-4 py-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label={navLabel}>
         {sections.map((section, index) => (
           <div key={section.label ?? index} className={index ? 'mt-5' : ''}>
-            {section.label && <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-[#86a7ba]">{section.label}</p>}
+            {section.label && <p className="mb-2 px-3 text-[11px] font-bold uppercase tracking-[0.12em] text-[#557489]">{section.label}</p>}
             <div className="space-y-0.5">
               {section.items.map(({ label: itemLabel, path, icon: Icon }) => {
                 const active = currentPath === path
@@ -110,7 +110,7 @@ export function ConsoleSidebar({
             <span className="grid size-8 place-items-center rounded-full bg-[#e3f2ff] text-[#2b6c98]"><UserIcon size={15} aria-hidden="true" /></span>
             <div className="min-w-0">
               <p className="truncate text-[13px] font-semibold text-[#1e293b]">{user.name}</p>
-              <p className="truncate text-[11px] text-[#94a3b8]">{user.role}</p>
+              <p className="text-muted truncate text-[11px]">{user.role}</p>
             </div>
           </div>
         )}
@@ -122,18 +122,13 @@ export function ConsoleSidebar({
   )
 }
 
-/** The floating button that opens the sidebar below `lg`, and the scrim behind it. */
-export function MobileNavToggle({ open, controls, label, closeLabel, onOpen, onClose, buttonRef }: {
-  open: boolean; controls: string; label: string; closeLabel: string; onOpen: () => void; onClose: () => void; buttonRef?: Ref<HTMLButtonElement>
-}) {
-  return (
-    <>
-      <button ref={buttonRef} type="button" onClick={onOpen} aria-expanded={open} aria-controls={controls} aria-label={label} className="fixed right-5 bottom-5 z-30 grid size-12 place-items-center rounded-full bg-[#2563eb] text-white shadow-[0_8px_24px_rgba(31,79,158,0.28)] transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb] focus-visible:ring-offset-2 lg:hidden">
-        <Menu size={22} aria-hidden="true" />
-      </button>
-      {open && <button type="button" onClick={onClose} className="fixed inset-0 z-30 cursor-default bg-[#1e293b]/20 backdrop-blur-[2px] transition-opacity duration-200 starting:opacity-0 lg:hidden" aria-label={closeLabel} />}
-    </>
-  )
+/**
+ * The scrim behind the open drawer below `lg`; pressing it closes the drawer. The
+ * button that opens the drawer sits at the top left of the console header (ConsoleHeader).
+ */
+export function MobileNavScrim({ open, label, onClose }: { open: boolean; label: string; onClose: () => void }) {
+  if (!open) return null
+  return <button type="button" onClick={onClose} className="fixed inset-0 z-30 cursor-default bg-[#1e293b]/20 backdrop-blur-[2px] transition-opacity duration-200 starting:opacity-0 lg:hidden" aria-label={label} />
 }
 
 /** The development-only data badge under each shell's header. */

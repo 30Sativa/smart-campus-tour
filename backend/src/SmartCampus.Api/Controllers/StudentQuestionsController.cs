@@ -1,5 +1,10 @@
+using FluentValidation;
+using FluentValidation.Results;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using SmartCampus.Api.Common.Authentication;
+using SmartCampus.Api.Common.RateLimiting;
 using SmartCampus.Api.Common.Responses;
 using SmartCampus.Application.Features.StudentQuestions;
 
@@ -14,13 +19,16 @@ public sealed class StudentQuestionsController(ISender sender, IConfiguration co
     public sealed record AskRequest(Guid QuestionId, string Text, IReadOnlyList<TurnRequest>? RecentTurns);
 
     [HttpPost("questions")]
+    [EnableRateLimiting(StudentQuestionsRateLimit.Policy)]
     public async Task<ActionResult<BaseResponse<StudentAnswer>>> Ask(Guid tourId, AskRequest request, CancellationToken ct)
     {
         StudentSessionCookie.EnsureAllowedOrigin(Request, configuration);
+        if (request.RecentTurns?.Any(t => t is null) == true)
+            throw new ValidationException([new ValidationFailure("RecentTurns", "Lượt hỏi đáp không được null.")]);
         var turns = (request.RecentTurns ?? []).Select(t => new StudentQuestionTurn(t.Question, t.Answer)).ToList();
         var answer = await sender.Send(new AskStudentQuestionCommand(tourId, Request.Cookies[StudentSessionCookie.Name(tourId)],
             request.QuestionId, request.Text, turns), ct);
         Response.Headers.CacheControl = "no-store";
-        return Ok(new BaseResponse<StudentAnswer> { Success = true, Message = "OK", Data = answer });
+        return Ok(BaseResponse.Ok(answer, "OK"));
     }
 }

@@ -1,7 +1,7 @@
-import { ALL_ROLES, REPRESENTATIVE_HOME, VISITOR_HOME, homePathForRole, isAdminRole, isRepresentativeRole, isStaffRole, isVisitorAreaRole, normalizeRole, roleLabel } from './roles'
+import { ALL_ROLES, REPRESENTATIVE_HOME, TECHNICAL_HOME, homePathForRole, isAdminRole, isRepresentativeRole, isStaffRole, isTechnicalRole, normalizeRole, roleLabel } from './roles'
 
 /**
- * The four areas of the product, and who may enter each one.
+ * The signed-in areas of the product, and who may enter each one.
  *
  * This is deliberately the ONLY place the answer is written down. The router's
  * guard asks `allows()` before rendering an area, and the "Vai trò & quyền"
@@ -9,11 +9,13 @@ import { ALL_ROLES, REPRESENTATIVE_HOME, VISITOR_HOME, homePathForRole, isAdminR
  * drift from the guard: if someone changes a rule, the documentation of that
  * rule changes with it, because it is the same call.
  *
- * The server is still the real enforcement. This layer stops a signed-in
- * account from opening the wrong area by typing the URL, and it is what decides
- * what an account is shown.
+ * The server is still the real enforcement, and it is finer-grained: each API
+ * action carries its own role check, and a few of them reach outside the
+ * caller's area (an Admin can list robots, for instance). This layer only
+ * stops a signed-in account from opening the wrong area by typing the URL, and
+ * decides what an account is shown.
  */
-export type AreaId = 'public' | 'visitor' | 'staff' | 'admin' | 'representative'
+export type AreaId = 'public' | 'staff' | 'admin' | 'representative' | 'technical'
 
 export type Area = {
   id: AreaId
@@ -29,28 +31,21 @@ export const AREAS: Area[] = [
     id: 'public',
     label: 'Khu vực công khai',
     path: '/',
-    purpose: 'Giới thiệu và trải nghiệm tour. Không cần đăng nhập.',
+    purpose: 'Giới thiệu và trang xem tour cho người được mời. Không cần đăng nhập.',
     allows: () => true,
-  },
-  {
-    id: 'visitor',
-    label: 'Ứng dụng khách tham quan',
-    path: VISITOR_HOME,
-    purpose: 'Khám phá khuôn viên, đặt robot và theo dõi tour của chính mình. Cần đăng nhập.',
-    allows: isVisitorAreaRole,
   },
   {
     id: 'staff',
     label: 'Vận hành tour',
     path: '/staff',
-    purpose: 'Kiểm tra và bắt đầu Tour đã chốt, giữ / đi tiếp tại POI, xử lý sự cố, kết thúc sớm. Quản trị viên chỉ xem.',
+    purpose: 'Chuẩn bị Tour (tạo Tour, duyệt đăng ký, tuyến, POI) và vận hành: bắt đầu, giữ / đi tiếp tại POI, xử lý sự cố, kết thúc sớm.',
     allows: isStaffRole,
   },
   {
     id: 'admin',
-    label: 'Quản trị Tour',
+    label: 'Quản trị hệ thống',
     path: '/admin',
-    purpose: 'Tạo Tour, duyệt đoàn đăng ký, gửi thông tin tham gia, Chốt / Mở lại / Hủy Tour trước khi chạy. Không điều khiển robot.',
+    purpose: 'Quản lý tài khoản và vai trò. Không chuẩn bị Tour và không điều khiển robot.',
     allows: isAdminRole,
   },
   {
@@ -59,6 +54,13 @@ export const AREAS: Area[] = [
     path: REPRESENTATIVE_HOME,
     purpose: 'Đại diện trường chọn buổi, gửi danh sách Excel, theo dõi duyệt và chia sẻ lời mời cho học sinh.',
     allows: isRepresentativeRole,
+  },
+  {
+    id: 'technical',
+    label: 'Kỹ thuật',
+    path: TECHNICAL_HOME,
+    purpose: 'Quản lý phiên bản bản đồ, kiểm tra triển khai trên robot, kiểm chứng POI, nhập POI từ file và chạy thử tuyến cho đúng phiên bản bản đồ, POI và tuyến.',
+    allows: isTechnicalRole,
   },
 ]
 
@@ -76,7 +78,7 @@ function areaOfPath(path: string): AreaId {
   if (path.startsWith('/admin')) return 'admin'
   if (path.startsWith('/staff')) return 'staff'
   if (path.startsWith(REPRESENTATIVE_HOME)) return 'representative'
-  if (path.startsWith(VISITOR_HOME)) return 'visitor'
+  if (path.startsWith(TECHNICAL_HOME)) return 'technical'
   return 'public'
 }
 
@@ -85,9 +87,9 @@ function areaOfPath(path: string): AreaId {
  *
  * A blocked navigation remembers where it was going, and that memory is honored
  * only when it points into the area this role calls home. Without that test an
- * administrator who had been bounced off `/staff` would sign in and land back on
- * the operations console: Admin is allowed there, so nothing would send them on
- * to `/admin`, and the administration dashboard would look missing.
+ * account that had been bounced off another area (an Admin off `/staff`, say)
+ * would sign in and be sent back to a page it cannot open, only for the guard
+ * to bounce it again instead of landing it on its own home.
  */
 export function landingPathAfterLogin(role: string | null | undefined, from?: string | null): string {
   const home = homePathForRole(role)

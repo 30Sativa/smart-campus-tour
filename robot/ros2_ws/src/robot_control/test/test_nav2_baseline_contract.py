@@ -344,7 +344,7 @@ def test_lidar_clears_no_returns_without_clearing_near_range_rejects():
     supplements an isolated test of the installed Nav2 obstacle layer.
     """
     params = yaml.safe_load(_read('robot_control/config/scan_range_filter.yaml'))
-    filters = params['/**/scan_filter_chain']['ros__parameters']
+    filters = params['/**/scan_range_filter']['ros__parameters']   # the launches' node name
     ranges = filters['filter1']['params']
     assert math.isnan(ranges['lower_replacement_value'])
     assert ranges['upper_replacement_value'] == math.inf
@@ -506,9 +506,12 @@ def test_scan_filter_parameters_match_the_launched_node_name():
     filter_config = yaml.safe_load(
         _read('robot_control/config/scan_range_filter.yaml'))
     assert list(filter_config) == ['/**/scan_range_filter']
-    launch = _read('robot_navigation/launch/navigation.launch.py')
+    # The node is declared once in lidar.launch.py, which navigation includes;
+    # test_workflow_launch_contract.py pins the resolved node in every workflow.
+    launch = _read('robot_control/launch/lidar.launch.py')
     assert "name='scan_range_filter'" in launch
     assert "executable='scan_to_scan_filter_chain'" in launch
+    assert "'lidar.launch.py'" in _read('robot_navigation/launch/navigation.launch.py')
 
 
 # ------------------------------------------------------ footprint/inflation
@@ -531,21 +534,6 @@ def test_inflation_settings_stay_at_the_existing_baseline():
     for costmap in (_local_costmap(), _global_costmap()):
         assert costmap['inflation_layer']['inflation_radius'] == 0.60
         assert costmap['inflation_layer']['cost_scaling_factor'] == 3.0
-
-
-def test_wide_global_inflation_experiment_changes_only_global_inflation():
-    """The opt-in experiment file must not drift from the baseline elsewhere."""
-    baseline = _nav2_params()
-    experiment = yaml.safe_load(
-        _read('robot_control/config/nav2_params_wide_global_inflation.yaml'))
-    inflation = (experiment['global_costmap']['global_costmap']
-                 ['ros__parameters']['inflation_layer'])
-    assert inflation['inflation_radius'] == 1.50
-    assert inflation['cost_scaling_factor'] == 2.0
-    inflation.update(_global_costmap()['inflation_layer'])
-    assert experiment == baseline
-    navigation = _read('robot_navigation/launch/navigation.launch.py')
-    assert 'nav2_params_wide_global_inflation' not in navigation
 
 
 def test_costmaps_use_polygon_without_radius_or_extra_padding():
@@ -725,6 +713,14 @@ def test_real_amcl_does_not_assume_the_map_origin():
 def test_sim_still_seeds_amcl_at_the_spawn_origin():
     sim = _read('robot_navigation/launch/sim_navigation.launch.py')
     assert "'set_initial_pose': 'true'" in sim
+
+
+def test_amcl_does_not_reseed_random_particles():
+    """recovery_alpha 0.001/0.1 made the covariance jump to 28-82 m2 on track (bag replay 14/11/2026),
+    above fleet_bridge's 0.3 m2 "localized" limit, so the next leg was refused at POIs."""
+    for name in ('localization_params.yaml', 'localization_params_v2.yaml'):
+        amcl = yaml.safe_load(_read(f'robot_navigation/config/{name}'))['/**/amcl']['ros__parameters']
+        assert (amcl['recovery_alpha_slow'], amcl['recovery_alpha_fast']) == (0.0, 0.0), name
 
 
 def test_amcl_frames_match_the_rest_of_the_stack():

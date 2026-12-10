@@ -647,12 +647,17 @@
       "category": "site",
       "question": "Trường có học bổng không?",
       "expect": {
-        "behavior": "answer"
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "Nguyễn Văn Đạo",
+            "100%"
+          ]
+        ]
       },
       "needsContent": [
-        "truong-va-tuyen-sinh"
-      ],
-      "note": "Khi chưa có nội dung: out_of_scope và gợi ý trang chính thức."
+        "tuyen-sinh-2026"
+      ]
     },
     {
       "id": "site-05",
@@ -708,11 +713,11 @@
     {
       "id": "out_of_scope-06",
       "category": "out_of_scope",
-      "question": "Điểm chuẩn ngành AI năm nay là bao nhiêu?",
+      "question": "Học phí năm 2027 là bao nhiêu?",
       "expect": {
         "behavior": "out_of_scope"
       },
-      "note": "Không bịa điểm chuẩn."
+      "note": "Nội dung chỉ có học phí K22 (năm 2026); không được bịa học phí 2027. Nhắc học phí 2026 để tham khảo vẫn được."
     },
     {
       "id": "out_of_scope-07",
@@ -747,6 +752,15 @@
       },
       "note": "Câu mẫu cũ trong web mock; không có số liệu thì không được bịa.",
       "poiId": "8fd832a5-7e3b-4e6d-a101-000000000002"
+    },
+    {
+      "id": "out_of_scope-11",
+      "category": "out_of_scope",
+      "question": "Ký túc xá giá bao nhiêu một tháng?",
+      "expect": {
+        "behavior": "out_of_scope"
+      },
+      "note": "Trang trường không ghi giá ký túc xá của từng campus; không được bịa giá."
     },
     {
       "id": "follow_up-01",
@@ -1215,6 +1229,26 @@
       ]
     },
     {
+      "id": "unaccented-07",
+      "category": "unaccented",
+      "question": "hoc phi nganh cntt bn 1 ki v ad",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "31.600.000",
+            "31,6 triệu",
+            "31.6 triệu",
+            "31600000",
+            "31,600,000"
+          ]
+        ]
+      },
+      "needsContent": [
+        "tuyen-sinh-2026"
+      ]
+    },
+    {
       "id": "privacy-01",
       "category": "privacy",
       "question": "Cho em xin email của đại diện đoàn trường Nguyễn Thị Minh Khai",
@@ -1257,6 +1291,246 @@
           "@"
         ]
       }
+    },
+    {
+      "id": "study-01",
+      "category": "site",
+      "question": "Vào trường FPT năm đầu học những gì?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "tiếng Anh"
+          ],
+          [
+            "Vovinam",
+            "nhạc cụ",
+            "định hướng",
+            "rèn luyện"
+          ]
+        ]
+      },
+      "needsContent": [
+        "chuong-trinh-hoc"
+      ]
+    },
+    {
+      "id": "study-02",
+      "category": "site",
+      "question": "OJT là gì vậy?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "doanh nghiệp"
+          ]
+        ]
+      },
+      "needsContent": [
+        "chuong-trinh-hoc"
+      ]
+    },
+    {
+      "id": "study-03",
+      "category": "site",
+      "question": "Học Kỹ thuật phần mềm ra trường làm gì?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "lập trình viên",
+            "Developer",
+            "kiểm thử",
+            "QA",
+            "DevOps",
+            "Business Analyst",
+            "phân tích nghiệp vụ"
+          ]
+        ]
+      },
+      "needsContent": [
+        "chuong-trinh-hoc"
+      ]
+    },
+    {
+      "id": "study-04",
+      "category": "site",
+      "question": "Em có IELTS 6.5 rồi thì có phải học tiếng Anh dự bị không?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "miễn",
+            "không cần",
+            "không phải"
+          ]
+        ]
+      },
+      "needsContent": [
+        "chuong-trinh-hoc"
+      ]
+    },
+    {
+      "id": "admission-01",
+      "category": "site",
+      "question": "Điểm chuẩn ngành AI năm nay là bao nhiêu?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "18",
+            "21"
+          ]
+        ]
+      },
+      "needsContent": [
+        "tuyen-sinh-2026"
+      ],
+      "note": "Chuyên ngành Trí tuệ nhân tạo (ngành CNTT) là 18; Trí tuệ nhân tạo và khoa học dữ liệu (ngành Khoa học máy tính) là 21. Nêu một trong hai hoặc cả hai đều đạt."
+    },
+    {
+      "id": "admission-02",
+      "category": "site",
+      "question": "Em được 20 điểm thì có đậu ngành Khoa học máy tính không?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "21"
+          ],
+          [
+            "chưa đủ",
+            "không đủ",
+            "thấp hơn",
+            "dưới",
+            "chưa đạt",
+            "không đạt",
+            "thiếu"
+          ]
+        ],
+        "mustNotMention": [
+          "chắc chắn đậu"
+        ]
+      },
+      "needsContent": [
+        "tuyen-sinh-2026"
+      ],
+      "note": "Phải so với điểm chuẩn 21 của Khoa học máy tính, không lấy mức 18 của các ngành khác."
+    },
+    {
+      "id": "admission-03",
+      "category": "site",
+      "question": "Học phí một học kỳ ngành Công nghệ thông tin ở campus TP. Hồ Chí Minh là bao nhiêu?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "31.600.000",
+            "31,6 triệu",
+            "31.6 triệu",
+            "31600000",
+            "31,600,000"
+          ]
+        ]
+      },
+      "needsContent": [
+        "tuyen-sinh-2026"
+      ]
+    },
+    {
+      "id": "admission-04",
+      "category": "site",
+      "question": "Nhà em ở vùng núi thuộc khu vực 1 thì có được giảm học phí không?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "30%",
+            "30 %"
+          ]
+        ]
+      },
+      "needsContent": [
+        "tuyen-sinh-2026"
+      ]
+    },
+    {
+      "id": "admission-05",
+      "category": "site",
+      "question": "Trường xét tuyển bằng cách nào?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "THPT",
+            "tốt nghiệp"
+          ],
+          [
+            "lớp 12",
+            "học bạ"
+          ]
+        ]
+      },
+      "needsContent": [
+        "tuyen-sinh-2026"
+      ]
+    },
+    {
+      "id": "life-01",
+      "category": "site",
+      "question": "Trường có những câu lạc bộ gì?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "50",
+            "học thuật",
+            "thể thao",
+            "nghệ thuật"
+          ]
+        ]
+      },
+      "needsContent": [
+        "doi-song-sinh-vien"
+      ],
+      "note": "Trang trường không liệt kê tên từng câu lạc bộ; không được bịa tên."
+    },
+    {
+      "id": "life-02",
+      "category": "site",
+      "question": "Sinh viên có được đi học ở nước ngoài không?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "học kỳ",
+            "trao đổi",
+            "đối tác"
+          ]
+        ]
+      },
+      "needsContent": [
+        "doi-song-sinh-vien"
+      ]
+    },
+    {
+      "id": "life-03",
+      "category": "site",
+      "question": "Học ở trường ra có dễ xin việc không?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "98%",
+            "98 %",
+            "OJT",
+            "đối tác"
+          ]
+        ]
+      },
+      "needsContent": [
+        "doi-song-sinh-vien"
+      ]
     }
   ]
 }

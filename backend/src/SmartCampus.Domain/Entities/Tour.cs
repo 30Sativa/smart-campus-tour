@@ -61,6 +61,18 @@ public partial class Tour
 
     public byte[] RowVersion { get; set; } = null!;
 
+    public Guid? RouteRevisionId { get; set; }
+
+    public Guid? OperatorUserId { get; set; }
+
+    public Guid? CurrentRevisionStopId { get; set; }
+
+    public Guid? LastArrivedRevisionStopId { get; set; }
+
+    public int Capacity { get; set; }
+
+    public bool IsShortNotice { get; set; }
+
     public virtual Route ActiveRoute { get; set; } = null!;
 
     public virtual Robot? AssignedRobot { get; set; }
@@ -70,6 +82,20 @@ public partial class Tour
     public virtual ICollection<BranchRequest> BranchRequests { get; set; } = new List<BranchRequest>();
 
     public virtual User CreatedByUser { get; set; } = null!;
+
+    public virtual User? OperatorUser { get; set; }
+
+    public virtual RouteRevision? RouteRevision { get; set; }
+
+    public virtual RouteRevisionStop? CurrentRevisionStop { get; set; }
+
+    public virtual RouteRevisionStop? LastArrivedRevisionStop { get; set; }
+
+    public virtual ICollection<RobotCommand> RobotCommands { get; set; } = new List<RobotCommand>();
+
+    public virtual TourOperatorPresence? TourOperatorPresence { get; set; }
+
+    public virtual ICollection<TourRobotReservation> TourRobotReservations { get; set; } = new List<TourRobotReservation>();
 
     public virtual RouteStop? CurrentRouteStop { get; set; }
 
@@ -84,4 +110,10 @@ public partial class Tour
     public virtual ICollection<TourAllowedBranch> TourAllowedBranches { get; set; } = new List<TourAllowedBranch>();
 
     public virtual ICollection<TourEvent> TourEvents { get; set; } = new List<TourEvent>();
+
+    public virtual ICollection<TourStopLock> TourStopLocks { get; set; } = new List<TourStopLock>();
+
+    public virtual ICollection<TourStopVisit> TourStopVisits { get; set; } = new List<TourStopVisit>();
+
+    public virtual ICollection<TourStopVote> TourStopVotes { get; set; } = new List<TourStopVote>();
 }

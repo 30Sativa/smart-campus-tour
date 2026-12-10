@@ -19,6 +19,19 @@ public sealed class StudentQuestionGate(TimeProvider clock)
     private readonly Dictionary<Guid, SessionState> sessions = new();
     private readonly Dictionary<(Guid SessionId, Guid QuestionId), Remembered> answers = new();
 
+    /// <summary>Atomically replays an answer or reserves the session; a completed cache miss cannot race a new call.</summary>
+    public StudentAnswer? Enter(Guid sessionId, Guid questionId, string text)
+    {
+        lock (sync)
+        {
+            var answer = Find(sessionId, questionId, text);
+            if (answer is not null) return answer;
+            if (!TryEnter(sessionId))
+                throw new TooManyRequestsException("Bạn hỏi hơi nhanh. Đợi một chút rồi hỏi tiếp nhé.");
+            return null;
+        }
+    }
+
     /// <summary>The earlier answer for this question, or null. Throws when the id is reused for other text.</summary>
     public StudentAnswer? Find(Guid sessionId, Guid questionId, string text)
     {
@@ -71,6 +84,26 @@ public sealed class StudentQuestionGate(TimeProvider clock)
                              .Select(entry => entry.Key).ToList())
                     answers.Remove(oldest);
             }
+        }
+    }
+
+    /// <summary>
+    /// The browser's recent turns that this backend itself answered for the same session in the last
+    /// <see cref="AnswerLifetime"/>, in their original order. A turn with an invented question or answer is dropped,
+    /// so a client cannot put words in the assistant's mouth through the conversation history.
+    /// </summary>
+    public IReadOnlyList<StudentQuestionTurn> VerifiedTurns(Guid sessionId, IReadOnlyList<StudentQuestionTurn> turns)
+    {
+        if (turns.Count == 0) return [];
+        lock (sync)
+        {
+            Prune(clock.GetUtcNow());
+            var answered = answers.Where(entry => entry.Key.SessionId == sessionId)
+                .Select(entry => (entry.Value.Text, StudentQuestionText.Normalize(entry.Value.Answer.Answer)))
+                .ToHashSet();
+            return turns.Where(turn => answered.Contains(
+                    (StudentQuestionText.Normalize(turn.Question), StudentQuestionText.Normalize(turn.Answer))))
+                .ToList();
         }
     }
 

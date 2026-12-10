@@ -23,6 +23,7 @@ class FakePeerConnection extends EventTarget {
   }
   addTransceiver(kind: string, init?: RTCRtpTransceiverInit) {
     this.transceivers.push({ kind, init })
+    return { receiver: {} } // like the real API, which always hands back the transceiver
   }
   async createOffer() {
     return { type: 'offer' as const, sdp: 'v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n' }
@@ -80,14 +81,20 @@ afterEach(() => {
 const posts = () => fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'POST')
 
 describe('QuestLiveVideo (WebRTC / WHEP)', () => {
-  it('says the stream is not configured when there is no WHEP URL', () => {
-    render(<QuestLiveVideo src={null} />)
-    expect(screen.getByText('Chưa cấu hình nguồn hình Quest')).toBeInTheDocument()
+  it('connects to nothing without a source from the server (ADR-0055)', () => {
+    render(<QuestLiveVideo source={null} />)
+    expect(screen.getByText('Chưa có quyền xem hình Quest')).toBeInTheDocument()
     expect(pcs).toHaveLength(0)
   })
 
+  it('connects with the token in the WHEP URL', async () => {
+    render(<QuestLiveVideo source={{ whepUrl: WHEP_URL, token: 'v1.T.abc' }} />)
+    await waitFor(() => expect(posts()).toHaveLength(1))
+    expect(posts()[0][0]).toBe(`${WHEP_URL}?token=v1.T.abc`)
+  })
+
   it('offers receive-only video to the WHEP endpoint, then shows the live picture', async () => {
-    const { container } = render(<QuestLiveVideo src={WHEP_URL} label="AMR-01" />)
+    const { container } = render(<QuestLiveVideo source={{ whepUrl: WHEP_URL }} label="AMR-01" />)
     expect(screen.getByText('Đang kết nối nguồn hình…')).toBeInTheDocument()
 
     await negotiated(0)
@@ -115,7 +122,7 @@ describe('QuestLiveVideo (WebRTC / WHEP)', () => {
     // Install the fake clock before the failed connection schedules its retry.
     vi.useFakeTimers()
     fetchMock.mockImplementationOnce(async () => answer(404))
-    render(<QuestLiveVideo src={WHEP_URL} />)
+    render(<QuestLiveVideo source={{ whepUrl: WHEP_URL }} />)
     await act(async () => { await vi.advanceTimersByTimeAsync(0) })
     expect(screen.getByText('Không có tín hiệu từ kính Quest')).toBeInTheDocument()
     expect(pcs[0].closed).toBe(true)
@@ -130,12 +137,12 @@ describe('QuestLiveVideo (WebRTC / WHEP)', () => {
     fetchMock.mockImplementationOnce(async () => {
       throw new TypeError('Failed to fetch')
     })
-    render(<QuestLiveVideo src={WHEP_URL} />)
+    render(<QuestLiveVideo source={{ whepUrl: WHEP_URL }} />)
     await waitFor(() => expect(screen.getByText('Không có tín hiệu từ kính Quest')).toBeInTheDocument())
   })
 
   it('reconnects when the connection fails after going live', async () => {
-    const { container } = render(<QuestLiveVideo src={WHEP_URL} />)
+    const { container } = render(<QuestLiveVideo source={{ whepUrl: WHEP_URL }} />)
     await negotiated(0)
     act(() => {
       container.querySelector('video')!.dispatchEvent(new Event('playing'))
@@ -154,7 +161,7 @@ describe('QuestLiveVideo (WebRTC / WHEP)', () => {
 
   it('reconnects immediately when the user presses retry', async () => {
     fetchMock.mockImplementationOnce(async () => answer(404))
-    render(<QuestLiveVideo src={WHEP_URL} />)
+    render(<QuestLiveVideo source={{ whepUrl: WHEP_URL }} />)
     await waitFor(() => expect(screen.getByRole('button', { name: /Thử lại ngay/ })).toBeInTheDocument())
 
     fireEvent.click(screen.getByRole('button', { name: /Thử lại ngay/ }))
@@ -163,7 +170,7 @@ describe('QuestLiveVideo (WebRTC / WHEP)', () => {
   })
 
   it('closes the connection and frees the server session on unmount', async () => {
-    const { unmount } = render(<QuestLiveVideo src={WHEP_URL} />)
+    const { unmount } = render(<QuestLiveVideo source={{ whepUrl: WHEP_URL }} />)
     await negotiated(0)
     unmount()
     expect(pcs[0].closed).toBe(true)
@@ -172,9 +179,106 @@ describe('QuestLiveVideo (WebRTC / WHEP)', () => {
 
   it('says so when the browser has no WebRTC', async () => {
     vi.stubGlobal('RTCPeerConnection', undefined)
-    render(<QuestLiveVideo src={WHEP_URL} />)
+    render(<QuestLiveVideo source={{ whepUrl: WHEP_URL }} />)
     await waitFor(() => expect(screen.getByText('Trình duyệt không phát được hình trực tiếp (WebRTC)')).toBeInTheDocument())
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('pauses on request: closes the connection, then reconnects on resume', async () => {
+    render(<QuestLiveVideo source={{ whepUrl: WHEP_URL }} />)
+    await negotiated(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Tạm dừng hình' }))
+    expect(pcs[0].closed).toBe(true)
+    expect(screen.getByText('Đã tạm dừng hình')).toBeInTheDocument()
+    expect(screen.getByText('Tạm dừng')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Tạm dừng hình' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục xem' }))
+    await negotiated(1)
+    expect(posts()).toHaveLength(2)
+  })
+
+  it('hands out the playing video while the picture is live, and null when paused or gone (ADR-0080)', async () => {
+    const onLiveVideo = vi.fn()
+    const { container, unmount } = render(<QuestLiveVideo source={{ whepUrl: WHEP_URL }} onLiveVideo={onLiveVideo} />)
+    await negotiated(0)
+    expect(onLiveVideo).toHaveBeenLastCalledWith(null)
+    const video = container.querySelector('video')!
+    act(() => { video.dispatchEvent(new Event('playing')) })
+    expect(onLiveVideo).toHaveBeenLastCalledWith(video)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tạm dừng hình' }))
+    expect(onLiveVideo).toHaveBeenLastCalledWith(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục xem' }))
+    await negotiated(1)
+    act(() => { video.dispatchEvent(new Event('playing')) })
+    expect(onLiveVideo).toHaveBeenLastCalledWith(video)
+    unmount()
+    expect(onLiveVideo).toHaveBeenLastCalledWith(null)
+  })
+
+  it('stops pulling the stream while the tab is hidden', async () => {
+    let state: DocumentVisibilityState = 'visible'
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => state)
+    render(<QuestLiveVideo source={{ whepUrl: WHEP_URL }} />)
+    await negotiated(0)
+
+    state = 'hidden'
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(pcs[0].closed).toBe(true)
+
+    state = 'visible'
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    await negotiated(1)
+    vi.restoreAllMocks()
+  })
+
+  it('explains a missing picture with the hint it is given', async () => {
+    fetchMock.mockImplementationOnce(async () => answer(404))
+    render(<QuestLiveVideo source={{ whepUrl: WHEP_URL }} offlineHint="Đang bật camera trên robot." />)
+    await waitFor(() => expect(screen.getByText('Đang bật camera trên robot.')).toBeInTheDocument())
+  })
+
+  it('fills the screen with the whole frame on request, and shrinks back', async () => {
+    let element: Element | null = null
+    const enter = (target: Element) => {
+      element = target
+      document.dispatchEvent(new Event('fullscreenchange'))
+    }
+    // jsdom has no Fullscreen API: the browser's is stood in for on this document.
+    Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, get: () => true })
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => element })
+    const request = vi.fn(async function (this: Element) { enter(this) })
+    const exit = vi.fn(async () => {
+      element = null
+      document.dispatchEvent(new Event('fullscreenchange'))
+    })
+    Object.defineProperty(HTMLElement.prototype, 'requestFullscreen', { configurable: true, value: request })
+    Object.defineProperty(document, 'exitFullscreen', { configurable: true, value: exit })
+
+    const { container } = render(<QuestLiveVideo source={{ whepUrl: WHEP_URL }} label="AMR-01" />)
+    await negotiated(0)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Xem toàn màn hình' })) })
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request.mock.contexts[0]).toBe(container.querySelector('figure'))
+    expect(container.querySelector('video')).toHaveClass('object-contain')
+    expect(screen.getByText('AMR-01')).toBeInTheDocument()
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Thoát toàn màn hình' })) })
+    expect(exit).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Xem toàn màn hình' })).toBeInTheDocument()
+    expect(container.querySelector('video')).toHaveClass('object-cover')
+
+    delete (HTMLElement.prototype as { requestFullscreen?: unknown }).requestFullscreen
+    delete (document as { exitFullscreen?: unknown }).exitFullscreen
+    delete (document as { fullscreenEnabled?: unknown }).fullscreenEnabled
+    delete (document as { fullscreenElement?: unknown }).fullscreenElement
+  })
+
+  it('offers no fullscreen button when the browser cannot do it', async () => {
+    render(<QuestLiveVideo source={{ whepUrl: WHEP_URL }} />)
+    await negotiated(0)
+    expect(screen.queryByRole('button', { name: 'Xem toàn màn hình' })).not.toBeInTheDocument()
   })
 
   it('backs off 2 s, 4 s, 8 s, then every 10 s', () => {

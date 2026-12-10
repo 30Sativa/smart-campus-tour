@@ -1,14 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  Captions,
+  CaptionsOff,
   Maximize,
   Minimize,
+  Pause,
+  Play,
   RotateCcw,
   Volume2,
   VolumeX,
 } from 'lucide-react'
 import { useStudentStore } from '../student-store'
-import { QUEST_WHEP_URL } from '../../quest-stream/quest-stream-config'
+import { DEV_QUEST_SOURCE, type QuestSource } from '../../quest-stream/stream-access'
 import { useWhepStream } from '../../quest-stream/use-whep-stream'
+import { usePageVisible } from '../../quest-stream/use-page-visible'
 
 interface StudentVideoPlayerProps {
   streamUrl?: string
@@ -24,7 +29,28 @@ interface StudentVideoPlayerProps {
   badge?: string
   /** Shown over the poster when there is neither a Quest stream nor a video source. */
   emptyMessage?: string
+  /** The live relay URL and token from the API (ADR-0055); null = no live stream. Defaults to the dev-only LAN URL. */
+  quest?: QuestSource | null
+  /**
+   * ADR-0075: the Tour's fallback video on the relay, with its own token. The page holds it only while the Operator
+   * has switched the Tour to the fallback video; the player then shows a notice, plays the recording muted with its
+   * label, and goes back to live when it is gone. A lost live picture alone never opens it (no automatic switching).
+   */
+  fallback?: QuestSource | null
+  /** The narration sentence being read now, shown as a subtitle over the picture (also in full screen). */
+  caption?: string | null
+  /** A live element shown over the picture, e.g. the guide's voice status. */
+  overlay?: ReactNode
 }
+
+export const FALLBACK_BADGE = 'Bản ghi hành trình – không phải trực tiếp'
+export const FALLBACK_NOTICE = 'Hình trực tiếp tạm gián đoạn. Đang chuyển sang bản ghi hành trình…'
+export const LIVE_RESTORED_NOTICE = 'Đã trở lại hình trực tiếp'
+/** How long the notice shows before the recording starts, and after it ends. */
+export const FALLBACK_NOTICE_MS = 3000
+export const LIVE_RESTORED_NOTICE_MS = 4000
+
+type FallbackPhase = 'live' | 'notice' | 'recording' | 'restored'
 
 const QUEST_WAITING: Record<'idle' | 'connecting' | 'offline' | 'error', string> = {
   idle: 'Đang chờ nguồn hình…',
@@ -40,24 +66,54 @@ export function StudentVideoPlayer({
   active = true,
   badge,
   emptyMessage,
+  quest = DEV_QUEST_SOURCE,
+  fallback = null,
+  caption = null,
+  overlay,
 }: StudentVideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
+  const fallbackRef = useRef<HTMLVideoElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [showAutoplayOverlay, setShowAutoplayOverlay] = useState(false)
+  // The viewer may pause the live picture; a hidden tab stops pulling it too. Both close the
+  // WebRTC connection, so nobody downloads a picture nobody sees (ADR-0052).
+  const [livePaused, setLivePaused] = useState(false)
+  const visible = usePageVisible()
 
   const audioMuted = useStudentStore((s) => s.audioMuted)
   const setAudioMuted = useStudentStore((s) => s.setAudioMuted)
   const isAiSpeaking = useStudentStore((s) => s.isAiSpeaking)
+  const captionsOn = useStudentStore((s) => s.captionsOn)
+  const setCaptionsOn = useStudentStore((s) => s.setCaptionsOn)
 
-  // With VITE_QUEST_WHEP_URL set, the Quest 3 live stream (WebRTC from
+  // ADR-0075: the Operator switched the Tour to the fallback video while the page holds its token. A notice comes
+  // first, then the recording; when the token is gone (switched back to live) a short notice says so.
+  const fallbackUrl = fallback?.whepUrl ?? null
+  const [phase, setPhase] = useState<FallbackPhase>(fallbackUrl ? 'notice' : 'live')
+  if (fallbackUrl && (phase === 'live' || phase === 'restored')) setPhase('notice')
+  if (!fallbackUrl && (phase === 'notice' || phase === 'recording')) setPhase(phase === 'recording' ? 'restored' : 'live')
+  useEffect(() => {
+    if (phase !== 'notice' && phase !== 'restored') return
+    const timer = setTimeout(() => setPhase(phase === 'notice' ? 'recording' : 'live'),
+      phase === 'notice' ? FALLBACK_NOTICE_MS : LIVE_RESTORED_NOTICE_MS)
+    return () => clearTimeout(timer)
+  }, [phase])
+  const recording = phase === 'recording' && Boolean(fallbackUrl)
+
+  // With a relay source from the API, the Quest 3 live stream (WebRTC from
   // MediaMTX) replaces the tour's video source; the hook owns connecting and
-  // reconnecting it.
-  const questUrl = QUEST_WHEP_URL
+  // reconnecting it. It rests while the recording plays: the Operator switches back when the headset works again.
+  const questUrl = quest?.whepUrl ?? null
   const sampleVideo = !questUrl && streamUrl?.startsWith('/videos/')
-  const { status: questStatus, retry: retryQuest } = useWhepStream(videoRef, questUrl, active)
-  const questWaiting = questUrl && questStatus !== 'live' ? questStatus : null
-  const noSource = !questUrl && !streamUrl
+  const { status: questStatus, retry: retryQuest } = useWhepStream(videoRef, questUrl,
+    active && !livePaused && visible && !recording, quest?.token)
+  // The recording is always muted (no audio track asked for); the approved narration keeps playing on the page.
+  const { status: fallbackStatus } = useWhepStream(fallbackRef, recording ? fallbackUrl : null, active && visible, fallback?.token)
+  const paused = Boolean(questUrl && livePaused && !recording)
+  const questWaiting = questUrl && !paused && !recording && phase !== 'notice' && questStatus !== 'live' ? questStatus : null
+  const fallbackWaiting = recording && fallbackStatus !== 'live' ? fallbackStatus : null
+  const noSource = !questUrl && !streamUrl && !fallbackUrl
 
   useEffect(() => {
     const video = videoRef.current
@@ -126,10 +182,25 @@ export function StudentVideoPlayer({
         autoPlay
         muted={audioMuted}
       />
+      {recording && (
+        <video
+          ref={fallbackRef}
+          aria-label="Bản ghi hành trình"
+          poster="/images/student-campus.png"
+          className="st-video__fallback"
+          playsInline
+          autoPlay
+          muted
+        />
+      )}
 
       <div className="st-video__top">
         <div className="st-video__badges">
-          {questWaiting ? (
+          {paused ? (
+            <span className="st-badge st-badge--dark">Tạm dừng</span>
+          ) : recording ? (
+            <span className="st-badge st-badge--sample">{FALLBACK_BADGE}</span>
+          ) : questWaiting ? (
             <span className="st-badge st-badge--dark">{questWaiting === 'connecting' ? 'Đang kết nối' : 'Mất tín hiệu'}</span>
           ) : noSource ? (
             <span className="st-badge st-badge--dark">Chưa có hình</span>
@@ -158,6 +229,34 @@ export function StudentVideoPlayer({
         </div>
       )}
 
+      {phase === 'notice' && (
+        <div className="st-video__overlay" role="status">
+          <p>{FALLBACK_NOTICE}</p>
+        </div>
+      )}
+
+      {fallbackWaiting && fallbackWaiting !== 'idle' && (
+        <div className="st-video__overlay" role="status">
+          <p>{fallbackWaiting === 'connecting'
+            ? 'Đang mở bản ghi hành trình…'
+            : 'Chưa mở được bản ghi hành trình. Đang thử lại…'}</p>
+        </div>
+      )}
+
+      {phase === 'restored' && questStatus === 'live' && (
+        <p className="st-video__notice" role="status">{LIVE_RESTORED_NOTICE}</p>
+      )}
+
+      {paused && (
+        <div className="st-video__overlay" role="status">
+          <p>Đã tạm dừng hình trực tiếp. Thuyết minh vẫn phát bình thường.</p>
+          <button type="button" onClick={() => setLivePaused(false)} className="st-btn st-btn--light">
+            <span>Tiếp tục xem</span>
+            <span className="st-btn__ic" aria-hidden="true"><Play size={16} /></span>
+          </button>
+        </div>
+      )}
+
       {noSource && emptyMessage && (
         <div className="st-video__overlay" role="status">
           <p>{emptyMessage}</p>
@@ -175,6 +274,13 @@ export function StudentVideoPlayer({
         </div>
       )}
 
+      {overlay}
+
+      {/* Subtitles of the narration: the sentence the voice is reading, over the picture and in full screen. */}
+      {captionsOn && caption && (
+        <p className="st-video__caption" aria-hidden="true"><span>{caption}</span></p>
+      )}
+
       <div className="st-video__bottom">
         <div className="st-video__ctl">
           <button
@@ -185,6 +291,27 @@ export function StudentVideoPlayer({
             aria-label={audioMuted ? 'Bật tiếng' : 'Tắt tiếng'}
           >
             {audioMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+          </button>
+          {questUrl && !recording && (
+            <button
+              type="button"
+              onClick={() => setLivePaused(!livePaused)}
+              className="st-icon-btn"
+              title={livePaused ? 'Tiếp tục xem hình' : 'Tạm dừng hình'}
+              aria-label={livePaused ? 'Tiếp tục xem hình' : 'Tạm dừng hình'}
+            >
+              {livePaused ? <Play size={18} /> : <Pause size={18} />}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setCaptionsOn(!captionsOn)}
+            className="st-icon-btn"
+            aria-pressed={captionsOn}
+            title={captionsOn ? 'Tắt phụ đề' : 'Bật phụ đề'}
+            aria-label={captionsOn ? 'Tắt phụ đề' : 'Bật phụ đề'}
+          >
+            {captionsOn ? <Captions size={18} /> : <CaptionsOff size={18} />}
           </button>
           {onReplayNarration && (
             <button type="button" onClick={onReplayNarration} className="st-ghost-btn" title="Nghe lại thuyết minh điểm hiện tại">

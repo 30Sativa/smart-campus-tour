@@ -1,4 +1,5 @@
-export type AccountRole = 'Admin' | 'Staff' | 'Representative'
+/** Application roles as the account API returns them (ADR-0020: TechnicalStaff added). */
+export type AccountRole = 'Admin' | 'Staff' | 'TechnicalStaff' | 'Representative'
 export type CreatableAccountRole = Exclude<AccountRole, 'Admin'>
 
 export type AccountListItem = {
@@ -9,6 +10,8 @@ export type AccountListItem = {
   isActive: boolean
   createdAt: string
   updatedAt: string | null
+  /** Opaque account version the reset-password request sends back (ADR-0058). */
+  rowVersion: string
 }
 
 export type CreateAccountInput = {

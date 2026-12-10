@@ -24,6 +24,10 @@ using SmartCampus.Application.Features.Representative.Queries.GetRepresentativeR
 using SmartCampus.Application.Features.Representative.Queries.GetRepresentativeRegistrations.Dtos;
 using SmartCampus.Application.Features.Representative.Queries.GetRepresentativeRegistration;
 using SmartCampus.Application.Features.Representative.Queries.GetRepresentativeRegistration.Dtos;
+using SmartCampus.Application.Features.RosterEmailCorrection.Commands;
+using SmartCampus.Application.Features.RosterEmailCorrection.Queries;
+using SmartCampus.Application.Features.RosterEmailCorrection;
+using SmartCampus.Application.Features.Representative.Queries.Notifications;
 
 namespace SmartCampus.Api.Controllers;
 
@@ -41,8 +45,13 @@ public sealed class RepresentativeController(ISender sender) : ControllerBase
         Ok(Success(await sender.Send(new GetRepresentativeTourQuery(id, User.GetRequiredUserId()), ct)));
     [HttpGet("registrations")]
     public async Task<ActionResult<PagedResponse<RegistrationListItem>>> Registrations([FromQuery] CollectionQueryParameters p,
-        [FromQuery] Guid? tourId, [FromQuery] string? state, CancellationToken ct) =>
-        Ok(Page(await sender.Send(new GetRepresentativeRegistrationsQuery(User.GetRequiredUserId(), ListRequest(p, tourId, state)), ct)));
+        [FromQuery] Guid? tourId, [FromQuery] string? state, [FromQuery] string? group, CancellationToken ct) =>
+        Ok(Page(await sender.Send(new GetRepresentativeRegistrationsQuery(User.GetRequiredUserId(), ListRequest(p, tourId, state, group)), ct)));
+    /// <summary>The Representative's bell: Staff decisions on their own invitations and email-change requests.</summary>
+    [HttpGet("notifications")]
+    public async Task<ActionResult<BaseResponse<IReadOnlyList<RepresentativeNotification>>>> Notifications([FromQuery] int size = 30,
+        CancellationToken ct = default) =>
+        Ok(Success(await sender.Send(new ListRepresentativeNotificationsQuery(User.GetRequiredUserId(), size), ct)));
     [HttpGet("registrations/{id:guid}")]
     public async Task<ActionResult<BaseResponse<RegistrationDetails>>> Registration(Guid id, CancellationToken ct) =>
         Ok(Success(await sender.Send(new GetRepresentativeRegistrationQuery(id, User.GetRequiredUserId()), ct)));
@@ -72,8 +81,17 @@ public sealed class RepresentativeController(ISender sender) : ControllerBase
         await sender.Send(new CancelRegistrationCommand(id, User.GetRequiredUserId(), request), ct);
         return Ok(Success<object?>(null));
     }
-    private static RepresentativeListRequest ListRequest(CollectionQueryParameters p, Guid? tour = null, string? state = null) =>
-        new(p.Search, p.Sort, p.Page, p.Size, p.Expand, tour, state);
+    [HttpPost("registrations/{id:guid}/rows/{rowId:guid}/email-change-requests")]
+    public async Task<ActionResult<BaseResponse<Guid>>> RequestEmailChange(Guid id, Guid rowId,
+        [FromBody] RequestRosterEmailChangeRequest request, CancellationToken ct) =>
+        Ok(Success(await sender.Send(new RequestRosterEmailChangeCommand(id, rowId, User.GetRequiredUserId(), request), ct)));
+
+    [HttpGet("registrations/{id:guid}/email-change-requests")]
+    public async Task<ActionResult<BaseResponse<IReadOnlyList<RosterEmailChangeView>>>> EmailChangeRequests(Guid id,
+        [FromQuery] string? state, CancellationToken ct) =>
+        Ok(Success(await sender.Send(new ListRosterEmailChangesQuery(id, User.GetRequiredUserId(), state), ct)));
+    private static RepresentativeListRequest ListRequest(CollectionQueryParameters p, Guid? tour = null, string? state = null, string? group = null) =>
+        new(p.Search, p.Sort, p.Page, p.Size, p.Expand, tour, state, group);
     private static BaseResponse<T> Success<T>(T? data) => new() { Success = true, Message = "OK", Data = data };
     private static PagedResponse<T> Page<T>(PagedResult<T> page) => new()
     {

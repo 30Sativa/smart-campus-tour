@@ -1,70 +1,61 @@
-import { Suspense, useCallback, useState } from 'react'
-import { KeyRound, Radio, ShieldCheck } from 'lucide-react'
-import { Outlet, useLocation } from 'react-router'
+import { useLocation } from 'react-router'
 import { useAuthStore } from '../../stores/auth-store'
 import { useLogout } from '../../auth/use-logout'
 import { roleLabel } from '../../auth/roles'
-import { PageSkeleton } from '../../components/ui/ConsolePrimitives'
-import { useMobileNav } from '../../components/ui/use-mobile-nav'
-import { DevDataBadge, MobileNavToggle } from '../../components/ui/ConsoleSidebar'
-import { ADMIN_NAV, adminActivePath } from './admin-nav'
-import { AdminHeaderActions } from './AdminHeaderActions'
+import { useMyAvatarUrl } from '../account/hooks'
+import { RouteView } from '../../components/ui/RouteView'
+import { CONSOLE_MAIN_ID, SkipLink } from '../../components/ui/SkipLink'
+import { softConsoleGround, softConsoleMain } from '../../components/ui/ui-classes'
+import { useConsoleDrawer } from '../../components/ui/use-mobile-nav'
+import { useCurrentPageTitle } from '../../components/ui/use-page-title'
+import { MobileNavScrim } from '../../components/ui/ConsoleSidebar'
+import { ConsoleAccountMenu, ConsoleHeader } from '../../components/ui/ConsoleHeader'
+import { consoleCrumbs } from '../../components/ui/console-crumbs'
+import { ADMIN_NAV, ADMIN_NAV_SECTIONS, adminActivePath } from './admin-nav'
 import { AdminSidebar } from './AdminSidebar'
-import { usePendingReviewCount } from './registrations/hooks'
 
 /**
- * The administration shell: preparing Tours before they run.
+ * The administration shell: accounts, roles, configuration and audit.
  *
- * Its own sidebar (logo, folding groups) and a quiet header with the bell and
- * the account at the top right. The bell and the "Chờ duyệt" badge are where
- * Admin learns of waiting work; the dashboard no longer repeats a task list.
+ * The shared grouped sidebar and the shared console header. Administration has
+ * no live connection and no notices of its own, so its header shows neither a
+ * connection status nor a bell: only the breadcrumb and the account.
  */
 export default function AdminShell() {
-  const [menuOpen, setMenuOpen] = useState(false)
+  const drawer = useConsoleDrawer()
   const location = useLocation()
   const user = useAuthStore((state) => state.user)
+  const avatarUrl = useMyAvatarUrl(!!user)
   const handleLogout = useLogout()
-  const closeMenu = useCallback(() => setMenuOpen(false), [])
-  const navRef = useMobileNav(menuOpen, closeMenu)
-  // The badge links to the live SQL queue, so it counts that queue, never the simulated registrations.
-  const pendingCount = usePendingReviewCount() ?? 0
+  const pageTitle = useCurrentPageTitle()
 
   const current = adminActivePath(location.pathname)
-  const onRoles = location.pathname.startsWith('/admin/roles')
-  const onAccounts = location.pathname.startsWith('/admin/accounts')
-  const onPois = location.pathname.startsWith('/admin/pois')
-  const title = onRoles ? 'Vai trò & quyền' : ADMIN_NAV.find(({ path }) => path === current)?.label ?? 'Quản trị Tour'
+  const onProfile = location.pathname.startsWith('/admin/profile')
+  const entry = onProfile ? null : ADMIN_NAV.find(({ path }) => path === current)?.label ?? null
+  const section = onProfile ? 'Tài khoản' : ADMIN_NAV_SECTIONS.find(({ items }) => items.some(({ path }) => path === current))?.label ?? 'Quản trị'
+  const crumbs = consoleCrumbs({ section, entry, page: pageTitle ?? (onProfile ? 'Hồ sơ của tôi' : null) })
 
   return (
-    <div className="flex min-h-[100dvh] bg-[#f6f7f9] text-[#173b59]">
-      <MobileNavToggle open={menuOpen} controls="admin-navigation" label="Mở điều hướng quản trị" closeLabel="Đóng điều hướng quản trị" onOpen={() => setMenuOpen(true)} onClose={closeMenu} />
+    <div className={`flex h-[100dvh] overflow-hidden ${softConsoleGround}`}>
+      <SkipLink />
+      <MobileNavScrim open={drawer.open} label="Đóng điều hướng quản trị" onClose={drawer.close} />
 
       <AdminSidebar
         id="admin-navigation"
         currentPath={current}
-        pendingCount={pendingCount}
-        // Reference links, not tasks: both are read-only for an Admin-only account.
-        secondary={[
-          { to: '/admin/roles', label: 'Vai trò & quyền', icon: KeyRound, current: onRoles },
-          { to: '/staff', label: 'Khu vực vận hành', icon: Radio },
-        ]}
-        onNavigate={closeMenu}
+        onNavigate={drawer.close}
         onLogout={handleLogout}
-        open={menuOpen}
-        panelRef={navRef}
+        open={drawer.open}
+        panelRef={drawer.panelRef}
+        closeRef={drawer.closeButtonRef}
       />
 
-      <div className="relative flex min-h-[100dvh] min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="sticky top-0 z-20 shrink-0 bg-[#f6f7f9]/85 px-4 backdrop-blur-md sm:px-6 lg:px-9">
-          <div className="flex h-[62px] items-center justify-between gap-3 border-b border-[#e5e7eb]">
-            <p className="min-w-0 truncate text-[12.5px] font-medium text-[#9ca3af]">CampusTour <span className="mx-1.5 text-[#d1d5db]">/</span> <span className="text-[#6b7280]">{title}</span></p>
-            <AdminHeaderActions name={user?.username || 'Quản trị viên'} role={roleLabel(user?.role)} icon={ShieldCheck} />
-          </div>
-        </header>
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <ConsoleHeader crumbs={crumbs} menuOpen={drawer.open} menuControls="admin-navigation" menuLabel="Mở điều hướng quản trị" onMenu={drawer.openDrawer} menuButtonRef={drawer.menuButtonRef}>
+          <ConsoleAccountMenu avatarUrl={avatarUrl} name={user?.username || 'Quản trị viên'} role={roleLabel(user?.role)} profilePath="/admin/profile" profileCurrent={onProfile} onLogout={handleLogout} onNavigate={drawer.close} />
+        </ConsoleHeader>
 
-        {!onAccounts && !onPois && !location.pathname.startsWith('/admin/registrations') && <DevDataBadge>dữ liệu mẫu · máy chủ quản trị mô phỏng</DevDataBadge>}
-
-        <main className="flex-1 overflow-x-hidden overflow-y-auto pb-20 lg:pb-0"><Suspense fallback={<PageSkeleton />}><Outlet /></Suspense></main>
+        <main id={CONSOLE_MAIN_ID} tabIndex={-1} className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto focus:outline-none ${softConsoleMain}`}><RouteView /></main>
       </div>
     </div>
   )

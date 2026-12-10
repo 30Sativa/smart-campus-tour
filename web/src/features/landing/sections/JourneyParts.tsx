@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import type { LucideIcon } from 'lucide-react'
 import { MessageCircle } from 'lucide-react'
 import { prefersReducedMotion } from '../landing-motion'
 
@@ -115,51 +114,5 @@ export function CyclingStatus({ values, interval = 2800 }: { values: readonly st
       <i />
       <span key={index}>{values[index]}</span>
     </span>
-  )
-}
-
-export type TechItem = {
-  icon: LucideIcon
-  title: string
-  body: string
-  /** Where the part sits on the landing-page robot illustration, in percent. */
-  spot: { x: number; y: number }
-}
-
-/** The exploded robot with numbered hotspots tied to the list beside it. */
-export function TechShowcase({ items }: { items: readonly TechItem[] }) {
-  const [active, setActive] = useState(0)
-  return (
-    <div className="lp3-tech-grid">
-      <div className="lp3-tech-art" data-reveal data-reveal-media>
-        <img src="/images/home-3d/technology-robot-quest.png" alt="Mô hình 3D robot CampusTour với linh kiện bên trong, cảm biến LiDAR, trụ giữ kính Meta Quest 3 và một bánh xe bên hông" loading="lazy" decoding="async" />
-        {items.map((item, index) => (
-          <button
-            key={item.title}
-            type="button"
-            className="lp3-hotspot"
-            data-active={active === index}
-            style={{ left: `${item.spot.x}%`, top: `${item.spot.y}%` }}
-            aria-label={`Xem bộ phận: ${item.title}`}
-            aria-pressed={active === index}
-            onMouseEnter={() => setActive(index)}
-            onFocus={() => setActive(index)}
-            onClick={() => setActive(index)}
-          >
-            0{index + 1}
-          </button>
-        ))}
-        <span>MÔ HÌNH ROBOT MINH HỌA</span>
-      </div>
-      <div className="lp3-tech-list">
-        {items.map((item, index) => (
-          <div className="lp3-tech-item" key={item.title} data-active={active === index} data-reveal onMouseEnter={() => setActive(index)}>
-            <span className="lp3-tech-number">0{index + 1}</span>
-            <item.icon size={23} strokeWidth={1.7} aria-hidden="true" />
-            <div><h3>{item.title}</h3><p>{item.body}</p></div>
-          </div>
-        ))}
-      </div>
-    </div>
   )
 }

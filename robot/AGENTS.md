@@ -12,20 +12,41 @@ rules; this file only covers what is specific to `robot/`.
 robot/
 ├── ros2_ws/src/          ROS 2 packages (see robot/README.md for the table)
 ├── firmware/stm32/       STM32G431 motor controller firmware (STM32CubeIDE)
-├── docker/               container entrypoint
-├── tools/                PowerShell motor bring-up / debug scripts
-├── docs/                 phase docs (phase1..phase4)
+├── docker/               container entrypoint and image contracts
+├── tools/                operator and analysis tools: preflight/, ops/ (stop key,
+│                         bag recorder), lidar_calibration/, nav2_bench/, route_test/,
+│                         odom_calibration/, rviz_over_ssh/; *.ps1 = Windows motor bring-up
+├── docs/                 current guides (workflows.md first) and dated evidence
+├── robot_maps/           maps and POI fixtures (README.md: which map is the baseline)
 ├── scripts/verify        this folder's verification gate
 ├── scripts/source-minipc `source` it on the miniPC HOST for native ROS procs
+├── scripts/stage-runtime immutable runtime overlay from one commit (docs/runtime-deploy.md)
 ├── Dockerfile            builds the ROS 2 image (build context = robot/)
-└── docker-compose.yml    what the miniPC runs
+└── docker-compose.yml    laptop debug / simulation profiles only; never the robot
 ```
+
+New contributors and AI agents should read **`robot/docs/README.md`** and
+**`robot/docs/project-status.md`** after this guide. The status page separates
+source implementation, offline evidence, hardware evidence, readiness and
+deployment; dated machine snapshots must be rechecked before use.
 
 Architecture, package roles, sensor dataflow and run commands: **`robot/README.md`**.
 Serial contract between the STM32 firmware and `stm32_bridge`:
 **`robot/docs/PROTOCOL_FB.md`** — single source of truth, read it before
 touching either side of the wire.
 Per-phase design, close-out criteria and error tables: **`robot/docs/phase*.md`**.
+The three real-robot workflows (MANUAL, BUILD MAP, NAV2), command ownership and
+calibration: **`robot/docs/workflows.md`**. Running baseline:
+**`robot/docs/robot-baseline-2026-11-02.md`** (Nav2 V2 params
+**`robot/docs/nav2-baseline-v2.md`**; V1 is history in
+**`robot/docs/nav2-baseline-v1.md`**, tag `nav2-baseline-v1`). What may run on the
+robot now: **`robot/docs/test-readiness-2026-11-10.md`**. MiniPC runtime vs source,
+deploy and rollback: **`robot/docs/runtime-deploy.md`**. Nav2 motion metrics, offline sim and
+hardware A/B tools: **`robot/tools/nav2_bench/`** (measure V3+ with the same tools). Current R3 design,
+deployment status and rollback: **`robot/docs/dds-isolation.md`** and
+**`robot/docs/r3-dds-readiness-2026-10-17.md`**. A command written in a runbook
+does not authorize hardware operation; verify the current task and machine
+state first.
 
 ---
 
@@ -38,12 +59,15 @@ The sensor hierarchy is a deliberate decision, not an accident
 RPLiDAR A3M1        -> /scan                  -> local + global costmap, AMCL, SLAM
 STM32 STEP counts   -> /wheel/odom -\
 BNO085 orientation  -> /imu/data   -> EKF -> /odom + odom -> base_footprint TF
-Astra Pro (depth)   -> /camera/depth/points   -> LOCAL costmap ONLY
+Astra Pro (depth)   -> /camera/depth/points   -> LOCAL costmap; camera mode also global (ADR-0068)
 Astra Pro (RGB)     -> person detection       -> Nav2 speed limit
+4x SR04T sonar      -> ultrasonic/sonarN/range -> NO costmap; opt-in collision_monitor
+                                                 speed guard (ADR-0069, docs/sonar-perception.md)
 ```
 
 - The Astra Pro is a **supplementary** obstacle sensor. Do not make it a
-  localization input, do not feed it into the global costmap, do not make Nav2
+  localization input, do not feed it into the global costmap outside camera
+  mode (ADR-0068: launch-time copy only), do not make Nav2
   depend on it being present.
 - The STM32 owns real-time stepping. ROS 2 sends wheel-speed commands over USB
   CDC serial and owns nothing below that line.
@@ -56,25 +80,24 @@ Astra Pro (RGB)     -> person detection       -> Nav2 speed limit
   camera/head hardware. It does not own visitor audio playback, narration, or
   the AI Q&A pipeline; those use the browser/cloud path described in
   `docs/architecture.md`.
-- The **production fleet bridge** for the physical robot lives here (planned:
-  `robot/ros2_ws/src/fleet_bridge/`), not in `backend/`. Its responsibility
-  is `Backend fleet contract ↔ ROS navigation/state`. It is a translator
-  only — ROS 2 on one side, SignalR JSON Hub Protocol over TLS on the other
-  (`/hubs/fleet`, ADR-0008). Python compatibility with ASP.NET Core/.NET 10
-  is unproven and must pass the checkpoint in
-  `docs/decisions/0008-production-fleet-transport.md` before production bridge
-  implementation. It must not contain booking rules, scheduling, or
-  robot-assignment logic; those are
-  backend concerns (`docs/architecture.md` §3). The robot executes one leg at
-  a time; it never receives a full tour to orchestrate. Bridge commands go
-  directly to Nav2 `NavigateToPose`, never straight onto `/cmd_vel`. Use TF
-  `map -> base_footprint` for fleet pose, checking freshness separately from
-  localization readiness. Production has one navigation-goal owner; local stop
-  navigator and RViz goals must not compete with the fleet bridge.
+- The **production fleet bridge** for the physical robot lives here at
+  `robot/ros2_ws/src/fleet_bridge/`, not in `backend/`. R1 implements its
+  telemetry-only path: TF observation and HTTPS Fleet Sync v1
+  (`POST /api/fleet/v1/sync`). Its Nav2 command path (M2.2-e) is off by default
+  (`commands_enabled`) and is not for physical robots before M2.3. See
+  `docs/contracts/fleet-sync/v1/`, `docs/contracts/fleet-commands/v1/` and ADR-0019. Python HTTPS/TLS compatibility
+  in the native ROS Humble environment and the deployment proxy remain R1
+  verification gates. The bridge must not contain booking rules, scheduling,
+  or robot-assignment logic; those are backend concerns
+  (`docs/architecture.md` §3). Use TF `map -> base_footprint` for fleet pose,
+  checking freshness separately from localization readiness. Any future,
+  separately approved command path must use Nav2 `NavigateToPose`, never write
+  directly to `/cmd_vel`; production must have one navigation-goal owner so
+  local stop navigator and RViz goals do not compete with it.
   The existing `gazebo_preview_bridge` is a separate development-only path:
   Gazebo → local SimulationPreview backend. It is not physical-robot
-  telemetry or the production fleet transport, and the future production
-  package must not depend on Gazebo or simulation.
+  telemetry or the production fleet transport, and `fleet_bridge` must not
+  depend on Gazebo or simulation.
 - Before physical fleet-command operation, implement and hardware-test the
   local connectivity-loss stop/inhibit and no-auto-resume policy in
   `docs/architecture.md` Section 6, including bridge crash and unknown Nav2
@@ -187,8 +210,10 @@ These exist because getting them wrong destroys hardware or wastes a lab day.
   `scripts/install-native`, `scripts/build-native`, and `scripts/source-minipc`;
   do not start duplicate host/container nodes. Docker remains for CI image
   builds, laptop debug, and simulation. See `docs/native-runtime.md`.
-- The physical miniPC has no Docker hardware service or source overlay. Native
-  builds use the checked-in workspace; debug/sim Docker profiles remain available
-  for development and CI/reference images.
+- The physical miniPC has no Docker hardware service. A deployed native
+  overlay may sit above the checked-in workspace; inspect
+  `robot/docs/project-status.md` and the live process environment before
+  assuming which checkout supplies a running node. Debug/sim Docker profiles
+  remain available for development and CI/reference images.
 
 <!-- TODO(Duy): thêm constraint phần cứng khác nếu có (giới hạn dòng motor, tốc độ tối đa, vùng cấm...). -->

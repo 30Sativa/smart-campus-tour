@@ -1,0 +1,233 @@
+import { expect, test } from '@playwright/test'
+import { capturePage } from './support/capture'
+import { at, mockApi, ok } from './support/mock-api'
+import { robots, technicalHandlers } from './fixtures/technical'
+import { adminHandlers } from './fixtures/admin'
+import { MAP_ID, mapVersion } from './fixtures/map'
+import type { MapVersionItem } from '../src/features/technical/api/technical'
+
+test('technical: POI check panel starts ready to run and camera confirmation starts unticked', async ({ page }) => {
+  await mockApi(page, 'TechnicalStaff', [
+    {
+      method: 'GET',
+      path: /^\/api\/technical\/poi-revisions\/r-1\/check-runs$/,
+      reply: {
+        json: ok({
+          poiRevisionId: 'r-1',
+          canStart: true,
+          blockerCode: null,
+          blockerMessage: null,
+          mapAreaName: 'Campus Hồ Chí Minh',
+          mapVersionNumber: 2,
+          readyRobotId: 'robot-1',
+          readyRobotCode: 'AMR-01',
+          readyRobotDisplayName: 'Robot số 1',
+          runs: [{
+            id: 'run-1',
+            poiRevisionId: 'r-1',
+            proposalId: 'p-1',
+            mapVersionId: MAP_ID,
+            physicalRobotId: 'robot-1',
+            robotCode: 'AMR-01',
+            robotDisplayName: 'Robot số 1',
+            robotCommandId: 'cmd-1',
+            startedByUserId: 'tech-1',
+            startedAt: at(-2),
+            status: 'Arrived',
+            arrivedX: 8.1,
+            arrivedY: 4.05,
+            arrivedYawDeg: 90,
+            distanceErrorM: 0.11,
+            yawErrorDeg: 3,
+            failureCode: null,
+            failureMessage: null,
+            cameraConfirmedAt: null,
+            cameraConfirmedByUserId: null,
+            cameraNote: null,
+            result: null,
+            finishedAt: null,
+          }],
+        }),
+      },
+    },
+    ...technicalHandlers(),
+  ])
+  await page.goto('/technical/pois')
+  await expect(page.getByRole('heading', { level: 1, name: 'POI' })).toBeVisible()
+  await capturePage(page, 'technical', 'poi-queue', { title: 'POI', technical: true })
+
+  const panel = page.getByRole('region', { name: /^Kiểm chứng / })
+  await expect(panel).toBeVisible()
+  const box = panel.getByRole('checkbox', { name: 'Hình camera đúng góc đã đặt' })
+  await expect(box).toBeVisible()
+  await expect(box, 'camera confirmation is unticked by default').not.toBeChecked()
+  await expect(panel.getByRole('button', { name: 'Xác nhận' })).toBeDisabled()
+  await capturePage(page, 'technical', 'poi-verify-form', { title: 'POI', technical: true })
+})
+
+// One-way map assignment (#615): the POI check no longer opens a robot picker; its link goes to the Robot page. When a
+// robot runs another map of the same area name, the link opens that robot's map step with the POI's map chosen.
+test('technical: assigning a robot from the POI check opens the robot setup with the POI map, and closing cleans the URL', async ({ page }) => {
+  const OLD_MAP_ID = '7a7a7a7a-0000-4000-8000-000000000000'
+  const olderVersion = { ...mapVersion, map: { ...mapVersion.map, id: OLD_MAP_ID, versionNumber: 1, mapKey: 'campus-hcm-v1', uploadedAt: at(-60 * 24 * 60) } }
+  const onOlderVersion = robots.map(robot => ({ ...robot, assignedMapVersionId: OLD_MAP_ID, assignedVersionNumber: 1, assignedMapKey: 'campus-hcm-v1', isDispatchEnabled: false,
+    readiness: { ...robot.readiness, state: 'NOT_SET_UP', reasonCode: 'ROBOT_MAP_NOT_ASSIGNED', reason: 'Robot AMR-01 đang dùng bản đồ khác.', mapVersionId: OLD_MAP_ID, mapLabel: 'Campus Hồ Chí Minh · v1', deploymentCheckedAt: null, reportingOnAssignedMap: false } }))
+  await mockApi(page, 'TechnicalStaff', [
+    {
+      method: 'GET',
+      path: /^\/api\/technical\/poi-revisions\/([^/]+)\/check-runs$/,
+      reply: (_route, url) => ({
+        json: ok({
+          poiRevisionId: url.pathname.split('/').at(-2) ?? 'r-1',
+          canStart: false,
+          blockerCode: 'NO_READY_ROBOT',
+          blockerMessage: 'Chưa có robot sẵn sàng trên Campus Hồ Chí Minh · v2.',
+          mapAreaName: 'Campus Hồ Chí Minh',
+          mapVersionNumber: 2,
+          readyRobotId: 'robot-1',
+          readyRobotCode: 'AMR-01',
+          readyRobotDisplayName: 'Robot số 1',
+          runs: [],
+        }),
+      }),
+    },
+    { method: 'GET', path: /^\/api\/technical\/physical-robots(\?|$)/, reply: { json: ok(onOlderVersion) } },
+    { method: 'GET', path: '/api/maps/versions', reply: { json: ok([{ ...mapVersion, runningRobot: null, currentlyDeployedOn: [] }, { ...olderVersion, runningRobot: null, currentlyDeployedOn: [] }]) } },
+    { method: 'GET', path: '/api/technical/map-areas', reply: { json: ok([{ areaKey: 'campus-hcm', displayName: 'Campus Hồ Chí Minh' }]) } },
+    ...technicalHandlers(),
+  ])
+  await page.goto('/technical/pois')
+  await page.getByRole('link', { name: 'Mở trang Robot' }).click()
+
+  // Round 3 W2: the robot page also carries the POI to come back to.
+  await expect(page).toHaveURL(new RegExp(`/technical/robots\\?robot=robot-1&map=${MAP_ID}&returnTo=%2Ftechnical%2Fpois%3Fpoi%3D[^&]+$`))
+  await expect(page.getByRole('note', { name: 'Quay lại' })).toContainText('Quay lại POI')
+  const assignment = page.getByRole('dialog', { name: 'Bản đồ của AMR-01' })
+  await expect(assignment.getByLabel('Phiên bản bản đồ')).toHaveValue(MAP_ID)
+  await capturePage(page, 'technical', 'assign-from-poi-check', { title: 'Robot', technical: true })
+
+  // W4: once the linked dialogs close, a reload must not reopen the map step.
+  await assignment.getByRole('button', { name: 'Đóng' }).last().click()
+  await expect(page).toHaveURL(/\/technical\/robots$/)
+  await page.reload()
+  await expect(page.getByRole('dialog', { name: 'Bản đồ của AMR-01' })).toHaveCount(0)
+})
+
+test('admin: audit log has no "Thao tác khác"', async ({ page }) => {
+  await mockApi(page, 'Admin', adminHandlers())
+  await page.goto('/admin/audit-logs')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(page.getByText('Nguyễn Minh Anh').first()).toBeVisible()
+  await expect(page.getByText('Thao tác khác')).toHaveCount(0)
+  await capturePage(page, 'admin', 'audit-log', { title: 'Nhật ký hệ thống' })
+})
+
+test('admin: reset password dialog', async ({ page }) => {
+  await mockApi(page, 'Admin', adminHandlers())
+  await page.goto('/admin/accounts')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await capturePage(page, 'admin', 'accounts', { title: 'Tài khoản' })
+  await page.getByRole('button', { name: 'Sửa tài khoản staff.e2e' }).locator('visible=true').first().click()
+  await page.getByRole('button', { name: 'Đặt lại mật khẩu' }).click()
+  await expect(page.getByRole('dialog').filter({ hasText: 'Đặt lại mật khẩu?' })).toBeVisible()
+  await capturePage(page, 'admin', 'reset-password', { title: 'Tài khoản' })
+})
+
+test('technical: map management splits in-use and retired versions, and retiring names what blocks it', async ({ page }) => {
+  const floor = (id: string, areaKey: string, versionNumber: number, overrides: Partial<MapVersionItem['map']> = {}): MapVersionItem => ({
+    ...mapVersion,
+    map: { ...mapVersion.map, id, areaKey, areaName: 'Tầng 6', versionNumber, mapKey: `${areaKey}-v${versionNumber}`, status: 'ACTIVE', rowVersion: 'YWN0aXZl', ...overrides },
+  })
+  const maps = [
+    { ...mapVersion, map: { ...mapVersion.map, status: 'ACTIVE' as const, rowVersion: 'YWN0aXZl' } },
+    floor('floor-a-2', 'toa-a-tang-6', 2),
+    floor('floor-b-1', 'toa-b-tang-6', 1),
+    floor('floor-a-1', 'toa-a-tang-6', 1, { status: 'RETIRED', retiredAt: at(-3 * 24 * 60), retiredByName: 'Đỗ Kỹ Thuật', retirementReason: 'Quét lại sau khi sửa vách ngăn' }),
+  ]
+  await mockApi(page, 'TechnicalStaff', [
+    { method: 'GET', path: '/api/maps/versions', reply: { json: ok(maps) } },
+    { method: 'GET', path: `/api/technical/map-versions/${MAP_ID}/retirement-impact`, reply: { json: ok({
+      mapVersionId: MAP_ID,
+      routes: [{ routeId: 'route-1', name: 'Tuyến tham quan chính', isActive: true }],
+      assignedRobots: [{ robotId: 'robot-1', robotCode: 'AMR-01' }],
+      pendingPois: [{ proposalId: 'p-1', name: 'Thư viện', revisionNumber: 1 }],
+      pendingRoutes: [],
+      upcomingTours: [{ tourId: 'tour-1', name: 'Tour sáng thứ Hai', scheduledStartAt: at(3 * 24 * 60), state: 'SCHEDULED' }],
+    }) } },
+    ...technicalHandlers(),
+  ])
+  await page.goto('/technical/maps')
+  await expect(page.getByRole('heading', { level: 1, name: 'Bản đồ' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Đang dùng' })).toHaveAttribute('aria-pressed', 'true')
+  await capturePage(page, 'technical', 'maps-in-use', { title: 'Bản đồ', technical: true })
+
+  await page.getByRole('button', { name: 'Xem chi tiết Campus Hồ Chí Minh · v2' }).click()
+  await page.getByRole('button', { name: 'Ngừng sử dụng phiên bản này' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Ngừng sử dụng Campus Hồ Chí Minh · v2?' })
+  await expect(dialog.getByRole('link', { name: 'AMR-01' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Ngừng sử dụng' })).toBeDisabled()
+  await capturePage(page, 'technical', 'map-retire-blocked', { title: 'Bản đồ', technical: true })
+  await dialog.getByRole('button', { name: 'Quay lại' }).click()
+
+  await page.getByRole('button', { name: 'Ngừng sử dụng (1)' }).click()
+  await expect(page.getByRole('region', { name: 'Phiên bản bản đồ ngừng sử dụng' })).toContainText('Quét lại sau khi sửa vách ngăn')
+  await capturePage(page, 'technical', 'maps-retired', { title: 'Bản đồ', technical: true })
+})
+
+test('technical: overview charts summarise connection, readiness, queues and per-robot load', async ({ page }) => {
+  const fleet = [
+    robots[0],
+    { ...robots[0], id: 'robot-2', robotCode: 'AMR-02', displayName: 'Robot số 2', connectionStatus: 'DISCONNECTED',
+      readiness: { ...robots[0].readiness, state: 'NOT_READY' as const, reasonCode: 'ROBOT_NOT_CONNECTED', reason: 'Robot AMR-02 đang ngoại tuyến.' } },
+    { ...robots[0], id: 'robot-3', robotCode: 'AMR-03', displayName: 'Robot số 3', assignedMapVersionId: null, assignedMapKey: null,
+      readiness: { ...robots[0].readiness, state: 'NOT_SET_UP' as const, reasonCode: 'ROBOT_MAP_NOT_ASSIGNED', reason: 'Robot AMR-03 chưa được gán bản đồ.', mapVersionId: null, mapLabel: null } },
+  ]
+  const summary = (id: string, robotCode: string, displayName: string, overrides: Record<string, unknown>) => ({
+    id, robotCode, displayName, connectionStatus: 'CONNECTED', syncFresh: true, lastSeenAt: at(0), batteryPercent: 76, assignedMapKey: 'campus-hcm', assignedFrameId: 'map',
+    latestDeployedMapKey: 'campus-hcm', latestDeployedFrameId: 'map', latestDeploymentPassed: true, contextMismatch: false, localized: true, motionReady: true,
+    needsInspection: false, currentTourId: null, currentTourName: null, currentTourState: null, rowVersion: 'rv', hasDiagnostics: true, diagnosticsFresh: true,
+    cpuPercent: 42, cpuTemperatureCelsius: 58, lidarStatus: 'OK', imuStatus: 'OK', ...overrides,
+  })
+  const dashboard = {
+    collectedAt: at(0),
+    kpis: { totalRobots: 3, connectedRobots: 2, awaitingDataRobots: 0, disconnectedRobots: 1, unconfirmedRobots: 0, wrongMapRobots: 0,
+      heldForInspectionCount: 1, pendingPoiVerificationsCount: 5, pendingRouteTestsCount: 2, routeRerunsCount: 1, activeMapVersionsCount: 2 },
+    actionItems: [
+      { type: 'ROBOT_OFFLINE', severity: 'DANGER', title: 'AMR-02 mất kết nối', description: 'Không nhận được đồng bộ từ robot.', targetId: 'robot-2', linkUrl: '/technical/monitoring?robot=AMR-02' },
+      { type: 'ROUTE_RERUN', severity: 'WARNING', title: '1 tuyến cần chạy lại', description: 'Cần ghi lần chạy mới.', targetId: null, linkUrl: '/technical/route-tests' },
+      { type: 'POI_QUEUE', severity: 'INFO', title: '5 POI đang chờ kiểm chứng kỹ thuật', description: 'Có đề xuất POI mới.', targetId: null, linkUrl: '/technical/pois' },
+    ],
+    robots: [
+      summary('robot-1', 'AMR-01', 'Robot số 1', {}),
+      summary('robot-2', 'AMR-02', 'Robot số 2', { connectionStatus: 'DISCONNECTED', syncFresh: false, lastSeenAt: at(-90), batteryPercent: 18, diagnosticsFresh: false, cpuPercent: 12 }),
+      summary('robot-3', 'AMR-03', 'Robot số 3', { assignedMapKey: null, batteryPercent: 14, cpuPercent: 91, cpuTemperatureCelsius: 77, needsInspection: true }),
+    ],
+  }
+  await mockApi(page, 'TechnicalStaff', [
+    { method: 'GET', path: /^\/api\/technical\/dashboard(\?|$)/, reply: { json: ok(dashboard) } },
+    { method: 'GET', path: /^\/api\/technical\/physical-robots(\?|$)/, reply: { json: ok(fleet) } },
+    ...technicalHandlers(),
+  ])
+  await page.goto('/technical')
+  await expect(page.getByRole('heading', { level: 1, name: 'Tổng quan' })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Sẵn sàng: 1, Chưa sẵn sàng: 1, Chưa thiết lập: 1' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'POI chờ kiểm chứng: 5' })).toBeVisible()
+  await capturePage(page, 'technical', 'overview-charts', { title: 'Tổng quan', technical: true })
+})
+
+test('technical: the robot list keeps each name on one line and the readiness chip short', async ({ page }) => {
+  const fleet = [
+    robots[0],
+    { ...robots[0], id: 'robot-3', robotCode: 'AMR-03', displayName: 'Robot vỏ xanh tầng trệt', assignedMapVersionId: null, assignedMapKey: null,
+      readiness: { ...robots[0].readiness, state: 'NOT_SET_UP' as const, reasonCode: 'ROBOT_MAP_NOT_ASSIGNED', reason: 'Robot AMR-03 chưa được gán bản đồ.', mapVersionId: null, mapLabel: null } },
+  ]
+  await mockApi(page, 'TechnicalStaff', [
+    { method: 'GET', path: /^\/api\/technical\/physical-robots(\?|$)/, reply: { json: ok(fleet) } },
+    ...technicalHandlers(),
+  ])
+  await page.goto('/technical/robots')
+  const row = page.getByRole('row').filter({ hasText: 'AMR-03' })
+  await expect(row).toBeVisible()
+  await expect(row.getByText('Chưa thiết lập', { exact: true })).toBeVisible()
+  await capturePage(page, 'technical', 'robots-list', { title: 'Robot', technical: true })
+})

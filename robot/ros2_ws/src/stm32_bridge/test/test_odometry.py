@@ -15,6 +15,7 @@ Run with::
 import math
 import os
 import sys
+import threading
 import types
 from types import SimpleNamespace
 
@@ -34,6 +35,12 @@ def _install_ros_stubs():
     geometry_msgs.msg = geometry_msgs_msg
     geometry_msgs_msg.TransformStamped = type('TransformStamped', (), {})
     geometry_msgs_msg.Twist = type('Twist', (), {})
+
+    diagnostic_msgs = _stub_module('diagnostic_msgs')
+    diagnostic_msgs_msg = _stub_module('diagnostic_msgs.msg')
+    diagnostic_msgs.msg = diagnostic_msgs_msg
+    for _name in ('DiagnosticArray', 'DiagnosticStatus', 'KeyValue'):
+        setattr(diagnostic_msgs_msg, _name, type(_name, (), {}))
 
     nav_msgs = _stub_module('nav_msgs')
     nav_msgs_msg = _stub_module('nav_msgs.msg')
@@ -95,6 +102,10 @@ _PKG_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PKG_ROOT not in sys.path:
     sys.path.insert(0, _PKG_ROOT)
 
+from stm32_bridge.imu_health import ImuHealth  # noqa: E402
+from stm32_bridge.link_supervisor import LinkSupervisor  # noqa: E402
+from stm32_bridge.motor_alarm import MotorAlarmHealth  # noqa: E402
+from stm32_bridge.motor_encoder import MotorEncoderMonitor  # noqa: E402
 from stm32_bridge.stm32_bridge_node import (  # noqa: E402
     DEFAULT_IMU_ORIENTATION_REPORT,
     DEFAULT_IMU_YAW_VARIANCE,
@@ -113,7 +124,9 @@ from stm32_bridge.stm32_bridge_node import (  # noqa: E402
 # ---------------------------------------------------------------------------
 class OdometryModel:
     def __init__(self, wheel_radius=0.09725, wheel_base=0.4325,
-                 steps_per_rev=200.0, microstep=8.0, gear_ratio=10.0):
+                 steps_per_rev=200.0, microstep=8.0, gear_ratio=10.0,
+                 odom_linear_scale=1.0):
+        self.odom_linear_scale = odom_linear_scale
         circ = 2.0 * math.pi * wheel_radius
         self.steps_per_meter = steps_per_rev * microstep * gear_ratio / circ
         self.wheel_base = wheel_base
@@ -162,6 +175,48 @@ def approx(a, b, tol=1e-6):
 # ---------------------------------------------------------------------------
 # Tests.
 # ---------------------------------------------------------------------------
+def _drive(model, left_steps, right_steps, n=100, dt=0.02):
+    model.feed(0, 0, dt)
+    for k in range(1, n + 1):
+        model.feed(left_steps * k // n, right_steps * k // n, dt)
+
+
+def test_odom_linear_scale_default_is_v1():
+    a, b = OdometryModel(), OdometryModel(odom_linear_scale=1.0)
+    _drive(a, 8000, 9000); _drive(b, 8000, 9000)
+    approx(a.x, b.x); approx(a.y, b.y); approx(a.theta, b.theta)
+
+
+def test_odom_linear_scale_scales_straight_distance_only():
+    base, v2 = OdometryModel(), OdometryModel(odom_linear_scale=1.045)
+    _drive(base, 26180, 26180); _drive(v2, 26180, 26180)
+    approx(v2.x, base.x * 1.045, tol=1e-9); approx(v2.y, 0.0); approx(v2.theta, 0.0)
+
+
+def test_odom_linear_scale_leaves_rotation_unchanged():
+    base, v2 = OdometryModel(), OdometryModel(odom_linear_scale=1.045)
+    _drive(base, -5000, 5000); _drive(v2, -5000, 5000)     # turn in place
+    approx(v2.theta, base.theta, tol=1e-12); approx(v2.x, 0.0); approx(v2.y, 0.0)
+    base, v2 = OdometryModel(), OdometryModel(odom_linear_scale=1.045)
+    _drive(base, 20000, 26000); _drive(v2, 20000, 26000)   # arc
+    approx(v2.theta, base.theta, tol=1e-12)
+    approx(math.hypot(v2.x, v2.y), 1.045 * math.hypot(base.x, base.y), tol=1e-9)
+
+
+def test_odom_linear_scale_velocity_is_scaled_too():
+    base, v2 = OdometryModel(), OdometryModel(odom_linear_scale=1.045)
+    base.feed(0, 0, 0.02); v2.feed(0, 0, 0.02)
+    lb, ab = base.feed(100, 120, 0.02); lv, av = v2.feed(100, 120, 0.02)
+    approx(lv, lb * 1.045, tol=1e-12); approx(av, ab, tol=1e-12)
+
+
+def test_odom_linear_scale_rejects_typos():
+    v = Stm32BridgeNode._valid_odom_linear_scale
+    assert v(1.045) == 1.045 and v(0.8) == 0.8 and v(1.2) == 1.2
+    for bad in (0.0, -1.0, 1.21, 10.45, float('nan'), float('inf')):
+        assert v(bad) == 1.0
+
+
 def test_steps_per_meter_matches_firmware():
     """1600 driver pulses/rev * 10 gear / (pi * 0.1945 m)."""
     m = OdometryModel()
@@ -378,6 +433,25 @@ def test_parse_feedback_ignores_unknown_trailing_fields():
     assert parsed[7] == (1234, True)      # sonar khong bi xe dich
 
 
+def test_parse_feedback_twenty_three_field_with_head_status():
+    # Firmware co dau quay PAN/TILT + contactor: 19 truong cu + head_seq,
+    # pan_cdeg, tilt_cdeg, head_state, contactor. Odometry, yaw, sonar va
+    # yaw_acc khong doi vi tri.
+    parsed = Stm32BridgeNode._parse_feedback_line(
+        Stm32BridgeNode,
+        'FB,9,100,110,20,OK,9000,1,1234,1,0,0,2000,1,500,0,2,4,1,22,9000,-1500,1,1',
+        include_sonar=True,
+    )
+    assert parsed is not None
+    (seq, left, right, dt_ms, status, yaw_rad, yaw_acc,
+     sonar1, sonar2, sonar3, sonar4) = parsed
+    assert (seq, left, right, status) == (9, 100, 110, 'OK')
+    approx(yaw_rad, math.pi / 2, tol=1e-6)
+    assert yaw_acc == 2
+    assert sonar1 == (1234, True)
+    assert sonar4 == (500, False)
+
+
 def test_parse_feedback_accuracy_is_clamped():
     for raw, want in (('-1', 0), ('0', 0), ('3', 3), ('9', 3)):
         parsed = Stm32BridgeNode._parse_feedback_line(
@@ -488,6 +562,8 @@ def test_cached_imu_measurement_is_not_republished():
 
 class _FeedbackHarness:
     def __init__(self):
+        self._head = None   # giao dien dau quay tat trong harness odometry
+        self._contactor = None
         model = OdometryModel()
         self.steps_per_meter = model.steps_per_meter
         self.wheel_base = model.wheel_base
@@ -516,20 +592,43 @@ class _FeedbackHarness:
         self.odom_invert_left = False
         self.odom_invert_right = False
         self.published_odometry = []
+        self._imu_health = ImuHealth()
+        self._motor_alarm = MotorAlarmHealth()
+        self._motor_encoder = MotorEncoderMonitor()
+        self.published_encoder_raw = []
+        self._encoder_raw_pub = SimpleNamespace(publish=self.published_encoder_raw.append)
+        self._int32_array_msg = lambda: SimpleNamespace(layout=SimpleNamespace(dim=[]), data=[])
+        self._encoder_raw_dim = 'dim'
+        self.logged_errors = []
+        self.odom_linear_scale = 1.0
+        self.feedback_timeout = 1.0
+        self._serial_lock = threading.RLock()
+        self._link = LinkSupervisor(1.0, 0.5)
+        self._force_count_baseline = False
+        self._imu_heading_offset = 0.0
+        self._last_imu_heading = None
+        self._theta_at_last_imu = 0.0
 
     def get_logger(self):
         return SimpleNamespace(
             debug=lambda *args, **kwargs: None,
+            info=lambda *args, **kwargs: None,
             warn=lambda *args, **kwargs: None,
+            error=lambda text, *args, **kwargs: self.logged_errors.append(text),
         )
 
     _compute_count_delta = Stm32BridgeNode._compute_count_delta
     _resolve_feedback_dt = Stm32BridgeNode._resolve_feedback_dt
     _diff_signed_32 = staticmethod(Stm32BridgeNode._diff_signed_32)
-    _warn_if_count_jump = Stm32BridgeNode._warn_if_count_jump
+    _count_jump_detected = Stm32BridgeNode._count_jump_detected
+    _rebase_imu_heading = Stm32BridgeNode._rebase_imu_heading
     _update_odometry = Stm32BridgeNode._update_odometry
     _publish_joint_state = Stm32BridgeNode._publish_joint_state
     _normalize_angle = staticmethod(Stm32BridgeNode._normalize_angle)
+    _log_imu_events = Stm32BridgeNode._log_imu_events
+    _log_link_events = Stm32BridgeNode._log_link_events
+    _log_motor_alarm_events = Stm32BridgeNode._log_motor_alarm_events
+    _publish_encoder_raw = Stm32BridgeNode._publish_encoder_raw
 
 
 def test_invalid_wheel_samples_do_not_publish_fake_zero_twist():
@@ -583,6 +682,62 @@ def test_invalid_wheel_samples_do_not_publish_fake_zero_twist():
     approx(harness._theta, 0.0, tol=1e-12)
     assert len(harness.published_odometry) == 1
     assert len(harness.published_joint_states) == 3
+
+
+def _alarm_fb(seq, left, right, alm_left, alm_right, trips_left, trips_right):
+    head = f'FB,{seq},{left},{right},20,OK,0,1' + ',0,0' * 4 + ',3,0,0,0,0,0,1,1'
+    return head + f',{alm_left},{alm_right},{trips_left},{trips_right}'
+
+
+def _odometry_after(lines):
+    harness = _FeedbackHarness()
+    harness._publish_odometry = lambda stamp, linear, angular: (
+        harness.published_odometry.append((linear, angular)))
+    harness._publish_imu = lambda *args: None
+    harness._publish_sonar_range = lambda *args: None
+    for i in range(1, 5):
+        setattr(harness, f'_sonar{i}_pub', None)
+        setattr(harness, f'sonar{i}_frame', f'sonar{i}')
+    harness._parse_feedback_line = lambda line, include_sonar=False: (
+        Stm32BridgeNode._parse_feedback_line(harness, line, include_sonar=include_sonar))
+    harness.get_clock = lambda: SimpleNamespace(now=lambda: SimpleNamespace(
+        nanoseconds=0, to_msg=lambda: 'stamp'))
+    for line in lines:
+        Stm32BridgeNode._handle_feedback_line(harness, line)
+    return harness
+
+
+def test_driver_alarm_is_logged_but_odometry_and_path_are_unchanged():
+    """Monitoring only: an HBS57H ALARM in FB is logged as an error, the
+    wheel path (parse, odometry) behaves exactly as without the fields."""
+    with_alarm = [_alarm_fb(k, 100 * k, 100 * k, 2, 3 if k >= 2 else 2, 0, 1 if k >= 2 else 0)
+                  for k in range(1, 5)]
+    without = [line.rsplit(',', 4)[0] for line in with_alarm]   # 24-field firmware
+    a = _odometry_after(with_alarm)
+    b = _odometry_after(without)
+    assert a.published_odometry == b.published_odometry and a.published_odometry
+    approx(a._x, b._x, tol=1e-12)
+    assert len(a.logged_errors) == 1 and 'right driver ALARM' in a.logged_errors[0]
+    assert 'NOT stopped' in a.logged_errors[0]
+    assert b.logged_errors == []
+
+
+def test_stalled_encoder_is_logged_but_odometry_is_unchanged():
+    """Monitoring only: encoder fields 28-32 (here a wheel whose encoder never
+    moves) are logged and published raw; odometry still integrates STEP counts
+    exactly as with 28-field firmware."""
+    with_encoder = [_alarm_fb(k, 500 * k, 500 * k, 2, 2, 0, 0) + f',2,{1250 * k},0,0,0'
+                    for k in range(1, 6)]
+    without = [line.rsplit(',', 5)[0] for line in with_encoder]   # 28-field firmware
+    a = _odometry_after(with_encoder)
+    b = _odometry_after(without)
+    assert a.published_odometry == b.published_odometry and a.published_odometry
+    approx(a._x, b._x, tol=1e-12)
+    assert len(a.logged_errors) == 1 and 'right motor' in a.logged_errors[0]
+    assert 'NOT stopped' in a.logged_errors[0]
+    assert b.logged_errors == []
+    assert len(a.published_encoder_raw) == 5 and b.published_encoder_raw == []
+    assert a.published_encoder_raw[-1].data == [2, 2500, 2500, 6250, 0, 0, 0]
 
 
 def test_joint_states_follow_corrected_feedback_deltas_and_refresh_at_stop():
@@ -822,3 +977,71 @@ def _run_all():
 
 if __name__ == '__main__':
     sys.exit(1 if _run_all() else 0)
+
+
+def test_head_hook_errors_never_break_the_wheel_path():
+    """Loi trong head_ros (vd bug, msg sai kieu) chi duoc log, khong lan ra
+    timer/feedback cua banh xe."""
+    logged = []
+
+    class _Boom:
+        def on_feedback_line(self, line):
+            raise RuntimeError('boom')
+
+    harness = SimpleNamespace(
+        _head=_Boom(),
+        get_logger=lambda: SimpleNamespace(error=logged.append),
+    )
+    Stm32BridgeNode._call_hook(harness, harness._head, 'on_feedback_line', 'FB,1')
+    Stm32BridgeNode._call_hook(harness, harness._head, 'on_feedback_line', 'FB,2')   # trong 5 s: khong log lai
+    assert len(logged) == 1 and 'boom' in logged[0]
+
+
+def test_contactor_hook_errors_are_isolated_and_logged_separately():
+    """Loi contactor khong lan ra banh xe va khong bi loi head lap lai che mat."""
+    logged = []
+
+    class HeadBoom:
+        def on_feedback_line(self, line):
+            raise RuntimeError('head')
+
+    class ContactorBoom:
+        def on_feedback_line(self, line):
+            raise RuntimeError('contactor')
+
+    harness = SimpleNamespace(get_logger=lambda: SimpleNamespace(error=logged.append))
+    Stm32BridgeNode._call_hook(harness, HeadBoom(), 'on_feedback_line', 'FB,1')
+    Stm32BridgeNode._call_hook(harness, ContactorBoom(), 'on_feedback_line', 'FB,1')
+    Stm32BridgeNode._call_hook(harness, ContactorBoom(), 'on_feedback_line', 'FB,2')
+    assert len(logged) == 2
+    assert 'HeadBoom' in logged[0] and 'ContactorBoom' in logged[1]
+
+
+def test_head_and_contactor_share_serial_sequence_without_power_gate():
+    import threading
+
+    from stm32_bridge.head_link import cmd_contactor, cmd_head_word
+
+    sent = []
+    node = SimpleNamespace(
+        _serial_lock=threading.RLock(),
+        _seq=2 ** 32 - 1,
+        _write_serial=lambda command: sent.append(command) or True,
+        get_logger=lambda: SimpleNamespace(info=lambda message: None),
+    )
+    assert Stm32BridgeNode.send_seq_command(
+        node, lambda seq: cmd_contactor(seq, False)) == 2 ** 32 - 1
+    assert Stm32BridgeNode.send_seq_command(
+        node, lambda seq: cmd_head_word(seq, 'HOME')) == 1
+    assert sent == ['CONTACTOR,4294967295,OFF\r\n', 'HEAD,1,HOME\r\n']
+
+
+def test_serial_head_error_reaches_head_interface():
+    received = []
+    node = SimpleNamespace(
+        _head=object(),
+        _call_head=lambda method, line: received.append((method, line)),
+        get_logger=lambda: SimpleNamespace(warn=lambda message: None),
+    )
+    Stm32BridgeNode._process_rx_line(node, 'ERR,head_limit')
+    assert received == [('on_error_line', 'ERR,head_limit')]

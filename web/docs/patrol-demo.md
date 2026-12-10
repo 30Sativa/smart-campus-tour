@@ -25,14 +25,14 @@ active-Tour observations or represent six connected physical robots. An active
 Tour keeps its existing observation surface. Tasks, events and metrics here
 belong only to this browser session. Reset/reload clears them.
 
-Robot visuals come from
-`robot/ros2_ws/src/robot_description/urdf/robot_expanded_sim.urdf` and its STL
-meshes. Regenerate the web-owned GLB with
-`cd web && node scripts/export-robot-model.mjs`. Joint/visual origins, STL
-millimetre-to-metre scales, materials and floor contact are preserved, with ROS
-Z-up converted to Three Y-up. The robot is approximately 0.810 × 0.570 × 0.494 m
-and uses the campus model's display scale. The original fixed camera mount is
-preserved. Map survey units and measured ROS alignment still need calibration.
+Robot visuals are the current robot (SolidWorks `A_Full_Xe`): the Home page model
+`web/public/models/robot/campus-amr-explode.glb`, built by
+`web/scripts/build-robot-explode-glb.py` and coloured from
+`web/src/features/landing/robot-explode/parts.ts`. The twin turns it a quarter left
+so it faces +X like the ROS robot frame. It is about 0.803 × 0.563 × 1.276 m (with
+the column and the pan/tilt head carrying the Quest 3) and uses the campus model's
+display scale. The ROS URDF (`robot/ros2_ws/src/robot_description`) is not used here.
+Map survey units and measured ROS alignment still need calibration.
 
 Ten POIs approximate the annotated screenshot locations, snapped to usable
 floor of `web/public/models/simulator-map/NVHSV_Tang6_V3_modern_v2.glb`.
@@ -205,10 +205,14 @@ facade ends do not reappear as opaque blocks behind the continuous corner glass.
 Partition faces split by prepared doors are grouped before fitting a return.
 At a corner, both wall directions are restored; deduplication distinguishes
 their direction and side instead of dropping a wall with the same join point.
-The 614 doorway moves onto its right long facade and its former aperture is
-filled with the same opaque wall finish. New openings on the 615/616 frontage,
-a second 615 entrance and the 617 entrance fit the original wall faces. The
-other 17 prepared doorways retain their alignment. All 22 receive full glass
+The 601 and 614 doorways move onto their marked right facades and their former
+apertures are filled with the same opaque wall finish. New openings on the
+615/616 frontage,
+a second 615 entrance and two 617 entrances fit the original wall faces. The
+615 and 616 main entrances sit at the opposite ends of their same corridor
+frontage, with their former display openings restored by regenerating from
+the source shell. The other 16 prepared doorways retain their alignment.
+All 23 receive full glass
 double leaves with satin aluminium frames, central stiles and paired handles.
 This layout follows the supplied plan as a visual model, not a new survey.
 The fixtures emit from their undersides, with downward corridor spotlights.

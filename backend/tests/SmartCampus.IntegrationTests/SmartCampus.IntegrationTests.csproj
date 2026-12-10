@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -26,9 +26,86 @@
 
   <ItemGroup>
     <None Include="..\..\database\smart-campus-tour-schema-v1.1.sql" Link="Schema\snapshot.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.2.sql" Link="Schema\snapshot-v1.2.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.3.sql" Link="Schema\snapshot-v1.3.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.4.sql" Link="Schema\snapshot-v1.4.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.5.sql" Link="Schema\snapshot-v1.5.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.6.sql" Link="Schema\snapshot-v1.6.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.7.sql" Link="Schema\snapshot-v1.7.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.8.sql" Link="Schema\snapshot-v1.8.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.9.sql" Link="Schema\snapshot-v1.9.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.10.sql" Link="Schema\snapshot-v1.10.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.11.sql" Link="Schema\snapshot-v1.11.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.12.sql" Link="Schema\snapshot-v1.12.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.13.sql" Link="Schema\snapshot-v1.13.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.14.sql" Link="Schema\snapshot-v1.14.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.15.sql" Link="Schema\snapshot-v1.15.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.16.sql" Link="Schema\snapshot-v1.16.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.17.sql" Link="Schema\snapshot-v1.17.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.18.sql" Link="Schema\snapshot-v1.18.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.19.sql" Link="Schema\snapshot-v1.19.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.20.sql" Link="Schema\snapshot-v1.20.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.21.sql" Link="Schema\snapshot-v1.21.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.22.sql" Link="Schema\snapshot-v1.22.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.23.sql" Link="Schema\snapshot-v1.23.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.24.sql" Link="Schema\snapshot-v1.24.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.26.sql" Link="Schema\snapshot-v1.26.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.25-to-v1.26-operator-presence.sql" Link="Schema\upgrade-v1.25-to-v1.26-operator-presence.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.27.sql" Link="Schema\snapshot-v1.27.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.26-to-v1.27-technical-evidence-photos.sql" Link="Schema\upgrade-v1.26-to-v1.27-technical-evidence-photos.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.28.sql" Link="Schema\snapshot-v1.28.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.27-to-v1.28-robot-self-load-map.sql" Link="Schema\upgrade-v1.27-to-v1.28-robot-self-load-map.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.29.sql" Link="Schema\snapshot-v1.29.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.28-to-v1.29-robot-map-scan.sql" Link="Schema\upgrade-v1.28-to-v1.29-robot-map-scan.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.30.sql" Link="Schema\snapshot-v1.30.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.29-to-v1.30-robot-host-identity.sql" Link="Schema\upgrade-v1.29-to-v1.30-robot-host-identity.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.31.sql" Link="Schema\snapshot-v1.31.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.30-to-v1.31-mapping-first-preview.sql" Link="Schema\upgrade-v1.30-to-v1.31-mapping-first-preview.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.32.sql" Link="Schema\snapshot-v1.32.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.31-to-v1.32-nav-and-poi-check.sql" Link="Schema\upgrade-v1.31-to-v1.32-nav-and-poi-check.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.33.sql" Link="Schema\snapshot-v1.33.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.32-to-v1.33-bridge-version.sql" Link="Schema\upgrade-v1.32-to-v1.33-bridge-version.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.25.sql" Link="Schema\snapshot-v1.25.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.2-to-v1.3-route-revisions.sql" Link="Schema\upgrade-v1.2-to-v1.3-route-revisions.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.3-to-v1.4-row-registration.sql" Link="Schema\upgrade-v1.3-to-v1.4-row-registration.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.4-to-v1.5-robot-connection-confirmation.sql" Link="Schema\upgrade-v1.4-to-v1.5-robot-connection-confirmation.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.5-to-v1.6-robot-credential-lifecycle.sql" Link="Schema\upgrade-v1.5-to-v1.6-robot-credential-lifecycle.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.6-to-v1.7-poi-narration.sql" Link="Schema\upgrade-v1.6-to-v1.7-poi-narration.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.7-to-v1.8-robot-map-assignment.sql" Link="Schema\upgrade-v1.7-to-v1.8-robot-map-assignment.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.8-to-v1.9-tour-route-revision.sql" Link="Schema\upgrade-v1.8-to-v1.9-tour-route-revision.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.9-to-v1.10-tour-scheduling.sql" Link="Schema\upgrade-v1.9-to-v1.10-tour-scheduling.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.10-to-v1.11-poi-pose-import.sql" Link="Schema\upgrade-v1.10-to-v1.11-poi-pose-import.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.11-to-v1.12-robot-lifecycle.sql" Link="Schema\upgrade-v1.11-to-v1.12-robot-lifecycle.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.12-to-v1.13-map-package-uniqueness.sql" Link="Schema\upgrade-v1.12-to-v1.13-map-package-uniqueness.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.13-to-v1.14-robot-commands.sql" Link="Schema\upgrade-v1.13-to-v1.14-robot-commands.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.14-to-v1.15-command-outcome.sql" Link="Schema\upgrade-v1.14-to-v1.15-command-outcome.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.15-to-v1.16-schedule-blocks.sql" Link="Schema\upgrade-v1.15-to-v1.16-schedule-blocks.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.16-to-v1.17-system-reservation-release.sql" Link="Schema\upgrade-v1.16-to-v1.17-system-reservation-release.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.17-to-v1.18-capacity-and-expiry.sql" Link="Schema\upgrade-v1.17-to-v1.18-capacity-and-expiry.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.18-to-v1.19-short-notice-tour.sql" Link="Schema\upgrade-v1.18-to-v1.19-short-notice-tour.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.19-to-v1.20-poi-discard.sql" Link="Schema\upgrade-v1.19-to-v1.20-poi-discard.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.20-to-v1.21-map-retirement.sql" Link="Schema\upgrade-v1.20-to-v1.21-map-retirement.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.21-to-v1.22-poi-narration-approval.sql" Link="Schema\upgrade-v1.21-to-v1.22-poi-narration-approval.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.22-to-v1.23-poi-retirement.sql" Link="Schema\upgrade-v1.22-to-v1.23-poi-retirement.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.23-to-v1.24-user-avatar.sql" Link="Schema\upgrade-v1.23-to-v1.24-user-avatar.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.24-to-v1.25-viewer-vote.sql" Link="Schema\upgrade-v1.24-to-v1.25-viewer-vote.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-route-revision-permissions.sql" Link="Schema\route-revision-permissions.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.1-to-v1.2-map-poi.sql" Link="Schema\upgrade-v1.1-to-v1.2-map-poi.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\add-poi-rowversion-v1.1.sql" Link="Schema\add-poi-rowversion-v1.1.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-map-poi-permissions.sql" Link="Schema\map-poi-permissions.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\fixtures\representative-registration-demo.sql" Link="Schema\representative-demo.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\smart-campus-tour-schema-v1.0.sql" Link="Schema\snapshot-v1.0.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\smart-campus-tour-permissions.sql" Link="Schema\permissions.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-runtime-permissions.sql" Link="Schema\runtime-permissions.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-bootstrap-check.sql" Link="Schema\bootstrap-check.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\fleet-credential-provisioning-permissions.sql" Link="Schema\fleet-credential-provisioning-permissions.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\deploy\init-db.sh" Link="Schema\init-db.sh" CopyToOutputDirectory="PreserveNewest" />
+    <!-- LongestFirstCollectionOrderer reads the measured class durations of the verify-sql split. -->
+    <None Include="..\sql-shards.json" Link="sql-shards.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\contracts\fleet-sync\v1\sync-request.json" Link="ContractFixtures\fleet-sync\v1\sync-request.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\contracts\fleet-sync\v1\sync-response-accepted.json" Link="ContractFixtures\fleet-sync\v1\sync-response-accepted.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\contracts\fleet-commands\v1\*.json" Link="ContractFixtures\fleet-commands\v1\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\contracts\fleet-head\v1\*.json" Link="ContractFixtures\fleet-head\v1\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

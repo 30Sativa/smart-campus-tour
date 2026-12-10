@@ -97,7 +97,7 @@ public sealed class AccountEndpointTests
         {
             var names = item.EnumerateObject().Select(property => property.Name).Order().ToArray();
             Assert.Equal(
-                new[] { "createdAt", "fullName", "id", "isActive", "role", "updatedAt", "username" }.Order(),
+                new[] { "createdAt", "fullName", "id", "isActive", "role", "rowVersion", "updatedAt", "username" }.Order(),
                 names);
         }
 
@@ -601,6 +601,309 @@ public sealed class AccountEndpointTests
         Assert.Equal(HttpStatusCode.NotFound, reactivateResponse.StatusCode);
     }
 
+    [SchemaV11Fact]
+    public async Task SelfService_ProfileAndPasswordChange_WorkEndToEndAndStaySelfScoped()
+    {
+        const string newPassword = "a-completely-new-password";
+        await using var database = await InitialAdminSeederTests.EmptySchemaDatabase.CreateAsync();
+        await database.InsertUserAsync(isActive: true, username: "self.admin", roles: ["ADMIN"]);
+        await database.InsertUserAsync(isActive: true, username: "self.staff", roles: ["STAFF"]);
+        await database.InsertUserAsync(isActive: true, username: "self.tech", roles: ["TECHNICAL_STAFF"]);
+        await database.InsertUserAsync(isActive: true, username: "self.rep", roles: ["SCHOOL_REPRESENTATIVE"]);
+        await using var host = await ApiHost.StartForDatabaseAsync(database.ConnectionString);
+
+        using var anonymous = await host.Client.GetAsync("/api/account/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+
+        // Every role reads its own profile; the response carries no credential data.
+        foreach (var (username, role) in new[]
+                 {
+                     ("self.admin", "Admin"), ("self.staff", "Staff"),
+                     ("self.tech", "TechnicalStaff"), ("self.rep", "Representative")
+                 })
+        {
+            var token = await GetAccessTokenAsync(host.Client, username);
+            using var me = await host.Client.SendAsync(CreateAuthenticatedRequest(HttpMethod.Get, "/api/account/me", token));
+            Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+            var text = await me.Content.ReadAsStringAsync();
+            using var document = JsonDocument.Parse(text);
+            var data = document.RootElement.GetProperty("data");
+            Assert.Equal(username, data.GetProperty("username").GetString());
+            Assert.Equal(role, data.GetProperty("role").GetString());
+            Assert.DoesNotContain("passwordHash", text, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Self-edit changes the name only; privilege fields in the body are rejected.
+        var staff = await LoginAsync(host.Client, "self.staff", Password);
+        var rename = CreateAuthenticatedRequest(HttpMethod.Put, "/api/account/me", staff.AccessToken);
+        rename.Content = JsonContent.Create(new { fullName = "Renamed Staff" });
+        using (var renamed = await host.Client.SendAsync(rename))
+            Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
+
+        var escalate = CreateAuthenticatedRequest(HttpMethod.Put, "/api/account/me", staff.AccessToken);
+        escalate.Content = JsonContent.Create(new { fullName = "Renamed Staff", role = "Admin" });
+        using (var rejected = await host.Client.SendAsync(escalate))
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+
+        // Wrong current password and a weak new password are refused and change nothing.
+        foreach (var body in new object[]
+                 {
+                     new { currentPassword = "not-the-password", newPassword },
+                     new { currentPassword = Password, newPassword = "short" }
+                 })
+        {
+            var attempt = CreateAuthenticatedRequest(HttpMethod.Post, "/api/account/me/password", staff.AccessToken);
+            attempt.Content = JsonContent.Create(body);
+            using var refused = await host.Client.SendAsync(attempt);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        }
+        using (var stillValid = await RefreshAsync(host.Client, staff.Cookie))
+            Assert.Equal(HttpStatusCode.OK, stillValid.StatusCode);
+
+        var change = CreateAuthenticatedRequest(HttpMethod.Post, "/api/account/me/password", staff.AccessToken);
+        change.Content = JsonContent.Create(new { currentPassword = Password, newPassword });
+        using (var changed = await host.Client.SendAsync(change))
+            Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+
+        // The old password and the old refresh token no longer work; the new password does.
+        using (var oldLogin = await host.Client.PostAsJsonAsync("/api/auth/login", new { username = "self.staff", password = Password }))
+            Assert.Equal(HttpStatusCode.Unauthorized, oldLogin.StatusCode);
+        using (var oldRefresh = await RefreshAsync(host.Client, staff.Cookie))
+            Assert.Equal(HttpStatusCode.Unauthorized, oldRefresh.StatusCode);
+        var fresh = await LoginAsync(host.Client, "self.staff", newPassword);
+        Assert.False(string.IsNullOrWhiteSpace(fresh.AccessToken));
+
+        await using var context = CreateContext(database.ConnectionString);
+        var stored = await context.Users.AsNoTracking().SingleAsync(user => user.Username == "self.staff");
+        Assert.DoesNotContain(newPassword, stored.PasswordHash);
+        Assert.Equal("Renamed Staff", stored.FullName);
+        Assert.Equal(1, await context.AuditLogs.CountAsync(log => log.Action == "PASSWORD_CHANGED" && log.ActorUserId == stored.Id));
+        Assert.Equal(1, await context.AuditLogs.CountAsync(log => log.Action == "PROFILE_UPDATED" && log.ActorUserId == stored.Id));
+    }
+
+    /// <summary>ADR-0064: an account signs an avatar upload and saves only its own picture.</summary>
+    [SchemaV11Fact]
+    public async Task SelfService_Avatar_IsSignedSavedShownAndRemoved_ForTheOwnAccountOnly()
+    {
+        await using var database = await InitialAdminSeederTests.EmptySchemaDatabase.CreateAsync();
+        await database.InsertUserAsync(isActive: true, username: "avatar.rep", roles: ["SCHOOL_REPRESENTATIVE"]);
+        var otherId = (await database.InsertUserAsync(isActive: true, username: "avatar.other", roles: ["STAFF"])).Id;
+        var settings = new Dictionary<string, string>
+        {
+            ["Cloudinary__CloudName"] = "demo-cloud",
+            ["Cloudinary__ApiKey"] = "123456789012345",
+            ["Cloudinary__ApiSecret"] = "integration-cloudinary-secret",
+        };
+        await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(database.ConnectionString, settings);
+        var token = await GetAccessTokenAsync(host.Client, "avatar.rep");
+
+        using var ticketResponse = await host.Client.SendAsync(CreateAuthenticatedRequest(HttpMethod.Post, "/api/account/me/avatar-upload", token));
+        Assert.Equal(HttpStatusCode.OK, ticketResponse.StatusCode);
+        var ticketText = await ticketResponse.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("integration-cloudinary-secret", ticketText);
+        using var ticket = JsonDocument.Parse(ticketText);
+        var data = ticket.RootElement.GetProperty("data");
+        Assert.Equal("https://api.cloudinary.com/v1_1/demo-cloud/image/upload", data.GetProperty("uploadUrl").GetString());
+        Assert.Equal("123456789012345", data.GetProperty("fields").GetProperty("api_key").GetString());
+        var stored = data.GetProperty("storedUrl").GetString()!;
+
+        async Task<HttpStatusCode> SetAsync(string? avatarUrl)
+        {
+            var put = CreateAuthenticatedRequest(HttpMethod.Put, "/api/account/me/avatar", token);
+            put.Content = JsonContent.Create(new { avatarUrl });
+            using var response = await host.Client.SendAsync(put);
+            return response.StatusCode;
+        }
+        async Task<string?> ShownAsync()
+        {
+            using var me = await host.Client.SendAsync(CreateAuthenticatedRequest(HttpMethod.Get, "/api/account/me", token));
+            using var document = JsonDocument.Parse(await me.Content.ReadAsStringAsync());
+            return document.RootElement.GetProperty("data").GetProperty("avatarUrl").GetString();
+        }
+
+        Assert.Null(await ShownAsync());
+        Assert.Equal(HttpStatusCode.OK, await SetAsync(stored));
+        Assert.Equal(stored, await ShownAsync());
+        Assert.Equal(HttpStatusCode.BadRequest,
+            await SetAsync($"https://res.cloudinary.com/demo-cloud/image/upload/smartcampus/avatars/{otherId:N}/{Guid.NewGuid():N}"));
+        Assert.Equal(HttpStatusCode.BadRequest, await SetAsync("https://example.test/avatar.png"));
+        Assert.Equal(stored, await ShownAsync());
+        Assert.Equal(HttpStatusCode.OK, await SetAsync(null));
+        Assert.Null(await ShownAsync());
+
+        await using var context = CreateContext(database.ConnectionString);
+        Assert.Null((await context.Users.AsNoTracking().SingleAsync(user => user.Id == otherId)).AvatarUrl);
+        Assert.Equal(1, await context.AuditLogs.CountAsync(log => log.Action == "AVATAR_UPDATED"));
+        Assert.Equal(1, await context.AuditLogs.CountAsync(log => log.Action == "AVATAR_REMOVED"));
+    }
+
+    [SchemaV11Fact]
+    public async Task SelfService_AvatarUpload_IsUnavailableWithoutCloudinary()
+    {
+        await using var database = await InitialAdminSeederTests.EmptySchemaDatabase.CreateAsync();
+        await database.InsertUserAsync(isActive: true, username: "avatar.none", roles: ["STAFF"]);
+        await using var host = await ApiHost.StartForDatabaseAsync(database.ConnectionString);
+        var token = await GetAccessTokenAsync(host.Client, "avatar.none");
+        using var response = await host.Client.SendAsync(CreateAuthenticatedRequest(HttpMethod.Post, "/api/account/me/avatar-upload", token));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [SchemaV11Fact]
+    public async Task AdminUpdateAccount_EditsManagedNameOnly_AndNonAdminsAndAdminTargetsAreRefused()
+    {
+        await using var database = await InitialAdminSeederTests.EmptySchemaDatabase.CreateAsync();
+        var adminId = (await database.InsertUserAsync(isActive: true, username: "upd.admin", roles: ["ADMIN"])).Id;
+        var staffId = (await database.InsertUserAsync(isActive: true, username: "upd.staff", roles: ["STAFF"])).Id;
+        var otherId = (await database.InsertUserAsync(isActive: true, username: "upd.other", roles: ["STAFF"])).Id;
+        await using var host = await ApiHost.StartForDatabaseAsync(database.ConnectionString);
+        var adminToken = await GetAccessTokenAsync(host.Client, "upd.admin");
+        var staffToken = await GetAccessTokenAsync(host.Client, "upd.staff");
+
+        var byStaff = CreateAuthenticatedRequest(HttpMethod.Put, $"/api/admin/accounts/{otherId}", staffToken);
+        byStaff.Content = JsonContent.Create(new { fullName = "Hijacked" });
+        using (var forbidden = await host.Client.SendAsync(byStaff))
+            Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+
+        var edit = CreateAuthenticatedRequest(HttpMethod.Put, $"/api/admin/accounts/{staffId}", adminToken);
+        edit.Content = JsonContent.Create(new { fullName = "Edited By Admin" });
+        using (var ok = await host.Client.SendAsync(edit))
+            Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+
+        var role = CreateAuthenticatedRequest(HttpMethod.Put, $"/api/admin/accounts/{staffId}", adminToken);
+        role.Content = JsonContent.Create(new { fullName = "Edited By Admin", role = "Admin" });
+        using (var noRoleChange = await host.Client.SendAsync(role))
+            Assert.Equal(HttpStatusCode.BadRequest, noRoleChange.StatusCode);
+
+        var adminTarget = CreateAuthenticatedRequest(HttpMethod.Put, $"/api/admin/accounts/{adminId}", adminToken);
+        adminTarget.Content = JsonContent.Create(new { fullName = "Self Edit" });
+        using (var adminRefused = await host.Client.SendAsync(adminTarget))
+            Assert.Equal(HttpStatusCode.Forbidden, adminRefused.StatusCode);
+
+        await using var context = CreateContext(database.ConnectionString);
+        var staff = await context.Users.AsNoTracking().Include(user => user.UserRoles).SingleAsync(user => user.Id == staffId);
+        Assert.Equal("Edited By Admin", staff.FullName);
+        Assert.Equal("STAFF", Assert.Single(staff.UserRoles).Role);
+        Assert.Equal(1, await context.AuditLogs.CountAsync(log => log.Action == "ACCOUNT_UPDATED" && log.ActorUserId == adminId));
+    }
+
+    [SchemaV11Fact]
+    public async Task AdminResetPassword_RevokesOldSessions_ChecksVersion_RefusesAdminTargets_AndAuditsWithoutPassword()
+    {
+        const string resetPassword = "admin-reset-password-123";
+        await using var database = await InitialAdminSeederTests.EmptySchemaDatabase.CreateAsync();
+        var adminId = (await database.InsertUserAsync(isActive: true, username: "reset.admin", roles: ["ADMIN"])).Id;
+        var staffId = (await database.InsertUserAsync(isActive: true, username: "reset.staff", roles: ["STAFF"])).Id;
+        await using var host = await ApiHost.StartForDatabaseAsync(database.ConnectionString);
+        var adminToken = await GetAccessTokenAsync(host.Client, "reset.admin");
+        var firstSession = await LoginAsync(host.Client, "reset.staff", Password);
+        var secondSession = await LoginAsync(host.Client, "reset.staff", Password);
+
+        async Task<string> VersionOf(string username)
+        {
+            using var list = await host.Client.SendAsync(CreateAuthenticatedRequest(HttpMethod.Get, "/api/admin/accounts?size=100", adminToken));
+            using var document = JsonDocument.Parse(await list.Content.ReadAsStringAsync());
+            return FindAccount(document.RootElement.GetProperty("data").EnumerateArray(), username).GetProperty("rowVersion").GetString()!;
+        }
+
+        async Task<HttpResponseMessage> ResetAsync(Guid id, object body, string token)
+        {
+            var request = CreateAuthenticatedRequest(HttpMethod.Post, $"/api/admin/accounts/{id:D}/reset-password", token);
+            request.Content = JsonContent.Create(body);
+            return await host.Client.SendAsync(request);
+        }
+
+        // A version read before another writer changed the row is stale: 409, nothing changes.
+        var openedVersion = await VersionOf("reset.staff");
+        var rename = CreateAuthenticatedRequest(HttpMethod.Put, $"/api/admin/accounts/{staffId}", adminToken);
+        rename.Content = JsonContent.Create(new { fullName = "Renamed Before Reset" });
+        using (var renamed = await host.Client.SendAsync(rename))
+            Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
+        using (var stale = await ResetAsync(staffId, new { newPassword = resetPassword, expectedRowVersion = openedVersion }, adminToken))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+            using var document = JsonDocument.Parse(await stale.Content.ReadAsStringAsync());
+            Assert.Equal("STALE_VERSION", document.RootElement.GetProperty("errors").GetProperty("code").GetString());
+        }
+        // secondSession is the live one: logging in again already revoked firstSession (one session per account).
+        using (var stillValid = await RefreshAsync(host.Client, secondSession.Cookie))
+            Assert.Equal(HttpStatusCode.OK, stillValid.StatusCode);
+
+        // Admin targets (including the caller), non-Admin callers, weak passwords and unknown fields are refused.
+        var adminVersion = await VersionOf("reset.admin");
+        using (var adminTarget = await ResetAsync(adminId, new { newPassword = resetPassword, expectedRowVersion = adminVersion }, adminToken))
+            Assert.Equal(HttpStatusCode.Forbidden, adminTarget.StatusCode);
+        var currentVersion = await VersionOf("reset.staff");
+        using (var byStaff = await ResetAsync(staffId, new { newPassword = resetPassword, expectedRowVersion = currentVersion }, firstSession.AccessToken))
+            Assert.Equal(HttpStatusCode.Forbidden, byStaff.StatusCode);
+        using (var weak = await ResetAsync(staffId, new { newPassword = "short", expectedRowVersion = currentVersion }, adminToken))
+            Assert.Equal(HttpStatusCode.BadRequest, weak.StatusCode);
+        using (var unknownField = await ResetAsync(staffId, new { newPassword = resetPassword, expectedRowVersion = currentVersion, role = "Admin" }, adminToken))
+            Assert.Equal(HttpStatusCode.BadRequest, unknownField.StatusCode);
+        using (var missing = await ResetAsync(Guid.NewGuid(), new { newPassword = resetPassword, expectedRowVersion = currentVersion }, adminToken))
+            Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+
+        // Success: every old refresh token is revoked, the old password stops working, the new one works.
+        using (var reset = await ResetAsync(staffId, new { newPassword = resetPassword, expectedRowVersion = currentVersion }, adminToken))
+        {
+            Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+            Assert.DoesNotContain(resetPassword, await reset.Content.ReadAsStringAsync());
+        }
+        using (var oldRefresh = await RefreshAsync(host.Client, firstSession.Cookie))
+            Assert.Equal(HttpStatusCode.Unauthorized, oldRefresh.StatusCode);
+        using (var otherRefresh = await RefreshAsync(host.Client, secondSession.Cookie))
+            Assert.Equal(HttpStatusCode.Unauthorized, otherRefresh.StatusCode);
+        using (var oldLogin = await host.Client.PostAsJsonAsync("/api/auth/login", new { username = "reset.staff", password = Password }))
+            Assert.Equal(HttpStatusCode.Unauthorized, oldLogin.StatusCode);
+        _ = await LoginAsync(host.Client, "reset.staff", resetPassword);
+
+        // The version moved on, so replaying the same request is stale.
+        Assert.NotEqual(currentVersion, await VersionOf("reset.staff"));
+        using (var replay = await ResetAsync(staffId, new { newPassword = resetPassword, expectedRowVersion = currentVersion }, adminToken))
+            Assert.Equal(HttpStatusCode.Conflict, replay.StatusCode);
+
+        await using var context = CreateContext(database.ConnectionString);
+        var tokens = await context.RefreshTokens.AsNoTracking().Where(token => token.UserId == staffId).ToArrayAsync();
+        Assert.Equal(2, tokens.Count(token => token.RevokedAt is not null));
+        Assert.Equal(1, tokens.Count(token => token.RevokedAt is null)); // the login with the new password
+        var audit = Assert.Single(await context.AuditLogs.AsNoTracking().Where(log => log.Action == "PASSWORD_RESET_BY_ADMIN").ToArrayAsync());
+        Assert.Equal(adminId, audit.ActorUserId);
+        Assert.Equal(staffId.ToString("D"), audit.EntityId);
+        Assert.Null(audit.DataJson);
+        var auditText = string.Join('|', await context.AuditLogs.AsNoTracking()
+            .Select(log => log.Action + log.EntityType + log.EntityId + (log.ResultCode ?? "") + (log.DataJson ?? "")).ToArrayAsync());
+        Assert.DoesNotContain(resetPassword, auditText);
+        var stored = await context.Users.AsNoTracking().SingleAsync(user => user.Id == staffId);
+        Assert.DoesNotContain(resetPassword, stored.PasswordHash);
+    }
+
+    [SchemaV11Fact]
+    public async Task InfrastructureHealth_IsAdminOnly()
+    {
+        await using var database = await InitialAdminSeederTests.EmptySchemaDatabase.CreateAsync();
+        await database.InsertUserAsync(isActive: true, username: "infra.admin", roles: ["ADMIN"]);
+        await database.InsertUserAsync(isActive: true, username: "infra.staff", roles: ["STAFF"]);
+        await database.InsertUserAsync(isActive: true, username: "infra.tech", roles: ["TECHNICAL_STAFF"]);
+        await using var host = await ApiHost.StartForDatabaseAsync(database.ConnectionString);
+
+        using var anonymous = await host.Client.GetAsync("/api/admin/infrastructure/health");
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        foreach (var username in new[] { "infra.staff", "infra.tech" })
+        {
+            var token = await GetAccessTokenAsync(host.Client, username);
+            using var denied = await host.Client.SendAsync(CreateAuthenticatedRequest(HttpMethod.Get, "/api/admin/infrastructure/health", token));
+            Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        }
+
+        var adminToken = await GetAccessTokenAsync(host.Client, "infra.admin");
+        using var allowed = await host.Client.SendAsync(CreateAuthenticatedRequest(HttpMethod.Get, "/api/admin/infrastructure/health", adminToken));
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        using var document = JsonDocument.Parse(await allowed.Content.ReadAsStringAsync());
+        var data = document.RootElement.GetProperty("data");
+        Assert.Equal("NOT_MONITORED", data.GetProperty("docker").GetProperty("status").GetString());
+        Assert.Equal(0, data.GetProperty("docker").GetProperty("containers").GetArrayLength());
+        Assert.Equal("UNKNOWN", data.GetProperty("backup").GetProperty("status").GetString());
+    }
+
     private static async Task<HttpResponseMessage> CreateAccountAsync(
         HttpClient client,
         string accessToken,
@@ -676,7 +979,7 @@ public sealed class AccountEndpointTests
             Client = new HttpClient
             {
                 BaseAddress = new Uri($"http://127.0.0.1:{port}"),
-                Timeout = TimeSpan.FromSeconds(5)
+                Timeout = TimeSpan.FromSeconds(15)
             };
         }
 

@@ -1,0 +1,93 @@
+/**:
+  ros__parameters:
+    use_sim_time: false
+    frame_id: map
+    map_frame: map
+    base_frame: base_footprint
+    sample_period_sec: 0.2
+    pose_stale_after_sec: 5.0
+    report_period_sec: 2.0
+    request_timeout_sec: 5.0
+    max_report_age_sec: 30.0
+    max_clock_floor_ahead_sec: 10.0
+    retry_initial_sec: 1.0
+    retry_max_sec: 30.0
+    # Telemetry-only unless turned on. See README.md before enabling: never on a physical robot before M2.3.
+    commands_enabled: false
+    command_base_url: ""
+    command_poll_period_sec: 0.5
+    # ADR-0049. Used only with commands_enabled; mode_manager must then run with require_motion_permit: true.
+    motion_permit_link_timeout_sec: 1.5
+    motion_permit_period_sec: 0.2
+    # ADR-0049 readiness, read only with commands_enabled. Copy map_key and the hash from the same MapVersion row.
+    # report_period_sec must be below 2.0 with commands_enabled; the fleet command profile uses 0.5.
+    readiness_odometry_topic: wheel/odom
+    map_package_path: ""
+    map_package_sha256: ""
+    map_version_id: ""
+    nav_start_timeout_sec: 60.0
+    map_server_name: map_server
+    localized_max_tf_age_sec: 1.0
+    localized_max_xy_variance: 0.09
+    localized_max_yaw_variance: 0.05
+    motion_ready_max_odom_age_sec: 0.5
+    # ADR-0045 Operator head buttons and the POI camera presets (docs/contracts/fleet-head/v1). Off by default;
+    # needs stm32_bridge head/* in the same namespace and FleetHead:Enabled on the backend. While false, the head
+    # never moves from the web and never turns at a POI (the node logs this at startup).
+    head_enabled: false
+    head_base_url: ""
+    head_wait_ms: 1500
+    # POI head (with head_enabled): the robot reads GET /api/fleet/head/v1/pois every head_poi_refresh_sec and,
+    # from the navigate_to_pose goal status, turns the head to the front when a goal starts and to the POI's camera
+    # preset when a goal succeeds within head_poi_radius_m of that POI. The backend's autoMotion can switch it off.
+    head_poi_auto: true
+    # The Operator's head buttons work only while the robot stands still (no navigate_to_pose goal active): STEP, JOG,
+    # ANGLE, SWEEP and HOME are skipped while it drives, STOP always runs. The backend refuses them first; this is the
+    # robot's own check for a command delivered as the robot sets off. A held JOG ends when a goal starts.
+    head_block_while_driving: true
+    head_poi_radius_m: 0.6
+    head_poi_refresh_sec: 5.0
+    head_poi_nav_action: navigate_to_pose
+    # Nav2 stops within yaw_goal_tolerance (0.30 rad, ~17 deg) of the POI yaw. Above 0, the PAN of
+    # FRONT/LEFT/RIGHT/ANGLE is corrected by that error up to this many degrees (the camera keeps the map direction).
+    # 0 (02/12/2026, owner's choice): no correction, the head turns exactly the set angle from the robot's front,
+    # however far the robot stopped off the POI yaw.
+    head_poi_max_yaw_correction_deg: 0.0
+    # Mini PC diagnostics report: CPU, RAM, disk, CPU temperature, sensor topic rates and the stm32_bridge
+    # IMU diagnostic, sent to POST /api/fleet/v1/diagnostics. Observation only; never affects Fleet Sync.
+    # Topics resolve inside robot_namespace; set one to "" for a sensor this robot does not have.
+    diagnostics_enabled: true
+    diagnostics_url: ""
+    diagnostics_period_sec: 10.0
+    diagnostics_disk_path: /
+    diagnostics_stale_after_sec: 3.0
+    diagnostics_lidar_topic: scan
+    diagnostics_odometry_topic: wheel/odom
+    diagnostics_imu_topic: imu/data
+    diagnostics_depth_topic: camera/depth/points
+    # ADR-0082: Nav2's planned path (topic `plan`) of the active navigate_to_pose goal goes with each Fleet Sync
+    # report, thinned to points at least min_spacing apart and at most max_points (2..100), so the Staff live map
+    # draws the route the robot will take. Read-only; resolves inside robot_namespace.
+    planned_path_enabled: true
+    planned_path_topic: plan
+    planned_path_nav_action: navigate_to_pose
+    planned_path_min_spacing_m: 0.1
+    planned_path_max_points: 50
+    # A report leaves out a plan that still follows the last path sent (within change_m, same goal end, same
+    # leg) until resend_sec after that path was sent; the backend keeps showing the path it holds. Keep
+    # resend_sec well under the backend's 5 s path freshness. 0 sends the path with every report, as a backend
+    # without the carry-over needs: deploy the backend first.
+    planned_path_resend_sec: 2.0
+    planned_path_change_m: 0.1
+    # ADR-0092 map scan from the web (robot/docs/fleet-service.md). StartMapping stops nav (robot nav-control stop),
+    # starts robot map (robot map-control start) and reports once `mapping_map_topic` publishes, within
+    # mapping_start_timeout_sec (Mapping:StartTimeoutSec). While scanning no Fleet Sync pose is sent; the newest map
+    # goes to the web as a gray PNG every mapping_preview_interval_sec (Mapping:PreviewIntervalSec). StopMapping saves
+    # with map_saver_cli (mapping_save_timeout_sec) into mapping_scan_dir ("" = ~/.config/campustour/scans), uploads
+    # the ZIP and stops robot map. The files stay there: clean old scans by hand. Needs map_load_enabled or commands.
+    mapping_enabled: true
+    mapping_map_topic: map
+    mapping_start_timeout_sec: 60.0
+    mapping_preview_interval_sec: 2.0
+    mapping_save_timeout_sec: 30.0
+    mapping_scan_dir: ""

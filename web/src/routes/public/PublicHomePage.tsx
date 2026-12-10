@@ -1,35 +1,25 @@
+import { usePageTitle } from '../../components/ui/use-page-title'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import Lenis from '@studio-freight/lenis'
-import { ArrowRight, BatteryCharging, Bot, MapPin, MessageCircle, Radar, Radio, Route, Video } from 'lucide-react'
-import { SiteNav } from '../../features/landing/sections/SiteNav'
+import { ArrowRight, Bot, MapPin, MessageCircle, Radio, Route, Video } from 'lucide-react'
+import { SITE_MAIN_ID, SiteNav } from '../../features/landing/sections/SiteNav'
 import { Hero } from '../../features/landing/sections/Hero'
 import { CtaBand } from '../../features/landing/sections/CtaBand'
 import { SiteFooter } from '../../features/landing/sections/SiteFooter'
-import { AiPreview, CyclingStatus, JourneyRouteOverlay, TechShowcase } from '../../features/landing/sections/JourneyParts'
-import type { TechItem } from '../../features/landing/sections/JourneyParts'
+import { AiPreview, CyclingStatus, JourneyRouteOverlay } from '../../features/landing/sections/JourneyParts'
+import { TechDrive } from '../../features/landing/sections/TechDrive'
+import { FULL_BLEED_SIZES, homeImage } from '../../features/landing/landing-images'
 import { EASE, ScrollTrigger, gsap, prefersReducedMotion, revealOnScroll } from '../../features/landing/landing-motion'
 import '../../features/landing/landing.css'
 import '../../features/landing/home-3d.css'
 
 const steps = [
   { number: '01', title: 'Đại diện đăng ký đoàn', body: 'Chọn buổi tham quan đã công bố và gửi danh sách học sinh để được duyệt.' },
-  { number: '02', title: 'Học sinh vào phòng chờ', body: 'Mở link được chia sẻ, nhập mã đoàn và đối chiếu họ tên, lớp.' },
+  { number: '02', title: 'Học sinh vào phòng chờ', body: 'Học sinh mở link trong email lời mời và nhập mã truy cập cá nhân. Không cần tài khoản.' },
   { number: '03', title: 'Cả lớp xem tour trực tiếp', body: 'Một robot đi qua các điểm dừng; mỗi học sinh theo dõi trên trình duyệt của mình.' },
 ]
 
-/**
- * Parts of the robot, in the order of the numbered rings already drawn on
- * `technology-robot-quest.png`; `spot` is the centre of that ring, in percent,
- * so each button sits exactly on top of the picture's own number.
- */
-const technology: TechItem[] = [
-  { icon: Radar, title: 'LiDAR & tự hành', body: 'Cảm biến LiDAR quét quanh robot để định vị, tránh vật cản và bám theo tuyến đã chuẩn bị qua từng điểm tham quan.', spot: { x: 33, y: 63.5 } },
-  { icon: BatteryCharging, title: 'Pin & nguồn điện', body: 'Pin trên robot cấp điện cho động cơ và máy tính; mức pin hiện cho đội vận hành theo dõi.', spot: { x: 62.8, y: 58 } },
-  { icon: Radio, title: 'Vị trí đồng bộ', body: 'Cùng một vị trí phục vụ bản đồ 2D của học sinh và Twin 3D của đội vận hành.', spot: { x: 42.8, y: 70.5 } },
-  { icon: Video, title: 'Nguồn hình trực tiếp', body: 'Kính Meta Quest 3 trên trụ giữ truyền góc nhìn của chuyến đi tới học sinh.', spot: { x: 60.6, y: 9.6 } },
-]
-
-/** Labelled buildings on `twin-smartbus.png`, in percent of the picture. */
+/** Labelled buildings on `twin-smartbus-*.webp`, in percent of the picture. */
 const twinPins = [
   { label: 'Ký túc xá', x: 55, y: 18 },
   { label: 'Nhà ăn', x: 44.5, y: 61 },
@@ -44,6 +34,7 @@ const twinStatus = {
 } as const
 
 export default function PublicHomePage() {
+  usePageTitle('Trang chủ')
   const rootRef = useRef<HTMLDivElement>(null)
   const lenisRef = useRef<Lenis | null>(null)
   const handleLockScroll = useCallback((locked: boolean) => {
@@ -69,6 +60,8 @@ export default function PublicHomePage() {
     }
     const onAnchorClick = (event: MouseEvent) => {
       const anchor = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[href^="#"]')
+      // The skip link moves focus itself, and focus brings <main> into view.
+      if (anchor?.hasAttribute('data-skip-link')) return
       const href = anchor?.getAttribute('href')
       if (!href || href === '#') return
       const target = root.querySelector<HTMLElement>(href)
@@ -194,7 +187,7 @@ export default function PublicHomePage() {
       const hotspots = root.querySelectorAll('.lp3-hotspot')
       if (hotspots.length) gsap.fromTo(hotspots, { scale: 0 }, {
         scale: 1, duration: 0.7, stagger: 0.15, ease: 'back.out(2.2)',
-        scrollTrigger: { trigger: '.lp3-tech-art', start: 'top 75%' },
+        scrollTrigger: { trigger: '#cong-nghe', start: 'top 75%' },
       })
 
       const ctaLines = root.querySelectorAll('#cta-title .lp3-line > span')
@@ -235,7 +228,7 @@ export default function PublicHomePage() {
   return (
     <div className="lp lp3" ref={rootRef} id="top">
       <SiteNav onLockScroll={handleLockScroll} />
-      <main>
+      <main id={SITE_MAIN_ID} tabIndex={-1} className="lp-main">
         <Hero />
         <section className="lp3-journey lp3-section" id="quy-trinh">
           <div className="lp3-container">
@@ -246,7 +239,7 @@ export default function PublicHomePage() {
             </div>
             <div className="lp3-journey-grid">
               <div className="lp3-journey-art" data-reveal data-reveal-media>
-                <img src="/images/home-3d/journey-smartbus.png" alt="Mô hình 3D minh họa robot SmartBus đi qua ba điểm dừng trong khuôn viên" loading="lazy" decoding="async" />
+                <img {...homeImage('journey-smartbus')} sizes="(max-width: 1100px) 100vw, 66vw" alt="Mô hình 3D minh họa robot SmartBus đi qua ba điểm dừng trong khuôn viên" loading="lazy" decoding="async" />
                 <JourneyRouteOverlay />
                 <span className="lp3-art-note">Mô hình hành trình minh họa</span>
               </div>
@@ -270,7 +263,7 @@ export default function PublicHomePage() {
             <div className="lp3-browser" data-reveal data-reveal-media aria-label="Bố cục minh họa giao diện học sinh">
               <div className="lp3-browser-bar"><span className="lp3-browser-dots"><i /><i /><i /></span><span>CampusTour · Buổi tham quan</span><span className="lp3-browser-live">MINH HỌA</span></div>
               <div className="lp3-browser-content">
-                <div className="lp3-video"><img src="/images/home-3d/student.png" alt="Góc nhìn minh họa từ camera robot trong thư viện" loading="lazy" decoding="async" /><span>GÓC NHÌN MINH HỌA</span><b>Thư viện · Không gian học tập</b></div>
+                <div className="lp3-video"><img {...homeImage('student')} sizes="(max-width: 1100px) 100vw, 40vw" alt="Góc nhìn minh họa từ camera robot trong thư viện" loading="lazy" decoding="async" /><span>GÓC NHÌN MINH HỌA</span><b>Thư viện · Không gian học tập</b></div>
                 <div className="lp3-browser-side">
                   <div className="lp3-mini-map"><div className="lp3-panel-title"><MapPin size={16} /> Bản đồ campus (2D)</div><div className="lp3-map-art"><span className="lp3-map-route" /><i className="lp3-map-point lp3-map-point--one" /><i className="lp3-map-point lp3-map-point--two" /><i className="lp3-map-point lp3-map-point--three" /><b className="lp3-map-robot"><Bot size={17} /></b></div></div>
                   <AiPreview />
@@ -283,7 +276,7 @@ export default function PublicHomePage() {
         <section className="lp3-twin" id="gioi-thieu">
           <div className="lp3-twin-media" aria-hidden="true">
             <div className="lp3-twin-stage">
-              <img className="lp3-twin-image" src="/images/home-3d/twin-smartbus.png" alt="" loading="lazy" decoding="async" />
+              <img className="lp3-twin-image" {...homeImage('twin-smartbus')} sizes={FULL_BLEED_SIZES} alt="" loading="lazy" decoding="async" />
               {twinPins.map((pin) => (
                 <span className="lp3-pin" key={pin.label} style={{ left: `${pin.x}%`, top: `${pin.y}%` }}>
                   <span className="lp3-pin__card">{pin.label}</span>
@@ -309,12 +302,7 @@ export default function PublicHomePage() {
           </div>
         </section>
 
-        <section className="lp3-tech lp3-section" id="cong-nghe">
-          <div className="lp3-container">
-            <div className="lp3-section-head"><span className="lp3-kicker" data-reveal>04 / Công nghệ</span><h2 data-reveal>Công nghệ đứng sau<br />mỗi điểm dừng.</h2><p data-reveal>Robot tự hành, nguồn hình và dữ liệu vận hành cùng kết nối trong một tour.</p></div>
-            <TechShowcase items={technology} />
-          </div>
-        </section>
+        <TechDrive />
         <CtaBand />
       </main>
       <SiteFooter />

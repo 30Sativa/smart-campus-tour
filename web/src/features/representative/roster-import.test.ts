@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import { Blob as NodeBlob } from 'node:buffer'
 import { deflateRawSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -61,6 +62,16 @@ describe('roster import (flow review §4.2)', () => {
       ]))
     }
   })
+  it('names the row where a duplicated email first appeared', () => {
+    const result = rowsToRoster('ds.csv', parseCsv('LoaiDong,HoTen,Email,Lop\nCA_NHAN,An,an@example.com,10A\nCA_NHAN,Chi,chi@example.com,10A\nCA_NHAN,Binh,AN@EXAMPLE.COM,10A\nCA_NHAN,Dung,an@example.com,10A\n'))
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.issues).toEqual([
+        { row: 4, column: 'Email', message: 'Email trùng với dòng 2.' },
+        { row: 5, column: 'Email', message: 'Email trùng với dòng 2.' },
+      ])
+    }
+  })
   it('skips blanks, keeps identical names and accepts a shared-only group', () => {
     const result = rowsToRoster('ds.csv', parseCsv('﻿Loại dòng;Họ tên;Email;Lớp\r\nDIEM_XEM_CHUNG;Phòng A; ROOM@example.com ;\r\n;;;\r\nDIEM_XEM_CHUNG;Phòng A;other@example.com;\r\n'))
     expect(result.ok).toBe(true)
@@ -80,6 +91,23 @@ describe('roster import (flow review §4.2)', () => {
     expect(() => parseCsv('LoaiDong,HoTen,Email\nCA_NHAN,"Unclosed')).toThrow()
     const big = 'LoaiDong,HoTen,Email\n' + Array.from({ length: ROSTER_MAX_ROWS + 1 }, (_, i) => `CA_NHAN,HS ${i},hs${i}@example.com`).join('\n')
     expect(rowsToRoster('c.csv', parseCsv(big)).ok).toBe(false)
+  })
+  it('refuses a header that maps two columns to one field instead of reading the first', () => {
+    const aliased = rowsToRoster('a.csv', parseCsv('LoaiDong,HoTen,Email,Name\nCA_NHAN,An,an@example.com,Binh'))
+    expect(aliased.ok).toBe(false)
+    if (!aliased.ok) expect(aliased.issues).toEqual([{ row: 1, column: 'HoTen', message: 'Cột HoTen bị trùng.' }])
+    const twoClasses = rowsToRoster('b.csv', parseCsv('LoaiDong,HoTen,Email,Lop,Lớp học\nCA_NHAN,An,an@example.com,10A1,11B2'))
+    expect(twoClasses.ok).toBe(false)
+    if (!twoClasses.ok) expect(twoClasses.issues).toEqual([{ row: 1, column: 'Lop', message: 'Cột Lop bị trùng.' }])
+    expect(rowsToRoster('c.csv', parseCsv('LoaiDong,Họ và tên,Email,Lớp\nCA_NHAN,An,an@example.com,10A1')).ok).toBe(true)
+  })
+  it('accepts exactly 10 viewing points and refuses the 11th (SRS v1.9)', () => {
+    const rows = (n: number) => 'LoaiDong,HoTen,Email\n' + Array.from({ length: n }, (_, i) => `${i % 2 ? 'DIEM_XEM_CHUNG' : 'CA_NHAN'},HS ${i},hs${i}@example.com`).join('\n')
+    expect(ROSTER_MAX_ROWS).toBe(10)
+    expect(rowsToRoster('ok.csv', parseCsv(rows(10))).ok).toBe(true)
+    const over = rowsToRoster('over.csv', parseCsv(rows(11)))
+    expect(over.ok).toBe(false)
+    if (!over.ok) expect(over.issues[0].message).toContain('tối đa 10 điểm xem')
   })
   it('refuses a non-UTF-8 CSV instead of storing garbled Vietnamese names', async () => {
     // "Nguyên" saved by Excel's plain CSV on Vietnamese Windows (code page 1258): 0xEA is "ê".

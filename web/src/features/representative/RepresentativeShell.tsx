@@ -1,107 +1,101 @@
-import { Suspense, useEffect, useState } from 'react'
-import { LogOut, Menu, Moon, Sun, X } from 'lucide-react'
+import { Suspense, useCallback, useEffect } from 'react'
 import { Link, Outlet, useLocation } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { repQueryKeys } from './representative-hooks'
+import { useRepresentativeTourSync } from './representative-tour-sync'
 import { useLogout } from '../../auth/use-logout'
+import { roleLabel } from '../../auth/roles'
+import { useMyAvatarUrl } from '../account/hooks'
 import { useAuthStore } from '../../stores/auth-store'
-import { useThemeStore } from '../../stores/theme-store'
+import { ConsoleAccountMenu } from '../../components/ui/ConsoleHeader'
+import { RegistrationResultDialog } from './components/RegistrationResultDialog'
 import { PageSkeleton } from './components/RepUi'
 import { RepBell } from './RepBell'
+import { Toaster } from '../../components/ui/Toaster'
 import { REP_NAV, repActivePath } from './rep-nav'
 import './representative.css'
+import './approved-layout.css'
 
 /**
- * The representative's workspace: three destinations under the public Home's
- * header (robot logo, underlined links, theme switch), and its footer.
+ * The Representative shell. With only three pages there is no sidebar: one bar at the top holds the logo
+ * on the left, the pages as tabs in the centre, the bell and the account on the right (profile and sign-out). On a phone the tabs move to a
+ * second row that scrolls sideways. The pages inside keep their own Representative layout (`rep-*` classes).
  */
 export default function RepresentativeShell() {
-  const [menuOpen, setMenuOpen] = useState(false)
+  useRepresentativeTourSync()
   const location = useLocation()
-  const user = useAuthStore((state) => state.user)
+  const user = useAuthStore(state => state.user)
+  const avatarUrl = useMyAvatarUrl(!!user)
   const logout = useLogout()
+  const handleLogout = useCallback(() => { void logout() }, [logout])
   const queryClient = useQueryClient()
   useEffect(() => {
     function clearOwner(owner: string | undefined) {
       if (!owner) return
       void queryClient.cancelQueries({ queryKey: repQueryKeys.owner(owner) })
       queryClient.removeQueries({ queryKey: repQueryKeys.owner(owner) })
+      void queryClient.cancelQueries({ queryKey: ['registration-invitations', owner] })
+      queryClient.removeQueries({ queryKey: ['registration-invitations', owner] })
     }
     const currentOwner = useAuthStore.getState().user?.userId
     queryClient.removeQueries({ predicate: query => query.queryKey[0] === 'representative' && query.queryKey[1] !== currentOwner })
     return useAuthStore.subscribe((state, previous) => {
-      if (state.user?.userId !== previous.user?.userId || state.user?.role !== previous.user?.role)
-        clearOwner(previous.user?.userId)
+      if (state.user?.userId !== previous.user?.userId || state.user?.role !== previous.user?.role) clearOwner(previous.user?.userId)
     })
   }, [queryClient])
-  const current = repActivePath(location.pathname)
-  const name = user?.username || 'Đại diện'
-  const initials = name.split(/[\s._-]+/).filter(Boolean).slice(-2).map((part) => part[0]).join('').toUpperCase()
-  const theme = useThemeStore((state) => state.theme)
-  const toggleTheme = useThemeStore((state) => state.toggleTheme)
 
-  // The landing's circular reveal from the theme button, where the browser supports it.
-  const switchTheme = (button: HTMLButtonElement) => {
-    if (typeof document.startViewTransition !== 'function' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      toggleTheme()
-      return
-    }
-    const box = button.getBoundingClientRect()
-    const x = box.left + box.width / 2
-    const y = box.top + box.height / 2
-    const root = document.documentElement
-    root.style.setProperty('--rep-wave-x', `${x}px`)
-    root.style.setProperty('--rep-wave-y', `${y}px`)
-    root.style.setProperty('--rep-wave-r', `${Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y))}px`)
-    root.dataset.repWave = ''
-    const transition = document.startViewTransition(() => {
-      root.classList.remove('light', 'dark')
-      root.classList.add(theme === 'dark' ? 'light' : 'dark')
-      toggleTheme()
-    })
-    const cleanup = () => { delete root.dataset.repWave }
-    void transition.finished.then(cleanup, cleanup)
-  }
+  const current = repActivePath(location.pathname)
+
+  const tabList = (
+    <ul className="rep-shell-nav-list">
+      {REP_NAV.map(({ path, label, icon: Icon }) => {
+        const active = current === path
+        return (
+          <li key={path}>
+            <Link to={path} aria-current={active ? 'page' : undefined}
+              className="rep-shell-nav-link">
+              <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
+              {label}
+            </Link>
+          </li>
+        )
+      })}
+    </ul>
+  )
 
   return (
-    <div className="rep-app">
-      <header className="rep-nav">
-        <div className="rep-nav-in">
-          <Link to="/" className="rep-brand" onClick={() => setMenuOpen(false)} aria-label="CampusTour - Về trang chủ" title="Về trang chủ">
-            <img src="/images/logo.png" alt="" width={46} height={46} />
-            <span className="rep-brand-lock"><span className="rep-brand-name">CampusTour</span><span className="rep-brand-rule" aria-hidden="true" /><span className="rep-brand-sub">ĐẠI DIỆN</span></span>
+    <div className="rep-shell">
+      <a href="#rep-main" className="rep-shell-skip">Đến nội dung chính</a>
+
+      <header className="rep-shell-header">
+        <div className="rep-shell-header-inner">
+          <Link to="/dai-dien" className="rep-shell-brand">
+            <img src="/images/logo.png" alt="" width={36} height={36} />
+            <span>
+              <strong>CampusTour</strong>
+              <small>Đại diện trường</small>
+            </span>
           </Link>
-          <nav id="rep-navigation" className={`rep-links ${menuOpen ? 'is-open' : ''}`} aria-label="Điều hướng đại diện trường">
-            {REP_NAV.map(({ path, label }) => (
-              <Link key={path} to={path} className="rep-link" aria-current={current === path ? 'page' : undefined} onClick={() => setMenuOpen(false)}>{label}</Link>
-            ))}
-            <button type="button" className="rep-sheet-logout" onClick={() => void logout()}><LogOut size={16} aria-hidden="true" />Đăng xuất</button>
+          {/* One nav: centred in the bar from md up, its own sideways-scrolling row below on a phone. */}
+          <nav aria-label="Điều hướng đại diện trường" className="rep-shell-nav">
+            {tabList}
           </nav>
-          <div className="rep-actions">
+          <div className="rep-shell-account">
             <RepBell />
-            <button type="button" className="rep-icon-btn" onClick={(event) => switchTheme(event.currentTarget)} aria-label={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}>
-              {theme === 'dark' ? <Sun size={18} strokeWidth={1.8} aria-hidden="true" /> : <Moon size={18} strokeWidth={1.8} aria-hidden="true" />}
-            </button>
-            <div className="rep-me" title="Đại diện trường">
-              <span className="rep-avatar" aria-hidden="true">{initials}</span>
-              <span className="rep-me-copy"><strong>{name}</strong><small>Đại diện trường</small></span>
-            </div>
-            <button type="button" className="rep-icon-btn rep-logout" onClick={() => void logout()} aria-label="Đăng xuất" title="Đăng xuất"><LogOut size={18} aria-hidden="true" /></button>
-            <button type="button" className="rep-icon-btn rep-burger" aria-label={menuOpen ? 'Đóng menu' : 'Mở menu'} aria-controls="rep-navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>
-              {menuOpen ? <X size={22} aria-hidden="true" /> : <Menu size={22} aria-hidden="true" />}
-            </button>
+            <ConsoleAccountMenu avatarUrl={avatarUrl} name={user?.username || 'Đại diện'} role={roleLabel(user?.role ?? 'Representative')} profilePath="/dai-dien/ho-so" profileCurrent={location.pathname.startsWith('/dai-dien/ho-so')} onLogout={handleLogout} />
           </div>
         </div>
       </header>
-      {menuOpen && <button type="button" className="rep-scrim" aria-label="Đóng menu" onClick={() => setMenuOpen(false)} />}
-      <main id="rep-main" className="rep-main"><Suspense fallback={<PageSkeleton />}><Outlet /></Suspense></main>
-      <footer className="rep-foot">
-        <div className="rep-foot-in">
-          <span className="rep-brand"><img src="/images/logo.png" alt="" width={40} height={40} /><span className="rep-brand-lock"><span className="rep-brand-name">CampusTour</span><span className="rep-brand-rule" aria-hidden="true" /><span className="rep-brand-sub">DT-AMR</span></span></span>
-          <nav aria-label="Liên kết cuối trang">{REP_NAV.map(({ path, label }) => <Link key={path} to={path}>{label}</Link>)}</nav>
-          <span className="rep-foot-tag">CÔNG NGHỆ KẾT NỐI CON NGƯỜI VỚI NHỮNG CHÂN TRỜI MỚI</span>
+
+      <main id="rep-main" tabIndex={-1} className="rep-app rep-main">
+        {/* No key on the path: pages that key their own records reset themselves, and a tab change no longer remounts the whole page. */}
+        <div className="rep-page-enter">
+          <Suspense fallback={<PageSkeleton />}><Outlet /></Suspense>
         </div>
-      </footer>
+      </main>
+      <RegistrationResultDialog />
+      {/* The shared notification stack: Hồ sơ and the invitation panel report saves through notify(). */}
+      <Toaster />
     </div>
   )
 }

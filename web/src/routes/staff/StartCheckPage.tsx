@@ -1,155 +1,212 @@
-import { useState } from 'react'
-import { ArrowLeft, Play } from 'lucide-react'
+import { Check, ChevronDown, CircleCheck, Play, TriangleAlert, WifiOff } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ApiError } from '../../api/client'
-import type { StartConfirmation } from '../../api/contracts/staff'
-import { useStaffAmrs, useStartTour, useTour } from '../../features/staff/staff-hooks'
-import { ErrorPanel, StaffPage, StatusBadge } from '../../features/staff/StaffUi'
 import { LoadingPanel, PageHeader, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
+import { notify } from '../../components/ui/toast-store'
 import { buttonClass } from '../../components/ui/ui-classes'
-import { groupSummary } from '../../features/staff/attention'
-import { formatTime } from '../../features/staff/formatters'
-import { statusLabel } from '../../features/staff/status'
-import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
-import { LiveCameraPreview } from '../../features/staff/components/LiveCameraPreview'
-import { QuestLiveVideo } from '../../features/quest-stream/QuestLiveVideo'
-import { QUEST_WHEP_URL } from '../../features/quest-stream/quest-stream-config'
-import { RegistrationList, StartChecklist, TourStateBadges } from '../../features/staff/components/TourParts'
-import { RobotHeader, RobotTelemetry } from '../../features/staff/components/RobotParts'
+import { useGrowIn } from '../../components/ui/console-motion'
+import { formatDate, formatTime } from '../../components/ui/date-time'
+import { useRequestId } from '../../features/administration/tours/hooks'
+import type { TourStartChecks } from '../../features/administration/tours/types'
+import { DEV_QUEST_SOURCE, toQuestSource } from '../../features/quest-stream/stream-access'
+import { cameraLeaseHint, useCameraLease } from '../../features/quest-stream/camera-lease'
+import { ErrorPanel, StaffPage } from '../../features/staff/StaffUi'
+import { isTourStale, useOpenTour, useOperationTour, useStartChecks } from '../../features/staff/operations/hooks'
 import { useNow } from '../../features/staff/use-now'
+import { blockerOwner, checkCountText, checkCounts, checkVerdict, opensAtText } from '../../features/staff/operations/operation-labels'
+import { operationRefusal } from '../../features/staff/operations/operation-errors'
+import { CameraRobotCard, RouteStopList, TourStateBadge } from '../../features/staff/operations/OperationParts'
+import { BlockerList, CheckGroups } from '../../features/staff/operations/StartCheckList'
+import { TourStepper } from '../../features/staff/operations/TourStepper'
+import { HeadHomeButton } from '../../features/staff/operations/live/HeadHomeButton'
 
-const CONFIRMATIONS: Array<{ key: keyof StartConfirmation; label: string; hint: string }> = [
-  { key: 'robotPlaced', label: 'Robot đặt đúng điểm xuất phát, đã định vị', hint: 'Kiểm tra tại chỗ: vị trí trên Twin khớp thực tế.' },
-  { key: 'areaClear', label: 'Khu vực chạy an toàn, có người hỗ trợ tại chỗ', hint: 'Tuyến thông thoáng, người hỗ trợ biết cách dừng robot.' },
-  { key: 'previewChecked', label: 'Đã xem preview: hình rõ, đúng góc FRONT', hint: 'Xem khung preview bên phải trước khi bắt đầu.' },
-]
+const slotText = (value: string) => `${formatDate(value, { weekday: 'short' })} ${formatTime(value)}`
 
-const errorText = (error: unknown) => (error instanceof ApiError && error.body ? error.body : 'Không bắt đầu được buổi. Kiểm tra kết nối rồi thử lại.')
+type Verdict = { tone: 'ok' | 'warn'; title: string; note: string }
+function verdictOf(result: TourStartChecks, opensAt: string, now: number): Verdict {
+  const causes = result.checks.filter(check => checkVerdict(check, result.blockedBy) === 'failed')
+  const system = causes.filter(check => blockerOwner(check.id) === 'system').length
+  const early = result.blockedBy.includes('withinStartWindow') && new Date(opensAt).getTime() > now
+  const work = causes.length - system - (early ? 1 : 0)
+  const rest = [work && `${work} việc cần xử lý`, system && `${system} giới hạn hệ thống chưa mở`].filter(Boolean).join(' và ')
+  // Too early is the usual reason a Tour opened days ahead cannot start; say when, not just "not yet".
+  if (!result.canStart && early)
+    return { tone: 'warn', title: 'Chưa tới giờ mở Tour', note: `Mở lúc ${opensAtText(opensAt, now)}. ${rest ? `Ngoài giờ, còn ${rest}.` : 'Các điều kiện khác đều đạt.'}` }
+  if (!result.canStart) return { tone: 'warn', title: 'Chưa mở được Tour', note: rest ? `Còn ${rest}, xem bên dưới.` : 'Hệ thống chưa kiểm tra xong, chờ cập nhật.' }
+  return { tone: 'ok', title: 'Mở được Tour', note: 'Robot chưa di chuyển khi mở Tour: bạn kiểm tra camera và robot rồi bấm Khởi hành.' }
+}
 
-function Fact({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-2xl border border-[#d9e9f5] bg-white px-4 py-3.5"><p className="text-[11px] text-[#859bad]">{label}</p><p className="mt-1 truncate text-sm font-bold text-[#123a59]">{value}</p></div>
+const VERDICT_STYLE = {
+  ok: { tag: 'border-[#b8dec9] bg-[#edf8f1] text-[#236344]', ring: '#3f9a6c', icon: CircleCheck },
+  warn: { tag: 'border-[#f1dcb0] bg-[#fffaf0] text-[#7d5310]', ring: '#d4a24a', icon: TriangleAlert },
+}
+
+/** The short label above the verdict: how many checks still stand in the way, or that none do. */
+function verdictTag(tone: Verdict['tone'], counts: { failed: number; notRun: number }): string {
+  if (tone === 'ok') return 'Đủ điều kiện'
+  if (counts.failed) return `${counts.failed} mục chưa đạt`
+  if (counts.notRun) return `${counts.notRun} mục chưa kiểm tra`
+  return 'Chưa đủ điều kiện'
+}
+
+/** Passed checks out of the counted ones, drawn as a ring. The ring is decoration; screen readers get the count as text. */
+function CountRing({ passed, counted, color }: { passed: number; counted: number; color: string }) {
+  const radius = 26
+  const length = 2 * Math.PI * radius
+  const share = counted ? passed / counted : 0
+  // The ring draws round when it first appears.
+  const ringRef = useGrowIn<HTMLDivElement>(true)
+  return (
+    <div ref={ringRef} className="relative size-[68px] shrink-0">
+      <svg viewBox="0 0 64 64" className="size-full -rotate-90" aria-hidden="true">
+        <circle cx="32" cy="32" r={radius} fill="none" stroke="#eef2f7" strokeWidth="7" />
+        {share > 0 && <circle data-arc cx="32" cy="32" r={radius} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round" strokeDasharray={`${length * share} ${length}`} />}
+      </svg>
+      <span className="sr-only">{passed}/{counted} đạt</span>
+      <span className="absolute inset-0 grid place-items-center text-center leading-tight" aria-hidden="true">
+        <span>
+          <span className="block text-base font-bold text-[#0f172a] tabular-nums">{passed}/{counted}</span>
+          <span className="block text-[10.5px] font-semibold text-muted">đạt</span>
+        </span>
+      </span>
+    </div>
+  )
 }
 
 /**
- * Pre-start check (scope §5.3). READY was decided by Admin ("Chốt buổi"):
- * content and groups are locked. Here Staff looks at the device side - the
- * server's checks on the robot and stream, plus three on-site confirmations -
- * and presses Start. The robot is taken at Start, not before; if any check
- * fails the Tour stays Ready and the reason is written under the button.
+ * Opening one READY Tour (ADR-0042, opened without its first leg). It answers one question first, "can this Tour open,
+ * and if not, why", with the root causes only; the full list stays one click away. Opening moves nothing: viewers, the
+ * camera and the head go live, and the robot leaves only when the Operator presses Khởi hành on the operations console,
+ * where the on-site confirmations and the movement checks are asked. The server re-runs every check inside Start.
  */
 export default function StartCheckPage() {
   const { tourId = '' } = useParams()
-  const tour = useTour(tourId)
-  const robots = useStaffAmrs()
-  const start = useStartTour()
+  const tour = useOperationTour(tourId)
+  const ready = tour.data?.tour.state === 'READY'
+  const checks = useStartChecks(tourId, ready)
+  // ADR-0052: while this page is open the robot's camera stays on, so the picture can be looked at before opening.
+  // ADR-0055: each renewal also brings the relay URL and this Staff user's token.
+  const cameraLease = useCameraLease(ready ? tour.data?.reservation?.robotCode : null)
+  const cameraSource = (cameraLease.isError ? null : toQuestSource(cameraLease.data?.stream)) ?? DEV_QUEST_SOURCE
+  const open = useOpenTour()
   const navigate = useNavigate()
+  const requestId = useRequestId(`open:${tourId}:${tour.data?.tour.rowVersion ?? ''}`)
   const now = useNow(1000)
-  const [confirmation, setConfirmation] = useState<StartConfirmation>({ robotPlaced: false, areaClear: false, previewChecked: false })
-  const [confirming, setConfirming] = useState(false)
 
   if (tour.isPending) return <StaffPage><LoadingPanel /></StaffPage>
-  if (tour.isError) return <StaffPage><ErrorPanel error={tour.error} onRetry={tour.refetch} /></StaffPage>
-  const data = tour.data
-  const robot = robots.data?.find((item) => item.assignable)
+  // A failed poll keeps the last answer on screen (marked old below); only a failed first load has nothing to show.
+  if (!tour.data) return <StaffPage><ErrorPanel error={tour.error} onRetry={() => void tour.refetch()} /></StaffPage>
+  const detail = tour.data
+  const { tour: summary, reservation, operator } = detail
+  const header = <>
+    <TourStepper detail={detail} page="start" />
+    <PageHeader eyebrow={summary.name} title="Kiểm tra trước khi mở Tour"
+      description={`${slotText(summary.scheduledStartAt)} · ${detail.routeRevision?.name ?? summary.routeName} · robot ${reservation?.robotCode ?? 'chưa giữ'} · người vận hành ${operator?.fullName ?? 'chưa giao'}`}
+      badge={<TourStateBadge tour={summary} />} />
+  </>
 
-  if (data.state !== 'Ready') {
-    const running = data.state === 'Running'
-    return (
-      <StaffPage>
-        <PageHeader eyebrow={`Kiểm tra trước khi bắt đầu · ${data.code}`} title={data.name} description={data.state === 'Scheduled' ? `Buổi chưa được Admin chốt: ${data.readyBlockers.join('; ')}. Staff chỉ bắt đầu buổi đã ở trạng thái Sẵn sàng.` : `Buổi đang ở trạng thái ${statusLabel(data.state).toLowerCase()}.`} />
-        <div className={`${panelClass} flex flex-wrap items-center justify-between gap-3 p-5`}>
-          <TourStateBadges tour={data} size="md" />
-          <Link to={running ? `/staff/live/${data.id}` : `/staff/tours/${data.id}`} className={buttonClass('primary')}>{running ? 'Mở điều hành trực tiếp' : 'Xem chi tiết buổi'}</Link>
-        </div>
-      </StaffPage>
-    )
+  if (!ready) {
+    const running = summary.state === 'RUNNING' || Boolean(detail.startedAt)
+    return <StaffPage>{header}
+      <div className={`${panelClass} flex flex-wrap items-center justify-between gap-3 p-4`}>
+        <p className="text-sm text-[#334155]">{summary.state === 'SCHEDULED' ? 'Tour chưa được chốt. Chỉ Tour đã chốt mới mở được.' : running ? 'Tour đã mở. Theo dõi ở màn hình điều hành.' : 'Tour không còn mở được.'}</p>
+        <Link to={running ? `/staff/live/${summary.id}` : `/staff/manage/tours/${summary.id}`} className={buttonClass('primary', 'sm')}>{running ? 'Mở điều hành' : 'Mở trang chuẩn bị Tour'}</Link>
+      </div>
+    </StaffPage>
   }
 
-  const gate = data.allowedActions.start
-  const confirmed = CONFIRMATIONS.every(({ key }) => confirmation[key])
-  const canStart = gate.allowed && confirmed
-  const groups = groupSummary(data)
-  const passed = data.startChecks.filter((check) => check.passed).length
+  const result = checks.data
+  const blockedBy = result?.blockedBy ?? []
+  const counts = checkCounts(result?.checks ?? [], blockedBy)
+  // Opening is decided on what the screen shows, so it waits while the checks or the Tour are out of date.
+  const stale = Boolean(result) && (isTourStale(checks, now) || isTourStale(tour, now))
+  const canOpen = Boolean(result?.canStart) && !stale
+  const notOperator = blockedBy.includes('callerIsOperator')
+  // The server opens Start a few minutes before the published time (ADR-0050); an older server omits it.
+  const opensAt = result?.opensAt ?? summary.scheduledStartAt
+  const verdict = result ? verdictOf(result, opensAt, now) : null
+  const refusal = open.isError ? operationRefusal(open.error, { operator: true }) : null
+  const reason = !result ? null
+    : stale ? 'Điều kiện chưa cập nhật được từ máy chủ. Chờ cập nhật lại rồi mở Tour.'
+    : notOperator ? `Chỉ ${operator?.fullName ?? 'người vận hành được giao'} mới mở được Tour này.`
+    : !result.canStart ? 'Xử lý các mục ở phần Cần xử lý trước.'
+    : null
+  const openTour = () => {
+    open.reset()
+    open.mutateAsync({ id: summary.id, requestId, rowVersion: summary.rowVersion }).then(() => {
+      notify({ title: `Đã mở Tour “${summary.name}”`, detail: 'Robot chưa di chuyển. Kiểm tra camera và robot rồi bấm Khởi hành.' })
+      navigate(`/staff/live/${summary.id}`)
+    }, () => undefined)
+  }
 
   return (
     <StaffPage wide>
-      <Link to="/staff/tours" className={`${buttonClass('ghost', 'sm')} mb-3 -ml-2`}><ArrowLeft size={15} aria-hidden="true" />Buổi hôm nay</Link>
-      <PageHeader
-        eyebrow={`Kiểm tra trước khi bắt đầu · ${data.code}`}
-        title={data.name}
-        description={`${formatTime(data.scheduledAt)} · ${data.routeName} · ${data.stops.length} POI · ${groups.groups} đoàn, ${groups.students} học sinh · thuyết minh ${data.language}`}
-        action={<StatusBadge value={data.state} size="md" />}
-      />
+      {header}
+      {/* Phương án J: the camera with the robot's status drawn on it leads the left column, the reasons it cannot open
+          follow; Mở Tour, the full list and the route stay in the right column. */}
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-4">
+          <section className={panelClass} aria-label="Camera và robot">
+            <CameraRobotCard robotCode={reservation?.robotCode} cameraSource={cameraSource}
+              offlineHint={cameraLeaseHint(cameraLease.data, cameraLease.isError)}
+              noCameraText={cameraLease.isPending ? 'Đang xin quyền xem camera…' : 'Máy chủ chưa cấp luồng camera cho robot này.'}
+              actions={<HeadHomeButton tourId={summary.id} isOperator={!notOperator} operatorName={operator?.fullName} />} />
+          </section>
+          {!result ? <section className={`${panelClass} p-4`}>{checks.isError ? <ErrorPanel error={checks.error} onRetry={() => void checks.refetch()} /> : <LoadingPanel label="Đang tải điều kiện mở Tour…" />}</section>
+            : <>
+              {stale && <p role="alert" className="flex items-start gap-2 rounded-xl border border-[#f1dcb0] bg-[#fffaf0] px-4 py-3 text-[13px] leading-5 font-semibold text-[#7d5310]">
+                <WifiOff size={16} className="mt-0.5 shrink-0" aria-hidden="true" />Không cập nhật được điều kiện từ máy chủ. Kết quả dưới đây có thể đã cũ, nên Mở Tour tạm khóa.</p>}
+              <section className={panelClass} aria-label="Kết luận">
+                <PanelHead title="Kết luận" />
+                {verdict && (() => {
+                  const style = VERDICT_STYLE[verdict.tone]
+                  return <div className="flex items-center gap-4 p-4" role="status">
+                    <CountRing passed={counts.passed} counted={counts.counted} color={style.ring} />
+                    <div className="min-w-0 flex-1">
+                      <span className={`inline-flex items-center gap-1.5 rounded-full border py-0.5 pr-2.5 pl-2 text-[11.5px] font-bold ${style.tag}`}>
+                        <style.icon size={14} className="shrink-0" aria-hidden="true" />{verdictTag(verdict.tone, counts)}
+                      </span>
+                      <p className="mt-1.5 text-[17px] font-bold text-[#0f172a]">{verdict.title}</p>
+                      <p className="mt-0.5 text-[13px] leading-5 text-muted">{verdict.note}</p>
+                    </div>
+                  </div>
+                })()}
+              </section>
+              <section className={panelClass} aria-label="Cần xử lý">
+                <PanelHead title="Cần xử lý" />
+                {result.canStart
+                  ? <p className="flex items-center justify-center gap-2 px-4 py-6 text-[13.5px] font-semibold text-[#236344]"><Check size={16} strokeWidth={2.6} aria-hidden="true" />Không còn mục nào cần xử lý.</p>
+                  : <div className="px-4 pt-3 pb-2"><BlockerList checks={result.checks} blockedBy={blockedBy} opensAt={opensAt} now={now} /></div>}
+              </section>
+            </>}
+        </div>
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Tóm tắt trước khi Start">
-        <Fact label="Tour" value={data.name} />
-        <Fact label="Đoàn đã duyệt" value={`${groups.groups} đoàn`} />
-        <Fact label="Robot" value={robot?.name ?? 'Chưa có'} />
-        <Fact label="Nguồn" value={robot?.source ?? 'Chưa rõ'} />
-      </div>
-
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,0.85fr)]">
-        <section className={panelClass} aria-label="Điều kiện bắt đầu">
-          <PanelHead title="Điều kiện Start" action={<span className={`rounded-full px-3 py-1 text-xs font-extrabold tabular-nums ${passed === data.startChecks.length ? 'bg-[#e7f4ff] text-[#1f7a55]' : 'bg-[#fff2d9] text-[#8a5a06]'}`}>{passed}/{data.startChecks.length} đạt</span>} />
-          <div className="p-4"><StartChecklist checks={data.startChecks} /></div>
-          <fieldset className="border-t border-[#e0edf6] p-5">
-            <legend className="sr-only">Xác nhận kiểm tra thực tế</legend>
-            <p className="mb-3 text-[11px] font-bold tracking-[0.12em] text-[#859bad] uppercase">Staff xác nhận tại chỗ</p>
-            <div className="space-y-2">
-              {CONFIRMATIONS.map(({ key, label, hint }) => (
-                <label key={key} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${confirmation[key] ? 'border-[#cde8f6] bg-[#f5faff]' : 'border-[#d9e9f5] hover:border-[#a8cde6]'}`}>
-                  <input type="checkbox" checked={confirmation[key]} onChange={(event) => setConfirmation((value) => ({ ...value, [key]: event.target.checked }))} className="mt-0.5 size-4 accent-[#5b9dc9]" />
-                  <span><span className="block text-[13px] font-bold text-[#173b59]">{label}</span><span className="block text-xs text-[#859bad]">{hint}</span></span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <div className="border-t border-[#e0edf6] p-5">
-            <button type="button" disabled={!canStart || start.isPending} onClick={() => setConfirming(true)} className={`${buttonClass('primary', 'lg')} w-full`} aria-describedby={`start-reason-${data.id}`}>
-              <Play size={18} aria-hidden="true" />Bắt đầu buổi
-            </button>
-            <p id={`start-reason-${data.id}`} className={`mt-3 text-[13px] leading-5 ${canStart ? 'font-semibold text-[#1f7a55]' : 'text-[#8a5a06]'}`}>
-              {canStart ? `Đủ điều kiện. Khi bắt đầu, backend nhận ${robot?.name ?? 'robot'} và gửi chặng đầu.` : !gate.allowed ? `Chưa thể bắt đầu: ${gate.reason}` : 'Đánh dấu đủ 3 xác nhận tại chỗ để bắt đầu.'}
-            </p>
-          </div>
-        </section>
-
-        <aside className="space-y-5">
-          <section className={panelClass} aria-label="Preview nguồn hình">
-            <PanelHead title="Camera / Twin xem trước" action={<StatusBadge value={data.livestream.state} />} />
+        <aside className="space-y-4 xl:sticky xl:top-4">
+          <section className={panelClass} aria-label="Mở Tour">
+            <PanelHead title="Mở Tour" />
             <div className="p-4">
-              {QUEST_WHEP_URL
-                ? <QuestLiveVideo label={robot?.name} className="!bg-[#edf7ff] [&_[role=status]]:!text-[#285c7d] [&_[role=status]_p]:!text-[#285c7d] [&_[role=status]_svg]:!text-[#5b9dc9] [&_button]:!bg-white [&_button]:!text-[#2d719e] [&_figcaption_span:last-child]:!bg-white [&_figcaption_span:last-child]:!text-[#285c7d]" />
-                : <LiveCameraPreview livestream={data.livestream} robotName={robot?.name} className="!bg-[#edf7ff] [&_div]:!text-[#285c7d] [&_p]:!text-[#285c7d]" />}
+              <p className="mb-3 text-[12.5px] leading-5 text-muted">Khách vào xem, camera và đầu quay hoạt động. Robot chỉ chạy khi bạn bấm Khởi hành.</p>
+              <button type="button" disabled={!canOpen || notOperator || open.isPending} onClick={openTour} className={`${buttonClass('primary', 'lg')} w-full`} aria-describedby={reason ? 'open-reason' : undefined}>
+                <Play size={18} aria-hidden="true" />{open.isPending ? 'Đang mở…' : 'Mở Tour'}
+              </button>
+              {reason && <p className="mt-2.5 flex items-start gap-1.5 text-[13px] leading-5 text-[#7d5310]"><TriangleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" /><span id="open-reason">{reason}</span></p>}
+              {refusal && <p role="alert" className="mt-2 text-[13px] leading-5 font-semibold text-[#9d3428]">{refusal.message}</p>}
             </div>
           </section>
-          <section className={panelClass} aria-label="Robot">
-            <PanelHead title="Robot sẽ nhận khi bắt đầu" description="Backend giữ robot tại thời điểm Start." />
-            <div className="p-5">{robot ? <><RobotHeader robot={robot} /><div className="mt-3"><RobotTelemetry robot={robot} now={now} /></div></> : <p className="text-sm text-[#859bad]">Chưa có dữ liệu robot.</p>}</div>
-          </section>
-          <section className={panelClass} aria-label="Đoàn đăng ký">
-            <PanelHead title="Đoàn đã đăng ký" description="Admin đã chốt; Staff chỉ xem." />
-            <div className="p-5"><RegistrationList registrations={data.registrations} /></div>
+          {/* Folded by default: the verdict and "Cần xử lý" answer the question; the full list is for looking closer. */}
+          {result && <details className={`${panelClass} group/all`} aria-label="Toàn bộ điều kiện">
+            <summary className="flex cursor-pointer list-none items-center gap-2.5 px-4 py-3.5 transition-colors duration-150 hover:bg-[#f8fafc] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2563eb] [&::-webkit-details-marker]:hidden">
+              <ChevronDown size={16} aria-hidden="true" className="shrink-0 -rotate-90 text-muted transition-transform duration-200 group-open/all:rotate-0 motion-reduce:transition-none" />
+              <span className="text-sm font-semibold text-[#1e293b]">Toàn bộ điều kiện</span>
+              <span className="ml-auto text-xs font-semibold tabular-nums text-muted">{checkCountText(counts)}</span>
+            </summary>
+            <CheckGroups checks={result.checks} blockedBy={blockedBy} now={now} />
+          </details>}
+          <section className={panelClass} aria-label="Tuyến của Tour">
+            <PanelHead title="Tuyến" description={`${summary.registrationCount} đoàn đăng ký · ${summary.invitationCount} lời mời`} />
+            <div className="px-4 py-2"><RouteStopList detail={detail} /></div>
           </section>
         </aside>
       </div>
-      <ConfirmationDialog
-        open={confirming}
-        title={`Bắt đầu ${data.code}?`}
-        description={<>Backend nhận <strong>{robot?.name ?? 'robot'}</strong>, chuyển buổi sang Đang chạy và gửi chặng đầu tới {data.stops[0]?.name}. {groups.groups} đoàn ({groups.students} học sinh) sẽ vào live.</>}
-        confirmLabel="Bắt đầu"
-        busy={start.isPending}
-        error={start.isError ? errorText(start.error) : null}
-        onCancel={() => {
-          setConfirming(false)
-          start.reset()
-        }}
-        onConfirm={() => {
-          // The page switches away from Ready as soon as the cache refreshes,
-          // so navigate from the promise, not from a mutate callback.
-          start.mutateAsync({ tourId: data.id, confirmation }).then(() => navigate(`/staff/live/${data.id}`), () => undefined)
-        }}
-      />
     </StaffPage>
   )
 }

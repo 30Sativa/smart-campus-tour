@@ -11,6 +11,9 @@ using SmartCampus.Application.Features.Accounts.Commands.CreateAccount;
 using SmartCampus.Application.Features.Accounts.Commands.CreateAccount.Dtos;
 using SmartCampus.Application.Features.Accounts.Commands.DeactivateAccount;
 using SmartCampus.Application.Features.Accounts.Commands.ReactivateAccount;
+using SmartCampus.Application.Features.Accounts.Commands.ResetAccountPassword;
+using SmartCampus.Application.Features.Accounts.Commands.UpdateAccount;
+using SmartCampus.Application.Features.Profile;
 using SmartCampus.Application.Features.Accounts.Queries.GetAccounts;
 using SmartCampus.Application.Features.Accounts.Queries.GetAccounts.Dtos;
 
@@ -73,6 +76,24 @@ public sealed class AdminAccountsController(
         });
     }
 
+    [HttpPut("{id:guid}")]
+    public async Task<ActionResult<BaseResponse<AccountProfileResponse>>> Update(
+        Guid id,
+        [FromBody] UpdateAccountRequest request,
+        CancellationToken cancellationToken)
+    {
+        var response = await sender.Send(
+            new UpdateAccountCommand(id, User.GetRequiredUserId(), request),
+            cancellationToken);
+
+        return Ok(new BaseResponse<AccountProfileResponse>
+        {
+            Success = true,
+            Message = "Account updated.",
+            Data = response
+        });
+    }
+
     [HttpPost("{id:guid}/deactivate")]
     public async Task<IActionResult> Deactivate(
         Guid id,
@@ -97,6 +118,21 @@ public sealed class AdminAccountsController(
         {
             Success = true,
             Message = "Account reactivated.",
+            Data = null
+        });
+    }
+
+    [HttpPost("{id:guid}/reset-password")]
+    public async Task<IActionResult> ResetPassword(
+        Guid id,
+        [FromBody] ResetAccountPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        await sender.Send(new ResetAccountPasswordCommand(id, User.GetRequiredUserId(), request), cancellationToken);
+        return Ok(new BaseResponse<object?>
+        {
+            Success = true,
+            Message = "Account password reset.",
             Data = null
         });
     }

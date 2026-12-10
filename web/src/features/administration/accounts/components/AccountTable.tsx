@@ -1,3 +1,4 @@
+import { roleLabel } from '../../../../auth/roles'
 import { formatStamp } from '../../admin-format'
 import { AdminStatusBadge } from '../../AdminUi'
 import { buttonClass, rowClass, tdClass, thClass } from '../../../../components/ui/ui-classes'
@@ -11,6 +12,7 @@ type AccountTableProps = {
   sort: AccountSort | ''
   onSort: (field: AccountSortField) => void
   onLifecycleAction: (account: AccountListItem, action: AccountLifecycleAction) => void
+  onEdit: (account: AccountListItem) => void
 }
 
 const SORT_COLUMNS: Array<{ field: AccountSortField; label: string }> = [
@@ -37,7 +39,7 @@ function SortHeading({ field, label, sort, onSort }: {
   const direction = sortDirection(sort, field)
   return (
     <th scope="col" aria-sort={direction} className={thClass}>
-      <button type="button" aria-label={`Sắp xếp theo ${label}`} onClick={() => onSort(field)} className="inline-flex items-center gap-1.5 rounded-md text-left hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]">
+      <button type="button" aria-label={`Sắp xếp theo ${label}`} onClick={() => onSort(field)} className="inline-flex items-center gap-1.5 rounded-md text-left hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]">
         {label}<span className="text-[#94a3b8]" aria-hidden="true">{direction === 'ascending' ? '↑' : direction === 'descending' ? '↓' : '↕'}</span>
       </button>
     </th>
@@ -45,35 +47,43 @@ function SortHeading({ field, label, sort, onSort }: {
 }
 
 function RoleValue({ role }: { role: AccountListItem['role'] }) {
-  return role === null ? <AdminStatusBadge status="invalid-role" /> : <span className="font-medium text-[#334155]">{role}</span>
+  return role === null ? <AdminStatusBadge status="invalid-role" /> : <span className="inline-flex rounded-full border border-[#cfe1fb] bg-[#eef5ff] px-2 py-px text-[11px] font-bold whitespace-nowrap text-[#2f62b8]">{roleLabel(role)}</span>
 }
 
-function AccountAction({ account, onAction }: { account: AccountListItem; onAction: AccountTableProps['onLifecycleAction'] }) {
-  if (account.role === 'Admin' || account.role === null) return <span className="text-xs text-[#94a3b8]">-</span>
+function AccountAction({ account, onAction, onEdit }: { account: AccountListItem; onAction: AccountTableProps['onLifecycleAction']; onEdit: AccountTableProps['onEdit'] }) {
+  // cần làm sau: chuyển text-slate-600 sang class màu muted dùng chung của WS-0.
+  if (account.role === 'Admin') return <span className="text-xs text-slate-600">cấu hình riêng</span>
+  if (account.role === null) return <span className="text-xs text-slate-600">-</span>
   const action: AccountLifecycleAction = account.isActive ? 'deactivate' : 'reactivate'
   return (
-    <button
-      type="button"
-      onClick={() => onAction(account, action)}
-      className={buttonClass(account.isActive ? 'danger' : 'secondary', 'sm')}
-      aria-label={`${account.isActive ? 'Vô hiệu hóa' : 'Kích hoạt lại'} ${account.username}`}
-    >
-      {account.isActive ? 'Vô hiệu hóa' : 'Kích hoạt lại'}
-    </button>
+    <span className="inline-flex items-center justify-center gap-1.5">
+      <button type="button" onClick={() => onEdit(account)} className={buttonClass('secondary', 'sm')} aria-label={`Sửa tài khoản ${account.username}`}>
+        Sửa
+      </button>
+      <button
+        type="button"
+        onClick={() => onAction(account, action)}
+        // Secondary on every row: the danger tone belongs to the confirmation it opens, not to a list of rows.
+        className={buttonClass('secondary', 'sm')}
+        aria-label={`${account.isActive ? 'Vô hiệu hóa' : 'Kích hoạt lại'} ${account.username}`}
+      >
+        {account.isActive ? 'Vô hiệu hóa' : 'Kích hoạt lại'}
+      </button>
+    </span>
   )
 }
 
-export function AccountTable({ accounts, sort, onSort, onLifecycleAction }: AccountTableProps) {
+export function AccountTable({ accounts, sort, onSort, onLifecycleAction, onEdit }: AccountTableProps) {
   return (
     <>
       <TableFrame label="Danh sách tài khoản" wide>
-        <thead className="border-b border-[#f1f5f9] bg-[#f8fafc]">
+        <thead className="border-b border-[#e2e8f0] bg-[#f8fafc]">
           <tr>
             {SORT_COLUMNS.map((column) => <SortHeading key={column.field} {...column} sort={sort} onSort={onSort} />)}
-            <th scope="col" className={thClass}>Thao tác</th>
+            <th scope="col" className={`${thClass} sticky right-0 bg-[#f8fafc] text-center shadow-[inset_1px_0_0_#e2e8f0]`}>Thao tác</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-[#f1f5f9]">
+        <tbody className="divide-y divide-[#eef1f4]">
           {accounts.map((account) => (
             <tr key={account.id} data-account-id={account.id} className={rowClass}>
               <td className={`${tdClass} font-semibold text-[#1e293b]`}>{account.username}</td>
@@ -82,7 +92,7 @@ export function AccountTable({ accounts, sort, onSort, onLifecycleAction }: Acco
               <td className={tdClass}><AdminStatusBadge status={account.isActive ? 'account-active' : 'account-inactive'} /></td>
               <td className={`${tdClass} whitespace-nowrap text-xs text-[#64748b]`}>{formatStamp(account.createdAt)}</td>
               <td className={`${tdClass} whitespace-nowrap text-xs text-[#64748b]`}>{formatStamp(account.updatedAt)}</td>
-              <td className={`${tdClass} text-right`}><AccountAction account={account} onAction={onLifecycleAction} /></td>
+              <td className={`${tdClass} sticky right-0 bg-white text-center shadow-[inset_1px_0_0_#eef1f4]`}><AccountAction account={account} onAction={onLifecycleAction} onEdit={onEdit} /></td>
             </tr>
           ))}
         </tbody>
@@ -90,7 +100,7 @@ export function AccountTable({ accounts, sort, onSort, onLifecycleAction }: Acco
 
       <ul className="divide-y divide-[#f1f5f9] md:hidden" aria-label="Danh sách tài khoản">
         {accounts.map((account) => (
-          <li key={account.id} data-account-id={account.id} className="space-y-3 p-4">
+          <li key={account.id} data-account-id={account.id} className="space-y-2.5 px-3.5 py-3">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="truncate font-semibold text-[#1e293b]">{account.fullName}</p>
@@ -103,7 +113,7 @@ export function AccountTable({ accounts, sort, onSort, onLifecycleAction }: Acco
               <div><dt className="text-xs text-[#64748b]">Tạo</dt><dd className="mt-1 text-xs text-[#475569]">{formatStamp(account.createdAt)}</dd></div>
               <div><dt className="text-xs text-[#64748b]">Cập nhật</dt><dd className="mt-1 text-xs text-[#475569]">{formatStamp(account.updatedAt)}</dd></div>
             </dl>
-            {account.role !== 'Admin' && account.role !== null && <AccountAction account={account} onAction={onLifecycleAction} />}
+            {account.role !== 'Admin' && account.role !== null && <AccountAction account={account} onAction={onLifecycleAction} onEdit={onEdit} />}
           </li>
         ))}
       </ul>
