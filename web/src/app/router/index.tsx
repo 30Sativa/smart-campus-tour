@@ -74,6 +74,7 @@ const StaffManageRouteFormPage = lazy(() => import('../../routes/staff/manage/St
 const AdminAccountsPage = lazy(() => import('../../routes/admin/AdminAccountsPage'))
 const StaffManagePoisPage = lazy(() => import('../../routes/staff/manage/StaffManagePoisPage'))
 const StaffManagePoiFormPage = lazy(() => import('../../routes/staff/manage/StaffManagePoiFormPage'))
+const StaffNarrationRehearsalPage = lazy(() => import('../../routes/staff/manage/StaffNarrationRehearsalPage'))
 const RolesPage = lazy(() => import('../../routes/admin/RolesPage'))
 const AdminSchedulePage = lazy(() => import('../../routes/admin/AdminSchedulePage'))
 const AdminRobotCredentialsPage = lazy(() => import('../../routes/admin/AdminRobotCredentialsPage'))
@@ -86,6 +87,7 @@ const TechnicalShell = lazy(() => import('../../features/technical/TechnicalShel
 const TechnicalDashboardPage = lazy(() => import('../../routes/technical/TechnicalDashboardPage'))
 const TechnicalMonitoringPage = lazy(() => import('../../routes/technical/TechnicalMonitoringPage'))
 const TechnicalMapsPage = lazy(() => import('../../routes/technical/TechnicalMapsPage'))
+const TechnicalMappingSessionPage = lazy(() => import('../../routes/technical/TechnicalMappingSessionPage'))
 const TechnicalRobotsPage = lazy(() => import('../../routes/technical/TechnicalRobotsPage'))
 const TechnicalPoisPage = lazy(() => import('../../routes/technical/TechnicalPoisPage'))
 const TechnicalPoiFileImportPage = lazy(() => import('../../routes/technical/TechnicalPoiFileImportPage'))
@@ -286,6 +288,8 @@ export const routes = [
       { path: 'manage/routes/:routeId/edit', element: <StaffManageRouteFormPage /> },
       { path: 'manage/pois', element: <StaffManagePoisPage /> },
       { path: 'manage/pois/new', element: <StaffManagePoiFormPage /> },
+      // A static segment, so it wins over `pois/:poiId` (otherwise a POI form with this id).
+      { path: 'manage/pois/thu-thuyet-minh', element: <StaffNarrationRehearsalPage /> },
       { path: 'manage/pois/:poiId', element: <StaffManagePoiFormPage /> },
       // Renamed with the operations redesign (2026-09-21). Migration only:
       // drop once no bookmark points at them.
@@ -322,6 +326,8 @@ export const routes = [
       { path: 'dashboard', element: <TechnicalDashboardPage /> },
       { path: 'monitoring', element: <TechnicalMonitoringPage /> },
       { path: 'maps', element: <TechnicalMapsPage /> },
+      // ADR-0092: one robot scan; the page re-reads the session, so a reload or a shared link lands back on it.
+      { path: 'maps/scans/:sessionId', element: <TechnicalMappingSessionPage /> },
       { path: 'robots', element: <TechnicalRobotsPage /> },
       { path: 'pois', element: <TechnicalPoisPage /> },
       { path: 'pois/import', element: <TechnicalPoiFileImportPage /> },

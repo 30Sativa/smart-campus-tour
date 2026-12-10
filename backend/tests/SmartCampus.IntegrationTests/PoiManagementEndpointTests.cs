@@ -28,6 +28,9 @@ public sealed class PoiManagementEndpointTests
         Assert.Equal(HttpStatusCode.Unauthorized, proposals.StatusCode);
         using var verification = await host.Client.GetAsync("/api/technical/poi-verifications");
         Assert.Equal(HttpStatusCode.Unauthorized, verification.StatusCode);
+        // Spec 30/11/2026 A2: the one Staff POI command under this prefix is routed and needs a signed-in Staff.
+        using var resubmit = await host.Client.PostAsync("/api/staff/manage/pois/00000000-0000-0000-0000-000000000001/resubmit-same-pose", null);
+        Assert.Equal(HttpStatusCode.Unauthorized, resubmit.StatusCode);
     }
 
     internal sealed class ApiHost(Process process, int port) : IAsyncDisposable

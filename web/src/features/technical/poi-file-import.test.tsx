@@ -80,7 +80,7 @@ describe('Technical POI file import', () => {
     await screen.findByRole('option', { name: /amr-02/ })
     fireEvent.change(screen.getByLabelText('Phiên bản bản đồ'), { target: { value: 'map-v1' } })
     const badge = await screen.findByText('Từng kiểm tra triển khai đạt · chưa có robot sẵn sàng')
-    expect(badge.className).toMatch(/f6f9fd/)
+    expect(badge.className).toMatch(/f6f8fb/)
     expect(screen.getByLabelText('Robot đã ghi pose')).toHaveValue('')
   })
 
@@ -112,10 +112,10 @@ describe('Technical POI file import', () => {
 
     expect(await screen.findByText('POI_02')).toBeInTheDocument()
     expect(screen.getByText('Tạo POI mới')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Nhập' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Nhập 1 điểm' })).toBeDisabled()
 
     fireEvent.change(screen.getByLabelText('Ghi chú bằng chứng'), { target: { value: 'Ghi tại Tầng 6.' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Nhập' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập 1 điểm' }))
 
     const result = within(await screen.findByRole('region', { name: 'Kết quả nhập POI' }))
     expect(result.getByText('POI_02')).toBeInTheDocument()
@@ -138,7 +138,7 @@ describe('Technical POI file import', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xem trước' }))
     await screen.findByText('POI_02')
     fireEvent.change(screen.getByLabelText('Ghi chú bằng chứng'), { target: { value: 'Ghi tại Tầng 6.' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Nhập' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập 1 điểm' }))
     const result = within(await screen.findByRole('region', { name: 'Kết quả nhập POI' }))
     expect(result.getByText('Chờ kiểm chứng')).toBeInTheDocument()
     expect(result.getByText(/1 POI chờ kiểm chứng nằm ở trang Kiểm chứng POI/)).toBeInTheDocument()
@@ -172,7 +172,7 @@ describe('Technical POI file import', () => {
 
     expect(await screen.findByText(badFile.errorMessage)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Ghi chú bằng chứng'), { target: { value: 'Ghi chú' } })
-    expect(screen.getByRole('button', { name: 'Nhập' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Nhập 2 điểm' })).toBeDisabled()
   })
 
   it('refreshes the preview when the server refuses the import', async () => {
@@ -182,7 +182,7 @@ describe('Technical POI file import', () => {
     await screen.findByText('POI_02')
     previewFiles = [badFile]
     fireEvent.change(screen.getByLabelText('Ghi chú bằng chứng'), { target: { value: 'Ghi chú' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Nhập' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập 1 điểm' }))
 
     expect(await screen.findByText(badFile.errorMessage)).toBeInTheDocument()
     await waitFor(() => expect(requests.filter(item => item.path === '/api/technical/poi-imports/preview')).toHaveLength(2))
@@ -218,6 +218,6 @@ describe('Technical POI file import', () => {
     fireEvent.change(document.getElementById('import-files') as HTMLInputElement, { target: { files: [new File(['x'], 'other.yaml')] } })
 
     expect(screen.queryByText('POI_02')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Nhập' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Nhập \d+ điểm$/ })).not.toBeInTheDocument()
   })
 })

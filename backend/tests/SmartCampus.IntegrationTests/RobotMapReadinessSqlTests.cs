@@ -72,11 +72,16 @@ public sealed partial class RobotIntegritySqlTests
         Assert.Equal("MAP_NOT_DEPLOYED", (await Assert.ThrowsAsync<ConflictException>(() => VerifyPoi(h, poiOnA, First))).Code);
         Assert.Equal("ROBOT_NOT_READY_FOR_ROUTE", (await Assert.ThrowsAsync<ConflictException>(() => h.CreateTour(tested, First))).Code);
 
-        // The only report so far predates the move.
+        // ADR-0090: right after assignment, LoadMap is still pending.
+        var pending = await Assert.ThrowsAsync<ConflictException>(() => Deploy(h, h.OtherMap, First, passed: true));
+        Assert.Equal("MAP_LOAD_PENDING", pending.Code);
+
+        // Once the robot finishes loading OtherMap, the only telemetry report so far still predates MapLoadedAt.
+        await RobotReadinessTestSupport.CompleteMapLoadAsync(h.Database.ConnectionString, First, h.OtherMap.Id, DateTimeOffset.UtcNow);
         var silent = await Assert.ThrowsAsync<ConflictException>(() => Deploy(h, h.OtherMap, First, passed: true));
         Assert.Equal("ROBOT_NOT_REPORTING", silent.Code);
-        Assert.Equal($"Robot {First} chưa gửi dữ liệu theo bản đồ Other · v1. Bật fleet_bridge với MapKey {h.OtherMap.MapKey}, " +
-            $"FrameId {h.OtherMap.FrameId} rồi bấm Cập nhật trạng thái.", silent.Message);
+        Assert.Equal($"Robot {First} chưa gửi dữ liệu theo bản đồ Other · v1 sau lúc nạp. " +
+            "Chờ MiniPC gửi telemetry rồi bấm Cập nhật trạng thái.", silent.Message);
         // A FAIL needs no live data.
         await Deploy(h, h.OtherMap, First, passed: false);
 
@@ -160,7 +165,8 @@ public sealed partial class RobotIntegritySqlTests
         Assert.Equal(("ROBOT_DEPLOYMENT_CHECK_REQUIRED", reason), (dispatch.Code, dispatch.Message));
         Assert.False((await h.Robot(First)).IsDispatchEnabled);
 
-        // A new check after the assignment, on live data, makes it ready again.
+        // A new check after the assignment, on loaded map + live data, makes it ready again.
+        await RobotReadinessTestSupport.CompleteMapLoadAsync(h.Database.ConnectionString, First, h.PilotMap.Id, DateTimeOffset.UtcNow);
         await RobotReadinessTestSupport.ReportAsync(h.Services, First, h.PilotMap.MapKey, h.PilotMap.FrameId, DateTimeOffset.UtcNow);
         await Deploy(h, h.PilotMap, First, passed: true);
         Assert.Equal("READY", (await RobotStatus(h, First)).Readiness.State);
@@ -191,6 +197,7 @@ public sealed partial class RobotIntegritySqlTests
         await using var h = await Harness.Create();
         await h.Assign(First, h.OtherMap.Id);
         await h.Assign(First, h.PilotMap.Id);
+        await RobotReadinessTestSupport.CompleteMapLoadAsync(h.Database.ConnectionString, First, h.PilotMap.Id, DateTimeOffset.UtcNow);
         await RobotReadinessTestSupport.ReportAsync(h.Services, First, h.PilotMap.MapKey, h.PilotMap.FrameId, DateTimeOffset.UtcNow);
         await Deploy(h, h.PilotMap, First, passed: true);
         var before = await h.Robot(First);
@@ -240,7 +247,11 @@ public sealed partial class RobotIntegritySqlTests
             await Task.WhenAll(move, check);
 
             Assert.Null(await move);
-            if (await check is { } error) Assert.Equal("ROBOT_MAP_NOT_ASSIGNED", Assert.IsType<ConflictException>(error).Code);
+            if (await check is { } error)
+            {
+                Assert.True(error is ConflictException, $"Expected ConflictException, got {error}");
+                Assert.Equal("ROBOT_MAP_NOT_ASSIGNED", ((ConflictException)error).Code);
+            }
             var moved = await h.Robot(First);
             var latest = await h.LatestDeployment(First);
             Assert.Equal(h.OtherMap.Id, moved.AssignedMapVersionId);
@@ -291,7 +302,7 @@ public sealed partial class RobotIntegritySqlTests
     }
 
     private static Task<MapDeploymentCheckView> Deploy(Harness h, MapVersionView map, string robot, bool passed) =>
-        h.Send(new RecordMapDeploymentCommand(h.TechnicalId, map.Id, new(Guid.NewGuid(), robot, map.PackageSha256, passed, true, "Kiểm tra triển khai.")));
+        h.Send(new RecordMapDeploymentCommand(h.TechnicalId, map.Id, new(Guid.NewGuid(), robot, map.PackageSha256, passed, "Kiểm tra triển khai.")));
 
     private static async Task<SetRobotDispatchResult> EnableDispatch(Harness h, string code)
     {
@@ -305,7 +316,7 @@ public sealed partial class RobotIntegritySqlTests
 
     private static async Task<PoiProposalView> SubmittedPoi(Harness h, MapVersionView map, string name)
     {
-        var proposal = await h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(), new(map.Id, name, "Tham quan", null, 1.5m, 1.5m, 0m, "FRONT"))));
+        var proposal = await h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(), new(map.Id, name, "Tham quan", null, 2.0m, 3.0m, 0m, "FRONT"), PoiTestNarration.Draft)));
         return await h.Send(new SubmitPoiProposalCommand(h.StaffId, proposal.Id, new(Guid.NewGuid(), 1, proposal.RowVersion)));
     }
 

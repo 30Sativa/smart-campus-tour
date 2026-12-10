@@ -64,7 +64,7 @@ Test chạy đủ 13 lệnh × 3 vị trí, rồi kiểm cây file không đổi
 |---|---|
 | manual | `ros2 launch robot_control manual_mode.launch.py robot_id:=<ID> lidar_yaw:=<LIDAR_YAW>` |
 | map | `… manual_mapping.launch.py … max_wheel_speed_mm_s:=<MAP_MAX_WHEEL_SPEED_MM_S> rviz:=false` |
-| nav | `ros2 launch robot_navigation navigation.launch.py … map:=<MAP> enable_camera:=false rviz:=false nav2_params_file:=<NAV2_PARAMS>` (`enable_camera:=true` với `--camera`, §11) |
+| nav | `ros2 launch robot_navigation navigation.launch.py … map:=<MAP> enable_camera:=false rviz:=false nav2_params_file:=<NAV2_PARAMS> localization_params_file:=<LOCALIZATION_PARAMS>` (`enable_camera:=true` với `--camera`, §11) |
 
 **`robot teleop` từ chối chạy khi:**
 - chưa có `mode_manager`, hoặc có hai `mode_manager`;
@@ -188,6 +188,8 @@ Dành cho demo đồ án: bấm "Bắt đầu Tour" trên web, backend tạo l�
 | `robot nav --fleet` | NAV2 kèm cổng `motion_permit` (ADR-0049): mất liên lạc với backend thì robot tự dừng. Cần runtime có cổng này (overlay build từ `main`); `smoothws` không có nên bị từ chối |
 | `robot fleet --commands` | `fleet_bridge` nhận Tour từ web (`commands_enabled`, `report_period_sec` 0.5). Cần một phiên `robot nav` đang chạy. Nếu phiên đó không có `--fleet`, launcher nhắc rằng khi mất mạng giữa chặng thì robot vẫn đi tiếp tới đích |
 | `robot reset-latch` | Mở cổng `motion_permit` sau khi người đứng tại robot thấy an toàn (chỉ có tác dụng với `nav --fleet`) |
+| `robot fleet setup [--url URL]` | Danh tính robot của MiniPC (bước 2 trên web): chạy `setup_fleet_sync.py` nằm cạnh launcher này, tức cùng release `~/.cache/sct-runtime/tools-<sha>/`, không phải bản trong checkout `~/smart-campus-tour` (có thể cũ hơn). Giữ terminal nên ô nhập khóa vẫn ẩn; trả về đúng exit code của script. Không cần profile. `--url` chỉ dùng khi máy chủ khác production |
+| `robot map use <zip> --map-key … --frame-id … --sha256 …` | Phần bản đồ của MiniPC, lần đầu và mỗi khi đổi bản đồ (web điền sẵn dòng lệnh): so SHA256 với web (lệch thì không đổi gì), giải nén vào `robot_maps/<tên gói>/`, đặt `MAP=`, ghi 4 dòng bản đồ vào `fleet-sync.env`. Không chạy ROS; `robot nav` đang chạy thì phải chạy lại |
 
 Vì đây là demo, các kiểm tra chỉ mang tính thủ tục đã thành cảnh báo:
 - `lidar_yaw` chưa kiểm chứng: `map` và `nav` vẫn chạy, kèm cảnh báo;
@@ -229,6 +231,7 @@ Astra Pro depth vào local costmap, đặt cạnh LiDAR (`robot/docs/depth-camer
 |---|---|
 | `ENABLE_CAMERA=true` | `robot nav` truyền `enable_camera:=true` |
 | `robot nav --camera` / `--no-camera` | Bật / tắt cho một lần chạy, bỏ qua giá trị profile |
+| `CAMERA_YAW=<rad>` (tùy chọn) | Khi camera bật, truyền `camera_yaw:=<rad>`. Để trống thì dùng mặc định của launch (góc đã đo). Lấy giá trị từ `robot/tools/depth_camera/mount_check.py`; ngoài [-0.5, 0.5] rad bị từ chối |
 
 Khi bật camera, Nav2 nhận thêm RPP `max_allowed_time_to_collision_up_to_carrot` 4.0 (tầm kiểm va chạm
 0.8 m) để robot dừng khi camera còn thấy vật thấp; camera tắt thì file params giữ nguyên.
@@ -246,4 +249,6 @@ Mặc định tắt. Với `FLEET_HEAD_ENABLED=true` trong profile, mọi `fleet
   sau bắt đầu (`head_poi_auto`, `robot/ros2_ws/src/fleet_bridge/README.md`).
 
 Cần thêm phía backend `FleetHead__Enabled=true` (`backend/docs/fleet-head.md`); Tour ở chế độ đầu camera AUTO.
-Dịch vụ đọc profile lúc khởi động: sửa xong thì `robot fleet restart`. `robot fleet --dry-run` in argv để kiểm.
+Dịch vụ đọc profile lúc khởi động: sửa xong thì `robot fleet restart`. Riêng `fleet-sync.env`, tệp khóa và gói bản đồ nó
+trỏ tới thì dịch vụ tự nạp: tệp đổi và đứng yên 2 giây là bridge chạy lại với cấu hình mới (cấu hình mới sai thì giữ
+bridge cũ, lý do ở `robot fleet status`, dòng `config`). `robot fleet` chạy tay chỉ in cảnh báo, phải tự chạy lại. `robot fleet --dry-run` in argv để kiểm.

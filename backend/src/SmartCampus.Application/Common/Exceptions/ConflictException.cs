@@ -1,11 +1,5 @@
 namespace SmartCampus.Application.Common.Exceptions;
 
-/// <summary>One failed precondition of a checklist conflict, such as a READY blocker.</summary>
-public sealed record ConflictBlocker(string Code, string Message);
-
-/// <summary>One row of a full checklist returned with a conflict, such as a Start check (ADR-0042).</summary>
-public sealed record ConflictCheck(string Id, bool Passed, string Source, string Detail);
-
 public sealed class ConflictException : Exception
 {
     public ConflictException(string message, string code = "CONFLICT",

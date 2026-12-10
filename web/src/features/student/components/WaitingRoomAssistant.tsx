@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Bot } from 'lucide-react'
 import { LiveStudentAiAssistant, type LiveStudentAiChat } from './LiveStudentAiAssistant'
 import { waitingRoomAiOpensAt } from '../ai/waiting-room-window'
+import { formatTime } from '../../../components/ui/date-time'
 
 /**
  * The waiting room's AI chat: from 15 minutes before the start the group can ask about the school while it waits;
@@ -30,6 +31,6 @@ export function WaitingRoomAssistant({ tourId, scheduledStartAt, shared, chat }:
       <h4 className="st-x-sec"><Bot size={16} aria-hidden="true" /> Hỏi Trợ lý AI trong lúc chờ</h4>
       <LiveStudentAiAssistant tourId={tourId} shared={shared} chat={chat} waiting />
     </> : <p className="st-x-meta"><Bot size={16} aria-hidden="true" />
-      <span>Trợ lý AI mở lúc {new Date(opensAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}, 15 phút trước giờ bắt đầu. Khi đó bạn có thể hỏi về trường và chuyến tham quan.</span></p>}
+      <span>Trợ lý AI mở lúc {formatTime(opensAt)}, 15 phút trước giờ bắt đầu. Khi đó bạn có thể hỏi về trường và chuyến tham quan.</span></p>}
   </section>
 }

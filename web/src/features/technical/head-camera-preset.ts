@@ -4,14 +4,16 @@
  * the backend (`PoiCameraPresets`):
  *   FRONT | LEFT | RIGHT | NONE | SWEEP | SWEEP:<10..170> | ANGLE:<pan -170..170>,<tilt -18..18>
  * PAN is positive to the left, TILT positive up. This module only builds and reads the string for the form and
- * prints it in Vietnamese; the check here is for the form's message, the server decides.
+ * prints it in Vietnamese; the check here is for the form's message, the server decides. Since 03/12/2026 the
+ * robot turns PAN at most 160° (14° short of the stop) and holds anything wider at 160°, so the form offers
+ * PAN and sweep up to 160 while the server still accepts presets stored up to 170.
  */
 
 export type HeadCameraMode = 'FRONT' | 'LEFT' | 'RIGHT' | 'SWEEP' | 'ANGLE' | 'NONE'
 
 export const HEAD_SWEEP_DEFAULT_DEG = 135
-export const HEAD_SWEEP_LIMITS = { min: 10, max: 170 }
-export const HEAD_PAN_LIMIT_DEG = 170
+export const HEAD_SWEEP_LIMITS = { min: 10, max: 160 }
+export const HEAD_PAN_LIMIT_DEG = 160
 export const HEAD_TILT_LIMIT_DEG = 18
 
 export const headCameraModeLabel: Record<HeadCameraMode, string> = {

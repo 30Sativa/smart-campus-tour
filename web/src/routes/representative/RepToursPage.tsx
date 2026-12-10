@@ -23,7 +23,7 @@ export default function RepToursPage() {
       <label className="rep-search">
         <Search size={17} aria-hidden="true" className="rep-muted" />
         <input aria-label="Tìm buổi tham quan" value={search} maxLength={200} onChange={e => setSearch(e.target.value)} placeholder="Tên buổi hoặc tuyến tham quan" />
-        <button className={repButton('dark', 'sm')}>Tìm kiếm</button>
+        <button className={repButton('primary', 'sm')}>Tìm kiếm</button>
       </label>
     </form><div className="rep-view-switch" role="group" aria-label="Cách hiển thị buổi tham quan">{[{ value: 'grid', label: 'Thẻ', Icon: LayoutGrid }, { value: 'list', label: 'Danh sách', Icon: List }].map(({ value, label, Icon }) => <button type="button" key={value} aria-pressed={list === (value === 'list')} onClick={() => { const next = new URLSearchParams(params); next.set('view', value); setParams(next) }}><Icon size={16} aria-hidden="true" />{label}</button>)}</div></div>
     {tours.isPending ? <PageSkeleton /> : tours.error ? <ErrorState title="Không tải được Tour" message={readRepError(tours.error).message} onRetry={() => void tours.refetch()} /> :

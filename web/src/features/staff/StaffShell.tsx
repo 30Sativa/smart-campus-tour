@@ -8,6 +8,7 @@ import { useMyAvatarUrl } from '../account/hooks'
 import { usePendingReviewCount } from '../administration/registrations/hooks'
 import { LiveDot } from './StaffUi'
 import { RouteView } from '../../components/ui/RouteView'
+import { CONSOLE_MAIN_ID, SkipLink } from '../../components/ui/SkipLink'
 import { softConsoleGround, softConsoleMain } from '../../components/ui/ui-classes'
 import { useConsoleDrawer } from '../../components/ui/use-mobile-nav'
 import { useCurrentPageTitle } from '../../components/ui/use-page-title'
@@ -78,6 +79,7 @@ export default function StaffShell() {
 
   return (
     <div className={`flex h-[100dvh] overflow-hidden ${softConsoleGround}`}>
+      <SkipLink />
       <MobileNavScrim open={drawer.open} label="Đóng điều hướng vận hành" onClose={drawer.close} />
 
       <GroupedSidebar
@@ -103,21 +105,23 @@ export default function StaffShell() {
 
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <ConsoleHeader crumbs={crumbs} menuOpen={drawer.open} menuControls="staff-navigation" menuLabel="Mở điều hướng vận hành" onMenu={drawer.openDrawer} menuButtonRef={drawer.menuButtonRef}>
+          {/* Visible at every width: below md it folds to its dot, and the label stays for screen readers. */}
           <span
             role="status"
-            className={`hidden shrink-0 items-center gap-2 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold md:inline-flex ${
+            title={CONNECTION_LABEL[connection]}
+            className={`inline-flex shrink-0 items-center gap-2 rounded-full p-1.5 text-[11.5px] font-semibold md:px-2.5 md:py-0.5 ${
               connection === 'connected' ? 'bg-[#ecfdf3] text-[#15803d]' : connection === 'disconnected' ? 'bg-[#fef2f2] text-[#dc2626]' : 'bg-[#fffbeb] text-[#b45309]'
             }`}
           >
             <LiveDot tone={connection === 'connected' ? 'ok' : connection === 'disconnected' ? 'danger' : 'warn'} />
-            {CONNECTION_LABEL[connection]}
+            <span className="sr-only md:not-sr-only">{CONNECTION_LABEL[connection]}</span>
           </span>
           <StaffBell />
           <ConsoleAccountMenu avatarUrl={avatarUrl} name={user?.username || 'Nhân viên vận hành'} role={roleLabel(user?.role)} profilePath="/staff/profile" profileCurrent={onProfile} onLogout={handleLogout} onNavigate={drawer.close} />
         </ConsoleHeader>
 
         {/* Every panel on a console page becomes a soft card, and every primary button the one console blue. */}
-        <main className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto ${softConsoleMain}`}>
+        <main id={CONSOLE_MAIN_ID} tabIndex={-1} className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto focus:outline-none ${softConsoleMain}`}>
           <RouteView />
         </main>
       </div>

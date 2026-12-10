@@ -7,28 +7,46 @@ import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
 import TechnicalRouteTestsPage from '../../routes/technical/TechnicalRouteTestsPage'
 import { useAuthStore } from '../../stores/auth-store'
 
-// W1 (23/11): "Gán robot cho bản đồ này" inside the POI check / route test form. The robot picker was rendered
-// inside the outer <form> and Modal, so clicking "Tiếp tục" never reached the robot setup dialog.
+// One-way map assignment: POI check and route test forms link directly to the Robot page with `returnTo`
+// (and `robot`/`map` when a robot already runs another map of the same area name) instead of opening a picker dialog.
 const map = {
   id: 'map-v1', areaKey: 'tang-6', areaName: 'Tầng 6', versionNumber: 1, mapKey: 'tang-6-v1',
   packageFileName: 'tang-6.zip', packageSha256: 'a'.repeat(64), imageFileName: 'map.pgm',
   imageWidth: 100, imageHeight: 80, resolution: 0.05, frameId: 'map', validationStatus: 'VALID', uploadedAt: '2026-10-27T10:00:00Z',
 }
-const robot = {
+const otherTang6 = {
+  id: 'map-other', areaKey: 'tang-6-cu', areaName: 'Tầng 6', versionNumber: 1, mapKey: 'tang-6-cu-v1',
+  packageFileName: 'tang-6-cu.zip', packageSha256: 'b'.repeat(64), imageFileName: 'map.pgm',
+  imageWidth: 100, imageHeight: 80, resolution: 0.05, frameId: 'map', validationStatus: 'VALID', uploadedAt: '2026-10-26T10:00:00Z',
+}
+const unassignedRobot = {
   id: 'robot-1', robotCode: 'amr_01', displayName: null, firstAcceptedSyncAt: '2026-10-27T10:00:00Z', firstAcceptedMapKey: null, firstAcceptedFrameId: null,
   connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-10-27T10:01:00Z', rowVersion: 'AAAAAAAAAAA=', assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null, latestDeployedMapKey: null, latestDeployedFrameId: null, latestDeploymentPassed: null,
   needsInspection: false, currentTourId: null, currentTourName: null, currentTourState: null, isDispatchEnabled: false,
   readiness: { state: 'NOT_SET_UP', reasonCode: 'ROBOT_MAP_NOT_ASSIGNED', reason: 'Robot amr_01 chưa được gán bản đồ.', mapVersionId: null, mapLabel: null, deploymentCheckedAt: null, reportingOnAssignedMap: false },
 }
+const elsewhereRobot = {
+  ...unassignedRobot, assignedMapVersionId: 'map-other', assignedAreaName: 'Tầng 6', assignedVersionNumber: 1, assignedMapKey: 'tang-6-cu-v1', assignedFrameId: 'map',
+}
+let currentRobots: Array<typeof unassignedRobot | typeof elsewhereRobot> = [unassignedRobot]
 const revision = { id: 'revision-1', revisionNumber: 1, mapVersionId: 'map-v1', mapKey: 'tang-6-v1', name: 'test', purpose: 'Sảnh', description: null, x: 1, y: 2, yaw: 0, cameraPreset: 'FRONT', createdAt: '2026-10-27T10:00:00Z', isSubmitted: true, submittedAt: '2026-10-27T10:01:00Z', navigationStatus: 'NOT_CHECKED' }
 const route = { routeId: 'route-1', revisionId: 'rev-1', revisionNumber: 1, name: 'Tuyến tầng 6', mapVersionId: 'map-v1', mapKey: 'tang-6-v1', stops: [{}, {}], dwellDurationSeconds: 60, expectedDurationSeconds: 300, verificationStatus: 'NOT_TESTED', isSubmitted: true, testRuns: [], effectiveTestRunId: null, revisionHistory: [] }
 const ok = (data: unknown) => new Response(JSON.stringify({ success: true, message: 'OK', data, errors: null }), { status: 200, headers: { 'Content-Type': 'application/json' } })
 
 function api(url: URL) {
+  if (url.pathname.match(/\/api\/technical\/poi-revisions\/[^/]+\/check-runs$/)) {
+    return ok({
+      poiRevisionId: 'rev-1', canStart: false, blockerCode: 'NO_READY_ROBOT', blockerMessage: null,
+      mapAreaName: 'Tầng 6', mapVersionNumber: 1, readyRobotId: null, readyRobotCode: null, readyRobotDisplayName: null, runs: [],
+    })
+  }
   switch (url.pathname) {
-    case '/api/maps/versions': return ok([{ map, runningRobot: null, latestDeployment: null, technicalCheckStatus: 'PENDING', canUseForPoiPreparation: false, preparationBlockReasonCode: null, preparationBlockReason: null, preparationEvidence: null, currentlyDeployedOn: [] }])
-    case '/api/technical/map-areas': return ok([{ areaKey: 'tang-6', displayName: 'Tầng 6' }])
-    case '/api/technical/physical-robots': return ok([robot])
+    case '/api/maps/versions': return ok([
+      { map, runningRobot: null, latestDeployment: null, technicalCheckStatus: 'PENDING', canUseForPoiPreparation: false, preparationBlockReasonCode: null, preparationBlockReason: null, preparationEvidence: null, currentlyDeployedOn: [] },
+      { map: otherTang6, runningRobot: null, latestDeployment: null, technicalCheckStatus: 'PENDING', canUseForPoiPreparation: false, preparationBlockReasonCode: null, preparationBlockReason: null, preparationEvidence: null, currentlyDeployedOn: [] },
+    ])
+    case '/api/technical/map-areas': return ok([{ areaKey: 'tang-6', displayName: 'Tầng 6' }, { areaKey: 'tang-6-cu', displayName: 'Tầng 6' }])
+    case '/api/technical/physical-robots': return ok(currentRobots)
     case '/api/technical/poi-verifications': return ok([{ proposalId: 'proposal-1', currentRevision: 1, rowVersion: 'AAAAAAAAAAA=', revision }])
     case '/api/technical/poi-proposals': return ok([])
     case '/api/technical/route-verifications/queue': return ok([route])
@@ -55,20 +73,6 @@ function renderAt(path: string) {
   </MemoryRouter></QueryClientProvider>)
 }
 
-/** Choose the robot in the picker and press its real submit button, as a person does. */
-async function pickRobotAndContinue() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Gán robot cho bản đồ này' }))
-  const pickerDialog = await screen.findByRole('dialog', { name: 'Gán Tầng 6 · v1 cho robot' })
-  // Chrome stops a nested form's submit at the outer form, before React's root listener, so the picker's own form
-  // must not sit inside the check form. jsdom does not copy that, which is why this checks the DOM itself.
-  expect(pickerDialog.querySelector('form')?.parentElement?.closest('form')).toBeNull()
-  expect(screen.queryByRole('dialog', { name: /^(Kiểm chứng|Chạy thử)/ })).not.toBeInTheDocument()
-  const picker = within(pickerDialog)
-  await picker.findByRole('option', { name: /amr_01/ })
-  fireEvent.change(picker.getByLabelText('Robot'), { target: { value: 'robot-1' } })
-  fireEvent.click(picker.getByRole('button', { name: 'Tiếp tục' }))
-}
-
 async function expectAssignmentOpen() {
   expect(screen.getByTestId('location')).toHaveTextContent('/technical/robots?robot=robot-1&map=map-v1')
   const assignment = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_01' }))
@@ -77,8 +81,8 @@ async function expectAssignmentOpen() {
 }
 
 describe('assigning a robot from a POI check or route test form', () => {
-  // src/test/setup.ts also fails any test that renders a form inside a form.
   beforeEach(() => {
+    currentRobots = [unassignedRobot]
     useAuthStore.getState().setAuth('token', { userId: 'tech-1', username: 'tech', role: 'TechnicalStaff' })
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => api(new URL(String(input), 'http://localhost'))))
   })
@@ -87,17 +91,42 @@ describe('assigning a robot from a POI check or route test form', () => {
     useAuthStore.getState().logout()
   })
 
-  it('goes from the POI check to the robot setup with the POI map chosen', async () => {
+  it('links from the POI check to the Robot page with returnTo when no robot is ready', async () => {
     renderAt('/technical/pois')
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả' }))
-    await pickRobotAndContinue()
-    await expectAssignmentOpen()
+    await screen.findByRole('region', { name: /^Kiểm chứng / })
+    const link = await screen.findByRole('link', { name: 'Mở trang Robot' })
+    expect(link).toHaveAttribute('href', `/technical/robots?returnTo=${encodeURIComponent('/technical/pois?poi=proposal-1')}`)
+    expect(screen.queryByRole('button', { name: 'Gán robot cho bản đồ này' })).not.toBeInTheDocument()
+    fireEvent.click(link)
+    expect(screen.getByTestId('location')).toHaveTextContent(`/technical/robots?returnTo=${encodeURIComponent('/technical/pois?poi=proposal-1')}`)
   })
 
-  it('goes from the route test form to the robot setup with the route map chosen', async () => {
+  it('shows map name and version with link to Robot page when another robot runs a different map', async () => {
+    currentRobots = [elsewhereRobot]
+    renderAt('/technical/pois')
+    await screen.findByRole('region', { name: /^Kiểm chứng / })
+    expect(await screen.findByText(/Chưa có robot sẵn sàng trên Tầng 6 · v1/)).toBeInTheDocument()
+    const link = await screen.findByRole('link', { name: 'Mở trang Robot' })
+    expect(link).toHaveAttribute('href', `/technical/robots?returnTo=${encodeURIComponent('/technical/pois?poi=proposal-1')}`)
+    fireEvent.click(link)
+    expect(screen.getByTestId('location')).toHaveTextContent(`/technical/robots?returnTo=${encodeURIComponent('/technical/pois?poi=proposal-1')}`)
+  })
+
+  it('links from the route test form to the Robot page with returnTo (and robot/map when suggested)', async () => {
     renderAt('/technical/route-tests')
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả Tuyến tầng 6' }))
-    await pickRobotAndContinue()
+    const link = await screen.findByRole('link', { name: 'Gán bản đồ trong trang Robot' })
+    expect(link).toHaveAttribute('href', `/technical/robots?returnTo=${encodeURIComponent('/technical/route-tests?route=rev-1')}`)
+    expect(screen.queryByRole('button', { name: 'Gán robot cho bản đồ này' })).not.toBeInTheDocument()
+  })
+
+  it('links from the route test form straight to the suggested robot map dialog', async () => {
+    currentRobots = [elsewhereRobot]
+    renderAt('/technical/route-tests')
+    fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả Tuyến tầng 6' }))
+    const link = await screen.findByRole('link', { name: 'Gán bản đồ trong trang Robot' })
+    expect(link).toHaveAttribute('href', `/technical/robots?robot=robot-1&map=map-v1&returnTo=${encodeURIComponent('/technical/route-tests?route=rev-1')}`)
+    fireEvent.click(link)
     await expectAssignmentOpen()
   })
 })
