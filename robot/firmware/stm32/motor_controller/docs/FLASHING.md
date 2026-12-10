@@ -75,6 +75,40 @@ mạch nạp:
 
 Hiện `STM32 BOOTLOADER` nghĩa là MCU còn sống, lỗi chỉ nằm ở đường SWD.
 
+## Sao lưu và xác định firmware đang nạp (trước khi nạp bản khác)
+
+PCB V2 dời ba chức năng sang chân khác (`PIN_MAP.md`, `Core/Inc/board.h`). Firmware và board không
+khớp thì hai ngõ ra nối vào cùng một dây:
+
+| Firmware | Board | Chân bị tranh | Hậu quả |
+|---|---|---|---|
+| V1 (`BOARD_PCB_V2=0`, main trước 29/11) | V2 | PA8/PA9: firmware xuất STEP đầu quay, AM26LV32E (bật bằng PB9) xuất encoder phải | Dòng tranh chấp mỗi khi mức khác nhau. Encoder phải không đọc được, đầu quay không quay |
+| V2 (`BOARD_PCB_V2=1`) | V1 | PC6: firmware xuất TILT STEP, receiver xuất kênh A encoder phải | Như trên. Encoder phải không đọc được |
+
+Khi firmware khớp board thì không chân nào bị tranh. Ngày 28/11 xe chạy trên PCB V2, và cả hai encoder
+đều đếm đúng 2,50 count/STEP khi lái. Cả hai tổ hợp không khớp đều làm encoder phải chết, nên firmware
+đang nạp khớp với board. Rủi ro chỉ xuất hiện **khi nạp** một bản có bản đồ chân khác bản đang chạy.
+
+Trước khi nạp bản khác:
+
+1. Robot đứng yên, tắt stack ROS trên MiniPC, nối đủ 5 dây ST-LINK, đóng CubeIDE và CubeProgrammer.
+2. Double-click **`scripts/sao_luu.bat`**. Script chỉ đọc: 128 KB flash vào `backup\fw_backup_<giờ>.bin`,
+   `FLASH_OPTR` vào file `.log`. MCU dừng khoảng 2 s rồi chạy tiếp.
+3. Chạy `python scripts\identify_fw.py backup\fw_backup_<giờ>.bin`. Kết quả là `PCB V2 pin map`,
+   `PCB V1 (first board) pin map` hoặc `unclear`.
+4. Chỉ nạp bản có **cùng bản đồ chân** với kết quả đó. Nếu ra `PCB V1` trên board được cho là V2, hoặc ra
+   `unclear`, thì **dừng lại**: board thật khác sơ đồ, phải đo thông mạch PA8/PA9/PC6 trước.
+
+Nếu log báo read protection (RDP khác 0xAA): **không mở khoá**, vì mở khoá RDP sẽ xoá sạch flash.
+
+**Rollback** về đúng bản đã sao lưu (người làm, qua ST-LINK). File `.bin` cần địa chỉ:
+
+```
+openocd -s "%OCD_SCR%" -f scripts\stlink.cfg -c "program backup/fw_backup_<giờ>.bin 0x08000000 verify reset exit"
+```
+
+`%OCD_SCR%` và đường dẫn `openocd.exe` lấy như trong `nap.bat`.
+
 ## Còn tồn đọng
 
 Linker script đang là `STM32G431C6UX_FLASH.ld` (32 KB flash) trong khi chip thật

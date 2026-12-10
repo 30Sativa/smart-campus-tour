@@ -938,7 +938,7 @@ def test_pair_scaling_preserves_ratio_and_sign():
 
 
 def test_forward_twist_is_inverted_for_installed_drive():
-    """The installed motor wiring needs both command signs flipped."""
+    """invert_left/right flip both command signs (old PCB V1 wiring; V2 runs with false)."""
     node = Stm32BridgeNode.__new__(Stm32BridgeNode)
     node.wheel_base = 0.4325
     node.speed_scale = 1.0

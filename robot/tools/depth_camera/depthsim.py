@@ -196,6 +196,30 @@ class DepthSim(Node):
         cloud.data = depth_render.optical_points(depth).tobytes()
         self.pub.publish(cloud)
 
+    def floor_points(self, p, cyl):
+        """Floor the camera sees (optical frame), minus what the box, posts and cylinders hide."""
+        fx, fy = np.meshgrid(np.arange(0.66, 3.0, 0.05), np.arange(-1.7, 1.7, 0.05))
+        fx, fy = fx.ravel(), fy.ravel()
+        keep = np.abs(np.arctan2(fy, fx)) <= HFOV
+        fx, fy = fx[keep], fy[keep]
+        c, s = math.cos(p[2]), math.sin(p[2])
+        cx, cy = p[0] + c * CAM[0], p[1] + s * CAM[0]
+        hidden = np.zeros(fx.shape, bool)
+        blockers = list(cyl) + [(x, y, r, 1.0) for x, y, r in self.posts]
+        if self.box:
+            x0, y0, x1, y1, h = self.box
+            blockers.append(((x0 + x1) / 2, (y0 + y1) / 2, max(x1 - x0, y1 - y0) / 2, h))
+        for ox, oy, r, h in blockers:
+            bx, by = c * (ox - cx) + s * (oy - cy), -s * (ox - cx) + c * (oy - cy)   # camera body frame
+            dist = np.hypot(fx, fy)
+            along = (fx * bx + fy * by) / dist
+            off = np.abs(fx * by - fy * bx) / dist
+            ray_h = CAM[2] * (1.0 - np.clip(along - r, 0.0, None) / dist)        # ray height at its front
+            hidden |= (off <= r) & (along > 0) & (along < dist) & (ray_h <= h)
+        fx, fy = fx[~hidden], fy[~hidden]
+        dz = np.full(fx.shape, -CAM[2])
+        return np.stack([-fy, -dz, fx], axis=1)
+
     def dump(self):
         if self.out:
             keep = {k: v for k, v in self.S.items() if k not in ('last_pose', 'still_since', 't0', 'moving')}

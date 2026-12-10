@@ -16,8 +16,10 @@ from fleet_bridge.protocol import build_report
 from fleet_bridge.readiness import (
     MAP_CONTENT_MISMATCH,
     MAP_EVIDENCE_MISSING,
+    LocalizationNudge,
     Observations,
     ReadinessLimits,
+    covariance_too_large,
     evaluate,
 )
 
@@ -65,6 +67,43 @@ class LocalizedTests(unittest.TestCase):
         result = evaluate(replace(READY, amcl_covariance=covariance), LIMITS)
         self.assertIs(result.localized, True)
         json.dumps({'localized': result.localized, 'motionReady': result.motion_ready})
+
+
+class LocalizationNudgeTests(unittest.TestCase):
+    """Stopped at a POI with AMCL unsure: AMCL updates only after motion (khu1 A1 5/12/2026: 1.57 m2 -> 0.18)."""
+
+    def test_only_the_amcl_variance_counts(self):
+        self.assertFalse(covariance_too_large(READY, LIMITS))
+        self.assertFalse(covariance_too_large(replace(READY, amcl_covariance=None), LIMITS))
+        self.assertFalse(covariance_too_large(replace(READY, amcl_covariance=(0.09, 0.09, 0.05)), LIMITS))
+        self.assertTrue(covariance_too_large(replace(READY, amcl_covariance=(1.57, 0.16, 0.03)), LIMITS))
+        self.assertTrue(covariance_too_large(replace(READY, amcl_covariance=(0.05, 0.05, 0.108)), LIMITS))
+
+    def test_paced_and_bounded_while_stopped(self):
+        nudge = LocalizationNudge(period_sec=1.0, max_per_stop=3)
+        fired = [t for t in (0.0, 0.2, 1.0, 1.5, 2.1, 3.2, 4.5, 9.0) if nudge.due(t, True, False)]
+        self.assertEqual([0.0, 1.0, 2.1], fired)
+
+    def test_never_while_a_goal_runs_or_once_localized_and_counts_again_after(self):
+        nudge = LocalizationNudge(period_sec=1.0, max_per_stop=2)
+        self.assertFalse(nudge.due(0.0, True, True))
+        self.assertTrue(nudge.due(1.0, True, False))
+        self.assertTrue(nudge.due(2.0, True, False))
+        self.assertFalse(nudge.due(3.0, True, False))      # spent for this stop
+        self.assertFalse(nudge.due(4.0, True, True))       # drives the next leg: counter resets
+        self.assertTrue(nudge.due(5.0, True, False))
+        self.assertFalse(nudge.due(6.0, False, False))     # localized: resets too
+        self.assertTrue(nudge.due(7.0, True, False))
+
+    def test_any_active_sees_own_and_foreign_goals_of_live_servers_only(self):
+        goals = GoalMonitor(startup_window_sec=0.0)
+        self.assertFalse(goals.any_active(lambda _a: True))
+        goals.mark_own(b'own')
+        goals.on_status('navigate_to_pose', [b'own'])
+        self.assertTrue(goals.any_active(lambda _a: True))
+        self.assertFalse(goals.any_active(lambda _a: False))
+        goals.on_status('navigate_to_pose', [])
+        self.assertFalse(goals.any_active(lambda _a: True))
 
 
 class MotionReadyTests(unittest.TestCase):

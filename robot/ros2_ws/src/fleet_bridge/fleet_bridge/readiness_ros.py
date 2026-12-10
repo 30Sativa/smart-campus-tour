@@ -12,10 +12,12 @@ from nav_msgs.msg import Odometry
 from rcl_interfaces.srv import GetParameters
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from std_msgs.msg import Bool, String
+from std_srvs.srv import Empty
 
 from .goal_monitor import MONITORED_ACTIONS, GoalMonitor
 from .map_check import MapChecker
-from .readiness import MAP_EVIDENCE_MISSING, Observations, Readiness, ReadinessLimits, evaluate
+from .readiness import (MAP_EVIDENCE_MISSING, LocalizationNudge, Observations, Readiness, ReadinessLimits,
+                        covariance_too_large, evaluate)
 
 ACTIVE_GOAL_STATUSES = {1, 2, 3}
 REFRESH_PERIOD_SEC = 0.2
@@ -69,6 +71,8 @@ class ReadinessMonitor:
             for action in MONITORED_ACTIONS
         }
         self._map_params = node.create_client(GetParameters, f'{sources.map_server_name}/get_parameters')
+        self._nudge = nudge
+        self._nomotion = node.create_client(Empty, 'request_nomotion_update') if nudge is not None else None
         node.create_timer(MAP_CHECK_PERIOD_SEC, self._request_map_path)
         node.create_timer(REFRESH_PERIOD_SEC, self._refresh)
 
@@ -149,3 +153,11 @@ class ReadinessMonitor:
         with self._lock:
             self._latest = latest
             self._latest_time = now
+        if self._nomotion is not None and self._nomotion.service_is_ready() and self._nudge.due(
+                now, covariance_too_large(observations, self._limits), self.goals.any_active(self._status_alive)):
+            self._nomotion.call_async(Empty.Request())
+            if self._nudge.count == 1:
+                xx, yy, yaw = observations.amcl_covariance
+                self._node.get_logger().info(
+                    f'Not localized while stopped (AMCL variance {xx:.2f}/{yy:.2f}/{yaw:.3f}): asking AMCL for '
+                    f'no-motion updates, at most {self._nudge.max_per_stop}.')
