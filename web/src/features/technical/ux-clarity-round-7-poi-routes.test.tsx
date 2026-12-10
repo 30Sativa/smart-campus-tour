@@ -179,7 +179,10 @@ describe('route tests for a newcomer (round 7)', () => {
     const own = { ...baseRoute, revisionId: 'rev-2', revisionNumber: 2, configurationFingerprint: 'f1', verificationStatus: 'LEGS_INCOMPLETE', viewerChoosesNextStop: true,
       legCoverage: { requiredCount: 2, coveredCount: 1, missingLegs: [] }, stops: [stop('a2', 'Sảnh', 1)], effectiveTestRunId: 'run-1',
       testRuns: [run({ id: 'run-1', routeRevisionId: 'rev-1', checkedAt: '2026-11-17T06:00:00Z', traversedStopIds: ['a1', 'b1'],
-        traversedStops: [{ stopId: 'a1', stopOrder: 1, name: 'Sảnh cũ', poiRevisionId: 'p1' }, { stopId: 'b1', stopOrder: 2, name: 'Thư viện cũ', poiRevisionId: 'p2' }] })] }
+        traversedStops: [{ stopId: 'a1', stopOrder: 1, name: 'Sảnh cũ', poiRevisionId: 'p1' }, { stopId: 'b1', stopOrder: 2, name: 'Thư viện cũ', poiRevisionId: 'p2' }] })],
+      // No earlier save in this route's history: the "So với phiên bản trước" line (now in the route view, since the
+      // manual form was retired) would read rev-1 for its own reason; this test is only about the run's step names.
+      revisionHistory: [] }
     routeDetails = { 'rev-2': own }
     openResult(own)
     expect(await screen.findByText('Thứ tự đã đi: Bắt đầu → Sảnh cũ → Thư viện cũ → Kết thúc')).toBeInTheDocument()
