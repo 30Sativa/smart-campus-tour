@@ -430,9 +430,6 @@ export const mappingText = {
   rescanTitle: 'Quét lại',
   rescanNote: 'Robot dựng lại bản đồ; xong sẽ thành phiên bản mới của khu vực này.',
   scanGuide: 'Sau khi bắt đầu, lái robot bằng teleop trên MiniPC; trang sẽ hiện bản đồ đang dựng.',
-  /** The area picker of AreaFields (added with #737 while a parallel change dropped these strings). */
-  newAreaOption: '+ Khu vực mới',
-  areaHint: 'Chọn khu vực đã có, hoặc gõ tên khu vực mới; mã khu vực tự sinh từ tên.',
   /** "Tải phiên bản mới" on an area: only the .zip, the area is the one pressed. */
   uploadVersionTitle: 'Tải phiên bản mới',
   uploadVersionNote: 'Bản đã chỉnh sửa từ phiên bản trước; thành phiên bản mới của khu vực này',
