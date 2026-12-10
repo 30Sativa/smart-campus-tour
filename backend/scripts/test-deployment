@@ -143,7 +143,16 @@ assert_login
 
 # A candidate schema rejection must not make Compose stop the current API.
 api_id_before=$("${dc[@]}" ps -q api)
-schema_hash=$(sed 's/\r$//' backend/database/smart-campus-tour-schema-v1.25.sql | sha256sum | cut -d' ' -f1)
+# A fresh database is bootstrapped from the DB tool's current snapshot (init-db.sh), whose version is ARG VERSION in
+# backend/Dockerfile.db-init; test-schema-version-consistency.py keeps init-db.sh and the image on that same value.
+schema_version=$(sed -n 's/^ARG VERSION=\([0-9][0-9]*\.[0-9][0-9]*\)$/\1/p' backend/Dockerfile.db-init)
+[[ "$schema_version" =~ ^[0-9]+\.[0-9]+$ && -f "backend/database/smart-campus-tour-schema-v$schema_version.sql" ]] || {
+  echo "Cannot resolve the current schema snapshot from backend/Dockerfile.db-init (got '$schema_version')." >&2
+  exit 1
+}
+schema_hash=$(sed 's/\r$//' "backend/database/smart-campus-tour-schema-v$schema_version.sql" | sha256sum | cut -d' ' -f1)
+
+schema_hash=$(sed 's/\r$//' backend/database/smart-campus-tour-schema-v1.33.sql | sha256sum | cut -d' ' -f1)
 stored_schema_hash=$(sql_as_sa -h -1 -W -Q "SET NOCOUNT ON; SELECT CONVERT(nvarchar(64), value) FROM SmartCampusTourV11.sys.extended_properties WHERE name=N'CampusTourBootstrapHash';" | tr -d '\r\n ')
 [[ "$stored_schema_hash" == "$schema_hash" ]] || {
   echo 'Unexpected initial schema hash in the disposable SQL database.' >&2
@@ -294,7 +303,27 @@ IF OBJECT_ID(N'dbo.RosterEmailChangeRequests', N'U') IS NULL
     OR COL_LENGTH(N'dbo.Users',N'AvatarUrl') IS NULL
     OR COL_LENGTH(N'dbo.RouteRevisions',N'ViewerChoosesNextStop') IS NULL
     OR OBJECT_ID(N'dbo.TourStopVotes',N'U') IS NULL
-    THROW 51001, 'Expected v1.25 registration, map/POI narration, route, robot confirmation, credential lifecycle, map assignment and Tour reservation, robot command, schedule block and system reservation release, POI discard, map retirement, POI narration approval, POI retirement, account avatar and viewer vote schema.', 1;
+    OR OBJECT_ID(N'dbo.TourOperatorPresence',N'U') IS NULL
+    OR COL_LENGTH(N'dbo.MapDeploymentChecks',N'EvidencePhotoUrlsJson') IS NULL
+    OR COL_LENGTH(N'dbo.PoiVerificationRecords',N'EvidencePhotoUrlsJson') IS NULL
+    OR COL_LENGTH(N'dbo.RouteTestRuns',N'EvidencePhotoUrlsJson') IS NULL
+    OR COL_LENGTH(N'dbo.RobotCommands',N'Purpose') IS NULL
+    OR OBJECT_ID(N'dbo.RobotMapLoads',N'U') IS NULL
+    OR OBJECT_ID(N'dbo.MappingSessions',N'U') IS NULL
+    OR COL_LENGTH(N'dbo.RobotCommands',N'MappingSessionId') IS NULL
+    OR COL_LENGTH(N'dbo.MapVersions',N'Source') IS NULL
+    OR COL_LENGTH(N'dbo.Robots',N'LastHostId') IS NULL
+    OR COL_LENGTH(N'dbo.Robots',N'LastHostname') IS NULL
+    OR COL_LENGTH(N'dbo.Robots',N'HostSeenAt') IS NULL
+    OR COL_LENGTH(N'dbo.Robots',N'HostMovedToRobotId') IS NULL
+    OR COL_LENGTH(N'dbo.Robots',N'HostMovedAt') IS NULL
+    OR COL_LENGTH(N'dbo.MappingSessions',N'FirstPreviewAt') IS NULL
+    OR COL_LENGTH(N'dbo.Robots',N'BridgeCommit') IS NULL
+    OR COL_LENGTH(N'dbo.Robots',N'BridgeBuild') IS NULL
+    OR COL_LENGTH(N'dbo.Robots',N'BridgeSeenAt') IS NULL
+    OR NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.Robots')
+        AND name=N'CK_Robots_BridgeVersion' AND is_disabled=0 AND is_not_trusted=0)
+    THROW 51001, 'Expected v1.33 registration, map/POI narration, route, robot confirmation, credential lifecycle, map assignment and Tour reservation, robot command, schedule block and system reservation release, POI discard, map retirement, POI narration approval, POI retirement, account avatar, viewer vote, evidence photo, robot self-load map, robot map scan, robot host identity, mapping first preview, nav control, POI check run and robot bridge version schema.', 1;
 IF (SELECT COUNT(*) FROM dbo.Users WHERE NormalizedUsername=N'DEPLOYMENT.ADMIN') <> 1
     THROW 51002, 'Seed must be idempotent.', 1;
 IF HAS_PERMS_BY_NAME('dbo.AuditLogs', 'OBJECT', 'INSERT') <> 1
@@ -310,9 +339,25 @@ IF HAS_PERMS_BY_NAME('dbo.Robots', 'OBJECT', 'SELECT') <> 1
     OR HAS_PERMS_BY_NAME('dbo.Robots', 'OBJECT', 'UPDATE', 'FirstAcceptedSyncAt', 'COLUMN') <> 1
     OR HAS_PERMS_BY_NAME('dbo.Robots', 'OBJECT', 'UPDATE', 'FirstAcceptedMapKey', 'COLUMN') <> 1
     OR HAS_PERMS_BY_NAME('dbo.Robots', 'OBJECT', 'UPDATE', 'FirstAcceptedFrameId', 'COLUMN') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.Robots', 'OBJECT', 'UPDATE', 'LastHostId', 'COLUMN') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.Robots', 'OBJECT', 'UPDATE', 'LastHostname', 'COLUMN') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.Robots', 'OBJECT', 'UPDATE', 'HostSeenAt', 'COLUMN') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.Robots', 'OBJECT', 'UPDATE', 'HostMovedToRobotId', 'COLUMN') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.Robots', 'OBJECT', 'UPDATE', 'HostMovedAt', 'COLUMN') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.Robots', 'OBJECT', 'UPDATE', 'BridgeCommit', 'COLUMN') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.Robots', 'OBJECT', 'UPDATE', 'BridgeBuild', 'COLUMN') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.Robots', 'OBJECT', 'UPDATE', 'BridgeSeenAt', 'COLUMN') <> 1
     OR HAS_PERMS_BY_NAME('dbo.Robots', 'OBJECT', 'UPDATE') <> 0
     OR HAS_PERMS_BY_NAME('dbo.Robots', 'OBJECT', 'DELETE') <> 0
     THROW 51010, 'Runtime robot permissions must allow identity registration only.', 1;
+IF HAS_PERMS_BY_NAME('dbo.MappingSessions', 'OBJECT', 'SELECT') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.MappingSessions', 'OBJECT', 'INSERT') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.MappingSessions', 'OBJECT', 'UPDATE', 'LastPreviewAt', 'COLUMN') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.MappingSessions', 'OBJECT', 'UPDATE', 'FirstPreviewAt', 'COLUMN') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.MappingSessions', 'OBJECT', 'UPDATE', 'RobotId', 'COLUMN') <> 0
+    OR HAS_PERMS_BY_NAME('dbo.MappingSessions', 'OBJECT', 'UPDATE') <> 0
+    OR HAS_PERMS_BY_NAME('dbo.MappingSessions', 'OBJECT', 'DELETE') <> 0
+    THROW 51012, 'Runtime mapping session permissions must be column-limited UPDATE without DELETE (v1.29/v1.31).', 1;
 IF HAS_PERMS_BY_NAME('dbo.MapVersions', 'OBJECT', 'SELECT') <> 1
     OR HAS_PERMS_BY_NAME('dbo.MapVersions', 'OBJECT', 'INSERT') <> 1
     OR HAS_PERMS_BY_NAME('dbo.MapVersions', 'OBJECT', 'UPDATE') <> 0

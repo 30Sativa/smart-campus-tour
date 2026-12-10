@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from .commands import CommandExecutor, parse_poll_response
+from .commands import CommandExecutor, LoadMapCommand, parse_poll_response, readable_command
 from .http_client import HttpResponse, TransportFailure
 
 
@@ -110,11 +110,21 @@ class FleetCommandWorker:
         try:
             command = parse_poll_response(response.body)
         except ValueError as error:
-            self._note(f'Poll response ignored: {error}.')
-            return False
+            command_id, kind = readable_command(response.body)
+            if command_id is None:
+                # Nothing to answer: without a commandId no result can reach the backend.
+                self._note(f'Poll response ignored: {error}.')
+                return False
+            # An unknown kind (bridge older than the backend) or a bad field: fail it visibly, never silently.
+            self.executor.report_bad_command(command_id, kind, stream_id, str(error))
+            self._last_poll_success = self.monotonic()
+            return True
         self._last_poll_success = self.monotonic()
         if command is not None:
             self.executor.handle(command, stream_id)
+            if isinstance(command, LoadMapCommand):
+                # Flush LoadMap ACCEPTED + TERMINAL immediately on the same streamId before ConfigWatch reloads fleet_bridge.
+                self._flush_results()
         return True
 
     def _delay(self) -> float:
@@ -133,12 +143,26 @@ class FleetCommandWorker:
 
 def create_command_path(enabled: bool, create_navigator, create_transport, config: CommandWorkerConfig, map_key: str,
                         frame_id: str, stream_provider, on_log=None,
-                        goto_guard=None) -> tuple[CommandExecutor, FleetCommandWorker] | None:
+                        goto_guard=None, map_loader=None,
+                        mapper_factory=None, nav_controller=None,
+                        nav_transition_acquire=None, nav_transition_release=None,
+                        arrived_pose_provider=None, map_version_id=None) -> tuple[CommandExecutor, FleetCommandWorker] | None:
     """Telemetry-only unless enabled: with False nothing here is built, so nothing polls or sends a goal."""
     if not enabled:
         return None
-    executor = CommandExecutor(map_key, frame_id, create_navigator(), on_log=on_log, goto_guard=goto_guard)
-    return executor, FleetCommandWorker(config, executor, create_transport(), stream_provider, on_log)
+    transport = create_transport()
+    loader = map_loader(transport) if callable(map_loader) else map_loader
+    # (execute, is_active) of the ADR-0092 scan, or None.
+    mapping = mapper_factory(transport) if mapper_factory is not None else None
+    executor = CommandExecutor(map_key, frame_id, create_navigator(), on_log=on_log, goto_guard=goto_guard,
+                               map_loader=loader, mapper=mapping[0] if mapping else None,
+                               mapping_active=mapping[1] if mapping else None,
+                               nav_controller=nav_controller,
+                               nav_transition_acquire=nav_transition_acquire,
+                               nav_transition_release=nav_transition_release,
+                               arrived_pose_provider=arrived_pose_provider,
+                               map_version_id=map_version_id)
+    return executor, FleetCommandWorker(config, executor, transport, stream_provider, on_log)
 
 
 def _code(response: HttpResponse) -> str:

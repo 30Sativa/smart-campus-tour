@@ -83,6 +83,29 @@ public sealed class InvitationPrimitiveTests
     }
 
     [Fact]
+    public async Task EndedEarlyEmail_UsesSeparateSubject_AndNeverIncludesTheTechnicalReasonOrAccessData()
+    {
+        var config = Configuration();
+        var handler = new CaptureHandler(200, "{\"id\":\"preview\"}");
+        using var http = new HttpClient(handler);
+        await new ResendInvitationEmailSender(http, config, new InvitationCodeService(config)).SendTourCancelledAsync(new(
+            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "rep@example.test", "<b>Tour</b>",
+            new DateTimeOffset(2026, 11, 27, 2, 0, 0, TimeSpan.Zero), "secret technical reason", EndedEarly: true), default);
+        using var json = JsonDocument.Parse(handler.Body!);
+        Assert.Contains("Buổi tham quan đã kết thúc sớm", json.RootElement.GetProperty("subject").GetString());
+        foreach (var key in new[] { "html", "text" })
+        {
+            var body = json.RootElement.GetProperty(key).GetString()!;
+            Assert.Contains("27/11/2026 09:00", body);
+            Assert.Contains("Nhà trường sẽ liên hệ lại về buổi bù (nếu có).", body);
+            Assert.DoesNotContain("bị hủy", body); Assert.DoesNotContain("secret technical reason", body);
+            Assert.DoesNotContain("https://", body); Assert.DoesNotContain("/tour/", body);
+            Assert.DoesNotContain("Mã truy cập", body);
+        }
+        Assert.Contains("&lt;b&gt;Tour&lt;/b&gt;", json.RootElement.GetProperty("html").GetString());
+    }
+
+    [Fact]
     public async Task CancelEmail_CarriesTourTimeReasonAndContact_ButNoLinkOrCode()
     {
         var config = Configuration(); var codec = new InvitationCodeService(config);
@@ -139,6 +162,43 @@ public sealed class InvitationPrimitiveTests
     }
 
     [Fact]
+    public async Task FirstInvitation_DoesNotClaimAnEarlierCodeWasRevoked()
+    {
+        var (subject, html, text) = await SendInvitation("Nguyễn Văn A", "Lớp 12A1", "THPT Thử", sharedViewing: false,
+            start: new DateTimeOffset(2026, 10, 9, 2, 0, 0, TimeSpan.Zero));
+        Assert.StartsWith("Lời mời tham quan: ", subject);
+        foreach (var body in new[] { Visible(html), text })
+        {
+            Assert.DoesNotContain("Mã truy cập mới", body);
+            Assert.DoesNotContain("bị thu hồi", body);
+            Assert.Contains("gửi lại email giữ nguyên mã", body);
+        }
+    }
+
+    [Fact]
+    public async Task ReissuedCode_SaysItReplacesTheRevokedCode_InSubjectHtmlAndPlainText()
+    {
+        var start = new DateTimeOffset(2026, 10, 9, 18, 30, 0, TimeSpan.Zero);
+        var (subject, html, text) = await SendInvitation("Nguyễn Văn A", "Lớp 12A1", "THPT Thử", sharedViewing: false,
+            start: start, accessVersion: 2);
+        Assert.Equal($"Mã truy cập mới: {RiskyTour}, 10/10 01:30", subject);
+        AssertBothBodies(html, text,
+        [
+            "Mã truy cập mới",
+            "Mã truy cập trước đây của bạn đã bị thu hồi và không còn dùng được. Hãy dùng mã mới bên dưới.",
+            "Mã này thay cho mã cũ và dùng lại được trong hạn lời mời.",
+            "Xin chào Nguyễn Văn A", "Vào Tour", "10/10/2026 01:30", "Không chia sẻ mã", Footer
+        ]);
+        foreach (var body in new[] { Visible(html), text })
+        {
+            Assert.DoesNotContain("gửi lại email giữ nguyên mã", body);
+            Assert.DoesNotContain("Lời mời tham quan campus", body);
+        }
+        Assert.Contains("Mã truy cập cũ không còn dùng được.", html);
+        AssertNoLongDash(subject, html, text);
+    }
+
+    [Fact]
     public async Task SharedViewingInvitation_TellsTheRoomToUseTheProjectorMachine_InHtmlAndPlainText()
     {
         var (_, html, text) = await SendInvitation("Phòng chiếu A", "Lớp 11", "THPT Thử", sharedViewing: true,
@@ -181,15 +241,63 @@ public sealed class InvitationPrimitiveTests
         AssertNoLongDash(subject, html, text);
     }
 
+    [Fact]
+    public async Task RevokedEmail_GoesOnlyToTheRow_WithoutCodeOrLink_AndPlainTextMatchesHtml()
+    {
+        var config = Configuration();
+        var handler = new CaptureHandler(200, "{\"id\":\"preview\"}");
+        using var http = new HttpClient(handler);
+        var tour = Guid.NewGuid(); var invitation = Guid.NewGuid(); var attempt = Guid.NewGuid();
+        // 18:00 UTC on 20/11 is already 21/11 in Asia/Ho_Chi_Minh.
+        var result = await new ResendInvitationEmailSender(http, config, new InvitationCodeService(config)).SendInvitationRevokedAsync(new(
+            tour, invitation, attempt, "viewer@example.test", RiskyTour, new DateTimeOffset(2026, 11, 20, 18, 0, 0, TimeSpan.Zero),
+            "Nguyễn <An>", false), default);
+        Assert.Equal("ACCEPTED", result.Status);
+        Assert.Equal($"campus-tour/invitation-revoked/{attempt:D}", handler.IdempotencyKey);
+        using (var json = JsonDocument.Parse(handler.Body!))
+            Assert.Equal("viewer@example.test", Assert.Single(json.RootElement.GetProperty("to").EnumerateArray()).GetString());
+        var (subject, html, text) = Payload(handler);
+        Assert.Equal($"Mã truy cập của bạn đã bị thu hồi: {RiskyTour}, 21/11", subject);
+        Assert.Contains("Khoa &lt;CNTT&gt; &amp; &quot;AI&quot;", html); Assert.DoesNotContain("<CNTT>", html);
+        Assert.Contains("Nguyễn &lt;An&gt;", html); Assert.DoesNotContain("<An>", html);
+        Assert.Contains("LỜI MỜI DÀNH CHO", Visible(html)); Assert.Contains("Lời mời dành cho: Nguyễn <An>", text);
+        AssertBothBodies(html, text, ["Mã truy cập của bạn đã bị thu hồi", "Nguyễn <An>", RiskyTour,
+            "21/11/2026 01:00", "Mã truy cập trong email mời trước đây không còn dùng được",
+            "hãy liên hệ người đại diện của trường", "support@example.test", Footer]);
+        foreach (var body in new[] { html, text })
+        {
+            Assert.DoesNotContain("https://", body);
+            Assert.DoesNotContain("/tour/", body);
+            Assert.DoesNotContain(tour.ToString(), body);
+            Assert.DoesNotContain(invitation.ToString(), body);
+        }
+        AssertNoLongDash(subject, html, text);
+    }
+
+    [Fact]
+    public async Task RevokedEmail_ForSharedViewing_NamesTheRoom()
+    {
+        var config = Configuration();
+        var handler = new CaptureHandler(200, "{\"id\":\"preview\"}");
+        using var http = new HttpClient(handler);
+        await new ResendInvitationEmailSender(http, config, new InvitationCodeService(config)).SendInvitationRevokedAsync(new(
+            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "room@example.test", RiskyTour,
+            new DateTimeOffset(2026, 11, 20, 2, 0, 0, TimeSpan.Zero), "Phòng chiếu A", true), default);
+        var (_, html, text) = Payload(handler);
+        Assert.Contains("PHÒNG XEM CHUNG", Visible(html)); Assert.Contains("Phòng xem chung: Phòng chiếu A", text);
+        AssertBothBodies(html, text, ["Phòng chiếu A",
+            "Mã truy cập của phòng xem chung này không còn dùng được", Footer]);
+    }
+
     private static async Task<(string Subject, string Html, string Text)> SendInvitation(string recipientName, string group, string school,
-        bool sharedViewing, DateTimeOffset start)
+        bool sharedViewing, DateTimeOffset start, int accessVersion = 1)
     {
         var config = Configuration(); var codec = new InvitationCodeService(config);
-        var id = Guid.NewGuid(); var code = codec.Create(id, 1);
+        var id = Guid.NewGuid(); var code = codec.Create(id, accessVersion);
         var handler = new CaptureHandler(200, "{\"id\":\"preview\"}");
         using var http = new HttpClient(handler);
         await new ResendInvitationEmailSender(http, config, codec).SendAsync(new(Guid.NewGuid(), id, Guid.NewGuid(), "viewer@example.test",
-            RiskyTour, start, start.AddDays(1), 1, code.Protected, recipientName, group, school, sharedViewing), default);
+            RiskyTour, start, start.AddDays(1), accessVersion, code.Protected, recipientName, group, school, sharedViewing), default);
         return Payload(handler);
     }
 

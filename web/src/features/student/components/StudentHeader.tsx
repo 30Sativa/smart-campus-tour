@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { usePageTitle } from '../../../components/ui/use-page-title'
 import { LogOut, Moon, Sun } from 'lucide-react'
 import { useThemeStore } from '../../../stores/theme-store'
@@ -15,6 +16,8 @@ interface StudentHeaderProps {
   liveLabel?: string
   /** Right-hand label when there is no named student session, e.g. the invitation type. */
   portalLabel?: string
+  /** A connection notice kept inside the sticky header, so the header never covers it while scrolling. */
+  notice?: ReactNode
 }
 
 /** The landing page's mark, so every surface opens with the same brand. */
@@ -31,17 +34,20 @@ export function StudentHeader({
   leaveDisabled = false,
   liveLabel = 'Trực tiếp',
   portalLabel = 'Cổng tham quan học sinh',
+  notice,
 }: StudentHeaderProps) {
   usePageTitle(tourName)
-  const theme = useThemeStore((state) => state.theme)
-  const toggleTheme = useThemeStore((state) => state.toggleTheme)
+  const theme = useThemeStore((s) => s.theme)
+  const toggleTheme = useThemeStore((s) => s.toggleTheme)
+  // The app-wide theme store, so the choice carries over from the public pages and back.
+  const themeLabel = theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'
   const themeButton = (
-    <button type="button" className="st-theme" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Chuyển sang nền sáng' : 'Chuyển sang nền tối'} title={theme === 'dark' ? 'Nền sáng' : 'Nền tối'}>
-      {theme === 'dark' ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
+    <button type="button" className="st-icon-btn st-theme" onClick={toggleTheme} aria-label={themeLabel} title={themeLabel}>
+      {theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
     </button>
   )
   const leaveButton = onLeave && (
-    <button type="button" onClick={onLeave} disabled={leaveDisabled} aria-label={leaveLabel} title="Thoát phiên tham quan" className="st-leave">
+    <button type="button" onClick={onLeave} disabled={leaveDisabled} aria-label={leaveLabel} title="Rời buổi tham quan" className="st-leave">
       <LogOut size={16} aria-hidden="true" />
       <span>{leaveLabel}</span>
     </button>
@@ -64,7 +70,6 @@ export function StudentHeader({
 
         {session ? (
           <div className="st-user">
-            {themeButton}
             <div className="st-user__text">
               <p className="st-user__name">{session.studentName}</p>
               <p className="st-user__meta">
@@ -72,16 +77,18 @@ export function StudentHeader({
               </p>
             </div>
             <div className="st-avatar" aria-hidden="true">{session.studentName.trim().charAt(0)}</div>
+            {themeButton}
             {leaveButton}
           </div>
         ) : (
           <div className="st-user">
-            {themeButton}
             <div className="st-portal">{portalLabel}</div>
+            {themeButton}
             {leaveButton}
           </div>
         )}
       </div>
+      {notice}
     </header>
   )
 }

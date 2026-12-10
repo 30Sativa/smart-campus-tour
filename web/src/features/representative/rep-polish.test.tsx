@@ -90,7 +90,7 @@ describe('registration of a cancelled Tour (item 2)', () => {
   it('carries one neutral "Buổi đã hủy" label and no approval label', async () => {
     vi.mocked(representativeApi.registration).mockResolvedValue(detail({ tourState: 'CANCELLED', tourCancelReason: systemCancel }))
     renderAt('/dai-dien/dang-ky/record')
-    const header = (await screen.findByRole('heading', { name: 'Buổi thư viện', level: 1 })).closest('header')!
+    const header = (await screen.findByRole('heading', { name: 'Buổi thư viện', level: 2 })).closest('header')!
     expect(within(header).getByText('Buổi đã hủy')).toHaveClass('rep-badge--muted')
     expect(within(header).queryByText('Có dòng đã duyệt')).toBeNull()
     expect(within(header).queryByText('Đã hủy')).toBeNull()
@@ -108,7 +108,7 @@ describe('registration of a cancelled Tour (item 2)', () => {
   })
   it('still shows the approval label for a Tour that goes ahead', async () => {
     renderAt('/dai-dien/dang-ky/record')
-    const header = (await screen.findByRole('heading', { name: 'Buổi thư viện', level: 1 })).closest('header')!
+    const header = (await screen.findByRole('heading', { name: 'Buổi thư viện', level: 2 })).closest('header')!
     expect(within(header).getByText('Có dòng đã duyệt')).toBeInTheDocument()
     expect(within(header).queryByText('Buổi đã hủy')).toBeNull()
   })

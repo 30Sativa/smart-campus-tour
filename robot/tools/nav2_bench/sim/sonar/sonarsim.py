@@ -4,10 +4,10 @@ Runs beside fakebot2 (which must publish its map scan on NAVSIM_SCAN_TOPIC, not 
 /robot_01/scan) and reads the TRUE pose from /robot_01/odom (fakebot's odom frame is
 the map frame).
 
-- Obstacles (NAVSIM_SONAR_OBST "kind,x,y,r[,t_on[,t_off[,vx,vy]]];..."): circles that
-  are NOT in the Nav2 map. kind "low" is under the LiDAR plane (0.47 m): only the
-  sonars see it. kind "tall" (a person) is added to /robot_01/scan as well. Times are
-  seconds after the first goal starts executing; vx, vy move it (m/s).
+- Obstacles (NAVSIM_SONAR_OBST, sim/world.py): what is NOT in the Nav2 map. kind "low" is under the
+  LiDAR plane (0.47 m): only the sonars (and depthsim) see it. "tall" (a post) and "person" (two legs,
+  shoes, torso) join /robot_01/scan where they cross the LiDAR plane. Times are seconds after the
+  first goal starts executing; vx, vy move it (m/s); @d makes it appear when the robot comes close.
 - Sonars: the four URDF mounts (sensors.xacro), a physical beam of +-NAVSIM_SONAR_BEAM
   deg (default 20), firmware sr04t.c timing (one sensor at a time, echo time, 60 ms
   gap, 45 ms echo timeout) and semantics (< 200 mm or no echo = invalid). Published
@@ -22,7 +22,7 @@ the map frame).
   NAVSIM_SONAR_FLOOR "lo:median:hi,..." per sonar (or "none"): every measurement without a closer
   echo returns a floor echo drawn from that triangle, and an object closer than 0.20 m (the blind
   zone) also returns the floor echo, as the 25/11 bag showed (box 0.14 m away, s2 read 0.72 m).
-  NAVSIM_SONAR_DEAD "4" (comma list): sonars that never return a valid echo (s4 is broken).
+  NAVSIM_SONAR_DEAD "4" (comma list): sonars that never return a valid echo (s4 before PCB V2).
 - Faults: NAVSIM_SONAR_SPURIOUS (probability that a measurement is a random valid
   0.25-0.80 m echo), NAVSIM_SONAR_SILENT_AT (seconds after goal start; the "bridge"
   stops publishing sonar), NAVSIM_SONAR_OFF=1 (no sonar at all).
@@ -45,6 +45,10 @@ from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import LaserScan, Range
 from tf2_msgs.msg import TFMessage
 
+import sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import world  # noqa: E402  (nav2_bench/sim/world.py: what is not in the map, shared with depthsim.py)
+
 HALF_L, HALF_W = 0.4010999755, 0.2814   # local_costmap footprint (nav2_params_v3.yaml)
 # sensors.xacro: x, y, yaw (pitch 4 deg down is ignored in 2D)
 SONARS = [(0.388507690, 0.268345645, math.radians(45)), (0.388407690, -0.268354355, math.radians(-45)),
@@ -56,27 +60,6 @@ LIDAR_X = -0.0014
 
 def env_f(name, default):
     return float(os.environ.get(name, default))
-
-
-class Obstacle:
-    def __init__(self, spec):
-        f = spec.split(',')
-        self.kind = f[0].strip()
-        assert self.kind in ('low', 'tall'), spec
-        self.x0, self.y0, self.r = (float(v) for v in f[1:4])
-        self.t_on = float(f[4]) if len(f) > 4 and f[4] else -1e9
-        self.t_off = float(f[5]) if len(f) > 5 and f[5] else 1e9
-        self.vx = float(f[6]) if len(f) > 6 else 0.0
-        self.vy = float(f[7]) if len(f) > 7 else 0.0
-
-    def at(self, tg):
-        """(x, y) at goal-time tg, or None when absent. Before any goal: tg is None."""
-        if tg is None:
-            return (self.x0, self.y0) if self.t_on < 0 else None
-        if not (self.t_on <= tg < self.t_off):
-            return None
-        dt = tg - max(self.t_on, 0.0)
-        return self.x0 + self.vx * dt, self.y0 + self.vy * dt
 
 
 def footprint_clearance(pose, px, py, r):
@@ -102,7 +85,7 @@ class SonarSim(Node):
         yy, xx = np.nonzero(self.occ)
         self.wall_x = self.org[0] + (xx + 0.5) * self.res
         self.wall_y = self.org[1] + (yy + 0.5) * self.res
-        self.obst = [Obstacle(s) for s in filter(None, os.environ.get('NAVSIM_SONAR_OBST', '').split(';'))]
+        self.obst = world.load(os.environ.get('NAVSIM_SONAR_OBST', ''))
         self.beam = math.radians(env_f('NAVSIM_SONAR_BEAM', 20.0))
         self.spurious = env_f('NAVSIM_SONAR_SPURIOUS', 0.0)
         self.silent_at = env_f('NAVSIM_SONAR_SILENT_AT', 1e9)
@@ -167,10 +150,16 @@ class SonarSim(Node):
             self.t_goal0 = self.now()
             self.get_logger().info('goal executing: obstacle clock starts')
 
-    def circles(self, kinds):
-        tg = self.tg()
-        out = [(p[0], p[1], o.r) for o in self.obst if o.kind in kinds for p in [o.at(tg)] if p is not None]
-        return np.array(out).reshape(-1, 3)
+    def circles(self, kinds, z=None, tg=False):
+        """Circles of the things of these kinds: cut at height z (the LiDAR plane), else everything up to
+        0.35 m (what the sonars hear and the bumper meets: a person's shins and shoes). tg: goal time to place
+        them at (default now)."""
+        tg, out = (self.tg() if tg is False else tg), []
+        for o in self.obst:
+            if o.kind in kinds:
+                parts = o.parts(tg, self.pose)
+                out += world.cut(parts, z) if z is not None else world.near_floor(parts)
+        return np.array(out, float).reshape(-1, 3)
 
     # -- sonar ----------------------------------------------------------------
     def measure(self, i):
@@ -187,7 +176,7 @@ class SonarSim(Node):
         ok = (ix >= 0) & (iy >= 0) & (ix < self.occ.shape[1]) & (iy < self.occ.shape[0])
         hit = np.zeros(ok.shape, bool)
         hit[ok] = self.occ[iy[ok], ix[ok]]
-        for cx, cy, r in self.circles(('low', 'tall')):
+        for cx, cy, r in self.circles(('low', 'tall', 'person')):
             hit |= np.hypot(px - cx, py - cy) <= r
         d = steps[hit.argmax(1)][hit.any(1)]
         return float(d.min()) if d.size else None
@@ -243,7 +232,11 @@ class SonarSim(Node):
 
     # -- LiDAR: tall obstacles join the map scan --------------------------------
     def on_scan(self, m):
-        tall = self.circles(('tall',))
+        # where the people were when the scan was taken (its stamp), not when this callback runs: a busy CPU
+        # delays it, and a person walking 0.9 m/s is 0.2 m off after 0.2 s (sim 27/11/2026)
+        stamp = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
+        tall = self.circles(('tall', 'person'), world.LIDAR_Z,
+                            None if self.t_goal0 is None else stamp - self.t_goal0)
         if self.pose is not None and len(tall):
             x, y, th = self.pose
             lx, ly = x + LIDAR_X * math.cos(th), y + LIDAR_X * math.sin(th)
@@ -265,7 +258,7 @@ class SonarSim(Node):
         if self.pose is None:
             return
         row = [self.now(), *self.pose]
-        for kinds in (('low',), ('tall',)):
+        for kinds in (('low',), ('tall', 'person')):
             c = self.circles(kinds)
             row.append(float(footprint_clearance(self.pose, c[:, 0], c[:, 1], c[:, 2]).min())
                        if len(c) else float('inf'))

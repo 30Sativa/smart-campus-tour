@@ -1,5 +1,9 @@
 # ADR-0066: One rule for "robot ready on a map version"
 
+> **Update (2026-12-07, [ADR-0090](0090-robot-self-loads-assigned-map.md)):** Assigning a map now enqueues a `LoadMap` command so the robot self-downloads, verifies, and loads its map package automatically without manual `robot map use` or hand-entered `MapKey`/`FrameId`. Deployment checks verify machine load state (`MAP_LOAD_PENDING`, `MAP_LOAD_FAILED`, `MAP_NOT_LOADED`) and telemetry after `MapLoadedAt`, leaving `LocalizationPassed` as the sole human checkbox. `IsDispatchEnabled` still turns off automatically on map change and never re-enables automatically.
+
+> **Update (2026-12-09, [ADR-0092](0092-robot-scans-map-from-web.md)):** A robot that holds no map can scan a new map from the web. While its mapping session is RUNNING or SAVING the robot is MAPPING: not ready (it holds no map), its map assignment is refused (`ROBOT_MAPPING`) and no LoadMap reaches it. "Connection confirmed" (`FirstAcceptedSyncAt`) is now also set by the robot's first authenticated command poll with its current key, so a robot without a map can be connected; readiness still needs a report on the assigned map.
+
 - **Status:** Accepted 23/11/2026 by the repository owner through the task brief for this change (decisions 1–7 of
   the Technical-area brief). Backend in PR 1 (`feature/claude/be-robot-map-readiness`); web in PR 2 and PR 3. No
   physical robot behaviour was tested by this change.
@@ -44,8 +48,9 @@ Only dispatch had it right; that rule becomes the shared one.
    1. it is not deactivated (`ROBOT_DEACTIVATED`);
    2. its connection is confirmed, `FirstAcceptedSyncAt` is set (`ROBOT_CONNECTION_UNCONFIRMED`);
    3. `AssignedMapVersionId == M.Id` (`ROBOT_MAP_NOT_ASSIGNED`);
-   4. its newest deployment check on any map has `MapVersionId == M.Id`, localization and display passed, and the
-      package SHA-256 of M (`ROBOT_DEPLOYMENT_CHECK_REQUIRED`).
+   4. its newest deployment check on any map has `MapVersionId == M.Id`, localization and display passed, was
+      recorded at or after the current assignment (`CheckedAt >= MapAssignedAt`; round 5), and has the package SHA-256
+      of M (`ROBOT_DEPLOYMENT_CHECK_REQUIRED`).
 
    `RobotMapReadiness.Evaluate` (`backend/src/SmartCampus.Application/Features/MapPoi/Common/RobotMapReadiness.cs`)
    is the only implementation. Each failure carries a Vietnamese sentence naming the robot and, where relevant, the
@@ -131,5 +136,68 @@ Additive JSON fields, recorded in `docs/architecture.md` §3.4.6:
   robot's newest report refused with `MAP_CONTEXT_MISMATCH`; while it is fresh by `SyncFreshness` and newer than the
   newest accepted report, the connection is `WRONG_MAP` with `lastRejectedReport` instead of `DISCONNECTED`. No schema,
   grant or Fleet Sync wire change (`docs/architecture.md` §3.4.6).
+- **A check counts only for the current assignment (round 5, 27/11/2026).** amr_01 had a PASS on Betea on 23/11, was
+  assigned Tầng 6 · tang-6, then Betea again on 26/11, and showed READY with no check since: the 23/11 PASS was still its
+  newest check on any map, because nobody checked it on tang-6. The same happened for v2 then v1 of one area. Decision 3
+  already required a PASS to rest on data received after the assignment; decision 1.4 now requires the same of the check
+  it reads. A PASS on M recorded before `MapAssignedAt` gives `ROBOT_DEPLOYMENT_CHECK_REQUIRED` with the usual sentence
+  and the detail "Lần kiểm tra đạt gần nhất trên {M} lúc {dd/MM HH:mm} có trước lần gán lúc {dd/MM HH:mm}, cần kiểm
+  lại."; `readiness.deploymentCheckedAt` is null for it. A null `MapAssignedAt` (older rows) keeps the earlier rule.
+  Saving the version already held does not change `MapAssignedAt` (decision 4), so it never undoes readiness. After
+  deploy, amr_01 is "Chưa sẵn sàng" until Technical Staff record a new check on Betea; its dispatch switch stays as it is,
+  as above.
+- **No map, activation or key change while the robot runs a Tour (round 5, 27/11/2026).** Changing or clearing the
+  assignment stops dispatch (decision 4), and `PollRobotCommand` needs dispatch, so a RUNNING Tour stalled with no reason
+  shown; deactivating and rotating the key cut the MiniPC off. When `Robots.CurrentTourId` names a RUNNING Tour, changing
+  or clearing the map (assigning the version already held is not a change), deactivating and rotating the key return 409
+  `ROBOT_IN_RUNNING_TOUR`: "Robot {code} đang chạy Tour {tên}. Kết thúc Tour (hoặc kết thúc sớm) rồi mới {đổi bản đồ /
+  ngừng sử dụng / đổi khóa}.", with one `blockers` item `{ code: "TOUR", message: tên }`. It is read behind the
+  `map-poi:robot-deployment:{robotId}` lock (and, for deactivation, `tour-robot-reservation:{robotId}` after it), which
+  Start holds while it claims the robot; rotation from the web now takes the deployment lock too. The CLI provisioner
+  (`campus_fleet_provisioner`, column-scoped, no access to `Tours`) is not checked: it is run on the machine on purpose. A robot held for inspection after its
+  Tour ended is not running. Stopping dispatch, revoking the key, releasing an inspection and recording a deployment check
+  are never refused (ADR-0049: the safer choice is always available). Lock order (round 6): web rotation and deactivation
+  take their robot locks before any `Robots` read, as Start does (web rotation finds the robot's id before its
+  transaction), and check the running Tour before the row version, so a race with Start ends in this 409 or in Start's
+  own refusal, never in a deadlock (SQL error 1205).
 - Deploy PR 1 together with PR 2 and PR 3: the web before PR 2 still offers the old free-form check, which the backend
   now refuses for an unassigned robot.
+
+## Update 2026-11-28
+
+### Context
+
+Phiếu v1.12 §3.2.b, Report 3 BR-28–30 and Report 4 §1.3 Table 5 need one map-specific readiness rule
+across POI verification, route tests, Tour preparation/Start and dispatch.
+
+### Decision
+
+Ready on map version M means active, current-key connection confirmed, assigned to M, and the newest deployment
+check across the robot's maps is PASS on M, with the matching package checksum and recorded at or after the
+current assignment. A robot holds at most one map version; a map area has at most one assigned robot.
+A deployment check is recorded only against the robot's assigned map. PASS additionally requires live telemetry
+on M since assignment and correct localization/display. POI verification and route tests select that ready robot.
+Changing/clearing the assignment atomically disables audited per-robot dispatch and requires reconfiguration
+and a new check. Dispatch also requires the server switch and on-robot permit (ADR-0049).
+
+### Rejected alternatives
+
+- Last PASS on any previously assigned map: can certify the wrong map or reuse evidence from before reassignment.
+- Manual robot choice for a POI test: allows a result from a robot that is not ready on the POI's exact map.
+- Separate reader/writer readiness rules: makes a selectable robot fail later, or admits an unsafe writer.
+
+### Consequences
+
+Writers/readers share `RobotMapReadiness` and cannot equate online with ready.
+Technical Staff must repeat deployment confirmation after an assignment change; the latest FAIL can remove readiness.
+Three switches increase the number of conditions to explain to an Operator.
+
+### Status / Notes
+
+Accepted; main `1b586a70` implements the shared evaluator and automatic dispatch-off behavior.
+**Partially supersedes ADR-0028, ADR-0032, ADR-0039 and ADR-0049**, within the readiness/assignment/dispatch scope above.
+Cited with ADR-0049 in Report 4 §1.3 Table 5.
+Code deliberately exempts legacy rows whose `MapAssignedAt` is null from the timestamp-ordering check.
+The business rule above follows Phiếu/BR-28; missing evidence is not a proven post-assignment PASS.
+The legacy exception is tracked as [change #471](https://github.com/30Sativa/smart-campus-tour/issues/471).
+No physical test or migration is claimed here.

@@ -148,7 +148,7 @@ describe('Staff home', () => {
     expect(within(section).getByText('1')).toBeInTheDocument()
     expect(within(section).queryByText(/Dòng 7/)).not.toBeInTheDocument()
     expect(within(section).getByText(/Hết hạn lúc/)).toBeInTheDocument()
-    fireEvent.click(within(section).getByRole('button', { name: 'Xem & duyệt yêu cầu đổi email dòng 3' }))
+    fireEvent.click(within(section).getByRole('button', { name: 'Xem yêu cầu đổi email dòng 3' }))
     expect(await screen.findByText('Không tải được đăng ký này.')).toBeInTheDocument()
     expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).endsWith('/api/staff/manage/registrations/registration-9'))).toBe(true)
   })
@@ -181,6 +181,27 @@ describe('Staff home', () => {
     expect(within(today).queryByText(/sẵn sàng/i)).not.toBeInTheDocument()
   })
 
+  it('leads each robot with its readiness from the robot list, the report second (round 7, 2.3)', async () => {
+    const readiness = (state: 'READY' | 'NOT_READY', mapLabel: string | null) => ({ state, reasonCode: null, reason: state === 'READY' ? null : 'Robot chưa kiểm tra triển khai.', mapVersionId: 'map-1', mapLabel, deploymentCheckedAt: null, reportingOnAssignedMap: true })
+    const fleetApi = vi.mocked(fetch).getMockImplementation()!
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => new URL(String(input), 'http://localhost').pathname === '/api/technical/physical-robots'
+      ? Response.json({ success: true, data: [
+        { robotCode: 'amr_01', displayName: 'AMR 01', readiness: readiness('READY', 'Betea · v1') },
+        { robotCode: 'amr_02', displayName: 'AMR 02', readiness: readiness('NOT_READY', 'Tầng 6 · v1') },
+      ] })
+      : fleetApi(input, init)))
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(['staff', 'fleet-telemetry'], { receivedAt: Date.now(), robots: [{ id: 'amr_02', name: 'AMR 02', syncFresh: true }] })
+    show(client)
+    const card = within(screen.getByRole('region', { name: 'Robot' }))
+    const first = within((await card.findByText('amr_01')).closest('li')!)
+    expect(first.getByText('Sẵn sàng · Betea · v1')).toBeInTheDocument()
+    const second = within(card.getByText('amr_02').closest('li')!)
+    expect(second.getByText('Chưa sẵn sàng · báo Kỹ thuật')).toBeInTheDocument()
+    expect(second.getByText('Đang báo cáo')).toBeInTheDocument()
+    expect(card.queryByText('Báo cáo gần đây không có nghĩa robot đã sẵn sàng.')).not.toBeInTheDocument()
+  })
+
   it('keeps the dashboard and previews the upcoming route when there is no Tour today', async () => {
     today = []
     const date = addCampusDays(campusDateKey(Date.now()), 1)
@@ -192,9 +213,13 @@ describe('Staff home', () => {
     }
     show()
     const line = await screen.findByText(/^Không có Tour nào đang chạy\. Hôm nay không có Tour nào\. Dữ liệu Tour đọc lúc \d{2}:\d{2}, tự cập nhật\./)
-    expect(line).toHaveAttribute('role', 'status')
+    // The status line wraps its words in a span beside the icon; the live region is the line itself.
+    expect(line.closest('[role="status"]')).not.toBeNull()
     const summary = screen.getByLabelText('Tóm tắt hôm nay')
     expect(within(summary).getAllByText('0')).toHaveLength(3)
+    // The headline row: one card per figure, each labelled.
+    expect(within(summary).getAllByRole('term').map(term => term.textContent))
+      .toEqual(['Tour hôm nay', 'Đang diễn ra hôm nay', 'Đã chốt hôm nay', 'Đăng ký chờ duyệt'])
     const planned = screen.getByRole('region', { name: 'Tuyến Tour dự kiến' })
     const diagram = await within(planned).findByRole('region', { name: 'Sơ đồ tuyến theo thứ tự điểm dừng' })
     expect(within(diagram).getAllByRole('listitem')).toHaveLength(2)
@@ -203,7 +228,11 @@ describe('Staff home', () => {
     const chart = screen.getByRole('region', { name: 'Lịch Tour 7 ngày' })
     expect(within(chart).getByText('1 Tour theo ngày bắt đầu')).toBeInTheDocument()
     const schedule = screen.getByRole('region', { name: 'Tour sắp tới' })
+    // Route and robots first, then the seven-day chart, then the Tour lists beside the queue.
     expect(chart.compareDocumentPosition(schedule) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(planned.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // With a Tour to show, the empty map and its Tạo Tour stay away.
+    expect(within(planned).queryByText('Chưa có Tour trong lịch sắp tới')).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Tour hôm nay' })).not.toBeInTheDocument()
     expect(screen.queryByText(/\(0\)/)).not.toBeInTheDocument()
     expect(screen.getAllByText(/Hôm nay không có Tour nào/)).toHaveLength(1)
@@ -214,7 +243,26 @@ describe('Staff home', () => {
     show()
     const planned = await screen.findByRole('region', { name: 'Tuyến Tour dự kiến' })
     expect(await within(planned).findByText('Sơ đồ sẽ hiển thị khi có Tour trong lịch sắp tới.')).toBeInTheDocument()
+    // The empty map offers the two ways forward: the schedule, and a new Tour.
+    expect(await within(planned).findByText('Chưa có Tour trong lịch sắp tới')).toBeInTheDocument()
+    expect(within(planned).getByRole('link', { name: 'Xem lịch Tour' })).toHaveAttribute('href', '/staff/schedule')
+    expect(within(planned).getByRole('link', { name: 'Tạo Tour' })).toHaveAttribute('href', '/staff/manage/tours/new')
+    // The robots sit beside the route, in the same "Bây giờ" block.
+    expect(within(screen.getByRole('region', { name: 'Bây giờ' })).getByRole('region', { name: 'Robot' })).toBeInTheDocument()
     expect(await within(screen.getByRole('region', { name: 'Lịch Tour 7 ngày' })).findByText('0 Tour theo ngày bắt đầu')).toBeInTheDocument()
+  })
+
+  it("makes Tạo Tour the page's one filled button; a running Tour and each row's next step are secondary", async () => {
+    const day = campusDateKey(Date.now())
+    running = [tourRow('tour-run', 'Tour đang chạy', 'RUNNING', { scheduledStartAt: dayStart(day),
+      execution: { operationalStatus: 'NORMAL', assistanceReason: null, currentStep: 'OBSERVING', commandState: 'ARRIVED', needsReconcile: false } })]
+    today = [{ ...READY_TOUR, scheduledStartAt: dayStart(day) }]
+    show()
+    expect(within(await screen.findByRole('region', { name: 'Tour đang chạy' })).getByRole('link', { name: 'Xem chi tiết Tour' })).toHaveAttribute('href', '/staff/live/tour-run')
+    expect(await screen.findByRole('link', { name: 'Mở Tour' })).toBeInTheDocument()
+    const filled = [...screen.getAllByRole('link'), ...screen.getAllByRole('button')].filter(element => element.className.includes('bg-[#2d719e]'))
+    expect(filled.map(element => element.textContent)).toEqual(['Tạo Tour'])
+    expect(screen.getByRole('button', { name: 'Ẩn hàng chờ' })).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('links each Tour name to its Tour page', async () => {
@@ -227,6 +275,8 @@ describe('Staff home', () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = new URL(String(input), 'http://localhost')
       if (url.searchParams.get('from') && url.searchParams.get('size') === '100') return page(today)
+      // Today's Tour is the next one, so the route map asks for its detail; a list page is not a detail.
+      if (url.pathname.startsWith('/api/staff/manage/tours/')) return new Response('{}', { status: 404 })
       return page([])
     })
     show()
