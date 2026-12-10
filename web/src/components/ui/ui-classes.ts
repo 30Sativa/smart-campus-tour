@@ -61,9 +61,8 @@ export const tileClass = 'rounded-xl border border-[#edf2f7] bg-[#f8fafc]'
 
 /* ── Soft console look, shared by the Staff and Admin shells ─────────────── */
 
-/** The shell's ground: off-white with a few faint blue washes for the frosted sidebar to blur. */
-export const softConsoleGround =
-  'bg-[#f4f7fb] bg-[radial-gradient(38rem_30rem_at_-6%_-8%,rgba(96,165,250,0.30),transparent_70%),radial-gradient(30rem_26rem_at_8%_105%,rgba(147,197,253,0.32),transparent_70%),radial-gradient(40rem_30rem_at_100%_0%,rgba(191,219,254,0.35),transparent_70%)] text-[#2d3748]'
+/** The shell's ground: a flat off-white, so panels carry the structure and not a decorative gradient. */
+export const softConsoleGround = 'bg-[#f4f7fb] text-[#2d3748]'
 
 /**
  * The scroll area of a soft console: every panel (`ct-panel`) becomes a borderless

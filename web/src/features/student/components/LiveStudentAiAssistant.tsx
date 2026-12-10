@@ -1,3 +1,4 @@
+import { Bot, GraduationCap, MapPin, School, Wallet } from 'lucide-react'
 import { AiChatPanel, type AiPrefill, type AiTopic, type AiWelcome } from './StudentAiAssistant'
 import { useLiveStudentAiChat } from '../ai/use-live-student-ai-chat'
 import { MAX_QUESTION_LENGTH } from '../ai/student-ai-api'
@@ -9,10 +10,10 @@ const WAITING_SUGGESTIONS = [...ADMISSION_2026, 'OJT là gì?']
 const TOUR_SUGGESTIONS = ['Robot dùng cảm biến gì?', 'Chuyến tham quan kéo dài bao lâu?']
 
 const TOPICS: AiTopic[] = [
-  { icon: '🎓', label: 'Ngành học', question: 'Trường có những ngành nào?' },
-  { icon: '💰', label: 'Học phí', question: 'Học phí năm 2026 bao nhiêu?' },
-  { icon: '🤖', label: 'Robot', question: 'Robot dẫn đường hoạt động thế nào?' },
-  { icon: '🏫', label: 'Đời sống', question: 'Đời sống sinh viên ở trường thế nào?' },
+  { icon: <GraduationCap size={18} />, label: 'Ngành học', question: 'Trường có những ngành nào?' },
+  { icon: <Wallet size={18} />, label: 'Học phí', question: 'Học phí năm 2026 bao nhiêu?' },
+  { icon: <Bot size={18} />, label: 'Robot', question: 'Robot dẫn đường hoạt động thế nào?' },
+  { icon: <School size={18} />, label: 'Đời sống', question: 'Đời sống sinh viên ở trường thế nào?' },
 ]
 
 /** Suggestions for the moment: the stop the robot is at first, then the tour and 2026 admission. */
@@ -26,7 +27,7 @@ function aiWelcome(poiName?: string): AiWelcome {
     title: 'Chào bạn! Mình là trợ lý AI của chuyến tham quan.',
     intro: 'Hỏi mình về ngành học, tuyển sinh 2026, đời sống sinh viên, robot dẫn đường hoặc điểm đang xem. Chọn một chủ đề để bắt đầu:',
     topics: poiName
-      ? [{ icon: '📍', label: 'Điểm đang xem', question: `${poiName} có gì đặc biệt?` }, ...TOPICS.slice(0, 3)]
+      ? [{ icon: <MapPin size={18} />, label: 'Điểm đang xem', question: `${poiName} có gì đặc biệt?` }, ...TOPICS.slice(0, 3)]
       : TOPICS,
   }
 }
