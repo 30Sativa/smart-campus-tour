@@ -234,8 +234,16 @@ class YawCorrectionTests(unittest.TestCase):
     def test_front_left_and_right_are_corrected_too_and_clamped_to_the_limit(self):
         front = PoiTarget('f', 'Sảnh', 0.0, 0.0, 'FRONT', 0.0)
         self.assertEqual(self.arrive(front, 15.0), [('angle', -15.0, 0.0)])
-        edge = PoiTarget('l', 'Lab', 0.0, 0.0, 'ANGLE:165,0', 0.0)
-        self.assertEqual(self.arrive(edge, -15.0), [('angle', 170.0, 0.0)])
+        edge = PoiTarget('l', 'Lab', 0.0, 0.0, 'ANGLE:145,0', 0.0)
+        self.assertEqual(self.arrive(edge, -25.0), [('angle', 160.0, 0.0)])
+
+    def test_a_stored_pan_past_the_robot_limit_goes_to_160_and_says_so(self):
+        logs = []
+        far = PoiTarget('x', 'Kho', 0.0, 0.0, 'ANGLE:-165,5', 0.0)
+        self.assertEqual(self.arrive(far, 0.0, max_deg=0.0, logs=logs), [('angle', -160.0, 5.0)])
+        self.assertTrue(any('PAN held at -160' in line for line in logs), logs)
+        self.assertEqual(self.arrive(PoiTarget('y', 'Kho', 0.0, 0.0, 'ANGLE:160,0', 0.0), 0.0, max_deg=0.0),
+                         [('angle', 160.0, 0.0)])
 
     def test_wraps_across_pi(self):
         self.assertAlmostEqual(yaw_correction_deg(math.radians(175), math.radians(-175)), -10.0)

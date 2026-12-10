@@ -5,3 +5,4 @@ build/
 .env
 evals/reports/
 evals/recorded/partial-*.json
+pois-export*.json

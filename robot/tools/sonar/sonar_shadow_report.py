@@ -4,8 +4,8 @@
   python3 robot/tools/sonar/sonar_shadow_report.py <bag_dir> [--ns /robot_01] [--min-scale 0.95]
 
 Pairs each collision_monitor output (cmd_vel_sonar_shadow in shadow mode, cmd_vel_sonar
-in enforce mode) with the controller command it came from (cmd_vel_ctrl, the latest
-one before it) and lists the episodes where the output was slower than --min-scale of
+in enforce mode) with the controller command it came from (cmd_vel_ctrl, the one nearest
+in time: see pair_commands) and lists the episodes where the output was slower than --min-scale of
 the input: start time, duration, smallest scale, whether it reached a full stop, and
 the sonar readings at that moment. Also: Nav2 goal results in the bag, and per-sonar
 valid share and new measurements per second. robot/docs/sonar-perception.md section 8.
@@ -26,6 +26,30 @@ def scale_of(cin, cout):
     if abs(vin) >= abs(win):
         return abs(vout) / abs(vin)
     return abs(wout) / abs(win)
+
+
+def pair_commands(ctrl, guard, max_gap=0.05):
+    """ctrl, guard: [(t, (v, w))] in time order -> [(t, (v,w) in, (v,w) out)] (pure, tested).
+
+    collision_monitor answers each controller command within milliseconds, and the
+    controller sends one every 50-100 ms. The recorder may store the output a little BEFORE
+    its command (two topics, two DDS paths), and at the end of a goal two commands can come
+    in the same millisecond (the last one and the zero). Pairing with the latest command
+    before the output then puts the new output against the old command, and every change of
+    command (start, stop, the end of a goal) shows up as a one-command "slow-down" that never
+    happened (replays 29/11/2026). So each output is paired with the command within max_gap
+    it fits best: one it passes unchanged if there is one. A real slow-down differs from all
+    of them (the command barely changes in 100 ms). Outputs with no command within max_gap
+    are left out."""
+    pairs, lo = [], 0
+    for t, cout in guard:
+        while lo < len(ctrl) and ctrl[lo][0] < t - max_gap:
+            lo += 1
+        near = [c for tc, c in ctrl[lo:lo + 8] if abs(tc - t) <= max_gap]
+        if near:
+            fit = max(near, key=lambda c: 2.0 if (s := scale_of(c, cout)) is None else min(s, 1.0))
+            pairs.append((t, fit, cout))
+    return pairs
 
 
 def episodes(pairs, min_scale=0.95, gap=0.5):
@@ -78,12 +102,7 @@ def main():
         print('no collision_monitor output in the bag (sonar_mode off, or topics not recorded)')
         return 1
     t_first = min(t for t, _ in ctrl + guard)
-    pairs, i = [], 0
-    for t, cout in guard:
-        while i + 1 < len(ctrl) and ctrl[i + 1][0] <= t:
-            i += 1
-        if ctrl and ctrl[i][0] <= t:
-            pairs.append((t, ctrl[i][1], cout))
+    pairs = pair_commands(ctrl, guard)
     sonar = {i: [(t, m.range) for t, m in d[f'{ns}/ultrasonic/sonar{i}/range']] for i in range(1, 5)}
 
     def reading_at(i, t):

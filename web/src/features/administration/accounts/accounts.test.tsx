@@ -122,7 +122,7 @@ describe('Admin Account Management', () => {
 
     await waitFor(() => expect(fetchMock.mock.calls.some(([input, init]) => String(input).includes('/api/admin/accounts') && init?.method === 'POST')).toBe(true))
     expect(createdPayload).toEqual({ username: 'new.staff', fullName: 'New Staff', role, initialPassword: 'one-time-secret' })
-    expect(await screen.findByRole('status')).toHaveTextContent('Đã tạo tài khoản')
+    expect(await within(screen.getByRole('region', { name: 'Thông báo' })).findByRole('status')).toHaveTextContent('Đã tạo tài khoản')
     expect(screen.queryByLabelText('Mật khẩu ban đầu')).toBeNull()
     await waitFor(() => expect(listCalls).toBeGreaterThan(1))
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true)
@@ -214,6 +214,8 @@ describe('Admin Account Management', () => {
       for (const element of accountElements) expect(within(element as HTMLElement).queryByRole('button')).toBeNull()
     }
 
+    // A row action stays secondary; the danger tone is kept for the confirmation it opens.
+    for (const button of screen.getAllByRole('button', { name: 'Vô hiệu hóa staff.user' })) expect(button.className).not.toContain('bg-[#fff1ef]')
     fireEvent.click(screen.getAllByRole('button', { name: 'Vô hiệu hóa staff.user' })[0])
     let dialog = await screen.findByRole('dialog', { name: 'Vô hiệu hóa tài khoản?' })
     expect(within(dialog).getByText(/không xóa tài khoản/)).toBeInTheDocument()

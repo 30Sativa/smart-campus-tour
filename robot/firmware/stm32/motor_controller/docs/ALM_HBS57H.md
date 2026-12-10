@@ -96,8 +96,8 @@ Code: `Core/Src/motor/motor_alarm.c` (GPIO, SysTick),
   có, mỗi lần bật contactor `trips` sẽ tăng — mục 5 bước 4 kiểm tra việc này.
 - Chưa có xử lý tự động nào. Encoder (từ 20/11/2026) là một module riêng cạnh
   `motor_alarm` với các trường FB 28–32 (`docs/ENCODER_HBS57H.md`). Phần này
-  không đổi. `MotorEncoder_Init()` chạy trước `MotorAlarm_Init()` vì PC6
-  cũng nằm ở GPIOC.
+  không đổi. Mọi chân GPIOC khác (PCB V2: STEP đầu quay PC4/PC6 trong `Head_Init()`; PCB đầu:
+  encoder PC6) được khởi tạo trước `MotorAlarm_Init()`.
 
 ## 5. Kiểm tra sau khi hàn
 

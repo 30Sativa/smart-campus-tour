@@ -56,7 +56,7 @@ public sealed class RouteViewerVoteSqlTests
     }
 
     [SchemaV11Fact]
-    public async Task AVotingRoute_IsSavedOnlyWithThreeToFourPOIs_LongEnoughDwell_AndTheReturnToStart()
+    public async Task AVotingRoute_RequiresAtLeastThreePOIs_LongEnoughDwell_AndTheReturnToStart()
     {
         await using var h = await TourReadySqlTests.Harness.Create();
         var (a, b) = (h.Route.Stops[0].PoiRevisionId, h.Route.Stops[1].PoiRevisionId);

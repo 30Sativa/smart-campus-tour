@@ -183,7 +183,7 @@ export const FLOWS: readonly Flow[] = [
       {
         title: 'Đầu quay theo',
         body: 'Motor trong [[cụm pan-tilt|command]] quay đầu tới góc đặt; [[kính Quest 3|command]] trên đầu quay theo nên góc nhìn của học sinh đổi theo.',
-        signal: 'Mỗi bước đủ: pan 0,45° (hộp số 4:1), tilt 0,1125° (hộp số 16:1). Giới hạn mềm pan ±170°, tilt ±18°.',
+        signal: 'Mỗi bước đủ: pan 0,45° (hộp số 4:1), tilt 0,1125° (hộp số 16:1). Giới hạn mềm pan ±160°, tilt ±18°.',
         links: [{ from: 'drv', to: 'pantilt', kind: 'command', label: 'Động cơ bước' }],
         parts: ['head', 'quest'],
         motion: 'head',

@@ -1,10 +1,11 @@
 import type { UseQueryResult } from '@tanstack/react-query'
-import { Check, RefreshCw, X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
 import { Link } from 'react-router'
 import { formatDateTime } from '../../components/ui/date-time'
 import { buttonClass, labelClass } from '../../components/ui/ui-classes'
+import { RefreshButton } from '../../components/ui/ConsolePrimitives'
 import type { MapVersion, PhysicalRobotOption } from './api/technical'
-import { robotForMap, robotSetupPath } from './robot-readiness'
+import { robotForMap, robotSetupPath, robotsReturnPath } from './robot-readiness'
 import { useAllMapVersions, useMapLabel } from './technical-hooks'
 import { errorText, robotFieldText } from './technical-format'
 
@@ -16,7 +17,7 @@ const sameName = (a: string | null | undefined, b: string | null | undefined) =>
  * robot the server calls ready on this exact version may record a result. When there is none, the form lists what is
  * done and what is next for this map, and every way to the robot page carries `returnTo` so it can come back here.
  */
-export function ReadyRobotField({ robots, mapVersionId, map, subject, returnTo, onAssignRobot }: {
+export function ReadyRobotField({ robots, mapVersionId, map, subject, returnTo }: {
   robots: UseQueryResult<PhysicalRobotOption[]>; mapVersionId: string
   /** The version the POI or route is on, for the label; the robot's own readiness label is used while it loads. */
   map?: Pick<MapVersion, 'areaName' | 'areaKey' | 'versionNumber' | 'mapKey'>
@@ -24,18 +25,11 @@ export function ReadyRobotField({ robots, mapVersionId, map, subject, returnTo, 
   subject: 'POI' | 'tuyến'
   /** Where the robot page goes back to: this form, reopened. */
   returnTo: string
-  /**
-   * "Gán robot cho bản đồ này". The page closes the form and opens `DeployToRobotDialog` itself: rendered here it sat
-   * inside the form's <form>, and Chrome stops a nested form's submit before React's root listener sees it, so
-   * "Tiếp tục" reloaded the page instead of opening the robot setup. `preselectRobotId` is the robot running the
-   * same-named area, the usual one to move.
-   */
-  onAssignRobot: (mapLabel: string, preselectRobotId?: string) => void
 }) {
   const maps = useAllMapVersions()
   const labelOf = useMapLabel()
   const { ready, assigned } = robotForMap(robots.data, mapVersionId)
-  const refresh = !robots.isPending && !robots.isError && <button type="button" className={buttonClass('secondary', 'sm')} disabled={robots.isFetching} onClick={() => void robots.refetch()}><RefreshCw size={13} aria-hidden="true" />{robots.isFetching ? 'Đang cập nhật…' : 'Cập nhật trạng thái'}</button>
+  const refresh = !robots.isPending && !robots.isError && <RefreshButton refreshing={robots.isFetching} onClick={() => void robots.refetch()} label="Cập nhật trạng thái" busyLabel="Đang cập nhật…" />
   const mapText = map ? labelOf(map) : ready?.readiness.mapLabel ?? 'bản đồ này'
   // Two areas may share a name ("Tầng 6"); a robot on the other one is the usual reason none runs this map.
   const elsewhere = map && !assigned ? robots.data?.find(robot => !robot.deactivatedAt && robot.assignedMapVersionId && robot.assignedMapVersionId !== mapVersionId && sameName(robot.assignedAreaName, map.areaName)) : undefined
@@ -54,7 +48,7 @@ export function ReadyRobotField({ robots, mapVersionId, map, subject, returnTo, 
           <p>{robotFieldText.noRobot}</p>
           {elsewhere && map && <p>{robotFieldText.otherMap(elsewhere.robotCode, elsewhereText!, subject, labelOf(map))}</p>}
           <div className="space-y-1">
-            <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => onAssignRobot(mapText, elsewhere?.id)}>Gán robot cho bản đồ này</button>
+            <Link className={buttonClass('secondary', 'sm')} to={elsewhere ? robotSetupPath(elsewhere.id, mapVersionId, returnTo) : robotsReturnPath(returnTo)}>{robotFieldText.assignOnRobotPage}</Link>
             <p className="text-xs">{robotFieldText.assignConsequence}</p>
           </div>
           <p className="text-xs">{subject === 'POI' ? robotFieldText.wrongMapPoi : robotFieldText.wrongMapRoute}</p>

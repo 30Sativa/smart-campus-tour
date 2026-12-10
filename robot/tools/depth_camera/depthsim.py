@@ -15,7 +15,8 @@ gap, stops, removal), rewritten every second. DEPTHSIM_FLOOR: share of floor pix
 [,vx,vy]]][,@d]; times after the first goal starts executing). NAVSIM_MAP: the map whose walls it draws (default
 map2). DEPTHSIM_DROPOUT "t0,t1,nan|stop": between goal times t0 and t1 the camera returns nothing (all-NaN
 frames: covered or blinded) or stops publishing (driver stall). DEPTHSIM_SEED. DEPTHSIM_CAM_YAW deg: an
-uncalibrated mount (the camera looks that far left, the TF says straight).
+uncalibrated mount (the camera looks that far left, the TF says straight). DEPTHSIM_STAMP_LATE s (0.125): each cloud is
+stamped that much after the moment it shows, as the robot's Astra does (1/12/2026).
 """
 import json, math, os, time
 import numpy as np
@@ -23,6 +24,8 @@ import rclpy
 from rclpy.node import Node
 from action_msgs.msg import GoalStatus, GoalStatusArray
 from geometry_msgs.msg import TransformStamped
+from nav_msgs.msg import Odometry
+from rclpy.qos import QoSProfile
 from sensor_msgs.msg import PointCloud2, PointField
 from tf2_ros import Buffer, StaticTransformBroadcaster, TransformListener
 import yaml
@@ -96,6 +99,11 @@ class DepthSim(Node):
         self.t_goal0 = None
         self.create_subscription(GoalStatusArray, '/robot_01/navigate_to_pose/_action/status', self.on_status, 10)
         self.tfb = Buffer(); TransformListener(self.tfb, self)
+        # The robot model's own pose topic, newest message only. The TF listener shares this node's thread with the
+        # renderer: on a loaded machine /tf queued up behind the frames and the newest pose it held was up to 3 s old.
+        self.odom = None
+        self.stamp_late = float(os.environ.get('DEPTHSIM_STAMP_LATE', '0.125'))
+        self.create_subscription(Odometry, '/robot_01/odom', self.on_odom, QoSProfile(depth=1))
         t = TransformStamped(); t.header.frame_id, t.child_frame_id = 'base_footprint', 'sim_camera_optical'
         t.transform.translation.x, t.transform.translation.y, t.transform.translation.z = CAM
         t.transform.rotation.x, t.transform.rotation.y, t.transform.rotation.z, t.transform.rotation.w = -0.5, 0.5, -0.5, 0.5
@@ -117,21 +125,32 @@ class DepthSim(Node):
     def tg(self):
         return None if self.t_goal0 is None else time.time() - self.t_goal0
 
+    def on_odom(self, m):
+        q = m.pose.pose.orientation
+        self.odom = (m.pose.pose.position.x, m.pose.pose.position.y,
+                     math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)), m.header.stamp)
+
     def pose(self):
+        """(x, y, yaw, stamp): the newest robot pose (odom topic, else TF), with its own stamp."""
+        if self.odom is not None:
+            return self.odom
         try:
             t = self.tfb.lookup_transform('odom', 'base_footprint', rclpy.time.Time())
         except Exception:
             return None
         q = t.transform.rotation
         return (t.transform.translation.x, t.transform.translation.y,
-                math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)))
+                math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)), t.header.stamp)
 
     def tick(self):
-        stamp = self.get_clock().now()                 # the frame's moment: pose, people and stamp agree
-        t_frame = time.time()
+        # The frame's moment is the pose's own stamp, so pose, people and stamp agree. Stamped "now" with a pose
+        # seconds old (1/12/2026), a frame taken while the robot turned drew the walls 5-30 deg off and the filter
+        # marked them in the corridor.
         p = self.pose()
         if p is None:
             return
+        stamp_msg = p[3]; p = p[:3]
+        t_frame = stamp_msg.sec + stamp_msg.nanosec * 1e-9
         now = time.time() - self.S['t0']
         if self.box:
             gap = box_gap(p, self.box)
@@ -167,7 +186,10 @@ class DepthSim(Node):
             depth[:] = np.nan
         if stall:
             return
-        cloud = PointCloud2(); cloud.header.stamp = stamp.to_msg(); cloud.header.frame_id = 'sim_camera_optical'
+        # stamped late like the Astra (DEPTHSIM_STAMP_LATE s, 0.125 measured on the robot 1/12/2026)
+        late = t_frame + self.stamp_late
+        cloud = PointCloud2(); cloud.header.frame_id = 'sim_camera_optical'
+        cloud.header.stamp.sec = int(math.floor(late)); cloud.header.stamp.nanosec = int((late - math.floor(late)) * 1e9)
         cloud.height, cloud.width = depth_render.H, depth_render.W
         cloud.fields = [PointField(name=k, offset=4 * i, datatype=7, count=1) for i, k in enumerate('xyz')]
         cloud.point_step, cloud.row_step, cloud.is_dense = 12, 12 * depth_render.W, False

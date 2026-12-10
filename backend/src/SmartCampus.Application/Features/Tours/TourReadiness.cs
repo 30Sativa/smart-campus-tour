@@ -15,6 +15,8 @@ internal static class TourReadiness
     public const string FailedCode = "READY_PRECONDITION_FAILED";
     public const string NoAcceptedRowsCode = "NO_ACCEPTED_ROWS";
     public const string QuickTourNeedsNoRowMessage = "Tour nhanh không cần đoàn đăng ký trước.";
+    /// <summary>ADR-0076 (FR-29): a stop's dwell is shorter than its narration's estimated length.</summary>
+    public const string DwellShorterThanNarrationCode = "DWELL_SHORTER_THAN_NARRATION";
     public const string NoAcceptedRowsMessage = "Tour chưa có dòng đăng ký nào được duyệt. Duyệt ít nhất một dòng, hoặc hủy Tour nếu không có trường nào tham gia.";
 
     /// <summary>
@@ -24,7 +26,7 @@ internal static class TourReadiness
     /// </summary>
     public static async Task<IReadOnlyList<ConflictBlocker>> EvaluateAsync(Tour tour, TourUsage usage,
         ITourManagementRepository repository, IRegistrationRepository registrations, IRouteRevisionRepository revisions,
-        IMapVersionRepository maps, TimeProvider clock, bool lockTarget, CancellationToken ct)
+        IMapVersionRepository maps, RouteRuleSettings rules, TimeProvider clock, bool lockTarget, CancellationToken ct)
     {
         var blockers = new List<ConflictBlocker>();
         void Fail(string code, string message) => blockers.Add(new(code, message));
@@ -39,7 +41,11 @@ internal static class TourReadiness
         if (revision is null)
             Fail("ROUTE_VERSION_REQUIRED", "Tour phải chạy trên một phiên bản tuyến đã thử và có người vận hành.");
         else
+        {
             await EvaluateTargetAsync(tour, revision, repository, revisions, maps, lockTarget, Fail, ct);
+            foreach (var (code, message) in DwellShorterThanNarration(await revisions.GetStopsAsync(revision.Id, ct), rules))
+                Fail(code, message);
+        }
 
         if (await registrations.HasPendingDecisionsAsync(tour.Id, ct))
             Fail("PENDING_DECISIONS", "Còn dòng đăng ký hoặc yêu cầu đổi email đang chờ Staff duyệt.");
@@ -52,6 +58,23 @@ internal static class TourReadiness
         if (tour.ScheduledStartAt <= clock.GetUtcNow())
             Fail("START_TIME_PASSED", "Đã qua giờ bắt đầu của Tour.");
         return blockers;
+    }
+
+    /// <summary>
+    /// ADR-0076 (FR-29): one blocker per stop, in stop order, whose dwell is shorter than the estimated length of the
+    /// narration the revision saved for it (<see cref="RouteRuleSettings.EstimateNarrationSeconds"/>). A stop with no
+    /// narration text has no estimate and is not refused: the browser voice has nothing to read there.
+    /// </summary>
+    internal static IEnumerable<(string Code, string Message)> DwellShorterThanNarration(IEnumerable<RouteRevisionStop> stops,
+        RouteRuleSettings rules)
+    {
+        foreach (var stop in stops.OrderBy(s => s.StopOrder))
+        {
+            if (rules.EstimateNarrationSeconds(stop.NarrationText) is { } narration && stop.DwellSeconds < narration)
+                yield return (DwellShorterThanNarrationCode,
+                    $"Điểm dừng \"{stop.Name}\" dừng {stop.DwellSeconds} giây, ngắn hơn thời lượng thuyết minh ước lượng {narration} giây. "
+                    + "Tăng thời gian dừng hoặc rút gọn thuyết minh của POI này trên tuyến.");
+        }
     }
 
     /// <summary>Operator, revision, reservation and robot rows; they all need the Tour's exact revision.</summary>

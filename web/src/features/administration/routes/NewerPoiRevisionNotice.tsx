@@ -1,6 +1,6 @@
-import { Notice } from '../AdminUi'
 import { usePoiProposals } from '../../technical/technical-hooks'
 import type { VersionedRoute } from './versioned-api'
+import { Notice } from '../../../components/ui/Notice'
 
 // The server's PoiNavigationFingerprint fields at its precision, as in the route form: a newer revision that keeps
 // them keeps the route's test run.

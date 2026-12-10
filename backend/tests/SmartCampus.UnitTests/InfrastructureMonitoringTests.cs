@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Abstractions.Monitoring;
 using SmartCampus.Application.Features.Infrastructure;
 
 namespace SmartCampus.UnitTests;

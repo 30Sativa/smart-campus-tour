@@ -34,6 +34,12 @@ const ok = (data: unknown) => new Response(JSON.stringify({ success: true, messa
 let robots: PhysicalRobotOption[] = []
 
 function api(url: URL) {
+  if (url.pathname.match(/\/api\/technical\/poi-revisions\/[^/]+\/check-runs$/)) {
+    return ok({
+      poiRevisionId: 'revision-1', canStart: false, blockerCode: 'NO_READY_ROBOT', blockerMessage: null,
+      mapAreaName: 'Tầng 6', mapVersionNumber: 1, readyRobotId: null, readyRobotCode: null, readyRobotDisplayName: null, runs: [],
+    })
+  }
   switch (url.pathname) {
     case '/api/maps/versions': return ok([mapItem(tang6), mapItem(test123), mapItem(betea)])
     case '/api/technical/map-areas': return ok([{ areaKey: 'tang-6', displayName: 'Tầng 6' }, { areaKey: 'test123', displayName: 'Tầng 6' }, { areaKey: 'betea', displayName: 'Betea' }])
@@ -77,15 +83,14 @@ describe('the way back says ready only on the map of the POI or route', () => {
   it('from the POI form to the map dialog: ready on Betea is not ready for a POI on tang-6', async () => {
     robots = [readyOnBetea]
     renderAt('/technical/pois')
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Gán robot cho bản đồ này' }))
-    const picker = within(await screen.findByRole('dialog', { name: 'Gán Tầng 6 · tang-6 · v1 cho robot' }))
-    await picker.findByRole('option', { name: /amr_01/ })
-    fireEvent.change(picker.getByLabelText('Robot'), { target: { value: 'robot-1' } })
-    fireEvent.click(picker.getByRole('button', { name: 'Tiếp tục' }))
-    expect(screen.getByTestId('location')).toHaveTextContent(`/technical/robots?robot=robot-1&map=map-tang6&returnTo=${poiBack}`)
+    await screen.findByRole('region', { name: /^Kiểm chứng / })
+    const link = await screen.findByRole('link', { name: 'Mở trang Robot' })
+    expect(link).toHaveAttribute('href', `/technical/robots?returnTo=${poiBack}`)
+    fireEvent.click(link)
+    expect(screen.getByTestId('location')).toHaveTextContent(`/technical/robots?returnTo=${poiBack}`)
+    fireEvent.click(await screen.findByRole('button', { name: 'Thiết lập amr_01' }))
 
-    const strip = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_01' })).getByRole('note', { name: 'Quay lại' })
+    const strip = within(await screen.findByRole('dialog', { name: 'Robot tham quan' })).getByRole('note', { name: 'Quay lại' })
     expect(await within(strip).findByText(/chưa phải bản đồ của POI này/)).toHaveTextContent('Đang chuẩn bị amr_01 để kiểm chứng POI test (Tầng 6 · tang-6 · v1). amr_01 hiện sẵn sàng trên Betea · v1, chưa phải bản đồ của POI này. ·')
     expect(strip).not.toHaveTextContent('Robot đã sẵn sàng')
     expect(within(strip).getByRole('link', { name: 'Quay lại POI' })).toHaveAttribute('href', '/technical/pois?poi=proposal-1')

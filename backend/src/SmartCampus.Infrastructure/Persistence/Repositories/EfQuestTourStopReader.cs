@@ -7,7 +7,8 @@ namespace SmartCampus.Infrastructure.Persistence.Repositories;
 /// <summary>
 /// Unlocked read of the Tour RUNNING on a robot, for the headset MC. Uses the same stop and narration columns as
 /// <see cref="EfStudentTourViewReader"/>: a versioned Tour reads its RouteRevisionStops snapshot, an older Tour its
-/// RouteStops' POI. The current stop wins; the last arrived one stands in when the current one is not set.
+/// RouteStops' POI. The current stop wins; the last arrived one stands in when the current one is not set. The arrival
+/// time is that of the current visit, for the narration clock.
 /// </summary>
 public sealed class EfQuestTourStopReader(ApplicationDbContext db) : IQuestTourStopReader
 {
@@ -29,14 +30,14 @@ public sealed class EfQuestTourStopReader(ApplicationDbContext db) : IQuestTourS
             .FirstOrDefaultAsync(cancellationToken);
         if (tour is null) return null;
 
-        (Guid Id, int Order, string Name, string? Narration)? stop = null;
+        (Guid Id, int Order, string Name, string? Narration, Guid? NarrationRevisionId)? stop = null;
         if (tour.RevisionStopId is { } revisionStopId)
         {
             var s = await db.RouteRevisionStops.AsNoTracking()
                 .Where(x => x.Id == revisionStopId)
-                .Select(x => new { x.Id, x.StopOrder, x.Name, x.NarrationText })
+                .Select(x => new { x.Id, x.StopOrder, x.Name, x.NarrationText, x.NarrationRevisionId })
                 .SingleOrDefaultAsync(cancellationToken);
-            if (s is not null) stop = (s.Id, s.StopOrder, s.Name, s.NarrationText);
+            if (s is not null) stop = (s.Id, s.StopOrder, s.Name, s.NarrationText, s.NarrationRevisionId);
         }
         else if (tour.RouteStopId is { } routeStopId)
         {
@@ -44,10 +45,11 @@ public sealed class EfQuestTourStopReader(ApplicationDbContext db) : IQuestTourS
                 .Where(x => x.Id == routeStopId)
                 .Select(x => new { x.Id, x.StopOrder, x.Poi.Name, Narration = x.Poi.NarrationText ?? x.Poi.Description })
                 .SingleOrDefaultAsync(cancellationToken);
-            if (s is not null) stop = (s.Id, s.StopOrder, s.Name, s.Narration);
+            if (s is not null) stop = (s.Id, s.StopOrder, s.Name, s.Narration, null);
         }
 
+        var arrivedAt = await TourArrivalReads.ArrivedAtAsync(db, tour.Id, tour.CurrentStopVisitId, cancellationToken);
         return new QuestTourStopFacts(tour.Id, tour.CurrentStep, tour.IsHeld, tour.CurrentStopVisitId,
-            stop?.Id, stop?.Order, stop?.Name, stop?.Narration);
+            stop?.Id, stop?.Order, stop?.Name, stop?.Narration, arrivedAt, stop?.NarrationRevisionId);
     }
 }

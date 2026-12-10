@@ -145,19 +145,22 @@ describe('sending a new quick Tour to the Representative', () => {
     expect(within(block).queryByRole('button', { name: 'Hủy Tour ngay' })).not.toBeInTheDocument()
   })
 
-  it('after the start time, withdraws the link, names the system cancel time and offers to cancel now', async () => {
+  it('after the start time, withdraws the link, names the system cancel time and leaves cancelling to the danger zone', async () => {
     const now = Date.now()
     const at = (minutes: number) => new Date(now + minutes * 60_000).toISOString()
     current = detail('SCHEDULED', { isShortNotice: true, scheduledStartAt: at(-3), latestStartAt: at(12), autoCancelAt: at(17) })
     renderAt('/staff/manage/tours/tour-1')
     const block = await screen.findByRole('region', { name: 'Link đăng ký cho đại diện' })
-    expect(block).toHaveTextContent(`Đã quá giờ bắt đầu, không chốt được nữa. Hệ thống sẽ tự hủy lúc ${formatTime(at(17))}, hoặc bạn hủy ngay.`)
+    expect(block).toHaveTextContent(`Đã quá giờ bắt đầu, không chốt được nữa. Hệ thống sẽ tự hủy lúc ${formatTime(at(17))}, hoặc bạn hủy Tour ở vùng nguy hiểm cuối trang.`)
     expect(within(block).getByRole('timer')).toHaveTextContent(/Tự hủy sau 1[67]:\d\d/)
     expect(within(block).queryByLabelText('Link để sao chép')).not.toBeInTheDocument()
     expect(block).not.toHaveTextContent(/gửi thẳng link này/)
     expect(within(block).queryByRole('button', { name: 'Sao chép link' })).not.toBeInTheDocument()
     expect(within(block).queryByText('Xem hướng dẫn')).not.toBeInTheDocument()
-    fireEvent.click(within(block).getByRole('button', { name: 'Hủy Tour ngay' }))
+    // One way to cancel: the danger zone at the bottom, not a second button in the share panel.
+    expect(within(block).queryByRole('button', { name: /Hủy Tour/ })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /^Hủy Tour/ })).toHaveLength(1)
+    fireEvent.click(within(screen.getByRole('region', { name: 'Vùng nguy hiểm' })).getByRole('button', { name: 'Hủy Tour' }))
     expect(await screen.findByRole('dialog', { name: 'Hủy Tour?' })).toBeInTheDocument()
   })
 
