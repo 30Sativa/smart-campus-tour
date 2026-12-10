@@ -5,7 +5,7 @@ from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.logging import get_logger
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
-from launch_ros.actions import Node, PushRosNamespace
+from launch_ros.actions import Node, PushRosNamespace, SetParameter
 from launch_ros.substitutions import FindPackageShare
 
 
@@ -139,6 +139,11 @@ def generate_launch_description():
 
         GroupAction([
             PushRosNamespace(robot_id),
+            # slam_toolbox's map_name defaults to the absolute '/map', which ignores
+            # the namespace. Relative 'map' puts the grid on /<robot_id>/map (and
+            # /<robot_id>/map_metadata), where the laptop viewer and map_saver_cli
+            # look for it during BUILD MAP.
+            SetParameter(name='map_name', value='map'),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(slam_launch),
                 launch_arguments={
