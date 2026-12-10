@@ -35,9 +35,3 @@ public sealed class FleetCameraController(ISender sender) : ControllerBase
             "Camera demand."));
     }
 }
-
-public sealed record FleetCameraPollRequest(FleetHeadsetReport? Headset);
-
-/// <summary>The headset as quest-stream read it; every field is optional and normalised by the backend.</summary>
-public sealed record FleetHeadsetReport(string? Connection, int? BatteryPercent, bool? Charging, string? Stream,
-    string? Screen = null);

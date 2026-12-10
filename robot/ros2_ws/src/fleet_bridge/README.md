@@ -55,6 +55,19 @@ the resend renews `capturedAt` well inside the backend's 5 s path freshness. Wha
 acknowledged reports; a new stream or a skipped uncertain report sends the path again. `planned_path_resend_sec: 0`
 sends it with every report, which a backend without the carry-over needs: deploy the backend first.
 
+## Map scan from the web (on by default, ADR-0092)
+
+`mapping_enabled: true` (with the LoadMap poll or the command path) handles `StartMapping` and `StopMapping` and
+subscribes to `mapping_map_topic` (`map`, OccupancyGrid, reliable, depth 1) in the namespace. The scan runs on its own
+thread, so polling and results go on. StartMapping runs `robot nav-control stop` and `robot map-control start`, and is
+`ARRIVED` once the map publishes within `mapping_start_timeout_sec` (60). While MAPPING no Fleet Sync report is sent
+and the newest map goes to `POST /api/fleet/mapping/v1/preview` every `mapping_preview_interval_sec` (2) as a gray PNG
+(unknown 127, free 255, occupied 0, block-shrunk to <= 512 px with occupied over free over unknown, flipped to `.pgm`
+orientation; numpy + zlib, no image library). StopMapping runs `map_saver_cli` into `mapping_scan_dir`
+(`~/.config/campustour/scans`), checks and zips the two files, uploads `POST /api/fleet/maps/v1/packages`, then runs
+`robot map-control stop`; `discard: true` only stops robot map. Code: `mapping.py` (rclpy-free, `test/test_mapping.py`).
+Operations: `robot/docs/fleet-service.md`.
+
 ## Head receiver (off by default, ADR-0045)
 
 `head_enabled: true` adds a Fleet Head v1 long-poll loop (`docs/contracts/fleet-head/v1/`): the Operator's head
@@ -134,6 +147,18 @@ failed, so a result the backend cannot take yet never keeps a Cancel from arrivi
 polled in that round still meets the rules above (`BUSY` while a leg runs or the buffer is
 full). The round counts as healthy only when both the results and the poll succeeded;
 otherwise the next round backs off.
+
+A polled command the bridge cannot parse (a kind it does not know because this bridge is older than the
+backend, or a malformed field) is never dropped silently: if its `commandId` is a UUID the bridge queues
+`TERMINAL FAILED BAD_COMMAND` (`legId: null`, current `streamId`) like any other result, logs the kind and the
+reason, and remembers the id so a redelivery is not reported twice. Without a readable `commandId` it can only
+log `Poll response ignored`. Fix: update the bridge runtime, then start again.
+
+**Runtime version (ADR-0096).** At start the bridge reads `PROVENANCE` at the root of the overlay it was installed
+into (`robot/scripts/stage-runtime` writes it; `build:` from now on, else the count in `describe`), logs
+`Bridge runtime commit <sha>, build <n>` and sends `bridgeCommit`/`bridgeBuild` with the host identity until a
+report is accepted. Run from a source checkout it reports neither. The Technical robot page shows "Bridge <commit>"
+and warns when it is older than `FleetCommands:MinBridgeBuild`.
 
 **Operating rule:** while `commands_enabled` is true, do not run `route_test.py` or send
 goals from RViz. One goal sender per robot (`docs/architecture.md` §3.5). `route_test.py`

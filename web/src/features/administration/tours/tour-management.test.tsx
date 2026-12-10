@@ -146,14 +146,13 @@ describe('choosing the route of a new Tour', () => {
     expect(screen.getByRole('option', { name: 'Tuyến đã duyệt · 1 điểm dừng' })).toBeEnabled()
   })
 
-  it('explains each route when none can be used', async () => {
+  it('groups routes that share the same block reason into one line when none can be used', async () => {
     api(tour(), [tooLong, { ...TESTED, revisionId: 'revision-long', name: 'Tuyến dài', scheduleFit: 'TOO_LONG_FOR_SHIFT' }])
     renderAt('/staff/manage/tours/new?kind=normal')
     expect(await screen.findByText('Chưa có tuyến nào dùng được để tạo Tour.')).toBeInTheDocument()
     const reasons = screen.getByRole('list', { name: 'Lý do từng tuyến' })
     expect(within(reasons).getAllByRole('listitem').map(item => item.textContent)).toEqual([
-      'Tuyến rất dài: Quá dài cho 1 ca.',
-      'Tuyến dài: Quá dài cho 1 ca.',
+      'Tuyến rất dài, Tuyến dài: Quá dài cho 1 ca.',
     ])
   })
 
@@ -198,26 +197,33 @@ describe('choosing the route of a new Tour', () => {
   })
 
   // D1, ADR-0066: create refuses a route no ready robot can run (TourTarget.RobotBlockReason).
-  const noRobot = { ...TESTED, revisionId: 'revision-no-robot', name: 'Tuyến chưa có robot', hasReadyRobot: false }
+  const noRobot = { ...TESTED, revisionId: 'revision-no-robot', name: 'Tuyến chưa có robot', mapAreaName: 'Thư viện', mapVersionNumber: 1, hasReadyRobot: false }
 
   it('shows a route with no ready robot as disabled, and still offers one that has a robot', async () => {
     api(tour(), [{ ...TESTED, hasReadyRobot: true }, noRobot])
     renderAt('/staff/manage/tours/new?kind=normal')
-    expect(await screen.findByRole('option', { name: 'Tuyến chưa có robot · 1 điểm dừng (chưa có robot sẵn sàng)' })).toBeDisabled()
+    expect(await screen.findByRole('option', { name: 'Tuyến chưa có robot · 1 điểm dừng (trên Thư viện · v1; chưa có robot sẵn sàng ở bản đồ này)' })).toBeDisabled()
     expect(screen.getByRole('option', { name: 'Tuyến đã duyệt · 1 điểm dừng' })).toBeEnabled()
     fireEvent.change(screen.getByLabelText('Tuyến đã chạy thử đạt'), { target: { value: 'revision-2' } })
     expect(screen.getByLabelText('Tuyến đã chạy thử đạt')).toHaveValue('revision-2')
     expect(screen.queryByText('Chưa có tuyến nào dùng được để tạo Tour.')).not.toBeInTheDocument()
   })
 
-  it('names the missing robot among the reasons when no route can be used', async () => {
-    api(tour(), [noRobot, tooLong])
+  it('groups routes missing a ready robot on the same map into one line with a link to Robot page', async () => {
+    const noRobot2 = { ...noRobot, revisionId: 'revision-no-robot-2', name: 'Tuyến chưa có robot 2' }
+    const noRobotOtherMap = { ...TESTED, revisionId: 'revision-no-robot-other', name: 'Tuyến sảnh A', mapVersionId: 'map-a', mapKey: 'sanh-a-v2', mapAreaName: 'Sảnh A', mapVersionNumber: 2, hasReadyRobot: false }
+    api(tour(), [noRobot, noRobot2, noRobotOtherMap, tooLong])
     renderAt('/staff/manage/tours/new?kind=normal')
     expect(await screen.findByText('Chưa có tuyến nào dùng được để tạo Tour.')).toBeInTheDocument()
-    expect(within(screen.getByRole('list', { name: 'Lý do từng tuyến' })).getAllByRole('listitem').map(item => item.textContent)).toEqual([
-      'Tuyến chưa có robot: chưa có robot sẵn sàng.',
+    const items = within(screen.getByRole('list', { name: 'Lý do từng tuyến' })).getAllByRole('listitem')
+    expect(items.map(item => item.textContent)).toEqual([
+      'Tuyến chưa có robot, Tuyến chưa có robot 2: trên Thư viện · v1; chưa có robot sẵn sàng ở bản đồ này. Mở trang Robot',
+      'Tuyến sảnh A: trên Sảnh A · v2; chưa có robot sẵn sàng ở bản đồ này. Mở trang Robot',
       'Tuyến rất dài: Quá dài cho 1 ca.',
     ])
+    expect(within(items[0]).getByRole('link', { name: 'Mở trang Robot' })).toHaveAttribute('href', '/staff/robot')
+    expect(within(items[1]).getByRole('link', { name: 'Mở trang Robot' })).toHaveAttribute('href', '/staff/robot')
+    expect(within(items[2]).queryByRole('link', { name: 'Mở trang Robot' })).not.toBeInTheDocument()
   })
 
   it('keeps a route pickable when an older server does not say whether a robot is ready', async () => {

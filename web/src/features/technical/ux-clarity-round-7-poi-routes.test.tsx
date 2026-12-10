@@ -54,6 +54,20 @@ beforeEach(() => {
     if (url.pathname === '/api/maps/versions') return response([{ map, technicalCheckStatus: 'PASSED', canUseForPoiPreparation: true, runningRobot: null, currentlyDeployedOn: [] }])
     if (url.pathname === '/api/technical/physical-robots') return response(robots)
     if (url.pathname === '/api/technical/poi-verifications') return response(poiQueue)
+    if (url.pathname.match(/\/api\/technical\/poi-revisions\/[^/]+\/check-runs$/)) {
+      const hasReady = (robots as Array<{ readiness?: { state?: string; mapVersionId?: string } }>).some(
+        r => r.readiness?.state === 'READY' && r.readiness.mapVersionId === 'map-1',
+      )
+      return response(hasReady
+        ? {
+            poiRevisionId: 'rev-1', canStart: true, blockerCode: null, blockerMessage: null,
+            mapAreaName: 'Thư viện', mapVersionNumber: 1, readyRobotId: 'robot-1', readyRobotCode: 'amr-01', readyRobotDisplayName: 'AMR 01', runs: [],
+          }
+        : {
+            poiRevisionId: 'rev-1', canStart: false, blockerCode: 'NO_READY_ROBOT', blockerMessage: null,
+            mapAreaName: 'Thư viện', mapVersionNumber: 1, readyRobotId: null, readyRobotCode: null, readyRobotDisplayName: null, runs: [],
+          })
+    }
     if (url.pathname === '/api/staff/poi-proposals') return response(proposals)
     if (url.pathname === '/api/staff/poi-proposals/proposal-1/history') return response({ proposalId: 'proposal-1', revisions: [], verificationRecords: [] })
     if (url.pathname === '/api/technical/route-verifications/queue') return response(routeQueue)
@@ -70,8 +84,8 @@ describe('POI verification for a newcomer (round 7)', () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
     renderPage(<TechnicalPoisPage />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Cổng thư viện' }))
-    const detail = within(await screen.findByRole('dialog'))
+    // The detail sits beside the list, on the first POI until another is chosen.
+    const detail = within(await screen.findByRole('region', { name: 'Chi tiết POI' }))
     const pose = detail.getByText('x 10.25 m · y −8.73 m · hướng −69°')
     expect(pose).toHaveAttribute('title', 'yaw -1.2043 rad')
     fireEvent.click(detail.getByRole('button', { name: 'Sao chép pose' }))
@@ -79,28 +93,24 @@ describe('POI verification for a newcomer (round 7)', () => {
     expect(await detail.findByRole('group', { name: 'Bản đồ occupancy ROS' })).toBeInTheDocument()
     // Round 7 follow-up: the map is view-only; it no longer explains how to place a pose.
     expect(detail.queryByText('Vị trí đã khóa, chỉ xem và di chuyển bản đồ.')).not.toBeInTheDocument()
-    // The check dialog carries the same help.
-    fireEvent.click(detail.getByRole('button', { name: 'Ghi kết quả' }))
-    const check = within(await screen.findByRole('dialog', { name: 'Kiểm chứng Cổng thư viện' }))
-    expect(check.getByText('x 10.25 m · y −8.73 m · hướng −69°')).toBeInTheDocument()
-    expect(check.getByRole('button', { name: 'Sao chép pose' })).toBeInTheDocument()
-    expect(await check.findByRole('group', { name: 'Bản đồ occupancy ROS' })).toBeInTheDocument()
+    // The check form sits under the same pose and map, so it repeats neither.
+    const check = within(detail.getByRole('region', { name: 'Kiểm chứng Cổng thư viện' }))
+    expect(check.queryByText('x 10.25 m · y −8.73 m · hướng −69°')).not.toBeInTheDocument()
+    expect(detail.getAllByRole('group', { name: 'Bản đồ occupancy ROS' })).toHaveLength(1)
   })
 
-  it('3.2 says no robot is ready on the POI map and turns Ghi kết quả secondary, still opening the form', async () => {
+  it('3.2 says no robot is ready on the POI map and still shows the check, with Chạy tới điểm locked', async () => {
     robots = [{ ...readyRobot, readiness: { ...readiness, state: 'NOT_READY', reasonCode: 'ROBOT_DEPLOYMENT_CHECK_REQUIRED', reason: 'Robot amr-01 chưa kiểm tra triển khai.' } }]
     renderPage(<TechnicalPoisPage />)
     expect(await screen.findByText('Chưa có robot sẵn sàng trên bản đồ này')).toBeInTheDocument()
-    const button = screen.getByRole('button', { name: 'Ghi kết quả' })
-    expect(button.className).toBe(buttonClass('secondary', 'sm'))
-    fireEvent.click(button)
-    expect(await screen.findByRole('dialog', { name: 'Kiểm chứng Cổng thư viện' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Kiểm chứng Cổng thư viện' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Chạy tới điểm' })).toBeDisabled()
   })
 
-  it('3.2 keeps Ghi kết quả secondary like every row button and says nothing when a robot is ready', async () => {
+  it('3.2 says nothing about a missing robot when one is ready on the POI map', async () => {
     renderPage(<TechnicalPoisPage />)
-    const button = await screen.findByRole('button', { name: 'Ghi kết quả' })
-    await waitFor(() => expect(button.className).toBe(buttonClass('secondary', 'sm')))
+    expect(await screen.findByRole('region', { name: 'Kiểm chứng Cổng thư viện' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Chạy tới điểm' }).className).toBe(buttonClass('primary')))
     expect(screen.queryByText('Chưa có robot sẵn sàng trên bản đồ này')).not.toBeInTheDocument()
   })
 
@@ -113,14 +123,7 @@ describe('POI verification for a newcomer (round 7)', () => {
     expect(failTab.className).not.toMatch(/b23e31|c9534a/)
   })
 
-  it('3.4 asks for the reason with the robot-side next step on a FAIL', async () => {
-    renderPage(<TechnicalPoisPage />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả' }))
-    const check = within(await screen.findByRole('dialog', { name: 'Kiểm chứng Cổng thư viện' }))
-    fireEvent.click(check.getByRole('checkbox', { name: 'Robot tới đúng POI' }))
-    fireEvent.click(check.getByRole('checkbox', { name: 'Robot tới đúng POI' }))
-    expect(check.getByText('Staff sẽ thấy lý do này, sửa POI và gửi lại phiên bản mới. Nếu lỗi do robot (định vị, dừng), sửa robot rồi báo Staff bấm “Gửi kiểm lại cùng vị trí”.')).toBeInTheDocument()
-  })
+  // 3.4 was for manual 4-checkbox FAIL reason; PoiRobotCheckPanel handles FAIL via Arrived camera reject or robot failure.
 
   it('3.5 says where a passed POI with no submit time came from', async () => {
     poiQueue = []
@@ -130,8 +133,8 @@ describe('POI verification for a newcomer (round 7)', () => {
     ]
     renderPage(<TechnicalPoisPage />)
     fireEvent.click(await screen.findByRole('button', { name: /Đã đạt: 2/ }))
-    expect(within(screen.getByText('Từ file').closest('tr')!).getByText('Nhập từ file')).toBeInTheDocument()
-    expect(within(screen.getByText('Dữ liệu cũ').closest('tr')!).getByText('Không có thời điểm gửi (dữ liệu cũ)')).toBeInTheDocument()
+    expect(within(within(screen.getByRole('region', { name: 'Danh sách kiểm chứng POI' })).getByText('Từ file').closest('button')!).getByText('Nhập từ file')).toBeInTheDocument()
+    expect(within(within(screen.getByRole('region', { name: 'Danh sách kiểm chứng POI' })).getByText('Dữ liệu cũ').closest('button')!).getByText('Không có thời điểm gửi (dữ liệu cũ)')).toBeInTheDocument()
   })
 })
 
@@ -232,9 +235,8 @@ describe('Technical POI, round 7 follow-up (27/11 15:50)', () => {
 
   it('2 draws the POI detail and the check map view-only: no placing tools, no radians outside the details', async () => {
     renderPage(<TechnicalPoisPage />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Cổng thư viện' }))
-    const detailDialog = await screen.findByRole('dialog')
-    const figure = (await within(detailDialog).findByRole('group', { name: 'Bản đồ occupancy ROS' })).closest('figure')!
+    const detailPanel = await screen.findByRole('region', { name: 'Chi tiết POI' })
+    const figure = (await within(detailPanel).findByRole('group', { name: 'Bản đồ occupancy ROS' })).closest('figure')!
     const map = within(figure)
     expect(map.queryByRole('button', { name: 'Chọn vị trí' })).not.toBeInTheDocument()
     expect(map.queryByRole('button', { name: 'Chọn hướng' })).not.toBeInTheDocument()
@@ -244,11 +246,8 @@ describe('Technical POI, round 7 follow-up (27/11 15:50)', () => {
     expect(outsideDetails(figure)).not.toMatch(/\brad\b/)
     expect(within(map.getByTestId('pose-technical-details')).getByText('-1.204300 rad')).toBeInTheDocument()
 
-    fireEvent.click(within(detailDialog).getByRole('button', { name: 'Ghi kết quả' }))
-    const check = await screen.findByRole('dialog', { name: 'Kiểm chứng Cổng thư viện' })
-    const checkFigure = (await within(check).findByRole('group', { name: 'Bản đồ occupancy ROS' })).closest('figure')!
-    expect(within(checkFigure).queryByRole('button', { name: 'Chọn vị trí' })).not.toBeInTheDocument()
-    expect(outsideDetails(checkFigure)).not.toMatch(/\brad\b/)
+    // The check form under it draws no second map.
+    expect(within(within(detailPanel).getByRole('region', { name: 'Kiểm chứng Cổng thư viện' })).queryByRole('group', { name: 'Bản đồ occupancy ROS' })).not.toBeInTheDocument()
   })
 
   it('2 keeps every tool on the Staff POI form picker', () => {

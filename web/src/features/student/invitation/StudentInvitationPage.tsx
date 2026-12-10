@@ -7,7 +7,7 @@ import { StudentHeader } from '../components/StudentHeader'
 import { StudentWaitingRoom } from '../components/StudentWaitingRoom'
 import { StudentLiveView } from '../components/StudentLiveView'
 import { StudentEndScreen } from '../components/StudentEndScreen'
-import { TourRouteTwin } from '../viewer-twin/TourRouteTwin'
+import { useTourRouteTwin } from '../viewer-twin/TourRouteTwin'
 import { LiveStudentAiAssistant } from '../components/LiveStudentAiAssistant'
 import { WaitingRoomAssistant } from '../components/WaitingRoomAssistant'
 import { StudentTalkPanel } from '../components/StudentTalkPanel'
@@ -18,6 +18,7 @@ import { StudentBallotBox } from '../components/StudentBallotBox'
 import { StudentGuideVoice } from '../components/StudentGuideVoice'
 import { useGuideVoice } from '../../tour-talk/guide-voice'
 import { readBallot } from '../../tour-vote/vote'
+import { useVotingTabTitle } from '../../tour-vote/use-voting-tab-title'
 import { useStudentFallbackAccess, useStudentStreamAccess } from '../../quest-stream/stream-access'
 import { formatDateTime } from '../../../components/ui/date-time'
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
@@ -197,6 +198,9 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
       .map(poi => ({ stopId: poi.stopId ?? poi.id, name: poi.title, reason: poi.lockReason ?? '' }))
   // ADR-0091: the 3D Twin under the video on a wide capable screen, behind "Xem 3D" on a capable phone, else the 2D map.
   const twinMode = useViewerTwinMode(tourId, snapshot?.mapKey)
+  // Votes are taken now: the browser tab says so, for a viewer looking at another tab.
+  const voting = info?.tourState === 'RUNNING' && !finished && !!ballot?.open && !ballot.paused && !ballot.decision
+  useVotingTabTitle(voting, info?.tourName ?? '')
   // "Hỏi AI" on a stop writes a question for the viewer to send; private Q&A is for individual invitations only.
   const [aiPrefill, setAiPrefill] = useState<AiPrefill | null>(null)
   const setLiveTab = useStudentStore(store => store.setActiveTab)
@@ -219,6 +223,9 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
   // never switches by itself when the live picture is lost.
   const fallback = useStudentFallbackAccess(tourId, snapshot?.tourState === 'Running' && snapshot.videoMode === 'FALLBACK'
     && !!info?.hasFallbackVideo && !leave.isPending)
+  // ADR-0091 around the Tour: the route preview in the waiting room, the journey on the end screen; opened, it fills the window.
+  const routeTwin = useTourRouteTwin({ tourId, pois: snapshot?.pois ?? [], mapKey: snapshot?.mapKey,
+    kind: snapshot?.tourState === 'Completed' || snapshot?.tourState === 'Cancelled' ? 'journey' : 'preview' })
   const offline = !!info && session.isError && !finished
   const retry = () => void session.refetch()
   // Shown above the page, not under it: on a phone the bottom of a live Tour is far below the video. It rides inside
@@ -294,9 +301,12 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
     const twinPanel = { mode: twinMode, tourId, snapshot, robot, ballot, locked, shared, onAskAi: askAiAbout }
     // The map tab only when it has something: a stop or the robot on a measured 2D drawing, or 3D the viewer can open.
     const showMap = twinMode.placement === 'stage' || snapshot.robotPose !== null || snapshot.pois.some(poi => poi.x !== undefined)
-    // ADR-0091 Twin-first: with the Twin open it is the page's main view and the ballot sits above the tabs.
+    // ADR-0091 Twin-first: with the Twin open it is the page's main view and the ballot sits above the tabs. In "Xem nhẹ"
+    // the ballot lies over the video and the guide tab keeps only the locked POIs; the page never switches mode for a vote.
     const twinFirst = twinMode.open
-    const ballotBox = <StudentBallotBox tourId={tourId} ballot={ballot} locked={locked} shared={shared} onMap={twinFirst} />
+    const ballotBox = <StudentBallotBox tourId={tourId} ballot={ballot} locked={locked} shared={shared} onMap={twinFirst} pois={snapshot.pois} />
+    const videoBallot = <StudentBallotBox tourId={tourId} ballot={ballot} locked={locked} shared={shared} onVideo pois={snapshot.pois}
+      onOpen3d={twinMode.placement === 'stage' ? () => twinMode.setOpen(true) : undefined} />
     body = <>
       {viewError}
       <StudentLiveView
@@ -306,8 +316,10 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
         showMap={showMap}
         map={<ViewerTwinPanel slot="map" {...twinPanel} />}
         twin={<ViewerTwinPanel slot="notice" {...twinPanel} />}
-        stage={twinFirst ? onRobotScreen => <ViewerTwinPanel slot="stage" {...twinPanel} onRobotScreen={onRobotScreen} /> : undefined}
+        stage={twinFirst ? (onRobotScreen, inset) => <ViewerTwinPanel slot="stage" {...twinPanel} onRobotScreen={onRobotScreen} viewInset={inset} /> : undefined}
         vote={twinFirst ? ballotBox : undefined}
+        stageVote={twinFirst ? undefined : videoBallot}
+        modeSwitch={<ViewerTwinPanel slot="switch" {...twinPanel} />}
         ballot={ballot}
         polledAt={view.dataUpdatedAt}
         questions={aiChat.messages.filter(message => message.sender === 'student').length}
@@ -320,10 +332,10 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
         }}
         ai={<LiveStudentAiAssistant tourId={tourId} shared={shared} poiName={snapshot.currentPoi?.title} chat={aiChat} prefill={aiPrefill} />}
         talk={<StudentTalkPanel tourId={tourId} talk={talk} shared={shared}
-          vote={twinFirst ? undefined : ballotBox} />}
+          vote={twinFirst ? undefined : <StudentBallotBox tourId={tourId} ballot={null} locked={locked} shared={shared} />} />}
         talkUnread={talk.unread}
         guideVoice={<div className="st-video__guide"><StudentGuideVoice voice={guideVoice} /></div>}
-        talkVoteOpen={!!ballot?.open && !ballot.paused && !ballot.decision}
+        talkVoteOpen={twinFirst && voting}
       />
       <div className="st-ctn st-invitation-status">{status}</div>
     </>
@@ -333,7 +345,7 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
           Neither plays anything: after End Early only the result remains (FR-48, ADR-0063). */}
       <StudentEndScreen snapshot={snapshot} name="bạn" meta={`${info.tourName}, ${formatDateTime(info.scheduledStartAt)}`}
         neverStarted={endedBy?.tourState === 'CANCELLED'}
-        journey={<TourRouteTwin tourId={tourId} pois={snapshot.pois} mapKey={snapshot.mapKey} kind="journey" />}
+        journey={routeTwin.card} stage={routeTwin.stage}
         onLeave={leave.isPending ? undefined : () => finished ? exitSession() : leave.mutate()} />
       <div className="st-ctn st-invitation-status">{status}</div>
     </>
@@ -346,7 +358,8 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
         intro={`${sessionLabel}. Khi nhân viên vận hành bắt đầu buổi tham quan, trang này sẽ tự chuyển sang buổi tham quan trực tiếp. Mã còn hạn tới ${formatDateTime(info.invitationExpiresAt)}.`}
         meta={`${info.tourName}, Giờ dự kiến ${formatDateTime(info.scheduledStartAt)}`}
         showMicCheck={false}
-        routePreview={<TourRouteTwin tourId={tourId} pois={snapshot.pois} mapKey={snapshot.mapKey} kind="preview" />}
+        routePreview={routeTwin.card}
+        stage={routeTwin.stage}
         talk={<StudentTalkPanel tourId={tourId} talk={talk} shared={shared} waiting />}
         talkUnread={talk.unread}
         guideVoice={<div className="st-video__guide"><StudentGuideVoice voice={guideVoice} /></div>}

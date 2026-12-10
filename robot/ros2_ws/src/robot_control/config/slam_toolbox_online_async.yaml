@@ -7,6 +7,9 @@
     map_frame: map
     base_frame: base_footprint
     scan_topic: scan
+    # slam_toolbox 2.6.10 declares map_name "/map" (absolute) by default, so the map left the robot namespace and
+    # neither RViz over fox2ros nor map_saver with map:=<ns>/map saw it (5/12/2026). Relative: <ns>/map, like Nav2's.
+    map_name: map
 
     resolution: 0.05
     min_laser_range: 0.2

@@ -44,6 +44,7 @@ có overlay thay thế, vì làm vậy là đổi runtime.
    robot/scripts/stage-runtime <tag-hoặc-sha>
    ```
    Kết quả: `~/.cache/sct-runtime/<sha>/{src,install,PROVENANCE,build.log}`.
+   `PROVENANCE` có `commit:`, `describe:` và (từ ADR-0096) `build:` = số commit kể từ tag `robot-baseline-20261102`; `fleet_bridge` gửi commit ngắn và build này lên server để trang Robot hiện "Bridge <commit>" và cảnh báo bản cũ.
 2. **Dừng stack đang chạy** (SIGINT, theo thứ tự trong runbook của workflow).
 3. **Mở terminal mới**, source giống hệt hiện tại nhưng thay `smoothws` bằng overlay mới:
    ```bash

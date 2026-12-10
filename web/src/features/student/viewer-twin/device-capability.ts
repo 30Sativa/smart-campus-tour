@@ -109,7 +109,7 @@ export function fpsGuardStep(state: FpsGuardState, delta: number): FpsGuardState
  * drei's PerformanceMonitor is not used here: it counts frames per wall-clock window, so an on-demand canvas resting
  * between robot samples would read as a slow device.
  */
-export function useFpsGuard(): { tooSlow: boolean; onFrameDelta: (seconds: number) => void } {
+export function useFpsGuard(): { tooSlow: boolean; onFrameDelta: (seconds: number) => void; reset: () => void } {
   const [tooSlow, setTooSlow] = useState(false)
   const guard = useRef(FPS_GUARD_START)
   const onFrameDelta = useCallback((seconds: number) => {
@@ -117,5 +117,10 @@ export function useFpsGuard(): { tooSlow: boolean; onFrameDelta: (seconds: numbe
     guard.current = fpsGuardStep(before, seconds)
     if (guard.current.tripped && !before.tripped) setTooSlow(true)
   }, [])
-  return { tooSlow, onFrameDelta }
+  /** "Thử lại 3D": the viewer asks for the Twin back, so counting starts over and the guard may trip again. */
+  const reset = useCallback(() => {
+    guard.current = FPS_GUARD_START
+    setTooSlow(false)
+  }, [])
+  return { tooSlow, onFrameDelta, reset }
 }

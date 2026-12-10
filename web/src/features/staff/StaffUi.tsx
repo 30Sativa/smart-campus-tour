@@ -4,6 +4,7 @@ import { ApiError } from '../../api/client'
 import { dotClass, toneClass, type StatusTone } from '../../components/ui/status-tone'
 import { statusInfo } from './status'
 import { LoadErrorPanel, panelClass } from '../../components/ui/ConsolePrimitives'
+import { usePageReveal } from '../../components/ui/console-motion'
 
 /** A failed operations load, worded by why it failed: retrying cannot help a 401 or 403. */
 export function ErrorPanel({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
@@ -21,6 +22,11 @@ export function EmptyPanel({ children }: { children: ReactNode }) {
   )
 }
 
+/**
+ * A Staff page's frame. The first time a page opens in this tab its blocks
+ * settle in reading order (a return visit only fades); data that arrives later
+ * does not replay it.
+ */
 export function StaffPage({
   children,
   wide = false,
@@ -30,9 +36,11 @@ export function StaffPage({
   wide?: boolean
   className?: string
 }) {
+  const contentRef = usePageReveal<HTMLDivElement>()
   return (
     <div className={`min-h-full bg-transparent px-4 py-4 sm:px-6 lg:px-8 lg:py-6 ${className}`}>
       <div
+        ref={contentRef}
         className={`mx-auto w-full ${
           wide ? 'max-w-[1600px]' : 'max-w-[1440px]'
         }`}

@@ -85,6 +85,14 @@ public sealed class PhysicalRobotsController(ISender sender) : ControllerBase
         Guid id, CancellationToken ct) =>
         Ok(BaseResponse.Ok(await sender.Send(new ReloadPhysicalRobotMapCommand(id, User.GetRequiredUserId()), ct), "Robot map reload queued."));
 
+    [HttpPut("{id:guid}/nav")]
+    [HttpPost("{id:guid}/nav")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    public async Task<ActionResult<BaseResponse<RobotNavCommandView>>> SetRobotNav(
+        Guid id, [FromBody] SetRobotNavRequest request, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new SetRobotNavCommand(id, User.GetRequiredUserId(), request.Active), ct),
+            request.Active ? "StartNav command queued." : "StopNav command queued."));
+
     [HttpPost("{id:guid}/credential")]
     [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
     public Task<ActionResult<BaseResponse<RobotCredentialChangeResult>>> IssuePhysicalRobotCredential(

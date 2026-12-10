@@ -694,10 +694,17 @@ describe('the vote for the next POI (ADR-0065)', () => {
   })
   type Init = RequestInit & { method?: string }
   afterEach(() => useStudentStore.getState().setActiveTab('stream'))
-  // The ballot is pinned above the guide conversation, so it is read from the "Hướng dẫn viên" tab.
+  // ADR-0091 (update 2026-12-10): in "Xem nhẹ" the ballot lies over the video; the guide tab keeps the locked POIs.
+  const onVideo = async () => {
+    const regions = await screen.findAllByRole('region', { name: 'Bầu chọn điểm tiếp theo' })
+    const box = regions.find(region => region.closest('.st-x-vote'))
+    expect(box).toBeDefined()
+    return within(box!)
+  }
   const openGuide = async () => {
     fireEvent.click(await screen.findByRole('tab', { name: /^Hướng dẫn viên/ }))
-    return within(await screen.findByRole('region', { name: 'Bầu chọn điểm tiếp theo' }))
+    const guide = within(await screen.findByRole('tabpanel', { name: 'Hướng dẫn viên' }))
+    return within(await guide.findByRole('region', { name: 'Bầu chọn điểm tiếp theo' }))
   }
   const serve = (current: unknown, vote: (body: unknown) => Response) => vi.stubGlobal('fetch', vi.fn(async (url: string, init?: Init) =>
     url.endsWith('/vote') && init?.method === 'PUT' ? vote(JSON.parse(String(init.body)))
@@ -706,11 +713,10 @@ describe('the vote for the next POI (ADR-0065)', () => {
   it('shows the candidates, live counts, the time left and the vote kept from before a reload, and changes it', async () => {
     serve(ballot(), () => response(ballot({ myVote: 'sb', candidates: [{ stopId: 'sb', poiId: 'pb', name: 'Phòng B', votes: 2 }, { stopId: 'sc', poiId: 'pc', name: 'Phòng C', votes: 1 }] })))
     mount()
-    expect(await screen.findByRole('tab', { name: 'Hướng dẫn viên, đang mở bầu chọn' })).toBeInTheDocument()
-    const box = await openGuide()
-    const guide = within(screen.getByRole('tabpanel', { name: 'Hướng dẫn viên' }))
-    expect(guide.getByRole('group', { name: 'Tin đã ghim' })).toContainElement(screen.getByRole('region', { name: 'Bầu chọn điểm tiếp theo' }))
-    expect(guide.getByLabelText('Tin nhắn với hướng dẫn viên')).not.toContainElement(screen.getByRole('region', { name: 'Bầu chọn điểm tiếp theo' }))
+    const box = await onVideo()
+    // Voting happens where the viewer already looks: the guide tab is not marked, the browser tab is.
+    expect(screen.getByRole('tab', { name: 'Hướng dẫn viên' })).toBeInTheDocument()
+    expect(document.title).toMatch(/^\(Đang bầu\) /)
     expect(box.getByRole('timer')).toHaveTextContent(/Còn 0:2\d để bầu/)
     const c = box.getByRole('button', { name: /Phòng C/ })
     expect(c).toHaveAttribute('aria-pressed', 'true')
@@ -732,7 +738,7 @@ describe('the vote for the next POI (ADR-0065)', () => {
   ])('says why a vote was refused (%s)', async (code, text) => {
     serve(ballot(), () => new Response(JSON.stringify({ success: false, data: null, errors: { code } }), { status: 409 }))
     mount()
-    const box = await openGuide()
+    const box = await onVideo()
     fireEvent.click(box.getByRole('button', { name: /Phòng B/ }))
     expect(await box.findByText(text)).toBeInTheDocument()
   })
@@ -744,15 +750,20 @@ describe('the vote for the next POI (ADR-0065)', () => {
   ])('says the decision once the ballot closed', async (decision, title, note) => {
     serve(ballot({ open: false, decision }), () => response(null))
     mount()
-    const box = await openGuide()
+    const box = await onVideo()
     expect(box.getByText(title)).toBeInTheDocument()
     if (note) expect(box.getByText(note)).toBeInTheDocument()
-    expect(box.queryByRole('button')).not.toBeInTheDocument()
+    // Only the fold that clears the picture remains; nothing takes a vote.
+    expect(box.getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Thu gọn phiếu bầu'])
+    expect(document.title).not.toMatch(/Đang bầu/)
   })
 
   it('names a locked POI and its reason, in the ballot and on the route', async () => {
     serve(ballot({ candidates: [{ stopId: 'sb', poiId: 'pb', name: 'Phòng B', votes: 0 }], locked: [{ stopId: 'sc', name: 'Phòng C', reason: 'Đang có lớp học' }] }), () => response(null))
     mount()
+    const video = await onVideo()
+    expect(video.getByRole('button', { name: /Phòng B/ })).toBeInTheDocument()
+    expect(video.queryByRole('button', { name: /Phòng C/ })).not.toBeInTheDocument()
     const box = await openGuide()
     expect(box.getByText('Tạm khóa Phòng C. Lý do: Đang có lớp học')).toBeInTheDocument()
     expect(box.queryByRole('button', { name: /Phòng C/ })).not.toBeInTheDocument()

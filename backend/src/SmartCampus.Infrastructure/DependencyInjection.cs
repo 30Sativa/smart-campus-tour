@@ -11,6 +11,7 @@ using SmartCampus.Application.Common.Abstractions.Monitoring;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Abstractions.RobotDiagnostics;
 using SmartCampus.Application.Common.Abstractions.Tours;
+using SmartCampus.Application.Common.Abstractions.TourTalk;
 using SmartCampus.Application.Features.FallbackVideo;
 using SmartCampus.Application.Features.FleetCamera;
 using SmartCampus.Application.Features.FleetHead;
@@ -27,12 +28,16 @@ using SmartCampus.Infrastructure.Authentication.Jwt;
 using SmartCampus.Infrastructure.Authentication.PasswordHashing;
 using SmartCampus.Infrastructure.Authentication.Seeding;
 using SmartCampus.Infrastructure.Authentication.UsernameNormalization;
+using SmartCampus.Application.Common.Abstractions.Mapping;
+using SmartCampus.Application.Features.Mapping;
 using SmartCampus.Infrastructure.Integrations.FleetCamera;
+using SmartCampus.Infrastructure.Integrations.Mapping;
 using SmartCampus.Infrastructure.Integrations.FleetHead;
 using SmartCampus.Infrastructure.Integrations.FleetSync;
 using SmartCampus.Infrastructure.Integrations.Invitations;
 using SmartCampus.Infrastructure.Integrations.RobotDiagnostics;
 using SmartCampus.Infrastructure.Integrations.Tours;
+using SmartCampus.Infrastructure.Integrations.TourTalk;
 using SmartCampus.Infrastructure.Monitoring;
 using SmartCampus.Infrastructure.Persistence;
 using SmartCampus.Infrastructure.Persistence.Internal;
@@ -94,10 +99,17 @@ public static class DependencyInjection
         services.AddScoped<IPoiImportRepository, EfPoiImportRepository>();
 
         services.AddScoped<IPhysicalRobotRepository, EfPhysicalRobotRepository>();
-        services.AddScoped<IFleetRobotConnectionConfirmationStore, EfFleetRobotConnectionConfirmationStore>();
+        services.AddScoped<IPoiCheckRunRepository, EfPoiCheckRunRepository>();
+        services.AddScoped<IRobotHostRepository, EfRobotHostRepository>();
+        services.AddScoped<IRobotBridgeVersionRecorder, EfRobotBridgeVersionRecorder>();
+        services.AddScoped<EfFleetRobotConnectionConfirmationStore>();
+        services.AddScoped<IFleetRobotConnectionConfirmationStore>(sp => sp.GetRequiredService<EfFleetRobotConnectionConfirmationStore>());
+        services.AddScoped<IFleetRobotPollConfirmationStore>(sp => sp.GetRequiredService<EfFleetRobotConnectionConfirmationStore>());
+        services.AddScoped<IFleetRobotNavStateStore, EfFleetRobotNavStateStore>();
         services.AddScoped<IRobotMapAssignmentManager, EfRobotMapAssignmentManager>();
         services.AddScoped<IPhysicalRobotCredentialManager, EfPhysicalRobotCredentialManager>();
         services.AddScoped<IRobotLifecycleManager, EfRobotLifecycleManager>();
+        services.AddScoped<IMappingSessionRepository, EfMappingSessionRepository>();
 
         services.AddScoped<IRouteManagementRepository, EfRouteManagementRepository>();
         services.AddScoped<IRouteRevisionRepository, EfRouteRevisionRepository>();
@@ -174,7 +186,23 @@ public static class DependencyInjection
             configuration.GetValue<int?>("FleetCommands:AcceptWindowSeconds") ?? 30,
             configuration.GetValue<int?>("FleetCommands:LegResultTimeoutSeconds") ?? 600,
             configuration.GetValue<int?>("FleetCommands:SweepIntervalSeconds") ?? 5,
-            configuration.GetValue<int?>("FleetCommands:StartEarlyLimitMinutes") ?? 10));
+            configuration.GetValue<int?>("FleetCommands:StartEarlyLimitMinutes") ?? 10,
+            configuration.GetValue<double?>("FleetCommands:ArrivalToleranceMeters") ?? 0.5,
+            configuration.GetValue<double?>("FleetCommands:ArrivalToleranceDegrees") ?? 20.0,
+            configuration.GetValue<int?>("FleetCommands:NavCommandTimeoutSeconds") ?? 90));
+        // ADR-0096: the oldest bridge runtime this server needs; unset means nothing is flagged as outdated.
+        services.AddSingleton(new BridgeVersionSettings(
+            configuration.GetValue<string?>("FleetCommands:MinBridgeCommit"),
+            configuration.GetValue<int?>("FleetCommands:MinBridgeBuild")));
+
+        // ADR-0092: robot map scans. The newest preview frame per session stays in memory, like telemetry.
+        services.AddSingleton(new MappingSettings(
+            configuration.GetValue<int?>("Mapping:AbandonAfterMinutes") ?? 10,
+            configuration.GetValue<int?>("Mapping:PreviewMinimumGapMilliseconds") ?? 1000,
+            configuration.GetValue<int?>("Mapping:PreviewTouchSeconds") ?? 30,
+            configuration.GetValue<int?>("Mapping:OnlineWindowSeconds") ?? 30));
+        services.AddSingleton<IMappingPreviewStore, InMemoryMappingPreviewStore>();
+        services.AddSingleton<IRobotCommandPollTracker, InMemoryRobotCommandPollTracker>();
 
         // ADR-0045: Operator head control. In memory per API instance, like the telemetry store.
         services.AddSingleton(new FleetHeadSettings(
@@ -196,6 +224,7 @@ public static class DependencyInjection
             configuration.GetValue<int?>("FleetCamera:PollSeconds") ?? 5,
             configuration.GetValue<int?>("FleetCamera:RobotListeningWithinSeconds") ?? 20));
         services.AddSingleton<ICameraDemandStore, InMemoryCameraDemandStore>();
+        services.AddSingleton<ITourTalkStore, InMemoryTourTalkStore>();
 
         // ADR-0055: reading the public relay needs a backend token; unset QuestRelay hands out none.
         services.AddSingleton(new StreamRelaySettings(

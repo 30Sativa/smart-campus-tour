@@ -2,6 +2,8 @@
 
 > **Update (2026-12-07, [ADR-0090](0090-robot-self-loads-assigned-map.md)):** Assigning a map now enqueues a `LoadMap` command so the robot self-downloads, verifies, and loads its map package automatically without manual `robot map use` or hand-entered `MapKey`/`FrameId`. Deployment checks verify machine load state (`MAP_LOAD_PENDING`, `MAP_LOAD_FAILED`, `MAP_NOT_LOADED`) and telemetry after `MapLoadedAt`, leaving `LocalizationPassed` as the sole human checkbox. `IsDispatchEnabled` still turns off automatically on map change and never re-enables automatically.
 
+> **Update (2026-12-09, [ADR-0092](0092-robot-scans-map-from-web.md)):** A robot that holds no map can scan a new map from the web. While its mapping session is RUNNING or SAVING the robot is MAPPING: not ready (it holds no map), its map assignment is refused (`ROBOT_MAPPING`) and no LoadMap reaches it. "Connection confirmed" (`FirstAcceptedSyncAt`) is now also set by the robot's first authenticated command poll with its current key, so a robot without a map can be connected; readiness still needs a report on the assigned map.
+
 - **Status:** Accepted 23/11/2026 by the repository owner through the task brief for this change (decisions 1–7 of
   the Technical-area brief). Backend in PR 1 (`feature/claude/be-robot-map-readiness`); web in PR 2 and PR 3. No
   physical robot behaviour was tested by this change.

@@ -258,7 +258,7 @@ describe('Staff home', () => {
       execution: { operationalStatus: 'NORMAL', assistanceReason: null, currentStep: 'OBSERVING', commandState: 'ARRIVED', needsReconcile: false } })]
     today = [{ ...READY_TOUR, scheduledStartAt: dayStart(day) }]
     show()
-    expect(await screen.findByRole('link', { name: 'Mở điều hành' })).toBeInTheDocument()
+    expect(within(await screen.findByRole('region', { name: 'Tour đang chạy' })).getByRole('link', { name: 'Xem chi tiết Tour' })).toHaveAttribute('href', '/staff/live/tour-run')
     expect(await screen.findByRole('link', { name: 'Mở Tour' })).toBeInTheDocument()
     const filled = [...screen.getAllByRole('link'), ...screen.getAllByRole('button')].filter(element => element.className.includes('bg-[#2d719e]'))
     expect(filled.map(element => element.textContent)).toEqual(['Tạo Tour'])

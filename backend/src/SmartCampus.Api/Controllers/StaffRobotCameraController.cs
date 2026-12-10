@@ -49,6 +49,3 @@ public sealed class StaffRobotCameraController(ISender sender) : ControllerBase
         return Ok(new BaseResponse<SendHeadsetCommandResult> { Success = true, Message = "Headset command queued.", Data = queued });
     }
 }
-
-/// <summary>Body of <c>POST /api/staff/manage/robots/{robotCode}/headset/commands</c>: <c>WAKE</c> or <c>SLEEP</c>.</summary>
-public sealed record StaffHeadsetCommandRequest(string? Action);

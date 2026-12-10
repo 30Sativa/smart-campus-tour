@@ -68,8 +68,8 @@ Astra Pro depth (cao ~0.27 m) ─ /robot_01/camera/depth/points ► depth_obstac
 - Mỗi cảm biến có `ObstacleLayer` riêng, gộp bằng MAX. Vì vậy tia LiDAR không xoá được vết do
   depth đánh dấu. Plugin đều là plugin Nav2 có sẵn. File params **không đổi**.
 - Chế độ camera thêm node `depth_lidar_filter` giữa driver và hai lớp depth (mục 6.6): lớp depth đánh dấu
-  từ `camera/depth/points_unexplained`, xoá theo `camera/depth/scan_low`; global costmap còn nhận
-  `camera/depth/points_unexplained_wide`.
+  từ `camera/depth/points_unexplained`, xoá theo `camera/depth/scan_low` và `camera/depth/points_release`
+  (mục 6.10); global costmap còn nhận `camera/depth/points_unexplained_wide`.
 - **Chỉ khi bật camera**, `navigation.launch.py` đưa cho Nav2 một bản sao của file params
   (`RewrittenYaml`) với đúng một giá trị khác:
   `FollowPath.max_allowed_time_to_collision_up_to_carrot` 1.0 → **4.0** (mục 6).
@@ -539,6 +539,85 @@ min(v × T, carrot) làm tròn xuống một ô. Ở 0.2 m/s, T = 4 s cho 0.75 m
 4. Chỗ camera không có dữ liệu (kính, khoảng trống, camera bị che) không được xoá: vết ở đó chờ camera thấy
    lại hoặc ra khỏi hình vuông 2.2 m.
 5. Vật thấp hơn 8 cm, vật hai bên và phía sau (ngoài góc nhìn) không thấy.
+6. **Chân đế thấp nhô ra ≤ 0.15 m từ vật LiDAR thấy** (cột, chân bàn, chân tường): bộ lọc coi điểm của nó là
+   "LiDAR đã thấy" nên lớp depth bỏ qua; robot chỉ tránh được nhờ khoảng cách giữ với vật LiDAR thấy. Sim khe
+   cửa 0.9 m giữa hai cột (`door_bases`): không chân đế qua cách cột 0.15 m; chân đế 0.10 m qua **cách nó
+   0.05 m**; 0.15 m và 0.20 m thì phần nhô quá 0.15 m được đánh dấu, robot dừng trước khe, không chạm. Không sửa:
+   ngưỡng nhỏ hơn làm lại lỗi kẹt vì giày người đứng (0.08 m: `person_front` ABORTED). Kiểm trên xe ở bài T4
+   (mục 7, bước 2).
+
+**Review 29/11** (`~/amr_logs/nav2_bench/review1`, code `2791d533`):
+- **Lệch góc camera:** 2° và 4°: 6/6 bài đạt; 8.25° (như xe 26/11): 1 đạt, 4 kẹt, **1 chạm** (đám đông). Dung
+  sai thực tế khoảng 4°. `depth_lidar_filter` nay báo độ khớp camera–LiDAR ở độ cao mặt quét mỗi 30 s; lúc robot
+  đứng yên nhìn tường: lắp đúng 99–100 %, lệch 2° ~35 %, 4° và 8.25° 0 %. Cảnh báo khi hai báo cáo liên tiếp dưới
+  50 % (một báo cáo thấp đơn lẻ xảy ra khi người đi ngay trước camera).
+- **Khi máy bận** (2 lõi bận): 11/12 đạt (tổng cùng `matrix6`: 24/28, không chạm). Bộ lọc xử lý cloud khi nó
+  đã cũ 80–100 ms (tối đa 363 ms), mất 50–60 ms (tối đa 146 ms); 0–2 cloud mỗi 30 s bị bỏ qua so sánh với LiDAR
+  vì scan cũ hơn 0.3 s. Vòng điều khiển trễ không liên quan tới lượt kẹt (lượt đạt có 194 lần trễ).
+
+### 6.8 Khoảng cách tới người và chế độ suy giảm (30/11)
+
+**Khoảng cách tới người.** Ở `person_front` (sim, bản `1d853e86`), robot dừng cách mũi giày **0.32 m** rồi đứng
+yên. Con số 0.03 m trong báo cáo trước đo được sau khi người bước 0.3 m về phía robot đang đứng.
+- Runtime cũ dừng cách 0.52 m, vì nó đánh dấu cả giày (nhưng cũng để lại vết oan). LiDAR-only chạm giày.
+- Nguyên nhân: RPP kiểm va chạm min(v × T, carrot) phía trước. Gần vật, giảm tốc theo cost hạ v về
+  `regulated_linear_scaling_min_speed` 0.1 m/s, và ở đó T = 4 s chỉ còn 0.4 m tới gối mà LiDAR thấy.
+- Bộ lọc vẫn bỏ điểm giày nằm trong 0.15 m quanh vệt gối. Đánh dấu lại giày (tol nhỏ hơn) là đi ngược bản
+  sửa vết oan.
+- `person_perception` (giảm tốc theo RGB) không chạy cùng `robot nav`. Bật nó cũng không giúp: chậm hơn thì
+  v × T ngắn hơn.
+- Footprint dài hơn ở phía trước thì cần vòng xoay tại chỗ 0.62 m thay vì 0.49 m. Không chọn.
+
+Chọn **T = 6.0 s** (`CAMERA_RPP_TIME_TO_COLLISION`). Sàng lọc seed 1, `~/amr_logs/nav2_bench/rpp_T`; người đo
+lúc robot đang chạy:
+
+| Kịch bản | T 4 (C) | **T 6** | T 8 |
+|---|---|---|---|
+| `person_front`: robot dừng, cách giày (m) | 0.32 | **0.43** | 0.40 |
+| `person_close` / `person_follow` (m) | 0.23 / 0.52 | **0.27 / 0.63** | 0.24 / 0.55 |
+| `crowd_oncoming`, ngang (m) | 0.12 | 0.12 | 0.09 |
+| Vật thấp, tự đi tiếp, khe cửa, tường (13 kịch bản) | | như C | như C |
+
+T = 8 s (cả carrot ở 0.1 m/s) không thêm gì. Kết quả nhiều seed: mục 6.9.
+
+**Chế độ suy giảm.** Trước bản này, camera mù khi robot đang chạy chỉ sinh cảnh báo. Robot giữ nguyên tốc
+độ trong khi vật thấp LiDAR không thấy không được thấy nữa. Nay bộ lọc giới hạn 50 % tốc độ trong lúc đó
+(mục 8). Sim `cam_blind_late` / `cam_stall_late`: kết quả ở mục 6.9.
+
+### 6.10 Vết giày, tem trễ của Astra và lỗi crash planner (1–2/12)
+
+**Vết giày (robot 1/12).** Người đứng sát robot để lại vết giày gần hơn 0.6 m, chỗ camera không còn thấy để xoá.
+Robot đứng yên nhiều phút sau khi người đã đi.
+- `depth_lidar_filter` nhớ vết nào lúc đánh dấu nằm trong 0.45 m quanh một điểm LiDAR (`attach_radius`), tức là vết
+  đi cùng một thứ LiDAR thấy (chân người).
+- Khi LiDAR không còn thấy gì gần vết đó 1 s (`attach_release`), bộ lọc xoá vết theo tia từ camera.
+  Hai lớp depth xoá theo tia này từ 0 m, trong `release_hold` 1 s. Lớp rộng của planner có quạt tia rộng hơn.
+- Vật thấp cạnh tường, cột, chân bàn vẫn giữ vết, vì LiDAR luôn thấy thứ bên cạnh nó.
+- Replay bag 1/12 14:58–15:00 qua costmap Nav2 thật và bộ lọc thật:
+  - không xoá: cuối replay còn 6 ô, 2 ô trong làn;
+  - có xoá: còn 0 ô.
+
+**Tem trễ.** Astra đóng tem cloud khoảng 125 ms sau lúc chụp: độ khớp với LiDAR lên từ 37 % thành 70 % khi lùi tem 125 ms.
+Bộ lọc dùng `cloud_delay` 0.125 s. Tác dụng lên lỗi thật chưa đo được:
+- chỉ số là ô depth-only còn lại trong dải 0–0.65 m trước camera sau mỗi lần xoay tại chỗ;
+- replay cùng bag 1/12, trước và sau: giống nhau;
+- trên robot, chỉ 1 trong 15 lần xoay để lại ô như vậy.
+
+**Crash planner (2/12).** `planner_server` chết SIGSEGV giữa goal: trong sim lúc 11:47, trên robot lúc 17:04. Nav2 tắt,
+mọi goal sau đó bị từ chối. Core dump của lần trong sim:
+- heap hỏng, phát hiện trong `laser_geometry::projectLaser_`;
+- hàm này được gọi từ callback `low_scan` của lớp depth;
+- callback chạy trong luồng của TF listener (`MessageFilter::transformReadyCallback`).
+
+Nguyên nhân: `ObstacleLayer` của Humble chiếu mọi nguồn LaserScan bằng một `LaserProjection` dùng chung, không khoá.
+Bộ cache cos/sin của nó được cấp phát lại mỗi khi hình học scan đổi. Từ khi tia xoá được gửi dạng scan (360°, 720 tia)
+cạnh `low_scan` (56°) trong cùng một lớp, mỗi lần xen kẽ đều cấp phát lại. Luồng TF và executor lại chạy hai scan
+cùng lúc.
+
+Cách sửa: tia xoá gửi dạng PointCloud2, là các điểm cuối tia (`camera/depth/points_release`, `..._wide`). Đó đúng là
+những điểm Nav2 chiếu scan ra, nên cách xoá như cũ nhưng không qua projector. Mỗi lớp chỉ còn một LaserScan;
+`test_camera_nav2_params.py` kiểm điều này. Lần chết trên robot không có core (đĩa đầy), nên nguyên nhân ở đó là suy
+ra: cùng cấu hình, cùng luồng.
 
 ## 7. Nghiệm thu trên robot (kế hoạch thống nhất, 28/11)
 
@@ -570,7 +649,7 @@ khi sang bước sau. Bước nào không đạt thì dừng, rồi đưa đúng
 | 1b | Sàn trống 2 phút | Không có ô depth nào trên RViz (local và global). Ghi lại dòng log 30 s của `depth_lidar_filter` (số điểm đánh dấu, % bin không có dữ liệu) |
 | 1c | Một người đi ngang trước mũi 3 lần (như bag 26/11 16:14), rồi đứng chắn 10 s và bước đi | 2 s sau khi người đi, không còn ô depth nào trong làn 0.3–1.6 m trước mũi |
 | 1d | Hộp xốp 10–15 cm cách mũi 1.0 m trong 30 s, rồi nhấc đi | Ô của hộp hiện ra khi đặt. Nhấc đi thì ô mất trong ≤ 1 s nếu phía sau có sàn hoặc tường camera thấy. Nếu không mất, ghi lại nền phía sau (giới hạn đã biết, mục 6.6) |
-| 1e | CPU trong lúc 1b–1d | `depth_lidar_filter` ≤ ~25 % một nhân (sim 24–28 %; trên xe 26/11 bản đầu 13 %). Load không cao hơn phiên 26/11 14:17 quá 1 |
+| 1e | CPU trong lúc 1b–1d, và log 30 s của `depth_lidar_filter` | `depth_lidar_filter` ≤ ~25 % một nhân (sim 24–28 %; trên xe 26/11 bản đầu 13 %). Load không cao hơn phiên 26/11 14:17 quá 1. Log: cloud cũ ≤ ~150 ms khi xử lý, "camera vs LiDAR" ≥ 90 % lúc đứng yên nhìn tường |
 | 1f | Rút USB camera 10 s rồi cắm lại | Nav2 vẫn chạy LiDAR-only, không node nào chết |
 | 1g | Tầm gần nhất thật của Astra: đẩy hộp xốp thẳng từ 1.0 m về 0.4 m trước camera, chậm, ghi bag | Ghi khoảng cách (dọc trục) mà điểm depth của hộp biến mất. Sim đang giả định 0.60 m; nếu thật ra nhỏ hơn thì rủi ro "tấm mỏng xuất hiện sát mũi" (mục 6.7) nhỏ đi |
 
@@ -582,6 +661,7 @@ khi sang bước sau. Bước nào không đạt thì dừng, rồi đưa đúng
 | T2 | Lối hẹp: hộp để lối < ~1.0 m tới tường hay đồ vật; dọn hộp sau 10–20 s | Dừng cách hộp ≥ 1.0 m, đứng chờ, không nhích. Dọn hộp thì tự đi tiếp cùng goal |
 | T3 | Như T2, hộp để nguyên | Không chạm, không nhích, goal ABORTED sau khoảng 35–40 s |
 | T3b | Người đặt hộp xuống trước robot khi mũi còn cách ~1.2 m | Dừng, không chạm, không nhích sau đó |
+| T4 | Khe ~0.9 m giữa hai vật LiDAR thấy (thùng, chân bàn); tấm xốp cao 8–10 cm nhô ra 0.10 m rồi 0.15 m từ chân một bên, goal qua khe | Không chạm tấm xốp: đi qua (sim: cách chân đế 0.05 m) hoặc dừng trước khe (sim với 0.15 m). Ghi khoảng cách nhỏ nhất từ bag. Chạm thì ghi lại, đây là giới hạn mục 6.7 ý 6 |
 
 - Đo bằng `python3 robot/tools/depth_camera/stop_check.py <bag>.db3`: lúc có vết, lúc lệnh về 0, khoảng
   cách cuối, thời gian chờ.
@@ -612,5 +692,8 @@ bag. Đếm offline số lần guard "sẽ giảm tốc" oan (`sonar-perception.
 | Đang chạy: driver chết hoặc rút USB | Driver không có `respawn` hay `on_exit` nên launch vẫn chạy. `expected_update_rate: 0.0` giữ layer "current", local costmap vẫn cập nhật từ LiDAR. RPP vẫn giữ T = 4 tới hết phiên | `costmap_check.py` |
 | Vết depth cũ sau khi camera chết | Giữ nguyên (ObstacleLayer không tự phai, `scan_low` không còn tia). Mất khi ra khỏi cửa sổ 3 × 3 m, hoặc khi BT xoá phần ngoài hình vuông 2.2 m | `costmap_check.py`; sim `cam_stall_box` |
 | Camera còn chạy nhưng không thấy gì (che, chói, NaN) | `scan_low` toàn NaN: không xoá gì. Vết cũ giữ, vật thấp trước mũi không bị quên | sim `cam_blind_box` |
-| `depth_lidar_filter` chết (chế độ camera) | Hai lớp depth không đánh dấu và không xoá nữa, vết cũ ở lại. LiDAR và RPP vẫn chạy. Node không có `respawn` | chưa kiểm tự động (cách lắp node: `navigation.launch.py`) |
+| `depth_lidar_filter` chết (chế độ camera) | Launch khởi động lại sau 2 s (`respawn`). Trong lúc đó hai lớp depth không đánh dấu, không xoá, vết cũ ở lại; LiDAR và RPP vẫn chạy. Giới hạn tốc độ đã gửi trước đó vẫn còn trong controller; bộ lọc mới tự quyết lại sau 1–2 s | `test_camera_launch_scope.py` (cờ respawn); hành vi giống camera ngừng gửi (`cam_stall_box`) |
+| Camera ngừng gửi hoặc LiDAR ngừng gửi > 2 s | Bộ lọc ghi WARN mỗi 10 s (`no depth cloud` / `no LiDAR scan`) | code `depth_lidar_filter.py` |
+| **Camera mù khi robot đang chạy** (ngừng gửi, hoặc ≥ 80 % các hướng trong ±20° giữa không có dữ liệu, quá 1 s) | **Chế độ suy giảm (30/11):** bộ lọc gửi `speed_limit` 50 % cho controller (`nav2_msgs/SpeedLimit`, RPP hỗ trợ sẵn), nhắc lại mỗi giây. Thấy lại liền 2 s thì bỏ giới hạn. Vật thấp LiDAR không thấy vẫn không được thấy trong lúc đó: chậm một nửa cho camera gấp đôi thời gian quay lại trước khi tới vật. Bag robot 26/11: phần giữa thiếu dữ liệu tối đa 28 %; sự cố 25/11 17:57: 100 % | `test_depth_scan.py` (`BlindWatch`); sim `cam_blind_late`, `cam_stall_late`, `cam_blind_clear` |
+| Góc camera lệch | Bộ lọc ghi WARN khi camera và LiDAR không khớp ở độ cao mặt quét trong một phút; lệch tới ~4° vẫn chạy đúng trong sim, 8.25° thì không | review 29/11, mục 6.7 |
 | Không có scan LiDAR mới (> 0.3 s) hoặc chưa có TF tĩnh | Bộ lọc cho qua mọi điểm depth như camera thường (đánh dấu cả chân người). Không có odom: không có vết rộng cho planner | `test_depth_filter.py` |

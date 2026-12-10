@@ -6,21 +6,6 @@ using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.MapPoi;
 
-internal sealed record PoiImportParsedFile(PoiImportSource Source, byte[] Sha256, PoiCaptureFile? Capture, string? ErrorCode, string? ErrorMessage);
-
-/// <summary>Verified: the file asked for PASS and the robot is ready on the map (ADR-0066); otherwise it waits in the queue.</summary>
-internal sealed record PoiImportPlannedFile(
-    PoiImportParsedFile File, decimal? X, decimal? Y, decimal? Yaw, string? Action, string? ErrorCode, string? ErrorMessage,
-    PoiImportReceipt? PriorReceipt, PoiProposal? Proposal, bool Verified = false)
-{
-    public string FileSha256 => Convert.ToHexString(File.Sha256).ToLowerInvariant();
-
-    public PoiImportPreviewFile ToPreview() => new(File.Source.FileName, FileSha256, File.Capture?.Id, File.Capture?.Name,
-        X, Y, Yaw, File.Capture is null ? null : PriorReceipt?.Verified ?? Verified, Action, ErrorCode, ErrorMessage);
-}
-
-internal sealed record PoiImportPlan(IReadOnlyList<PoiImportPlannedFile> Files, RobotMapReadinessResult RobotReadiness);
-
 /// <summary>The one validation pass behind preview and import, so they cannot disagree.</summary>
 internal static class PoiImportPlanner
 {
