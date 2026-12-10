@@ -5,11 +5,11 @@ from __future__ import annotations
 import hashlib
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-from unittest import mock
 
 from fleet_bridge.map_check import MapChecker
 from fleet_bridge.map_load import extract_map_package
@@ -24,6 +24,51 @@ STRIPPED_ROS_ENV_VARS = (
 )
 
 PGM_BYTES = b'P5\n2 2\n255\n\x00\xff\xff\x00'
+
+# Run rclpy in a child process so importing real rclpy never pollutes sys.modules
+# for fleet_bridge's rclpy-free unit tests in the same test runner.
+_LIFECYCLE_SCRIPT = """
+import sys
+try:
+    import rclpy
+    from lifecycle_msgs.msg import State, Transition
+    from lifecycle_msgs.srv import ChangeState, GetState
+    from rclpy.node import Node
+except ImportError as exc:
+    sys.stderr.write(f"ROS 2 Python dependencies unavailable: {exc}\\n")
+    sys.exit(42)
+
+rclpy.init()
+node = Node('test_map_yaml_extra_keys_client')
+try:
+    change_client = node.create_client(ChangeState, '/map_server/change_state')
+    if not change_client.wait_for_service(timeout_sec=5.0):
+        raise RuntimeError('/map_server/change_state service did not appear')
+    for transition_id, label in (
+        (Transition.TRANSITION_CONFIGURE, 'CONFIGURE'),
+        (Transition.TRANSITION_ACTIVATE, 'ACTIVATE'),
+    ):
+        req = ChangeState.Request()
+        req.transition.id = transition_id
+        future = change_client.call_async(req)
+        rclpy.spin_until_future_complete(node, future, timeout_sec=5.0)
+        if not future.done() or future.result() is None or not future.result().success:
+            raise RuntimeError(f'{label} transition failed')
+    state_client = node.create_client(GetState, '/map_server/get_state')
+    if not state_client.wait_for_service(timeout_sec=5.0):
+        raise RuntimeError('/map_server/get_state service did not appear')
+    state_future = state_client.call_async(GetState.Request())
+    rclpy.spin_until_future_complete(node, state_future, timeout_sec=5.0)
+    if not state_future.done() or state_future.result() is None:
+        raise RuntimeError('get_state call failed')
+    actual = state_future.result().current_state.id
+    if actual != State.PRIMARY_STATE_ACTIVE:
+        raise RuntimeError(f'expected ACTIVE ({State.PRIMARY_STATE_ACTIVE}), got {actual}')
+finally:
+    node.destroy_node()
+    if rclpy.ok():
+        rclpy.shutdown()
+"""
 
 
 def _map_yaml_text(pgm_name: str = 'campus.pgm') -> str:
@@ -76,13 +121,6 @@ class MapYamlExtraKeysTests(unittest.TestCase):
     def test_nav2_map_server_loads_yaml_with_extra_campustour_keys(self):
         if not MAP_SERVER_BIN.is_file():
             self.skipTest(f'{MAP_SERVER_BIN} not installed')
-        try:
-            import rclpy
-            from lifecycle_msgs.msg import State, Transition
-            from lifecycle_msgs.srv import ChangeState, GetState
-            from rclpy.node import Node
-        except ImportError as exc:
-            self.skipTest(f'ROS 2 Python dependencies unavailable: {exc}')
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -98,49 +136,23 @@ class MapYamlExtraKeysTests(unittest.TestCase):
                 stderr=subprocess.PIPE,
                 text=True,
             )
-            node = None
-            rclpy_initialized = False
             stderr_output = ''
             try:
-                with mock.patch.dict(os.environ, env, clear=True):
-                    rclpy.init()
-                    rclpy_initialized = True
-                    node = Node('test_map_yaml_extra_keys_client')
-
-                    change_client = node.create_client(ChangeState, '/map_server/change_state')
-                    self.assertTrue(
-                        change_client.wait_for_service(timeout_sec=5.0),
-                        '/map_server/change_state service did not appear',
-                    )
-                    for transition_id, label in (
-                        (Transition.TRANSITION_CONFIGURE, 'CONFIGURE'),
-                        (Transition.TRANSITION_ACTIVATE, 'ACTIVATE'),
-                    ):
-                        req = ChangeState.Request()
-                        req.transition.id = transition_id
-                        future = change_client.call_async(req)
-                        rclpy.spin_until_future_complete(node, future, timeout_sec=5.0)
-                        self.assertTrue(future.done(), f'{label} transition timed out')
-                        result = future.result()
-                        self.assertIsNotNone(result, f'{label} transition returned None')
-                        self.assertTrue(result.success, f'{label} transition failed')
-
-                    state_client = node.create_client(GetState, '/map_server/get_state')
-                    self.assertTrue(
-                        state_client.wait_for_service(timeout_sec=5.0),
-                        '/map_server/get_state service did not appear',
-                    )
-                    state_future = state_client.call_async(GetState.Request())
-                    rclpy.spin_until_future_complete(node, state_future, timeout_sec=5.0)
-                    self.assertTrue(state_future.done(), 'get_state call timed out')
-                    state_result = state_future.result()
-                    self.assertIsNotNone(state_result)
-                    self.assertEqual(state_result.current_state.id, State.PRIMARY_STATE_ACTIVE)
+                lifecycle = subprocess.run(
+                    [sys.executable, '-c', _LIFECYCLE_SCRIPT],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                if lifecycle.returncode == 42:
+                    self.skipTest(lifecycle.stderr.strip() or 'ROS 2 Python dependencies unavailable')
+                self.assertEqual(
+                    lifecycle.returncode,
+                    0,
+                    f'map_server lifecycle check failed: {lifecycle.stderr}\n{lifecycle.stdout}',
+                )
             finally:
-                if node is not None:
-                    node.destroy_node()
-                if rclpy_initialized and rclpy.ok():
-                    rclpy.shutdown()
                 proc.terminate()
                 try:
                     _, stderr_output = proc.communicate(timeout=5.0)

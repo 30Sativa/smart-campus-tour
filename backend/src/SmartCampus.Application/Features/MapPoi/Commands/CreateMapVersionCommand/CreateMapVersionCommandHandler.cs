@@ -107,8 +107,8 @@ public sealed class CreateMapVersionCommandHandler(
 
     private static void EnsureMatchingDimensions(MapPackageMetadata next, MapVersion prev)
     {
-        var (newW, newH, newRes, newOx, newOy) = (next.ImageWidth, next.ImageHeight, next.Resolution, next.OriginX, next.OriginY);
-        var (prevW, prevH, prevRes, prevOx, prevOy) = (prev.ImageWidth, prev.ImageHeight, prev.Resolution, prev.OriginX, prev.OriginY);
+        var (newW, newH, newRes) = (next.ImageWidth, next.ImageHeight, next.Resolution);
+        var (prevW, prevH, prevRes) = (prev.ImageWidth, prev.ImageHeight, prev.Resolution);
 
         if (Math.Abs((long)newW - prevW) * 10L > prevW || Math.Abs((long)newH - prevH) * 10L > prevH)
             throw new ConflictException(
@@ -118,11 +118,6 @@ public sealed class CreateMapVersionCommandHandler(
         if (newRes != prevRes)
             throw new ConflictException(
                 $"Khác độ phân giải phiên bản trước ({newRes} m/ô so với {prevRes} m/ô; {newW}×{newH} so với {prevW}×{prevH}). Đúng khu vực?",
-                PackageDimensionMismatchCode);
-
-        if (Math.Abs(newOx - prevOx) > prevW * prevRes * 0.10m || Math.Abs(newOy - prevOy) > prevH * prevRes * 0.10m)
-            throw new ConflictException(
-                $"Khác gốc tọa độ phiên bản trước ({newW}×{newH} so với {prevW}×{prevH}). Đúng khu vực?",
                 PackageDimensionMismatchCode);
     }
 
