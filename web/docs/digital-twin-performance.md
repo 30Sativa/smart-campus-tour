@@ -1,8 +1,10 @@
-# Digital Twin performance (`/staff/digital-twin`)
+# Digital Twin performance
 
 What keeps the 3D view cheap, the thresholds it must stay under, and how to
-measure it. Applies to `features/staff/components/FleetTwin.tsx` and the
-shared scene in `features/digital-twin/`.
+measure it. Applies to the shared scene in `features/digital-twin/`. The Staff
+page `/staff/digital-twin` (`FleetTwin.tsx`), which carried the `?perf=1`
+overlay, was removed on 2026-12-10; the steps below that open it describe the
+former setup and need a new host page before they can be repeated.
 
 ## Thresholds
 

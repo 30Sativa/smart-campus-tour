@@ -39,13 +39,13 @@ describe('StaffShell on every page', () => {
     expect(screen.queryByText(/Telemetry:/)).not.toBeInTheDocument()
   })
 
-  it('lists Digital Twin in Vận hành right after Điều hành trực tiếp', () => {
+  it('has no Digital Twin entry: Robot & thiết bị follows Điều hành trực tiếp', () => {
     const operations = STAFF_NAV_SECTIONS.find(section => section.label === 'Vận hành')!.items.map(item => item.path)
-    expect(operations.indexOf('/staff/digital-twin')).toBe(operations.indexOf('/staff/live') + 1)
+    expect(operations).not.toContain('/staff/digital-twin')
+    expect(operations.indexOf('/staff/robot')).toBe(operations.indexOf('/staff/live') + 1)
     renderShell()
     const nav = screen.getByRole('navigation', { name: 'Điều hướng vận hành' })
-    expect(within(nav).getByRole('link', { name: /Digital Twin/ })).toHaveAttribute('href', '/staff/digital-twin')
-    expect(activeNavPath('/staff/digital-twin')).toBe('/staff/digital-twin')
+    expect(within(nav).queryByRole('link', { name: /Digital Twin/ })).not.toBeInTheDocument()
   })
 
   it('opens registrations on the pending queue its badge counts, and lights it for both views', () => {
