@@ -78,15 +78,19 @@ export function rowsToRoster(fileName: string, rows: SheetRow[]): ImportResult {
   if (headerAt < 0) return fail(fileName, { row: null, column: null, message: 'File không có dữ liệu.' })
   const header = rows[headerAt]
   const keys = header.cells.map(cell => fold(cell ?? ''))
-  const nameCol = keys.findIndex(key => NAME_HEADERS.has(key))
-  const classCol = keys.findIndex(key => CLASS_HEADERS.has(key))
-  const typeCol = keys.indexOf('loaidong')
-  const emailCol = keys.indexOf('email')
   const issues: ImportIssue[] = []
-  for (const [column, index] of [['LoaiDong', typeCol], ['HoTen', nameCol], ['Email', emailCol]] as const) {
-    if (index < 0) issues.push({ row: header.rowNumber, column, message: `Thiếu cột ${column}. Dùng file mẫu mới.` })
-    else if (keys.filter(key => key === keys[index]).length > 1) issues.push({ row: header.rowNumber, column, message: `Cột ${column} bị trùng.` })
+  // Two headers for one field (e.g. "HoTen" and "Name", or two "Lop") would
+  // silently read whichever comes first, so any such pair refuses the file.
+  const columnFor = (column: Exclude<ImportIssue['column'], null>, matches: (key: string) => boolean, required: boolean) => {
+    const found = keys.flatMap((key, index) => matches(key) ? [index] : [])
+    if (!found.length && required) issues.push({ row: header.rowNumber, column, message: `Thiếu cột ${column}. Tải file mẫu và giữ nguyên dòng tiêu đề LoaiDong, HoTen, Email, Lop.` })
+    else if (found.length > 1) issues.push({ row: header.rowNumber, column, message: `Cột ${column} bị trùng.` })
+    return found[0] ?? -1
   }
+  const typeCol = columnFor('LoaiDong', key => key === 'loaidong', true)
+  const nameCol = columnFor('HoTen', key => NAME_HEADERS.has(key), true)
+  const emailCol = columnFor('Email', key => key === 'email', true)
+  const classCol = columnFor('Lop', key => CLASS_HEADERS.has(key), false)
   if (issues.length) return fail(fileName, ...issues)
   const roster: RosterRow[] = []
   /** Email → the file row where it first appeared, so a duplicate names that row. */
@@ -106,7 +110,7 @@ export function rowsToRoster(fileName: string, rows: SheetRow[]): ImportResult {
     if (!/^[^\s@]+@[^\s@]+$/.test(email) || email.length > 254) issue('Email', 'Email thiếu hoặc sai định dạng.')
     else if (emails.has(email)) issue('Email', `Email trùng với dòng ${emails.get(email)}.`)
     if (!emails.has(email)) emails.set(email, row.rowNumber)
-    if (type !== 'CA_NHAN' && type !== 'DIEM_XEM_CHUNG') issue('LoaiDong', 'Chỉ nhận CA_NHAN hoặc DIEM_XEM_CHUNG.')
+    if (type !== 'CA_NHAN' && type !== 'DIEM_XEM_CHUNG') issue('LoaiDong', 'Ghi CA_NHAN (một học sinh xem trên máy riêng) hoặc DIEM_XEM_CHUNG (cả phòng xem chung một màn hình).')
     if (!Number.isInteger(row.rowNumber) || row.rowNumber < 1 || row.rowNumber > 1048576 || numbers.has(row.rowNumber)) issue(null, 'Số dòng không hợp lệ hoặc bị trùng.')
     numbers.add(row.rowNumber)
     roster.push({ rowNumber: row.rowNumber, rowType: type === 'CA_NHAN' ? 'INDIVIDUAL' : 'SHARED_VIEWING', displayName, email, className: className || null })

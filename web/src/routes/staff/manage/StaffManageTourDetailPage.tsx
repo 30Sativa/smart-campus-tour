@@ -1,24 +1,27 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
-import { PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
+import { LoadErrorPanel, PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../../components/ui/ui-classes'
 import { formatDate, formatDateTime, formatMinutesSeconds, formatTime } from '../../../components/ui/date-time'
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { notify } from '../../../components/ui/toast-store'
-import { AdminErrorPanel, AdminPage, Notice, SkeletonRows } from '../../../features/administration/AdminUi'
+import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
 import { appliedFail, passedAt } from '../../../features/administration/routes/route-messages'
 import { campusShortDate, campusTime } from '../../../features/administration/tours/tour-calendar'
 import { NewerRevisionNotice } from '../../../features/administration/routes/NewerRevisionNotice'
 import { mapAreaName } from '../../../features/administration/map-labels'
 import { useMapVersions } from '../../../features/technical/technical-hooks'
-import { newRequestId, useCancelTour, useTour } from '../../../features/administration/tours/hooks'
+import { newRequestId, useCancelTour, useTour, useTourNarration } from '../../../features/administration/tours/hooks'
 import { overdueStartLabel } from '../../../features/administration/tours/overdue-start'
 import { isRegistrationClosed, openSeatsLabel, tourError, tourStateLabel } from '../../../features/administration/tours/tour-messages'
 import { TourReadyPanel } from '../../../features/administration/tours/TourReadyPanel'
 import { TourSeatsAndOperatorPanel } from '../../../features/administration/tours/TourSeatsAndOperatorPanel'
+import { TourNarrationPanel } from '../../../features/administration/tours/TourNarrationPanel'
 import { QuickTourShare } from '../../../features/administration/tours/QuickTourShare'
 import { TourStepper } from '../../../features/staff/operations/TourStepper'
 import { isUploadedFallbackVideo } from '../../../features/administration/tours/api/fallback-video'
+import { Notice } from '../../../components/ui/Notice'
+import { tourCoverUrl } from '../../../api/tour-cover'
 
 const HEAD_LABEL = { FRONT: 'trước', LEFT: 'trái', RIGHT: 'phải' }
 const slotText = (value: string) => `${formatDate(value, { weekday: 'short' })} ${formatTime(value)}`
@@ -37,7 +40,9 @@ export default function StaffManageTourDetailPage() {
   const [requestId, setRequestId] = useState(newRequestId)
   const [now] = useState(() => Date.now())
   const data = detail.data
-  if (detail.isError) return <AdminPage><AdminErrorPanel title={tourError(detail.error)} onRetry={() => void detail.refetch()} /></AdminPage>
+  // ADR-0067: shared with TourNarrationPanel through the query cache; tells the newer-revision notice whether a refresh fits.
+  const narration = useTourNarration(tourId, Boolean(data?.routeRevision && (data.tour.state === 'SCHEDULED' || data.tour.state === 'READY')))
+  if (detail.isError) return <AdminPage><LoadErrorPanel title={tourError(detail.error)} onRetry={() => void detail.refetch()} /></AdminPage>
   if (!data) return <AdminPage><SkeletonRows rows={5} label="Đang tải Tour" /></AdminPage>
   const { tour, route, routeRevision, operator, reservation, permissions } = data
   const upcoming = tour.state === 'SCHEDULED' || tour.state === 'READY'
@@ -62,16 +67,17 @@ export default function StaffManageTourDetailPage() {
       action={permissions.canEditMetadata ? <Link to={`/staff/manage/tours/${tour.id}/edit`} className={buttonClass('secondary')}>Sửa</Link> : undefined} />
     <TourReadyPanel detail={data} />
     {/* One line of guidance per state: a new quick Tour's share panel says what to do next, so the registration notice is for a Tour on a shift. */}
-    {tour.isShortNotice && tour.state === 'SCHEDULED' && <QuickTourShare tour={tour} onCancel={permissions.canCancel ? () => { cancel.reset(); setConfirming(true) } : undefined} />}
+    {tour.isShortNotice && tour.state === 'SCHEDULED' && <QuickTourShare tour={tour} />}
     {tour.state === 'SCHEDULED' && !tour.isShortNotice && <div className="mb-3"><Notice tone="info">{isRegistrationClosed(tour, now) ? 'Đã đóng đăng ký, Đại diện trường không thêm đoàn mới được nữa. Duyệt nốt đơn còn chờ ở mục Đăng ký đoàn, rồi chốt Tour khi đủ điều kiện.' : 'Đại diện trường đang thấy Tour này và có thể đăng ký đoàn. Duyệt đơn ở mục Đăng ký đoàn, rồi chốt Tour khi đủ điều kiện.'}</Notice></div>}
     {overdue && <div className="mb-3"><Notice tone="warn">{overdue}. Hệ thống tự hủy Tour không được bắt đầu trong khung giờ.</Notice></div>}
 
     <section className={`${panelClass} p-4`} aria-label="Thông tin Tour">
+      <TourCoverThumb key={tour.id} tourId={tour.id} tourName={tour.name} />
       <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
         <Item label={tour.isShortNotice ? 'Hạn bắt đầu' : 'Thời gian dự kiến'} value={slotText(tour.scheduledStartAt)} />
         <Item label="Trạng thái" value={tourStateLabel(tour, now)} />
         {tour.isShortNotice && <Item label="Loại Tour" value="Tour nhanh" />}
-        <Item label="Đăng ký / lời mời" value={<Link to={`/staff/manage/registrations?tourId=${tour.id}`} className="text-[#2563eb] underline-offset-2 hover:underline">{tour.registrationCount} đoàn · {tour.invitationCount} lời mời</Link>} />
+        <Item label="Đăng ký / lời mời" value={<Link to={`/staff/manage/registrations?tourId=${tour.id}`} className="text-[#2d719e] underline-offset-2 hover:underline">{tour.registrationCount} đoàn · {tour.invitationCount} lời mời</Link>} />
         {openSeatsLabel(tour) && <Item label="Chỗ" value={openSeatsLabel(tour)!} />}
         <Item label="Tạo lúc" value={formatDateTime(tour.createdAt)} />
         {reservation && <Item label="Robot" value={reservation.robotCode} />}
@@ -96,7 +102,8 @@ export default function StaffManageTourDetailPage() {
       {routeFail && <div className="mt-2"><Notice tone="danger">
         Đường đi của Tour này vừa chạy thử không đạt lúc {campusTime(routeFail.checkedAt)} {campusShortDate(routeFail.checkedAt)}{routeFail.failureReason?.trim() ? ` (lý do: ${routeFail.failureReason.trim()})` : ''}. Tour không chốt và không bắt đầu được cho tới khi Kỹ thuật ghi một lần chạy đạt.
       </Notice></div>}
-      {upcoming && <NewerRevisionNotice routeId={routeRevision.routeId} revisionId={routeRevision.revisionId} tourRevisionFailed={Boolean(routeFail)} />}
+      {upcoming && <NewerRevisionNotice routeId={routeRevision.routeId} revisionId={routeRevision.revisionId} tourRevisionFailed={Boolean(routeFail)}
+        narrationRefreshable={Boolean(narration.data?.canRefresh)} />}
       {/* ADR-0062: a retired POI blocks new Tours only; this one still goes READY and starts. */}
       {(tour.state === 'SCHEDULED' || tour.state === 'READY') && Boolean(routeRevision.retiredPoiNames?.length) && <div className="mt-2"><Notice tone="warn">Tuyến của Tour này có POI đã ngưng dùng: {routeRevision.retiredPoiNames!.join(', ')}.</Notice></div>}
       <p className="mt-1 text-sm text-muted">{routePassedAt && `Tuyến đã chạy thử đạt ngày ${formatDate(routePassedAt)} · `}{routeRevision.stops.length} điểm dừng</p>
@@ -105,6 +112,9 @@ export default function StaffManageTourDetailPage() {
         <span className="block text-xs text-muted">Dừng {formatMinutesSeconds(stop.dwellSeconds)}</span>
       </li>)}</ol>
     </section>}
+
+    {/* ADR-0067: newer approved narration, taken without cancelling the Tour. */}
+    {routeRevision && <TourNarrationPanel key={tour.rowVersion} detail={data} />}
 
     {route && <section className={`${panelClass} mt-3 p-4`} aria-label="Tuyến của Tour">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -131,6 +141,21 @@ export default function StaffManageTourDetailPage() {
       busy={cancel.isPending} error={cancel.isError ? tourError(cancel.error) : null}
       onCancel={() => { if (!cancel.isPending) setConfirming(false) }} onConfirm={reason => void confirmCancel(reason)} />
   </AdminPage>
+}
+
+/**
+ * The cover Staff uploaded, small, from the same Cloudinary address the Tour's card uses (`tourCoverUrl`). Whether a Tour
+ * has one is only known by loading it, so nothing shows until it loads, and a Tour without one (or a build without
+ * Cloudinary) shows nothing instead of the sample picture.
+ */
+function TourCoverThumb({ tourId, tourName }: { tourId: string; tourName: string }) {
+  const src = tourCoverUrl(tourId, { width: 320, height: 180 })
+  const [loaded, setLoaded] = useState(false)
+  const [failed, setFailed] = useState(false)
+  if (!src || failed) return null
+  return <img src={src} alt={`Ảnh Tour ${tourName}`} width={160} height={90} decoding="async" hidden={!loaded}
+    className="mb-4 aspect-video w-40 rounded-lg border border-[#e2e8f0] object-cover"
+    onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />
 }
 
 function Item({ label, value }: { label: string; value: ReactNode }) {

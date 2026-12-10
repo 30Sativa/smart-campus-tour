@@ -1,4 +1,4 @@
-using SmartCampus.Application.Features.Simulation;
+using SmartCampus.Application.Common.Abstractions.Simulation;
 
 namespace SmartCampus.Api.Hubs;
 
@@ -27,6 +27,17 @@ public static class SimulationPreviewExtensions
 
         return services;
     }
+
+    // Preview skips Infrastructure (no database), so Development's build-time check would reject
+    // every DB-backed handler. Those handlers stay unavailable in preview and fail per request instead.
+    public static IHostBuilder UseSimulationPreviewServiceValidation(this IHostBuilder host, bool enabled) =>
+        enabled
+            ? host.UseDefaultServiceProvider(options =>
+            {
+                options.ValidateOnBuild = false;
+                options.ValidateScopes = true;
+            })
+            : host;
 
     public static WebApplication UseSimulationPreview(
         this WebApplication app,

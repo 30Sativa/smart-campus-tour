@@ -63,7 +63,17 @@ FB,<seq>,<left_count>,<right_count>,<dt_ms>,<status>,<yaw_cdeg>,<yaw_valid>,<son
 ```
 
 `sonar*_valid=0` means no valid echo was received; the bridge publishes NaN for
-that `sensor_msgs/msg/Range` sample. The schematic mapping is `SONAR1 PB0/PB1`,
+that `sensor_msgs/msg/Range` sample. The firmware repeats each sensor's last
+reading in every frame (~40 Hz) but re-measures it only every 0.29-0.42 s.
+`sonar_publish_mode:=every_frame` (default) publishes one Range per sonar per
+frame. `on_change` publishes a sonar only when its `(mm, valid)` differs from
+the last one published, plus a heartbeat: an unchanged reading goes out again on
+the first frame `sonar_heartbeat_period` (0.2 s) after the previous one. Both
+stamp a message with the receive time of the frame that carries it, and a new
+reading is published on the same frame in both modes. The heartbeat rides on
+frames, not on a timer, so a lost link still goes silent.
+`navigation.launch.py` uses `on_change` when the sonar guard runs
+(`robot/docs/sonar-perception.md`). The schematic mapping is `SONAR1 PB0/PB1`,
 `SONAR2 PB11/PB12`, `SONAR3 PB13/PB14`, and `SONAR4 PB15/PA6` (echo on GPIOA
 for SONAR4 only), with connector pin 2 as TRIG and pin 3 as ECHO (SONAR4's
 TRIG is on connector pin 1 per the schematic).
@@ -271,7 +281,7 @@ ros2 run tf2_tools view_frames
 | `gear_ratio` | `10.0` | Motor-to-wheel gear ratio |
 | `max_steps_per_sec` | `12000.0` | Firmware STEP rate clamp; a count delta beyond it is treated as an MCU reboot, do not set it below the real clamp |
 | `max_wheel_speed_mm_s` | `250.0` | Peak wheel speed limit for pair scaling, mm/s |
-| `send_rate_hz` | `20.0` | Periodic serial send/read rate |
+| `send_rate_hz` | `20.0` | Periodic serial read rate and repeat of the current command (keepalive); a new `/cmd_vel` is sent as it arrives (`docs/nav2-baseline-v4.md`) |
 | `cmd_timeout` | `0.5` | Send STOP after this many seconds without `/cmd_vel` |
 | `invert_left` | `true` | Flip left **command** sign only (does not affect odometry) |
 | `invert_right` | `true` | Flip right **command** sign only (does not affect odometry) |
@@ -287,6 +297,10 @@ ros2 run tf2_tools view_frames
 | `imu_frame` | `imu_link` | IMU message frame |
 | `imu_orientation_report` | `game_rotation_vector` | Must match firmware `BNO08X_USE_GAME_ROTATION_VECTOR`. `game_rotation_vector`: fixed yaw variance 0.01 (no magnetometer, `yaw_acc` ignored). `rotation_vector`: variance from `yaw_acc` |
 | `imu_stale_timeout` | `1.0` | Seconds without FB `yaw_valid=1` before the bridge warns that the IMU is missing (checked at 1 Hz, so the warning arrives 1-2 s after the last sample) (EKF then uses wheel odometry only) and reports WARN on `/diagnostics` (`<node>: imu`). Recovery is logged with the outage length. Publishing is unchanged |
+| `enable_motor_alarm` | `true` | Read the HBS57H ALM state of both wheel drivers from FB fields 24-27: log changes and report `<node>: motor_alarm` on `/diagnostics` (ERROR alarm, WARN input not connected). **Monitoring only**: never stops the wheels or changes odometry. Older firmware is detected and ignored. See `robot/firmware/stm32/motor_controller/docs/ALM_HBS57H.md` |
+| `enable_motor_encoder` | `true` | Read the real motor encoders from FB fields 28-32 and compare them with the STEP counts of the same frame over 800-STEP windows: log changes, report `<node>: motor_encoder` on `/diagnostics` (ERROR `NO_MOTION` / `WRONG_DIRECTION`, WARN `RATIO_MISMATCH`, transition errors, receiver off) and publish `wheel/encoder_raw` (`std_msgs/Int32MultiArray`: state, left/right STEP, left/right encoder, left/right transition errors). **Monitoring only**: odometry stays on STEP counts, wheels are never stopped. Older firmware is detected and ignored. See `robot/firmware/stm32/motor_controller/docs/ENCODER_HBS57H.md` |
+| `encoder_counts_per_step_left`, `encoder_counts_per_step_right` | node `0.0`, launch `2.5` | Measured encoder counts per firmware STEP pulse (2.5 on both wheels, `robot/docs/encoder-bench-2026-11-20.md`). `0` = uncalibrated: only the sign-free `NO_MOTION` check runs, and the measured ratio is shown in `/diagnostics` |
+| `encoder_sign_left`, `encoder_sign_right` | node `0`, launch `-1` / `1` | `+1`/`-1`: encoder count sign when the firmware STEP count goes up (not the ROS direction), measured 2026-11-20. `0` = unknown, direction check off |
 | `odom_linear_scale` | `1.0` | Localization V2: multiplies only the **translation** integrated from STEP counts (pose and `twist.linear.x`). Rotation, commands sent to the STM32, `joint_states` and `wheel_radius` are unchanged. Values outside [0.8, 1.2] fall back to 1.0. Set it from a measured straight run (`robot/tools/odom_calibration`); see `robot/docs/localization-v2.md` |
 | `feedback_timeout` | `0.4` | Hold the wheels (STOP only) after missing feedback for this many seconds |
 | `ekf_toggle_service` | `toggle` | robot_localization service paused while feedback is missing; empty disables it |

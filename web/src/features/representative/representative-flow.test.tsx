@@ -154,7 +154,9 @@ describe('Representative real HTTP contract', () => {
     expiredRegistration()
     renderAt('/dai-dien')
     expect((await screen.findAllByText('Hết hạn duyệt')).length).toBeGreaterThan(0)
-    expect(screen.queryByText(/cần bạn xử lý/)).toBeNull()
+    // "Cần bạn xử lý" is now always a heading, so the absence of its fix link is what proves no to-do was raised.
+    expect(screen.queryByRole('link', { name: 'Xem lý do và sửa' })).toBeNull()
+    expect(screen.getByText('Không có việc nào đang chờ bạn.')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Xem lý do và cập nhật' })).toBeNull()
   })
 
@@ -210,7 +212,7 @@ describe('Representative real HTTP contract', () => {
     expect(screen.getAllByText('25').length).toBeGreaterThan(0)
     expect(screen.getByText('real.representative')).toBeInTheDocument()
     expect(screen.queryByText(/mô phỏng/)).not.toBeInTheDocument()
-    expect(screen.getByText('Các buổi đang nhận đăng ký đoàn')).toBeInTheDocument()
+    expect(screen.getByText(/đăng ký đang chờ Đại học FPT xét duyệt/)).toBeInTheDocument()
     expect(screen.queryByText(/còn chỗ/)).not.toBeInTheDocument()
   })
   it('opens the existing registration and prevents a second registration for the same Tour', async () => {
@@ -236,14 +238,16 @@ describe('Representative real HTTP contract', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }))
     fireEvent.click(screen.getByRole('button', { name: 'Gửi đăng ký' }))
     expect(submitAttempts).toHaveLength(0)
-    fireEvent.click(screen.getByRole('checkbox', { name: /có quyền cung cấp thông tin đăng ký/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Gửi đăng ký' }))
+    const rules = screen.getByRole('dialog', { name: 'Quy định về cung cấp thông tin cá nhân' })
+    fireEvent.click(within(rules).getByRole('checkbox', { name: /có quyền cung cấp thông tin đăng ký/ }))
+    fireEvent.click(within(rules).getByRole('button', { name: 'Đồng ý và gửi đăng ký' }))
     expect(await screen.findByText('Lần gửi trước chưa được xác nhận')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Đã gửi đăng ký' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Thử gửi lại' }))
-    // The form page already shows the Tour name as a heading, so waiting for that heading could catch the form's
-    // copy just before the successful retry navigates away (flaky in CI). Wait for the result page's own callout.
+    // The API-confirmed popup opens while detail is loading; wait for that detail independently.
     expect(await screen.findByText('Đã gửi đăng ký')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Buổi chưa đăng ký' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Đã gửi đăng ký' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Buổi chưa đăng ký' })).toBeInTheDocument()
     expect(submitAttempts).toHaveLength(2)
     expect(submitAttempts[1]).toEqual(submitAttempts[0])
     expect(submitAttempts[0].input.roster.map(r => r.rowType)).toEqual(['INDIVIDUAL', 'SHARED_VIEWING'])
@@ -258,8 +262,9 @@ describe('Representative real HTTP contract', () => {
     await client.invalidateQueries({ queryKey: ['representative', 'owner', 'registration', 'registration'] })
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }))
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: /có quyền cung cấp thông tin đăng ký/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /có quyền cung cấp thông tin đăng ký/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Đồng ý và lưu thay đổi' }))
     expect(await screen.findByText('Dữ liệu đã thay đổi.')).toBeInTheDocument()
     expect(replacedVersion).toBe(version)
     expect(screen.getByRole('button', { name: 'Lưu thay đổi' })).toBeDisabled()
@@ -272,8 +277,9 @@ describe('Representative real HTTP contract', () => {
     fireEvent.change(await screen.findByLabelText(/Tên đoàn/), { target: { value: 'Bản nháp email' } })
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }))
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: /có quyền cung cấp thông tin đăng ký/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /có quyền cung cấp thông tin đăng ký/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Đồng ý và lưu thay đổi' }))
     expect(await screen.findByText('Có email đã được đăng ký trong Tour này.')).toBeInTheDocument()
     expect(screen.getByText('Bản nháp email')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Lưu thay đổi' })).not.toBeDisabled()
@@ -314,6 +320,21 @@ describe('Representative real HTTP contract', () => {
     expect(screen.getByText('Buổi đã sẵn sàng, đăng ký bị khóa.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Sửa và gửi lại' })).not.toBeInTheDocument()
   })
+  it('offers "Đăng ký lại" for a registration the Representative cancelled', async () => {
+    registration.summary = { ...registration.summary, state: 'CANCELLED' }
+    registration.allowedActions = { edit: { allowed: false, reason: 'Đăng ký đã hủy.' }, resubmit: { allowed: true, reason: null }, cancel: { allowed: false, reason: 'Đăng ký đã hủy.' } }
+    renderAt('/dai-dien/dang-ky/registration')
+    expect(await screen.findByRole('link', { name: 'Đăng ký lại' })).toHaveAttribute('href', expect.stringContaining('/dai-dien/dang-ky/registration/sua'))
+    expect(screen.queryByRole('link', { name: 'Sửa và gửi lại' })).not.toBeInTheDocument()
+  })
+  it('keeps "Sửa và gửi lại" for a rejected registration', async () => {
+    registration.summary = { ...registration.summary, state: 'REJECTED' }
+    registration.rejectionReason = 'Danh sách thiếu lớp.'
+    registration.allowedActions = { edit: { allowed: false, reason: 'Đăng ký bị từ chối.' }, resubmit: { allowed: true, reason: null }, cancel: { allowed: false, reason: 'Đăng ký bị từ chối.' } }
+    renderAt('/dai-dien/dang-ky/registration')
+    expect(await screen.findByRole('link', { name: 'Sửa và gửi lại' })).toHaveAttribute('href', expect.stringContaining('/dai-dien/dang-ky/registration/sua'))
+    expect(screen.queryByRole('link', { name: 'Đăng ký lại' })).not.toBeInTheDocument()
+  })
   it('surfaces an API error without replacing it with mock data', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response(null, 503, { message: 'Unavailable' })))
     renderAt('/dai-dien/buoi')
@@ -322,7 +343,7 @@ describe('Representative real HTTP contract', () => {
   })
   it('removes the previous owner cache when identity changes', async () => {
     const client = renderAt('/dai-dien')
-    await screen.findByRole('heading', { name: 'Hoạt động gần đây' })
+    await screen.findByRole('heading', { name: 'Lịch tham quan của trường' })
     expect(client.getQueriesData({ queryKey: ['representative', 'owner'] }).length).toBeGreaterThan(0)
     useAuthStore.getState().setAuth('new-token', { userId: 'another-owner', username: 'another', role: 'Representative' })
     await waitFor(() => expect(client.getQueriesData({ queryKey: ['representative', 'owner'] })).toHaveLength(0))

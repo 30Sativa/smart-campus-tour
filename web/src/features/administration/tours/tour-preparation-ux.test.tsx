@@ -48,6 +48,32 @@ function renderAt(path: string) {
   </QueryClientProvider>)
 }
 
+describe('approved create Tour layout', () => {
+  it('preserves entered data across inline kind switches and puts the review before submit', async () => {
+    renderAt('/staff/manage/tours/new?date=2099-01-03')
+    fireEvent.change(screen.getByLabelText('Tên Tour'), { target: { value: 'Tour dành cho đoàn trường' } })
+    fireEvent.change(screen.getByLabelText('Mô tả'), { target: { value: 'Tham quan thư viện.' } })
+    fireEvent.change(screen.getByRole('spinbutton', { name: /Sức chứa/ }), { target: { value: '15' } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tour nhanh' }))
+    fireEvent.change(await screen.findByLabelText('Lý do tạo gấp'), { target: { value: 'Trình diễn cho đoàn khách.' } })
+    expect(screen.queryByLabelText(/Ngày tổ chức/)).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tour theo ca' }))
+    expect(screen.getByLabelText(/Ngày tổ chức/)).toHaveValue('03/01/2099')
+    expect(screen.getByLabelText('Tên Tour')).toHaveValue('Tour dành cho đoàn trường')
+    expect(screen.getByLabelText('Mô tả')).toHaveValue('Tham quan thư viện.')
+    expect(screen.getByRole('spinbutton', { name: /Sức chứa/ })).toHaveValue(15)
+    fireEvent.click(screen.getByRole('button', { name: 'Tour nhanh' }))
+    expect(screen.getByLabelText('Lý do tạo gấp')).toHaveValue('Trình diễn cho đoàn khách.')
+
+    const review = screen.getByRole('complementary', { name: 'Tóm tắt Tour' })
+    expect(within(review).getByText('Tour dành cho đoàn trường')).toBeInTheDocument()
+    expect(within(review).getByText('15 chỗ')).toBeInTheDocument()
+    expect(review.compareDocumentPosition(screen.getByRole('button', { name: 'Tạo Tour' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
 describe('Tour preparation layout', () => {
   it('puts the next step first and Cancel alone in a danger zone at the bottom', async () => {
     current = detail('SCHEDULED')
@@ -107,7 +133,9 @@ describe('sending a new quick Tour to the Representative', () => {
   })
 
   it('before the start time, says the three server moments: start, last start once locked, and the system cancel', async () => {
-    const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString()
+    // One clock read: the expected times are formatted after the render, which may fall in the next minute.
+    const now = Date.now()
+    const at = (minutes: number) => new Date(now + minutes * 60_000).toISOString()
     current = detail('SCHEDULED', { isShortNotice: true, scheduledStartAt: at(30), latestStartAt: at(45), autoCancelAt: at(50) })
     renderAt('/staff/manage/tours/tour-1')
     const block = await screen.findByRole('region', { name: 'Link đăng ký cho đại diện' })
@@ -117,18 +145,22 @@ describe('sending a new quick Tour to the Representative', () => {
     expect(within(block).queryByRole('button', { name: 'Hủy Tour ngay' })).not.toBeInTheDocument()
   })
 
-  it('after the start time, withdraws the link, names the system cancel time and offers to cancel now', async () => {
-    const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString()
+  it('after the start time, withdraws the link, names the system cancel time and leaves cancelling to the danger zone', async () => {
+    const now = Date.now()
+    const at = (minutes: number) => new Date(now + minutes * 60_000).toISOString()
     current = detail('SCHEDULED', { isShortNotice: true, scheduledStartAt: at(-3), latestStartAt: at(12), autoCancelAt: at(17) })
     renderAt('/staff/manage/tours/tour-1')
     const block = await screen.findByRole('region', { name: 'Link đăng ký cho đại diện' })
-    expect(block).toHaveTextContent(`Đã quá giờ bắt đầu, không chốt được nữa. Hệ thống sẽ tự hủy lúc ${formatTime(at(17))}, hoặc bạn hủy ngay.`)
+    expect(block).toHaveTextContent(`Đã quá giờ bắt đầu, không chốt được nữa. Hệ thống sẽ tự hủy lúc ${formatTime(at(17))}, hoặc bạn hủy Tour ở vùng nguy hiểm cuối trang.`)
     expect(within(block).getByRole('timer')).toHaveTextContent(/Tự hủy sau 1[67]:\d\d/)
     expect(within(block).queryByLabelText('Link để sao chép')).not.toBeInTheDocument()
     expect(block).not.toHaveTextContent(/gửi thẳng link này/)
     expect(within(block).queryByRole('button', { name: 'Sao chép link' })).not.toBeInTheDocument()
     expect(within(block).queryByText('Xem hướng dẫn')).not.toBeInTheDocument()
-    fireEvent.click(within(block).getByRole('button', { name: 'Hủy Tour ngay' }))
+    // One way to cancel: the danger zone at the bottom, not a second button in the share panel.
+    expect(within(block).queryByRole('button', { name: /Hủy Tour/ })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /^Hủy Tour/ })).toHaveLength(1)
+    fireEvent.click(within(screen.getByRole('region', { name: 'Vùng nguy hiểm' })).getByRole('button', { name: 'Hủy Tour' }))
     expect(await screen.findByRole('dialog', { name: 'Hủy Tour?' })).toBeInTheDocument()
   })
 
@@ -194,11 +226,12 @@ describe('quick Tour form', () => {
 
   it('says nowhere that Start waits for everyone (ADR-0057)', async () => {
     const view = renderAt('/staff/manage/tours/new')
-    await screen.findByText('Chưa bắt đầu sau 30 phút thì tự hủy')
+    await screen.findByLabelText('Tên Tour')
     expect(document.body.textContent).not.toMatch(/đủ người/)
     view.unmount()
     renderAt('/staff/manage/tours/new?kind=quick')
     await screen.findByRole('region', { name: 'Tour nhanh chạy thế nào' })
+    expect(await screen.findByText('30 phút sau khi tạo')).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/đủ người|mọi điểm xem đã vào phòng chờ/)
     expect(screen.getByText(/trang kiểm tra chỉ cảnh báo số điểm xem còn thiếu/)).toBeInTheDocument()
   })

@@ -4,9 +4,8 @@ import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import { formatDateTime } from '../../components/ui/date-time'
 import { ApiError } from '../../api/client'
 import type { MapRetirementImpact, MapVersion } from './api/technical'
-import { mapVersionLabel } from './poi-labels'
 import { errorText } from './technical-format'
-import { useMapRetirementImpact, useRetireMap } from './technical-hooks'
+import { useMapLabel, useMapRetirementImpact, useRetireMap } from './technical-hooks'
 
 const linkClass = 'font-semibold text-[#1d4ed8] underline'
 
@@ -31,6 +30,7 @@ const isRetirementBlocked = (impact: MapRetirementImpact) =>
 export function RetireMapDialog({ map, onClose }: { map: MapVersion; onClose: () => void }) {
   const impact = useMapRetirementImpact(map.id)
   const retire = useRetireMap()
+  const mapVersionLabel = useMapLabel()
   const { refetch } = impact
   const code = refusalCode(retire.error)
   useEffect(() => { if (code && BLOCKED_CODES.has(code)) void refetch() }, [code, refetch])
@@ -70,12 +70,12 @@ function RetirementImpact({ impact }: { impact: MapRetirementImpact }) {
         {impact.pendingPois.length > 0 && <div className="mt-2">
           <p>POI đã gửi, đang chờ Kỹ thuật kiểm chứng:</p>
           <ul className="mt-1 list-inside list-disc">{impact.pendingPois.map(poi =>
-            <li key={poi.proposalId}><Link className={linkClass} to="/technical/poi-import">{poi.name} · phiên bản {poi.revisionNumber}</Link></li>)}</ul>
+            <li key={poi.proposalId}><Link className={linkClass} to="/technical/pois">{poi.name} · phiên bản {poi.revisionNumber}</Link></li>)}</ul>
         </div>}
         {impact.pendingRoutes.length > 0 && <div className="mt-2">
           <p>Tuyến đã gửi, đang chờ chạy thử:</p>
           <ul className="mt-1 list-inside list-disc">{impact.pendingRoutes.map(route =>
-            <li key={route.revisionId}><Link className={linkClass} to="/technical/confirmations">{route.name} · phiên bản {route.revisionNumber}</Link></li>)}</ul>
+            <li key={route.revisionId}><Link className={linkClass} to="/technical/route-tests">{route.name} · phiên bản {route.revisionNumber}</Link></li>)}</ul>
         </div>}
         {impact.upcomingTours.length > 0 && <div className="mt-2">
           <p>Tour đã lên lịch hoặc sẵn sàng. Staff cần hủy hoặc đổi tuyến các Tour này trước:</p>

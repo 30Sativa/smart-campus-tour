@@ -3,20 +3,26 @@
  * `components/ui`; administration state and labels stay in this feature.
  */
 import type { ReactNode } from 'react'
-import { AlertCircle, CircleAlert, CircleCheck, Inbox, MailCheck, MailWarning, MailX, RotateCcw, TriangleAlert } from 'lucide-react'
+import { CircleAlert, MailCheck, MailWarning, MailX, TriangleAlert } from 'lucide-react'
 import type { AdminRegistration, RegistrationState, TourState } from '../../api/contracts/admin'
-import { FilterChips, panelClass } from '../../components/ui/ConsolePrimitives'
-import { buttonClass, inputClass } from '../../components/ui/ui-classes'
+import { FilterChips } from '../../components/ui/ConsolePrimitives'
+import { inputClass } from '../../components/ui/ui-classes'
+import { usePageReveal } from '../../components/ui/console-motion'
 import type { DateRangeKey } from './admin-format'
 import { toneClass, type StatusTone } from '../../components/ui/status-tone'
 import { formatStamp } from './admin-format'
 import { ADMIN_ENTITY_STATUS, REGISTRATION_STATE, TOUR_STATE } from './admin-status'
 
-/** Frame of every admin page: the operations page frame, so both consoles share gutters and width. */
+/**
+ * Frame of every admin page (and the Staff manage pages): the operations page
+ * frame, so both consoles share gutters and width. Its blocks settle in on the
+ * first visit (`usePageReveal`).
+ */
 export function AdminPage({ children }: { children: ReactNode }) {
+  const contentRef = usePageReveal<HTMLDivElement>()
   return (
     <div className="min-h-full bg-transparent px-4 py-4 sm:px-6 lg:px-8 lg:py-6">
-      <div className="mx-auto w-full max-w-[1440px]">
+      <div ref={contentRef} className="mx-auto w-full max-w-[1440px]">
         {children}
       </div>
     </div>
@@ -66,33 +72,6 @@ export function InvitationStatus({ registration }: { registration: Pick<AdminReg
   return <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#92400e]"><MailWarning size={14} aria-hidden="true" />Chưa gửi</span>
 }
 
-/** A load that failed, with the one way out. */
-export function AdminErrorPanel({ title, description = 'Kiểm tra kết nối với máy chủ rồi thử lại.', onRetry }: { title: string; description?: string; onRetry?: () => void }) {
-  return (
-    <div className={`${panelClass} flex min-h-52 flex-col items-center justify-center gap-3 p-8 text-center`} role="alert">
-      <AlertCircle className="text-[#bd473a]" size={24} aria-hidden="true" />
-      <p className="text-[15px] font-semibold text-[#1e293b]">{title}</p>
-      <p className="max-w-md text-sm text-[#64748b]">{description}</p>
-      {onRetry && (
-        <button type="button" onClick={onRetry} className={buttonClass('secondary', 'sm')}>
-          <RotateCcw size={15} aria-hidden="true" />Thử lại
-        </button>
-      )}
-    </div>
-  )
-}
-
-export function EmptyState({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
-  return (
-    <div className="flex min-h-44 flex-col items-center justify-center gap-2 px-6 py-10 text-center">
-      <span className="grid size-11 place-items-center rounded-full bg-[#f1f5f9] text-[#94a3b8]" aria-hidden="true"><Inbox size={20} /></span>
-      <p className="text-[15px] font-semibold text-[#1e293b]">{title}</p>
-      {description && <p className="max-w-md text-sm text-[#64748b]">{description}</p>}
-      {action && <div className="mt-2">{action}</div>}
-    </div>
-  )
-}
-
 /** Placeholder rows while a list loads: the page keeps its shape. */
 export function SkeletonRows({ rows = 5, label = 'Đang tải' }: { rows?: number; label?: string }) {
   return (
@@ -100,18 +79,6 @@ export function SkeletonRows({ rows = 5, label = 'Đang tải' }: { rows?: numbe
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="h-12 animate-pulse rounded-xl bg-[#f1f5f9] motion-reduce:animate-none" style={{ animationDelay: `${i * 80}ms` }} />
       ))}
-    </div>
-  )
-}
-
-/** An inline notice inside a panel or dialog. */
-export function Notice({ tone = 'info', children, action }: { tone?: 'info' | 'success' | 'warn' | 'danger'; children: ReactNode; action?: ReactNode }) {
-  const palette = tone === 'danger' ? 'border-[#f5c8c2] bg-[#fff4f2] text-[#9d3428]' : tone === 'warn' ? 'border-[#f1dcb0] bg-[#fffaf0] text-[#7d5310]' : tone === 'success' ? 'border-[#b8dec9] bg-[#edf8f1] text-[#236344]' : 'border-[#d8e5f7] bg-[#f5f9ff] text-[#35507a]'
-  return (
-    <div className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-[13px] leading-5 font-medium ${palette}`} role={tone === 'info' || tone === 'success' ? 'status' : 'alert'}>
-      {tone === 'success' && <CircleCheck size={20} className="shrink-0" aria-hidden="true" />}
-      <div className="min-w-0 flex-1">{children}</div>
-      {action}
     </div>
   )
 }

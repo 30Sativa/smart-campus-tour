@@ -7,17 +7,51 @@ The schema is v1.1, unchanged by this feature.
 ## Implemented
 
 The Representative workspace uses a compact three-destination header: overview,
-Tour catalog and owned registrations. The overview keeps three equally sized
-summary cards, a full-width upcoming-visit card, then two equal-width cards for
-recent registrations and open Tours. Card spacing and empty-state heights match
-across both columns; mobile layouts stack naturally. The registration list and detail share a
+Tour catalog and owned registrations. Since 30/11/2026 the overview is an
+agenda: "Cần bạn xử lý" lists refusals the Representative can still fix and
+approved visits starting within a day (review expiry and closed Tours are never
+offered), "Lịch tham quan của trường" lists open registrations still ahead or
+running with recently ended ones below, and a side column holds the next visit
+with a three-step progress track (sent, review, visit day) plus open Tours with
+their registration deadline. Every value comes from the existing owned
+registration and Tour queries; a pending review is counted, never as a task.
+Phones stack the columns. The registration list and detail share a
 workspace; selection, filters, pagination and detail tab survive in the URL.
+
+The bell (`features/representative/RepBell.tsx`) merges registration news with
+Staff decisions from `GET /api/representative/notifications` (polled every 20 s,
+`rep-staff-notices.ts`): new-code request approved or rejected (with the listed
+reason), code reissued or revoked by Staff, email change accepted or rejected. Each
+links to the registration. "Đánh dấu đã đọc" and "Xóa đã đọc" are kept per account
+on this browser (`rep-notices-read:<userId>` and `:cleared`); an action the screen
+does not know is left out.
+
 Phone layouts offer a registration chooser and labelled table values. Account
-and contact information are read-only; contact values come from owned records.
+contact values come from owned records. Contact, account and password forms
+have separate profile tabs; self-service account APIs retain their existing behavior.
+
+The catalog can switch between cards and a list without losing search or pagination.
+Registration forms keep the three steps and Tour context together. Route/tab
+entries, button states and dialogs use short motion with a reduced-motion fallback.
+Successful create/update/resubmit responses open one centred result popup;
+dismissal consumes its navigation state. Failed and uncertain responses stay in
+the form and never show success. This user-requested registration popup replaces
+the former create-success banner and does not claim approval or email delivery.
 
 - One registration per Representative/Tour. Opening a Tour checks existing
   ownership before offering a new registration; failed lookups block creation.
 - Three steps: school/contact, invitation rows, then review and consent.
+  Sending from the review step opens the personal-data rules popup
+  (`PrivacyConsentDialog`: legal references, including the personal-data
+  provisions of Luật Tiếp cận thông tin 01/2026/QH16, data collected, purpose, the
+  (`PrivacyConsentDialog`: legal references, data collected, purpose, the
+  Representative's commitment to student/parent consent and accurate data,
+  data-subject rights, retention). The send button inside the popup stays
+  disabled until the Representative ticks "đã đọc và đồng ý"; the rules can also
+  be opened ahead from the review step. Editing the draft clears the agreement.
+  The agreement is browser-only for that send and is not stored by the backend.
+  The wording is a draft reference text that still needs review by someone with
+  legal expertise and the project owner's approval before release.
   XLSX/CSV requires LoaiDong, HoTen and Email; Lop is optional. CA_NHAN maps to
   INDIVIDUAL and DIEM_XEM_CHUNG maps to SHARED_VIEWING. Maximum 10 viewing
   points and 2 MB per file. Viewing points are not a student attendance count.
@@ -34,12 +68,22 @@ and contact information are read-only; contact values come from owned records.
   with the old address remaining current until Staff approves the request.
   The request contains no unsupported reason field.
 - Owner-scoped invitation support uses the existing capabilities and API.
+  The Representative may resend the current code, or ask Staff for a new one
+  ("Yêu cầu cấp mã mới", reason picked from a fixed list, ADR-0086); the row
+  shows the request's state (pending, approved, rejected with Staff's reason).
+  Only Staff revoke or reissue (ADR-0083).
   Provider acceptance is not proof of delivery. Submission itself issues no
   shared group code or personal access code.
 - Mutations preserve request IDs and version snapshots across uncertain
   retries. Conflicts require explicit reload; polling never silently replaces
   the version attached to a draft. Definitive validation responses allow a
   corrected email request without losing its error or consent.
+- Staff Tour changes now trigger a payload-free `TourUpdated` hint through the
+  Representative-only `/hubs/representative-tours` connection. The shell
+  refreshes its Tour catalog/detail queries on the hint and after reconnecting;
+  both queries also poll every 15 seconds if the signal is missed. Registration
+  forms display the latest seats and update file-preview/capacity errors without
+  replacing the contact draft, accepted roster or original mutation versions.
 
 All runtime data comes from the real API. There is no sample-data fallback,
 mock account or simulated successful email delivery. Cache entries are scoped

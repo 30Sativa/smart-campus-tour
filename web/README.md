@@ -41,18 +41,36 @@ A build with `VITE_CLOUDINARY_CLOUD_NAME` set loads every picture of `public/ima
 `vite.config.ts` (`cloudinaryImages`) rewrites the `/images/…` paths at build time, so components keep plain
 `/images/…` paths and the dev server and tests use the local files. Videos stay in `public/videos/`.
 
-1. Upload the pictures, with the credentials only in your shell (Cloudinary Console → Settings → API Keys → API
-   environment variable). PowerShell:
-   ```powershell
-   $env:CLOUDINARY_URL = "cloudinary://<api_key>:<api_secret>@xryd77ty"
-   npm run images:upload
-   ```
-   It uploads new or changed files as `smartcampus/images/<path without extension>` and skips the rest. Run it
-   again whenever a file in `public/images/` is added or changed, before deploying.
-2. Set `VITE_CLOUDINARY_CLOUD_NAME=xryd77ty` in the Vercel project's environment variables and redeploy.
+On Vercel the upload is automatic. `vercel.json` builds with `npm run vercel-build`, which first runs the upload
+script with `--build-step`, then `npm run build`. Set both in the Vercel project's environment variables, then
+redeploy:
+
+| Variable | Value | Sensitive |
+|---|---|---|
+| `VITE_CLOUDINARY_CLOUD_NAME` | `xryd77ty` | no, it is public |
+| `CLOUDINARY_URL` | `cloudinary://<api_key>:<api_secret>@xryd77ty` (Cloudinary Console → Settings → API Keys → API environment variable, without the `CLOUDINARY_URL=` prefix) | **yes**: mark it Sensitive, never prefix it with `VITE_` |
+
+Each build uploads the files of `public/images/` that are new or changed as
+`smartcampus/images/<path without extension>` and skips the rest. Without `VITE_CLOUDINARY_CLOUD_NAME` it uploads
+nothing and the site keeps its local files. With it, the build **fails** when `CLOUDINARY_URL` is missing, points at
+another cloud, or a file cannot be uploaded, so a deploy never ships a picture Cloudinary does not hold.
+
+To upload by hand instead (for example before setting the variables), keep the credentials only in your shell.
+PowerShell, in `web/`:
+```powershell
+$env:CLOUDINARY_URL = "cloudinary://<api_key>:<api_secret>@xryd77ty"
+npm run images:upload
+```
 
 Unset the variable and redeploy to go back to the local files. A new picture must not have a space in its
 file name, and two pictures in one folder must not differ only by extension (they would share a public ID).
+
+**Tour cover images.** Staff pick an image in "Tạo Tour" / "Sửa Tour"; after the save the page uploads it straight
+to Cloudinary under `smartcampus/tours/cover/<tour id>` with a signature from
+`POST /api/staff/manage/tours/{id}/cover-image-upload` (the backend's `Cloudinary` settings, the same account as
+the fallback videos). Representative pages show it from `https://res.cloudinary.com/<VITE_CLOUDINARY_CLOUD_NAME>/…`
+and fall back to the sample picture when the Tour has none or the variable is unset, so set
+`VITE_CLOUDINARY_CLOUD_NAME` in `.env.local` too if you want to see uploaded covers on the dev server.
 
 Login, refresh and logout use the backend through `/api/auth/*`; configure
 `VITE_API_BASE_URL` for the API host. Access tokens stay in memory and the

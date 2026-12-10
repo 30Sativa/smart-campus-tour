@@ -1,6 +1,10 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using FluentValidation;
+using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Common.Models;
+using SmartCampus.Application.Features.Routes;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.MapPoi;
@@ -31,6 +35,40 @@ internal static class PoiProposalRules
         MapPackageValidator.EnsureClearPosition(package, draft.X, draft.Y, draft.Yaw, settings.PoiClearanceMeters);
     }
 
+    /// <summary>
+    /// ADR-0084: a revision that keeps its predecessor's map and X/Y writes no new position, so a pair saved before the
+    /// rule can still be edited. Everything else is compared with the other POIs on the draft's map.
+    /// </summary>
+    public static bool WritesNewPosition(PoiProposalDraft draft, PoiProposalRevision? previous) =>
+        previous is null || previous.MapVersionId != draft.MapVersionId || previous.X != draft.X || previous.Y != draft.Y;
+
+    /// <summary>The nearest POI other than <paramref name="selfId"/> closer than Routes:MinStopSeparationMeters, if any.</summary>
+    public static (PoiPosition Poi, decimal Distance)? FindTooClose(IEnumerable<PoiPosition> others, Guid? selfId,
+        decimal x, decimal y, RouteRuleSettings rules) =>
+        others.Where(other => other.ProposalId != selfId)
+            .Select(other => (Poi: other, Distance: RouteRuleSettings.Distance(x, y, other.X, other.Y)))
+            .Where(item => item.Distance < rules.MinStopSeparationMeters)
+            .OrderBy(item => item.Distance).ThenBy(item => item.Poi.ProposalId)
+            .Select(item => ((PoiPosition, decimal)?)item).FirstOrDefault();
+
+    public static string TooCloseMessage(PoiPosition poi, decimal distance, RouteRuleSettings rules) =>
+        $"Điểm quá gần POI \"{poi.Name}\" (cách {Meters(distance)} m). Các POI trên cùng bản đồ phải cách nhau ít nhất {Meters(rules.MinStopSeparationMeters)} m.";
+
+    /// <summary>Throws the 422 POI_TOO_CLOSE_TO_EXISTING when another POI on the map is inside the separation distance.</summary>
+    public static async Task EnsureApartFromOtherPoisAsync(IPoiProposalRepository proposalRepository, Guid mapVersionId,
+        Guid? selfId, decimal x, decimal y, RouteRuleSettings rules, CancellationToken cancellationToken)
+    {
+        var others = await proposalRepository.ListActivePoiPositionsAsync(mapVersionId, cancellationToken);
+        if (FindTooClose(others, selfId, x, y, rules) is not { } near) return;
+        throw new ValidationException([new FluentValidation.Results.ValidationFailure("position", TooCloseMessage(near.Poi, near.Distance, rules))
+        {
+            ErrorCode = MapPoiErrorCodes.PoiTooCloseToExisting
+        }]);
+    }
+
+    private static string Meters(decimal value) =>
+        value.ToString("0.00", CultureInfo.InvariantCulture).Replace('.', ',');
+
     private static void EnsurePersistedPrecision(PoiProposalDraft draft)
     {
         if (draft.X != decimal.Round(draft.X, 4) || draft.Y != decimal.Round(draft.Y, 4) ||
@@ -41,10 +79,7 @@ internal static class PoiProposalRules
 
     /// <summary>The robot's newest check across all maps must be a pass on this exact version and package.</summary>
     public static bool IsDeployedOn(MapDeploymentCheck? latestDeployment, MapVersion map) =>
-        latestDeployment is not null && latestDeployment.MapVersionId == map.Id &&
-        latestDeployment.LocalizationPassed && latestDeployment.DisplayPassed &&
-        CryptographicOperations.FixedTimeEquals(latestDeployment.PackageSha256, map.PackageSha256);
-
+        map.IsCurrentlyDeployedOn(latestDeployment);
     public static PoiProposalRevision CreateRevision(Guid proposalId, int revisionNumber, Guid actorUserId,
         Guid requestId, byte[] requestHash, PoiProposalDraft draft, DateTimeOffset now) => new()
     {
@@ -71,6 +106,13 @@ internal static class PoiProposalRules
     public const string NotRetirableCode = "POI_NOT_RETIRABLE";
     public const string RetiredAudit = "POI_PROPOSAL_RETIRED";
     public const string ReactivatedAudit = "POI_PROPOSAL_REACTIVATED";
+    /// <summary>The current revision is submitted and still waits for its own result (the verification queue holds it).</summary>
+    public const string AwaitingResultCode = "POI_AWAITING_RESULT";
+    /// <summary>The effective result for the current revision's fingerprint is PASS, so there is nothing to check again.</summary>
+    public const string AlreadyPassedCode = "POI_ALREADY_PASSED";
+    /// <summary>A same-pose resubmission needs a submitted current revision; a draft is submitted the ordinary way.</summary>
+    public const string NotSubmittedCode = "POI_NOT_SUBMITTED";
+    public const string ResubmittedSamePoseAudit = "POI_PROPOSAL_RESUBMITTED_SAME_POSE";
 
     public static bool HasPass(IEnumerable<PoiVerificationRecord> results) =>
         results.Any(result => result.ResultCode == "PASS");
@@ -80,24 +122,22 @@ internal static class PoiProposalRules
     /// (retired routes included; a Tour always points at a route revision). A proposal that never passed cannot be in a
     /// route, so the ADR-0051 case is a subset. The caller holds the proposal row lock, which SaveRouteRevision also takes.
     /// </summary>
-    public static bool CanDiscard(PoiProposal proposal, bool usedInRoute) =>
-        proposal.DiscardedAt is null && proposal.RetiredAt is null && !usedInRoute;
+    public static bool CanDiscard(PoiProposal proposal, bool usedInRoute) => proposal.CanDiscard(usedInRoute);
 
     /// <summary>"Ngưng dùng" is for a POI that once passed and cannot be discarded because a route uses it (ADR-0062).</summary>
-    public static bool CanRetire(PoiProposal proposal, bool hasPass, bool usedInRoute) =>
-        hasPass && proposal.DiscardedAt is null && proposal.RetiredAt is null && !CanDiscard(proposal, usedInRoute);
+    public static bool CanRetire(PoiProposal proposal, bool hasPass, bool usedInRoute) => proposal.CanRetire(hasPass, usedInRoute);
 
-    public static bool CanReactivate(PoiProposal proposal) => proposal.DiscardedAt is null && proposal.RetiredAt is not null;
+    public static bool CanReactivate(PoiProposal proposal) => proposal.CanReactivate;
 
     public static void EnsureNotDiscarded(PoiProposal proposal)
     {
-        if (proposal.DiscardedAt is not null)
+        if (proposal.IsDiscarded)
             throw new ConflictException("POI này đã bị xoá khỏi danh sách nên không thể chỉnh sửa, gửi hay kiểm chứng.", DiscardedCode);
     }
 
     public static void EnsureNotRetired(PoiProposal proposal)
     {
-        if (proposal.RetiredAt is not null)
+        if (proposal.IsRetired)
             throw new ConflictException("POI này đã ngưng dùng nên không thể chỉnh sửa, gửi kiểm, ghi kết quả kiểm hay đổi thuyết minh. Dùng lại POI trước.", RetiredCode);
     }
 
@@ -112,7 +152,7 @@ internal static class PoiProposalRules
     {
         EnsureWritable(proposal);
         if (proposal.CurrentRevision != expectedRevision ||
-            !proposal.RowVersion.AsSpan().SequenceEqual(PoiProposalRowVersion.Decode(expectedRowVersion)))
+            !proposal.RowVersion.AsSpan().SequenceEqual(RowVersionToken.Decode(expectedRowVersion)))
             throw new ConflictException("The proposal changed since it was loaded. Reload it before retrying.", "STALE_VERSION");
     }
 }

@@ -1,6 +1,7 @@
 import { apiClient } from '../../../api/client'
 import type { ApiResponse } from '../../../api/contracts/shared'
 import type { FleetPose } from '../../staff/operations/fleet-telemetry'
+import type { RejectedFleetReport } from './technical'
 
 export type TechnicalKpiSummary = {
   totalRobots: number
@@ -8,6 +9,8 @@ export type TechnicalKpiSummary = {
   awaitingDataRobots: number
   disconnectedRobots: number
   unconfirmedRobots: number
+  /** Sending, but refused for naming another map (WRONG_MAP); not counted in disconnectedRobots. Older servers omit it. */
+  wrongMapRobots?: number
   heldForInspectionCount: number
   pendingPoiVerificationsCount: number
   pendingRouteTestsCount: number
@@ -16,7 +19,8 @@ export type TechnicalKpiSummary = {
 }
 
 export type TechnicalActionItem = {
-  type: 'HELD_ROBOT' | 'MAP_MISMATCH' | 'POI_QUEUE' | 'ROUTE_QUEUE' | string
+  /** Any other kind (a newer server's) is listed like these, from its own title, description and severity. */
+  type: 'HELD_ROBOT' | 'MAP_MISMATCH' | 'POI_QUEUE' | 'ROUTE_QUEUE' | 'ROBOT_NOT_READY' | 'MAP_WITHOUT_ROBOT' | string
   severity: 'DANGER' | 'WARNING' | 'INFO' | string
   title: string
   description: string
@@ -28,7 +32,9 @@ export type TechnicalRobotSummary = {
   id: string
   robotCode: string
   displayName: string | null
-  connectionStatus: 'CONNECTED' | 'AWAITING_DATA' | 'DISCONNECTED' | 'UNCONFIRMED' | string
+  connectionStatus: 'CONNECTED' | 'AWAITING_DATA' | 'DISCONNECTED' | 'UNCONFIRMED' | 'WRONG_MAP' | string
+  /** With WRONG_MAP: what the refused report named. */
+  lastRejectedReport?: RejectedFleetReport | null
   syncFresh: boolean
   lastSeenAt: string | null
   batteryPercent: number | null

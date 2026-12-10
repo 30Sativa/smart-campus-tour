@@ -5,6 +5,8 @@ import { createHubConnection } from '../../../api/signalr'
 import type { RealtimeConnectionState } from '../../../api/contracts/staff-realtime'
 import { useAuthStore } from '../../../stores/auth-store'
 import { tourKeys } from '../../administration/tours/hooks'
+import { applyBallotSignal, BALLOT_UPDATED } from './ballot-live'
+import { STAFF_NOTIFICATIONS_UPDATED, staffNotificationKeys } from '../notifications/notifications-api'
 
 /**
  * Live robot telemetry from the Staff-only `/hubs/operations` SignalR hub
@@ -13,6 +15,7 @@ import { tourKeys } from '../../administration/tours/hooks'
  * a command ran. The hub sends no command and accepts none.
  */
 export type FleetPose = { x: number; y: number; yaw: number; capturedAt: string }
+export type FleetPlannedPath = { capturedAt: string; points: { x: number; y: number }[] }
 export type FleetRobot = {
   /** The robot code. */
   id: string
@@ -36,6 +39,14 @@ export type FleetRobot = {
   legId: string | null
   faultCode: string | null
   needsCheck: boolean
+  /**
+   * Nav2's planned path of the robot's current goal, in its `frameId` (ADR-0082). Display only: it is not proof the
+   * robot will get there. Absent from a backend or robot that does not report it.
+   */
+  plannedPath?: FleetPlannedPath | null
+  plannedPathAgeSeconds?: number | null
+  /** Within the pose freshness window; Nav2 replans about once a second while the robot drives. */
+  plannedPathFresh?: boolean
 }
 /** One broadcast; `receivedAt` lets ages keep counting while no new one arrives. */
 export type FleetSnapshot = { robots: FleetRobot[]; receivedAt: number }
@@ -90,9 +101,14 @@ export function useFleetTelemetrySync() {
     // the next poll. Polling stays as the fallback, since a signal may be coalesced or lost.
     const refreshTours = () => void client.invalidateQueries({ queryKey: tourKeys.all })
     connection.on(TOUR_UPDATED, refreshTours)
+    // A Viewer's vote committed: the ballot comes with the signal, so the vote panel moves without a round trip.
+    connection.on(BALLOT_UPDATED, (payload: unknown) => { applyBallotSignal(client, payload) })
+    // Technical Staff recorded an outcome (no payload): the bell re-reads its notices now; its poll stays the fallback.
+    const refreshNotices = () => void client.invalidateQueries({ queryKey: staffNotificationKeys.list })
+    connection.on(STAFF_NOTIFICATIONS_UPDATED, refreshNotices)
     connection.onreconnecting(() => setState('reconnecting'))
     // Signals sent while the socket was down are gone, so catch up once.
-    connection.onreconnected(() => { setState('connected'); refreshTours() })
+    connection.onreconnected(() => { setState('connected'); refreshTours(); refreshNotices() })
     connection.onclose(() => { if (!disposed) { setState('disconnected'); schedule() } })
     start()
     return () => {
@@ -100,6 +116,8 @@ export function useFleetTelemetrySync() {
       window.clearTimeout(restart)
       connection.off('FleetUpdated')
       connection.off(TOUR_UPDATED)
+      connection.off(BALLOT_UPDATED)
+      connection.off(STAFF_NOTIFICATIONS_UPDATED)
       void connection.stop()
     }
   }, [client, setState])

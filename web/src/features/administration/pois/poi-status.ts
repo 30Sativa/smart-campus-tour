@@ -1,5 +1,6 @@
 import type { PoiProposal, PoiRevision, PoiVerification } from '../../technical/api/technical'
 import { verificationState, type VerificationState } from '../../technical/poi-labels'
+import { campusShortDate } from '../tours/tour-calendar'
 
 /**
  * Where a POI proposal stands, from its current revision: a draft not yet
@@ -9,6 +10,21 @@ import { verificationState, type VerificationState } from '../../technical/poi-l
 export type PoiStatus = VerificationState
 
 export const poiStatus = (p: PoiProposal): PoiStatus => verificationState(p.revision)
+
+/**
+ * The server's own word that the current revision sits in Technical's queue (A1): submitted, no result of its own
+ * yet. `navigationStatus` may still read the earlier FAIL of the same position, so it is not read here.
+ */
+export const isAwaitingResult = (revision: Pick<PoiRevision, 'isSubmitted' | 'awaitingResult'> | null | undefined) =>
+  Boolean(revision?.isSubmitted && revision.awaitingResult)
+
+/** "Đang chờ Kỹ thuật kiểm tra lại. Lần trước không đạt ngày 28/11: lý do." for a revision sent again after a FAIL. */
+export function awaitingAgainText(revision: Pick<PoiRevision, 'previousResult'>): string | null {
+  const previous = revision.previousResult
+  if (!previous) return null
+  const reason = previous.reason?.trim()
+  return `Đang chờ Kỹ thuật kiểm tra lại. Lần trước không đạt ngày ${campusShortDate(previous.recordedAt)}${reason ? `: ${reason}` : ''}.`
+}
 
 /**
  * Staff's own POI work: a draft to finish and submit, or a failed revision to fix. WAIT is Technical Staff's.

@@ -17,6 +17,13 @@ from stm32_bridge.imu_health import ImuHealth, parse_fb_counters, WARN as IMU_WA
 from stm32_bridge.link_supervisor import (
     ERROR as LINK_ERROR, FEEDBACK_LOST, FilterSwitch, LinkSupervisor,
 )
+from stm32_bridge.motor_alarm import (
+    MotorAlarmHealth, parse_fb_alarm, ERROR as ALARM_ERROR, WARN as ALARM_WARN)
+from stm32_bridge.motor_encoder import (
+    MotorEncoderMonitor, WheelCalibration, parse_fb_encoder)
+from stm32_bridge.sonar_publish import (
+    DEFAULT_SONAR_HEARTBEAT, DEFAULT_SONAR_PUBLISH_MODE, MAX_SONAR_HEARTBEAT,
+    SONAR_PUBLISH_MODES, SonarPublishGate, valid_heartbeat)
 
 try:
     import serial
@@ -34,6 +41,10 @@ INT32_HALF_RANGE = 2 ** 31
 # Effective wheel base calibrated from real-robot point turns. This is
 # intentionally different from the 0.4325 m physical/CAD wheel separation.
 DEFAULT_WHEEL_BASE = 0.4714
+# wheel/encoder_raw (std_msgs/Int32MultiArray): raw FB values, firmware
+# conventions (STEP = logical direction, encoder = wiring direction, uncalibrated).
+ENCODER_RAW_LAYOUT = ('state,left_step,right_step,left_encoder,right_encoder,'
+                      'left_transition_errors,right_transition_errors')
 DEFAULT_WHEEL_RADIUS = 0.09725
 DEFAULT_ODOM_COVARIANCE_DIAGONAL = [
     0.01,
@@ -166,6 +177,13 @@ class Stm32BridgeNode(Node):
         # docs/phase3-nav2.md section 7.
         self.declare_parameter('sonar_max_range', 2.0)
         self.declare_parameter('sonar_field_of_view', 0.52)
+        # every_frame = one Range per sonar per FB frame (~40 Hz, the firmware
+        # re-measures each SR04T every 0.29-0.42 s). on_change = only a new
+        # (mm, valid), plus the same reading again every sonar_heartbeat_period
+        # (stm32_bridge/sonar_publish.py). navigation.launch.py picks on_change
+        # when the sonar guard runs (robot/docs/sonar-perception.md).
+        self.declare_parameter('sonar_publish_mode', DEFAULT_SONAR_PUBLISH_MODE)
+        self.declare_parameter('sonar_heartbeat_period', DEFAULT_SONAR_HEARTBEAT)
         # Longest FB gap that is ridden through. Recorded maximum 117 ms at 97 %
         # host CPU, see README "Link Supervision" before changing it.
         self.declare_parameter('feedback_timeout', 0.4)
@@ -190,6 +208,19 @@ class Stm32BridgeNode(Node):
         self.declare_parameter('enable_head', True)
         # Contactor PA10 (stm32_bridge/contactor_ros.py), doc lap voi dau quay.
         self.declare_parameter('enable_contactor', True)
+        # ALM cua 2 driver HBS57H (FB truong 24-27, stm32_bridge/motor_alarm.py):
+        # chi log + /diagnostics, KHONG dung banh xe hay doi odometry.
+        self.declare_parameter('enable_motor_alarm', True)
+        # Encoder that cua 2 motor (FB truong 28-32, stm32_bridge/motor_encoder.py):
+        # so voi so xung STEP, log + /diagnostics + wheel/encoder_raw. CHI GIAM
+        # SAT: odometry van tinh tu STEP. 0 = chua hieu chuan (chi kiem tra
+        # "co STEP ma encoder khong quay"); dat sau khi do theo
+        # firmware/stm32/motor_controller/docs/ENCODER_HBS57H.md.
+        self.declare_parameter('enable_motor_encoder', True)
+        self.declare_parameter('encoder_counts_per_step_left', 0.0)
+        self.declare_parameter('encoder_counts_per_step_right', 0.0)
+        self.declare_parameter('encoder_sign_left', 0)
+        self.declare_parameter('encoder_sign_right', 0)
         # Phai khop BNO08X_USE_GAME_ROTATION_VECTOR cua firmware dang nap.
         self.declare_parameter(
             'imu_orientation_report', DEFAULT_IMU_ORIENTATION_REPORT)
@@ -247,6 +278,22 @@ class Stm32BridgeNode(Node):
             self.get_parameter('sonar_max_range').value)
         self.sonar_field_of_view = float(
             self.get_parameter('sonar_field_of_view').value)
+        self.sonar_publish_mode = str(
+            self.get_parameter('sonar_publish_mode').value)
+        if self.sonar_publish_mode not in SONAR_PUBLISH_MODES:
+            self.get_logger().error(
+                f'sonar_publish_mode={self.sonar_publish_mode!r} not in '
+                f'{SONAR_PUBLISH_MODES}; using {DEFAULT_SONAR_PUBLISH_MODE}.')
+            self.sonar_publish_mode = DEFAULT_SONAR_PUBLISH_MODE
+        self.sonar_heartbeat_period = float(
+            self.get_parameter('sonar_heartbeat_period').value)
+        if not valid_heartbeat(self.sonar_heartbeat_period):
+            self.get_logger().error(
+                f'sonar_heartbeat_period={self.sonar_heartbeat_period} outside '
+                f'(0, {MAX_SONAR_HEARTBEAT}] s; using {DEFAULT_SONAR_HEARTBEAT}.')
+            self.sonar_heartbeat_period = DEFAULT_SONAR_HEARTBEAT
+        self._sonar_gate = SonarPublishGate(
+            self.sonar_publish_mode, self.sonar_heartbeat_period)
         self.feedback_timeout = float(
             self.get_parameter('feedback_timeout').value)
         self.feedback_recovery_time = float(
@@ -359,6 +406,9 @@ class Stm32BridgeNode(Node):
         self._command_is_stop = True
         self._last_cmd_time: Optional[float] = None
         self._timed_out = False
+        # A new /cmd_vel goes out at once; the timer repeats it and stops on a timeout.
+        self._send_on_receipt = True
+        self._last_send: Optional[float] = None
         self._last_tx_log_time = 0.0
         self._last_tx_log_payload = None
         self._rx_buffer = ''
@@ -392,6 +442,20 @@ class Stm32BridgeNode(Node):
         self._imu_health = ImuHealth(
             stale_timeout=float(self.get_parameter('imu_stale_timeout').value),
             start=self._node_start_mono)
+        self._motor_alarm = (MotorAlarmHealth()
+                             if bool(self.get_parameter('enable_motor_alarm').value)
+                             else None)
+        self._motor_encoder = None
+        self._encoder_raw_pub = None
+        if bool(self.get_parameter('enable_motor_encoder').value):
+            self._motor_encoder = MotorEncoderMonitor(
+                (WheelCalibration(
+                    float(self.get_parameter('encoder_counts_per_step_left').value),
+                    int(self.get_parameter('encoder_sign_left').value)),
+                 WheelCalibration(
+                    float(self.get_parameter('encoder_counts_per_step_right').value),
+                    int(self.get_parameter('encoder_sign_right').value))),
+                steps_per_meter=self.steps_per_meter)
 
         self._odom_pub = None
         self._tf_broadcaster = None
@@ -436,6 +500,11 @@ class Stm32BridgeNode(Node):
             f'sonar_topics=({self.sonar1_topic},{self.sonar2_topic},'
             f'{self.sonar3_topic},{self.sonar4_topic}), '
             'command_format=CMD/STOP mm/s, feedback_format=FB seq/count/dt/status')
+        if self.publish_sonar and self.sonar_publish_mode != DEFAULT_SONAR_PUBLISH_MODE:
+            self.get_logger().info(
+                f'sonar_publish_mode={self.sonar_publish_mode}: a sonar Range only '
+                'when its reading changes, an unchanged one again every '
+                f'{self.sonar_heartbeat_period:.2f} s.')
 
         self._open_serial()
 
@@ -448,6 +517,14 @@ class Stm32BridgeNode(Node):
         from std_msgs.msg import Bool
         self._bool_msg = Bool
         self._link_ok_pub = self.create_publisher(Bool, 'stm32_link_ok', 1)
+        if self._motor_encoder is not None:
+            from std_msgs.msg import Int32MultiArray, MultiArrayDimension
+            self._int32_array_msg = Int32MultiArray
+            self._encoder_raw_dim = MultiArrayDimension(
+                label=ENCODER_RAW_LAYOUT, size=len(ENCODER_RAW_LAYOUT.split(',')),
+                stride=len(ENCODER_RAW_LAYOUT.split(',')))
+            self._encoder_raw_pub = self.create_publisher(
+                Int32MultiArray, 'wheel/encoder_raw', 10)
         self._filter_switch = self._create_filter_switch()
         self._imu_health_timer = self.create_timer(1.0, self._imu_health_callback)
 
@@ -519,6 +596,13 @@ class Stm32BridgeNode(Node):
         )
         self._last_cmd_time = time.monotonic()
         self._timed_out = False
+        # Out at once, not on the next timer tick: resampled by a 20 Hz timer the 20 Hz command stream skipped
+        # a step and sent a double one (robot 30/11/2026); a 50 Hz timer fixed that but cost ~14 % more of a
+        # core, which the MiniPC did not have (2/12/2026).
+        if getattr(self, '_send_on_receipt', False):
+            # the link gate as of now, not as of the last tick: a feedback loss must not let one CMD through
+            self._supervise_link(self._last_cmd_time)
+            self._send_current(self._last_cmd_time)
 
     def _timer_callback(self):
         now = time.monotonic()
@@ -533,6 +617,12 @@ class Stm32BridgeNode(Node):
         if self._head is not None:
             self._call_head('on_timer', now)
 
+        # the current command again (keepalive), unless one has just gone out
+        if self._last_send is None or now - self._last_send >= 0.8 / self.send_rate_hz:
+            self._send_current(now)
+
+    def _send_current(self, now: float):
+        self._last_send = now
         if self._last_cmd_time is None:
             # No /cmd_vel received yet. Keep the firmware in STOP state.
             self._send_stop()
@@ -783,6 +873,15 @@ class Stm32BridgeNode(Node):
         rearm, reset_seen = parse_fb_counters(line)
         self._log_imu_events(self._imu_health.on_feedback(
             now_mono, yaw_rad is not None, rearm, reset_seen))
+        if self._motor_alarm is not None:
+            self._log_motor_alarm_events(self._motor_alarm.on_feedback(
+                now_mono, parse_fb_alarm(line)))
+        if self._motor_encoder is not None:
+            encoder = parse_fb_encoder(line)
+            self._log_motor_alarm_events(self._motor_encoder.on_feedback(
+                now_mono, encoder, dt_ms / 1000.0))
+            if encoder is not None and self._encoder_raw_pub is not None:
+                self._publish_encoder_raw(encoder)
         now_ros = self.get_clock().now()
         now_ros_sec = now_ros.nanoseconds / 1e9
 
@@ -803,16 +902,20 @@ class Stm32BridgeNode(Node):
 
         if sonar1 is not None:
             self._publish_sonar_range(
-                self._sonar1_pub, self.sonar1_frame, sonar1, now_ros)
+                self._sonar1_pub, self.sonar1_frame, sonar1, now_ros,
+                1, now_mono)
         if sonar2 is not None:
             self._publish_sonar_range(
-                self._sonar2_pub, self.sonar2_frame, sonar2, now_ros)
+                self._sonar2_pub, self.sonar2_frame, sonar2, now_ros,
+                2, now_mono)
         if sonar3 is not None:
             self._publish_sonar_range(
-                self._sonar3_pub, self.sonar3_frame, sonar3, now_ros)
+                self._sonar3_pub, self.sonar3_frame, sonar3, now_ros,
+                3, now_mono)
         if sonar4 is not None:
             self._publish_sonar_range(
-                self._sonar4_pub, self.sonar4_frame, sonar4, now_ros)
+                self._sonar4_pub, self.sonar4_frame, sonar4, now_ros,
+                4, now_mono)
 
         self._last_feedback_mono = now_mono
         self._last_feedback_seq = seq
@@ -1124,8 +1227,14 @@ class Stm32BridgeNode(Node):
             publisher,
             frame_id: str,
             reading: Tuple[int, bool],
-            stamp):
+            stamp,
+            sonar: int,
+            now_mono: float):
         if not self.publish_sonar or publisher is None:
+            return
+        # on_change: a repeat of the last published reading is dropped until
+        # its heartbeat is due. The stamp stays this frame's receive time.
+        if not self._sonar_gate.due(sonar, reading, now_mono):
             return
 
         distance_mm, valid = reading
@@ -1159,6 +1268,22 @@ class Stm32BridgeNode(Node):
 
     _log_link_events = _log_imu_events  # same (level, text) event tuples
 
+    def _log_motor_alarm_events(self, events):
+        for level, text in events:
+            if level >= ALARM_ERROR:
+                self.get_logger().error(text)
+            elif level == ALARM_WARN:
+                self.get_logger().warn(text)
+            else:
+                self.get_logger().info(text)
+
+    def _publish_encoder_raw(self, encoder) -> None:
+        msg = self._int32_array_msg()
+        msg.layout.dim = [self._encoder_raw_dim]
+        msg.data = [encoder.state, *encoder.steps, *encoder.counts,
+                    *(min(t, 0x7FFFFFFF) for t in encoder.terr)]
+        self._encoder_raw_pub.publish(msg)
+
     def _imu_health_callback(self):
         now = time.monotonic()
         alive = self._imu_feedback_alive(now)
@@ -1173,6 +1298,24 @@ class Stm32BridgeNode(Node):
         array = DiagnosticArray()
         array.header.stamp = self.get_clock().now().to_msg()
         array.status = [status, self._link_diagnostic_status(now)]
+        if self._motor_alarm is not None:
+            level, message, values = self._motor_alarm.status(now, alive)
+            alarm_status = DiagnosticStatus()
+            alarm_status.level = bytes([level])
+            alarm_status.name = f'{self.get_fully_qualified_name()}: motor_alarm'
+            alarm_status.message = message
+            alarm_status.hardware_id = self.port
+            alarm_status.values = [KeyValue(key=k, value=v) for k, v in values.items()]
+            array.status.append(alarm_status)
+        if self._motor_encoder is not None:
+            level, message, values = self._motor_encoder.status(now, alive)
+            encoder_status = DiagnosticStatus()
+            encoder_status.level = bytes([level])
+            encoder_status.name = f'{self.get_fully_qualified_name()}: motor_encoder'
+            encoder_status.message = message
+            encoder_status.hardware_id = self.port
+            encoder_status.values = [KeyValue(key=k, value=v) for k, v in values.items()]
+            array.status.append(encoder_status)
         self._diag_pub.publish(array)
 
     def _link_diagnostic_status(self, now: float) -> DiagnosticStatus:
@@ -1253,6 +1396,8 @@ class Stm32BridgeNode(Node):
         self._last_left_count = None
         self._last_right_count = None
         self._force_count_baseline = True
+        if self._motor_encoder is not None:
+            self._motor_encoder.reset_baseline()
 
     def _count_jump_detected(
             self,

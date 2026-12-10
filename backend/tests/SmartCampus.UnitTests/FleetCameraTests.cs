@@ -6,6 +6,7 @@ using SmartCampus.Application.Features.FleetCamera.Commands.LeaseCamera;
 using SmartCampus.Application.Features.FleetCamera.Commands.PollCameraDemand;
 using SmartCampus.Application.Features.FleetCamera.Commands.SendHeadsetCommand;
 using SmartCampus.Application.Features.FleetCamera.Queries.GetRobotHeadset;
+using SmartCampus.Application.Features.StudentTour;
 
 namespace SmartCampus.UnitTests;
 
@@ -32,7 +33,7 @@ public sealed class FleetCameraTests
         var (store, clock) = (new FakeStore(), new Clock(Now));
         var demand = await Poll(store, clock, new RobotCameraFacts(Robot, false));
 
-        Assert.Equal(new CameraDemand(false, CameraDemandReasons.Idle, 5), demand);
+        Assert.Equal(new CameraDemand(false, CameraDemandReasons.Idle, 5, ServerTime: Now), demand);
         Assert.Equal(Now, store.GetLastPoll(Robot));
     }
 
@@ -40,7 +41,7 @@ public sealed class FleetCameraTests
     public async Task Poll_DuringARunningTour_WantsTheCamera()
     {
         var demand = await Poll(new FakeStore(), new Clock(Now), new RobotCameraFacts(Robot, true));
-        Assert.Equal(new CameraDemand(true, CameraDemandReasons.TourRunning, 5), demand);
+        Assert.Equal(new CameraDemand(true, CameraDemandReasons.TourRunning, 5, ServerTime: Now), demand);
     }
 
     [Fact]
@@ -312,6 +313,75 @@ public sealed class FleetCameraTests
         await ReportHeadset(store, robots, clock, "asleep");
         var status = await new GetRobotHeadsetHandler(store, robots, Settings, clock).Handle(new GetRobotHeadset(Robot), default);
         Assert.Equal("asleep", status.Screen);
+    }
+
+    [Fact]
+    public async Task Poll_DuringARunningTour_CarriesTheStopAndNarrationForTheHeadsetMc()
+    {
+        var stop = new QuestTourStopFacts(Guid.NewGuid(), "OBSERVING", false, Guid.NewGuid(), Guid.NewGuid(), 2, "Thư viện",
+            "Đây là thư viện.");
+        var demand = await new PollCameraDemandHandler(new FakeStore(), new FakeRobots(new RobotCameraFacts(Robot, true)),
+            new FleetCameraSettings(), new Clock(Now), new FakeTourStops(stop)).Handle(new PollCameraDemand(Robot), default);
+
+        Assert.Equal(new QuestTourStop(stop.TourId, "OBSERVING", false, stop.VisitId, stop.StopId, 2, "Thư viện",
+            "Đây là thư viện."), demand.Tour);
+    }
+
+    [Fact]
+    public async Task Poll_AtAStop_TellsTheHeadsetWhenTheNarrationStartsAndWhichFileIsSpoken()
+    {
+        var narration = Guid.NewGuid();
+        var stop = new QuestTourStopFacts(Guid.NewGuid(), "OBSERVING", false, Guid.NewGuid(), Guid.NewGuid(), 2, "Thư viện",
+            "Đây là thư viện.", Now.AddSeconds(-3), narration);
+        var demand = await new PollCameraDemandHandler(new FakeStore(), new FakeRobots(new RobotCameraFacts(Robot, true)),
+            new FleetCameraSettings(), new Clock(Now), new FakeTourStops(stop), new FakeSpeech(true), new NarrationTimingSettings(6))
+            .Handle(new PollCameraDemand(Robot), default);
+
+        Assert.Equal(Now.AddSeconds(3), demand.Tour!.NarrationStartsAt);
+        Assert.Equal($"/api/narration-audio/{narration:D}", demand.Tour.NarrationAudioUrl);
+        Assert.Equal(Now, demand.ServerTime);
+        // An arrival must reach the headset well inside the lead-in.
+        Assert.Equal(PollCameraDemandHandler.TourPollSeconds, demand.PollSeconds);
+    }
+
+    [Fact]
+    public async Task Poll_WithoutTheServerVoice_LeavesTheHeadsetToTimeSubtitlesItself()
+    {
+        var stop = new QuestTourStopFacts(Guid.NewGuid(), "OBSERVING", false, Guid.NewGuid(), Guid.NewGuid(), 2, "Thư viện",
+            "Đây là thư viện.", Now, Guid.NewGuid());
+        var demand = await new PollCameraDemandHandler(new FakeStore(), new FakeRobots(new RobotCameraFacts(Robot, true)),
+            new FleetCameraSettings(), new Clock(Now), new FakeTourStops(stop), new FakeSpeech(false))
+            .Handle(new PollCameraDemand(Robot), default);
+
+        Assert.Null(demand.Tour!.NarrationAudioUrl);
+        Assert.Equal(Now.AddSeconds(6), demand.Tour.NarrationStartsAt); // the default lead-in
+    }
+
+    private sealed class FakeSpeech(bool enabled) : SmartCampus.Application.Common.Abstractions.Speech.INarrationSpeech
+    {
+        public bool Enabled => enabled;
+        public Task<byte[]> SynthesizeAsync(string text, CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task Poll_WithoutARunningTour_NeverReadsOrSendsAStop()
+    {
+        var stops = new FakeTourStops(new QuestTourStopFacts(Guid.NewGuid(), "OBSERVING", false, null, null, null, null, null));
+        var demand = await new PollCameraDemandHandler(new FakeStore(), new FakeRobots(new RobotCameraFacts(Robot, false)),
+            new FleetCameraSettings(), new Clock(Now), stops).Handle(new PollCameraDemand(Robot), default);
+
+        Assert.Null(demand.Tour);
+        Assert.Equal(0, stops.Reads);
+    }
+
+    private sealed class FakeTourStops(QuestTourStopFacts? facts) : IQuestTourStopReader
+    {
+        public int Reads { get; private set; }
+        public Task<QuestTourStopFacts?> GetRunningAsync(string robotCode, CancellationToken cancellationToken)
+        {
+            Reads++;
+            return Task.FromResult(facts);
+        }
     }
 
     private static readonly FleetCameraSettings Settings = new(robotListeningWithinSeconds: 20);

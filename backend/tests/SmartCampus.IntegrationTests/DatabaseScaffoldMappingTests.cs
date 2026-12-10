@@ -26,12 +26,12 @@ public sealed class DatabaseScaffoldMappingTests
             new[]
             {
                 "AuditLogs", "BranchRequests", "BrowserSessions", "GroupRegistrations",
-                "Invitations", "MapAreas", "MapDeploymentChecks", "MapVersions", "PoiImportReceipts", "PoiNarrationRequestReceipts",
+                "Invitations", "MapAreas", "MapDeploymentChecks", "MappingSessions", "MapVersions", "PoiImportReceipts", "PoiNarrationRequestReceipts",
                 "PoiNarrationRevisions", "PoiProposalRevisions",
-                "PoiProposalSubmissions", "PoiProposals", "PoiVerificationRecords", "Pois", "RefreshTokens",
-                "RobotCommands", "Robots", "RosterEmailChangeRequests", "RosterRows", "Routes", "RouteRevisions", "RouteRevisionStops",
+                "PoiCheckRuns", "PoiProposalSubmissions", "PoiProposals", "PoiVerificationRecords", "Pois", "RefreshTokens",
+                "RobotCommands", "RobotMapLoads", "Robots", "RosterEmailChangeRequests", "RosterRows", "Routes", "RouteRevisions", "RouteRevisionStops",
                 "RouteRevisionSubmissions", "RouteTestRuns", "RouteStops", "RouteVariants", "TourAllowedBranches",
-                "TourEvents", "TourRobotReservations", "TourScheduleBlocks", "Tours", "UserRoles", "Users"
+                "TourEvents", "TourOperatorPresence", "TourRobotReservations", "TourScheduleBlocks", "TourStopLocks", "TourStopVisits", "TourStopVotes", "Tours", "UserRoles", "Users"
             }.OrderBy(name => name),
             tables);
     }
@@ -79,7 +79,8 @@ public sealed class DatabaseScaffoldMappingTests
                      (typeof(PoiProposalRevision), nameof(PoiProposalRevision.NarrationText), 4000),
                      (typeof(PoiProposalRevision), nameof(PoiProposalRevision.FallbackVideoUrl), 2048),
                      (typeof(RouteRevisionStop), nameof(RouteRevisionStop.NarrationText), 4000),
-                     (typeof(RouteRevisionStop), nameof(RouteRevisionStop.FallbackVideoUrl), 2048)
+                     (typeof(RouteRevisionStop), nameof(RouteRevisionStop.FallbackVideoUrl), 2048),
+                     (typeof(User), nameof(User.AvatarUrl), 1000)
                  })
         {
             var property = context.Model.FindEntityType(type)!.FindProperty(name)!;
@@ -150,9 +151,46 @@ public sealed class DatabaseScaffoldMappingTests
         Assert.Equal("decimal(10,4)", commands.FindProperty(nameof(RobotCommand.X))!.GetColumnType().Replace(" ", ""));
         Assert.Equal("decimal(9,6)", commands.FindProperty(nameof(RobotCommand.Yaw))!.GetColumnType().Replace(" ", ""));
         Assert.True(commands.FindProperty(nameof(RobotCommand.X))!.IsNullable);
-        Assert.Equal(3, commands.GetIndexes().Count(index => index.IsUnique && index.GetFilter() is not null));
+        Assert.Equal(4, commands.GetIndexes().Count(index => index.IsUnique && index.GetFilter() is not null));
         AssertForeignKey<Tour, RouteRevisionStop>(context, nameof(Tour.CurrentRevisionStopId));
         AssertForeignKey<Tour, RouteRevisionStop>(context, nameof(Tour.LastArrivedRevisionStopId));
+    }
+
+    [Fact]
+    public void Model_MapsRobotHostIdentityColumnsAndSelfForeignKey()
+    {
+        using var context = new ApplicationDbContext(Options);
+        var robot = context.Model.FindEntityType(typeof(Robot))!;
+
+        var lastHostId = robot.FindProperty(nameof(Robot.LastHostId))!;
+        Assert.Equal(typeof(string), lastHostId.ClrType);
+        Assert.True(lastHostId.IsNullable);
+        Assert.Equal(32, lastHostId.GetMaxLength());
+
+        var lastHostname = robot.FindProperty(nameof(Robot.LastHostname))!;
+        Assert.Equal(typeof(string), lastHostname.ClrType);
+        Assert.True(lastHostname.IsNullable);
+        Assert.Equal(128, lastHostname.GetMaxLength());
+
+        var hostSeenAt = robot.FindProperty(nameof(Robot.HostSeenAt))!;
+        Assert.Equal(typeof(DateTimeOffset?), hostSeenAt.ClrType);
+        Assert.True(hostSeenAt.IsNullable);
+
+        var hostMovedAt = robot.FindProperty(nameof(Robot.HostMovedAt))!;
+        Assert.Equal(typeof(DateTimeOffset?), hostMovedAt.ClrType);
+        Assert.True(hostMovedAt.IsNullable);
+
+        var hostMovedToRobotId = robot.FindProperty(nameof(Robot.HostMovedToRobotId))!;
+        Assert.Equal(typeof(Guid?), hostMovedToRobotId.ClrType);
+        Assert.True(hostMovedToRobotId.IsNullable);
+
+        var fk = Assert.Single(robot.GetForeignKeys(), key =>
+            key.PrincipalEntityType.ClrType == typeof(Robot)
+            && key.Properties.Select(p => p.Name).SequenceEqual(new[] { nameof(Robot.HostMovedToRobotId) }));
+        Assert.False(fk.IsUnique);
+
+        Assert.Contains(robot.GetIndexes(), index =>
+            !index.IsUnique && index.GetDatabaseName() == "IX_Robots_LastHostId" && index.GetFilter() is not null);
     }
 
     private static void AssertForeignKey<TDependent, TPrincipal>(

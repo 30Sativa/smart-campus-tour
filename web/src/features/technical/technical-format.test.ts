@@ -1,11 +1,80 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../api/client'
-import { mapUploadFieldErrors } from './technical-format'
+import { credentialStatusLine, deploymentErrorText, mapUploadFieldErrors, miniPcText, poiVerifyErrors, routeTestErrors } from './technical-format'
+import type { RobotCredentialView } from './api/technical'
 
 describe('map upload errors', () => {
   it('shows a duplicate package beside the file with the area and version from the server', () => {
     const body = JSON.stringify({ message: 'Gói này đã được tải lên ở Thư viện · v2.', errors: { code: 'MAP_PACKAGE_DUPLICATE', fields: null } })
 
     expect(mapUploadFieldErrors(new ApiError(409, body))).toEqual({ package: 'Gói này đã được tải lên ở Thư viện · v2.' })
+  })
+
+  it('translates English map package, YAML and PGM validation errors to Vietnamese', () => {
+    const zipError = JSON.stringify({
+      errors: { package: ['A map package must contain one root-level ROS YAML file and its referenced PGM image only.'] },
+    })
+    expect(mapUploadFieldErrors(new ApiError(400, zipError))).toEqual({
+      package: 'Gói bản đồ chỉ được chứa đúng 1 tệp .yaml và 1 tệp ảnh .pgm ở thư mục gốc của ZIP.',
+    })
+
+    const yamlFieldError = JSON.stringify({
+      errors: { metadata: ["The ROS map YAML property 'resolution' is required."] },
+    })
+    expect(mapUploadFieldErrors(new ApiError(400, yamlFieldError))).toEqual({
+      package: "Tệp .yaml thiếu thuộc tính bắt buộc 'resolution'.",
+    })
+  })
+})
+
+describe('robot readiness refusals', () => {
+  const refusal = (code: string, message = '') => new ApiError(409, JSON.stringify({ message, errors: { code } }))
+
+  it('shows the server sentence for a deployment check on a map the robot does not hold or does not report on', () => {
+    expect(deploymentErrorText(refusal('ROBOT_NOT_REPORTING', 'Robot amr-01 chưa gửi dữ liệu theo bản đồ Betea · v1. Bật fleet_bridge với MapKey betea-v1, FrameId map rồi bấm Cập nhật trạng thái.')))
+      .toBe('Robot amr-01 chưa gửi dữ liệu theo bản đồ Betea · v1. Bật fleet_bridge với MapKey betea-v1, FrameId map rồi bấm Cập nhật trạng thái.')
+    expect(deploymentErrorText(refusal('ROBOT_MAP_NOT_ASSIGNED'))).toMatch(/^Robot không đang gán bản đồ này\./)
+  })
+
+  it('puts a POI or route readiness refusal beside the robot, in Vietnamese', () => {
+    expect(poiVerifyErrors(refusal('MAP_NOT_DEPLOYED', 'Robot amr-01 đang gán Tầng 6 · tang-6 · phiên bản 1, không phải bản đồ này.')))
+      .toEqual({ robotCode: 'Robot amr-01 đang gán Tầng 6 · tang-6 · phiên bản 1, không phải bản đồ này.' })
+    expect(routeTestErrors(refusal('ROBOT_NOT_READY_FOR_ROUTE'))).toEqual({ robotCode: expect.stringMatching(/^Robot chưa sẵn sàng trên bản đồ của tuyến này/) })
+  })
+
+  it('puts a taken area name beside the name field', () => {
+    expect(mapUploadFieldErrors(refusal('MAP_AREA_NAME_TAKEN', 'Đã có khu vực tên Tầng 6 (tang-6). Chọn Khu vực đã có hoặc đặt tên khác.')))
+      .toEqual({ areaName: 'Đã có khu vực tên Tầng 6 (tang-6). Chọn Khu vực đã có hoặc đặt tên khác.' })
+  })
+})
+
+// 05/12: the map half of the MiniPC setup is one "robot map use" line with the assigned map filled in.
+describe('the robot map use line for the MiniPC', () => {
+  const tang1 = { mapKey: 'tang-1-v1', frameId: 'map', packageFileName: 'tang-1-v1.zip', packageSha256: 'C0FFEE'.padEnd(64, '0') }
+
+  it('fills in the ZIP in the maps folder, MapKey, FrameId and the lowercase SHA256', () => {
+    expect(miniPcText.mapUseCommand(tang1)).toBe(
+      `robot map use ~/.config/campustour/maps/tang-1-v1.zip --map-key tang-1-v1 --frame-id map --sha256 c0ffee${'0'.repeat(58)}`)
+  })
+
+  it('quotes a value with anything beyond safe characters and keeps ~ outside the quotes', () => {
+    const command = miniPcText.mapUseCommand({ ...tang1, mapKey: "it's here", frameId: 'a&b', packageFileName: 'we ird$.zip' })
+    expect(command).toContain("robot map use ~/.config/campustour/maps/'we ird$.zip' ")
+    expect(command).toContain(`--map-key 'it'\\''s here' `)
+    expect(command).toContain("--frame-id 'a&b' ")
+  })
+})
+
+
+describe('the key status line', () => {
+  const credential = (overrides: Partial<RobotCredentialView>): RobotCredentialView => ({ robotCode: 'amr_01', status: 'ACTIVE', issuedAt: '2026-12-05T03:00:00Z', issuedByUserId: null,
+    issuedByName: 'Kỹ thuật A', hint: 'bFwE', revokedAt: null, revokedByUserId: null, revokedByName: null, rowVersion: 'AAAA', history: [], ...overrides })
+
+  it('names the end of the key, when and by whom it was issued', () => {
+    expect(credentialStatusLine(credential({}))).toMatch(/^Khóa đang dùng \(kết thúc bằng …bFwE\), cấp .+ bởi Kỹ thuật A$/)
+  })
+
+  it('says a key issued without the web came from the server command', () => {
+    expect(credentialStatusLine(credential({ issuedByName: null }))).toMatch(/bởi lệnh trên máy chủ$/)
   })
 })

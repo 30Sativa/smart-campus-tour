@@ -28,9 +28,11 @@ internal static class TourTarget
     }
 
     public const string RouteHasRetiredPoiCode = "ROUTE_HAS_RETIRED_POI";
+    public const string RouteNarrationNotApprovedCode = "ROUTE_NARRATION_NOT_APPROVED";
 
     /// <summary>
-    /// ADR-0062: a new Tour (regular or quick) never starts on a route revision with a retired or discarded POI. The
+    /// ADR-0062: a new Tour (regular or quick) never starts on a route revision with a retired or discarded POI, or with
+    /// a stop that has no approved narration (saved before ADR-0060). The
     /// stop POIs are row-locked as retire and discard lock them, after the Route lock and before the map lock (the order
     /// SaveRouteRevision uses), and read again under that lock. READY and Start do not ask: a Tour already created keeps
     /// its route, and its page warns instead.
@@ -49,6 +51,10 @@ internal static class TourTarget
             throw new ConflictException(
                 $"Tuyến có POI đã ngưng dùng: {string.Join(", ", names)}. Lưu phiên bản tuyến mới không có POI này, hoặc dùng lại POI.",
                 RouteHasRetiredPoiCode);
+        // A stop saved before ADR-0060 carries narration nobody approved; saving the route again pins approved narration.
+        if (stops.Any(stop => stop.NarrationRevisionId is null))
+            throw new ConflictException("Tuyến này được lưu trước khi có bước duyệt thuyết minh. Lưu lại tuyến để dùng thuyết minh đã duyệt.",
+                RouteNarrationNotApprovedCode);
     }
 
     /// <summary>
@@ -79,6 +85,10 @@ internal static class TourTarget
     /// </summary>
     internal static string RouteTestPassRequiredMessage(RouteRevisionView view)
     {
+        // ADR-0065: a voting route whose PASS runs have not yet driven every leg a vote could pick.
+        if (view.VerificationStatus == RouteLegCoverage.LegsIncomplete && view.LegCoverage is { } coverage)
+            return $"Tuyến cho Viewer chọn điểm tiếp theo còn {coverage.MissingLegs.Count}/{coverage.RequiredCount} chặng chưa chạy thử đạt: " +
+                $"{string.Join(", ", coverage.MissingLegs.Select(leg => $"{leg.FromName} → {leg.ToName}"))}. Ghi thêm lần chạy thử theo thứ tự khác.";
         if (view.VerificationStatus != "FAIL" || view.TestRuns.SingleOrDefault(item => item.Id == view.EffectiveTestRunId) is not { } failed)
             return "Phiên bản tuyến chưa có kết quả chạy thử đạt.";
         var at = failed.CheckedAt.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM HH:mm", System.Globalization.CultureInfo.InvariantCulture);
@@ -87,12 +97,12 @@ internal static class TourTarget
             : $"Lần chạy thử mới nhất của đường đi này không đạt ({at}: lý do {failed.FailureReason}).";
     }
 
-    /// <summary>Null when this robot can run the revision. Create, slots and the robot list all ask here.</summary>
+    /// <summary>
+    /// Null when this robot can run the revision: the shared readiness rule (ADR-0066). Create, slots, the robot list, READY
+    /// and Start all ask here.
+    /// </summary>
     public static string? RobotBlockReason(Robot robot, MapDeploymentCheck? latestDeployment, MapVersion map, RouteRevision revision) =>
-        robot.IsDeactivated ? "Robot đã ngừng sử dụng."
-        : robot.FirstAcceptedSyncAt is null ? "Robot chưa xác nhận kết nối."
-        : RouteRobotDeployment.IsCurrent(latestDeployment, map, revision) ? null
-        : "Robot chưa triển khai đúng bản đồ của tuyến.";
+        RobotMapReadiness.EvaluateForRoute(robot, latestDeployment, map, revision).Message;
 
     /// <summary>The physical robot a reservation holds; null when it cannot be found.</summary>
     public static async Task<Robot?> FindReservedRobotAsync(IRouteRevisionRepository revisions, Guid robotId, CancellationToken ct) =>

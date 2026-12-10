@@ -160,8 +160,20 @@ describe('route table', () => {
 
     it('keeps Staff out of the technical area', async () => {
       signIn('Staff')
-      const router = renderAt('/technical/confirmations')
+      const router = renderAt('/technical/route-tests')
       await settled(router, '/staff')
+    })
+
+    it.each([
+      ['/technical/poi-import?proposal=p-1', '/technical/pois', 'POI'],
+      ['/technical/poi-file-import?map=m-1', '/technical/pois/import', 'Nhập POI từ file'],
+      ['/technical/confirmations?route=r-1', '/technical/route-tests', 'Chạy thử tuyến'],
+    ])('moves the old address %s to %s and keeps its query string', async (from, to, heading) => {
+      signIn('TechnicalStaff')
+      const router = renderAt(from)
+      await settled(router, to)
+      expect(router.state.location.search).toBe(`?${from.split('?')[1]}`)
+      expect(await screen.findByRole('heading', { name: heading, level: 1 })).toBeInTheDocument()
     })
 
     // SRS LI-09–14: viewers have no accounts, so the old visitor app is gone.
@@ -308,6 +320,23 @@ describe('route table', () => {
       // The live detail page asks the Tour API; an unknown id stays on the admin page.
       expect(await screen.findByText(/Không tìm thấy Tour/)).toBeInTheDocument()
       expect(router.state.location.pathname).toBe('/staff/manage/tours/tour-03')
+    })
+
+    it('opens the narration rehearsal instead of a POI form with that id', async () => {
+      signIn('Staff')
+      // The shell reads a paged count, the rehearsal a plain list: an empty page satisfies both.
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+        success: true, data: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })))
+      const router = renderAt('/staff/manage/pois/thu-thuyet-minh')
+      await settled(router, '/staff/manage/pois/thu-thuyet-minh')
+      expect(await screen.findByRole('heading', { name: 'Chạy thử thuyết minh', level: 1 }, { timeout: 10_000 })).toBeInTheDocument()
+    })
+
+    it('keeps the narration rehearsal away from a representative', async () => {
+      signIn('Representative')
+      const router = renderAt('/staff/manage/pois/thu-thuyet-minh')
+      await settled(router, '/dai-dien')
     })
 
     it('keeps a mistyped admin path inside administration', async () => {

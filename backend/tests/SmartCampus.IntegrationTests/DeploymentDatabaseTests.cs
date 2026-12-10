@@ -1,3 +1,4 @@
+using SmartCampus.Infrastructure.Persistence.Repositories;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -61,8 +62,17 @@ public sealed class DeploymentDatabaseTests
             // ADR-0049: the Technical Staff dispatch endpoint writes this column, so the runtime role now may; the provisioner still may not.
             await using (var dispatch = new SqlCommand("UPDATE dbo.Robots SET IsDispatchEnabled=1 WHERE RobotCode=N'robot_registered_sql'; UPDATE dbo.Robots SET IsDispatchEnabled=0 WHERE RobotCode=N'robot_registered_sql';", connection))
                 await dispatch.ExecuteNonQueryAsync();
+            // ADR-0066: changing or clearing a map assignment stops dispatch in the same statement. The runtime role already
+            // holds UPDATE on the assignment columns (ADR-0032) and on IsDispatchEnabled (ADR-0049), so no new grant is needed.
+            await using (var reassign = new SqlCommand("UPDATE dbo.Robots SET AssignedMapVersionId=NULL, AssignedAreaKey=NULL, MapAssignedAt=NULL, MapAssignedByUserId=NULL, IsDispatchEnabled=0 WHERE RobotCode=N'robot_registered_sql';", connection))
+                Assert.Equal(1, await reassign.ExecuteNonQueryAsync());
             await using (var credentialUpdate = new SqlCommand("UPDATE dbo.Robots SET CredentialHash=0x0102 WHERE RobotCode=N'robot_registered_sql';", connection))
                 Assert.Equal(1, await credentialUpdate.ExecuteNonQueryAsync());
+            // ADR-0085: the display name can be renamed; the robot code is written once.
+            await using (var rename = new SqlCommand("UPDATE dbo.Robots SET DisplayName=N'Betea' WHERE RobotCode=N'robot_registered_sql';", connection))
+                Assert.Equal(1, await rename.ExecuteNonQueryAsync());
+            await using (var recode = new SqlCommand("UPDATE dbo.Robots SET RobotCode=N'amr_99' WHERE RobotCode=N'robot_registered_sql';", connection))
+                Assert.Equal(230, (await Assert.ThrowsAsync<SqlException>(() => recode.ExecuteNonQueryAsync())).Number);
         }
         finally
         {
@@ -229,8 +239,14 @@ public sealed class DeploymentDatabaseTests
             await using var command = new SqlCommand(statement, connection);
             Assert.Equal(229, (await Assert.ThrowsAsync<SqlException>(() => command.ExecuteNonQueryAsync())).Number);
         }
-        await using (var column = new SqlCommand("UPDATE dbo.TourRobotReservations SET EndsAt=EndsAt WHERE 1=0", connection))
+        // A Tour that ends shortens its hold (ADR-0043 D13 addendum); where the hold starts and whose robot it is never change.
+        await using (var ends = new SqlCommand("UPDATE dbo.TourRobotReservations SET EndsAt=EndsAt WHERE 1=0", connection))
+            await ends.ExecuteNonQueryAsync();
+        foreach (var statement in new[] { "UPDATE dbo.TourRobotReservations SET StartsAt=StartsAt WHERE 1=0", "UPDATE dbo.TourRobotReservations SET RobotId=RobotId WHERE 1=0" })
+        {
+            await using var column = new SqlCommand(statement, connection);
             Assert.Equal(230, (await Assert.ThrowsAsync<SqlException>(() => column.ExecuteNonQueryAsync())).Number);
+        }
         await using var revert = new SqlCommand("REVERT;", connection);
         await revert.ExecuteNonQueryAsync();
     }
@@ -302,9 +318,81 @@ public sealed class DeploymentDatabaseTests
     }
 
     [SchemaV11Fact]
-    public async Task Bootstrap_AcceptsVerifiedV123SnapshotAndMarker()
+    public async Task Bootstrap_AcceptsVerifiedV125SnapshotAndMarker()
     {
-        Assert.Equal("READY", await RunCurrentGuardAsync("snapshot-v1.23.sql", "1.23"));
+        Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.25.sql", "1.25"));
+        Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.26.sql", "1.26"));
+        Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.27.sql", "1.27"));
+        Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.28.sql", "1.28"));
+        Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.29.sql", "1.29"));
+        Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.30.sql", "1.30"));
+        Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.32.sql", "1.32"));
+        Assert.Equal("READY", await RunCurrentGuardAsync("snapshot-v1.33.sql", "1.33"));
+    }
+
+    [SchemaV11Fact]
+    public async Task Bootstrap_RefusesAV127MarkerWithoutTheTrustedEvidenceColumns()
+    {
+        foreach (var sql in new[]
+        {
+            "ALTER TABLE dbo.MapDeploymentChecks DROP CONSTRAINT CK_MapDeploymentChecks_EvidencePhotoUrlsJson;",
+            "ALTER TABLE dbo.PoiVerificationRecords NOCHECK CONSTRAINT CK_PoiVerificationRecords_EvidencePhotoUrlsJson;",
+            "ALTER TABLE dbo.RouteTestRuns DROP CONSTRAINT CK_RouteTestRuns_EvidencePhotoUrlsJson; ALTER TABLE dbo.RouteTestRuns DROP COLUMN EvidencePhotoUrlsJson;",
+        })
+        {
+            var error = await Assert.ThrowsAsync<SqlException>(() => RunCurrentGuardAsync("snapshot-v1.27.sql", "1.27", sql));
+            Assert.Equal(51001, error.Number);
+        }
+        var marker = await Assert.ThrowsAsync<SqlException>(() => RunCurrentGuardAsync("snapshot-v1.26.sql", "1.27"));
+        Assert.Equal(51001, marker.Number);
+    }
+
+    [SchemaV11Fact]
+    public async Task Bootstrap_AskForTheUpgradeOnAVerifiedV124Database()
+    {
+        Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.24.sql", "1.24"));
+    }
+
+    [SchemaV11Fact]
+    public async Task Bootstrap_RefusesAV125MarkerWithoutTheTrustedViewerVoteStructure()
+    {
+        foreach (var sql in new[]
+        {
+            "ALTER TABLE dbo.RouteTestRuns DROP CONSTRAINT CK_RouteTestRuns_TraversedStopIdsJson;",
+            "ALTER TABLE dbo.TourStopVisits NOCHECK CONSTRAINT CK_TourStopVisits_Choice_Complete;",
+            "ALTER TABLE dbo.TourStopVotes NOCHECK CONSTRAINT FK_TourStopVotes_RosterRowId;",
+            "DROP INDEX UX_TourStopLocks_Active ON dbo.TourStopLocks;",
+            "ALTER TABLE dbo.TourOperatorPresence NOCHECK CONSTRAINT FK_TourOperatorPresence_TourId;",
+            "ALTER TABLE dbo.TourOperatorPresence ALTER COLUMN LastSeenAt datetimeoffset(2) NULL;",
+        })
+        {
+            var error = await Assert.ThrowsAsync<SqlException>(() => RunCurrentGuardAsync("snapshot-v1.26.sql", "1.26", sql));
+            Assert.Equal(51001, error.Number);
+        }
+        var marker = await Assert.ThrowsAsync<SqlException>(() => RunCurrentGuardAsync("snapshot-v1.24.sql", "1.25"));
+        Assert.Equal(51001, marker.Number);
+    }
+
+    [SchemaV11Fact]
+    public async Task Bootstrap_AskForTheUpgradeOnAVerifiedV123Database()
+    {
+        Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.23.sql", "1.23"));
+    }
+
+    [SchemaV11Fact]
+    public async Task Bootstrap_RefusesAV124MarkerWithoutTheTrustedAvatarStructure()
+    {
+        foreach (var sql in new[]
+        {
+            "ALTER TABLE dbo.Users DROP CONSTRAINT CK_Users_AvatarUrlHttps;",
+            "ALTER TABLE dbo.Users NOCHECK CONSTRAINT CK_Users_AvatarUrlHttps;",
+        })
+        {
+            var error = await Assert.ThrowsAsync<SqlException>(() => RunCurrentGuardAsync("snapshot-v1.24.sql", "1.24", sql));
+            Assert.Equal(51001, error.Number);
+        }
+        var marker = await Assert.ThrowsAsync<SqlException>(() => RunCurrentGuardAsync("snapshot-v1.23.sql", "1.24"));
+        Assert.Equal(51001, marker.Number);
     }
 
     [SchemaV11Fact]
@@ -464,7 +552,7 @@ public sealed class DeploymentDatabaseTests
     }
 
     // Bootstraps the snapshot with its own hash and version markers, then runs the guard with every
-    // variable bound exactly as init-db.sh binds it for the current v1.23 release.
+    // variable bound exactly as init-db.sh binds it for the current v1.25 release.
     private static async Task<object?> RunCurrentGuardAsync(string snapshot, string version, string? alteration = null)
     {
         await using var database = await InitialAdminSeederTests.EmptySchemaDatabase.CreateAsync(snapshot);
@@ -493,7 +581,17 @@ public sealed class DeploymentDatabaseTests
             .Replace("$(SchemaHashV120)", await SnapshotHashAsync("snapshot-v1.20.sql"))
             .Replace("$(SchemaHashV121)", await SnapshotHashAsync("snapshot-v1.21.sql"))
             .Replace("$(SchemaHashV122)", await SnapshotHashAsync("snapshot-v1.22.sql"))
-            .Replace("$(SchemaHash)", await SnapshotHashAsync("snapshot-v1.23.sql"));
+            .Replace("$(SchemaHashV123)", await SnapshotHashAsync("snapshot-v1.23.sql"))
+            .Replace("$(SchemaHashV124)", await SnapshotHashAsync("snapshot-v1.24.sql"))
+            .Replace("$(SchemaHashV125)", await SnapshotHashAsync("snapshot-v1.25.sql"))
+            .Replace("$(SchemaHashV126)", await SnapshotHashAsync("snapshot-v1.26.sql"))
+            .Replace("$(SchemaHashV127)", await SnapshotHashAsync("snapshot-v1.27.sql"))
+            .Replace("$(SchemaHashV128)", await SnapshotHashAsync("snapshot-v1.28.sql"))
+            .Replace("$(SchemaHashV129)", await SnapshotHashAsync("snapshot-v1.29.sql"))
+            .Replace("$(SchemaHashV130)", await SnapshotHashAsync("snapshot-v1.30.sql"))
+            .Replace("$(SchemaHashV131)", await SnapshotHashAsync("snapshot-v1.31.sql"))
+            .Replace("$(SchemaHashV132)", await SnapshotHashAsync("snapshot-v1.32.sql"))
+            .Replace("$(SchemaHash)", await SnapshotHashAsync("snapshot-v1.33.sql"));
         await using var command = new SqlCommand(guard, connection);
         return await command.ExecuteScalarAsync();
     }
@@ -529,6 +627,34 @@ public sealed class DeploymentDatabaseTests
     }
 
     [SchemaV17Fact]
+    public async Task CheckOnly_RefusesViewerVoteGrantsThatAreMissingOrTooBroad()
+    {
+        foreach (var sql in new[]
+        {
+            "REVOKE UPDATE (ChosenRevisionStopId) ON OBJECT::dbo.TourStopVisits FROM campus_tour_app;",
+            "REVOKE INSERT ON OBJECT::dbo.TourStopVotes FROM campus_tour_app;",
+            "REVOKE UPDATE (UnlockReason) ON OBJECT::dbo.TourStopLocks FROM campus_tour_app;",
+            "REVOKE UPDATE (LastSeenAt) ON OBJECT::dbo.TourOperatorPresence FROM campus_tour_app;",
+            "GRANT UPDATE ON OBJECT::dbo.TourOperatorPresence TO campus_tour_app;",
+            "GRANT UPDATE (TourId) ON OBJECT::dbo.TourOperatorPresence TO campus_tour_app;",
+            "GRANT DELETE ON OBJECT::dbo.TourOperatorPresence TO campus_tour_app;",
+            "GRANT DELETE ON OBJECT::dbo.TourStopVotes TO campus_tour_app;",
+            "GRANT UPDATE ON OBJECT::dbo.TourStopLocks TO campus_tour_app;",
+            "GRANT UPDATE (RosterRowId) ON OBJECT::dbo.TourStopVotes TO campus_tour_app;",
+            "GRANT UPDATE (Outcome) ON OBJECT::dbo.TourStopVisits TO smartcampus_api;",
+            "GRANT UPDATE (Reason) ON OBJECT::dbo.TourStopLocks TO campus_tour_app;",
+        })
+        {
+            await using var database = await DatabaseWithReviewedGrantsAsync();
+            await database.ExecuteAsync(sql);
+
+            var error = await Assert.ThrowsAsync<SqlException>(() => RunCheckOnlyGrantsAsync(database));
+
+            Assert.Equal(51005, error.Number);
+        }
+    }
+
+    [SchemaV17Fact]
     public async Task CheckOnly_RefusesRuntimeThatCanRewriteACommandTarget()
     {
         await using var database = await DatabaseWithReviewedGrantsAsync();
@@ -544,6 +670,28 @@ public sealed class DeploymentDatabaseTests
     {
         await using var database = await DatabaseWithReviewedGrantsAsync();
         await database.ExecuteAsync("REVOKE UPDATE (CurrentTourId) ON OBJECT::dbo.Robots FROM campus_tour_app;");
+
+        var error = await Assert.ThrowsAsync<SqlException>(() => RunCheckOnlyGrantsAsync(database));
+
+        Assert.Equal(51005, error.Number);
+    }
+
+    [SchemaV17Fact]
+    public async Task CheckOnly_RefusesRuntimeThatCannotRenameARobot()
+    {
+        await using var database = await DatabaseWithReviewedGrantsAsync();
+        await database.ExecuteAsync("REVOKE UPDATE (DisplayName) ON OBJECT::dbo.Robots FROM campus_tour_app;");
+
+        var error = await Assert.ThrowsAsync<SqlException>(() => RunCheckOnlyGrantsAsync(database));
+
+        Assert.Equal(51005, error.Number);
+    }
+
+    [SchemaV17Fact]
+    public async Task CheckOnly_RefusesRuntimeThatCanRewriteARobotCode()
+    {
+        await using var database = await DatabaseWithReviewedGrantsAsync();
+        await database.ExecuteAsync("GRANT UPDATE (RobotCode) ON OBJECT::dbo.Robots TO campus_tour_app;");
 
         var error = await Assert.ThrowsAsync<SqlException>(() => RunCheckOnlyGrantsAsync(database));
 

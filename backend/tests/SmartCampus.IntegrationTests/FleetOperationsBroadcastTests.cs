@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging.Abstractions;
 using SmartCampus.Api.Hubs;
+using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Controllers;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Features.FleetSync;
@@ -170,7 +171,13 @@ public sealed class FleetOperationsBroadcastTests
             (sends.Count == 1 ? first : second).TrySetResult();
             return Task.CompletedTask;
         });
-        var broadcaster = new TourChangeBroadcaster(new TestHubContext(proxy), NullLogger<TourChangeBroadcaster>.Instance);
+        var representativeSends = new List<(string Method, int Args)>();
+        var representativeProxy = new TestClientProxy((method, args, _) =>
+        {
+            lock (representativeSends) representativeSends.Add((method, args.Length));
+            return Task.CompletedTask;
+        });
+        var broadcaster = new TourChangeBroadcaster(new TestHubContext(proxy), new TestHubContext(representativeProxy), NullLogger<TourChangeBroadcaster>.Instance);
         using var stopping = new CancellationTokenSource();
         // Five commits before the sender runs are one pending signal.
         for (var i = 0; i < 5; i++) broadcaster.TourChanged();
@@ -183,6 +190,96 @@ public sealed class FleetOperationsBroadcastTests
             await second.Task.WaitAsync(TimeSpan.FromSeconds(3));
             await Task.Delay(TourChangeBroadcaster.MinimumGap + TimeSpan.FromMilliseconds(300));
             lock (sends) Assert.Equal([(TourChangeBroadcaster.EventName, 0), (TourChangeBroadcaster.EventName, 0)], sends);
+            lock (representativeSends) Assert.Equal([(TourChangeBroadcaster.EventName, 0), (TourChangeBroadcaster.EventName, 0)], representativeSends);
+        }
+        finally
+        {
+            await broadcaster.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task StaffNoticeChanges_AreSentAsOneStaffNotificationsUpdatedWithoutPayload()
+    {
+        var sends = new List<(string Method, int Args)>();
+        var sent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var proxy = new TestClientProxy((method, args, _) =>
+        {
+            lock (sends) sends.Add((method, args.Length));
+            sent.TrySetResult();
+            return Task.CompletedTask;
+        });
+        var broadcaster = new StaffNoticeBroadcaster(new TestHubContext(proxy), NullLogger<StaffNoticeBroadcaster>.Instance);
+        using var stopping = new CancellationTokenSource();
+        // Three outcomes recorded before the sender runs are one pending signal.
+        for (var i = 0; i < 3; i++) broadcaster.StaffNoticesChanged();
+        await broadcaster.StartAsync(stopping.Token);
+        try
+        {
+            await sent.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await Task.Delay(StaffNoticeBroadcaster.MinimumGap + TimeSpan.FromMilliseconds(300));
+            lock (sends) Assert.Equal([(StaffNoticeBroadcaster.EventName, 0)], sends);
+        }
+        finally
+        {
+            await broadcaster.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task PoiQueueChanges_AreSentAsOnePoiQueueUpdatedWithoutPayload_AndCoalescedWithinTheGap()
+    {
+        var sends = new List<(string Method, int Args)>();
+        var first = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var proxy = new TestClientProxy((method, args, _) =>
+        {
+            lock (sends) sends.Add((method, args.Length));
+            (sends.Count == 1 ? first : second).TrySetResult();
+            return Task.CompletedTask;
+        });
+        var broadcaster = new TechnicalQueueBroadcaster(new TestHubContext(proxy), NullLogger<TechnicalQueueBroadcaster>.Instance);
+        using var stopping = new CancellationTokenSource();
+        // Three POI changes committed before the sender runs are one pending signal.
+        for (var i = 0; i < 3; i++) broadcaster.PoiQueueChanged();
+        await broadcaster.StartAsync(stopping.Token);
+        try
+        {
+            await first.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            // Changes inside the gap after a send are kept as one, and sent once the gap has passed.
+            for (var i = 0; i < 3; i++) broadcaster.PoiQueueChanged();
+            await second.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await Task.Delay(TechnicalQueueBroadcaster.MinimumGap + TimeSpan.FromMilliseconds(300));
+            lock (sends) Assert.Equal([(TechnicalQueueBroadcaster.PoiEventName, 0), (TechnicalQueueBroadcaster.PoiEventName, 0)], sends);
+        }
+        finally
+        {
+            await broadcaster.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task RouteAndPoiChanges_AreEachSentOnceWithoutPayload_InTheSameRound()
+    {
+        var sends = new List<(string Method, int Args)>();
+        var both = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var proxy = new TestClientProxy((method, args, _) =>
+        {
+            lock (sends) { sends.Add((method, args.Length)); if (sends.Count == 2) both.TrySetResult(); }
+            return Task.CompletedTask;
+        });
+        var broadcaster = new TechnicalQueueBroadcaster(new TestHubContext(proxy), NullLogger<TechnicalQueueBroadcaster>.Instance);
+        using var stopping = new CancellationTokenSource();
+        // A route save, its submission and a POI change committed before the sender runs: one of each event.
+        broadcaster.RouteQueueChanged();
+        broadcaster.RouteQueueChanged();
+        broadcaster.PoiQueueChanged();
+        await broadcaster.StartAsync(stopping.Token);
+        try
+        {
+            await both.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await Task.Delay(TechnicalQueueBroadcaster.MinimumGap + TimeSpan.FromMilliseconds(300));
+            lock (sends) Assert.Equal([(TechnicalQueueBroadcaster.PoiEventName, 0), (TechnicalQueueBroadcaster.RouteEventName, 0)], sends);
         }
         finally
         {
@@ -227,7 +324,7 @@ public sealed class FleetOperationsBroadcastTests
             send(method, args, cancellationToken);
     }
 
-    private sealed class TestHubContext : IHubContext<FleetOperationsHub>
+    private sealed class TestHubContext : IHubContext<FleetOperationsHub>, IHubContext<RepresentativeToursHub>, IHubContext<TechnicalStaffHub>
     {
         public TestHubContext(IClientProxy client)
         {

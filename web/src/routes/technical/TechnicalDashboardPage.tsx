@@ -1,198 +1,170 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
-import { ChevronRight, LoaderCircle, RefreshCw } from 'lucide-react'
-import { PageHeader, panelClass } from '../../components/ui/ConsolePrimitives'
-import { dotClass, type StatusTone } from '../../components/ui/status-tone'
-import { buttonClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
-import { Note, TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
+import { ArrowRight, Bot, ListChecks, MapPinCheck, Wifi } from 'lucide-react'
+import { LoadErrorPanel, LoadingPanel, PageHeader, RefreshButton } from '../../components/ui/ConsolePrimitives'
+import { FleetBreakdown, HealthSummary, OverviewCard, WorkQueueChart, arrowNudge } from '../../features/technical/TechnicalOverviewCharts'
+import { RobotOverviewGrid } from '../../features/technical/RobotOverviewGrid'
+import { buttonClass } from '../../components/ui/ui-classes'
+import { LiveRefreshToggle, Note, TechTile, TechTiles, TechnicalPage, ToneBadge, ToneScaleProvider } from '../../features/technical/TechnicalUi'
+import { overviewToneClass } from '../../features/technical/overview-palette'
 import { EmptyState } from '../../components/ui/EmptyState'
-import type { TechnicalActionItem, TechnicalKpiSummary, TechnicalRobotSummary } from '../../features/technical/api/diagnostics-api'
-import { connectionStatusView, reading, sensorStatusView, sourceState, sourceStateView } from '../../features/technical/diagnostics-status'
-import { errorText } from '../../features/technical/technical-format'
-import { formatDateTime } from '../../components/ui/date-time'
-import { useTechnicalDashboard } from '../../features/technical/technical-hooks'
+import type { TechnicalActionItem, TechnicalKpiSummary } from '../../features/technical/api/diagnostics-api'
+import { errorText, mappingEndReasonText, mappingText } from '../../features/technical/technical-format'
+import { formatDateTime, formatTime } from '../../components/ui/date-time'
+import { useMapLabelByKey, useMappingSessions, usePhysicalRobots, useTechnicalDashboard } from '../../features/technical/technical-hooks'
+import type { MappingSessionView } from '../../features/technical/api/mapping-sessions'
+import { mappingSessionPath } from '../../features/technical/technical-nav'
+import { actionItemDescription } from '../../features/technical/robot-readiness'
+import type { PhysicalRobotOption } from '../../features/technical/api/technical'
+import { technicalInternalLink } from '../../features/technical/technical-nav'
 
 const REFRESH_MS = 15_000
+/** Items of work the rail shows before "Xem thêm"; every serious item shows even past this, so none hides. */
+const WORK_SHOWN = 3
 
-const severityTone: Record<string, StatusTone> = { DANGER: 'danger', WARNING: 'warn', INFO: 'info' }
-const severityLabel: Record<string, string> = { DANGER: 'Nghiêm trọng', WARNING: 'Cảnh báo' }
+const severityRankLabel = 'Nghiêm trọng'
 const severityRank: Record<string, number> = { DANGER: 0, WARNING: 1 }
 const rankOf = (item: TechnicalActionItem) => severityRank[item.severity] ?? 2
 
-const FLEET_PARTS = [
-  { status: 'CONNECTED', count: 'connectedRobots' },
-  { status: 'DISCONNECTED', count: 'disconnectedRobots' },
-  { status: 'AWAITING_DATA', count: 'awaitingDataRobots' },
-  { status: 'UNCONFIRMED', count: 'unconfirmedRobots' },
-] as const
+const openLinkClass = 'inline-flex min-h-8 shrink-0 items-center gap-0.5 rounded-lg px-1 text-[13px] font-semibold text-[#285c7d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]'
+const rowClass = 'group relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-[18px] py-3 transition-colors duration-150 hover:bg-[#fafcfe] motion-reduce:transition-none'
+const openArrow = <ArrowRight size={14} strokeWidth={2.2} aria-hidden="true" className={arrowNudge} />
 
-const quietLinkClass = 'inline-flex min-h-8 shrink-0 items-center gap-0.5 rounded-lg px-2 text-[13px] font-semibold text-[#1d4ed8] transition-colors hover:bg-[#eff6ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]'
-
-/** Only links into this area are followed; anything else the server sends is shown as text. */
-const internalLink = (url: string | null) => (url && url.startsWith('/technical/') ? url : null)
-
-function SectionTitle({ title, note, children }: { title: string; note?: string; children?: ReactNode }) {
+/** The four figures a Technical member opens the page for, each opening the page that acts on it. */
+function OverviewStats({ kpis, actionItems, scans, robots }: { kpis: TechnicalKpiSummary; actionItems: TechnicalActionItem[]; scans: MappingSessionView[]; robots: PhysicalRobotOption[] | undefined }) {
+  const work = actionItems.length + scans.length
+  const ready = robots?.filter(robot => robot.readiness.state === 'READY').length
+  const danger = actionItems.filter(item => item.severity === 'DANGER').length
+  const routes = kpis.pendingRouteTestsCount + (kpis.routeRerunsCount ?? 0)
+  const verification = kpis.pendingPoiVerificationsCount + routes
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-4 pt-4">
-      <h2 className="text-[15px] font-semibold text-[#0f172a]">{title}</h2>
-      {children}
-      {note && <p className="w-full text-xs text-[#64748b] sm:ml-auto sm:w-auto">{note}</p>}
-    </div>
+    <TechTiles label="Số liệu chính">
+      <TechTile to="/technical/monitoring" icon={Wifi} label="Robot trực tuyến" value={`${kpis.connectedRobots}/${kpis.totalRobots}`} hint={kpis.totalRobots === 0 ? 'Chưa có robot' : kpis.totalRobots > kpis.connectedRobots ? `${kpis.totalRobots - kpis.connectedRobots} robot chưa trực tuyến` : 'Tất cả đang trực tuyến'} />
+      <TechTile to="/technical/robots" icon={Bot} label="Sẵn sàng chạy Tour" value={robots ? `${ready}/${robots.length}` : '-'} hint={!robots ? 'Đang tải' : robots.length === 0 ? 'Chưa có robot' : ready === robots.length ? 'Tất cả đã sẵn sàng' : `${robots.length - (ready ?? 0)} robot chưa sẵn sàng`} />
+      <TechTile icon={ListChecks} label="Việc cần xử lý" value={work} tone={danger > 0 ? 'bad' : undefined} hint={danger > 0 ? `${danger} nghiêm trọng` : work > 0 ? 'Không có việc nghiêm trọng' : 'Không có việc'} />
+      <TechTile to="/technical/pois" icon={MapPinCheck} label="Chờ kiểm chứng" value={verification} hint={`${kpis.pendingPoiVerificationsCount} POI, ${routes} tuyến chạy thử`} />
+    </TechTiles>
   )
 }
 
-/** One bar answers "is the fleet up"; every state keeps its printed count, so colour is never the only carrier. */
-function FleetHealth({ kpis }: { kpis: TechnicalKpiSummary }) {
-  const parts = FLEET_PARTS.map(part => ({ ...connectionStatusView(part.status), status: part.status, count: kpis[part.count] }))
+/** One item of work: what it is and why, the whole row opening it. Only a serious one carries a chip, in red. */
+function ActionItemRow({ item, description }: { item: TechnicalActionItem; description: string }) {
+  const to = technicalInternalLink(item.linkUrl)
   return (
-    <section className={`${panelClass} flex flex-col`} aria-label="Tình trạng robot">
-      <SectionTitle title="Tình trạng robot" />
-      <div className="flex flex-1 flex-col px-4 pt-3 pb-4">
-        <Link to="/technical/monitoring" className="flex items-baseline gap-2 self-start rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]">
-          <b className="text-[32px] leading-none font-bold tracking-[-0.02em] text-[#0f172a] tabular-nums">{kpis.connectedRobots}/{kpis.totalRobots}</b>
-          <span className="text-[13px] text-[#64748b]">robot trực tuyến</span>
-        </Link>
-        <div role="img" aria-label={parts.map(part => `${part.label}: ${part.count}`).join(', ')} className="mt-4 flex h-2 gap-0.5 overflow-hidden rounded-full bg-[#eef1f4]">
-          {parts.filter(part => part.count > 0).map(part => <span key={part.status} title={`${part.label}: ${part.count}`} className={dotClass[part.tone]} style={{ flexGrow: part.count }} />)}
-        </div>
-        <ul className="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
-          {parts.map(part => (
-            <li key={part.status} className="flex items-center gap-2 text-[12.5px] text-[#475569]">
-              <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${dotClass[part.tone]}`} />
-              <span className="min-w-0 flex-1 truncate">{part.label}</span>
-              <b className={`font-semibold tabular-nums ${part.count > 0 ? 'text-[#0f172a]' : 'text-muted'}`}>{part.count}</b>
-            </li>
-          ))}
-        </ul>
-        <dl className="mt-auto flex flex-wrap gap-x-6 gap-y-1 pt-4 text-[12.5px] text-[#64748b]">
-          <div className="flex gap-1.5"><dt>Chờ kiểm tra tại chỗ</dt><dd className="font-semibold text-[#0f172a] tabular-nums">{kpis.heldForInspectionCount}</dd></div>
-          <div className="flex gap-1.5"><dt>Bản đồ hợp lệ</dt><dd className="font-semibold text-[#0f172a] tabular-nums">{kpis.activeMapVersionsCount}</dd></div>
-        </dl>
+    <li className={rowClass}>
+      <div className="min-w-0">
+        <p className="text-[13.5px] font-semibold text-[#0f172a]">{item.title}</p>
+        <p className="mt-0.5 line-clamp-2 text-[12.5px] text-[#5b6b7f]">{description}</p>
+        {item.severity === 'DANGER' && <p className="mt-1"><ToneBadge tone="danger">{severityRankLabel}</ToneBadge></p>}
       </div>
-    </section>
-  )
-}
-
-function ActionItemRow({ item }: { item: TechnicalActionItem }) {
-  const to = internalLink(item.linkUrl)
-  const label = severityLabel[item.severity]
-  return (
-    <li className="flex items-center gap-3 px-4 py-2.5">
-      <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-[13px] font-semibold text-[#0f172a]">{item.title}</span>
-          {label && <ToneBadge tone={severityTone[item.severity]}>{label}</ToneBadge>}
-        </p>
-        <p className="mt-0.5 text-xs text-[#64748b]">{item.description}</p>
-      </div>
-      {to && <Link to={to} className={quietLinkClass}>Mở<ChevronRight size={14} aria-hidden="true" /></Link>}
+      {to && <Link to={to} className={`${openLinkClass} after:absolute after:inset-0 after:content-['']`}>Mở{openArrow}</Link>}
     </li>
   )
 }
 
-/**
- * The Mini PC cell: numbers appear only when the backend says the report is fresh. A stale or missing
- * report shows its state instead, so last-known CPU never reads as the current load.
- */
-function MiniPcCell({ robot }: { robot: TechnicalRobotSummary }) {
-  const state = sourceState(robot.hasDiagnostics, robot.diagnosticsFresh)
-  if (state !== 'LIVE') return <ToneBadge tone={sourceStateView[state].tone}>{sourceStateView[state].label}</ToneBadge>
+function actionTitle(items: TechnicalActionItem[], extra: number) {
+  const total = items.length + extra
+  if (total === 0) return 'Không có việc nào đang chờ'
+  const danger = items.filter(item => item.severity === 'DANGER').length
+  return danger > 0 ? `${total} việc, ${danger} nghiêm trọng` : `${total} việc đang chờ`
+}
+
+/** A failed scan stays on the list this long after it ended, so the person who ran it sees why. */
+const FAILED_SCAN_WINDOW_MS = 24 * 60 * 60 * 1000
+
+/** ADR-0092: scans running now and those that failed lately, newest first; the server's own items stay as sent. */
+function scanWork(sessions: MappingSessionView[] | undefined, now: number) {
+  return (sessions ?? []).filter(session => session.state === 'RUNNING' || session.state === 'SAVING'
+    || (session.state === 'FAILED' && session.endedAt !== null && now - Date.parse(session.endedAt) < FAILED_SCAN_WINDOW_MS))
+}
+
+function ScanWorkRow({ session }: { session: MappingSessionView }) {
+  const failed = session.state === 'FAILED'
   return (
-    <div className="space-y-0.5 text-[12.5px] text-[#334155]">
-      <p>CPU {reading(robot.cpuPercent, '%')} · {reading(robot.cpuTemperatureCelsius, ' °C')}</p>
-      <p className="text-[11.5px] text-[#64748b]">LiDAR: {sensorStatusView(robot.lidarStatus).label} · IMU: {sensorStatusView(robot.imuStatus).label}</p>
-    </div>
+    <li className={rowClass}>
+      <div className="min-w-0">
+        <p className="text-[13.5px] font-semibold text-[#0f172a]">{failed ? mappingText.actionFailed(session.areaName) : session.state === 'SAVING' ? mappingText.actionSaving(session.areaName) : mappingText.actionRunning(session.areaName)}</p>
+        <p className="mt-0.5 text-[12.5px] text-[#5b6b7f]">{failed
+          ? `${mappingText.codeLabel} ${session.endReason ?? '-'}: ${mappingEndReasonText(session.endReason)}`
+          : mappingText.actionRobot(session.robotCode, formatTime(session.startedAt))}</p>
+      </div>
+      <Link to={mappingSessionPath(session.id)} className={`${openLinkClass} after:absolute after:inset-0 after:content-['']`} aria-label={`Mở phiên quét ${session.areaName}`}>Mở{openArrow}</Link>
+    </li>
   )
 }
 
-function BatteryCell({ robot }: { robot: TechnicalRobotSummary }) {
-  const state = sourceState(robot.lastSeenAt !== null, robot.syncFresh)
-  if (state === 'UNAVAILABLE' || robot.batteryPercent === null) return <span className="text-[#64748b]">-</span>
-  return <span className={state === 'STALE' ? 'text-[#64748b]' : 'text-[#0f172a]'}>{robot.batteryPercent.toFixed(0)}%{state === 'STALE' && <span className="ml-1 text-[11px]">(cũ)</span>}</span>
-}
-
-
-function MapFacts({ robot }: { robot: TechnicalRobotSummary }) {
-  return <>
-    <span className="font-mono text-[12.5px] text-[#334155]">{robot.assignedMapKey ?? 'Chưa gán bản đồ'}</span>
-    {robot.contextMismatch && <p className="mt-0.5 text-[11.5px] text-amber-800">Khác bản đồ kiểm tra gần nhất</p>}
-    {robot.needsInspection && <p className="mt-0.5"><ToneBadge tone="warn">Chờ kiểm tra tại chỗ</ToneBadge></p>}
-  </>
-}
 export default function TechnicalDashboardPage() {
   const [autoRefresh, setAutoRefresh] = useState(true)
   const dashboard = useTechnicalDashboard(autoRefresh ? REFRESH_MS : false)
   const data = dashboard.data
   const kpis = data?.kpis
   const actionItems = data ? [...data.actionItems].sort((a, b) => rankOf(a) - rankOf(b)) : []
+  // Read always: every robot card carries its readiness chip (2.2), and map mismatches take their reason from it.
+  const robots = usePhysicalRobots()
+  const mapLabelByKey = useMapLabelByKey()
+  const sessions = useMappingSessions(false, autoRefresh ? REFRESH_MS : false)
+  const scans = scanWork(sessions.data, data ? Date.parse(data.collectedAt) : 0)
+  const [allWork, setAllWork] = useState(false)
+  const work = [
+    ...actionItems.map(item => <ActionItemRow key={`${item.type}-${item.targetId ?? ''}-${item.title}`} item={item} description={actionItemDescription(item, robots.data)} />),
+    ...scans.map(session => <ScanWorkRow key={session.id} session={session} />),
+  ]
+  const workShown = Math.max(WORK_SHOWN, actionItems.filter(item => item.severity === 'DANGER').length)
 
   return (
-    <TechnicalPage>
+    <TechnicalPage><ToneScaleProvider value={overviewToneClass}>
       <PageHeader eyebrow="Giám sát" title="Tổng quan" description="Xem tình trạng robot và xử lý việc kỹ thuật đang chờ."
         action={<>
-          {data && <span className="text-xs text-[#64748b]">Cập nhật lúc {formatDateTime(data.collectedAt)}</span>}
-          <button type="button" aria-pressed={autoRefresh} onClick={() => setAutoRefresh(value => !value)}
-            className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-[#475569] transition-colors hover:bg-[#eef1f4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]">
-            <span aria-hidden="true" className={`size-1.5 rounded-full ${autoRefresh ? dotClass.ok : dotClass.muted}`} />
-            {autoRefresh ? 'Tự làm mới 15s' : 'Tự làm mới: Tắt'}
-          </button>
-          <button type="button" aria-label="Làm mới ngay" title="Làm mới ngay" disabled={dashboard.isFetching} onClick={() => void dashboard.refetch()}
-            className="grid size-8 place-items-center rounded-lg border border-[#e2e8f0] bg-white text-[#475569] transition-colors hover:bg-[#f1f5f9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb] disabled:opacity-60">
-            <RefreshCw size={14} className={dashboard.isFetching ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden="true" />
-          </button>
+          {data && <span className="text-[12.5px] text-[#5b6b7f]">Cập nhật lúc <span className="tabular-nums">{formatDateTime(data.collectedAt)}</span></span>}
+          <LiveRefreshToggle on={autoRefresh} onToggle={() => setAutoRefresh(value => !value)} seconds={REFRESH_MS / 1000} cycleKey={dashboard.dataUpdatedAt} />
+          <RefreshButton refreshing={dashboard.isFetching} onClick={() => void dashboard.refetch()} />
         </>} />
 
       {dashboard.isPending ? (
-        <p role="status" aria-busy="true" className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#64748b]"><LoaderCircle size={16} className="animate-spin text-[#2d719e]" aria-hidden="true" />Đang tải bảng điều khiển kỹ thuật…</p>
+        <LoadingPanel label="Đang tải bảng điều khiển kỹ thuật…" />
       ) : dashboard.isError && !data ? (
-        <div role="alert" className={`${panelClass} space-y-2 p-4 text-[13px] text-[#b23e31]`}>
-          <p>{errorText(dashboard.error)}</p>
-          <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void dashboard.refetch()}>Tải lại</button>
-        </div>
+        <LoadErrorPanel title={errorText(dashboard.error)} description={null} onRetry={() => void dashboard.refetch()} />
       ) : !data || !kpis ? null : (
         <div className="space-y-4">
           {dashboard.isError && <div role="alert"><Note tone="warn">Không cập nhật được số liệu mới. Các số bên dưới là lần tải thành công gần nhất lúc <strong>{formatDateTime(data.collectedAt)}</strong>, không phải trạng thái hiện tại.</Note></div>}
 
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-            <FleetHealth kpis={kpis} />
+          {/* What is wrong, the four figures, then each robot with the work beside it. */}
+          {!dashboard.isError && <HealthSummary items={actionItems} kpis={kpis} robots={robots.data} />}
 
-            <section className={`${panelClass} flex flex-col`} aria-label="Việc cần xử lý">
-              <SectionTitle title="Việc cần xử lý">
-                {actionItems.length > 0 && <span className="rounded-full bg-[#f1f5f9] px-2 text-xs font-semibold text-[#475569] tabular-nums">{actionItems.length}</span>}
-              </SectionTitle>
-              {actionItems.length === 0
-                ? <EmptyState variant="empty" title="Chưa có việc kỹ thuật cần xử lý" className="flex-1" />
-                : <ul className="mt-1.5 divide-y divide-[#eef1f4] pb-1.5">{actionItems.map((item, index) => <ActionItemRow key={`${item.type}-${item.targetId ?? index}`} item={item} />)}</ul>}
-            </section>
+          <OverviewStats kpis={kpis} actionItems={actionItems} scans={scans} robots={robots.data} />
+
+          {/* Robots first, as the page is about them, with the fleet split under them; the rail beside them holds the
+              work to do and the queues, so both columns end at about the same height. */}
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
+            <div className="min-w-0 space-y-4">
+              <RobotOverviewGrid robots={data.robots} physical={robots.data} mapLabelOf={mapLabelByKey} collectedAt={data.collectedAt}
+                empty={<EmptyState variant="empty" title="Chưa có robot đang sử dụng" action={<Link to="/technical/robots" className={buttonClass('secondary', 'sm')}>Đăng ký robot</Link>} />} />
+              <FleetBreakdown kpis={kpis} robots={robots.data} />
+            </div>
+            <div className="min-w-0 space-y-4">
+              <OverviewCard label="Việc cần xử lý" title={actionTitle(actionItems, scans.length)}
+                note={actionItems.length > 0 ? 'Việc nghiêm trọng xếp trước' : undefined}>
+                {work.length === 0
+                  ? <EmptyState variant="empty" title="Chưa có việc kỹ thuật cần xử lý" className="flex-1" />
+                  : <>
+                    <ul className="divide-y divide-[#f1f5f9]">{allWork ? work : work.slice(0, workShown)}</ul>
+                    {work.length > workShown && (
+                      <button type="button" aria-expanded={allWork} onClick={() => setAllWork(value => !value)}
+                        className="border-t border-[#f1f5f9] px-[18px] py-2.5 text-left text-[13px] font-semibold text-[#285c7d] transition-colors duration-150 hover:bg-[#f1f8fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] focus-visible:ring-inset motion-reduce:transition-none">
+                        {allWork ? 'Thu gọn' : `Xem thêm ${work.length - workShown} việc`}
+                      </button>
+                    )}
+                  </>}
+              </OverviewCard>
+              <WorkQueueChart kpis={kpis} />
+            </div>
           </div>
 
-          <section className={panelClass} aria-label="Robot và Mini PC">
-            <SectionTitle title="Robot và Mini PC" />
-            {data.robots.length === 0 ? <EmptyState variant="empty" title="Chưa có robot đang sử dụng" action={<Link to="/technical/robots" className={buttonClass('secondary', 'sm')}>Đăng ký robot</Link>} /> : (
-              <div className="mt-3 overflow-x-auto">
-                {/* Battery sits under the connection and the map under the robot, so the table fits a narrow screen without scrolling. */}
-                <table className="w-full text-left">
-                <thead className="border-y border-[#eef1f4]"><tr><th className={thClass}>Robot và bản đồ</th><th className={thClass}>Kết nối và pin</th><th className={thClass}>Mini PC</th><th aria-label="Thao tác" className={thClass} /></tr></thead>
-                <tbody className="divide-y divide-[#eef1f4]">
-                  {data.robots.map(robot => {
-                    const connection = connectionStatusView(robot.connectionStatus)
-                    return (
-                      <tr key={robot.id} className={rowClass}>
-                        <td className={tdClass}><p className="font-semibold text-[#0f172a]">{robot.displayName ?? robot.robotCode}</p><p className="font-mono text-[11.5px] text-[#64748b]">{robot.robotCode}</p>
-                          <div className="mt-1"><MapFacts robot={robot} /></div></td>
-                        <td className={tdClass}><ToneBadge tone={connection.tone}>{connection.label}</ToneBadge>{robot.lastSeenAt && <p className="mt-0.5 text-[11.5px] text-[#64748b]">Lần nhận cuối: {formatDateTime(robot.lastSeenAt)}</p>}
-                          <p className="mt-0.5 text-[12.5px]">Pin <BatteryCell robot={robot} /></p></td>
-                        <td className={tdClass}><MiniPcCell robot={robot} /></td>
-                        <td className={`${tdClass} text-right`}><Link to={`/technical/monitoring?robot=${encodeURIComponent(robot.robotCode)}`} aria-label={`Giám sát ${robot.robotCode}`} className={quietLinkClass}>Giám sát<ChevronRight size={14} aria-hidden="true" /></Link></td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table></div>
-            )}
-          </section>
+          <p className="px-1 text-xs text-[#5b6b7f]">
+            Số liệu lấy từ máy chủ lúc {formatDateTime(data.collectedAt)}, {autoRefresh ? 'tự làm mới mỗi 15 giây' : 'tự làm mới đang tắt'}. Máy chủ chưa lưu lịch sử nên trang chỉ cho thấy hiện trạng, không có xu hướng.
+          </p>
         </div>
       )}
-    </TechnicalPage>
+    </ToneScaleProvider></TechnicalPage>
   )
 }

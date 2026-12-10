@@ -1,13 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { strToU8, zipSync } from 'fflate'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WorkQueue } from '../../../features/staff/WorkQueue'
 import StaffManagePoisPage from './StaffManagePoisPage'
 import SchedulePage from '../SchedulePage'
 import type { PoiProposal } from '../../../features/technical/api/technical'
 import { useAuthStore } from '../../../stores/auth-store'
+import { formatDateTime } from '../../../components/ui/date-time'
+import { headPresetLabel } from '../../../features/technical/head-camera-preset'
 
 // jsdom has no canvas; the package itself still goes through the real reader.
 vi.mock('../../../features/administration/pois/map/versioned-package', async importActual => ({
@@ -29,14 +31,19 @@ const packageZip = (width: number) => zipSync({
   'map.yaml': strToU8('image: map.pgm\nmode: trinary\nresolution: 0.5\norigin: [-1, -2, 0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.25\n'),
   'map.pgm': strToU8(`P2\n${width} 20\n255\n${Array(width * 20).fill(255).join(' ')}\n`),
 })
-const mapVersion = (id: string, mapKey: string, currentlyDeployedOn: unknown[], areaName = mapKey) => ({ map: { id, mapKey, frameId: 'map', imageFileName: 'map.pgm', packageSha256: 'a'.repeat(64), areaName, areaKey: mapKey.replace(/-v\d+$/, ''), versionNumber: 1 }, currentlyDeployedOn })
+// `running` is the readiness of the robot assigned to the map (ADR-0066 runningRobot), or null when none holds it.
+const mapVersion = (id: string, mapKey: string, running: 'READY' | 'NOT_READY' | null, areaName = mapKey, currentlyDeployedOn: unknown[] = []) => ({
+  map: { id, mapKey, frameId: 'map', imageFileName: 'map.pgm', packageSha256: 'a'.repeat(64), areaName, areaKey: mapKey.replace(/-v\d+$/, ''), versionNumber: 1 }, currentlyDeployedOn,
+  runningRobot: running && { id: 'robot-1', robotCode: 'amr-01', displayName: null, readiness: { state: running, reasonCode: null, reason: null, mapVersionId: id, mapLabel: null, deploymentCheckedAt: null, reportingOnAssignedMap: true } },
+})
 const proposal = (id: string, mapVersionId: string, mapKey: string, name: string): PoiProposal => ({
   id, currentRevision: 1, rowVersion: 'version', revision: { id: `${id}-rev`, revisionNumber: 1, mapVersionId, mapKey, name, purpose: 'Tham quan', description: null,
     x: 0, y: 0, yaw: 0, cameraPreset: 'FRONT', createdAt: '2026-10-30T00:00:00Z', isSubmitted: true, submittedAt: '2026-10-30T00:00:00Z', navigationStatus: 'PASS', verificationSourceRevisionId: null },
 })
 let proposals = [proposal('poi-a', 'map-a', 'test123-v1', 'Điểm A'), proposal('poi-b', 'map-b', 'test123-v2', 'Điểm B')]
 const standardProposals = proposals
-const standardMaps = [mapVersion('map-b', 'test123-v2', [{ robotCode: 'amr-01', checkedAt: '2026-10-30T00:00:00Z' }]), mapVersion('map-a', 'test123-v1', [])]
+// map-a still has amr-02's newest PASS (currentlyDeployedOn), but amr-02 has moved away: it is not running there (round 5, W3).
+const standardMaps = [mapVersion('map-b', 'test123-v2', 'READY'), mapVersion('map-a', 'test123-v1', null, 'test123-v1', [{ robotCode: 'amr-02', checkedAt: '2026-10-30T00:00:00Z' }])]
 let mapVersions = standardMaps
 function respond(data: unknown, total?: number) {
   return new Response(JSON.stringify({ success: true, data, ...(total == null ? {} : { pagination: { page: 1, pageSize: 5, totalItems: total, totalPages: Math.ceil(total / 5) } }) }), { status: 200 })
@@ -45,6 +52,21 @@ function show(element: React.ReactNode, path = '/staff/manage') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   clients.push(client)
   return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}>{element}</MemoryRouter></QueryClientProvider>)
+}
+
+function PoiLocation() {
+  return <output aria-label="Địa chỉ danh sách điểm">{useLocation().search}</output>
+}
+/** The POI list sits beside the map; this waits until its rows have loaded. */
+async function openList() {
+  await screen.findByRole('list', { name: 'Điểm tham quan' })
+  return screen.getByRole('region', { name: 'Danh sách đề xuất POI' })
+}
+/** Opens a point's card by its pin, the way Staff reads the POI map. */
+async function openCard(name: string) {
+  const map = await screen.findByRole('img', { name: /^Bản đồ .* POI$/ })
+  fireEvent.click(within(map).getByRole('button', { name: new RegExp(`^\\d+\\. ${name},`) }))
+  return screen.getByRole('region', { name: 'Điểm đang chọn' })
 }
 beforeEach(() => {
   requests.length = 0; failRegistrations = false; packageFailure = null; proposals = standardProposals; mapVersions = standardMaps
@@ -72,7 +94,7 @@ beforeEach(() => {
       return respond({ proposalId: item?.id, revisions: item ? [item.revision] : [], verificationRecords: historyRecords })
     }
     if (url.pathname === '/api/maps/versions') return respond(mapVersions)
-    if (url.pathname === '/api/maps/versions/map-old') return respond(mapVersion('map-old', 'retired-v1', []))
+    if (url.pathname === '/api/maps/versions/map-old') return respond(mapVersion('map-old', 'retired-v1', null))
     if (url.pathname.endsWith('/package')) return packageFailure?.clone() ?? new Response(packageZip(url.pathname.includes('map-b') ? 40 : 10))
     if (url.pathname === '/api/staff/manage/tours') return respond([], url.searchParams.get('state') === 'READY' ? 12 : 37)
     if (url.pathname === '/api/staff/manage/registrations') {
@@ -89,6 +111,63 @@ afterEach(() => {
 })
 
 describe('staff preparation UI', () => {
+  it('sorts POI names naturally in Vietnamese while keeping selection and map numbers', async () => {
+    proposals = [proposal('p10', 'map-a', 'test123-v1', 'Điểm 10'), proposal('p2', 'map-a', 'test123-v1', 'Điểm 2'), proposal('pa', 'map-a', 'test123-v1', 'Ánh sáng')]
+    show(<StaffManagePoisPage />, '/staff/manage/pois')
+    await openList()
+    const list = screen.getByRole('list', { name: 'Điểm tham quan' })
+    const names = () => within(list).getAllByRole('button', { name: /^Chọn / }).map(button => button.getAttribute('aria-label'))
+    fireEvent.click(within(list).getByRole('button', { name: 'Chọn Điểm 2' }))
+    const map = await screen.findByRole('img', { name: /với 3 POI/ })
+    const frame = map.getAttribute('viewBox')
+
+    fireEvent.change(screen.getByLabelText('Sắp xếp điểm'), { target: { value: 'name' } })
+    expect(names()).toEqual(['Chọn Ánh sáng', 'Chọn Điểm 2', 'Chọn Điểm 10'])
+    const selected = within(list).getByRole('button', { name: 'Chọn Điểm 2' })
+    expect(selected).toHaveAttribute('aria-pressed', 'true')
+    expect(within(selected).getByText('2')).toBeInTheDocument()
+    expect(within(map).getByRole('button', { name: /^2\. Điểm 2,/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(map.getAttribute('viewBox')).toBe(frame)
+
+    fireEvent.change(screen.getByLabelText('Sắp xếp điểm'), { target: { value: 'name-desc' } })
+    expect(names()).toEqual(['Chọn Điểm 10', 'Chọn Điểm 2', 'Chọn Ánh sáng'])
+    fireEvent.change(screen.getByLabelText('Tìm POI'), { target: { value: 'Điểm' } })
+    expect(names()).toEqual(['Chọn Điểm 10', 'Chọn Điểm 2'])
+    fireEvent.change(screen.getByLabelText('Tìm POI'), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText('Sắp xếp điểm'), { target: { value: 'original' } })
+    expect(names()).toEqual(['Chọn Điểm 10', 'Chọn Điểm 2', 'Chọn Ánh sáng'])
+  })
+
+  it('sorts by the current revision timestamp with timezone offsets', async () => {
+    proposals = ['Điểm A', 'Điểm B', 'Điểm C'].map((name, index) => {
+      const item = proposal(`p${index}`, 'map-a', 'test123-v1', name)
+      return { ...item, revision: { ...item.revision, createdAt: ['2026-11-02T02:00:00Z', '2026-11-02T08:00:00+07:00', '2026-11-02T02:30:00Z'][index] } }
+    })
+    show(<StaffManagePoisPage />, '/staff/manage/pois')
+    await openList()
+    const list = screen.getByRole('list', { name: 'Điểm tham quan' })
+    const names = () => within(list).getAllByRole('button', { name: /^Chọn / }).map(button => button.getAttribute('aria-label'))
+    fireEvent.click(within(list).getByRole('button', { name: 'Chọn Điểm A' }))
+    fireEvent.change(screen.getByLabelText('Sắp xếp điểm'), { target: { value: 'updated-desc' } })
+    expect(names()).toEqual(['Chọn Điểm C', 'Chọn Điểm A', 'Chọn Điểm B'])
+    expect(within(list).getByRole('button', { name: 'Chọn Điểm A' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.change(screen.getByLabelText('Sắp xếp điểm'), { target: { value: 'updated' } })
+    expect(names()).toEqual(['Chọn Điểm B', 'Chọn Điểm A', 'Chọn Điểm C'])
+  })
+
+  it('restores sorting from the URL and preserves other parameters when changing it', async () => {
+    proposals = [proposal('pa', 'map-a', 'test123-v1', 'Điểm A'), proposal('pb', 'map-a', 'test123-v1', 'Điểm B')]
+    show(<><StaffManagePoisPage /><PoiLocation /></>, '/staff/manage/pois?sort=name-desc&keep=yes')
+    await openList()
+    expect(screen.getByLabelText('Sắp xếp điểm')).toHaveValue('name-desc')
+    const list = screen.getByRole('list', { name: 'Điểm tham quan' })
+    expect(within(list).getAllByRole('button', { name: /^Chọn / })[0]).toHaveAccessibleName('Chọn Điểm B')
+    fireEvent.change(screen.getByLabelText('Sắp xếp điểm'), { target: { value: 'name' } })
+    expect(new URLSearchParams(screen.getByLabelText('Địa chỉ danh sách điểm').textContent!).get('sort')).toBe('name')
+    fireEvent.change(screen.getByLabelText('Sắp xếp điểm'), { target: { value: 'original' } })
+    expect(screen.getByLabelText('Địa chỉ danh sách điểm')).toHaveTextContent('?keep=yes')
+  })
+
   it('uses API totals rather than the number of rows in the queue preview', async () => {
     show(<WorkQueue urgent={false} />)
     const registrations = screen.getByRole('group', { name: 'Đăng ký chờ duyệt' })
@@ -103,7 +182,7 @@ describe('staff preparation UI', () => {
     show(<WorkQueue urgent />)
     expect(await screen.findByText(/23 đăng ký chờ duyệt · 37 Tour chưa chốt · 0 POI cần hoàn thiện/)).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Đăng ký chờ duyệt' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Mở/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hiện hàng chờ' }))
     expect(screen.getByRole('group', { name: 'Đăng ký chờ duyệt' })).toBeInTheDocument()
   })
 
@@ -127,7 +206,7 @@ describe('staff preparation UI', () => {
     failRegistrations = true
     show(<WorkQueue urgent={false} />)
     const registrations = screen.getByRole('group', { name: 'Đăng ký chờ duyệt' })
-    expect(await within(registrations).findByRole('alert')).toHaveTextContent('Không tải được.')
+    expect(await within(registrations).findByRole('alert')).toHaveTextContent(/Không tải được dữ liệu vận hành/)
     expect(within(registrations).getByRole('heading')).toHaveTextContent(/Đăng ký chờ duyệt\s*-/)
     expect(await within(screen.getByRole('group', { name: 'Tour chưa chốt' })).findByText('37')).toBeInTheDocument()
   })
@@ -135,7 +214,7 @@ describe('staff preparation UI', () => {
   it('keeps POI rows and map markers on the selected map version and explains empty filters', async () => {
     show(<StaffManagePoisPage />, '/staff/manage/pois')
     const picker = await screen.findByRole('combobox', { name: 'Bản đồ' })
-    const list = screen.getByRole('region', { name: 'Danh sách đề xuất POI' })
+    const list = await openList()
     expect(within(list).getByText('Điểm A')).toBeInTheDocument()
     expect(within(list).queryByText('Điểm B')).not.toBeInTheDocument()
     fireEvent.change(picker, { target: { value: 'map-b' } })
@@ -174,7 +253,7 @@ describe('staff preparation UI', () => {
   })
 
   it('distinguishes same-named areas at the same version and keeps their POIs and rasters separate', async () => {
-    mapVersions = [mapVersion('map-a', 'tang-6-v1', [], 'Tầng 6'), mapVersion('map-b', 'test123-v1', [], 'Tầng 6')]
+    mapVersions = [mapVersion('map-a', 'tang-6-v1', null, 'Tầng 6'), mapVersion('map-b', 'test123-v1', null, 'Tầng 6')]
     proposals = [proposal('poi-a', 'map-a', 'tang-6-v1', 'Điểm A'), proposal('poi-b', 'map-b', 'test123-v1', 'Điểm B')]
     show(<StaffManagePoisPage />, '/staff/manage/pois')
     const firstChoice = await screen.findByRole('option', { name: 'Tầng 6 · tang-6-v1' })
@@ -186,6 +265,7 @@ describe('staff preparation UI', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Bản đồ' }), { target: { value: 'map-b' } })
     const second = await screen.findByRole('img', { name: 'Bản đồ test123-v1 với 1 POI' })
     expect(second.querySelector('image')).toHaveAttribute('width', '40')
+    await openList()
     expect(screen.getByRole('button', { name: 'Chọn Điểm B' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Chọn Điểm A' })).not.toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Bản đồ' })).toHaveDisplayValue('Tầng 6 · test123-v1')
@@ -207,10 +287,12 @@ describe('staff preparation UI', () => {
     expect(requests.some(url => url.pathname === '/api/maps/versions/map-old/package')).toBe(true)
   })
 
-  it('says there is no map only when no map version is selected', async () => {
+  it('keeps the list open and draws no map while there is no POI yet', async () => {
     vi.mocked(fetch).mockImplementationOnce(async () => respond([]))
     show(<StaffManagePoisPage />, '/staff/manage/pois')
     expect(await screen.findByText('Chưa có bản đồ cho các POI đang lọc.')).toBeInTheDocument()
+    // These fixture maps have not passed their technical check, so the empty list says why nothing can be placed.
+    expect(within(screen.getByRole('region', { name: 'Danh sách đề xuất POI' })).getByText('Chưa thể tạo điểm tham quan')).toBeInTheDocument()
     expect(requests.some(url => url.pathname.endsWith('/package'))).toBe(false)
   })
 
@@ -232,7 +314,7 @@ describe('staff preparation UI', () => {
       withNarration('poi-f', 'Căng tin', { approved, draft }),
     ]
     show(<StaffManagePoisPage />, '/staff/manage/pois')
-    const list = await screen.findByRole('region', { name: 'Danh sách đề xuất POI' })
+    const list = await openList()
     const row = async (name: string) => within(await within(list).findByRole('button', { name: `Chọn ${name}` }))
     expect((await row('POI 02')).getByText('Kiểm chứng: Đạt')).toBeInTheDocument()
     expect((await row('POI 02')).getByText('Thuyết minh: Chưa có')).toBeInTheDocument()
@@ -256,7 +338,7 @@ describe('staff preparation UI', () => {
     const narrationDraft = { revisionNumber: 1, lastEditedByUserId: 'u1', lastEditedByName: 'An', lastEditedAt: '2026-11-15T03:00:00Z', rowVersion: 'n1' }
     proposals = [{ ...draft, narration: { approved: null, draft: narrationDraft }, revision: { ...draft.revision, isSubmitted: false, submittedAt: null, navigationStatus: 'NOT_TESTED' } }]
     show(<StaffManagePoisPage />, '/staff/manage/pois')
-    const chosen = await screen.findByRole('region', { name: 'Điểm đang chọn' })
+    const chosen = await openCard('Điểm A')
     const steps = within(within(chosen).getByRole('list', { name: 'Việc còn thiếu' })).getAllByRole('listitem')
     expect(steps).toHaveLength(2)
     expect(steps[0]).toHaveTextContent('Chưa gửi kiểm chứng.')
@@ -274,7 +356,7 @@ describe('staff preparation UI', () => {
     const narrationDraft = { revisionNumber: 1, lastEditedByUserId: 'staff-ui', lastEditedByName: 'Tôi', lastEditedAt: '2026-11-15T03:00:00Z', rowVersion: 'n1' }
     proposals = [{ ...passed, narration: { approved: null, draft: narrationDraft } }]
     show(<StaffManagePoisPage />, '/staff/manage/pois')
-    const chosen = await screen.findByRole('region', { name: 'Điểm đang chọn' })
+    const chosen = await openCard('Điểm A')
     expect(within(chosen).getByRole('listitem')).toHaveTextContent('Thuyết minh chờ duyệt, chờ một Staff khác duyệt.')
   })
 
@@ -285,12 +367,13 @@ describe('staff preparation UI', () => {
     historyRecords = [{ id: 'check-1', proposalId: 'poi-a', proposalRevisionId: 'poi-a-rev', revisionNumber: 1, mapVersionId: 'map-a', mapKey: 'test123-v1', robotCode: 'amr-01', resultCode: 'FAIL',
       reached: true, stopped: false, localizationPassed: true, cameraPresetConfirmed: true, reason: 'Robot dừng lệch 30 cm', evidenceNote: '', checkedByUserId: 't1', checkedAt: '2026-11-15T04:00:00Z', verificationMethod: 'MANUAL_CHECK', sourceFileSha256: null }]
     show(<StaffManagePoisPage />, '/staff/manage/pois')
-    const chosen = await screen.findByRole('region', { name: 'Điểm đang chọn' })
+    const chosen = await openCard('Điểm A')
     const steps = within(within(chosen).getByRole('list', { name: 'Việc còn thiếu' })).getAllByRole('listitem')
     expect(steps).toHaveLength(1)
     expect(steps[0]).toHaveTextContent('Kiểm chứng không đạt.')
     expect(await within(steps[0]).findByText('Lý do: Robot dừng lệch 30 cm')).toBeInTheDocument()
     expect(within(steps[0]).getByRole('link', { name: 'Xem lý do và sửa' })).toHaveAttribute('href', '/staff/manage/pois/poi-a?tab=vi-tri')
+    await openList()
     expect(within(screen.getByRole('button', { name: 'Chọn Điểm A' })).getByText('Kiểm chứng: Không đạt')).toBeInTheDocument()
   })
 
@@ -298,7 +381,7 @@ describe('staff preparation UI', () => {
     const passed = proposal('poi-a', 'map-a', 'test123-v1', 'Điểm A')
     proposals = [{ ...passed, narration: { approved: { revisionNumber: 1, approvedByUserId: 'u2', approvedByName: 'Lan', approvedAt: '2026-11-15T02:00:00Z' }, draft: null } }]
     show(<StaffManagePoisPage />, '/staff/manage/pois')
-    const chosen = await screen.findByRole('region', { name: 'Điểm đang chọn' })
+    const chosen = await openCard('Điểm A')
     expect(chosen).toHaveTextContent('Dùng được khi tạo tuyến.')
     expect(within(chosen).queryByRole('list', { name: 'Việc còn thiếu' })).not.toBeInTheDocument()
     expect(within(chosen).getByRole('link', { name: 'Xem đề xuất' })).toHaveAttribute('href', '/staff/manage/pois/poi-a')
@@ -307,12 +390,12 @@ describe('staff preparation UI', () => {
   it('shows one "Ngưng dùng" chip instead of both statuses for a retired POI', async () => {
     proposals = [{ ...proposal('poi-a', 'map-a', 'test123-v1', 'Điểm A'), retiredAt: '2026-11-15T05:00:00Z', canReactivate: true }]
     show(<StaffManagePoisPage />, '/staff/manage/pois')
-    const row = within(await screen.findByRole('button', { name: 'Chọn Điểm A' }))
+    const row = within(within(await openList()).getByRole('button', { name: 'Chọn Điểm A' }))
     expect(row.getByText('Ngưng dùng')).toBeInTheDocument()
     expect(row.queryByText(/^Kiểm chứng:/)).not.toBeInTheDocument()
     expect(row.queryByText(/^Thuyết minh:/)).not.toBeInTheDocument()
     expect(row.getByText('Dùng được cho tuyến: Chưa, vì POI đã ngưng dùng')).toBeInTheDocument()
-    const chosen = screen.getByRole('region', { name: 'Điểm đang chọn' })
+    const chosen = await openCard('Điểm A')
     expect(within(chosen).queryByRole('list', { name: 'Việc còn thiếu' })).not.toBeInTheDocument()
     expect(chosen).toHaveTextContent('Đã ngưng dùng.')
   })
@@ -323,7 +406,7 @@ describe('staff preparation UI', () => {
     const renamed = proposal('poi-a', 'map-a', 'test123-v1', 'E')
     proposals = [{ ...renamed, revision: { ...renamed.revision, isSubmitted: false, submittedAt: null, navigationStatus: 'PASS', verificationSourceRevisionId: 'poi-a-rev-1' } }]
     show(<StaffManagePoisPage />, '/staff/manage/pois')
-    const list = await screen.findByRole('region', { name: 'Danh sách đề xuất POI' })
+    const list = await openList()
     const row = within(await within(list).findByRole('button', { name: 'Chọn E' }))
     expect(row.getByText('Kiểm chứng: Đạt')).toBeInTheDocument()
     expect(row.queryByText('Bản nháp')).not.toBeInTheDocument()
@@ -334,8 +417,10 @@ describe('staff preparation UI', () => {
     show(<StaffManagePoisPage />, '/staff/manage/pois')
     const map = await screen.findByRole('img', { name: /với 2 POI/ })
     const pins = () => within(map).getAllByRole('button').map(pin => pin.getAttribute('aria-label'))
+    expect(pins().at(-1)).toMatch(/Điểm C/)
+    fireEvent.click(within(map).getByRole('button', { name: /Điểm A/ }))
     expect(pins().at(-1)).toMatch(/Điểm A/)
-    fireEvent.click(screen.getByRole('button', { name: 'Chọn Điểm C' }))
+    fireEvent.click(within(map).getByRole('button', { name: /Điểm C/ }))
     expect(pins().at(-1)).toMatch(/Điểm C/)
   })
 
@@ -349,20 +434,64 @@ describe('staff preparation UI', () => {
     expect(after.getAttribute('viewBox')).toBe(before)
   })
 
-  it('opens the chosen point under its own row, one at a time, from the list or the map', async () => {
-    const second = proposal('poi-c', 'map-a', 'test123-v1', 'Điểm C')
-    proposals = [proposal('poi-a', 'map-a', 'test123-v1', 'Điểm A'), second]
+  it('opens with the list beside the map, every pin named, and no point chosen', async () => {
+    proposals = [proposal('poi-a', 'map-a', 'test123-v1', 'Điểm A'), proposal('poi-c', 'map-a', 'test123-v1', 'Điểm C')]
     show(<StaffManagePoisPage />, '/staff/manage/pois')
-    const list = await screen.findByRole('region', { name: 'Danh sách đề xuất POI' })
-    const rowOf = (name: string) => within(list).getByRole('button', { name: `Chọn ${name}` }).closest('li')!
-    await within(list).findByRole('button', { name: 'Chọn Điểm A' })
-    expect(within(rowOf('Điểm A')).getByRole('region', { name: 'Điểm đang chọn' })).toBeInTheDocument()
-    fireEvent.click(within(list).getByRole('button', { name: 'Chọn Điểm C' }))
-    expect(within(rowOf('Điểm C')).getByRole('region', { name: 'Điểm đang chọn' })).toBeInTheDocument()
-    expect(screen.getAllByRole('region', { name: 'Điểm đang chọn' })).toHaveLength(1)
     const map = await screen.findByRole('img', { name: /với 2 POI/ })
-    fireEvent.click(within(map).getByRole('button', { name: /Điểm A/ }))
-    expect(within(rowOf('Điểm A')).getByRole('region', { name: 'Điểm đang chọn' })).toBeInTheDocument()
+    const list = await openList()
+    expect(within(list).getAllByRole('button', { name: /^Chọn / })).toHaveLength(2)
+    expect(within(list).getAllByRole('button', { name: /^Chọn / }).every(row => row.getAttribute('aria-pressed') === 'false')).toBe(true)
+    expect(screen.queryByRole('region', { name: 'Điểm đang chọn' })).not.toBeInTheDocument()
+    expect(within(map).getByText('Điểm A')).toBeInTheDocument()
+    expect(within(map).getByText('Điểm C')).toBeInTheDocument()
+  })
+
+  it('opens the chosen point in one card beside the map, from a pin or a row, and puts it away again', async () => {
+    proposals = [proposal('poi-a', 'map-a', 'test123-v1', 'Điểm A'), proposal('poi-c', 'map-a', 'test123-v1', 'Điểm C')]
+    show(<StaffManagePoisPage />, '/staff/manage/pois')
+    const map = await screen.findByRole('img', { name: /với 2 POI/ })
+    const pin = (name: string) => within(map).getByRole('button', { name: new RegExp(name) })
+    const card = () => screen.queryByRole('region', { name: 'Điểm đang chọn' })
+
+    fireEvent.click(pin('Điểm A'))
+    expect(within(card()!).getByRole('heading', { name: 'Điểm A' })).toBeInTheDocument()
+    expect(pin('Điểm A')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(pin('Điểm C'))
+    expect(screen.getAllByRole('region', { name: 'Điểm đang chọn' })).toHaveLength(1)
+    expect(within(card()!).getByRole('heading', { name: 'Điểm C' })).toBeInTheDocument()
+    // Pressing the chosen pin again closes its card.
+    fireEvent.click(pin('Điểm C'))
+    expect(card()).not.toBeInTheDocument()
+
+    const list = await openList()
+    fireEvent.click(within(list).getByRole('button', { name: 'Chọn Điểm A' }))
+    expect(within(card()!).getByRole('heading', { name: 'Điểm A' })).toBeInTheDocument()
+    fireEvent.click(within(card()!).getByRole('button', { name: 'Đóng thẻ điểm' }))
+    expect(card()).not.toBeInTheDocument()
+    expect(within(list).getByRole('button', { name: 'Chọn Điểm A' })).toHaveAttribute('aria-pressed', 'false')
+
+    fireEvent.click(pin('Điểm A'))
+    fireEvent.keyDown(pin('Điểm A'), { key: 'Escape' })
+    expect(card()).not.toBeInTheDocument()
+  })
+
+  it('reads the notes of the chosen point on its card', async () => {
+    const noted = proposal('poi-a', 'map-a', 'test123-v1', 'Sảnh A')
+    const approved = { revisionNumber: 1, approvedByUserId: 'u2', approvedByName: 'Lan', approvedAt: '2026-11-15T02:00:00Z' }
+    proposals = [
+      { ...noted, narration: { approved, draft: null }, revision: { ...noted.revision, description: 'Cửa chính, có quầy lễ tân.' } },
+      { ...proposal('poi-c', 'map-a', 'test123-v1', 'Điểm C'), narration: null },
+    ]
+    show(<StaffManagePoisPage />, '/staff/manage/pois')
+    const notes = within(within(await openCard('Sảnh A')).getByLabelText('Ghi chú điểm'))
+    expect(notes.getByText('Cửa chính, có quầy lễ tân.')).toBeInTheDocument()
+    expect(notes.getByText(`Đã duyệt bởi Lan, ${formatDateTime('2026-11-15T02:00:00Z')}`)).toBeInTheDocument()
+    expect(notes.getByText(headPresetLabel('FRONT'))).toBeInTheDocument()
+    expect(notes.getByText(formatDateTime('2026-10-30T00:00:00Z'))).toBeInTheDocument()
+
+    const empty = within(within(await openCard('Điểm C')).getByLabelText('Ghi chú điểm'))
+    expect(empty.getByText('Chưa có ghi chú.')).toBeInTheDocument()
+    expect(empty.getByText('Chưa viết.')).toBeInTheDocument()
   })
 
   it('offers to remove only a POI the server says never passed, and removes it after confirmation', async () => {
@@ -370,16 +499,18 @@ describe('staff preparation UI', () => {
     proposals = [{ ...draft, canDiscard: true, rowVersion: 'rv-a', revision: { ...draft.revision, isSubmitted: true, navigationStatus: 'NOT_TESTED' } } as PoiProposal,
       { ...proposal('poi-c', 'map-a', 'test123-v1', 'Điểm C'), canDiscard: false }]
     show(<StaffManagePoisPage />, '/staff/manage/pois')
-    const chosen = await screen.findByRole('region', { name: 'Điểm đang chọn' })
-    fireEvent.click(within(chosen).getByRole('button', { name: 'Xoá điểm' }))
-    const dialog = screen.getByRole('dialog', { name: 'Xoá Điểm A?' })
+    const chosen = await openCard('Điểm A')
+    fireEvent.click(within(chosen).getByRole('button', { name: 'Xóa điểm' }))
+    const dialog = screen.getByRole('dialog', { name: 'Xóa Điểm A?' })
     expect(dialog).toHaveTextContent('Lịch sử chỉnh sửa và kiểm chứng vẫn được lưu.')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Xoá điểm' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa điểm' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(discardBodies).toEqual([{ expectedRevisionNumber: 1, expectedRowVersion: 'rv-a' }])
-    expect(await screen.findByRole('button', { name: 'Chọn Điểm C' })).toBeInTheDocument()
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Chọn Điểm A' })).not.toBeInTheDocument())
-    expect(within(screen.getByRole('region', { name: 'Điểm đang chọn' })).queryByRole('button', { name: 'Xoá điểm' })).not.toBeInTheDocument()
+    // The removed point leaves the map, and its card goes with it.
+    const map = await screen.findByRole('img', { name: /với 1 POI/ })
+    expect(within(map).getByRole('button', { name: /Điểm C/ })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Điểm đang chọn' })).not.toBeInTheDocument()
+    expect(within(await openCard('Điểm C')).queryByRole('button', { name: 'Xóa điểm' })).not.toBeInTheDocument()
   })
 
   it('offers delete, retire or reactivate exactly as the server flags say (ADR-0062)', async () => {
@@ -387,8 +518,8 @@ describe('staff preparation UI', () => {
     const free = { ...proposal('poi-c', 'map-a', 'test123-v1', 'Điểm C'), canDiscard: true, canRetire: false }
     proposals = [used, free]
     show(<StaffManagePoisPage />, '/staff/manage/pois')
-    let chosen = await screen.findByRole('region', { name: 'Điểm đang chọn' })
-    expect(within(chosen).queryByRole('button', { name: 'Xoá điểm' })).not.toBeInTheDocument()
+    let chosen = await openCard('Điểm A')
+    expect(within(chosen).queryByRole('button', { name: 'Xóa điểm' })).not.toBeInTheDocument()
     expect(within(chosen).queryByRole('button', { name: 'Dùng lại' })).not.toBeInTheDocument()
     fireEvent.click(within(chosen).getByRole('button', { name: 'Ngưng dùng' }))
     const dialog = screen.getByRole('dialog', { name: 'Ngưng dùng Điểm A?' })
@@ -403,18 +534,22 @@ describe('staff preparation UI', () => {
     expect(lifecycleCalls).toEqual([{ path: '/api/staff/poi-proposals/poi-a/retire', body: { requestId: expect.any(String), expectedRowVersion: 'rv-a' } }])
 
     // The retired POI carries its own label, filter and "Dùng lại".
-    const row = await screen.findByRole('button', { name: 'Chọn Điểm A' })
+    const list = await openList()
+    const row = within(list).getByRole('button', { name: 'Chọn Điểm A' })
     await waitFor(() => expect(within(row).getByText('Ngưng dùng')).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: /^Ngưng dùng\s*1$/ }))
-    const list = screen.getByRole('region', { name: 'Danh sách đề xuất POI' })
     expect(within(list).getByText('Điểm A')).toBeInTheDocument()
     expect(within(list).queryByText('Điểm C')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /^Đạt\s*\d/ }))
     expect(within(list).queryByText('Điểm A')).not.toBeInTheDocument()
     expect(within(list).getByText('Điểm C')).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'Điểm đang chọn' })).getByRole('button', { name: 'Xoá điểm' })).toBeInTheDocument()
+    // A point the filter hides takes its card with it.
+    expect(screen.queryByRole('region', { name: 'Điểm đang chọn' })).not.toBeInTheDocument()
+    fireEvent.click(within(list).getByRole('button', { name: 'Chọn Điểm C' }))
+    expect(within(screen.getByRole('region', { name: 'Điểm đang chọn' })).getByRole('button', { name: 'Xóa điểm' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /^Ngưng dùng\s*1$/ }))
+    fireEvent.click(within(list).getByRole('button', { name: 'Chọn Điểm A' }))
     chosen = screen.getByRole('region', { name: 'Điểm đang chọn' })
     expect(chosen).toHaveTextContent('tuyến mới không chọn được')
     fireEvent.click(within(chosen).getByRole('button', { name: 'Dùng lại' }))
@@ -426,16 +561,16 @@ describe('staff preparation UI', () => {
     proposals = [{ ...draft, canDiscard: true } as PoiProposal]
     discardResponse = new Response(JSON.stringify({ success: false, message: 'POI đã từng đạt kiểm chứng nên không thể xoá.' }), { status: 409 })
     show(<StaffManagePoisPage />, '/staff/manage/pois')
-    fireEvent.click(within(await screen.findByRole('region', { name: 'Điểm đang chọn' })).getByRole('button', { name: 'Xoá điểm' }))
-    const dialog = screen.getByRole('dialog', { name: 'Xoá Điểm A?' })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Xoá điểm' }))
+    fireEvent.click(within(await openCard('Điểm A')).getByRole('button', { name: 'Xóa điểm' }))
+    const dialog = screen.getByRole('dialog', { name: 'Xóa Điểm A?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa điểm' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('POI đã từng đạt kiểm chứng nên không thể xoá.')
   })
 
   it('filters POIs to the maps a robot is running, and shows every POI by default', async () => {
     show(<StaffManagePoisPage />, '/staff/manage/pois')
     await screen.findByRole('combobox', { name: 'Bản đồ' })
-    const list = screen.getByRole('region', { name: 'Danh sách đề xuất POI' })
+    const list = await openList()
     expect(screen.getByRole('checkbox', { name: 'Chỉ bản đồ đang chạy trên robot' })).not.toBeChecked()
     expect(within(list).getByText('Điểm A')).toBeInTheDocument()
     await waitFor(() => expect(requests.some(url => url.pathname === '/api/maps/versions')).toBe(true))

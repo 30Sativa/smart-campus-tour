@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
@@ -15,7 +16,8 @@ namespace SmartCampus.Application.Features.Tours.Commands.RetryTourLeg;
 /// MAP_MISMATCH rejection cannot retry in a loop.
 /// </summary>
 public sealed class RetryTourLegCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations,
-    IRouteRevisionRepository revisions, TourStartPreflight preflight, FleetCommandSettings settings, TimeProvider clock)
+    IRouteRevisionRepository revisions, TourStartPreflight preflight, FleetCommandSettings settings, TimeProvider clock,
+    ITourVoteRepository votes)
     : IRequestHandler<RetryTourLegCommand, TourMutationResult>
 {
     public async Task<TourMutationResult> Handle(RetryTourLegCommand command, CancellationToken ct)
@@ -43,11 +45,14 @@ public sealed class RetryTourLegCommandHandler(ITourManagementRepository reposit
             throw new ConflictException("Chưa đủ điều kiện để robot di chuyển.", TourStartPreflight.MovementFailedCode,
                 checks: checks.Checks, blockedBy: checks.BlockedBy);
 
-        var stop = tour.CurrentRevisionStopId is { } stopId
-            ? (await revisions.GetStopsAsync(revision.Id, ct)).Single(item => item.Id == stopId) : null;
         var now = clock.GetUtcNow();
+        // ADR-0065 rule 8: on a voting route a leg to a POI goes to the visit's decision, re-chosen if its target was locked
+        // while the leg was stopped; the decision is stored in this transaction, under the Tour lock.
+        var (target, blocked) = await TourVoting.RetryAsync(repository, votes, tour, revision,
+            await revisions.GetStopsAsync(revision.Id, ct), command.Actor, now, ct);
+        if (blocked) throw TourVoting.AllLocked();
         tour.ClearAssistance(now);
-        TourLegDispatch.Begin(repository, settings, tour, robotId, map, stop is null ? TourLegTarget.End(revision) : TourLegTarget.To(stop), command.Actor, now);
+        TourLegDispatch.Begin(repository, settings, tour, robotId, map, target, command.Actor, now);
         TourRequestReceipt.Append(repository, tour, command.Actor, command.Request.RequestId,
             TourLifecycleEvents.LegRetried, fingerprint, now, "state");
         return new(tour.Id);
@@ -58,22 +63,5 @@ public sealed class RetryTourLegCommandHandler(ITourManagementRepository reposit
     /// the robot provably never received it: it expired with fresh telemetry (<c>CommandExpired</c>) or stale telemetry
     /// (<c>RobotDisconnected</c>, where <c>telemetryFresh</c> blocks the retry until the robot is heard again).
     /// </summary>
-    internal static bool CanRetry(Tour tour, RobotCommand? previous) =>
-        tour.State == TourRuntime.Running && previous is not null &&
-        (tour.OperationalStatus == TourRuntime.Paused ? IsResumable(previous)
-            : tour.OperationalStatus == TourRuntime.NeedsAssistance && CanRetryAssistance(tour, previous));
-
-    /// <summary>
-    /// A paused leg resumes as a new leg once its GoTo is known to have ended (CANCELLED, FAILED, REJECTED) or was withdrawn
-    /// before the robot took it; never an UNKNOWN or RECONCILED one, since that goal may still run.
-    /// </summary>
-    private static bool IsResumable(RobotCommand previous) =>
-        previous.State is RobotCommandStates.Cancelled or RobotCommandStates.Failed or RobotCommandStates.Rejected ||
-        (previous.State == RobotCommandStates.Expired && previous.DeliveredStreamId is null);
-
-    private static bool CanRetryAssistance(Tour tour, RobotCommand previous) =>
-        ((tour.AssistanceReason == TourRuntime.NavigationFailed && previous.State == RobotCommandStates.Failed) ||
-         (tour.AssistanceReason == TourRuntime.CommandRejected && previous.State == RobotCommandStates.Rejected) ||
-         (tour.AssistanceReason is TourRuntime.CommandExpired or TourRuntime.RobotDisconnected &&
-          previous.State == RobotCommandStates.Expired && previous.DeliveredStreamId is null));
+    internal static bool CanRetry(Tour tour, RobotCommand? previous) => tour.CanRetryLeg(previous);
 }

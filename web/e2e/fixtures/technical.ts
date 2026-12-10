@@ -25,11 +25,33 @@ export const robots: PhysicalRobotOption[] = [{
   assignedMapKey: 'campus-hcm', assignedFrameId: 'map', mapAssignedAt: at(-10 * 24 * 60), mapAssignedByName: 'Đỗ Kỹ Thuật',
   latestDeployedMapKey: 'campus-hcm', latestDeployedFrameId: 'map', latestDeploymentPassed: true, needsInspection: false,
   currentTourId: null, currentTourName: null, currentTourState: null, isDispatchEnabled: true,
+  readiness: { state: 'READY', reasonCode: null, reason: null, mapVersionId: MAP_ID, mapLabel: 'Campus Hồ Chí Minh · v2', deploymentCheckedAt: at(-10 * 24 * 60), reportingOnAssignedMap: true },
 }]
 
 export function technicalHandlers(): Handler[] {
   return [
     { method: 'GET', path: /^\/api\/technical\/poi-verifications/, reply: { json: ok(queue) } },
+    {
+      method: 'GET',
+      path: /^\/api\/technical\/poi-revisions\/([^/]+)\/check-runs$/,
+      reply: (_route, url) => {
+        const revId = url.pathname.split('/').at(-2) ?? 'r-1'
+        return {
+          json: ok({
+            poiRevisionId: revId,
+            canStart: true,
+            blockerCode: null,
+            blockerMessage: null,
+            mapAreaName: 'Campus Hồ Chí Minh',
+            mapVersionNumber: 2,
+            readyRobotId: 'robot-1',
+            readyRobotCode: 'AMR-01',
+            readyRobotDisplayName: 'Robot số 1',
+            runs: [],
+          }),
+        }
+      },
+    },
     { method: 'GET', path: /^\/api\/staff\/poi-proposals(\?|$)/, reply: { json: ok(proposals) } },
     { method: 'GET', path: /^\/api\/technical\/physical-robots(\?|$)/, reply: { json: ok(robots) } },
     { method: 'GET', path: /^\/api\/technical\/route-verifications\//, reply: { json: ok([]) } },

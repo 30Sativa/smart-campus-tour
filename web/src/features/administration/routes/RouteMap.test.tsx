@@ -30,4 +30,12 @@ describe('RouteMap legend', () => {
     const letters = [...container.querySelectorAll('svg text')].map(text => text.textContent)
     expect(letters).toEqual(['1'])
   })
+
+  it('draws a stop and the start as wide as the robot on the map', () => {
+    render(<RouteMap mapVersionId="m" stops={[stop]} start={{ x: 0, y: 0 }} />)
+    const map = screen.getByRole('group', { name: 'Lộ trình trên bản đồ' })
+    // The robot is 0.8 m long: on a 0.05 m grid that is 16 cells across.
+    expect(map.querySelector('[aria-label="1. Thư viện"] circle')).toHaveAttribute('r', '8')
+    expect(map.querySelector('[aria-label="Điểm bắt đầu"] rect')).toHaveAttribute('width', '16')
+  })
 })

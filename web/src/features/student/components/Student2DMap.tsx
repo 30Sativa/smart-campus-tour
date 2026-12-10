@@ -1,4 +1,5 @@
 import { AlertTriangle, Compass } from 'lucide-react'
+import type { KeyboardEvent } from 'react'
 import type { PoiDetail, StudentRobotPose } from '../student-types'
 
 interface Student2DMapProps {
@@ -7,7 +8,11 @@ interface Student2DMapProps {
   nextPoi?: PoiDetail
   /** `null`: live positions are on but there is nothing trustworthy to draw; the robot is not shown. */
   robotPose?: StudentRobotPose | null
+  /** ADR-0091: a stop on the drawing opens its card. Without it the stops are only drawn. */
+  onSelectPoi?: (poi: PoiDetail) => void
 }
+
+type PlacedPoi = PoiDetail & { x: number; y: number }
 
 /** The map uses the same campus palette as the invited viewer workspace. */
 const C = {
@@ -27,6 +32,7 @@ export function Student2DMap({
   currentPoi,
   nextPoi,
   robotPose: robotPoseProp = { x: 50, y: 50, heading: 0, isStale: false, lastUpdatedAt: '' },
+  onSelectPoi,
 }: Student2DMapProps) {
   const hasRobot = robotPoseProp !== null
   const robotPose = robotPoseProp ?? { x: 50, y: 50, heading: 0, isStale: false, lastUpdatedAt: '' }
@@ -37,8 +43,16 @@ export function Student2DMap({
   const robotX = scaleX(robotPose.x)
   const robotY = scaleY(robotPose.y)
 
+  // ADR-0091: a stop without a measured spot on the drawing is left off it, never drawn at a guessed one.
+  const placed = pois.filter((p): p is PlacedPoi => p.x !== undefined && p.y !== undefined)
+  const spot = (poi: PoiDetail | undefined) => placed.find((p) => p.id === poi?.id)
   // Tuyến đường nối các POI
-  const routePoints = pois.map((p) => `${scaleX(p.x)},${scaleY(p.y)}`).join(' ')
+  const routePoints = placed.map((p) => `${scaleX(p.x)},${scaleY(p.y)}`).join(' ')
+  // ADR-0065: a voting Tour has no fixed order, so only the next leg is drawn, from where the robot is now.
+  const voting = pois.some((p) => p.progress)
+  const passed = (poi: PoiDetail) => poi.progress === 'VISITED' || poi.progress === 'SKIPPED'
+  const legTo = spot(nextPoi)
+  const legFrom = voting && legTo ? spot(currentPoi) ?? (currentPoi ? null : hasRobot ? robotPose : null) : null
 
   return (
     <div className="st-map">
@@ -59,7 +73,8 @@ export function Student2DMap({
       </div>
 
       <div className="st-map__canvas">
-        <svg viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Bản đồ khuôn viên với vị trí robot và các điểm tham quan">
+        {/* With buttons inside, the drawing is a group: an image hides its children from assistive technology. */}
+        <svg viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid slice" role={onSelectPoi ? 'group' : 'img'} aria-label="Bản đồ khuôn viên với vị trí robot và các điểm tham quan">
           <defs>
             <pattern id="campus-grid" width="50" height="50" patternUnits="userSpaceOnUse">
               <path d="M 50 0 L 0 0 0 50" fill="none" stroke={C.grid} strokeWidth="1" />
@@ -89,18 +104,29 @@ export function Student2DMap({
           <rect x="720" y="440" width="180" height="160" rx="12" fill={C.building} stroke={C.buildingLine} strokeWidth="2" />
           <text x="810" y="525" fill={C.label} fontSize="13" textAnchor="middle">Khu Thể Thao</text>
 
-          {/* Tuyến đường */}
-          <polyline points={routePoints} fill="none" stroke={C.accent} strokeWidth="3" strokeDasharray="8 9" strokeLinecap="round" opacity="0.85" />
+          {/* Tuyến đường: cả tuyến theo thứ tự, hoặc chỉ chặng kế tiếp khi học sinh bầu điểm */}
+          {!voting && <polyline points={routePoints} fill="none" stroke={C.accent} strokeWidth="3" strokeDasharray="8 9" strokeLinecap="round" opacity="0.85" />}
+          {legFrom && legTo && <line data-testid="next-leg" x1={scaleX(legFrom.x)} y1={scaleY(legFrom.y)} x2={scaleX(legTo.x)} y2={scaleY(legTo.y)}
+            stroke={C.accent} strokeWidth="3" strokeDasharray="8 9" strokeLinecap="round" opacity="0.85" />}
 
           {/* Điểm POI */}
-          {pois.map((poi) => {
+          {placed.map((poi) => {
             const isCurrent = currentPoi?.id === poi.id
             const isNext = nextPoi?.id === poi.id
             const px = scaleX(poi.x)
             const py = scaleY(poi.y)
 
             return (
-              <g key={poi.id}>
+              <g key={poi.id} opacity={passed(poi) && !isCurrent ? 0.5 : 1} data-progress={poi.progress ?? undefined}
+                {...(onSelectPoi ? {
+                  role: 'button', tabIndex: 0, className: 'st-map__poi', 'aria-label': `${poi.title}, xem thông tin điểm`,
+                  onClick: () => onSelectPoi(poi),
+                  onKeyDown: (event: KeyboardEvent) => {
+                    if (event.key !== 'Enter' && event.key !== ' ') return
+                    event.preventDefault()
+                    onSelectPoi(poi)
+                  },
+                } : {})}>
                 {isCurrent && <circle cx={px} cy={py} r="16" fill={C.accent} opacity="0.35" className="st-map__ping" />}
                 <circle
                   cx={px}
@@ -141,7 +167,8 @@ export function Student2DMap({
           <span><i className="st-legend__current" />Điểm hiện tại</span>
           <span><i className="st-legend__next" />Điểm kế tiếp</span>
           <span><i className="st-legend__robot" />Robot AMR</span>
-          <span><i className="st-legend__route" />Tuyến đường</span>
+          {voting ? <><span><i className="st-legend__route" />Chặng tiếp theo</span><span>Điểm mờ: đã tham quan</span></>
+            : <span><i className="st-legend__route" />Tuyến đường</span>}
         </div>
         <span className="st-mono">Tọa độ thực từ ROS 2 Nav2</span>
       </div>
