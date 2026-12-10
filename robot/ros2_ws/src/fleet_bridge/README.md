@@ -154,6 +154,12 @@ backend, or a malformed field) is never dropped silently: if its `commandId` is 
 reason, and remembers the id so a redelivery is not reported twice. Without a readable `commandId` it can only
 log `Poll response ignored`. Fix: update the bridge runtime, then start again.
 
+**Runtime version (ADR-0096).** At start the bridge reads `PROVENANCE` at the root of the overlay it was installed
+into (`robot/scripts/stage-runtime` writes it; `build:` from now on, else the count in `describe`), logs
+`Bridge runtime commit <sha>, build <n>` and sends `bridgeCommit`/`bridgeBuild` with the host identity until a
+report is accepted. Run from a source checkout it reports neither. The Technical robot page shows "Bridge <commit>"
+and warns when it is older than `FleetCommands:MinBridgeBuild`.
+
 **Operating rule:** while `commands_enabled` is true, do not run `route_test.py` or send
 goals from RViz. One goal sender per robot (`docs/architecture.md` §3.5). `route_test.py`
 refuses to run, and any other goal trips the checks below.

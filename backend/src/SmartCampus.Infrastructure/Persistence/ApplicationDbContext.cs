@@ -741,6 +741,10 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.LastNavErrorCode).HasMaxLength(100);
             entity.Property(e => e.LastNavErrorMessage).HasMaxLength(2000);
             entity.Property(e => e.LastNavErrorAt).HasPrecision(3);
+            entity.Property(e => e.BridgeCommit)
+                .HasMaxLength(40)
+                .IsUnicode(false);
+            entity.Property(e => e.BridgeSeenAt).HasPrecision(3);
             entity.HasIndex(e => e.LastHostId, "IX_Robots_LastHostId")
                 .HasFilter("([LastHostId] IS NOT NULL)");
 

@@ -6,7 +6,7 @@ import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
 import { useAuthStore } from '../../stores/auth-store'
 import { auditActionLabel } from '../administration/audit/audit-labels'
 import type { PhysicalRobotOption, RobotCredentialView } from './api/technical'
-import { hostMovedText } from './technical-format'
+import { bridgeVersionLine, hostMovedText } from './technical-format'
 
 const betea = {
   id: 'map-betea', areaKey: 'betea', areaName: 'Betea', versionNumber: 1, mapKey: 'betea-v1',
@@ -146,6 +146,37 @@ describe('Robot MiniPC host identity on Robot page and Setup dialog', () => {
     fireEvent.click(within(step2).getByRole('button', { name: 'Xem / đổi' }))
     expect(within(step2).getByText(/Khóa đang dùng \(kết thúc bằng …ab12\)/)).toBeInTheDocument()
     expect(within(step2).queryByText(/đang chạy trên/)).not.toBeInTheDocument()
+  })
+
+  it('shows "Bridge <commit>" and warns when the MiniPC runs a bridge older than the server needs (ADR-0096)', async () => {
+    robots = [
+      makeRobot({ bridge: { commit: '84adbfedde', build: 754, seenAt: '2026-12-09T07:30:00Z', status: 'OUTDATED', requiredCommit: '0be05d3a', requiredBuild: 910 } }),
+      makeRobot({ id: 'robot-2', robotCode: 'amr_06', displayName: 'Robot 6',
+        bridge: { commit: '0ed399f0aa', build: 1076, seenAt: '2026-12-10T03:00:00Z', status: 'CURRENT', requiredCommit: '0be05d3a', requiredBuild: 910 } }),
+    ]
+    renderAt('/technical/robots')
+
+    const old = (await screen.findByText('amr_05')).closest('tr')!
+    expect(within(old).getByText('Bridge 84adbfedde')).toBeInTheDocument()
+    expect(within(old).getByText('MiniPC chạy bridge cũ hơn bản server cần (cần 0be05d3a trở lên). Cập nhật bridge trên MiniPC.')).toBeInTheDocument()
+    const current = screen.getByText('amr_06').closest('tr')!
+    expect(within(current).getByText('Bridge 0ed399f0aa')).toBeInTheDocument()
+    expect(within(current).queryByText(/cũ hơn bản server cần/)).not.toBeInTheDocument()
+
+    fireEvent.click(within(old).getByRole('button', { name: 'Thiết lập amr_05' }))
+    const step2 = await openIdentityStep('Robot 5')
+    fireEvent.click(within(step2).getByRole('button', { name: 'Xem / đổi' }))
+    expect(within(step2).getByText('Bridge 84adbfedde')).toBeInTheDocument()
+  })
+
+  it('says when a bridge never reported its version, and only warns when the server has a minimum', () => {
+    expect(bridgeVersionLine({ commit: null, build: null, seenAt: null, status: 'UNREPORTED', requiredCommit: null, requiredBuild: null }))
+      .toEqual({ text: 'Bridge chưa báo phiên bản', warning: null, note: null })
+    expect(bridgeVersionLine({ commit: null, build: null, seenAt: null, status: 'UNREPORTED', requiredCommit: '0be05d3a', requiredBuild: 910 })?.warning)
+      .toBe('Không biết MiniPC chạy bridge bản nào (cần 0be05d3a trở lên): bản cũ chưa báo phiên bản.')
+    expect(bridgeVersionLine({ commit: 'abcdef0123', build: null, seenAt: null, status: 'UNVERIFIABLE', requiredCommit: '0be05d3a', requiredBuild: 910 }))
+      .toEqual({ text: 'Bridge abcdef0123', warning: null, note: 'Không so được với bản server cần.' })
+    expect(bridgeVersionLine(undefined)).toBeNull()
   })
 
   it('2. Đang chạy trên MiniPC: shows MiniPC hostname in table and "Khóa …ab12 · đang chạy trên minipc-01" in step 2', async () => {

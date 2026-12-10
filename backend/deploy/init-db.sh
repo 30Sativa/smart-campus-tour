@@ -13,7 +13,8 @@ if [[ "$mode" == --bootstrap && ! ${SQL_APP_PASSWORD:-} =~ ^[A-Za-z0-9!_-]{32,12
 fi
 : "${SQLCMDPASSWORD:?SQL admin password is required}"
 sql=(/opt/mssql-tools18/bin/sqlcmd -S sqlserver -U sa -C -b -l 15 -r 1)
-schema_hash=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.32.sql | sha256sum | cut -d ' ' -f 1)
+schema_hash=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.33.sql | sha256sum | cut -d ' ' -f 1)
+schema_hash_v132=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.32.sql | sha256sum | cut -d ' ' -f 1)
 schema_hash_v131=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.31.sql | sha256sum | cut -d ' ' -f 1)
 schema_hash_v130=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.30.sql | sha256sum | cut -d ' ' -f 1)
 schema_hash_v129=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.29.sql | sha256sum | cut -d ' ' -f 1)
@@ -42,7 +43,7 @@ schema_hash_v16=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.6.sql | sh
 schema_hash_v17=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.7.sql | sha256sum | cut -d ' ' -f 1)
 schema_hash_v15=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.5.sql | sha256sum | cut -d ' ' -f 1)
 schema_hash_v14=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.4.sql | sha256sum | cut -d ' ' -f 1)
-export SchemaHash="$schema_hash" SchemaHashV131="$schema_hash_v131" SchemaHashV130="$schema_hash_v130" SchemaHashV129="$schema_hash_v129" SchemaHashV128="$schema_hash_v128" SchemaHashV127="$schema_hash_v127" SchemaHashV126="$schema_hash_v126" SchemaHashV125="$schema_hash_v125" SchemaHashV124="$schema_hash_v124" SchemaHashV123="$schema_hash_v123" SchemaHashV122="$schema_hash_v122" SchemaHashV121="$schema_hash_v121" SchemaHashV120="$schema_hash_v120" SchemaHashV119="$schema_hash_v119" SchemaHashV118="$schema_hash_v118" SchemaHashV117="$schema_hash_v117" SchemaHashV116="$schema_hash_v116" SchemaHashV115="$schema_hash_v115" SchemaHashV114="$schema_hash_v114" SchemaHashV113="$schema_hash_v113" SchemaHashV112="$schema_hash_v112" SchemaHashV111="$schema_hash_v111" SchemaHashV110="$schema_hash_v110" SchemaHashV19="$schema_hash_v19" SchemaHashV18="$schema_hash_v18" SchemaHashV17="$schema_hash_v17" SchemaHashV16="$schema_hash_v16" SchemaHashV15="$schema_hash_v15" SchemaHashV14="$schema_hash_v14" AppPassword="${SQL_APP_PASSWORD:-}"
+export SchemaHash="$schema_hash" SchemaHashV132="$schema_hash_v132" SchemaHashV131="$schema_hash_v131" SchemaHashV130="$schema_hash_v130" SchemaHashV129="$schema_hash_v129" SchemaHashV128="$schema_hash_v128" SchemaHashV127="$schema_hash_v127" SchemaHashV126="$schema_hash_v126" SchemaHashV125="$schema_hash_v125" SchemaHashV124="$schema_hash_v124" SchemaHashV123="$schema_hash_v123" SchemaHashV122="$schema_hash_v122" SchemaHashV121="$schema_hash_v121" SchemaHashV120="$schema_hash_v120" SchemaHashV119="$schema_hash_v119" SchemaHashV118="$schema_hash_v118" SchemaHashV117="$schema_hash_v117" SchemaHashV116="$schema_hash_v116" SchemaHashV115="$schema_hash_v115" SchemaHashV114="$schema_hash_v114" SchemaHashV113="$schema_hash_v113" SchemaHashV112="$schema_hash_v112" SchemaHashV111="$schema_hash_v111" SchemaHashV110="$schema_hash_v110" SchemaHashV19="$schema_hash_v19" SchemaHashV18="$schema_hash_v18" SchemaHashV17="$schema_hash_v17" SchemaHashV16="$schema_hash_v16" SchemaHashV15="$schema_hash_v15" SchemaHashV14="$schema_hash_v14" AppPassword="${SQL_APP_PASSWORD:-}"
 
 database_exists=$("${sql[@]}" -d master -h -1 -W -Q "SET NOCOUNT ON; SELECT CASE WHEN DB_ID(N'SmartCampusTourV11') IS NULL THEN 0 ELSE 1 END;" | tr -d '\r\n ')
 if [[ "$database_exists" == 0 ]]; then
@@ -63,18 +64,18 @@ if [[ "$state" == EMPTY ]]; then
 SET XACT_ABORT ON;
 BEGIN TRANSACTION;
 GO
-  :r /database/smart-campus-tour-schema-v1.32.sql
+  :r /database/smart-campus-tour-schema-v1.33.sql
 :r /database/smart-campus-tour-permissions.sql
   :r /database/smart-campus-tour-map-poi-permissions.sql
   :r /database/smart-campus-tour-route-revision-permissions.sql
 EXEC sys.sp_addextendedproperty @name=N'CampusTourBootstrapHash', @value=N'$(SchemaHash)';
-EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.32';
+EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.33';
 COMMIT TRANSACTION;
 GO
 SQL
 elif [[ "$state" != READY ]]; then
   if [[ "$state" == UPGRADE_REQUIRED ]]; then
-    echo 'Database schema is older than v1.32. Stop the deployment and follow the reviewed, backed-up Database First upgrade path; this initializer never migrates existing data.' >&2
+    echo 'Database schema is older than v1.33. Stop the deployment and follow the reviewed, backed-up Database First upgrade path; this initializer never migrates existing data.' >&2
     exit 1
   fi
   echo 'Unexpected database bootstrap state.' >&2
@@ -128,6 +129,9 @@ if [[ "$mode" == --check-only ]]; then
        OR HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'LastNavErrorCode',N'COLUMN') <> 1
        OR HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'LastNavErrorMessage',N'COLUMN') <> 1
        OR HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'LastNavErrorAt',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'BridgeCommit',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'BridgeBuild',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'BridgeSeenAt',N'COLUMN') <> 1
        OR HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'RobotCode',N'COLUMN') = 1
        OR HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE') = 1
        OR HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'DELETE') = 1
@@ -198,7 +202,10 @@ if [[ "$mode" == --check-only ]]; then
            COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'NavChangedAt','ColumnId'),
            COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'LastNavErrorCode','ColumnId'),
            COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'LastNavErrorMessage','ColumnId'),
-           COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'LastNavErrorAt','ColumnId')))
+           COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'LastNavErrorAt','ColumnId'),
+           COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'BridgeCommit','ColumnId'),
+           COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'BridgeBuild','ColumnId'),
+           COLUMNPROPERTY(OBJECT_ID(N'dbo.Robots'),N'BridgeSeenAt','ColumnId')))
        THROW 51005, 'Runtime Robot grants are incomplete or too broad; update runtime grants through the controlled v1.27 upgrade/regrant before API deployment.', 1;
     EXECUTE AS USER=N'smartcampus_api';
     IF HAS_PERMS_BY_NAME(N'dbo.PoiCheckRuns',N'OBJECT',N'SELECT') <> 1
