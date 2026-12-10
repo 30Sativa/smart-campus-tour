@@ -21,7 +21,7 @@ Two vocabularies are kept apart on every screen:
 
 | Route | Screen | Backend |
 |---|---|---|
-| `/staff` | Tổng quan, the one Staff home, ordered by urgency. "Bây giờ": Tours needing assistance or a reconcile, then the running Tours with step, command state and robot (or one line naming the next Tour today). Then today's Tours filtered by state (`?view=`), each with its held robot's own report ("Đang báo cáo" / "Báo cáo cũ" / "Chưa báo cáo", never "ready") and one next step, beside the preparation queue: registrations waiting (oldest first, with calendar time waited; "Xem & duyệt" opens the review drawer here via `?review=`), SCHEDULED Tours to make READY, POIs Staff must finish (draft or failed; those waiting for Technical are only counted). The queue folds to one line while anything needs a person now. Below: robot reports and the not-ended Tours of the next 7 days. A freshness line says when Tour data was read | `GET /api/staff/manage/tours` (today, the 7 days after, `phase=RUNNING`, `state=SCHEDULED`), `GET /api/staff/manage/registrations?state=SUBMITTED`, `GET /api/staff/poi-proposals`, `/hubs/operations` |
+| `/staff` | Tổng quan, the one Staff home, ordered by urgency. "Bây giờ": Tours needing assistance or a reconcile, then the running Tours with step, command state and robot (or one line naming the next Tour today). Then today's Tours filtered by state (`?view=`), each with its held robot's own report ("Đang báo cáo" / "Báo cáo cũ" / "Chưa báo cáo", never "ready") and one next step, beside the preparation queue: registrations waiting (oldest first, with calendar time waited; "Xem & duyệt" opens the review drawer here via `?review=`), SCHEDULED Tours to make READY, POIs Staff must finish (draft or failed; those waiting for Technical are only counted), roster email changes and new-code requests from Representatives (ADR-0086; "Xem yêu cầu" opens the review drawer, where the invitation list approves with "Duyệt và cấp mã mới" or rejects with a listed reason). The queue folds to one line while anything needs a person now. Below: robot reports and the not-ended Tours of the next 7 days. A freshness line says when Tour data was read | `GET /api/staff/manage/tours` (today, the 7 days after, `phase=RUNNING`, `state=SCHEDULED`), `GET /api/staff/manage/registrations?state=SUBMITTED`, `GET /api/staff/poi-proposals`, `GET /api/staff/manage/invitation-reissue-requests`, `/hubs/operations` |
 | `/staff/manage` | Redirect to `/staff` with its query: "Tổng quan chuẩn bị" merged into the home on 2026-11-07 | — |
 | `/staff/tours` | Redirect to `/staff` with its query: "Buổi hôm nay" merged into the overview on 2026-11-05 | — |
 | `/staff/tours/:id` | Redirect to the screen that fits the Tour's state | Tour detail |
@@ -111,13 +111,17 @@ Done since the first M2 console, listed so these rows are not re-opened:
 
 - End Early, Retry leg and Reconcile: `POST …/end-early`, `…/retry-leg`,
   `…/commands/{commandId}/reconcile`, gated by `allowedActions`.
+- After a backend restart (ADR-0087, proposed): "Tiếp tục từ trạng thái robot"
+  (`POST …/continue-after-restart`, gate `allowedActions.continueAfterRestart`) when the robot
+  is at the start or its leg ARRIVED; Retry/Skip when the leg ended otherwise; a wait message
+  while a delivered leg has no result yet. It sends no command.
 - Current stop on the route: `RouteRevisionStopView.id` matches
   `execution.currentRevisionStopId`/`lastArrivedRevisionStopId`, marked only while RUNNING.
 - Execution summary in the Tour list: each `TourSummary` carries `execution`
   (`operationalStatus`, `assistanceReason`, `currentStep`, `commandState`,
   `needsReconcile`); `useRunningTours` reads a detail only when an older server
   omits it. Ended Tours that still need Reconcile raise an overview alert and a bell item.
-- The bell (`features/staff/StaffBell.tsx`) has two parts. "Cần chú ý" is open Tour work;
+- The bell (`features/staff/StaffBell.tsx`) has three parts. "Cần chú ý" is open Tour work;
   it shows a loading or failed state instead of "Không có việc cần chú ý." until every
   Tour query answered. "Từ Technical Staff" reads `GET /api/staff/notifications` every
   20 s: POI verified/rejected, Route test PASS/FAIL, map deployment check and robot
@@ -125,7 +129,19 @@ Done since the first M2 console, listed so these rows are not re-opened:
   state is per account in this browser (`staff-notices-read:<userId>`), like the
   Representative bell; the count is open work plus notices not yet seen. Opening the
   bell counts as seeing them: the count drops to the open work, and what was new stays
-  highlighted until the panel closes.
+  highlighted until the panel closes. Once read, "Xóa đã đọc (n)" takes those notices
+  off the panel for good on this browser (`staff-notices-read:<userId>:cleared`);
+  later ones still arrive.
+- The bell's "Đăng ký đoàn" part (`features/staff/notifications/registration-attention.ts`)
+  is open registration work, one row per kind, never one per registration. In order:
+  SUBMITTED registrations whose review closes within 24 h (closing at Tour start minus
+  24 h, BR-05; quick Tours have no close and are left out using the Tour list's
+  `isShortNotice`), pending roster email changes (the one expiring first is linked),
+  new-code requests from Representatives (ADR-0086; the one whose Tour starts first is
+  linked, urgent when that Tour starts within 3 h), and the SUBMITTED total with the newest group. A close or email expiry within 3 h is
+  urgent (red). Rows link to the registration drawer (`?review=<id>`) or the
+  newest-first "Chờ duyệt" queue. It reads existing endpoints only; a failed read
+  shows an error instead of "Không có đăng ký hay yêu cầu nào chờ duyệt.".
 - Releasing a held robot: `/technical/robots` marks a robot that needs inspection,
   or whose holding Tour has ended, as "Chờ kiểm tra tại chỗ" (a robot in a running
   Tour shows "Đang chạy Tour") and offers "Trả robot về sử dụng" behind a required

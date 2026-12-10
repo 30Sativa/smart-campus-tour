@@ -16,9 +16,3 @@ public static class TourVideoModes
     public static string Of(string? eventType) =>
         eventType == TourLifecycleEvents.VideoFallbackStarted ? Fallback : Live;
 }
-
-/// <summary>
-/// ADR-0075: the newest switch of a Tour's video mode. <see cref="Since"/>, <see cref="ActorName"/> and
-/// <see cref="Reason"/> are null while the Tour never switched.
-/// </summary>
-public sealed record TourVideoModeView(string Mode, DateTimeOffset? Since, string? ActorName, string? Reason, bool HasFallbackVideo);

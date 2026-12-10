@@ -95,10 +95,24 @@ describe('Technical dashboard and Mini PC monitoring', () => {
     expect(screen.getByRole('link', { name: 'Mở' })).toHaveAttribute('href', '/technical/pois')
     const table = within(screen.getByRole('region', { name: 'Robot và Mini PC' }))
     expect(table.getByText('37%')).toBeInTheDocument()
-    expect(table.getByText('61 °C', { exact: false })).toBeInTheDocument()
+    expect(table.getByTitle(/61 °C/)).toBeInTheDocument()
     expect(table.getByText('Trực tuyến')).toBeInTheDocument()
     expect(table.getByRole('link', { name: 'Giám sát amr-01' })).toHaveAttribute('href', '/technical/monitoring?robot=amr-01')
     expect(requested).toContain('/api/technical/dashboard')
+  })
+
+  it('lists the online robot first among the robot cards, whatever order the server sends', async () => {
+    dashboard = dashboardFixture([
+      robotSummary({ id: 'r-awaiting', robotCode: 'amr_01', displayName: 'Robot tham quan tầng 6', connectionStatus: 'AWAITING_DATA', syncFresh: false }),
+      robotSummary({ id: 'r-offline', robotCode: 'amr_07', displayName: 'Robot tham quan tầng 3', connectionStatus: 'DISCONNECTED', syncFresh: false }),
+      robotSummary({ id: 'r-unconfirmed', robotCode: 'amr_03', displayName: 'Robot tham quan tầng 4', connectionStatus: 'UNCONFIRMED', syncFresh: false, lastSeenAt: null }),
+      robotSummary({ id: 'r-online', robotCode: 'amr_02', displayName: 'Robot tham quan tầng 5' }),
+    ])
+    renderAt(<TechnicalDashboardPage />, '/technical/dashboard')
+    const region = within(await screen.findByRole('region', { name: 'Robot và Mini PC' }))
+    const cards = region.getAllByRole('listitem', { name: /^Robot amr_/ })
+    expect(cards.map(card => card.getAttribute('aria-label'))).toEqual(['Robot amr_02', 'Robot amr_07', 'Robot amr_01', 'Robot amr_03'])
+    expect(within(cards[0]).getByText('Trực tuyến')).toBeInTheDocument()
   })
 
   it('never prints stale or missing Mini PC numbers as current', async () => {
@@ -109,7 +123,7 @@ describe('Technical dashboard and Mini PC monitoring', () => {
     renderAt(<TechnicalDashboardPage />, '/technical/dashboard')
     const table = within(await screen.findByRole('region', { name: 'Robot và Mini PC' }))
     expect(await table.findByText('Dữ liệu cũ')).toBeInTheDocument()
-    expect(table.getByText('Chưa có dữ liệu')).toBeInTheDocument()
+    expect(table.getAllByText('Chưa có').length).toBeGreaterThan(0)
     expect(table.getByText('Ngoại tuyến')).toBeInTheDocument()
     expect(table.queryByText('99%')).not.toBeInTheDocument()
     expect(table.getByText('cũ')).toBeInTheDocument()
@@ -126,9 +140,21 @@ describe('Technical dashboard and Mini PC monitoring', () => {
     renderAt(<TechnicalDashboardPage />, '/technical/dashboard')
     const rows = within(await screen.findByRole('region', { name: 'Việc cần xử lý' })).getAllByRole('listitem')
     expect(rows[0]).toHaveTextContent('1 tuyến cần chạy lại')
-    expect(within(rows[0]).getByText('Cảnh báo')).toBeInTheDocument()
+    // Only a serious item carries a chip; a warning is told by its place at the top.
+    expect(within(rows[0]).queryByText('Cảnh báo')).not.toBeInTheDocument()
     expect(rows[1]).toHaveTextContent('2 POI đang chờ')
     expect(within(screen.getByRole('region', { name: 'Tình trạng robot' })).getByRole('img', { name: 'Trực tuyến: 1, Sai bản đồ: 0, Ngoại tuyến: 0, Chưa nhận dữ liệu: 0, Chưa xác nhận kết nối: 0' })).toBeInTheDocument()
+  })
+
+  it('marks only a serious item with a red chip, and the whole row opens it', async () => {
+    dashboard = {
+      ...dashboardFixture([robotSummary()]),
+      actionItems: [{ type: 'ROBOT_OFFLINE', severity: 'DANGER', title: 'amr-01 mất kết nối', description: 'Không nhận dữ liệu.', targetId: 'robot-1', linkUrl: '/technical/robots?robot=robot-1' }],
+    }
+    renderAt(<TechnicalDashboardPage />, '/technical/dashboard')
+    const [row] = within(await screen.findByRole('region', { name: 'Việc cần xử lý' })).getAllByRole('listitem')
+    expect(within(row).getByText('Nghiêm trọng')).toHaveClass('text-[#b23e31]')
+    expect(within(row).getByRole('link', { name: 'Mở' })).toHaveClass('after:absolute', 'after:inset-0')
   })
 
   it('opens on a one-line summary that points at the most severe item first', async () => {
@@ -160,7 +186,6 @@ describe('Technical dashboard and Mini PC monitoring', () => {
     const rows = within(await screen.findByRole('region', { name: 'Việc cần xử lý' })).getAllByRole('listitem')
     expect(rows[0]).toHaveTextContent('Tour Tham quan lầu 6 nvh sinh viên 26/11 16:15 chưa chạy được')
     expect(rows[0]).toHaveTextContent('Robot amr_01 đang gán Tầng 6 · test123 · phiên bản 1, không phải bản đồ này.')
-    expect(within(rows[0]).getByText('Cảnh báo')).toBeInTheDocument()
     expect(within(rows[0]).getByRole('link')).toHaveAttribute('href', '/technical/robots?robot=robot-1')
   })
 

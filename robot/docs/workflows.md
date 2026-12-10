@@ -73,8 +73,8 @@ SLAM và AMCL cùng chạy.
 |---|---|
 | `robot_control/config/nav2_params_v2.yaml` | NAV2 trên robot thật (baseline). Truyền bằng `nav2_params_file:=` |
 | `robot_control/config/nav2_params.yaml` | Mặc định của `navigation.launch.py`, `auto_explore`, mô phỏng. **Không** dùng cho robot thật |
-| `robot_navigation/config/localization_params.yaml` | AMCL baseline (mặc định) |
-| `robot_navigation/config/localization_params_v2.yaml` | Localization V2 candidate (chỉ khác `update_min_d/a`) |
+| `robot_navigation/config/localization_params.yaml` | AMCL V1, mặc định của `navigation.launch.py`. Rollback: `LOCALIZATION_PARAMS=localization_params.yaml` |
+| `robot_navigation/config/localization_params_v2.yaml` | AMCL V2 (chỉ khác `update_min_d/a`). `robot nav` truyền file này qua `localization_params_file:=` (khoá profile `LOCALIZATION_PARAMS`, mặc định V2, 06/12/2026). Chưa chạy trên robot |
 | `robot_control/config/ekf.yaml` | EKF wheel + IMU (mặc định). `ekf_wheel_only.yaml` là thí nghiệm |
 | `robot_control/config/slam_toolbox_online_async.yaml` | BUILD MAP |
 | `robot_control/config/scan_range_filter.yaml` | Lọc thân xe < 0.20 m (NaN), dùng cho mọi workflow có LiDAR |

@@ -3,6 +3,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using SmartCampus.Api.Common.RateLimiting;
 using SmartCampus.Application.Features.StreamRelay;
 
 namespace SmartCampus.Api.Controllers;
@@ -15,7 +16,7 @@ namespace SmartCampus.Api.Controllers;
 [ApiController]
 [AllowAnonymous]
 [Route("api/internal/stream-relay")]
-[EnableRateLimiting(StreamRelayRateLimit.Policy)]
+[EnableRateLimiting(ApiRateLimitPolicies.StreamRelay)]
 public sealed class StreamRelayController(ISender sender) : ControllerBase
 {
     [HttpPost("auth")]
@@ -68,26 +69,4 @@ public sealed class StreamRelayController(ISender sender) : ControllerBase
             _ => Unauthorized(),
         };
     }
-}
-
-/// <summary>The body MediaMTX sends to <c>authHTTPAddress</c>; unknown fields are ignored.</summary>
-public sealed record MediaMtxAuthRequest(
-    [property: JsonPropertyName("user")] string? User,
-    [property: JsonPropertyName("password")] string? Password,
-    [property: JsonPropertyName("token")] string? Token,
-    [property: JsonPropertyName("ip")] string? Ip,
-    [property: JsonPropertyName("action")] string? Action,
-    [property: JsonPropertyName("path")] string? Path,
-    [property: JsonPropertyName("protocol")] string? Protocol,
-    [property: JsonPropertyName("id")] string? Id,
-    [property: JsonPropertyName("query")] string? Query);
-
-/// <summary>One open WebRTC session as the reaper read it from the MediaMTX API.</summary>
-public sealed record RelaySessionRecheck(
-    [property: JsonPropertyName("path")] string? Path,
-    [property: JsonPropertyName("query")] string? Query);
-
-public static class StreamRelayRateLimit
-{
-    public const string Policy = "StreamRelay";
 }

@@ -30,7 +30,9 @@ navigation.launch.py auto_initial_pose:=true
   map_server + AMCL (không seed)            pose_bootstrap (robot_navigation)
                                               1. chờ map, scan, AMCL; robot đứng yên ≥1 s, không goal nào chạy
                                               2. lấy 3 scan mới (sau khi xác nhận đứng yên)
-                                              3. tìm pose khớp scan với map (likelihood field như AMCL):
+                                              3. tìm pose khớp scan với map (likelihood field như AMCL), trong
+                                                 process con (không chung GIL với executor; quá search_timeout
+                                                 → ERROR; pose đặt tay đến giữa chừng → dừng ngay, ABORTED):
                                                  a. quanh pose đã lưu và các home (±0.6 m, ±25°)
                                                  b. nếu không có cái nào đạt: tìm trong các vùng của map
                                               4. chấp nhận chỉ khi score ≥ min_score và không có pose khác
@@ -56,7 +58,8 @@ map YAML + ảnh, nên pose của map khác không bao giờ được dùng. Ghi
 | `NEEDS_MANUAL_POSE: not attempted: robot is moving / a goal is active` | Robot không đứng yên | Dừng robot, `robot relocalize` |
 | `NOT_CONVERGED` | Đã gửi pose nhưng AMCL không đồng ý trong 10 s | Kiểm RViz, đặt tay |
 | `SKIPPED` | Đã có pose đặt tay, hoặc AMCL đã localized | Không cần làm gì; `robot relocalize` để làm lại |
-| `ABORTED` | Có pose đặt tay trong lúc đang tìm | Pose đặt tay được giữ |
+| `ABORTED` | Có pose đặt tay trong lúc đang tìm (process tìm bị dừng ngay) | Pose đặt tay được giữ |
+| `ERROR: pose search failed: search took longer than 90 s ...` | Tìm quá `search_timeout` (vùng tìm quá lớn so với CPU lúc đó) | Đặt tay; thu hẹp `regions` |
 | `DISABLED` / `ERROR` | Thiếu file cấu hình map, map sai, không có TF/scan | Đọc chi tiết trong dòng trạng thái |
 | `ERROR: AMCL is not active 30 s after start ...` | Nav2 không bật được phần định vị (`Aborting bringup` sau lỗi gọi `map_server/get_state`; gặp 2/9 lần khởi động 13–14/11, có từ trước pose_bootstrap). AMCL không active nên đặt tay cũng không được | Ctrl+C rồi chạy lại `robot nav` |
 
@@ -90,7 +93,9 @@ khớp *cao hơn* START (0.71 so với 0.67). Bước kiểm tính duy nhất đ
 nhưng thu hẹp vào khu robot thực sự được bật lên thì vừa nhanh hơn vừa trả lời được.
 
 Tham số node (`robot_navigation/config/pose_bootstrap.yaml`): thời gian đứng yên, số scan,
-số lần no-motion update, ngưỡng variance để báo `LOCALIZED`, nơi lưu pose.
+số lần no-motion update, ngưỡng variance để báo `LOCALIZED`, nơi lưu pose, `search_timeout`
+(90 s) cho bước tìm. Node nghe `/tf_static` suốt, còn `/tf` (~55 Hz trên xe), scan và odom chỉ
+trong lúc thử: chỉ cần TF base ← laser.
 
 ## 4. Đánh giá offline (13/11/2026, map2, 2 bag `runs/20261112_173722_nav`)
 
@@ -125,6 +130,21 @@ kết quả cùng qua bước kiểm duy nhất (`test_a_saved_pose_next_to_a_lo
 hỏng trên bản cũ). Sau sửa: 150 vị trí, **0 sai**, 96 % đúng, 4 % `AMBIGUOUS`; 1.6 s/lần (1 scan). Đầu-cuối
 với AMCL thật trên MiniPC: `LOCALIZED` sau 4.6 s (3 scan, gồm quét vùng). Bản đồ ở đây khớp hoàn hảo với
 thế giới, nên đây là cận trên của độ đúng, nhưng chỉ ra được chỗ nào trên bản đồ có hình dạng giống nhau.
+
+### Map lớn: tìm trong process con (5/12/2026, map khu1 `tang-1-khu-1-v1`)
+
+Map khu1 2545×1013 ô, vùng tìm một hộp 416 m² vùng trống. Trên xe (`robot nav --fleet --auto-pose`,
+camera bật) node cũ chạy ~85 % một nhân, **170 s không ra kết quả**; Nav2 đứng ở `planner_server`
+chờ TF `map` tới khi có người đặt tay. Nguyên nhân đo offline trên MiniPC: luồng tìm chung GIL với
+`MultiThreadedExecutor` của node. `locate` 6.4 s một mình, 48.6 s cạnh 1 luồng Python bận, 100.5 s
+cạnh 3 luồng. Map2 không lộ vì hộp tìm nhỏ (1.7–2.8 s).
+
+Sau sửa (`locate_in_process`, `spawn`): 8.2–9.9 s, như nhau khi có hay không 3 luồng bận (khởi động
+process ~2 s). Cùng phép đo cho thấy một giới hạn của thuật toán trên map lớn, không do sửa này:
+ở một điểm giữa hành lang (22.02, 3.77, −2.95) pose thật khớp 1.00 nhưng chỉ đứng thứ 17 ở vòng thô,
+mà chỉ 12 chỗ đầu được tinh chỉnh; kết quả `AMBIGUOUS` (một chỗ cách 43 m khớp 0.97). Có pose lưu
+đúng chỗ đó vẫn `AMBIGUOUS`, vì hành lang trơn (0.96 trong cửa sổ) và chỗ giống kia: không publish,
+đặt tay. Scan giả lập dò tia trên map, không có người và đồ đạc.
 
 ## 5. Cần xác nhận trên robot thật
 

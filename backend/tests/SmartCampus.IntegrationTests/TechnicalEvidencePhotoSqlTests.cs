@@ -25,7 +25,7 @@ public sealed partial class RobotIntegritySqlTests
         await RobotReadinessTestSupport.AssignAndReportAsync(h.Services, h.Database.ConnectionString, First, h.PilotMap.Id, h.TechnicalId);
         var photos = new[] { EvidencePhoto(h.TechnicalId), EvidencePhoto(h.TechnicalId) };
         RecordMapDeploymentRequest Request(Guid requestId, IReadOnlyList<string>? sent) =>
-            new(requestId, First, h.PilotMap.PackageSha256, true, true, "Ảnh màn hình định vị.", sent);
+            new(requestId, First, h.PilotMap.PackageSha256, true, "Ảnh màn hình định vị.", sent);
 
         var requestId = Guid.NewGuid();
         var saved = await h.Send(new RecordMapDeploymentCommand(h.TechnicalId, h.PilotMap.Id, Request(requestId, photos)));
@@ -55,7 +55,7 @@ public sealed partial class RobotIntegritySqlTests
     {
         await using var h = await Harness.Create();
         var proposal = await h.Send(new CreatePoiProposalCommand(h.StaffId,
-            new(Guid.NewGuid(), new(h.PilotMap.Id, "Sảnh ảnh", "Tham quan", null, 1.5m, 1.5m, 0m, "FRONT"), PoiTestNarration.Draft)));
+            new(Guid.NewGuid(), new(h.PilotMap.Id, "Sảnh ảnh", "Tham quan", null, 2.0m, 3.0m, 0m, "FRONT"), PoiTestNarration.Draft)));
         var submitted = await h.Send(new SubmitPoiProposalCommand(h.StaffId, proposal.Id, new(Guid.NewGuid(), 1, proposal.RowVersion)));
         var poiPhoto = EvidencePhoto(h.TechnicalId);
 

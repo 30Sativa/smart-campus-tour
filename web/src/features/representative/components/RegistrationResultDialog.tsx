@@ -2,10 +2,10 @@ import { CheckCircle2 } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router'
 import { ConfirmationDialog } from './RepUi'
 
-export type RegistrationResult = { id: string; kind: 'submitted' | 'updated' | 'resubmitted' }
+export type RegistrationResult = { id: string; kind: 'submitted' | 'updated' | 'resubmitted' | 'reregistered' }
 
 const titles: Record<RegistrationResult['kind'], string> = {
-  submitted: 'Đã gửi đăng ký', updated: 'Đã lưu thay đổi', resubmitted: 'Đã gửi lại đăng ký',
+  submitted: 'Đã gửi đăng ký', updated: 'Đã lưu thay đổi', resubmitted: 'Đã gửi lại đăng ký', reregistered: 'Đã đăng ký lại',
 }
 
 /** Only the successful API mutation navigates with this result; URL parameters never open it. */

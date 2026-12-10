@@ -18,9 +18,14 @@ export function UpdateRouteMapButton({ route }: { route: Pick<VersionedRoute, 'r
     : pois.isError ? 'Chưa kiểm tra được map mới. Tải lại trang để thử lại.'
     : !(pois.data ?? []).some(poi => poi.revision.mapVersionId === latest.map.id && usableForRoute(poi))
       ? 'Map mới nhất chưa có POI đạt kiểm chứng và có thuyết minh đã duyệt.' : null
-  return <span className="flex max-w-xs flex-col items-end gap-1">
-    {reason ? <button type="button" disabled aria-describedby="route-map-update-reason" className={buttonClass('secondary')}>Cập nhật map mới nhất</button>
-      : <Link className={buttonClass('secondary')} to={`/staff/manage/routes/${route.routeId}/edit?mapVersionId=${encodeURIComponent(latest!.map.id)}`}>Cập nhật map mới nhất</Link>}
-    {reason && <span id="route-map-update-reason" className="text-right text-xs text-[#64748b]">{reason}</span>}
-  </span>
+  return <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="min-w-0 text-[13px] leading-5">
+      <p className="font-semibold text-[#334155]">Cập nhật bản đồ</p>
+      <p id="route-map-update-reason" className="mt-1 break-words text-[#64748b]">{reason ?? 'Đã có bản đồ mới đủ điều kiện. Chọn lại các điểm dừng và lưu thành phiên bản tuyến mới.'}</p>
+    </div>
+    <div className="shrink-0 self-start">
+      {reason ? <button type="button" disabled aria-describedby="route-map-update-reason" className={buttonClass('secondary')}>Cập nhật map mới nhất</button>
+        : <Link aria-describedby="route-map-update-reason" className={buttonClass('secondary')} to={`/staff/manage/routes/${route.routeId}/edit?mapVersionId=${encodeURIComponent(latest!.map.id)}`}>Cập nhật map mới nhất</Link>}
+    </div>
+  </div>
 }

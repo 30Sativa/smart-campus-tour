@@ -435,8 +435,8 @@ Khi đang tắt, `/status` có `"state": "paused"`, `"reason": "CAMERA_OFF: IDLE
 `QUEST_CONTROL_FAILSAFE=on` (mặc định) giữ camera chạy để Tour không mất hình.
 
 NUC dùng chính danh tính robot của Fleet Sync (`~/.config/campustour/fleet-sync.env` do
-`robot/scripts/setup_fleet_sync.py` tạo). Chưa có file đó: chạy script này một lần với credential lấy từ trang
-Kỹ thuật, hoặc đặt `QUEST_ROBOT_CODE` + `QUEST_ROBOT_CREDENTIAL_FILE`.
+`robot fleet setup` tạo). Chưa có file đó: chạy `robot fleet setup` một lần với credential lấy từ trang
+Kỹ thuật (chưa có launcher thì cài trước, `robot/docs/robot-launcher.md`), hoặc đặt `QUEST_ROBOT_CODE` + `QUEST_ROBOT_CREDENTIAL_FILE`.
 
 ```bash
 sed -i '/^QUEST_CONTROL_URL=/d' quest-stream.env && echo 'QUEST_CONTROL_URL=auto' >> quest-stream.env
@@ -537,10 +537,10 @@ tiên có token mở path đó, MediaMTX chạy `mediamtx-relay-fallback`: scrip
 phát lặp lên RTSP chỉ nghe ở `127.0.0.1:8554` (backend cũng kiểm quyền phát: user
 `fallback`, mật khẩu là khoá relay). Không ai xem trong 10 giây thì MediaMTX tắt ffmpeg.
 Theo ADR-0075 giai đoạn 2, script còn hỏi `/api/internal/stream-relay/fallback-position`
-lúc bắt đầu và mỗi `FALLBACK_POLL_SECONDS` (mặc định 3) giây: phát từ mốc của POI robot
-đang tới (hoặc vừa tới), và khi robot tới POI kế tiếp thì dừng rồi chạy lại ffmpeg ở mốc
-của POI đó (người xem thấy trình phát nối lại trong chốc lát). POI chưa có mốc, hoặc hỏi
-không được, thì video cứ phát tiếp. Cần chạy lại `install-relay.sh` để có script mới.
+lúc bắt đầu và mỗi `FALLBACK_POLL_SECONDS` (mặc định 3) giây: video phát từ đầu cho tới khi
+Operator chọn một POI trên màn hình vận hành; mỗi lần Operator chọn (kể cả chọn lại đúng POI
+cũ) thì script dừng rồi chạy lại ffmpeg ở mốc của POI đó (người xem thấy trình phát nối lại
+trong chốc lát). Robot đi tới đâu không làm video nhảy. Hỏi không được thì video cứ phát tiếp. Cần chạy lại `install-relay.sh` để có script mới.
 Hình được Cloudinary chuyển sẵn sang H.264 Baseline nên ffmpeg chỉ chép hình, chỉ đổi tiếng
 sang Opus (rất ít CPU). Học sinh không bao giờ thấy địa chỉ video. API cần thêm
 `Cloudinary__CloudName`, `Cloudinary__ApiKey`, `Cloudinary__ApiSecret` (installer in nhắc).
@@ -687,6 +687,78 @@ Giữ **cùng tên miền và cùng file bí mật** thì API, NUC và Vercel kh
 Sau khi dời, giữ `latency=300000`. Wi-Fi robot vẫn hay vỡ hình khi đi qua chỗ chuyển điểm phát thì
 tăng lên `latency=500000` trong `RELAY_SRT_URL` của NUC (thêm khoảng 0.2 s trễ). Muốn đổi số này cho
 mọi lần cài sau thì sửa dòng in `RELAY_SRT_URL` trong `install-relay.sh`.
+
+### Relay đặt tại nhà (máy Windows, WSL2)
+
+Robot, máy ở nhà và học sinh đều ở Việt Nam nên RTT chỉ còn khoảng 10–40 ms. Vẫn giữ cùng tên miền và
+cùng file bí mật như mục trên, nên API, NUC và Vercel không phải sửa gì. Khác với máy cloud ở bốn điểm:
+
+**Kiểm tra trước, thiếu một điều là không dùng được:**
+
+- **IP công khai, không phải CGNAT.** IP phía WAN trong trang quản trị modem phải trùng với IP mà một
+  trang "what is my IP" thấy từ mạng nhà. Nếu khác nhau, hoặc IP WAN dạng `100.64–127.x.x`, `10.x.x.x`, thì
+  phải gọi nhà mạng xin IP public.
+- **Upload đủ:** số người xem × `QUEST_VIDEO_BITRATE` (20 người × 2.5 Mbit/s = 50 Mbit/s), đo bằng dây LAN.
+- **Mạng campus cho NUC gửi UDP ra cổng 8890.** Chưa chắc thì thử bước 9 trước khi hẹn Tour.
+- **Máy luôn bật trong giờ Tour** (nên có UPS). Mất điện hay mất mạng ở nhà là cả Tour mất hình.
+
+**1. Ubuntu trong WSL2, mạng mirrored.** WSL2 mặc định nằm sau NAT riêng, UDP từ ngoài không vào được.
+Chế độ mirrored (Windows 11 22H2 trở lên) cho WSL dùng chung card mạng với Windows. PowerShell:
+
+```powershell
+wsl --install -d Ubuntu-24.04
+notepad "$env:USERPROFILE\.wslconfig"   # ghi 2 dòng: [wsl2]  và  networkingMode=mirrored
+```
+
+Trong Ubuntu, bật systemd (`install-relay.sh` cài dịch vụ systemd), rồi `wsl --shutdown` để áp dụng:
+
+```bash
+printf '[boot]\nsystemd=true\n' | sudo tee /etc/wsl.conf
+```
+
+**2. Mở cổng trên Windows** (PowerShell chạy Administrator). Ở chế độ mirrored, Hyper-V firewall chặn
+kết nối vào WSL, nên mở riêng cho WSL (`{40E0AC32-...}` là mã của WSL):
+
+```powershell
+New-NetFirewallHyperVRule -Name QuestRelayTcp -DisplayName "Quest relay TCP" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8889,8189 -Action Allow
+New-NetFirewallHyperVRule -Name QuestRelayUdp -DisplayName "Quest relay UDP" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol UDP -LocalPorts 8189,8890 -Action Allow
+powercfg /change standby-timeout-ac 0   # không cho máy ngủ khi cắm điện
+```
+
+**3. Modem:** cố định IP LAN cho máy Windows (DHCP reservation), rồi chuyển cổng (port forwarding/NAT)
+`8889/tcp`, `8189/tcp`, `8189/udp`, `8890/udp` về IP đó.
+
+**4. Giữ WSL chạy cả khi không ai đăng nhập.** WSL tự tắt khi không còn chương trình Windows nào giữ nó.
+Task Scheduler → Create Task: trigger *At startup*, chọn *Run whether user is logged on or not*,
+action `wsl.exe` với tham số `-d Ubuntu-24.04 --exec sleep infinity`.
+
+**5. DDNS:** IP nhà mạng cấp có thể đổi sau mỗi lần modem khởi động lại. Cần thứ gì đó cập nhật
+`stream.fptcampustour.cloud` theo IP mới (TTL 60 s): client DDNS của nhà cung cấp DNS đang giữ tên miền
+(ví dụ `ddclient` chạy trong WSL), hoặc DDNS có sẵn trong modem (no-ip, DynDNS…) và đặt
+`stream.` là `CNAME` tới tên DDNS đó.
+
+**6. Chứng chỉ:** modem nhà thường không mở cổng 80, nên dùng DNS-01 như mục "1. DNS + AWS" ở trên.
+
+**7. Cài relay** trong Ubuntu, sau khi chép `secrets.env` từ máy cũ (bước 3 của mục trên).
+`DYNAMIC_IP=1` cài thêm timer `mediamtx-relay-ip-watch`: mỗi phút đọc lại IP của tên miền, thấy IP mới
+thì sửa `webrtcAdditionalHosts` và khởi động lại relay (người xem đang xem sẽ tự nối lại). DNS không
+trả lời thì giữ nguyên IP cũ.
+
+```bash
+sudo DYNAMIC_IP=1 ROBOT_CODE=amr_01 API_URL=https://api.fptcampustour.cloud \
+  bash install-relay.sh stream.fptcampustour.cloud
+sudo bash install-relay.sh stream.fptcampustour.cloud --show   # phải giống hệt bản in trên máy cũ
+journalctl -u mediamtx-relay-ip-watch                          # các lần IP đổi
+```
+
+**8. Chuyển DNS sang nhà và cho NUC nối lại:** làm giống bước 6–7 của mục trên.
+
+**9. Kiểm tra từ mạng ngoài** (4G điện thoại, hoặc từ NUC): mở trang học sinh thấy hình. Nhiều modem
+không hỗ trợ NAT loopback, nên mở tên miền từ chính mạng nhà có thể không lên hình dù người ngoài vẫn xem
+được. Đo RTT từ NUC bằng lệnh `curl ... time_connect` ở mục trên.
+
+Quay về máy cloud: trỏ DNS về IP cũ, chạy lại `install-relay.sh` trên máy đó (không có `DYNAMIC_IP`), rồi
+`sudo systemctl restart quest-relay-push` trên NUC.
 
 Chưa đưa qua relay: đàm thoại staff (`quest-mic`, `staff-mic`) và
 `VITE_QUEST_STATUS_URL` (`/device`) vẫn chỉ chạy trong LAN.

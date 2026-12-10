@@ -29,12 +29,14 @@ type DateInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'valu
   onChange: (value: string) => void
   min?: string
   max?: string
+  /** Why a day before `min` cannot be picked: its tooltip in the calendar and part of the field's message. */
+  minHint?: string
 }
 
 const GAP = 4
 const EDGE = 8
 
-export function DateInput({ value, onChange, min, max, className = inputClass, onBlur, onClick, onKeyDown, style, ...rest }: DateInputProps) {
+export function DateInput({ value, onChange, min, max, minHint, className = inputClass, onBlur, onClick, onKeyDown, style, ...rest }: DateInputProps) {
   const [text, setText] = useState(() => isoToDisplay(value))
   const [shownValue, setShownValue] = useState(value)
   const [touched, setTouched] = useState(false)
@@ -56,7 +58,7 @@ export function DateInput({ value, onChange, min, max, className = inputClass, o
   const outOfRange = parsed !== '' && ((min != null && min !== '' && parsed < min) || (max != null && max !== '' && parsed > max))
   const unreadable = text !== '' && parsed === ''
   const message = unreadable ? 'Nhập ngày theo dạng dd/mm/yyyy.'
-    : outOfRange ? `Chọn ngày${min ? ` từ ${isoToDisplay(min)}` : ''}${max ? ` đến ${isoToDisplay(max)}` : ''}.`
+    : outOfRange ? `${minHint && min && parsed < min ? `${minHint}. ` : ''}Chọn ngày${min ? ` từ ${isoToDisplay(min)}` : ''}${max ? ` đến ${isoToDisplay(max)}` : ''}.`
       : ''
   const showInvalid = rest['aria-invalid'] ?? ((touched && unreadable) || outOfRange ? true : undefined)
   const locked = !!rest.disabled || !!rest.readOnly
@@ -210,6 +212,7 @@ export function DateInput({ value, onChange, min, max, className = inputClass, o
           today={today}
           min={min}
           max={max}
+          minHint={minHint}
           onActive={setActive}
           onPick={(iso) => {
             setText(isoToDisplay(iso))

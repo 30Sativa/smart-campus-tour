@@ -55,7 +55,7 @@ Decision: ADR-0038.
 
 Decision: ADR-0040.
 
-- A package already uploaded to an area is refused with the version that holds it. The same package in another area is fine, and retrying the same upload returns the original version.
+- A package already uploaded to an area is refused with the version that holds it. Uploading the same package to another area is also refused with 409 `MAP_PACKAGE_DUPLICATE` (naming the active area and version) while an active (`RetiredAt == null`) version holds that SHA-256; retiring that version frees the package for another area, and reopening a retired version refuses with 409 `MAP_PACKAGE_DUPLICATE` if another active version now holds the same package. Retrying the same upload (`requestId`) still returns the original version.
 - The camera head action of a POI is one of Phía trước, Bên trái, Bên phải, Không tự xoay, Quét trái rồi phải (10 to 170 degrees each side) or a custom angle (PAN -170 to 170, TILT -18 to 18), `PoiCameraPresets` (ADR-0045 addendum 10/11/2026). A POI revision that still holds an older value keeps it as history, and the next revision must pick a valid one. A new pose file for such a POI waits until Staff has done that.
 - A newly written pose needs free floor around it, 0,30 m by default: every cell the circle touches must be inside the map and free, not occupied or unknown. This covers Staff POI edits, pose file preview and import, and route start and end poses. The picker draws the circle and shows the same message before submit, and preview shows it per file.
 - Poses already stored stay valid. A content edit that keeps the map and position is not checked again, so its PASS still stands. Moving the pose or changing the map is.
@@ -65,7 +65,7 @@ Decision: ADR-0040.
 Decision: ADR-0039.
 
 - One physical robot has one robot record. The system cannot attest hardware, so this is an operating rule. Replacing a robot means deactivating the old record and registering the new one.
-- Setup order: register the robot, issue its key, assign a map, connect once so the connection is confirmed, then record a deployment check on that map.
+- Setup order: register the robot, assign a map, then install the MiniPC: its key is issued in that step and typed in at once with the install script, and the MiniPC connects once so the connection is confirmed. Then record a deployment check on that map. The server does not need a key to assign a map; the web puts the map first so a one-time key is never kept between two steps (owner decision 05/12/2026).
 - One map area has one robot for now. Assigning an area another robot holds is refused with `MAP_AREA_ALREADY_ASSIGNED`, which names that robot. Clear it first. This limit is to be relaxed when the fleet grows.
 - Changing a robot's map replaces the old assignment and frees the old area. The confirmation lists Tours that cannot run on the new map. They are not cancelled, so Staff decides what happens to them.
 - A Tour accepts only a usable robot: not deactivated, connection confirmed, and latest deployment check a PASS on the route's exact map. Otherwise `ROBOT_NOT_READY_FOR_ROUTE` gives the reason. Tours already created are not changed.

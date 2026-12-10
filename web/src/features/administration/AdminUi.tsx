@@ -7,16 +7,22 @@ import { CircleAlert, MailCheck, MailWarning, MailX, TriangleAlert } from 'lucid
 import type { AdminRegistration, RegistrationState, TourState } from '../../api/contracts/admin'
 import { FilterChips } from '../../components/ui/ConsolePrimitives'
 import { inputClass } from '../../components/ui/ui-classes'
+import { usePageReveal } from '../../components/ui/console-motion'
 import type { DateRangeKey } from './admin-format'
 import { toneClass, type StatusTone } from '../../components/ui/status-tone'
 import { formatStamp } from './admin-format'
 import { ADMIN_ENTITY_STATUS, REGISTRATION_STATE, TOUR_STATE } from './admin-status'
 
-/** Frame of every admin page: the operations page frame, so both consoles share gutters and width. */
+/**
+ * Frame of every admin page (and the Staff manage pages): the operations page
+ * frame, so both consoles share gutters and width. Its blocks settle in on the
+ * first visit (`usePageReveal`).
+ */
 export function AdminPage({ children }: { children: ReactNode }) {
+  const contentRef = usePageReveal<HTMLDivElement>()
   return (
     <div className="min-h-full bg-transparent px-4 py-4 sm:px-6 lg:px-8 lg:py-6">
-      <div className="mx-auto w-full max-w-[1440px]">
+      <div ref={contentRef} className="mx-auto w-full max-w-[1440px]">
         {children}
       </div>
     </div>

@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using MediatR;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;

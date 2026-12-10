@@ -69,3 +69,15 @@ existing hint, about 20 seconds to vote), never above the maximum dwell of 300 s
 30 as before. This applies only at the tick: opening a saved route, moving a stop to a newer POI revision, switching
 voting on or off, or a later narration approval never changes a dwell already on the route, and a value Staff typed is
 never overwritten. `defaultDwellSeconds` in `web/src/features/technical/narration-estimate.ts` holds the rule.
+
+## Addendum: the route save refuses a short dwell (2026-12-05)
+
+Owner request: a warning Staff can save past is not useful. `SaveRouteRevision` now refuses, with 409
+`DWELL_SHORTER_THAN_NARRATION`, a stop whose `DwellSeconds` is below the estimated length of the approved narration it
+would snapshot (same estimate and message shape as the READY check, naming the POI and both numbers). This replaces
+point 6 ("Saving a route is not refused") and the rejected alternative "Refuse the route save". A stop with no
+narration text still has no estimate and passes. READY keeps its check: revisions saved before this addendum, and
+estimates changed by a slower `Routes:NarrationCharsPerSecond`, are still caught there. The route form treats the short
+dwell as a step 2 blocker (Tiếp and both saves off) instead of a warning. No schema change. The same change makes the
+POI form keep its saves off while the position is one the server refuses (occupied, unknown or outside cell, or a new
+position closer to an obstacle than `MapPoi:PoiClearanceMeters`); that rule is unchanged on the server.

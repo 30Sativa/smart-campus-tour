@@ -9,6 +9,7 @@ on:
       - "robot/**"
       - "!robot/firmware/**"
       - ".github/workflows/robot-verify.yml"
+      - "robot/Dockerfile.ci"
   push:
     branches:
       - main
@@ -16,6 +17,7 @@ on:
       - "robot/**"
       - "!robot/firmware/**"
       - ".github/workflows/robot-verify.yml"
+      - "robot/Dockerfile.ci"
   workflow_dispatch:
 
 concurrency:
@@ -23,25 +25,65 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # Matches the Optional keys skipped by robot/Dockerfile: display/sim packages.
+  # Matches the Optional keys skipped by robot/Dockerfile and robot/Dockerfile.ci: display/sim packages.
   OPTIONAL_ROS_KEYS: "gazebo_ros gazebo_ros2_control gazebo_msgs controller_manager diff_drive_controller joint_state_broadcaster joint_state_publisher_gui rviz2"
+  # Keep in sync with ARG RUFF_VERSION in robot/Dockerfile.ci.
   RUFF_VERSION: "0.14.14"
 
 jobs:
-  verify:
-    name: robot/scripts/verify (Humble)
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+  # Picks the prebuilt CI image (robot/Dockerfile.ci, pushed by docker-build-push.yml) and
+  # falls back to the plain ROS base image plus the old install steps when it cannot be
+  # pulled (not published yet, or a fork without package access), so CI never breaks.
+  image:
+    name: Resolve robot CI image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
       contents: read
+      packages: read
+    outputs:
+      image: ${{ steps.resolve.outputs.image }}
+      prebuilt: ${{ steps.resolve.outputs.prebuilt }}
+    steps:
+      - name: Check that ghcr.io/30sativa/robot-ci:humble is pullable
+        id: resolve
+        env:
+          CI_IMAGE: ghcr.io/30sativa/robot-ci:humble
+        run: |
+          # Anonymous check on purpose: the verify job pulls the container without credentials
+          # (GitHub rejects an empty credentials block), so only a public package counts.
+          if docker manifest inspect "$CI_IMAGE" > /dev/null 2>&1; then
+            echo "image=$CI_IMAGE" >> "$GITHUB_OUTPUT"
+            echo 'prebuilt=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::$CI_IMAGE is not publicly pullable; using ros:humble-ros-base-jammy and installing tools in this run (slow path). Run docker-build-push.yml (workflow_dispatch) to publish it and make the package public."
+            echo 'image=ros:humble-ros-base-jammy' >> "$GITHUB_OUTPUT"
+            echo 'prebuilt=false' >> "$GITHUB_OUTPUT"
+          fi
+
+  verify:
+    name: robot/scripts/verify (Humble)
+    needs: image
+    runs-on: ubuntu-latest
+    # 20 min with the prebuilt image; the fallback path reinstalls apt + rosdep, which has
+    # taken over 16 min on its own, so it keeps the old 60 min limit.
+    timeout-minutes: ${{ needs.image.outputs.prebuilt == 'true' && 20 || 60 }}
+    permissions:
+      contents: read
+      packages: read
     container:
-      image: ros:humble-ros-base-jammy
+      # Pulled anonymously: ghcr.io/30sativa/robot-ci must be a public package (the image job
+      # falls back to ros:humble-ros-base-jammy otherwise). An empty `credentials:` value is
+      # rejected by GitHub ("Unexpected value ''"), so there is no conditional login here.
+      image: ${{ needs.image.outputs.image }}
     defaults:
       run:
         shell: bash
     steps:
+      # Slow path only (prebuilt image unavailable). The prebuilt image already has these.
       # git must exist before checkout so tier 1.5 (tracked build output) sees a real repository.
       - name: Install verification tools
+        if: needs.image.outputs.prebuilt != 'true'
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
@@ -57,13 +99,34 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Install ROS package dependencies
+        if: needs.image.outputs.prebuilt != 'true'
         run: |
           rosdep update --rosdistro "$ROS_DISTRO"
           rosdep install --from-paths robot/ros2_ws/src --ignore-src \
             --rosdistro "$ROS_DISTRO" --skip-keys "$OPTIONAL_ROS_KEYS" -r -y
 
-      # ruff is deliberately not installed here, so verify reports tier 1.2 as SKIPPED;
-      # the lint report runs in the next step until the existing findings are cleaned up.
+      # The prebuilt image is rebuilt only after a package.xml change reaches main. When a PR
+      # adds a dependency before that, install only what is missing so the PR does not break.
+      # With nothing missing this is one `rosdep check` (a few seconds).
+      - name: Install ROS dependencies missing from the prebuilt image
+        if: needs.image.outputs.prebuilt == 'true'
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          if rosdep check --from-paths robot/ros2_ws/src --ignore-src \
+              --rosdistro "$ROS_DISTRO" --skip-keys "$OPTIONAL_ROS_KEYS"; then
+            echo "Prebuilt image already satisfies every rosdep key."
+          else
+            echo "::notice::package.xml needs dependencies the prebuilt image lacks; installing them. Rebuild robot-ci after merge."
+            apt-get update
+            rosdep update --rosdistro "$ROS_DISTRO"
+            rosdep install --from-paths robot/ros2_ws/src --ignore-src \
+              --rosdistro "$ROS_DISTRO" --skip-keys "$OPTIONAL_ROS_KEYS" -r -y
+          fi
+
+      # ruff is deliberately not on PATH here (the image keeps it in /opt/ruff), so verify
+      # reports tier 1.2 as SKIPPED; the lint report runs in the next step until the existing
+      # findings are cleaned up.
       - name: Verify (tier 1 + tier 2)
         run: |
           source "/opt/ros/$ROS_DISTRO/setup.bash"
@@ -76,5 +139,9 @@ jobs:
         continue-on-error: true
         working-directory: robot
         run: |
-          python3 -m pip install --no-cache-dir "ruff==${RUFF_VERSION}"
-          ruff check ros2_ws/src --exclude third_party --exclude build --exclude install --exclude log --statistics
+          ruff=/opt/ruff/bin/ruff
+          if [[ ! -x "$ruff" || "$("$ruff" --version)" != "ruff ${RUFF_VERSION}" ]]; then
+            python3 -m pip install --no-cache-dir --target /tmp/ruff "ruff==${RUFF_VERSION}"
+            ruff=/tmp/ruff/bin/ruff
+          fi
+          "$ruff" check ros2_ws/src --exclude third_party --exclude build --exclude install --exclude log --statistics

@@ -326,7 +326,7 @@ backend binding; never use them as fallback after a failed HTTP request.
     (MIT, keep each element's license line): `AccessCodeField` (#406),
     `AiPromptBox` (#452), `NotFoundCompass` (#089).
     Their `--ux-*` tokens are mapped to `--lp-*` (public, light and dark) or
-    `--st-*` (Student page, light only), so they only render inside `.lp`.
+    `--st-*` (Student page, light and dark), so they only render inside `.lp`.
   - The rule this exception exists under: a *visitor-facing* surface may extend
     this layer; anything else may not. **Admin and staff screens stay on Tailwind
     utilities — do not grow a CSS file for them.**
@@ -608,6 +608,14 @@ in-memory JWT as `accessTokenFactory` and a restart 5 s after a close.
 invalidates the Tour queries (and once more after a reconnect). It may be
 coalesced or lost, so Tour screens keep polling as the fallback.
 `AssistanceRequired` remains a planned backend event.
+
+The Technical shell owns one `/hubs/technical` connection
+(`features/technical/technical-poi-sync.ts`): `PoiQueueUpdated` invalidates the Technical POI and
+dashboard queries, `RouteQueueUpdated` the route-test and dashboard queries (the bell); both carry
+nothing, and everything is re-read after a (re)connect. Robot mapping (ADR-0092) adds `MappingSessionUpdated`
+(re-read mapping sessions, robots, areas, dashboard), `MappingCompleted` (the same plus map versions) and
+`MappingPreview` (re-read that session's preview image, at most once a second); the scan screen
+`/technical/maps/scans/:sessionId` also polls an open session every 3 s.
 
 ---
 

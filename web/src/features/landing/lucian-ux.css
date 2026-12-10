@@ -3,7 +3,7 @@
  * Part of the visitor-facing design layer (landing.css owns it, web/AGENTS.md): ported Lucian elements
  * for public and Student surfaces only. Console screens stay on Tailwind and never import this file.
  * The library's --ux-* names point at the surface's own tokens instead of the library palette:
- * --lp-* on public pages (light and html.dark), --st-* on the Student page (light only).
+ * --lp-* on public pages and --st-* on the Student page, each light and html.dark.
  * Ported elements: #406 access code (AccessCodeField), #452 AI prompt box (AiPromptBox),
  * #089 404 compass (NotFoundCompass). */
 
@@ -35,7 +35,7 @@ html.dark .lp .ux {
   --ux-shadow: rgba(0, 0, 0, .45);
   --ux-shadow-strong: rgba(0, 0, 0, .72);
 }
-/* The Student page root carries both .lp and .st; its palette is the Representative one, light only. */
+/* The Student page root carries both .lp and .st; its palette is the Representative one, with its own dark set. */
 .lp.st .ux {
   color-scheme: light;
   --ux-page: var(--st-bg);
@@ -55,6 +55,12 @@ html.dark .lp .ux {
   --ux-danger: var(--st-danger);
   --ux-shadow: rgba(31, 49, 77, .14);
   --ux-shadow-strong: rgba(31, 49, 77, .3);
+}
+html.dark .lp.st .ux {
+  color-scheme: dark;
+  --ux-accent-2: var(--st-primary);
+  --ux-shadow: rgba(0, 0, 0, .45);
+  --ux-shadow-strong: rgba(0, 0, 0, .72);
 }
 
 .ux, .ux *, .ux *::before, .ux *::after { box-sizing: border-box }
