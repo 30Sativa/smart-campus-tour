@@ -312,9 +312,10 @@ def check_timesyncd(sync_output: str, status_output: str, properties_output: str
     offset_ok, offset_message = _check_offset('systemd-timesyncd', offset)
     if not offset_ok:
         return False, offset_message
+    outlier_note = '; last packet ignored as outlier' if ignored else ''
     return True, (
         f'systemd-timesyncd synchronized; {offset_message}; '
-        f'{distance_message}; {age_message}'
+        f'{distance_message}; {age_message}{outlier_note}'
     )
 
 

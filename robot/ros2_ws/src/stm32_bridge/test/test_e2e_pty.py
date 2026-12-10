@@ -140,7 +140,7 @@ def scenario(domain):
             [sys.executable, '-c', 'from stm32_bridge.stm32_bridge_node import main; main()',
              '--ros-args', '-p', f'port:={firmware.link}', '-p', 'enable_head:=false',
              '-p', 'enable_contactor:=false', '-p', 'publish_tf:=false',
-             '-p', 'odom_invert_left:=true', '-p', 'odom_invert_right:=true',
+             '-p', 'odom_invert_left:=false', '-p', 'odom_invert_right:=false',
              '-p', 'ekf_toggle_service:=""'],
             env=env, stdout=log, stderr=subprocess.STDOUT)
 

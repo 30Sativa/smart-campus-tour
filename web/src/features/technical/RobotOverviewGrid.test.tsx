@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { MemoryRouter } from 'react-router'
 import { RobotOverviewGrid } from './RobotOverviewGrid'
@@ -85,7 +85,10 @@ describe('Technical overview robot cards', () => {
       robot({ id: 'ok', robotCode: 'amr-ok' }),
     ], [physical('off', 'NOT_READY'), physical('held', 'READY'), physical('setup', 'NOT_SET_UP'), physical('ok', 'READY')])
     expect(screen.getByRole('heading', { name: '3 trên 4 robot cần chú ý' })).toBeInTheDocument()
-    expect(within(screen.getByRole('listitem', { name: 'Robot amr-held' })).getByText('Chờ kiểm tra tại chỗ')).toBeInTheDocument()
+    // The hold is one of the card's notes: counted beside "Chi tiết", read once it opens.
+    const held = within(screen.getByRole('listitem', { name: 'Robot amr-held' }))
+    fireEvent.click(held.getByRole('button', { name: /^Chi tiết/ }))
+    expect(held.getByText('Chờ kiểm tra tại chỗ')).toBeInTheDocument()
     const setup = within(screen.getByRole('listitem', { name: 'Robot amr-setup' }))
     expect(setup.getByText('Chưa thiết lập')).toBeInTheDocument()
     // A robot not set up gets the way to its setup; a ready one does not.
@@ -100,6 +103,63 @@ describe('Technical overview robot cards', () => {
     expect(card.getByText('Sẵn sàng')).toBeInTheDocument()
     expect(card.queryByText(/LiDAR/)).not.toBeInTheDocument()
     expect(card.queryByText(/Lần nhận cuối/)).not.toBeInTheDocument()
+  })
+
+  it('folds the long text behind "Chi tiết": hidden at first, counted, and opened in place with aria-expanded', () => {
+    grid([robot({
+      id: 'm', robotCode: 'amr-01', displayName: 'Robot tầng 1', connectionStatus: 'AWAITING_DATA', syncFresh: false, assignedMapKey: 'tang-1-v1',
+      contextMismatch: true, needsInspection: true, lastSeenAt: '2026-12-08T06:43:00Z',
+    })], [{ id: 'm', readiness: { state: 'NOT_READY', reasonCode: 'X', reason: 'Robot amr_01 chưa kiểm tra triển khai trên Tầng 1 · v1.', mapVersionId: null, mapLabel: null, deploymentCheckedAt: null } } as unknown as PhysicalRobotOption])
+    const card = within(screen.getByRole('listitem', { name: 'Robot amr-01' }))
+    // Folded: the name, the chip, one short status line and the meters; no warning sentence, MapKey or last report.
+    expect(card.getByText('Chưa nhận dữ liệu').parentElement).toHaveTextContent('Chưa nhận dữ liệu · tang-1-v1')
+    expect(card.queryByText('Robot amr_01 chưa kiểm tra triển khai trên Tầng 1 · v1.')).not.toBeInTheDocument()
+    expect(card.queryByText('Chờ kiểm tra tại chỗ')).not.toBeInTheDocument()
+    expect(card.queryByText('MapKey tang-1-v1')).not.toBeInTheDocument()
+    expect(card.queryByText('Lần nhận cuối')).not.toBeInTheDocument()
+
+    const toggle = card.getByRole('button', { name: /^Chi tiết/ })
+    // A native button, so Tab reaches it and Enter or Space opens it; it names the part it opens and counts the notes inside.
+    expect(toggle.tagName).toBe('BUTTON')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle).toHaveTextContent('2 lưu ý')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const details = card.getByTestId('robot-card-details')
+    expect(toggle).toHaveAttribute('aria-controls', details.id)
+    expect(within(details).getByText('Robot amr_01 chưa kiểm tra triển khai trên Tầng 1 · v1.')).toBeInTheDocument()
+    expect(within(details).getByText('Chờ kiểm tra tại chỗ')).toBeInTheDocument()
+    expect(within(details).getByText('MapKey tang-1-v1')).toBeInTheDocument()
+    expect(within(details).getByText('Lần nhận cuối')).toBeInTheDocument()
+    // A current Mini PC report adds its temperature, which the folded card keeps only in the CPU tooltip.
+    expect(within(details).getByText('Nhiệt độ CPU')).toBeInTheDocument()
+
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(card.queryByTestId('robot-card-details')).not.toBeInTheDocument()
+  })
+
+  it('gives the server reason a robot is not ready and its current Mini PC readings only inside the details', () => {
+    grid([
+      robot({ id: 'n', robotCode: 'amr-06', assignedMapKey: 'test-v1' }),
+      robot({ id: 'old', robotCode: 'amr-old', diagnosticsFresh: false }),
+    ], [
+      { id: 'n', readiness: { state: 'NOT_READY', reasonCode: 'X', reason: 'Robot amr_06 chưa kiểm tra triển khai trên TEST · v1.', mapVersionId: null, mapLabel: null, deploymentCheckedAt: null } } as unknown as PhysicalRobotOption,
+      physical('old', 'READY'),
+    ])
+    const card = within(screen.getByRole('listitem', { name: 'Robot amr-06' }))
+    expect(card.queryByText(/chưa kiểm tra triển khai/)).not.toBeInTheDocument()
+    // A reason is not a warning of its own: the chip already says "Chưa sẵn sàng".
+    expect(card.getByRole('button', { name: 'Chi tiết' })).not.toHaveTextContent('lưu ý')
+    fireEvent.click(card.getByRole('button', { name: 'Chi tiết' }))
+    expect(card.getByText('Robot amr_06 chưa kiểm tra triển khai trên TEST · v1.')).toBeInTheDocument()
+    expect(card.getByText('61 °C')).toBeInTheDocument()
+    expect(card.getByText('LiDAR bình thường · IMU bình thường')).toBeInTheDocument()
+
+    const old = within(screen.getByRole('listitem', { name: 'Robot amr-old' }))
+    fireEvent.click(old.getByRole('button', { name: 'Chi tiết' }))
+    expect(old.queryByText('Nhiệt độ CPU')).not.toBeInTheDocument()
+    expect(old.queryByText(/LiDAR/)).not.toBeInTheDocument()
   })
 
   it('names the robot as the link to its monitoring, with the code under a display name', () => {

@@ -65,6 +65,8 @@ class FleetBridgeNode(Node):
         self.declare_parameter('localized_max_xy_variance', 0.09)
         self.declare_parameter('map_load_enabled', True)
         self.declare_parameter('localized_max_yaw_variance', 0.05)
+        self.declare_parameter('localization_nudge_max', 10)
+        self.declare_parameter('localization_nudge_period_sec', 1.0)
         self.declare_parameter('motion_ready_max_odom_age_sec', 0.5)
         # ADR-0045 Operator head buttons; off by default, independent of commands_enabled.
         self.declare_parameter('head_enabled', False)
@@ -401,7 +403,7 @@ class FleetBridgeNode(Node):
 
     def _create_readiness_monitor(self):
         # Imported only here: the telemetry-only bridge keeps reporting null readiness.
-        from .readiness import ReadinessLimits
+        from .readiness import LocalizationNudge, ReadinessLimits
         from .readiness_ros import ReadinessMonitor, ReadinessSources
 
         limits = ReadinessLimits(

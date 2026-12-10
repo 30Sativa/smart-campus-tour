@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
 import TechnicalDashboardPage from '../../routes/technical/TechnicalDashboardPage'
@@ -185,8 +185,40 @@ describe('Technical dashboard and Mini PC monitoring', () => {
     renderAt(<TechnicalDashboardPage />, '/technical/dashboard')
     const rows = within(await screen.findByRole('region', { name: 'Việc cần xử lý' })).getAllByRole('listitem')
     expect(rows[0]).toHaveTextContent('Tour Tham quan lầu 6 nvh sinh viên 26/11 16:15 chưa chạy được')
+    // The long why opens with "Chi tiết"; the short one under the routine item reads in place.
+    expect(rows[0]).not.toHaveTextContent('Robot amr_01 đang gán')
+    fireEvent.click(within(rows[0]).getByRole('button', { name: 'Chi tiết' }))
     expect(rows[0]).toHaveTextContent('Robot amr_01 đang gán Tầng 6 · test123 · phiên bản 1, không phải bản đồ này.')
     expect(within(rows[0]).getByRole('link')).toHaveAttribute('href', '/technical/robots?robot=robot-1')
+  })
+
+  it('folds a long work description behind "Chi tiết" with aria-expanded, keeps a short one in place, and keeps the row opening its page', async () => {
+    const long = 'Robot amr_06 chưa kiểm tra triển khai trên TEST · test · phiên bản 1 (gán lúc 05/12 16:55).'
+    dashboard = {
+      ...dashboardFixture([robotSummary()]),
+      actionItems: [
+        { type: 'ROBOT_NOT_READY', severity: 'DANGER', title: 'Robot amr_06 chưa sẵn sàng trên bản đồ được gán', description: long, targetId: null, linkUrl: '/technical/robots' },
+        { type: 'POI_QUEUE', severity: 'INFO', title: '2 POI đang chờ', description: 'POI mới.', targetId: null, linkUrl: '/technical/pois' },
+      ],
+    }
+    renderAt(<TechnicalDashboardPage />, '/technical/dashboard')
+    const [first, second] = within(await screen.findByRole('region', { name: 'Việc cần xử lý' })).getAllByRole('listitem')
+    expect(within(first).queryByText(long)).not.toBeInTheDocument()
+    expect(within(first).getByText('Nghiêm trọng')).toBeInTheDocument()
+    const toggle = within(first).getByRole('button', { name: 'Chi tiết' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    // Above the whole-row link, so a click opens the text instead of the page.
+    expect(toggle).toHaveClass('relative', 'z-10')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const text = within(first).getByText(long)
+    expect(toggle).toHaveAttribute('aria-controls', text.id)
+    fireEvent.click(toggle)
+    expect(within(first).queryByText(long)).not.toBeInTheDocument()
+    expect(within(first).getByRole('link', { name: 'Mở' })).toHaveAttribute('href', '/technical/robots')
+
+    expect(within(second).getByText('POI mới.')).toBeInTheDocument()
+    expect(within(second).queryByRole('button', { name: 'Chi tiết' })).not.toBeInTheDocument()
   })
 
   it('shows one robot\'s live diagnostics with unknown and not-applicable readings labelled', async () => {

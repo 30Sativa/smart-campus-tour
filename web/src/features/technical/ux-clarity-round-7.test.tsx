@@ -652,9 +652,15 @@ describe('round 7: the Technical area for someone new', () => {
       // The chip says the readiness only; the map sits once, on the connection line beside Trực tuyến.
       expect(await first.findByText('Sẵn sàng')).toBeInTheDocument()
       expect(first.getByText('Trực tuyến').parentElement).toHaveTextContent(/^Trực tuyến · Betea · v1/)
+      // The sentence waits behind "Chi tiết", which counts it so a folded card still says there is something to read.
+      const toggle = first.getByRole('button', { name: /^Chi tiết/ })
+      expect(toggle).toHaveTextContent('1 lưu ý')
+      expect(first.queryByText(setupText.readyNotDriving)).not.toBeInTheDocument()
+      fireEvent.click(toggle)
       expect(first.getByText(setupText.readyNotDriving)).toBeInTheDocument()
       const second = within(table.getByText('amr_10').closest('li')!)
       expect(await second.findByText('Chưa sẵn sàng')).toBeInTheDocument()
+      fireEvent.click(second.getByRole('button', { name: /^Chi tiết/ }))
       expect(second.queryByText(setupText.readyNotDriving)).not.toBeInTheDocument()
     })
   })

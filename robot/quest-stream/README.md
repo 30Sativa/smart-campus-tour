@@ -599,6 +599,12 @@ bash scripts/install-relay-push.sh       # cài + chạy dịch vụ quest-relay
 journalctl -u quest-relay-push -f        # không có lỗi là đang đẩy
 ```
 
+Mặc định dịch vụ **chỉ đẩy khi `robot nav --fleet` đang chạy** (lúc đó web mới chạy Tour được),
+và dừng vài giây sau khi phiên đó kết thúc: luồng lên relay tốn khoảng 1.5 Mbit/s đường lên, rất
+nặng khi NUC dùng hotspot điện thoại. Lúc chờ, log ghi `RELAY_PUSH idle until robot nav --fleet runs`.
+Cần xem kính mà không chạy `robot nav --fleet` (ví dụ Staff kiểm tra kính) thì thêm dòng
+`RELAY_PUSH_WHEN=always` vào `relay-push.env` rồi `sudo systemctl restart quest-relay-push`.
+
 Giảm băng thông (khuyên dùng khi phát ra Internet), trong `quest-stream.env`:
 `QUEST_VIDEO_BITRATE=2M`, `QUEST_VIDEO_MAXRATE=2500k`, rồi `sudo systemctl restart quest-stream`.
 
@@ -616,6 +622,7 @@ production không còn đọc biến này), rồi Redeploy. Trang lấy địa c
 |---|---|
 | `quest-relay-push` log `Input/output error` liên tục | sai `RELAY_SRT_URL`, hoặc `8890/udp` chưa mở trong Security Group |
 | log `404 Not Found` | stream trên NUC chưa `live` (`curl localhost:8080/status`) |
+| Web không có hình kính, log `RELAY_PUSH idle until robot nav --fleet runs` | đúng thiết kế: chưa chạy `robot nav --fleet`; cần xem ngay thì đặt `RELAY_PUSH_WHEN=always` (bước 3) |
 | Trang `:8889/quest` mở được nhưng xoay mãi | `8189/udp` và `8189/tcp` chưa mở, hoặc sai IP công khai (chạy lại script với `PUBLIC_IP=<Elastic IP>`) |
 | Trình duyệt báo lỗi chứng chỉ | chứng chỉ không đúng tên `stream.fptcampustour.cloud` |
 | `quest-relay-push` bị từ chối sau khi cài lại relay | API chưa có `QuestRelay__PublishUser`/`QuestRelay__PublishPasswordSha256`, hoặc API đang không chạy (relay hỏi API cả khi NUC phát) |

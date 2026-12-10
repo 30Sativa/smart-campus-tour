@@ -181,6 +181,17 @@ else
   fi
 fi
 
+section "Tier 1.10 - Quest relay push only during robot nav --fleet (stdlib unittest)"
+if ! command -v python3 >/dev/null 2>&1; then
+  skip "python3 not found" "Quest relay push tests"
+else
+  if python3 -B -m unittest discover -s quest-stream/tests -p 'test_relay_push.py' -v; then
+    ok
+  else
+    fail
+  fi
+fi
+
 # ---------------------------------------------------------------- TIER 2
 
 section "Tier 2 - colcon build + test"

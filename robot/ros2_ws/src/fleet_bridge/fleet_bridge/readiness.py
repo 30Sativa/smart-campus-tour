@@ -113,3 +113,37 @@ def evaluate(obs: Observations, limits: ReadinessLimits) -> Readiness:
     permit_allowed = odom_fresh and obs.unowned_goal is None and obs.map_fault != MAP_CONTENT_MISMATCH
     return Readiness(localized, motion_ready, fault, obs.unowned_goal, permit_allowed, refusal,
                      latch_resettable=gate in RESETTABLE_LATCHES)
+
+
+def covariance_too_large(obs: Observations, limits: ReadinessLimits) -> bool:
+    """AMCL has a pose but is not sure enough of it (TF problems are not something an AMCL update fixes)."""
+    if obs.amcl_covariance is None:
+        return False
+    xx, yy, yaw = obs.amcl_covariance
+    return xx > limits.max_xy_variance or yy > limits.max_xy_variance or yaw > limits.max_yaw_variance
+
+
+class LocalizationNudge:
+    """When to ask AMCL for a no-motion update (std_srvs/Empty request_nomotion_update).
+
+    AMCL updates only after the robot moved update_min_d / update_min_a, so a robot that stopped at a POI keeps the
+    covariance it arrived with and every next leg is refused NOT_LOCALIZED. khu1 corridor 5/12/2026: 1.57 m2 along the
+    corridor on arrival at A1, 0.18 m2 after a few more scans there. Only while stopped (no goal active), at most every
+    period_sec, and at most max_per_stop times until the robot drives again or is localized: repeated updates on the
+    same scan add no information, so a place that cannot pin the pose stays NOT_LOCALIZED (set the pose by hand)."""
+
+    def __init__(self, period_sec: float = 1.0, max_per_stop: int = 10):
+        self.period_sec = period_sec
+        self.max_per_stop = max_per_stop
+        self.count = 0
+        self._last: float | None = None
+
+    def due(self, now: float, too_uncertain: bool, goal_active: bool) -> bool:
+        if not too_uncertain or goal_active:
+            self.count = 0
+            return False
+        if self.count >= self.max_per_stop or (self._last is not None and now - self._last < self.period_sec):
+            return False
+        self.count += 1
+        self._last = now
+        return True
