@@ -15,7 +15,8 @@ namespace SmartCampus.UnitTests;
 
 public sealed class PoiCheckAndNavTests
 {
-    private static readonly FleetCommandSettings DefaultSettings = new();
+    // The boundary tests below were written for 0.5 m; the server default is 0.7 m since ADR-0098 (RouteRobotTestRunTests).
+    private static readonly FleetCommandSettings DefaultSettings = new(arrivalToleranceMeters: 0.5);
 
     [Fact]
     public void PoiArrivalEvaluator_MapMismatch_WhenFrameIdNotMap_DoesNotCompareCoordinates()

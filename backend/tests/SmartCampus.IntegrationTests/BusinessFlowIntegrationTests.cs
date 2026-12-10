@@ -946,14 +946,21 @@ public sealed class BusinessFlowIntegrationTests
             new { requestId = Guid.NewGuid(), expectedCurrentRevision = 1 });
         Assert.Equal(HttpStatusCode.OK, submitRoute.StatusCode);
 
-        using var routeRun = await Json(host.Client, HttpMethod.Post,
+        // ADR-0098: the manual record is retired (410) and writes nothing; the robot drives the route instead.
+        using var retiredRouteRun = await Json(host.Client, HttpMethod.Post,
             $"/api/technical/routes/{routeId}/revisions/{routeRevisionId}/test-runs", technicalToken,
             new { requestId = Guid.NewGuid(), robotCode = "flow_physical", participatingStaffUserId = staffId,
                 resultCode = "PASS", allStopsReached = true, safelyStopped = true, localizationPassed = true,
                 measuredDurationSeconds = 40, failureReason = (string?)null,
                 evidenceNote = "SIMULATED BACKEND TEST evidence; this is not a physical robot run." });
-        Assert.Equal(HttpStatusCode.OK, routeRun.StatusCode);
-        var passingRun = (await Body(routeRun)).GetProperty("data");
+        Assert.Equal(HttpStatusCode.Gone, retiredRouteRun.StatusCode);
+        Assert.Equal("ROUTE_TEST_MANUAL_RETIRED", (await Body(retiredRouteRun)).GetProperty("errors").GetProperty("code").GetString());
+        Assert.Equal(0, await database.CountRowsAsync("dbo.RouteTestRuns"));
+        await VerifyRouteByRobotRunAsync(host.Client, technicalToken, routeRevisionId, "flow_physical", robotCredential.Secret,
+            map.GetProperty("mapKey").GetString()!, map.GetProperty("frameId").GetString()!, mapId);
+        using var passedRoute = await Get(host.Client, $"/api/routes/{routeId}/revisions?revisionId={routeRevisionId}&includeHistory=false", staffToken);
+        Assert.Equal(HttpStatusCode.OK, passedRoute.StatusCode);
+        var passingRun = (await Body(passedRoute)).GetProperty("data");
         Assert.Equal(routeRevisionId, passingRun.GetProperty("revisionId").GetGuid());
         Assert.Equal("PASS", passingRun.GetProperty("verificationStatus").GetString());
         Assert.NotEqual(Guid.Empty, passingRun.GetProperty("effectiveTestRunId").GetGuid());
@@ -1323,6 +1330,66 @@ public sealed class BusinessFlowIntegrationTests
             new { confirmed = true, note = "SIMULATED BACKEND TEST; robot run arrived." });
         Assert.Equal(HttpStatusCode.OK, camera.StatusCode);
         Assert.Equal("PASS", (await Body(camera)).GetProperty("data").GetProperty("result").GetString());
+    }
+
+    /// <summary>
+    /// ADR-0098: a route test run by the robot over HTTP: every leg (approach to S, each stop in order, back to S) is polled
+    /// as a ROUTE_TEST GoTo and reported ARRIVED on its target. A simulated robot, not a physical run.
+    /// </summary>
+    private static async Task VerifyRouteByRobotRunAsync(HttpClient client, string technicalToken, Guid routeRevisionId,
+        string robotCode, string secret, string mapKey, string frameId, Guid mapVersionId)
+    {
+        using var startRun = await Json(client, HttpMethod.Post, $"/api/technical/route-revisions/{routeRevisionId:D}/test-runs", technicalToken, new { });
+        Assert.Equal(HttpStatusCode.OK, startRun.StatusCode);
+        var started = (await Body(startRun)).GetProperty("data");
+        var runId = started.GetProperty("id").GetGuid();
+        var legCount = started.GetProperty("legCount").GetInt32();
+        Assert.True(legCount >= 3);
+        for (var leg = 0; leg < legCount; leg++)
+        {
+            // A fresh stream per leg keeps the telemetry fresh; a GoTo is bound to the stream it was delivered to.
+            var streamId = Guid.NewGuid();
+            using (var sync = await FleetSync(client, robotCode, secret, mapKey, frameId, streamId: streamId, navActive: true))
+                Assert.Equal(HttpStatusCode.OK, sync.StatusCode);
+            using var pollReq = new HttpRequestMessage(HttpMethod.Post, "/api/fleet/commands/v1/poll")
+            {
+                Content = JsonContent.Create(new { streamId })
+            };
+            pollReq.Headers.Add("X-Robot-Code", robotCode);
+            pollReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
+            using var pollRes = await client.SendAsync(pollReq);
+            Assert.Equal(HttpStatusCode.OK, pollRes.StatusCode);
+            var cmd = (await Body(pollRes)).GetProperty("data").GetProperty("command");
+            Assert.Equal("GoTo", cmd.GetProperty("kind").GetString());
+            var commandId = cmd.GetProperty("commandId").GetGuid();
+            var x = cmd.GetProperty("x").GetDouble();
+            var y = cmd.GetProperty("y").GetDouble();
+
+            using var resReq = new HttpRequestMessage(HttpMethod.Post, $"/api/fleet/commands/v1/{commandId:D}/results")
+            {
+                Content = JsonContent.Create(new
+                {
+                    commandId,
+                    legId = (Guid?)null,
+                    streamId,
+                    reportedAt = DateTimeOffset.UtcNow,
+                    phase = "TERMINAL",
+                    outcome = "ARRIVED",
+                    reason = (string?)null,
+                    arrivedPose = new { x, y, yawDeg = 0.0, frameId, mapVersionId }
+                })
+            };
+            resReq.Headers.Add("X-Robot-Code", robotCode);
+            resReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
+            using var resRes = await client.SendAsync(resReq);
+            Assert.Equal(HttpStatusCode.OK, resRes.StatusCode);
+        }
+
+        using var finished = await Get(client, $"/api/technical/route-test-runs/{runId:D}", technicalToken);
+        Assert.Equal(HttpStatusCode.OK, finished.StatusCode);
+        var run = (await Body(finished)).GetProperty("data");
+        Assert.Equal("Passed", run.GetProperty("status").GetString());
+        Assert.NotEqual(JsonValueKind.Null, run.GetProperty("passedRouteTestRunId").ValueKind);
     }
 
     private static async Task CompleteLoadMapAsync(HttpClient client, string robotCode, string secret)

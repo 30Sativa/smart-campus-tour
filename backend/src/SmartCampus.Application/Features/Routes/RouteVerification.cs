@@ -5,7 +5,8 @@ namespace SmartCampus.Application.Features.Routes;
 
 /// <summary>
 /// The applied test result of one revision from the runs recorded on any save with the same path (ADR-0023 addendum).
-/// A fixed route takes the newest run; a voting route needs its legs covered (ADR-0065).
+/// A fixed route takes the newest run; a voting route needs its legs covered (ADR-0065), unless the newest run is a robot run
+/// (ADR-0098): the robot drove the whole default order and the machine measured every arrival, so its PASS is the route's.
 /// </summary>
 internal static class RouteVerification
 {
@@ -25,6 +26,13 @@ internal static class RouteVerification
             var last = runsOldestFirst.Count == 0 ? null : runsOldestFirst[^1].Record;
             return new(last?.ResultCode ?? RouteLegCoverage.NotTested, last, null);
         }
+        // ADR-0098: no leg matrix for a robot run; it drove the one full run the coverage asks for (start, every POI in the
+        // default order, back to the start). The old manual runs keep the coverage rule below.
+        if (runsOldestFirst.Count > 0 && runsOldestFirst[^1].Record is { VerificationMethod: RouteVerificationMethods.RobotRun } robotRun)
+        {
+            var legs = RouteLegCoverage.RequiredLegs(stops.Count).Count;
+            return new(robotRun.ResultCode, robotRun, new RouteLegCoverageView(legs, legs, []));
+        }
         var coverage = RouteLegCoverage.Evaluate(stops.Count, runsOldestFirst
             .Select(run => new RouteCoverageRun(run.Record.Id, run.Record.ResultCode, OrderOf(run))).ToArray());
         var byOrder = stops.ToDictionary(stop => stop.StopOrder);
@@ -34,6 +42,13 @@ internal static class RouteVerification
                 leg.To is { } to ? byOrder[to].Id : null, leg.To is { } toName ? byOrder[toName].Name : EndName)).ToArray());
         return new(coverage.Status, runsOldestFirst.Select(run => run.Record).SingleOrDefault(run => run.Id == coverage.EffectiveRunId), view);
     }
+
+    /// <summary>
+    /// ADR-0098: a POI the revision pins has moved since (<see cref="RoutePoiStatus.MovedCode"/>), so its PASS no longer applies:
+    /// the revision reads NOT_TESTED until a new revision on the moved POI is tested.
+    /// </summary>
+    public static Result WithPoiChanges(Result applied, bool anyPoiMoved) =>
+        anyPoiMoved && applied.Status == RouteLegCoverage.Pass ? new(RouteLegCoverage.NotTested, null, applied.LegCoverage) : applied;
 
     /// <summary>The matching runs of a route, each with the stops of its own revision, oldest first.</summary>
     public static IReadOnlyList<Run> RunsOnPath(IEnumerable<RouteTestRun> routeRuns, RouteNavigationConfiguration path) =>

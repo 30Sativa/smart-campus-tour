@@ -41,6 +41,10 @@ public static class FleetSyncExtensions
         services.AddSingleton<TechnicalNavAndPoiCheckBroadcaster>();
         services.AddSingleton<SmartCampus.Application.Common.Abstractions.MapPoi.ITechnicalNavAndPoiCheckNotifier>(provider => provider.GetRequiredService<TechnicalNavAndPoiCheckBroadcaster>());
         services.AddHostedService(provider => provider.GetRequiredService<TechnicalNavAndPoiCheckBroadcaster>());
+        // ADR-0098: route test runs by the robot (RouteTestRunUpdated).
+        services.AddSingleton<RouteTestRunBroadcaster>();
+        services.AddSingleton<SmartCampus.Application.Features.Routes.IRouteTestRunNotifier>(provider => provider.GetRequiredService<RouteTestRunBroadcaster>());
+        services.AddHostedService(provider => provider.GetRequiredService<RouteTestRunBroadcaster>());
         services.AddAuthorization(options => options.AddPolicy(
             FleetOperationsAuthorization.StaffPolicy,
             policy => policy.RequireRole(ApplicationRoles.Staff)));

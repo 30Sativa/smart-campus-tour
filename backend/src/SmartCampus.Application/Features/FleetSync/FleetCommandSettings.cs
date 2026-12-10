@@ -11,7 +11,7 @@ public sealed class FleetCommandSettings
 {
     public FleetCommandSettings(bool enabled = false, int maxTelemetryAgeSeconds = 2, int startLateLimitMinutes = 15,
         int acceptWindowSeconds = 30, int legResultTimeoutSeconds = 600, int sweepIntervalSeconds = 5,
-        int startEarlyLimitMinutes = 10, double arrivalToleranceMeters = 0.5, double arrivalToleranceDegrees = 180.0,
+        int startEarlyLimitMinutes = 10, double arrivalToleranceMeters = 0.7, double arrivalToleranceDegrees = 180.0,
         int navCommandTimeoutSeconds = 90)
     {
         // ADR-0050: an early Start must stay inside the robot hold, which opens one buffer before the Tour start.
@@ -61,7 +61,12 @@ public sealed class FleetCommandSettings
     /// <summary>An accepted GoTo with no terminal result after this is UNKNOWN. Initial value, not measured yet.</summary>
     public TimeSpan LegResultTimeout { get; }
     public TimeSpan SweepInterval { get; }
+    /// <summary>
+    /// How far the reported arrivedPose may be from the target and still count as arrived: 0.7 m, shared by the POI check and
+    /// the route test run (ADR-0098; it was 0.5 m under ADR-0095).
+    /// </summary>
     public double ArrivalToleranceMeters { get; }
+    /// <summary>180 means the heading is recorded, not checked (ADR-0095).</summary>
     public double ArrivalToleranceDegrees { get; }
     public TimeSpan NavCommandTimeout { get; }
 }

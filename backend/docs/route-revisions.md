@@ -1,4 +1,4 @@
-# Fixed Route revisions and manual whole-route test API
+# Fixed Route revisions and whole-route test API
 
 Implemented backend slice: Route identity and immutable fixed-route revisions, Staff submission, Technical Staff manual test records, and history. This is separate from the older mutable Route catalog API and does not implement Tour readiness/scheduling or robot movement commands.
 
@@ -16,7 +16,12 @@ Implemented backend slice: Route identity and immutable fixed-route revisions, S
 | `GET /api/routes/{routeId}/revisions?revisionId={id}&includeHistory=true` | `Staff`, `TechnicalStaff` | Reads exact selected/current revision, POI evidence links and test history |
 | `GET /api/technical/route-verifications/queue` | `TechnicalStaff` | Lists submitted revisions with no whole-route run yet |
 | `GET /api/technical/route-verifications/participants` | `TechnicalStaff` | Lists active single-role Staff accounts (`userId`, `fullName`, `username`, at most 200) that a test run can name as participant |
-| `POST /api/technical/routes/{routeId}/revisions/{revisionId}/test-runs` | `TechnicalStaff` | Appends a manual PASS/FAIL run for a submitted revision |
+| `POST /api/technical/routes/{routeId}/revisions/{revisionId}/test-runs` | `TechnicalStaff` | Retired (ADR-0098): `410 Gone`, `ROUTE_TEST_MANUAL_RETIRED`, writes nothing; recorded manual runs stay and keep counting |
+| `GET /api/technical/route-revisions/{id}/test-runs` | `TechnicalStaff` | Route test runs by the robot (ADR-0098): `{routeRevisionId, canStart, blockerCode, blockerMessage, unverifiedPois, readyRobotId, readyRobotCode, readyRobotDisplayName, mapAreaName, mapVersionNumber, runs}` |
+| `POST /api/technical/route-revisions/{id}/test-runs` | `TechnicalStaff` | Starts a route test run by the robot; returns `RouteRobotTestRunView` |
+| `GET /api/technical/route-test-runs/{runId}` | `TechnicalStaff` | One run with its legs |
+| `POST /api/technical/route-test-runs/{runId}/cancel` | `TechnicalStaff` | Cancels a Queued/Running run (409 `RUN_NOT_ACTIVE`) |
+| `GET /api/technical/route-revisions/{id}/leg-evidence` | `TechnicalStaff` | Per leg S → p1 … pn → S: `timesRun`, `timesWithin` on the same map version |
 
 The old mutable Route write operations and `/api/admin/routes` alias are retired under ADR-0027. Two Staff-only reads (`GET /api/staff/manage/routes` and `GET /api/staff/manage/routes/{id}`) remain for the legacy Tour projection and return only `AuthoringMode=LEGACY`. They cannot author or activate Routes. New revision endpoints use the shared `Routes` identity table but do not serialize or mutate legacy `RouteStops`.
 
@@ -67,7 +72,45 @@ Submission is a separate receipt; it is not a test result, activation, schedulin
 
 **Unchanged save:** a new save request whose content equals the route's newest revision (name and description as saved after trimming, map version, each stop's POI revision in order with its dwell and camera steps, start and end, and each stop's narration revision equal to the one approved now, so a save that takes newly approved narration under ADR-0060 is not a copy) returns 409 `ROUTE_REVISION_UNCHANGED` ("Bản lưu này giống hệt bản đang dùng, không có gì để lưu.") and writes nothing. A repeated `requestId` still replays its committed result.
 
-### 3. Technical Staff records a failed manual run
+### 3. Technical Staff runs the robot over the route (ADR-0098)
+
+Since 10/12/2026 a route is tested by the robot, not recorded by hand
+([ADR-0098](../../docs/decisions/0098-route-test-by-real-robot-run.md)). `POST /api/technical/route-revisions/{id}/test-runs`
+(no body) creates a run and its legs: leg 0 `CURRENT → S` (the revision start pose; not scored, but it must arrive), then
+`S → p1`, …, `pn → S` in the default order, each target the stop's saved pose (the pinned POI revision pose). The robot returns to
+S also on a `LAST_POI` route. Each leg is one `GoTo` `Purpose = 'ROUTE_TEST'` without `legId`, polled like a POI check `GoTo`;
+`arrivedPose` is compared with the leg target against `FleetCommands:ArrivalToleranceMeters` (0.7 m, shared with the POI check):
+
+| Result of a leg | Leg | Run |
+|---|---|---|
+| `ARRIVED` within 0.7 m | `Arrived`; the next leg's `GoTo` is queued | `Running` (after the last leg: `Passed`) |
+| `ARRIVED` beyond 0.7 m | `Deviated` | `Failed`, `DEVIATED`, "Lệch x m (ngưỡng 0,70 m) khi tới …" |
+| wrong frame/map version, no `arrivedPose` | `Failed` | `Failed`, `MAP_MISMATCH` / `MISSING_ARRIVED_POSE` |
+| `FAILED` / `REJECTED` / `CANCELLED` | `Failed` | `Failed` with the robot's code (`Cancelled` for `CANCELLED`) |
+| no result within `FleetCommands:LegResultTimeout` | `Failed` | `TimedOut`; a delivered `GoTo` gets a `Cancel` by `targetCommandId` |
+
+Start refuses with 409, in this order: `ROUTE_NOT_SUBMITTED`, `ROUTE_ALREADY_PASSED` (a last FAIL or no result may run),
+`POI_NOT_VERIFIED` (a pinned POI without effective PASS, moved since the save, or retired; `errors.blockers` lists the POI
+names), then the POI check's robot conditions `NO_READY_ROBOT` (no active robot ready on the map by
+`RobotMapReadiness.EvaluateForRoute` that has loaded it), `NAV_OFF`, `ROBOT_HELD_FOR_TOUR` (in a Tour, held after one, or a
+Tour hold overlapping the run), `ROBOT_BUSY` (scanning, an open command, an open POI check or route test run). The GET preview
+evaluates the same conditions without locks.
+
+A passed run writes the route's PASS into `dbo.RouteTestRuns` through the same writer the manual record used:
+`verificationMethod = ROBOT_RUN`, checker = participant = the Technical Staff who started it, the robot's current PASS
+deployment check, the elapsed seconds, observations true, an automatic evidence note with the largest deviation, no photo.
+That record is the effective PASS, also of a voting route (no leg coverage needed); Tours reserve against it. Every leg is
+also kept as cumulative evidence (`dbo.RobotLegEvidence`), together with every TOUR `GoTo` that arrives with an
+`arrivedPose`; `GET .../leg-evidence` counts it per leg and never blocks anything. `/hubs/technical` sends
+`RouteTestRunUpdated` (`runId`, `routeRevisionId`, `status`) on each change.
+
+A revision stops being PASS when a POI it pins gets a revision with another navigation fingerprint: the view reads
+`NOT_TESTED` with eligibility issue `POI_MOVED:{poiRevisionId}` and Tour create refuses it; Staff saves a new revision on the
+new POI revision, which is tested again.
+
+### 3a. (Retired) Technical Staff records a failed manual run
+
+The request below now answers `410 Gone` (`ROUTE_TEST_MANUAL_RETIRED`); it is kept to read old records.
 
 Read the queue, then call:
 `POST /api/technical/routes/{routeId}/revisions/{revisionId}/test-runs`
