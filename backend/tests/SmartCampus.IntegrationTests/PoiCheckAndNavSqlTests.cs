@@ -148,9 +148,11 @@ public sealed class PoiCheckAndNavSqlTests
                 ["FleetCommands:Enabled"] = "false"
             }).Build();
             services.AddLogging();
-            services.AddSingleton<TimeProvider>(new FixedClock(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero)));
             services.AddApplication();
             services.AddInfrastructure(config);
+            // After AddInfrastructure, which registers TimeProvider.System: the last registration wins, and with the real
+            // clock the telemetry pushed at Now went stale once the wall clock passed it (STREAM_NOT_CURRENT).
+            services.AddSingleton<TimeProvider>(new FixedClock(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero)));
             var provider = services.BuildServiceProvider();
 
             var techId = Guid.NewGuid();
