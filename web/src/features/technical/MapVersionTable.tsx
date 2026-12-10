@@ -1,5 +1,5 @@
 // Lucian UX/UI Prompt #044 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#044
-import { useId, useRef, useState } from 'react'
+import { useId, useState } from 'react'
 import { Link } from 'react-router'
 import { Ban, Download, Eye, Radar, Trash2, Upload } from 'lucide-react'
 import { Pagination, SearchField } from '../../components/ui/ConsolePrimitives'
@@ -11,6 +11,9 @@ import { DetailFact, TechPanelHead, ToneBadge, techPanelClass } from './Technica
 import type { MapAreaOption, MapRunningRobot, MapVersionItem } from './api/technical'
 import { useDuplicateAreaNames, useMapAreas, useMapLabel, useUploadEditedMapPackage } from './technical-hooks'
 import { canUploadEdited, mapCheckStatus, mapSourceKind, mapSourceLabel, mapText, mappingText, mapUploadFieldErrors, versionOrigin } from './technical-format'
+
+import { useDuplicateAreaNames, useMapLabel } from './technical-hooks'
+import { mapCheckStatus, mapSourceKind, mapSourceLabel, mapText, mappingText, versionOrigin } from './technical-format'
 import { MapPackageDownloadButton } from './MapPackageDownloadButton'
 import { useMapPackageDownload } from './use-map-package-download'
 import { MapAreaMenu } from './MapAreaMenu'
@@ -47,6 +50,12 @@ const robotLabel = (robot: Pick<MapRunningRobot, 'displayName' | 'robotCode'>) =
 /** The robot assigned to a version: the server's `assignedRobots` (first one), or `runningRobot` from an older server. */
 const assignedRobotOf = (item: MapVersionItem) =>
   item.assignedRobots !== undefined ? item.assignedRobots[0] ?? null : item.runningRobot
+
+function areaAssignedRobot(versions: MapVersionItem[]) {
+  const inUse = [...versions].sort((a, b) => b.map.versionNumber - a.map.versionNumber).find(item => assignedRobotOf(item))
+  const robot = inUse && assignedRobotOf(inUse)
+  return inUse && robot ? { item: inUse, robot } : null
+}
 
 /** The one step a row offers beside its status; everything else waits in the row's "..." menu. */
 type NextStep = { kind: 'assign' } | { kind: 'setup'; robotId: string } | { kind: 'upload' } | null
@@ -99,32 +108,12 @@ function groupByArea(items: MapVersionItem[]): AreaRow[] {
   })
 }
 
-/**
- * "Tải bản chỉnh" (ADR-0092): a hand-edited package of a scanned (or already edited) version, saved as the next version
- * of the same area. Only offered where the server accepts it; an uploaded version is edited off the web and uploaded.
- */
-function EditedPackageUpload({ map, onSaved, className = 'inline-block' }: { map: MapVersionItem['map']; onSaved: (mapVersionId: string) => void; className?: string }) {
-  const upload = useUploadEditedMapPackage()
-  const input = useRef<HTMLInputElement>(null)
-  const errors = upload.error ? mapUploadFieldErrors(upload.error) : null
-  const pick = (file: File | undefined) => {
-    if (!file || upload.isPending) return
-    upload.mutate({ mapVersionId: map.id, requestId: crypto.randomUUID(), package: file }, { onSuccess: saved => onSaved(saved.id) })
-  }
-  return <span className={className}>
-    <input ref={input} type="file" accept=".zip,application/zip" className="sr-only" tabIndex={-1} aria-label={`Chọn bản chỉnh của ${map.areaName} v${map.versionNumber}`}
-      onChange={event => { pick(event.target.files?.[0]); event.target.value = '' }} />
-    <button type="button" className={buttonClass('secondary', 'sm')} disabled={upload.isPending} onClick={() => { upload.reset(); input.current?.click() }}>{upload.isPending ? mappingText.edited.uploading : mappingText.edited.upload}</button>
-    {errors && <span role="alert" className="mt-1 block text-xs text-[#b23e31]">{errors.package ?? errors.form ?? errors.areaKey ?? errors.areaName}</span>}
-  </span>
-}
-
 /** The uploaded raster itself, so the technician can see which floor plan this version is before loading it on a robot. */
-function MapPreview({ mapVersionId, label }: { mapVersionId: string; label: string }) {
+export function MapPreview({ mapVersionId, label, maxHeightClassName = 'max-h-[420px]' }: { mapVersionId: string; label: string; maxHeightClassName?: string }) {
   const { map, error, retry } = useMapRaster(mapVersionId)
   if (error) return <div role="alert" className="flex flex-col items-center gap-2 rounded-xl bg-[#fff6f4] px-4 py-8 text-center text-[13px] text-[#b23e18]"><p>{error}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={retry}>Tải lại bản đồ</button></div>
   if (!map) return <p role="status" className="flex h-64 items-center justify-center rounded-xl bg-[#f1f5f9] text-[13px] text-[#64748b]">Đang tải bản đồ…</p>
-  return <img src={map.imageUrl} alt={`Bản đồ ${label}`} width={map.width} height={map.height} className="mx-auto block h-auto max-h-[420px] w-auto max-w-full rounded-xl border border-[#e2e8f0] bg-[#eef2f6]" style={{ imageRendering: 'pixelated' }} />
+  return <img src={map.imageUrl} alt={`Bản đồ ${label}`} width={map.width} height={map.height} className={`mx-auto block h-auto ${maxHeightClassName} w-auto max-w-full rounded-xl border border-[#e2e8f0] bg-[#eef2f6]`} style={{ imageRendering: 'pixelated' }} />
 }
 
 /**
@@ -151,7 +140,6 @@ function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, 
       : item.preparationBlockReason
   const isLatest = item === area.latest
   const canAssignToCheck = !status.checked && map.validationStatus === 'VALID'
-  const editable = canUploadEdited(map)
   // History only: the checks that once passed on this version, whichever robot holds it now.
   const passedChecks = [evidence, item.latestDeployment?.passed ? item.latestDeployment : null]
     .filter((check, index, all): check is NonNullable<typeof check> => Boolean(check) && all.findIndex(other => other?.id === check?.id) === index)
@@ -168,10 +156,8 @@ function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, 
             {mappingText.assignToCheck}
           </button>
         )}
-        <MapPackageDownloadButton mapVersionId={map.id} fileName={map.packageFileName} label={mappingText.edited.download} className="inline-block" />
-        {editable && <EditedPackageUpload map={map} onSaved={onSelect} />}
+        <MapPackageDownloadButton mapVersionId={map.id} fileName={map.packageFileName} label={mappingText.downloadZip} className="inline-block" />
       </div>
-      {editable && <p className="mt-1.5 text-xs text-[#64748b]">{mappingText.edited.hint(map.areaName)}</p>}
       <dl className="mt-3 divide-y divide-[#f1f5f9]">
         <DetailFact label="Trạng thái"><ToneBadge tone={status.tone}>{status.label}</ToneBadge>{statusDetail && <span className="mt-1 block text-xs text-[#64748b]">{statusDetail}</span>}</DetailFact>
         <DetailFact label="Nguồn">{mapSourceLabel(map)}</DetailFact>
@@ -311,6 +297,8 @@ function MapAreaRow({ area, areaInfo, shown, title, label, filtered, onOpen, onA
   const stage = areaStage(primary, area)
   const download = useMapPackageDownload()
   const areaOption = { areaKey: map.areaKey, displayName: map.areaName }
+  const assigned = areaAssignedRobot(area.versions)
+  const rescanBlocked = assigned ? mappingText.rescanBlockedByRobot(assigned.robot.robotCode) : null
   const isLatest = primary === area.latest
   const next = stage.next
   return (
@@ -341,7 +329,7 @@ function MapAreaRow({ area, areaInfo, shown, title, label, filtered, onOpen, onA
             { label: 'Xem chi tiết', icon: Eye, onSelect: () => onOpen(primary) },
             { label: download.busy ? mapText.downloading : mappingText.downloadZip, hint: `v${map.versionNumber}`, icon: Download, onSelect: () => void download.download(map.id, map.packageFileName) },
             'separator',
-            ...(onRescan ? [{ label: mappingText.rescanTitle, hint: 'robot', icon: Radar, onSelect: () => onRescan(areaOption) }] : []),
+            ...(onRescan ? [{ label: mappingText.rescanTitle, hint: rescanBlocked ?? 'robot', disabled: Boolean(rescanBlocked), title: rescanBlocked ?? undefined, icon: Radar, onSelect: () => onRescan(areaOption) }] : []),
             { label: mappingText.uploadVersionTitle, hint: '.zip', icon: Upload, onSelect: () => onUpload(areaOption) },
             'separator',
             { label: 'Ngừng sử dụng', hint: `v${map.versionNumber}`, icon: Ban, onSelect: () => onRetire(primary) },

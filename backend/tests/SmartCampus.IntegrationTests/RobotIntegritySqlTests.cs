@@ -396,7 +396,7 @@ public sealed partial class RobotIntegritySqlTests
             {
                 await using var scope = provider.CreateAsyncScope();
                 return await scope.ServiceProvider.GetRequiredService<ISender>().Send(
-                    new CreateMapVersionCommand(technical.Id, new(area, area == "pilot" ? "Pilot" : "Other", Guid.NewGuid(), MapPackage(marker))));
+                    new CreateMapVersionCommand(technical.Id, new(area, area == "pilot" ? "Pilot" : "Other", Guid.NewGuid(), MapPackageStamp.Stamp(MapPackage(marker), area, 1))));
             }
             var pilot = await Upload("pilot", "a");
             var pilotV2 = await Upload("pilot", "b");

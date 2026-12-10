@@ -33,11 +33,21 @@ public sealed class UploadEditedMapPackageCommandHandler(IMapVersionRepository r
 
     public async Task<MapVersionView> Handle(UploadEditedMapPackageCommand command, CancellationToken ct)
     {
-        var package = MapPackageValidator.Validate(command.PackageBytes);
+        var extracted = MapPackageStamp.ExtractAndStrip(command.PackageBytes);
+        var package = MapPackageValidator.Validate(extracted.CleanPackageBytes);
         var source = await repository.FindMapVersionAsync(command.SourceMapVersionId, includePackage: false, ct)
             ?? throw new NotFoundException("Không tìm thấy phiên bản bản đồ.", "MAP_VERSION_NOT_FOUND");
         if (!MapVersionSources.AcceptsEditedPackage(source.Source))
             throw new ConflictException("Chỉ phiên bản do robot quét hoặc bản chỉnh mới nhận bản chỉnh. Gói tải tay thì tải gói mới ở Tải gói lên.", NotEditableCode);
+        if (!string.IsNullOrWhiteSpace(extracted.AreaKey) &&
+            !string.Equals(extracted.AreaKey, source.AreaKey, StringComparison.OrdinalIgnoreCase))
+        {
+            var sourceArea = await repository.GetAreaAsync(extracted.AreaKey, ct);
+            var targetArea = await repository.GetAreaAsync(source.AreaKey, ct);
+            throw new ConflictException(
+                $"Gói này tải xuống từ khu vực {sourceArea?.DisplayName ?? extracted.AreaKey}, không tải lên {targetArea?.DisplayName ?? source.AreaKey} được.",
+                CreateMapVersionCommandHandler.PackageFromOtherAreaCode);
+        }
         var requestHash = RequestPayloadHash.Compute(new
         {
             source.AreaKey, SourceMapVersionId = source.Id, Sha256 = Convert.ToHexString(package.Sha256)
@@ -53,7 +63,7 @@ public sealed class UploadEditedMapPackageCommandHandler(IMapVersionRepository r
         var area = await repository.LockAreaAsync(source.AreaKey, ct)
             ?? throw new NotFoundException("Không tìm thấy khu vực bản đồ.", "MAP_AREA_NOT_FOUND");
         await MapVersionCreator.EnsureNotDuplicateAsync(repository, area, package.Sha256, ct);
-        var version = await MapVersionCreator.CreateAsync(repository, area, package, command.PackageBytes, requestHash,
+        var version = await MapVersionCreator.CreateAsync(repository, area, package, extracted.CleanPackageBytes, requestHash,
             command.ActorUserId, command.RequestId, clock.GetUtcNow(),
             new MapVersionOrigin(MapVersionSources.Edited, SourceMapVersionId: source.Id), "MAP_VERSION_EDITED_UPLOADED", ct);
         return MapPoiReadModelMapper.ToMapView(version, area.DisplayName) with { SourceVersionNumber = source.VersionNumber };

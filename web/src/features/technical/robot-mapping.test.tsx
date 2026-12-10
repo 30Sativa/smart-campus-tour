@@ -13,6 +13,16 @@ import type { TechnicalDashboard } from './api/diagnostics-api'
 import { mappingText, setupText } from './technical-format'
 import { formatTime } from '../../components/ui/date-time'
 
+const rasterCalls = vi.hoisted(() => [] as Array<string | null | undefined>)
+vi.mock('../administration/pois/map/use-map-raster', () => ({
+  useMapRaster: (mapVersionId: string | null | undefined) => {
+    rasterCalls.push(mapVersionId)
+    return mapVersionId
+      ? { map: { imageUrl: `data:image/png;base64,${mapVersionId}`, width: 400, height: 240 }, error: null, retry: vi.fn() }
+      : { map: null, error: null, retry: vi.fn() }
+  },
+}))
+
 // ADR-0092 (09/12): scanning an area with a robot from the web.
 const connected: PhysicalRobotOption = {
   id: 'robot-5', robotCode: 'amr_05', displayName: 'Robot 5', firstAcceptedSyncAt: '2026-12-09T01:00:00Z', firstAcceptedMapKey: null, firstAcceptedFrameId: null,
@@ -124,6 +134,7 @@ describe('ADR-0092 robot mapping on the web', () => {
     posted = []
     previewCalls = 0
     previewMissing = false
+    rasterCalls.length = 0
     startReply = () => ok(current)
     uploadReply = () => ok(mapScanUnchecked.map)
     stopReply = () => { current = { ...current, state: 'SAVING' }; return ok(current) }
@@ -243,6 +254,28 @@ describe('ADR-0092 robot mapping on the web', () => {
 
       fireEvent.change(panel.getByLabelText('Tên khu vực'), { target: { value: 'Khu Mới 1' } })
       expect(panel.getByRole('button', { name: mappingText.start })).toBeEnabled()
+    })
+
+    it('disables "Quét lại" with the assigned robot code on the area row while allowing unassigned areas to open the popup', async () => {
+      mapVersions = [
+        { ...mapA, assignedRobots: [{ robotId: 'robot-1', robotCode: 'amr_01' }] },
+        mapScanUnchecked,
+      ]
+      renderAt('/technical/maps')
+      fireEvent.click(await screen.findByRole('button', { name: /^Thao tác khác cho Sảnh A( · sanh-a)? · v\d+$/ }))
+      const blocked = within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Quét lại' })
+      expect(blocked).toBeDisabled()
+      expect(blocked).toHaveAttribute('title', 'Bỏ gán amr_01 trước khi quét lại')
+      expect(screen.getByText('Bỏ gán amr_01 trước khi quét lại')).toBeInTheDocument()
+      fireEvent.click(blocked)
+      expect(rescanDialog()).not.toBeInTheDocument()
+      fireEvent.keyDown(blocked, { key: 'Escape' })
+
+      fireEvent.click(screen.getByRole('button', { name: /^Thao tác khác cho Tầng 6 thử( · tang-6-thu)? · v\d+$/ }))
+      const allowed = within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Quét lại' })
+      expect(allowed).toBeEnabled()
+      fireEvent.click(allowed)
+      expect(rescanDialog()).toBeInTheDocument()
     })
 
     it('lists every active robot: the ones that can scan with "online N giây trước", the others greyed with the reason beside the name', async () => {
@@ -403,6 +436,28 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(panel.getByRole('button', { name: mappingText.start })).toBeEnabled()
     })
 
+    it('disables "Quét lại" with the assigned robot code on the area row while allowing unassigned areas to open the popup', async () => {
+      mapVersions = [
+        { ...mapA, assignedRobots: [{ robotId: 'robot-1', robotCode: 'amr_01' }] },
+        mapScanUnchecked,
+      ]
+      renderAt('/technical/maps')
+      fireEvent.click(await screen.findByRole('button', { name: /^Thao tác khác cho Sảnh A( · sanh-a)? · v\d+$/ }))
+      const blocked = within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Quét lại' })
+      expect(blocked).toBeDisabled()
+      expect(blocked).toHaveAttribute('title', 'Bỏ gán amr_01 trước khi quét lại')
+      expect(screen.getByText('Bỏ gán amr_01 trước khi quét lại')).toBeInTheDocument()
+      fireEvent.click(blocked)
+      expect(rescanDialog()).not.toBeInTheDocument()
+      fireEvent.keyDown(blocked, { key: 'Escape' })
+
+      fireEvent.click(screen.getByRole('button', { name: /^Thao tác khác cho Tầng 6 thử( · tang-6-thu)? · v\d+$/ }))
+      const allowed = within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Quét lại' })
+      expect(allowed).toBeEnabled()
+      fireEvent.click(allowed)
+      expect(rescanDialog()).toBeInTheDocument()
+    })
+
     describe('"Tải phiên bản mới" on an area', () => {
       const openUpload = async () => {
         renderAt('/technical/maps')
@@ -438,6 +493,53 @@ describe('ADR-0092 robot mapping on the web', () => {
         fireEvent.submit(document.getElementById('upload-version-form')!)
         expect(await panel.findByRole('alert')).toHaveTextContent('Gói này trùng checksum với Kho C · v2.')
         expect(screen.getByRole('dialog', { name: mappingText.uploadVersionTitle })).toBeInTheDocument()
+      })
+
+      it('shows red error under file box and keeps dialog open for PACKAGE_FROM_OTHER_AREA (409)', async () => {
+        uploadReply = () => refused(409, 'PACKAGE_FROM_OTHER_AREA', 'Gói này tải xuống từ khu vực khác, không tải lên khu vực này được.')
+        const panel = await openUpload()
+        pick(panel)
+        fireEvent.submit(document.getElementById('upload-version-form')!)
+        const alert = await panel.findByRole('alert')
+        expect(alert).toHaveTextContent('Gói này tải xuống từ khu vực khác, không tải lên khu vực này được.')
+        expect(alert).toHaveClass('text-[#b23e31]')
+        expect(screen.getByRole('dialog', { name: mappingText.uploadVersionTitle })).toBeInTheDocument()
+      })
+
+      it('shows red error under file box and keeps dialog open for PACKAGE_NOT_FROM_SYSTEM (409)', async () => {
+        uploadReply = () => refused(409, 'PACKAGE_NOT_FROM_SYSTEM', 'Gói không tải xuống từ hệ thống. Khu vực mới thì quét bằng robot.')
+        const panel = await openUpload()
+        pick(panel)
+        fireEvent.submit(document.getElementById('upload-version-form')!)
+        const alert = await panel.findByRole('alert')
+        expect(alert).toHaveTextContent('Gói không tải xuống từ hệ thống. Khu vực mới thì quét bằng robot.')
+        expect(alert).toHaveClass('text-[#b23e31]')
+        expect(screen.getByRole('dialog', { name: mappingText.uploadVersionTitle })).toBeInTheDocument()
+      })
+
+      it('shows yellow warning with confirmation checkbox for PACKAGE_DIMENSION_MISMATCH (409), disables submit until ticked, and sends confirmDimensionMismatch', async () => {
+        uploadReply = () => refused(409, 'PACKAGE_DIMENSION_MISMATCH', 'Khác kích thước phiên bản trước. Đúng khu vực?')
+        const panel = await openUpload()
+        pick(panel)
+        fireEvent.submit(document.getElementById('upload-version-form')!)
+        const alert = await panel.findByRole('alert')
+        expect(alert).toHaveTextContent('Khác kích thước phiên bản trước. Đúng khu vực?')
+        expect(alert).toHaveClass('bg-amber-50')
+        const checkbox = within(alert).getByRole('checkbox', { name: 'Đúng khu vực, vẫn tải lên' })
+        expect(checkbox).not.toBeChecked()
+        const submitButton = panel.getByRole('button', { name: mappingText.uploadAction })
+        expect(submitButton).toBeDisabled()
+
+        fireEvent.click(checkbox)
+        expect(checkbox).toBeChecked()
+        expect(submitButton).toBeEnabled()
+
+        uploadReply = () => ok(mapScanUnchecked.map)
+        fireEvent.submit(document.getElementById('upload-version-form')!)
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: mappingText.uploadVersionTitle })).not.toBeInTheDocument())
+        const uploadCalls = posted.filter(item => item.path === '/api/technical/map-versions')
+        expect(uploadCalls).toHaveLength(2)
+        expect((uploadCalls[1].body as FormData).get('confirmDimensionMismatch')).toBe('true')
       })
     })
 
@@ -577,9 +679,10 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(result.getByText(mappingText.doneNext)).toBeInTheDocument()
       expect(result.getByText(mappingText.versionFact).nextElementSibling).toHaveTextContent('v2 · chưa kiểm')
       expect(result.getByRole('link', { name: 'Xem phiên bản v2' })).toHaveAttribute('href', '/technical/maps?map=map-new')
-      // The live picture is gone once the scan ended; the page says why instead of showing an empty box.
       expect(screen.queryByRole('region', { name: 'Phiên quét' })).not.toBeInTheDocument()
-      expect(screen.getByText(mappingText.noImageAfterEnd)).toBeInTheDocument()
+      expect(screen.getByRole('region', { name: 'Bản đồ đã lưu' })).toBeInTheDocument()
+      expect(screen.getByRole('img', { name: 'Bản đồ Tầng 6 thử · v2' })).toHaveAttribute('src', 'data:image/png;base64,map-new')
+      expect(screen.queryByText(mappingText.noImageAfterEnd)).not.toBeInTheDocument()
       expect(screen.queryByText(/Ảnh mới nhất lúc/)).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: mappingText.finish })).not.toBeInTheDocument()
 
@@ -591,6 +694,20 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(modal.getByRole('option', { name: /Phiên bản 2 \(mới nhất\) .* \(chưa kiểm\)/ })).toBeInTheDocument()
       expect(modal.getByRole('option', { name: /Phiên bản 1 .* \(đã kiểm · amr_03\)/ })).toBeInTheDocument()
     }, 10_000)
+
+    it('shows "Bản đồ đã lưu" with the saved version image when opening a COMPLETED session even if /preview returns 404', async () => {
+      previewMissing = true
+      current = session({ state: 'COMPLETED', endedAt: new Date().toISOString(), resultMapVersionId: 'map-new', resultVersionNumber: 2, robotMapRunning: false })
+      renderAt('/technical/maps/scans/scan-1')
+      expect(await screen.findByRole('heading', { level: 2, name: 'Đã tạo phiên bản v2 cho Tầng 6 thử' })).toBeInTheDocument()
+      expect(screen.getByRole('region', { name: 'Bản đồ đã lưu' })).toBeInTheDocument()
+      expect(screen.queryByRole('region', { name: 'Bản đồ đang dựng' })).not.toBeInTheDocument()
+      expect(screen.getByRole('img', { name: 'Bản đồ Tầng 6 thử · v2' })).toHaveAttribute('src', 'data:image/png;base64,map-new')
+      expect(screen.queryByText(mappingText.noPreview)).not.toBeInTheDocument()
+      expect(screen.queryByText(mappingText.noImageAfterEnd)).not.toBeInTheDocument()
+      expect(previewCalls).toBe(0)
+      expect(rasterCalls).toContain('map-new')
+    })
 
     it('Hủy asks first, with a reason, then sends the cancel', async () => {
       renderAt('/technical/maps/scans/scan-1')

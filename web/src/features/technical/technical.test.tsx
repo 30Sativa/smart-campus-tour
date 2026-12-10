@@ -1560,7 +1560,7 @@ describe('Technical Staff API integration', () => {
       expect(screen.getByText('Đã đi 5/7 chặng')).toBeInTheDocument()
     })
 
-    it('asks for the order driven, starting at the fixed first POI, and sends it with the run', async () => {
+    it('starts with the route order, lets the driven order be corrected, and sends it with the run', async () => {
       routeQueue = [votingRoute]
       renderPage(<TechnicalRouteTestsPage />)
       fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả Tuyến thư viện' }))
@@ -1570,19 +1570,18 @@ describe('Technical Staff API integration', () => {
       fireEvent.change(screen.getByLabelText('Ghi chú bằng chứng'), { target: { value: 'Đã chạy thử.' } })
       passAllRouteChecks()
       const order = within(screen.getByRole('group', { name: 'Thứ tự robot đã đi' }))
-      expect(order.getByText('Đã đi 5/7 chặng. Còn thiếu 2 chặng: Phòng C → Phòng B, Phòng B → Điểm kết thúc')).toBeInTheDocument()
       const picked = () => within(order.getByRole('list', { name: 'Thứ tự đã chọn' })).getAllByRole('listitem').map(item => item.textContent)
-      expect(picked()).toEqual(['Bắt đầu', '1Sảnh AĐiểm đầu, cố định', 'Còn 2 điểm chưa chọn'])
-      expect(screen.getByText(/chọn đủ thứ tự robot đã đi/)).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Lưu kết quả' })).toBeDisabled()
-      // Picked in the wrong order, then put right with the move buttons; the first POI cannot move.
-      fireEvent.click(order.getByRole('button', { name: 'Tiếp theo: Phòng B' }))
-      fireEvent.click(order.getByRole('button', { name: 'Tiếp theo: Phòng C' }))
+      // One run through every POI is the whole test: nothing is left to pick, so the run can be saved at once.
+      expect(picked()).toEqual(['Bắt đầu', '1Sảnh AĐiểm đầu, cố định', '2Phòng B', '3Phòng C', 'Kết thúc'])
+      expect(screen.getByRole('button', { name: 'Lưu kết quả' })).toBeEnabled()
       expect(order.queryByRole('button', { name: /Đưa Sảnh A/ })).not.toBeInTheDocument()
       expect(order.getByRole('button', { name: 'Đưa Phòng B lên' })).toBeDisabled()
+      // The robot went to C before B: move C up, and the route order can be restored.
       fireEvent.click(order.getByRole('button', { name: 'Đưa Phòng C lên' }))
       expect(picked()).toEqual(['Bắt đầu', '1Sảnh AĐiểm đầu, cố định', '2Phòng C', '3Phòng B', 'Kết thúc'])
-      expect(order.queryByRole('button', { name: /Tiếp theo:/ })).not.toBeInTheDocument()
+      fireEvent.click(order.getByRole('button', { name: 'Đặt lại theo thứ tự tuyến' }))
+      expect(picked()[2]).toBe('2Phòng B')
+      fireEvent.click(order.getByRole('button', { name: 'Đưa Phòng C lên' }))
       fireEvent.click(screen.getByRole('button', { name: 'Lưu kết quả' }))
       await waitFor(() => expect(testRunCalls()).toHaveLength(1))
       expect(JSON.parse(String(testRunCalls()[0].init?.body))).toMatchObject({ resultCode: 'PASS', traversedStopIds: ['s-a', 's-c', 's-b'] })

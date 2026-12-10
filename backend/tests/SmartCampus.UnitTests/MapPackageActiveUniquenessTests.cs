@@ -180,11 +180,15 @@ public sealed class MapPackageActiveUniquenessTests
             _reopenHandler = new ReopenMapVersionCommandHandler(Repository, _clock);
         }
 
-        public Task<MapVersionView> UploadAsync(string areaKey, string areaName, byte[] packageBytes, Guid? requestId = null)
+        public async Task<MapVersionView> UploadAsync(string areaKey, string areaName, byte[] packageBytes, Guid? requestId = null)
         {
             _clock.AdvanceSeconds(1);
-            return _createHandler.Handle(
-                new CreateMapVersionCommand(ActorId, new(areaKey, areaName, requestId ?? Guid.NewGuid(), packageBytes)),
+            var fromVersion = (await Repository.FindLatestMapVersionAsync(areaKey, CancellationToken.None))?.VersionNumber ?? 1;
+            var stamped = MapPackageStamp.ExtractAndStrip(packageBytes).AreaKey is null
+                ? MapPackageStamp.Stamp(packageBytes, areaKey, fromVersion)
+                : packageBytes;
+            return await _createHandler.Handle(
+                new CreateMapVersionCommand(ActorId, new(areaKey, areaName, requestId ?? Guid.NewGuid(), stamped)),
                 CancellationToken.None);
         }
 
@@ -249,6 +253,9 @@ public sealed class MapPackageActiveUniquenessTests
 
         public Task<MapVersion?> FindLatestMapVersionAsync(string areaKey, CancellationToken cancellationToken) =>
             Task.FromResult(Versions.Where(v => v.AreaKey == areaKey).MaxBy(v => v.VersionNumber));
+
+        public Task<MapVersion?> FindMapVersionByNumberAsync(string areaKey, int versionNumber, CancellationToken cancellationToken) =>
+            Task.FromResult(Versions.SingleOrDefault(v => v.AreaKey == areaKey && v.VersionNumber == versionNumber));
 
         public Task<int> GetNextMapVersionAsync(string areaKey, CancellationToken cancellationToken) =>
             Task.FromResult((Versions.Where(v => v.AreaKey == areaKey).Select(v => (int?)v.VersionNumber).Max() ?? 0) + 1);

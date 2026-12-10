@@ -429,10 +429,8 @@ export const mappingText = {
   scanDescription: 'Robot dựng bản đồ cho khu vực mới khi được lái quanh khu vực.',
   rescanTitle: 'Quét lại',
   rescanNote: 'Robot dựng lại bản đồ; xong sẽ thành phiên bản mới của khu vực này.',
+  rescanBlockedByRobot: (robotCode: string) => `Bỏ gán ${robotCode} trước khi quét lại`,
   scanGuide: 'Sau khi bắt đầu, lái robot bằng teleop trên MiniPC; trang sẽ hiện bản đồ đang dựng.',
-  /** The area picker of AreaFields (added with #737 while a parallel change dropped these strings). */
-  newAreaOption: '+ Khu vực mới',
-  areaHint: 'Chọn khu vực đã có, hoặc gõ tên khu vực mới; mã khu vực tự sinh từ tên.',
   /** "Tải phiên bản mới" on an area: only the .zip, the area is the one pressed. */
   uploadVersionTitle: 'Tải phiên bản mới',
   uploadVersionNote: 'Bản đã chỉnh sửa từ phiên bản trước; thành phiên bản mới của khu vực này',
@@ -763,19 +761,26 @@ function translateMapPackageMessage(message: string): string {
   return 'Gói bản đồ (.zip) chưa đúng định dạng ROS (.yaml và .pgm ở thư mục gốc). Kiểm tra lại tệp rồi thử lại.'
 }
 
-export function mapUploadFieldErrors(error: unknown): { areaKey?: string; areaName?: string; package?: string; form?: string } {
+export function mapUploadFieldErrors(error: unknown): { areaKey?: string; areaName?: string; package?: string; dimensionWarning?: string; form?: string } {
   if (!(error instanceof ApiError) || !error.body) return { form: errorText(error) }
   try {
     const payload = JSON.parse(error.body) as { errors?: Record<string, unknown>; message?: unknown }
     const errors = payload.errors
+    const serverMsg = typeof payload.message === 'string' && payload.message.trim() ? payload.message : ''
     if (typeof errors === 'object' && errors !== null && 'code' in errors && errors.code === 'MAP_AREA_NAME_CONFLICT')
       return { areaKey: 'Mã khu vực này đã tồn tại. Hãy chuyển sang “Khu vực đã có” để giữ nguyên tên đã lưu.' }
     if (typeof errors === 'object' && errors !== null && 'code' in errors && errors.code === 'MAP_AREA_NAME_TAKEN')
-      return { areaName: typeof payload.message === 'string' && payload.message.trim() ? payload.message : 'Đã có khu vực trùng tên. Chọn Khu vực đã có hoặc đặt tên khác.' }
+      return { areaName: serverMsg || 'Đã có khu vực trùng tên. Chọn Khu vực đã có hoặc đặt tên khác.' }
     if (typeof errors === 'object' && errors !== null && 'code' in errors && errors.code === 'MAP_PACKAGE_DUPLICATE')
       return { package: typeof payload.message === 'string' ? payload.message : 'Gói này đã được tải lên ở khu vực này.' }
+    if (typeof errors === 'object' && errors !== null && 'code' in errors && errors.code === 'PACKAGE_FROM_OTHER_AREA')
+      return { package: serverMsg || 'Gói này tải xuống từ khu vực khác, không tải lên khu vực này được.' }
+    if (typeof errors === 'object' && errors !== null && 'code' in errors && errors.code === 'PACKAGE_NOT_FROM_SYSTEM')
+      return { package: serverMsg || 'Gói không tải xuống từ hệ thống. Khu vực mới thì quét bằng robot.' }
+    if (typeof errors === 'object' && errors !== null && 'code' in errors && errors.code === 'PACKAGE_DIMENSION_MISMATCH')
+      return { dimensionWarning: serverMsg || 'Khác kích thước phiên bản trước. Đúng khu vực?' }
     if (!errors || typeof errors !== 'object') return { form: typeof payload.message === 'string' ? payload.message : 'Không tải lên được gói bản đồ.' }
-    const mapped: { areaKey?: string; areaName?: string; package?: string; form?: string } = {}
+    const mapped: { areaKey?: string; areaName?: string; package?: string; dimensionWarning?: string; form?: string } = {}
     for (const [field, raw] of Object.entries(errors)) {
       const messages = Array.isArray(raw) ? raw.filter((item): item is string => typeof item === 'string') : typeof raw === 'string' ? [raw] : []
       const message = messages[0]

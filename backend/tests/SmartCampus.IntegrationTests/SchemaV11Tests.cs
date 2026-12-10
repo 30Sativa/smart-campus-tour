@@ -427,7 +427,7 @@ public sealed class SchemaV11Tests
         // A later deployment of map B must block a route test for map A until A is deployed again. ADR-0066: deploying B
         // needs the robot moved to B first, so the route test is refused for the assignment.
         var mapB = await sender.Send(new CreateMapVersionCommand(Guid.Parse(Id(1)),
-            new("pilot", "Pilot Area", Guid.NewGuid(), CreateMapPackage(marker: "map B"))));
+            new("pilot", "Pilot Area", Guid.NewGuid(), CreateMapPackage("-2, -2, 0", marker: "map B"))));
         await RobotReadinessTestSupport.AssignAndReportAsync(services, "physical_1", mapB.Id, Guid.Parse(Id(1)));
         await sender.Send(new RecordMapDeploymentCommand(Guid.Parse(Id(1)), mapB.Id,
             new(Guid.NewGuid(), "physical_1", mapB.PackageSha256, true, "Manual check after deploying map B.")));
@@ -1832,7 +1832,7 @@ public sealed class SchemaV11Tests
         var mapA = await sender.Send(new CreateMapVersionCommand(Guid.Parse(Id(1)),
             new("pilot", "Pilot Area", Guid.NewGuid(), CreateMapPackage())));
         var mapB = await sender.Send(new CreateMapVersionCommand(Guid.Parse(Id(1)),
-            new("pilot", "Pilot Area", Guid.NewGuid(), CreateMapPackage(marker: "map B"))));
+            new("pilot", "Pilot Area", Guid.NewGuid(), CreateMapPackage("-2, -2, 0", marker: "map B"))));
         await RecordDeploymentAsync(services, sender, mapA);
 
         var proposal = await sender.Send(new CreatePoiProposalCommand(Guid.Parse(Id(2)),
@@ -2255,7 +2255,7 @@ public sealed class SchemaV11Tests
         }
     }
 
-    private static byte[] CreateMapPackage(string origin = "0, 0, 0", string marker = "pilot map")
+    private static byte[] CreateMapPackage(string origin = "0, 0, 0", string marker = "pilot map", string areaKey = "pilot")
     {
         using var stream = new MemoryStream();
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
@@ -2267,7 +2267,7 @@ public sealed class SchemaV11Tests
             using var output = pgm.Open();
             output.Write(Encoding.ASCII.GetBytes("P2\n2 2\n255\n255 255 255 255\n"));
         }
-        return stream.ToArray();
+        return MapPackageStamp.Stamp(stream.ToArray(), areaKey, 1);
     }
 
     internal sealed class TestClock : TimeProvider

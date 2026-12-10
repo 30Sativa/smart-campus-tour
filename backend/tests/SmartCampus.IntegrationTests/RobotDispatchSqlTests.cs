@@ -79,7 +79,7 @@ public sealed class RobotDispatchSqlTests
     public async Task TurningOn_RefusesADeploymentCheckOnAnotherMap()
     {
         await using var w = await Disabled();
-        var other = await w.H.Send(new CreateMapVersionCommand(w.H.TechnicalId, new("pilot", "Pilot", Guid.NewGuid(), TourReadySqlTests.MapPackage("other"))));
+        var other = await w.H.Send(new CreateMapVersionCommand(w.H.TechnicalId, new("pilot", "Pilot", Guid.NewGuid(), MapPackageStamp.Stamp(TourReadySqlTests.MapPackage("other"), "pilot", 1))));
         await w.H.Database.ExecuteAsync($"UPDATE dbo.Robots SET AssignedMapVersionId = '{other.Id}';");
 
         Assert.Equal("ROBOT_DEPLOYMENT_CHECK_REQUIRED", (await Assert.ThrowsAsync<ConflictException>(() => Set(w, enabled: true))).Code);

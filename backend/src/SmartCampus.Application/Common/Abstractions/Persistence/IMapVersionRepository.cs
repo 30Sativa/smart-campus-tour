@@ -17,6 +17,7 @@ public interface IMapVersionRepository
 
     /// <summary>The area's highest VersionNumber, retired or not; read under the area lock by the caller.</summary>
     Task<MapVersion?> FindLatestMapVersionAsync(string areaKey, CancellationToken cancellationToken);
+    Task<MapVersion?> FindMapVersionByNumberAsync(string areaKey, int versionNumber, CancellationToken cancellationToken);
     Task<int?> FindVersionNumberByPackageAsync(string areaKey, byte[] packageSha256, CancellationToken cancellationToken);
     Task<ActiveMapPackageMatch?> FindActiveVersionByPackageAsync(byte[] packageSha256, Guid? excludeMapVersionId, CancellationToken cancellationToken);
     Task<MapVersion?> FindMapVersionAsync(Guid id, bool includePackage, CancellationToken cancellationToken);

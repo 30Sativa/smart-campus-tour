@@ -11,90 +11,55 @@ public sealed class RouteViewerVoteTests
     // StopOrder of the POIs: A is the fixed first POI.
     private const int A = 1, B = 2, C = 3, D = 4;
 
-    [Fact]
-    public void Three_POIs_need_seven_legs()
-    {
-        var expected = new HashSet<RouteLeg> { new(null, A), new(A, B), new(A, C), new(B, C), new(C, B), new(B, null), new(C, null) };
-        Assert.True(expected.SetEquals(RouteLegCoverage.RequiredLegs(3)));
-        Assert.Equal(7, RouteLegCoverage.RequiredLegs(3).Count);
-    }
-
-    [Fact]
-    public void Four_POIs_need_thirteen_legs_and_none_enters_the_first_POI_after_the_start_or_leaves_it_for_the_end()
-    {
-        var legs = RouteLegCoverage.RequiredLegs(4);
-        Assert.Equal(13, legs.Count);
-        Assert.Equal(13, legs.Distinct().Count());
-        Assert.DoesNotContain(legs, leg => leg.To == A && leg.From is not null);
-        Assert.DoesNotContain(new RouteLeg(A, null), legs);
-        Assert.DoesNotContain(legs, leg => leg.From is null && leg.To != A);
-    }
-
-    private static readonly int[][] FourOrders = [[A, B, C, D], [A, B, D, C], [A, C, D, B], [A, D, C, B]];
-
-    [Fact]
-    public void The_four_orders_of_ADR_0065_cover_all_thirteen_legs()
-    {
-        var result = RouteLegCoverage.Evaluate(4, FourOrders.Select(Pass).ToArray());
-        Assert.Equal(RouteLegCoverage.Pass, result.Status);
-        Assert.Empty(result.Missing);
-    }
-
     [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    public void Dropping_one_of_the_four_orders_reports_exactly_the_legs_only_it_drove(int dropped)
+    [InlineData(3, 4)]
+    [InlineData(4, 5)]
+    [InlineData(10, 11)]
+    [InlineData(100, 101)]
+    public void A_route_needs_one_run_of_stopCount_plus_one_legs_not_every_pair(int stops, int legs)
     {
-        var kept = FourOrders.Where((_, index) => index != dropped).ToArray();
-        var result = RouteLegCoverage.Evaluate(4, kept.Select(Pass).ToArray());
-        Assert.Equal(RouteLegCoverage.LegsIncomplete, result.Status);
-        var drivenByOthers = kept.SelectMany(order => RouteLegCoverage.LegsOf(order)).ToHashSet();
-        var onlyDropped = RouteLegCoverage.LegsOf(FourOrders[dropped]).Where(leg => !drivenByOthers.Contains(leg)).ToHashSet();
-        Assert.NotEmpty(onlyDropped);
-        Assert.True(onlyDropped.SetEquals(result.Missing));
+        var required = RouteLegCoverage.RequiredLegs(stops);
+        Assert.Equal(legs, required.Count);
+        Assert.Equal(new RouteLeg(null, A), required[0]);
+        Assert.Equal(new RouteLeg(stops, null), required[^1]);
     }
 
     [Fact]
-    public void Without_A_C_D_B_the_missing_legs_are_A_to_C_and_D_to_B()
+    public void One_PASS_run_with_a_valid_order_passes_a_ten_POI_route()
     {
-        var result = RouteLegCoverage.Evaluate(4, new[] { FourOrders[0], FourOrders[1], FourOrders[3] }.Select(Pass).ToArray());
-        // C -> D and B -> end are driven by A -> B -> C -> D and A -> D -> C -> B.
-        Assert.True(new HashSet<RouteLeg> { new(A, C), new(D, B) }.SetEquals(result.Missing));
-        Assert.Equal(13, result.Required.Count);
-    }
-
-    [Fact]
-    public void Three_POIs_are_covered_by_A_B_C_and_A_C_B()
-    {
-        Assert.Equal(RouteLegCoverage.LegsIncomplete, RouteLegCoverage.Evaluate(3, [Pass([A, B, C])]).Status);
-        var result = RouteLegCoverage.Evaluate(3, [Pass([A, B, C]), Pass([A, C, B])]);
+        var order = Enumerable.Range(1, 10).ToArray();
+        var result = RouteLegCoverage.Evaluate(10, [Pass(order)]);
         Assert.Equal(RouteLegCoverage.Pass, result.Status);
         Assert.Empty(result.Missing);
+    }
+
+    [Fact]
+    public void Any_valid_order_passes_not_only_the_listed_one()
+    {
+        Assert.Equal(RouteLegCoverage.Pass, RouteLegCoverage.Evaluate(4, [Pass([A, D, C, B])]).Status);
     }
 
     [Fact]
     public void The_newest_FAIL_wins_and_only_PASS_runs_after_it_count()
     {
         var fail = new RouteCoverageRun(Guid.NewGuid(), "FAIL", [A, C, B]);
-        Assert.Equal(RouteLegCoverage.Fail, RouteLegCoverage.Evaluate(3, [Pass([A, B, C]), Pass([A, C, B]), fail]).Status);
+        Assert.Equal(RouteLegCoverage.Fail, RouteLegCoverage.Evaluate(3, [Pass([A, B, C]), fail]).Status);
         Assert.Equal(fail.Id, RouteLegCoverage.Evaluate(3, [Pass([A, B, C]), fail]).EffectiveRunId);
 
         var after = Pass([A, B, C]);
         var result = RouteLegCoverage.Evaluate(3, [Pass([A, C, B]), fail, after]);
-        Assert.Equal(RouteLegCoverage.LegsIncomplete, result.Status);
+        Assert.Equal(RouteLegCoverage.Pass, result.Status);
         Assert.Equal(after.Id, result.EffectiveRunId);
-        Assert.True(new HashSet<RouteLeg> { new(A, C), new(C, B), new(B, null) }.SetEquals(result.Missing));
+        Assert.Empty(result.Missing);
     }
 
     [Fact]
-    public void No_run_is_not_tested_and_a_PASS_without_an_order_covers_nothing()
+    public void No_run_is_not_tested_and_a_PASS_without_an_order_does_not_pass()
     {
         var none = RouteLegCoverage.Evaluate(3, []);
-        Assert.Equal((RouteLegCoverage.NotTested, (Guid?)null, 7), (none.Status, none.EffectiveRunId, none.Missing.Count));
+        Assert.Equal((RouteLegCoverage.NotTested, (Guid?)null, 4), (none.Status, none.EffectiveRunId, none.Missing.Count));
         var unordered = RouteLegCoverage.Evaluate(3, [new RouteCoverageRun(Guid.NewGuid(), "PASS", null)]);
-        Assert.Equal((RouteLegCoverage.LegsIncomplete, 7), (unordered.Status, unordered.Missing.Count));
+        Assert.Equal((RouteLegCoverage.LegsIncomplete, 4), (unordered.Status, unordered.Missing.Count));
     }
 
     [Theory]
@@ -220,10 +185,8 @@ public sealed class RouteViewerVoteTests
         var stops = Enumerable.Range(1, 5).Select(order => new RouteRevisionStop
             { StopOrder = order, X = order, Y = 0, DwellSeconds = 30 }).ToArray();
         Assert.Equal(150 + 56, TourSchedule.EstimatedDurationSeconds(ReturnToStart(true), stops, 0.25));
-        Assert.Equal(21, RouteLegCoverage.RequiredLegs(5).Count);
-        Assert.Equal(RouteLegCoverage.LegsIncomplete, RouteLegCoverage.Evaluate(5, [Pass([1, 2, 3, 4, 5])]).Status);
-        var orders = Permutations([2, 3, 4, 5]).Select(rest => Pass([1, .. rest])).ToArray();
-        Assert.Equal(RouteLegCoverage.Pass, RouteLegCoverage.Evaluate(5, orders).Status);
+        Assert.Equal(6, RouteLegCoverage.RequiredLegs(5).Count);
+        Assert.Equal(RouteLegCoverage.Pass, RouteLegCoverage.Evaluate(5, [Pass([1, 2, 3, 4, 5])]).Status);
     }
 
     [Fact]
@@ -245,7 +208,7 @@ public sealed class RouteViewerVoteTests
             { StopOrder = order, X = order, Y = order % 5, DwellSeconds = 30 }).ToArray();
         var largeEstimate = TourSchedule.EstimatedDurationSeconds(revision, hundred, 0.25);
         Assert.InRange(largeEstimate, 3000, 50000);
-        Assert.Equal(9901, RouteLegCoverage.RequiredLegs(100).Count);
+        Assert.Equal(101, RouteLegCoverage.RequiredLegs(100).Count);
     }
 
     private static IEnumerable<int[]> Permutations(int[] values)

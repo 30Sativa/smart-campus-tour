@@ -71,14 +71,14 @@ public sealed class RouteViewerVoteSqlTests
         var saved = await h.Send(new SaveRouteRevisionCommand(h.StaffId, null, Voting(h.MapId, [a, b, c])));
         Assert.True(saved.ViewerChoosesNextStop);
         Assert.Equal("NOT_TESTED", saved.VerificationStatus);
-        Assert.Equal((7, 0, 7), (saved.LegCoverage!.RequiredCount, saved.LegCoverage.CoveredCount, saved.LegCoverage.MissingLegs.Count));
+        Assert.Equal((4, 0, 4), (saved.LegCoverage!.RequiredCount, saved.LegCoverage.CoveredCount, saved.LegCoverage.MissingLegs.Count));
         Assert.True(saved.RevisionHistory.Single().ViewerChoosesNextStop);
         await using var db = h.Context();
         Assert.True((await db.RouteRevisions.AsNoTracking().SingleAsync(revision => revision.Id == saved.RevisionId)).ViewerChoosesNextStop);
     }
 
     [SchemaV11Fact]
-    public async Task AVotingRoute_NeedsEveryLegCovered_BeforeATourOrREADY_AndSharesTheResultAcrossSavesOfItsPath()
+    public async Task AVotingRoute_NeedsOnePassRunThroughEveryPoi_BeforeATourOrREADY_AndSharesTheResultAcrossSavesOfItsPath()
     {
         await using var h = await TourReadySqlTests.Harness.Create();
         var (a, b) = (h.Route.Stops[0].PoiRevisionId, h.Route.Stops[1].PoiRevisionId);
@@ -91,22 +91,15 @@ public sealed class RouteViewerVoteSqlTests
         foreach (var order in new IReadOnlyList<Guid>?[] { null, [sb, sa, sc], [sa, sb], [sa, sb, sb], [sa, sb, h.Route.Stops[0].Id] })
             Assert.Equal("ROUTE_TEST_ORDER_INVALID", (await Assert.ThrowsAsync<ConflictException>(() => Run(h, route, "PASS", order))).Code);
 
-        var first = await Run(h, route, "PASS", [sa, sb, sc]);
-        Assert.Equal("LEGS_INCOMPLETE", first.VerificationStatus);
-        Assert.Equal((7, 4), (first.LegCoverage!.RequiredCount, first.LegCoverage.CoveredCount));
-        Assert.Equal([(sa, "Thư viện", sc, "Hội trường"), (sc, "Hội trường", sb, "Phòng lab"), (sb, "Phòng lab", null, "Điểm kết thúc")],
-            first.LegCoverage.MissingLegs.Select(leg => (leg.FromStopId, leg.FromName, leg.ToStopId, leg.ToName)).ToArray());
-        Assert.Equal([sa, sb, sc], first.TestRuns.Last().TraversedStopIds!);
-        var incomplete = await h.Send(new GetRouteRevisionQuery(route.RouteId, route.RevisionId, false));
-        Assert.Equal(("LEGS_INCOMPLETE", 3), (incomplete.VerificationStatus, incomplete.LegCoverage!.MissingLegs.Count));
+        var noRun = await h.Send(new GetRouteRevisionQuery(route.RouteId, route.RevisionId, false));
+        Assert.Equal(("NOT_TESTED", 4), (noRun.VerificationStatus, noRun.LegCoverage!.MissingLegs.Count));
         Assert.Contains(await h.Send(new ListRouteRevisionQueueQuery()), queued => queued.RevisionId == route.RevisionId);
         var noTour = await Assert.ThrowsAsync<ConflictException>(() => CreateTour(h, route.RevisionId, h.Start.AddDays(1)));
         Assert.Equal("ROUTE_TEST_PASS_REQUIRED", noTour.Code);
-        Assert.Contains("3/7 chặng", noTour.Message);
-        Assert.Contains("Phòng lab → Điểm kết thúc", noTour.Message);
 
+        // One PASS run through every POI is the whole test.
         var second = await Run(h, route, "PASS", [sa, sc, sb]);
-        Assert.Equal(("PASS", 7, 0), (second.VerificationStatus, second.LegCoverage!.CoveredCount, second.LegCoverage.MissingLegs.Count));
+        Assert.Equal(("PASS", 4, 0), (second.VerificationStatus, second.LegCoverage!.CoveredCount, second.LegCoverage.MissingLegs.Count));
         await using (var db = h.Context())
         {
             var stored = await db.RouteTestRuns.AsNoTracking().SingleAsync(run => run.Id == second.EffectiveTestRunId);
@@ -118,22 +111,20 @@ public sealed class RouteViewerVoteSqlTests
 
         // A dwell-only save keeps the path, so it shares the coverage; its stop ids are new.
         var dwell = await h.Send(new SaveRouteRevisionCommand(h.StaffId, route.RouteId, Voting(h.MapId, [a, b, c], expected: 1, dwell: 40)));
-        Assert.Equal(("PASS", 7), (dwell.VerificationStatus, dwell.LegCoverage!.CoveredCount));
+        Assert.Equal(("PASS", 4), (dwell.VerificationStatus, dwell.LegCoverage!.CoveredCount));
         Assert.DoesNotContain(dwell.Stops, stop => stop.Id == sa);
         // Switching the flag off changes the path: a fixed route needs its own run.
         var fixedRoute = await h.Send(new SaveRouteRevisionCommand(h.StaffId, route.RouteId, Voting(h.MapId, [a, b, c], expected: 2) with { ViewerChoosesNextStop = false }));
         Assert.Equal(("NOT_TESTED", false, (RouteLegCoverageView?)null), (fixedRoute.VerificationStatus, fixedRoute.ViewerChoosesNextStop, fixedRoute.LegCoverage));
         Assert.NotEqual(dwell.ConfigurationFingerprint, fixedRoute.ConfigurationFingerprint);
 
-        // A newer FAIL wins; a PASS after it starts the coverage again, and READY refuses the Tour meanwhile.
+        // A newer FAIL wins, and READY refuses the Tour until a PASS run follows it.
         Assert.Equal("FAIL", (await Run(h, route, "FAIL", [sa, sb, sc])).VerificationStatus);
-        var again = await Run(h, route, "PASS", [sa, sb, sc]);
-        Assert.Equal(("LEGS_INCOMPLETE", 4), (again.VerificationStatus, again.LegCoverage!.CoveredCount));
         await h.AddAcceptedRow(tourId);
         var version = (await h.Send(new GetTourQuery(tourId))).Tour.RowVersion;
         var ready = await Assert.ThrowsAsync<ConflictException>(() => h.Send(new MarkTourReadyCommand(tourId, h.StaffId,
             new(Guid.NewGuid(), version))));
-        Assert.Contains(ready.Blockers!, blocker => blocker.Code == "ROUTE_TEST_PASS_REQUIRED" && blocker.Message.Contains("chặng"));
+        Assert.Contains(ready.Blockers!, blocker => blocker.Code == "ROUTE_TEST_PASS_REQUIRED");
     }
 
     private static async Task<ConflictException> Refusal(TourReadySqlTests.Harness h, RouteRevisionDraftInput draft)

@@ -91,7 +91,9 @@ const TABS: StudentPanelTab<StudentLiveTab>[] = [
 export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOpen = false, showMap = true, map, twin, stage, vote, stageVote, modeSwitch, ballot = null, polledAt, questions, idleTitle, narrationIdleText, video, quest, fallback, guideVoice }: StudentLiveViewProps) {
   const twinFirst = stage !== undefined
   const mapTab = showMap && !twinFirst
-  const tabs = TABS.filter((t) => (mapTab || t.key !== 'map') && (talk !== undefined || t.key !== 'talk'))
+  // Owner update 10/12/2026: a wide screen lays the Twin-first page out as a console, with the route in its left column.
+  const consoleLayout = useMediaQuery(CONSOLE) && twinFirst
+  const tabs = TABS.filter((t) => (mapTab || t.key !== 'map') && (talk !== undefined || t.key !== 'talk') && (!consoleLayout || t.key !== 'route'))
   const storedTab = useStudentStore((s) => s.activeTab)
   const tab = tabs.some((t) => t.key === storedTab) ? storedTab : tabs[0].key
   const setTab = useStudentStore((s) => s.setActiveTab)
@@ -131,6 +133,32 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
         {talkUnread > 9 ? '9+' : talkUnread}<span className="sr-only"> tin mới</span>
       </span>}
     </> })} />
+
+  const routeList = <ol className="st-e-route">
+    {pois.map((poi) => {
+      const state = poiProgress(poi, snapshot)
+      const minutes = poiMinutes(poi)
+      return (
+        <li key={poi.id} className={`is-${state}`} aria-current={state === 'now' ? 'step' : undefined}>
+          <span className="st-e-route__n" aria-hidden="true">{state === 'done' ? <Check size={13} /> : poi.order}</span>
+          <span>
+            <b>{poi.title}</b>
+            <small>
+              {state === 'now' ? 'Bạn đang ở đây' : poiStatusText(poi, state)}
+              {state === 'later' && minutes ? `, khoảng ${minutes} phút` : ''}
+            </small>
+          </span>
+        </li>
+      )
+    })}
+    <li className={snapshot.step === 'returning' ? 'is-now' : 'is-later'}>
+      <span className="st-e-route__n" aria-hidden="true"><Flag size={13} /></span>
+      <span>
+        <b>Về điểm kết thúc</b>
+        <small>{snapshot.step === 'returning' ? 'Robot đang quay về' : 'Cảm ơn và chia tay'}</small>
+      </span>
+    </li>
+  </ol>
 
   const panels = <>
     <div {...panel('stream')}>
@@ -174,37 +202,13 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
       {talk}
     </div>}
 
-    <div {...panel('route')}>
-      <ol className="st-e-route">
-        {pois.map((poi) => {
-          const state = poiProgress(poi, snapshot)
-          const minutes = poiMinutes(poi)
-          return (
-            <li key={poi.id} className={`is-${state}`} aria-current={state === 'now' ? 'step' : undefined}>
-              <span className="st-e-route__n" aria-hidden="true">{state === 'done' ? <Check size={13} /> : poi.order}</span>
-              <span>
-                <b>{poi.title}</b>
-                <small>
-                  {state === 'now' ? 'Bạn đang ở đây' : poiStatusText(poi, state)}
-                  {state === 'later' && minutes ? `, khoảng ${minutes} phút` : ''}
-                </small>
-              </span>
-            </li>
-          )
-        })}
-        <li className={snapshot.step === 'returning' ? 'is-now' : 'is-later'}>
-          <span className="st-e-route__n" aria-hidden="true"><Flag size={13} /></span>
-          <span>
-            <b>Về điểm kết thúc</b>
-            <small>{snapshot.step === 'returning' ? 'Robot đang quay về' : 'Cảm ơn và chia tay'}</small>
-          </span>
-        </li>
-      </ol>
-    </div>
+    {!consoleLayout && <div {...panel('route')}>
+      {routeList}
+    </div>}
   </>
 
   if (stage) {
-    return <TwinFirstLayout stage={stage} moving={moving} tone={tone} player={player} vote={vote} voteOpen={talkVoteOpen}
+    return <TwinFirstLayout layout={consoleLayout ? 'console' : 'float'} route={routeList} stage={stage} moving={moving} tone={tone} player={player} vote={vote} voteOpen={talkVoteOpen}
       tabs={panelTabs} panels={panels} tab={tab} onShowVote={() => setTab('stream')}
       feed={<TwinFeed events={feed.events}
         activity={pois.length > 0 ? { seen: journeyProgress(pois, snapshot).seen, votes: feed.votedBallots, questions } : undefined} />}
@@ -260,6 +264,22 @@ function TwinStage({ render, onRobotScreen, inset }: {
 /** The phone sheet's three heights: the stop and the tabs only, half the screen, or all of it under a strip of map. */
 type TwinSheet = 'peek' | 'half' | 'full'
 const PHONE = '(max-width: 599px)'
+/** From this width the Twin-first page is a console of three columns (owner update 10/12/2026). */
+const CONSOLE = '(min-width: 1200px)'
+
+/** Whether the media query matches now, following later changes; false where the browser cannot tell (tests). */
+function useMediaQuery(query: string) {
+  const [matches, setMatches] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia(query).matches)
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const list = window.matchMedia(query)
+    const update = () => setMatches(list.matches)
+    update()
+    list.addEventListener?.('change', update)
+    return () => list.removeEventListener?.('change', update)
+  }, [query])
+  return matches
+}
 /** A press on the sheet's handle moved this far is a drag, not a tap. */
 const DRAG_PX = 6
 const HALF_SHARE = 0.55
@@ -277,8 +297,16 @@ const sameInset = (a: TwinViewInset | null, b: TwinViewInset) =>
  * button; both views stay mounted in place and only trade class names, so swapping never reconnects the live stream or
  * reloads the 3D scene. On a phone the panel is a sheet with three heights, dragged or tapped by its handle, and the
  * event strip shows only its newest event, for a moment, above the sheet.
+ *
+ * Console (owner update 10/12/2026, from 1200px): nothing floats over the Twin. Three columns, as an operations
+ * console: on the left the current stop and the journey, the route and the event log; the Twin in the middle; on the
+ * right the camera, then the ballot and the tabs. The same boxes are only placed differently (CSS grid), so swapping
+ * the camera and the Twin still trades class names and a resize across the width keeps both mounted.
  */
-function TwinFirstLayout({ stage, player, now, feed, vote, voteOpen, tabs, panels, tab, onShowVote, tone, moving }: {
+function TwinFirstLayout({ layout, route, stage, player, now, feed, vote, voteOpen, tabs, panels, tab, onShowVote, tone, moving }: {
+  layout: 'float' | 'console'
+  /** Console only: the route list, shown in the left column in place of its tab. */
+  route: ReactNode
   stage: TwinStageRender
   player: ReactNode
   now: ReactNode
@@ -310,17 +338,26 @@ function TwinFirstLayout({ stage, player, now, feed, vote, voteOpen, tabs, panel
   const robotAt = useRef<TwinScreenPoint | null>(null)
   const lensShown = useRef(true)
   const swappedNow = useRef(false)
+  const isConsole = layout === 'console'
+  const consoleNow = useRef(isConsole)
   const sheetNow = useRef<TwinSheet>('peek')
   const peekHeight = useRef(0)
   /** Where the header card ends (--head): a full sheet stops there, so the header and the handle stay in reach. */
   const headTop = useRef(0)
   const drag = useRef<{ id: number; startY: number; startHeight: number; moved: boolean } | null>(null)
   const dragEnded = useRef(false)
+  const routeHeading = useId()
 
   // The line is drawn straight into the SVG: the robot's screen point changes on every rendered frame while it moves.
   const draw = useCallback(() => {
     const line = lineRef.current, dot = dotRef.current, lens = videoRef.current, box = stageRef.current
     if (!line || !dot || !lens || !box) return
+    // In the console the camera has its own box beside the Twin: no line ties it to the robot.
+    if (consoleNow.current) {
+      line.setAttribute('d', '')
+      dot.setAttribute('r', '0')
+      return
+    }
     const robot = robotAt.current
     const right = lens.offsetLeft > box.clientWidth / 2
     const ax = right ? lens.offsetLeft : lens.offsetLeft + lens.offsetWidth
@@ -362,7 +399,8 @@ function TwinFirstLayout({ stage, player, now, feed, vote, voteOpen, tabs, panel
       root.style.setProperty('--head', `${headTop.current}px`)
     }
     if (panelBox) root.style.setProperty('--sheet-h', `${Math.round(panelBox.height)}px`)
-    if (swappedNow.current || area.width === 0 || area.height === 0) {
+    // The console's Twin has a column of its own, which nothing covers.
+    if (consoleNow.current || swappedNow.current || area.width === 0 || area.height === 0) {
       setInset(value => value === null ? value : null)
       return
     }
@@ -388,10 +426,11 @@ function TwinFirstLayout({ stage, player, now, feed, vote, voteOpen, tabs, panel
   useLayoutEffect(() => {
     lensShown.current = !swapped && !folded
     swappedNow.current = swapped
+    consoleNow.current = isConsole
     sheetNow.current = sheet
     draw()
     measure()
-  }, [swapped, folded, sheet, panelFolded, draw, measure])
+  }, [swapped, folded, sheet, panelFolded, isConsole, draw, measure])
   useEffect(() => {
     const box = stageRef.current, root = rootRef.current
     if (!box || !root || typeof ResizeObserver === 'undefined') return
@@ -450,7 +489,15 @@ function TwinFirstLayout({ stage, player, now, feed, vote, voteOpen, tabs, panel
 
   return (
     <div ref={rootRef} className="st-tw" data-swapped={swapped || undefined} data-folded={folded || undefined} data-sheet={sheet}
-      data-panel={panelFolded ? 'rail' : undefined} data-dragging={dragging || undefined}>
+      data-panel={panelFolded && !isConsole ? 'rail' : undefined} data-dragging={dragging || undefined} data-layout={isConsole ? 'console' : undefined}>
+      {isConsole && <aside className="st-tw__side" aria-label="Hành trình buổi tham quan">
+        {now}
+        <section className="st-tw__route" aria-labelledby={routeHeading}>
+          <h2 id={routeHeading}>Lộ trình</h2>
+          {route}
+        </section>
+        {feed}
+      </aside>}
       <div ref={stageRef} className="st-tw__stage">
         <div className={swapped ? 'st-tw__lens st-tw__twin' : 'st-tw__main st-tw__twin'}>
           <TwinStage render={stage} onRobotScreen={onRobotScreen} inset={inset} />
@@ -478,7 +525,7 @@ function TwinFirstLayout({ stage, player, now, feed, vote, voteOpen, tabs, panel
             </button>}
           </div>}
       </div>
-      {feed}
+      {!isConsole && feed}
 
       <section ref={panelRef} className="st-tw__panel" aria-label="Thông tin buổi tham quan" data-tab={tab}>
         <button type="button" className="st-tw__grab" aria-expanded={sheet !== 'peek'}
@@ -489,13 +536,14 @@ function TwinFirstLayout({ stage, player, now, feed, vote, voteOpen, tabs, panel
         {/* The tabs head the panel from a tablet up, so a picked tab opens right under them; a phone pins them to the bottom. */}
         <div className="st-tw__head">
           {tabs(pickTab)}
-          <button type="button" className="st-icon-btn st-tw__fold" aria-expanded={!panelFolded}
+          {/* The console's columns stay put: there is no rail to fold the panel to. */}
+          {!isConsole && <button type="button" className="st-icon-btn st-tw__fold" aria-expanded={!panelFolded}
             aria-label={panelFolded ? 'Mở rộng bảng bên' : 'Thu gọn bảng bên'} title={panelFolded ? 'Mở rộng bảng bên' : 'Thu gọn bảng bên'}
             onClick={() => setPanelFolded(value => !value)}>
             {panelFolded ? <PanelRightOpen size={18} aria-hidden="true" /> : <PanelRightClose size={18} aria-hidden="true" />}
-          </button>
+          </button>}
         </div>
-        {now}
+        {!isConsole && now}
         {voteOpen && sheet === 'peek' && <button type="button" className="st-e-vote-call st-tw__vote-call" onClick={() => setSheet('half')}>
           <Vote size={16} aria-hidden="true" /><span>Đang mở bầu chọn điểm đến. Mở phiếu bầu</span><ArrowRight size={16} aria-hidden="true" />
         </button>}

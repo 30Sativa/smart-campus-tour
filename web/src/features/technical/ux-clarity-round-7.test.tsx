@@ -562,7 +562,7 @@ describe('round 7: the Technical area for someone new', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Betea · v1' }))
       const detailDialog = within(await screen.findByRole('dialog', { name: 'Betea · v1' }))
       expect(detailDialog.getByText(mapText.checksumHint)).toBeInTheDocument()
-      fireEvent.click(detailDialog.getByRole('button', { name: mappingText.edited.download }))
+      fireEvent.click(detailDialog.getByRole('button', { name: mappingText.downloadZip }))
       await waitFor(() => expect(created).toEqual(['betea-v1.zip']))
       expect(requested).toContain('GET /api/maps/versions/map-betea/package')
       click.mockRestore()
