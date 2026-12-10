@@ -183,7 +183,8 @@ Robot scheme only:
 StopMapping `ARRIVED` carries `{packageSha256, mapVersionId}`; when the package already arrived and
 the checksum differs, 409 `RESULT_CONFLICT`. Failure reasons: StopMapping `SAVE_FAILED |
 PACKAGE_INVALID | UPLOAD_FAILED | MAP_TOPIC_SILENT`, StartMapping `LAUNCH_FAILED |
-NAV_STOP_FAILED`. A failed step of the session fails the session with that reason.
+NAV_STOP_FAILED`; either command `BAD_COMMAND` when the bridge cannot parse it (2026-12-10, e.g. a bridge
+older than the backend; answered from `DELIVERED`). A failed step of the session fails the session with that reason.
 
 ### 11. What a start withdraws
 

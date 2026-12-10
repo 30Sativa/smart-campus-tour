@@ -32,7 +32,7 @@ public sealed class FleetCommandsController(ISender sender) : ControllerBase
             await sender.Send(new ConfirmFleetConnectionOnPoll(proof.Identity.RobotCode, proof.VerifiedCredentialHash), ct);
         var result = await sender.Send(new PollRobotCommandCommand(HttpContext.GetRequiredRobotCode(), request.StreamId), ct);
         return Ok(BaseResponse.Ok(
-            new FleetCommandPollResponse(result.Command is { } command ? Wire(command, result.Mapping) : null),
+            new FleetCommandPollResponse(result.Command is { } command ? FleetCommandWire.For(command, result.Mapping) : null),
             result.Command is null ? "No command." : "Current command."));
     }
 
@@ -54,19 +54,4 @@ public sealed class FleetCommandsController(ISender sender) : ControllerBase
             request.Outcome, request.Reason, request.ReportedAt, mapLoad, arrivedPose), ct);
         return Ok(BaseResponse.Ok(ack, ack.Duplicate ? "Result already recorded." : "Result recorded."));
     }
-
-    private static object Wire(RobotCommand command, MappingCommandWire? mapping) => command.Kind switch
-    {
-        RobotCommandKinds.StartMapping => new FleetStartMappingCommand(command.Id, command.Kind, mapping!.MappingSessionId, mapping.AreaKey,
-            command.IssuedAt),
-        RobotCommandKinds.StopMapping => new FleetStopMappingCommand(command.Id, command.Kind, mapping!.MappingSessionId, mapping.AreaKey,
-            mapping.Discard, command.IssuedAt),
-        RobotCommandKinds.StartNav or RobotCommandKinds.StopNav => new FleetNavCommand(command.Id, command.Kind, command.IssuedAt),
-        RobotCommandKinds.GoTo => new FleetGoToCommand(command.Id, command.Kind, command.LegId, command.MapKey!, command.FrameId!, (double)command.X!.Value,
-            (double)command.Y!.Value, (double)command.Yaw!.Value, command.RouteRevisionStopId, command.IssuedAt, command.AcceptBy!.Value),
-        RobotCommandKinds.LoadMap => new FleetLoadMapCommand(command.Id, command.Kind, command.MapVersionId, command.MapKey, command.FrameId,
-            command.PackageSha256 is { } sha ? Convert.ToHexStringLower(sha) : null, command.IssuedAt),
-        _ => new FleetCancelCommand(command.Id, command.Kind, command.LegId,
-            command.Purpose == RobotCommandPurposes.Tour ? null : command.TargetCommandId, command.IssuedAt)
-    };
 }

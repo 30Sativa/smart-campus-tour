@@ -64,7 +64,18 @@ Requests: [`result-accepted.json`](result-accepted.json),
 | `reportedAt` | UTC time the robot created this result. |
 | `phase` | `ACCEPTED`, `REJECTED` or `TERMINAL`. A Cancel reports only `ACCEPTED`/`REJECTED`; the leg's terminal outcome is reported on its GoTo command. |
 | `outcome` | `ARRIVED`, `CANCELLED` or `FAILED` when `phase = TERMINAL`; otherwise `null`. If arrival beat the cancel, report `ARRIVED`. A local stop on connectivity loss is `FAILED` with its own reason, never `CANCELLED`. For all `GoTo` `ARRIVED` results (Tour and non-tour, ADR-0095), attach `payload.arrivedPose`: `{ x, y, yawDeg, frameId, mapVersionId }`. |
-| `reason` | Nullable UPPER_SNAKE code, e.g. `MAP_MISMATCH`, `BUSY`, `EXPIRED`, `UNKNOWN_LEG`. |
+| `reason` | Nullable UPPER_SNAKE code, e.g. `MAP_MISMATCH`, `BUSY`, `EXPIRED`, `UNKNOWN_LEG`, `BAD_COMMAND`. |
+
+**A command the bridge cannot parse** (a kind it does not know because it is older than the backend, or a
+malformed field) is never dropped silently: when its `commandId` is still a UUID the bridge answers
+`TERMINAL` / `FAILED` / `BAD_COMMAND` with `legId: null` and its current `streamId`
+([`result-terminal-bad-command.json`](result-terminal-bad-command.json)), through the normal result queue,
+once per command. The backend accepts that terminal straight from `DELIVERED` (no `ACCEPTED` first); a
+StartMapping/StopMapping fails its mapping session with reason `BAD_COMMAND`. Without a readable
+`commandId` the bridge can only log and ignore the poll. The poll fixtures `poll-response-*.json` are
+exactly what the backend serializes (`FleetCommandsWireContractTests`) and what the bridge parses
+(`test_commands.py`). Non-tour kinds (`LoadMap`, `StartMapping`, `StopMapping`, `StartNav`, `StopNav`) carry
+no `legId` key at all.
 
 The backend answers `200` only after the resulting state change and its
 `TourEvents` row are committed. Like every API response this is in the `data` field
