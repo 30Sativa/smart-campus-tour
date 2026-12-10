@@ -35,8 +35,8 @@ StartMapping/StopMapping (ADR-0092), or a StartNav/StopNav (ADR-0094, below).
 |---|---|
 | `commandId` | UUID. Idempotency key: the same `commandId` must never create a second Nav2 goal. |
 | `kind` | `GoTo`, `Cancel`, `LoadMap`, `StartMapping`, `StopMapping`, `StartNav`, or `StopNav`. |
-| `legId` | UUID of the leg attempt (for Tour `GoTo`/`Cancel`); `null` for non-tour commands (`LoadMap`, `StartMapping`, `StopMapping`, `StartNav`, `StopNav`, `POI_CHECK` `GoTo`). A retry is a new leg. |
-| `targetCommandId` | `Cancel` only, nullable UUID. Set to the `commandId` of the target `GoTo` when `legId` is `null` (e.g. `POI_CHECK`, ADR-0095) so the bridge can cancel the active Nav2 goal without a `legId`. |
+| `legId` | UUID of the leg attempt (for Tour `GoTo`/`Cancel`); `null` for non-tour commands (`LoadMap`, `StartMapping`, `StopMapping`, `StartNav`, `StopNav`, `POI_CHECK` and `ROUTE_TEST` `GoTo`). A retry is a new leg. |
+| `targetCommandId` | `Cancel` only, nullable UUID. Set to the `commandId` of the target `GoTo` when `legId` is `null` (e.g. `POI_CHECK`, ADR-0095; `ROUTE_TEST`, ADR-0098) so the bridge can cancel the active Nav2 goal without a `legId`. |
 | `mapKey`, `frameId` | GoTo only. Must equal the map the robot actually loaded; otherwise reject with `MAP_MISMATCH`. Never copy them into robot configuration. |
 | `x`, `y`, `yaw` | GoTo only. Metres / radians in that map frame; maps to Nav2 `NavigateToPose`. |
 | `stopId` | GoTo only, nullable metadata (`RouteRevisionStops.Id`). Not a robot-local lookup key; `null` for the end leg. |

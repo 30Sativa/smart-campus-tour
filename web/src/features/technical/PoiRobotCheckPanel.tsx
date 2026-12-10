@@ -1,16 +1,26 @@
 import { useState } from 'react'
+import { Camera, LoaderCircle, X } from 'lucide-react'
 import { Link } from 'react-router'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import { formatDateTime } from '../../components/ui/date-time'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
+import { useAuthStore } from '../../stores/auth-store'
+import { evidenceFullSrc, evidenceThumbSrc } from './api/evidence-photos'
 import type { PoiCheckRunView, PoiRevisionCheckRunsView, PoiVerificationQueueItem } from './api/technical'
 import { poiReturnPath, robotSetupPath, robotsReturnPath } from './robot-readiness'
 import { ToneBadge } from './TechnicalUi'
 import { apiErrorCode, errorText } from './technical-format'
 import { useCancelPoiCheckRun, useConfirmPoiCheckRunCamera, usePoiCheckRuns, useStartPoiCheckRun } from './technical-hooks'
+import { useEvidencePhotos } from './use-evidence-photos'
 
+// Update 2026-12-10: the body heading is recorded but never judged (the head camera pans ±170°), so the page shows
+// how far from the point the robot stopped and never the angle.
 const formatMeters = (value: number | null) => (value == null ? '-' : value.toFixed(2).replace('.', ','))
-const formatDeg = (value: number | null) => (value == null ? '-' : String(Math.round(value)))
+
+const sameId = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase()
+
+/** Who confirms the run on site: the one who pressed "Chạy tới điểm". */
+const starterName = (run: PoiCheckRunView) => run.startedByName?.trim() || 'người bấm chạy'
 
 const isRunActive = (run: PoiCheckRunView) =>
   run.status === 'Queued' || run.status === 'Running' || (run.status === 'Arrived' && run.result === null)
@@ -100,15 +110,134 @@ function BlockerNotice({
   )
 }
 
+function PhotoThumb({ url, size, alt }: { url: string; size: number; alt: string }) {
+  return (
+    <a href={evidenceFullSrc(url)} target="_blank" rel="noreferrer" style={{ width: size, height: size }}
+      className="block shrink-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-[#f8fafc] hover:border-[#2563eb]">
+      <img src={evidenceThumbSrc(url, size)} alt={alt} loading="lazy" className="size-full object-cover" />
+    </a>
+  )
+}
+
+/**
+ * The on-site answer of the one who started the run (ADR-0095, update 2026-12-10). That person walks with the robot
+ * holding the e-stop, so nobody else is asked: they take one photo with the phone camera and press Xác nhận or
+ * Không đạt. Keyed by run id, so a new run starts with no photo and no note.
+ */
+function OnSiteConfirmation({ run, poiRevisionId }: { run: PoiCheckRunView; poiRevisionId: string }) {
+  const userId = useAuthStore(state => state.user?.userId)
+  const confirm = useConfirmPoiCheckRunCamera(poiRevisionId)
+  const photos = useEvidencePhotos(() => confirm.reset(), 1)
+  const [note, setNote] = useState('')
+  const name = starterName(run)
+  const inputId = `on-site-photo-${run.id}`
+
+  if (run.status === 'Queued' || run.status === 'Running') {
+    return (
+      <section aria-label="Xác nhận tại chỗ" aria-disabled="true" className="rounded-lg border border-dashed border-[#cbd5e1] bg-white px-3 py-2.5 opacity-60">
+        <p className="text-[13px] text-[#475569]">Hiện khi robot đã tới · người xác nhận: <span className="font-semibold text-[#0f172a]">{name}</span></p>
+      </section>
+    )
+  }
+
+  if (run.status !== 'Arrived' || run.result !== null) return null
+
+  const arrived = (
+    <p className="text-[13px] font-medium text-[#0f172a]">Đã tới · lệch {formatMeters(run.distanceErrorM)} m</p>
+  )
+
+  if (!sameId(userId, run.startedByUserId)) {
+    return (
+      <section aria-label="Xác nhận tại chỗ" className="space-y-1.5">
+        {arrived}
+        <p role="status" className="text-[13px] text-[#334155]">Chờ <span className="font-semibold text-[#0f172a]">{name}</span> xác nhận tại chỗ</p>
+      </section>
+    )
+  }
+
+  const photo = photos.photos[0] ?? null
+  const busy = confirm.isPending || photos.uploading
+  const submit = (confirmed: boolean) => confirm.mutate({
+    runId: run.id,
+    confirmed,
+    note: note.trim() ? note.trim() : null,
+    photoUrl: photo,
+  })
+
+  return (
+    <section aria-label="Xác nhận tại chỗ" className="space-y-3">
+      {arrived}
+      <div>
+        <span className={labelClass}>Ảnh tại chỗ <span className="font-normal text-[#64748b]">(bắt buộc khi xác nhận đạt)</span></span>
+        {photo ? (
+          <div className="mt-1.5 flex items-start gap-2">
+            <PhotoThumb url={photo} size={96} alt="Ảnh tại chỗ" />
+            <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy} onClick={() => photos.remove(photo)}>
+              <X aria-hidden className="size-4" />Chụp lại
+            </button>
+          </div>
+        ) : photos.uploads.length > 0 ? (
+          photos.uploads.map(upload => (
+            <div key={upload.key} role="status" className="mt-1.5 flex min-h-12 items-center gap-2 text-[13px] text-[#475569]">
+              <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
+              <span>Đang tải ảnh lên… {upload.percent}%</span>
+              <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => photos.cancel(upload.key)}>Hủy tải</button>
+            </div>
+          ))
+        ) : (
+          <div className="mt-1.5">
+            <input id={inputId} type="file" accept="image/*" capture="environment" className="peer sr-only"
+              onChange={event => { photos.add(Array.from(event.target.files ?? []).slice(0, 1)); event.target.value = '' }} />
+            <label htmlFor={inputId}
+              className={`${buttonClass('secondary', 'lg')} min-h-12 w-full cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-[#5b9dc9] peer-focus-visible:ring-offset-2 sm:w-auto`}>
+              <Camera aria-hidden className="size-5" />Chụp ảnh tại chỗ
+            </label>
+          </div>
+        )}
+        {photos.problems.map(problem => <p key={problem} role="alert" className="mt-1 text-xs text-[#b23e18]">{problem}</p>)}
+      </div>
+      <div>
+        <label htmlFor={`on-site-note-${run.id}`} className={labelClass}>Ghi chú (tùy chọn)</label>
+        <input
+          id={`on-site-note-${run.id}`}
+          type="text"
+          className={`${inputClass} mt-1`}
+          placeholder="Ghi chú về vị trí dừng hoặc góc camera…"
+          value={note}
+          onChange={event => setNote(event.target.value)}
+        />
+      </div>
+      {confirm.isError && (
+        <p role="alert" className="text-xs font-semibold text-[#b23e31]">{errorText(confirm.error)}</p>
+      )}
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        <button
+          type="button"
+          className={`${buttonClass('primary', 'lg')} min-h-12`}
+          disabled={!photo || busy}
+          onClick={() => submit(true)}
+        >
+          Xác nhận
+        </button>
+        <button
+          type="button"
+          className={`${buttonClass('danger', 'lg')} min-h-12`}
+          disabled={busy}
+          onClick={() => submit(false)}
+        >
+          Không đạt
+        </button>
+      </div>
+    </section>
+  )
+}
+
 export function PoiRobotCheckPanel({ proposal }: { proposal: PoiVerificationQueueItem }) {
   const { revision } = proposal
   const checkRuns = usePoiCheckRuns(revision.id)
   const startRun = useStartPoiCheckRun(revision.id)
-  const confirmCamera = useConfirmPoiCheckRunCamera(revision.id)
   const cancelRun = useCancelPoiCheckRun(revision.id)
 
-  const [cameraChecked, setCameraChecked] = useState(false)
-  const [cameraNote, setCameraNote] = useState('')
   const [confirmCancelRun, setConfirmCancelRun] = useState<PoiCheckRunView | null>(null)
 
   const data = checkRuns.data
@@ -125,19 +254,8 @@ export function PoiRobotCheckPanel({ proposal }: { proposal: PoiVerificationQueu
   const showStartButton = !latestRun || isRunRetryable(latestRun)
   const startLabel = latestRun && isRunRetryable(latestRun) ? 'Chạy lại' : 'Chạy tới điểm'
 
-  const handleStart = () => {
-    setCameraChecked(false)
-    setCameraNote('')
-    startRun.mutate()
-  }
-
-  const handleCameraSubmit = (runId: string, confirmed: boolean) => {
-    confirmCamera.mutate({
-      runId,
-      confirmed,
-      note: cameraNote.trim() ? cameraNote.trim() : null,
-    })
-  }
+  // One click starts: the one who clicks is the one who confirms on site, so nothing is asked first.
+  const handleStart = () => startRun.mutate()
 
   return (
     <section aria-label={`Kiểm chứng ${revision.name}`} className="space-y-4 border-t border-[#f1f5f9] px-[18px] py-4">
@@ -216,78 +334,34 @@ export function PoiRobotCheckPanel({ proposal }: { proposal: PoiVerificationQueu
                 </div>
               )}
 
-              {latestRun.status === 'Arrived' && latestRun.result === null && (
-                <div className="space-y-3">
-                  <p className="text-[13px] font-medium text-[#0f172a]">
-                    Đã tới · lệch {formatMeters(latestRun.distanceErrorM)} m · {formatDeg(latestRun.yawErrorDeg)}°
-                  </p>
-                  <label className="flex cursor-pointer items-center gap-2 text-[13px] font-medium text-[#0f172a]">
-                    <input
-                      type="checkbox"
-                      className="size-4 rounded border-[#cbd5e1] text-[#2563eb] focus:ring-[#5b9dc9]"
-                      checked={cameraChecked}
-                      onChange={event => setCameraChecked(event.target.checked)}
-                    />
-                    <span>Hình camera đúng góc đã đặt</span>
-                  </label>
-                  <div>
-                    <label htmlFor={`camera-note-${latestRun.id}`} className={labelClass}>Ghi chú (tùy chọn)</label>
-                    <input
-                      id={`camera-note-${latestRun.id}`}
-                      type="text"
-                      className={`${inputClass} mt-1`}
-                      placeholder="Ghi chú về góc camera hoặc vị trí dừng…"
-                      value={cameraNote}
-                      onChange={event => setCameraNote(event.target.value)}
-                    />
-                  </div>
-                  {confirmCamera.isError && (
-                    <p role="alert" className="text-xs font-semibold text-[#b23e31]">{errorText(confirmCamera.error)}</p>
-                  )}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      className={buttonClass('primary', 'sm')}
-                      disabled={!cameraChecked || confirmCamera.isPending}
-                      onClick={() => handleCameraSubmit(latestRun.id, true)}
-                    >
-                      Xác nhận
-                    </button>
-                    <button
-                      type="button"
-                      className={buttonClass('danger', 'sm')}
-                      disabled={confirmCamera.isPending}
-                      onClick={() => handleCameraSubmit(latestRun.id, false)}
-                    >
-                      Không đạt
-                    </button>
-                  </div>
-                </div>
-              )}
+              <OnSiteConfirmation key={latestRun.id} run={latestRun} poiRevisionId={revision.id} />
 
               {latestRun.result === 'PASS' && (
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <ToneBadge tone="ok">Đã kiểm</ToneBadge>
-                    <span className="text-[13px] text-[#334155]">
-                      {formatDateTime(latestRun.finishedAt ?? latestRun.cameraConfirmedAt)} · lệch {formatMeters(latestRun.distanceErrorM)} m · {formatDeg(latestRun.yawErrorDeg)}°
-                    </span>
+                <div className="flex flex-wrap items-start gap-3">
+                  {latestRun.photoRef && <PhotoThumb url={latestRun.photoRef} size={64} alt="Ảnh tại chỗ" />}
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <ToneBadge tone="ok">Đã kiểm</ToneBadge>
+                      <span className="text-[13px] text-[#334155]">
+                        {formatDateTime(latestRun.cameraConfirmedAt ?? latestRun.finishedAt)} · lệch {formatMeters(latestRun.distanceErrorM)} m
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#475569]">Người xác nhận: <span className="font-medium text-[#0f172a]">{starterName(latestRun)}</span></p>
+                    {latestRun.cameraNote && <p className="text-xs text-[#475569]">Ghi chú: {latestRun.cameraNote}</p>}
                   </div>
-                  {latestRun.cameraNote && <p className="text-xs text-[#475569]">Ghi chú: {latestRun.cameraNote}</p>}
                 </div>
               )}
 
               {latestRun.status === 'Arrived' && latestRun.result === 'FAIL' && (
                 <p className="text-[13px] font-medium text-[#b23e31]">
-                  Không đạt · lệch {formatMeters(latestRun.distanceErrorM)} m · {formatDeg(latestRun.yawErrorDeg)}°
+                  Không đạt · lệch {formatMeters(latestRun.distanceErrorM)} m
                   {latestRun.cameraNote ? ` · ${latestRun.cameraNote}` : ''}
                 </p>
               )}
 
               {latestRun.status === 'Deviated' && (
                 <p className="text-[13px] font-medium text-[#b23e31]">
-                  {latestRun.failureMessage ||
-                    `Lệch ${formatMeters(latestRun.distanceErrorM)} m / ${formatDeg(latestRun.yawErrorDeg)}°`}
+                  {latestRun.failureMessage || `Lệch ${formatMeters(latestRun.distanceErrorM)} m`}
                 </p>
               )}
 
@@ -320,22 +394,25 @@ export function PoiRobotCheckPanel({ proposal }: { proposal: PoiVerificationQueu
                     <tr>
                       <th className="px-3 py-2 font-medium">Giờ</th>
                       <th className="px-3 py-2 font-medium">Robot</th>
+                      <th className="px-3 py-2 font-medium">Người chạy</th>
                       <th className="px-3 py-2 font-medium">Kết quả</th>
-                      <th className="px-3 py-2 font-medium">Độ lệch</th>
+                      <th className="px-3 py-2 font-medium whitespace-nowrap">Độ lệch (m)</th>
+                      <th className="px-3 py-2 font-medium">Ảnh</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#f1f5f9]">
                     {runs.map(run => {
                       const badge = runHistoryResultLabel(run)
-                      const deviation = run.distanceErrorM != null && run.yawErrorDeg != null
-                        ? `${formatMeters(run.distanceErrorM)} m · ${formatDeg(run.yawErrorDeg)}°`
-                        : '-'
                       return (
                         <tr key={run.id} className="bg-white text-[#334155]">
                           <td className="px-3 py-2 whitespace-nowrap tabular-nums">{formatDateTime(run.startedAt)}</td>
                           <td className="px-3 py-2 font-mono">{run.robotCode}</td>
+                          <td className="px-3 py-2 whitespace-nowrap">{run.startedByName?.trim() || '-'}</td>
                           <td className="px-3 py-2"><ToneBadge tone={badge.tone}>{badge.label}</ToneBadge></td>
-                          <td className="px-3 py-2 whitespace-nowrap tabular-nums">{deviation}</td>
+                          <td className="px-3 py-2 whitespace-nowrap tabular-nums">{formatMeters(run.distanceErrorM)}</td>
+                          <td className="px-3 py-1.5">
+                            {run.photoRef ? <PhotoThumb url={run.photoRef} size={40} alt={`Ảnh tại chỗ ${formatDateTime(run.startedAt)}`} /> : '-'}
+                          </td>
                         </tr>
                       )
                     })}

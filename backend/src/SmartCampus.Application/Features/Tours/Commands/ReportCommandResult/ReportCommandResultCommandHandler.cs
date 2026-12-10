@@ -20,7 +20,8 @@ namespace SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
 public sealed class ReportCommandResultCommandHandler(ITourManagementRepository repository, IRegistrationRepository registrations,
     IRouteRevisionRepository revisions, TimeProvider clock, ITourVoteRepository votes, MappingSessionLifecycle? mapping = null,
     IPoiCheckRunRepository? poiCheckRuns = null, FleetCommandSettings? settings = null,
-    ITechnicalNavAndPoiCheckNotifier? navNotifier = null)
+    ITechnicalNavAndPoiCheckNotifier? navNotifier = null, RouteRobotTestProgress? routeTests = null,
+    RobotLegEvidenceRecorder? legEvidence = null)
     : IRequestHandler<ReportCommandResultCommand, CommandResultAck>
 {
     public async Task<CommandResultAck> Handle(ReportCommandResultCommand result, CancellationToken ct)
@@ -36,6 +37,8 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
             return await HandleNavAsync(known.RobotId, result, ct);
         if (known.Purpose == RobotCommandPurposes.PoiCheck)
             return await HandlePoiCheckAsync(known.RobotId, result, ct);
+        if (known.Purpose == RobotCommandPurposes.RouteTest)
+            return await HandleRouteTestAsync(known.RobotId, result, ct);
 
         var tour = await registrations.LockTourAsync(known.TourId!.Value, ct) ?? throw new NotFoundException("Không tìm thấy Tour của lệnh.");
         var command = await repository.LockCommandAsync(result.CommandId, ct) ?? throw new NotFoundException("Không tìm thấy lệnh của robot này.", "COMMAND_NOT_FOUND");
@@ -56,6 +59,9 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
         var now = clock.GetUtcNow();
         var wasUnknown = command.State == RobotCommandStates.Unknown;
         Transition(command, result, now);
+        // ADR-0098: every TOUR leg that arrives is cumulative evidence for its route leg; it only records, never decides.
+        if (legEvidence is not null && command.Kind == RobotCommandKinds.GoTo && command.State == RobotCommandStates.Arrived)
+            await legEvidence.RecordTourArrivalAsync(tour, command, result.ArrivedPose, now, ct);
         var current = command.Kind == RobotCommandKinds.GoTo && !wasUnknown && tour.State == TourRuntime.Running &&
             tour.OperationalStatus == TourRuntime.Normal && tour.CurrentLegId == command.LegId;
         repository.AddEvent(new TourEvent
@@ -167,15 +173,7 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
 
         var now = clock.GetUtcNow();
         if (command.Kind == RobotCommandKinds.Cancel)
-        {
-            if (result.Phase == CommandResultPhases.Accepted && command.State == RobotCommandStates.Delivered)
-                command.CloseCancel(now);
-            else if (result.Phase == CommandResultPhases.Rejected && command.State == RobotCommandStates.Delivered)
-                command.Reject(now, result.Reason);
-            else if (command.IsOpen)
-                command.CloseCancel(now);
-            return new(true, false, command.State);
-        }
+            return StandaloneCancelResult(command, result, now);
 
         if (!command.IsOpen && result.Phase == CommandResultPhases.Terminal)
             return new(true, true, command.State);
@@ -288,6 +286,46 @@ public sealed class ReportCommandResultCommandHandler(ITourManagementRepository 
             navNotifier?.PoiCheckRunUpdated(run.Id, run.PoiRevisionId, run.ProposalId, run.Status, run.Result);
         }
 
+        return new(true, false, command.State);
+    }
+
+    /// <summary>
+    /// ADR-0098: a ROUTE_TEST result, handled like a POI_CHECK one (robot lock, the configuration checks, Cancel by target),
+    /// then the run moves leg by leg in <see cref="RouteRobotTestProgress"/>.
+    /// </summary>
+    private async Task<CommandResultAck> HandleRouteTestAsync(Guid robotId, ReportCommandResultCommand result, CancellationToken ct)
+    {
+        if (routeTests is null) throw NotAllowed();
+        if (poiCheckRuns is not null) await poiCheckRuns.LockPhysicalRobotAsync(robotId, ct);
+        var command = await repository.LockCommandAsync(result.CommandId, ct)
+            ?? throw new NotFoundException("Không tìm thấy lệnh của robot này.", "COMMAND_NOT_FOUND");
+        if (CheckConfigurationResult(command, result) is { } repeat) return repeat;
+
+        var now = clock.GetUtcNow();
+        if (command.Kind == RobotCommandKinds.Cancel)
+            return StandaloneCancelResult(command, result, now);
+        if (!command.IsOpen && result.Phase == CommandResultPhases.Terminal)
+            return new(true, true, command.State);
+
+        var wasUnknown = command.State == RobotCommandStates.Unknown;
+        Transition(command, result, now);
+        if (command.Kind == RobotCommandKinds.GoTo && !wasUnknown && !command.IsOpen)
+            await routeTests.OnGoToFinishedAsync(command, result.ArrivedPose, now, ct);
+        return new(true, false, command.State);
+    }
+
+    /// <summary>
+    /// A Cancel by targetCommandId outside a Tour (POI_CHECK, ROUTE_TEST): accepted or not, it has nothing left to do once
+    /// answered; a refusal is recorded as REJECTED.
+    /// </summary>
+    private static CommandResultAck StandaloneCancelResult(RobotCommand command, ReportCommandResultCommand result, DateTimeOffset now)
+    {
+        if (result.Phase == CommandResultPhases.Accepted && command.State == RobotCommandStates.Delivered)
+            command.CloseCancel(now);
+        else if (result.Phase == CommandResultPhases.Rejected && command.State == RobotCommandStates.Delivered)
+            command.Reject(now, result.Reason);
+        else if (command.IsOpen)
+            command.CloseCancel(now);
         return new(true, false, command.State);
     }
 

@@ -24,7 +24,9 @@ public sealed class StartPoiCheckRunCommandHandler(
     IPoiCheckRunRepository poiCheckRuns,
     FleetCommandSettings settings,
     TimeProvider clock,
-    ITechnicalNavAndPoiCheckNotifier? notifier = null)
+    ITechnicalNavAndPoiCheckNotifier? notifier = null,
+    ITourManagementRepository? tours = null,
+    IRouteRobotTestRepository? routeTests = null)
     : IRequestHandler<StartPoiCheckRunCommand, PoiCheckRunView>
 {
     public async Task<PoiCheckRunView> Handle(StartPoiCheckRunCommand command, CancellationToken ct)
@@ -44,45 +46,10 @@ public sealed class StartPoiCheckRunCommandHandler(
         var mapAreaName = revision.MapVersion.AreaKeyNavigation.DisplayName;
         var mapVersionNumber = revision.MapVersion.VersionNumber;
 
-        var candidates = (await poiCheckRuns.ListPhysicalRobotsWithNavStateAsync(ct))
-            .Where(r => !r.IsDeactivated &&
-                        r.AssignedMapVersionId == revision.MapVersionId &&
-                        r.RobotMapLoad?.LoadedMapVersionId == revision.MapVersionId)
-            .ToArray();
-
-        if (candidates.Length == 0)
-            throw new ConflictException($"Không có robot nào đã nạp bản đồ {mapAreaName} v{mapVersionNumber}.", "NO_READY_ROBOT");
-
-        var navOnCandidates = candidates.Where(r => r.NavActive).ToArray();
-        if (navOnCandidates.Length == 0)
-            throw new ConflictException($"Robot trên bản đồ {mapAreaName} v{mapVersionNumber} chưa bật Nav2.", "NAV_OFF");
-
-        Robot? chosen = null;
-        foreach (var candidate in navOnCandidates)
-        {
-            var locked = await poiCheckRuns.LockPhysicalRobotAsync(candidate.Id, ct);
-            if (locked is null || locked.IsDeactivated ||
-                locked.AssignedMapVersionId != revision.MapVersionId ||
-                locked.RobotMapLoad?.LoadedMapVersionId != revision.MapVersionId ||
-                !locked.NavActive)
-            {
-                continue;
-            }
-
-            if (locked.CurrentTourId is not null ||
-                await poiCheckRuns.HasActiveMappingSessionAsync(locked.Id, ct) ||
-                await poiCheckRuns.HasOpenPrimaryCommandAsync(locked.Id, ct) ||
-                await poiCheckRuns.HasOpenPoiCheckRunAsync(locked.Id, ct))
-            {
-                continue;
-            }
-
-            chosen = locked;
-            break;
-        }
-
-        if (chosen is null)
-            throw new ConflictException($"Robot trên bản đồ {mapAreaName} v{mapVersionNumber} đang bận thực hiện lệnh khác.", "ROBOT_BUSY");
+        // The robot conditions and their 409 codes are shared with the route test run (ADR-0098).
+        var chosen = (await RobotRunEligibility.ChooseAsync(new RobotRunSources(poiCheckRuns, tours, routeTests),
+            robot => robot.AssignedMapVersionId == revision.MapVersionId && robot.RobotMapLoad?.LoadedMapVersionId == revision.MapVersionId,
+            mapAreaName, mapVersionNumber, clock.GetUtcNow(), settings.AcceptWindow + settings.LegResultTimeout, lockChosen: true, ct)).Require();
 
         var now = clock.GetUtcNow();
         var goTo = RobotCommand.PoiCheckGoTo(

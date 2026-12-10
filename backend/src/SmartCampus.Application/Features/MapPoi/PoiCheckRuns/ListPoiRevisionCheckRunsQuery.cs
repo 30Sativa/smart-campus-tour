@@ -1,6 +1,7 @@
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.MapPoi;
@@ -9,7 +10,10 @@ public sealed record ListPoiRevisionCheckRunsQuery(Guid PoiRevisionId) : IReques
 
 public sealed class ListPoiRevisionCheckRunsQueryHandler(
     IPoiCheckRunRepository poiCheckRuns,
-    IMappingSessionRepository? mappingSessions = null)
+    FleetCommandSettings? settings = null,
+    TimeProvider? clock = null,
+    ITourManagementRepository? tours = null,
+    IRouteRobotTestRepository? routeTests = null)
     : IRequestHandler<ListPoiRevisionCheckRunsQuery, PoiRevisionCheckRunsView>
 {
     public async Task<PoiRevisionCheckRunsView> Handle(ListPoiRevisionCheckRunsQuery query, CancellationToken ct)
@@ -49,41 +53,14 @@ public sealed class ListPoiRevisionCheckRunsQueryHandler(
             return (false, "POI_NOT_PENDING", "Phiên bản POI này không còn ở trạng thái chờ kiểm chứng.", null);
         }
 
-        var robots = (await poiCheckRuns.ListPhysicalRobotsWithNavStateAsync(ct))
-            .Where(r => !r.IsDeactivated &&
-                        r.AssignedMapVersionId == revision.MapVersionId &&
-                        r.RobotMapLoad?.LoadedMapVersionId == revision.MapVersionId)
-            .ToArray();
-
-        if (robots.Length == 0)
-        {
-            return (false, "NO_READY_ROBOT",
-                $"Không có robot nào đã nạp bản đồ {mapAreaName} v{mapVersionNumber}.", null);
-        }
-
-        var openPoiCheckRobots = await poiCheckRuns.ListOpenPoiCheckRunRobotIdsAsync(ct);
-        var openPrimaryRobots = mappingSessions is null
-            ? new HashSet<Guid>()
-            : (await mappingSessions.ListOpenPrimaryCommandsAsync(ct)).Select(c => c.RobotId).ToHashSet();
-
-        var navOnRobots = robots.Where(r => r.NavActive).ToArray();
-        if (navOnRobots.Length == 0)
-        {
-            return (false, "NAV_OFF",
-                $"Robot trên bản đồ {mapAreaName} v{mapVersionNumber} chưa bật Nav2.", null);
-        }
-
-        foreach (var candidate in navOnRobots)
-        {
-            var busy = candidate.CurrentTourId is not null ||
-                       openPoiCheckRobots.Contains(candidate.Id) ||
-                       openPrimaryRobots.Contains(candidate.Id) ||
-                       await poiCheckRuns.HasActiveMappingSessionAsync(candidate.Id, ct);
-            if (!busy)
-                return (true, null, null, candidate);
-        }
-
-        return (false, "ROBOT_BUSY",
-            $"Robot trên bản đồ {mapAreaName} v{mapVersionNumber} đang bận thực hiện lệnh khác.", null);
+        // The same robot conditions and messages as start, without locks (shared with the route test run, ADR-0098).
+        var fleet = settings ?? new FleetCommandSettings();
+        var choice = await RobotRunEligibility.ChooseAsync(new RobotRunSources(poiCheckRuns, tours, routeTests),
+            robot => robot.AssignedMapVersionId == revision.MapVersionId && robot.RobotMapLoad?.LoadedMapVersionId == revision.MapVersionId,
+            mapAreaName, mapVersionNumber, (clock ?? TimeProvider.System).GetUtcNow(), fleet.AcceptWindow + fleet.LegResultTimeout,
+            lockChosen: false, ct);
+        if (choice.Robot is { } ready)
+            return (true, null, null, ready);
+        return (false, choice.Blocker?.Code, choice.Blocker?.Message, null);
     }
 }

@@ -158,7 +158,7 @@ describe('route tests for a newcomer (round 7)', () => {
     renderPage(<TechnicalRouteTestsPage />)
     fireEvent.click(await screen.findByRole('button', { name: /Đã đạt: 1/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Xem kết quả Tuyến thư viện' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi lần chạy mới' }))
+    // The change summary moved from the retired manual form to the route's own view.
     const summary = await screen.findByText(/So với phiên bản 1 \(17\/11 12:21\):/)
     expect(summary.closest('p')).toHaveTextContent('So với phiên bản 1 (17/11 12:21): 1 POI có phiên bản mới (Thư viện). Bản này đã có lần chạy đạt.')
     expect(summary.closest('p')).not.toHaveTextContent(/thêm|bớt|cần chạy thử lại/)
@@ -179,7 +179,10 @@ describe('route tests for a newcomer (round 7)', () => {
     const own = { ...baseRoute, revisionId: 'rev-2', revisionNumber: 2, configurationFingerprint: 'f1', verificationStatus: 'LEGS_INCOMPLETE', viewerChoosesNextStop: true,
       legCoverage: { requiredCount: 2, coveredCount: 1, missingLegs: [] }, stops: [stop('a2', 'Sảnh', 1)], effectiveTestRunId: 'run-1',
       testRuns: [run({ id: 'run-1', routeRevisionId: 'rev-1', checkedAt: '2026-11-17T06:00:00Z', traversedStopIds: ['a1', 'b1'],
-        traversedStops: [{ stopId: 'a1', stopOrder: 1, name: 'Sảnh cũ', poiRevisionId: 'p1' }, { stopId: 'b1', stopOrder: 2, name: 'Thư viện cũ', poiRevisionId: 'p2' }] })] }
+        traversedStops: [{ stopId: 'a1', stopOrder: 1, name: 'Sảnh cũ', poiRevisionId: 'p1' }, { stopId: 'b1', stopOrder: 2, name: 'Thư viện cũ', poiRevisionId: 'p2' }] })],
+      // No earlier save in this route's history: the "So với phiên bản trước" line (now in the route view, since the
+      // manual form was retired) would read rev-1 for its own reason; this test is only about the run's step names.
+      revisionHistory: [] }
     routeDetails = { 'rev-2': own }
     openResult(own)
     expect(await screen.findByText('Thứ tự đã đi: Bắt đầu → Sảnh cũ → Thư viện cũ → Kết thúc')).toBeInTheDocument()
@@ -208,7 +211,8 @@ describe('route tests for a newcomer (round 7)', () => {
     routeQueue = [{ ...baseRoute, revisionId: 'rev-2', revisionNumber: 2, configurationFingerprint: 'f1', verificationStatus: 'NOT_TESTED', stops: [stop('a2', 'Sảnh', 1)] }]
     renderPage(<TechnicalRouteTestsPage />)
     fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả Tuyến thư viện' }))
+    // The rule moved from the retired manual form to the route's own view.
+    fireEvent.click(await screen.findByRole('button', { name: 'Chạy thử Tuyến thư viện' }))
     expect(await screen.findByText(/Lần chạy mới nhất trên đường đi này là kết quả hiện tại, cho mọi phiên bản có cùng đường đi\./)).toBeInTheDocument()
     expect(screen.queryByText(/đang áp dụng|bản lưu/)).not.toBeInTheDocument()
   })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../api/client'
-import { credentialStatusLine, deploymentErrorText, mapUploadFieldErrors, miniPcText, poiVerifyErrors, routeTestErrors } from './technical-format'
+import { credentialStatusLine, deploymentErrorText, mapUploadFieldErrors, miniPcText, poiVerifyErrors } from './technical-format'
 import type { RobotCredentialView } from './api/technical'
 
 describe('map upload errors', () => {
@@ -36,10 +36,10 @@ describe('robot readiness refusals', () => {
     expect(deploymentErrorText(refusal('ROBOT_MAP_NOT_ASSIGNED'))).toMatch(/^Robot không đang gán bản đồ này\./)
   })
 
-  it('puts a POI or route readiness refusal beside the robot, in Vietnamese', () => {
+  // The manual route record (and routeTestErrors) was retired with the robot route test (schema v1.34).
+  it('puts a POI readiness refusal beside the robot, in Vietnamese', () => {
     expect(poiVerifyErrors(refusal('MAP_NOT_DEPLOYED', 'Robot amr-01 đang gán Tầng 6 · tang-6 · phiên bản 1, không phải bản đồ này.')))
       .toEqual({ robotCode: 'Robot amr-01 đang gán Tầng 6 · tang-6 · phiên bản 1, không phải bản đồ này.' })
-    expect(routeTestErrors(refusal('ROBOT_NOT_READY_FOR_ROUTE'))).toEqual({ robotCode: expect.stringMatching(/^Robot chưa sẵn sàng trên bản đồ của tuyến này/) })
   })
 
   it('puts a taken area name beside the name field', () => {

@@ -53,6 +53,8 @@ public partial class RouteRevision
 
     public virtual Route Route { get; set; } = null!;
 
+    public virtual ICollection<RouteRobotTestRun> RouteRobotTestRuns { get; set; } = new List<RouteRobotTestRun>();
+
     public virtual ICollection<RouteRevisionStop> RouteRevisionStops { get; set; } = new List<RouteRevisionStop>();
 
     public virtual RouteRevisionSubmission? RouteRevisionSubmission { get; set; }

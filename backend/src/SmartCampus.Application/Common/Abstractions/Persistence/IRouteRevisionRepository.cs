@@ -28,6 +28,8 @@ public interface IRouteRevisionRepository
     Task<IReadOnlyDictionary<Guid, PoiProposal>> LockPoiProposalsAsync(IReadOnlyCollection<Guid> proposalIds, CancellationToken ct);
     /// <summary>Untracked proposals with these ids, discarded or retired ones included.</summary>
     Task<IReadOnlyList<PoiProposal>> FindPoiProposalsAsync(IReadOnlyCollection<Guid> proposalIds, CancellationToken ct);
+    /// <summary>The current revision (PoiProposals.CurrentRevision) of each of these proposals, untracked (ADR-0098).</summary>
+    Task<IReadOnlyList<PoiProposalRevision>> FindCurrentPoiRevisionsAsync(IReadOnlyCollection<Guid> proposalIds, CancellationToken ct);
     /// <summary>The newest ROUTE_DEACTIVATED audit of this route with its actor's name, if any.</summary>
     Task<ActorStamp?> FindLastRouteDeactivationAsync(Guid routeId, CancellationToken ct);
     Task<PoiProposalRevision?> FindPoiRevisionAsync(Guid revisionId, CancellationToken ct);

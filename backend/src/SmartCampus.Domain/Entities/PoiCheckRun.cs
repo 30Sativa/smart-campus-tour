@@ -46,6 +46,8 @@ public partial class PoiCheckRun
 
     public DateTimeOffset? FinishedAt { get; set; }
 
+    public string? PhotoRef { get; set; }
+
     public virtual User? CameraConfirmedByUser { get; set; }
 
     public virtual MapVersion MapVersion { get; set; } = null!;

@@ -29,7 +29,7 @@ public sealed class DatabaseScaffoldMappingTests
                 "Invitations", "MapAreas", "MapDeploymentChecks", "MappingSessions", "MapVersions", "PoiImportReceipts", "PoiNarrationRequestReceipts",
                 "PoiNarrationRevisions", "PoiProposalRevisions",
                 "PoiCheckRuns", "PoiProposalSubmissions", "PoiProposals", "PoiVerificationRecords", "Pois", "RefreshTokens",
-                "RobotCommands", "RobotMapLoads", "Robots", "RosterEmailChangeRequests", "RosterRows", "Routes", "RouteRevisions", "RouteRevisionStops",
+                "RobotCommands", "RobotLegEvidence", "RobotMapLoads", "Robots", "RouteRobotTestLegs", "RouteRobotTestRuns", "RosterEmailChangeRequests", "RosterRows", "Routes", "RouteRevisions", "RouteRevisionStops",
                 "RouteRevisionSubmissions", "RouteTestRuns", "RouteStops", "RouteVariants", "TourAllowedBranches",
                 "TourEvents", "TourOperatorPresence", "TourRobotReservations", "TourScheduleBlocks", "TourStopLocks", "TourStopVisits", "TourStopVotes", "Tours", "UserRoles", "Users"
             }.OrderBy(name => name),
@@ -191,6 +191,48 @@ public sealed class DatabaseScaffoldMappingTests
 
         Assert.Contains(robot.GetIndexes(), index =>
             !index.IsUnique && index.GetDatabaseName() == "IX_Robots_LastHostId" && index.GetFilter() is not null);
+    }
+
+    [Fact]
+    public void Model_MapsRouteRobotTestRunsLegsAndEvidenceAsManyPerParent()
+    {
+        using var context = new ApplicationDbContext(Options);
+
+        // Filtered/plain unique indexes on RobotCommandId must not become one-to-one navigations (spec: collections).
+        foreach (var (dependent, principal, property) in new[]
+                 {
+                     (typeof(RouteRobotTestRun), typeof(RouteRevision), nameof(RouteRobotTestRun.RouteRevisionId)),
+                     (typeof(RouteRobotTestRun), typeof(MapVersion), nameof(RouteRobotTestRun.MapVersionId)),
+                     (typeof(RouteRobotTestRun), typeof(Robot), nameof(RouteRobotTestRun.RobotId)),
+                     (typeof(RouteRobotTestRun), typeof(User), nameof(RouteRobotTestRun.StartedByUserId)),
+                     (typeof(RouteRobotTestRun), typeof(RouteTestRun), nameof(RouteRobotTestRun.RouteTestRunId)),
+                     (typeof(RouteRobotTestLeg), typeof(RouteRobotTestRun), nameof(RouteRobotTestLeg.RunId)),
+                     (typeof(RouteRobotTestLeg), typeof(RobotCommand), nameof(RouteRobotTestLeg.RobotCommandId)),
+                     (typeof(RobotLegEvidence), typeof(MapVersion), nameof(RobotLegEvidence.MapVersionId)),
+                     (typeof(RobotLegEvidence), typeof(Tour), nameof(RobotLegEvidence.TourId)),
+                     (typeof(RobotLegEvidence), typeof(RouteRobotTestRun), nameof(RobotLegEvidence.RouteRobotTestRunId)),
+                     (typeof(RobotLegEvidence), typeof(RobotCommand), nameof(RobotLegEvidence.RobotCommandId)),
+                 })
+        {
+            var foreignKey = Assert.Single(context.Model.FindEntityType(dependent)!.GetForeignKeys(), key =>
+                key.PrincipalEntityType.ClrType == principal
+                && key.Properties.Select(item => item.Name).SequenceEqual(new[] { property }));
+            Assert.False(foreignKey.IsUnique, property);
+        }
+
+        var legs = context.Model.FindEntityType(typeof(RouteRobotTestLeg))!;
+        Assert.Equal("decimal(10,4)", legs.FindProperty(nameof(RouteRobotTestLeg.TargetX))!.GetColumnType().Replace(" ", ""));
+        Assert.Equal("decimal(9,6)", legs.FindProperty(nameof(RouteRobotTestLeg.TargetYaw))!.GetColumnType().Replace(" ", ""));
+        Assert.Equal(64, legs.FindProperty(nameof(RouteRobotTestLeg.FromNode))!.GetMaxLength());
+        Assert.Equal("RobotLegEvidence", context.Model.FindEntityType(typeof(RobotLegEvidence))!.GetTableName());
+
+        var photo = context.Model.FindEntityType(typeof(PoiCheckRun))!.FindProperty(nameof(PoiCheckRun.PhotoRef))!;
+        Assert.True(photo.IsNullable);
+        Assert.Equal(500, photo.GetMaxLength());
+        var method = context.Model.FindEntityType(typeof(RouteTestRun))!.FindProperty(nameof(RouteTestRun.VerificationMethod))!;
+        Assert.True(method.IsNullable);
+        Assert.Equal(20, method.GetMaxLength());
+        Assert.False(method.IsUnicode());
     }
 
     private static void AssertForeignKey<TDependent, TPrincipal>(

@@ -327,7 +327,8 @@ public sealed class DeploymentDatabaseTests
         Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.29.sql", "1.29"));
         Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.30.sql", "1.30"));
         Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.32.sql", "1.32"));
-        Assert.Equal("READY", await RunCurrentGuardAsync("snapshot-v1.33.sql", "1.33"));
+        Assert.Equal("UPGRADE_REQUIRED", await RunCurrentGuardAsync("snapshot-v1.33.sql", "1.33"));
+        Assert.Equal("READY", await RunCurrentGuardAsync("snapshot-v1.34.sql", "1.34"));
     }
 
     [SchemaV11Fact]
@@ -591,7 +592,8 @@ public sealed class DeploymentDatabaseTests
             .Replace("$(SchemaHashV130)", await SnapshotHashAsync("snapshot-v1.30.sql"))
             .Replace("$(SchemaHashV131)", await SnapshotHashAsync("snapshot-v1.31.sql"))
             .Replace("$(SchemaHashV132)", await SnapshotHashAsync("snapshot-v1.32.sql"))
-            .Replace("$(SchemaHash)", await SnapshotHashAsync("snapshot-v1.33.sql"));
+            .Replace("$(SchemaHashV133)", await SnapshotHashAsync("snapshot-v1.33.sql"))
+            .Replace("$(SchemaHash)", await SnapshotHashAsync("snapshot-v1.34.sql"));
         await using var command = new SqlCommand(guard, connection);
         return await command.ExecuteScalarAsync();
     }
@@ -643,6 +645,35 @@ public sealed class DeploymentDatabaseTests
             "GRANT UPDATE (RosterRowId) ON OBJECT::dbo.TourStopVotes TO campus_tour_app;",
             "GRANT UPDATE (Outcome) ON OBJECT::dbo.TourStopVisits TO smartcampus_api;",
             "GRANT UPDATE (Reason) ON OBJECT::dbo.TourStopLocks TO campus_tour_app;",
+        })
+        {
+            await using var database = await DatabaseWithReviewedGrantsAsync();
+            await database.ExecuteAsync(sql);
+
+            var error = await Assert.ThrowsAsync<SqlException>(() => RunCheckOnlyGrantsAsync(database));
+
+            Assert.Equal(51005, error.Number);
+        }
+    }
+
+    [SchemaV17Fact]
+    public async Task CheckOnly_RefusesRouteRobotTestAndPoiCheckPhotoGrantsThatAreMissingOrTooBroad()
+    {
+        foreach (var sql in new[]
+        {
+            "REVOKE UPDATE (PhotoRef) ON OBJECT::dbo.PoiCheckRuns FROM campus_tour_app;",
+            "REVOKE INSERT ON OBJECT::dbo.RouteRobotTestRuns FROM campus_tour_app;",
+            "REVOKE UPDATE (RouteTestRunId) ON OBJECT::dbo.RouteRobotTestRuns FROM campus_tour_app;",
+            "REVOKE UPDATE (RobotCommandId) ON OBJECT::dbo.RouteRobotTestLegs FROM campus_tour_app;",
+            "REVOKE SELECT ON OBJECT::dbo.RobotLegEvidence FROM campus_tour_app;",
+            "GRANT UPDATE (RobotId) ON OBJECT::dbo.RouteRobotTestRuns TO campus_tour_app;",
+            "GRANT UPDATE (StartedByUserId) ON OBJECT::dbo.RouteRobotTestRuns TO smartcampus_api;",
+            "GRANT UPDATE (FromNode) ON OBJECT::dbo.RouteRobotTestLegs TO campus_tour_app;",
+            "GRANT UPDATE ON OBJECT::dbo.RouteRobotTestLegs TO campus_tour_app;",
+            "GRANT UPDATE ([Within]) ON OBJECT::dbo.RobotLegEvidence TO campus_tour_app;",
+            "GRANT UPDATE (ArrivedAt) ON OBJECT::dbo.RobotLegEvidence TO smartcampus_api;",
+            "GRANT DELETE ON OBJECT::dbo.RouteRobotTestRuns TO campus_tour_app;",
+            "GRANT DELETE ON OBJECT::dbo.RobotLegEvidence TO campus_tour_app;",
         })
         {
             await using var database = await DatabaseWithReviewedGrantsAsync();

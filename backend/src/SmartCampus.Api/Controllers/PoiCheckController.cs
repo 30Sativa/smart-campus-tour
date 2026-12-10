@@ -25,11 +25,17 @@ public sealed class PoiCheckController(ISender sender) : ControllerBase
     public async Task<ActionResult<BaseResponse<PoiCheckRunView>>> GetCheckRun(Guid id, CancellationToken ct) =>
         Ok(BaseResponse.Ok(await sender.Send(new GetPoiCheckRunQuery(id), ct), "POI check run retrieved."));
 
+    /// <summary>
+    /// ADR-0095, update 2026-12-10: the starter's on-site answer, JSON <c>{ confirmed, note, photoUrl }</c>. The photo is not
+    /// sent here as a file: like a deployment check (ADR-0078) the browser uploads it with a signed evidence-photo upload
+    /// and sends its delivery URL. 403 <c>STARTER_ONLY</c>, 400 <c>PHOTO_REQUIRED</c>, 409 <c>RUN_NOT_ARRIVED</c>.
+    /// </summary>
     [HttpPost("poi-check-runs/{id:guid}/camera")]
     public async Task<ActionResult<BaseResponse<PoiCheckRunView>>> ConfirmCamera(
         Guid id, [FromBody] ConfirmPoiCheckCameraRequest request, CancellationToken ct) =>
-        Ok(BaseResponse.Ok(await sender.Send(new ConfirmPoiCheckCameraCommand(id, User.GetRequiredUserId(), request.Confirmed, request.Note), ct),
-            request.Confirmed ? "POI check camera confirmed." : "POI check camera rejected."));
+        Ok(BaseResponse.Ok(await sender.Send(
+                new ConfirmPoiCheckCameraCommand(id, User.GetRequiredUserId(), request.Confirmed, request.Note, request.PhotoUrl), ct),
+            request.Confirmed ? "POI check confirmed on site." : "POI check rejected on site."));
 
     [HttpPost("poi-check-runs/{id:guid}/cancel")]
     public async Task<ActionResult<BaseResponse<PoiCheckRunView>>> CancelCheckRun(Guid id, CancellationToken ct) =>

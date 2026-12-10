@@ -152,7 +152,7 @@ schema_version=$(sed -n 's/^ARG VERSION=\([0-9][0-9]*\.[0-9][0-9]*\)$/\1/p' back
 }
 schema_hash=$(sed 's/\r$//' "backend/database/smart-campus-tour-schema-v$schema_version.sql" | sha256sum | cut -d' ' -f1)
 
-schema_hash=$(sed 's/\r$//' backend/database/smart-campus-tour-schema-v1.33.sql | sha256sum | cut -d' ' -f1)
+schema_hash=$(sed 's/\r$//' backend/database/smart-campus-tour-schema-v1.34.sql | sha256sum | cut -d' ' -f1)
 stored_schema_hash=$(sql_as_sa -h -1 -W -Q "SET NOCOUNT ON; SELECT CONVERT(nvarchar(64), value) FROM SmartCampusTourV11.sys.extended_properties WHERE name=N'CampusTourBootstrapHash';" | tr -d '\r\n ')
 [[ "$stored_schema_hash" == "$schema_hash" ]] || {
   echo 'Unexpected initial schema hash in the disposable SQL database.' >&2
@@ -323,7 +323,14 @@ IF OBJECT_ID(N'dbo.RosterEmailChangeRequests', N'U') IS NULL
     OR COL_LENGTH(N'dbo.Robots',N'BridgeSeenAt') IS NULL
     OR NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.Robots')
         AND name=N'CK_Robots_BridgeVersion' AND is_disabled=0 AND is_not_trusted=0)
-    THROW 51001, 'Expected v1.33 registration, map/POI narration, route, robot confirmation, credential lifecycle, map assignment and Tour reservation, robot command, schedule block and system reservation release, POI discard, map retirement, POI narration approval, POI retirement, account avatar, viewer vote, evidence photo, robot self-load map, robot map scan, robot host identity, mapping first preview, nav control, POI check run and robot bridge version schema.', 1;
+    OR COL_LENGTH(N'dbo.PoiCheckRuns',N'PhotoRef') IS NULL
+    OR COL_LENGTH(N'dbo.RouteTestRuns',N'VerificationMethod') IS NULL
+    OR OBJECT_ID(N'dbo.RouteRobotTestRuns',N'U') IS NULL
+    OR OBJECT_ID(N'dbo.RouteRobotTestLegs',N'U') IS NULL
+    OR OBJECT_ID(N'dbo.RobotLegEvidence',N'U') IS NULL
+    OR NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotLegEvidence')
+        AND name=N'CK_RobotLegEvidence_Source' AND is_disabled=0 AND is_not_trusted=0)
+    THROW 51001, 'Expected v1.34 registration, map/POI narration, route, robot confirmation, credential lifecycle, map assignment and Tour reservation, robot command, schedule block and system reservation release, POI discard, map retirement, POI narration approval, POI retirement, account avatar, viewer vote, evidence photo, robot self-load map, robot map scan, robot host identity, mapping first preview, nav control, POI check run, robot bridge version and route robot test schema.', 1;
 IF (SELECT COUNT(*) FROM dbo.Users WHERE NormalizedUsername=N'DEPLOYMENT.ADMIN') <> 1
     THROW 51002, 'Seed must be idempotent.', 1;
 IF HAS_PERMS_BY_NAME('dbo.AuditLogs', 'OBJECT', 'INSERT') <> 1
@@ -358,6 +365,24 @@ IF HAS_PERMS_BY_NAME('dbo.MappingSessions', 'OBJECT', 'SELECT') <> 1
     OR HAS_PERMS_BY_NAME('dbo.MappingSessions', 'OBJECT', 'UPDATE') <> 0
     OR HAS_PERMS_BY_NAME('dbo.MappingSessions', 'OBJECT', 'DELETE') <> 1
     THROW 51012, 'Runtime mapping session permissions must be column-limited UPDATE, with DELETE only for an area delete (v1.29/v1.31, ADR-0097).', 1;
+IF HAS_PERMS_BY_NAME('dbo.PoiCheckRuns', 'OBJECT', 'UPDATE', 'PhotoRef', 'COLUMN') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestRuns', 'OBJECT', 'SELECT') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestRuns', 'OBJECT', 'INSERT') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestRuns', 'OBJECT', 'UPDATE', 'Status', 'COLUMN') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestRuns', 'OBJECT', 'UPDATE', 'RouteTestRunId', 'COLUMN') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestRuns', 'OBJECT', 'UPDATE') <> 0
+    OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestRuns', 'OBJECT', 'DELETE') <> 0
+    OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestLegs', 'OBJECT', 'SELECT') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestLegs', 'OBJECT', 'INSERT') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestLegs', 'OBJECT', 'UPDATE', 'RobotCommandId', 'COLUMN') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestLegs', 'OBJECT', 'UPDATE', 'Status', 'COLUMN') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestLegs', 'OBJECT', 'UPDATE') <> 0
+    OR HAS_PERMS_BY_NAME('dbo.RouteRobotTestLegs', 'OBJECT', 'DELETE') <> 0
+    OR HAS_PERMS_BY_NAME('dbo.RobotLegEvidence', 'OBJECT', 'SELECT') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.RobotLegEvidence', 'OBJECT', 'INSERT') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.RobotLegEvidence', 'OBJECT', 'UPDATE') <> 0
+    OR HAS_PERMS_BY_NAME('dbo.RobotLegEvidence', 'OBJECT', 'DELETE') <> 0
+    THROW 51013, 'Runtime route robot test and POI check photo permissions must be SELECT/INSERT with column-limited UPDATE and no DELETE (v1.34).', 1;
 IF HAS_PERMS_BY_NAME('dbo.MapVersions', 'OBJECT', 'SELECT') <> 1
     OR HAS_PERMS_BY_NAME('dbo.MapVersions', 'OBJECT', 'INSERT') <> 1
     OR HAS_PERMS_BY_NAME('dbo.MapVersions', 'OBJECT', 'UPDATE') <> 0

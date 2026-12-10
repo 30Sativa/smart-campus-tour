@@ -3,7 +3,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { notify, type ToastInput } from '../../components/ui/toast-store'
 import { versionedRoutesApi } from '../administration/routes/versioned-api'
 import { tourKeys } from '../administration/tours/hooks'
-import { technicalApi, type MapVersionItem, type RobotCredentialSecret, type RobotCredentialView, type ReleaseRobotInspectionInput, type RouteTestRunInput, type SetRobotDispatchInput } from './api/technical'
+import { technicalApi, type MapVersionItem, type RobotCredentialSecret, type RobotCredentialView, type ReleaseRobotInspectionInput, type SetRobotDispatchInput } from './api/technical'
+import { routeRobotTestApi, type RouteRobotTestRunStatus, type RouteRobotTestRunView } from './api/technical'
 import { diagnosticsApi } from './api/diagnostics-api'
 import { mappingSessionsApi, type MappingSessionView } from './api/mapping-sessions'
 import { duplicateAreaNames, mapShortLabel } from './poi-labels'
@@ -230,13 +231,6 @@ export function useRouteTestParticipants() {
   return useQuery({ queryKey: [...keys.routeTests, 'participants'], queryFn: technicalApi.listRouteTestParticipants })
 }
 
-export const useRecordRouteTest = () => useTechnicalMutation(
-  ({ run }: { routeName: string; run: RouteTestRunInput }) => technicalApi.recordRouteTest(run),
-  keys.routeTests,
-  ({ routeName, run }) => run.resultCode === 'PASS'
-    ? { title: `Đã ghi chạy thử đạt: ${routeName}`, detail: 'Kết quả do người kiểm tra nhập. Tuyến đã dùng được để tạo Tour.' }
-    : { tone: 'info', title: `Đã ghi chạy thử không đạt: ${routeName}`, detail: 'Staff cần tạo phiên bản mới nếu phải đổi tuyến.' })
-
 /**
  * The POI page reads its proposal and its Lịch sử tab (versions, checks, narration) under keys of their own, so every
  * POI write refreshes them as well; otherwise the tab keeps the old list until a reload.
@@ -462,8 +456,8 @@ export function useConfirmPoiCheckRunCamera(poiRevisionId: string) {
     client.invalidateQueries({ queryKey: ['technical', 'dashboard'] }),
   ])
   return useMutation({
-    mutationFn: ({ runId, confirmed, note }: { runId: string; confirmed: boolean; note: string | null }) =>
-      technicalApi.confirmPoiCheckRunCamera(runId, { confirmed, note }),
+    mutationFn: ({ runId, confirmed, note, photoUrl }: { runId: string; confirmed: boolean; note: string | null; photoUrl: string | null }) =>
+      technicalApi.confirmPoiCheckRunCamera(runId, { confirmed, note, photoUrl }),
     onSuccess: (_result, input) => {
       notify(input.confirmed
         ? { title: 'Đã xác nhận POI đạt' }
@@ -581,4 +575,87 @@ export function useUploadEditedMapPackage() {
     title: `Đã lưu ${mapShortLabel(map, duplicates)}`,
     detail: 'Bản chỉnh thành phiên bản mới của cùng khu vực; chưa nạp lên robot.',
   }))
+}
+
+/* ── Route test by robot (schema v1.34). Separate block so parallel POI work can append beside it. ── */
+
+const routeTestRunKeys = {
+  revision: (routeRevisionId: string) => ['technical', 'route-test-runs', 'revision', routeRevisionId] as const,
+  run: (runId: string) => ['technical', 'route-test-runs', 'run', runId] as const,
+  legs: (routeRevisionId: string) => ['technical', 'route-test-runs', 'legs', routeRevisionId] as const,
+}
+const ROUTE_TEST_RUN_POLL_MS = 3_000
+
+/** The robot is still on the run: waiting for it to take the command, or driving. */
+export const isOpenRouteTestRun = (status: RouteRobotTestRunStatus) => status === 'Queued' || status === 'Running'
+
+/** Whether a robot run can start on this revision (and why not), the robot that would drive it, and its runs, newest first. */
+export function useRouteRobotTestRuns(routeRevisionId: string) {
+  return useQuery({ queryKey: routeTestRunKeys.revision(routeRevisionId), queryFn: () => routeRobotTestApi.getRouteRobotTestRuns(routeRevisionId) })
+}
+
+/** How often each leg of the revision was driven on its map, by route tests and Tours, and how often within the threshold. */
+export function useRouteLegEvidence(routeRevisionId: string) {
+  return useQuery({ queryKey: routeTestRunKeys.legs(routeRevisionId), queryFn: () => routeRobotTestApi.getRouteLegEvidence(routeRevisionId) })
+}
+
+/** Everything a run can move: the revision's runs and legs, the route lists and details (PASS), the robots (busy) and the dashboard. */
+function useRouteTestRunRefresh() {
+  const client = useQueryClient()
+  return (routeRevisionId: string) => Promise.all([
+    routeTestRunKeys.revision(routeRevisionId), routeTestRunKeys.legs(routeRevisionId), keys.routeTests, keys.physicalRobots, ['technical', 'dashboard'],
+  ].map(queryKey => client.invalidateQueries({ queryKey })))
+}
+
+/**
+ * One run, read every 3 s while the robot is on it; nothing is read for a run that already ended. When a read finds the
+ * run just ended, the revision's list (canStart, the route's PASS) is re-read once, even if the hub signal is lost.
+ */
+export function useRouteRobotTestRun(run: Pick<RouteRobotTestRunView, 'id' | 'status'> | null) {
+  const client = useQueryClient()
+  const refresh = useRouteTestRunRefresh()
+  const runId = run?.id ?? ''
+  return useQuery({
+    queryKey: routeTestRunKeys.run(runId),
+    queryFn: async () => {
+      const before = client.getQueryData<RouteRobotTestRunView>(routeTestRunKeys.run(runId))
+      const next = await routeRobotTestApi.getRouteRobotTestRun(runId)
+      if (!isOpenRouteTestRun(next.status) && (!before || isOpenRouteTestRun(before.status))) void refresh(next.routeRevisionId)
+      return next
+    },
+    enabled: Boolean(run && isOpenRouteTestRun(run.status)),
+    refetchInterval: query => {
+      const status = query.state.data?.status
+      return status && !isOpenRouteTestRun(status) ? false : ROUTE_TEST_RUN_POLL_MS
+    },
+  })
+}
+
+/** Refusals (409) are shown by the caller beside the button; the list is re-read so its blocker matches the refusal. */
+export function useStartRouteRobotTestRun(routeRevisionId: string) {
+  const client = useQueryClient()
+  const refresh = useRouteTestRunRefresh()
+  return useMutation({
+    mutationFn: () => routeRobotTestApi.startRouteRobotTestRun(routeRevisionId),
+    onSuccess: run => {
+      client.setQueryData(routeTestRunKeys.run(run.id), run)
+      notify({ title: 'Đã gửi lệnh chạy thử tuyến', detail: 'Robot đi hết các điểm theo thứ tự của tuyến. Theo dõi từng chặng ngay tại đây.' })
+      return refresh(routeRevisionId)
+    },
+    onError: () => refresh(routeRevisionId),
+  })
+}
+
+export function useCancelRouteRobotTestRun(routeRevisionId: string) {
+  const client = useQueryClient()
+  const refresh = useRouteTestRunRefresh()
+  return useMutation({
+    mutationFn: (runId: string) => routeRobotTestApi.cancelRouteRobotTestRun(runId),
+    onSuccess: run => {
+      client.setQueryData(routeTestRunKeys.run(run.id), run)
+      notify({ tone: 'info', title: 'Đã hủy lần chạy thử tuyến', detail: 'Robot bỏ lệnh chạy thử đang chạy. Có thể chạy lại khi sẵn sàng.' })
+      return refresh(routeRevisionId)
+    },
+    onError: () => refresh(routeRevisionId),
+  })
 }

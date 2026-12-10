@@ -81,8 +81,9 @@ public sealed class InfrastructureDependencyInjectionTests
         Assert.Equal(TimeSpan.FromMinutes(15), settings.StartLateLimit);
         Assert.Equal(TimeSpan.FromMinutes(10), settings.StartEarlyLimit); // ADR-0050
         Assert.Equal(TimeSpan.FromSeconds(30), settings.AcceptWindow);
-        // ADR-0095: 0.5 m, heading not checked. The composition default once said 20° while the class said 180°.
-        Assert.Equal(0.5, settings.ArrivalToleranceMeters);
+        // ADR-0098: 0.7 m shared by the POI check and the route test (0.5 m under ADR-0095), heading not checked. The
+        // composition default once said 20° while the class said 180°.
+        Assert.Equal(0.7, settings.ArrivalToleranceMeters);
         Assert.Equal(180.0, settings.ArrivalToleranceDegrees);
         // No per-user console tracking yet: presence is unknown, never connected.
         Assert.Null(provider.GetRequiredService<IOperatorConsolePresence>().IsConnected(Guid.NewGuid()));

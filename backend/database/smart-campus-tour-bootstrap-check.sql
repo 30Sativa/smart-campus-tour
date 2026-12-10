@@ -13,6 +13,7 @@ DECLARE @v18 nvarchar(64) = N'$(SchemaHashV18)';
 DECLARE @v110 nvarchar(64) = N'$(SchemaHashV110)';
 DECLARE @v111 nvarchar(64) = N'$(SchemaHashV111)';
 DECLARE @v112 nvarchar(64) = N'$(SchemaHashV112)';
+DECLARE @v133 nvarchar(64) = N'$(SchemaHashV133)';
 DECLARE @v132 nvarchar(64) = N'$(SchemaHashV132)';
 DECLARE @v131 nvarchar(64) = N'$(SchemaHashV131)';
 DECLARE @v130 nvarchar(64) = N'$(SchemaHashV130)';
@@ -82,6 +83,7 @@ DECLARE @knownPriorHash bit = CASE WHEN @hash IN (
     @v115,
     @v116,
     @v117,
+    @v133,
     @v132,
     @v131,
     @v130,
@@ -394,8 +396,34 @@ DECLARE @v133ObjectsPresent bit = CASE WHEN @v132ObjectsPresent = 1 AND
         AND name=N'CK_Robots_BridgeVersion' AND is_disabled=0 AND is_not_trusted=0)
     THEN 1 ELSE 0 END;
 
-IF @schemaVersion = N'1.33' AND @v133ObjectsPresent = 1 AND (@hash = @current OR @knownPriorHash = 1)
+DECLARE @v134ObjectsPresent bit = CASE WHEN @v133ObjectsPresent = 1 AND
+    COL_LENGTH(N'dbo.PoiCheckRuns', N'PhotoRef') IS NOT NULL AND
+    COL_LENGTH(N'dbo.RouteTestRuns', N'VerificationMethod') IS NOT NULL AND
+    OBJECT_ID(N'dbo.RouteRobotTestRuns', N'U') IS NOT NULL AND
+    OBJECT_ID(N'dbo.RouteRobotTestLegs', N'U') IS NOT NULL AND
+    OBJECT_ID(N'dbo.RobotLegEvidence', N'U') IS NOT NULL AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.PoiCheckRuns')
+        AND name=N'CK_PoiCheckRuns_PhotoRef' AND is_disabled=0 AND is_not_trusted=0) AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RouteTestRuns')
+        AND name=N'CK_RouteTestRuns_VerificationMethod' AND is_disabled=0 AND is_not_trusted=0) AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotCommands')
+        AND name=N'CK_RobotCommands_Target' AND is_disabled=0 AND is_not_trusted=0 AND definition LIKE N'%ROUTE_TEST%') AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotLegEvidence')
+        AND name=N'CK_RobotLegEvidence_Source' AND is_disabled=0 AND is_not_trusted=0) AND
+    EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.RouteRobotTestRuns')
+        AND name=N'UX_RouteRobotTestRuns_OpenRobot' AND has_filter=1 AND is_unique=1) AND
+    EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.RouteRobotTestLegs')
+        AND name=N'UX_RouteRobotTestLegs_RobotCommand' AND has_filter=1 AND is_unique=1) AND
+    EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.RobotLegEvidence')
+        AND name=N'UQ_RobotLegEvidence_RobotCommand' AND is_unique=1)
+    THEN 1 ELSE 0 END;
+
+IF @schemaVersion = N'1.34' AND @v134ObjectsPresent = 1 AND (@hash = @current OR @knownPriorHash = 1)
     SELECT 'READY';
+ELSE IF @schemaVersion = N'1.34'
+    THROW 51001, 'Database schema version marker is 1.34 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
+ELSE IF @schemaVersion = N'1.33' AND @v133ObjectsPresent = 1 AND (@hash = @v133 OR @knownPriorHash = 1)
+    SELECT 'UPGRADE_REQUIRED';
 ELSE IF @schemaVersion = N'1.33'
     THROW 51001, 'Database schema version marker is 1.33 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
 ELSE IF @schemaVersion = N'1.32' AND @v132ObjectsPresent = 1 AND (@hash = @v132 OR @knownPriorHash = 1)
