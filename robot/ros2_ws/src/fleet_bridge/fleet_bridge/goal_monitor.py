@@ -36,6 +36,10 @@ class GoalMonitor:
         if self._monotonic() <= self._startup_until:
             self._seen_at_startup |= {goal for goal in ids if goal not in self._own}
 
+    def any_active(self, is_alive: Callable[[str], bool]) -> bool:
+        """A goal of any monitored action (own or not) is accepted, executing or canceling."""
+        return any(ids and is_alive(action) for action, ids in self._active.items())
+
     def classify(self, is_alive: Callable[[str], bool]) -> str | None:
         """Return a fault code, or None. A crashed server leaves its last status latched, so it must be alive."""
         live = {action: ids for action, ids in self._active.items() if ids and is_alive(action)}
