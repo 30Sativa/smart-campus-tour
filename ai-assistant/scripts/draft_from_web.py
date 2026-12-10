@@ -12,14 +12,16 @@ From inside ai-assistant/ (Windows: .venv/Scripts/python, Linux/macOS: .venv/bin
     --append            add the new facts to an existing draft (existing lines are kept)
     --overwrite         replace an existing draft
     --env-file PATH     GEMINI_API_KEY / GEMINI_MODEL (default ai-assistant/.env)
+    --model ID          another Gemini model for this run (e.g. when the default one is busy)
 
 Only the URLs given are read: no link is followed, a redirect to another site
 is refused and robots.txt is respected. Gemini extracts short facts and must
 copy, for each fact, the exact sentence of the page that supports it; a fact
-whose quote is not found in the page text is dropped, so the model cannot add
-a fact the page does not state. Every fact is written with its source URL and
-quote in an HTML comment (the assistant never sees comments), and the file is
-always status: draft. Approved files are never touched. A team member checks
+whose quote is not found in the page text, or that has a number its quote does
+not contain, is dropped. This stops invented quotes and numbers, not a fact that
+words its quote wrongly, so every fact is written with its source URL and quote
+in an HTML comment (the assistant never sees comments), and the file is always
+status: draft. Approved files are never touched. A team member checks
 each fact against its link and approves the file (content/README.md).
 """
 
@@ -30,6 +32,7 @@ import asyncio
 import json
 import re
 import sys
+import time
 import unicodedata
 import uuid
 from collections.abc import Callable
@@ -97,6 +100,10 @@ Fetch = Callable[[str], tuple[str, str]]  # url -> (final url, page text)
 
 class FetchError(Exception):
     pass
+
+
+class ModelError(Exception):
+    """The model could not be reached or answered with an error (after retries)."""
 
 
 @dataclass(frozen=True)
@@ -211,6 +218,15 @@ def quote_found(quote: str, page_text: str) -> bool:
     return len(q) >= MIN_QUOTE_CHARS and "..." not in q and "…" not in q and q in _norm(page_text)
 
 
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+
+
+def numbers_unsupported(fact: str, quote: str) -> list[str]:
+    """Numbers in the fact that its quote does not contain (digits compared without separators)."""
+    digits = lambda t: {re.sub(r"[.,]", "", n) for n in _NUMBER.findall(t)}  # noqa: E731
+    return sorted(digits(fact) - digits(quote))
+
+
 def _neutralize(text: str) -> str:
     return text.replace("<", "‹").replace(">", "›")
 
@@ -243,6 +259,8 @@ def extract(topic: str, pages: list[tuple[str, str]], generate: Generate,
             reason = "unknown source url"
         elif not quote_found(quote, by_url[url]):
             reason = "quote not found on the page"
+        elif missing := numbers_unsupported(text, quote):
+            reason = f"number not in its quote ({', '.join(missing)})"
         elif cc.EMAIL.search(text + quote) or cc.PHONE.search(text + quote):
             reason = "email or phone number"
         elif _unaccented(text):
@@ -377,6 +395,9 @@ def run(target: Target, urls: list[str], content_dir: Path, fetch: Fetch, genera
         return 1
     try:
         facts, questions = extract(meta["title"], pages, generate, log)
+    except ModelError as exc:
+        log(f"FAIL  model call failed ({exc}); nothing written, try again later")
+        return 1
     except (ValueError, KeyError, TypeError) as exc:
         log(f"FAIL  model answer unusable: {type(exc).__name__}: {exc}")
         return 1
@@ -399,18 +420,43 @@ def run(target: Target, urls: list[str], content_dir: Path, fetch: Fetch, genera
     return 0
 
 
-def gemini_generate(env_file: Path) -> tuple[Generate, str]:
+def gemini_generate(env_file: Path, model_override: str = "") -> tuple[Generate, str]:
     sys.path.insert(0, str(ROOT / "src"))
     from campus_assistant.config import load_dotenv
+    from campus_assistant.providers.base import ProviderError, ProviderTimeout, ProviderUnavailable
     from campus_assistant.providers.gemini import GeminiProvider
 
     env = load_dotenv(env_file)
-    key, model = env.get("GEMINI_API_KEY", "").strip(), env.get("GEMINI_MODEL", "").strip()
+    key, model = env.get("GEMINI_API_KEY", "").strip(), model_override or env.get("GEMINI_MODEL", "").strip()
     if not key or not model:
         raise SystemExit(f"GEMINI_API_KEY and GEMINI_MODEL must be set in {env_file}.")
     provider = GeminiProvider(key, model, thinking_level=env.get("GEMINI_THINKING_LEVEL", "low"),
                               response_schema=DRAFT_SCHEMA)
-    return (lambda system, user: asyncio.run(provider.generate(system, user, 90))), provider.model
+
+    def generate(system: str, user: str) -> str:
+        try:
+            return with_retries(lambda: asyncio.run(provider.generate(system, user, 90)),
+                                (ProviderUnavailable, ProviderTimeout))
+        except ProviderError as exc:
+            raise ModelError(str(exc) or type(exc).__name__) from exc
+
+    return generate, provider.model
+
+
+def with_retries(call: Callable[[], str], transient: tuple[type[Exception], ...], attempts: int = 3,
+                 wait_s: float = 10.0, sleep: Callable[[float], None] = time.sleep,
+                 log: Callable[[str], None] = print) -> str:
+    """Retry a model call a few times when the provider is busy (HTTP 429/503) or slow."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return call()
+        except transient as exc:
+            if attempt == attempts:
+                raise
+            reason = str(exc) or type(exc).__name__
+            log(f"wait  model busy ({reason}), retry {attempt}/{attempts - 1} in {wait_s * attempt:.0f}s")
+            sleep(wait_s * attempt)
+    raise AssertionError("unreachable")
 
 
 def read_urls_file(path: Path) -> list[str]:
@@ -434,6 +480,7 @@ def main(argv: list[str] | None = None) -> int:
     group.add_argument("--overwrite", action="store_true")
     ap.add_argument("--content", type=Path, default=ROOT / "content")
     ap.add_argument("--env-file", type=Path, default=ROOT / ".env")
+    ap.add_argument("--model", default="", help="Gemini model id instead of GEMINI_MODEL")
     args = ap.parse_args(argv)
     urls = list(args.urls)
     if args.urls_file:
@@ -444,7 +491,7 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as exc:
         print(f"FAIL  {exc}")
         return 1
-    generate, model = gemini_generate(args.env_file)
+    generate, model = gemini_generate(args.env_file, args.model.strip())
     code = run(target, urls, args.content, fetch_page, generate, f"trích bằng {model}")
     if code == 0:
         print("Next: open each source link, check every fact (content/README.md), then run scripts/verify.")
