@@ -63,6 +63,10 @@ Astra Pro depth (cao ~0.27 m) ─ /robot_01/camera/depth/points ► depth_obstac
    driver astra_camera, namespace /robot_01/camera, chỉ depth (không RGB/IR/UVC)
 ```
 
+Chế độ camera (mục 6.5): `camera/depth/points` + `scan` + `odom` ► `depth_lidar_filter` ►
+`camera/depth/points_unexplained` ► đánh dấu trong hai lớp depth (local và global). Cloud gốc vào
+nguồn `floor_clearing` của cả hai lớp, chỉ xoá.
+
 - Camera là cảm biến **phụ** (ADR-0001 `docs/decisions/0001-lidar-primary-astra-supplementary.md`).
   Nó chỉ vào **local costmap**. Không vào AMCL, không vào global costmap. Nav2 không phụ thuộc vào nó.
 - Mỗi cảm biến có `ObstacleLayer` riêng, gộp bằng MAX. Vì vậy tia LiDAR không xoá được vết do
