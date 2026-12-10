@@ -45,7 +45,7 @@ public sealed class GlobalExceptionHandler(
             ForbiddenException forbiddenException => (
                 StatusCodes.Status403Forbidden,
                 forbiddenException.Message,
-                null),
+                forbiddenException.Code is null ? null : (object?)new { code = forbiddenException.Code }),
             NotFoundException notFoundException => (
                 StatusCodes.Status404NotFound,
                 notFoundException.Message,
@@ -136,9 +136,11 @@ public sealed class GlobalExceptionHandler(
             failure.ErrorCode is MapPoiErrorCodes.CameraPresetInvalid or MapPoiErrorCodes.PoseClearanceInsufficient
                 or MapPoiErrorCodes.PoiTooCloseToExisting or Application.Features.Mapping.MappingErrorCodes.PackageInvalid);
 
-    /// <summary>ADR-0079: a missing narration on POI create is a 400 the web can recognise by its code.</summary>
+    /// <summary>ADR-0079: a missing narration on POI create is a 400 the web can recognise by its code; so is a POI check
+    /// confirmed PASS without its on-site photo (ADR-0095, update 2026-12-10).</summary>
     private static FluentValidation.Results.ValidationFailure? BadRequestFailure(ValidationException exception) =>
         exception.Errors.FirstOrDefault(failure => failure.ErrorCode is MapPoiErrorCodes.NarrationRequired
+            or PoiCheckRunCodes.PhotoRequired
             or Application.Features.Mapping.MappingErrorCodes.PreviewInvalid);
 
     private static IReadOnlyDictionary<string, string[]> CreateValidationErrors(

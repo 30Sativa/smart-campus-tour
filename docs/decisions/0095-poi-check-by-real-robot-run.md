@@ -114,3 +114,35 @@ With web-controlled navigation ([ADR-0094](0094-navigation-start-stop-from-web.m
 - **Positive:** POI verification is now backed by actual robot navigation and measured pose error (`DistanceErrorM`, `YawErrorDeg`) plus human camera confirmation, eliminating unverified manual ticks.
 - **Positive:** `arrivedPose` on all `GoTo` `ARRIVED` results and `Cancel.targetCommandId` establish reusable primitives for future automated route verification.
 - **Negative / Trade-off:** Pending POI revisions can no longer be verified offline without a ready robot with `NavActive = true` on the target map version.
+
+## Update 2026-12-10: the starter confirms on site with a photo
+
+After the field test of 10/12/2026 the team lead changed the confirmation step. Sections 2 and 5 above stay as history
+where they differ; this section is the current rule.
+
+- **Starter = confirmer.** There is no separate companion or second account (no `CompanionUserId`, no companion
+  endpoint). The Technical Staff member who presses "Chạy tới điểm" walks with the robot holding the e-stop and is the
+  only one who may answer for the run: `POST /api/technical/poi-check-runs/{id}/camera` by anyone other than the run's
+  `StartedByUserId` is `403` with `errors.code = STARTER_ONLY`. "Chạy tới điểm" asks nothing: one click starts.
+  `PoiCheckRunView` gains `startedByName` (and the list query returns it) so the page can say who confirms.
+- **Photo required on PASS.** The body is `{ "confirmed": true | false, "note"?: string, "photoUrl"?: string }`. The photo
+  is not sent as multipart: as for deployment checks (ADR-0078) the browser uploads it through the signed
+  `POST /api/technical/evidence-photo-upload` and sends the delivery URL, validated with
+  `TechnicalEvidencePhotos.Normalize` (exactly one photo, uploaded by this account to this cloud). `confirmed: true`
+  without it is `400` with `errors.code = PHOTO_REQUIRED`; `confirmed: false` takes an optional photo and records
+  `Result = 'FAIL'`, `FailureCode = 'ON_SITE_REJECTED'` (replaces `CAMERA_REJECTED` for new rows; old rows keep theirs).
+  The photo is stored in `dbo.PoiCheckRuns.PhotoRef` (schema v1.34) and returned as `photoRef`; the note stays in
+  `CameraNote`, and `CameraConfirmedAt` / `CameraConfirmedByUserId` record when and by whom. On PASS the photo is also
+  written to the `PoiVerificationRecord`'s `EvidencePhotoUrlsJson`, so the POI's "Đã kiểm" result shows it.
+- **Threshold.** `FleetCommands:ArrivalToleranceMeters` becomes `0.7` m, shared by the POI check and the route test.
+  `ArrivalToleranceDegrees` stays `180`: the body heading is recorded (`YawErrorDeg`) but not checked, because the head
+  camera pans ±170° and aims at the POI from any arrival heading. The web shows the distance only
+  ("Đã tới · lệch 0,12 m"), never the angle. The server's Deviated reason keeps its form
+  ("Lệch 0,82 m / 12° (ngưỡng 0,70 m)").
+- **Page (mobile, 390 px).** While the run is Queued/Running the confirmation block is shown dimmed with
+  "Hiện khi robot đã tới · người xác nhận: <tên>". On Arrived the starter gets one camera input
+  (`accept="image/*" capture="environment"`), a note and two finger-size buttons "Xác nhận" (disabled until the photo is
+  uploaded) and "Không đạt"; any other account sees "Chờ <tên> xác nhận tại chỗ". Deviated/Failed/TimedOut hide the
+  block and keep the reason with "Chạy lại". The run history lists time, robot, starter, result, distance (m) and the
+  photo thumbnail.
+- The initial pose is still set by hand in RViz after Start Nav (`robot/README.md`); `nav2_params` are unchanged.

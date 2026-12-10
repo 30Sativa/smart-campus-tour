@@ -462,8 +462,8 @@ export function useConfirmPoiCheckRunCamera(poiRevisionId: string) {
     client.invalidateQueries({ queryKey: ['technical', 'dashboard'] }),
   ])
   return useMutation({
-    mutationFn: ({ runId, confirmed, note }: { runId: string; confirmed: boolean; note: string | null }) =>
-      technicalApi.confirmPoiCheckRunCamera(runId, { confirmed, note }),
+    mutationFn: ({ runId, confirmed, note, photoUrl }: { runId: string; confirmed: boolean; note: string | null; photoUrl: string | null }) =>
+      technicalApi.confirmPoiCheckRunCamera(runId, { confirmed, note, photoUrl }),
     onSuccess: (_result, input) => {
       notify(input.confirmed
         ? { title: 'Đã xác nhận POI đạt' }

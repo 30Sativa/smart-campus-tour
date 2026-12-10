@@ -284,6 +284,10 @@ export type PoiCheckRunView = {
   cameraNote: string | null
   result: 'PASS' | 'FAIL' | null
   finishedAt: string | null
+  /** ADR-0095 update 2026-12-10: the one who pressed "Chạy tới điểm" is also the one who confirms on site. */
+  startedByName: string | null
+  /** The on-site photo (an ADR-0078 evidence-photo URL); required on PASS, optional on FAIL. */
+  photoRef: string | null
 }
 
 export type PoiRevisionCheckRunsView = {
@@ -546,7 +550,8 @@ export const technicalApi = {
     apiClient<Envelope<PoiRevisionCheckRunsView>>(`/api/technical/poi-revisions/${poiRevisionId}/check-runs`).then(response => response.data!),
   startPoiCheckRun: (poiRevisionId: string) =>
     apiClient<Envelope<PoiCheckRunView>>(`/api/technical/poi-revisions/${poiRevisionId}/check-runs`, { method: 'POST' }).then(response => response.data!),
-  confirmPoiCheckRunCamera: (runId: string, input: { confirmed: boolean; note: string | null }) =>
+  /** Only the run's starter may answer (403 STARTER_ONLY); `confirmed: true` needs `photoUrl` (400 PHOTO_REQUIRED). */
+  confirmPoiCheckRunCamera: (runId: string, input: { confirmed: boolean; note: string | null; photoUrl: string | null }) =>
     apiClient<Envelope<PoiCheckRunView>>(`/api/technical/poi-check-runs/${runId}/camera`, { method: 'POST', json: input }).then(response => response.data!),
   cancelPoiCheckRun: (runId: string) =>
     apiClient<Envelope<PoiCheckRunView>>(`/api/technical/poi-check-runs/${runId}/cancel`, { method: 'POST' }).then(response => response.data!),

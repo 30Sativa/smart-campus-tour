@@ -5,9 +5,11 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SmartCampus.Application;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
+using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.MapPoi;
 using SmartCampus.Application.Features.RobotCredentials;
+using SmartCampus.Application.Features.TechnicalEvidence;
 using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
 using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
 using SmartCampus.Domain.Entities;
@@ -19,6 +21,7 @@ namespace SmartCampus.IntegrationTests;
 public sealed class PoiCheckAndNavSqlTests
 {
     private const string RobotCode = "amr_poicheck";
+    private const string EvidenceCloud = "demo-cloud";
 
     [SchemaV11Fact]
     public async Task V132UpgradePatch_FromV131Snapshot_AppliesIdempotently_AndUpdatesVersion()
@@ -62,12 +65,31 @@ public sealed class PoiCheckAndNavSqlTests
         Assert.True(arrived.DistanceErrorM!.Value <= 0.5);
         Assert.True(arrived.YawErrorDeg!.Value <= 20.0);
 
-        var confirmed = await h.Send(new ConfirmPoiCheckCameraCommand(run.Id, h.TechnicalId, true, "Camera OK"));
-        Assert.Equal(PoiCheckRunResults.Pass, confirmed.Result);
+        // ADR-0095 update 2026-12-10: only the starter confirms, and a PASS carries the starter's on-site photo.
+        var photo = TechnicalEvidencePhotos.StoredUrl(EvidenceCloud, TechnicalEvidencePhotos.PublicIdFor(h.TechnicalId, Guid.NewGuid()));
+        var notStarter = await Assert.ThrowsAsync<ForbiddenException>(() =>
+            h.Send(new ConfirmPoiCheckCameraCommand(run.Id, h.OtherTechnicalId, true, "Camera OK", photo)));
+        Assert.Equal(PoiCheckRunCodes.StarterOnly, notStarter.Code);
 
+        var confirmed = await h.Send(new ConfirmPoiCheckCameraCommand(run.Id, h.TechnicalId, true, "Camera OK", photo));
+        Assert.Equal(PoiCheckRunResults.Pass, confirmed.Result);
+        Assert.Equal(photo, confirmed.PhotoRef);
+        Assert.Equal("Tech", confirmed.StartedByName);
+
+        Assert.Equal(photo, await h.Database.ScalarAsync<string>(
+            $"SELECT PhotoRef FROM dbo.PoiCheckRuns WHERE Id = '{run.Id}';"));
+        Assert.Equal(h.TechnicalId, await h.Database.ScalarAsync<Guid>(
+            $"SELECT CameraConfirmedByUserId FROM dbo.PoiCheckRuns WHERE Id = '{run.Id}';"));
         var method = await h.Database.ScalarAsync<string>(
             $"SELECT VerificationMethod FROM dbo.PoiVerificationRecords WHERE ProposalRevisionId = '{h.RevisionId}';");
         Assert.Equal(PoiVerificationMethods.RobotRun, method);
+        Assert.Equal([photo], TechnicalEvidencePhotos.Read(await h.Database.ScalarAsync<string>(
+            $"SELECT EvidencePhotoUrlsJson FROM dbo.PoiVerificationRecords WHERE ProposalRevisionId = '{h.RevisionId}';")));
+
+        var history = await h.Send(new ListPoiRevisionCheckRunsQuery(h.RevisionId));
+        var listed = Assert.Single(history.Runs);
+        Assert.Equal("Tech", listed.StartedByName);
+        Assert.Equal(photo, listed.PhotoRef);
     }
 
     [SchemaV11Fact]
@@ -117,6 +139,7 @@ public sealed class PoiCheckAndNavSqlTests
         public SchemaV11Tests.TestDatabase Database { get; }
         public ServiceProvider Services { get; }
         public Guid TechnicalId { get; }
+        public Guid OtherTechnicalId { get; }
         public Guid RobotId { get; }
         public Guid MapVersionId { get; }
         public string MapKey { get; }
@@ -126,11 +149,13 @@ public sealed class PoiCheckAndNavSqlTests
 
         private readonly IFleetTelemetryStore telemetry;
 
-        private Harness(SchemaV11Tests.TestDatabase db, ServiceProvider services, Guid technicalId, Guid robotId, Guid mapVersionId, string mapKey, Guid revisionId)
+        private Harness(SchemaV11Tests.TestDatabase db, ServiceProvider services, Guid technicalId, Guid otherTechnicalId, Guid robotId,
+            Guid mapVersionId, string mapKey, Guid revisionId)
         {
             Database = db;
             Services = services;
             TechnicalId = technicalId;
+            OtherTechnicalId = otherTechnicalId;
             RobotId = robotId;
             MapVersionId = mapVersionId;
             MapKey = mapKey;
@@ -145,7 +170,11 @@ public sealed class PoiCheckAndNavSqlTests
             var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:DefaultConnection"] = db.ConnectionString,
-                ["FleetCommands:Enabled"] = "false"
+                ["FleetCommands:Enabled"] = "false",
+                // ADR-0078: the on-site photo of a PASS is accepted only with Cloudinary configured.
+                ["Cloudinary:CloudName"] = EvidenceCloud,
+                ["Cloudinary:ApiKey"] = "123456789012345",
+                ["Cloudinary:ApiSecret"] = "integration-cloudinary-secret"
             }).Build();
             services.AddLogging();
             services.AddApplication();
@@ -156,13 +185,15 @@ public sealed class PoiCheckAndNavSqlTests
             var provider = services.BuildServiceProvider();
 
             var techId = Guid.NewGuid();
+            var otherTechId = Guid.NewGuid();
             var staffId = Guid.NewGuid();
             var robotId = Guid.NewGuid();
             await db.ExecuteAsync($"""
                 INSERT INTO dbo.Users(Id, Username, NormalizedUsername, FullName, PasswordHash, IsActive, CreatedAt)
                 VALUES ('{techId}', 'tech', 'TECH', 'Tech', 0x01, 1, '2026-12-09T10:00:00Z'),
+                       ('{otherTechId}', 'tech2', 'TECH2', 'Tech Two', 0x01, 1, '2026-12-09T10:00:00Z'),
                        ('{staffId}', 'staff', 'STAFF', 'Staff', 0x01, 1, '2026-12-09T10:00:00Z');
-                INSERT INTO dbo.UserRoles(UserId, Role) VALUES ('{techId}', 'TechnicalStaff'), ('{staffId}', 'Staff');
+                INSERT INTO dbo.UserRoles(UserId, Role) VALUES ('{techId}', 'TechnicalStaff'), ('{otherTechId}', 'TechnicalStaff'), ('{staffId}', 'Staff');
                 """);
 
             async Task<T> SendInScope<T>(IRequest<T> request)
@@ -205,7 +236,7 @@ public sealed class PoiCheckAndNavSqlTests
             await SendInScope(new SubmitPoiProposalCommand(staffId, poi.Id, new SubmitPoiProposalRequest(
                 Guid.NewGuid(), poi.CurrentRevision, poi.RowVersion)));
 
-            return new Harness(db, provider, techId, actualRobotId, map.Id, map.MapKey, poi.Revision.Id);
+            return new Harness(db, provider, techId, otherTechId, actualRobotId, map.Id, map.MapKey, poi.Revision.Id);
         }
 
         public async Task EnableNavAsync()
