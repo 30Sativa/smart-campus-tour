@@ -78,15 +78,19 @@ export function rowsToRoster(fileName: string, rows: SheetRow[]): ImportResult {
   if (headerAt < 0) return fail(fileName, { row: null, column: null, message: 'File không có dữ liệu.' })
   const header = rows[headerAt]
   const keys = header.cells.map(cell => fold(cell ?? ''))
-  const nameCol = keys.findIndex(key => NAME_HEADERS.has(key))
-  const classCol = keys.findIndex(key => CLASS_HEADERS.has(key))
-  const typeCol = keys.indexOf('loaidong')
-  const emailCol = keys.indexOf('email')
   const issues: ImportIssue[] = []
-  for (const [column, index] of [['LoaiDong', typeCol], ['HoTen', nameCol], ['Email', emailCol]] as const) {
-    if (index < 0) issues.push({ row: header.rowNumber, column, message: `Thiếu cột ${column}. Tải file mẫu và giữ nguyên dòng tiêu đề LoaiDong, HoTen, Email, Lop.` })
-    else if (keys.filter(key => key === keys[index]).length > 1) issues.push({ row: header.rowNumber, column, message: `Cột ${column} bị trùng.` })
+  // Two headers for one field (e.g. "HoTen" and "Name", or two "Lop") would
+  // silently read whichever comes first, so any such pair refuses the file.
+  const columnFor = (column: Exclude<ImportIssue['column'], null>, matches: (key: string) => boolean, required: boolean) => {
+    const found = keys.flatMap((key, index) => matches(key) ? [index] : [])
+    if (!found.length && required) issues.push({ row: header.rowNumber, column, message: `Thiếu cột ${column}. Tải file mẫu và giữ nguyên dòng tiêu đề LoaiDong, HoTen, Email, Lop.` })
+    else if (found.length > 1) issues.push({ row: header.rowNumber, column, message: `Cột ${column} bị trùng.` })
+    return found[0] ?? -1
   }
+  const typeCol = columnFor('LoaiDong', key => key === 'loaidong', true)
+  const nameCol = columnFor('HoTen', key => NAME_HEADERS.has(key), true)
+  const emailCol = columnFor('Email', key => key === 'email', true)
+  const classCol = columnFor('Lop', key => CLASS_HEADERS.has(key), false)
   if (issues.length) return fail(fileName, ...issues)
   const roster: RosterRow[] = []
   /** Email → the file row where it first appeared, so a duplicate names that row. */

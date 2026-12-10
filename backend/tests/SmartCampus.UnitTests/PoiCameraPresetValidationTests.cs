@@ -10,7 +10,7 @@ public sealed class PoiCameraPresetValidationTests
 
     public static TheoryData<IValidator, Func<string, object>> WritePaths => new()
     {
-        { new CreatePoiProposalCommandValidator(), camera => new CreatePoiProposalCommand(Guid.NewGuid(), new(Guid.NewGuid(), Draft(camera))) },
+        { new CreatePoiProposalCommandValidator(), camera => new CreatePoiProposalCommand(Guid.NewGuid(), new(Guid.NewGuid(), Draft(camera), PoiTestNarration.Draft)) },
         { new CreatePoiRevisionCommandValidator(), camera => new CreatePoiRevisionCommand(Guid.NewGuid(), Guid.NewGuid(), new(Guid.NewGuid(), 1, "AAAA", Draft(camera))) },
     };
 

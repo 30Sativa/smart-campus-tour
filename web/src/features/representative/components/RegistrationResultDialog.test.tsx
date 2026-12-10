@@ -39,7 +39,7 @@ describe('registration completion popup', () => {
     expect(location.state).toEqual({ otherState: 'keep' })
     expect(location.path).toBe('/dai-dien/dang-ky/registration')
   })
-  it.each([['updated', 'Đã lưu thay đổi'], ['resubmitted', 'Đã gửi lại đăng ký']] as const)('offers the roster after %s', async (kind, title) => {
+  it.each([['updated', 'Đã lưu thay đổi'], ['resubmitted', 'Đã gửi lại đăng ký'], ['reregistered', 'Đã đăng ký lại']] as const)('offers the roster after %s', async (kind, title) => {
     setup({ id: 'registration', kind })
     fireEvent.click(within(screen.getByRole('dialog', { name: title })).getByRole('button', { name: 'Xem danh sách' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())

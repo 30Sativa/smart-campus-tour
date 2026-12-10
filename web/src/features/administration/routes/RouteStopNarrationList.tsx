@@ -32,7 +32,7 @@ export function RouteStopNarrationList({ stops }: { stops: RouteStopNarrationIte
 
   return <div>
     {ordered.length > 1 && <div className="flex justify-end">
-      <button type="button" className="text-[13px] font-medium text-[#2d719e] hover:underline focus-visible:rounded focus-visible:ring-2 focus-visible:ring-[#2563eb] focus-visible:outline-none"
+      <button type="button" className="text-[13px] font-medium text-[#2d719e] hover:underline focus-visible:rounded focus-visible:ring-2 focus-visible:ring-[#5b9dc9] focus-visible:outline-none"
         onClick={() => setOpen(allOpen ? new Set() : new Set(ordered.map(stop => stop.poiRevisionId)))}>
         {allOpen ? 'Thu gọn tất cả' : 'Mở tất cả lời thuyết minh'}</button>
     </div>}

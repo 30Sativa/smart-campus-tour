@@ -27,6 +27,13 @@ MAX_ROOT_DISTANCE_SECONDS = 1.0
 MAX_REFERENCE_AGE_SECONDS = 1800.0
 MAX_REFERENCE_FUTURE_SECONDS = 5.0
 
+# systemd-timesyncd backs its poll interval off to PollIntervalMaxUSec (2048 s,
+# "34min 8s", by default) while the clock is stable, so a 30 min packet-age rule
+# rejected a synchronized clock in every poll cycle between minute 30 and 34.
+# Its age bound is two maximum poll intervals (one missed poll), never below
+# the chrony bound; offset and root distance stay the accuracy checks.
+TIMESYNCD_DEFAULT_POLL_MAX_SECONDS = 2048.0
+
 _NUMBER_UNIT = re.compile(
     r'^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*'
     r'(ns|us|µs|ms|s|sec|secs|second|seconds)?\s*$',
@@ -62,14 +69,15 @@ def _finite_number(value: str) -> float | None:
     return number if math.isfinite(number) else None
 
 
-def _reference_age_result(reference_epoch: float, now_epoch: float) -> tuple[bool, str]:
+def _reference_age_result(reference_epoch: float, now_epoch: float,
+                          max_age: float = MAX_REFERENCE_AGE_SECONDS) -> tuple[bool, str]:
     age = now_epoch - reference_epoch
     if age < -MAX_REFERENCE_FUTURE_SECONDS:
         return False, 'time synchronization reference timestamp is too far in the future'
-    if age > MAX_REFERENCE_AGE_SECONDS:
+    if age > max_age:
         return False, (
             f'time synchronization reference is stale ({age:.0f}s; '
-            f'maximum {MAX_REFERENCE_AGE_SECONDS:.0f}s)'
+            f'maximum {max_age:.0f}s)'
         )
     return True, f'reference age {max(age, 0.0):.0f}s'
 
@@ -186,6 +194,33 @@ def _systemd_timestamp(value: str) -> float | None:
     return None
 
 
+_TIMESPAN_UNITS = {
+    'us': 1e-6, 'usec': 1e-6, 'µs': 1e-6, 'ms': 1e-3, 'msec': 1e-3,
+    's': 1.0, 'sec': 1.0, 'm': 60.0, 'min': 60.0, 'h': 3600.0, 'hr': 3600.0,
+    'd': 86400.0,
+}
+
+
+def _systemd_timespan(value: str) -> float | None:
+    """`timedatectl show-timesync` timespans such as "34min 8s" or "32s"."""
+    parts = re.findall(r'(\d+(?:\.\d+)?)\s*([a-zµ]+)', value.strip())
+    if not parts or re.sub(r'[\d.\sa-zµ]', '', value.strip()):
+        return None
+    total = 0.0
+    for amount, unit in parts:
+        if unit not in _TIMESPAN_UNITS:
+            return None
+        total += float(amount) * _TIMESPAN_UNITS[unit]
+    return total
+
+
+def timesyncd_max_reference_age(props: dict[str, str]) -> float:
+    poll_max = _systemd_timespan(props.get('PollIntervalMaxUSec', ''))
+    if poll_max is None or poll_max <= 0:
+        poll_max = TIMESYNCD_DEFAULT_POLL_MAX_SECONDS
+    return max(MAX_REFERENCE_AGE_SECONDS, 2.0 * poll_max)
+
+
 def _valid_timesyncd_server_address(value: str) -> bool:
     if not value:
         return False
@@ -199,7 +234,12 @@ def _valid_timesyncd_server_address(value: str) -> bool:
 
 def check_timesyncd(sync_output: str, status_output: str, properties_output: str,
                     now_epoch: float | None = None) -> tuple[bool, str]:
-    """Validate sync state plus systemd-timesyncd's last accepted NTP packet."""
+    """Validate sync state plus systemd-timesyncd's last NTP packet.
+
+    timesyncd marks a valid packet Ignored=yes when its sample is a jitter
+    spike it does not apply; the clock stays synchronized, so Ignored is not
+    a failure. Synchronized, at least one packet, offset and root distance are.
+    """
     if sync_output.strip().lower() != 'yes':
         return False, 'system clock is not NTP synchronized'
     offset_match = re.search(r'^\s*Offset\s*:\s*(.+?)\s*$', status_output,
@@ -232,20 +272,12 @@ def check_timesyncd(sync_output: str, status_output: str, properties_output: str
     mode = integer_field('Mode')
     stratum = integer_field('Stratum')
     packet_count_match = re.search(r'\bPacketCount=(\d+)\b', message)
-    ignored_match = re.search(r'\bIgnored=(yes|no)\b', message, re.IGNORECASE)
-    if None in (leap, version, mode, stratum) or packet_count_match is None or ignored_match is None:
+    if None in (leap, version, mode, stratum) or packet_count_match is None:
         return False, 'timedatectl NTPMessage has missing or invalid fields'
+    if int(packet_count_match.group(1)) < 1:
+        return False, 'systemd-timesyncd has received no NTP packet'
     if leap != 0 or version not in {3, 4} or mode != 4 or not 1 <= stratum <= 15:
         return False, 'systemd-timesyncd last NTP message is not synchronized'
-    packet_count = int(packet_count_match.group(1))
-    ignored = ignored_match.group(1).lower() == 'yes'
-    # timesyncd marks a high-delay packet as an outlier (Ignored=yes) and keeps
-    # the clock disciplined by earlier samples. NTPSynchronized=yes (checked
-    # above) plus at least one earlier packet means an accepted sample existed;
-    # the offset and root-distance bounds below still apply. A lone ignored
-    # packet proves nothing and fails closed.
-    if packet_count < 1 or (ignored and packet_count < 2):
-        return False, 'systemd-timesyncd has no accepted NTP sample'
 
     refid = _systemd_message_value(message, 'Reference')
     if refid is None or not _valid_reference_id(refid, chrony=False):
@@ -269,7 +301,8 @@ def check_timesyncd(sync_output: str, status_output: str, properties_output: str
         return False, 'timedatectl NTPMessage contains an unparsable quality field'
 
     now = time.time() if now_epoch is None else now_epoch
-    age_ok, age_message = _reference_age_result(destination_time, now)
+    age_ok, age_message = _reference_age_result(
+        destination_time, now, timesyncd_max_reference_age(props))
     if not age_ok:
         return False, age_message
     distance_ok, distance_message, _ = _check_root_distance(

@@ -59,8 +59,12 @@
     # with > 0.5 m error; no measurable AMCL CPU increase.
     update_min_d: 0.10   # m of travel before filter update
     update_min_a: 0.10   # rad of rotation before filter update
-    recovery_alpha_slow: 0.001  # >0 enables recovery re-seeding when lost
-    recovery_alpha_fast: 0.1
+    # Random re-seeding OFF (Nav2 default 0/0). At 0.001/0.1 a bag replay on map2 (14/11/2026) showed the
+    # covariance jumping to 28-82 m2 19-29 times per run with the robot on track, and fleet_bridge refuses
+    # the next leg above 0.3 m2 ("Robot chua dinh vi" at POIs). A lost robot does not recover on its own:
+    # set the pose again (RViz 2D Pose Estimate or `robot relocalize`).
+    recovery_alpha_slow: 0.0
+    recovery_alpha_fast: 0.0
 
     tf_broadcast: true
     transform_tolerance: 1.0

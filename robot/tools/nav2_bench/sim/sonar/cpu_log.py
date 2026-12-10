@@ -11,7 +11,7 @@ import sys
 import time
 
 NAMES = ['sonar_memory', 'collision_monitor', 'sonarsim', 'controller_server',
-         'velocity_smoother', 'fakebot2']
+         'velocity_smoother', 'fakebot2', 'planner_server', 'depthsim', 'depth_lidar_filter']
 DOMAIN = f'ROS_DOMAIN_ID={os.environ.get("ROS_DOMAIN_ID", "")}'.encode()
 HZ = os.sysconf('SC_CLK_TCK')
 
@@ -25,7 +25,8 @@ def processes():
                 continue
         except OSError:
             continue
-        exe = {os.path.basename(a.decode(errors='ignore')).removesuffix('.py') for a in argv[:2]}
+        # python3 script.py, or python3 -m package.module
+        exe = {os.path.basename(a.decode(errors='ignore')).removesuffix('.py').split('.')[-1] for a in argv[:3]}
         for name in NAMES:
             if name in exe:
                 out.setdefault(name, []).append(pid)

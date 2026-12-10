@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using MediatR;
 using Microsoft.Extensions.Logging;
 using SmartCampus.Application.Common.Abstractions.Persistence;

@@ -3,17 +3,17 @@ using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Models;
 using SmartCampus.Application.Features.Routes;
 using SmartCampus.Domain.Entities;
+using SmartCampus.Infrastructure.Persistence.Extensions;
 
 namespace SmartCampus.Infrastructure.Persistence.Repositories;
 
 public sealed class EfRouteManagementRepository(ApplicationDbContext db) : IRouteManagementRepository
 {
-    public async Task<PagedResult<RouteListItem>> ListAsync(string? search, string sort, bool? isActive, int page, int size, CancellationToken ct)
+    public Task<PagedResult<RouteListItem>> ListAsync(string? search, string sort, bool? isActive, int page, int size, CancellationToken ct)
     {
         var routes = db.Routes.AsNoTracking().Where(r => r.AuthoringMode == "LEGACY");
         if (search is not null) routes = routes.Where(r => r.Name.Contains(search) || (r.Description != null && r.Description.Contains(search)));
         if (isActive.HasValue) routes = routes.Where(r => r.IsActive == isActive.Value);
-        var count = await routes.LongCountAsync(ct);
         var ordered = sort switch
         {
             "-name" => routes.OrderByDescending(r => r.Name),
@@ -21,10 +21,10 @@ public sealed class EfRouteManagementRepository(ApplicationDbContext db) : IRout
             "-createdAt" => routes.OrderByDescending(r => r.CreatedAt),
             _ => routes.OrderBy(r => r.Name)
         };
-        var items = await ordered.ThenBy(r => r.Id).Skip((page - 1) * size).Take(size)
+        return ordered.ThenBy(r => r.Id)
             .Select(r => new RouteListItem(r.Id, r.Name, r.Description, r.MapKey, r.MapFrame, r.IsActive,
-                r.RouteStops.Count, r.CreatedAt, r.UpdatedAt)).ToArrayAsync(ct);
-        return new PagedResult<RouteListItem>(items, page, size, count);
+                r.RouteStops.Count, r.CreatedAt, r.UpdatedAt))
+            .ToPagedResultAsync(page, size, ct);
     }
 
     public Task<Route?> FindAsync(Guid id, bool forUpdate, CancellationToken ct) => LoadAsync(id, forUpdate, false, ct);

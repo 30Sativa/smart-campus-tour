@@ -1,25 +1,28 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react'
 import { ApiError } from '../../../api/client'
-import { PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
+import { ActionBar, PageHeader, panelClass } from '../../../components/ui/ConsolePrimitives'
 import { buttonClass, inputClass } from '../../../components/ui/ui-classes'
 import { SaveBlockedHint } from '../../../features/technical/TechnicalUi'
-import { AdminPage, Notice } from '../../../features/administration/AdminUi'
+import { AdminPage } from '../../../features/administration/AdminUi'
+import { Notice } from '../../../components/ui/Notice'
 import { celebrate, notify } from '../../../components/ui/toast-store'
 import { technicalApi, type MapVersionItem, type PoiProposal } from '../../../features/technical/api/technical'
-import { staffMapLabels } from '../../../features/administration/map-labels'
+import { MAP_NOT_CHECKED_NOTE, staffMapLabels, staffMapNote } from '../../../features/administration/map-labels'
 import { apiErrorCode, errorText } from '../../../features/technical/technical-format'
 import { narrationStatus, usableForRoute } from '../../../features/technical/poi-labels'
+import { defaultDwellSeconds, estimatedNarrationSeconds } from '../../../features/technical/narration-estimate'
 import { ToneBadge } from '../../../features/technical/TechnicalUi'
-import { usePoiProposals } from '../../../features/technical/technical-hooks'
+import { useMapPoiProposals, usePoiProposals } from '../../../features/technical/technical-hooks'
 import { versionedRoutesApi, type VersionedRouteDraft } from '../../../features/administration/routes/versioned-api'
 import { RouteScheduledToursList } from '../../../features/administration/routes/RouteScheduledTours'
 import { RouteFailBanner } from '../../../features/administration/routes/RouteFailBanner'
 import { routeChanges, saveResultText } from '../../../features/administration/routes/route-messages'
 import { useRouteScheduledTours } from '../../../features/administration/routes/hooks'
 import { PoiPosePicker, type PickerMode, type PickerPose } from '../../../features/administration/pois/map/PoiPosePicker'
+import { latestRouteMap } from '../../../features/administration/routes/route-map-update'
 import { RouteMap } from '../../../features/administration/routes/RouteMap'
 import { ShiftLengthWarning } from '../../../features/administration/routes/ShiftLengthWarning'
 import { campusDateKey, formatExpectedDuration, formatMinutesSeconds } from '../../../components/ui/date-time'
@@ -37,7 +40,12 @@ const moveButton = 'grid size-8 shrink-0 place-items-center rounded-lg text-[#2d
 const empty: Draft = { name: '', description: '', mapVersionId: '', startX: null, startY: null, startYaw: null, endMode: 'LAST_POI', endX: null, endY: null, endYaw: null, viewerChoosesNextStop: false }
 const STEPS = ['Bản đồ và tên', 'Điểm dừng', 'Điểm bắt đầu và kết thúc', 'Xem lại và lưu'] as const
 const placed = (pose: PickerPose) => pose.x != null && pose.y != null && pose.yaw != null
-const samePose = (a: PickerPose, b: PickerPose) => a.x === b.x && a.y === b.y && a.yaw === b.yaw
+// A pose copied from a POI comes back from the server rounded, so it is still that POI's pose within these bounds.
+const POSE_TOLERANCE_M = 1e-4
+const YAW_TOLERANCE_RAD = 1e-4
+const near = (a: number | null, b: number | null, tolerance: number) => a != null && b != null ? Math.abs(a - b) <= tolerance : a === b
+const samePose = (a: PickerPose, b: PickerPose) =>
+  near(a.x, b.x, POSE_TOLERANCE_M) && near(a.y, b.y, POSE_TOLERANCE_M) && near(a.yaw, b.yaw, YAW_TOLERANCE_RAD)
 // START is still saved as endMode POSE; it only keeps the end pose following the start. A separate end pose is no longer
 // offered (ADR-0065, ROUTE_END_POSE_NOT_START); a revision saved with one stays readable, but a new save chooses again.
 type EndChoice = 'LAST_POI' | 'START'
@@ -49,13 +57,14 @@ const poseSummary = (pose: PickerPose) => placed(pose) ? <>
 // docs/lich-tour-theo-ca.md §2. The server checks the same bounds; these only say so before Save.
 const MIN_DWELL_SECONDS = 15
 const MAX_DWELL_SECONDS = 300
-// ADR-0065 (RouteRuleSettings.MinVoteDwellSeconds and the 3-4 POI rule); the server checks the same and answers 409.
+// Voting uses all route POIs; the server checks the minimum count and dwell too.
 const MIN_VOTE_DWELL_SECONDS = 30
 const MIN_VOTE_STOPS = 3
-const MAX_VOTE_STOPS = 4
+const MAX_ROUTE_STOPS = 100
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y)
 const metres = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
 const durationText = formatMinutesSeconds
+const uniqueById = <T extends { id: string }>(items: T[]) => [...new Map(items.map(item => [item.id, item] as const)).values()]
 type NearStop = { name: string; meters: number }
 /** A stop's POI revision as the route saved it, with the POI it belongs to when that POI is still listed. */
 type StopPoi = { id: string; name: string; x: number; y: number; yaw: number; cameraPreset: string; proposal: PoiProposal | null }
@@ -69,6 +78,7 @@ const navigationKey = (poi: { x: number; y: number; yaw: number; cameraPreset: s
  */
 export default function StaffManageRouteFormPage() {
   const { routeId } = useParams()
+  const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const source = useQuery({ queryKey: ['versioned-routes', routeId], queryFn: () => versionedRoutesApi.get(routeId!), enabled: Boolean(routeId) })
   // Saving makes a new revision; these Tours keep the one they were created on (ADR-0034).
@@ -89,24 +99,28 @@ export default function StaffManageRouteFormPage() {
     endMode: source.data.endMode, endX: source.data.endX, endY: source.data.endY, endYaw: source.data.endYaw,
     viewerChoosesNextStop: source.data.viewerChoosesNextStop ?? false,
   } : empty
-  const draft: Draft = draftOverride ?? (source.data ? {
-    name: source.data.name, description: source.data.description ?? '', mapVersionId: source.data.mapVersionId,
-    startX: source.data.startX, startY: source.data.startY, startYaw: source.data.startYaw,
-    endMode: source.data.endMode, endX: source.data.endX, endY: source.data.endY, endYaw: source.data.endYaw,
-    viewerChoosesNextStop: source.data.viewerChoosesNextStop ?? false,
-  } : empty)
-  const stops = stopsOverride ?? source.data?.stops.map(stop => ({
+  const latestMap = source.data ? latestRouteMap(maps.data ?? [], source.data.mapVersionId) : null
+  const mapUpdateRequested = latestMap && searchParams.get('mapVersionId') === latestMap.map.id && latestMap.canUseForPoiPreparation ? latestMap : null
+  // The unfiltered POI list stops at the 100 most recently updated POIs, so the maps this page works on are read by map.
+  const latestMapPois = useMapPoiProposals(mapUpdateRequested?.map.id)
+  const mapUpdate = mapUpdateRequested && (latestMapPois.data ?? []).some(poi => poi.revision.mapVersionId === mapUpdateRequested.map.id && usableForRoute(poi)) ? mapUpdateRequested : null
+  const draft: Draft = draftOverride ?? (mapUpdate ? {
+    ...initialDraft, mapVersionId: mapUpdate.map.id, startX: null, startY: null, startYaw: null,
+    endX: null, endY: null, endYaw: null,
+  } : initialDraft)
+  const stops = stopsOverride ?? (mapUpdate ? [] : source.data?.stops.map(stop => ({
     poiRevisionId: stop.poiRevisionId, dwellSeconds: stop.dwellSeconds, headSteps: stop.headSteps,
-  })) ?? []
+  })) ?? [])
+  const draftMapPois = useMapPoiProposals(draft.mapVersionId)
   const initialStops = source.data?.stops.map(stop => ({ poiRevisionId: stop.poiRevisionId, dwellSeconds: stop.dwellSeconds, headSteps: stop.headSteps })) ?? []
   const changed = JSON.stringify([draft, stops]) !== JSON.stringify([initialDraft, initialStops])
   const updateDraft = (update: Partial<Draft>) => setDraftOverride(current => ({ ...draft, ...current, ...update }))
   // ADR-0062: a retired POI is never offered for a route; the server refuses it with POI_RETIRED.
-  const verifiedPois = (proposals.data ?? []).filter((proposal: PoiProposal) => proposal.revision.navigationStatus === 'PASS' && !proposal.retiredAt)
+  const allPois = uniqueById([...(draftMapPois.data ?? []), ...(latestMapPois.data ?? []), ...(proposals.data ?? [])])
+  const verifiedPois = allPois.filter((proposal: PoiProposal) => proposal.revision.navigationStatus === 'PASS' && !proposal.retiredAt)
   const available = verifiedPois.filter(proposal => proposal.revision.mapVersionId === draft.mapVersionId)
   // ADR-0061: a stop keeps the exact POI revision it was saved with. Its name and pose come from the route itself, so a
   // stop on an older revision still reads by name, and its POI is not offered again as a second stop.
-  const allPois = proposals.data ?? []
   const savedStops = new Map((source.data?.stops ?? []).map(stop => [stop.poiRevisionId, stop]))
   const stopPoi = (revisionId: string): StopPoi | null => {
     const current = allPois.find(proposal => proposal.revision.id === revisionId)
@@ -127,8 +141,10 @@ export default function StaffManageRouteFormPage() {
   const poiMapIds = new Set(verifiedPois.map(proposal => proposal.revision.mapVersionId))
   // ADR-0060: the server also needs an approved narration for every stop (POI_NARRATION_NOT_APPROVED).
   const usableMapIds = new Set(verifiedPois.filter(usableForRoute).map(proposal => proposal.revision.mapVersionId))
-  const mapBlock = ({ map, canUseForPoiPreparation }: MapVersionItem) => !canUseForPoiPreparation ? 'chưa đạt kiểm tra kỹ thuật'
-    : !poiMapIds.has(map.id) ? 'chưa có POI đạt' : usableMapIds.has(map.id) ? null : 'chưa có POI có thuyết minh đã duyệt'
+  const mapBlock = (item: MapVersionItem) => staffMapNote(item).blocked ? MAP_NOT_CHECKED_NOTE
+    : !poiMapIds.has(item.map.id) ? 'chưa có POI đạt' : usableMapIds.has(item.map.id) ? null : 'chưa có POI có thuyết minh đã duyệt'
+  // A usable map without a ready robot stays selectable (B4/C1): the route can be saved and sent; the run waits for a robot.
+  const mapNote = (item: MapVersionItem) => mapBlock(item) ?? staffMapNote(item).note
   const mapOptions = [...(maps.data ?? [])].sort((a, b) => Number(mapBlock(a) !== null) - Number(mapBlock(b) !== null))
   const mapLabel = staffMapLabels(maps.data ?? [], item => mapBlock(item) === null)
   const chosenMap = maps.data?.find(item => item.map.id === draft.mapVersionId)
@@ -174,6 +190,15 @@ export default function StaffManageRouteFormPage() {
   const unapprovedStops = stopPois.filter(poi => poi.proposal && !poi.proposal.retiredAt && !poi.proposal.narration?.approved).map(poi => poi.name)
   // A stop kept from the edited revision whose POI was retired since; Staff removes it or reactivates the POI.
   const retiredStops = stopPois.filter(poi => poi.proposal?.retiredAt).map(poi => poi.name)
+  // ADR-0076 (FR-29): READY refuses a stop whose dwell is shorter than its approved narration's estimated length. A save
+  // copies each stop's approved narration, so the POI's current approved text is the one that counts. Blocks the save (ADR-0076 addendum).
+  const narrationSeconds = (poi: StopPoi | null) =>
+    estimatedNarrationSeconds(poi?.proposal?.narration?.approved?.narrationCharacters, chosenMap?.routeNarrationCharsPerSecond)
+  const shortDwellStops = stops.flatMap(stop => {
+    const poi = stopPoi(stop.poiRevisionId)
+    const narration = narrationSeconds(poi)
+    return poi && narration != null && stop.dwellSeconds < narration ? [{ name: poi.name, dwell: stop.dwellSeconds, narration }] : []
+  })
   const totalDwell = stops.reduce((sum, stop) => sum + (Number.isFinite(stop.dwellSeconds) ? stop.dwellSeconds : 0), 0)
   // The estimate the server will store on Save (TourSchedule.EstimatedDurationSeconds), at the server's own speed, so the
   // review step warns about a shift the route page would also name. Unknown while a stop's position or the speed is missing.
@@ -190,12 +215,14 @@ export default function StaffManageRouteFormPage() {
   const missingByStep: string[][] = [
     [!draft.name.trim() && 'nhập tên tuyến', !draft.mapVersionId && 'chọn bản đồ', mapNotReady && 'chọn bản đồ còn đạt kiểm tra kỹ thuật'],
     [stops.length < (minStops ?? 1) && `chọn ít nhất ${minStops ?? 1} điểm dừng`,
-      voting && (stops.length < MIN_VOTE_STOPS || stops.length > MAX_VOTE_STOPS) && `chọn từ ${MIN_VOTE_STOPS} đến ${MAX_VOTE_STOPS} điểm dừng khi cho Viewer chọn điểm tiếp theo`,
+      voting && stops.length < MIN_VOTE_STOPS && `chọn ít nhất ${MIN_VOTE_STOPS} điểm dừng khi cho Viewer chọn điểm tiếp theo`,
+      stops.length > MAX_ROUTE_STOPS && `chọn tối đa ${MAX_ROUTE_STOPS} điểm dừng`,
       voting && stops.some(stop => stop.dwellSeconds < MIN_VOTE_DWELL_SECONDS) && `thời gian dừng ít nhất ${MIN_VOTE_DWELL_SECONDS} giây khi cho Viewer chọn điểm tiếp theo`,
       stops.some(stop => !Number.isInteger(stop.dwellSeconds) || stop.dwellSeconds < MIN_DWELL_SECONDS || stop.dwellSeconds > MAX_DWELL_SECONDS) && `thời gian dừng từ ${MIN_DWELL_SECONDS} đến ${MAX_DWELL_SECONDS} giây`,
       closeStops && `${closeStops[0].name} và ${closeStops[1].name} quá gần nhau`,
       unapprovedStops.length > 0 && `bỏ chọn ${unapprovedStops.join(', ')} hoặc duyệt thuyết minh trước (chưa có thuyết minh đã duyệt)`,
-      retiredStops.length > 0 && `bỏ điểm dừng ${retiredStops.join(', ')} (POI đã ngưng dùng) hoặc dùng lại POI`],
+      retiredStops.length > 0 && `bỏ điểm dừng ${retiredStops.join(', ')} (POI đã ngưng dùng) hoặc dùng lại POI`,
+      shortDwellStops.length > 0 && `tăng thời gian dừng của ${shortDwellStops.map(stop => `${stop.name} lên ít nhất ${stop.narration} giây`).join(', ')} (ngắn hơn thuyết minh ước lượng)`],
     [!placed(startPose) && 'chọn điểm bắt đầu và hướng', startTooClose && 'điểm bắt đầu quá sát vật cản',
       startNearStop && `điểm bắt đầu quá gần điểm dừng ${startNearStop.name}`,
       endChoice === null && 'chọn điểm kết thúc'],
@@ -203,7 +230,7 @@ export default function StaffManageRouteFormPage() {
   ].map(list => list.filter((item): item is string => Boolean(item)))
   const firstOpen = missingByStep.findIndex(list => list.length > 0)
   // Red only for a real problem (too close, against an obstacle, a map that lost its check); what is simply still to do reads grey.
-  const problemByStep = [mapNotReady, Boolean(closeStops) || unapprovedStops.length > 0 || retiredStops.length > 0, Boolean(startTooClose || startNearStop), false]
+  const problemByStep = [mapNotReady, Boolean(closeStops) || unapprovedStops.length > 0 || retiredStops.length > 0 || shortDwellStops.length > 0, Boolean(startTooClose || startNearStop), false]
   const goTo = (index: number) => { setStep(index); setFurthest(current => Math.max(current, index)); setError(null) }
 
   const moveStop = (index: number, offset: number) => setStopsOverride(current => {
@@ -211,9 +238,10 @@ export default function StaffManageRouteFormPage() {
     ;[next[index], next[index + offset]] = [next[index + offset], next[index]]
     return next
   })
+  // A ticked stop starts long enough for its approved narration (ADR-0076 addendum); only here, never for a stop already on the route.
   const toggle = (revisionId: string) => setStopsOverride(current => (current ?? stops).some(stop => stop.poiRevisionId === revisionId)
     ? (current ?? stops).filter(stop => stop.poiRevisionId !== revisionId)
-    : [...(current ?? stops), { poiRevisionId: revisionId, dwellSeconds: 30, headSteps: [{ preset: 'FRONT', holdSeconds: 10 }] }])
+    : [...(current ?? stops), { poiRevisionId: revisionId, dwellSeconds: defaultDwellSeconds(narrationSeconds(stopPoi(revisionId)), voting, MAX_DWELL_SECONDS), headSteps: [{ preset: 'FRONT', holdSeconds: 10 }] }])
   // Swaps a stop onto its POI's newer revision; order, dwell and head steps stay.
   const swapToNewer = (oldRevisionId: string, newRevisionId: string) => setStopsOverride(current =>
     (current ?? stops).map(stop => stop.poiRevisionId === oldRevisionId ? { ...stop, poiRevisionId: newRevisionId } : stop))
@@ -249,18 +277,18 @@ export default function StaffManageRouteFormPage() {
       const submitted = submit && !submitError
       // A save that changed only dwell or narration carries its path's result (ADR-0023 addendum); the toast says which case it is.
       const outcome = saveResultText({ isSubmitted: true, verificationStatus: saved.verificationStatus })
-      if (submitError) notify({ tone: 'error', title: `Đã lưu “${body.name}” nhưng chưa gửi được kiểm chứng`, detail: `${submitError} Bấm Gửi kiểm chứng tuyến ở trang tuyến để gửi lại.` })
-      else if (routeId) notify({ title: submitted ? `Đã lưu và gửi kiểm chứng “${body.name}”` : `Đã lưu “${body.name}”, chưa gửi kiểm chứng`,
-        detail: submitted ? outcome : `${outcome} Bấm Gửi kiểm chứng tuyến ở trang tuyến để dùng bản này.` })
+      if (submitError) notify({ tone: 'error', title: `Đã lưu “${body.name}” nhưng chưa gửi được chạy thử`, detail: `${submitError} Bấm Gửi chạy thử ở trang tuyến để gửi lại.` })
+      else if (routeId) notify({ title: submitted ? `Đã lưu và gửi chạy thử “${body.name}”` : `Đã lưu “${body.name}”, chưa gửi chạy thử`,
+        detail: submitted ? outcome : `${outcome} Bấm Gửi chạy thử ở trang tuyến để dùng bản này.` })
       else celebrate({ title: `Đã tạo tuyến “${body.name}”`, detail: submitted
-        ? `${stops.length} POI trên map đã chọn. Đã gửi kiểm chứng, chờ kỹ thuật chạy thử trước khi dùng cho Tour.`
-        : `${stops.length} POI trên map đã chọn. Tuyến chưa gửi kiểm chứng: gửi để kỹ thuật chạy thử trước khi dùng cho Tour.` })
+        ? `${stops.length} POI trên map đã chọn. Đã gửi chạy thử, chờ Kỹ thuật chạy thử trước khi dùng cho Tour.`
+        : `${stops.length} POI trên map đã chọn. Tuyến chưa gửi chạy thử: gửi để Kỹ thuật chạy thử trước khi dùng cho Tour.` })
       navigate(`/staff/manage/routes/${route.routeId}`, { replace: true, ...AFTER_SAVE })
     } catch (cause) { setError(routeSaveError(cause)) }
     finally { setBusy(false) }
   }
-  if ((routeId && source.isPending) || proposals.isPending || maps.isPending) return <AdminPage><p className="p-8">Đang tải dữ liệu…</p></AdminPage>
-  if (source.error || proposals.error || maps.error) return <AdminPage><p role="alert" className="p-4 text-sm text-red-700">Không tải được tuyến, POI đã kiểm chứng hoặc map.</p></AdminPage>
+  if ((routeId && source.isPending) || proposals.isPending || maps.isPending || latestMapPois.isLoading) return <AdminPage><p className="p-8">Đang tải dữ liệu…</p></AdminPage>
+  if (source.error || proposals.error || maps.error || latestMapPois.error) return <AdminPage><p role="alert" className="p-4 text-sm text-red-700">Không tải được tuyến, POI đã kiểm chứng hoặc map.</p></AdminPage>
 
   const last = step === STEPS.length - 1
   // B1: whether this save keeps the result of the edited one, needs a new run, or starts with none.
@@ -288,8 +316,9 @@ export default function StaffManageRouteFormPage() {
   return <AdminPage>
     <UnsavedChangesGuard when={changed && !busy} />
     <PageHeader eyebrow="Nội dung tham quan" back={{ to: '/staff/manage/routes', label: 'Danh mục tuyến' }} title={routeId ? 'Sửa tuyến' : 'Tạo tuyến'} description="Tuyến gắn với đúng một bản đồ và chỉ gồm các POI đã đạt kiểm chứng, có thuyết minh đã duyệt, trên bản đồ đó." />
+    {mapUpdate && draft.mapVersionId === mapUpdate.map.id && <div className="mb-4"><Notice tone="warn">Đang cập nhật sang map mới nhất: {mapUpdate.map.mapKey}. Chọn lại các POI và điểm bắt đầu trên map mới, rồi xem lại và lưu. Tuyến cũ vẫn được giữ cho đến khi bạn lưu; bản mới cần gửi chạy thử lại.</Notice></div>}
     {source.data && <div className="mb-4"><RouteFailBanner route={source.data} /></div>}
-    <div className="mb-4"><Notice>Lưu xong, gửi kiểm chứng để Kỹ thuật chạy thử toàn tuyến. Chỉ tuyến chạy thử đạt mới dùng được để tạo Tour.</Notice></div>
+    <div className="mb-4"><Notice>Lưu xong, gửi chạy thử để Kỹ thuật chạy toàn tuyến. Chỉ tuyến chạy thử đạt mới dùng được để tạo Tour.</Notice></div>
     {scheduledTours.data && scheduledTours.data.length > 0 && <div className="mb-4"><Notice tone="warn">
       <p>{scheduledTours.data.length} Tour đã lên lịch trên tuyến này vẫn chạy bản đã chọn lúc tạo, không tự đổi theo bản bạn sắp lưu. Muốn Tour đi theo bản mới, chờ bản mới chạy thử đạt rồi hủy Tour và tạo lại.</p>
       <RouteScheduledToursList tours={scheduledTours.data} />
@@ -301,8 +330,8 @@ export default function StaffManageRouteFormPage() {
         const current = index === step
         return <li key={label}>
           <button type="button" aria-current={current ? 'step' : undefined} disabled={index > furthest} onClick={() => goTo(index)}
-            className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] disabled:cursor-not-allowed ${current ? 'border-[#2563eb] bg-[#eff6ff] text-[#0f172a]' : 'border-[#e2e8f0] bg-white text-[#475569] enabled:hover:border-[#cbd5e1] disabled:text-[#94a3b8]'}`}>
-            <span aria-hidden="true" className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold ${current ? 'bg-[#2563eb] text-white' : done ? 'bg-[#dcfce7] text-[#166534]' : 'bg-[#f1f5f9] text-[#64748b]'}`}>{done && !current ? <Check size={13} /> : index + 1}</span>
+            className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] disabled:cursor-not-allowed ${current ? 'border-[#2d719e] bg-[#edf5fb] text-[#0f172a]' : 'border-[#e2e8f0] bg-white text-[#475569] enabled:hover:border-[#cbd5e1] disabled:text-[#94a3b8]'}`}>
+            <span aria-hidden="true" className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold ${current ? 'bg-[#2d719e] text-white' : done ? 'bg-[#dcfce7] text-[#166534]' : 'bg-[#f1f5f9] text-[#64748b]'}`}>{done && !current ? <Check size={13} /> : index + 1}</span>
             <span className="min-w-0"><span className="block text-[11px] font-semibold text-[#64748b]">Bước {index + 1}</span>{label}</span>
           </button>
         </li>
@@ -312,16 +341,16 @@ export default function StaffManageRouteFormPage() {
     <form onSubmit={event => void save(event)} className="space-y-4">
       {step === 0 && <section aria-label={STEPS[0]} className={`${panelClass} grid gap-3 p-4 sm:grid-cols-2`}>
         <label className="text-sm">Tên tuyến<input className={`${inputClass} mt-1`} required maxLength={150} value={draft.name} onChange={e => updateDraft({ name: e.target.value })} /></label>
-        <div className="text-sm"><label htmlFor="route-map">Bản đồ</label><select title="" id="route-map" className={`${inputClass} mt-1`} required value={draft.mapVersionId} onChange={e => chooseMap(e.target.value)}><option value="">— Chọn bản đồ —</option>{mapOptions.map(item => <option key={item.map.id} value={item.map.id} disabled={mapBlock(item) !== null}>{mapLabel(item.map, mapBlock(item))}</option>)}</select>{mapNotReady ? <p role="alert" className="mt-1 text-xs text-[#b23e31]">Bản đồ này không còn kiểm tra kỹ thuật đạt nên không lưu được tuyến. Nhờ Kỹ thuật kiểm tra lại hoặc chọn bản đồ khác.</p> : <p className="mt-1 text-xs text-[#64748b]">Chỉ chọn được bản đồ đạt kiểm tra kỹ thuật và đã có POI đạt kiểm chứng, có thuyết minh đã duyệt. Đổi bản đồ sẽ chọn lại điểm dừng và điểm bắt đầu.</p>}</div>
+        <div className="text-sm"><label htmlFor="route-map">Bản đồ</label><select title="" id="route-map" className={`${inputClass} mt-1`} required value={draft.mapVersionId} onChange={e => chooseMap(e.target.value)}><option value="">— Chọn bản đồ —</option>{mapOptions.map(item => <option key={item.map.id} value={item.map.id} disabled={mapBlock(item) !== null}>{mapLabel(item.map, mapNote(item))}</option>)}</select>{mapNotReady ? <p role="alert" className="mt-1 text-xs text-[#b23e31]">Bản đồ này không còn kiểm tra kỹ thuật đạt nên không lưu được tuyến. Nhờ Kỹ thuật kiểm tra lại hoặc chọn bản đồ khác.</p> : <p className="mt-1 text-xs text-[#64748b]">Chỉ chọn được bản đồ đạt kiểm tra kỹ thuật và đã có POI đạt kiểm chứng, có thuyết minh đã duyệt. Đổi bản đồ sẽ chọn lại điểm dừng và điểm bắt đầu.</p>}</div>
         <label className="text-sm sm:col-span-2">Mô tả<textarea className={`${inputClass} mt-1`} rows={2} maxLength={1000} value={draft.description} onChange={e => updateDraft({ description: e.target.value })} /></label>
       </section>}
 
-      {step === 1 && <section aria-label={STEPS[1]} className={`${panelClass} p-4`}><h2 className="font-semibold">Điểm dừng</h2><p className="mt-1 text-xs text-[#64748b]">Tick POI hoặc bấm điểm trên bản đồ để chọn. {voting ? 'Robot tới POI số 1 trước, sau đó đi theo phiếu bầu; thứ tự các POI sau chỉ dùng khi hòa phiếu.' : 'Robot đi theo thứ tự đánh số, dùng mũi tên để đổi thứ tự.'}{minStops != null && ` Cần ít nhất ${minStops} điểm dừng.`} Mỗi điểm dừng từ {voting ? MIN_VOTE_DWELL_SECONDS : MIN_DWELL_SECONDS} đến {MAX_DWELL_SECONDS} giây.</p>
+      {step === 1 && <section aria-label={STEPS[1]} className={`${panelClass} p-4`}><h2 className="font-semibold">Điểm dừng</h2><p className="mt-1 text-xs text-[#64748b]">Tick POI hoặc bấm điểm trên bản đồ để chọn. {voting ? 'Robot tới POI số 1 trước, sau đó đi theo phiếu bầu; thứ tự các POI sau chỉ dùng khi hòa phiếu.' : 'Robot đi theo thứ tự đánh số, dùng mũi tên để đổi thứ tự.'}{(voting || minStops != null) && ` Cần ít nhất ${voting ? Math.max(MIN_VOTE_STOPS, minStops ?? 1) : minStops} điểm dừng.`} Mỗi điểm dừng từ {voting ? MIN_VOTE_DWELL_SECONDS : MIN_DWELL_SECONDS} đến {MAX_DWELL_SECONDS} giây.</p>
         <div className="mt-3 rounded-xl border border-[#e2e8f0] px-3 py-2.5">
           <label className="flex cursor-pointer items-center justify-between gap-3">
             <span className="min-w-0"><span className="block text-sm font-semibold text-[#0f172a]">Cho Viewer chọn điểm tiếp theo</span>
-              <span className="block text-xs text-[#64748b]">Ở mỗi POI, học sinh bầu POI tiếp theo trong lúc robot dừng. Tuyến cần từ {MIN_VOTE_STOPS} đến {MAX_VOTE_STOPS} POI và luôn quay về điểm bắt đầu.</span></span>
-            <input type="checkbox" role="switch" className="size-5 shrink-0 accent-[#2563eb]" checked={voting} onChange={event => setVoting(event.target.checked)} />
+              <span className="block text-xs text-[#64748b]">Ở mỗi POI, học sinh bầu điểm tiếp theo trong các POI chưa đi của tuyến. Tuyến cần ít nhất {MIN_VOTE_STOPS} POI và luôn quay về điểm bắt đầu.</span></span>
+            <input type="checkbox" role="switch" className="size-5 shrink-0 accent-[#2d719e]" checked={voting} onChange={event => setVoting(event.target.checked)} />
           </label>
           {voting && <p className="mt-1.5 text-xs font-medium text-[#334155]">POI đầu là điểm cố định, các POI sau do học sinh bầu.</p>}
         </div>
@@ -331,7 +360,7 @@ export default function StaffManageRouteFormPage() {
           const selected = index >= 0
           const narration = narrationStatus(poi.proposal?.narration)
           // Unticking stays possible for a stop kept from the edited revision, so it can be removed.
-          const lockedOut = (!narration.approved || (voting && stops.length >= MAX_VOTE_STOPS)) && !selected
+          const lockedOut = (!narration.approved || stops.length >= MAX_ROUTE_STOPS) && !selected
           // A stop on an older revision of a POI that has moved on (ADR-0061): never swapped by itself.
           const retired = selected && Boolean(poi.proposal?.retiredAt)
           const newer = selected && !retired && poi.proposal && poi.proposal.revision.id !== poi.id ? poi.proposal.revision : null
@@ -340,7 +369,7 @@ export default function StaffManageRouteFormPage() {
             <label className={`flex min-w-0 flex-1 basis-56 items-center gap-3 ${lockedOut ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
               <input type="checkbox" className="size-4 shrink-0 accent-[#2d719e]" checked={selected} disabled={lockedOut} aria-describedby={narration.approved ? undefined : `narration-${poi.id}`} onChange={() => toggle(poi.id)} />
               {selected && <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#173b5f] text-xs font-semibold text-white">{index + 1}</span>}
-              {selected && voting && index === 0 && <span className="shrink-0 rounded-full bg-[#eff6ff] px-2 py-px text-[11px] font-semibold text-[#1d4ed8]">Điểm cố định</span>}
+              {selected && voting && index === 0 && <span className="shrink-0 rounded-full bg-[#edf5fb] px-2 py-px text-[11px] font-semibold text-[#2d719e]">Điểm cố định</span>}
               <span className="min-w-0 break-words"><span className={`font-semibold ${lockedOut ? 'text-[#64748b]' : 'text-[#0f172a]'}`}>{poi.name}</span>
                 {poi.proposal && <span id={`narration-${poi.id}`} className="ml-2 inline-block align-middle"><ToneBadge tone={narration.tone}>{narration.approved ? `Thuyết minh: ${narration.label}` : narration.label === 'Chờ duyệt' ? 'Thuyết minh chờ duyệt, chưa chọn được' : 'Chưa có thuyết minh, chưa chọn được'}</ToneBadge></span>}</span>
             </label>
@@ -349,6 +378,12 @@ export default function StaffManageRouteFormPage() {
               <button type="button" className={moveButton} aria-label={`Đưa ${poi.name} lên`} disabled={index === 0} onClick={() => moveStop(index, -1)}><ChevronUp size={16} aria-hidden="true" /></button>
               <button type="button" className={moveButton} aria-label={`Đưa ${poi.name} xuống`} disabled={index === stops.length - 1} onClick={() => moveStop(index, 1)}><ChevronDown size={16} aria-hidden="true" /></button>
             </div>}
+            {selected && narrationSeconds(poi) != null && <p className={`w-full text-xs ${stops[index].dwellSeconds < narrationSeconds(poi)! ? 'text-[#b23e18]' : 'text-[#64748b]'}`}
+              role={stops[index].dwellSeconds < narrationSeconds(poi)! ? 'alert' : undefined}>
+              {stops[index].dwellSeconds < narrationSeconds(poi)!
+                ? `Thuyết minh ước lượng ${narrationSeconds(poi)} giây, dài hơn thời gian dừng ${stops[index].dwellSeconds} giây. Chưa lưu được tuyến: tăng thời gian dừng hoặc rút gọn thuyết minh.`
+                : `Thuyết minh ước lượng ${narrationSeconds(poi)} giây.`}
+            </p>}
             {selected && voting && <div className="w-full text-xs">
               {stops[index].dwellSeconds < MIN_VOTE_DWELL_SECONDS && <p role="alert" className="text-[#b23e18]">Cần dừng ít nhất {MIN_VOTE_DWELL_SECONDS} giây để học sinh kịp bầu.</p>}
               <p id={`dwell-hint-${poi.id}`} className="text-[#64748b]">Nên bằng thời lượng thuyết minh cộng khoảng 20 giây để học sinh bầu.</p>
@@ -385,8 +420,8 @@ export default function StaffManageRouteFormPage() {
               ['LAST_POI', 'Dừng tại điểm dừng cuối', voting ? 'Không dùng được khi cho Viewer chọn điểm tiếp theo' : stops.length ? poiName(stops[stops.length - 1].poiRevisionId) : '-'],
               ['START', 'Quay về điểm bắt đầu', voting ? 'Tuyến cho Viewer chọn điểm tiếp theo luôn quay về điểm bắt đầu' : placed(startPose) ? 'Robot về lại đúng vị trí và hướng lúc xuất phát' : 'Chọn điểm bắt đầu trước'],
             ] as const).map(([value, label, detail]) => (
-              <label key={value} className={`flex items-start gap-2.5 rounded-xl border p-3 text-sm ${voting ? 'cursor-not-allowed' : 'cursor-pointer'} ${voting && value === 'LAST_POI' ? 'opacity-60' : ''} ${endChoice === value ? 'border-[#2563eb] bg-[#eff6ff]' : 'border-[#e2e8f0]'}`}>
-                <input type="radio" name="route-end-mode" className="mt-0.5 accent-[#2563eb]" checked={endChoice === value} disabled={voting} onChange={() => {
+              <label key={value} className={`flex items-start gap-2.5 rounded-xl border p-3 text-sm ${voting ? 'cursor-not-allowed' : 'cursor-pointer'} ${voting && value === 'LAST_POI' ? 'opacity-60' : ''} ${endChoice === value ? 'border-[#2d719e] bg-[#edf5fb]' : 'border-[#e2e8f0]'}`}>
+                <input type="radio" name="route-end-mode" className="mt-0.5 accent-[#2d719e]" checked={endChoice === value} disabled={voting} onChange={() => {
                   setEndChoice(value)
                   updateDraft(value === 'LAST_POI' ? { endMode: 'LAST_POI', endX: null, endY: null, endYaw: null }
                     : { endMode: 'POSE', endX: draft.startX, endY: draft.startY, endYaw: draft.startYaw })
@@ -403,7 +438,7 @@ export default function StaffManageRouteFormPage() {
         <dl className="mt-3 divide-y divide-[#f1f5f9] text-sm">
           <ReviewRow label="Tên tuyến" onEdit={() => goTo(0)}>{draft.name.trim()}{draft.description.trim() && <span className="block text-xs text-[#64748b]">{draft.description.trim()}</span>}</ReviewRow>
           <ReviewRow label="Bản đồ" onEdit={() => goTo(0)}>{chosenMap ? mapLabel(chosenMap.map) : '-'}</ReviewRow>
-          <ReviewRow label={`Điểm dừng (${stops.length})`} onEdit={() => goTo(1)}><ol className="list-inside list-decimal">{stops.map(stop => <li key={stop.poiRevisionId}>{poiName(stop.poiRevisionId)} · dừng {stop.dwellSeconds} giây</li>)}</ol></ReviewRow>
+          <ReviewRow label={`Điểm dừng (${stops.length})`} onEdit={() => goTo(1)}><ol className="list-inside list-decimal">{stops.map(stop => <li key={stop.poiRevisionId}>{poiName(stop.poiRevisionId)} · dừng {stop.dwellSeconds} giây{narrationSeconds(stopPoi(stop.poiRevisionId)) != null && ` · thuyết minh ~${narrationSeconds(stopPoi(stop.poiRevisionId))} giây`}</li>)}</ol></ReviewRow>
           <ReviewRow label="Điểm bắt đầu" onEdit={() => goTo(2)}><span>{poseSummary(startPose)}</span></ReviewRow>
           <ReviewRow label="Viewer chọn điểm" onEdit={() => goTo(1)}>{voting ? 'Có. POI đầu là điểm cố định, các POI sau do học sinh bầu.' : 'Không, robot đi theo thứ tự đã đặt.'}</ReviewRow>
           <ReviewRow label="Điểm kết thúc" onEdit={() => goTo(2)}>{endChoice === 'LAST_POI' ? 'Dừng tại điểm dừng cuối' : endChoice === 'START' ? 'Quay về điểm bắt đầu' : 'Chưa chọn'}</ReviewRow>
@@ -413,36 +448,38 @@ export default function StaffManageRouteFormPage() {
               : ['Bắt đầu', ...stops.map((stop, index) => `${index + 1}. ${poiName(stop.poiRevisionId)}`),
                 endChoice === 'LAST_POI' ? 'Kết thúc tại điểm dừng cuối' : endChoice === 'START' ? 'Kết thúc tại điểm bắt đầu' : 'Kết thúc']).join(' → ')}</p>
             <p className="mt-1">Tổng thời gian dừng: <span className="font-semibold">{durationText(totalDwell)}</span></p>
+            {shortDwellStops.length > 0 && <p role="alert" className="mt-1 text-xs text-[#b23e18]">Dừng ngắn hơn thuyết minh ước lượng: {shortDwellStops.map(stop => `${stop.name} (${stop.dwell} giây < ${stop.narration} giây)`).join(', ')}. Tăng thời gian dừng để lưu được tuyến.</p>}
             {estimate != null
               ? <p className="mt-1">Thời lượng dự kiến khoảng <span className="font-semibold">{formatExpectedDuration(estimate)}</span>
                 <span className="block text-xs text-[#64748b]">Tính từ thời gian dừng và quãng đường robot đi.</span></p>
-              : <p className="mt-1 text-xs text-[#64748b]">{voting ? 'Hệ thống tính thời lượng dự kiến khi lưu, theo thứ tự đi dài nhất có thể.' : shiftsToday.isPending ? 'Đang tính thời lượng dự kiến…' : 'Chưa tính được thời lượng dự kiến. Hệ thống sẽ tính khi lưu.'}</p>}
+              : <p className="mt-1 text-xs text-[#64748b]">{voting ? 'Hệ thống tính thời lượng dự kiến khi lưu, dự phòng cho mọi thứ tự bình chọn.' : shiftsToday.isPending ? 'Đang tính thời lượng dự kiến…' : 'Chưa tính được thời lượng dự kiến. Hệ thống sẽ tính khi lưu.'}</p>}
             <ShiftLengthWarning expectedSeconds={estimate} />
           </ReviewRow>
         </dl>
-        {pathChange && <div id={unchanged ? 'route-unchanged' : undefined} className="mt-3"><Notice tone={keepsResult && keptPass ? 'success' : 'warn'}>
-          {unchanged ? `Chưa thay đổi gì so với bản đang dùng, nên không cần lưu.${source.data?.isSubmitted ? '' : ' Muốn gửi Kỹ thuật chạy thử thì bấm Gửi kiểm chứng tuyến ở trang tuyến.'}`
+        {pathChange && <div id={unchanged ? 'route-unchanged' : undefined} className="mt-3"><Notice tone={keepsResult && keptPass ? 'ok' : 'warn'}>
+          {unchanged ? `Chưa thay đổi gì so với bản đang dùng, nên không cần lưu.${source.data?.isSubmitted ? '' : ' Muốn gửi Kỹ thuật chạy thử thì bấm Gửi chạy thử ở trang tuyến.'}`
             : keepsResult ? `Chỉ ${pathChange.changes.join(', ')}: đường đi không đổi nên bản mới giữ kết quả ${keptResultText}.`
-            : pathChange.pathChanged ? `Bản mới ${pathChange.changes.join(', ')}: đường đi đã đổi nên cần gửi kiểm chứng và chờ Kỹ thuật chạy thử lại trước khi tạo Tour.`
-            : `Bản mới ${pathChange.changes.join(', ')}. Bản đang dùng chưa có kết quả chạy thử, nên vẫn cần gửi kiểm chứng và chạy thử.`}
+            : pathChange.pathChanged ? `Bản mới ${pathChange.changes.join(', ')}: đường đi đã đổi nên cần gửi chạy thử và chờ Kỹ thuật chạy thử lại trước khi tạo Tour.`
+            : `Bản mới ${pathChange.changes.join(', ')}. Bản đang dùng chưa có kết quả chạy thử, nên vẫn cần gửi chạy thử.`}
         </Notice></div>}
         {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
       </section>}
 
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      {/* Stays in view while Staff scrolls a long stop list, so Tiếp and Lưu are always one click away. */}
+      <ActionBar className="rounded-xl border">
         <SaveBlockedHint id="route-step-missing" tone={!last && problemByStep[step] ? 'danger' : 'neutral'} lead={!last && problemByStep[step] ? 'Chưa sang bước tiếp được' : 'Cần'}
           missing={last ? (firstOpen === -1 ? [] : [`hoàn tất bước ${firstOpen + 1}`]) : missingHere} />
-        <Link to={routeId ? `/staff/manage/routes/${routeId}` : '/staff/manage/routes'} className={buttonClass('secondary')}>Hủy bỏ</Link>
+        <Link to={routeId ? `/staff/manage/routes/${routeId}` : '/staff/manage/routes'} className={buttonClass('ghost')}>Hủy bỏ</Link>
         {step > 0 && <button type="button" className={buttonClass('secondary')} onClick={() => goTo(step - 1)}><ChevronLeft size={15} aria-hidden="true" />Quay lại</button>}
         {/* Distinct keys: if React reused the Next button as the submit button, the click that opens
             the review step would finish as a submit and save before anyone reviewed it. */}
         {last
           ? <>
-            <button key="save" disabled={Boolean(busy) || firstOpen !== -1 || unchanged} aria-describedby={saveHint} type="submit" className={buttonClass('secondary')}>{busy === 'save' ? 'Đang lưu…' : 'Lưu, chưa gửi kiểm chứng'}</button>
-            <button key="submit" type="button" disabled={Boolean(busy) || firstOpen !== -1 || unchanged} aria-describedby={saveHint} onClick={() => void save(null, true)} className={buttonClass('primary')}>{busy === 'submit' ? 'Đang xử lý…' : 'Lưu và gửi kiểm chứng'}</button>
+            <button key="save" disabled={Boolean(busy) || firstOpen !== -1 || unchanged} aria-describedby={saveHint} type="submit" className={buttonClass('secondary')}>{busy === 'save' ? 'Đang lưu…' : 'Lưu nháp'}</button>
+            <button key="submit" type="button" disabled={Boolean(busy) || firstOpen !== -1 || unchanged} aria-describedby={saveHint} onClick={() => void save(null, true)} className={buttonClass('primary')}>{busy === 'submit' ? 'Đang xử lý…' : 'Lưu và gửi chạy thử'}</button>
           </>
           : <button key="next" type="button" disabled={missingHere.length > 0} aria-describedby={missingHere.length ? 'route-step-missing' : undefined} className={buttonClass('primary')} onClick={() => goTo(step + 1)}>Tiếp<ChevronRight size={15} aria-hidden="true" /></button>}
-      </div>
+      </ActionBar>
     </form>
   </AdminPage>
 }
@@ -456,7 +493,7 @@ function ReviewRow({ label, onEdit, children }: { label: string; onEdit: () => v
 }
 
 const VOTE_SAVE_ERRORS: Record<string, string> = {
-  ROUTE_VOTE_STOP_COUNT: `Tuyến cho Viewer chọn điểm tiếp theo cần từ ${MIN_VOTE_STOPS} đến ${MAX_VOTE_STOPS} điểm dừng. Thêm hoặc bỏ điểm ở bước 2 rồi lưu lại.`,
+  ROUTE_VOTE_STOP_COUNT: `Tuyến cho Viewer chọn điểm tiếp theo cần từ ${MIN_VOTE_STOPS} đến ${MAX_ROUTE_STOPS} điểm dừng. Thêm hoặc bỏ điểm ở bước 2 rồi lưu lại.`,
   ROUTE_VOTE_DWELL_TOO_SHORT: `Tuyến cho Viewer chọn điểm tiếp theo cần dừng ít nhất ${MIN_VOTE_DWELL_SECONDS} giây ở mỗi điểm để học sinh kịp bầu. Sửa thời gian dừng ở bước 2 rồi lưu lại.`,
   ROUTE_VOTE_END_MUST_RETURN: 'Tuyến cho Viewer chọn điểm tiếp theo phải quay về điểm bắt đầu. Chọn Quay về điểm bắt đầu ở bước 3 rồi lưu lại.',
   ROUTE_END_POSE_NOT_START: 'Điểm kết thúc chỉ được là điểm dừng cuối hoặc điểm bắt đầu. Chọn lại ở bước 3 rồi lưu lại.',
@@ -480,7 +517,7 @@ function routeSaveError(cause: unknown) {
   if (apiErrorCode(cause) === 'POI_RETIRED')
     return message.startsWith('POI ') ? message : 'Một điểm dừng dùng POI đã ngưng dùng. Bỏ điểm dừng đó ở bước 2 hoặc dùng lại POI ở trang POI.'
   if (apiErrorCode(cause) === 'POI_PROPOSAL_DISCARDED')
-    return message.startsWith('POI ') ? message : 'Một điểm dừng dùng POI đã bị xoá. Bỏ điểm dừng đó ở bước 2 rồi lưu lại.'
+    return message.startsWith('POI ') ? message : 'Một điểm dừng dùng POI đã bị xóa. Bỏ điểm dừng đó ở bước 2 rồi lưu lại.'
   return message
 }
 

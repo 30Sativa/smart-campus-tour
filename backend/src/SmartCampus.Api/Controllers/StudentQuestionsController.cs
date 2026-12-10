@@ -1,18 +1,14 @@
-using MediatR;
 using FluentValidation;
 using FluentValidation.Results;
+using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using SmartCampus.Api.Common.Authentication;
+using SmartCampus.Api.Common.RateLimiting;
 using SmartCampus.Api.Common.Responses;
 using SmartCampus.Application.Features.StudentQuestions;
 
 namespace SmartCampus.Api.Controllers;
-
-public static class StudentQuestionsRateLimit
-{
-    /// <summary>Per-IP budget of Student questions; configured by <c>StudentQuestions:RateLimit:*</c> in Program.cs.</summary>
-    public const string Policy = "StudentQuestions";
-}
 
 /// <summary>Private Student Q&amp;A (docs/architecture.md §7.1). Authenticated by the per-Tour Student session cookie.</summary>
 [ApiController]
@@ -33,6 +29,6 @@ public sealed class StudentQuestionsController(ISender sender, IConfiguration co
         var answer = await sender.Send(new AskStudentQuestionCommand(tourId, Request.Cookies[StudentSessionCookie.Name(tourId)],
             request.QuestionId, request.Text, turns), ct);
         Response.Headers.CacheControl = "no-store";
-        return Ok(new BaseResponse<StudentAnswer> { Success = true, Message = "OK", Data = answer });
+        return Ok(BaseResponse.Ok(answer, "OK"));
     }
 }

@@ -374,6 +374,9 @@ public sealed class StudentQuestionTests
             return Task.FromResult(Poi);
         }
 
+        public Task<string?> FindApprovedNarrationTextAsync(Guid narrationRevisionId, CancellationToken ct) =>
+            throw new NotSupportedException();
+
         public Task<StudentTourViewData?> LoadAsync(Guid tourId, CancellationToken ct) => throw new NotSupportedException();
     }
 

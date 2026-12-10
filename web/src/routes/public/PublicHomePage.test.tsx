@@ -158,4 +158,35 @@ describe('PublicHomePage', () => {
     finish?.()
     await waitFor(() => expect(document.documentElement).not.toHaveAttribute('data-theme-wave'))
   })
+
+  it('skips straight to the page content from the first Tab stop', () => {
+    renderPage()
+    const skip = screen.getByRole('link', { name: 'Đến nội dung chính' })
+    expect(skip).toHaveAttribute('href', '#lp-main')
+    fireEvent.click(skip)
+    expect(document.activeElement).toBe(screen.getByRole('main'))
+  })
+
+  it('treats the open mobile menu like a dialog: focus inside, page behind inert, Escape back to the burger', () => {
+    renderPage()
+    const burger = screen.getByRole('button', { name: 'Mở menu' })
+    fireEvent.click(burger)
+    const menu = screen.getByRole('navigation', { name: 'Menu' })
+    const items = within(menu).getAllByRole('link')
+    expect(document.activeElement).toBe(items[0])
+    expect(screen.getByRole('main', { hidden: true })).toHaveAttribute('inert')
+
+    // Shift+Tab from the first link goes to the burger, then wraps to the last item in the menu.
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(burger)
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(items.at(-1))
+    fireEvent.keyDown(window, { key: 'Tab' })
+    expect(document.activeElement).toBe(burger)
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('navigation', { name: 'Menu' })).not.toBeInTheDocument()
+    expect(screen.getByRole('main')).not.toHaveAttribute('inert')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Mở menu' }))
+  })
 })

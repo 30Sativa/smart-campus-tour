@@ -4,9 +4,9 @@ title: Chương trình học tại Trường Đại học FPT
 kind: campus
 poiId:
 priority: 3
-status: draft
-reviewedBy:
-reviewedAt:
+status: approved
+reviewedBy: Quản Bá Thành
+reviewedAt: 2026-12-02
 ---
 <!-- Nguồn (truy cập 2026-10-19), chỉ trang chính thức của trường:
 - Cấu trúc chương trình: https://daihoc.fpt.edu.vn/chuong-trinh-dao-tao/

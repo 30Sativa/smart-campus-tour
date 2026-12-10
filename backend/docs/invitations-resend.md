@@ -57,12 +57,29 @@ review or the owner's Representative detail.
 GET /api/registrations/{registrationId}/invitations returns enabled/canIssue/items.
 POST that path + /issue accepts requestId, expectedRowVersion (registration),
 expectedTourRowVersion. POST + /{invitationId}/resend, /reissue or /revoke
-accepts requestId and expectedRowVersion (invitation). All use BaseResponse;
+accepts requestId and expectedRowVersion (invitation). /reissue and /revoke are
+Staff only (ADR-0083): the Representative path returns 403. All use BaseResponse;
 writes have null data. Never return access codes or encrypted values in support
 responses. Retain the same request UUID after an uncertain HTTP response.
 
 - Gửi lại email: same current code/expiry, no session interruption.
 - Thu hồi và cấp mã mới: close sessions, replace code, keep expiry and ID.
+  The mail for any replacement code (AccessVersion > 1: this action or an accepted
+  email change) has subject "Mã truy cập mới: …", says the earlier code was revoked
+  and no longer works, and drops the "gửi lại email giữ nguyên mã" line. The first
+  invitation keeps the original wording.
+- Yêu cầu cấp mã mới (ADR-0086): the owning Representative asks Staff with a
+  fixed reason (`POST .../{invitationId}/reissue-request`); Staff approve with
+  `/reissue` or reject (`.../reissue-request/reject`). Audit codes
+  `INVITATION_REISSUE_REQUESTED` / `INVITATION_REISSUE_REQUEST_DECIDED`; pending
+  requests are listed at `GET /api/staff/manage/invitation-reissue-requests`.
+- Giới hạn gửi lại (ADR-0089): the owning Representative may resend one
+  invitation at most 3 times in a rolling 24 hours (409 `RESEND_LIMIT_REACHED`);
+  Staff are not limited. Past the limit the Representative asks Staff
+  (`POST .../{invitationId}/resend-request`); Staff approve with `/resend` or
+  reject (`.../resend-request/reject`). Audit codes
+  `INVITATION_RESEND_REQUESTED` / `INVITATION_RESEND_REQUEST_DECIDED`; pending
+  requests are listed at `GET /api/staff/manage/invitation-resend-requests`.
 - Thu hồi mã: invalidate code/sessions; the row's own address gets one "Mã truy cập
   của bạn đã bị thu hồi" email without any code or link. Removing a row from the
   roster or cancelling the registration sends the same notice for each code it
@@ -138,7 +155,7 @@ private browser profiles, including profiles that block third-party cookies:
 2. Reload and open another tab: the same cookie retains one SQL session. A
    separate browser with the same code gets 409 without displacing the first.
 3. Leave: cookie is deleted, old /session returns 401, and a fresh join succeeds.
-   Revoke/reissue from the owner/Admin: old code and cookies stop working after
+   Revoke/reissue from Staff: old code and cookies stop working after
    the next heartbeat; resend keeps them working.
 4. Expire the test invitation or idle session; verify generic 401 and no access
    extension. Disconnect/reconnect and verify the stale warning clears only on

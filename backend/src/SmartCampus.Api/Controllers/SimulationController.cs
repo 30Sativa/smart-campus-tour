@@ -1,5 +1,6 @@
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using SmartCampus.Application.Common.Abstractions.Simulation;
 using SmartCampus.Application.Features.Simulation;
 
 namespace SmartCampus.Api.Controllers;

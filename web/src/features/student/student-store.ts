@@ -16,6 +16,9 @@ function getInitialSession(): StudentSession | null {
 /** Tab of the live-tour panel (desktop and phone share it). */
 export type StudentLiveTab = 'stream' | 'map' | 'ai' | 'talk' | 'route'
 
+/** Tab of the waiting room's panel. Kept apart from the live tab so a started Tour opens on its narration. */
+export type StudentWaitTab = 'prep' | 'talk' | 'ai' | 'route'
+
 interface StudentStoreState {
   session: StudentSession | null
   setSession: (session: StudentSession | null) => void
@@ -34,6 +37,10 @@ interface StudentStoreState {
   // Live-tour panel tab
   activeTab: StudentLiveTab
   setActiveTab: (tab: StudentLiveTab) => void
+
+  // Waiting-room panel tab
+  waitTab: StudentWaitTab
+  setWaitTab: (tab: StudentWaitTab) => void
 }
 
 export const useStudentStore = create<StudentStoreState>((set) => ({
@@ -76,4 +83,7 @@ export const useStudentStore = create<StudentStoreState>((set) => ({
 
   activeTab: 'stream',
   setActiveTab: (activeTab) => set({ activeTab }),
+
+  waitTab: 'prep',
+  setWaitTab: (waitTab) => set({ waitTab }),
 }))
