@@ -119,6 +119,25 @@ const ago = (detail: string, now: number) => {
   return Number.isFinite(seconds) ? formatRelative(now - seconds * 1000, now) : null
 }
 
+/**
+ * The robot's execution status in the `executionIdle` detail (`Robot đang {Status}, chưa rảnh.`), as fleet_bridge
+ * reports it: NAVIGATING while it holds a leg, UNKNOWN when a leg result is uncertain or a Nav2 goal it does not own
+ * is running (robot/ros2_ws/src/fleet_bridge).
+ */
+function executionStatus(detail: string): string | null {
+  return /Robot đang (\w+), chưa rảnh/.exec(detail)?.[1]?.toUpperCase() ?? null
+}
+const EXECUTION_BUSY: Record<string, { detail: string; fix: string }> = {
+  NAVIGATING: {
+    detail: 'Robot đang chạy một chặng, chưa xong.',
+    fix: 'Chờ robot chạy xong chặng đang chạy. Mục này tự đạt khi robot báo rảnh.',
+  },
+  UNKNOWN: {
+    detail: 'Robot chưa xác định được việc đang làm (có thể đang có lệnh đi từ nguồn khác như RViz, hoặc chưa đọc được kết quả chặng trước).',
+    fix: 'Báo Kỹ thuật kiểm tra robot: dừng lệnh đi từ nguồn khác, hoặc xem kết quả chặng trước. Mục này tự đạt khi robot báo rảnh.',
+  },
+}
+
 type DetailText = (passed: boolean, detail: string, now: number) => string | null
 const DETAIL: Record<string, DetailText> = {
   tourReady: passed => passed ? 'Tour đã chốt.' : 'Tour chưa ở trạng thái đã chốt.',
@@ -137,7 +156,7 @@ const DETAIL: Record<string, DetailText> = {
     return when ? `Robot báo lần cuối ${when}, đã quá lâu.` : 'Máy chủ chưa nhận được báo cáo nào từ robot.'
   },
   mapContextMatches: passed => passed ? 'Robot báo đúng bản đồ của tuyến.' : 'Robot báo đang dùng bản đồ khác bản đồ của tuyến.',
-  executionIdle: passed => passed ? 'Robot đang rảnh.' : 'Robot đang làm việc khác, chưa rảnh.',
+  executionIdle: (passed, detail) => passed ? 'Robot đang rảnh.' : EXECUTION_BUSY[executionStatus(detail) ?? '']?.detail ?? 'Robot đang làm việc khác, chưa rảnh.',
   operatorConsoleConnected: (passed, detail) => passed ? 'Đã kết nối.'
     : /chưa có người vận hành/i.test(detail) ? 'Tour chưa có người vận hành.'
     : /Chưa có nguồn/.test(detail) ? 'Máy chủ chưa theo dõi được kết nối này.'
@@ -197,6 +216,12 @@ export const CHECK_FIX: Record<string, string> = {
   executionIdle: 'Chờ robot làm xong việc đang làm.',
   robotLocalized: 'Định vị lại robot trên bản đồ (đặt vị trí ban đầu).',
   motionReady: 'Kiểm tra nút dừng khẩn cấp và động cơ của robot.',
+}
+
+/** What to do about a failed check, sharpened by the server's detail where it names the cause. */
+export function checkFix(check: { id: string; detail: string }): string | undefined {
+  if (check.id === 'executionIdle') return EXECUTION_BUSY[executionStatus(check.detail) ?? '']?.fix ?? CHECK_FIX.executionIdle
+  return CHECK_FIX[check.id]
 }
 
 export const STEP_LABEL: Record<TourStep, string> = {

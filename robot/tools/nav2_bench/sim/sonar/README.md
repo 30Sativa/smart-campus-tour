@@ -50,6 +50,7 @@ publishing on 40 Hz FB frames) and logs the footprint clearance.
 | `low_turn` | 0.10 m box at the inner corner (6.25, 0.65): the left front corner sweeps it in the turn; it goes into the front-left sonar's blind zone about 1.5 s before contact; it stays |
 | `low_turn_removed` | the same box, removed 45 s after the goal starts (`REMOVE_AT`) |
 | `low_turn_gone_early` | the same box, removed at 24 s, before the robot gets there (a stale-observation check) |
+| `low_front_removed` | the `low_front` box, taken away 20 s into the goal (`REMOVE_AT`), after the robot has stopped for it: the robot must move on |
 | `low_side` | 0.10 m box beside the straight leg, `LOW_SIDE_GAP` (0.20) m from the robot's side |
 | `person_front` | a person stands 2.6 m out facing the robot, steps to 2.3 m, then walks on out of the corridor: the robot must move on |
 | `people_cross` | three people walk across the first leg one after another (0.45 m/s) |
@@ -59,6 +60,11 @@ publishing on 40 Hz FB frames) and logs the footprint clearance.
 | `low_by_post` | a post the LiDAR sees beside the path with a low base sticking 0.20 m out towards the path |
 | `low_cross` | a low thing (15 cm) rolls across the first leg at 0.3 m/s |
 | `low_late` / `low_late_removed` | a low box appears in the path when the robot's front is 0.75 m from it; stays / is taken away 15 s later |
+| `spin_out` | the goal starts with a right turn on the spot (start facing north); a low thing 0.21 m out of the front-right sonar, outside the circle the body sweeps (the robot, 25/11/2026) |
+| `spin_in` | the same turn; a low thing inside that circle, beside the right side, that no sensor covers (a known limit) |
+| `turn_out` | a low thing on the outside of the left turn: the front-right sonar sees it 0.23-0.32 m out, the body passes 0.20 m from it |
+| `cam_blind_late` / `cam_stall_late` | the camera returns nothing / stops 6–14 s into the goal and a low box appears 3.5 m out at 8 s, in the dark |
+| `cam_blind_clear` | the same 8 s without the camera, nothing in the way (what the degraded mode costs) |
 | `cam_blind_box` / `cam_stall_box` | a low box ahead; the camera returns nothing (NaN) / stops publishing 6–12 s into the goal |
 | `noise` | 3 % of all sonar measurements are a random valid echo 0.25–0.80 m |
 | `silent` | the sonar topics stop 8 s into the goal (bridge or serial link down) |

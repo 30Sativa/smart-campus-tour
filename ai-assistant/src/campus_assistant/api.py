@@ -7,10 +7,12 @@ question text, answers, recent turns, keys or provider bodies.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hmac
 import json
 import logging
 import time
+from collections.abc import AsyncIterator
 
 from pydantic import ValidationError
 from starlette.applications import Starlette
@@ -22,19 +24,65 @@ from .cache import AnswerCache
 from .config import Settings
 from .content import ContentPack
 from .models import AnswerRequest
+from .providers.anthropic_claude import AnthropicProvider
 from .providers.fake import ContentEchoProvider
 from .providers.gemini import GeminiProvider
+from .providers.gemini_embed import GeminiEmbedder
 from .providers.openai_compat import OpenAICompatProvider
 from .resilience import CircuitBreaker, ConcurrencyLimit
+from .retrieval import FullPackRetriever, HybridRetriever, Retriever
 from .service import AnswerService, AssistantTimeout, AssistantUnavailable, Budget
 
 log = logging.getLogger("campus_assistant")
+
+
+def resolve_retrieval(settings: Settings, pack: ContentPack) -> str:
+    """AI_RETRIEVAL=auto (default): the whole pack while it fits the threshold (ADR-0016), RAG above it.
+
+    Above the threshold auto uses hybrid when a Gemini key is configured, otherwise BM25, so an
+    Anthropic-only deployment keeps working. The content is baked into the image, so this is decided
+    once at startup.
+    """
+    if settings.retrieval != "auto":
+        return settings.retrieval
+    if pack.chars <= settings.rag_auto_threshold_chars:
+        return "full"
+    return "hybrid" if settings.gemini_api_key and settings.gemini_embed_model else "bm25"
+
+
+def build_retriever(settings: Settings, pack: ContentPack) -> Retriever:
+    """AI_RETRIEVAL: auto (default), full (ADR-0016), bm25 or hybrid (ADR-0093)."""
+    mode = resolve_retrieval(settings, pack)
+    if mode == "full":
+        return FullPackRetriever(pack)
+    embedder = None
+    if mode == "hybrid":
+        embedder = GeminiEmbedder(
+            settings.gemini_api_key,
+            settings.gemini_embed_model,
+            settings.gemini_base_url,
+            dimensions=settings.embed_dimensions,
+        )
+    return HybridRetriever(
+        pack,
+        embedder,
+        top_k=settings.rag_top_k,
+        budget=settings.rag_budget_chars,
+        query_timeout_s=settings.embed_timeout_s,
+        min_similarity=settings.rag_min_similarity,
+        cache_dir=settings.embed_cache_dir,
+    )
 
 
 def build_service(settings: Settings) -> AnswerService:
     pack = ContentPack.load(settings.content_dir)
     if not pack.docs:
         log.warning(json.dumps({"event": "content_empty", "contentVersion": pack.version}))
+    retriever = build_retriever(settings, pack)
+    log.info(json.dumps({
+        "event": "retrieval_mode", "configured": settings.retrieval, "mode": retriever.mode,
+        "packChars": pack.chars, "autoThresholdChars": settings.rag_auto_threshold_chars,
+    }))
     if settings.provider == "gemini":
         provider = GeminiProvider(
             settings.gemini_api_key,
@@ -44,6 +92,10 @@ def build_service(settings: Settings) -> AnswerService:
         )
     elif settings.provider == "openai_compat":
         provider = OpenAICompatProvider(settings.openai_api_key, settings.openai_model, settings.openai_base_url)
+    elif settings.provider == "anthropic":
+        provider = AnthropicProvider(
+            settings.anthropic_api_key, settings.anthropic_model, effort=settings.anthropic_effort
+        )
     else:
         provider = ContentEchoProvider()
     return AnswerService(
@@ -58,6 +110,7 @@ def build_service(settings: Settings) -> AnswerService:
             retry_min_remaining_s=settings.retry_min_remaining_s,
             answer_max_chars=settings.answer_max_chars,
         ),
+        retriever=retriever,
     )
 
 
@@ -98,6 +151,8 @@ def create_app(settings: Settings, service: AnswerService | None = None) -> Star
             entry["error"] = exc.reason
             return _error(503, "unavailable")
         entry.update(path=outcome.path, attempts=outcome.attempts, outOfScope=outcome.response.out_of_scope)
+        if outcome.retrieval:
+            entry["retrieval"] = outcome.retrieval
         return JSONResponse(outcome.response.model_dump(by_alias=True))
 
     async def answer(request: Request) -> JSONResponse:
@@ -122,7 +177,27 @@ def create_app(settings: Settings, service: AnswerService | None = None) -> Star
     async def method_not_allowed(_: Request, __: Exception) -> JSONResponse:
         return _error(405, "method_not_allowed")
 
+    @contextlib.asynccontextmanager
+    async def lifespan(_: Starlette) -> AsyncIterator[None]:
+        # Build the vector index in the background: startup and /health never wait for the
+        # embedding provider, and a failure only means BM25-only answers until a later retry.
+        warm = getattr(svc.retriever, "warm", None) if svc.retriever.mode == "hybrid" else None
+        task = asyncio.create_task(_warm(warm)) if warm is not None else None
+        yield
+        if task is not None and not task.done():
+            task.cancel()
+
     return Starlette(
+        lifespan=lifespan,
         routes=[Route("/v1/answer", answer, methods=["POST"]), Route("/health", health, methods=["GET"])],
         exception_handlers={404: not_found, 405: method_not_allowed},
     )
+
+
+async def _warm(warm) -> None:
+    try:
+        ready = await warm()
+    except Exception as exc:  # the first question retries; never crash startup
+        log.warning(json.dumps({"event": "retrieval_index", "ready": False, "error": type(exc).__name__}))
+        return
+    log.info(json.dumps({"event": "retrieval_index", "ready": ready}))

@@ -25,13 +25,16 @@ import threading
 from dataclasses import dataclass
 from typing import Optional, Protocol
 
-# Must match robot firmware head_core.h and backend PoiCameraPresets.
-PAN_LIMIT_DEG = 170.0
+# Backend PoiCameraPresets accepts PAN up to 170; the robot reaches only firmware HEAD_PAN_LIMIT_CDEG (160 since
+# 03/12/2026, 14 deg from the stop), so a stored PAN beyond it is clamped to 160 instead of dropping the preset.
+PRESET_PAN_MAX_DEG = 170.0
+PAN_LIMIT_DEG = 160.0
 TILT_LIMIT_DEG = 18.0
-MIN_SWEEP_DEG, MAX_SWEEP_DEG = 10, 170
+MIN_SWEEP_DEG, MAX_SWEEP_DEG = 10, 170     # stm32_bridge holds each side of a sweep at its 160 limit
 
 # action_msgs/msg/GoalStatus
 STATUS_EXECUTING = 2
+ACTIVE_STATUSES = frozenset({1, 2, 3})   # ACCEPTED, EXECUTING, CANCELING: the robot may be driving
 STATUS_SUCCEEDED = 4
 TERMINAL_STATUSES = frozenset({4, 5, 6})
 
@@ -90,7 +93,7 @@ def preset_action(preset: object) -> Optional[HeadAction]:
     match = _ANGLE.match(text)
     if match:
         pan, tilt = float(match.group(1)), float(match.group(2))
-        if abs(pan) <= PAN_LIMIT_DEG and abs(tilt) <= TILT_LIMIT_DEG:
+        if abs(pan) <= PRESET_PAN_MAX_DEG and abs(tilt) <= TILT_LIMIT_DEG:
             return HeadAction('angle', pan, tilt)
         return None
     match = _SWEEP.match(text)
@@ -165,6 +168,17 @@ class PoiHeadDirector:
         self._lock = threading.Lock()
         self._snapshot = EMPTY_SNAPSHOT
         self._seen: Optional[dict[bytes, int]] = None   # None until the first status message (the latched backlog)
+        # Plain bool, read without the lock: the Operator's head check calls driving() under the applier's lock.
+        self._driving = False
+        self._on_departure = lambda: None
+
+    def driving(self) -> bool:
+        """True while a navigate_to_pose goal is active, also from the latched backlog after a bridge restart."""
+        return self._driving
+
+    def set_on_departure(self, callback) -> None:
+        """Called (outside this lock) whenever a goal starts executing, e.g. to end an Operator's held JOG."""
+        self._on_departure = callback
 
     @property
     def snapshot(self) -> PoiSnapshot:
@@ -186,10 +200,12 @@ class PoiHeadDirector:
         Returns what was done, for logs and tests.
         """
         done: list[str] = []
+        departed = False
         with self._lock:
             first = self._seen is None
             previous = self._seen or {}
             current = {goal_id: status for goal_id, status in statuses}
+            self._driving = any(status in ACTIVE_STATUSES for status in current.values())
             # Goals that already succeeded before this bridge started are history, not an arrival.
             self._seen = current if first else {**previous, **current}
             if first:
@@ -198,11 +214,14 @@ class PoiHeadDirector:
             for goal_id, status in current.items():
                 before = previous.get(goal_id)
                 if status == STATUS_EXECUTING and before not in (STATUS_EXECUTING, *TERMINAL_STATUSES):
+                    departed = True
                     done.append(self._departure(snapshot))
                 elif status == STATUS_SUCCEEDED and before != STATUS_SUCCEEDED:
                     done.append(self._arrival(snapshot, pose))
             # Status arrays only list recent goals; forget the ones Nav2 dropped.
             self._seen = {goal_id: status for goal_id, status in self._seen.items() if goal_id in current}
+        if departed:
+            self._on_departure()
         return [item for item in done if item]
 
     def _departure(self, snapshot: PoiSnapshot) -> str:
@@ -225,7 +244,16 @@ class PoiHeadDirector:
         what = f'at {poi.name}: {poi.preset}'
         if action.kind == 'angle':
             action, what = self._corrected(action, what, poi, pose[2] if len(pose) > 2 else None)
+            action, what = self._within_reach(action, what)
         return self._run(action, what)
+
+    @staticmethod
+    def _within_reach(action: HeadAction, what: str):
+        if abs(action.pan_deg) <= PAN_LIMIT_DEG:
+            return action, what
+        pan = PAN_LIMIT_DEG if action.pan_deg > 0 else -PAN_LIMIT_DEG
+        return (HeadAction('angle', pan, action.tilt_deg),
+                f'{what}, PAN held at {pan:g} (the robot turns at most {PAN_LIMIT_DEG:g} deg, short of the stop)')
 
     def _corrected(self, action: HeadAction, what: str, poi: PoiTarget, robot_yaw: Optional[float]):
         error = yaw_correction_deg(poi.yaw, robot_yaw)
@@ -235,7 +263,7 @@ class PoiHeadDirector:
             self._on_log(f'POI head: at {poi.name} the robot is {error:.0f} deg off the POI yaw, more than '
                          f'{self._max_yaw_correction_deg:.0f}; PAN not corrected.')
             return action, what
-        pan = max(-PAN_LIMIT_DEG, min(PAN_LIMIT_DEG, round(action.pan_deg + error, 1)))
+        pan = max(-PRESET_PAN_MAX_DEG, min(PRESET_PAN_MAX_DEG, round(action.pan_deg + error, 1)))
         return HeadAction('angle', pan, action.tilt_deg), f'{what}, PAN {pan:g} after a {error:+.0f} deg yaw correction'
 
     def _run(self, action: HeadAction, what: str) -> str:

@@ -8,6 +8,7 @@ import './index.css'
 import { ThemeProvider } from './app/providers/theme-provider'
 import { AuthBootstrap } from './auth/AuthBootstrap'
 import { installChunkReloadHandler } from './app/chunk-reload'
+import { RouteAnnouncer } from './components/ui/RouteAnnouncer'
 
 installChunkReloadHandler()
 
@@ -17,6 +18,7 @@ createRoot(document.getElementById('root')!).render(
       <ThemeProvider>
         <AuthBootstrap>
           <RouterProvider router={router} />
+          <RouteAnnouncer />
         </AuthBootstrap>
       </ThemeProvider>
     </QueryProvider>

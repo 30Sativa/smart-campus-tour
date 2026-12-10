@@ -1,9 +1,9 @@
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Notice } from '../AdminUi'
 import { formatStamp } from '../admin-format'
 import { staffRouteStatus } from './route-messages'
 import { versionedRoutesApi } from './versioned-api'
+import { Notice } from '../../../components/ui/Notice'
 
 /**
  * A Tour runs the exact route revision it was created on (ADR-0034); saving the route makes a new revision and leaves

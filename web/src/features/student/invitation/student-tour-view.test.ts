@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { buildLiveSnapshot, type StudentTourInfo, type StudentTourProgress, type StudentTourView } from './student-tour-view'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { apiClient } from '../../../api/client'
+import { IDENTITY, MAP_CONFIGS } from '../../digital-twin/map-config'
+import { buildLiveSnapshot, getStudentRobotPosition, getStudentTourView, playableAudioUrl, readMapPose, readRobotPosition, type StudentTourInfo, type StudentTourProgress, type StudentTourView, type ViewerRobotPosition } from './student-tour-view'
 
 const info: StudentTourInfo = { tourId: 't', tourName: 'Tour', tourState: 'RUNNING', scheduledStartAt: '2026-10-20T02:00:00Z',
   invitationExpiresAt: '2026-10-21T02:00:00Z', rowType: 'INDIVIDUAL', hasFallbackVideo: false }
@@ -84,5 +86,108 @@ describe('buildLiveSnapshot', () => {
 
   it('never plays a stored fallback address: the fallback video comes from the relay (ADR-0063)', () => {
     expect(buildLiveSnapshot({ ...info, tourState: 'RUNNING', hasFallbackVideo: true }, null).videoStreamUrl).toBe('')
+  })
+})
+
+vi.mock('../../../api/client', async (actual) => ({
+  ...await actual<typeof import('../../../api/client')>(),
+  apiClient: vi.fn(),
+}))
+
+describe('narration clock', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('moves the narration start from the server clock to this browser clock', () => {
+    const at = view({ step: 'OBSERVING', currentPoiId: 'b', narrationStartsAt: '2026-10-20T02:00:06Z' })
+    // The server clock runs 4 s ahead of this browser.
+    const s = buildLiveSnapshot(info, { ...at, clockOffsetMs: 4000 })
+    expect(s.narration?.startsAt).toBe(Date.parse('2026-10-20T02:00:02Z'))
+  })
+
+  it('leaves the start unknown when an older server does not say', () => {
+    const s = buildLiveSnapshot(info, view({ step: 'OBSERVING', currentPoiId: 'b' }))
+    expect(s.narration?.startsAt).toBeUndefined()
+  })
+
+  it('works out how far the server clock is from this one around the request', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(Date.parse('2026-10-20T02:00:00Z'))
+    vi.mocked(apiClient).mockImplementation(async () => {
+      vi.setSystemTime(Date.parse('2026-10-20T02:00:00.400Z')) // the answer takes 400 ms
+      return { success: true, data: { stops: [], progress: null, serverTime: '2026-10-20T02:00:10.200Z' } }
+    })
+    const answer = await getStudentTourView('t')
+    expect(answer?.clockOffsetMs).toBe(10000)
+  })
+})
+
+describe('robot position and stop poses (ADR-0091)', () => {
+  // A map whose Student drawing was measured: map metres -> percent, 10 % per metre, 50/50 at the origin.
+  const measured = { a: 10, b: 0, c: 0, d: -10, tx: 50, ty: 50 }
+  afterEach(() => { delete MAP_CONFIGS['test-measured'] })
+  const measure = () => {
+    MAP_CONFIGS['test-measured'] = { mapKey: 'test-measured', scene: { transform: IDENTITY, calibrated: true },
+      student2d: { transform: measured, calibrated: true } }
+  }
+  const robot = (over: Partial<ViewerRobotPosition> = {}): ViewerRobotPosition =>
+    ({ pose: { x: 1, y: 2, yaw: 0 }, headYaw: null, stale: false, at: '2026-12-08T09:00:00Z', mapKey: 'test-measured', ...over })
+  const placedView = (mapKey: string | null): StudentTourView => ({
+    ...view(null), mapKey, stops: [{ ...stop(1, 'a', 'A'), position: { x: 1, y: 1, yaw: 0 } }, { ...stop(2, 'b', 'B'), position: { x: 'bad' } }],
+  })
+
+  it('reads a pose only when x, y and yaw are all numbers', () => {
+    expect(readMapPose({ x: 1.5, y: -2.25, yaw: 0.785 })).toEqual({ x: 1.5, y: -2.25, yaw: 0.785 })
+    expect(readMapPose({ x: 1, y: 2 })).toBeNull()
+    expect(readMapPose({ x: '1', y: 2, yaw: 0 })).toBeNull()
+    expect(readMapPose(null)).toBeNull()
+  })
+
+  it('reads the robot position tolerantly; a missing pose or map key is no robot', () => {
+    expect(readRobotPosition({ x: 7, y: 2, yaw: 0.5, headYaw: null, stale: false, at: 'T', mapKey: 'campus-f2' }))
+      .toEqual({ pose: { x: 7, y: 2, yaw: 0.5 }, headYaw: null, stale: false, at: 'T', mapKey: 'campus-f2' })
+    expect(readRobotPosition({ x: 7, y: 2, yaw: 0.5, headYaw: 1.2, mapKey: 'm' })).toMatchObject({ headYaw: 1.2, stale: true })
+    expect(readRobotPosition({ x: 7, y: 2, yaw: 0.5 })).toBeNull()
+    expect(readRobotPosition(null)).toBeNull()
+  })
+
+  it('asks the Tour robot-position endpoint with the Student cookie, never the account token', async () => {
+    vi.mocked(apiClient).mockResolvedValueOnce({ success: true, data: null })
+    expect(await getStudentRobotPosition('t 1')).toBeNull()
+    expect(vi.mocked(apiClient)).toHaveBeenLastCalledWith('/api/student/tours/t%201/robot-position',
+      expect.objectContaining({ credentials: 'include', auth: false }))
+  })
+
+  it('keeps every stop pose for the Twin and places stops on the drawing only through a measured transform', () => {
+    measure()
+    const s = buildLiveSnapshot(info, placedView('test-measured'))
+    expect(s.mapKey).toBe('test-measured')
+    expect(s.pois[0]).toMatchObject({ mapPose: { x: 1, y: 1, yaw: 0 }, x: 60, y: 40 })
+    expect(s.pois[1].mapPose).toBeUndefined()
+    expect(s.pois[1].x).toBeUndefined()
+
+    const uncalibrated = buildLiveSnapshot(info, placedView('map2-v2'))
+    expect(uncalibrated.pois[0].mapPose).toEqual({ x: 1, y: 1, yaw: 0 })
+    expect(uncalibrated.pois[0].x).toBeUndefined()
+  })
+
+  it('draws the robot on the drawing only on a measured map, the route map and a running Tour', () => {
+    measure()
+    const placed = placedView('test-measured')
+    expect(buildLiveSnapshot(info, placed, robot()).robotPose).toMatchObject({ x: 60, y: 30, heading: 90, isStale: false })
+    expect(buildLiveSnapshot(info, placed, robot({ stale: true })).robotPose?.isStale).toBe(true)
+    // No hardcoded pose any more: no answer, an uncalibrated map, another map or a Tour not running draws nothing.
+    expect(buildLiveSnapshot(info, placed, null).robotPose).toBeNull()
+    expect(buildLiveSnapshot(info, placedView('map2-v2'), robot({ mapKey: 'map2-v2' })).robotPose).toBeNull()
+    expect(buildLiveSnapshot(info, placed, robot({ mapKey: 'map2-v2' })).robotPose).toBeNull()
+    expect(buildLiveSnapshot({ ...info, tourState: 'COMPLETED' }, placed, robot()).robotPose).toBeNull()
+  })
+})
+
+describe('playableAudioUrl', () => {
+  it('sends the server voice path to the API and leaves any other file as it is', () => {
+    expect(playableAudioUrl('/api/narration-audio/abc')).toMatch(/\/api\/narration-audio\/abc$/)
+    expect(playableAudioUrl('/audio/lib.mp3')).toBe('/audio/lib.mp3')
+    expect(playableAudioUrl('https://cdn.example.edu/a.mp3')).toBe('https://cdn.example.edu/a.mp3')
+    expect(playableAudioUrl(null)).toBeUndefined()
   })
 })

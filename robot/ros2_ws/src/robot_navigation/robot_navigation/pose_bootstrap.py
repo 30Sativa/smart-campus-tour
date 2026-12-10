@@ -6,7 +6,8 @@ Runs once when Nav2 comes up (and again on <ns>/pose_bootstrap/relocalize, std_s
 2. Waits until the robot is stationary and no goal is active (same rules as initialpose_guard).
 3. Averages a few scans and looks for the pose where they fit the map
    (pose_bootstrap_core): first around the last pose saved on this map and the map's homes
-   (START, dock), then, if enabled, inside the map's global-search regions.
+   (START, dock), then, if enabled, inside the map's global-search regions. The search runs in a
+   child process (no GIL shared with the executor); a manual pose meanwhile stops it.
    A pose is used only when the scan match is good AND unique. Otherwise nothing is published
    and the status says NEEDS_MANUAL_POSE: set the pose in RViz as before.
 4. Publishes it on initialpose, asks AMCL for a few no-motion updates (the robot does not move),
@@ -42,12 +43,13 @@ from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profi
 from sensor_msgs.msg import LaserScan
 from std_msgs.msg import String
 from std_srvs.srv import Empty, Trigger
-from tf2_ros import Buffer, TransformException, TransformListener
+from tf2_msgs.msg import TFMessage
+from tf2_ros import Buffer, TransformException
 
 from .initialpose_guard import BUSY_ACTIONS, active_goals, yaw_of
 from .pose_bootstrap_config import (ConfigError, default_config_path, load_config, map_key,
                                     read_saved_pose, write_saved_pose)
-from .pose_bootstrap_core import LikelihoodField, Pose2D, beams_in_base, locate
+from .pose_bootstrap_core import Pose2D, SearchCancelled, SearchFailed, beams_in_base, locate_in_process
 
 
 class PoseBootstrap(Node):
@@ -76,11 +78,12 @@ class PoseBootstrap(Node):
         self.save_period = p('save_period', 5.0).value
         self.save_min_move = p('save_min_move', 0.2).value
         self.amcl_node = p('amcl_node', 'amcl').value
+        self.search_timeout = p('search_timeout', 90.0).value
 
         self.lock = threading.Lock()
         self.attempt_lock = threading.Lock()
         self.grid_msg = None
-        self.field = None
+        self.grid = None                     # int8 (H, W) of grid_msg, built at the first attempt
         self.scans = []                      # recent LaserScan
         self.odom = []                       # (t, |v|, |w|)
         self.amcl = None                     # (t_recv, Pose2D, cov_xx, cov_yy, cov_yaw)
@@ -106,7 +109,11 @@ class PoseBootstrap(Node):
         self.status_pub = self.create_publisher(String, '~/status', latched)
         self.pose_pub = self.create_publisher(PoseWithCovarianceStamped, 'initialpose',
                                               QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE))
-        self.tf = Buffer(); self.tf_listener = TransformListener(self.tf, self)
+        # Only base <- laser is looked up. /tf_static always; /tf (EKF, AMCL, ~55 Hz) only during an
+        # attempt, like scan and odom: a TransformListener spends Python time on every /tf message.
+        self.tf = Buffer()
+        self.create_subscription(TFMessage, '/tf_static', self.on_tf_static, QoSProfile(
+            depth=100, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL))
         if self.disabled:
             self.status('DISABLED', self.disabled)
             return
@@ -139,7 +146,15 @@ class PoseBootstrap(Node):
     # ---- inputs
     def on_map(self, msg):
         with self.lock:
-            self.grid_msg = msg; self.field = None
+            self.grid_msg = msg; self.grid = None
+
+    def on_tf_static(self, msg):
+        for t in msg.transforms:
+            self.tf.set_transform_static(t, 'default_authority')
+
+    def on_tf(self, msg):
+        for t in msg.transforms:
+            self.tf.set_transform(t, 'default_authority')
 
     def on_scan(self, msg):
         with self.lock:
@@ -209,7 +224,8 @@ class PoseBootstrap(Node):
             self.scans, self.odom = [], []
         self.sensor_subs = [
             self.create_subscription(LaserScan, 'scan', self.on_scan, qos_profile_sensor_data, callback_group=self.cb),
-            self.create_subscription(Odometry, 'odom', self.on_odom, qos_profile_sensor_data, callback_group=self.cb)]
+            self.create_subscription(Odometry, 'odom', self.on_odom, qos_profile_sensor_data, callback_group=self.cb),
+            self.create_subscription(TFMessage, '/tf', self.on_tf, 100, callback_group=self.cb)]
 
     def sensors_off(self):
         for sub in self.sensor_subs:
@@ -275,12 +291,10 @@ class PoseBootstrap(Node):
         if why:
             return self.status('NEEDS_MANUAL_POSE', f'not attempted: {why}')
         with self.lock:
-            if self.field is None:
-                g = self.grid_msg
-                grid = np.array(g.data, dtype=np.int16).reshape(g.info.height, g.info.width)
-                self.field = LikelihoodField(grid, g.info.resolution, g.info.origin.position.x,
-                                             g.info.origin.position.y, self.cfg)
-            field = self.field
+            g = self.grid_msg
+            if self.grid is None:
+                self.grid = np.array(g.data, dtype=np.int8).reshape(g.info.height, g.info.width)
+            grid = self.grid
 
         def fresh():
             # Only scans taken while the robot was confirmed stationary.
@@ -302,7 +316,15 @@ class PoseBootstrap(Node):
                 candidates.append(('saved', saved[0]))
         candidates += self.homes
         t0 = time.monotonic()
-        res = locate(field, pts, candidates, self.cfg, self.use_global)
+        try:
+            res = locate_in_process(grid, g.info.resolution, g.info.origin.position.x, g.info.origin.position.y,
+                                    pts, candidates, self.cfg, self.use_global, self.search_timeout,
+                                    cancelled=self.manual_now)
+        except SearchCancelled:
+            return self.status('ABORTED', 'a manual initial pose arrived during the search; keeping it')
+        except SearchFailed as e:
+            return self.status('ERROR', f'pose search failed: {e} (tried {len(candidates)} candidates'
+                                        f'{" + global search" if self.use_global else ""})')
         took = time.monotonic() - t0
         tried = ', '.join(f'{n} {s:.2f}' for n, s in res.tried)
         if res.status != 'VERIFIED':
@@ -340,6 +362,10 @@ class PoseBootstrap(Node):
             return self.status('NOT_CONVERGED', f'published {where} (scan {res.score:.2f}) but {got}; check RViz')
         return self.status('LOCALIZED', f'{where}; scan match {res.score:.2f} vs {res.runner_up:.2f}; '
                                         f'AMCL cov {a[2]:.3f}/{a[3]:.3f}/{a[4]:.3f}; {took:.1f} s')
+
+    def manual_now(self):
+        with self.lock:
+            return self.manual_pose
 
     def publish_pose(self, pose):
         msg = PoseWithCovarianceStamped()

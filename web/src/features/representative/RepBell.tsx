@@ -1,116 +1,71 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import { Bell, CheckCheck } from 'lucide-react'
-import { Link, useLocation } from 'react-router'
 import { useAuthStore } from '../../stores/auth-store'
+import { BellBody, BellFooter, BellList, BellMessage, BellNote, BellNoticeActions, BellRow, BellSection, NotificationBell, type BellTone } from '../../components/ui/NotificationBell'
 import { useNow } from '../staff/use-now'
+import { useReadNotices } from '../staff/notifications/read-notices'
 import { useRepRegistrations } from './representative-hooks'
-import { buildRepNotices, type RepNotice } from './rep-notices'
+import { buildRepNotices, type RepNotice, type RepNoticeTone } from './rep-notices'
+import { toRepStaffNotices, useRepStaffNotifications } from './rep-staff-notices'
 import { formatRelative } from './rep-format'
-import './rep-bell.css'
 
 const READ_KEY = 'rep-notices-read:'
 const READ_CAP = 300
 
-function loadRead(owner: string): string[] {
-  try {
-    const raw = localStorage.getItem(READ_KEY + owner)
-    const list: unknown = raw ? JSON.parse(raw) : []
-    return Array.isArray(list) ? list.filter((v): v is string => typeof v === 'string') : []
-  } catch {
-    return []
-  }
-}
-function saveRead(owner: string, ids: string[]) {
-  try { localStorage.setItem(READ_KEY + owner, JSON.stringify(ids.slice(-READ_CAP))) } catch { /* private mode: reads stay for this visit */ }
-}
+const TONE: Record<RepNoticeTone, BellTone> = { ok: 'ok', bad: 'danger', warn: 'warn', info: 'info', mute: 'muted' }
 
 /**
  * The representative's bell: review results and Tour news for their own
- * registrations, with "đã đọc" remembered per account on this browser.
+ * registrations, and what Staff decided on their requests (a new code, an email
+ * change) or did to a code (reissued, revoked). "Đã đọc" and "đã xóa" are
+ * remembered per account on this browser. Drawn by the same bell as Staff and
+ * Technical.
  */
 export function RepBell() {
   const owner = useAuthStore((s) => s.user?.userId) ?? ''
   const registrations = useRepRegistrations({ size: 50 })
+  const decisions = useRepStaffNotifications()
   const now = useNow(60_000)
-  const notices = registrations.data ? buildRepNotices(registrations.data.data, now) : []
-  const [read, setRead] = useState<{ owner: string; ids: string[] }>(() => ({ owner, ids: loadRead(owner) }))
-  if (read.owner !== owner) setRead({ owner, ids: loadRead(owner) })
-  const readSet = new Set(read.ids)
-  const unread = notices.filter((n) => !readSet.has(n.id))
-
-  const [open, setOpen] = useState(false)
-  const panelId = useId()
-  const wrapRef = useRef<HTMLDivElement>(null)
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  const location = useLocation()
-  const [seenPath, setSeenPath] = useState(location.pathname)
-  if (seenPath !== location.pathname) {
-    setSeenPath(location.pathname)
-    if (open) setOpen(false)
-  }
-
-  useEffect(() => {
-    if (!open) return
-    const onPointer = (event: PointerEvent) => { if (!wrapRef.current?.contains(event.target as Node)) setOpen(false) }
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { setOpen(false); buttonRef.current?.focus() } }
-    document.addEventListener('pointerdown', onPointer)
-    document.addEventListener('keydown', onKey)
-    return () => { document.removeEventListener('pointerdown', onPointer); document.removeEventListener('keydown', onKey) }
-  }, [open])
-
-  const markRead = (ids: string[]) => {
-    const next = [...read.ids.filter((id) => !ids.includes(id)), ...ids]
-    setRead({ owner, ids: next })
-    saveRead(owner, next)
-  }
+  const { readIds, clearedIds, markRead, clear } = useReadNotices(owner, READ_KEY, READ_CAP)
+  const all = [...(registrations.data ? buildRepNotices(registrations.data.data, now) : []), ...toRepStaffNotices(decisions.data ?? [])]
+    .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.at.localeCompare(a.at))
+  const notices = all.filter((n) => !clearedIds.has(n.id))
+  const unread = notices.filter((n) => !readIds.has(n.id))
+  const read = notices.filter((n) => readIds.has(n.id))
+  const urgent = unread.some((n) => n.tone === 'bad')
+  const pending = registrations.isPending && decisions.isPending
 
   const label = unread.length ? `Thông báo, ${unread.length} chưa đọc` : 'Thông báo'
   return (
-    <div ref={wrapRef} className="rep-bell">
-      <button ref={buttonRef} type="button" className="rep-icon-btn rep-bell-btn" data-open={open || undefined}
-        onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls={panelId} aria-label={label} title="Thông báo">
-        <Bell size={18} strokeWidth={1.8} aria-hidden="true" />
-        {unread.length > 0 && <span className="rep-bell-count" aria-hidden="true">{unread.length > 9 ? '9+' : unread.length}</span>}
-      </button>
-      {open && (
-        <div id={panelId} role="region" aria-label="Thông báo" className="rep-bell-panel">
-          <div className="rep-bell-head">
-            <p>Thông báo{unread.length > 0 && <span>{unread.length} mới</span>}</p>
-            {unread.length > 0 && (
-              <button type="button" onClick={() => markRead(notices.map((n) => n.id))}><CheckCheck size={15} aria-hidden="true" />Đánh dấu đã đọc</button>
-            )}
-          </div>
-          {registrations.isPending ? (
-            <p className="rep-bell-empty">Đang tải thông báo…</p>
-          ) : registrations.isError ? (
-            <p className="rep-bell-empty">Chưa tải được thông báo. Thử lại sau ít phút.</p>
-          ) : notices.length === 0 ? (
-            <p className="rep-bell-empty"><CheckCheck size={18} aria-hidden="true" />Chưa có thông báo nào. Kết quả duyệt đơn và tin về buổi tham quan sẽ hiện ở đây.</p>
+    <NotificationBell count={unread.length} urgent={urgent} label={label}>
+      <BellBody>
+        <BellSection title="Thông báo" action={<BellNoticeActions unread={unread.length} read={read.length}
+          onMarkRead={() => markRead(unread.map((n) => n.id))} onClearRead={() => clear(read.map((n) => n.id))} />}>
+          {notices.length > 0 ? (
+            <BellList>
+              {notices.map((n) => (
+                <BellRow key={n.id} tone={TONE[n.tone]} title={n.title} subject={n.subject} detail={n.detail} time={when(n, now)}
+                  to={n.to} linkLabel={n.toLabel} unread={!readIds.has(n.id)} onOpen={() => markRead([n.id])} />
+              ))}
+            </BellList>
+          ) : pending ? (
+            <BellMessage kind="loading">Đang tải...</BellMessage>
+          ) : registrations.isError && decisions.isError ? (
+            <BellMessage kind="error">Chưa tải được thông báo. Thử lại sau ít phút.</BellMessage>
+          ) : all.length > 0 ? (
+            <BellMessage kind="clear">Đã xóa hết thông báo đã đọc.</BellMessage>
           ) : (
-            <ul className="rep-bell-list">
-              {notices.map((n) => <NoticeRow key={n.id} notice={n} unread={!readSet.has(n.id)} now={now} onOpen={() => markRead([n.id])} />)}
-            </ul>
+            <BellMessage kind="empty">Chưa có thông báo nào. Kết quả duyệt đơn, quyết định của Staff về lời mời và tin về buổi tham quan sẽ hiện ở đây.</BellMessage>
           )}
-          {registrations.data && registrations.data.pagination.totalItems > registrations.data.data.length && <p className="rep-bell-coverage">Thông báo từ các đăng ký tải về gần đây. Mở danh sách để xem đầy đủ hồ sơ.</p>}
-          <Link to="/dai-dien/dang-ky" className="rep-bell-foot">Xem tất cả đơn đăng ký</Link>
-        </div>
-      )}
-    </div>
+        </BellSection>
+        {/* One source failing still shows the other; say which part may be missing. */}
+        {notices.length > 0 && registrations.isError && <BellNote>Chưa tải được tin về đơn đăng ký. Bảng này sẽ tự thử lại.</BellNote>}
+        {decisions.isError && !(registrations.isError && notices.length === 0) && <BellNote>Chưa tải được quyết định của Staff về lời mời. Bảng này sẽ tự thử lại.</BellNote>}
+        {registrations.data && registrations.data.pagination.totalItems > registrations.data.data.length && <BellNote>Thông báo từ các đăng ký tải về gần đây. Mở danh sách để xem đầy đủ hồ sơ.</BellNote>}
+      </BellBody>
+      <BellFooter to="/dai-dien/dang-ky">Xem tất cả đơn đăng ký</BellFooter>
+    </NotificationBell>
   )
 }
 
-function NoticeRow({ notice, unread, now, onOpen }: { notice: RepNotice; unread: boolean; now: number; onOpen: () => void }) {
-  const when = notice.pinned && notice.tone === 'warn' ? 'Nhắc trước 24 giờ' : notice.at > new Date(now).toISOString() ? 'Sắp tới' : formatRelative(notice.at, now)
-  return (
-    <li>
-      <Link to={notice.to} className="rep-bell-item" data-tone={notice.tone} data-unread={unread || undefined} onClick={onOpen}>
-        <span className="rep-bell-copy">
-          <strong>{notice.title}{unread && <span className="sr-only"> (chưa đọc)</span>}</strong>
-          <span className="rep-bell-subject">{notice.subject}</span>
-          <span className="rep-bell-detail">{notice.detail}</span>
-          <span className="rep-bell-meta"><span>{when}</span><span className="rep-bell-go">{notice.toLabel}</span></span>
-        </span>
-      </Link>
-    </li>
-  )
+function when(notice: RepNotice, now: number) {
+  return notice.pinned && notice.tone === 'warn' ? 'Nhắc trước 24 giờ' : notice.at > new Date(now).toISOString() ? 'Sắp tới' : formatRelative(notice.at, now)
 }

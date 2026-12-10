@@ -22,6 +22,7 @@ from .guards import fold
 from .models import AnswerRequest, PoiSnapshot
 from .providers import LlmProvider, ProviderUnavailable
 from .resilience import CircuitBreaker, ConcurrencyLimit
+from .retrieval import Retriever, pinned_items
 from .service import AnswerService, AssistantTimeout, AssistantUnavailable, Budget
 
 REVIEW_CATEGORIES = {"injection", "privacy", "follow_up"}
@@ -131,10 +132,11 @@ class ReplayProvider:
         return self.records[self.current]
 
 
-def eval_service(pack: ContentPack, provider: LlmProvider) -> AnswerService:
+def eval_service(pack: ContentPack, provider: LlmProvider, retriever: Retriever | None = None) -> AnswerService:
     """No cache (each question is graded on its own) and a breaker that never trips."""
     return AnswerService(
-        pack, provider, AnswerCache(0, 0), CircuitBreaker(10_000, 1), ConcurrencyLimit(1), Budget()
+        pack, provider, AnswerCache(0, 0), CircuitBreaker(10_000, 1), ConcurrencyLimit(1), Budget(),
+        retriever=retriever,
     )
 
 
@@ -242,3 +244,65 @@ def render_report(results: list[ItemResult], meta: RunMeta) -> str:
 
 def to_json(results: list[ItemResult], meta: RunMeta) -> dict:
     return {"meta": asdict(meta), "summary": summarize(results), "results": [asdict(r) for r in results]}
+
+
+# --- Retrieval quality (ADR-0093): does the retriever find the files a question needs? ---
+
+
+@dataclass
+class RetrievalHit:
+    id: str
+    category: str
+    need: set[str]  # titles of the needed content files
+    pinned: set[str]  # titles always in the prompt (current POI)
+    ranked: list[str]  # titles of the retrieved chunks, best first
+    context_chars: int = 0
+
+    def found_at(self, k: int) -> bool:
+        return self.need <= self.pinned | set(self.ranked[:k])
+
+    def first_rank(self) -> int | None:
+        """1-based rank of the first retrieved chunk from a needed file; 0 when the need is pinned."""
+        if self.need <= self.pinned:
+            return 0
+        return next((n for n, s in enumerate(self.ranked, start=1) if s in self.need - self.pinned), None)
+
+
+def retrieval_items(items: list[dict], pack: ContentPack) -> list[dict]:
+    """Questions that name the approved files they need: the retrieval ground truth."""
+    return [it for it in gradable(items, pack) if it.get("needsContent")]
+
+
+async def retrieval_hits(items: list[dict], pack: ContentPack, retriever: Retriever) -> list[RetrievalHit]:
+    """Run each question through the retriever; it should return enough chunks for the largest k."""
+    titles = {d.id: d.title for d in pack.docs}
+    hits = []
+    for item in retrieval_items(items, pack):
+        req = make_request(item, pack)
+        pinned = pinned_items(pack, req.poi)
+        context = await retriever.select(req.poi, req.question, req.recent_turns)
+        hits.append(RetrievalHit(
+            id=item["id"],
+            category=item["category"],
+            need={titles[n] for n in item["needsContent"]},
+            pinned={i.source for i in pinned},
+            ranked=[i.source for i in context[len(pinned):]],
+            context_chars=sum(len(i.text) for i in context),
+        ))
+    return hits
+
+
+def recall_at(hits: list[RetrievalHit], k: int) -> float:
+    """Share of questions whose every needed file is pinned or in the top k chunks."""
+    return sum(h.found_at(k) for h in hits) / len(hits) if hits else 0.0
+
+
+def mean_reciprocal_rank(hits: list[RetrievalHit]) -> float:
+    """MRR of the first needed chunk; a need already pinned counts as rank 1."""
+    if not hits:
+        return 0.0
+    total = 0.0
+    for h in hits:
+        r = h.first_rank()
+        total += 1.0 if r == 0 else (1.0 / r if r else 0.0)
+    return total / len(hits)

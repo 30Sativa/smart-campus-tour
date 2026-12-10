@@ -90,6 +90,7 @@ def run() -> None:
             ("backend/tests/SmartCampus.IntegrationTests/SmartCampus.IntegrationTests.csproj", "test build input", {"backend_changed": "true", "release_needed": "true", "database_tool_changed": "false", "cache_test_needed": "true"}),
             (".github/workflows/backend-verify.yml", "backend workflow change", {"backend_changed": "true", "release_needed": "true", "database_tool_changed": "false", "cache_test_needed": "true"}),
             ("docs/architecture.md", "docs change", {"backend_changed": "true", "release_needed": "false", "database_tool_changed": "false", "cache_test_needed": "false"}),
+            ("docs/contracts/fleet-sync/v1/sync-request.json", "contract fixture", {"backend_changed": "true", "release_needed": "false", "database_tool_changed": "false", "cache_test_needed": "false"}),
         ]
         for path, content, expected in cases:
             actual = classify(path, content)
@@ -106,7 +107,7 @@ def run() -> None:
         os.chmod(tree_object, stat.S_IWRITE | stat.S_IREAD)
         tree_object.unlink()
         expect_failure("git diff failure", base, head, f"git diff {base} {head} failed")
-    print("PASS: web-only, API-only, SQL, build-input and architecture-doc changes select the intended backend CI gates;"
+    print("PASS: web-only, API-only, SQL, build-input, architecture-doc and contract-fixture changes select the intended backend CI gates;"
           " missing base/head commits and git diff failures fail without emitting outputs.")
 
 

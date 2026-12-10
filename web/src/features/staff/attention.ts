@@ -30,7 +30,7 @@ export function tourAction(tour: Pick<TourOperation, 'id' | 'state' | 'operation
     case 'Cancelled':
       return { label: 'Xem nhật ký', to: detail, kind: 'secondary' }
     default:
-      return { label: 'Xem chi tiết', to: detail, kind: 'secondary' }
+      return { label: 'Xem chi tiết Tour', to: detail, kind: 'secondary' }
   }
 }
 
@@ -109,7 +109,7 @@ export function buildAttentionQueue({ tours, robots }: { tours: TourOperation[];
     } else if (tour.state === 'Ready' && start - now <= DUE_MS) {
       items.push({ id: `tour:${tour.id}`, tone: start < now ? 'warn' : 'info', subject, headline: start < now ? 'Đã tới giờ, chưa bắt đầu' : 'Sắp tới giờ bắt đầu', detail: tour.allowedActions.start.allowed ? 'Đủ điều kiện để mở Tour.' : tour.allowedActions.start.reason ?? undefined, since: tour.scheduledAt, to: `/staff/tours/${tour.id}/start`, toLabel: 'Mở Tour', rank: 2 })
     } else if (tour.state === 'Scheduled' && start - now <= SOON_MS) {
-      items.push({ id: `tour:${tour.id}`, tone: 'warn', subject, headline: 'Chưa chốt buổi', detail: tour.readyBlockers.join(' · ') || undefined, since: tour.scheduledAt, to: `/staff/tours/${tour.id}`, toLabel: 'Xem chi tiết', rank: 4 })
+      items.push({ id: `tour:${tour.id}`, tone: 'warn', subject, headline: 'Chưa chốt buổi', detail: tour.readyBlockers.join(' · ') || undefined, since: tour.scheduledAt, to: `/staff/tours/${tour.id}`, toLabel: 'Xem chi tiết Tour', rank: 4 })
     }
   }
 

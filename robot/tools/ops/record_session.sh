@@ -24,7 +24,7 @@ TOPICS=(/rosout /tf /tf_static /diagnostics
   $ns/cmd_vel_sonar $ns/cmd_vel_sonar_shadow $ns/sonar_guard/memory)
 # DEPTH=1: also the depth cloud, what the camera-mode layers mark and the scan they clear along
 # (~2-6 MB/s: short tests only; robot/tools/depth_camera/mount_check.py needs the raw cloud)
-[[ "${DEPTH:-0}" = 1 ]] && TOPICS+=($ns/camera/depth/points $ns/camera/depth/points_unexplained $ns/camera/depth/scan_low)
+[[ "${DEPTH:-0}" = 1 ]] && TOPICS+=($ns/camera/depth/points $ns/camera/depth/points_unexplained $ns/camera/depth/points_unexplained_wide $ns/camera/depth/scan_low)
 case $cmd in
   start)
     [[ -e "$dir/bag" ]] && { echo "REFUSED: $dir/bag exists (one new directory per session)" >&2; exit 2; }
