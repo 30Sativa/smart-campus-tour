@@ -81,6 +81,28 @@ class TourBridgeTests(unittest.TestCase):
         self.bridge.update(tour("OBSERVING", tour_id="t2"))
         self.assertEqual([e["type"] for e in self.events()], ["arrived", "cancelled", "arrived"])
 
+    def test_arrival_carries_when_the_narration_starts_and_which_file_is_spoken(self):
+        timed = dict(tour("OBSERVING"), narrationStartsAtEpoch=1006.5, narrationAudioUrl="https://api.test/a.mp3")
+        self.bridge.update(timed)
+        arrived = self.events()[0]
+        self.assertEqual(arrived["narration_starts_at"], 1006.5)
+        self.assertEqual(arrived["narration_audio_url"], "https://api.test/a.mp3")
+        self.assertEqual(self.bridge.wait(-1, 0)["now"], 1.0, "the answer says the NUC's time for the headset")
+
+    def test_without_timing_the_arrival_leaves_the_headset_to_time_itself(self):
+        self.bridge.update(tour("OBSERVING"))
+        arrived = self.events()[0]
+        self.assertIsNone(arrived["narration_starts_at"])
+        self.assertEqual(arrived["narration_audio_url"], "")
+
+    def test_server_times_are_read_with_dotnet_precision_and_need_an_offset(self):
+        parse = tour_bridge.parse_server_time
+        self.assertAlmostEqual(parse("1970-01-01T00:16:40.1234567+00:00"), 1000.123456, places=5)
+        self.assertEqual(parse("1970-01-01T00:16:40Z"), 1000.0)
+        self.assertEqual(parse("1970-01-01T07:16:40.5+07:00"), 1000.5)
+        for strange in ("1970-01-01T00:16:40", "soon", "", None, 5):
+            self.assertIsNone(parse(strange))
+
     def test_no_tour_ever_emits_nothing(self):
         self.bridge.update(None)
         self.assertEqual(self.events(), [])
@@ -154,6 +176,33 @@ class CameraPollFeedsTheBridgeTests(unittest.TestCase):
         body["data"].pop("tour")
         demand.poll_once()
         self.assertEqual(got, [tour("OBSERVING"), None])
+
+    def test_the_narration_start_is_moved_to_the_nuc_clock_and_the_file_to_the_backend(self):
+        cfg = server.Config(control_url="https://api.test/api/fleet/camera/v1/poll", robot_code="amr_01",
+                            robot_credential_file=str(HERE / "fake_adb.py"))
+        got = []
+        times = iter([1000.0, 1000.4])  # the request leaves at 1000.0 and its answer is back at 1000.4
+
+        class Answer:
+            def read(self):
+                # The server's clock runs 30 s ahead: it answered at 1030.2 (halfway) and narrates at 1036.2.
+                return json.dumps({"data": {"wanted": True, "reason": "TOUR_RUNNING", "pollSeconds": 2,
+                                            "serverTime": "1970-01-01T00:17:10.2+00:00",
+                                            "tour": dict(tour("OBSERVING"),
+                                                         narrationStartsAt="1970-01-01T00:17:16.2Z",
+                                                         narrationAudioUrl="/api/narration-audio/abc")}}).encode()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        demand = server.CameraDemand(cfg, opener=lambda request, timeout: Answer(), clock=lambda: next(times, 1000.4),
+                                     on_tour=got.append)
+        demand.poll_once()
+        self.assertAlmostEqual(got[0]["narrationStartsAtEpoch"], 1006.2, places=3)
+        self.assertEqual(got[0]["narrationAudioUrl"], "https://api.test/api/narration-audio/abc")
 
 
 class UsbReverseTests(unittest.TestCase):

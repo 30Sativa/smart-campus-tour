@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Lock, LockOpen } from 'lucide-react'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
-import { PageHeader, panelClass } from '../../components/ui/ConsolePrimitives'
+import { LoadErrorPanel, PageHeader, panelClass } from '../../components/ui/ConsolePrimitives'
 import { formatDate, formatDateTime, formatTime } from '../../components/ui/date-time'
 import { notify } from '../../components/ui/toast-store'
 import { buttonClass, tdClass, thClass } from '../../components/ui/ui-classes'
-import { AdminErrorPanel, AdminPage, SkeletonRows } from '../../features/administration/AdminUi'
+import { AdminPage, SkeletonRows } from '../../features/administration/AdminUi'
 import { scheduleBlockError, useCreateScheduleBlock, useRemoveScheduleBlock, useScheduleBlocks } from '../../features/administration/schedule/schedule-blocks'
 import { campusDay } from '../../features/administration/tours/tour-calendar'
 import { tourStateLabel } from '../../features/administration/tours/tour-messages'
@@ -75,7 +75,7 @@ export default function AdminSchedulePage() {
         <span className="ml-auto text-xs text-[#64748b]">Giờ Việt Nam</span>
       </div>
       {shifts.isPending ? <SkeletonRows rows={7} />
-        : shifts.isError ? <AdminErrorPanel title={scheduleBlockError(shifts.error).message} onRetry={() => void shifts.refetch()} />
+        : shifts.isError ? <LoadErrorPanel title={scheduleBlockError(shifts.error).message} onRetry={() => void shifts.refetch()} />
         : <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-sm" aria-label="Lịch vận hành">
           <thead><tr>
             <th className={thClass}>Ngày</th>
@@ -151,13 +151,13 @@ function LockCell({ label, items, tours }: { label: string; items: LockItem[]; t
   const choose = (item: LockItem) => { setMenu(false); item.onSelect() }
   return <div ref={root} className="group min-h-9">
     {/* Printed under the full-cell button, so a click on the chip still opens the dialog that lists the Tours. */}
-    {tours > 0 && <span className="relative inline-flex rounded-full bg-[#eff6ff] px-2 py-0.5 text-xs font-medium text-[#1d4ed8] pointer-events-none">{tours} Tour</span>}
+    {tours > 0 && <span className="relative inline-flex rounded-full bg-[#edf5fb] px-2 py-0.5 text-xs font-medium text-[#2d719e] pointer-events-none">{tours} Tour</span>}
     <button type="button" aria-label={tours > 0 ? `${label}, có ${tours} Tour` : label} aria-haspopup={touchOnly() ? 'menu' : undefined} aria-expanded={touchOnly() ? menu : undefined}
-      className="absolute inset-0 flex items-center justify-center rounded-lg text-[#475569] outline-none hover:bg-[#f8fafc] focus-visible:bg-[#f8fafc] focus-visible:ring-2 focus-visible:ring-[#2563eb]/40 focus-visible:ring-inset"
+      className="absolute inset-0 flex items-center justify-center rounded-lg text-[#475569] outline-none hover:bg-[#f8fafc] focus-visible:bg-[#f8fafc] focus-visible:ring-2 focus-visible:ring-[#5b9dc9] focus-visible:ring-inset"
       onClick={() => touchOnly() ? setMenu(value => !value) : items[0].onSelect()}>
       <Lock size={15} aria-hidden="true" data-lock-icon className="opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none" />
     </button>
-    {menu && <div role="menu" aria-label={label} className="absolute top-full left-1/2 z-30 mt-1 w-44 -translate-x-1/2 rounded-xl border border-[#e5e7eb] bg-white p-1.5 shadow-[0_18px_40px_-20px_rgba(15,23,42,0.35)]"
+    {menu && <div role="menu" aria-label={label} className="absolute top-full left-1/2 z-30 mt-1 w-44 -translate-x-1/2 rounded-xl border border-[#e2e8f0] bg-white p-1.5 shadow-[0_18px_40px_-20px_rgba(15,23,42,0.35)]"
       onKeyDown={event => { if (event.key === 'Escape') setMenu(false) }}>
       {items.map(item => <button key={item.label} type="button" role="menuitem" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-[#0f172a] hover:bg-[#f1f5f9]" onClick={() => choose(item)}><Lock size={13} aria-hidden="true" />{item.label}</button>)}
     </div>}

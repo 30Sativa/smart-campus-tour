@@ -60,10 +60,19 @@ export const toursApi = {
     apiClient<Mutation>(`/api/staff/manage/tours/${id}/skip`, { method: 'POST', json: body }).then(() => id),
   setAutoAdvance: (id: string, enabled: boolean) =>
     apiClient<Mutation>(`/api/staff/manage/tours/${id}/auto-advance`, { method: 'PUT', json: { enabled } }).then(() => id),
+  /** ADR-0075: the Tour's Operator switches Viewers to the fallback recording or back to live, always with a reason. */
+  setVideoMode: (id: string, mode: 'LIVE' | 'FALLBACK', reason: string) =>
+    apiClient<Mutation>(`/api/staff/manage/tours/${id}/video-mode`, { method: 'PUT', json: { mode, reason } }).then(() => id),
+  /** ADR-0075 stage 2: while Viewers watch the fallback recording, the Operator chooses the POI it plays from. */
+  selectFallbackVideoPoi: (id: string, revisionStopId: string) =>
+    apiClient<Mutation>(`/api/staff/manage/tours/${id}/fallback-video/poi`, { method: 'PUT', json: { revisionStopId } }).then(() => id),
   endEarly: (id: string, body: { requestId: string; expectedRowVersion: string; reason: string }) =>
     apiClient<Mutation>(`/api/staff/manage/tours/${id}/end-early`, { method: 'POST', json: body }).then(() => id),
   retryLeg: (id: string, body: { requestId: string; expectedRowVersion: string }) =>
     apiClient<Mutation>(`/api/staff/manage/tours/${id}/retry-leg`, { method: 'POST', json: body }).then(() => id),
+  /** ADR-0087: after a backend restart, takes the Tour back from the robot's stored result; sends no command. */
+  continueAfterRestart: (id: string, body: { requestId: string; expectedRowVersion: string }) =>
+    apiClient<Mutation>(`/api/staff/manage/tours/${id}/continue-after-restart`, { method: 'POST', json: body }).then(() => id),
   /** ADR-0065: the Tour's Operator locks or unlocks a POI not yet visited, always with a reason every Viewer sees. */
   lockStop: (id: string, stopId: string, reason: string) =>
     apiClient<Mutation>(`/api/staff/manage/tours/${id}/stops/${stopId}/lock`, { method: 'POST', json: { reason } }).then(() => id),

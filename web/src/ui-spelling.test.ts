@@ -41,4 +41,12 @@ describe('UI spelling', () => {
       .filter(path => readFileSync(join(root, path), 'utf8').toLocaleLowerCase('vi').includes(word.toLocaleLowerCase('vi')))
     expect(offenders).toEqual([])
   })
+
+  // C6 (spec 30/11/2026): a route is sent for a test run ("Gửi chạy thử"); "kiểm chứng" stays with POIs.
+  const STAFF_ROUTE = ['routes/staff/manage/StaffManageRouteDetailsPage.tsx', 'routes/staff/manage/StaffManageRouteFormPage.tsx',
+    'features/administration/routes/DeactivateRouteDialog.tsx', 'features/administration/routes/RouteFailBanner.tsx']
+  it('Staff route screens write "gửi chạy thử", not "gửi kiểm chứng"', () => {
+    const offenders = STAFF_ROUTE.filter(path => /gửi (được )?kiểm chứng/i.test(readFileSync(join(root, path), 'utf8')))
+    expect(offenders).toEqual([])
+  })
 })

@@ -3,10 +3,10 @@ import { panelClass } from '../../../components/ui/ConsolePrimitives'
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { notify } from '../../../components/ui/toast-store'
 import { buttonClass, inputClass } from '../../../components/ui/ui-classes'
-import { Notice } from '../AdminUi'
 import { newRequestId, useChangeTourCapacity, useChangeTourOperator, useTourOperators } from './hooks'
 import { seatsLabel, tourError } from './tour-messages'
 import type { TourDetails } from './types'
+import { Notice } from '../../../components/ui/Notice'
 
 /** Seats and Operator can change until Start, READY included (ADR-0048); each write rechecks under the server's locks. */
 export function TourSeatsAndOperatorPanel({ detail }: { detail: TourDetails }) {

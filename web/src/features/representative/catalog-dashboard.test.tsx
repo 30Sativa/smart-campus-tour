@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import type { PagedApiResponse } from '../../api/contracts/shared'
@@ -132,8 +132,37 @@ describe('Representative overview state', () => {
     const client = renderPage('/dai-dien')
     expect(await screen.findByRole('link', { name: 'Xem đăng ký sắp tới' })).toHaveAttribute('href', '/dai-dien/dang-ky/nearest')
     expect(screen.getByText('42')).toBeInTheDocument()
-    expect(screen.getAllByText('25')).toHaveLength(2)
+    // The overview prints the pending total once, in its "nothing for you to do" line; the registration total is not
+    // a figure on this page any more ("Đăng ký của tôi" links to the list).
+    expect(screen.getAllByText('25')).toHaveLength(1)
+    expect(screen.getByText(/đăng ký đang chờ Đại học FPT xét duyệt/)).toBeInTheDocument()
     await waitFor(() => expect(client.getQueryData(['representative', 'catalog-owner', 'upcoming-registrations'])).toHaveLength(2))
+  })
+  it('lists what needs the Representative, the school agenda and an already registered open Tour', async () => {
+    const fix = registration('fix', 4, { state: 'REJECTED', rejectionReason: 'Thiếu email giáo viên' })
+    const soon = registration('soon', 0.2, { state: 'APPROVED', rowCount: 3 })
+    const later = registration('later', 9)
+    const closed = registration('closed', 6, { tourState: 'CANCELLED', tourId: 'other' })
+    vi.spyOn(representativeApi, 'registrations').mockImplementation(async parameters => parameters.group === 'active'
+      ? paged([fix, soon, later, closed]) : paged([closed, later], 4))
+    renderPage('/dai-dien')
+    const todo = await screen.findByRole('region', { name: /Cần bạn xử lý/ })
+    expect(await within(todo).findByRole('link', { name: 'Xem lý do và sửa' })).toHaveAttribute('href', '/dai-dien/dang-ky/fix')
+    expect(within(todo).getByText('Đại học FPT từ chối: Thiếu email giáo viên')).toBeInTheDocument()
+    expect(within(todo).getByRole('link', { name: 'Xem lời mời' })).toHaveAttribute('href', '/dai-dien/dang-ky/soon?tab=invitations')
+    expect(within(todo).queryByText(/Buổi later/)).toBeNull()
+
+    const agenda = screen.getByRole('region', { name: 'Lịch tham quan của trường' })
+    const upcoming = within(agenda).getAllByRole('list')[0]
+    expect(within(upcoming).getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)).toEqual(['Buổi soon', 'Buổi fix', 'Buổi later'])
+    // A closed registration is read once, under "Đã kết thúc gần đây", never also as an upcoming visit.
+    expect(within(agenda).getAllByRole('link', { name: 'Buổi closed' })).toHaveLength(1)
+    expect(within(agenda).getByRole('heading', { name: 'Đã kết thúc gần đây' })).toBeInTheDocument()
+
+    const open = screen.getByRole('region', { name: /Buổi đang nhận đăng ký/ })
+    expect(within(open).getByText('Đã đăng ký')).toBeInTheDocument()
+    expect(within(open).queryByText(/còn chỗ/)).toBeNull()
+    expect(screen.getByRole('list', { name: 'Tiến trình đăng ký' })).toBeInTheDocument()
   })
   it('does not claim an empty upcoming list while its complete query is pending', async () => {
     vi.spyOn(representativeApi, 'registrations').mockImplementation(parameters => parameters.group === 'active'

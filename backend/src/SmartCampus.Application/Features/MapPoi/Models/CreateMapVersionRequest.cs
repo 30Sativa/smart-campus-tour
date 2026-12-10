@@ -1,0 +1,3 @@
+namespace SmartCampus.Application.Features.MapPoi;
+
+public sealed record CreateMapVersionRequest(string AreaKey, string AreaName, Guid RequestId, byte[] PackageBytes);

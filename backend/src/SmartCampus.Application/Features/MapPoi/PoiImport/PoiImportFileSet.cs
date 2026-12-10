@@ -4,8 +4,6 @@ using FluentValidation.Results;
 
 namespace SmartCampus.Application.Features.MapPoi;
 
-public sealed record PoiImportSource(string FileName, byte[] Content, bool TooLarge);
-
 /// <summary>Turns the upload into bounded source files: loose YAML, or one ZIP holding them at its root.</summary>
 public static class PoiImportFileSet
 {

@@ -1,4 +1,4 @@
--- SQLCMD input: SchemaHash is the current v1.25 snapshot hash; prior hashes are used only for controlled upgrades.
+-- SQLCMD input: SchemaHash is the current v1.31 snapshot hash; prior hashes are used only for controlled upgrades.
 -- Upgrade paths preserve the original bootstrap hash and advance only CampusTourSchemaVersion.
 SET NOCOUNT ON;
 DECLARE @hash nvarchar(64) = (
@@ -13,6 +13,14 @@ DECLARE @v18 nvarchar(64) = N'$(SchemaHashV18)';
 DECLARE @v110 nvarchar(64) = N'$(SchemaHashV110)';
 DECLARE @v111 nvarchar(64) = N'$(SchemaHashV111)';
 DECLARE @v112 nvarchar(64) = N'$(SchemaHashV112)';
+DECLARE @v132 nvarchar(64) = N'$(SchemaHashV132)';
+DECLARE @v131 nvarchar(64) = N'$(SchemaHashV131)';
+DECLARE @v130 nvarchar(64) = N'$(SchemaHashV130)';
+DECLARE @v129 nvarchar(64) = N'$(SchemaHashV129)';
+DECLARE @v128 nvarchar(64) = N'$(SchemaHashV128)';
+DECLARE @v127 nvarchar(64) = N'$(SchemaHashV127)';
+DECLARE @v126 nvarchar(64) = N'$(SchemaHashV126)';
+DECLARE @v125 nvarchar(64) = N'$(SchemaHashV125)';
 DECLARE @v124 nvarchar(64) = N'$(SchemaHashV124)';
 DECLARE @v123 nvarchar(64) = N'$(SchemaHashV123)';
 DECLARE @v122 nvarchar(64) = N'$(SchemaHashV122)';
@@ -74,6 +82,14 @@ DECLARE @knownPriorHash bit = CASE WHEN @hash IN (
     @v115,
     @v116,
     @v117,
+    @v132,
+    @v131,
+    @v130,
+    @v129,
+    @v128,
+    @v127,
+    @v126,
+    @v125,
     @v124,
     @v123,
     @v122,
@@ -149,7 +165,7 @@ DECLARE @v113ObjectsPresent bit = CASE WHEN @v112ObjectsPresent = 1 AND
     THEN 1 ELSE 0 END;
 
 DECLARE @v114ObjectsPresent bit = CASE WHEN @v113ObjectsPresent = 1 AND
-    EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.RobotCommands') AND name=N'UX_RobotCommands_OneOpenGoTo' AND is_unique=1 AND has_filter=1) AND
+    EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.RobotCommands') AND name IN (N'UX_RobotCommands_OneOpenGoTo', N'UX_RobotCommands_OneOpenPrimary') AND is_unique=1 AND has_filter=1) AND
     EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.RobotCommands') AND name=N'UX_RobotCommands_OneOpenCancelPerLeg' AND is_unique=1 AND has_filter=1) AND
     EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.RobotCommands') AND name=N'UX_RobotCommands_OneGoToPerLeg' AND is_unique=1 AND has_filter=1) AND
     EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotCommands') AND name=N'CK_RobotCommands_IsOpen' AND is_disabled=0 AND is_not_trusted=0) AND
@@ -277,8 +293,141 @@ DECLARE @v125ObjectsPresent bit = CASE WHEN @v124ObjectsPresent = 1 AND
         AND name=N'UX_TourStopLocks_Active' AND is_unique=1 AND has_filter=1)
     THEN 1 ELSE 0 END;
 
-IF @schemaVersion = N'1.25' AND @v125ObjectsPresent = 1 AND (@hash = @current OR @knownPriorHash = 1)
+DECLARE @v126ObjectsPresent bit = CASE WHEN @v125ObjectsPresent = 1 AND
+    EXISTS (SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.TourOperatorPresence')
+        AND name=N'LastSeenAt' AND system_type_id=43 AND scale=3 AND is_nullable=1) AND
+    EXISTS (SELECT 1 FROM sys.key_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.TourOperatorPresence')
+        AND name=N'PK_TourOperatorPresence' AND type='PK') AND
+    EXISTS (SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'dbo.TourOperatorPresence')
+        AND name=N'FK_TourOperatorPresence_TourId' AND referenced_object_id=OBJECT_ID(N'dbo.Tours') AND is_disabled=0 AND is_not_trusted=0)
+    THEN 1 ELSE 0 END;
+DECLARE @v127ObjectsPresent bit = CASE WHEN @v126ObjectsPresent = 1 AND
+    COL_LENGTH(N'dbo.MapDeploymentChecks', N'EvidencePhotoUrlsJson') IS NOT NULL AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.MapDeploymentChecks')
+        AND name=N'CK_MapDeploymentChecks_EvidencePhotoUrlsJson' AND is_disabled=0 AND is_not_trusted=0) AND
+    COL_LENGTH(N'dbo.PoiVerificationRecords', N'EvidencePhotoUrlsJson') IS NOT NULL AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.PoiVerificationRecords')
+        AND name=N'CK_PoiVerificationRecords_EvidencePhotoUrlsJson' AND is_disabled=0 AND is_not_trusted=0) AND
+    COL_LENGTH(N'dbo.RouteTestRuns', N'EvidencePhotoUrlsJson') IS NOT NULL AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RouteTestRuns')
+        AND name=N'CK_RouteTestRuns_EvidencePhotoUrlsJson' AND is_disabled=0 AND is_not_trusted=0)
+    THEN 1 ELSE 0 END;
+
+DECLARE @v128ObjectsPresent bit = CASE WHEN @v127ObjectsPresent = 1 AND
+    COL_LENGTH(N'dbo.RobotCommands', N'Purpose') IS NOT NULL AND
+    COL_LENGTH(N'dbo.RobotCommands', N'MapVersionId') IS NOT NULL AND
+    COL_LENGTH(N'dbo.RobotCommands', N'PackageSha256') IS NOT NULL AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotCommands')
+        AND name=N'CK_RobotCommands_PurposeTour' AND is_disabled=0 AND is_not_trusted=0) AND
+    EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.RobotCommands')
+        AND name=N'UX_RobotCommands_OneOpenPrimary' AND is_unique=1 AND has_filter=1) AND
+    OBJECT_ID(N'dbo.RobotMapLoads', N'U') IS NOT NULL AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotMapLoads')
+        AND name=N'CK_RobotMapLoads_Loaded' AND is_disabled=0 AND is_not_trusted=0) AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotMapLoads')
+        AND name=N'CK_RobotMapLoads_Error' AND is_disabled=0 AND is_not_trusted=0)
+    THEN 1 ELSE 0 END;
+
+DECLARE @v129ObjectsPresent bit = CASE WHEN @v128ObjectsPresent = 1 AND
+    COL_LENGTH(N'dbo.RobotCommands', N'MappingSessionId') IS NOT NULL AND
+    COL_LENGTH(N'dbo.RobotCommands', N'Kind') = 20 AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotCommands')
+        AND name=N'CK_RobotCommands_Kind' AND is_disabled=0 AND is_not_trusted=0 AND definition LIKE N'%StartMapping%') AND
+    EXISTS (SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'dbo.RobotCommands')
+        AND name=N'FK_RobotCommands_MappingSessionId' AND is_disabled=0 AND is_not_trusted=0) AND
+    OBJECT_ID(N'dbo.MappingSessions', N'U') IS NOT NULL AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.MappingSessions')
+        AND name=N'CK_MappingSessions_State' AND is_disabled=0 AND is_not_trusted=0) AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.MappingSessions')
+        AND name=N'CK_MappingSessions_End' AND is_disabled=0 AND is_not_trusted=0) AND
+    EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.MappingSessions')
+        AND name=N'UX_MappingSessions_ActiveRobot' AND is_unique=1 AND has_filter=1) AND
+    EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.MappingSessions')
+        AND name=N'UX_MappingSessions_ActiveArea' AND is_unique=1 AND has_filter=1) AND
+    COL_LENGTH(N'dbo.MapVersions', N'Source') IS NOT NULL AND
+    COL_LENGTH(N'dbo.MapVersions', N'SourceMapVersionId') IS NOT NULL AND
+    COL_LENGTH(N'dbo.MapVersions', N'ScannedByRobotId') IS NOT NULL AND
+    COL_LENGTH(N'dbo.MapVersions', N'ScanStartedAt') IS NOT NULL AND
+    COL_LENGTH(N'dbo.MapVersions', N'ScanEndedAt') IS NOT NULL AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.MapVersions')
+        AND name=N'CK_MapVersions_Source' AND is_disabled=0 AND is_not_trusted=0) AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.MapVersions')
+        AND name=N'CK_MapVersions_SourceDetail' AND is_disabled=0 AND is_not_trusted=0)
+    THEN 1 ELSE 0 END;
+
+DECLARE @v130ObjectsPresent bit = CASE WHEN @v129ObjectsPresent = 1 AND
+    COL_LENGTH(N'dbo.Robots', N'LastHostId') IS NOT NULL AND
+    COL_LENGTH(N'dbo.Robots', N'LastHostname') IS NOT NULL AND
+    COL_LENGTH(N'dbo.Robots', N'HostSeenAt') IS NOT NULL AND
+    COL_LENGTH(N'dbo.Robots', N'HostMovedToRobotId') IS NOT NULL AND
+    COL_LENGTH(N'dbo.Robots', N'HostMovedAt') IS NOT NULL AND
+    EXISTS (SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'dbo.Robots')
+        AND name=N'FK_Robots_HostMovedToRobotId' AND is_disabled=0 AND is_not_trusted=0) AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.Robots')
+        AND name=N'CK_Robots_HostMoved_Complete' AND is_disabled=0 AND is_not_trusted=0) AND
+    EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.Robots')
+        AND name=N'IX_Robots_LastHostId' AND has_filter=1)
+    THEN 1 ELSE 0 END;
+
+DECLARE @v131ObjectsPresent bit = CASE WHEN @v130ObjectsPresent = 1 AND
+    COL_LENGTH(N'dbo.MappingSessions', N'FirstPreviewAt') IS NOT NULL AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.MappingSessions')
+        AND name=N'CK_MappingSessions_FirstPreview' AND is_disabled=0 AND is_not_trusted=0)
+    THEN 1 ELSE 0 END;
+
+DECLARE @v132ObjectsPresent bit = CASE WHEN @v131ObjectsPresent = 1 AND
+    COL_LENGTH(N'dbo.Robots', N'NavActive') IS NOT NULL AND
+    COL_LENGTH(N'dbo.Robots', N'NavChangedAt') IS NOT NULL AND
+    COL_LENGTH(N'dbo.Robots', N'LastNavErrorCode') IS NOT NULL AND
+    COL_LENGTH(N'dbo.Robots', N'LastNavErrorMessage') IS NOT NULL AND
+    COL_LENGTH(N'dbo.Robots', N'LastNavErrorAt') IS NOT NULL AND
+    OBJECT_ID(N'dbo.PoiCheckRuns', N'U') IS NOT NULL AND
+    EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.RobotCommands')
+        AND name=N'UX_RobotCommands_OneOpenCancelPerTarget' AND has_filter=1 AND is_unique=1)
+    THEN 1 ELSE 0 END;
+
+DECLARE @v133ObjectsPresent bit = CASE WHEN @v132ObjectsPresent = 1 AND
+    COL_LENGTH(N'dbo.Robots', N'BridgeCommit') IS NOT NULL AND
+    COL_LENGTH(N'dbo.Robots', N'BridgeBuild') IS NOT NULL AND
+    COL_LENGTH(N'dbo.Robots', N'BridgeSeenAt') IS NOT NULL AND
+    EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.Robots')
+        AND name=N'CK_Robots_BridgeVersion' AND is_disabled=0 AND is_not_trusted=0)
+    THEN 1 ELSE 0 END;
+
+IF @schemaVersion = N'1.33' AND @v133ObjectsPresent = 1 AND (@hash = @current OR @knownPriorHash = 1)
     SELECT 'READY';
+ELSE IF @schemaVersion = N'1.33'
+    THROW 51001, 'Database schema version marker is 1.33 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
+ELSE IF @schemaVersion = N'1.32' AND @v132ObjectsPresent = 1 AND (@hash = @v132 OR @knownPriorHash = 1)
+    SELECT 'UPGRADE_REQUIRED';
+ELSE IF @schemaVersion = N'1.32'
+    THROW 51001, 'Database schema version marker is 1.32 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
+ELSE IF @schemaVersion = N'1.31' AND @v131ObjectsPresent = 1 AND (@hash = @v131 OR @knownPriorHash = 1)
+    SELECT 'UPGRADE_REQUIRED';
+ELSE IF @schemaVersion = N'1.31'
+    THROW 51001, 'Database schema version marker is 1.31 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
+ELSE IF @schemaVersion = N'1.30' AND @v130ObjectsPresent = 1 AND (@hash = @v130 OR @knownPriorHash = 1)
+    SELECT 'UPGRADE_REQUIRED';
+ELSE IF @schemaVersion = N'1.30'
+    THROW 51001, 'Database schema version marker is 1.30 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
+ELSE IF @schemaVersion = N'1.29' AND @v129ObjectsPresent = 1 AND (@hash = @v129 OR @knownPriorHash = 1)
+    SELECT 'UPGRADE_REQUIRED';
+ELSE IF @schemaVersion = N'1.29'
+    THROW 51001, 'Database schema version marker is 1.29 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
+ELSE IF @schemaVersion = N'1.28' AND @v128ObjectsPresent = 1 AND (@hash = @v128 OR @knownPriorHash = 1)
+    SELECT 'UPGRADE_REQUIRED';
+ELSE IF @schemaVersion = N'1.28'
+    THROW 51001, 'Database schema version marker is 1.28 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
+ELSE IF @schemaVersion = N'1.27' AND @v127ObjectsPresent = 1 AND (@hash = @v127 OR @knownPriorHash = 1)
+    SELECT 'UPGRADE_REQUIRED';
+ELSE IF @schemaVersion = N'1.27'
+    THROW 51001, 'Database schema version marker is 1.27 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
+ELSE IF @schemaVersion = N'1.26' AND @v126ObjectsPresent = 1 AND (@hash = @v126 OR @knownPriorHash = 1)
+    SELECT 'UPGRADE_REQUIRED';
+ELSE IF @schemaVersion = N'1.26'
+    THROW 51001, 'Database schema version marker is 1.26 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
+ELSE IF @schemaVersion = N'1.25' AND @v125ObjectsPresent = 1 AND (@hash = @v125 OR @knownPriorHash = 1)
+    SELECT 'UPGRADE_REQUIRED';
 ELSE IF @schemaVersion = N'1.25'
     THROW 51001, 'Database schema version marker is 1.25 but the snapshot marker or required structure is invalid; inspect and repair from a verified backup.', 1;
 ELSE IF @schemaVersion = N'1.24' AND @v124ObjectsPresent = 1 AND (@hash = @v124 OR @knownPriorHash = 1)

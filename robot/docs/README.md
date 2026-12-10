@@ -39,6 +39,11 @@ permission to execute it.
   `robot nav --fleet` runs; NTP gate, restart policy, offline end-to-end evidence, install steps.
 - [Nav2 Baseline V3](nav2-baseline-v3.md) — V2 + BT timeout 200 ms + cancel guards so an
   orphan goal never drives alongside a recovery Spin (offline proof, hardware acceptance).
+- [Nav2 Baseline V4](nav2-baseline-v4.md) — V3 + the robot waits 5 s for a way instead of cycling
+  recoveries, gentler starts, planner tolerance for a person on the POI, and mode_manager/bridge at
+  50 Hz so no smoother step is skipped (robot 30/11 evidence, sim over 3 seeds, acceptance).
+- [Demo acceptance](acceptance-demo.md) — one procedure for the demo candidate: PCB V2, localization,
+  command chain, camera, people, tour, sonar.
 - [Depth camera](depth-camera.md) — Astra Pro depth in the local costmap beside the LiDAR
   (`robot nav --camera`, off by default): CAD mount, lean driver, measured cost, offline costmap
   check, why it does not stop the robot for a low obstacle ahead, hardware test plan; camera mode

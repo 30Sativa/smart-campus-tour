@@ -8,22 +8,25 @@ namespace SmartCampus.IntegrationTests;
 public sealed class MapPoiAuthorizationTests
 {
     [Theory]
-    [InlineData(nameof(MapPoiController.UploadMap), ApplicationRoles.TechnicalStaff)]
-    [InlineData(nameof(MapPoiController.RecordDeployment), ApplicationRoles.TechnicalStaff)]
-    [InlineData(nameof(MapPoiController.ListDeploymentChecks), ApplicationRoles.TechnicalStaff)]
-    [InlineData(nameof(MapPoiController.VerificationQueue), ApplicationRoles.TechnicalStaff)]
-    [InlineData(nameof(MapPoiController.RecordVerification), ApplicationRoles.TechnicalStaff)]
-    [InlineData(nameof(MapPoiController.PreviewPoiImport), ApplicationRoles.TechnicalStaff)]
-    [InlineData(nameof(MapPoiController.ImportPois), ApplicationRoles.TechnicalStaff)]
-    [InlineData(nameof(MapPoiController.DeactivateRobot), ApplicationRoles.TechnicalStaff)]
-    [InlineData(nameof(MapPoiController.ActivateRobot), ApplicationRoles.TechnicalStaff)]
-    [InlineData(nameof(MapPoiController.ListRobotAffectedTours), ApplicationRoles.TechnicalStaff)]
-    [InlineData(nameof(MapPoiController.CreateProposal), ApplicationRoles.Staff)]
-    [InlineData(nameof(MapPoiController.ReviseProposal), ApplicationRoles.Staff)]
-    [InlineData(nameof(MapPoiController.SubmitProposal), ApplicationRoles.Staff)]
-    public void MutationsHaveServerEnforcedSingleRolePolicy(string methodName, string allowedRole)
+    [InlineData(typeof(MapVersionsController), nameof(MapVersionsController.UploadMap), ApplicationRoles.TechnicalStaff)]
+    [InlineData(typeof(MapVersionsController), nameof(MapVersionsController.RecordDeployment), ApplicationRoles.TechnicalStaff)]
+    [InlineData(typeof(MapVersionsController), nameof(MapVersionsController.ListDeploymentChecks), ApplicationRoles.TechnicalStaff)]
+    [InlineData(typeof(PoiProposalsController), nameof(PoiProposalsController.VerificationQueue), ApplicationRoles.TechnicalStaff)]
+    [InlineData(typeof(PoiProposalsController), nameof(PoiProposalsController.RecordVerification), ApplicationRoles.TechnicalStaff)]
+    [InlineData(typeof(PoiImportsController), nameof(PoiImportsController.PreviewPoiImport), ApplicationRoles.TechnicalStaff)]
+    [InlineData(typeof(PoiImportsController), nameof(PoiImportsController.ImportPois), ApplicationRoles.TechnicalStaff)]
+    [InlineData(typeof(PhysicalRobotsController), nameof(PhysicalRobotsController.DeactivateRobot), ApplicationRoles.TechnicalStaff)]
+    [InlineData(typeof(PhysicalRobotsController), nameof(PhysicalRobotsController.ActivateRobot), ApplicationRoles.TechnicalStaff)]
+    [InlineData(typeof(PhysicalRobotsController), nameof(PhysicalRobotsController.ListRobotAffectedTours), ApplicationRoles.TechnicalStaff)]
+    [InlineData(typeof(PhysicalRobotsController), nameof(PhysicalRobotsController.RegisterPhysicalRobot), ApplicationRoles.TechnicalStaff)]
+    [InlineData(typeof(PhysicalRobotsController), nameof(PhysicalRobotsController.RenamePhysicalRobot), ApplicationRoles.TechnicalStaff)]
+    [InlineData(typeof(PhysicalRobotsController), nameof(PhysicalRobotsController.ReloadRobotMap), ApplicationRoles.TechnicalStaff)]
+    [InlineData(typeof(PoiProposalsController), nameof(PoiProposalsController.CreateProposal), ApplicationRoles.Staff)]
+    [InlineData(typeof(PoiProposalsController), nameof(PoiProposalsController.ReviseProposal), ApplicationRoles.Staff)]
+    [InlineData(typeof(PoiProposalsController), nameof(PoiProposalsController.SubmitProposal), ApplicationRoles.Staff)]
+    public void MutationsHaveServerEnforcedSingleRolePolicy(Type controllerType, string methodName, string allowedRole)
     {
-        var method = typeof(MapPoiController).GetMethod(methodName, BindingFlags.Instance | BindingFlags.Public)!;
+        var method = controllerType.GetMethod(methodName, BindingFlags.Instance | BindingFlags.Public)!;
         var policy = method.GetCustomAttribute<AuthorizeAttribute>();
         Assert.NotNull(policy);
         Assert.Equal(allowedRole, policy!.Roles);
@@ -33,14 +36,28 @@ public sealed class MapPoiAuthorizationTests
     [Fact]
     public void SharedReadEndpointsAllowOnlyStaffAndTechnicalStaff()
     {
-        foreach (var name in new[] { nameof(MapPoiController.ListMaps), nameof(MapPoiController.GetMap),
-                     nameof(MapPoiController.DownloadMap), nameof(MapPoiController.ListProposals),
-                     nameof(MapPoiController.GetProposal), nameof(MapPoiController.GetProposalHistory) })
+        var endpoints = new (Type Controller, string Method)[]
         {
-            var method = typeof(MapPoiController).GetMethod(name, BindingFlags.Instance | BindingFlags.Public)!;
+            (typeof(MapVersionsController), nameof(MapVersionsController.ListMaps)),
+            (typeof(MapVersionsController), nameof(MapVersionsController.GetMap)),
+            (typeof(PoiProposalsController), nameof(PoiProposalsController.ListProposals)),
+            (typeof(PoiProposalsController), nameof(PoiProposalsController.GetProposal)),
+            (typeof(PoiProposalsController), nameof(PoiProposalsController.GetProposalHistory)),
+        };
+
+        foreach (var (controller, name) in endpoints)
+        {
+            var method = controller.GetMethod(name, BindingFlags.Instance | BindingFlags.Public)!;
             var roles = method.GetCustomAttribute<AuthorizeAttribute>()?.Roles;
             Assert.Equal("Staff,TechnicalStaff", roles);
             Assert.DoesNotContain(ApplicationRoles.Admin, roles, StringComparison.Ordinal);
         }
+
+        // ADR-0090: DownloadMap accepts Staff/TechnicalStaff JWT (checked in action) and FleetRobot machine auth.
+        var downloadAuth = typeof(MapVersionsController)
+            .GetMethod(nameof(MapVersionsController.DownloadMap), BindingFlags.Instance | BindingFlags.Public)!
+            .GetCustomAttribute<AuthorizeAttribute>();
+        Assert.NotNull(downloadAuth);
+        Assert.Equal("Bearer,FleetRobot", downloadAuth!.AuthenticationSchemes);
     }
 }

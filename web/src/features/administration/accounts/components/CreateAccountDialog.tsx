@@ -2,10 +2,10 @@ import { useRef, useState, type FormEvent } from 'react'
 import { ConfirmationDialog } from '../../../../components/ui/ConfirmationDialog'
 import { inputClass, labelClass } from '../../../../components/ui/ui-classes'
 import { notify } from '../../../../components/ui/toast-store'
-import { Notice } from '../../AdminUi'
 import { useCreateAccount } from '../hooks'
 import { accountFormError, type AccountFormErrors, type AccountFormField } from '../errors'
 import type { CreatableAccountRole, CreateAccountInput } from '../types'
+import { Notice } from '../../../../components/ui/Notice'
 
 const ROLE_LABEL: Record<CreatableAccountRole, string> = { Staff: 'Nhân viên vận hành', TechnicalStaff: 'Nhân viên kỹ thuật', Representative: 'Đại diện trường' }
 
