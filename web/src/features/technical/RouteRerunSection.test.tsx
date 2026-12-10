@@ -9,19 +9,19 @@ import { technicalApi } from './api/technical'
 import { RouteRerunSection } from './RouteRerunSection'
 
 const route = { routeId: 'r1', revisionId: 'rev1', name: 'testuyen1', revisionNumber: 2, mapKey: 'pilot', stops: [{}, {}] } as unknown as VersionedRoute
-const renderSection = (onRecord = vi.fn()) => {
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouteRerunSection onRecord={onRecord} /></QueryClientProvider>)
-  return onRecord
+const renderSection = (onOpen = vi.fn()) => {
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouteRerunSection onOpen={onOpen} /></QueryClientProvider>)
+  return onOpen
 }
 
 afterEach(() => vi.restoreAllMocks())
 
 describe('RouteRerunSection', () => {
-  it('lists a route that passed the old way and records a new run from its row', async () => {
+  it('lists a route that passed the old way and opens it from its row for a new robot run', async () => {
     vi.spyOn(technicalApi, 'listRouteRerunQueue').mockResolvedValue([route])
-    const onRecord = renderSection()
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi lần chạy mới testuyen1' }))
-    expect(onRecord).toHaveBeenCalledWith(route)
+    const onOpen = renderSection()
+    fireEvent.click(await screen.findByRole('button', { name: 'Chạy lại testuyen1' }))
+    expect(onOpen).toHaveBeenCalledWith(route)
     expect(screen.getByText('Cần chạy lại')).toBeInTheDocument()
   })
 

@@ -1,0 +1,276 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useToastStore } from '../../components/ui/toast-store'
+import { useAuthStore } from '../../stores/auth-store'
+import type { RouteLegEvidenceView, RouteRevisionRobotTestRunsView, RouteRobotTestLegView, RouteRobotTestRunView } from './api/technical'
+import { robotSetupPath, routeReturnPath } from './robot-readiness'
+import { RouteRobotTestPanel } from './RouteRobotTestPanel'
+
+const route = { revisionId: 'rev-1', name: 'Tuyến thư viện', mapVersionId: 'map-v1', verificationStatus: 'NOT_TESTED' }
+
+const leg = (legIndex: number, fromNode: string, toNode: string, fromName: string, toName: string, status: RouteRobotTestLegView['status'], distanceErrorM: number | null = null, isApproach = false): RouteRobotTestLegView =>
+  ({ legIndex, fromNode, toNode, fromName, toName, isApproach, status, distanceErrorM, startedAt: null, finishedAt: null })
+
+/** S → Sảnh A → Phòng B → Phòng C → S, after the approach leg from where the robot stood. */
+const makeRun = (overrides: Partial<RouteRobotTestRunView> = {}): RouteRobotTestRunView => ({
+  id: 'run-1', routeRevisionId: 'rev-1', mapVersionId: 'map-v1', robotId: 'robot-1', robotCode: 'amr-01', robotDisplayName: 'AMR 01',
+  startedByUserId: 'tech-1', startedByName: 'Nguyễn Kỹ Thuật', startedAt: '2026-12-10T02:50:00Z', status: 'Running', currentLegIndex: 3, legCount: 5,
+  failureCode: null, failureMessage: null, finishedAt: null, passedRouteTestRunId: null,
+  legs: [
+    leg(0, 'CURRENT', 'S', 'Vị trí hiện tại', 'Điểm xuất phát', 'Arrived', 1.5, true),
+    leg(1, 'S', 'poi-a', 'Điểm xuất phát', 'Sảnh A', 'Arrived', 0.123),
+    leg(2, 'poi-a', 'poi-b', 'Sảnh A', 'Phòng B', 'Arrived', 0.3),
+    leg(3, 'poi-b', 'poi-c', 'Phòng B', 'Phòng C', 'Running'),
+    leg(4, 'poi-c', 'S', 'Phòng C', 'Điểm xuất phát', 'Pending'),
+  ],
+  ...overrides,
+})
+
+const baseView: RouteRevisionRobotTestRunsView = {
+  routeRevisionId: 'rev-1', canStart: true, blockerCode: null, blockerMessage: null, unverifiedPois: [],
+  readyRobotId: 'robot-1', readyRobotCode: 'amr-01', readyRobotDisplayName: 'AMR 01', mapAreaName: 'Thư viện', mapVersionNumber: 2, runs: [],
+}
+
+let view: RouteRevisionRobotTestRunsView = baseView
+/** What the revision list says after a start or cancel was sent; unset keeps `view`. */
+let viewAfterPost: RouteRevisionRobotTestRunsView | null = null
+let runReads: RouteRobotTestRunView | null = null
+let evidence: RouteLegEvidenceView = { routeRevisionId: 'rev-1', legs: [] }
+let startReply: { status: number; body: unknown } | null = null
+let requests: Array<{ url: URL; init?: RequestInit }> = []
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+const ok = (data: unknown) => json({ success: true, message: 'OK', data, errors: null })
+const posts = (path: string) => requests.filter(item => item.url.pathname === path && item.init?.method === 'POST')
+
+function renderPanel(over: Partial<typeof route> = {}) {
+  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MemoryRouter><RouteRobotTestPanel route={{ ...route, ...over }} /></MemoryRouter>
+  </QueryClientProvider>)
+}
+
+/** The point sequence, one entry per point, as people read it. */
+const points = () => within(screen.getByRole('list', { name: 'Các điểm của lần chạy' })).getAllByRole('listitem')
+
+beforeEach(() => {
+  view = baseView
+  viewAfterPost = null
+  runReads = null
+  evidence = { routeRevisionId: 'rev-1', legs: [] }
+  startReply = null
+  requests = []
+  useToastStore.setState({ toasts: [] })
+  useAuthStore.getState().setAuth('token', { userId: 'tech-1', username: 'tech', role: 'TechnicalStaff' })
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), 'http://localhost')
+    requests.push({ url, init })
+    if (url.pathname === '/api/technical/route-revisions/rev-1/test-runs' && init?.method === 'POST') {
+      if (startReply) return json(startReply.body, startReply.status)
+      const started = makeRun({ id: 'run-2', status: 'Queued', currentLegIndex: 0, legs: makeRun().legs.map(item => ({ ...item, status: 'Pending' as const, distanceErrorM: null })) })
+      viewAfterPost = { ...view, runs: [started, ...view.runs] }
+      return ok(started)
+    }
+    if (url.pathname === '/api/technical/route-revisions/rev-1/test-runs') return ok(viewAfterPost ?? view)
+    if (url.pathname === '/api/technical/route-revisions/rev-1/leg-evidence') return ok(evidence)
+    if (url.pathname.match(/^\/api\/technical\/route-test-runs\/[^/]+\/cancel$/) && init?.method === 'POST') {
+      const cancelled = { ...view.runs[0], status: 'Cancelled' as const, finishedAt: '2026-12-10T03:00:00Z' }
+      viewAfterPost = { ...view, runs: [cancelled] }
+      return ok(cancelled)
+    }
+    if (url.pathname.match(/^\/api\/technical\/route-test-runs\/[^/]+$/)) {
+      const id = url.pathname.split('/').at(-1)
+      return ok(runReads ?? [...(viewAfterPost?.runs ?? []), ...view.runs].find(item => item.id === id) ?? null)
+    }
+    if (url.pathname === '/api/technical/physical-robots') return ok([])
+    return ok([])
+  }))
+})
+afterEach(() => { vi.unstubAllGlobals(); useAuthStore.getState().logout() })
+
+describe('RouteRobotTestPanel', () => {
+  it('draws S → POIs → S with each leg state, the approach leg dimmed, and counts scored legs only in the summary', async () => {
+    view = { ...baseView, runs: [makeRun()] }
+    renderPanel()
+    const block = within(await screen.findByRole('region', { name: 'Lần chạy' }))
+    expect(await block.findByText('Chặng 3/4 · đang đi Phòng B → Phòng C')).toBeInTheDocument()
+    const items = points()
+    expect(items.map(item => item.textContent)).toEqual([
+      'SVị trí hiện tại về điểm xuất phátĐã tới · lệch 1,50 m',
+      '1Sảnh AĐã tới · lệch 0,12 m',
+      '2Phòng BĐã tới · lệch 0,30 m',
+      '3Phòng CĐang đi',
+      'SĐiểm xuất phátChưa đi',
+    ])
+    // The approach leg is shown, but quieter: it is not part of the test.
+    expect(items[0]).toHaveClass('opacity-60')
+    expect(items[1]).not.toHaveClass('opacity-60')
+    expect(items[3]).toHaveAttribute('aria-current', 'step')
+    // No new run while the robot is on this one; it is read on its own while open.
+    expect(screen.queryByRole('button', { name: /Chạy thử tuyến|Chạy lại/ })).not.toBeInTheDocument()
+    await waitFor(() => expect(requests.some(item => item.url.pathname === '/api/technical/route-test-runs/run-1')).toBe(true))
+  })
+
+  it('says the robot is heading back to the start while on the approach leg', async () => {
+    const legs = makeRun().legs.map(item => item.isApproach ? { ...item, status: 'Running' as const, distanceErrorM: null } : { ...item, status: 'Pending' as const, distanceErrorM: null })
+    view = { ...baseView, runs: [makeRun({ currentLegIndex: 0, legs })] }
+    renderPanel()
+    expect(await screen.findByText('Đang về điểm xuất phát')).toBeInTheDocument()
+    expect(points()[0]).toHaveTextContent('về điểm xuất phátĐang đi')
+  })
+
+  it('follows a running run to its end from its own read, and says who passed the route and when', async () => {
+    view = { ...baseView, runs: [makeRun()] }
+    runReads = makeRun({ status: 'Passed', finishedAt: '2026-12-10T03:05:00Z', legs: makeRun().legs.map(item => ({ ...item, status: 'Arrived' as const, distanceErrorM: item.distanceErrorM ?? 0.2 })) })
+    renderPanel()
+    expect(await screen.findByText('Tuyến PASS lúc 10:05 bởi Nguyễn Kỹ Thuật')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Hủy' })).not.toBeInTheDocument()
+    // The run just ended: the revision's list is read again for its PASS.
+    await waitFor(() => expect(requests.filter(item => item.url.pathname === '/api/technical/route-revisions/rev-1/test-runs')).toHaveLength(2))
+  })
+
+  it('shows a passed route with its history, largest deviation and leg counts, and no start button', async () => {
+    const passed = makeRun({ status: 'Passed', finishedAt: '2026-12-10T03:05:00Z', legs: makeRun().legs.map(item => ({ ...item, status: 'Arrived' as const, distanceErrorM: item.distanceErrorM ?? 0.21 })) })
+    const failed = makeRun({ id: 'run-0', status: 'Failed', startedAt: '2026-12-09T02:00:00Z', startedByName: 'Trần Minh', finishedAt: '2026-12-09T02:10:00Z',
+      legs: [leg(0, 'S', 'poi-a', 'Điểm xuất phát', 'Sảnh A', 'Deviated', 0.85), leg(1, 'poi-a', 'poi-b', 'Sảnh A', 'Phòng B', 'Pending')] })
+    view = { ...baseView, canStart: false, blockerCode: 'ROUTE_ALREADY_PASSED', runs: [failed, passed] }
+    evidence = { routeRevisionId: 'rev-1', legs: [{ fromNode: 'S', toNode: 'poi-a', fromName: null, toName: 'Sảnh A', timesRun: 3, timesWithin: 2 }] }
+    renderPanel({ verificationStatus: 'PASS' })
+    expect(await screen.findByText('Tuyến PASS lúc 10:05 bởi Nguyễn Kỹ Thuật')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Chạy thử tuyến|Chạy lại/ })).not.toBeInTheDocument()
+    const history = within(screen.getByRole('region', { name: 'Các lần chạy thử' }))
+    const rows = history.getAllByRole('row').slice(1)
+    // Newest first; the approach leg (1,50 m) is not the largest deviation of a run.
+    expect(within(rows[0]).getByText('Đạt')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('0,30 m')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('10/12/2026 09:50')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('Không đạt')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('Trần Minh')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('0,85 m')).toBeInTheDocument()
+    const legs = within(await screen.findByRole('region', { name: 'Các chặng đã đi' }))
+    expect(legs.getByRole('columnheader', { name: 'Số lần đi / đúng' })).toBeInTheDocument()
+    expect(legs.getAllByRole('row')[1]).toHaveTextContent('Điểm xuất phát → Sảnh A3 / 2')
+  })
+
+  it('says why a run failed and offers Chạy lại', async () => {
+    const failed = makeRun({ status: 'Failed', finishedAt: '2026-12-10T03:00:00Z', failureMessage: 'Robot kẹt ở cửa Phòng C.',
+      legs: [...makeRun().legs.slice(0, 3), leg(3, 'poi-b', 'poi-c', 'Phòng B', 'Phòng C', 'Failed'), leg(4, 'poi-c', 'S', 'Phòng C', 'Điểm xuất phát', 'Pending')] })
+    view = { ...baseView, runs: [failed] }
+    renderPanel({ verificationStatus: 'FAIL' })
+    expect(await screen.findByText('Tuyến FAIL: Robot kẹt ở cửa Phòng C.')).toBeInTheDocument()
+    expect(points()[3]).toHaveTextContent('Phòng CThất bại: Robot kẹt ở cửa Phòng C.')
+    expect(screen.getByRole('button', { name: 'Chạy lại' })).toBeEnabled()
+  })
+
+  it('names a leg that arrived too far off', async () => {
+    const deviated = makeRun({ status: 'Failed', finishedAt: '2026-12-10T03:00:00Z',
+      legs: [leg(0, 'S', 'poi-a', 'Điểm xuất phát', 'Sảnh A', 'Deviated', 0.854), leg(1, 'poi-a', 'S', 'Sảnh A', 'Điểm xuất phát', 'Pending')] })
+    view = { ...baseView, runs: [deviated] }
+    renderPanel({ verificationStatus: 'FAIL' })
+    expect(await screen.findByText('Tuyến FAIL: lệch quá ngưỡng ở Sảnh A (0,85 m)')).toBeInTheDocument()
+    // No approach leg: the sequence starts at S without a state.
+    expect(points().map(item => item.textContent)).toEqual(['SĐiểm xuất phát', '1Sảnh ALệch quá ngưỡng · 0,85 m', 'SĐiểm xuất phátChưa đi'])
+  })
+
+  describe('a run that cannot start', () => {
+    const blocked = (blockerCode: string, extra: Partial<RouteRevisionRobotTestRunsView> = {}) => {
+      view = { ...baseView, canStart: false, blockerCode, readyRobotId: null, readyRobotCode: null, readyRobotDisplayName: null, ...extra }
+      return renderPanel()
+    }
+    const startButton = () => screen.findByRole('button', { name: 'Chạy thử tuyến' })
+
+    it('names the map and version when no robot is ready on it, with the robot guidance', async () => {
+      blocked('NO_READY_ROBOT')
+      expect(await startButton()).toBeDisabled()
+      expect(screen.getByText('Chưa có robot sẵn sàng trên Thư viện · v2.')).toBeInTheDocument()
+      expect(await screen.findByRole('link', { name: 'Gán bản đồ trong trang Robot' })).toHaveAttribute('href', `/technical/robots?returnTo=${encodeURIComponent(routeReturnPath('rev-1'))}`)
+    })
+
+    it('links to the robot page to turn navigation on', async () => {
+      blocked('NAV_OFF', { readyRobotId: 'robot-1' })
+      expect(await startButton()).toBeDisabled()
+      expect(screen.getByText('Robot chưa bật dẫn đường.')).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Mở trang Robot để bật dẫn đường' })).toHaveAttribute('href', robotSetupPath('robot-1', undefined, routeReturnPath('rev-1')))
+    })
+
+    it.each([
+      ['ROBOT_HELD_FOR_TOUR', 'Robot đang được giữ cho một Tour, chưa chạy thử được.'],
+      ['ROBOT_BUSY', 'Robot đang bận chạy lệnh khác.'],
+      ['ROUTE_ALREADY_PASSED', 'Phiên bản tuyến này đã đạt, không cần chạy thử lại.'],
+    ])('says why for %s', async (code, text) => {
+      blocked(code)
+      expect(await startButton()).toBeDisabled()
+      expect(screen.getByText(text)).toBeInTheDocument()
+    })
+
+    it('prefers the server sentence when it sends one', async () => {
+      blocked('ROBOT_BUSY', { blockerMessage: 'Robot amr-01 đang chạy thử POI Sảnh A.' })
+      expect(await startButton()).toBeDisabled()
+      expect(screen.getByText('Robot amr-01 đang chạy thử POI Sảnh A.')).toBeInTheDocument()
+    })
+
+    it('lists each POI not verified yet, each linking to its POI page', async () => {
+      blocked('POI_NOT_VERIFIED', { blockerMessage: 'POI chưa đạt: Sảnh A, Phòng B.', unverifiedPois: [
+        { proposalId: 'proposal-a', poiRevisionId: 'poi-a', name: 'Sảnh A' },
+        { proposalId: 'proposal-b', poiRevisionId: 'poi-b', name: 'Phòng B' },
+      ] })
+      expect(await startButton()).toBeDisabled()
+      expect(screen.getByText(/^Còn POI của tuyến chưa kiểm chứng đạt\./)).toBeInTheDocument()
+      const list = within(screen.getByRole('list', { name: 'POI chưa kiểm chứng' }))
+      expect(list.getByRole('link', { name: 'Sảnh A' })).toHaveAttribute('href', '/technical/pois?poi=proposal-a')
+      expect(list.getByRole('link', { name: 'Phòng B' })).toHaveAttribute('href', '/technical/pois?poi=proposal-b')
+    })
+  })
+
+  it('starts a run with one POST and shows it, saying so once', async () => {
+    renderPanel()
+    fireEvent.click(await screen.findByRole('button', { name: 'Chạy thử tuyến' }))
+    await waitFor(() => expect(posts('/api/technical/route-revisions/rev-1/test-runs')).toHaveLength(1))
+    expect(posts('/api/technical/route-revisions/rev-1/test-runs')[0].init?.body).toBeUndefined()
+    expect(await screen.findByText('Đang chờ robot nhận lệnh')).toBeInTheDocument()
+    expect(points()).toHaveLength(5)
+    expect(screen.getByRole('button', { name: 'Hủy' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Chạy thử tuyến' })).not.toBeInTheDocument()
+    expect(useToastStore.getState().toasts.map(toast => toast.title)).toEqual(['Đã gửi lệnh chạy thử tuyến'])
+  })
+
+  it('shows a refused start (409) beside the button, not as a toast', async () => {
+    startReply = { status: 409, body: { success: false, message: 'Robot amr-01 vừa nhận lệnh khác.', data: null, errors: { code: 'ROBOT_BUSY' } } }
+    renderPanel()
+    fireEvent.click(await screen.findByRole('button', { name: 'Chạy thử tuyến' }))
+    // As the server: the list read after the refusal says the robot is busy too.
+    view = { ...baseView, canStart: false, blockerCode: 'ROBOT_BUSY' }
+    expect(await screen.findByText('Robot amr-01 vừa nhận lệnh khác.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Chạy thử tuyến' })).toBeDisabled())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(useToastStore.getState().toasts).toEqual([])
+  })
+
+  it('names the POIs of a refused start from the refusal when the list has none', async () => {
+    startReply = { status: 409, body: { success: false, message: '', data: null, errors: { code: 'POI_NOT_VERIFIED', blockers: [{ code: 'POI', message: 'Sảnh A' }] } } }
+    renderPanel()
+    fireEvent.click(await screen.findByRole('button', { name: 'Chạy thử tuyến' }))
+    view = { ...baseView, canStart: false, blockerCode: 'POI_NOT_VERIFIED' }
+    const list = within(await screen.findByRole('list', { name: 'POI chưa kiểm chứng' }))
+    expect(list.getByText('Sảnh A')).toBeInTheDocument()
+    expect(list.queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('asks before cancelling, goes back on Quay lại, then cancels with one POST', async () => {
+    view = { ...baseView, runs: [makeRun()] }
+    renderPanel()
+    fireEvent.click(await screen.findByRole('button', { name: 'Hủy' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Hủy lần chạy thử Tuyến thư viện?' }))
+    fireEvent.click(dialog.getByRole('button', { name: 'Quay lại' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(posts('/api/technical/route-test-runs/run-1/cancel')).toHaveLength(0)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Hủy lần chạy' }))
+    await waitFor(() => expect(posts('/api/technical/route-test-runs/run-1/cancel')).toHaveLength(1))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(await screen.findByText('Đã hủy lần chạy này')).toBeInTheDocument()
+    expect(useToastStore.getState().toasts.map(toast => toast.title)).toEqual(['Đã hủy lần chạy thử tuyến'])
+  })
+})

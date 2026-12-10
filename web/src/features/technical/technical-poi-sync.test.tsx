@@ -173,6 +173,38 @@ describe('Technical POI updates', () => {
     expect(events.has('PoiCheckRunUpdated')).toBe(false)
   })
 
+  it('re-reads the route test runs, the route lists, robots and dashboard on RouteTestRunUpdated, and leaves the POI lists alone', async () => {
+    const view = renderSync()
+    await waitFor(() => expect(connection.start).toHaveBeenCalledOnce())
+    await act(async () => { await Promise.resolve() })
+
+    const runKeys = [
+      ['technical', 'route-test-runs', 'revision', 'rev-1'],
+      ['technical', 'route-test-runs', 'run', 'run-1'],
+      ['technical', 'route-test-runs', 'legs', 'rev-1'],
+      ['technical', 'route-tests', 'queue'],
+      ['technical', 'physical-robots'],
+      ['technical', 'dashboard'],
+    ]
+    const poiProposalsKey = ['technical', 'poi-proposals']
+    for (const key of [...runKeys, poiProposalsKey]) client.setQueryData(key, { seeded: true })
+
+    act(() => events.get('RouteTestRunUpdated')!())
+    expect(runKeys.every(stale)).toBe(true)
+    expect(stale(poiProposalsKey)).toBe(false)
+
+    // A reconnect catches up on the runs too; a robot's navigation change can lift or raise the NAV_OFF blocker.
+    for (const key of runKeys) client.setQueryData(key, { seeded: true })
+    act(() => reconnected())
+    expect(stale(runKeys[0])).toBe(true)
+    client.setQueryData(runKeys[0], { seeded: true })
+    act(() => events.get('RobotNavUpdated')!())
+    expect(stale(runKeys[0])).toBe(true)
+
+    view.unmount()
+    expect(events.has('RouteTestRunUpdated')).toBe(false)
+  })
+
   it('does not connect without a signed-in user', () => {
     useAuthStore.getState().logout()
     renderSync()
