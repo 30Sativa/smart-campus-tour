@@ -243,7 +243,8 @@ public sealed class PoiCheckAndNavSqlTests
                 var pgm = zip.CreateEntry("map.pgm");
                 using var bw = new BinaryWriter(pgm.Open());
                 bw.Write(Encoding.ASCII.GetBytes("P5\n200 200\n255\n"));
-                bw.Write(new byte[200 * 200]);
+                // 254 = free (negate 0): an all-zero image is every cell occupied, which POI validation refuses.
+                bw.Write(Enumerable.Repeat((byte)254, 200 * 200).ToArray());
             }
             return ms.ToArray();
         }
