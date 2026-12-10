@@ -146,6 +146,12 @@ test('technical: map management splits in-use and retired versions, and retiring
   ]
   await mockApi(page, 'TechnicalStaff', [
     { method: 'GET', path: '/api/maps/versions', reply: { json: ok(maps) } },
+    // ADR-0097: the Campus area has data; the Tòa B area has none, so only it offers "Xóa khu vực".
+    { method: 'GET', path: '/api/technical/map-areas', reply: { json: ok([
+      { areaKey: mapVersion.map.areaKey, displayName: mapVersion.map.areaName, activeVersionCount: 1, canDelete: false },
+      { areaKey: 'toa-a-tang-6', displayName: 'Tầng 6', activeVersionCount: 1, canDelete: false },
+      { areaKey: 'toa-b-tang-6', displayName: 'Tầng 6', activeVersionCount: 1, canDelete: true },
+    ]) } },
     { method: 'GET', path: `/api/technical/map-versions/${MAP_ID}/retirement-impact`, reply: { json: ok({
       mapVersionId: MAP_ID,
       routes: [{ routeId: 'route-1', name: 'Tuyến tham quan chính', isActive: true }],
@@ -169,8 +175,22 @@ test('technical: map management splits in-use and retired versions, and retiring
   await capturePage(page, 'technical', 'map-retire-blocked', { title: 'Bản đồ', technical: true })
   await dialog.getByRole('button', { name: 'Quay lại' }).click()
 
+  // ADR-0097: an area with data offers only "Ngừng sử dụng khu vực"; an unused one also offers a typed-key delete.
+  await page.getByRole('button', { name: 'Xem chi tiết Campus Hồ Chí Minh · v2' }).click()
+  await expect(page.getByRole('region', { name: 'Thao tác với khu vực' })).toContainText('Khu vực đã có dữ liệu, chỉ ngừng sử dụng được')
+  await capturePage(page, 'technical', 'map-area-has-data', { title: 'Bản đồ', technical: true })
+  await page.getByRole('button', { name: 'Đóng' }).click()
+  await page.getByRole('button', { name: 'Xem chi tiết Tầng 6 · toa-b-tang-6 · v1' }).click()
+  await page.getByRole('button', { name: 'Xóa khu vực' }).click()
+  const remove = page.getByRole('dialog', { name: 'Xóa khu vực Tầng 6 · toa-b-tang-6?' })
+  await expect(remove.getByRole('button', { name: 'Xóa khu vực' })).toBeDisabled()
+  await remove.getByLabel(/Gõ mã khu vực/).fill('toa-b-tang-6')
+  await expect(remove.getByRole('button', { name: 'Xóa khu vực' })).toBeEnabled()
+  await capturePage(page, 'technical', 'map-area-delete', { title: 'Bản đồ', technical: true })
+  await remove.getByRole('button', { name: 'Quay lại' }).click()
+
   await page.getByRole('button', { name: 'Ngừng sử dụng (1)' }).click()
-  await expect(page.getByRole('region', { name: 'Phiên bản bản đồ ngừng sử dụng' })).toContainText('Quét lại sau khi sửa vách ngăn')
+  await expect(page.getByRole('region', { name: 'Khu vực ngừng sử dụng' })).toContainText('Quét lại sau khi sửa vách ngăn')
   await capturePage(page, 'technical', 'maps-retired', { title: 'Bản đồ', technical: true })
 })
 
