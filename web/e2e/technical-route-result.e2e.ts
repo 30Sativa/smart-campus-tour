@@ -41,7 +41,7 @@ test('technical: a route result fits one screen and picks a run from its history
   await capturePage(page, 'technical', 'route-result', { title: 'Chạy thử tuyến', technical: true })
 })
 
-// The list says what each route needs and who ran it last; the record form picks the driven order as a numbered list.
+// The list says what each route needs and who ran it last; the record form starts the driven order as the route's own numbered list.
 test('technical: the route list and the driven order read at a glance', async ({ page }) => {
   const waiting = { ...route, routeId: 'route-w', revisionId: 'rev-w', name: 'Khuôn viên phía Đông', verificationStatus: 'LEGS_INCOMPLETE', effectiveTestRunId: null,
     testRuns: [{ ...runs[0], id: 'run-w', routeRevisionId: 'rev-w', checkedAt: at(-90), checkedByName: 'Lê Hoàng Kỹ' }],
@@ -59,6 +59,8 @@ test('technical: the route list and the driven order read at a glance', async ({
     ...technicalHandlers(),
   ])
   await page.goto('/technical/route-tests')
+  // The page opens on the passed routes; the waiting ones are one click away.
+  await page.getByRole('button', { name: /^Chờ chạy thử:/ }).click()
   const list = page.getByRole('region', { name: 'Danh sách kiểm chứng tuyến' })
   await expect(list.getByText('Đã đi 5/7 chặng')).toBeVisible()
   await expect(list.getByText('Lê Hoàng Kỹ')).toBeVisible()
@@ -67,8 +69,7 @@ test('technical: the route list and the driven order read at a glance', async ({
 
   await list.getByRole('button', { name: 'Ghi kết quả Khuôn viên phía Đông' }).click()
   const order = page.getByRole('group', { name: 'Thứ tự robot đã đi' })
-  await order.getByRole('button', { name: 'Tiếp theo: Thư viện' }).click()
-  await order.getByRole('button', { name: 'Tiếp theo: Khu thực hành' }).click()
+  await expect(order.getByRole('listitem')).toHaveText(['Bắt đầu', '1Sảnh chínhĐiểm đầu, cố định', '2Thư viện', '3Khu thực hành', 'Kết thúc'])
   await order.getByRole('button', { name: 'Đưa Khu thực hành lên' }).click()
   await expect(order.getByRole('listitem')).toHaveText(['Bắt đầu', '1Sảnh chínhĐiểm đầu, cố định', '2Khu thực hành', '3Thư viện', 'Kết thúc'])
   await order.scrollIntoViewIfNeeded()

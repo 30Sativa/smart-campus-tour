@@ -352,7 +352,6 @@ class MapLoadExecutor:
             map_key, frame_id = read_map_context_from_env(self._paths.fleet_env_path, command.frame_id)
             self._on_map_loaded(map_key or command.map_key, frame_id or command.frame_id)
 
-        nav_running = nav_state == 'up'
         return 'ARRIVED', None, {
             'mapVersionId': command.map_version_id,
             'packageSha256': command.package_sha256.lower(),

@@ -660,7 +660,7 @@ public sealed partial class PoiImportSqlTests
             MapVersionView map;
             await using (var scope = provider.CreateAsyncScope())
                 map = await scope.ServiceProvider.GetRequiredService<ISender>().Send(
-                    new CreateMapVersionCommand(technical.Id, new("pilot", "Pilot", Guid.NewGuid(), MapPackage())));
+                    new CreateMapVersionCommand(technical.Id, new("pilot", "Pilot", Guid.NewGuid(), MapPackageStamp.Stamp(MapPackage(), "pilot", 1))));
             var harness = new Harness(database, provider, technical.Id, staff.Id, reviewer.Id, map);
             await harness.AddRobot(Robot);
             await harness.AddRobot("amr_backup");
@@ -692,7 +692,8 @@ public sealed partial class PoiImportSqlTests
         public void UseClearance(decimal clearanceMeters) => provider = BuildProvider(database, clearanceMeters);
 
         public Task<MapVersionView> UploadMap(string area, string areaName, byte[] package, Guid requestId) =>
-            Send(new CreateMapVersionCommand(technicalId, new(area, areaName, requestId, package)));
+            Send(new CreateMapVersionCommand(technicalId, new(area, areaName, requestId,
+                MapPackageStamp.ExtractAndStrip(package).AreaKey is null ? MapPackageStamp.Stamp(package, area, 1) : package)));
 
         public async Task<PoiProposalView> ReviseCamera(Guid proposalId, string camera)
         {

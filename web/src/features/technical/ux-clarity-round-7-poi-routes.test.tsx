@@ -207,6 +207,7 @@ describe('route tests for a newcomer (round 7)', () => {
   it('4.3 says how a fixed route and a voting route turn runs into a result', async () => {
     routeQueue = [{ ...baseRoute, revisionId: 'rev-2', revisionNumber: 2, configurationFingerprint: 'f1', verificationStatus: 'NOT_TESTED', stops: [stop('a2', 'Sảnh', 1)] }]
     renderPage(<TechnicalRouteTestsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả Tuyến thư viện' }))
     expect(await screen.findByText(/Lần chạy mới nhất trên đường đi này là kết quả hiện tại, cho mọi phiên bản có cùng đường đi\./)).toBeInTheDocument()
     expect(screen.queryByText(/đang áp dụng|bản lưu/)).not.toBeInTheDocument()

@@ -1,3 +1,4 @@
+using System.Globalization;
 using SmartCampus.Application.Features.FleetSync;
 
 namespace SmartCampus.Application.Features.MapPoi;
@@ -51,8 +52,25 @@ public static class PoiArrivalEvaluator
             return new PoiArrivalEvaluation(true, true, distanceErrorM, yawErrorDeg, null, null);
 
         return new PoiArrivalEvaluation(true, false, distanceErrorM, yawErrorDeg, PoseDeviationCode,
-            $"Sai số vị trí {distanceErrorM:F2} m (ngưỡng {settings.ArrivalToleranceMeters:F2} m) hoặc góc {yawErrorDeg:F1}° (ngưỡng {settings.ArrivalToleranceDegrees:F1}°).");
+            DeviationMessage(distanceErrorM, yawErrorDeg, settings));
     }
+
+    /// <summary>
+    /// "Lệch 0,18 m / 37° (ngưỡng 0,50 m)": the measured error first, so a technician reads what happened, then the limit.
+    /// At 180° the heading is not checked (ADR-0095) and only recorded, so the limit names metres alone.
+    /// </summary>
+    public static string DeviationMessage(double distanceErrorM, double yawErrorDeg, FleetCommandSettings settings)
+    {
+        var measured = $"Lệch {Number(distanceErrorM, "0.00")} m / {Number(yawErrorDeg, "0")}°";
+        var limit = settings.ArrivalToleranceDegrees >= 180.0
+            ? $"ngưỡng {Number(settings.ArrivalToleranceMeters, "0.00")} m"
+            : $"ngưỡng {Number(settings.ArrivalToleranceMeters, "0.00")} m / {Number(settings.ArrivalToleranceDegrees, "0")}°";
+        return $"{measured} ({limit})";
+    }
+
+    // Vietnamese decimal comma without relying on ICU culture data being present in the container.
+    private static string Number(double value, string format) =>
+        value.ToString(format, CultureInfo.InvariantCulture).Replace('.', ',');
 
     public static double WrappedAngleErrorDeg(double actualDeg, double targetDeg)
     {

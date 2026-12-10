@@ -32,7 +32,8 @@ function parseMetadata(source: string): RosMapMetadata {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return fail('YAML map phải là một object metadata.')
   const metadata = value as Record<string, unknown>
   const expected = ['image', 'mode', 'resolution', 'origin', 'negate', 'occupied_thresh', 'free_thresh']
-  if (Object.keys(metadata).some(key => !expected.includes(key)) || expected.some(key => !(key in metadata)))
+  const optional = ['campustour_area', 'campustour_from_version']
+  if (Object.keys(metadata).some(key => !expected.includes(key) && !optional.includes(key)) || expected.some(key => !(key in metadata)))
     return fail('YAML phải có đúng bảy trường ROS map-server được hỗ trợ.')
   const originValue = metadata.origin
   const origin: unknown[] = Array.isArray(originValue) ? originValue :

@@ -356,12 +356,13 @@ IF HAS_PERMS_BY_NAME('dbo.MappingSessions', 'OBJECT', 'SELECT') <> 1
     OR HAS_PERMS_BY_NAME('dbo.MappingSessions', 'OBJECT', 'UPDATE', 'FirstPreviewAt', 'COLUMN') <> 1
     OR HAS_PERMS_BY_NAME('dbo.MappingSessions', 'OBJECT', 'UPDATE', 'RobotId', 'COLUMN') <> 0
     OR HAS_PERMS_BY_NAME('dbo.MappingSessions', 'OBJECT', 'UPDATE') <> 0
-    OR HAS_PERMS_BY_NAME('dbo.MappingSessions', 'OBJECT', 'DELETE') <> 0
-    THROW 51012, 'Runtime mapping session permissions must be column-limited UPDATE without DELETE (v1.29/v1.31).', 1;
+    OR HAS_PERMS_BY_NAME('dbo.MappingSessions', 'OBJECT', 'DELETE') <> 1
+    THROW 51012, 'Runtime mapping session permissions must be column-limited UPDATE, with DELETE only for an area delete (v1.29/v1.31, ADR-0097).', 1;
 IF HAS_PERMS_BY_NAME('dbo.MapVersions', 'OBJECT', 'SELECT') <> 1
     OR HAS_PERMS_BY_NAME('dbo.MapVersions', 'OBJECT', 'INSERT') <> 1
     OR HAS_PERMS_BY_NAME('dbo.MapVersions', 'OBJECT', 'UPDATE') <> 0
-    OR HAS_PERMS_BY_NAME('dbo.MapVersions', 'OBJECT', 'DELETE') <> 0
+    OR HAS_PERMS_BY_NAME('dbo.MapVersions', 'OBJECT', 'DELETE') <> 1
+    OR HAS_PERMS_BY_NAME('dbo.MapAreas', 'OBJECT', 'DELETE') <> 1
     OR HAS_PERMS_BY_NAME('dbo.RouteRevisions', 'OBJECT', 'SELECT') <> 1
     OR HAS_PERMS_BY_NAME('dbo.RouteRevisions', 'OBJECT', 'INSERT') <> 1
     OR HAS_PERMS_BY_NAME('dbo.RouteRevisions', 'OBJECT', 'UPDATE') <> 0

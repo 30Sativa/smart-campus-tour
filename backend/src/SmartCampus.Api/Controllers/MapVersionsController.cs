@@ -20,7 +20,7 @@ public sealed class MapVersionsController(ISender sender) : ControllerBase
     [RequestFormLimits(MultipartBodyLengthLimit = MapPackageValidator.MaxPackageBytes + 1024 * 1024)]
     public async Task<ActionResult<BaseResponse<MapVersionView>>> UploadMap(
         [FromForm] string areaKey, [FromForm] string areaName, [FromForm] Guid requestId,
-        [FromForm] IFormFile package, CancellationToken ct)
+        [FromForm] IFormFile package, [FromForm] bool confirmDimensionMismatch = false, CancellationToken ct = default)
     {
         var packageBytes = await FormFileReader.ReadBoundedBytesAsync(
             package,
@@ -30,7 +30,7 @@ public sealed class MapVersionsController(ISender sender) : ControllerBase
             ct);
 
         var result = await sender.Send(new CreateMapVersionCommand(User.GetRequiredUserId(),
-            new(areaKey, areaName, requestId, packageBytes)), ct);
+            new(areaKey, areaName, requestId, packageBytes, confirmDimensionMismatch)), ct);
         return Ok(BaseResponse.Ok(result, "Map package validated and versioned."));
     }
 
@@ -56,6 +56,26 @@ public sealed class MapVersionsController(ISender sender) : ControllerBase
     [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
     public async Task<ActionResult<BaseResponse<IReadOnlyList<MapAreaOption>>>> ListMapAreas(CancellationToken ct) =>
         Ok(BaseResponse.Ok(await sender.Send(new ListMapAreasQuery(), ct), "Map areas retrieved."));
+
+    /// <summary>"Ngừng sử dụng khu vực": retires every version of the area still in use, or 409 AREA_IN_USE.</summary>
+    [HttpPut("technical/map-areas/{id}/retire")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    public async Task<ActionResult<BaseResponse<MapAreaRetirementResult>>> RetireMapArea(
+        string id, [FromBody] RetireMapAreaRequest? request, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new RetireMapAreaCommand(User.GetRequiredUserId(), id, request ?? new(null)), ct),
+            "Map area retired; its history is kept."));
+
+    /// <summary>"Khôi phục" an area: reopens its newest retired version.</summary>
+    [HttpPut("technical/map-areas/{id}/restore")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    public async Task<ActionResult<BaseResponse<MapAreaRestoreResult>>> RestoreMapArea(string id, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new RestoreMapAreaCommand(User.GetRequiredUserId(), id), ct), "Map area restored."));
+
+    /// <summary>"Xóa khu vực": only an area nothing refers to, else 409 AREA_HAS_DATA.</summary>
+    [HttpDelete("technical/map-areas/{id}")]
+    [Authorize(Roles = ApplicationRoles.TechnicalStaff)]
+    public async Task<ActionResult<BaseResponse<MapAreaDeleteResult>>> DeleteMapArea(string id, CancellationToken ct) =>
+        Ok(BaseResponse.Ok(await sender.Send(new DeleteMapAreaCommand(User.GetRequiredUserId(), id), ct), "Map area deleted."));
 
     [HttpGet("maps/versions")]
     [Authorize(Roles = ApiRolePolicies.StaffAndTechnical)]

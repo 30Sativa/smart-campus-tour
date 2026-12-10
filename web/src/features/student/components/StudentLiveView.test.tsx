@@ -283,3 +283,44 @@ describe('Student live Twin-first layout', () => {
     }
   })
 })
+
+// Owner update 10/12/2026: from 1200px the Twin-first page is a console of three columns, nothing over the Twin.
+describe('Student live Twin-first console', () => {
+  const stage = vi.fn(() => <div data-testid="twin" />)
+  const wide = (query: string) => ({ matches: query === '(min-width: 1200px)', media: query, onchange: null,
+    addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false })
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('puts the stop, the route and the event log in a left column and leaves the route tab out', () => {
+    vi.stubGlobal('matchMedia', wide)
+    const { container } = render(<StudentLiveView snapshot={snapshot} stage={stage} polledAt={Date.parse('2026-11-05T08:05:00Z')} />)
+    expect(container.querySelector('.st-tw')).toHaveAttribute('data-layout', 'console')
+    const side = screen.getByRole('complementary', { name: 'Hành trình buổi tham quan' })
+    expect(within(side).getByRole('heading', { level: 2, name: 'Thư viện' })).toBeInTheDocument()
+    expect(within(side).getByRole('progressbar', { name: 'Tiến độ hành trình' })).toBeInTheDocument()
+    const route = within(side).getByRole('region', { name: 'Lộ trình' })
+    expect(within(route).getByText('Bạn đang ở đây')).toBeInTheDocument()
+    expect(within(side).getByRole('region', { name: 'Dòng sự kiện' })).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Lộ trình' })).not.toBeInTheDocument()
+    // The panel keeps the tabs and the narration, but not the stop: that heads the left column.
+    const panel = screen.getByRole('region', { name: 'Thông tin buổi tham quan' })
+    expect(within(panel).getByRole('tab', { name: 'Thuyết minh' })).toBeInTheDocument()
+    expect(within(panel).queryByRole('progressbar')).not.toBeInTheDocument()
+    // The columns stay put, so there is no rail to fold to.
+    expect(screen.queryByRole('button', { name: 'Thu gọn bảng bên' })).not.toBeInTheDocument()
+  })
+
+  it('still swaps the camera and the Twin in place, and hands the Twin no inset', () => {
+    vi.stubGlobal('matchMedia', wide)
+    const insets: unknown[] = []
+    render(<StudentLiveView snapshot={snapshot} stage={(_onRobotScreen, inset) => { insets.push(inset); return <div data-testid="twin" /> }} />)
+    expect(insets.at(-1)).toBeNull()
+    const twin = screen.getByTestId('twin')
+    const video = screen.getByText('Hình ảnh buổi tham quan')
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi chỗ video và bản đồ' }))
+    expect(screen.getByTestId('twin')).toBe(twin)
+    expect(screen.getByText('Hình ảnh buổi tham quan')).toBe(video)
+    expect(twin.parentElement).toHaveClass('st-tw__lens')
+  })
+})

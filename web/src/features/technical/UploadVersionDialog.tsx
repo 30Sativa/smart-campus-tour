@@ -18,6 +18,7 @@ export function UploadVersionDialog({ area, onClose }: { area: MapAreaOption; on
   const upload = useUploadMap()
   const [packageFile, setPackageFile] = useState<File | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [confirmDimensionMismatch, setConfirmDimensionMismatch] = useState(false)
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
   const errors = upload.error ? mapUploadFieldErrors(upload.error) : {}
   // A refusal about the area itself can only come from the server here; it reads as a refusal of this upload.
@@ -25,15 +26,25 @@ export function UploadVersionDialog({ area, onClose }: { area: MapAreaOption; on
 
   const pickFile = (file: File | null | undefined) => {
     setPackageFile(file ?? null)
+    setConfirmDimensionMismatch(false)
     upload.reset()
     setRequestId(crypto.randomUUID())
   }
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!packageFile || upload.isPending) return
-    upload.mutate({ areaKey: area.areaKey, areaName: area.displayName, requestId, package: packageFile }, { onSuccess: () => onClose() })
+    if (!packageFile || upload.isPending || (Boolean(errors.dimensionWarning) && !confirmDimensionMismatch)) return
+    upload.mutate(
+      { areaKey: area.areaKey, areaName: area.displayName, requestId, package: packageFile, confirmDimensionMismatch },
+      { onSuccess: () => onClose() },
+    )
   }
-  const dropTone = errors.package ? 'border-[#f5c8c2] bg-[#fff4f2]' : dragging ? 'border-[#2d719e] bg-[#e3f0fa]' : 'border-[#b9cde0] bg-[#f1f8fe] hover:border-[#9cc3de]'
+  const dropTone = errors.package
+    ? 'border-[#f5c8c2] bg-[#fff4f2]'
+    : errors.dimensionWarning
+      ? 'border-amber-300 bg-amber-50'
+      : dragging
+        ? 'border-[#2d719e] bg-[#e3f0fa]'
+        : 'border-[#b9cde0] bg-[#f1f8fe] hover:border-[#9cc3de]'
 
   return (
     <Modal open size="md" title={mappingText.uploadVersionTitle} description={area.displayName} onClose={onClose}>
@@ -57,12 +68,26 @@ export function UploadVersionDialog({ area, onClose }: { area: MapAreaOption; on
             <input id="map-package" aria-labelledby="map-package-label" aria-describedby="map-package-help" aria-invalid={Boolean(errors.package)} className="sr-only" required type="file" accept=".zip,application/zip" onChange={event => pickFile(event.target.files?.[0])} />
           </label>
           {errors.package && <p role="alert" className="mt-1 text-xs text-[#b23e31]">{errors.package}</p>}
+          {errors.dimensionWarning && (
+            <div role="alert" className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
+              <p>{errors.dimensionWarning}</p>
+              <label className="mt-2 flex cursor-pointer items-center gap-2 font-semibold text-amber-950">
+                <input
+                  type="checkbox"
+                  checked={confirmDimensionMismatch}
+                  onChange={event => setConfirmDimensionMismatch(event.target.checked)}
+                  className="size-4 rounded border-amber-400 text-amber-700 focus:ring-amber-500"
+                />
+                <span>Đúng khu vực, vẫn tải lên</span>
+              </label>
+            </div>
+          )}
           <p id="map-package-help" className="mt-1 text-xs text-[#5b6b7f]">{mappingText.zipHint}</p>
         </div>
         {formError && <p role="alert" className="rounded-lg bg-[#fff4f2] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{formError}</p>}
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#f1f5f9] pt-3.5">
           {!packageFile && <p className="mr-auto text-xs text-[#5b6b7f]">Chọn tệp bản đồ (.zip).</p>}
-          <button type="submit" className={buttonClass('primary')} disabled={!packageFile || upload.isPending}>
+          <button type="submit" className={buttonClass('primary')} disabled={!packageFile || upload.isPending || (Boolean(errors.dimensionWarning) && !confirmDimensionMismatch)}>
             {upload.isPending ? mappingText.uploadingAction : mappingText.uploadAction}
           </button>
         </div>

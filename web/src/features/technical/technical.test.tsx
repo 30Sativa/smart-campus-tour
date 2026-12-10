@@ -286,14 +286,12 @@ describe('Technical Staff API integration', () => {
     renderPage(<TechnicalMapsPage />)
     expect(await screen.findByRole('heading', { name: 'Bản đồ', level: 1 })).toBeInTheDocument()
     expect(await screen.findByText('Library')).toBeInTheDocument()
-    // Areas stack with their versions under them; the version row names the robot on it and its readiness.
+    // One row per area: its one status names the robot that passed, and the hint names the robot holding it.
     expect(screen.getByRole('region', { name: 'Danh sách bản đồ theo khu vực' })).toHaveTextContent('Khu vực và phiên bản')
-    expect(screen.getByText(/AMR 01 đang dùng/)).toBeInTheDocument()
-    // The area title names the robot holding it and whether it passed there; the version row keeps its check label.
-    expect(screen.getByText('Đã gán · amr-01 · đã kiểm')).toBeInTheDocument()
+    expect(screen.getByText('Đã gán cho AMR 01')).toBeInTheDocument()
     expect(screen.getByText('Đã kiểm · amr-01')).toBeInTheDocument()
-    expect(screen.getByText('Dùng được để soạn POI')).toBeInTheDocument()
-    expect(screen.getByText('Có robot sẵn sàng')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Dùng được để soạn POI: 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Có robot sẵn sàng: 1' })).toBeInTheDocument()
     expect(screen.queryByText('Đủ điều kiện tạo POI')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Ghi kết quả kiểm tra' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết Library · v1' }))
@@ -341,7 +339,7 @@ describe('Technical Staff API integration', () => {
   it('counts only ready robots in Có robot sẵn sàng, and reads a passed check as history', async () => {
     runningRobot = { ...mapItem.runningRobot, readiness: notReady('Robot amr-01 chưa kiểm tra triển khai trên bản đồ này.') }
     renderPage(<TechnicalMapsPage />)
-    const figures = within(await screen.findByRole('region', { name: 'Tình trạng bản đồ' }))
+    const figures = within(await screen.findByRole('group', { name: 'Tình trạng bản đồ' }))
     expect(figures.getByRole('button', { name: 'Có robot sẵn sàng: 0' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết Library · v1' }))
     const detail = within(await screen.findByRole('dialog', { name: 'Library · v1' }))
@@ -351,19 +349,19 @@ describe('Technical Staff API integration', () => {
 
   it('counts a ready robot in Có robot sẵn sàng', async () => {
     renderPage(<TechnicalMapsPage />)
-    const figures = within(await screen.findByRole('region', { name: 'Tình trạng bản đồ' }))
+    const figures = within(await screen.findByRole('group', { name: 'Tình trạng bản đồ' }))
     expect(figures.getByRole('button', { name: 'Có robot sẵn sàng: 1' })).toBeInTheDocument()
   })
 
   // The figures filter the list: an area stays while any of its versions is counted, and the filter clears from the empty list.
   it('filters the areas by the figure in force', async () => {
     renderPage(<TechnicalMapsPage />)
-    const figures = within(await screen.findByRole('region', { name: 'Tình trạng bản đồ' }))
-    expect(figures.getByRole('button', { name: /^Phiên bản:/ })).toHaveAttribute('aria-pressed', 'true')
+    const figures = within(await screen.findByRole('group', { name: 'Tình trạng bản đồ' }))
+    expect(figures.getByRole('button', { name: /^Tất cả phiên bản:/ })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(figures.getByRole('button', { name: 'Có robot sẵn sàng: 1' }))
     expect(figures.getByRole('button', { name: 'Có robot sẵn sàng: 1' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByText('Library')).toBeInTheDocument()
-    fireEvent.click(figures.getByRole('button', { name: /^Chưa từng kiểm tra triển khai:/ }))
+    fireEvent.click(figures.getByRole('button', { name: /^Chưa kiểm:/ }))
     expect(screen.queryByText('Library')).not.toBeInTheDocument()
     expect(screen.getByText('Không có khu vực nào phù hợp')).toBeInTheDocument()
   })
@@ -392,7 +390,8 @@ describe('Technical Staff API integration', () => {
     await screen.findByText('Library')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Thêm bản đồ' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Tải phiên bản mới cho Library library' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Thao tác khác cho Library · v1' }))
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Tải phiên bản mới' }))
     const panel = within(screen.getByRole('dialog', { name: 'Tải phiên bản mới' }))
     const fileInput = panel.getByLabelText('Tệp bản đồ (.zip)') as HTMLInputElement
     const file = new File(['zip'], 'new-map.zip', { type: 'application/zip' })
@@ -1483,6 +1482,7 @@ describe('Technical Staff API integration', () => {
   const openRouteTest = async () => {
     routeQueue = [routeFixture]
     renderPage(<TechnicalRouteTestsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả Tuyến thư viện' }))
     await readyRobotLine()
     await screen.findByRole('option', { name: 'Lan Staff · lan' })
@@ -1490,6 +1490,29 @@ describe('Technical Staff API integration', () => {
     fireEvent.change(screen.getByLabelText('Ghi chú bằng chứng'), { target: { value: 'Đã chạy thử.' } })
   }
   const testRunCalls = () => requests.filter(item => item.url.pathname.endsWith('/test-runs'))
+
+  it('opens on the passed routes and marks Chờ chạy thử with a red dot while a route in use waits for a run', async () => {
+    routeQueue = [routeFixture]
+    routeCatalog = [{ ...routeFixture, routeId: 'route-ok', revisionId: 'rev-ok', name: 'Tuyến đã chạy', verificationStatus: 'PASS' }]
+    renderPage(<TechnicalRouteTestsPage />)
+    expect(await screen.findByRole('button', { name: 'Đã đạt: 1' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('Tuyến đã đạt')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Xem kết quả Tuyến đã chạy' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ghi kết quả Tuyến thư viện' })).not.toBeInTheDocument()
+    const pending = screen.getByRole('button', { name: 'Chờ chạy thử: 1' })
+    expect(pending).toHaveAttribute('aria-pressed', 'false')
+    expect(within(pending).getByTestId('stat-dot')).toBeInTheDocument()
+    expect(within(screen.getByRole('button', { name: 'Đã đạt: 1' })).queryByTestId('stat-dot')).not.toBeInTheDocument()
+    fireEvent.click(pending)
+    expect(await screen.findByRole('button', { name: 'Ghi kết quả Tuyến thư viện' })).toBeInTheDocument()
+  })
+
+  it('raises no dot for a route Staff stopped using, which needs no run', async () => {
+    routeQueue = [{ ...routeFixture, isActive: false }]
+    renderPage(<TechnicalRouteTestsPage />)
+    const pending = await screen.findByRole('button', { name: 'Chờ chạy thử: 1' })
+    expect(within(pending).queryByTestId('stat-dot')).not.toBeInTheDocument()
+  })
 
   // Round 2 W5: the clickable figures had no name of their own; a screen reader read only "button".
   it('names each clickable figure with its label and number on the route test and POI pages', async () => {
@@ -1510,6 +1533,7 @@ describe('Technical Staff API integration', () => {
 
   it('states that a route record is human evidence and shows no result without a queue item', async () => {
     renderPage(<TechnicalRouteTestsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
     expect(screen.getByText('Ghi kết quả chạy thử toàn tuyến cho đúng phiên bản Staff đã gửi. Kết quả do người kiểm tra nhập, hệ thống không tự xác minh robot đã chạy. Tuyến đạt thì Staff dùng được để tạo Tour.')).toBeInTheDocument()
     expect(await screen.findByText('Chưa có tuyến chờ chạy thử')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Ghi kết quả/ })).not.toBeInTheDocument()
@@ -1557,13 +1581,15 @@ describe('Technical Staff API integration', () => {
     it('lists the route as not covering every leg yet, with the legs driven', async () => {
       routeQueue = [votingRoute]
       renderPage(<TechnicalRouteTestsPage />)
+      fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
       expect(await screen.findByText('Chạy thử chưa đủ chặng')).toBeInTheDocument()
       expect(screen.getByText('Đã đi 5/7 chặng')).toBeInTheDocument()
     })
 
-    it('asks for the order driven, starting at the fixed first POI, and sends it with the run', async () => {
+    it('starts with the route order, lets the driven order be corrected, and sends it with the run', async () => {
       routeQueue = [votingRoute]
       renderPage(<TechnicalRouteTestsPage />)
+      fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
       fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả Tuyến thư viện' }))
       await readyRobotLine()
       await screen.findByRole('option', { name: 'Lan Staff · lan' })
@@ -1571,19 +1597,18 @@ describe('Technical Staff API integration', () => {
       fireEvent.change(screen.getByLabelText('Ghi chú bằng chứng'), { target: { value: 'Đã chạy thử.' } })
       passAllRouteChecks()
       const order = within(screen.getByRole('group', { name: 'Thứ tự robot đã đi' }))
-      expect(order.getByText('Đã đi 5/7 chặng. Còn thiếu 2 chặng: Phòng C → Phòng B, Phòng B → Điểm kết thúc')).toBeInTheDocument()
       const picked = () => within(order.getByRole('list', { name: 'Thứ tự đã chọn' })).getAllByRole('listitem').map(item => item.textContent)
-      expect(picked()).toEqual(['Bắt đầu', '1Sảnh AĐiểm đầu, cố định', 'Còn 2 điểm chưa chọn'])
-      expect(screen.getByText(/chọn đủ thứ tự robot đã đi/)).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Lưu kết quả' })).toBeDisabled()
-      // Picked in the wrong order, then put right with the move buttons; the first POI cannot move.
-      fireEvent.click(order.getByRole('button', { name: 'Tiếp theo: Phòng B' }))
-      fireEvent.click(order.getByRole('button', { name: 'Tiếp theo: Phòng C' }))
+      // One run through every POI is the whole test: nothing is left to pick, so the run can be saved at once.
+      expect(picked()).toEqual(['Bắt đầu', '1Sảnh AĐiểm đầu, cố định', '2Phòng B', '3Phòng C', 'Kết thúc'])
+      expect(screen.getByRole('button', { name: 'Lưu kết quả' })).toBeEnabled()
       expect(order.queryByRole('button', { name: /Đưa Sảnh A/ })).not.toBeInTheDocument()
       expect(order.getByRole('button', { name: 'Đưa Phòng B lên' })).toBeDisabled()
+      // The robot went to C before B: move C up, and the route order can be restored.
       fireEvent.click(order.getByRole('button', { name: 'Đưa Phòng C lên' }))
       expect(picked()).toEqual(['Bắt đầu', '1Sảnh AĐiểm đầu, cố định', '2Phòng C', '3Phòng B', 'Kết thúc'])
-      expect(order.queryByRole('button', { name: /Tiếp theo:/ })).not.toBeInTheDocument()
+      fireEvent.click(order.getByRole('button', { name: 'Đặt lại theo thứ tự tuyến' }))
+      expect(picked()[2]).toBe('2Phòng B')
+      fireEvent.click(order.getByRole('button', { name: 'Đưa Phòng C lên' }))
       fireEvent.click(screen.getByRole('button', { name: 'Lưu kết quả' }))
       await waitFor(() => expect(testRunCalls()).toHaveLength(1))
       expect(JSON.parse(String(testRunCalls()[0].init?.body))).toMatchObject({ resultCode: 'PASS', traversedStopIds: ['s-a', 's-c', 's-b'] })
@@ -1603,6 +1628,7 @@ describe('Technical Staff API integration', () => {
     routeQueue = [{ ...routeFixture, sharedResultRevisions: [{ revisionId: 'rev-0', revisionNumber: 1, createdAt: '2026-11-16T05:23:00Z',
       scheduledTours: [{ id: 't1', name: 'TEST WF-A Tour thường', scheduledStartAt: '2026-11-20T04:15:00Z', state: 'SCHEDULED' }] }] }]
     renderPage(<TechnicalRouteTestsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
     expect(await screen.findByText('Kết quả này áp dụng cho cả: phiên bản 1 (16/11 12:23) · 1 Tour đã lên lịch: TEST WF-A Tour thường · 20/11 11:15')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Ghi kết quả Tuyến thư viện' }))
     const dialog = await screen.findByRole('dialog')
@@ -1627,6 +1653,7 @@ describe('Technical Staff API integration', () => {
       sharedResultRevisions: [{ revisionId: 'rev-0', revisionNumber: 1, createdAt: '2026-11-16T05:23:00Z', scheduledTours: [] }] }]
     routeCatalog = routeQueue
     renderPage(<TechnicalRouteTestsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
     expect(await screen.findByText('Chưa có tuyến chờ chạy thử')).toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: /Đã đạt: 1/ }))
     expect(await screen.findByText('Giữ kết quả từ phiên bản 1 (16/11 12:23)')).toBeInTheDocument()
@@ -1739,6 +1766,7 @@ describe('Technical Staff API integration', () => {
     routeCatalog = [{ ...routeFixture, routeId: 'route-f', revisionId: 'rev-f', name: 'Tuyến hỏng', verificationStatus: 'FAIL', effectiveTestRunId: 'run-f',
       testRuns: [{ id: 'run-f', routeRevisionId: 'rev-f', resultCode: 'FAIL', failureReason: 'Lệch ở sảnh.', checkedAt: '2026-11-20T02:40:00Z', checkedByName: 'Trần Minh' }] }]
     renderPage(<TechnicalRouteTestsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
     const waiting = (await screen.findByRole('button', { name: 'Ghi kết quả Tuyến thư viện' })).closest('tr')!
     expect(within(waiting).getByText('Cần một lần chạy đạt')).toBeInTheDocument()
     expect(within(waiting).getByText('Chưa chạy lần nào trên đường đi này')).toBeInTheDocument()
@@ -1767,6 +1795,7 @@ describe('Technical Staff API integration', () => {
       { ...routeFixture, isActive: true },
     ]
     renderPage(<TechnicalRouteTestsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
     expect(await screen.findByRole('button', { name: 'Ghi kết quả Tuyến cũ' })).toHaveClass(buttonClass('secondary', 'sm'))
     expect(screen.getByRole('button', { name: 'Ghi kết quả Tuyến thư viện' })).toHaveClass(buttonClass('primary', 'sm'))
     const rows = screen.getAllByRole('row').slice(1)

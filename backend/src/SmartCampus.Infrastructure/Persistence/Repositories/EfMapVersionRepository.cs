@@ -13,14 +13,21 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
             .OrderBy(area => area.DisplayName).ThenBy(area => area.AreaKey)
             .ToArrayAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<MapAreaOption>> ListMapAreaOptionsAsync(CancellationToken cancellationToken) =>
-        await dbContext.MapAreas.AsNoTracking()
+    public async Task<IReadOnlyList<MapAreaOption>> ListMapAreaOptionsAsync(CancellationToken cancellationToken)
+    {
+        var areas = await dbContext.MapAreas.AsNoTracking()
             .OrderBy(area => area.DisplayName).ThenBy(area => area.AreaKey)
             .Select(area => new MapAreaOption(
                 area.AreaKey,
                 area.DisplayName,
-                area.MapVersions.Count(version => version.RetiredAt == null)))
+                area.MapVersions.Count(version => version.RetiredAt == null),
+                false))
             .ToArrayAsync(cancellationToken);
+        // The same counts "Xóa khu vực" runs again under its locks; here they only decide whether the button shows.
+        var references = await MapAreaReferenceQueries.CountAsync(dbContext, areas.Select(area => area.AreaKey).ToArray(), cancellationToken);
+        return areas.Select(area => area with { CanDelete = references.GetValueOrDefault(area.AreaKey, MapAreaReferenceCounts.None).IsEmpty })
+            .ToArray();
+    }
 
     public Task LockNewAreaNamesAsync(CancellationToken cancellationToken) =>
         SqlAppLock.AcquireAsync(
@@ -77,6 +84,10 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
     public Task<MapVersion?> FindLatestMapVersionAsync(string areaKey, CancellationToken cancellationToken) =>
         dbContext.MapVersions.AsNoTracking().Where(map => map.AreaKey == areaKey)
             .OrderByDescending(map => map.VersionNumber).FirstOrDefaultAsync(cancellationToken);
+
+    public Task<MapVersion?> FindMapVersionByNumberAsync(string areaKey, int versionNumber, CancellationToken cancellationToken) =>
+        dbContext.MapVersions.AsNoTracking()
+            .SingleOrDefaultAsync(map => map.AreaKey == areaKey && map.VersionNumber == versionNumber, cancellationToken);
 
     public async Task<int> GetNextMapVersionAsync(string areaKey, CancellationToken cancellationToken)
     {

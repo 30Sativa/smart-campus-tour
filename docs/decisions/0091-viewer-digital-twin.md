@@ -108,6 +108,17 @@ next POI by tapping it there. Viewers still never command the robot.
 > While votes are taken the browser tab reads "(Đang bầu) ...". A device the guard switched to 2D gets "Thử lại 3D",
 > which clears the guard and opens the Twin again. In "Xem nhẹ" the guide tab keeps only the locked POIs. No API or
 > schema change; the waiting room does not open the Twin by default because of this update.
+>
+> **Update 10/12/2026 (owner): console layout on a wide screen.** The owner approved a console demo in which nothing
+> floats over the Twin. From 1200 px wide the live Tour page in "Xem 3D" has three columns under the header: on the
+> left the current stop with the progress, the "Lộ trình" list and the "Dòng sự kiện" log running down (with the
+> "Hoạt động của bạn" counts); the Twin alone in the middle; on the right the robot camera in a card with its swap and
+> minimise buttons, and under it the panel with the ballot and the tabs. The "Lộ trình" tab is dropped there, since the
+> left column lists the stops, and the panel does not fold to a rail. Swapping still trades the two boxes in place: the
+> video takes the middle and the Twin the camera card, so neither the stream nor the scene reloads. The Twin needs no
+> view offset and draws no dotted line to the lens. This replaces the no-journey-column update and the full-screen
+> live page from 1200 px only; below 1200 px, in "Xem nhẹ", in the waiting room and on the end screen the page stays as
+> before. The light and dark themes and the device rules are unchanged. No API or schema change.
 
 ### 1. Two device levels
 
@@ -226,7 +237,8 @@ Accepted 08/12/2026 by the repository owner. Implemented 08/12/2026:
   the dark theme follow the viewer layout and no-journey-column updates above. The live Tour page, the waiting room
   and the end screen follow the full-screen Twin updates above (09/12/2026). Each screen draws the 3D model of the
   Tour's map (model-of-the-map update above). The mode switch, the ballot over the video, "Thử lại 3D" and the
-  "(Đang bầu)" tab title follow the vote-in-the-mode update above (10/12/2026).
+  "(Đang bầu)" tab title follow the vote-in-the-mode update above (10/12/2026). From 1200 px the live page in
+  "Xem 3D" is the three-column console (console update above, 10/12/2026).
   Covered by `web/e2e/viewer-twin.e2e.ts` and unit tests.
 
 Not covered yet:

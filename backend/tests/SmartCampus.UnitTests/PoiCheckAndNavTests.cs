@@ -70,6 +70,21 @@ public sealed class PoiCheckAndNavTests
         Assert.True(overYaw.IsMapMatch);
         Assert.False(overYaw.IsWithinTolerance);
         Assert.Equal(PoiArrivalEvaluator.PoseDeviationCode, overYaw.FailureCode);
+        Assert.Equal("Lệch 0,00 m / 20° (ngưỡng 0,50 m / 20°)", overYaw.FailureMessage);
+    }
+
+    [Fact]
+    public void PoiArrivalEvaluator_Deviated_ReasonNamesMeasuredMetresAndDegrees_YawOnlyRecordedAt180()
+    {
+        var mapId = Guid.NewGuid();
+        // 0.18 m and 37° pass under the default 0.5 m / 180° (heading recorded, not checked: ADR-0095).
+        var passes = PoiArrivalEvaluator.Evaluate(mapId, 0.0, 0.0, 0.0, 0.18, 0.0, 37.0, "map", mapId, DefaultSettings);
+        Assert.True(passes.IsWithinTolerance);
+        Assert.Equal(37.0, passes.YawErrorDeg!.Value, 6);
+
+        var deviated = PoiArrivalEvaluator.Evaluate(mapId, 0.0, 0.0, 0.0, 0.62, 0.0, 37.0, "map", mapId, DefaultSettings);
+        Assert.False(deviated.IsWithinTolerance);
+        Assert.Equal("Lệch 0,62 m / 37° (ngưỡng 0,50 m)", deviated.FailureMessage);
     }
 
     [Theory]

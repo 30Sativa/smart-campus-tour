@@ -94,6 +94,7 @@ public static class DependencyInjection
 
         services.AddScoped<IMapPoiRequestLock, EfMapPoiRequestLock>();
         services.AddScoped<IMapVersionRepository, EfMapVersionRepository>();
+        services.AddScoped<IMapAreaLifecycleRepository, EfMapAreaLifecycleRepository>();
         services.AddScoped<IPoiProposalRepository, EfPoiProposalRepository>();
         services.AddScoped<IPoiVerificationRepository, EfPoiVerificationRepository>();
         services.AddScoped<IPoiImportRepository, EfPoiImportRepository>();
@@ -188,7 +189,7 @@ public static class DependencyInjection
             configuration.GetValue<int?>("FleetCommands:SweepIntervalSeconds") ?? 5,
             configuration.GetValue<int?>("FleetCommands:StartEarlyLimitMinutes") ?? 10,
             configuration.GetValue<double?>("FleetCommands:ArrivalToleranceMeters") ?? 0.5,
-            configuration.GetValue<double?>("FleetCommands:ArrivalToleranceDegrees") ?? 20.0,
+            configuration.GetValue<double?>("FleetCommands:ArrivalToleranceDegrees") ?? 180.0,
             configuration.GetValue<int?>("FleetCommands:NavCommandTimeoutSeconds") ?? 90));
         // ADR-0096: the oldest bridge runtime this server needs; unset means nothing is flagged as outdated.
         services.AddSingleton(new BridgeVersionSettings(

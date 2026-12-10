@@ -1,17 +1,19 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Activity, Bot, CircleCheck, Layers, LoaderCircle, Radar } from 'lucide-react'
+import { LoaderCircle, Radar } from 'lucide-react'
 import { PageHeader } from '../../components/ui/ConsolePrimitives'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { ScanMapDialog } from '../../features/technical/ScanMapDialog'
 import { UploadVersionDialog } from '../../features/technical/UploadVersionDialog'
 import { MapVersionTable } from '../../features/technical/MapVersionTable'
-import { SlidingSwitch, TechPanelHead, TechTile, TechTiles, TechnicalPage, techPanelClass } from '../../features/technical/TechnicalUi'
+import { SlidingSwitch, TechPanelHead, TechnicalPage, techPanelClass } from '../../features/technical/TechnicalUi'
 import { RetireMapDialog } from '../../features/technical/RetireMapDialog'
 import { formatDateTime, formatTime } from '../../components/ui/date-time'
-import { useAllMapVersions, useMapLabel, useMappingSessions, useReopenMap } from '../../features/technical/technical-hooks'
-import { errorText, mapText, mappingText } from '../../features/technical/technical-format'
+import { useAllMapVersions, useDuplicateAreaNames, useMapLabel, useMappingSessions, useReopenMap, useRestoreMapArea } from '../../features/technical/technical-hooks'
+import { DeleteMapAreaDialog, RetireMapAreaDialog } from '../../features/technical/MapAreaDialogs'
+import { areaLabel } from '../../features/technical/poi-labels'
+import { errorText, mappingText } from '../../features/technical/technical-format'
 import { mappingSessionPath } from '../../features/technical/technical-nav'
 import { Notice } from '../../components/ui/Notice'
 import type { MapAreaOption, MapVersionItem } from '../../features/technical/api/technical'
@@ -23,6 +25,7 @@ type OpenDialog =
   | { kind: 'scan'; robotId?: string }
   | { kind: 'rescan'; area: MapAreaOption; robotId?: string }
   | { kind: 'upload'; area: MapAreaOption }
+  | { kind: 'retireArea' | 'deleteArea'; area: MapAreaOption; title: string }
 
 /** What each figure counts, per version; the table keeps an area when any of its versions is counted. */
 const MAP_FILTER: Record<MapFilter, (item: MapVersionItem) => boolean> = {
@@ -34,9 +37,9 @@ const MAP_FILTER: Record<MapFilter, (item: MapVersionItem) => boolean> = {
 }
 
 /**
- * Map versions: the scans still running, figures that filter the list, and the areas with their versions. Each button
- * does one thing: "Quét bằng robot" at the top creates a new area by scanning; each area row has "Quét lại" (robot
- * only) and "Tải phiên bản mới" (.zip only), both creating the next version of that area.
+ * Map versions: the scans still running, figure chips that filter the list, and one row per area. "Quét bằng robot" at
+ * the top creates a new area by scanning; each area row shows its one next step and keeps "Quét lại" (robot only) and
+ * "Tải phiên bản mới" (.zip only), both creating the next version of that area, in its "..." menu.
  */
 export default function TechnicalMapsPage() {
   const maps = useAllMapVersions()
@@ -56,12 +59,13 @@ export default function TechnicalMapsPage() {
   // An area's row shows its newest version still in use, so retiring the newest one falls back to the one before (ADR-0041).
   const items = (maps.data ?? []).filter(item => !isRetired(item))
   const retired = (maps.data ?? []).filter(isRetired)
+  // ADR-0097: the "Ngừng sử dụng" tab lists areas, so its figure counts areas with a retired version.
+  const retiredAreaCount = new Set(retired.map(item => item.map.areaKey)).size
   const usable = items.filter(MAP_FILTER.usable)
   // A version POIs can be written on but no robot holds yet: nothing on it can be checked on site (2.8).
   const usableWithoutRobot = usable.filter(item => !item.runningRobot).length
   const ready = items.filter(MAP_FILTER.ready).length
   const unchecked = items.filter(MAP_FILTER.unchecked).length
-  const areaCount = new Set(items.map(item => item.map.areaKey)).size
   const pick = (next: MapFilter) => { setFilter(next); setTab('active') }
   const pressed = (value: MapFilter) => tab === 'active' && filter === value
 
@@ -80,25 +84,28 @@ export default function TechnicalMapsPage() {
       />
       <ActiveScans />
 
-      {!maps.isPending && !maps.error && (
-        <div className="mb-4">
-          <TechTiles label="Tình trạng bản đồ" selected={tab === 'active' ? filter : undefined}>
-            <TechTile icon={Layers} label="Phiên bản" value={items.length} hint={areaCount ? `${areaCount} khu vực` : undefined} pressed={pressed('all')} onClick={() => pick('all')} />
-            <TechTile icon={CircleCheck} label="Dùng được để soạn POI" value={usable.length} hint={usableWithoutRobot ? mapText.noRobotYet(usableWithoutRobot) : undefined} pressed={pressed('usable')} onClick={() => pick('usable')} />
-            <TechTile icon={Bot} label="Có robot sẵn sàng" value={ready} pressed={pressed('ready')} onClick={() => pick('ready')} />
-            <TechTile icon={Activity} label="Chưa từng kiểm tra triển khai" value={unchecked} hint={unchecked ? 'Gán cho robot rồi kiểm' : undefined} pressed={pressed('unchecked')} onClick={() => pick('unchecked')} />
-          </TechTiles>
-        </div>
-      )}
-
-      <SlidingSwitch className="mb-3" label="Lọc theo tình trạng sử dụng" value={tab} onChange={setTab}
-        options={[{ value: 'active', label: 'Đang dùng' }, { value: 'retired', label: `Ngừng sử dụng${retired.length > 0 ? ` (${retired.length})` : ''}` }]} />
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        {!maps.isPending && !maps.error ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+            <div role="group" aria-label="Tình trạng bản đồ" className="flex flex-wrap gap-1.5">
+              <FilterChip label="Tất cả phiên bản" value={items.length} pressed={pressed('all')} onClick={() => pick('all')} />
+              <FilterChip label="Dùng được để soạn POI" value={usable.length} pressed={pressed('usable')} onClick={() => pick('usable')} />
+              <FilterChip label="Có robot sẵn sàng" value={ready} pressed={pressed('ready')} onClick={() => pick('ready')} />
+              <FilterChip label="Chưa kiểm" value={unchecked} pressed={pressed('unchecked')} onClick={() => pick('unchecked')} />
+            </div>
+            {usableWithoutRobot > 0 && <span className="text-xs text-[#5b6b7f]">{usableWithoutRobot} bản đồ dùng được nhưng chưa có robot</span>}
+          </div>
+        ) : <span />}
+        <SlidingSwitch label="Lọc theo tình trạng sử dụng" value={tab} onChange={setTab}
+          options={[{ value: 'active', label: 'Đang dùng' }, { value: 'retired', label: `Ngừng sử dụng${retiredAreaCount > 0 ? ` (${retiredAreaCount})` : ''}` }]} />
+      </div>
 
       {maps.isPending ? <section className={techPanelClass}><p className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#5b6b7f]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải…</p></section>
       : maps.error ? <section className={techPanelClass}><div role="alert" className="space-y-2 p-4 text-[13px] text-[#b23e31]"><p>{errorText(maps.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void maps.refetch()}>Tải lại danh sách bản đồ</button></div></section>
-      : tab === 'retired' ? <RetiredMapList items={retired} />
+      : tab === 'retired' ? <RetiredAreaList items={retired} activeAreaKeys={new Set(items.map(item => item.map.areaKey))} />
       : items.length ? <MapVersionTable items={items} initialMapVersionId={searchParams.get('map')} filter={filter === 'all' ? undefined : MAP_FILTER[filter]} onClearFilter={() => setFilter('all')}
-        onRescan={area => setDialog({ kind: 'rescan', area })} onUpload={area => setDialog({ kind: 'upload', area })} onRetire={setRetiring} />
+        onRescan={area => setDialog({ kind: 'rescan', area })} onUpload={area => setDialog({ kind: 'upload', area })} onRetire={setRetiring}
+        onRetireArea={(area, title) => setDialog({ kind: 'retireArea', area, title })} onDeleteArea={(area, title) => setDialog({ kind: 'deleteArea', area, title })} />
       : <section className={techPanelClass}><EmptyState variant="empty" title={retired.length ? 'Không có bản đồ đang dùng' : 'Chưa có bản đồ'} description={retired.length ? 'Mọi phiên bản đã ngừng sử dụng. Mở lại ở tab Ngừng sử dụng hoặc thêm bản đồ mới.' : 'Bấm Quét bằng robot để dựng bản đồ cho một khu vực.'} /></section>}
 
       {dialog?.kind === 'scan' && (
@@ -120,12 +127,25 @@ export default function TechnicalMapsPage() {
         />
       )}
       {dialog?.kind === 'upload' && <UploadVersionDialog key={dialog.area.areaKey} area={dialog.area} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'retireArea' && <RetireMapAreaDialog key={dialog.area.areaKey} area={dialog.area} title={dialog.title} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'deleteArea' && <DeleteMapAreaDialog key={dialog.area.areaKey} area={dialog.area} title={dialog.title} onClose={() => setDialog(null)} />}
       {retiring && <RetireMapDialog key={retiring.map.id} map={retiring.map} onClose={() => setRetiring(null)} />}
     </TechnicalPage>
   )
 }
 
 const isRetired = (item: MapVersionItem) => item.map.status === 'RETIRED'
+
+/** One figure that filters the list: "Dùng được để soạn POI 3", pressed while it is the filter in force. */
+function FilterChip({ label, value, pressed, onClick }: { label: string; value: number; pressed: boolean; onClick: () => void }) {
+  return (
+    <button type="button" aria-pressed={pressed} aria-label={`${label}: ${value}`} onClick={onClick}
+      className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold transition-[color,background-color,border-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] active:scale-[0.97] motion-reduce:transition-none ${pressed ? 'border-[#2d719e] bg-[#e6f1f9] text-[#173b59]' : 'border-[#e2e8f0] bg-white text-[#334155] hover:border-[#cbd5e1] hover:bg-[#f8fafc]'}`}>
+      {label}
+      <b className={`tabular-nums ${pressed ? 'text-[#2d719e]' : value === 0 ? 'text-[#8392a5]' : 'text-[#0f172a]'}`}>{value}</b>
+    </button>
+  )
+}
 
 /** The scans still running, each one a link back to its screen; nothing when there are none. */
 function ActiveScans() {
@@ -141,25 +161,57 @@ function ActiveScans() {
   )
 }
 
-/** One row per retired version, newest retirement first; history stays readable and "Mở lại" lifts only the stop. */
-function RetiredMapList({ items }: { items: MapVersionItem[] }) {
+/**
+ * The "Ngừng sử dụng" tab, one row per area (ADR-0097): how many of its versions are retired, the newest stop with who and
+ * why, and "Khôi phục", which reopens the newest retired version. Each retired version can still be reopened on its own.
+ */
+function RetiredAreaList({ items, activeAreaKeys }: { items: MapVersionItem[]; activeAreaKeys: Set<string> }) {
   const reopen = useReopenMap()
+  const restore = useRestoreMapArea()
   const mapVersionLabel = useMapLabel()
-  const sorted = [...items].sort((a, b) => (b.map.retiredAt ?? '').localeCompare(a.map.retiredAt ?? ''))
-  if (!sorted.length) return <section className={techPanelClass}><EmptyState variant="empty" title="Không có phiên bản ngừng sử dụng" description="Phiên bản bị ngừng sẽ hiện ở đây, kèm lý do và người ngừng." /></section>
+  const duplicates = useDuplicateAreaNames()
+  const byArea = new Map<string, MapVersionItem[]>()
+  for (const item of items) byArea.set(item.map.areaKey, [...(byArea.get(item.map.areaKey) ?? []), item])
+  const newestStop = (versions: MapVersionItem[]) => versions.reduce((latest, item) => ((item.map.retiredAt ?? '') > latest ? item.map.retiredAt ?? '' : latest), '')
+  const areas = [...byArea.values()]
+    .map(versions => [...versions].sort((a, b) => b.map.versionNumber - a.map.versionNumber))
+    .sort((a, b) => newestStop(b).localeCompare(newestStop(a)))
+  const error = restore.error ?? reopen.error
+  const busy = restore.isPending || reopen.isPending
+  if (!areas.length) return <section className={techPanelClass}><EmptyState variant="empty" title="Không có khu vực ngừng sử dụng" description="Khu vực hoặc phiên bản bị ngừng sẽ hiện ở đây, kèm lý do và người ngừng." /></section>
   return (
-    <section className={techPanelClass} aria-label="Phiên bản bản đồ ngừng sử dụng">
-      <TechPanelHead title="Phiên bản ngừng sử dụng" description="Mở lại để dùng tiếp phiên bản đó" />
-      {reopen.error && <p role="alert" className="m-3 rounded-lg bg-[#fff4f2] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(reopen.error)}</p>}
+    <section className={techPanelClass} aria-label="Khu vực ngừng sử dụng">
+      <TechPanelHead title="Khu vực ngừng sử dụng" description="Khôi phục mở lại phiên bản mới nhất; các phiên bản khác mở lại từng cái" />
+      {error && <p role="alert" className="m-3 rounded-lg bg-[#fff4f2] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(error)}</p>}
       <ul className="divide-y divide-[#f1f5f9]">
-        {sorted.map(({ map }) => <li key={map.id} className="flex flex-col gap-2 px-[18px] py-3.5 transition-colors duration-150 hover:bg-[#fafcfe] motion-reduce:transition-none sm:flex-row sm:items-center">
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-[#0f172a]">{mapVersionLabel(map)}</p>
-            <p className="text-[12.5px] text-[#5b6b7f]">Ngừng {map.retiredAt ? formatDateTime(map.retiredAt) : ''}{map.retiredByName ? ` · ${map.retiredByName}` : ''}</p>
-            {map.retirementReason && <p className="mt-0.5 break-words text-[13px] text-[#2d3748]">Lý do: {map.retirementReason}</p>}
-          </div>
-          <button type="button" className={`${buttonClass('secondary', 'sm')} self-start sm:self-auto`} aria-label={`Mở lại ${mapVersionLabel(map)}`} disabled={reopen.isPending} onClick={() => { reopen.reset(); reopen.mutate(map) }}>Mở lại</button>
-        </li>)}
+        {areas.map(versions => {
+          const { map } = versions[0]
+          const title = areaLabel(map.areaName, map.areaKey, duplicates)
+          const newest = [...versions].sort((a, b) => (b.map.retiredAt ?? '').localeCompare(a.map.retiredAt ?? ''))[0].map
+          return <li key={map.areaKey} aria-label={`Khu vực ${title}`} className="px-[18px] py-3.5">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-[#0f172a]">{title}</p>
+                <p className="text-[12.5px] text-[#5b6b7f]">
+                  {versions.length} phiên bản đã ngừng{activeAreaKeys.has(map.areaKey) ? ' · khu vực còn phiên bản đang dùng' : ''}
+                  {' · '}ngừng gần nhất {newest.retiredAt ? formatDateTime(newest.retiredAt) : ''}{newest.retiredByName ? ` · ${newest.retiredByName}` : ''}
+                </p>
+                {newest.retirementReason && <p className="mt-0.5 break-words text-[13px] text-[#2d3748]">Lý do: {newest.retirementReason}</p>}
+              </div>
+              <button type="button" className={`${buttonClass('secondary', 'sm')} self-start sm:self-auto`} aria-label={`Khôi phục khu vực ${title}`} disabled={busy}
+                onClick={() => { reopen.reset(); restore.reset(); restore.mutate({ areaKey: map.areaKey, displayName: map.areaName }) }}>Khôi phục</button>
+            </div>
+            <ul className="mt-2 ml-0.5 border-l-2 border-[#f1f5f9]" aria-label={`Phiên bản đã ngừng của ${title}`}>
+              {versions.map(({ map: version }) => <li key={version.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 pl-3 text-[12.5px] text-[#5b6b7f]">
+                <span className="font-semibold text-[#334155]">{mapVersionLabel(version)}</span>
+                <span>Ngừng {version.retiredAt ? formatDateTime(version.retiredAt) : ''}{version.retiredByName ? ` · ${version.retiredByName}` : ''}</span>
+                {version.retirementReason && <span className="break-words">Lý do: {version.retirementReason}</span>}
+                <button type="button" className={`${buttonClass('ghost', 'sm')} ml-auto`} aria-label={`Mở lại ${mapVersionLabel(version)}`} disabled={busy}
+                  onClick={() => { restore.reset(); reopen.reset(); reopen.mutate(version) }}>Mở lại</button>
+              </li>)}
+            </ul>
+          </li>
+        })}
       </ul>
     </section>
   )

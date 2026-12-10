@@ -283,7 +283,7 @@ public sealed class MapRetirementSqlTests
             {
                 await using var scope = provider.CreateAsyncScope();
                 return await scope.ServiceProvider.GetRequiredService<ISender>().Send(
-                    new CreateMapVersionCommand(technical.Id, new("pilot", "Tầng 6", Guid.NewGuid(), MapPackage(marker))));
+                    new CreateMapVersionCommand(technical.Id, new("pilot", "Tầng 6", Guid.NewGuid(), MapPackageStamp.Stamp(MapPackage(marker), "pilot", 1))));
             }
             var pilot = await Upload("a");
             var pilotV2 = await Upload("b");

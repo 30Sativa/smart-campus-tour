@@ -291,13 +291,13 @@ public sealed partial class RobotIntegritySqlTests
         await using var h = await Harness.Create();
 
         var taken = await Assert.ThrowsAsync<ConflictException>(() => h.Send(new CreateMapVersionCommand(h.TechnicalId,
-            new("pilot-2", "  pILOT ", Guid.NewGuid(), MapPackage("trùng tên")))));
+            new("pilot-2", "  pILOT ", Guid.NewGuid(), MapPackageStamp.Stamp(MapPackage("trùng tên"), "pilot-2", 1)))));
 
         Assert.Equal("MAP_AREA_NAME_TAKEN", taken.Code);
         Assert.Equal("Đã có khu vực tên Pilot (pilot). Chọn Khu vực đã có hoặc đặt tên khác.", taken.Message);
         await using (var db = h.Context())
             Assert.False(await db.MapAreas.AnyAsync(area => area.AreaKey == "pilot-2"));
-        var next = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("pilot", "Pilot", Guid.NewGuid(), MapPackage("v3"))));
+        var next = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("pilot", "Pilot", Guid.NewGuid(), MapPackageStamp.Stamp(MapPackage("v3"), "pilot", 1))));
         Assert.Equal(3, next.VersionNumber);
     }
 

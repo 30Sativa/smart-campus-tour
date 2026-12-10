@@ -281,6 +281,24 @@ export function useReopenMap() {
   }))
 }
 
+/** ADR-0097: every version of the area still in use stops at once; nothing is deleted. */
+export const useRetireMapArea = () => useTechnicalMutation(technicalApi.retireMapArea, keys.maps, (area, result) => ({
+  title: `Đã ngừng sử dụng khu vực ${area.displayName}`,
+  detail: result.retiredVersionCount > 0
+    ? `${result.retiredVersionCount} phiên bản đã ngừng. Khôi phục ở tab Ngừng sử dụng.`
+    : 'Khu vực không còn phiên bản nào đang dùng.',
+}), [['technical', 'map-areas'], ['technical', 'dashboard']])
+
+export const useRestoreMapArea = () => useTechnicalMutation(technicalApi.restoreMapArea, keys.maps, (area, result) => ({
+  title: `Đã khôi phục khu vực ${area.displayName}`,
+  detail: result.restoredVersion ? `Phiên bản ${result.restoredVersion.versionNumber} lại dùng được cho việc mới.` : 'Khu vực không có phiên bản nào đang ngừng.',
+}), [['technical', 'map-areas'], ['technical', 'dashboard']])
+
+export const useDeleteMapArea = () => useTechnicalMutation(technicalApi.deleteMapArea, keys.maps, (area, result) => ({
+  title: `Đã xóa khu vực ${area.displayName}`,
+  detail: `Đã xóa ${result.deletedVersionCount} phiên bản cùng tệp bản đồ của khu vực.`,
+}), [['technical', 'map-areas'], ['technical', 'dashboard']])
+
 /** Staff remove a never-passed POI from the list; its history stays on the server (ADR-0051). */
 export const useDiscardPoiProposal = () => useTechnicalMutation(technicalApi.discardPoiProposal, keys.poiProposals, input => ({
   title: `Đã xoá ${input.revision.name} khỏi danh sách`,

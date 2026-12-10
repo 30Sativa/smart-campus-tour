@@ -95,6 +95,7 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: Record<string, strin
   { label: 'Bản đồ và robot', actions: {
     MAP_VERSION_UPLOADED: 'Tải lên bản đồ', MAP_DEPLOYMENT_CHECK_RECORDED: 'Kiểm tra triển khai bản đồ',
     MAP_VERSION_RETIRED: 'Ngừng sử dụng phiên bản bản đồ', MAP_VERSION_REOPENED: 'Mở lại phiên bản bản đồ',
+    MAP_AREA_RETIRED: 'Ngừng sử dụng khu vực bản đồ', MAP_AREA_RESTORED: 'Khôi phục khu vực bản đồ', MAP_AREA_DELETED: 'Xóa khu vực bản đồ',
     MAP_VERSION_SCANNED: 'Tạo phiên bản bản đồ từ robot quét', MAP_VERSION_EDITED_UPLOADED: 'Tải lên bản đồ đã chỉnh',
     MAPPING_SESSION_STARTED: 'Bắt đầu quét bản đồ', MAPPING_SESSION_STOP_REQUESTED: 'Kết thúc quét bản đồ',
     MAPPING_SESSION_COMPLETED: 'Quét bản đồ xong', MAPPING_SESSION_CANCELLED: 'Hủy quét bản đồ', MAPPING_SESSION_FAILED: 'Quét bản đồ lỗi',
@@ -114,7 +115,7 @@ const ENTITY_LABELS: Record<string, string> = {
   User: 'Tài khoản', Tour: 'Tour', GroupRegistration: 'Đăng ký đoàn', RosterRow: 'Dòng danh sách', RosterEmailChangeRequest: 'Yêu cầu đổi email',
   Invitation: 'Lời mời', Route: 'Tuyến', RouteRevision: 'Phiên bản tuyến', Poi: 'POI', PoiProposal: 'POI', PoiProposalRevision: 'Phiên bản POI', PoiNarrationRevision: 'Thuyết minh POI',
   PoiCheckRun: 'Lượt kiểm chứng POI',
-  MapVersion: 'Bản đồ', Robot: 'Robot', PoiImport: 'Nhập POI', TourScheduleBlock: 'Khoá lịch',
+  MapVersion: 'Bản đồ', MapArea: 'Khu vực bản đồ', Robot: 'Robot', PoiImport: 'Nhập POI', TourScheduleBlock: 'Khoá lịch',
 }
 const RESULT_LABELS: Record<string, { label: string; tone: 'ok' | 'warn' | 'danger' | 'muted' }> = {
   SUCCESS: { label: 'Thành công', tone: 'ok' }, OK: { label: 'Thành công', tone: 'ok' }, PASS: { label: 'Đạt', tone: 'ok' },

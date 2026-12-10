@@ -1,5 +1,9 @@
 # CampusTour database snapshots
 
+## Map area delete grants (ADR-0097)
+
+No schema change and no new snapshot. `smart-campus-tour-runtime-permissions.sql` now grants `DELETE` on `MapAreas`, `MapVersions`, `MappingSessions` and `RobotCommands` to `campus_tour_app`, used only by `DELETE /api/technical/map-areas/{id}` after it has counted that nothing refers to the area; it deletes the area, its versions and its finished scan sessions with their `MAPPING` commands. Column UPDATE grants are unchanged. The check-only gate now refuses a runtime without those four DELETE grants, so a v1.33 database gets them from the regrant step of `upgrade-db.sh --upgrade-to-v1.33`, which `upgrade-db-schema-ec2.sh --if-needed` runs when the gate refuses. No row changes.
+
 ## v1.33 Robot bridge version (ADR-0096 bridge version)
 
 `backend/database/smart-campus-tour-schema-v1.33.sql` and `backend/database/patches/upgrade-v1.32-to-v1.33-bridge-version.sql` add nullable `BridgeCommit VARCHAR(40)` (short lowercase-hex git sha of the fleet_bridge runtime the robot last reported), `BridgeBuild INT` (commits since tag `robot-baseline-20261102` along main, from `git describe`; NULL when unknown) and `BridgeSeenAt DATETIMEOFFSET(3)` (server time the commit/build pair was first reported; written only when the pair changes) to `dbo.Robots`, with trusted `CK_Robots_BridgeVersion`: all three NULL, or `BridgeCommit` of 7..40 characters matching `[0-9a-f]` under `Latin1_General_BIN2` with no trailing blanks, `BridgeBuild` NULL or `>= 0`, and `BridgeSeenAt` set. Data: no backfill; existing robots keep NULL. The patch is rerunnable (a v1.33 database is only verified) and refuses any other version (THROW 51330) or a 1.33 marker without the required structure (THROW 51331). `upgrade-db.sh --upgrade-to-v1.33` applies it to v1.32 and chains it after the older patches.

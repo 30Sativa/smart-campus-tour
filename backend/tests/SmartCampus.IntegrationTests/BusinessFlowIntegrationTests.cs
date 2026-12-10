@@ -449,7 +449,7 @@ public sealed class BusinessFlowIntegrationTests
             $"(N'catalog-area-{index:D2}', N'Catalog Area {index}', '{technicalId:D}', SYSDATETIMEOFFSET())"));
         await database.ExecuteAsync($"INSERT dbo.MapAreas(AreaKey,DisplayName,CreatedByUserId,CreatedAt) VALUES {extraAreas};");
 
-        var package = CreateMapPackage();
+        var package = MapPackageStamp.Stamp(CreateMapPackage(), "catalog-main", 1);
         var firstRequestId = Guid.NewGuid();
         using var firstUpload = await UploadMap(host.Client, technical, "catalog-main", "Catalog Main", firstRequestId, package);
         Assert.Equal(HttpStatusCode.OK, firstUpload.StatusCode);
@@ -565,7 +565,7 @@ public sealed class BusinessFlowIntegrationTests
         _ = await CreateAccount(host.Client, admin, "mapgate.staff", "Staff");
         var technical = await Login(host.Client, "mapgate.technical");
         var staff = await Login(host.Client, "mapgate.staff");
-        var package = CreateMapPackage();
+        var package = MapPackageStamp.Stamp(CreateMapPackage(), "mapgate", 1);
         using var upload = await UploadMap(host.Client, technical, "mapgate", "Map Gate", Guid.NewGuid(), package);
         Assert.Equal(HttpStatusCode.OK, upload.StatusCode);
         var map = (await Body(upload)).GetProperty("data");
@@ -746,7 +746,7 @@ public sealed class BusinessFlowIntegrationTests
         uploadContent.Add(new StringContent("flow-area"), "areaKey");
         uploadContent.Add(new StringContent("Flow Test Area"), "areaName");
         uploadContent.Add(new StringContent(Guid.NewGuid().ToString()), "requestId");
-        var package = CreateMapPackage();
+        var package = MapPackageStamp.Stamp(CreateMapPackage(), "flow-area", 1);
         var packageContent = new ByteArrayContent(package);
         packageContent.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
         uploadContent.Add(packageContent, "package", "flow-map.zip");
@@ -1384,6 +1384,8 @@ public sealed class BusinessFlowIntegrationTests
     private static async Task<HttpResponseMessage> UploadMap(HttpClient client, string token, string areaKey,
         string areaName, Guid requestId, byte[] package)
     {
+        if (MapPackageStamp.ExtractAndStrip(package).AreaKey is null)
+            package = MapPackageStamp.Stamp(package, areaKey, 1);
         using var content = new MultipartFormDataContent();
         content.Add(new StringContent(areaKey), "areaKey");
         content.Add(new StringContent(areaName), "areaName");

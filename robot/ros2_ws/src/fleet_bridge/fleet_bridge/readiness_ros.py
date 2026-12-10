@@ -35,7 +35,7 @@ class ReadinessSources:
 
 
 class ReadinessMonitor:
-    def __init__(self, node, limits: ReadinessLimits, sources: ReadinessSources):
+    def __init__(self, node, limits: ReadinessLimits, sources: ReadinessSources, nudge: LocalizationNudge | None = None):
         self._node = node
         self._limits = limits
         self._lock = threading.Lock()

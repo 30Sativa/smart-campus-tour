@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Domain.Entities;
@@ -30,5 +31,52 @@ public static class MapRetirement
     {
         if (await repository.IsMapVersionRetiredAsync(mapVersionId, cancellationToken))
             throw new ConflictException(RetiredMessage, RetiredCode);
+    }
+
+    /// <summary>
+    /// Stamps one version retired and appends its MAP_VERSION_RETIRED audit row. Shared by the single-version retire and
+    /// the area retire; the caller holds the map-preparation lock and the row lock, and has checked what blocks it.
+    /// </summary>
+    public static async Task ApplyRetireAsync(IMapVersionRepository repository, Guid mapVersionId, Guid actorUserId, string reason,
+        DateTimeOffset now, object auditData, CancellationToken cancellationToken)
+    {
+        await repository.SetMapVersionRetirementAsync(mapVersionId, now, actorUserId, reason, cancellationToken);
+        repository.AddAuditLog(new AuditLog
+        {
+            ActorUserId = actorUserId,
+            Action = MapRetirementCodes.RetiredAudit,
+            EntityType = "MapVersion",
+            EntityId = mapVersionId.ToString("D"),
+            ResultCode = "RETIRED",
+            DataJson = JsonSerializer.Serialize(auditData),
+            OccurredAt = now
+        });
+    }
+
+    /// <summary>
+    /// Lifts the stop on one retired version and appends its MAP_VERSION_REOPENED audit row, refusing when the same package
+    /// is in use elsewhere. Shared by the single-version reopen and the area restore; the caller holds both locks.
+    /// </summary>
+    public static async Task ApplyReopenAsync(IMapVersionRepository repository, Guid mapVersionId, Guid actorUserId,
+        DateTimeOffset? retiredAt, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var map = await repository.FindMapVersionAsync(mapVersionId, includePackage: false, cancellationToken)
+            ?? throw new NotFoundException("Map version", mapVersionId);
+        if (await repository.FindActiveVersionByPackageAsync(map.PackageSha256, mapVersionId, cancellationToken) is { } active)
+            throw new ConflictException(
+                $"Không thể mở lại vì gói này đang được dùng ở {active.AreaDisplayName} · v{active.VersionNumber}. Ngừng sử dụng phiên bản đó trước.",
+                "MAP_PACKAGE_DUPLICATE");
+
+        await repository.SetMapVersionRetirementAsync(mapVersionId, null, null, null, cancellationToken);
+        repository.AddAuditLog(new AuditLog
+        {
+            ActorUserId = actorUserId,
+            Action = MapRetirementCodes.ReopenedAudit,
+            EntityType = "MapVersion",
+            EntityId = mapVersionId.ToString("D"),
+            ResultCode = "REOPENED",
+            DataJson = JsonSerializer.Serialize(new { retiredAt }),
+            OccurredAt = now
+        });
     }
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import { ArrowDown, ArrowUp, ChevronLeft, CircleCheck, CircleX, Clock3, LoaderCircle, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronLeft, CircleCheck, CircleX, Clock3, LoaderCircle } from 'lucide-react'
 import { PageHeader, PanelHead, SearchField, Segmented, StatTile, panelClass } from '../../components/ui/ConsolePrimitives'
 import { Modal } from '../../components/ui/Drawer'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -102,7 +102,8 @@ export default function TechnicalRouteTestsPage() {
   const queue = useRouteTestQueue()
   const mapLabelOf = useMapShortLabel()
   const routes = useSubmittedRoutes()
-  const [filter, setFilter] = useState<RouteFilter>('pending')
+  // The page opens on the routes that passed; routes still to run are flagged by a red dot on their figure.
+  const [filter, setFilter] = useState<RouteFilter>('passed')
   const [search, setSearch] = useState('')
   // Both hold the route itself: saving moves it between lists, and neither view may unmount mid-save.
   const [recording, setRecording] = useState<VersionedRoute | null>(null)
@@ -128,6 +129,8 @@ export default function TechnicalRouteTestsPage() {
   const count = (value: RouteFilter) => rows.filter(row => row.filter === value).length
   const recordedCount = (value: RouteFilter) => routes.isPending ? '…' : routes.isError ? '-' : count(value)
   const hints = tileHints(rows)
+  // A route Staff stopped using needs no run, so it raises no dot.
+  const needsRun = rows.some(row => row.filter === 'pending' && row.route.isActive !== false)
 
   return (
     <TechnicalPage>
@@ -137,7 +140,7 @@ export default function TechnicalRouteTestsPage() {
       {!queue.isPending && !queue.error && (
         <div className="mb-3">
           <FilterStrip label="Lọc tuyến theo kết quả chạy thử" selected={filter} columns="sm:grid-cols-3">
-            <StatTile icon={Clock3} label="Chờ chạy thử" value={count('pending')} hint={hints.pending} tone="warn" onClick={() => setFilter('pending')} pressed={filter === 'pending'} />
+            <StatTile icon={Clock3} label="Chờ chạy thử" value={count('pending')} hint={hints.pending} tone="warn" dot={needsRun} onClick={() => setFilter('pending')} pressed={filter === 'pending'} />
             <StatTile icon={CircleCheck} label="Đã đạt" value={recordedCount('passed')} hint={routes.isSuccess ? hints.passed : undefined} onClick={() => setFilter('passed')} pressed={filter === 'passed'} />
             <StatTile icon={CircleX} label="Không đạt" value={recordedCount('failed')} hint={routes.isSuccess ? hints.failed : undefined} tone="danger" onClick={() => setFilter('failed')} pressed={filter === 'failed'} />
           </FilterStrip>
@@ -212,7 +215,9 @@ function RecordRouteTestModal({ route, onClose }: { route: VersionedRoute; onClo
   const voting = Boolean(route.viewerChoosesNextStop)
   const orderedStops = [...route.stops].sort((a, b) => a.stopOrder - b.stopOrder)
   const stopIdsKnown = orderedStops.every(stop => Boolean(stop.id))
-  const [driven, setDriven] = useState<string[]>(() => orderedStops[0]?.id ? [orderedStops[0].id] : [])
+  // A single run through every POI is the whole test, so the order starts as the route's own and is changed only where the robot went differently.
+  const routeOrder = stopIdsKnown ? orderedStops.map(stop => stop.id!) : []
+  const [driven, setDriven] = useState<string[]>(routeOrder)
   // Stable across retries of the same input, so a lost response cannot record a second run.
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
   // A changed photo list is a new request: the photos are part of the retried input.
@@ -241,7 +246,6 @@ function RecordRouteTestModal({ route, onClose }: { route: VersionedRoute; onClo
     !evidence.trim() && 'nhập ghi chú bằng chứng',
     photos.uploading && 'chờ tải ảnh xong',
     voting && !stopIdsKnown && 'tải lại trang để lấy mã điểm dừng',
-    voting && stopIdsKnown && driven.length < orderedStops.length && 'chọn đủ thứ tự robot đã đi',
   ].filter((item): item is string => Boolean(item))
   const ready = missingToSave.length === 0
 
@@ -275,7 +279,7 @@ function RecordRouteTestModal({ route, onClose }: { route: VersionedRoute; onClo
         </div>
         {route.expectedDurationSeconds ? <p className="text-xs text-[#64748b]">{expectedDurationText(route.expectedDurationSeconds)}</p> : null}
         <RouteChangeSummary route={route} />
-        {voting && <DrivenOrderStep route={route} stops={orderedStops} known={stopIdsKnown} driven={driven} onChange={value => { setDriven(value); changed() }} />}
+        {voting && <DrivenOrderStep stops={orderedStops} known={stopIdsKnown} routeOrder={routeOrder} driven={driven} onChange={value => { setDriven(value); changed() }} />}
         {shared || route.scheduledTours?.length ? <div role="note" className="rounded-lg border border-[#f0d89f] bg-[#fff8e6] px-3 py-2 text-[13px] text-[#7d5310]">
           {route.scheduledTours?.length ? <p>Bản này có {route.scheduledTours.length} Tour đã lên lịch: {route.scheduledTours.map(tour => `${tour.name} · ${campusShortStamp(tour.scheduledStartAt)}`).join('; ')}.</p> : null}
           {shared && <p>{shared}.</p>}
@@ -453,29 +457,26 @@ function OtherRevisionLine({ save, samePath }: { save?: { revisionNumber: number
 }
 
 /**
- * ADR-0065: the order the robot drove on a route where Viewers choose the next stop, as a numbered list from Bắt đầu to
- * Kết thúc. The first POI is fixed; each button adds the POI the robot went to next, and a POI picked in the wrong
- * place moves up or down. Nothing is filled in ahead: the order is what was driven, so it is picked, not assumed.
- * The legs still to cover come from the server.
+ * ADR-0065: the order the robot drove on a route where Viewers choose the next stop. One run through every POI passes
+ * the route, so the list starts as the route's own order, with every POI once. Where the robot went differently, a POI
+ * moves up or down; the first POI is fixed.
  */
-function DrivenOrderStep({ route, stops, known, driven, onChange }: {
-  route: VersionedRoute; stops: VersionedRoute['stops']; known: boolean; driven: string[]; onChange: (value: string[]) => void
+function DrivenOrderStep({ stops, known, routeOrder, driven, onChange }: {
+  stops: VersionedRoute['stops']; known: boolean; routeOrder: string[]; driven: string[]; onChange: (value: string[]) => void
 }) {
-  const missing = missingLegsText(route.legCoverage)
-  const remaining = stops.filter(stop => stop.id && !driven.includes(stop.id))
   const nameOf = (id: string) => stops.find(stop => stop.id === id)?.name ?? 'POI'
   const move = (index: number, by: -1 | 1) => {
     const next = [...driven]
     ;[next[index], next[index + by]] = [next[index + by], next[index]]
     onChange(next)
   }
+  const changed = driven.some((id, index) => id !== routeOrder[index])
   const marker = 'grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold tabular-nums'
   const iconButton = `${buttonClass('ghost', 'sm')} !min-h-7 !px-1.5 disabled:opacity-35`
   const end = 'flex items-center gap-2.5 bg-[#f8fafc] px-3 py-2 text-[12.5px] text-[#64748b]'
   return <fieldset className="space-y-2.5 rounded-lg border border-[#e2e8f0] p-3">
     <legend className="px-1 text-[13px] font-semibold text-[#0f172a]">Thứ tự robot đã đi</legend>
-    <p className="text-xs text-[#64748b]">Tuyến này cho Viewer chọn điểm tiếp theo. POI đầu là điểm cố định; bấm các POI theo đúng thứ tự robot đã tới trong lần chạy này, bấm nhầm thì đổi chỗ bằng nút lên, xuống.</p>
-    {route.legCoverage && <p className="text-xs text-[#334155]">{legCoverageText(route.legCoverage)}{missing ? '. ' + missing : '.'}</p>}
+    <p className="text-xs text-[#64748b]">Chỉ cần một lần chạy đi qua đủ {stops.length} điểm. Danh sách đã xếp theo thứ tự của tuyến; nếu robot đi thứ tự khác, đổi chỗ bằng nút lên, xuống. POI đầu là điểm cố định.</p>
     {!known ? <p role="alert" className="text-xs text-[#b23e18]">Máy chủ chưa trả mã điểm dừng nên chưa ghi được thứ tự. Tải lại trang rồi thử lại.</p> : <>
       <ol aria-label="Thứ tự đã chọn" className="divide-y divide-[#eef1f4] overflow-hidden rounded-lg border border-[#e2e8f0]">
         <li className={end}><span className={`${marker} border border-[#e2e8f0] bg-white`} aria-hidden="true" />Bắt đầu</li>
@@ -485,17 +486,11 @@ function DrivenOrderStep({ route, stops, known, driven, onChange }: {
           {index === 0 ? <small className="text-[11.5px] text-[#64748b]">Điểm đầu, cố định</small> : <span className="flex items-center gap-0.5">
             <button type="button" className={iconButton} aria-label={`Đưa ${nameOf(id)} lên`} disabled={index === 1} onClick={() => move(index, -1)}><ArrowUp size={14} aria-hidden="true" /></button>
             <button type="button" className={iconButton} aria-label={`Đưa ${nameOf(id)} xuống`} disabled={index === driven.length - 1} onClick={() => move(index, 1)}><ArrowDown size={14} aria-hidden="true" /></button>
-            <button type="button" className={iconButton} aria-label={`Bỏ ${nameOf(id)}`} onClick={() => onChange(driven.filter(item => item !== id))}><X size={14} aria-hidden="true" /></button>
           </span>}
         </li>)}
-        {remaining.length
-          ? <li className={end}><span className={`${marker} border border-dashed border-[#cbd5e1]`} aria-hidden="true" />Còn {remaining.length} điểm chưa chọn</li>
-          : <li className={end}><span className={`${marker} border border-[#e2e8f0] bg-white`} aria-hidden="true" />Kết thúc</li>}
+        <li className={end}><span className={`${marker} border border-[#e2e8f0] bg-white`} aria-hidden="true" />Kết thúc</li>
       </ol>
-      <div className="flex flex-wrap items-center gap-2">
-        {remaining.map(stop => <button key={stop.id} type="button" className={buttonClass('secondary', 'sm')} onClick={() => onChange([...driven, stop.id!])}>Tiếp theo: {stop.name}</button>)}
-        {driven.length > 1 && <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => onChange(driven.slice(0, 1))}>Chọn lại</button>}
-      </div>
+      {changed && <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => onChange(routeOrder)}>Đặt lại theo thứ tự tuyến</button>}
     </>}
   </fieldset>
 }
