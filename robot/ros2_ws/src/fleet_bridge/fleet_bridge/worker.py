@@ -32,6 +32,8 @@ class WorkerConfig:
     # this long after it was sent, while the plan stays within planned_path_change_m of it.
     planned_path_resend_sec: float = 0.0
     planned_path_change_m: float = 0.1
+    host_id: str | None = None
+    hostname: str | None = None
 
 
 @dataclass(frozen=True)
@@ -69,6 +71,8 @@ class ReportState:
         self.pending_path_facts: tuple[str, str | None, dict | None] | None = None
         # The map the backend says is assigned, from the last MAP_CONTEXT_MISMATCH body (None if it named none).
         self.assigned_map_hint: str | None = None
+        # Sent on the first Fleet Sync after startup and kept on retries until one sync is accepted.
+        self._host_identity_acknowledged = False
 
     def update_map_context(self, map_key: str, frame_id: str) -> None:
         """Switch the active map/frame after LoadMap succeeds and drop any unsent report for the old map."""
@@ -92,6 +96,7 @@ class ReportState:
         planned_path = snapshot.get('planned_path')
         if not self.path_pacing.include(status, leg_id, planned_path, monotonic_now):
             planned_path = None
+        include_host_identity = not self._host_identity_acknowledged
         report = build_report(
             self.config.robot_code,
             self.stream_id,
@@ -106,6 +111,9 @@ class ReportState:
             snapshot.get('motion_ready'),
             snapshot.get('fault_code'),
             planned_path,
+            host_id=self.config.host_id if include_host_identity else None,
+            hostname=self.config.hostname if include_host_identity else None,
+            nav_active=snapshot.get('nav_active'),
         )
         self.pending_body = serialize_report(report)
         self.pending_path_facts = (status, leg_id, planned_path)
@@ -126,6 +134,7 @@ class ReportState:
                     self._remember_timestamp(self.pending_reported_at)
                 if self.pending_path_facts is not None and self.pending_created_monotonic is not None:
                     self.path_pacing.acknowledged(*self.pending_path_facts, self.pending_created_monotonic)
+                self._host_identity_acknowledged = True
                 self._advance()
                 self.ordering_conflicts = 0
                 return Outcome('acknowledged', 'duplicate' if _duplicate(response.body) else 'accepted')
@@ -323,6 +332,8 @@ class FleetSyncWorker:
         self._map_ready = threading.Event()
         if state.config.map_key:
             self._map_ready.set()
+        # ADR-0092: while the robot scans a map, no pose is sent: TF map is SLAM's frame, not an assigned map.
+        self._mapping = threading.Event()
 
     @property
     def awaiting_map(self) -> bool:
@@ -333,6 +344,13 @@ class FleetSyncWorker:
             self._map_ready.clear()
             old_key = self.state.config.map_key or reason
         self._notify('awaiting_map', old_key)
+
+    def set_mapping(self, active: bool) -> None:
+        """Pause (True) or resume (False) Fleet Sync for a scan; afterwards AWAITING_MAP unless a map is set."""
+        if active:
+            self._mapping.set()
+        else:
+            self._mapping.clear()
 
     def resume_with_map(self, map_key: str, frame_id: str) -> None:
         with self._map_lock:
@@ -365,6 +383,14 @@ class FleetSyncWorker:
         next_report_at = self.monotonic_clock()
         retry_attempt = 0
         while not self.stop_event.is_set() and not self.fatal_event.is_set():
+            if self._mapping.is_set():
+                self._notify('mapping', 'MAPPING')
+                if self.wait(0.25):
+                    return
+                if not self._mapping.is_set():
+                    retry_attempt = 0
+                    next_report_at = self.monotonic_clock()
+                continue
             if not self._map_ready.is_set():
                 # An empty key: no map configured yet (fresh MiniPC or unloaded); nothing is reported until LoadMap.
                 self._notify('awaiting_map', self.state.config.map_key)

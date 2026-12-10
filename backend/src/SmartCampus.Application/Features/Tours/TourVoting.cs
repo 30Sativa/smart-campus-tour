@@ -6,67 +6,6 @@ using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours;
 
-/// <summary>One candidate of the ballot at the current POI; <see cref="PoiId"/> is the id the Student stop list uses.</summary>
-public sealed record TourBallotCandidate(Guid StopId, Guid PoiId, string Name, int Votes);
-public sealed record TourBallotLock(Guid StopId, string Name, string Reason);
-public sealed record TourBallotDecision(Guid StopId, string Name, string Reason, int Votes);
-
-/// <summary>
-/// The ballot of the POI the robot is at (ADR-0065). <see cref="Decision"/> is null while the ballot is open;
-/// <see cref="MyVote"/> is the caller's roster row's choice, always null for Staff.
-/// </summary>
-public sealed record TourBallotView(Guid StopVisitId, bool Open, DateTimeOffset? ClosesAt, IReadOnlyList<TourBallotCandidate> Candidates,
-    Guid? MyVote, IReadOnlyList<TourBallotLock> Locked, TourBallotDecision? Decision);
-
-/// <summary>Where Next would go: <c>POI</c> with its stop, or <c>END</c> (the end pose, or completion at the last POI).</summary>
-public sealed record TourNextTargetView(string Kind, Guid? StopId, string? Name);
-
-/// <summary>
-/// One stop of a voting route for the Operator and the twin: <see cref="Progress"/> as on the Student page, <see cref="Order"/>
-/// the 1-based order in which it was reached or skipped (null until then).
-/// </summary>
-public sealed record TourStopProgressView(Guid StopId, string Progress, int? Order, string? LockReason);
-
-public static class TourVoteCodes
-{
-    public const string VoteClosed = "VOTE_CLOSED";
-    public const string CandidateInvalid = "VOTE_CANDIDATE_INVALID";
-    public const string AllRemainingLocked = "ALL_REMAINING_STOPS_LOCKED";
-    public const string SkipNotAllowed = "SKIP_NOT_ALLOWED";
-    public const string StopLockInvalid = "STOP_LOCK_INVALID";
-}
-
-public static class TourStopVisitOutcomes
-{
-    public const string Arrived = "ARRIVED";
-    public const string Skipped = "SKIPPED";
-}
-
-/// <summary>What a voting Tour has stored about its POIs, with the locked set the caller may extend before deciding.</summary>
-internal sealed class TourVotingState(Tour tour, RouteRevision revision, IReadOnlyList<RouteRevisionStop> stops, TourVotingRecords records)
-{
-    public Tour Tour => tour;
-    public RouteRevision Revision => revision;
-    public IReadOnlyList<RouteRevisionStop> Stops => stops;
-    public TourVotingRecords Records => records;
-    public List<TourStopVisit> Visits { get; } = records.Visits.ToList();
-    public HashSet<Guid> Locked { get; } = records.ActiveLocks.Select(item => item.RouteRevisionStopId).ToHashSet();
-    public TourStopVisit? Current => Visits.SingleOrDefault(visit => visit.Id == tour.CurrentStopVisitId);
-
-    /// <summary>Read from TourStopVisits, never inferred from StopOrder, so it holds after a restart.</summary>
-    public HashSet<Guid> Visited => Visits.Select(visit => visit.RouteRevisionStopId).ToHashSet();
-
-    public IReadOnlyList<NextStopOption> Options => stops.Select(stop => new NextStopOption(stop.Id, stop.StopOrder)).ToList();
-
-    /// <summary>The stop each counted roster row chose in the current ballot; cleared votes and revoked rows are left out.</summary>
-    public IEnumerable<Guid> CountedVotes => records.Votes
-        .Where(vote => vote.RouteRevisionStopId is not null && records.CountedRowIds.Contains(vote.RosterRowId))
-        .Select(vote => vote.RouteRevisionStopId!.Value);
-
-    public bool IsCandidate(Guid stopId) => stops.Any(stop => stop.Id == stopId) && !Visited.Contains(stopId) && !Locked.Contains(stopId);
-    public RouteRevisionStop Stop(Guid stopId) => stops.Single(stop => stop.Id == stopId);
-}
-
 /// <summary>
 /// The runtime of ADR-0065 for a route revision with <c>ViewerChoosesNextStop</c>: a visit row per POI, a ballot while
 /// at least two candidates remain, the decision by <see cref="NextStopChooser"/>, and the target of the next leg. Every

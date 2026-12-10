@@ -56,13 +56,26 @@ public sealed class TourOperatorDisconnectSqlTests
         Assert.Equal(w.H.OperatorId, after.EndedEarlyByBackupStaff.OperatorUserId);
     }
 
+    // #470: without a presence record the Operator counts as disconnected since Tour.StartedAt, not immediately.
     [SchemaV11Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task LegacyMissingOrNullContact_AllowsBackup(bool rowExists)
+    public async Task LegacyMissingOrNullContact_WaitsFiveMinutesFromStartedAt(bool rowExists)
     {
         await using var w = await World.Create(enabled: true); await Start(w);
+        var started = w.Clock.Now!.Value;
         await w.H.Database.ExecuteAsync(rowExists ? "UPDATE dbo.TourOperatorPresence SET LastSeenAt = NULL;" : "DELETE dbo.TourOperatorPresence;");
+        w.Clock.Now = started.AddSeconds(299);
+        Assert.False((await w.H.Send(new GetTourQuery(w.H.TourId, w.H.StaffId))).AllowedActions!.EndEarly.Allowed);
+        var error = await Assert.ThrowsAsync<ConflictException>(() => End(w, w.H.StaffId));
+        Assert.Equal("OPERATOR_STILL_CONNECTED", error.Code);
+        Assert.Empty(error.FieldErrors!["operatorLastSeenAt"]);
+        Assert.Equal(started.AddMinutes(5), DateTimeOffset.Parse(error.FieldErrors["allowedAt"][0]));
+
+        w.Clock.Now = started.AddMinutes(5);
+        var detail = await w.H.Send(new GetTourQuery(w.H.TourId, w.H.StaffId));
+        Assert.True(detail.AllowedActions!.EndEarly.Allowed);
+        Assert.Null(detail.OperatorDisconnectedSince);
         await End(w, w.H.StaffId);
         Assert.Equal("CANCELLED", (await w.H.Detail()).Tour.State);
     }

@@ -29,6 +29,8 @@ type QuestLiveVideoProps = {
   className?: string
   /** Drawn over the picture inside the frame, so it stays on screen in fullscreen too (e.g. the robot's status). */
   overlay?: ReactNode
+  /** The playing video element while the picture is live, null otherwise (e.g. for recording it, ADR-0080). */
+  onLiveVideo?: (video: HTMLVideoElement | null) => void
 }
 
 /** iOS Safari has no element fullscreen; its <video> can still go fullscreen on its own. */
@@ -46,7 +48,7 @@ const PAUSED_BADGE = { label: 'Tạm dừng', className: 'bg-white/85 text-[#475
  * It can also fill the screen (button, double-click; Esc leaves), keeping the
  * status badge and controls on top of the picture.
  */
-export function QuestLiveVideo({ source = DEV_QUEST_SOURCE, label, offlineHint, className = '', overlay }: QuestLiveVideoProps) {
+export function QuestLiveVideo({ source = DEV_QUEST_SOURCE, label, offlineHint, className = '', overlay, onLiveVideo }: QuestLiveVideoProps) {
   const frameRef = useRef<HTMLElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const [paused, setPaused] = useState(false)
@@ -57,6 +59,13 @@ export function QuestLiveVideo({ source = DEV_QUEST_SOURCE, label, offlineHint, 
   const badge = paused ? PAUSED_BADGE : BADGE[status]
   const canFullscreen = typeof document !== 'undefined'
     && (document.fullscreenEnabled || typeof (document.createElement('video') as WebkitVideo).webkitEnterFullscreen === 'function')
+
+  const showing = status === 'live' && !paused
+  useEffect(() => {
+    if (!onLiveVideo) return
+    onLiveVideo(showing ? videoRef.current : null)
+    return () => onLiveVideo(null)
+  }, [showing, onLiveVideo])
 
   useEffect(() => {
     const sync = () => setFullscreen(document.fullscreenElement === frameRef.current)

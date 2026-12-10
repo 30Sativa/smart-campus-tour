@@ -114,7 +114,7 @@ class FakeNode:
 
 class FakeFirmware:
     """Mo phong STM32 o muc giao thuc: seq dung chung, dau quay chay mat
-    `move_s` giay moi lenh goc, HOME mat `home_s`, gioi han +/-170/+/-18."""
+    `move_s` giay moi lenh goc, HOME mat `home_s`, gioi han +/-160/+/-18 (lenh goc vuot thi kep, ngoai +/-180 moi bao loi)."""
 
     def __init__(self, iface, move_s=0.3, home_s=0.5, with_head=True,
                  err_delay=0.0, with_contactor=True):
@@ -182,9 +182,9 @@ class FakeFirmware:
             if not ref:
                 return self._err('head_not_zeroed')
             pan, tilt = int(p[2]), int(p[3])
-            if abs(pan) > 17000 or abs(tilt) > 1800:
+            if abs(pan) > 18000 or abs(tilt) > 18000:
                 return self._err('head_limit')
-            self.target = (pan, tilt)
+            self.target = (max(-16000, min(16000, pan)), max(-1800, min(1800, tilt)))
             self.state, self.busy_until = hl.STATE_MOVING, now + self.move_s
             self.head_seq = seq
             return
@@ -194,7 +194,7 @@ class FakeFirmware:
         if p[2] == 'STEP':
             # Nhu firmware: cong vao dich, chan o gioi han mem (PAN 0.45 do/buoc qua hop so 4:1, TILT 0.1125 do/buoc
             # qua hop so 16:1).
-            pan = max(-17000, min(17000, self.target[0] + int(p[3]) * 45))
+            pan = max(-16000, min(16000, self.target[0] + int(p[3]) * 45))
             tilt = max(-1800, min(1800, self.target[1] + round(int(p[4]) * 11.25)))
             self.target = (pan, tilt)
             self.state, self.busy_until = hl.STATE_MOVING, now + self.move_s
@@ -302,9 +302,11 @@ def test_rejections_carry_the_firmware_reason():
         r = run_goal(iface, FakeGoalHandle(mode=0, pan=10.0))
         assert not r.success and r.message == 'rejected:head_not_zeroed'
         run_goal(iface, FakeGoalHandle(mode=1))
-        gh = FakeGoalHandle(mode=0, pan=175.0)
+        gh = FakeGoalHandle(mode=0, pan=185.0)          # ngoai +/-180: firmware tu choi
         r = run_goal(iface, gh)
         assert gh.final == 'aborted' and r.message == 'rejected:head_limit'
+        gh = FakeGoalHandle(mode=0, pan=175.0)          # vuot +/-160: firmware kep ve 160
+        assert run_goal(iface, gh).success and fw.target[0] == 16000
     finally:
         fw.stop()
 
@@ -413,7 +415,7 @@ def test_reject_reason_found_even_when_err_arrives_after_fb():
     node, iface, fw = make(err_delay=0.06)
     try:
         run_goal(iface, FakeGoalHandle(mode=1))
-        r = run_goal(iface, FakeGoalHandle(mode=0, pan=175.0))
+        r = run_goal(iface, FakeGoalHandle(mode=0, pan=185.0))
         assert r.message == 'rejected:head_limit'
     finally:
         fw.stop()
@@ -547,8 +549,8 @@ def test_sweep_shrinks_a_side_instead_of_hitting_the_soft_limit_and_still_return
         assert run_goal(iface, FakeGoalHandle(mode=0, pan=100.0)).success
         assert _sweep(node).success
         assert _wait(lambda: not iface._sweep_thread.is_alive(), 5.0)
-        # Con 70 do toi +170: 155 buoc (69.75 do) sang trai, du 300 buoc sang phai.
-        assert _steps(fw) == ['STEP,155,0', 'STEP,-455,0', 'STEP,300,0']
+        # Con 60 do toi +160: 133 buoc (59.85 do) sang trai, du 300 buoc sang phai.
+        assert _steps(fw) == ['STEP,133,0', 'STEP,-433,0', 'STEP,300,0']
         assert fw.pan == 10000
         # Ve dung cho cu bang STEP: khong can lenh goc sua sai (HEAD,<seq>,<pan>,<tilt> co 3 dau phay).
         assert not any(s.startswith('HEAD,') and s.count(',') == 3 for s in fw.sent[-3:])

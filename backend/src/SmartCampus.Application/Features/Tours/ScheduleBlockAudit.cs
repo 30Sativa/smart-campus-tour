@@ -1,7 +1,7 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Common.Models;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours;
@@ -14,7 +14,7 @@ public static class ScheduleBlockAudit
     public const string Removed = "SCHEDULE_BLOCK_REMOVED";
 
     internal static string Fingerprint(string action, object input) =>
-        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { action, input })));
+        RequestPayloadHash.ComputeHex(new { action, input });
 
     /// <summary>The block a committed retry already acted on; null for a new request.</summary>
     internal static async Task<Guid?> ReplayAsync(IScheduleBlockRepository blocks, Guid actor, Guid requestId, string action, string fingerprint, CancellationToken ct)

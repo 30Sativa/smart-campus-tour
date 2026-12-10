@@ -102,6 +102,9 @@ def build_report(
     motion_ready: bool | None = None,
     fault_code: str | None = None,
     planned_path: dict[str, object] | None = None,
+    host_id: str | None = None,
+    hostname: str | None = None,
+    nav_active: bool | None = None,
 ) -> dict[str, object]:
     if not ROBOT_CODE_PATTERN.fullmatch(robot_code):
         raise ValueError('robot code is not valid for Fleet Sync v1')
@@ -136,6 +139,13 @@ def build_report(
     # Optional (ADR-0082): sent only when there is a path, so a report without one is exactly the v1 fixture.
     if planned_path is not None:
         report['plannedPath'] = planned_path
+    # Optional: sent on the first accepted Fleet Sync after startup to identify the physical Mini PC.
+    if host_id:
+        report['hostId'] = host_id
+    if hostname:
+        report['hostname'] = hostname
+    if nav_active is not None:
+        report['navActive'] = nav_active
     return report
 
 

@@ -1,0 +1,246 @@
+using Microsoft.EntityFrameworkCore;
+using SmartCampus.Application.Common.Abstractions.Persistence;
+using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Domain.Entities;
+using SmartCampus.Infrastructure.Persistence.Internal;
+
+namespace SmartCampus.Infrastructure.Persistence.Repositories;
+
+public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMapVersionRepository
+{
+    public async Task<IReadOnlyList<MapArea>> ListMapAreasAsync(CancellationToken cancellationToken) =>
+        await dbContext.MapAreas.AsNoTracking()
+            .OrderBy(area => area.DisplayName).ThenBy(area => area.AreaKey)
+            .ToArrayAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<MapAreaOption>> ListMapAreaOptionsAsync(CancellationToken cancellationToken) =>
+        await dbContext.MapAreas.AsNoTracking()
+            .OrderBy(area => area.DisplayName).ThenBy(area => area.AreaKey)
+            .Select(area => new MapAreaOption(
+                area.AreaKey,
+                area.DisplayName,
+                area.MapVersions.Count(version => version.RetiredAt == null)))
+            .ToArrayAsync(cancellationToken);
+
+    public Task LockNewAreaNamesAsync(CancellationToken cancellationToken) =>
+        SqlAppLock.AcquireAsync(
+            dbContext,
+            "map-poi:new-area-names",
+            51021,
+            "Could not acquire new map area name lock.",
+            cancellationToken);
+
+    public async Task<MapArea?> LockAreaAsync(string areaKey, CancellationToken cancellationToken)
+    {
+        await SqlAppLock.AcquireAsync(
+            dbContext,
+            $"map-poi:area:{areaKey}",
+            51021,
+            "Could not acquire map area version lock.",
+            cancellationToken);
+
+        return await dbContext.MapAreas
+            .FromSqlInterpolated($"SELECT * FROM dbo.MapAreas WITH (UPDLOCK, HOLDLOCK, ROWLOCK) WHERE AreaKey = {areaKey}")
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    public Task<MapArea?> GetAreaAsync(string areaKey, CancellationToken cancellationToken) =>
+        dbContext.MapAreas.AsNoTracking().SingleOrDefaultAsync(area => area.AreaKey == areaKey, cancellationToken);
+
+    public Task<MapVersion?> FindMapUploadRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken) =>
+        dbContext.MapVersions.Include(map => map.AreaKeyNavigation)
+            .SingleOrDefaultAsync(map => map.UploadedByUserId == actorUserId && map.UploadRequestId == requestId, cancellationToken);
+
+    public async Task<int?> FindVersionNumberByPackageAsync(string areaKey, byte[] packageSha256, CancellationToken cancellationToken) =>
+        await dbContext.MapVersions.AsNoTracking()
+            .Where(map => map.AreaKey == areaKey && map.PackageSha256 == packageSha256)
+            .Select(map => (int?)map.VersionNumber)
+            .SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<ActiveMapPackageMatch?> FindActiveVersionByPackageAsync(
+        byte[] packageSha256, Guid? excludeMapVersionId, CancellationToken cancellationToken)
+    {
+        var query = dbContext.MapVersions.AsNoTracking()
+            .Where(map => map.RetiredAt == null && map.PackageSha256 == packageSha256);
+        if (excludeMapVersionId is { } excludedId)
+            query = query.Where(map => map.Id != excludedId);
+        return await query
+            .OrderBy(map => map.UploadedAt).ThenBy(map => map.Id)
+            .Select(map => new ActiveMapPackageMatch(
+                map.Id,
+                map.AreaKey,
+                map.AreaKeyNavigation.DisplayName,
+                map.VersionNumber))
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public Task<MapVersion?> FindLatestMapVersionAsync(string areaKey, CancellationToken cancellationToken) =>
+        dbContext.MapVersions.AsNoTracking().Where(map => map.AreaKey == areaKey)
+            .OrderByDescending(map => map.VersionNumber).FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<int> GetNextMapVersionAsync(string areaKey, CancellationToken cancellationToken)
+    {
+        var current = await dbContext.MapVersions.Where(map => map.AreaKey == areaKey)
+            .Select(map => (int?)map.VersionNumber).MaxAsync(cancellationToken);
+        return (current ?? 0) + 1;
+    }
+
+    public Task<MapVersion?> FindMapVersionAsync(Guid id, bool includePackage, CancellationToken cancellationToken)
+    {
+        IQueryable<MapVersion> query = dbContext.MapVersions.Include(map => map.AreaKeyNavigation).Include(map => map.RetiredByUser)
+            .Include(map => map.ScannedByRobot).Include(map => map.SourceMapVersion);
+        if (!includePackage) query = query.AsNoTracking();
+        return query.SingleOrDefaultAsync(map => map.Id == id, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<MapVersion>> ListMapVersionsAsync(string? areaKey, int take, bool includeRetired, CancellationToken cancellationToken)
+    {
+        var query = dbContext.MapVersions.AsNoTracking().Include(map => map.AreaKeyNavigation).Include(map => map.RetiredByUser)
+            .Include(map => map.ScannedByRobot).Include(map => map.SourceMapVersion).AsQueryable();
+        // Pickers never offer a retired version (ADR-0041); Map Management asks for them explicitly.
+        if (!includeRetired) query = query.Where(map => map.RetiredAt == null);
+        if (areaKey is not null) query = query.Where(map => map.AreaKey == areaKey);
+        return await query.OrderByDescending(map => map.UploadedAt).ThenBy(map => map.Id).Take(take).ToArrayAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksForPhysicalRobotsAsync(CancellationToken cancellationToken) =>
+        await LatestPhysicalRobotDeploymentChecks.Query(dbContext).ToArrayAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Robot>> ListAssignedPhysicalRobotsAsync(CancellationToken cancellationToken) =>
+        await MapVersionLabels.WithAssignedMapsAsync(dbContext, await dbContext.Robots.AsNoTracking()
+            .Where(robot => robot.SourceType == "PHYSICAL" && robot.DeactivatedAt == null && robot.AssignedMapVersionId != null)
+            .ToArrayAsync(cancellationToken), cancellationToken);
+
+    public async Task<Robot?> ReadRobotForReadinessAsync(Guid robotId, CancellationToken cancellationToken) =>
+        await MapVersionLabels.WithAssignedMapAsync(dbContext, await dbContext.Robots.AsNoTracking()
+            .SingleOrDefaultAsync(robot => robot.Id == robotId && robot.SourceType == "PHYSICAL", cancellationToken), cancellationToken);
+
+    public Task<RobotMapLoad?> ReadRobotMapLoadAsync(Guid robotId, CancellationToken cancellationToken) =>
+        dbContext.RobotMapLoads.AsNoTracking().SingleOrDefaultAsync(load => load.RobotId == robotId, cancellationToken);
+
+    public Task<RobotCommand?> FindOpenLoadMapAsync(Guid robotId, CancellationToken cancellationToken) =>
+        dbContext.RobotCommands.AsNoTracking()
+            .SingleOrDefaultAsync(command => command.RobotId == robotId && command.Kind == RobotCommandKinds.LoadMap && command.IsOpen, cancellationToken);
+
+    public Task<MapDeploymentCheck?> FindDeploymentRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken) =>
+        dbContext.MapDeploymentChecks.Include(check => check.Robot)
+            .SingleOrDefaultAsync(check => check.CheckedByUserId == actorUserId && check.RequestId == requestId, cancellationToken);
+
+    public Task<Robot?> FindPhysicalRobotAsync(string robotCode, CancellationToken cancellationToken) =>
+        dbContext.Robots.SingleOrDefaultAsync(robot => robot.RobotCode == robotCode && robot.SourceType == "PHYSICAL", cancellationToken);
+
+    public Task LockRobotDeploymentStateAsync(Guid robotId, CancellationToken cancellationToken) =>
+        SqlAppLock.AcquireAsync(
+            dbContext,
+            $"map-poi:robot-deployment:{robotId:D}",
+            51022,
+            "Could not acquire robot deployment state lock.",
+            cancellationToken);
+
+    public Task<bool> LockAndReadConnectionConfirmationAsync(Guid robotId, CancellationToken cancellationToken) =>
+        dbContext.Robots
+            .FromSqlInterpolated($"SELECT * FROM dbo.Robots WITH (UPDLOCK, HOLDLOCK) WHERE Id = {robotId}")
+            .AsNoTracking()
+            .Select(robot => robot.FirstAcceptedSyncAt != null)
+            .SingleOrDefaultAsync(cancellationToken);
+
+    public Task LockMapPreparationStateAsync(Guid mapVersionId, CancellationToken cancellationToken) =>
+        SqlAppLock.AcquireAsync(
+            dbContext,
+            $"map-poi:map-preparation:{mapVersionId:D}",
+            51023,
+            "Could not acquire map preparation state lock.",
+            cancellationToken);
+
+    public async Task<bool> IsMapVersionRetiredAsync(Guid mapVersionId, CancellationToken cancellationToken) =>
+        await dbContext.MapVersions.AsNoTracking().Where(map => map.Id == mapVersionId)
+            .Select(map => map.RetiredAt != null).SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<(bool Found, DateTimeOffset? RetiredAt)> LockMapVersionRowAsync(Guid mapVersionId, CancellationToken cancellationToken)
+    {
+        // Column-limited so the lock never reads the package bytes.
+        var rows = await dbContext.Database.SqlQuery<MapRetirementRow>($"""
+            SELECT Id, RetiredAt FROM dbo.MapVersions WITH (UPDLOCK, HOLDLOCK, ROWLOCK) WHERE Id = {mapVersionId}
+            """).ToListAsync(cancellationToken);
+        return rows.Count == 0 ? (false, null) : (true, rows[0].RetiredAt);
+    }
+
+    public Task SetMapVersionRetirementAsync(Guid mapVersionId, DateTimeOffset? retiredAt, Guid? retiredByUserId, string? reason,
+        CancellationToken cancellationToken) =>
+        // The runtime may update only these three columns of a stored map version.
+        dbContext.MapVersions.Where(map => map.Id == mapVersionId).ExecuteUpdateAsync(setters => setters
+            .SetProperty(map => map.RetiredAt, retiredAt)
+            .SetProperty(map => map.RetiredByUserId, retiredByUserId)
+            .SetProperty(map => map.RetirementReason, reason), cancellationToken);
+
+    public async Task<MapRetirementImpact> GetMapRetirementImpactAsync(Guid mapVersionId, CancellationToken cancellationToken)
+    {
+        var routes = await dbContext.Routes.AsNoTracking()
+            .Where(route => dbContext.RouteRevisions.Any(revision => revision.RouteId == route.Id && revision.MapVersionId == mapVersionId))
+            .OrderBy(route => route.Name).ThenBy(route => route.Id)
+            .ToArrayAsync(cancellationToken);
+        var robots = await dbContext.Robots.AsNoTracking()
+            .Where(robot => robot.AssignedMapVersionId == mapVersionId && robot.DeactivatedAt == null)
+            .OrderBy(robot => robot.RobotCode)
+            .Select(robot => new MapRetirementRobot(robot.Id, robot.RobotCode))
+            .ToArrayAsync(cancellationToken);
+        // The same rule as the Technical POI and route queues: submitted and still waiting for a result.
+        var pendingPois = (await EfPoiVerificationRepository.BuildSubmittedVerificationQueueQuery(dbContext, mapVersionId)
+                .ToArrayAsync(cancellationToken))
+            .Select(revision => new MapRetirementPendingPoi(revision.ProposalId, revision.Name, revision.RevisionNumber))
+            .ToArray();
+        var pendingRoutes = await dbContext.RouteRevisions.AsNoTracking()
+            .Where(revision => revision.MapVersionId == mapVersionId &&
+                dbContext.RouteRevisionSubmissions.Any(submission => submission.RouteRevisionId == revision.Id) &&
+                !dbContext.RouteTestRuns.Any(run => run.RouteRevisionId == revision.Id))
+            .OrderBy(revision => revision.CreatedAt).ThenBy(revision => revision.Id)
+            .Select(revision => new MapRetirementPendingRoute(revision.RouteId, revision.Id, revision.Name, revision.RevisionNumber))
+            .ToArrayAsync(cancellationToken);
+        var tours = await dbContext.Tours.AsNoTracking()
+            .Where(tour => (tour.State == "SCHEDULED" || tour.State == "READY") &&
+                tour.RouteRevision != null && tour.RouteRevision.MapVersionId == mapVersionId)
+            .OrderBy(tour => tour.ScheduledStartAt).ThenBy(tour => tour.Id)
+            .Select(tour => new MapRetirementTour(tour.Id, tour.Name, tour.ScheduledStartAt, tour.State))
+            .ToArrayAsync(cancellationToken);
+        return new(mapVersionId,
+            routes.Select(route => new MapRetirementRoute(route.Id, route.Name, route.IsOpenForNewTours)).ToArray(),
+            robots, pendingPois, pendingRoutes, tours);
+    }
+
+    public async Task<MapDeploymentCheck?> GetLatestDeploymentCheckForRobotAsync(Guid robotId, CancellationToken cancellationToken) =>
+        await MapVersionLabels.WithMapAsync(dbContext, await dbContext.MapDeploymentChecks.AsNoTracking().Include(check => check.Robot)
+            .Where(check => check.RobotId == robotId)
+            .OrderByDescending(check => check.CheckedAt).ThenByDescending(check => check.Id)
+            .FirstOrDefaultAsync(cancellationToken), cancellationToken);
+
+    public Task<MapDeploymentCheck?> GetLatestDeploymentCheckAsync(Guid mapVersionId, Guid? robotId, CancellationToken cancellationToken)
+    {
+        var query = dbContext.MapDeploymentChecks.AsNoTracking().Include(check => check.Robot)
+            .Where(check => check.MapVersionId == mapVersionId);
+        if (robotId.HasValue) query = query.Where(check => check.RobotId == robotId.Value);
+        return query.OrderByDescending(check => check.CheckedAt).ThenByDescending(check => check.Id).FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<MapDeploymentCheck>> ListDeploymentChecksForMapAsync(Guid mapVersionId, CancellationToken cancellationToken) =>
+        await dbContext.MapDeploymentChecks.AsNoTracking().Include(check => check.Robot)
+            .Where(check => check.MapVersionId == mapVersionId)
+            .OrderByDescending(check => check.CheckedAt).ThenByDescending(check => check.Id)
+            .ToArrayAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<MapDeploymentCheck>> ListDeploymentChecksAsync(Guid mapVersionId, CancellationToken cancellationToken) =>
+        await dbContext.MapDeploymentChecks.AsNoTracking().Include(check => check.Robot)
+            .Where(check => check.MapVersionId == mapVersionId)
+            .OrderByDescending(check => check.CheckedAt).ThenBy(check => check.Id)
+            .ToArrayAsync(cancellationToken);
+
+    public void Add(MapArea area) => dbContext.MapAreas.Add(area);
+    public void Add(MapVersion mapVersion) => dbContext.MapVersions.Add(mapVersion);
+    public void Add(MapDeploymentCheck deploymentCheck) => dbContext.MapDeploymentChecks.Add(deploymentCheck);
+    public void AddAuditLog(AuditLog auditLog) => dbContext.AuditLogs.Add(auditLog);
+
+    private sealed class MapRetirementRow
+    {
+        public Guid Id { get; init; }
+        public DateTimeOffset? RetiredAt { get; init; }
+    }
+}

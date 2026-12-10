@@ -1,29 +1,5 @@
 namespace SmartCampus.Domain.Entities;
 
-/// <summary>Stored Tour runtime values used by M2.2 (ADR-0043). PREPARING_VIEW and RETURNING_FRONT wait for M2.5.</summary>
-public static class TourRuntime
-{
-    public const string Running = "RUNNING";
-    public const string Completed = "COMPLETED";
-    public const string Cancelled = "CANCELLED";
-    public const string Normal = "NORMAL";
-    public const string NeedsAssistance = "NEEDS_ASSISTANCE";
-    /// <summary>The Operator paused a leg and the robot reported it ended: stopped on purpose, not an incident.</summary>
-    public const string Paused = "PAUSED";
-    /// <summary>Opened and waiting at the start for the Operator to depart; no command yet.</summary>
-    public const string Initializing = "INITIALIZING";
-    public const string Navigating = "NAVIGATING";
-    public const string Observing = "OBSERVING";
-    public const string ReturningToEnd = "RETURNING_TO_END";
-    public const string NavigationFailed = "NavigationFailed";
-    public const string CommandRejected = "CommandRejected";
-    public const string CommandUnknown = "CommandUnknown";
-    /// <summary>A GoTo expired undelivered while telemetry was fresh: the robot provably never received it.</summary>
-    public const string CommandExpired = "CommandExpired";
-    public const string RobotDisconnected = "RobotDisconnected";
-    public const string BackendRestarted = "BackendRestarted";
-}
-
 public partial class Tour
 {
     public bool CanAdvance => State == TourRuntime.Running && OperationalStatus == TourRuntime.Normal &&
@@ -136,4 +112,45 @@ public partial class Tour
     public bool CanEditPreparation => State == "SCHEDULED" && !HasExecutionState;
     public bool CanCancelBeforeStart => State is "SCHEDULED" or "READY" && !HasExecutionState;
     public bool CanReopenBeforeStart => State == "READY" && !HasExecutionState;
+
+    /// <summary>
+    /// True when the robot is stopped and the Operator can retry/resume the last leg (ADR-0043).
+    /// Never true for UNKNOWN or RECONCILED commands, since the old goal may still run.
+    /// </summary>
+    public bool CanRetryLeg(RobotCommand? previous) =>
+        State == TourRuntime.Running && previous is not null &&
+        (OperationalStatus == TourRuntime.Paused
+            ? IsResumableCommand(previous)
+            : OperationalStatus == TourRuntime.NeedsAssistance && CanRetryAssistance(previous));
+
+    /// <summary>True when the robot is stopped and the Operator could otherwise advance or retry/resume.</summary>
+    public bool CanSkipStop(RobotCommand? previous) =>
+        CanAdvance || CanRetryLeg(previous);
+
+    /// <summary>
+    /// ADR-0087: after a backend restart the Operator takes the Tour back without a new command when the stored state
+    /// already says where the robot stands: at the start with no leg, or after the current leg ARRIVED (before or after
+    /// the restart). A leg that ended otherwise is <see cref="CanRetryLeg"/>'s; an open, UNKNOWN or RECONCILED one is never.
+    /// </summary>
+    public bool CanContinueAfterRestart(RobotCommand? current) =>
+        State == TourRuntime.Running && OperationalStatus == TourRuntime.NeedsAssistance &&
+        AssistanceReason == TourRuntime.BackendRestarted &&
+        (current is null ? CurrentStep == TourRuntime.Initializing : current.State == RobotCommandStates.Arrived);
+
+    /// <summary>ADR-0087: the current leg ARRIVED after the restart, so the Tour has not opened the visit or completed yet.</summary>
+    public bool HasArrivalToApply(RobotCommand current) =>
+        current.State == RobotCommandStates.Arrived && CurrentStep is TourRuntime.Navigating or TourRuntime.ReturningToEnd;
+
+    private static bool IsResumableCommand(RobotCommand previous) =>
+        previous.State is RobotCommandStates.Cancelled or RobotCommandStates.Failed or RobotCommandStates.Rejected ||
+        (previous.State == RobotCommandStates.Expired && previous.DeliveredStreamId is null);
+
+    // ADR-0087: after a restart the leg's own stored end decides, as it would have without the restart. The restart
+    // withdrew a PENDING GoTo (EXPIRED, never delivered); a delivered one may have ended since.
+    private bool CanRetryAssistance(RobotCommand previous) =>
+        (AssistanceReason == TourRuntime.NavigationFailed && previous.State == RobotCommandStates.Failed) ||
+        (AssistanceReason == TourRuntime.CommandRejected && previous.State == RobotCommandStates.Rejected) ||
+        (AssistanceReason is TourRuntime.CommandExpired or TourRuntime.RobotDisconnected &&
+         previous.State == RobotCommandStates.Expired && previous.DeliveredStreamId is null) ||
+        (AssistanceReason == TourRuntime.BackendRestarted && IsResumableCommand(previous));
 }

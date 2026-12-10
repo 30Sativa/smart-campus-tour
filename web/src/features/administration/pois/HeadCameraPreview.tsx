@@ -7,7 +7,7 @@ import { poiThemeClass } from './poi-ui'
 
 /**
  * An illustration of what the head will do at the POI (not to scale): PAN seen from above, the robot's front up and
- * its left on the left, and TILT seen from the side, front to the right. Angles, limits (PAN ±170°, TILT ±18°) and
+ * its left on the left, and TILT seen from the side, front to the right. Angles, limits (PAN ±160°, TILT ±18°) and
  * the PAN stop are the real ones. "Chạy thử" plays the move from the front with the firmware's speeds and ramps: an
  * angle at the robot's own pace, a sweep three times faster (`head-motion.ts`). It is a picture of the plan, not the
  * robot's live state.
@@ -106,7 +106,7 @@ export function HeadCameraPreview({ parts }: { parts: HeadCameraParts }) {
     <div className="mt-3 grid grid-cols-2 gap-3">
       <Panel title="Nhìn từ trên" value={panText} label={`Nhìn từ trên: PAN ${panText}`}>
         <text x={T.x} y={12} textAnchor="middle" fontSize={10} fill={C.muted}>Trước</text>
-        {/* PAN reach ±170°; the gap at the back is where the stop is. */}
+        {/* PAN reach ±160°; the gap at the back is where the stop is. */}
         <path d={arcPath(T.x, T.y, 62, -HEAD_PAN_LIMIT_DEG, HEAD_PAN_LIMIT_DEG)} fill="none" stroke={C.line} strokeWidth={5} strokeLinecap="round" />
         {plan.sweepDeg != null && <path d={arcPath(T.x, T.y, 62, -plan.sweepDeg, plan.sweepDeg)} fill="none" stroke={C.accent} strokeWidth={5} strokeLinecap="round" strokeOpacity={0.55} />}
         <circle cx={stopX} cy={stopY} r={4} fill={C.stop} />

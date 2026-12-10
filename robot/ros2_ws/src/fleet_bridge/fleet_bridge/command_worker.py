@@ -136,13 +136,25 @@ class FleetCommandWorker:
 
 def create_command_path(enabled: bool, create_navigator, create_transport, config: CommandWorkerConfig, map_key: str,
                         frame_id: str, stream_provider, on_log=None,
-                        goto_guard=None, map_loader=None) -> tuple[CommandExecutor, FleetCommandWorker] | None:
+                        goto_guard=None, map_loader=None,
+                        mapper_factory=None, nav_controller=None,
+                        nav_transition_acquire=None, nav_transition_release=None,
+                        arrived_pose_provider=None, map_version_id=None) -> tuple[CommandExecutor, FleetCommandWorker] | None:
     """Telemetry-only unless enabled: with False nothing here is built, so nothing polls or sends a goal."""
     if not enabled:
         return None
     transport = create_transport()
     loader = map_loader(transport) if callable(map_loader) else map_loader
-    executor = CommandExecutor(map_key, frame_id, create_navigator(), on_log=on_log, goto_guard=goto_guard, map_loader=loader)
+    # (execute, is_active) of the ADR-0092 scan, or None.
+    mapping = mapper_factory(transport) if mapper_factory is not None else None
+    executor = CommandExecutor(map_key, frame_id, create_navigator(), on_log=on_log, goto_guard=goto_guard,
+                               map_loader=loader, mapper=mapping[0] if mapping else None,
+                               mapping_active=mapping[1] if mapping else None,
+                               nav_controller=nav_controller,
+                               nav_transition_acquire=nav_transition_acquire,
+                               nav_transition_release=nav_transition_release,
+                               arrived_pose_provider=arrived_pose_provider,
+                               map_version_id=map_version_id)
     return executor, FleetCommandWorker(config, executor, transport, stream_provider, on_log)
 
 

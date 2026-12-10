@@ -1,24 +1,31 @@
 /* Hallmark · shape: app screen · genre: modern-minimal · theme: brand · redesign: full · scope: app · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H5 E4 S4 R5 V3 · weakest: V, let the video and route define the Student workspace */
+/* Layout "Sân khấu" (2026-12): the picture with one current-stop card under it, and one side panel whose tabs run
+   down its left edge. Tablet stacks the panel under the card; a phone keeps the picture and the stop card at the top
+   and moves the tabs to a bar along the bottom of the screen. */
 .st .st-live-view { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--st-gap); padding-block: 28px 40px; }
-.st .st-e-grid { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(0,1fr); gap: var(--st-gap); align-items: stretch; }
-.st .st-e-main { display: flex; flex-direction: column; gap: var(--st-gap); min-width: 0; }
+.st .st-e-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(380px, 36%); gap: var(--st-gap); align-items: stretch; }
+.st .st-e-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .st .st-x-stage { overflow: clip; border: 1px solid var(--st-line); border-radius: var(--st-card-radius); background: var(--st-paper); box-shadow: var(--st-shadow); }
-.st .st-x-caption { padding: 20px 24px; }
-.st .st-x-caption small { display: flex; align-items: center; gap: 8px; width: fit-content; padding: 8px 12px; margin-bottom: 12px; border-radius: var(--st-radius); background: var(--st-sunk); color: var(--st-secondary); font-size: var(--st-font-xs); }
+/* The current-stop card: what the robot is showing on the left, the journey and the next stop on the right. */
+.st .st-x-now { display: grid; grid-template-columns: minmax(0,1fr) minmax(240px, 300px); align-items: center; gap: 12px 28px; padding: 18px 22px; border: 1px solid var(--st-line); border-radius: var(--st-card-radius); background: var(--st-paper); box-shadow: var(--st-shadow); }
+.st .st-x-caption { min-width: 0; }
+.st .st-x-caption small { display: flex; align-items: center; gap: 8px; width: fit-content; padding: 6px 12px; margin-bottom: 10px; border-radius: var(--st-radius); background: var(--st-sunk); color: var(--st-secondary); font-size: var(--st-font-xs); }
 .st .st-tone-warn .st-x-caption small { background: var(--st-warning-bg); color: var(--st-warning); }
 .st .st-tone-danger .st-x-caption small { background: var(--st-danger-bg); color: var(--st-danger); }
 .st .st-x-caption small i { display: none; }
 .st .st-x-caption h2 { font-size: var(--st-font-lg); }
-.st .st-x-caption p { margin-top: 8px; color: var(--st-secondary); font-size: var(--st-font-sm); line-height: 1.7; max-width: 65ch; }
-.st .st-e-panel { display: flex; flex-direction: column; align-self: stretch; min-width: 0; min-height: 540px; border: 1px solid var(--st-line); border-radius: var(--st-card-radius); background: var(--st-paper); color: var(--st-ink); box-shadow: var(--st-shadow); overflow: clip; }
+.st .st-x-caption p { margin-top: 6px; color: var(--st-secondary); font-size: var(--st-font-sm); line-height: 1.7; max-width: 65ch; }
+.st .st-e-panel { display: grid; grid-template-columns: 84px minmax(0,1fr); grid-template-rows: minmax(0,1fr); align-self: stretch; min-width: 0; min-height: min(540px, calc(100dvh - 160px)); border: 1px solid var(--st-line); border-radius: var(--st-card-radius); background: var(--st-paper); color: var(--st-ink); box-shadow: var(--st-shadow); overflow: clip; }
+/* contain: size lets the grid row (the video column) set the height; the floor shrinks on a short window instead of a fixed 540px. */
 .st .st-e-panel { contain: size; height: 100%; }
-.st .st-e-tabs { position: relative; display: flex; align-items: stretch; gap: 4px; padding: 8px; border-bottom: 1px solid var(--st-line); background: var(--st-paper); isolation: isolate; }
-.st .st-e-tabs__ind { position: absolute; z-index: -1; inset: 8px auto 8px 8px; display: block; width: calc((100% - 16px - (var(--tabs) - 1) * 4px) / var(--tabs)); border-radius: var(--st-radius); background: var(--st-selected); transform: translateX(calc(var(--tab) * (100% + 4px))); transition: transform var(--st-duration-short) var(--st-ease); }
-.st .st-e-tabs button { display: flex; flex: 1; min-width: 0; min-height: 52px; align-items: center; justify-content: center; flex-direction: column; gap: 4px; padding: 8px 4px; border-radius: var(--st-radius); color: var(--st-secondary); font-size: var(--st-font-xs); font-weight: 500; transition: color var(--st-duration) var(--st-ease), background-color var(--st-duration) var(--st-ease); }
-.st .st-e-tabs button:not([aria-selected='true']):hover { background: var(--st-sunk); }
+/* Desktop tabs: a column down the panel's left edge. Each tab is --tab-h tall so the selected card slides on transform. */
+.st .st-e-tabs { --tab-h: 72px; position: relative; grid-column: 1; grid-row: 1; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 8px; border-right: 1px solid var(--st-line); background: var(--st-sunk); isolation: isolate; }
+.st .st-e-tabs__ind { position: absolute; z-index: -1; inset: 8px 8px auto 8px; display: block; height: var(--tab-h); border-radius: var(--st-radius); background: var(--st-paper); box-shadow: 0 0 0 1px var(--st-line); transform: translateY(calc(var(--tab) * (var(--tab-h) + 4px))); transition: transform var(--st-duration-short) var(--st-ease); }
+.st .st-e-tabs button { display: flex; flex: none; min-width: 0; height: var(--tab-h); align-items: center; justify-content: center; flex-direction: column; gap: 6px; padding: 8px 2px; border-radius: var(--st-radius); color: var(--st-secondary); font-size: 11.5px; font-weight: 500; line-height: 1.25; text-align: center; transition: color var(--st-duration) var(--st-ease), background-color var(--st-duration) var(--st-ease); }
+.st .st-e-tabs button:not([aria-selected='true']):hover { background: var(--st-selected); }
 .st .st-e-tabs button[aria-selected='true'] { color: var(--st-ink); font-weight: 600; }
-.st .st-e-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 20px; padding: 24px; }
+.st .st-e-body { grid-column: 2; grid-row: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 20px; padding: 20px; }
 .st .st-e-body[hidden] { display: none; }
 .st .st-e-next { display: flex; align-items: center; gap: 12px; padding-top: 20px; border-top: 1px solid var(--st-line); color: var(--st-secondary); font-size: var(--st-font-sm); }
 .st .st-e-next b { display: block; color: var(--st-ink); font-weight: 600; margin-top: 4px; }
@@ -34,57 +41,135 @@
 .st .st-e-route li.is-done .st-e-route__n { background: var(--st-success-bg); border-color: var(--st-success-bg); color: var(--st-success); }
 .st .st-e-route b { display: block; font-size: var(--st-font-sm); font-weight: 600; line-height: 1.6; }
 .st .st-e-route small { display: block; margin-top: 4px; color: var(--st-secondary); font-size: var(--st-font-xs); }
-.st .st-x-rail { min-width: 0; padding: 12px 16px; border: 1px solid var(--st-line); border-top: 2px solid var(--st-green); border-radius: var(--st-card-radius); background: var(--st-paper); box-shadow: var(--st-shadow); }
-.st .st-x-rail__head { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; color: var(--st-secondary); font-size: var(--st-font-xs); }
-.st .st-x-rail__head > span:first-child { display: inline-flex; align-items: center; gap: 8px; font-size: var(--st-font-sm); font-weight: 600; color: var(--st-ink); }
-.st .st-x-rail__head > span:first-child svg { color: var(--st-green); }
-.st .st-x-rail__meta, .st .st-x-rail__meta > span { display: inline-flex; align-items: center; gap: 8px; }
-.st .st-x-rail__meta { flex-wrap: wrap; gap: 12px; }
-.st .st-x-rail__meta b { color: var(--st-green); font-weight: 600; font-variant-numeric: tabular-nums; }
-.st .st-x-rail__track { position: relative; height: 3px; background: var(--st-selected); border-radius: 4px; margin: 8px 0 12px; }
-.st .st-x-rail__fill { display: block; height: 100%; border-radius: inherit; background: var(--st-green); }
-.st .st-x-rail__pin { display: none; }
-.st .st-x-rail__bot { position: absolute; top: 50%; transform: translate(-50%,-50%); display: grid; place-items: center; width: 20px; height: 20px; border-radius: 4px; background: var(--st-primary); color: var(--st-primary-ink); }
-.st .st-x-rail__stops { display: flex; gap: 16px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--st-field-line) var(--st-sunk); }
-.st .st-x-rail__stops li { position: relative; display: flex; flex: 1 0 160px; min-width: 0; align-items: center; gap: 8px; color: var(--st-secondary); font-size: var(--st-font-xs); line-height: 1.5; }
-.st .st-x-rail__stops b { display: flex; flex: none; align-items: center; gap: 4px; min-height: 24px; font-weight: 600; font-size: var(--st-font-xs); font-variant-numeric: tabular-nums; }
-.st .st-x-rail__stops li > span { min-width: 0; overflow: clip; white-space: nowrap; text-overflow: ellipsis; }
-.st .st-x-rail__stops small { position: absolute; width: 1px; height: 1px; padding: 0; overflow: clip; clip-path: inset(50%); white-space: nowrap; }
-.st .st-x-rail__stops .is-now b { padding: 0 4px; border-radius: 4px; background: var(--st-primary); color: var(--st-primary-ink); }
-.st .st-x-rail__stops .is-done b { color: var(--st-success); }
-.st .st-x-rail__stops .is-now { color: var(--st-ink); font-weight: 600; }
+/* The journey inside the current-stop card: count and progress, the segments, then the next stop. */
+.st .st-x-rail { display: grid; gap: 10px; min-width: 0; }
+.st .st-x-rail__row { display: flex; align-items: center; gap: 6px 12px; min-width: 0; font-size: var(--st-font-sm); }
+.st .st-x-rail__count { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; background: var(--st-selected); color: var(--st-secondary); font-variant-numeric: tabular-nums; }
+.st .st-x-rail__count svg { color: var(--st-green); }
+.st .st-x-rail__count b { color: var(--st-ink); font-weight: 700; }
+.st .st-x-rail__then { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: var(--st-font-sm); }
+.st .st-x-rail__then small { flex: none; color: var(--st-secondary); font-size: var(--st-font-xs); }
+.st .st-x-rail__then b { min-width: 0; overflow: clip; white-space: nowrap; text-overflow: ellipsis; color: var(--st-ink); font-weight: 600; }
+.st .st-x-rail__then svg { flex: none; align-self: center; color: var(--st-muted); }
+.st .st-x-rail__meta { display: inline-flex; flex: none; align-items: center; gap: 10px; margin-left: auto; color: var(--st-secondary); font-size: var(--st-font-xs); white-space: nowrap; }
+.st .st-x-rail__meta > span { display: inline-flex; align-items: center; gap: 4px; }
+.st .st-x-rail__meta b { color: var(--st-green); font-weight: 700; font-variant-numeric: tabular-nums; }
+.st .st-metro__viewport { margin-top: 2px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--st-field-line) transparent; }
+.st .st-metro__track { position: relative; height: 136px; }
+.st .st-metro__line { position: absolute; inset: 0 0 auto; width: 100%; height: 80px; pointer-events: none; }
+.st .st-metro__line path { stroke: var(--st-field-line); stroke-width: 3; }
+.st .st-metro__stops { position: absolute; inset: 0; }
+.st .st-metro__stops > li { position: absolute; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+.st .st-metro__node { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border: 2px solid var(--st-field-line); border-radius: 50%; background: var(--st-paper); color: var(--st-secondary); box-shadow: 0 0 0 5px var(--st-paper); font-size: var(--st-font-xs); font-weight: 700; font-variant-numeric: tabular-nums; transition: background-color var(--st-duration-short) var(--st-ease), border-color var(--st-duration-short) var(--st-ease), transform var(--st-duration-short) var(--st-ease); }
+.st button.st-metro__node:hover { transform: translateY(-2px); border-color: var(--st-green); }
+.st button.st-metro__node:active { transform: translateY(1px); }
+.st .st-metro__stops .is-done .st-metro__node { background: var(--st-success-bg); border-color: var(--st-green); color: var(--st-success); }
+.st .st-metro__stops .is-now .st-metro__node { border-color: var(--st-green); background: var(--st-green); color: var(--st-primary-ink); box-shadow: 0 0 0 4px var(--st-paper), 0 0 0 6px var(--st-green); }
+.st .st-metro__stops .is-next .st-metro__node { border-color: var(--st-green); border-style: dashed; color: var(--st-green); background: var(--st-selected); }
+.st .st-metro__stops .is-locked .st-metro__node { border-color: var(--st-warning); border-style: dashed; background: var(--st-warning-bg); color: var(--st-warning); }
+.st .st-metro__stops .is-skipped .st-metro__node { border-style: dashed; background: var(--st-sunk); }
+.st .st-metro__label { position: absolute; top: 54px; left: 50%; display: grid; gap: 3px; width: 128px; transform: translateX(-50%); text-align: center; pointer-events: none; }
+.st .st-metro__label b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--st-ink); font-size: var(--st-font-xs); line-height: 1.45; font-weight: 600; }
+.st .st-metro__label small { color: var(--st-secondary); font-size: 11px; }
+.st .is-now .st-metro__label small, .st .is-next .st-metro__label small { color: var(--st-green); font-weight: 600; }
+.st .is-locked .st-metro__label small { color: var(--st-warning); }
+.st .st-metro__hint { color: var(--st-secondary); font-size: 11px; line-height: 1.5; }
+.st .st-metro__dialog { width: min(440px, calc(100% - 32px)); max-height: calc(100dvh - 48px); margin: auto; padding: 24px; overflow-y: auto; border: 1px solid var(--st-line); border-radius: var(--st-card-radius); background: var(--st-paper); color: var(--st-ink); box-shadow: var(--st-shadow); }
+.st .st-metro__dialog[open] { display: grid; gap: 16px; }
+.st .st-metro__dialog::backdrop { background: rgb(9 28 31 / .48); backdrop-filter: blur(3px); }
+.st .st-metro__dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--st-secondary); font-size: var(--st-font-xs); }
+.st .st-metro__dialog-head > span, .st .st-metro__duration { display: flex; align-items: center; gap: 8px; }
+.st .st-metro__dialog h2 { font-size: var(--st-font-lg); }
+.st .st-metro__dialog-status { color: var(--st-green); font-size: var(--st-font-sm); font-weight: 600; }
+.st .st-metro__description { white-space: pre-wrap; font-size: var(--st-font-sm); line-height: 1.7; }
+.st .st-metro__duration { color: var(--st-secondary); font-size: var(--st-font-xs); }
+.st .st-metro__lock { padding: 10px 12px; border-radius: var(--st-radius); background: var(--st-warning-bg); color: var(--st-warning); font-size: var(--st-font-sm); }
+/* An open ballot is announced above the tabs whichever tab is shown; it spans the panel as its own row there. */
+.st .st-e-vote-call { grid-column: 1 / -1; grid-row: 1; }
+.st .st-e-panel:has(> .st-e-vote-call) { grid-template-rows: auto minmax(0,1fr); }
+.st .st-e-panel:has(> .st-e-vote-call) > .st-e-tabs, .st .st-e-panel:has(> .st-e-vote-call) > .st-e-body { grid-row: 2; }
+/* On the narrow desktop tabs the guide tab's ballot and unread marks sit in the corners, clear of its icon. */
+@media (min-width: 960px) {
+  .st .st-e-panel .st-e-tabs button .st-talk__vote { top: 6px; left: 6px; }
+  .st .st-e-panel .st-e-tabs button .st-talk__dot { top: 6px; right: 6px; }
+}
+/* Tablet: the panel stacks under the card and its tabs run along the top. */
 @media (max-width: 959px) {
   .st .st-e-grid { grid-template-columns: minmax(0,1fr); }
-  .st .st-e-panel { min-height: 440px; contain: none; height: auto; }
-  .st .st-e-body--ai { height: 580px; flex: none; }
+  .st .st-e-panel { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); min-height: min(440px, 70dvh); contain: none; height: auto; }
+  .st .st-e-tabs { --tab-h: 56px; grid-column: 1; grid-row: 1; flex-direction: row; border-right: 0; border-bottom: 1px solid var(--st-line); background: var(--st-paper); }
+  .st .st-e-tabs__ind { inset: 8px auto 8px 8px; width: calc((100% - 16px - (var(--tabs) - 1) * 4px) / var(--tabs)); height: auto; background: var(--st-selected); box-shadow: none; transform: translateX(calc(var(--tab) * (100% + 4px))); }
+  .st .st-e-tabs button { flex: 1; font-size: var(--st-font-xs); }
+  .st .st-e-tabs button:not([aria-selected='true']):hover { background: var(--st-sunk); }
+  .st .st-e-body { grid-column: 1; grid-row: 2; }
+  /* Chat bodies fit the viewport (below header and tabs) instead of a fixed 580px. */
+  .st .st-e-body--ai { height: clamp(320px, calc(100dvh - 200px), 580px); flex: none; }
+  .st .st-e-panel:has(> .st-e-vote-call) { grid-template-rows: auto auto minmax(0,1fr); }
+  .st .st-e-panel:has(> .st-e-vote-call) > .st-e-tabs { grid-row: 2; }
+  .st .st-e-panel:has(> .st-e-vote-call) > .st-e-body { grid-row: 3; }
 }
+@media (max-width: 759px) {
+  .st .st-x-now { grid-template-columns: minmax(0,1fr); }
+}
+/* Phone: the picture and a compact stop card stay at the top while the page scrolls, the tabs become a bar along the
+   bottom of the screen within thumb reach, and the open tab fills the space between them. */
 @media (max-width: 599px) {
-  .st .st-live-view { padding-block: 24px; }
-  .st .st-e-main { gap: 16px; }
-  .st .st-x-caption, .st .st-e-body { padding: 20px; }
-  .st .st-x-rail { padding: 12px; }
-  .st .st-x-rail__stops li { flex: 0 0 164px; }
-  .st .st-e-grid { gap: 16px; }
+  .st:has(.st-x-live) .st-header { position: static; }
+  .st .st-live-view.st-ctn { width: 100%; padding-block: 0 calc(84px + env(safe-area-inset-bottom)); }
+  .st .st-e-grid { gap: 0; }
+  .st .st-e-main { position: sticky; top: 0; z-index: 10; gap: 0; background: var(--st-paper); }
+  .st .st-x-stage { border: 0; border-radius: 0; box-shadow: none; }
+  .st .st-x-now { gap: 8px; padding: 10px 16px 12px; border-width: 0 0 1px; border-radius: 0; box-shadow: 0 6px 12px -12px rgb(15 23 42 / .5); }
+  /* The status tag already names the stop; its title and description are left to the larger layouts. */
+  .st .st-x-caption small { margin: 0; padding: 4px 10px; }
+  .st .st-x-caption h2, .st .st-x-caption p { display: none; }
+  .st .st-x-rail { grid-template-columns: auto minmax(0,1fr) auto; grid-template-areas: 'count then meta' 'stops stops stops'; align-items: center; gap: 8px 10px; }
+  .st .st-x-rail__row { display: contents; }
+  .st .st-x-rail__count { grid-area: count; }
+  .st .st-x-rail__meta { grid-area: meta; margin: 0; }
+  .st .st-x-rail__meta > span { display: none; }
+  .st .st-x-rail__then { grid-area: then; font-size: var(--st-font-xs); }
+  /* The metro stations stay on phones under the count and next stop; the hint is left out to keep the sticky card short. */
+  .st .st-metro__viewport { grid-area: stops; }
+  .st .st-metro__hint { display: none; }
+  .st .st-e-panel { display: block; min-height: 0; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
+  .st .st-e-tabs { --tab-h: 56px; position: fixed; z-index: 30; inset: auto 0 0 0; gap: 2px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-bottom: 0; border-top: 1px solid var(--st-line); box-shadow: 0 -8px 16px -14px rgb(15 23 42 / .5); }
+  .st .st-e-tabs__ind { inset: 6px auto calc(6px + env(safe-area-inset-bottom)) 8px; width: calc((100% - 16px - (var(--tabs) - 1) * 2px) / var(--tabs)); transform: translateX(calc(var(--tab) * (100% + 2px))); }
+  .st .st-e-tabs button { padding: 6px 2px; font-size: 11px; }
+  .st .st-e-tabs button[aria-selected='true'] { color: var(--st-green); font-weight: 700; }
+  .st .st-e-body { padding: 16px; }
+  /* The chats fill the screen under the sticky picture, so their composer sits just above the tab bar. */
+  .st .st-e-panel .st-e-body--ai, .st .st-e-panel .st-e-body--talk { height: max(300px, calc(100svh - 56.25vw - 230px)); flex: none; }
 }
 
-/* ADR-0065: the ballot for the next POI, under the picture. */
-.st .st-vote { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--st-line); border-radius: var(--st-card-radius); background: var(--st-paper); box-shadow: var(--st-shadow); }
-.st .st-vote__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+/* ADR-0065: the ballot for the next POI, the last card in the guide chat (StudentTalkPanel). One column fits the
+   chat at every width; each choice is a full-width button at least 48px tall. */
+.st .st-vote { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--st-field-line); border-left: 3px solid var(--st-green); border-radius: var(--st-radius); background: var(--st-paper); white-space: normal; }
+.st .st-vote__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .st .st-vote__head h3 { display: inline-flex; align-items: center; gap: 8px; font-size: var(--st-font-md); font-weight: 600; }
+.st .st-vote__head h3 svg { color: var(--st-green); }
 .st .st-vote__clock { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--st-sunk); color: var(--st-secondary); font-size: var(--st-font-xs); font-variant-numeric: tabular-nums; }
-.st .st-vote__hint, .st .st-vote__mine { color: var(--st-secondary); font-size: var(--st-font-sm); }
-.st .st-vote__list { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
-.st .st-vote__option { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; width: 100%; min-height: 52px; padding: 10px 14px; border: 1px solid var(--st-field-line); border-radius: var(--st-radius); background: var(--st-paper); color: var(--st-ink); text-align: left; transition: border-color var(--st-duration) var(--st-ease), background-color var(--st-duration) var(--st-ease); }
-.st .st-vote__option:not(:disabled):hover { border-color: var(--st-primary); }
+.st .st-vote__hint, .st .st-vote__mine { color: var(--st-secondary); font-size: var(--st-font-xs); line-height: 1.6; }
+/* ADR-0075: while the fallback video plays the ballot takes no vote; said in the warning tone, like a lock. */
+.st .st-vote__paused { padding: 8px 10px; border-radius: var(--st-radius); background: var(--st-warning-bg); color: var(--st-warning); font-size: var(--st-font-xs); line-height: 1.6; }
+.st .st-vote__list { display: grid; gap: 8px; }
+.st .st-vote__option { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--st-field-line); border-radius: var(--st-radius); background: var(--st-paper); color: var(--st-ink); text-align: left; transition: border-color var(--st-duration) var(--st-ease), background-color var(--st-duration) var(--st-ease); }
+.st .st-vote__option:not(:disabled):hover { border-color: var(--st-green); background: var(--st-sunk); }
 .st .st-vote__option:disabled { cursor: not-allowed; opacity: .7; }
-.st .st-vote__option.is-mine { border-color: var(--st-primary); background: var(--st-selected); }
-.st .st-vote__option small { grid-column: 1 / -1; color: var(--st-primary); font-size: var(--st-font-xs); font-weight: 600; }
-.st .st-vote__name { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
-.st .st-vote__count { color: var(--st-secondary); font-size: var(--st-font-sm); font-variant-numeric: tabular-nums; }
+.st .st-vote__option.is-mine { border-color: var(--st-green); background: var(--st-selected); }
+.st .st-vote__option small { grid-column: 1 / -1; color: var(--st-green); font-size: var(--st-font-xs); font-weight: 600; }
+.st .st-vote__name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--st-font-sm); font-weight: 600; overflow-wrap: anywhere; }
+.st .st-vote__name svg { flex: none; color: var(--st-green); }
+.st .st-vote__count { color: var(--st-secondary); font-size: var(--st-font-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .st .st-vote__decision { display: grid; gap: 4px; }
-.st .st-vote__decision b { font-size: var(--st-font-md); font-weight: 600; }
-.st .st-vote__decision span { color: var(--st-secondary); font-size: var(--st-font-sm); }
-.st .st-vote__locked { display: grid; gap: 6px; padding: 10px 12px; border-radius: var(--st-radius); background: var(--st-warning-bg); color: var(--st-warning); font-size: var(--st-font-sm); }
+.st .st-vote__decision b { font-size: var(--st-font-sm); font-weight: 600; }
+.st .st-vote__decision span { color: var(--st-secondary); font-size: var(--st-font-xs); }
+.st .st-vote__locked { display: grid; gap: 6px; padding: 8px 10px; border-radius: var(--st-radius); background: var(--st-warning-bg); color: var(--st-warning); font-size: var(--st-font-xs); line-height: 1.6; }
 .st .st-vote__locked li { display: flex; align-items: flex-start; gap: 8px; }
-.st .st-vote__locked svg { flex: none; margin-top: 3px; }
+.st .st-vote__locked svg { flex: none; margin-top: 2px; }
 @media (prefers-reduced-motion: reduce) { .st .st-vote__option { transition: none; } }
+/* An open ballot is announced above the tabs whichever tab is shown; the ballot itself stays in the guide chat. */
+.st .st-e-vote-call { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 10px 16px; border-bottom: 1px solid var(--st-line); background: var(--st-success-bg); color: var(--st-success); font-size: var(--st-font-sm); font-weight: 600; text-align: left; }
+.st .st-e-vote-call span { flex: 1; }
+.st .st-e-vote-call:hover { text-decoration: underline; }
+.st .st-e-vote-call:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
