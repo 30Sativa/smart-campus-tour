@@ -137,7 +137,8 @@ script with `REQUIRE_LINT=1` (`.github/workflows/ai-assistant-verify.yml`).
 
 Checks, in order:
 
-- `scripts/test_check_content.py` — unit tests for the content checker.
+- `scripts/test_*.py` — unit tests for the content checker and the draft tools
+  (`draft_poi_content.py`, `draft_from_web.py`), offline with fake pages and models.
 - `scripts/check_content.py` — validates `content/` frontmatter, review
   rules, personal-data and placeholder checks, size budget, and
   `evals/questions.json`; prints `contentVersion` and how many evaluation
