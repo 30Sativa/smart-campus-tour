@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Common.Abstractions.Mapping;
 using SmartCampus.Application.Common.Exceptions;
@@ -136,7 +138,7 @@ public sealed partial class RobotIntegritySqlTests
         Assert.Equal((MapVersionSources.Edited, h.PilotMap.Id, 1), (h.PilotMapV2.Source, h.PilotMapV2.SourceMapVersionId, h.PilotMapV2.SourceVersionNumber));
         Assert.Equal((MapVersionSources.Upload, null), (h.OtherMap.Source, h.OtherMap.SourceMapVersionId));
 
-        var v3 = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("pilot", "Pilot", Guid.NewGuid(), MapPackage("pilot-3"))));
+        var v3 = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("pilot", "Pilot", Guid.NewGuid(), MapPackageStamp.Stamp(MapPackage("pilot-3"), "pilot", 2))));
         Assert.Equal((3, MapVersionSources.Edited, h.PilotMapV2.Id, 2), (v3.VersionNumber, v3.Source, v3.SourceMapVersionId, v3.SourceVersionNumber));
         await using (var db = h.Context())
         {
@@ -205,6 +207,61 @@ public sealed partial class RobotIntegritySqlTests
         Assert.Equal("LAUNCH_FAILED", failed.EndReason);
         Assert.Null(failed.ResultMapVersionId);
         Assert.False(await db.MapVersions.AnyAsync(m => m.Source == "ROBOT_SCAN"));
+    }
+
+    [SchemaV11Fact]
+    public async Task BrowserDownload_StampsAreaAndVersion_RejectsCrossAreaUpload_AndStripsOnSameAreaUpload()
+    {
+        await using var h = await Harness.Create();
+        var testbeataV1 = await h.Send(new CreateMapVersionCommand(h.TechnicalId,
+            new("testbeata", "Test Beata", Guid.NewGuid(), MapPackageStamp.Stamp(MapPackage("tb-v1"), "testbeata", 1))));
+        await h.Send(new CreateMapVersionCommand(h.TechnicalId,
+            new("thuvien", "Thư viện", Guid.NewGuid(), MapPackageStamp.Stamp(MapPackage("tv-v1"), "thuvien", 1))));
+
+        var downloaded = await h.Send(new GetMapPackageQuery(testbeataV1.Id));
+        var editedZip = ReplacePgmCommentInZip(downloaded.Bytes, "tb-v1-edited");
+
+        var crossArea = await Assert.ThrowsAsync<ConflictException>(() => h.Send(new CreateMapVersionCommand(h.TechnicalId,
+            new("thuvien", "Thư viện", Guid.NewGuid(), editedZip))));
+        Assert.Equal(CreateMapVersionCommandHandler.PackageFromOtherAreaCode, crossArea.Code);
+
+        var v2 = await h.Send(new CreateMapVersionCommand(h.TechnicalId,
+            new("testbeata", "Test Beata", Guid.NewGuid(), editedZip)));
+        Assert.Equal(2, v2.VersionNumber);
+        Assert.Equal(MapVersionSources.Edited, v2.Source);
+        Assert.Equal(testbeataV1.Id, v2.SourceMapVersionId);
+        Assert.Equal(1, v2.SourceVersionNumber);
+
+        await using var db = h.Context();
+        var stored = await db.MapVersions.AsNoTracking().SingleAsync(m => m.Id == v2.Id);
+        var extracted = MapPackageStamp.ExtractAndStrip(stored.PackageBytes);
+        Assert.Null(extracted.AreaKey);
+        Assert.Null(extracted.FromVersion);
+    }
+
+    private static byte[] ReplacePgmCommentInZip(byte[] zipBytes, string newMarker)
+    {
+        using var input = new MemoryStream(zipBytes, writable: false);
+        using var inArchive = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: false);
+        using var output = new MemoryStream();
+        using (var outArchive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var entry in inArchive.Entries)
+            {
+                var outEntry = outArchive.CreateEntry(entry.Name);
+                using var outStream = outEntry.Open();
+                if (entry.Name.EndsWith(".pgm", StringComparison.OrdinalIgnoreCase))
+                {
+                    outStream.Write(Encoding.ASCII.GetBytes($"P2\n# {newMarker}\n4 4\n255\n254 254 254 254\n254 254 254 254\n254 254 254 254\n254 254 254 254\n"));
+                }
+                else
+                {
+                    using var inStream = entry.Open();
+                    inStream.CopyTo(outStream);
+                }
+            }
+        }
+        return output.ToArray();
     }
 
     /// <summary>The PNG signature and IHDR the preview check reads; the frame is never decoded.</summary>

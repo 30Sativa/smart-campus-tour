@@ -110,7 +110,7 @@ public sealed class TourReadySqlTests
     {
         await using var h = await Harness.Create();
         await h.AddAcceptedRow();
-        var other = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("other", "Other", Guid.NewGuid(), MapPackage("other"))));
+        var other = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("other", "Other", Guid.NewGuid(), MapPackageStamp.Stamp(MapPackage("other"), "other", 1))));
         // ADR-0066: data from before the rule, the robot's newest check is a PASS on a map it does not hold.
         await h.Database.ExecuteAsync(RobotIntegritySqlTests.LegacyCheckSql(other.Id, Robot));
 
@@ -349,7 +349,7 @@ public sealed class TourReadySqlTests
 
         private async Task Prepare(bool twoStopsToEndPose)
         {
-            var map = await Send(new CreateMapVersionCommand(technicalId, new("pilot", "Pilot", Guid.NewGuid(), MapPackage("ready"))));
+            var map = await Send(new CreateMapVersionCommand(technicalId, new("pilot", "Pilot", Guid.NewGuid(), MapPackageStamp.Stamp(MapPackage("ready"), "pilot", 1))));
             MapId = map.Id;
             await using (var db = Context())
             {

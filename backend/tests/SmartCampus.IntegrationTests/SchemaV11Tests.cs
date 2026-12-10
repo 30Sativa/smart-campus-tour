@@ -2255,7 +2255,7 @@ public sealed class SchemaV11Tests
         }
     }
 
-    private static byte[] CreateMapPackage(string origin = "0, 0, 0", string marker = "pilot map")
+    private static byte[] CreateMapPackage(string origin = "0, 0, 0", string marker = "pilot map", string areaKey = "pilot")
     {
         using var stream = new MemoryStream();
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
@@ -2267,7 +2267,7 @@ public sealed class SchemaV11Tests
             using var output = pgm.Open();
             output.Write(Encoding.ASCII.GetBytes("P2\n2 2\n255\n255 255 255 255\n"));
         }
-        return stream.ToArray();
+        return MapPackageStamp.Stamp(stream.ToArray(), areaKey, 1);
     }
 
     internal sealed class TestClock : TimeProvider

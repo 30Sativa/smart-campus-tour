@@ -16,7 +16,7 @@ public sealed partial class RobotIntegritySqlTests
     public async Task RobotSelfLoadMap_Assign_Poll_ResultArrived_DeploymentCheckPass_AndRobotPackageAuth()
     {
         await using var h = await Harness.Create();
-        var map1 = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("pilot", "Pilot", Guid.NewGuid(), MapPackage("v1-load"))));
+        var map1 = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("pilot", "Pilot", Guid.NewGuid(), MapPackageStamp.Stamp(MapPackage("v1-load"), "pilot", 1))));
         var robot = await h.Robot(First);
 
         // 1. Assign map1 -> enqueues a PENDING LoadMap command.
@@ -36,7 +36,7 @@ public sealed partial class RobotIntegritySqlTests
         }
 
         // 2. Reassign to a second map while LoadMap is still open -> old command CANCELLED, new command PENDING.
-        var map2 = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("pilot", "Pilot", Guid.NewGuid(), MapPackage("v2-load"))));
+        var map2 = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("pilot", "Pilot", Guid.NewGuid(), MapPackageStamp.Stamp(MapPackage("v2-load"), "pilot", 1))));
         robot = await h.Robot(First);
         await h.Send(new ChangePhysicalRobotMapAssignmentCommand(
             robot.Id, h.TechnicalId, Guid.NewGuid(), Convert.ToBase64String(robot.RowVersion), map2.Id));
@@ -95,8 +95,8 @@ public sealed partial class RobotIntegritySqlTests
     public async Task RobotSelfLoadMap_MismatchedTelemetryRejected_PollStillReturnsLoadMap()
     {
         await using var h = await Harness.Create();
-        var beteaV1 = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("betea", "Betea", Guid.NewGuid(), MapPackage("betea-1"))));
-        var beteaV2 = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("betea", "Betea", Guid.NewGuid(), MapPackage("betea-2"))));
+        var beteaV1 = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("betea", "Betea", Guid.NewGuid(), MapPackageStamp.Stamp(MapPackage("betea-1"), "betea", 1))));
+        var beteaV2 = await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("betea", "Betea", Guid.NewGuid(), MapPackageStamp.Stamp(MapPackage("betea-2"), "betea", 1))));
         Assert.Equal("betea-v2", beteaV2.MapKey);
 
         var robot = await h.Robot(First);

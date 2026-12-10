@@ -9,6 +9,7 @@ import { formatDateTime, formatMinutesSeconds, formatTime } from '../../componen
 import type { StatusTone } from '../../components/ui/status-tone'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { useNow } from '../../features/staff/use-now'
+import { MapPreview } from '../../features/technical/MapVersionTable'
 import { RobotMapAssignmentModal } from '../../features/technical/RobotMapAssignmentModal'
 import { DetailFact, TechPanelHead, TechnicalPage, ToneBadge, techPanelClass } from '../../features/technical/TechnicalUi'
 import type { MappingSessionView } from '../../features/technical/api/mapping-sessions'
@@ -45,11 +46,30 @@ export default function TechnicalMappingSessionPage() {
   )
 }
 
+function ScanPreview({ session }: { session: MappingSessionView }) {
+  if (session.state === 'COMPLETED' && session.resultMapVersionId) {
+    return <SavedMapPreview session={session} mapVersionId={session.resultMapVersionId} />
+  }
+  return <LiveScanPreview session={session} />
+}
+
+function SavedMapPreview({ session, mapVersionId }: { session: MappingSessionView; mapVersionId: string }) {
+  const label = session.resultVersionNumber ? `${session.areaName} · v${session.resultVersionNumber}` : session.areaName
+  return (
+    <section className={techPanelClass} aria-label="Bản đồ đã lưu">
+      <TechPanelHead title="Bản đồ đã lưu" description={label} />
+      <div className="px-[18px] pb-4">
+        <MapPreview mapVersionId={mapVersionId} label={label} maxHeightClassName="max-h-[520px]" />
+      </div>
+    </section>
+  )
+}
+
 /**
  * The newest frame, fetched with the signed-in client as a blob. The object URL is made and revoked by the effect that
  * puts it on the image, so a new frame (hub event or polled session) frees the old one and nothing leaks on leave.
  */
-function ScanPreview({ session }: { session: MappingSessionView }) {
+function LiveScanPreview({ session }: { session: MappingSessionView }) {
   const preview = useMappingPreview(session)
   const image = useRef<HTMLImageElement>(null)
   const blob = preview.data ?? null

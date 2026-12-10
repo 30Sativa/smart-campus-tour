@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { Pagination, SearchField } from '../../components/ui/ConsolePrimitives'
 import { Modal } from '../../components/ui/Drawer'
@@ -7,8 +7,8 @@ import { usePagination } from '../../components/ui/use-pagination'
 import { useMapRaster } from '../administration/pois/map/use-map-raster'
 import { DetailFact, TechPanelHead, ToneBadge, ViewDetailButton, techPanelClass } from './TechnicalUi'
 import type { MapAreaOption, MapRunningRobot, MapVersionItem } from './api/technical'
-import { useMapLabel, useUploadEditedMapPackage } from './technical-hooks'
-import { canUploadEdited, mapCheckStatus, mapSourceKind, mapSourceLabel, mapText, mappingText, mapUploadFieldErrors, versionOrigin } from './technical-format'
+import { useMapLabel } from './technical-hooks'
+import { mapCheckStatus, mapSourceKind, mapSourceLabel, mapText, mappingText, versionOrigin } from './technical-format'
 import { MapPackageDownloadButton } from './MapPackageDownloadButton'
 import { ReadinessBadge } from './ReadinessBadge'
 import { RobotMapAssignmentModal } from './RobotMapAssignmentModal'
@@ -35,20 +35,25 @@ const robotLabel = (robot: Pick<MapRunningRobot, 'displayName' | 'robotCode'>) =
 const assignedRobotOf = (item: MapVersionItem) =>
   item.assignedRobots !== undefined ? item.assignedRobots[0] ?? null : item.runningRobot
 
+function areaAssignedRobot(versions: MapVersionItem[]) {
+  const inUse = [...versions].sort((a, b) => b.map.versionNumber - a.map.versionNumber).find(item => assignedRobotOf(item))
+  const robot = inUse && assignedRobotOf(inUse)
+  return inUse && robot ? { item: inUse, robot } : null
+}
+
 /**
  * The area's header badge, from the robot assigned to one of its versions (the newest such version if there were ever
  * more than one): "Chưa có robot", or "Đã gán · <robot> · chưa kiểm / đã kiểm". Checked means the version's latest
  * passed deployment check (`latestPassedDeployment`, or the older fields on an older server) is that robot's.
  */
 function areaStatus(versions: MapVersionItem[]): { label: string; tone: StatusTone } {
-  const inUse = [...versions].sort((a, b) => b.map.versionNumber - a.map.versionNumber).find(item => assignedRobotOf(item))
-  const robot = inUse && assignedRobotOf(inUse)
-  if (!inUse || !robot) return { label: mapText.noRobotForArea, tone: 'warn' }
-  const status = mapCheckStatus(inUse)
-  const checked = status.checked && (status.robotCode === null || status.robotCode === robot.robotCode)
+  const assigned = areaAssignedRobot(versions)
+  if (!assigned) return { label: mapText.noRobotForArea, tone: 'warn' }
+  const status = mapCheckStatus(assigned.item)
+  const checked = status.checked && (status.robotCode === null || status.robotCode === assigned.robot.robotCode)
   return checked
-    ? { label: mapText.areaAssigned(robot.robotCode, true), tone: 'ok' }
-    : { label: mapText.areaAssigned(robot.robotCode, false), tone: 'warn' }
+    ? { label: mapText.areaAssigned(assigned.robot.robotCode, true), tone: 'ok' }
+    : { label: mapText.areaAssigned(assigned.robot.robotCode, false), tone: 'warn' }
 }
 
 /** An older version on one grey line: "v1 · 23/11 · Robot quét · đã kiểm · amr_02", plus who runs it when a robot does. */
@@ -69,32 +74,12 @@ function groupByArea(items: MapVersionItem[]): AreaRow[] {
   })
 }
 
-/**
- * "Tải bản chỉnh" (ADR-0092): a hand-edited package of a scanned (or already edited) version, saved as the next version
- * of the same area. Only offered where the server accepts it; an uploaded version is edited off the web and uploaded.
- */
-function EditedPackageUpload({ map, onSaved, className = 'inline-block' }: { map: MapVersionItem['map']; onSaved: (mapVersionId: string) => void; className?: string }) {
-  const upload = useUploadEditedMapPackage()
-  const input = useRef<HTMLInputElement>(null)
-  const errors = upload.error ? mapUploadFieldErrors(upload.error) : null
-  const pick = (file: File | undefined) => {
-    if (!file || upload.isPending) return
-    upload.mutate({ mapVersionId: map.id, requestId: crypto.randomUUID(), package: file }, { onSuccess: saved => onSaved(saved.id) })
-  }
-  return <span className={className}>
-    <input ref={input} type="file" accept=".zip,application/zip" className="sr-only" tabIndex={-1} aria-label={`Chọn bản chỉnh của ${map.areaName} v${map.versionNumber}`}
-      onChange={event => { pick(event.target.files?.[0]); event.target.value = '' }} />
-    <button type="button" className={buttonClass('secondary', 'sm')} disabled={upload.isPending} onClick={() => { upload.reset(); input.current?.click() }}>{upload.isPending ? mappingText.edited.uploading : mappingText.edited.upload}</button>
-    {errors && <span role="alert" className="mt-1 block text-xs text-[#b23e31]">{errors.package ?? errors.form ?? errors.areaKey ?? errors.areaName}</span>}
-  </span>
-}
-
 /** The uploaded raster itself, so the technician can see which floor plan this version is before loading it on a robot. */
-function MapPreview({ mapVersionId, label }: { mapVersionId: string; label: string }) {
+export function MapPreview({ mapVersionId, label, maxHeightClassName = 'max-h-[420px]' }: { mapVersionId: string; label: string; maxHeightClassName?: string }) {
   const { map, error, retry } = useMapRaster(mapVersionId)
   if (error) return <div role="alert" className="flex flex-col items-center gap-2 rounded-xl bg-[#fff6f4] px-4 py-8 text-center text-[13px] text-[#b23e18]"><p>{error}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={retry}>Tải lại bản đồ</button></div>
   if (!map) return <p role="status" className="flex h-64 items-center justify-center rounded-xl bg-[#f1f5f9] text-[13px] text-[#64748b]">Đang tải bản đồ…</p>
-  return <img src={map.imageUrl} alt={`Bản đồ ${label}`} width={map.width} height={map.height} className="mx-auto block h-auto max-h-[420px] w-auto max-w-full rounded-xl border border-[#e2e8f0] bg-[#eef2f6]" style={{ imageRendering: 'pixelated' }} />
+  return <img src={map.imageUrl} alt={`Bản đồ ${label}`} width={map.width} height={map.height} className={`mx-auto block h-auto ${maxHeightClassName} w-auto max-w-full rounded-xl border border-[#e2e8f0] bg-[#eef2f6]`} style={{ imageRendering: 'pixelated' }} />
 }
 
 /**
@@ -119,7 +104,6 @@ function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onAssign, o
       : item.preparationBlockReason
   const isLatest = item === area.latest
   const canAssignToCheck = !status.checked && map.validationStatus === 'VALID'
-  const editable = canUploadEdited(map)
   // History only: the checks that once passed on this version, whichever robot holds it now.
   const passedChecks = [evidence, item.latestDeployment?.passed ? item.latestDeployment : null]
     .filter((check, index, all): check is NonNullable<typeof check> => Boolean(check) && all.findIndex(other => other?.id === check?.id) === index)
@@ -136,10 +120,8 @@ function MapVersionDetail({ mapVersionLabel, area, itemId, onSelect, onAssign, o
             {mappingText.assignToCheck}
           </button>
         )}
-        <MapPackageDownloadButton mapVersionId={map.id} fileName={map.packageFileName} label={mappingText.edited.download} className="inline-block" />
-        {editable && <EditedPackageUpload map={map} onSaved={onSelect} />}
+        <MapPackageDownloadButton mapVersionId={map.id} fileName={map.packageFileName} label={mappingText.downloadZip} className="inline-block" />
       </div>
-      {editable && <p className="mt-1.5 text-xs text-[#64748b]">{mappingText.edited.hint(map.areaName)}</p>}
       <dl className="mt-3 divide-y divide-[#f1f5f9]">
         <DetailFact label="Trạng thái"><ToneBadge tone={status.tone}>{status.label}</ToneBadge>{statusDetail && <span className="mt-1 block text-xs text-[#64748b]">{statusDetail}</span>}</DetailFact>
         <DetailFact label="Nguồn">{mapSourceLabel(map)}</DetailFact>
@@ -240,6 +222,9 @@ export function MapVersionTable({ items, initialMapVersionId, filter, onClearFil
             const open = unfolded.has(map.areaKey) || shown.length <= FOLDED + 1
             const visible = open ? shown : shown.slice(0, FOLDED)
             const header = areaStatus(area.versions)
+            const assigned = areaAssignedRobot(area.versions)
+            const rescanBlocked = assigned ? mappingText.rescanBlockedByRobot(assigned.robot.robotCode) : null
+            const rescanHintId = `rescan-blocked-${map.areaKey}`
             return (
               <li key={map.areaKey} className="px-[18px] py-3.5" aria-label={`${map.areaName} ${map.areaKey}`}>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -247,12 +232,26 @@ export function MapVersionTable({ items, initialMapVersionId, filter, onClearFil
                   <ToneBadge tone={header.tone}>{header.label}</ToneBadge>
                   <span className="ml-auto text-xs text-[#5b6b7f]">{area.versions.length} phiên bản</span>
                   {onRescan && (
-                    <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`${mappingText.rescanTitle} cho ${map.areaName} ${map.areaKey}`}
-                      onClick={() => onRescan({ areaKey: map.areaKey, displayName: map.areaName })}>{mappingText.rescanTitle}</button>
+                    <span title={rescanBlocked ?? undefined}>
+                      <button
+                        type="button"
+                        disabled={Boolean(rescanBlocked)}
+                        title={rescanBlocked ?? undefined}
+                        aria-describedby={rescanBlocked ? rescanHintId : undefined}
+                        aria-label={`${mappingText.rescanTitle} cho ${map.areaName} ${map.areaKey}`}
+                        className="rounded-md px-1 py-0.5 text-xs font-medium text-[#5b6b7f] underline-offset-2 transition-colors duration-150 hover:text-[#285c7d] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] disabled:cursor-not-allowed disabled:text-[#94a3b8] disabled:no-underline disabled:hover:text-[#94a3b8] motion-reduce:transition-none"
+                        onClick={() => onRescan({ areaKey: map.areaKey, displayName: map.areaName })}
+                      >
+                        {mappingText.rescanTitle}
+                      </button>
+                    </span>
                   )}
                   <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`${mappingText.uploadVersionTitle} cho ${map.areaName} ${map.areaKey}`}
                     onClick={() => onUpload({ areaKey: map.areaKey, displayName: map.areaName })}>{mappingText.uploadVersionTitle}</button>
                 </div>
+                {onRescan && rescanBlocked && (
+                  <p id={rescanHintId} className="mt-0.5 text-right text-[11.5px] text-[#64748b]">{rescanBlocked}</p>
+                )}
                 <ol className="mt-2" aria-label={`Phiên bản của ${map.areaName}`}>
                   {visible.map(item => {
                     const detailLabel = `Xem chi tiết ${mapVersionLabel(item.map)}`
