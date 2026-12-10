@@ -286,14 +286,12 @@ describe('Technical Staff API integration', () => {
     renderPage(<TechnicalMapsPage />)
     expect(await screen.findByRole('heading', { name: 'Bản đồ', level: 1 })).toBeInTheDocument()
     expect(await screen.findByText('Library')).toBeInTheDocument()
-    // Areas stack with their versions under them; the version row names the robot on it and its readiness.
+    // One row per area: its one status names the robot that passed, and the hint names the robot holding it.
     expect(screen.getByRole('region', { name: 'Danh sách bản đồ theo khu vực' })).toHaveTextContent('Khu vực và phiên bản')
-    expect(screen.getByText(/AMR 01 đang dùng/)).toBeInTheDocument()
-    // The area title names the robot holding it and whether it passed there; the version row keeps its check label.
-    expect(screen.getByText('Đã gán · amr-01 · đã kiểm')).toBeInTheDocument()
+    expect(screen.getByText('Đã gán cho AMR 01')).toBeInTheDocument()
     expect(screen.getByText('Đã kiểm · amr-01')).toBeInTheDocument()
-    expect(screen.getByText('Dùng được để soạn POI')).toBeInTheDocument()
-    expect(screen.getByText('Có robot sẵn sàng')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Dùng được để soạn POI: 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Có robot sẵn sàng: 1' })).toBeInTheDocument()
     expect(screen.queryByText('Đủ điều kiện tạo POI')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Ghi kết quả kiểm tra' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết Library · v1' }))
@@ -341,7 +339,7 @@ describe('Technical Staff API integration', () => {
   it('counts only ready robots in Có robot sẵn sàng, and reads a passed check as history', async () => {
     runningRobot = { ...mapItem.runningRobot, readiness: notReady('Robot amr-01 chưa kiểm tra triển khai trên bản đồ này.') }
     renderPage(<TechnicalMapsPage />)
-    const figures = within(await screen.findByRole('region', { name: 'Tình trạng bản đồ' }))
+    const figures = within(await screen.findByRole('group', { name: 'Tình trạng bản đồ' }))
     expect(figures.getByRole('button', { name: 'Có robot sẵn sàng: 0' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết Library · v1' }))
     const detail = within(await screen.findByRole('dialog', { name: 'Library · v1' }))
@@ -351,19 +349,19 @@ describe('Technical Staff API integration', () => {
 
   it('counts a ready robot in Có robot sẵn sàng', async () => {
     renderPage(<TechnicalMapsPage />)
-    const figures = within(await screen.findByRole('region', { name: 'Tình trạng bản đồ' }))
+    const figures = within(await screen.findByRole('group', { name: 'Tình trạng bản đồ' }))
     expect(figures.getByRole('button', { name: 'Có robot sẵn sàng: 1' })).toBeInTheDocument()
   })
 
   // The figures filter the list: an area stays while any of its versions is counted, and the filter clears from the empty list.
   it('filters the areas by the figure in force', async () => {
     renderPage(<TechnicalMapsPage />)
-    const figures = within(await screen.findByRole('region', { name: 'Tình trạng bản đồ' }))
-    expect(figures.getByRole('button', { name: /^Phiên bản:/ })).toHaveAttribute('aria-pressed', 'true')
+    const figures = within(await screen.findByRole('group', { name: 'Tình trạng bản đồ' }))
+    expect(figures.getByRole('button', { name: /^Tất cả phiên bản:/ })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(figures.getByRole('button', { name: 'Có robot sẵn sàng: 1' }))
     expect(figures.getByRole('button', { name: 'Có robot sẵn sàng: 1' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByText('Library')).toBeInTheDocument()
-    fireEvent.click(figures.getByRole('button', { name: /^Chưa từng kiểm tra triển khai:/ }))
+    fireEvent.click(figures.getByRole('button', { name: /^Chưa kiểm:/ }))
     expect(screen.queryByText('Library')).not.toBeInTheDocument()
     expect(screen.getByText('Không có khu vực nào phù hợp')).toBeInTheDocument()
   })
@@ -392,7 +390,8 @@ describe('Technical Staff API integration', () => {
     await screen.findByText('Library')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Thêm bản đồ' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Tải phiên bản mới cho Library library' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Thao tác khác cho Library · v1' }))
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Tải phiên bản mới' }))
     const panel = within(screen.getByRole('dialog', { name: 'Tải phiên bản mới' }))
     const fileInput = panel.getByLabelText('Tệp bản đồ (.zip)') as HTMLInputElement
     const file = new File(['zip'], 'new-map.zip', { type: 'application/zip' })

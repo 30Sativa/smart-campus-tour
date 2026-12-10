@@ -580,8 +580,8 @@ describe('round 7: the Technical area for someone new', () => {
     it('2.8 counts versions never checked, and the usable ones no robot holds', async () => {
       maps = [mapItem(), mapItem({ map: { ...betea, id: 'map-betea-2', versionNumber: 2 }, technicalCheckStatus: 'PENDING', canUseForPoiPreparation: false })]
       renderAt('/technical/maps')
-      expect(await screen.findByText('Chưa từng kiểm tra triển khai')).toBeInTheDocument()
-      expect(screen.getByText(mapText.noRobotYet(1))).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: 'Chưa kiểm: 1' })).toBeInTheDocument()
+      expect(screen.getByText('1 bản đồ dùng được nhưng chưa có robot')).toBeInTheDocument()
     })
   })
 
