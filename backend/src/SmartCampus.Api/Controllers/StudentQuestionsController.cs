@@ -10,12 +10,6 @@ using SmartCampus.Application.Features.StudentQuestions;
 
 namespace SmartCampus.Api.Controllers;
 
-public static class StudentQuestionsRateLimit
-{
-    /// <summary>Per-IP budget of Student questions; configured by <c>StudentQuestions:RateLimit:*</c>.</summary>
-    public const string Policy = ApiRateLimitPolicies.StudentQuestions;
-}
-
 /// <summary>Private Student Q&amp;A (docs/architecture.md §7.1). Authenticated by the per-Tour Student session cookie.</summary>
 [ApiController]
 [Route("api/student/tours/{tourId:guid}")]

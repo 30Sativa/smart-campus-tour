@@ -57,7 +57,3 @@ public static class InvitationResendRequests
     public static string? Reason(AuditLog audit) =>
         audit.DataJson is null ? null : JsonSerializer.Deserialize<JsonElement>(audit.DataJson).TryGetProperty("reason", out var r) ? r.GetString() : null;
 }
-
-public sealed record ResendRequestView(string State, DateTimeOffset RequestedAt, DateTimeOffset? DecidedAt, string? RejectReason);
-/// <summary>A pending request with its invitation, roster row, registration and Tour loaded (read-only).</summary>
-public sealed record PendingResendRequest(AuditLog Request, Invitation Invitation);

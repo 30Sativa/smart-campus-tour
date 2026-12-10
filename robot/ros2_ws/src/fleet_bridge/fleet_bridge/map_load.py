@@ -303,6 +303,7 @@ class MapLoadExecutor:
                 'FLEET_ROBOT_FRAME_ID': None,
                 'FLEET_MAP_PACKAGE_PATH': None,
                 'FLEET_MAP_PACKAGE_SHA256': None,
+                'FLEET_MAP_VERSION_ID': None,
             },
             private=True,
         )
@@ -332,10 +333,9 @@ class MapLoadExecutor:
         )
         map_rel = extract_map_package(zip_path, self._paths.robot_maps_dir, command.map_key)
         update_env_file(self._paths.runtime_env_path, {'MAP': map_rel}, private=False)
-        # Nav is restarted only if it was running; a telemetry-only robot loads the map and stays off.
-        nav_state = self._nav.restart_nav()
-        if nav_state is None:
-            raise MapLoadError('NAV_START_FAILED', 'Could not restart Nav2 with new map')
+        # Req 5: Never auto-start nav outside StartNav; always stop nav and leave it OFF.
+        if not self._nav.stop_nav():
+            raise MapLoadError('NAV_START_FAILED', 'Could not stop Nav2 during map load')
         update_env_file(
             self._paths.fleet_env_path,
             {
@@ -343,11 +343,11 @@ class MapLoadExecutor:
                 'FLEET_ROBOT_FRAME_ID': command.frame_id,
                 'FLEET_MAP_PACKAGE_PATH': str(zip_path),
                 'FLEET_MAP_PACKAGE_SHA256': command.package_sha256.lower(),
+                'FLEET_MAP_VERSION_ID': command.map_version_id,
             },
             private=True,
         )
-        if nav_state == 'off':
-            self._info(f'map {command.map_key} installed; nav not running, start it with robot nav --fleet when ready.')
+        self._info(f'map {command.map_key} installed; nav not running, start it with StartNav when ready.')
         if self._on_map_loaded is not None:
             map_key, frame_id = read_map_context_from_env(self._paths.fleet_env_path, command.frame_id)
             self._on_map_loaded(map_key or command.map_key, frame_id or command.frame_id)
@@ -358,7 +358,7 @@ class MapLoadExecutor:
             'packageSha256': command.package_sha256.lower(),
             'mapKey': command.map_key,
             'frameId': command.frame_id,
-            'navRunning': nav_running,
+            'navRunning': False,
             # Same value under the name ADR-0090 first published; backends before navRunning read only this.
-            'navUp': nav_running,
+            'navUp': False,
         }

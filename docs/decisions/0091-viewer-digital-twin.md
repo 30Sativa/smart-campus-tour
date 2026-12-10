@@ -56,6 +56,58 @@ next POI by tapping it there. Viewers still never command the robot.
 > in a separate group. The header switches the Student page between light and dark on the app-wide theme store, so
 > the choice carries over to the public pages. A phone keeps the bottom sheet and leaves out the rail and the strip.
 > No API, permission or ballot rule changes.
+>
+> **Update 08/12/2026 (owner): no journey column.** The owner asked to drop the left "Hành trình" column. The page has
+> two columns at every width from a tablet up: the Twin, and the panel, which now shows the stop count, progress,
+> time left and next stop at every width (the stop chips on the Twin and the "Lộ trình" tab still list the stops). The
+> "Hoạt động của bạn" counts move to small chips at the end of the "Dòng sự kiện" strip; under 1280 px the chips show
+> only the icon and the number. This replaces the left column of the viewer layout update above.
+>
+> **Update 08/12/2026 (owner): tabs on top of the panel.** The owner reported that picking another tab left almost no
+> room for its content. From a tablet up the panel's tabs now sit at its top. With "Thuyết minh" the current stop, the
+> progress and the ballot come first and scroll together with the narration; any other tab gets the whole panel under
+> the tabs, and while a ballot is open a "Xem phiếu bầu" bar there switches back to "Thuyết minh". The phone sheet and
+> its bottom tab bar are unchanged.
+>
+> **Update 09/12/2026 (owner): full-screen Twin.** The owner approved a demo in which the Twin fills the whole live
+> Tour page and everything else floats over it. The page header, the corner lens, the panel and the "Dòng sự kiện"
+> strip are cards on top of the Twin, which no longer sits in a column of its own. The page measures how far those cards
+> cover each edge and the camera's view offset (`web/src/features/digital-twin/view-inset.ts`) slides the image so the
+> robot and the framed stops are drawn in the uncovered part; a view with several points is framed for the uncovered
+> part's shape. From a tablet up the panel folds to a 72 px rail of tab icons, and any tab opens it again. On a phone
+> the sheet has three heights (tabs only, about half the screen, almost the whole screen): the handle can be dragged or
+> tapped, "Thuyết minh" opens it half way and any other tab opens it fully; the event strip shows only the newest event
+> as a short toast above the sheet. The device rules above are unchanged: a phone still opens on the 2D map and loads
+> the 3D model only after "Xem 3D", and the slow-device guard still falls back to 2D.
+>
+> **Update 09/12/2026 (owner): full-screen Twin in the waiting room and on the end screen.** The owner asked for the
+> same layout around the Tour. The route preview ("Xem trước tuyến") and the journey ("Hành trình của bạn") still start
+> folded and download no 3D model until opened, on every device. Opened, the Twin fills the window like the live page:
+> the header floats as a card along the top and the covered edges are measured into the view offset. In the waiting
+> room the camera lens at the top left holds the countdown where the robot's picture will appear, and the welcome, the
+> stops ahead and the tabs float in a panel on the right that folds to its rail (a sheet along the bottom on a phone).
+> On the end screen the result card floats on the left, where its text starts, with the replay on the Twin beside it;
+> on a phone it is a sheet opened half way. "Thu gọn bản đồ 3D" folds the map and brings back the page as it was. The
+> slow-device guard applies here too: below 24 FPS for 5 s the map closes and a notice takes its place until a reload,
+> since these screens have no 2D map. A Tour cancelled before it started shows no map, as before.
+
+> **Update 09/12/2026 (owner): the 3D model of the Tour's map.** The owner asked for the Twin to show the model of the
+> map the Tour runs on, not always the NVH model. The live page, the waiting room and the end screen draw the model
+> the map is fitted to in `map-config.ts` (`scene.modelKey`): NVH for map2 and test123, FPT HCM floor 1 for
+> `tang-1-khu-1-v1`, the Beta café for the Betea and Beta maps. A map fitted to none of these campus models, or not
+> fitted at all, keeps the 2D map or the notice, as before. The robot, the stops and the camera use that map's own fit.
+>
+> **Update 10/12/2026 (owner): vote in the mode the viewer is in.** The owner asked for a switch between the stream and
+> the 3D map, and for the vote not to pull the viewer to another view. Where the Twin can open, a "Xem 3D" / "Xem nhẹ"
+> switch sits above the picture and the choice is kept per Tour as before. In "Xem nhẹ" the ballot lies over the bottom
+> of the video: each candidate shows the first sentence of its stop, a bar runs down with the clock, and the card folds
+> to one line to clear the picture. It offers "Xem trên bản đồ 3D" only where the Twin can open and the slow-device
+> guard has not tripped; opening it keeps the vote already cast. In 3D the ballot stays beside the map with the camera
+> flight and the "Bầu" buttons above. The page never switches mode by itself when a ballot opens. While the fallback
+> video plays the card says the vote is paused, as in ADR-0075. A shared room gets larger choices and "Phòng đã bầu".
+> While votes are taken the browser tab reads "(Đang bầu) ...". A device the guard switched to 2D gets "Thử lại 3D",
+> which clears the guard and opens the Twin again. In "Xem nhẹ" the guide tab keeps only the locked POIs. No API or
+> schema change; the waiting room does not open the Twin by default because of this update.
 
 ### 1. Two device levels
 
@@ -170,8 +222,11 @@ Accepted 08/12/2026 by the repository owner. Implemented 08/12/2026:
   The camera flies to the stop the vote decided, draws the next leg and returns to the robot after 3 s; the robot head's
   view cone is drawn when the head reports. The waiting room has a route preview and the end screen a journey replay.
   Each candidate carries its own "Bầu" button on the map, and the camera frames the robot and every candidate while a
-  ballot is open (vote-on-the-map update above). The journey and activity rail, the event strip, the three camera
-  views and the dark theme follow the viewer layout update above.
+  ballot is open (vote-on-the-map update above). The event strip with the activity chips, the three camera views and
+  the dark theme follow the viewer layout and no-journey-column updates above. The live Tour page, the waiting room
+  and the end screen follow the full-screen Twin updates above (09/12/2026). Each screen draws the 3D model of the
+  Tour's map (model-of-the-map update above). The mode switch, the ballot over the video, "Thử lại 3D" and the
+  "(Đang bầu)" tab title follow the vote-in-the-mode update above (10/12/2026).
   Covered by `web/e2e/viewer-twin.e2e.ts` and unit tests.
 
 Not covered yet:

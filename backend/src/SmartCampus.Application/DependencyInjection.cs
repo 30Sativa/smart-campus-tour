@@ -1,3 +1,7 @@
+using SmartCampus.Application.Common.Abstractions.FleetSync;
+using SmartCampus.Application.Common.Abstractions.Mapping;
+using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.Mapping;
 using FluentValidation;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,7 +16,6 @@ using SmartCampus.Application.Features.StaffNotifications;
 using SmartCampus.Application.Features.StreamRelay;
 using SmartCampus.Application.Features.StudentQuestions;
 using SmartCampus.Application.Features.Tours;
-using SmartCampus.Application.Features.TourTalk;
 
 namespace SmartCampus.Application;
 
@@ -32,6 +35,7 @@ public static class DependencyInjection
             config.AddOpenBehavior(typeof(StaffNoticeNotificationBehavior<,>));
             config.AddOpenBehavior(typeof(PoiQueueNotificationBehavior<,>));
             config.AddOpenBehavior(typeof(RouteQueueNotificationBehavior<,>));
+            config.AddOpenBehavior(typeof(MappingNotificationBehavior<,>));
             config.AddOpenBehavior(typeof(ValidationBehavior<,>));
             config.AddOpenBehavior(typeof(AccountTransactionBehavior<,>));
             config.AddOpenBehavior(typeof(PoiMutationTransactionBehavior<,>));
@@ -51,17 +55,21 @@ public static class DependencyInjection
         services.TryAddSingleton<IPoiQueueNotifier, NoPoiQueueNotifier>();
         // A route save, submission, stop/reopen or test run does the same for the route lists (RouteQueueUpdated).
         services.TryAddSingleton<IRouteQueueNotifier, NoRouteQueueNotifier>();
+        // ADR-0092: mapping preview/session events on /hubs/technical; Api replaces the default.
+        services.TryAddSingleton<IMappingSessionNotifier, NoMappingSessionNotifier>();
+        services.AddScoped<MappingEventQueue>();
+        services.AddScoped<MappingSessionLifecycle>();
 
         // Scoped use-case collaborators
+        services.AddScoped<IFleetRobotHostTracker, FleetRobotHostTracker>();
         services.AddScoped<TourBallotSignalQueue>();
         services.AddScoped<InvitationIssuer>();
         services.AddScoped<TourStartPreflight>();
         services.AddScoped<StreamEntitlement>();
         services.AddScoped<GuideVoiceEntitlement>();
 
-        // Single-instance in-memory rate/lockout/talk stores
+        // Single-instance in-memory rate/lockout guards
         services.AddSingleton<StudentQuestionGate>();
-        services.AddSingleton<TourTalkStore>();
         services.AddSingleton<InvitationCodeGuard>();
         services.AddSingleton<LoginAttemptGate>();
 

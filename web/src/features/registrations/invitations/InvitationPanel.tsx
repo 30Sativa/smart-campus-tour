@@ -184,8 +184,8 @@ export function InvitationPanel({ registrationId, rowVersion, tourRowVersion, va
       {query.data.canIssue && <button className={buttonClass('primary', 'sm')} disabled={mutation.isPending} onClick={() => choose('issue')}>Cấp và gửi lời mời</button>}
       {query.data.enabled && query.data.items.length === 0 && !query.data.canIssue && <p>Đăng ký này chưa có lời mời được cấp.</p>}
       {summary && <p className="mt-3 text-[13px] text-slate-600">{summary}</p>}
-      <div className="mt-3 divide-y divide-slate-200 rounded-lg border border-slate-200">{query.data.items.map(item => <article key={item.id} className="flex flex-col gap-2 p-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="min-w-0">
+      <div className="@container mt-3 divide-y divide-slate-200 rounded-lg border border-slate-200">{query.data.items.map(item => <article key={item.id} className="flex flex-col gap-2 p-3 @3xl:flex-row @3xl:items-center @3xl:justify-between">
+        <div className="min-w-0 flex-1">
           <p className="font-medium text-slate-900">{item.displayName} <span className="text-xs text-slate-500">· {item.rowType === 'SHARED_VIEWING' ? 'Điểm xem chung' : 'Cá nhân'}</span></p>
           <p className="break-all text-sm text-slate-600">{item.email}</p>
           <p className="text-[13px] text-slate-600">{item.revokedAt ? 'Đã thu hồi mã' : new Date(item.expiresAt) <= new Date() ? 'Mã đã hết hạn' : 'Mã còn hiệu lực'} · Hạn: {time(item.expiresAt)}</p>
@@ -194,7 +194,9 @@ export function InvitationPanel({ registrationId, rowVersion, tourRowVersion, va
           {reissueRequestLine(item.reissueRequest) && <p className={`text-[13px] ${item.reissueRequest?.state === 'PENDING' ? 'font-semibold text-[#1d4ed8]' : 'text-slate-600'}`}>{reissueRequestLine(item.reissueRequest)!.text}</p>}
           {resendRequestLine(item.resendRequest) && <p className={`text-[13px] ${item.resendRequest?.state === 'PENDING' ? 'font-semibold text-[#1d4ed8]' : 'text-slate-600'}`}>{resendRequestLine(item.resendRequest)!.text}</p>}
         </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
+        {/* The panel sits in a drawer narrower than the window: the row turns by its own width, and the buttons wrap
+            within half of it so the name and email always keep room. */}
+        <div className="flex flex-wrap gap-2 @3xl:max-w-[50%] @3xl:justify-end">
           <button className={buttonClass('secondary', 'sm')} disabled={!item.canSend || mutation.isPending} aria-label={`${actionName.resend} ${item.displayName}`} onClick={() => choose('resend', item)}>{item.resendRequest?.state === 'PENDING' ? 'Duyệt và gửi lại' : 'Gửi lại email'}</button>
           {item.canRejectResendRequest && <button className={buttonClass('secondary', 'sm')} disabled={requestMutation.isPending} aria-label={`Từ chối yêu cầu gửi lại của ${item.displayName}`} onClick={() => ask(item, true, 'resend')}>Từ chối gửi lại</button>}
           <button className={buttonClass('secondary', 'sm')} disabled={!item.canReissue || mutation.isPending} aria-label={`${actionName.reissue} ${item.displayName}`} onClick={() => choose('reissue', item)}>{item.reissueRequest?.state === 'PENDING' ? 'Duyệt và cấp mã mới' : 'Thu hồi và cấp mã mới'}</button>

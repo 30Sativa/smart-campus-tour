@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, Crosshair, Footprints, LoaderCircle, Map as MapIcon, Play, Scan, Square, Video, type LucideIcon } from 'lucide-react'
+import { ChevronDown, ChevronUp, Crosshair, Footprints, LoaderCircle, Map as MapIcon, Minimize2, Play, Scan, Square, Video, type LucideIcon } from 'lucide-react'
 import { mapConfigFor, mapToScenePose, type MapPose } from '../../digital-twin/map-config'
 import { twinFrameloop, useTwinVisibility } from '../../digital-twin/frameloop'
 import { useRobotTrails, type ScenePoint } from '../../digital-twin/trail'
+import { visibleAspect, type TwinViewInset } from '../../digital-twin/view-inset'
 import type { TwinFocus, TwinScreenPoint, TwinStopVote } from '../../digital-twin/TwinScene'
 import { useStable } from '../../staff/use-stable'
 import { useBallot } from '../../tour-vote/use-ballot'
@@ -11,7 +12,7 @@ import type { ViewerRobotPosition } from '../invitation/student-tour-view'
 import type { PoiDetail } from '../student-types'
 import { StopCard } from './StopCard'
 import {
-  VIEWER_ROBOT_ID, ballotStopId, countdownFraction, framePoints, placedPois, twinCalibrated, stopStatesOf, viewerStopViews, viewerTwinRobot, viewerTwinRoute, voteColumnsOf,
+  VIEWER_ROBOT_ID, ballotStopId, countdownFraction, framePoints, placedPois, twinCalibrated, viewerModelKey, stopStatesOf, viewerStopViews, viewerTwinRobot, viewerTwinRoute, voteColumnsOf,
   type PlacedPoi,
 } from './viewer-twin-model'
 
@@ -64,6 +65,8 @@ export type ViewerTwinProps = {
   variant?: 'card' | 'stage'
   /** Stage: where the robot is drawn on screen, null while it is not. */
   onRobotScreen?: (point: RobotScreenPoint | null) => void
+  /** Stage: how far the page's floating parts cover the canvas; the view centres on what is left (full-screen Twin). */
+  viewInset?: TwinViewInset | null
 }
 
 /**
@@ -74,7 +77,7 @@ export type ViewerTwinProps = {
  */
 export function ViewerTwin({
   tourId, pois, mapKey, ballot, locked, shared, onAskAi, collapsed, onToggle, currentPoiId = null, nextPoiId = null, robot, onFrameDelta,
-  preview = false, journey, title = 'Bản đồ 3D', closeLabel, variant = 'card', onRobotScreen,
+  preview = false, journey, title = 'Bản đồ 3D', closeLabel, variant = 'card', onRobotScreen, viewInset,
 }: ViewerTwinProps) {
   const scene = mapConfigFor(mapKey)?.scene
   const calibrated = twinCalibrated(mapKey)
@@ -93,7 +96,7 @@ export function ViewerTwin({
       ? <p className="st-vt__notice" role="status">Tuyến này chưa có bản đồ 3D đã hiệu chỉnh, bạn xem vị trí robot trên bản đồ 2D nhé.</p>
       : <ViewerTwinStage tourId={tourId} pois={pois} mapKey={mapKey} scene={scene} ballot={ballot} locked={locked} shared={shared}
         onAskAi={onAskAi} currentPoiId={currentPoiId} nextPoiId={nextPoiId} robot={preview ? undefined : robot} onFrameDelta={onFrameDelta} preview={preview} journey={preview ? journey : undefined}
-        onRobotScreen={stageView ? onRobotScreen : undefined} onClose={stageView ? onToggle : undefined} closeLabel={close} />)}
+        onRobotScreen={stageView ? onRobotScreen : undefined} viewInset={stageView ? viewInset : undefined} onClose={stageView ? onToggle : undefined} closeLabel={close} />)}
   </section>
 }
 
@@ -107,7 +110,7 @@ type StageProps = Omit<ViewerTwinProps, 'collapsed' | 'onToggle' | 'title' | 'ma
   preview: boolean
 }
 
-function ViewerTwinStage({ tourId, pois, mapKey, scene, ballot, locked, shared, onAskAi, currentPoiId, nextPoiId, robot, onFrameDelta, preview, journey, onRobotScreen, onClose, closeLabel }: StageProps) {
+function ViewerTwinStage({ tourId, pois, mapKey, scene, ballot, locked, shared, onAskAi, currentPoiId, nextPoiId, robot, onFrameDelta, preview, journey, onRobotScreen, viewInset, onClose, closeLabel }: StageProps) {
   const vote = useBallot(tourId, preview ? null : ballot)
   const [view, setView] = useState<TwinView>(preview ? 'wide' : 'follow')
   const following = view !== 'wide'
@@ -120,6 +123,16 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, ballot, locked, shared, 
   const viewsKey = JSON.stringify(views)
   const route = useStable(viewerTwinRoute(placed, views, scene), `${JSON.stringify(placed.map(poi => [poi.id, poi.title, poi.mapPose]))}|${viewsKey}`)
   const stopStates = useStable(stopStatesOf(views), viewsKey)
+  const inset = useStable(viewInset ?? null, viewInset ? `${viewInset.top},${viewInset.right},${viewInset.bottom},${viewInset.left}` : '')
+  // A shot of several points fits the part of the screen the page's panels leave uncovered: its shape, and its height
+  // against the field of view, which is set over the whole canvas.
+  const frameShot = (points: ScenePoint[]) => {
+    const width = window.innerWidth, height = Math.max(1, window.innerHeight)
+    const shot = framePoints(points, visibleAspect(width, height, inset))
+    if (!shot || !inset) return shot
+    const visibleHeight = Math.max(height * 0.35, height - Math.max(0, inset.top) - Math.max(0, inset.bottom))
+    return { ...shot, distance: shot.distance * height / visibleHeight }
+  }
   const voteColumns = useStable(voteColumnsOf(views), viewsKey)
 
   const position = robot?.position ?? null
@@ -182,7 +195,7 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, ballot, locked, shared, 
     setFramedBallot(ballotKey)
     const spots = candidates.map(poi => mapToScenePose(poi.mapPose, scene.transform).position)
       .map(([x, , z]) => [x, scene.groundY ?? 0, z] as [number, number, number])
-    const shot = framePoints(point ? [...spots, point] : spots, window.innerWidth / Math.max(1, window.innerHeight))
+    const shot = frameShot(point ? [...spots, point] : spots)
     if (shot) {
       setBallotShot(true)
       setFocus(value => ({ id: (value?.id ?? 0) + 1, ...shot }))
@@ -234,6 +247,8 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, ballot, locked, shared, 
     : !position ? 'Robot chưa báo vị trí.'
       : !twinRobot ? 'Robot chưa báo vị trí trên bản đồ của tuyến này.'
         : position.stale ? 'Vị trí robot đã cũ, đang chờ cập nhật.' : null
+  // The model the Tour's map is fitted to; this stage only mounts for a calibrated map, so it always has one.
+  const modelKey = viewerModelKey(mapKey) ?? undefined
   const robotLabel = twinRobot ? ', có robot dẫn tour' : ''
   // Choosing a view again puts the camera back on it, so a viewer who dragged away has one way home.
   const chooseView = (next: TwinView) => {
@@ -242,7 +257,7 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, ballot, locked, shared, 
     if (next === 'wide') {
       const spots = placed.map(poi => mapToScenePose(poi.mapPose, scene.transform).position)
         .map(([x, , z]) => [x, scene.groundY ?? 0, z] as [number, number, number])
-      const shot = framePoints(point ? [...spots, point] : spots, window.innerWidth / Math.max(1, window.innerHeight))
+      const shot = frameShot(point ? [...spots, point] : spots)
       if (shot) setFocus(value => ({ id: (value?.id ?? 0) + 1, ...shot }))
     } else if (point) setFocus(value => ({ id: (value?.id ?? 0) + 1, position: point }))
   }
@@ -265,15 +280,16 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, ballot, locked, shared, 
         {replayAt === null ? 'Xem lại hành trình' : 'Dừng xem lại'}
       </button>}
       {onClose && <button type="button" className="st-icon-btn st-vt__tool" aria-label={closeLabel} title={closeLabel} onClick={onClose}>
-        <Video size={18} aria-hidden="true" />
+        {/* Around the Tour the 3D map folds back into its card; on the live page it gives the stage back to the video. */}
+        {preview ? <Minimize2 size={18} aria-hidden="true" /> : <Video size={18} aria-hidden="true" />}
       </button>}
     </div>}
     <div ref={stage} className="st-vt__stage" data-frameloop={frameloop}>
       <div className="st-vt__canvas" role="img" aria-label={`Bản đồ 3D với ${placed.length} điểm dừng${robotLabel}`}>
         <Suspense fallback={<p className="st-vt__loading"><LoaderCircle size={16} className="st-vt__spin" aria-hidden="true" />Đang tải bản đồ 3D…</p>}>
-          <TwinScene modelKey="nvh-v3" robots={robots} route={route} showRoute selectedStopId={selectedId} overhead={overhead} showLabels
+          <TwinScene modelKey={modelKey} robots={robots} route={route} showRoute selectedStopId={selectedId} overhead={overhead} showLabels
             focus={focus} frameloop={frameloop} follow={follow} trails={showTrail ? trails : undefined}
-            onSelectStop={setSelectedId} stopStates={stopStates} voteColumns={voteColumns} stopVotes={stopVotes} onVoteStop={voteStop} countdown={countdown} onFrameDelta={onFrameDelta} onCameraInteraction={setDragging} projectPoint={projectPoint} />
+            onSelectStop={setSelectedId} stopStates={stopStates} voteColumns={voteColumns} stopVotes={stopVotes} onVoteStop={voteStop} countdown={countdown} onFrameDelta={onFrameDelta} onCameraInteraction={setDragging} projectPoint={projectPoint} viewInset={inset} />
         </Suspense>
       </div>
       {!preview && vote.phase === 'PAUSED' && <p className="st-vt__overlay" role="status">{VOTE_PAUSED_TEXT}</p>}

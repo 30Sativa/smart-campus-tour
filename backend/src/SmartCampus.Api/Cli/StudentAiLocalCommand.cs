@@ -5,8 +5,6 @@ using SmartCampus.Infrastructure.Persistence;
 
 namespace SmartCampus.Api.Cli;
 
-internal sealed class StudentAiLocalSetupException(string message) : Exception(message);
-
 /// <summary>Explicit local browser test fixture; never changes the configured product database.</summary>
 internal static class StudentAiLocalCommand
 {

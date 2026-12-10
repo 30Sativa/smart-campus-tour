@@ -80,6 +80,26 @@ public sealed class RobotSelfLoadMapTests
     }
 
     [Fact]
+    public async Task Poll_DeliversALoadMapAssignedBeforeTheRobotEverConnected_WhenItFirstPolls()
+    {
+        // Assigned while the MiniPC had no key installed; the robot polls for the first time a day later.
+        var robot = new Robot { Id = Guid.NewGuid(), RobotCode = "AMR-07", SourceType = "PHYSICAL" };
+        var loadMap = RobotCommand.LoadMap(robot.Id, Guid.NewGuid(), "betea-v2", "map", ShaA, T0, null);
+        var clock = new FixedClock(T0.AddDays(1));
+        var state = new TourRepoState(loadMap);
+        var handler = new PollRobotCommandCommandHandler(
+            state.CreateProxy(), ThrowProxy<IRegistrationRepository>(), RouteRevisionsProxy(robot),
+            new StubTelemetryStore(), new FleetCommandSettings(enabled: false, legResultTimeoutSeconds: 60), clock);
+
+        var stream = Guid.NewGuid();
+        var polled = await handler.Handle(new PollRobotCommandCommand("AMR-07", stream), CancellationToken.None);
+        Assert.Equal(loadMap.Id, polled.Command?.Id);
+        Assert.Equal(RobotCommandStates.Delivered, loadMap.State);
+        Assert.Equal(T0.AddDays(1), loadMap.DeliveredAt);
+        Assert.Null(state.LastFailure);
+    }
+
+    [Fact]
     public async Task ReportResult_LoadMapArrivedUpdatesLoaded_AndFailedRecordsErrorWithoutChangingLoaded()
     {
         var clock = new FixedClock(T0);
@@ -123,33 +143,32 @@ public sealed class RobotSelfLoadMapTests
     }
 
     [Fact]
-    public async Task Sweeper_ExpiresOrFailsTimedOutLoadMapWithLoadTimeout_WithoutTouchingAnyTour()
+    public async Task Sweeper_NeverExpiresAnUndeliveredLoadMap_AndFailsADeliveredOneLoadTimeoutAfterDelivery_WithoutTouchingAnyTour()
     {
         var settings = new FleetCommandSettings(legResultTimeoutSeconds: 60);
         var robot = new Robot { Id = Guid.NewGuid(), RobotCode = "AMR-01", SourceType = "PHYSICAL" };
 
-        // 1. PENDING past LegResultTimeout -> EXPIRED + LOAD_TIMEOUT
+        // 1. PENDING (robot never connected, or awaiting its map) has no clock: still open a day later.
         var pending = RobotCommand.LoadMap(robot.Id, Guid.NewGuid(), "campus-v1", "map", ShaA, T0, null);
-        Assert.Null(RobotCommandTimeouts.Decide(pending, null, T0.AddSeconds(59), settings));
-        var pendingDecision = RobotCommandTimeouts.Decide(pending, null, T0.AddSeconds(61), settings);
-        Assert.Equal(new RobotCommandTimeout(RobotCommandStates.Expired, RobotCommandTimeouts.LoadTimeout), pendingDecision);
+        Assert.Null(RobotCommandTimeouts.Decide(pending, null, T0.AddSeconds(61), settings));
+        Assert.Null(RobotCommandTimeouts.Decide(pending, null, T0.AddDays(1), settings));
 
-        var clock = new FixedClock(T0.AddSeconds(61));
+        var clock = new FixedClock(T0.AddDays(1));
         var state = new TourRepoState(pending);
         var sweeper = new SweepRobotCommandCommandHandler(
             state.CreateProxy(), ThrowProxy<IRegistrationRepository>(), RouteRevisionsProxy(robot), new StubTelemetryStore(), settings, clock);
-        Assert.True(await sweeper.Handle(new SweepRobotCommandCommand(pending.Id), CancellationToken.None));
-        Assert.Equal(RobotCommandStates.Expired, pending.State);
-        Assert.Equal("LOAD_TIMEOUT", pending.ReasonCode);
-        Assert.False(pending.IsOpen);
-        Assert.Equal("LOAD_TIMEOUT", state.LastFailure?.Reason);
+        Assert.False(await sweeper.Handle(new SweepRobotCommandCommand(pending.Id), CancellationToken.None));
+        Assert.Equal(RobotCommandStates.Pending, pending.State);
+        Assert.True(pending.IsOpen);
+        Assert.Null(state.LastFailure);
 
-        // 2. ACCEPTED past LegResultTimeout -> FAILED + LOAD_TIMEOUT (never UNKNOWN, never touches Tour)
+        // 2. Delivered: the clock runs from DeliveredAt, also once accepted -> FAILED + LOAD_TIMEOUT (never UNKNOWN).
         var accepted = RobotCommand.LoadMap(robot.Id, Guid.NewGuid(), "campus-v1", "map", ShaA, T0, null);
-        accepted.Deliver(Guid.NewGuid(), T0.AddSeconds(1));
-        accepted.Accept(T0.AddSeconds(2));
+        accepted.Deliver(Guid.NewGuid(), T0.AddHours(1));
+        accepted.Accept(T0.AddHours(1).AddSeconds(50));
+        Assert.Null(RobotCommandTimeouts.Decide(accepted, null, T0.AddHours(1).AddSeconds(59), settings));
         state.Current = accepted;
-        clock.Now = T0.AddSeconds(63);
+        clock.Now = T0.AddHours(1).AddSeconds(61);
         Assert.True(await sweeper.Handle(new SweepRobotCommandCommand(accepted.Id), CancellationToken.None));
         Assert.Equal(RobotCommandStates.Failed, accepted.State);
         Assert.Equal(RobotCommandStates.Failed, accepted.Outcome);
@@ -355,11 +374,13 @@ public sealed class RobotSelfLoadMapTests
         public void Add(MapDeploymentCheck deploymentCheck) => Checks.Add(deploymentCheck);
         public void AddAuditLog(AuditLog auditLog) { }
         public Task<IReadOnlyList<MapArea>> ListMapAreasAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<MapAreaOption>> ListMapAreaOptionsAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<MapArea?> LockAreaAsync(string areaKey, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task LockNewAreaNamesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<MapArea?> GetAreaAsync(string areaKey, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<MapVersion?> FindMapUploadRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<int> GetNextMapVersionAsync(string areaKey, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<MapVersion?> FindLatestMapVersionAsync(string areaKey, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<int?> FindVersionNumberByPackageAsync(string areaKey, byte[] packageSha256, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<ActiveMapPackageMatch?> FindActiveVersionByPackageAsync(byte[] packageSha256, Guid? excludeMapVersionId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<MapVersion>> ListMapVersionsAsync(string? areaKey, int take, bool includeRetired, CancellationToken cancellationToken) => throw new NotSupportedException();

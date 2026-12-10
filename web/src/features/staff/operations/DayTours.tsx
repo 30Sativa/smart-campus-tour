@@ -1,3 +1,4 @@
+import { ArrowRight } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import { FilterChips, LoadingPanel, PanelHead, panelClass } from '../../../components/ui/ConsolePrimitives'
 import { campusDateKey, formatDate, formatTime } from '../../../components/ui/date-time'
@@ -52,7 +53,7 @@ export function UpcomingTours({ upcoming }: { upcoming: ReturnType<typeof useUpc
   const ahead = (upcoming.data?.data ?? []).filter(tour => !ENDED.includes(tour.state) && keep(tour))
   return <section className={panelClass} aria-label="Tour sắp tới">
     <PanelHead title="Sắp tới" description="Tour chưa kết thúc trong 7 ngày tới."
-      action={<Link to="/staff/schedule" className={buttonClass('ghost', 'sm')}>Xem lịch</Link>} />
+      action={<Link to="/staff/schedule" className={`${buttonClass('ghost', 'sm')} shrink-0`}><ArrowRight size={14} aria-hidden="true" />Xem lịch</Link>} />
     {upcoming.isPending ? <div className="p-4"><LoadingPanel /></div>
       : upcoming.isError ? <div className="p-4"><ErrorPanel error={new Error(tourError(upcoming.error))} onRetry={() => void upcoming.refetch()} /></div>
       : ahead.length === 0 ? <EmptyState variant="empty" title="Chưa có Tour nào trong 7 ngày tới." />
@@ -76,7 +77,7 @@ function RobotReport({ robotCode, snapshot }: { robotCode: string; snapshot: Fle
 function TourTable({ label, tours, dated = false }: { label: string; tours: TourSummary[]; dated?: boolean }) {
   const snapshot = useFleetTelemetry()
   const { isMine } = useMineFilter()
-  const cell = 'min-w-0 text-[13px] align-middle @min-[660px]:px-3 @min-[660px]:py-3'
+  const cell = 'min-w-0 text-sm text-[#334155] align-middle @min-[660px]:px-4 @min-[660px]:py-3'
   return <div className="@container"><table role="table" className="block w-full text-left @min-[660px]:table" aria-label={label}>
     <thead role="rowgroup" className="sr-only border-b border-slate-200 @min-[660px]:not-sr-only">
       <tr role="row">{[dated ? 'Ngày giờ' : 'Giờ', 'Tour', 'Robot', 'Đoàn', 'Trạng thái', 'Bước tiếp theo'].map(head => <th role="columnheader" key={head} scope="col" className={thClass}>{head}</th>)}</tr>
@@ -86,18 +87,18 @@ function TourTable({ label, tours, dated = false }: { label: string; tours: Tour
       const robotCode = tour.reservation?.robotCode
       return <tr key={tour.id} role="row" className={`${rowClass} grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 px-4 py-3 @min-[660px]:table-row`}>
         <td role="cell" className={`${cell} font-semibold tabular-nums whitespace-nowrap`}>
-          {dated && <span className="mr-1 block text-xs text-slate-600 @min-[660px]:inline">{formatDate(tour.scheduledStartAt).slice(0, 5)}</span>}
+          {dated && <span className="mr-1 block text-xs text-slate-600 @min-[660px]:inline @min-[660px]:text-sm @min-[660px]:text-[#1e293b]">{formatDate(tour.scheduledStartAt, { weekday: 'short' }).slice(0, -5)}<span aria-hidden="true" className="hidden @min-[660px]:inline"> ·</span></span>}
           {formatTime(tour.scheduledStartAt)}
         </td>
         <td role="cell" className={`${cell} col-span-2 break-words`}>
-          <Link to={`/staff/manage/tours/${tour.id}`} className="block font-semibold text-slate-900 underline-offset-2 hover:text-sky-800 hover:underline focus-visible:outline-2 focus-visible:outline-sky-800">{tour.name}</Link>
+          <Link to={`/staff/manage/tours/${tour.id}`} className="block font-semibold text-[#1e293b] underline-offset-2 hover:text-sky-800 hover:underline focus-visible:outline-2 focus-visible:outline-sky-800">{tour.name}</Link>
           {tour.routeName && <span className="block text-xs text-slate-600">{tour.routeName}</span>}
           <span className="block text-xs text-slate-600">{operatorLabel(tour, isMine(tour))}</span>
         </td>
-        <td role="cell" className={`${cell} col-span-2`}>{robotCode ? <span className="flex flex-wrap items-center gap-1 @min-[660px]:flex-col @min-[660px]:items-start"><span className="text-xs font-medium">{robotCode}</span>{!dated && !ENDED.includes(tour.state) && <RobotReport robotCode={robotCode} snapshot={snapshot} />}</span> : '-'}</td>
+        <td role="cell" className={`${cell} col-span-2`}>{robotCode ? <span className="flex flex-wrap items-center gap-1 @min-[660px]:flex-col @min-[660px]:items-start"><span className="font-mono text-[12.5px]">{robotCode}</span>{!dated && !ENDED.includes(tour.state) && <RobotReport robotCode={robotCode} snapshot={snapshot} />}</span> : '-'}</td>
         <td role="cell" className={`${cell} text-right tabular-nums whitespace-nowrap @min-[660px]:text-left`}>{tour.registrationCount} đoàn</td>
         <td role="cell" className={`${cell} col-span-2 self-center`}><TourStateBadge tour={tour} /></td>
-        <td role="cell" className={`${cell} text-right`}><Link to={step.to} className={buttonClass('secondary', 'sm')}>{step.label}</Link></td>
+        <td role="cell" className={`${cell} text-right`}><Link to={step.to} className="inline-flex min-h-8 items-center rounded-md font-semibold whitespace-nowrap text-[#2d78a9] underline-offset-2 transition-colors duration-150 hover:text-[#1f5f88] hover:underline focus-visible:outline-2 focus-visible:outline-sky-800 motion-reduce:transition-none">{step.label}</Link></td>
       </tr>
     })}</tbody>
   </table></div>

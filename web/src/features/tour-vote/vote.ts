@@ -101,6 +101,16 @@ export function leadingCandidate(ballot: TourBallot, leadingStopId?: string | nu
   return ballot.candidates.find(candidate => candidate.stopId === leadingStopId) ?? null
 }
 
+/**
+ * One line about a candidate: the first sentence of its stop's description, so two choices can be told apart at a
+ * glance (ADR-0091 update 2026-12-10). The stop is matched by revision stop id, else by POI id; '' when none says more.
+ */
+export function candidateSummary(candidate: BallotCandidate, stops: { id: string; stopId?: string | null; description: string }[]): string {
+  const stop = stops.find(item => (item.stopId && item.stopId === candidate.stopId) || item.id === candidate.poiId)
+  const text = stop?.description.trim() ?? ''
+  return text.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? text
+}
+
 /** Why a Viewer cannot vote while the fallback video plays (ADR-0075). */
 export const VOTE_PAUSED_TEXT = 'Đang phát bản ghi hành trình nên tạm dừng bầu chọn. Bạn bầu lại được khi hình trực tiếp trở lại.'
 

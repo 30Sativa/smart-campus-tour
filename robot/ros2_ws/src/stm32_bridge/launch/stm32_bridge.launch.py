@@ -176,18 +176,20 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'send_rate_hz',
             default_value='20.0',
-            description='How often to send commands to the STM32.'),
+            description='How often the bridge reads feedback and repeats the current command to the '
+                        'STM32 (keepalive). A new /cmd_vel is sent as it arrives '
+                        '(robot/docs/nav2-baseline-v4.md).'),
         DeclareLaunchArgument(
             'cmd_timeout',
             default_value='0.5',
             description='Send stop if no /cmd_vel arrives for this many seconds.'),
         DeclareLaunchArgument(
             'invert_left',
-            default_value='false',
+            default_value='true',
             description='Invert left wheel command sign for the installed drivetrain.'),
         DeclareLaunchArgument(
             'invert_right',
-            default_value='false',
+            default_value='true',
             description='Invert right wheel command sign for the installed drivetrain.'),
         DeclareLaunchArgument(
             'odom_invert_left',

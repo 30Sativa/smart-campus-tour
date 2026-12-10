@@ -3,6 +3,7 @@
  * tests read it. The state of each stop comes from the server (progress, locks, ballot), never from the stop order.
  */
 import type { RouteStop, StopStatus } from '../../../api/contracts/staff'
+import type { CampusModelKey } from '../../digital-twin/campus-model'
 import { mapConfigFor, type MapConfig, type MapPose } from '../../digital-twin/map-config'
 import type { TwinLeg, TwinRobot, TwinRoute } from '../../digital-twin/TwinScene'
 import { stopTwinState, type BallotLockedStop, type StopTwinState, type StopTwinView, type TourBallot } from '../../tour-vote/vote'
@@ -15,11 +16,18 @@ const ROBOT_COLOR = '#2f62b8'
 export type PlacedPoi = PoiDetail & { mapPose: MapPose }
 export type ViewerScene = NonNullable<MapConfig['scene']>
 
-/** The route's map is fitted to the 3D campus model, so the Twin can draw on it; otherwise the 2D map stands in. */
-export function twinCalibrated(mapKey: string | null | undefined): boolean {
+/** The 3D models a route's map can be fitted to: the Viewer draws the one its Tour's map is on, never another. */
+const VIEWER_MODELS: readonly CampusModelKey[] = ['nvh-v3', 'fpt-hcm-f1', 'fpt-beta']
+
+/** The 3D model the route's map is fitted to (NVH, FPT HCM floor 1 or Beta café), null when it has none. */
+export function viewerModelKey(mapKey: string | null | undefined): CampusModelKey | null {
   const scene = mapConfigFor(mapKey)?.scene
-  return Boolean(mapKey && scene?.calibrated && scene.modelKey === 'nvh-v3')
+  const model = scene?.modelKey
+  return mapKey && scene?.calibrated && model && VIEWER_MODELS.includes(model) ? model : null
 }
+
+/** The route's map is fitted to a 3D model, so the Twin can draw on it; otherwise the 2D map stands in. */
+export const twinCalibrated = (mapKey: string | null | undefined): boolean => viewerModelKey(mapKey) !== null
 
 /** POIs the robot can be drawn at: those with a pose in the route's map. */
 export const placedPois = (pois: PoiDetail[]): PlacedPoi[] => pois.filter((poi): poi is PlacedPoi => Boolean(poi.mapPose))

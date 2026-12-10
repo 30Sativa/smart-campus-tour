@@ -4,7 +4,7 @@ import type { TourBallot } from '../../tour-vote/vote'
 import type { ViewerRobotPosition } from '../invitation/student-tour-view'
 import type { PoiDetail } from '../student-types'
 import {
-  VIEWER_ROBOT_ID, ballotStopId, countdownFraction, framePoints, placedPois, stopStatesOf, viewerStopViews, viewerTwinRobot, viewerTwinRoute, voteColumnsOf,
+  VIEWER_ROBOT_ID, ballotStopId, countdownFraction, framePoints, placedPois, stopStatesOf, twinCalibrated, viewerModelKey, viewerStopViews, viewerTwinRobot, viewerTwinRoute, voteColumnsOf,
 } from './viewer-twin-model'
 
 const scene = mapConfigFor('map2-v1')!.scene!
@@ -16,6 +16,20 @@ const ballot: TourBallot = {
 const position: ViewerRobotPosition = { pose: { x: 1, y: 2, yaw: Math.PI / 2 }, headYaw: Math.PI, stale: false, at: '2026-12-08T03:00:00Z', mapKey: 'map2-v1' }
 
 describe('viewer twin model (ADR-0091)', () => {
+  it('picks the 3D model the Tour map is fitted to, and none for a map without one', () => {
+    expect(viewerModelKey('map2-v1')).toBe('nvh-v3')
+    expect(viewerModelKey('test123-v1')).toBe('nvh-v3')
+    expect(viewerModelKey('tang-1-khu-1-v1')).toBe('fpt-hcm-f1')
+    expect(viewerModelKey('betea-v2')).toBe('fpt-beta')
+    expect(viewerModelKey('beta-v1')).toBe('fpt-beta')
+    // Not fitted (campus_v1), fitted to no campus model (the Gazebo preview), unknown or missing: the 2D map stands in.
+    for (const mapKey of ['campus_v1', 'map3d-preview-v1', 'unknown-v9', null, undefined]) {
+      expect(viewerModelKey(mapKey)).toBeNull()
+      expect(twinCalibrated(mapKey)).toBe(false)
+    }
+    expect(twinCalibrated('betea-v2')).toBe(true)
+  })
+
   it('names each stop from the server progress, the snapshot current/next and the ballot', () => {
     const pois = [poi('a', { stopId: 'sa', progress: 'CURRENT' }), poi('b', { stopId: 'sb', progress: 'REMAINING' }), poi('c', { stopId: 'sc' }), poi('d', { progress: 'VISITED' })]
     const views = viewerStopViews(pois, ballot, [], null, null)

@@ -13,6 +13,7 @@
     max_angular_speed: 0.05
     nomotion_updates: 5         # AMCL request_nomotion_update calls after the pose is set
     converge_timeout: 10.0
+    search_timeout: 90.0        # s, the scan search (child process); longer -> ERROR, set the pose by hand
     accept_cov_xy: 0.09         # LOCALIZED only below these AMCL variances (fleet_bridge uses
     accept_cov_yaw: 0.05        # the same limits for "localized")
     agree_xy: 0.30              # and when AMCL stays this close to the published pose

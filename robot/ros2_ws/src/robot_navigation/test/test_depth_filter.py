@@ -8,7 +8,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from robot_navigation.depth_filter_core import (  # noqa: E402
-    chain, lidar_grid, pose_at, quat_matrix, scan_points, to_odom, unexplained)
+    agreement, chain, lidar_grid, pose_at, quat_matrix, scan_points, to_odom, unexplained)
 
 RES, HALF, TOL = 0.04, 4.0, 0.08
 IDENT = (np.eye(3), np.zeros(3))
@@ -75,3 +75,18 @@ def test_odom_poses_and_transform():
     assert pose_at(hist, 10.12) == (0.02, 0.0, 0.0)
     assert pose_at(hist, 11.0) is None and pose_at([], 10.0) is None
     assert to_odom((1.0, 2.0, math.pi / 2), np.array([[1.0, 0.0]])) == pytest.approx(np.array([[1.0, 3.0]]))
+
+
+def test_agreement_tells_a_turned_camera_from_a_well_mounted_one():
+    # a wall 2 m ahead, 2 m wide, seen by the LiDAR and by the camera at the LiDAR's height
+    wall_xy = np.array([[2.0, y] for y in np.arange(-1.0, 1.001, 0.01)])
+    pts = np.column_stack([wall_xy, np.full(len(wall_xy), 0.473)])
+    share, n = agreement(pts, wall_xy, 0.473)
+    assert n == len(wall_xy) and share > 0.95
+    a = math.radians(8.25)                                         # the robot's mount error, 26/11/2026
+    R = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]])
+    turned = np.column_stack([pts[:, :2] @ R.T, pts[:, 2]])
+    share_t, _ = agreement(turned, wall_xy, 0.473)
+    assert share_t < 0.5
+    # points off the LiDAR's height are not compared
+    assert agreement(np.column_stack([wall_xy, np.full(len(wall_xy), 0.2)]), wall_xy, 0.473) == (pytest.approx(float('nan'), nan_ok=True), 0)

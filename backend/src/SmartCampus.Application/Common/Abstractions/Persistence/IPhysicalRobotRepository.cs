@@ -6,6 +6,8 @@ public interface IPhysicalRobotRepository
 {
     Task<IReadOnlyList<Robot>> ListPhysicalRobotsAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<RobotCommand>> ListOpenLoadMapCommandsAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<RobotCommand>> ListOpenNavCommandsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<RobotCommand>>([]);
     Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksAsync(CancellationToken cancellationToken);
     /// <summary>
     /// SCHEDULED or READY Tours that have not begun running, starting in [<paramref name="from"/>, <paramref name="to"/>), with
@@ -21,7 +23,3 @@ public interface IPhysicalRobotRepository
     /// </summary>
     Task<bool> TryInsertRegisteredRobotAsync(Robot robot, AuditLog auditLog, CancellationToken cancellationToken);
 }
-
-/// <summary>What the shared robot rule needs to judge an upcoming Tour: its robot, revision and the revision's map with its area.</summary>
-public sealed record UpcomingTourTarget(Guid TourId, string TourName, DateTimeOffset ScheduledStartAt, Guid RobotId,
-    RouteRevision Revision, MapVersion Map);

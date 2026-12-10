@@ -4,12 +4,6 @@ using SmartCampus.Infrastructure.Integrations.FleetSync;
 
 namespace SmartCampus.Api.Cli;
 
-internal sealed record FleetRobotProvisionArguments(
-    bool Requested,
-    string? RobotCode,
-    string[] HostArguments,
-    string? Error);
-
 internal static class FleetRobotProvisionCommand
 {
     public const string Argument = "--provision-fleet-robot";

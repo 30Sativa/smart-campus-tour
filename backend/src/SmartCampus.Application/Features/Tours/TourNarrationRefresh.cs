@@ -6,21 +6,6 @@ using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours;
 
-/// <summary>One stop of a Tour and the narration it would say: the Tour's snapshot and the POI's newest approved text.</summary>
-public sealed record TourNarrationStopView(Guid StopId, int StopOrder, string Name, string? CurrentText,
-    string? ApprovedText, int? ApprovedRevisionNumber, bool HasNewer);
-
-/// <summary>
-/// ADR-0067: whether a Tour still to run can take the newest approved narration of its POIs. <see cref="BlockedCode"/>
-/// is null when it can; otherwise one of <see cref="TourNarrationRefresh"/>'s codes, with a sentence for Staff.
-/// </summary>
-public sealed record TourNarrationStatus(Guid TourId, Guid? RouteRevisionId, int? RouteRevisionNumber, bool CanRefresh,
-    string? BlockedCode, string? BlockedReason, IReadOnlyList<TourNarrationStopView> Stops);
-
-/// <summary>The Tour now runs <see cref="RouteRevisionId"/>; <see cref="UpdatedStops"/> name the stops whose text changed.</summary>
-public sealed record TourNarrationRefreshResult(Guid Id, Guid RouteRevisionId, int RouteRevisionNumber,
-    IReadOnlyList<string> UpdatedStops);
-
 /// <summary>
 /// ADR-0067. A Tour keeps the narration snapshotted in its route revision (ADR-0060). Before Start, Staff may move it to
 /// a revision of the same route that differs only in narration: same map, start, end, POI revisions, order, dwell and

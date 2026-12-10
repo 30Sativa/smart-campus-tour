@@ -60,6 +60,9 @@ content is small.
   pack fits the prompt budget, the whole relevant pack is placed in the prompt
   with the current POI first; no vector database or embeddings. Keyword/BM25
   retrieval is added only when the pack exceeds that budget.
+  *(Amended by proposed [ADR-0093](0093-assistant-hybrid-retrieval.md), 2026-12-09: BM25 or hybrid
+  BM25 + embedding retrieval is available behind `AI_RETRIEVAL`; the default `auto` keeps the full pack while it
+  fits the 24 000-character budget and switches to retrieval above it.)*
 - Quality is measured by an evaluation set of real-style questions
   (in-scope, out-of-scope, follow-up, robot-command, prompt-injection,
   unaccented/slang). An offline run with recorded responses is part of

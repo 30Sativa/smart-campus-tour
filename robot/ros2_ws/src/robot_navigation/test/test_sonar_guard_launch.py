@@ -168,10 +168,8 @@ def test_collision_monitor_config_contract():
     assert 1.0 <= poly['time_before_collision'] <= 2.5
     # Sonar only, relative topics (resolved in the robot namespace), plus the memory.
     sources = cm['observation_sources']
-    assert sources == ['sonar1', 'sonar2', 'sonar3', 'sonar4', 'memory']
-    for i in range(1, 5):
-        assert cm[f'sonar{i}'] == {'type': 'range', 'topic': f'ultrasonic/sonar{i}/range',
-                                   'obstacles_angle': cm[f'sonar{i}']['obstacles_angle']}
+    assert sources == ['memory']                 # sonar-only points + held arcs, from sonar_memory
+    assert not any(k.startswith('sonar') for k in cm)
     assert cm['memory']['type'] == 'pointcloud' and cm['memory']['topic'] == 'sonar_guard/memory'
     assert cm['memory']['min_height'] <= 0.10 <= cm['memory']['max_height']   # sonar_memory point_z
     # A silent source is ignored after source_timeout (fail-open to the LiDAR baseline),

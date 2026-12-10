@@ -121,6 +121,31 @@ public sealed class MapPackageActiveUniquenessTests
         Assert.Equal("MAP_AREA_NAME_CONFLICT", nameConflict.Code);
     }
 
+    [Fact]
+    public async Task Upload_to_an_existing_area_is_an_edit_of_its_newest_version_and_a_new_area_has_no_source()
+    {
+        var harness = new Harness();
+
+        var v1 = await harness.UploadAsync("lib", "Thư viện", CreateMapPackage("lib-1"));
+        Assert.Equal((MapVersionSources.Upload, null, null), (v1.Source, v1.SourceMapVersionId, v1.SourceVersionNumber));
+
+        var v2 = await harness.UploadAsync("lib", "Thư viện", CreateMapPackage("lib-2"));
+        var v3 = await harness.UploadAsync("lib", "Thư viện", CreateMapPackage("lib-3"));
+        Assert.Equal((3, MapVersionSources.Edited, v2.Id, 2), (v3.VersionNumber, v3.Source, v3.SourceMapVersionId, v3.SourceVersionNumber));
+        Assert.Equal(v2.Id, harness.Repository.Versions.Single(v => v.Id == v3.Id).SourceMapVersionId);
+
+        // The newest by VersionNumber counts even when it is retired: the new version follows it.
+        await harness.RetireAsync(v3.Id, v3.RowVersion, "Bản quét lỗi");
+        var v4 = await harness.UploadAsync("lib", "Thư viện", CreateMapPackage("lib-4"));
+        Assert.Equal((v3.Id, 3), (v4.SourceMapVersionId, v4.SourceVersionNumber));
+
+        // A retry with the same requestId answers the stored version, not a second edit.
+        var requestId = Guid.NewGuid();
+        var v5 = await harness.UploadAsync("lib", "Thư viện", CreateMapPackage("lib-5"), requestId);
+        Assert.Equal(v5.Id, (await harness.UploadAsync("lib", "Thư viện", CreateMapPackage("lib-5"), requestId)).Id);
+        Assert.Equal(5, harness.Repository.Versions.Count(v => v.AreaKey == "lib"));
+    }
+
     private static byte[] CreateMapPackage(string marker)
     {
         var pgm = $"P2\n# {marker}\n4 4\n255\n254 254 254 254\n254 254 254 254\n254 254 254 254\n254 254 254 254\n";
@@ -201,6 +226,11 @@ public sealed class MapPackageActiveUniquenessTests
 
         public Task<IReadOnlyList<MapArea>> ListMapAreasAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<MapArea>>(Areas.ToArray());
+        public Task<IReadOnlyList<MapAreaOption>> ListMapAreaOptionsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<MapAreaOption>>(Areas
+                .Select(area => new MapAreaOption(area.AreaKey, area.DisplayName,
+                    Versions.Count(v => v.AreaKey == area.AreaKey && v.RetiredAt is null)))
+                .ToArray());
         public Task<RobotMapLoad?> ReadRobotMapLoadAsync(Guid robotId, CancellationToken cancellationToken) =>
             Task.FromResult<RobotMapLoad?>(null);
         public Task<RobotCommand?> FindOpenLoadMapAsync(Guid robotId, CancellationToken cancellationToken) =>
@@ -216,6 +246,9 @@ public sealed class MapPackageActiveUniquenessTests
 
         public Task<MapVersion?> FindMapUploadRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken) =>
             Task.FromResult(Versions.SingleOrDefault(v => v.UploadedByUserId == actorUserId && v.UploadRequestId == requestId));
+
+        public Task<MapVersion?> FindLatestMapVersionAsync(string areaKey, CancellationToken cancellationToken) =>
+            Task.FromResult(Versions.Where(v => v.AreaKey == areaKey).MaxBy(v => v.VersionNumber));
 
         public Task<int> GetNextMapVersionAsync(string areaKey, CancellationToken cancellationToken) =>
             Task.FromResult((Versions.Where(v => v.AreaKey == areaKey).Select(v => (int?)v.VersionNumber).Max() ?? 0) + 1);

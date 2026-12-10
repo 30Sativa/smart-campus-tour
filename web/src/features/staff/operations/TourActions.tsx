@@ -234,15 +234,15 @@ export function AutoAdvanceToggle({ detail, disabled }: { detail: TourDetails; d
   const blocked = auto.blockedReason?.split(',').map(id => checkInfo(id)).filter(info => info.group !== 'other').map(info => info.label).join(' · ')
   const save = (enabled: boolean) => set.mutateAsync({ id: detail.tour.id, enabled })
     .then(() => notify({ title: enabled ? 'Đã bật tự đi tiếp' : 'Đã tắt tự đi tiếp' }))
-  return <div className="rounded-xl border border-[#e2e8f0] px-3 py-2.5">
+  return <div>
     <label className="flex cursor-pointer items-center justify-between gap-3">
       <span className="min-w-0">
-        <span className="block text-[13px] font-semibold text-[#0f172a]">Tự đi tiếp khi hết giờ dừng</span>
+        <span className="block text-[13px] font-semibold text-[#1e293b]">Tự đi tiếp khi hết giờ dừng</span>
         <span className="block text-[11.5px] text-muted">Mặc định tắt. Robot chỉ tự đi khi mọi điều kiện di chuyển đạt; nếu không, nó đứng yên chờ bạn.</span>
         {set.isPending && <span role="status" className="mt-0.5 block text-[11.5px] font-semibold text-[#245e84]">Đang lưu…</span>}
       </span>
       {/* Turning it on lets the robot leave stops without a press, so it is confirmed first; turning it off (the safe side) is immediate. */}
-      <input type="checkbox" role="switch" checked={auto.enabled} disabled={disabled || set.isPending || confirming} className="size-5 shrink-0 accent-[#2563eb]"
+      <input type="checkbox" role="switch" checked={auto.enabled} disabled={disabled || set.isPending || confirming} className="relative h-[22px] w-10 shrink-0 cursor-pointer appearance-none rounded-full bg-[#cbd5e1] transition-colors duration-200 before:absolute before:top-0.5 before:left-0.5 before:size-[18px] before:rounded-full before:bg-white before:shadow-sm before:transition-transform before:duration-200 checked:bg-[#2563eb] checked:before:translate-x-[18px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none motion-reduce:before:transition-none"
         onChange={event => {
           set.reset()
           if (event.target.checked) setConfirming(true)
