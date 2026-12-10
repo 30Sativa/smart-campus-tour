@@ -148,6 +148,12 @@ polled in that round still meets the rules above (`BUSY` while a leg runs or the
 full). The round counts as healthy only when both the results and the poll succeeded;
 otherwise the next round backs off.
 
+A polled command the bridge cannot parse (a kind it does not know because this bridge is older than the
+backend, or a malformed field) is never dropped silently: if its `commandId` is a UUID the bridge queues
+`TERMINAL FAILED BAD_COMMAND` (`legId: null`, current `streamId`) like any other result, logs the kind and the
+reason, and remembers the id so a redelivery is not reported twice. Without a readable `commandId` it can only
+log `Poll response ignored`. Fix: update the bridge runtime, then start again.
+
 **Operating rule:** while `commands_enabled` is true, do not run `route_test.py` or send
 goals from RViz. One goal sender per robot (`docs/architecture.md` §3.5). `route_test.py`
 refuses to run, and any other goal trips the checks below.

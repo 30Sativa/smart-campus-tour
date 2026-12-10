@@ -1,0 +1,12 @@
+{
+  "success": true,
+  "message": "Current command.",
+  "data": {
+    "command": {
+      "commandId": "8c6eaf23-7a4b-4cb5-8d56-a7b8c9d0e105",
+      "kind": "StartNav",
+      "issuedAt": "2026-12-09T01:05:00.000+00:00"
+    }
+  },
+  "errors": null
+}
