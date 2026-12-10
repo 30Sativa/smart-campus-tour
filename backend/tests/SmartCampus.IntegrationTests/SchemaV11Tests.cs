@@ -274,7 +274,7 @@ public sealed class SchemaV11Tests
 
         await using var context = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseSqlServer(db.ConnectionString).Options);
-        var repository = new EfVersionedMapPoiRepository(context);
+        var repository = new EfMapVersionRepository(context);
         var latest = await repository.ListLatestDeploymentChecksForPhysicalRobotsAsync(default);
 
         Assert.Equal(2, latest.Count);
@@ -314,10 +314,11 @@ public sealed class SchemaV11Tests
         var sender = scope.ServiceProvider.GetRequiredService<ISender>();
         var map = await sender.Send(new CreateMapVersionCommand(Guid.Parse(Id(1)),
             new("pilot", "Pilot Area", Guid.NewGuid(), CreateMapPackage("-2, -2, 0"))));
+        await RobotReadinessTestSupport.AssignAndReportAsync(services, "physical_1", map.Id, Guid.Parse(Id(1)));
         await sender.Send(new RecordMapDeploymentCommand(Guid.Parse(Id(1)), map.Id,
-            new(Guid.NewGuid(), "physical_1", map.PackageSha256, true, true, "Manual localization and display check.")));
+            new(Guid.NewGuid(), "physical_1", map.PackageSha256, true, "Manual localization and display check.")));
         var proposal = await sender.Send(new CreatePoiProposalCommand(Guid.Parse(Id(2)),
-            new(Guid.NewGuid(), new(map.Id, "Library", "Entrance", null, -1.5m, -1.5m, 0m, "FRONT"))));
+            new(Guid.NewGuid(), new(map.Id, "Library", "Entrance", null, -1.5m, -1.5m, 0m, "FRONT"), PoiTestNarration.Draft)));
         proposal = await sender.Send(new SubmitPoiProposalCommand(Guid.Parse(Id(2)), proposal.Id,
             new(Guid.NewGuid(), 1, proposal.RowVersion)));
         await sender.Send(new RecordPoiVerificationCommand(Guid.Parse(Id(1)), proposal.Id, 1,
@@ -325,7 +326,7 @@ public sealed class SchemaV11Tests
         var verifiedPoiNavigationFingerprint = proposal.Revision.NavigationFingerprint;
         // A route needs at least two stops one metre apart (docs/lich-tour-theo-ca.md §2).
         var lab = await sender.Send(new CreatePoiProposalCommand(Guid.Parse(Id(2)),
-            new(Guid.NewGuid(), new(map.Id, "Lab", "Lab", null, -0.5m, -1.5m, 0m, "FRONT"))));
+            new(Guid.NewGuid(), new(map.Id, "Lab", "Lab", null, -0.5m, -1.5m, 0m, "FRONT"), PoiTestNarration.Draft)));
         lab = await sender.Send(new SubmitPoiProposalCommand(Guid.Parse(Id(2)), lab.Id, new(Guid.NewGuid(), 1, lab.RowVersion)));
         await sender.Send(new RecordPoiVerificationCommand(Guid.Parse(Id(1)), lab.Id, 1,
             new(Guid.NewGuid(), 1, lab.RowVersion, "physical_1", "PASS", true, true, true, true, null, "Manual POI PASS.")));
@@ -333,15 +334,15 @@ public sealed class SchemaV11Tests
 
         // ADR-0060: passed POIs without approved narration cannot join a route.
         var unapproved = await Assert.ThrowsAsync<ConflictException>(() => sender.Send(new SaveRouteRevisionCommand(Guid.Parse(Id(2)), null,
-            new(Guid.NewGuid(), 0, "Pilot", null, map.Id, -1.5m, -0.5m, 0m, "POSE", -0.5m, -0.5m, 0m,
+            new(Guid.NewGuid(), 0, "Pilot", null, map.Id, -1.5m, -0.5m, 0m, "POSE", -1.5m, -0.5m, 0m,
                 [new(proposal.Revision.Id, 30, [new("FRONT", 30)]), LabStop()]))));
         Assert.Equal("POI_NARRATION_NOT_APPROVED", unapproved.Code);
         Assert.Equal("POI Library chưa có thuyết minh đã duyệt.", unapproved.Message);
-        var libraryNarration = await NarrationSeed.ApproveAsync(request => sender.Send(request), Guid.Parse(Id(2)), participatingStaffId, proposal.Id, "Nội dung thuyết minh");
-        // A draft waiting for approval is not enough either.
-        await sender.Send(new SavePoiNarrationDraftCommand(Guid.Parse(Id(2)), lab.Id, new(Guid.NewGuid(), null, "Thuyết minh phòng lab", null)));
+        var libraryNarration = await NarrationSeed.ApproveAsync(request => sender.Send(request), Guid.Parse(Id(2)), participatingStaffId, proposal, "Nội dung thuyết minh");
+        // A draft waiting for approval is not enough either. The lab holds narration draft 1 since its creation (ADR-0079).
+        await sender.Send(new SavePoiNarrationDraftCommand(Guid.Parse(Id(2)), lab.Id, new(Guid.NewGuid(), lab.Narration!.Draft!.RowVersion, "Thuyết minh phòng lab", null)));
         var labDraftOnly = await Assert.ThrowsAsync<ConflictException>(() => sender.Send(new SaveRouteRevisionCommand(Guid.Parse(Id(2)), null,
-            new(Guid.NewGuid(), 0, "Pilot", null, map.Id, -1.5m, -0.5m, 0m, "POSE", -0.5m, -0.5m, 0m,
+            new(Guid.NewGuid(), 0, "Pilot", null, map.Id, -1.5m, -0.5m, 0m, "POSE", -1.5m, -0.5m, 0m,
                 [new(proposal.Revision.Id, 30, [new("FRONT", 30)]), LabStop()]))));
         Assert.Equal("POI_NARRATION_NOT_APPROVED", labDraftOnly.Code);
         Assert.Contains("POI Lab", labDraftOnly.Message);
@@ -349,7 +350,7 @@ public sealed class SchemaV11Tests
         await sender.Send(new ApprovePoiNarrationCommand(participatingStaffId, lab.Id, labDraft.RevisionNumber, new(Guid.NewGuid(), labDraft.RowVersion)));
 
         var draft1 = await sender.Send(new SaveRouteRevisionCommand(Guid.Parse(Id(2)), null,
-            new(Guid.NewGuid(), 0, "Pilot", null, map.Id, -1.5m, -0.5m, 0m, "POSE", -0.5m, -0.5m, 0m,
+            new(Guid.NewGuid(), 0, "Pilot", null, map.Id, -1.5m, -0.5m, 0m, "POSE", -1.5m, -0.5m, 0m,
                 [new(proposal.Revision.Id, 30, [new("FRONT", 30)]), LabStop()])));
         Assert.Equal("NOT_TESTED", draft1.VerificationStatus);
         Assert.Contains(await sender.Send(new ListRouteTestParticipantsQuery()), person => person.UserId == participatingStaffId);
@@ -398,7 +399,7 @@ public sealed class SchemaV11Tests
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         }
         var secondRoute = await sender.Send(new SaveRouteRevisionCommand(Guid.Parse(Id(2)), null,
-            new(Guid.NewGuid(), 0, "Pilot Secondary", null, map.Id, -1.5m, -0.5m, 0m, "POSE", -0.5m, -0.5m, 0m,
+            new(Guid.NewGuid(), 0, "Pilot Secondary", null, map.Id, -1.5m, -0.5m, 0m, "POSE", -1.5m, -0.5m, 0m,
                 [new(proposal.Revision.Id, 30, [new("FRONT", 30)]), LabStop()])));
         using (var pageOneRequest = new HttpRequestMessage(HttpMethod.Get, "/api/routes?page=1&size=1&sort=name"))
         using (var pageTwoRequest = new HttpRequestMessage(HttpMethod.Get, "/api/routes?page=2&size=1&sort=name"))
@@ -423,17 +424,20 @@ public sealed class SchemaV11Tests
                 .GetProperty("routeId").GetGuid());
         }
 
-        // A later deployment of map B must block a route test for map A until A is deployed again.
+        // A later deployment of map B must block a route test for map A until A is deployed again. ADR-0066: deploying B
+        // needs the robot moved to B first, so the route test is refused for the assignment.
         var mapB = await sender.Send(new CreateMapVersionCommand(Guid.Parse(Id(1)),
             new("pilot", "Pilot Area", Guid.NewGuid(), CreateMapPackage(marker: "map B"))));
+        await RobotReadinessTestSupport.AssignAndReportAsync(services, "physical_1", mapB.Id, Guid.Parse(Id(1)));
         await sender.Send(new RecordMapDeploymentCommand(Guid.Parse(Id(1)), mapB.Id,
-            new(Guid.NewGuid(), "physical_1", mapB.PackageSha256, true, true, "Manual check after deploying map B.")));
+            new(Guid.NewGuid(), "physical_1", mapB.PackageSha256, true, "Manual check after deploying map B.")));
         var mapMismatch = await Assert.ThrowsAsync<ConflictException>(() => sender.Send(new RecordRouteTestRunCommand(technicalStaffId, draft1.RouteId, draft1.RevisionId,
             new(Guid.NewGuid(), "physical_1", participatingStaffId, "FAIL", false, true, true,
                 "Map A was not deployed.", "Expected rejection while map B is current."))));
-        Assert.Equal("MAP_NOT_CURRENTLY_DEPLOYED", mapMismatch.Code);
+        Assert.Equal("ROBOT_MAP_NOT_ASSIGNED", mapMismatch.Code);
+        await RobotReadinessTestSupport.AssignAndReportAsync(services, "physical_1", map.Id, Guid.Parse(Id(1)));
         await sender.Send(new RecordMapDeploymentCommand(Guid.Parse(Id(1)), map.Id,
-            new(Guid.NewGuid(), "physical_1", map.PackageSha256, true, true, "Manual check after restoring map A.")));
+            new(Guid.NewGuid(), "physical_1", map.PackageSha256, true, "Manual check after restoring map A.")));
 
         var failed = await sender.Send(new RecordRouteTestRunCommand(technicalStaffId, draft1.RouteId, draft1.RevisionId,
                 new(Guid.NewGuid(), "physical_1", participatingStaffId, "FAIL", false, true, true,
@@ -441,7 +445,7 @@ public sealed class SchemaV11Tests
         Assert.Equal("FAIL", failed.VerificationStatus);
 
         var draft2 = await sender.Send(new SaveRouteRevisionCommand(Guid.Parse(Id(2)), draft1.RouteId,
-            new(Guid.NewGuid(), 1, "Pilot", "Corrected start pose", map.Id, -1m, -0.4m, 0m, "POSE", -0.5m, -0.5m, 0m,
+            new(Guid.NewGuid(), 1, "Pilot", "Corrected start pose", map.Id, -1m, -0.4m, 0m, "POSE", -1m, -0.4m, 0m,
                 [new(proposal.Revision.Id, 30, [new("FRONT", 30)]), LabStop()])));
         Assert.Equal(2, draft2.RevisionNumber);
         Assert.Equal("NOT_TESTED", draft2.VerificationStatus);
@@ -492,7 +496,7 @@ public sealed class SchemaV11Tests
         Assert.NotEqual(tour.Id, later.Id);
 
         var dwellOnly = await sender.Send(new SaveRouteRevisionCommand(Guid.Parse(Id(2)), draft1.RouteId,
-            new(Guid.NewGuid(), 2, "Pilot", "Dwell adjustment only", map.Id, -1m, -0.4m, 0m, "POSE", -0.5m, -0.5m, 0m,
+            new(Guid.NewGuid(), 2, "Pilot", "Dwell adjustment only", map.Id, -1m, -0.4m, 0m, "POSE", -1m, -0.4m, 0m,
                 [new(proposal.Revision.Id, 45, [new("FRONT", 30)]), LabStop()])));
         Assert.Equal(3, dwellOnly.RevisionNumber);
         Assert.Equal("PASS", dwellOnly.VerificationStatus);
@@ -628,7 +632,7 @@ public sealed class SchemaV11Tests
         var newNarration = await NarrationSeed.ApproveAsync(request => sender.Send(request), participatingStaffId, Guid.Parse(Id(2)), proposal.Id, "Thuyết minh đã sửa");
         Assert.Equal(2, newNarration.RevisionNumber);
         var contentOnlyDraft = await sender.Send(new SaveRouteRevisionCommand(Guid.Parse(Id(2)), draft1.RouteId,
-            new(Guid.NewGuid(), 3, "Pilot", "Content wording update", map.Id, -1m, -0.4m, 0m, "POSE", -0.5m, -0.5m, 0m,
+            new(Guid.NewGuid(), 3, "Pilot", "Content wording update", map.Id, -1m, -0.4m, 0m, "POSE", -1m, -0.4m, 0m,
                 [new(proposal.Revision.Id, 45, [new("FRONT", 30)]), LabStop()])));
         Assert.Equal(4, contentOnlyDraft.RevisionNumber);
         Assert.Equal("FAIL", contentOnlyDraft.VerificationStatus);
@@ -783,6 +787,24 @@ public sealed class SchemaV11Tests
         await db.ApplyFileAsync("upgrade-v1.22-to-v1.23-poi-retirement.sql");
         await db.ApplyFileAsync("upgrade-v1.23-to-v1.24-user-avatar.sql");
         await db.ApplyFileAsync("upgrade-v1.23-to-v1.24-user-avatar.sql");
+        await db.ApplyFileAsync("upgrade-v1.24-to-v1.25-viewer-vote.sql");
+        await db.ApplyFileAsync("upgrade-v1.24-to-v1.25-viewer-vote.sql");
+        await db.ApplyFileAsync("upgrade-v1.25-to-v1.26-operator-presence.sql");
+        await db.ApplyFileAsync("upgrade-v1.25-to-v1.26-operator-presence.sql");
+        await db.ApplyFileAsync("upgrade-v1.26-to-v1.27-technical-evidence-photos.sql");
+        await db.ApplyFileAsync("upgrade-v1.26-to-v1.27-technical-evidence-photos.sql");
+        await db.ApplyFileAsync("upgrade-v1.27-to-v1.28-robot-self-load-map.sql");
+        await db.ApplyFileAsync("upgrade-v1.27-to-v1.28-robot-self-load-map.sql");
+        await db.ApplyFileAsync("upgrade-v1.28-to-v1.29-robot-map-scan.sql");
+        await db.ApplyFileAsync("upgrade-v1.28-to-v1.29-robot-map-scan.sql");
+        await db.ApplyFileAsync("upgrade-v1.29-to-v1.30-robot-host-identity.sql");
+        await db.ApplyFileAsync("upgrade-v1.29-to-v1.30-robot-host-identity.sql");
+        await db.ApplyFileAsync("upgrade-v1.30-to-v1.31-mapping-first-preview.sql");
+        await db.ApplyFileAsync("upgrade-v1.30-to-v1.31-mapping-first-preview.sql");
+        await db.ApplyFileAsync("upgrade-v1.31-to-v1.32-nav-and-poi-check.sql");
+        await db.ApplyFileAsync("upgrade-v1.31-to-v1.32-nav-and-poi-check.sql");
+        await db.ApplyFileAsync("upgrade-v1.32-to-v1.33-bridge-version.sql");
+        await db.ApplyFileAsync("upgrade-v1.32-to-v1.33-bridge-version.sql");
         await db.ApplyFileAsync("runtime-permissions.sql");
         await db.ApplyFileAsync("fleet-credential-provisioning-permissions.sql");
         await db.ExecuteAsync("ALTER ROLE campus_tour_app ADD MEMBER smartcampus_api;");
@@ -793,7 +815,15 @@ public sealed class SchemaV11Tests
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.tables WHERE name='RosterEmailChangeRequests';"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Pois') AND name='RowVersion';"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.RosterRows') AND name='ParticipationState';"));
-        Assert.Equal("1.24", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
+        Assert.Equal("1.33", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
+        Assert.Equal(3, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Robots') AND name IN ('BridgeCommit','BridgeBuild','BridgeSeenAt') AND is_nullable=1;"));
+        Assert.Equal(0, await db.ScalarAsync<int>("SELECT COUNT(*) FROM dbo.Robots WHERE BridgeCommit IS NOT NULL OR BridgeBuild IS NOT NULL OR BridgeSeenAt IS NOT NULL;"));
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.tables WHERE name='PoiCheckRuns';"));
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Robots') AND name='NavActive' AND is_nullable=0;"));
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.MappingSessions') AND name='FirstPreviewAt' AND is_nullable=1;"));
+        Assert.Equal(5, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Robots') AND name IN ('LastHostId','LastHostname','HostSeenAt','HostMovedToRobotId','HostMovedAt') AND is_nullable=1;"));
+        Assert.Equal(0, await db.ScalarAsync<int>("SELECT COUNT(*) FROM dbo.RouteRevisions WHERE ViewerChoosesNextStop=1;"));
+        Assert.Equal(3, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.tables WHERE name IN ('TourStopVisits','TourStopVotes','TourStopLocks');"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Users') AND name='AvatarUrl' AND is_nullable=1;"));
         Assert.Equal(0, await db.ScalarAsync<int>("SELECT COUNT(*) FROM dbo.Users WHERE AvatarUrl IS NOT NULL;"));
         Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.tables WHERE name='PoiNarrationRevisions';"));
@@ -835,6 +865,22 @@ public sealed class SchemaV11Tests
             Assert.Equal(1, await ScalarAsync<int>(connection, "SELECT HAS_PERMS_BY_NAME('dbo.TourScheduleBlocks','OBJECT','UPDATE','RemovedByUserId','COLUMN');"));
             Assert.Equal(0, await ScalarAsync<int>(connection, "SELECT HAS_PERMS_BY_NAME('dbo.TourScheduleBlocks','OBJECT','UPDATE','Reason','COLUMN');"));
             Assert.Equal(0, await ScalarAsync<int>(connection, "SELECT HAS_PERMS_BY_NAME('dbo.TourScheduleBlocks','OBJECT','DELETE');"));
+            // Votes, stop visits and locks are inserted, have only their ballot, choice and unlock columns updated,
+            // and are never deleted; the new route columns stay insert-only.
+            foreach (var table in new[] { "TourStopVisits", "TourStopVotes", "TourStopLocks", "TourOperatorPresence" })
+            {
+                Assert.Equal(1, await ScalarAsync<int>(connection, $"SELECT HAS_PERMS_BY_NAME('dbo.{table}','OBJECT','INSERT');"));
+                Assert.Equal(0, await ScalarAsync<int>(connection, $"SELECT HAS_PERMS_BY_NAME('dbo.{table}','OBJECT','UPDATE');"));
+                Assert.Equal(0, await ScalarAsync<int>(connection, $"SELECT HAS_PERMS_BY_NAME('dbo.{table}','OBJECT','DELETE');"));
+            }
+            Assert.Equal(1, await ScalarAsync<int>(connection, "SELECT HAS_PERMS_BY_NAME('dbo.TourStopVisits','OBJECT','UPDATE','ChosenRevisionStopId','COLUMN');"));
+            Assert.Equal(0, await ScalarAsync<int>(connection, "SELECT HAS_PERMS_BY_NAME('dbo.TourStopVisits','OBJECT','UPDATE','RouteRevisionStopId','COLUMN');"));
+            Assert.Equal(1, await ScalarAsync<int>(connection, "SELECT HAS_PERMS_BY_NAME('dbo.TourStopVotes','OBJECT','UPDATE','RouteRevisionStopId','COLUMN');"));
+            Assert.Equal(0, await ScalarAsync<int>(connection, "SELECT HAS_PERMS_BY_NAME('dbo.TourStopVotes','OBJECT','UPDATE','RosterRowId','COLUMN');"));
+            Assert.Equal(1, await ScalarAsync<int>(connection, "SELECT HAS_PERMS_BY_NAME('dbo.TourStopLocks','OBJECT','UPDATE','UnlockReason','COLUMN');"));
+            Assert.Equal(0, await ScalarAsync<int>(connection, "SELECT HAS_PERMS_BY_NAME('dbo.TourStopLocks','OBJECT','UPDATE','Reason','COLUMN');"));
+            Assert.Equal(0, await ScalarAsync<int>(connection, "SELECT HAS_PERMS_BY_NAME('dbo.RouteRevisions','OBJECT','UPDATE','ViewerChoosesNextStop','COLUMN');"));
+            Assert.Equal(0, await ScalarAsync<int>(connection, "SELECT HAS_PERMS_BY_NAME('dbo.RouteTestRuns','OBJECT','UPDATE','TraversedStopIdsJson','COLUMN');"));
         }
         finally { await ExecuteAsync(connection, "REVERT;"); }
     }
@@ -1269,6 +1315,160 @@ public sealed class SchemaV11Tests
     }
 
     [SchemaV17Fact]
+    public async Task ViewerVoteUpgrade_MatchesTheSnapshot_ChangesNoRow_AndReruns()
+    {
+        await using var db = await TestDatabase.CreateAsync("snapshot-v1.24.sql");
+        await db.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.24';");
+        const string bootstrapHash = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff";
+        await db.ExecuteAsync($"EXEC sys.sp_addextendedproperty @name=N'CampusTourBootstrapHash', @value=N'{bootstrapHash}';");
+
+        await db.ApplyFileAsync("upgrade-v1.24-to-v1.25-viewer-vote.sql");
+        await db.ApplyFileAsync("upgrade-v1.24-to-v1.25-viewer-vote.sql");
+
+        Assert.Equal("1.25", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
+        Assert.Equal(bootstrapHash, await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(64),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourBootstrapHash';"));
+        // Compare with the v1.25 snapshot: later snapshots add columns to RouteTestRuns (v1.27).
+        await using var snapshot = await TestDatabase.CreateAsync("snapshot-v1.25.sql");
+        const string tables = "('RouteRevisions','RouteTestRuns','TourStopVisits','TourStopVotes','TourStopLocks')";
+        var shapes = new[]
+        {
+            // Column order matters: a database upgraded by the patch must scaffold exactly like the snapshot.
+            $"SELECT STRING_AGG(CONCAT(OBJECT_NAME(object_id),'.',name,':',column_id,':',TYPE_NAME(system_type_id),':',max_length,':',precision,':',scale,':',is_nullable), N',') WITHIN GROUP (ORDER BY OBJECT_NAME(object_id), column_id) FROM sys.columns WHERE OBJECT_NAME(object_id) IN {tables};",
+            $"SELECT STRING_AGG(CONCAT(name,':',definition,':',is_not_trusted,':',is_disabled), N',') WITHIN GROUP (ORDER BY name) FROM sys.check_constraints WHERE OBJECT_NAME(parent_object_id) IN {tables};",
+            $"SELECT STRING_AGG(CONCAT(name,':',definition), N',') WITHIN GROUP (ORDER BY name) FROM sys.default_constraints WHERE OBJECT_NAME(parent_object_id) IN {tables};",
+            $"SELECT STRING_AGG(CONCAT(fk.name,':',OBJECT_NAME(fk.referenced_object_id),':',fk.is_not_trusted,':',COL_NAME(fkc.parent_object_id,fkc.parent_column_id)), N',') WITHIN GROUP (ORDER BY fk.name) FROM sys.foreign_keys fk JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id=fk.object_id WHERE OBJECT_NAME(fk.parent_object_id) IN {tables};",
+            $"SELECT STRING_AGG(CONCAT(i.name,':',i.is_unique,':',i.is_unique_constraint,':',i.is_primary_key,':',COALESCE(i.filter_definition,''),':',k.keys), N',') WITHIN GROUP (ORDER BY i.name) FROM sys.indexes i JOIN (SELECT ic.object_id, ic.index_id, STRING_AGG(COL_NAME(ic.object_id,ic.column_id),'+') WITHIN GROUP (ORDER BY ic.key_ordinal) AS keys FROM sys.index_columns ic GROUP BY ic.object_id, ic.index_id) k ON k.object_id=i.object_id AND k.index_id=i.index_id WHERE OBJECT_NAME(i.object_id) IN ('TourStopVisits','TourStopVotes','TourStopLocks');",
+        };
+        foreach (var shape in shapes)
+            Assert.Equal(await snapshot.ScalarAsync<string>(shape), await db.ScalarAsync<string>(shape));
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.RouteTestRuns') AND name='TraversedStopIdsJson' AND is_nullable=1 AND max_length=2000;"));
+        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.indexes WHERE name=N'UX_TourStopLocks_Active' AND is_unique=1 AND filter_definition=N'([UnlockedAt] IS NULL)';"));
+    }
+
+    [SchemaV17Fact]
+    public async Task ViewerVoteUpgrade_RefusesAnyOtherVersion()
+    {
+        await using var db = await TestDatabase.CreateAsync("snapshot-v1.23.sql");
+        await db.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.23';");
+        var error = await Assert.ThrowsAsync<SqlException>(() => db.ApplyFileAsync("upgrade-v1.24-to-v1.25-viewer-vote.sql"));
+        Assert.Equal(51250, error.Number);
+        Assert.Equal(0, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.tables WHERE name IN ('TourStopVisits','TourStopVotes','TourStopLocks');"));
+        Assert.Equal(0, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.RouteRevisions') AND name='ViewerChoosesNextStop';"));
+    }
+
+    [SchemaV17Fact]
+    public async Task ViewerVoteUpgrade_RefusesAV125MarkerWithoutTheVoteTables()
+    {
+        await using var db = await TestDatabase.CreateAsync("snapshot-v1.24.sql");
+        await db.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.25';");
+        var error = await Assert.ThrowsAsync<SqlException>(() => db.ApplyFileAsync("upgrade-v1.24-to-v1.25-viewer-vote.sql"));
+        Assert.Equal(51251, error.Number);
+    }
+
+    [SchemaV17Fact]
+    public async Task TechnicalEvidencePhotosUpgrade_MatchesTheSnapshot_ChangesNoRow_AndReruns()
+    {
+        await using var db = await TestDatabase.CreateAsync("snapshot-v1.26.sql");
+        await db.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.26';");
+        const string bootstrapHash = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff";
+        await db.ExecuteAsync($"EXEC sys.sp_addextendedproperty @name=N'CampusTourBootstrapHash', @value=N'{bootstrapHash}';");
+
+        await db.ApplyFileAsync("upgrade-v1.26-to-v1.27-technical-evidence-photos.sql");
+        await db.ApplyFileAsync("upgrade-v1.26-to-v1.27-technical-evidence-photos.sql");
+
+        Assert.Equal("1.27", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
+        Assert.Equal(bootstrapHash, await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(64),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourBootstrapHash';"));
+        await using var snapshot = await TestDatabase.CreateAsync();
+        const string tables = "('MapDeploymentChecks','PoiVerificationRecords','RouteTestRuns')";
+        var shapes = new[]
+        {
+            $"SELECT STRING_AGG(CONCAT(OBJECT_NAME(object_id),'.',name,':',is_nullable,':',max_length), N',') WITHIN GROUP (ORDER BY OBJECT_NAME(object_id), column_id) FROM sys.columns WHERE OBJECT_NAME(object_id) IN {tables} AND name='EvidencePhotoUrlsJson';",
+            $"SELECT STRING_AGG(CONCAT(name,':',definition,':',is_not_trusted), N',') WITHIN GROUP (ORDER BY name) FROM sys.check_constraints WHERE name IN ('CK_MapDeploymentChecks_EvidencePhotoUrlsJson','CK_PoiVerificationRecords_EvidencePhotoUrlsJson','CK_RouteTestRuns_EvidencePhotoUrlsJson');",
+        };
+        foreach (var shape in shapes)
+            Assert.Equal(await snapshot.ScalarAsync<string>(shape), await db.ScalarAsync<string>(shape));
+        Assert.Equal(3, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE name='EvidencePhotoUrlsJson' AND OBJECT_NAME(object_id) IN " + tables + " AND is_nullable=1 AND max_length=4000;"));
+        // SQL Server stores the definition as (isjson([EvidencePhotoUrlsJson])=(1)), so match the bracketed column.
+        Assert.Equal(3, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.check_constraints WHERE definition LIKE '%isjson(\\[EvidencePhotoUrlsJson\\])%' ESCAPE '\\' AND is_not_trusted=0;"));
+    }
+
+    [SchemaV17Fact]
+    public async Task TechnicalEvidencePhotosUpgrade_RefusesAnyOtherVersion()
+    {
+        await using var db = await TestDatabase.CreateAsync("snapshot-v1.25.sql");
+        await db.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.25';");
+        var error = await Assert.ThrowsAsync<SqlException>(() => db.ApplyFileAsync("upgrade-v1.26-to-v1.27-technical-evidence-photos.sql"));
+        Assert.Equal(51270, error.Number);
+        Assert.Equal(0, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE name='EvidencePhotoUrlsJson';"));
+    }
+
+    [SchemaV17Fact]
+    public async Task TechnicalEvidencePhotosUpgrade_RefusesAV127MarkerWithoutTheEvidenceColumns()
+    {
+        await using var db = await TestDatabase.CreateAsync("snapshot-v1.26.sql");
+        await db.ExecuteAsync("EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.27';");
+        var error = await Assert.ThrowsAsync<SqlException>(() => db.ApplyFileAsync("upgrade-v1.26-to-v1.27-technical-evidence-photos.sql"));
+        Assert.Equal(51271, error.Number);
+    }
+
+    [SchemaV17Fact]
+    public async Task ViewerVoteSchema_EnforcesOneVisitPerStop_OneVotePerRow_OneActiveLock_AndConsistentColumns()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        // Constraint checks only: foreign keys are disabled for these synthetic rows, CHECKs and unique indexes stay on.
+        foreach (var table in new[] { "TourStopVisits", "TourStopVotes", "TourStopLocks" })
+            await db.ExecuteAsync($"ALTER TABLE dbo.{table} NOCHECK CONSTRAINT ALL; ALTER TABLE dbo.{table} WITH CHECK CHECK CONSTRAINT {(table == "TourStopVisits" ? "CK_TourStopVisits_Outcome, CK_TourStopVisits_ChosenReason, CK_TourStopVisits_Choice_Complete, CK_TourStopVisits_ChosenNotSelf, CK_TourStopVisits_BallotClosed, CK_TourStopVisits_BallotReason, CK_TourStopVisits_SkippedNoBallot" : table == "TourStopVotes" ? "CK_TourStopVotes_UpdatedAfterVoted" : "CK_TourStopLocks_Reason, CK_TourStopLocks_Unlock_Complete")};");
+        string tour = Id(1), stopA = Id(2), stopB = Id(3), stopC = Id(4), row = Id(5), user = Id(6);
+        string Visit(string id, string stop, string outcome = "ARRIVED", string closesAt = "NULL", string closedAt = "NULL", string chosen = "NULL", string reason = "NULL", string count = "NULL") =>
+            $"INSERT dbo.TourStopVisits(Id,TourId,RouteRevisionStopId,Outcome,OccurredAt,BallotClosesAt,BallotClosedAt,ChosenRevisionStopId,ChosenReason,ChosenVoteCount) VALUES('{id}','{tour}','{stop}','{outcome}',SYSDATETIMEOFFSET(),{closesAt},{closedAt},{chosen},{reason},{count});";
+        const string now = "SYSDATETIMEOFFSET()";
+
+        await db.ExecuteAsync(Visit(Id(10), stopA, closesAt: now, closedAt: now, chosen: $"'{stopB}'", reason: "'VOTE'", count: "3"));
+        await db.ExpectErrorAsync(2627, Visit(Id(11), stopA));
+        await db.ExpectErrorAsync(547, Visit(Id(12), stopB, outcome: "LEFT"));
+        await db.ExpectErrorAsync(547, Visit(Id(13), stopB, chosen: $"'{stopC}'"));
+        await db.ExpectErrorAsync(547, Visit(Id(14), stopB, chosen: $"'{stopC}'", reason: "'POPULAR'"));
+        await db.ExpectErrorAsync(547, Visit(Id(15), stopB, chosen: $"'{stopB}'", reason: "'SINGLE_CANDIDATE'"));
+        await db.ExpectErrorAsync(547, Visit(Id(16), stopB, closedAt: now));
+        await db.ExpectErrorAsync(547, Visit(Id(17), stopB, closesAt: now, chosen: $"'{stopC}'", reason: "'NO_VOTES'", count: "0"));
+        await db.ExpectErrorAsync(547, Visit(Id(18), stopB, outcome: "SKIPPED", closesAt: now));
+        await db.ExpectErrorAsync(547, Visit(Id(19), stopB, chosen: $"'{stopC}'", reason: "'SINGLE_CANDIDATE'", count: "-1"));
+        await db.ExecuteAsync(Visit(Id(20), stopB, chosen: $"'{stopC}'", reason: "'SINGLE_CANDIDATE'"));
+        await db.ExecuteAsync(Visit(Id(21), stopC, outcome: "SKIPPED"));
+
+        string Vote(string id, string updatedAt = now) =>
+            $"INSERT dbo.TourStopVotes(Id,TourId,StopVisitId,RosterRowId,RouteRevisionStopId,VotedAt,UpdatedAt) VALUES('{id}','{tour}','{Id(10)}','{row}','{stopB}',SYSDATETIMEOFFSET(),{updatedAt});";
+        await db.ExecuteAsync(Vote(Id(30)));
+        await db.ExpectErrorAsync(2627, Vote(Id(31)));
+        await db.ExpectErrorAsync(547, Vote(Id(32), "DATEADD(minute,-1,SYSDATETIMEOFFSET())").Replace(row, Id(7)));
+        await db.ExecuteAsync($"UPDATE dbo.TourStopVotes SET RouteRevisionStopId=NULL WHERE Id='{Id(30)}';");
+
+        string Lock(string id, string reason = "N'Khu vực đang sửa'") =>
+            $"INSERT dbo.TourStopLocks(Id,TourId,RouteRevisionStopId,Reason,LockedByUserId,LockedAt) VALUES('{id}','{tour}','{stopC}',{reason},'{user}',SYSDATETIMEOFFSET());";
+        await db.ExpectErrorAsync(547, Lock(Id(40), "N'   '"));
+        await db.ExecuteAsync(Lock(Id(41)));
+        await db.ExpectErrorAsync(2601, Lock(Id(42)));
+        await db.ExpectErrorAsync(547, $"UPDATE dbo.TourStopLocks SET UnlockedAt=SYSDATETIMEOFFSET() WHERE Id='{Id(41)}';");
+        await db.ExpectErrorAsync(547, $"UPDATE dbo.TourStopLocks SET UnlockedAt=SYSDATETIMEOFFSET(), UnlockedByUserId='{user}', UnlockReason=N' ' WHERE Id='{Id(41)}';");
+        await db.ExecuteAsync($"UPDATE dbo.TourStopLocks SET UnlockedAt=SYSDATETIMEOFFSET(), UnlockedByUserId='{user}', UnlockReason=N'Đã mở lại' WHERE Id='{Id(41)}';");
+        await db.ExecuteAsync(Lock(Id(43)));
+    }
+
+    [SchemaV17Fact]
+    public async Task RouteVoteColumns_DefaultToNoVote_AndRequireJsonStopOrder()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        Assert.Equal("((0))", await db.ScalarAsync<string>("SELECT definition FROM sys.default_constraints WHERE name=N'DF_RouteRevisions_ViewerChoosesNextStop';"));
+        Assert.Equal(0, await db.ScalarAsync<int>("SELECT CONVERT(int,is_nullable) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.RouteRevisions') AND name='ViewerChoosesNextStop';"));
+        await db.ExecuteAsync("ALTER TABLE dbo.RouteTestRuns NOCHECK CONSTRAINT ALL; ALTER TABLE dbo.RouteTestRuns WITH CHECK CHECK CONSTRAINT CK_RouteTestRuns_TraversedStopIdsJson;");
+        string Run(string id, string json) =>
+            $"INSERT dbo.RouteTestRuns(Id,RouteRevisionId,NavigationFingerprint,MapVersionId,MapDeploymentCheckId,MapPackageSha256,RobotId,CheckedByUserId,ParticipatingStaffUserId,ResultCode,AllStopsReached,SafelyStopped,LocalizationPassed,MeasuredDurationSeconds,EvidenceNote,RequestId,RequestHash,CheckedAt,TraversedStopIdsJson) VALUES('{id}','{Id(1)}',0x00,'{Id(2)}','{Id(3)}',0x00,'{Id(4)}','{Id(5)}','{Id(6)}','PASS',1,1,1,60,N'ok',NEWID(),0x00,SYSDATETIMEOFFSET(),{json});";
+        await db.ExpectErrorAsync(547, Run(Id(50), "N'not json'"));
+        await db.ExecuteAsync(Run(Id(51), $"N'[\"{Id(7)}\",\"{Id(8)}\"]'"));
+        await db.ExecuteAsync(Run(Id(52), "NULL"));
+    }
+
+    [SchemaV17Fact]
     public async Task AvatarUpgrade_RefusesAnyOtherVersion()
     {
         await using var db = await TestDatabase.CreateAsync("snapshot-v1.22.sql");
@@ -1528,16 +1728,18 @@ public sealed class SchemaV11Tests
         Assert.Equal("VALID", map.ValidationStatus);
         Assert.Null(await db.ScalarAsync<string>($"SELECT TOP(1) N'present' FROM dbo.MapDeploymentChecks WHERE MapVersionId='{map.Id}';"));
 
+        await RobotReadinessTestSupport.AssignAndReportAsync(services, "physical_1", map.Id, Guid.Parse(Id(1)));
         var deployment = await sender.Send(new RecordMapDeploymentCommand(Guid.Parse(Id(1)), map.Id,
-            new(Guid.NewGuid(), "physical_1", map.PackageSha256, true, true, "Manual localization and display check.")));
+            new(Guid.NewGuid(), "physical_1", map.PackageSha256, true, "Manual localization and display check.")));
         Assert.True(deployment.Passed);
         var proposal = await sender.Send(new CreatePoiProposalCommand(Guid.Parse(Id(2)),
-            new(Guid.NewGuid(), new(map.Id, "Library", "Entrance", null, 0.5m, 0.5m, 0m, "FRONT"))));
+            new(Guid.NewGuid(), new(map.Id, "Library", "Entrance", null, 0.5m, 0.5m, 0m, "FRONT"), PoiTestNarration.Draft)));
         Assert.Equal("NOT_CHECKED", proposal.Revision.NavigationStatus);
-        // ADR-0060: narration is written after the technical check, so a POI without any narration can be submitted.
+        // ADR-0060: narration is not on the POI revision, and submit does not check it. ADR-0079: a POI made with the
+        // form holds narration draft 1 from its creation, still unapproved.
         Assert.Equal(1, await db.ScalarAsync<int>($"SELECT COUNT(*) FROM dbo.PoiProposalRevisions WHERE Id='{proposal.Revision.Id}' AND NarrationText IS NULL;"));
         Assert.Null(proposal.Narration!.Approved);
-        Assert.Null(proposal.Narration.Draft);
+        Assert.Equal(1, proposal.Narration.Draft!.RevisionNumber);
         proposal = await sender.Send(new SubmitPoiProposalCommand(Guid.Parse(Id(2)), proposal.Id,
             new(Guid.NewGuid(), 1, proposal.RowVersion)));
         Assert.True(proposal.Revision.IsSubmitted);
@@ -1631,20 +1833,20 @@ public sealed class SchemaV11Tests
             new("pilot", "Pilot Area", Guid.NewGuid(), CreateMapPackage())));
         var mapB = await sender.Send(new CreateMapVersionCommand(Guid.Parse(Id(1)),
             new("pilot", "Pilot Area", Guid.NewGuid(), CreateMapPackage(marker: "map B"))));
-        await RecordDeploymentAsync(sender, mapA);
+        await RecordDeploymentAsync(services, sender, mapA);
 
         var proposal = await sender.Send(new CreatePoiProposalCommand(Guid.Parse(Id(2)),
-            new(Guid.NewGuid(), new(mapA.Id, "Library", "Entrance", null, 0.5m, 0.5m, 0m, "FRONT"))));
+            new(Guid.NewGuid(), new(mapA.Id, "Library", "Entrance", null, 0.5m, 0.5m, 0m, "FRONT"), PoiTestNarration.Draft)));
         proposal = await sender.Send(new SubmitPoiProposalCommand(Guid.Parse(Id(2)), proposal.Id,
             new(Guid.NewGuid(), 1, proposal.RowVersion)));
-        await RecordDeploymentAsync(sender, mapB);
+        await RecordDeploymentAsync(services, sender, mapB);
 
         var rejected = await Assert.ThrowsAsync<ConflictException>(() => sender.Send(new RecordPoiVerificationCommand(Guid.Parse(Id(1)), proposal.Id, 1,
             new(Guid.NewGuid(), 1, proposal.RowVersion, "physical_1", "PASS", true, true, true, true, null, "Manual check."))));
         Assert.Equal("MAP_NOT_DEPLOYED", rejected.Code);
         Assert.Equal(0, await db.ScalarAsync<int>($"SELECT COUNT(*) FROM dbo.PoiVerificationRecords WHERE ProposalRevisionId=(SELECT Id FROM dbo.PoiProposalRevisions WHERE ProposalId='{proposal.Id}' AND RevisionNumber=1);"));
 
-        await RecordDeploymentAsync(sender, mapA);
+        await RecordDeploymentAsync(services, sender, mapA);
         var verified = await sender.Send(new RecordPoiVerificationCommand(Guid.Parse(Id(1)), proposal.Id, 1,
             new(Guid.NewGuid(), 1, proposal.RowVersion, "physical_1", "PASS", true, true, true, true, null, "Manual check after redeploying map A.")));
         Assert.Equal("PASS", verified.ResultCode);
@@ -1682,7 +1884,7 @@ public sealed class SchemaV11Tests
     [SchemaV12Fact]
     public async Task ConcurrentMapUploads_SerializeAreaVersioningAndIdempotentRetries()
     {
-        // The current snapshot (v1.24): MapVersions gained the v1.21 retirement columns (ADR-0041), which today's upload reads back.
+        // The current snapshot (v1.25): MapVersions gained the v1.21 retirement columns (ADR-0041), which today's upload reads back.
         await using var db = await TestDatabase.CreateAsync();
         await using var services = db.BuildFeatureServiceProvider();
         var package = CreateMapPackage();
@@ -1871,7 +2073,7 @@ public sealed class SchemaV11Tests
         Assert.Equal(number, exception.Number);
     }
 
-    private sealed class TestDatabase : IAsyncDisposable
+    internal sealed class TestDatabase : IAsyncDisposable
     {
         private readonly string name = "CampusTourSchemaTest_" + Guid.NewGuid().ToString("N");
         private readonly SqlConnectionStringBuilder settings = new(
@@ -1880,9 +2082,10 @@ public sealed class SchemaV11Tests
         public string ConnectionString => settings.ConnectionString;
         private bool created;
 
-        public static async Task<TestDatabase> CreateAsync(string snapshot = "snapshot-v1.24.sql")
+        public static async Task<TestDatabase> CreateAsync(string snapshot = "snapshot-v1.33.sql")
         {
             var db = new TestDatabase();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 await using (var master = new SqlConnection(db.settings.ConnectionString))
@@ -1891,9 +2094,12 @@ public sealed class SchemaV11Tests
                     await SchemaV11Tests.ExecuteAsync(master, $"CREATE DATABASE [{db.name}];");
                     db.created = true;
                 }
+                var create = watch.Elapsed;
                 db.settings.InitialCatalog = db.name;
                 await db.ApplyFileAsync(snapshot);
+                var schema = watch.Elapsed - create;
                 await db.SeedAsync();
+                TestDatabaseTiming.Setup(nameof(TestDatabase), snapshot, create, schema, watch.Elapsed);
                 return db;
             }
             catch { await db.DisposeAsync(); throw; }
@@ -1908,17 +2114,18 @@ public sealed class SchemaV11Tests
             services.AddApplication();
             services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(settings.ConnectionString));
             services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<ApplicationDbContext>());
-            services.AddScoped<EfVersionedMapPoiRepository>();
-            services.AddScoped<IMapPoiRequestLock>(provider => provider.GetRequiredService<EfVersionedMapPoiRepository>());
-            services.AddScoped<IMapVersionRepository>(provider => provider.GetRequiredService<EfVersionedMapPoiRepository>());
-            services.AddScoped<IPoiProposalRepository>(provider => provider.GetRequiredService<EfVersionedMapPoiRepository>());
-            services.AddScoped<IPoiImportRepository>(provider => provider.GetRequiredService<EfVersionedMapPoiRepository>());
-            services.AddScoped<IPoiVerificationRepository>(provider => provider.GetRequiredService<EfVersionedMapPoiRepository>());
+            services.AddScoped<IMapPoiRequestLock, EfMapPoiRequestLock>();
+            services.AddScoped<IMapVersionRepository, EfMapVersionRepository>();
+            services.AddScoped<IPoiProposalRepository, EfPoiProposalRepository>();
+            services.AddScoped<IPoiImportRepository, EfPoiImportRepository>();
+            services.AddScoped<IPoiVerificationRepository, EfPoiVerificationRepository>();
             services.AddScoped<IPoiManagementTransaction, EfPoiManagementTransaction>();
             services.AddScoped<IRouteRevisionRepository, EfRouteRevisionRepository>();
+            services.AddScoped<IPhysicalRobotRepository, EfPhysicalRobotRepository>();
             services.AddScoped<IRouteManagementTransaction, EfRouteManagementTransaction>();
             services.AddScoped<IRouteManagementRepository, EfRouteManagementRepository>();
             services.AddScoped<ITourManagementRepository, EfTourManagementRepository>();
+            services.AddScoped<ITourVoteRepository, EfTourVoteRepository>();
             services.AddScoped<IScheduleBlockRepository, EfScheduleBlockRepository>();
             services.AddScoped<ITourManagementTransaction, EfTourManagementTransaction>();
             services.AddScoped<IRegistrationRepository, EfRegistrationRepository>();
@@ -1926,15 +2133,22 @@ public sealed class SchemaV11Tests
             services.AddScoped<IStudentTourViewReader, EfStudentTourViewReader>();
             services.AddSingleton<TimeProvider>(Clock);
             services.AddSingleton<IFleetTelemetryStore, InMemoryFleetTelemetryStore>();
+            // ADR-0066: a deployment PASS and the readiness views read live Fleet Sync data against this freshness.
+            services.AddSingleton(new FleetSyncSettings(TimeSpan.FromMinutes(5), TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(5)));
             services.AddSingleton<IOperatorConsolePresence, UnavailableOperatorConsolePresence>();
             // GET Tour reads the Operator's auto-advance switch (ADR-0059); registered like AddInfrastructure does.
             services.AddSingleton<SmartCampus.Application.Common.Abstractions.Tours.ITourAutoAdvanceStore,
-                SmartCampus.Application.Features.Tours.InMemoryTourAutoAdvanceStore>();
+                SmartCampus.Infrastructure.Integrations.Tours.InMemoryTourAutoAdvanceStore>();
+            // GET Tour also reads whether narration speech is on (#616); no Azure Speech here, as in TourReadySqlTests.
+            services.AddSingleton<SmartCampus.Application.Common.Abstractions.Speech.INarrationSpeech,
+                TourReadySqlTests.NoNarrationSpeech>();
             services.AddSingleton(new FleetCommandSettings());
             services.AddSingleton(new SmartCampus.Application.Common.Abstractions.Invitations.InvitationSettings(false, 24));
             services.AddSingleton(Shifts);
             services.AddSingleton(new MapPoiSettings(null));
             services.AddSingleton(new RouteRuleSettings(null, null));
+            // ADR-0078: evidence records validate photo links against Cloudinary; unconfigured here, so a record carries none.
+            services.AddSingleton(new SmartCampus.Application.Features.FallbackVideo.CloudinarySettings());
             return services.BuildServiceProvider(validateScopes: true);
         }
 
@@ -2030,12 +2244,14 @@ public sealed class SchemaV11Tests
         public async ValueTask DisposeAsync()
         {
             if (!created) return;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             // The name is generated internally, never read from the supplied connection string.
             var masterSettings = new SqlConnectionStringBuilder(settings.ConnectionString) { InitialCatalog = "master" };
             await using var master = new SqlConnection(masterSettings.ConnectionString);
             await master.OpenAsync();
             await SchemaV11Tests.ExecuteAsync(master, $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}];");
             created = false;
+            TestDatabaseTiming.Drop(nameof(TestDatabase), watch.Elapsed);
         }
     }
 
@@ -2054,7 +2270,7 @@ public sealed class SchemaV11Tests
         return stream.ToArray();
     }
 
-    private sealed class TestClock : TimeProvider
+    internal sealed class TestClock : TimeProvider
     {
         public DateTimeOffset? Fixed { get; set; }
         public override DateTimeOffset GetUtcNow() => Fixed ?? base.GetUtcNow();
@@ -2078,23 +2294,28 @@ public sealed class SchemaV11Tests
             new("pilot", "Pilot Area", requestId, package)));
     }
 
+    // ADR-0066: each check first moves the robot to the map and reports on it, as a Technical Staff would.
     private static async Task<MapDeploymentCheckView> SendDeploymentAsync(IServiceProvider services, MapVersionView map)
     {
+        await RobotReadinessTestSupport.AssignAndReportAsync(services, "physical_1", map.Id, Guid.Parse(Id(1)));
         await using var scope = services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<ISender>().Send(new RecordMapDeploymentCommand(Guid.Parse(Id(1)), map.Id,
-            new(Guid.NewGuid(), "physical_1", map.PackageSha256, true, true, "Manually recorded localization and display check.")));
+            new(Guid.NewGuid(), "physical_1", map.PackageSha256, true, "Manually recorded localization and display check.")));
     }
 
-    private static Task<MapDeploymentCheckView> RecordDeploymentAsync(ISender sender, MapVersionView map) =>
-        sender.Send(new RecordMapDeploymentCommand(Guid.Parse(Id(1)), map.Id,
-            new(Guid.NewGuid(), "physical_1", map.PackageSha256, true, true, "Manually recorded localization and display check.")));
+    private static async Task<MapDeploymentCheckView> RecordDeploymentAsync(IServiceProvider services, ISender sender, MapVersionView map)
+    {
+        await RobotReadinessTestSupport.AssignAndReportAsync(services, "physical_1", map.Id, Guid.Parse(Id(1)));
+        return await sender.Send(new RecordMapDeploymentCommand(Guid.Parse(Id(1)), map.Id,
+            new(Guid.NewGuid(), "physical_1", map.PackageSha256, true, "Manually recorded localization and display check.")));
+    }
 
     private static async Task<PoiProposalView> SendCreateAndSubmitProposalAsync(IServiceProvider services, Guid mapVersionId)
     {
         await using var scope = services.CreateAsyncScope();
         var sender = scope.ServiceProvider.GetRequiredService<ISender>();
         var proposal = await sender.Send(new CreatePoiProposalCommand(Guid.Parse(Id(2)),
-            new(Guid.NewGuid(), new(mapVersionId, "Library", "Entrance", null, 0.5m, 0.5m, 0m, "FRONT"))));
+            new(Guid.NewGuid(), new(mapVersionId, "Library", "Entrance", null, 0.5m, 0.5m, 0m, "FRONT"), PoiTestNarration.Draft)));
         return await sender.Send(new SubmitPoiProposalCommand(Guid.Parse(Id(2)), proposal.Id,
             new(Guid.NewGuid(), proposal.CurrentRevision, proposal.RowVersion)));
     }

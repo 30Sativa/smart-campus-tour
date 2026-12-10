@@ -7,8 +7,9 @@ public interface IFleetTelemetryStore
         CancellationToken cancellationToken);
 
     IReadOnlyList<FleetTelemetrySnapshot> GetLatest();
-}
 
-public sealed record FleetTelemetryApplyResult(
-    bool Applied,
-    FleetTelemetrySnapshot Current);
+    /// <summary>Remembers, in memory only, the robot's newest report refused with MAP_CONTEXT_MISMATCH.</summary>
+    void RecordRejected(string robotCode, FleetRejectedReport report);
+
+    FleetRejectedReport? GetLatestRejected(string robotCode);
+}

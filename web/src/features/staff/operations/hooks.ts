@@ -8,8 +8,9 @@ import type { StartConfirmation, TourDetails, TourExecutionSummary, TourListQuer
 /**
  * Server state for running Tours. Everything reads `/api/staff/manage/tours`
  * and shares the Tour management cache keys, so a write anywhere refreshes both
- * the preparation and the operations screens. There is no Tour push event yet
- * (`TourUpdated` is planned), so a Tour someone may act on is re-read often.
+ * the preparation and the operations screens. `TourUpdated` (no payload) makes
+ * the shell re-read them at once, but it may be coalesced or lost, so a Tour
+ * someone may act on is still re-read often.
  */
 const LIVE_TOUR_MS = 3_000
 const LIST_MS = 15_000
@@ -58,7 +59,7 @@ const RUNNING_QUERY: TourListQuery = { phase: 'RUNNING', sort: 'scheduledStartAt
 export type RunningSituation = Pick<TourExecutionSummary, 'operationalStatus' | 'assistanceReason' | 'currentStep' | 'commandState'>
 export type RunningTour = { tour: TourSummary; execution: RunningSituation | null }
 
-function situationOf(detail: TourDetails): RunningSituation | null {
+export function situationOf(detail: TourDetails): RunningSituation | null {
   const execution = detail.execution
   return execution ? { operationalStatus: execution.operationalStatus, assistanceReason: execution.assistanceReason,
     currentStep: execution.currentStep, commandState: execution.command?.state ?? null } : null
@@ -150,10 +151,47 @@ export function useSetAutoAdvance() {
   })
 }
 
+/** ADR-0075: switch a running Tour's Viewers to the fallback recording or back to live. */
+export function useSetVideoMode() {
+  const onSettled = useRefreshTours()
+  return useMutation({
+    mutationFn: ({ id, mode, reason }: { id: string; mode: 'LIVE' | 'FALLBACK'; reason: string }) => toursApi.setVideoMode(id, mode, reason),
+    onSettled,
+  })
+}
+
+/** ADR-0075 stage 2: choose the POI the fallback recording plays from. */
+export function useSelectFallbackVideoPoi() {
+  const onSettled = useRefreshTours()
+  return useMutation({
+    mutationFn: ({ id, revisionStopId }: { id: string; revisionStopId: string }) => toursApi.selectFallbackVideoPoi(id, revisionStopId),
+    onSettled,
+  })
+}
+
+/** ADR-0065: lock (`locked: true`) or unlock a POI of a voting Tour. */
+export function useStopLock() {
+  const onSettled = useRefreshTours()
+  return useMutation({
+    mutationFn: ({ id, stopId, reason, locked }: { id: string; stopId: string; reason: string; locked: boolean }) =>
+      locked ? toursApi.lockStop(id, stopId, reason) : toursApi.unlockStop(id, stopId, reason),
+    onSettled,
+  })
+}
+
 export function useRetryLeg() {
   const onSettled = useRefreshTours()
   return useMutation({
     mutationFn: ({ id, requestId, rowVersion }: TourWrite) => toursApi.retryLeg(id, { requestId, expectedRowVersion: rowVersion }),
+    onSettled,
+  })
+}
+
+/** ADR-0087: after a backend restart, take the Tour back from where the robot reported it stands. */
+export function useContinueAfterRestart() {
+  const onSettled = useRefreshTours()
+  return useMutation({
+    mutationFn: ({ id, requestId, rowVersion }: TourWrite) => toursApi.continueAfterRestart(id, { requestId, expectedRowVersion: rowVersion }),
     onSettled,
   })
 }

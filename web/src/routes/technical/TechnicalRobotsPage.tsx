@@ -1,30 +1,62 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Bot, Copy, KeyRound, LoaderCircle, Map as MapIcon, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Bot, Check, ClipboardCheck, Copy, KeyRound, LoaderCircle, Map as MapIcon, Pencil, Plus, ShieldCheck } from 'lucide-react'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
-import { PageHeader, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
+import { PageHeader, RefreshButton } from '../../components/ui/ConsolePrimitives'
 import { Modal } from '../../components/ui/Drawer'
-import { notify } from '../../components/ui/toast-store'
-import { buttonClass, inputClass, labelClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
-import { Note, SetupSteps, TechnicalPage, ToneBadge, type SetupStep } from '../../features/technical/TechnicalUi'
-import { useActivateRobot, useAllPhysicalRobots, useAssignRobotMap, useClearRobotMap, useDeactivateRobot, useMapAreas, useMapVersions, useRegisterPhysicalRobot, useReleaseRobotInspection, useRobotAffectedTours, useRobotCredential, useSetRobotDispatch } from '../../features/technical/technical-hooks'
-import type { PhysicalRobotConnectionStatus, PhysicalRobotOption, RobotAffectedTour } from '../../features/technical/api/technical'
-import { connectionStatusLabel, errorText, releaseInspectionError } from '../../features/technical/technical-format'
-import { formatDateTime } from '../../components/ui/date-time'
+import { copyWithNotice } from '../../components/ui/clipboard'
+import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
+import { LiveDot, SetupSteps, SlidingSwitch, TechPanelHead, TechnicalPage, ToneBadge, techGhostButtonClass, techLineButtonClass, techPanelClass, type SetupStep } from '../../features/technical/TechnicalUi'
+import { techTable } from '../../features/technical/tech-table'
+import { useActivateRobot, useAllMapVersions, useAllPhysicalRobots, useDeactivateRobot, useMapShortLabel, usePoiProposals, usePoiVerificationQueue, useRegisterPhysicalRobot, useReleaseRobotInspection, useReloadRobotMap, useRenamePhysicalRobot, useRobotAffectedTours, useRobotCredential, useRobotCredentialChange, useRouteTestQueue, useSetRobotDispatch, useSetRobotNav, useSubmittedRoutes } from '../../features/technical/technical-hooks'
+import type { MapVersionItem, PhysicalRobotConnectionStatus, PhysicalRobotOption, PhysicalRobotRegistration, RobotCredentialSecret, RobotCredentialView, RobotReadinessNextStep } from '../../features/technical/api/technical'
+import { apiErrorCode, bridgeVersionLine, connectionStatusLabel, credentialStatusLine, credentialText, deploymentStepText, dispatchText, errorText, hostMovedText, isHostMoved, mapLoadStatusText, mapLoadTooSlow, mappingText, releaseInspectionError, reportedMapText, returnStripText, robotNameHint, robotRegistrationText, robotRenameErrorText, runningTourText, setupText, wrongMapText } from '../../features/technical/technical-format'
+import { mappingSessionPath, returnTarget, technicalReturnPath } from '../../features/technical/technical-nav'
+import { formatDateTime, formatTime } from '../../components/ui/date-time'
+import { useNow } from '../../features/staff/use-now'
 import { EmptyState } from '../../components/ui/EmptyState'
-import { areaLabel, duplicateAreaNames, mapCheckLabel } from '../../features/technical/poi-labels'
+import { DeploymentCheckForm } from '../../features/technical/DeploymentCheckForm'
+import { ReadinessBadge } from '../../features/technical/ReadinessBadge'
+import { onlineRobotsFirst } from '../../features/technical/robot-order'
+
+import { AffectedTours, RobotMapAssignmentModal } from '../../features/technical/RobotMapAssignmentModal'
 import { RobotCredentialPanel } from './RobotCredentialPanel'
+import { CopyValue, KeyLeaveDialog, MiniPcSetupScript, type MiniPcSetup } from '../../features/technical/MiniPcSetupScript'
+import { Notice } from '../../components/ui/Notice'
 
 const connectionTone: Record<PhysicalRobotConnectionStatus, 'ok' | 'warn' | 'danger'> = {
-  UNCONFIRMED: 'warn', CONNECTED: 'ok', DISCONNECTED: 'danger', AWAITING_DATA: 'warn',
+  UNCONFIRMED: 'warn', CONNECTED: 'ok', DISCONNECTED: 'danger', AWAITING_DATA: 'warn', WRONG_MAP: 'warn',
 }
-
-const contextMismatch = (robot: PhysicalRobotOption) => Boolean(robot.assignedMapKey && robot.assignedFrameId && robot.latestDeployedMapKey && robot.latestDeployedFrameId) &&
-  (robot.assignedMapKey !== robot.latestDeployedMapKey || robot.assignedFrameId !== robot.latestDeployedFrameId)
 
 function ConnectionBadge({ robot }: { robot: PhysicalRobotOption }) {
   const status = robot.connectionStatus in connectionTone ? robot.connectionStatus : 'UNCONFIRMED'
   return <ToneBadge tone={connectionTone[status]}>{connectionStatusLabel(status)}</ToneBadge>
+}
+
+/** The connection in the list: a breathing dot while the robot reports, the state in words, red only when lost (calm when the MiniPC moved). */
+function ConnectionLine({ robot, allRobots }: { robot: PhysicalRobotOption; allRobots?: PhysicalRobotOption[] }) {
+  if (isHostMoved(robot)) {
+    return <span className="flex items-center gap-2 font-semibold text-[#475569]"><LiveDot live={false} />{hostMovedText(robot, allRobots)}</span>
+  }
+  const status = robot.connectionStatus in connectionTone ? robot.connectionStatus : 'UNCONFIRMED'
+  return <span className={`flex items-center gap-[7px] ${connectionTone[status] === 'danger' ? 'text-[#b23e31]' : 'text-[#2d3748]'}`}><LiveDot live={status === 'CONNECTED'} />{connectionStatusLabel(status)}</span>
+}
+
+/** WRONG_MAP: the robot is not silent, its reports name another map; said instead of "Mất kết nối". */
+/** ADR-0096: which bridge the robot runs; the warning stands out because an outdated bridge silently ignores new commands. */
+function BridgeLine({ robot }: { robot: PhysicalRobotOption }) {
+  const line = bridgeVersionLine(robot.bridge)
+  if (!line) return null
+  return <>
+    <p className={`mt-0.5 font-mono ${techTable.sub}`}>{line.text}</p>
+    {line.warning && <p role="status" className="mt-0.5 text-[11.5px] font-medium text-amber-800">{line.warning} Cập nhật bridge trên MiniPC.</p>}
+    {line.note && <p className={`mt-0.5 ${techTable.sub}`}>{line.note}</p>}
+  </>
+}
+
+function WrongMapLine({ robot, className }: { robot: PhysicalRobotOption; className?: string }) {
+  if (robot.connectionStatus !== 'WRONG_MAP' || !robot.lastRejectedReport) return null
+  return <p className={className ?? 'mt-0.5 text-[11.5px] text-amber-800'}>{wrongMapText(robot.lastRejectedReport, robot.assignedMapKey)}</p>
 }
 
 const holdingTourEnded = (robot: PhysicalRobotOption) => !robot.currentTourId || robot.currentTourState === 'COMPLETED' || robot.currentTourState === 'CANCELLED'
@@ -34,76 +66,143 @@ const holdingTourEnded = (robot: PhysicalRobotOption) => !robot.currentTourId ||
  */
 const isHeld = (robot: PhysicalRobotOption) => robot.needsInspection || (Boolean(robot.currentTourId) && holdingTourEnded(robot))
 const isBusy = (robot: PhysicalRobotOption) => Boolean(robot.currentTourId) && !isHeld(robot)
+const isReady = (robot: PhysicalRobotOption) => robot.readiness?.state === 'READY'
+/**
+ * The server's condition for refusing a map, activation or key change (round 6): the Tour holding the robot is RUNNING.
+ * Unlike isBusy it stays true for a robot also waiting for inspection, as after a Reconcile until End Early.
+ */
+const runsTour = (robot: PhysicalRobotOption) => robot.currentTourState === 'RUNNING'
+/**
+ * Round 5 (W2): the server refuses a map change, deactivation and a new key while the robot runs a Tour; the line under
+ * each refused button says so. Null when the robot is not running a Tour.
+ */
+const runningTourLine = (robot: PhysicalRobotOption) => runsTour(robot) ? runningTourText.blocked(robot.currentTourName) : null
+/** Why a map cannot be assigned now: a running Tour, or a scan the robot is running (the server answers ROBOT_MAPPING). */
+const mapBlockedLine = (robot: PhysicalRobotOption) => runningTourLine(robot) ?? (robot.activeMappingSession ? mappingText.assignLocked : null)
 
-function DeploymentBadge({ robot }: { robot: PhysicalRobotOption }) {
-  if (robot.latestDeploymentPassed === null) return null
-  return <ToneBadge tone={robot.latestDeploymentPassed ? 'ok' : 'danger'}>{robot.latestDeploymentPassed ? 'Đạt' : 'Chưa đạt'}</ToneBadge>
+function RunningTourLine({ text }: { text: string | null }) {
+  return text ? <p role="status" className="text-[13px] text-amber-800">{text}</p> : null
 }
 
-function DeploymentCheck({ robot }: { robot: PhysicalRobotOption }) {
-  if (!robot.latestDeployedMapKey) return <span className="text-[13px] text-[#64748b]">Chưa ghi nhận kiểm tra triển khai</span>
-  return <><DeploymentBadge robot={robot} />{contextMismatch(robot) && <p className="mt-0.5 text-[11.5px] text-amber-800">Khác bản đồ được gán</p>}</>
-}
+type RobotFilter = 'active' | 'deactivated' | 'all'
+const filterCountText: Record<RobotFilter, string> = { active: 'đang dùng', deactivated: 'ngừng sử dụng', all: 'trong hệ thống' }
+
+type Dialog = { view: 'detail' | 'map' | 'credential'; robotId: string; mapVersionId?: string }
 
 /**
- * Registered robots: the table answers "is it connected, which map"; everything
- * else about one robot lives in its detail dialog, which the map and key
- * dialogs replace and then return to.
+ * Registered robots: the table answers "is it connected, is it ready on its map"; everything else about one robot
+ * lives in its setup dialog, which the map and key dialogs replace and then return to.
  */
 export default function TechnicalRobotsPage() {
-  const robots = useAllPhysicalRobots()
-  const [showDeactivated, setShowDeactivated] = useState(false)
+  const mapLabelOf = useMapShortLabel()
+  const [filter, setFilter] = useState<RobotFilter>('active')
+  const showDeactivated = filter === 'deactivated'
   const [registering, setRegistering] = useState(false)
-  // `?robot=<id>` opens that robot, so the map page can send someone here to change an assignment.
-  const [searchParams] = useSearchParams()
-  const [dialog, setDialog] = useState<{ view: 'detail' | 'map' | 'credential'; robotId: string } | null>(() => {
+  // `?robot=<id>` opens that robot's setup; with `&map=<version>` it opens the map step with that version chosen,
+  // so the map page and the POI and route forms can send someone straight to the one place a map is changed.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [dialog, setDialog] = useState<Dialog | null>(() => {
     const robotId = searchParams.get('robot')
-    return robotId ? { view: 'detail', robotId } : null
+    const mapVersionId = searchParams.get('map') ?? undefined
+    return robotId ? { view: mapVersionId ? 'map' : 'detail', robotId, mapVersionId } : null
   })
+  // No realtime channel carries robot status: while a setup is open it refreshes every 5 s, so the MiniPC connecting
+  // with its key (step 3) and the map loading (map section) show up without pressing Cập nhật trạng thái.
+  const robots = useAllPhysicalRobots(dialog?.view === 'detail' ? SETUP_REFRESH_MS : false)
+  // `&returnTo=` (a Technical path only) is the POI check or route test this robot is being prepared for. It stays
+  // while the setup and map dialogs replace each other, and goes when the robot's dialogs close.
+  const [returnTo, setReturnTo] = useState(() => technicalReturnPath(searchParams.get('returnTo')))
+  // The link has done its job once its dialog closes; left in the URL, a reload would open the map step again.
+  const clearLink = () => {
+    if (!searchParams.has('robot') && !searchParams.has('map') && !searchParams.has('returnTo')) return
+    setSearchParams(current => { const next = new URLSearchParams(current); next.delete('robot'); next.delete('map'); next.delete('returnTo'); return next }, { replace: true })
+  }
   // By id, so an open dialog follows refetches (row version, assignment, connection).
   const selected = robots.data?.find(robot => robot.id === dialog?.robotId)
-  const showDetail = () => setDialog(current => current && { ...current, view: 'detail' })
-  const visibleRobots = robots.data?.filter(robot => Boolean(robot.deactivatedAt) === showDeactivated)
-  const deactivatedCount = robots.data?.filter(robot => robot.deactivatedAt).length ?? 0
+  const showDetail = () => { clearLink(); setDialog(current => current && { view: 'detail', robotId: current.robotId }) }
+  const closeDialog = () => { clearLink(); setReturnTo(null); setDialog(null) }
+  const strip = selected && returnTo ? <ReturnStrip returnTo={returnTo} robot={selected} /> : undefined
+  // Online robots first, sorted within what the filter kept; robots in the same connection state keep the server's order.
+  const visibleRobots = robots.data && onlineRobotsFirst(robots.data.filter(robot => filter === 'all' || Boolean(robot.deactivatedAt) === showDeactivated))
   const heldCount = robots.data?.filter(robot => !robot.deactivatedAt && isHeld(robot)).length ?? 0
 
   return (
     <TechnicalPage>
-      <PageHeader eyebrow="Giám sát" title="Robot" description="Đăng ký robot, cấp khóa và gán bản đồ. Bấm Chi tiết để xem số liệu giám sát của robot."
+      <PageHeader eyebrow="Giám sát" title="Robot" description="Đăng ký robot, cài Danh tính MiniPC, gán bản đồ và kiểm tra triển khai. Bấm Giám sát để xem số liệu của robot, Thiết lập để làm các bước còn thiếu."
         action={<button type="button" className={buttonClass('primary')} onClick={() => setRegistering(true)}><Plus size={15} aria-hidden="true" />Đăng ký robot</button>} />
-      <div role="group" aria-label="Lọc robot" className="mb-3 flex gap-2">
-        <button type="button" aria-pressed={!showDeactivated} className={buttonClass(showDeactivated ? 'secondary' : 'primary', 'sm')} onClick={() => setShowDeactivated(false)}>Đang sử dụng</button>
-        <button type="button" aria-pressed={showDeactivated} className={buttonClass(showDeactivated ? 'primary' : 'secondary', 'sm')} onClick={() => setShowDeactivated(true)}>Ngừng sử dụng ({deactivatedCount})</button>
-      </div>
-      {heldCount > 0 && !showDeactivated && <div className="mb-3"><Note tone="warn">{heldCount} robot đang chờ kiểm tra tại chỗ sau khi Tour kết thúc sớm hoặc lệnh được đối soát. Đến bên robot, kiểm tra, rồi bấm Quản lý để trả robot về sử dụng.</Note></div>}
-      <section className={panelClass} aria-label="Danh sách robot vật lý">
-        <PanelHead title="Robot đã đăng ký" action={!robots.isPending && !robots.isError ? <button type="button" className={buttonClass('secondary', 'sm')} disabled={robots.isFetching} onClick={() => void robots.refetch()}><RefreshCw size={13} aria-hidden="true" />{robots.isFetching ? 'Đang cập nhật…' : 'Cập nhật trạng thái'}</button> : undefined} />
-        {robots.isPending ? <p className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#64748b]" role="status" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e]" aria-hidden="true" />Đang tải danh sách robot…</p> : robots.isError ? <div role="alert" className="space-y-2 p-4 text-[13px] text-[#b23e31]"><p>{errorText(robots.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void robots.refetch()}>Tải lại danh sách robot</button></div> : (
-          <div className="relative overflow-x-auto"><table className="w-full text-left">
-            <thead className="border-b border-[#e2e8f0]"><tr><th className={thClass}>Robot</th><th className={thClass}>Kết nối</th><th className={thClass}>Bản đồ</th><th className={`${thClass} text-center`}>Thao tác</th></tr></thead>
-            <tbody className="divide-y divide-[#eef1f4]">
-              {visibleRobots?.map(robot => <tr key={robot.id} className={rowClass}>
-                <td className={tdClass}><span className="font-semibold text-[#0f172a]">{robot.displayName || '-'}</span><p className="font-mono text-[11.5px] text-[#64748b]">{robot.robotCode}</p>{isHeld(robot) && <p className="mt-1"><ToneBadge tone="warn">Chờ kiểm tra tại chỗ</ToneBadge></p>}{robot.isDispatchEnabled && <p className="mt-1"><ToneBadge tone="info">Đã cho phép điều phối</ToneBadge></p>}{isBusy(robot) && <p className="mt-1"><ToneBadge tone="info">{robot.currentTourName ? `Đang chạy Tour ${robot.currentTourName}` : 'Đang chạy Tour'}</ToneBadge></p>}</td>
-                <td className={tdClass}><ConnectionBadge robot={robot} /><p className="mt-0.5 text-[11.5px] text-[#64748b]">Dữ liệu gần nhất: {formatDateTime(robot.lastSyncReceivedAt)}</p></td>
-                <td className={tdClass}>{robot.assignedMapKey ? <><span>{robot.assignedAreaName} · phiên bản {robot.assignedVersionNumber}</span><p className="font-mono text-[11.5px] text-[#64748b]">{robot.assignedMapKey}</p></> : <span className="text-amber-800">Chưa gán bản đồ</span>}
-                  <div className="mt-1">{robot.latestDeployedMapKey && <span className="mr-1 text-[11.5px] text-[#64748b]">Kiểm tra triển khai</span>}<DeploymentCheck robot={robot} /></div></td>
-                <td className={tdClass}><div className="flex flex-wrap items-center justify-center gap-2">
-                  <Link to={`/technical/monitoring?robot=${encodeURIComponent(robot.robotCode)}`} aria-label={`Chi tiết ${robot.robotCode}`} className={buttonClass('secondary', 'sm')}>Chi tiết</Link>
-                  <button type="button" aria-label={`Quản lý ${robot.robotCode}`} className={buttonClass('secondary', 'sm')} onClick={() => setDialog({ view: 'detail', robotId: robot.id })}>Quản lý</button>
+      {heldCount > 0 && !showDeactivated && <div className="mb-3"><Notice role="none" tone="warn">{heldCount} robot đang chờ kiểm tra tại chỗ sau khi Tour kết thúc sớm hoặc lệnh được đối soát. Đến bên robot, kiểm tra, rồi bấm Thiết lập để trả robot.</Notice></div>}
+      <section className={techPanelClass} aria-label="Danh sách robot vật lý">
+        <TechPanelHead title="Robot vật lý"
+          description={visibleRobots ? `${visibleRobots.length} robot ${filterCountText[filter]}` : undefined}
+          action={<SlidingSwitch<RobotFilter> label="Lọc robot" value={filter} onChange={setFilter}
+            options={[{ value: 'active', label: 'Đang dùng' }, { value: 'deactivated', label: 'Ngừng sử dụng' }, { value: 'all', label: 'Tất cả' }]} />} />
+        {robots.isPending ? <p className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#64748b]" role="status" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải danh sách robot…</p> : robots.isError ? <div role="alert" className="space-y-2 p-4 text-[13px] text-[#b23e31]"><p>{errorText(robots.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void robots.refetch()}>Tải lại danh sách robot</button></div> : (
+          <div className="relative overflow-x-auto"><table className={techTable.table}>
+            <thead className={techTable.head}><tr><th className={techTable.th}>Robot</th><th className={techTable.th}>Kết nối</th><th className={techTable.th}>Sẵn sàng</th><th className={`${techTable.th} text-right`}><span className="sr-only">Thao tác</span></th></tr></thead>
+            <tbody className={techTable.body}>
+              {visibleRobots?.map(robot => <tr key={robot.id} className={techTable.row}>
+                <td className={techTable.td}><span className={`${techTable.name} whitespace-nowrap`}>{robot.displayName || '-'}</span><p className={`font-mono whitespace-nowrap ${techTable.sub}`}>{robot.robotCode}</p>{filter === 'all' && robot.deactivatedAt && <p className="mt-1"><ToneBadge tone="muted">Ngừng sử dụng</ToneBadge></p>}{isHeld(robot) && <p className="mt-1"><ToneBadge tone="warn">Chờ kiểm tra tại chỗ</ToneBadge></p>}{robot.isDispatchEnabled && <p className="mt-1">{isReady(robot) ? <ToneBadge tone="info">Đã cho phép điều phối</ToneBadge> : <ToneBadge tone="warn">Cho phép điều phối · chưa sẵn sàng</ToneBadge>}</p>}{isBusy(robot) && <p className="mt-1"><ToneBadge tone="info">{robot.currentTourName ? `Đang chạy Tour ${robot.currentTourName}` : 'Đang chạy Tour'}</ToneBadge></p>}{robot.activeMappingSession && <p className="mt-1"><Link to={mappingSessionPath(robot.activeMappingSession.id)} className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]"><ToneBadge tone="info">Đang quét bản đồ {robot.activeMappingSession.areaName}</ToneBadge></Link></p>}</td>
+                <td className={techTable.td}><ConnectionLine robot={robot} allRobots={robots.data} />{!robot.hostMovedToRobotId && robot.lastHostname?.trim() && <p className={`mt-0.5 ${techTable.sub}`}>MiniPC: {robot.lastHostname.trim()}</p>}<BridgeLine robot={robot} /><WrongMapLine robot={robot} /><p className={`mt-0.5 ${techTable.sub}`}>{robot.lastSyncReceivedAt ? `Dữ liệu gần nhất lúc ${formatDateTime(robot.lastSyncReceivedAt)}` : 'Chưa nhận dữ liệu'}</p></td>
+                <td className={techTable.td}>{robot.readiness ? <RobotReadinessCell robot={robot} mapText={mapLabelOf(robot.readiness.mapVersionId)} /> : <span className="text-[13px] text-[#5b6b7f]">-</span>}</td>
+                <td className={techTable.td}><div className="flex flex-wrap items-center gap-1 md:justify-end md:whitespace-nowrap">
+                  <Link to={`/technical/monitoring?robot=${encodeURIComponent(robot.robotCode)}`} aria-label={`Giám sát ${robot.robotCode}`} className={techGhostButtonClass}>Giám sát</Link>
+                  <button type="button" aria-label={`Thiết lập ${robot.robotCode}`} className={techLineButtonClass} onClick={() => setDialog({ view: 'detail', robotId: robot.id })}>Thiết lập</button>
                 </div></td>
               </tr>)}
-              {showDeactivated && !visibleRobots?.length && <tr><td colSpan={4}><EmptyState variant="empty" title="Chưa có robot ngừng sử dụng" /></td></tr>}
+              {showDeactivated && !visibleRobots?.length && <tr><td colSpan={4}><EmptyState variant="empty" title="Không có robot ngừng sử dụng" /></td></tr>}
               {!showDeactivated && !visibleRobots?.length && <tr><td colSpan={4}><EmptyState variant="empty" icon={Bot} title="Chưa có robot vật lý được đăng ký." /></td></tr>}
             </tbody>
           </table></div>
         )}
       </section>
-      <RegisterRobotModal open={registering} onClose={() => setRegistering(false)} />
-      {selected && dialog?.view === 'detail' && <RobotDetailModal robot={selected} onAssignMap={() => setDialog({ view: 'map', robotId: selected.id })} onManageKey={() => setDialog({ view: 'credential', robotId: selected.id })} onClose={() => setDialog(null)} />}
-      {selected && dialog?.view === 'credential' && <RobotCredentialPanel robotCode={selected.robotCode} onClose={showDetail} />}
-      {selected && dialog?.view === 'map' && <RobotMapAssignmentModal robot={selected} otherRobots={robots.data ?? []} onClose={showDetail} />}
+      <RegisterRobotModal open={registering} onClose={() => setRegistering(false)}
+        onOpenSetup={robotId => { setRegistering(false); setFilter('active'); setDialog({ view: 'detail', robotId }) }} />
+      {selected && dialog?.view === 'detail' && <RobotDetailModal robot={selected} allRobots={robots.data} strip={strip} refreshing={robots.isFetching} onRefresh={() => void robots.refetch()} onAssignMap={() => setDialog({ view: 'map', robotId: selected.id })} onManageKey={() => setDialog({ view: 'credential', robotId: selected.id })} onClose={closeDialog} />}
+      {selected && dialog?.view === 'credential' && <RobotCredentialPanel robotCode={selected.robotCode} step={SETUP_STEP.identity} runningTour={runsTour(selected) ? { name: selected.currentTourName } : null} onClose={showDetail} />}
+      {selected && dialog?.view === 'map' && <RobotMapAssignmentModal robot={selected} strip={strip} otherRobots={robots.data ?? []} initialMapVersionId={dialog.mapVersionId} stepNote={`${SETUP_STEP.map} trong thiết lập.`} onClose={showDetail} />}
     </TechnicalPage>
   )
+}
+
+/**
+ * The top of the setup and map dialogs when the robot page was opened from a POI check or a route test: what the robot
+ * is being prepared for and the way back, which becomes the main button once the server calls the robot ready on the
+ * map of that POI or route. Ready on another map is said as such: it is usually the map this dialog is about to leave.
+ */
+function ReturnStrip({ returnTo, robot }: { returnTo: string; robot: PhysicalRobotOption }) {
+  const target = returnTarget(returnTo)
+  const found = useReturnTarget(target)
+  const maps = useAllMapVersions()
+  const mapLabelOf = useMapShortLabel()
+  const labelled = target ? { kind: target.kind, name: found?.name ?? null } : null
+  const readyOn = robot.readiness?.state === 'READY' ? robot.readiness.mapVersionId : null
+  const ready = Boolean(found && readyOn && readyOn === found.mapVersionId)
+  const targetMap = found && maps.data?.find(item => item.map.id === found.mapVersionId)?.map
+  const otherMap = target && found && readyOn && !ready
+    ? returnStripText.otherMap({ kind: target.kind, name: found.name }, robot.robotCode, targetMap ? mapLabelOf(targetMap.id) : null, mapLabelOf(readyOn) ?? robot.readiness?.mapLabel ?? 'bản đồ khác')
+    : null
+  return (
+    <div role="note" aria-label="Quay lại" className={`mb-3 flex flex-wrap items-center gap-x-1 gap-y-2 rounded-lg px-3 py-2 text-[13px] ${ready ? 'bg-[#f0fdf4] text-[#166534]' : 'bg-[#eff6ff] text-[#1e293b]'}`}>
+      {ready
+        ? <Link to={returnTo} className={buttonClass('secondary', 'sm')}><ArrowLeft size={13} aria-hidden="true" />{returnStripText.ready(labelled)}</Link>
+        : <><span>{otherMap ?? returnStripText.preparing(labelled)} ·</span> <Link to={returnTo} className="font-semibold text-[#285c7d] underline-offset-2 hover:underline">{returnStripText.back(labelled)}</Link></>}
+    </div>
+  )
+}
+
+/** The POI or route and its map version, from the lists the POI and route-test pages already load; null when it is not found. */
+function useReturnTarget(target: { kind: 'poi' | 'route'; id: string } | null): { name: string; mapVersionId: string } | null {
+  const poiQueue = usePoiVerificationQueue()
+  const poiProposals = usePoiProposals()
+  const routeQueue = useRouteTestQueue()
+  const routes = useSubmittedRoutes()
+  if (!target) return null
+  if (target.kind === 'poi') {
+    const revision = poiQueue.data?.find(item => item.proposalId === target.id)?.revision ?? poiProposals.data?.find(item => item.id === target.id)?.revision
+    return revision ? { name: revision.name, mapVersionId: revision.mapVersionId } : null
+  }
+  const route = routeQueue.data?.find(item => item.revisionId === target.id) ?? routes.data?.data.find(item => item.revisionId === target.id)
+  return route ? { name: route.name, mapVersionId: route.mapVersionId } : null
 }
 
 function DetailSection({ title, subject, action, children }: { title: string; subject?: string; action?: ReactNode; children?: ReactNode }) {
@@ -115,84 +214,487 @@ function DetailSection({ title, subject, action, children }: { title: string; su
   )
 }
 
+/** A group under the setup list (Vận hành): a heading and its sections. */
+function DetailGroup({ title, children }: { title: string; children: ReactNode }) {
+  return <section aria-label={title} className="space-y-2"><h3 className="text-[12px] font-semibold uppercase tracking-wide text-[#64748b]">{title}</h3>{children}</section>
+}
+
 function Facts({ items }: { items: Array<[string, ReactNode]> }) {
   return <dl className="grid gap-x-3 gap-y-1 text-[13px] sm:grid-cols-[minmax(0,10rem)_1fr]">{items.map(([label, value]) => <div key={label} className="contents"><dt className="text-[#64748b]">{label}</dt><dd className="min-w-0 break-words text-[#334155]">{value}</dd></div>)}</dl>
 }
 
-function CopyValue({ label, value }: { label: string; value: string }) {
-  const copy = async () => {
-    await navigator.clipboard?.writeText(value)
-    notify({ title: `Đã sao chép ${label}`, detail: value })
-  }
-  return <span className="flex items-center gap-1.5"><span className="min-w-0 break-all font-mono">{value}</span><button type="button" title={`Sao chép ${label}`} aria-label={`Sao chép ${label}`} className="grid size-6 shrink-0 place-items-center rounded-md text-[#64748b] transition-colors hover:bg-[#f1f5f9] hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]" onClick={() => void copy()}><Copy size={13} aria-hidden="true" /></button></span>
+
+// Where the key and map dialogs sit in the setup dialog, said at their top so the setup keeps its place.
+const SETUP_STEP = { identity: 'Bước 2/3', map: 'Mục Bản đồ của robot' } as const
+
+/** The assigned map as the MiniPC needs it; null without a map. */
+const miniPcSetupOf = (robot: PhysicalRobotOption, maps: MapVersionItem[] | undefined): MiniPcSetup | null =>
+  robot.assignedMapVersionId && robot.assignedMapKey && robot.assignedFrameId
+    ? { mapKey: robot.assignedMapKey, frameId: robot.assignedFrameId, mapVersionId: robot.assignedMapVersionId,
+      ...packageOf(maps?.find(item => item.map.id === robot.assignedMapVersionId)?.map) }
+    : null
+
+/** The assigned map's ZIP and its SHA256, lowercase as the robot reports it. */
+const packageOf = (map: MapVersionItem['map'] | undefined) =>
+  ({ packageFileName: map?.packageFileName ?? null, packageSha256: map?.packageSha256.toLowerCase() ?? null })
+
+type NextStep = 'key' | 'map' | 'scanning' | 'connect' | 'minipc' | 'deploy' | 'release' | null
+const SETUP_REFRESH_MS = 5000
+
+const serverStep: Record<RobotReadinessNextStep, Exclude<NextStep, null>> = {
+  ASSIGN_MAP: 'map', CONFIRM_CONNECTION: 'connect', CONFIGURE_MINIPC: 'minipc', DEPLOYMENT_CHECK: 'deploy',
 }
 
-function RobotDetailModal({ robot, onAssignMap, onManageKey, onClose }: { robot: PhysicalRobotOption; onAssignMap: () => void; onManageKey: () => void; onClose: () => void }) {
-  const assigned = Boolean(robot.assignedMapKey && robot.assignedFrameId)
+/**
+ * The MiniPC key as the setup reads it. `checking` is the first load: the MiniPC step is neither done nor next until it
+ * is known, so the checklist does not jump to it and back (1.5). `unknown` is a failed load.
+ */
+type KeyStatus = 'active' | 'missing' | 'checking' | 'unknown'
+const keyStatusOf = (credential: { data?: RobotCredentialView; isPending: boolean }): KeyStatus =>
+  credential.data ? (credential.data.status === 'ACTIVE' ? 'active' : 'missing') : credential.isPending ? 'checking' : 'unknown'
+
+/**
+ * The one thing to do next. Identity and connection come first: issuing a key, running robot fleet setup and the first
+ * connection need no map (ADR-0092). While the key is still loading, nothing is next so the checklist does not jump to
+ * map and back (1.5). Once connected (or the key failed to load), an unassigned robot goes to the Map step (matching the
+ * server's ASSIGN_MAP), or waits for its scan; otherwise follow the server's `readiness.nextStep`, then the release.
+ */
+function nextStepOf(robot: PhysicalRobotOption, key: KeyStatus): NextStep {
+  if (robot.deactivatedAt) return null
+  if (key === 'missing') return 'key'
+  if (key === 'checking') return null
+  if (key === 'active' && !robot.firstAcceptedSyncAt) return 'connect'
+  if (!robot.assignedMapVersionId) return robot.activeMappingSession ? 'scanning' : 'map'
+  const step = robot.readiness?.nextStep
+  if (step && serverStep[step]) return serverStep[step]
+  if (isHeld(robot)) return 'release'
+  return null
+}
+
+/**
+ * The title of the step to do (1.1), for every step: the list's "Sẵn sàng" cell and the top of the setup dialog say it
+ * first. Null when nothing is next: a ready robot, a deactivated one, or while the key is still being checked.
+ */
+const mainLineOf = (next: NextStep, mapText: string | null): string | null =>
+  next === null ? null : next === 'deploy' ? setupText.mainLine.deploy(mapText) : setupText.mainLine[next]
+
+/**
+ * The list's "Sẵn sàng" cell: one chip, the map in it when the robot is ready, and the step to do as one grey line
+ * under it (round 7, 1.1: the next step is read from the list, also on a touch screen). The server's reason is the
+ * tooltip and is said again, in full, at the top of the setup dialog.
+ */
+function RobotReadinessCell({ robot, mapText }: { robot: PhysicalRobotOption; mapText: string | null }) {
+  const credential = useRobotCredential(robot.robotCode, !robot.deactivatedAt)
+  const readiness = robot.readiness
+  const map = mapText ?? readiness.mapLabel ?? null
+  const mainLine = mainLineOf(nextStepOf(robot, keyStatusOf(credential)), map)
+  const reason = readiness.state !== 'READY' ? readiness.reason : null
   return (
-    <Modal open size="lg" title={robot.displayName || robot.robotCode} description={`Mã robot ${robot.robotCode}.`} onClose={onClose}
-      footer={<div className="flex justify-end"><button type="button" className={buttonClass('secondary')} onClick={onClose}>Đóng</button></div>}>
-      <div className="space-y-3">
-        {robot.deactivatedAt && <Note tone="warn">Ngừng sử dụng từ {formatDateTime(robot.deactivatedAt)}. Lý do: {robot.deactivationReason}. Sau khi kích hoạt lại cần cấp khóa mới và gán lại bản đồ.</Note>}
-        {isHeld(robot) && <RobotInspectionSection robot={robot} />}
-        {!robot.deactivatedAt && <RobotSetupChecklist robot={robot} onAssignMap={onAssignMap} onManageKey={onManageKey} />}
-        <DetailSection title="Kết nối">
-          <Facts items={[
-            ['Trạng thái', <ConnectionBadge key="status" robot={robot} />],
-            ['Nhận dữ liệu gần nhất', formatDateTime(robot.lastSyncReceivedAt)],
-            ['Xác nhận đầu tiên', formatDateTime(robot.firstAcceptedSyncAt)],
-            ['Map / frame xác nhận', robot.firstAcceptedMapKey && robot.firstAcceptedFrameId ? <span key="first" className="font-mono">{robot.firstAcceptedMapKey} · {robot.firstAcceptedFrameId}</span> : '-'],
-          ]} />
-          {robot.connectionStatus === 'AWAITING_DATA' && <p className="mt-2 text-xs text-[#64748b]">Chưa nhận dữ liệu sau khi hệ thống khởi động.</p>}
-        </DetailSection>
-        <DetailSection title="Bản đồ được gán" subject={assigned ? `${robot.assignedAreaName} · phiên bản ${robot.assignedVersionNumber}` : undefined} action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={onAssignMap}><MapIcon size={13} aria-hidden="true" />{assigned ? 'Thay đổi bản đồ' : 'Gán bản đồ'}</button>}>
-          {assigned ? <div className="space-y-2">
-            <Facts items={[
-              ['MapKey', <CopyValue key="map" label="MapKey" value={robot.assignedMapKey!} />],
-              ['FrameId', <CopyValue key="frame" label="FrameId" value={robot.assignedFrameId!} />],
-            ]} />
-            <p className="text-xs text-[#64748b]">Nhập hai giá trị này trên MiniPC.{robot.mapAssignedAt ? ` Gán lúc ${formatDateTime(robot.mapAssignedAt)}${robot.mapAssignedByName ? ` bởi ${robot.mapAssignedByName}` : ''}.` : ''}</p>
-          </div> : <p className="text-[13px] text-amber-800">Chưa gán bản đồ.</p>}
-        </DetailSection>
-        <DetailSection title="Kiểm tra triển khai gần nhất">
-          {robot.latestDeployedMapKey ? <div className="flex flex-wrap items-center gap-2"><span className="font-mono text-[13px] text-[#334155]">{robot.latestDeployedMapKey} · {robot.latestDeployedFrameId}</span><DeploymentBadge robot={robot} /></div> : <p className="text-[13px] text-[#64748b]">Chưa ghi nhận.</p>}
-          {contextMismatch(robot) && <div className="mt-2"><Note tone="warn">Robot được gán map {robot.assignedMapKey} · {robot.assignedFrameId} nhưng lần triển khai gần nhất là {robot.latestDeployedMapKey} · {robot.latestDeployedFrameId}. Kiểm tra cấu hình MiniPC và triển khai map đúng.</Note></div>}
-        </DetailSection>
-        <DetailSection title="Khóa kết nối MiniPC" action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={onManageKey}><KeyRound size={13} aria-hidden="true" />Quản lý khóa</button>} />
-        {!robot.deactivatedAt && <RobotDispatchSection robot={robot} />}
-        <RobotLifecycleSection robot={robot} />
+    <div data-testid="readiness-cell" title={reason ?? undefined} className="max-w-[260px]">
+      <ReadinessBadge readiness={readiness} mapText={map} />
+      {mainLine && <p data-testid="readiness-next" className={`mt-1 ${techTable.sub}`}>{mainLine}</p>}
+    </div>
+  )
+}
+
+function RobotDetailModal({ robot, allRobots, strip, refreshing, onRefresh, onAssignMap, onManageKey, onClose }: {
+  robot: PhysicalRobotOption; allRobots?: PhysicalRobotOption[]; strip?: ReactNode; refreshing: boolean; onRefresh: () => void; onAssignMap: () => void; onManageKey: () => void; onClose: () => void
+}) {
+  const credential = useRobotCredential(robot.robotCode, !robot.deactivatedAt)
+  const keyChange = useRobotCredentialChange(robot.robotCode)
+  const mapLabelOf = useMapShortLabel()
+  const [releasing, setReleasing] = useState(false)
+  // What was about to happen when the one-time key would have been lost: closing, or replacing this dialog.
+  const [leaving, setLeaving] = useState<(() => void) | null>(null)
+  const guard = (action: () => void) => {
+    if (leaving) return
+    if (keyChange.secret) setLeaving(() => action)
+    else action()
+  }
+  const close = () => guard(onClose)
+  const key = keyStatusOf(credential)
+  const next = nextStepOf(robot, key)
+  const mainLine = mainLineOf(next, robot.readiness ? mapLabelOf(robot.readiness.mapVersionId) ?? robot.readiness.mapLabel : null)
+  // The top only says where the robot stands; every button that moves the setup on lives in its step below.
+  // Allowing dispatch is the next step only once setup is finished and nothing else is waiting; otherwise it stays secondary.
+  // While a new key is on screen, its install is the only main button.
+  const dispatchIsNext = next === null && !keyChange.secret && key !== 'checking' && isReady(robot) && !robot.isDispatchEnabled && !isHeld(robot)
+  return (
+    <><Modal open size="lg" title={robot.displayName || robot.robotCode} description={`Mã robot ${robot.robotCode}.`} onClose={close}
+      footer={<div className="flex justify-end"><button type="button" className={buttonClass('secondary')} onClick={close}>Đóng</button></div>}>
+      {strip}
+      <div className="space-y-4">
+        <RobotNameSection robot={robot} refreshing={refreshing} onRefresh={onRefresh} />
+        {robot.deactivatedAt && <Notice role="none" tone="warn">{setupText.deactivated(formatDateTime(robot.deactivatedAt), robot.deactivationReason)}</Notice>}
+        {!robot.deactivatedAt && (robot.readiness || isHeld(robot)) && <section aria-label="Trạng thái sẵn sàng" className="space-y-1 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3.5">
+          {robot.readiness && <div><ReadinessBadge readiness={robot.readiness} mapText={mapLabelOf(robot.readiness.mapVersionId)} />
+            {mainLine && <p className="mt-1 text-[14px] font-semibold text-[#0f172a]">{mainLine}</p>}
+            {robot.readiness.state !== 'READY' && robot.readiness.reason && <p className={mainLine ? 'mt-0.5 text-xs text-[#64748b]' : 'mt-1 text-[13px] text-[#334155]'}>{robot.readiness.reason}</p>}
+            {robot.readiness.state !== 'READY' && robot.readiness.detail && <p className="mt-0.5 text-xs text-[#64748b]">{robot.readiness.detail}</p>}</div>}
+          {isHeld(robot) && <p className="text-[13px] font-semibold text-amber-800">{setupText.held}</p>}
+        </section>}
+        {!robot.deactivatedAt && <RobotSetupSteps robot={robot} allRobots={allRobots} keyStatus={key} credential={credential.data} next={next} titled={Boolean(mainLine)} refreshing={refreshing} onRefresh={onRefresh}
+          onAssignMap={() => guard(onAssignMap)} onManageKey={() => guard(onManageKey)}
+          keyChange={{ secret: keyChange.secret, pending: keyChange.pending, error: keyChange.error,
+            issue: () => { if (credential.data) void keyChange.change('issue', credential.data) },
+            rotate: () => { if (credential.data) void keyChange.change('rotate', credential.data) }, clear: keyChange.clear }} />}
+        {(isHeld(robot) || !robot.deactivatedAt) && <DetailGroup title="Vận hành">
+          {isHeld(robot) && <RobotInspectionSection robot={robot} isNext={next === 'release' && !keyChange.secret} confirming={releasing} onConfirming={setReleasing} />}
+          {!robot.deactivatedAt && <RobotDispatchSection robot={robot} isNext={dispatchIsNext} />}
+        </DetailGroup>}
+        {/* Taking the robot out of use sits last and apart, away from the setup steps. */}
+        <div className="border-t border-[#e2e8f0] pt-4"><RobotLifecycleSection robot={robot} /></div>
       </div>
     </Modal>
+    {leaving && <KeyLeaveDialog robotCode={robot.robotCode} onConfirm={() => { const action = leaving; setLeaving(null); keyChange.clear(); action() }} onCancel={() => setLeaving(null)} />}
+    </>
   )
 }
 
 /**
- * The setup order from ADR-0039 as a checklist. It only reads what the robot list and key status
- * already return; whether a Tour may use the robot is still decided by the server per route.
+ * ADR-0085: the name is display only and changes in any state, out of use or in a Tour included; the code under the
+ * title never changes. The form stays inside the setup dialog, and a stale version keeps what was typed for the retry.
  */
-function RobotSetupChecklist({ robot, onAssignMap, onManageKey }: { robot: PhysicalRobotOption; onAssignMap: () => void; onManageKey: () => void }) {
-  const credential = useRobotCredential(robot.robotCode)
-  const deployedOnAssigned = Boolean(robot.assignedMapKey && robot.latestDeploymentPassed && robot.latestDeployedMapKey === robot.assignedMapKey && robot.latestDeployedFrameId === robot.assignedFrameId)
-  const steps: SetupStep[] = [
-    { label: 'Đăng ký robot', done: true, hint: '' },
-    { label: 'Cấp khóa kết nối MiniPC', done: credential.data?.status === 'ACTIVE', hint: credential.isError ? 'Không tải được trạng thái khóa.' : 'Cấp khóa rồi nhập khóa đó trên MiniPC.',
-      action: <button type="button" className={buttonClass('secondary', 'sm')} onClick={onManageKey}><KeyRound size={13} aria-hidden="true" />Cấp khóa</button> },
-    { label: 'Gán bản đồ', done: Boolean(robot.assignedMapVersionId), hint: 'Chọn khu vực và phiên bản bản đồ robot sẽ dùng, rồi nhập MapKey và FrameId trên MiniPC.',
-      action: <button type="button" className={buttonClass('secondary', 'sm')} onClick={onAssignMap}><MapIcon size={13} aria-hidden="true" />Chọn bản đồ</button> },
-    { label: 'Robot kết nối lần đầu', done: Boolean(robot.firstAcceptedSyncAt), hint: 'Bật robot với khóa, MapKey và FrameId ở trên. Khi máy chủ nhận dữ liệu đầu tiên, bấm Cập nhật trạng thái.' },
-    { label: 'Kiểm tra triển khai đạt trên bản đồ được gán', done: deployedOnAssigned, hint: 'Nạp đúng tệp bản đồ lên robot, kiểm tra localization và hiển thị, rồi ghi kết quả ở trang Bản đồ.',
-      action: <Link to="/technical/maps" className={buttonClass('secondary', 'sm')}>Mở trang Bản đồ</Link> },
-  ]
-  return <SetupSteps title="Thiết lập robot" steps={steps} />
+function RobotNameSection({ robot, refreshing, onRefresh }: { robot: PhysicalRobotOption; refreshing: boolean; onRefresh: () => void }) {
+  const rename = useRenamePhysicalRobot()
+  const [draft, setDraft] = useState<string | null>(null)
+  const current = robot.displayName ?? ''
+  const stop = () => { setDraft(null); rename.reset() }
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const displayName = draft?.trim() ?? ''
+    if (!displayName || rename.isPending) return
+    rename.mutate({ id: robot.id, requestId: crypto.randomUUID(), expectedRowVersion: robot.rowVersion, displayName }, { onSuccess: () => setDraft(null) })
+  }
+  const stale = rename.isError && apiErrorCode(rename.error) === 'ROBOT_CONCURRENCY_CONFLICT'
+  if (draft === null) return (
+    <section aria-label="Tên robot" className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+      <p className="min-w-0 text-[#334155]"><span className="text-[#64748b]">Tên robot: </span><span className="font-semibold text-[#0f172a]">{current || '-'}</span></p>
+      <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setDraft(current)}><Pencil size={13} aria-hidden="true" />Đổi tên</button>
+    </section>
+  )
+  return (
+    <form aria-label="Đổi tên robot" className="space-y-2 rounded-lg border border-[#e2e8f0] p-3" onSubmit={submit}>
+      <label className={labelClass} htmlFor={`robot-rename-${robot.id}`}>Tên robot</label>
+      <input id={`robot-rename-${robot.id}`} className={inputClass} required maxLength={150} autoFocus disabled={rename.isPending} value={draft}
+        aria-describedby={`robot-rename-hint-${robot.id}`} onChange={event => { setDraft(event.target.value); if (!rename.isPending && !stale) rename.reset() }} />
+      <p id={`robot-rename-hint-${robot.id}`} className="text-xs text-[#64748b]">{robotNameHint}</p>
+      {rename.isError && <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">
+        <span>{robotRenameErrorText(rename.error)}</span>
+        {stale && <RefreshButton refreshing={refreshing} onClick={() => { rename.reset(); onRefresh() }} label="Tải lại" busyLabel="Đang tải…" />}
+      </div>}
+      <div className="flex justify-end gap-2">
+        <button type="button" className={buttonClass('secondary', 'sm')} disabled={rename.isPending} onClick={stop}>Hủy</button>
+        <button type="submit" className={buttonClass('primary', 'sm')} disabled={rename.isPending || !draft.trim() || draft.trim() === current.trim()}>{rename.isPending ? 'Đang lưu…' : 'Lưu'}</button>
+      </div>
+    </form>
+  )
 }
 
-function AffectedTours({ title, tours }: { title: string; tours: { isPending: boolean; isError: boolean; error: unknown; data?: RobotAffectedTour[] } }) {
-  if (tours.isPending) return <p role="status" className="text-sm text-[#64748b]">Đang kiểm tra Tour đã xếp lịch…</p>
-  if (tours.isError) return <p role="alert" className="text-sm text-[#b23e31]">{errorText(tours.error)}</p>
-  if (!tours.data?.length) return null
-  return <div role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><p className="font-medium">{title}</p>
-    <ul className="mt-1 list-inside list-disc">{tours.data.map(tour => <li key={tour.tourId}>{tour.name} · {formatDateTime(tour.scheduledStartAt)}</li>)}</ul>
-    <p className="mt-1 text-xs">Các Tour này không bị tự hủy.</p></div>
+/**
+ * Where each step sits; the step `nextStepOf` names is the open one. The setup box holds the key (2) and the connection
+ * (3); the map box holds the map (1) and the deployment check (2). At most one of the two boxes has a step to do.
+ */
+const setupIndex: Partial<Record<Exclude<NextStep, null>, number>> = { key: 1, connect: 2 }
+const mapIndex: Partial<Record<Exclude<NextStep, null>, number>> = { map: 0, scanning: 0, minipc: 0, deploy: 1 }
+/** The server steps that mean the MiniPC has not yet reported on the assigned map (the Map step not done). */
+const connectSteps: ReadonlyArray<RobotReadinessNextStep> = ['ASSIGN_MAP', 'CONFIRM_CONNECTION', 'CONFIGURE_MINIPC']
+const IDENTITY_STEP = 1
+const MAP_STEP = 0
+const DEPLOY_STEP = 1
+
+/** The one-time key the setup dialog owns while it is on screen, and issuing it. */
+type KeyChange = { secret: RobotCredentialSecret | null; pending: boolean; error: string | null; issue: () => void; rotate: () => void; clear: () => void }
+
+/**
+ * Two boxes, each job in one step with its own content and button. "Thiết lập robot": register, MiniPC identity (key
+ * issued right there) and the connection with that key, which needs no map (ADR-0092). "Bản đồ của robot": the map
+ * (assign, change, clear, load status) and the deployment check, locked while the robot scans a map. While a new key is
+ * on screen the Identity step stays open whatever the server says, so the key is never folded away. Done steps open on
+ * demand to change or check again.
+ */
+function RobotSetupSteps({ robot, allRobots, keyStatus, credential, next, titled, refreshing, onRefresh, onAssignMap, onManageKey, keyChange }: {
+  robot: PhysicalRobotOption; allRobots?: PhysicalRobotOption[]; keyStatus: KeyStatus; credential?: RobotCredentialView; next: NextStep
+  /** The top of the dialog already titles the step to do, so the open step starts with its instruction instead. */
+  titled: boolean; refreshing: boolean
+  onRefresh: () => void; onAssignMap: () => void; onManageKey: () => void; keyChange: KeyChange
+}) {
+  const maps = useAllMapVersions()
+  const mapLabelOf = useMapShortLabel()
+  const reloadMap = useReloadRobotMap()
+  const [checking, setChecking] = useState(false)
+  const [confirmRotate, setConfirmRotate] = useState(false)
+  const secret = keyChange.secret
+  const setupCurrent = secret ? IDENTITY_STEP : next ? setupIndex[next] ?? null : null
+  const mapCurrent = secret ? null : next ? mapIndex[next] ?? null : null
+  const assigned = Boolean(robot.assignedMapVersionId)
+  const map = maps.data?.find(item => item.map.id === robot.assignedMapVersionId)?.map
+  const noUsableMaps = maps.isSuccess && maps.data.every(item => item.map.status === 'RETIRED')
+  const setup = miniPcSetupOf(robot, maps.data)
+  const mapText = assigned ? mapLabelOf(robot.assignedMapVersionId) ?? `${robot.assignedAreaName} · v${robot.assignedVersionNumber}` : null
+  // The robot's latest check, when it was on the assigned map; a check on another map is explained by the reason above.
+  const previous = assigned && robot.latestDeploymentPassed !== null && robot.latestDeployedMapKey === robot.assignedMapKey
+    ? { passed: robot.latestDeploymentPassed, at: robot.readiness?.deploymentCheckedAt ?? null } : null
+  // Round 5: a PASS from before the current assignment no longer counts. An older server still sends its time; the new
+  // one sends none for it (deploymentCheckedAt is the counted check only), so a PASS on this map without a time is it.
+  const beforeAssignment = Boolean(previous?.passed && robot.mapAssignedAt && robot.readiness?.state !== 'READY' &&
+    (previous.at ? Date.parse(previous.at) < Date.parse(robot.mapAssignedAt) : true))
+  const previousText = previous && (beforeAssignment
+    ? deploymentStepText.beforeAssignment(previous.at ? formatDateTime(previous.at) : null, formatDateTime(robot.mapAssignedAt))
+    : deploymentStepText.previous(previous.passed, previous.at ? formatDateTime(previous.at) : null))
+  // The Map step is done once it has a key, an assigned map, and the server's next step is past it: it reports on the assigned map.
+  const nextServerStep = robot.readiness?.nextStep
+  const mapReporting = assigned && keyStatus !== 'missing' && Boolean(robot.readiness) && !(nextServerStep && connectSteps.includes(nextServerStep))
+  const runningLine = runningTourLine(robot)
+  // ADR-0092: a robot scanning a map holds no map, and the server refuses an assignment until the scan ends.
+  const scanning = robot.activeMappingSession ?? null
+  const mapBlocked = mapBlockedLine(robot)
+  // Re-read every 30 s so "Nạp quá lâu" appears 10 minutes after delivery without a refresh.
+  const now = useNow(30_000)
+  const loadStatusText = mapLoadStatusText(robot, formatTime, now)
+  const loadState = robot.mapLoad?.state
+  const loadTooSlow = mapLoadTooSlow(robot, now)
+  const setupKind = (index: number) => buttonClass(index === setupCurrent ? 'primary' : 'secondary', 'sm')
+  const mapKind = (index: number) => buttonClass(index === mapCurrent ? 'primary' : 'secondary', 'sm')
+  // What the Identity step shows: issue a key, install the key just issued, or the MiniPC that has one.
+  const miniPc = secret ? 'install' : keyStatus === 'missing' ? 'issue' : 'installed'
+
+  const changeMap = next === 'minipc'
+  // Step 2 is done once a key is issued and its install is off the screen; step 3 only once the MiniPC connected with
+  // the CURRENT key (BR-23c): the server clears the first connection whenever a key is issued, rotated or revoked.
+  const identityDone = miniPc === 'installed' && keyStatus === 'active'
+  const connectDone = identityDone && Boolean(robot.firstAcceptedSyncAt)
+  const hostMoved = isHostMoved(robot)
+  const hostRunningLine = connectDone && credential?.status === 'ACTIVE' && robot.lastHostname?.trim() && !robot.hostMovedToRobotId
+    ? setupText.identityRunningOnHost(credential.hint, robot.lastHostname.trim())
+    : null
+  const identityLine = hostRunningLine ?? (credential ? credentialStatusLine(credential) : null)
+  const connectedLine = connectDone && setupText.identityConnected(credential?.hint ?? null, formatDateTime(robot.firstAcceptedSyncAt))
+  const waitingLine = miniPc === 'installed' && !connectDone && credential?.status === 'ACTIVE' &&
+    setupText.identityWaiting(credential.hint, credential.issuedAt ? formatTime(credential.issuedAt) : null, credential.issuedByName)
+
+  const identityStep: SetupStep = keyStatus === 'checking' && !secret
+    ? { label: setupText.steps.identity, done: false, pending: true, hint: setupText.keyChecking }
+    : { label: setupText.steps.identity, done: identityDone, canOpenEarly: true,
+      hint: miniPc === 'issue' ? setupText.identityNoKey : miniPc === 'install' ? setupText.keyHint : '',
+      summary: identityDone && identityLine ? identityLine : undefined,
+      content: <div className="space-y-2 text-[13px]">
+        {miniPc === 'issue' && <button type="button" className={setupKind(IDENTITY_STEP)} disabled={keyChange.pending || Boolean(runningLine)} onClick={keyChange.issue}><KeyRound size={13} aria-hidden="true" />{keyChange.pending ? setupText.issuingKey : setupText.issueKey}</button>}
+        {miniPc === 'install' && secret && <MiniPcSetupScript robotCode={robot.robotCode} secret={secret.secret} onDone={keyChange.clear} />}
+        {(miniPc === 'issue' || miniPc === 'installed') && keyChange.error && <p role="alert" className="text-[#b23e31]">{keyChange.error}</p>}
+        {miniPc === 'installed' && <>
+          <p className="text-[#334155]">{identityLine ?? setupText.keyUnknown}</p>
+          {hostMoved && <p className="text-xs text-[#475569]">{hostMovedText(robot, allRobots)}</p>}
+          <BridgeLine robot={robot} />
+          {identityDone && !hostMoved && <p className="text-xs text-[#64748b]">{setupText.identityIssued}</p>}
+          {/* Not connected yet: the one "Cấp lại khóa" in step 3 is the only way in, so the dialog link would be a second one. */}
+          {robot.firstAcceptedSyncAt && <button type="button" className="text-xs font-semibold text-[#285c7d] underline-offset-2 hover:underline" onClick={onManageKey}>{setupText.lostKey}</button>}
+        </>}
+      </div> }
+
+  const connectStep: SetupStep = {
+    label: setupText.steps.connect,
+    done: connectDone,
+    hint: setupText.connectHintWaiting,
+    summary: connectedLine || waitingLine || undefined,
+    content: miniPc === 'issue'
+      ? <p className="text-[13px] text-[#334155]">{setupText.connectNeedsKey}</p>
+      : miniPc === 'installed' && <div className="space-y-2 text-[13px]">
+        {connectedLine ? <p className="flex items-center gap-1.5 font-medium text-[#166534]"><Check size={14} aria-hidden="true" />{connectedLine}</p>
+          : waitingLine && <div className="flex flex-wrap items-center gap-2">
+            <p role="status" className="flex items-center gap-1.5 text-[#334155]"><span aria-hidden="true" className="size-2 shrink-0 animate-pulse rounded-full bg-amber-500" />{waitingLine}</p>
+            <RefreshButton refreshing={refreshing} onClick={onRefresh} label="Cập nhật trạng thái" busyLabel="Đang cập nhật…" />
+          </div>}
+        {!assigned && connectDone && <p className="text-[#334155]">{setupText.identityDoneNoMap}</p>}
+        {/* A key that never connected may never have been typed in; the key is shown only once, so offer a new one. */}
+        {!robot.firstAcceptedSyncAt && <Notice role="none" tone="warn"
+          action={<button type="button" className={buttonClass('secondary', 'sm')} disabled={keyChange.pending || Boolean(runningLine)} onClick={() => setConfirmRotate(true)}><KeyRound size={13} aria-hidden="true" />{setupText.rotateKey}</button>}>
+          {setupText.neverConnected}
+        </Notice>}
+      </div>,
+  }
+
+  const mapStep: SetupStep = {
+    label: setupText.steps.map,
+    done: mapReporting,
+    canOpenEarly: true,
+    hint: !assigned ? (noUsableMaps || scanning ? '' : setupText.mapHint) : !connectDone ? '' : changeMap ? setupText.configureHint : setupText.connectHint,
+    summary: assigned
+      ? `${mapText}${robot.mapAssignedAt ? `, gán lúc ${formatDateTime(robot.mapAssignedAt)}` : ''}${mapReporting ? ' · Robot đã báo về theo bản đồ này.' : ''}`
+      : undefined,
+    content: !assigned
+      ? (noUsableMaps
+        ? <div className="space-y-2"><p className="text-[13px] text-[#334155]">{setupText.noMapsAvailable}{' '}<Link to="/technical/maps" className="font-semibold text-[#285c7d] underline-offset-2 hover:underline">{setupText.openMapsPage}</Link></p><RunningTourLine text={mapBlocked} /></div>
+        : <div className="space-y-2"><p className="text-[13px] text-[#64748b]">{loadStatusText}</p><RunningTourLine text={mapBlocked} /></div>)
+      : <>
+        {mapText && <p className="text-[13px] font-semibold text-[#0f172a]">{mapText}</p>}
+        {robot.mapAssignedAt && <p className="text-xs text-[#64748b]">Gán lúc {formatDateTime(robot.mapAssignedAt)}{robot.mapAssignedByName ? ` bởi ${robot.mapAssignedByName}` : ''}.</p>}
+        <RunningTourLine text={mapBlocked} />
+        <div role="status" className={`rounded-lg border px-3 py-2 text-[13px] ${loadState === 'FAILED' ? 'border-red-200 bg-[#fff1ef] text-[#b23e31]' : loadState === 'LOADED' ? 'border-emerald-200 bg-emerald-50 text-[#166534]' : 'border-[#e2e8f0] bg-[#f8fafc] text-[#334155]'}`}>
+          <p className="font-medium">{connectDone || !mapText ? loadStatusText : setupText.mapWaitsForKey(mapText)}</p>
+          {reloadMap.isError && <p role="alert" className="mt-1 text-xs text-[#b23e31]">{errorText(reloadMap.error)}</p>}
+        </div>
+        {setup && <Facts items={[
+          ['MapKey', <CopyValue key="map" label="MapKey" value={setup.mapKey} />],
+          ['FrameId', <CopyValue key="frame" label="FrameId" value={setup.frameId} />],
+        ]} />}
+        {keyStatus !== 'missing' && <ConnectionDetails robot={robot} />}
+      </>,
+    action: !assigned
+      ? (!noUsableMaps && <button type="button" className={mapKind(MAP_STEP)} disabled={Boolean(mapBlocked)} onClick={onAssignMap}><MapIcon size={13} aria-hidden="true" />Gán bản đồ</button>)
+      : <>
+        <button type="button" className={buttonClass('secondary', 'sm')} disabled={Boolean(mapBlocked)} onClick={onAssignMap}><MapIcon size={13} aria-hidden="true" />Đổi bản đồ</button>
+        <button type="button" className={buttonClass(loadState === 'FAILED' || loadTooSlow ? 'primary' : 'secondary', 'sm')} disabled={Boolean(runningLine) || reloadMap.isPending} onClick={() => reloadMap.mutate({ id: robot.id, robotCode: robot.robotCode })}>{reloadMap.isPending ? 'Đang gửi…' : 'Nạp lại'}</button>
+        {keyStatus !== 'missing' && <RefreshButton refreshing={refreshing} onClick={onRefresh} label="Cập nhật trạng thái" busyLabel="Đang cập nhật…" />}
+      </>,
+  }
+
+  const deployStep: SetupStep = { label: setupText.steps.deploy, done: isReady(robot), hint: setupText.deployHint,
+    summary: previousText ?? undefined,
+    content: assigned && (previousText || checking) && <>
+      {previousText && <p className={`text-[13px] ${beforeAssignment ? 'text-amber-800' : 'text-[#334155]'}`}>{previousText}</p>}
+      {checking && (map
+        ? <DeploymentCheckForm key={map.id} robot={robot} map={map} onDone={() => setChecking(false)} onCancel={() => setChecking(false)} />
+        : maps.isError ? <p role="alert" className="text-[13px] text-[#b23e31]">{errorText(maps.error)}</p>
+          : <p role="status" className="text-[13px] text-[#64748b]">Đang tải bản đồ…</p>)}
+    </>,
+    action: assigned && !checking && <button type="button" className={mapKind(DEPLOY_STEP)} onClick={() => setChecking(true)}><ClipboardCheck size={13} aria-hidden="true" />{previous ? 'Kiểm tra lại' : 'Kiểm tra triển khai'}</button> }
+
+  const setupSteps: SetupStep[] = [{ label: setupText.steps.register, done: true, hint: '' }, identityStep, connectStep]
+  return <>
+    <SetupSteps title={setupText.setupTitle} steps={setupSteps} current={setupCurrent} currentTitled={titled && setupCurrent !== null} />
+    <SetupSteps title={setupText.mapTitle} steps={[mapStep, deployStep]} current={mapCurrent} currentTitled={titled && mapCurrent !== null}
+      note={scanning && <Notice role="none" tone="info" action={<Link to={mappingSessionPath(scanning.id)} className={buttonClass('secondary', 'sm')}>{mappingText.openSession}</Link>}>
+        {mappingText.robotScanning(scanning.areaName, formatTime(scanning.startedAt))}
+      </Notice>}
+      footer={<RobotNavControls robot={robot} />} />
+    {confirmRotate && <ConfirmationDialog open tone="danger" withReason={false} title={`Cấp lại khóa của ${robot.robotCode}?`} description={credentialText.rotateWarning}
+      confirmLabel="Cấp lại khóa" onConfirm={() => { setConfirmRotate(false); keyChange.rotate() }} onCancel={() => setConfirmRotate(false)} />}
+  </>
+}
+
+const navGateReasons: Record<string, string> = {
+  NAV_NO_MAP: 'Robot chưa được gán bản đồ.',
+  NAV_MAPPING: 'Robot đang quét bản đồ, chưa bật dẫn đường được.',
+  NAV_BUSY: 'Robot đang bận, chưa bật dẫn đường được.',
+}
+
+const navErrorReason = (code: string | null | undefined, message: string | null | undefined) => {
+  const firstLine = message?.split(/\r?\n/).find(line => line.trim())?.trim()
+  if (firstLine) return firstLine
+  if (code && navGateReasons[code]) return navGateReasons[code]
+  return code || 'Lỗi không xác định'
+}
+
+function RobotNavControls({ robot }: { robot: PhysicalRobotOption }) {
+  const setNav = useSetRobotNav()
+  const [confirmStop, setConfirmStop] = useState(false)
+  const navStateKey = `${robot.id}:${robot.rowVersion}:${String(robot.navActive)}:${robot.openNavCommandKind ?? ''}`
+  const [nav409, setNav409] = useState<{ key: string; reason: string } | null>(null)
+  const active409 = nav409?.key === navStateKey ? nav409.reason : null
+
+  const hasNewerError = Boolean(robot.lastNavErrorCode) && (
+    !robot.navChangedAt
+    || !robot.lastNavErrorAt
+    || Date.parse(robot.lastNavErrorAt) >= Date.parse(robot.navChangedAt)
+  )
+  const errorLines = robot.lastNavErrorMessage?.trim().split(/\r?\n/) ?? []
+  const hasMultilineLog = errorLines.length > 1
+
+  let statusText = 'Tắt'
+  if (robot.openNavCommandKind === 'StartNav') statusText = 'Đang bật...'
+  else if (robot.openNavCommandKind === 'StopNav') statusText = 'Đang tắt...'
+  else if (robot.navActive) statusText = robot.navChangedAt ? `Đang chạy từ ${formatTime(robot.navChangedAt)}` : 'Đang chạy'
+  else if (hasNewerError) statusText = `Bật thất bại: ${navErrorReason(robot.lastNavErrorCode, robot.lastNavErrorMessage)}`
+
+  const gateBlocked = !robot.navActive && robot.navStartGate?.allowed === false
+  const gateReason = gateBlocked
+    ? (robot.navStartGate?.reasonCode ? (navGateReasons[robot.navStartGate.reasonCode] ?? robot.navStartGate.reasonCode) : 'Chưa bật dẫn đường được lúc này.')
+    : null
+  const disabledReason = active409 ?? gateReason
+  const busy = Boolean(robot.openNavCommandKind) || setNav.isPending
+
+  const startNav = () => {
+    setNav409(null)
+    setNav.mutate(
+      { id: robot.id, robotCode: robot.robotCode, active: true },
+      {
+        onError: error => {
+          const code = apiErrorCode(error)
+          if (code && navGateReasons[code]) setNav409({ key: navStateKey, reason: navGateReasons[code] })
+        },
+      },
+    )
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[13px] text-[#334155]">
+          <span className="font-medium text-[#0f172a]">Dẫn đường: </span>
+          <span className={hasNewerError && !robot.navActive && !robot.openNavCommandKind ? 'font-medium text-[#b23e31]' : undefined}>{statusText}</span>
+        </p>
+        {robot.navActive ? (
+          <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy} onClick={() => setConfirmStop(true)}>
+            Tắt dẫn đường
+          </button>
+        ) : (
+          <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy || Boolean(disabledReason)} onClick={startNav}>
+            Bật dẫn đường
+          </button>
+        )}
+      </div>
+      {disabledReason && <p className="text-xs text-[#64748b]">{disabledReason}</p>}
+      {hasNewerError && !robot.navActive && !robot.openNavCommandKind && hasMultilineLog && (
+        <details className="rounded-lg border border-[#f5c8c2] bg-[#fff4f2] px-2.5 py-1.5 text-xs text-[#b23e31]">
+          <summary className="cursor-pointer font-medium">Xem chi tiết lỗi</summary>
+          <pre className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap font-mono text-[11px] text-[#334155]">{robot.lastNavErrorMessage}</pre>
+        </details>
+      )}
+      {setNav.isError && !active409 && !confirmStop && <p role="alert" className="text-xs text-[#b23e31]">{errorText(setNav.error)}</p>}
+      {confirmStop && (
+        <ConfirmationDialog
+          open
+          tone="danger"
+          withReason={false}
+          title={`Tắt dẫn đường ${robot.robotCode}?`}
+          description="Robot sẽ dừng hệ thống dẫn đường trên bản đồ hiện tại. Khi cần chạy lại, bật dẫn đường lại tại đây."
+          confirmLabel="Tắt dẫn đường"
+          busy={setNav.isPending}
+          busyLabel="Đang gửi…"
+          error={setNav.isError ? errorText(setNav.error) : undefined}
+          onConfirm={() => setNav.mutate({ id: robot.id, robotCode: robot.robotCode, active: false }, { onSuccess: () => setConfirmStop(false) })}
+          onCancel={() => { setConfirmStop(false); setNav.reset() }}
+        />
+      )}
+    </div>
+  )
+}
+
+/**
+ * The robot's connection as the server last saw it, folded inside the Map step: it explains a refusal, it is not a step.
+ * The map row is the newest report, not the first connection (that stays in the database and audit); a map that differs
+ * from the assigned one is warned on that row, and the box opens by itself so the warning is seen.
+ */
+function ConnectionDetails({ robot }: { robot: PhysicalRobotOption }) {
+  const reported = reportedMapText(robot)
+  return (
+    <details open={Boolean(reported.warning)} className="rounded-lg border border-[#e2e8f0] px-3 py-2">
+      <summary className="cursor-pointer text-[13px] font-semibold text-[#0f172a]">Chi tiết kết nối</summary>
+      <div className="mt-2">
+        <Facts items={[
+          ['Trạng thái', <ConnectionBadge key="status" robot={robot} />],
+          ['Nhận dữ liệu gần nhất', formatDateTime(robot.lastSyncReceivedAt)],
+          ['Kết nối từ', formatDateTime(robot.firstAcceptedSyncAt)],
+          ['Bản đồ đang báo về', <span key="reported">
+            <span className={reported.known ? 'font-mono' : undefined}>{reported.value}</span>
+            {reported.warning && <span role="status" className="mt-0.5 block text-xs text-amber-800">{reported.warning}</span>}
+          </span>],
+        ]} />
+        {robot.connectionStatus === 'AWAITING_DATA' && <p className="mt-2 text-xs text-[#64748b]">Chưa nhận dữ liệu sau khi hệ thống khởi động.</p>}
+      </div>
+    </details>
+  )
 }
 
 function RobotLifecycleSection({ robot }: { robot: PhysicalRobotOption }) {
@@ -201,11 +703,13 @@ function RobotLifecycleSection({ robot }: { robot: PhysicalRobotOption }) {
   const [confirming, setConfirming] = useState(false)
   const tours = useRobotAffectedTours(robot.id, undefined, confirming && !robot.deactivatedAt)
   const input = { id: robot.id, requestId: crypto.randomUUID(), expectedRowVersion: robot.rowVersion }
+  const runningLine = robot.deactivatedAt ? null : runningTourLine(robot)
   return <>
     <DetailSection title="Trạng thái sử dụng" subject={robot.deactivatedAt ? 'Ngừng sử dụng' : 'Đang sử dụng'}
       action={robot.deactivatedAt
         ? <button type="button" className={buttonClass('secondary', 'sm')} disabled={activate.isPending} onClick={() => activate.mutate(input)}>Kích hoạt lại</button>
-        : <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setConfirming(true)}>Ngừng sử dụng</button>}>
+        : <button type="button" className={buttonClass('danger', 'sm')} disabled={Boolean(runningLine)} onClick={() => setConfirming(true)}>Ngừng sử dụng</button>}>
+      <RunningTourLine text={runningLine} />
       {activate.isError && <p role="alert" className="text-sm text-[#b23e31]">{errorText(activate.error)}</p>}
     </DetailSection>
     {confirming && <ConfirmationDialog open tone="danger" requireReason reasonLabel="Lý do ngừng sử dụng" title={`Ngừng sử dụng ${robot.robotCode}?`}
@@ -223,7 +727,7 @@ function RobotLifecycleSection({ robot }: { robot: PhysicalRobotOption }) {
  * per test session; the server still checks key, map and deployment, and command sending must be on in the backend.
  * Turning it off always works and never stops a robot that is already moving.
  */
-function RobotDispatchSection({ robot }: { robot: PhysicalRobotOption }) {
+function RobotDispatchSection({ robot, isNext }: { robot: PhysicalRobotOption; isNext: boolean }) {
   const setDispatch = useSetRobotDispatch()
   const [confirming, setConfirming] = useState<'on' | 'off' | null>(null)
   // A retry with the same note on the same robot version replays the first attempt instead of acting twice.
@@ -243,13 +747,15 @@ function RobotDispatchSection({ robot }: { robot: PhysicalRobotOption }) {
     <DetailSection title="Điều phối Tour" subject={enabled ? 'Đang cho phép' : 'Đang tắt'}
       action={enabled
         ? <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setConfirming('off')}>Tắt điều phối</button>
-        : <button type="button" className={buttonClass('primary', 'sm')} onClick={() => setConfirming('on')}>Cho phép điều phối</button>}>
+        : <button type="button" className={buttonClass(isNext ? 'primary' : 'secondary', 'sm')} disabled={!isReady(robot)} aria-describedby={isReady(robot) ? undefined : `dispatch-not-ready-${robot.id}`} onClick={() => setConfirming('on')}>Cho phép điều phối</button>}>
       <p className="text-[13px] text-[#475569]">{enabled
         ? 'Tour bắt đầu trên web có thể gửi lệnh di chuyển cho robot này, khi máy chủ đã bật gửi lệnh và robot chạy fleet_bridge có nhận lệnh.'
-        : 'Tour trên web chưa gửi được lệnh cho robot này. Bật khi chuẩn bị chạy thử, tắt khi xong.'}</p>
+        : dispatchText.offHint}</p>
+      {!enabled && !isReady(robot) && <p id={`dispatch-not-ready-${robot.id}`} className="mt-1 text-[13px] text-amber-800">{dispatchText.notReady}</p>}
+      {enabled && !isReady(robot) && <p role="status" className="mt-1 text-[13px] text-amber-800">Đang cho phép, nhưng robot chưa sẵn sàng nên Tour chưa bắt đầu được.</p>}
     </DetailSection>
     {confirming && <ConfirmationDialog open requireReason tone={confirming === 'on' ? 'default' : 'danger'}
-      reasonLabel={confirming === 'on' ? 'Ghi chú buổi chạy thử' : 'Lý do tắt'}
+      reasonLabel={confirming === 'on' ? dispatchText.evidenceLabel : 'Lý do tắt'} reasonNote={confirming === 'on' ? dispatchText.evidenceNote : undefined}
       reasonPlaceholder={confirming === 'on' ? 'Ví dụ: demo đồ án 12/11, khu vực trống, có người đứng ở nút dừng khẩn.' : 'Ví dụ: xong buổi demo.'}
       title={confirming === 'on' ? `Cho phép điều phối ${robot.robotCode}?` : `Tắt điều phối ${robot.robotCode}?`}
       description={confirming === 'on'
@@ -265,9 +771,8 @@ function RobotDispatchSection({ robot }: { robot: PhysicalRobotOption }) {
  * The last step of Tour recovery (ADR-0043 D13): Technical Staff, standing at the robot, record what they checked and
  * release it. The server re-checks the holding Tour and open commands; this page never stops the robot.
  */
-function RobotInspectionSection({ robot }: { robot: PhysicalRobotOption }) {
+function RobotInspectionSection({ robot, isNext, confirming, onConfirming: setConfirming }: { robot: PhysicalRobotOption; isNext: boolean; confirming: boolean; onConfirming: (open: boolean) => void }) {
   const release = useReleaseRobotInspection()
-  const [confirming, setConfirming] = useState(false)
   // A retry of the same reason on the same robot version replays the first attempt instead of acting twice.
   const [attempt, setAttempt] = useState<{ key: string; requestId: string } | null>(null)
   const tourEnded = holdingTourEnded(robot)
@@ -280,9 +785,9 @@ function RobotInspectionSection({ robot }: { robot: PhysicalRobotOption }) {
   }
   return <>
     <DetailSection title="Kiểm tra tại chỗ" subject={robot.currentTourName ? `Đang chờ, giữ bởi Tour ${robot.currentTourName}` : 'Đang chờ'}
-      action={<button type="button" className={buttonClass('primary', 'sm')} disabled={!tourEnded} onClick={() => setConfirming(true)}><ShieldCheck size={13} aria-hidden="true" />Trả robot về sử dụng</button>}>
+      action={<button type="button" className={buttonClass(isNext ? 'primary' : 'secondary', 'sm')} disabled={!tourEnded} onClick={() => setConfirming(true)}><ShieldCheck size={13} aria-hidden="true" />Trả robot</button>}>
       <div className="space-y-2">
-        <Note tone="warn">Robot đang bị giữ sau khi Tour kết thúc sớm hoặc lệnh được đối soát. Robot không bắt đầu Tour được cho đến khi Technical Staff kiểm tra tại chỗ và trả robot. Tour đã tạo vẫn giữ chỗ.</Note>
+        <Notice role="none" tone="warn">Robot đang bị giữ sau khi Tour kết thúc sớm hoặc lệnh được đối soát. Robot không bắt đầu Tour được cho đến khi Technical Staff kiểm tra tại chỗ và trả robot. Tour đã tạo vẫn giữ chỗ.</Notice>
         {!tourEnded && <p role="status" className="text-[13px] text-amber-800">{robot.currentTourName ? `Tour ${robot.currentTourName}` : 'Tour'} đang giữ robot chưa kết thúc. Người vận hành cần kết thúc Tour trước, sau đó bấm Cập nhật trạng thái.</p>}
       </div>
     </DetailSection>
@@ -294,89 +799,54 @@ function RobotInspectionSection({ robot }: { robot: PhysicalRobotOption }) {
   </>
 }
 
-function RobotMapAssignmentModal({ robot, otherRobots, onClose }: { robot: PhysicalRobotOption; otherRobots: PhysicalRobotOption[]; onClose: () => void }) {
-  const areas = useMapAreas()
-  const maps = useMapVersions()
-  const assign = useAssignRobotMap()
-  const clear = useClearRobotMap()
-  const [areaKey, setAreaKey] = useState('')
-  const [mapVersionId, setMapVersionId] = useState('')
-  const [confirming, setConfirming] = useState<'assign' | 'clear' | null>(null)
-  const duplicateAreas = duplicateAreaNames((areas.data ?? []).map(area => ({ areaKey: area.areaKey, name: area.displayName })))
-  const areaMaps = useMemo(() => (maps.data ?? []).filter(item => item.map.areaKey === areaKey).sort((a, b) => b.map.versionNumber - a.map.versionNumber), [maps.data, areaKey])
-  const selected = areaMaps.find(item => item.map.id === mapVersionId)
-  // One area holds one robot; naming the holder in the list saves a refused save (MAP_AREA_ALREADY_ASSIGNED).
-  const holderOf = (key: string) => otherRobots.find(other => other.id !== robot.id && !other.deactivatedAt
-    && maps.data?.some(item => item.map.areaKey === key && item.map.id === other.assignedMapVersionId))
-  const chooseArea = (key: string) => {
-    setAreaKey(key)
-    // The newest version is almost always the one wanted, so it starts selected.
-    const newest = (maps.data ?? []).filter(item => item.map.areaKey === key).sort((a, b) => b.map.versionNumber - a.map.versionNumber)[0]
-    setMapVersionId(newest?.map.id ?? '')
-  }
-  const tours = useRobotAffectedTours(robot.id, confirming === 'assign' ? mapVersionId : undefined, Boolean(confirming))
-  // Escape reaches both overlays; while the confirmation is up it only closes that.
-  const close = () => { if (!assign.isPending && !clear.isPending && !confirming) onClose() }
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (selected && !assign.isPending && !clear.isPending) setConfirming('assign')
-  }
-  const confirm = () => {
-    const input = { id: robot.id, requestId: crypto.randomUUID(), expectedRowVersion: robot.rowVersion }
-    if (confirming === 'assign') assign.mutate({ ...input, mapVersionId }, { onSuccess: onClose })
-    else clear.mutate(input, { onSuccess: onClose })
-    setConfirming(null)
-  }
-  return <><Modal open onClose={close} title={`Bản đồ của ${robot.robotCode}`} description="Chọn khu vực và phiên bản bản đồ robot sẽ dùng. Có thể gán trước khi bản đồ đạt kiểm tra, nhưng robot chỉ nhận Tour khi đã kiểm tra đạt trên đúng phiên bản này." footer={<div className="flex flex-wrap items-center justify-between gap-2"><div>{robot.assignedMapVersionId && <button type="button" className={buttonClass('danger')} onClick={() => setConfirming('clear')} disabled={clear.isPending || assign.isPending}>{clear.isPending ? 'Đang gỡ…' : 'Gỡ gán bản đồ'}</button>}</div><div className="ml-auto flex flex-wrap gap-2"><button type="button" className={buttonClass('secondary')} onClick={close}>Đóng</button><button type="submit" form="robot-map-assignment-form" className={buttonClass('primary')} disabled={!mapVersionId || assign.isPending || clear.isPending}>{assign.isPending ? 'Đang lưu…' : 'Lưu bản đồ'}</button></div></div>}>
-    <form id="robot-map-assignment-form" className="space-y-3.5" onSubmit={submit}>
-      <div><label className={labelClass} htmlFor="robot-map-area">Khu vực</label><select title="" id="robot-map-area" className={`${inputClass} mt-1`} value={areaKey} onChange={event => chooseArea(event.target.value)}><option value="">Chọn khu vực</option>{(areas.data ?? []).map(area => {
-        const holder = holderOf(area.areaKey)
-        return <option key={area.areaKey} value={area.areaKey} disabled={Boolean(holder)}>{areaLabel(area.displayName, area.areaKey, duplicateAreas)}{holder ? ` (robot ${holder.robotCode} đang dùng)` : ''}</option>
-      })}</select>{areaKey && <p className="mt-1 text-xs text-[#64748b]">Mã khu vực: <span className="font-mono">{areaKey}</span></p>}</div>
-      <div><label className={labelClass} htmlFor="robot-map-version">Phiên bản bản đồ</label><select title="" id="robot-map-version" className={`${inputClass} mt-1`} value={mapVersionId} onChange={event => setMapVersionId(event.target.value)} disabled={!areaKey}><option value="">Chọn phiên bản</option>{areaMaps.map((item, index) => <option key={item.map.id} value={item.map.id}>
-        Phiên bản {item.map.versionNumber}{index === 0 ? ' (mới nhất)' : ''} · tải lên {formatDateTime(item.map.uploadedAt)} · {mapCheckLabel(item.technicalCheckStatus)}{item.map.id === robot.assignedMapVersionId ? ' · đang gán' : ''}
-      </option>)}</select></div>
-      {selected
-        ? <div className="rounded-lg bg-[#eff6ff] p-3 text-sm"><p>Sau khi lưu, nhập hai giá trị này trên MiniPC. Sai giá trị thì dữ liệu của robot sẽ bị từ chối.</p><p className="mt-1">MapKey <span className="font-mono font-semibold">{selected.map.mapKey}</span> · FrameId <span className="font-mono font-semibold">{selected.map.frameId}</span></p></div>
-        : <p className="rounded-lg bg-[#eff6ff] p-3 text-sm">Chọn khu vực để xem MapKey và FrameId cần nhập trên MiniPC.</p>}
-      {(maps.isError || areas.isError || assign.isError || clear.isError) && <p role="alert" className="text-sm text-[#b23e31]">{errorText(assign.error ?? clear.error ?? maps.error ?? areas.error)}</p>}
-    </form>
-  </Modal>
-  {confirming && <ConfirmationDialog open withReason={false} tone={confirming === 'clear' ? 'danger' : 'default'}
-    title={confirming === 'clear' ? `Gỡ bản đồ khỏi ${robot.robotCode}?` : `Gán bản đồ cho ${robot.robotCode}?`}
-    description={confirming === 'clear' ? 'Fleet Sync sẽ từ chối báo cáo của robot cho đến khi được gán lại bản đồ.' : `Gán ${selected?.map.areaName} phiên bản ${selected?.map.versionNumber}. Trên MiniPC nhập MapKey ${selected?.map.mapKey}, FrameId ${selected?.map.frameId}. Sai giá trị thì dữ liệu của robot sẽ bị từ chối.`}
-    confirmLabel={confirming === 'clear' ? 'Gỡ gán' : 'Gán bản đồ'} onConfirm={confirm} onCancel={() => setConfirming(null)}>
-    <AffectedTours title="Các Tour sau sẽ không chạy được với bản đồ mới:" tours={tours} />
-  </ConfirmationDialog>}
-  </>
-}
-
-function RegisterRobotModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+/**
+ * ADR-0085: Technical Staff give the name only; the server allocates the code. After saving, the dialog shows that code
+ * to copy and label on the robot, and opens the new robot's setup from there.
+ */
+function RegisterRobotModal({ open, onClose, onOpenSetup }: { open: boolean; onClose: () => void; onOpenSetup: (robotId: string) => void }) {
   const register = useRegisterPhysicalRobot()
-  const [robotCode, setRobotCode] = useState('')
   const [displayName, setDisplayName] = useState('')
+  const [registered, setRegistered] = useState<PhysicalRobotRegistration | null>(null)
+  const reset = () => {
+    register.reset()
+    setDisplayName('')
+    setRegistered(null)
+  }
   const close = () => {
     if (register.isPending) return
-    register.reset()
-    setRobotCode('')
-    setDisplayName('')
+    reset()
     onClose()
+  }
+  const openSetup = (robotId: string) => {
+    reset()
+    onOpenSetup(robotId)
   }
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (register.isPending) return
-    register.mutate({ robotCode: robotCode.trim(), displayName: displayName.trim() }, { onSuccess: () => {
-      setRobotCode('')
-      setDisplayName('')
-      onClose()
-    } })
+    register.mutate({ displayName: displayName.trim() }, { onSuccess: setRegistered })
+  }
+
+  if (registered) {
+    const copy = () => copyWithNotice(registered.robotCode, { title: 'Đã sao chép mã robot', detail: registered.robotCode })
+    return <Modal open={open} title={robotRegistrationText.doneTitle} description={registered.displayName ? `Robot ${registered.displayName}.` : undefined} onClose={close}
+      footer={<div className="flex justify-end gap-2"><button type="button" className={buttonClass('secondary')} onClick={close}>Đóng</button><button type="button" className={buttonClass('primary')} onClick={() => openSetup(registered.id)}>Mở thiết lập</button></div>}>
+      <div className="space-y-3">
+        <section aria-label="Mã robot" className="flex flex-col items-center gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4">
+          <p className="text-[12px] font-medium text-[#64748b]">Mã robot</p>
+          <p className="break-all font-mono text-[28px] font-semibold leading-tight text-[#0f172a]">{registered.robotCode}</p>
+          <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void copy()}><Copy size={13} aria-hidden="true" />Sao chép mã</button>
+        </section>
+        <p className="text-[13px] text-[#334155]">{robotRegistrationText.doneNext}</p>
+      </div>
+    </Modal>
   }
 
   return <Modal open={open} title="Đăng ký robot" description="Tạo danh tính robot vật lý trong hệ thống." onClose={close}
-    footer={<div className="flex justify-end gap-2"><button type="button" className={buttonClass('secondary')} onClick={close}>Hủy</button><button type="submit" form="physical-robot-form" className={buttonClass('primary')} disabled={register.isPending || !robotCode.trim() || !displayName.trim()}>{register.isPending ? 'Đang đăng ký…' : 'Đăng ký robot'}</button></div>}>
+    footer={<div className="flex justify-end gap-2"><button type="button" className={buttonClass('secondary')} onClick={close}>Quay lại</button><button type="submit" form="physical-robot-form" className={buttonClass('primary')} disabled={register.isPending || !displayName.trim()}>{register.isPending ? 'Đang đăng ký…' : 'Đăng ký robot'}</button></div>}>
     <form id="physical-robot-form" className="space-y-3.5" onSubmit={submit}>
-      <div><label className={labelClass} htmlFor="physical-robot-code">Mã robot</label><input id="physical-robot-code" className={`${inputClass} mt-1`} required maxLength={100} pattern={'[A-Za-z0-9][A-Za-z0-9_.\\-]{0,99}'} disabled={register.isPending} value={robotCode} onBlur={() => setRobotCode(value => value.trim())} onChange={event => { setRobotCode(event.target.value); if (!register.isPending) register.reset() }} placeholder="amr-01" /><p className="mt-1 text-xs text-[#64748b]">Tối đa 100 ký tự; bắt đầu bằng chữ hoặc số, chỉ dùng chữ, số, dấu chấm, gạch dưới hoặc gạch nối.</p></div>
-      <div><label className={labelClass} htmlFor="physical-robot-name">Tên robot</label><input id="physical-robot-name" className={`${inputClass} mt-1`} required maxLength={150} disabled={register.isPending} value={displayName} onChange={event => { setDisplayName(event.target.value); if (!register.isPending) register.reset() }} placeholder="AMR 01" /></div>
+      <p className="text-[13px] text-[#334155]">{robotRegistrationText.codeNote}</p>
+      <div><label className={labelClass} htmlFor="physical-robot-name">Tên robot</label><input id="physical-robot-name" className={`${inputClass} mt-1`} required maxLength={150} disabled={register.isPending} value={displayName} onChange={event => { setDisplayName(event.target.value); if (!register.isPending) register.reset() }} placeholder="Robot vỏ xanh" aria-describedby="physical-robot-name-hint" /><p id="physical-robot-name-hint" className="mt-1 text-xs text-[#64748b]">{robotNameHint}</p></div>
       {register.error && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(register.error)}</p>}
       <p className="text-[12.5px] leading-5 text-[#64748b]">Đăng ký tạo danh tính robot trong hệ thống. Thiết lập kết nối ROS 2 được thực hiện riêng trên robot.</p>
     </form>

@@ -4,6 +4,7 @@
 #include "head/head_core.h"
 #include "motor/motor.h"
 #include "motor/motor_alarm.h"
+#include "motor/motor_encoder.h"
 #include "usb_protocol.h"
 #include "imu/bno08x.h"
 #include "sonar/sr04t.h"
@@ -42,8 +43,11 @@ void App_Init(void)
 {
 	Contactor_Init();   /* PA10 = 0: MOSFET contactor tat luc khoi dong */
 	Motor_Init();
-	MotorAlarm_Init();  /* PC10/PC11 ALM HBS57H: chi giam sat, lay mau trong SysTick */
+	MotorEncoder_Init(); /* TIM3 + TIM1 (PCB V2) / TIM8 encoder, receiver PB9: chi giam sat */
+	/* Head_Init truoc MotorAlarm_Init: tren PCB V2 STEP PAN/TILT o PC4/PC6, ma SysTick cua ALM doc-sua-ghi
+	 * PUPDR cua GPIOC (PC10/PC11) moi 1 ms; cau hinh GPIOC xong roi moi bat lay mau ALM. */
 	Head_Init();      /* nEN cao: driver PAN/TILT tat cho toi HEAD,<seq>,ZERO */
+	MotorAlarm_Init();  /* PC10/PC11 ALM HBS57H: chi giam sat, lay mau trong SysTick */
 	Protocol_Init();
 
 	BNO08x_Init();

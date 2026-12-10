@@ -141,6 +141,7 @@ class Bridge:
         node._head = None
         node._contactor = None
         node._motor_alarm = None    # ALM monitoring has its own tests (test_motor_alarm.py)
+        node._motor_encoder = None  # encoder monitoring has its own tests (test_motor_encoder.py)
         node._seq = 1
         node._left_mm_s = 0
         node._right_mm_s = 0
@@ -162,6 +163,8 @@ class Bridge:
         node.feedback_recovery_time = 0.5
         node.serial_write_stall_timeout = 1.0
         node.send_rate_hz = 20.0
+        node._send_on_receipt = True
+        node._last_send = None
         node.steps_per_meter = STEPS_PER_M
         node.max_steps_per_sec = 12000.0
         node.feedback_counts_are_cumulative = True
@@ -260,7 +263,9 @@ def test_no_cmd_is_sent_while_feedback_is_missing_and_cmd_vel_streams():
     b.run(2.0, fb=False, cmd=GO)
     frames = b.wire()
     assert b.node._link.state == FEEDBACK_LOST
-    assert len(frames) == 40 and set(frames) == {'STOP'}
+    # one frame a tick; the tick the loss is detected also carries the safe-stop STOP (a /cmd_vel now goes
+    # out as it arrives, after the gate is checked at that instant)
+    assert len(frames) in (40, 41) and set(frames) == {'STOP'}
 
 
 def test_cmd_flows_normally_while_feedback_is_healthy():
@@ -893,3 +898,23 @@ def test_shutdown_is_not_hung_by_a_wedged_close():
     b.node.destroy_node()
     assert time.perf_counter() - started < 2.0
     b.port.close_gate.set()
+
+
+def test_a_cmd_vel_goes_out_as_it_arrives_and_the_timer_does_not_resend_it_at_once():
+    # resampling the 20 Hz command stream on a 20 Hz timer skipped and doubled steps (robot 30/11/2026)
+    b = Bridge()
+    b.online()
+    b.clock.t += TICK
+    b.node._serial.inbound += b.frame()
+    b.node._timer_callback()
+    b.port.lines()
+    b.node._cmd_vel_callback(GO)
+    assert b.wire() == ['CMD']                      # at once, before any timer tick
+    b.node._timer_callback()                        # same instant: no second frame
+    assert b.wire() == []
+    b.clock.t += TICK
+    b.node._serial.inbound += b.frame()
+    b.node._timer_callback()                        # one period later: the keepalive repeat
+    assert b.wire() == ['CMD']
+    b.run(0.6, cmd=None)                            # no /cmd_vel for cmd_timeout: STOP
+    assert 'STOP' in b.wire()

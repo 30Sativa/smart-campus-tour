@@ -97,6 +97,25 @@ def test_record_session_starts_and_closes_a_bag(tmp_path):
     assert (d / 'bag' / 'metadata.yaml').is_file()
 
 
+def test_record_session_adds_the_depth_topics_only_when_asked(tmp_path):
+    fake = tmp_path / 'bin'
+    fake.mkdir()
+    (fake / 'ros2').write_text('#!/bin/bash\necho "$@" > "$ARGV_OUT"\nexec sleep 30\n')
+    (fake / 'ros2').chmod(0o755)
+    script = os.path.join(HERE, 'record_session.sh')
+    for depth, want in (('0', False), ('1', True)):
+        d = tmp_path / f'session{depth}'
+        env = dict(os.environ, PATH=f'{fake}:{os.environ["PATH"]}', DEPTH=depth, ARGV_OUT=str(tmp_path / f'argv{depth}'))
+        env.pop('ROS_DISCOVERY_SERVER', None)
+        r = subprocess.run(['bash', script, 'start', str(d)], env=env, capture_output=True, text=True, timeout=30)
+        assert r.returncode == 0, r.stdout + r.stderr
+        argv = (tmp_path / f'argv{depth}').read_text().split()
+        os.killpg(int((d / 'rec_bag.pgid').read_text()), 15)
+        assert '/robot_01/scan' in argv
+        assert ('/robot_01/camera/depth/points' in argv) is want
+        assert ('/robot_01/camera/depth/scan_low' in argv) is want
+
+
 def test_stopkey_says_when_it_cannot_reach_mode_manager(tmp_path):
     env = private_env(65)
     p = subprocess.Popen([sys.executable, os.path.join(HERE, 'stopkey.py'), '/robot_01'], env=env,

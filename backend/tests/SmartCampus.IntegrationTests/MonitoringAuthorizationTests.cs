@@ -1,5 +1,6 @@
 using System.Reflection;
 using Microsoft.AspNetCore.Authorization;
+using SmartCampus.Api.Common.Authentication;
 using SmartCampus.Api.Controllers;
 using SmartCampus.Api.Hubs;
 using SmartCampus.Application.Common.Authentication;

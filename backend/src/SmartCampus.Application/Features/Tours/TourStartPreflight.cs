@@ -2,23 +2,11 @@ using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
 using SmartCampus.Application.Features.FleetSync;
+using SmartCampus.Application.Features.MapPoi;
 using SmartCampus.Application.Features.Routes;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours;
-
-/// <summary>The four on-site confirmations of the Start request body; a missing value is not a confirmation.</summary>
-public sealed record TourStartConfirmation(bool? RobotPlaced, bool? AreaClear, bool? AttendantPresent, bool? PreviewChecked);
-
-/// <summary>
-/// <see cref="CanStart"/> is true only when every returned check passed. <see cref="OpensAt"/> is the first instant Start
-/// is accepted (ScheduledStartAt − StartEarlyLimit, ADR-0050; creation for a quick Tour, ADR-0053); null on movement
-/// checks during a Tour.
-/// </summary>
-public sealed record TourStartChecks(IReadOnlyList<ConflictCheck> Checks, bool CanStart, IReadOnlyList<string> BlockedBy)
-{
-    public DateTimeOffset? OpensAt { get; init; }
-}
 
 /// <summary>
 /// The Start conditions table of architecture §3.2 (ADR-0042), one check per row, read from real data: DB, the
@@ -103,9 +91,10 @@ public sealed class TourStartPreflight(ITourManagementRepository repository, IRe
             else
             {
                 list.Add("robotEligibleForRoute", "DB", robotIssue is null, robotIssue ?? "Robot dùng được cho phiên bản tuyến.");
+                // The assignment part of the readiness rule (ADR-0066), kept as its own row for the UI.
                 list.Add("robotMapMatchesRoute", "DB", robot.AssignedMapVersionId == revision.MapVersionId,
                     robot.AssignedMapVersionId == revision.MapVersionId ? "Robot được gán đúng bản đồ của tuyến."
-                    : robot.AssignedMapVersionId is null ? "Robot chưa được gán bản đồ." : "Robot được gán bản đồ khác bản đồ của tuyến.");
+                    : RobotMapReadiness.NotAssignedMessage(robot));
             }
             list.Add("robotNotNeedsInspection", "DB", !robot.NeedsInspection,
                 robot.NeedsInspection ? "Robot đang chờ kiểm tra tại chỗ." : "Robot không chờ kiểm tra.");

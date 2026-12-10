@@ -93,6 +93,8 @@ public partial class Tour
 
     public virtual ICollection<RobotCommand> RobotCommands { get; set; } = new List<RobotCommand>();
 
+    public virtual TourOperatorPresence? TourOperatorPresence { get; set; }
+
     public virtual ICollection<TourRobotReservation> TourRobotReservations { get; set; } = new List<TourRobotReservation>();
 
     public virtual RouteStop? CurrentRouteStop { get; set; }
@@ -108,4 +110,10 @@ public partial class Tour
     public virtual ICollection<TourAllowedBranch> TourAllowedBranches { get; set; } = new List<TourAllowedBranch>();
 
     public virtual ICollection<TourEvent> TourEvents { get; set; } = new List<TourEvent>();
+
+    public virtual ICollection<TourStopLock> TourStopLocks { get; set; } = new List<TourStopLock>();
+
+    public virtual ICollection<TourStopVisit> TourStopVisits { get; set; } = new List<TourStopVisit>();
+
+    public virtual ICollection<TourStopVote> TourStopVotes { get; set; } = new List<TourStopVote>();
 }

@@ -2,6 +2,7 @@ import json
 import sys
 import threading
 import unittest
+import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -10,6 +11,10 @@ from fleet_bridge.commands import (
     CancelCommand,
     CommandExecutor,
     GoToCommand,
+    LoadMapCommand,
+    StartMappingCommand,
+    StartNavCommand,
+    StopMappingCommand,
     build_result,
     outcome_from_nav2,
     parse_poll_response,
@@ -98,6 +103,21 @@ class FixtureTests(unittest.TestCase):
                 parse_poll_response(body)
         with self.assertRaises(ValueError):
             parse_poll_response({'success': True})
+
+    def test_backend_serialized_fixtures_parse_to_their_commands(self):
+        # The same files FleetCommandsWireContractTests compares with what the backend serializes.
+        session = '5d2e6f80-91a2-4b3c-8d4e-f5a6b7c8d902'
+        self.assertEqual(StartMappingCommand('3c1f5a7e-2b9d-4e6f-8a01-b2c3d4e5f601', session, 'tang-6'),
+                         parse_poll_response(fixture('poll-response-startmapping.json')))
+        self.assertEqual(StopMappingCommand('4e2a6b8f-3cae-4f70-9b12-c3d4e5f6a702', session, 'tang-6', False),
+                         parse_poll_response(fixture('poll-response-stopmapping.json')))
+        self.assertEqual(LoadMapCommand('6a4c8d01-5e2f-4a93-8b34-e5f6a7b8c903', '7b5d9e12-6f3a-4ba4-9c45-f6a7b8c9d004',
+                                        'tang-6-v2', 'map', '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08'),
+                         parse_poll_response(fixture('poll-response-loadmap.json')))
+        self.assertEqual(StartNavCommand('8c6eaf23-7a4b-4cb5-8d56-a7b8c9d0e105'),
+                         parse_poll_response(fixture('poll-response-startnav.json')))
+        for name in ('poll-response-startmapping.json', 'poll-response-stopmapping.json'):
+            self.assertNotIn('legId', fixture(name)['data']['command'], name)
 
     def test_result_serializes_to_the_fixture_shape(self):
         expected = fixture('result-terminal-arrived.json')
@@ -291,6 +311,56 @@ class WorkerTests(unittest.TestCase):
         self.assertFalse(worker.run_once())
         self.assertEqual([], navigator.goals)
 
+    def bad(self, **command):
+        body = fixture('poll-response-startmapping.json')
+        body['data']['command'].update(command)
+        for key in [k for k, v in command.items() if v is ...]:
+            del body['data']['command'][key]
+        return body
+
+    def test_an_unparsable_command_is_answered_bad_command_once(self):
+        cid = fixture('poll-response-startmapping.json')['data']['command']['commandId']
+        cases = {
+            'unknown kind (bridge older than backend)': self.bad(kind='ScanTheMoon'),
+            'missing mappingSessionId': self.bad(mappingSessionId=...),
+            'empty areaKey': self.bad(areaKey='  '),
+        }
+        for name, body in cases.items():
+            transport = ScriptedTransport(polls=[HttpResponse(200, body), HttpResponse(200, body)])
+            logs = []
+            executor, navigator = make()
+            worker = FleetCommandWorker(CommandWorkerConfig(), executor, transport, lambda: STREAM, on_log=logs.append)
+            executor._log = logs.append
+            self.assertTrue(worker.run_once(), name)  # the poll worked; the command failed
+            self.assertTrue(worker.run_once(), name)  # result flushed, the redelivered command not reported again
+            self.assertEqual([cid], [c for c, _ in transport.posted], name)
+            sent = json.loads(transport.posted[0][1])
+            expected = fixture('result-terminal-bad-command.json')
+            self.assertEqual({k: v for k, v in expected.items() if k != 'reportedAt'},
+                             {k: v for k, v in sent.items() if k != 'reportedAt'}, name)
+            self.assertEqual([], navigator.goals, name)
+            self.assertTrue(any('BAD_COMMAND' in line and cid in line for line in logs), (name, logs))
+
+    def test_unknown_kind_is_named_in_the_log(self):
+        logs = []
+        executor, _ = make()
+        executor._log = logs.append
+        worker = FleetCommandWorker(CommandWorkerConfig(), executor,
+                                    ScriptedTransport(polls=[HttpResponse(200, self.bad(kind='ScanTheMoon'))]), lambda: STREAM)
+        worker.run_once()
+        self.assertTrue(any('(ScanTheMoon)' in line for line in logs), logs)
+
+    def test_a_broken_command_id_is_only_logged(self):
+        for broken in ('not-a-uuid', None, 42):
+            logs = []
+            transport = ScriptedTransport(polls=[HttpResponse(200, self.bad(commandId=broken, kind='ScanTheMoon'))])
+            worker, executor, navigator = self.worker(transport)
+            worker.on_log = logs.append
+            self.assertFalse(worker.run_once(), broken)
+            self.assertTrue(any('Poll response ignored' in line for line in logs), (broken, logs))
+            self.assertEqual([], transport.posted, broken)
+            self.assertIsNone(executor.next_result(), broken)
+
     def test_results_are_sent_before_new_work_is_taken(self):
         order = []
 
@@ -424,6 +494,94 @@ class StubBackendTests(unittest.TestCase):
         worker.start()
         worker.stop(join_timeout_sec=2.0)
         self.assertFalse(worker._thread.is_alive())
+
+
+class PoiCheckAndNavControlTests(unittest.TestCase):
+    def test_parses_start_stop_nav_and_nullable_leg_goto_and_target_cancel(self):
+        from fleet_bridge.commands import StartNavCommand, StopNavCommand
+
+        cmd_id = str(uuid.uuid4())
+        target_id = str(uuid.uuid4())
+        self.assertEqual(
+            parse_poll_response({'data': {'command': {'commandId': cmd_id, 'kind': 'StartNav', 'issuedAt': '2026-12-09T10:00:00Z'}}}),
+            StartNavCommand(cmd_id),
+        )
+        self.assertEqual(
+            parse_poll_response({'data': {'command': {'commandId': cmd_id, 'kind': 'StopNav', 'issuedAt': '2026-12-09T10:00:00Z'}}}),
+            StopNavCommand(cmd_id),
+        )
+
+        goto_cmd = parse_poll_response({
+            'data': {
+                'command': {
+                    'commandId': cmd_id,
+                    'kind': 'GoTo',
+                    'legId': None,
+                    'mapKey': MAP,
+                    'frameId': 'map',
+                    'x': 1.0,
+                    'y': 2.0,
+                    'yaw': 0.5,
+                    'acceptBy': '2026-11-10T02:00:10Z',
+                }
+            }
+        })
+        self.assertIsInstance(goto_cmd, GoToCommand)
+        self.assertIsNone(goto_cmd.leg_id)
+
+        cancel_cmd = parse_poll_response({
+            'data': {
+                'command': {
+                    'commandId': cmd_id,
+                    'kind': 'Cancel',
+                    'legId': None,
+                    'targetCommandId': target_id,
+                }
+            }
+        })
+        self.assertEqual(cancel_cmd, CancelCommand(cmd_id, None, target_id))
+
+        with self.assertRaises(ValueError):
+            parse_poll_response({
+                'data': {
+                    'command': {
+                        'commandId': cmd_id,
+                        'kind': 'Cancel',
+                        'legId': None,
+                        'targetCommandId': None,
+                    }
+                }
+            })
+
+    def test_poi_check_goto_reports_arrived_pose_and_supports_target_command_cancel(self):
+        pose_payload = {'x': 1.25, 'y': -0.5, 'yawDeg': 45.0, 'frameId': 'map', 'mapVersionId': 'mv-1'}
+        nav = FakeNavigator()
+        executor = CommandExecutor(
+            MAP, 'map', nav, wall_clock=lambda: NOW,
+            arrived_pose_provider=lambda: pose_payload,
+        )
+        cmd = goto(leg=None)
+        executor.handle(cmd, STREAM)
+        self.assertEqual(executor.snapshot(), {'status': 'UNKNOWN', 'leg_id': None})
+        nav.on_response(True, None)
+        nav.on_result('SUCCEEDED')
+        emitted = results(executor)
+        self.assertEqual(len(emitted), 2)
+        self.assertEqual(emitted[1]['phase'], 'TERMINAL')
+        self.assertEqual(emitted[1]['outcome'], 'ARRIVED')
+        self.assertEqual(emitted[1]['arrivedPose'], pose_payload)
+        self.assertIsNone(emitted[1]['legId'])
+
+        # Cancel by targetCommandId when legId is None
+        cmd2 = goto(leg=None, command='11111111-1111-4111-8111-111111111111')
+        executor.handle(cmd2, STREAM)
+        nav.on_response(True, None)
+        executor.handle(CancelCommand('22222222-2222-4222-8222-222222222222', None, cmd2.command_id), STREAM)
+        self.assertEqual(nav.cancels, 1)
+        nav.on_result('ABORTED')
+        emitted2 = results(executor)
+        self.assertEqual(emitted2[-1]['outcome'], 'FAILED')
+        self.assertNotIn('arrivedPose', emitted2[-1])
 
 
 if __name__ == '__main__':

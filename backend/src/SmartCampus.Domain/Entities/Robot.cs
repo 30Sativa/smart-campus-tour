@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace SmartCampus.Domain.Entities;
@@ -45,6 +45,32 @@ public partial class Robot
 
     public string? DeactivationReason { get; set; }
 
+    public string? LastHostId { get; set; }
+
+    public string? LastHostname { get; set; }
+
+    public DateTimeOffset? HostSeenAt { get; set; }
+
+    public Guid? HostMovedToRobotId { get; set; }
+
+    public DateTimeOffset? HostMovedAt { get; set; }
+
+    public bool NavActive { get; set; }
+
+    public DateTimeOffset? NavChangedAt { get; set; }
+
+    public string? LastNavErrorCode { get; set; }
+
+    public string? LastNavErrorMessage { get; set; }
+
+    public DateTimeOffset? LastNavErrorAt { get; set; }
+
+    public string? BridgeCommit { get; set; }
+
+    public int? BridgeBuild { get; set; }
+
+    public DateTimeOffset? BridgeSeenAt { get; set; }
+
     public bool IsDispatchEnabled { get; set; }
 
     public bool NeedsInspection { get; set; }
@@ -77,11 +103,17 @@ public partial class Robot
 
     public virtual User? DeactivatedByUser { get; set; }
 
+    public virtual Robot? HostMovedToRobot { get; set; }
+
     public virtual ICollection<PoiImportReceipt> PoiImportReceipts { get; set; } = new List<PoiImportReceipt>();
+
+    public virtual ICollection<PoiCheckRun> PoiCheckRuns { get; set; } = new List<PoiCheckRun>();
 
     public virtual ICollection<PoiVerificationRecord> PoiVerificationRecords { get; set; } = new List<PoiVerificationRecord>();
 
     public virtual ICollection<RobotCommand> RobotCommands { get; set; } = new List<RobotCommand>();
+
+    public virtual RobotMapLoad? RobotMapLoad { get; set; }
 
     public virtual ICollection<RouteTestRun> RouteTestRuns { get; set; } = new List<RouteTestRun>();
 

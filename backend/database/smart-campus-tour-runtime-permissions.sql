@@ -14,8 +14,12 @@ GRANT SELECT, INSERT, UPDATE ON OBJECT::dbo.RosterEmailChangeRequests TO campus_
 GRANT SELECT, INSERT, UPDATE, DELETE ON OBJECT::dbo.Routes TO campus_tour_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON OBJECT::dbo.RouteStops TO campus_tour_app;
 GRANT SELECT, INSERT, UPDATE ON OBJECT::dbo.Tours TO campus_tour_app;
+-- ADR-0073: presence never updates the Tour's concurrency token; no whole-table UPDATE or DELETE.
+GRANT SELECT, INSERT ON OBJECT::dbo.TourOperatorPresence TO campus_tour_app;
+GRANT UPDATE (LastSeenAt) ON OBJECT::dbo.TourOperatorPresence TO campus_tour_app;
 GRANT SELECT, INSERT ON OBJECT::dbo.TourRobotReservations TO campus_tour_app;
-GRANT UPDATE (ReleasedAt, ReleasedByUserId) ON OBJECT::dbo.TourRobotReservations TO campus_tour_app;
+-- ADR-0043 D13 addendum: a Tour that ends shortens its hold to the end time; StartsAt, robot and durations stay as written.
+GRANT UPDATE (EndsAt, ReleasedAt, ReleasedByUserId) ON OBJECT::dbo.TourRobotReservations TO campus_tour_app;
 -- v1.16: Admin schedule blocks are removed by stamping RemovedAt/RemovedByUserId, never deleted.
 GRANT SELECT, INSERT ON OBJECT::dbo.TourScheduleBlocks TO campus_tour_app;
 GRANT UPDATE (RemovedAt, RemovedByUserId) ON OBJECT::dbo.TourScheduleBlocks TO campus_tour_app;
@@ -39,9 +43,43 @@ GRANT UPDATE (CredentialHash, CredentialIssuedAt, CredentialIssuedByUserId, Cred
     FirstAcceptedFrameId, AssignedMapVersionId, MapAssignedAt, MapAssignedByUserId, AssignedAreaKey,
     DeactivatedAt, DeactivatedByUserId, DeactivationReason,
     CurrentTourId, LastAssignedAt, NeedsInspection, IsDispatchEnabled) ON OBJECT::dbo.Robots TO campus_tour_app;
+-- ADR-0085: Technical Staff rename a robot at any time. RobotCode is the Fleet Sync identity and stays write-once.
+GRANT UPDATE (DisplayName) ON OBJECT::dbo.Robots TO campus_tour_app;
+-- v1.30: track the MiniPC host identity reported via Fleet Sync / diagnostics and host-moved indicators.
+GRANT UPDATE (LastHostId, LastHostname, HostSeenAt, HostMovedToRobotId, HostMovedAt) ON OBJECT::dbo.Robots TO campus_tour_app;
+-- v1.32: Nav2 StartNav/StopNav state on physical robots and PoiCheckRuns lifecycle (column-limited UPDATE, no DELETE).
+GRANT UPDATE (NavActive, NavChangedAt, LastNavErrorCode, LastNavErrorMessage, LastNavErrorAt) ON OBJECT::dbo.Robots TO campus_tour_app;
+-- v1.33 (ADR-0096 bridge version): fleet_bridge commit/build last reported by the robot (column-limited UPDATE).
+GRANT UPDATE (BridgeCommit, BridgeBuild, BridgeSeenAt) ON OBJECT::dbo.Robots TO campus_tour_app;
+GRANT SELECT, INSERT ON OBJECT::dbo.PoiCheckRuns TO campus_tour_app;
+GRANT UPDATE (Status, ArrivedX, ArrivedY, ArrivedYawDeg, DistanceErrorM, YawErrorDeg, FailureCode, FailureMessage,
+    CameraConfirmedAt, CameraConfirmedByUserId, CameraNote, Result, FinishedAt) ON OBJECT::dbo.PoiCheckRuns TO campus_tour_app;
 GRANT SELECT, INSERT ON OBJECT::dbo.RobotCommands TO campus_tour_app;
 GRANT UPDATE (State, IsOpen, Outcome, DeliveredAt, DeliveredStreamId, AcceptedAt, CompletedAt, ReasonCode,
     ResolvedByUserId, ResolvedAt, ResolutionNote) ON OBJECT::dbo.RobotCommands TO campus_tour_app;
+-- v1.28 (ADR-0090): RobotMapLoads tracks robot self-loaded map state without bumping Robots.RowVersion; no DELETE.
+GRANT SELECT, INSERT ON OBJECT::dbo.RobotMapLoads TO campus_tour_app;
+GRANT UPDATE (LoadedMapVersionId, LoadedPackageSha256, MapLoadedAt, LastMapLoadErrorCode, LastMapLoadErrorAt, UpdatedAt)
+    ON OBJECT::dbo.RobotMapLoads TO campus_tour_app;
+-- v1.29 (ADR-0092): a MappingSession keeps its robot, area, starter, request and start time from INSERT; runtime links its
+-- StartMapping command right after (the two rows point at each other, so the session row comes first), moves its state,
+-- closes it, links the StopMapping command and result map and stamps the last preview.
+-- Nothing is deleted. RobotCommands.MappingSessionId and the MapVersions source columns are insert-only (no new UPDATE).
+GRANT SELECT, INSERT ON OBJECT::dbo.MappingSessions TO campus_tour_app;
+GRANT UPDATE (State, EndedAt, EndReason, EndNote, ResultMapVersionId, StartCommandId, StopCommandId, LastPreviewAt)
+    ON OBJECT::dbo.MappingSessions TO campus_tour_app;
+-- v1.31: the first accepted preview frame stamps FirstPreviewAt once, in the same statement as LastPreviewAt.
+GRANT UPDATE (FirstPreviewAt) ON OBJECT::dbo.MappingSessions TO campus_tour_app;
+-- v1.25 (ADR-0065): Viewers vote for the next POI. A stop visit, vote and lock keep their Tour, stop, voter, locker,
+-- times and reasons from INSERT; runtime closes a ballot and records its choice, changes a vote's choice (NULL when a
+-- lock clears it) and stamps an unlock. Nothing is deleted. RouteRevisions.ViewerChoosesNextStop and
+-- RouteTestRuns.TraversedStopIdsJson stay insert-only under the existing DENY UPDATE on those tables.
+GRANT SELECT, INSERT ON OBJECT::dbo.TourStopVisits TO campus_tour_app;
+GRANT UPDATE (BallotClosedAt, ChosenRevisionStopId, ChosenReason, ChosenVoteCount) ON OBJECT::dbo.TourStopVisits TO campus_tour_app;
+GRANT SELECT, INSERT ON OBJECT::dbo.TourStopVotes TO campus_tour_app;
+GRANT UPDATE (RouteRevisionStopId, UpdatedAt) ON OBJECT::dbo.TourStopVotes TO campus_tour_app;
+GRANT SELECT, INSERT ON OBJECT::dbo.TourStopLocks TO campus_tour_app;
+GRANT UPDATE (UnlockedByUserId, UnlockedAt, UnlockReason) ON OBJECT::dbo.TourStopLocks TO campus_tour_app;
 GRANT SELECT ON OBJECT::dbo.TourAllowedBranches TO campus_tour_app;
 GRANT SELECT ON OBJECT::dbo.BranchRequests TO campus_tour_app;
 GO
