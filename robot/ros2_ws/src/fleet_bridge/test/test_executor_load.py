@@ -40,7 +40,7 @@ ROS_MODULES = (
     'rclpy', 'rclpy.action', 'rclpy.duration', 'rclpy.executors', 'rclpy.qos', 'rclpy.qos_event', 'tf2_ros',
     'action_msgs', 'action_msgs.msg', 'geometry_msgs', 'geometry_msgs.msg', 'nav_msgs', 'nav_msgs.msg',
     'nav2_msgs', 'nav2_msgs.action', 'rcl_interfaces', 'rcl_interfaces.srv', 'std_msgs', 'std_msgs.msg',
-    'unique_identifier_msgs', 'unique_identifier_msgs.msg',
+    'std_srvs', 'std_srvs.srv', 'unique_identifier_msgs', 'unique_identifier_msgs.msg',
 )
 
 

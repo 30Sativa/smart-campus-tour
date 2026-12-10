@@ -110,16 +110,16 @@ def generate_launch_description():
             'speed_scale', default_value='1.0',
             description='Real-robot command scale; 1.0 applies no hidden scaling.'),
         DeclareLaunchArgument(
-            'invert_left', default_value='false',
+            'invert_left', default_value='true',
             description='Invert left wheel command for the installed drivetrain.'),
         DeclareLaunchArgument(
-            'invert_right', default_value='false',
+            'invert_right', default_value='true',
             description='Invert right wheel command for the installed drivetrain.'),
         DeclareLaunchArgument(
-            'odom_invert_left', default_value='false',
+            'odom_invert_left', default_value='true',
             description='Invert left feedback count sign for odometry only.'),
         DeclareLaunchArgument(
-            'odom_invert_right', default_value='false',
+            'odom_invert_right', default_value='true',
             description='Invert right feedback count sign for odometry only.'),
         DeclareLaunchArgument('base_frame', default_value='base_footprint',
                               description='Bridge odometry child frame.'),
