@@ -181,6 +181,11 @@
 .st .st-tw__lensbar .st-icon-btn { width: 34px; height: 34px; }
 .st .st-tw__lensbar .st-icon-btn:hover { background: rgb(255 255 255 / .16); }
 .st .st-tw__lensbar :focus-visible { outline-color: var(--st-primary-ink); outline-offset: -3px; }
+/* "Xem 3D / Xem nhẹ" goes with the camera (owner request 10/12/2026): under the lens, or under the button that brings
+   it back once folded. */
+.st .st-tw__mode { position: absolute; z-index: 3; top: calc(var(--head) + var(--lens-bar) + var(--lens-w) * 9 / 16 + 8px); left: var(--lens-gap); }
+.st .st-tw__mode .st-mode { box-shadow: var(--st-shadow); }
+.st .st-tw[data-folded] .st-tw__mode { top: calc(var(--head) + 48px); }
 .st .st-tw__show { position: absolute; z-index: 3; top: var(--head); left: var(--lens-gap); display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 999px; background: var(--st-primary); color: var(--st-primary-ink); font-size: var(--st-font-sm); font-weight: 600; box-shadow: var(--st-shadow); }
 .st .st-tw__show:hover { background: var(--st-primary-hover); }
 .st .st-tw__leader { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
@@ -275,6 +280,10 @@
   .st .st-tw__lens .st-video__top { inset: 6px 6px auto; }
   .st .st-tw__lens .st-badge { padding: 2px 8px; font-size: 11px; }
   .st .st-tw[data-swapped] .st-tw__lens { aspect-ratio: 4 / 3; }
+  /* The lens is a share of the width here, so the switch sits beside its head, two icons named by their labels. */
+  .st .st-tw__mode, .st .st-tw[data-folded] .st-tw__mode { top: var(--head); left: calc(var(--lens-w) + var(--lens-gap) * 2); }
+  .st .st-tw__mode .st-mode button { justify-content: center; width: 38px; padding: 0; }
+  .st .st-tw__mode .st-mode button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* The views and the tools are columns of icons; each label stays the button's accessible name. */
   .st .st-vt--stage .st-vt__views { inset: var(--head) var(--gap) auto auto; flex-direction: column; border-radius: 22px; }
   .st .st-vt--stage .st-vt__view { justify-content: center; width: 40px; height: 40px; padding: 0; }
@@ -291,7 +300,7 @@
   .st .st-tw[data-sheet='full'] .st-tw__panel { height: calc(100% - var(--head)); }
   .st .st-tw[data-dragging] .st-tw__panel { transition: none; }
   /* A full sheet covers the Twin; the camera lens would only peek out over its edge. */
-  .st .st-tw[data-sheet='full'] :is(.st-tw__lens, .st-tw__lensbar, .st-tw__show, .st-tw__leader, .st-tw__feed) { visibility: hidden; }
+  .st .st-tw[data-sheet='full'] :is(.st-tw__lens, .st-tw__lensbar, .st-tw__show, .st-tw__mode, .st-tw__leader, .st-tw__feed) { visibility: hidden; }
   .st .st-tw[data-sheet='peek']:not([data-dragging]) :is(.st-tw__vote, .st-tw__panel .st-e-body) { display: none; }
   .st .st-tw__grab { display: block; flex: none; width: 100%; height: 28px; touch-action: none; cursor: grab; }
   .st .st-tw[data-dragging] .st-tw__grab { cursor: grabbing; }
@@ -325,7 +334,7 @@
 @media (min-width: 1200px) {
   .st .st-tw[data-layout='console'] { display: grid; column-gap: var(--gap); row-gap: 0; padding: var(--head) var(--gap) var(--gap);
     grid-template-columns: clamp(248px, 19vw, 296px) minmax(0, 1fr) clamp(320px, 25vw, 380px);
-    grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: 'side stage bar' 'side stage cam' 'side stage panel'; background: var(--st-bg); }
+    grid-template-rows: auto auto auto minmax(0, 1fr); grid-template-areas: 'side stage mode' 'side stage bar' 'side stage cam' 'side stage panel'; background: var(--st-bg); }
   .st .st-tw[data-layout='console'] .st-tw__stage { display: contents; }
   .st .st-tw[data-layout='console'] .st-tw__leader { display: none; }
   .st .st-tw[data-layout='console'] :is(.st-tw__main, .st-tw__lens) { position: relative; inset: auto; z-index: auto; width: auto; min-width: 0; min-height: 0; overflow: clip; }
@@ -337,6 +346,10 @@
   .st .st-tw[data-layout='console'] .st-tw__lensbar .st-icon-btn { color: var(--st-secondary); }
   .st .st-tw[data-layout='console'] .st-tw__lensbar .st-icon-btn:hover { background: var(--st-sunk); color: var(--st-ink); }
   .st .st-tw[data-layout='console'] .st-tw__lensbar :focus-visible { outline-color: var(--st-primary); }
+  /* The switch heads the camera column, its two halves as wide as the card. */
+  .st .st-tw[data-layout='console'] .st-tw__mode { grid-area: mode; position: relative; inset: auto; z-index: auto; margin-bottom: 8px; }
+  .st .st-tw[data-layout='console'] .st-tw__mode .st-mode { display: flex; box-shadow: var(--st-shadow); }
+  .st .st-tw[data-layout='console'] .st-tw__mode .st-mode button { flex: 1; justify-content: center; min-height: 38px; }
   .st .st-tw[data-layout='console'] .st-tw__show { grid-area: bar; position: relative; inset: auto; z-index: auto; justify-self: stretch; justify-content: center; }
   /* The Twin's own controls keep to its box: nothing of the page covers it. */
   .st .st-tw[data-layout='console'] .st-tw__twin { --head: var(--gap); --free-r: var(--gap); --over-feed: var(--gap); --lens-w: 0px; }

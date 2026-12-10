@@ -157,6 +157,18 @@ describe('Student live Twin-first layout', () => {
     expect(screen.queryByRole('button', { name: 'Thu nhỏ video' })).not.toBeInTheDocument()
   })
 
+  // Owner request 10/12/2026: "Xem 3D / Xem nhẹ" sits with the camera, not in the stop card.
+  it('keeps the mode switch with the camera, also once it is folded', () => {
+    render(<StudentLiveView snapshot={snapshot} stage={stage} modeSwitch={<div role="group" aria-label="Chế độ xem" />} />)
+    const modes = screen.getByRole('group', { name: 'Chế độ xem' })
+    expect(modes.parentElement).toHaveClass('st-tw__mode')
+    expect(modes.closest('.st-tw__now')).toBeNull()
+    const lens = screen.getByRole('region', { name: 'Video trực tiếp từ camera robot' })
+    expect(lens.nextElementSibling).toBe(modes.parentElement)
+    fireEvent.click(screen.getByRole('button', { name: 'Thu nhỏ video' }))
+    expect(screen.getByRole('group', { name: 'Chế độ xem' }).parentElement?.nextElementSibling).toBe(screen.getByRole('button', { name: 'Hiện camera robot' }))
+  })
+
   it('folds the camera to one button that brings it back', () => {
     const { container } = render(<StudentLiveView snapshot={snapshot} stage={stage} />)
     fireEvent.click(screen.getByRole('button', { name: 'Thu nhỏ video' }))
@@ -309,6 +321,16 @@ describe('Student live Twin-first console', () => {
     expect(within(panel).queryByRole('progressbar')).not.toBeInTheDocument()
     // The columns stay put, so there is no rail to fold to.
     expect(screen.queryByRole('button', { name: 'Thu gọn bảng bên' })).not.toBeInTheDocument()
+  })
+
+  it('heads the camera column with the mode switch, out of the left column', () => {
+    vi.stubGlobal('matchMedia', wide)
+    render(<StudentLiveView snapshot={snapshot} stage={stage} modeSwitch={<div role="group" aria-label="Chế độ xem" />} />)
+    const modes = screen.getByRole('group', { name: 'Chế độ xem' })
+    const side = screen.getByRole('complementary', { name: 'Hành trình buổi tham quan' })
+    expect(side).not.toContainElement(modes)
+    const lensName = screen.getByText('Camera robot')
+    expect(modes.compareDocumentPosition(lensName) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('still swaps the camera and the Twin in place, and hands the Twin no inset', () => {

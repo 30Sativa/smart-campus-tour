@@ -28,6 +28,7 @@ import type { ScenePoint, TwinTrail } from './trail'
 import type { StopTwinState } from '../tour-vote/vote'
 import { COUNTDOWN_MATERIAL, STOP_STATE_LOOK, VOTE_COLUMN_GEOMETRY, VOTE_COLUMN_MATERIAL, countdownArc, voteColumnHeight } from './stop-markers'
 import { StopButton } from './StopButton'
+import { focusDistance } from './focus-distance'
 
 export type TwinRobot = {
   id: string
@@ -64,7 +65,7 @@ export type TwinPerfSample = { fps: number; calls: number; triangles: number; te
 
 /**
  * A request to fly the camera to a scene point; a new `id` repeats the flight to the same point. `distance` (metres from
- * the point) defaults to a close shot of one robot; `cameraOffset` sets an explicit eye-level vantage point.
+ * the point) defaults to `focusDistance`: the robot with the floor around it; `cameraOffset` sets an explicit eye-level vantage point.
  */
 export type TwinFocus = { id: number; position: [number, number, number]; distance?: number; cameraOffset?: [number, number, number] }
 
@@ -182,15 +183,14 @@ const FPT_VIEW_YAW = Math.PI / 2
 /** Quán Cafe Beta opens from the west glass entrance (the yellow-dot foyer) looking straight into the café. */
 const BETA_VIEW_YAW = 0.15
 
-const FOCUS_DISTANCE = 3
 const FOCUS_SECONDS = 0.9
 
 /**
  * Flies the orbit camera to `focus`, keeping the current viewing direction, so
- * a robot drawn to scale (a few pixels on the whole floor) fills a useful part
- * of the view. The user can orbit and zoom away again as usual.
+ * a robot drawn to scale (a few pixels on the whole floor) is seen with the floor
+ * around it (`focusDistance`). The user can orbit and zoom as usual.
  */
-function FocusCamera({ focus }: { focus?: TwinFocus | null }) {
+function FocusCamera({ focus, overhead }: { focus?: TwinFocus | null; overhead: boolean }) {
   const camera = useThree(state => state.camera)
   const controls = useThree(state => state.controls) as unknown as { target: Vector3; update: () => void } | null
   const invalidate = useThree(state => state.invalidate)
@@ -201,10 +201,10 @@ function FocusCamera({ focus }: { focus?: TwinFocus | null }) {
     const direction = camera.position.clone().sub(controls.target).normalize()
     const toPosition = focus.cameraOffset
       ? toTarget.clone().add(new Vector3(...focus.cameraOffset))
-      : toTarget.clone().addScaledVector(direction, focus.distance ?? FOCUS_DISTANCE)
+      : toTarget.clone().addScaledVector(direction, focusDistance(focus, overhead))
     flight.current = { fromPosition: camera.position.clone(), fromTarget: controls.target.clone(), toPosition, toTarget, t: 0 }
     invalidate()
-  }, [focus, controls, camera, invalidate])
+  }, [focus, overhead, controls, camera, invalidate])
   useFrame((_, delta) => {
     const current = flight.current
     if (!current || !controls) return
@@ -542,7 +542,7 @@ export function TwinScene({ robots, route, selectedStopId, overhead, showLabels,
       ) })}
       <OrbitControls makeDefault regress enabled={tool !== 'measure'} mouseButtons={{ LEFT: tool === 'pan' ? MOUSE.PAN : MOUSE.ROTATE, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN }} touches={{ ONE: tool === 'pan' ? TOUCH.PAN : TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN }} target={campusView ? [0, lookY, 0] : [0, 0, 0]} minDistance={(fpt || beta) ? 0.22 : campusView ? 1.5 : 6} maxDistance={campusView ? 80 : 32} maxPolarAngle={(fpt || beta) ? Math.PI / 2.04 : Math.PI / 2.1}
         onStart={onCameraInteraction ? () => onCameraInteraction(true) : undefined} onEnd={onCameraInteraction ? () => onCameraInteraction(false) : undefined} />
-      <FocusCamera focus={focus} />
+      <FocusCamera focus={focus} overhead={overhead} />
       <FollowCamera follow={follow} />
       {viewInset !== undefined && <ViewInset inset={viewInset} />}
       {projectPoint && <PointProjector project={projectPoint} />}

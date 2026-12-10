@@ -48,8 +48,8 @@ export function ViewerTwinPanel({ slot, mode, tourId, snapshot, robot, ballot, l
   if (slot === 'switch') {
     if (mode.placement !== 'stage') return null
     return <div className="st-mode" role="group" aria-label="Chế độ xem">
-      <button type="button" aria-pressed={mode.open} onClick={() => mode.setOpen(true)}><Box size={16} aria-hidden="true" />Xem 3D</button>
-      <button type="button" aria-pressed={!mode.open} onClick={() => mode.setOpen(false)}><Video size={16} aria-hidden="true" />Xem nhẹ</button>
+      <button type="button" aria-pressed={mode.open} onClick={() => mode.setOpen(true)}><Box size={16} aria-hidden="true" /><span>Xem 3D</span></button>
+      <button type="button" aria-pressed={!mode.open} onClick={() => mode.setOpen(false)}><Video size={16} aria-hidden="true" /><span>Xem nhẹ</span></button>
     </div>
   }
   return <ViewerMap tourId={tourId} pois={snapshot.pois} currentPoi={snapshot.currentPoi} nextPoi={snapshot.nextPoi}
