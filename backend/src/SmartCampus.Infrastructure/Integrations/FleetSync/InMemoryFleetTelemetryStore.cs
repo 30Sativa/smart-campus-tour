@@ -39,8 +39,9 @@ public sealed class InMemoryFleetTelemetryStore : IFleetTelemetryStore
                     current.Report.StreamId);
             }
 
-            state.Latest = snapshot;
-            return Task.FromResult(new FleetTelemetryApplyResult(true, snapshot));
+            var stored = FleetPlannedPathCarryOver.Apply(current, snapshot);
+            state.Latest = stored;
+            return Task.FromResult(new FleetTelemetryApplyResult(true, stored));
         }
     }
 

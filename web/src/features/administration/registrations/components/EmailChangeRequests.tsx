@@ -3,11 +3,11 @@ import { Field } from '../../../../components/ui/ConsolePrimitives'
 import { notify } from '../../../../components/ui/toast-store'
 import { buttonClass } from '../../../../components/ui/ui-classes'
 import { useNow } from '../../../staff/use-now'
-import { Notice } from '../../AdminUi'
 import { reviewError } from '../errors'
 import { useEmailChangeDecision, useStaffEmailChanges } from '../hooks'
 import { expiryLabel, reviewTime } from '../presentation'
 import type { ReviewRosterRow, StaffEmailChange } from '../types'
+import { Notice } from '../../../../components/ui/Notice'
 
 /** Holds the request itself: a decision takes it off the list while the dialog is still open. `requestId` stays the same across retries. */
 export type EmailChangeReview = { action: 'accept' | 'reject'; request: StaffEmailChange; requestId: string }
@@ -37,8 +37,8 @@ export function EmailChangeRequests({ registrationId, roster, senderName, disabl
         {expiry && <p className="text-xs font-medium text-[#92400e]">{expiry}</p>}
         {request.canReview
           ? <div className="flex gap-2">
-            <button type="button" className={buttonClass('primary', 'sm')} disabled={disabled} onClick={() => review('accept', request)}>Duyệt <span className="sr-only">đổi email dòng {request.rowNumber}</span></button>
-            <button type="button" className={buttonClass('danger', 'sm')} disabled={disabled} onClick={() => review('reject', request)}>Từ chối <span className="sr-only">đổi email dòng {request.rowNumber}</span></button>
+            <button type="button" className={buttonClass('secondary', 'sm')} disabled={disabled} onClick={() => review('accept', request)}>Chấp nhận <span className="sr-only">đổi email dòng {request.rowNumber}</span></button>
+            <button type="button" className={buttonClass('secondary', 'sm')} disabled={disabled} onClick={() => review('reject', request)}>Từ chối <span className="sr-only">đổi email dòng {request.rowNumber}</span></button>
           </div>
           : <p className="text-xs text-slate-500">Tour không mở xét duyệt.</p>}
       </li>
@@ -63,12 +63,12 @@ export function EmailChangeDialog({ review, onClose, onDecided }: { review: Emai
     onClose()
     onDecided()
     notify(reject ? { tone: 'info', title: 'Đã từ chối yêu cầu đổi email', detail: `Dòng ${request.rowNumber} giữ email ${request.currentEmail}.` }
-      : { title: 'Đã duyệt yêu cầu đổi email', detail: `Dòng ${request.rowNumber} chuyển sang ${request.proposedEmail}.` })
+      : { title: 'Đã chấp nhận yêu cầu đổi email', detail: `Dòng ${request.rowNumber} chuyển sang ${request.proposedEmail}.` })
   }
-  return <ConfirmationDialog open title={`${reject ? 'Từ chối' : 'Duyệt'} yêu cầu đổi email dòng ${request.rowNumber}?`}
+  return <ConfirmationDialog open title={`${reject ? 'Từ chối' : 'Chấp nhận'} yêu cầu đổi email dòng ${request.rowNumber}?`}
     description={reject ? `Dòng này giữ nguyên email ${request.currentEmail}. Đại diện sẽ thấy lý do.`
       : `Email của dòng đổi từ ${request.currentEmail} sang ${request.proposedEmail}. Nếu dòng đã có lời mời, mã cũ hết hiệu lực và email mới nhận mã mới.`}
-    confirmLabel={reject ? 'Từ chối' : 'Duyệt'} busyLabel="Đang lưu…" tone={reject ? 'danger' : 'default'}
+    confirmLabel={reject ? 'Từ chối' : 'Chấp nhận'} busyLabel="Đang lưu…" tone={reject ? 'danger' : 'default'}
     withReason={reject} requireReason reasonLabel="Lý do từ chối" reasonPlaceholder="Nêu lý do để đại diện biết cần làm gì."
     busy={mutation.isPending} confirmDisabled={failure?.reload} error={failure?.message}
     onConfirm={reason => void decide(reason)} onCancel={() => { if (!mutation.isPending) onClose() }} />

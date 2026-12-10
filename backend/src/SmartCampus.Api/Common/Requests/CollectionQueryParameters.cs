@@ -1,15 +1,14 @@
-﻿namespace SmartCampus.Api.Common.Requests
+﻿namespace SmartCampus.Api.Common.Requests;
+
+public sealed class CollectionQueryParameters
 {
-    public sealed class CollectionQueryParameters
-    {
-        public string? Search { get; init; }
+    public string? Search { get; init; }
 
-        public string? Sort { get; init; }
+    public string? Sort { get; init; }
 
-        public int Page { get; init; } = 1;
+    public int Page { get; init; } = 1;
 
-        public int Size { get; init; } = 20;
+    public int Size { get; init; } = 20;
 
-        public string? Expand { get; init; }
-    }
+    public string? Expand { get; init; }
 }

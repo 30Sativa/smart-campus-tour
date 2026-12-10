@@ -7,11 +7,12 @@ import random
 import threading
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
 from .http_client import HttpResponse, TransportFailure
+from .planned_path import PlannedPathPacing
 from .protocol import MAX_SAFE_SEQUENCE, build_report, serialize_report
 
 
@@ -27,6 +28,14 @@ class WorkerConfig:
     retry_max_sec: float = 30.0
     max_ordering_conflicts: int = 3
     max_validation_repairs: int = 8
+    # ADR-0082: 0 sends the planned path with every report. Above 0, a path the backend holds is left out until
+    # this long after it was sent, while the plan stays within planned_path_change_m of it.
+    planned_path_resend_sec: float = 0.0
+    planned_path_change_m: float = 0.1
+    host_id: str | None = None
+    hostname: str | None = None
+    bridge_commit: str | None = None
+    bridge_build: int | None = None
 
 
 @dataclass(frozen=True)
@@ -59,6 +68,21 @@ class ReportState:
         self.timestamp_floor: datetime | None = None
         self.ordering_conflicts = 0
         self.validation_repairs = 0
+        self.path_pacing = PlannedPathPacing(config.planned_path_resend_sec, config.planned_path_change_m)
+        # (status, leg id, planned path sent) of the pending body, for the pacing once it is acknowledged.
+        self.pending_path_facts: tuple[str, str | None, dict | None] | None = None
+        # The map the backend says is assigned, from the last MAP_CONTEXT_MISMATCH body (None if it named none).
+        self.assigned_map_hint: str | None = None
+        # Sent on the first Fleet Sync after startup and kept on retries until one sync is accepted.
+        self._host_identity_acknowledged = False
+
+    def update_map_context(self, map_key: str, frame_id: str) -> None:
+        """Switch the active map/frame after LoadMap succeeds and drop any unsent report for the old map."""
+        self.config = replace(self.config, map_key=map_key, frame_id=frame_id)
+        self._clear_pending()
+        self.validation_repairs = 0
+        self.ordering_conflicts = 0
+        self.path_pacing.forget()
 
     def prepare(self, snapshot: dict[str, object], now: datetime, monotonic_now: float) -> str:
         if self.pending_body is not None:
@@ -69,6 +93,12 @@ class ReportState:
         if self.timestamp_floor is not None:
             if report_time < self.timestamp_floor:
                 raise ClockBehindFloor((self.timestamp_floor - report_time).total_seconds())
+        status = str(snapshot.get('status', 'UNKNOWN'))
+        leg_id = snapshot.get('leg_id')
+        planned_path = snapshot.get('planned_path')
+        if not self.path_pacing.include(status, leg_id, planned_path, monotonic_now):
+            planned_path = None
+        include_host_identity = not self._host_identity_acknowledged
         report = build_report(
             self.config.robot_code,
             self.stream_id,
@@ -77,13 +107,20 @@ class ReportState:
             self.config.map_key,
             self.config.frame_id,
             snapshot.get('pose'),
-            str(snapshot.get('status', 'UNKNOWN')),
-            snapshot.get('leg_id'),
+            status,
+            leg_id,
             snapshot.get('localized'),
             snapshot.get('motion_ready'),
             snapshot.get('fault_code'),
+            planned_path,
+            host_id=self.config.host_id if include_host_identity else None,
+            hostname=self.config.hostname if include_host_identity else None,
+            nav_active=snapshot.get('nav_active'),
+            bridge_commit=self.config.bridge_commit if include_host_identity else None,
+            bridge_build=self.config.bridge_build if include_host_identity else None,
         )
         self.pending_body = serialize_report(report)
+        self.pending_path_facts = (status, leg_id, planned_path)
         self.pending_created_monotonic = monotonic_now
         self.pending_reported_at = report_time
         self.pending_may_have_been_accepted = False
@@ -99,6 +136,9 @@ class ReportState:
             if _accepted(response.body):
                 if self.pending_reported_at is not None:
                     self._remember_timestamp(self.pending_reported_at)
+                if self.pending_path_facts is not None and self.pending_created_monotonic is not None:
+                    self.path_pacing.acknowledged(*self.pending_path_facts, self.pending_created_monotonic)
+                self._host_identity_acknowledged = True
                 self._advance()
                 self.ordering_conflicts = 0
                 return Outcome('acknowledged', 'duplicate' if _duplicate(response.body) else 'accepted')
@@ -114,9 +154,16 @@ class ReportState:
 
         if response.status in {408, 425} or 500 <= response.status <= 599:
             if response.status == 503 and code == 'MAP_CONTEXT_UNCONFIGURED':
-                return Outcome('fatal', code)
+                self._clear_pending()
+                return Outcome('awaiting_map', code)
             self.mark_uncertain()
             return Outcome('retry', code or f'http_{response.status}', response.retry_after)
+
+        if response.status == 409 and code == 'MAP_CONTEXT_MISMATCH':
+            # Rejection proves non-storage; pause telemetry and keep polling for LoadMap.
+            self.assigned_map_hint = _assigned_map_key(response.body)
+            self._clear_pending()
+            return Outcome('awaiting_map', code)
 
         if response.status == 409 and code == 'OUT_OF_ORDER':
             # seq=1 on a new stream cannot be safely skipped: it is the stream
@@ -228,6 +275,8 @@ class ReportState:
         old_seq = self.next_seq
         self.stream_id = str(uuid.uuid4())
         self.next_seq = 1
+        # The backend carries a path over only within one stream.
+        self.path_pacing.forget()
         self._clear_pending()
         self.validation_repairs = 0
         self.ordering_conflicts = 0
@@ -238,6 +287,8 @@ class ReportState:
     def _skip_pending_sequence(self, cause: str) -> str:
         stream_id = self.stream_id
         skipped_seq = self.next_seq
+        # The skipped report may or may not be stored, so what the backend holds is unknown.
+        self.path_pacing.forget()
         self._advance()
         return (
             f'UNCERTAIN_REPORT_SKIPPED cause={cause} stream_id={stream_id} '
@@ -252,6 +303,7 @@ class ReportState:
         self.pending_created_monotonic = None
         self.pending_reported_at = None
         self.pending_may_have_been_accepted = False
+        self.pending_path_facts = None
 
 
 class FleetSyncWorker:
@@ -280,6 +332,37 @@ class FleetSyncWorker:
         self._last_state: tuple[str, str] | None = None
         self.fatal_event = threading.Event()
         self.fatal_reason: str | None = None
+        self._map_lock = threading.Lock()
+        self._map_ready = threading.Event()
+        if state.config.map_key:
+            self._map_ready.set()
+        # ADR-0092: while the robot scans a map, no pose is sent: TF map is SLAM's frame, not an assigned map.
+        self._mapping = threading.Event()
+
+    @property
+    def awaiting_map(self) -> bool:
+        return not self._map_ready.is_set()
+
+    def enter_awaiting_map(self, reason: str = 'MAP_CONTEXT_MISMATCH') -> None:
+        with self._map_lock:
+            self._map_ready.clear()
+            old_key = self.state.config.map_key or reason
+        self._notify('awaiting_map', old_key)
+
+    def set_mapping(self, active: bool) -> None:
+        """Pause (True) or resume (False) Fleet Sync for a scan; afterwards AWAITING_MAP unless a map is set."""
+        if active:
+            self._mapping.set()
+        else:
+            self._mapping.clear()
+
+    def resume_with_map(self, map_key: str, frame_id: str) -> None:
+        with self._map_lock:
+            self.state.update_map_context(map_key, frame_id)
+            if map_key:
+                self._map_ready.set()
+            else:
+                self._map_ready.clear()
 
     def start(self) -> None:
         if self._thread is not None:
@@ -304,6 +387,24 @@ class FleetSyncWorker:
         next_report_at = self.monotonic_clock()
         retry_attempt = 0
         while not self.stop_event.is_set() and not self.fatal_event.is_set():
+            if self._mapping.is_set():
+                self._notify('mapping', 'MAPPING')
+                if self.wait(0.25):
+                    return
+                if not self._mapping.is_set():
+                    retry_attempt = 0
+                    next_report_at = self.monotonic_clock()
+                continue
+            if not self._map_ready.is_set():
+                # An empty key: no map configured yet (fresh MiniPC or unloaded); nothing is reported until LoadMap.
+                self._notify('awaiting_map', self.state.config.map_key)
+                if self.wait(0.25):
+                    return
+                if self._map_ready.is_set():
+                    retry_attempt = 0
+                    next_report_at = self.monotonic_clock()
+                continue
+
             now_mono = self.monotonic_clock()
             if self.state.pending_is_expired(now_mono):
                 expiry_reason = self.state.expire_pending()
@@ -369,6 +470,10 @@ class FleetSyncWorker:
                 if self.wait(delay):
                     return
                 continue
+            if outcome.action == 'awaiting_map':
+                retry_attempt = 0
+                self.enter_awaiting_map(outcome.reason)
+                continue
             self._set_fatal(outcome.reason)
             return
 
@@ -426,6 +531,26 @@ def _accepted(body: object) -> bool:
 
 def _duplicate(body: object) -> bool:
     return isinstance(body, dict) and isinstance(body.get('data'), dict) and body['data'].get('duplicate') is True
+
+
+def _assigned_map_key(body: object) -> str | None:
+    """`errors.fields.assignedMapKey[0]` of a MAP_CONTEXT_MISMATCH body; older backends send none."""
+    errors = body.get('errors') if isinstance(body, dict) else None
+    fields = errors.get('fields') if isinstance(errors, dict) else None
+    value = fields.get('assignedMapKey') if isinstance(fields, dict) else None
+    if isinstance(value, list) and value:
+        value = value[0]
+    if not isinstance(value, str):
+        return None
+    return value.strip() or None
+
+
+def awaiting_map_message(minipc_map_key: str, assigned_map_key: str | None) -> str:
+    """The AWAITING_MAP log line; the assigned key only when the backend named it."""
+    if not minipc_map_key:
+        return 'No map configured; waiting for LoadMap command.'
+    assigned = f' ({assigned_map_key})' if assigned_map_key else ''
+    return f'Map on MiniPC ({minipc_map_key}) differs from assigned map{assigned}; waiting for LoadMap command.'
 
 
 def _response_code(body: object) -> str | None:

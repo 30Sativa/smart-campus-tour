@@ -1,5 +1,7 @@
 # ADR-0049: M2.3 robot-local safety before a physical robot accepts fleet commands
 
+> **Update (2026-12-07, [ADR-0090](0090-robot-self-loads-assigned-map.md)):** Manual ZIP copy and hand-entered `MapKey`/`FrameId`/`SHA256` on the MiniPC (§4 Option A) are superseded by automatic `LoadMap` self-loading: the robot downloads the assigned map package from `GET /api/maps/versions/{id}/package`, verifies its SHA-256, updates local config, and restarts navigation automatically. The local `MapChecker` content verification and motion gate remain in force.
+
 - **Status:** Accepted 08/11/2026 by the repository owner, with the changes recorded here. Amended 08/11/2026 by the
   owner during step 3.2: the `faultCode` order (Decision 3) and the monitored actions (Decision 5).
   **Implemented in code, not proven on hardware** (status refreshed 11/11/2026):

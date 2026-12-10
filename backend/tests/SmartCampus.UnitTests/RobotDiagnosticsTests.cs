@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Abstractions.RobotDiagnostics;
 using MediatR;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.Persistence;
@@ -404,6 +405,22 @@ public sealed class RobotDiagnosticsTests
     }
 
     [Fact]
+    public async Task GetTechnicalDashboard_RouteStaffStoppedUsing_IsNotPendingWork_NorAMapWithoutRobot()
+    {
+        // Spec 30/11/2026 A4: the queue still lists it (last, labelled), but the dashboard neither counts nor reports it.
+        var robot = AssignedRobot("amr_01", TestMap);
+        var sender = new TestSender(pois: [], routes: [RouteItem(TestMap.Id), RouteItem(TestMap.Id) with { IsActive = false },
+            RouteItem(Betea.Id) with { IsActive = false }]);
+
+        var result = await Dashboard(new TestRobotRepository([robot], [PassingCheck(robot, TestMap)]), sender, [TestMap, Betea]);
+
+        Assert.Equal(1, result.Kpis.PendingRouteTestsCount);
+        var item = Assert.Single(result.ActionItems, item => item.Type == "ROUTE_QUEUE");
+        Assert.Equal("1 tuyến đang chờ chạy thử", item.Title);
+        Assert.DoesNotContain(result.ActionItems, item => item.Type == "MAP_WITHOUT_ROBOT");
+    }
+
+    [Fact]
     public void BackendText_NoLongerSaysGiảiPhóng()
     {
         var src = Path.Combine(FindBackend(), "src");
@@ -460,32 +477,39 @@ public sealed class RobotDiagnosticsTests
     {
         public (DateTimeOffset From, DateTimeOffset To)? UpcomingWindow { get; private set; }
         public Task<IReadOnlyList<Robot>> ListPhysicalRobotsAsync(CancellationToken cancellationToken) => Task.FromResult(robots);
+        public Task<IReadOnlyList<RobotCommand>> ListOpenLoadMapCommandsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<RobotCommand>>([]);
         public Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksAsync(CancellationToken cancellationToken) => Task.FromResult(deploymentChecks);
         public Task<IReadOnlyList<UpcomingTourTarget>> ListUpcomingTourTargetsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
         {
             UpcomingWindow = (from, to);
             return Task.FromResult(upcomingTours ?? []);
         }
-        public Task<bool> RobotCodeExistsAsync(string robotCode, CancellationToken cancellationToken) => Task.FromResult(false);
-        public void Add(Robot robot) => throw new NotSupportedException();
-        public void AddAuditLog(AuditLog auditLog) => throw new NotSupportedException();
+        public Task<IReadOnlyList<string>> ListRobotCodesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> TryInsertRegisteredRobotAsync(Robot robot, AuditLog auditLog, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class TestMapRepository(IReadOnlyList<MapVersion> versions) : IMapVersionRepository
     {
         public Task<IReadOnlyList<MapVersion>> ListMapVersionsAsync(string? areaKey, int take, bool includeRetired, CancellationToken cancellationToken) => Task.FromResult(versions);
         public Task<IReadOnlyList<MapArea>> ListMapAreasAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MapArea>>([]);
+        public Task<IReadOnlyList<MapAreaOption>> ListMapAreaOptionsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MapAreaOption>>([]);
         public Task<MapArea?> LockAreaAsync(string areaKey, CancellationToken cancellationToken) => Task.FromResult<MapArea?>(null);
         public Task<MapArea?> GetAreaAsync(string areaKey, CancellationToken cancellationToken) => Task.FromResult<MapArea?>(null);
         public Task<MapVersion?> FindMapUploadRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken) => Task.FromResult<MapVersion?>(null);
         public Task<int> GetNextMapVersionAsync(string areaKey, CancellationToken cancellationToken) => Task.FromResult(1);
+        public Task<MapVersion?> FindLatestMapVersionAsync(string areaKey, CancellationToken cancellationToken) =>
+            Task.FromResult(versions.Where(v => v.AreaKey == areaKey).MaxBy(v => v.VersionNumber));
         public Task<int?> FindVersionNumberByPackageAsync(string areaKey, byte[] packageSha256, CancellationToken cancellationToken) => Task.FromResult<int?>(null);
+        public Task<ActiveMapPackageMatch?> FindActiveVersionByPackageAsync(byte[] packageSha256, Guid? excludeMapVersionId, CancellationToken cancellationToken) => Task.FromResult<ActiveMapPackageMatch?>(null);
         public Task<MapVersion?> FindMapVersionAsync(Guid id, bool includePackage, CancellationToken cancellationToken) => Task.FromResult<MapVersion?>(null);
         public Task<IReadOnlyList<MapDeploymentCheck>> ListLatestDeploymentChecksForPhysicalRobotsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MapDeploymentCheck>>([]);
         public Task<MapDeploymentCheck?> FindDeploymentRequestAsync(Guid actorUserId, Guid requestId, CancellationToken cancellationToken) => Task.FromResult<MapDeploymentCheck?>(null);
         public Task<Robot?> FindPhysicalRobotAsync(string robotCode, CancellationToken cancellationToken) => Task.FromResult<Robot?>(null);
         public Task<IReadOnlyList<Robot>> ListAssignedPhysicalRobotsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Robot>>([]);
         public Task<Robot?> ReadRobotForReadinessAsync(Guid robotId, CancellationToken cancellationToken) => Task.FromResult<Robot?>(null);
+        public Task<RobotMapLoad?> ReadRobotMapLoadAsync(Guid robotId, CancellationToken cancellationToken) => Task.FromResult<RobotMapLoad?>(null);
+        public Task<RobotCommand?> FindOpenLoadMapAsync(Guid robotId, CancellationToken cancellationToken) => Task.FromResult<RobotCommand?>(null);
         public Task LockNewAreaNamesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public Task LockRobotDeploymentStateAsync(Guid robotId, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<bool> LockAndReadConnectionConfirmationAsync(Guid robotId, CancellationToken cancellationToken) => Task.FromResult(true);

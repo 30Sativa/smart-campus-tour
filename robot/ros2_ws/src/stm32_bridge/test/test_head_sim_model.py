@@ -56,11 +56,19 @@ def test_angle_within_limits_at_60_deg_per_second():
     assert describe(model) == 'PAN 45 trai, TILT 10 ngua, IDLE'
 
 
-@pytest.mark.parametrize('pan,tilt', [(171, 0), (-171, 0), (0, 18.5), (0, -27)])
-def test_angles_past_the_soft_limits_are_rejected(pan, tilt):
+@pytest.mark.parametrize('pan,tilt', [(181, 0), (-181, 0), (0, 180.5), (0, -200)])
+def test_angles_past_180_are_rejected(pan, tilt):
     model = homed()
     assert model.angle(pan, tilt) == (False, 'rejected:head_limit')
     assert (model.pan, model.tilt) == (0.0, 0.0)
+
+
+@pytest.mark.parametrize('pan,tilt,want', [(170, 0, (160.0, 0.0)), (-175, 0, (-160.0, 0.0)), (0, -27, (0.0, -18.0))])
+def test_angles_past_the_soft_limits_go_to_the_limit(pan, tilt, want):
+    model = homed()
+    assert model.angle(pan, tilt) == (True, 'moving')
+    run(model, 5.0)
+    assert (model.pan, model.tilt) == want
 
 
 def test_steps_use_the_gearbox_sizes_and_stop_at_the_limits():
@@ -86,7 +94,7 @@ def test_sweep_goes_left_then_right_then_back_and_shrinks_at_the_limit():
         model.tick(0.02, t)
         seen.append(model.pan)
     assert max(seen) == pytest.approx(45.0, abs=0.7)      # -90 + 135 (sampled every 20 ms)
-    assert min(seen) == pytest.approx(-170.0, abs=0.7)    # -90 - 135 = -225, held at the soft limit
+    assert min(seen) == pytest.approx(-160.0, abs=0.7)    # -90 - 135 = -225, held at the soft limit
     assert model.pan == -90.0
 
 

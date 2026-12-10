@@ -42,21 +42,40 @@ internal static class RouteVerification
             .OrderBy(run => run.CheckedAt).ThenBy(run => run.Id)
             .Select(run => new Run(run, run.RouteRevision.RouteRevisionStops.ToArray())).ToArray();
 
-    public static string? WriteTraversed(IReadOnlyList<Guid>? stopIds) =>
-        stopIds is null ? null : JsonSerializer.Serialize(stopIds);
+    public static string? WriteTraversed(IReadOnlyList<Guid>? stopIds, IReadOnlyList<RouteRevisionStop> runStops)
+    {
+        if (stopIds is null) return null;
+        var json = JsonSerializer.Serialize(stopIds);
+        if (json.Length <= 1000) return json;
+        // The existing NVARCHAR(1000) holds all 100 route stops as ordinals. Resolve them against the run's own
+        // immutable revision, never the current save. Keep old GUID arrays readable and the HTTP API unchanged.
+        var orderById = runStops.ToDictionary(stop => stop.Id, stop => stop.StopOrder);
+        return JsonSerializer.Serialize(new { stopOrders = stopIds.Select(id => orderById[id]).ToArray() });
+    }
 
-    public static IReadOnlyList<Guid>? ReadTraversed(string? json)
+    public static IReadOnlyList<Guid>? ReadTraversed(string? json, IEnumerable<RouteRevisionStop> runStops)
     {
         if (string.IsNullOrWhiteSpace(json)) return null;
-        try { return JsonSerializer.Deserialize<Guid[]>(json); }
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind == JsonValueKind.Array) return JsonSerializer.Deserialize<Guid[]>(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object ||
+                !document.RootElement.TryGetProperty("stopOrders", out var element)) return null;
+            var order = element.Deserialize<int[]>();
+            if (order is null) return null;
+            var byOrder = runStops.ToDictionary(stop => stop.StopOrder, stop => stop.Id);
+            return order.All(byOrder.ContainsKey) ? order.Select(value => byOrder[value]).ToArray() : null;
+        }
         catch (JsonException) { return null; }
     }
 
     /// <summary>The driven steps named from the run's own revision stops; null on a fixed route.</summary>
     public static IReadOnlyList<RouteTestRunStopView>? TraversedStops(string? json, IEnumerable<RouteRevisionStop> runStops)
     {
-        if (ReadTraversed(json) is not { } ids) return null;
-        var byId = runStops.ToDictionary(stop => stop.Id);
+        var stops = runStops.ToArray();
+        if (ReadTraversed(json, stops) is not { } ids) return null;
+        var byId = stops.ToDictionary(stop => stop.Id);
         return ids.Select(id => byId.TryGetValue(id, out var stop)
             ? new RouteTestRunStopView(id, stop.StopOrder, stop.Name, stop.PoiProposalRevisionId)
             : new RouteTestRunStopView(id, null, null, null)).ToArray();
@@ -64,7 +83,7 @@ internal static class RouteVerification
 
     private static IReadOnlyList<int>? OrderOf(Run run)
     {
-        if (ReadTraversed(run.Record.TraversedStopIdsJson) is not { } ids) return null;
+        if (ReadTraversed(run.Record.TraversedStopIdsJson, run.RevisionStops) is not { } ids) return null;
         var orderById = run.RevisionStops.ToDictionary(stop => stop.Id, stop => stop.StopOrder);
         // An id outside the run's revision makes the order invalid, so it covers nothing.
         return ids.Select(id => orderById.TryGetValue(id, out var order) ? order : 0).ToArray();

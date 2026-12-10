@@ -25,6 +25,7 @@ Configuration is environment only (see ``quest-stream.env.example``). Python
 
 from __future__ import annotations
 
+import errno
 import json
 import logging
 import logging.handlers
@@ -46,10 +47,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
-from tour_bridge import TourBridge, UsbReverse, read_mediamtx_tls, start_bridge_server
+from tour_bridge import TourBridge, UsbReverse, parse_server_time, read_mediamtx_tls, start_bridge_server
 
 MODULE_DIR = Path(__file__).resolve().parent
 
@@ -244,7 +245,7 @@ class Config:
                 raise SystemExit("CONFIG_ERROR QUEST_CONTROL_URL must be https://<api>/api/fleet/camera/v1/poll or 'auto'")
             if not self.robot_code or not self.robot_credential_file:
                 raise SystemExit("CONFIG_ERROR QUEST_CONTROL_URL needs the robot code and credential file "
-                                 "(fleet-sync.env from robot/scripts/setup_fleet_sync.py, or QUEST_ROBOT_CODE + "
+                                 "(fleet-sync.env from robot fleet setup, or QUEST_ROBOT_CODE + "
                                  "QUEST_ROBOT_CREDENTIAL_FILE)")
         if self.control_grace < 0:
             raise SystemExit("CONFIG_ERROR QUEST_CONTROL_GRACE must be >= 0")
@@ -767,7 +768,7 @@ def resolve_control_settings(url: str, robot_code: str, credential_file: str,
         sync_url = fleet_env.get("FLEET_SYNC_URL", "")
         if not sync_url.endswith(FLEET_SYNC_PATH):
             raise SystemExit("CONFIG_ERROR QUEST_CONTROL_URL=auto needs FLEET_SYNC_URL=https://<api>/api/fleet/v1/sync "
-                             "in fleet-sync.env (robot/scripts/setup_fleet_sync.py), or set the full URL")
+                             "in fleet-sync.env (robot fleet setup), or set the full URL")
         url = sync_url[: -len(FLEET_SYNC_PATH)] + CAMERA_POLL_PATH
     return url, robot_code, credential_file
 
@@ -833,8 +834,10 @@ class CameraDemand(threading.Thread):
                 "X-Robot-Code": self.cfg.robot_code,
                 "Content-Type": "application/json",
             })
+            sent_at = self._clock()
             with self._opener(request, timeout=8) as response:
                 body = json.loads(response.read().decode("utf-8"))
+            received_at = self._clock()
             data = body.get("data") or {}
             if not isinstance(data.get("wanted"), bool):
                 raise ValueError("answer without data.wanted")
@@ -847,7 +850,7 @@ class CameraDemand(threading.Thread):
                 if isinstance(poll, (int, float)) and 1 <= poll <= 60:
                     self._poll = float(poll)
             self._headset_command(data.get("headsetCommand"))
-            self._tour(data.get("tour"))
+            self._tour(data.get("tour"), self._server_offset(data.get("serverTime"), sent_at, received_at))
         except HTTPError as exc:
             why = (f"HTTP {exc.code}: the robot credential was refused (check {self.cfg.robot_credential_file})"
                    if exc.code in (401, 403) else f"HTTP {exc.code}")
@@ -871,10 +874,27 @@ class CameraDemand(threading.Thread):
         except Exception as exc:  # noqa: BLE001 - a press never stops the camera poll
             log.warning("HEADSET_COMMAND not started: %s", exc)
 
-    def _tour(self, tour) -> None:
-        """Hands the running Tour (or None) to the tour bridge; a bridge error never stops the camera poll."""
+    @staticmethod
+    def _server_offset(server_time, sent_at: float, received_at: float) -> Optional[float]:
+        """Server clock minus this NUC's clock, from the answer's ``serverTime`` taken halfway through the request."""
+        server = parse_server_time(server_time)
+        return None if server is None else server - (sent_at + received_at) / 2
+
+    def _tour(self, tour, offset: Optional[float] = None) -> None:
+        """Hands the running Tour (or None) to the tour bridge; a bridge error never stops the camera poll.
+
+        The narration start time is converted to this NUC's clock (``narrationStartsAtEpoch``) and the narration
+        file's path to an address on the backend, so the headset needs neither the server's clock nor its address."""
         if self._on_tour is None:
             return
+        if isinstance(tour, dict):
+            tour = dict(tour)
+            starts_at = parse_server_time(tour.get("narrationStartsAt"))
+            if starts_at is not None and offset is not None:
+                tour["narrationStartsAtEpoch"] = starts_at - offset
+            audio = tour.get("narrationAudioUrl")
+            if audio is not None:
+                tour["narrationAudioUrl"] = urljoin(self.cfg.control_url, audio) if isinstance(audio, str) else ""
         try:
             self._on_tour(tour if isinstance(tour, dict) else None)
         except Exception as exc:  # noqa: BLE001
@@ -1224,6 +1244,8 @@ def _kill(proc: Optional[subprocess.Popen], grace: float = 3.0) -> None:
 class Supervisor(threading.Thread):
     SHORT_SESSION = 3.0  # an adb session shorter than this is a failure, not a rollover
     MAX_SHORT_FAILURES = 5
+    LOCAL_BACKOFF_MIN = 5.0  # retry after a local failure (disk full...), doubling up to the max
+    LOCAL_BACKOFF_MAX = 30.0
 
     def __init__(self, cfg: Config, status: Status, demand=None):
         super().__init__(name="supervisor", daemon=True)
@@ -1269,8 +1291,10 @@ class Supervisor(threading.Thread):
         poll = self.cfg.poll_min
         ffmpeg_backoff = 2.0
         stall_backoff = 2.0
+        local_backoff = self.LOCAL_BACKOFF_MIN
         last_missing_reason = None
         last_mediamtx_reason = None
+        last_local_reason = None
         while not self.stop_event.is_set():
             if not self.demand.wanted():
                 self._pause()
@@ -1321,11 +1345,24 @@ class Supervisor(threading.Thread):
             self._keep_awake(serial, True)
 
             started = time.time()
-            outcome = self._run_session(serial)
+            try:
+                outcome = self._run_session(serial)
+            except Exception as exc:  # noqa: BLE001 - this thread must outlive any one session
+                # Without this the thread dies, /status stays "connecting" and nothing retries.
+                last_local_reason = self._session_failed(exc, last_local_reason)
+                outcome = "local"
             lived = time.time() - started
 
             if self.stop_event.is_set():
                 break
+            if outcome == "local":
+                # Disk full, log dir not writable...: needs a person; keep retrying, slower and slower.
+                if self.sleep(local_backoff):
+                    break
+                local_backoff = min(self.LOCAL_BACKOFF_MAX, local_backoff * 2)
+                continue
+            local_backoff = self.LOCAL_BACKOFF_MIN
+            last_local_reason = None
             if outcome == "paused":
                 continue  # the loop top pauses until someone needs the camera again
             if outcome == "ffmpeg":
@@ -1352,6 +1389,21 @@ class Supervisor(threading.Thread):
         log.info("STREAM_STOPPED supervisor exit")
 
     # -- helpers -------------------------------------------------------------
+
+    def _session_failed(self, exc: Exception, last_reason: Optional[str]) -> str:
+        """A session raised on this machine (disk full, log dir not writable...): say why on /status.
+
+        Logs once per distinct reason, so a retry every 30 s does not fill the log of a full disk.
+        Returns the reason, for the caller to pass back next time.
+        """
+        if isinstance(exc, OSError) and exc.errno == errno.ENOSPC:
+            reason = f"DISK_FULL: no space left on device ({self.cfg.log_dir})"
+        else:
+            reason = f"LOCAL_ERROR: {type(exc).__name__}: {exc}"
+        if reason != last_reason:
+            log.error("%s", reason, exc_info=not reason.startswith("DISK_FULL"))
+        self.status.set("error", reason)
+        return reason
 
     def _model(self, serial: str) -> str:
         try:
@@ -1391,12 +1443,19 @@ class Supervisor(threading.Thread):
         log.info("STREAM_STARTING run=%s", run_id)
         log.debug("ffmpeg: %s", " ".join(cmd))
         ffmpeg_log = open(self.cfg.log_dir / "ffmpeg.log", "w", encoding="utf-8")
-        ffmpeg_log.write(" ".join(cmd).replace(self.cfg.publish_url, self.cfg.publish_url_safe) + "\n\n")
-        ffmpeg_log.flush()
-        proc = subprocess.Popen(
-            cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=ffmpeg_log,
-            bufsize=0,
-        )
+        try:
+            ffmpeg_log.write(" ".join(cmd).replace(self.cfg.publish_url, self.cfg.publish_url_safe) + "\n\n")
+            ffmpeg_log.flush()
+            proc = subprocess.Popen(
+                cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=ffmpeg_log,
+                bufsize=0,
+            )
+        except BaseException:
+            try:
+                ffmpeg_log.close()  # flushes again and may fail again (disk full); the file is closed anyway
+            except OSError:
+                pass
+            raise
         proc._log_file = ffmpeg_log  # type: ignore[attr-defined]
         threading.Thread(target=self._read_progress, args=(proc,), daemon=True).start()
         return proc

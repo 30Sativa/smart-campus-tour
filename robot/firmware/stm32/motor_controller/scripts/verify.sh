@@ -34,7 +34,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -O0 \
     "$root/Core/Src/motor/motor_encoder_core.c" \
     -lm -o "$out/test_usb_protocol"
 
-# Encoder TIM3/TIM8 (chi giam sat): noi 16 -> 32 bit, toc do, TERR. Mo phong
+# Encoder TIM3 + TIM1 (PCB V2) / TIM8 (chi giam sat): noi 16 -> 32 bit, toc do, TERR. Mo phong
 # CNT, khong phai bang chung phan cung.
 gcc -std=gnu11 -Wall -Wextra -Werror -O0 \
     -I "$root/tests/stubs" -I "$root/Core/Inc" \
@@ -64,15 +64,21 @@ gcc -std=gnu11 -Wall -Wextra -Werror -O0 \
     -I "$root/tests/stubs" -I "$root/Core/Inc" \
     "$root/tests/test_head_core.c" "$root/Core/Src/head/head_core.c" \
     -lm -o "$out/test_head_core_fast"
-# Ban vi buoc 1/16 (khi cam jumper M2 tren DRV8825).
+# Ban ca hai truc vi buoc 1/4 nhu truoc 01/12/2026.
 gcc -std=gnu11 -Wall -Wextra -Werror -O0 \
-    -DHEAD_MICROSTEP=16.0f \
+    -DHEAD_MICROSTEP=4.0f \
     -I "$root/tests/stubs" -I "$root/Core/Inc" \
     "$root/tests/test_head_core.c" "$root/Core/Src/head/head_core.c" \
-    -lm -o "$out/test_head_core_micro16"
+    -lm -o "$out/test_head_core_micro4"
+# Ban PAN van 1/4 (01-02/12/2026: cong tac PAN chua gat sang 1/16).
+gcc -std=gnu11 -Wall -Wextra -Werror -O0 \
+    -DHEAD_PAN_MICROSTEP=4.0f \
+    -I "$root/tests/stubs" -I "$root/Core/Inc" \
+    "$root/tests/test_head_core.c" "$root/Core/Src/head/head_core.c" \
+    -lm -o "$out/test_head_core_pan4"
 
 echo "== run =="
-for t in test_bno08x_parse test_bno08x_rearm test_usb_rx_queue test_motor_core test_usb_protocol test_motor_alarm_core test_motor_alarm_core_active_high test_motor_encoder_core test_head_core test_head_core_fast test_head_core_micro16; do
+for t in test_bno08x_parse test_bno08x_rearm test_usb_rx_queue test_motor_core test_usb_protocol test_motor_alarm_core test_motor_alarm_core_active_high test_motor_encoder_core test_head_core test_head_core_fast test_head_core_micro4 test_head_core_pan4; do
     echo "-- $t"
     "$out/$t"
 done

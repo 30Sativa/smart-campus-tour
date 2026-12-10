@@ -36,7 +36,7 @@ export function revisionTone(submitted: boolean, status: string) {
  */
 export function staffRouteStatus(route: { isSubmitted: boolean; verificationStatus: string }) {
   const { chip } = revisionTone(route.isSubmitted, route.verificationStatus)
-  if (!route.isSubmitted) return { label: 'Chưa gửi kiểm chứng', chip }
+  if (!route.isSubmitted) return { label: 'Chưa gửi chạy thử', chip }
   if (route.verificationStatus === 'FAIL') return { label: 'Chạy thử không đạt', chip }
   if (route.verificationStatus === 'LEGS_INCOMPLETE') return { label: 'Chạy thử chưa đủ chặng', chip }
   if (route.verificationStatus !== 'PASS') return { label: 'Chờ chạy thử', chip }
@@ -174,22 +174,29 @@ export const dwellText = (seconds: number) =>
  * narration changed), it needs a new run, or it is not submitted yet.
  */
 export function saveResultText(route: Pick<VersionedRoute, 'isSubmitted' | 'verificationStatus'>): string {
-  if (!route.isSubmitted) return 'Chưa gửi kiểm chứng. Bấm Gửi kiểm chứng tuyến để Kỹ thuật chạy thử.'
+  if (!route.isSubmitted) return 'Chưa gửi chạy thử. Bấm Gửi chạy thử để Kỹ thuật chạy thử.'
   if (route.verificationStatus === 'PASS') return 'Đường đi không đổi nên giữ kết quả chạy thử đạt. Dùng được để tạo Tour.'
   if (route.verificationStatus === 'FAIL') return 'Đường đi không đổi nên giữ kết quả chạy thử không đạt. Nếu lỗi do đường đi thì sửa rồi gửi lại; nếu không, nhờ Kỹ thuật chạy lại.'
   if (route.verificationStatus === 'LEGS_INCOMPLETE') return 'Đường đi không đổi nên giữ các chặng đã chạy thử. Kỹ thuật còn phải chạy các chặng chưa đi trước khi tạo Tour.'
   return 'Đường đi đã đổi nên cần Kỹ thuật chạy thử lại. Chưa tạo được Tour cho tới khi chạy thử đạt.'
 }
 
+/**
+ * When a new save needs a new run, and when it keeps the result of its path (ADR-0023 addendum). Shared by the
+ * Technical route test page and the Staff route page, so both say the same.
+ */
+export const RERUN_NEEDED = { lead: 'Đổi đường đi', rest: ' (thêm, bớt, đổi thứ tự điểm dừng, đổi góc nhìn camera, điểm đầu, điểm cuối hoặc bản đồ) thì bản mới cần chạy thử lại.' }
+export const RESULT_KEPT = { lead: 'Chỉ đổi tên, mô tả, thời gian dừng hoặc thuyết minh', rest: ' thì giữ kết quả chạy thử của đường đi, không cần chạy lại.' }
+
 const ISSUES: Record<string, string> = {
-  MAP_REQUIRED: 'Chưa có map và frame.', START_POSE_INVALID: 'Pose bắt đầu không hợp lệ.',
-  END_POSE_REQUIRED: 'Điểm kết thúc cần đủ x, y và yaw hợp lệ.', END_MODE_INVALID: 'Cách kết thúc và pose kết thúc không khớp.',
+  MAP_REQUIRED: 'Chưa chọn bản đồ.', START_POSE_INVALID: 'Điểm bắt đầu chưa hợp lệ. Chọn lại trên bản đồ.',
+  END_POSE_REQUIRED: 'Chưa chọn điểm kết thúc.', END_MODE_INVALID: 'Cách kết thúc tuyến chưa hợp lệ. Chọn lại ở bước 3.',
   STOPS_REQUIRED: 'Cần ít nhất một POI.', STOP_ORDER_INVALID: 'Thứ tự điểm dừng phải liên tiếp từ 1.',
   DUPLICATE_POI: 'Mỗi POI chỉ xuất hiện một lần trong tuyến.', POI_NOT_FOUND: 'Có POI không còn tồn tại.',
-  POI_MAP_MISMATCH: 'Tất cả POI phải có cùng map và frame với tuyến.', DWELL_INVALID: 'Thời gian dừng phải lớn hơn 0.',
-  POI_POSE_INVALID: 'Có POI chứa tọa độ hoặc hướng không hợp lệ. Kiểm tra lại POI.',
+  POI_MAP_MISMATCH: 'Có điểm dừng thuộc bản đồ khác. Chỉ chọn POI trên bản đồ của tuyến.', DWELL_INVALID: 'Thời gian dừng phải lớn hơn 0.',
+  POI_POSE_INVALID: 'Có POI có vị trí hoặc hướng không hợp lệ. Mở POI đó để kiểm tra.',
   HEAD_STEPS_INVALID: 'Mỗi góc nhìn cần thời gian giữ dương, tổng không vượt thời gian dừng.',
-  POI_INACTIVE: 'Có POI chưa khả dụng. Kích hoạt POI trước khi kích hoạt tuyến.',
+  POI_INACTIVE: 'Có POI đã ngưng dùng. Bỏ POI đó khỏi tuyến hoặc dùng lại POI.',
 }
 export function routeIssue(code: string): string { return ISSUES[code] ?? 'Cấu hình cần được kiểm tra lại.' }
 export function routeError(error: unknown): string {

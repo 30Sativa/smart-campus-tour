@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ArrowLeft, ArrowRight, Gamepad2 } from 'lucide-react'
-import { SiteNav } from '../../features/landing/sections/SiteNav'
+import { SITE_MAIN_ID, SiteNav } from '../../features/landing/sections/SiteNav'
 import { SiteFooter } from '../../features/landing/sections/SiteFooter'
 import { RobotFlowWorkbench } from '../../features/landing/sections/RobotFlowWorkbench'
 import { WiringMap, type Selection } from '../../features/landing/robot-inside/WiringMap'
@@ -61,7 +61,7 @@ export default function RobotInsidePage() {
   return (
     <div className="lp lp3 lp3-page lp3-inside" id="top">
       <SiteNav base="/" onLockScroll={noScrollLock} />
-      <main>
+      <main id={SITE_MAIN_ID} tabIndex={-1} className="lp-main">
         <header className="lp3-inside__hero">
           <div className="lp3-container">
             <a href="/#cong-nghe" className="lp3-inside__back"><ArrowLeft size={16} aria-hidden="true" />Công nghệ</a>

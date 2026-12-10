@@ -206,7 +206,7 @@ describe('compact robot card on the pre-start check', () => {
     expect(within(tile('Sẵn sàng di chuyển')).getByText('Chưa báo')).toBeInTheDocument()
     expect(screen.getByRole('alert')).toBeInTheDocument()
     expect(screen.getAllByText(/^Báo cáo .*trước$/)[0]).toBeInTheDocument()
-    // Source and exact report age stay folded under "Xem chi tiết".
+    // Source and exact report age stay folded under "Xem chi tiết robot".
     expect(screen.getByText('Báo cáo gần nhất').closest('details')).not.toHaveAttribute('open')
   })
 })

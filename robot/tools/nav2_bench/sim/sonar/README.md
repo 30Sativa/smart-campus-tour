@@ -63,6 +63,8 @@ publishing on 40 Hz FB frames) and logs the footprint clearance.
 | `spin_out` | the goal starts with a right turn on the spot (start facing north); a low thing 0.21 m out of the front-right sonar, outside the circle the body sweeps (the robot, 25/11/2026) |
 | `spin_in` | the same turn; a low thing inside that circle, beside the right side, that no sensor covers (a known limit) |
 | `turn_out` | a low thing on the outside of the left turn: the front-right sonar sees it 0.23-0.32 m out, the body passes 0.20 m from it |
+| `cam_blind_late` / `cam_stall_late` | the camera returns nothing / stops 6–14 s into the goal and a low box appears 3.5 m out at 8 s, in the dark |
+| `cam_blind_clear` | the same 8 s without the camera, nothing in the way (what the degraded mode costs) |
 | `cam_blind_box` / `cam_stall_box` | a low box ahead; the camera returns nothing (NaN) / stops publishing 6–12 s into the goal |
 | `noise` | 3 % of all sonar measurements are a random valid echo 0.25–0.80 m |
 | `silent` | the sonar topics stop 8 s into the goal (bridge or serial link down) |

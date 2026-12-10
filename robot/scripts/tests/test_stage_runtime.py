@@ -1,7 +1,9 @@
 """stage-runtime refuses before building anything (a real build is too slow for verify;
 robot/docs/runtime-deploy.md records the manual build check)."""
 import os
+import stat
 import subprocess
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, '..', 'stage-runtime')
@@ -9,6 +11,20 @@ SCRIPT = os.path.join(HERE, '..', 'stage-runtime')
 
 def run(*args):
     return subprocess.run(['bash', SCRIPT, *args], capture_output=True, text=True, timeout=30)
+
+
+def writable(path):
+    """[path] if it carries any write bit (u/g/o), else []. Symlinks have no mode of their own."""
+    mode = os.lstat(path).st_mode
+    return [] if stat.S_ISLNK(mode) or stat.S_IMODE(mode) & 0o222 == 0 else [str(path)]
+
+
+def writable_in_tree(root):
+    found = writable(root)
+    for d, dirs, files in os.walk(root):
+        for name in dirs + files:
+            found += writable(Path(d) / name)
+    return found
 
 
 def test_needs_a_ref():
@@ -38,7 +54,11 @@ def test_tools_only_release_is_read_only_and_runs_the_launcher_from_itself(tmp_p
     assert f'commit: {head}' in prov and 'tools only' in prov
     launcher = dest / 'robot' / 'scripts' / 'robot'
     assert launcher.is_file() and (dest / 'robot' / 'tools' / 'ops' / 'stopkey.py').is_file()
-    assert not os.access(launcher.parent, os.W_OK) and not os.access(launcher, os.W_OK)
+    # Read-only means no write bit for anyone on any file or directory of the release.
+    # Check the mode bits, not os.access(W_OK): that is always True for root (the CI
+    # container), so it cannot tell a read-only release from a writable one.
+    assert writable(launcher) == [] and writable(launcher.parent) == []
+    assert writable_in_tree(dest / 'robot') == []
     assert not (dest / 'src').exists() and not (dest / 'install').exists()
     # the launcher reports where it runs from; no profile needed for that line to be wrong
     profile = tmp_path / 'p.env'

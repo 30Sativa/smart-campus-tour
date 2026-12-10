@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "robot/Dockerfile"
+      - "robot/Dockerfile.ci"
       - "robot/.dockerignore"
       - "robot/docker/**"
       - "robot/ros2_ws/src/**"
@@ -14,6 +15,7 @@ on:
       - master
     paths:
       - "robot/Dockerfile"
+      - "robot/Dockerfile.ci"
       - "robot/.dockerignore"
       - "robot/docker/**"
       - "robot/ros2_ws/src/**"
@@ -76,3 +78,68 @@ jobs:
           tags: |
             ${{ steps.image.outputs.image }}:latest
             ${{ steps.image.outputs.image }}:${{ steps.tags.outputs.short_sha }}
+
+  # CI image for robot-verify.yml (robot/Dockerfile.ci): apt tools, pip packages and rosdep
+  # dependencies preinstalled. Rebuilt only when Dockerfile.ci, .dockerignore, this workflow
+  # or a package.xml changes; pushed to GHCR from main or a manual workflow_dispatch.
+  robot-ci:
+    name: Build robot CI image (ghcr.io/30sativa/robot-ci:humble)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect CI image inputs
+        id: changes
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || ! "$BASE_SHA" =~ ^[0-9a-f]{40}$ || "$BASE_SHA" =~ ^0{40}$ ]] \
+            || ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            echo 'build=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "$BASE_SHA" "$HEAD_SHA" \
+            | grep -Eq '^(robot/Dockerfile\.ci|robot/\.dockerignore|\.github/workflows/docker-build-push\.yml|robot/ros2_ws/src/.*/package\.xml)$'; then
+            echo 'build=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'build=false' >> "$GITHUB_OUTPUT"
+            echo 'No robot CI image input changed; skipping the build.' | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Set up Docker Buildx
+        if: steps.changes.outputs.build == 'true'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        if: steps.changes.outputs.build == 'true' && github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build robot CI image on PR, build and push on main or dispatch
+        if: steps.changes.outputs.build == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: ./robot
+          file: ./robot/Dockerfile.ci
+          build-args: |
+            ROS_DISTRO=${{ env.ROS_DISTRO }}
+          push: ${{ github.event_name != 'pull_request' }}
+          cache-from: type=gha,scope=robot-ci
+          cache-to: type=gha,mode=max,scope=robot-ci
+          tags: |
+            ghcr.io/30sativa/robot-ci:humble
+            ghcr.io/30sativa/robot-ci:humble-${{ github.sha }}

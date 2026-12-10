@@ -165,13 +165,16 @@ public sealed class RouteViewerVoteTests
     [Theory]
     [InlineData(3)]
     [InlineData(4)]
-    public void A_voting_route_of_three_or_four_POIs_returning_to_the_start_passes(int stops) =>
+    [InlineData(5)]
+    [InlineData(10)]
+    [InlineData(100)]
+    public void A_voting_route_uses_the_same_stop_limit_as_a_fixed_route(int stops) =>
         Assert.Null(Refusal(Draft(stops)));
 
     [Theory]
     [InlineData(2)]
-    [InlineData(5)]
-    public void A_voting_route_outside_three_to_four_POIs_is_refused(int stops) =>
+    [InlineData(101)]
+    public void A_voting_route_outside_three_to_the_route_limit_is_refused(int stops) =>
         Assert.Equal("ROUTE_VOTE_STOP_COUNT", Refusal(Draft(stops)));
 
     [Fact]
@@ -210,4 +213,46 @@ public sealed class RouteViewerVoteTests
     }
 
     private static RouteCoverageRun Pass(int[] order) => new(Guid.NewGuid(), "PASS", order);
+
+    [Fact]
+    public void Five_POIs_use_the_longest_of_all_twenty_four_orders()
+    {
+        var stops = Enumerable.Range(1, 5).Select(order => new RouteRevisionStop
+            { StopOrder = order, X = order, Y = 0, DwellSeconds = 30 }).ToArray();
+        Assert.Equal(150 + 56, TourSchedule.EstimatedDurationSeconds(ReturnToStart(true), stops, 0.25));
+        Assert.Equal(21, RouteLegCoverage.RequiredLegs(5).Count);
+        Assert.Equal(RouteLegCoverage.LegsIncomplete, RouteLegCoverage.Evaluate(5, [Pass([1, 2, 3, 4, 5])]).Status);
+        var orders = Permutations([2, 3, 4, 5]).Select(rest => Pass([1, .. rest])).ToArray();
+        Assert.Equal(RouteLegCoverage.Pass, RouteLegCoverage.Evaluate(5, orders).Status);
+    }
+
+    [Fact]
+    public void A_large_route_estimate_covers_every_valid_order_without_factorial_work()
+    {
+        var stops = Enumerable.Range(1, 9).Select(order => new RouteRevisionStop
+            { StopOrder = order, X = order * 0.3m, Y = order % 3, DwellSeconds = 30 }).ToArray();
+        var revision = ReturnToStart(true);
+        var estimate = TourSchedule.EstimatedDurationSeconds(revision, stops, 0.25);
+        var fixedRevision = ReturnToStart(false);
+        var byOrder = stops.ToDictionary(stop => stop.StopOrder);
+        foreach (var rest in Permutations(Enumerable.Range(2, 8).ToArray()))
+        {
+            var order = new[] { byOrder[1] }.Concat(rest.Select(id => byOrder[id])).Select((stop, index) =>
+                new RouteRevisionStop { StopOrder = index + 1, X = stop.X, Y = stop.Y, DwellSeconds = stop.DwellSeconds });
+            Assert.True(estimate >= TourSchedule.EstimatedDurationSeconds(fixedRevision, order, 0.25));
+        }
+        var hundred = Enumerable.Range(1, 100).Select(order => new RouteRevisionStop
+            { StopOrder = order, X = order, Y = order % 5, DwellSeconds = 30 }).ToArray();
+        var largeEstimate = TourSchedule.EstimatedDurationSeconds(revision, hundred, 0.25);
+        Assert.InRange(largeEstimate, 3000, 50000);
+        Assert.Equal(9901, RouteLegCoverage.RequiredLegs(100).Count);
+    }
+
+    private static IEnumerable<int[]> Permutations(int[] values)
+    {
+        if (values.Length == 0) { yield return []; yield break; }
+        for (var index = 0; index < values.Length; index++)
+            foreach (var tail in Permutations([.. values[..index], .. values[(index + 1)..]]))
+                yield return [values[index], .. tail];
+    }
 }

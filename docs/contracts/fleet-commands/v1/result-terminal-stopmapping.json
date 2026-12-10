@@ -1,0 +1,13 @@
+{
+  "commandId": "4e2a6b8f-3cae-4f70-9b12-c3d4e5f6a702",
+  "legId": null,
+  "streamId": "0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0",
+  "reportedAt": "2026-12-09T02:20:40.000+00:00",
+  "phase": "TERMINAL",
+  "outcome": "ARRIVED",
+  "reason": null,
+  "payload": {
+    "packageSha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "mapVersionId": "6e3f7091-a2b3-4c4d-9e5f-a6b7c8d9e003"
+  }
+}

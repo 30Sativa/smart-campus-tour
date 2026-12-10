@@ -15,8 +15,11 @@
 # time_to_collision / time_before_collision. Nothing is cancelled: Nav2 keeps its
 # goal, and the command passes unchanged again as soon as the point is gone.
 # Motion away from the point, and turning on the spot (the corner sweep, radius
-# 0.56 m padded, never reaches a sonar point, which is at least 0.67 m out), are
-# not affected.
+# 0.56 m padded, never reaches a sonar point, which is at least 0.64 m out), are
+# not affected. On a forward arc the footprint sonar_memory publishes also reaches
+# corner_reach out of the INNER front corner, the only corner that moves towards
+# what its sonar sees, so the robot stops while that object is still outside the
+# 0.2 m blind zone (sonar_memory_core.reach_side).
 #
 # What it does NOT do: it is not 360 deg protection (sonar-perception.md section 3).
 # Sonar is not in any costmap: no planning around sonar-only objects, and no

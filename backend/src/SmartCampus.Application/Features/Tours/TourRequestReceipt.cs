@@ -1,7 +1,7 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using SmartCampus.Application.Common.Abstractions.Persistence;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Common.Models;
 using SmartCampus.Domain.Entities;
 
 namespace SmartCampus.Application.Features.Tours;
@@ -9,7 +9,7 @@ namespace SmartCampus.Application.Features.Tours;
 internal static class TourRequestReceipt
 {
     public static string Fingerprint(string action, Guid? tour, object? input = null, string? routeVersion = null, string? reason = null) =>
-        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { action, tour, input, routeVersion, reason })));
+        RequestPayloadHash.ComputeHex(new { action, tour, input, routeVersion, reason });
 
     public static async Task<Guid?> ReplayAsync(ITourManagementRepository repository, Guid actor, Guid requestId,
         string action, Guid? tour, string fingerprint, CancellationToken ct)

@@ -176,7 +176,9 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'send_rate_hz',
             default_value='20.0',
-            description='How often to send commands to the STM32.'),
+            description='How often the bridge reads feedback and repeats the current command to the '
+                        'STM32 (keepalive). A new /cmd_vel is sent as it arrives '
+                        '(robot/docs/nav2-baseline-v4.md).'),
         DeclareLaunchArgument(
             'cmd_timeout',
             default_value='0.5',

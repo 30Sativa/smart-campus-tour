@@ -57,6 +57,16 @@ public partial class MapVersion
 
     public string? RetirementReason { get; set; }
 
+    public string Source { get; set; } = null!;
+
+    public Guid? SourceMapVersionId { get; set; }
+
+    public Guid? ScannedByRobotId { get; set; }
+
+    public DateTimeOffset? ScanStartedAt { get; set; }
+
+    public DateTimeOffset? ScanEndedAt { get; set; }
+
     public virtual MapArea AreaKeyNavigation { get; set; } = null!;
 
     public virtual ICollection<MapDeploymentCheck> MapDeploymentChecks { get; set; } = new List<MapDeploymentCheck>();
@@ -74,6 +84,10 @@ public partial class MapVersion
     public virtual ICollection<RouteRevision> RouteRevisionMapVersions { get; set; } = new List<RouteRevision>();
 
     public virtual User? RetiredByUser { get; set; }
+
+    public virtual Robot? ScannedByRobot { get; set; }
+
+    public virtual MapVersion? SourceMapVersion { get; set; }
 
     public virtual User UploadedByUser { get; set; } = null!;
 }
