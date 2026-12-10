@@ -1,7 +1,8 @@
 # Local six-robot fleet on the V3 model
 
-The idle Operational Twin on `/staff/robot`, `/staff/live` and the wider
-`/staff/digital-twin` workbench starts six robots automatically. There is no
+The idle Operational Twin starts six robots automatically. (The
+`/staff/digital-twin` workbench was removed on 2026-12-10; no Staff page mounts
+this fleet now.) There is no
 separate demo switch. **Điểm point** toggles ten numbered rings, initially
 hidden. Thin light-blue dashed lines show remaining routes; shared collinear
 segments are drawn once as solid lines, including opposite-direction overlap.

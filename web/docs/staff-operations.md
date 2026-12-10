@@ -233,29 +233,8 @@ src/features/staff/operations/situation.ts       what is happening and the one s
 src/features/staff/operations/TourActions.tsx    Next/Retry/Reconcile/End Early behind server gates and confirmations
 ```
 
-`/staff/digital-twin` ("Digital Twin", in Vận hành right after Điều hành trực
-tiếp; `features/staff/components/FleetTwin.tsx`) is one 3D scene. Physical
-robots from `/hubs/operations` come first: status colour, label always on, grey
-with "dữ liệu cũ, <relative time>" past `POSE_STALE_SECONDS`, and the camera on
-the newest report or on `?robot=<code>` (the live mini map and each row of Robot
-& thiết bị link here with it). The robot in view that is running a Tour gets that
-Tour's stops and current target. The top bar counts real robots only ("1 robot
-thật · amr_01 dữ liệu cũ"). The side list (below the 3D view under 1024px) puts
-"Robot thật" first (state, map, Tour link, "Bay tới", ROS pose folded under "Chi
-tiết kỹ thuật"). The local patrol (`useSimulatedPatrol`) is an optional layer
-behind the "Robot mô phỏng" switch: off by default, offered from the empty state
-when no real robot has ever sent a pose, and forced off and locked while any
-Tour is `RUNNING`. Its robots are dimmed S1–S6 labelled "Mô phỏng", listed in a
-folded "Mô phỏng (6)" group and never counted, coloured by a real state or
-alerted on. "Giao thông" and "Mật độ di chuyển" open only with it and say they
-are simulation data. The 3D view follows the screen height and has a full-screen
-button. The camera follows the robot in view ("Bám theo robot", on by default:
-each reported move pans the camera by the same amount, keeping the user's angle
-and zoom), each real robot draws the path it reported over the last 10 minutes
-while the page is open ("Vệt đường đi", `features/digital-twin/trail.ts`; a jump
-longer than 4 m starts a new trail), a live robot's label prints its state, and a
-robot running a Tour gets a progress card (Tour, stop in view "Điểm dừng 2/5",
-stops passed). "Xem camera robot" opens the selected robot's camera over the
-map, off by default because it takes the Staff camera lease (ADR-0055). The page is Staff-only, as `/hubs/operations` is. The six-robot
-workbench (`PatrolDemo`, `OperationalTwin`) is no longer mounted here. See
-`web/docs/physical-digital-twin.md` and [local patrol fleet](patrol-demo.md).
+The separate Staff Digital Twin page (`/staff/digital-twin`, with
+`features/staff/components/FleetTwin.tsx`) was removed on 2026-12-10, with its
+Vận hành entry and the "Mở Digital Twin" links on the live map and on Robot &
+thiết bị. The old address and `/admin/digital-twin` redirect to `/staff/live`;
+the Tour's 3D map stays in the live console (`LiveTwin`).

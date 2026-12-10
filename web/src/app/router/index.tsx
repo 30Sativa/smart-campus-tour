@@ -60,7 +60,6 @@ const RobotPage = lazy(() => import('../../routes/staff/RobotPage'))
 const TourHistoryPage = lazy(() => import('../../routes/staff/TourHistoryPage'))
 const EngagementPage = lazy(() => import('../../routes/staff/EngagementPage'))
 const TourEngagementPage = lazy(() => import('../../routes/staff/TourEngagementPage'))
-const DigitalTwinPage = lazy(() => import('../../routes/staff/DigitalTwinPage'))
 const StaffProfilePage = lazy(() => import('../../routes/staff/StaffProfilePage'))
 
 const AdminShell = lazy(() => import('../../features/administration/AdminShell'))
@@ -267,7 +266,8 @@ export const routes = [
       { path: 'live', element: <LiveOperationsPage /> },
       { path: 'live/:tourId', element: <LiveOperationsPage /> },
       { path: 'robot', element: <RobotPage /> },
-      { path: 'digital-twin', element: <DigitalTwinPage /> },
+      // The Staff Digital Twin page was removed; the Tour's 3D map lives on the live console.
+      { path: 'digital-twin', element: <Navigate to="/staff/live" replace /> },
       { path: 'history', element: <TourHistoryPage /> },
       { path: 'engagement', element: <EngagementPage /> },
       { path: 'engagement/:tourId', element: <TourEngagementPage /> },
@@ -353,7 +353,7 @@ export const routes = [
   { path: '/admin/schedule', element: <Navigate to="/staff/schedule" replace /> },
   { path: '/admin/amr', element: <Navigate to="/staff/robot" replace /> },
   { path: '/admin/alerts', element: <Navigate to="/staff" replace /> },
-  { path: '/admin/digital-twin', element: <Navigate to="/staff/digital-twin" replace /> },
+  { path: '/admin/digital-twin', element: <Navigate to="/staff/live" replace /> },
   { path: '/admin/reports', element: <Navigate to="/staff/history" replace /> },
   // Any other address: a 404 page with a way home (and into the account's own area).
   { path: '*', element: <Suspense fallback={<ShellFallback background="#f5f7f8" />}><NotFoundPage /></Suspense> },

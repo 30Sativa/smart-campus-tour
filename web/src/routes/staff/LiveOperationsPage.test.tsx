@@ -275,14 +275,14 @@ describe('live console layout', () => {
     expect(line?.closest('details')).toBeNull()
   })
 
-  it('keeps the map in a tab of the side card, opening the Digital Twin on the Tour robot', async () => {
+  it('keeps the map in a tab of the side card, with no way out to a separate Twin page', async () => {
     renderAt('/staff/live/tour-1')
     await headPanel()
     expect(screen.queryByRole('region', { name: 'Bản đồ' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Bản đồ' }))
     const map = await screen.findByRole('region', { name: 'Bản đồ' })
     expect(within(screen.getByTestId('control-tabs')).getByRole('tabpanel')).toContainElement(map)
-    expect(within(map).getByRole('link', { name: 'Mở Digital Twin' })).toHaveAttribute('href', '/staff/digital-twin?robot=amr_01')
+    expect(within(map).queryByRole('link', { name: 'Mở Digital Twin' })).not.toBeInTheDocument()
   })
 
   it('marks the map tab, in words, while the Tour robot reports no usable position, until the map is opened', async () => {

@@ -25,8 +25,8 @@ const sameId = (a: string | null | undefined, b: string | null | undefined) => !
  * reported position and follows the path the robot planned (ADR-0082), faded
 
  * once that path is old, or a straight line without one. It opens framed on the
- * route and the robot and follows them until someone zooms or drags it; the
- * Digital Twin link sits beside it, so a drag or a zoom button never leaves the page.
+ * route and the robot and follows them until someone zooms or drags it; a drag
+ * or a zoom button never leaves the page.
  * Once zoomed, the view moves back to the robot when it drives out of sight.
  */
 export function LiveMiniMap({ detail }: { detail: TourDetails }) {

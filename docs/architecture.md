@@ -2690,9 +2690,11 @@ a valid robot-local stop budget.
 
 ## 4. Web-based 3D Operational Digital Twin
 
-The current `web/` project has a React Three Fiber demo canvas and a staff
-Digital Twin page; the canvas is not yet connected to a campus model or live
-robot poses. The **planned** UI will load the campus model, render robot
+The current `web/` project has a React Three Fiber demo canvas. The separate
+Staff Digital Twin page (`/staff/digital-twin`) was removed on 2026-12-10; its
+address now redirects to the live console `/staff/live`, whose Tour map shows
+the 3D scene, and the Viewer keeps its own Twin; the canvas is not yet connected
+to a campus model or live robot poses. The **planned** UI will load the campus model, render robot
 models, and visualize backend fleet state: robot identity, pose/heading,
 connection and operational state, active tour/leg, fault/health, and battery
 only when that telemetry is actually available. Physical, Gazebo, and
