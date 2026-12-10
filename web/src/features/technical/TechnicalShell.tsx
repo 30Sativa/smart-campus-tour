@@ -14,13 +14,16 @@ import { consoleCrumbs } from '../../components/ui/console-crumbs'
 import { GroupedSidebar } from '../../components/ui/GroupedSidebar'
 import { TECHNICAL_NAV, TECHNICAL_NAV_ENTRIES, TECHNICAL_NAV_SECTIONS, technicalActivePath } from './technical-nav'
 import { TechnicalBell } from './TechnicalBell'
+import { useTechnicalPoiSync } from './technical-poi-sync'
 
 /**
  * The Technical Staff shell: the same sidebar and header as the other consoles.
- * Its bell lists the work the Dashboard already reads; it has no live connection,
- * so the header shows no connection status.
+ * Its bell lists the work the Dashboard already reads. Its one live connection
+ * (`/hubs/technical`) only tells the POI pages to re-read; it carries no robot
+ * state, so the header shows no connection status.
  */
 export default function TechnicalShell() {
+  useTechnicalPoiSync()
   const drawer = useConsoleDrawer()
   const location = useLocation()
   const user = useAuthStore((state) => state.user)

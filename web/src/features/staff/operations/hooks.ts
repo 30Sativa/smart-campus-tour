@@ -155,7 +155,16 @@ export function useSetAutoAdvance() {
 export function useSetVideoMode() {
   const onSettled = useRefreshTours()
   return useMutation({
-    mutationFn: ({ id, mode, reason, revisionStopId }: { id: string; mode: 'LIVE' | 'FALLBACK'; reason: string; revisionStopId?: string }) => toursApi.setVideoMode(id, mode, reason, revisionStopId),
+    mutationFn: ({ id, mode, reason }: { id: string; mode: 'LIVE' | 'FALLBACK'; reason: string }) => toursApi.setVideoMode(id, mode, reason),
+    onSettled,
+  })
+}
+
+/** ADR-0075 stage 2: choose the POI the fallback recording plays from. */
+export function useSelectFallbackVideoPoi() {
+  const onSettled = useRefreshTours()
+  return useMutation({
+    mutationFn: ({ id, revisionStopId }: { id: string; revisionStopId: string }) => toursApi.selectFallbackVideoPoi(id, revisionStopId),
     onSettled,
   })
 }
@@ -174,6 +183,15 @@ export function useRetryLeg() {
   const onSettled = useRefreshTours()
   return useMutation({
     mutationFn: ({ id, requestId, rowVersion }: TourWrite) => toursApi.retryLeg(id, { requestId, expectedRowVersion: rowVersion }),
+    onSettled,
+  })
+}
+
+/** ADR-0087: after a backend restart, take the Tour back from where the robot reported it stands. */
+export function useContinueAfterRestart() {
+  const onSettled = useRefreshTours()
+  return useMutation({
+    mutationFn: ({ id, requestId, rowVersion }: TourWrite) => toursApi.continueAfterRestart(id, { requestId, expectedRowVersion: rowVersion }),
     onSettled,
   })
 }

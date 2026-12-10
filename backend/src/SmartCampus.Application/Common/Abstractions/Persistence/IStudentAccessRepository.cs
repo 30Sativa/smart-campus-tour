@@ -27,6 +27,3 @@ public interface IStudentAccessRepository
     /// </summary>
     Task<StudentQuestionAccess?> FindQuestionAccessAsync(Guid tourId, byte[] tokenHash, DateTimeOffset now, CancellationToken ct);
 }
-
-/// <summary><see cref="ScheduledStartAt"/> decides when the waiting room may already ask (StudentQuestionWindow).</summary>
-public sealed record StudentQuestionAccess(Guid SessionId, string TourState, string RowType, DateTimeOffset? ScheduledStartAt = null);

@@ -87,6 +87,7 @@ const TechnicalShell = lazy(() => import('../../features/technical/TechnicalShel
 const TechnicalDashboardPage = lazy(() => import('../../routes/technical/TechnicalDashboardPage'))
 const TechnicalMonitoringPage = lazy(() => import('../../routes/technical/TechnicalMonitoringPage'))
 const TechnicalMapsPage = lazy(() => import('../../routes/technical/TechnicalMapsPage'))
+const TechnicalMappingSessionPage = lazy(() => import('../../routes/technical/TechnicalMappingSessionPage'))
 const TechnicalRobotsPage = lazy(() => import('../../routes/technical/TechnicalRobotsPage'))
 const TechnicalPoisPage = lazy(() => import('../../routes/technical/TechnicalPoisPage'))
 const TechnicalPoiFileImportPage = lazy(() => import('../../routes/technical/TechnicalPoiFileImportPage'))
@@ -325,6 +326,8 @@ export const routes = [
       { path: 'dashboard', element: <TechnicalDashboardPage /> },
       { path: 'monitoring', element: <TechnicalMonitoringPage /> },
       { path: 'maps', element: <TechnicalMapsPage /> },
+      // ADR-0092: one robot scan; the page re-reads the session, so a reload or a shared link lands back on it.
+      { path: 'maps/scans/:sessionId', element: <TechnicalMappingSessionPage /> },
       { path: 'robots', element: <TechnicalRobotsPage /> },
       { path: 'pois', element: <TechnicalPoisPage /> },
       { path: 'pois/import', element: <TechnicalPoiFileImportPage /> },

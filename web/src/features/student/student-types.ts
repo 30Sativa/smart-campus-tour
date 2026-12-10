@@ -1,4 +1,5 @@
 import type { StopProgress } from '../tour-vote/vote'
+import type { MapPose } from '../digital-twin/map-config'
 
 /**
  * Student Feature Types
@@ -31,8 +32,11 @@ export interface PoiDetail {
   id: string
   title: string
   order: number
-  x: number // Map coordinate 0-100%
-  y: number // Map coordinate 0-100%
+  /** Spot on the 2D drawing, 0-100%; absent when the map has no measured transform for the drawing (ADR-0091). */
+  x?: number
+  y?: number
+  /** ADR-0091: the stop's pose in the route's map frame (metres, radians), for the 3D Twin. */
+  mapPose?: MapPose
   description: string
   audioUrl?: string
   dwellSeconds?: number
@@ -63,7 +67,10 @@ export interface StudentTourSnapshot {
   currentPoi?: PoiDetail
   nextPoi?: PoiDetail
   pois: PoiDetail[]
-  robotPose: StudentRobotPose
+  /** ADR-0091: null while there is no robot to show on the 2D drawing (not running, no position, or uncalibrated). */
+  robotPose: StudentRobotPose | null
+  /** ADR-0091: the map of the route the Tour runs, null when unknown. */
+  mapKey?: string | null
   step: StudentOperationalStep
   videoStreamUrl: string
   /** ADR-0075: LIVE unless the Operator switched Viewers to the fallback recording. */
@@ -74,6 +81,8 @@ export interface StudentTourSnapshot {
     text: string
     audioUrl?: string
     isPlaying: boolean
+    /** Narration clock: when the headset starts this narration, on this browser's clock (`Date.now()` ms). */
+    startsAt?: number
   }
   rejectionReason?: string
   cancelReason?: string

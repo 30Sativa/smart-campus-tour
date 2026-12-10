@@ -102,6 +102,8 @@ Each stop includes its own `id` (`RouteRevisionStops.Id`, the value a Tour's exe
 
 ### 6. End of the route and the Viewer vote (ADR-0065)
 
+**Dwell shorter than narration (ADR-0076 addendum, 2026-12-05):** a save returns 409 `DWELL_SHORTER_THAN_NARRATION` when a stop's `dwellSeconds` is below `ceil(characters / Routes:NarrationCharsPerSecond)` of the approved narration it would snapshot, naming the POI and both numbers, and writes nothing. A stop whose narration has no text passes.
+
 Every new save ends with `endMode: "LAST_POI"` (no end pose) or `endMode: "POSE"` with `endX/endY/endYaw` equal to the start pose ("Quay về điểm bắt đầu"). Any other end pose returns 409 `ROUTE_END_POSE_NOT_START`. Revisions saved earlier with a separate end pose are not changed: they are read, tested, scheduled and run as before, and only the next save must choose again.
 
 `viewerChoosesNextStop: true` ("Cho Viewer chọn điểm tiếp theo") marks a route whose Viewers vote for the next POI. The save then also returns 409 `ROUTE_VOTE_STOP_COUNT` (POIs outside 3-4), `ROUTE_VOTE_DWELL_TOO_SHORT` (a dwell under `RouteRuleSettings.MinVoteDwellSeconds` = 30 s) or `ROUTE_VOTE_END_MUST_RETURN` (end not the start pose), and `ROUTE_STOP_TOO_CLOSE` compares every pair of POIs instead of only `StopOrder` neighbours. The flag is part of the configuration fingerprint and of the shared-result path, so switching it needs a new run; a fixed route keeps the fingerprint it had before the flag existed.

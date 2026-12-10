@@ -43,7 +43,11 @@ export function poiCheckBadge(proposal: Pick<PoiProposal, 'revision' | 'retiredA
   return { label: VERIFICATION[state].label, tone: 'muted' }
 }
 
-export const verificationMethodLabel: Record<string, string> = { POSE_CAPTURE: 'Ghi pose trực tiếp trên robot', MANUAL_CHECK: 'Kiểm tra thủ công' }
+export const verificationMethodLabel: Record<string, string> = {
+  POSE_CAPTURE: 'Ghi pose trực tiếp trên robot',
+  MANUAL_CHECK: 'Kiểm tra thủ công',
+  ROBOT_RUN: 'Robot chạy kiểm chứng',
+}
 
 export const poiImportActionLabel: Record<string, string> = { CREATE: 'Tạo POI mới', NEW_REVISION: 'Thêm phiên bản', NO_CHANGE: 'Không thay đổi' }
 
@@ -161,4 +165,10 @@ export const poiImportText = {
   robotOption: (robot: { displayName?: string | null; robotCode: string }, readyHere: boolean | null) =>
     [robot.displayName, robot.robotCode, readyHere === null ? null : readyHere ? 'sẵn sàng trên bản đồ này' : 'chưa sẵn sàng trên bản đồ này'].filter(Boolean).join(' · '),
   robotNotReady: 'Robot chưa sẵn sàng trên bản đồ này: POI vẫn nhập được nhưng không được ghi Đạt, sẽ vào hàng chờ kiểm chứng.',
+}
+
+/** Lower-case ASCII slug for the area key, derived from the Vietnamese area name (map upload and robot scan). */
+export function areaKeyFrom(name: string) {
+  return name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80)
 }

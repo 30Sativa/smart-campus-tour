@@ -15,8 +15,8 @@ Use the SRS screen IDs exactly; components need not be separate routes.
 |---|---|---|
 | SCR-PUBLIC | Public | Entry information; no registration or invitation/session authority from URL |
 | SCR-ADMIN | Admin | Manage accounts, configuration and administrative audit; one supported role/account. The "Lịch vận hành" page closes a day or one shift with a reason, and reopens it (`docs/lich-tour-theo-ca.md`) |
-| SCR-TECH-MAP | Technical Staff | Upload a new or existing area version; use the complete area catalog, then choose any registered physical robot for manual deployment/localization evidence. A new PASS requires first accepted Fleet Sync under its current credential; FAIL remains available before confirmation. Keep upload distinct from check result. |
-| SCR-TECH-ROBOT | Technical Staff | Register a PHYSICAL identity using RobotCode and display name. Registration can be prepared independently of map creation/upload and does not require an online robot. Show persisted first accepted connection context separately from the latest in-memory sync; refresh while keeping map-check inputs. Credential provisioning and bridge setup remain separate deployment duties. |
+| SCR-TECH-MAP | Technical Staff | Upload, view, download and retire immutable map versions by area. No robot assignment or deployment check happens on this screen; it shows which robot (if any) uses each version and links to SCR-TECH-ROBOT for setup and map assignment. |
+| SCR-TECH-ROBOT | Technical Staff | Technical Staff nhập tên; server cấp RobotCode dạng `amr_NN`. Tên sửa được, RobotCode cố định (ADR-0085). Sole screen to assign a map version to a robot and record manual deployment/localization checks (a new PASS requires first accepted Fleet Sync under its current credential and live reporting on the assigned map; FAIL remains available before confirmation). Setup follows 4 steps: 1 Register robot, 2 MiniPC identity (issue credential and run `robot fleet setup`; does not require a map), 3 Map (assign version on web and run `robot map use` on MiniPC), 4 Deployment check. Steps 2 and 3 can be done in either order (suggested 2 then 3, neither blocks the other). Show persisted first accepted connection context separately from the latest in-memory sync. |
 | SCR-TECH-POI | Technical Staff | Import robot pose-capture files (ADR-0038); verify exact POI/route revisions; project YAML templates/frame mapping pending. A test run of a voting route (ADR-0065) first records the stop order actually driven (it starts with the first POI and names every POI once); the route view shows how many required legs are covered and lists the missing legs ("Điểm bắt đầu"/"Điểm kết thúc" for the start and end) until PASS runs cover them all, and shows `LEGS_INCOMPLETE` meanwhile. Filter POIs by pending, recheck and passed; a recorded result opens read-only with its history and offers no second result or withdrawal. A rejected revision shows it is waiting for Staff |
 | SCR-STAFF-CONTENT | Staff | Propose POIs, compose route revisions, approve Q&A/narration/fallback; no technical confirmation. Narration (ADR-0060): any Staff writes a POI draft, another Staff than its last editor approves it ("Duyệt bởi … lúc …"); a POI created with the form is saved with its first narration draft, written in the form's "Thuyết minh" tab, and that only draft cannot be discarded (ADR-0079; pose-file imports exempt); route authoring accepts only POIs with approved narration (409 `POI_NARRATION_NOT_APPROVED`). Backend done, screens pending. Route authoring offers only maps with current technical evidence and at least one passed POI (ADR-0033); stop order is explicit and the saved revision states its next step. The route form has the flag "Cho Viewer chọn điểm tiếp theo" (ADR-0065: 3–100 POIs, following the route stop limit (owner update 02/12/2026), first POI fixed, dwell ≥30 s) and offers only two end choices, "Dừng tại điểm dừng cuối" and "Quay về điểm bắt đầu"; "Về một vị trí riêng" is no longer offered for a new save, a flagged route must return to the start, and each 409 (`ROUTE_END_POSE_NOT_START`, `ROUTE_VOTE_STOP_COUNT`, `ROUTE_VOTE_DWELL_TOO_SHORT`, `ROUTE_VOTE_END_MUST_RETURN`) shows its Vietnamese message |
 | SCR-STAFF-TOUR | Staff | Create a Tour from a tested route revision, one physical robot and one Operator, then chọn ngày rồi chọn một ca còn trống, and review the duration, robot hold and registration close before saving (ADR-0034, ADR-0035, `docs/lich-tour-theo-ca.md`); a locked shift shows why, and a clash at save refreshes the shifts. Time, route and robot change only by cancelling and recreating |
@@ -33,13 +33,14 @@ artifacts, not a new research workspace.
 
 ## 2. Preparation and tour lifecycle
 
-Prepare independently: register the physical robot identity and create the map
-with robot tools → upload the immutable map version → obtain its `mapKey` → the
-responsible technical/deployment operator provisions the current credential,
-assigns the map version to the robot in the Technical web console, and configures
-the MiniPC bridge from that assignment → send a valid
+Prepare independently: register the physical robot identity and provision its
+MiniPC identity (`robot fleet setup`) in SCR-TECH-ROBOT without waiting for a
+map, and create/upload the immutable map version in SCR-TECH-MAP → assign the
+map version to the robot in SCR-TECH-ROBOT (one-way: Maps never assigns robots)
+and run `robot map use` on the MiniPC → send a valid
 Fleet Sync report → physically check the map and record manual localization /
-display evidence → a new deployment-check PASS is allowed → Staff creates POIs.
+display evidence in SCR-TECH-ROBOT → a new deployment-check PASS is allowed →
+Staff creates POIs.
 Robot registration and map upload can happen in either order; this guide does
 not add an API prerequisite to configuration or sync. Do not require the map to
 PASS before configuring or syncing. Confirmation records the first accepted
@@ -110,6 +111,44 @@ remaining POI. The 2D map marks each POI visited, skipped, current, next or
 remaining and shows locked ones. A refused vote (`VOTE_CLOSED`,
 `VOTE_CANDIDATE_INVALID`) refreshes the ballot. Viewers cannot skip a POI, choose
 one outside the route or end the Tour.
+
+**Viewer screen with the Twin 3D (ADR-0091, accepted 2026-12-08, implemented).**
+While the Twin is open it is the main frame and the livestream floats in a corner lens
+that can swap with it or fold (ADR-0091 update 2026-12-08, Twin-first). During the live
+Tour the Twin fills the page and the header, lens, panel and event strip float over it
+(ADR-0091 update 2026-12-09, full-screen Twin); without the
+Twin the livestream video is the main frame. The waiting room's "Xem trước tuyến" and
+the end screen's "Hành trình của bạn" stay folded with no 3D download until opened;
+opened, the Twin fills the page the same way, with the countdown in the camera lens
+and the waiting-room tabs in a side panel, or the result card on the left (ADR-0091
+update 2026-12-09, waiting room and end screen). The page states:
+"Trải nghiệm đầy đủ trên màn hình từ 10 inch; điện thoại được hỗ trợ ở mức xem và
+bầu." (a limit, not a device ban).
+
+- *Computer / screen ≥ 10 inch.* The Twin 3D is the main view with the video in a
+  corner lens, on by default and can be turned off; the 3D model loads only while it is
+  expanded. It shows the robot's real position and each POI's state (highest
+  first: current, locked, votable, next, visited, skipped, remaining). Tapping a
+  POI opens its card (name, short description, state, vote count, "Phiếu của
+  bạn", lock reason); a tap on the POI never votes by itself. While the ballot
+  takes votes each candidate also carries a "Bầu" button on the map that casts or
+  changes the vote in one press and reads "Đã bầu" on the row's vote, and the
+  camera draws back to show the robot and every candidate (ADR-0091 update
+  2026-12-08, vote on the map). The card's "Bầu điểm này" and the ballot buttons
+  stay and always match the Twin. On a wide screen the journey and "Hoạt động của
+  bạn" sit left of the Twin and a "Dòng sự kiện" strip under it; the camera offers
+  "Theo robot", "Toàn cảnh" and "Từ trên cao"; the page has a light and a dark theme
+  (ADR-0091 update 2026-12-08, viewer layout).
+- *Phone.* Video as the main frame, a small 2D map with the robot's real
+  position, and voting with the ballot buttons as today. The Twin 3D is off by
+  default; "Xem 3D" is offered only when the device has WebGL2 and enough memory,
+  and below 24 FPS for 5 s the page returns to the 2D map with a short notice.
+- While the fallback video plays the candidates stay visible but cannot be voted
+  for; after `closesAt` the page waits for the decision. There is no
+  "Chưa tới được" state, because a voting Tour runs only with every leg tested
+  (ADR-0065). Until the map is calibrated the page says the position is not
+  available instead of drawing the robot in a wrong place. Viewers never command
+  the robot.
 
 During fallback: label prerecorded media, mute live audio/pause dwell, map keeps
 the actual robot; return to live at a waiting POI and replay that guide.

@@ -38,24 +38,26 @@ public sealed class BusinessFlowIntegrationTests
         var emulatorId = Guid.NewGuid();
         await database.ExecuteAsync($"INSERT dbo.Robots(Id,RobotCode,SourceType,CredentialHash,IsDispatchEnabled,NeedsInspection,CreatedAt) VALUES('{emulatorId:D}',N'credential-emulator','EMULATOR',0x01,0,0,SYSDATETIMEOFFSET());");
         using var registered = await Json(host.Client, HttpMethod.Post, "/api/technical/physical-robots", technical,
-            new { robotCode = "credential-test", displayName = "Credential Test" });
+            new { displayName = "Credential Test" });
         Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
         var robotId = (await Body(registered)).GetProperty("data").GetProperty("id").GetGuid();
+        // ADR-0085: the server allocates the code; the emulator's "credential-emulator" does not count.
+        Assert.Equal("amr_01", (await Body(registered)).GetProperty("data").GetProperty("robotCode").GetString());
 
-        using var initial = await Get(host.Client, "/api/robots/credential-test/credential", technical);
+        using var initial = await Get(host.Client, "/api/robots/amr_01/credential", technical);
         Assert.Equal("NOT_ISSUED", (await Body(initial)).GetProperty("data").GetProperty("status").GetString());
         var initialData = (await Body(initial)).GetProperty("data");
         var initialVersion = initialData.GetProperty("rowVersion").GetString()!;
         Assert.False(initialData.TryGetProperty("secret", out _));
-        using var adminIssueDenied = await Json(host.Client, HttpMethod.Post, "/api/technical/robots/credential-test/credential", admin,
+        using var adminIssueDenied = await Json(host.Client, HttpMethod.Post, "/api/technical/robots/amr_01/credential", admin,
             new { requestId = Guid.NewGuid(), expectedRowVersion = initialVersion });
-        using var staffIssueDenied = await Json(host.Client, HttpMethod.Post, "/api/technical/robots/credential-test/credential", staff,
+        using var staffIssueDenied = await Json(host.Client, HttpMethod.Post, "/api/technical/robots/amr_01/credential", staff,
             new { requestId = Guid.NewGuid(), expectedRowVersion = initialVersion });
-        using var inactiveRotate = await Json(host.Client, HttpMethod.Post, "/api/technical/robots/credential-test/credential/rotate", technical,
+        using var inactiveRotate = await Json(host.Client, HttpMethod.Post, "/api/technical/robots/amr_01/credential/rotate", technical,
             new { requestId = Guid.NewGuid(), expectedRowVersion = initialVersion });
-        using var inactiveRevoke = await Json(host.Client, HttpMethod.Post, "/api/robots/credential-test/credential/revoke", technical,
+        using var inactiveRevoke = await Json(host.Client, HttpMethod.Post, "/api/robots/amr_01/credential/revoke", technical,
             new { requestId = Guid.NewGuid(), expectedRowVersion = initialVersion, reason = "test" });
-        using var staffReadDenied = await Get(host.Client, "/api/robots/credential-test/credential", staff);
+        using var staffReadDenied = await Get(host.Client, "/api/robots/amr_01/credential", staff);
         Assert.Equal(HttpStatusCode.Forbidden, adminIssueDenied.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, staffIssueDenied.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, inactiveRotate.StatusCode);
@@ -69,7 +71,7 @@ public sealed class BusinessFlowIntegrationTests
         Assert.Equal(HttpStatusCode.NotFound, nonPhysicalRobot.StatusCode);
 
         var issueRequestId = Guid.NewGuid();
-        using var issue = await Json(host.Client, HttpMethod.Post, "/api/technical/robots/credential-test/credential", technical,
+        using var issue = await Json(host.Client, HttpMethod.Post, "/api/technical/robots/amr_01/credential", technical,
             new { requestId = issueRequestId, expectedRowVersion = initialVersion, reason = "commissioning" });
         Assert.Equal(HttpStatusCode.OK, issue.StatusCode);
         Assert.Equal("no-store", issue.Headers.CacheControl?.ToString());
@@ -78,27 +80,27 @@ public sealed class BusinessFlowIntegrationTests
         Assert.True(FleetRobotCredentialHash.IsValidFormat(firstCredential));
         Assert.Equal(firstCredential[^4..], first.GetProperty("hint").GetString());
         using var adminRotateDenied = await Json(host.Client, HttpMethod.Post,
-            "/api/technical/robots/credential-test/credential/rotate", admin,
+            "/api/technical/robots/amr_01/credential/rotate", admin,
             new { requestId = Guid.NewGuid(), expectedRowVersion = initialVersion });
         using var staffRevokeDenied = await Json(host.Client, HttpMethod.Post,
-            "/api/robots/credential-test/credential/revoke", staff,
+            "/api/robots/amr_01/credential/revoke", staff,
             new { requestId = Guid.NewGuid(), expectedRowVersion = initialVersion, reason = "forbidden" });
         Assert.Equal(HttpStatusCode.Forbidden, adminRotateDenied.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, staffRevokeDenied.StatusCode);
-        using var replay = await Json(host.Client, HttpMethod.Post, "/api/technical/robots/credential-test/credential", technical,
+        using var replay = await Json(host.Client, HttpMethod.Post, "/api/technical/robots/amr_01/credential", technical,
             new { requestId = issueRequestId, expectedRowVersion = initialVersion, reason = "commissioning" });
         Assert.Equal(HttpStatusCode.Conflict, replay.StatusCode);
         Assert.Contains("CREDENTIAL_REQUEST_REPLAYED", await replay.Content.ReadAsStringAsync());
         Assert.DoesNotContain(firstCredential, await replay.Content.ReadAsStringAsync());
-        using var duplicateIssue = await Json(host.Client, HttpMethod.Post, "/api/technical/robots/credential-test/credential", technical,
+        using var duplicateIssue = await Json(host.Client, HttpMethod.Post, "/api/technical/robots/amr_01/credential", technical,
             new { requestId = Guid.NewGuid(), expectedRowVersion = initialVersion });
         Assert.Equal(HttpStatusCode.Conflict, duplicateIssue.StatusCode);
         Assert.Contains("CREDENTIAL_ALREADY_ACTIVE", await duplicateIssue.Content.ReadAsStringAsync());
 
         await database.ExecuteAsync($"UPDATE dbo.Robots SET FirstAcceptedSyncAt=SYSDATETIMEOFFSET(), FirstAcceptedMapKey=N'old-map', FirstAcceptedFrameId=N'map' WHERE Id='{robotId:D}';");
-        using var beforeRotate = await Get(host.Client, "/api/robots/credential-test/credential", technical);
+        using var beforeRotate = await Get(host.Client, "/api/robots/amr_01/credential", technical);
         var rotateVersion = (await Body(beforeRotate)).GetProperty("data").GetProperty("rowVersion").GetString()!;
-        using var rotate = await Json(host.Client, HttpMethod.Post, "/api/technical/robots/credential-test/credential/rotate", technical,
+        using var rotate = await Json(host.Client, HttpMethod.Post, "/api/technical/robots/amr_01/credential/rotate", technical,
             new { requestId = Guid.NewGuid(), expectedRowVersion = rotateVersion, reason = "routine" });
         Assert.Equal(HttpStatusCode.OK, rotate.StatusCode);
         var rotatedCredential = (await Body(rotate)).GetProperty("data").GetProperty("secret").GetString()!;
@@ -107,8 +109,8 @@ public sealed class BusinessFlowIntegrationTests
         await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseSqlServer(database.ConnectionString).Options);
         var authenticator = new FleetRobotAuthenticator(db);
-        Assert.Null(await authenticator.AuthenticateAsync("credential-test", firstCredential, CancellationToken.None));
-        Assert.NotNull(await authenticator.AuthenticateAsync("credential-test", rotatedCredential, CancellationToken.None));
+        Assert.Null(await authenticator.AuthenticateAsync("amr_01", firstCredential, CancellationToken.None));
+        Assert.NotNull(await authenticator.AuthenticateAsync("amr_01", rotatedCredential, CancellationToken.None));
         var robot = await db.Robots.SingleAsync(item => item.Id == robotId);
         Assert.True(FleetRobotCredentialHash.Verify(rotatedCredential, robot.CredentialHash));
         Assert.Null(robot.FirstAcceptedSyncAt);
@@ -119,19 +121,19 @@ public sealed class BusinessFlowIntegrationTests
 
         await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.Robots SET FirstAcceptedSyncAt=SYSDATETIMEOFFSET(), FirstAcceptedMapKey=N'revoke-map', FirstAcceptedFrameId=N'map' WHERE Id={robotId};");
         await db.Entry(robot).ReloadAsync();
-        using var invalidRevoke = await Json(host.Client, HttpMethod.Post, "/api/robots/credential-test/credential/revoke", admin,
+        using var invalidRevoke = await Json(host.Client, HttpMethod.Post, "/api/robots/amr_01/credential/revoke", admin,
             new { requestId = Guid.NewGuid(), expectedRowVersion = Convert.ToBase64String(robot.RowVersion), reason = " " });
         Assert.Equal(HttpStatusCode.BadRequest, invalidRevoke.StatusCode);
-        using var adminRevoke = await Json(host.Client, HttpMethod.Post, "/api/robots/credential-test/credential/revoke", admin,
+        using var adminRevoke = await Json(host.Client, HttpMethod.Post, "/api/robots/amr_01/credential/revoke", admin,
             new { requestId = Guid.NewGuid(), expectedRowVersion = Convert.ToBase64String(robot.RowVersion), reason = "emergency compromise" });
         Assert.Equal(HttpStatusCode.OK, adminRevoke.StatusCode);
         Assert.Equal("no-store", adminRevoke.Headers.CacheControl?.ToString());
-        Assert.Null(await authenticator.AuthenticateAsync("credential-test", rotatedCredential, CancellationToken.None));
+        Assert.Null(await authenticator.AuthenticateAsync("amr_01", rotatedCredential, CancellationToken.None));
         await db.Entry(robot).ReloadAsync();
         Assert.Null(robot.FirstAcceptedSyncAt);
         Assert.Null(robot.FirstAcceptedMapKey);
         Assert.Null(robot.FirstAcceptedFrameId);
-        using var afterRevoke = await Get(host.Client, "/api/robots/credential-test/credential", admin);
+        using var afterRevoke = await Get(host.Client, "/api/robots/amr_01/credential", admin);
         var revoked = (await Body(afterRevoke)).GetProperty("data");
         Assert.Equal("REVOKED", revoked.GetProperty("status").GetString());
         Assert.False(revoked.TryGetProperty("secret", out _));
@@ -154,13 +156,13 @@ public sealed class BusinessFlowIntegrationTests
     public async Task PhysicalRobotCredentialIssue_RollsBackWhenAuditInsertFails()
     {
         await using var database = await InitialAdminSeederTests.EmptySchemaDatabase.CreateAsync();
-        await database.InsertUserAsync(true, username: "robot-credential-atomic.admin", roles: ["ADMIN"]);
+        await database.InsertUserAsync(true, username: "robot-amr_01.admin", roles: ["ADMIN"]);
         await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(database.ConnectionString);
-        var admin = await Login(host.Client, "robot-credential-atomic.admin");
-        _ = await CreateAccount(host.Client, admin, "robot-credential-atomic.technical", "TechnicalStaff");
-        var technical = await Login(host.Client, "robot-credential-atomic.technical");
+        var admin = await Login(host.Client, "robot-amr_01.admin");
+        _ = await CreateAccount(host.Client, admin, "robot-amr_01.technical", "TechnicalStaff");
+        var technical = await Login(host.Client, "robot-amr_01.technical");
         using var registered = await Json(host.Client, HttpMethod.Post, "/api/technical/physical-robots", technical,
-            new { robotCode = "credential-atomic", displayName = "Credential Atomic" });
+            new { displayName = "Credential Atomic" });
         var robotId = (await Body(registered)).GetProperty("data").GetProperty("id").GetGuid();
         using var status = await Get(host.Client, "/api/technical/physical-robots", technical);
         var rowVersion = Assert.Single((await Body(status)).GetProperty("data").EnumerateArray())
@@ -176,7 +178,7 @@ public sealed class BusinessFlowIntegrationTests
         try
         {
             using var failed = await Json(host.Client, HttpMethod.Post,
-                "/api/technical/robots/credential-atomic/credential", technical,
+                "/api/technical/robots/amr_01/credential", technical,
                 new { requestId = Guid.NewGuid(), expectedRowVersion = rowVersion });
             Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
             await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
@@ -206,44 +208,45 @@ public sealed class BusinessFlowIntegrationTests
         var staff = await Login(host.Client, "robot-register.staff");
 
         using var adminDenied = await Json(host.Client, HttpMethod.Post, "/api/technical/physical-robots", admin,
-            new { robotCode = "forbidden_admin", displayName = "Forbidden" });
+            new { displayName = "Forbidden" });
         using var staffDenied = await Json(host.Client, HttpMethod.Post, "/api/technical/physical-robots", staff,
-            new { robotCode = "forbidden_staff", displayName = "Forbidden" });
+            new { displayName = "Forbidden" });
         Assert.Equal(HttpStatusCode.Forbidden, adminDenied.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, staffDenied.StatusCode);
 
-        using var invalidCode = await Json(host.Client, HttpMethod.Post, "/api/technical/physical-robots", technical,
-            new { robotCode = "bad code", displayName = "Invalid code" });
         using var invalidName = await Json(host.Client, HttpMethod.Post, "/api/technical/physical-robots", technical,
-            new { robotCode = "valid_code", displayName = "   " });
+            new { displayName = "   " });
         using var longName = await Json(host.Client, HttpMethod.Post, "/api/technical/physical-robots", technical,
-            new { robotCode = "valid_name", displayName = new string('N', 151) });
-        Assert.Equal(HttpStatusCode.BadRequest, invalidCode.StatusCode);
+            new { displayName = new string('N', 151) });
         Assert.Equal(HttpStatusCode.BadRequest, invalidName.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, longName.StatusCode);
 
+        // ADR-0085: existing codes keep their spelling; every source type counts and odd codes are skipped.
+        await database.ExecuteAsync("""
+            INSERT dbo.Robots(Id,RobotCode,SourceType,CredentialHash,IsDispatchEnabled,NeedsInspection,CreatedAt) VALUES
+                (NEWID(),N'amr-04','PHYSICAL',NULL,0,0,SYSDATETIMEOFFSET()),
+                (NEWID(),N'claude-test-01','PHYSICAL',NULL,0,0,SYSDATETIMEOFFSET()),
+                (NEWID(),N'AMR_03','EMULATOR',0x01,0,0,SYSDATETIMEOFFSET());
+            """);
+
+        // An older web still sends robotCode; it is ignored, not refused.
         using var registered = await Json(host.Client, HttpMethod.Post, "/api/technical/physical-robots", technical,
             new { robotCode = "  robot_web_01  ", displayName = "  Robot Web 01  " });
         Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
         var response = (await Body(registered)).GetProperty("data");
         var robotId = response.GetProperty("id").GetGuid();
-        Assert.Equal("robot_web_01", response.GetProperty("robotCode").GetString());
+        Assert.Equal("amr_05", response.GetProperty("robotCode").GetString());
         Assert.Equal("Robot Web 01", response.GetProperty("displayName").GetString());
         Assert.Equal(new[] { "displayName", "id", "robotCode" }, response.EnumerateObject().Select(property => property.Name).Order().ToArray());
-
-        using var duplicate = await Json(host.Client, HttpMethod.Post, "/api/technical/physical-robots", technical,
-            new { robotCode = "robot_web_01", displayName = "Duplicate" });
-        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
-        Assert.Equal("ROBOT_CODE_CONFLICT", (await Body(duplicate)).GetProperty("errors").GetProperty("code").GetString());
-        Assert.Contains("đã được đăng ký", (await Body(duplicate)).GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
 
         using (var db = new SmartCampus.Infrastructure.Persistence.ApplicationDbContext(
             new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<SmartCampus.Infrastructure.Persistence.ApplicationDbContext>()
                 .UseSqlServer(database.ConnectionString).Options))
         {
+            Assert.False(await db.Robots.AnyAsync(row => row.RobotCode == "robot_web_01"));
             var robot = await db.Robots.SingleAsync(row => row.Id == robotId);
             Assert.Equal("PHYSICAL", robot.SourceType);
-            Assert.Equal("robot_web_01", robot.RobotCode);
+            Assert.Equal("amr_05", robot.RobotCode);
             Assert.Equal("Robot Web 01", robot.DisplayName);
             Assert.Null(robot.CredentialHash);
             Assert.False(robot.IsDispatchEnabled);
@@ -263,32 +266,31 @@ public sealed class BusinessFlowIntegrationTests
             Assert.Equal(robotRegisterActorId, audit.ActorUserId);
             Assert.Equal(robotId, audit.RobotId);
             Assert.Equal(robot.CreatedAt, audit.OccurredAt);
+            Assert.Equal("amr_05", JsonDocument.Parse(audit.DataJson!).RootElement.GetProperty("robotCode").GetString());
         }
 
         using var listed = await Get(host.Client, "/api/technical/physical-robots", technical);
         Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
         Assert.Contains((await Body(listed)).GetProperty("data").EnumerateArray(), row =>
-            row.GetProperty("robotCode").GetString() == "robot_web_01");
+            row.GetProperty("robotCode").GetString() == "amr_05");
 
-        int beforeRace;
-        await using (var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
-                .UseSqlServer(database.ConnectionString).Options))
-            beforeRace = await db.Robots.CountAsync();
-        var raceOne = Json(host.Client, HttpMethod.Post, "/api/technical/physical-robots", technical,
-            new { robotCode = "same-race-code", displayName = "Race A" });
-        var raceTwo = Json(host.Client, HttpMethod.Post, "/api/technical/physical-robots", technical,
-            new { robotCode = "same-race-code", displayName = "Race B" });
+        // Two registrations at once may compute the same code; UQ_Robots_RobotCode makes the loser recompute.
+        var raceOne = Json(host.Client, HttpMethod.Post, "/api/technical/physical-robots", technical, new { displayName = "Race A" });
+        var raceTwo = Json(host.Client, HttpMethod.Post, "/api/technical/physical-robots", technical, new { displayName = "Race B" });
         await Task.WhenAll(raceOne, raceTwo);
         using var raceResponseOne = await raceOne;
         using var raceResponseTwo = await raceTwo;
-        Assert.Equal(1, new[] { raceResponseOne.StatusCode, raceResponseTwo.StatusCode }.Count(status => status == HttpStatusCode.OK));
-        Assert.Equal(1, new[] { raceResponseOne.StatusCode, raceResponseTwo.StatusCode }.Count(status => status == HttpStatusCode.Conflict));
+        Assert.Equal(HttpStatusCode.OK, raceResponseOne.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, raceResponseTwo.StatusCode);
+        var raceCodes = new[]
+        {
+            (await Body(raceResponseOne)).GetProperty("data").GetProperty("robotCode").GetString(),
+            (await Body(raceResponseTwo)).GetProperty("data").GetProperty("robotCode").GetString()
+        };
+        Assert.Equal(new[] { "amr_06", "amr_07" }, raceCodes.Order().ToArray());
         await using (var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
                 .UseSqlServer(database.ConnectionString).Options))
-        {
-            Assert.Equal(1, await db.Robots.CountAsync(row => row.RobotCode == "same-race-code"));
-            Assert.Equal(beforeRace + 1, await db.Robots.CountAsync());
-        }
+            Assert.Equal(3, await db.AuditLogs.CountAsync(row => row.Action == "PHYSICAL_ROBOT_REGISTERED"));
 
         await database.ExecuteAsync("""
             CREATE TRIGGER dbo.TR_TestRejectPhysicalRobotAudit ON dbo.AuditLogs AFTER INSERT AS
@@ -308,7 +310,7 @@ public sealed class BusinessFlowIntegrationTests
                 auditsBeforeFailure = await db.AuditLogs.CountAsync(row => row.Action == "PHYSICAL_ROBOT_REGISTERED");
             }
             using var failedAudit = await Json(host.Client, HttpMethod.Post, "/api/technical/physical-robots", technical,
-                new { robotCode = "rollback_robot", displayName = "Rollback robot" });
+                new { displayName = "Rollback robot" });
             Assert.Equal(HttpStatusCode.InternalServerError, failedAudit.StatusCode);
             await using (var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
                     .UseSqlServer(database.ConnectionString).Options))
@@ -321,6 +323,109 @@ public sealed class BusinessFlowIntegrationTests
         {
             await database.ExecuteAsync("DROP TRIGGER IF EXISTS dbo.TR_TestRejectPhysicalRobotAudit;");
         }
+    }
+
+    [SchemaV14Fact]
+    public async Task PhysicalRobotRename_IsTechnicalOnlyVersionedAuditedAndKeepsTheCode()
+    {
+        await using var database = await InitialAdminSeederTests.EmptySchemaDatabase.CreateAsync();
+        await database.InsertUserAsync(true, username: "robot-rename.admin", roles: ["ADMIN"]);
+        await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(database.ConnectionString);
+        var admin = await Login(host.Client, "robot-rename.admin");
+        var technicalId = await CreateAccount(host.Client, admin, "robot-rename.technical", "TechnicalStaff");
+        _ = await CreateAccount(host.Client, admin, "robot-rename.staff", "Staff");
+        var technical = await Login(host.Client, "robot-rename.technical");
+        var staff = await Login(host.Client, "robot-rename.staff");
+        var emulatorId = Guid.NewGuid();
+        await database.ExecuteAsync($"INSERT dbo.Robots(Id,RobotCode,SourceType,CredentialHash,IsDispatchEnabled,NeedsInspection,CreatedAt) VALUES('{emulatorId:D}',N'rename-emulator','EMULATOR',0x01,0,0,SYSDATETIMEOFFSET());");
+        using var registered = await Json(host.Client, HttpMethod.Post, "/api/technical/physical-robots", technical,
+            new { displayName = "Robot tham quan tầng 6" });
+        var robotId = (await Body(registered)).GetProperty("data").GetProperty("id").GetGuid();
+        var path = $"/api/technical/physical-robots/{robotId:D}/display-name";
+
+        async Task<string> CurrentVersion()
+        {
+            using var list = await Get(host.Client, "/api/technical/physical-robots?includeDeactivated=true", technical);
+            return (await Body(list)).GetProperty("data").EnumerateArray()
+                .Single(row => row.GetProperty("id").GetGuid() == robotId).GetProperty("rowVersion").GetString()!;
+        }
+        async Task<int> RenameAudits()
+        {
+            await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
+                .UseSqlServer(database.ConnectionString).Options);
+            return await db.AuditLogs.CountAsync(row => row.Action == "PHYSICAL_ROBOT_RENAMED" && row.RobotId == robotId);
+        }
+
+        var original = await CurrentVersion();
+        using var staffDenied = await Json(host.Client, HttpMethod.Put, path, staff,
+            new { requestId = Guid.NewGuid(), expectedRowVersion = original, displayName = "Betea" });
+        using var adminDenied = await Json(host.Client, HttpMethod.Put, path, admin,
+            new { requestId = Guid.NewGuid(), expectedRowVersion = original, displayName = "Betea" });
+        Assert.Equal(HttpStatusCode.Forbidden, staffDenied.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, adminDenied.StatusCode);
+        using var blank = await Json(host.Client, HttpMethod.Put, path, technical,
+            new { requestId = Guid.NewGuid(), expectedRowVersion = original, displayName = "   " });
+        using var tooLong = await Json(host.Client, HttpMethod.Put, path, technical,
+            new { requestId = Guid.NewGuid(), expectedRowVersion = original, displayName = new string('N', 151) });
+        Assert.Equal(HttpStatusCode.BadRequest, blank.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+        using var emulator = await Json(host.Client, HttpMethod.Put, $"/api/technical/physical-robots/{emulatorId:D}/display-name", technical,
+            new { requestId = Guid.NewGuid(), expectedRowVersion = original, displayName = "Emulator" });
+        using var missing = await Json(host.Client, HttpMethod.Put, $"/api/technical/physical-robots/{Guid.NewGuid():D}/display-name", technical,
+            new { requestId = Guid.NewGuid(), expectedRowVersion = original, displayName = "Missing" });
+        Assert.Equal(HttpStatusCode.NotFound, emulator.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Equal(0, await RenameAudits());
+
+        var requestId = Guid.NewGuid();
+        using var renamed = await Json(host.Client, HttpMethod.Put, path, technical,
+            new { requestId, expectedRowVersion = original, displayName = "  Betea  " });
+        Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
+        var data = (await Body(renamed)).GetProperty("data");
+        Assert.Equal("amr_01", data.GetProperty("robotCode").GetString());
+        Assert.Equal("Betea", data.GetProperty("displayName").GetString());
+        var renamedVersion = data.GetProperty("rowVersion").GetString();
+        Assert.NotEqual(original, renamedVersion);
+        Assert.Equal(renamedVersion, await CurrentVersion());
+        await using (var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
+                .UseSqlServer(database.ConnectionString).Options))
+        {
+            var robot = await db.Robots.SingleAsync(row => row.Id == robotId);
+            Assert.Equal("amr_01", robot.RobotCode);
+            Assert.Equal("Betea", robot.DisplayName);
+            var audit = await db.AuditLogs.SingleAsync(row => row.Action == "PHYSICAL_ROBOT_RENAMED");
+            Assert.Equal(technicalId, audit.ActorUserId);
+            Assert.Equal(requestId, audit.CorrelationId);
+            using var json = JsonDocument.Parse(audit.DataJson!);
+            Assert.Equal("Robot tham quan tầng 6", json.RootElement.GetProperty("oldDisplayName").GetString());
+            Assert.Equal("Betea", json.RootElement.GetProperty("newDisplayName").GetString());
+        }
+
+        using var replay = await Json(host.Client, HttpMethod.Put, path, technical,
+            new { requestId, expectedRowVersion = original, displayName = "  Betea  " });
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Equal(1, await RenameAudits());
+
+        using var stale = await Json(host.Client, HttpMethod.Put, path, technical,
+            new { requestId = Guid.NewGuid(), expectedRowVersion = original, displayName = "Another" });
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal("ROBOT_CONCURRENCY_CONFLICT", (await Body(stale)).GetProperty("errors").GetProperty("code").GetString());
+
+        using var unchanged = await Json(host.Client, HttpMethod.Put, path, technical,
+            new { requestId = Guid.NewGuid(), expectedRowVersion = renamedVersion, displayName = " Betea " });
+        Assert.Equal(HttpStatusCode.OK, unchanged.StatusCode);
+        Assert.Equal(renamedVersion, (await Body(unchanged)).GetProperty("data").GetProperty("rowVersion").GetString());
+        Assert.Equal(1, await RenameAudits());
+
+        // The name is display only: a robot out of use is still renamed.
+        using var deactivated = await Json(host.Client, HttpMethod.Post, $"/api/technical/physical-robots/{robotId:D}/deactivate", technical,
+            new { requestId = Guid.NewGuid(), expectedRowVersion = renamedVersion, reason = "Bảo trì" });
+        Assert.Equal(HttpStatusCode.OK, deactivated.StatusCode);
+        using var renamedWhileRetired = await Json(host.Client, HttpMethod.Put, path, technical,
+            new { requestId = Guid.NewGuid(), expectedRowVersion = await CurrentVersion(), displayName = "Betea (bảo trì)" });
+        Assert.Equal(HttpStatusCode.OK, renamedWhileRetired.StatusCode);
+        Assert.Equal("amr_01", (await Body(renamedWhileRetired)).GetProperty("data").GetProperty("robotCode").GetString());
+        Assert.Equal(2, await RenameAudits());
     }
 
     [SchemaV14Fact]
@@ -382,6 +487,7 @@ public sealed class BusinessFlowIntegrationTests
         Assert.Equal(61, areas.Length);
         var storedArea = Assert.Single(areas, area => area.GetProperty("areaKey").GetString() == "catalog-main");
         Assert.Equal("Catalog Main", storedArea.GetProperty("displayName").GetString());
+        Assert.Equal(2, storedArea.GetProperty("activeVersionCount").GetInt32());
 
         using var robotResponse = await Get(host.Client, "/api/technical/physical-robots", technical);
         Assert.Equal(HttpStatusCode.OK, robotResponse.StatusCode);
@@ -392,7 +498,7 @@ public sealed class BusinessFlowIntegrationTests
         Assert.Equal("Physical test robot", listedRobot.GetProperty("displayName").GetString());
         Assert.Equal("UNCONFIRMED", listedRobot.GetProperty("connectionStatus").GetString());
         Assert.Null(listedRobot.GetProperty("firstAcceptedSyncAt").GetString());
-        Assert.Equal(new[] { "assignedAreaName", "assignedFrameId", "assignedMapKey", "assignedMapVersionId", "assignedVersionNumber", "connectionStatus", "credentialHint", "credentialIssuedAt", "credentialIssuedByName", "credentialIssuedByUserId", "credentialRevokedAt", "credentialRevokedByName", "credentialRevokedByUserId", "credentialStatus", "currentTourId", "currentTourName", "currentTourState", "deactivatedAt", "deactivationReason", "displayName", "firstAcceptedFrameId", "firstAcceptedMapKey", "firstAcceptedSyncAt", "id", "isDispatchEnabled", "lastRejectedReport", "lastSyncReceivedAt", "latestDeployedFrameId", "latestDeployedMapKey", "latestDeploymentPassed", "mapAssignedAt", "mapAssignedByName", "needsInspection", "readiness", "robotCode", "rowVersion" }, listedRobot.EnumerateObject().Select(property => property.Name).Order().ToArray());
+        Assert.Equal(new[] { "activeMappingSession", "assignedAreaName", "assignedFrameId", "assignedMapKey", "assignedMapVersionId", "assignedVersionNumber", "bridge", "connectionStatus", "credentialHint", "credentialIssuedAt", "credentialIssuedByName", "credentialIssuedByUserId", "credentialRevokedAt", "credentialRevokedByName", "credentialRevokedByUserId", "credentialStatus", "currentTourId", "currentTourName", "currentTourState", "deactivatedAt", "deactivationReason", "displayName", "firstAcceptedFrameId", "firstAcceptedMapKey", "firstAcceptedSyncAt", "hostMovedAt", "hostMovedToRobotCode", "hostMovedToRobotDisplayName", "hostMovedToRobotId", "hostSeenAt", "id", "isDispatchEnabled", "lastHostId", "lastHostname", "lastNavErrorAt", "lastNavErrorCode", "lastNavErrorMessage", "lastPollAt", "lastRejectedReport", "lastSyncReceivedAt", "latestDeployedFrameId", "latestDeployedMapKey", "latestDeploymentPassed", "latestReportFrameId", "latestReportMapKey", "mapAssignedAt", "mapAssignedByName", "mapLoad", "mappingStart", "navActive", "navChangedAt", "navStartGate", "needsInspection", "openNavCommandKind", "readiness", "robotCode", "rowVersion" }, listedRobot.EnumerateObject().Select(property => property.Name).Order().ToArray());
         Assert.Null(listedRobot.GetProperty("assignedMapKey").GetString());
         Assert.False(listedRobot.GetProperty("needsInspection").GetBoolean());
         Assert.Equal(JsonValueKind.Null, listedRobot.GetProperty("currentTourId").ValueKind);
@@ -495,6 +601,10 @@ public sealed class BusinessFlowIntegrationTests
             Assert.Equal("AWAITING_DATA", item.GetProperty("connectionStatus").GetString());
             Assert.False(item.GetProperty("readiness").GetProperty("reportingOnAssignedMap").GetBoolean());
         }
+        // ADR-0090: trigger reload-map (test assigned map via SQL directly), complete LoadMap, then send live telemetry.
+        using (var reload = await Json(host.Client, HttpMethod.Post, $"/api/technical/physical-robots/{robotId:D}/reload-map", technical, new { }))
+            Assert.Equal(HttpStatusCode.OK, reload.StatusCode);
+        await CompleteLoadMapAsync(host.Client, "mapgate-physical", robotCredential.Secret);
         // ADR-0066: a PASS needs live data on the assigned map; a simulated Fleet Sync client sends it.
         using (var sync = await FleetSync(host.Client, "mapgate-physical", robotCredential.Secret,
             map.GetProperty("mapKey").GetString()!, map.GetProperty("frameId").GetString()!))
@@ -502,7 +612,7 @@ public sealed class BusinessFlowIntegrationTests
 
         using var passingCheck = await Json(host.Client, HttpMethod.Post, $"/api/technical/map-versions/{mapId}/deployment-checks", technical,
             new { requestId = Guid.NewGuid(), robotCode = "mapgate-physical", packageSha256 = packageSha,
-                localizationPassed = true, displayPassed = true, evidenceNote = "SIMULATED BACKEND TEST; not a physical robot result." });
+                localizationPassed = true, evidenceNote = "SIMULATED BACKEND TEST; not a physical robot result." });
         Assert.Equal(HttpStatusCode.OK, passingCheck.StatusCode);
 
         object Draft(decimal x, string camera) => new { requestId = Guid.NewGuid(), draft = new { mapVersionId = mapId, name = "Library", purpose = "Entry",
@@ -560,13 +670,18 @@ public sealed class BusinessFlowIntegrationTests
         Assert.True((await Body(submitRetry)).GetProperty("data").GetProperty("revision").GetProperty("isSubmitted").GetBoolean());
 
         var submittedProposal = (await Body(submitted)).GetProperty("data");
-        using var poiPass = await Json(host.Client, HttpMethod.Post,
+        using var retiredManualVerify = await Json(host.Client, HttpMethod.Post,
             $"/api/technical/poi-proposals/{proposalId}/revisions/2/verification", technical,
             new { requestId = Guid.NewGuid(), expectedRevisionNumber = 2, expectedRowVersion = submittedProposal.GetProperty("rowVersion").GetString(),
                 robotCode = "mapgate-physical", resultCode = "PASS", reached = true, stopped = true,
                 localizationPassed = true, cameraPresetConfirmed = true, reason = (string?)null,
                 evidenceNote = "SIMULATED BACKEND TEST; not a physical robot result." });
-        Assert.Equal(HttpStatusCode.OK, poiPass.StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, retiredManualVerify.StatusCode);
+
+        await EnableNavAsync(host.Client, technical, robotId, "mapgate-physical", robotCredential.Secret);
+        await VerifyPoiByRobotRunAsync(host.Client, technical, submittedProposal.GetProperty("revision").GetProperty("id").GetGuid(),
+            "mapgate-physical", robotCredential.Secret, map.GetProperty("mapKey").GetString()!, map.GetProperty("frameId").GetString()!,
+            mapId, 0.5, 0.5, 0.0);
         using var history = await Get(host.Client, $"/api/staff/poi-proposals/{proposalId}/history", staff);
         Assert.Equal(HttpStatusCode.OK, history.StatusCode);
         var historyData = (await Body(history)).GetProperty("data");
@@ -688,9 +803,15 @@ public sealed class BusinessFlowIntegrationTests
         Assert.Equal(0, await database.CountRowsAsync("dbo.PoiProposalSubmissions"));
         Assert.Equal(auditsBeforeBlockedProposal, await database.CountRowsAsync("dbo.AuditLogs"));
 
+        // ADR-0090: robot self-loads the assigned map, then reports fresh telemetry on it before PASS.
+        await CompleteLoadMapAsync(host.Client, "flow_physical", robotCredential.Secret);
+        using (var syncAfterLoad = await FleetSync(host.Client, "flow_physical", robotCredential.Secret,
+            map.GetProperty("mapKey").GetString()!, map.GetProperty("frameId").GetString()!))
+            Assert.Equal(HttpStatusCode.OK, syncAfterLoad.StatusCode);
+
         using var deployment = await Json(host.Client, HttpMethod.Post, $"/api/technical/map-versions/{mapId}/deployment-checks", technicalToken,
             new { requestId = Guid.NewGuid(), robotCode = "flow_physical", packageSha256 = mapHash,
-                localizationPassed = true, displayPassed = true,
+                localizationPassed = true,
                 evidenceNote = "SIMULATED BACKEND TEST evidence; not a physical robot result." });
         Assert.Equal(HttpStatusCode.OK, deployment.StatusCode);
         Assert.True((await Body(deployment)).GetProperty("data").GetProperty("passed").GetBoolean());
@@ -730,22 +851,24 @@ public sealed class BusinessFlowIntegrationTests
         Assert.Equal(poiRevisionId, queuedProposal.GetProperty("revision").GetProperty("id").GetGuid());
         Assert.Equal(rowVersion, queuedProposal.GetProperty("rowVersion").GetString());
 
-        using var verifyPoi = await Json(host.Client, HttpMethod.Post,
+        using var retiredVerifyPoi = await Json(host.Client, HttpMethod.Post,
             $"/api/technical/poi-proposals/{proposalId}/revisions/1/verification", technicalToken,
             new { requestId = Guid.NewGuid(), expectedRevisionNumber = queuedProposal.GetProperty("currentRevision").GetInt32(),
                 expectedRowVersion = queuedProposal.GetProperty("rowVersion").GetString(),
                 robotCode = "flow_physical", resultCode = "PASS", reached = true, stopped = true,
                 localizationPassed = true, cameraPresetConfirmed = true, reason = (string?)null,
                 evidenceNote = "SIMULATED BACKEND TEST evidence; no physical robot test was run." });
-        Assert.Equal(HttpStatusCode.OK, verifyPoi.StatusCode);
-        var poiVerification = (await Body(verifyPoi)).GetProperty("data");
-        Assert.Equal(poiRevisionId, poiVerification.GetProperty("proposalRevisionId").GetGuid());
-        Assert.Equal("PASS", poiVerification.GetProperty("resultCode").GetString());
+        Assert.Equal(HttpStatusCode.Gone, retiredVerifyPoi.StatusCode);
+
+        await EnableNavAsync(host.Client, technicalToken, robotId, "flow_physical", robotCredential.Secret);
+        await VerifyPoiByRobotRunAsync(host.Client, technicalToken, poiRevisionId,
+            "flow_physical", robotCredential.Secret, map.GetProperty("mapKey").GetString()!, map.GetProperty("frameId").GetString()!,
+            mapId, 0.5, 0.5, 0.0);
 
         // A route needs a second stop at least one metre away (docs/lich-tour-theo-ca.md §2).
         using var createLab = await Json(host.Client, HttpMethod.Post, "/api/staff/poi-proposals", staffToken,
             new { requestId = Guid.NewGuid(), draft = new { mapVersionId = mapId, name = "Lab", purpose = "Lab",
-                description = "Integration test", x = 1.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin phòng lab.", fallbackVideoUrl = (string?)null }, narration = new { narrationText = "Thuyết minh thử." } });
+                description = "Integration test", x = 1.5m, y = 0.5m, yaw = 0m, cameraPreset = "FRONT", narrationText = "Thông tin điểm tham quan.", fallbackVideoUrl = (string?)null }, narration = new { narrationText = "Thuyết minh thử." } });
         Assert.Equal(HttpStatusCode.OK, createLab.StatusCode);
         var labProposal = (await Body(createLab)).GetProperty("data");
         var labProposalId = labProposal.GetProperty("id").GetGuid();
@@ -753,14 +876,9 @@ public sealed class BusinessFlowIntegrationTests
         using var submitLab = await Json(host.Client, HttpMethod.Post, $"/api/staff/poi-proposals/{labProposalId}/submit", staffToken,
             new { requestId = Guid.NewGuid(), expectedRevisionNumber = 1, expectedRowVersion = labProposal.GetProperty("rowVersion").GetString() });
         Assert.Equal(HttpStatusCode.OK, submitLab.StatusCode);
-        using var verifyLab = await Json(host.Client, HttpMethod.Post,
-            $"/api/technical/poi-proposals/{labProposalId}/revisions/1/verification", technicalToken,
-            new { requestId = Guid.NewGuid(), expectedRevisionNumber = 1,
-                expectedRowVersion = (await Body(submitLab)).GetProperty("data").GetProperty("rowVersion").GetString(),
-                robotCode = "flow_physical", resultCode = "PASS", reached = true, stopped = true,
-                localizationPassed = true, cameraPresetConfirmed = true, reason = (string?)null,
-                evidenceNote = "SIMULATED BACKEND TEST evidence; no physical robot test was run." });
-        Assert.Equal(HttpStatusCode.OK, verifyLab.StatusCode);
+        await VerifyPoiByRobotRunAsync(host.Client, technicalToken, labRevisionId,
+            "flow_physical", robotCredential.Secret, map.GetProperty("mapKey").GetString()!, map.GetProperty("frameId").GetString()!,
+            mapId, 1.5, 0.5, 0.0);
 
         // ADR-0060: Staff writes the narration after the POI check, and a second Staff approves it.
         using var noNarration = await Json(host.Client, HttpMethod.Post, "/api/staff/routes", staffToken,
@@ -1100,20 +1218,160 @@ public sealed class BusinessFlowIntegrationTests
     }
 
     /// <summary>A simulated Fleet Sync report with a provisioned credential; not evidence from a physical robot.</summary>
-    private static Task<HttpResponseMessage> FleetSync(HttpClient client, string robotCode, string secret, string mapKey, string frameId)
+    private static Task<HttpResponseMessage> FleetSync(HttpClient client, string robotCode, string secret, string mapKey, string frameId,
+        Guid? streamId = null, bool? navActive = null)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/fleet/v1/sync")
         {
             Content = JsonContent.Create(new
             {
-                robotId = robotCode, streamId = Guid.NewGuid(), seq = 1, reportedAt = DateTimeOffset.UtcNow, mapKey, frameId,
-                pose = (object?)null, status = "IDLE", legId = (Guid?)null, localized = (bool?)null, motionReady = (bool?)null,
-                faultCode = (string?)null, batteryPercent = (double?)null
+                robotId = robotCode, streamId = streamId ?? Guid.NewGuid(), seq = 1, reportedAt = DateTimeOffset.UtcNow, mapKey, frameId,
+                pose = (object?)null, status = "IDLE", legId = (Guid?)null,
+                localized = navActive == true ? true : (bool?)null,
+                motionReady = navActive == true ? true : (bool?)null,
+                faultCode = (string?)null, batteryPercent = (double?)null, navActive
             })
         };
         request.Headers.Add("X-Robot-Code", robotCode);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
         return client.SendAsync(request);
+    }
+
+    private static async Task EnableNavAsync(HttpClient client, string technicalToken, Guid robotId, string robotCode, string secret)
+    {
+        using var startNav = await Json(client, HttpMethod.Put, $"/api/technical/physical-robots/{robotId:D}/nav", technicalToken, new { active = true });
+        Assert.Equal(HttpStatusCode.OK, startNav.StatusCode);
+
+        var streamId = Guid.NewGuid();
+        using var pollReq = new HttpRequestMessage(HttpMethod.Post, "/api/fleet/commands/v1/poll")
+        {
+            Content = JsonContent.Create(new { streamId })
+        };
+        pollReq.Headers.Add("X-Robot-Code", robotCode);
+        pollReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
+        using var pollRes = await client.SendAsync(pollReq);
+        Assert.Equal(HttpStatusCode.OK, pollRes.StatusCode);
+        var cmd = (await Body(pollRes)).GetProperty("data").GetProperty("command");
+        Assert.Equal("StartNav", cmd.GetProperty("kind").GetString());
+        var commandId = cmd.GetProperty("commandId").GetGuid();
+
+        using var resReq = new HttpRequestMessage(HttpMethod.Post, $"/api/fleet/commands/v1/{commandId:D}/results")
+        {
+            Content = JsonContent.Create(new
+            {
+                commandId,
+                legId = (Guid?)null,
+                streamId,
+                reportedAt = DateTimeOffset.UtcNow,
+                phase = "TERMINAL",
+                outcome = "ARRIVED",
+                reason = (string?)null,
+                payload = new { navActive = true }
+            })
+        };
+        resReq.Headers.Add("X-Robot-Code", robotCode);
+        resReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
+        using var resRes = await client.SendAsync(resReq);
+        Assert.Equal(HttpStatusCode.OK, resRes.StatusCode);
+    }
+
+    private static async Task VerifyPoiByRobotRunAsync(
+        HttpClient client, string technicalToken, Guid poiRevisionId,
+        string robotCode, string secret, string mapKey, string frameId, Guid mapVersionId,
+        double x, double y, double yawDeg)
+    {
+        using var startRun = await Json(client, HttpMethod.Post, $"/api/technical/poi-revisions/{poiRevisionId:D}/check-runs", technicalToken, new { });
+        Assert.Equal(HttpStatusCode.OK, startRun.StatusCode);
+        var runId = (await Body(startRun)).GetProperty("data").GetProperty("id").GetGuid();
+
+        var streamId = Guid.NewGuid();
+        using (var sync = await FleetSync(client, robotCode, secret, mapKey, frameId, streamId: streamId, navActive: true))
+            Assert.Equal(HttpStatusCode.OK, sync.StatusCode);
+
+        using var pollReq = new HttpRequestMessage(HttpMethod.Post, "/api/fleet/commands/v1/poll")
+        {
+            Content = JsonContent.Create(new { streamId })
+        };
+        pollReq.Headers.Add("X-Robot-Code", robotCode);
+        pollReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
+        using var pollRes = await client.SendAsync(pollReq);
+        Assert.Equal(HttpStatusCode.OK, pollRes.StatusCode);
+        var cmd = (await Body(pollRes)).GetProperty("data").GetProperty("command");
+        Assert.Equal("GoTo", cmd.GetProperty("kind").GetString());
+        var commandId = cmd.GetProperty("commandId").GetGuid();
+
+        using var resReq = new HttpRequestMessage(HttpMethod.Post, $"/api/fleet/commands/v1/{commandId:D}/results")
+        {
+            Content = JsonContent.Create(new
+            {
+                commandId,
+                legId = (Guid?)null,
+                streamId,
+                reportedAt = DateTimeOffset.UtcNow,
+                phase = "TERMINAL",
+                outcome = "ARRIVED",
+                reason = (string?)null,
+                arrivedPose = new { x, y, yawDeg, frameId, mapVersionId }
+            })
+        };
+        resReq.Headers.Add("X-Robot-Code", robotCode);
+        resReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
+        using var resRes = await client.SendAsync(resReq);
+        Assert.Equal(HttpStatusCode.OK, resRes.StatusCode);
+
+        using var camera = await Json(client, HttpMethod.Post, $"/api/technical/poi-check-runs/{runId:D}/camera", technicalToken,
+            new { confirmed = true, note = "SIMULATED BACKEND TEST; robot run arrived." });
+        Assert.Equal(HttpStatusCode.OK, camera.StatusCode);
+        Assert.Equal("PASS", (await Body(camera)).GetProperty("data").GetProperty("result").GetString());
+    }
+
+    private static async Task CompleteLoadMapAsync(HttpClient client, string robotCode, string secret)
+    {
+        var streamId = Guid.NewGuid();
+        using var pollReq = new HttpRequestMessage(HttpMethod.Post, "/api/fleet/commands/v1/poll")
+        {
+            Content = JsonContent.Create(new { streamId })
+        };
+        pollReq.Headers.Add("X-Robot-Code", robotCode);
+        pollReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
+        using var pollRes = await client.SendAsync(pollReq);
+        Assert.Equal(HttpStatusCode.OK, pollRes.StatusCode);
+        var cmd = (await Body(pollRes)).GetProperty("data").GetProperty("command");
+        Assert.Equal("LoadMap", cmd.GetProperty("kind").GetString());
+        var commandId = cmd.GetProperty("commandId").GetGuid();
+        var mapVersionId = cmd.GetProperty("mapVersionId").GetGuid();
+
+        using var dlReq = new HttpRequestMessage(HttpMethod.Get, $"/api/maps/versions/{mapVersionId:D}/package");
+        dlReq.Headers.Add("X-Robot-Code", robotCode);
+        dlReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
+        using var dlRes = await client.SendAsync(dlReq);
+        Assert.Equal(HttpStatusCode.OK, dlRes.StatusCode);
+
+        using var resReq = new HttpRequestMessage(HttpMethod.Post, $"/api/fleet/commands/v1/{commandId:D}/results")
+        {
+            Content = JsonContent.Create(new
+            {
+                commandId,
+                legId = (Guid?)null,
+                streamId,
+                reportedAt = DateTimeOffset.UtcNow,
+                phase = "TERMINAL",
+                outcome = "ARRIVED",
+                reason = (string?)null,
+                payload = new
+                {
+                    mapVersionId,
+                    packageSha256 = cmd.GetProperty("packageSha256").GetString(),
+                    mapKey = cmd.GetProperty("mapKey").GetString(),
+                    frameId = cmd.GetProperty("frameId").GetString(),
+                    navUp = true
+                }
+            })
+        };
+        resReq.Headers.Add("X-Robot-Code", robotCode);
+        resReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
+        using var resRes = await client.SendAsync(resReq);
+        Assert.Equal(HttpStatusCode.OK, resRes.StatusCode);
     }
 
     private static async Task<string> Login(HttpClient client, string username)

@@ -158,15 +158,9 @@ public sealed class TourVotingSqlTests
         await w.H.Database.ExecuteAsync($"UPDATE dbo.Tours SET FallbackVideoUrl = 'https://res.cloudinary.com/demo/video/authenticated/f.mp4' WHERE Id = '{w.H.TourId}';");
         await ArriveAtFirst(w);
         var visit = await CurrentVisit(w);
-        await using (var setup = w.H.Context())
-        {
-            setup.Add(TourFallbackVideoMarks.Event(w.H.TourId, "https://res.cloudinary.com/demo/video/authenticated/f.mp4",
-                [new(route.Hall, 95)], w.H.StaffId, w.H.Start));
-            await setup.SaveChangesAsync();
-        }
         await Vote(w, ana.Token, visit.Id, route.Hall);
 
-        await w.H.Send(new SetTourVideoModeCommand(w.H.TourId, w.H.OperatorId, TourVideoModes.Fallback, "Kính mất hình", route.Hall));
+        await w.H.Send(new SetTourVideoModeCommand(w.H.TourId, w.H.OperatorId, TourVideoModes.Fallback, "Kính mất hình"));
         Assert.Equal(TourVoteCodes.VotePaused, (await VoteRefused(w, binh.Token, visit.Id, route.Lab)).Code);
         Assert.Equal(TourVoteCodes.VotePaused, (await VoteRefused(w, ana.Token, visit.Id, route.Lab)).Code);
         var view = await w.H.Send(new GetStudentTourViewQuery(w.H.TourId, ana.Token));
@@ -180,7 +174,7 @@ public sealed class TourVotingSqlTests
         Assert.Equal([1, 1], (await Vote(w, binh.Token, visit.Id, route.Lab)).Candidates.Select(c => c.Votes));
 
         // A ballot that closes during the fallback is decided from the votes cast before the switch.
-        await w.H.Send(new SetTourVideoModeCommand(w.H.TourId, w.H.OperatorId, TourVideoModes.Fallback, "Kính mất hình lần hai", route.Hall));
+        await w.H.Send(new SetTourVideoModeCommand(w.H.TourId, w.H.OperatorId, TourVideoModes.Fallback, "Kính mất hình lần hai"));
         // Refused, so the 1 : 1 stays and the smaller StopOrder wins; counted, the hall would win by vote.
         Assert.Equal(TourVoteCodes.VotePaused, (await VoteRefused(w, binh.Token, visit.Id, route.Hall)).Code);
         await Next(w);
@@ -495,7 +489,7 @@ public sealed class TourVotingSqlTests
         Guid mapId;
         await using (var db = h.Context())
             mapId = await db.RouteRevisions.AsNoTracking().Where(r => r.Id == h.Route.RevisionId).Select(r => r.MapVersionId).SingleAsync();
-        var proposal = await h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(), new(mapId, "Hội trường", "Tham quan", null, 2.0m, 2.0m, 0m, "FRONT"), PoiTestNarration.Draft)));
+        var proposal = await h.Send(new CreatePoiProposalCommand(h.StaffId, new(Guid.NewGuid(), new(mapId, "Hội trường", "Tham quan", null, 1.5m, 2.5m, 0m, "FRONT"), PoiTestNarration.Draft)));
         var submitted = await h.Send(new SubmitPoiProposalCommand(h.StaffId, proposal.Id, new(Guid.NewGuid(), 1, proposal.RowVersion)));
         await h.Send(new RecordPoiVerificationCommand(h.TechnicalId, proposal.Id, 1, new(Guid.NewGuid(), 1, submitted.RowVersion,
             TourReadySqlTests.Robot, "PASS", true, true, true, true, null, "Kiểm tra tại chỗ.")));

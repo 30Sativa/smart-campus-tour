@@ -6,22 +6,6 @@ using YamlDotNet.Core.Events;
 
 namespace SmartCampus.Application.Features.MapPoi;
 
-public sealed record PoiCaptureQuaternion(decimal X, decimal Y, decimal Z, decimal W)
-{
-    public double Yaw => Math.Atan2(
-        2d * (double)((W * Z) + (X * Y)),
-        (double)((W * W) + (X * X) - (Y * Y) - (Z * Z)));
-}
-
-public sealed record PoiCaptureFile(
-    string Id, string Name, string MapYaml, string FrameId,
-    decimal X, decimal Y, decimal Yaw, PoiCaptureQuaternion? Quaternion, bool Verified);
-
-public sealed class PoiCaptureFileException(string code, string message) : Exception(message)
-{
-    public string Code { get; } = code;
-}
-
 /// <summary>
 /// Reads the robot's pose-capture YAML from the event stream, so only plain mappings
 /// and scalars are ever materialized: tags, anchors, aliases and merge keys never apply.

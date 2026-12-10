@@ -20,12 +20,3 @@ public interface IStudentTourViewReader
     /// <summary>ADR-0081: the text of a narration revision that is APPROVED or SUPERSEDED; null for a draft or none.</summary>
     Task<string?> FindApprovedNarrationTextAsync(Guid narrationRevisionId, CancellationToken ct);
 }
-
-/// <param name="NarrationRevisionId">ADR-0081: the approved narration revision a versioned route stop snapshotted; null on a legacy route.</param>
-public sealed record StudentTourStopData(int Order, Guid PoiId, string Name, string? Description, string? NarrationText,
-    string? AudioUrl, int? NarrationSeconds, int DwellSeconds, Guid? NarrationRevisionId = null);
-
-/// <param name="VideoEvent">ADR-0075: the Tour's newest video switch event type and time; null while it never switched.</param>
-public sealed record StudentTourViewData(string State, string? CurrentStep, string? OperationalStatus, bool IsHeld,
-    Guid? CurrentPoiId, Guid? LastArrivedPoiId, IReadOnlyList<StudentTourStopData> Stops,
-    string? VideoEvent = null, DateTimeOffset? VideoEventAt = null);

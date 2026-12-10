@@ -72,3 +72,14 @@ export function returnTarget(path: string | null): { kind: 'poi' | 'route'; id: 
   if (url.pathname === '/technical/route-tests' && route) return { kind: 'route', id: route }
   return null
 }
+
+/** ADR-0092: one robot scan of an area; the page reads the session again on reload, so the link is all it needs. */
+export const mappingSessionPath = (sessionId: string) => `/technical/maps/scans/${encodeURIComponent(sessionId)}`
+
+/** The map page with the "Quét bằng robot" dialog open, optionally on a robot and an area (the retry of a failed scan). */
+export function mappingStartPath(prefill?: { robotId?: string; areaKey?: string }) {
+  const query = new URLSearchParams({ scan: '1' })
+  if (prefill?.robotId) query.set('scanRobot', prefill.robotId)
+  if (prefill?.areaKey) query.set('scanArea', prefill.areaKey)
+  return `/technical/maps?${query.toString()}`
+}

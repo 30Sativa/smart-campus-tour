@@ -105,10 +105,22 @@ export type TourDetails = {
   stopProgress?: TourStopProgress[] | null
   /** ADR-0075, a RUNNING Tour only: what the Operator set Viewers to watch, with the newest switch. Absent: live. */
   video?: TourVideoMode | null
+  /**
+   * ADR-0080 amendment, a RUNNING Tour at a stop (OBSERVING): the narration file Viewers hear and when it starts, for the
+   * Operator's recorder. Null when the stop has no file (Viewers hear the browser voice); absent on older servers.
+   */
+  narration?: TourNarrationNow | null
 }
-/** ADR-0075: LIVE until the Operator switches to the fallback recording; every switch names who and why. */
+/** `startsAt` is null when the arrival time is unknown; `serverTime` places it on this browser's clock. */
+export type TourNarrationNow = { poiId: string; audioUrl: string; startsAt: string | null; serverTime: string }
+/**
+ * ADR-0075: LIVE until the Operator switches to the fallback recording; every switch names who and why.
+ * `selectedRevisionStopId` (stage 2) is the POI the Operator chose for the recording since the newest switch; null while it
+ * plays from the beginning. Absent on older servers.
+ */
 export type TourVideoMode = {
   mode: 'LIVE' | 'FALLBACK'; since: string | null; actorName: string | null; reason: string | null; hasFallbackVideo: boolean
+  selectedRevisionStopId?: string | null
 }
 export type TourStopProgress = { stopId: string; progress: string; order?: number | null; lockReason?: string | null }
 /** One failing READY condition, in the backend's words. */
@@ -142,6 +154,8 @@ export type TourAllowedActions = {
   endEarly?: TourActionAvailability; retryLeg?: TourActionAvailability; reconcile?: TourActionAvailability
   /** Start without the first leg; `pause` stops the current leg; `skip` skips the POI the robot would go to next. */
   open?: TourActionAvailability; pause?: TourActionAvailability; skip?: TourActionAvailability
+  /** ADR-0087: take the Tour back after a backend restart from its stored state, with no command; older servers omit it. */
+  continueAfterRestart?: TourActionAvailability
 }
 export type TourStartCheck = { id: string; passed: boolean; source: string; detail: string }
 /** `canStart` belongs to the caller: false for any Staff who is not the Tour's Operator. */

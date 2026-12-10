@@ -104,6 +104,31 @@ export function BellMarkRead({ count, onClick }: { count: number; onClick: () =>
   )
 }
 
+/** Takes the read notices off the panel for good, so old news does not pile up. */
+export function BellClearRead({ count, onClick }: { count: number; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className={buttonClass('ghost', 'sm')}>
+      Xóa đã đọc ({count})
+    </button>
+  )
+}
+
+/** Mark-read and clear-read side by side in a section heading; nothing when neither applies. */
+export function BellNoticeActions({ unread, read, onMarkRead, onClearRead }: {
+  unread: number
+  read: number
+  onMarkRead: () => void
+  onClearRead: () => void
+}) {
+  if (unread === 0 && read === 0) return null
+  return (
+    <span className="flex flex-wrap items-center justify-end gap-1">
+      {unread > 0 && <BellMarkRead count={unread} onClick={onMarkRead} />}
+      {read > 0 && <BellClearRead count={read} onClick={onClearRead} />}
+    </span>
+  )
+}
+
 export function BellList({ children }: { children: ReactNode }) {
   return <ul className="divide-y divide-[#f3f4f6]">{children}</ul>
 }

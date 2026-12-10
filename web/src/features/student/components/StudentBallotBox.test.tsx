@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TourBallot } from '../../tour-vote/vote'
 import { StudentBallotBox } from './StudentBallotBox'
@@ -48,6 +48,65 @@ describe('StudentBallotBox countdown (ADR-0065)', () => {
   })
 })
 
+describe('StudentBallotBox over the video in "Xem nhẹ" (ADR-0091 update 2026-12-10)', () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(start) })
+  afterEach(() => vi.useRealTimers())
+
+  const pois: PoiDetail[] = [
+    { id: 'pb', title: 'Phòng B', order: 2, x: 0, y: 0, description: 'Phòng thí nghiệm robot. Có nhiều máy in 3D.' },
+    { id: 'pc', title: 'Phòng C', order: 3, x: 0, y: 0, description: 'Thư viện mở cửa cả ngày' },
+  ]
+  const onVideo = (value: TourBallot | null, extra: { shared?: boolean; onOpen3d?: () => void } = {}) =>
+    render(<QueryClientProvider client={new QueryClient()}>
+      <div className="st"><StudentBallotBox tourId="t1" ballot={value} shared={extra.shared ?? false} onVideo pois={pois} onOpen3d={extra.onOpen3d}
+        locked={[{ stopId: 'sd', name: 'Phòng D', reason: 'Có lớp' }]} /></div>
+    </QueryClientProvider>)
+
+  it('shows nothing on the video without a ballot and leaves the locked list to the guide tab', () => {
+    const { container, unmount } = onVideo(null)
+    expect(container.querySelector('.st-vote')).toBeNull()
+    unmount()
+    onVideo(ballot)
+    expect(screen.queryByRole('list', { name: 'Điểm tạm khóa' })).not.toBeInTheDocument()
+  })
+
+  it('tells the choices apart by the first sentence of each stop', () => {
+    onVideo(ballot)
+    expect(screen.getByRole('button', { name: /Phòng B/ })).toHaveTextContent('Phòng thí nghiệm robot.')
+    expect(screen.getByRole('button', { name: /Phòng B/ })).not.toHaveTextContent('máy in 3D')
+    expect(screen.getByRole('button', { name: /Phòng C/ })).toHaveTextContent('Thư viện mở cửa cả ngày')
+  })
+
+  it('folds to one line to see the video and opens again with the clock running', () => {
+    const { container } = onVideo(ballot)
+    fireEvent.click(screen.getByRole('button', { name: 'Thu gọn phiếu bầu' }))
+    expect(screen.queryByRole('button', { name: /Phòng B/ })).not.toBeInTheDocument()
+    const unfold = screen.getByRole('button', { name: /Đang bầu điểm tiếp theo/ })
+    expect(unfold).toHaveAttribute('aria-expanded', 'false')
+    expect(unfold).toHaveTextContent('0:03')
+    fireEvent.click(unfold)
+    expect(screen.getByRole('button', { name: /Phòng B/ })).toBeInTheDocument()
+    expect(container.querySelector('.st-vote__time > span')).toHaveStyle({ width: '100%' })
+  })
+
+  it('offers the 3D map as a link only while votes are taken', () => {
+    const open3d = vi.fn()
+    const { unmount } = onVideo(ballot, { onOpen3d: open3d })
+    fireEvent.click(screen.getByRole('button', { name: 'Xem trên bản đồ 3D' }))
+    expect(open3d).toHaveBeenCalledOnce()
+    unmount()
+    onVideo({ ...ballot, paused: true }, { onOpen3d: open3d })
+    expect(screen.queryByRole('button', { name: 'Xem trên bản đồ 3D' })).not.toBeInTheDocument()
+  })
+
+  it('speaks of the room on a shared screen', () => {
+    const { container } = onVideo({ ...ballot, myVote: 'sc' }, { shared: true })
+    expect(container.querySelector('.st-vote')).toHaveClass('is-room')
+    expect(screen.getByText('Phòng đã bầu Phòng C.')).toBeInTheDocument()
+    expect(screen.getByText('Phiếu của phòng')).toBeInTheDocument()
+  })
+})
+
 describe('Student2DMap on a voting Tour (ADR-0065)', () => {
   const poi = (id: string, order: number, x: number, progress?: PoiDetail['progress']): PoiDetail =>
     ({ id, title: id, order, x, y: 50, description: '', progress })
@@ -69,7 +128,7 @@ describe('Student2DMap on a voting Tour (ADR-0065)', () => {
       stops: [stop(1, 'A', 'VISITED'), stop(2, 'B', 'NEXT'), stop(3, 'C', 'REMAINING', 'Có lớp')],
       progress: { step: 'NAVIGATING', currentPoiId: 'C', lastArrivedPoiId: 'A', needsAssistance: false, isHeld: false },
     })
-    const pois = snapshot.pois.map((p, index) => ({ ...p, x: [10, 50, 90][index] }))
+    const pois = snapshot.pois.map((p, index) => ({ ...p, x: [10, 50, 90][index], y: 50 })) // the view carries no measured spot (ADR-0091)
     const { container } = render(<Student2DMap pois={pois} currentPoi={snapshot.currentPoi} nextPoi={pois.find(p => p.id === snapshot.nextPoi?.id)}
       robotPose={{ x: 30, y: 50, heading: 0, isStale: false, lastUpdatedAt: '' }} />)
     expect(screen.getByTestId('next-leg').getAttribute('x2')).toBe('500')

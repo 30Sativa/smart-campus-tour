@@ -33,6 +33,33 @@ public sealed class StudentTourViewTests
             new FakeSpeech { Enabled = speech });
 
     [Fact]
+    public async Task StopPositionsAndMapKey_ArePassedOnForTheTwin()
+    {
+        var data = Data("RUNNING");
+        data = data with
+        {
+            MapKey = "campus-f1",
+            Stops = [data.Stops[0] with { Position = new StudentTourPosition(1.5m, -2.25m, 0.785m) }, data.Stops[1]],
+        };
+        var view = await Handler(new FakeAccess(), new FakeReader { Data = data })
+            .Handle(new GetStudentTourViewQuery(TourId, "token"), CancellationToken.None);
+
+        Assert.Equal("campus-f1", view.MapKey);
+        Assert.Equal(new StudentTourPosition(1.5m, -2.25m, 0.785m), view.Stops[0].Position);
+        Assert.Null(view.Stops[1].Position); // unknown pose stays null, never (0, 0)
+    }
+
+    [Fact]
+    public async Task MapKey_IsNull_WhenTheReaderDoesNotKnowIt_EvenBeforeTheTourRuns()
+    {
+        var view = await Handler(new FakeAccess(), new FakeReader { Data = Data("READY") })
+            .Handle(new GetStudentTourViewQuery(TourId, "token"), CancellationToken.None);
+
+        Assert.Null(view.MapKey);
+        Assert.All(view.Stops, stop => Assert.Null(stop.Position));
+    }
+
+    [Fact]
     public async Task VersionedStop_WithServerVoice_GetsItsNarrationAudioPath_OnlyWhenItHasText()
     {
         var reader = new FakeReader { Data = Data("RUNNING", versioned: true) };
@@ -42,6 +69,38 @@ public sealed class StudentTourViewTests
         Assert.Equal($"/api/narration-audio/{LibraryNarrationId:D}", view.Stops[0].AudioUrl);
         Assert.Null(view.Stops[1].AudioUrl); // no narration text: nothing to read
     }
+
+    [Theory]
+    [InlineData("OBSERVING", true)]
+    [InlineData("NAVIGATING", false)] // the robot left: no narration is due
+    public async Task NarrationStartsAt_IsTheArrivalPlusTheLeadIn_WhileTheRobotPresentsTheStop(string step, bool due)
+    {
+        var arrived = DateTimeOffset.UtcNow.AddSeconds(-2);
+        var reader = new FakeReader { Data = Data("RUNNING", step: step, current: LibraryId) with { ArrivedAt = arrived } };
+        var before = DateTimeOffset.UtcNow;
+        var view = await new GetStudentTourViewQueryHandler(new FakeAccess(), reader, new FakeCodes(),
+                new InvitationSettings(true, 24), TimeProvider.System, new NoVotingRoute(), new FakeSpeech(),
+                new NarrationTimingSettings(5))
+            .Handle(new GetStudentTourViewQuery(TourId, "token"), CancellationToken.None);
+
+        Assert.Equal(due ? arrived.AddSeconds(5) : null, view.Progress!.NarrationStartsAt);
+        Assert.InRange(view.ServerTime!.Value, before, DateTimeOffset.UtcNow);
+    }
+
+    [Fact]
+    public async Task NarrationStartsAt_IsUnknown_WithoutARecordedArrival()
+    {
+        var reader = new FakeReader { Data = Data("RUNNING", step: "OBSERVING", current: LibraryId) };
+        var view = await Handler(new FakeAccess(), reader).Handle(new GetStudentTourViewQuery(TourId, "token"), CancellationToken.None);
+
+        Assert.Null(view.Progress!.NarrationStartsAt);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(31)]
+    public void NarrationLeadIn_OutsideZeroToThirtySeconds_IsRefusedAtStartup(int seconds) =>
+        Assert.Throws<InvalidOperationException>(() => new NarrationTimingSettings(seconds));
 
     [Fact]
     public async Task VersionedStop_WithoutServerVoice_LeavesTheBrowserVoice()
@@ -70,7 +129,8 @@ public sealed class StudentTourViewTests
         var audio = await new GetNarrationAudioQueryHandler(reader, speech)
             .Handle(new GetNarrationAudioQuery(LibraryNarrationId), CancellationToken.None);
 
-        Assert.Equal(new byte[] { 1, 2, 3 }, audio);
+        Assert.Equal(new byte[] { 1, 2, 3 }, audio.Audio);
+        Assert.Equal("audio/wav", audio.MediaType);
         Assert.Equal(["Đây là thư viện."], speech.Spoken);
         Assert.Equal([LibraryNarrationId], reader.NarrationLookups);
     }
@@ -166,6 +226,7 @@ public sealed class StudentTourViewTests
     private sealed class FakeSpeech : INarrationSpeech
     {
         public bool Enabled { get; init; }
+        public string MediaType => "audio/wav";
         public List<string> Spoken { get; } = [];
 
         public Task<byte[]> SynthesizeAsync(string text, CancellationToken ct)

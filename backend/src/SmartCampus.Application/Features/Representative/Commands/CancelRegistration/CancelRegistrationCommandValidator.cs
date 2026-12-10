@@ -1,3 +1,4 @@
+using SmartCampus.Application.Common.Models;
 using FluentValidation;
 using SmartCampus.Application.Features.Registrations;
 

@@ -29,14 +29,15 @@ export function LiveTwin({ detail }: { detail: TourDetails }) {
   const [mode, setMode] = useState<'3d' | '2d'>('3d')
   const robotCode = detail.reservation?.robotCode
   const twinPath = robotCode ? `/staff/digital-twin?robot=${encodeURIComponent(robotCode)}` : '/staff/digital-twin'
-  if (!route) return <LiveMiniMap detail={detail} />
+  // The Digital Twin link sits above the map in every mode, never on the map, which is dragged and zoomed.
   return <div>
     <div className="mb-2 flex items-center gap-1.5">
-      <Segmented label="Kiểu bản đồ" value={mode} onChange={setMode} options={[{ value: '3d', label: '3D' }, { value: '2d', label: '2D' }]} />
+      {route && <Segmented label="Kiểu bản đồ" value={mode} onChange={setMode} options={[{ value: '3d', label: '3D' }, { value: '2d', label: '2D' }]} />}
       <span className="flex-1" />
       <Link to={twinPath} aria-label="Mở Digital Twin" title="Mở Digital Twin" className={twinIconButton(false)}><Maximize2 size={15} aria-hidden="true" /></Link>
     </div>
-    {mode === '3d' ? <LiveTwinStage detail={detail} route={route} robotCode={robotCode} /> : <LiveMiniMap detail={detail} />}
+
+    {route && mode === '3d' ? <LiveTwinStage detail={detail} route={route} robotCode={robotCode} /> : <LiveMiniMap detail={detail} />}
   </div>
 }
 

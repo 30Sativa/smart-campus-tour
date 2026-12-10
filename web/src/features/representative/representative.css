@@ -289,6 +289,16 @@
 .rep-dialog { width: min(100%,520px); max-height: calc(100dvh - 32px); overflow-y: auto; padding: var(--rep-space-lg); border-radius: var(--rep-radius-dialog); border: 1px solid #e5e7eb; box-shadow: var(--rep-pop-shadow); background: var(--rep-surface); color: var(--rep-ink); }
 .rep-dialog-description { margin-top: var(--rep-space-md); color: var(--rep-ink-2); }
 .rep-dialog-actions { justify-content: flex-end; margin-top: var(--rep-space-lg); }
+.rep-dialog--privacy { width: min(100%,680px); display: flex; flex-direction: column; overflow: hidden; }
+.rep-privacy-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--rep-space-md); }
+.rep-privacy-close { display: inline-grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; border: 0; border-radius: 999px; background: transparent; color: var(--rep-ink-2); cursor: pointer; }
+.rep-privacy-close:hover { background: var(--rep-sunk-2); color: var(--rep-ink); }
+.rep-privacy-close:focus-visible, .rep-privacy-body:focus-visible { outline: 2px solid var(--rep-focus); outline-offset: 2px; }
+.rep-privacy-intro { margin-top: var(--rep-space-sm); color: var(--rep-ink-2); }
+.rep-privacy-body { min-height: 0; flex: 1 1 auto; overflow-y: auto; margin-top: var(--rep-space-md); padding: var(--rep-space-md); border: 1px solid #e5e7eb; border-radius: 12px; display: grid; gap: var(--rep-space-md); font-size: 14px; line-height: 1.55; color: var(--rep-ink-2); }
+.rep-privacy-body h3 { font-size: 14px; font-weight: 700; color: var(--rep-ink); margin-bottom: 4px; }
+.rep-privacy-body ul { list-style: disc; padding-left: 20px; display: grid; gap: 4px; }
+.rep-dialog--privacy .rep-consent { font-weight: 500; color: var(--rep-ink); }
 .rep-gate-reason { display: flex; align-items: flex-start; gap: var(--rep-space-xs); color: var(--rep-ink-2); font-size: var(--rep-text-xs); margin-top: var(--rep-space-xs) !important; }
 /* Sent, review, visit: dots joined by a line; green once done, ringed while current, red where it stopped. */
 .rep-track { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin: 0; padding: 0; list-style: none; font-size: var(--rep-text-xs); color: var(--rep-ink-2); }
@@ -303,8 +313,6 @@
 .rep-track-step--stopped::before { border-color: var(--rep-bad); background: var(--rep-bad); }
 .rep-track-step--stopped b { color: var(--rep-bad); }
 .rep-invitation-scope { min-width: 0; }
-.rep-invitation-more summary { display: flex; align-items: center; min-height: var(--rep-hit); color: var(--rep-green); font-size: var(--rep-text-sm); cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
-.rep-invitation-more > .rep-stack { gap: var(--rep-space-xs); margin-top: var(--rep-space-xs); }
 .rep-history .rep-list-row { display: grid; align-content: start; gap: var(--rep-space-xs); }
 .rep-history .rep-badge { justify-self: start; }
 .rep-stepper li > button { min-height: var(--rep-hit); padding: 0; }

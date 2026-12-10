@@ -1,0 +1,16 @@
+{
+  "success": true,
+  "message": "Current command.",
+  "data": {
+    "command": {
+      "commandId": "6a4c8d01-5e2f-4a93-8b34-e5f6a7b8c903",
+      "kind": "LoadMap",
+      "mapVersionId": "7b5d9e12-6f3a-4ba4-9c45-f6a7b8c9d004",
+      "mapKey": "tang-6-v2",
+      "frameId": "map",
+      "packageSha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "issuedAt": "2026-12-09T01:00:00.000+00:00"
+    }
+  },
+  "errors": null
+}
