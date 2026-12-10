@@ -212,8 +212,8 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
       tabs={panelTabs} panels={panels} tab={tab} onShowVote={() => setTab('stream')}
       feed={<TwinFeed events={feed.events}
         activity={pois.length > 0 ? { seen: journeyProgress(pois, snapshot).seen, votes: feed.votedBallots, questions } : undefined} />}
+      modeSwitch={modeSwitch}
       now={<div className={`st-tw__now st-tone-${tone}`}>
-        {modeSwitch && <div className="st-x-modebar">{modeSwitch}</div>}
         {caption}
         {snapshot.narration && <button type="button" className="st-chip-btn st-tw__listen" onClick={voice.replay}>
           <Volume2 size={16} aria-hidden="true" />{voice.speaking ? 'Đang đọc thuyết minh' : 'Nghe thuyết minh'}
@@ -297,18 +297,22 @@ const sameInset = (a: TwinViewInset | null, b: TwinViewInset) =>
  * button; both views stay mounted in place and only trade class names, so swapping never reconnects the live stream or
  * reloads the 3D scene. On a phone the panel is a sheet with three heights, dragged or tapped by its handle, and the
  * event strip shows only its newest event, for a moment, above the sheet.
+ * The "Xem 3D / Xem nhẹ" switch goes with the camera (owner request 10/12/2026), so it is pressed where the viewer
+ * watches the stream: under the lens, beside it on a phone, and above the camera card in the console.
  *
  * Console (owner update 10/12/2026, from 1200px): nothing floats over the Twin. Three columns, as an operations
  * console: on the left the current stop and the journey, the route and the event log; the Twin in the middle; on the
  * right the camera, then the ballot and the tabs. The same boxes are only placed differently (CSS grid), so swapping
  * the camera and the Twin still trades class names and a resize across the width keeps both mounted.
  */
-function TwinFirstLayout({ layout, route, stage, player, now, feed, vote, voteOpen, tabs, panels, tab, onShowVote, tone, moving }: {
+function TwinFirstLayout({ layout, route, stage, player, modeSwitch, now, feed, vote, voteOpen, tabs, panels, tab, onShowVote, tone, moving }: {
   layout: 'float' | 'console'
   /** Console only: the route list, shown in the left column in place of its tab. */
   route: ReactNode
   stage: TwinStageRender
   player: ReactNode
+  /** "Xem 3D / Xem nhẹ": kept with the camera, so the switch is where the viewer looks at the stream. */
+  modeSwitch?: ReactNode
   now: ReactNode
   /** Along the bottom of the Twin from a tablet up: "Dòng sự kiện" and the viewer's activity. */
   feed: ReactNode
@@ -510,6 +514,7 @@ function TwinFirstLayout({ layout, route, stage, player, now, feed, vote, voteOp
           className={`${swapped ? 'st-tw__main' : 'st-tw__lens'} st-tw__video st-tone-${tone}${moving ? ' is-moving' : ''}`}>
           {player}
         </section>
+        {modeSwitch && <div className="st-tw__mode">{modeSwitch}</div>}
         {folded
           ? <button type="button" className="st-tw__show" onClick={() => setFolded(false)}>
             <Video size={16} aria-hidden="true" />Hiện camera robot

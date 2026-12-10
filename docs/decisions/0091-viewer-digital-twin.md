@@ -119,6 +119,14 @@ next POI by tapping it there. Viewers still never command the robot.
 > view offset and draws no dotted line to the lens. This replaces the no-journey-column update and the full-screen
 > live page from 1200 px only; below 1200 px, in "Xem nhẹ", in the waiting room and on the end screen the page stays as
 > before. The light and dark themes and the device rules are unchanged. No API or schema change.
+>
+> **Update 10/12/2026 (owner): the mode switch goes with the camera.** In "Xem 3D" the "Xem 3D" / "Xem nhẹ" switch
+> moves out of the current-stop card to the camera, so it is pressed where the viewer watches the stream: in the
+> console it heads the camera column above the camera card, with both halves as wide as the card; below 1200 px it sits
+> under the camera lens (under "Hiện camera robot" once the lens is folded); on a phone it sits beside the lens head as
+> two icons that keep their labels as names. In "Xem nhẹ" it stays above the picture. The Twin's camera also stops
+> farther from what it flies to when no distance is given ("Theo robot" and "Từ trên cao"): 8 m, or 11 m looking
+> straight down, instead of 3 m. No API or schema change.
 
 ### 1. Two device levels
 
