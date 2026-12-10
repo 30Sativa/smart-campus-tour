@@ -24,7 +24,7 @@ Ba việc khác nhau, không được coi là một:
 |---|---|---|
 | 1. Camera **phát hiện** | Cloud 160×120, ~20–28 Hz, đúng TF (cao 0.273 m), thấy vật 0.08–0.73 m cao ở 0.6–1.1 m trước mũi | **Đã đo trên robot** (đứng yên và trong 2 lượt tuyến). Mục 3–4 |
 | 2. Nav2 **đánh dấu** | `depth_obstacle_layer` trong local costmap; lọc sàn, vật cao, vật quá gần | **Offline**: `costmap_check.py`. **Trên robot**: vết depth có thật trên tuyến, kể cả chân người. Mục 5 |
-| 3. Robot **phản ứng** | RPP dừng trước vật thấp và đứng chờ | **T = 1 s: không giữ được lệnh dừng** (đã chứng minh offline). **T = 4 s, chỉ khi bật camera**: robot 25/11 dừng 3 lần rồi vẫn đâm sau một lần BT xoá costmap (mục 6.4). Bản sửa (BT giữ vùng quanh robot) mới **offline**. Cần nghiệm thu mục 7 |
+| 3. Robot **phản ứng** | RPP dừng trước vật thấp và đứng chờ | **T = 1 s: không giữ được lệnh dừng** (đã chứng minh offline). **T = 4 s, chỉ khi bật camera**: robot 25/11 dừng 3 lần rồi vẫn đâm sau một lần BT xoá costmap (mục 6.4). Bản sửa 6.4 trên robot thì quay gỡ kẹt mãi vì vết cũ; bản sửa 6.5 mới **trong sim**. Cần nghiệm thu mục 7 |
 
 **Giá trị cho đồ án:**
 - Robot dừng **và chờ** trước vật thấp hơn mặt quét LiDAR (0.47 m) khi vật còn cách ≥ 0.75 m:
@@ -80,7 +80,9 @@ nguồn `floor_clearing` của cả hai lớp, chỉ xoá.
   Bản sao đó cho hai lớp depth xoá từ 0.65 m (mục 6.4), chép lớp depth vào global costmap
   (đánh dấu tới 2 m), và trỏ `bt_navigator` tới bản sao của hai cây BT đang cấu hình. Trong bản sao, mỗi
   lệnh xoá **toàn bộ** local costmap được đổi thành `ClearCostmapExceptRegion` 2.2 m (mục 6.4).
-  Cây BT sinh ra nằm trong `$ROS_LOG_DIR/camera_bt_*/` của phiên và được in trong log launch.
+  Recovery `Spin` thành `Wait` 5 s; hai lớp depth đánh dấu từ `points_unexplained` và có thêm nguồn
+  `floor_clearing` (mục 6.5).
+  Bản sao nằm trong `$ROS_LOG_DIR/camera_nav2_*/` của phiên và được in trong log launch.
   Camera tắt thì Nav2 dùng nguyên file params và nguyên cây BT.
 - TF:
   - `base_link → camera_link` là static, do `navigation.launch.py` publish.
