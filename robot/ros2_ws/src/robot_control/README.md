@@ -96,13 +96,13 @@ ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args \
 
 For joystick control, launch your joystick stack separately and remap its output
 to `/cmd_vel_manual`.
-The installed drivetrain uses `invert_left:=true invert_right:=true` by default
-so the `i` key (positive ROS `linear.x`) moves the robot forward. Pass both as
-`false` together only if a bench test confirms the motor wiring is already
-forward-oriented.
-The real stack separately defaults `odom_invert_left:=true` and
-`odom_invert_right:=true` so STEP feedback follows the ROS odometry convention;
-these two arguments affect feedback only, not motor commands.
+Since PCB V2 (28/11/2026) the drivetrain runs forward with
+`invert_left:=false invert_right:=false` (the default), so the `i` key
+(positive ROS `linear.x`) moves the robot forward. The old PCB V1 needed `true`.
+The firmware STEP count follows the command after inversion, so
+`odom_invert_left/right` must always equal `invert_left/right` (both `false`
+now); change all four together and re-check on the robot that forward motion
+increases `odom` x and a left turn increases yaw.
 
 ## Manual Mapping
 
