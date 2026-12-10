@@ -373,6 +373,16 @@ describe('MapVersionTable', () => {
     })
   })
 
+    it('puts "Quét lại" and "Tải phiên bản mới" on each area, opening rescan or upload for that area only', () => {
+      const { onRescan, onUpload } = show([version('a', 'A', 1), version('b', 'B', 1)])
+      const rescanA = within(header(areaBlocks()[0])).getByRole('button', { name: 'Quét lại cho A a' })
+      const uploadB = within(header(areaBlocks()[1])).getByRole('button', { name: 'Tải phiên bản mới cho B b' })
+      expect(rescanA).toBeEnabled()
+      expect(rescanA).not.toHaveClass('border')
+      expect(uploadB).toHaveClass('border')
+      fireEvent.click(rescanA)
+      expect(onRescan).toHaveBeenCalledWith({ areaKey: 'a', displayName: 'A' })
+      fireEvent.click(uploadB)
   describe('the row\'s "..." menu', () => {
     it('holds detail, download, "Quét lại", "Tải phiên bản mới" and "Ngừng sử dụng", acting on that area only', () => {
       const b1 = version('b', 'B', 1)
