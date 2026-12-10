@@ -175,7 +175,7 @@ public sealed class PoiCheckAndNavSqlTests
             var actualRobotId = reg.Id;
             await db.ExecuteAsync($"UPDATE dbo.Robots SET RobotCode = '{RobotCode}' WHERE Id = '{actualRobotId}';");
 
-            var zipBytes = BuildMapZip();
+            var zipBytes = MapPackageStamp.Stamp(BuildMapZip(), "main", 1);
             var map = await SendInScope(new CreateMapVersionCommand(techId, new CreateMapVersionRequest("main", "Khu A", Guid.NewGuid(), zipBytes)));
 
             var assignRobot = await SendInScope(new ListPhysicalRobotsQuery(true));

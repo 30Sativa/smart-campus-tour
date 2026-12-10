@@ -70,7 +70,7 @@ public sealed class TourStartPreflightSqlTests
     public async Task ALegacyNewestCheckOnAnotherMap_BlocksStart_WithTheReadinessReason()
     {
         await using var w = await World.Create();
-        var other = await w.H.Send(new CreateMapVersionCommand(w.H.TechnicalId, new("other", "Other", Guid.NewGuid(), TourReadySqlTests.MapPackage("other"))));
+        var other = await w.H.Send(new CreateMapVersionCommand(w.H.TechnicalId, new("other", "Other", Guid.NewGuid(), MapPackageStamp.Stamp(TourReadySqlTests.MapPackage("other"), "other", 1))));
 
         // ADR-0066: the robot still holds the route's map, so only the readiness row fails.
         var checks = await w.AssertBlocked(["robotEligibleForRoute"], RobotIntegritySqlTests.LegacyCheckSql(other.Id, TourReadySqlTests.Robot),

@@ -31,4 +31,15 @@ describe('versioned ROS map package reader', () => {
     const rotated = zipSync({ 'map.yaml': strToU8(source), 'map.pgm': strToU8('P2 1 1 255 255') }).buffer
     await expect(parseVersionedMapPackage(rotated, 'map.pgm')).rejects.toThrow(/yaw khác 0/)
   })
+
+  it('allows optional campustour_area and campustour_from_version keys while still rejecting other unknown keys', async () => {
+    const stampedYaml = `image: map.pgm\nmode: trinary\nresolution: 0.5\norigin: [10, 20, 0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.25\ncampustour_area: sanh-a\ncampustour_from_version: 2\n`
+    const stamped = zipSync({ 'map.yaml': strToU8(stampedYaml), 'map.pgm': strToU8('P2\n2 2\n255\n0 255 127 255\n') }).buffer
+    const map = await parseVersionedMapPackage(stamped, 'map.pgm')
+    expect(map).toMatchObject({ width: 2, height: 2, resolution: 0.5, origin: [10, 20, 0], frameId: 'map' })
+
+    const unknownYaml = `${stampedYaml}extra_field: surprise\n`
+    const withUnknown = zipSync({ 'map.yaml': strToU8(unknownYaml), 'map.pgm': strToU8('P2\n2 2\n255\n0 255 127 255\n') }).buffer
+    await expect(parseVersionedMapPackage(withUnknown, 'map.pgm')).rejects.toThrow(/bảy trường ROS/)
+  })
 })

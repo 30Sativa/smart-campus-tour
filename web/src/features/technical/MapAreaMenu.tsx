@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { MoreHorizontal, type LucideIcon } from 'lucide-react'
 
 /** One entry of the menu, or a hairline between two groups of entries. */
-export type MapAreaMenuEntry = { label: string; hint?: string; icon: LucideIcon; onSelect: () => void } | 'separator'
+export type MapAreaMenuEntry = { label: string; hint?: string; icon: LucideIcon; disabled?: boolean; title?: string; onSelect: () => void } | 'separator'
 
 /** Tall enough for a header and six entries; the menu opens upward when that much room is missing below the button. */
 const MENU_HEIGHT = 330
@@ -104,9 +104,9 @@ export function MapAreaMenu({ label, title, subtitle, entries }: { label: string
             if (entry === 'separator') return <div key={`separator-${index}`} role="separator" className="relative mx-1 my-[5px] h-px bg-[#e2e8f0]" style={{ '--i': index + 1 } as CSSProperties} />
             const Icon = entry.icon
             return (
-              <button key={entry.label} type="button" role="menuitem" tabIndex={-1} aria-label={entry.label} style={{ '--i': index + 1 } as CSSProperties}
-                onClick={() => { close(true); entry.onSelect() }}
-                className="relative flex h-9 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-left text-[13.5px] font-medium text-[#0f172a] transition-colors duration-150 outline-none hover:bg-[#f1f5f9] focus-visible:bg-[#f1f5f9] motion-reduce:transition-none">
+              <button key={entry.label} type="button" role="menuitem" tabIndex={-1} aria-label={entry.label} disabled={entry.disabled} title={entry.title} style={{ '--i': index + 1 } as CSSProperties}
+                onClick={() => { if (entry.disabled) return; close(true); entry.onSelect() }}
+                className="relative flex h-9 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-left text-[13.5px] font-medium text-[#0f172a] transition-colors duration-150 outline-none hover:bg-[#f1f5f9] focus-visible:bg-[#f1f5f9] disabled:cursor-not-allowed disabled:text-[#94a3b8] disabled:hover:bg-transparent motion-reduce:transition-none">
                 <Icon size={17} strokeWidth={1.7} aria-hidden="true" className="shrink-0 text-[#5b6b7f]" />
                 <span>{entry.label}</span>
                 {entry.hint && <small className="ml-auto text-[11.5px] text-[#8392a5]">{entry.hint}</small>}

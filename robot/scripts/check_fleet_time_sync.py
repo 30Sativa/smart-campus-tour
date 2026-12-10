@@ -272,12 +272,17 @@ def check_timesyncd(sync_output: str, status_output: str, properties_output: str
     mode = integer_field('Mode')
     stratum = integer_field('Stratum')
     packet_count_match = re.search(r'\bPacketCount=(\d+)\b', message)
-    if None in (leap, version, mode, stratum) or packet_count_match is None:
+    ignored_match = re.search(r'\bIgnored=(yes|no)\b', message, re.IGNORECASE)
+    if None in (leap, version, mode, stratum) or packet_count_match is None or ignored_match is None:
         return False, 'timedatectl NTPMessage has missing or invalid fields'
-    if int(packet_count_match.group(1)) < 1:
-        return False, 'systemd-timesyncd has received no NTP packet'
     if leap != 0 or version not in {3, 4} or mode != 4 or not 1 <= stratum <= 15:
         return False, 'systemd-timesyncd last NTP message is not synchronized'
+    packet_count = int(packet_count_match.group(1))
+    ignored = ignored_match.group(1).lower() == 'yes'
+    if packet_count < 1:
+        return False, 'systemd-timesyncd has received no NTP packet'
+    if ignored and packet_count < 2:
+        return False, 'systemd-timesyncd has no accepted NTP sample'
 
     refid = _systemd_message_value(message, 'Reference')
     if refid is None or not _valid_reference_id(refid, chrony=False):

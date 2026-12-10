@@ -78,6 +78,10 @@ public sealed class EfMapVersionRepository(ApplicationDbContext dbContext) : IMa
         dbContext.MapVersions.AsNoTracking().Where(map => map.AreaKey == areaKey)
             .OrderByDescending(map => map.VersionNumber).FirstOrDefaultAsync(cancellationToken);
 
+    public Task<MapVersion?> FindMapVersionByNumberAsync(string areaKey, int versionNumber, CancellationToken cancellationToken) =>
+        dbContext.MapVersions.AsNoTracking()
+            .SingleOrDefaultAsync(map => map.AreaKey == areaKey && map.VersionNumber == versionNumber, cancellationToken);
+
     public async Task<int> GetNextMapVersionAsync(string areaKey, CancellationToken cancellationToken)
     {
         var current = await dbContext.MapVersions.Where(map => map.AreaKey == areaKey)

@@ -9,8 +9,9 @@ import { formatDateTime, formatMinutesSeconds, formatTime } from '../../componen
 import type { StatusTone } from '../../components/ui/status-tone'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { useNow } from '../../features/staff/use-now'
+import { MapPreview } from '../../features/technical/MapVersionTable'
 import { RobotMapAssignmentModal } from '../../features/technical/RobotMapAssignmentModal'
-import { TechnicalPage, ToneBadge, techPanelClass } from '../../features/technical/TechnicalUi'
+import { TechnicalPage, ToneBadge, TechPanelHead, techPanelClass } from '../../features/technical/TechnicalUi'
 import type { MappingSessionView } from '../../features/technical/api/mapping-sessions'
 import { apiErrorCode, errorText, mappingEndReasonText, mappingText } from '../../features/technical/technical-format'
 import { isOpenMappingSession, useCancelMappingSession, useMappingPreview, useMappingSession, useStopMappingSession } from '../../features/technical/technical-hooks'
@@ -316,9 +317,25 @@ function ScanResult({ session, scanned, onAssign, onRescan }: { session: Mapping
           <ResultFact label="Kết thúc">{session.endedAt ? formatDateTime(session.endedAt) : '-'}</ResultFact>
         </dl>
       </section>
-      <p className="mx-auto mt-3 flex max-w-[720px] items-start justify-center gap-1.5 text-center text-[12.5px] text-[#64748b]">
-        <Info size={14} className="mt-0.5 shrink-0" aria-hidden="true" />{mappingText.noImageAfterEnd}
-      </p>
+      {completed && session.resultMapVersionId ? (
+        <section className={`${techPanelClass} mx-auto mt-4 max-w-[720px]`} aria-label="Bản đồ đã lưu">
+          <TechPanelHead
+            title="Bản đồ đã lưu"
+            description={session.resultVersionNumber ? `${session.areaName} · v${session.resultVersionNumber}` : session.areaName}
+          />
+          <div className="px-[18px] pb-4">
+            <MapPreview
+              mapVersionId={session.resultMapVersionId}
+              label={session.resultVersionNumber ? `${session.areaName} · v${session.resultVersionNumber}` : session.areaName}
+              maxHeightClassName="max-h-[520px]"
+            />
+          </div>
+        </section>
+      ) : (
+        <p className="mx-auto mt-3 flex max-w-[720px] items-start justify-center gap-1.5 text-center text-[12.5px] text-[#64748b]">
+          <Info size={14} className="mt-0.5 shrink-0" aria-hidden="true" />{mappingText.noImageAfterEnd}
+        </p>
+      )}
     </>
   )
 }

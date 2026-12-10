@@ -17,7 +17,10 @@ public sealed class GetMapPackageQueryHandler(IMapVersionRepository repository)
         }
         var map = await repository.FindMapVersionAsync(query.Id, true, ct)
             ?? throw new NotFoundException("Map version", query.Id);
-        return new(map.PackageFileName, map.PackageBytes,
+        var bytes = query.RequestingRobotCode is not null
+            ? map.PackageBytes
+            : MapPackageStamp.Stamp(map.PackageBytes, map.AreaKey, map.VersionNumber);
+        return new(map.PackageFileName, bytes,
             Convert.ToHexString(map.PackageSha256).ToLowerInvariant());
     }
 }
