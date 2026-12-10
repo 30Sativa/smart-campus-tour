@@ -140,6 +140,14 @@ function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, 
   // History only: the checks that once passed on this version, whichever robot holds it now.
   const passedChecks = [evidence, item.latestDeployment?.passed ? item.latestDeployment : null]
     .filter((check, index, all): check is NonNullable<typeof check> => Boolean(check) && all.findIndex(other => other?.id === check?.id) === index)
+  const assigned = areaAssignedRobot(area.versions)
+  const assignedRobotLabel = assigned
+    ? assigned.item.runningRobot && assigned.item.runningRobot.robotCode === assigned.robot.robotCode
+      ? robotLabel(assigned.item.runningRobot)
+      : 'displayName' in assigned.robot
+        ? robotLabel(assigned.robot)
+        : assigned.robot.robotCode
+    : null
   return (
     <Modal open size="lg" title={mapVersionLabel(map)} description={isLatest ? 'phiên bản mới nhất' : `phiên bản cũ, mới nhất là phiên bản ${area.latest.map.versionNumber}`} onClose={onClose}
       footer={<div className="flex flex-wrap justify-end gap-2">
@@ -206,7 +214,7 @@ function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, 
           })}
         </ul>
       </section>}
-      {(onRetireArea || onDeleteArea) && <AreaActions info={areaInfo} title={areaTitle} onClose={onClose} onRetireArea={onRetireArea} onDeleteArea={onDeleteArea} />}
+      {(onRetireArea || onDeleteArea) && <AreaActions info={areaInfo} title={areaTitle} assignedRobotLabel={assignedRobotLabel} onClose={onClose} onRetireArea={onRetireArea} onDeleteArea={onDeleteArea} />}
     </Modal>
   )
 }
@@ -215,9 +223,10 @@ function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, 
  * ADR-0097, at the foot of the area's detail: stop the whole area, and delete it only while the server says nothing
  * refers to it (`canDelete`). An area that has data says so instead of offering the delete.
  */
-function AreaActions({ info, title, onClose, onRetireArea, onDeleteArea }: {
+function AreaActions({ info, title, assignedRobotLabel, onClose, onRetireArea, onDeleteArea }: {
   info: AreaInfo
   title: string
+  assignedRobotLabel: string | null
   onClose: () => void
 } & Pick<Actions, 'onRetireArea' | 'onDeleteArea'>) {
   return (
@@ -227,7 +236,9 @@ function AreaActions({ info, title, onClose, onRetireArea, onDeleteArea }: {
         {onRetireArea && <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => { onClose(); onRetireArea(info.option, title) }}>Ngừng sử dụng khu vực</button>}
         {onDeleteArea && info.loaded && (info.option.canDelete
           ? <button type="button" className={buttonClass('danger', 'sm')} onClick={() => { onClose(); onDeleteArea(info.option, title) }}>Xóa khu vực</button>
-          : <span className="text-xs text-[#64748b]">Khu vực đã có dữ liệu, chỉ ngừng sử dụng được</span>)}
+          : assignedRobotLabel
+            ? <span className="text-xs text-[#7a2a20]">Hiện có robot {assignedRobotLabel} đang gán bản đồ, nên chưa thể ngừng sử dụng hoặc xóa khu vực.</span>
+            : <span className="text-xs text-[#64748b]">Khu vực đã có dữ liệu, chỉ ngừng sử dụng được</span>)}
       </div>
     </section>
   )
