@@ -424,6 +424,13 @@ describe('POI check by real robot UI', () => {
     expect(r4.getByText(/lệch 0,12 m · 4°/)).toBeInTheDocument()
   })
 
+  it('renders the server reason of a Deviated run, measured error first', async () => {
+    checkRunsView = makeCheckRunsView({ runs: [makeRun({ id: 'run-d', status: 'Deviated', distanceErrorM: 0.62, yawErrorDeg: 37,
+      failureMessage: 'Lệch 0,62 m / 37° (ngưỡng 0,50 m)', startedAt: '2026-12-09T03:20:00Z', finishedAt: '2026-12-09T03:21:00Z' })] })
+    renderApp('/technical/pois')
+    expect(await screen.findByText('Lệch 0,62 m / 37° (ngưỡng 0,50 m)')).toBeInTheDocument()
+  })
+
   it('renders Deviated (> 0.5 m / 20°), Failed, TimedOut, Cancelled with Chạy lại and run history table', async () => {
     const runs: PoiCheckRunView[] = [
       makeRun({ id: 'run-4', status: 'Deviated', distanceErrorM: 0.58, yawErrorDeg: 24, startedAt: '2026-12-09T03:20:00Z', finishedAt: '2026-12-09T03:21:00Z' }),
@@ -434,7 +441,7 @@ describe('POI check by real robot UI', () => {
 
     checkRunsView = makeCheckRunsView({ runs })
     const v1 = renderApp('/technical/pois')
-    expect(await screen.findByText('Lệch quá ngưỡng · 0,58 m · 24°')).toBeInTheDocument()
+    expect(await screen.findByText('Lệch 0,58 m / 24°')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Chạy lại' })).toBeEnabled()
 
     const historySection = within(screen.getByRole('region', { name: 'Lịch sử các lần chạy' }))
