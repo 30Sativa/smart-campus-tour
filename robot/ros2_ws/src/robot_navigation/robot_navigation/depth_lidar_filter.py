@@ -18,7 +18,9 @@ Planner: the marks of low things that stay put for ``wide_hold`` (1 s), widened 
 (``wide_min_range`` 0.70 m out, inside the field). No odom: none.
 
 Clearing: per azimuth bin, the nearest depth point 0.08-1.2 m high, else the farthest point the camera
-returned there, else nothing (NaN: no data, no claim); depth_scan_core.py. Nav2 clears along it.
+returned there, else nothing (NaN: no data, no claim); depth_scan_core.py. Nav2 clears along it. A bin that
+looks through the spot of a low thing marked earlier and now in the camera's blind zone (closer than
+``blind_depth``, 0.62 m) claims nothing either (depth_scan_core.blind_bins). No odom: no such memory.
 
 Releasing: a mark within ``attach_radius`` (0.45 m) of a LiDAR return when made came with that thing (a person's
 shoes beside their legs); once no LiDAR return has been near it for ``attach_release`` (1 s) it is cleared along rays
@@ -104,6 +106,9 @@ class DepthLidarFilter(Node):
         # ... and only for what stays put for 1 s (depth_scan_core.staying)
         self.wide_hold = float(p('wide_hold', 1.0).value)
         self.low_history = []
+        # bins looking through a low thing's spot the camera no longer sees do not clear (blind_bins)
+        self.blind_depth = float(p('blind_depth', 0.62).value)
+        self.blind_memory = {}
         self.static = {}
         self.scan = None
         self.odom = collections.deque(maxlen=60)          # ~2 s of the 30 Hz EKF
@@ -215,6 +220,7 @@ class DepthLidarFilter(Node):
         cam = chain(self.static, msg.header.frame_id, self.base)
         frame = chain(self.static, self.scan_frame, self.base)
         base = pts @ cam[0].T + cam[1] if cam is not None and len(pts) else np.zeros((0, 3))
+        ranges = None
         if cam is not None and frame is not None and is_level(frame):
             self._publish_scan(hdr.stamp, low_scan(base, frame, self.z_min, self.z_max, self.angle_min,
                                                           self.angle_max, self.increment, self.range_max))
