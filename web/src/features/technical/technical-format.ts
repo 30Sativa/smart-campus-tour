@@ -1,7 +1,7 @@
 import { ApiError, apiErrorDetail } from '../../api/client'
 import { formatDateTime, formatDayMonth, formatTime } from '../../components/ui/date-time'
 import type { StatusTone } from '../../components/ui/status-tone'
-import type { DeploymentCheck, MapVersion, MapVersionItem, PhysicalRobotConnectionStatus, PhysicalRobotOption, RobotCredentialView } from './api/technical'
+import type { BridgeVersionView, DeploymentCheck, MapVersion, MapVersionItem, PhysicalRobotConnectionStatus, PhysicalRobotOption, RobotCredentialView } from './api/technical'
 import type { MappingSessionView } from './api/mapping-sessions'
 
 export const connectionStatusLabel = (status: PhysicalRobotConnectionStatus) => ({
@@ -540,6 +540,7 @@ const MAPPING_END_REASON: Record<string, string> = {
   MAP_TOPIC_SILENT: 'Robot không còn nhận được bản đồ đang dựng nên không lưu được.',
   LAUNCH_FAILED: 'Robot không khởi động được chế độ quét bản đồ.',
   NAV_STOP_FAILED: 'Robot không tắt được điều hướng để bắt đầu quét.',
+  BAD_COMMAND: 'Lệnh không hợp lệ: bridge trên MiniPC không đọc được lệnh quét (thường do bridge cũ hơn máy chủ). Cập nhật bridge trên MiniPC rồi bắt đầu lại.',
   START_TIMEOUT: 'Robot không báo đã bắt đầu quét trong thời gian chờ.',
   STOP_TIMEOUT: 'Robot không báo đã lưu xong trong thời gian chờ.',
   ROBOT_LOST: 'Mất liên lạc với robot trong lúc quét.',
@@ -860,3 +861,24 @@ export function releaseInspectionError(error: unknown) {
 }
 
 export const stamp =(iso: string | null) => iso ? new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '-'
+
+/**
+ * ADR-0096: "Bridge <commit>" on the robot page, and a warning when the MiniPC runs a bridge older than this server needs.
+ * A robot that never reported a version is only flagged when the server has a minimum: then it is a bridge from before
+ * the version was reported (or one run from source), so nobody can tell whether it is new enough.
+ */
+export function bridgeVersionLine(bridge: BridgeVersionView | null | undefined): { text: string; warning: string | null; note: string | null } | null {
+  if (!bridge) return null
+  const needed = bridge.requiredCommit ? ` (cần ${bridge.requiredCommit} trở lên)` : ''
+  if (!bridge.commit) {
+    return {
+      text: 'Bridge chưa báo phiên bản',
+      warning: bridge.requiredCommit ? `Không biết MiniPC chạy bridge bản nào${needed}: bản cũ chưa báo phiên bản.` : null,
+      note: null,
+    }
+  }
+  const text = `Bridge ${bridge.commit}`
+  if (bridge.status === 'OUTDATED') return { text, warning: `MiniPC chạy bridge cũ hơn bản server cần${needed}.`, note: null }
+  if (bridge.status === 'UNVERIFIABLE') return { text, warning: null, note: 'Không so được với bản server cần.' }
+  return { text, warning: null, note: null }
+}

@@ -1,5 +1,11 @@
 # CampusTour database snapshots
 
+## v1.33 Robot bridge version (ADR-0096 bridge version)
+
+`backend/database/smart-campus-tour-schema-v1.33.sql` and `backend/database/patches/upgrade-v1.32-to-v1.33-bridge-version.sql` add nullable `BridgeCommit VARCHAR(40)` (short lowercase-hex git sha of the fleet_bridge runtime the robot last reported), `BridgeBuild INT` (commits since tag `robot-baseline-20261102` along main, from `git describe`; NULL when unknown) and `BridgeSeenAt DATETIMEOFFSET(3)` (server time the commit/build pair was first reported; written only when the pair changes) to `dbo.Robots`, with trusted `CK_Robots_BridgeVersion`: all three NULL, or `BridgeCommit` of 7..40 characters matching `[0-9a-f]` under `Latin1_General_BIN2` with no trailing blanks, `BridgeBuild` NULL or `>= 0`, and `BridgeSeenAt` set. Data: no backfill; existing robots keep NULL. The patch is rerunnable (a v1.33 database is only verified) and refuses any other version (THROW 51330) or a 1.33 marker without the required structure (THROW 51331). `upgrade-db.sh --upgrade-to-v1.33` applies it to v1.32 and chains it after the older patches.
+
+Runtime grants: `smart-campus-tour-runtime-permissions.sql` adds column `UPDATE (BridgeCommit, BridgeBuild, BridgeSeenAt)` on `dbo.Robots`; no whole-table UPDATE or DELETE. The check-only gate refuses a runtime without it. The v1.32 snapshot and its patch stay immutable.
+
 ## v1.31 Mapping first preview (ADR-0092 update)
 
 `backend/database/smart-campus-tour-schema-v1.31.sql` and `backend/database/patches/upgrade-v1.30-to-v1.31-mapping-first-preview.sql` add nullable `FirstPreviewAt DATETIMEOFFSET(3)` to `MappingSessions` with trusted `CK_MappingSessions_FirstPreview` (`FirstPreviewAt IS NULL OR LastPreviewAt IS NOT NULL`). The API sets it once, from the first accepted preview frame, in the same statement as the first `LastPreviewAt`. Data: no backfill; existing sessions keep NULL, including ones that already have `LastPreviewAt` (their first frame time was never stored). `upgrade-db.sh --upgrade-to-v1.31` applies it to v1.30 and chains it after the older patches.

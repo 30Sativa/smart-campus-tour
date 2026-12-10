@@ -67,4 +67,6 @@ public sealed record PhysicalRobotStatus(
     string? LastNavErrorCode = null,
     string? LastNavErrorMessage = null,
     DateTimeOffset? LastNavErrorAt = null,
-    NavStartGateView? NavStartGate = null);
+    NavStartGateView? NavStartGate = null,
+    // ADR-0096: which fleet_bridge runtime the robot last reported, and whether it is older than this server needs.
+    BridgeVersionView? Bridge = null);

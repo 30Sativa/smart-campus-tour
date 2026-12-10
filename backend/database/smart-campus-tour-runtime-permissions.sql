@@ -49,6 +49,8 @@ GRANT UPDATE (DisplayName) ON OBJECT::dbo.Robots TO campus_tour_app;
 GRANT UPDATE (LastHostId, LastHostname, HostSeenAt, HostMovedToRobotId, HostMovedAt) ON OBJECT::dbo.Robots TO campus_tour_app;
 -- v1.32: Nav2 StartNav/StopNav state on physical robots and PoiCheckRuns lifecycle (column-limited UPDATE, no DELETE).
 GRANT UPDATE (NavActive, NavChangedAt, LastNavErrorCode, LastNavErrorMessage, LastNavErrorAt) ON OBJECT::dbo.Robots TO campus_tour_app;
+-- v1.33 (ADR-0096 bridge version): fleet_bridge commit/build last reported by the robot (column-limited UPDATE).
+GRANT UPDATE (BridgeCommit, BridgeBuild, BridgeSeenAt) ON OBJECT::dbo.Robots TO campus_tour_app;
 GRANT SELECT, INSERT ON OBJECT::dbo.PoiCheckRuns TO campus_tour_app;
 GRANT UPDATE (Status, ArrivedX, ArrivedY, ArrivedYawDeg, DistanceErrorM, YawErrorDeg, FailureCode, FailureMessage,
     CameraConfirmedAt, CameraConfirmedByUserId, CameraNote, Result, FinishedAt) ON OBJECT::dbo.PoiCheckRuns TO campus_tour_app;

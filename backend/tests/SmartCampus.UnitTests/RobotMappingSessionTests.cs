@@ -225,6 +225,33 @@ public sealed class RobotMappingSessionTests
     }
 
     [Fact]
+    public async Task StartMapping_BadCommandFromDelivered_FailsTheSessionWithThatReason()
+    {
+        var world = new World();
+        await world.StartAsync();
+        var start = world.Sessions.Commands.Single(c => c.Kind == RobotCommandKinds.StartMapping);
+        start.Deliver(Guid.NewGuid(), T0); // delivered, never ACCEPTED: the bridge could not parse it
+
+        await world.RobotAnswersAsync(RobotCommandKinds.StartMapping, RobotCommandStates.Failed, MappingEndReasons.BadCommand);
+
+        Assert.Equal((RobotCommandStates.Failed, "BAD_COMMAND", (DateTimeOffset?)null), (start.State, start.ReasonCode, start.AcceptedAt));
+        Assert.Equal((MappingSessionStates.Failed, "BAD_COMMAND"), (world.Session.State, world.Session.EndReason));
+        Assert.DoesNotContain(world.Sessions.Commands, c => c.Kind == RobotCommandKinds.StopMapping);
+    }
+
+    [Fact]
+    public async Task StopMapping_BadCommand_FailsTheSavingSessionLikeAFailedSave()
+    {
+        var world = new World();
+        await world.ScanUntilSavingAsync();
+
+        await world.RobotAnswersAsync(RobotCommandKinds.StopMapping, RobotCommandStates.Failed, MappingEndReasons.BadCommand);
+
+        Assert.Equal((MappingSessionStates.Failed, "BAD_COMMAND"), (world.Session.State, world.Session.EndReason));
+        Assert.Null(world.Session.ResultMapVersionId);
+    }
+
+    [Fact]
     public async Task Cancel_WhileScanning_ClosesTheSession_AndQueuesADiscardStop()
     {
         var world = new World();

@@ -13,7 +13,8 @@ public sealed class ListPhysicalRobotsQueryHandler(
     IMappingSessionRepository? mappingSessions = null,
     IRobotCommandPollTracker? polls = null,
     Mapping.MappingSettings? mappingSettings = null,
-    IPoiCheckRunRepository? poiCheckRuns = null)
+    IPoiCheckRunRepository? poiCheckRuns = null,
+    BridgeVersionSettings? bridgeSettings = null)
     : IRequestHandler<ListPhysicalRobotsQuery, IReadOnlyList<PhysicalRobotStatus>>
 {
     public async Task<IReadOnlyList<PhysicalRobotStatus>> Handle(ListPhysicalRobotsQuery query, CancellationToken ct)
@@ -101,7 +102,8 @@ public sealed class ListPhysicalRobotsQueryHandler(
                 robot.LastNavErrorCode,
                 robot.LastNavErrorMessage,
                 robot.LastNavErrorAt,
-                navStartGate);
+                navStartGate,
+                BridgeVersion.View(robot, bridgeSettings ?? new BridgeVersionSettings()));
         }).ToArray();
     }
 

@@ -1168,6 +1168,10 @@ Operations Hub and thin SignalR projection adapter belong in Api, without an
 Infrastructure-to-Api reference. Application stays independent of SignalR and
 ROS types. The implemented bridge posts telemetry, polls Fleet Commands v1 and translates commands to ROS; it owns no
 booking, scheduling, assignment, or tour state machine.
+A polled command it cannot parse (unknown kind or malformed field) is answered `TERMINAL FAILED BAD_COMMAND` when
+its `commandId` is readable, never dropped silently (docs/contracts/fleet-commands/v1/README.md).
+Fleet Sync also carries the bridge's runtime `bridgeCommit`/`bridgeBuild` (optional, ADR-0096), stored on `dbo.Robots`
+(v1.33) and compared with `FleetCommands:MinBridgeBuild` for the robot page's "Bridge <commit>" and outdated warning.
 
 The following GoTo/Cancel and result shapes are reserved for M2. They are not
 Fleet Sync v1 DTOs or implemented endpoints. `?` denotes an

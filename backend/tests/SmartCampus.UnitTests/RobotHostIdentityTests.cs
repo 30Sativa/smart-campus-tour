@@ -355,6 +355,70 @@ public sealed class RobotHostIdentityTests
         Assert.Single(newHostNoHostnamePlan.AuditLogs);
     }
 
+    [Fact]
+    public async Task BridgeVersion_IsRecordedFromAcceptedAndRefusedReports_AndAMalformedOneIsIgnored()
+    {
+        var clock = new MutableClock(T0);
+        var recorder = new RecordingBridgeVersions();
+        var handler = new SyncFleetTelemetryHandler(new InMemoryTelemetryStore(), new NoopConfirmationStore(), clock,
+            NullLogger<SyncFleetTelemetryHandler>.Instance, bridgeVersions: recorder);
+
+        await handler.Handle(new SyncFleetTelemetry(Identity("amr_01"),
+            TelemetryReport("amr_01", T0) with { BridgeCommit = " 84ADBFEDDE ", BridgeBuild = 754 }, FakeHash, true), CancellationToken.None);
+        // Refused (map mismatch): an outdated bridge that cannot sync still shows which runtime it is.
+        await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(new SyncFleetTelemetry(Identity("amr_01"),
+            TelemetryReport("amr_01", T0.AddSeconds(1), seq: 2, mapKey: "other") with { BridgeCommit = "0ed399f0aa", BridgeBuild = -3 },
+            FakeHash, true), CancellationToken.None));
+        // Malformed commit: ignored, telemetry still accepted; no commit at all: nothing recorded.
+        var accepted = await handler.Handle(new SyncFleetTelemetry(Identity("amr_01"),
+            TelemetryReport("amr_01", T0.AddSeconds(2), seq: 3) with { BridgeCommit = "dev", BridgeBuild = 1 }, FakeHash, true), CancellationToken.None);
+        await handler.Handle(new SyncFleetTelemetry(Identity("amr_01"), TelemetryReport("amr_01", T0.AddSeconds(3), seq: 4), FakeHash, true),
+            CancellationToken.None);
+
+        Assert.False(accepted.Duplicate);
+        Assert.Equal([("amr_01", "84adbfedde", (int?)754), ("amr_01", "0ed399f0aa", null)], recorder.Calls);
+    }
+
+    [Theory]
+    [InlineData(null, null, null, BridgeVersionStatuses.Unreported)]
+    [InlineData(null, null, 910, BridgeVersionStatuses.Unreported)]
+    [InlineData("84adbfedde", 754, null, BridgeVersionStatuses.Current)]
+    [InlineData("84adbfedde", 754, 910, BridgeVersionStatuses.Outdated)]
+    [InlineData("0be05d3a12", 910, 910, BridgeVersionStatuses.Current)]
+    [InlineData("0ed399f0aa", 1076, 910, BridgeVersionStatuses.Current)]
+    [InlineData("abcdef0123", null, 910, BridgeVersionStatuses.Unverifiable)]
+    public void BridgeVersion_IsOutdatedOnlyWhenItsBuildIsBelowTheMinimum(string? commit, int? build, int? minimum, string expected)
+    {
+        var robot = MakeRobot("amr_01", "Robot Alpha");
+        (robot.BridgeCommit, robot.BridgeBuild, robot.BridgeSeenAt) = (commit, build, commit is null ? null : T0);
+        var settings = new BridgeVersionSettings(minimum is null ? null : "0be05d3a", minimum);
+
+        var view = BridgeVersion.View(robot, settings);
+
+        Assert.Equal((expected, commit, build, settings.MinBridgeCommit, minimum), (view.Status, view.Commit, view.Build, view.RequiredCommit, view.RequiredBuild));
+    }
+
+    [Fact]
+    public void BridgeVersionSettings_RefuseAMinimumThatCannotBeCompared()
+    {
+        Assert.Throws<InvalidOperationException>(() => new BridgeVersionSettings("0be05d3a", null));
+        Assert.Throws<InvalidOperationException>(() => new BridgeVersionSettings("main", 910));
+        Assert.Throws<InvalidOperationException>(() => new BridgeVersionSettings(null, -1));
+        Assert.Equal("0be05d3a", new BridgeVersionSettings(" 0BE05D3A ", 910).MinBridgeCommit);
+        Assert.Equal(910, new BridgeVersionSettings(null, 910).MinBridgeBuild);
+    }
+
+    private sealed class RecordingBridgeVersions : IRobotBridgeVersionRecorder
+    {
+        public List<(string, string, int?)> Calls { get; } = [];
+
+        public Task RecordAsync(string robotCode, string commit, int? build, DateTimeOffset seenAt, CancellationToken cancellationToken)
+        {
+            Calls.Add((robotCode, commit, build));
+            return Task.CompletedTask;
+        }
+    }
+
     private static Robot MakeRobot(string code, string displayName) => new()
     {
         Id = Guid.NewGuid(),

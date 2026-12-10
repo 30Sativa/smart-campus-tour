@@ -23,6 +23,7 @@ from tf2_ros import (
 
 from .command_worker import CommandWorkerConfig, create_command_path
 from .credentials import read_credential
+from .bridge_version import read_bridge_version
 from .host_identity import read_host_identity
 from .http_client import FleetCommandsHttpClient, FleetSyncHttpClient, commands_url_from_sync_url
 from .lifecycle import spin_until_worker_fatal
@@ -139,6 +140,9 @@ class FleetBridgeNode(Node):
 
         credential = read_credential(credential_path)
         self._host_identity = read_host_identity()
+        bridge_version = read_bridge_version()
+        self.get_logger().info(f'Bridge runtime commit {bridge_version.commit or "unknown (no PROVENANCE)"}, '
+                               f'build {bridge_version.build if bridge_version.build is not None else "unknown"}.')
         transport = FleetSyncHttpClient(backend_url, robot_code, credential, request_timeout_sec)
         config = WorkerConfig(
             robot_code=robot_code,
@@ -153,6 +157,8 @@ class FleetBridgeNode(Node):
             planned_path_change_m=float(self.get_parameter('planned_path_change_m').value),
             host_id=self._host_identity.host_id,
             hostname=self._host_identity.hostname,
+            bridge_commit=bridge_version.commit,
+            bridge_build=bridge_version.build,
         )
 
         self._observation_lock = threading.Lock()

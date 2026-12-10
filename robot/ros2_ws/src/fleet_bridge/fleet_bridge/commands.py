@@ -189,6 +189,19 @@ def parse_poll_response(body: object) -> AnyCommand | None:
                        parse_timestamp(command.get('acceptBy')))
 
 
+def readable_command(body: object) -> tuple[str | None, str]:
+    """(commandId, kind) of a poll body that parse_poll_response refused; commandId None when it is not a UUID."""
+    command = body.get('data', {}).get('command') if isinstance(body, dict) and isinstance(body.get('data'), dict) else None
+    if not isinstance(command, dict):
+        return None, '?'
+    kind = command.get('kind')
+    kind = kind[:40] if isinstance(kind, str) and kind.isprintable() else '?'
+    try:
+        return _uuid(command.get('commandId')), kind
+    except ValueError:
+        return None, kind
+
+
 def build_result(command_id: str, leg_id: str | None, stream_id: str, reported_at: datetime, phase: str,
                  outcome: str | None = None, reason: str | None = None,
                  payload: dict[str, object] | None = None,
@@ -472,6 +485,20 @@ class CommandExecutor:
                             if outcome == 'ARRIVED' and self._arrived_pose_provider is not None else None)
             self._add(build_result(active.command.command_id, active.command.leg_id, active.stream_id,
                                    self._now(), 'TERMINAL', outcome, reason, arrived_pose=arrived_pose))
+
+    def report_bad_command(self, command_id: str, kind: str, stream_id: str, error: str) -> bool:
+        """A delivered command this bridge cannot parse: answer TERMINAL FAILED BAD_COMMAND once instead of dropping it.
+
+        The backend takes the terminal from DELIVERED, so the operator sees why instead of waiting forever.
+        False when this commandId was already handled or reported.
+        """
+        with self._lock:
+            if command_id in self._seen:
+                return False
+            self._remember(command_id)
+            self._log(f'Command {command_id} ({kind}) cannot be parsed: {error}; reported FAILED BAD_COMMAND.')
+            self._add(build_result(command_id, None, stream_id, self._now(), 'TERMINAL', 'FAILED', 'BAD_COMMAND'))
+            return True
 
     def _reject(self, command: GoToCommand, stream_id: str, reason: str) -> None:
         self._log(f'GoTo {command.command_id} rejected: {reason}')

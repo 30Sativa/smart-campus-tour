@@ -163,6 +163,16 @@ export type PhysicalRobotOption = PhysicalRobotRegistration & {
   lastNavErrorMessage?: string | null
   lastNavErrorAt?: string | null
   navStartGate?: { allowed: boolean; reasonCode: string | null } | null
+  /** ADR-0096: the fleet_bridge runtime the robot last reported, compared with FleetCommands:MinBridgeBuild. */
+  bridge?: BridgeVersionView | null
+}
+export type BridgeVersionView = {
+  commit: string | null
+  build: number | null
+  seenAt: string | null
+  status: 'CURRENT' | 'OUTDATED' | 'UNVERIFIABLE' | 'UNREPORTED'
+  requiredCommit: string | null
+  requiredBuild: number | null
 }
 export type RobotNavCommandResult = {
   commandId: string

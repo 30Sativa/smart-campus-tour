@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Api.Controllers;
 using SmartCampus.Application.Common.Abstractions.FleetSync;
+using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.FleetSync.Commands.SyncFleetTelemetry;
 using SmartCampus.Application.Features.MapPoi;
 using SmartCampus.Application.Features.RobotDiagnostics.Commands.IngestRobotDiagnostics;
@@ -47,6 +48,49 @@ public sealed partial class RobotIntegritySqlTests
         var withHost = JsonSerializer.Deserialize<FleetSyncRequest>(withHostJson, jsonOpts)!.ToReport();
         Assert.Equal("DEADbeef12345678", withHost.HostId);
         Assert.Equal("amr-minipc-01", withHost.Hostname);
+    }
+
+    [Fact]
+    public void FleetSyncRequest_CarriesTheOptionalBridgeVersion()
+    {
+        var json = """
+            {"robotId":"amr_01","streamId":"11111111-1111-1111-1111-111111111111","seq":1,"reportedAt":"2026-12-10T03:00:00Z",
+             "mapKey":"campus-v1","frameId":"map","status":"IDLE","bridgeCommit":"84adbfedde","bridgeBuild":754}
+            """;
+        var report = JsonSerializer.Deserialize<FleetSyncRequest>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web))!.ToReport();
+        Assert.Equal(("84adbfedde", (int?)754), (report.BridgeCommit, report.BridgeBuild));
+    }
+
+    [SchemaV11Fact]
+    public async Task BridgeVersion_IsStoredOnChangeOnly_AndShownWithItsStatus()
+    {
+        await using var h = await Harness.Create();
+        var first = await h.Robot(First);
+        var stream = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+        FleetTelemetryReport Report(long seq, string? commit, int? build) =>
+            new(First, stream, seq, now.AddSeconds(seq), h.PilotMap.MapKey, h.PilotMap.FrameId, null, "IDLE", null, true, true, null, 95,
+                BridgeCommit: commit, BridgeBuild: build);
+        Task Sync(long seq, string? commit, int? build) => h.Send(new SyncFleetTelemetry(
+            new FleetRobotIdentity(First, "PHYSICAL", first.DisplayName, false, h.PilotMap.MapKey, h.PilotMap.FrameId),
+            Report(seq, commit, build), first.CredentialHash!, IsConnectionConfirmedForCredential: true));
+
+        await Sync(1, "84ADBFEDDE", 754);
+        var after = (await h.Send(new ListPhysicalRobotsQuery(false))).Single(r => r.RobotCode == First);
+        Assert.Equal(("84adbfedde", (int?)754, BridgeVersionStatuses.Current), (after.Bridge!.Commit, after.Bridge.Build, after.Bridge.Status));
+        Assert.NotNull(after.Bridge.SeenAt);
+
+        // The same pair again, or a report without one: no write, RowVersion unchanged.
+        await Sync(2, "84adbfedde", 754);
+        await Sync(3, null, null);
+        var same = (await h.Send(new ListPhysicalRobotsQuery(false))).Single(r => r.RobotCode == First);
+        Assert.Equal((after.RowVersion, after.Bridge.SeenAt), (same.RowVersion, same.Bridge!.SeenAt));
+
+        // A new runtime replaces it; a commit without a build clears the build.
+        await Sync(4, "0ed399f0aa", null);
+        var updated = (await h.Send(new ListPhysicalRobotsQuery(false))).Single(r => r.RobotCode == First);
+        Assert.Equal(("0ed399f0aa", (int?)null), (updated.Bridge!.Commit, updated.Bridge.Build));
+        Assert.NotEqual(after.RowVersion, updated.RowVersion);
     }
 
     [SchemaV11Fact]

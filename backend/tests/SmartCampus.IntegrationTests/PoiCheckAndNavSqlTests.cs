@@ -186,6 +186,16 @@ public sealed class PoiCheckAndNavSqlTests
             await SendInScope(new ReportCommandResultCommand(RobotCode, loadPoll.Command.Id, null, loadStream,
                 CommandResultPhases.Terminal, RobotCommandStates.Arrived, null, new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero)));
 
+            // A POI is only prepared on a map version with a passing deployment check (MapPreparationEligibility).
+            // Written in SQL as TourReadySqlTests does: a PASS through the command needs a live report after MapLoadedAt.
+            await db.ExecuteAsync($"""
+                INSERT dbo.MapDeploymentChecks(Id, MapVersionId, RobotId, PackageSha256, LocalizationPassed, DisplayPassed, EvidenceNote,
+                    CheckedByUserId, RequestId, RequestHash, CheckedAt)
+                SELECT NEWID(), map.Id, robot.Id, map.PackageSha256, 1, 1, N'Kiểm tra triển khai.', '{techId}', NEWID(),
+                    HASHBYTES('SHA2_256', N'deployment-check'), '{provider.GetRequiredService<TimeProvider>().GetUtcNow():O}'
+                FROM dbo.MapVersions map CROSS JOIN dbo.Robots robot WHERE map.Id = '{map.Id}' AND robot.Id = '{actualRobotId}';
+                """);
+
             var poi = await SendInScope(new CreatePoiProposalCommand(staffId, new CreatePoiProposalRequest(
                 Guid.NewGuid(),
                 new PoiProposalDraft(map.Id, "Cổng chính", "Điểm đón", null, 1.0m, 2.0m, 0.0m, "FRONT"),
@@ -233,7 +243,8 @@ public sealed class PoiCheckAndNavSqlTests
                 var pgm = zip.CreateEntry("map.pgm");
                 using var bw = new BinaryWriter(pgm.Open());
                 bw.Write(Encoding.ASCII.GetBytes("P5\n200 200\n255\n"));
-                bw.Write(new byte[200 * 200]);
+                // 254 = free (negate 0): an all-zero image is every cell occupied, which POI validation refuses.
+                bw.Write(Enumerable.Repeat((byte)254, 200 * 200).ToArray());
             }
             return ms.ToArray();
         }

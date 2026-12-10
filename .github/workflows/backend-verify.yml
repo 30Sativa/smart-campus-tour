@@ -15,7 +15,7 @@ concurrency:
 # ARG VERSION in backend/Dockerfile.db-init; backend/scripts/test-schema-version-consistency.py
 # fails PR verification when any copy drifts.
 env:
-  DATABASE_SCHEMA_VERSION: "1.32"
+  DATABASE_SCHEMA_VERSION: "1.33"
 
 jobs:
   changes:
