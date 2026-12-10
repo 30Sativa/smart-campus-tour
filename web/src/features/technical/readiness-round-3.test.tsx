@@ -58,7 +58,15 @@ function api(url: URL) {
           mapAreaName: 'Tầng 6', mapVersionNumber: 1, readyRobotId: null, readyRobotCode: null, readyRobotDisplayName: null, runs: [],
         })
   }
+  if (url.pathname.match(/\/api\/technical\/route-revisions\/[^/]+\/test-runs$/)) {
+    return ok({
+      routeRevisionId: 'rev-1', canStart: true, blockerCode: null, blockerMessage: null, unverifiedPois: [],
+      readyRobotId: 'robot-1', readyRobotCode: 'amr_01', readyRobotDisplayName: 'Robot tham quan tầng 6', mapAreaName: 'Tầng 6', mapVersionNumber: 1, runs: [],
+    })
+  }
+  if (url.pathname.endsWith('/leg-evidence')) return ok({ routeRevisionId: 'rev-1', legs: [] })
   switch (url.pathname) {
+    case '/api/routes/route-1/revisions': return ok(route)
     case '/api/maps/versions': return ok([mapItem(tang6), mapItem(test123)])
     case '/api/technical/map-areas': return ok([{ areaKey: 'tang-6', displayName: 'Tầng 6' }, { areaKey: 'test123', displayName: 'Tầng 6' }])
     case '/api/technical/physical-robots': return ok(robots)
@@ -209,7 +217,8 @@ describe('preparing a robot from a POI check and coming back', () => {
   it('reopens the route test from ?route= and clears it', async () => {
     robots = [readyRobot]
     renderAt('/technical/route-tests?route=rev-1')
-    expect(await screen.findByRole('dialog', { name: 'Chạy thử Tuyến tầng 6' })).toBeInTheDocument()
+    const view = within(await screen.findByRole('region', { name: 'Kết quả Tuyến tầng 6' }))
+    expect(await view.findByRole('button', { name: 'Chạy thử tuyến' })).toBeEnabled()
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/technical\/route-tests$/)
   })
 
