@@ -41,6 +41,10 @@ const squareMetres = (cells: number, resolution: number) =>
 export function scanStatusLine(session: MappingSessionView, now: number): ScanStatusLine | null {
   if (session.state !== 'RUNNING' && session.state !== 'SAVING') return null
   const start = session.startCommand
+  if (start && COMMAND_FAILED.has(start.status) && start.failureReason === 'BAD_COMMAND') {
+    // The bridge could not read the command at all: retrying the same bridge cannot help.
+    return { kind: 'start_failed', tone: 'danger', text: 'Không bật được chế độ quét: lệnh không hợp lệ', hint: { before: 'Cập nhật bridge trên MiniPC rồi bắt đầu lại.' } }
+  }
   if (start && COMMAND_FAILED.has(start.status)) {
     return { kind: 'start_failed', tone: 'danger', text: `Không bật được chế độ quét: ${mappingCommandFailureText(start.failureReason || start.status)}`, hint: { before: 'Hủy phiên rồi bắt đầu lại.' } }
   }
