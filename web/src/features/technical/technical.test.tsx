@@ -1115,7 +1115,7 @@ describe('Technical Staff API integration', () => {
     const done = within(await screen.findByRole('dialog', { name: 'Đã đăng ký robot' }))
     expect(within(done.getByRole('region', { name: 'Mã robot' })).getByText('amr_02')).toBeInTheDocument()
     expect(done.getByText('Dán nhãn mã này lên robot. Bước tiếp theo: cài Danh tính MiniPC trong Thiết lập.')).toBeInTheDocument()
-    fireEvent.click(done.getByRole('button', { name: 'Sao chép mã robot' }))
+    fireEvent.click(done.getByRole('button', { name: 'Sao chép mã' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('amr_02'))
     const post = requests.find(item => item.url.pathname === '/api/technical/physical-robots' && item.init?.method === 'POST')!
     expect(JSON.parse(String(post.init?.body))).toEqual({ displayName: 'AMR mới' })
