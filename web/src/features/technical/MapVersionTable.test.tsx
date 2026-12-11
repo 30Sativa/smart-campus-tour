@@ -116,7 +116,8 @@ describe('MapVersionTable', () => {
     const newest = screen.getByRole('dialog', { name: 'A · v2' })
     expect(newest).toHaveTextContent('AMR 07 đang chạy phiên bản 1.')
     expect(newest).toHaveTextContent('Chưa robot nào dùng phiên bản này. Gán bản đồ ở bước thiết lập của robot trong trang Robot.')
-    expect(within(newest).getByRole('link', { name: 'Mở trang Robot' })).toHaveAttribute('href', '/technical/robots')
+    // Straight into that robot's Bản đồ dialog with the version being viewed chosen.
+    expect(within(newest).getByRole('link', { name: 'Mở thiết lập robot' })).toHaveAttribute('href', '/technical/robots?robot=amr_07&mapVersion=a-2')
     fireEvent.click(screen.getByRole('button', { name: 'Xem phiên bản 1' }))
     const detail = screen.getByRole('dialog', { name: 'A · v1' })
     expect(detail).toHaveTextContent('Robot đang dùng: AMR 07 (amr_07)')

@@ -2,6 +2,7 @@
 // Lucian UX/UI Prompt #273 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#273
 import { useId, useState, type KeyboardEvent } from 'react'
 import { Link } from 'react-router'
+import { robotMapLinkPath } from './robot-readiness'
 import { Ban, ChevronDown, ChevronUp, Download, Eye, Radar, Trash2, Upload, X } from 'lucide-react'
 import { Pagination, SearchField } from '../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../components/ui/ui-classes'
@@ -202,14 +203,14 @@ function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, 
                     {runningRobot && runningRobot.readiness.state !== 'READY' && runningRobot.readiness.reason && <span className="mt-1 block text-xs text-amber-800">{runningRobot.readiness.reason}</span>}
                     <span className="mt-1 block text-xs text-[#64748b]">
                       {mapText.unassignOnRobotPage}{' '}
-                      <Link to="/technical/robots" className="font-semibold text-[#285c7d] underline-offset-2 hover:underline">{mapText.openRobotsPage}</Link>
+                      <RobotSetupLink robotCode={(runningRobot ?? assignedVersionRobot)?.robotCode} mapVersionId={map.id} />
                     </span>
                   </>
                   : <>
                     {area.running && <span className="block text-xs text-[#475569]">{robotLabel(area.running.robot)} đang chạy phiên bản {area.running.versionNumber}.</span>}
                     <span className="block text-xs text-[#64748b]">
                       {mapText.noRobotUsingMap}{' '}
-                      <Link to="/technical/robots" className="font-semibold text-[#285c7d] underline-offset-2 hover:underline">{mapText.openRobotsPage}</Link>
+                      <RobotSetupLink robotCode={area.running?.robot.robotCode} mapVersionId={map.id} />
                     </span>
                   </>}
               </DetailFact>
@@ -474,4 +475,15 @@ export function MapVersionTable({ items, initialMapVersionId, filter, onClearFil
       )}
     </section>
   )
+}
+
+/**
+ * From a version's detail to the robot that holds its area: its "Bản đồ" dialog opens on the Robot page with this
+ * version chosen. With no such robot, the Robot page itself.
+ */
+function RobotSetupLink({ robotCode, mapVersionId }: { robotCode: string | undefined; mapVersionId: string }) {
+  const className = 'font-semibold text-[#285c7d] underline-offset-2 hover:underline'
+  return robotCode
+    ? <Link to={robotMapLinkPath(robotCode, mapVersionId)} className={className}>{mapText.openRobotSetup}</Link>
+    : <Link to="/technical/robots" className={className}>{mapText.openRobotsPage}</Link>
 }

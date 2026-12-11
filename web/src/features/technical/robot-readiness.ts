@@ -48,6 +48,14 @@ export function robotSetupPath(robotId: string, mapVersionId?: string, returnTo?
   return `/technical/robots?robot=${encodeURIComponent(robotId)}${mapVersionId ? `&map=${encodeURIComponent(mapVersionId)}` : ''}${back ? `&returnTo=${encodeURIComponent(back)}` : ''}`
 }
 
+/**
+ * The map page's way into a robot's map: `/technical/robots?robot=<code>&mapVersion=<id>` opens that robot's "Bản đồ"
+ * dialog with the version already chosen (the robot page accepts the robot's code or id).
+ */
+export function robotMapLinkPath(robotCode: string, mapVersionId: string) {
+  return `/technical/robots?robot=${encodeURIComponent(robotCode)}&mapVersion=${encodeURIComponent(mapVersionId)}`
+}
+
 /** The robot page with only `returnTo`, when no single robot is preselected for this map. */
 export function robotsReturnPath(returnTo?: string) {
   const back = technicalReturnPath(returnTo)
@@ -82,35 +90,43 @@ export function pollAgo(lastPollAt: string, now: number): string {
   return seconds < 60 ? `${seconds} giây trước` : formatRelative(lastPollAt, now)
 }
 
+/** One reason a robot cannot scan; `assigned` is the one followed by "Bỏ gán", `offline` the connection. */
+export type ScanReason = { kind: 'no_key' | 'offline' | 'assigned' | 'scanning' | 'in_tour' | 'other'; text: string }
+
 /**
  * One robot in the scan picker: selectable with its connection ("online N giây trước", when the server sends
- * `lastPollAt`), or greyed with the reason beside its name. `assigned` rows also offer "Bỏ gán".
+ * `lastPollAt`), or greyed with EVERY reason beside its name (joined with " · " by the dialog). `assigned` rows also
+ * offer "Bỏ gán".
  */
 export type ScanRobotRow =
   | { selectable: true; online: string | null }
-  | { selectable: false; reason: string; assigned: boolean }
+  | { selectable: false; reasons: ScanReason[]; reason: string; assigned: boolean }
+
+/** Joins the reasons the way the picker prints them. */
+export const scanReasonText = (reasons: ScanReason[]) => reasons.map(item => item.text).join(' · ')
 
 /**
- * Who may scan (ADR-0092), only to shape the list; the server checks again on submit. Order: what the robot is busy
- * with, its key, the map it holds, its connection (the 30 s rule, re-judged every second because poll ages move between
- * refetches), then any other refusal the server already gave in `mappingStart`. A deactivated robot is not listed.
- * Without `lastPollAt`/`mappingStart` (older server) a robot is not greyed for its connection.
+ * Who may scan (ADR-0092), only to shape the list; the server checks again on submit. Every reason is listed, none
+ * hidden behind another, in this order: no key · connection (the 30 s rule, re-judged every second because poll ages
+ * move between refetches) · the map it holds · scanning · in a Tour. A refusal the server already gave in
+ * `mappingStart` is shown only when none of those explains it. A deactivated robot is not listed. Without
+ * `lastPollAt`/`mappingStart` (older server) a robot is greyed for its connection only when it never confirmed its key.
  */
 export function scanRobotRow(robot: PhysicalRobotOption, now: number, assignedMapLabel: () => string): ScanRobotRow | null {
   if (robot.deactivatedAt) return null
-  const greyed = (reason: string, assigned = false): ScanRobotRow => ({ selectable: false, reason, assigned })
-  if (robot.activeMappingSession) return greyed(mappingText.scanReason.scanning)
-  if (robot.currentTourId) return greyed(mappingText.scanReason.in_tour)
-  if (robot.credentialStatus !== undefined && robot.credentialStatus !== 'ACTIVE') return greyed(mappingText.scanReason.no_key)
-  if (robot.credentialStatus !== 'ACTIVE' || !robot.firstAcceptedSyncAt) return greyed(mappingStartBlockText('ROBOT_CREDENTIAL_NOT_CONFIRMED', null))
-  if (robot.assignedMapVersionId) return greyed(mappingText.scanReason.assigned(assignedMapLabel()), true)
-  if (robot.lastPollAt !== undefined) {
-    if (!robot.lastPollAt) return greyed(mappingText.scanReason.offline(null))
-    if (now - Date.parse(robot.lastPollAt) > ROBOT_OFFLINE_AFTER_MS) return greyed(mappingText.scanReason.offline(formatTime(robot.lastPollAt)))
-  }
-  if (robot.mappingStart && !robot.mappingStart.allowed) {
+  const reasons: ScanReason[] = []
+  if (robot.credentialStatus !== undefined && robot.credentialStatus !== 'ACTIVE') reasons.push({ kind: 'no_key', text: mappingText.scanReason.no_key })
+  if (robot.lastPollAt !== undefined && !robot.lastPollAt) reasons.push({ kind: 'offline', text: mappingText.scanReason.offline(null) })
+  else if (robot.lastPollAt && now - Date.parse(robot.lastPollAt) > ROBOT_OFFLINE_AFTER_MS) reasons.push({ kind: 'offline', text: mappingText.scanReason.offline(formatTime(robot.lastPollAt)) })
+  else if (robot.credentialStatus !== undefined && robot.credentialStatus === 'ACTIVE' && !robot.firstAcceptedSyncAt) reasons.push({ kind: 'offline', text: mappingStartBlockText('ROBOT_CREDENTIAL_NOT_CONFIRMED', null) })
+  else if (robot.credentialStatus === undefined && !robot.firstAcceptedSyncAt) reasons.push({ kind: 'offline', text: mappingStartBlockText('ROBOT_CREDENTIAL_NOT_CONFIRMED', null) })
+  if (robot.assignedMapVersionId) reasons.push({ kind: 'assigned', text: mappingText.scanReason.assigned(assignedMapLabel()) })
+  if (robot.activeMappingSession) reasons.push({ kind: 'scanning', text: mappingText.scanReason.scanning })
+  if (robot.currentTourId) reasons.push({ kind: 'in_tour', text: mappingText.scanReason.in_tour })
+  if (!reasons.length && robot.mappingStart && !robot.mappingStart.allowed) {
     const code = robot.mappingStart.reasonCode ?? 'UNKNOWN'
-    return greyed(mappingStartBlockText(code, robot.lastPollAt ? pollAgo(robot.lastPollAt, now) : null), code === 'ROBOT_MAP_ASSIGNED')
+    reasons.push({ kind: code === 'ROBOT_MAP_ASSIGNED' ? 'assigned' : 'other', text: mappingStartBlockText(code, robot.lastPollAt ? pollAgo(robot.lastPollAt, now) : null) })
   }
+  if (reasons.length) return { selectable: false, reasons, reason: scanReasonText(reasons), assigned: reasons.some(item => item.kind === 'assigned') }
   return { selectable: true, online: robot.lastPollAt ? pollAgo(robot.lastPollAt, now) : null }
 }
