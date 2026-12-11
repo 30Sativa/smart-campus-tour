@@ -369,6 +369,28 @@
   .st .st-tw[data-layout='console'] .st-tw__feed li { align-items: flex-start; padding: 6px 10px 6px 6px; border-radius: var(--st-radius); white-space: normal; line-height: 1.5; }
   .st .st-tw[data-layout='console'] .st-tw__feedtext time { display: block; margin: 0; font-size: 11px; }
   .st .st-tw[data-layout='console'] .st-tw__mine { flex-wrap: wrap; margin: 12px 0 0; padding: 12px 0 0; border-top: 1px solid var(--st-line); border-left: 0; }
+  /* "Hỏi AI" and "Hướng dẫn viên" (owner request 11/12/2026): the camera shrinks to a thumbnail inside its bar, so the
+     conversation gets the column. The picture stays the same element, only sized down, so the stream keeps playing. */
+  .st .st-tw[data-cam='mini'] .st-tw__lensbar { height: 64px; padding-left: 112px; border-radius: var(--st-card-radius); }
+  .st .st-tw[data-cam='mini'] .st-tw__lensname { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; column-gap: 8px; row-gap: 2px; white-space: nowrap; }
+  .st .st-tw[data-cam='mini'] .st-tw__lensname small { grid-column: 2; overflow: hidden; color: var(--st-secondary); font-size: var(--st-font-xs); font-weight: 500; text-overflow: ellipsis; }
+  .st .st-tw[data-cam='mini'] .st-tw__lens { grid-area: bar; z-index: 1; align-self: center; justify-self: start; width: 88px; margin-left: 12px; border: 0; border-radius: 6px; box-shadow: none; }
+  .st .st-tw[data-cam='mini'] .st-tw__lens :is(.st-video__top, .st-video__bottom, .st-video__overlay, .st-video__notice) { display: none; }
+  /* The open tab scrolls in one place only: the messages. The field stays at the foot of the column. */
+  .st .st-tw[data-layout='console'] .st-tw__panel:is([data-tab='ai'], [data-tab='talk']) .st-e-body { display: flex; flex-direction: column; overflow: hidden; }
+  .st .st-tw[data-layout='console'] .st-tw__panel:is([data-tab='ai'], [data-tab='talk']) .st-ai__msgs { min-height: 0; }
+  /* The greeting is short in the column: no badge, the topics as one row of chips (the question stays the chip's name). */
+  .st .st-tw[data-layout='console'] .st-ai__welcome { gap: 4px; padding: 4px 0; }
+  .st .st-tw[data-layout='console'] .st-ai__welcome-icon { display: none; }
+  .st .st-tw[data-layout='console'] .st-ai__topics { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 8px; }
+  .st .st-tw[data-layout='console'] .st-ai__topic { display: inline-flex; gap: 6px; min-height: 36px; padding: 6px 12px; border-radius: 999px; }
+  .st .st-tw[data-layout='console'] .st-ai__topic-q { display: none; }
+  /* The tabs keep one short line in the column (icon beside the name), and the assistant's head sits tighter, so the
+     messages keep the height. */
+  .st .st-tw[data-layout='console'] .st-tw__panel .st-e-tabs { --tab-h: 40px; }
+  .st .st-tw[data-layout='console'] .st-tw__panel .st-e-tabs button { flex-direction: row; gap: 6px; padding: 0 4px; text-align: left; }
+  .st .st-tw[data-layout='console'] .st-tw__panel .st-ai__head { gap: 10px; padding-bottom: 10px; }
+  .st .st-tw[data-layout='console'] .st-tw__panel .st-ai__logo { width: 32px; height: 32px; }
 }
 @keyframes st-tw-toast {
   0% { opacity: 0; transform: translateY(8px); }
