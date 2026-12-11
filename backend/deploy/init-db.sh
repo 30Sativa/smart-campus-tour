@@ -13,7 +13,8 @@ if [[ "$mode" == --bootstrap && ! ${SQL_APP_PASSWORD:-} =~ ^[A-Za-z0-9!_-]{32,12
 fi
 : "${SQLCMDPASSWORD:?SQL admin password is required}"
 sql=(/opt/mssql-tools18/bin/sqlcmd -S sqlserver -U sa -C -b -l 15 -r 1)
-schema_hash=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.33.sql | sha256sum | cut -d ' ' -f 1)
+schema_hash=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.34.sql | sha256sum | cut -d ' ' -f 1)
+schema_hash_v133=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.33.sql | sha256sum | cut -d ' ' -f 1)
 schema_hash_v132=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.32.sql | sha256sum | cut -d ' ' -f 1)
 schema_hash_v131=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.31.sql | sha256sum | cut -d ' ' -f 1)
 schema_hash_v130=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.30.sql | sha256sum | cut -d ' ' -f 1)
@@ -43,7 +44,7 @@ schema_hash_v16=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.6.sql | sh
 schema_hash_v17=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.7.sql | sha256sum | cut -d ' ' -f 1)
 schema_hash_v15=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.5.sql | sha256sum | cut -d ' ' -f 1)
 schema_hash_v14=$(sed 's/\r$//' /database/smart-campus-tour-schema-v1.4.sql | sha256sum | cut -d ' ' -f 1)
-export SchemaHash="$schema_hash" SchemaHashV132="$schema_hash_v132" SchemaHashV131="$schema_hash_v131" SchemaHashV130="$schema_hash_v130" SchemaHashV129="$schema_hash_v129" SchemaHashV128="$schema_hash_v128" SchemaHashV127="$schema_hash_v127" SchemaHashV126="$schema_hash_v126" SchemaHashV125="$schema_hash_v125" SchemaHashV124="$schema_hash_v124" SchemaHashV123="$schema_hash_v123" SchemaHashV122="$schema_hash_v122" SchemaHashV121="$schema_hash_v121" SchemaHashV120="$schema_hash_v120" SchemaHashV119="$schema_hash_v119" SchemaHashV118="$schema_hash_v118" SchemaHashV117="$schema_hash_v117" SchemaHashV116="$schema_hash_v116" SchemaHashV115="$schema_hash_v115" SchemaHashV114="$schema_hash_v114" SchemaHashV113="$schema_hash_v113" SchemaHashV112="$schema_hash_v112" SchemaHashV111="$schema_hash_v111" SchemaHashV110="$schema_hash_v110" SchemaHashV19="$schema_hash_v19" SchemaHashV18="$schema_hash_v18" SchemaHashV17="$schema_hash_v17" SchemaHashV16="$schema_hash_v16" SchemaHashV15="$schema_hash_v15" SchemaHashV14="$schema_hash_v14" AppPassword="${SQL_APP_PASSWORD:-}"
+export SchemaHash="$schema_hash" SchemaHashV133="$schema_hash_v133" SchemaHashV132="$schema_hash_v132" SchemaHashV131="$schema_hash_v131" SchemaHashV130="$schema_hash_v130" SchemaHashV129="$schema_hash_v129" SchemaHashV128="$schema_hash_v128" SchemaHashV127="$schema_hash_v127" SchemaHashV126="$schema_hash_v126" SchemaHashV125="$schema_hash_v125" SchemaHashV124="$schema_hash_v124" SchemaHashV123="$schema_hash_v123" SchemaHashV122="$schema_hash_v122" SchemaHashV121="$schema_hash_v121" SchemaHashV120="$schema_hash_v120" SchemaHashV119="$schema_hash_v119" SchemaHashV118="$schema_hash_v118" SchemaHashV117="$schema_hash_v117" SchemaHashV116="$schema_hash_v116" SchemaHashV115="$schema_hash_v115" SchemaHashV114="$schema_hash_v114" SchemaHashV113="$schema_hash_v113" SchemaHashV112="$schema_hash_v112" SchemaHashV111="$schema_hash_v111" SchemaHashV110="$schema_hash_v110" SchemaHashV19="$schema_hash_v19" SchemaHashV18="$schema_hash_v18" SchemaHashV17="$schema_hash_v17" SchemaHashV16="$schema_hash_v16" SchemaHashV15="$schema_hash_v15" SchemaHashV14="$schema_hash_v14" AppPassword="${SQL_APP_PASSWORD:-}"
 
 database_exists=$("${sql[@]}" -d master -h -1 -W -Q "SET NOCOUNT ON; SELECT CASE WHEN DB_ID(N'SmartCampusTourV11') IS NULL THEN 0 ELSE 1 END;" | tr -d '\r\n ')
 if [[ "$database_exists" == 0 ]]; then
@@ -64,18 +65,18 @@ if [[ "$state" == EMPTY ]]; then
 SET XACT_ABORT ON;
 BEGIN TRANSACTION;
 GO
-  :r /database/smart-campus-tour-schema-v1.33.sql
+  :r /database/smart-campus-tour-schema-v1.34.sql
 :r /database/smart-campus-tour-permissions.sql
   :r /database/smart-campus-tour-map-poi-permissions.sql
   :r /database/smart-campus-tour-route-revision-permissions.sql
 EXEC sys.sp_addextendedproperty @name=N'CampusTourBootstrapHash', @value=N'$(SchemaHash)';
-EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.33';
+EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.34';
 COMMIT TRANSACTION;
 GO
 SQL
 elif [[ "$state" != READY ]]; then
   if [[ "$state" == UPGRADE_REQUIRED ]]; then
-    echo 'Database schema is older than v1.33. Stop the deployment and follow the reviewed, backed-up Database First upgrade path; this initializer never migrates existing data.' >&2
+    echo 'Database schema is older than v1.34. Stop the deployment and follow the reviewed, backed-up Database First upgrade path; this initializer never migrates existing data.' >&2
     exit 1
   fi
   echo 'Unexpected database bootstrap state.' >&2
@@ -266,7 +267,64 @@ if [[ "$mode" == --check-only ]]; then
        OR HAS_PERMS_BY_NAME(N'dbo.PoiCheckRuns',N'OBJECT',N'DELETE') = 1
        OR HAS_PERMS_BY_NAME(N'dbo.Robots',N'OBJECT',N'UPDATE',N'NavActive',N'COLUMN') <> 1
        THROW 51005, 'Runtime nav and POI check run grants are incomplete or too broad; update runtime grants through the controlled v1.32 upgrade/regrant before API deployment.', 1;
+    IF HAS_PERMS_BY_NAME(N'dbo.PoiCheckRuns',N'OBJECT',N'UPDATE',N'PhotoRef',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestRuns',N'OBJECT',N'SELECT') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestRuns',N'OBJECT',N'INSERT') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestRuns',N'OBJECT',N'UPDATE',N'Status',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestRuns',N'OBJECT',N'UPDATE',N'CurrentLegIndex',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestRuns',N'OBJECT',N'UPDATE',N'FailureCode',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestRuns',N'OBJECT',N'UPDATE',N'FailureMessage',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestRuns',N'OBJECT',N'UPDATE',N'FinishedAt',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestRuns',N'OBJECT',N'UPDATE',N'RouteTestRunId',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestRuns',N'OBJECT',N'UPDATE',N'RouteRevisionId',N'COLUMN') = 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestRuns',N'OBJECT',N'UPDATE',N'RobotId',N'COLUMN') = 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestRuns',N'OBJECT',N'UPDATE',N'StartedAt',N'COLUMN') = 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestRuns',N'OBJECT',N'UPDATE') = 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestRuns',N'OBJECT',N'DELETE') = 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestLegs',N'OBJECT',N'SELECT') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestLegs',N'OBJECT',N'INSERT') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestLegs',N'OBJECT',N'UPDATE',N'RobotCommandId',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestLegs',N'OBJECT',N'UPDATE',N'Status',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestLegs',N'OBJECT',N'UPDATE',N'ArrivedX',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestLegs',N'OBJECT',N'UPDATE',N'ArrivedY',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestLegs',N'OBJECT',N'UPDATE',N'DistanceErrorM',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestLegs',N'OBJECT',N'UPDATE',N'StartedAt',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestLegs',N'OBJECT',N'UPDATE',N'FinishedAt',N'COLUMN') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestLegs',N'OBJECT',N'UPDATE',N'RunId',N'COLUMN') = 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestLegs',N'OBJECT',N'UPDATE',N'LegIndex',N'COLUMN') = 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestLegs',N'OBJECT',N'UPDATE',N'TargetX',N'COLUMN') = 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestLegs',N'OBJECT',N'UPDATE') = 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteRobotTestLegs',N'OBJECT',N'DELETE') = 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RobotLegEvidence',N'OBJECT',N'SELECT') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RobotLegEvidence',N'OBJECT',N'INSERT') <> 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RobotLegEvidence',N'OBJECT',N'UPDATE',N'DistanceErrorM',N'COLUMN') = 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RobotLegEvidence',N'OBJECT',N'UPDATE',N'Within',N'COLUMN') = 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RobotLegEvidence',N'OBJECT',N'UPDATE') = 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RobotLegEvidence',N'OBJECT',N'DELETE') = 1
+       OR HAS_PERMS_BY_NAME(N'dbo.RouteTestRuns',N'OBJECT',N'UPDATE',N'VerificationMethod',N'COLUMN') = 1
+       THROW 51005, 'Runtime route robot test and POI check photo grants are incomplete or too broad; update runtime grants through the controlled v1.34 upgrade/regrant before API deployment.', 1;
     REVERT;
+    IF EXISTS (SELECT 1 FROM sys.database_permissions p
+      WHERE p.grantee_principal_id IN (DATABASE_PRINCIPAL_ID(N'campus_tour_app'), DATABASE_PRINCIPAL_ID(N'smartcampus_api'))
+        AND p.class=1 AND p.state IN ('G','W')
+        AND ((p.permission_name=N'UPDATE' AND ((p.major_id=OBJECT_ID(N'dbo.RouteRobotTestRuns') AND p.minor_id NOT IN (
+                COLUMNPROPERTY(OBJECT_ID(N'dbo.RouteRobotTestRuns'),N'Status','ColumnId'),
+                COLUMNPROPERTY(OBJECT_ID(N'dbo.RouteRobotTestRuns'),N'CurrentLegIndex','ColumnId'),
+                COLUMNPROPERTY(OBJECT_ID(N'dbo.RouteRobotTestRuns'),N'FailureCode','ColumnId'),
+                COLUMNPROPERTY(OBJECT_ID(N'dbo.RouteRobotTestRuns'),N'FailureMessage','ColumnId'),
+                COLUMNPROPERTY(OBJECT_ID(N'dbo.RouteRobotTestRuns'),N'FinishedAt','ColumnId'),
+                COLUMNPROPERTY(OBJECT_ID(N'dbo.RouteRobotTestRuns'),N'RouteTestRunId','ColumnId')))
+          OR (p.major_id=OBJECT_ID(N'dbo.RouteRobotTestLegs') AND p.minor_id NOT IN (
+                COLUMNPROPERTY(OBJECT_ID(N'dbo.RouteRobotTestLegs'),N'RobotCommandId','ColumnId'),
+                COLUMNPROPERTY(OBJECT_ID(N'dbo.RouteRobotTestLegs'),N'Status','ColumnId'),
+                COLUMNPROPERTY(OBJECT_ID(N'dbo.RouteRobotTestLegs'),N'ArrivedX','ColumnId'),
+                COLUMNPROPERTY(OBJECT_ID(N'dbo.RouteRobotTestLegs'),N'ArrivedY','ColumnId'),
+                COLUMNPROPERTY(OBJECT_ID(N'dbo.RouteRobotTestLegs'),N'DistanceErrorM','ColumnId'),
+                COLUMNPROPERTY(OBJECT_ID(N'dbo.RouteRobotTestLegs'),N'StartedAt','ColumnId'),
+                COLUMNPROPERTY(OBJECT_ID(N'dbo.RouteRobotTestLegs'),N'FinishedAt','ColumnId')))
+          OR p.major_id=OBJECT_ID(N'dbo.RobotLegEvidence')))
+          OR (p.permission_name=N'DELETE' AND p.major_id IN (OBJECT_ID(N'dbo.RouteRobotTestRuns'), OBJECT_ID(N'dbo.RouteRobotTestLegs'), OBJECT_ID(N'dbo.RobotLegEvidence')))))
+       THROW 51005, 'Runtime route robot test and POI check photo grants are incomplete or too broad; update runtime grants through the controlled v1.34 upgrade/regrant before API deployment.', 1;
     EXECUTE AS USER=N'smartcampus_api';
     IF HAS_PERMS_BY_NAME(N'dbo.TourScheduleBlocks',N'OBJECT',N'SELECT') <> 1
        OR HAS_PERMS_BY_NAME(N'dbo.TourScheduleBlocks',N'OBJECT',N'INSERT') <> 1

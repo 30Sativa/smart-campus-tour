@@ -107,8 +107,9 @@ changing this configuration.
 
 ## Robot simulator preview
 
-Open `/staff/digital-twin` after signing in with a provisioned Staff account.
-The preview shows the supplied campus map and `robot_01` following
+The separate Staff page `/staff/digital-twin` was removed on 2026-12-10 and
+now redirects to `/staff/live`; the 3D scene is the Tour map on the live
+console. The former preview showed the supplied campus map and `robot_01` following
 a synthetic circular route. Playback starts paused; play/pause, reset,
 0.5×/1×/2× playback and an overhead camera are available. These controls only
 affect the browser preview and send no robot commands. A WebGL-capable browser

@@ -1,6 +1,5 @@
 import { lazy, Suspense, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router'
-import { Crosshair, Footprints, Layers, LoaderCircle, Maximize2 } from 'lucide-react'
+import { Crosshair, Footprints, Layers, LoaderCircle } from 'lucide-react'
 import { Segmented } from '../../../../components/ui/ConsolePrimitives'
 import type { TourDetails } from '../../../administration/tours/types'
 import type { TwinRoute } from '../../../digital-twin/TwinScene'
@@ -22,20 +21,17 @@ const iconButton = (label: string, on = false) => ({ 'aria-label': label, title:
 /**
  * The Tour's map on the live console: the Digital Twin's 3D floor kept on the Tour's robot (the camera follows it,
  * with the path it reported over the last minutes) and the route's stops, or the flat map of the uploaded map version
- * on a click. A route on a map not calibrated for the 3D model only has the flat map. Read-only, like the Twin page.
+ * on a click. A route on a map not calibrated for the 3D model only has the flat map. Read-only.
  */
 export function LiveTwin({ detail }: { detail: TourDetails }) {
   const route = useMemo(() => tourTwinRoute(detail), [detail])
   const [mode, setMode] = useState<'3d' | '2d'>('3d')
   const robotCode = detail.reservation?.robotCode
-  const twinPath = robotCode ? `/staff/digital-twin?robot=${encodeURIComponent(robotCode)}` : '/staff/digital-twin'
-  // The Digital Twin link sits above the map in every mode, never on the map, which is dragged and zoomed.
+  // The map kind sits above the map, never on it, since the map is dragged and zoomed.
   return <div>
-    <div className="mb-2 flex items-center gap-1.5">
-      {route && <Segmented label="Kiểu bản đồ" value={mode} onChange={setMode} options={[{ value: '3d', label: '3D' }, { value: '2d', label: '2D' }]} />}
-      <span className="flex-1" />
-      <Link to={twinPath} aria-label="Mở Digital Twin" title="Mở Digital Twin" className={twinIconButton(false)}><Maximize2 size={15} aria-hidden="true" /></Link>
-    </div>
+    {route && <div className="mb-2 flex items-center gap-1.5">
+      <Segmented label="Kiểu bản đồ" value={mode} onChange={setMode} options={[{ value: '3d', label: '3D' }, { value: '2d', label: '2D' }]} />
+    </div>}
 
     {route && mode === '3d' ? <LiveTwinStage detail={detail} route={route} robotCode={robotCode} /> : <LiveMiniMap detail={detail} />}
   </div>

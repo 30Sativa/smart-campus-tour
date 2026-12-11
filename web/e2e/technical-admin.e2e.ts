@@ -1,54 +1,67 @@
 import { expect, test } from '@playwright/test'
 import { capturePage } from './support/capture'
-import { at, mockApi, ok } from './support/mock-api'
+import { ACCOUNTS, at, mockApi, ok } from './support/mock-api'
 import { robots, technicalHandlers } from './fixtures/technical'
 import { adminHandlers } from './fixtures/admin'
 import { MAP_ID, mapVersion } from './fixtures/map'
 import type { MapVersionItem } from '../src/features/technical/api/technical'
 
-test('technical: POI check panel starts ready to run and camera confirmation starts unticked', async ({ page }) => {
+// ADR-0095 update 2026-12-10: the one who pressed "Chạy tới điểm" confirms on site with one photo. The signed-in
+// Technical account is `ACCOUNTS.TechnicalStaff`; a run started by anyone else only says who to wait for.
+const SIGNED_IN_TECHNICAL = ACCOUNTS.TechnicalStaff.userId
+
+function poiCheckRun(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'run-1',
+    poiRevisionId: 'r-1',
+    proposalId: 'p-1',
+    mapVersionId: MAP_ID,
+    physicalRobotId: 'robot-1',
+    robotCode: 'AMR-01',
+    robotDisplayName: 'Robot số 1',
+    robotCommandId: 'cmd-1',
+    startedByUserId: SIGNED_IN_TECHNICAL,
+    startedByName: 'Kỹ thuật E2E',
+    startedAt: at(-2),
+    status: 'Arrived',
+    arrivedX: 8.1,
+    arrivedY: 4.05,
+    arrivedYawDeg: 90,
+    distanceErrorM: 0.11,
+    yawErrorDeg: 3,
+    failureCode: null,
+    failureMessage: null,
+    cameraConfirmedAt: null,
+    cameraConfirmedByUserId: null,
+    cameraNote: null,
+    photoRef: null,
+    result: null,
+    finishedAt: null,
+    ...overrides,
+  }
+}
+
+function poiCheckRunsView(runs: unknown[]) {
+  return {
+    poiRevisionId: 'r-1',
+    canStart: true,
+    blockerCode: null,
+    blockerMessage: null,
+    mapAreaName: 'Campus Hồ Chí Minh',
+    mapVersionNumber: 2,
+    readyRobotId: 'robot-1',
+    readyRobotCode: 'AMR-01',
+    readyRobotDisplayName: 'Robot số 1',
+    runs,
+  }
+}
+
+test('technical: POI check panel asks the starter for an on-site photo before Xác nhận', async ({ page }) => {
   await mockApi(page, 'TechnicalStaff', [
     {
       method: 'GET',
       path: /^\/api\/technical\/poi-revisions\/r-1\/check-runs$/,
-      reply: {
-        json: ok({
-          poiRevisionId: 'r-1',
-          canStart: true,
-          blockerCode: null,
-          blockerMessage: null,
-          mapAreaName: 'Campus Hồ Chí Minh',
-          mapVersionNumber: 2,
-          readyRobotId: 'robot-1',
-          readyRobotCode: 'AMR-01',
-          readyRobotDisplayName: 'Robot số 1',
-          runs: [{
-            id: 'run-1',
-            poiRevisionId: 'r-1',
-            proposalId: 'p-1',
-            mapVersionId: MAP_ID,
-            physicalRobotId: 'robot-1',
-            robotCode: 'AMR-01',
-            robotDisplayName: 'Robot số 1',
-            robotCommandId: 'cmd-1',
-            startedByUserId: 'tech-1',
-            startedAt: at(-2),
-            status: 'Arrived',
-            arrivedX: 8.1,
-            arrivedY: 4.05,
-            arrivedYawDeg: 90,
-            distanceErrorM: 0.11,
-            yawErrorDeg: 3,
-            failureCode: null,
-            failureMessage: null,
-            cameraConfirmedAt: null,
-            cameraConfirmedByUserId: null,
-            cameraNote: null,
-            result: null,
-            finishedAt: null,
-          }],
-        }),
-      },
+      reply: { json: ok(poiCheckRunsView([poiCheckRun()])) },
     },
     ...technicalHandlers(),
   ])
@@ -58,11 +71,45 @@ test('technical: POI check panel starts ready to run and camera confirmation sta
 
   const panel = page.getByRole('region', { name: /^Kiểm chứng / })
   await expect(panel).toBeVisible()
-  const box = panel.getByRole('checkbox', { name: 'Hình camera đúng góc đã đặt' })
-  await expect(box).toBeVisible()
-  await expect(box, 'camera confirmation is unticked by default').not.toBeChecked()
-  await expect(panel.getByRole('button', { name: 'Xác nhận' })).toBeDisabled()
+  const block = panel.getByRole('region', { name: 'Xác nhận tại chỗ' })
+  await expect(block.getByText('Đã tới · lệch 0,11 m', { exact: true })).toBeVisible()
+  await expect(block.getByText('Chụp ảnh tại chỗ')).toBeVisible()
+  await expect(block.getByRole('button', { name: 'Xác nhận' }), 'Xác nhận waits for the on-site photo').toBeDisabled()
+  await expect(block.getByRole('button', { name: 'Không đạt' })).toBeEnabled()
   await capturePage(page, 'technical', 'poi-verify-form', { title: 'POI', technical: true })
+})
+
+test('technical: POI check confirmation while running, arrived as the starter and arrived as another account', async ({ page }) => {
+  let run = poiCheckRun({ status: 'Running', arrivedX: null, arrivedY: null, arrivedYawDeg: null, distanceErrorM: null, yawErrorDeg: null })
+  await mockApi(page, 'TechnicalStaff', [
+    {
+      method: 'GET',
+      path: /^\/api\/technical\/poi-revisions\/r-1\/check-runs$/,
+      reply: () => ({ json: ok(poiCheckRunsView([run])) }),
+    },
+    ...technicalHandlers(),
+  ])
+  await page.goto('/technical/pois')
+  const panel = page.getByRole('region', { name: /^Kiểm chứng / })
+  const block = panel.getByRole('region', { name: 'Xác nhận tại chỗ' })
+  await expect(block).toContainText('Hiện khi robot đã tới · người xác nhận: Kỹ thuật E2E')
+  await expect(block).toHaveAttribute('aria-disabled', 'true')
+  await capturePage(page, 'technical', 'poi-check-running', { title: 'POI', technical: true })
+
+  run = poiCheckRun({ distanceErrorM: 0.12, yawErrorDeg: 37 })
+  await page.reload()
+  await expect(block.getByText('Đã tới · lệch 0,12 m', { exact: true })).toBeVisible()
+  await expect(block.getByRole('button', { name: 'Xác nhận' })).toBeDisabled()
+  await expect(block.getByRole('button', { name: 'Không đạt' })).toBeEnabled()
+  await expect(panel.getByText(/37°/)).toHaveCount(0)
+  await capturePage(page, 'technical', 'poi-check-arrived-starter', { title: 'POI', technical: true })
+
+  run = poiCheckRun({ distanceErrorM: 0.12, yawErrorDeg: 37, startedByUserId: 'tech-other', startedByName: 'Trần Kỹ Thuật' })
+  await page.reload()
+  await expect(block).toContainText('Chờ Trần Kỹ Thuật xác nhận tại chỗ')
+  await expect(block.getByRole('button', { name: 'Xác nhận' })).toHaveCount(0)
+  await expect(block.getByText('Chụp ảnh tại chỗ')).toHaveCount(0)
+  await capturePage(page, 'technical', 'poi-check-arrived-other', { title: 'POI', technical: true })
 })
 
 // One-way map assignment (#615): the POI check no longer opens a robot picker; its link goes to the Robot page. When a
@@ -175,9 +222,9 @@ test('technical: map management splits in-use and retired versions, and retiring
   await capturePage(page, 'technical', 'map-retire-blocked', { title: 'Bản đồ', technical: true })
   await dialog.getByRole('button', { name: 'Quay lại' }).click()
 
-  // ADR-0097: an area with data offers only "Ngừng sử dụng khu vực"; an unused one also offers a typed-key delete.
+  // ADR-0097: an area a robot holds names that robot instead of offering the delete; an unused one offers a typed-key delete.
   await page.getByRole('button', { name: 'Xem chi tiết Campus Hồ Chí Minh · v2' }).click()
-  await expect(page.getByRole('region', { name: 'Thao tác với khu vực' })).toContainText('Khu vực đã có dữ liệu, chỉ ngừng sử dụng được')
+  await expect(page.getByRole('region', { name: 'Thao tác với khu vực' })).toContainText('Hiện có robot Robot số 1 đang gán bản đồ, nên chưa thể ngừng sử dụng hoặc xóa khu vực.')
   await capturePage(page, 'technical', 'map-area-has-data', { title: 'Bản đồ', technical: true })
   await page.getByRole('button', { name: 'Đóng' }).click()
   await page.getByRole('button', { name: 'Xem chi tiết Tầng 6 · toa-b-tang-6 · v1' }).click()

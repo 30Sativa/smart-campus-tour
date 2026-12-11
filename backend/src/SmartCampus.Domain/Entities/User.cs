@@ -71,6 +71,8 @@ public partial class User
 
     public virtual ICollection<RobotCommand> RobotCommandResolvedByUsers { get; set; } = new List<RobotCommand>();
 
+    public virtual ICollection<RouteRobotTestRun> RouteRobotTestRuns { get; set; } = new List<RouteRobotTestRun>();
+
     public virtual ICollection<RouteRevisionSubmission> RouteRevisionSubmissions { get; set; } = new List<RouteRevisionSubmission>();
 
     public virtual ICollection<RouteRevision> RouteRevisions { get; set; } = new List<RouteRevision>();

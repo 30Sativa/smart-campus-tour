@@ -91,6 +91,8 @@ public partial class Tour
 
     public virtual RouteRevisionStop? LastArrivedRevisionStop { get; set; }
 
+    public virtual ICollection<RobotLegEvidence> RobotLegEvidences { get; set; } = new List<RobotLegEvidence>();
+
     public virtual ICollection<RobotCommand> RobotCommands { get; set; } = new List<RobotCommand>();
 
     public virtual TourOperatorPresence? TourOperatorPresence { get; set; }

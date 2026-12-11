@@ -7,12 +7,9 @@ import { formatDateTime } from '../../components/ui/date-time'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import type { PhysicalRobotOption, RobotAffectedTour } from './api/technical'
 import { areaLabel, duplicateAreaNames, mapShortLabel } from './poi-labels'
-import { errorText, isStaleRobotMapAssignment, mapCheckStatus, mappingText, robotMapReloadedText, runningTourText, versionOrigin } from './technical-format'
+import { errorText, isStaleRobotMapAssignment, mapCheckStatus, robotMapReloadedText, versionOrigin } from './technical-format'
+import { mapBlockedLine } from './robot-readiness'
 import { useAssignRobotMap, useClearRobotMap, useMapAreas, useMapVersions, usePhysicalRobots, useRefetchRobotMapData, useRobotAffectedTours } from './technical-hooks'
-
-const runsTour = (robot: PhysicalRobotOption) => robot.currentTourState === 'RUNNING'
-const runningTourLine = (robot: PhysicalRobotOption) => runsTour(robot) ? runningTourText.blocked(robot.currentTourName) : null
-const mapBlockedLine = (robot: PhysicalRobotOption) => runningTourLine(robot) ?? (robot.activeMappingSession ? mappingText.assignLocked : null)
 
 export const ASSIGNMENT_POLICY_NOTE =
   'Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này.'
@@ -65,13 +62,14 @@ export function RobotMapAssignmentModal({
   const robotsQuery = usePhysicalRobots(needsRobots)
   const allRobots = useMemo(() => otherRobots ?? robotsQuery.data ?? [], [otherRobots, robotsQuery.data])
   const activeRobots = useMemo(() => allRobots.filter(item => !item.deactivatedAt), [allRobots])
+  const selectableRobots = useMemo(() => activeRobots.filter(item => !item.assignedMapVersionId), [activeRobots])
   const isRobotSelectable = !fixedRobot && !fixedRobotId
   const [pickedRobotId, setPickedRobotId] = useState(initialRobotId ?? '')
   const effectiveRobotId = fixedRobot?.id
     ?? fixedRobotId
-    ?? (pickedRobotId && activeRobots.some(item => item.id === pickedRobotId)
+    ?? (pickedRobotId && selectableRobots.some(item => item.id === pickedRobotId)
       ? pickedRobotId
-      : activeRobots.length === 1 ? activeRobots[0].id : pickedRobotId)
+      : selectableRobots.length === 1 ? selectableRobots[0].id : '')
   const activeRobot = fixedRobot ?? allRobots.find(item => item.id === effectiveRobotId)
 
   const areas = useMapAreas()
@@ -84,6 +82,12 @@ export function RobotMapAssignmentModal({
   const areaKey = chosenArea || maps.data?.find(item => item.map.id === mapVersionId)?.map.areaKey || ''
   const [confirming, setConfirming] = useState<'assign' | 'clear' | null>(null)
   const duplicateAreas = duplicateAreaNames((areas.data ?? []).map(area => ({ areaKey: area.areaKey, name: area.displayName })))
+  const activeAreaKeys = useMemo(() => new Set((maps.data ?? []).map(item => item.map.areaKey)), [maps.data])
+  const selectableAreas = useMemo(
+    () => maps.data ? (areas.data ?? []).filter(area => activeAreaKeys.has(area.areaKey)) : [],
+    [areas.data, maps.data, activeAreaKeys],
+  )
+  const noActiveAreas = Boolean(maps.data && areas.data && selectableAreas.length === 0)
   const areaMaps = useMemo(() => (maps.data ?? []).filter(item => item.map.areaKey === areaKey).sort((a, b) => b.map.versionNumber - a.map.versionNumber), [maps.data, areaKey])
   const selected = areaMaps.find(item => item.map.id === mapVersionId)
   // One area holds one robot; naming the holder in the list saves a refused save (MAP_AREA_ALREADY_ASSIGNED).
@@ -153,12 +157,12 @@ export function RobotMapAssignmentModal({
         {robotsQuery.isPending ? <p role="status" className="mt-1 text-[13px] text-[#64748b]">Đang tải danh sách robot…</p>
           : robotsQuery.isError ? <p role="alert" className="mt-1 text-sm text-[#b23e31]">{errorText(robotsQuery.error)}</p>
           : !activeRobots.length ? <p role="status" className="mt-1 text-[13px] text-[#64748b]">Chưa có robot vật lý nào. <Link to="/technical/robots" className="font-semibold text-[#285c7d] underline-offset-2 hover:underline">Mở trang Robot</Link> để đăng ký.</p>
+          : !selectableRobots.length ? <p role="status" className="mt-1 text-[13px] text-[#64748b]">Tất cả robot hiện đều đang được gán bản đồ. Gỡ gán bản đồ cho một robot trước khi gán mới.</p>
           : <select title="" id="robot-map-robot" className={`${inputClass} mt-1`} value={effectiveRobotId} onChange={event => { setReloaded(false); setPickedRobotId(event.target.value) }}>
             <option value="">Chọn robot</option>
-            {activeRobots.map(item => (
+            {selectableRobots.map(item => (
               <option key={item.id} value={item.id}>
                 {item.displayName ? `${item.displayName} (${item.robotCode})` : item.robotCode}
-                {item.assignedAreaName && item.assignedVersionNumber != null ? ` · đang gán ${item.assignedAreaName} · v${item.assignedVersionNumber}` : ''}
               </option>
             ))}
           </select>}
@@ -166,10 +170,10 @@ export function RobotMapAssignmentModal({
       {fixedRobotId && !activeRobot && robotsQuery.isPending && <p role="status" className="text-[13px] text-[#64748b]">Đang tải thông tin robot…</p>}
       {fixedRobotId && !activeRobot && !robotsQuery.isPending && !robotsQuery.isError && <p role="alert" className="text-sm text-[#b23e31]">Không tìm thấy robot trong danh sách đang sử dụng.</p>}
       {runningLine && <p role="status" className="text-[13px] text-amber-800">{runningLine}</p>}
-      <div><label className={labelClass} htmlFor="robot-map-area">Khu vực</label><select title="" id="robot-map-area" className={`${inputClass} mt-1`} value={areaKey} onChange={event => { setReloaded(false); chooseArea(event.target.value) }}><option value="">Chọn khu vực</option>{(areas.data ?? []).map(area => {
+      <div><label className={labelClass} htmlFor="robot-map-area">Khu vực</label><select title="" id="robot-map-area" className={`${inputClass} mt-1`} value={areaKey} disabled={noActiveAreas} onChange={event => { setReloaded(false); chooseArea(event.target.value) }}><option value="">Chọn khu vực</option>{selectableAreas.map(area => {
         const holder = holderOf(area.areaKey)
         return <option key={area.areaKey} value={area.areaKey} disabled={Boolean(holder)}>{areaLabel(area.displayName, area.areaKey, duplicateAreas)}{holder ? ` (robot ${holder.robotCode} đang dùng)` : ''}</option>
-      })}</select>{areaKey && <p className="mt-1 text-xs text-[#64748b]">Mã khu vực: <span className="font-mono">{areaKey}</span></p>}</div>
+      })}</select>{noActiveAreas && <p role="status" className="mt-1 text-[13px] text-[#64748b]">Chưa có khu vực nào có phiên bản bản đồ đang dùng.</p>}{areaKey && <p className="mt-1 text-xs text-[#64748b]">Mã khu vực: <span className="font-mono">{areaKey}</span></p>}</div>
       <div><label className={labelClass} htmlFor="robot-map-version">Phiên bản bản đồ</label><select title="" id="robot-map-version" className={`${inputClass} mt-1`} value={mapVersionId} onChange={event => { setReloaded(false); setMapVersionId(event.target.value) }} disabled={!areaKey}><option value="">Chọn phiên bản</option>{areaMaps.map((item, index) => {
         const status = mapCheckStatus(item)
         return <option key={item.map.id} value={item.map.id}>

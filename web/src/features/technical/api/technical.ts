@@ -284,6 +284,10 @@ export type PoiCheckRunView = {
   cameraNote: string | null
   result: 'PASS' | 'FAIL' | null
   finishedAt: string | null
+  /** ADR-0095 update 2026-12-10: the one who pressed "Chạy tới điểm" is also the one who confirms on site. */
+  startedByName: string | null
+  /** The on-site photo (an ADR-0078 evidence-photo URL); required on PASS, optional on FAIL. */
+  photoRef: string | null
 }
 
 export type PoiRevisionCheckRunsView = {
@@ -401,15 +405,6 @@ function poiImportForm({ mapVersionId, robotCode, files }: PoiImportInput) {
 }
 
 export type RouteTestParticipant = { userId: string; fullName: string; username: string }
-export type RouteTestRunInput = {
-  routeId: string; revisionId: string; requestId: string; robotCode: string; participatingStaffUserId: string
-  resultCode: 'PASS' | 'FAIL'; allStopsReached: boolean; safelyStopped: boolean; localizationPassed: boolean
-  failureReason: string | null; evidenceNote: string
-  /** ADR-0065: required on a route where Viewers choose the next stop, the revision stop ids in the order driven. */
-  traversedStopIds?: string[]
-  /** ADR-0078: 0-5 photos this checker uploaded through `uploadEvidencePhoto`. */
-  evidencePhotoUrls?: string[]
-}
 
 type Envelope<T> = ApiResponse<T>
 
@@ -540,13 +535,12 @@ export const technicalApi = {
   listRouteTestQueue: () => apiClient<Envelope<VersionedRoute[]>>('/api/technical/route-verifications/queue').then(response => response.data ?? []),
   listRouteRerunQueue: () => apiClient<Envelope<VersionedRoute[]>>('/api/technical/route-verifications/rerun-queue').then(response => response.data ?? []),
   listRouteTestParticipants: () => apiClient<Envelope<RouteTestParticipant[]>>('/api/technical/route-verifications/participants').then(response => response.data ?? []),
-  recordRouteTest: ({ routeId, revisionId, ...input }: RouteTestRunInput) =>
-    apiClient<Envelope<VersionedRoute>>(`/api/technical/routes/${routeId}/revisions/${revisionId}/test-runs`, { method: 'POST', json: input }).then(response => response.data!),
   listPoiCheckRuns: (poiRevisionId: string) =>
     apiClient<Envelope<PoiRevisionCheckRunsView>>(`/api/technical/poi-revisions/${poiRevisionId}/check-runs`).then(response => response.data!),
   startPoiCheckRun: (poiRevisionId: string) =>
     apiClient<Envelope<PoiCheckRunView>>(`/api/technical/poi-revisions/${poiRevisionId}/check-runs`, { method: 'POST' }).then(response => response.data!),
-  confirmPoiCheckRunCamera: (runId: string, input: { confirmed: boolean; note: string | null }) =>
+  /** Only the run's starter may answer (403 STARTER_ONLY); `confirmed: true` needs `photoUrl` (400 PHOTO_REQUIRED). */
+  confirmPoiCheckRunCamera: (runId: string, input: { confirmed: boolean; note: string | null; photoUrl: string | null }) =>
     apiClient<Envelope<PoiCheckRunView>>(`/api/technical/poi-check-runs/${runId}/camera`, { method: 'POST', json: input }).then(response => response.data!),
   cancelPoiCheckRun: (runId: string) =>
     apiClient<Envelope<PoiCheckRunView>>(`/api/technical/poi-check-runs/${runId}/cancel`, { method: 'POST' }).then(response => response.data!),
@@ -570,4 +564,83 @@ export const technicalApi = {
       { method: 'POST', json: { ...result, expectedRevisionNumber: revisionNumber, expectedRowVersion, requestId: crypto.randomUUID() } },
     )
   },
+}
+
+/* ── Route test by robot (schema v1.34): the robot drives the route's default order once and the server measures
+ * each arrival. Separate block so parallel POI work can append beside it without touching these lines. ── */
+
+export type RouteRobotTestRunStatus = 'Queued' | 'Running' | 'Passed' | 'Failed' | 'Cancelled' | 'TimedOut'
+export type RouteRobotTestLegStatus = 'Pending' | 'Running' | 'Arrived' | 'Deviated' | 'Failed'
+
+/**
+ * One leg of a robot route test. Nodes: `S` is the revision's start pose, `CURRENT` wherever the robot stood (only as
+ * the start of the approach leg), otherwise a POI revision id. The approach leg is not scored.
+ */
+export type RouteRobotTestLegView = {
+  legIndex: number
+  fromNode: string
+  toNode: string
+  fromName: string | null
+  toName: string | null
+  isApproach: boolean
+  status: RouteRobotTestLegStatus
+  distanceErrorM: number | null
+  startedAt: string | null
+  finishedAt: string | null
+}
+
+export type RouteRobotTestRunView = {
+  id: string
+  routeRevisionId: string
+  mapVersionId: string
+  robotId: string
+  robotCode: string
+  robotDisplayName: string | null
+  startedByUserId: string
+  startedByName: string | null
+  startedAt: string
+  status: RouteRobotTestRunStatus
+  currentLegIndex: number
+  legCount: number
+  failureCode: string | null
+  failureMessage: string | null
+  finishedAt: string | null
+  passedRouteTestRunId: string | null
+  legs: RouteRobotTestLegView[]
+}
+
+/** A POI of the route whose revision has not passed its check yet (blocker POI_NOT_VERIFIED). */
+export type RouteUnverifiedPoi = { proposalId: string; poiRevisionId: string; name: string }
+
+export type RouteRevisionRobotTestRunsView = {
+  routeRevisionId: string
+  canStart: boolean
+  blockerCode: string | null
+  blockerMessage: string | null
+  unverifiedPois: RouteUnverifiedPoi[]
+  readyRobotId: string | null
+  readyRobotCode: string | null
+  readyRobotDisplayName: string | null
+  mapAreaName: string | null
+  mapVersionNumber: number | null
+  /** Newest first. */
+  runs: RouteRobotTestRunView[]
+}
+
+/** How often a leg of the route was driven on this map version, by route tests and Tours together, and how often within the threshold. */
+export type RouteLegEvidenceRow = { fromNode: string; toNode: string; fromName: string | null; toName: string | null; timesRun: number; timesWithin: number }
+export type RouteLegEvidenceView = { routeRevisionId: string; legs: RouteLegEvidenceRow[] }
+
+export const routeRobotTestApi = {
+  getRouteRobotTestRuns: (routeRevisionId: string) =>
+    apiClient<Envelope<RouteRevisionRobotTestRunsView>>(`/api/technical/route-revisions/${routeRevisionId}/test-runs`).then(response => response.data!),
+  /** 409 codes: ROUTE_ALREADY_PASSED, POI_NOT_VERIFIED, NO_READY_ROBOT, NAV_OFF, ROBOT_HELD_FOR_TOUR, ROBOT_BUSY. */
+  startRouteRobotTestRun: (routeRevisionId: string) =>
+    apiClient<Envelope<RouteRobotTestRunView>>(`/api/technical/route-revisions/${routeRevisionId}/test-runs`, { method: 'POST' }).then(response => response.data!),
+  getRouteRobotTestRun: (runId: string) =>
+    apiClient<Envelope<RouteRobotTestRunView>>(`/api/technical/route-test-runs/${runId}`).then(response => response.data!),
+  cancelRouteRobotTestRun: (runId: string) =>
+    apiClient<Envelope<RouteRobotTestRunView>>(`/api/technical/route-test-runs/${runId}/cancel`, { method: 'POST' }).then(response => response.data!),
+  getRouteLegEvidence: (routeRevisionId: string) =>
+    apiClient<Envelope<RouteLegEvidenceView>>(`/api/technical/route-revisions/${routeRevisionId}/leg-evidence`).then(response => response.data!),
 }

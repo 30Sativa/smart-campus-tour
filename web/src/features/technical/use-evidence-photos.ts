@@ -6,9 +6,10 @@ type Upload = { key: string; name: string; percent: number }
 /**
  * ADR-0078: the 0-5 photos of one deployment check, POI verification or route test run. Each file goes straight to
  * Cloudinary as it is picked; only the stored addresses are saved with the record. `onChange` runs whenever the saved
- * list changes, so the form can start a new request id (the photos are part of the retried request).
+ * list changes, so the form can start a new request id (the photos are part of the retried request). `max` lowers the
+ * limit for a record that keeps fewer photos (the POI check's one on-site photo).
  */
-export function useEvidencePhotos(onChange: () => void) {
+export function useEvidencePhotos(onChange: () => void, max: number = EVIDENCE_PHOTO_MAX) {
   const [photos, setPhotos] = useState<string[]>([])
   const [uploads, setUploads] = useState<Upload[]>([])
   const [problems, setProblems] = useState<string[]>([])
@@ -21,9 +22,9 @@ export function useEvidencePhotos(onChange: () => void) {
   }, [])
 
   const add = (files: File[]) => {
-    const room = EVIDENCE_PHOTO_MAX - photos.length - uploads.length
+    const room = max - photos.length - uploads.length
     const taken = files.slice(0, Math.max(0, room))
-    setProblems(files.length > taken.length ? [`Mỗi bản ghi có tối đa ${EVIDENCE_PHOTO_MAX} ảnh, đã bỏ ${files.length - taken.length} ảnh.`] : [])
+    setProblems(files.length > taken.length ? [`Mỗi bản ghi có tối đa ${max} ảnh, đã bỏ ${files.length - taken.length} ảnh.`] : [])
     for (const file of taken) {
       const key = crypto.randomUUID()
       const controller = new AbortController()

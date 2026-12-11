@@ -64,7 +64,9 @@
     <None Include="..\..\database\smart-campus-tour-schema-v1.32.sql" Link="Schema\snapshot-v1.32.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\patches\upgrade-v1.31-to-v1.32-nav-and-poi-check.sql" Link="Schema\upgrade-v1.31-to-v1.32-nav-and-poi-check.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\smart-campus-tour-schema-v1.33.sql" Link="Schema\snapshot-v1.33.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\smart-campus-tour-schema-v1.34.sql" Link="Schema\snapshot-v1.34.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\patches\upgrade-v1.32-to-v1.33-bridge-version.sql" Link="Schema\upgrade-v1.32-to-v1.33-bridge-version.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\patches\upgrade-v1.33-to-v1.34-route-robot-test.sql" Link="Schema\upgrade-v1.33-to-v1.34-route-robot-test.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\smart-campus-tour-schema-v1.25.sql" Link="Schema\snapshot-v1.25.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\patches\upgrade-v1.2-to-v1.3-route-revisions.sql" Link="Schema\upgrade-v1.2-to-v1.3-route-revisions.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\database\patches\upgrade-v1.3-to-v1.4-row-registration.sql" Link="Schema\upgrade-v1.3-to-v1.4-row-registration.sql" CopyToOutputDirectory="PreserveNewest" />

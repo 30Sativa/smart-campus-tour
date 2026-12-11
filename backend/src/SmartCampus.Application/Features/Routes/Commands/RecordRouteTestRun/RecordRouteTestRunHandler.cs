@@ -66,28 +66,15 @@ public sealed class RecordRouteTestRunHandler(IRouteRevisionRepository repo, Tou
         // ADR-0066: the shared readiness rule; a key reissue clears the connection confirmation, which it checks too.
         if (RobotMapReadiness.EvaluateForRoute(robot, deployment, map, revision) is { IsReady: false } readiness)
             throw new ConflictException(readiness.Message!, readiness.Code!);
-        var now = clock.GetUtcNow();
-        var routeRuns = await repo.GetTestRunsForRouteAsync(route.Id, ct);
-        var targetNavigation = RouteNavigationConfigurationFactory.FromRevision(revision, stops);
-        var latestForConfiguration = routeRuns.Where(run => run.RouteRevision is not null &&
-            RouteNavigationConfigurationFactory.SameNavigation(
-                RouteNavigationConfigurationFactory.FromRevision(run.RouteRevision, run.RouteRevision.RouteRevisionStops.ToArray()), targetNavigation))
-            .OrderBy(run => run.CheckedAt).ThenBy(run => run.Id).LastOrDefault();
-        if (latestForConfiguration is not null && latestForConfiguration.CheckedAt >= now)
-            now = latestForConfiguration.CheckedAt.AddMilliseconds(1);
-        var run = new RouteTestRun { Id = Guid.NewGuid(), RouteRevisionId = revision.Id, NavigationFingerprint = revision.NavigationFingerprint,
-            MapVersionId = map.Id, MapDeploymentCheckId = deployment!.Id, MapPackageSha256 = map.PackageSha256, RobotId = robot.Id, CheckedByUserId = c.ActorUserId,
-            ParticipatingStaffUserId = q.ParticipatingStaffUserId, ResultCode = result, AllStopsReached = q.AllStopsReached,
-            SafelyStopped = q.SafelyStopped, LocalizationPassed = q.LocalizationPassed, MeasuredDurationSeconds = Tours.TourSchedule.StoredDurationSeconds(estimated),
-            FailureReason = string.IsNullOrWhiteSpace(q.FailureReason) ? null : q.FailureReason.Trim(), EvidenceNote = q.EvidenceNote.Trim(),
-            RequestId = q.RequestId, RequestHash = hash, CheckedAt = now, MeasurementBasis = RouteMeasurementBasis.TotalWithDwell,
-            TraversedStopIdsJson = RouteVerification.WriteTraversed(traversed, stops),
-            EvidencePhotoUrlsJson = TechnicalEvidencePhotos.Write(photos) };
-        repo.Add(run);
-        repo.AddAudit(new AuditLog { ActorUserId = c.ActorUserId, RobotId = robot.Id, Action = result == "PASS" ? "ROUTE_TEST_PASSED" : "ROUTE_TEST_FAILED",
-            EntityType = "RouteRevision", EntityId = revision.Id.ToString("D"), ResultCode = result, OccurredAt = now,
-            DataJson = JsonSerializer.Serialize(new { revision.RevisionNumber, map.Id, robot.RobotCode, q.ParticipatingStaffUserId, EstimatedDurationSeconds = estimated,
-                EvidencePhotoCount = photos.Count }) });
+        // The shared writer (ADR-0098): the robot run's PASS goes through the same code.
+        var recorded = await RouteTestRunRecorder.RecordAsync(repo, new RouteTestRunRecorder.Input(route.Id, revision, stops, map, deployment!,
+            robot, c.ActorUserId, q.ParticipatingStaffUserId, result, q.AllStopsReached, q.SafelyStopped, q.LocalizationPassed, estimated,
+            q.FailureReason, q.EvidenceNote, q.RequestId, hash, traversed, TechnicalEvidencePhotos.Write(photos), null,
+            new { revision.RevisionNumber, map.Id, robot.RobotCode, q.ParticipatingStaffUserId, EstimatedDurationSeconds = estimated,
+                EvidencePhotoCount = photos.Count }), clock.GetUtcNow(), ct);
+        var run = recorded.Run;
+        var routeRuns = recorded.RouteRunsBefore;
+        var targetNavigation = recorded.Path;
         var view = await RouteRevisionMapper.Load(repo, route.Id, revision.Id, true, ct, schedule);
         var testView = new RouteTestRunView(run.Id, run.RouteRevisionId, run.MapVersionId,
             Convert.ToHexString(run.MapPackageSha256).ToLowerInvariant(), robot.RobotCode, run.CheckedByUserId,

@@ -23,24 +23,17 @@ internal static class RouteRevisionMapper
         var revision = await repo.FindRevisionAsync(revisionId, ct) ?? throw new NotFoundException("Route revision", revisionId);
         var map = await repo.GetMapAsync(revision.MapVersionId, ct) ?? throw new NotFoundException("Map version", revision.MapVersionId);
         var stops = await repo.GetStopsAsync(revision.Id, ct);
-        var eligibilityIssues = new List<string>();
-        var proposalByStop = new Dictionary<Guid, Guid>();
-        foreach (var stop in stops)
-        {
-            var poi = await repo.FindPoiRevisionAsync(stop.PoiProposalRevisionId, ct);
-            if (poi is not null) proposalByStop[stop.Id] = poi.ProposalId;
-            var source = await repo.FindPoiVerificationAsync(stop.SourcePoiVerificationRecordId, ct);
-            var latestPoiResult = poi is null ? null : await repo.GetEffectivePoiVerificationAsync(poi.ProposalId, poi.NavigationFingerprint, ct);
-            if (poi is null || source is null || source.ResultCode != "PASS" || latestPoiResult is null || latestPoiResult.ResultCode != "PASS")
-                eligibilityIssues.Add($"POI_VERIFICATION_REQUIRED:{stop.PoiProposalRevisionId:D}");
-        }
+        // ADR-0098: one rule for "every pinned POI is still Đã kiểm", shared with the route test run.
+        var poiStatus = await RoutePoiStatus.EvaluateAsync(repo, stops, ct);
+        var eligibilityIssues = poiStatus.EligibilityIssues;
+        var proposalByStop = poiStatus.ProposalByStop;
         // ADR-0060: approving new wording does not change a saved revision; say which stops have newer approved text.
         var approvedNarration = (await repo.GetApprovedNarrationsAsync(proposalByStop.Values.Distinct().ToArray(), ct))
             .ToDictionary(narration => narration.ProposalId);
         int? NewerNarration(RouteRevisionStop stop) =>
             proposalByStop.TryGetValue(stop.Id, out var proposal) && approvedNarration.TryGetValue(proposal, out var narration)
                 && narration.Id != stop.NarrationRevisionId ? narration.RevisionNumber : null;
-        var unusable = (await repo.FindPoiProposalsAsync(proposalByStop.Values.Distinct().ToArray(), ct))
+        var unusable = poiStatus.Proposals
             .Where(p => p.RetiredAt is not null || p.DiscardedAt is not null).Select(p => p.Id).ToHashSet();
         var retiredPoiNames = stops.Where(s => proposalByStop.TryGetValue(s.Id, out var id) && unusable.Contains(id))
             .OrderBy(s => s.StopOrder).Select(s => s.Name).ToArray();
@@ -51,8 +44,9 @@ internal static class RouteRevisionMapper
         var routeRuns = await repo.GetTestRunsForRouteAsync(route.Id, ct);
         var pathRuns = RouteVerification.RunsOnPath(routeRuns, targetNavigation);
         var runs = history ? routeRuns : pathRuns.Select(run => run.Record).ToArray();
-        // ADR-0065: a voting route's result also depends on which legs its PASS runs drove.
-        var applied = RouteVerification.Evaluate(revision, stops, pathRuns);
+        // ADR-0065: a voting route's result also depends on which legs its PASS runs drove. ADR-0098: a POI that moved since
+        // the revision was saved takes its PASS away.
+        var applied = RouteVerification.WithPoiChanges(RouteVerification.Evaluate(revision, stops, pathRuns), poiStatus.AnyMoved);
         int? expected = schedule is null ? null
             : Tours.TourSchedule.EstimatedDurationSeconds(revision, stops, schedule.EstimatedSpeedMetersPerSecond);
         var duration = "INCOMPLETE_CONTENT_AUDIO_DATA";

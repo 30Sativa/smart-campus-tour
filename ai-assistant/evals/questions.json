@@ -1531,6 +1531,94 @@
       "needsContent": [
         "doi-song-sinh-vien"
       ]
+    },
+    {
+      "id": "campus-hcm-01",
+      "category": "site",
+      "question": "Phòng học ở trường trông như thế nào?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "thiết bị",
+            "ánh sáng tự nhiên",
+            "thoáng"
+          ]
+        ]
+      },
+      "needsContent": [
+        "phong-hoc-campus-hcm"
+      ]
+    },
+    {
+      "id": "campus-hcm-02",
+      "category": "site",
+      "question": "Thư viện của trường có gì?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "3 tầng",
+            "đầu sách",
+            "giáo trình",
+            "yên tĩnh"
+          ]
+        ]
+      },
+      "needsContent": [
+        "phong-hoc-campus-hcm"
+      ]
+    },
+    {
+      "id": "campus-hcm-03",
+      "category": "site",
+      "question": "Ai thiết kế campus của trường ở TP.HCM?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "Võ Trọng Nghĩa"
+          ]
+        ]
+      },
+      "needsContent": [
+        "khuon-vien-campus-hcm"
+      ]
+    },
+    {
+      "id": "campus-hcm-04",
+      "category": "site",
+      "question": "Khuôn viên trường rộng bao nhiêu?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "22.000",
+            "22000"
+          ]
+        ]
+      },
+      "needsContent": [
+        "khuon-vien-campus-hcm"
+      ]
+    },
+    {
+      "id": "campus-hcm-05",
+      "category": "site",
+      "question": "Little UK ở trường là gì?",
+      "expect": {
+        "behavior": "answer",
+        "mustMentionAny": [
+          [
+            "tiếng Anh",
+            "Nước Anh thu nhỏ",
+            "tầng 3"
+          ]
+        ]
+      },
+      "needsContent": [
+        "khuon-vien-campus-hcm"
+      ]
     }
   ]
 }

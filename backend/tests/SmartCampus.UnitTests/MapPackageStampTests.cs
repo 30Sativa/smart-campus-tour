@@ -181,7 +181,8 @@ public sealed class MapPackageStampTests
         var row = string.Join(' ', Enumerable.Repeat("254", width));
         var rows = string.Join('\n', Enumerable.Repeat(row, height));
         var pgm = $"P2\n# {marker}\n{width} {height}\n255\n{rows}\n";
-        var yaml = $"image: map.pgm\nmode: trinary\nresolution: {resolution}\norigin: [0, 0, 0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n";
+        // ROS YAML is culture-invariant; current-culture formatting writes "0,05" on comma-decimal locales.
+        var yaml = FormattableString.Invariant($"image: map.pgm\nmode: trinary\nresolution: {resolution}\norigin: [0, 0, 0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n");
         using var stream = new MemoryStream();
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
         {

@@ -115,6 +115,8 @@ public partial class Robot
 
     public virtual RobotMapLoad? RobotMapLoad { get; set; }
 
+    public virtual ICollection<RouteRobotTestRun> RouteRobotTestRuns { get; set; } = new List<RouteRobotTestRun>();
+
     public virtual ICollection<RouteTestRun> RouteTestRuns { get; set; } = new List<RouteTestRun>();
 
     public virtual ICollection<TourEvent> TourEvents { get; set; } = new List<TourEvent>();

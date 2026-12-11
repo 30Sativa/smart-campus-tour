@@ -79,6 +79,10 @@ public partial class MapVersion
 
     public virtual ICollection<PoiVerificationRecord> PoiVerificationRecords { get; set; } = new List<PoiVerificationRecord>();
 
+    public virtual ICollection<RobotLegEvidence> RobotLegEvidences { get; set; } = new List<RobotLegEvidence>();
+
+    public virtual ICollection<RouteRobotTestRun> RouteRobotTestRuns { get; set; } = new List<RouteRobotTestRun>();
+
     public virtual ICollection<RouteRevision> RouteRevisionMapVersionNavigations { get; set; } = new List<RouteRevision>();
 
     public virtual ICollection<RouteRevision> RouteRevisionMapVersions { get; set; } = new List<RouteRevision>();

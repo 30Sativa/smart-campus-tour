@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.TechnicalEvidence;
 using SmartCampus.Domain.Entities;
 using SmartCampus.Infrastructure.Authentication;
 using SmartCampus.Infrastructure.Integrations.FleetSync;
@@ -23,6 +24,15 @@ namespace SmartCampus.IntegrationTests;
 public sealed class BusinessFlowIntegrationTests
 {
     private const string Password = "integration-test-password";
+
+    // ADR-0095 update 2026-12-10: a POI check PASS carries the starter's on-site photo, accepted only with Cloudinary set.
+    private const string EvidenceCloud = "demo-cloud";
+    private static readonly IReadOnlyDictionary<string, string> EvidenceCloudinary = new Dictionary<string, string>
+    {
+        ["Cloudinary__CloudName"] = EvidenceCloud,
+        ["Cloudinary__ApiKey"] = "123456789012345",
+        ["Cloudinary__ApiSecret"] = "integration-cloudinary-secret",
+    };
 
     [SchemaV17Fact]
     public async Task PhysicalRobotCredentialLifecycle_EnforcesRolesIsOneShotAtomicAndAudited()
@@ -559,9 +569,9 @@ public sealed class BusinessFlowIntegrationTests
             INSERT dbo.Robots(Id, RobotCode, SourceType, CredentialHash, IsDispatchEnabled, NeedsInspection, CreatedAt)
             VALUES ('{robotId:D}', N'mapgate-physical', 'PHYSICAL', 0x{Convert.ToHexString(robotCredential.Hash)}, 0, 0, SYSDATETIMEOFFSET());
             """);
-        await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(database.ConnectionString);
+        await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(database.ConnectionString, EvidenceCloudinary);
         var admin = await Login(host.Client, "mapgate.admin");
-        _ = await CreateAccount(host.Client, admin, "mapgate.technical", "TechnicalStaff");
+        var mapgateTechnicalId = await CreateAccount(host.Client, admin, "mapgate.technical", "TechnicalStaff");
         _ = await CreateAccount(host.Client, admin, "mapgate.staff", "Staff");
         var technical = await Login(host.Client, "mapgate.technical");
         var staff = await Login(host.Client, "mapgate.staff");
@@ -679,7 +689,7 @@ public sealed class BusinessFlowIntegrationTests
         Assert.Equal(HttpStatusCode.Gone, retiredManualVerify.StatusCode);
 
         await EnableNavAsync(host.Client, technical, robotId, "mapgate-physical", robotCredential.Secret);
-        await VerifyPoiByRobotRunAsync(host.Client, technical, submittedProposal.GetProperty("revision").GetProperty("id").GetGuid(),
+        await VerifyPoiByRobotRunAsync(host.Client, technical, mapgateTechnicalId, submittedProposal.GetProperty("revision").GetProperty("id").GetGuid(),
             "mapgate-physical", robotCredential.Secret, map.GetProperty("mapKey").GetString()!, map.GetProperty("frameId").GetString()!,
             mapId, 0.5, 0.5, 0.0);
         using var history = await Get(host.Client, $"/api/staff/poi-proposals/{proposalId}/history", staff);
@@ -726,11 +736,13 @@ public sealed class BusinessFlowIntegrationTests
         await database.InsertUserAsync(true, username: "flow.admin", roles: ["ADMIN"]);
         var robotId = Guid.NewGuid();
         var robotCredential = FleetRobotCredentialHash.Create();
+        // Not waiting for inspection: a robot held after a Tour (NeedsInspection) may not run a POI check or a route test
+        // (ADR-0098 ROBOT_HELD_FOR_TOUR), and this flow drives both.
         await database.ExecuteAsync($"""
             INSERT dbo.Robots(Id, RobotCode, SourceType, CredentialHash, IsDispatchEnabled, NeedsInspection, CreatedAt)
-            VALUES ('{robotId:D}', N'flow_physical', 'PHYSICAL', 0x{Convert.ToHexString(robotCredential.Hash)}, 0, 1, SYSDATETIMEOFFSET());
+            VALUES ('{robotId:D}', N'flow_physical', 'PHYSICAL', 0x{Convert.ToHexString(robotCredential.Hash)}, 0, 0, SYSDATETIMEOFFSET());
             """);
-        await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(database.ConnectionString);
+        await using var host = await PoiManagementEndpointTests.ApiHost.StartForDatabaseAsync(database.ConnectionString, EvidenceCloudinary);
 
         var adminToken = await Login(host.Client, "flow.admin");
         var technicalId = await CreateAccount(host.Client, adminToken, "flow.technical", "TechnicalStaff");
@@ -861,7 +873,7 @@ public sealed class BusinessFlowIntegrationTests
         Assert.Equal(HttpStatusCode.Gone, retiredVerifyPoi.StatusCode);
 
         await EnableNavAsync(host.Client, technicalToken, robotId, "flow_physical", robotCredential.Secret);
-        await VerifyPoiByRobotRunAsync(host.Client, technicalToken, poiRevisionId,
+        await VerifyPoiByRobotRunAsync(host.Client, technicalToken, technicalId, poiRevisionId,
             "flow_physical", robotCredential.Secret, map.GetProperty("mapKey").GetString()!, map.GetProperty("frameId").GetString()!,
             mapId, 0.5, 0.5, 0.0);
 
@@ -876,7 +888,7 @@ public sealed class BusinessFlowIntegrationTests
         using var submitLab = await Json(host.Client, HttpMethod.Post, $"/api/staff/poi-proposals/{labProposalId}/submit", staffToken,
             new { requestId = Guid.NewGuid(), expectedRevisionNumber = 1, expectedRowVersion = labProposal.GetProperty("rowVersion").GetString() });
         Assert.Equal(HttpStatusCode.OK, submitLab.StatusCode);
-        await VerifyPoiByRobotRunAsync(host.Client, technicalToken, labRevisionId,
+        await VerifyPoiByRobotRunAsync(host.Client, technicalToken, technicalId, labRevisionId,
             "flow_physical", robotCredential.Secret, map.GetProperty("mapKey").GetString()!, map.GetProperty("frameId").GetString()!,
             mapId, 1.5, 0.5, 0.0);
 
@@ -946,14 +958,21 @@ public sealed class BusinessFlowIntegrationTests
             new { requestId = Guid.NewGuid(), expectedCurrentRevision = 1 });
         Assert.Equal(HttpStatusCode.OK, submitRoute.StatusCode);
 
-        using var routeRun = await Json(host.Client, HttpMethod.Post,
+        // ADR-0098: the manual record is retired (410) and writes nothing; the robot drives the route instead.
+        using var retiredRouteRun = await Json(host.Client, HttpMethod.Post,
             $"/api/technical/routes/{routeId}/revisions/{routeRevisionId}/test-runs", technicalToken,
             new { requestId = Guid.NewGuid(), robotCode = "flow_physical", participatingStaffUserId = staffId,
                 resultCode = "PASS", allStopsReached = true, safelyStopped = true, localizationPassed = true,
                 measuredDurationSeconds = 40, failureReason = (string?)null,
                 evidenceNote = "SIMULATED BACKEND TEST evidence; this is not a physical robot run." });
-        Assert.Equal(HttpStatusCode.OK, routeRun.StatusCode);
-        var passingRun = (await Body(routeRun)).GetProperty("data");
+        Assert.Equal(HttpStatusCode.Gone, retiredRouteRun.StatusCode);
+        Assert.Equal("ROUTE_TEST_MANUAL_RETIRED", (await Body(retiredRouteRun)).GetProperty("errors").GetProperty("code").GetString());
+        Assert.Equal(0, await database.CountRowsAsync("dbo.RouteTestRuns"));
+        await VerifyRouteByRobotRunAsync(host.Client, technicalToken, routeRevisionId, "flow_physical", robotCredential.Secret,
+            map.GetProperty("mapKey").GetString()!, map.GetProperty("frameId").GetString()!, mapId);
+        using var passedRoute = await Get(host.Client, $"/api/routes/{routeId}/revisions?revisionId={routeRevisionId}&includeHistory=false", staffToken);
+        Assert.Equal(HttpStatusCode.OK, passedRoute.StatusCode);
+        var passingRun = (await Body(passedRoute)).GetProperty("data");
         Assert.Equal(routeRevisionId, passingRun.GetProperty("revisionId").GetGuid());
         Assert.Equal("PASS", passingRun.GetProperty("verificationStatus").GetString());
         Assert.NotEqual(Guid.Empty, passingRun.GetProperty("effectiveTestRunId").GetGuid());
@@ -1276,12 +1295,12 @@ public sealed class BusinessFlowIntegrationTests
     }
 
     private static async Task VerifyPoiByRobotRunAsync(
-        HttpClient client, string technicalToken, Guid poiRevisionId,
+        HttpClient client, string technicalToken, Guid technicalUserId, Guid poiRevisionId,
         string robotCode, string secret, string mapKey, string frameId, Guid mapVersionId,
         double x, double y, double yawDeg)
     {
         using var startRun = await Json(client, HttpMethod.Post, $"/api/technical/poi-revisions/{poiRevisionId:D}/check-runs", technicalToken, new { });
-        Assert.Equal(HttpStatusCode.OK, startRun.StatusCode);
+        Assert.True(startRun.StatusCode == HttpStatusCode.OK, $"{startRun.StatusCode}: {await startRun.Content.ReadAsStringAsync()}");
         var runId = (await Body(startRun)).GetProperty("data").GetProperty("id").GetGuid();
 
         var streamId = Guid.NewGuid();
@@ -1319,10 +1338,81 @@ public sealed class BusinessFlowIntegrationTests
         using var resRes = await client.SendAsync(resReq);
         Assert.Equal(HttpStatusCode.OK, resRes.StatusCode);
 
+        // ADR-0095 update 2026-12-10: a PASS without the starter's on-site photo is 400 PHOTO_REQUIRED.
+        using (var noPhoto = await Json(client, HttpMethod.Post, $"/api/technical/poi-check-runs/{runId:D}/camera", technicalToken,
+            new { confirmed = true, note = "SIMULATED BACKEND TEST; robot run arrived." }))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, noPhoto.StatusCode);
+            Assert.Equal("PHOTO_REQUIRED", (await Body(noPhoto)).GetProperty("errors").GetProperty("code").GetString());
+        }
+
+        var photoUrl = TechnicalEvidencePhotos.StoredUrl(EvidenceCloud, TechnicalEvidencePhotos.PublicIdFor(technicalUserId, Guid.NewGuid()));
         using var camera = await Json(client, HttpMethod.Post, $"/api/technical/poi-check-runs/{runId:D}/camera", technicalToken,
-            new { confirmed = true, note = "SIMULATED BACKEND TEST; robot run arrived." });
+            new { confirmed = true, note = "SIMULATED BACKEND TEST; robot run arrived.", photoUrl });
         Assert.Equal(HttpStatusCode.OK, camera.StatusCode);
-        Assert.Equal("PASS", (await Body(camera)).GetProperty("data").GetProperty("result").GetString());
+        var confirmed = (await Body(camera)).GetProperty("data");
+        Assert.Equal("PASS", confirmed.GetProperty("result").GetString());
+        Assert.Equal(photoUrl, confirmed.GetProperty("photoRef").GetString());
+    }
+
+    /// <summary>
+    /// ADR-0098: a route test run by the robot over HTTP: every leg (approach to S, each stop in order, back to S) is polled
+    /// as a ROUTE_TEST GoTo and reported ARRIVED on its target. A simulated robot, not a physical run.
+    /// </summary>
+    private static async Task VerifyRouteByRobotRunAsync(HttpClient client, string technicalToken, Guid routeRevisionId,
+        string robotCode, string secret, string mapKey, string frameId, Guid mapVersionId)
+    {
+        using var startRun = await Json(client, HttpMethod.Post, $"/api/technical/route-revisions/{routeRevisionId:D}/test-runs", technicalToken, new { });
+        Assert.True(startRun.StatusCode == HttpStatusCode.OK, $"{startRun.StatusCode}: {await startRun.Content.ReadAsStringAsync()}");
+        var started = (await Body(startRun)).GetProperty("data");
+        var runId = started.GetProperty("id").GetGuid();
+        var legCount = started.GetProperty("legCount").GetInt32();
+        Assert.True(legCount >= 3);
+        for (var leg = 0; leg < legCount; leg++)
+        {
+            // A fresh stream per leg keeps the telemetry fresh; a GoTo is bound to the stream it was delivered to.
+            var streamId = Guid.NewGuid();
+            using (var sync = await FleetSync(client, robotCode, secret, mapKey, frameId, streamId: streamId, navActive: true))
+                Assert.Equal(HttpStatusCode.OK, sync.StatusCode);
+            using var pollReq = new HttpRequestMessage(HttpMethod.Post, "/api/fleet/commands/v1/poll")
+            {
+                Content = JsonContent.Create(new { streamId })
+            };
+            pollReq.Headers.Add("X-Robot-Code", robotCode);
+            pollReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
+            using var pollRes = await client.SendAsync(pollReq);
+            Assert.Equal(HttpStatusCode.OK, pollRes.StatusCode);
+            var cmd = (await Body(pollRes)).GetProperty("data").GetProperty("command");
+            Assert.Equal("GoTo", cmd.GetProperty("kind").GetString());
+            var commandId = cmd.GetProperty("commandId").GetGuid();
+            var x = cmd.GetProperty("x").GetDouble();
+            var y = cmd.GetProperty("y").GetDouble();
+
+            using var resReq = new HttpRequestMessage(HttpMethod.Post, $"/api/fleet/commands/v1/{commandId:D}/results")
+            {
+                Content = JsonContent.Create(new
+                {
+                    commandId,
+                    legId = (Guid?)null,
+                    streamId,
+                    reportedAt = DateTimeOffset.UtcNow,
+                    phase = "TERMINAL",
+                    outcome = "ARRIVED",
+                    reason = (string?)null,
+                    arrivedPose = new { x, y, yawDeg = 0.0, frameId, mapVersionId }
+                })
+            };
+            resReq.Headers.Add("X-Robot-Code", robotCode);
+            resReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
+            using var resRes = await client.SendAsync(resReq);
+            Assert.Equal(HttpStatusCode.OK, resRes.StatusCode);
+        }
+
+        using var finished = await Get(client, $"/api/technical/route-test-runs/{runId:D}", technicalToken);
+        Assert.Equal(HttpStatusCode.OK, finished.StatusCode);
+        var run = (await Body(finished)).GetProperty("data");
+        Assert.Equal("Passed", run.GetProperty("status").GetString());
+        Assert.NotEqual(JsonValueKind.Null, run.GetProperty("passedRouteTestRunId").ValueKind);
     }
 
     private static async Task CompleteLoadMapAsync(HttpClient client, string robotCode, string secret)

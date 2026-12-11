@@ -1,10 +1,13 @@
 using SmartCampus.Application.Common.Abstractions.FleetSync;
 using SmartCampus.Application.Common.Abstractions.MapPoi;
 using SmartCampus.Application.Common.Abstractions.Persistence;
+using FluentValidation;
 using SmartCampus.Application.Common.Exceptions;
+using SmartCampus.Application.Features.FallbackVideo;
 using SmartCampus.Application.Features.FleetSync;
 using SmartCampus.Application.Features.FleetSync.Commands.SyncFleetTelemetry;
 using SmartCampus.Application.Features.MapPoi;
+using SmartCampus.Application.Features.TechnicalEvidence;
 using SmartCampus.Application.Features.Tours;
 using SmartCampus.Application.Features.Tours.Commands.PollRobotCommand;
 using SmartCampus.Application.Features.Tours.Commands.ReportCommandResult;
@@ -15,7 +18,8 @@ namespace SmartCampus.UnitTests;
 
 public sealed class PoiCheckAndNavTests
 {
-    private static readonly FleetCommandSettings DefaultSettings = new();
+    // The boundary tests below were written for 0.5 m; the server default is 0.7 m since ADR-0098 (RouteRobotTestRunTests).
+    private static readonly FleetCommandSettings DefaultSettings = new(arrivalToleranceMeters: 0.5);
 
     [Fact]
     public void PoiArrivalEvaluator_MapMismatch_WhenFrameIdNotMap_DoesNotCompareCoordinates()
@@ -85,6 +89,31 @@ public sealed class PoiCheckAndNavTests
         var deviated = PoiArrivalEvaluator.Evaluate(mapId, 0.0, 0.0, 0.0, 0.62, 0.0, 37.0, "map", mapId, DefaultSettings);
         Assert.False(deviated.IsWithinTolerance);
         Assert.Equal("Lệch 0,62 m / 37° (ngưỡng 0,50 m)", deviated.FailureMessage);
+    }
+
+    [Theory]
+    [InlineData(37.0)]
+    [InlineData(170.0)]
+    [InlineData(-170.0)]
+    [InlineData(180.0)]
+    public void PoiArrivalEvaluator_At180Degrees_018MetresIsNeverDeviated_WhateverTheYaw(double arrivedYawDeg)
+    {
+        // Update 2026-12-10: the head camera pans ±170°, so the body heading is recorded but never judged.
+        var mapId = Guid.NewGuid();
+        foreach (var settings in new[] { FieldTolerance, new FleetCommandSettings(arrivalToleranceMeters: 0.5, arrivalToleranceDegrees: 180.0) })
+        {
+            Assert.Equal(180.0, settings.ArrivalToleranceDegrees);
+            var eval = PoiArrivalEvaluator.Evaluate(mapId, 0.0, 0.0, 0.0, 0.18, 0.0, arrivedYawDeg, "map", mapId, settings);
+            Assert.True(eval.IsWithinTolerance);
+            Assert.Null(eval.FailureCode);
+            Assert.Equal(0.18, eval.DistanceErrorM!.Value, 6);
+            Assert.Equal(Math.Abs(arrivedYawDeg), eval.YawErrorDeg!.Value, 6);
+        }
+
+        // Beyond the shared 0.7 m the reason names metres alone.
+        var deviated = PoiArrivalEvaluator.Evaluate(mapId, 0.0, 0.0, 0.0, 0.75, 0.0, arrivedYawDeg, "map", mapId, FieldTolerance);
+        Assert.False(deviated.IsWithinTolerance);
+        Assert.EndsWith("(ngưỡng 0,70 m)", deviated.FailureMessage);
     }
 
     [Theory]
@@ -191,65 +220,167 @@ public sealed class PoiCheckAndNavTests
     [Fact]
     public async Task ConfirmCamera_OnlyAllowedWhenArrived_AndHandlesTrueAndFalse()
     {
+        var (repo, verifications, handler, rev, robot, clock) = ConfirmFixture();
+        var starter = Guid.NewGuid();
+        var run = AddRun(repo, rev, robot, starter, PoiCheckRunStatuses.Running, clock);
+
+        // 409 RUN_NOT_ARRIVED
+        var exNotArrived = await Assert.ThrowsAsync<ConflictException>(() =>
+            handler.Handle(new ConfirmPoiCheckCameraCommand(run.Id, starter, true, null, OnSitePhoto(starter)), CancellationToken.None));
+        Assert.Equal("RUN_NOT_ARRIVED", exNotArrived.Code);
+
+        // confirmed: false -> FAIL ON_SITE_REJECTED, no PoiVerificationRecord inserted
+        run.Status = PoiCheckRunStatuses.Arrived;
+        var rejected = await handler.Handle(new ConfirmPoiCheckCameraCommand(run.Id, starter, false, "Góc camera lệch"), CancellationToken.None);
+        Assert.Equal(PoiCheckRunResults.Fail, rejected.Result);
+        Assert.Equal(PoiCheckRunCodes.OnSiteRejected, rejected.FailureCode);
+        Assert.Empty(verifications.Records);
+
+        // confirmed: true with the starter's photo on a fresh Arrived run -> PASS + PoiVerificationRecord(ROBOT_RUN) with the photo
+        var run2 = AddRun(repo, rev, robot, starter, PoiCheckRunStatuses.Arrived, clock);
+        var photo = OnSitePhoto(starter);
+        var passed = await handler.Handle(new ConfirmPoiCheckCameraCommand(run2.Id, starter, true, "Rõ nét", photo), CancellationToken.None);
+        Assert.Equal(PoiCheckRunResults.Pass, passed.Result);
+        Assert.Equal(photo, passed.PhotoRef);
+        Assert.Equal(photo, run2.PhotoRef);
+        Assert.Equal(starter, run2.CameraConfirmedByUserId);
+        Assert.Equal("Rõ nét", run2.CameraNote);
+        Assert.Single(verifications.Records);
+        Assert.Equal(PoiVerificationMethods.RobotRun, verifications.Records[0].VerificationMethod);
+        Assert.Equal("PASS", verifications.Records[0].ResultCode);
+        Assert.Equal([photo], TechnicalEvidencePhotos.Read(verifications.Records[0].EvidencePhotoUrlsJson));
+    }
+
+    [Fact]
+    public async Task ConfirmCamera_ByAnotherUser_Is403StarterOnly_AndChangesNothing()
+    {
+        var (repo, verifications, handler, rev, robot, clock) = ConfirmFixture();
+        var starter = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        var run = AddRun(repo, rev, robot, starter, PoiCheckRunStatuses.Arrived, clock);
+
+        foreach (var confirmed in new[] { true, false })
+        {
+            var ex = await Assert.ThrowsAsync<ForbiddenException>(() =>
+                handler.Handle(new ConfirmPoiCheckCameraCommand(run.Id, other, confirmed, null, OnSitePhoto(other)), CancellationToken.None));
+            Assert.Equal(PoiCheckRunCodes.StarterOnly, ex.Code);
+        }
+
+        Assert.Null(run.Result);
+        Assert.Null(run.CameraConfirmedAt);
+        Assert.Null(run.PhotoRef);
+        Assert.Empty(verifications.Records);
+    }
+
+    [Fact]
+    public async Task ConfirmCamera_OkWithoutPhoto_Is400PhotoRequired_AndChangesNothing()
+    {
+        var (repo, verifications, handler, rev, robot, clock) = ConfirmFixture();
+        var starter = Guid.NewGuid();
+        var run = AddRun(repo, rev, robot, starter, PoiCheckRunStatuses.Arrived, clock);
+
+        foreach (var missing in new[] { null, "", "   " })
+        {
+            var ex = await Assert.ThrowsAsync<ValidationException>(() =>
+                handler.Handle(new ConfirmPoiCheckCameraCommand(run.Id, starter, true, "Rõ nét", missing), CancellationToken.None));
+            Assert.Contains(ex.Errors, failure => failure.ErrorCode == PoiCheckRunCodes.PhotoRequired);
+        }
+
+        // A photo from another account's folder is not the starter's on-site photo.
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            handler.Handle(new ConfirmPoiCheckCameraCommand(run.Id, starter, true, null, OnSitePhoto(Guid.NewGuid())), CancellationToken.None));
+
+        Assert.Null(run.Result);
+        Assert.Null(run.CameraConfirmedAt);
+        Assert.Empty(verifications.Records);
+    }
+
+    [Fact]
+    public async Task ConfirmCamera_NotOkWithoutPhoto_IsFailOnSiteRejected_AndKeepsAnOptionalPhoto()
+    {
+        var (repo, verifications, handler, rev, robot, clock) = ConfirmFixture();
+        var starter = Guid.NewGuid();
+        var run = AddRun(repo, rev, robot, starter, PoiCheckRunStatuses.Arrived, clock);
+
+        var rejected = await handler.Handle(new ConfirmPoiCheckCameraCommand(run.Id, starter, false, null), CancellationToken.None);
+        Assert.Equal(PoiCheckRunResults.Fail, rejected.Result);
+        Assert.Equal(PoiCheckRunCodes.OnSiteRejected, rejected.FailureCode);
+        Assert.False(string.IsNullOrWhiteSpace(rejected.FailureMessage));
+        Assert.Null(rejected.PhotoRef);
+        Assert.Equal(starter, run.CameraConfirmedByUserId);
+        Assert.Equal(clock.GetUtcNow(), run.CameraConfirmedAt!.Value);
+        Assert.Empty(verifications.Records);
+
+        var run2 = AddRun(repo, rev, robot, starter, PoiCheckRunStatuses.Arrived, clock);
+        var photo = OnSitePhoto(starter);
+        var withPhoto = await handler.Handle(new ConfirmPoiCheckCameraCommand(run2.Id, starter, false, "Người đứng chắn", photo), CancellationToken.None);
+        Assert.Equal(PoiCheckRunCodes.OnSiteRejected, withPhoto.FailureCode);
+        Assert.Equal("Người đứng chắn", withPhoto.FailureMessage);
+        Assert.Equal(photo, withPhoto.PhotoRef);
+        Assert.Empty(verifications.Records);
+    }
+
+    [Fact]
+    public void PoiCheckRunView_NamesTheStarter()
+    {
+        var mapId = Guid.NewGuid();
+        var robot = MakeRobot(mapId, loadedMapId: mapId, navActive: true);
+        var rev = MakeRevision(mapId, "Cổng chính", 1, submitted: true);
+        var starter = new User { Id = Guid.NewGuid(), Username = "kythuat", FullName = "Nguyễn Kỹ Thuật" };
+        var run = new PoiCheckRun
+        {
+            Id = Guid.NewGuid(), PoiRevisionId = rev.Id, ProposalId = rev.ProposalId, MapVersionId = mapId,
+            PhysicalRobotId = robot.Id, PhysicalRobot = robot, RobotCommandId = Guid.NewGuid(),
+            StartedByUserId = starter.Id, StartedByUser = starter, StartedAt = DateTimeOffset.UnixEpoch,
+            Status = PoiCheckRunStatuses.Queued
+        };
+
+        Assert.Equal("Nguyễn Kỹ Thuật", PoiCheckRunMapper.ToView(run).StartedByName);
+        starter.FullName = " ";
+        Assert.Equal("kythuat", PoiCheckRunMapper.ToView(run).StartedByName);
+    }
+
+    // The 2026-12-10 field tolerance, named so these tests do not follow FleetCommands:ArrivalToleranceMeters defaults.
+    private static readonly FleetCommandSettings FieldTolerance = new(arrivalToleranceMeters: 0.7, arrivalToleranceDegrees: 180.0);
+
+    private const string EvidenceCloud = "demo-cloud";
+    private static readonly CloudinarySettings Cloudinary = new(EvidenceCloud, "123456789012345", "unit-cloudinary-secret");
+
+    private static string OnSitePhoto(Guid userId) =>
+        TechnicalEvidencePhotos.StoredUrl(EvidenceCloud, TechnicalEvidencePhotos.PublicIdFor(userId, Guid.NewGuid()));
+
+    private static (FakePoiCheckRunRepository Repo, FakePoiVerificationRepository Verifications, ConfirmPoiCheckCameraCommandHandler Handler,
+        PoiProposalRevision Revision, Robot Robot, FixedClock Clock) ConfirmFixture()
+    {
         var repo = new FakePoiCheckRunRepository();
         var verifications = new FakePoiVerificationRepository();
-        var notifier = new FakeNotifier();
-        var clock = new FixedClock(new DateTimeOffset(2026, 12, 9, 12, 5, 0, TimeSpan.Zero));
-        var handler = new ConfirmPoiCheckCameraCommandHandler(repo, verifications, null, notifier, clock);
-
+        var clock = new FixedClock(new DateTimeOffset(2026, 12, 10, 12, 5, 0, TimeSpan.Zero));
+        var handler = new ConfirmPoiCheckCameraCommandHandler(repo, verifications, Cloudinary, null, new FakeNotifier(), clock);
         var mapId = Guid.NewGuid();
         var rev = MakeRevision(mapId, "Cổng chính", 1, submitted: true);
         var robot = MakeRobot(mapId, loadedMapId: mapId, navActive: true);
         repo.Revisions.Add(rev);
         repo.Robots.Add(robot);
+        return (repo, verifications, handler, rev, robot, clock);
+    }
 
+    private static PoiCheckRun AddRun(FakePoiCheckRunRepository repo, PoiProposalRevision rev, Robot robot, Guid starter, string status, FixedClock clock)
+    {
         var run = new PoiCheckRun
         {
             Id = Guid.NewGuid(),
             PoiRevisionId = rev.Id,
             ProposalId = rev.ProposalId,
-            MapVersionId = mapId,
+            MapVersionId = rev.MapVersionId,
             PhysicalRobotId = robot.Id,
             PhysicalRobot = robot,
             RobotCommandId = Guid.NewGuid(),
-            StartedByUserId = Guid.NewGuid(),
+            StartedByUserId = starter,
             StartedAt = clock.GetUtcNow().AddMinutes(-1),
-            Status = PoiCheckRunStatuses.Running
+            Status = status
         };
         repo.Runs.Add(run);
-
-        // 409 RUN_NOT_ARRIVED
-        var exNotArrived = await Assert.ThrowsAsync<ConflictException>(() =>
-            handler.Handle(new ConfirmPoiCheckCameraCommand(run.Id, Guid.NewGuid(), true, null), CancellationToken.None));
-        Assert.Equal("RUN_NOT_ARRIVED", exNotArrived.Code);
-
-        // confirmed: false -> FAIL, no PoiVerificationRecord inserted
-        run.Status = PoiCheckRunStatuses.Arrived;
-        var rejected = await handler.Handle(new ConfirmPoiCheckCameraCommand(run.Id, Guid.NewGuid(), false, "Góc camera lệch"), CancellationToken.None);
-        Assert.Equal(PoiCheckRunResults.Fail, rejected.Result);
-        Assert.Equal("CAMERA_REJECTED", rejected.FailureCode);
-        Assert.Empty(verifications.Records);
-
-        // confirmed: true on a fresh Arrived run -> PASS + PoiVerificationRecord(ROBOT_RUN)
-        var run2 = new PoiCheckRun
-        {
-            Id = Guid.NewGuid(),
-            PoiRevisionId = rev.Id,
-            ProposalId = rev.ProposalId,
-            MapVersionId = mapId,
-            PhysicalRobotId = robot.Id,
-            PhysicalRobot = robot,
-            RobotCommandId = Guid.NewGuid(),
-            StartedByUserId = Guid.NewGuid(),
-            StartedAt = clock.GetUtcNow().AddMinutes(-1),
-            Status = PoiCheckRunStatuses.Arrived
-        };
-        repo.Runs.Add(run2);
-        var passed = await handler.Handle(new ConfirmPoiCheckCameraCommand(run2.Id, Guid.NewGuid(), true, "Rõ nét"), CancellationToken.None);
-        Assert.Equal(PoiCheckRunResults.Pass, passed.Result);
-        Assert.Single(verifications.Records);
-        Assert.Equal(PoiVerificationMethods.RobotRun, verifications.Records[0].VerificationMethod);
-        Assert.Equal("PASS", verifications.Records[0].ResultCode);
+        return run;
     }
 
     [Fact]

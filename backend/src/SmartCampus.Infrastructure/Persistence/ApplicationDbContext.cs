@@ -52,6 +52,8 @@ public partial class ApplicationDbContext : DbContext
 
     public virtual DbSet<RobotCommand> RobotCommands { get; set; }
 
+    public virtual DbSet<RobotLegEvidence> RobotLegEvidences { get; set; }
+
     public virtual DbSet<RobotMapLoad> RobotMapLoads { get; set; }
 
     public virtual DbSet<MappingSession> MappingSessions { get; set; }
@@ -67,6 +69,10 @@ public partial class ApplicationDbContext : DbContext
     public virtual DbSet<RouteRevisionStop> RouteRevisionStops { get; set; }
 
     public virtual DbSet<RouteRevisionSubmission> RouteRevisionSubmissions { get; set; }
+
+    public virtual DbSet<RouteRobotTestLeg> RouteRobotTestLegs { get; set; }
+
+    public virtual DbSet<RouteRobotTestRun> RouteRobotTestRuns { get; set; }
 
     public virtual DbSet<RouteStop> RouteStops { get; set; }
 
@@ -1206,6 +1212,9 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.FailureReason).HasMaxLength(1000);
             entity.Property(e => e.MeasurementBasis).HasMaxLength(32);
             entity.Property(e => e.TraversedStopIdsJson).HasMaxLength(1000);
+            entity.Property(e => e.VerificationMethod)
+                .HasMaxLength(20)
+                .IsUnicode(false);
             entity.Property(e => e.MapPackageSha256)
                 .HasMaxLength(32)
                 .IsFixedLength();
@@ -1637,6 +1646,7 @@ public partial class ApplicationDbContext : DbContext
                 .HasMaxLength(10)
                 .IsUnicode(false);
             entity.Property(e => e.FinishedAt).HasPrecision(3);
+            entity.Property(e => e.PhotoRef).HasMaxLength(500);
 
             entity.HasOne(d => d.PoiRevision).WithMany()
                 .HasForeignKey(d => d.PoiRevisionId)
@@ -1672,6 +1682,117 @@ public partial class ApplicationDbContext : DbContext
                 .HasForeignKey(d => d.CameraConfirmedByUserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_PoiCheckRuns_CameraConfirmedByUserId");
+        });
+
+        modelBuilder.Entity<RouteRobotTestRun>(entity =>
+        {
+            entity.ToTable("RouteRobotTestRuns");
+
+            entity.HasIndex(e => new { e.RouteRevisionId, e.StartedAt }, "IX_RouteRobotTestRuns_Revision")
+                .IsDescending(false, true);
+
+            entity.HasIndex(e => e.RobotId, "UX_RouteRobotTestRuns_OpenRobot")
+                .IsUnique()
+                .HasFilter("([Status] IN ('Queued', 'Running'))");
+
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.StartedAt).HasPrecision(3);
+            entity.Property(e => e.Status)
+                .HasMaxLength(20)
+                .IsUnicode(false);
+            entity.Property(e => e.FailureCode).HasMaxLength(100);
+            entity.Property(e => e.FailureMessage).HasMaxLength(1000);
+            entity.Property(e => e.FinishedAt).HasPrecision(3);
+
+            entity.HasOne(d => d.RouteRevision).WithMany(p => p.RouteRobotTestRuns)
+                .HasForeignKey(d => d.RouteRevisionId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_RouteRobotTestRuns_RouteRevisionId");
+
+            entity.HasOne(d => d.MapVersion).WithMany(p => p.RouteRobotTestRuns)
+                .HasForeignKey(d => d.MapVersionId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_RouteRobotTestRuns_MapVersionId");
+
+            entity.HasOne(d => d.Robot).WithMany(p => p.RouteRobotTestRuns)
+                .HasForeignKey(d => d.RobotId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_RouteRobotTestRuns_RobotId");
+
+            entity.HasOne(d => d.StartedByUser).WithMany(p => p.RouteRobotTestRuns)
+                .HasForeignKey(d => d.StartedByUserId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_RouteRobotTestRuns_StartedByUserId");
+
+            entity.HasOne(d => d.RouteTestRun).WithMany(p => p.RouteRobotTestRuns)
+                .HasForeignKey(d => d.RouteTestRunId)
+                .HasConstraintName("FK_RouteRobotTestRuns_RouteTestRunId");
+        });
+
+        modelBuilder.Entity<RouteRobotTestLeg>(entity =>
+        {
+            entity.ToTable("RouteRobotTestLegs");
+
+            entity.HasIndex(e => new { e.RunId, e.LegIndex }, "UQ_RouteRobotTestLegs_RunLeg").IsUnique();
+
+            // Filtered unique index: one leg per GoTo once sent. Kept one-to-many (legs not yet sent have no command).
+            entity.HasIndex(e => e.RobotCommandId, "UX_RouteRobotTestLegs_RobotCommand")
+                .IsUnique()
+                .HasFilter("([RobotCommandId] IS NOT NULL)");
+
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.FromNode).HasMaxLength(64);
+            entity.Property(e => e.ToNode).HasMaxLength(64);
+            entity.Property(e => e.TargetX).HasColumnType("decimal(10, 4)");
+            entity.Property(e => e.TargetY).HasColumnType("decimal(10, 4)");
+            entity.Property(e => e.TargetYaw).HasColumnType("decimal(9, 6)");
+            entity.Property(e => e.Status)
+                .HasMaxLength(20)
+                .IsUnicode(false);
+            entity.Property(e => e.StartedAt).HasPrecision(3);
+            entity.Property(e => e.FinishedAt).HasPrecision(3);
+
+            entity.HasOne(d => d.Run).WithMany(p => p.RouteRobotTestLegs)
+                .HasForeignKey(d => d.RunId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_RouteRobotTestLegs_RunId");
+
+            entity.HasOne(d => d.RobotCommand).WithMany(p => p.RouteRobotTestLegs)
+                .HasForeignKey(d => d.RobotCommandId)
+                .HasConstraintName("FK_RouteRobotTestLegs_RobotCommandId");
+        });
+
+        modelBuilder.Entity<RobotLegEvidence>(entity =>
+        {
+            entity.ToTable("RobotLegEvidence");
+
+            entity.HasIndex(e => new { e.MapVersionId, e.FromNode, e.ToNode }, "IX_RobotLegEvidence_MapLeg");
+
+            entity.HasIndex(e => e.RobotCommandId, "UQ_RobotLegEvidence_RobotCommand").IsUnique();
+
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.FromNode).HasMaxLength(64);
+            entity.Property(e => e.ToNode).HasMaxLength(64);
+            entity.Property(e => e.ArrivedAt).HasPrecision(3);
+
+            entity.HasOne(d => d.MapVersion).WithMany(p => p.RobotLegEvidences)
+                .HasForeignKey(d => d.MapVersionId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_RobotLegEvidence_MapVersionId");
+
+            entity.HasOne(d => d.Tour).WithMany(p => p.RobotLegEvidences)
+                .HasForeignKey(d => d.TourId)
+                .HasConstraintName("FK_RobotLegEvidence_TourId");
+
+            entity.HasOne(d => d.RouteRobotTestRun).WithMany(p => p.RobotLegEvidences)
+                .HasForeignKey(d => d.RouteRobotTestRunId)
+                .HasConstraintName("FK_RobotLegEvidence_RouteRobotTestRunId");
+
+            // UNIQUE (RobotCommandId) in SQL; mapped one-to-many like the other per-command records (spec: RobotCommand.RobotLegEvidences).
+            entity.HasOne(d => d.RobotCommand).WithMany(p => p.RobotLegEvidences)
+                .HasForeignKey(d => d.RobotCommandId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_RobotLegEvidence_RobotCommandId");
         });
 
         OnModelCreatingPartial(modelBuilder);

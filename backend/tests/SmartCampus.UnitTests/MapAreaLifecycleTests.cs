@@ -26,6 +26,8 @@ public sealed class MapAreaLifecycleTests
 
         Assert.Equal(MapAreaLifecycleCodes.InUse, error.Code);
         Assert.Contains("amr_01, amr_02", error.Message);
+        Assert.Contains("không thể ngừng sử dụng hoặc xóa khu vực", error.Message);
+        Assert.DoesNotContain("Tour", error.Message);
         Assert.Equal([("ROBOT", "amr_01"), ("ROBOT", "amr_02")], error.Blockers!.Select(b => (b.Code, b.Message)));
         h.AssertNothingWritten();
     }
@@ -42,6 +44,7 @@ public sealed class MapAreaLifecycleTests
 
         Assert.Equal(MapAreaLifecycleCodes.InUse, error.Code);
         Assert.Contains(tourName, error.Message);
+        Assert.DoesNotContain("Bỏ gán robot", error.Message);
         Assert.Equal(("TOUR", tourName), (Assert.Single(error.Blockers!).Code, error.Blockers![0].Message));
         h.AssertNothingWritten();
     }

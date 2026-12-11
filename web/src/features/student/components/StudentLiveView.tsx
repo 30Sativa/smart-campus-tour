@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { ArrowLeftRight, ArrowRight, Captions, Check, Clock3, Compass, Flag, Headset, ListOrdered, MapPin, MessageSquare, Minimize2, PanelRightClose, PanelRightOpen, Route, Video, Volume2, Vote } from 'lucide-react'
+import { ArrowLeftRight, ArrowRight, Captions, Check, Clock3, Compass, Flag, Headset, ListOrdered, MapPin, MessageSquare, Maximize2, Minimize2, PanelRightClose, PanelRightOpen, Route, Video, Volume2, Vote } from 'lucide-react'
 import type { TourBallot } from '../../tour-vote/vote'
 import { useTourFeed } from '../student-feed'
 import { TwinFeed } from './StudentTwinRail'
@@ -209,11 +209,11 @@ export function StudentLiveView({ snapshot, ai, talk, talkUnread = 0, talkVoteOp
 
   if (stage) {
     return <TwinFirstLayout layout={consoleLayout ? 'console' : 'float'} route={routeList} stage={stage} moving={moving} tone={tone} player={player} vote={vote} voteOpen={talkVoteOpen}
-      tabs={panelTabs} panels={panels} tab={tab} onShowVote={() => setTab('stream')}
+      tabs={panelTabs} panels={panels} tab={tab} stopLabel={stopLabel} onShowVote={() => setTab('stream')}
       feed={<TwinFeed events={feed.events}
         activity={pois.length > 0 ? { seen: journeyProgress(pois, snapshot).seen, votes: feed.votedBallots, questions } : undefined} />}
+      modeSwitch={modeSwitch}
       now={<div className={`st-tw__now st-tone-${tone}`}>
-        {modeSwitch && <div className="st-x-modebar">{modeSwitch}</div>}
         {caption}
         {snapshot.narration && <button type="button" className="st-chip-btn st-tw__listen" onClick={voice.replay}>
           <Volume2 size={16} aria-hidden="true" />{voice.speaking ? 'Đang đọc thuyết minh' : 'Nghe thuyết minh'}
@@ -297,18 +297,22 @@ const sameInset = (a: TwinViewInset | null, b: TwinViewInset) =>
  * button; both views stay mounted in place and only trade class names, so swapping never reconnects the live stream or
  * reloads the 3D scene. On a phone the panel is a sheet with three heights, dragged or tapped by its handle, and the
  * event strip shows only its newest event, for a moment, above the sheet.
+ * The "Xem 3D / Xem nhẹ" switch goes with the camera (owner request 10/12/2026), so it is pressed where the viewer
+ * watches the stream: under the lens, beside it on a phone, and above the camera card in the console.
  *
  * Console (owner update 10/12/2026, from 1200px): nothing floats over the Twin. Three columns, as an operations
  * console: on the left the current stop and the journey, the route and the event log; the Twin in the middle; on the
  * right the camera, then the ballot and the tabs. The same boxes are only placed differently (CSS grid), so swapping
  * the camera and the Twin still trades class names and a resize across the width keeps both mounted.
  */
-function TwinFirstLayout({ layout, route, stage, player, now, feed, vote, voteOpen, tabs, panels, tab, onShowVote, tone, moving }: {
+function TwinFirstLayout({ layout, route, stage, player, modeSwitch, now, feed, vote, voteOpen, tabs, panels, tab, stopLabel, onShowVote, tone, moving }: {
   layout: 'float' | 'console'
   /** Console only: the route list, shown in the left column in place of its tab. */
   route: ReactNode
   stage: TwinStageRender
   player: ReactNode
+  /** "Xem 3D / Xem nhẹ": kept with the camera, so the switch is where the viewer looks at the stream. */
+  modeSwitch?: ReactNode
   now: ReactNode
   /** Along the bottom of the Twin from a tablet up: "Dòng sự kiện" and the viewer's activity. */
   feed: ReactNode
@@ -318,6 +322,8 @@ function TwinFirstLayout({ layout, route, stage, player, now, feed, vote, voteOp
   panels: ReactNode
   /** The open tab: from a tablet up the stop and the ballot show with "Thuyết minh" only, so another tab gets the panel. */
   tab: StudentLiveTab
+  /** "Điểm 2 / 5": said beside the camera while it is a thumbnail. */
+  stopLabel: string
   /** Opens "Thuyết minh", where the ballot is. */
   onShowVote: () => void
   tone: string
@@ -326,6 +332,8 @@ function TwinFirstLayout({ layout, route, stage, player, now, feed, vote, voteOp
   const [swapped, setSwapped] = useState(false)
   const [folded, setFolded] = useState(false)
   const [panelFolded, setPanelFolded] = useState(false)
+  // Console: a conversation tab shrinks the camera to a thumbnail so the chat has the column; the viewer can enlarge it.
+  const [camOpen, setCamOpen] = useState(false)
   const [sheet, setSheet] = useState<TwinSheet>('peek')
   const [dragging, setDragging] = useState(false)
   const [inset, setInset] = useState<TwinViewInset | null>(null)
@@ -339,6 +347,8 @@ function TwinFirstLayout({ layout, route, stage, player, now, feed, vote, voteOp
   const lensShown = useRef(true)
   const swappedNow = useRef(false)
   const isConsole = layout === 'console'
+  const chatting = isConsole && (tab === 'ai' || tab === 'talk') && !swapped && !folded
+  const camMini = chatting && !camOpen
   const consoleNow = useRef(isConsole)
   const sheetNow = useRef<TwinSheet>('peek')
   const peekHeight = useRef(0)
@@ -430,7 +440,7 @@ function TwinFirstLayout({ layout, route, stage, player, now, feed, vote, voteOp
     sheetNow.current = sheet
     draw()
     measure()
-  }, [swapped, folded, sheet, panelFolded, isConsole, draw, measure])
+  }, [swapped, folded, sheet, panelFolded, isConsole, camMini, draw, measure])
   useEffect(() => {
     const box = stageRef.current, root = rootRef.current
     if (!box || !root || typeof ResizeObserver === 'undefined') return
@@ -447,6 +457,7 @@ function TwinFirstLayout({ layout, route, stage, player, now, feed, vote, voteOp
 
   const pickTab = (key: StudentLiveTab) => {
     setPanelFolded(false)
+    setCamOpen(false)
     // A phone opens the sheet: half for the narration, all of it for a conversation or the route.
     setSheet(value => key === 'stream' ? (value === 'full' ? 'full' : 'half') : 'full')
   }
@@ -489,7 +500,7 @@ function TwinFirstLayout({ layout, route, stage, player, now, feed, vote, voteOp
 
   return (
     <div ref={rootRef} className="st-tw" data-swapped={swapped || undefined} data-folded={folded || undefined} data-sheet={sheet}
-      data-panel={panelFolded && !isConsole ? 'rail' : undefined} data-dragging={dragging || undefined} data-layout={isConsole ? 'console' : undefined}>
+      data-panel={panelFolded && !isConsole ? 'rail' : undefined} data-dragging={dragging || undefined} data-layout={isConsole ? 'console' : undefined} data-cam={camMini ? 'mini' : undefined}>
       {isConsole && <aside className="st-tw__side" aria-label="Hành trình buổi tham quan">
         {now}
         <section className="st-tw__route" aria-labelledby={routeHeading}>
@@ -510,19 +521,28 @@ function TwinFirstLayout({ layout, route, stage, player, now, feed, vote, voteOp
           className={`${swapped ? 'st-tw__main' : 'st-tw__lens'} st-tw__video st-tone-${tone}${moving ? ' is-moving' : ''}`}>
           {player}
         </section>
+        {modeSwitch && <div className="st-tw__mode">{modeSwitch}</div>}
         {folded
           ? <button type="button" className="st-tw__show" onClick={() => setFolded(false)}>
             <Video size={16} aria-hidden="true" />Hiện camera robot
           </button>
           : <div className="st-tw__lensbar">
-            <span className="st-tw__lensname">{swapped ? 'Bản đồ 3D' : 'Camera robot'}</span>
+            <span className="st-tw__lensname">{swapped ? 'Bản đồ 3D' : 'Camera robot'}{camMini && <small>{stopLabel}</small>}</span>
             <button type="button" className="st-icon-btn" aria-label="Đổi chỗ video và bản đồ" title="Đổi chỗ video và bản đồ"
               onClick={() => setSwapped(value => !value)}>
               <ArrowLeftRight size={16} aria-hidden="true" />
             </button>
-            {!swapped && <button type="button" className="st-icon-btn" aria-label="Thu nhỏ video" title="Thu nhỏ video" onClick={() => setFolded(true)}>
-              <Minimize2 size={16} aria-hidden="true" />
-            </button>}
+            {camMini
+              ? <button type="button" className="st-icon-btn" aria-label="Phóng to camera" title="Phóng to camera" onClick={() => setCamOpen(true)}>
+                <Maximize2 size={16} aria-hidden="true" />
+              </button>
+              : chatting
+                ? <button type="button" className="st-icon-btn" aria-label="Thu nhỏ camera" title="Thu nhỏ camera" onClick={() => setCamOpen(false)}>
+                  <Minimize2 size={16} aria-hidden="true" />
+                </button>
+                : !swapped && <button type="button" className="st-icon-btn" aria-label="Thu nhỏ video" title="Thu nhỏ video" onClick={() => setFolded(true)}>
+                  <Minimize2 size={16} aria-hidden="true" />
+                </button>}
           </div>}
       </div>
       {!isConsole && feed}

@@ -73,7 +73,11 @@ export type StudentTourView = {
  * ADR-0091: the Tour robot as `GET robot-position` returns it, in the map frame of `mapKey`. `headYaw` is where the
  * camera head looks (map frame), null when the head angle is not known. Null data = the Tour has no robot to show.
  */
-export type ViewerRobotPosition = { pose: MapPose; headYaw: number | null; stale: boolean; at: string; mapKey: string }
+export type ViewerRobotPosition = {
+  pose: MapPose; headYaw: number | null; stale: boolean; at: string; mapKey: string
+  /** ADR-0091 update 11/12/2026: the robot's fresh ADR-0082 Nav2 plan in the map frame, null without one. */
+  plannedPath?: { x: number; y: number }[] | null
+}
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 
@@ -93,7 +97,12 @@ export function readRobotPosition(raw: unknown): ViewerRobotPosition | null {
   const mapKey = readMapKey(value?.mapKey)
   if (!pose || !mapKey) return null
   return { pose, headYaw: finite(value?.headYaw) ? value.headYaw : null, stale: value?.stale !== false,
-    at: typeof value?.at === 'string' ? value.at : '', mapKey }
+    at: typeof value?.at === 'string' ? value.at : '', mapKey, plannedPath: readPath(value?.plannedPath) }
+}
+
+const readPath = (raw: unknown): { x: number; y: number }[] | null => {
+  const points = Array.isArray(raw) ? raw.filter((point): point is { x: number; y: number } => finite(point?.x) && finite(point?.y)).map(({ x, y }) => ({ x, y })) : []
+  return points.length >= 2 ? points : null
 }
 
 export const studentRobotPositionKey = (tourId: string) => ['student-robot-position', tourId] as const

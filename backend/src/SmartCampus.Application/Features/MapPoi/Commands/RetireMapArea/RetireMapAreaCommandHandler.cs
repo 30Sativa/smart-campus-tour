@@ -57,9 +57,14 @@ public sealed class RetireMapAreaCommandHandler(IMapAreaLifecycleRepository area
 
     private static string InUseMessage(string displayName, MapAreaRetireBlockers blockers)
     {
-        var parts = new List<string>(2);
-        if (blockers.RobotCodes.Count > 0) parts.Add($"robot {string.Join(", ", blockers.RobotCodes)} đang gán phiên bản của khu");
-        if (blockers.TourNames.Count > 0) parts.Add($"Tour {string.Join(", ", blockers.TourNames)} đã lên lịch, sẵn sàng hoặc đang chạy trên phiên bản của khu");
-        return $"Chưa ngừng được {displayName}: {string.Join("; ", parts)}. Bỏ gán robot và hủy hoặc đổi tuyến các Tour đó trước.";
+        if (blockers.RobotCodes.Count > 0 && blockers.TourNames.Count == 0)
+        {
+            return $"Chưa ngừng được {displayName}: hiện có robot {string.Join(", ", blockers.RobotCodes)} đang gán phiên bản của khu vực, nên không thể ngừng sử dụng hoặc xóa khu vực. Bỏ gán hoặc đổi bản đồ cho robot trước.";
+        }
+        if (blockers.RobotCodes.Count == 0 && blockers.TourNames.Count > 0)
+        {
+            return $"Chưa ngừng được {displayName}: Tour {string.Join(", ", blockers.TourNames)} đã lên lịch, sẵn sàng hoặc đang chạy trên phiên bản của khu vực. Hủy hoặc đổi tuyến các Tour đó trước.";
+        }
+        return $"Chưa ngừng được {displayName}: hiện có robot {string.Join(", ", blockers.RobotCodes)} đang gán phiên bản của khu vực; Tour {string.Join(", ", blockers.TourNames)} đã lên lịch, sẵn sàng hoặc đang chạy trên phiên bản của khu vực. Bỏ gán robot và hủy hoặc đổi tuyến các Tour đó trước.";
     }
 }

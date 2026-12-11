@@ -47,7 +47,12 @@ release, see Section 5). Web/robot/digital-twin/AI-only commits do
 not start backend verification, image builds or deployment. Backend verification
 and candidate API image build/smoke run independently in parallel. The DB tool
 image is rebuilt only when its SQL, bootstrap, Compose or Dockerfile inputs
-change; otherwise a previously verified immutable artifact is reused. A release
+change; otherwise a previously verified immutable artifact is reused. The reused
+`backend-db-init:schema-v<N>` tag is promoted only after a full main gate, so
+`backend/scripts/check-db-tool-tag.sh` also rebuilds when that tag is missing, has no
+readable `org.opencontainers.image.revision` label, or any DB tool input changed
+between that revision and the commit under test (for example after the main run
+that changed the inputs failed a gate). A release
 manifest is created only after applicable gates pass and records the API
 source/digest separately from the database tool source/digest/schema version.
 Backend Deploy checks for that manifest before entering the production

@@ -16,18 +16,21 @@ async function expectMarked(marker: Locator, target: Locator, shape: 'bar' | 'pi
   await expect(marker).toHaveCSS('opacity', '1')
 }
 
-test('technical: the filter bar slides to the POI tile in force', async ({ page }) => {
+test('technical: the map tab thumb sits on the chosen map, and a pin picks its POI and its filter', async ({ page }) => {
   await mockApi(page, 'TechnicalStaff', technicalHandlers())
   await page.goto('/technical/pois')
   await expect(page.getByRole('heading', { level: 1, name: 'POI' })).toBeVisible()
-  const marker = page.locator('[data-filter-marker]')
-  await expectMarked(marker, page.getByRole('button', { name: /^Chờ kiểm chứng:/ }), 'bar')
+  const tab = page.getByRole('tab', { name: /^Campus Hồ Chí Minh/ })
+  await expect(tab).toHaveAttribute('aria-selected', 'true')
+  await expectMarked(page.locator('.poi-tabs-thumb'), tab, 'pill')
 
-  const passed = page.getByRole('button', { name: /^Đã đạt:/ })
-  await passed.click()
-  await expect(passed).toHaveAttribute('aria-pressed', 'true')
-  await expectMarked(marker, passed, 'bar')
-  await capturePage(page, 'technical', 'poi-filter-marker', { title: 'POI', technical: true })
+  // The passed POI is numbered after the two that still wait, on the map and in the list alike.
+  const pin = page.getByRole('button', { name: '3. Sảnh chính, Đã đạt' })
+  await pin.locator('text').click()
+  await expect(pin).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: /^Đã đạt:/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('region', { name: 'Chi tiết POI' }).getByRole('heading', { name: 'Sảnh chính' })).toBeVisible()
+  await capturePage(page, 'technical', 'poi-map-first', { title: 'POI', technical: true })
 })
 
 test('technical: the map view switch slides its pill, and jumps with reduced motion', async ({ page }) => {

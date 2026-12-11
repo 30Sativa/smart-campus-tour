@@ -11,7 +11,7 @@ import { SlidingSwitch, TechPanelHead, TechnicalPage, techPanelClass } from '../
 import { RetireMapDialog } from '../../features/technical/RetireMapDialog'
 import { formatDateTime, formatTime } from '../../components/ui/date-time'
 import { useAllMapVersions, useDuplicateAreaNames, useMapLabel, useMappingSessions, useReopenMap, useRestoreMapArea } from '../../features/technical/technical-hooks'
-import { DeleteMapAreaDialog, RetireMapAreaDialog } from '../../features/technical/MapAreaDialogs'
+import { DeleteMapAreaDialog, RetireMapAreaDialog, type AreaAssignedRobot } from '../../features/technical/MapAreaDialogs'
 import { areaLabel } from '../../features/technical/poi-labels'
 import { errorText, mappingText } from '../../features/technical/technical-format'
 import { mappingSessionPath } from '../../features/technical/technical-nav'
@@ -127,7 +127,15 @@ export default function TechnicalMapsPage() {
         />
       )}
       {dialog?.kind === 'upload' && <UploadVersionDialog key={dialog.area.areaKey} area={dialog.area} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'retireArea' && <RetireMapAreaDialog key={dialog.area.areaKey} area={dialog.area} title={dialog.title} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'retireArea' && (
+        <RetireMapAreaDialog
+          key={dialog.area.areaKey}
+          area={dialog.area}
+          title={dialog.title}
+          assignedRobots={assignedRobotsForArea(items, dialog.area.areaKey)}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog?.kind === 'deleteArea' && <DeleteMapAreaDialog key={dialog.area.areaKey} area={dialog.area} title={dialog.title} onClose={() => setDialog(null)} />}
       {retiring && <RetireMapDialog key={retiring.map.id} map={retiring.map} onClose={() => setRetiring(null)} />}
     </TechnicalPage>
@@ -135,6 +143,31 @@ export default function TechnicalMapsPage() {
 }
 
 const isRetired = (item: MapVersionItem) => item.map.status === 'RETIRED'
+
+function assignedRobotsForArea(items: MapVersionItem[], areaKey: string): AreaAssignedRobot[] {
+  const byId = new Map<string, AreaAssignedRobot>()
+  for (const item of items) {
+    if (item.map.areaKey !== areaKey) continue
+    if (item.assignedRobots !== undefined) {
+      for (const robot of item.assignedRobots) {
+        if (!byId.has(robot.robotId)) {
+          byId.set(robot.robotId, {
+            robotId: robot.robotId,
+            robotCode: robot.robotCode,
+            displayName: item.runningRobot?.robotCode === robot.robotCode ? item.runningRobot.displayName : null,
+          })
+        }
+      }
+    } else if (item.runningRobot && !byId.has(item.runningRobot.id)) {
+      byId.set(item.runningRobot.id, {
+        robotId: item.runningRobot.id,
+        robotCode: item.runningRobot.robotCode,
+        displayName: item.runningRobot.displayName,
+      })
+    }
+  }
+  return [...byId.values()]
+}
 
 /** One figure that filters the list: "Dùng được để soạn POI 3", pressed while it is the filter in force. */
 function FilterChip({ label, value, pressed, onClick }: { label: string; value: number; pressed: boolean; onClick: () => void }) {

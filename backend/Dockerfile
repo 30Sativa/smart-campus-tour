@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Build context: backend/. Only published output enters the runtime image.
 ARG SDK_IMAGE=mcr.microsoft.com/dotnet/sdk:10.0.402-noble
-ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0.13-noble
+ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0.16-noble
 
 FROM ${SDK_IMAGE} AS build
 WORKDIR /source

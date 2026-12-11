@@ -157,6 +157,18 @@ describe('Student live Twin-first layout', () => {
     expect(screen.queryByRole('button', { name: 'Thu nhỏ video' })).not.toBeInTheDocument()
   })
 
+  // Owner request 10/12/2026: "Xem 3D / Xem nhẹ" sits with the camera, not in the stop card.
+  it('keeps the mode switch with the camera, also once it is folded', () => {
+    render(<StudentLiveView snapshot={snapshot} stage={stage} modeSwitch={<div role="group" aria-label="Chế độ xem" />} />)
+    const modes = screen.getByRole('group', { name: 'Chế độ xem' })
+    expect(modes.parentElement).toHaveClass('st-tw__mode')
+    expect(modes.closest('.st-tw__now')).toBeNull()
+    const lens = screen.getByRole('region', { name: 'Video trực tiếp từ camera robot' })
+    expect(lens.nextElementSibling).toBe(modes.parentElement)
+    fireEvent.click(screen.getByRole('button', { name: 'Thu nhỏ video' }))
+    expect(screen.getByRole('group', { name: 'Chế độ xem' }).parentElement?.nextElementSibling).toBe(screen.getByRole('button', { name: 'Hiện camera robot' }))
+  })
+
   it('folds the camera to one button that brings it back', () => {
     const { container } = render(<StudentLiveView snapshot={snapshot} stage={stage} />)
     fireEvent.click(screen.getByRole('button', { name: 'Thu nhỏ video' }))
@@ -311,6 +323,16 @@ describe('Student live Twin-first console', () => {
     expect(screen.queryByRole('button', { name: 'Thu gọn bảng bên' })).not.toBeInTheDocument()
   })
 
+  it('heads the camera column with the mode switch, out of the left column', () => {
+    vi.stubGlobal('matchMedia', wide)
+    render(<StudentLiveView snapshot={snapshot} stage={stage} modeSwitch={<div role="group" aria-label="Chế độ xem" />} />)
+    const modes = screen.getByRole('group', { name: 'Chế độ xem' })
+    const side = screen.getByRole('complementary', { name: 'Hành trình buổi tham quan' })
+    expect(side).not.toContainElement(modes)
+    const lensName = screen.getByText('Camera robot')
+    expect(modes.compareDocumentPosition(lensName) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('still swaps the camera and the Twin in place, and hands the Twin no inset', () => {
     vi.stubGlobal('matchMedia', wide)
     const insets: unknown[] = []
@@ -322,5 +344,45 @@ describe('Student live Twin-first console', () => {
     expect(screen.getByTestId('twin')).toBe(twin)
     expect(screen.getByText('Hình ảnh buổi tham quan')).toBe(video)
     expect(twin.parentElement).toHaveClass('st-tw__lens')
+  })
+
+  // Owner request 11/12/2026: a conversation tab gets the column, the camera sits as a thumbnail in its bar.
+  it('shrinks the camera to a thumbnail while a conversation tab is open, without remounting the picture', () => {
+    vi.stubGlobal('matchMedia', wide)
+    const { container } = render(<StudentLiveView snapshot={snapshot} stage={stage} talk={<p>Kênh hướng dẫn viên</p>} />)
+    const root = container.querySelector('.st-tw')
+    const video = screen.getByText('Hình ảnh buổi tham quan')
+    expect(root).not.toHaveAttribute('data-cam')
+    expect(screen.getByRole('button', { name: 'Thu nhỏ video' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Hỏi AI' }))
+    expect(root).toHaveAttribute('data-cam', 'mini')
+    expect(screen.getByText('Hình ảnh buổi tham quan')).toBe(video)
+    expect(screen.getByText(/^Điểm \d+ \/ \d+$/)).toBeInTheDocument()
+
+    // The viewer can open the camera again, and shrink it back, without leaving the conversation.
+    fireEvent.click(screen.getByRole('button', { name: 'Phóng to camera' }))
+    expect(root).not.toHaveAttribute('data-cam')
+    fireEvent.click(screen.getByRole('button', { name: 'Thu nhỏ camera' }))
+    expect(root).toHaveAttribute('data-cam', 'mini')
+
+    // An opened camera lasts until the next tab: the guide tab starts with the thumbnail again.
+    fireEvent.click(screen.getByRole('button', { name: 'Phóng to camera' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Hướng dẫn viên' }))
+    expect(root).toHaveAttribute('data-cam', 'mini')
+
+    // The narration leaves the camera full size with its usual fold button.
+    fireEvent.click(screen.getByRole('tab', { name: 'Thuyết minh' }))
+    expect(root).not.toHaveAttribute('data-cam')
+    expect(screen.getByRole('button', { name: 'Thu nhỏ video' })).toBeInTheDocument()
+  })
+
+  it('keeps the camera full size in a conversation once it has traded places with the Twin', () => {
+    vi.stubGlobal('matchMedia', wide)
+    const { container } = render(<StudentLiveView snapshot={snapshot} stage={stage} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi chỗ video và bản đồ' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Hỏi AI' }))
+    expect(container.querySelector('.st-tw')).not.toHaveAttribute('data-cam')
+    expect(screen.queryByRole('button', { name: 'Phóng to camera' })).not.toBeInTheDocument()
   })
 })

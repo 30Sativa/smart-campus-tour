@@ -79,9 +79,13 @@ public partial class RobotCommand
 
     public virtual User? ResolvedByUser { get; set; }
 
+    public virtual ICollection<RobotLegEvidence> RobotLegEvidences { get; set; } = new List<RobotLegEvidence>();
+
     public virtual Robot Robot { get; set; } = null!;
 
     public virtual RouteRevisionStop? RouteRevisionStop { get; set; }
+
+    public virtual ICollection<RouteRobotTestLeg> RouteRobotTestLegs { get; set; } = new List<RouteRobotTestLeg>();
 
     public virtual RobotCommand? TargetCommand { get; set; }
 

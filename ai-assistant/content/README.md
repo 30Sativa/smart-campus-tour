@@ -101,8 +101,10 @@ move the reviewed text to the new `poiId`.
 official website (no link is followed, a redirect to another site is refused,
 robots.txt is respected, at most 10 pages) and asks Gemini for short facts on
 the topic. For each fact the model must copy the exact sentence of the page
-that supports it; a fact whose quote is not found in that page's text, or that
-contains an email or phone number, is dropped and logged. Each kept fact is
+that supports it; a fact whose quote is not found in that page's text, that has
+a number its quote does not contain, or that contains an email or phone number,
+is dropped and logged. A model busy error is retried twice; `--model` picks
+another Gemini model for one run. Each kept fact is
 written as `- fact <!-- nguồn: URL | "quote" -->`: the reviewer sees the source,
 the assistant never does (comments are stripped). Questions the pages do not
 answer become `[ĐIỀN]` lines.
@@ -111,7 +113,9 @@ answer become `[ĐIỀN]` lines.
   `--kind poi --poi-id <POI GUID>`.
 - Existing draft: `--append` adds only facts it does not already state;
   `--overwrite` replaces it. Approved files are never changed.
-- The output is always `status: draft`. The quote check proves the page says
-  it, not that it is current or that the page is official: the reviewer opens
+- The output is always `status: draft`. The quote check proves the page has
+  that sentence, not that the fact words it correctly (a model once labelled a
+  general classroom sentence as "Japanese classrooms"), that it is current or
+  that the page is official: the reviewer opens
   every link and follows the review workflow above. Pages built entirely with
   JavaScript return no text and are skipped.

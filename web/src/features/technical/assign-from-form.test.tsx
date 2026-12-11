@@ -7,7 +7,7 @@ import TechnicalRobotsPage from '../../routes/technical/TechnicalRobotsPage'
 import TechnicalRouteTestsPage from '../../routes/technical/TechnicalRouteTestsPage'
 import { useAuthStore } from '../../stores/auth-store'
 
-// One-way map assignment: POI check and route test forms link directly to the Robot page with `returnTo`
+// One-way map assignment: the POI check and the route test link directly to the Robot page with `returnTo`
 // (and `robot`/`map` when a robot already runs another map of the same area name) instead of opening a picker dialog.
 const map = {
   id: 'map-v1', areaKey: 'tang-6', areaName: 'Tầng 6', versionNumber: 1, mapKey: 'tang-6-v1',
@@ -40,7 +40,16 @@ function api(url: URL) {
       mapAreaName: 'Tầng 6', mapVersionNumber: 1, readyRobotId: null, readyRobotCode: null, readyRobotDisplayName: null, runs: [],
     })
   }
+  // The robot route test refuses to start without a ready robot; the route opens in its own view.
+  if (url.pathname.match(/\/api\/technical\/route-revisions\/[^/]+\/test-runs$/)) {
+    return ok({
+      routeRevisionId: 'rev-1', canStart: false, blockerCode: 'NO_READY_ROBOT', blockerMessage: null, unverifiedPois: [],
+      readyRobotId: null, readyRobotCode: null, readyRobotDisplayName: null, mapAreaName: 'Tầng 6', mapVersionNumber: 1, runs: [],
+    })
+  }
+  if (url.pathname.endsWith('/leg-evidence')) return ok({ routeRevisionId: 'rev-1', legs: [] })
   switch (url.pathname) {
+    case '/api/routes/route-1/revisions': return ok(route)
     case '/api/maps/versions': return ok([
       { map, runningRobot: null, latestDeployment: null, technicalCheckStatus: 'PENDING', canUseForPoiPreparation: false, preparationBlockReasonCode: null, preparationBlockReason: null, preparationEvidence: null, currentlyDeployedOn: [] },
       { map: otherTang6, runningRobot: null, latestDeployment: null, technicalCheckStatus: 'PENDING', canUseForPoiPreparation: false, preparationBlockReasonCode: null, preparationBlockReason: null, preparationEvidence: null, currentlyDeployedOn: [] },
@@ -112,20 +121,22 @@ describe('assigning a robot from a POI check or route test form', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(`/technical/robots?returnTo=${encodeURIComponent('/technical/pois?poi=proposal-1')}`)
   })
 
-  it('links from the route test form to the Robot page with returnTo (and robot/map when suggested)', async () => {
+  it('links from the route test to the Robot page with returnTo (and robot/map when suggested)', async () => {
     renderAt('/technical/route-tests')
     fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả Tuyến tầng 6' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Chạy thử Tuyến tầng 6' }))
+    expect(await screen.findByText('Chưa có robot sẵn sàng trên Tầng 6 · v1.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Chạy thử tuyến' })).toBeDisabled()
     const link = await screen.findByRole('link', { name: 'Gán bản đồ trong trang Robot' })
     expect(link).toHaveAttribute('href', `/technical/robots?returnTo=${encodeURIComponent('/technical/route-tests?route=rev-1')}`)
     expect(screen.queryByRole('button', { name: 'Gán robot cho bản đồ này' })).not.toBeInTheDocument()
   })
 
-  it('links from the route test form straight to the suggested robot map dialog', async () => {
+  it('links from the route test straight to the suggested robot map dialog', async () => {
     currentRobots = [elsewhereRobot]
     renderAt('/technical/route-tests')
     fireEvent.click(await screen.findByRole('button', { name: /^Chờ chạy thử:/ }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Ghi kết quả Tuyến tầng 6' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Chạy thử Tuyến tầng 6' }))
     const link = await screen.findByRole('link', { name: 'Gán bản đồ trong trang Robot' })
     expect(link).toHaveAttribute('href', `/technical/robots?robot=robot-1&map=map-v1&returnTo=${encodeURIComponent('/technical/route-tests?route=rev-1')}`)
     fireEvent.click(link)

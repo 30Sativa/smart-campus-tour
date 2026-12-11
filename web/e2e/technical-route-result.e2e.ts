@@ -1,8 +1,18 @@
 import { expect, test } from '@playwright/test'
 import { capturePage } from './support/capture'
-import { at, mockApi, ok, paged } from './support/mock-api'
+import { at, mockApi, ok, paged, type Handler } from './support/mock-api'
 import { technicalHandlers } from './fixtures/technical'
 import { route as baseRoute } from './fixtures/staff'
+
+/** The robot route test of a revision (schema v1.34): nothing to start on a PASS revision, nothing driven yet. */
+const robotRuns = (revisionId: string, extra: Record<string, unknown> = {}) => ({
+  routeRevisionId: revisionId, canStart: false, blockerCode: 'ROUTE_ALREADY_PASSED', blockerMessage: null, unverifiedPois: [],
+  readyRobotId: 'robot-1', readyRobotCode: 'AMR-01', readyRobotDisplayName: 'Robot số 1', mapAreaName: 'Campus Hồ Chí Minh', mapVersionNumber: 2, runs: [], ...extra,
+})
+const robotTestHandlers = (runs: (revisionId: string) => unknown): Handler[] => [
+  { path: /^\/api\/technical\/route-revisions\/[^/]+\/test-runs$/, reply: (_route, url) => ({ json: ok(runs(url.pathname.split('/')[4])) }) },
+  { path: /^\/api\/technical\/route-revisions\/[^/]+\/leg-evidence$/, reply: (_route, url) => ({ json: ok({ routeRevisionId: url.pathname.split('/')[4], legs: [] }) }) },
+]
 
 // A voting route with three runs: the result opens in the page as a summary strip and three columns, not a long dialog.
 const runs = [
@@ -23,6 +33,7 @@ test('technical: a route result fits one screen and picks a run from its history
     { path: /^\/api\/technical\/route-verifications\/participants/, reply: { json: ok([{ userId: baseRoute.testRuns[0].participatingStaffUserId, fullName: 'Lan Staff', username: 'lan' }]) } },
     { path: `/api/routes/${route.routeId}/revisions`, reply: { json: ok(route) } },
     { path: /^\/api\/routes\?/, reply: { json: paged([route]) } },
+    ...robotTestHandlers(revisionId => robotRuns(revisionId)),
     ...technicalHandlers(),
   ])
   await page.goto(`/technical/route-tests?route=${route.revisionId}`)
@@ -41,8 +52,8 @@ test('technical: a route result fits one screen and picks a run from its history
   await capturePage(page, 'technical', 'route-result', { title: 'Chạy thử tuyến', technical: true })
 })
 
-// The list says what each route needs and who ran it last; the record form starts the driven order as the route's own numbered list.
-test('technical: the route list and the driven order read at a glance', async ({ page }) => {
+// The list says what each route needs and who ran it last; a waiting route opens in the page, where the robot run shows each leg.
+test('technical: the route list reads at a glance and a robot run shows each leg', async ({ page }) => {
   const waiting = { ...route, routeId: 'route-w', revisionId: 'rev-w', name: 'Khuôn viên phía Đông', verificationStatus: 'LEGS_INCOMPLETE', effectiveTestRunId: null,
     testRuns: [{ ...runs[0], id: 'run-w', routeRevisionId: 'rev-w', checkedAt: at(-90), checkedByName: 'Lê Hoàng Kỹ' }],
     legCoverage: { requiredCount: 7, coveredCount: 5, missingLegs: [
@@ -52,10 +63,30 @@ test('technical: the route list and the driven order read at a glance', async ({
   const fresh = { ...baseRoute, routeId: 'route-n', revisionId: 'rev-n', name: 'Tham quan khu A', verificationStatus: 'NOT_TESTED', effectiveTestRunId: null, testRuns: [] }
   const failed = { ...baseRoute, routeId: 'route-f', revisionId: 'rev-f', name: 'Khu thể thao', verificationStatus: 'FAIL', effectiveTestRunId: 'run-f',
     testRuns: [{ ...runs[1], id: 'run-f', routeRevisionId: 'rev-f', checkedByName: 'Trần Minh' }] }
+  // The robot left from where it stood, reached S, Sảnh chính and Thư viện, and is driving to Khu thực hành.
+  const leg = (legIndex: number, fromNode: string, toNode: string, fromName: string, toName: string, status: string, distanceErrorM: number | null, isApproach = false) =>
+    ({ legIndex, fromNode, toNode, fromName, toName, isApproach, status, distanceErrorM, startedAt: at(-10 + legIndex), finishedAt: status === 'Arrived' ? at(-9 + legIndex) : null })
+  const running = {
+    id: 'run-e2e', routeRevisionId: 'rev-w', mapVersionId: route.mapVersionId, robotId: 'robot-1', robotCode: 'AMR-01', robotDisplayName: 'Robot số 1',
+    startedByUserId: 'e2e-technical', startedByName: 'Đỗ Kỹ Thuật', startedAt: at(-10), status: 'Running', currentLegIndex: 3, legCount: 5,
+    failureCode: null, failureMessage: null, finishedAt: null, passedRouteTestRunId: null,
+    legs: [
+      leg(0, 'CURRENT', 'S', 'Vị trí hiện tại', 'Điểm xuất phát', 'Arrived', 0.41, true),
+      leg(1, 'S', 'poi-r1', 'Điểm xuất phát', 'Sảnh chính', 'Arrived', 0.12),
+      leg(2, 'poi-r1', 'poi-r2', 'Sảnh chính', 'Thư viện', 'Arrived', 0.28),
+      leg(3, 'poi-r2', 'poi-r3', 'Thư viện', 'Khu thực hành', 'Running', null),
+      leg(4, 'poi-r3', 'S', 'Khu thực hành', 'Điểm xuất phát', 'Pending', null),
+    ],
+  }
   await mockApi(page, 'TechnicalStaff', [
     { path: '/api/technical/route-verifications/queue', reply: { json: ok([waiting, fresh]) } },
     { path: /^\/api\/technical\/route-verifications\/participants/, reply: { json: ok([{ userId: baseRoute.testRuns[0].participatingStaffUserId, fullName: 'Lan Staff', username: 'lan' }]) } },
     { path: /^\/api\/routes\?/, reply: { json: paged([route, failed]) } },
+    { path: '/api/routes/route-w/revisions', reply: { json: ok(waiting) } },
+    { path: '/api/technical/route-test-runs/run-e2e', reply: { json: ok(running) } },
+    ...robotTestHandlers(revisionId => revisionId === 'rev-w'
+      ? robotRuns(revisionId, { canStart: false, blockerCode: 'ROBOT_BUSY', blockerMessage: null, runs: [running] })
+      : robotRuns(revisionId, { canStart: true, blockerCode: null })),
     ...technicalHandlers(),
   ])
   await page.goto('/technical/route-tests')
@@ -67,11 +98,18 @@ test('technical: the route list and the driven order read at a glance', async ({
   await expect(page.getByRole('button', { name: 'Không đạt: 1' })).toContainText('Gần nhất: Khu thể thao')
   await capturePage(page, 'technical', 'route-list', { title: 'Chạy thử tuyến', technical: true })
 
-  await list.getByRole('button', { name: 'Ghi kết quả Khuôn viên phía Đông' }).click()
-  const order = page.getByRole('group', { name: 'Thứ tự robot đã đi' })
-  await expect(order.getByRole('listitem')).toHaveText(['Bắt đầu', '1Sảnh chínhĐiểm đầu, cố định', '2Thư viện', '3Khu thực hành', 'Kết thúc'])
-  await order.getByRole('button', { name: 'Đưa Khu thực hành lên' }).click()
-  await expect(order.getByRole('listitem')).toHaveText(['Bắt đầu', '1Sảnh chínhĐiểm đầu, cố định', '2Khu thực hành', '3Thư viện', 'Kết thúc'])
-  await order.scrollIntoViewIfNeeded()
-  await capturePage(page, 'technical', 'route-record-order', { title: 'Chạy thử tuyến', technical: true })
+  await list.getByRole('button', { name: 'Chạy thử Khuôn viên phía Đông' }).click()
+  const robot = page.getByRole('region', { name: 'Chạy thử bằng robot' })
+  await expect(robot.getByText('Chặng 3/4 · đang đi Thư viện → Khu thực hành')).toBeVisible()
+  const points = robot.getByRole('list', { name: 'Các điểm của lần chạy' }).getByRole('listitem')
+  await expect(points).toHaveText([
+    'SVị trí hiện tại về điểm xuất phátĐã tới · lệch 0,41 m',
+    '1Sảnh chínhĐã tới · lệch 0,12 m',
+    '2Thư việnĐã tới · lệch 0,28 m',
+    '3Khu thực hànhĐang đi',
+    'SĐiểm xuất phátChưa đi',
+  ])
+  await expect(robot.getByRole('button', { name: 'Hủy' })).toBeVisible()
+  await robot.scrollIntoViewIfNeeded()
+  await capturePage(page, 'technical', 'route-test-running', { title: 'Chạy thử tuyến', technical: true })
 })

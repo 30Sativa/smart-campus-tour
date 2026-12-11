@@ -56,6 +56,17 @@ GRANT UPDATE (BridgeCommit, BridgeBuild, BridgeSeenAt) ON OBJECT::dbo.Robots TO 
 GRANT SELECT, INSERT ON OBJECT::dbo.PoiCheckRuns TO campus_tour_app;
 GRANT UPDATE (Status, ArrivedX, ArrivedY, ArrivedYawDeg, DistanceErrorM, YawErrorDeg, FailureCode, FailureMessage,
     CameraConfirmedAt, CameraConfirmedByUserId, CameraNote, Result, FinishedAt) ON OBJECT::dbo.PoiCheckRuns TO campus_tour_app;
+-- v1.34 (ADR-0095 POI check photo): the on-site photo URL is stored with the confirmation (column-limited UPDATE).
+GRANT UPDATE (PhotoRef) ON OBJECT::dbo.PoiCheckRuns TO campus_tour_app;
+-- v1.34 (ADR-0098 route test by robot): runs and legs move through their lifecycle by column-limited UPDATE; leg evidence
+-- and RouteTestRuns.VerificationMethod are insert-only. Nothing here is deleted.
+GRANT SELECT, INSERT ON OBJECT::dbo.RouteRobotTestRuns TO campus_tour_app;
+GRANT UPDATE (Status, CurrentLegIndex, FailureCode, FailureMessage, FinishedAt, RouteTestRunId)
+    ON OBJECT::dbo.RouteRobotTestRuns TO campus_tour_app;
+GRANT SELECT, INSERT ON OBJECT::dbo.RouteRobotTestLegs TO campus_tour_app;
+GRANT UPDATE (RobotCommandId, Status, ArrivedX, ArrivedY, DistanceErrorM, StartedAt, FinishedAt)
+    ON OBJECT::dbo.RouteRobotTestLegs TO campus_tour_app;
+GRANT SELECT, INSERT ON OBJECT::dbo.RobotLegEvidence TO campus_tour_app;
 GRANT SELECT, INSERT ON OBJECT::dbo.RobotCommands TO campus_tour_app;
 GRANT UPDATE (State, IsOpen, Outcome, DeliveredAt, DeliveredStreamId, AcceptedAt, CompletedAt, ReasonCode,
     ResolvedByUserId, ResolvedAt, ResolutionNote) ON OBJECT::dbo.RobotCommands TO campus_tour_app;
@@ -76,6 +87,8 @@ GRANT UPDATE (FirstPreviewAt) ON OBJECT::dbo.MappingSessions TO campus_tour_app;
 -- ADR-0097: Technical Staff delete a map area nothing refers to. The handler counts every reference under the area and
 -- map-preparation locks first; it deletes only the area, its versions (package bytes are columns) and its finished scan
 -- sessions with their StartMapping/StopMapping commands. Every other RobotCommand stays insert-only and is never deleted.
+-- A backend-db-init image built before these four grants lacks them, so the schema-v1.33 tag is promoted again from a
+-- build that carries them; the deployment smoke test refuses a tool without them (THROW 51012).
 GRANT DELETE ON OBJECT::dbo.MapAreas TO campus_tour_app;
 GRANT DELETE ON OBJECT::dbo.MapVersions TO campus_tour_app;
 GRANT DELETE ON OBJECT::dbo.MappingSessions TO campus_tour_app;

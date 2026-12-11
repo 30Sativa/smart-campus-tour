@@ -1,22 +1,19 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import { ArrowDown, ArrowUp, ChevronLeft, CircleCheck, CircleX, Clock3, LoaderCircle } from 'lucide-react'
+import { ChevronLeft, CircleCheck, CircleX, Clock3, LoaderCircle } from 'lucide-react'
 import { PageHeader, PanelHead, SearchField, Segmented, StatTile, panelClass } from '../../components/ui/ConsolePrimitives'
-import { Modal } from '../../components/ui/Drawer'
 import { EmptyState } from '../../components/ui/EmptyState'
-import { buttonClass, inputClass, labelClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
-import { RERUN_NEEDED, RESULT_KEPT, appliedFail, expectedDurationText, failedCheckNames, hasScheduledToursOnPath, legCoverageText, legText, missingLegsText, resultSource, revisionLabel, revisionTone, routeChangeText, routeChanges, runOnPath, runResultTag, runRuleNote, sharedResultLine } from '../../features/administration/routes/route-messages'
+import { buttonClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
+import { RERUN_NEEDED, RESULT_KEPT, appliedFail, failedCheckNames, legCoverageText, legText, missingLegsText, resultSource, revisionLabel, revisionTone, routeChangeText, routeChanges, runOnPath, runResultTag, runRuleNote, sharedResultLine } from '../../features/administration/routes/route-messages'
 import { campusShortStamp } from '../../features/administration/tours/tour-calendar'
 import type { RouteTestRun, VersionedRoute } from '../../features/administration/routes/versioned-api'
-import { ReadyRobotField } from '../../features/technical/ReadyRobotField'
-import { robotForMap, routeReturnPath } from '../../features/technical/robot-readiness'
 import { RouteRerunSection } from '../../features/technical/RouteRerunSection'
-import { EvidencePhotoField, EvidencePhotoList } from '../../features/technical/EvidencePhotos'
-import { useEvidencePhotos } from '../../features/technical/use-evidence-photos'
-import { CheckListHead, CheckRow, ComputedResult, FilterStrip, NoneChecked, SaveBlockedHint, TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
-import { errorText, routeTestErrors } from '../../features/technical/technical-format'
+import { RouteRobotTestPanel } from '../../features/technical/RouteRobotTestPanel'
+import { EvidencePhotoList } from '../../features/technical/EvidencePhotos'
+import { FilterStrip, TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
+import { errorText } from '../../features/technical/technical-format'
 import { formatDateTime, formatMinutesSeconds } from '../../components/ui/date-time'
-import { useMapShortLabel, useMapVersions, usePhysicalRobots, usePreviousRevision, useRecordRouteTest, useRouteRevision, useRouteTestParticipants, useRouteTestQueue, useSubmittedRoutes } from '../../features/technical/technical-hooks'
+import { useMapShortLabel, usePreviousRevision, useRouteRevision, useRouteTestParticipants, useRouteTestQueue, useSubmittedRoutes } from '../../features/technical/technical-hooks'
 import { Notice } from '../../components/ui/Notice'
 
 type RouteFilter = 'pending' | 'passed' | 'failed'
@@ -95,8 +92,8 @@ function RouteNeed({ route, filter, hasRun }: { route: VersionedRoute; filter: R
 }
 
 /**
- * Whole-route verification: the figure strip filters one table; a run is recorded
- * against the exact submitted revision, and a recorded run opens read-only.
+ * Whole-route verification: the figure strip filters one table; a route opens in the page, where the robot runs the
+ * exact submitted revision and the server measures each arrival. Manual records from before stay listed read-only.
  */
 export default function TechnicalRouteTestsPage() {
   const queue = useRouteTestQueue()
@@ -105,10 +102,9 @@ export default function TechnicalRouteTestsPage() {
   // The page opens on the routes that passed; routes still to run are flagged by a red dot on their figure.
   const [filter, setFilter] = useState<RouteFilter>('passed')
   const [search, setSearch] = useState('')
-  // Both hold the route itself: saving moves it between lists, and neither view may unmount mid-save.
-  const [recording, setRecording] = useState<VersionedRoute | null>(null)
+  // Holds the route itself: a run moves it between lists, and the open route may not unmount when it does.
   const [viewing, setViewing] = useState<VersionedRoute | null>(null)
-  // `?route=<revisionId>` is where the robot page sends someone back to: it reopens that route's test or its result.
+  // `?route=<revisionId>` is where the robot and POI pages send someone back to: it reopens that route.
   const [searchParams, setSearchParams] = useSearchParams()
   const [linkedRoute, setLinkedRoute] = useState(() => searchParams.get('route'))
   useEffect(() => {
@@ -120,7 +116,7 @@ export default function TechnicalRouteTestsPage() {
   if (linkedRoute && queue.isSuccess && !routes.isPending) {
     const row = rows.find(item => item.route.revisionId === linkedRoute)
     setLinkedRoute(null)
-    if (row) (row.filter === 'pending' ? setRecording : setViewing)(row.route)
+    if (row) setViewing(row.route)
   }
   const needle = fold(search.trim())
   // A route Staff stopped using stays listed with its result, below the routes still in use.
@@ -134,9 +130,9 @@ export default function TechnicalRouteTestsPage() {
 
   return (
     <TechnicalPage>
-      <PageHeader eyebrow="Chuẩn bị" title="Chạy thử tuyến" description="Ghi kết quả chạy thử toàn tuyến cho đúng phiên bản Staff đã gửi. Kết quả do người kiểm tra nhập, hệ thống không tự xác minh robot đã chạy. Tuyến đạt thì Staff dùng được để tạo Tour." />
+      <PageHeader eyebrow="Chuẩn bị" title="Chạy thử tuyến" description="Robot tự chạy hết các điểm của đúng phiên bản Staff đã gửi, theo thứ tự mặc định, một lần. Hệ thống đo độ lệch khi tới từng điểm. Tuyến đạt thì Staff dùng được để tạo Tour." />
 
-      {viewing ? <RouteResultView key={viewing.revisionId} route={viewing} onBack={() => setViewing(null)} onRecord={() => setRecording(viewing)} /> : <>
+      {viewing ? <RouteResultView key={viewing.revisionId} route={viewing} onBack={() => setViewing(null)} /> : <>
       {!queue.isPending && !queue.error && (
         <div className="mb-3">
           <FilterStrip label="Lọc tuyến theo kết quả chạy thử" selected={filter} columns="sm:grid-cols-3">
@@ -149,7 +145,7 @@ export default function TechnicalRouteTestsPage() {
         </div>
       )}
 
-      <RouteRerunSection onRecord={setRecording} />
+      <RouteRerunSection onOpen={setViewing} />
 
       <section className={panelClass} aria-label="Danh sách kiểm chứng tuyến">
         <PanelHead title={filterText[filter].title} description={queue.isSuccess ? `${visible.length} tuyến${needle ? ` khớp "${search.trim()}"` : ''}` : undefined}
@@ -174,7 +170,7 @@ export default function TechnicalRouteTestsPage() {
                   <td className={`${cellClass} max-md:order-3 max-md:col-span-2`}><RouteNeed route={route} filter={rowFilter} hasRun={Boolean(last)} /></td>
                   <td className={`${cellClass} text-[13px] text-[#0f172a] max-md:order-4 max-md:col-span-2 max-md:text-[12px]`}><span className="text-[#64748b] md:hidden">Lần chạy gần nhất: </span>{last ? <>{campusShortStamp(last.checkedAt)}<small className="block text-[11.5px] text-[#64748b] max-md:ml-1 max-md:inline">{last.checkedByName ?? last.participatingStaffName ?? last.robotCode}</small></> : <span className="text-[#64748b]">Chưa có</span>}</td>
                   <td className={`${cellClass} text-right max-md:order-1 max-md:self-start`}>{rowFilter === 'pending'
-                    ? <button type="button" className={buttonClass(retired ? 'secondary' : 'primary', 'sm')} aria-label={`Ghi kết quả ${route.name}`} onClick={() => setRecording(route)}>Ghi kết quả</button>
+                    ? <button type="button" className={buttonClass(retired ? 'secondary' : 'primary', 'sm')} aria-label={`Chạy thử ${route.name}`} onClick={() => setViewing(route)}>Chạy thử</button>
                     : <button type="button" className={buttonClass('secondary', 'sm')} aria-label={`Xem kết quả ${route.name}`} onClick={() => setViewing(route)}>Xem kết quả</button>}</td>
                 </tr>
                 })}
@@ -182,7 +178,7 @@ export default function TechnicalRouteTestsPage() {
               </tbody>
             </table>
           </div>
-          <p className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-[#eef1f4] px-3.5 py-2 text-[11.5px] text-[#64748b]"><span>Tuyến đang dùng xếp trước, tuyến đã ngừng sử dụng xếp cuối.</span><span>Kết quả do người kiểm tra nhập sau khi chạy thử.</span></p>
+          <p className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-[#eef1f4] px-3.5 py-2 text-[11.5px] text-[#64748b]"><span>Tuyến đang dùng xếp trước, tuyến đã ngừng sử dụng xếp cuối.</span><span>Kết quả do robot đo khi chạy thử; bản ghi tay trước đây chỉ để xem.</span></p>
         </>}
       </section>
 
@@ -191,112 +187,7 @@ export default function TechnicalRouteTestsPage() {
         <Notice role="none" tone="info"><b>{RESULT_KEPT.lead}</b>{RESULT_KEPT.rest}</Notice>
       </div>
       </>}
-
-      {recording && <RecordRouteTestModal key={recording.revisionId} route={recording} onClose={() => setRecording(null)} />}
     </TechnicalPage>
-  )
-}
-
-function RecordRouteTestModal({ route, onClose }: { route: VersionedRoute; onClose: () => void }) {
-  const record = useRecordRouteTest()
-  const mapLabelOf = useMapShortLabel()
-  const robots = usePhysicalRobots()
-  const maps = useMapVersions()
-  const participants = useRouteTestParticipants()
-  const [staffUserId, setStaffUserId] = useState('')
-  const [allStopsReached, setAllStopsReached] = useState(false)
-  const [safelyStopped, setSafelyStopped] = useState(false)
-  const [localizationPassed, setLocalizationPassed] = useState(false)
-  // Until a box is ticked or unticked, the result is neither Đạt nor Không đạt and no reason is asked.
-  const [touched, setTouched] = useState(false)
-  const [failureReason, setFailureReason] = useState('')
-  const [evidence, setEvidence] = useState('')
-  // ADR-0065: on a voting route the run names the order driven; the first POI is fixed, so it starts there.
-  const voting = Boolean(route.viewerChoosesNextStop)
-  const orderedStops = [...route.stops].sort((a, b) => a.stopOrder - b.stopOrder)
-  const stopIdsKnown = orderedStops.every(stop => Boolean(stop.id))
-  // A single run through every POI is the whole test, so the order starts as the route's own and is changed only where the robot went differently.
-  const routeOrder = stopIdsKnown ? orderedStops.map(stop => stop.id!) : []
-  const [driven, setDriven] = useState<string[]>(routeOrder)
-  // Stable across retries of the same input, so a lost response cannot record a second run.
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID())
-  // A changed photo list is a new request: the photos are part of the retried input.
-  const photos = useEvidencePhotos(() => { record.reset(); setRequestId(crypto.randomUUID()) })
-
-  const checks = [
-    { label: 'Robot đi đủ các điểm dừng', checked: allStopsReached, set: setAllStopsReached },
-    { label: 'Robot dừng an toàn', checked: safelyStopped, set: setSafelyStopped },
-    { label: 'Định vị đạt', checked: localizationPassed, set: setLocalizationPassed },
-  ]
-  // The result follows the ticks: all three ticked is Đạt, any left unticked is Không đạt and needs a reason.
-  const resultCode: 'PASS' | 'FAIL' = checks.every(check => check.checked) ? 'PASS' : 'FAIL'
-  const pending = !touched && checks.every(check => !check.checked)
-  // Not chosen: the one robot the server calls ready on the route's map version records the run.
-  const robotCode = robotForMap(robots.data, route.mapVersionId).ready?.robotCode ?? ''
-  const errors = record.error ? routeTestErrors(record.error) : {}
-  // ADR-0023 addendum: the result applies to every save with this path, so the Tours it decides are named before saving.
-  const shared = sharedResultLine(route)
-  const failStopsTours = !pending && resultCode === 'FAIL' && hasScheduledToursOnPath(route)
-  const changed = () => { record.reset(); setRequestId(crypto.randomUUID()) }
-  const missingToSave = [
-    !robotCode && 'cần một robot sẵn sàng trên bản đồ này',
-    !staffUserId && 'chọn Staff đi cùng',
-    pending && 'tick các mục đã kiểm tra',
-    !pending && resultCode === 'FAIL' && !failureReason.trim() && 'nhập lý do không đạt',
-    !evidence.trim() && 'nhập ghi chú bằng chứng',
-    photos.uploading && 'chờ tải ảnh xong',
-    voting && !stopIdsKnown && 'tải lại trang để lấy mã điểm dừng',
-  ].filter((item): item is string => Boolean(item))
-  const ready = missingToSave.length === 0
-
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!ready || record.isPending) return
-    record.mutate({ routeName: route.name, run: {
-      routeId: route.routeId, revisionId: route.revisionId, requestId, robotCode, participatingStaffUserId: staffUserId, resultCode,
-      allStopsReached, safelyStopped, localizationPassed,
-      failureReason: resultCode === 'FAIL' ? failureReason.trim() : null, evidenceNote: evidence.trim(),
-      ...(voting ? { traversedStopIds: driven } : {}),
-      ...(photos.photos.length ? { evidencePhotoUrls: photos.photos } : {}),
-    } }, { onSuccess: onClose })
-  }
-
-  return (
-    <Modal open size="lg" title={`Chạy thử ${route.name}`} description={`Phiên bản ${route.revisionNumber} · bản đồ ${mapLabelOf(route.mapVersionId) ?? route.mapKey} · ${route.stops.length} điểm dừng. Đạt khi cả ba kiểm tra đều đạt.`} onClose={onClose}
-      footer={<div className="flex flex-wrap items-center justify-end gap-2"><SaveBlockedHint id="route-test-missing" missing={missingToSave} /><ComputedResult passed={resultCode === 'PASS'} pending={pending} failed={failedCheckNames({ allStopsReached, safelyStopped, localizationPassed })} /><button type="button" className={buttonClass('secondary')} onClick={onClose}>Đóng</button><button type="submit" form="route-test-form" className={buttonClass('primary')} aria-describedby={ready ? undefined : 'route-test-missing'} disabled={!ready || record.isPending}>{record.isPending ? 'Đang lưu…' : 'Lưu kết quả'}</button></div>}>
-      <form id="route-test-form" className="space-y-3.5" onSubmit={submit}>
-        <div>
-          <ReadyRobotField robots={robots} mapVersionId={route.mapVersionId} map={maps.data?.find(item => item.map.id === route.mapVersionId)?.map} subject="tuyến" returnTo={routeReturnPath(route.revisionId)} />
-          {errors.robotCode && <p role="alert" className="mt-1 text-xs text-[#b23e18]">{errors.robotCode}</p>}
-        </div>
-        <div>
-          <label className={labelClass} htmlFor="route-test-staff">Staff đi cùng</label>
-          <select title="" id="route-test-staff" className={`${inputClass} mt-1`} required value={staffUserId} disabled={participants.isPending || participants.isError || !participants.data?.length} onChange={event => { setStaffUserId(event.target.value); changed() }}><option value="">Chọn Staff</option>{participants.data?.map(person => <option key={person.userId} value={person.userId}>{person.fullName} · {person.username}</option>)}</select>
-          {participants.isPending && <p role="status" className="mt-1 text-sm text-[#64748b]">Đang tải danh sách Staff…</p>}
-          {participants.isError && <div role="alert" className="mt-1 text-sm text-[#b23e18]"><p>{errorText(participants.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void participants.refetch()}>Tải lại danh sách Staff</button></div>}
-          {participants.data?.length === 0 && <p role="status" className="mt-1 text-sm text-[#b23e18]">Chưa có tài khoản Staff đang hoạt động. Cần một Staff đi cùng để ghi kết quả.</p>}
-          {errors.staff && <p role="alert" className="mt-1 text-xs text-[#b23e18]">{errors.staff}</p>}
-        </div>
-        {route.expectedDurationSeconds ? <p className="text-xs text-[#64748b]">{expectedDurationText(route.expectedDurationSeconds)}</p> : null}
-        <RouteChangeSummary route={route} />
-        {voting && <DrivenOrderStep stops={orderedStops} known={stopIdsKnown} routeOrder={routeOrder} driven={driven} onChange={value => { setDriven(value); changed() }} />}
-        {shared || route.scheduledTours?.length ? <div role="note" className="rounded-lg border border-[#f0d89f] bg-[#fff8e6] px-3 py-2 text-[13px] text-[#7d5310]">
-          {route.scheduledTours?.length ? <p>Bản này có {route.scheduledTours.length} Tour đã lên lịch: {route.scheduledTours.map(tour => `${tour.name} · ${campusShortStamp(tour.scheduledStartAt)}`).join('; ')}.</p> : null}
-          {shared && <p>{shared}.</p>}
-          {failStopsTours && <p className="mt-1 font-semibold text-[#b23e31]">Các Tour này sẽ không chốt và không bắt đầu được cho tới khi có lần chạy đạt.</p>}
-        </div> : null}
-        <div className="space-y-2">
-          <CheckListHead checks={checks} onChange={() => { setTouched(true); changed() }} />
-          {checks.map(check => <CheckRow key={check.label} checked={check.checked} onChange={value => { check.set(value); setTouched(true); changed() }}>{check.label}</CheckRow>)}
-          {pending && <NoneChecked reasonId="route-test-reason" onNone={() => { setTouched(true); changed() }} />}
-        </div>
-        {!pending && resultCode === 'FAIL' && <div><label className={labelClass} htmlFor="route-test-reason">Lý do không đạt</label><p className="mt-0.5 text-xs text-[#64748b]">Staff sẽ thấy lý do này khi sửa tuyến.</p><input id="route-test-reason" className={`${inputClass} mt-1`} required maxLength={1000} value={failureReason} onChange={event => { setFailureReason(event.target.value); changed() }} /></div>}
-        <div><label className={labelClass} htmlFor="route-test-evidence">Ghi chú bằng chứng</label><textarea id="route-test-evidence" rows={3} className={`${inputClass} mt-1`} required maxLength={2000} value={evidence} onChange={event => { setEvidence(event.target.value); changed() }} /></div>
-        <EvidencePhotoField id="route-test-photos" state={photos} />
-        {errors.form && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errors.form}</p>}
-        <Notice role="none">{runRuleNote(voting)}</Notice>
-      </form>
-    </Modal>
   )
 }
 
@@ -306,7 +197,7 @@ type ResultPane = 'runs' | 'run' | 'stops'
  * One recorded route on one screen: a summary strip, then the runs, the chosen run and the route's stops side by side.
  * Below xl the three columns become tabs, so a phone shows one at a time instead of one long column.
  */
-function RouteResultView({ route, onRecord, onBack }: { route: VersionedRoute; onRecord: () => void; onBack: () => void }) {
+function RouteResultView({ route, onBack }: { route: VersionedRoute; onBack: () => void }) {
   const detail = useRouteRevision(route.routeId, route.revisionId)
   const mapLabelOf = useMapShortLabel()
   const participants = useRouteTestParticipants()
@@ -331,13 +222,11 @@ function RouteResultView({ route, onRecord, onBack }: { route: VersionedRoute; o
 
   return (
     <section ref={top} aria-label={`Kết quả ${route.name}`} className="scroll-mt-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <button type="button" className={`${buttonClass('ghost', 'sm')} -ml-2`} onClick={onBack}><ChevronLeft size={15} aria-hidden="true" />Danh sách tuyến</button>
-          <h2 className="mt-1 text-[20px] font-bold text-[#0f172a]">{route.name}</h2>
-          <p className="text-[13px] text-[#64748b]">Phiên bản {route.revisionNumber} · bản đồ {mapLabelOf(route.mapVersionId) ?? route.mapKey}</p>
-        </div>
-        <button type="button" className={buttonClass('primary')} onClick={onRecord}>Ghi lần chạy mới</button>
+      <div className="min-w-0">
+        <button type="button" className={`${buttonClass('ghost', 'sm')} -ml-2`} onClick={onBack}><ChevronLeft size={15} aria-hidden="true" />Danh sách tuyến</button>
+        <h2 className="mt-1 text-[20px] font-bold text-[#0f172a]">{route.name}</h2>
+        <p className="text-[13px] text-[#64748b]">Phiên bản {route.revisionNumber} · bản đồ {mapLabelOf(route.mapVersionId) ?? route.mapKey}</p>
+        <RouteChangeSummary route={route} />
       </div>
 
       <dl className={`mt-3 grid overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white shadow-xs sm:grid-cols-2 ${voting ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
@@ -358,6 +247,9 @@ function RouteResultView({ route, onRecord, onBack }: { route: VersionedRoute; o
           {missing.length > 0 && <small>Còn thiếu {missing.length} chặng</small>}
         </SummaryCell>}
       </dl>
+
+      {/* The detail read is fresh after a run; the row this view was opened from is not. */}
+      <RouteRobotTestPanel route={viewed} />
 
       <Segmented className="mt-3 xl:hidden" label="Phần đang xem" value={pane} onChange={setPane}
         options={[{ value: 'runs', label: `Lần chạy (${runs.length})` }, { value: 'run', label: 'Chi tiết' }, { value: 'stops', label: 'Điểm dừng' }]} />
@@ -417,6 +309,7 @@ function RouteResultView({ route, onRecord, onBack }: { route: VersionedRoute; o
             <ul className="mt-1.5 space-y-1 text-xs">{missing.map(leg => <li key={`${leg.fromStopId}-${leg.toStopId}`} className="rounded-lg bg-[#fff8e6] px-2.5 py-1.5 text-[#7d5310]">{legText(leg)}</li>)}</ul>
           </div>}
           {shared && <div className="border-t border-[#f1f5f9] px-4 py-3"><Notice role="none" tone="warn">{shared}.</Notice></div>}
+          <p className="border-t border-[#f1f5f9] px-4 py-3 text-xs text-[#64748b]">{runRuleNote(voting)}</p>
         </div>
       </div>
     </section>
@@ -457,47 +350,8 @@ function OtherRevisionLine({ save, samePath }: { save?: { revisionNumber: number
 }
 
 /**
- * ADR-0065: the order the robot drove on a route where Viewers choose the next stop. One run through every POI passes
- * the route, so the list starts as the route's own order, with every POI once. Where the robot went differently, a POI
- * moves up or down; the first POI is fixed.
- */
-function DrivenOrderStep({ stops, known, routeOrder, driven, onChange }: {
-  stops: VersionedRoute['stops']; known: boolean; routeOrder: string[]; driven: string[]; onChange: (value: string[]) => void
-}) {
-  const nameOf = (id: string) => stops.find(stop => stop.id === id)?.name ?? 'POI'
-  const move = (index: number, by: -1 | 1) => {
-    const next = [...driven]
-    ;[next[index], next[index + by]] = [next[index + by], next[index]]
-    onChange(next)
-  }
-  const changed = driven.some((id, index) => id !== routeOrder[index])
-  const marker = 'grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold tabular-nums'
-  const iconButton = `${buttonClass('ghost', 'sm')} !min-h-7 !px-1.5 disabled:opacity-35`
-  const end = 'flex items-center gap-2.5 bg-[#f8fafc] px-3 py-2 text-[12.5px] text-[#64748b]'
-  return <fieldset className="space-y-2.5 rounded-lg border border-[#e2e8f0] p-3">
-    <legend className="px-1 text-[13px] font-semibold text-[#0f172a]">Thứ tự robot đã đi</legend>
-    <p className="text-xs text-[#64748b]">Chỉ cần một lần chạy đi qua đủ {stops.length} điểm. Danh sách đã xếp theo thứ tự của tuyến; nếu robot đi thứ tự khác, đổi chỗ bằng nút lên, xuống. POI đầu là điểm cố định.</p>
-    {!known ? <p role="alert" className="text-xs text-[#b23e18]">Máy chủ chưa trả mã điểm dừng nên chưa ghi được thứ tự. Tải lại trang rồi thử lại.</p> : <>
-      <ol aria-label="Thứ tự đã chọn" className="divide-y divide-[#eef1f4] overflow-hidden rounded-lg border border-[#e2e8f0]">
-        <li className={end}><span className={`${marker} border border-[#e2e8f0] bg-white`} aria-hidden="true" />Bắt đầu</li>
-        {driven.map((id, index) => <li key={id} className="flex items-center gap-2.5 px-3 py-1.5 text-[13px] text-[#0f172a]">
-          <span className={`${marker} bg-[#f1f8fe] text-[#285c7d]`}>{index + 1}</span>
-          <span className="min-w-0 flex-1 font-medium">{nameOf(id)}</span>
-          {index === 0 ? <small className="text-[11.5px] text-[#64748b]">Điểm đầu, cố định</small> : <span className="flex items-center gap-0.5">
-            <button type="button" className={iconButton} aria-label={`Đưa ${nameOf(id)} lên`} disabled={index === 1} onClick={() => move(index, -1)}><ArrowUp size={14} aria-hidden="true" /></button>
-            <button type="button" className={iconButton} aria-label={`Đưa ${nameOf(id)} xuống`} disabled={index === driven.length - 1} onClick={() => move(index, 1)}><ArrowDown size={14} aria-hidden="true" /></button>
-          </span>}
-        </li>)}
-        <li className={end}><span className={`${marker} border border-[#e2e8f0] bg-white`} aria-hidden="true" />Kết thúc</li>
-      </ol>
-      {changed && <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => onChange(routeOrder)}>Đặt lại theo thứ tự tuyến</button>}
-    </>}
-  </fieldset>
-}
-
-/**
- * B4: how this save differs from the save before it, so Technical sees whether the path changed. The server decides
- * the applied result; this only says what to look at on the robot.
+ * B4: how this save differs from the save before it, so Technical sees whether the path changed before running it.
+ * The server decides the applied result; this only says what to look at on the robot.
  */
 function RouteChangeSummary({ route }: { route: VersionedRoute }) {
   const detail = useRouteRevision(route.routeId, route.revisionId)
@@ -508,6 +362,6 @@ function RouteChangeSummary({ route }: { route: VersionedRoute }) {
   if (!previous.data) return previous.isError ? <p className="text-xs text-[#64748b]">Không tải được phiên bản trước để so sánh.</p> : null
   const current = detail.data ?? route
   const { changes, pathChanged } = routeChanges(previous.data, current)
-  return <p className="text-xs text-[#334155]"><span className="font-medium">So với {revisionLabel(before, true)}:</span>{' '}
+  return <p className="mt-0.5 text-xs text-[#334155]"><span className="font-medium">So với {revisionLabel(before, true)}:</span>{' '}
     {routeChangeText(changes, pathChanged, current.verificationStatus === 'PASS')}</p>
 }
