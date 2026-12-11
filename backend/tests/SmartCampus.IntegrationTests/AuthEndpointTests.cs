@@ -167,6 +167,7 @@ public sealed class AuthEndpointTests
             {
                 Content = JsonContent.Create(new { username = Username, password = Password })
             };
+            sameSiteLoginRequest.Headers.Add("Origin", "http://localhost:5173");
             sameSiteLoginRequest.Headers.Add("Sec-Fetch-Site", "same-site");
             using var sameSiteLogin = await client.SendAsync(sameSiteLoginRequest);
             Assert.Equal(HttpStatusCode.OK, sameSiteLogin.StatusCode);

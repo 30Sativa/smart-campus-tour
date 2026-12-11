@@ -1015,5 +1015,6 @@ apply patches/upgrade-v1.30-to-v1.31-mapping-first-preview.sql
 apply patches/upgrade-v1.31-to-v1.32-nav-and-poi-check.sql
 apply patches/upgrade-v1.32-to-v1.33-bridge-version.sql
 apply patches/upgrade-v1.33-to-v1.34-route-robot-test.sql
+apply patches/upgrade-v1.34-to-v1.35-map-area-restore-version.sql
 apply_runtime_grants
 exec /bin/bash /deployment/init-db.sh --check-only

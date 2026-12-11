@@ -1435,9 +1435,7 @@ public sealed class SchemaV11Tests
         await db.ApplyFileAsync("upgrade-v1.33-to-v1.34-route-robot-test.sql");
         await db.ApplyFileAsync("upgrade-v1.33-to-v1.34-route-robot-test.sql");
 
-        Assert.Equal("1.35", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
-        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.MapAreas') AND name='ActiveVersionIdAtRetire' AND is_nullable=1;"));
-        Assert.Equal(1, await db.ScalarAsync<int>("SELECT COUNT(*) FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'dbo.MapAreas') AND name=N'FK_MapAreas_ActiveVersionIdAtRetire' AND is_disabled=0 AND is_not_trusted=0;"));
+        Assert.Equal("1.34", await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(32),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourSchemaVersion';"));
         Assert.Equal(bootstrapHash, await db.ScalarAsync<string>("SELECT CONVERT(nvarchar(64),value) FROM sys.extended_properties WHERE class=0 AND name=N'CampusTourBootstrapHash';"));
         Assert.Equal(robotsBefore, await db.ScalarAsync<string>(robots));
         await using var snapshot = await TestDatabase.CreateAsync();
