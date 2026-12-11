@@ -160,7 +160,6 @@ export const setupText = {
   } as const,
   /** The two boxes of the setup dialog. */
   setupTitle: 'Thiết lập robot',
-  mapTitle: 'Bản đồ của robot',
   /** Step 3 while it is the step to do: what makes it done. */
   connectHintWaiting: 'Sau khi chạy robot fleet setup, dịch vụ Fleet trên MiniPC tự kết nối bằng khóa vừa cấp. Kết nối xong thì bước này tự đánh dấu.',
   /** Step 3 before a key exists. */
@@ -302,12 +301,18 @@ export const dispatchText = {
 /** Map management (1.7, 2.8, one-way assignment 05/12). */
 export const mapText = {
   usedByRobot: (name: string | null, code: string) => name ? `Robot đang dùng: ${name} (${code})` : `Robot đang dùng: ${code}`,
-  openRobotSetup: 'Mở thiết lập robot',
+  /** A map row's next step when it is done on the Robot page: plain text, the user opens the robot there. */
+  checkOnRobotPage: 'Kiểm tra trong trang Robot',
+  robotNotReadyOnRobotPage: 'Xem lý do trong trang Robot',
   /** Area title badge when no robot is assigned to any of its versions. */
   noRobotForArea: 'Chưa có robot',
   /** An area's header once a robot holds one of its versions. */
   areaAssigned: (robotCode: string, checked: boolean) => `Đã gán · ${robotCode} · ${checked ? 'đã kiểm' : 'chưa kiểm'}`,
-  noRobotUsingMap: 'Chưa robot nào dùng bản đồ này. Gán trong trang Robot → Thiết lập → Bản đồ của robot.',
+  noRobotUsingMap: 'Chưa robot nào dùng phiên bản này. Gán bản đồ ở bước thiết lập của robot trong trang Robot.',
+  /** The map page never assigns: a never-checked version's next step is plain text pointing at the Robot page. */
+  assignOnRobotPage: 'Gán trong trang Robot',
+  unassignOnRobotPage: 'Gỡ gán làm trong trang Robot.',
+  areaHeldByRobot: (robot: string) => `${robot} đang giữ bản đồ của khu vực này. Gỡ gán trong trang Robot trước khi ngừng sử dụng hoặc xóa khu vực.`,
   openRobotsPage: 'Mở trang Robot',
   download: 'Tải tệp bản đồ (.zip)',
   downloading: 'Đang tải…',
@@ -422,6 +427,14 @@ export function mapCheckStatus(
  * "quét", "bản đồ đang dựng", "chưa kiểm", "đã kiểm" — never ROS names or approval/draft jargon.
  * Error codes are printed with their reason so a report to the robot team can quote them.
  */
+/** Cancelling a POI check run or a route test run: one sentence for both, only the name differs. */
+export const cancelRunText = {
+  title: (name: string) => `Hủy lần chạy thử ${name}?`,
+  description: (robotCode: string) => `Lệnh di chuyển trên ${robotCode} sẽ bị hủy. Bạn có thể chạy lại sau khi hủy.`,
+  confirm: 'Hủy lần chạy',
+  busy: 'Đang hủy…',
+} as const
+
 export const mappingText = {
   /** "Quét bằng robot" at the top of Bản đồ: creates a new area by scanning with a robot. */
   scanWithRobot: 'Quét bằng robot',
@@ -434,6 +447,7 @@ export const mappingText = {
   /** "Tải phiên bản mới" on an area: only the .zip, the area is the one pressed. */
   uploadVersionTitle: 'Tải phiên bản mới',
   uploadVersionNote: 'Bản đã chỉnh sửa từ phiên bản trước; thành phiên bản mới của khu vực này',
+  uploadVersionSubtitle: 'Phiên bản mới chưa robot nào dùng cho tới khi gán trong trang Robot.',
   zipHint: 'Gồm 1 tệp .yaml và 1 tệp .pgm ở gốc ZIP',
   uploadAction: 'Tải lên',
   uploadingAction: 'Đang tải…',

@@ -1,20 +1,21 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { ArrowLeft, Bot, Copy, LoaderCircle, Plus } from 'lucide-react'
+import { ArrowLeft, Bot, LoaderCircle, Plus } from 'lucide-react'
 import { PageHeader } from '../../components/ui/ConsolePrimitives'
 import { Modal } from '../../components/ui/Drawer'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { Notice } from '../../components/ui/Notice'
-import { copyWithNotice } from '../../components/ui/clipboard'
 import { formatDateTime } from '../../components/ui/date-time'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import type { PhysicalRobotOption, PhysicalRobotRegistration } from '../../features/technical/api/technical'
+import { CopyValue } from '../../features/technical/MiniPcSetupScript'
 import { RobotCredentialPanel } from '../../features/technical/RobotCredentialPanel'
 import { RobotMapAssignmentModal } from '../../features/technical/RobotMapAssignmentModal'
 import { BridgeLine, ConnectionLine, RobotDetailModal, RobotReadinessCell, WrongMapLine } from '../../features/technical/RobotSetupModal'
 import { onlineRobotsFirst } from '../../features/technical/robot-order'
 import { isBusy, isHeld, isReady, runsTour, SETUP_REFRESH_MS, SETUP_STEP } from '../../features/technical/robot-setup-helpers'
 import { techTable } from '../../features/technical/tech-table'
+import { WizardPane, WizardSteps } from '../../features/technical/TechnicalDialogParts'
 import { errorText, returnStripText, robotNameHint, robotRegistrationText } from '../../features/technical/technical-format'
 import {
   useAllMapVersions,
@@ -178,28 +179,36 @@ function RegisterRobotModal({ open, onClose, onOpenSetup }: { open: boolean; onC
     register.mutate({ displayName: displayName.trim() }, { onSuccess: setRegistered })
   }
 
+  // Lucian #042: two steps in one dialog, the name and then the code the server allocated; the line fills as it moves on.
+  const steps = <WizardSteps label="Các bước đăng ký" steps={['Đặt tên', 'Nhận mã']} current={registered ? 1 : 0} />
   if (registered) {
-    const copy = () => copyWithNotice(registered.robotCode, { title: 'Đã sao chép mã robot', detail: registered.robotCode })
     return <Modal open={open} title={robotRegistrationText.doneTitle} description={registered.displayName ? `Robot ${registered.displayName}.` : undefined} onClose={close}
       footer={<div className="flex justify-end gap-2"><button type="button" className={buttonClass('secondary')} onClick={close}>Đóng</button><button type="button" className={buttonClass('primary')} onClick={() => openSetup(registered.id)}>Mở thiết lập</button></div>}>
       <div className="space-y-3">
-        <section aria-label="Mã robot" className="flex flex-col items-center gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4">
-          <p className="text-[12px] font-medium text-[#64748b]">Mã robot</p>
-          <p className="break-all font-mono text-[28px] font-semibold leading-tight text-[#0f172a]">{registered.robotCode}</p>
-          <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void copy()}><Copy size={13} aria-hidden="true" />Sao chép mã</button>
-        </section>
-        <p className="text-[13px] text-[#334155]">{robotRegistrationText.doneNext}</p>
+        {steps}
+        <WizardPane>
+          <div className="space-y-3">
+            <section aria-label="Mã robot" className="flex flex-col items-center gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4">
+              <p className="text-[12px] font-medium text-[#64748b]">Mã robot</p>
+              <div className="text-[28px] font-semibold leading-tight text-[#0f172a]"><CopyValue label="mã robot" value={registered.robotCode} /></div>
+            </section>
+            <p className="text-[13px] text-[#334155]">{robotRegistrationText.doneNext}</p>
+          </div>
+        </WizardPane>
       </div>
     </Modal>
   }
 
   return <Modal open={open} title="Đăng ký robot" description="Tạo danh tính robot vật lý trong hệ thống." onClose={close}
     footer={<div className="flex justify-end gap-2"><button type="button" className={buttonClass('secondary')} onClick={close}>Quay lại</button><button type="submit" form="physical-robot-form" className={buttonClass('primary')} disabled={register.isPending || !displayName.trim()}>{register.isPending ? 'Đang đăng ký…' : 'Đăng ký robot'}</button></div>}>
-    <form id="physical-robot-form" className="space-y-3.5" onSubmit={submit}>
-      <p className="text-[13px] text-[#334155]">{robotRegistrationText.codeNote}</p>
-      <div><label className={labelClass} htmlFor="physical-robot-name">Tên robot</label><input id="physical-robot-name" className={`${inputClass} mt-1`} required maxLength={150} disabled={register.isPending} value={displayName} onChange={event => { setDisplayName(event.target.value); if (!register.isPending) register.reset() }} placeholder="Robot vỏ xanh" aria-describedby="physical-robot-name-hint" /><p id="physical-robot-name-hint" className="mt-1 text-xs text-[#64748b]">{robotNameHint}</p></div>
-      {register.error && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(register.error)}</p>}
-      <p className="text-[12.5px] leading-5 text-[#64748b]">Đăng ký tạo danh tính robot trong hệ thống. Thiết lập kết nối ROS 2 được thực hiện riêng trên robot.</p>
-    </form>
+    <div className="space-y-3.5">
+      {steps}
+      <form id="physical-robot-form" className="space-y-3.5" onSubmit={submit}>
+        <p className="text-[13px] text-[#334155]">{robotRegistrationText.codeNote}</p>
+        <div><label className={labelClass} htmlFor="physical-robot-name">Tên robot</label><input id="physical-robot-name" className={`${inputClass} mt-1`} required maxLength={150} disabled={register.isPending} value={displayName} onChange={event => { setDisplayName(event.target.value); if (!register.isPending) register.reset() }} placeholder="Robot vỏ xanh" aria-describedby="physical-robot-name-hint" /><p id="physical-robot-name-hint" className="mt-1 text-xs text-[#64748b]">{robotNameHint}</p></div>
+        {register.error && <p role="alert" className="rounded-lg bg-[#fff1ef] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(register.error)}</p>}
+        <p className="text-[12.5px] leading-5 text-[#64748b]">Đăng ký tạo danh tính robot trong hệ thống. Thiết lập kết nối ROS 2 được thực hiện riêng trên robot.</p>
+      </form>
+    </div>
   </Modal>
 }

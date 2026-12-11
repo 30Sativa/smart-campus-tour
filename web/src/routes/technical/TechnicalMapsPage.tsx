@@ -74,7 +74,7 @@ export default function TechnicalMapsPage() {
       <PageHeader
         eyebrow="Chuẩn bị"
         title="Bản đồ"
-        description="Quét bản đồ bằng robot, gán cho robot và kiểm tra triển khai trước khi dùng cho POI và Tour."
+        description="Quét bản đồ bằng robot và quản lý các phiên bản. Gán bản đồ và kiểm tra triển khai làm trong trang Robot."
         action={
           <button type="button" className={buttonClass('primary')} onClick={() => setDialog({ kind: 'scan' })}>
             <Radar size={15} aria-hidden="true" />

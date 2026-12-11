@@ -153,14 +153,15 @@ describe('ADR-0092 robot mapping on the web', () => {
       robots = [scanning]
       renderAt('/technical/robots?robot=robot-5')
       const dialog = within(await screen.findByRole('dialog', { name: 'Robot 5' }))
-      const section = within(dialog.getByRole('region', { name: setupText.mapTitle }))
+      // 11/12 (scene S5): the scan note sits on the one setup list, above its five steps.
+      const section = within(dialog.getByRole('region', { name: setupText.setupTitle }))
       expect(await section.findByText(/^Đang quét khu vực Tầng 6 thử từ \d\d:\d\d$/)).toBeInTheDocument()
       expect(section.getByRole('link', { name: mappingText.openSession })).toHaveAttribute('href', '/technical/maps/scans/scan-1')
       const assign = await within(section.getByRole('region', { name: 'Bản đồ' })).findByRole('button', { name: 'Gán bản đồ' })
       expect(assign).toBeDisabled()
       expect(section.getByText(mappingText.assignLocked)).toBeInTheDocument()
-      // The setup itself is finished: connected without a map.
-      expect(within(dialog.getByRole('region', { name: setupText.setupTitle })).getByText('Đã thiết lập xong (3/3)')).toBeInTheDocument()
+      // Connected without a map: steps 1 to 3 are done, the map (step 4) waits for the scan.
+      expect(section.getByText('3/5 bước')).toBeInTheDocument()
       expect(dialog.getByRole('region', { name: 'Trạng thái sẵn sàng' })).toHaveTextContent(setupText.mainLine.scanning)
     })
 
@@ -178,10 +179,10 @@ describe('ADR-0092 robot mapping on the web', () => {
       fireEvent.click(await within(dialog.getByRole('region', { name: 'Bản đồ' })).findByRole('button', { name: 'Gán bản đồ' }))
       const assignModal = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_05' }))
       expect(assignModal.getByText(/Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này\./)).toBeInTheDocument()
-      await assignModal.findByRole('option', { name: 'Tầng 6 thử' })
-      fireEvent.change(assignModal.getByLabelText('Khu vực'), { target: { value: 'tang-6-thu' } })
-      expect(assignModal.getByRole('option', { name: /Phiên bản 2 \(mới nhất\) .* \(chưa kiểm\)/ })).toBeInTheDocument()
-      expect(assignModal.getByRole('option', { name: /Phiên bản 1 .* \(đã kiểm · amr_03\)/ })).toBeInTheDocument()
+      // 11/12 (scene S3): area and version are radio cards; each version card carries its check status.
+      fireEvent.click(await assignModal.findByRole('radio', { name: /^Tầng 6 thử/ }))
+      expect(assignModal.getByRole('radio', { name: /^Phiên bản 2.*mới nhất.*chưa kiểm/i })).toBeInTheDocument()
+      expect(assignModal.getByRole('radio', { name: /^Phiên bản 1.*đã kiểm · amr_03/i })).toBeInTheDocument()
     })
   })
 
@@ -690,9 +691,8 @@ describe('ADR-0092 robot mapping on the web', () => {
       fireEvent.click(screen.getByRole('button', { name: mappingText.assignToCheck }))
       const modal = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_05' }))
       expect(modal.getByText(/Có thể gán trước khi bản đồ có kiểm tra triển khai đạt, nhưng robot chỉ sẵn sàng nhận Tour khi đã kiểm tra triển khai đạt trên đúng phiên bản này\./)).toBeInTheDocument()
-      await waitFor(() => expect(modal.getByLabelText('Phiên bản bản đồ')).toHaveValue('map-new'))
-      expect(modal.getByRole('option', { name: /Phiên bản 2 \(mới nhất\) .* \(chưa kiểm\)/ })).toBeInTheDocument()
-      expect(modal.getByRole('option', { name: /Phiên bản 1 .* \(đã kiểm · amr_03\)/ })).toBeInTheDocument()
+      await waitFor(() => expect(modal.getByRole('radio', { name: /^Phiên bản 2.*mới nhất.*chưa kiểm/i })).toHaveAttribute('aria-checked', 'true'))
+      expect(modal.getByRole('radio', { name: /^Phiên bản 1.*đã kiểm · amr_03/i })).toHaveAttribute('aria-checked', 'false')
     }, 10_000)
 
     it('shows "Bản đồ đã lưu" with the saved version image when opening a COMPLETED session even if /preview returns 404', async () => {

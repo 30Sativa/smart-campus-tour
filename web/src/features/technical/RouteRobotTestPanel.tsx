@@ -13,7 +13,7 @@ import {
   runStatusBadge, runSummaryText, sortedLegs,
 } from './route-robot-test'
 import { ToneBadge } from './TechnicalUi'
-import { apiErrorCode, errorText } from './technical-format'
+import { apiErrorCode, cancelRunText, errorText } from './technical-format'
 import {
   isOpenRouteTestRun, useCancelRouteRobotTestRun, useMapVersions, usePhysicalRobots, useRouteLegEvidence, useRouteRobotTestRun,
   useRouteRobotTestRuns, useStartRouteRobotTestRun,
@@ -102,11 +102,11 @@ export function RouteRobotTestPanel({ route }: { route: PanelRoute }) {
         open
         tone="danger"
         withReason={false}
-        title={`Hủy lần chạy thử ${route.name}?`}
-        description={`${cancelling.robotCode} sẽ bỏ lệnh chạy thử đang chạy. Có thể chạy lại sau khi hủy.`}
-        confirmLabel="Hủy lần chạy"
+        title={cancelRunText.title(route.name)}
+        description={cancelRunText.description(cancelling.robotCode)}
+        confirmLabel={cancelRunText.confirm}
         busy={cancel.isPending}
-        busyLabel="Đang hủy…"
+        busyLabel={cancelRunText.busy}
         error={cancel.isError ? errorText(cancel.error) : undefined}
         onConfirm={() => cancel.mutate(cancelling.id, { onSuccess: () => setCancelling(null) })}
         onCancel={() => { setCancelling(null); cancel.reset() }}

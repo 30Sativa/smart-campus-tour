@@ -1,16 +1,40 @@
+// Lucian UX/UI Prompt #008 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#008
+import { useEffect, useRef, useState } from 'react'
 import { Copy } from 'lucide-react'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import { copyWithNotice } from '../../components/ui/clipboard'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { credentialText, scriptText } from './technical-format'
+import './technical-dialogs.css'
 
 /** What the MiniPC needs about the robot's assigned map; the package fields are null until the map list loads. */
 export type MiniPcSetup = { mapKey: string; frameId: string; mapVersionId: string; packageFileName: string | null; packageSha256: string | null }
 
-/** A value with its copy button. A secret is never echoed in the copy notice. */
+/**
+ * A value with its copy button (#008): after a copy the squares turn into a drawn check, a gleam passes over the value
+ * and "Đã chép" pops up for a moment. A secret is never echoed in the copy notice.
+ */
 export function CopyValue({ label, value, secret = false }: { label: string; value: string; secret?: boolean }) {
-  const copy = () => copyWithNotice(value, { title: `Đã sao chép ${label}`, detail: secret ? undefined : value })
-  return <span className="flex items-center gap-1.5"><span className="min-w-0 break-all font-mono">{value}</span><button type="button" title={`Sao chép ${label}`} aria-label={`Sao chép ${label}`} className="grid size-6 shrink-0 place-items-center rounded-md text-[#64748b] transition-colors hover:bg-[#f1f5f9] hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]" onClick={() => void copy()}><Copy size={13} aria-hidden="true" /></button></span>
+  const [copied, setCopied] = useState(false)
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const copy = async () => {
+    if (!await copyWithNotice(value, { title: `Đã sao chép ${label}`, detail: secret ? undefined : value })) return
+    setCopied(true)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setCopied(false), 1400)
+  }
+  return (
+    <span className={`tdlg-copy flex items-center gap-1.5 ${copied ? 'is-copied' : ''}`}>
+      <span className="tdlg-copy-value min-w-0 rounded break-all font-mono">{value}</span>
+      <button type="button" title={`Sao chép ${label}`} aria-label={`Sao chép ${label}`} onClick={() => void copy()}
+        className="tdlg-copy-btn grid size-6 shrink-0 place-items-center rounded-md text-[#64748b] hover:bg-[#f1f5f9] hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]">
+        <Copy size={13} aria-hidden="true" className="tdlg-copy-icon" />
+        <svg viewBox="0 0 24 24" aria-hidden="true" className="tdlg-copy-ok size-3.5 fill-none stroke-current stroke-3 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+        <span aria-hidden="true" className="tdlg-copy-tip">Đã chép</span>
+      </button>
+    </span>
+  )
 }
 
 /** A shell command on its own line with a copy button. */

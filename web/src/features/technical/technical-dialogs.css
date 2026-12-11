@@ -1,0 +1,171 @@
+/*
+ * Motion for the Technical dialogs (map detail panel, map assignment, robot detail, robot registration, upload,
+ * delete area, POI results), ported from Lucian UX/UI Prompt elements. Shapes and curves follow the elements;
+ * durations are cut to the console's 150-500ms and every movement stops under prefers-reduced-motion.
+ *
+ * Lucian UX/UI Prompt #008 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#008
+ * Lucian UX/UI Prompt #014 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#014
+ * Lucian UX/UI Prompt #015 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#015
+ * Lucian UX/UI Prompt #039 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#039
+ * Lucian UX/UI Prompt #042 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#042
+ * Lucian UX/UI Prompt #044 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#044
+ * Lucian UX/UI Prompt #185 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#185
+ * Lucian UX/UI Prompt #269 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#269
+ * Lucian UX/UI Prompt #273 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#273
+ * Lucian UX/UI Prompt #432 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#432
+ */
+
+/* #008 Copy button: the squares icon turns into a drawn check, a gleam passes over the value, "Đã chép" pops up. */
+.tdlg-copy { position: relative; transition: box-shadow .4s cubic-bezier(.2, .8, .2, 1); }
+.tdlg-copy-value { position: relative; overflow: hidden; }
+.tdlg-copy-value::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; transform: translateX(-110%);
+  background: linear-gradient(100deg, transparent 20%, rgb(21 128 61 / .3) 50%, transparent 80%);
+}
+.tdlg-copy.is-copied .tdlg-copy-value::after { animation: tdlg-sweep .5s cubic-bezier(.2, .8, .2, 1); }
+@keyframes tdlg-sweep { to { transform: translateX(110%); } }
+.tdlg-copy-btn { position: relative; transition: background-color .3s cubic-bezier(.2, .8, .2, 1), color .3s cubic-bezier(.2, .8, .2, 1), transform .4s cubic-bezier(.34, 1.45, .64, 1); }
+.tdlg-copy-btn:active { transform: scale(.88); }
+.tdlg-copy-btn svg { position: absolute; transition: opacity .25s cubic-bezier(.2, .8, .2, 1), transform .45s cubic-bezier(.34, 1.45, .64, 1); }
+.tdlg-copy-ok { opacity: 0; transform: scale(.4) rotate(-30deg); }
+.tdlg-copy-ok path { stroke-dasharray: 22; stroke-dashoffset: 22; transition: stroke-dashoffset .35s cubic-bezier(.2, .8, .2, 1) .1s; }
+.tdlg-copy.is-copied .tdlg-copy-btn { background: #15803d; color: #fff; }
+.tdlg-copy.is-copied .tdlg-copy-icon { opacity: 0; transform: scale(.4) rotate(30deg); }
+.tdlg-copy.is-copied .tdlg-copy-ok { opacity: 1; transform: none; }
+.tdlg-copy.is-copied .tdlg-copy-ok path { stroke-dashoffset: 0; }
+.tdlg-copy-tip {
+  position: absolute; right: -4px; bottom: calc(100% + 6px); padding: 4px 9px; border-radius: 8px; background: #0f172a; color: #fff;
+  font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; opacity: 0; transform: translateY(6px) scale(.8);
+  transform-origin: 80% 100%; transition: opacity .25s cubic-bezier(.2, .8, .2, 1), transform .45s cubic-bezier(.34, 1.45, .64, 1); z-index: 1;
+}
+.tdlg-copy.is-copied .tdlg-copy-tip { opacity: 1; transform: none; }
+
+/* #015 Radio cards: the frame slides to the chosen card, the dot pops in. */
+.tdlg-cards-frame {
+  position: absolute; left: 0; right: 0; top: 0; height: 0; border-radius: 12px; pointer-events: none;
+  box-shadow: 0 0 0 2px #2d719e, 0 18px 36px -20px rgb(45 113 158 / .7);
+  background: linear-gradient(135deg, rgb(45 113 158 / .09), transparent 70%);
+  transition: top .45s cubic-bezier(.34, 1.45, .64, 1), height .45s cubic-bezier(.34, 1.45, .64, 1), opacity .2s;
+}
+.tdlg-card { transition: transform .35s cubic-bezier(.34, 1.45, .64, 1), box-shadow .3s cubic-bezier(.2, .8, .2, 1); }
+.tdlg-card:active:not(:disabled) { transform: scale(.98); }
+.tdlg-card-dot { position: relative; transition: box-shadow .3s cubic-bezier(.2, .8, .2, 1); }
+.tdlg-card-dot::after {
+  content: ""; position: absolute; inset: 4px; border-radius: 50%; background: #2d719e; transform: scale(0);
+  transition: transform .4s cubic-bezier(.34, 1.45, .64, 1);
+}
+.tdlg-card[aria-checked="true"] .tdlg-card-dot { box-shadow: inset 0 0 0 2px #2d719e; }
+.tdlg-card[aria-checked="true"] .tdlg-card-dot::after { transform: scale(1); }
+
+/* #042 Wizard: the line fills to the next circle, a finished circle draws its check, the content slides the way you move. */
+.tdlg-wz-line > i {
+  position: absolute; inset: 0; border-radius: inherit; background: #2d719e; transform-origin: 0 50%;
+  transform: scaleX(var(--p, 0)); transition: transform .45s cubic-bezier(.2, .8, .2, 1);
+}
+.tdlg-wz-dot { transition: box-shadow .35s, background-color .35s, color .35s, transform .4s cubic-bezier(.34, 1.45, .64, 1); }
+.tdlg-wz-dot svg { position: absolute; opacity: 0; }
+.tdlg-wz-dot path { stroke-dasharray: 16; stroke-dashoffset: 16; transition: stroke-dashoffset .35s cubic-bezier(.2, .8, .2, 1) .1s; }
+.tdlg-wz-st.is-current .tdlg-wz-dot { box-shadow: inset 0 0 0 2px #2d719e, 0 0 0 5px #eaf3fa; color: #2d719e; transform: scale(1.08); }
+.tdlg-wz-st.is-done .tdlg-wz-dot { background: #2d719e; box-shadow: none; color: #fff; }
+.tdlg-wz-st.is-done .tdlg-wz-dot span { opacity: 0; }
+.tdlg-wz-st.is-done .tdlg-wz-dot svg { opacity: 1; }
+.tdlg-wz-st.is-done .tdlg-wz-dot path { stroke-dashoffset: 0; }
+.tdlg-wz-pane { animation: tdlg-slide-next .45s cubic-bezier(.2, .8, .2, 1) both; }
+.tdlg-wz-pane.is-back { animation-name: tdlg-slide-back; }
+@keyframes tdlg-slide-next { from { transform: translateX(40%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes tdlg-slide-back { from { transform: translateX(-40%); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* #039 Sliding pill tabs: the pill stretches and glides; the panel slides in from the side you moved. */
+.tdlg-pill {
+  left: 0; width: var(--w, 0); transform: translateX(var(--x, 4px));
+  transition: transform .45s cubic-bezier(.34, 1.45, .64, 1), width .45s cubic-bezier(.34, 1.45, .64, 1);
+}
+.tdlg-tabpane > * { animation: tdlg-tab-in .45s cubic-bezier(.34, 1.2, .64, 1) both; }
+.tdlg-tabpane.is-back > * { animation-name: tdlg-tab-in-back; }
+.tdlg-tabpane > :nth-child(2) { animation-delay: 45ms; }
+.tdlg-tabpane > :nth-child(3) { animation-delay: 90ms; }
+.tdlg-tabpane > :nth-child(n + 4) { animation-delay: 135ms; }
+@keyframes tdlg-tab-in { from { transform: translateX(24%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes tdlg-tab-in-back { from { transform: translateX(-24%); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* #014 Checklist: the ring fills with progress and turns into a done mark; a finished circle fills and draws its check. */
+.tdlg-ring-fg {
+  stroke-dasharray: 125.7; stroke-dashoffset: calc(125.7 * (1 - var(--p, 0)));
+  transition: stroke-dashoffset .5s cubic-bezier(.34, 1.45, .64, 1), stroke .4s cubic-bezier(.2, .8, .2, 1);
+}
+.tdlg-ring-num { transition: opacity .3s, transform .45s cubic-bezier(.34, 1.45, .64, 1); }
+.tdlg-ring-done { transform: scale(0); transition: transform .45s cubic-bezier(.34, 1.45, .64, 1); }
+.tdlg-ring.is-all .tdlg-ring-num { opacity: 0; transform: scale(.5); }
+.tdlg-ring.is-all .tdlg-ring-done { transform: none; }
+.tdlg-box { position: relative; }
+.tdlg-box::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #15803d; transform: scale(0); transition: transform .4s cubic-bezier(.34, 1.45, .64, 1); }
+.tdlg-box svg { position: absolute; inset: 0; }
+.tdlg-box path { stroke-dasharray: 18; stroke-dashoffset: 18; transition: stroke-dashoffset .35s cubic-bezier(.2, .8, .2, 1); }
+.tdlg-box.is-done::before { transform: scale(1); }
+.tdlg-box.is-done path { stroke-dashoffset: 0; transition-delay: .12s; }
+
+/* #044 Accordion: the body unfolds (grid rows 0fr to 1fr), the plus lays down into a minus. */
+.tdlg-pm { position: relative; transition: background-color .3s cubic-bezier(.2, .8, .2, 1), transform .4s cubic-bezier(.34, 1.45, .64, 1); }
+.tdlg-pm:hover { transform: scale(1.1); }
+.tdlg-pm:active { transform: scale(.9); }
+.tdlg-pm::before, .tdlg-pm::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 10px; height: 2px; margin: -1px 0 0 -5px; border-radius: 2px;
+  background: #0f172a; transition: transform .45s cubic-bezier(.34, 1.45, .64, 1), background-color .3s;
+}
+.tdlg-pm::after { transform: rotate(90deg); }
+.tdlg-pm[aria-expanded="true"] { background: #0f172a; }
+.tdlg-pm[aria-expanded="true"]::before, .tdlg-pm[aria-expanded="true"]::after { background: #fff; }
+.tdlg-pm[aria-expanded="true"]::after { transform: rotate(180deg); }
+.tdlg-fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .4s cubic-bezier(.2, .8, .2, 1); }
+.tdlg-fold.is-open { grid-template-rows: 1fr; }
+.tdlg-fold > div { overflow: hidden; min-height: 0; }
+.tdlg-fold-in { opacity: 0; transform: translateY(-8px); transition: opacity .25s cubic-bezier(.2, .8, .2, 1), transform .4s cubic-bezier(.34, 1.45, .64, 1); }
+.tdlg-fold.is-open .tdlg-fold-in { opacity: 1; transform: none; transition-delay: .1s; }
+
+/* #185 Key rotation, adapted to "the old key is revoked at once": the old card fades and shrinks, the new one unfolds. */
+.tdlg-key-old { transition: opacity .4s, transform .45s; }
+.tdlg-key-old.is-revoked { opacity: .55; transform: scale(.97); }
+.tdlg-key-new { animation: tdlg-key-in .45s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes tdlg-key-in { from { opacity: 0; transform: translateY(-15px); } to { opacity: 1; transform: none; } }
+
+/* #269 Type the key to delete: matching letters turn red, a wrong letter shakes the field. */
+.tdlg-typed span { transition: color .15s; }
+.tdlg-shake { animation: tdlg-shake .35s; }
+@keyframes tdlg-shake { 25%, 75% { transform: translateX(-4px); } 50% { transform: translateX(4px); } }
+
+/* #273 Side panel: slides in from the right; the open row keeps an accent bar. */
+.tdlg-panel { animation: tdlg-panel-in .45s cubic-bezier(.3, 1.1, .4, 1) both; }
+@keyframes tdlg-panel-in { from { transform: translateX(calc(100% + 16px)); } to { transform: none; } }
+.tdlg-panel-page { animation: tdlg-page-in .4s cubic-bezier(.3, 1.1, .4, 1) both; }
+.tdlg-panel-page.is-up { animation-name: tdlg-page-in-up; }
+@keyframes tdlg-page-in { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes tdlg-page-in-up { from { transform: translateY(-40px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* #432 Drop zone: the border comes alive on drag, the file drops in, the ring fills, the check pops. */
+.tdlg-dz { transition: background-color .25s cubic-bezier(.2, .8, .2, 1), transform .45s cubic-bezier(.3, 1.5, .5, 1); }
+.tdlg-dz.is-drag { transform: scale(1.02); }
+.tdlg-dz-arrow { animation: tdlg-bob 2.6s ease-in-out infinite; }
+@keyframes tdlg-bob { 50% { transform: translateY(-5px); } }
+.tdlg-dz-doc { animation: tdlg-drop .5s cubic-bezier(.3, 1.2, .5, 1) both; }
+@keyframes tdlg-drop {
+  0% { transform: translateY(-60px) rotate(-14deg); opacity: 0; }
+  45% { transform: translateY(4px) rotate(2deg) scale(1.06, .9); opacity: 1; }
+  65% { transform: translateY(-3px) scale(.98, 1.03); }
+  100% { transform: none; }
+}
+.tdlg-dz-ring { stroke-dasharray: 289; stroke-dashoffset: 289; transition: stroke-dashoffset .5s cubic-bezier(.2, .8, .2, 1), stroke .3s; }
+.tdlg-dz.is-busy .tdlg-dz-ring { stroke-dashoffset: 72; }
+.tdlg-dz.is-file .tdlg-dz-ring { stroke-dashoffset: 0; stroke: #15803d; }
+.tdlg-dz-ok { opacity: 0; transform: scale(.2); }
+.tdlg-dz.is-file .tdlg-dz-ok { opacity: 1; transform: none; transition: opacity .15s, transform .45s cubic-bezier(.3, 1.9, .5, 1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tdlg-copy, .tdlg-copy-btn, .tdlg-copy-btn svg, .tdlg-copy-ok path, .tdlg-copy-tip,
+  .tdlg-cards-frame, .tdlg-card, .tdlg-card-dot, .tdlg-card-dot::after,
+  .tdlg-wz-line > i, .tdlg-wz-dot, .tdlg-wz-dot path, .tdlg-pill,
+  .tdlg-ring-fg, .tdlg-ring-num, .tdlg-ring-done, .tdlg-box::before, .tdlg-box path,
+  .tdlg-pm, .tdlg-pm::before, .tdlg-pm::after, .tdlg-fold, .tdlg-fold-in,
+  .tdlg-key-old, .tdlg-typed span, .tdlg-dz, .tdlg-dz-ring, .tdlg-dz-ok { transition: none !important; }
+  .tdlg-copy.is-copied .tdlg-copy-value::after, .tdlg-wz-pane, .tdlg-tabpane > *, .tdlg-key-new, .tdlg-shake,
+  .tdlg-panel, .tdlg-panel-page, .tdlg-dz-arrow, .tdlg-dz-doc { animation: none !important; }
+}

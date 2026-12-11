@@ -1,9 +1,9 @@
 import { useId, useState, type ReactNode } from 'react'
-import { TriangleAlert } from 'lucide-react'
+import { TriangleAlert, X } from 'lucide-react'
 import { buttonClass } from './ui-classes'
 import { useOverlay } from './use-overlay'
 
-const scrim = 'fixed inset-0 bg-[#0f172a]/25 backdrop-blur-[2px] transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none'
+const scrim = 'fixed inset-0 bg-[#0f172a]/35 backdrop-blur-[2px] transition-opacity duration-300 starting:opacity-0 motion-reduce:transition-none'
 
 /**
  * Every operational action that ends, overrides or re-routes something goes
@@ -34,7 +34,8 @@ export function ConfirmationDialog({
   title: string
   description: ReactNode
   confirmLabel: string
-  tone?: 'default' | 'danger'
+  /** `warn`: needs attention (amber mark, normal button); `danger`: loses data or cannot be undone (red mark and button). */
+  tone?: 'default' | 'warn' | 'danger'
   requireReason?: boolean
   reasonLabel?: string
   /** Put before "bắt buộc"/"tùy chọn" in the label's brackets, e.g. "GATE A" gives "… (GATE A, bắt buộc)". */
@@ -64,6 +65,7 @@ export function ConfirmationDialog({
   if (!open) return null
   const missingReason = withReason && requireReason && !reason.trim()
   const danger = tone === 'danger'
+  const marked = danger || tone === 'warn'
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain p-4">
@@ -74,25 +76,33 @@ export function ConfirmationDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative z-10 w-full max-w-lg rounded-2xl border border-[#e2e8f0] bg-white p-6 shadow-[0_20px_48px_rgba(31,49,77,0.18)] transition-[opacity,transform] duration-200 ease-out starting:translate-y-2 starting:scale-[0.98] starting:opacity-0 motion-reduce:transition-none focus-visible:outline-none"
+        className="relative z-10 w-full max-w-lg rounded-2xl border border-[#e2e8f0] bg-white p-6 shadow-[0_20px_48px_rgba(31,49,77,0.18)] transition-[opacity,transform] duration-300 ease-out starting:translate-y-2 starting:scale-[0.98] starting:opacity-0 motion-reduce:transition-none focus-visible:outline-none"
       >
         <div className="flex items-start gap-3">
-          {danger && (
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#fff1ef] text-[#b23e31]" aria-hidden="true">
+          {marked && (
+            <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${danger ? 'bg-[#fff1ef] text-[#b23e31]' : 'bg-amber-50 text-amber-700'}`} aria-hidden="true">
               <TriangleAlert size={20} />
             </span>
           )}
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 pr-6">
             <h2 id={titleId} className="text-lg font-semibold tracking-[-0.015em] text-[#0f172a]">{title}</h2>
             <div className="mt-1.5 text-sm leading-6 text-[#64748b]">{description}</div>
           </div>
         </div>
+        <button type="button" onClick={close} aria-label="Đóng hộp xác nhận" title="Đóng"
+          className="absolute top-4 right-4 grid size-8 place-items-center rounded-lg text-[#64748b] transition-colors duration-150 hover:bg-[#f1f5f9] hover:text-[#0f172a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2d719e] motion-reduce:transition-none">
+          <X size={16} aria-hidden="true" />
+        </button>
         {children && <div className="mt-5">{children}</div>}
         {withReason && (
           <>
-            <label htmlFor={reasonId} className="mt-5 block text-[13px] font-medium text-[#334155]">
-              {reasonLabel} ({reasonNote ? `${reasonNote}, ` : ''}{requireReason ? 'bắt buộc' : 'tùy chọn'})
-            </label>
+            <div className="mt-5 flex items-baseline gap-1">
+              <label htmlFor={reasonId} className="block text-[13px] font-medium text-[#334155]">
+                {reasonLabel} ({reasonNote ? `${reasonNote}, ` : ''}{requireReason ? 'bắt buộc' : 'tùy chọn'})
+              </label>
+              {/* Outside the label so the field keeps its name; the words "bắt buộc" already say it to a screen reader. */}
+              {requireReason && <span aria-hidden="true" className="text-[13px] font-semibold text-[#b23e31]">*</span>}
+            </div>
             <textarea
               id={reasonId}
               value={reason}

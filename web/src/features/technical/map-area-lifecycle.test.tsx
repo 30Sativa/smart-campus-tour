@@ -6,6 +6,8 @@ import TechnicalMapsPage from '../../routes/technical/TechnicalMapsPage'
 import { useAuthStore } from '../../stores/auth-store'
 import { useToastStore } from '../../components/ui/toast-store'
 import type { MapAreaOption, MapVersion, MapVersionItem } from './api/technical'
+import { mapText } from './technical-format'
+import { RetireMapAreaDialog } from './MapAreaDialogs'
 
 // ADR-0097: "Ngừng sử dụng khu vực" asks once and shows why the server refused; "Xóa khu vực" shows only when the server
 // says canDelete and needs the exact area key typed; the "Ngừng sử dụng" tab lists and counts areas.
@@ -102,18 +104,33 @@ describe('Map area retire and delete', () => {
     expect(useToastStore.getState().toasts[0]?.title).toBe('Đã xóa khu vực Kho')
   })
 
-  it('retires the whole area after one confirmation', async () => {
+  // 11/12 (scene S2): the backend takes an optional { reason } (ADR-0097); the dialog asks for it but never requires it.
+  it('retires the whole area after one confirmation, with no reason required', async () => {
     renderPage()
     const tang6 = await openDetail('Tầng 6 · v2')
     fireEvent.click(within(tang6).getByRole('button', { name: 'Ngừng sử dụng khu vực' }))
     const dialog = await screen.findByRole('dialog', { name: 'Ngừng sử dụng khu vực Tầng 6?' })
-    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('textbox', { name: /Lý do/ })).toHaveValue('')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Ngừng sử dụng khu vực' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     const put = requests.find(request => request.url.pathname === '/api/technical/map-areas/tang-6/retire')!
     expect(put.init?.method).toBe('PUT')
+    expect(JSON.parse(String(put.init?.body ?? '{}'))).toEqual({})
     expect(useToastStore.getState().toasts[0]?.title).toBe('Đã ngừng sử dụng khu vực Tầng 6')
+  })
+
+  it('sends the reason typed when retiring the whole area', async () => {
+    renderPage()
+    const tang6 = await openDetail('Tầng 6 · v2')
+    fireEvent.click(within(tang6).getByRole('button', { name: 'Ngừng sử dụng khu vực' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Ngừng sử dụng khu vực Tầng 6?' })
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /Lý do/ }), { target: { value: 'Khu vực đang sửa chữa' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ngừng sử dụng khu vực' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    const put = requests.find(request => request.url.pathname === '/api/technical/map-areas/tang-6/retire')!
+    expect(JSON.parse(String(put.init?.body))).toEqual({ reason: 'Khu vực đang sửa chữa' })
   })
 
   it('keeps the dialog open with the server reason and the robots and Tours when the area is in use', async () => {
@@ -161,15 +178,30 @@ describe('Map area retire and delete', () => {
     renderPage()
     const tang6 = await openDetail('Tầng 6 · v2')
     const tang6Actions = within(tang6).getByRole('region', { name: 'Thao tác với khu vực' })
-    expect(await within(tang6Actions).findByText('Hiện có robot Robot tham quan 2 đang gán bản đồ, nên chưa thể ngừng sử dụng hoặc xóa khu vực.')).toBeInTheDocument()
+    // 11/12: the maps page no longer unassigns; it names the robot and sends the user to the Robot page.
+    expect(await within(tang6Actions).findByText(mapText.areaHeldByRobot('Robot tham quan 2'))).toBeInTheDocument()
     expect(within(tang6Actions).queryByRole('button', { name: 'Xóa khu vực' })).not.toBeInTheDocument()
+    // 11/12 (scene S2): known up front, the retire button is not offered at all, and the row menu shows it disabled
+    // with the same reason; the dialog's own alert stays for a robot assigned after the page loaded (next test).
+    expect(within(tang6Actions).queryByRole('button', { name: 'Ngừng sử dụng khu vực' })).not.toBeInTheDocument()
+    fireEvent.click(within(tang6).getByRole('button', { name: 'Đóng bảng chi tiết' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Thao tác khác cho Tầng 6 · v2' }))
+    const entry = await screen.findByRole('menuitem', { name: 'Ngừng sử dụng khu vực' })
+    expect(entry).toBeDisabled()
+    expect(entry).toHaveAttribute('title', mapText.areaHeldByRobot('amr_07'))
+    expect(requests.some(request => request.url.pathname.endsWith('/retire'))).toBe(false)
+  })
 
-    fireEvent.click(within(tang6).getByRole('button', { name: 'Ngừng sử dụng khu vực' }))
+  it('names the robot with a link to the Robot page and keeps confirm off when the dialog opens on a held area', async () => {
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter>
+      <RetireMapAreaDialog area={{ areaKey: 'tang-6', displayName: 'Tầng 6' } as MapAreaOption} title="Tầng 6"
+        assignedRobots={[{ robotId: 'robot-7', robotCode: 'amr_07', displayName: 'Robot tham quan 2' }]} onClose={() => {}} />
+    </MemoryRouter></QueryClientProvider>)
     const dialog = await screen.findByRole('dialog', { name: 'Ngừng sử dụng khu vực Tầng 6?' })
     const alert = within(dialog).getByRole('alert', { name: 'Chưa ngừng được' })
-    expect(alert).toHaveTextContent('Hiện có robot đang gán phiên bản của khu vực này, nên không thể ngừng sử dụng hoặc xóa khu vực.')
+    expect(alert).toHaveTextContent('Robot đang giữ bản đồ của khu vực này. Gỡ gán bản đồ cho robot trong trang Robot trước, rồi quay lại đây:')
     expect(within(alert).getByRole('link', { name: 'Robot tham quan 2 (amr_07)' })).toHaveAttribute('href', '/technical/robots?robot=robot-7')
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Ngừng sử dụng khu vực' })).toBeDisabled()
-    expect(requests.some(request => request.url.pathname.endsWith('/retire'))).toBe(false)
   })
 })

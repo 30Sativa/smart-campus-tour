@@ -82,7 +82,7 @@ describe('08/12 load-map follow-ups: step 2 by the current key, step 3 by the co
     renderAt('/technical/robots?robot=robot-7')
     const step2 = await setupStep('Danh tính MiniPC')
     expect(step2.getByText('Chưa cấp khóa. Bấm Cấp khóa, rồi chạy robot fleet setup trên MiniPC.')).toBeInTheDocument()
-    expect((await checklist()).getByText('1/3 bước')).toBeInTheDocument()
+    expect((await checklist()).getByText('1/5 bước')).toBeInTheDocument()
   })
 
   it('a key issued but never used: step 3 waits for the MiniPC, with the refresh, and is not counted done', async () => {
@@ -94,8 +94,8 @@ describe('08/12 load-map follow-ups: step 2 by the current key, step 3 by the co
     expect(step3.getByRole('status')).toHaveTextContent('Khóa …HoMc đã cấp lúc 16:06 bởi Thành. Đang chờ MiniPC kết nối bằng khóa này.')
     expect(step3.getByRole('button', { name: 'Cập nhật trạng thái' })).toBeInTheDocument()
     expect(step3.queryByText(/kết nối bằng khóa này lúc/)).not.toBeInTheDocument()
-    // Step 2 (the key) is done; step 3 (the connection) is not.
-    expect((await checklist()).getByText('2/3 bước')).toBeInTheDocument()
+    // Step 2 (the key) is done; step 3 (the connection) is not. 11/12: the list has five steps, the map is step 4.
+    expect((await checklist()).getByText('2/5 bước')).toBeInTheDocument()
     expect(dialog.getByText('Chờ MiniPC kết nối bằng khóa hiện tại')).toBeInTheDocument()
     // The map section: the map is assigned; its LoadMap waits for that connection, no red "no data" line.
     const mapStep = await setupStep('Bản đồ')
@@ -108,7 +108,8 @@ describe('08/12 load-map follow-ups: step 2 by the current key, step 3 by the co
     renderAt('/technical/robots?robot=robot-7')
     const step3 = await setupStep('Kết nối')
     expect(step3.getByText('Khóa …HoMc · MiniPC đã kết nối bằng khóa này lúc 08/12/2026 16:12.')).toBeInTheDocument()
-    expect((await checklist()).getByText('Đã thiết lập xong (3/3)')).toBeInTheDocument()
+    // Steps 1 to 3 are done; step 4 (the map) waits for the load to finish, so three of five.
+    expect((await checklist()).getByText('3/5 bước')).toBeInTheDocument()
     const mapStep = await setupStep('Bản đồ')
     expect(mapStep.getByText(/^Đang nạp bản đồ v2 \(giao lúc \d\d:\d\d\)$/)).toBeInTheDocument()
   })

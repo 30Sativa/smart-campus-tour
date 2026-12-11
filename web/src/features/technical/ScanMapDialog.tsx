@@ -181,6 +181,7 @@ export function ScanMapDialog({ area, initialRobotId, onClose }: ScanMapDialogPr
             {refusalText
               ? <p role="alert" className="mr-auto text-xs font-semibold text-[#b23e31]">{refusalText}</p>
               : missing && <p className="mr-auto text-xs text-[#5b6b7f]">{missing}</p>}
+            <button type="button" className={buttonClass('secondary')} onClick={onClose}>Quay lại</button>
             <button type="submit" className={buttonClass('primary')} disabled={!canSubmit}>
               {start.isPending ? mappingText.starting : mappingText.start}
             </button>
