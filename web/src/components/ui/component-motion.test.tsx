@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { Gauge } from 'lucide-react'
 import { StatTile } from './ConsolePrimitives'
 import { StageTabs } from './StageTabs'
+import { SubmitButton } from './SubmitButton'
+import { CopyButton } from './CopyButton'
+import { useToastStore } from './toast-store'
 
 /**
  * Small component motion (index.css, "Small component motion"): the CSS does
@@ -36,5 +39,81 @@ describe('component motion', () => {
     rerender(<StageTabs stages={[...stages]} value="done" onChange={() => {}} label="Giai đoạn" />)
     expect(screen.getByText('5')).toHaveClass('ui-pop')
     expect(screen.getByText('2')).not.toHaveClass('ui-pop')
+  })
+})
+
+/** Lucian #438: idle -> spinning circle -> a check that draws itself -> back to the label. */
+describe('SubmitButton', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('keeps its name through all three phases and says in words that it is working', () => {
+    const { rerender } = render(<SubmitButton busy={false}>Lưu thay đổi</SubmitButton>)
+    const button = screen.getByRole('button', { name: 'Lưu thay đổi' })
+    expect(button).not.toHaveAttribute('aria-busy')
+    expect(button.querySelector('.ui-draw')).toBeNull()
+
+    rerender(<SubmitButton busy>Lưu thay đổi</SubmitButton>)
+    // The spinner is drawn for the eye only, so the live region carries it.
+    expect(button).toHaveAttribute('aria-busy', 'true')
+    expect(button).toBeDisabled()
+    expect(button).toHaveAccessibleName('Lưu thay đổi')
+    expect(screen.getByRole('status')).toHaveTextContent('Đang lưu')
+
+    rerender(<SubmitButton busy={false}>Lưu thay đổi</SubmitButton>)
+    expect(button.querySelector('.ui-draw')).not.toBeNull()
+    expect(button).toBeEnabled()
+    // Nothing is announced on success here: notify() is the one place that says so.
+    expect(screen.getByRole('status')).toHaveTextContent('')
+  })
+
+  it('grows back out to its label once the check has been seen', () => {
+    vi.useFakeTimers()
+    const { rerender } = render(<SubmitButton busy>Đổi mật khẩu</SubmitButton>)
+    rerender(<SubmitButton busy={false}>Đổi mật khẩu</SubmitButton>)
+    const button = screen.getByRole('button', { name: 'Đổi mật khẩu' })
+    expect(button.querySelector('.ui-draw')).not.toBeNull()
+
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(button.querySelector('.ui-draw')).toBeNull()
+  })
+})
+
+/** Lucian #008: the stacked squares turn out as a check draws in, and the button itself is the answer. */
+describe('CopyButton', () => {
+  const clipboard = (writeText: (text: string) => Promise<void>) => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+  }
+
+  it('turns into a check, reads "Đã sao chép" and raises no toast of its own', async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
+    clipboard(writeText)
+    render(<CopyButton text="https://campus.test/tour/abc" label="Sao chép link" />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sao chép link' }))
+    const button = await screen.findByRole('button', { name: 'Đã sao chép' })
+    expect(writeText).toHaveBeenCalledWith('https://campus.test/tour/abc')
+    expect(button.querySelector('.ui-draw')).not.toBeNull()
+    expect(useToastStore.getState().toasts).toHaveLength(0)
+  })
+
+  it('reads the value at press time and announces the check on an icon-only button', async () => {
+    clipboard(vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined))
+    let value = 'first'
+    render(<CopyButton text={() => value} ariaLabel="Sao chép mật khẩu" />)
+    value = 'second'
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sao chép mật khẩu' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Đã sao chép')
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith('second')
+  })
+
+  it('tells the reader to copy by hand when the browser refuses', async () => {
+    clipboard(vi.fn<(text: string) => Promise<void>>().mockRejectedValue(new Error('denied')))
+    render(<CopyButton text="abc" label="Sao chép" />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sao chép' }))
+    await vi.waitFor(() => expect(useToastStore.getState().toasts).toHaveLength(1))
+    expect(useToastStore.getState().toasts[0]).toMatchObject({ tone: 'error', title: 'Chưa sao chép được' })
+    expect(screen.getByRole('button', { name: 'Sao chép' })).toBeInTheDocument()
   })
 })

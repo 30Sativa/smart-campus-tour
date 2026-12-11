@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   AlertCircle,
   Bot,
@@ -225,8 +225,9 @@ export function AiChatPanel({
                     onClick={() => copyAnswer(msg)}
                     aria-label={copiedId === msg.id ? 'Đã chép câu trả lời' : 'Chép câu trả lời'}
                   >
+                    {/* The Student page keeps its own `.st-msg__act` button; only the check draws itself, as in Lucian #008. */}
                     {copiedId === msg.id
-                      ? <><Check size={12} aria-hidden="true" />Đã chép</>
+                      ? <><Check size={12} aria-hidden="true" className="ui-draw" style={{ '--len': 24 } as CSSProperties} />Đã chép</>
                       : <><Copy size={12} aria-hidden="true" />Chép</>}
                   </button>
                 </div>

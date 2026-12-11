@@ -35,7 +35,7 @@ function ProfileCard() {
   const [localError, setLocalError] = useState<string>()
   const failure = update.isError ? readAccountError(update.error, 'Không lưu được họ tên. Vui lòng thử lại.') : null
 
-  if (profile.isPending) return <Card title="Thông tin cá nhân" note="Đang tải…"><div className="h-24 animate-pulse rounded-xl bg-[#f1f5f9]" /></Card>
+  if (profile.isPending) return <Card title="Thông tin cá nhân" note="Đang tải…"><div className="ui-bone h-24 rounded-xl" /></Card>
   if (profile.isError || !profile.data) {
     return (
       <Card title="Thông tin cá nhân" note="Không tải được hồ sơ.">

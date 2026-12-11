@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { ChartColumn, FileCheck2, Flag, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { FilterChips, LoadingPanel, PageHeader, Pagination, SearchField, panelClass } from '../../components/ui/ConsolePrimitives'
+import { FilterBar, FilterChips, LoadingPanel, PageHeader, Pagination, SearchField, panelClass } from '../../components/ui/ConsolePrimitives'
+import { ActiveFilters, FilterPopover, filterFieldClass, type FilterCondition } from '../../components/ui/FilterPopover'
 import { useCountUp } from '../../components/ui/console-motion'
-import { formatDateTime } from '../../components/ui/date-time'
+import { DateInput } from '../../components/ui/DateInput'
+import { formatDateTime, isoToDisplay } from '../../components/ui/date-time'
 import { EmptyState } from '../../components/ui/EmptyState'
-import { buttonClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
+import { buttonClass, inputClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
 import { toursApi } from '../../features/administration/tours/api/tours'
 import { tourKeys, useTours } from '../../features/administration/tours/hooks'
 import { TOUR_STATE_LABEL, tourError } from '../../features/administration/tours/tour-messages'
@@ -40,6 +42,10 @@ export default function TourHistoryPage() {
   // Null until a tab is clicked: then the first tab that has Tours opens, so a page with history never opens empty.
   const [picked, setPicked] = useState<HistoryFilter | null>(null)
   const [search, setSearch] = useState('')
+  // The date range the "Lọc" popup owns. The API reads a range of scheduled start days (`from`/`to`),
+  // so nothing here is filtered in the browser; there is no route filter because the list endpoint has none.
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
   const [page, setPage] = useState(1)
   const term = useDebouncedValue(search, 300)
   const total = (finished: 'COMPLETED' | 'CANCELLED') => ({
@@ -56,10 +62,22 @@ export default function TourHistoryPage() {
     search: term,
     state: filter === 'ALL' ? undefined : filter,
     phase: filter === 'ALL' ? 'FINISHED' : undefined,
+    from: from || undefined,
+    to: to || undefined,
     sort: '-scheduledStartAt',
     page,
     size: PAGE_SIZE,
   })
+  const pickRange = (next: { from?: string; to?: string }) => {
+    if (next.from !== undefined) setFrom(next.from)
+    if (next.to !== undefined) setTo(next.to)
+    setPage(1)
+  }
+  const conditions: FilterCondition[] = [
+    ...(from ? [{ id: 'from', label: `Từ ${isoToDisplay(from)}`, onRemove: () => pickRange({ from: '' }) }] : []),
+    ...(to ? [{ id: 'to', label: `Đến ${isoToDisplay(to)}`, onRemove: () => pickRange({ to: '' }) }] : []),
+  ]
+  const clearRange = () => pickRange({ from: '', to: '' })
 
   return (
     <StaffPage>
@@ -81,8 +99,9 @@ export default function TourHistoryPage() {
       </section>
 
       <section className={`${panelClass} mt-4`} aria-label="Lịch sử Tour">
-        <div className="flex min-h-[50px] flex-col gap-3 border-b border-[#eef1f4] px-3.5 py-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-          <FilterChips
+        <FilterBar
+          search={<SearchField value={search} onChange={value => { setSearch(value); setPage(1) }} label="Tìm kiếm lịch sử" placeholder="Tìm theo tên buổi hoặc tuyến" className="w-full" />}
+          primary={<FilterChips
             label="Kết quả buổi"
             value={filter}
             onChange={value => { setPicked(value as HistoryFilter); setPage(1) }}
@@ -91,12 +110,20 @@ export default function TourHistoryPage() {
               { value: 'CANCELLED', label: TOUR_STATE_LABEL.CANCELLED },
               { value: 'ALL', label: 'Tất cả' },
             ]}
-          />
-          <SearchField value={search} onChange={value => { setSearch(value); setPage(1) }} label="Tìm kiếm lịch sử" placeholder="Tìm theo tên buổi hoặc tuyến" className="w-full sm:max-w-[340px] sm:min-w-[220px] sm:flex-1" />
-        </div>
+          />}
+          trailing={<FilterPopover title="Lọc lịch sử" description="Theo ngày buổi diễn ra" activeCount={conditions.length}
+            resultCount={tours.data?.pagination.totalItems} resultNoun="buổi" onReset={clearRange}>
+            <label className={filterFieldClass}><span className="mb-1 block">Từ ngày</span><DateInput className={inputClass} value={from} onChange={value => pickRange({ from: value })} /></label>
+            <label className={filterFieldClass}><span className="mb-1 block">Đến ngày</span><DateInput className={inputClass} value={to} onChange={value => pickRange({ to: value })} /></label>
+          </FilterPopover>}
+          conditions={<ActiveFilters conditions={conditions} onClearAll={clearRange} />}
+          note="Giờ Việt Nam (UTC+7)"
+        />
         {tours.isPending || choosing ? <div className="p-4"><LoadingPanel /></div>
           : tours.isError ? <div className="p-4"><ErrorPanel error={new Error(tourError(tours.error))} onRetry={() => void tours.refetch()} /></div>
-          : tours.data.data.length === 0 ? (term.trim() ? <EmptyState variant="noMatch" title="Không tìm thấy Tour nào phù hợp với từ khóa." onClear={() => { setSearch(''); setPage(1) }} />
+          : tours.data.data.length === 0 ? (term.trim() || conditions.length
+            ? <EmptyState variant="noMatch" title={term.trim() ? 'Không tìm thấy Tour nào phù hợp với từ khóa.' : 'Không có buổi nào trong khoảng ngày này.'} conditions={conditions}
+              onClear={() => { setSearch(''); clearRange() }} />
             : <EmptyState variant="empty" title="Chưa có tour nào trong lịch sử." />)
           : <>
             <div className="overflow-x-auto"><table className="w-full text-left" aria-label="Lịch sử Tour">

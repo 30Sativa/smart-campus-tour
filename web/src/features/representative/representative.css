@@ -256,8 +256,14 @@
 .rep-upload-spec > div { flex: 1; min-width: 240px; }
 .rep-upload-columns { margin: var(--rep-space-sm) 0; padding-left: 1.25rem; list-style: disc; display: grid; gap: 4px; }
 .rep-upload-columns code { font-size: 0.95em; font-weight: 600; }
-.rep-upload-zone { display: grid; justify-items: start; gap: var(--rep-space-sm); padding: var(--rep-space-lg); background: var(--rep-sunk); border: 1px dashed var(--rep-line-2); border-radius: var(--rep-radius); }
-.rep-upload-zone.is-over { background: #f1f8fe; border-color: var(--rep-ring); }
+/* Lucian UX/UI Prompt #032 (MIT, (c) 2026 Seokwoooo, https://lucianlabs.dev/uxui-prompt/#032):
+   the zone swells a little while a file is held over it, so it reads as live. */
+.rep-upload-zone { display: grid; justify-items: start; gap: var(--rep-space-sm); padding: var(--rep-space-lg); background: var(--rep-sunk); border: 1px dashed var(--rep-line-2); border-radius: var(--rep-radius); transition: background-color 0.3s ease, border-color 0.3s ease, transform 0.5s cubic-bezier(0.34, 1.45, 0.64, 1); }
+.rep-upload-zone.is-over { background: #f1f8fe; border-color: var(--rep-ring); transform: scale(1.02); }
+@media (prefers-reduced-motion: reduce) {
+  .rep-upload-zone { transition: none; }
+  .rep-upload-zone.is-over { transform: none; }
+}
 .rep-file-label { font-size: var(--rep-text-sm); }
 .rep-upload-zone input[type='file'] { max-width: 100%; min-width: 0; width: 100%; font-size: var(--rep-text-sm); color: var(--rep-ink); }
 .rep-file-box { display: grid; gap: var(--rep-space-md); padding-block: var(--rep-space-md); }

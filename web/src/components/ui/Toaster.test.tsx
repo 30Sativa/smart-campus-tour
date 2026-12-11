@@ -22,7 +22,8 @@ describe('Toaster', () => {
     expect(screen.getByRole('link', { name: 'Danh sách' })).toHaveAttribute('href', '/admin/accounts')
 
     await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
-    await act(async () => { await vi.advanceTimersByTimeAsync(200) })
+    // It sinks back down over 260ms on its way out (Lucian #435).
+    await act(async () => { await vi.advanceTimersByTimeAsync(300) })
     expect(screen.queryByRole('status')).toBeNull()
   })
 
@@ -39,6 +40,22 @@ describe('Toaster', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Đóng thông báo' }))
     await act(async () => { await vi.advanceTimersByTimeAsync(300) })
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('stacks the cards like a deck and fans them out when pointed at', () => {
+    renderToaster()
+    act(() => { notify({ title: 'Đã lưu POI A' }) })
+    act(() => { notify({ title: 'Đã lưu POI B' }) })
+
+    // Closed: the older card sits a sliver behind the newer one, scaled down (Lucian #435).
+    const closed = screen.getAllByRole('status')
+    expect(closed[0].style.transform).toBe('translateY(-11px) scale(0.945)')
+    expect(closed[1].style.transform).toBe('translateY(0px) scale(1.000)')
+
+    fireEvent.mouseEnter(closed[1])
+    // Fanned out: full size, one card's height above the front one.
+    const open = screen.getAllByRole('status')
+    expect(open[0].style.transform).toBe('translateY(-64px) scale(1.000)')
   })
 
   it('shows a milestone once in the middle, separate from the stack, and lets it go', async () => {
