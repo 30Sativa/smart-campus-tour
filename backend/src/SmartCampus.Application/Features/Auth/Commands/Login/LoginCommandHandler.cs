@@ -16,6 +16,7 @@ public sealed class LoginCommandHandler(
     LoginAttemptGate attempts)
     : IRequestHandler<LoginCommand, AuthSessionResult>
 {
+    public const int MaxActiveRefreshTokensPerAccount = 3;
     private static readonly TimeSpan RefreshTokenLifetime = TimeSpan.FromDays(7);
 
     public async Task<AuthSessionResult> Handle(
@@ -41,9 +42,15 @@ public sealed class LoginCommandHandler(
 
         var role = ApplicationRoles.Resolve(user.UserRoles.Select(userRole => userRole.Role));
         var now = timeProvider.GetUtcNow();
-        // One session per account: a new login revokes every earlier refresh token under the User lock.
-        foreach (var previous in await authRepository.ListUnrevokedRefreshTokensAsync(user.Id, cancellationToken))
-            previous.RevokedAt = now;
+        // Up to 3 live sessions per account (e.g. laptop + phone + backup); a 4th login revokes the oldest live token.
+        var livePrevious = (await authRepository.ListUnrevokedRefreshTokensAsync(user.Id, cancellationToken))
+            .Where(token => token.ExpiresAt > now)
+            .OrderBy(token => token.CreatedAt)
+            .ThenBy(token => token.Id)
+            .ToList();
+        var revokeCount = livePrevious.Count - (MaxActiveRefreshTokensPerAccount - 1);
+        for (var i = 0; i < revokeCount; i++)
+            livePrevious[i].RevokedAt = now;
 
         var refreshToken = authTokenService.CreateRefreshToken();
         var refreshExpiresAt = now.Add(RefreshTokenLifetime);

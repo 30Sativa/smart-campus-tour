@@ -200,4 +200,66 @@ describe('Map version retirement', () => {
     await waitFor(() => expect(within(dialog).queryByRole('alert', { name: 'Chưa ngừng được' })).not.toBeInTheDocument())
     expect(within(dialog).getByLabelText('Lý do ngừng sử dụng (bắt buộc)')).toBeEnabled()
   })
+
+  it('shows opened and skipped versions when restoring an area whose newest version collides with another area', async () => {
+    const v1 = mapVersion('tang-6', 'Tầng 6', 1, { status: 'RETIRED', retiredAt: '2026-12-11T08:00:00Z', retirementReason: 'Ngừng sử dụng cả khu vực' })
+    const v2 = mapVersion('tang-6', 'Tầng 6', 2, { status: 'RETIRED', retiredAt: '2026-12-11T08:00:00Z', retirementReason: 'Ngừng sử dụng cả khu vực' })
+    maps = [item(v2), item(v1)]
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost')
+      requests.push({ url, init })
+      if (url.pathname === '/api/maps/versions') return envelope(maps)
+      if (url.pathname === '/api/technical/map-areas/tang-6/restore' && init?.method === 'PUT') {
+        return envelope({
+          areaKey: 'tang-6',
+          displayName: 'Tầng 6',
+          restoredVersion: { ...v1, status: 'ACTIVE', retiredAt: null },
+          restoredVersions: [{ ...v1, status: 'ACTIVE', retiredAt: null }],
+          skippedVersions: [{ mapVersionId: v2.id, versionNumber: 2, reason: 'trùng gói Betea · v1', conflictAreaName: 'Betea', conflictVersionNumber: 1 }],
+          summary: 'đã mở: v1; bỏ qua: v2 (trùng gói Betea · v1)',
+        })
+      }
+      if (url.pathname === '/api/technical/physical-robots') return envelope([])
+      return envelope(null)
+    }))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Ngừng sử dụng (1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Khôi phục khu vực Tầng 6' }))
+
+    await waitFor(() => expect(useToastStore.getState().toasts[0]?.title).toBe('Đã khôi phục khu vực Tầng 6'))
+    expect(useToastStore.getState().toasts[0]?.detail).toBe('đã mở: v1; bỏ qua: v2 (trùng gói Betea · v1)')
+    expect(await screen.findByRole('status')).toHaveTextContent('Khôi phục Tầng 6: đã mở: v1; bỏ qua: v2 (trùng gói Betea · v1)')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('shows skipped summary without an error alert when no retired version can be reopened', async () => {
+    const v2 = mapVersion('tang-6', 'Tầng 6', 2, { status: 'RETIRED', retiredAt: '2026-12-11T08:00:00Z', retirementReason: 'Ngừng sử dụng cả khu vực' })
+    maps = [item(v2)]
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost')
+      requests.push({ url, init })
+      if (url.pathname === '/api/maps/versions') return envelope(maps)
+      if (url.pathname === '/api/technical/map-areas/tang-6/restore' && init?.method === 'PUT') {
+        return envelope({
+          areaKey: 'tang-6',
+          displayName: 'Tầng 6',
+          restoredVersion: null,
+          restoredVersions: [],
+          skippedVersions: [{ mapVersionId: v2.id, versionNumber: 2, reason: 'trùng gói Betea · v1', conflictAreaName: 'Betea', conflictVersionNumber: 1 }],
+          summary: 'đã mở: không có; bỏ qua: v2 (trùng gói Betea · v1)',
+        })
+      }
+      if (url.pathname === '/api/technical/physical-robots') return envelope([])
+      return envelope(null)
+    }))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Ngừng sử dụng (1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Khôi phục khu vực Tầng 6' }))
+
+    await waitFor(() => expect(useToastStore.getState().toasts[0]?.title).toBe('Chưa mở lại được phiên bản nào của Tầng 6'))
+    expect(useToastStore.getState().toasts[0]?.detail).toBe('đã mở: không có; bỏ qua: v2 (trùng gói Betea · v1)')
+    expect(await screen.findByRole('status')).toHaveTextContent('Khôi phục Tầng 6: đã mở: không có; bỏ qua: v2 (trùng gói Betea · v1)')
+  })
 })

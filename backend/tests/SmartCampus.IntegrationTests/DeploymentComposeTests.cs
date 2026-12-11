@@ -60,6 +60,8 @@ public sealed class DeploymentComposeTests
         Assert.False(apiEnvironment.TryGetProperty("InitialAdminSeed__Password", out _));
         Assert.False(apiEnvironment.TryGetProperty("MSSQL_SA_PASSWORD", out _));
         Assert.Equal("Production", apiEnvironment.GetProperty("ASPNETCORE_ENVIRONMENT").GetString());
+        Assert.Equal("0.7", apiEnvironment.GetProperty("FleetCommands__ArrivalToleranceMeters").GetString());
+        Assert.Equal("180", apiEnvironment.GetProperty("FleetCommands__ArrivalToleranceDegrees").GetString());
         Assert.True(api.GetProperty("read_only").GetBoolean());
         Assert.Equal("536870912", api.GetProperty("mem_limit").GetString());
         Assert.Equal(0.75, api.GetProperty("cpus").GetDouble());

@@ -42,7 +42,7 @@ tool() {
 sql() { tool --entrypoint /opt/mssql-tools18/bin/sqlcmd "$db_init_image" -S sqlserver -U sa -C -b -l 30 -r 1 "$@"; }
 query() { sql -d SmartCampusTourV11 -h -1 -W -Q "SET NOCOUNT ON; $1" | tr -d '\r'; }
 # Exactly the invocation used by deploy/upgrade-db-schema-ec2.sh; extra docker args inject test faults.
-upgrade() { tool "$@" --entrypoint /bin/bash "$db_init_image" /deployment/upgrade-db.sh --upgrade-to-v1.34; }
+upgrade() { tool "$@" --entrypoint /bin/bash "$db_init_image" /deployment/upgrade-db.sh --upgrade-to-v1.35; }
 check_only() { tool --entrypoint /bin/bash "$db_init_image" /deployment/init-db.sh --check-only; }
 
 for attempt in $(seq 1 60); do
@@ -120,6 +120,14 @@ all_data() {
 # v1.21 adds three nullable MapVersions columns with the same effect on BINARY_CHECKSUM(*), so MapVersions is compared
 # over every column except those three. v1.29 adds Source (UPLOAD for every existing version) and the four nullable
 # scan/edit source columns (ADR-0092), left out the same way.
+# v1.35 adds the nullable MapAreas.ActiveVersionIdAtRetire column with the same effect on BINARY_CHECKSUM(*), so
+# MapAreas is compared over every column except it.
+map_areas_data() {
+  query "DECLARE @cols nvarchar(max) = (SELECT STRING_AGG(CONVERT(nvarchar(max), QUOTENAME(name)), N',') WITHIN GROUP (ORDER BY column_id)
+      FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.MapAreas') AND name NOT IN (N'ActiveVersionIdAtRetire'));
+    DECLARE @sql nvarchar(max) = N'SELECT N''MapAreas'' AS t, COUNT_BIG(*) AS n, CHECKSUM_AGG(BINARY_CHECKSUM(' + @cols + N')) AS c FROM dbo.MapAreas;';
+    EXEC sys.sp_executesql @sql;"
+}
 map_versions_data() {
   query "DECLARE @cols nvarchar(max) = (SELECT STRING_AGG(CONVERT(nvarchar(max), QUOTENAME(name)), N',') WITHIN GROUP (ORDER BY column_id)
       FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.MapVersions') AND name NOT IN (N'RetiredAt', N'RetiredByUserId', N'RetirementReason',
@@ -172,13 +180,14 @@ route_vote_columns_data() {
   done
 }
 data_except_tours() {
-  all_data | grep -v '^Tours[[:space:]]' | grep -v '^MapVersions[[:space:]]' | grep -v '^RouteRevisionStops[[:space:]]' |
+  all_data | grep -v '^Tours[[:space:]]' | grep -v '^MapAreas[[:space:]]' | grep -v '^MapVersions[[:space:]]' | grep -v '^RouteRevisionStops[[:space:]]' |
     grep -v '^PoiNarrationRevisions[[:space:]]' | grep -v '^PoiNarrationRequestReceipts[[:space:]]' | grep -v '^PoiProposals[[:space:]]' |
     grep -v '^Users[[:space:]]' | grep -v '^RouteRevisions[[:space:]]' | grep -v '^RouteTestRuns[[:space:]]' |
     grep -v '^TourStopVisits[[:space:]]' | grep -v '^TourStopVotes[[:space:]]' | grep -v '^TourStopLocks[[:space:]]' | grep -v '^TourOperatorPresence[[:space:]]' |
     grep -v '^MapDeploymentChecks[[:space:]]' | grep -v '^PoiVerificationRecords[[:space:]]' |
     grep -v '^RobotCommands[[:space:]]' | grep -v '^RobotMapLoads[[:space:]]' | grep -v '^MappingSessions[[:space:]]' | grep -v '^PoiCheckRuns[[:space:]]' |
     grep -v '^Robots[[:space:]]' | grep -v '^RouteRobotTestRuns[[:space:]]' | grep -v '^RouteRobotTestLegs[[:space:]]' | grep -v '^RobotLegEvidence[[:space:]]'
+  map_areas_data
   map_versions_data
   route_revision_stops_data
   poi_proposals_data
@@ -257,7 +266,7 @@ if upgrade -v "$scratch/failing-runtime-permissions.sql:/database/smart-campus-t
 fi
 grep -q 'Injected runtime grant failure' "$scratch/first.log" || { cat "$scratch/first.log" >&2; fail 'Upgrade failed for an unexpected reason.'; }
 upgraded_markers=$(markers)
-[[ "$upgraded_markers" == "1.34|b34aa0c3369ce44c8fb09957b69a5b8edde648ae56063c0b29eaa664411daf43" ]] ||
+[[ "$upgraded_markers" == "1.35|b34aa0c3369ce44c8fb09957b69a5b8edde648ae56063c0b29eaa664411daf43" ]] ||
   fail "Expected v1.25 marker with the retained upgrade snapshot hash, got $upgraded_markers."
 [[ $(baseline_data) == "$before" ]] || fail 'Upgrade changed baseline business data.'
 [[ $(runtime_can_read_email_changes) == 000 ]] || fail 'Fault injection did not leave runtime grants incomplete.'
@@ -358,7 +367,7 @@ SQL
 query "EXEC sys.sp_updateextendedproperty @name=N'CampusTourBootstrapHash', @value=N'$(printf '0%.0s' {1..64})';" >/dev/null
 if upgrade > "$scratch/unknown.log" 2>&1; then fail 'Marker 1.7 with an unknown snapshot hash was accepted.'; fi
 grep -q 'snapshot marker is unknown or absent; refusing to complete grants' "$scratch/unknown.log" || { cat "$scratch/unknown.log" >&2; fail 'Unknown snapshot was not refused clearly.'; }
-query "EXEC sys.sp_updateextendedproperty @name=N'CampusTourBootstrapHash', @value=N'${upgraded_markers#1.34|}';" >/dev/null
+query "EXEC sys.sp_updateextendedproperty @name=N'CampusTourBootstrapHash', @value=N'${upgraded_markers#1.35|}';" >/dev/null
 query "DROP TABLE dbo.RosterEmailChangeRequests;" >/dev/null
 if upgrade > "$scratch/incomplete.log" 2>&1; then fail 'Marker 1.25 with missing required structure was accepted.'; fi
 grep -q 'required structure is incomplete; refusing to complete grants' "$scratch/incomplete.log" || { cat "$scratch/incomplete.log" >&2; fail 'Incomplete structure was not refused clearly.'; }
@@ -387,7 +396,7 @@ legacy_data_before=$(all_data)
 if check_only > "$scratch/v14-select-only.log" 2>&1; then
   fail 'Read-only check accepted a v1.4 database with SELECT-only Robot permissions.'
 fi
-grep -q 'Database schema is older than v1.34' "$scratch/v14-select-only.log" || {
+grep -q 'Database schema is older than v1.35' "$scratch/v14-select-only.log" || {
   cat "$scratch/v14-select-only.log" >&2
   fail 'v1.4 database did not fail the deployment gate with an actionable upgrade requirement.'
 }
@@ -466,7 +475,7 @@ grep -q 'Applying additive database patch: patches/upgrade-v1.12-to-v1.13-map-pa
 grep -q 'Applying additive database patch: patches/upgrade-v1.13-to-v1.14-robot-commands.sql' "$scratch/unique.log" || fail 'Upgrade did not apply the v1.14 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.14-to-v1.15-command-outcome.sql' "$scratch/unique.log" || fail 'Upgrade did not apply the v1.15 correction.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.15-to-v1.16-schedule-blocks.sql' "$scratch/unique.log" || fail 'Upgrade did not apply the v1.16 patch.'
-[[ $(markers) == "1.34|$v112_hash" ]] || fail 'v1.25 upgrade did not advance only the schema version marker.'
+[[ $(markers) == "1.35|$v112_hash" ]] || fail 'v1.25 upgrade did not advance only the schema version marker.'
 [[ $(query "SELECT COUNT(*) FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.MapVersions') AND name=N'UX_MapVersions_Area_PackageSha256' AND is_unique=1;") == 1 ]] ||
   fail 'The unique map package index is missing.'
 if query "UPDATE dbo.MapVersions SET PackageSha256=CONVERT(binary(32), REPLICATE('AB', 32), 2) WHERE VersionNumber=2;" > "$scratch/unique-violation.log" 2>&1; then
@@ -494,7 +503,7 @@ grep -q 'Applying additive database patch: patches/upgrade-v1.13-to-v1.14-robot-
 grep -q 'Applying additive database patch: patches/upgrade-v1.14-to-v1.15-command-outcome.sql' "$scratch/v114.log" || fail 'v1.13 database did not receive the v1.15 correction.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.15-to-v1.16-schedule-blocks.sql' "$scratch/v114.log" || fail 'v1.13 database did not receive the v1.16 patch.'
 if grep -q 'upgrade-v1.12-to-v1.13' "$scratch/v114.log"; then fail 'v1.13 database re-applied the v1.13 patch.'; fi
-[[ $(markers) == "1.34|$v113_hash" ]] || fail 'v1.25 upgrade did not advance only the schema version marker.'
+[[ $(markers) == "1.35|$v113_hash" ]] || fail 'v1.25 upgrade did not advance only the schema version marker.'
 # The new empty RobotCommands and TourScheduleBlocks tables are the only additions.
 [[ $(data_except_tours | grep -v '^RobotCommands\|^TourScheduleBlocks') == "$before_v114" && $(tours_data) == "$before_v114_tours" ]] && tours_have_default_capacity || fail 'v1.25 upgrade changed business data.'
 [[ $(query "SELECT COUNT(*) FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.RobotCommands') AND is_unique=1 AND has_filter=1;") == 4 ]] ||
@@ -528,8 +537,8 @@ if check_only > "$scratch/v115-before.log" 2>&1; then fail 'Read-only gate accep
 upgrade > "$scratch/v115.log" 2>&1 || { cat "$scratch/v115.log" >&2; fail 'v1.14 to v1.25 upgrade failed.'; }
 grep -q 'Applying additive database patch: patches/upgrade-v1.14-to-v1.15-command-outcome.sql' "$scratch/v115.log" || fail 'v1.14 database missed the v1.15 correction.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.15-to-v1.16-schedule-blocks.sql' "$scratch/v115.log" || fail 'v1.14 database missed the v1.16 patch.'
-[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v115.log") == 20 ]] || fail 'v1.14 database received an unrelated schema patch.'
-[[ $(markers) == "1.34|$v114_hash" && $(data_except_tours | grep -v '^TourScheduleBlocks') == "$before_v115" && $(tours_data) == "$before_v115_tours" ]] && tours_have_default_capacity || fail 'Outcome correction changed business data or the bootstrap hash.'
+[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v115.log") == 21 ]] || fail 'v1.14 database received an unrelated schema patch.'
+[[ $(markers) == "1.35|$v114_hash" && $(data_except_tours | grep -v '^TourScheduleBlocks') == "$before_v115" && $(tours_data) == "$before_v115_tours" ]] && tours_have_default_capacity || fail 'Outcome correction changed business data or the bootstrap hash.'
 outcome_check_id=$(query "SELECT OBJECT_ID(N'dbo.CK_RobotCommands_Outcome');")
 upgrade > "$scratch/v115-rerun.log" 2>&1 || { cat "$scratch/v115-rerun.log" >&2; fail 'v1.25 regrant failed.'; }
 [[ $(query "SELECT OBJECT_ID(N'dbo.CK_RobotCommands_Outcome');") == "$outcome_check_id" ]] || fail 'v1.25 regrant replaced the outcome CHECK.'
@@ -552,8 +561,8 @@ before_v116=$(data_except_tours); before_v116_tours=$(tours_data)
 if check_only > "$scratch/v116-before.log" 2>&1; then fail 'Read-only gate accepted v1.15 without the schedule blocks table.'; fi
 upgrade > "$scratch/v116.log" 2>&1 || { cat "$scratch/v116.log" >&2; fail 'v1.15 to v1.25 upgrade failed.'; }
 grep -q 'Applying additive database patch: patches/upgrade-v1.15-to-v1.16-schedule-blocks.sql' "$scratch/v116.log" || fail 'v1.15 database missed the v1.16 patch.'
-[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v116.log") == 19 ]] || fail 'v1.15 database received an unrelated schema patch.'
-[[ $(markers) == "1.34|$v115_hash" && $(data_except_tours | grep -v '^TourScheduleBlocks') == "$before_v116" && $(tours_data) == "$before_v116_tours" ]] && tours_have_default_capacity || fail 'Schedule blocks patch changed business data or the bootstrap hash.'
+[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v116.log") == 20 ]] || fail 'v1.15 database received an unrelated schema patch.'
+[[ $(markers) == "1.35|$v115_hash" && $(data_except_tours | grep -v '^TourScheduleBlocks') == "$before_v116" && $(tours_data) == "$before_v116_tours" ]] && tours_have_default_capacity || fail 'Schedule blocks patch changed business data or the bootstrap hash.'
 [[ $(query "EXECUTE AS USER=N'smartcampus_api';
   SELECT CONCAT(HAS_PERMS_BY_NAME(N'dbo.TourScheduleBlocks',N'OBJECT',N'INSERT'),
     HAS_PERMS_BY_NAME(N'dbo.TourScheduleBlocks',N'OBJECT',N'UPDATE',N'RemovedAt',N'COLUMN'),
@@ -584,8 +593,8 @@ if check_only > "$scratch/v117-before.log" 2>&1; then fail 'Read-only gate accep
 upgrade > "$scratch/v117.log" 2>&1 || { cat "$scratch/v117.log" >&2; fail 'v1.16 to v1.25 upgrade failed.'; }
 grep -q 'Applying additive database patch: patches/upgrade-v1.16-to-v1.17-system-reservation-release.sql' "$scratch/v117.log" || fail 'v1.16 database missed the v1.17 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.17-to-v1.18-capacity-and-expiry.sql' "$scratch/v117.log" || fail 'v1.16 database missed the v1.18 patch.'
-[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v117.log") == 18 ]] || fail 'v1.16 database received an unrelated schema patch.'
-[[ $(markers) == "1.34|$v116_hash" && $(data_except_tours) == "$before_v117" && $(tours_data) == "$before_v117_tours" ]] && tours_have_default_capacity || fail 'Release CHECK patch changed business data or the bootstrap hash.'
+[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v117.log") == 19 ]] || fail 'v1.16 database received an unrelated schema patch.'
+[[ $(markers) == "1.35|$v116_hash" && $(data_except_tours) == "$before_v117" && $(tours_data) == "$before_v117_tours" ]] && tours_have_default_capacity || fail 'Release CHECK patch changed business data or the bootstrap hash.'
 [[ $(query "SELECT CONCAT(CASE WHEN OBJECT_ID(N'dbo.CK_TourRobotReservations_Release_Complete') IS NULL THEN 0 ELSE 1 END,
   CASE WHEN OBJECT_ID(N'dbo.CK_TourRobotReservations_Release_Actor') IS NULL THEN 0 ELSE 1 END);") == 01 ]] ||
   fail 'v1.25 patch did not replace the reservation release CHECK.'
@@ -612,8 +621,8 @@ if check_only > "$scratch/v119-before.log" 2>&1; then fail 'Read-only gate accep
 upgrade > "$scratch/v119.log" 2>&1 || { cat "$scratch/v119.log" >&2; fail 'v1.18 to v1.25 upgrade failed.'; }
 grep -q 'Applying additive database patch: patches/upgrade-v1.18-to-v1.19-short-notice-tour.sql' "$scratch/v119.log" || fail 'v1.18 database missed the v1.19 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.19-to-v1.20-poi-discard.sql' "$scratch/v119.log" || fail 'v1.18 database missed the v1.20 patch.'
-[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v119.log") == 16 ]] || fail 'v1.18 database received an unrelated schema patch.'
-[[ $(markers) == "1.34|$v118_hash" && $(data_except_tours) == "$before_v119" && $(tours_data) == "$before_v119_tours" ]] || fail 'Short-notice patch changed business data or the bootstrap hash.'
+[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v119.log") == 17 ]] || fail 'v1.18 database received an unrelated schema patch.'
+[[ $(markers) == "1.35|$v118_hash" && $(data_except_tours) == "$before_v119" && $(tours_data) == "$before_v119_tours" ]] || fail 'Short-notice patch changed business data or the bootstrap hash.'
 [[ $(query "SELECT COUNT(*) FROM dbo.Tours WHERE IsShortNotice <> 0;") == 0 ]] || fail 'Short-notice patch marked an existing Tour.'
 upgrade > "$scratch/v119-rerun.log" 2>&1 || { cat "$scratch/v119-rerun.log" >&2; fail 'v1.25 regrant failed.'; }
 grep -q 'completing runtime and credential-provisioning grants only, no DDL or backfill' "$scratch/v119-rerun.log" || fail 'v1.25 database did not use the regrant path.'
@@ -637,8 +646,8 @@ if check_only > "$scratch/v120-before.log" 2>&1; then fail 'Read-only gate accep
 upgrade > "$scratch/v120.log" 2>&1 || { cat "$scratch/v120.log" >&2; fail 'v1.19 to v1.25 upgrade failed.'; }
 grep -q 'Applying additive database patch: patches/upgrade-v1.19-to-v1.20-poi-discard.sql' "$scratch/v120.log" || fail 'v1.19 database missed the v1.20 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.20-to-v1.21-map-retirement.sql' "$scratch/v120.log" || fail 'v1.19 database missed the v1.21 patch.'
-[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v120.log") == 15 ]] || fail 'v1.19 database received an unrelated schema patch.'
-[[ $(markers) == "1.34|$v119_hash" && $(data_except_tours | grep -v '^PoiProposals[[:space:]]') == "$before_v120" ]] || fail 'POI discard patch changed business data or the bootstrap hash.'
+[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v120.log") == 16 ]] || fail 'v1.19 database received an unrelated schema patch.'
+[[ $(markers) == "1.35|$v119_hash" && $(data_except_tours | grep -v '^PoiProposals[[:space:]]') == "$before_v120" ]] || fail 'POI discard patch changed business data or the bootstrap hash.'
 [[ $(query "SELECT COUNT(*) FROM dbo.PoiProposals WHERE DiscardedAt IS NOT NULL OR DiscardedByUserId IS NOT NULL;") == 0 ]] ||
   fail 'v1.20 patch discarded an existing POI proposal.'
 discard_check_id=$(query "SELECT OBJECT_ID(N'dbo.CK_PoiProposals_Discard_Complete');")
@@ -665,8 +674,8 @@ if check_only > "$scratch/v121-before.log" 2>&1; then fail 'Read-only gate accep
 upgrade > "$scratch/v121.log" 2>&1 || { cat "$scratch/v121.log" >&2; fail 'v1.20 to v1.25 upgrade failed.'; }
 grep -q 'Applying additive database patch: patches/upgrade-v1.20-to-v1.21-map-retirement.sql' "$scratch/v121.log" || fail 'v1.20 database missed the v1.21 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.21-to-v1.22-poi-narration-approval.sql' "$scratch/v121.log" || fail 'v1.20 database missed the v1.22 patch.'
-[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v121.log") == 14 ]] || fail 'v1.20 database received an unrelated schema patch.'
-[[ $(markers) == "1.34|$v120_hash" && $(data_except_tours) == "$before_v121" ]] || fail 'Map retirement patch changed business data or the bootstrap hash.'
+[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v121.log") == 15 ]] || fail 'v1.20 database received an unrelated schema patch.'
+[[ $(markers) == "1.35|$v120_hash" && $(data_except_tours) == "$before_v121" ]] || fail 'Map retirement patch changed business data or the bootstrap hash.'
 [[ $(query "SELECT COUNT(*) FROM dbo.MapVersions WHERE RetiredAt IS NOT NULL OR RetiredByUserId IS NOT NULL OR RetirementReason IS NOT NULL;") == 0 ]] ||
   fail 'v1.21 patch retired an existing map version.'
 [[ $(query "EXECUTE AS USER=N'smartcampus_api';
@@ -723,8 +732,8 @@ if check_only > "$scratch/v122-before.log" 2>&1; then fail 'Read-only gate accep
 upgrade > "$scratch/v122.log" 2>&1 || { cat "$scratch/v122.log" >&2; fail 'v1.21 to v1.25 upgrade failed.'; }
 grep -q 'Applying additive database patch: patches/upgrade-v1.21-to-v1.22-poi-narration-approval.sql' "$scratch/v122.log" || fail 'v1.21 database missed the v1.22 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.22-to-v1.23-poi-retirement.sql' "$scratch/v122.log" || fail 'v1.21 database missed the v1.23 patch.'
-[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v122.log") == 13 ]] || fail 'v1.21 database received an unrelated schema patch.'
-[[ $(markers) == "1.34|$v121_hash" && $(data_except_tours) == "$before_v122" ]] || fail 'POI narration patch changed business data or the bootstrap hash.'
+[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v122.log") == 14 ]] || fail 'v1.21 database received an unrelated schema patch.'
+[[ $(markers) == "1.35|$v121_hash" && $(data_except_tours) == "$before_v122" ]] || fail 'POI narration patch changed business data or the bootstrap hash.'
 [[ $(query "SELECT COUNT(*) FROM dbo.PoiNarrationRevisions;") == 1 ]] || fail 'v1.22 patch did not move exactly one narration per POI that has one.'
 [[ $(query "SELECT CONCAT(n.ProposalId, '|', n.RevisionNumber, '|', n.State, '|', n.CreatedByUserId, '|', n.LastEditedByUserId, '|',
     CASE WHEN n.ApprovedByUserId IS NULL AND n.ApprovedAt IS NULL THEN 'UNAPPROVED' ELSE 'APPROVED' END, '|',
@@ -781,8 +790,8 @@ if check_only > "$scratch/v123-before.log" 2>&1; then fail 'Read-only gate accep
 upgrade > "$scratch/v123.log" 2>&1 || { cat "$scratch/v123.log" >&2; fail 'v1.22 to v1.25 upgrade failed.'; }
 grep -q 'Applying additive database patch: patches/upgrade-v1.22-to-v1.23-poi-retirement.sql' "$scratch/v123.log" || fail 'v1.22 database missed the v1.23 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.23-to-v1.24-user-avatar.sql' "$scratch/v123.log" || fail 'v1.22 database missed the v1.24 patch.'
-[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v123.log") == 12 ]] || fail 'v1.22 database received an unrelated schema patch.'
-[[ $(markers) == "1.34|$v122_hash" && $(data_except_tours) == "$before_v123" ]] || fail 'POI retirement patch changed business data or the bootstrap hash.'
+[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v123.log") == 13 ]] || fail 'v1.22 database received an unrelated schema patch.'
+[[ $(markers) == "1.35|$v122_hash" && $(data_except_tours) == "$before_v123" ]] || fail 'POI retirement patch changed business data or the bootstrap hash.'
 [[ $(query "SELECT COUNT_BIG(*), CHECKSUM_AGG(BINARY_CHECKSUM(Id, CreatedByUserId, CreateRequestId, CreateRequestHash, CurrentRevision,
   CreatedAt, UpdatedAt, RowVersion, SourceAreaKey, SourcePoiId, DiscardedAt, DiscardedByUserId)) FROM dbo.PoiProposals;") == "$before_v123_proposals" ]] ||
   fail 'v1.23 patch changed an existing POI proposal row.'
@@ -815,7 +824,7 @@ upgrade > "$scratch/v123-rerun.log" 2>&1 || { cat "$scratch/v123-rerun.log" >&2;
 grep -q 'completing runtime and credential-provisioning grants only, no DDL or backfill' "$scratch/v123-rerun.log" || fail 'v1.25 database did not use the regrant path.'
 if grep -q 'Applying additive database patch: patches/' "$scratch/v123-rerun.log"; then fail 'v1.25 regrant reapplied a schema patch.'; fi
 [[ $(query "SELECT OBJECT_ID(N'dbo.CK_PoiProposals_Retirement_Complete');") == "$poi_retirement_check_id" ]] || fail 'v1.25 regrant replaced the POI retirement CHECK.'
-[[ $(all_data) == "$after_v123" && $(markers) == "1.34|$v122_hash" ]] || fail 'v1.25 regrant changed data or markers.'
+[[ $(all_data) == "$after_v123" && $(markers) == "1.35|$v122_hash" ]] || fail 'v1.25 regrant changed data or markers.'
 check_only > "$scratch/v123-check.log" 2>&1 || { cat "$scratch/v123-check.log" >&2; fail 'Read-only gate rejected the v1.25 database.'; }
 
 
@@ -843,8 +852,8 @@ if check_only > "$scratch/v124-before.log" 2>&1; then fail 'Read-only gate accep
 upgrade > "$scratch/v124.log" 2>&1 || { cat "$scratch/v124.log" >&2; fail 'v1.23 to v1.25 upgrade failed.'; }
 grep -q 'Applying additive database patch: patches/upgrade-v1.23-to-v1.24-user-avatar.sql' "$scratch/v124.log" || fail 'v1.23 database missed the v1.24 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.24-to-v1.25-viewer-vote.sql' "$scratch/v124.log" || fail 'v1.23 database missed the v1.25 patch.'
-[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v124.log") == 11 ]] || fail 'v1.23 database received an unrelated schema patch.'
-[[ $(markers) == "1.34|$v123_hash" && $(data_except_tours) == "$before_v124" ]] || fail 'Avatar patch changed business data or the bootstrap hash.'
+[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v124.log") == 12 ]] || fail 'v1.23 database received an unrelated schema patch.'
+[[ $(markers) == "1.35|$v123_hash" && $(data_except_tours) == "$before_v124" ]] || fail 'Avatar patch changed business data or the bootstrap hash.'
 [[ $(query "SELECT COUNT(*) FROM dbo.Users WHERE AvatarUrl IS NOT NULL;") == 0 ]] || fail 'v1.24 patch gave an account an avatar.'
 [[ $(query "SELECT CONCAT(
     (SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.Users') AND name=N'AvatarUrl' AND is_nullable=1
@@ -864,7 +873,7 @@ upgrade > "$scratch/v124-rerun.log" 2>&1 || { cat "$scratch/v124-rerun.log" >&2;
 grep -q 'completing runtime and credential-provisioning grants only, no DDL or backfill' "$scratch/v124-rerun.log" || fail 'v1.25 database did not use the regrant path.'
 if grep -q 'Applying additive database patch: patches/' "$scratch/v124-rerun.log"; then fail 'v1.25 regrant reapplied a schema patch.'; fi
 [[ $(query "SELECT OBJECT_ID(N'dbo.CK_Users_AvatarUrlHttps');") == "$avatar_check_id" ]] || fail 'v1.25 regrant replaced the avatar CHECK.'
-[[ $(all_data) == "$after_v124" && $(markers) == "1.34|$v123_hash" ]] || fail 'v1.25 regrant changed data or markers.'
+[[ $(all_data) == "$after_v124" && $(markers) == "1.35|$v123_hash" ]] || fail 'v1.25 regrant changed data or markers.'
 check_only > "$scratch/v124-check.log" 2>&1 || { cat "$scratch/v124-check.log" >&2; fail 'Read-only gate rejected the v1.25 database.'; }
 
 # 20. A deployed v1.24 database receives only the viewer vote columns and tables (ADR-0065); all rows and its bootstrap
@@ -891,8 +900,8 @@ if check_only > "$scratch/v125-before.log" 2>&1; then fail 'Read-only gate accep
 upgrade > "$scratch/v125.log" 2>&1 || { cat "$scratch/v125.log" >&2; fail 'v1.24 to v1.25 upgrade failed.'; }
 grep -q 'Applying additive database patch: patches/upgrade-v1.24-to-v1.25-viewer-vote.sql' "$scratch/v125.log" || fail 'v1.24 database missed the v1.25 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.26-to-v1.27-technical-evidence-photos.sql' "$scratch/v125.log" || fail 'v1.24 database missed the v1.27 patch.'
-[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v125.log") == 10 ]] || fail 'v1.24 database received an unrelated schema patch.'
-[[ $(markers) == "1.34|$v124_hash" && $(data_except_tours) == "$before_v125" ]] || fail 'Viewer vote patch changed business data or the bootstrap hash.'
+[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v125.log") == 11 ]] || fail 'v1.24 database received an unrelated schema patch.'
+[[ $(markers) == "1.35|$v124_hash" && $(data_except_tours) == "$before_v125" ]] || fail 'Viewer vote patch changed business data or the bootstrap hash.'
 [[ $(query "SELECT CONCAT(
     (SELECT COUNT(*) FROM dbo.RouteRevisions WHERE ViewerChoosesNextStop <> 0), '|',
     (SELECT COUNT(*) FROM dbo.RouteTestRuns WHERE TraversedStopIdsJson IS NOT NULL), '|',
@@ -917,7 +926,7 @@ upgrade > "$scratch/v125-rerun.log" 2>&1 || { cat "$scratch/v125-rerun.log" >&2;
 grep -q 'completing runtime and credential-provisioning grants only, no DDL or backfill' "$scratch/v125-rerun.log" || fail 'v1.25 database did not use the regrant path.'
 if grep -q 'Applying additive database patch: patches/' "$scratch/v125-rerun.log"; then fail 'v1.25 regrant reapplied a schema patch.'; fi
 [[ $(query "SELECT index_id FROM sys.indexes WHERE name=N'UX_TourStopLocks_Active';") == "$vote_lock_index_id" ]] || fail 'v1.25 regrant recreated the active lock index.'
-[[ $(all_data) == "$after_v125" && $(markers) == "1.34|$v124_hash" ]] || fail 'v1.25 regrant changed data or markers.'
+[[ $(all_data) == "$after_v125" && $(markers) == "1.35|$v124_hash" ]] || fail 'v1.25 regrant changed data or markers.'
 check_only > "$scratch/v125-check.log" 2>&1 || { cat "$scratch/v125-check.log" >&2; fail 'Read-only gate rejected the v1.25 database.'; }
 
 # v1.26 presence stays empty on upgrade; runtime can change only LastSeenAt and cannot delete it.
@@ -963,8 +972,8 @@ grep -q 'Applying additive database patch: patches/upgrade-v1.30-to-v1.31-mappin
 grep -q 'Applying additive database patch: patches/upgrade-v1.31-to-v1.32-nav-and-poi-check.sql' "$scratch/v127.log" || fail 'v1.26 database missed the v1.32 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.32-to-v1.33-bridge-version.sql' "$scratch/v127.log" || fail 'v1.26 database missed the v1.33 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.33-to-v1.34-route-robot-test.sql' "$scratch/v127.log" || fail 'v1.26 database missed the v1.34 patch.'
-[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v127.log") == 8 ]] || fail 'v1.26 database received an unrelated schema patch.'
-[[ $(markers) == "1.34|$v126_hash" && $(data_except_tours) == "$before_v127" ]] || fail 'Evidence photo patch changed business data or the bootstrap hash.'
+[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v127.log") == 9 ]] || fail 'v1.26 database received an unrelated schema patch.'
+[[ $(markers) == "1.35|$v126_hash" && $(data_except_tours) == "$before_v127" ]] || fail 'Evidence photo patch changed business data or the bootstrap hash.'
 [[ $(query "SELECT CONCAT(
     (SELECT COUNT(*) FROM dbo.MapDeploymentChecks WHERE EvidencePhotoUrlsJson IS NOT NULL)
       + (SELECT COUNT(*) FROM dbo.PoiVerificationRecords WHERE EvidencePhotoUrlsJson IS NOT NULL)
@@ -978,7 +987,7 @@ after_v127=$(all_data)
 upgrade > "$scratch/v127-rerun.log" 2>&1 || { cat "$scratch/v127-rerun.log" >&2; fail 'v1.27 regrant failed.'; }
 grep -q 'completing runtime and credential-provisioning grants only, no DDL or backfill' "$scratch/v127-rerun.log" || fail 'v1.27 database did not use the regrant path.'
 if grep -q 'Applying additive database patch: patches/' "$scratch/v127-rerun.log"; then fail 'v1.27 regrant reapplied a schema patch.'; fi
-[[ $(all_data) == "$after_v127" && $(markers) == "1.34|$v126_hash" ]] || fail 'v1.27 regrant changed data or markers.'
+[[ $(all_data) == "$after_v127" && $(markers) == "1.35|$v126_hash" ]] || fail 'v1.27 regrant changed data or markers.'
 check_only > "$scratch/v127-check.log" 2>&1 || { cat "$scratch/v127-check.log" >&2; fail 'Read-only gate rejected the v1.27 database.'; }
 
 # 22. A deployed v1.27 database receives only the robot self-load map patch (ADR-0090); all rows and its bootstrap
@@ -1010,8 +1019,8 @@ grep -q 'Applying additive database patch: patches/upgrade-v1.30-to-v1.31-mappin
 grep -q 'Applying additive database patch: patches/upgrade-v1.31-to-v1.32-nav-and-poi-check.sql' "$scratch/v128.log" || fail 'v1.27 database missed the v1.32 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.32-to-v1.33-bridge-version.sql' "$scratch/v128.log" || fail 'v1.27 database missed the v1.33 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.33-to-v1.34-route-robot-test.sql' "$scratch/v128.log" || fail 'v1.27 database missed the v1.34 patch.'
-[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v128.log") == 7 ]] || fail 'v1.27 database received an unrelated schema patch.'
-[[ $(markers) == "1.34|$v127_hash" && $(data_except_tours) == "$before_v128" ]] || fail 'Robot self-load map patch changed business data or the bootstrap hash.'
+[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v128.log") == 8 ]] || fail 'v1.27 database received an unrelated schema patch.'
+[[ $(markers) == "1.35|$v127_hash" && $(data_except_tours) == "$before_v128" ]] || fail 'Robot self-load map patch changed business data or the bootstrap hash.'
 [[ $(query "SELECT CONCAT(
     (SELECT COUNT(*) FROM dbo.RobotMapLoads), '|',
     (SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.RobotCommands') AND name IN (N'Purpose', N'MapVersionId', N'PackageSha256')), '|',
@@ -1029,7 +1038,7 @@ after_v128=$(all_data)
 upgrade > "$scratch/v128-rerun.log" 2>&1 || { cat "$scratch/v128-rerun.log" >&2; fail 'v1.28 regrant failed.'; }
 grep -q 'completing runtime and credential-provisioning grants only, no DDL or backfill' "$scratch/v128-rerun.log" || fail 'v1.28 database did not use the regrant path.'
 if grep -q 'Applying additive database patch: patches/' "$scratch/v128-rerun.log"; then fail 'v1.28 regrant reapplied a schema patch.'; fi
-[[ $(all_data) == "$after_v128" && $(markers) == "1.34|$v127_hash" ]] || fail 'v1.28 regrant changed data or markers.'
+[[ $(all_data) == "$after_v128" && $(markers) == "1.35|$v127_hash" ]] || fail 'v1.28 regrant changed data or markers.'
 check_only > "$scratch/v128-check.log" 2>&1 || { cat "$scratch/v128-check.log" >&2; fail 'Read-only gate rejected the v1.28 database.'; }
 
 # 23. A deployed v1.28 database receives only the robot map scan patch (ADR-0092); all rows and its bootstrap hash
@@ -1067,8 +1076,8 @@ grep -q 'Applying additive database patch: patches/upgrade-v1.30-to-v1.31-mappin
 grep -q 'Applying additive database patch: patches/upgrade-v1.31-to-v1.32-nav-and-poi-check.sql' "$scratch/v129.log" || fail 'v1.28 database missed the v1.32 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.32-to-v1.33-bridge-version.sql' "$scratch/v129.log" || fail 'v1.28 database missed the v1.33 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.33-to-v1.34-route-robot-test.sql' "$scratch/v129.log" || fail 'v1.28 database missed the v1.34 patch.'
-[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v129.log") == 6 ]] || fail 'v1.28 database received an unrelated schema patch.'
-[[ $(markers) == "1.34|$v128_hash" && $(data_except_tours) == "$before_v129" ]] || fail 'Robot map scan patch changed business data or the bootstrap hash.'
+[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v129.log") == 7 ]] || fail 'v1.28 database received an unrelated schema patch.'
+[[ $(markers) == "1.35|$v128_hash" && $(data_except_tours) == "$before_v129" ]] || fail 'Robot map scan patch changed business data or the bootstrap hash.'
 [[ $(query "SELECT CONCAT(
     (SELECT COUNT(*) FROM dbo.MappingSessions), '|',
     (SELECT COUNT(*) FROM dbo.MapVersions WHERE Source = 'UPLOAD' AND SourceMapVersionId IS NULL AND ScannedByRobotId IS NULL
@@ -1100,7 +1109,7 @@ after_v129=$(all_data)
 upgrade > "$scratch/v129-rerun.log" 2>&1 || { cat "$scratch/v129-rerun.log" >&2; fail 'v1.29 regrant failed.'; }
 grep -q 'completing runtime and credential-provisioning grants only, no DDL or backfill' "$scratch/v129-rerun.log" || fail 'v1.29 database did not use the regrant path.'
 if grep -q 'Applying additive database patch: patches/' "$scratch/v129-rerun.log"; then fail 'v1.29 regrant reapplied a schema patch.'; fi
-[[ $(all_data) == "$after_v129" && $(markers) == "1.34|$v128_hash" ]] || fail 'v1.29 regrant changed data or markers.'
+[[ $(all_data) == "$after_v129" && $(markers) == "1.35|$v128_hash" ]] || fail 'v1.29 regrant changed data or markers.'
 check_only > "$scratch/v129-check.log" 2>&1 || { cat "$scratch/v129-check.log" >&2; fail 'Read-only gate rejected the v1.29 database.'; }
 
 # 24. A deployed v1.29 database receives the robot host identity patch (v1.30) and then v1.31; all rows and its bootstrap hash
@@ -1129,8 +1138,8 @@ grep -q 'Applying additive database patch: patches/upgrade-v1.30-to-v1.31-mappin
 grep -q 'Applying additive database patch: patches/upgrade-v1.31-to-v1.32-nav-and-poi-check.sql' "$scratch/v130.log" || fail 'v1.29 database missed the v1.32 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.32-to-v1.33-bridge-version.sql' "$scratch/v130.log" || fail 'v1.29 database missed the v1.33 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.33-to-v1.34-route-robot-test.sql' "$scratch/v130.log" || fail 'v1.29 database missed the v1.34 patch.'
-[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v130.log") == 5 ]] || fail 'v1.29 database received an unrelated schema patch.'
-[[ $(markers) == "1.34|$v129_hash" && $(data_except_tours) == "$before_v130" ]] || fail 'Robot host identity patch changed business data or the bootstrap hash.'
+[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v130.log") == 6 ]] || fail 'v1.29 database received an unrelated schema patch.'
+[[ $(markers) == "1.35|$v129_hash" && $(data_except_tours) == "$before_v130" ]] || fail 'Robot host identity patch changed business data or the bootstrap hash.'
 [[ $(query "SELECT CONCAT(
     (SELECT COUNT(*) FROM dbo.Robots WHERE LastHostId IS NULL AND LastHostname IS NULL AND HostSeenAt IS NULL
       AND HostMovedToRobotId IS NULL AND HostMovedAt IS NULL), '|',
@@ -1157,7 +1166,7 @@ after_v130=$(all_data)
 upgrade > "$scratch/v130-rerun.log" 2>&1 || { cat "$scratch/v130-rerun.log" >&2; fail 'v1.31 regrant failed.'; }
 grep -q 'completing runtime and credential-provisioning grants only, no DDL or backfill' "$scratch/v130-rerun.log" || fail 'v1.31 database did not use the regrant path.'
 if grep -q 'Applying additive database patch: patches/' "$scratch/v130-rerun.log"; then fail 'v1.31 regrant reapplied a schema patch.'; fi
-[[ $(all_data) == "$after_v130" && $(markers) == "1.34|$v129_hash" ]] || fail 'v1.31 regrant changed data or markers.'
+[[ $(all_data) == "$after_v130" && $(markers) == "1.35|$v129_hash" ]] || fail 'v1.31 regrant changed data or markers.'
 check_only > "$scratch/v130-check.log" 2>&1 || { cat "$scratch/v130-check.log" >&2; fail 'Read-only gate rejected the v1.31 database.'; }
 
 # 25. A deployed v1.30 database receives only the mapping first preview patch (v1.31); all rows and its bootstrap hash
@@ -1191,8 +1200,8 @@ grep -q 'Applying additive database patch: patches/upgrade-v1.30-to-v1.31-mappin
 grep -q 'Applying additive database patch: patches/upgrade-v1.31-to-v1.32-nav-and-poi-check.sql' "$scratch/v131.log" || fail 'v1.30 database missed the v1.32 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.32-to-v1.33-bridge-version.sql' "$scratch/v131.log" || fail 'v1.30 database missed the v1.33 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.33-to-v1.34-route-robot-test.sql' "$scratch/v131.log" || fail 'v1.30 database missed the v1.34 patch.'
-[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v131.log") == 4 ]] || fail 'v1.30 database received an unrelated schema patch.'
-[[ $(markers) == "1.34|$v130_hash" && $(data_except_tours) == "$before_v131" ]] || fail 'Mapping first preview patch changed business data or the bootstrap hash.'
+[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v131.log") == 5 ]] || fail 'v1.30 database received an unrelated schema patch.'
+[[ $(markers) == "1.35|$v130_hash" && $(data_except_tours) == "$before_v131" ]] || fail 'Mapping first preview patch changed business data or the bootstrap hash.'
 [[ $(query "SELECT CONCAT(
     (SELECT COUNT(*) FROM dbo.MappingSessions WHERE FirstPreviewAt IS NULL AND LastPreviewAt IS NOT NULL), '|',
     (SELECT COUNT(*) FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.MappingSessions')
@@ -1211,7 +1220,7 @@ after_v131=$(all_data)
 upgrade > "$scratch/v131-rerun.log" 2>&1 || { cat "$scratch/v131-rerun.log" >&2; fail 'v1.31 regrant failed.'; }
 grep -q 'completing runtime and credential-provisioning grants only, no DDL or backfill' "$scratch/v131-rerun.log" || fail 'v1.31 database did not use the regrant path.'
 if grep -q 'Applying additive database patch: patches/' "$scratch/v131-rerun.log"; then fail 'v1.31 regrant reapplied a schema patch.'; fi
-[[ $(all_data) == "$after_v131" && $(markers) == "1.34|$v130_hash" ]] || fail 'v1.31 regrant changed data or markers.'
+[[ $(all_data) == "$after_v131" && $(markers) == "1.35|$v130_hash" ]] || fail 'v1.31 regrant changed data or markers.'
 check_only > "$scratch/v131-check.log" 2>&1 || { cat "$scratch/v131-check.log" >&2; fail 'Read-only gate rejected the v1.31 database.'; }
 
 # 26. A deployed v1.31 database receives only the nav and POI check patch (v1.32) and the v1.33 patch; all rows and its bootstrap hash
@@ -1238,8 +1247,8 @@ upgrade > "$scratch/v132.log" 2>&1 || { cat "$scratch/v132.log" >&2; fail 'v1.31
 grep -q 'Applying additive database patch: patches/upgrade-v1.31-to-v1.32-nav-and-poi-check.sql' "$scratch/v132.log" || fail 'v1.31 database missed the v1.32 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.32-to-v1.33-bridge-version.sql' "$scratch/v132.log" || fail 'v1.31 database missed the v1.33 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.33-to-v1.34-route-robot-test.sql' "$scratch/v132.log" || fail 'v1.31 database missed the v1.34 patch.'
-[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v132.log") == 3 ]] || fail 'v1.31 database received an unrelated schema patch.'
-[[ $(markers) == "1.34|$v131_hash" && $(data_except_tours) == "$before_v132" ]] || fail 'Nav and POI check patch changed business data or the bootstrap hash.'
+[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v132.log") == 4 ]] || fail 'v1.31 database received an unrelated schema patch.'
+[[ $(markers) == "1.35|$v131_hash" && $(data_except_tours) == "$before_v132" ]] || fail 'Nav and POI check patch changed business data or the bootstrap hash.'
 [[ $(query "SELECT CONCAT(
     (SELECT COUNT(*) FROM dbo.Robots WHERE NavActive = 0 AND NavChangedAt IS NULL AND LastNavErrorCode IS NULL), '|',
     CASE WHEN OBJECT_ID(N'dbo.PoiCheckRuns', N'U') IS NOT NULL THEN 1 ELSE 0 END, '|',
@@ -1267,7 +1276,7 @@ after_v132=$(all_data)
 upgrade > "$scratch/v132-rerun.log" 2>&1 || { cat "$scratch/v132-rerun.log" >&2; fail 'v1.32 regrant failed.'; }
 grep -q 'completing runtime and credential-provisioning grants only, no DDL or backfill' "$scratch/v132-rerun.log" || fail 'v1.32 database did not use the regrant path.'
 if grep -q 'Applying additive database patch: patches/' "$scratch/v132-rerun.log"; then fail 'v1.32 regrant reapplied a schema patch.'; fi
-[[ $(all_data) == "$after_v132" && $(markers) == "1.34|$v131_hash" ]] || fail 'v1.32 regrant changed data or markers.'
+[[ $(all_data) == "$after_v132" && $(markers) == "1.35|$v131_hash" ]] || fail 'v1.32 regrant changed data or markers.'
 check_only > "$scratch/v132-check.log" 2>&1 || { cat "$scratch/v132-check.log" >&2; fail 'Read-only gate rejected the v1.32 database.'; }
 
 # 27. A deployed v1.32 database receives only the robot bridge version patch (v1.33) and the v1.34 patch; all rows and its bootstrap hash
@@ -1294,8 +1303,8 @@ if check_only > "$scratch/v133-before.log" 2>&1; then fail 'Read-only gate accep
 upgrade > "$scratch/v133.log" 2>&1 || { cat "$scratch/v133.log" >&2; fail 'v1.32 to v1.33 upgrade failed.'; }
 grep -q 'Applying additive database patch: patches/upgrade-v1.32-to-v1.33-bridge-version.sql' "$scratch/v133.log" || fail 'v1.32 database missed the v1.33 patch.'
 grep -q 'Applying additive database patch: patches/upgrade-v1.33-to-v1.34-route-robot-test.sql' "$scratch/v133.log" || fail 'v1.32 database missed the v1.34 patch.'
-[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v133.log") == 2 ]] || fail 'v1.32 database received an unrelated schema patch.'
-[[ $(markers) == "1.34|$v132_hash" && $(data_except_tours) == "$before_v133" ]] || fail 'Robot bridge version patch changed business data or the bootstrap hash.'
+[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v133.log") == 3 ]] || fail 'v1.32 database received an unrelated schema patch.'
+[[ $(markers) == "1.35|$v132_hash" && $(data_except_tours) == "$before_v133" ]] || fail 'Robot bridge version patch changed business data or the bootstrap hash.'
 [[ $(query "SELECT CONCAT(
     (SELECT COUNT(*) FROM dbo.Robots WHERE BridgeCommit IS NULL AND BridgeBuild IS NULL AND BridgeSeenAt IS NULL), '|',
     (SELECT COUNT(*) FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.Robots')
@@ -1327,7 +1336,7 @@ after_v133=$(all_data)
 upgrade > "$scratch/v133-rerun.log" 2>&1 || { cat "$scratch/v133-rerun.log" >&2; fail 'v1.33 regrant failed.'; }
 grep -q 'completing runtime and credential-provisioning grants only, no DDL or backfill' "$scratch/v133-rerun.log" || fail 'v1.33 database did not use the regrant path.'
 if grep -q 'Applying additive database patch: patches/' "$scratch/v133-rerun.log"; then fail 'v1.33 regrant reapplied a schema patch.'; fi
-[[ $(all_data) == "$after_v133" && $(markers) == "1.34|$v132_hash" ]] || fail 'v1.33 regrant changed data or markers.'
+[[ $(all_data) == "$after_v133" && $(markers) == "1.35|$v132_hash" ]] || fail 'v1.33 regrant changed data or markers.'
 check_only > "$scratch/v133-check.log" 2>&1 || { cat "$scratch/v133-check.log" >&2; fail 'Read-only gate rejected the v1.33 database.'; }
 
 # 28. A deployed v1.33 database receives only the route robot test patch (v1.34, ADR-0098/ADR-0095); all rows and its
@@ -1354,8 +1363,9 @@ before_v134=$(data_except_tours)
 if check_only > "$scratch/v134-before.log" 2>&1; then fail 'Read-only gate accepted v1.33 without the v1.34 route robot test objects.'; fi
 upgrade > "$scratch/v134.log" 2>&1 || { cat "$scratch/v134.log" >&2; fail 'v1.33 to v1.34 upgrade failed.'; }
 grep -q 'Applying additive database patch: patches/upgrade-v1.33-to-v1.34-route-robot-test.sql' "$scratch/v134.log" || fail 'v1.33 database missed the v1.34 patch.'
-[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v134.log") == 1 ]] || fail 'v1.33 database received an unrelated schema patch.'
-[[ $(markers) == "1.34|$v133_hash" && $(data_except_tours) == "$before_v134" ]] || fail 'Route robot test patch changed business data or the bootstrap hash.'
+grep -q 'Applying additive database patch: patches/upgrade-v1.34-to-v1.35-map-area-restore-version.sql' "$scratch/v134.log" || fail 'v1.33 database missed the v1.35 patch.'
+[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v134.log") == 2 ]] || fail 'v1.33 database received an unexpected number of schema patches.'
+[[ $(markers) == "1.35|$v133_hash" && $(data_except_tours) == "$before_v134" ]] || fail 'Route robot test patch changed business data or the bootstrap hash.'
 [[ $(query "SELECT CONCAT(
     (SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.PoiCheckRuns') AND name=N'PhotoRef' AND is_nullable=1), '|',
     (SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.RouteTestRuns') AND name=N'VerificationMethod' AND is_nullable=1), '|',
@@ -1406,12 +1416,41 @@ after_v134=$(all_data)
 upgrade > "$scratch/v134-rerun.log" 2>&1 || { cat "$scratch/v134-rerun.log" >&2; fail 'v1.34 regrant failed.'; }
 grep -q 'completing runtime and credential-provisioning grants only, no DDL or backfill' "$scratch/v134-rerun.log" || fail 'v1.34 database did not use the regrant path.'
 if grep -q 'Applying additive database patch: patches/' "$scratch/v134-rerun.log"; then fail 'v1.34 regrant reapplied a schema patch.'; fi
-[[ $(all_data) == "$after_v134" && $(markers) == "1.34|$v133_hash" ]] || fail 'v1.34 regrant changed data or markers.'
+[[ $(all_data) == "$after_v134" && $(markers) == "1.35|$v133_hash" ]] || fail 'v1.34 regrant changed data or markers.'
 check_only > "$scratch/v134-check.log" 2>&1 || { cat "$scratch/v134-check.log" >&2; fail 'Read-only gate rejected the v1.34 database.'; }
 query "GRANT UPDATE (DistanceErrorM) ON OBJECT::dbo.RobotLegEvidence TO campus_tour_app;" >/dev/null
 if check_only > "$scratch/v134-broad.log" 2>&1; then fail 'Read-only gate accepted an UPDATE grant on RobotLegEvidence.'; fi
 grep -q 'Runtime route robot test and POI check photo grants are incomplete or too broad' "$scratch/v134-broad.log" || { cat "$scratch/v134-broad.log" >&2; fail 'Broader RobotLegEvidence grant was not refused clearly.'; }
 query "REVOKE UPDATE (DistanceErrorM) ON OBJECT::dbo.RobotLegEvidence FROM campus_tour_app;" >/dev/null
 check_only > "$scratch/v134-check2.log" 2>&1 || { cat "$scratch/v134-check2.log" >&2; fail 'Read-only gate rejected the restored v1.34 database.'; }
+
+
+# 29. A deployed v1.34 database receives only the map area restore version patch (v1.35, ADR-0097 update).
+v134_hash=$(tool --entrypoint /bin/bash "$db_init_image" -c "sed 's/\r$//' /database/smart-campus-tour-schema-v1.34.sql | sha256sum | cut -d ' ' -f 1")
+sql -d master -Q 'DROP DATABASE SmartCampusTourV11; CREATE DATABASE SmartCampusTourV11;'
+sql -d SmartCampusTourV11 <<SQL
+:r /database/smart-campus-tour-schema-v1.34.sql
+:r /database/smart-campus-tour-permissions.sql
+CREATE USER smartcampus_api FOR LOGIN smartcampus_api;
+ALTER ROLE campus_tour_app ADD MEMBER smartcampus_api;
+EXEC sys.sp_addextendedproperty @name=N'CampusTourBootstrapHash', @value=N'$v134_hash';
+EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.34';
+GO
+SQL
+before_v135=$(data_except_tours)
+if check_only > "$scratch/v135-before.log" 2>&1; then fail 'Read-only gate accepted v1.34 without the v1.35 ActiveVersionIdAtRetire column.'; fi
+upgrade > "$scratch/v135.log" 2>&1 || { cat "$scratch/v135.log" >&2; fail 'v1.34 to v1.35 upgrade failed.'; }
+grep -q 'Applying additive database patch: patches/upgrade-v1.34-to-v1.35-map-area-restore-version.sql' "$scratch/v135.log" || fail 'v1.34 database missed the v1.35 patch.'
+[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v135.log") == 1 ]] || fail 'v1.34 database received an unrelated schema patch.'
+[[ $(markers) == "1.35|$v134_hash" && $(data_except_tours) == "$before_v135" ]] || fail 'v1.35 patch changed business data or the bootstrap hash.'
+[[ $(query "EXECUTE AS USER=N'smartcampus_api'; SELECT CONCAT(
+    COALESCE(HAS_PERMS_BY_NAME(N'dbo.MapAreas',N'OBJECT',N'UPDATE',N'ActiveVersionIdAtRetire',N'COLUMN'),0),
+    COALESCE(HAS_PERMS_BY_NAME(N'dbo.MapAreas',N'OBJECT',N'UPDATE',N'DisplayName',N'COLUMN'),0),
+    COALESCE(HAS_PERMS_BY_NAME(N'dbo.MapAreas',N'OBJECT',N'UPDATE'),0)); REVERT;") == 100 ]] ||
+  fail 'Runtime v1.35 MapAreas.ActiveVersionIdAtRetire grant is not least-privilege.'
+query "REVOKE UPDATE (ActiveVersionIdAtRetire) ON OBJECT::dbo.MapAreas FROM campus_tour_app;" >/dev/null
+if check_only > "$scratch/v135-grants.log" 2>&1; then fail 'Read-only gate accepted missing MapAreas UPDATE (ActiveVersionIdAtRetire).'; fi
+upgrade > "$scratch/v135-rerun.log" 2>&1 || { cat "$scratch/v135-rerun.log" >&2; fail 'v1.35 regrant failed.'; }
+check_only > "$scratch/v135-check.log" 2>&1 || { cat "$scratch/v135-check.log" >&2; fail 'Read-only gate rejected the v1.35 database.'; }
 
 echo 'PASS: real DB tool upgrade preserves data, recovers from a failed grant after the v1.25 marker, reruns idempotently, rejects missing Robot INSERT, CredentialHash UPDATE or map-assignment UPDATE in read-only check-only, restores reviewed Robot grants through the existing v1.8 regrant, keeps credential provisioning column-limited, and refuses unknown snapshots or incomplete structure.'

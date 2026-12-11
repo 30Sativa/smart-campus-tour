@@ -34,7 +34,7 @@ const blockerText = (
   mapAreaName: string | null,
   mapVersionNumber: number | null,
 ) => {
-  if (message?.trim()) return message.trim()
+  if (message?.trim()) return message.trim().replace(/chưa bật Nav2/gi, 'chưa bật dẫn đường')
   switch (code) {
     case 'NAV_OFF':
       return 'Robot chưa bật dẫn đường.'

@@ -35,6 +35,19 @@ public sealed record RetireMapAreaRequest(string? Reason);
 
 public sealed record MapAreaRetirementResult(string AreaKey, string DisplayName, int RetiredVersionCount);
 
-public sealed record MapAreaRestoreResult(string AreaKey, string DisplayName, MapVersionView? RestoredVersion);
+public sealed record MapAreaRestoreSkippedVersion(
+    Guid MapVersionId,
+    int VersionNumber,
+    string Reason,
+    string? ConflictAreaName = null,
+    int? ConflictVersionNumber = null);
+
+public sealed record MapAreaRestoreResult(
+    string AreaKey,
+    string DisplayName,
+    MapVersionView? RestoredVersion,
+    IReadOnlyList<MapVersionView> RestoredVersions,
+    IReadOnlyList<MapAreaRestoreSkippedVersion> SkippedVersions,
+    string Summary);
 
 public sealed record MapAreaDeleteResult(string AreaKey, string DisplayName, int DeletedVersionCount, int DeletedMappingSessionCount);

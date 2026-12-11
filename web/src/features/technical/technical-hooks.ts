@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { notify, type ToastInput } from '../../components/ui/toast-store'
 import { versionedRoutesApi } from '../administration/routes/versioned-api'
 import { tourKeys } from '../administration/tours/hooks'
-import { technicalApi, type MapVersionItem, type RobotCredentialSecret, type RobotCredentialView, type ReleaseRobotInspectionInput, type SetRobotDispatchInput } from './api/technical'
+import { technicalApi, type MapAreaRestoreResult, type MapVersionItem, type RobotCredentialSecret, type RobotCredentialView, type ReleaseRobotInspectionInput, type SetRobotDispatchInput } from './api/technical'
 import { routeRobotTestApi, type RouteRobotTestRunStatus, type RouteRobotTestRunView } from './api/technical'
 import { diagnosticsApi } from './api/diagnostics-api'
 import { mappingSessionsApi, type MappingSessionView } from './api/mapping-sessions'
@@ -283,10 +283,30 @@ export const useRetireMapArea = () => useTechnicalMutation(technicalApi.retireMa
     : 'Khu vực không còn phiên bản nào đang dùng.',
 }), [['technical', 'map-areas'], ['technical', 'dashboard']])
 
-export const useRestoreMapArea = () => useTechnicalMutation(technicalApi.restoreMapArea, keys.maps, (area, result) => ({
-  title: `Đã khôi phục khu vực ${area.displayName}`,
-  detail: result.restoredVersion ? `Phiên bản ${result.restoredVersion.versionNumber} lại dùng được cho việc mới.` : 'Khu vực không có phiên bản nào đang ngừng.',
-}), [['technical', 'map-areas'], ['technical', 'dashboard']])
+export function formatMapAreaRestoreSummary(result: MapAreaRestoreResult): string {
+  if (result.summary?.trim()) return result.summary.trim()
+  const opened = result.restoredVersions?.length
+    ? result.restoredVersions
+    : result.restoredVersion ? [result.restoredVersion] : []
+  const skipped = result.skippedVersions ?? []
+  const openedText = opened.length ? opened.map(item => `v${item.versionNumber}`).join(', ') : null
+  const skippedText = skipped.length ? skipped.map(item => `v${item.versionNumber} (${item.reason})`).join(', ') : null
+  if (openedText && skippedText) return `đã mở: ${openedText}; bỏ qua: ${skippedText}`
+  if (openedText) return `đã mở: ${openedText}`
+  if (skippedText) return `đã mở: không có; bỏ qua: ${skippedText}`
+  return 'Khu vực không có phiên bản nào đang ngừng.'
+}
+
+export const useRestoreMapArea = () => useTechnicalMutation(technicalApi.restoreMapArea, keys.maps, (area, result) => {
+  const restoredCount = result.restoredVersions?.length ?? (result.restoredVersion ? 1 : 0)
+  const skippedCount = result.skippedVersions?.length ?? 0
+  return {
+    title: restoredCount === 0 && skippedCount > 0
+      ? `Chưa mở lại được phiên bản nào của ${area.displayName}`
+      : `Đã khôi phục khu vực ${area.displayName}`,
+    detail: formatMapAreaRestoreSummary(result),
+  }
+}, [['technical', 'map-areas'], ['technical', 'dashboard']])
 
 export const useDeleteMapArea = () => useTechnicalMutation(technicalApi.deleteMapArea, keys.maps, (area, result) => ({
   title: `Đã xóa khu vực ${area.displayName}`,

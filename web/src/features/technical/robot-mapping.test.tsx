@@ -10,7 +10,7 @@ import { useAuthStore } from '../../stores/auth-store'
 import type { PhysicalRobotOption, RobotCredentialView } from './api/technical'
 import type { MappingSessionView } from './api/mapping-sessions'
 import type { TechnicalDashboard } from './api/diagnostics-api'
-import { mappingText, setupText } from './technical-format'
+import { mappingStartBlockText, mappingText, setupText } from './technical-format'
 import { formatTime } from '../../components/ui/date-time'
 
 const rasterCalls = vi.hoisted(() => [] as Array<string | null | undefined>)
@@ -345,6 +345,13 @@ describe('ADR-0092 robot mapping on the web', () => {
       expect(robotRow(panel, /amr_05/)).toHaveTextContent(new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace('2 giây', '\\d giây')))
       expect(panel.getByRole('button', { name: mappingText.start })).toBeDisabled()
       expect(posted).toEqual([])
+    })
+
+    it('says "chưa kết nối lần nào" when a robot has never polled instead of untimed "mất kết nối"', () => {
+      expect(mappingText.scanReason.offline(null)).toBe('chưa kết nối lần nào')
+      expect(mappingText.scanReason.offline('09:30')).toBe('mất kết nối từ 09:30')
+      expect(mappingStartBlockText('ROBOT_OFFLINE', null)).toBe('Robot chưa kết nối lần nào. Kiểm robot fleet status trên MiniPC.')
+      expect(mappingStartBlockText('ROBOT_OFFLINE', '2 phút trước')).toBe('Robot mất kết nối (lần cuối 2 phút trước). Kiểm robot fleet status trên MiniPC.')
     })
 
     it('supports inline Bỏ gán without closing the box, and "Quét lại" on an area asks only for the robot and opens the scan screen', async () => {

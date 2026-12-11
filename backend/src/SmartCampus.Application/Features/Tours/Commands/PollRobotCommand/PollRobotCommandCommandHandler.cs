@@ -99,7 +99,7 @@ public sealed class PollRobotCommandCommandHandler(ITourManagementRepository rep
                     if (lockedRobot is not null)
                     {
                         lockedRobot.LastNavErrorCode = navTimeout.Reason;
-                        lockedRobot.LastNavErrorMessage = "Quá thời gian chờ phản hồi lệnh Nav2.";
+                        lockedRobot.LastNavErrorMessage = "Quá thời gian chờ phản hồi lệnh dẫn đường.";
                         lockedRobot.LastNavErrorAt = now;
                         navNotifier?.RobotNavUpdated(lockedRobot.Id, lockedRobot.NavActive, null);
                     }

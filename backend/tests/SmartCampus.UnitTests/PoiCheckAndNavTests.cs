@@ -74,7 +74,7 @@ public sealed class PoiCheckAndNavTests
         Assert.True(overYaw.IsMapMatch);
         Assert.False(overYaw.IsWithinTolerance);
         Assert.Equal(PoiArrivalEvaluator.PoseDeviationCode, overYaw.FailureCode);
-        Assert.Equal("Lệch 0,00 m / 20° (ngưỡng 0,50 m / 20°)", overYaw.FailureMessage);
+        Assert.Equal("Sai số vị trí 0,00 m (ngưỡng 0,50 m)", overYaw.FailureMessage);
     }
 
     [Fact]
@@ -88,7 +88,14 @@ public sealed class PoiCheckAndNavTests
 
         var deviated = PoiArrivalEvaluator.Evaluate(mapId, 0.0, 0.0, 0.0, 0.62, 0.0, 37.0, "map", mapId, DefaultSettings);
         Assert.False(deviated.IsWithinTolerance);
-        Assert.Equal("Lệch 0,62 m / 37° (ngưỡng 0,50 m)", deviated.FailureMessage);
+        Assert.Equal("Sai số vị trí 0,62 m (ngưỡng 0,50 m)", deviated.FailureMessage);
+        Assert.DoesNotContain("°", deviated.FailureMessage);
+        Assert.DoesNotContain("góc", deviated.FailureMessage);
+
+        var fieldMessage = PoiArrivalEvaluator.DeviationMessage(0.28, 74.2, new FleetCommandSettings());
+        Assert.Equal("Sai số vị trí 0,28 m (ngưỡng 0,70 m)", fieldMessage);
+        Assert.DoesNotContain("°", fieldMessage);
+        Assert.DoesNotContain("góc", fieldMessage);
     }
 
     [Theory]
