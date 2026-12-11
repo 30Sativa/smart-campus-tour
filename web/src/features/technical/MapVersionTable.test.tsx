@@ -121,7 +121,7 @@ describe('MapVersionTable', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xem phiên bản 1' }))
     const detail = screen.getByRole('dialog', { name: 'A · v1' })
     expect(detail).toHaveTextContent('Robot đang dùng: AMR 07 (amr_07)')
-    expect(within(detail).getByRole('link', { name: 'Mở thiết lập robot' })).toHaveAttribute('href', '/technical/robots?robot=robot-7')
+    expect(within(detail).getByRole('button', { name: 'Mở thiết lập robot' })).toBeInTheDocument()
     expect(detail).toHaveTextContent('Sẵn sàng · A · v1')
     expect(within(detail).queryByRole('button', { name: /Gán bản đồ|Đổi bản đồ|Gán cho robot/ })).not.toBeInTheDocument()
   })
@@ -288,7 +288,7 @@ describe('MapVersionTable', () => {
   })
 
   describe('one status and one next step per row, from the version it shows', () => {
-    const nextLink = (area: HTMLElement) => within(area).queryAllByRole('link', { name: 'Mở thiết lập robot' })
+    const nextSetup = (area: HTMLElement) => within(area).queryAllByRole('button', { name: 'Mở thiết lập robot' })
     const assignButton = (area: HTMLElement) => within(area).queryAllByRole('button', { name: /^Gán cho robot để kiểm/ })
 
     it('reads "Đã kiểm · <robot>" with no next step when the robot assigned to the version passed on it', () => {
@@ -296,25 +296,25 @@ describe('MapVersionTable', () => {
       const [area] = areaBlocks()
       expect(status(area)).toBe('Đã kiểm · amr_01')
       expect(area).toHaveTextContent('Đã gán cho amr_01')
-      expect(nextLink(area)).toHaveLength(0)
+      expect(nextSetup(area)).toHaveLength(0)
       expect(assignButton(area)).toHaveLength(0)
     })
 
-    it('links to the robot\'s setup while that checked robot is not ready', () => {
+    it('offers the robot setup button while that checked robot is not ready', () => {
       show([version('a', 'A', 1, { ...passed, ...running({ readiness: { ...ready('A · v1'), state: 'NOT_READY' } as RobotReadiness }) })])
       const [area] = areaBlocks()
       expect(status(area)).toBe('Đã kiểm · amr_01')
       expect(area).toHaveTextContent('amr_01 chưa sẵn sàng')
-      expect(nextLink(area)[0]).toHaveAttribute('href', '/technical/robots?robot=robot-1')
+      expect(nextSetup(area)).toHaveLength(2)
     })
 
-    it('reads "Chờ kiểm tra triển khai" and links to the robot\'s setup when the assigned version has no passed check', () => {
+    it('reads "Chờ kiểm tra triển khai" and offers the robot setup button when the assigned version has no passed check', () => {
       show([version('a', 'A', 2, onRobot), version('a', 'A', 1, passed)])
       const [area] = areaBlocks()
       expect(status(area)).toBe('Chờ kiểm tra triển khai')
       expect(area).toHaveTextContent('Đã gán cho amr_01')
-      // Both copies (wide column, narrow stack) point at the same robot.
-      expect(nextLink(area).map(link => link.getAttribute('href'))).toEqual(['/technical/robots?robot=robot-1', '/technical/robots?robot=robot-1'])
+      // Both copies (wide column, narrow stack) trigger the same robot setup modal.
+      expect(nextSetup(area)).toHaveLength(2)
       expect(assignButton(area)).toHaveLength(0)
     })
 
@@ -335,7 +335,7 @@ describe('MapVersionTable', () => {
       expect(status(a)).toBe('Đã kiểm · amr_05')
       expect(a).toHaveTextContent('Đã gán cho amr_05')
       expect(status(b)).toBe('Chờ kiểm tra triển khai')
-      expect(nextLink(b)[0]).toHaveAttribute('href', '/technical/robots?robot=robot-6')
+      expect(nextSetup(b)).toHaveLength(2)
       expect(status(c)).toBe('Chưa kiểm')
       expect(c).toHaveTextContent('Chưa có robot')
     })
@@ -354,7 +354,7 @@ describe('MapVersionTable', () => {
       const [area] = areaBlocks()
       expect(status(area)).toBe('Dùng được để soạn POI')
       expect(area).toHaveTextContent('Đã kiểm · amr_01 · chưa gán robot')
-      expect(nextLink(area)).toHaveLength(0)
+      expect(nextSetup(area)).toHaveLength(0)
       expect(assignButton(area)).toHaveLength(0)
     })
 
@@ -688,6 +688,24 @@ describe('MapVersionTable', () => {
       expect(await modal.findByText(/Tất cả robot hiện đều đang được gán bản đồ/)).toBeInTheDocument()
       expect(modal.queryByLabelText('Robot')).not.toBeInTheDocument()
       expect(modal.getByRole('button', { name: 'Lưu bản đồ' })).toBeDisabled()
+    })
+
+    it('opens RobotSetupModal in place when clicking "Mở thiết lập robot" on a row', async () => {
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input), 'http://localhost')
+        if (url.pathname === '/api/technical/physical-robots') {
+          return new Response(JSON.stringify({
+            success: true,
+            data: [robotFixture({ id: 'robot-1', robotCode: 'amr_01', displayName: 'Robot 1' })],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return new Response(JSON.stringify({ success: true, data: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }))
+
+      show([version('a', 'A', 1, onRobot)])
+      fireEvent.click(within(areaBlocks()[0]).getAllByRole('button', { name: 'Mở thiết lập robot' })[0])
+      const setupDialog = within(await screen.findByRole('dialog', { name: 'Robot 1' }))
+      expect(setupDialog.getByText('Mã robot amr_01.')).toBeInTheDocument()
     })
   })
 })
