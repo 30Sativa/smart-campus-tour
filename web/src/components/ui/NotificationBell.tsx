@@ -1,3 +1,4 @@
+// Lucian UX/UI Prompt #074 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#074
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Bell, CheckCheck, ChevronRight } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
@@ -14,6 +15,12 @@ const HEADLINE: Record<BellTone, string> = { danger: 'text-[#b91c1c]', warn: 'te
  * panel under it. Each area decides what goes in the panel and when a notice
  * counts as read; this only draws it, and closes it on a click outside, on
  * Escape (focus goes back to the bell) and on moving to another page.
+ *
+ * Port of Lucian #074: the panel unfolds out of the bell itself and the bell
+ * swings while its number pops whenever the count goes up. The element's tabs,
+ * its per-row push-in and its one-by-one "mark all read" are left out: the
+ * panel's groups come from each console's own queries, and marking read is one
+ * request, not a row at a time.
  */
 export function NotificationBell({ count, urgent = false, label, onOpen, children }: {
   /** Shown on the bell; 0 hides the pill. */
@@ -37,6 +44,16 @@ export function NotificationBell({ count, urgent = false, label, onOpen, childre
     if (open) setOpen(false)
   }
 
+  // A new notice rings the bell: `rings` goes up, which remounts the icon and
+  // the pill so their animation runs again (Lucian #074). It stays 0 on the
+  // first render, so a page that loads with work waiting does not swing.
+  const [seenCount, setSeenCount] = useState(count)
+  const [rings, setRings] = useState(0)
+  if (seenCount !== count) {
+    setSeenCount(count)
+    if (count > seenCount) setRings(rings + 1)
+  }
+
   useEffect(() => {
     if (!open) return
     const onPointer = (event: PointerEvent) => { if (!wrapRef.current?.contains(event.target as Node)) setOpen(false) }
@@ -54,17 +71,22 @@ export function NotificationBell({ count, urgent = false, label, onOpen, childre
   return (
     <div ref={wrapRef} className="relative">
       <button ref={buttonRef} type="button" onClick={toggle} aria-expanded={open} aria-controls={panelId} aria-label={label} title="Thông báo"
-        className={`relative grid size-9 shrink-0 place-items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] ${open ? 'bg-[#eceef1] text-[#374151]' : 'text-[#6b7280] hover:bg-[#eceef1] hover:text-[#374151]'}`}>
-        <Bell size={17} aria-hidden="true" />
+        className={`relative grid size-9 shrink-0 place-items-center rounded-full transition-[background-color,color,transform] duration-300 ease-[cubic-bezier(0.34,1.45,0.64,1)] active:scale-90 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] ${open ? 'bg-[#eceef1] text-[#374151]' : 'text-[#6b7280] hover:bg-[#eceef1] hover:text-[#374151]'}`}>
+        <Bell key={`bell-${rings}`} size={17} aria-hidden="true" className={rings > 0 ? 'ui-bell-ring' : undefined} />
         {count > 0 && (
-          <span aria-hidden="true" className={`absolute top-0.5 right-0 grid min-w-4 place-items-center rounded-full px-1 text-[9.5px] leading-4 font-bold text-white tabular-nums ring-2 ring-[#f6f7f9] ${urgent ? 'bg-[#dc2626]' : 'bg-[#2d719e]'}`}>{count > 9 ? '9+' : count}</span>
+          <span key={`count-${rings}`} aria-hidden="true" className={`absolute top-0.5 right-0 grid min-w-4 place-items-center rounded-full px-1 text-[9.5px] leading-4 font-bold text-white tabular-nums ring-2 ring-[#f6f7f9] ${rings > 0 ? 'ui-badge-pop' : ''} ${urgent ? 'bg-[#dc2626]' : 'bg-[#2d719e]'}`}>{count > 9 ? '9+' : count}</span>
         )}
       </button>
       {open && (
-        // On a phone the panel spans the screen under the header instead of hanging off the bell, which sits too far left to fit it.
+        // On a phone the panel spans the screen under the header instead of hanging off the bell, which sits too far left to fit it; there it grows
+        // from its own top edge, while on a wider screen it unfolds out of the bell (Lucian #074).
         <div id={panelId} role="region" aria-label="Bảng thông báo"
-          className="fixed top-[84px] right-4 left-4 z-50 flex max-h-[calc(100dvh-104px)] flex-col overflow-hidden rounded-xl border border-[#e5e7eb] bg-white text-left shadow-[0_16px_40px_-16px_rgba(17,24,39,0.3)] transition-[opacity,scale] duration-200 ease-out starting:scale-95 starting:opacity-0 motion-reduce:transition-none sm:absolute sm:top-[calc(100%+10px)] sm:right-0 sm:left-auto sm:max-h-[min(560px,75vh)] sm:w-[380px] sm:origin-top-right">
-          {children}
+          className="fixed top-[84px] right-4 left-4 z-50 flex max-h-[calc(100dvh-104px)] origin-top flex-col overflow-visible rounded-xl border border-[#e5e7eb] bg-white text-left shadow-[0_16px_40px_-16px_rgba(17,24,39,0.3)] transition-[opacity,transform] duration-[450ms] ease-[cubic-bezier(0.34,1.45,0.64,1)] starting:scale-[0.4] starting:opacity-0 motion-reduce:transition-none sm:absolute sm:top-[calc(100%+10px)] sm:right-0 sm:left-auto sm:max-h-[min(560px,75vh)] sm:w-[380px] sm:origin-[calc(100%-18px)_-10px]">
+          {/* Points at the bell the panel came out of. */}
+          <span aria-hidden="true" className="absolute -top-[6px] right-[22px] hidden size-3.5 rotate-45 rounded-[3px] bg-white shadow-[-1px_-1px_0_0_#e5e7eb] sm:block" />
+          <div className="flex min-h-0 flex-col overflow-hidden rounded-xl">
+            {children}
+          </div>
         </div>
       )}
     </div>

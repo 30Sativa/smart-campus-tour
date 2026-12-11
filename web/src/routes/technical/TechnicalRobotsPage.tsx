@@ -1,10 +1,10 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { ArrowLeft, Bot, Check, ClipboardCheck, Copy, KeyRound, LoaderCircle, Map as MapIcon, Pencil, Plus, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Bot, Check, ClipboardCheck, KeyRound, LoaderCircle, Map as MapIcon, Pencil, Plus, ShieldCheck } from 'lucide-react'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import { PageHeader, RefreshButton } from '../../components/ui/ConsolePrimitives'
 import { Modal } from '../../components/ui/Drawer'
-import { copyWithNotice } from '../../components/ui/clipboard'
+import { CopyButton } from '../../components/ui/CopyButton'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import { LiveDot, SetupSteps, SlidingSwitch, TechPanelHead, TechnicalPage, ToneBadge, techGhostButtonClass, techLineButtonClass, techPanelClass, type SetupStep } from '../../features/technical/TechnicalUi'
 import { techTable } from '../../features/technical/tech-table'
@@ -828,14 +828,13 @@ function RegisterRobotModal({ open, onClose, onOpenSetup }: { open: boolean; onC
   }
 
   if (registered) {
-    const copy = () => copyWithNotice(registered.robotCode, { title: 'Đã sao chép mã robot', detail: registered.robotCode })
     return <Modal open={open} title={robotRegistrationText.doneTitle} description={registered.displayName ? `Robot ${registered.displayName}.` : undefined} onClose={close}
       footer={<div className="flex justify-end gap-2"><button type="button" className={buttonClass('secondary')} onClick={close}>Đóng</button><button type="button" className={buttonClass('primary')} onClick={() => openSetup(registered.id)}>Mở thiết lập</button></div>}>
       <div className="space-y-3">
         <section aria-label="Mã robot" className="flex flex-col items-center gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4">
           <p className="text-[12px] font-medium text-[#64748b]">Mã robot</p>
           <p className="break-all font-mono text-[28px] font-semibold leading-tight text-[#0f172a]">{registered.robotCode}</p>
-          <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void copy()}><Copy size={13} aria-hidden="true" />Sao chép mã</button>
+          <CopyButton text={registered.robotCode} label="Sao chép mã" />
         </section>
         <p className="text-[13px] text-[#334155]">{robotRegistrationText.doneNext}</p>
       </div>

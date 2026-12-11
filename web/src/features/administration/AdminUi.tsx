@@ -2,7 +2,7 @@
  * Administration building blocks. Shared presentation comes from
  * `components/ui`; administration state and labels stay in this feature.
  */
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { CircleAlert, MailCheck, MailWarning, MailX, TriangleAlert } from 'lucide-react'
 import type { AdminRegistration, RegistrationState, TourState } from '../../api/contracts/admin'
 import { FilterChips } from '../../components/ui/ConsolePrimitives'
@@ -77,7 +77,8 @@ export function SkeletonRows({ rows = 5, label = 'Đang tải' }: { rows?: numbe
   return (
     <div className="space-y-2 p-4" aria-busy="true" aria-label={label}>
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="h-12 animate-pulse rounded-xl bg-[#f1f5f9] motion-reduce:animate-none" style={{ animationDelay: `${i * 80}ms` }} />
+        // Same bone as the page and panel skeletons (Lucian #439), one sweep behind the row above.
+        <div key={i} className="ui-bone h-12 rounded-xl" style={{ '--i': i } as CSSProperties} />
       ))}
     </div>
   )

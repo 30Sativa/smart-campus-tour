@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { ArrowUpRight, CalendarDays, CircleCheck, Eye, Lock, LogOut, MessageCircleQuestion } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
-import { FilterChips, LoadingPanel, PageHeader, Pagination, RefreshButton, SearchField, panelClass, PanelHead } from '../../components/ui/ConsolePrimitives'
+import { FilterBar, FilterChips, LoadingPanel, PageHeader, Pagination, RefreshButton, SearchField, panelClass, PanelHead } from '../../components/ui/ConsolePrimitives'
+import { ActiveFilters, FilterPopover, filterFieldClass, type FilterCondition } from '../../components/ui/FilterPopover'
 import { DateInput } from '../../components/ui/DateInput'
 import { campusDateKey, formatDate, formatDateTime, formatDuration, formatMinutesSeconds } from '../../components/ui/date-time'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -110,6 +111,21 @@ export default function EngagementPage() {
   const totalScheduledCount = report.data?.totalScheduledTourCount ?? ((report.data?.tourCount ?? 0) + cancelledBeforeStartCount)
   const totalLeft = report.data?.tours.reduce((sum, tour) => sum + tour.viewersLeft, 0) ?? 0
   const routeOptions = report.data?.routes ?? []
+  // The two conditions the "Lọc" popup owns. The report is filtered on the server by the same
+  // URL params, so each one only knows how to drop itself; no "còn N" figure is guessed here.
+  const clearConditions = () => update({ routeId: '', outcome: '', page: '' })
+  const conditions: FilterCondition[] = [
+    ...(outcome ? [{
+      id: 'outcome',
+      label: OUTCOME_OPTIONS.find(option => option.value === outcome)?.label ?? outcome,
+      onRemove: () => update({ outcome: '', page: '' }),
+    }] : []),
+    ...(routeId ? [{
+      id: 'route',
+      label: `Tuyến: ${routeOptions.find(option => option.routeId === routeId)?.name ?? 'đang chọn'}`,
+      onRemove: () => update({ routeId: '', page: '' }),
+    }] : []),
+  ]
   const insights = report.data ? suggestions(report.data.pois) : []
   const trends = report.data?.trends ?? []
   const insightsPanel = (
@@ -145,72 +161,87 @@ export default function EngagementPage() {
           }
         />
 
-        <section aria-label="Bộ lọc phân tích" className="mb-4 flex flex-wrap items-end gap-3 rounded-2xl border border-[#e2e8f0] bg-white px-4 py-3 shadow-xs xl:mb-5">
-          {period === 'custom' && (
-            <>
-              <label className="grid gap-1 text-xs font-medium text-[#475569]">
-                Từ ngày
-                <DateInput
-                  value={fromDate}
-                  max={todayKey}
-                  onChange={value => {
-                    setFromDraft(value)
-                    if (value) update({ fromDate: value, page: '' })
-                  }}
-                  className={`${inputClass} h-9 w-36`}
-                  aria-label="Từ ngày"
-                />
-              </label>
-              <label className="grid gap-1 text-xs font-medium text-[#475569]">
-                Đến ngày
-                <DateInput
-                  value={toDate}
-                  max={todayKey}
-                  onChange={value => {
-                    setToDraft(value)
-                    if (value) update({ toDate: value, page: '' })
-                  }}
-                  className={`${inputClass} h-9 w-36`}
-                  aria-label="Đến ngày"
-                />
-              </label>
-            </>
-          )}
-          <label className="grid min-w-[190px] gap-1 text-xs font-medium text-[#475569]">
-            Kết quả buổi
-            <select
-              aria-label="Lọc theo kết quả buổi"
-              value={outcome}
-              onChange={event => update({ outcome: event.target.value, page: '' })}
-              className={`${inputClass} h-9 py-1 text-xs`}
-            >
-              {OUTCOME_OPTIONS.map(option => <option key={option.value || 'all'} value={option.value}>{option.label}</option>)}
-            </select>
-          </label>
-          <label className="grid min-w-[210px] gap-1 text-xs font-medium text-[#475569]">
-            Tuyến tham quan
-            <select
-              aria-label="Lọc theo tuyến tham quan"
-              value={routeId}
-              onChange={event => update({ routeId: event.target.value, page: '' })}
-              className={`${inputClass} h-9 py-1 text-xs`}
-            >
-              <option value="">Tất cả tuyến</option>
-              {routeId && !routeOptions.some(option => option.routeId === routeId) && (
-                <option value={routeId}>Tuyến đang chọn</option>
-              )}
-              {routeOptions.map(option => <option key={option.routeId} value={option.routeId}>{option.name}</option>)}
-            </select>
-          </label>
-          <div className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-2 pb-1.5">
-            {queryValid && (
+        {/* One toolbar row: the period is chosen by the chips in the header, so the row itself prints the
+            days it covers and keeps the two conditions that scope the whole report behind "Lọc". */}
+        <section aria-label="Bộ lọc phân tích" className="mb-4 rounded-2xl border border-[#e2e8f0] bg-white px-1 py-1 shadow-xs xl:mb-5">
+          <FilterBar
+            divider={false}
+            primary={queryValid ? (
               <p className="flex items-center gap-2 text-xs text-muted">
                 <CalendarDays size={14} aria-hidden="true" />
                 {/* `to` is exclusive; show the last included day. */}
                 {formatDate(resolvedRange.from)} đến {formatDate(new Date(Date.parse(resolvedRange.to) - 1))}
               </p>
-            )}
-            {(routeId || outcome || period === 'custom') && (
+            ) : undefined}
+            trailing={
+              <FilterPopover
+                title="Lọc phân tích"
+                description={period === 'custom' ? 'Khoảng ngày, kết quả buổi và tuyến' : 'Kết quả buổi và tuyến tham quan'}
+                activeCount={conditions.length}
+                resultCount={queryValid ? report.data?.tourCount : undefined}
+                resultNoun="buổi"
+                onReset={clearConditions}
+              >
+                {period === 'custom' ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className={filterFieldClass}>
+                      <span className="mb-1 block">Từ ngày</span>
+                      <DateInput
+                        value={fromDate}
+                        max={todayKey}
+                        onChange={value => {
+                          setFromDraft(value)
+                          if (value) update({ fromDate: value, page: '' })
+                        }}
+                        className={`${inputClass} h-9`}
+                        aria-label="Từ ngày"
+                      />
+                    </label>
+                    <label className={filterFieldClass}>
+                      <span className="mb-1 block">Đến ngày</span>
+                      <DateInput
+                        value={toDate}
+                        max={todayKey}
+                        onChange={value => {
+                          setToDraft(value)
+                          if (value) update({ toDate: value, page: '' })
+                        }}
+                        className={`${inputClass} h-9`}
+                        aria-label="Đến ngày"
+                      />
+                    </label>
+                  </div>
+                ) : null}
+                <label className={filterFieldClass}>
+                  <span className="mb-1 block">Kết quả buổi</span>
+                  <select
+                    aria-label="Lọc theo kết quả buổi"
+                    value={outcome}
+                    onChange={event => update({ outcome: event.target.value, page: '' })}
+                    className={`${inputClass} h-9 py-1 text-xs`}
+                  >
+                    {OUTCOME_OPTIONS.map(option => <option key={option.value || 'all'} value={option.value}>{option.label}</option>)}
+                  </select>
+                </label>
+                <label className={filterFieldClass}>
+                  <span className="mb-1 block">Tuyến tham quan</span>
+                  <select
+                    aria-label="Lọc theo tuyến tham quan"
+                    value={routeId}
+                    onChange={event => update({ routeId: event.target.value, page: '' })}
+                    className={`${inputClass} h-9 py-1 text-xs`}
+                  >
+                    <option value="">Tất cả tuyến</option>
+                    {routeId && !routeOptions.some(option => option.routeId === routeId) && (
+                      <option value={routeId}>Tuyến đang chọn</option>
+                    )}
+                    {routeOptions.map(option => <option key={option.routeId} value={option.routeId}>{option.name}</option>)}
+                  </select>
+                </label>
+              </FilterPopover>
+            }
+            conditions={<ActiveFilters conditions={conditions} onClearAll={clearConditions} />}
+            note={(routeId || outcome || period === 'custom') ? (
               <button
                 type="button"
                 onClick={() => {
@@ -222,8 +253,8 @@ export default function EngagementPage() {
               >
                 Đặt lại bộ lọc
               </button>
-            )}
-          </div>
+            ) : undefined}
+          />
         </section>
 
         {resolvedRange.error && (
@@ -246,6 +277,7 @@ export default function EngagementPage() {
                 <EmptyState
                   variant="noMatch"
                   title="Không có buổi nào phù hợp với bộ lọc đã chọn."
+                  conditions={conditions}
                   description={cancelledBeforeStartCount > 0
                     ? `Có ${cancelledBeforeStartCount} buổi đã hủy trước giờ chạy thuộc tuyến này nhưng chưa có buổi nào chạy và kết thúc.`
                     : 'Thử chọn tuyến khác, bỏ lọc kết quả buổi hoặc mở rộng khoảng thời gian.'}

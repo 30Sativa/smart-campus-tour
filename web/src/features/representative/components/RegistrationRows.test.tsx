@@ -49,14 +49,14 @@ describe('RegistrationRows', () => {
     renderRows(Array.from({ length: 23 }, (_, i) => row(i + 1)))
     expect(bodyRows()).toHaveLength(10)
     const pages = screen.getByRole('navigation', { name: 'Trang danh sách lời mời' })
-    fireEvent.click(within(pages).getByRole('button', { name: '3' }))
+    fireEvent.click(within(pages).getByRole('button', { name: 'Trang 3' }))
     expect(bodyRows().map(tr => tr.querySelector('strong')?.textContent)).toEqual(['Học sinh 21', 'Học sinh 22', 'Học sinh 23'])
   })
 
   it('finds a row by name without accents and returns to the first page', () => {
     const roster = Array.from({ length: 12 }, (_, i) => row(i + 1, i === 11 ? { displayName: 'Nguyễn Đức Anh' } : {}))
     renderRows(roster)
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Trang danh sách lời mời' })).getByRole('button', { name: '2' }))
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Trang danh sách lời mời' })).getByRole('button', { name: 'Trang 2' }))
     fireEvent.change(screen.getByRole('searchbox', { name: 'Tìm dòng trong danh sách' }), { target: { value: 'nguyen duc' } })
     expect(bodyRows()).toHaveLength(1)
     expect(screen.getByText('Nguyễn Đức Anh')).toBeInTheDocument()

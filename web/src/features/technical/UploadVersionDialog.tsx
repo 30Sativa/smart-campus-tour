@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { FileArchive, Upload } from 'lucide-react'
 import { Modal } from '../../components/ui/Drawer'
+import { DropOutline } from '../../components/ui/DropOutline'
+import { useFileDrop } from '../../components/ui/file-drop'
 import { buttonClass, labelClass } from '../../components/ui/ui-classes'
 import type { MapAreaOption } from './api/technical'
 import { mappingText, mapUploadFieldErrors } from './technical-format'
@@ -17,7 +19,6 @@ const formatSize = (bytes: number) =>
 export function UploadVersionDialog({ area, onClose }: { area: MapAreaOption; onClose: () => void }) {
   const upload = useUploadMap()
   const [packageFile, setPackageFile] = useState<File | null>(null)
-  const [dragging, setDragging] = useState(false)
   const [confirmDimensionMismatch, setConfirmDimensionMismatch] = useState(false)
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
   const errors = upload.error ? mapUploadFieldErrors(upload.error) : {}
@@ -38,13 +39,22 @@ export function UploadVersionDialog({ area, onClose }: { area: MapAreaOption; on
       { onSuccess: () => onClose() },
     )
   }
-  const dropTone = errors.package
-    ? 'border-[#f5c8c2] bg-[#fff4f2]'
+  const { over, dropProps } = useFileDrop({ onFiles: files => pickFile(files[0]) })
+  // The dashed outline is drawn by `DropOutline` so it can march while a file
+  // is over the zone (Lucian #032); only the fill and the idle stroke carry the
+  // refusal or the warning the server sent back.
+  const dropFill = errors.package
+    ? 'bg-[#fff4f2]'
     : errors.dimensionWarning
-      ? 'border-amber-300 bg-amber-50'
-      : dragging
-        ? 'border-[#2d719e] bg-[#e3f0fa]'
-        : 'border-[#b9cde0] bg-[#f1f8fe] hover:border-[#9cc3de]'
+      ? 'bg-amber-50'
+      : over
+        ? 'bg-[#e3f0fa]'
+        : 'bg-[#f1f8fe]'
+  const dropStroke = errors.package
+    ? 'stroke-[#f5c8c2]'
+    : errors.dimensionWarning
+      ? 'stroke-amber-300'
+      : 'stroke-[#b9cde0] group-hover:stroke-[#9cc3de]'
 
   return (
     <Modal open size="md" title={mappingText.uploadVersionTitle} description={area.displayName} onClose={onClose}>
@@ -54,12 +64,11 @@ export function UploadVersionDialog({ area, onClose }: { area: MapAreaOption; on
           <span className={labelClass} id="map-package-label">Tệp bản đồ (.zip)</span>
           <label
             htmlFor="map-package"
-            onDragOver={event => { event.preventDefault(); setDragging(true) }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={event => { event.preventDefault(); setDragging(false); pickFile(event.dataTransfer.files?.[0]) }}
-            className={`mt-1 grid cursor-pointer justify-items-center gap-1.5 rounded-[14px] border-[1.5px] border-dashed px-4 py-[22px] text-center transition-colors duration-150 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#5b9dc9] motion-reduce:transition-none ${dropTone}`}
+            {...dropProps}
+            className={`group relative mt-1 grid cursor-pointer justify-items-center gap-1.5 rounded-[14px] px-4 py-[22px] text-center transition-[background-color,transform] duration-300 ease-[cubic-bezier(0.34,1.45,0.64,1)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#5b9dc9] motion-reduce:transition-none ${dropFill} ${over ? 'scale-[1.02]' : ''}`}
           >
-            <span className="grid size-10 place-items-center rounded-xl bg-white text-[#2d719e] ring-1 ring-[#d9e9f5]">
+            <DropOutline over={over} radius={14} idle={dropStroke} />
+            <span className={`grid size-10 place-items-center rounded-xl bg-white text-[#2d719e] ring-1 ring-[#d9e9f5] transition-transform duration-300 ease-[cubic-bezier(0.34,1.45,0.64,1)] motion-reduce:transition-none ${over ? '-translate-y-2 scale-110 -rotate-6' : 'group-hover:-translate-y-1'}`}>
               {packageFile ? <FileArchive size={19} aria-hidden="true" /> : <Upload size={19} aria-hidden="true" />}
             </span>
             {packageFile

@@ -19,7 +19,7 @@ describe('client-side paging', () => {
     const pages: number[] = []
     const { rerender, container } = render(<Pagination page={2} pageCount={3} total={23} pageSize={10} onPage={(n) => pages.push(n)} label="Trang" />)
     expect(screen.getByText('11-20')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '2' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('button', { name: 'Trang 2' })).toHaveAttribute('aria-current', 'page')
     fireEvent.click(screen.getByRole('button', { name: 'Trang sau' }))
     expect(pages).toEqual([3])
     rerender(<Pagination page={1} pageCount={1} total={4} pageSize={10} onPage={() => {}} label="Trang" />)

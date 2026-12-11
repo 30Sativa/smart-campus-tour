@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { LoadErrorPanel, Pagination, SearchField, Segmented } from '../../../components/ui/ConsolePrimitives'
+import { FilterBar, LoadErrorPanel, Pagination, SearchField, Segmented } from '../../../components/ui/ConsolePrimitives'
+import { ActiveFilters, FilterPopover, filterFieldClass, type FilterCondition } from '../../../components/ui/FilterPopover'
 import { inputClass, rowClass, tdClass, thClass } from '../../../components/ui/ui-classes'
 import { CapacityBar } from '../../../components/ui/Charts'
 import { SkeletonRows } from '../AdminUi'
@@ -46,21 +47,48 @@ export function TourListPanel() {
   const tours = useTours({ search: term, state: state || undefined, phase: tab?.phase, sort: tab?.sort, page, size: PAGE_SIZE })
   const update = (key: 'tab' | 'state', value: string) => { setParams(current => { const next = new URLSearchParams(current); next.delete('tab'); next.delete('state'); if (value) next.set(key, value); return next }, { replace: true }); setPage(1) }
   const pickTab = (phase: TourPhase) => update('tab', phase)
+  const clearState = () => update('state', '')
+  // The state pick is the one condition behind "Lọc"; the API filters on it, so it only knows how to drop itself.
+  const conditions: FilterCondition[] = [
+    ...(state ? [{ id: 'state', label: TOUR_STATE_FILTER_LABEL[state], onRemove: clearState }] : []),
+    ...(everything ? [{ id: 'all', label: 'Tất cả trạng thái', onRemove: clearState }] : []),
+  ]
   return <>
     <section aria-label="Danh sách Tour">
-      <div className="flex min-h-10 flex-wrap items-center gap-2">
-        <Segmented label="Nhóm Tour" value={tab?.phase} options={TABS.map(item => ({ value: item.phase, label: item.label }))} onChange={pickTab} />
-        <label className="flex items-center gap-2 whitespace-nowrap text-sm">Trạng thái<select aria-label="Trạng thái Tour" className={inputClass} value={everything ? 'ALL' : state} onChange={e => update('state', e.target.value)}>
-          <option value="">Theo nhóm đang chọn</option>
-          <option value="ALL">Tất cả</option>
-          {(Object.keys(TOUR_STATE_LABEL) as TourState[]).map(s => <option key={s} value={s}>{TOUR_STATE_FILTER_LABEL[s]}</option>)}
-        </select></label>
-        <SearchField value={search} onChange={v => { setSearch(v); setPage(1) }} label="Tìm Tour" placeholder="Tên Tour" className="min-w-48 flex-1" />
-      </div>
+      {/* One toolbar row: the tabs and the search box stay out, the state pick sits behind "Lọc". */}
+      <FilterBar
+        divider={false}
+        padding=""
+        className="min-h-10"
+        search={<SearchField value={search} onChange={v => { setSearch(v); setPage(1) }} label="Tìm Tour" placeholder="Tên Tour" />}
+        primary={<Segmented label="Nhóm Tour" value={tab?.phase} options={TABS.map(item => ({ value: item.phase, label: item.label }))} onChange={pickTab} />}
+        trailing={<FilterPopover
+          title="Lọc Tour"
+          description="Một trạng thái, bỏ qua nhóm đang chọn"
+          activeCount={conditions.length}
+          resultCount={tours.data?.pagination.totalItems}
+          resultNoun="Tour"
+          onReset={clearState}
+        >
+          <label className={filterFieldClass}><span className="mb-1 block">Trạng thái Tour</span>
+            <select aria-label="Trạng thái Tour" className={inputClass} value={everything ? 'ALL' : state} onChange={e => update('state', e.target.value)}>
+              <option value="">Theo nhóm đang chọn</option>
+              <option value="ALL">Tất cả</option>
+              {(Object.keys(TOUR_STATE_LABEL) as TourState[]).map(s => <option key={s} value={s}>{TOUR_STATE_FILTER_LABEL[s]}</option>)}
+            </select>
+          </label>
+        </FilterPopover>}
+        conditions={<ActiveFilters conditions={conditions} />}
+      />
       {/* Same place and least height as the calendar under it, so changing view does not move the table. */}
       <div className="mt-4 min-h-[26rem]"><div className="overflow-hidden rounded-xl border border-[#e2e8f0]">
       {tours.isError ? <LoadErrorPanel title={tourError(tours.error)} onRetry={() => void tours.refetch()} /> : tours.isPending ? <SkeletonRows rows={4} label="Đang tải danh sách Tour" /> : tours.data.data.length === 0 ?
-        <EmptyState variant="empty" title="Chưa có Tour phù hợp" description="Tạo Tour mới từ một tuyến khả dụng hoặc đổi bộ lọc." /> :
+        (conditions.length || term
+          ? <EmptyState variant="noMatch" title="Không có Tour nào phù hợp" conditions={[
+            ...(term ? [{ id: 'search', label: `Tên Tour "${term}"`, onRemove: () => { setSearch(''); setPage(1) } }] : []),
+            ...conditions,
+          ]} onClear={() => { setSearch(''); clearState() }} />
+          : <EmptyState variant="empty" title="Chưa có Tour phù hợp" description="Tạo Tour mới từ một tuyến khả dụng hoặc đổi bộ lọc." />) :
         <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left" aria-label="Danh sách Tour">
           <thead className="border-b border-[#e2e8f0]"><tr>{['Tour', 'Thời gian', 'Tuyến', 'Đoàn đăng ký', 'Đã gửi thư mời', 'Trạng thái'].map(label => <th key={label} scope="col" className={thClass}>{label}</th>)}</tr></thead>
           <tbody className="divide-y divide-[#eef1f4]">{tours.data.data.map(tour => <tr key={tour.id} className={rowClass}>

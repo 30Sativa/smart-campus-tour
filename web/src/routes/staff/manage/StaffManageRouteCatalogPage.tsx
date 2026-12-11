@@ -3,7 +3,8 @@ import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { gsap } from 'gsap'
 import { AlertTriangle, ArrowRight, Bot, CheckCircle2, Info, Plus, Route as RouteIcon, type LucideIcon } from 'lucide-react'
-import { LoadErrorPanel, PageHeader, SearchField, StatStrip, StatTile, panelClass } from '../../../components/ui/ConsolePrimitives'
+import { FilterBar, LoadErrorPanel, PageHeader, SearchField, StatStrip, StatTile, panelClass } from '../../../components/ui/ConsolePrimitives'
+import { ActiveFilters, FilterPopover, type FilterCondition } from '../../../components/ui/FilterPopover'
 import { buttonClass, inputClass } from '../../../components/ui/ui-classes'
 import { EmptyState } from '../../../components/ui/EmptyState'
 import { Notice } from '../../../components/ui/Notice'
@@ -85,11 +86,30 @@ export default function StaffManageRouteCatalogPage() {
   const areaOf = (route: VersionedRoute) => maps.data?.find(item => item.map.id === route.mapVersionId)?.map.areaName
   const areas = [...new Set(rows.map(areaOf).filter((name): name is string => Boolean(name)))].sort((a, b) => a.localeCompare(b, 'vi'))
   const query = search.trim().toLocaleLowerCase('vi')
-  const matches = (route: VersionedRoute) => (!area || areaOf(route) === area)
-    && (!query || [route.name, ...route.stops.map(stop => stop.name)].join(' ').toLocaleLowerCase('vi').includes(query))
-  const shown = sortCatalog(rows.filter(route => matches(route) && (filter === 'all' || catalogGroup(route) === filter)), sort)
+  // Everything is filtered here, in the browser, so the page can also say how many routes a
+  // single condition is hiding: that figure is what each chip and the empty state print.
+  const narrow = (relaxed: { area?: string; filter?: CatalogFilter; text?: string } = {}) => {
+    const byArea = relaxed.area ?? area
+    const byGroup = relaxed.filter ?? filter
+    const text = relaxed.text ?? query
+    return rows.filter(route => (!byArea || areaOf(route) === byArea)
+      && (!text || [route.name, ...route.stops.map(stop => stop.name)].join(' ').toLocaleLowerCase('vi').includes(text))
+      && (byGroup === 'all' || catalogGroup(route) === byGroup))
+  }
+  const shown = sortCatalog(narrow(), sort)
   const count = (group: CatalogGroup) => rows.filter(route => catalogGroup(route) === group).length
   const narrowed = Boolean(query || area || filter !== 'all')
+  const left = (relaxed: Parameters<typeof narrow>[0]) => `còn ${narrow(relaxed).length}`
+  // What the "Lọc" popup owns. The search box stays in the toolbar, so it is offered in the
+  // empty state only, where dropping it is the way out.
+  const conditions: FilterCondition[] = [
+    ...(area ? [{ id: 'area', label: `Khu vực: ${area}`, hint: left({ area: '' }), onRemove: () => setArea('') }] : []),
+    ...(filter !== 'all' ? [{ id: 'group', label: FILTER_LABEL[filter], hint: left({ filter: 'all' }), onRemove: () => setFilter('all') }] : []),
+  ]
+  const looseners: FilterCondition[] = [
+    ...conditions,
+    ...(query ? [{ id: 'search', label: `Từ khóa "${search.trim()}"`, hint: left({ text: '' }), onRemove: () => setSearch('') }] : []),
+  ]
   const order = shown.map(route => route.routeId).join()
 
   // A filter or sort moves the cards that stay from their old place to the new one (FLIP); cards that join fade up one
@@ -145,36 +165,49 @@ export default function StaffManageRouteCatalogPage() {
     </StatStrip></div>}
 
     <section className={`${panelClass} overflow-hidden`} aria-label="Danh mục tuyến">
-      <div className="grid gap-2.5 border-b border-[#eef1f4] px-3 py-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div ref={usage} role="group" aria-label="Lọc theo tình trạng sử dụng" className="relative inline-flex gap-0.5 rounded-[10px] bg-[#eef2f6] p-[3px]">
-            <span ref={usagePill} aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 rounded-lg bg-white opacity-0 shadow-[0_1px_2px_rgba(15,23,42,0.08)]" />
-            {([[true, 'Đang sử dụng'], [false, 'Ngừng sử dụng']] as const).map(([value, label]) => <button key={label} type="button" aria-pressed={active === value} onClick={() => pickActive(value)}
-              className={`relative inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-[color,transform] duration-150 active:scale-[.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none ${active === value ? 'text-[#173b59]' : 'text-[#475569] hover:text-[#173b59]'}`}>
-              {label}{active === value && routes.isSuccess && <span aria-hidden="true" className="rounded-full bg-[#eef2f6] px-1.5 text-[10px] tabular-nums text-[#64748b]">{rows.length}</span>}
-            </button>)}
-          </div>
-          <p className="inline-flex items-center gap-1.5 text-[11.5px] text-[#64748b]"><Info size={13} aria-hidden="true" />Đủ điều kiện lập lịch chưa có nghĩa là Tour bắt đầu được.</p>
-        </div>
-        {routes.isSuccess && rows.length > 0 && <div className="flex flex-wrap items-center gap-2">
-          <SearchField value={search} onChange={setSearch} label="Tìm tuyến" placeholder="Tìm tên tuyến hoặc điểm dừng" className="min-w-[200px] flex-1" />
-          {areas.length > 1 && <select aria-label="Lọc theo khu vực" value={area} onChange={event => setArea(event.target.value)} className={`${inputClass} sm:w-auto sm:min-w-52`}>
-            <option value="">Tất cả khu vực</option>
-            {areas.map(name => <option key={name} value={name}>{name}</option>)}
-          </select>}
-          <select aria-label="Sắp xếp tuyến" value={sort} onChange={event => setSort(event.target.value as CatalogSort)} className={`${inputClass} sm:w-auto sm:min-w-52`}>
+      <FilterBar
+        search={routes.isSuccess && rows.length > 0
+          ? <SearchField value={search} onChange={setSearch} label="Tìm tuyến" placeholder="Tìm tên tuyến hoặc điểm dừng" className="w-full" />
+          : undefined}
+        primary={<div ref={usage} role="group" aria-label="Lọc theo tình trạng sử dụng" className="relative inline-flex gap-0.5 rounded-[10px] bg-[#eef2f6] p-[3px]">
+          <span ref={usagePill} aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 rounded-lg bg-white opacity-0 shadow-[0_1px_2px_rgba(15,23,42,0.08)]" />
+          {([[true, 'Đang sử dụng'], [false, 'Ngừng sử dụng']] as const).map(([value, label]) => <button key={label} type="button" aria-pressed={active === value} onClick={() => pickActive(value)}
+            className={`relative inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-[color,transform] duration-150 active:scale-[.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none ${active === value ? 'text-[#173b59]' : 'text-[#475569] hover:text-[#173b59]'}`}>
+            {label}{active === value && routes.isSuccess && <span aria-hidden="true" className="rounded-full bg-[#eef2f6] px-1.5 text-[10px] tabular-nums text-[#64748b]">{rows.length}</span>}
+          </button>)}
+        </div>}
+        trailing={routes.isSuccess && rows.length > 0 ? <>
+          <FilterPopover title="Lọc tuyến" description={areas.length > 1 ? 'Khu vực và điều kiện lập lịch' : 'Điều kiện lập lịch'} activeCount={conditions.length}
+            resultCount={shown.length} resultNoun="tuyến" onReset={() => { setArea(''); setFilter('all') }}>
+            {areas.length > 1 && <label className="block text-xs font-semibold text-[#475569]"><span className="mb-1 block">Khu vực</span>
+              <select aria-label="Lọc theo khu vực" value={area} onChange={event => setArea(event.target.value)} className={inputClass}>
+                <option value="">Tất cả khu vực</option>
+                {areas.map(name => <option key={name} value={name}>{name}</option>)}
+              </select>
+            </label>}
+            <label className="block text-xs font-semibold text-[#475569]"><span className="mb-1 block">Điều kiện lập lịch</span>
+              {/* The same choice the summary tiles make, for whoever opens the popup instead. */}
+              <select aria-label="Lọc theo điều kiện lập lịch" value={filter} onChange={event => setFilter(event.target.value as CatalogFilter)} className={inputClass}>
+                <option value="all">Tất cả tuyến</option>
+                {(['ready', 'waiting', 'issues'] as const).map(key => <option key={key} value={key}>{FILTER_LABEL[key]}</option>)}
+              </select>
+            </label>
+          </FilterPopover>
+          <select aria-label="Sắp xếp tuyến" value={sort} onChange={event => setSort(event.target.value as CatalogSort)} className={`${inputClass} min-h-8 py-1 text-[13px] sm:w-auto sm:min-w-48`}>
             {CATALOG_SORTS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
-        </div>}
-        {routes.isSuccess && rows.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748b]">
-          <p aria-live="polite"><b key={shown.length} className="ui-value-in inline-block font-semibold text-[#173b59] tabular-nums">{shown.length}</b> tuyến{filter !== 'all' ? `, ${FILTER_LABEL[filter]}` : narrowed ? ' khớp bộ lọc' : ' trong danh mục'}</p>
+        </> : undefined}
+        conditions={<ActiveFilters conditions={conditions} onClearAll={reset} />}
+        note={<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {routes.isSuccess && rows.length > 0 && <span aria-live="polite"><b key={shown.length} className="ui-value-in inline-block font-semibold text-[#173b59] tabular-nums">{shown.length}</b> tuyến{filter !== 'all' ? `, ${FILTER_LABEL[filter]}` : narrowed ? ' khớp bộ lọc' : ' trong danh mục'}</span>}
+          <span className="inline-flex items-center gap-1.5"><Info size={13} aria-hidden="true" />Đủ điều kiện lập lịch chưa có nghĩa là Tour bắt đầu được.</span>
           {narrowed && <button type="button" onClick={reset} className={buttonClass('ghost', 'sm')}>Xóa bộ lọc</button>}
-        </div>}
-      </div>
+        </span>}
+      />
 
       {routes.isPending ? <SkeletonRows rows={4} /> : routes.error ? <LoadErrorPanel title="Không tải được danh mục tuyến." onRetry={() => void routes.refetch()} />
         : !rows.length ? <EmptyState variant="empty" title={active ? 'Chưa có tuyến nào' : 'Không có tuyến ngừng sử dụng'} action={active ? <Link to="/staff/manage/routes/new" className={buttonClass('primary')}>Tạo tuyến</Link> : undefined} />
-          : !shown.length ? <EmptyState variant="noMatch" title="Không tìm thấy tuyến phù hợp" description="Thử đổi từ khóa hoặc bộ lọc để xem các tuyến khác." action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={reset}>Xem tất cả tuyến</button>} />
+          : !shown.length ? <EmptyState variant="noMatch" title="Không tìm thấy tuyến phù hợp" description="Thử đổi từ khóa hoặc bộ lọc để xem các tuyến khác." conditions={looseners} action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={reset}>Xem tất cả tuyến</button>} />
             : <div ref={grid} className="relative grid gap-3 p-3 md:grid-cols-2 2xl:grid-cols-3">{shown.map(route => <RouteCard key={route.routeId} route={route} area={areaOf(route)}
               reopening={availability.isPending} onReopen={() => { setOutcome(''); availability.mutate({ route, requestId: crypto.randomUUID() }) }} />)}</div>}
 

@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Copy, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { ConfirmationDialog } from '../../../../components/ui/ConfirmationDialog'
+import { CopyButton } from '../../../../components/ui/CopyButton'
 import { buttonClass, inputClass, labelClass } from '../../../../components/ui/ui-classes'
 import { useResetAccountPassword } from '../hooks'
 import { resetPasswordError } from '../errors'
@@ -16,12 +17,9 @@ export function ResetPasswordDialog({ account, onClose, onDone }: { account: Acc
   const [password, setPassword] = useState(() => generatePassword())
   const [localError, setLocalError] = useState<string | null>(null)
   const [issued, setIssued] = useState<string | null>(null)
-  const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const [copyFailed, setCopyFailed] = useState(false)
 
   if (issued !== null) {
-    const copyPassword = () => {
-      navigator.clipboard.writeText(issued).then(() => setCopy('copied'), () => setCopy('failed'))
-    }
     return (
       <ConfirmationDialog
         open
@@ -35,11 +33,9 @@ export function ResetPasswordDialog({ account, onClose, onDone }: { account: Acc
         <label htmlFor="reset-password-issued" className={labelClass}>Mật khẩu mới của {account.username}</label>
         <div className="mt-1.5 flex gap-2">
           <input id="reset-password-issued" readOnly value={issued} onFocus={(event) => event.target.select()} className={`${inputClass} font-mono`} />
-          <button type="button" onClick={copyPassword} className={buttonClass('secondary')}>
-            <Copy size={15} aria-hidden="true" />{copy === 'copied' ? 'Đã sao chép' : 'Sao chép'}
-          </button>
+          <CopyButton text={issued} label="Sao chép" size="md" onCopied={() => setCopyFailed(false)} onFailed={() => setCopyFailed(true)} />
         </div>
-        {copy === 'failed' && <p role="alert" className="mt-1 text-xs text-[#b23e31]">Không sao chép được. Hãy chọn mật khẩu và sao chép thủ công.</p>}
+        {copyFailed && <p role="alert" className="mt-1 text-xs text-[#b23e31]">Không sao chép được. Hãy chọn mật khẩu và sao chép thủ công.</p>}
         <p className="mt-3 text-xs leading-5 text-[#475569]">Mọi phiên đăng nhập cũ của tài khoản này đã bị đăng xuất.</p>
       </ConfirmationDialog>
     )

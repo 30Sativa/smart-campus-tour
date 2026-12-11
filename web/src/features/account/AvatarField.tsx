@@ -3,6 +3,8 @@ import { ImageUp, Trash2 } from 'lucide-react'
 import { ApiError } from '../../api/client'
 import { CloudinaryUploadError } from '../../api/cloudinary-upload'
 import { AccountAvatar } from '../../components/ui/AccountAvatar'
+import { DropOutline } from '../../components/ui/DropOutline'
+import { dropOverClass, useFileDrop } from '../../components/ui/file-drop'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { notify } from '../../components/ui/toast-store'
 import { readAccountError } from './api/account-api'
@@ -42,9 +44,15 @@ export function AvatarField({ name, avatarUrl }: { name: string; avatarUrl: stri
     })
   }
 
+  // The picture itself takes a dropped file (Lucian #032), beside the picker.
+  const { over, dropProps } = useFileDrop({ disabled: save.isPending, onFiles: (files) => run(files[0]) })
+
   return (
     <div className="flex items-center gap-4" role="group" aria-labelledby="avatar-title">
-      <AccountAvatar name={name} url={avatarUrl} size={72} className="rounded-2xl" />
+      <div {...dropProps} className={`relative shrink-0 rounded-2xl ${dropOverClass(over)}`}>
+        <AccountAvatar name={name} url={avatarUrl} size={72} className="rounded-2xl" />
+        {over && <DropOutline over radius={16} />}
+      </div>
       <div className="min-w-0 flex-1">
         <p id="avatar-title" className="text-[13px] font-semibold text-[#0f172a]">Ảnh đại diện</p>
         <input ref={picker} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" className="sr-only" tabIndex={-1}
@@ -67,7 +75,7 @@ export function AvatarField({ name, avatarUrl }: { name: string; avatarUrl: stri
         {uploading && <progress className="mt-2 h-1.5 w-full" max={100} value={percent ?? 0} aria-label="Tiến độ tải ảnh" />}
         {error
           ? <p role="alert" className="mt-1 text-xs text-[#b23e31]">{error}</p>
-          : <p role="status" className="mt-1 text-xs text-[#64748b]">{uploading ? `Đang tải lên… ${percent}%` : 'JPG, PNG, WebP hoặc HEIC, tối đa 10 MB.'}</p>}
+          : <p role="status" className="mt-1 text-xs text-[#64748b]">{uploading ? `Đang tải lên… ${percent}%` : 'Kéo ảnh vào ô bên cạnh được. JPG, PNG, WebP hoặc HEIC, tối đa 10 MB.'}</p>}
       </div>
     </div>
   )
