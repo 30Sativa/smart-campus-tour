@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   AlertCircle,
   Bot,
   Check,
   Copy,
   Info,
+  Lock,
   MapPin,
   RotateCcw,
-  Sparkles,
   Users,
   Volume2,
 } from 'lucide-react'
@@ -155,7 +155,7 @@ export function AiChatPanel({
           <div className="st-ai__chips">
             {shared
               ? <span className="st-ai__private"><Users size={12} aria-hidden="true" />Màn hình chung</span>
-              : <span className="st-ai__private"><Sparkles size={12} aria-hidden="true" />Riêng tư 1-1</span>}
+              : <span className="st-ai__private"><Lock size={12} aria-hidden="true" />Riêng tư 1-1</span>}
             <span className="st-ai__context" title={`Đang gắn ngữ cảnh: ${contextLabel}`}>
               <MapPin size={12} aria-hidden="true" />
               <span className="sr-only">Đang gắn ngữ cảnh: </span>
@@ -225,8 +225,9 @@ export function AiChatPanel({
                     onClick={() => copyAnswer(msg)}
                     aria-label={copiedId === msg.id ? 'Đã chép câu trả lời' : 'Chép câu trả lời'}
                   >
+                    {/* The Student page keeps its own `.st-msg__act` button; only the check draws itself, as in Lucian #008. */}
                     {copiedId === msg.id
-                      ? <><Check size={12} aria-hidden="true" />Đã chép</>
+                      ? <><Check size={12} aria-hidden="true" className="ui-draw" style={{ '--len': 24 } as CSSProperties} />Đã chép</>
                       : <><Copy size={12} aria-hidden="true" />Chép</>}
                   </button>
                 </div>

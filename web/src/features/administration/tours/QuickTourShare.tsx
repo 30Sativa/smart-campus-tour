@@ -1,14 +1,13 @@
 import { useRef, useState } from 'react'
-import { Copy, Timer } from 'lucide-react'
+import { Timer } from 'lucide-react'
 import { Link } from 'react-router'
 import { panelClass } from '../../../components/ui/ConsolePrimitives'
+import { CopyButton } from '../../../components/ui/CopyButton'
 import { formatTime } from '../../../components/ui/date-time'
-import { buttonClass, inputClass } from '../../../components/ui/ui-classes'
+import { inputClass } from '../../../components/ui/ui-classes'
 import { useNow } from '../../staff/use-now'
 import { quickTourDeadline, representativeTourPath } from './quick-tour'
 import type { TourSummary } from './types'
-
-type CopyState = 'idle' | 'copied' | 'manual'
 
 /**
  * What Staff does right after creating a quick Tour (ADR-0053): give the Representative the Tour's link before the
@@ -21,16 +20,12 @@ export function QuickTourShare({ tour }: {
 }) {
   const now = useNow(1000)
   const input = useRef<HTMLInputElement>(null)
-  const [copy, setCopy] = useState<CopyState>('idle')
+  const [manualCopy, setManualCopy] = useState(false)
   const link = `${window.location.origin}${representativeTourPath(tour.id)}`
   const deadline = quickTourDeadline(tour, now, formatTime)
 
   // The Clipboard API needs a secure context; without it, or when it is refused, the link is selected for Ctrl+C.
-  const manual = () => { input.current?.select(); setCopy('manual') }
-  const copyLink = () => {
-    if (!navigator.clipboard?.writeText) return manual()
-    navigator.clipboard.writeText(link).then(() => setCopy('copied'), manual)
-  }
+  const manual = () => { input.current?.select(); setManualCopy(true) }
 
   return <section className={`${panelClass} mb-3 p-4`} aria-labelledby={`share-${tour.id}`}>
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -46,9 +41,9 @@ export function QuickTourShare({ tour }: {
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
         <label className="sr-only" htmlFor={`share-link-${tour.id}`}>Link để sao chép</label>
         <input ref={input} id={`share-link-${tour.id}`} readOnly value={link} onFocus={event => event.currentTarget.select()} className={`${inputClass} font-mono text-[13px]`} />
-        <button type="button" onClick={copyLink} className={`${buttonClass('secondary', 'sm')} shrink-0`}><Copy size={15} aria-hidden="true" />{copy === 'copied' ? 'Đã sao chép' : 'Sao chép link'}</button>
+        <CopyButton text={link} label="Sao chép link" className="shrink-0" onCopied={() => setManualCopy(false)} onFailed={manual} />
       </div>
-      {copy === 'manual' && <p role="status" className="mt-1.5 text-xs text-[#7d5310]">Trình duyệt không cho sao chép tự động. Link đã được chọn, bấm Ctrl+C để sao chép.</p>}
+      {manualCopy && <p role="status" className="mt-1.5 text-xs text-[#7d5310]">Trình duyệt không cho sao chép tự động. Link đã được chọn, bấm Ctrl+C để sao chép.</p>}
       {/* The countdown line above is the one thing to act on; the full sequence stays folded until asked for. */}
       <details className="mt-3 text-[13px] leading-5">
         <summary className="w-fit cursor-pointer rounded font-semibold text-[#2d719e] hover:text-[#245e84] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]">Xem hướng dẫn</summary>

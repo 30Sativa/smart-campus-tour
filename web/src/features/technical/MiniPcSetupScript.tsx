@@ -1,25 +1,25 @@
-import { Copy } from 'lucide-react'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
-import { copyWithNotice } from '../../components/ui/clipboard'
+import { CopyButton } from '../../components/ui/CopyButton'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { credentialText, scriptText } from './technical-format'
 
 /** What the MiniPC needs about the robot's assigned map; the package fields are null until the map list loads. */
 export type MiniPcSetup = { mapKey: string; frameId: string; mapVersionId: string; packageFileName: string | null; packageSha256: string | null }
 
-/** A value with its copy button. A secret is never echoed in the copy notice. */
-export function CopyValue({ label, value, secret = false }: { label: string; value: string; secret?: boolean }) {
-  const copy = () => copyWithNotice(value, { title: `Đã sao chép ${label}`, detail: secret ? undefined : value })
-  return <span className="flex items-center gap-1.5"><span className="min-w-0 break-all font-mono">{value}</span><button type="button" title={`Sao chép ${label}`} aria-label={`Sao chép ${label}`} className="grid size-6 shrink-0 place-items-center rounded-md text-[#64748b] transition-colors hover:bg-[#f1f5f9] hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]" onClick={() => void copy()}><Copy size={13} aria-hidden="true" /></button></span>
+/**
+ * A value with its copy button. The check on the button is the whole answer, so the one-time key is
+ * never echoed in a notice.
+ */
+export function CopyValue({ label, value }: { label: string; value: string }) {
+  return <span className="flex items-center gap-1.5"><span className="min-w-0 break-all font-mono">{value}</span><CopyButton text={value} kind="ghost" ariaLabel={`Sao chép ${label}`} className="shrink-0" /></span>
 }
 
 /** A shell command on its own line with a copy button. */
 export function CommandLine({ command, copyLabel }: { command: string; copyLabel: string }) {
-  const copy = () => copyWithNotice(command, { title: 'Đã sao chép lệnh', detail: command })
   return (
     <div className="flex items-start gap-2 rounded-md border border-[#e2e8f0] bg-white p-2">
       <code className="min-w-0 flex-1 break-all font-mono text-xs text-[#0f172a]">{command}</code>
-      <button type="button" className={buttonClass('secondary', 'sm')} aria-label={copyLabel} onClick={() => void copy()}><Copy size={13} aria-hidden="true" />Sao chép</button>
+      <CopyButton text={command} label="Sao chép" ariaLabel={copyLabel} />
     </div>
   )
 }
@@ -41,7 +41,7 @@ export function MiniPcSetupScript({ robotCode, secret, onDone }: { robotCode: st
         </li>
         <li className="rounded-md border border-amber-300 bg-amber-50 p-2 text-amber-950">
           <p className="flex flex-wrap items-center gap-2"><span className="font-mono text-xs">{scriptText.labels.credential}</span><span className="rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-semibold">{scriptText.oneTime}</span></p>
-          <CopyValue label={scriptText.labels.credential} value={secret} secret />
+          <CopyValue label={scriptText.labels.credential} value={secret} />
           <p className="text-xs">{scriptText.hiddenInput}</p>
         </li>
       </ol>

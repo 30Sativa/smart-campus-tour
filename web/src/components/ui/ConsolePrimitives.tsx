@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Link } from 'react-router'
-import { AlertCircle, ArrowLeft, ChevronLeft, ChevronRight, LoaderCircle, RefreshCw, RotateCcw, Search, X } from 'lucide-react'
+import { AlertCircle, ArrowLeft, Check, ChevronLeft, ChevronRight, RefreshCw, RotateCcw, Search, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { buttonClass, inputClass } from './ui-classes'
 import { usePageTitle } from './use-page-title'
@@ -62,14 +62,23 @@ export function PageHeader({
 
 
 
+// Lucian UX/UI Prompt #439 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#439
+/** One loading bone: `--i` puts its shimmer a step behind the one above it. */
+const bone = (index: number) => ({ '--i': index }) as CSSProperties
+
+/**
+ * A panel still loading. Port of Lucian #439: instead of one spinner in the
+ * middle, bones hold the shape of the rows that are coming and a light sweeps
+ * along them in order. The element's crossfade into the real content is left
+ * out: the rows arrive with the query, and React swaps this panel for them.
+ */
 export function LoadingPanel({ label = 'Đang tải dữ liệu vận hành…' }: { label?: string }) {
   return (
-    <div
-      className={`${panelClass} flex min-h-40 items-center justify-center gap-2.5 p-6 text-[13px] font-semibold text-[#64748b]`}
-      aria-busy="true"
-    >
-      <LoaderCircle className="animate-spin text-[#2d719e] motion-reduce:animate-none" size={18} aria-hidden="true" />
-      {label}
+    <div className={`${panelClass} min-h-40 space-y-2.5 p-4`} aria-busy="true">
+      <span className="ui-bone block h-4 w-40 rounded-lg" style={bone(0)} />
+      <span className="ui-bone block h-9 rounded-xl" style={bone(1)} />
+      <span className="ui-bone block h-9 rounded-xl" style={bone(2)} />
+      <p className="pt-0.5 text-[13px] font-semibold text-[#64748b]">{label}</p>
     </div>
   )
 }
@@ -87,43 +96,102 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 
 
 
-export function FilterChips<T extends string>({
-  options,
-  value,
-  onChange,
-  label,
-}: {
+// Lucian UX/UI Prompt #019 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#019
+/**
+ * The chips that narrow a list. One of them at a time by default (`value` +
+ * `onChange`); several at once when the page passes `values` + `onToggle`,
+ * which is what the conditions inside `FilterPopover` use.
+ *
+ * A check slides out from the left of a chip that is on (port of Lucian #019),
+ * so "on" is never carried by colour alone.
+ */
+type FilterChipsProps<T extends string> = {
   options: Array<{ value: T; label: string; count?: number }>
-  value: T
-  onChange: (value: T) => void
   label: string
-}) {
+  className?: string
+} & ({ value: T; onChange: (value: T) => void } | { values: T[]; onToggle: (value: T) => void })
+
+export function FilterChips<T extends string>(props: FilterChipsProps<T>) {
+  const { options, label, className = '' } = props
+  const on = (value: T) => ('values' in props ? props.values.includes(value) : props.value === value)
+  const press = (value: T) => {
+    if ('values' in props) props.onToggle(value)
+    else props.onChange(value)
+  }
   return (
-    <div role="group" aria-label={label} className="flex gap-1.5 overflow-x-auto py-0.5">
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          onClick={() => onChange(option.value)}
-          aria-pressed={value === option.value}
-          className={`inline-flex min-h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.96] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] ${
-            value === option.value
-              ? 'border-[#d9e9f5] bg-[#f1f8fe] text-[#285c7d]'
-              : 'border-[#e2e8f0] bg-white text-[#475569] hover:border-[#cbd5e1] hover:text-[#2d3748]'
-          }`}
-        >
-          {option.label}
-          {option.count != null && (
+    <div role="group" aria-label={label} className={`flex gap-1.5 overflow-x-auto py-0.5 ${className}`}>
+      {options.map((option) => {
+        const selected = on(option.value)
+        return (
+          <button
+            key={option.value}
+            type="button"
+            onClick={() => press(option.value)}
+            aria-pressed={selected}
+            className={`inline-flex min-h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-[background-color,color,border-color,transform] duration-200 ease-[cubic-bezier(0.34,1.45,0.64,1)] active:scale-[0.96] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] ${
+              selected
+                ? 'border-[#d9e9f5] bg-[#f1f8fe] text-[#285c7d]'
+                : 'border-[#e2e8f0] bg-white text-[#475569] hover:border-[#cbd5e1] hover:text-[#2d3748]'
+            }`}
+          >
             <span
-              className={`text-[11px] font-semibold tabular-nums ${
-                value === option.value ? 'text-[#285c7d]/75' : 'text-muted'
+              aria-hidden="true"
+              className={`grid h-3.5 place-items-center overflow-hidden transition-[width,margin-left,opacity] duration-[320ms] ease-[cubic-bezier(0.34,1.45,0.64,1)] motion-reduce:transition-none ${
+                selected ? '-ml-0.5 w-3.5 opacity-100' : 'ml-0 w-0 opacity-0'
               }`}
             >
-              {option.count}
+              <Check size={13} strokeWidth={3} />
             </span>
-          )}
-        </button>
-      ))}
+            {option.label}
+            {option.count != null && (
+              <span
+                className={`text-[11px] font-semibold tabular-nums ${selected ? 'text-[#285c7d]/75' : 'text-muted'}`}
+              >
+                {option.count}
+              </span>
+            )}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+
+
+/**
+ * The one toolbar row above a list: the search box first, the page's own main
+ * chips beside it, and at the end of the row whatever opens the rest of the
+ * conditions (`FilterPopover`) and the sort select. Conditions that are on are
+ * printed under the row, then the count line.
+ *
+ * It owns no state: every part is passed in by the page that owns its filters.
+ */
+export function FilterBar({ search, primary, trailing, conditions, note, divider = true, padding = 'px-3 py-2.5', className = '' }: {
+  search?: ReactNode
+  /** The page's main chips, read at a glance beside the search box. */
+  primary?: ReactNode
+  /** The "Lọc" button and the sort select, pushed to the end of the row. */
+  trailing?: ReactNode
+  /** `ActiveFilters` for the conditions switched on; drawn only when there are any. */
+  conditions?: ReactNode
+  /** The count line, e.g. "26 trên 48 đăng ký". */
+  note?: ReactNode
+  /** The rule under the row, for a bar at the head of the list panel. A toolbar that is its own card turns it off. */
+  divider?: boolean
+  /** Inset of the row. A bar that is not inside a panel passes `''` so it lines up with the list under it. */
+  padding?: string
+  className?: string
+}) {
+  return (
+    <div className={`flex flex-col gap-2 ${padding} ${divider ? 'border-b border-[#eef1f4]' : ''} ${className}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        {search && <div className="min-w-44 flex-1 basis-56">{search}</div>}
+        {primary}
+        {trailing && <div className="flex flex-wrap items-center gap-2 sm:ml-auto">{trailing}</div>}
+      </div>
+      {conditions}
+      {note && <p className="text-[11.5px] text-muted">{note}</p>}
     </div>
   )
 }
@@ -228,10 +296,11 @@ export function PageSkeleton() {
       aria-busy="true"
       aria-label="Đang tải trang"
     >
+      {/* The bones sit where the title, the toolbar and the table will be (Lucian #439). */}
       <div className="w-full max-w-[1500px] space-y-4">
-        <div className="h-12 max-w-md animate-pulse rounded-xl bg-[#e2e8f0]" />
-        <div className="h-16 animate-pulse rounded-xl bg-[#e2e8f0]" />
-        <div className="h-72 animate-pulse rounded-xl bg-[#e2e8f0]" />
+        <div className="ui-bone h-12 max-w-md rounded-xl" style={bone(0)} />
+        <div className="ui-bone h-16 rounded-xl" style={bone(1)} />
+        <div className="ui-bone h-72 rounded-xl" style={bone(2)} />
       </div>
     </div>
   )
@@ -330,7 +399,11 @@ function pageWindow(page: number, count: number): Array<number | null> {
  * Page through a list that is already in memory. Shows the range and the
  * total; hides itself when everything fits on one page.
  */
+// Lucian UX/UI Prompt #449 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#449
 export function Pagination({ page, pageCount, total, pageSize, onPage, label }: { page: number; pageCount: number; total: number; pageSize: number; onPage: (page: number) => void; label: string }) {
+  // One pill slides to the page shown and each slot rolls its new figure in
+  // (port of #449), so the eye follows the move instead of re-reading the row.
+  const { containerRef, markerRef } = useSlidingMarker<HTMLDivElement>('pill', page, '[aria-current="page"]')
   if (pageCount <= 1) return null
   const from = (page - 1) * pageSize + 1
   const to = Math.min(total, page * pageSize)
@@ -339,9 +412,12 @@ export function Pagination({ page, pageCount, total, pageSize, onPage, label }: 
       <p className="text-xs text-[#64748b]"><span className="font-semibold text-[#1e293b] tabular-nums">{from}-{to}</span> trên <span className="tabular-nums">{total}</span></p>
       <div className="flex items-center gap-1">
         <button type="button" onClick={() => onPage(page - 1)} disabled={page <= 1} className={buttonClass('ghost', 'sm')} aria-label="Trang trước"><ChevronLeft size={16} aria-hidden="true" /></button>
-        {pageWindow(page, pageCount).map((n, i) => n == null ? <span key={`gap-${i}`} className="px-1 text-[13px] text-[#94a3b8]" aria-hidden="true">…</span> : (
-          <button key={n} type="button" onClick={() => onPage(n)} aria-current={n === page ? 'page' : undefined} className={`grid size-7 place-items-center rounded-[7px] border text-xs font-medium tabular-nums transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.92] motion-reduce:active:scale-100 ${n === page ? 'border-[#d9e9f5] bg-[#f1f8fe] font-semibold text-[#285c7d]' : 'border-[#e2e8f0] bg-white text-[#475569] hover:bg-[#f1f5f9]'}`}>{n}</button>
-        ))}
+        <div ref={containerRef} className="relative flex items-center gap-1">
+          <span ref={markerRef} aria-hidden="true" data-page-marker className="pointer-events-none absolute top-0 left-0 rounded-[7px] bg-[#f1f8fe] opacity-0 shadow-[inset_0_0_0_1px_#d9e9f5]" />
+          {pageWindow(page, pageCount).map((n, i) => n == null ? <span key={`gap-${i}`} className="grid size-7 place-items-center text-[13px] text-[#94a3b8]" aria-hidden="true">…</span> : (
+            <button key={i} type="button" onClick={() => onPage(n)} aria-label={`Trang ${n}`} aria-current={n === page ? 'page' : undefined} className={`relative grid size-7 place-items-center overflow-hidden rounded-[7px] border text-xs font-medium tabular-nums transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.92] motion-reduce:transition-none motion-reduce:active:scale-100 ${n === page ? 'border-transparent bg-transparent font-semibold text-[#285c7d]' : 'border-[#e2e8f0] bg-white text-[#475569] hover:bg-[#f1f5f9]'}`}><span key={n} className="ui-value-in">{n}</span></button>
+          ))}
+        </div>
         <button type="button" onClick={() => onPage(page + 1)} disabled={page >= pageCount} className={buttonClass('ghost', 'sm')} aria-label="Trang sau"><ChevronRight size={16} aria-hidden="true" /></button>
       </div>
     </nav>

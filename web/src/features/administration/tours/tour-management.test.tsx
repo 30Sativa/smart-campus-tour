@@ -445,8 +445,11 @@ describe('live Tour management', () => {
     expect(await screen.findByText('1. Thư viện')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Tạo Tour' })).toBeDisabled()
     // The disabled button says what it still waits for.
-    expect(screen.getByText('Cần: chọn ngày, chọn ca.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Tạo Tour' })).toHaveAccessibleDescription('Cần: chọn ngày, chọn ca.')
+    // Two items or more: a count plus one chip each, not a run-on sentence (Lucian #244).
+    expect(screen.getByText('Cần (2 việc):')).toBeInTheDocument()
+    expect(within(screen.getByText('Cần (2 việc):').parentElement!).getAllByRole('listitem').map((item) => item.textContent))
+      .toEqual(['chọn ngày', 'chọn ca'])
+    expect(screen.getByRole('button', { name: 'Tạo Tour' })).toHaveAccessibleDescription(/Cần \(2 việc\)[\s\S]*chọn ngày[\s\S]*chọn ca/)
     pickDate()
     // Shifts only: no typed time any more (docs/lich-tour-theo-ca.md §3).
     // The card is named by shift, Tour time and availability; the robot hold stays in its visible text.
@@ -457,7 +460,7 @@ describe('live Tour management', () => {
     expect(screen.getByText('Cần: chọn ca.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Giờ khác/ })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Ca sáng/ }))
-    expect(screen.queryByText(/^Cần:/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Cần( \(\d+ việc\))?:/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Tạo Tour' })).toBeEnabled()
     const review = screen.getByRole('region', { name: 'Xem lại trước khi tạo' })
     expect(within(review).getByText('22 phút (tự tính từ thời gian dừng và quãng đường)')).toBeInTheDocument()
@@ -555,17 +558,19 @@ describe('live Tour management', () => {
     api()
     renderAt('/staff/manage/tours/new?kind=quick')
     await screen.findByRole('option', { name: 'Tuyến đã duyệt · 1 điểm dừng' })
-    expect(screen.getByText('Cần: nhập tên Tour, nhập lý do tạo gấp, chọn tuyến, chọn robot, chọn người vận hành.')).toBeInTheDocument()
+    expect(within(screen.getByText('Cần (5 việc):').parentElement!).getAllByRole('listitem').map((item) => item.textContent))
+      .toEqual(['nhập tên Tour', 'nhập lý do tạo gấp', 'chọn tuyến', 'chọn robot', 'chọn người vận hành'])
     fireEvent.change(screen.getByLabelText('Tên Tour'), { target: { value: 'Tour trình diễn' } })
     fireEvent.change(screen.getByLabelText('Tuyến đã chạy thử đạt'), { target: { value: 'revision-2' } })
     await screen.findByRole('option', { name: 'Lan Staff · lan' })
     fireEvent.change(screen.getByLabelText('Người vận hành'), { target: { value: 'staff-1' } })
-    expect(screen.getByText('Cần: nhập lý do tạo gấp, chọn robot.')).toBeInTheDocument()
+    expect(within(screen.getByText('Cần (2 việc):').parentElement!).getAllByRole('listitem').map((item) => item.textContent))
+      .toEqual(['nhập lý do tạo gấp', 'chọn robot'])
     expect(screen.getByRole('button', { name: 'Tạo Tour' })).toHaveAttribute('aria-describedby', 'create-tour-missing')
     await screen.findByRole('option', { name: 'AMR 01 · amr-01' })
     fireEvent.change(screen.getByLabelText('Robot'), { target: { value: 'amr-01' } })
     fireEvent.change(screen.getByLabelText(/Lý do tạo gấp/), { target: { value: 'Đoàn khách.' } })
-    expect(screen.queryByText(/^Cần:/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Cần( \(\d+ việc\))?:/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Tạo Tour' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Tạo Tour' })).not.toHaveAttribute('aria-describedby')
   })
@@ -608,7 +613,7 @@ describe('live Tour management', () => {
     expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).includes('/tours/slots'))).toBe(false)
 
     fireEvent.change(screen.getByLabelText(/Lý do tạo gấp/), { target: { value: 'Trình diễn cho đoàn khách.' } })
-    expect(screen.queryByText(/^Cần:/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Cần( \(\d+ việc\))?:/)).not.toBeInTheDocument()
     // The Tour keeps its own fallback video (group H removed only the POI one); the title says when it is used and
     // it is uploaded, not typed (ADR-0063, covered in fallback-video.test.tsx).
     expect(screen.getByRole('group', { name: 'Video dự phòng khi mất hình trực tiếp (không bắt buộc)' })).toBeInTheDocument()

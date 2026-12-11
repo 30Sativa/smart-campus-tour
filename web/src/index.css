@@ -156,6 +156,144 @@ body {
   .ui-menu-in, .ui-menu-in > * { animation: none; }
 }
 
+/* ── Filter popup, chips and buttons ─────────────────────────────────────────
+   Lucian #475 (morphing popover), #305 (filter panel), #438 (loading to done
+   button), #008 (copy that turns into a check).
+   The filter panel grows out of its own pill (`ui-morph-in`, origin set per
+   placement through `--mo`) and its rows settle in one after another
+   (`ui-morph-row`, `--i`). A condition chip pops in when the condition is
+   switched on (`ui-chip-in`), which the save row's list of what a form still
+   needs reuses for its own chips (TechnicalUi.tsx, Lucian #244).
+   A check draws itself along its own path
+   (`ui-draw`, length in `--len`), and the copy button's sheen crosses it once
+   (`ui-sheen`). Transform, opacity and stroke only, under 350ms. */
+@keyframes ui-morph-in {
+  from { opacity: 0; transform: scale(0.34); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ui-morph-row {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ui-chip-in {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ui-draw { to { stroke-dashoffset: 0; } }
+@keyframes ui-sheen {
+  from { transform: translateX(-140%); }
+  to { transform: translateX(140%); }
+}
+
+.ui-morph-in {
+  transform-origin: var(--mo, calc(100% - 28px) -8px);
+  animation: ui-morph-in 0.28s cubic-bezier(0.34, 1.45, 0.64, 1) backwards;
+}
+.ui-morph-row {
+  animation: ui-morph-row 0.22s cubic-bezier(0.34, 1.45, 0.64, 1) backwards;
+  animation-delay: calc(40ms + var(--i, 0) * 25ms);
+}
+.ui-chip-in { animation: ui-chip-in 0.24s cubic-bezier(0.34, 1.5, 0.64, 1) backwards; }
+.ui-draw {
+  stroke-dasharray: var(--len);
+  stroke-dashoffset: var(--len);
+  animation: ui-draw 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s forwards;
+}
+.ui-sheen { animation: ui-sheen 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* The save button of a form or dialog (components/ui/SubmitButton.tsx, Lucian
+   #438): while it saves it shrinks to a spinning circle, then grows back out to
+   its label. The widths come from the component, which measures its own label;
+   only the curves live here, because the three properties need three of them. */
+.ui-submit {
+  transition:
+    width 0.46s cubic-bezier(0.65, 0, 0.35, 1),
+    background-color 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+    color 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 0.3s cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+.ui-submit-grow { transition-duration: 0.56s, 0.3s, 0.3s, 0.3s, 0.3s, 0.3s; }
+.ui-submit-label { transition: opacity 0.22s ease-out, filter 0.22s ease-out, transform 0.3s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-morph-in, .ui-morph-row, .ui-chip-in, .ui-sheen { animation: none; }
+  .ui-draw { animation: none; stroke-dashoffset: 0; }
+  .ui-submit, .ui-submit-label { transition: none; }
+}
+
+/* ── Notification deck (components/ui/Toaster.tsx, Lucian #435) ──────────────
+   A card springs up from below to where the deck puts it (no `to` frame, so it
+   lands on whatever transform the deck has given it) and its round icon pops
+   while the check draws itself with `ui-draw`. */
+@keyframes ui-toast-in {
+  from { opacity: 0; transform: translateY(84px) scale(0.9); }
+}
+@keyframes ui-toast-icon {
+  from { transform: scale(0.3); }
+}
+.ui-toast-in { animation: ui-toast-in 0.62s cubic-bezier(0.3, 1.42, 0.52, 1) backwards; }
+.ui-toast-icon { animation: ui-toast-icon 0.5s cubic-bezier(0.34, 1.7, 0.5, 1) 0.08s backwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-toast-in { animation: ui-fade 0.14s linear backwards; }
+  .ui-toast-icon { animation: none; }
+}
+
+/* ── Notification bell (components/ui/NotificationBell.tsx, Lucian #074) ─────
+   When the count goes up the bell swings from its hanging point and the number
+   on it pops once, so a new notice is noticed without a sound. */
+@keyframes ui-bell-ring {
+  10% { transform: rotate(18deg); }
+  25% { transform: rotate(-16deg); }
+  40% { transform: rotate(12deg); }
+  55% { transform: rotate(-8deg); }
+  70% { transform: rotate(4deg); }
+}
+@keyframes ui-badge-pop {
+  50% { transform: scale(1.5); }
+}
+.ui-bell-ring {
+  transform-origin: 50% 15%;
+  animation: ui-bell-ring 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ui-badge-pop { animation: ui-badge-pop 0.45s cubic-bezier(0.34, 1.5, 0.64, 1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-bell-ring, .ui-badge-pop { animation: none; }
+}
+
+/* ── Loading bones (components/ui/ConsolePrimitives.tsx, Lucian #439) ────────
+   A bone holds the place and size of what is coming while a light sweeps along
+   it, one bone after another (`--i`), so a loading page keeps its shape. */
+@keyframes ui-bone {
+  from { background-position: 130% 0; }
+  to { background-position: -30% 0; }
+}
+.ui-bone {
+  background-color: #e2e8f0;
+  background-image: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.75) 50%, transparent 70%);
+  background-size: 220% 100%;
+  background-repeat: no-repeat;
+  animation: ui-bone 1.25s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 120ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-bone { animation: none; background-image: none; }
+}
+
+/* ── File drop target (components/ui/file-drop.tsx, Lucian #032) ─────────────
+   While a file is held over a drop target its dashed outline marches round the
+   box, so the target says it is live without moving anything beside it. */
+@keyframes ui-dash-march { to { stroke-dashoffset: -30; } }
+.ui-dash-march { animation: ui-dash-march 0.9s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-dash-march { animation: none; }
+}
+
 /* ── Milestone celebration (components/ui/Celebration.tsx) ───────────────────
    The card pops in, a ring draws round, then the tick; paper pieces fly out
    from behind the ring and fall a little as they fade. */

@@ -172,6 +172,8 @@ describe('Engagement report', () => {
     expect(Math.round(days(first))).toBe(30)
     expect(Math.round(days(second))).toBe(7)
 
+    // The route and outcome conditions live behind the "Lọc" pill (Lucian #475), so open it first.
+    fireEvent.click(screen.getByRole('button', { name: /^Lọc/ }))
     await screen.findByRole('option', { name: 'Tuyến B' })
     fireEvent.change(screen.getByRole('combobox', { name: 'Lọc theo tuyến tham quan' }), { target: { value: 'r-2' } })
     await waitFor(() => expect(requests.at(-1)?.searchParams.get('routeId')).toBe('r-2'))

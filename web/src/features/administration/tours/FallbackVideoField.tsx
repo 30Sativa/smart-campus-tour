@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { Pause, Play, Timer, Trash2, Upload } from 'lucide-react'
 import { ApiError } from '../../../api/client'
+import { DropOutline } from '../../../components/ui/DropOutline'
+import { useFileDrop } from '../../../components/ui/file-drop'
 import { buttonClass, inputClass } from '../../../components/ui/ui-classes'
 import { FallbackVideoUploadError, isUploadedFallbackVideo, uploadFallbackVideo } from './api/fallback-video'
 import { emptyMarkDraft, formatMark, parseMark, type MarkDraft, type MarkStop } from './fallback-video-marks'
@@ -64,7 +66,11 @@ export function FallbackVideoField({ value, onChange, disabled = false, stops, m
   else if (isUploadedFallbackVideo(value)) status = 'Đã có video dự phòng. Học sinh xem qua relay khi mất hình trực tiếp.'
   else status = 'Link hiện tại không phải video đã tải lên nên không phát cho học sinh. Hãy tải video lên để thay.'
 
-  return <div className="block text-sm" role="group" aria-labelledby="fallback-video-title">
+  // The file can be dropped on the field as well as picked (Lucian #032).
+  const { over, dropProps } = useFileDrop({ disabled: disabled || uploading, onFiles: files => void upload(files[0]) })
+
+  return <div {...dropProps} className={`relative block rounded-xl text-sm transition-colors duration-200 motion-reduce:transition-none ${over ? 'bg-[#f1f8fe]' : ''}`} role="group" aria-labelledby="fallback-video-title">
+    {over && <DropOutline over radius={12} />}
     <span id="fallback-video-title">Video dự phòng khi mất hình trực tiếp (không bắt buộc)</span>
     <input ref={picker} type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-msvideo"
       className="sr-only" aria-label="Chọn tệp video dự phòng" tabIndex={-1} disabled={disabled || uploading}
@@ -87,7 +93,7 @@ export function FallbackVideoField({ value, onChange, disabled = false, stops, m
     {uploading && <progress className="mt-2 h-1.5 w-full" max={100} value={phase.percent} aria-label="Tiến độ tải video" />}
     <span role={phase.kind === 'error' ? 'alert' : 'status'}
       className={`mt-1 block text-xs ${phase.kind === 'error' ? 'text-[#b23e31]' : 'text-[#64748b]'}`}>{status}</span>
-    <span className="mt-1 block text-xs text-[#64748b]">MP4/MOV/WebM tối đa 100 MB; nên xuất 720p. Video không lộ địa chỉ cho học sinh.</span>
+    <span className="mt-1 block text-xs text-[#64748b]">Kéo tệp vào đây được. MP4/MOV/WebM tối đa 100 MB; nên xuất 720p. Video không lộ địa chỉ cho học sinh.</span>
     {markable && <FallbackVideoMarks stops={stops!} draft={marks!} onChange={onMarksChange!} preview={preview} disabled={disabled || uploading} />}
   </div>
 }
