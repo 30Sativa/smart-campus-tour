@@ -266,12 +266,12 @@ function AreaActions({ info, title, assignedRobotLabel, onClose, onRetireArea, o
 function OlderVersions({ areaName, versions, label, onOpen }: { areaName: string; versions: MapVersionItem[]; label: (map: MapVersionItem['map']) => string; onOpen: (item: MapVersionItem) => void }) {
   const [open, setOpen] = useState(false)
   const id = useId()
-  const bar = 'absolute top-1/2 left-1/2 -mt-[0.8px] -ml-1 h-[1.6px] w-2 rounded-[2px] transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.34,1.45,0.64,1)] motion-reduce:transition-none'
+  const bar = 'absolute top-1/2 left-1/2 -mt-[0.8px] -ml-1 h-[1.6px] w-2 rounded-[2px] transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none'
   return (
     <div>
       <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)}
         className="group/older mt-1.5 -ml-1.5 inline-flex items-center gap-2 rounded-lg py-[3px] pr-2 pl-1.5 text-[12.5px] font-semibold text-[#5b6b7f] transition-colors duration-150 hover:bg-[#f1f5f9] hover:text-[#334155] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none">
-        <span aria-hidden="true" className={`relative size-[18px] shrink-0 rounded-full transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.34,1.45,0.64,1)] group-active/older:scale-90 motion-reduce:transition-none ${open ? 'bg-[#334155]' : 'bg-[#f1f5f9]'}`}>
+        <span aria-hidden="true" className={`relative size-[18px] shrink-0 rounded-full transition-[transform,background-color] duration-[260ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] group-active/older:scale-90 motion-reduce:transition-none ${open ? 'bg-[#334155]' : 'bg-[#f1f5f9]'}`}>
           <span className={`${bar} ${open ? 'bg-white' : 'bg-[#334155]'}`} />
           <span className={`${bar} ${open ? 'rotate-180 bg-white' : 'rotate-90 bg-[#334155]'}`} />
         </span>
@@ -281,7 +281,7 @@ function OlderVersions({ areaName, versions, label, onOpen }: { areaName: string
         className={`grid transition-[grid-template-rows] duration-[260ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
         <div className="min-h-0 overflow-hidden">
           <ol aria-label={`Phiên bản cũ của ${areaName}`}
-            className={`mt-1 ml-0.5 border-l-2 border-[#f1f5f9] transition-[opacity,transform] duration-[260ms] ease-[cubic-bezier(0.34,1.45,0.64,1)] motion-reduce:transition-none ${open ? 'translate-y-0 opacity-100 delay-[60ms]' : '-translate-y-1.5 opacity-0'}`}>
+            className={`mt-1 ml-0.5 border-l-2 border-[#f1f5f9] transition-[opacity,transform] duration-[260ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${open ? 'translate-y-0 opacity-100 delay-[60ms]' : '-translate-y-1.5 opacity-0'}`}>
             {versions.map(item => (
               <li key={item.map.id} className="flex items-center gap-1.5 py-px pl-3">
                 <button type="button" aria-label={`Xem chi tiết ${label(item.map)}`} onClick={() => onOpen(item)}
