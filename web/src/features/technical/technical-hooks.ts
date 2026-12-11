@@ -88,8 +88,8 @@ export function useMapShortLabel() {
   }, [maps.data, duplicates])
 }
 
-export function usePhysicalRobots(enabled = true) {
-  return useQuery({ queryKey: keys.physicalRobots, queryFn: technicalApi.listPhysicalRobots, enabled })
+export function usePhysicalRobots(enabled = true, refetchInterval: number | false = false) {
+  return useQuery({ queryKey: keys.physicalRobots, queryFn: technicalApi.listPhysicalRobots, enabled, refetchInterval })
 }
 
 /** The robot page only; every picker uses usePhysicalRobots, which leaves deactivated robots out. */

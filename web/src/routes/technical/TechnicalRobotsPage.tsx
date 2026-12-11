@@ -41,12 +41,13 @@ export default function TechnicalRobotsPage() {
   const [filter, setFilter] = useState<RobotFilter>('active')
   const showDeactivated = filter === 'deactivated'
   const [registering, setRegistering] = useState(false)
-  // `?robot=<id>` opens that robot's setup; with `&map=<version>` it opens the map step with that version chosen,
-  // so the map page and the POI and route forms can send someone straight to the one place a map is changed.
+  // `?robot=<id or code>` opens that robot's setup; with `&mapVersion=<version>` (or the older `&map=`) it opens the map
+  // dialog with that version chosen, so the map page and the POI and route forms can send someone straight to the one
+  // place a map is changed.
   const [searchParams, setSearchParams] = useSearchParams()
   const [dialog, setDialog] = useState<Dialog | null>(() => {
     const robotId = searchParams.get('robot')
-    const mapVersionId = searchParams.get('map') ?? undefined
+    const mapVersionId = searchParams.get('mapVersion') ?? searchParams.get('map') ?? undefined
     return robotId ? { view: mapVersionId ? 'map' : 'detail', robotId, mapVersionId } : null
   })
   // No realtime channel carries robot status: while a setup is open it refreshes every 5 s, so the MiniPC connecting
@@ -57,11 +58,11 @@ export default function TechnicalRobotsPage() {
   const [returnTo, setReturnTo] = useState(() => technicalReturnPath(searchParams.get('returnTo')))
   // The link has done its job once its dialog closes; left in the URL, a reload would open the map step again.
   const clearLink = () => {
-    if (!searchParams.has('robot') && !searchParams.has('map') && !searchParams.has('returnTo')) return
-    setSearchParams(current => { const next = new URLSearchParams(current); next.delete('robot'); next.delete('map'); next.delete('returnTo'); return next }, { replace: true })
+    if (!searchParams.has('robot') && !searchParams.has('map') && !searchParams.has('mapVersion') && !searchParams.has('returnTo')) return
+    setSearchParams(current => { const next = new URLSearchParams(current); next.delete('robot'); next.delete('map'); next.delete('mapVersion'); next.delete('returnTo'); return next }, { replace: true })
   }
-  // By id, so an open dialog follows refetches (row version, assignment, connection).
-  const selected = robots.data?.find(robot => robot.id === dialog?.robotId)
+  // By id (or the code a link carried), so an open dialog follows refetches (row version, assignment, connection).
+  const selected = robots.data?.find(robot => robot.id === dialog?.robotId) ?? robots.data?.find(robot => robot.robotCode === dialog?.robotId)
   const showDetail = () => { clearLink(); setDialog(current => current && { view: 'detail', robotId: current.robotId }) }
   const closeDialog = () => { clearLink(); setReturnTo(null); setDialog(null) }
   const strip = selected && returnTo ? <ReturnStrip returnTo={returnTo} robot={selected} /> : undefined
