@@ -59,20 +59,23 @@ public sealed class AccountConcurrencyTests
     }
 
     [SchemaV11Fact]
-    public async Task SecondLogin_RevokesThePreviousSessionsRefreshToken()
+    public async Task FourthLogin_RevokesOnlyTheOldestSessionsRefreshToken()
     {
         await using var database = await InitialAdminSeederTests.EmptySchemaDatabase.CreateAsync();
-        await database.InsertUserAsync(true, username: "single.staff", roles: ["STAFF"]);
+        await database.InsertUserAsync(true, username: "multi.staff", roles: ["STAFF"]);
         await using var provider = Provider(database.ConnectionString);
-        var first = await Send(provider, new LoginCommand("single.staff", InitialAdminSeederTests.Password));
-        var second = await Send(provider, new LoginCommand("single.staff", InitialAdminSeederTests.Password));
+        var first = await Send(provider, new LoginCommand("multi.staff", InitialAdminSeederTests.Password));
+        var second = await Send(provider, new LoginCommand("multi.staff", InitialAdminSeederTests.Password));
+        var third = await Send(provider, new LoginCommand("multi.staff", InitialAdminSeederTests.Password));
+        var fourth = await Send(provider, new LoginCommand("multi.staff", InitialAdminSeederTests.Password));
 
         await Assert.ThrowsAsync<UnauthorizedException>(() => Send(provider, new RefreshSessionQuery(first.RefreshToken)));
-        Assert.Equal(second.RefreshToken, (await Send(provider, new RefreshSessionQuery(second.RefreshToken))).RefreshToken);
+        foreach (var live in new[] { second, third, fourth })
+            Assert.Equal(live.RefreshToken, (await Send(provider, new RefreshSessionQuery(live.RefreshToken))).RefreshToken);
         await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlServer(database.ConnectionString).Options);
         var tokens = await db.RefreshTokens.AsNoTracking().ToListAsync();
-        Assert.Equal(2, tokens.Count);
-        Assert.Single(tokens, token => token.RevokedAt is null);
+        Assert.Equal(4, tokens.Count);
+        Assert.Equal(3, tokens.Count(token => token.RevokedAt is null));
     }
 
     [SchemaV11Fact]

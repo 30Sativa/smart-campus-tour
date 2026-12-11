@@ -90,6 +90,8 @@ GRANT UPDATE (FirstPreviewAt) ON OBJECT::dbo.MappingSessions TO campus_tour_app;
 -- A backend-db-init image built before these four grants lacks them, so the schema-v1.33 tag is promoted again from a
 -- build that carries them; the deployment smoke test refuses a tool without them (THROW 51012).
 GRANT DELETE ON OBJECT::dbo.MapAreas TO campus_tour_app;
+-- v1.35 (ADR-0097 update): remember the active version when retiring an area so restore reopens it first (column-limited UPDATE).
+GRANT UPDATE (ActiveVersionIdAtRetire) ON OBJECT::dbo.MapAreas TO campus_tour_app;
 GRANT DELETE ON OBJECT::dbo.MapVersions TO campus_tour_app;
 GRANT DELETE ON OBJECT::dbo.MappingSessions TO campus_tour_app;
 GRANT DELETE ON OBJECT::dbo.RobotCommands TO campus_tour_app;

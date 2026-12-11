@@ -1,6 +1,6 @@
 import { useLocation } from 'react-router'
 import { useAuthStore } from '../../stores/auth-store'
-import { useLogout } from '../../auth/use-logout'
+import { useLogout, useLogoutAll } from '../../auth/use-logout'
 import { roleLabel } from '../../auth/roles'
 import { useMyAvatarUrl } from '../account/hooks'
 import { RouteView } from '../../components/ui/RouteView'
@@ -27,6 +27,7 @@ export default function AdminShell() {
   const user = useAuthStore((state) => state.user)
   const avatarUrl = useMyAvatarUrl(!!user)
   const handleLogout = useLogout()
+  const handleLogoutAll = useLogoutAll()
   const pageTitle = useCurrentPageTitle()
 
   const current = adminActivePath(location.pathname)
@@ -52,7 +53,7 @@ export default function AdminShell() {
 
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <ConsoleHeader crumbs={crumbs} menuOpen={drawer.open} menuControls="admin-navigation" menuLabel="Mở điều hướng quản trị" onMenu={drawer.openDrawer} menuButtonRef={drawer.menuButtonRef}>
-          <ConsoleAccountMenu avatarUrl={avatarUrl} name={user?.username || 'Quản trị viên'} role={roleLabel(user?.role)} profilePath="/admin/profile" profileCurrent={onProfile} onLogout={handleLogout} onNavigate={drawer.close} />
+          <ConsoleAccountMenu avatarUrl={avatarUrl} name={user?.username || 'Quản trị viên'} role={roleLabel(user?.role)} profilePath="/admin/profile" profileCurrent={onProfile} onLogout={handleLogout} onLogoutAll={handleLogoutAll} onNavigate={drawer.close} />
         </ConsoleHeader>
 
         <main id={CONSOLE_MAIN_ID} tabIndex={-1} className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto focus:outline-none ${softConsoleMain}`}><RouteView /></main>

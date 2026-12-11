@@ -298,6 +298,11 @@ public partial class ApplicationDbContext : DbContext
                 .HasForeignKey(d => d.CreatedByUserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_MapAreas_CreatedByUserId");
+
+            entity.HasOne(d => d.ActiveVersionAtRetire).WithMany()
+                .HasForeignKey(d => d.ActiveVersionIdAtRetire)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_MapAreas_ActiveVersionIdAtRetire");
         });
 
         modelBuilder.Entity<MapDeploymentCheck>(entity =>

@@ -66,7 +66,21 @@ export type MapAreaOption = {
   canDelete?: boolean
 }
 export type MapAreaRetirementResult = { areaKey: string; displayName: string; retiredVersionCount: number }
-export type MapAreaRestoreResult = { areaKey: string; displayName: string; restoredVersion: MapVersion | null }
+export type MapAreaRestoreSkippedVersion = {
+  mapVersionId: string
+  versionNumber: number
+  reason: string
+  conflictAreaName?: string | null
+  conflictVersionNumber?: number | null
+}
+export type MapAreaRestoreResult = {
+  areaKey: string
+  displayName: string
+  restoredVersion: MapVersion | null
+  restoredVersions?: MapVersion[]
+  skippedVersions?: MapAreaRestoreSkippedVersion[]
+  summary?: string
+}
 export type MapAreaDeleteResult = { areaKey: string; displayName: string; deletedVersionCount: number; deletedMappingSessionCount: number }
 export type PhysicalRobotRegistration = { id: string; robotCode: string; displayName: string | null }
 /** ADR-0085: only the name changes; the code stays as the server allocated it. */

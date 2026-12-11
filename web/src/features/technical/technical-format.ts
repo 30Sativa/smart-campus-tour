@@ -452,7 +452,7 @@ export const mappingText = {
     in_tour: 'đang trong Tour',
     no_key: 'chưa cấp khóa',
     assigned: (mapLabel: string) => `đang gán bản đồ ${mapLabel}`,
-    offline: (since: string | null) => since ? `mất kết nối từ ${since}` : 'mất kết nối',
+    offline: (since: string | null) => since ? `mất kết nối từ ${since}` : 'chưa kết nối lần nào',
   },
   /** Beside a robot that can scan, from its last poll. The owner asked for "online" here. */
   online: (ago: string) => `online ${ago}`,
@@ -541,7 +541,9 @@ export const isRobotStartGateCode = (code: string) => code !== 'AREA_MAPPING' &&
 /** One sentence for the reason beside "Bắt đầu quét"; `lastPollAgo` fills the offline one, an unknown code is quoted. */
 export function mappingStartBlockText(code: string, lastPollAgo: string | null): string {
   if (code === 'ROBOT_OFFLINE') {
-    return `Robot mất kết nối${lastPollAgo ? ` (lần cuối ${lastPollAgo})` : ''}. Kiểm robot fleet status trên MiniPC.`
+    return lastPollAgo
+      ? `Robot mất kết nối (lần cuối ${lastPollAgo}). Kiểm robot fleet status trên MiniPC.`
+      : 'Robot chưa kết nối lần nào. Kiểm robot fleet status trên MiniPC.'
   }
   return MAPPING_START_BLOCK[code] ?? `Chưa bắt đầu quét được với robot này.${code === 'UNKNOWN' ? '' : ` Mã lỗi: ${code}.`}`
 }

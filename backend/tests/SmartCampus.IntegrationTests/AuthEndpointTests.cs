@@ -61,7 +61,8 @@ public sealed class AuthEndpointTests
 
             using var missingRefresh = await client.PostAsync("/api/auth/refresh", content: null);
             Assert.Equal(HttpStatusCode.Unauthorized, missingRefresh.StatusCode);
-            AssertRefreshCookieCleared(missingRefresh);
+            // A cookieless refresh must not emit Set-Cookie, so it cannot wipe a concurrent login cookie.
+            Assert.False(missingRefresh.Headers.Contains("Set-Cookie"));
 
             foreach (var username in new[] { " SYSTEM.ADMIN", "SYSTEM.ADMIN ", "SYSTEM ADMIN", "system\tadmin", "system\u00a0admin" })
             {
@@ -162,6 +163,16 @@ public sealed class AuthEndpointTests
             Assert.Equal(HttpStatusCode.Unauthorized, revokedRefresh.StatusCode);
             AssertRefreshCookieCleared(revokedRefresh);
 
+            using var sameSiteLoginRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
+            {
+                Content = JsonContent.Create(new { username = Username, password = Password })
+            };
+            sameSiteLoginRequest.Headers.Add("Sec-Fetch-Site", "same-site");
+            using var sameSiteLogin = await client.SendAsync(sameSiteLoginRequest);
+            Assert.Equal(HttpStatusCode.OK, sameSiteLogin.StatusCode);
+            var sameSiteCookie = Assert.Single(sameSiteLogin.Headers.GetValues("Set-Cookie"));
+            Assert.Contains("SameSite=Lax", sameSiteCookie, StringComparison.OrdinalIgnoreCase);
+
             using var secondLogin = await client.PostAsJsonAsync(
                 "/api/auth/login",
                 new { username = Username, password = Password });
@@ -176,6 +187,35 @@ public sealed class AuthEndpointTests
             using var expiredRefresh = await client.SendAsync(expiredRefreshRequest);
             Assert.Equal(HttpStatusCode.Unauthorized, expiredRefresh.StatusCode);
             AssertRefreshCookieCleared(expiredRefresh);
+
+            using var anonymousLogoutAll = await client.PostAsync("/api/auth/logout-all", content: null);
+            Assert.Equal(HttpStatusCode.Unauthorized, anonymousLogoutAll.StatusCode);
+
+            using var deviceOne = await client.PostAsJsonAsync(
+                "/api/auth/login", new { username = Username, password = Password });
+            Assert.Equal(HttpStatusCode.OK, deviceOne.StatusCode);
+            var deviceOneBody = await deviceOne.Content.ReadFromJsonAsync<AuthResponse>();
+            var deviceOneCookie = Assert.Single(deviceOne.Headers.GetValues("Set-Cookie")).Split(';', 2)[0];
+
+            using var deviceTwo = await client.PostAsJsonAsync(
+                "/api/auth/login", new { username = Username, password = Password });
+            Assert.Equal(HttpStatusCode.OK, deviceTwo.StatusCode);
+            var deviceTwoCookie = Assert.Single(deviceTwo.Headers.GetValues("Set-Cookie")).Split(';', 2)[0];
+
+            using var logoutAllRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/logout-all");
+            logoutAllRequest.Headers.Authorization = new("Bearer", deviceOneBody!.AccessToken);
+            logoutAllRequest.Headers.Add("Cookie", deviceOneCookie);
+            using var logoutAll = await client.SendAsync(logoutAllRequest);
+            Assert.Equal(HttpStatusCode.NoContent, logoutAll.StatusCode);
+            AssertRefreshCookieCleared(logoutAll);
+
+            foreach (var revokedCookie in new[] { deviceOneCookie, deviceTwoCookie })
+            {
+                using var check = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh");
+                check.Headers.Add("Cookie", revokedCookie);
+                using var checkResponse = await client.SendAsync(check);
+                Assert.Equal(HttpStatusCode.Unauthorized, checkResponse.StatusCode);
+            }
         }
         finally
         {

@@ -13,29 +13,98 @@ public sealed class RestoreMapAreaCommandHandler(IMapAreaLifecycleRepository are
     {
         var area = await areas.LockAreaAsync(command.AreaKey, cancellationToken)
             ?? throw new NotFoundException("Map area", (object)command.AreaKey);
-        var newest = (await areas.ListAreaVersionsAsync(command.AreaKey, cancellationToken))
-            .Where(version => version.RetiredAt is not null).MaxBy(version => version.VersionNumber);
-        if (newest is null) return new(command.AreaKey, area.DisplayName, null);
+        var retired = (await areas.ListAreaVersionsAsync(command.AreaKey, cancellationToken))
+            .Where(version => version.RetiredAt is not null)
+            .OrderByDescending(version => version.VersionNumber)
+            .ToArray();
+        if (retired.Length == 0)
+            return new(command.AreaKey, area.DisplayName, null, [], [], "Khu vực không có phiên bản nào đang ngừng.");
 
-        // The same two locks the single-version reopen takes.
-        await maps.LockMapPreparationStateAsync(newest.Id, cancellationToken);
-        var (found, retiredAt) = await maps.LockMapVersionRowAsync(newest.Id, cancellationToken);
-        if (!found) throw new NotFoundException("Map version", newest.Id);
-        if (retiredAt is not null)
+        // Prefer the version that was active when the area was retired; fall back to the newest reopenable retired version.
+        var candidates = BuildCandidates(retired, area.ActiveVersionIdAtRetire);
+        var now = timeProvider.GetUtcNow();
+        var restoredVersions = new List<MapVersionView>();
+        var skippedVersions = new List<MapAreaRestoreSkippedVersion>();
+
+        foreach (var candidate in candidates)
         {
-            var now = timeProvider.GetUtcNow();
-            await MapRetirement.ApplyReopenAsync(maps, newest.Id, command.ActorUserId, retiredAt, now, cancellationToken);
+            await maps.LockMapPreparationStateAsync(candidate.Id, cancellationToken);
+            var (found, retiredAt) = await maps.LockMapVersionRowAsync(candidate.Id, cancellationToken);
+            if (!found || retiredAt is null) continue;
+
+            var conflict = await MapRetirement.TryApplyReopenAsync(maps, candidate.Id, command.ActorUserId, retiredAt, now, cancellationToken);
+            if (conflict is not null)
+            {
+                skippedVersions.Add(new MapAreaRestoreSkippedVersion(
+                    candidate.Id,
+                    candidate.VersionNumber,
+                    $"trùng gói {conflict.AreaDisplayName} · v{conflict.VersionNumber}",
+                    conflict.AreaDisplayName,
+                    conflict.VersionNumber));
+                continue;
+            }
+
+            restoredVersions.Add(await MapRetirementView.LoadAsync(maps, candidate.Id, cancellationToken));
+            await areas.SetActiveVersionIdAtRetireAsync(command.AreaKey, null, cancellationToken);
+            break;
+        }
+
+        var summary = FormatSummary(restoredVersions, skippedVersions);
+        if (restoredVersions.Count > 0 || skippedVersions.Count > 0)
+        {
             areas.AddAuditLog(new AuditLog
             {
                 ActorUserId = command.ActorUserId,
                 Action = MapAreaLifecycleCodes.RestoredAudit,
                 EntityType = "MapArea",
                 EntityId = command.AreaKey,
-                ResultCode = "RESTORED",
-                DataJson = JsonSerializer.Serialize(new { displayName = area.DisplayName, mapVersionId = newest.Id, newest.VersionNumber }),
+                ResultCode = restoredVersions.Count > 0 ? "RESTORED" : "SKIPPED",
+                DataJson = JsonSerializer.Serialize(new
+                {
+                    displayName = area.DisplayName,
+                    restoredVersions = restoredVersions.Select(item => new { mapVersionId = item.Id, item.VersionNumber }).ToArray(),
+                    skippedVersions = skippedVersions.Select(item => new
+                    {
+                        mapVersionId = item.MapVersionId,
+                        item.VersionNumber,
+                        item.Reason,
+                        item.ConflictAreaName,
+                        item.ConflictVersionNumber
+                    }).ToArray(),
+                    summary
+                }),
                 OccurredAt = now
             });
         }
-        return new(command.AreaKey, area.DisplayName, await MapRetirementView.LoadAsync(maps, newest.Id, cancellationToken));
+
+        return new(command.AreaKey, area.DisplayName, restoredVersions.FirstOrDefault(), restoredVersions, skippedVersions, summary);
+    }
+
+    private static IReadOnlyList<MapAreaVersionState> BuildCandidates(
+        IReadOnlyList<MapAreaVersionState> retiredDescending, Guid? preferredId)
+    {
+        if (preferredId is not { } targetId) return retiredDescending;
+        var preferred = retiredDescending.FirstOrDefault(version => version.Id == targetId);
+        if (preferred is null) return retiredDescending;
+        return [preferred, .. retiredDescending.Where(version => version.Id != targetId)];
+    }
+
+    private static string FormatSummary(
+        IReadOnlyList<MapVersionView> restored, IReadOnlyList<MapAreaRestoreSkippedVersion> skipped)
+    {
+        var openedText = restored.Count > 0
+            ? string.Join(", ", restored.Select(item => $"v{item.VersionNumber}"))
+            : null;
+        var skippedText = skipped.Count > 0
+            ? string.Join(", ", skipped.Select(item => $"v{item.VersionNumber} ({item.Reason})"))
+            : null;
+
+        if (openedText is not null && skippedText is not null)
+            return $"đã mở: {openedText}; bỏ qua: {skippedText}";
+        if (openedText is not null)
+            return $"đã mở: {openedText}";
+        if (skippedText is not null)
+            return $"đã mở: không có; bỏ qua: {skippedText}";
+        return "Khu vực không có phiên bản nào đang ngừng.";
     }
 }

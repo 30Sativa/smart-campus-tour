@@ -42,7 +42,7 @@ tool() {
 sql() { tool --entrypoint /opt/mssql-tools18/bin/sqlcmd "$db_init_image" -S sqlserver -U sa -C -b -l 30 -r 1 "$@"; }
 query() { sql -d SmartCampusTourV11 -h -1 -W -Q "SET NOCOUNT ON; $1" | tr -d '\r'; }
 # Exactly the invocation used by deploy/upgrade-db-schema-ec2.sh; extra docker args inject test faults.
-upgrade() { tool "$@" --entrypoint /bin/bash "$db_init_image" /deployment/upgrade-db.sh --upgrade-to-v1.34; }
+upgrade() { tool "$@" --entrypoint /bin/bash "$db_init_image" /deployment/upgrade-db.sh --upgrade-to-v1.35; }
 check_only() { tool --entrypoint /bin/bash "$db_init_image" /deployment/init-db.sh --check-only; }
 
 for attempt in $(seq 1 60); do
@@ -1354,8 +1354,9 @@ before_v134=$(data_except_tours)
 if check_only > "$scratch/v134-before.log" 2>&1; then fail 'Read-only gate accepted v1.33 without the v1.34 route robot test objects.'; fi
 upgrade > "$scratch/v134.log" 2>&1 || { cat "$scratch/v134.log" >&2; fail 'v1.33 to v1.34 upgrade failed.'; }
 grep -q 'Applying additive database patch: patches/upgrade-v1.33-to-v1.34-route-robot-test.sql' "$scratch/v134.log" || fail 'v1.33 database missed the v1.34 patch.'
-[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v134.log") == 1 ]] || fail 'v1.33 database received an unrelated schema patch.'
-[[ $(markers) == "1.34|$v133_hash" && $(data_except_tours) == "$before_v134" ]] || fail 'Route robot test patch changed business data or the bootstrap hash.'
+grep -q 'Applying additive database patch: patches/upgrade-v1.34-to-v1.35-map-area-restore-version.sql' "$scratch/v134.log" || fail 'v1.33 database missed the v1.35 patch.'
+[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v134.log") == 2 ]] || fail 'v1.33 database received an unexpected number of schema patches.'
+[[ $(markers) == "1.35|$v133_hash" && $(data_except_tours) == "$before_v134" ]] || fail 'Route robot test patch changed business data or the bootstrap hash.'
 [[ $(query "SELECT CONCAT(
     (SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.PoiCheckRuns') AND name=N'PhotoRef' AND is_nullable=1), '|',
     (SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.RouteTestRuns') AND name=N'VerificationMethod' AND is_nullable=1), '|',
@@ -1406,12 +1407,41 @@ after_v134=$(all_data)
 upgrade > "$scratch/v134-rerun.log" 2>&1 || { cat "$scratch/v134-rerun.log" >&2; fail 'v1.34 regrant failed.'; }
 grep -q 'completing runtime and credential-provisioning grants only, no DDL or backfill' "$scratch/v134-rerun.log" || fail 'v1.34 database did not use the regrant path.'
 if grep -q 'Applying additive database patch: patches/' "$scratch/v134-rerun.log"; then fail 'v1.34 regrant reapplied a schema patch.'; fi
-[[ $(all_data) == "$after_v134" && $(markers) == "1.34|$v133_hash" ]] || fail 'v1.34 regrant changed data or markers.'
+[[ $(all_data) == "$after_v134" && $(markers) == "1.35|$v133_hash" ]] || fail 'v1.34 regrant changed data or markers.'
 check_only > "$scratch/v134-check.log" 2>&1 || { cat "$scratch/v134-check.log" >&2; fail 'Read-only gate rejected the v1.34 database.'; }
 query "GRANT UPDATE (DistanceErrorM) ON OBJECT::dbo.RobotLegEvidence TO campus_tour_app;" >/dev/null
 if check_only > "$scratch/v134-broad.log" 2>&1; then fail 'Read-only gate accepted an UPDATE grant on RobotLegEvidence.'; fi
 grep -q 'Runtime route robot test and POI check photo grants are incomplete or too broad' "$scratch/v134-broad.log" || { cat "$scratch/v134-broad.log" >&2; fail 'Broader RobotLegEvidence grant was not refused clearly.'; }
 query "REVOKE UPDATE (DistanceErrorM) ON OBJECT::dbo.RobotLegEvidence FROM campus_tour_app;" >/dev/null
 check_only > "$scratch/v134-check2.log" 2>&1 || { cat "$scratch/v134-check2.log" >&2; fail 'Read-only gate rejected the restored v1.34 database.'; }
+
+
+# 29. A deployed v1.34 database receives only the map area restore version patch (v1.35, ADR-0097 update).
+v134_hash=$(tool --entrypoint /bin/bash "$db_init_image" -c "sed 's/\r$//' /database/smart-campus-tour-schema-v1.34.sql | sha256sum | cut -d ' ' -f 1")
+sql -d master -Q 'DROP DATABASE SmartCampusTourV11; CREATE DATABASE SmartCampusTourV11;'
+sql -d SmartCampusTourV11 <<SQL
+:r /database/smart-campus-tour-schema-v1.34.sql
+:r /database/smart-campus-tour-permissions.sql
+CREATE USER smartcampus_api FOR LOGIN smartcampus_api;
+ALTER ROLE campus_tour_app ADD MEMBER smartcampus_api;
+EXEC sys.sp_addextendedproperty @name=N'CampusTourBootstrapHash', @value=N'$v134_hash';
+EXEC sys.sp_addextendedproperty @name=N'CampusTourSchemaVersion', @value=N'1.34';
+GO
+SQL
+before_v135=$(data_except_tours)
+if check_only > "$scratch/v135-before.log" 2>&1; then fail 'Read-only gate accepted v1.34 without the v1.35 ActiveVersionIdAtRetire column.'; fi
+upgrade > "$scratch/v135.log" 2>&1 || { cat "$scratch/v135.log" >&2; fail 'v1.34 to v1.35 upgrade failed.'; }
+grep -q 'Applying additive database patch: patches/upgrade-v1.34-to-v1.35-map-area-restore-version.sql' "$scratch/v135.log" || fail 'v1.34 database missed the v1.35 patch.'
+[[ $(grep -c 'Applying additive database patch: patches/' "$scratch/v135.log") == 1 ]] || fail 'v1.34 database received an unrelated schema patch.'
+[[ $(markers) == "1.35|$v134_hash" && $(data_except_tours) == "$before_v135" ]] || fail 'v1.35 patch changed business data or the bootstrap hash.'
+[[ $(query "EXECUTE AS USER=N'smartcampus_api'; SELECT CONCAT(
+    COALESCE(HAS_PERMS_BY_NAME(N'dbo.MapAreas',N'OBJECT',N'UPDATE',N'ActiveVersionIdAtRetire',N'COLUMN'),0),
+    COALESCE(HAS_PERMS_BY_NAME(N'dbo.MapAreas',N'OBJECT',N'UPDATE',N'DisplayName',N'COLUMN'),0),
+    COALESCE(HAS_PERMS_BY_NAME(N'dbo.MapAreas',N'OBJECT',N'UPDATE'),0)); REVERT;") == 100 ]] ||
+  fail 'Runtime v1.35 MapAreas.ActiveVersionIdAtRetire grant is not least-privilege.'
+query "REVOKE UPDATE (ActiveVersionIdAtRetire) ON OBJECT::dbo.MapAreas FROM campus_tour_app;" >/dev/null
+if check_only > "$scratch/v135-grants.log" 2>&1; then fail 'Read-only gate accepted missing MapAreas UPDATE (ActiveVersionIdAtRetire).'; fi
+upgrade > "$scratch/v135-rerun.log" 2>&1 || { cat "$scratch/v135-rerun.log" >&2; fail 'v1.35 regrant failed.'; }
+check_only > "$scratch/v135-check.log" 2>&1 || { cat "$scratch/v135-check.log" >&2; fail 'Read-only gate rejected the v1.35 database.'; }
 
 echo 'PASS: real DB tool upgrade preserves data, recovers from a failed grant after the v1.25 marker, reruns idempotently, rejects missing Robot INSERT, CredentialHash UPDATE or map-assignment UPDATE in read-only check-only, restores reviewed Robot grants through the existing v1.8 regrant, keeps credential provisioning column-limited, and refuses unknown snapshots or incomplete structure.'
