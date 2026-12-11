@@ -120,6 +120,14 @@ all_data() {
 # v1.21 adds three nullable MapVersions columns with the same effect on BINARY_CHECKSUM(*), so MapVersions is compared
 # over every column except those three. v1.29 adds Source (UPLOAD for every existing version) and the four nullable
 # scan/edit source columns (ADR-0092), left out the same way.
+# v1.35 adds the nullable MapAreas.ActiveVersionIdAtRetire column with the same effect on BINARY_CHECKSUM(*), so
+# MapAreas is compared over every column except it.
+map_areas_data() {
+  query "DECLARE @cols nvarchar(max) = (SELECT STRING_AGG(CONVERT(nvarchar(max), QUOTENAME(name)), N',') WITHIN GROUP (ORDER BY column_id)
+      FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.MapAreas') AND name NOT IN (N'ActiveVersionIdAtRetire'));
+    DECLARE @sql nvarchar(max) = N'SELECT N''MapAreas'' AS t, COUNT_BIG(*) AS n, CHECKSUM_AGG(BINARY_CHECKSUM(' + @cols + N')) AS c FROM dbo.MapAreas;';
+    EXEC sys.sp_executesql @sql;"
+}
 map_versions_data() {
   query "DECLARE @cols nvarchar(max) = (SELECT STRING_AGG(CONVERT(nvarchar(max), QUOTENAME(name)), N',') WITHIN GROUP (ORDER BY column_id)
       FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.MapVersions') AND name NOT IN (N'RetiredAt', N'RetiredByUserId', N'RetirementReason',
@@ -172,13 +180,14 @@ route_vote_columns_data() {
   done
 }
 data_except_tours() {
-  all_data | grep -v '^Tours[[:space:]]' | grep -v '^MapVersions[[:space:]]' | grep -v '^RouteRevisionStops[[:space:]]' |
+  all_data | grep -v '^Tours[[:space:]]' | grep -v '^MapAreas[[:space:]]' | grep -v '^MapVersions[[:space:]]' | grep -v '^RouteRevisionStops[[:space:]]' |
     grep -v '^PoiNarrationRevisions[[:space:]]' | grep -v '^PoiNarrationRequestReceipts[[:space:]]' | grep -v '^PoiProposals[[:space:]]' |
     grep -v '^Users[[:space:]]' | grep -v '^RouteRevisions[[:space:]]' | grep -v '^RouteTestRuns[[:space:]]' |
     grep -v '^TourStopVisits[[:space:]]' | grep -v '^TourStopVotes[[:space:]]' | grep -v '^TourStopLocks[[:space:]]' | grep -v '^TourOperatorPresence[[:space:]]' |
     grep -v '^MapDeploymentChecks[[:space:]]' | grep -v '^PoiVerificationRecords[[:space:]]' |
     grep -v '^RobotCommands[[:space:]]' | grep -v '^RobotMapLoads[[:space:]]' | grep -v '^MappingSessions[[:space:]]' | grep -v '^PoiCheckRuns[[:space:]]' |
     grep -v '^Robots[[:space:]]' | grep -v '^RouteRobotTestRuns[[:space:]]' | grep -v '^RouteRobotTestLegs[[:space:]]' | grep -v '^RobotLegEvidence[[:space:]]'
+  map_areas_data
   map_versions_data
   route_revision_stops_data
   poi_proposals_data
