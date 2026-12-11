@@ -30,8 +30,17 @@ public sealed class GetStudentRobotPositionQueryHandler(IStudentAccessRepository
             .FirstOrDefault(item => string.Equals(item.Robot.RobotCode, robotCode, StringComparison.Ordinal));
         if (snapshot?.Report.Pose is not { } pose) return null;
         return new StudentRobotPosition(pose.X, pose.Y, pose.Yaw, HeadYaw(pose.Yaw, head.GetStatus(robotCode)),
-            !FleetSyncFreshness.IsFresh(snapshot, now, fleet), pose.CapturedAt, snapshot.Report.MapKey);
+            !FleetSyncFreshness.IsFresh(snapshot, now, fleet), pose.CapturedAt, snapshot.Report.MapKey,
+            FreshPlannedPath(snapshot, now, fleet));
     }
+
+    /// <summary>
+    /// ADR-0082 freshness, the same rule the Staff projection marks <c>plannedPathFresh</c> with: the plan (its own or one
+    /// carried over on the same leg) only while its capture is within <c>PoseFreshness</c>; an old plan is left out.
+    /// </summary>
+    public static IReadOnlyList<FleetPathPoint>? FreshPlannedPath(FleetTelemetrySnapshot snapshot, DateTimeOffset now,
+        FleetSyncSettings fleet) =>
+        snapshot.PlannedPath is { } path && now - path.CapturedAt <= fleet.PoseFreshness ? path.Points : null;
 
     /// <summary>The robot's yaw plus the head PAN angle (ADR-0045: positive left), wrapped to (-π, π].</summary>
     public static double? HeadYaw(double robotYaw, Features.FleetHead.HeadRobotStatus status)

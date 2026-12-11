@@ -2252,7 +2252,11 @@ reported a pose; otherwise data is null (200). `yaw`/`headYaw` are radians,
 counter-clockwise; `headYaw` is the robot yaw plus the ADR-0045 head PAN angle
 (positive left), null unless the head channel is connected with a referenced PAN.
 `at` is the pose capture time; `mapKey` is the report's. `stale` follows
-`FleetSyncFreshness`; no robot code, address or technical status. One session query,
+`FleetSyncFreshness`; no robot code, address or technical status. Since 2026-12-11
+(additive, ADR-0091 update "the robot's way to its next stop") it also carries
+`plannedPath`: the ADR-0082 Nav2 plan points `[{ x, y }]` in the same map frame
+(its own or carried over on the same leg), null unless captured within
+`FleetSync:PoseFreshnessSeconds`, the rule behind the Staff `plannedPathFresh`. One session query,
 one Tour/robot query and the in-memory telemetry store per call. Implementation:
 `Features/StudentTour/GetStudentRobotPositionQuery.cs`, `EfStudentRobotPositionReader`,
 `StudentTourController.RobotPosition`. The web polls it

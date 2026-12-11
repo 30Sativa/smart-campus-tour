@@ -52,6 +52,11 @@ Fleet Sync v1 reported only the pose; nothing carried the plan to the backend or
    backend holds only from ACKed reports and forgets it on stream rotation or an uncertain skip, so it sends the path
    again whenever it is unsure. `planned_path_resend_sec: 0` sends the path with every report.
 
+6. **Viewers** (ADR-0091 update 11/12/2026). The Student `robot-position` read of the Tour's own robot carries the
+   points of a fresh path (within `PoseFreshness`) as `plannedPath`, and the Viewer Twin draws it from the robot to
+   the stop the Tour drives to by the rule in item 4. A stale path is left out rather than drawn faded: the Viewer
+   then sees the straight line to the stop. No capture time, leg or other robot field is exposed.
+
 ## Consequences
 
 - Staff see the real planned route, including replans around obstacles the global costmap knows. Obstacles seen only

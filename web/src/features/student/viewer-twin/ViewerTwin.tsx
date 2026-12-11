@@ -5,6 +5,7 @@ import { twinFrameloop, useTwinVisibility } from '../../digital-twin/frameloop'
 import { useRobotTrails, type ScenePoint } from '../../digital-twin/trail'
 import { visibleAspect, type TwinViewInset } from '../../digital-twin/view-inset'
 import type { TwinFocus, TwinScreenPoint, TwinStopVote } from '../../digital-twin/TwinScene'
+import type { TwinLead } from '../../digital-twin/LeadPath'
 import { useStable } from '../../staff/use-stable'
 import { useBallot } from '../../tour-vote/use-ballot'
 import { VOTE_PAUSED_TEXT, voteRefusal, type BallotLockedStop, type TourBallot } from '../../tour-vote/vote'
@@ -12,7 +13,7 @@ import type { ViewerRobotPosition } from '../invitation/student-tour-view'
 import type { PoiDetail } from '../student-types'
 import { StopCard } from './StopCard'
 import {
-  VIEWER_ROBOT_ID, ballotStopId, countdownFraction, framePoints, placedPois, twinCalibrated, viewerModelKey, stopStatesOf, viewerStopViews, viewerTwinRobot, viewerTwinRoute, voteColumnsOf,
+  VIEWER_ROBOT_ID, ballotStopId, countdownFraction, framePoints, placedPois, twinCalibrated, viewerModelKey, stopStatesOf, viewerLeadPoints, viewerStopViews, viewerTwinRobot, viewerTwinRoute, voteColumnsOf,
   type PlacedPoi,
 } from './viewer-twin-model'
 
@@ -50,6 +51,8 @@ export type ViewerTwinProps = {
   onToggle: () => void
   currentPoiId?: string | null
   nextPoiId?: string | null
+  /** The stop the robot is driving to now, null while it stands at a stop: its way there is drawn on the map. */
+  leadPoiId?: string | null
   /** The Tour robot (`useViewerRobotPosition`); absent before the Tour, which draws the route only. */
   robot?: { position: ViewerRobotPosition | null; samplePose: (now: number) => MapPose | null }
   /** Seconds between drawn frames, for the slow-device guard. */
@@ -76,7 +79,7 @@ export type ViewerTwinProps = {
  * commands the robot. Collapsed, the 3D scene is not mounted and its model is not downloaded.
  */
 export function ViewerTwin({
-  tourId, pois, mapKey, ballot, locked, shared, onAskAi, collapsed, onToggle, currentPoiId = null, nextPoiId = null, robot, onFrameDelta,
+  tourId, pois, mapKey, ballot, locked, shared, onAskAi, collapsed, onToggle, currentPoiId = null, nextPoiId = null, leadPoiId = null, robot, onFrameDelta,
   preview = false, journey, title = 'Bản đồ 3D', closeLabel, variant = 'card', onRobotScreen, viewInset,
 }: ViewerTwinProps) {
   const scene = mapConfigFor(mapKey)?.scene
@@ -95,7 +98,7 @@ export function ViewerTwin({
     {!collapsed && (!calibrated || !scene || !mapKey
       ? <p className="st-vt__notice" role="status">Tuyến này chưa có bản đồ 3D đã hiệu chỉnh, bạn xem vị trí robot trên bản đồ 2D nhé.</p>
       : <ViewerTwinStage tourId={tourId} pois={pois} mapKey={mapKey} scene={scene} ballot={ballot} locked={locked} shared={shared}
-        onAskAi={onAskAi} currentPoiId={currentPoiId} nextPoiId={nextPoiId} robot={preview ? undefined : robot} onFrameDelta={onFrameDelta} preview={preview} journey={preview ? journey : undefined}
+        onAskAi={onAskAi} currentPoiId={currentPoiId} nextPoiId={nextPoiId} leadPoiId={preview ? null : leadPoiId} robot={preview ? undefined : robot} onFrameDelta={onFrameDelta} preview={preview} journey={preview ? journey : undefined}
         onRobotScreen={stageView ? onRobotScreen : undefined} viewInset={stageView ? viewInset : undefined} onClose={stageView ? onToggle : undefined} closeLabel={close} />)}
   </section>
 }
@@ -107,10 +110,11 @@ type StageProps = Omit<ViewerTwinProps, 'collapsed' | 'onToggle' | 'title' | 'ma
   scene: NonNullable<NonNullable<ReturnType<typeof mapConfigFor>>['scene']>
   currentPoiId: string | null
   nextPoiId: string | null
+  leadPoiId: string | null
   preview: boolean
 }
 
-function ViewerTwinStage({ tourId, pois, mapKey, scene, ballot, locked, shared, onAskAi, currentPoiId, nextPoiId, robot, onFrameDelta, preview, journey, onRobotScreen, viewInset, onClose, closeLabel }: StageProps) {
+function ViewerTwinStage({ tourId, pois, mapKey, scene, ballot, locked, shared, onAskAi, currentPoiId, nextPoiId, leadPoiId, robot, onFrameDelta, preview, journey, onRobotScreen, viewInset, onClose, closeLabel }: StageProps) {
   const vote = useBallot(tourId, preview ? null : ballot)
   const [view, setView] = useState<TwinView>(preview ? 'wide' : 'follow')
   const following = view !== 'wide'
@@ -121,7 +125,12 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, ballot, locked, shared, 
   const views = viewerStopViews(pois, preview ? null : ballot, preview ? [] : locked, preview ? null : currentPoiId, preview ? null : nextPoiId)
   const placed = placedPois(pois)
   const viewsKey = JSON.stringify(views)
-  const route = useStable(viewerTwinRoute(placed, views, scene), `${JSON.stringify(placed.map(poi => [poi.id, poi.title, poi.mapPose]))}|${viewsKey}`)
+  const position = robot?.position ?? null
+  const samplePose = robot?.samplePose
+  // The leg the robot drives now: from the robot to the stop it will stop at. It goes once the robot is at the stop.
+  const leadPoi = leadPoiId ? placed.find(poi => poi.id === leadPoiId) ?? null : null
+  const leadPoints = viewerLeadPoints(leadPoi, position, mapKey)
+  const route = useStable(viewerTwinRoute(placed, views, scene, leadPoints !== null), `${JSON.stringify(placed.map(poi => [poi.id, poi.title, poi.mapPose]))}|${viewsKey}|${leadPoints !== null}`)
   const stopStates = useStable(stopStatesOf(views), viewsKey)
   const inset = useStable(viewInset ?? null, viewInset ? `${viewInset.top},${viewInset.right},${viewInset.bottom},${viewInset.left}` : '')
   // A shot of several points fits the part of the screen the page's panels leave uncovered: its shape, and its height
@@ -135,8 +144,6 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, ballot, locked, shared, 
   }
   const voteColumns = useStable(voteColumnsOf(views), viewsKey)
 
-  const position = robot?.position ?? null
-  const samplePose = robot?.samplePose
   const twinRobot = useMemo(() => samplePose ? viewerTwinRobot(position, samplePose, mapKey, scene) : null, [position, samplePose, mapKey, scene])
   const robots = useMemo(() => twinRobot ? [twinRobot] : [], [twinRobot])
   const point: ScenePoint | null = twinRobot && position ? (() => {
@@ -231,6 +238,15 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, ballot, locked, shared, 
   const projected = point && onRobotScreen ? { point: [point[0], point[1] + 0.25, point[2]] as ScenePoint, onScreen: onRobotScreen } : null
   const projectPoint = useStable(projected, projected ? projected.point.join(',') : '')
 
+  // Brighter and glowing while the viewer follows the robot.
+  const leadEmphasis = view === 'follow' && !ballotShot
+  const leadStale = position?.stale ?? false
+  const lead = useStable<TwinLead | null>(leadPoints ? {
+    points: leadPoints, transform: scene.transform, groundY: scene.groundY, scale: scene.robotScale, emphasis: leadEmphasis, faded: leadStale,
+    // A stale robot stays where it was last seen, so its line does too.
+    start: leadStale ? undefined : samplePose,
+  } : null, leadPoints ? `${JSON.stringify(leadPoints)}|${leadEmphasis}|${leadStale}` : '')
+
   const currentPoi = pois.find(poi => poi.id === currentPoiId)
   const fraction = vote.phase === 'OPEN' ? countdownFraction(vote.left, currentPoi?.dwellSeconds) : null
   const countdown = useStable(twinRobot && fraction !== null ? { robotId: VIEWER_ROBOT_ID, fraction: Math.round(fraction * 60) / 60 } : null, twinRobot && fraction !== null ? String(Math.round(fraction * 60)) : '')
@@ -289,7 +305,7 @@ function ViewerTwinStage({ tourId, pois, mapKey, scene, ballot, locked, shared, 
         <Suspense fallback={<p className="st-vt__loading"><LoaderCircle size={16} className="st-vt__spin" aria-hidden="true" />Đang tải bản đồ 3D…</p>}>
           <TwinScene modelKey={modelKey} robots={robots} route={route} showRoute selectedStopId={selectedId} overhead={overhead} showLabels
             focus={focus} frameloop={frameloop} follow={follow} trails={showTrail ? trails : undefined}
-            onSelectStop={setSelectedId} stopStates={stopStates} voteColumns={voteColumns} stopVotes={stopVotes} onVoteStop={voteStop} countdown={countdown} onFrameDelta={onFrameDelta} onCameraInteraction={setDragging} projectPoint={projectPoint} viewInset={inset} />
+            onSelectStop={setSelectedId} stopStates={stopStates} voteColumns={voteColumns} stopVotes={stopVotes} onVoteStop={voteStop} countdown={countdown} onFrameDelta={onFrameDelta} onCameraInteraction={setDragging} projectPoint={projectPoint} viewInset={inset} lead={lead} />
         </Suspense>
       </div>
       {!preview && vote.phase === 'PAUSED' && <p className="st-vt__overlay" role="status">{VOTE_PAUSED_TEXT}</p>}

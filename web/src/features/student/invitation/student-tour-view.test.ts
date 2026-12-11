@@ -144,10 +144,20 @@ describe('robot position and stop poses (ADR-0091)', () => {
 
   it('reads the robot position tolerantly; a missing pose or map key is no robot', () => {
     expect(readRobotPosition({ x: 7, y: 2, yaw: 0.5, headYaw: null, stale: false, at: 'T', mapKey: 'campus-f2' }))
-      .toEqual({ pose: { x: 7, y: 2, yaw: 0.5 }, headYaw: null, stale: false, at: 'T', mapKey: 'campus-f2' })
+      .toEqual({ pose: { x: 7, y: 2, yaw: 0.5 }, headYaw: null, stale: false, at: 'T', mapKey: 'campus-f2', plannedPath: null })
     expect(readRobotPosition({ x: 7, y: 2, yaw: 0.5, headYaw: 1.2, mapKey: 'm' })).toMatchObject({ headYaw: 1.2, stale: true })
     expect(readRobotPosition({ x: 7, y: 2, yaw: 0.5 })).toBeNull()
     expect(readRobotPosition(null)).toBeNull()
+  })
+
+  it('reads the robot Nav2 plan (ADR-0091 update) only as two or more finite points', () => {
+    const at = (plannedPath: unknown) => readRobotPosition({ x: 7, y: 2, yaw: 0.5, mapKey: 'm', plannedPath })?.plannedPath
+    expect(at([{ x: 1, y: 2 }, { x: 3, y: 4, extra: true }])).toEqual([{ x: 1, y: 2 }, { x: 3, y: 4 }])
+    expect(at([{ x: 1, y: 2 }, { x: 'bad', y: 4 }, { x: 5, y: 6 }])).toEqual([{ x: 1, y: 2 }, { x: 5, y: 6 }])
+    expect(at([{ x: 1, y: 2 }])).toBeNull()
+    expect(at(null)).toBeNull()
+    expect(at(undefined)).toBeNull()
+    expect(at({ x: 1, y: 2 })).toBeNull()
   })
 
   it('asks the Tour robot-position endpoint with the Student cookie, never the account token', async () => {

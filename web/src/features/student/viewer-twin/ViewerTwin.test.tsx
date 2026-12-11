@@ -93,6 +93,35 @@ describe('ViewerTwin (ADR-0091)', () => {
     expect(scene?.overhead).toBe(false)
   })
 
+  it('draws the robot way to the stop it drives to, brighter while it is followed (ADR-0091 update)', async () => {
+    show({ ballot: null, leadPoiId: 'c', currentPoiId: null })
+    await screen.findByTestId('scene')
+    expect(scene?.lead).toMatchObject({ points: [{ x: 0.5, y: 0 }, { x: 4, y: 1 }], emphasis: true, faded: false,
+      transform: sceneConfig.transform, groundY: sceneConfig.groundY })
+    // The line starts where the robot is drawn now, so it stays on the gliding robot.
+    expect(scene?.lead?.start?.(0)).toEqual(position.pose)
+    fireEvent.click(screen.getByRole('button', { name: 'Toàn cảnh' }))
+    expect(scene?.lead?.emphasis).toBe(false)
+  })
+
+  it('follows the robot Nav2 plan when it ends at the stop, and fades the line with a stale robot', async () => {
+    const plan = { ...position, plannedPath: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 2 }, { x: 4, y: 1.2 }] }
+    const props = show({ ballot: null, leadPoiId: 'c', currentPoiId: null, robot: { position: plan, samplePose: () => plan.pose } })
+    await screen.findByTestId('scene')
+    expect(scene?.lead?.points).toEqual([{ x: 0.5, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 2 }, { x: 4, y: 1.2 }])
+    props.update({ robot: { position: { ...plan, stale: true }, samplePose: () => plan.pose } })
+    expect(scene?.lead).toMatchObject({ faded: true, start: undefined })
+  })
+
+  it('draws no robot way while the robot stands at a stop, nor in the route preview', async () => {
+    const props = show({ ballot: null })
+    await screen.findByTestId('scene')
+    expect(scene?.lead).toBeNull()
+    props.update({ leadPoiId: 'c', preview: true })
+    await waitFor(() => expect(scene?.robots).toEqual([]))
+    expect(scene?.lead).toBeNull()
+  })
+
   it('switches between following the robot, the whole route and the view from above', async () => {
     show({ ballot: null })
     await screen.findByTestId('scene')
