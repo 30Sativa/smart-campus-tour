@@ -150,7 +150,8 @@ test('technical: assigning a robot from the POI check opens the robot setup with
   await expect(page).toHaveURL(new RegExp(`/technical/robots\\?robot=robot-1&map=${MAP_ID}&returnTo=%2Ftechnical%2Fpois%3Fpoi%3D[^&]+$`))
   await expect(page.getByRole('note', { name: 'Quay lại' })).toContainText('Quay lại POI')
   const assignment = page.getByRole('dialog', { name: 'Bản đồ của AMR-01' })
-  await expect(assignment.getByLabel('Phiên bản bản đồ')).toHaveValue(MAP_ID)
+  // The version list is radio cards now; the POI's map version is the chosen one.
+  await expect(assignment.getByRole('radio', { name: /^Phiên bản 2/ })).toHaveAttribute('aria-checked', 'true')
   await capturePage(page, 'technical', 'assign-from-poi-check', { title: 'Robot', technical: true })
 
   // W4: once the linked dialogs close, a reload must not reopen the map step.
@@ -183,6 +184,9 @@ test('admin: reset password dialog', async ({ page }) => {
 test('technical: map management splits in-use and retired versions, and retiring names what blocks it', async ({ page }) => {
   const floor = (id: string, areaKey: string, versionNumber: number, overrides: Partial<MapVersionItem['map']> = {}): MapVersionItem => ({
     ...mapVersion,
+    // Only the Campus version is held by Robot số 1; the floors are not on any robot.
+    runningRobot: null,
+    currentlyDeployedOn: [],
     map: { ...mapVersion.map, id, areaKey, areaName: 'Tầng 6', versionNumber, mapKey: `${areaKey}-v${versionNumber}`, status: 'ACTIVE', rowVersion: 'YWN0aXZl', ...overrides },
   })
   const maps = [
@@ -224,9 +228,9 @@ test('technical: map management splits in-use and retired versions, and retiring
 
   // ADR-0097: an area a robot holds names that robot instead of offering the delete; an unused one offers a typed-key delete.
   await page.getByRole('button', { name: 'Xem chi tiết Campus Hồ Chí Minh · v2' }).click()
-  await expect(page.getByRole('region', { name: 'Thao tác với khu vực' })).toContainText('Hiện có robot Robot số 1 đang gán bản đồ, nên chưa thể ngừng sử dụng hoặc xóa khu vực.')
+  await expect(page.getByRole('region', { name: 'Thao tác với khu vực' })).toContainText('Robot số 1 đang giữ bản đồ của khu vực này. Gỡ gán trong trang Robot trước khi ngừng sử dụng hoặc xóa khu vực.')
   await capturePage(page, 'technical', 'map-area-has-data', { title: 'Bản đồ', technical: true })
-  await page.getByRole('button', { name: 'Đóng' }).click()
+  await page.getByRole('button', { name: 'Đóng', exact: true }).click()
   await page.getByRole('button', { name: 'Xem chi tiết Tầng 6 · toa-b-tang-6 · v1' }).click()
   await page.getByRole('button', { name: 'Xóa khu vực' }).click()
   const remove = page.getByRole('dialog', { name: 'Xóa khu vực Tầng 6 · toa-b-tang-6?' })

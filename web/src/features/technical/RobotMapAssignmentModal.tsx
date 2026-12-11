@@ -1,12 +1,12 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { Link } from 'react-router'
-import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import { Modal } from '../../components/ui/Drawer'
 import { Notice } from '../../components/ui/Notice'
 import { formatDateTime } from '../../components/ui/date-time'
-import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
+import { buttonClass } from '../../components/ui/ui-classes'
 import type { PhysicalRobotOption, RobotAffectedTour } from './api/technical'
+import { CopyValue } from './MiniPcSetupScript'
 import { areaLabel, duplicateAreaNames, mapShortLabel } from './poi-labels'
+import { CardTag, RadioCards, WizardPane, type RadioCard } from './TechnicalDialogParts'
 import { errorText, isStaleRobotMapAssignment, mapCheckStatus, robotMapReloadedText, versionOrigin } from './technical-format'
 import { mapBlockedLine } from './robot-readiness'
 import { useAssignRobotMap, useClearRobotMap, useMapAreas, useMapVersions, usePhysicalRobots, useRefetchRobotMapData, useRobotAffectedTours } from './technical-hooks'
@@ -26,12 +26,10 @@ export function AffectedTours({ title, tours }: { title: string; tours: { isPend
 export type RobotMapAssignmentModalProps = {
   /** Fixed robot when opened from TechnicalRobotsPage. */
   robot?: PhysicalRobotOption
-  /** Fixed robot id when opened from a completed scan (TechnicalMappingSessionPage). */
+  /** Fixed robot id when the caller has only the id (e.g. a completed scan). */
   robotId?: string
   /** Fallback robot code for the title while robots load when `robotId` is passed without `robot`. */
   fallbackRobotCode?: string
-  /** Preselected robot id when the user may pick a robot (e.g. from MapVersionDetail). */
-  initialRobotId?: string
   /** Return strip when opened from a POI check or route test. */
   strip?: ReactNode
   /** Known robots (for checking area holders); fetched automatically when omitted. */
@@ -44,33 +42,23 @@ export type RobotMapAssignmentModalProps = {
 }
 
 /**
- * Assign or clear a robot's map version. Shared by the Robot page, the completed scan screen, and
- * unchecked versions in the Maps detail dialog. Lists every version with "(chưa kiểm)" or "(đã kiểm · <robot>)".
+ * Assign or clear one robot's map version; the robot is always fixed by the caller (the Robot page owns robot setup).
+ * Areas and versions are radio cards (#015) so an area another robot holds stays visible with its holder; "Lưu bản đồ"
+ * and "Gỡ gán bản đồ" slide to a confirmation step inside the same dialog (#042) instead of stacking a second one.
  */
 export function RobotMapAssignmentModal({
   robot: fixedRobot,
   robotId: fixedRobotId,
   fallbackRobotCode,
-  initialRobotId,
   strip,
   otherRobots,
   initialMapVersionId,
   stepNote,
   onClose,
 }: RobotMapAssignmentModalProps) {
-  const needsRobots = !fixedRobot || !otherRobots
-  const robotsQuery = usePhysicalRobots(needsRobots)
+  const robotsQuery = usePhysicalRobots(!fixedRobot || !otherRobots)
   const allRobots = useMemo(() => otherRobots ?? robotsQuery.data ?? [], [otherRobots, robotsQuery.data])
-  const activeRobots = useMemo(() => allRobots.filter(item => !item.deactivatedAt), [allRobots])
-  const selectableRobots = useMemo(() => activeRobots.filter(item => !item.assignedMapVersionId), [activeRobots])
-  const isRobotSelectable = !fixedRobot && !fixedRobotId
-  const [pickedRobotId, setPickedRobotId] = useState(initialRobotId ?? '')
-  const effectiveRobotId = fixedRobot?.id
-    ?? fixedRobotId
-    ?? (pickedRobotId && selectableRobots.some(item => item.id === pickedRobotId)
-      ? pickedRobotId
-      : selectableRobots.length === 1 ? selectableRobots[0].id : '')
-  const activeRobot = fixedRobot ?? allRobots.find(item => item.id === effectiveRobotId)
+  const activeRobot = fixedRobot ?? allRobots.find(item => item.id === fixedRobotId)
 
   const areas = useMapAreas()
   const maps = useMapVersions()
@@ -81,6 +69,8 @@ export function RobotMapAssignmentModal({
   // Derived, not copied: the preselected version's area is known only once the map list has loaded.
   const areaKey = chosenArea || maps.data?.find(item => item.map.id === mapVersionId)?.map.areaKey || ''
   const [confirming, setConfirming] = useState<'assign' | 'clear' | null>(null)
+  // The pane slides in from the side the reader moved towards; nothing has moved before the first change.
+  const [movedBack, setMovedBack] = useState(false)
   const duplicateAreas = duplicateAreaNames((areas.data ?? []).map(area => ({ areaKey: area.areaKey, name: area.displayName })))
   const activeAreaKeys = useMemo(() => new Set((maps.data ?? []).map(item => item.map.areaKey)), [maps.data])
   const selectableAreas = useMemo(
@@ -88,16 +78,17 @@ export function RobotMapAssignmentModal({
     [areas.data, maps.data, activeAreaKeys],
   )
   const noActiveAreas = Boolean(maps.data && areas.data && selectableAreas.length === 0)
-  const areaMaps = useMemo(() => (maps.data ?? []).filter(item => item.map.areaKey === areaKey).sort((a, b) => b.map.versionNumber - a.map.versionNumber), [maps.data, areaKey])
+  const versionsOf = (key: string) => (maps.data ?? []).filter(item => item.map.areaKey === key).sort((a, b) => b.map.versionNumber - a.map.versionNumber)
+  const areaMaps = versionsOf(areaKey)
   const selected = areaMaps.find(item => item.map.id === mapVersionId)
-  // One area holds one robot; naming the holder in the list saves a refused save (MAP_AREA_ALREADY_ASSIGNED).
+  // One area holds one robot; naming the holder on its card saves a refused save (MAP_AREA_ALREADY_ASSIGNED).
   const holderOf = (key: string) => allRobots.find(other => other.id !== activeRobot?.id && !other.deactivatedAt
     && maps.data?.some(item => item.map.areaKey === key && item.map.id === other.assignedMapVersionId))
   const chooseArea = (key: string) => {
+    setReloaded(false)
     setAreaKey(key)
     // The newest version is almost always the one wanted, so it starts selected.
-    const newest = (maps.data ?? []).filter(item => item.map.areaKey === key).sort((a, b) => b.map.versionNumber - a.map.versionNumber)[0]
-    setMapVersionId(newest?.map.id ?? '')
+    setMapVersionId(versionsOf(key)[0]?.map.id ?? '')
   }
   const tours = useRobotAffectedTours(activeRobot?.id ?? '', confirming === 'assign' ? mapVersionId : undefined, Boolean(confirming && activeRobot))
   // Changing or clearing the assignment turns dispatch off on the server; re-saving the same version changes nothing.
@@ -105,11 +96,14 @@ export function RobotMapAssignmentModal({
   const dispatchLine = dispatchTurnsOff ? ' Điều phối Tour của robot sẽ tự tắt.' : ''
   // Reached from a link or the checklist too, so the refused changes are locked here as well as on the setup dialog.
   const runningLine = activeRobot ? mapBlockedLine(activeRobot) : null
-  // Escape reaches both overlays; while the confirmation is up it only closes that.
-  const close = () => { if (!assign.isPending && !clear.isPending && !confirming) onClose() }
+  const busy = assign.isPending || clear.isPending
+  const goBack = () => { setMovedBack(true); setConfirming(null) }
+  // Escape and the X leave the confirmation step first, as the stacked confirmation used to.
+  const close = () => { if (busy) return; if (confirming) goBack(); else onClose() }
+  const ask = (kind: 'assign' | 'clear') => { setMovedBack(false); setConfirming(kind) }
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (activeRobot && selected && !runningLine && !reloadBlocks && !assign.isPending && !clear.isPending) setConfirming('assign')
+    if (activeRobot && selected && !runningLine && !reloadBlocks && !busy) ask('assign')
   }
   const refetchRobotMapData = useRefetchRobotMapData()
   // A stale refusal is not the user's mistake (the robot row moved while the dialog was open): re-read, keep the choice,
@@ -117,6 +111,7 @@ export function RobotMapAssignmentModal({
   const [reloaded, setReloaded] = useState(false)
   const [reloading, setReloading] = useState(false)
   const onSaveError = (error: unknown, reset: () => void) => {
+    goBack()
     if (!isStaleRobotMapAssignment(error)) return
     reset()
     setReloading(true)
@@ -129,69 +124,93 @@ export function RobotMapAssignmentModal({
   // After a reload that invalidated the choice, Lưu stays off until the user picks again.
   const reloadBlocks = Boolean(reloadedLine) && reloadedLine !== robotMapReloadedText.reloaded
   const confirm = () => {
-    if (!activeRobot) return
+    if (!activeRobot || busy) return
     const input = { id: activeRobot.id, requestId: crypto.randomUUID(), expectedRowVersion: activeRobot.rowVersion }
     setReloaded(false)
     if (confirming === 'assign') assign.mutate({ ...input, mapVersionId }, { onSuccess: onClose, onError: error => onSaveError(error, assign.reset) })
     else clear.mutate(input, { onSuccess: onClose, onError: error => onSaveError(error, clear.reset) })
-    setConfirming(null)
   }
   const titleRobotCode = activeRobot?.robotCode ?? fallbackRobotCode
-  const modalTitle = titleRobotCode ? `Bản đồ của ${titleRobotCode}` : 'Gán bản đồ cho robot'
-  const description = `${stepNote ? `${stepNote} ` : ''}Chọn khu vực và phiên bản bản đồ robot sẽ dùng. ${ASSIGNMENT_POLICY_NOTE}`
+  const pickTitle = titleRobotCode ? `Bản đồ của ${titleRobotCode}` : 'Gán bản đồ cho robot'
+  const confirmTitle = !activeRobot ? pickTitle : confirming === 'clear' ? `Gỡ bản đồ khỏi ${activeRobot.robotCode}?` : `Gán bản đồ cho ${activeRobot.robotCode}?`
+  const description = confirming
+    ? (confirming === 'clear'
+      ? `Robot sẽ dừng điều hướng bản đồ hiện tại và Fleet Sync sẽ từ chối báo cáo cho đến khi được gán lại bản đồ.${dispatchLine}`
+      : `Gán ${selected ? mapShortLabel(selected.map, duplicateAreas) : ''}. Robot sẽ tự tải gói và nạp bản đồ mới. Sau khi nạp xong cần kiểm tra triển khai lại trên bản đồ này.${dispatchLine}`)
+    : `${stepNote ? `${stepNote} ` : ''}Chọn khu vực và phiên bản bản đồ robot sẽ dùng.`
 
-  return <><Modal open onClose={close} title={modalTitle} description={description}
-    footer={<div className="flex flex-wrap items-center justify-between gap-2">
-      <div>{activeRobot?.assignedMapVersionId && <button type="button" className={buttonClass('danger')} onClick={() => setConfirming('clear')} disabled={Boolean(runningLine) || clear.isPending || assign.isPending}>{clear.isPending ? 'Đang gỡ…' : 'Gỡ gán bản đồ'}</button>}</div>
-      <div className="ml-auto flex flex-wrap gap-2">
-        <button type="button" className={buttonClass('secondary')} onClick={close}>Đóng</button>
-        <button type="submit" form="robot-map-assignment-form" className={buttonClass('primary')} disabled={!activeRobot || !mapVersionId || Boolean(runningLine) || assign.isPending || clear.isPending || reloading || reloadBlocks}>
-          {assign.isPending ? 'Đang lưu…' : reloading ? 'Đang tải lại…' : 'Lưu bản đồ'}
+  const areaCards: RadioCard<string>[] = selectableAreas.map(area => {
+    const holder = holderOf(area.areaKey)
+    const count = versionsOf(area.areaKey).length
+    return {
+      value: area.areaKey,
+      title: areaLabel(area.displayName, area.areaKey, duplicateAreas),
+      tag: activeRobot?.assignedMapVersionId && versionsOf(area.areaKey).some(item => item.map.id === activeRobot.assignedMapVersionId) ? <CardTag>đang gán</CardTag> : undefined,
+      detail: holder ? `Robot ${holder.robotCode} đang dùng` : <>Mã <span className="font-mono">{area.areaKey}</span></>,
+      side: `${count} phiên bản`,
+      disabled: Boolean(holder),
+    }
+  })
+  const versionCards: RadioCard<string>[] = areaMaps.map((item, index) => ({
+    value: item.map.id,
+    title: `Phiên bản ${item.map.versionNumber}`,
+    tag: <>{index === 0 && <CardTag>mới nhất</CardTag>}{item.map.id === activeRobot?.assignedMapVersionId && <CardTag muted>đang gán</CardTag>}</>,
+    detail: versionOrigin(item.map),
+    side: mapCheckStatus(item).label,
+  }))
+
+  return <Modal open onClose={close} title={confirming ? confirmTitle : pickTitle} description={description}
+    footer={confirming
+      ? <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" className={buttonClass('secondary')} onClick={goBack} disabled={busy}>Quay lại</button>
+        <button type="button" className={confirming === 'clear' ? `${buttonClass('danger')} !bg-[#c9534a] !text-white hover:!bg-[#b23e31]` : buttonClass('primary')} onClick={confirm} disabled={busy}>
+          {confirming === 'clear' ? (clear.isPending ? 'Đang gỡ…' : 'Gỡ gán') : (assign.isPending ? 'Đang lưu…' : 'Gán bản đồ')}
         </button>
       </div>
-    </div>}>
+      : <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>{activeRobot?.assignedMapVersionId && <button type="button" className={buttonClass('danger')} onClick={() => ask('clear')} disabled={Boolean(runningLine) || busy}>Gỡ gán bản đồ</button>}</div>
+        <div className="ml-auto flex flex-wrap gap-2">
+          <button type="button" className={buttonClass('secondary')} onClick={close}>Đóng</button>
+          <button type="submit" form="robot-map-assignment-form" className={buttonClass('primary')} disabled={!activeRobot || !selected || Boolean(runningLine) || busy || reloading || reloadBlocks}>
+            {reloading ? 'Đang tải lại…' : 'Lưu bản đồ'}
+          </button>
+        </div>
+      </div>}>
     {strip}
-    <form id="robot-map-assignment-form" className="space-y-3.5" onSubmit={submit}>
-      {isRobotSelectable && <div>
-        <label className={labelClass} htmlFor="robot-map-robot">Robot</label>
-        {robotsQuery.isPending ? <p role="status" className="mt-1 text-[13px] text-[#64748b]">Đang tải danh sách robot…</p>
-          : robotsQuery.isError ? <p role="alert" className="mt-1 text-sm text-[#b23e31]">{errorText(robotsQuery.error)}</p>
-          : !activeRobots.length ? <p role="status" className="mt-1 text-[13px] text-[#64748b]">Chưa có robot vật lý nào. <Link to="/technical/robots" className="font-semibold text-[#285c7d] underline-offset-2 hover:underline">Mở trang Robot</Link> để đăng ký.</p>
-          : !selectableRobots.length ? <p role="status" className="mt-1 text-[13px] text-[#64748b]">Tất cả robot hiện đều đang được gán bản đồ. Gỡ gán bản đồ cho một robot trước khi gán mới.</p>
-          : <select title="" id="robot-map-robot" className={`${inputClass} mt-1`} value={effectiveRobotId} onChange={event => { setReloaded(false); setPickedRobotId(event.target.value) }}>
-            <option value="">Chọn robot</option>
-            {selectableRobots.map(item => (
-              <option key={item.id} value={item.id}>
-                {item.displayName ? `${item.displayName} (${item.robotCode})` : item.robotCode}
-              </option>
-            ))}
-          </select>}
-      </div>}
-      {fixedRobotId && !activeRobot && robotsQuery.isPending && <p role="status" className="text-[13px] text-[#64748b]">Đang tải thông tin robot…</p>}
-      {fixedRobotId && !activeRobot && !robotsQuery.isPending && !robotsQuery.isError && <p role="alert" className="text-sm text-[#b23e31]">Không tìm thấy robot trong danh sách đang sử dụng.</p>}
-      {runningLine && <p role="status" className="text-[13px] text-amber-800">{runningLine}</p>}
-      <div><label className={labelClass} htmlFor="robot-map-area">Khu vực</label><select title="" id="robot-map-area" className={`${inputClass} mt-1`} value={areaKey} disabled={noActiveAreas} onChange={event => { setReloaded(false); chooseArea(event.target.value) }}><option value="">Chọn khu vực</option>{selectableAreas.map(area => {
-        const holder = holderOf(area.areaKey)
-        return <option key={area.areaKey} value={area.areaKey} disabled={Boolean(holder)}>{areaLabel(area.displayName, area.areaKey, duplicateAreas)}{holder ? ` (robot ${holder.robotCode} đang dùng)` : ''}</option>
-      })}</select>{noActiveAreas && <p role="status" className="mt-1 text-[13px] text-[#64748b]">Chưa có khu vực nào có phiên bản bản đồ đang dùng.</p>}{areaKey && <p className="mt-1 text-xs text-[#64748b]">Mã khu vực: <span className="font-mono">{areaKey}</span></p>}</div>
-      <div><label className={labelClass} htmlFor="robot-map-version">Phiên bản bản đồ</label><select title="" id="robot-map-version" className={`${inputClass} mt-1`} value={mapVersionId} onChange={event => { setReloaded(false); setMapVersionId(event.target.value) }} disabled={!areaKey}><option value="">Chọn phiên bản</option>{areaMaps.map((item, index) => {
-        const status = mapCheckStatus(item)
-        return <option key={item.map.id} value={item.map.id}>
-          Phiên bản {item.map.versionNumber}{index === 0 ? ' (mới nhất)' : ''} · {versionOrigin(item.map)} {status.suffix}{item.map.id === activeRobot?.assignedMapVersionId ? ' · đang gán' : ''}
-        </option>
-      })}</select></div>
-      {selected
-        ? <div className="rounded-lg bg-[#eff6ff] p-3 text-sm"><p>Sau khi lưu, robot sẽ tự tải gói bản đồ, kiểm checksum và khởi động lại điều hướng.</p><p className="mt-1">MapKey <span className="font-mono font-semibold">{selected.map.mapKey}</span> · FrameId <span className="font-mono font-semibold">{selected.map.frameId}</span></p></div>
-        : <p className="rounded-lg bg-[#eff6ff] p-3 text-sm">Chọn khu vực và phiên bản bản đồ để gán cho robot.</p>}
-      {reloadedLine && <Notice tone={reloadedLine === robotMapReloadedText.reloaded ? 'info' : 'warn'}>{reloadedLine}</Notice>}
-      {(maps.isError || areas.isError || assign.isError || clear.isError || robotsQuery.isError) && <p role="alert" className="text-sm text-[#b23e31]">{errorText(assign.error ?? clear.error ?? maps.error ?? areas.error ?? robotsQuery.error)}</p>}
-    </form>
+    <div className="overflow-hidden">
+      {confirming && activeRobot
+        ? <WizardPane key="confirm"><div className="space-y-3">
+          {confirming === 'assign' && selected && <div className="rounded-xl bg-[#f8fafc] p-3 text-[13px] text-[#334155] shadow-[inset_0_0_0_1px_#e2e8f0]">
+            <p className="font-semibold text-[#0f172a]">{mapShortLabel(selected.map, duplicateAreas)}</p>
+            <p className="mt-0.5 text-xs text-[#64748b]">{versionOrigin(selected.map)} · {mapCheckStatus(selected).label}</p>
+          </div>}
+          <AffectedTours title={confirming === 'clear' ? 'Các Tour sau sẽ không chạy được khi robot không có bản đồ:' : 'Các Tour sau sẽ không chạy được với bản đồ mới:'} tours={tours} />
+          {(assign.isError || clear.isError) && <p role="alert" className="text-sm text-[#b23e31]">{errorText(assign.error ?? clear.error)}</p>}
+        </div></WizardPane>
+        : <WizardPane key="pick" back={movedBack}><form id="robot-map-assignment-form" className="space-y-3.5" onSubmit={submit}>
+          {fixedRobotId && !activeRobot && robotsQuery.isPending && <p role="status" className="text-[13px] text-[#64748b]">Đang tải thông tin robot…</p>}
+          {fixedRobotId && !activeRobot && !robotsQuery.isPending && !robotsQuery.isError && <p role="alert" className="text-sm text-[#b23e31]">Không tìm thấy robot trong danh sách đang sử dụng.</p>}
+          {runningLine && <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-[13px] font-medium text-amber-900 shadow-[inset_0_0_0_1px_#fcd34d]">{runningLine}</p>}
+          <div>
+            <p id="robot-map-area" className="mb-1.5 text-xs font-bold text-[#475569]">Khu vực</p>
+            {maps.isPending || areas.isPending ? <p role="status" className="text-[13px] text-[#64748b]">Đang tải khu vực…</p>
+              : noActiveAreas ? <p role="status" className="text-[13px] text-[#64748b]">Chưa có khu vực nào có phiên bản bản đồ đang dùng.</p>
+              : <RadioCards labelledBy="robot-map-area" options={areaCards} value={areaKey || null} onChange={chooseArea} />}
+          </div>
+          {areaKey && <div>
+            <p id="robot-map-version" className="mb-1.5 text-xs font-bold text-[#475569]">Phiên bản bản đồ</p>
+            <RadioCards labelledBy="robot-map-version" options={versionCards} value={mapVersionId || null} onChange={value => { setReloaded(false); setMapVersionId(value) }} />
+          </div>}
+          <p className="text-xs text-[#64748b]">{ASSIGNMENT_POLICY_NOTE}</p>
+          {selected
+            ? <div className="space-y-1 rounded-xl bg-[#eff6ff] p-3 text-[13px] text-[#334155]">
+              <p>Sau khi lưu, robot sẽ tự tải gói bản đồ, kiểm checksum và khởi động lại điều hướng.</p>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs"><span className="flex items-center gap-1">MapKey <CopyValue label="MapKey" value={selected.map.mapKey} /></span><span className="flex items-center gap-1">FrameId <CopyValue label="FrameId" value={selected.map.frameId} /></span></div>
+            </div>
+            : <p className="rounded-xl bg-[#eff6ff] p-3 text-[13px] text-[#334155]">Chọn khu vực và phiên bản bản đồ để gán cho robot.</p>}
+          {reloadedLine && <Notice tone={reloadedLine === robotMapReloadedText.reloaded ? 'info' : 'warn'}>{reloadedLine}</Notice>}
+          {(maps.isError || areas.isError || assign.isError || clear.isError || robotsQuery.isError) && <p role="alert" className="text-sm text-[#b23e31]">{errorText(assign.error ?? clear.error ?? maps.error ?? areas.error ?? robotsQuery.error)}</p>}
+        </form></WizardPane>}
+    </div>
   </Modal>
-  {confirming && activeRobot && <ConfirmationDialog open withReason={false} tone={confirming === 'clear' ? 'danger' : 'default'}
-    title={confirming === 'clear' ? `Gỡ bản đồ khỏi ${activeRobot.robotCode}?` : `Gán bản đồ cho ${activeRobot.robotCode}?`}
-    description={confirming === 'clear' ? `Robot sẽ dừng điều hướng bản đồ hiện tại và Fleet Sync sẽ từ chối báo cáo cho đến khi được gán lại bản đồ.${dispatchLine}` : `Gán ${selected ? mapShortLabel(selected.map, duplicateAreas) : ''}. Robot sẽ tự tải gói và nạp bản đồ mới. Sau khi nạp xong cần kiểm tra triển khai lại trên bản đồ này.${dispatchLine}`}
-    confirmLabel={confirming === 'clear' ? 'Gỡ gán' : 'Gán bản đồ'} onConfirm={confirm} onCancel={() => setConfirming(null)}>
-    <AffectedTours title="Các Tour sau sẽ không chạy được với bản đồ mới:" tours={tours} />
-  </ConfirmationDialog>}
-  </>
 }

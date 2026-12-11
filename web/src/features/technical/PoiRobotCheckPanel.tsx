@@ -9,7 +9,7 @@ import { evidenceFullSrc, evidenceThumbSrc } from './api/evidence-photos'
 import type { PoiCheckRunView, PoiRevisionCheckRunsView, PoiVerificationQueueItem } from './api/technical'
 import { poiReturnPath, robotSetupPath, robotsReturnPath } from './robot-readiness'
 import { ToneBadge } from './TechnicalUi'
-import { apiErrorCode, errorText } from './technical-format'
+import { apiErrorCode, cancelRunText, errorText } from './technical-format'
 import { useCancelPoiCheckRun, useConfirmPoiCheckRunCamera, usePoiCheckRuns, useStartPoiCheckRun } from './technical-hooks'
 import { useEvidencePhotos } from './use-evidence-photos'
 
@@ -393,11 +393,11 @@ export function PoiRobotCheckPanel({ proposal }: { proposal: PoiVerificationQueu
           open
           tone="danger"
           withReason={false}
-          title={`Hủy lần chạy tới ${revision.name}?`}
-          description={`Lệnh di chuyển trên ${confirmCancelRun.robotCode} sẽ bị hủy. Bạn có thể chạy lại sau khi hủy.`}
-          confirmLabel="Hủy lần chạy"
+          title={cancelRunText.title(revision.name)}
+          description={cancelRunText.description(confirmCancelRun.robotCode)}
+          confirmLabel={cancelRunText.confirm}
           busy={cancelRun.isPending}
-          busyLabel="Đang hủy…"
+          busyLabel={cancelRunText.busy}
           error={cancelRun.isError ? errorText(cancelRun.error) : undefined}
           onConfirm={() => cancelRun.mutate(confirmCancelRun.id, { onSuccess: () => setConfirmCancelRun(null) })}
           onCancel={() => { setConfirmCancelRun(null); cancelRun.reset() }}

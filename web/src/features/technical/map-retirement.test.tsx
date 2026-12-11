@@ -160,7 +160,9 @@ describe('Map version retirement', () => {
     expect(screen.queryByRole('button', { name: 'Xem chi tiết Tầng 6 · tang-6 · v2' })).not.toBeInTheDocument()
   })
 
-  it('unassigns a blocking robot inline inside RetireMapDialog and unlocks retirement without leaving /technical/maps', async () => {
+  // 11/12: unassigning moved to the Robot page (the user sets a robot up there), so the dialog no longer unassigns inline;
+  // it names the robot with a link to the Robot page and keeps retirement locked until the robot lets go.
+  it('sends a blocking robot to the Robot page instead of unassigning inside RetireMapDialog', async () => {
     const robot7 = {
       id: 'robot-7', robotCode: 'amr_07', displayName: 'Robot 7', firstAcceptedSyncAt: '2026-12-09T01:00:00Z',
       firstAcceptedMapKey: null, firstAcceptedFrameId: null, connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-12-09T02:00:00Z',
@@ -187,18 +189,13 @@ describe('Map version retirement', () => {
 
     renderPage()
     const dialog = await openRetireDialog('Tầng 6 · tang-6 · v2')
-    const unassignBtn = await within(dialog).findByRole('button', { name: 'Gỡ gán amr_07' })
+    const alert = await within(dialog).findByRole('alert', { name: 'Chưa ngừng được' })
+    expect(alert).toHaveTextContent('Robot đang được gán phiên bản này. Đổi hoặc gỡ gán bản đồ trong trang Robot trước:')
+    expect(within(alert).getByRole('link', { name: 'amr_07' })).toHaveAttribute('href', '/technical/robots?robot=robot-7')
+    expect(within(dialog).queryByRole('button', { name: /Gỡ gán/ })).not.toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Ngừng sử dụng' })).toBeDisabled()
-    fireEvent.click(unassignBtn)
-
-    const confirm = within(await screen.findByRole('dialog', { name: 'Gỡ bản đồ khỏi amr_07?' }))
-    await waitFor(() => expect(confirm.getByRole('button', { name: 'Gỡ gán' })).toBeEnabled())
-    fireEvent.click(confirm.getByRole('button', { name: 'Gỡ gán' }))
-
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Gỡ bản đồ khỏi amr_07?' })).not.toBeInTheDocument())
-    expect(useToastStore.getState().toasts[0]?.title).toBe('Đã gỡ gán bản đồ khỏi amr_07')
-    await waitFor(() => expect(within(dialog).queryByRole('alert', { name: 'Chưa ngừng được' })).not.toBeInTheDocument())
-    expect(within(dialog).getByLabelText('Lý do ngừng sử dụng (bắt buộc)')).toBeEnabled()
+    expect(within(dialog).getByLabelText('Lý do ngừng sử dụng (bắt buộc)')).toBeDisabled()
+    expect(requests.some(request => request.init?.method === 'DELETE')).toBe(false)
   })
 
   it('shows opened and skipped versions when restoring an area whose newest version collides with another area', async () => {

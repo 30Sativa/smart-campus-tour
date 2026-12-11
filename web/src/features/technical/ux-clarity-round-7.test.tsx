@@ -83,6 +83,8 @@ function renderAt(path: string) {
 const setupDialog = async () => within(await screen.findByRole('dialog', { name: 'Robot mới' }))
 const readinessBlock = async () => within((await setupDialog()).getByRole('region', { name: 'Trạng thái sẵn sàng' }))
 /** One step of the setup list, opened ("Xem / đổi" on a done step), once the key status has loaded. */
+// 11/12 (scene S5): dispatch, usage and navigation sit on the "Vận hành" tab of the robot dialog.
+const openOpsTab = async () => fireEvent.click(await screen.findByRole('tab', { name: /^Vận hành/ }))
 const setupStep = async (name: string) => {
   const step = (await setupDialog()).getByRole('region', { name })
   await waitFor(() => expect(screen.queryByText(setupText.keyChecking)).not.toBeInTheDocument())
@@ -171,8 +173,8 @@ describe('round 7: the Technical area for someone new', () => {
       const current = within(await (await setupDialog()).findByRole('listitem', { current: 'step' }))
       expect(current.getByRole('region', { name: 'Bản đồ' })).toBeInTheDocument()
       expect(current.getByRole('button', { name: 'Gán bản đồ' })).toBeInTheDocument()
-      // ADR-0092: the setup is finished without a map; the map is its own section.
-      expect(within((await setupDialog()).getByRole('region', { name: setupText.setupTitle })).getByText('Đã thiết lập xong (3/3)')).toBeInTheDocument()
+      // The map is step 4 of the one setup list, so three of five are done.
+      expect(within((await setupDialog()).getByRole('region', { name: setupText.setupTitle })).getByText('3/5 bước')).toBeInTheDocument()
     })
 
     it('waits for the connection before the map when the key is active but the MiniPC has not connected', async () => {
@@ -181,7 +183,7 @@ describe('round 7: the Technical area for someone new', () => {
       expect(await (await readinessBlock()).findByText(setupText.mainLine.connect)).toBeInTheDocument()
       const current = within(await (await setupDialog()).findByRole('listitem', { current: 'step' }))
       expect(current.getByRole('region', { name: 'Kết nối' })).toBeInTheDocument()
-      expect(within((await setupDialog()).getByRole('region', { name: setupText.setupTitle })).getByText('2/3 bước')).toBeInTheDocument()
+      expect(within((await setupDialog()).getByRole('region', { name: setupText.setupTitle })).getByText('2/5 bước')).toBeInTheDocument()
     })
 
     it('guides to /technical/maps in the map section when no usable map version exists', async () => {
@@ -248,16 +250,13 @@ describe('round 7: the Technical area for someone new', () => {
     renderAt('/technical/robots?robot=robot-1')
     const dialog = await setupDialog()
     const checklist = within(dialog.getByRole('region', { name: 'Thiết lập robot' }))
-    // 09/12 (ADR-0092): three setup steps (Register, MiniPC identity, Connection); the map and the check are their own section.
-    expect([...checklist.getAllByRole('listitem')].map(item => item.querySelector('section')?.getAttribute('aria-label'))).toEqual(['Đăng ký robot', 'Danh tính MiniPC', 'Kết nối'])
-    const mapSection = within(dialog.getByRole('region', { name: 'Bản đồ của robot' }))
-    expect([...mapSection.getAllByRole('listitem')].map(item => item.querySelector('section')?.getAttribute('aria-label'))).toEqual(['Bản đồ', 'Kiểm tra triển khai'])
-    for (const name of ['Kết nối & khóa', 'Chọn bản đồ', 'Cấu hình MiniPC', 'Kiểm tra tại robot', 'Khóa kết nối MiniPC', 'Khóa kết nối MiniPC · amr_09']) expect(dialog.queryByRole('region', { name })).not.toBeInTheDocument()
-    expect(checklist.getByText('Đã thiết lập xong (3/3)')).toBeInTheDocument()
-    expect(mapSection.getByText('1/2 bước')).toBeInTheDocument()
-    await waitFor(() => expect(mapSection.getByRole('listitem', { current: 'step' })).toHaveTextContent(setupText.deployHint))
+    // 11/12 (scene S5): one list of five steps, the map and the deployment check are steps 4 and 5 of it, with no second section.
+    expect([...checklist.getAllByRole('listitem')].map(item => item.querySelector('section')?.getAttribute('aria-label'))).toEqual(['Đăng ký robot', 'Danh tính MiniPC', 'Kết nối', 'Bản đồ', 'Kiểm tra triển khai'])
+    for (const name of ['Bản đồ của robot', 'Kết nối & khóa', 'Chọn bản đồ', 'Cấu hình MiniPC', 'Kiểm tra tại robot', 'Khóa kết nối MiniPC', 'Khóa kết nối MiniPC · amr_09']) expect(dialog.queryByRole('region', { name })).not.toBeInTheDocument()
+    expect(checklist.getByText('4/5 bước')).toBeInTheDocument()
+    await waitFor(() => expect(checklist.getByRole('listitem', { current: 'step' })).toHaveTextContent(setupText.deployHint))
     // The map step is done: one line, and its button only once opened.
-    expect(mapSection.getByRole('region', { name: 'Bản đồ' })).toHaveTextContent(/Betea · v1, gán lúc /)
+    expect(checklist.getByRole('region', { name: 'Bản đồ' })).toHaveTextContent(/Betea · v1, gán lúc /)
     expect(dialog.queryByRole('button', { name: 'Đổi bản đồ' })).not.toBeInTheDocument()
     expect((await setupStep('Bản đồ')).getByRole('button', { name: 'Đổi bản đồ' })).toBeInTheDocument()
     expect(dialog.getAllByRole('button', { name: /bản đồ$/ }).map(button => button.textContent)).toEqual(['Đổi bản đồ'])
@@ -281,7 +280,7 @@ describe('round 7: the Technical area for someone new', () => {
     expect(step3.getByRole('button', { name: 'Sao chép MapKey' })).toBeInTheDocument()
     expect(step3.getByText('Chi tiết kết nối')).toBeInTheDocument()
     expect(dialog.queryByRole('button', { name: 'Kiểm tra triển khai' })).not.toBeInTheDocument()
-    expect(dialog.getByRole('region', { name: 'Kiểm tra triển khai' })).toHaveTextContent('Làm sau bước 1')
+    expect(dialog.getByRole('region', { name: 'Kiểm tra triển khai' })).toHaveTextContent('Làm sau bước 4')
   })
 
   it('1.3 shows automatic map self-load status and reload button in step 3 without manual robot map use commands', async () => {
@@ -509,6 +508,7 @@ describe('round 7: the Technical area for someone new', () => {
       key = 'ACTIVE'
       robots = [assigned]
       renderAt('/technical/robots?robot=robot-1')
+      await openOpsTab()
       const section = within((await setupDialog()).getByRole('region', { name: 'Điều phối Tour' }))
       expect(section.getByText(dispatchText.offHint)).toBeInTheDocument()
       expect(section.getByRole('button', { name: 'Cho phép điều phối' })).toBeDisabled()
@@ -519,6 +519,7 @@ describe('round 7: the Technical area for someone new', () => {
       key = 'ACTIVE'
       robots = [{ ...assigned, isDispatchEnabled: true }]
       renderAt('/technical/robots?robot=robot-1')
+      await openOpsTab()
       const section = within((await setupDialog()).getByRole('region', { name: 'Điều phối Tour' }))
       expect(section.getByRole('button', { name: 'Tắt điều phối' })).toBeEnabled()
     })
@@ -527,6 +528,7 @@ describe('round 7: the Technical area for someone new', () => {
       key = 'ACTIVE'
       robots = [ready]
       renderAt('/technical/robots?robot=robot-1')
+      await openOpsTab()
       const section = within((await setupDialog()).getByRole('region', { name: 'Điều phối Tour' }))
       fireEvent.click(section.getByRole('button', { name: 'Cho phép điều phối' }))
       const confirm = within(await screen.findByRole('dialog', { name: 'Cho phép điều phối amr_09?' }))
@@ -558,7 +560,7 @@ describe('round 7: the Technical area for someone new', () => {
       URL.revokeObjectURL = vi.fn()
       const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { created.push(this.download) })
       renderAt('/technical/maps')
-      expect(await screen.findByText('Quét bản đồ bằng robot, gán cho robot và kiểm tra triển khai trước khi dùng cho POI và Tour.')).toBeInTheDocument()
+      expect(await screen.findByText('Quét bản đồ bằng robot và quản lý các phiên bản. Gán bản đồ và kiểm tra triển khai làm trong trang Robot.')).toBeInTheDocument()
       fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Betea · v1' }))
       const detailDialog = within(await screen.findByRole('dialog', { name: 'Betea · v1' }))
       expect(detailDialog.getByText(mapText.checksumHint)).toBeInTheDocument()
