@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ImageIcon, Trash2, Upload } from 'lucide-react'
+import { DropOutline } from '../../../components/ui/DropOutline'
+import { dropOverClass, useFileDrop } from '../../../components/ui/file-drop'
 import { buttonClass } from '../../../components/ui/ui-classes'
 import { COVER_IMAGE_TYPES, coverImageProblem } from './api/cover-image'
 
@@ -27,6 +29,16 @@ export function CoverImageField({ file, onChange, currentUrl = null, disabled = 
     setPicked(pickedRef.current)
   }
 
+  /** One way in for a picked file and a dropped one: check it, then preview it. */
+  const take = (chosen: File | undefined) => {
+    if (!chosen) return
+    const reason = coverImageProblem(chosen)
+    setProblem(reason)
+    if (!reason) { showPicked(chosen); onChange(chosen) }
+  }
+  // The preview box also takes a dropped image (Lucian #032).
+  const { over, dropProps } = useFileDrop({ disabled, onFiles: (files) => take(files[0]) })
+
   const preview = file ? picked : null
   const shown = preview ?? (currentUrl && !currentMissing ? currentUrl : null)
   const status = problem ?? (file ? `Đã chọn ${file.name}. Ảnh được tải lên khi lưu Tour.`
@@ -39,17 +51,17 @@ export function CoverImageField({ file, onChange, currentUrl = null, disabled = 
       onChange={event => {
         const chosen = event.target.files?.[0]
         event.target.value = ''
-        if (!chosen) return
-        const reason = coverImageProblem(chosen)
-        setProblem(reason)
-        if (!reason) { showPicked(chosen); onChange(chosen) }
+        take(chosen)
       }} />
     <div className="mt-1 flex flex-wrap items-start gap-3">
-      <div className="grid aspect-video w-48 shrink-0 place-items-center overflow-hidden rounded-xl border border-[#e2e8f0] bg-[#f8fafc] text-[#94a3b8]">
-        {shown
-          ? <img src={shown} alt={file ? 'Xem trước ảnh Tour đã chọn' : 'Ảnh Tour hiện tại'} className="size-full object-cover"
-            onError={() => { if (!preview) setCurrentMissing(true) }} />
-          : <ImageIcon size={22} aria-hidden="true" />}
+      <div {...dropProps} className={`relative grid aspect-video w-48 shrink-0 place-items-center rounded-xl border border-[#e2e8f0] bg-[#f8fafc] text-[#94a3b8] ${dropOverClass(over)}`}>
+        <span className="size-full overflow-hidden rounded-xl">
+          {shown
+            ? <img src={shown} alt={file ? 'Xem trước ảnh Tour đã chọn' : 'Ảnh Tour hiện tại'} className="size-full object-cover"
+              onError={() => { if (!preview) setCurrentMissing(true) }} />
+            : <span className="grid size-full place-items-center"><ImageIcon size={22} aria-hidden="true" /></span>}
+        </span>
+        {over && <DropOutline over radius={12} />}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={buttonClass('secondary', 'sm')} disabled={disabled} onClick={() => picker.current?.click()}>
@@ -61,6 +73,6 @@ export function CoverImageField({ file, onChange, currentUrl = null, disabled = 
       </div>
     </div>
     <span role={problem ? 'alert' : 'status'} className={`mt-1 block text-xs ${problem ? 'text-[#b23e31]' : 'text-[#64748b]'}`}>{status}</span>
-    <span className="mt-1 block text-xs text-[#64748b]">JPG, PNG, WebP hoặc AVIF, tối đa 10 MB. Nên dùng ảnh ngang 16:9 (ví dụ 1200×675).</span>
+    <span className="mt-1 block text-xs text-[#64748b]">Kéo ảnh vào ô xem trước được. JPG, PNG, WebP hoặc AVIF, tối đa 10 MB. Nên dùng ảnh ngang 16:9 (ví dụ 1200×675).</span>
   </div>
 }

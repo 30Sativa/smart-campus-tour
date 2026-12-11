@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode, Ref } from 'react'
-import { Copy, FileUp, LoaderCircle } from 'lucide-react'
+import { FileUp, LoaderCircle } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import { PageHeader } from '../../components/ui/ConsolePrimitives'
 import { Modal } from '../../components/ui/Drawer'
-import { copyWithNotice } from '../../components/ui/clipboard'
+import { CopyButton } from '../../components/ui/CopyButton'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { EvidencePhotoList } from '../../features/technical/EvidencePhotos'
@@ -348,9 +348,10 @@ function PoiResultModal({ proposalId, revision, mapName, onClose }: { proposalId
 
 /** Where the robot must stop, heading in degrees as Staff set it; the radians the robot uses sit in the title. */
 function PoiPose({ revision }: { revision: Pick<PoiRevision, 'x' | 'y' | 'yaw'> }) {
-  const copy = () => copyWithNotice(poiPoseCopyText(revision), { title: poiVerifyText.copiedPose, detail: `${poiPoseCopyText(revision)}: ${poiVerifyText.copyPoseDetail}` })
   return <span className="flex flex-wrap items-center gap-2">
     <span className="font-mono" title={poiVerifyText.yawRadians(revision.yaw)}>{poiPoseText(revision)}</span>
-    <button type="button" className={buttonClass('secondary', 'sm')} title={poiVerifyText.copyPoseDetail} onClick={() => void copy()}><Copy size={13} aria-hidden="true" />{poiVerifyText.copyPose}</button>
+    {/* What the copied numbers are for does not fit on the button, so that one line still comes as a notice. */}
+    <CopyButton text={() => poiPoseCopyText(revision)} label={poiVerifyText.copyPose} copiedLabel={poiVerifyText.copiedPose}
+      successNotice={{ title: poiVerifyText.copiedPose, detail: `${poiPoseCopyText(revision)}: ${poiVerifyText.copyPoseDetail}` }} />
   </span>
 }

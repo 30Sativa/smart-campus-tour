@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type Keyboard
 import { Link, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Archive, FileText, Maximize2, MapPinOff, Pencil, Plus, RotateCcw, Send, Trash2, Volume2, X } from 'lucide-react'
-import { LoadErrorPanel, PageHeader, SearchField } from '../../../components/ui/ConsolePrimitives'
+import { FilterBar, LoadErrorPanel, PageHeader, SearchField } from '../../../components/ui/ConsolePrimitives'
+import { ActiveFilters, FilterPopover } from '../../../components/ui/FilterPopover'
 import { ConfirmationDialog } from '../../../components/ui/ConfirmationDialog'
 import { cardClass, buttonClass, inputClass } from '../../../components/ui/ui-classes'
 import { formatDateTime } from '../../../components/ui/date-time'
@@ -127,26 +128,33 @@ export default function StaffManagePoisPage() {
           : <Link to="/staff/manage/pois/new" className={buttonClass('primary')}><Plus size={16} aria-hidden="true" />Tạo điểm tham quan</Link>}
       </>} />
 
-    {/* One toolbar for everything that narrows the view: map, robot filter, search and status. */}
-    <div className={`${card} mb-4 p-3.5`}>
-      <div className="flex flex-wrap items-center gap-2.5">
-        {maps.length > 0 && <select title="" aria-label="Bản đồ" value={mapVersionId} onChange={e => { setSelectedMap(e.target.value); setChosen(null) }} className={`${inputClass} sm:w-auto sm:min-w-56 sm:max-w-full`}>
-          {maps.map(map => <option key={map.id} value={map.id}>{mapName(map.id, map.key)}</option>)}
-        </select>}
-        <label className="flex cursor-pointer items-center gap-2 px-1 text-[13.5px] text-[#334155]">
-          <input type="checkbox" checked={deployedOnly} onChange={e => setDeployedOnly(e.target.checked)} className="size-4 rounded border-[#cbd5e1] accent-[#2d719e]" />
-          Chỉ bản đồ đang chạy trên robot
-        </label>
-        <SearchField value={search} onChange={setSearch} label="Tìm POI" placeholder="Tìm tên, mục đích POI…" className="w-full sm:min-w-[220px] sm:flex-1" />
-      </div>
-      <div role="group" aria-label="Lọc theo trạng thái" className="mt-3 flex flex-wrap gap-1">
-        {([['all', 'Tất cả', scoped.length], ...ORDER.map(key => [key, VERIFICATION[key].label, count(key)] as const), ['RETIRED', 'Ngưng dùng', count('RETIRED')]] as const).map(([key, label, n]) => (
-          <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key as Filter)}
-            className={`inline-flex h-[30px] items-center gap-1.5 rounded-full px-[11px] text-[12.5px] font-semibold transition-[background-color,color,transform] duration-150 active:scale-[0.96] motion-reduce:transition-none motion-reduce:active:scale-100 ${focus} ${filter === key ? 'bg-[#edf3fb] text-[#4a6fa5]' : 'text-[#475569] hover:bg-[#f1f5f9]'}`}>
-            {label}<span className={`text-[11.5px] tabular-nums ${filter === key ? 'text-[#4a6fa5]' : 'text-[#94a3b8]'}`}>{n}</span>
-          </button>
-        ))}
-      </div>
+    {/* One toolbar for everything that narrows the view: search and status in the row, the map and the robot
+        condition behind "Lọc" because they scope the whole screen and are changed far less often. */}
+    <div className={`${card} mb-4 px-1 py-1`}>
+      <FilterBar divider={false}
+        search={<SearchField value={search} onChange={setSearch} label="Tìm POI" placeholder="Tìm tên, mục đích POI…" className="w-full" />}
+        primary={<div role="group" aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-1">
+          {([['all', 'Tất cả', scoped.length], ...ORDER.map(key => [key, VERIFICATION[key].label, count(key)] as const), ['RETIRED', 'Ngưng dùng', count('RETIRED')]] as const).map(([key, label, n]) => (
+            <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key as Filter)}
+              className={`inline-flex h-[30px] items-center gap-1.5 rounded-full px-[11px] text-[12.5px] font-semibold transition-[background-color,color,transform] duration-150 active:scale-[0.96] motion-reduce:transition-none motion-reduce:active:scale-100 ${focus} ${filter === key ? 'bg-[#edf3fb] text-[#4a6fa5]' : 'text-[#475569] hover:bg-[#f1f5f9]'}`}>
+              {label}<span className={`text-[11.5px] tabular-nums ${filter === key ? 'text-[#4a6fa5]' : 'text-[#94a3b8]'}`}>{n}</span>
+            </button>
+          ))}
+        </div>}
+        trailing={<FilterPopover title="Lọc điểm" description="Bản đồ đang xem và điều kiện robot" activeCount={deployedOnly ? 1 : 0}
+          resultCount={proposals.isSuccess ? rows.length : undefined} resultNoun="điểm" onReset={() => setDeployedOnly(false)}>
+          {maps.length > 0 && <label className="block text-xs font-semibold text-[#475569]"><span className="mb-1 block">Bản đồ</span>
+            <select title="" aria-label="Bản đồ" value={mapVersionId} onChange={e => { setSelectedMap(e.target.value); setChosen(null) }} className={inputClass}>
+              {maps.map(map => <option key={map.id} value={map.id}>{mapName(map.id, map.key)}</option>)}
+            </select>
+          </label>}
+          <label className="flex cursor-pointer items-start gap-2 text-[13px] text-[#334155]">
+            <input type="checkbox" checked={deployedOnly} onChange={e => setDeployedOnly(e.target.checked)} className="mt-0.5 size-4 rounded border-[#cbd5e1] accent-[#2d719e]" />
+            Chỉ bản đồ đang chạy trên robot
+          </label>
+        </FilterPopover>}
+        conditions={<ActiveFilters conditions={deployedOnly ? [{ id: 'deployed', label: 'Chỉ bản đồ đang chạy trên robot', onRemove: () => setDeployedOnly(false) }] : []} />}
+      />
     </div>
     {deployedOnly && mapVersions.isError && <div className="mb-3"><Notice tone="danger">Không tải được thông tin triển khai bản đồ.</Notice></div>}
 

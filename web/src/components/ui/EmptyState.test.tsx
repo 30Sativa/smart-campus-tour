@@ -26,6 +26,34 @@ describe('EmptyState', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Không có Tour khớp với “abc”')
   })
 
+  // Lucian #092: instead of one "Xóa bộ lọc", the conditions are listed so one can go at a time.
+  it('offers to drop one condition at a time, with the rows it is hiding where the page can count them', () => {
+    const keyword = { id: 'kw', label: 'Từ khóa: abc', hint: 'còn 26', onRemove: vi.fn() }
+    const area = { id: 'area', label: 'Khu vực: Khu A', onRemove: vi.fn() }
+    render(<EmptyState variant="noMatch" conditions={[keyword, area]} onClear={vi.fn()} />)
+
+    expect(screen.getByRole('status')).toHaveTextContent('Bỏ một điều kiện dưới đây để thấy kết quả.')
+    // A page that filters on the server has no figure to offer, so the row says what the press does.
+    expect(screen.getByRole('button', { name: 'Bỏ điều kiện Khu vực: Khu A' })).toHaveTextContent('Bỏ điều kiện này')
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ điều kiện Từ khóa: abc, còn 26' }))
+    expect(keyword.onRemove).toHaveBeenCalledOnce()
+    expect(area.onRemove).not.toHaveBeenCalled()
+    // "Xóa bộ lọc" stays for everything at once.
+    expect(screen.getByRole('button', { name: 'Xóa bộ lọc' })).toBeInTheDocument()
+  })
+
+  it('lists three conditions at most, so the empty state does not read as a second filter panel', () => {
+    const condition = (id: string) => ({ id, label: `Điều kiện ${id}`, onRemove: vi.fn() })
+    render(<EmptyState variant="noMatch" conditions={['1', '2', '3', '4'].map(condition)} />)
+    expect(screen.getAllByRole('button', { name: /^Bỏ điều kiện/ })).toHaveLength(3)
+    expect(screen.queryByRole('button', { name: 'Bỏ điều kiện Điều kiện 4' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the plain advice when the page passes no condition', () => {
+    render(<EmptyState variant="noMatch" conditions={[]} />)
+    expect(screen.getByRole('status')).toHaveTextContent('Thử từ khóa khác hoặc bỏ bớt bộ lọc.')
+  })
+
   it('uses the muted text class for the supporting line', () => {
     render(<EmptyState variant="empty" title="Chưa có robot" description="Kỹ thuật thêm robot." />)
     expect(screen.getByText('Kỹ thuật thêm robot.')).toHaveClass('text-muted')

@@ -3,7 +3,7 @@ export type ButtonKind = 'primary' | 'secondary' | 'danger' | 'ghost'
 const BUTTON_KIND: Record<ButtonKind, string> = {
   // A filled button in every console: the one action a page or dialog is for must read stronger than the white secondary beside it.
   primary:
-    'bg-[#2d719e] text-white shadow-xs hover:bg-[#245e84] active:scale-[0.98] disabled:bg-[#e3edf4] disabled:text-[#8fa8bb] disabled:shadow-none',
+    'bg-[#2d719e] text-white shadow-xs hover:bg-[#245e84] hover:shadow-sm active:scale-[0.98] disabled:bg-[#e3edf4] disabled:text-[#8fa8bb] disabled:shadow-none disabled:hover:shadow-none',
   secondary:
     'border border-[#d9e9f5] bg-white text-[#285c7d] hover:bg-[#f1f8fe] hover:border-[#a8cde6] active:scale-[0.98] disabled:text-[#94a3b8] disabled:hover:bg-white',
   danger:
@@ -20,7 +20,9 @@ export function buttonClass(kind: ButtonKind = 'secondary', size: 'sm' | 'md' | 
       : size === 'lg'
       ? 'min-h-10 gap-2 rounded-[10px] px-4 text-sm'
       : 'min-h-10 gap-2 rounded-xl px-4 text-sm'
-  return `inline-flex items-center justify-center whitespace-nowrap font-semibold transition-[background-color,border-color,color,box-shadow,transform] duration-150 disabled:cursor-not-allowed disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] focus-visible:ring-offset-2 ${sizing} ${BUTTON_KIND[kind]}`
+  // Press and release follow Lucian's button curve: the press is quick and flat,
+  // the release springs just past its size and settles (Lucian #438, #008).
+  return `inline-flex items-center justify-center whitespace-nowrap font-semibold transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.34,1.45,0.64,1)] active:duration-100 active:ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none disabled:cursor-not-allowed disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] focus-visible:ring-offset-2 ${sizing} ${BUTTON_KIND[kind]}`
 }
 
 
@@ -72,6 +74,6 @@ export const softConsoleGround = 'bg-[#f4f7fb] text-[#2d3748]'
 export const softConsoleMain =
   '[&_.ct-panel]:rounded-[15px] [&_.ct-panel]:border-transparent [&_.ct-panel]:shadow-[0_3.5px_5.5px_rgba(0,0,0,0.04)]'
 
-/** The floating, frosted header card of a soft console. */
+/** The header card of a soft console: solid white, with the same light lift as a panel. */
 export const softConsoleHeader =
-  'flex min-h-[62px] items-center gap-3 rounded-[15px] border border-white/80 bg-white/75 px-4 shadow-[0_7px_23px_rgba(0,0,0,0.05)] backdrop-blur-xl'
+  'flex min-h-[62px] items-center gap-3 rounded-[15px] border border-transparent bg-white px-4 shadow-[0_3.5px_5.5px_rgba(0,0,0,0.04)]'

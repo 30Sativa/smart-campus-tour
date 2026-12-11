@@ -127,6 +127,17 @@ next POI by tapping it there. Viewers still never command the robot.
 > two icons that keep their labels as names. In "Xem nhẹ" it stays above the picture. The Twin's camera also stops
 > farther from what it flies to when no distance is given ("Theo robot" and "Từ trên cao"): 8 m, or 11 m looking
 > straight down, instead of 3 m. No API or schema change.
+>
+> **Update 11/12/2026 (owner): the robot's way to its next stop.** The owner asked for the Twin to show, one leg at a
+> time, where the robot is driving: while the robot drives to a stop a white dashed line runs from the robot to that
+> stop; it disappears when the robot arrives and the next leg's line appears when it leaves. The line follows the
+> robot's own Nav2 plan, so the owner chose to give Viewers the plan Staff already get (ADR-0082): the Student
+> `robot-position` read gains an additive, nullable `plannedPath` (`[{ x, y }]` in the map frame), returned only while
+> the plan is within the Fleet Sync pose freshness window, the same rule as the Staff `plannedPathFresh`. The web draws
+> it from the robot on when it ends within 1 m of the stop the Tour drives to (the Staff mini map's rule, ADR-0082
+> item 4), else a straight line to that stop, which shows where the robot will stop and not its way. While the line
+> is drawn it replaces the stop-to-stop "next" leg. In "Theo robot" the line is wider, white and glows. Nothing else
+> about the robot is exposed and no schema changes.
 
 ### 1. Two device levels
 

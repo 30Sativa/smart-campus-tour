@@ -62,6 +62,44 @@ public sealed class StudentRobotPositionTests
         Assert.Null(await Ask(Handler(new FakeAccess(), "robot_01", [noPose])));
     }
 
+    private static FleetTelemetrySnapshot WithPath(FleetTelemetrySnapshot snapshot, DateTimeOffset capturedAt, bool carried = false)
+    {
+        var path = new FleetPlannedPath(capturedAt, [new FleetPathPoint(1, 2), new FleetPathPoint(4, 2), new FleetPathPoint(4, 6)]);
+        return carried
+            ? snapshot with { CarriedPlannedPath = path }
+            : snapshot with { Report = snapshot.Report with { PlannedPath = path } };
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // carried over from an earlier report of the same leg (ADR-0082 item 5)
+    public async Task FreshPlannedPath_IsReturned_InTheMapFrame(bool carried)
+    {
+        var position = await Ask(Handler(new FakeAccess(), "robot_01",
+            [WithPath(Snapshot("robot_01", 1, Now), Now.AddSeconds(-2), carried)]));
+
+        Assert.Equal([new FleetPathPoint(1, 2), new FleetPathPoint(4, 2), new FleetPathPoint(4, 6)], position!.PlannedPath);
+    }
+
+    [Fact]
+    public async Task PlannedPath_OlderThanPoseFreshness_OrAbsent_IsNull()
+    {
+        var old = await Ask(Handler(new FakeAccess(), "robot_01", [WithPath(Snapshot("robot_01", 1, Now), Now.AddSeconds(-6))]));
+        var none = await Ask(Handler(new FakeAccess(), "robot_01", [Snapshot("robot_01", 1, Now)]));
+
+        Assert.Null(old!.PlannedPath);
+        Assert.Null(none!.PlannedPath);
+    }
+
+    [Fact]
+    public async Task PlannedPath_OfAnotherRobot_IsNeverReturned()
+    {
+        var position = await Ask(Handler(new FakeAccess(), "robot_02",
+            [WithPath(Snapshot("robot_01", 1, Now), Now), Snapshot("robot_02", 7, Now)]));
+
+        Assert.Null(position!.PlannedPath);
+    }
+
     [Theory]
     [InlineData(false, "token")] // Student access switched off
     [InlineData(true, null)]

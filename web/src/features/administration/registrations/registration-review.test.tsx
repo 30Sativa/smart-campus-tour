@@ -35,6 +35,10 @@ const emailChange = (overrides: Partial<StaffEmailChange> = {}): StaffEmailChang
   rowVersion: 'request-version', tourRowVersion: 'tour-version', registrationRowVersion: 'registration-version', rosterRowVersion: 'row-version',
   canReview: true, expiresAt: new Date(Date.now() + 5 * 3600_000).toISOString(), ...overrides,
 })
+/** The Tour date range lives behind the "Lọc" pill (Lucian #475), so open it before reading those fields. */
+async function openFilters() {
+  fireEvent.click(await screen.findByRole('button', { name: /^Lọc/ }))
+}
 function response(data: unknown, status = 200, extra: object = {}) {
   return new Response(JSON.stringify({ success: status === 200, message: 'OK', data, ...extra }), { status })
 }
@@ -119,11 +123,11 @@ describe('Staff registration list', () => {
 
   it('names the Tour it was opened from in a chip that removes the filter', async () => {
     renderAt('/staff/manage/registrations?tourId=tour', 'all')
-    const remove = await screen.findByRole('button', { name: 'Bỏ lọc theo Tour' })
+    const remove = await screen.findByRole('button', { name: 'Bỏ điều kiện Tour: Tour SQL' })
     expect(await screen.findByText('Tour: Tour SQL')).toBeInTheDocument()
     expect(requests.some(u => u.searchParams.get('tourId') === 'tour')).toBe(true)
     fireEvent.click(remove)
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Bỏ lọc theo Tour' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText('Tour: Tour SQL')).not.toBeInTheDocument())
   })
 
   it('names the zone once above the table, tags a registration whose Tour is over, and joins no stages with arrows', async () => {
@@ -134,7 +138,10 @@ describe('Staff registration list', () => {
     expect(table).not.toHaveTextContent('UTC+7')
     expect(screen.getAllByText(/UTC\+7/)).toHaveLength(1)
     const chips = screen.getByRole('group', { name: 'Lọc trạng thái đăng ký' })
-    expect(chips.querySelector('svg')).toBeNull()
+    // The chips are a flat list of states, not a pipeline, so nothing between
+    // them draws an arrow. The tick inside the chip that is on (Lucian #019)
+    // is the only icon allowed in that group.
+    expect(chips.querySelector('[class*="lucide-arrow"], [class*="lucide-chevron"]')).toBeNull()
   })
 
   it('tags a registration of a finished Tour', async () => {
@@ -234,6 +241,7 @@ describe('Staff registration review boundary', () => {
     await waitFor(() => expect(requests.some(u => u.searchParams.get('state') === 'APPROVED' && u.searchParams.get('page') === '1')).toBe(true))
     expect(screen.queryByRole('button', { name: 'Gửi thông tin' })).not.toBeInTheDocument()
     expect(screen.queryByText('Đã gửi thông tin')).not.toBeInTheDocument()
+    await openFilters()
     fireEvent.change(screen.getByLabelText('Tour từ ngày'), { target: { value: '08/10/2026' } })
     await waitFor(() => expect(requests.some(u => u.searchParams.get('from') === '2026-10-07T17:00:00.000Z')).toBe(true))
   })
@@ -454,6 +462,7 @@ describe('Staff registration review boundary', () => {
     expect(await screen.findByText('Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.')).toBeInTheDocument()
     expect(requests.some(u => u.pathname === '/api/staff/manage/registrations')).toBe(false)
     expect(screen.queryByText('Không thể tải danh sách đăng ký.')).not.toBeInTheDocument()
+    await openFilters()
     fireEvent.change(screen.getByLabelText('Tour đến ngày'), { target: { value: '10/10/2026' } })
     await waitFor(() => expect(requests.some(u => u.searchParams.get('to') === '2026-10-10T17:00:00.000Z')).toBe(true))
   })

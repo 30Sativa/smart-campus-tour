@@ -96,7 +96,7 @@ export function GroupedSidebar({ id, label, navLabel, homePath, subtitle, entrie
       tabIndex={-1}
       aria-label={label}
       data-collapsed={rail || undefined}
-      className={`fixed top-0 left-0 z-40 flex h-[100dvh] w-[248px] shrink-0 flex-col overflow-hidden ${soft ? 'border-r border-white/70 bg-white/55 backdrop-blur-2xl backdrop-saturate-150' : 'bg-white shadow-[1px_0_0_#eceef1]'} transition-[transform,width] ${EASE} lg:sticky lg:translate-x-0 focus-visible:outline-none ${rail ? 'lg:w-[68px]' : ''} ${open ? 'translate-x-0 shadow-[16px_0_40px_rgba(31,49,77,0.12)]' : '-translate-x-full'}`}
+      className={`fixed top-0 left-0 z-40 flex h-[100dvh] w-[248px] shrink-0 flex-col overflow-hidden ${soft ? 'border-r border-[#e8ecf1] bg-white' : 'bg-white shadow-[1px_0_0_#eceef1]'} transition-[transform,width] ${EASE} lg:sticky lg:translate-x-0 focus-visible:outline-none ${rail ? 'lg:w-[68px]' : ''} ${open ? 'translate-x-0 shadow-[16px_0_40px_rgba(31,49,77,0.12)]' : '-translate-x-full'}`}
     >
       <div className="relative flex h-14 w-[248px] shrink-0 items-center px-[15px]">
         <Link to={homePath} onClick={onNavigate} tabIndex={rail ? -1 : undefined} className={`group flex min-w-0 flex-1 items-center gap-3 rounded-xl pr-9 ${focusRing} ${fade}`}>

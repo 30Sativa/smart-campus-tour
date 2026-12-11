@@ -2,6 +2,8 @@
 import { useState, type FormEvent } from 'react'
 import { Upload } from 'lucide-react'
 import { Modal } from '../../components/ui/Drawer'
+import { DropOutline } from '../../components/ui/DropOutline'
+import { useFileDrop } from '../../components/ui/file-drop'
 import { buttonClass, labelClass } from '../../components/ui/ui-classes'
 import type { MapAreaOption } from './api/technical'
 import { mappingText, mapUploadFieldErrors } from './technical-format'
@@ -14,13 +16,13 @@ const formatSize = (bytes: number) =>
 /**
  * "Tải phiên bản mới" on one area: only the .zip, saved as that area's next version. The area is the one pressed, so
  * nothing asks for it; a new area is made by scanning. The server still refuses a package another area already has
- * (same checksum), and its sentence shows under the file. The drop zone ports Lucian #432: it swells while a file is
- * dragged over it, the chosen file drops in and its ring closes with a check; while uploading the ring stays open.
+ * (same checksum), and its sentence shows under the file. The zone's outline is the shared `DropOutline` (Lucian #032);
+ * what sits inside ports Lucian #432: the chosen file drops in and its ring closes with a check, and while uploading
+ * the ring stays open.
  */
 export function UploadVersionDialog({ area, onClose }: { area: MapAreaOption; onClose: () => void }) {
   const upload = useUploadMap()
   const [packageFile, setPackageFile] = useState<File | null>(null)
-  const [dragging, setDragging] = useState(false)
   const [confirmDimensionMismatch, setConfirmDimensionMismatch] = useState(false)
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
   const errors = upload.error ? mapUploadFieldErrors(upload.error) : {}
@@ -41,14 +43,23 @@ export function UploadVersionDialog({ area, onClose }: { area: MapAreaOption; on
       { onSuccess: () => onClose() },
     )
   }
-  const dropTone = errors.package
-    ? 'border-[#f5c8c2] bg-[#fff4f2]'
+  const { over, dropProps } = useFileDrop({ onFiles: files => pickFile(files[0]) })
+  // The dashed outline is drawn by `DropOutline` so it can march while a file
+  // is over the zone (Lucian #032); only the fill and the idle stroke carry the
+  // refusal or the warning the server sent back.
+  const dropFill = errors.package
+    ? 'bg-[#fff4f2]'
     : errors.dimensionWarning
-      ? 'border-amber-300 bg-amber-50'
-      : dragging
-        ? 'border-[#2d719e] bg-[#e3f0fa]'
-        : 'border-[#b9cde0] bg-[#f1f8fe] hover:border-[#9cc3de]'
-  const dropState = dragging ? 'is-drag border-solid' : upload.isPending ? 'is-busy' : packageFile ? 'is-file' : ''
+      ? 'bg-amber-50'
+      : over
+        ? 'bg-[#e3f0fa]'
+        : 'bg-[#f1f8fe]'
+  const dropStroke = errors.package
+    ? 'stroke-[#f5c8c2]'
+    : errors.dimensionWarning
+      ? 'stroke-amber-300'
+      : 'stroke-[#b9cde0] group-hover:stroke-[#9cc3de]'
+  const dropState = over ? '' : upload.isPending ? 'is-busy' : packageFile ? 'is-file' : ''
 
   return (
     <Modal open size="md" title={mappingText.uploadVersionTitle} description={area.displayName} onClose={onClose}>
@@ -61,11 +72,10 @@ export function UploadVersionDialog({ area, onClose }: { area: MapAreaOption; on
           <span className={labelClass} id="map-package-label">Tệp bản đồ (.zip)</span>
           <label
             htmlFor="map-package"
-            onDragOver={event => { event.preventDefault(); setDragging(true) }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={event => { event.preventDefault(); setDragging(false); pickFile(event.dataTransfer.files?.[0]) }}
-            className={`tdlg-dz mt-1 grid min-h-[176px] cursor-pointer content-center justify-items-center gap-1.5 rounded-2xl border-[1.5px] border-dashed px-4 py-5 text-center has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#5b9dc9] ${dropTone} ${dropState}`}
+            {...dropProps}
+            className={`tdlg-dz group relative mt-1 grid min-h-[176px] cursor-pointer content-center justify-items-center gap-1.5 rounded-2xl px-4 py-5 text-center has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#5b9dc9] ${dropFill} ${over ? 'scale-[1.02]' : ''} ${dropState}`}
           >
+            <DropOutline over={over} radius={16} idle={dropStroke} />
             {packageFile
               ? <>
                 <span aria-hidden="true" className="relative mb-1 grid size-[76px] place-items-center">
@@ -87,7 +97,7 @@ export function UploadVersionDialog({ area, onClose }: { area: MapAreaOption; on
               </>
               : <>
                 <span aria-hidden="true" className="tdlg-dz-arrow mb-1 grid size-[46px] place-items-center rounded-[14px] bg-white text-[#2d719e] shadow-[0_0_0_1px_#d9e9f5,0_10px_22px_-12px_rgba(15,23,42,0.3)]"><Upload size={20} /></span>
-                <span className="text-[13.5px] font-semibold text-[#0f172a]">{dragging ? 'Thả tệp để chọn' : 'Kéo thả tệp .zip vào đây'}</span>
+                <span className="text-[13.5px] font-semibold text-[#0f172a]">{over ? 'Thả tệp để chọn' : 'Kéo thả tệp .zip vào đây'}</span>
                 <span className="text-xs text-[#5b6b7f]">hoặc bấm để chọn tệp</span>
               </>}
             <input id="map-package" aria-labelledby="map-package-label" aria-describedby="map-package-help" aria-invalid={Boolean(errors.package)} className="sr-only" required type="file" accept=".zip,application/zip" onChange={event => pickFile(event.target.files?.[0])} />

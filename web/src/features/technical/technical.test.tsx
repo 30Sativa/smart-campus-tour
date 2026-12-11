@@ -1202,10 +1202,13 @@ describe('Technical Staff API integration', () => {
     await openRobotDetail()
     fireEvent.click((await setupStep('Danh tính MiniPC')).getByRole('button', { name: 'Cấp khóa và hiện lệnh cài' }))
     await screen.findByText('secret-value-once')
-    fireEvent.click(screen.getByRole('button', { name: 'Sao chép Robot credential' }))
+    const copyKey = () => screen.getByRole('button', { name: 'Sao chép Robot credential' })
+    fireEvent.click(copyKey())
     await waitFor(() => expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Chưa sao chép được'))
-    fireEvent.click(screen.getByRole('button', { name: 'Sao chép Robot credential' }))
-    await waitFor(() => expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Đã sao chép Robot credential'))
+    fireEvent.click(copyKey())
+    // The success is said on the button itself, so no notice can carry the key.
+    await waitFor(() => expect(copyKey()).toHaveTextContent('Đã sao chép'))
+    expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Chưa sao chép được')
     expect(writeText).toHaveBeenCalledWith('secret-value-once')
     expect(JSON.stringify(useToastStore.getState().toasts)).not.toContain('secret-value-once')
   })
@@ -1424,7 +1427,9 @@ describe('Technical Staff API integration', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('library-v1'))
     fireEvent.click(screen.getByRole('button', { name: 'Sao chép FrameId' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('map'))
-    expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Đã sao chép FrameId')
+    // The check on the button is the whole answer (Lucian #008), so a success raises no toast.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Sao chép FrameId' })).toHaveTextContent('Đã sao chép'))
+    expect(useToastStore.getState().toasts).toEqual([])
   })
 
   it('uses the app dialog for risky robot actions and keeps Escape inside it', async () => {

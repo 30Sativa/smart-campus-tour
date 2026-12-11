@@ -6,6 +6,7 @@ import type { RouteStop, StopStatus } from '../../../api/contracts/staff'
 import type { CampusModelKey } from '../../digital-twin/campus-model'
 import { mapConfigFor, type MapConfig, type MapPose } from '../../digital-twin/map-config'
 import type { TwinLeg, TwinRobot, TwinRoute } from '../../digital-twin/TwinScene'
+import { endsAt, pathAhead } from '../../staff/operations/live/mini-map-legs'
 import { stopTwinState, type BallotLockedStop, type StopTwinState, type StopTwinView, type TourBallot } from '../../tour-vote/vote'
 import type { ViewerRobotPosition } from '../invitation/student-tour-view'
 import type { PoiDetail } from '../student-types'
@@ -60,8 +61,11 @@ export const ballotStopId = (poi: PoiDetail, ballot: TourBallot | null): string 
 
 const STATUS: Partial<Record<StopTwinState, StopStatus>> = { CURRENT: 'Current', VISITED: 'Completed', SKIPPED: 'Skipped' }
 
-/** The route the scene draws: placed POIs as stops, aimed at the current POI, else the next. No end flag (ADR-0091). */
-export function viewerTwinRoute(pois: PlacedPoi[], views: Record<string, StopTwinView>, scene: ViewerScene): TwinRoute {
+/**
+ * The route the scene draws: placed POIs as stops, aimed at the current POI, else the next. No end flag (ADR-0091).
+ * While the robot drives a leg (`driving`) its own line to the stop replaces the stop-to-stop leg.
+ */
+export function viewerTwinRoute(pois: PlacedPoi[], views: Record<string, StopTwinView>, scene: ViewerScene, driving = false): TwinRoute {
   const stops: RouteStop[] = pois.map(poi => ({
     id: poi.id, name: poi.title, position: poi.mapPose, dwellSeconds: poi.dwellSeconds ?? 0, headSteps: [], visits: 0,
     status: STATUS[views[poi.id]?.state ?? 'REMAINING'] ?? 'Upcoming',
@@ -70,11 +74,24 @@ export function viewerTwinRoute(pois: PlacedPoi[], views: Record<string, StopTwi
   const next = pois.findIndex(poi => views[poi.id]?.state === 'NEXT')
   const target = current >= 0 ? current : next
   // The leg to the stop the server chose next (the vote's decision or the fixed order), from the stop the robot is at.
-  const legs: TwinLeg[] | undefined = current >= 0 && next >= 0 ? [{ from: pois[current].mapPose, to: pois[next].mapPose, kind: 'next' }] : undefined
+  const legs: TwinLeg[] | undefined = !driving && current >= 0 && next >= 0 ? [{ from: pois[current].mapPose, to: pois[next].mapPose, kind: 'next' }] : undefined
   return {
     stops, transform: scene.transform, groundY: scene.groundY, markerScale: scene.robotScale,
     targetIndex: target >= 0 ? target : null, heading: target >= 0 ? 'poi' : 'none', legs,
   }
+}
+
+/**
+ * ADR-0091 update: the way the robot drives to `target`, the robot first and the stop last; null unless it drives to a
+ * placed stop on the route's own map. The robot's Nav2 plan (ADR-0082) is followed from the robot on when it ends at
+ * this stop; without one the straight line shows where the robot will stop, not the way it takes.
+ */
+export function viewerLeadPoints(target: PlacedPoi | null, position: ViewerRobotPosition | null, mapKey: string): { x: number; y: number }[] | null {
+  if (!target || !position || position.mapKey !== mapKey) return null
+  const robot = { x: position.pose.x, y: position.pose.y }
+  const goal = { x: target.mapPose.x, y: target.mapPose.y }
+  const path = position.plannedPath
+  return path && path.length >= 2 && endsAt(path, goal) ? pathAhead(path, robot) : [robot, goal]
 }
 
 export const stopStatesOf = (views: Record<string, StopTwinView>): Record<string, StopTwinState> =>

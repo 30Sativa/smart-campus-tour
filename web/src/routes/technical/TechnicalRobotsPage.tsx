@@ -2,13 +2,13 @@ import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ArrowLeft, Bot, LoaderCircle, Plus } from 'lucide-react'
 import { PageHeader } from '../../components/ui/ConsolePrimitives'
+import { CopyButton } from '../../components/ui/CopyButton'
 import { Modal } from '../../components/ui/Drawer'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { Notice } from '../../components/ui/Notice'
 import { formatDateTime } from '../../components/ui/date-time'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
 import type { PhysicalRobotOption, PhysicalRobotRegistration } from '../../features/technical/api/technical'
-import { CopyValue } from '../../features/technical/MiniPcSetupScript'
 import { RobotCredentialPanel } from '../../features/technical/RobotCredentialPanel'
 import { RobotMapAssignmentModal } from '../../features/technical/RobotMapAssignmentModal'
 import { BridgeLine, ConnectionLine, RobotDetailModal, RobotReadinessCell, WrongMapLine } from '../../features/technical/RobotSetupModal'
@@ -190,7 +190,8 @@ function RegisterRobotModal({ open, onClose, onOpenSetup }: { open: boolean; onC
           <div className="space-y-3">
             <section aria-label="Mã robot" className="flex flex-col items-center gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4">
               <p className="text-[12px] font-medium text-[#64748b]">Mã robot</p>
-              <div className="text-[28px] font-semibold leading-tight text-[#0f172a]"><CopyValue label="mã robot" value={registered.robotCode} /></div>
+              <p className="break-all font-mono text-[28px] font-semibold leading-tight text-[#0f172a]">{registered.robotCode}</p>
+              <CopyButton text={registered.robotCode} label="Sao chép mã" />
             </section>
             <p className="text-[13px] text-[#334155]">{robotRegistrationText.doneNext}</p>
           </div>

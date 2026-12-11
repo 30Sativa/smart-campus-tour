@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { TriangleAlert, X } from 'lucide-react'
 import { buttonClass } from './ui-classes'
+import { SubmitButton } from './SubmitButton'
 import { useOverlay } from './use-overlay'
 
 const scrim = 'fixed inset-0 bg-[#0f172a]/35 backdrop-blur-[2px] transition-opacity duration-300 starting:opacity-0 motion-reduce:transition-none'
@@ -118,14 +119,17 @@ export function ConfirmationDialog({
         {error && <p role="alert" className="mt-3 rounded-xl border border-[#f5c8c2] bg-[#fff1ef] px-3 py-2 text-sm font-semibold text-[#b23e31]">{error}</p>}
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" onClick={close} className={buttonClass('secondary')}>Quay lại</button>
-          <button
-            type="button"
-            disabled={busy || missingReason || confirmDisabled}
+          <SubmitButton
+            busy={busy}
+            busyLabel={busyLabel}
+            doneTone={danger ? 'none' : 'success'}
+            kind={danger ? 'secondary' : 'primary'}
+            disabled={missingReason || confirmDisabled}
             onClick={() => onConfirm(reason.trim())}
-            className={danger ? `${buttonClass('secondary')} !border-[#c9534a] !bg-[#c9534a] !text-white hover:!bg-[#b23e31] disabled:!opacity-50` : buttonClass('primary')}
+            className={danger ? '!border-[#c9534a] !bg-[#c9534a] !text-white hover:!bg-[#b23e31] disabled:!opacity-50' : ''}
           >
-            {busy ? busyLabel : confirmLabel}
-          </button>
+            {confirmLabel}
+          </SubmitButton>
         </div>
       </div>
     </div>

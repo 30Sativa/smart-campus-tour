@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Upload } from 'lucide-react'
+import { DropOutline } from '../../../components/ui/DropOutline'
+import { useFileDrop } from '../../../components/ui/file-drop'
 import { buttonClass } from '../../../components/ui/ui-classes'
 import type { OccupancyMap } from './map/catalog'
 import { importPoiYamlFile, type ImportedPoiPose } from './poi-yaml-import'
@@ -46,12 +48,17 @@ export function PoiYamlImporter({ map, disabled, onImport, onReadingChange }: Pr
     }
   }
 
+  // The file can also be dropped straight on this block (Lucian #032); the
+  // button stays, because a picker is still the way most people reach a file.
+  const { over, dropProps } = useFileDrop({ disabled: disabled || !map, onFiles: (files) => void read(files[0]) })
+
   return (
-    <div className="mb-4 space-y-2 border-b border-[#e2e8f0] pb-4">
+    <div {...dropProps} className={`relative mb-4 space-y-2 rounded-xl border-b border-[#e2e8f0] pb-4 transition-colors duration-200 motion-reduce:transition-none ${over ? 'bg-[#f1f8fe]' : ''}`}>
+      {over && <DropOutline over radius={12} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-[#173b59]">Có file POI từ robot?</p>
-          <p className="mt-1 text-xs leading-5 text-[#647b8d]">Nhập .yaml / .yml (tối đa 64 KB) để điền X, Y và hướng vào POI đang sửa.</p>
+          <p className="mt-1 text-xs leading-5 text-[#647b8d]">Kéo file vào đây, hoặc chọn .yaml / .yml (tối đa 64 KB) để điền X, Y và hướng vào POI đang sửa.</p>
         </div>
         <button type="button" disabled={disabled || !map} onClick={() => inputRef.current?.click()} className={buttonClass('secondary', 'sm')}>
           <Upload size={15} aria-hidden="true" />{reading ? 'Đang đọc YAML…' : 'Nhập file YAML'}

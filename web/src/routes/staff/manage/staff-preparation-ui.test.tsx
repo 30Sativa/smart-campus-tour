@@ -62,6 +62,10 @@ async function openList() {
   await screen.findByRole('list', { name: 'Điểm tham quan' })
   return screen.getByRole('region', { name: 'Danh sách đề xuất POI' })
 }
+/** The map chooser and the robot condition live behind the "Lọc" pill (Lucian #475), so open it before reading them. */
+async function openPoiFilters() {
+  fireEvent.click(await screen.findByRole('button', { name: /^Lọc/ }))
+}
 /** Opens a point's card by its pin, the way Staff reads the POI map. */
 async function openCard(name: string) {
   const map = await screen.findByRole('img', { name: /^Bản đồ .* POI$/ })
@@ -213,6 +217,7 @@ describe('staff preparation UI', () => {
 
   it('keeps POI rows and map markers on the selected map version and explains empty filters', async () => {
     show(<StaffManagePoisPage />, '/staff/manage/pois')
+    await openPoiFilters()
     const picker = await screen.findByRole('combobox', { name: 'Bản đồ' })
     const list = await openList()
     expect(within(list).getByText('Điểm A')).toBeInTheDocument()
@@ -242,6 +247,7 @@ describe('staff preparation UI', () => {
     show(<StaffManagePoisPage />, '/staff/manage/pois')
     const first = await screen.findByRole('img', { name: 'Bản đồ test123-v1 với 1 POI' })
     const firstUrl = first.querySelector('image')!.getAttribute('href')!
+    await openPoiFilters()
     const picker = screen.getByRole('combobox', { name: 'Bản đồ' })
     fireEvent.change(picker, { target: { value: 'map-b' } })
     const second = await screen.findByRole('img', { name: 'Bản đồ test123-v2 với 1 POI' })
@@ -256,6 +262,7 @@ describe('staff preparation UI', () => {
     mapVersions = [mapVersion('map-a', 'tang-6-v1', null, 'Tầng 6'), mapVersion('map-b', 'test123-v1', null, 'Tầng 6')]
     proposals = [proposal('poi-a', 'map-a', 'tang-6-v1', 'Điểm A'), proposal('poi-b', 'map-b', 'test123-v1', 'Điểm B')]
     show(<StaffManagePoisPage />, '/staff/manage/pois')
+    await openPoiFilters()
     const firstChoice = await screen.findByRole('option', { name: 'Tầng 6 · tang-6-v1' })
     const secondChoice = await screen.findByRole('option', { name: 'Tầng 6 · test123-v1' })
     expect(firstChoice).toHaveValue('map-a')
@@ -569,6 +576,7 @@ describe('staff preparation UI', () => {
 
   it('filters POIs to the maps a robot is running, and shows every POI by default', async () => {
     show(<StaffManagePoisPage />, '/staff/manage/pois')
+    await openPoiFilters()
     await screen.findByRole('combobox', { name: 'Bản đồ' })
     const list = await openList()
     expect(screen.getByRole('checkbox', { name: 'Chỉ bản đồ đang chạy trên robot' })).not.toBeChecked()
@@ -597,6 +605,8 @@ describe('staff preparation UI', () => {
 
   it('reaches a Tour past its start that no tab covers through the state filter', async () => {
     show(<SchedulePage />, '/staff/schedule?view=list')
+    // The state pick lives behind the "Lọc" pill (Lucian #475), so open it first.
+    fireEvent.click(screen.getByRole('button', { name: /^Lọc/ }))
     fireEvent.change(screen.getByRole('combobox', { name: 'Trạng thái Tour' }), { target: { value: 'ALL' } })
     await waitFor(() => expect(requests.at(-1)!.searchParams.get('phase')).toBeNull())
     expect(requests.at(-1)!.searchParams.get('state')).toBeNull()
@@ -605,8 +615,10 @@ describe('staff preparation UI', () => {
 
   it('honors the READY dashboard link when opening the Tour list', async () => {
     show(<SchedulePage />, '/staff/schedule?view=list&state=READY')
+    fireEvent.click(screen.getByRole('button', { name: /^Lọc/ }))
     expect(screen.getByRole('combobox', { name: 'Trạng thái Tour' })).toHaveValue('READY')
-    await screen.findByText('Chưa có Tour phù hợp')
+    // Filtering with nothing left says so, and names the condition to drop (Lucian #092).
+    await screen.findByText('Không có Tour nào phù hợp')
     expect(requests.some(url => url.pathname.endsWith('/tours') && url.searchParams.get('state') === 'READY')).toBe(true)
   })
 })

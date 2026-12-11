@@ -29,6 +29,7 @@ import type { StopTwinState } from '../tour-vote/vote'
 import { COUNTDOWN_MATERIAL, STOP_STATE_LOOK, VOTE_COLUMN_GEOMETRY, VOTE_COLUMN_MATERIAL, countdownArc, voteColumnHeight } from './stop-markers'
 import { StopButton } from './StopButton'
 import { focusDistance } from './focus-distance'
+import { LeadPath, type TwinLead } from './LeadPath'
 
 export type TwinRobot = {
   id: string
@@ -158,6 +159,8 @@ export type TwinSceneProps = {
    * still fills the stage behind them. Keep the object stable: a new one eases to the new shift.
    */
   viewInset?: TwinViewInset | null
+  /** ADR-0091 (Viewer Twin): the leg the robot is driving now, from the robot to the stop it will stop at. */
+  lead?: TwinLead | null
 }
 
 export type TwinScreenPoint = { x: number; y: number }
@@ -449,7 +452,7 @@ function AdaptiveResolution() {
   return <PerformanceMonitor bounds={() => [45, 58]} onDecline={() => setDpr(DPR_MIN)} onIncline={() => setDpr(DPR_MAX)} />
 }
 
-export function TwinScene({ robots, route, selectedStopId, overhead, showLabels, modelKey, syntheticPatrol = false, patrolPaths = [], seconds = 0, onSelectRobot, heat = {}, viewMode = 'scene', sensors = false, showCameras = false, cameraPoint = 0, onSelectCamera, tool = 'select', focus, showRoute, frameloop = 'always', onPerf, follow, trails = [], onSelectStop, stopStates, voteColumns, stopVotes, onVoteStop, countdown, onFrameDelta, onCameraInteraction, projectPoint, viewInset }: TwinSceneProps) {
+export function TwinScene({ robots, route, selectedStopId, overhead, showLabels, modelKey, syntheticPatrol = false, patrolPaths = [], seconds = 0, onSelectRobot, heat = {}, viewMode = 'scene', sensors = false, showCameras = false, cameraPoint = 0, onSelectCamera, tool = 'select', focus, showRoute, frameloop = 'always', onPerf, follow, trails = [], onSelectStop, stopStates, voteColumns, stopVotes, onVoteStop, countdown, onFrameDelta, onCameraInteraction, projectPoint, viewInset, lead }: TwinSceneProps) {
   // The fitted campus models (NVH tầng 6, FPT HCM tầng 1, Quán Cafe Beta) share the dark stage, the baked sun shadow and the orbit range.
   const fpt = modelKey === 'fpt-hcm-f1'
   const beta = modelKey === 'fpt-beta'
@@ -514,6 +517,7 @@ export function TwinScene({ robots, route, selectedStopId, overhead, showLabels,
       </group>}
       {trails.map(trail => <Line key={trail.id} name="robot-trail" points={trail.points.map(([px, py, pz]) => [px, py + 0.03, pz] as ScenePoint)}
         color={trail.color} lineWidth={3} transparent opacity={0.7} depthWrite={false} />)}
+      {lead && <LeadPath lead={lead} />}
       {route && (showRoute ?? showLabels) && <Route route={route} selectedStopId={selectedStopId} showLabels={showLabels} stopStates={stopStates} voteColumns={voteColumns} onSelectStop={onSelectStop} stopVotes={stopVotes} onVoteStop={onVoteStop} />}
       {robots.map((robot) => { const synthetic = robot.synthetic ?? syntheticPatrol; return (
         <RobotModel key={robot.id} livePose={robot.livePose} cad={synthetic} onSelect={onSelectRobot ? () => onSelectRobot(robot.id) : undefined} pose={{ x: robot.pose.x, y: robot.pose.y, yaw: robot.pose.yaw ?? 0 }} transform={robot.transform} accent={robot.color} pulse={robot.active && !robot.stale} dimmed={robot.stale || robot.synthetic === true || (!robot.focused && Boolean(route))} stale={robot.stale} headYaw={robot.headYaw} showViewCone={robot.showViewCone} scale={robot.scale} groundY={robot.groundY} exactPose={robot.exactPose} showDirection={!synthetic}>
