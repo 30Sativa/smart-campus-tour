@@ -15,6 +15,8 @@ vi.mock('../../administration/pois/map/versioned-package', async importActual =>
   ...await importActual<typeof import('../../administration/pois/map/versioned-package')>(),
   rasterPngBlob: vi.fn(async () => new Blob(['png'], { type: 'image/png' })),
 }))
+// The picker reads the cells from the package; the image only has to load for the map to draw.
+vi.mock('../../administration/pois/map/load-map-image', () => ({ loadMapImage: vi.fn(async () => ({ pixels: null })) }))
 /** 4x4 cells of 0.5 m from (10, 20), every cell occupied, so any newly written pose lacks clearance. */
 const occupiedPackage = () => zipSync({
   'map.yaml': strToU8('image: map.pgm\nmode: trinary\nresolution: 0.5\norigin: [10, 20, 0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.25\n'),
@@ -1101,6 +1103,30 @@ describe('Staff versioned Route workflow', () => {
     expect(await start.findByText('Bấm vào bản đồ để đặt điểm bắt đầu.')).toBeInTheDocument()
     expect(start.getByText('0°')).toBeInTheDocument()
     expect(start.getByText('Chi tiết kỹ thuật').closest('details')).not.toHaveAttribute('open')
+  })
+
+  it('keeps Tiếp off while a temporary start point waits on the map, and frees it once dropped', async () => {
+    // Every cell free, so the map takes a point at its centre.
+    const freePackage = zipSync({
+      'map.yaml': strToU8('image: map.pgm\nmode: trinary\nresolution: 0.5\norigin: [10, 20, 0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.25\n'),
+      'map.pgm': strToU8(`P2\n4 4\n255\n${Array(16).fill(255).join(' ')}\n`),
+    })
+    const base = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (input, init) =>
+      String(input).includes('/api/maps/versions/map-v1/package') ? new Response(freePackage) : base(input, init))
+    renderAt('/staff/manage/routes/route-1/edit')
+    await screen.findByLabelText('Tên tuyến')
+    fireEvent.click(screen.getByRole('button', { name: /Bước 3/ }))
+    const start = within(screen.getByRole('region', { name: 'Điểm bắt đầu' }))
+    const map = await start.findByRole('group', { name: 'Bản đồ occupancy ROS' })
+    expect(screen.getByRole('button', { name: /^Tiếp/ })).toBeEnabled()
+    fireEvent.keyDown(map, { key: 'Enter' })
+    expect(map.querySelector('[aria-label="Điểm tạm"]')).not.toBeNull()
+    expect(screen.getByRole('button', { name: /^Tiếp/ })).toBeDisabled()
+    expect(screen.getByText(/xác nhận hoặc bỏ điểm tạm trên bản đồ/)).toBeInTheDocument()
+    fireEvent.keyDown(map, { key: 'Escape' })
+    expect(map.querySelector('[aria-label="Điểm tạm"]')).toBeNull()
+    expect(screen.getByRole('button', { name: /^Tiếp/ })).toBeEnabled()
   })
 
   it('saves stops in the order shown after moving one up', async () => {

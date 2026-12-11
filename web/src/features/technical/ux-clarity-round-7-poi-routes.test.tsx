@@ -272,11 +272,10 @@ describe('Technical POI, round 7 follow-up (27/11 15:50)', () => {
     expect(within(screen.getByRole('region', { name: 'Kiểm chứng Cổng thư viện' })).queryByRole('group')).not.toBeInTheDocument()
   })
 
-  it('2 keeps every tool on the Staff POI form picker', () => {
+  it('2 keeps placing on the Staff POI form picker', async () => {
     const map = { ...DEFAULT_POI_MAP, width: 40, height: 30, origin: [-1, -1, 0] as [number, number, number] }
-    render(<PoiPosePicker map={map} pose={{ x: 0, y: 0, yaw: 0 }} editable mode="pan" onModeChange={() => {}} onPoseChange={() => {}} />)
-    expect(screen.getByRole('group', { name: 'Chế độ thao tác bản đồ' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Chọn vị trí' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Chọn hướng' })).toBeInTheDocument()
+    render(<PoiPosePicker map={map} pose={{ x: 0, y: 0, yaw: 0 }} editable placing="vị trí" onPoseChange={() => {}} />)
+    expect(await screen.findByText('Bấm vào bản đồ để đặt vị trí.')).toBeInTheDocument()
+    for (const name of ['Phóng to', 'Thu nhỏ', 'Vừa bản đồ']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
   })
 })

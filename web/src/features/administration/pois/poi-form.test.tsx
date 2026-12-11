@@ -6,7 +6,7 @@ import StaffManagePoiFormPage from '../../../routes/staff/manage/StaffManagePoiF
 import StaffManagePoisPage from '../../../routes/staff/manage/StaffManagePoisPage'
 import { useAuthStore } from '../../../stores/auth-store'
 import { useToastStore } from '../../../components/ui/toast-store'
-import { installSvgLayout, pointerAt } from './map/picker-test-support'
+import { clickAt, installSvgLayout } from './map/picker-test-support'
 import { parseVersionedMapPackage } from './map/versioned-package'
 
 const rasterPngBlob = vi.hoisted(() => vi.fn(async () => new Blob(['preview'], { type: 'image/png' })))
@@ -80,9 +80,9 @@ describe('Staff versioned POI workflow', () => {
     fireEvent.change(await screen.findByLabelText('Bản đồ'), { target: { value: 'map-v1' } })
     expect(screen.getByText('Robot đang dùng: amr-01')).toBeInTheDocument()
     const svg = await screen.findByRole('group', { name: 'Bản đồ occupancy ROS' }) as unknown as SVGSVGElement
-    fireEvent.click(screen.getByRole('button', { name: 'Chọn vị trí' }))
-    fireEvent.pointerDown(svg, pointerAt(svg, 0.5, 0.5))
-    fireEvent.pointerDown(svg, pointerAt(svg, 1.5, 0.5))
+    clickAt(svg, 0.5, 0.5)
+    clickAt(svg, 1.5, 0.5)
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận vị trí' }))
     fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: 'Library entry' } })
     fireEvent.change(screen.getByLabelText('Mục đích'), { target: { value: 'Entrance' } })
     writeNarration('  Đây là lối vào thư viện.  ')
@@ -99,6 +99,27 @@ describe('Staff versioned POI workflow', () => {
     const submit = requests.find(r => r.url.pathname.endsWith('/submit'))!
     expect(JSON.parse(String(submit.init?.body))).toMatchObject({ expectedRevisionNumber: 1, expectedRowVersion: proposal.rowVersion })
     expect(requests.some(r => r.url.pathname === '/api/maps/versions/map-v1/package')).toBe(true)
+  })
+
+  it('does not save while a temporary point on the map is still unconfirmed', async () => {
+    renderAt('/staff/manage/pois/new')
+    fireEvent.change(await screen.findByLabelText('Bản đồ'), { target: { value: 'map-v1' } })
+    const svg = await screen.findByRole('group', { name: 'Bản đồ occupancy ROS' }) as unknown as SVGSVGElement
+    clickAt(svg, 0.5, 0.5)
+    clickAt(svg, 1.5, 0.5)
+    fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: 'Library entry' } })
+    fireEvent.change(screen.getByLabelText('Mục đích'), { target: { value: 'Entrance' } })
+    writeNarration()
+    // A typed pose is complete, so only the temporary point holds the save back.
+    fireEvent.change(screen.getByLabelText('X (m)'), { target: { value: '10.25' } })
+    fireEvent.change(screen.getByLabelText('Y (m)'), { target: { value: '20.75' } })
+    fireEvent.change(screen.getByLabelText('Hướng (độ)'), { target: { value: '0' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }))
+    expect(await screen.findByText('Còn điểm tạm trên bản đồ chưa xác nhận. Bấm "Xác nhận vị trí" hoặc "Bỏ điểm tạm" trước khi lưu.')).toBeInTheDocument()
+    expect(requests.some(r => r.init?.method === 'POST')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ điểm tạm' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }))
+    await waitFor(() => expect(requests.some(r => r.url.pathname === '/api/staff/poi-proposals' && r.init?.method === 'POST')).toBe(true))
   })
 
   it('draws the points already on the map, refuses a point inside its circle and warns before naming one twice', async () => {
@@ -118,8 +139,7 @@ describe('Staff versioned POI workflow', () => {
     expect(screen.getByText('Số: điểm đã có trên bản đồ, vòng nét đứt: cách tối thiểu 1 m')).toBeInTheDocument()
 
     // ADR-0084: a click on the existing point is refused and places nothing.
-    fireEvent.click(screen.getByRole('button', { name: 'Chọn vị trí' }))
-    fireEvent.pointerDown(svg, pointerAt(svg, 0.5, 0.5))
+    clickAt(svg, 0.5, 0.5)
     expect(screen.getByRole('alert')).toHaveTextContent('Điểm quá gần POI "Library hall" (cách 0,00 m). Các POI trên cùng bản đồ phải cách nhau ít nhất 1,00 m.')
     expect(screen.getByText('Vị trí chưa đặt')).toBeInTheDocument()
     expect(screen.queryByText(/cùng tên/)).not.toBeInTheDocument()
@@ -182,9 +202,9 @@ describe('Staff versioned POI workflow', () => {
     renderAt('/staff/manage/pois/new')
     fireEvent.change(await screen.findByLabelText('Bản đồ'), { target: { value: 'map-v1' } })
     const svg = await screen.findByRole('group', { name: 'Bản đồ occupancy ROS' }) as unknown as SVGSVGElement
-    fireEvent.click(screen.getByRole('button', { name: 'Chọn vị trí' }))
-    fireEvent.pointerDown(svg, pointerAt(svg, 0.5, 0.5))
-    fireEvent.pointerDown(svg, pointerAt(svg, 1.5, 0.5))
+    clickAt(svg, 0.5, 0.5)
+    clickAt(svg, 1.5, 0.5)
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận vị trí' }))
     fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: 'Library entry' } })
     fireEvent.change(screen.getByLabelText('Mục đích'), { target: { value: 'Entrance' } })
     writeNarration()
@@ -214,9 +234,9 @@ describe('Staff versioned POI workflow', () => {
     renderAt('/staff/manage/pois/new')
     fireEvent.change(await screen.findByLabelText('Bản đồ'), { target: { value: 'map-v1' } })
     const svg = await screen.findByRole('group', { name: 'Bản đồ occupancy ROS' }) as unknown as SVGSVGElement
-    fireEvent.click(screen.getByRole('button', { name: 'Chọn vị trí' }))
-    fireEvent.pointerDown(svg, pointerAt(svg, 0.5, 0.5))
-    fireEvent.pointerDown(svg, pointerAt(svg, 1.5, 0.5))
+    clickAt(svg, 0.5, 0.5)
+    clickAt(svg, 1.5, 0.5)
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận vị trí' }))
     fireEvent.change(screen.getByLabelText('X (m)'), { target: { value: '10.123456' } })
     fireEvent.change(screen.getByLabelText('Hướng (độ)'), { target: { value: '93' } })
     fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: 'Library entry' } })
@@ -279,14 +299,22 @@ describe('Staff versioned POI workflow', () => {
     expect(requests.some(r => r.init?.method === 'POST')).toBe(false)
   })
 
-  it('shows the clearance message and keeps every save off for a new pose too close to the map edge', async () => {
+  it('refuses a map click too close to the map edge, and shows the clearance message and keeps every save off for a typed one', async () => {
     mapItem = { ...eligibleMap, poiClearanceMeters: 0.3 }
+    // Every cell free: only the 0,30 m reach past the 1 m map edge is in the way.
+    vi.mocked(parseVersionedMapPackage).mockResolvedValueOnce({ width: 2, height: 2, resolution: 0.5, origin: [10, 20, 0], frameId: 'map',
+      imageSha256: 'b'.repeat(64), sourceYaml: 'image: map.pgm', pixels: new Uint8ClampedArray(16).fill(255) } as never)
     renderAt('/staff/manage/pois/new')
     fireEvent.change(await screen.findByLabelText('Bản đồ'), { target: { value: 'map-v1' } })
     const svg = await screen.findByRole('group', { name: 'Bản đồ occupancy ROS' }) as unknown as SVGSVGElement
-    fireEvent.click(screen.getByRole('button', { name: 'Chọn vị trí' }))
-    fireEvent.pointerDown(svg, pointerAt(svg, 0.5, 0.5))
-    fireEvent.pointerDown(svg, pointerAt(svg, 1.5, 0.5))
+    // The map refuses the click the server would refuse, so nothing is placed.
+    clickAt(svg, 0.5, 0.5)
+    expect(screen.getAllByRole('alert').map(alert => alert.textContent)).toContain('Điểm quá sát vật cản (cần trống bán kính 0,30 m).')
+    expect(svg.querySelector('[aria-label="Điểm tạm"]')).toBeNull()
+    // Typed numbers still reach the form, which keeps the server's refusal on the saves.
+    fireEvent.change(screen.getByLabelText('X (m)'), { target: { value: '10.25' } })
+    fireEvent.change(screen.getByLabelText('Y (m)'), { target: { value: '20.75' } })
+    fireEvent.change(screen.getByLabelText('Hướng (độ)'), { target: { value: '0' } })
     fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: 'Library entry' } })
     fireEvent.change(screen.getByLabelText('Mục đích'), { target: { value: 'Entrance' } })
     writeNarration()
@@ -307,8 +335,10 @@ describe('Staff versioned POI workflow', () => {
     renderAt('/staff/manage/pois/new')
     fireEvent.change(await screen.findByLabelText('Bản đồ'), { target: { value: 'map-v1' } })
     const svg = await screen.findByRole('group', { name: 'Bản đồ occupancy ROS' }) as unknown as SVGSVGElement
-    fireEvent.click(screen.getByRole('button', { name: 'Chọn vị trí' }))
-    fireEvent.pointerDown(svg, pointerAt(svg, 0.5, 0.5))
+    clickAt(svg, 0.5, 0.5)
+    expect(svg.querySelector('[aria-label="Điểm tạm"]')).toBeNull()
+    fireEvent.change(screen.getByLabelText('X (m)'), { target: { value: '10.25' } })
+    fireEvent.change(screen.getByLabelText('Y (m)'), { target: { value: '20.75' } })
     fireEvent.change(screen.getByLabelText('Tên POI'), { target: { value: 'Library entry' } })
     fireEvent.change(screen.getByLabelText('Mục đích'), { target: { value: 'Entrance' } })
     writeNarration()
@@ -626,7 +656,7 @@ describe('Staff versioned POI workflow', () => {
     })
 
     // ADR-0061 investigation ("Test_1" renamed to "B" lost its PASS): values exactly as the API returns them
-    // (X, Y decimal(10,4), Yaw decimal(9,6), canonical camera). Opening the form, switching the picker mode and
+    // (X, Y decimal(10,4), Yaw decimal(9,6), canonical camera). Opening the form, pressing keys on the map and
     // focusing/leaving the pose fields must not touch them, and a rename must send them back unchanged.
     it.each(['FRONT', 'LEFT', 'RIGHT', 'NONE', 'SWEEP', 'SWEEP:60', 'ANGLE:30,-10', 'ANGLE:12.5,3.5'])(
       'a name-only edit of a passed POI sends its pose and camera %s unchanged and keeps the PASS', async camera => {
@@ -634,9 +664,8 @@ describe('Staff versioned POI workflow', () => {
         serve({ isSubmitted: true, navigationStatus: 'PASS', ...pose })
         renderAt('/staff/manage/pois/proposal-1')
         const name = await screen.findByLabelText('Tên POI')
-        await screen.findByRole('group', { name: 'Bản đồ occupancy ROS' })
-        fireEvent.click(screen.getByRole('button', { name: 'Chọn hướng' }))
-        fireEvent.click(screen.getByRole('button', { name: 'Chọn vị trí' }))
+        const map = await screen.findByRole('group', { name: 'Bản đồ occupancy ROS' })
+        fireEvent.keyDown(map, { key: 'Escape' })
         for (const field of ['X (m)', 'Y (m)', 'Hướng (độ)']) { fireEvent.focus(screen.getByLabelText(field)); fireEvent.blur(screen.getByLabelText(field)) }
         expect(screen.getByRole('button', { name: 'Lưu (giữ kết quả Đạt)' })).toBeDisabled()
 
@@ -904,9 +933,9 @@ describe('Staff versioned POI workflow', () => {
       fireEvent.change(await screen.findByLabelText('Bản đồ'), { target: { value: 'map-v1' } })
       const svg = await screen.findByRole('group', { name: 'Bản đồ occupancy ROS' }) as unknown as SVGSVGElement
       fireEvent.change(screen.getByLabelText('Hướng (độ)'), { target: { value: '93.25' } })
-      fireEvent.click(screen.getByRole('button', { name: 'Chọn vị trí' }))
-      fireEvent.pointerDown(svg, pointerAt(svg, 0.5, 0.5))
-      fireEvent.pointerDown(svg, pointerAt(svg, 1.5, 0.5))
+      clickAt(svg, 0.5, 0.5)
+      clickAt(svg, 1.5, 0.5)
+      fireEvent.click(screen.getByRole('button', { name: 'Xác nhận vị trí' }))
       expect(screen.getByLabelText('Hướng (độ)')).toHaveValue(0)
     })
   })

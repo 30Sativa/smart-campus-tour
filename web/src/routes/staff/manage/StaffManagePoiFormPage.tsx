@@ -15,7 +15,7 @@ import { ToneBadge } from '../../../features/technical/TechnicalUi'
 import { headPresetProblem } from '../../../features/technical/head-camera-preset'
 import { HeadCameraPresetField } from '../../../features/administration/pois/HeadCameraPresetField'
 import { staffMapLabels, staffMapNote } from '../../../features/administration/map-labels'
-import { PoiPosePicker, type PickerMode, type PickerPose } from '../../../features/administration/pois/map/PoiPosePicker'
+import { PoiPosePicker, type PickerPose } from '../../../features/administration/pois/map/PoiPosePicker'
 import { poiTooCloseMessage } from '../../../features/administration/pois/map/poi-separation'
 import { clearanceMessage, poseClearance, quantizeMeters, sampleCell, yawDegreesText, yawFromDegrees } from '../../../features/administration/pois/map/occupancy-grid'
 import { useMapRaster } from '../../../features/administration/pois/map/use-map-raster'
@@ -96,7 +96,8 @@ export default function StaffManagePoiFormPage() {
   const [saved, setSaved] = useState<PoiProposal | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [poseMode, setPoseMode] = useState<PickerMode>('position')
+  // A temporary point on the map that is not confirmed yet: saving past it would save the old position.
+  const [pendingPose, setPendingPose] = useState(false)
   // ADR-0079: the first narration draft, written in the create form and sent with the POI. An edit has its own tab.
   const [narrationText, setNarrationText] = useState('')
   const [narrationError, setNarrationError] = useState<string | null>(null)
@@ -164,6 +165,10 @@ export default function StaffManagePoiFormPage() {
     // Enter in a field submits the form even while Save is disabled.
     if ((action === 'save' && current && !changed) || (waiting && changed)) return
     if (retired) return
+    if (pendingPose) {
+      setError('Còn điểm tạm trên bản đồ chưa xác nhận. Bấm "Xác nhận vị trí" hoặc "Bỏ điểm tạm" trước khi lưu.')
+      return
+    }
     if (!mapEligible || historicalReadOnly || !draft.mapVersionId || !draft.name.trim() || !draft.purpose.trim() || draft.x == null || draft.y == null || draft.yaw == null) {
       setError('Cần chọn bản đồ, nhập tên, mục đích và đặt vị trí cùng hướng trên bản đồ.')
       return
@@ -395,7 +400,7 @@ export default function StaffManagePoiFormPage() {
       onSubmit={event => { event.preventDefault(); void mutate('save') }}>
     <section className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-[var(--poi-rule)] p-4 lg:px-5" aria-label="Bản đồ và tiến độ">
       <label htmlFor="poi-map" className="text-sm text-[var(--poi-muted)]">Bản đồ</label>
-      <select title={selectedMapLabel} id="poi-map" aria-label="Bản đồ" disabled={Boolean(current) && frozen} className={`h-10 w-full min-w-0 appearance-auto! truncate rounded-xl border border-[var(--poi-control)] bg-[var(--poi-paper)] px-3 text-sm font-semibold text-[var(--poi-text)] sm:w-80 ${focus}`} required value={draft.mapVersionId} onChange={event => { update({ mapVersionId: event.target.value, x: null, y: null, yaw: null }); setPoseMode('position') }}><option value="">Chọn bản đồ</option>{maps.data?.map(item => { const { map } = item; const { note, blocked } = staffMapNote(item); return <option key={map.id} value={map.id} disabled={blocked}>{mapLabel(map, note)}</option> })}{selectedItem && !maps.data?.some(item => item.map.id === selectedItem.map.id) && <option value={selectedItem.map.id} disabled={staffMapNote(selectedItem).blocked}>{mapLabel(selectedItem.map, staffMapNote(selectedItem).note)}</option>}</select>
+      <select title={selectedMapLabel} id="poi-map" aria-label="Bản đồ" disabled={Boolean(current) && frozen} className={`h-10 w-full min-w-0 appearance-auto! truncate rounded-xl border border-[var(--poi-control)] bg-[var(--poi-paper)] px-3 text-sm font-semibold text-[var(--poi-text)] sm:w-80 ${focus}`} required value={draft.mapVersionId} onChange={event => { update({ mapVersionId: event.target.value, x: null, y: null, yaw: null }); setPendingPose(false) }}><option value="">Chọn bản đồ</option>{maps.data?.map(item => { const { map } = item; const { note, blocked } = staffMapNote(item); return <option key={map.id} value={map.id} disabled={blocked}>{mapLabel(map, note)}</option> })}{selectedItem && !maps.data?.some(item => item.map.id === selectedItem.map.id) && <option value={selectedItem.map.id} disabled={staffMapNote(selectedItem).blocked}>{mapLabel(selectedItem.map, staffMapNote(selectedItem).note)}</option>}</select>
       {runningRobot && <span className="max-w-full rounded-lg bg-[var(--poi-soft)] px-2.5 py-1 text-xs font-medium text-[var(--poi-accent-ink)] [overflow-wrap:anywhere]">{runningReady ? `Robot đang dùng: ${runningRobot.robotCode}` : `${runningRobot.robotCode} đã gán bản đồ này, chưa sẵn sàng`}</span>}
       <ol aria-label="Tiến độ" className="flex flex-wrap items-center gap-x-3 gap-y-2 xl:ml-auto xl:border-l xl:border-[var(--poi-rule)] xl:pl-4">
         {steps.map(([ok, done, todo], index) => (
@@ -414,7 +419,7 @@ export default function StaffManagePoiFormPage() {
       <section ref={mapSectionRef} className="min-w-0 scroll-mt-4 p-4 lg:sticky lg:top-4 lg:p-5" aria-label="Vị trí và hướng robot">
         <h2 className="mb-3 text-base font-semibold text-[var(--poi-ink)]">Vị trí & hướng robot</h2>
         {mapError && <div role="alert" className="mb-3"><Notice tone="danger" action={<button type="button" onClick={retryMap} className={buttonClass('secondary', 'sm')}>Thử lại</button>}>{mapError}</Notice></div>}
-        {pickerMap && selectedItem ? <PoiPosePicker layout="workbench" placing="vị trí" map={pickerMap} pose={pose} editable={mapEligible && !frozen} mode={mapEligible && !frozen ? poseMode : 'pan'} onModeChange={setPoseMode} onPoseChange={value => update(value)} clearanceMeters={selectedItem.poiClearanceMeters}
+        {pickerMap && selectedItem ? <PoiPosePicker layout="workbench" placing="vị trí" map={pickerMap} pose={pose} editable={mapEligible && !frozen} onPoseChange={value => update(value)} onPendingChange={setPendingPose} clearanceMeters={selectedItem.poiClearanceMeters}
           landmarks={existing} landmarkNames blockInsideLandmarks landmarkLegend="điểm đã có trên bản đồ" landmarkRadiusMeters={separation} /> : <div className="grid min-h-[260px] lg:min-h-[440px] place-items-center rounded-xl border border-[var(--poi-rule)] bg-[var(--poi-paper)] p-5 text-center text-sm text-[var(--poi-muted)]"><div><MapPinned size={26} className="mx-auto mb-2 text-[var(--poi-control)]" aria-hidden="true" />{mapDetailsQuery.isError ? 'Không tải được bản đồ lịch sử.' : mapError ? 'Chưa tải được bản đồ.' : draft.mapVersionId ? 'Đang tải bản đồ…' : 'Chọn bản đồ ở trên để đặt vị trí điểm.'}</div></div>}
         <p className="mt-4 text-sm text-[var(--poi-ink)]">{placed && draft.yaw != null
           ? `Đã đặt vị trí trên bản đồ, robot quay hướng ${yawDegreesText(draft.yaw)}°.`
