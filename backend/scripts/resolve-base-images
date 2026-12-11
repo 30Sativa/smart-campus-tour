@@ -25,5 +25,5 @@ resolve_base() {
   printf '%s=%s\n' "$name" "$ref" >> "$output"
 }
 resolve_base sdk mcr.microsoft.com/dotnet/sdk:10.0.402-noble mcr.microsoft.com/dotnet/sdk
-resolve_base runtime mcr.microsoft.com/dotnet/aspnet:10.0.13-noble mcr.microsoft.com/dotnet/aspnet
+resolve_base runtime mcr.microsoft.com/dotnet/aspnet:10.0.16-noble mcr.microsoft.com/dotnet/aspnet
 resolve_base sql mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04 mcr.microsoft.com/mssql/server
