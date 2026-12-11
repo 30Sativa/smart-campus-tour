@@ -295,7 +295,7 @@ describe('Technical Staff API integration', () => {
     expect(detail.queryByText('Robot được gán')).not.toBeInTheDocument()
     expect(detail.queryByText('Robot kiểm tra đạt')).not.toBeInTheDocument()
     expect(detail.getByText('Robot đang dùng: AMR 01 (amr-01)')).toBeInTheDocument()
-    expect(detail.getByRole('link', { name: 'Mở thiết lập robot' })).toHaveAttribute('href', '/technical/robots?robot=robot-1')
+    expect(detail.getByRole('button', { name: 'Mở thiết lập robot' })).toBeInTheDocument()
     expect(detail.getByText('Đã từng kiểm tra đạt')).toBeInTheDocument()
     expect(detail.getByText(/^amr-01 · /)).toBeInTheDocument()
     expect(requests.some(item => item.url.pathname.endsWith('/deployment-checks'))).toBe(false)
@@ -325,7 +325,7 @@ describe('Technical Staff API integration', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Library · v1' }))
     const detail = within(await screen.findByRole('dialog', { name: 'Library · v1' }))
     expect(detail.getByText('Robot đang dùng: AMR 01 (amr-01)')).toBeInTheDocument()
-    expect(detail.getByRole('link', { name: 'Mở thiết lập robot' })).toHaveAttribute('href', '/technical/robots?robot=robot-1')
+    expect(detail.getByRole('button', { name: 'Mở thiết lập robot' })).toBeInTheDocument()
     expect(detail.queryByText(/Chưa robot nào dùng bản đồ này/)).not.toBeInTheDocument()
   })
 
@@ -371,11 +371,14 @@ describe('Technical Staff API integration', () => {
     expect(form.queryByLabelText('Khu vực')).not.toBeInTheDocument()
   })
 
-  it('links "Mở thiết lập robot" from the map detail straight to that robot setup dialog', async () => {
+  it('opens the robot setup dialog in place from the map detail without leaving /technical/maps', async () => {
     renderTechnicalRoutes('/technical/maps')
     fireEvent.click(await screen.findByRole('button', { name: 'Xem chi tiết Library · v1' }))
-    fireEvent.click(await screen.findByRole('link', { name: 'Mở thiết lập robot' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Mở thiết lập robot' }))
     expect(await screen.findByRole('dialog', { name: 'AMR 01' })).toBeInTheDocument()
+    // Stay on the Maps page rather than navigating to /technical/robots.
+    expect(screen.getByRole('heading', { name: 'Bản đồ' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Robot' })).not.toBeInTheDocument()
   })
 
   it('uploads a new version into the area whose "Tải phiên bản mới" was pressed and reports the server version', async () => {

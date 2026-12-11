@@ -62,13 +62,14 @@ export function RobotMapAssignmentModal({
   const robotsQuery = usePhysicalRobots(needsRobots)
   const allRobots = useMemo(() => otherRobots ?? robotsQuery.data ?? [], [otherRobots, robotsQuery.data])
   const activeRobots = useMemo(() => allRobots.filter(item => !item.deactivatedAt), [allRobots])
+  const selectableRobots = useMemo(() => activeRobots.filter(item => !item.assignedMapVersionId), [activeRobots])
   const isRobotSelectable = !fixedRobot && !fixedRobotId
   const [pickedRobotId, setPickedRobotId] = useState(initialRobotId ?? '')
   const effectiveRobotId = fixedRobot?.id
     ?? fixedRobotId
-    ?? (pickedRobotId && activeRobots.some(item => item.id === pickedRobotId)
+    ?? (pickedRobotId && selectableRobots.some(item => item.id === pickedRobotId)
       ? pickedRobotId
-      : activeRobots.length === 1 ? activeRobots[0].id : pickedRobotId)
+      : selectableRobots.length === 1 ? selectableRobots[0].id : '')
   const activeRobot = fixedRobot ?? allRobots.find(item => item.id === effectiveRobotId)
 
   const areas = useMapAreas()
@@ -156,12 +157,12 @@ export function RobotMapAssignmentModal({
         {robotsQuery.isPending ? <p role="status" className="mt-1 text-[13px] text-[#64748b]">Đang tải danh sách robot…</p>
           : robotsQuery.isError ? <p role="alert" className="mt-1 text-sm text-[#b23e31]">{errorText(robotsQuery.error)}</p>
           : !activeRobots.length ? <p role="status" className="mt-1 text-[13px] text-[#64748b]">Chưa có robot vật lý nào. <Link to="/technical/robots" className="font-semibold text-[#285c7d] underline-offset-2 hover:underline">Mở trang Robot</Link> để đăng ký.</p>
+          : !selectableRobots.length ? <p role="status" className="mt-1 text-[13px] text-[#64748b]">Tất cả robot hiện đều đang được gán bản đồ. Gỡ gán bản đồ cho một robot trước khi gán mới.</p>
           : <select title="" id="robot-map-robot" className={`${inputClass} mt-1`} value={effectiveRobotId} onChange={event => { setReloaded(false); setPickedRobotId(event.target.value) }}>
             <option value="">Chọn robot</option>
-            {activeRobots.map(item => (
+            {selectableRobots.map(item => (
               <option key={item.id} value={item.id}>
                 {item.displayName ? `${item.displayName} (${item.robotCode})` : item.robotCode}
-                {item.assignedAreaName && item.assignedVersionNumber != null ? ` · đang gán ${item.assignedAreaName} · v${item.assignedVersionNumber}` : ''}
               </option>
             ))}
           </select>}
