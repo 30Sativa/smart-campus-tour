@@ -1,5 +1,9 @@
 # CampusTour database snapshots
 
+## v1.35 Map area restore version (ADR-0097 update)
+
+`backend/database/smart-campus-tour-schema-v1.35.sql` and `backend/database/patches/upgrade-v1.34-to-v1.35-map-area-restore-version.sql` add nullable `dbo.MapAreas.ActiveVersionIdAtRetire UNIQUEIDENTIFIER NULL` with trusted `FK_MapAreas_ActiveVersionIdAtRetire -> dbo.MapVersions(Id)`. `PUT /api/technical/map-areas/{id}/retire` saves the newest version retired there, and `PUT /api/technical/map-areas/{id}/restore` tries it first (falling back to the newest reopenable retired version when NULL or not retired), skipping package-colliding versions instead of returning 409 for the whole area, and clearing `ActiveVersionIdAtRetire` once reopened (and before deleting an empty area). Data: no backfill; existing areas keep NULL. The patch is rerunnable (THROW 51350/51351). Runtime grants add `GRANT UPDATE (ActiveVersionIdAtRetire) ON OBJECT::dbo.MapAreas TO campus_tour_app;` (checked by `init-db.sh --check-only`). `upgrade-db.sh --upgrade-to-v1.35` applies it to v1.34 and chains it after older patches. The v1.34 snapshot and its patch stay immutable.
+
 ## Map area delete grants (ADR-0097)
 
 No schema change and no new snapshot. `smart-campus-tour-runtime-permissions.sql` now grants `DELETE` on `MapAreas`, `MapVersions`, `MappingSessions` and `RobotCommands` to `campus_tour_app`, used only by `DELETE /api/technical/map-areas/{id}` after it has counted that nothing refers to the area; it deletes the area, its versions and its finished scan sessions with their `MAPPING` commands. Column UPDATE grants are unchanged. The check-only gate now refuses a runtime without those four DELETE grants, so a v1.33 database gets them from the regrant step of `upgrade-db.sh --upgrade-to-v1.33`, which `upgrade-db-schema-ec2.sh --if-needed` runs when the gate refuses. No row changes.

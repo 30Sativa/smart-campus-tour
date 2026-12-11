@@ -66,7 +66,21 @@ export type MapAreaOption = {
   canDelete?: boolean
 }
 export type MapAreaRetirementResult = { areaKey: string; displayName: string; retiredVersionCount: number }
-export type MapAreaRestoreResult = { areaKey: string; displayName: string; restoredVersion: MapVersion | null }
+export type MapAreaRestoreSkippedVersion = {
+  mapVersionId: string
+  versionNumber: number
+  reason: string
+  conflictAreaName?: string | null
+  conflictVersionNumber?: number | null
+}
+export type MapAreaRestoreResult = {
+  areaKey: string
+  displayName: string
+  restoredVersion: MapVersion | null
+  restoredVersions?: MapVersion[]
+  skippedVersions?: MapAreaRestoreSkippedVersion[]
+  summary?: string
+}
 export type MapAreaDeleteResult = { areaKey: string; displayName: string; deletedVersionCount: number; deletedMappingSessionCount: number }
 export type PhysicalRobotRegistration = { id: string; robotCode: string; displayName: string | null }
 /** ADR-0085: only the name changes; the code stays as the server allocated it. */
@@ -421,8 +435,9 @@ export const technicalApi = {
     apiClient<Envelope<MapVersion>>(`/api/technical/map-versions/${map.id}/reopen`, { method: 'POST', json: { expectedRowVersion: map.rowVersion ?? null } }).then(response => response.data!),
   listMapAreas: () => apiClient<Envelope<MapAreaOption[]>>('/api/technical/map-areas').then(response => response.data ?? []),
   /** ADR-0097: retires every version of the area still in use, or 409 AREA_IN_USE naming the robots and Tours. */
-  retireMapArea: (area: MapAreaOption) =>
-    apiClient<Envelope<MapAreaRetirementResult>>(`/api/technical/map-areas/${encodeURIComponent(area.areaKey)}/retire`, { method: 'PUT', json: {} }).then(response => response.data!),
+  /** The reason is optional (ADR-0097): sent only when the technician wrote one. */
+  retireMapArea: (area: MapAreaOption & { reason?: string }) =>
+    apiClient<Envelope<MapAreaRetirementResult>>(`/api/technical/map-areas/${encodeURIComponent(area.areaKey)}/retire`, { method: 'PUT', json: area.reason ? { reason: area.reason } : {} }).then(response => response.data!),
   /** Reopens the area's newest retired version; the others are reopened one by one. */
   restoreMapArea: (area: MapAreaOption) =>
     apiClient<Envelope<MapAreaRestoreResult>>(`/api/technical/map-areas/${encodeURIComponent(area.areaKey)}/restore`, { method: 'PUT' }).then(response => response.data!),

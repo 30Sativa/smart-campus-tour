@@ -2,15 +2,17 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../stores/auth-store'
-import { useLogout } from './use-logout'
+import { useLogout, useLogoutAll } from './use-logout'
 
 function LogoutHarness() {
   const logout = useLogout()
+  const logoutAll = useLogoutAll()
   const location = useLocation()
   return (
     <>
       <output aria-label="Location">{location.pathname}</output>
       <button type="button" onClick={() => void logout()}>Sign out</button>
+      <button type="button" onClick={() => void logoutAll()}>Sign out all</button>
     </>
   )
 }
@@ -58,6 +60,22 @@ describe('useLogout', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
 
+    await waitFor(() => expect(useAuthStore.getState().isAuthenticated).toBe(false))
+    expect(screen.getByLabelText('Location')).toHaveTextContent('/')
+  })
+
+  it('calls /api/auth/logout-all with credentials and clears local auth', async () => {
+    useAuthStore.getState().setAuth('token', { userId: 'user-1', username: 'staff', role: 'Staff' })
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<MemoryRouter initialEntries={['/technical']}><LogoutHarness /></MemoryRouter>)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out all' }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/auth/logout-all'),
+      expect.objectContaining({ method: 'POST', credentials: 'include' }),
+    ))
     await waitFor(() => expect(useAuthStore.getState().isAuthenticated).toBe(false))
     expect(screen.getByLabelText('Location')).toHaveTextContent('/')
   })

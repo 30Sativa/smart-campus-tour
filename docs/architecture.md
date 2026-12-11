@@ -548,9 +548,10 @@ Integration instructions and separate frontend tasks:
 
 | Endpoint | Request and success | Rejection behavior |
 |---|---|---|
-| `POST /api/auth/login` | JSON `{ "username": "...", "password": "..." }`; HTTP 200 with `accessToken`, `userId`, `username`, and `role`, and sets the refresh cookie. Revokes the account's earlier refresh tokens (one session per account). | Invalid username (empty, over 100 characters, or containing whitespace): 400. Unknown username or incorrect password: 401. Inactive account or invalid role assignment: 403. |
-| `POST /api/auth/refresh` | No body; reads the refresh cookie. HTTP 200 returns the same response fields and re-sets the same refresh token with its stored expiry. Tokens are not rotated. | Missing, unknown, expired, or revoked refresh token: 401. Inactive account or invalid role assignment: 403. Rejected refresh clears the cookie. |
-| `POST /api/auth/logout` | No body; HTTP 204 and clears the cookie. A matching stored token is marked revoked. Missing, unknown, or already revoked tokens are an idempotent no-op. | An unexpected persistence failure uses the common error response and still clears the cookie. |
+| `POST /api/auth/login` | JSON `{ "username": "...", "password": "..." }`; HTTP 200 with `accessToken`, `userId`, `username`, and `role`, and sets the refresh cookie. Keeps up to 3 active refresh tokens per account (e.g. laptop + phone + backup); a 4th login revokes the oldest live token. | Invalid username (empty, over 100 characters, or containing whitespace): 400. Unknown username or incorrect password: 401. Inactive account or invalid role assignment: 403. |
+| `POST /api/auth/refresh` | No body; reads the refresh cookie. HTTP 200 returns the same response fields and re-sets the same refresh token with its stored expiry. Tokens are not rotated. | Missing, unknown, expired, or revoked refresh token: 401. Inactive account or invalid role assignment: 403. Rejected refresh clears the presented cookie only. |
+| `POST /api/auth/logout` | No body; HTTP 204 and clears the cookie. Revokes only the matching stored refresh token; other devices stay signed in. Missing, unknown, or already revoked tokens are an idempotent no-op. | An unexpected persistence failure uses the common error response and still clears the cookie. |
+| `POST /api/auth/logout-all` | No body; requires valid user JWT and allowed origin. HTTP 204, revokes every unrevoked refresh token of the signed-in account, and clears the current cookie. | Missing/invalid JWT: 401. Disallowed origin: 403. |
 
 Login and account creation require usernames to be non-empty, at most 100
 characters, and contain no Unicode whitespace, including leading/trailing
@@ -594,15 +595,22 @@ ProblemDetails shape. Conflict responses that use a feature code expose
 `errors` as `{ code, fields }`; legacy generic conflicts keep `errors: null`
 for existing clients. Login failures do not create a refresh token. Login
 creates a cryptographically random refresh token and stores only its SHA-256
-hash in `RefreshTokens`; it lives for 7 days. One session per account
-(2026-11-16): under the same User lock, a successful login revokes every
-earlier unrevoked refresh token of that account, so the previous browser's
-refresh returns 401 and it is signed out once its access token (at most 15
+hash in `RefreshTokens`; it lives for 7 days. Up to 3 active sessions per
+account (2026-12-11, replacing the 2026-11-16 single-session rule): Technical
+Staff needs to start a check on a laptop and confirm on site from a phone with
+the same account (with one spare slot). Under the same User lock, a 4th login
+revokes the oldest live refresh token (ordered by `CreatedAt`, then `Id`), so
+the evicted device's refresh returns 401 once its access token (at most 15
 minutes) expires; already-issued access tokens are not revoked early. Refresh does not rotate or mutate
 the stored token: it returns the same refresh token and stored expiry while
-issuing a new access token. Logout revokes a matching stored token. The cookie
-is named `campustour.refresh`, with `HttpOnly`, `Secure`, `SameSite=None`, and
-`Path=/api/auth`. Access tokens are 15-minute HS256 JWTs with configured issuer
+issuing a new access token. `POST /api/auth/logout` revokes only the presented
+token; `POST /api/auth/logout-all` revokes every active refresh token of the
+signed-in account (also exposed as "Đăng xuất mọi thiết bị" in the account menu). The cookie
+is named `campustour.refresh`, with `HttpOnly`, `Secure`, `Path=/api/auth`,
+`SameSite=Lax` when `Sec-Fetch-Site` is `same-site` or `same-origin`, and
+`SameSite=None` otherwise. A `/api/auth/refresh` request with no cookie returns
+401 without emitting `Set-Cookie` (so a cookieless bootstrap refresh cannot wipe
+a concurrent login cookie); unknown, revoked, or expired cookies are cleared. Access tokens are 15-minute HS256 JWTs with configured issuer
 and audience (defaults `SmartCampus.Api` and `SmartCampus.Web`); their user
 identity claims are `sub` (GUID) and `role` (`Admin`, `Staff`, `TechnicalStaff`, or
 `Representative`), alongside registered issuer/audience/time claims. They
@@ -941,7 +949,10 @@ the area key): `PUT /api/technical/map-areas/{id}/retire` (optional `{ reason }`
 retires every active version as ADR-0041 does, or answers 409 `AREA_IN_USE` with
 `errors.blockers` (`ROBOT` codes, `TOUR` names) while an active robot holds one or
 a SCHEDULED/READY/RUNNING Tour runs on one; `PUT /api/technical/map-areas/{id}/restore`
-reopens the newest retired version; `DELETE /api/technical/map-areas/{id}` deletes the
+reopens the version saved in `MapAreas.ActiveVersionIdAtRetire` (schema v1.35; when NULL,
+the newest reopenable retired version), skipping versions whose package collides with an
+active version in another area and returning HTTP 200 with `restoredVersion`,
+`restoredVersions`, `skippedVersions`, and `summary` (e.g. `"đã mở: v1; bỏ qua: v2 (trùng gói Betea · v1)"`); `DELETE /api/technical/map-areas/{id}` deletes the
 area, its versions with their packages and its finished scan sessions (with their
 `MAPPING` commands) only when SQL counts find no assignment ever, deployment check, POI,
 route, Tour, running scan or other-area reference, else 409 `AREA_HAS_DATA` with one

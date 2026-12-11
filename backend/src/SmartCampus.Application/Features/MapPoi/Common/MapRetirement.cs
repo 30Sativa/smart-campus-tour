@@ -54,18 +54,16 @@ public static class MapRetirement
     }
 
     /// <summary>
-    /// Lifts the stop on one retired version and appends its MAP_VERSION_REOPENED audit row, refusing when the same package
-    /// is in use elsewhere. Shared by the single-version reopen and the area restore; the caller holds both locks.
+    /// Lifts the stop on one retired version and appends its MAP_VERSION_REOPENED audit row, returning the colliding active
+    /// version instead of throwing when the same package is in use elsewhere. Shared by single-version reopen and area restore.
     /// </summary>
-    public static async Task ApplyReopenAsync(IMapVersionRepository repository, Guid mapVersionId, Guid actorUserId,
-        DateTimeOffset? retiredAt, DateTimeOffset now, CancellationToken cancellationToken)
+    public static async Task<ActiveMapPackageMatch?> TryApplyReopenAsync(IMapVersionRepository repository, Guid mapVersionId,
+        Guid actorUserId, DateTimeOffset? retiredAt, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var map = await repository.FindMapVersionAsync(mapVersionId, includePackage: false, cancellationToken)
             ?? throw new NotFoundException("Map version", mapVersionId);
         if (await repository.FindActiveVersionByPackageAsync(map.PackageSha256, mapVersionId, cancellationToken) is { } active)
-            throw new ConflictException(
-                $"Không thể mở lại vì gói này đang được dùng ở {active.AreaDisplayName} · v{active.VersionNumber}. Ngừng sử dụng phiên bản đó trước.",
-                "MAP_PACKAGE_DUPLICATE");
+            return active;
 
         await repository.SetMapVersionRetirementAsync(mapVersionId, null, null, null, cancellationToken);
         repository.AddAuditLog(new AuditLog
@@ -78,5 +76,19 @@ public static class MapRetirement
             DataJson = JsonSerializer.Serialize(new { retiredAt }),
             OccurredAt = now
         });
+        return null;
+    }
+
+    /// <summary>
+    /// Lifts the stop on one retired version and appends its MAP_VERSION_REOPENED audit row, refusing when the same package
+    /// is in use elsewhere. Shared by the single-version reopen and the area restore; the caller holds both locks.
+    /// </summary>
+    public static async Task ApplyReopenAsync(IMapVersionRepository repository, Guid mapVersionId, Guid actorUserId,
+        DateTimeOffset? retiredAt, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (await TryApplyReopenAsync(repository, mapVersionId, actorUserId, retiredAt, now, cancellationToken) is { } active)
+            throw new ConflictException(
+                $"Không thể mở lại vì gói này đang được dùng ở {active.AreaDisplayName} · v{active.VersionNumber}. Ngừng sử dụng phiên bản đó trước.",
+                "MAP_PACKAGE_DUPLICATE");
     }
 }

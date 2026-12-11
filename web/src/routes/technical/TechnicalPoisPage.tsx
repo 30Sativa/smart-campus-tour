@@ -13,6 +13,8 @@ import { poiCheckProgress } from '../../features/technical/poi-check-progress'
 import { PoiMapStage, type PoiMapPoint } from '../../features/technical/PoiMapStage'
 import { PoiMapTabs } from '../../features/technical/PoiMapTabs'
 import { PoiRobotCheckPanel, PoiRunHistory } from '../../features/technical/PoiRobotCheckPanel'
+import { CheckCircle } from '../../features/technical/TechnicalDialogParts'
+import '../../features/technical/technical-dialogs.css'
 import { robotForMap } from '../../features/technical/robot-readiness'
 import { TechPanelHead, TechnicalPage, ToneBadge, techPanelClass } from '../../features/technical/TechnicalUi'
 import { prefersReducedMotion } from '../../features/technical/technical-motion'
@@ -138,7 +140,14 @@ export default function TechnicalPoisPage() {
   const runs = [...(checkRuns.data?.runs ?? [])].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
   const latestRun = runs[0]
   const arrival = active?.recordable && latestRun?.arrivedX != null && latestRun.arrivedY != null ? { x: latestRun.arrivedX, y: latestRun.arrivedY } : null
-  const ready = mapId ? robotForMap(robots.data, mapId).ready : undefined
+  const mapRobots = mapId ? robotForMap(robots.data, mapId) : { ready: undefined, assigned: undefined }
+  const ready = mapRobots.ready
+  const assignedNavOff = Boolean(
+    active?.recordable && (
+      checkRuns.data?.blockerCode === 'NAV_OFF' ||
+      (mapRobots.assigned && mapRobots.assigned.navActive === false)
+    ),
+  )
   const points: PoiMapPoint[] = onMap.map(row => ({ id: row.proposalId, n: numberOf.get(row.proposalId)!, name: row.revision.name, x: row.revision.x, y: row.revision.y, yaw: row.revision.yaw, status: row.filter }))
 
   // Stacked below xl, the map sits under the list: bring it up after a pick so the tap shows something.
@@ -173,7 +182,7 @@ export default function TechnicalPoisPage() {
       {mapId && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <PoiMapTabs tabs={tabs} value={mapId} onChange={changeMap} label="Bản đồ có POI" panelId={TAB_PANEL_ID} />
-          {robots.isSuccess && <span className="text-[12.5px] text-[#5b6b7f]">{ready ? <>Robot sẵn sàng: <b className="font-semibold text-[#0f172a]">{ready.displayName ? `${ready.displayName} (${ready.robotCode})` : ready.robotCode}</b></> : 'Chưa có robot sẵn sàng'}</span>}
+          {robots.isSuccess && !assignedNavOff && <span className="text-[12.5px] text-[#5b6b7f]">{ready ? <>Robot sẵn sàng: <b className="font-semibold text-[#0f172a]">{ready.displayName ? `${ready.displayName} (${ready.robotCode})` : ready.robotCode}</b></> : 'Chưa có robot sẵn sàng'}</span>}
         </div>
       )}
 
@@ -227,7 +236,7 @@ export default function TechnicalPoisPage() {
               <PoiMapStage mapVersionId={mapId} points={points} selectedId={active?.proposalId} highlightId={hoverId} statusLabel={PIN_STATUS_LABEL} arrival={arrival} onSelect={pick} />
             </section>
           )}
-          {active && <PoiDetail row={active} mapName={mapName(active.revision.mapKey)} noReadyRobot={noReadyRobot(active)} onOpenResult={() => setSelected(active)}
+          {active && <PoiDetail row={active} mapName={mapName(active.revision.mapKey)} noReadyRobot={noReadyRobot(active) && !assignedNavOff} onOpenResult={() => setSelected(active)}
             steps={active.recordable ? <PoiCheckSteps key={active.proposalId} progress={poiCheckProgress(checkRuns.data)} /> : null}
             next={<NextPending row={active} rows={onMap} onPick={pick} />} />}
         </div>
@@ -317,6 +326,8 @@ function PoiResultModal({ proposalId, revision, mapName, onClose }: { proposalId
     <Modal open size="lg" title={`Kết quả ${revision.name}`} description={`${mapName}, phiên bản POI ${revision.revisionNumber}, đầu camera ${headPresetLabel(revision.cameraPreset)}.`} onClose={onClose}
       footer={<div className="flex justify-end"><button type="button" className={buttonClass('secondary')} onClick={onClose}>Đóng</button></div>}>
       <div className="space-y-3">
+        {/* Read before the records: none of them can be edited or withdrawn. */}
+        <Notice role="none">{poiVerifyText.recordedResultFinal}</Notice>
         {history.isPending && <p role="status" className="text-sm text-[#64748b]">Đang tải kết quả…</p>}
         {history.isError && <div role="alert" className="space-y-2 text-sm text-[#b23e31]"><p>{errorText(history.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void history.refetch()}>Tải lại kết quả</button></div>}
         {records.map(record => {
@@ -329,7 +340,7 @@ function PoiResultModal({ proposalId, revision, mapName, onClose }: { proposalId
                 ? <p className="mt-2 text-xs">Pose được ghi từ robot khi đang ở đúng điểm. Không có quan sát tới nơi, dừng, localization hay camera.{record.sourceFileSha256 && <span className="mt-0.5 block break-all font-mono text-[11px] text-[#64748b]">SHA-256 {record.sourceFileSha256}</span>}</p>
                 : record.verificationMethod === 'ROBOT_RUN'
                   ? <p className="mt-2 text-xs">Kiểm chứng bằng robot tự chạy tới điểm.</p>
-                  : <ul className="mt-2 grid gap-x-3 gap-y-0.5 text-xs sm:grid-cols-2">{observations(record).map(item => <li key={item.label}>{item.passed ? 'Đạt' : 'Chưa đạt'}: {item.label}</li>)}</ul>}
+                  : <ul className="mt-2 grid gap-x-3 gap-y-1.5 text-xs sm:grid-cols-2">{observations(record).map(item => <li key={item.label} className="flex items-center gap-2"><CheckCircle size="sm" state={item.passed ? 'done' : 'fail'} /><span><span className="sr-only">{item.passed ? 'Đạt' : 'Chưa đạt'}: </span>{item.label}</span></li>)}</ul>}
               {record.reason && <p className="mt-2"><span className="font-medium">Lý do:</span> {record.reason}</p>}
               <p className="mt-2 whitespace-pre-wrap"><span className="font-medium">Bằng chứng:</span> {record.evidenceNote}</p>
               <EvidencePhotoList urls={record.evidencePhotoUrls} />
@@ -337,7 +348,6 @@ function PoiResultModal({ proposalId, revision, mapName, onClose }: { proposalId
           )
         })}
         {revision.verificationSourceRevisionId && revision.verificationSourceRevisionId !== revision.id && <Notice role="none">Phiên bản {revision.revisionNumber} chỉ đổi nội dung nên giữ kết quả của phiên bản đã kiểm chứng.</Notice>}
-        <Notice role="none">{poiVerifyText.recordedResultFinal}</Notice>
       </div>
     </Modal>
   )

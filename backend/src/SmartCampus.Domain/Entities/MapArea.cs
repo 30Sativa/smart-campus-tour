@@ -13,6 +13,10 @@ public partial class MapArea
 
     public DateTimeOffset CreatedAt { get; set; }
 
+    public Guid? ActiveVersionIdAtRetire { get; set; }
+
+    public virtual MapVersion? ActiveVersionAtRetire { get; set; }
+
     public virtual User CreatedByUser { get; set; } = null!;
 
     public virtual ICollection<MapVersion> MapVersions { get; set; } = new List<MapVersion>();

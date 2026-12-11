@@ -87,12 +87,21 @@ public sealed class EfMapAreaLifecycleRepository(ApplicationDbContext dbContext)
                 .ExecuteDeleteAsync(cancellationToken);
         }
 
+        // Clear the area's remembered restore pointer before deleting its versions so FK_MapAreas_ActiveVersionIdAtRetire
+        // never blocks deleting an empty area that was previously retired.
+        await dbContext.MapAreas.Where(area => area.AreaKey == areaKey)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(area => area.ActiveVersionIdAtRetire, (Guid?)null), cancellationToken);
+
         // One statement, so an edited copy and its source version of the same area go together; the package bytes are
         // columns of these rows.
         var deletedVersions = await dbContext.MapVersions.Where(version => version.AreaKey == areaKey).ExecuteDeleteAsync(cancellationToken);
         await dbContext.MapAreas.Where(area => area.AreaKey == areaKey).ExecuteDeleteAsync(cancellationToken);
         return new(deletedVersions, deletedSessions, deletedCommands);
     }
+
+    public Task SetActiveVersionIdAtRetireAsync(string areaKey, Guid? activeVersionId, CancellationToken cancellationToken) =>
+        dbContext.MapAreas.Where(area => area.AreaKey == areaKey)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(area => area.ActiveVersionIdAtRetire, activeVersionId), cancellationToken);
 
     public void AddAuditLog(AuditLog auditLog) => dbContext.AuditLogs.Add(auditLog);
 }

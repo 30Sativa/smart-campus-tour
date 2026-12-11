@@ -165,6 +165,8 @@ export async function apiClient<T>(
 
 /** Authenticate an account and accept only the supported application roles. */
 export async function login(username: string, password: string): Promise<AuthResponse> {
+  // Wait for any in-flight bootstrap refresh so a late 401 cannot race with the new login cookie.
+  if (refreshInFlight) await refreshInFlight.promise.catch(() => {})
   const response = await apiClient<unknown>('/api/auth/login', {
     method: 'POST',
     credentials: 'include',

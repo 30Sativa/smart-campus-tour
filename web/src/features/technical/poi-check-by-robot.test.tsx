@@ -257,7 +257,12 @@ afterEach(() => {
 })
 
 describe('Robot StartNav / StopNav UI', () => {
-  const findMapSection = async () => within(await screen.findByRole('region', { name: 'Bản đồ của robot' }))
+  // 11/12 (scene S5): navigation sits on the "Vận hành" tab of the robot dialog, in its own "Dẫn đường" block.
+  const findMapSection = async () => {
+    const ops = await screen.findByRole('tab', { name: /^Vận hành/ })
+    if (ops.getAttribute('aria-selected') !== 'true') fireEvent.click(ops)
+    return within(await screen.findByRole('region', { name: 'Dẫn đường' }))
+  }
 
   it('renders all nav status lines (Tắt, Đang bật..., Đang tắt..., Đang chạy từ HH:mm, and Bật thất bại with log tail)', async () => {
     robots = [makeRobot({ navActive: false })]
@@ -395,7 +400,7 @@ describe('POI check by real robot UI', () => {
     const r2 = await findRunBox()
     expect(await r2.findByText('Đang đi')).toBeInTheDocument()
     fireEvent.click(r2.getByRole('button', { name: 'Hủy' }))
-    const cancelDialog = within(await screen.findByRole('dialog', { name: 'Hủy lần chạy tới Cổng thư viện?' }))
+    const cancelDialog = within(await screen.findByRole('dialog', { name: 'Hủy lần chạy thử Cổng thư viện?' }))
     expect(cancelDialog.getByRole('button', { name: 'Quay lại' })).toBeInTheDocument()
     fireEvent.click(cancelDialog.getByRole('button', { name: 'Hủy lần chạy' }))
     await waitFor(() => expect(requests.some(r => r.path === '/api/technical/poi-check-runs/run-1/cancel' && r.method === 'POST')).toBe(true))
@@ -656,7 +661,8 @@ describe('POI check by real robot UI', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Đã đạt: 1/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Xem kết quả' }))
     const dialog = within(await screen.findByRole('dialog'))
-    expect(await dialog.findByText('Chưa đạt: Robot dừng đúng vị trí')).toBeInTheDocument()
+    // 11/12 (scene S8): the result is an icon, with "Đạt: " / "Chưa đạt: " kept for screen readers.
+    expect(await dialog.findByText((_, element) => element?.tagName === 'SPAN' && element.textContent === 'Chưa đạt: Robot dừng đúng vị trí')).toBeInTheDocument()
     expect(dialog.getByText(/Pose được ghi từ robot khi đang ở đúng điểm/)).toBeInTheDocument()
     expect(dialog.getByText(/SHA-256 deadbeef/)).toBeInTheDocument()
   })
