@@ -125,6 +125,24 @@ export function clearanceMessage(radius: number) {
   return `Điểm quá sát vật cản (cần trống bán kính ${radius.toFixed(2).replace('.', ',')} m).`
 }
 
+const PLACEMENT_PROBLEMS = {
+  outside: 'Điểm nằm ngoài bản đồ. Chọn một điểm bên trong bản đồ.',
+  occupied: 'Điểm nằm trên ô có vật cản. Chọn một ô trắng.',
+  unknown: 'Điểm nằm trên ô chưa biết (chưa được quét). Chọn một ô trắng.',
+} as const
+
+/**
+ * Why the server would refuse a newly written position here (MapOccupancyGrid.EnsureClearPosition): outside the map,
+ * on an occupied or unknown cell, or too close to one. `null` when it would pass, and also while the raster is not
+ * decoded, since only the server can tell then.
+ */
+export function placementProblem(grid: GridGeometry, pixels: Uint8ClampedArray | null, point: RosPoint, clearanceMeters?: number): string | null {
+  const cell = sampleCell(grid, pixels, point)
+  if (cell === 'outside' || cell === 'occupied' || cell === 'unknown') return PLACEMENT_PROBLEMS[cell]
+  if (cell === 'free' && clearanceMeters != null && poseClearance(grid, pixels, point, clearanceMeters) === 'blocked') return clearanceMessage(clearanceMeters)
+  return null
+}
+
 /**
  * A yaw in radians as degrees to one decimal in (-180, 180], the text of the Staff POI form's heading field; '' when
  * unset. The Technical POI screens print the same number, so both teams read one heading.
