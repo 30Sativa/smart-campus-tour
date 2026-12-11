@@ -401,7 +401,11 @@ export function useClearRobotMap() {
     mutationFn: ({ id, ...input }: { id: string; requestId: string; expectedRowVersion: string }) => technicalApi.clearRobotMap(id, input),
     onSuccess: async result => {
       notify({ title: `Đã gỡ gán bản đồ khỏi ${result.robotCode}` })
-      await Promise.all([client.invalidateQueries({ queryKey: keys.physicalRobots }), client.invalidateQueries({ queryKey: keys.maps })])
+      await Promise.all([
+        client.invalidateQueries({ queryKey: keys.physicalRobots }),
+        client.invalidateQueries({ queryKey: keys.maps }),
+        client.invalidateQueries({ queryKey: ['technical', 'dashboard'] }),
+      ])
     },
   })
 }

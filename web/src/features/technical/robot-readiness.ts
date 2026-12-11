@@ -1,7 +1,7 @@
 import { formatRelative, formatTime } from '../../components/ui/date-time'
 import type { StatusTone } from '../../components/ui/status-tone'
 import type { MapVersion, PhysicalRobotOption, RobotReadiness } from './api/technical'
-import { mappingStartBlockText, mappingText } from './technical-format'
+import { mappingStartBlockText, mappingText, runningTourText } from './technical-format'
 import { mapShortLabel } from './poi-labels'
 import { technicalReturnPath } from './technical-nav'
 
@@ -22,6 +22,11 @@ export function readinessView(readiness: Pick<RobotReadiness, 'state' | 'mapLabe
  */
 export const readyButNotDriving = (readiness: Pick<RobotReadiness, 'state'> | null | undefined, report: { localized: boolean | null; motionReady: boolean | null }) =>
   readiness?.state === 'READY' && (report.localized !== true || report.motionReady !== true)
+
+/** Why a robot's map assignment cannot change right now (running Tour or active scan). */
+export const mapBlockedLine = (robot: PhysicalRobotOption) =>
+  (robot.currentTourState === 'RUNNING' ? runningTourText.blocked(robot.currentTourName) : null)
+  ?? (robot.activeMappingSession ? mappingText.assignLocked : null)
 
 /**
  * Which robot works on a map version: one area holds one robot, so at most one robot is assigned to it, and it is

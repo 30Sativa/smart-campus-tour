@@ -848,6 +848,20 @@ describe('Technical Staff API integration', () => {
     expect(await screen.findByRole('option', { name: 'Library (robot amr-02 đang dùng)' })).toBeDisabled()
   })
 
+  it('hides areas that have no active map versions from the Khu vực dropdown', async () => {
+    physicalRobots = [makePhysicalRobot({ assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null, assignedMapKey: null, assignedFrameId: null, mapAssignedAt: null, mapAssignedByName: null, readiness: notSetUp('Robot amr-01 chưa được gán bản đồ.') })]
+    credentialStatus = { ...credentialStatus, status: 'ACTIVE', hint: 'ab12' }
+    mapAreas = [
+      { areaKey: 'library', displayName: 'Library' },
+      { areaKey: 'empty-area', displayName: 'Khu vực trống' },
+    ]
+    renderPage(<TechnicalRobotsPage />)
+    await openRobotDetail()
+    fireEvent.click(await screen.findByRole('button', { name: 'Gán bản đồ' }))
+    expect(await screen.findByRole('option', { name: 'Library' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('option', { name: /Khu vực trống/ })).not.toBeInTheDocument())
+  })
+
   it('warns about Tours a map change strands and leaves them scheduled', async () => {
     affectedTours = [{ tourId: 'tour-1', name: 'Tour sáng', scheduledStartAt: '2026-11-20T02:00:00Z', state: 'SCHEDULED' }]
     renderPage(<TechnicalRobotsPage />)

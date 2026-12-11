@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MapVersionTable } from './MapVersionTable'
+import { useToastStore } from '../../components/ui/toast-store'
 import type { MapRunningRobot, MapVersionItem, RobotReadiness } from './api/technical'
 
 const raster = vi.hoisted(() => ({ state: { map: null as { imageUrl: string; width: number; height: number } | null, error: null as string | null, retry: vi.fn() } }))
@@ -556,6 +557,80 @@ describe('MapVersionTable', () => {
       const [area] = areaBlocks()
       expect(status(area)).toBe('Đã kiểm · amr_01')
       expect(olderRows(area)[0]).toHaveTextContent('v1 · 29/10 · Tải lên · chưa kiểm')
+    })
+  })
+
+  describe('inline robot unassignment from Maps without navigating away', () => {
+    const robotFixture = (overrides: Record<string, unknown> = {}) => ({
+      id: 'robot-1', robotCode: 'amr_01', displayName: 'Robot 1', firstAcceptedSyncAt: '2026-12-09T01:00:00Z',
+      firstAcceptedMapKey: null, firstAcceptedFrameId: null, connectionStatus: 'CONNECTED', lastSyncReceivedAt: '2026-12-09T02:00:00Z',
+      rowVersion: 'AAAA', credentialStatus: 'ACTIVE', assignedMapVersionId: 'a-1', assignedAreaName: 'A', assignedVersionNumber: 1,
+      assignedMapKey: 'a-v1', assignedFrameId: 'map', mapAssignedAt: null, mapAssignedByName: null, latestDeployedMapKey: null,
+      latestDeployedFrameId: null, latestDeploymentPassed: null, needsInspection: false, currentTourId: null, currentTourName: null,
+      currentTourState: null, isDispatchEnabled: false, activeMappingSession: null, ...overrides,
+    })
+
+    it('unassigns from MapVersionDetail popup in place, shows toast, and stays on the detail modal without navigating', async () => {
+      useToastStore.setState({ toasts: [] })
+      const calls: Array<{ url: string; method: string; body?: unknown }> = []
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input), 'http://localhost')
+        const method = init?.method ?? 'GET'
+        const body = init?.body ? JSON.parse(String(init.body)) : undefined
+        calls.push({ url: url.pathname, method, body })
+        if (url.pathname === '/api/technical/physical-robots') {
+          return new Response(JSON.stringify({ success: true, data: [robotFixture()] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (url.pathname === '/api/technical/physical-robots/robot-1/affected-tours') {
+          return new Response(JSON.stringify({ success: true, data: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (url.pathname === '/api/technical/physical-robots/robot-1/map-assignment' && method === 'DELETE') {
+          return new Response(JSON.stringify({ success: true, data: { ...robotFixture(), assignedMapVersionId: null } }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return new Response(JSON.stringify({ success: true, data: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }))
+
+      show([version('a', 'A', 1, { ...passed, ...running({ id: 'robot-1', robotCode: 'amr_01', displayName: 'Robot 1', readiness: ready('A · v1') }) })])
+      fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết A · v1' }))
+      const detail = within(screen.getByRole('dialog', { name: 'A · v1' }))
+      fireEvent.click(detail.getByRole('button', { name: 'Gỡ gán bản đồ' }))
+
+      const confirmDialog = within(await screen.findByRole('dialog', { name: 'Gỡ bản đồ khỏi amr_01?' }))
+      const confirmBtn = confirmDialog.getByRole('button', { name: 'Gỡ gán' })
+      await waitFor(() => expect(confirmBtn).toBeEnabled())
+      fireEvent.click(confirmBtn)
+
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Gỡ bản đồ khỏi amr_01?' })).not.toBeInTheDocument())
+      expect(calls.some(c => c.url === '/api/technical/physical-robots/robot-1/map-assignment' && c.method === 'DELETE')).toBe(true)
+      expect(useToastStore.getState().toasts[0]?.title).toBe('Đã gỡ gán bản đồ khỏi amr_01')
+      // Detail modal stays open in place; no navigation occurred.
+      expect(screen.getByRole('dialog', { name: 'A · v1' })).toBeInTheDocument()
+    })
+
+    it('unassigns from the row "..." menu in place and blocks unassign when robot is in a running Tour', async () => {
+      useToastStore.setState({ toasts: [] })
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input), 'http://localhost')
+        if (url.pathname === '/api/technical/physical-robots') {
+          return new Response(JSON.stringify({
+            success: true,
+            data: [robotFixture({ currentTourId: 't-1', currentTourName: 'Tour Sáng', currentTourState: 'RUNNING' })],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (url.pathname === '/api/technical/physical-robots/robot-1/affected-tours') {
+          return new Response(JSON.stringify({ success: true, data: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return new Response(JSON.stringify({ success: true, data: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }))
+
+      show([version('a', 'A', 1, { ...passed, ...running() })])
+      const menu = openMenu(areaBlocks()[0])
+      const unassignItem = within(menu).getByRole('menuitem', { name: 'Gỡ gán bản đồ' })
+      fireEvent.click(unassignItem)
+
+      const confirmDialog = within(await screen.findByRole('dialog', { name: 'Gỡ bản đồ khỏi amr_01?' }))
+      await waitFor(() => expect(confirmDialog.getByText(/Tour Sáng/)).toBeInTheDocument())
+      expect(confirmDialog.getByRole('button', { name: 'Gỡ gán' })).toBeDisabled()
     })
   })
 })
