@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Html, Line, PerformanceMonitor, useProgress } from '@react-three/drei'
 import { AdditiveBlending, Fog, Group, Mesh, MeshBasicMaterial, Object3D, Vector3 } from 'three'
-import { Bot, Camera, Eye, Gauge, Hand, MapPin, Maximize2, Minimize2, Moon, RotateCcw, Settings2, Sparkles, Sun } from 'lucide-react'
+import { Bot, Camera, Eye, Gauge, Hand, Layers, MapPin, Maximize2, Minimize2, Moon, RotateCcw, Settings2, Sun } from 'lucide-react'
 import { followPath, inputFromKeys, nearestStop, stepDrive, type DrivePoint, type DriveState } from './drive'
 import { DriveLoader } from './DriveLoader'
 import { driveStartHint, useTouchOnly } from './touch'
@@ -619,7 +619,7 @@ function DriveStage({ world, quality, onQuality, night, intro, onWorld, onNight 
             <div className="lp3-dv__row">
               <span>Đồ họa</span>
               <div className="lp3-dv__seg" role="group" aria-label="Chất lượng đồ họa">
-                <button type="button" aria-pressed={!lite} onClick={() => onQuality('high')} title="Cây, người thật và bóng đổ"><Sparkles size={13} aria-hidden="true" />Đẹp</button>
+                <button type="button" aria-pressed={!lite} onClick={() => onQuality('high')} title="Cây, người thật và bóng đổ"><Layers size={13} aria-hidden="true" />Đẹp</button>
                 <button type="button" aria-pressed={lite} onClick={() => onQuality('smooth')} title="Nhẹ hơn cho máy yếu"><Gauge size={13} aria-hidden="true" />Mượt</button>
               </div>
             </div>

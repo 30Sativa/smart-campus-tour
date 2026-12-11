@@ -74,6 +74,6 @@ export const softConsoleGround = 'bg-[#f4f7fb] text-[#2d3748]'
 export const softConsoleMain =
   '[&_.ct-panel]:rounded-[15px] [&_.ct-panel]:border-transparent [&_.ct-panel]:shadow-[0_3.5px_5.5px_rgba(0,0,0,0.04)]'
 
-/** The floating, frosted header card of a soft console. */
+/** The header card of a soft console: solid white, with the same light lift as a panel. */
 export const softConsoleHeader =
-  'flex min-h-[62px] items-center gap-3 rounded-[15px] border border-white/80 bg-white/75 px-4 shadow-[0_7px_23px_rgba(0,0,0,0.05)] backdrop-blur-xl'
+  'flex min-h-[62px] items-center gap-3 rounded-[15px] border border-transparent bg-white px-4 shadow-[0_3.5px_5.5px_rgba(0,0,0,0.04)]'

@@ -5,9 +5,9 @@ import {
   Check,
   Copy,
   Info,
+  Lock,
   MapPin,
   RotateCcw,
-  Sparkles,
   Users,
   Volume2,
 } from 'lucide-react'
@@ -155,7 +155,7 @@ export function AiChatPanel({
           <div className="st-ai__chips">
             {shared
               ? <span className="st-ai__private"><Users size={12} aria-hidden="true" />Màn hình chung</span>
-              : <span className="st-ai__private"><Sparkles size={12} aria-hidden="true" />Riêng tư 1-1</span>}
+              : <span className="st-ai__private"><Lock size={12} aria-hidden="true" />Riêng tư 1-1</span>}
             <span className="st-ai__context" title={`Đang gắn ngữ cảnh: ${contextLabel}`}>
               <MapPin size={12} aria-hidden="true" />
               <span className="sr-only">Đang gắn ngữ cảnh: </span>
