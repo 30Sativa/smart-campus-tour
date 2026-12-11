@@ -30,18 +30,21 @@ public sealed class RetireMapAreaCommandHandler(IMapAreaLifecycleRepository area
 
         var now = timeProvider.GetUtcNow();
         var reason = command.Request.Reason?.Trim() is { Length: > 0 } given ? given : MapAreaLifecycleCodes.DefaultRetireReason;
-        var retired = new List<Guid>(active.Length);
+        var retired = new List<(Guid Id, int VersionNumber)>(active.Length);
         foreach (var version in active)
         {
             var (found, retiredAt) = await maps.LockMapVersionRowAsync(version.Id, cancellationToken);
             if (!found || retiredAt is not null) continue;
             await MapRetirement.ApplyRetireAsync(maps, version.Id, command.ActorUserId, reason, now,
                 new { reason, areaKey = command.AreaKey, byArea = true }, cancellationToken);
-            retired.Add(version.Id);
+            retired.Add((version.Id, version.VersionNumber));
         }
 
-        // An area with nothing left in use answers the same result again, without a second audit row.
+        // An area with nothing left in use answers the same result again, without a second audit row or overwriting ActiveVersionIdAtRetire.
         if (retired.Count > 0)
+        {
+            var activeVersionIdAtRetire = retired.MaxBy(item => item.VersionNumber).Id;
+            await areas.SetActiveVersionIdAtRetireAsync(command.AreaKey, activeVersionIdAtRetire, cancellationToken);
             areas.AddAuditLog(new AuditLog
             {
                 ActorUserId = command.ActorUserId,
@@ -49,9 +52,16 @@ public sealed class RetireMapAreaCommandHandler(IMapAreaLifecycleRepository area
                 EntityType = "MapArea",
                 EntityId = command.AreaKey,
                 ResultCode = "RETIRED",
-                DataJson = JsonSerializer.Serialize(new { displayName = area.DisplayName, reason, mapVersionIds = retired }),
+                DataJson = JsonSerializer.Serialize(new
+                {
+                    displayName = area.DisplayName,
+                    reason,
+                    activeVersionIdAtRetire,
+                    mapVersionIds = retired.Select(item => item.Id).ToArray()
+                }),
                 OccurredAt = now
             });
+        }
         return new(command.AreaKey, area.DisplayName, retired.Count);
     }
 

@@ -134,12 +134,47 @@ public sealed class MapAreaLifecycleSqlTests
 
         Assert.Equal(h.PilotMapV2.Id, restored.RestoredVersion?.Id);
         Assert.Equal("ACTIVE", restored.RestoredVersion?.Status);
+        Assert.Equal("đã mở: v2", restored.Summary);
+        Assert.Empty(restored.SkippedVersions);
         Assert.Equal("RETIRED", (await h.Send(new GetMapVersionQuery(h.PilotMap.Id))).Map.Status);
         await using (var db = h.Context())
         {
+            Assert.Null((await db.MapAreas.AsNoTracking().SingleAsync(area => area.AreaKey == "pilot")).ActiveVersionIdAtRetire);
             Assert.Equal(1, await db.AuditLogs.CountAsync(entry => entry.Action == "MAP_VERSION_REOPENED"));
             Assert.Equal(1, await db.AuditLogs.CountAsync(entry => entry.Action == "MAP_AREA_RESTORED"));
         }
+    }
+
+    [SchemaV11Fact]
+    public async Task Restore_SkipsCollidingV2_AndReopensCleanV1_WithSummary()
+    {
+        await using var h = await Harness.Create();
+        await h.Assign(First, null);
+
+        // Retire "pilot" first so a separate active area ("betea") can carry v2's exact package bytes.
+        var retired = await h.Send(new RetireMapAreaCommand(h.TechnicalId, "pilot", new(null)));
+        Assert.Equal(2, retired.RetiredVersionCount);
+        await using (var db = h.Context())
+        {
+            var area = await db.MapAreas.AsNoTracking().SingleAsync(item => item.AreaKey == "pilot");
+            Assert.Equal(h.PilotMapV2.Id, area.ActiveVersionIdAtRetire);
+        }
+
+        var v2Bytes = (await h.Send(new GetMapPackageQuery(h.PilotMapV2.Id, null))).Bytes;
+        var beteaBytes = MapPackageStamp.Stamp(MapPackageStamp.ExtractAndStrip(v2Bytes).CleanPackageBytes, "betea", 1);
+        await h.Send(new CreateMapVersionCommand(h.TechnicalId, new("betea", "Betea", Guid.NewGuid(), beteaBytes)));
+
+        var restored = await h.Send(new RestoreMapAreaCommand(h.TechnicalId, "pilot"));
+
+        Assert.Equal(h.PilotMap.Id, restored.RestoredVersion?.Id);
+        Assert.Equal([h.PilotMap.Id], restored.RestoredVersions.Select(item => item.Id));
+        var skipped = Assert.Single(restored.SkippedVersions);
+        Assert.Equal((h.PilotMapV2.Id, 2, "trùng gói Betea · v1"), (skipped.MapVersionId, skipped.VersionNumber, skipped.Reason));
+        Assert.Equal("đã mở: v1; bỏ qua: v2 (trùng gói Betea · v1)", restored.Summary);
+        Assert.Equal("ACTIVE", (await h.Send(new GetMapVersionQuery(h.PilotMap.Id))).Map.Status);
+        Assert.Equal("RETIRED", (await h.Send(new GetMapVersionQuery(h.PilotMapV2.Id))).Map.Status);
+        await using (var db = h.Context())
+            Assert.Null((await db.MapAreas.AsNoTracking().SingleAsync(area => area.AreaKey == "pilot")).ActiveVersionIdAtRetire);
     }
 
     // Uploads must carry the area stamp a system download adds (PACKAGE_NOT_FROM_SYSTEM otherwise).

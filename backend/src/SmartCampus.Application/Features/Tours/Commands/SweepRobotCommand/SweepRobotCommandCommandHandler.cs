@@ -56,7 +56,7 @@ public sealed class SweepRobotCommandCommandHandler(ITourManagementRepository re
             if (robot is not null)
             {
                 robot.LastNavErrorCode = navTimeout.Reason;
-                robot.LastNavErrorMessage = "Quá thời gian chờ phản hồi lệnh Nav2.";
+                robot.LastNavErrorMessage = "Quá thời gian chờ phản hồi lệnh dẫn đường.";
                 robot.LastNavErrorAt = nowNav;
                 navNotifier?.RobotNavUpdated(robot.Id, robot.NavActive, null);
             }

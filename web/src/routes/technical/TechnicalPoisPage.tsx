@@ -140,7 +140,14 @@ export default function TechnicalPoisPage() {
   const runs = [...(checkRuns.data?.runs ?? [])].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
   const latestRun = runs[0]
   const arrival = active?.recordable && latestRun?.arrivedX != null && latestRun.arrivedY != null ? { x: latestRun.arrivedX, y: latestRun.arrivedY } : null
-  const ready = mapId ? robotForMap(robots.data, mapId).ready : undefined
+  const mapRobots = mapId ? robotForMap(robots.data, mapId) : { ready: undefined, assigned: undefined }
+  const ready = mapRobots.ready
+  const assignedNavOff = Boolean(
+    active?.recordable && (
+      checkRuns.data?.blockerCode === 'NAV_OFF' ||
+      (mapRobots.assigned && mapRobots.assigned.navActive === false)
+    ),
+  )
   const points: PoiMapPoint[] = onMap.map(row => ({ id: row.proposalId, n: numberOf.get(row.proposalId)!, name: row.revision.name, x: row.revision.x, y: row.revision.y, yaw: row.revision.yaw, status: row.filter }))
 
   // Stacked below xl, the map sits under the list: bring it up after a pick so the tap shows something.
@@ -175,7 +182,7 @@ export default function TechnicalPoisPage() {
       {mapId && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <PoiMapTabs tabs={tabs} value={mapId} onChange={changeMap} label="Bản đồ có POI" panelId={TAB_PANEL_ID} />
-          {robots.isSuccess && <span className="text-[12.5px] text-[#5b6b7f]">{ready ? <>Robot sẵn sàng: <b className="font-semibold text-[#0f172a]">{ready.displayName ? `${ready.displayName} (${ready.robotCode})` : ready.robotCode}</b></> : 'Chưa có robot sẵn sàng'}</span>}
+          {robots.isSuccess && !assignedNavOff && <span className="text-[12.5px] text-[#5b6b7f]">{ready ? <>Robot sẵn sàng: <b className="font-semibold text-[#0f172a]">{ready.displayName ? `${ready.displayName} (${ready.robotCode})` : ready.robotCode}</b></> : 'Chưa có robot sẵn sàng'}</span>}
         </div>
       )}
 
@@ -229,7 +236,7 @@ export default function TechnicalPoisPage() {
               <PoiMapStage mapVersionId={mapId} points={points} selectedId={active?.proposalId} highlightId={hoverId} statusLabel={PIN_STATUS_LABEL} arrival={arrival} onSelect={pick} />
             </section>
           )}
-          {active && <PoiDetail row={active} mapName={mapName(active.revision.mapKey)} noReadyRobot={noReadyRobot(active)} onOpenResult={() => setSelected(active)}
+          {active && <PoiDetail row={active} mapName={mapName(active.revision.mapKey)} noReadyRobot={noReadyRobot(active) && !assignedNavOff} onOpenResult={() => setSelected(active)}
             steps={active.recordable ? <PoiCheckSteps key={active.proposalId} progress={poiCheckProgress(checkRuns.data)} /> : null}
             next={<NextPending row={active} rows={onMap} onPick={pick} />} />}
         </div>

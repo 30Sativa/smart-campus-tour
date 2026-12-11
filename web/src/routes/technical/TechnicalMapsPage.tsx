@@ -10,7 +10,7 @@ import { MapVersionTable } from '../../features/technical/MapVersionTable'
 import { SlidingSwitch, TechPanelHead, TechnicalPage, techPanelClass } from '../../features/technical/TechnicalUi'
 import { RetireMapDialog } from '../../features/technical/RetireMapDialog'
 import { formatDateTime, formatTime } from '../../components/ui/date-time'
-import { useAllMapVersions, useDuplicateAreaNames, useMapLabel, useMappingSessions, useReopenMap, useRestoreMapArea } from '../../features/technical/technical-hooks'
+import { formatMapAreaRestoreSummary, useAllMapVersions, useDuplicateAreaNames, useMapLabel, useMappingSessions, useReopenMap, useRestoreMapArea } from '../../features/technical/technical-hooks'
 import { DeleteMapAreaDialog, RetireMapAreaDialog, type AreaAssignedRobot } from '../../features/technical/MapAreaDialogs'
 import { areaLabel } from '../../features/technical/poi-labels'
 import { errorText, mappingText } from '../../features/technical/technical-format'
@@ -214,7 +214,12 @@ function RetiredAreaList({ items, activeAreaKeys }: { items: MapVersionItem[]; a
   if (!areas.length) return <section className={techPanelClass}><EmptyState variant="empty" title="Không có khu vực ngừng sử dụng" description="Khu vực hoặc phiên bản bị ngừng sẽ hiện ở đây, kèm lý do và người ngừng." /></section>
   return (
     <section className={techPanelClass} aria-label="Khu vực ngừng sử dụng">
-      <TechPanelHead title="Khu vực ngừng sử dụng" description="Khôi phục mở lại phiên bản mới nhất; các phiên bản khác mở lại từng cái" />
+      <TechPanelHead title="Khu vực ngừng sử dụng" description="Khôi phục mở lại phiên bản đang dùng lúc ngừng (bỏ qua phiên bản trùng gói với khu khác); các phiên bản khác mở lại từng cái" />
+      {restore.data && (restore.data.skippedVersions?.length ?? 0) > 0 && (
+        <p role="status" className="m-3 rounded-lg bg-[#fff8eb] px-3 py-2 text-[13px] font-semibold text-[#8a5300]">
+          Khôi phục {restore.data.displayName}: {formatMapAreaRestoreSummary(restore.data)}
+        </p>
+      )}
       {error && <p role="alert" className="m-3 rounded-lg bg-[#fff4f2] px-3 py-2 text-[13px] font-semibold text-[#b23e31]">{errorText(error)}</p>}
       <ul className="divide-y divide-[#f1f5f9]">
         {areas.map(versions => {

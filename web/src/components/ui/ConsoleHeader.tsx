@@ -56,7 +56,7 @@ function Breadcrumb({ crumbs }: { crumbs: string[] }) {
 }
 
 /** The signed-in account, top right, the same in every console: its profile and sign-out. */
-export function ConsoleAccountMenu({ name, role, profilePath, profileCurrent = false, onLogout, onNavigate, avatarUrl }: {
+export function ConsoleAccountMenu({ name, role, profilePath, profileCurrent = false, onLogout, onLogoutAll, onNavigate, avatarUrl }: {
   /** ADR-0064: the account's own picture; initials without one. */
   avatarUrl?: string | null
   name: string
@@ -64,6 +64,7 @@ export function ConsoleAccountMenu({ name, role, profilePath, profileCurrent = f
   profilePath: string
   profileCurrent?: boolean
   onLogout: () => void
+  onLogoutAll?: () => void
   onNavigate?: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -96,7 +97,7 @@ export function ConsoleAccountMenu({ name, role, profilePath, profileCurrent = f
           const items = [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
           const index = items.indexOf(document.activeElement as HTMLElement)
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus() }
-        }} className="absolute top-[calc(100%+8px)] right-0 z-40 w-60 rounded-xl border border-[#e5e7eb] bg-white p-1.5 shadow-[0_18px_40px_-20px_rgba(15,23,42,0.35)] transition-[opacity,translate] duration-150 starting:-translate-y-1 starting:opacity-0 motion-reduce:transition-none">
+        }} className="absolute top-[calc(100%+8px)] right-0 z-40 w-64 rounded-xl border border-[#e5e7eb] bg-white p-1.5 shadow-[0_18px_40px_-20px_rgba(15,23,42,0.35)] transition-[opacity,translate] duration-150 starting:-translate-y-1 starting:opacity-0 motion-reduce:transition-none">
           <div className="mb-1 border-b border-[#f1f5f9] px-2.5 pt-1.5 pb-2.5">
             <p className="truncate text-[13.5px] font-bold text-[#0f172a]">{name}</p>
             <p className="truncate text-xs text-[#64748b]">{role}</p>
@@ -109,6 +110,12 @@ export function ConsoleAccountMenu({ name, role, profilePath, profileCurrent = f
             <LogOut size={16} aria-hidden="true" />
             Đăng xuất
           </button>
+          {onLogoutAll && (
+            <button role="menuitem" type="button" onClick={() => { close(); onLogoutAll() }} className={`${item} text-[#dc2626] hover:bg-[#fef2f2]`}>
+              <LogOut size={16} aria-hidden="true" />
+              Đăng xuất mọi thiết bị
+            </button>
+          )}
         </div>
       )}
     </div>
