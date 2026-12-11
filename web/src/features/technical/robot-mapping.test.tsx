@@ -343,6 +343,7 @@ describe('ADR-0092 robot mapping on the web', () => {
       const offlineSince = polled(120_000)
       robots = [{ ...live(assigned), lastPollAt: offlineSince }]
       const panel = await openRescan()
+      expect(await panel.findByRole('radio', { name: /amr_06/ })).toBeDisabled()
       expect(robotRow(panel, /amr_06/)).toHaveTextContent(`mất kết nối từ ${formatTime(offlineSince)} · đang gán bản đồ Sảnh A · v1`)
       fireEvent.click(await panel.findByRole('button', { name: 'Bỏ gán amr_06' }))
       const confirm = within(await screen.findByRole('dialog', { name: 'Bỏ gán Sảnh A · v1 khỏi amr_06?' }))
