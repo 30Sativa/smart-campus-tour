@@ -496,7 +496,10 @@ describe('Staff versioned Route workflow', () => {
     expect(screen.getByRole('button', { name: /Bước 1/ })).toHaveAttribute('aria-current', 'step')
     expect(screen.getByRole('button', { name: /Bước 3/ })).toBeDisabled()
     expect(screen.getByRole('button', { name: /^Tiếp/ })).toBeDisabled()
-    expect(screen.getByText('Cần: nhập tên tuyến, chọn bản đồ.')).toBeInTheDocument()
+    // From two items up the hint counts them and prints one chip each (Lucian #244).
+    expect(screen.getByText('Cần (2 việc):')).toBeInTheDocument()
+    expect(within(screen.getByText('Cần (2 việc):').parentElement!).getAllByRole('listitem').map((item) => item.textContent))
+      .toEqual(['nhập tên tuyến', 'chọn bản đồ'])
     fireEvent.change(screen.getByLabelText('Tên tuyến'), { target: { value: 'Steps' } })
     fireEvent.change(screen.getByLabelText('Bản đồ'), { target: { value: 'map-v1' } })
     next()

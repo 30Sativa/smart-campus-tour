@@ -1,7 +1,8 @@
-import { X } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { FilterChips, LoadErrorPanel, PageHeader, Pagination, SearchField, panelClass } from '../../../components/ui/ConsolePrimitives'
+import { FilterBar, FilterChips, LoadErrorPanel, PageHeader, Pagination, SearchField, panelClass } from '../../../components/ui/ConsolePrimitives'
+import { ActiveFilters, FilterPopover, type FilterCondition } from '../../../components/ui/FilterPopover'
 import { DateInput } from '../../../components/ui/DateInput'
+import { isoToDisplay } from '../../../components/ui/date-time'
 import { EmptyState } from '../../../components/ui/EmptyState'
 import { buttonClass, inputClass, rowClass, tdClass, thClass } from '../../../components/ui/ui-classes'
 import { AdminPage, SkeletonRows } from '../../../features/administration/AdminUi'
@@ -68,6 +69,14 @@ export default function StaffManageRegistrationsPage({ mode }: { mode: 'pending'
   const sharedParams = new URLSearchParams(params)
   for (const key of ['page', 'state', 'review']) sharedParams.delete(key)
   const sharedSearch = sharedParams.size ? `?${sharedParams}` : ''
+  // What the "Lọc" popup owns, printed under the toolbar so a narrowed list says why.
+  // The list is filtered on the server, so no condition can say how many rows it hides.
+  const conditions: FilterCondition[] = [
+    from ? { id: 'from', label: `Tour từ ${isoToDisplay(from)}`, onRemove: () => update({ from: null }) } : null,
+    to ? { id: 'to', label: `Tour đến ${isoToDisplay(to)}`, onRemove: () => update({ to: null }) } : null,
+    tourId ? { id: 'tour', label: `Tour: ${tourName ?? 'đã chọn'}`, onRemove: () => update({ tourId: null }) } : null,
+  ].filter((condition): condition is FilterCondition => condition !== null)
+  const clearPopupFilters = () => update({ from: null, to: null, tourId: null })
   const stateSearch = (value: string | null) => {
     const next = new URLSearchParams(sharedParams)
     if (value) next.set('state', value)
@@ -77,32 +86,32 @@ export default function StaffManageRegistrationsPage({ mode }: { mode: 'pending'
     <PageHeader eyebrow="Tour & đăng ký" title="Đăng ký đoàn"
       description="Mở một đăng ký để xét duyệt từng dòng lời mời." />
     <section className={panelClass} aria-label="Danh sách đăng ký">
-      <div className="flex flex-col gap-3 border-b border-[#eef1f4] p-3.5">
-        <div className="flex flex-wrap items-end gap-2.5">
-          <SearchField value={search} onChange={q => update({ q: q || null })} label="Tìm theo trường, đoàn, đại diện hoặc Tour" placeholder="Tìm trường, đoàn, đại diện, Tour…" className="w-full sm:min-w-60 sm:flex-1" />
-          <label className={`${fieldLabel} shrink-0`}><span className="mb-1 block">Tour từ ngày</span><DateInput className={`${inputClass} sm:w-40`} value={from} onChange={value => update({ from: value || null })} /></label>
-          <label className={`${fieldLabel} shrink-0`}><span className="mb-1 block">Tour đến ngày</span><DateInput className={`${inputClass} sm:w-40`} value={to} onChange={value => update({ to: value || null })} /></label>
-          <label className={`${fieldLabel} shrink-0`}><span className="mb-1 block">Sắp xếp</span><select className={`${inputClass} font-normal sm:w-auto`} value={sort} onChange={e => update({ sort: e.target.value })}>
+      <FilterBar
+        search={<SearchField value={search} onChange={q => update({ q: q || null })} label="Tìm theo trường, đoàn, đại diện hoặc Tour" placeholder="Tìm trường, đoàn, đại diện, Tour…" className="w-full" />}
+        /* One row: "Chờ duyệt" keeps its own address, the other states filter the full list. The API has no per-state totals; only "Chờ duyệt" repeats the sidebar's waiting count. */
+        primary={<FilterChips<RegistrationState | 'all'> label="Lọc trạng thái đăng ký" value={state ?? 'all'} onChange={value => value === 'SUBMITTED'
+          ? navigate(`/staff/manage/registrations/pending${sharedSearch}`)
+          : navigate(`/staff/manage/registrations${stateSearch(value === 'all' ? null : value)}`)}
+          options={[...REGISTRATION_STATES.map(key => ({ value: key, label: REGISTRATION_STATE_LABEL[key].label, count: key === 'SUBMITTED' && pendingCount !== null ? pendingCount + emailQueue.total : undefined })), { value: 'all', label: 'Tất cả' }]} />}
+        trailing={<>
+          <FilterPopover title="Lọc đăng ký" description="Theo thời gian Tour" activeCount={conditions.length}
+            resultCount={query.data && !invalidRange ? total : undefined} resultNoun="đăng ký" onReset={clearPopupFilters}>
+            <label className={fieldLabel}><span className="mb-1 block">Tour từ ngày</span><DateInput className={inputClass} value={from} onChange={value => update({ from: value || null })} /></label>
+            <label className={fieldLabel}><span className="mb-1 block">Tour đến ngày</span><DateInput className={inputClass} value={to} onChange={value => update({ to: value || null })} /></label>
+            {tourId && <div>
+              <p className={fieldLabel}>Tour đang lọc</p>
+              <p className="mt-1 truncate text-[13px] font-semibold text-[#334155]">{tourName ?? 'Tour đã chọn'}</p>
+              <button type="button" onClick={() => update({ tourId: null })} className={`${buttonClass('ghost', 'sm')} -ml-2 mt-0.5`}>Bỏ lọc theo Tour</button>
+            </div>}
+          </FilterPopover>
+          <label className={fieldLabel}><span className="sr-only">Sắp xếp</span><select className={`${inputClass} min-h-8 py-1 text-[13px] font-normal sm:w-auto`} aria-label="Sắp xếp" value={sort} onChange={e => update({ sort: e.target.value })}>
             <option value="submittedAt">Gửi trước duyệt trước</option><option value="-submittedAt">Mới gửi trước</option><option value="-updatedAt">Mới cập nhật trước</option><option value="groupName">Tên đoàn</option>
           </select></label>
-        </div>
-        {tourId && <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex min-h-7 items-center gap-1 rounded-full border border-[#cfe0ee] bg-[#edf5fb] py-0.5 pr-1 pl-2.5 text-xs font-semibold text-[#2d719e]">
-            Tour: {tourName ?? 'đã chọn'}
-            <button type="button" aria-label="Bỏ lọc theo Tour" onClick={() => update({ tourId: null })}
-              className="grid size-5 place-items-center rounded-full hover:bg-[#d9e9f5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9]"><X size={12} aria-hidden="true" /></button>
-          </span>
-        </div>}
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          {/* One row: "Chờ duyệt" keeps its own address, the other states filter the full list. The API has no per-state totals; only "Chờ duyệt" repeats the sidebar's waiting count. */}
-          <FilterChips<RegistrationState | 'all'> label="Lọc trạng thái đăng ký" value={state ?? 'all'} onChange={value => value === 'SUBMITTED'
-            ? navigate(`/staff/manage/registrations/pending${sharedSearch}`)
-            : navigate(`/staff/manage/registrations${stateSearch(value === 'all' ? null : value)}`)}
-            options={[...REGISTRATION_STATES.map(key => ({ value: key, label: REGISTRATION_STATE_LABEL[key].label, count: key === 'SUBMITTED' && pendingCount !== null ? pendingCount + emailQueue.total : undefined })), { value: 'all', label: 'Tất cả' }]} />
-          {/* Every time in the table is campus time; said once here instead of on its own line above the rows. */}
-          <p className="text-[12.5px] text-[#64748b]">Giờ Việt Nam (UTC+7)</p>
-        </div>
-      </div>
+        </>}
+        conditions={<ActiveFilters conditions={conditions} onClearAll={clearPopupFilters} />}
+        /* Every time in the table is campus time; said once here instead of on its own line above the rows. */
+        note="Giờ Việt Nam (UTC+7)"
+      />
       {invalidRange ? <div className="p-4"><Notice tone="warn">Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.</Notice></div>
         : query.isError ? <div className="p-4"><LoadErrorPanel title="Không thể tải danh sách đăng ký." onRetry={() => void query.refetch()} /></div>
         : query.isLoading ? <SkeletonRows rows={5} label="Đang tải đăng ký" /> : rows.length === 0 && emailRows.length === 0 ? (page > 1 ? <EmptyState variant="empty" title="Trang này không còn đăng ký nào." action={<button type="button" className={buttonClass('secondary', 'sm')} onClick={() => update({ page: null })}>Về trang đầu</button>} />

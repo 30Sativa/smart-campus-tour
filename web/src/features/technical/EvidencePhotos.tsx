@@ -1,5 +1,7 @@
 import { useRef } from 'react'
 import { ImagePlus, LoaderCircle, X } from 'lucide-react'
+import { DropOutline } from '../../components/ui/DropOutline'
+import { useFileDrop } from '../../components/ui/file-drop'
 import { buttonClass, labelClass } from '../../components/ui/ui-classes'
 import { EVIDENCE_PHOTO_ACCEPT, EVIDENCE_PHOTO_MAX, evidenceFullSrc, evidenceThumbSrc } from './api/evidence-photos'
 import type { EvidencePhotoState } from './use-evidence-photos'
@@ -8,15 +10,19 @@ import type { EvidencePhotoState } from './use-evidence-photos'
 export function EvidencePhotoField({ id, state }: { id: string; state: EvidencePhotoState }) {
   const input = useRef<HTMLInputElement>(null)
   const full = state.photos.length + state.uploads.length >= EVIDENCE_PHOTO_MAX
+  // Several photos can be dropped on the field at once (Lucian #032); the
+  // button is still there, and the field refuses a drop once it is full.
+  const { over, dropProps } = useFileDrop({ disabled: full, onFiles: state.add })
   return (
-    <div>
+    <div {...dropProps} className={`relative rounded-xl transition-colors duration-200 motion-reduce:transition-none ${over ? 'bg-[#f1f8fe]' : ''}`}>
+      {over && <DropOutline over radius={12} />}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className={labelClass} id={`${id}-label`}>Ảnh bằng chứng <span className="font-normal text-[#64748b]">(không bắt buộc, tối đa {EVIDENCE_PHOTO_MAX})</span></span>
         <button type="button" className={buttonClass('secondary', 'sm')} disabled={full} aria-describedby={`${id}-label`} onClick={() => input.current?.click()}><ImagePlus aria-hidden className="size-4" />Thêm ảnh</button>
         <input ref={input} id={id} type="file" className="sr-only" tabIndex={-1} aria-labelledby={`${id}-label`} accept={EVIDENCE_PHOTO_ACCEPT} multiple
           onChange={event => { state.add(Array.from(event.target.files ?? [])); event.target.value = '' }} />
       </div>
-      <p className="mt-0.5 text-xs text-[#64748b]">JPG, PNG, WebP hoặc HEIC, mỗi ảnh tới 10 MB. Ảnh được lưu trên Cloudinary bằng một đường dẫn khó đoán, ai có đường dẫn đều xem được.</p>
+      <p className="mt-0.5 text-xs text-[#64748b]">Kéo ảnh vào đây được. JPG, PNG, WebP hoặc HEIC, mỗi ảnh tới 10 MB. Ảnh được lưu trên Cloudinary bằng một đường dẫn khó đoán, ai có đường dẫn đều xem được.</p>
       {(state.photos.length > 0 || state.uploads.length > 0) && <ul className="mt-2 flex flex-wrap gap-2">
         {state.photos.map((url, index) => <li key={url} className="relative">
           <a href={evidenceFullSrc(url)} target="_blank" rel="noreferrer" className="block size-20 overflow-hidden rounded-lg border border-[#e2e8f0] bg-[#f8fafc]"><img src={evidenceThumbSrc(url, 80)} alt={`Ảnh bằng chứng ${index + 1}`} className="size-full object-cover" /></a>

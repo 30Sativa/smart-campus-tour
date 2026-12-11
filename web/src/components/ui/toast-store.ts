@@ -26,8 +26,9 @@ type ToastState = {
   dismiss: (id: number) => void
 }
 
-/** At most this many on screen; the oldest gives way. */
-const MAX_VISIBLE = 4
+/** At most this many on screen; the oldest gives way. The deck in `Toaster`
+ *  (Lucian #435) shows exactly this many, so none is ever held back unseen. */
+const MAX_VISIBLE = 3
 let nextId = 1
 
 export const useToastStore = create<ToastState>((set) => ({

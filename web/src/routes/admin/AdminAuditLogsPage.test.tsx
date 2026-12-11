@@ -15,6 +15,16 @@ function show() {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><AdminAuditLogsPage /></MemoryRouter></QueryClientProvider>)
 }
 
+/** The action kind and the day range live behind the "Lọc" pill (Lucian #475), so open it before reading them. */
+function openFilters() {
+  fireEvent.click(screen.getByRole('button', { name: /^Lọc/ }))
+}
+
+/** Escape closes the panel back onto the pill, which is how a reader gets back to the table. */
+function closeFilters() {
+  fireEvent.keyDown(screen.getByRole('dialog', { name: 'Lọc nhật ký' }), { key: 'Escape' })
+}
+
 describe('system audit log', () => {
   beforeEach(() => {
     rows = [entry]
@@ -64,7 +74,9 @@ describe('system audit log', () => {
   it('sends the action code and actor, then clears the filters', async () => {
     show()
     await screen.findByRole('cell', { name: 'Hủy Tour' })
+    openFilters()
     fireEvent.change(screen.getByLabelText('Thao tác'), { target: { value: 'TOUR_CANCELLED' } })
+    closeFilters()
     fireEvent.change(screen.getByLabelText('Người thực hiện'), { target: { value: 'lan' } })
     await waitFor(() => expect(urls.at(-1)?.searchParams.get('actor')).toBe('lan'))
     expect(urls.at(-1)?.searchParams.get('action')).toBe('TOUR_CANCELLED')
@@ -91,6 +103,7 @@ describe('system audit log', () => {
   it('groups the action filter with one optgroup per group and no unknown label', async () => {
     show()
     await screen.findByRole('cell', { name: 'Hủy Tour' })
+    openFilters()
     const select = screen.getByLabelText('Thao tác')
     const groups = [...select.querySelectorAll('optgroup')].map(group => group.label)
     expect(groups).toEqual(expect.arrayContaining(['Tài khoản', 'Tour', 'Vận hành Tour', 'Lời mời', 'Email', 'Lịch vận hành']))
@@ -102,6 +115,7 @@ describe('system audit log', () => {
   it('filters by campus day typed as dd/mm/yyyy, both ends inclusive', async () => {
     show()
     await screen.findByRole('cell', { name: 'Hủy Tour' })
+    openFilters()
     fireEvent.change(screen.getByLabelText('Từ ngày'), { target: { value: '01/11/2026' } })
     fireEvent.change(screen.getByLabelText('Đến ngày'), { target: { value: '13/11/2026' } })
     await waitFor(() => expect(urls.at(-1)?.searchParams.get('to')).toBe('2026-11-13T16:59:59.999Z'))
@@ -113,7 +127,9 @@ describe('system audit log', () => {
     rows = []
     show()
     expect(await screen.findByText('Chưa có nhật ký')).toBeInTheDocument()
+    openFilters()
     fireEvent.change(screen.getByLabelText('Thao tác'), { target: { value: 'TOUR_CANCELLED' } })
+    closeFilters()
     expect(await screen.findByText('Không có kết quả phù hợp')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Xóa bộ lọc' }))
     expect(await screen.findByText('Chưa có nhật ký')).toBeInTheDocument()

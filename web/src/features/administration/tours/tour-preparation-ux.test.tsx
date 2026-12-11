@@ -181,7 +181,7 @@ describe('sending a new quick Tour to the Representative', () => {
     vi.stubGlobal('navigator', { ...navigator, clipboard: undefined })
     renderAt('/staff/manage/tours/tour-1')
     const block = await screen.findByRole('region', { name: 'Link đăng ký cho đại diện' })
-    fireEvent.click(within(block).getByRole('button', { name: 'Sao chép link' }))
+    await act(async () => { fireEvent.click(within(block).getByRole('button', { name: 'Sao chép link' })) })
     expect(within(block).getByRole('status')).toHaveTextContent(/bấm Ctrl\+C/)
   })
 

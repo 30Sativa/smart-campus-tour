@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import type { DragEvent } from 'react'
 import { FileUp } from 'lucide-react'
 import { Link } from 'react-router'
 import { LoadingPanel, PageHeader, PanelHead, panelClass } from '../../components/ui/ConsolePrimitives'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { DropOutline } from '../../components/ui/DropOutline'
+import { useFileDrop } from '../../components/ui/file-drop'
 import { buttonClass, inputClass, labelClass, rowClass, tdClass, thClass } from '../../components/ui/ui-classes'
 import { RobotPicker } from '../../features/technical/RobotPicker'
 import { TechnicalPage, ToneBadge } from '../../features/technical/TechnicalUi'
@@ -59,10 +60,8 @@ export default function TechnicalPoiFileImportPage() {
     setFiles(Array.from(picked ?? []))
     changed()
   }
-  const drop = (event: DragEvent<HTMLLabelElement>) => {
-    event.preventDefault()
-    pickFiles(event.dataTransfer.files)
-  }
+  // Several pose files, or the ZIP holding them, can be dropped here (Lucian #032).
+  const { over, dropProps } = useFileDrop({ onFiles: dropped => { setFiles(dropped); changed() } })
   // The robot ready on the chosen version is almost always the one that recorded the poses, so it starts chosen.
   const chooseMap = (id: string) => {
     setMapVersionId(id)
@@ -101,9 +100,10 @@ export default function TechnicalPoiFileImportPage() {
           </div>
         </div>
 
-        <label htmlFor="import-files" onDragOver={event => event.preventDefault()} onDrop={drop}
-          className="flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-4 py-6 text-center text-sm text-[#475569]">
-          <FileUp size={20} className="text-[#2d719e]" aria-hidden="true" />
+        <label htmlFor="import-files" {...dropProps}
+          className={`group relative flex cursor-pointer flex-col items-center gap-1 rounded-xl px-4 py-6 text-center text-sm text-[#475569] transition-[background-color,transform] duration-300 ease-[cubic-bezier(0.34,1.45,0.64,1)] motion-reduce:transition-none ${over ? 'scale-[1.02] bg-[#f1f8fe]' : 'bg-[#f8fafc]'}`}>
+          <DropOutline over={over} radius={12} idle="stroke-[#cbd5e1] group-hover:stroke-[#9cc3de]" />
+          <FileUp size={20} aria-hidden="true" className={`text-[#2d719e] transition-transform duration-300 ease-[cubic-bezier(0.34,1.45,0.64,1)] motion-reduce:transition-none ${over ? '-translate-y-2 scale-110 -rotate-6' : 'group-hover:-translate-y-1'}`} />
           <span className="font-semibold">{files.length ? `Đã chọn ${files.length} tệp` : 'Kéo thả tệp vào đây hoặc bấm để chọn'}</span>
           <span className="text-xs text-[#64748b]">.yaml, .yml tối đa 50 tệp, mỗi tệp 64 KB, hoặc một tệp ZIP chứa chúng ở thư mục gốc</span>
           <input id="import-files" type="file" multiple accept=".yaml,.yml,.zip" className="sr-only" onChange={event => pickFiles(event.target.files)} />
