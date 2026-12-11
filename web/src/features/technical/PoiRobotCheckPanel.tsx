@@ -385,42 +385,6 @@ export function PoiRobotCheckPanel({ proposal }: { proposal: PoiVerificationQueu
             </section>
           )}
 
-          {runs.length > 0 && (
-            <section aria-label="Lịch sử các lần chạy" className="space-y-2">
-              <h3 className="text-[13px] font-semibold text-[#0f172a]">Lịch sử các lần chạy</h3>
-              <div className="overflow-x-auto rounded-xl border border-[#e2e8f0]">
-                <table className="w-full border-collapse text-left text-[12.5px]">
-                  <thead className="border-b border-[#e2e8f0] bg-[#f8fafc] text-[#5b6b7f]">
-                    <tr>
-                      <th className="px-3 py-2 font-medium">Giờ</th>
-                      <th className="px-3 py-2 font-medium">Robot</th>
-                      <th className="px-3 py-2 font-medium">Người chạy</th>
-                      <th className="px-3 py-2 font-medium">Kết quả</th>
-                      <th className="px-3 py-2 font-medium whitespace-nowrap">Độ lệch (m)</th>
-                      <th className="px-3 py-2 font-medium">Ảnh</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#f1f5f9]">
-                    {runs.map(run => {
-                      const badge = runHistoryResultLabel(run)
-                      return (
-                        <tr key={run.id} className="bg-white text-[#334155]">
-                          <td className="px-3 py-2 whitespace-nowrap tabular-nums">{formatDateTime(run.startedAt)}</td>
-                          <td className="px-3 py-2 font-mono">{run.robotCode}</td>
-                          <td className="px-3 py-2 whitespace-nowrap">{run.startedByName?.trim() || '-'}</td>
-                          <td className="px-3 py-2"><ToneBadge tone={badge.tone}>{badge.label}</ToneBadge></td>
-                          <td className="px-3 py-2 whitespace-nowrap tabular-nums">{formatMeters(run.distanceErrorM)}</td>
-                          <td className="px-3 py-1.5">
-                            {run.photoRef ? <PhotoThumb url={run.photoRef} size={40} alt={`Ảnh tại chỗ ${formatDateTime(run.startedAt)}`} /> : '-'}
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
         </>
       )}
 
@@ -439,6 +403,64 @@ export function PoiRobotCheckPanel({ proposal }: { proposal: PoiVerificationQueu
           onCancel={() => { setConfirmCancelRun(null); cancelRun.reset() }}
         />
       )}
+    </section>
+  )
+}
+
+/** Newest runs shown before "Xem thêm"; a POI tried many times would otherwise stretch the column. */
+const HISTORY_PREVIEW = 5
+
+/**
+ * Every run of the chosen POI revision, newest first, in the column beside the map so it is in view while the POI is
+ * checked. Each run is two short lines (when and how it ended; robot, starter, distance) next to its on-site photo.
+ * Only the latest few show at first; the rest open on request and scroll inside the list.
+ */
+export function PoiRunHistory({ poiName, runs, loading, error, className = '' }: { poiName: string; runs: PoiCheckRunView[]; loading?: boolean; error?: boolean; className?: string }) {
+  const [expanded, setExpanded] = useState(false)
+  const hidden = runs.length - HISTORY_PREVIEW
+  const shown = expanded || hidden <= 0 ? runs : runs.slice(0, HISTORY_PREVIEW)
+  return (
+    <section aria-label="Lịch sử các lần chạy" className={`min-w-0 overflow-hidden rounded-[15px] bg-white shadow-[0_3.5px_5.5px_rgba(0,0,0,0.04)] xl:flex xl:min-h-[150px] xl:flex-col ${className}`}>
+      <div className="border-b border-[#f1f5f9] px-[18px] py-3.5">
+        <h2 className="text-[15px] leading-snug font-semibold text-[#0f172a]">Lịch sử các lần chạy{!loading && !error && <>{' '}<span className="font-normal text-[#5b6b7f]">({runs.length})</span></>}</h2>
+        <p className="mt-0.5 truncate text-[12.5px] text-[#5b6b7f]">{poiName}, mới nhất đứng đầu</p>
+      </div>
+      {loading ? <p aria-busy="true" className="flex items-center gap-2 px-[18px] py-4 text-[13px] text-[#5b6b7f]"><LoaderCircle size={15} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải…</p>
+        : error ? <p className="px-[18px] py-4 text-[13px] text-[#b23e31]">Không tải được lịch sử chạy.</p>
+        : runs.length === 0 ? <p className="px-[18px] py-4 text-[13px] text-[#5b6b7f]">Chưa có lần chạy nào cho POI này.</p>
+        : (
+          <>
+            <ol className={`divide-y divide-[#f1f5f9] xl:min-h-0 xl:overflow-y-auto xl:overscroll-contain ${expanded ? 'max-h-[340px] overflow-y-auto overscroll-contain xl:max-h-none' : ''}`}>
+              {shown.map(run => {
+                const badge = runHistoryResultLabel(run)
+                const when = formatDateTime(run.startedAt)
+                return (
+                  <li key={run.id} className="flex items-center gap-3 px-[18px] py-2.5">
+                    {run.photoRef
+                      ? <PhotoThumb url={run.photoRef} size={40} alt={`Ảnh tại chỗ ${when}`} />
+                      : <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-lg bg-[#f4f7fa] text-[#94a3b8]"><Camera size={16} /></span>}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[12.5px] font-semibold whitespace-nowrap text-[#0f172a] tabular-nums">{when}</span>
+                        <ToneBadge tone={badge.tone}>{badge.label}</ToneBadge>
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-[#5b6b7f]">
+                        <span className="font-mono">{run.robotCode}</span> · {run.startedByName?.trim() || '-'} · lệch <span className="text-[#334155] tabular-nums">{formatMeters(run.distanceErrorM)}</span> m
+                      </p>
+                    </div>
+                  </li>
+                )
+              })}
+            </ol>
+            {hidden > 0 && (
+              <div className="border-t border-[#f1f5f9] px-[18px] py-2.5">
+                <button type="button" aria-expanded={expanded} className={buttonClass('secondary', 'sm')} onClick={() => setExpanded(open => !open)}>
+                  {expanded ? 'Thu gọn' : `Xem thêm ${hidden} lần chạy`}
+                </button>
+              </div>
+            )}
+          </>
+        )}
     </section>
   )
 }

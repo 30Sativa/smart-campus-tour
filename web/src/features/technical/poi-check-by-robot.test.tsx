@@ -526,7 +526,7 @@ describe('POI check by real robot UI', () => {
     }
   })
 
-  it('lists each run with time, robot, starter, result, distance in metres and the photo thumbnail', async () => {
+  it('lists each run beside the list with time, robot, starter, result, distance in metres and the photo thumbnail', async () => {
     checkRunsView = makeCheckRunsView({ runs: [
       makeRun({ id: 'run-2', status: 'Arrived', result: 'PASS', distanceErrorM: 0.12, yawErrorDeg: 95, photoRef: storedPhoto,
         startedAt: '2026-12-09T03:20:00Z', cameraConfirmedAt: '2026-12-09T03:22:00Z', finishedAt: '2026-12-09T03:22:00Z' }),
@@ -534,22 +534,56 @@ describe('POI check by real robot UI', () => {
         startedByUserId: 'tech-2', failureMessage: 'Lệch 0,82 m / 12° (ngưỡng 0,70 m)', startedAt: '2026-12-09T03:05:00Z' }),
     ] })
     renderApp('/technical/pois')
-    const history = within(await screen.findByRole('region', { name: 'Lịch sử các lần chạy' }))
-    expect(history.getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['Giờ', 'Robot', 'Người chạy', 'Kết quả', 'Độ lệch (m)', 'Ảnh'])
-    const [, passRow, failRow] = history.getAllByRole('row')
-    const pass = within(passRow)
+    const region = await screen.findByRole('region', { name: 'Lịch sử các lần chạy' })
+    const history = within(region)
+    expect(history.getByRole('heading', { name: 'Lịch sử các lần chạy (2)' })).toBeInTheDocument()
+    // It sits in the column beside the map, not inside the run box under it.
+    expect(screen.getByRole('region', { name: 'Chi tiết POI' })).not.toContainElement(region)
+    const [passItem, failItem] = history.getAllByRole('listitem')
+    const pass = within(passItem)
     expect(pass.getByText('09/12/2026 10:20')).toBeInTheDocument()
     expect(pass.getByText('amr-01')).toBeInTheDocument()
-    expect(pass.getByText('Kỹ thuật A')).toBeInTheDocument()
+    expect(passItem).toHaveTextContent('Kỹ thuật A')
     expect(pass.getByText('Đạt')).toBeInTheDocument()
     expect(pass.getByText('0,12')).toBeInTheDocument()
     expect(pass.getByRole('img')).toHaveAttribute('src', expect.stringContaining('smartcampus/technical-evidence/u/1'))
-    const fail = within(failRow)
-    expect(fail.getByText('Kỹ thuật B')).toBeInTheDocument()
+    const fail = within(failItem)
+    expect(failItem).toHaveTextContent('Kỹ thuật B')
     expect(fail.getByText('Không đạt')).toBeInTheDocument()
     expect(fail.getByText('0,82')).toBeInTheDocument()
     expect(fail.queryByRole('img')).not.toBeInTheDocument()
     expect(history.queryByText(/°/)).not.toBeInTheDocument()
+  })
+
+  it('shows the five newest runs, opens the rest on request and folds them back', async () => {
+    checkRunsView = makeCheckRunsView({ runs: Array.from({ length: 8 }, (_, k) => makeRun({
+      id: `run-${8 - k}`, status: 'Deviated', result: 'FAIL', distanceErrorM: 0.1 + k / 100,
+      startedAt: `2026-12-09T03:${String(50 - k * 5).padStart(2, '0')}:00Z`, finishedAt: `2026-12-09T03:${String(51 - k * 5).padStart(2, '0')}:00Z`,
+    })) })
+    renderApp('/technical/pois')
+    const history = within(await screen.findByRole('region', { name: 'Lịch sử các lần chạy' }))
+    expect(history.getByRole('heading', { name: 'Lịch sử các lần chạy (8)' })).toBeInTheDocument()
+    expect(history.getAllByRole('listitem')).toHaveLength(5) // the 5 newest
+    expect(history.getByText('0,10')).toBeInTheDocument()
+    expect(history.queryByText('0,17')).not.toBeInTheDocument()
+
+    const more = history.getByRole('button', { name: 'Xem thêm 3 lần chạy' })
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(more)
+    expect(history.getAllByRole('listitem')).toHaveLength(8)
+    expect(history.getByText('0,17')).toBeInTheDocument()
+    const less = history.getByRole('button', { name: 'Thu gọn' })
+    expect(less).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(less)
+    expect(history.getAllByRole('listitem')).toHaveLength(5)
+  })
+
+  it('says the POI has no run yet instead of leaving the history column empty', async () => {
+    checkRunsView = makeCheckRunsView({ runs: [] })
+    renderApp('/technical/pois')
+    const history = within(await screen.findByRole('region', { name: 'Lịch sử các lần chạy' }))
+    expect(await history.findByText('Chưa có lần chạy nào cho POI này.')).toBeInTheDocument()
+    expect(history.queryByRole('listitem')).not.toBeInTheDocument()
   })
 
   it('renders the server reason of a Deviated run, measured error first', async () => {
@@ -559,7 +593,7 @@ describe('POI check by real robot UI', () => {
     expect(await screen.findByText('Lệch 0,62 m / 37° (ngưỡng 0,50 m)')).toBeInTheDocument()
   })
 
-  it('renders Deviated (beyond the distance tolerance), Failed, TimedOut, Cancelled with Chạy lại and run history table', async () => {
+  it('renders Deviated (beyond the distance tolerance), Failed, TimedOut, Cancelled with Chạy lại and run history', async () => {
     const runs: PoiCheckRunView[] = [
       makeRun({ id: 'run-4', status: 'Deviated', distanceErrorM: 0.58, yawErrorDeg: 24, startedAt: '2026-12-09T03:20:00Z', finishedAt: '2026-12-09T03:21:00Z' }),
       makeRun({ id: 'run-3', status: 'Failed', failureMessage: 'Mất định vị', startedAt: '2026-12-09T03:15:00Z', finishedAt: '2026-12-09T03:16:00Z' }),
@@ -573,7 +607,7 @@ describe('POI check by real robot UI', () => {
     expect(screen.getByRole('button', { name: 'Chạy lại' })).toBeEnabled()
 
     const historySection = within(screen.getByRole('region', { name: 'Lịch sử các lần chạy' }))
-    expect(historySection.getAllByRole('row')).toHaveLength(5) // header + 4 runs
+    expect(historySection.getAllByRole('listitem')).toHaveLength(4)
     expect(historySection.getByText('0,58')).toBeInTheDocument()
     v1.unmount()
 
