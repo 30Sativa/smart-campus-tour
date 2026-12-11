@@ -12,7 +12,7 @@ import { PoiCheckSteps } from '../../features/technical/PoiCheckSteps'
 import { poiCheckProgress } from '../../features/technical/poi-check-progress'
 import { PoiMapStage, type PoiMapPoint } from '../../features/technical/PoiMapStage'
 import { PoiMapTabs } from '../../features/technical/PoiMapTabs'
-import { PoiRobotCheckPanel } from '../../features/technical/PoiRobotCheckPanel'
+import { PoiRobotCheckPanel, PoiRunHistory } from '../../features/technical/PoiRobotCheckPanel'
 import { robotForMap } from '../../features/technical/robot-readiness'
 import { TechPanelHead, TechnicalPage, ToneBadge, techPanelClass } from '../../features/technical/TechnicalUi'
 import { prefersReducedMotion } from '../../features/technical/technical-motion'
@@ -135,7 +135,8 @@ export default function TechnicalPoisPage() {
   const recordedCount = (value: PoiFilter) => value === 'pending' ? count(value) : allProposals.isPending ? '…' : allProposals.isError ? '-' : count(value)
   const active = visible.find(row => row.proposalId === activeId) ?? visible[0]
   const checkRuns = usePoiCheckRuns(active?.recordable ? active.revision.id : undefined)
-  const latestRun = [...(checkRuns.data?.runs ?? [])].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))[0]
+  const runs = [...(checkRuns.data?.runs ?? [])].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
+  const latestRun = runs[0]
   const arrival = active?.recordable && latestRun?.arrivedX != null && latestRun.arrivedY != null ? { x: latestRun.arrivedX, y: latestRun.arrivedY } : null
   const ready = mapId ? robotForMap(robots.data, mapId).ready : undefined
   const points: PoiMapPoint[] = onMap.map(row => ({ id: row.proposalId, n: numberOf.get(row.proposalId)!, name: row.revision.name, x: row.revision.x, y: row.revision.y, yaw: row.revision.yaw, status: row.filter }))
@@ -178,41 +179,46 @@ export default function TechnicalPoisPage() {
 
       <div id={TAB_PANEL_ID} role={mapId ? 'tabpanel' : undefined} aria-labelledby={mapId ? `poi-map-tab-${mapId}` : undefined}
         className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
-        <section className={`${techPanelClass} flex flex-col`} aria-label="Danh sách kiểm chứng POI">
-          <TechPanelHead title={filterText[filter].title} description={filterText[filter].intro ?? (proposals.isSuccess && mapId ? `${tabs.find(tab => tab.id === mapId)?.label} · ${visible.length} POI, gửi mới nhất đứng đầu` : undefined)} />
-          {!proposals.isPending && !proposals.error && (
-            <section aria-label="Lọc POI theo trạng thái kiểm chứng" className="flex flex-wrap gap-1.5 border-b border-[#f1f5f9] px-3.5 py-2.5">
-              {FILTERS.map(item => {
-                const value = recordedCount(item.value)
-                const pressed = filter === item.value
-                return <button key={item.value} type="button" aria-pressed={pressed} aria-label={`${item.label}: ${value}`} onClick={() => setFilter(item.value)}
-                  className={`inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none ${pressed ? 'bg-[#e3f0fa] text-[#285c7d]' : 'bg-[#f4f7fa] text-[#5b6b7f] hover:bg-[#eef2f6] hover:text-[#0f172a]'}`}>
-                  {item.label}<span className="tabular-nums">{value}</span>
-                </button>
-              })}
-            </section>
-          )}
-          {filter !== 'pending' && allProposals.isError && <div role="alert" className="space-y-2 border-b border-[#f1f5f9] px-[18px] py-3.5 text-[13px] text-[#b23e31]"><p>{errorText(allProposals.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void allProposals.refetch()}>Tải lại danh sách POI</button></div>}
-          {proposals.isPending ? <p className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#5b6b7f]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải…</p>
-            : proposals.error ? <p role="alert" className="px-[18px] py-4 text-[13px] text-[#b23e31]">{errorText(proposals.error)}</p>
-            : visible.length ? (
-              <ul ref={listRef} className="max-h-[360px] space-y-0.5 overflow-auto p-1.5 xl:max-h-none xl:min-h-0 xl:flex-[1_1_0]">
-                {visible.map(item => {
-                  const current = item.proposalId === active?.proposalId
-                  return <li key={`${item.proposalId}:${item.revision.revisionNumber}`}>
-                    <button type="button" data-poi={item.proposalId} aria-current={current ? 'true' : undefined} onClick={() => choose(item)}
-                      onMouseEnter={() => setHoverId(item.proposalId)} onMouseLeave={() => setHoverId(null)} onFocus={() => setHoverId(item.proposalId)} onBlur={() => setHoverId(null)}
-                      className={`grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-0.5 rounded-[11px] border px-3 py-2.5 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none ${current ? 'border-[#d9e9f5] bg-[#f1f8fe]' : 'border-transparent hover:bg-[#fafcfe]'}`}>
-                      <i aria-hidden="true" className={`row-span-2 grid size-6 place-items-center rounded-full text-[11.5px] font-bold not-italic tabular-nums ${current ? 'bg-[#2d719e] text-white' : 'bg-[#eef2f6] text-[#475569]'}`}>{numberOf.get(item.proposalId)}</i>
-                      <span className="truncate text-[13.5px] font-semibold text-[#0f172a]">{item.revision.name}</span>
-                      <span className="text-[11.5px] whitespace-nowrap text-[#5b6b7f] tabular-nums">{submittedText(item)}</span>
-                      <span className="col-span-2 col-start-2 truncate text-xs text-[#5b6b7f]">{item.revision.purpose}</span>
-                    </button>
-                  </li>
+        {/* Wide: the list and the run history stay in view beside the map and the detail under it, each scrolling
+            inside when the column runs short. Stacked: they are grid items, the history last, after the detail. */}
+        <div className="contents xl:sticky xl:top-4 xl:flex xl:max-h-[calc(100dvh-7rem)] xl:min-w-0 xl:flex-col xl:gap-4 xl:self-start">
+          <section className={`${techPanelClass} xl:flex xl:min-h-0 xl:flex-col`} aria-label="Danh sách kiểm chứng POI">
+            <TechPanelHead title={filterText[filter].title} description={filterText[filter].intro ?? (proposals.isSuccess && mapId ? `${tabs.find(tab => tab.id === mapId)?.label} · ${visible.length} POI, gửi mới nhất đứng đầu` : undefined)} />
+            {!proposals.isPending && !proposals.error && (
+              <section aria-label="Lọc POI theo trạng thái kiểm chứng" className="flex flex-wrap gap-1.5 border-b border-[#f1f5f9] px-3.5 py-2.5">
+                {FILTERS.map(item => {
+                  const value = recordedCount(item.value)
+                  const pressed = filter === item.value
+                  return <button key={item.value} type="button" aria-pressed={pressed} aria-label={`${item.label}: ${value}`} onClick={() => setFilter(item.value)}
+                    className={`inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none ${pressed ? 'bg-[#e3f0fa] text-[#285c7d]' : 'bg-[#f4f7fa] text-[#5b6b7f] hover:bg-[#eef2f6] hover:text-[#0f172a]'}`}>
+                    {item.label}<span className="tabular-nums">{value}</span>
+                  </button>
                 })}
-              </ul>
-            ) : <EmptyState variant="empty" title={filterText[filter].empty} />}
-        </section>
+              </section>
+            )}
+            {filter !== 'pending' && allProposals.isError && <div role="alert" className="space-y-2 border-b border-[#f1f5f9] px-[18px] py-3.5 text-[13px] text-[#b23e31]"><p>{errorText(allProposals.error)}</p><button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void allProposals.refetch()}>Tải lại danh sách POI</button></div>}
+            {proposals.isPending ? <p className="flex items-center justify-center gap-2 px-4 py-10 text-[13px] font-semibold text-[#5b6b7f]" aria-busy="true"><LoaderCircle size={16} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />Đang tải…</p>
+              : proposals.error ? <p role="alert" className="px-[18px] py-4 text-[13px] text-[#b23e31]">{errorText(proposals.error)}</p>
+              : visible.length ? (
+                <ul ref={listRef} className="max-h-[360px] space-y-0.5 overflow-auto p-1.5 xl:max-h-[300px] xl:min-h-[96px]">
+                  {visible.map(item => {
+                    const current = item.proposalId === active?.proposalId
+                    return <li key={`${item.proposalId}:${item.revision.revisionNumber}`}>
+                      <button type="button" data-poi={item.proposalId} aria-current={current ? 'true' : undefined} onClick={() => choose(item)}
+                        onMouseEnter={() => setHoverId(item.proposalId)} onMouseLeave={() => setHoverId(null)} onFocus={() => setHoverId(item.proposalId)} onBlur={() => setHoverId(null)}
+                        className={`grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-0.5 rounded-[11px] border px-3 py-2.5 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b9dc9] motion-reduce:transition-none ${current ? 'border-[#d9e9f5] bg-[#f1f8fe]' : 'border-transparent hover:bg-[#fafcfe]'}`}>
+                        <i aria-hidden="true" className={`row-span-2 grid size-6 place-items-center rounded-full text-[11.5px] font-bold not-italic tabular-nums ${current ? 'bg-[#2d719e] text-white' : 'bg-[#eef2f6] text-[#475569]'}`}>{numberOf.get(item.proposalId)}</i>
+                        <span className="truncate text-[13.5px] font-semibold text-[#0f172a]">{item.revision.name}</span>
+                        <span className="text-[11.5px] whitespace-nowrap text-[#5b6b7f] tabular-nums">{submittedText(item)}</span>
+                        <span className="col-span-2 col-start-2 truncate text-xs text-[#5b6b7f]">{item.revision.purpose}</span>
+                      </button>
+                    </li>
+                  })}
+                </ul>
+              ) : <EmptyState variant="empty" title={filterText[filter].empty} />}
+          </section>
+          {active?.recordable && <PoiRunHistory key={active.revision.id} className="order-last xl:order-none" poiName={active.revision.name} runs={runs} loading={checkRuns.isPending} error={checkRuns.isError} />}
+        </div>
 
         <div className="min-w-0 space-y-4">
           {mapId && (
