@@ -632,5 +632,62 @@ describe('MapVersionTable', () => {
       await waitFor(() => expect(confirmDialog.getByText(/Tour Sáng/)).toBeInTheDocument())
       expect(confirmDialog.getByRole('button', { name: 'Gỡ gán' })).toBeDisabled()
     })
+
+    it('hides already-assigned robots from the Robot picker in RobotMapAssignmentModal', async () => {
+      const target = version('b', 'B', 1, { map: { ...version('b', 'B', 1).map, scannedByRobotId: 'robot-1' } as unknown as MapVersionItem['map'] })
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input), 'http://localhost')
+        if (url.pathname === '/api/technical/physical-robots') {
+          return new Response(JSON.stringify({
+            success: true,
+            data: [
+              robotFixture({ id: 'robot-1', robotCode: 'amr_01', displayName: 'Robot 1', assignedMapVersionId: 'a-1', assignedAreaName: 'A', assignedVersionNumber: 1 }),
+              robotFixture({ id: 'robot-2', robotCode: 'amr_02', displayName: 'Robot 2', assignedMapVersionId: null, assignedAreaName: null, assignedVersionNumber: null }),
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (url.pathname === '/api/technical/map-areas') {
+          return new Response(JSON.stringify({ success: true, data: [{ areaKey: 'b', displayName: 'B' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (url.pathname === '/api/maps/versions') {
+          return new Response(JSON.stringify({ success: true, data: [target] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return new Response(JSON.stringify({ success: true, data: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }))
+
+      show([target])
+      fireEvent.click(within(areaBlocks()[0]).getAllByRole('button', { name: /Gán cho robot để kiểm/ })[0])
+      const modal = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_02' }))
+      expect(await modal.findByRole('option', { name: 'Robot 2 (amr_02)' })).toBeInTheDocument()
+      expect(modal.queryByRole('option', { name: /amr_01/ })).not.toBeInTheDocument()
+      expect(modal.getByLabelText('Robot')).toHaveValue('robot-2')
+    })
+
+    it('shows a status message and disables save when every active robot is already assigned', async () => {
+      const target = version('b', 'B', 1)
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input), 'http://localhost')
+        if (url.pathname === '/api/technical/physical-robots') {
+          return new Response(JSON.stringify({
+            success: true,
+            data: [robotFixture({ id: 'robot-1', robotCode: 'amr_01', displayName: 'Robot 1', assignedMapVersionId: 'a-1', assignedAreaName: 'A', assignedVersionNumber: 1 })],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (url.pathname === '/api/technical/map-areas') {
+          return new Response(JSON.stringify({ success: true, data: [{ areaKey: 'b', displayName: 'B' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (url.pathname === '/api/maps/versions') {
+          return new Response(JSON.stringify({ success: true, data: [target] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return new Response(JSON.stringify({ success: true, data: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }))
+
+      show([target])
+      fireEvent.click(within(areaBlocks()[0]).getAllByRole('button', { name: /Gán cho robot để kiểm/ })[0])
+      const modal = within(await screen.findByRole('dialog', { name: 'Gán bản đồ cho robot' }))
+      expect(await modal.findByText(/Tất cả robot hiện đều đang được gán bản đồ/)).toBeInTheDocument()
+      expect(modal.queryByLabelText('Robot')).not.toBeInTheDocument()
+      expect(modal.getByRole('button', { name: 'Lưu bản đồ' })).toBeDisabled()
+    })
   })
 })
