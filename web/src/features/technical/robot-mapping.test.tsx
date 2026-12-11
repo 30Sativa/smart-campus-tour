@@ -718,7 +718,7 @@ describe('ADR-0092 robot mapping on the web', () => {
 
     it('opens the Robot page Bản đồ dialog from ?robot=<code>&mapVersion=<id>, listing every area and warning on a same-area change', async () => {
       mapVersions = [mapA, mapScanUnchecked, mapScanOldChecked]
-      robots = [{ ...live(assigned), assignedMapVersionId: 'map-old', assignedAreaName: 'Tầng 6 thử', assignedVersionNumber: 1, assignedMapKey: 'tang-6-thu-v1' }]
+      robots = [{ ...assigned, lastPollAt: new Date().toISOString(), mappingStart: { allowed: true, reasonCode: null }, assignedMapVersionId: 'map-old', assignedAreaName: 'Tầng 6 thử', assignedVersionNumber: 1, assignedMapKey: 'tang-6-thu-v1' }]
       renderAt('/technical/robots?robot=amr_06&mapVersion=map-new')
       const modal = within(await screen.findByRole('dialog', { name: 'Bản đồ của amr_06' }))
       await waitFor(() => expect(modal.getByRole('radio', { name: /^Phiên bản 2/ })).toHaveAttribute('aria-checked', 'true'))
