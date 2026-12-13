@@ -50,10 +50,24 @@ export function robotSetupPath(robotId: string, mapVersionId?: string, returnTo?
 
 /**
  * The map page's way into a robot's map: `/technical/robots?robot=<code>&mapVersion=<id>` opens that robot's "Bản đồ"
- * dialog with the version already chosen (the robot page accepts the robot's code or id).
+ * dialog with the version already chosen (the robot page accepts the robot's code or id). Without a robot code, it
+ * opens the robot picker with that version pre-selected.
  */
-export function robotMapLinkPath(robotCode: string, mapVersionId: string) {
-  return `/technical/robots?robot=${encodeURIComponent(robotCode)}&mapVersion=${encodeURIComponent(mapVersionId)}`
+export function robotMapLinkPath(robotCode: string | null | undefined, mapVersionId: string) {
+  return robotCode
+    ? `/technical/robots?robot=${encodeURIComponent(robotCode)}&mapVersion=${encodeURIComponent(mapVersionId)}`
+    : `/technical/robots?mapVersion=${encodeURIComponent(mapVersionId)}`
+}
+
+export const isRobotOnline = (robot: Pick<PhysicalRobotOption, 'connectionStatus'>) =>
+  robot.connectionStatus === 'CONNECTED'
+
+export function robotOfflineWarning(
+  robot: Pick<PhysicalRobotOption, 'connectionStatus' | 'lastSyncReceivedAt' | 'lastPollAt' | 'firstAcceptedSyncAt'>,
+): string | null {
+  if (robot.connectionStatus === 'CONNECTED' || robot.connectionStatus === 'WRONG_MAP') return null
+  const since = robot.lastSyncReceivedAt ?? robot.lastPollAt ?? robot.firstAcceptedSyncAt
+  return since ? `Robot mất kết nối từ ${formatTime(since)}` : 'Robot chưa kết nối'
 }
 
 /** The robot page with only `returnTo`, when no single robot is preselected for this map. */

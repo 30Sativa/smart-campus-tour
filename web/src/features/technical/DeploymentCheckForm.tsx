@@ -1,13 +1,21 @@
 import { useState, type FormEvent } from 'react'
 import { Check, Clock, LoaderCircle, X } from 'lucide-react'
+import { formatTime } from '../../components/ui/date-time'
 import { buttonClass, inputClass, labelClass } from '../../components/ui/ui-classes'
+import { fitView } from '../administration/pois/map/fit-view'
+import { rosToImage } from '../administration/pois/map/occupancy-grid'
+import { useMapRaster } from '../administration/pois/map/use-map-raster'
+import { ZoomableMap } from '../administration/pois/map/ZoomableMap'
 import { CheckRow, SaveBlockedHint } from './TechnicalUi'
 import type { MapVersion, PhysicalRobotOption } from './api/technical'
-import { useDuplicateAreaNames, useRecordDeployment } from './technical-hooks'
+import { useDuplicateAreaNames, useRecordDeployment, useRobotDiagnostics } from './technical-hooks'
 import { deploymentErrorText, deploymentFormText, mapLoadErrorLabel } from './technical-format'
 import { EvidencePhotoField } from './EvidencePhotos'
 import { useEvidencePhotos } from './use-evidence-photos'
 import { mapShortLabel } from './poi-labels'
+import { robotOfflineWarning } from './robot-readiness'
+import { SETUP_REFRESH_MS } from './robot-setup-helpers'
+import { useRobotNav } from './use-robot-nav'
 
 const shortSha = (sha: string) => (sha.length > 16 ? `${sha.slice(0, 8)}…${sha.slice(-4)}` : sha)
 
@@ -37,17 +45,19 @@ function buildMachineChecks(robot: PhysicalRobotOption, map: MapVersion): Machin
 
   const telemetryOk = load ? load.reportingAfterLoad : robot.readiness?.reportingOnAssignedMap === true
   const telemetryReason = telemetryOk
-    ? 'Đang nhận telemetry theo bản đồ này sau lúc nạp.'
-    : 'Chưa nhận telemetry mới theo bản đồ này sau lúc nạp.'
+    ? 'Đã nhận vị trí từ MiniPC theo bản đồ này sau lúc nạp.'
+    : 'Chưa nhận vị trí từ MiniPC sau khi nạp. Kiểm robot online, dẫn đường đã bật, rồi bấm Cập nhật trạng thái.'
 
   const navOk = Boolean(robot.navActive)
 
   return [
     {
       id: 'connection',
-      label: 'Kết nối MiniPC đã xác nhận',
+      label: 'Khóa MiniPC đã xác thực',
       state: connectionOk ? 'ok' : 'failed',
-      reason: connectionOk ? 'Robot đã xác nhận kết nối với hệ thống.' : 'Robot chưa xác nhận kết nối lần nào.',
+      reason: connectionOk
+        ? 'MiniPC đã đăng ký khóa. Robot online hay không xem ở mục Kết nối.'
+        : 'Robot chưa xác nhận kết nối lần nào.',
     },
     {
       id: 'map-loaded',
@@ -59,11 +69,11 @@ function buildMachineChecks(robot: PhysicalRobotOption, map: MapVersion): Machin
       id: 'nav-active',
       label: 'Dẫn đường đang chạy',
       state: navOk ? 'ok' : 'failed',
-      reason: navOk ? 'Dẫn đường đang chạy trên bản đồ này.' : 'Bật dẫn đường ở mục trên',
+      reason: navOk ? 'Dẫn đường đang chạy trên bản đồ này.' : '',
     },
     {
       id: 'telemetry',
-      label: 'Telemetry trên bản đồ mới sau lúc nạp',
+      label: 'Robot đã báo vị trí trên bản đồ này',
       state: telemetryOk ? 'ok' : 'failed',
       reason: telemetryReason,
     },
@@ -84,6 +94,77 @@ const machineCheckTitleClass: Record<MachineCheckState, string> = {
   failed: 'text-[#b23e31]',
 }
 
+/** Small map showing the robot's latest reported pose from `/api/technical/robots/{code}/diagnostics` (same source as Giám sát). */
+function DeploymentRobotMiniMap({ robot, map }: { robot: PhysicalRobotOption; map: MapVersion }) {
+  const raster = useMapRaster(map.id)
+  const diagnostics = useRobotDiagnostics(robot.robotCode, SETUP_REFRESH_MS)
+  const detail = diagnostics.data
+  const sameMap = !detail?.assignedMapKey || detail.assignedMapKey === map.mapKey
+  const pose = detail?.pose && sameMap ? detail.pose : null
+
+  return (
+    <div aria-label="Vị trí robot trên bản đồ" className="overflow-hidden rounded-lg border border-[#e2e8f0] bg-[#f8fafc]">
+      {raster.error ? (
+        <p className="px-3 py-4 text-center text-xs text-[#b23e31]">Không tải được ảnh bản đồ: {raster.error}</p>
+      ) : !raster.map ? (
+        <p className="flex h-36 items-center justify-center gap-2 text-xs text-[#64748b]">
+          <LoaderCircle size={14} className="animate-spin text-[#2d719e] motion-reduce:animate-none" aria-hidden="true" />
+          Đang tải bản đồ…
+        </p>
+      ) : (() => {
+        const grid = raster.map
+        const robotAt = pose ? rosToImage(grid, pose) : null
+        const fitted = fitView(grid, robotAt ? [robotAt] : [])
+        const heading = pose ? grid.origin[2] - pose.yaw : 0
+        return (
+          <ZoomableMap
+            key={grid.imageUrl}
+            map={grid}
+            fitted={fitted}
+            reveal={robotAt ?? undefined}
+            className="h-48"
+            role="img"
+            label={`Bản đồ ${map.areaName} v${map.versionNumber} với vị trí robot ${robot.robotCode}`}
+          >
+            {view => {
+              if (!robotAt) return null
+              const r = 7 * view.unit
+              return (
+                <g
+                  data-testid="deployment-robot-dot"
+                  transform={`translate(${robotAt.u} ${robotAt.v})`}
+                  opacity={detail?.telemetryFresh ? 1 : 0.45}
+                >
+                  <circle r={r * 1.9} fill="#dc2626" fillOpacity={0.18} />
+                  <g transform={`rotate(${(heading * 180) / Math.PI})`}>
+                    <path
+                      d={`M ${r * 0.7} ${-r * 0.55} L ${r * 1.9} 0 L ${r * 0.7} ${r * 0.55} Z`}
+                      fill="#dc2626"
+                      stroke="#fff"
+                      strokeWidth={1.2 * view.unit}
+                      strokeLinejoin="round"
+                    />
+                  </g>
+                  <circle r={r} fill="#dc2626" stroke="#fff" strokeWidth={1.8 * view.unit} />
+                </g>
+              )
+            }}
+          </ZoomableMap>
+        )
+      })()}
+      <p className="border-t border-[#e2e8f0] bg-white px-3 py-1.5 text-xs text-[#64748b]">
+        {diagnostics.isError
+          ? 'Không lấy được vị trí robot lúc này.'
+          : !pose
+            ? 'Chưa có chấm vị trí từ robot trên bản đồ này.'
+            : detail?.telemetryFresh
+              ? `Vị trí robot trên bản đồ lúc ${formatTime(pose.capturedAt)}.`
+              : `Vị trí robot đã cũ (lúc ${formatTime(pose.capturedAt)}).`}
+      </p>
+    </div>
+  )
+}
+
 /**
  * ADR-0090: On-robot deployment check. Machine checks (connection, map self-load + checksum, telemetry after load)
  * are evaluated automatically; Technical Staff tick only the single on-site localization check. "Ghi PASS" needs every
@@ -92,6 +173,8 @@ const machineCheckTitleClass: Record<MachineCheckState, string> = {
 export function DeploymentCheckForm({ robot, map, onDone, onCancel }: { robot: PhysicalRobotOption; map: MapVersion; onDone: () => void; onCancel: () => void }) {
   const deployment = useRecordDeployment()
   const duplicates = useDuplicateAreaNames()
+  const nav = useRobotNav(robot)
+  const offlineText = robotOfflineWarning(robot)
   const [note, setNote] = useState('')
   const [failing, setFailing] = useState(false)
   const [failReason, setFailReason] = useState('')
@@ -128,19 +211,45 @@ export function DeploymentCheckForm({ robot, map, onDone, onCancel }: { robot: P
 
   return (
     <form aria-label="Kiểm tra triển khai" className="space-y-3" onSubmit={submit}>
+      <p className="text-[13px] font-medium text-[#173b59]">{deploymentFormText.subtitle}</p>
       <p className="text-[13px] text-[#334155]">Robot <span className="font-semibold">{robot.robotCode}</span> · bản đồ <span className="font-semibold">{mapShortLabel(map, duplicates)}</span> (checksum {shortSha(map.packageSha256)}).</p>
       <ul aria-label="Kiểm tra tự động từ robot" className="space-y-1.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-2.5 text-[13px]">
         {machineChecks.map(item => (
           <li key={item.id} className="flex items-start gap-2">
             {machineCheckIcon(item.state)}
-            <div>
+            <div className="min-w-0 flex-1">
               <p className={`font-medium ${machineCheckTitleClass[item.state]}`}>{item.label}</p>
-              <p className="text-xs text-[#64748b]">{item.reason}</p>
+              {item.id === 'nav-active' && item.state !== 'ok' ? (
+                <div className="mt-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      className={buttonClass('secondary', 'sm')}
+                      disabled={Boolean(offlineText) || nav.busy || Boolean(nav.disabledReason)}
+                      onClick={nav.startNav}
+                    >
+                      {nav.starting ? 'Đang bật…' : 'Bật dẫn đường'}
+                    </button>
+                    {offlineText ? (
+                      <span className="text-xs font-medium text-amber-800">{offlineText}</span>
+                    ) : (
+                      <span className="text-xs text-[#64748b]">
+                        rồi đặt vị trí ban đầu bằng <code className="rounded bg-[#eef2f6] px-1 py-0.5 font-mono text-[11.5px] text-[#0f172a]">robot viewer</code> trên MiniPC.
+                      </span>
+                    )}
+                  </div>
+                  {!offlineText && nav.disabledReason && <p className="text-xs text-[#64748b]">{nav.disabledReason}</p>}
+                  {nav.error && <p role="alert" className="text-xs text-[#b23e31]">{nav.error}</p>}
+                </div>
+              ) : (
+                <p className="text-xs text-[#64748b]">{item.reason}</p>
+              )}
             </div>
           </li>
         ))}
       </ul>
       <p className="text-[13px] text-[#334155]">{deploymentFormText.guide}</p>
+      {!failing && <DeploymentRobotMiniMap robot={robot} map={map} />}
       {!failing && <CheckRow checked={localizationPassed} onChange={value => { setLocalizationPassed(value); changed() }}>{deploymentFormText.tick}</CheckRow>}
       {failing && <div>
         <label className={labelClass} htmlFor="deploy-check-fail-reason">{deploymentFormText.failReason}</label>

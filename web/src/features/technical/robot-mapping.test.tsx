@@ -232,7 +232,7 @@ describe('ADR-0092 robot mapping on the web', () => {
       renderAt('/technical/maps')
       const figures = within(await screen.findByRole('group', { name: 'Tình trạng bản đồ' }))
       expect(figures.getByRole('button', { name: 'Tất cả phiên bản: 2' })).toBeInTheDocument()
-      expect(figures.getByRole('button', { name: 'Chưa kiểm: 1' })).toBeInTheDocument()
+      expect(figures.getByRole('button', { name: 'Chưa kiểm triển khai: 1' })).toBeInTheDocument()
     })
 
     it('header "Quét bằng robot" only creates a new area with auto-generated locked key and duplicate checks', async () => {

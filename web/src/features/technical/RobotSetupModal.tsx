@@ -57,6 +57,7 @@ import {
   useActivateRobot,
   useAllMapVersions,
   useAllPhysicalRobots,
+  useClearRobotMap,
   useDeactivateRobot,
   useMapShortLabel,
   useReleaseRobotInspection,
@@ -66,8 +67,8 @@ import {
   useRobotCredential,
   useRobotCredentialChange,
   useSetRobotDispatch,
-  useSetRobotNav,
 } from './technical-hooks'
+import { navErrorReason, useRobotNav } from './use-robot-nav'
 import { mappingSessionPath } from './technical-nav'
 import { PillTabPanel, PillTabs } from './TechnicalDialogParts'
 import { LiveDot, SetupSteps, ToneBadge, type SetupStep } from './TechnicalUi'
@@ -358,11 +359,14 @@ function RobotSetupSteps({ robot, allRobots, keyStatus, credential, next, titled
   const maps = useAllMapVersions()
   const mapLabelOf = useMapShortLabel()
   const reloadMap = useReloadRobotMap()
+  const clearMap = useClearRobotMap()
   const [checking, setChecking] = useState(false)
   const [confirmRotate, setConfirmRotate] = useState(false)
+  const [confirmUnassign, setConfirmUnassign] = useState(false)
   const secret = keyChange.secret
   const current = secret ? IDENTITY_STEP : next ? stepIndex[next] ?? null : null
   const assigned = Boolean(robot.assignedMapVersionId)
+  const unassignTours = useRobotAffectedTours(robot.id, undefined, confirmUnassign && assigned)
   const map = maps.data?.find(item => item.map.id === robot.assignedMapVersionId)?.map
   const noUsableMaps = maps.isSuccess && maps.data.every(item => item.map.status === 'RETIRED')
   const setup = miniPcSetupOf(robot, maps.data)
@@ -478,12 +482,14 @@ function RobotSetupSteps({ robot, allRobots, keyStatus, credential, next, titled
           ['MapKey', <CopyValue key="map" label="MapKey" value={setup.mapKey} />],
           ['FrameId', <CopyValue key="frame" label="FrameId" value={setup.frameId} />],
         ]} />}
+        <div className="rounded-lg border border-[#e2e8f0] p-2.5"><RobotNavControls robot={robot} /></div>
         {keyStatus !== 'missing' && <ConnectionDetails robot={robot} />}
       </>,
     action: !assigned
       ? (!noUsableMaps && <button type="button" className={stepKind(MAP_STEP)} disabled={Boolean(mapBlocked)} onClick={onAssignMap}><MapIcon size={13} aria-hidden="true" />Gán bản đồ</button>)
       : <>
         <button type="button" className={buttonClass('secondary', 'sm')} disabled={Boolean(mapBlocked)} onClick={onAssignMap}><MapIcon size={13} aria-hidden="true" />Đổi bản đồ</button>
+        <button type="button" className={buttonClass('danger', 'sm')} disabled={Boolean(mapBlocked) || clearMap.isPending} onClick={() => setConfirmUnassign(true)}>Gỡ gán</button>
         <button type="button" className={buttonClass(loadState === 'FAILED' || loadTooSlow ? 'primary' : 'secondary', 'sm')} disabled={Boolean(runningLine) || reloadMap.isPending} onClick={() => reloadMap.mutate({ id: robot.id, robotCode: robot.robotCode })}>{reloadMap.isPending ? 'Đang gửi…' : 'Nạp lại'}</button>
         {keyStatus !== 'missing' && <RefreshButton refreshing={refreshing} onClick={onRefresh} label="Cập nhật trạng thái" busyLabel="Đang cập nhật…" />}
       </>,
@@ -508,28 +514,19 @@ function RobotSetupSteps({ robot, allRobots, keyStatus, credential, next, titled
       </Notice>} />
     {confirmRotate && <ConfirmationDialog open tone="warn" withReason={false} title={`Cấp lại khóa của ${robot.robotCode}?`} description={credentialText.rotateWarning}
       confirmLabel="Cấp lại khóa" onConfirm={() => { setConfirmRotate(false); keyChange.rotate() }} onCancel={() => setConfirmRotate(false)} />}
+    {confirmUnassign && <ConfirmationDialog open tone="danger" withReason={false} title={`Gỡ bản đồ khỏi ${robot.robotCode}?`}
+      description={`Robot sẽ dừng điều hướng bản đồ hiện tại và Fleet Sync sẽ từ chối báo cáo cho đến khi được gán lại bản đồ.${robot.isDispatchEnabled ? ' Điều phối Tour của robot sẽ tự tắt.' : ''}`}
+      confirmLabel="Gỡ gán" busy={clearMap.isPending} busyLabel="Đang gỡ…" error={clearMap.isError ? errorText(clearMap.error) : undefined}
+      onConfirm={() => clearMap.mutate({ id: robot.id, requestId: crypto.randomUUID(), expectedRowVersion: robot.rowVersion }, { onSuccess: () => setConfirmUnassign(false) })}
+      onCancel={() => { setConfirmUnassign(false); clearMap.reset() }}>
+      <AffectedTours title="Các Tour sau sẽ không chạy được khi robot không có bản đồ:" tours={unassignTours} />
+    </ConfirmationDialog>}
   </>
 }
 
-const navGateReasons: Record<string, string> = {
-  NAV_NO_MAP: 'Robot chưa được gán bản đồ.',
-  NAV_MAPPING: 'Robot đang quét bản đồ, chưa bật dẫn đường được.',
-  NAV_BUSY: 'Robot đang bận, chưa bật dẫn đường được.',
-}
-
-const navErrorReason = (code: string | null | undefined, message: string | null | undefined) => {
-  const firstLine = message?.split(/\r?\n/).find(line => line.trim())?.trim()
-  if (firstLine) return firstLine
-  if (code && navGateReasons[code]) return navGateReasons[code]
-  return code || 'Lỗi không xác định'
-}
-
 function RobotNavControls({ robot }: { robot: PhysicalRobotOption }) {
-  const setNav = useSetRobotNav()
+  const { setNav, active409, disabledReason, busy, error, startNav, stopNav } = useRobotNav(robot)
   const [confirmStop, setConfirmStop] = useState(false)
-  const navStateKey = `${robot.id}:${robot.rowVersion}:${String(robot.navActive)}:${robot.openNavCommandKind ?? ''}`
-  const [nav409, setNav409] = useState<{ key: string; reason: string } | null>(null)
-  const active409 = nav409?.key === navStateKey ? nav409.reason : null
 
   const hasNewerError = Boolean(robot.lastNavErrorCode) && (
     !robot.navChangedAt
@@ -544,26 +541,6 @@ function RobotNavControls({ robot }: { robot: PhysicalRobotOption }) {
   else if (robot.openNavCommandKind === 'StopNav') statusText = 'Đang tắt...'
   else if (robot.navActive) statusText = robot.navChangedAt ? `Đang chạy từ ${formatTime(robot.navChangedAt)}` : 'Đang chạy'
   else if (hasNewerError) statusText = `Bật thất bại: ${navErrorReason(robot.lastNavErrorCode, robot.lastNavErrorMessage)}`
-
-  const gateBlocked = !robot.navActive && robot.navStartGate?.allowed === false
-  const gateReason = gateBlocked
-    ? (robot.navStartGate?.reasonCode ? (navGateReasons[robot.navStartGate.reasonCode] ?? robot.navStartGate.reasonCode) : 'Chưa bật dẫn đường được lúc này.')
-    : null
-  const disabledReason = active409 ?? gateReason
-  const busy = Boolean(robot.openNavCommandKind) || setNav.isPending
-
-  const startNav = () => {
-    setNav409(null)
-    setNav.mutate(
-      { id: robot.id, robotCode: robot.robotCode, active: true },
-      {
-        onError: error => {
-          const code = apiErrorCode(error)
-          if (code && navGateReasons[code]) setNav409({ key: navStateKey, reason: navGateReasons[code] })
-        },
-      },
-    )
-  }
 
   return (
     <div className="space-y-2">
@@ -589,7 +566,7 @@ function RobotNavControls({ robot }: { robot: PhysicalRobotOption }) {
           <pre className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap font-mono text-[11px] text-[#334155]">{robot.lastNavErrorMessage}</pre>
         </details>
       )}
-      {setNav.isError && !active409 && !confirmStop && <p role="alert" className="text-xs text-[#b23e31]">{errorText(setNav.error)}</p>}
+      {error && !active409 && !confirmStop && <p role="alert" className="text-xs text-[#b23e31]">{error}</p>}
       {confirmStop && (
         <ConfirmationDialog
           open
@@ -601,7 +578,7 @@ function RobotNavControls({ robot }: { robot: PhysicalRobotOption }) {
           busy={setNav.isPending}
           busyLabel="Đang gửi…"
           error={setNav.isError ? errorText(setNav.error) : undefined}
-          onConfirm={() => setNav.mutate({ id: robot.id, robotCode: robot.robotCode, active: false }, { onSuccess: () => setConfirmStop(false) })}
+          onConfirm={() => stopNav(() => setConfirmStop(false))}
           onCancel={() => { setConfirmStop(false); setNav.reset() }}
         />
       )}

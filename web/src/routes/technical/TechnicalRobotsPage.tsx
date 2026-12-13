@@ -33,7 +33,9 @@ import { SlidingSwitch, TechPanelHead, TechnicalPage, ToneBadge, techGhostButton
 type RobotFilter = 'active' | 'deactivated' | 'all'
 const filterCountText: Record<RobotFilter, string> = { active: 'đang dùng', deactivated: 'ngừng sử dụng', all: 'trong hệ thống' }
 
-type Dialog = { view: 'detail' | 'map' | 'credential'; robotId: string; mapVersionId?: string }
+type Dialog =
+  | { view: 'detail' | 'map' | 'credential'; robotId: string; mapVersionId?: string }
+  | { view: 'pickRobotForMap'; mapVersionId: string }
 
 /**
  * Registered robots: the table answers "is it connected, is it ready on its map"; everything else about one robot
@@ -45,13 +47,14 @@ export default function TechnicalRobotsPage() {
   const showDeactivated = filter === 'deactivated'
   const [registering, setRegistering] = useState(false)
   // `?robot=<id or code>` opens that robot's setup; with `&mapVersion=<version>` (or the older `&map=`) it opens the map
-  // dialog with that version chosen, so the map page and the POI and route forms can send someone straight to the one
-  // place a map is changed.
+  // dialog with that version chosen. With only `&mapVersion=<version>`, it opens the robot picker with that version chosen.
   const [searchParams, setSearchParams] = useSearchParams()
   const [dialog, setDialog] = useState<Dialog | null>(() => {
     const robotId = searchParams.get('robot')
     const mapVersionId = searchParams.get('mapVersion') ?? searchParams.get('map') ?? undefined
-    return robotId ? { view: mapVersionId ? 'map' : 'detail', robotId, mapVersionId } : null
+    if (robotId) return { view: mapVersionId ? 'map' : 'detail', robotId, mapVersionId }
+    if (mapVersionId) return { view: 'pickRobotForMap', mapVersionId }
+    return null
   })
   // No realtime channel carries robot status: while a setup is open it refreshes every 5 s, so the MiniPC connecting
   // with its key (step 3) and the map loading (map section) show up without pressing Cập nhật trạng thái.
@@ -65,8 +68,10 @@ export default function TechnicalRobotsPage() {
     setSearchParams(current => { const next = new URLSearchParams(current); next.delete('robot'); next.delete('map'); next.delete('mapVersion'); next.delete('returnTo'); return next }, { replace: true })
   }
   // By id (or the code a link carried), so an open dialog follows refetches (row version, assignment, connection).
-  const selected = robots.data?.find(robot => robot.id === dialog?.robotId) ?? robots.data?.find(robot => robot.robotCode === dialog?.robotId)
-  const showDetail = () => { clearLink(); setDialog(current => current && { view: 'detail', robotId: current.robotId }) }
+  const selected = dialog && 'robotId' in dialog
+    ? (robots.data?.find(robot => robot.id === dialog.robotId) ?? robots.data?.find(robot => robot.robotCode === dialog.robotId))
+    : undefined
+  const showDetail = () => { clearLink(); setDialog(current => current && 'robotId' in current ? { view: 'detail', robotId: current.robotId } : null) }
   const closeDialog = () => { clearLink(); setReturnTo(null); setDialog(null) }
   const strip = selected && returnTo ? <ReturnStrip returnTo={returnTo} robot={selected} /> : undefined
   // Online robots first, sorted within what the filter kept; robots in the same connection state keep the server's order.
@@ -75,7 +80,7 @@ export default function TechnicalRobotsPage() {
 
   return (
     <TechnicalPage>
-      <PageHeader eyebrow="Giám sát" title="Robot" description="Đăng ký robot, cài Danh tính MiniPC, gán bản đồ và kiểm tra triển khai. Bấm Giám sát để xem số liệu của robot, Thiết lập để làm các bước còn thiếu."
+      <PageHeader eyebrow="Giám sát" title="Robot" description="Bấm Thiết lập ở robot cần dùng → mục Bản đồ để gán, bật dẫn đường và kiểm tra triển khai."
         action={<button type="button" className={buttonClass('primary')} onClick={() => setRegistering(true)}><Plus size={15} aria-hidden="true" />Đăng ký robot</button>} />
       {heldCount > 0 && !showDeactivated && <div className="mb-3"><Notice role="none" tone="warn">{heldCount} robot đang chờ kiểm tra tại chỗ sau khi Tour kết thúc sớm hoặc lệnh được đối soát. Đến bên robot, kiểm tra, rồi bấm Thiết lập để trả robot.</Notice></div>}
       <section className={techPanelClass} aria-label="Danh sách robot vật lý">
@@ -93,7 +98,7 @@ export default function TechnicalRobotsPage() {
                 <td className={techTable.td}>{robot.readiness ? <RobotReadinessCell robot={robot} mapText={mapLabelOf(robot.readiness.mapVersionId)} /> : <span className="text-[13px] text-[#5b6b7f]">-</span>}</td>
                 <td className={techTable.td}><div className="flex flex-wrap items-center gap-1 md:justify-end md:whitespace-nowrap">
                   <Link to={`/technical/monitoring?robot=${encodeURIComponent(robot.robotCode)}`} aria-label={`Giám sát ${robot.robotCode}`} className={techGhostButtonClass}>Giám sát</Link>
-                  <button type="button" aria-label={`Thiết lập ${robot.robotCode}`} className={techLineButtonClass} onClick={() => setDialog({ view: 'detail', robotId: robot.id })}>Thiết lập</button>
+                  <button type="button" aria-label={`Thiết lập · Bản đồ ${robot.robotCode}`} className={techLineButtonClass} onClick={() => setDialog({ view: 'detail', robotId: robot.id })}>Thiết lập · Bản đồ</button>
                 </div></td>
               </tr>)}
               {showDeactivated && !visibleRobots?.length && <tr><td colSpan={4}><EmptyState variant="empty" title="Không có robot ngừng sử dụng" /></td></tr>}
@@ -107,6 +112,7 @@ export default function TechnicalRobotsPage() {
       {selected && dialog?.view === 'detail' && <RobotDetailModal robot={selected} allRobots={robots.data} strip={strip} refreshing={robots.isFetching} onRefresh={() => void robots.refetch()} onAssignMap={() => setDialog({ view: 'map', robotId: selected.id })} onManageKey={() => setDialog({ view: 'credential', robotId: selected.id })} onClose={closeDialog} />}
       {selected && dialog?.view === 'credential' && <RobotCredentialPanel robotCode={selected.robotCode} step={SETUP_STEP.identity} runningTour={runsTour(selected) ? { name: selected.currentTourName } : null} onClose={showDetail} />}
       {selected && dialog?.view === 'map' && <RobotMapAssignmentModal robot={selected} strip={strip} otherRobots={robots.data ?? []} initialMapVersionId={dialog.mapVersionId} stepNote={`${SETUP_STEP.map} trong thiết lập.`} onClose={showDetail} />}
+      {dialog?.view === 'pickRobotForMap' && <RobotMapAssignmentModal otherRobots={robots.data ?? []} initialMapVersionId={dialog.mapVersionId} onAssigned={robotId => { clearLink(); setDialog({ view: 'detail', robotId }) }} onClose={closeDialog} />}
     </TechnicalPage>
   )
 }
