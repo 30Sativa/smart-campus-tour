@@ -114,6 +114,7 @@ public sealed class StartMappingSessionCommandHandler(IMappingSessionRepository 
                 if (lockedRobot is not null)
                 {
                     lockedRobot.AssignedMapVersionId = null;
+                    lockedRobot.AssignedAreaKey = null;
                     lockedRobot.MapAssignedAt = null;
                     lockedRobot.MapAssignedByUserId = null;
                     lockedRobot.IsDispatchEnabled = false;

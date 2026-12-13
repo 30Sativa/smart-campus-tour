@@ -104,11 +104,14 @@ public sealed class GlobalExceptionHandler(
                 null)
         };
 
+        string? responseTraceId = null;
         if (statusCode == StatusCodes.Status500InternalServerError)
         {
+            responseTraceId = Activity.Current?.TraceId.ToString() ?? httpContext.TraceIdentifier;
+            httpContext.Response.Headers["X-Trace-Id"] = responseTraceId;
             logger.LogError(
                 "Request {TraceId} failed with {ExceptionType}; SQL error {SqlNumber}.",
-                Activity.Current?.TraceId.ToString() ?? httpContext.TraceIdentifier,
+                responseTraceId,
                 exception.GetType().FullName,
                 dbErrorClassifier?.GetProviderErrorNumber(exception));
         }
@@ -123,7 +126,8 @@ public sealed class GlobalExceptionHandler(
             Errors = errors,
             // A ValidationException thrown with only a message (no field failure) would otherwise lose it.
             Detail = exception is ValidationException { Errors: var failures } && !failures.Any() &&
-                     !string.IsNullOrWhiteSpace(exception.Message) ? exception.Message : null
+                     !string.IsNullOrWhiteSpace(exception.Message) ? exception.Message : null,
+            TraceId = responseTraceId
         };
 
         await httpContext.Response.WriteAsJsonAsync(response, cancellationToken);
