@@ -1,8 +1,8 @@
 # ADR-0100: Technical Staff upload a 3D model for a map version, stored on Cloudinary
 
 - **Status:** Proposed 13/12/2026 at the request of team member Thanh ("lưu map trên cloudinary", after asking how a
-  3D map made from the robot's 2D scan gets onto the system). **Not implemented. Pending the repository owner's
-  acceptance**; it needs a schema change (v1.36).
+  3D map made from the robot's 2D scan gets onto the system); implemented 13/12/2026 at the same request ("duyệt code
+  đi"), schema v1.36. **Pending the repository owner's acceptance**, including Decision 9.
 - **Date:** 2026-12-13
 - **Related / updates:**
   - Extends [ADR-0091](0091-viewer-digital-twin.md) (3D Twin, its calibration in
@@ -114,5 +114,25 @@ put it on the system themselves, stored on Cloudinary like the other uploaded me
 
 ## Status
 
-Proposed only. Nothing is implemented. Implementation waits for the owner's acceptance of the schema change and of
-Decision 9.
+Implemented 13/12/2026 at the request of team member Thanh; **pending the repository owner's acceptance** of the schema
+change and of Decision 9. `docs/architecture.md` records the endpoints and fields.
+
+## Implementation notes (13/12/2026)
+
+Where the implementation is more precise than the decisions above:
+
+- **Fit limits.** `LANDMARKS` takes 3 to 12 pairs, each coordinate within ±10000 m. Points whose smaller spread is
+  under 0.1 m (on a line) and a solved scale outside 0.5 to 2 are refused with 422 `MAP_MODEL_LANDMARKS_INVALID`;
+  the scale limit catches a model in centimetres or a swapped pair. The page solves the same fit to show it before
+  saving; the server solves it again and keeps its own.
+- **Read fields.** The map version `model` also carries `id`, `mapVersionId`, `landmarks` and `maxResidualMeters`,
+  so the Technical page can reopen a fit. The Student `/view` gets only `url`, `theta`, `scale`, `x0`, `y0`.
+- **Address check.** A `modelUrl` that is not this cloud's `smartcampus/map-models/` delivery URL is 422
+  `MAP_MODEL_URL_INVALID`. Any uploader's model in that folder may be reused (Decision 6).
+- **Idempotency.** `UploadRequestId` is unique per uploader (`UQ_MapVersionModels_UploaderRequest` on
+  `UploadedByUserId, UploadRequestId`), as the other per-caller request IDs are, not across all users.
+- **Area delete.** Deleting an empty map area (ADR-0097) also deletes its versions' model rows; the Cloudinary files
+  stay (Decision 11).
+- **Removing.** Allowed on a retired version; a save is not.
+- **Staff twins.** Decision 8 names Staff twins too. This change wires the Viewer Twin only; the Staff Live Twin still
+  draws `map-config.ts` entries and is a follow-up.

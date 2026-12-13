@@ -3,7 +3,7 @@
 import { useId, useState, type KeyboardEvent } from 'react'
 import { Link } from 'react-router'
 import { robotMapLinkPath, robotOfflineWarning, robotSetupPath } from './robot-readiness'
-import { Ban, ChevronDown, ChevronUp, Download, Eye, Radar, Trash2, Upload, X } from 'lucide-react'
+import { Ban, Box, ChevronDown, ChevronUp, Download, Eye, Radar, Trash2, Upload, X } from 'lucide-react'
 import { Pagination, SearchField } from '../../components/ui/ConsolePrimitives'
 import { buttonClass } from '../../components/ui/ui-classes'
 import { useOverlay } from '../../components/ui/use-overlay'
@@ -31,6 +31,8 @@ type Actions = {
   /** ADR-0097: "Ngừng sử dụng khu vực" and "Xóa khu vực"; `title` is the area as the row prints it. */
   onRetireArea?: (area: MapAreaOption, title: string) => void
   onDeleteArea?: (area: MapAreaOption, title: string) => void
+  /** ADR-0100: "Mô hình 3D" of one version: upload, fit, replace or remove it. */
+  onModel?: (item: MapVersionItem) => void
 }
 
 /** The area as the server lists it (with `canDelete`), or the name a version carries while that list loads. */
@@ -156,7 +158,7 @@ const panelIconButton = 'grid size-8 shrink-0 place-items-center rounded-lg text
  * The checksum is here so the file on the robot can be compared with the one uploaded; the version list switches which
  * version the panel shows. Assigning or unassigning a map is done on the Robot page, so the panel only says who holds it.
  */
-function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, position, onSelect, onStep, onClose, onUpload, onRetire, onRetireArea, onDeleteArea }: {
+function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, position, onSelect, onStep, onClose, onUpload, onRetire, onRetireArea, onDeleteArea, onModel }: {
   mapVersionLabel: (map: MapVersionItem['map']) => string
   area: AreaRow
   areaInfo: AreaInfo
@@ -222,6 +224,15 @@ function MapVersionDetail({ mapVersionLabel, area, areaInfo, areaTitle, itemId, 
             <dl className="mt-3 divide-y divide-[#f1f5f9]">
               <DetailFact label="Trạng thái"><ToneBadge tone={status.tone}>{status.label}</ToneBadge>{statusDetail && <span className="mt-1 block text-xs text-[#64748b]">{statusDetail}</span>}</DetailFact>
               <DetailFact label="Nguồn">{mapSourceLabel(map)}</DetailFact>
+              {onModel && <DetailFact label="Mô hình 3D">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span>{item.model ? `Có, ${item.model.fitMethod === 'LANDMARKS' ? 'khớp bằng điểm mốc' : 'dựng trùng bản quét'}` : 'Chưa có'}</span>
+                  <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => { onClose(); onModel(item) }}>
+                    <Box size={14} aria-hidden="true" />{item.model ? 'Sửa mô hình 3D' : 'Thêm mô hình 3D'}
+                  </button>
+                </span>
+                {item.model && <span className="mt-1 block text-xs text-[#64748b]">Tải lên {formatDateTime(item.model.uploadedAt)}{item.model.maxResidualMeters !== null ? ` · sai lệch lớn nhất ${item.model.maxResidualMeters.toFixed(2)} m` : ''}</span>}
+              </DetailFact>}
               <DetailFact label="Kiểm tra triển khai gần nhất">{evidence ? formatDateTime(evidence.checkedAt) : 'Chưa có'}</DetailFact>
               <DetailFact label="Robot đang dùng">
                 {runningRobot || assignedVersionRobot
@@ -436,7 +447,7 @@ function NextAction({ next, onUpload }: { next: Exclude<NextStep, null>; onUploa
  * The areas, one row each under a column header (Khu vực, Trạng thái, Việc tiếp theo). A filter keeps an area when any
  * of its versions passes and shows those versions.
  */
-export function MapVersionTable({ items, robots, initialMapVersionId, filter, onClearFilter, onRescan, onUpload, onRetire, onRetireArea, onDeleteArea }: {
+export function MapVersionTable({ items, robots, initialMapVersionId, filter, onClearFilter, onRescan, onUpload, onRetire, onRetireArea, onDeleteArea, onModel }: {
   items: MapVersionItem[]
   robots?: PhysicalRobotOption[]
   /** `?map=<version>` (the dashboard's "bản đồ chưa có robot" link): that version's detail opens first. */
@@ -511,6 +522,7 @@ export function MapVersionTable({ items, robots, initialMapVersionId, filter, on
           onRetire={onRetire}
           onRetireArea={onRetireArea}
           onDeleteArea={onDeleteArea}
+          onModel={onModel}
         />
       )}
     </section>

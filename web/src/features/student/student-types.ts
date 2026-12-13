@@ -1,6 +1,7 @@
 import type { StopProgress } from '../tour-vote/vote'
 import type { MapPose } from '../digital-twin/map-config'
 import type { ScanMapMeta } from './viewer-twin/scan-map'
+import type { UploadedModelRef } from '../digital-twin/use-uploaded-model'
 
 /**
  * Student Feature Types
@@ -61,6 +62,8 @@ export interface StudentTourSnapshot {
   mapKey?: string | null
   /** ADR-0099: the route's scanned map, how to read `GET map`; null for a Tour without a route revision. */
   scanMap?: ScanMapMeta | null
+  /** ADR-0100: the 3D model uploaded for the route's map version, drawn where no hand-tuned map entry exists. */
+  model?: UploadedModelRef | null
   step: StudentOperationalStep
   videoStreamUrl: string
   /** ADR-0075: LIVE unless the Operator switched Viewers to the fallback recording. */

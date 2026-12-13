@@ -196,9 +196,22 @@ public sealed class MapPreparationEligibilityTests
             TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5));
         var mapSettings = new MapPoiSettings(null);
         var routeRules = new RouteRuleSettings(null, null);
+        var model = new MapVersionModel
+        {
+            Id = Guid.NewGuid(), MapVersionId = version.Id, ModelUrl = "https://res.cloudinary.com/demo/image/upload/smartcampus/map-models/abc",
+            ModelSha256 = Checksum, SizeBytes = 1024, FitMethod = MapVersionModels.Identity, Theta = 0, Scale = 1,
+            UploadedAt = DateTimeOffset.UnixEpoch,
+        };
+        var models = DispatchProxy.Create<IMapVersionModelRepository, MethodProxy>();
+        ((MethodProxy)(object)models).Handler = (method, _) => method.Name switch
+        {
+            nameof(IMapVersionModelRepository.ListActiveAsync) =>
+                Task.FromResult<IReadOnlyDictionary<Guid, MapVersionModel>>(new Dictionary<Guid, MapVersionModel> { [version.Id] = model }),
+            _ => throw new NotSupportedException(method.Name),
+        };
 
         var listed = Assert.Single(await new ListMapVersionsQueryHandler(
-            repo, mapSettings, routeRules, telemetry, fleetSettings, TimeProvider.System)
+            repo, mapSettings, routeRules, telemetry, fleetSettings, TimeProvider.System, models)
             .Handle(new ListMapVersionsQuery(null, 10, false), CancellationToken.None));
         Assert.Equal("FAILED", listed.TechnicalCheckStatus);
         Assert.False(listed.LatestDeployment?.Passed);
@@ -209,9 +222,13 @@ public sealed class MapPreparationEligibilityTests
         Assert.Equal(Convert.ToHexString(Checksum).ToLowerInvariant(), listed.LatestPassedDeployment?.PackageSha256);
 
         var single = await new GetMapVersionQueryHandler(
-            repo, mapSettings, routeRules, telemetry, fleetSettings, TimeProvider.System)
+            repo, mapSettings, routeRules, telemetry, fleetSettings, TimeProvider.System, models)
             .Handle(new GetMapVersionQuery(version.Id), CancellationToken.None);
         Assert.Equal(listed.LatestPassedDeployment, single.LatestPassedDeployment);
+        // ADR-0100: the active uploaded 3D model rides on both reads.
+        Assert.Equal(model.ModelUrl, listed.Model?.Url);
+        Assert.Equal(Convert.ToHexString(Checksum).ToLowerInvariant(), single.Model?.Sha256);
+        Assert.Equal(MapVersionModels.Identity, single.Model?.FitMethod);
 
         var areas = await new ListMapAreasQueryHandler(repo).Handle(new ListMapAreasQuery(), CancellationToken.None);
         Assert.Equal(2, Assert.Single(areas, a => a.AreaKey == "library").ActiveVersionCount);

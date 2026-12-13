@@ -134,7 +134,8 @@ public sealed class GlobalExceptionHandler(
     private static FluentValidation.Results.ValidationFailure? UnprocessableFailure(ValidationException exception) =>
         exception.Errors.FirstOrDefault(failure =>
             failure.ErrorCode is MapPoiErrorCodes.CameraPresetInvalid or MapPoiErrorCodes.PoseClearanceInsufficient
-                or MapPoiErrorCodes.PoiTooCloseToExisting or Application.Features.Mapping.MappingErrorCodes.PackageInvalid);
+                or MapPoiErrorCodes.PoiTooCloseToExisting or Application.Features.Mapping.MappingErrorCodes.PackageInvalid
+                or MapModelCodes.LandmarksInvalid or MapModelCodes.UrlInvalid);
 
     /// <summary>ADR-0079: a missing narration on POI create is a 400 the web can recognise by its code; so is a POI check
     /// confirmed PASS without its on-site photo (ADR-0095, update 2026-12-10).</summary>

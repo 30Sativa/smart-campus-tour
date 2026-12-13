@@ -71,6 +71,8 @@ public partial class MapVersion
 
     public virtual ICollection<MapDeploymentCheck> MapDeploymentChecks { get; set; } = new List<MapDeploymentCheck>();
 
+    public virtual ICollection<MapVersionModel> Models { get; set; } = new List<MapVersionModel>();
+
     public virtual ICollection<Robot> AssignedRobots { get; set; } = new List<Robot>();
 
     public virtual ICollection<PoiImportReceipt> PoiImportReceipts { get; set; } = new List<PoiImportReceipt>();

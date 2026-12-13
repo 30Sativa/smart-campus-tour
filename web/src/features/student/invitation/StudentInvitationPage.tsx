@@ -197,7 +197,7 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
     : (snapshot?.pois ?? []).filter(poi => poi.lockReason && poi.progress !== 'VISITED' && poi.progress !== 'SKIPPED')
       .map(poi => ({ stopId: poi.stopId ?? poi.id, name: poi.title, reason: poi.lockReason ?? '' }))
   // ADR-0091: the 3D Twin under the video on a wide capable screen, behind "Xem 3D" on a capable phone, else the 2D map.
-  const twinMode = useViewerTwinMode(tourId, snapshot?.mapKey)
+  const twinMode = useViewerTwinMode(tourId, snapshot?.mapKey, snapshot?.model ?? null)
   // Votes are taken now: the browser tab says so, for a viewer looking at another tab.
   const voting = info?.tourState === 'RUNNING' && !finished && !!ballot?.open && !ballot.paused && !ballot.decision
   useVotingTabTitle(voting, info?.tourName ?? '')
@@ -224,7 +224,7 @@ export function StudentInvitationPage({ tourId }: { tourId: string }) {
   const fallback = useStudentFallbackAccess(tourId, snapshot?.tourState === 'Running' && snapshot.videoMode === 'FALLBACK'
     && !!info?.hasFallbackVideo && !leave.isPending)
   // ADR-0091 around the Tour: the route preview in the waiting room, the journey on the end screen; opened, it fills the window.
-  const routeTwin = useTourRouteTwin({ tourId, pois: snapshot?.pois ?? [], mapKey: snapshot?.mapKey, scanMap: snapshot?.scanMap,
+  const routeTwin = useTourRouteTwin({ tourId, pois: snapshot?.pois ?? [], mapKey: snapshot?.mapKey, scanMap: snapshot?.scanMap, model: snapshot?.model,
     kind: snapshot?.tourState === 'Completed' || snapshot?.tourState === 'Cancelled' ? 'journey' : 'preview' })
   const offline = !!info && session.isError && !finished
   const retry = () => void session.refetch()

@@ -28,6 +28,8 @@ public partial class ApplicationDbContext : DbContext
 
     public virtual DbSet<MapVersion> MapVersions { get; set; }
 
+    public virtual DbSet<MapVersionModel> MapVersionModels { get; set; }
+
     public virtual DbSet<Poi> Pois { get; set; }
 
     public virtual DbSet<PoiProposal> PoiProposals { get; set; }
@@ -412,6 +414,37 @@ public partial class ApplicationDbContext : DbContext
                 .HasForeignKey(d => d.UploadedByUserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_MapVersions_UploadedByUserId");
+        });
+
+        modelBuilder.Entity<MapVersionModel>(entity =>
+        {
+            // ADR-0100: at most one active model per version; the filtered unique index is the database's guard.
+            entity.HasIndex(e => e.MapVersionId, "UX_MapVersionModels_ActiveVersion").IsUnique().HasFilter("([RemovedAt] IS NULL)");
+            entity.HasIndex(e => new { e.UploadedByUserId, e.UploadRequestId }, "UQ_MapVersionModels_UploaderRequest").IsUnique();
+
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.ModelUrl).HasMaxLength(500);
+            entity.Property(e => e.ModelSha256)
+                .HasMaxLength(32)
+                .IsFixedLength();
+            entity.Property(e => e.FitMethod)
+                .HasMaxLength(20)
+                .IsUnicode(false);
+            entity.Property(e => e.LandmarksJson).HasMaxLength(4000);
+            entity.Property(e => e.UploadedAt).HasPrecision(3);
+            entity.Property(e => e.RemovedAt).HasPrecision(3);
+
+            entity.HasOne(d => d.MapVersion).WithMany(p => p.Models)
+                .HasForeignKey(d => d.MapVersionId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_MapVersionModels_MapVersionId");
+            entity.HasOne<User>().WithMany()
+                .HasForeignKey(d => d.UploadedByUserId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_MapVersionModels_UploadedByUserId");
+            entity.HasOne<User>().WithMany()
+                .HasForeignKey(d => d.RemovedByUserId)
+                .HasConstraintName("FK_MapVersionModels_RemovedByUserId");
         });
 
         modelBuilder.Entity<Poi>(entity =>

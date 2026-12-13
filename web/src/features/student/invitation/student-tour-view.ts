@@ -8,6 +8,7 @@ import type { PoiDetail, StudentOperationalStep, StudentTourSnapshot, TourState 
 import { readBallot, readProgress, type StopProgress, type TourBallot } from '../../tour-vote/vote'
 import type { MapPose } from '../../digital-twin/map-config'
 import { readScanMap } from '../viewer-twin/scan-map'
+import type { UploadedModelRef } from '../../digital-twin/use-uploaded-model'
 
 /** Returned by POST join/session for the per-Tour Student cookie. */
 export type StudentTourInfo = {
@@ -70,6 +71,8 @@ export type StudentTourView = {
   mapKey?: string | null
   /** ADR-0099: how to read the route's scanned map (`GET map`); null for a Tour without a route revision. Read with `readScanMap`. */
   map?: unknown
+  /** ADR-0100: the active 3D model of the route's map version and its fit; null when it has none. Read with `readTwinModel`. */
+  model?: unknown
 }
 
 /**
@@ -92,6 +95,16 @@ export function readMapPose(raw: unknown): MapPose | null {
 }
 
 export const readMapKey = (raw: unknown) => typeof raw === 'string' && raw.trim() ? raw.trim() : null
+
+/** ADR-0100: the map version's uploaded model, read tolerantly: anything without an https address and a whole fit is none. */
+export function readTwinModel(raw: unknown): UploadedModelRef | null {
+  const value = raw as Record<string, unknown> | null
+  const url = typeof value?.url === 'string' ? value.url.trim() : ''
+  if (!url.startsWith('https://')) return null
+  const { theta, scale, x0, y0 } = value ?? {}
+  if (!finite(theta) || !finite(scale) || !finite(x0) || !finite(y0) || scale <= 0) return null
+  return { url, theta, scale, x0, y0 }
+}
 
 /** The robot-position answer read tolerantly: anything without a pose and a map key is no position. */
 export function readRobotPosition(raw: unknown): ViewerRobotPosition | null {
@@ -254,6 +267,7 @@ export function buildLiveSnapshot(info: StudentTourInfo, view: StudentTourView |
     pois,
     mapKey,
     scanMap: readScanMap(view?.map),
+    model: readTwinModel(view?.model),
     step,
     // ADR-0063: the fallback video plays through the relay (useStudentFallbackAccess), never from a stored URL.
     videoStreamUrl: '',

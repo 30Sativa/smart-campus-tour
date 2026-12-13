@@ -42,6 +42,11 @@ public sealed class EfStudentTourViewReader(ApplicationDbContext context) : IStu
                     t.RouteRevision!.MapVersion.FreeThreshold,
                     t.RouteRevision!.MapVersion.PackageSha256,
                 },
+                // ADR-0100: the active uploaded 3D model of that map version, if any.
+                Model = t.RouteRevisionId == null ? null : t.RouteRevision!.MapVersion.Models
+                    .Where(model => model.RemovedAt == null)
+                    .Select(model => new { model.ModelUrl, model.Theta, model.Scale, model.X0, model.Y0 })
+                    .FirstOrDefault(),
             })
             .SingleOrDefaultAsync(ct);
         if (tour is null) return null;
@@ -68,7 +73,8 @@ public sealed class EfStudentTourViewReader(ApplicationDbContext context) : IStu
             tour.Map is { } map
                 ? new StudentTourMap(map.ImageWidth, map.ImageHeight, map.Resolution, map.OriginX, map.OriginY, map.OriginYaw,
                     map.Negate, map.OccupiedThreshold, map.FreeThreshold, Convert.ToHexString(map.PackageSha256).ToLowerInvariant())
-                : null);
+                : null,
+            tour.Model is { } model ? new StudentTourModel(model.ModelUrl, model.Theta, model.Scale, model.X0, model.Y0) : null);
     }
 
     /// <summary>

@@ -7,7 +7,8 @@ using SmartCampus.Application.Common.Exceptions;
 namespace SmartCampus.Application.Features.MapPoi;
 
 public sealed class GetMapVersionQueryHandler(IMapVersionRepository repository, MapPoiSettings settings, Routes.RouteRuleSettings routeRules,
-    IFleetTelemetryStore telemetryStore, FleetSyncSettings fleetSyncSettings, TimeProvider timeProvider)
+    IFleetTelemetryStore telemetryStore, FleetSyncSettings fleetSyncSettings, TimeProvider timeProvider,
+    IMapVersionModelRepository models)
     : IRequestHandler<GetMapVersionQuery, MapVersionListItem>
 {
     public async Task<MapVersionListItem> Handle(GetMapVersionQuery query, CancellationToken ct)
@@ -17,6 +18,7 @@ public sealed class GetMapVersionQueryHandler(IMapVersionRepository repository, 
         var eligibility = (await MapPreparationEligibility.LoadAsync(repository, map, ct)).WithRetirement(map);
         var currentDeployments = await repository.ListLatestDeploymentChecksForPhysicalRobotsAsync(ct);
         var assignedRobots = await repository.ListAssignedPhysicalRobotsAsync(ct);
+        var activeModels = await models.ListActiveAsync([map.Id], ct);
         return new(MapPoiReadModelMapper.ToMapView(map, map.AreaKeyNavigation.DisplayName),
             eligibility.LatestDeployment is null ? null : MapPoiReadModelMapper.ToDeploymentView(eligibility.LatestDeployment), eligibility.TechnicalCheckStatus,
             eligibility.CanUseForPoiPreparation, eligibility.BlockReasonCode, eligibility.BlockReason,
@@ -27,6 +29,7 @@ public sealed class GetMapVersionQueryHandler(IMapVersionRepository repository, 
                 telemetryStore.GetLatest(), timeProvider.GetUtcNow(), fleetSyncSettings),
             routeRules.NarrationCharsPerSecond,
             eligibility.LatestPassedDeployment is null ? null : MapPoiReadModelMapper.ToLatestPassedDeploymentView(eligibility.LatestPassedDeployment),
-            MapVersionListItem.AssignedTo(map.Id, assignedRobots));
+            MapVersionListItem.AssignedTo(map.Id, assignedRobots),
+            activeModels.TryGetValue(map.Id, out var model) ? MapVersionModels.ToView(model) : null);
     }
 }

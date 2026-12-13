@@ -258,6 +258,21 @@ export function useUploadMap() {
   }), [['technical', 'map-areas']])
 }
 
+/** ADR-0100: the version's 3D model and its fit; the Student view draws it from the next read. */
+export function useSaveMapVersionModel() {
+  return useTechnicalMutation(technicalApi.saveMapVersionModel, keys.maps, () => ({
+    title: 'Đã lưu mô hình 3D',
+    detail: 'Bản đồ 3D của các tour chạy trên phiên bản này dùng mô hình và cách khớp vừa lưu.',
+  }))
+}
+
+export function useRemoveMapVersionModel() {
+  return useTechnicalMutation(technicalApi.removeMapVersionModel, keys.maps, (_input, result) => ({
+    title: result.removed ? 'Đã gỡ mô hình 3D' : 'Phiên bản này không còn mô hình 3D',
+    detail: 'Bản đồ 3D của phiên bản này trở lại như trước khi tải mô hình lên.',
+  }))
+}
+
 /** Nothing is deleted: the version leaves every picker and keeps its history (ADR-0041). */
 export function useRetireMap() {
   const duplicates = useDuplicateAreaNames()
