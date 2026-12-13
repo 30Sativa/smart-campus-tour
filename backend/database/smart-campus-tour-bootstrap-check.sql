@@ -438,9 +438,9 @@ DECLARE @v136ObjectsPresent bit = CASE WHEN
     EXISTS (SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'dbo.MappingSessions')
         AND name=N'FK_MappingSessions_ReplacedMapVersionId' AND is_disabled=0 AND is_not_trusted=0) AND
     EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotCommands')
-        AND name=N'CK_RobotCommands_Kind' AND is_disabled=0 AND is_not_trusted=0) AND
+        AND name=N'CK_RobotCommands_Kind' AND is_disabled=0 AND is_not_trusted=0 AND definition LIKE N'%SetInitialPose%') AND
     EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotCommands')
-        AND name=N'CK_RobotCommands_Target' AND is_disabled=0 AND is_not_trusted=0) AND
+        AND name=N'CK_RobotCommands_Target' AND is_disabled=0 AND is_not_trusted=0 AND definition LIKE N'%SetInitialPose%') AND
     EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotCommands')
         AND name=N'CK_RobotCommands_IsOpen' AND is_disabled=0 AND is_not_trusted=0) AND
     EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.RobotCommands')

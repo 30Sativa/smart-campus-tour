@@ -604,6 +604,10 @@ class FleetSyncWorkerStateTests(unittest.TestCase):
                 # ADR-0049: its only publisher is the permit, which grants nothing by itself and carries no velocity.
                 self.assertEqual(['motion_permit'], re.findall(r"create_publisher\(\w+, '([^']+)'", source))
                 self.assertEqual(1, source.count('create_publisher'))
+            elif module.name == 'initial_pose_ros.py':
+                # ADR-0100: its only publisher is AMCL initialpose, never velocity.
+                self.assertEqual(['initialpose'], re.findall(r"create_publisher\(\w+, '([^']+)'", source))
+                self.assertEqual(1, source.count('create_publisher'))
             else:
                 self.assertNotIn('create_publisher', source, module.name)
             self.assertNotIn('cmd_vel', source, module.name)
