@@ -13,6 +13,7 @@ import { UploadVersionDialog } from '../../features/technical/UploadVersionDialo
 import { MapVersionTable } from '../../features/technical/MapVersionTable'
 import { SlidingSwitch, TechPanelHead, TechnicalPage, techPanelClass } from '../../features/technical/TechnicalUi'
 import { RetireMapDialog } from '../../features/technical/RetireMapDialog'
+import { MapModelDialog } from '../../features/technical/map-model/MapModelDialog'
 import { formatDateTime, formatTime } from '../../components/ui/date-time'
 import { formatMapAreaRestoreSummary, useAllMapVersions, useDuplicateAreaNames, useMapLabel, useMappingSessions, usePhysicalRobots, useReopenMap, useRestoreMapArea } from '../../features/technical/technical-hooks'
 import { DeleteMapAreaDialog, RetireMapAreaDialog, type AreaAssignedRobot } from '../../features/technical/MapAreaDialogs'
@@ -35,6 +36,7 @@ type OpenDialog =
   | { kind: 'viewRobot'; robotId: string; robotCode: string }
   | { kind: 'unassign'; robot: PhysicalRobotOption }
   | { kind: 'retireArea' | 'deleteArea'; area: MapAreaOption; title: string }
+  | { kind: 'model'; mapVersionId: string }
 
 /** What each figure counts, per version; the table keeps an area when any of its versions is counted. */
 const isReadyAndOnline = (item: MapVersionItem, robotsByCode: Map<string, PhysicalRobotOption>) => {
@@ -125,7 +127,8 @@ export default function TechnicalMapsPage() {
         onDeployCheck={(robotCode, mapVersionId) => setDialog({ kind: 'deployCheck', robotCode, mapVersionId })}
         onViewRobot={(robotId, robotCode) => setDialog({ kind: 'viewRobot', robotId, robotCode })}
         onUnassignRobot={robot => setDialog({ kind: 'unassign', robot })}
-        onRetireArea={(area, title) => setDialog({ kind: 'retireArea', area, title })} onDeleteArea={(area, title) => setDialog({ kind: 'deleteArea', area, title })} />
+        onRetireArea={(area, title) => setDialog({ kind: 'retireArea', area, title })} onDeleteArea={(area, title) => setDialog({ kind: 'deleteArea', area, title })}
+        onModel={item => setDialog({ kind: 'model', mapVersionId: item.map.id })} />
       : <section className={techPanelClass}><EmptyState variant="empty" title={retired.length ? 'Không có bản đồ đang dùng' : 'Chưa có bản đồ'} description={retired.length ? 'Mọi phiên bản đã ngừng sử dụng. Mở lại ở tab Ngừng sử dụng hoặc thêm bản đồ mới.' : 'Bấm Quét bằng robot để dựng bản đồ cho một khu vực.'} /></section>}
 
       {dialog?.kind === 'scan' && (
@@ -188,6 +191,10 @@ export default function TechnicalMapsPage() {
         />
       )}
       {dialog?.kind === 'deleteArea' && <DeleteMapAreaDialog key={dialog.area.areaKey} area={dialog.area} title={dialog.title} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'model' && (() => {
+        const item = items.find(version => version.map.id === dialog.mapVersionId)
+        return item && <MapModelDialog key={item.map.id} item={item} versions={items.filter(version => version.map.areaKey === item.map.areaKey)} onClose={() => setDialog(null)} />
+      })()}
       {retiring && <RetireMapDialog key={retiring.map.id} map={retiring.map} onClose={() => setRetiring(null)} />}
     </TechnicalPage>
   )

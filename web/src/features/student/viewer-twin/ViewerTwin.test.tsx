@@ -14,6 +14,18 @@ vi.mock('../../../api/client', async (actual) => ({
   apiClient: vi.fn(),
 }))
 
+const loader = vi.hoisted(() => ({ calls: [] as string[], fail: false }))
+vi.mock('../../digital-twin/uploaded-model-loader', async () => {
+  const { Group } = await import('three')
+  return {
+    loadUploadedModel: async (url: string) => {
+      loader.calls.push(url)
+      if (loader.fail) throw new Error('404')
+      return { object: Object.assign(new Group(), { name: url }), footprint: { width: 40, centerX: 0, centerZ: 0, floorY: 0 } }
+    },
+  }
+})
+
 let scene: TwinSceneProps | null = null
 vi.mock('../../digital-twin/TwinScene', () => ({
   default: (props: TwinSceneProps) => { scene = props; return <div data-testid="scene">{props.robots.length} robots</div> },
@@ -272,5 +284,38 @@ describe('ViewerTwin (ADR-0091)', () => {
     expect(screen.getByRole('button', { name: 'Toàn cảnh' })).toHaveAttribute('aria-pressed', 'true')
     act(() => scene?.onSelectStop?.('b'))
     expect(screen.queryByRole('button', { name: /Bầu/ })).not.toBeInTheDocument()
+  })
+
+  describe('a map version with an uploaded model (ADR-0100)', () => {
+    const model = { url: 'https://res.cloudinary.com/demo/raw/upload/v1/tang-2.glb', theta: 0, scale: 1, x0: 2, y0: 0 }
+    const onTang2 = { position: { ...position, mapKey: 'tang-2-v1' }, samplePose: () => position.pose }
+    afterEach(() => { loader.calls = []; loader.fail = false })
+
+    it('loads the model and draws the robot where the saved fit puts it', async () => {
+      show({ mapKey: 'tang-2-v1', model, robot: onTang2 })
+      await screen.findByTestId('scene')
+      expect(loader.calls).toEqual([model.url])
+      expect(scene?.modelKey).toBe('uploaded')
+      expect(scene?.uploadedModel?.name).toBe(model.url)
+      // 40 m wide model drawn 20 units wide: the robot 0.5 m along x, moved 2 m by the fit, sits at 2.5 m × 0.5 from the centre.
+      const [drawn] = scene!.robots
+      expect(mapToScenePose({ ...drawn.pose, yaw: drawn.pose.yaw ?? 0 }, drawn.transform).position[0]).toBeCloseTo(1.25, 6)
+      expect(drawn.scale).toBe(0.5)
+    })
+
+    it('says the 3D map is loading, then that it could not load', async () => {
+      loader.fail = true
+      show({ mapKey: 'tang-2-v1', model, robot: onTang2 })
+      expect(screen.getByRole('status')).toHaveTextContent('Đang tải bản đồ 3D')
+      expect(await screen.findByText('Không tải được bản đồ 3D của tuyến này, bạn xem vị trí robot trên bản đồ 2D nhé.', {}, { timeout: 4000 })).toBeInTheDocument()
+      expect(screen.queryByTestId('scene')).not.toBeInTheDocument()
+    })
+
+    it('keeps the hand-fitted model of a configured map and downloads nothing', async () => {
+      show({ model })
+      await screen.findByTestId('scene')
+      expect(scene?.modelKey).toBe('nvh-v3')
+      expect(loader.calls).toEqual([])
+    })
   })
 })

@@ -2312,6 +2312,39 @@ at `stops[].position` with their ADR-0065 states, the robot only when the
 running Tour's 2D tab always shows it (3D unchanged); the waiting room and the end
 screen show it as a 2D route card wherever the 3D preview is left out.
 
+**Uploaded 3D map models — ADR-0100 (implemented 13/12/2026 at the request of team member
+Thanh, pending the owner's acceptance; schema v1.37).** Technical Staff attach one optional
+`.glb` per map version, stored on Cloudinary, with a similarity fit
+`plan = scale · R(theta) · (x, y) + (x0, y0)` from the ROS `map` frame to the model plan
+(model point (x, z) is plan (x, −z)). Endpoints (Technical Staff):
+`POST /api/technical/map-versions/{id}/model-upload` signs one direct browser upload
+(`allowed_formats=glb`, random `public_id` under `smartcampus/map-models/`) and returns
+`{ uploadUrl, fields, storedUrl, maxBytes, budgetBytes }` (10 MB, 4 MB); 404, 409
+`MAP_VERSION_RETIRED`, 503 `MAP_MODEL_UPLOAD_UNAVAILABLE`.
+`POST /api/technical/map-versions/{id}/model` with `{ requestId, modelUrl, sha256,
+sizeBytes, fitMethod, landmarks }` saves it: `modelUrl` must be a delivery URL of this
+cloud under `smartcampus/map-models/` (422 `MAP_MODEL_URL_INVALID`); `IDENTITY` (no
+landmarks, the identity fit) or `LANDMARKS` with 3..12 pairs `{ mapX, mapY, modelX, modelZ }`,
+from which the **server** solves the least-squares fit and its median and maximum residual
+(422 `MAP_MODEL_LANDMARKS_INVALID` for points too close to a line or a scale outside
+0.5..2). Saving replaces the active model in the same transaction (the old row is kept as
+removed); idempotent per caller and `requestId` (409 `IDEMPOTENCY_CONFLICT` for another
+body); audited `MAP_MODEL_SAVED`. `DELETE /api/technical/map-versions/{id}/model` returns
+`{ mapVersionId, removed }`, allowed on a retired version, audited `MAP_MODEL_REMOVED`.
+Read fields (additive, nullable): `GET /api/maps/versions` and `GET /api/maps/versions/{id}`
+items gain `model { id, mapVersionId, url, sha256, sizeBytes, fitMethod, theta, scale, x0,
+y0, landmarks, medianResidualMeters, maxResidualMeters, uploadedAt }`; Student `/view` gains
+`model { url, theta, scale, x0, y0 }` for the Tour's route revision's map version, null
+without one. The backend never receives the model bytes and Cloudinary files are never
+deleted; the model is public by its random URL (ADR-0100 Decision 9). Deleting a map area
+deletes its versions' model rows. Implementation: `Features/MapPoi/MapModels/`,
+`EfMapVersionModelRepository`, `MapVersionsController`. Web: the version detail of Map
+Management opens `web/src/features/technical/map-model/MapModelDialog.tsx` (pick or reuse a
+model, fit, preview over the scan, save, remove); the Viewer Twin
+(`web/src/features/digital-twin/use-uploaded-model.ts`) keeps a calibrated `map-config.ts`
+entry first and otherwise loads the uploaded model and applies its fit. The Staff Live Twin
+still uses only `map-config.ts` (follow-up).
+
 Anonymous GET /api/narration-audio/{narrationRevisionId} (ADR-0081) returns an
 APPROVED or SUPERSEDED narration revision's text read by the one configured
 server voice: `audio/mpeg` from the Azure Speech voice `AzureSpeech:Voice`

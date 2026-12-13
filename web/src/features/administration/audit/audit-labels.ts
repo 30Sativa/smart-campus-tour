@@ -102,6 +102,7 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: Record<string, strin
     MAP_VERSION_REPLACED_UNCHECKED: 'Thay phiên bản bản đồ chưa kiểm',
     MAP_AREA_RETIRED: 'Ngừng sử dụng khu vực bản đồ', MAP_AREA_RESTORED: 'Khôi phục khu vực bản đồ', MAP_AREA_DELETED: 'Xóa khu vực bản đồ',
     MAP_VERSION_SCANNED: 'Tạo phiên bản bản đồ từ robot quét', MAP_VERSION_EDITED_UPLOADED: 'Tải lên bản đồ đã chỉnh',
+    MAP_MODEL_SAVED: 'Lưu mô hình 3D của bản đồ', MAP_MODEL_REMOVED: 'Gỡ mô hình 3D của bản đồ',
     MAPPING_SESSION_STARTED: 'Bắt đầu quét bản đồ', MAPPING_SESSION_STOP_REQUESTED: 'Kết thúc quét bản đồ',
     MAPPING_SESSION_COMPLETED: 'Quét bản đồ xong', MAPPING_SESSION_CANCELLED: 'Hủy quét bản đồ', MAPPING_SESSION_FAILED: 'Quét bản đồ lỗi',
     PHYSICAL_ROBOT_REGISTERED: 'Đăng ký robot', PHYSICAL_ROBOT_RENAMED: 'Đổi tên robot', ROBOT_DEACTIVATED: 'Ngừng dùng robot', ROBOT_ACTIVATED: 'Mở lại robot',

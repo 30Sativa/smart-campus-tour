@@ -26,7 +26,7 @@ public sealed class DatabaseScaffoldMappingTests
             new[]
             {
                 "AuditLogs", "BranchRequests", "BrowserSessions", "GroupRegistrations",
-                "Invitations", "MapAreas", "MapDeploymentChecks", "MappingSessions", "MapVersions", "PoiImportReceipts", "PoiNarrationRequestReceipts",
+                "Invitations", "MapAreas", "MapDeploymentChecks", "MappingSessions", "MapVersionModels", "MapVersions", "PoiImportReceipts", "PoiNarrationRequestReceipts",
                 "PoiNarrationRevisions", "PoiProposalRevisions",
                 "PoiCheckRuns", "PoiProposalSubmissions", "PoiProposals", "PoiVerificationRecords", "Pois", "RefreshTokens",
                 "RobotCommands", "RobotLegEvidence", "RobotMapLoads", "Robots", "RouteRobotTestLegs", "RouteRobotTestRuns", "RosterEmailChangeRequests", "RosterRows", "Routes", "RouteRevisions", "RouteRevisionStops",

@@ -60,6 +60,22 @@ public sealed class StudentTourViewTests
     }
 
     [Fact]
+    public async Task UploadedModelAndItsFit_ArePassedOn_AndStayNullWithoutOne()
+    {
+        var model = new StudentTourModel("https://res.cloudinary.com/demo/image/upload/smartcampus/map-models/ab", 0.5, 1.02, 3.1, -4.2);
+        var withModel = await Handler(new FakeAccess(), new FakeReader { Data = Data("READY") with { Model = model } })
+            .Handle(new GetStudentTourViewQuery(TourId, "token"), CancellationToken.None);
+        var running = await Handler(new FakeAccess(), new FakeReader { Data = Data("RUNNING") with { Model = model } })
+            .Handle(new GetStudentTourViewQuery(TourId, "token"), CancellationToken.None);
+        var without = await Handler(new FakeAccess(), new FakeReader { Data = Data("READY") })
+            .Handle(new GetStudentTourViewQuery(TourId, "token"), CancellationToken.None);
+
+        Assert.Equal(model, withModel.Model); // ADR-0100: the Viewer's 3D Twin loads it and applies the fit
+        Assert.Equal(model, running.Model);
+        Assert.Null(without.Model);
+    }
+
+    [Fact]
     public async Task MapKey_IsNull_WhenTheReaderDoesNotKnowIt_EvenBeforeTheTourRuns()
     {
         var view = await Handler(new FakeAccess(), new FakeReader { Data = Data("READY") })

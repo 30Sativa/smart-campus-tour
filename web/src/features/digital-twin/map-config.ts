@@ -19,7 +19,7 @@
  */
 
 import { occupancyMapFor } from '../administration/pois/map/catalog'
-import { BETA_FIT, FPT_HCM_F1_FIT, NVH_V3_FIT, type CampusModelKey } from './campus-model'
+import { BETA_FIT, FPT_HCM_F1_FIT, NVH_V3_FIT, type CampusFit, type CampusModelKey } from './campus-model'
 
 /** out = [a b; c d] · [x y] + [tx ty] */
 export type Affine2D = { a: number; b: number; c: number; d: number; tx: number; ty: number }
@@ -130,6 +130,26 @@ function betaScene(fit: typeof BETA_ON_MODEL = BETA_ON_MODEL): MapConfig['scene'
     calibrated: true,
     modelKey: 'fpt-beta',
     robotScale: BETA_SCALE,
+    groundY: 0,
+  }
+}
+
+/** ADR-0100: a map version's saved fit, `plan = scale·R(theta)·(x, y) + (x0, y0)`, the model point (x, z) being plan (x, −z). */
+export type ModelFit = { theta: number; scale: number; x0: number; y0: number }
+
+/**
+ * The scene of a map version's uploaded model (ADR-0100), placed by its bounding box (`footprint`, measured once the
+ * model has loaded) the way `prepareCampusModel` draws it, and the saved fit. Same form as `fptF1Scene`.
+ */
+export function uploadedModelScene(fit: ModelFit, footprint: CampusFit): MapConfig['scene'] {
+  const unit = 20 / footprint.width
+  const k = unit * fit.scale
+  const cos = k * Math.cos(fit.theta), sin = k * Math.sin(fit.theta)
+  return {
+    transform: { a: cos, b: -sin, c: sin, d: cos, tx: unit * (fit.x0 - footprint.centerX), ty: unit * (fit.y0 + footprint.centerZ) },
+    calibrated: true,
+    modelKey: 'uploaded',
+    robotScale: unit,
     groundY: 0,
   }
 }
